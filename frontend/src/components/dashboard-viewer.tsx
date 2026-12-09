@@ -282,6 +282,9 @@ function Controls({
 				queryKey: queryKeys.dashboards(projectId),
 				exact: true,
 			})
+			void queryClient.invalidateQueries({
+				queryKey: queryKeys.dashboardRevisions(projectId, dashboardId),
+			})
 			setToggledRows(new Set())
 			leaveEditing()
 			toast.success("Dashboard saved.")
@@ -557,7 +560,19 @@ function Controls({
 				open={editing && settingsOpen}
 				onOpenChange={setSettingsOpen}
 				projectId={projectId}
+				dashboardId={dashboardId}
+				canRestore={editable}
 				content={draft.content}
+				onRestored={(restored) => {
+					draft.reset(
+						contentOf(
+							restored.name ?? "",
+							parseDashboardDefinition(restored.definition)
+						)
+					)
+					setBaseVersion(restored.version ?? 0)
+					setSettingsOpen(false)
+				}}
 				onSetName={draft.setName}
 				onSetTime={draft.setTime}
 				onSetRefresh={draft.setRefresh}

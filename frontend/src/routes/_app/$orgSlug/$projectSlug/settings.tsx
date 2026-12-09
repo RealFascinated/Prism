@@ -7,6 +7,7 @@ import { ProjectGate } from "@/components/project-gate"
 import { ApiKeysSection } from "@/components/project-settings/api-keys"
 import { DangerZone } from "@/components/project-settings/danger-zone"
 import { GeneralSection } from "@/components/project-settings/general"
+import { GettingStarted } from "@/components/getting-started"
 import { MembersSection } from "@/components/project-settings/members"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { apiKeysQuery, projectMembersQuery } from "@/lib/queries/settings"
@@ -15,13 +16,14 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 const sections = [
 	{ value: "general", label: "General" },
 	{ value: "api-keys", label: "API keys" },
+	{ value: "send-events", label: "Send events" },
 	{ value: "members", label: "Members" },
 	{ value: "danger", label: "Danger zone" },
 ] as const
 
 const searchSchema = z.object({
 	section: z
-		.enum(["general", "api-keys", "members", "danger"])
+		.enum(["general", "api-keys", "send-events", "members", "danger"])
 		.default("general")
 		.catch("general"),
 })
@@ -111,6 +113,9 @@ function ProjectSettingsPage() {
 							)}
 							{section === "api-keys" && (
 								<ApiKeysSection projectId={project.id} canEdit={canEdit} />
+							)}
+							{section === "send-events" && (
+								<GettingStarted orgSlug={orgSlug} projectSlug={projectSlug} />
 							)}
 							{section === "members" && (
 								<MembersSection

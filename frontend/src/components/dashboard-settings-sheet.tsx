@@ -3,6 +3,7 @@ import { CopyIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Controller, useForm } from "react-hook-form"
 import { ConfirmDialog } from "@/components/confirm-dialog"
+import { DashboardRevisions } from "@/components/dashboard-revisions"
 import { OptionSelect } from "@/components/option-select"
 import {
 	EventNameInput,
@@ -53,7 +54,14 @@ type DashboardSettingsSheetProps = {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	projectId: string
+	dashboardId: string
+	canRestore: boolean
 	content: DraftContent
+	onRestored: (dashboard: {
+		name?: string
+		definition?: unknown
+		version?: number
+	}) => void
 	onSetName: (name: string) => void
 	onSetTime: (time: { from: string; to: string }) => void
 	onSetRefresh: (refresh: string) => void
@@ -77,7 +85,10 @@ export function DashboardSettingsSheet({
 	open,
 	onOpenChange,
 	projectId,
+	dashboardId,
+	canRestore,
 	content,
+	onRestored,
 	onSetName,
 	onSetTime,
 	onSetRefresh,
@@ -107,6 +118,7 @@ export function DashboardSettingsSheet({
 						<TabsTrigger value="general">General</TabsTrigger>
 						<TabsTrigger value="variables">Variables</TabsTrigger>
 						<TabsTrigger value="panels">Panels</TabsTrigger>
+						<TabsTrigger value="revisions">Revisions</TabsTrigger>
 					</TabsList>
 					<TabsContent value="general" className="overflow-y-auto">
 						<FieldGroup>
@@ -271,6 +283,14 @@ export function DashboardSettingsSheet({
 								</li>
 							)}
 						</ul>
+					</TabsContent>
+					<TabsContent value="revisions" className="overflow-y-auto">
+						<DashboardRevisions
+							projectId={projectId}
+							dashboardId={dashboardId}
+							canRestore={canRestore}
+							onRestored={onRestored}
+						/>
 					</TabsContent>
 				</Tabs>
 			</SheetContent>

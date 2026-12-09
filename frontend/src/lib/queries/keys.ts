@@ -23,6 +23,17 @@ export const queryKeys = {
 		["projects", projectId, "dashboards"] as const,
 	dashboard: (projectId: string, dashboardId: string) =>
 		["projects", projectId, "dashboards", dashboardId] as const,
+	dashboardRevisions: (projectId: string, dashboardId: string) =>
+		["projects", projectId, "dashboards", dashboardId, "revisions"] as const,
+	dashboardRevision: (
+		projectId: string,
+		dashboardId: string,
+		revisionNumber: number
+	) =>
+		[
+			...queryKeys.dashboardRevisions(projectId, dashboardId),
+			revisionNumber,
+		] as const,
 	eventNames: (projectId: string, prefix: string) =>
 		["projects", projectId, "event-names", prefix] as const,
 	propertyKeys: (projectId: string, eventName: string) =>

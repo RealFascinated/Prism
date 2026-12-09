@@ -79,6 +79,10 @@ export function errorMessage(error: unknown): string {
 				return "This dashboard no longer exists."
 			case "version_conflict":
 				return "Someone else changed this dashboard. Reload to see their changes."
+			case "revision_not_found":
+				return "This revision no longer exists."
+			case "revision_not_restorable":
+				return "This revision can't be restored."
 			case "api_key_not_found":
 				return "This API key no longer exists."
 			case "invite_already_member":

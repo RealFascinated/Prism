@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { GettingStarted } from "@/components/getting-started"
 import { ProjectGate } from "@/components/project-gate"
 import { StaticDashboardViewer } from "@/components/static-dashboard-viewer"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -42,16 +41,6 @@ function ProjectPage() {
 							replace: true,
 						})
 					}
-					gettingStarted={
-						<details className="group">
-							<summary className="w-fit cursor-pointer text-sm text-muted-foreground hover:text-foreground">
-								Send events from your code
-							</summary>
-							<div className="mt-3">
-								<GettingStarted orgSlug={orgSlug} projectSlug={projectSlug} />
-							</div>
-						</details>
-					}
 				/>
 			)}
 		</ProjectGate>
@@ -61,14 +50,13 @@ function ProjectPage() {
 type OverviewDashboardProps = Pick<
 	React.ComponentProps<typeof StaticDashboardViewer>,
 	"projectId" | "now" | "search" | "onSearchChange"
-> & { gettingStarted: React.ReactNode }
+>
 
 function OverviewDashboard({
 	projectId,
 	now,
 	search,
 	onSearchChange,
-	gettingStarted,
 }: OverviewDashboardProps) {
 	const overview = useQuery(overviewDashboardQuery(projectId))
 
@@ -87,16 +75,13 @@ function OverviewDashboard({
 		)
 	}
 	return (
-		<div className="flex flex-col gap-4">
-			<StaticDashboardViewer
-				projectId={projectId}
-				definition={overview.data}
-				scopeKey="overview"
-				now={now}
-				search={search}
-				onSearchChange={onSearchChange}
-			/>
-			<div className="mx-auto w-full max-w-6xl">{gettingStarted}</div>
-		</div>
+		<StaticDashboardViewer
+			projectId={projectId}
+			definition={overview.data}
+			scopeKey="overview"
+			now={now}
+			search={search}
+			onSearchChange={onSearchChange}
+		/>
 	)
 }

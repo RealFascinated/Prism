@@ -129,7 +129,7 @@ export function ProjectSwitcher() {
 											{candidate.slug === orgSlug && <CheckIcon />}
 										</DropdownMenuItem>
 									))}
-									<DropdownMenuSeparator />
+									{orgs.length > 0 && <DropdownMenuSeparator />}
 									<DropdownMenuItem onClick={() => setCreateOrgOpen(true)}>
 										<PlusIcon />
 										Create organisation
