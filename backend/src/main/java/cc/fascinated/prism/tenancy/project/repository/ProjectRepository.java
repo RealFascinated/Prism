@@ -1,0 +1,128 @@
+package cc.fascinated.prism.tenancy.project.repository;
+
+import cc.fascinated.prism.tenancy.project.dto.ProjectResponse;
+import cc.fascinated.prism.tenancy.project.model.ProjectRow;
+import java.util.List;
+import java.util.UUID;
+import java.time.Instant;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
+
+public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
+
+	/**
+	 * Lists every project of an org by name.
+	 *
+	 * @param orgId the org
+	 */
+	@Query("SELECT p FROM ProjectRow p WHERE p.orgId = :orgId ORDER BY p.name, p.id")
+	List<ProjectRow> findAllOfOrg(@Param("orgId") UUID orgId);
+
+	/**
+	 * Lists the projects of an org that a user was explicitly added to, with the user's role in each.
+	 *
+	 * @param orgId the org
+	 * @param userId the user
+	 */
+	@Query("""
+		SELECT new cc.fascinated.prism.tenancy.project.dto.ProjectResponse(p.id, p.orgId, p.slug, p.name, p.retentionDays,
+			m.role, p.createdAt, p.archivedAt, p.iconUpdatedAt)
+		FROM ProjectRow p JOIN ProjectMemberRow m ON m.id.projectId = p.id
+		WHERE p.orgId = :orgId AND m.id.userId = :userId
+		ORDER BY p.name, p.id""")
+	List<ProjectResponse> findMemberProjectsOfOrg(@Param("orgId") UUID orgId, @Param("userId") UUID userId);
+
+	/**
+	 * Clears a project's icon marker.
+	 *
+	 * @param projectId the project
+	 */
+	@Transactional
+	@Modifying(clearAutomatically = true)
+	@Query(nativeQuery = true, value = "UPDATE projects SET icon_updated_at = NULL WHERE id = :projectId")
+	void clearIcon(UUID projectId);
+
+	/**
+	 * Lists the ids of the projects that can still receive events: not archived and not being deleted.
+	 */
+	@Query("SELECT p.id FROM ProjectRow p WHERE p.archivedAt IS NULL ORDER BY p.id")
+	List<UUID> findActiveIds();
+
+	/**
+	 * Reads the current retention of a live project.
+	 *
+	 * @param projectId the project
+	 * @return the retention in days, empty when the project is gone or being deleted
+	 */
+	@Query("SELECT p.retentionDays FROM ProjectRow p WHERE p.id = :projectId")
+	Optional<Integer> findRetentionDays(@Param("projectId") UUID projectId);
+
+	/**
+	 * Lists the ids of every project of an org, including those already being deleted. Native, because the entity
+	 * mapping hides projects being deleted.
+	 *
+	 * @param orgId the org
+	 */
+	@Query(nativeQuery = true, value = "SELECT id FROM projects WHERE org_id = :orgId")
+	List<UUID> findAllIdsOfOrg(UUID orgId);
+
+	/**
+	 * Whether the project exists and is marked for deletion.
+	 *
+	 * @param projectId the project
+	 */
+	@Query(nativeQuery = true, value = "SELECT EXISTS (SELECT 1 FROM projects WHERE id = :projectId AND deletion_requested_at IS NOT NULL)")
+	boolean isDeletionRequested(UUID projectId);
+
+	/**
+	 * Marks every project of an org that is not already marked for deletion.
+	 *
+	 * @param orgId the org
+	 * @param now the request time
+	 * @return the number of projects marked
+	 */
+	@Transactional
+	@Modifying(clearAutomatically = true)
+	@Query(nativeQuery = true, value = "UPDATE projects SET deletion_requested_at = :now WHERE org_id = :orgId AND deletion_requested_at IS NULL")
+	int requestDeletionOfOrg(UUID orgId, Instant now);
+
+	/**
+	 * Removes a project that is marked for deletion; its members, keys and dashboards go with it by cascade.
+	 *
+	 * @param projectId the project
+	 * @return 1 if removed, 0 if it was already gone or not marked
+	 */
+	@Transactional
+	@Modifying
+	@Query(nativeQuery = true, value = "DELETE FROM projects WHERE id = :projectId AND deletion_requested_at IS NOT NULL")
+	int deleteRequestedProject(UUID projectId);
+
+	/**
+	 * Creates a project in an org unless the slug is already used there.
+	 *
+	 * @param orgId the org
+	 * @param slug the project slug
+	 * @param name the display name
+	 * @param retentionDays days to keep events
+	 * @param now the creation time
+	 * @return 1 if created, 0 if the org already has a project with this slug
+	 */
+	@Transactional
+	@Modifying
+	@Query(nativeQuery = true, value = """
+		INSERT INTO projects (org_id, slug, name, retention_days, created_at)
+		VALUES (:orgId, :slug, :name, :retentionDays, :now) ON CONFLICT (org_id, slug) DO NOTHING""")
+	int insertIfAbsent(UUID orgId, String slug, String name, int retentionDays, Instant now);
+
+	/**
+	 * Finds the project that holds Prism's own metrics: the one in the instance-owned org.
+	 *
+	 * @return the project, empty before it was created
+	 */
+	@Query("SELECT p FROM ProjectRow p WHERE p.orgId = (SELECT o.id FROM OrgRow o WHERE o.system = true)")
+	Optional<ProjectRow> findSystemProject();
+}

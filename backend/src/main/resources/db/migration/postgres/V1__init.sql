@@ -8,7 +8,7 @@ CREATE TABLE users (
 	email_verified_at     timestamptz,                   -- set when the address is proven (invite accepted or verification link used)
 	password_hash         text NOT NULL,                 -- Argon2id
 	display_name          text NOT NULL,
-	totp_secret_encrypted bytea,                         -- null until enrolment starts
+	totp_secret_encrypted bytea,                         -- null until enrolment starts; AES-GCM blob that carries its key id
 	totp_enabled_at       timestamptz,                   -- null until first code verified; 2FA is optional per user
 	totp_last_counter     bigint,                        -- last accepted TOTP time counter (replay protection)
 	created_at            timestamptz NOT NULL DEFAULT now(),
@@ -30,8 +30,11 @@ CREATE TABLE orgs (
 	id         uuid PRIMARY KEY DEFAULT uuidv7(),
 	slug       text NOT NULL UNIQUE,
 	name       text NOT NULL,
-	created_at timestamptz NOT NULL DEFAULT now()
+	created_at timestamptz NOT NULL DEFAULT now(),
+	deletion_requested_at timestamptz,                   -- set = deletion requested: the org behaves as not found until the background task removes the row
+	system     boolean NOT NULL DEFAULT false            -- the single instance-owned org that holds Prism's own metrics; it has no members, only instance admins reach it
 );
+CREATE UNIQUE INDEX orgs_single_system_idx ON orgs ((true)) WHERE system;
 
 CREATE TABLE org_members (
 	org_id     uuid NOT NULL REFERENCES orgs (id) ON DELETE CASCADE,
@@ -49,7 +52,9 @@ CREATE TABLE projects (
 	name           text NOT NULL,
 	retention_days integer NOT NULL DEFAULT 395 CHECK (retention_days BETWEEN 1 AND 1825), -- per-project event retention; decided: capped at 5 years, no keep-forever
 	created_at     timestamptz NOT NULL DEFAULT now(),
+	deletion_requested_at timestamptz,                   -- set = deletion requested: the project behaves as not found and its keys stop working until the background task removes the row
 	archived_at    timestamptz,                          -- set = archived: ingest returns 403, API keys stop working, read-only but viewable in the UI
+	icon_updated_at timestamptz,                         -- set = the project has an icon in object storage at project-icons/{id}.webp; also the cache-busting version
 	UNIQUE (org_id, slug),
 	UNIQUE (id, org_id)                                  -- target for the composite FK below
 );
@@ -116,24 +121,51 @@ CREATE TABLE api_keys (
 );
 CREATE INDEX api_keys_project_id_idx ON api_keys (project_id);
 CREATE INDEX api_keys_created_by_idx ON api_keys (created_by);
+CREATE INDEX api_keys_allowed_origins_idx ON api_keys USING gin (allowed_origins)
+	WHERE kind = 'PUBLIC' AND revoked_at IS NULL; -- backs the ingest preflight origin lookup
 
 CREATE TABLE dashboards (
 	id         uuid PRIMARY KEY DEFAULT uuidv7(),
 	project_id uuid NOT NULL REFERENCES projects (id) ON DELETE CASCADE,  -- a dashboard belongs to exactly one project
 	name       text NOT NULL,
-	definition         jsonb NOT NULL,                   -- versioned dashboard document, see below
+	definition         jsonb NOT NULL,                   -- versioned dashboard document, see plans/schemas.md
 	definition_version integer NOT NULL DEFAULT 1,       -- schema version of `definition`; a change gets a one-way migration
+	version    integer NOT NULL DEFAULT 1,               -- optimistic concurrency: bumped by every update, which must quote the version it read
 	created_by uuid REFERENCES users (id) ON DELETE SET NULL,
 	created_at timestamptz NOT NULL DEFAULT now(),
-	updated_at timestamptz NOT NULL DEFAULT now()
+	updated_at timestamptz NOT NULL DEFAULT now(),
+	UNIQUE (project_id, name)                            -- also serves lookups by project
 );
-CREATE INDEX dashboards_project_id_idx ON dashboards (project_id);
 CREATE INDEX dashboards_created_by_idx ON dashboards (created_by);
+
+-- One immutable snapshot per saved change of a dashboard, newest N kept (prism.dashboard.max-revisions).
+CREATE TABLE dashboard_revisions (
+	id                   uuid PRIMARY KEY DEFAULT uuidv7(),
+	dashboard_id         uuid NOT NULL REFERENCES dashboards (id) ON DELETE CASCADE,
+	revision_number      integer NOT NULL,                -- per dashboard, only ever grows, never reused after pruning
+	name                 text NOT NULL,
+	definition           jsonb NOT NULL,
+	definition_version   integer NOT NULL,                -- schema version of `definition`; startup upgrades it like `dashboards.definition`
+	created_by           uuid REFERENCES users (id) ON DELETE SET NULL,
+	created_at           timestamptz NOT NULL DEFAULT now(),
+	restored_from_number integer,                         -- set when the revision was created by restoring an older one
+	UNIQUE (dashboard_id, revision_number)
+);
+CREATE INDEX dashboard_revisions_dashboard_idx ON dashboard_revisions (dashboard_id, revision_number DESC);
+CREATE INDEX dashboard_revisions_created_by_idx ON dashboard_revisions (created_by);
+
+CREATE TABLE dashboard_stars (
+	dashboard_id uuid NOT NULL REFERENCES dashboards (id) ON DELETE CASCADE,
+	user_id      uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+	created_at   timestamptz NOT NULL DEFAULT now(),
+	PRIMARY KEY (dashboard_id, user_id)
+);
+CREATE INDEX dashboard_stars_user_id_idx ON dashboard_stars (user_id);
 
 CREATE TABLE user_tokens (
 	id         uuid PRIMARY KEY DEFAULT uuidv7(),
 	user_id    uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-	kind       text NOT NULL CHECK (kind IN ('EMAIL_VERIFICATION', 'EMAIL_CHANGE', 'PASSWORD_RESET')),
+	kind       text NOT NULL CHECK (kind IN ('EMAIL_VERIFICATION', 'EMAIL_CHANGE', 'PASSWORD_RESET', 'TWO_FACTOR_CHALLENGE')),
 	new_email  citext,                                   -- only for 'EMAIL_CHANGE': the address being verified
 	token_hash bytea NOT NULL UNIQUE,                    -- SHA-256 of the emailed token
 	expires_at timestamptz NOT NULL,
@@ -146,20 +178,22 @@ CREATE INDEX user_tokens_user_id_idx ON user_tokens (user_id);
 -- Append-only. No foreign keys, so deleting a user, org or project never blocks or erases history.
 CREATE TABLE audit_events (
 	id            uuid PRIMARY KEY DEFAULT uuidv7(),
-	occurred_at   timestamptz NOT NULL DEFAULT now(),
+	created_at    timestamptz NOT NULL DEFAULT now(),
 	actor_user_id uuid,
+	actor_email   text,                                  -- the actor's address when the event happened, kept after the account is gone
 	org_id        uuid,
 	project_id    uuid,
-	action        text NOT NULL,                         -- e.g. 'member.invited', 'api_key.revoked', 'login.failed'
+	action        text NOT NULL,                         -- e.g. 'invite.created', 'api_key.revoked', 'user.login_failed'
 	target_type   text,
 	target_id     text,
-	metadata      jsonb NOT NULL DEFAULT '{}',
+	detail        jsonb NOT NULL DEFAULT '{}',           -- only non-secret fields, from a fixed list of keys
 	ip            inet,
 	user_agent    text
 );
-CREATE INDEX audit_events_org_id_idx ON audit_events (org_id, occurred_at DESC);
-CREATE INDEX audit_events_actor_idx ON audit_events (actor_user_id, occurred_at DESC);
-CREATE INDEX audit_events_project_id_idx ON audit_events (project_id, occurred_at DESC);
+CREATE INDEX audit_events_org_id_idx ON audit_events (org_id, created_at DESC, id DESC);
+CREATE INDEX audit_events_project_id_idx ON audit_events (project_id, created_at DESC, id DESC);
+CREATE INDEX audit_events_actor_idx ON audit_events (actor_user_id, created_at DESC, id DESC);
+CREATE INDEX audit_events_created_at_idx ON audit_events (created_at DESC, id DESC);
 
 CREATE TABLE event_definitions (
 	project_id uuid NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
@@ -177,4 +211,15 @@ CREATE TABLE property_definitions (
 	first_seen      timestamptz NOT NULL,
 	last_seen       timestamptz NOT NULL,
 	PRIMARY KEY (project_id, event_name, key)
+);
+
+-- Daily ingest usage per project (UTC days), flushed from in-memory counters. Counters are added to, never replaced.
+CREATE TABLE project_usage (
+	project_id      uuid NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+	day             date NOT NULL,
+	events          bigint NOT NULL DEFAULT 0,           -- events accepted
+	raw_bytes       bigint NOT NULL DEFAULT 0,           -- decompressed request body bytes
+	batches         bigint NOT NULL DEFAULT 0,           -- authenticated ingest requests
+	rejected_events bigint NOT NULL DEFAULT 0,           -- events refused by validation
+	PRIMARY KEY (project_id, day)
 );

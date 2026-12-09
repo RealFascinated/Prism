@@ -1,0 +1,44 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/prism
+    username: prism
+    password: prism
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: prism
+  mail:
+    host: localhost
+    port: 1025
+    username: ""
+    password: ""
+
+prism:
+  public-base-url: http://localhost:3000
+  mail:
+    from: prism@localhost
+    encryption-key: ZGV2LW9ubHktbWFpbC1lbmNyeXB0aW9uLWtleS0zMmI=
+  auth:
+    cookie-secure: false
+  clickhouse:
+    url: http://localhost:8123
+    user: prism
+    password: prism
+    database: prism
+  storage:
+    endpoint: http://localhost:9100
+    region: us-east-1
+    bucket: prism-dev
+    access-key: prism-dev
+    secret-key: prism-dev-secret
+    path-style: true
+  totp:
+    encryption-key: ZGV2LW9ubHktdG90cC1lbmNyeXB0aW9uLWtleS0zMmI=
+    encryption-key-id: dev
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

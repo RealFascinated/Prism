@@ -1,0 +1,7 @@
+Hi {{name}},
+
+Two-factor authentication was just turned on for your Prism account, and you were signed out of your other devices. If this was not you, reset your password now: {{link}}
+
+If this was you, no action is needed.
+
+Prism

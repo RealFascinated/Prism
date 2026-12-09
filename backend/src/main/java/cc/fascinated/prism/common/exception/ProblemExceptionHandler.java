@@ -2,16 +2,27 @@ package cc.fascinated.prism.common.exception;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
@@ -27,7 +38,14 @@ public class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler(ApiException.class)
 	public ResponseEntity<ProblemDetail> handleApiException(ApiException exception) {
-		return problem(exception.getStatus(), exception.getCode(), exception.getMessage());
+		ResponseEntity<ProblemDetail> response = problem(exception.getStatus(), exception.getCode(),
+			exception.getMessage());
+		if (exception.getRetryAfter() == null) {
+			return response;
+		}
+		long seconds = Math.max(1, (exception.getRetryAfter().toMillis() + 999) / 1000);
+		return ResponseEntity.status(exception.getStatus()).header(HttpHeaders.RETRY_AFTER, Long.toString(seconds))
+			.body(response.getBody());
 	}
 
 	/**
@@ -39,7 +57,7 @@ public class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<ProblemDetail> handleUnexpected(Exception exception) {
 		LOGGER.error("Unhandled exception", exception);
-		return problem(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error", "An unexpected error occurred");
+		return problem(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error", "Something went wrong. Try again later");
 	}
 
 	@Override
@@ -54,6 +72,48 @@ public class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
 		ProblemDetail body = createProblemDetail(exception, status, "The request body is missing or unreadable",
 			null, null, request);
 		return withCode(exception, body, headers, status, "unreadable_body", request);
+	}
+
+	/**
+	 * Maps a multipart upload above the server's size limit to the same code as an oversized image, since the project
+	 * icon is the only upload the API accepts.
+	 */
+	@Override
+	protected ResponseEntity<Object> handleMaxUploadSizeExceededException(MaxUploadSizeExceededException exception,
+		HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		ProblemDetail body = createProblemDetail(exception, status, "The image is too large", null, null, request);
+		return withCode(exception, body, headers, status, "icon_too_large", request);
+	}
+
+	/**
+	 * Gives every problem body Spring renders on its own (bad path value, unsupported method or media type, missing
+	 * part, unknown route, ...) a stable {@code code}, unless a handler above already set one.
+	 */
+	@Override
+	protected ResponseEntity<Object> handleExceptionInternal(Exception exception, Object body, HttpHeaders headers,
+		HttpStatusCode status, WebRequest request) {
+		ResponseEntity<Object> response = super.handleExceptionInternal(exception, body, headers, status, request);
+		if (response != null && response.getBody() instanceof ProblemDetail problem
+			&& (problem.getProperties() == null || !problem.getProperties().containsKey("code"))) {
+			problem.setProperty("code", codeFor(exception, status));
+		}
+		return response;
+	}
+
+	private static String codeFor(Exception exception, HttpStatusCode status) {
+		return switch (exception) {
+			case MethodArgumentTypeMismatchException ignored -> "invalid_parameter";
+			case TypeMismatchException ignored -> "invalid_parameter";
+			case MissingServletRequestParameterException ignored -> "missing_parameter";
+			case MissingServletRequestPartException ignored -> "missing_part";
+			case HttpRequestMethodNotSupportedException ignored -> "method_not_allowed";
+			case HttpMediaTypeNotSupportedException ignored -> "unsupported_media_type";
+			case HttpMediaTypeNotAcceptableException ignored -> "not_acceptable";
+			case NoResourceFoundException ignored -> "not_found";
+			case NoHandlerFoundException ignored -> "not_found";
+			case HandlerMethodValidationException ignored -> "validation_failed";
+			default -> status.value() == 404 ? "not_found" : "bad_request";
+		};
 	}
 
 	private ResponseEntity<Object> withCode(Exception exception, ProblemDetail body, HttpHeaders headers, HttpStatusCode status,

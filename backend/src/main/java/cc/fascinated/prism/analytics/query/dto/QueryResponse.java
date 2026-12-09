@@ -1,0 +1,37 @@
+package cc.fascinated.prism.analytics.query.dto;
+
+import cc.fascinated.prism.analytics.query.compiler.QueryInterval;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * Query result. A query without {@code metrics} answers with aligned time series (every series has one value per
+ * timestamp); a table query answers with columns and rows. Fields of the other shape are left out.
+ *
+ * @param from        start of the range (of the first bucket for a time series)
+ * @param to          end of the range, exclusive (of the last bucket for a time series)
+ * @param elapsedMs   how long the database took to answer
+ * @param interval    time series only: the bucket width used, which is never {@code auto}
+ * @param timestamps  time series only: start of every bucket, epoch seconds
+ * @param series      time series only: one series without group by, otherwise one per group (the most frequent groups when there are more than the limit)
+ * @param columns     table only: the group columns, in {@code group_by} order, then the metrics, in request order
+ * @param rows        table only: one array per row, with one entry per column in the same order
+ * @param totalRows   table only: how many rows there were before {@code limit}
+ * @param truncated   table only: whether {@code limit} cut rows off
+ */
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public record QueryResponse(
+	@JsonProperty("from") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant from,
+	@JsonProperty("to") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant to,
+	@JsonProperty("elapsed_ms") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Milliseconds the database took to answer.") long elapsedMs,
+	@JsonProperty("interval") @Schema(implementation = QueryInterval.class, description = "Time series only.") String interval,
+	@JsonProperty("timestamps") @Schema(description = "Time series only: start of every bucket, epoch seconds.") List<Long> timestamps,
+	@JsonProperty("series") @Schema(description = "Time series only.") List<QuerySeries> series,
+	@JsonProperty("columns") @Schema(description = "Table only: the group columns, then the metrics.") List<QueryColumn> columns,
+	@JsonProperty("rows") @Schema(description = "Table only: one array per row, one entry per column. Group entries are strings, metric entries are numbers or null.") List<List<Object>> rows,
+	@JsonProperty("total_rows") @Schema(description = "Table only: rows before `limit`.") Long totalRows,
+	@JsonProperty("truncated") @Schema(description = "Table only: whether `limit` cut rows off.") Boolean truncated) {
+}

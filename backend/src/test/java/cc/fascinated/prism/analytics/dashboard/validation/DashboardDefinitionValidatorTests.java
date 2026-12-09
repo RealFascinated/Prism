@@ -1,0 +1,434 @@
+package cc.fascinated.prism.analytics.dashboard.validation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.analytics.dashboard.builtin.BuiltinDashboards;
+import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
+import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
+import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
+import cc.fascinated.prism.analytics.query.config.QueryProperties;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+class DashboardDefinitionValidatorTests {
+
+	private static final UUID PROJECT = UUID.fromString("11111111-2222-3333-4444-555555555555");
+	private static final String PURCHASES = "{\"event_name\":\"purchase\",\"aggregation\":\"count\"}";
+
+	private final JsonMapper mapper = JsonMapper.builder().build();
+	private final QueryProperties queryProperties = new QueryProperties(Duration.ofDays(400), 2000, 720, 50, 3, 10, 100,
+		1000000L, Duration.ofSeconds(10), 2147483648L, 1000000000L, Duration.ofDays(7), 50, 100, 128);
+	private final DashboardDefinitionValidator validator = new DashboardDefinitionValidator(
+		new QueryCompiler(queryProperties,
+			new IngestProperties(500, 1048576, 64, 128, 1024, 128, Duration.ofDays(7), Duration.ofHours(1))),
+		new IngestProperties(500, 1048576, 64, 128, 1024, 128, Duration.ofDays(7), Duration.ofHours(1)),
+		queryProperties, mapper,
+		Clock.fixed(Instant.parse("2026-03-01T12:00:00Z"), ZoneOffset.UTC));
+
+	private static String panel(String id, String grid, String query) {
+		return "{\"id\":\"" + id + "\",\"title\":\"Orders\",\"type\":\"timeseries\",\"grid\":" + grid + ",\"query\":"
+			+ query + "}";
+	}
+
+	private static String document(String variables, String... panels) {
+		return "{\"schema_version\":5,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
+			+ (variables == null ? "" : ",\"variables\":" + variables) + ",\"panels\":[" + String.join(",", panels)
+			+ "]}";
+	}
+
+	private static String grid(int x, int y, int w, int h) {
+		return "{\"x\":" + x + ",\"y\":" + y + ",\"w\":" + w + ",\"h\":" + h + "}";
+	}
+
+	private void assertInvalid(String json, String... messageParts) throws Exception {
+		JsonNode definition = mapper.readTree(json);
+		assertThatThrownBy(() -> validator.validate(PROJECT, definition)).isInstanceOfSatisfying(ApiException.class,
+			(exception) -> {
+				assertThat(exception.getCode()).isEqualTo("invalid_dashboard");
+				assertThat(exception.getMessage()).contains(messageParts);
+			});
+	}
+
+	@Test
+	void acceptsAFullDefinition() throws Exception {
+		String query = "{\"event_name\":\"order_placed\",\"aggregation\":\"sum\",\"property\":\"amount\","
+			+ "\"group_by\":[\"region\"],\"filters\":[{\"property\":\"region\",\"op\":\"in\",\"value\":\"${region}\"},"
+			+ "{\"property\":\"items\",\"op\":\"gt\",\"value\":\"${minimum}\"},"
+			+ "{\"property\":\"plan\",\"op\":\"eq\",\"value\":\"pro\"}],\"interval\":\"auto\"}";
+		String variables = "[{\"name\":\"region\",\"label\":\"Region\",\"property\":\"region\",\"default\":\"eu\"},"
+			+ "{\"name\":\"minimum\",\"property\":\"items\",\"default\":2}]";
+		ValidatedDefinition validated = validator.validate(PROJECT,
+			mapper.readTree(document(variables, panel("p1", grid(0, 0, 12, 8), query),
+				panel("p2", grid(12, 0, 12, 8), PURCHASES))));
+		assertThat(validated.schemaVersion()).isEqualTo(5);
+		assertThat(mapper.readTree(validated.json()).path("panels")).hasSize(2);
+	}
+
+	@Test
+	void acceptsAnEmptyDashboard() throws Exception {
+		validator.validate(PROJECT, mapper.readTree(document(null)));
+	}
+
+	@Test
+	void rejectsWrongShapeWithThePlaceOfTheProblem() throws Exception {
+		assertInvalid(document(null, panel("p1", grid(0, 0, 25, 8), PURCHASES)), "panels[0]");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES), panel("p2", "{\"x\":0}", PURCHASES)),
+			"panels[1]");
+		assertInvalid("{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[]}",
+			"schema_version: must be 5");
+		assertInvalid("{\"schema_version\":5,\"panels\":[]}", "time");
+		assertInvalid(document(null).replace("\"now-24h\"", "\"yesterday\""), "time.from");
+	}
+
+	@Test
+	void rejectsUnknownPanelTypesAndFields() throws Exception {
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES).replace("timeseries", "pie")),
+			"panels[0]");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES).replace("\"title\"", "\"colour\":1,\"title\"")),
+			"panels[0]");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8),
+			"{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"from\":\"2026-01-01T00:00:00Z\"}")), "panels[0]");
+	}
+
+	@Test
+	void rejectsMoreThanFiftyPanels() throws Exception {
+		String[] panels = new String[51];
+		for (int index = 0; index < panels.length; index++) {
+			panels[index] = panel("p" + index, grid(0, index, 12, 1), PURCHASES);
+		}
+		assertInvalid(document(null, panels), "panels");
+	}
+
+	@Test
+	void rejectsPanelsThatDoNotFitTheGrid() throws Exception {
+		assertInvalid(document(null, panel("p1", grid(20, 0, 12, 8), PURCHASES)), "panels[0].grid", "24");
+	}
+
+	@Test
+	void rejectsRepeatedIds() throws Exception {
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES), panel("p1", grid(12, 0, 12, 8), PURCHASES)),
+			"panels[1].id");
+		assertInvalid(document("[{\"name\":\"a\",\"property\":\"x\"},{\"name\":\"a\",\"property\":\"y\"}]"),
+			"variables[1]");
+	}
+
+	@Test
+	void rejectsBadVariableProperties() throws Exception {
+		assertInvalid(document("[{\"name\":\"a\",\"property\":\"not valid\"}]"), "variables[0].property");
+	}
+
+	@Test
+	void namesThePanelWhoseQueryIsInvalid() throws Exception {
+		String badAggregation = "{\"event_name\":\"purchase\",\"aggregation\":\"median\"}";
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES), panel("p2", grid(12, 0, 12, 8), badAggregation)),
+			"panels[1].query", "aggregation");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), "{\"aggregation\":\"count\"}")), "panels[0].query",
+			"event_name");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8),
+			"{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"group_by\":[\"a b\"]}")), "panels[0].query");
+	}
+
+	@Test
+	void rejectsFiltersThatUseAnUnknownVariable() throws Exception {
+		String query = "{\"event_name\":\"purchase\",\"aggregation\":\"count\","
+			+ "\"filters\":[{\"property\":\"region\",\"op\":\"eq\",\"value\":\"${missing}\"}]}";
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), query)), "panels[0].query.filters[0]", "missing");
+	}
+
+	private static String row(String id, int y, String extra) {
+		return "{\"id\":\"" + id + "\",\"title\":\"Section\",\"type\":\"row\"" + extra + ",\"grid\":"
+			+ grid(0, y, 24, 1) + "}";
+	}
+
+	@Test
+	void acceptsRowsWithAndWithoutCollapsed() throws Exception {
+		ValidatedDefinition validated = validator.validate(PROJECT, mapper.readTree(document(null,
+			row("r1", 0, ""), panel("p1", grid(0, 1, 12, 8), PURCHASES), row("r2", 9, ",\"collapsed\":true"))));
+		assertThat(mapper.readTree(validated.json()).path("panels").get(2).path("collapsed").asBoolean()).isTrue();
+		assertThat(mapper.readTree(validated.json()).path("panels").get(0).has("collapsed")).isFalse();
+	}
+
+	@Test
+	void rejectsBadRows() throws Exception {
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES), row("r1", 8, "").replace(
+			"\"query\"", "") .replace("\"grid\"", "\"query\":" + PURCHASES + ",\"grid\"")), "panels[1]");
+		assertInvalid(document(null, row("r1", 0, "").replace("\"w\":24", "\"w\":12")), "panels[0].grid.w");
+		assertInvalid(document(null, row("r1", 0, "").replace("\"h\":1", "\"h\":2")), "panels[0].grid.h");
+		assertInvalid(document(null, row("r1", 0, ",\"collapsed\":\"yes\"")), "panels[0]");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES).replace("\"title\"",
+			"\"collapsed\":true,\"title\"")), "panels[0]");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES).replace(",\"query\":" + PURCHASES, "")),
+			"panels[0]");
+		assertInvalid(document(null, row("r1", 0, ""), row("r1", 1, "")), "panels[1].id");
+	}
+
+	@Test
+	void rowsCountTowardTheFiftyPanelLimit() throws Exception {
+		String[] panels = new String[51];
+		for (int index = 0; index < panels.length; index++) {
+			panels[index] = row("r" + index, index, "");
+		}
+		assertInvalid(document(null, panels), "panels");
+		validator.validate(PROJECT, mapper.readTree(document(null, java.util.Arrays.copyOf(panels, 50))));
+	}
+
+	@Test
+	void acceptsAndKeepsPanelDescriptions() throws Exception {
+		ValidatedDefinition validated = validator.validate(PROJECT, mapper.readTree(document(null,
+			panel("p1", grid(0, 0, 12, 8), PURCHASES).replace("\"title\"", "\"description\":\"Orders per day\",\"title\""))));
+		assertThat(mapper.readTree(validated.json()).path("panels").get(0).path("description").asText())
+			.isEqualTo("Orders per day");
+		String longest = "a".repeat(300);
+		validator.validate(PROJECT, mapper.readTree(document(null,
+			panel("p1", grid(0, 0, 12, 8), PURCHASES).replace("\"title\"", "\"description\":\"" + longest + "\",\"title\""))));
+	}
+
+	@Test
+	void rejectsBadPanelDescriptions() throws Exception {
+		for (String description : new String[] {"\"\"", "\"   \"", "\"" + "a".repeat(301) + "\"", "5"}) {
+			assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES).replace("\"title\"",
+				"\"description\":" + description + ",\"title\"")), "panels[0].description");
+		}
+		assertInvalid(document(null, row("r1", 0, ",\"description\":\"Section help\"")), "panels[0]");
+	}
+
+	@Test
+	void acceptsAndRejectsSharedCrosshair() throws Exception {
+		for (String value : new String[] {"true", "false"}) {
+			ValidatedDefinition validated = validator.validate(PROJECT, mapper.readTree(
+				document(null).replace("\"refresh\"", "\"shared_crosshair\":" + value + ",\"refresh\"")));
+			assertThat(mapper.readTree(validated.json()).path("shared_crosshair").asBoolean()).isEqualTo(Boolean.parseBoolean(value));
+		}
+		assertInvalid(document(null).replace("\"refresh\"", "\"shared_crosshair\":\"yes\",\"refresh\""),
+			"shared_crosshair");
+	}
+
+	private static final String TABLE_QUERY = "{\"event_name\":\"first-action\",\"group_by\":[\"action\"],"
+		+ "\"metrics\":[{\"key\":\"players\",\"aggregation\":\"unique_actors\"},"
+		+ "{\"key\":\"reached\",\"aggregation\":\"share_of_cohort\"}],"
+		+ "\"order_by\":{\"by\":\"players\",\"direction\":\"desc\"},\"limit\":15,"
+		+ "\"cohort\":{\"event_name\":\"player-quit\",\"filters\":[{\"property\":\"server_type\",\"op\":\"eq\",\"value\":\"${type}\"}]}}";
+	private static final String TYPE_VARIABLE = "[{\"name\":\"type\",\"property\":\"server_type\"}]";
+
+	private static String tablePanel(String query, String display) {
+		return "{\"id\":\"t1\",\"title\":\"First actions\",\"type\":\"table\",\"grid\":" + grid(0, 0, 12, 8) + ",\"query\":"
+			+ query + (display == null ? "" : ",\"display\":" + display) + "}";
+	}
+
+	@Test
+	void acceptsATableWithCohortAndDisplay() throws Exception {
+		String display = "{\"columns\":{\"players\":{\"label\":\"Players\",\"format\":\"duration_ms\",\"decimals\":1},"
+			+ "\"action\":{\"label\":\"First action\"}},\"value_format\":\"humanize\","
+			+ "\"value_labels\":{\"dig_down\":\"Digging\"}}";
+		validator.validate(PROJECT, mapper.readTree(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY, display))));
+	}
+
+	@Test
+	void acceptsEveryValueFormatOnAPanel() throws Exception {
+		for (String format : new String[] { "none", "number", "short", "percent", "percent_unit", "bytes", "bytes_si", "bits",
+			"bits_si", "bytes_per_second", "bits_per_second", "duration_ms", "duration_s", "milliseconds", "seconds",
+			"currency_usd", "currency_eur", "currency_gbp", "scientific" }) {
+			validator.validate(PROJECT, mapper.readTree(document(TYPE_VARIABLE,
+				tablePanel(TABLE_QUERY, "{\"format\":\"" + format + "\",\"decimals\":10}"))));
+		}
+	}
+
+	@Test
+	void validatesTableQueriesWithTheCompiler() throws Exception {
+		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY.replace("\"limit\":15", "\"limit\":99"), null)),
+			"panels[0].query", "limit");
+		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY.replace("\"limit\":15", "\"limit\":"
+			+ (queryProperties.maxGroups() + 1)), null)), "panels[0].query.limit", "" + queryProperties.maxGroups());
+		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY.replace("\"by\":\"players\"", "\"by\":\"nope\""), null)),
+			"panels[0].query", "order_by.by");
+		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY.replace("\"event_name\":\"first-action\"",
+			"\"event_name\":\"first-action\",\"aggregation\":\"count\""), null)), "panels[0].query", "metrics");
+		assertInvalid(document(null, tablePanel(TABLE_QUERY, null)), "panels[0].query.cohort.filters[0]",
+			"unknown variable type");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), TABLE_QUERY)), "panels[0].query.metrics",
+			"only table and stat panels");
+	}
+
+	@Test
+	void rejectsBadDisplaySettingsWithTheirPath() throws Exception {
+		String other = "{\"id\":\"p0\",\"title\":\"Orders\",\"type\":\"stat\",\"grid\":" + grid(12, 0, 12, 8) + ",\"query\":" + PURCHASES + "}";
+		assertInvalid(document(TYPE_VARIABLE, other, tablePanel(TABLE_QUERY, "{\"columns\":{\"players\":{\"label\":\"\"}}}")),
+			"panels[1].display.columns.players.label");
+		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY, "{\"columns\":{\"players\":{\"label\":\"" + "x".repeat(65) + "\"}}}")),
+			"panels[0].display.columns.players.label");
+		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY, "{\"columns\":{\"players\":{\"decimals\":11}}}")),
+			"panels[0].display.columns.players.decimals");
+		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY, "{\"columns\":{\"players\":{\"format\":\"furlongs\"}}}")),
+			"panels[0].display.columns.players.format");
+		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY, "{\"columns\":{\"players\":{\"unit\":\"min\"}}}")),
+			"panels[0].display.columns.players");
+		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY, "{\"format\":\"bytes\",\"decimals\":-1}")),
+			"panels[0].display.decimals");
+		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY, "{\"format\":\"shout\"}")),
+			"panels[0].display.format");
+		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY, "{\"value_format\":\"shout\"}")),
+			"panels[0].display.value_format");
+		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY, "{\"value_labels\":{\"a\":\"\"}}")),
+			"panels[0].display.value_labels.a");
+		StringBuilder labels = new StringBuilder("{\"value_labels\":{");
+		for (int index = 0; index < 101; index++) {
+			labels.append(index == 0 ? "" : ",").append("\"k").append(index).append("\":\"v\"");
+		}
+		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY, labels.append("}}").toString())),
+			"panels[0].display.value_labels");
+		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY, "{\"colour\":\"red\"}")), "panels[0].display");
+	}
+
+	@Test
+	void acceptsThresholdsOnStatPanelsAndTableColumns() throws Exception {
+		String rules = "[{\"op\":\"lt\",\"value\":15,\"color\":\"red\"},{\"op\":\"gte\",\"value\":19.5,\"color\":\"green\"}]";
+		validator.validate(PROJECT, mapper.readTree(document(TYPE_VARIABLE,
+			tablePanel(TABLE_QUERY, "{\"columns\":{\"players\":{\"thresholds\":" + rules + "}}}"))));
+		String stat = "{\"id\":\"p0\",\"title\":\"Orders\",\"type\":\"stat\",\"grid\":" + grid(0, 0, 12, 8) + ",\"query\":"
+			+ PURCHASES + ",\"display\":{\"thresholds\":" + rules + "}}";
+		validator.validate(PROJECT, mapper.readTree(document(TYPE_VARIABLE, stat)));
+	}
+
+	@Test
+	void rejectsBadThresholdsWithTheirPath() throws Exception {
+		String stat = "{\"id\":\"p0\",\"title\":\"Orders\",\"type\":\"stat\",\"grid\":" + grid(0, 0, 12, 8) + ",\"query\":"
+			+ PURCHASES + ",\"display\":{\"thresholds\":%s}}";
+		assertInvalid(document(TYPE_VARIABLE, stat.formatted("[{\"op\":\"ne\",\"value\":1,\"color\":\"red\"}]")),
+			"panels[0].display.thresholds[0].op");
+		assertInvalid(document(TYPE_VARIABLE, stat.formatted("[{\"op\":\"lt\",\"value\":\"x\",\"color\":\"red\"}]")),
+			"panels[0].display.thresholds[0].value");
+		assertInvalid(document(TYPE_VARIABLE, stat.formatted("[{\"op\":\"lt\",\"value\":1,\"color\":\"pink\"}]")),
+			"panels[0].display.thresholds[0].color");
+		assertInvalid(document(TYPE_VARIABLE, stat.formatted("[{\"op\":\"lt\",\"value\":1}]")),
+			"panels[0].display.thresholds[0]");
+		String eleven = "[" + "{\"op\":\"lt\",\"value\":1,\"color\":\"red\"},".repeat(10) + "{\"op\":\"lt\",\"value\":1,\"color\":\"red\"}]";
+		assertInvalid(document(TYPE_VARIABLE, stat.formatted(eleven)), "panels[0].display.thresholds");
+		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY,
+			"{\"columns\":{\"players\":{\"thresholds\":[{\"op\":\"lt\",\"value\":1,\"color\":\"pink\"}]}}}")),
+			"panels[0].display.columns.players.thresholds[0].color");
+	}
+
+	private static String chartPanel(String type, String display) {
+		return "{\"id\":\"p0\",\"title\":\"Orders\",\"type\":\"" + type + "\",\"grid\":" + grid(0, 0, 12, 8) + ",\"query\":"
+			+ PURCHASES + ",\"display\":" + display + "}";
+	}
+
+	@Test
+	void acceptsAYAxisOnTimeSeriesAndBarPanels() throws Exception {
+		for (String type : new String[] {"timeseries", "bar"}) {
+			for (String axis : new String[] {"{\"min\":0,\"max\":100}", "{\"min\":-5.5}", "{\"max\":10}", "{}"}) {
+				validator.validate(PROJECT, mapper.readTree(document(TYPE_VARIABLE,
+					chartPanel(type, "{\"y_axis\":" + axis + "}"))));
+			}
+		}
+	}
+
+	@Test
+	void acceptsEveryReduceOnAStatPanel() throws Exception {
+		for (String reduce : new String[] {"last", "first", "sum", "avg", "min", "max"}) {
+			validator.validate(PROJECT, mapper.readTree(document(TYPE_VARIABLE,
+				chartPanel("stat", "{\"reduce\":\"" + reduce + "\"}"))));
+		}
+	}
+
+	@Test
+	void rejectsABadReduceWithItsPath() throws Exception {
+		assertInvalid(document(TYPE_VARIABLE, chartPanel("stat", "{\"reduce\":\"median\"}")),
+			"panels[0].display.reduce");
+		for (String type : new String[] {"timeseries", "bar", "table"}) {
+			assertInvalid(document(TYPE_VARIABLE, chartPanel(type, "{\"reduce\":\"sum\"}")),
+				"panels[0].display.reduce");
+		}
+	}
+
+	@Test
+	void rejectsBadYAxisSettingsWithTheirPath() throws Exception {
+		assertInvalid(document(TYPE_VARIABLE, chartPanel("timeseries", "{\"y_axis\":{\"min\":5,\"max\":5}}")),
+			"panels[0].display.y_axis");
+		assertInvalid(document(TYPE_VARIABLE, chartPanel("bar", "{\"y_axis\":{\"min\":10,\"max\":1}}")),
+			"panels[0].display.y_axis");
+		assertInvalid(document(TYPE_VARIABLE, chartPanel("timeseries", "{\"y_axis\":{\"min\":\"a\"}}")),
+			"panels[0].display.y_axis.min");
+		assertInvalid(document(TYPE_VARIABLE, chartPanel("timeseries", "{\"y_axis\":{\"top\":1}}")),
+			"panels[0].display.y_axis");
+		assertInvalid(document(TYPE_VARIABLE, chartPanel("stat", "{\"y_axis\":{\"min\":0}}")), "panels[0].display.y_axis");
+	}
+
+	@Test
+	void rejectsDisplayColumnsTheQueryDoesNotHave() throws Exception {
+		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY, "{\"columns\":{\"ghost\":{\"label\":\"Ghost\"}}}")),
+			"panels[0].display.columns.ghost");
+	}
+
+	@Test
+	void rowsCannotHaveDisplay() throws Exception {
+		assertInvalid(document(null, "{\"id\":\"r1\",\"title\":\"Row\",\"type\":\"row\",\"grid\":" + grid(0, 0, 24, 1)
+			+ ",\"display\":{}}"), "panels[0]");
+	}
+
+	private static String statPanel(String query) {
+		return "{\"id\":\"p1\",\"title\":\"Total\",\"type\":\"stat\",\"grid\":" + grid(0, 0, 6, 4) + ",\"query\":" + query + "}";
+	}
+
+	@Test
+	void shippedDashboardsAreValidAtTheCurrentVersion() {
+		BuiltinDashboards builtin = new BuiltinDashboards(mapper);
+
+		for (JsonNode definition : List.of(builtin.projectOverview(), builtin.prismMetrics())) {
+			assertThat(definition.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
+			assertThat(validator.validate(PROJECT, definition).schemaVersion()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
+		}
+	}
+
+	@Test
+	void acceptsUsageQueriesAndStatPanelsWithOneMetric() throws Exception {
+		String usage = "{\"source\":\"usage\",\"aggregation\":\"sum\",\"property\":\"raw_bytes\",\"interval\":\"1d\"}";
+		String statTable = "{\"filters\":[{\"property\":\"event_name\",\"op\":\"neq\",\"value\":\"\"}],"
+			+ "\"metrics\":[{\"key\":\"actors\",\"aggregation\":\"unique_actors\"}]}";
+
+		validator.validate(PROJECT, mapper.readTree(document(null, statPanel(usage), panel("p2", grid(6, 0, 6, 4), statTable)
+			.replace("\"timeseries\"", "\"stat\""))));
+	}
+
+	@Test
+	void acceptsSecondIntervalsWithinTheBucketCap() throws Exception {
+		String query = "{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"interval\":\"1s\"}";
+		validator.validate(PROJECT, mapper.readTree(document(null, panel("p1", grid(0, 0, 12, 8), query))));
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), query.replace("\"1s\"", "\"7s\""))),
+			"panels[0].query", "interval");
+	}
+
+	@Test
+	void rejectsUsageQueriesThatBreakTheirLimits() throws Exception {
+		String base = "\"source\":\"usage\",\"aggregation\":\"sum\",\"property\":\"events\"";
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), "{" + base + ",\"interval\":\"1h\"}")),
+			"panels[0].query", "interval");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), "{" + base + ",\"group_by\":[\"actor_id\"]}")),
+			"panels[0].query", "group_by");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), "{" + base + ",\"event_name\":\"x\"}")),
+			"panels[0].query", "event_name");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), "{\"source\":\"usage\",\"aggregation\":\"count\"}")),
+			"panels[0].query", "sum");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), "{\"source\":\"other\",\"aggregation\":\"count\"}")),
+			"panels[0].query.source");
+	}
+
+	@Test
+	void aStatPanelTakesOneMetricAndNoGroupBy() throws Exception {
+		String two = "{\"event_name\":\"x\",\"metrics\":[{\"key\":\"a\",\"aggregation\":\"count\"},"
+			+ "{\"key\":\"b\",\"aggregation\":\"unique_actors\"}]}";
+		String grouped = "{\"event_name\":\"x\",\"group_by\":[\"a\"],\"metrics\":[{\"key\":\"n\",\"aggregation\":\"count\"}]}";
+
+		assertInvalid(document(null, statPanel(two)), "panels[0].query.metrics", "exactly one metric");
+		assertInvalid(document(null, statPanel(grouped)), "panels[0].query.metrics", "no group_by");
+	}
+}

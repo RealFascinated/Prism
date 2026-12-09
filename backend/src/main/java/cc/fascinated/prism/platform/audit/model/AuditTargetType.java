@@ -1,0 +1,24 @@
+package cc.fascinated.prism.platform.audit.model;
+
+/**
+ * The kind of thing an audit event is about; the wire value is lowercase.
+ */
+public enum AuditTargetType {
+
+	USER("user"),
+	ORG("org"),
+	PROJECT("project"),
+	INVITE("invite"),
+	API_KEY("api_key"),
+	DASHBOARD("dashboard");
+
+	private final String value;
+
+	AuditTargetType(String value) {
+		this.value = value;
+	}
+
+	public String value() {
+		return value;
+	}
+}

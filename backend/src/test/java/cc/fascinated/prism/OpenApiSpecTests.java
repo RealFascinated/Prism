@@ -40,4 +40,22 @@ class OpenApiSpecTests extends IntegrationTestBase {
 			assertThat(Files.readString(target)).as("openapi.json is stale; run ./gradlew exportOpenApi").isEqualTo(pretty);
 		}
 	}
+
+	@Test
+	void ingestSchemasUseWireNames() throws Exception {
+		HttpResponse<String> response = HttpClient.newHttpClient().send(
+			HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v3/api-docs")).build(),
+			HttpResponse.BodyHandlers.ofString());
+		JsonNode schemas = JsonMapper.builder().build().readTree(response.body()).get("components").get("schemas");
+		assertThat(propertyNames(schemas.get("IngestRequest")))
+			.containsExactlyInAnyOrder("batch_id", "sent_at", "api_key", "events");
+		assertThat(propertyNames(schemas.get("IngestEvent")))
+			.containsExactlyInAnyOrder("event_name", "timestamp", "value", "actor_id", "properties");
+		assertThat(propertyNames(schemas.get("IngestResponse"))).containsExactlyInAnyOrder("accepted", "rejected");
+		assertThat(propertyNames(schemas.get("RejectedEvent"))).containsExactlyInAnyOrder("index", "code", "message");
+	}
+
+	private static java.util.List<String> propertyNames(JsonNode schema) {
+		return schema.get("properties").propertyNames().stream().toList();
+	}
 }

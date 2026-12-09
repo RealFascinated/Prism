@@ -1,0 +1,209 @@
+package cc.fascinated.prism.tenancy.project.service;
+
+import cc.fascinated.prism.identity.access.service.AccessService;
+import cc.fascinated.prism.identity.access.service.OrgPermission;
+import cc.fascinated.prism.identity.access.service.ProjectAccess;
+import cc.fascinated.prism.identity.access.service.ProjectPermission;
+import cc.fascinated.prism.platform.audit.model.AuditAction;
+import cc.fascinated.prism.platform.audit.model.AuditDetailKey;
+import cc.fascinated.prism.platform.audit.model.AuditEvent;
+import cc.fascinated.prism.platform.audit.model.AuditTargetType;
+import cc.fascinated.prism.platform.audit.service.AuditService;
+import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.common.persistence.ConstraintViolations;
+import cc.fascinated.prism.tenancy.org.model.OrgRole;
+import cc.fascinated.prism.tenancy.project.dto.ProjectResponse;
+import cc.fascinated.prism.tenancy.project.model.ProjectRole;
+import cc.fascinated.prism.tenancy.project.model.ProjectRow;
+import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
+import cc.fascinated.prism.tenancy.project.task.ProjectTasks;
+import com.github.kagkarlsson.scheduler.SchedulerClient;
+import java.time.Clock;
+import java.util.List;
+import java.time.Instant;
+import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Projects and their lifecycle. Every operation asks {@link AccessService} first, so permissions are never decided
+ * here. Changing the retention updates Postgres and schedules a background task that applies it to the stored events;
+ * deleting a project marks it and schedules the task that removes its events and then the project.
+ */
+@Service
+public class ProjectService {
+
+	private static final int DEFAULT_RETENTION_DAYS = 395;
+
+	private final ProjectRepository projectRepository;
+	private final AccessService accessService;
+	private final SchedulerClient schedulerClient;
+	private final AuditService auditService;
+	private final Clock clock;
+
+	public ProjectService(ProjectRepository projectRepository, AccessService accessService,
+		SchedulerClient schedulerClient, AuditService auditService, Clock clock) {
+		this.projectRepository = projectRepository;
+		this.accessService = accessService;
+		this.schedulerClient = schedulerClient;
+		this.auditService = auditService;
+		this.clock = clock;
+	}
+
+	/**
+	 * Creates a project in an org.
+	 *
+	 * @param userId the acting user
+	 * @param orgId the org
+	 * @param name the display name
+	 * @param slug the handle, unique within the org
+	 * @param retentionDays days to keep events, or {@code null} for the default
+	 * @return the new project
+	 * @throws ApiException 409 {@code slug_taken} when the slug is in use in the org
+	 */
+	@Transactional
+	public ProjectResponse createProject(UUID userId, UUID orgId, String name, String slug, Integer retentionDays) {
+		accessService.requireOrgPermission(userId, orgId, OrgPermission.MANAGE_PROJECTS);
+		ProjectRow project = new ProjectRow(orgId, slug, name.strip(),
+			retentionDays == null ? DEFAULT_RETENTION_DAYS : retentionDays, clock.instant());
+		saveOrThrowSlugTaken(project);
+		auditService.record(AuditEvent.of(AuditAction.PROJECT_CREATED).actor(userId).org(orgId)
+			.project(project.getId()).target(AuditTargetType.PROJECT, project.getId())
+			.detail(AuditDetailKey.NAME, project.getName()).detail(AuditDetailKey.SLUG, project.getSlug()));
+		return ProjectResponse.of(project, ProjectRole.ADMIN);
+	}
+
+	/**
+	 * Lists the projects the user can see: all of them for org owners and admins, otherwise only those the user is a
+	 * member of.
+	 *
+	 * @param userId the acting user
+	 * @param orgId the org
+	 * @return the visible projects with the user's role in each
+	 */
+	@Transactional(readOnly = true)
+	public List<ProjectResponse> listProjects(UUID userId, UUID orgId) {
+		OrgRole orgRole = accessService.requireOrgPermission(userId, orgId, OrgPermission.VIEW);
+		if (OrgPermission.MANAGE_PROJECTS.isGrantedTo(orgRole)) {
+			return projectRepository.findAllOfOrg(orgId).stream()
+				.map((project) -> ProjectResponse.of(project, AccessService.ORG_MANAGER_PROJECT_ROLE)).toList();
+		}
+		return projectRepository.findMemberProjectsOfOrg(orgId, userId);
+	}
+
+	@Transactional(readOnly = true)
+	public ProjectResponse getProject(UUID userId, UUID projectId) {
+		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW);
+		return ProjectResponse.of(access.project(), access.role());
+	}
+
+	/**
+	 * Changes a project's name, slug and/or retention; fields left {@code null} are kept.
+	 *
+	 * @param userId the acting user
+	 * @param projectId the project
+	 * @param name the new name, or {@code null}
+	 * @param slug the new slug, or {@code null}
+	 * @param retentionDays the new retention in days, or {@code null}
+	 * @return the updated project
+	 * @throws ApiException 409 {@code slug_taken} when the slug is in use in the org, 409 {@code project_archived}
+	 */
+	@Transactional
+	public ProjectResponse updateProject(UUID userId, UUID projectId, String name, String slug, Integer retentionDays) {
+		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
+			ProjectPermission.EDIT_SETTINGS);
+		ProjectRow project = access.project();
+		if (name != null) {
+			project.rename(name.strip());
+		}
+		if (slug != null) {
+			project.changeSlug(slug);
+		}
+		boolean retentionChanged = retentionDays != null && retentionDays != project.getRetentionDays();
+		if (retentionChanged) {
+			project.changeRetentionDays(retentionDays);
+		}
+		saveOrThrowSlugTaken(project);
+		if (retentionChanged) {
+			Instant scheduledAt = clock.instant();
+			schedulerClient.scheduleIfNotExists(
+				ProjectTasks.UPDATE_RETENTION.instance(UUID.randomUUID().toString()).data(projectId).build(),
+				scheduledAt);
+		}
+		return ProjectResponse.of(project, access.role());
+	}
+
+	/**
+	 * Archives a project, which stops ingest and makes it read-only. Archiving an archived project changes nothing.
+	 *
+	 * @param userId the acting user
+	 * @param projectId the project
+	 * @return the project
+	 */
+	@Transactional
+	public ProjectResponse archiveProject(UUID userId, UUID projectId) {
+		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.ARCHIVE);
+		if (!access.project().isArchived()) {
+			access.project().archive(clock.instant());
+			recordProject(AuditAction.PROJECT_ARCHIVED, userId, access.project());
+		}
+		return ProjectResponse.of(access.project(), access.role());
+	}
+
+	/**
+	 * Restores an archived project. Unarchiving an active project changes nothing.
+	 *
+	 * @param userId the acting user
+	 * @param projectId the project
+	 * @return the project
+	 */
+	@Transactional
+	public ProjectResponse unarchiveProject(UUID userId, UUID projectId) {
+		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.ARCHIVE);
+		boolean wasArchived = access.project().isArchived();
+		access.project().unarchive();
+		if (wasArchived) {
+			recordProject(AuditAction.PROJECT_UNARCHIVED, userId, access.project());
+		}
+		return ProjectResponse.of(access.project(), access.role());
+	}
+
+	/**
+	 * Requests the deletion of an archived project. The project stops being visible at once; its events and then the
+	 * project itself are removed by a background task.
+	 *
+	 * @param userId the acting user
+	 * @param projectId the project
+	 * @throws ApiException 404 {@code project_not_found}, 403 {@code forbidden}, 409 {@code project_not_archived}
+	 */
+	@Transactional
+	public void deleteProject(UUID userId, UUID projectId) {
+		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.DELETE);
+		if (!access.project().isArchived()) {
+			throw new ApiException(HttpStatus.CONFLICT, "project_not_archived",
+				"Archive the project before deleting it");
+		}
+		Instant now = clock.instant();
+		access.project().requestDeletion(now);
+		projectRepository.saveAndFlush(access.project());
+		recordProject(AuditAction.PROJECT_DELETED, userId, access.project());
+		schedulerClient.scheduleIfNotExists(
+			ProjectTasks.DELETE_PROJECT.instance(projectId.toString()).data(projectId).build(), now);
+	}
+
+	private void recordProject(AuditAction action, UUID userId, ProjectRow project) {
+		auditService.record(AuditEvent.of(action).actor(userId).org(project.getOrgId()).project(project.getId())
+			.target(AuditTargetType.PROJECT, project.getId()).detail(AuditDetailKey.NAME, project.getName()));
+	}
+
+	private void saveOrThrowSlugTaken(ProjectRow project) {
+		try {
+			projectRepository.saveAndFlush(project);
+		} catch (DataIntegrityViolationException exception) {
+			throw ConstraintViolations.conflictOrSelf(exception, "projects_org_id_slug_key", "slug_taken",
+				"This slug is already in use");
+		}
+	}
+}

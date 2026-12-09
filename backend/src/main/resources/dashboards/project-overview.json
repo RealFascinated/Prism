@@ -1,0 +1,321 @@
+{
+	"schema_version": 5,
+	"time": {
+		"from": "now-30d",
+		"to": "now"
+	},
+	"panels": [
+		{
+			"id": "totals",
+			"title": "Totals",
+			"type": "row",
+			"collapsed": false,
+			"grid": {
+				"x": 0,
+				"y": 0,
+				"w": 24,
+				"h": 1
+			}
+		},
+		{
+			"id": "events",
+			"title": "Events",
+			"type": "stat",
+			"description": "Events accepted in the time range.",
+			"query": {
+				"source": "usage",
+				"aggregation": "sum",
+				"property": "events",
+				"interval": "1d"
+			},
+			"display": {
+				"reduce": "sum",
+				"format": "number"
+			},
+			"grid": {
+				"x": 0,
+				"y": 1,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "data_received",
+			"title": "Data received",
+			"type": "stat",
+			"description": "Request body size received in the time range, after decompression.",
+			"query": {
+				"source": "usage",
+				"aggregation": "sum",
+				"property": "raw_bytes",
+				"interval": "1d"
+			},
+			"display": {
+				"reduce": "sum",
+				"format": "bytes"
+			},
+			"grid": {
+				"x": 6,
+				"y": 1,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "batches",
+			"title": "Batches",
+			"type": "stat",
+			"description": "Ingest requests received in the time range.",
+			"query": {
+				"source": "usage",
+				"aggregation": "sum",
+				"property": "batches",
+				"interval": "1d"
+			},
+			"display": {
+				"reduce": "sum",
+				"format": "number"
+			},
+			"grid": {
+				"x": 12,
+				"y": 1,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "rejected_events",
+			"title": "Rejected events",
+			"type": "stat",
+			"description": "Events refused because they were not valid.",
+			"query": {
+				"source": "usage",
+				"aggregation": "sum",
+				"property": "rejected_events",
+				"interval": "1d"
+			},
+			"display": {
+				"reduce": "sum",
+				"format": "number",
+				"thresholds": [
+					{
+						"op": "gt",
+						"value": 0,
+						"color": "red"
+					},
+					{
+						"op": "lte",
+						"value": 0,
+						"color": "green"
+					}
+				]
+			},
+			"grid": {
+				"x": 18,
+				"y": 1,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "unique_actors",
+			"title": "Unique actors",
+			"type": "stat",
+			"description": "Distinct actors with an event in the time range. Events without an actor are not counted.",
+			"query": {
+				"filters": [
+					{
+						"property": "event_name",
+						"op": "neq",
+						"value": ""
+					}
+				],
+				"metrics": [
+					{
+						"key": "actors",
+						"aggregation": "unique_actors"
+					}
+				]
+			},
+			"display": {
+				"format": "number"
+			},
+			"grid": {
+				"x": 0,
+				"y": 5,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "event_types",
+			"title": "Event types",
+			"type": "stat",
+			"description": "Distinct event names in the time range.",
+			"query": {
+				"filters": [
+					{
+						"property": "event_name",
+						"op": "neq",
+						"value": ""
+					}
+				],
+				"metrics": [
+					{
+						"key": "event_types",
+						"aggregation": "unique",
+						"property": "event_name"
+					}
+				]
+			},
+			"display": {
+				"format": "number"
+			},
+			"grid": {
+				"x": 6,
+				"y": 5,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "first_event",
+			"title": "First event",
+			"type": "stat",
+			"description": "Time of the oldest event in the time range.",
+			"query": {
+				"filters": [
+					{
+						"property": "event_name",
+						"op": "neq",
+						"value": ""
+					}
+				],
+				"metrics": [
+					{
+						"key": "first",
+						"aggregation": "first_seen"
+					}
+				]
+			},
+			"display": {
+				"format": "datetime"
+			},
+			"grid": {
+				"x": 12,
+				"y": 5,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "last_event",
+			"title": "Last event",
+			"type": "stat",
+			"description": "Time of the newest event in the time range.",
+			"query": {
+				"filters": [
+					{
+						"property": "event_name",
+						"op": "neq",
+						"value": ""
+					}
+				],
+				"metrics": [
+					{
+						"key": "last",
+						"aggregation": "last_seen"
+					}
+				]
+			},
+			"display": {
+				"format": "datetime"
+			},
+			"grid": {
+				"x": 18,
+				"y": 5,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "activity",
+			"title": "Activity",
+			"type": "row",
+			"collapsed": false,
+			"grid": {
+				"x": 0,
+				"y": 9,
+				"w": 24,
+				"h": 1
+			}
+		},
+		{
+			"id": "events_per_day",
+			"title": "Events per day",
+			"type": "bar",
+			"description": "Events accepted on each UTC day.",
+			"query": {
+				"source": "usage",
+				"aggregation": "sum",
+				"property": "events",
+				"interval": "1d"
+			},
+			"display": {
+				"format": "number"
+			},
+			"grid": {
+				"x": 0,
+				"y": 10,
+				"w": 14,
+				"h": 8
+			}
+		},
+		{
+			"id": "top_events",
+			"title": "Top events",
+			"type": "table",
+			"description": "The most frequent events in the time range.",
+			"query": {
+				"filters": [
+					{
+						"property": "event_name",
+						"op": "neq",
+						"value": ""
+					}
+				],
+				"group_by": [
+					"event_name"
+				],
+				"metrics": [
+					{
+						"key": "events",
+						"aggregation": "count"
+					}
+				],
+				"order_by": {
+					"by": "events",
+					"direction": "desc"
+				},
+				"limit": 5
+			},
+			"display": {
+				"columns": {
+					"event_name": {
+						"label": "Event"
+					},
+					"events": {
+						"label": "Events",
+						"format": "number"
+					}
+				}
+			},
+			"grid": {
+				"x": 14,
+				"y": 10,
+				"w": 10,
+				"h": 8
+			}
+		}
+	]
+}

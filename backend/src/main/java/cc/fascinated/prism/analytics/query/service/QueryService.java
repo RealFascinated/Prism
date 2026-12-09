@@ -1,0 +1,175 @@
+package cc.fascinated.prism.analytics.query.service;
+
+import cc.fascinated.prism.identity.access.service.AccessService;
+import cc.fascinated.prism.identity.access.service.ProjectPermission;
+import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.analytics.query.compiler.CompiledQuery;
+import cc.fascinated.prism.analytics.query.compiler.CompiledSuggestions;
+import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
+import cc.fascinated.prism.analytics.query.compiler.QuerySource;
+import cc.fascinated.prism.analytics.query.config.QueryProperties;
+import cc.fascinated.prism.analytics.query.dto.PropertyValue;
+import cc.fascinated.prism.analytics.query.dto.PropertyValuesResponse;
+import cc.fascinated.prism.analytics.query.compiler.ColumnType;
+import cc.fascinated.prism.analytics.query.dto.QueryColumn;
+import cc.fascinated.prism.analytics.query.dto.QueryRequest;
+import cc.fascinated.prism.analytics.query.dto.QueryResponse;
+import cc.fascinated.prism.analytics.query.dto.QuerySeries;
+import com.clickhouse.client.api.query.GenericRecord;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+/**
+ * Runs queries for a project's viewers. Access is checked first and the project id used in SQL is the one the check
+ * returns, so a caller can only ever read the project they were authorised for. Archived projects are readable.
+ */
+@Service
+public class QueryService {
+
+	private final AccessService accessService;
+	private final QueryCompiler compiler;
+	private final QueryProperties properties;
+	private final QueryRunner queryRunner;
+	private final UsageQueryRunner usageQueryRunner;
+	private final Clock clock;
+
+	public QueryService(AccessService accessService, QueryCompiler compiler, QueryProperties properties,
+		QueryRunner queryRunner, UsageQueryRunner usageQueryRunner, Clock clock) {
+		this.accessService = accessService;
+		this.compiler = compiler;
+		this.properties = properties;
+		this.queryRunner = queryRunner;
+		this.usageQueryRunner = usageQueryRunner;
+		this.clock = clock;
+	}
+
+	/**
+	 * Runs a structured query and shapes the rows as aligned time series, or as a table for a query with metrics.
+	 *
+	 * @param userId    the caller
+	 * @param projectId the project to query
+	 * @param request   the query
+	 * @return the buckets and one series per group, or the columns and rows of a table
+	 * @throws ApiException 404 or 403 from the access check, 400 {@code invalid_query} for a bad query, 503
+	 * {@code query_unavailable} when the database cannot answer it
+	 */
+	public QueryResponse query(UUID userId, UUID projectId, QueryRequest request) {
+		UUID authorisedProjectId = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW)
+			.project().getId();
+		CompiledQuery compiled = compiler.compile(authorisedProjectId, request);
+		long startedAt = System.nanoTime();
+		List<QueryRow> rows = compiled.source() == QuerySource.USAGE
+			? usageQueryRunner.run(compiled.sql(), compiled.parameters())
+			: queryRunner.run(compiled.sql(), compiled.parameters(), compiled.serverSettings()).stream()
+				.<QueryRow>map(ClickHouseRow::new).toList();
+		long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
+		if (compiled.table()) {
+			return tableResponse(compiled, rows, elapsedMs);
+		}
+
+		long step = compiled.interval().seconds();
+		List<Long> timestamps = new ArrayList<>();
+		for (long bucket = compiled.fromEpoch(); bucket < compiled.toEpoch(); bucket += step) {
+			timestamps.add(bucket);
+		}
+		double[] emptyBucket = new double[timestamps.size()];
+		Arrays.fill(emptyBucket, compiled.aggregation().zeroFilled() ? 0 : Double.NaN);
+
+		Map<List<String>, double[]> valuesByGroup = new LinkedHashMap<>();
+		if (compiled.groupBy().isEmpty()) {
+			valuesByGroup.put(List.of(), emptyBucket.clone());
+		}
+		for (QueryRow row : rows) {
+			List<String> group = new ArrayList<>();
+			for (int index = 0; index < compiled.groupBy().size(); index++) {
+				group.add(row.getString("group" + index));
+			}
+			double[] values = valuesByGroup.computeIfAbsent(group, (key) -> emptyBucket.clone());
+			long bucketOffset = row.getLong("bucket") - compiled.fromEpoch();
+			int position = (int) (bucketOffset / step);
+			if (bucketOffset < 0 || position >= values.length) {
+				throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_query",
+					"The query returned data outside its time range");
+			}
+			values[position] = row.hasValue("metric") ? row.getDouble("metric") : Double.NaN;
+		}
+
+		List<QuerySeries> series = new ArrayList<>();
+		for (Map.Entry<List<String>, double[]> entry : valuesByGroup.entrySet()) {
+			Map<String, String> group = new LinkedHashMap<>();
+			for (int index = 0; index < compiled.groupBy().size(); index++) {
+				group.put(compiled.groupBy().get(index), entry.getKey().get(index));
+			}
+			List<Double> values = new ArrayList<>(entry.getValue().length);
+			for (double value : entry.getValue()) {
+				values.add(Double.isNaN(value) ? null : value);
+			}
+			series.add(new QuerySeries(group, values));
+		}
+		return new QueryResponse(Instant.ofEpochSecond(compiled.fromEpoch()), Instant.ofEpochSecond(compiled.toEpoch()),
+			elapsedMs, compiled.interval().wireName(), timestamps, series, null, null, null, null);
+	}
+
+	private static QueryResponse tableResponse(CompiledQuery compiled, List<QueryRow> rows, long elapsedMs) {
+		List<QueryColumn> columns = new ArrayList<>();
+		for (String field : compiled.groupBy()) {
+			columns.add(new QueryColumn(field, ColumnType.GROUP.wireName()));
+		}
+		for (String key : compiled.metricKeys()) {
+			columns.add(new QueryColumn(key, ColumnType.METRIC.wireName()));
+		}
+		List<List<Object>> tableRows = new ArrayList<>();
+		long totalRows = compiled.groupBy().isEmpty() ? rows.size() : 0;
+		for (QueryRow row : rows) {
+			List<Object> cells = new ArrayList<>();
+			for (int index = 0; index < compiled.groupBy().size(); index++) {
+				cells.add(row.getString("group" + index));
+			}
+			for (int index = 0; index < compiled.metricKeys().size(); index++) {
+				String column = "m" + index;
+				double value = row.hasValue(column) ? row.getDouble(column) : Double.NaN;
+				cells.add(Double.isFinite(value) ? value : null);
+			}
+			tableRows.add(cells);
+			if (!compiled.groupBy().isEmpty()) {
+				totalRows = row.getLong("total_rows");
+			}
+		}
+		return new QueryResponse(Instant.ofEpochSecond(compiled.fromEpoch()), Instant.ofEpochSecond(compiled.toEpoch()),
+			elapsedMs, null, null, null, columns, tableRows, totalRows, totalRows > tableRows.size());
+	}
+
+	/**
+	 * Lists the values a property had on the project's recent events, for filter and variable dropdowns.
+	 *
+	 * @param userId    the caller
+	 * @param projectId the project
+	 * @param key       the property name
+	 * @param eventName only look at this event; {@code null} for all
+	 * @param prefix    only values starting with this text; {@code null} for any
+	 * @param limit     most values to return
+	 * @return the values, most frequent first
+	 * @throws ApiException 404 or 403 from the access check, 400 {@code invalid_query} for a bad key, prefix or limit,
+	 * 503 {@code query_unavailable} when ClickHouse cannot answer
+	 */
+	public PropertyValuesResponse propertyValues(UUID userId, UUID projectId, String key, String eventName,
+		String prefix, Integer limit) {
+		UUID authorisedProjectId = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW)
+			.project().getId();
+		CompiledSuggestions compiled = compiler.compileValueSuggestions(authorisedProjectId, key, eventName, prefix,
+			limit == null ? properties.suggestionDefaultLimit() : limit, clock.instant().minus(properties.suggestionWindow()));
+		List<PropertyValue> values = new ArrayList<>();
+		for (GenericRecord row : queryRunner.run(compiled.sql(), compiled.parameters(), Map.of())) {
+			values.add(new PropertyValue(row.getString("suggestion"), row.getLong("occurrences")));
+		}
+		return new PropertyValuesResponse(values);
+	}
+}

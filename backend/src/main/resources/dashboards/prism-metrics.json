@@ -1,0 +1,821 @@
+{
+	"schema_version": 5,
+	"time": {
+		"from": "now-6h",
+		"to": "now"
+	},
+	"refresh": "1m",
+	"panels": [
+		{
+			"id": "overview",
+			"title": "Overview",
+			"type": "row",
+			"collapsed": false,
+			"grid": {
+				"x": 0,
+				"y": 0,
+				"w": 24,
+				"h": 1
+			}
+		},
+		{
+			"id": "events_per_minute",
+			"title": "Events per minute",
+			"type": "stat",
+			"description": "Events accepted from clients, averaged per minute.",
+			"query": {
+				"event_name": "ingest_events_accepted",
+				"aggregation": "sum",
+				"interval": "1m"
+			},
+			"display": {
+				"reduce": "avg",
+				"format": "number",
+				"decimals": 1
+			},
+			"grid": {
+				"x": 0,
+				"y": 1,
+				"w": 5,
+				"h": 4
+			}
+		},
+		{
+			"id": "server_errors",
+			"title": "Server errors",
+			"type": "stat",
+			"description": "Responses with a 5xx status.",
+			"query": {
+				"event_name": "http_server_requests",
+				"aggregation": "sum",
+				"property": "count",
+				"filters": [
+					{
+						"property": "status",
+						"op": "starts_with",
+						"value": "5"
+					}
+				],
+				"interval": "auto"
+			},
+			"display": {
+				"reduce": "sum",
+				"format": "number",
+				"thresholds": [
+					{
+						"op": "gt",
+						"value": 0,
+						"color": "red"
+					},
+					{
+						"op": "lte",
+						"value": 0,
+						"color": "green"
+					}
+				]
+			},
+			"grid": {
+				"x": 5,
+				"y": 1,
+				"w": 5,
+				"h": 4
+			}
+		},
+		{
+			"id": "p95_request",
+			"title": "Request p95",
+			"type": "stat",
+			"description": "Average of the 95th percentile request time.",
+			"query": {
+				"event_name": "http_server_requests",
+				"aggregation": "avg",
+				"property": "p95_ms",
+				"interval": "auto"
+			},
+			"display": {
+				"reduce": "avg",
+				"format": "milliseconds",
+				"decimals": 1,
+				"thresholds": [
+					{
+						"op": "gt",
+						"value": 1000,
+						"color": "red"
+					},
+					{
+						"op": "gt",
+						"value": 250,
+						"color": "yellow"
+					}
+				]
+			},
+			"grid": {
+				"x": 10,
+				"y": 1,
+				"w": 5,
+				"h": 4
+			}
+		},
+		{
+			"id": "heap_used",
+			"title": "Heap used",
+			"type": "stat",
+			"query": {
+				"event_name": "jvm_memory_used",
+				"aggregation": "avg",
+				"filters": [
+					{
+						"property": "area",
+						"op": "eq",
+						"value": "heap"
+					}
+				],
+				"interval": "auto"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "bytes",
+				"decimals": 0
+			},
+			"grid": {
+				"x": 15,
+				"y": 1,
+				"w": 5,
+				"h": 4
+			}
+		},
+		{
+			"id": "db_active",
+			"title": "Active DB connections",
+			"type": "stat",
+			"query": {
+				"event_name": "db_connections_active",
+				"aggregation": "avg",
+				"interval": "auto"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number"
+			},
+			"grid": {
+				"x": 20,
+				"y": 1,
+				"w": 4,
+				"h": 4
+			}
+		},
+		{
+			"id": "http",
+			"title": "HTTP",
+			"type": "row",
+			"collapsed": false,
+			"grid": {
+				"x": 0,
+				"y": 5,
+				"w": 24,
+				"h": 1
+			}
+		},
+		{
+			"id": "requests_by_status",
+			"title": "Requests by status",
+			"type": "timeseries",
+			"query": {
+				"event_name": "http_server_requests",
+				"aggregation": "sum",
+				"property": "count",
+				"group_by": [
+					"status"
+				],
+				"interval": "30s"
+			},
+			"display": {
+				"format": "number"
+			},
+			"grid": {
+				"x": 0,
+				"y": 6,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "latency",
+			"title": "Request time",
+			"type": "timeseries",
+			"description": "Mean request time.",
+			"query": {
+				"event_name": "http_server_requests",
+				"aggregation": "avg",
+				"interval": "30s"
+			},
+			"display": {
+				"format": "milliseconds",
+				"decimals": 1
+			},
+			"grid": {
+				"x": 12,
+				"y": 6,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "latency_by_uri",
+			"title": "Latency by endpoint",
+			"type": "table",
+			"query": {
+				"event_name": "http_server_requests",
+				"group_by": [
+					"uri"
+				],
+				"metrics": [
+					{
+						"key": "requests",
+						"aggregation": "sum",
+						"property": "count"
+					},
+					{
+						"key": "mean_ms",
+						"aggregation": "avg"
+					},
+					{
+						"key": "p95_ms",
+						"aggregation": "avg",
+						"property": "p95_ms"
+					},
+					{
+						"key": "max_ms",
+						"aggregation": "max",
+						"property": "max_ms"
+					}
+				],
+				"order_by": {
+					"by": "requests",
+					"direction": "desc"
+				},
+				"limit": 20
+			},
+			"display": {
+				"columns": {
+					"uri": {
+						"label": "Endpoint"
+					},
+					"requests": {
+						"label": "Requests",
+						"format": "number"
+					},
+					"mean_ms": {
+						"label": "Mean",
+						"format": "milliseconds",
+						"decimals": 1
+					},
+					"p95_ms": {
+						"label": "p95",
+						"format": "milliseconds",
+						"decimals": 1
+					},
+					"max_ms": {
+						"label": "Max",
+						"format": "milliseconds",
+						"decimals": 1
+					}
+				}
+			},
+			"grid": {
+				"x": 0,
+				"y": 14,
+				"w": 24,
+				"h": 10
+			}
+		},
+		{
+			"id": "ingest",
+			"title": "Ingest",
+			"type": "row",
+			"collapsed": false,
+			"grid": {
+				"x": 0,
+				"y": 24,
+				"w": 24,
+				"h": 1
+			}
+		},
+		{
+			"id": "events_in",
+			"title": "Events accepted and rejected",
+			"type": "timeseries",
+			"query": {
+				"aggregation": "sum",
+				"group_by": [
+					"event_name"
+				],
+				"filters": [
+					{
+						"property": "event_name",
+						"op": "in",
+						"value": [
+							"ingest_events_accepted",
+							"ingest_events_rejected"
+						]
+					}
+				],
+				"interval": "30s"
+			},
+			"display": {
+				"format": "number",
+				"value_labels": {
+					"ingest_events_accepted": "Accepted",
+					"ingest_events_rejected": "Rejected"
+				}
+			},
+			"grid": {
+				"x": 0,
+				"y": 25,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "rejected_by_code",
+			"title": "Rejected by reason",
+			"type": "bar",
+			"query": {
+				"event_name": "ingest_events_rejected",
+				"aggregation": "sum",
+				"group_by": [
+					"code"
+				],
+				"interval": "30s"
+			},
+			"display": {
+				"format": "number"
+			},
+			"grid": {
+				"x": 12,
+				"y": 25,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "ingest_bytes",
+			"title": "Bytes received",
+			"type": "timeseries",
+			"query": {
+				"event_name": "ingest_bytes",
+				"aggregation": "sum",
+				"interval": "30s"
+			},
+			"display": {
+				"format": "bytes"
+			},
+			"grid": {
+				"x": 0,
+				"y": 33,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "ingest_batches",
+			"title": "Batches",
+			"type": "timeseries",
+			"query": {
+				"event_name": "ingest_batches",
+				"aggregation": "sum",
+				"interval": "30s"
+			},
+			"display": {
+				"format": "number"
+			},
+			"grid": {
+				"x": 12,
+				"y": 33,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "jvm",
+			"title": "JVM",
+			"type": "row",
+			"collapsed": false,
+			"grid": {
+				"x": 0,
+				"y": 41,
+				"w": 24,
+				"h": 1
+			}
+		},
+		{
+			"id": "heap",
+			"title": "Heap used and max",
+			"type": "timeseries",
+			"query": {
+				"aggregation": "avg",
+				"group_by": [
+					"event_name"
+				],
+				"filters": [
+					{
+						"property": "event_name",
+						"op": "in",
+						"value": [
+							"jvm_memory_used",
+							"jvm_memory_max"
+						]
+					},
+					{
+						"property": "area",
+						"op": "eq",
+						"value": "heap"
+					}
+				],
+				"interval": "30s"
+			},
+			"display": {
+				"format": "bytes",
+				"value_labels": {
+					"jvm_memory_used": "Used",
+					"jvm_memory_max": "Max"
+				}
+			},
+			"grid": {
+				"x": 0,
+				"y": 42,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "memory_by_area",
+			"title": "Memory by area",
+			"type": "timeseries",
+			"query": {
+				"event_name": "jvm_memory_used",
+				"aggregation": "avg",
+				"group_by": [
+					"area"
+				],
+				"interval": "30s"
+			},
+			"display": {
+				"format": "bytes",
+				"value_format": "humanize"
+			},
+			"grid": {
+				"x": 12,
+				"y": 42,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "gc_pause",
+			"title": "GC pause",
+			"type": "timeseries",
+			"description": "Longest pause per interval.",
+			"query": {
+				"event_name": "jvm_gc_pause",
+				"aggregation": "max",
+				"property": "max_ms",
+				"interval": "30s"
+			},
+			"display": {
+				"format": "milliseconds",
+				"decimals": 1
+			},
+			"grid": {
+				"x": 0,
+				"y": 50,
+				"w": 8,
+				"h": 8
+			}
+		},
+		{
+			"id": "threads",
+			"title": "Live threads",
+			"type": "timeseries",
+			"query": {
+				"event_name": "jvm_threads_live",
+				"aggregation": "avg",
+				"interval": "30s"
+			},
+			"display": {
+				"format": "number"
+			},
+			"grid": {
+				"x": 8,
+				"y": 50,
+				"w": 8,
+				"h": 8
+			}
+		},
+		{
+			"id": "cpu",
+			"title": "CPU",
+			"type": "timeseries",
+			"query": {
+				"aggregation": "avg",
+				"group_by": [
+					"event_name"
+				],
+				"filters": [
+					{
+						"property": "event_name",
+						"op": "in",
+						"value": [
+							"process_cpu_usage",
+							"system_cpu_usage"
+						]
+					}
+				],
+				"interval": "30s"
+			},
+			"display": {
+				"format": "percent_unit",
+				"decimals": 1,
+				"value_labels": {
+					"process_cpu_usage": "Prism",
+					"system_cpu_usage": "System"
+				}
+			},
+			"grid": {
+				"x": 16,
+				"y": 50,
+				"w": 8,
+				"h": 8
+			}
+		},
+		{
+			"id": "database",
+			"title": "Database and jobs",
+			"type": "row",
+			"collapsed": false,
+			"grid": {
+				"x": 0,
+				"y": 58,
+				"w": 24,
+				"h": 1
+			}
+		},
+		{
+			"id": "hikari",
+			"title": "Connection pool",
+			"type": "timeseries",
+			"query": {
+				"aggregation": "avg",
+				"group_by": [
+					"event_name"
+				],
+				"filters": [
+					{
+						"property": "event_name",
+						"op": "in",
+						"value": [
+							"db_connections_active",
+							"db_connections_idle",
+							"db_connections_pending"
+						]
+					}
+				],
+				"interval": "30s"
+			},
+			"display": {
+				"format": "number",
+				"value_labels": {
+					"db_connections_active": "Active",
+					"db_connections_idle": "Idle",
+					"db_connections_pending": "Waiting"
+				}
+			},
+			"grid": {
+				"x": 0,
+				"y": 59,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "acquire",
+			"title": "Connection wait",
+			"type": "timeseries",
+			"query": {
+				"event_name": "db_connection_acquire",
+				"aggregation": "avg",
+				"interval": "30s"
+			},
+			"display": {
+				"format": "milliseconds",
+				"decimals": 2
+			},
+			"grid": {
+				"x": 12,
+				"y": 59,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "clickhouse_time",
+			"title": "ClickHouse time",
+			"type": "timeseries",
+			"query": {
+				"event_name": "clickhouse_operations",
+				"aggregation": "avg",
+				"group_by": [
+					"operation"
+				],
+				"interval": "30s"
+			},
+			"display": {
+				"format": "milliseconds",
+				"decimals": 1
+			},
+			"grid": {
+				"x": 0,
+				"y": 67,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "clickhouse_failures",
+			"title": "ClickHouse failures",
+			"type": "timeseries",
+			"query": {
+				"event_name": "clickhouse_operations",
+				"aggregation": "sum",
+				"property": "count",
+				"group_by": [
+					"operation"
+				],
+				"filters": [
+					{
+						"property": "outcome",
+						"op": "eq",
+						"value": "failure"
+					}
+				],
+				"interval": "30s"
+			},
+			"display": {
+				"format": "number"
+			},
+			"grid": {
+				"x": 12,
+				"y": 67,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "scheduler_failures",
+			"title": "Scheduler failures",
+			"type": "timeseries",
+			"query": {
+				"event_name": "scheduler_task_completions",
+				"aggregation": "sum",
+				"group_by": [
+					"task"
+				],
+				"filters": [
+					{
+						"property": "result",
+						"op": "eq",
+						"value": "failed"
+					}
+				],
+				"interval": "30s"
+			},
+			"display": {
+				"format": "number"
+			},
+			"grid": {
+				"x": 0,
+				"y": 75,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "scheduler_tasks",
+			"title": "Scheduled tasks",
+			"type": "table",
+			"query": {
+				"event_name": "scheduler_task_duration",
+				"group_by": [
+					"task"
+				],
+				"metrics": [
+					{
+						"key": "runs",
+						"aggregation": "sum",
+						"property": "count"
+					},
+					{
+						"key": "mean_ms",
+						"aggregation": "avg"
+					},
+					{
+						"key": "max_ms",
+						"aggregation": "max",
+						"property": "max_ms"
+					}
+				],
+				"order_by": {
+					"by": "runs",
+					"direction": "desc"
+				},
+				"limit": 20
+			},
+			"display": {
+				"columns": {
+					"task": {
+						"label": "Task"
+					},
+					"runs": {
+						"label": "Runs",
+						"format": "number"
+					},
+					"mean_ms": {
+						"label": "Mean",
+						"format": "milliseconds",
+						"decimals": 1
+					},
+					"max_ms": {
+						"label": "Max",
+						"format": "milliseconds",
+						"decimals": 1
+					}
+				}
+			},
+			"grid": {
+				"x": 12,
+				"y": 75,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "mail_auth",
+			"title": "Mail and sign-in",
+			"type": "row",
+			"collapsed": false,
+			"grid": {
+				"x": 0,
+				"y": 83,
+				"w": 24,
+				"h": 1
+			}
+		},
+		{
+			"id": "mail",
+			"title": "Emails sent and failed",
+			"type": "timeseries",
+			"query": {
+				"event_name": "mail_deliveries",
+				"aggregation": "sum",
+				"group_by": [
+					"outcome"
+				],
+				"interval": "30s"
+			},
+			"display": {
+				"format": "number",
+				"value_format": "humanize"
+			},
+			"grid": {
+				"x": 0,
+				"y": 84,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "logins",
+			"title": "Sign-ins",
+			"type": "timeseries",
+			"description": "Successful and failed sign-ins, and attempts refused because the account was locked.",
+			"query": {
+				"event_name": "auth_logins",
+				"aggregation": "sum",
+				"group_by": [
+					"outcome"
+				],
+				"interval": "30s"
+			},
+			"display": {
+				"format": "number",
+				"value_format": "humanize"
+			},
+			"grid": {
+				"x": 12,
+				"y": 84,
+				"w": 12,
+				"h": 8
+			}
+		}
+	]
+}

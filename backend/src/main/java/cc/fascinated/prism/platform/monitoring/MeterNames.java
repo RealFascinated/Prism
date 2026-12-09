@@ -1,0 +1,16 @@
+package cc.fascinated.prism.platform.monitoring;
+
+/**
+ * Names of the meters Prism registers itself, shared by the code that counts and by {@link MeterSpecs}, which turns
+ * them into events.
+ */
+public final class MeterNames {
+
+	public static final String INGEST_EVENTS = "prism.ingest.events";
+	public static final String INGEST_REJECTED = "prism.ingest.rejected";
+	public static final String INGEST_BYTES = "prism.ingest.bytes";
+	public static final String INGEST_BATCHES = "prism.ingest.batches";
+	public static final String CLICKHOUSE_OPERATIONS = "prism.clickhouse.operations";
+	public static final String AUTH_LOGINS = "prism.auth.logins";
+	public static final String MAIL_DELIVERIES = "prism.mail.deliveries";
+}

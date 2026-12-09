@@ -1,0 +1,47 @@
+package cc.fascinated.prism.analytics.query.dto;
+
+import cc.fascinated.prism.analytics.query.compiler.Aggregation;
+import cc.fascinated.prism.analytics.query.compiler.QueryInterval;
+import cc.fascinated.prism.analytics.query.compiler.QuerySource;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.util.List;
+
+/**
+ * A structured query over one event name. Fields are plain strings so that every bad value is answered as
+ * {@code invalid_query} with a short message. With {@code metrics} the query is a table query: one row per group
+ * over the whole range, with no time buckets.
+ *
+ * @param eventName   the one event to query; leave out when an {@code event_name} filter picks the events
+ * @param aggregation how each bucket is reduced
+ * @param property    property to aggregate instead of the event value; for sum, avg, min, max, latest, unique and percentiles
+ * @param groupBy     properties, {@code actor_id} or {@code event_name} to split the result by
+ * @param filters     conditions every event must meet
+ * @param interval    bucket width; defaults to {@code auto}
+ * @param from        start of the range, RFC 3339; rounded down to a bucket boundary
+ * @param to          end of the range, RFC 3339; rounded up to a bucket boundary
+ * @param inner       first aggregation stage; {@code aggregation} then combines its results
+ * @param metrics     named columns of a table query
+ * @param orderBy     row order of a table query
+ * @param limit       most rows a table query returns
+ * @param cohort      only count events of actors with a matching event in the range
+ * @param source      {@code events} (default) or {@code usage}; a usage query reads the project's daily ingest counters
+ */
+public record QueryRequest(
+	@JsonProperty("event_name") @Schema(description = "Exactly one of this and an `event_name` filter.") String eventName,
+	@JsonProperty("aggregation") @Schema(implementation = Aggregation.class, description = "How each bucket is reduced. Required unless `metrics` is used, which replaces it.") String aggregation,
+	@JsonProperty("property") @Schema(description = "Property to aggregate instead of the event value. For sum, avg, min, max, latest, unique and percentiles. Not allowed with `inner`.") String property,
+	@JsonProperty("group_by") @Schema(description = "Properties, `actor_id` or `event_name`, to split the result by.") List<String> groupBy,
+	@JsonProperty("filters") List<QueryFilter> filters,
+	@JsonProperty("interval") @Schema(implementation = QueryInterval.class, description = "Defaults to `auto`. Not allowed with `metrics`.") String interval,
+	@JsonProperty("from") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, format = "date-time",
+		description = "Rounded down to the interval. Used as is with `metrics`.") String from,
+	@JsonProperty("to") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, format = "date-time",
+		description = "Rounded up to the interval. Used as is with `metrics`.") String to,
+	@JsonProperty("inner") @Schema(description = "Aggregates per inner group first; `aggregation` then combines those results. Allowed aggregations with inner: count, sum, avg, min, max, p50, p95, p99.") QueryInner inner,
+	@JsonProperty("metrics") @Schema(description = "Table query: 1 to 8 named columns, one row per `group_by` group over the whole range. Replaces `aggregation` and `property`; not allowed with `interval` or `inner`.") List<QueryMetric> metrics,
+	@JsonProperty("order_by") @Schema(description = "Table query only. Defaults to the first metric, descending.") QueryOrder orderBy,
+	@JsonProperty("limit") @Schema(description = "Table query only: most rows to return, at most the group limit. Defaults to the group limit.") Integer limit,
+	@JsonProperty("cohort") @Schema(description = "Only count events of actors that have a matching event in the range.") QueryCohort cohort,
+	@JsonProperty("source") @Schema(implementation = QuerySource.class, description = "Defaults to `events`. `usage` reads the daily ingest counters: `aggregation` is `sum`, `property` or each metric's `property` is `events`, `raw_bytes`, `batches` or `rejected_events`, the interval is `1d` or `auto`, and `event_name`, `filters`, `group_by`, `inner`, `cohort`, `order_by` and `limit` are not allowed.") String source) {
+}

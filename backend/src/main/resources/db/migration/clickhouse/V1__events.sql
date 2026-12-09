@@ -1,5 +1,5 @@
 -- Raw events. Properties live only in the native JSON column `properties`.
-CREATE TABLE events
+CREATE TABLE IF NOT EXISTS events
 (
 	project_id     UUID,
 	event_name     LowCardinality(String),

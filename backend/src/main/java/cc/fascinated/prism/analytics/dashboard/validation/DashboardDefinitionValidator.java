@@ -1,0 +1,262 @@
+package cc.fascinated.prism.analytics.dashboard.validation;
+
+import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.common.validation.PropertyKeys;
+import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
+import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
+import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
+import cc.fascinated.prism.analytics.query.config.QueryProperties;
+import cc.fascinated.prism.analytics.query.dto.QueryRequest;
+import com.networknt.schema.Error;
+import com.networknt.schema.Schema;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.SpecificationVersion;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * Checks a dashboard definition before it is stored: its shape against the JSON Schema in
+ * {@code dashboard/definition.schema.json} (whose table {@code limit} maximum is the query group limit), then the rules a schema cannot state (unique ids, panels that fit the
+ * grid, variables that exist) and finally every panel query through {@link QueryCompiler}, without running it. Every
+ * failure is a 400 {@code invalid_dashboard} that names where the problem is.
+ */
+@Component
+public class DashboardDefinitionValidator {
+
+	public static final int MAX_NAME_LENGTH = 100;
+
+	private static final int GRID_COLUMNS = 24;
+	private static final String ROW_TYPE = "row";
+	private static final String TABLE_TYPE = "table";
+	private static final String STAT_TYPE = "stat";
+	private static final Pattern VARIABLE_REFERENCE = Pattern.compile("\\$\\{([A-Za-z_][A-Za-z0-9_]*)}");
+	private static final Duration PROBE_RANGE = Duration.ofMinutes(30);
+	private static final String SCHEMA_RESOURCE = "dashboard/definition.schema.json";
+	private static final String TABLE_LIMIT_POINTER = "/$defs/query/properties/limit";
+
+	private final QueryCompiler queryCompiler;
+	private final IngestProperties ingestProperties;
+	private final JsonMapper jsonMapper;
+	private final Clock clock;
+	private final JsonNode schemaDocument;
+	private final Schema schema;
+
+	public DashboardDefinitionValidator(QueryCompiler queryCompiler, IngestProperties ingestProperties,
+		QueryProperties queryProperties, JsonMapper jsonMapper, Clock clock) {
+		this.queryCompiler = queryCompiler;
+		this.ingestProperties = ingestProperties;
+		this.jsonMapper = jsonMapper;
+		this.clock = clock;
+		try (InputStream stream = new ClassPathResource(SCHEMA_RESOURCE).getInputStream()) {
+			this.schemaDocument = jsonMapper.readTree(stream);
+		} catch (IOException exception) {
+			throw new UncheckedIOException("Cannot read " + SCHEMA_RESOURCE, exception);
+		}
+		((ObjectNode) schemaDocument.at(TABLE_LIMIT_POINTER)).put("maximum", queryProperties.maxGroups());
+		this.schema = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12).getSchema(schemaDocument);
+	}
+
+	/**
+	 * Returns the JSON Schema every definition is validated against.
+	 */
+	public JsonNode schema() {
+		return schemaDocument;
+	}
+
+	/**
+	 * Validates a definition for a project.
+	 *
+	 * @param projectId the project the dashboard belongs to; panel queries are compiled for it but never run
+	 * @param definition the submitted document
+	 * @return the document as compact JSON with its format version
+	 * @throws ApiException 400 {@code invalid_dashboard} when the document breaks the schema or has a
+	 * panel whose query or filter variable is not acceptable
+	 */
+	public ValidatedDefinition validate(UUID projectId, JsonNode definition) {
+		String json = jsonMapper.writeValueAsString(definition);
+		JsonNode declaredVersion = definition.path("schema_version");
+		if (declaredVersion.isInt() && declaredVersion.asInt() != DashboardMigrator.CURRENT_VERSION) {
+			throw invalid("schema_version: must be " + DashboardMigrator.CURRENT_VERSION);
+		}
+		List<Error> errors = schema.validate(definition);
+		if (!errors.isEmpty()) {
+			Error first = errors.stream().min(Comparator.comparing((error) -> error.getInstanceLocation().toString()))
+				.orElseThrow();
+			throw invalid(describe(first));
+		}
+		Set<String> variableNames = checkVariables(definition.path("variables"));
+		checkPanels(projectId, definition.path("panels"), variableNames);
+		return new ValidatedDefinition(json, definition.path("schema_version").asInt());
+	}
+
+	/**
+	 * Words a schema failure as a path like {@code panels[1].grid.w} followed by the reason, so the caller can find
+	 * the element without reading JSON pointers.
+	 */
+	private static String describe(Error error) {
+		StringBuilder path = new StringBuilder();
+		for (String segment : error.getInstanceLocation().toString().split("/")) {
+			if (segment.isEmpty()) {
+				continue;
+			}
+			if (segment.chars().allMatch(Character::isDigit)) {
+				path.append('[').append(segment).append(']');
+			} else {
+				path.append(path.isEmpty() ? "" : ".").append(segment);
+			}
+		}
+		return (path.isEmpty() ? "definition" : path) + ": " + error.getMessage();
+	}
+
+	private Set<String> checkVariables(JsonNode variables) {
+		Set<String> names = new HashSet<>();
+		for (int index = 0; index < variables.size(); index++) {
+			JsonNode variable = variables.get(index);
+			String name = variable.path("name").asString();
+			if (!names.add(name)) {
+				throw invalid("variables[" + index + "]: the name " + name + " is used twice");
+			}
+			String property = variable.path("property").asString();
+			if (!QueryCompiler.ACTOR_FIELD.equals(property)
+				&& !PropertyKeys.isValid(property, ingestProperties.maxPropertyKeyLength())) {
+				throw invalid("variables[" + index + "].property: must be a property name or actor_id");
+			}
+		}
+		return names;
+	}
+
+	private void checkPanels(UUID projectId, JsonNode panels, Set<String> variableNames) {
+		Set<String> ids = new HashSet<>();
+		for (int index = 0; index < panels.size(); index++) {
+			JsonNode panel = panels.get(index);
+			String prefix = "panels[" + index + "]";
+			if (!ids.add(panel.path("id").asString())) {
+				throw invalid(prefix + ".id: the id " + panel.path("id").asString() + " is used twice");
+			}
+			JsonNode grid = panel.path("grid");
+			if (grid.path("x").asInt() + grid.path("w").asInt() > GRID_COLUMNS) {
+				throw invalid(prefix + ".grid: x + w can be at most " + GRID_COLUMNS);
+			}
+			if (ROW_TYPE.equals(panel.path("type").asString())) {
+				continue;
+			}
+			JsonNode query = panel.path("query");
+			checkMetrics(query, panel.path("type").asString(), prefix);
+			try {
+				queryCompiler.compile(projectId, probeRequest(query, variableNames, prefix));
+			} catch (ApiException exception) {
+				if ("invalid_dashboard".equals(exception.getCode())) {
+					throw exception;
+				}
+				throw invalid(prefix + ".query: " + exception.getMessage());
+			}
+			checkDisplay(panel.path("display"), query, panel.path("type").asString(), prefix);
+		}
+	}
+
+	/**
+	 * Rejects {@code metrics} on a panel that cannot show a table. A stat panel may use the table form for a value no
+	 * time series can give (such as unique actors over the whole range), with one metric and no {@code group_by}.
+	 */
+	private static void checkMetrics(JsonNode query, String type, String prefix) {
+		if (!query.has("metrics") || TABLE_TYPE.equals(type)) {
+			return;
+		}
+		if (!STAT_TYPE.equals(type)) {
+			throw invalid(prefix + ".query.metrics: only table and stat panels can have metrics");
+		}
+		if (query.path("metrics").size() != 1 || !query.path("group_by").isEmpty()) {
+			throw invalid(prefix + ".query.metrics: a stat panel needs exactly one metric and no group_by");
+		}
+	}
+
+	/**
+	 * Rejects display settings for a column the panel's query does not produce: a metric key or a {@code group_by}
+	 * field. Also rejects a {@code y_axis} on a panel that has no value axis, or whose {@code min} is not below its
+	 * {@code max}, and a {@code reduce} on anything but a stat panel.
+	 */
+	private void checkDisplay(JsonNode display, JsonNode query, String type, String prefix) {
+		JsonNode yAxis = display.path("y_axis");
+		if (!yAxis.isMissingNode()) {
+			if (!"timeseries".equals(type) && !"bar".equals(type)) {
+				throw invalid(prefix + ".display.y_axis: only time-series and bar panels have a value axis");
+			}
+			if (yAxis.has("min") && yAxis.has("max") && yAxis.path("min").asDouble() >= yAxis.path("max").asDouble()) {
+				throw invalid(prefix + ".display.y_axis: min must be less than max");
+			}
+		}
+		if (display.has("reduce") && !"stat".equals(type)) {
+			throw invalid(prefix + ".display.reduce: only stat panels have a calculation");
+		}
+		Set<String> columns = new HashSet<>();
+		query.path("metrics").forEach((metric) -> columns.add(metric.path("key").asString()));
+		query.path("group_by").forEach((field) -> columns.add(field.asString()));
+		for (String key : display.path("columns").propertyNames()) {
+			if (!columns.contains(key)) {
+				throw invalid(prefix + ".display.columns." + key + ": not a metric key or group_by field of the query");
+			}
+		}
+	}
+
+	/**
+	 * Turns a panel query into a request the compiler accepts: a short time range stands in for the one the viewer
+	 * picks, and each filter variable stands in for a value of the shape its operator needs.
+	 */
+	private QueryRequest probeRequest(JsonNode query, Set<String> variableNames, String prefix) {
+		ObjectNode probe = (ObjectNode) query.deepCopy();
+		Instant now = clock.instant();
+		probe.put("from", now.minus(PROBE_RANGE).toString());
+		probe.put("to", now.toString());
+		substituteVariables(probe.path("filters"), variableNames, prefix + ".query.filters");
+		substituteVariables(probe.path("cohort").path("filters"), variableNames, prefix + ".query.cohort.filters");
+		try {
+			return jsonMapper.treeToValue(probe, QueryRequest.class);
+		} catch (JacksonException exception) {
+			throw invalid(prefix + ".query: not a valid query");
+		}
+	}
+
+	private void substituteVariables(JsonNode filters, Set<String> variableNames, String path) {
+		for (int index = 0; index < filters.size(); index++) {
+			ObjectNode filter = (ObjectNode) filters.get(index);
+			Matcher reference = VARIABLE_REFERENCE.matcher(filter.path("value").asString(""));
+			if (!reference.matches()) {
+				continue;
+			}
+			if (!variableNames.contains(reference.group(1))) {
+				throw invalid(path + "[" + index + "]: unknown variable " + reference.group(1));
+			}
+			switch (filter.path("op").asString()) {
+				case "in" -> {
+					ArrayNode values = filter.putArray("value");
+					values.add("x");
+				}
+				case "gt", "lt" -> filter.put("value", 0);
+				default -> filter.put("value", "x");
+			}
+		}
+	}
+
+	private static ApiException invalid(String message) {
+		return new ApiException(HttpStatus.BAD_REQUEST, "invalid_dashboard", message);
+	}
+}

@@ -1,0 +1,145 @@
+package cc.fascinated.prism.analytics.ingest.controller;
+
+import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.identity.apikey.model.ApiKeyPrincipal;
+import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
+import cc.fascinated.prism.analytics.ingest.dto.IngestRequest;
+import cc.fascinated.prism.analytics.ingest.dto.IngestResponse;
+import cc.fascinated.prism.analytics.ingest.service.IngestService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.parameters.RequestBody;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import jakarta.servlet.http.HttpServletRequest;
+import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.ZipException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * The public ingest endpoint. It authenticates with an API key itself, so it needs no session.
+ */
+@RestController
+public class IngestController {
+
+	public static final String PATH = "/api/v1/ingest";
+
+	private static final Logger LOGGER = LoggerFactory.getLogger(IngestController.class);
+
+	private final IngestService ingestService;
+	private final IngestProperties properties;
+
+	public IngestController(IngestService ingestService, IngestProperties properties) {
+		this.ingestService = ingestService;
+		this.properties = properties;
+	}
+
+	/**
+	 * Accepts one batch of events. The body is read raw (JSON, optionally gzip, any content type so
+	 * {@code sendBeacon} works) because a PUBLIC key may live inside it. A key in the {@code Authorization} header is
+	 * checked before the body is read at all.
+	 *
+	 * @param request the raw servlet request
+	 * @return accepted count and per-event rejections
+	 */
+	@Operation(summary = "Ingest a batch of events",
+		description = "Send the same `batch_id` again to retry a batch.",
+		security = @SecurityRequirement(name = "apiKey"),
+		requestBody = @RequestBody(required = true,
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+				schema = @Schema(implementation = IngestRequest.class))),
+		responses = {
+			@ApiResponse(responseCode = "200", description = "Batch handled"),
+			@ApiResponse(responseCode = "400"),
+			@ApiResponse(responseCode = "401"),
+			@ApiResponse(responseCode = "403"),
+			@ApiResponse(responseCode = "413"),
+			@ApiResponse(responseCode = "503")
+		})
+	@PostMapping(value = PATH, produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_PROBLEM_JSON_VALUE})
+	public IngestResponse ingest(HttpServletRequest request) {
+		String origin = request.getHeader("Origin");
+		ApiKeyPrincipal principal = ingestService.authenticateHeader(request.getHeader("Authorization"), origin);
+		ApiException bodyFailure = null;
+		byte[] body = new byte[0];
+		try {
+			body = readBody(request);
+		} catch (BodyUnreadableException exception) {
+			bodyFailure = exception.failure;
+		}
+		if (principal == null) {
+			principal = ingestService.authenticateBody(body, origin);
+		}
+		return ingestService.ingest(principal, body, bodyFailure);
+	}
+
+	/**
+	 * Reads the body, gunzipping it when the client compressed it, and refuses anything over the size limit. The limit
+	 * is checked on the decompressed bytes too, so a small gzip bomb cannot expand past it.
+	 *
+	 * @param request the raw servlet request
+	 * @return the decompressed body
+	 * @throws ApiException 413 {@code batch_too_large} when the body exceeds the limit
+	 * @throws BodyUnreadableException when the body is corrupt gzip or could not be read; the failure is reported only
+	 * after the key was checked
+	 */
+	private byte[] readBody(HttpServletRequest request) {
+		int limit = properties.maxBodyBytes();
+		if (request.getContentLengthLong() > limit) {
+			throw tooLarge();
+		}
+		boolean gzip = "gzip".equalsIgnoreCase(request.getHeader("Content-Encoding"));
+		try (InputStream stream = gzip ? new GZIPInputStream(request.getInputStream()) : request.getInputStream()) {
+			ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+			byte[] chunk = new byte[8192];
+			int read;
+			while ((read = stream.read(chunk)) != -1) {
+				buffer.write(chunk, 0, read);
+				if (buffer.size() > limit) {
+					throw tooLarge();
+				}
+			}
+			return buffer.toByteArray();
+		} catch (ZipException | EOFException exception) {
+			if (!gzip) {
+				throw unreadable(exception);
+			}
+			LOGGER.debug("Ingest body is not valid gzip", exception);
+			throw new BodyUnreadableException(
+				new ApiException(HttpStatus.BAD_REQUEST, "invalid_batch", "The body is not valid gzip", exception));
+		} catch (IOException exception) {
+			throw unreadable(exception);
+		}
+	}
+
+	private static BodyUnreadableException unreadable(IOException cause) {
+		LOGGER.debug("Ingest body could not be read", cause);
+		return new BodyUnreadableException(new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "body_unreadable",
+			"The request body could not be read. Send the batch again", cause));
+	}
+
+	private static final class BodyUnreadableException extends RuntimeException {
+
+		private final transient ApiException failure;
+
+		private BodyUnreadableException(ApiException failure) {
+			super(failure.getMessage(), failure, false, false);
+			this.failure = failure;
+		}
+	}
+
+	private ApiException tooLarge() {
+		return new ApiException(HttpStatus.CONTENT_TOO_LARGE, "batch_too_large",
+			"The request body is larger than " + properties.maxBodyBytes() + " bytes");
+	}
+}

@@ -1,5 +1,5 @@
 -- Hourly rollup target. value_min/value_max are Nullable: only valid where value_count > 0.
-CREATE TABLE events_hourly
+CREATE TABLE IF NOT EXISTS events_hourly
 (
 	project_id     UUID,
 	event_name     LowCardinality(String),

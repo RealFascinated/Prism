@@ -1,0 +1,102 @@
+package cc.fascinated.prism.support;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Reads the emails the application sent from Mailpit's HTTP API, so tests assert on what actually went through SMTP.
+ */
+public final class MailpitClient {
+
+	private static final JsonMapper MAPPER = JsonMapper.builder().build();
+	private static final Pattern TOKEN = Pattern.compile("[?&]token=([\\w-]+)");
+
+	/**
+	 * A caught email.
+	 *
+	 * @param from the sender address
+	 * @param subject the subject line
+	 * @param text the plain-text part
+	 * @param html the HTML part
+	 */
+	public record Mail(String from, String subject, String text, String html) {
+
+		/**
+		 * Returns the token of the first link in the text body that carries one.
+		 */
+		public String token() {
+			Matcher matcher = TOKEN.matcher(text);
+			if (!matcher.find()) {
+				throw new IllegalStateException("No token link in: " + text);
+			}
+			return matcher.group(1);
+		}
+	}
+
+	private final String baseUrl;
+	private final HttpClient client = HttpClient.newHttpClient();
+
+	public MailpitClient(String baseUrl) {
+		this.baseUrl = baseUrl;
+	}
+
+	/**
+	 * Lists every caught email sent to an address, oldest first.
+	 */
+	public List<Mail> mailsTo(String address) throws Exception {
+		JsonNode messages = get("/api/v1/messages?limit=500").get("messages");
+		List<Mail> found = new ArrayList<>();
+		for (JsonNode summary : messages) {
+			boolean toAddress = false;
+			for (JsonNode recipient : summary.get("To")) {
+				toAddress |= recipient.get("Address").asText().equalsIgnoreCase(address);
+			}
+			if (toAddress) {
+				JsonNode full = get("/api/v1/message/" + summary.get("ID").asText());
+				found.add(new Mail(full.get("From").get("Address").asText(), full.get("Subject").asText(),
+					full.get("Text").asText(), full.get("HTML").asText()));
+			}
+		}
+		return found.reversed();
+	}
+
+	/**
+	 * Waits until at least the given number of emails reached the address.
+	 *
+	 * @throws AssertionError when they do not arrive in time
+	 */
+	public List<Mail> awaitMails(String address, int count) throws Exception {
+		long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+		while (System.nanoTime() < deadline) {
+			List<Mail> mails = mailsTo(address);
+			if (mails.size() >= count) {
+				return mails;
+			}
+			Thread.sleep(200);
+		}
+		throw new AssertionError("Expected " + count + " email(s) to " + address + " but got " + mailsTo(address).size());
+	}
+
+	/**
+	 * Gives the application time to send, then asserts that nothing reached the address.
+	 */
+	public boolean staysEmpty(String address, Duration wait) throws Exception {
+		Thread.sleep(wait.toMillis());
+		return mailsTo(address).isEmpty();
+	}
+
+	private JsonNode get(String path) throws Exception {
+		HttpResponse<String> response = client.send(HttpRequest.newBuilder(URI.create(baseUrl + path)).GET().build(),
+			HttpResponse.BodyHandlers.ofString());
+		return MAPPER.readTree(response.body());
+	}
+}

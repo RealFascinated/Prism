@@ -1,0 +1,46 @@
+package cc.fascinated.prism.platform.audit.model;
+
+/**
+ * Everything the audit log records. The wire value is a dotted lowercase name whose first segment groups the
+ * actions, so the log can be filtered by prefix (for example {@code project.}).
+ */
+public enum AuditAction {
+
+	USER_LOGIN("user.login"),
+	USER_LOGIN_FAILED("user.login_failed"),
+	USER_PASSWORD_RESET("user.password_reset"),
+	USER_EMAIL_VERIFIED("user.email_verified"),
+	TWO_FACTOR_ENABLED("two_factor.enabled"),
+	TWO_FACTOR_DISABLED("two_factor.disabled"),
+	TWO_FACTOR_RESET("two_factor.reset"),
+	ORG_CREATED("org.created"),
+	ORG_DELETED("org.deleted"),
+	ORG_MEMBER_ROLE_CHANGED("org.member_role_changed"),
+	ORG_MEMBER_REMOVED("org.member_removed"),
+	ORG_MEMBER_LEFT("org.member_left"),
+	INVITE_CREATED("invite.created"),
+	INVITE_REVOKED("invite.revoked"),
+	INVITE_ACCEPTED("invite.accepted"),
+	PROJECT_CREATED("project.created"),
+	PROJECT_ARCHIVED("project.archived"),
+	PROJECT_UNARCHIVED("project.unarchived"),
+	PROJECT_DELETED("project.deleted"),
+	PROJECT_MEMBER_ADDED("project.member_added"),
+	PROJECT_MEMBER_CHANGED("project.member_changed"),
+	PROJECT_MEMBER_REMOVED("project.member_removed"),
+	API_KEY_CREATED("api_key.created"),
+	API_KEY_REVOKED("api_key.revoked"),
+	DASHBOARD_CREATED("dashboard.created"),
+	DASHBOARD_DELETED("dashboard.deleted"),
+	DASHBOARD_RESTORED("dashboard.restored");
+
+	private final String value;
+
+	AuditAction(String value) {
+		this.value = value;
+	}
+
+	public String value() {
+		return value;
+	}
+}

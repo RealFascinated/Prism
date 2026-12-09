@@ -1,5 +1,5 @@
 -- Feeds events_hourly from every insert into events.
-CREATE MATERIALIZED VIEW events_hourly_mv TO events_hourly AS
+CREATE MATERIALIZED VIEW IF NOT EXISTS events_hourly_mv TO events_hourly AS
 SELECT
 	project_id,
 	event_name,

@@ -1,0 +1,63 @@
+package cc.fascinated.prism.tenancy.project.service;
+
+import cc.fascinated.prism.analytics.clickhouse.ProjectEventMaintenance;
+import cc.fascinated.prism.tenancy.project.icon.ProjectIconService;
+import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+/**
+ * The background work behind deleting a project and changing its retention. Both operations are idempotent, so the
+ * scheduler can retry them after any failure or crash.
+ */
+@Service
+public class ProjectCleanupService {
+
+	private static final Logger LOGGER = LoggerFactory.getLogger(ProjectCleanupService.class);
+
+	private final ProjectRepository projectRepository;
+	private final ProjectEventMaintenance eventMaintenance;
+	private final ProjectIconService iconService;
+
+	public ProjectCleanupService(ProjectRepository projectRepository, ProjectEventMaintenance eventMaintenance,
+		ProjectIconService iconService) {
+		this.projectRepository = projectRepository;
+		this.eventMaintenance = eventMaintenance;
+		this.iconService = iconService;
+	}
+
+	/**
+	 * Removes a project whose deletion was requested. The ClickHouse events go first and are verified gone, then the
+	 * icon object, and only then is the Postgres row removed (cascading to its members, keys and dashboards): the other order would lose the
+	 * ids that identify the events and orphan them. A project that was not marked for deletion is left alone.
+	 *
+	 * @param projectId the project
+	 * @throws IllegalStateException when events are still present after the delete, so the task is retried
+	 */
+	public void deleteProject(UUID projectId) {
+		if (!projectRepository.isDeletionRequested(projectId)) {
+			LOGGER.warn("Skipping deletion of project {}: not marked for deletion or already removed", projectId);
+			return;
+		}
+		eventMaintenance.deleteEvents(projectId);
+		long remaining = eventMaintenance.countEvents(projectId);
+		if (remaining > 0) {
+			throw new IllegalStateException("Project " + projectId + " still has " + remaining + " event rows");
+		}
+		iconService.deleteObject(projectId);
+		projectRepository.deleteRequestedProject(projectId);
+	}
+
+	/**
+	 * Applies the project's current retention to its stored events. Reading the value at run time means a burst of
+	 * changes converges on the latest one. A project that no longer exists is skipped.
+	 *
+	 * @param projectId the project
+	 */
+	public void applyRetention(UUID projectId) {
+		projectRepository.findRetentionDays(projectId)
+			.ifPresent((retentionDays) -> eventMaintenance.updateRetention(projectId, retentionDays));
+	}
+}

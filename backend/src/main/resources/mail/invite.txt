@@ -1,0 +1,11 @@
+Hi,
+
+{{inviter}} invited you to join {{org}} on Prism.
+
+Accept the invite here. The link works once and expires in {{expiresIn}}.
+
+{{link}}
+
+If you did not expect this, you can ignore the email.
+
+Prism

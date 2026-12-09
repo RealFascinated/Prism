@@ -19,6 +19,6 @@ public class OpenApiConfiguration {
 			.info(new Info().title("Prism API").version("v1"))
 			.components(new Components().addSecuritySchemes("apiKey",
 				new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer")
-					.description("Per-project ingest API key")));
+					.description("Project API key")));
 	}
 }
