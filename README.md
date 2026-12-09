@@ -18,6 +18,6 @@ docker compose -f docker/compose.dev.yml up -d
 cd backend && ./gradlew bootRun
 ```
 
-See [docs/dev.md](docs/dev.md) for the one-click IntelliJ setup, ports and reset.
+See [docs/dev.md](docs/dev.md) for the one-click IntelliJ setup, ports and schema changes.
 
 Design docs start at [plans/overview.md](plans/overview.md).

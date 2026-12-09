@@ -18,7 +18,6 @@ Open the repo root in IDEA and let it import the Gradle project in `backend/`. S
 | `Frontend` | `bun install` then the Vite dev server |
 | `Backend: Build`, `Backend Tests`, `Backend: Export OpenAPI` | Gradle `build`, `test`, `exportOpenApi` |
 | `Frontend: Build`, `Regenerate API clients` | `bun run build`, `bun run generate:api` |
-| `Dev Stack: Reset` | `docker compose down -v` (deletes all dev data) |
 
 ## Terminal equivalents
 
@@ -60,11 +59,9 @@ Optional: `CLIENT_IP_HEADER` (default `CF-Connecting-IP`), `S3_PATH_STYLE` (defa
 | Dragonfly | localhost:6379, password `prism` |
 | S3 (RustFS) | http://localhost:9100, bucket `prism-dev`, access key `prism-dev`, secret `prism-dev-secret`, path-style |
 
-## Reset
+## Schema changes
 
-```sh
-docker compose -f docker/compose.dev.yml down -v
-```
+Dev data is kept. Every schema change is a new numbered migration file (Flyway for Postgres, the in-house migrator for ClickHouse); never edit an existing migration and never run `down -v`.
 
 ## Example data
 

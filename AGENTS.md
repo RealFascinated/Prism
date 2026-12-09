@@ -19,7 +19,7 @@ Monorepo: `backend/` (Spring Boot, Java 25, Gradle), `frontend/` (TanStack Start
 
 ## Decisions to respect
 
-- No fallbacks, no compatibility shims, no dual paths. Nothing is deployed yet, so change migrations in place and reset dev volumes (`docker compose -f docker/compose.dev.yml down -v`).
+- No fallbacks, no compatibility shims, no dual paths. Never edit an existing migration and never reset dev volumes (`down -v`): every schema change, Postgres (Flyway) or ClickHouse (in-house migrator), is a new numbered migration file.
 - Any change to the dashboard definition shape bumps `schema_version` (schema `const`, `DashboardMigrator.CURRENT_VERSION`, frontend `DASHBOARD_SCHEMA_VERSION`) and adds a `DashboardMigration` step; see `plans/schemas.md`.
 - No application-level caching and no rate limiting for now (revisit after baseline benchmarks). Dragonfly (Redis protocol) is only for auth lockouts.
 - Postgres via Spring Data JPA (entities + `JpaRepository`, `ddl-auto: validate`, Flyway owns the schema); atomic updates as `@Modifying` queries.
