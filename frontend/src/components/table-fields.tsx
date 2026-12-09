@@ -1,0 +1,269 @@
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from "lucide-react"
+import { Controller, useFieldArray } from "react-hook-form"
+import type { FieldErrors, UseFormSetValue, Control } from "react-hook-form"
+import { FormatFields } from "@/components/format-fields"
+import { OptionSelect } from "@/components/option-select"
+import { ThresholdFields } from "@/components/threshold-fields"
+import { PropertyInput } from "@/components/registry-inputs"
+import { Button } from "@/components/ui/button"
+import {
+	Field,
+	FieldDescription,
+	FieldError,
+	FieldLabel,
+} from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import {
+	acceptsProperty,
+	aggregationLabels,
+	maxMetrics,
+	maxRowLimit,
+	metricKeyFor,
+	newMetric,
+	orderDirectionLabels,
+	type PanelFormValues,
+	requiresProperty,
+} from "@/lib/panel-form"
+
+type TableFieldsProps = {
+	control: Control<PanelFormValues>
+	setValue: UseFormSetValue<PanelFormValues>
+	errors: FieldErrors<PanelFormValues>
+	values: Partial<PanelFormValues>
+	projectId: string
+	eventName: string | undefined
+}
+
+/** Columns, row order and row limit of a table panel. */
+export function TableFields({
+	control,
+	setValue,
+	errors,
+	values,
+	projectId,
+	eventName,
+}: TableFieldsProps) {
+	const columns = useFieldArray({ control, name: "metrics" })
+	const groupBy = (values.groupBy ?? []).filter(Boolean)
+	const metrics = values.metrics ?? []
+	const keys = metrics.map((metric) => metric?.key ?? "")
+	const orderOptions: Record<string, string> = {
+		"": "First column",
+		...Object.fromEntries(
+			groupBy.map((property) => [
+				property,
+				values.groupLabels?.[property] || property,
+			])
+		),
+		...Object.fromEntries(
+			metrics.map((metric) => [
+				metric?.key ?? "",
+				metric?.label || metric?.key || "",
+			])
+		),
+	}
+
+	const rename = (index: number, label: string) => {
+		const current = metrics[index]
+		const others = [
+			...keys.filter((_, position) => position !== index),
+			...groupBy,
+		]
+		setValue(`metrics.${index}.label`, label, { shouldDirty: true })
+		const derivedFromOldLabel =
+			current && current.key === metricKeyFor(current.label, others)
+		if (derivedFromOldLabel && label.trim() !== "") {
+			const key = metricKeyFor(label, others)
+			setValue(`metrics.${index}.key`, key, { shouldDirty: true })
+			if (values.orderBy === current.key) {
+				setValue("orderBy", key, { shouldDirty: true })
+			}
+		}
+	}
+
+	return (
+		<>
+			<Field data-invalid={!!errors.metrics}>
+				<FieldLabel>Columns</FieldLabel>
+				<div className="flex flex-col gap-3">
+					{columns.fields.map((item, index) => {
+						const rowErrors = errors.metrics?.[index]
+						const aggregation = metrics[index]?.aggregation ?? "count"
+						return (
+							<div
+								key={item.id}
+								className="flex flex-col gap-2 rounded-md border p-2"
+							>
+								<div className="flex items-start gap-2">
+									<Field data-invalid={!!rowErrors?.label}>
+										<Input
+											aria-label={`Column ${index + 1} name`}
+											autoComplete="off"
+											placeholder="Column name"
+											aria-invalid={!!rowErrors?.label}
+											value={metrics[index]?.label ?? ""}
+											onChange={(event) => rename(index, event.target.value)}
+										/>
+										<FieldError errors={[rowErrors?.label]} />
+									</Field>
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon-sm"
+										aria-label="Move column up"
+										disabled={index === 0}
+										onClick={() => columns.swap(index, index - 1)}
+									>
+										<ArrowUpIcon />
+									</Button>
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon-sm"
+										aria-label="Move column down"
+										disabled={index === columns.fields.length - 1}
+										onClick={() => columns.swap(index, index + 1)}
+									>
+										<ArrowDownIcon />
+									</Button>
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon-sm"
+										aria-label="Remove column"
+										onClick={() => columns.remove(index)}
+									>
+										<XIcon />
+									</Button>
+								</div>
+								<div className="grid grid-cols-2 gap-2">
+									<Controller
+										control={control}
+										name={`metrics.${index}.aggregation`}
+										render={({ field }) => (
+											<OptionSelect
+												aria-label={`Column ${index + 1} aggregation`}
+												value={field.value}
+												onValueChange={field.onChange}
+												options={aggregationLabels}
+												className="w-full"
+											/>
+										)}
+									/>
+									{acceptsProperty(aggregation) && (
+										<Field data-invalid={!!rowErrors?.property}>
+											<Controller
+												control={control}
+												name={`metrics.${index}.property`}
+												render={({ field }) => (
+													<PropertyInput
+														projectId={projectId}
+														eventName={eventName}
+														aria-label={`Column ${index + 1} property`}
+														value={field.value}
+														onValueChange={field.onChange}
+														invalid={!!rowErrors?.property}
+														placeholder={
+															requiresProperty(aggregation)
+																? "Choose a property"
+																: "Event value"
+														}
+													/>
+												)}
+											/>
+											<FieldError errors={[rowErrors?.property]} />
+										</Field>
+									)}
+								</div>
+								<FormatFields
+									control={control}
+									prefix={`metrics.${index}.`}
+									defaultLabel="Default (number)"
+									ariaPrefix={`Column ${index + 1}`}
+									error={rowErrors?.decimals}
+								/>
+								<div className="flex flex-col gap-2">
+									<span className="text-xs text-muted-foreground">Colours</span>
+									<ThresholdFields
+										control={control}
+										name={`metrics.${index}.thresholds`}
+										ariaPrefix={`Column ${index + 1} colour rule`}
+										rowErrors={rowErrors?.thresholds}
+									/>
+								</div>
+							</div>
+						)
+					})}
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						className="self-start"
+						disabled={columns.fields.length >= maxMetrics}
+						onClick={() =>
+							columns.append(newMetric("count", [...keys, ...groupBy]))
+						}
+					>
+						<PlusIcon />
+						Add column
+					</Button>
+				</div>
+				<FieldDescription>Up to {maxMetrics} columns.</FieldDescription>
+				<FieldError
+					errors={[
+						errors.metrics?.root,
+						errors.metrics?.message
+							? { message: errors.metrics.message }
+							: undefined,
+					]}
+				/>
+			</Field>
+			<div className="grid grid-cols-3 gap-2">
+				<Field className="col-span-2" data-invalid={!!errors.orderBy}>
+					<FieldLabel htmlFor="panel-order-by">Sort by</FieldLabel>
+					<div className="grid grid-cols-2 gap-2">
+						<Controller
+							control={control}
+							name="orderBy"
+							render={({ field }) => (
+								<OptionSelect
+									id="panel-order-by"
+									value={field.value}
+									onValueChange={field.onChange}
+									options={orderOptions}
+									className="w-full"
+								/>
+							)}
+						/>
+						<Controller
+							control={control}
+							name="orderDirection"
+							render={({ field }) => (
+								<OptionSelect
+									aria-label="Sort direction"
+									value={field.value}
+									onValueChange={field.onChange}
+									options={orderDirectionLabels}
+									className="w-full"
+								/>
+							)}
+						/>
+					</div>
+					<FieldError errors={[errors.orderBy]} />
+				</Field>
+				<Field data-invalid={!!errors.limit}>
+					<FieldLabel htmlFor="panel-limit">Rows</FieldLabel>
+					<Input
+						id="panel-limit"
+						inputMode="numeric"
+						autoComplete="off"
+						placeholder={`Up to ${maxRowLimit}`}
+						aria-invalid={!!errors.limit}
+						{...control.register("limit")}
+					/>
+					<FieldError errors={[errors.limit]} />
+				</Field>
+			</div>
+		</>
+	)
+}

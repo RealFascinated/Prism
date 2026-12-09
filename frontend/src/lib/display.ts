@@ -1,0 +1,113 @@
+import { defaultStatReduction, type PanelDisplay } from "./dashboards"
+import { type FormatId, formatValue } from "./formats"
+
+/** Replaces `_`, `.` and `-` with spaces and capitalises the first letter. */
+export function humanize(text: string) {
+	const spaced = text.replace(/[_.-]+/g, " ").trim()
+	return spaced.charAt(0).toUpperCase() + spaced.slice(1)
+}
+
+/** A raw group value as shown: a chosen label wins, then the value format. */
+export function formatGroupValue(
+	raw: string,
+	display: PanelDisplay | undefined
+) {
+	const label = display?.value_labels?.[raw]
+	if (label !== undefined) {
+		return label
+	}
+	return display?.value_format === "humanize" ? humanize(raw) : raw
+}
+
+/** Series name of a chart: its group values as shown, or "All events" without groups. */
+export function seriesName(
+	group: Record<string, string> | undefined,
+	display: PanelDisplay | undefined
+) {
+	const values = Object.values(group ?? {}).map((value) =>
+		formatGroupValue(value, display)
+	)
+	return values.join(", ") || "All events"
+}
+
+export function columnLabel(key: string, display: PanelDisplay | undefined) {
+	return display?.columns?.[key]?.label ?? key
+}
+
+/** A format with its optional fixed decimals. */
+export type ValueFormat = { id: FormatId; decimals?: number }
+
+/** The format of a table column: its own, else the panel's, else plain numbers. */
+export function columnFormat(
+	display: PanelDisplay | undefined,
+	key: string
+): ValueFormat {
+	const column = display?.columns?.[key]
+	return {
+		id: column?.format ?? display?.format ?? "number",
+		decimals: column?.decimals ?? display?.decimals,
+	}
+}
+
+/** The panel-level format used by stat values and chart tooltips. */
+export function panelFormat(display: PanelDisplay | undefined): ValueFormat {
+	return { id: display?.format ?? "number", decimals: display?.decimals }
+}
+
+/** A metric value in the given format; a missing value shows a dash. */
+export function formatMetricValue(
+	value: number | null,
+	format: ValueFormat,
+	locale: string
+) {
+	if (value === null) {
+		return "–"
+	}
+	return formatValue(value, format.id, format.decimals, locale)
+}
+
+/** The display with one column's label set; an empty label removes it and anything left empty. */
+export function withColumnLabel(
+	display: PanelDisplay | undefined,
+	key: string,
+	label: string
+): PanelDisplay | undefined {
+	const { label: _removed, ...rest } = display?.columns?.[key] ?? {}
+	const column = label === "" ? rest : { ...rest, label }
+	const { [key]: _column, ...otherColumns } = display?.columns ?? {}
+	const columns =
+		Object.keys(column).length > 0
+			? { ...otherColumns, [key]: column }
+			: otherColumns
+	return pruneDisplay({ ...display, columns })
+}
+
+/** Drops empty parts so a display with nothing in it is no display. */
+export function pruneDisplay(display: PanelDisplay): PanelDisplay | undefined {
+	const pruned: PanelDisplay = {}
+	if (display.columns && Object.keys(display.columns).length > 0) {
+		pruned.columns = display.columns
+	}
+	if (display.format) {
+		pruned.format = display.format
+	}
+	if (display.decimals !== undefined) {
+		pruned.decimals = display.decimals
+	}
+	if (display.reduce && display.reduce !== defaultStatReduction) {
+		pruned.reduce = display.reduce
+	}
+	if (display.thresholds && display.thresholds.length > 0) {
+		pruned.thresholds = display.thresholds
+	}
+	if (display.y_axis && Object.keys(display.y_axis).length > 0) {
+		pruned.y_axis = display.y_axis
+	}
+	if (display.value_format && display.value_format !== "none") {
+		pruned.value_format = display.value_format
+	}
+	if (display.value_labels && Object.keys(display.value_labels).length > 0) {
+		pruned.value_labels = display.value_labels
+	}
+	return Object.keys(pruned).length > 0 ? pruned : undefined
+}

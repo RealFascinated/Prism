@@ -1,0 +1,88 @@
+import { describe, expect, test } from "bun:test"
+import {
+	columnFormat,
+	formatGroupValue,
+	formatMetricValue,
+	humanize,
+	panelFormat,
+	pruneDisplay,
+	seriesName,
+	withColumnLabel,
+} from "./display"
+
+describe("group values", () => {
+	test("humanize replaces separators and capitalises", () => {
+		expect(humanize("daily_claim")).toBe("Daily claim")
+		expect(humanize("shop-sell.item")).toBe("Shop sell item")
+	})
+
+	test("a chosen label beats the value format", () => {
+		const display = {
+			value_format: "humanize" as const,
+			value_labels: { daily_claim: "Daily bonus" },
+		}
+		expect(formatGroupValue("daily_claim", display)).toBe("Daily bonus")
+		expect(formatGroupValue("crate_open", display)).toBe("Crate open")
+		expect(formatGroupValue("crate_open", undefined)).toBe("crate_open")
+	})
+
+	test("series names use mapped group values", () => {
+		const display = { value_labels: { java: "Java edition" } }
+		expect(seriesName({ platform: "java", world: "nether" }, display)).toBe(
+			"Java edition, nether"
+		)
+		expect(seriesName({}, display)).toBe("All events")
+	})
+})
+
+describe("metric values", () => {
+	test("a column format beats the panel's, which beats plain numbers", () => {
+		const display = {
+			format: "bytes" as const,
+			decimals: 1,
+			columns: { size: { format: "percent" as const, decimals: 0 } },
+		}
+		expect(columnFormat(display, "size")).toEqual({
+			id: "percent",
+			decimals: 0,
+		})
+		expect(columnFormat(display, "other")).toEqual({ id: "bytes", decimals: 1 })
+		expect(columnFormat(undefined, "other")).toEqual({
+			id: "number",
+			decimals: undefined,
+		})
+		expect(panelFormat(display)).toEqual({ id: "bytes", decimals: 1 })
+	})
+
+	test("formats values and shows a dash for none", () => {
+		expect(
+			formatMetricValue(45.23, { id: "percent", decimals: 1 }, "en-US")
+		).toBe("45.2%")
+		expect(formatMetricValue(1234.5678, { id: "number" }, "en-US")).toBe(
+			"1,234.57"
+		)
+		expect(formatMetricValue(null, { id: "number" }, "en-US")).toBe("–")
+	})
+})
+
+describe("renaming", () => {
+	test("sets and clears a column label", () => {
+		const labelled = withColumnLabel(undefined, "players", "People")
+		expect(labelled).toEqual({ columns: { players: { label: "People" } } })
+		expect(
+			withColumnLabel(
+				{ columns: { players: { label: "People", decimals: 1 } } },
+				"players",
+				""
+			)
+		).toEqual({ columns: { players: { decimals: 1 } } })
+		expect(withColumnLabel(labelled, "players", "")).toBeUndefined()
+	})
+})
+
+describe("pruneDisplay reduce", () => {
+	test("drops the default reduce and keeps others", () => {
+		expect(pruneDisplay({ reduce: "last" })).toBeUndefined()
+		expect(pruneDisplay({ reduce: "sum" })).toEqual({ reduce: "sum" })
+	})
+})

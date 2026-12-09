@@ -1,0 +1,393 @@
+import type { ECharts, EChartsCoreOption } from "echarts/core"
+import { useEffect, useRef, useState } from "react"
+import { cn } from "cn"
+import { escapeHtml, readToken, rgba, seriesPalette } from "@/lib/chart-theme"
+import type { ValueFormat } from "@/lib/display"
+import { formatTooltipTime } from "@/lib/format"
+import { formatValue } from "@/lib/formats"
+
+/** One line or bar series; `values` lines up with the chart's `timestamps`. */
+export type TimeSeries = {
+	name: string
+	values: (number | null)[]
+}
+
+type TimeSeriesChartProps = {
+	/** Bucket starts in epoch seconds. */
+	timestamps: number[]
+	series: TimeSeries[]
+	type?: "line" | "bar"
+	className?: string
+	/** Charts with the same group mirror the pointer line and dots; only the hovered chart shows a tooltip. */
+	crosshairGroup?: string
+	/** Fixed ends of the value axis; an end left out fits the data (bars always reach 0). */
+	yAxis?: { min?: number; max?: number }
+	/** Format of axis labels and tooltip values; without one the axis is abbreviated (1.2K) and tooltips show plain numbers. */
+	format?: ValueFormat
+	locale: string
+}
+
+type TooltipParam = {
+	seriesName?: string
+	value?: [number, number | null]
+	color?: string
+}
+
+/** Below these container heights the legend, then the x-axis labels, are dropped so the plot never overflows. */
+const legendMinHeight = 160
+const axisLabelsMinHeight = 96
+
+function buildOption(
+	{
+		timestamps,
+		series,
+		type = "line",
+		yAxis,
+		format,
+		locale,
+	}: TimeSeriesChartProps,
+	showLegend: boolean,
+	showXLabels: boolean,
+	isTooltipAllowed: () => boolean
+): EChartsCoreOption {
+	const foreground = rgba(readToken("--foreground"))
+	const muted = rgba(readToken("--muted-foreground"))
+	const border = readToken("--border")
+	const card = rgba(readToken("--card"))
+	const palette = seriesPalette(series.length)
+	const gridColor = rgba(border, 0.6)
+	const filled = type === "line" && series.length === 1
+	const stacked = type === "bar" && series.length > 1
+	const formatTooltip = (value: number) =>
+		formatValue(value, format?.id ?? "number", format?.decimals, locale)
+
+	return {
+		color: palette.map((color) => rgba(color)),
+		backgroundColor: "transparent",
+		textStyle: { color: muted, fontFamily: "inherit", fontSize: 12 },
+		animation: false,
+		grid: {
+			left: 8,
+			right: 16,
+			top: showXLabels ? 14 : 6,
+			bottom: showLegend ? 36 : 4,
+			outerBoundsMode: "same",
+			outerBoundsContain: "axisLabel",
+		},
+		tooltip: {
+			trigger: "axis",
+			confine: true,
+			padding: 0,
+			backgroundColor: "transparent",
+			borderWidth: 0,
+			extraCssText: "box-shadow: none;",
+			axisPointer: {
+				type: type === "bar" ? "shadow" : "line",
+				lineStyle: { color: rgba(border, 0.9), width: 1 },
+				shadowStyle: { color: rgba(border, 0.35) },
+			},
+			formatter: (params: TooltipParam | TooltipParam[]) => {
+				if (!isTooltipAllowed()) {
+					return ""
+				}
+				const rows = (Array.isArray(params) ? params : [params])
+					.filter((param) => param.value?.[1] != null)
+					.sort((a, b) => (b.value![1] ?? 0) - (a.value![1] ?? 0))
+				if (rows.length === 0) {
+					return ""
+				}
+				const total = rows.reduce((sum, row) => sum + (row.value![1] ?? 0), 0)
+				const rowHtml = (dot: string, name: string, value: string) =>
+					`<div style="display:flex;align-items:center;gap:8px;padding:2px 0">` +
+					dot +
+					`<span style="color:${muted};white-space:nowrap">${escapeHtml(name)}</span>` +
+					`<span style="margin-left:auto;padding-left:12px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums">${value}</span></div>`
+				const body = rows
+					.map((row) =>
+						rowHtml(
+							`<span style="width:8px;height:8px;flex-shrink:0;border-radius:50%;background:${row.color}"></span>`,
+							row.seriesName ?? "",
+							formatTooltip(row.value![1] ?? 0)
+						)
+					)
+					.join("")
+				const totalHtml =
+					rows.length > 1
+						? `<div style="margin-top:4px;padding-top:4px;border-top:1px solid ${rgba(border)}">` +
+							rowHtml(
+								`<span style="width:8px;flex-shrink:0"></span>`,
+								"Total",
+								formatTooltip(total)
+							) +
+							`</div>`
+						: ""
+				return (
+					`<div style="min-width:140px;border:1px solid ${rgba(border)};border-radius:var(--radius-md);background:${card};color:${foreground};padding:8px 10px;font-size:12px;line-height:1.4;box-shadow:0 4px 12px rgba(0,0,0,0.12)">` +
+					`<div style="margin-bottom:4px;font-weight:500">${formatTooltipTime(rows[0].value![0], locale)}</div>` +
+					body +
+					totalHtml +
+					`</div>`
+				)
+			},
+		},
+		legend: {
+			show: showLegend,
+			type: "scroll",
+			bottom: 0,
+			icon: "circle",
+			itemWidth: 10,
+			itemHeight: 10,
+			itemGap: 16,
+			textStyle: {
+				color: foreground,
+				fontSize: 12,
+				lineHeight: 16,
+				verticalAlign: "middle",
+			},
+			pageTextStyle: { color: muted },
+			pageIconColor: foreground,
+			pageIconInactiveColor: rgba(border),
+		},
+		useUTC: true,
+		xAxis: {
+			type: "time",
+			axisLine: { show: false },
+			axisTick: {
+				show: showXLabels,
+				lineStyle: { color: rgba(border) },
+				length: 4,
+			},
+			axisLabel: {
+				show: showXLabels,
+				color: muted,
+				hideOverlap: true,
+				margin: 10,
+				formatter: {
+					year: "{yyyy}",
+					month: "{MMM}",
+					day: "{MMM} {d}",
+					hour: "{HH}:{mm}",
+					minute: "{HH}:{mm}",
+					second: "{HH}:{mm}:{ss}",
+					millisecond: "{HH}:{mm}:{ss}",
+				},
+			},
+			splitLine: { show: true, lineStyle: { color: rgba(border, 0.35) } },
+		},
+		yAxis: {
+			type: "value",
+			// Lines fit the data (scale); bars keep 0 in view unless a minimum is set.
+			scale: type === "line",
+			min: yAxis?.min ?? (type === "line" ? undefined : 0),
+			max: yAxis?.max,
+			axisLine: { show: false },
+			axisTick: { show: false },
+			axisLabel: {
+				color: muted,
+				margin: 8,
+				formatter: (value: number) =>
+					formatValue(value, format?.id ?? "short", format?.decimals, locale),
+			},
+			splitLine: { lineStyle: { color: gridColor } },
+		},
+		series: series.map((entry, index) => {
+			const color = palette[index]
+			const values = timestamps.map(
+				(_, position) => entry.values[position] ?? null
+			)
+			return {
+				name: entry.name,
+				type,
+				stack: stacked ? "total" : undefined,
+				showSymbol: type === "line",
+				symbol: "circle",
+				symbolSize: 6,
+				lineStyle: { width: 2, color: rgba(color) },
+				itemStyle: {
+					color: rgba(color),
+					...(type === "bar" && !stacked ? { borderRadius: [2, 2, 0, 0] } : {}),
+				},
+				areaStyle: filled
+					? {
+							color: {
+								type: "linear",
+								x: 0,
+								y: 0,
+								x2: 0,
+								y2: 1,
+								colorStops: [
+									{ offset: 0, color: rgba(color, 0.22) },
+									{ offset: 1, color: rgba(color, 0) },
+								],
+							},
+						}
+					: undefined,
+				barMaxWidth: 24,
+				emphasis: { focus: "series" },
+				data: timestamps.map((timestamp, position) => {
+					const point = [timestamp * 1000, values[position]]
+					if (type !== "line") {
+						return point
+					}
+					const isolated =
+						values[position] != null &&
+						values[position - 1] == null &&
+						values[position + 1] == null
+					return isolated
+						? point
+						: {
+								value: point,
+								itemStyle: { opacity: 0 },
+								emphasis: { itemStyle: { opacity: 1 } },
+							}
+				}),
+			}
+		}),
+	}
+}
+
+/** Charts currently in each crosshair group; the group is disconnected when its last chart goes. */
+const crosshairMembers = new Map<string, number>()
+
+/**
+ * ECharts is loaded in the browser only, so server rendering outputs just the
+ * empty container. The time axis shows the browser's timezone.
+ */
+export function TimeSeriesChart(props: TimeSeriesChartProps) {
+	const { className, crosshairGroup } = props
+	const containerRef = useRef<HTMLDivElement>(null)
+	const chartRef = useRef<ECharts | null>(null)
+	const hoveredRef = useRef(false)
+	const [ready, setReady] = useState(false)
+	const [themeVersion, setThemeVersion] = useState(0)
+	const [height, setHeight] = useState(Number.POSITIVE_INFINITY)
+	const showLegend = props.series.length > 1 && height >= legendMinHeight
+	const showXLabels = height >= axisLabelsMinHeight
+
+	useEffect(() => {
+		const container = containerRef.current
+		if (!container) {
+			return
+		}
+		let disposed = false
+		let resizeObserver: ResizeObserver | undefined
+
+		void (async () => {
+			const [core, charts, components, renderers] = await Promise.all([
+				import("echarts/core"),
+				import("echarts/charts"),
+				import("echarts/components"),
+				import("echarts/renderers"),
+			])
+			if (disposed) {
+				return
+			}
+			core.use([
+				charts.LineChart,
+				charts.BarChart,
+				components.GridComponent,
+				components.TooltipComponent,
+				components.LegendComponent,
+				renderers.CanvasRenderer,
+			])
+			chartRef.current = core.init(container)
+			resizeObserver = new ResizeObserver(() => {
+				chartRef.current?.resize()
+				setHeight(container.clientHeight)
+			})
+			resizeObserver.observe(container)
+			setReady(true)
+		})()
+
+		const themeObserver = new MutationObserver(() =>
+			setThemeVersion((version) => version + 1)
+		)
+		themeObserver.observe(document.documentElement, {
+			attributes: true,
+			attributeFilter: ["class", "style"],
+		})
+
+		return () => {
+			disposed = true
+			resizeObserver?.disconnect()
+			themeObserver.disconnect()
+			chartRef.current?.dispose()
+			chartRef.current = null
+			setReady(false)
+		}
+	}, [])
+
+	useEffect(() => {
+		const container = containerRef.current
+		const chart = chartRef.current
+		if (!ready || !container || !chart || !crosshairGroup) {
+			return
+		}
+		const enter = () => {
+			hoveredRef.current = true
+		}
+		const leave = () => {
+			hoveredRef.current = false
+		}
+		container.addEventListener("pointerenter", enter)
+		container.addEventListener("pointerleave", leave)
+		chart.group = crosshairGroup
+		crosshairMembers.set(
+			crosshairGroup,
+			(crosshairMembers.get(crosshairGroup) ?? 0) + 1
+		)
+		void import("echarts/core").then((core) => core.connect(crosshairGroup))
+		return () => {
+			const remaining = (crosshairMembers.get(crosshairGroup) ?? 1) - 1
+			if (remaining > 0) {
+				crosshairMembers.set(crosshairGroup, remaining)
+			} else {
+				crosshairMembers.delete(crosshairGroup)
+				void import("echarts/core").then((core) =>
+					core.disconnect(crosshairGroup)
+				)
+			}
+			container.removeEventListener("pointerenter", enter)
+			container.removeEventListener("pointerleave", leave)
+			chart.group = ""
+			hoveredRef.current = false
+		}
+	}, [ready, crosshairGroup])
+
+	useEffect(() => {
+		if (!ready || !chartRef.current) {
+			return
+		}
+		chartRef.current.setOption(
+			buildOption(
+				props,
+				showLegend,
+				showXLabels,
+				() => !crosshairGroup || hoveredRef.current
+			),
+			{ notMerge: true }
+		)
+	}, [
+		ready,
+		themeVersion,
+		props.timestamps,
+		props.series,
+		props.type,
+		props.yAxis?.min,
+		props.yAxis?.max,
+		props.format?.id,
+		props.format?.decimals,
+		props.locale,
+		crosshairGroup,
+		showLegend,
+		showXLabels,
+	])
+
+	return (
+		<div
+			className={cn("relative h-80 min-h-0 w-full overflow-hidden", className)}
+		>
+			<div ref={containerRef} className="absolute inset-0" />
+		</div>
+	)
+}

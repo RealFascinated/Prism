@@ -8,12 +8,19 @@ import path from "node:path"
 import serverEntry from "./dist/server/server.js"
 
 const clientDirectory = path.resolve(import.meta.dir, "dist/client")
+if (!process.env.PRISM_API_URL) {
+	throw new Error("PRISM_API_URL must be set to the backend base URL")
+}
+
 const port = Number(process.env.PORT ?? 3000)
 
 Bun.serve({
 	port,
 	async fetch(request: Request) {
 		const { pathname } = new URL(request.url)
+		if (pathname === "/healthz") {
+			return new Response("ok")
+		}
 		const assetPath = path.join(clientDirectory, pathname)
 		if (pathname !== "/" && assetPath.startsWith(clientDirectory + path.sep)) {
 			const asset = Bun.file(assetPath)

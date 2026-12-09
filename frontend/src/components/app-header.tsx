@@ -1,0 +1,124 @@
+import { useQuery } from "@tanstack/react-query"
+import { Link, useMatch, useParams } from "@tanstack/react-router"
+import { Fragment, type ReactElement } from "react"
+import {
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbLink,
+	BreadcrumbList,
+	BreadcrumbPage,
+	BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
+import { DashboardStarButton } from "@/components/dashboard-star-button"
+import { SidebarTrigger } from "@/components/ui/sidebar"
+import { dashboardQuery } from "@/lib/queries/dashboards"
+import { cn } from "cn"
+import { useProject } from "@/lib/use-project"
+
+export function AppHeader() {
+	const {
+		orgSlug = "",
+		projectSlug = "",
+		dashboardId = "",
+	} = useParams({ strict: false })
+	const { org, project } = useProject(orgSlug, projectSlug)
+	const onProjectSettings = useMatch({
+		from: "/_app/$orgSlug/$projectSlug/settings",
+		shouldThrow: false,
+	})
+	const onDashboard = useMatch({
+		from: "/_app/$orgSlug/$projectSlug/dashboards/$dashboardId",
+		shouldThrow: false,
+	})
+	const dashboard = useQuery({
+		...dashboardQuery(project?.id ?? "", dashboardId),
+		enabled: !!project?.id && !!onDashboard,
+	})
+	const onOrgSettings = useMatch({
+		from: "/_app/$orgSlug/settings",
+		shouldThrow: false,
+	})
+	const onSettings = !!onProjectSettings || !!onOrgSettings
+	const onAdminMetrics = useMatch({
+		from: "/_app/admin/metrics",
+		shouldThrow: false,
+	})
+	const onAccount = useMatch({ from: "/_app/account", shouldThrow: false })
+
+	const crumbs: { key: string; label: string; link?: ReactElement }[] = []
+	if (onAdminMetrics) {
+		crumbs.push(
+			{ key: "section", label: "Admin" },
+			{ key: "page", label: "Metrics" }
+		)
+	} else if (onAccount) {
+		crumbs.push(
+			{ key: "section", label: "Account" },
+			{ key: "page", label: "Security" }
+		)
+	} else if (orgSlug) {
+		crumbs.push({
+			key: "org",
+			label: org?.name ?? orgSlug,
+			link: <Link to="/$orgSlug" params={{ orgSlug }} />,
+		})
+	}
+	if (projectSlug) {
+		crumbs.push({
+			key: "project",
+			label: project?.name ?? projectSlug,
+			link: (
+				<Link to="/$orgSlug/$projectSlug" params={{ orgSlug, projectSlug }} />
+			),
+		})
+		if (onDashboard) {
+			crumbs.push({ key: "page", label: dashboard.data?.name ?? "Dashboard" })
+		} else {
+			crumbs.push({
+				key: "page",
+				label: onSettings ? "Settings" : "Overview",
+			})
+		}
+	} else if (orgSlug) {
+		crumbs.push({ key: "page", label: onSettings ? "Settings" : "Projects" })
+	}
+
+	return (
+		<header className="flex h-12 shrink-0 items-center gap-2 border-b bg-background px-4">
+			<SidebarTrigger className="-ml-1" />
+			<Breadcrumb className="min-w-0 flex-1">
+				<BreadcrumbList className="flex-nowrap">
+					{crumbs.map((crumb, index) => (
+						<Fragment key={crumb.key}>
+							{index > 0 && <BreadcrumbSeparator className="max-sm:hidden" />}
+							<BreadcrumbItem
+								className={cn(
+									"min-w-0",
+									index < crumbs.length - 1 && "max-sm:hidden"
+								)}
+							>
+								{index === crumbs.length - 1 ? (
+									<>
+										<BreadcrumbPage className="truncate font-medium">
+											{crumb.label}
+										</BreadcrumbPage>
+										{onDashboard && project?.id && (
+											<DashboardStarButton
+												projectId={project.id}
+												dashboardId={dashboardId}
+											/>
+										)}
+									</>
+								) : (
+									<BreadcrumbLink className="truncate" render={crumb.link}>
+										{crumb.label}
+									</BreadcrumbLink>
+								)}
+							</BreadcrumbItem>
+						</Fragment>
+					))}
+				</BreadcrumbList>
+			</Breadcrumb>
+		</header>
+	)
+}

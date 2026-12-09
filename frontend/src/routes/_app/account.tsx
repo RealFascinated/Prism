@@ -1,0 +1,22 @@
+import { createFileRoute } from "@tanstack/react-router"
+import { PageHeader } from "@/components/page-header"
+import { TwoFactorSection } from "@/components/security/two-factor-section"
+import { twoFactorStatusQuery } from "@/lib/queries/auth"
+
+export const Route = createFileRoute("/_app/account")({
+	loader: ({ context }) =>
+		context.queryClient.ensureQueryData(twoFactorStatusQuery),
+	head: () => ({ meta: [{ title: "Security · Prism" }] }),
+	component: AccountPage,
+})
+
+function AccountPage() {
+	return (
+		<div className="flex flex-col gap-5">
+			<PageHeader title="Security" />
+			<div className="max-w-3xl">
+				<TwoFactorSection />
+			</div>
+		</div>
+	)
+}

@@ -1,0 +1,105 @@
+type Rgb = { red: number; green: number; blue: number }
+
+let colorCanvasContext: CanvasRenderingContext2D | null | undefined
+
+/**
+ * Resolves any CSS color (including the `oklch()` shadcn tokens, which ECharts
+ * cannot parse) to RGB by letting the browser paint it.
+ */
+function resolveColor(cssColor: string): Rgb {
+	colorCanvasContext ??= document
+		.createElement("canvas")
+		.getContext("2d", { willReadFrequently: true })
+	if (!colorCanvasContext) {
+		return { red: 136, green: 136, blue: 136 }
+	}
+	colorCanvasContext.clearRect(0, 0, 1, 1)
+	colorCanvasContext.fillStyle = "#888"
+	colorCanvasContext.fillStyle = cssColor
+	colorCanvasContext.fillRect(0, 0, 1, 1)
+	const [red, green, blue] = colorCanvasContext.getImageData(0, 0, 1, 1).data
+	return { red, green, blue }
+}
+
+export function rgba(color: Rgb, alpha = 1): string {
+	return `rgba(${color.red}, ${color.green}, ${color.blue}, ${alpha})`
+}
+
+export function readToken(name: string): Rgb {
+	const value = getComputedStyle(document.documentElement)
+		.getPropertyValue(name)
+		.trim()
+	return resolveColor(value || "#888")
+}
+
+function toHsl({ red, green, blue }: Rgb) {
+	const r = red / 255
+	const g = green / 255
+	const b = blue / 255
+	const max = Math.max(r, g, b)
+	const min = Math.min(r, g, b)
+	const lightness = (max + min) / 2
+	const delta = max - min
+	if (delta === 0) {
+		return { hue: 0, saturation: 0, lightness }
+	}
+	const saturation = delta / (1 - Math.abs(2 * lightness - 1))
+	let hue: number
+	if (max === r) {
+		hue = ((g - b) / delta) % 6
+	} else if (max === g) {
+		hue = (b - r) / delta + 2
+	} else {
+		hue = (r - g) / delta + 4
+	}
+	return { hue: (hue * 60 + 360) % 360, saturation, lightness }
+}
+
+function fromHsl(hue: number, saturation: number, lightness: number): Rgb {
+	const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation
+	const x = chroma * (1 - Math.abs(((hue / 60) % 2) - 1))
+	const offset = lightness - chroma / 2
+	const sector = Math.floor(hue / 60) % 6
+	const [r, g, b] = [
+		[chroma, x, 0],
+		[x, chroma, 0],
+		[0, chroma, x],
+		[0, x, chroma],
+		[x, 0, chroma],
+		[chroma, 0, x],
+	][sector]
+	return {
+		red: Math.round((r + offset) * 255),
+		green: Math.round((g + offset) * 255),
+		blue: Math.round((b + offset) * 255),
+	}
+}
+
+/**
+ * Series colors from `--chart-1..5`; further series reuse the palette with the
+ * hue rotated and the lightness alternated so neighbours stay distinguishable.
+ */
+export function seriesPalette(count: number): Rgb[] {
+	const base = [1, 2, 3, 4, 5].map((index) => readToken(`--chart-${index}`))
+	return Array.from({ length: count }, (_, index) => {
+		const source = base[index % base.length]
+		const round = Math.floor(index / base.length)
+		if (round === 0) {
+			return source
+		}
+		const { hue, saturation, lightness } = toHsl(source)
+		const shiftedLightness = Math.min(
+			0.8,
+			Math.max(0.3, lightness + (round % 2 === 1 ? 0.12 : -0.12))
+		)
+		return fromHsl((hue + round * 37) % 360, saturation, shiftedLightness)
+	})
+}
+
+export function escapeHtml(text: string): string {
+	return text
+		.replaceAll("&", "&amp;")
+		.replaceAll("<", "&lt;")
+		.replaceAll(">", "&gt;")
+		.replaceAll('"', "&quot;")
+}

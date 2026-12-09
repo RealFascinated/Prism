@@ -8,11 +8,14 @@ RUN bun run build
 
 FROM oven/bun:1-slim
 WORKDIR /app
-ENV NODE_ENV=production PORT=3000
+# PRISM_API_URL (backend base URL) is required at runtime and has no default.
+ENV NODE_ENV=production
 COPY --from=build --chown=bun:bun /app/dist ./dist
 COPY --from=build --chown=bun:bun /app/node_modules ./node_modules
 COPY --from=build --chown=bun:bun /app/package.json ./
 COPY --from=build --chown=bun:bun /app/server.ts ./
 USER bun
 EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+	CMD ["bun", "-e", "const response = await fetch(`http://127.0.0.1:${process.env.PORT ?? 3000}/healthz`); process.exit(response.ok ? 0 : 1)"]
 CMD ["bun", "server.ts"]

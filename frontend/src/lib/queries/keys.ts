@@ -1,0 +1,58 @@
+/**
+ * Every query key in one place, so readers and invalidations cannot drift apart.
+ * Keys nest: invalidating a key also refreshes every key that starts with it, so
+ * `orgs()` covers org lists, project lists and member lists, and `project(id)`
+ * covers everything cached for one project.
+ */
+export const queryKeys = {
+	setupStatus: () => ["setup-status"] as const,
+	currentUser: () => ["me"] as const,
+	twoFactor: () => ["me", "two-factor"] as const,
+	orgs: () => ["orgs"] as const,
+	orgProjects: (orgId: string) => ["orgs", orgId, "projects"] as const,
+	orgMembers: (orgId: string) => ["orgs", orgId, "members"] as const,
+	orgInvites: (orgId: string) => ["orgs", orgId, "invites"] as const,
+	orgAuditEvents: (orgId: string, filters: unknown) =>
+		["orgs", orgId, "audit-events", filters] as const,
+	adminMetrics: () => ["admin", "metrics"] as const,
+	project: (projectId: string) => ["projects", projectId] as const,
+	projectMembers: (projectId: string) =>
+		["projects", projectId, "members"] as const,
+	apiKeys: (projectId: string) => ["projects", projectId, "api-keys"] as const,
+	dashboards: (projectId: string) =>
+		["projects", projectId, "dashboards"] as const,
+	dashboard: (projectId: string, dashboardId: string) =>
+		["projects", projectId, "dashboards", dashboardId] as const,
+	eventNames: (projectId: string, prefix: string) =>
+		["projects", projectId, "event-names", prefix] as const,
+	propertyKeys: (projectId: string, eventName: string) =>
+		["projects", projectId, "property-keys", eventName] as const,
+	propertyValues: (
+		projectId: string,
+		key: string,
+		eventName: string,
+		prefix: string
+	) =>
+		["projects", projectId, "property-values", key, eventName, prefix] as const,
+	overviewDashboard: (projectId: string) =>
+		["projects", projectId, "overview-dashboard"] as const,
+	dashboardPanels: (projectId: string, dashboardId: string) =>
+		["projects", projectId, "panels", dashboardId] as const,
+	panel: (
+		projectId: string,
+		dashboardId: string,
+		panelId: string,
+		period: "current" | "previous",
+		query: unknown,
+		from: string,
+		to: string
+	) =>
+		[
+			...queryKeys.dashboardPanels(projectId, dashboardId),
+			panelId,
+			period,
+			query,
+			from,
+			to,
+		] as const,
+}

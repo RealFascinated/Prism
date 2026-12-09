@@ -2,3 +2,7 @@ node_modules
 dist
 .output
 .git
+.env*
+*.log
+Dockerfile
+.dockerignore

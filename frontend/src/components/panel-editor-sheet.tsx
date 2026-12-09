@@ -1,0 +1,484 @@
+import { zodResolver } from "@hookform/resolvers/zod"
+import { PlusIcon, XIcon } from "lucide-react"
+import { useEffect, useMemo, useState } from "react"
+import { Controller, useForm, useWatch } from "react-hook-form"
+import { DashboardPanel } from "@/components/dashboard-panel"
+import { AxisFields } from "@/components/axis-fields"
+import { FormatFields } from "@/components/format-fields"
+import { DisplayFields } from "@/components/display-fields"
+import { ThresholdFields } from "@/components/threshold-fields"
+import { FilterFields } from "@/components/filter-fields"
+import { OptionSelect } from "@/components/option-select"
+import { PanelTypePicker } from "@/components/panel-type-picker"
+import { EventNameInput, PropertyInput } from "@/components/registry-inputs"
+import { TableFields } from "@/components/table-fields"
+import { Button } from "@/components/ui/button"
+import {
+	Field,
+	FieldDescription,
+	FieldError,
+	FieldGroup,
+	FieldLabel,
+} from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetFooter,
+	SheetHeader,
+	SheetTitle,
+} from "@/components/ui/sheet"
+import { type DataPanel as PanelDefinition } from "@/lib/dashboards"
+import {
+	acceptsProperty,
+	formToPanelChanges,
+	intervalLabels,
+	isChart,
+	maxFilters,
+	maxGroupBy,
+	type PanelFormValues,
+	panelFormSchema,
+	panelToForm,
+	requiresProperty,
+	statReductionLabels,
+	timeSeriesAggregationLabels,
+} from "@/lib/panel-form"
+import { useDebounced } from "@/lib/registry"
+import type { TimeRange } from "@/lib/time-range"
+
+type PanelEditorSheetProps = {
+	projectId: string
+	dashboardId: string
+	panel: PanelDefinition | undefined
+	timeRange: TimeRange
+	variableNames: string[]
+	variableValues: Record<string, string>
+	onApply: (id: string, changes: ReturnType<typeof formToPanelChanges>) => void
+	onClose: () => void
+}
+
+/** Edits one panel in a side sheet with a live preview; nothing changes until Apply. */
+export function PanelEditorSheet({
+	panel,
+	onClose,
+	...rest
+}: PanelEditorSheetProps) {
+	return (
+		<Sheet open={!!panel} onOpenChange={(open) => !open && onClose()}>
+			<SheetContent className="data-[side=right]:sm:max-w-4xl">
+				{panel && (
+					<PanelEditorForm
+						key={panel.id}
+						panel={panel}
+						onClose={onClose}
+						{...rest}
+					/>
+				)}
+			</SheetContent>
+		</Sheet>
+	)
+}
+
+type PanelEditorFormProps = Omit<PanelEditorSheetProps, "panel"> & {
+	panel: PanelDefinition
+}
+
+function PanelEditorForm({
+	projectId,
+	dashboardId,
+	panel,
+	timeRange,
+	variableNames,
+	variableValues,
+	onApply,
+	onClose,
+}: PanelEditorFormProps) {
+	const form = useForm<PanelFormValues>({
+		resolver: zodResolver(panelFormSchema),
+		defaultValues: panelToForm(panel),
+	})
+	const { errors } = form.formState
+	const values = useWatch({ control: form.control })
+	const settled = useDebounced(values, 500)
+
+	const [preview, setPreview] = useState<PanelDefinition>(panel)
+	const [previewStale, setPreviewStale] = useState(false)
+	useEffect(() => {
+		const parsed = panelFormSchema.safeParse(settled)
+		setPreviewStale(!parsed.success)
+		if (parsed.success) {
+			setPreview({ ...panel, ...formToPanelChanges(parsed.data) })
+		}
+	}, [settled, panel])
+
+	const aggregation = values.aggregation ?? "count"
+	const isTable = values.type === "table"
+	const filterCount =
+		(values.filters?.length ?? 0) + (values.cohortFilters?.length ?? 0)
+	const eventName = values.eventName?.trim() || undefined
+	const previewPanel = useMemo(() => ({ ...preview, id: "preview" }), [preview])
+
+	return (
+		<form
+			noValidate
+			className="flex min-h-0 flex-1 flex-col"
+			onSubmit={form.handleSubmit((submitted) => {
+				onApply(panel.id, formToPanelChanges(submitted))
+				onClose()
+			})}
+		>
+			<SheetHeader>
+				<SheetTitle>Edit panel</SheetTitle>
+				<SheetDescription>
+					Changes apply to the dashboard when you press Apply, and are saved
+					with Save.
+				</SheetDescription>
+			</SheetHeader>
+			<div className="grid min-h-0 flex-1 gap-6 overflow-y-auto px-4 pb-4 lg:grid-cols-2">
+				<FieldGroup>
+					<Field data-invalid={!!errors.title}>
+						<FieldLabel htmlFor="panel-title">Title</FieldLabel>
+						<Input
+							id="panel-title"
+							autoComplete="off"
+							aria-invalid={!!errors.title}
+							{...form.register("title")}
+						/>
+						<FieldError errors={[errors.title]} />
+					</Field>
+					<Field data-invalid={!!errors.description}>
+						<FieldLabel htmlFor="panel-description">Description</FieldLabel>
+						<Textarea
+							id="panel-description"
+							rows={2}
+							aria-invalid={!!errors.description}
+							{...form.register("description")}
+						/>
+						<FieldError errors={[errors.description]} />
+					</Field>
+					<Field>
+						<FieldLabel>Type</FieldLabel>
+						<Controller
+							control={form.control}
+							name="type"
+							render={({ field }) => (
+								<PanelTypePicker
+									value={field.value}
+									onValueChange={field.onChange}
+								/>
+							)}
+						/>
+					</Field>
+					<Field data-invalid={!!errors.eventName}>
+						<FieldLabel htmlFor="panel-event">Event</FieldLabel>
+						<Controller
+							control={form.control}
+							name="eventName"
+							render={({ field }) => (
+								<EventNameInput
+									id="panel-event"
+									projectId={projectId}
+									value={field.value}
+									onValueChange={field.onChange}
+									invalid={!!errors.eventName}
+									placeholder="All events"
+								/>
+							)}
+						/>
+						<FieldDescription>
+							Leave empty to include every event.
+						</FieldDescription>
+						<FieldError errors={[errors.eventName]} />
+					</Field>
+					{isTable ? (
+						<TableFields
+							control={form.control}
+							setValue={form.setValue}
+							errors={errors}
+							values={values as Partial<PanelFormValues>}
+							projectId={projectId}
+							eventName={eventName}
+						/>
+					) : (
+						<>
+							<Field>
+								<FieldLabel htmlFor="panel-aggregation">Aggregation</FieldLabel>
+								<Controller
+									control={form.control}
+									name="aggregation"
+									render={({ field }) => (
+										<OptionSelect
+											id="panel-aggregation"
+											value={field.value}
+											onValueChange={field.onChange}
+											options={timeSeriesAggregationLabels}
+											className="w-full"
+										/>
+									)}
+								/>
+							</Field>
+							{acceptsProperty(aggregation) && (
+								<Field data-invalid={!!errors.property}>
+									<FieldLabel htmlFor="panel-property">Property</FieldLabel>
+									<Controller
+										control={form.control}
+										name="property"
+										render={({ field }) => (
+											<PropertyInput
+												id="panel-property"
+												projectId={projectId}
+												eventName={eventName}
+												value={field.value}
+												onValueChange={field.onChange}
+												invalid={!!errors.property}
+												placeholder={
+													requiresProperty(aggregation)
+														? "Choose a property"
+														: "Event value"
+												}
+											/>
+										)}
+									/>
+									<FieldDescription>
+										{requiresProperty(aggregation)
+											? "The property to count unique values of."
+											: "The number to aggregate. Leave empty to use the event value."}
+									</FieldDescription>
+									<FieldError errors={[errors.property]} />
+								</Field>
+							)}
+						</>
+					)}
+					<Field data-invalid={!!errors.groupBy}>
+						<FieldLabel>Group by</FieldLabel>
+						<Controller
+							control={form.control}
+							name="groupBy"
+							render={({ field }) => (
+								<div className="flex flex-col gap-2">
+									{field.value.map((property, index) => (
+										<div key={index} className="flex items-center gap-2">
+											<PropertyInput
+												projectId={projectId}
+												eventName={eventName}
+												withBuiltIns
+												aria-label={`Group by ${index + 1}`}
+												value={property}
+												onValueChange={(next) =>
+													field.onChange(
+														field.value.map((current, position) =>
+															position === index ? next : current
+														)
+													)
+												}
+												invalid={!!errors.groupBy?.[index]}
+												placeholder="Choose a property"
+											/>
+											<Button
+												type="button"
+												variant="ghost"
+												size="icon-sm"
+												aria-label="Remove group by"
+												onClick={() =>
+													field.onChange(
+														field.value.filter(
+															(_, position) => position !== index
+														)
+													)
+												}
+											>
+												<XIcon />
+											</Button>
+										</div>
+									))}
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										className="self-start"
+										disabled={field.value.length >= maxGroupBy}
+										onClick={() => field.onChange([...field.value, ""])}
+									>
+										<PlusIcon />
+										Add group by
+									</Button>
+								</div>
+							)}
+						/>
+						<FieldDescription>Up to {maxGroupBy} properties.</FieldDescription>
+						<FieldError
+							errors={[
+								errors.groupBy?.root ??
+									(Array.isArray(errors.groupBy)
+										? errors.groupBy.find(Boolean)
+										: errors.groupBy),
+							]}
+						/>
+					</Field>
+					<Field>
+						<FieldLabel>Filters</FieldLabel>
+						<FilterFields
+							control={form.control}
+							name="filters"
+							errors={errors}
+							watched={values.filters as PanelFormValues["filters"]}
+							projectId={projectId}
+							eventName={eventName}
+							variableNames={variableNames}
+							canAdd={filterCount < maxFilters}
+							ariaPrefix="Filter"
+						/>
+						<FieldDescription>
+							Up to {maxFilters} filters, including the cohort's.
+						</FieldDescription>
+						<FieldError
+							errors={[
+								errors.filters?.root,
+								errors.filters?.message
+									? { message: errors.filters.message }
+									: undefined,
+							]}
+						/>
+					</Field>
+					<Field data-invalid={!!errors.cohortEvent}>
+						<FieldLabel htmlFor="panel-cohort-event">Cohort</FieldLabel>
+						<Controller
+							control={form.control}
+							name="cohortEvent"
+							render={({ field }) => (
+								<EventNameInput
+									id="panel-cohort-event"
+									projectId={projectId}
+									value={field.value}
+									onValueChange={field.onChange}
+									invalid={!!errors.cohortEvent}
+									placeholder="Everyone"
+								/>
+							)}
+						/>
+						<FieldDescription>
+							Only count users who did this. Leave empty to count everyone.
+						</FieldDescription>
+						<FieldError errors={[errors.cohortEvent]} />
+						{(values.cohortEvent?.trim() ?? "") !== "" && (
+							<FilterFields
+								control={form.control}
+								name="cohortFilters"
+								errors={errors}
+								watched={values.cohortFilters as PanelFormValues["filters"]}
+								projectId={projectId}
+								eventName={values.cohortEvent?.trim()}
+								variableNames={[]}
+								canAdd={filterCount < maxFilters}
+								ariaPrefix="Cohort filter"
+							/>
+						)}
+					</Field>
+					{!isTable && (
+						<Field>
+							<FieldLabel htmlFor="panel-interval">Interval</FieldLabel>
+							<Controller
+								control={form.control}
+								name="interval"
+								render={({ field }) => (
+									<OptionSelect
+										id="panel-interval"
+										value={field.value}
+										onValueChange={field.onChange}
+										options={intervalLabels}
+										className="w-full"
+									/>
+								)}
+							/>
+						</Field>
+					)}
+					{values.type && values.type !== "table" && (
+						<Field>
+							<FieldLabel>Format</FieldLabel>
+							<FormatFields
+								control={form.control}
+								prefix=""
+								defaultLabel="Default (number)"
+								ariaPrefix="Panel"
+								error={errors.decimals}
+							/>
+						</Field>
+					)}
+					{values.type === "stat" && (
+						<Field>
+							<FieldLabel htmlFor="panel-reduce">Value</FieldLabel>
+							<Controller
+								control={form.control}
+								name="reduce"
+								render={({ field }) => (
+									<OptionSelect
+										id="panel-reduce"
+										value={field.value}
+										onValueChange={field.onChange}
+										options={statReductionLabels}
+										className="w-full"
+									/>
+								)}
+							/>
+							<FieldDescription>
+								How the values in the time range become the one number shown.
+							</FieldDescription>
+						</Field>
+					)}
+					{values.type === "stat" && (
+						<Field>
+							<FieldLabel>Colours</FieldLabel>
+							<ThresholdFields
+								control={form.control}
+								name="thresholds"
+								rowErrors={errors.thresholds}
+							/>
+							<FieldDescription>
+								The first rule the value matches sets its colour.
+							</FieldDescription>
+						</Field>
+					)}
+					{values.type && isChart(values.type) && (
+						<AxisFields control={form.control} errors={errors} />
+					)}
+					{values.type !== "stat" && (
+						<DisplayFields
+							control={form.control}
+							errors={errors}
+							projectId={projectId}
+							eventName={eventName}
+							property={values.groupBy?.[0] ?? ""}
+						/>
+					)}
+				</FieldGroup>
+				<div className="flex flex-col gap-2 lg:sticky lg:top-0 lg:self-start">
+					<h3 className="text-[13px] font-medium">Preview</h3>
+					<div className="h-72">
+						<DashboardPanel
+							projectId={projectId}
+							dashboardId={`${dashboardId}-editor`}
+							panel={previewPanel}
+							timeRange={timeRange}
+							variableValues={variableValues}
+							refetchIntervalMs={false}
+							sharedCrosshair={false}
+						/>
+					</div>
+					{previewStale && (
+						<p className="text-xs text-muted-foreground">
+							Fix the highlighted fields to update the preview.
+						</p>
+					)}
+				</div>
+			</div>
+			<SheetFooter className="flex-row justify-end border-t">
+				<Button type="button" variant="outline" onClick={onClose}>
+					Cancel
+				</Button>
+				<Button type="submit">Apply</Button>
+			</SheetFooter>
+		</form>
+	)
+}

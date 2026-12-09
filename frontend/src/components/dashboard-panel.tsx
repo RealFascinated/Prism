@@ -1,0 +1,359 @@
+import { useQuery } from "@tanstack/react-query"
+import { Hint } from "@/components/hint"
+import { memo, useMemo } from "react"
+import {
+	CopyIcon,
+	EllipsisVerticalIcon,
+	InfoIcon,
+	Loader2Icon,
+	PencilIcon,
+	Trash2Icon,
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { PanelFooter } from "@/components/panel-footer"
+import { TimeSeriesChart } from "@/components/time-series-chart"
+import { Skeleton } from "@/components/ui/skeleton"
+import { PanelTable } from "@/components/panel-table"
+import { ApiError, errorMessage } from "@/lib/api-error"
+import { useLocale } from "@/components/locale-provider"
+import {
+	type DataPanel as PanelDefinition,
+	defaultStatReduction,
+} from "@/lib/dashboards"
+import {
+	type ValueFormat,
+	formatMetricValue,
+	panelFormat,
+	seriesName,
+} from "@/lib/display"
+import { type Threshold, thresholdClass } from "@/lib/thresholds"
+import { panelQuery } from "@/lib/queries/analytics"
+import { formatChange, showsComparison, statValue } from "@/lib/stat"
+import { toTableData } from "@/lib/table-data"
+import type { TimeRange } from "@/lib/time-range"
+import { cn } from "cn"
+import type { components } from "@/api/schema"
+
+type QueryResponse = components["schemas"]["QueryResponse"]
+
+type DashboardPanelProps = {
+	projectId: string
+	dashboardId: string
+	panel: PanelDefinition
+	timeRange: TimeRange
+	variableValues: Record<string, string>
+	refetchIntervalMs: number | false
+	sharedCrosshair: boolean
+	invalid?: boolean
+	/** Handlers take the panel id so one stable object serves every panel. */
+	editor?: {
+		onEdit: (panelId: string) => void
+		onDuplicate: (panelId: string) => void
+		onDelete: (panelId: string) => void
+		onRenameColumn: (panelId: string, key: string, label: string) => void
+	}
+}
+
+function queryErrorMessage(error: unknown): string {
+	if (error instanceof ApiError && error.code === "query_unavailable") {
+		return "The query took too long. Try a shorter range."
+	}
+	return errorMessage(error)
+}
+
+/** Each panel runs its own query, so a slow or failing panel never affects the others. */
+export const DashboardPanel = memo(function PanelCard({
+	projectId,
+	dashboardId,
+	panel,
+	timeRange,
+	variableValues,
+	refetchIntervalMs,
+	sharedCrosshair,
+	invalid,
+	editor,
+}: DashboardPanelProps) {
+	const isStat = panel.type === "stat"
+	const queryInput = {
+		projectId,
+		dashboardId,
+		panel,
+		variableValues,
+		timeRange,
+		refetchIntervalMs,
+	}
+	const result = useQuery(panelQuery({ ...queryInput, previous: false }))
+	const previous = useQuery({
+		...panelQuery({ ...queryInput, previous: true }),
+		enabled:
+			isStat &&
+			showsComparison(panel.display?.reduce ?? defaultStatReduction),
+	})
+
+	const response = result.data?.data
+	const updating = result.isPlaceholderData
+
+	return (
+		<section
+			className={cn(
+				"relative isolate flex h-full min-h-0 flex-col gap-1 overflow-hidden rounded-lg border bg-card p-3",
+				invalid && "border-destructive ring-1 ring-destructive"
+			)}
+		>
+			<div
+				className={cn(
+					"flex h-6 shrink-0 items-center justify-between gap-2",
+					editor && "panel-drag-handle cursor-grab active:cursor-grabbing"
+				)}
+			>
+				<Hint content={panel.title}>
+					<h2 className="truncate text-[13px] leading-none font-medium">{panel.title}</h2>
+				</Hint>
+				{updating && (
+					<Loader2Icon
+						className="size-3.5 shrink-0 animate-spin text-muted-foreground"
+						aria-label="Updating"
+					/>
+				)}
+				{panel.description && (
+					<Hint content={panel.description} className="whitespace-pre-line">
+						<button
+							type="button"
+							className="panel-no-drag shrink-0 text-muted-foreground hover:text-foreground"
+							aria-label="Panel description"
+						>
+							<InfoIcon className="size-3.5" />
+						</button>
+					</Hint>
+				)}
+				{editor && (
+					<DropdownMenu>
+						<DropdownMenuTrigger
+							render={
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									className="panel-no-drag absolute top-2 right-2"
+									aria-label="Panel actions"
+								/>
+							}
+						>
+							<EllipsisVerticalIcon />
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="end">
+							<DropdownMenuItem onClick={() => editor.onEdit(panel.id)}>
+								<PencilIcon />
+								Edit
+							</DropdownMenuItem>
+							<DropdownMenuItem onClick={() => editor.onDuplicate(panel.id)}>
+								<CopyIcon />
+								Duplicate
+							</DropdownMenuItem>
+							<DropdownMenuSeparator />
+							<DropdownMenuItem
+								variant="destructive"
+								onClick={() => editor.onDelete(panel.id)}
+							>
+								<Trash2Icon />
+								Delete
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
+				)}
+			</div>
+			<div
+				className={cn(
+					"[container-type:size] flex min-h-0 flex-1 flex-col overflow-hidden transition-opacity",
+					updating && "opacity-60"
+				)}
+			>
+				{result.isPending && <Skeleton className="size-full min-h-16" />}
+				{result.isError && (
+					<p
+						role="alert"
+						className="m-auto text-center text-sm text-destructive"
+					>
+						{queryErrorMessage(result.error)}
+					</p>
+				)}
+				{result.data && response && (
+					<PanelBody
+						panel={panel}
+						response={response}
+						previous={previous.data?.data}
+						elapsedMs={result.data.durationMs}
+						updatedAt={result.dataUpdatedAt}
+						crosshairGroup={sharedCrosshair ? dashboardId : undefined}
+						onRenameColumn={
+							editor
+								? (key, label) => editor.onRenameColumn(panel.id, key, label)
+								: undefined
+						}
+					/>
+				)}
+			</div>
+		</section>
+	)
+})
+
+type PanelBodyProps = {
+	panel: PanelDefinition
+	response: QueryResponse
+	previous: QueryResponse | undefined
+	elapsedMs: number
+	updatedAt: number
+	crosshairGroup: string | undefined
+	onRenameColumn: ((key: string, label: string) => void) | undefined
+}
+
+function PanelBody({
+	panel,
+	response,
+	previous,
+	elapsedMs,
+	updatedAt,
+	crosshairGroup,
+	onRenameColumn,
+}: PanelBodyProps) {
+	const locale = useLocale()
+	const aggregation = panel.query.aggregation
+	const series = useMemo(() => response.series ?? [], [response.series])
+	const isTable = response.columns !== undefined
+	const display = panel.display
+	const reduce = display?.reduce ?? defaultStatReduction
+	const timestamps = useMemo(
+		() => response.timestamps ?? [],
+		[response.timestamps]
+	)
+	const chartSeries = useMemo(
+		() =>
+			series.map((entry) => ({
+				name: seriesName(entry.group, display),
+				values: entry.values,
+			})),
+		[series, display]
+	)
+	const chartFormat = useMemo(
+		() =>
+			display?.format || display?.decimals !== undefined
+				? panelFormat(display)
+				: undefined,
+		[display]
+	)
+
+	if (panel.type === "table") {
+		const data = toTableData(response, aggregation)
+		if (data.rows.length === 0) {
+			return (
+				<p className="m-auto text-sm text-muted-foreground">
+					No events in this time range.
+				</p>
+			)
+		}
+		const rowCount = data.rows.length
+		const rowSummary = `${rowCount} ${rowCount === 1 ? "row" : "rows"}`
+		return (
+			<>
+				<PanelTable
+					data={data}
+					display={panel.display}
+					onRenameColumn={onRenameColumn}
+				/>
+				<PanelFooter
+					summary={
+						data.truncated
+							? `${rowSummary} · Showing first ${rowCount} of ${data.totalRows} rows`
+							: rowSummary
+					}
+					elapsedMs={elapsedMs}
+					updatedAt={updatedAt}
+				/>
+			</>
+		)
+	}
+	if (panel.type !== "stat" && (isTable || series.length === 0)) {
+		return (
+			<p className="m-auto text-sm text-muted-foreground">
+				{isTable
+					? "Columns are only available in table panels."
+					: "No events in this time range."}
+			</p>
+		)
+	}
+	if (panel.type === "stat") {
+		return (
+			<>
+				<div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+					<StatBody
+						format={panelFormat(panel.display)}
+						thresholds={panel.display?.thresholds}
+						current={statValue(response, reduce)}
+						previous={
+							previous && showsComparison(reduce)
+								? statValue(previous, reduce)
+								: null
+						}
+					/>
+				</div>
+				<PanelFooter elapsedMs={elapsedMs} updatedAt={updatedAt} />
+			</>
+		)
+	}
+	return (
+		<>
+			<div className="flex min-h-0 flex-1 flex-col">
+				<TimeSeriesChart
+					className="h-auto flex-1"
+					type={panel.type === "bar" ? "bar" : "line"}
+					crosshairGroup={crosshairGroup}
+					yAxis={display?.y_axis}
+					format={chartFormat}
+					locale={locale}
+					timestamps={timestamps}
+					series={chartSeries}
+				/>
+			</div>
+			<PanelFooter
+				summary={`${series.length} series`}
+				elapsedMs={elapsedMs}
+				updatedAt={updatedAt}
+			/>
+		</>
+	)
+}
+
+type StatBodyProps = {
+	format: ValueFormat
+	current: number | null
+	previous: number | null
+	thresholds: Threshold[] | undefined
+}
+
+function StatBody({ current, previous, thresholds, format }: StatBodyProps) {
+	const locale = useLocale()
+	const change = formatChange(current, previous)
+	return (
+		<div className="m-auto flex min-h-0 max-w-full flex-col items-center gap-1 overflow-hidden">
+			<span
+				className={cn(
+					"text-[clamp(1.25rem,30cqh,2.25rem)] leading-tight font-medium tracking-[-0.01em] num",
+					thresholdClass(current, thresholds)
+				)}
+			>
+				{formatMetricValue(current, format, locale)}
+			</span>
+			{change !== null && (
+				<span className="text-xs text-muted-foreground num">
+					{change} vs previous period
+				</span>
+			)}
+		</div>
+	)
+}

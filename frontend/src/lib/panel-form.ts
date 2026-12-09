@@ -1,0 +1,894 @@
+import { z } from "zod"
+import {
+	allEventsFilter,
+	type ColumnDisplay,
+	type DashboardPanel,
+	type DataPanel,
+	defaultStatReduction,
+	isRow,
+	type PanelDisplay,
+	panelTypes,
+	type StatReduction,
+	statReductions,
+} from "./dashboards"
+import { pruneDisplay } from "./display"
+import { formatIds, maxDecimals } from "./formats"
+import { singleValueKey } from "./table-data"
+import {
+	maxThresholds,
+	thresholdColors,
+	thresholdOperators,
+	type Threshold,
+} from "./thresholds"
+
+export const maxFilters = 10
+export const maxGroupBy = 3
+export const maxInValues = 100
+export const maxMetrics = 8
+export const maxRowLimit = 50
+export const maxValueLabels = 100
+
+export const aggregations = [
+	"count",
+	"sum",
+	"avg",
+	"min",
+	"max",
+	"unique_actors",
+	"unique",
+	"latest",
+	"earliest",
+	"p50",
+	"p95",
+	"p99",
+	"first_seen",
+	"last_seen",
+	"share_of_cohort",
+] as const
+
+export const aggregationLabels: Record<Aggregation, string> = {
+	count: "Count",
+	sum: "Sum",
+	avg: "Average",
+	min: "Minimum",
+	max: "Maximum",
+	unique_actors: "Unique actors",
+	unique: "Unique values",
+	latest: "Latest",
+	earliest: "Earliest",
+	p50: "Median (p50)",
+	p95: "p95",
+	p99: "p99",
+	first_seen: "First seen",
+	last_seen: "Last seen",
+	share_of_cohort: "Share of cohort",
+}
+
+/** Aggregations that need a cohort or all actors as the whole, so only table columns offer them. */
+export const tableOnlyAggregations: readonly Aggregation[] = [
+	"first_seen",
+	"last_seen",
+	"share_of_cohort",
+]
+
+export const timeSeriesAggregationLabels = Object.fromEntries(
+	Object.entries(aggregationLabels).filter(
+		([aggregation]) =>
+			!tableOnlyAggregations.includes(aggregation as Aggregation)
+	)
+) as Record<Aggregation, string>
+
+export const filterOperators = [
+	"eq",
+	"neq",
+	"in",
+	"contains",
+	"starts_with",
+	"ends_with",
+	"gt",
+	"lt",
+] as const
+
+export const operatorLabels: Record<FilterOperator, string> = {
+	eq: "is",
+	neq: "is not",
+	in: "is one of",
+	contains: "contains",
+	starts_with: "starts with",
+	ends_with: "ends with",
+	gt: "is greater than",
+	lt: "is less than",
+}
+
+export const intervals = [
+	"auto",
+	"1s",
+	"2s",
+	"5s",
+	"10s",
+	"15s",
+	"30s",
+	"1m",
+	"2m",
+	"5m",
+	"10m",
+	"15m",
+	"30m",
+	"1h",
+	"2h",
+	"3h",
+	"6h",
+	"12h",
+	"1d",
+] as const
+
+export const intervalLabels: Record<Interval, string> = {
+	auto: "Automatic",
+	"1s": "1 second",
+	"2s": "2 seconds",
+	"5s": "5 seconds",
+	"10s": "10 seconds",
+	"15s": "15 seconds",
+	"30s": "30 seconds",
+	"1m": "1 minute",
+	"2m": "2 minutes",
+	"5m": "5 minutes",
+	"10m": "10 minutes",
+	"15m": "15 minutes",
+	"30m": "30 minutes",
+	"1h": "1 hour",
+	"2h": "2 hours",
+	"3h": "3 hours",
+	"6h": "6 hours",
+	"12h": "12 hours",
+	"1d": "1 day",
+}
+
+export type Aggregation = (typeof aggregations)[number]
+export type FilterOperator = (typeof filterOperators)[number]
+export type Interval = (typeof intervals)[number]
+
+/** Names that are always available as group-by and filter fields, next to event properties. */
+export const builtInFields = ["actor_id", "event_name"] as const
+
+const keyPattern = /^[A-Za-z_][A-Za-z0-9_]*$/
+const variablePattern = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/
+
+/** Aggregations that read a property instead of the event value. */
+export function acceptsProperty(aggregation: Aggregation) {
+	return ![
+		"count",
+		"unique_actors",
+		"first_seen",
+		"last_seen",
+		"share_of_cohort",
+	].includes(aggregation)
+}
+
+export function requiresProperty(aggregation: Aggregation) {
+	return aggregation === "unique"
+}
+
+/** The `${name}` a filter value uses to read a dashboard variable. */
+export function variableToken(name: string) {
+	return `\${${name}}`
+}
+
+export function variableNameIn(value: string): string | null {
+	return variablePattern.exec(value.trim())?.[1] ?? null
+}
+
+const fieldSchema = z
+	.string()
+	.trim()
+	.min(1, "Choose a property.")
+	.max(128, "Use at most 128 characters.")
+	.refine(
+		(value) =>
+			(builtInFields as readonly string[]).includes(value) ||
+			keyPattern.test(value),
+		"Use letters, digits and underscores, not starting with a digit."
+	)
+
+const filterSchema = z
+	.object({
+		property: fieldSchema,
+		op: z.enum(filterOperators),
+		value: z.string().max(1000, "Use at most 1000 characters."),
+	})
+	.superRefine((filter, context) => {
+		const value = filter.value.trim()
+		const isVariable = variableNameIn(value) !== null
+		if (filter.op === "gt" || filter.op === "lt") {
+			if (!isVariable && (value === "" || Number.isNaN(Number(value)))) {
+				context.addIssue({
+					code: "custom",
+					path: ["value"],
+					message: "Enter a number.",
+				})
+			}
+			if (filter.property === "event_name") {
+				context.addIssue({
+					code: "custom",
+					path: ["property"],
+					message: "Choose a property that holds numbers.",
+				})
+			}
+		} else if (filter.op === "in" && !isVariable) {
+			const count = splitList(value).length
+			if (count === 0) {
+				context.addIssue({
+					code: "custom",
+					path: ["value"],
+					message: "Enter at least one value.",
+				})
+			} else if (count > maxInValues) {
+				context.addIssue({
+					code: "custom",
+					path: ["value"],
+					message: `Use at most ${maxInValues} values.`,
+				})
+			}
+		}
+	})
+
+const metricKeyPattern = /^[a-z][a-z0-9_]*$/
+
+const thresholdSchema = z.object({
+	op: z.enum(thresholdOperators),
+	value: z
+		.string()
+		.trim()
+		.refine(
+			(value) => value !== "" && Number.isFinite(Number(value)),
+			"Enter a number."
+		),
+	color: z.enum(thresholdColors),
+})
+
+const thresholdsSchema = z
+	.array(thresholdSchema)
+	.max(maxThresholds, `Use at most ${maxThresholds} colour rules.`)
+
+/** `default` leaves the format out of the saved panel. */
+export const defaultFormatChoice = "default"
+const formatChoiceSchema = z.enum([defaultFormatChoice, ...formatIds])
+export type FormatChoice = z.infer<typeof formatChoiceSchema>
+
+const decimalsPattern = new RegExp(`^([0-9]|${maxDecimals})$`)
+const decimalsMessage = `Use a whole number from 0 to ${maxDecimals}.`
+
+const metricSchema = z.object({
+	key: z.string(),
+	label: z.string().trim().max(64, "Use at most 64 characters."),
+	aggregation: z.enum(aggregations),
+	property: z.string().trim(),
+	format: formatChoiceSchema,
+	decimals: z.string().trim(),
+	thresholds: thresholdsSchema,
+})
+
+export const statReductionLabels: Record<StatReduction, string> = {
+	last: "Last",
+	first: "First",
+	sum: "Total",
+	avg: "Average",
+	min: "Min",
+	max: "Max",
+}
+
+export const valueFormats = ["none", "humanize"] as const
+
+export const valueFormatLabels: Record<(typeof valueFormats)[number], string> =
+	{
+		none: "As sent",
+		humanize: "Readable text",
+	}
+
+export const orderDirections = ["desc", "asc"] as const
+
+export const orderDirectionLabels: Record<
+	(typeof orderDirections)[number],
+	string
+> = { desc: "Highest first", asc: "Lowest first" }
+
+export const panelFormSchema = z
+	.object({
+		title: z
+			.string()
+			.trim()
+			.min(1, "Enter a title.")
+			.max(100, "Use at most 100 characters."),
+		description: z.string().trim().max(300, "Use at most 300 characters."),
+		type: z.enum(panelTypes),
+		eventName: z.string().trim().max(128, "Use at most 128 characters."),
+		aggregation: z.enum(aggregations),
+		property: z.string().trim(),
+		groupBy: z
+			.array(fieldSchema)
+			.max(maxGroupBy, `Group by at most ${maxGroupBy} properties.`),
+		filters: z
+			.array(filterSchema)
+			.max(maxFilters, `Use at most ${maxFilters} filters.`),
+		interval: z.enum(intervals),
+		metrics: z
+			.array(metricSchema)
+			.max(maxMetrics, `Use at most ${maxMetrics} columns.`),
+		groupLabels: z.record(
+			z.string(),
+			z.string().trim().max(64, "Use at most 64 characters.")
+		),
+		orderBy: z.string(),
+		orderDirection: z.enum(orderDirections),
+		limit: z.string().trim(),
+		cohortEvent: z.string().trim().max(128, "Use at most 128 characters."),
+		cohortFilters: z.array(filterSchema),
+		thresholds: thresholdsSchema,
+		reduce: z.enum(statReductions),
+		format: formatChoiceSchema,
+		decimals: z.string().trim(),
+		yMin: z.string().trim(),
+		yMax: z.string().trim(),
+		valueFormat: z.enum(valueFormats),
+		valueLabels: z
+			.array(
+				z.object({
+					raw: z
+						.string()
+						.min(1, "Enter the value.")
+						.max(256, "Use at most 256 characters."),
+					label: z
+						.string()
+						.trim()
+						.min(1, "Enter the text to show.")
+						.max(64, "Use at most 64 characters."),
+				})
+			)
+			.max(maxValueLabels, `Use at most ${maxValueLabels} renamed values.`),
+	})
+	.superRefine((values, context) => {
+		if (values.type === "table") {
+			validateTable(values, context)
+		}
+		if (values.type !== "table" && values.aggregation === "share_of_cohort") {
+			context.addIssue({
+				code: "custom",
+				path: ["aggregation"],
+				message: "Share of cohort is only available in tables.",
+			})
+		}
+		if (
+			values.type !== "table" &&
+			acceptsProperty(values.aggregation) &&
+			values.property !== ""
+		) {
+			if (!keyPattern.test(values.property) || values.property.length > 128) {
+				context.addIssue({
+					code: "custom",
+					path: ["property"],
+					message:
+						"Use letters, digits and underscores, not starting with a digit.",
+				})
+			}
+		}
+		if (
+			values.type !== "table" &&
+			requiresProperty(values.aggregation) &&
+			values.property === ""
+		) {
+			context.addIssue({
+				code: "custom",
+				path: ["property"],
+				message: "Choose the property to count unique values of.",
+			})
+		}
+		validateYAxis(values, context)
+		if (values.type !== "table") {
+			validateDecimals(values, context)
+		}
+		if (new Set(values.groupBy).size !== values.groupBy.length) {
+			context.addIssue({
+				code: "custom",
+				path: ["groupBy"],
+				message: "Each group-by property can be used once.",
+			})
+		}
+		if (values.filters.length + values.cohortFilters.length > maxFilters) {
+			context.addIssue({
+				code: "custom",
+				path: ["filters"],
+				message: `Use at most ${maxFilters} filters, counting the cohort's.`,
+			})
+		}
+		if (values.cohortEvent === "" && values.cohortFilters.length > 0) {
+			context.addIssue({
+				code: "custom",
+				path: ["cohortEvent"],
+				message: "Choose the event, or remove the cohort filters.",
+			})
+		}
+		values.cohortFilters.forEach((filter, index) => {
+			if (filter.property === "event_name") {
+				context.addIssue({
+					code: "custom",
+					path: ["cohortFilters", index, "property"],
+					message: "Choose a property.",
+				})
+			}
+		})
+		if (
+			values.eventName !== "" &&
+			values.filters.some((filter) => filter.property === "event_name")
+		) {
+			context.addIssue({
+				code: "custom",
+				path: ["eventName"],
+				message: "Clear the event name or remove the event_name filter.",
+			})
+		}
+	})
+
+export type PanelFormValues = z.infer<typeof panelFormSchema>
+export type MetricFormValues = PanelFormValues["metrics"][number]
+
+function validateDecimals(values: PanelFormValues, context: z.RefinementCtx) {
+	if (values.decimals !== "" && !decimalsPattern.test(values.decimals)) {
+		context.addIssue({
+			code: "custom",
+			path: ["decimals"],
+			message: decimalsMessage,
+		})
+	}
+}
+
+function validateYAxis(values: PanelFormValues, context: z.RefinementCtx) {
+	const isNumber = (text: string) =>
+		text === "" || Number.isFinite(Number(text))
+	if (!isNumber(values.yMin)) {
+		context.addIssue({
+			code: "custom",
+			path: ["yMin"],
+			message: "Enter a number.",
+		})
+	}
+	if (!isNumber(values.yMax)) {
+		context.addIssue({
+			code: "custom",
+			path: ["yMax"],
+			message: "Enter a number.",
+		})
+	}
+	if (
+		values.yMin !== "" &&
+		values.yMax !== "" &&
+		isNumber(values.yMin) &&
+		isNumber(values.yMax) &&
+		Number(values.yMin) >= Number(values.yMax)
+	) {
+		context.addIssue({
+			code: "custom",
+			path: ["yMax"],
+			message: "Enter a maximum above the minimum.",
+		})
+	}
+}
+
+function validateTable(values: PanelFormValues, context: z.RefinementCtx) {
+	const issue = (path: (string | number)[], message: string) =>
+		context.addIssue({ code: "custom", path, message })
+	if (values.metrics.length === 0) {
+		issue(["metrics"], "Add at least one column.")
+	}
+	const keys = new Set<string>()
+	values.metrics.forEach((metric, index) => {
+		if (
+			!metricKeyPattern.test(metric.key) ||
+			metric.key.length > maxMetricKeyLength ||
+			keys.has(metric.key) ||
+			values.groupBy.includes(metric.key)
+		) {
+			issue(
+				["metrics", index, "label"],
+				"Use a different name for this column."
+			)
+		}
+		keys.add(metric.key)
+		if (metric.property !== "" && acceptsProperty(metric.aggregation)) {
+			if (!keyPattern.test(metric.property) || metric.property.length > 128) {
+				issue(
+					["metrics", index, "property"],
+					"Use letters, digits and underscores, not starting with a digit."
+				)
+			}
+		}
+		if (requiresProperty(metric.aggregation) && metric.property === "") {
+			issue(["metrics", index, "property"], "Choose a property.")
+		}
+		if (metric.decimals !== "" && !decimalsPattern.test(metric.decimals)) {
+			issue(["metrics", index, "decimals"], decimalsMessage)
+		}
+	})
+	if (
+		values.orderBy !== "" &&
+		!keys.has(values.orderBy) &&
+		!values.groupBy.includes(values.orderBy)
+	) {
+		issue(["orderBy"], "Choose a column or a group.")
+	}
+	if (values.limit !== "") {
+		const limit = Number(values.limit)
+		if (!Number.isInteger(limit) || limit < 1 || limit > maxRowLimit) {
+			issue(["limit"], `Use a whole number from 1 to ${maxRowLimit}.`)
+		}
+	}
+}
+
+const maxMetricKeyLength = 32
+
+/** A column key made from its name: lowercase words joined by underscores, unique among `taken`. */
+export function metricKeyFor(label: string, taken: readonly string[]) {
+	let base = label
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "_")
+		.replace(/^_+|_+$/g, "")
+		.slice(0, maxMetricKeyLength - 4)
+		.replace(/_+$/, "")
+	if (!/^[a-z]/.test(base)) {
+		base = `column_${base}`.replace(/_$/, "")
+	}
+	let key = base
+	for (let suffix = 2; taken.includes(key); suffix++) {
+		key = `${base}_${suffix}`
+	}
+	return key
+}
+
+/** A new column named after its aggregation, with a key no other column or group uses. */
+export function newMetric(
+	aggregation: Aggregation,
+	taken: readonly string[]
+): MetricFormValues {
+	const label = aggregationLabels[aggregation]
+	return {
+		key: metricKeyFor(label, taken),
+		label,
+		aggregation,
+		property: "",
+		format: defaultFormatChoice,
+		decimals: "",
+		thresholds: [],
+	}
+}
+
+type PanelQuery = DataPanel["query"]
+type PanelFilter = NonNullable<PanelQuery["filters"]>[number]
+
+function splitList(text: string) {
+	return text
+		.split(",")
+		.map((part) => part.trim())
+		.filter((part) => part !== "")
+}
+
+function isAllEventsFilter(filter: PanelFilter) {
+	return (
+		filter.property === allEventsFilter.property &&
+		filter.op === allEventsFilter.op &&
+		filter.value === allEventsFilter.value
+	)
+}
+
+function filterValueText(value: unknown): string {
+	if (Array.isArray(value)) {
+		return value.join(", ")
+	}
+	return value == null ? "" : String(value)
+}
+
+function filterValue(filter: PanelFormValues["filters"][number]): unknown {
+	const value = filter.value.trim()
+	if (variableNameIn(value) !== null) {
+		return value
+	}
+	if (filter.op === "gt" || filter.op === "lt") {
+		return Number(value)
+	}
+	if (filter.op === "in") {
+		return splitList(value)
+	}
+	return filter.value
+}
+
+function filterToText(filter: PanelFilter) {
+	return {
+		property: filter.property,
+		op: filter.op,
+		value: filterValueText(filter.value),
+	}
+}
+
+function thresholdsToForm(
+	thresholds: readonly Threshold[] | undefined
+): PanelFormValues["thresholds"] {
+	return (thresholds ?? []).map((rule) => ({
+		op: rule.op,
+		value: String(rule.value),
+		color: rule.color,
+	}))
+}
+
+function thresholdsOf(rules: PanelFormValues["thresholds"]): Threshold[] {
+	return rules.map((rule) => ({
+		op: rule.op,
+		value: Number(rule.value),
+		color: rule.color,
+	}))
+}
+
+function metricsToForm(
+	query: PanelQuery,
+	display: PanelDisplay | undefined
+): MetricFormValues[] {
+	const stored =
+		query.metrics ??
+		(query.aggregation
+			? [
+					{
+						key: singleValueKey,
+						aggregation: query.aggregation,
+						property: query.property,
+					},
+				]
+			: [])
+	return stored.map((metric) => {
+		const column = display?.columns?.[metric.key]
+		return {
+			key: metric.key,
+			label: column?.label ?? "",
+			aggregation: metric.aggregation,
+			property: metric.property ?? "",
+			format: column?.format ?? defaultFormatChoice,
+			decimals: column?.decimals === undefined ? "" : String(column.decimals),
+			thresholds: thresholdsToForm(column?.thresholds),
+		}
+	})
+}
+
+/** Turns a stored panel into form values; an "all events" panel gets an empty event name. */
+export function panelToForm(panel: DataPanel): PanelFormValues {
+	const { query, display } = panel
+	const metrics = metricsToForm(query, display)
+	const firstMetric = metrics.at(0)
+	const firstAggregation = query.aggregation ?? firstMetric?.aggregation
+	return {
+		title: panel.title,
+		description: panel.description ?? "",
+		type: panel.type,
+		eventName: query.event_name ?? "",
+		aggregation:
+			firstAggregation && firstAggregation !== "share_of_cohort"
+				? firstAggregation
+				: "count",
+		property: query.property ?? firstMetric?.property ?? "",
+		groupBy: query.group_by ?? [],
+		filters: (query.filters ?? [])
+			.filter((filter) => query.event_name || !isAllEventsFilter(filter))
+			.map(filterToText),
+		interval: query.interval ?? "auto",
+		metrics,
+		groupLabels: Object.fromEntries(
+			(query.group_by ?? []).flatMap((key) => {
+				const label = display?.columns?.[key]?.label
+				return label === undefined ? [] : [[key, label]]
+			})
+		),
+		orderBy: query.order_by?.by ?? "",
+		orderDirection: query.order_by?.direction ?? "desc",
+		limit: query.limit === undefined ? "" : String(query.limit),
+		cohortEvent: query.cohort?.event_name ?? "",
+		cohortFilters: (query.cohort?.filters ?? []).map(filterToText),
+		thresholds: thresholdsToForm(display?.thresholds),
+		reduce: display?.reduce ?? defaultStatReduction,
+		format: display?.format ?? defaultFormatChoice,
+		decimals: display?.decimals === undefined ? "" : String(display.decimals),
+		yMin: display?.y_axis?.min === undefined ? "" : String(display.y_axis.min),
+		yMax: display?.y_axis?.max === undefined ? "" : String(display.y_axis.max),
+		valueFormat: display?.value_format ?? "none",
+		valueLabels: Object.entries(display?.value_labels ?? {}).map(
+			([raw, label]) => ({ raw, label })
+		),
+	}
+}
+
+function toPanelFilter(
+	filter: PanelFormValues["filters"][number]
+): PanelFilter {
+	return {
+		property: filter.property,
+		op: filter.op,
+		value: filterValue(filter),
+	}
+}
+
+function columnDisplayOf(
+	values: Pick<MetricFormValues, "label" | "format" | "decimals" | "thresholds">
+): ColumnDisplay {
+	return {
+		...(values.label !== "" ? { label: values.label } : {}),
+		...(values.format !== defaultFormatChoice ? { format: values.format } : {}),
+		...(values.decimals !== "" ? { decimals: Number(values.decimals) } : {}),
+		...(values.thresholds.length > 0
+			? { thresholds: thresholdsOf(values.thresholds) }
+			: {}),
+	}
+}
+
+/** Panel types drawn as a chart with a value axis. */
+export function isChart(type: PanelFormValues["type"]) {
+	return type === "timeseries" || type === "bar"
+}
+
+function displayOf(values: PanelFormValues): PanelDisplay | undefined {
+	const columns: Record<string, ColumnDisplay> = {}
+	if (values.type === "table") {
+		for (const key of values.groupBy) {
+			const label = values.groupLabels[key] ?? ""
+			if (label !== "") {
+				columns[key] = { label }
+			}
+		}
+		for (const metric of values.metrics) {
+			const column = columnDisplayOf(metric)
+			if (Object.keys(column).length > 0) {
+				columns[metric.key] = column
+			}
+		}
+	}
+	const isTable = values.type === "table"
+	return pruneDisplay({
+		columns,
+		format:
+			!isTable && values.format !== defaultFormatChoice
+				? values.format
+				: undefined,
+		decimals:
+			!isTable && values.decimals !== "" ? Number(values.decimals) : undefined,
+		reduce: values.type === "stat" ? values.reduce : undefined,
+		thresholds:
+			values.type === "stat" ? thresholdsOf(values.thresholds) : undefined,
+		y_axis: isChart(values.type)
+			? {
+					...(values.yMin !== "" ? { min: Number(values.yMin) } : {}),
+					...(values.yMax !== "" ? { max: Number(values.yMax) } : {}),
+				}
+			: undefined,
+		value_format: values.valueFormat,
+		value_labels:
+			values.type === "stat"
+				? undefined
+				: Object.fromEntries(
+						values.valueLabels.map(({ raw, label }) => [raw, label])
+					),
+	})
+}
+
+/**
+ * Turns valid form values into the part of a panel the editor owns. Without an
+ * event name the query counts every event through a filter on `event_name`, as
+ * the backend wants exactly one of the two.
+ */
+export function formToPanelChanges(
+	values: PanelFormValues
+): Pick<DataPanel, "title" | "type" | "query" | "display" | "description"> {
+	const isTable = values.type === "table"
+	const filters = values.filters.map(toPanelFilter)
+	const choosesEvents =
+		values.eventName !== "" ||
+		filters.some((filter) => filter.property === "event_name")
+	const query: PanelQuery = {}
+	if (isTable) {
+		query.metrics = values.metrics.map((metric) => ({
+			key: metric.key,
+			aggregation: metric.aggregation,
+			...(acceptsProperty(metric.aggregation) && metric.property !== ""
+				? { property: metric.property }
+				: {}),
+		}))
+	} else {
+		query.aggregation = values.aggregation
+		query.interval = values.interval
+	}
+	if (values.eventName !== "") {
+		query.event_name = values.eventName
+	}
+	if (
+		!isTable &&
+		acceptsProperty(values.aggregation) &&
+		values.property !== ""
+	) {
+		query.property = values.property
+	}
+	if (values.groupBy.length > 0) {
+		query.group_by = values.groupBy
+	}
+	const allFilters = choosesEvents ? filters : [allEventsFilter, ...filters]
+	if (allFilters.length > 0) {
+		query.filters = allFilters
+	}
+	if (isTable) {
+		if (values.orderBy !== "") {
+			query.order_by = { by: values.orderBy, direction: values.orderDirection }
+		}
+		if (values.limit !== "") {
+			query.limit = Number(values.limit)
+		}
+	}
+	if (values.cohortEvent !== "") {
+		query.cohort = {
+			event_name: values.cohortEvent,
+			...(values.cohortFilters.length > 0
+				? { filters: values.cohortFilters.map(toPanelFilter) }
+				: {}),
+		}
+	}
+	return {
+		title: values.title.trim(),
+		description: values.description === "" ? undefined : values.description,
+		type: values.type,
+		query,
+		display: displayOf(values),
+	}
+}
+
+/** How many filters in the panels read the variable. */
+export function countVariableUses(
+	panels: DashboardPanel[],
+	variableName: string
+) {
+	return panels.filter(
+		(panel) =>
+			!isRow(panel) &&
+			(panel.query.filters ?? []).some(
+				(filter) =>
+					typeof filter.value === "string" &&
+					variableNameIn(filter.value) === variableName
+			)
+	).length
+}
+
+/** Points every filter that reads the old variable name at the new one. */
+export function renameVariableUses(
+	panels: DashboardPanel[],
+	oldName: string,
+	newName: string
+): DashboardPanel[] {
+	return panels.map((panel) => {
+		if (isRow(panel)) {
+			return panel
+		}
+		const filters = panel.query.filters
+		if (
+			!filters?.some(
+				(filter) =>
+					typeof filter.value === "string" &&
+					variableNameIn(filter.value) === oldName
+			)
+		) {
+			return panel
+		}
+		return {
+			...panel,
+			query: {
+				...panel.query,
+				filters: filters.map((filter) =>
+					typeof filter.value === "string" &&
+					variableNameIn(filter.value) === oldName
+						? { ...filter, value: variableToken(newName) }
+						: filter
+				),
+			},
+		}
+	})
+}
+
+export const variableNamePattern = keyPattern

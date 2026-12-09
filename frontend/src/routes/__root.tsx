@@ -1,58 +1,82 @@
-import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router"
-import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools"
-import { TanStackDevtools } from "@tanstack/react-devtools"
+import type { QueryClient } from "@tanstack/react-query"
+import {
+	HeadContent,
+	Scripts,
+	createRootRouteWithContext,
+} from "@tanstack/react-router"
+import { Suspense, lazy } from "react"
 
+import { NotFoundPage } from "@/components/error-page"
+import { LocaleProvider } from "@/components/locale-provider"
+import { ThemeProvider } from "@/components/theme-provider"
+import { Toaster } from "@/components/ui/sonner"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import { getRequestLocale } from "@/lib/locale"
+import { getPublicOrigin } from "@/lib/origin"
+import { getSavedTheme, systemThemeScript } from "@/lib/theme"
 import appCss from "../styles.css?url"
 
-export const Route = createRootRoute({
-	head: () => ({
-		meta: [
-			{
-				charSet: "utf-8",
-			},
-			{
-				name: "viewport",
-				content: "width=device-width, initial-scale=1",
-			},
-			{
-				title: "TanStack Start Starter",
-			},
-		],
-		links: [
-			{
-				rel: "stylesheet",
-				href: appCss,
-			},
-		],
-	}),
-	notFoundComponent: () => (
-		<main className="container mx-auto p-4 pt-16">
-			<h1>404</h1>
-			<p>The requested page could not be found.</p>
-		</main>
-	),
-	shellComponent: RootDocument,
-})
+const DevTools = lazy(() => import("@/components/dev-tools"))
+
+export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
+	{
+		loader: async () => ({
+			theme: await getSavedTheme(),
+			origin: await getPublicOrigin(),
+			locale: await getRequestLocale(),
+		}),
+		head: () => ({
+			meta: [
+				{
+					charSet: "utf-8",
+				},
+				{
+					name: "viewport",
+					content: "width=device-width, initial-scale=1",
+				},
+				{
+					title: "Prism",
+				},
+			],
+			links: [
+				{
+					rel: "stylesheet",
+					href: appCss,
+				},
+			],
+		}),
+		notFoundComponent: NotFoundPage,
+		shellComponent: RootDocument,
+	}
+)
 
 function RootDocument({ children }: { children: React.ReactNode }) {
+	const { theme, locale } = Route.useLoaderData()
+
 	return (
-		<html lang="en">
+		<html
+			lang="en"
+			className={theme === "dark" ? "dark" : undefined}
+			suppressHydrationWarning
+		>
 			<head>
 				<HeadContent />
+				{theme === "system" && (
+					<script dangerouslySetInnerHTML={{ __html: systemThemeScript }} />
+				)}
 			</head>
 			<body>
-				{children}
-				<TanStackDevtools
-					config={{
-						position: "bottom-right",
-					}}
-					plugins={[
-						{
-							name: "Tanstack Router",
-							render: <TanStackRouterDevtoolsPanel />,
-						},
-					]}
-				/>
+				<LocaleProvider locale={locale}>
+					<ThemeProvider initialTheme={theme}>
+						<TooltipProvider>{children}</TooltipProvider>
+						<Toaster />
+					</ThemeProvider>
+				</LocaleProvider>
+				{import.meta.env.DEV && (
+					<Suspense>
+						<DevTools />
+					</Suspense>
+				)}
 				<Scripts />
 			</body>
 		</html>
