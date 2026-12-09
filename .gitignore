@@ -1,0 +1,25 @@
+# Build output
+build/
+out/
+.gradle/
+node_modules/
+dist/
+.output/
+.tanstack/
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Planning notes (kept local)
+plans/

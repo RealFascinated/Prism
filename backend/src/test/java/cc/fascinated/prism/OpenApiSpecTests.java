@@ -1,0 +1,43 @@
+package cc.fascinated.prism;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import cc.fascinated.prism.support.IntegrationTestBase;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Keeps the committed {@code openapi.json} in sync with the springdoc output. With {@code -Pexport} semantics
+ * ({@code prism.openapi.export=true}, see the {@code exportOpenApi} Gradle task) it rewrites the file instead.
+ */
+class OpenApiSpecTests extends IntegrationTestBase {
+
+	@LocalServerPort
+	private int port;
+
+	@Test
+	void committedSpecMatchesGeneratedSpec() throws Exception {
+		HttpResponse<String> response = HttpClient.newHttpClient().send(
+			HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v3/api-docs")).build(),
+			HttpResponse.BodyHandlers.ofString());
+		assertThat(response.statusCode()).isEqualTo(200);
+		JsonMapper mapper = JsonMapper.builder().enable(tools.jackson.databind.SerializationFeature.INDENT_OUTPUT)
+			.enable(tools.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).build();
+		JsonNode generated = mapper.readTree(response.body());
+		String pretty = mapper.writeValueAsString(generated) + "\n";
+		Path target = Path.of("openapi.json");
+		if (Boolean.getBoolean("prism.openapi.export")) {
+			Files.writeString(target, pretty);
+		} else {
+			assertThat(Files.readString(target)).as("openapi.json is stale; run ./gradlew exportOpenApi").isEqualTo(pretty);
+		}
+	}
+}
