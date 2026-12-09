@@ -1,0 +1,425 @@
+import type { PrismError, PrismErrorReason } from "./error.ts"
+import { MAX_EVENTS_PER_BATCH } from "./limits.ts"
+import {
+	lenientPoint,
+	mergeProperties,
+	type Point,
+	type PropertyValue,
+	validatePoint,
+	validateProperties,
+} from "./point.ts"
+import type { IngestEvent, IngestRequest, IngestResponse } from "./wire.ts"
+
+export interface PrismClientOptions {
+	/** How long points wait before they are sent, in milliseconds. Default 5000. */
+	flushInterval?: number
+	/** Points per request, at most 500. Default 500. */
+	maxBatchSize?: number
+	/** Points held in memory; further points are dropped. Default 10000. */
+	maxQueueSize?: number
+	/** Time limit for one request, in milliseconds. Default 10000. */
+	requestTimeout?: number
+	/** Retries after the first attempt. Default 5. */
+	maxRetries?: number
+	/** Delay before the first retry in milliseconds, doubled each retry. Default 500. */
+	initialBackoff?: number
+	/** Upper limit of the retry delay in milliseconds. Default 30000. */
+	maxBackoff?: number
+	/** How long `close()` waits for points to be sent, in milliseconds. Default 10000. */
+	closeTimeout?: number
+	/** Properties added to every point. A property of the point itself wins. Checked once here. */
+	defaultProperties?: Record<string, PropertyValue>
+	/** Repair points instead of throwing for their content, see `lenientPoint`. Default false. */
+	lenient?: boolean
+	/** Called for every problem that loses points. Default logs a warning. */
+	onError?: (error: PrismError) => void
+}
+
+/** A snapshot of the counters of one client; all counts are points, not requests. */
+export interface PrismStats {
+	/** Points waiting to be sent right now. */
+	readonly queued: number
+	/** Points the server accepted. */
+	readonly sent: number
+	/** Points that were never queued: queue full, client closed or too many properties. */
+	readonly dropped: number
+	/** Points that were queued but lost: rejected, retries exhausted or abandoned at close. */
+	readonly failed: number
+	/** Batches that needed at least one retry. */
+	readonly retriedBatches: number
+	/** Time of the last reported error as milliseconds since the epoch, if there was one. */
+	readonly lastErrorAt?: number
+}
+
+interface QueuedPoint {
+	point: Point
+	timestamp: string
+}
+
+const NOT_QUEUED_REASONS = new Set<PrismErrorReason>([
+	"queue_full",
+	"queued_after_close",
+	"too_many_properties",
+])
+
+const KEEPALIVE_BODY_LIMIT = 60_000
+
+/**
+ * Records points to a Prism server in the background.
+ *
+ * `queuePoint` returns immediately and never throws because of the client state or the network:
+ * it returns false and tells `onError` when the point was not queued. Queued points are sent in
+ * batches, every flush interval or as soon as a full batch is waiting, and temporary failures are
+ * retried. Problems that lose points go to the `onError` option instead of being thrown.
+ *
+ * ```ts
+ * const prism = new PrismClient("https://prism.example.com", "api key")
+ * prism.queuePoint({ name: "page_view", value: 1, properties: { plan: "pro" } })
+ * await prism.close()
+ * ```
+ */
+export class PrismClient {
+	private readonly endpoint: string
+	private readonly apiKey: string
+	private readonly flushInterval: number
+	private readonly maxBatchSize: number
+	private readonly maxQueueSize: number
+	private readonly requestTimeout: number
+	private readonly maxRetries: number
+	private readonly initialBackoff: number
+	private readonly maxBackoff: number
+	private readonly closeTimeout: number
+	private readonly onError: (error: PrismError) => void
+	private readonly queue: QueuedPoint[] = []
+	private readonly abortController = new AbortController()
+	private readonly timer: ReturnType<typeof setInterval>
+	private readonly defaultProperties: Record<string, PropertyValue>
+	private readonly lenient: boolean
+	private sentCount = 0
+	private droppedCount = 0
+	private failedCount = 0
+	private retriedBatchCount = 0
+	private lastErrorAt: number | undefined
+	private sending: Promise<void> = Promise.resolve()
+	private closed = false
+	private leavingPage = false
+
+	/**
+	 * @param baseUrl server address without a path, for example `https://prism.example.com`
+	 * @param apiKey project API key, sent in the `Authorization` header
+	 */
+	constructor(baseUrl: string, apiKey: string, options: PrismClientOptions = {}) {
+		if (typeof baseUrl !== "string" || baseUrl === "") {
+			throw new TypeError("baseUrl must be a non-empty string")
+		}
+		if (typeof apiKey !== "string" || apiKey === "") {
+			throw new TypeError("apiKey must be a non-empty string")
+		}
+		this.endpoint = `${baseUrl.replace(/\/+$/, "")}/api/v1/ingest`
+		this.apiKey = apiKey
+		this.flushInterval = positive("flushInterval", options.flushInterval ?? 5000)
+		this.maxBatchSize = positive("maxBatchSize", options.maxBatchSize ?? MAX_EVENTS_PER_BATCH)
+		if (this.maxBatchSize > MAX_EVENTS_PER_BATCH) {
+			throw new RangeError(`maxBatchSize must be at most ${MAX_EVENTS_PER_BATCH}`)
+		}
+		this.maxQueueSize = positive("maxQueueSize", options.maxQueueSize ?? 10_000)
+		this.requestTimeout = positive("requestTimeout", options.requestTimeout ?? 10_000)
+		this.maxRetries = options.maxRetries ?? 5
+		this.initialBackoff = positive("initialBackoff", options.initialBackoff ?? 500)
+		this.maxBackoff = positive("maxBackoff", options.maxBackoff ?? 30_000)
+		this.closeTimeout = positive("closeTimeout", options.closeTimeout ?? 10_000)
+		this.defaultProperties = { ...options.defaultProperties }
+		validateProperties(this.defaultProperties)
+		this.lenient = options.lenient ?? false
+		this.onError =
+			options.onError ?? ((error) => console.warn(`prism: ${error.message} (${error.reason})`))
+
+		this.timer = setInterval(() => {
+			if (this.queue.length > 0) {
+				void this.flush()
+			}
+		}, this.flushInterval)
+		// Never keep a Node process alive just for the flush timer.
+		;(this.timer as { unref?: () => void }).unref?.()
+
+		globalThis.addEventListener?.("pagehide", this.handlePageHide)
+		globalThis.document?.addEventListener?.("visibilitychange", this.handleVisibilityChange)
+	}
+
+	/**
+	 * Queues a point for sending and returns immediately. The time of the point is taken now.
+	 * Returns false, and tells `onError`, when the point was not queued: the queue is full, the
+	 * client is closed or the point and the default properties together have more than 64
+	 * properties. With the `lenient` option the point is first repaired by `lenientPoint` and
+	 * surplus default properties are dropped instead.
+	 *
+	 * @return true when the point was queued
+	 * @throws TypeError when a field has the wrong type
+	 * @throws RangeError when a value breaks the ingest limits
+	 */
+	queuePoint(point: Point): boolean {
+		const pointName = typeof point?.name === "string" ? point.name : undefined
+		if (this.closed) {
+			this.droppedBecause("queued_after_close", `client is closed, point '${pointName}' dropped`, pointName)
+			return false
+		}
+		let checked = point
+		if (this.lenient) {
+			checked = lenientPoint(point)
+		} else {
+			validatePoint(point)
+		}
+		const properties = mergeProperties(this.defaultProperties, checked.properties, this.lenient)
+		if (properties === null) {
+			this.droppedBecause(
+				"too_many_properties",
+				`point '${pointName}' has too many properties with the defaults, dropped`,
+				pointName,
+			)
+			return false
+		}
+		if (this.queue.length >= this.maxQueueSize) {
+			this.droppedBecause("queue_full", `queue is full, point '${pointName}' dropped`, pointName)
+			return false
+		}
+		this.queue.push({ point: { ...checked, properties }, timestamp: new Date().toISOString() })
+		if (this.queue.length >= this.maxBatchSize) {
+			void this.flush()
+		}
+		return true
+	}
+
+	/** A snapshot of the counters; later activity does not change a returned object. */
+	stats(): PrismStats {
+		return Object.freeze({
+			queued: this.queue.length,
+			sent: this.sentCount,
+			dropped: this.droppedCount,
+			failed: this.failedCount,
+			retriedBatches: this.retriedBatchCount,
+			lastErrorAt: this.lastErrorAt,
+		})
+	}
+
+	/** Sends everything queued so far and resolves when it is done, including retries. Never rejects. */
+	flush(): Promise<void> {
+		this.sending = this.sending.then(() => this.sendQueued())
+		return this.sending
+	}
+
+	/**
+	 * Sends what is queued, waiting at most `closeTimeout`, then stops the timer. Points that could
+	 * not be sent in time are reported to `onError`. Calling it again does nothing.
+	 */
+	async close(): Promise<void> {
+		if (this.closed) {
+			return
+		}
+		this.closed = true
+		clearInterval(this.timer)
+		globalThis.removeEventListener?.("pagehide", this.handlePageHide)
+		globalThis.document?.removeEventListener?.("visibilitychange", this.handleVisibilityChange)
+		const abortTimer = setTimeout(() => this.abortController.abort(), this.closeTimeout)
+		try {
+			await this.flush()
+		} finally {
+			clearTimeout(abortTimer)
+		}
+		this.abandonQueued()
+	}
+
+	private readonly handlePageHide = (): void => {
+		this.leavingPage = true
+		void this.flush()
+	}
+
+	private readonly handleVisibilityChange = (): void => {
+		if (globalThis.document?.visibilityState === "hidden") {
+			this.leavingPage = true
+			void this.flush()
+		} else {
+			this.leavingPage = false
+		}
+	}
+
+	private async sendQueued(): Promise<void> {
+		while (this.queue.length > 0 && !this.abortController.signal.aborted) {
+			await this.sendBatch(this.queue.splice(0, this.maxBatchSize))
+		}
+	}
+
+	private async sendBatch(batch: QueuedPoint[]): Promise<void> {
+		const events = batch.map(toEvent)
+		const batchId = crypto.randomUUID()
+		for (let attempt = 0; ; attempt++) {
+			const body = JSON.stringify({
+				batch_id: batchId,
+				sent_at: new Date().toISOString(),
+				events,
+			} satisfies IngestRequest)
+			let statusCode = 0
+			let cause: unknown
+			try {
+				const response = await fetch(this.endpoint, {
+					method: "POST",
+					headers: {
+						"Content-Type": "application/json",
+						Authorization: `Bearer ${this.apiKey}`,
+					},
+					body,
+					keepalive: this.leavingPage && body.length <= KEEPALIVE_BODY_LIMIT,
+					signal: AbortSignal.any([
+						this.abortController.signal,
+						AbortSignal.timeout(this.requestTimeout),
+					]),
+				})
+				statusCode = response.status
+				if (response.ok) {
+					const rejected = this.reportRejected(batch, await readJson<IngestResponse>(response))
+					this.sentCount += batch.length - rejected
+					return
+				}
+				cause = await readJson(response)
+			} catch (error) {
+				if (this.abortController.signal.aborted) {
+					this.reportClosed(batch.length)
+					return
+				}
+				cause = error
+			}
+			if (!isRetryable(statusCode)) {
+				this.report({
+					reason: "batch_rejected",
+					message: `server rejected the batch with status ${statusCode}${problemCode(cause)}`,
+					statusCode,
+					pointCount: batch.length,
+					cause,
+				})
+				return
+			}
+			if (attempt >= this.maxRetries) {
+				this.report({
+					reason: "retries_exhausted",
+					message: `gave up after ${attempt + 1} attempts`,
+					statusCode,
+					pointCount: batch.length,
+					cause,
+				})
+				return
+			}
+			if (attempt === 0) {
+				this.retriedBatchCount++
+			}
+			if (!(await this.sleepBeforeRetry(attempt))) {
+				this.reportClosed(batch.length)
+				return
+			}
+		}
+	}
+
+	private droppedBecause(reason: PrismErrorReason, message: string, pointName: string | undefined): void {
+		this.report({ reason, message, statusCode: 0, pointCount: 1, pointName })
+	}
+
+	private sleepBeforeRetry(attempt: number): Promise<boolean> {
+		const capped = Math.min(this.maxBackoff, this.initialBackoff * 2 ** Math.min(attempt, 20))
+		const jittered = capped / 2 + Math.random() * (capped / 2)
+		const signal = this.abortController.signal
+		return new Promise((resolve) => {
+			if (signal.aborted) {
+				resolve(false)
+				return
+			}
+			const onAbort = () => {
+				clearTimeout(timeout)
+				resolve(false)
+			}
+			const timeout = setTimeout(() => {
+				signal.removeEventListener("abort", onAbort)
+				resolve(true)
+			}, jittered)
+			signal.addEventListener("abort", onAbort, { once: true })
+		})
+	}
+
+	private reportRejected(batch: QueuedPoint[], response: IngestResponse | undefined): number {
+		const rejections = response?.rejected ?? []
+		for (const rejected of rejections) {
+			const name =
+				rejected.index !== undefined ? batch[rejected.index]?.point.name : undefined
+			this.report({
+				reason: "point_rejected",
+				message: `point '${name ?? "unknown"}' rejected: ${rejected.code}: ${rejected.message}`,
+				statusCode: 0,
+				pointCount: 1,
+				pointName: name,
+			})
+		}
+		return rejections.length
+	}
+
+	private abandonQueued(): void {
+		const abandoned = this.queue.splice(0)
+		if (abandoned.length > 0) {
+			this.reportClosed(abandoned.length)
+		}
+	}
+
+	private reportClosed(pointCount: number): void {
+		this.report({
+			reason: "closed",
+			message: "client closed before the points could be sent",
+			statusCode: 0,
+			pointCount,
+		})
+	}
+
+	private report(error: PrismError): void {
+		if (NOT_QUEUED_REASONS.has(error.reason)) {
+			this.droppedCount += error.pointCount
+		} else {
+			this.failedCount += error.pointCount
+		}
+		this.lastErrorAt = Date.now()
+		try {
+			this.onError(error)
+		} catch (listenerFailure) {
+			console.warn("prism: error listener failed", listenerFailure)
+		}
+	}
+}
+
+function toEvent({ point, timestamp }: QueuedPoint): IngestEvent {
+	const properties = point.properties
+	return {
+		event_name: point.name,
+		timestamp,
+		value: point.value,
+		actor_id: point.actorId,
+		properties: properties !== undefined && Object.keys(properties).length > 0 ? properties : undefined,
+	}
+}
+
+function isRetryable(statusCode: number): boolean {
+	return statusCode === 0 || statusCode === 429 || statusCode >= 500
+}
+
+function positive(name: string, optionValue: number): number {
+	if (!Number.isFinite(optionValue) || optionValue <= 0) {
+		throw new RangeError(`${name} must be a positive number`)
+	}
+	return optionValue
+}
+
+async function readJson<T>(response: Response): Promise<T | undefined> {
+	try {
+		return (await response.json()) as T
+	} catch {
+		return undefined
+	}
+}
+
+function problemCode(problem: unknown): string {
+	const code = (problem as { code?: unknown } | undefined)?.code
+	return typeof code === "string" ? `: ${code}` : ""
+}

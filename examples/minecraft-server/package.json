@@ -1,0 +1,17 @@
+{
+	"name": "prism-example-minecraft-server",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"start": "bun run src/index.ts",
+		"create-dashboard": "bun run scripts/create-dashboard.ts",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@prism/client": "file:../../clients/typescript"
+	},
+	"devDependencies": {
+		"@types/bun": "^1.4.5",
+		"typescript": "^6.0.2"
+	}
+}

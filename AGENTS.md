@@ -4,21 +4,24 @@ Self-hosted event analytics. Clients send events to the ingest API, which stores
 
 ## Layout
 
-Monorepo: `backend/` (Spring Boot, Java 25, Gradle), `frontend/` (TanStack Start, bun), `clients/` (generated clients), `docker/` (dev compose), `benchmarks/`, `plans/`. Java package `cc.fascinated.prism`.
+Monorepo: `backend/` (Spring Boot, Java 25, Gradle), `frontend/` (TanStack Start, bun), `clients/` (generated clients), `docker/` (dev compose), `benchmarks/`, `examples/` (runnable client examples), `plans/`. Java package `cc.fascinated.prism`.
 
 ## Backend code rules
 
-- Feature packages (`ingest`, `clickhouse`, later `auth`, `dashboard`, ...) plus a `common` package split by concern (`exception`, `security`, `time`, `config`, `web`, `validation`). Anything reusable goes into `common`; never duplicate a helper across features. Check `common` before writing a new one.
+- Domain packages (`identity`: auth, user, apikey, invite, access; `tenancy`: org, project; `analytics`: ingest, query, dashboard, usage, clickhouse, registry; `platform`: mail, storage, audit, monitoring) each holding feature packages, plus a top-level `common` package split by concern (`exception`, `security`, `time`, `config`, `web`, `validation`). Anything reusable goes into `common`; never duplicate a helper across features. Check `common` before writing a new one.
 - Tests mirror the main packages. Shared Testcontainers setup and fixtures live in `src/test/java/.../support/`.
 - Utility classes are `final` with static methods and no constructor. Never write an empty `private Foo() {}`.
-- Comments: either a complete Javadoc or nothing; never mix styles. A Javadoc has a what/why description, `@param` for every parameter, `@return` when the result isn't obvious and `@throws` for `ApiException` cases that matter. No `//` line comments, except a trailing inline note inside a method body explaining a genuinely non-obvious why; never a `//` above a method that has (or should have) a Javadoc, fold the reason into the Javadoc. No blank line before the closing `*/`. Trivial items (plain DTO records, obvious methods, `main`) get no comment. This narrows the global doc-comment rule for this project.
+- Comments: either a complete Javadoc or nothing; never mix styles. A Javadoc has a what/why description, `@param` for every parameter, `@return` when the result isn't obvious and `@throws` for `ApiException` cases that matter. No `//` line comments, except a trailing inline note inside a method body explaining a genuinely non-obvious why; never a `//` above a method that has (or should have) a Javadoc, fold the reason into the Javadoc. No blank line before the closing `*/`. Trivial items (plain DTO records, obvious methods, `main`) get no comment. This narrows the global doc-comment rule for this project, and it applies to TypeScript (TSDoc) and every other language in the repo too: never a doc comment that only restates the name or type (`/** Options for createFoo. */` above `FooOptions`, `/** The user. */` above `User`); exported types, interfaces, constants and obvious functions get none. Document only what the name and signature cannot say (a constraint, a unit, a surprising behaviour, why).
 - Indent with tabs (4 for Java, 2 for TS), braces on every `if`/`else`/loop, full descriptive names (no `e`, `res`, `req`, `ctx`).
 - Errors are RFC 9457 problem+json with a stable `code`, thrown as `ApiException` and rendered by the global handler.
+- User-facing text (OpenAPI summaries and descriptions, problem-detail titles and details, validation messages, and every string in the website: labels, headings, help text, empty states, toasts, errors) tells the caller only what they need to use or fix the request: what the endpoint does, what to send, what went wrong. It never explains internals (storage, frameworks, tables, race handling, why a design was chosen). Keep it short and in plain words; internal reasoning belongs in the code Javadoc or the plans.
+- OpenAPI docs: never restate in a description what the spec already expresses (status codes, error codes, headers, required fields, types). Declare those as `@ApiResponse`, `@Parameter` or `@Schema` and let the spec show them. A summary is a short phrase; add a description only for something a caller could not read from the spec.
 
 ## Decisions to respect
 
 - No fallbacks, no compatibility shims, no dual paths. Nothing is deployed yet, so change migrations in place and reset dev volumes (`docker compose -f docker/compose.dev.yml down -v`).
-- No application-level caching and no rate limiting for now (revisit after baseline benchmarks). Redis is only for auth lockouts.
+- Any change to the dashboard definition shape bumps `schema_version` (schema `const`, `DashboardMigrator.CURRENT_VERSION`, frontend `DASHBOARD_SCHEMA_VERSION`) and adds a `DashboardMigration` step; see `plans/schemas.md`.
+- No application-level caching and no rate limiting for now (revisit after baseline benchmarks). Dragonfly (Redis protocol) is only for auth lockouts.
 - Postgres via Spring Data JPA (entities + `JpaRepository`, `ddl-auto: validate`, Flyway owns the schema); atomic updates as `@Modifying` queries.
 - Properties are native ClickHouse JSON only: no slot columns, no promotion. No `session_id`. No actor aliasing, no public dashboards, no per-actor erasure.
 - Dashboard queries are the structured query object compiled to SQL by the query layer; never raw user SQL. Every query is scoped by `project_id` from the session, never from the request body.
@@ -28,4 +31,5 @@ Monorepo: `backend/` (Spring Boot, Java 25, Gradle), `frontend/` (TanStack Start
 ## Working rules
 
 - Verify against the real databases: run the dev compose stack and `./gradlew build` (Testcontainers) before calling work done.
+- Long commands (gradle builds, docker): run them with the Bash tool's `run_in_background` and wait for its completion notice, or run in the foreground with a timeout. Never wait with `while pgrep -f "<command text>"; do sleep ...`: `pgrep -f` matches the waiting shell itself, so the loop never ends. If you must poll, track the PID (`kill -0 $PID`) or the log file, with a deadline.
 - Do not commit unless asked. Commit messages: `type(app): lowercase summary`.

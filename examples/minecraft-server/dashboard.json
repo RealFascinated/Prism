@@ -1,0 +1,510 @@
+{
+	"name": "Minecraft Server",
+	"definition": {
+		"schema_version": 5,
+		"time": {
+			"from": "now-24h",
+			"to": "now"
+		},
+		"refresh": "1m",
+		"variables": [
+			{
+				"name": "server",
+				"label": "Server",
+				"property": "server",
+				"default": null
+			}
+		],
+		"panels": [
+			{
+				"id": "overview",
+				"title": "Overview",
+				"type": "row",
+				"collapsed": false,
+				"grid": {
+					"x": 0,
+					"y": 0,
+					"w": 24,
+					"h": 1
+				}
+			},
+			{
+				"id": "players_now",
+				"title": "Players now",
+				"type": "stat",
+				"grid": {
+					"x": 0,
+					"y": 1,
+					"w": 6,
+					"h": 4
+				},
+				"query": {
+					"event_name": "player_count",
+					"aggregation": "sum",
+					"filters": [
+						{
+							"property": "server",
+							"op": "eq",
+							"value": "${server}"
+						}
+					],
+					"inner": {
+						"group_by": [
+							"server"
+						],
+						"aggregation": "latest"
+					},
+					"interval": "auto"
+				},
+				"display": {
+					"reduce": "last"
+				}
+			},
+			{
+				"id": "avg_tps",
+				"title": "Average TPS",
+				"type": "stat",
+				"grid": {
+					"x": 6,
+					"y": 1,
+					"w": 6,
+					"h": 4
+				},
+				"query": {
+					"event_name": "tps",
+					"aggregation": "avg",
+					"filters": [
+						{
+							"property": "server",
+							"op": "eq",
+							"value": "${server}"
+						}
+					],
+					"interval": "auto"
+				},
+				"display": {
+					"reduce": "avg",
+					"thresholds": [
+						{
+							"op": "lt",
+							"value": 15,
+							"color": "red"
+						},
+						{
+							"op": "lt",
+							"value": 19,
+							"color": "yellow"
+						},
+						{
+							"op": "gte",
+							"value": 19,
+							"color": "green"
+						}
+					]
+				}
+			},
+			{
+				"id": "p95_mspt",
+				"title": "MSPT p95",
+				"type": "stat",
+				"grid": {
+					"x": 12,
+					"y": 1,
+					"w": 6,
+					"h": 4
+				},
+				"query": {
+					"event_name": "mspt",
+					"aggregation": "p95",
+					"filters": [
+						{
+							"property": "server",
+							"op": "eq",
+							"value": "${server}"
+						}
+					],
+					"interval": "auto"
+				},
+				"display": {
+					"reduce": "avg",
+					"thresholds": [
+						{
+							"op": "gt",
+							"value": 50,
+							"color": "red"
+						},
+						{
+							"op": "gt",
+							"value": 40,
+							"color": "yellow"
+						}
+					],
+					"format": "milliseconds",
+					"decimals": 1
+				}
+			},
+			{
+				"id": "joins",
+				"title": "Joins",
+				"type": "stat",
+				"grid": {
+					"x": 18,
+					"y": 1,
+					"w": 6,
+					"h": 4
+				},
+				"query": {
+					"event_name": "player_join",
+					"aggregation": "count",
+					"filters": [
+						{
+							"property": "server",
+							"op": "eq",
+							"value": "${server}"
+						}
+					],
+					"interval": "auto"
+				},
+				"display": {
+					"reduce": "sum"
+				}
+			},
+			{
+				"id": "tps",
+				"title": "TPS",
+				"type": "timeseries",
+				"grid": {
+					"x": 0,
+					"y": 5,
+					"w": 12,
+					"h": 8
+				},
+				"query": {
+					"event_name": "tps",
+					"aggregation": "avg",
+					"group_by": [
+						"server"
+					],
+					"filters": [
+						{
+							"property": "server",
+							"op": "eq",
+							"value": "${server}"
+						}
+					],
+					"interval": "auto"
+				}
+			},
+			{
+				"id": "players",
+				"title": "Players online",
+				"type": "timeseries",
+				"grid": {
+					"x": 12,
+					"y": 5,
+					"w": 12,
+					"h": 8
+				},
+				"query": {
+					"event_name": "player_count",
+					"aggregation": "max",
+					"group_by": [
+						"server"
+					],
+					"filters": [
+						{
+							"property": "server",
+							"op": "eq",
+							"value": "${server}"
+						}
+					],
+					"interval": "auto"
+				}
+			},
+			{
+				"id": "mspt",
+				"title": "MSPT (p95)",
+				"type": "timeseries",
+				"grid": {
+					"x": 0,
+					"y": 13,
+					"w": 12,
+					"h": 8
+				},
+				"query": {
+					"event_name": "mspt",
+					"aggregation": "p95",
+					"group_by": [
+						"server"
+					],
+					"filters": [
+						{
+							"property": "server",
+							"op": "eq",
+							"value": "${server}"
+						}
+					],
+					"interval": "auto"
+				},
+				"display": {
+					"format": "milliseconds",
+					"decimals": 1
+				}
+			},
+			{
+				"id": "memory",
+				"title": "Memory used",
+				"type": "timeseries",
+				"grid": {
+					"x": 12,
+					"y": 13,
+					"w": 12,
+					"h": 8
+				},
+				"query": {
+					"event_name": "memory_used_mb",
+					"aggregation": "max",
+					"group_by": [
+						"server"
+					],
+					"filters": [
+						{
+							"property": "server",
+							"op": "eq",
+							"value": "${server}"
+						}
+					],
+					"interval": "auto"
+				}
+			},
+			{
+				"id": "details",
+				"title": "Details",
+				"type": "row",
+				"collapsed": true,
+				"grid": {
+					"x": 0,
+					"y": 21,
+					"w": 24,
+					"h": 1
+				}
+			},
+			{
+				"id": "chunks",
+				"title": "Loaded chunks",
+				"type": "timeseries",
+				"grid": {
+					"x": 0,
+					"y": 22,
+					"w": 12,
+					"h": 8
+				},
+				"query": {
+					"event_name": "loaded_chunks",
+					"aggregation": "avg",
+					"group_by": [
+						"server"
+					],
+					"filters": [
+						{
+							"property": "server",
+							"op": "eq",
+							"value": "${server}"
+						}
+					],
+					"interval": "auto"
+				}
+			},
+			{
+				"id": "joins_quits",
+				"title": "Joins and quits",
+				"type": "bar",
+				"grid": {
+					"x": 12,
+					"y": 22,
+					"w": 12,
+					"h": 8
+				},
+				"query": {
+					"aggregation": "count",
+					"group_by": [
+						"event_name"
+					],
+					"filters": [
+						{
+							"property": "event_name",
+							"op": "in",
+							"value": [
+								"player_join",
+								"player_quit"
+							]
+						},
+						{
+							"property": "server",
+							"op": "eq",
+							"value": "${server}"
+						}
+					],
+					"interval": "auto"
+				}
+			},
+			{
+				"id": "joins_platform",
+				"title": "Joins by platform",
+				"type": "bar",
+				"grid": {
+					"x": 0,
+					"y": 30,
+					"w": 8,
+					"h": 8
+				},
+				"query": {
+					"event_name": "player_join",
+					"aggregation": "count",
+					"group_by": [
+						"platform"
+					],
+					"filters": [
+						{
+							"property": "server",
+							"op": "eq",
+							"value": "${server}"
+						}
+					],
+					"interval": "auto"
+				}
+			},
+			{
+				"id": "deaths",
+				"title": "Deaths by cause",
+				"type": "bar",
+				"grid": {
+					"x": 8,
+					"y": 30,
+					"w": 8,
+					"h": 8
+				},
+				"query": {
+					"event_name": "player_death",
+					"aggregation": "count",
+					"group_by": [
+						"cause"
+					],
+					"filters": [
+						{
+							"property": "server",
+							"op": "eq",
+							"value": "${server}"
+						}
+					],
+					"interval": "auto"
+				}
+			},
+			{
+				"id": "commands",
+				"title": "Top commands",
+				"type": "table",
+				"grid": {
+					"x": 16,
+					"y": 30,
+					"w": 8,
+					"h": 8
+				},
+				"query": {
+					"event_name": "command_run",
+					"aggregation": "count",
+					"group_by": [
+						"command"
+					],
+					"filters": [
+						{
+							"property": "server",
+							"op": "eq",
+							"value": "${server}"
+						}
+					],
+					"interval": "auto"
+				}
+			},
+			{
+				"id": "first_actions",
+				"title": "First things new players do",
+				"type": "table",
+				"grid": {
+					"x": 0,
+					"y": 38,
+					"w": 12,
+					"h": 9
+				},
+				"query": {
+					"event_name": "first-action",
+					"group_by": [
+						"action"
+					],
+					"metrics": [
+						{
+							"key": "players",
+							"aggregation": "unique_actors"
+						},
+						{
+							"key": "reached",
+							"aggregation": "share_of_cohort"
+						},
+						{
+							"key": "median",
+							"aggregation": "p50",
+							"property": "player_playtime_active_ms"
+						}
+					],
+					"filters": [
+						{
+							"property": "server",
+							"op": "eq",
+							"value": "${server}"
+						}
+					],
+					"order_by": {
+						"by": "players",
+						"direction": "desc"
+					},
+					"limit": 15,
+					"cohort": {
+						"event_name": "player_quit",
+						"filters": [
+							{
+								"property": "lifetime_sessions",
+								"op": "eq",
+								"value": 1
+							},
+							{
+								"property": "is_staff",
+								"op": "eq",
+								"value": false
+							}
+						]
+					}
+				},
+				"display": {
+					"columns": {
+						"action": {
+							"label": "First action"
+						},
+						"players": {
+							"label": "Players"
+						},
+						"reached": {
+							"label": "Reached",
+							"format": "percent",
+							"decimals": 1
+						},
+						"median": {
+							"label": "Median active time",
+							"format": "duration_ms"
+						}
+					},
+					"value_format": "humanize"
+				}
+			}
+		]
+	}
+}
