@@ -167,3 +167,10 @@ export function bindLegendStrikethrough(chart: ECharts) {
 
 /** Vertical space in px a top legend occupies; the plot starts below it. */
 export const legendHeight = 32
+
+/**
+ * Extra space in px between a chart's plot (axis labels included) and the panel
+ * body edge. Zero keeps axis labels flush with the panel title's left edge,
+ * which already sits inside the card padding.
+ */
+export const chartGridInset = 0

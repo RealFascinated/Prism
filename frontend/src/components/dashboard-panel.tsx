@@ -109,7 +109,7 @@ export const DashboardPanel = memo(function PanelCard({
 	return (
 		<section
 			className={cn(
-				"relative isolate flex h-full min-h-0 flex-col gap-1 overflow-hidden rounded-lg border bg-card p-3",
+				"relative isolate flex h-full min-h-0 flex-col gap-2 overflow-hidden rounded-lg border bg-card p-3",
 				invalid && "border-destructive ring-1 ring-destructive"
 			)}
 		>

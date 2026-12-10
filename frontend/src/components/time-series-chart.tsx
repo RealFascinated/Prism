@@ -4,6 +4,7 @@ import { cn } from "cn"
 import {
 	bindLegendStrikethrough,
 	buildLegendOption,
+	chartGridInset,
 	legendHeight,
 	escapeHtml,
 	readToken,
@@ -77,10 +78,10 @@ function buildOption(
 		textStyle: { color: muted, fontFamily: "inherit", fontSize: 12 },
 		animation: false,
 		grid: {
-			left: 8,
-			right: 16,
-			top: showLegend ? legendHeight + 8 : showXLabels ? 14 : 6,
-			bottom: 4,
+			left: chartGridInset,
+			right: chartGridInset,
+			top: showLegend ? legendHeight : chartGridInset,
+			bottom: chartGridInset,
 			outerBoundsMode: "same",
 			outerBoundsContain: "axisLabel",
 		},
