@@ -159,9 +159,18 @@ export function PieChart(props: PieChartProps) {
 				components.LegendComponent,
 				renderers.CanvasRenderer,
 			])
-			chartRef.current = core.init(container)
-			bindLegendStrikethrough(chartRef.current)
-			unregisterTooltip = registerTooltipChart(chartRef.current)
+			const chart = core.init(container)
+			chartRef.current = chart
+			bindLegendStrikethrough(chart)
+			unregisterTooltip = registerTooltipChart(chart, {
+				locateItem: ({ x, y }) => {
+					const target = chart.getZr().findHover(x, y)?.target
+					const data = target ? core.helper.getECData(target) : undefined
+					return data?.seriesIndex == null || data.dataIndex == null
+						? undefined
+						: { seriesIndex: data.seriesIndex, dataIndex: data.dataIndex }
+				},
+			})
 			resizeObserver = new ResizeObserver(() => {
 				chartRef.current?.resize()
 				setHeight(container.clientHeight)

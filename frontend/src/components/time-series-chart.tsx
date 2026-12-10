@@ -30,7 +30,11 @@ import {
 	isTooltipSuppressed,
 	registerTooltipChart,
 } from "@/lib/chart-tooltip-registry"
-import { getVisibleViewport, placeTooltip } from "@/lib/tooltip-layout"
+import {
+	clientToBodyLocal,
+	getVisibleViewport,
+	placeTooltip,
+} from "@/lib/tooltip-layout"
 
 /** One line or bar series; `values` lines up with the chart's `timestamps`. */
 export type TimeSeries = {
@@ -151,7 +155,8 @@ function buildOption(
 					getVisibleViewport(),
 					window.matchMedia("(pointer: coarse)").matches ? "above" : "side"
 				)
-				return [placed.x - bounds.left, placed.y - bounds.top]
+				const local = clientToBodyLocal(chart.getDom(), placed)
+				return [local.x, local.y]
 			},
 			padding: 0,
 			backgroundColor: "transparent",
@@ -405,7 +410,11 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 			chartRef.current.getZr().on("globalout", () => {
 				pointerRef.current = undefined
 			})
-			unregisterTooltip = registerTooltipChart(chartRef.current)
+			unregisterTooltip = registerTooltipChart(chartRef.current, {
+				onPoint: (point) => {
+					pointerRef.current = point
+				},
+			})
 			resizeObserver = new ResizeObserver(() => {
 				chartRef.current?.resize()
 				setHeight(container.clientHeight)

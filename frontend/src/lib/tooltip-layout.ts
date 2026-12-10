@@ -63,6 +63,35 @@ export function getVisibleViewport(): Rect {
 	return { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }
 }
 
+/**
+ * Converts a client-coordinate point into the chart-local coordinates ECharts
+ * expects from a tooltip `position` callback when the tooltip lives in
+ * `document.body`. ECharts maps those back to the body through the chart's
+ * offset-parent chain, which ignores the scroll position of inner scroll
+ * containers (the dashboard scrolls inside a div), so subtracting the chart's
+ * client rectangle would put the tooltip a whole scroll offset off screen.
+ */
+export function clientToBodyLocal(
+	chartElement: HTMLElement,
+	client: Point
+): Point {
+	let left = 0
+	let top = 0
+	for (
+		let element: HTMLElement | null = chartElement;
+		element;
+		element =
+			element.offsetParent instanceof HTMLElement ? element.offsetParent : null
+	) {
+		left += element.offsetLeft
+		top += element.offsetTop
+	}
+	return {
+		x: client.x + window.scrollX - left,
+		y: client.y + window.scrollY - top,
+	}
+}
+
 function clamp(value: number, min: number, max: number) {
 	return Math.max(min, Math.min(value, Math.max(min, max)))
 }

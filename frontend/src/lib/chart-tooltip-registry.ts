@@ -8,11 +8,27 @@ type TooltipChart = {
 	group: string
 	getDom: () => HTMLElement
 	dispatchAction: (
-		payload: { type: "hideTip" } | { type: "showTip"; x: number; y: number }
+		payload:
+			| { type: "hideTip" }
+			| { type: "showTip"; x: number; y: number }
+			| { type: "showTip"; seriesIndex: number; dataIndex: number }
 	) => void
 }
 
+type Point = { x: number; y: number }
+
+/** How a chart reacts to a tap, for charts the default pixel-position tooltip does not suit. */
+export type TapHandler = {
+	/** Maps the tap (chart pixels) to the data item under it, for charts whose tooltip follows an item. */
+	locateItem?: (
+		point: Point
+	) => { seriesIndex: number; dataIndex: number } | undefined
+	/** Receives the tap position before the tooltip shows, for charts that track the pointer themselves. */
+	onPoint?: (point: Point) => void
+}
+
 const charts = new Set<TooltipChart>()
+const tapHandlers = new WeakMap<TooltipChart, TapHandler>()
 let activeChart: TooltipChart | undefined
 let lastScrollAt = Number.NEGATIVE_INFINITY
 let touch: { x: number; y: number; gesture: TouchGesture } | undefined
@@ -78,11 +94,20 @@ function trackTouchEnd(event: TouchEvent) {
 		return
 	}
 	const bounds = tapped.getDom().getBoundingClientRect()
-	tapped.dispatchAction({
-		type: "showTip",
+	const position = {
 		x: point.clientX - bounds.left,
 		y: point.clientY - bounds.top,
-	})
+	}
+	const handler = tapHandlers.get(tapped)
+	handler?.onPoint?.(position)
+	if (!handler?.locateItem) {
+		tapped.dispatchAction({ type: "showTip", ...position })
+		return
+	}
+	const item = handler.locateItem(position)
+	if (item) {
+		tapped.dispatchAction({ type: "showTip", ...item })
+	}
 }
 
 function hideAll() {
@@ -128,15 +153,24 @@ function unlisten() {
  * of them close on page scroll or a touch outside any chart; touch devices have
  * no mouseout, so tooltips would otherwise stay stuck over other content.
  *
+ * @param tapHandler how the chart shows its tooltip for a tap; by default the
+ * tooltip is shown at the tapped position, which suits axis tooltips
  * @returns a function that unregisters the chart
  */
-export function registerTooltipChart(chart: TooltipChart) {
+export function registerTooltipChart(
+	chart: TooltipChart,
+	tapHandler?: TapHandler
+) {
 	if (charts.size === 0) {
 		listen()
 	}
 	charts.add(chart)
+	if (tapHandler) {
+		tapHandlers.set(chart, tapHandler)
+	}
 	return () => {
 		charts.delete(chart)
+		tapHandlers.delete(chart)
 		if (activeChart === chart) {
 			activeChart = undefined
 		}
