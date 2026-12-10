@@ -11,6 +11,11 @@ import {
 } from "@/lib/chart-theme"
 import type { LegendPosition, PieValueLabel } from "@/lib/dashboards"
 import type { ValueFormat } from "@/lib/display"
+import {
+	claimTooltip,
+	registerTooltipChart,
+} from "@/lib/chart-tooltip-registry"
+import { attachTouchTooltip, isCoarsePointer } from "@/lib/touch-tooltip"
 import { formatValue } from "@/lib/formats"
 import type { PieSlice } from "@/lib/pie-data"
 import {
@@ -40,7 +45,8 @@ type PieParam = {
 function buildOption(
 	{ slices, donut, showValues, format, locale }: PieChartProps,
 	placement: PieLegendPlacement,
-	width: number
+	width: number,
+	chart: ECharts
 ): EChartsCoreOption {
 	const foreground = rgba(readToken("--foreground"))
 	const muted = rgba(readToken("--muted-foreground"))
@@ -64,20 +70,25 @@ function buildOption(
 		animation: false,
 		tooltip: {
 			trigger: "item",
+			triggerOn: isCoarsePointer() ? "none" : "mousemove|click",
 			confine: true,
 			padding: 0,
 			backgroundColor: "transparent",
 			borderWidth: 0,
 			extraCssText: "box-shadow: none;",
-			formatter: (param: PieParam) =>
-				`<div style="min-width:140px;border:1px solid ${rgba(border)};border-radius:var(--radius-md);background:${card};color:${foreground};padding:8px 10px;font-size:12px;line-height:1.4;box-shadow:0 4px 12px rgba(0,0,0,0.12)">` +
-				`<div style="display:flex;align-items:center;gap:8px">` +
-				`<span style="width:8px;height:8px;flex-shrink:0;border-radius:50%;background:${param.color}"></span>` +
-				`<span style="color:${muted};white-space:nowrap">${escapeHtml(param.name ?? "")}</span>` +
-				`<span style="margin-left:auto;padding-left:12px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums">${formatAmount(param.value ?? 0)}</span>` +
-				`</div>` +
-				`<div style="margin-top:2px;text-align:right;color:${muted};font-variant-numeric:tabular-nums">${formatPercent(param.percent ?? 0)}</div>` +
-				`</div>`,
+			formatter: (param: PieParam) => {
+				claimTooltip(chart)
+				return (
+					`<div style="min-width:140px;border:1px solid ${rgba(border)};border-radius:var(--radius-md);background:${card};color:${foreground};padding:8px 10px;font-size:12px;line-height:1.4;box-shadow:0 4px 12px rgba(0,0,0,0.12)">` +
+					`<div style="display:flex;align-items:center;gap:8px">` +
+					`<span style="width:8px;height:8px;flex-shrink:0;border-radius:50%;background:${param.color}"></span>` +
+					`<span style="color:${muted};white-space:nowrap">${escapeHtml(param.name ?? "")}</span>` +
+					`<span style="margin-left:auto;padding-left:12px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums">${formatAmount(param.value ?? 0)}</span>` +
+					`</div>` +
+					`<div style="margin-top:2px;text-align:right;color:${muted};font-variant-numeric:tabular-nums">${formatPercent(param.percent ?? 0)}</div>` +
+					`</div>`
+				)
+			},
 		},
 		legend: legendOnRight
 			? { ...legendOption, bottom: "auto", top: "middle" }
@@ -128,6 +139,8 @@ export function PieChart(props: PieChartProps) {
 		}
 		const abortController = new AbortController()
 		let resizeObserver: ResizeObserver | undefined
+		let unregisterTooltip: (() => void) | undefined
+		let detachTouch: (() => void) | undefined
 
 		void (async () => {
 			const [core, charts, components, renderers] = await Promise.all([
@@ -147,6 +160,10 @@ export function PieChart(props: PieChartProps) {
 			])
 			chartRef.current = core.init(container)
 			bindLegendStrikethrough(chartRef.current)
+			unregisterTooltip = registerTooltipChart(chartRef.current)
+			if (isCoarsePointer()) {
+				detachTouch = attachTouchTooltip(container, chartRef.current)
+			}
 			resizeObserver = new ResizeObserver(() => {
 				chartRef.current?.resize()
 				setHeight(container.clientHeight)
@@ -167,6 +184,8 @@ export function PieChart(props: PieChartProps) {
 		return () => {
 			abortController.abort()
 			resizeObserver?.disconnect()
+			unregisterTooltip?.()
+			detachTouch?.()
 			themeObserver.disconnect()
 			chartRef.current?.dispose()
 			chartRef.current = null
@@ -178,9 +197,12 @@ export function PieChart(props: PieChartProps) {
 		if (!ready || !chartRef.current) {
 			return
 		}
-		chartRef.current.setOption(buildOption(props, placement, width), {
-			notMerge: true,
-		})
+		chartRef.current.setOption(
+			buildOption(props, placement, width, chartRef.current),
+			{
+				notMerge: true,
+			}
+		)
 	}, [
 		ready,
 		themeVersion,

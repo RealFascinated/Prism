@@ -1,3 +1,5 @@
+import { hasScrollSettled } from "@/lib/touch-gesture"
+
 type TooltipChart = {
 	group: string
 	getDom: () => HTMLElement
@@ -6,6 +8,17 @@ type TooltipChart = {
 
 const charts = new Set<TooltipChart>()
 let activeChart: TooltipChart | undefined
+let lastScrollAt = Number.NEGATIVE_INFINITY
+
+/** Whether the page has stopped scrolling long enough for a tooltip to show. */
+export function isPageScrollSettled() {
+	return hasScrollSettled(performance.now(), lastScrollAt)
+}
+
+function hideOnScroll() {
+	lastScrollAt = performance.now()
+	hideAll()
+}
 
 function hideAll() {
 	activeChart = undefined
@@ -26,7 +39,10 @@ function hideOnOutsideTouch(event: TouchEvent) {
 }
 
 function listen() {
-	window.addEventListener("scroll", hideAll, { capture: true, passive: true })
+	window.addEventListener("scroll", hideOnScroll, {
+		capture: true,
+		passive: true,
+	})
 	document.addEventListener("touchstart", hideOnOutsideTouch, {
 		capture: true,
 		passive: true,
@@ -34,7 +50,7 @@ function listen() {
 }
 
 function unlisten() {
-	window.removeEventListener("scroll", hideAll, { capture: true })
+	window.removeEventListener("scroll", hideOnScroll, { capture: true })
 	document.removeEventListener("touchstart", hideOnOutsideTouch, {
 		capture: true,
 	})
