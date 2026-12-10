@@ -116,7 +116,7 @@ export const DashboardPanel = memo(function PanelCard({
 		>
 			<div
 				className={cn(
-					"flex h-6 shrink-0 items-center justify-between gap-2",
+					"flex shrink-0 items-center justify-between gap-2",
 					editor && "panel-drag-handle cursor-grab active:cursor-grabbing"
 				)}
 			>
