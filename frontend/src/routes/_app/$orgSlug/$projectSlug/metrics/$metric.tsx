@@ -5,6 +5,7 @@ import { ProjectGate } from "@/components/project-gate"
 export const Route = createFileRoute(
 	"/_app/$orgSlug/$projectSlug/metrics/$metric"
 )({
+	staticData: { fullWidth: true },
 	head: ({ params }) => ({ meta: [{ title: `${params.metric} · Prism` }] }),
 	component: MetricPage,
 })

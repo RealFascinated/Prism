@@ -30,6 +30,14 @@ export function AppHeader() {
 		from: "/_app/$orgSlug/$projectSlug/dashboards/$dashboardId",
 		shouldThrow: false,
 	})
+	const onMetricsList = useMatch({
+		from: "/_app/$orgSlug/$projectSlug/metrics/",
+		shouldThrow: false,
+	})
+	const onMetricDetail = useMatch({
+		from: "/_app/$orgSlug/$projectSlug/metrics/$metric",
+		shouldThrow: false,
+	})
 	const dashboard = useQuery({
 		...dashboardQuery(project?.id ?? "", dashboardId),
 		enabled: !!project?.id && !!onDashboard,
@@ -82,6 +90,22 @@ export function AppHeader() {
 		})
 		if (onDashboard) {
 			crumbs.push({ key: "page", label: dashboard.data?.name ?? "Dashboard" })
+		} else if (onMetricDetail) {
+			crumbs.push(
+				{
+					key: "section",
+					label: "Metrics",
+					link: (
+						<Link
+							to="/$orgSlug/$projectSlug/metrics"
+							params={{ orgSlug, projectSlug }}
+						/>
+					),
+				},
+				{ key: "page", label: onMetricDetail.params.metric }
+			)
+		} else if (onMetricsList) {
+			crumbs.push({ key: "page", label: "Metrics" })
 		} else {
 			crumbs.push({
 				key: "page",
