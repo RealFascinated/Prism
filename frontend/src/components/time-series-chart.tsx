@@ -175,6 +175,8 @@ function buildOption(
 				show: showXLabels,
 				color: muted,
 				hideOverlap: true,
+				alignMinLabel: "left",
+				alignMaxLabel: "right",
 				margin: 10,
 				formatter: {
 					year: "{yyyy}",
