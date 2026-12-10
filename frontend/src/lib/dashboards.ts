@@ -5,6 +5,7 @@ import { rangeFromSearch, type TimeRange } from "./time-range"
 import type { FormatId } from "./formats"
 import type { Threshold } from "./thresholds"
 import type { components } from "@/api/schema"
+import layoutSizes from "./layout-sizes.json"
 
 type QueryRequest = components["schemas"]["QueryRequest"]
 export type DashboardSummary = components["schemas"]["DashboardSummaryResponse"]
@@ -147,21 +148,18 @@ export const panelTypeLabels: Record<PanelType, string> = {
 
 export const rowSize = { w: 24, h: 1 } as const
 
-export const panelMinSizes: Record<PanelType, { w: number; h: number }> = {
-	timeseries: { w: 6, h: 4 },
-	bar: { w: 6, h: 4 },
-	stat: { w: 3, h: 3 },
-	table: { w: 6, h: 4 },
-	pie: { w: 4, h: 4 },
-}
+const panelSizes: Record<
+	PanelType,
+	{ default: { w: number; h: number }; min: { w: number; h: number } }
+> = layoutSizes
 
-const panelDefaultSizes: Record<PanelType, { w: number; h: number }> = {
-	timeseries: { w: 12, h: 8 },
-	bar: { w: 12, h: 8 },
-	stat: { w: 6, h: 4 },
-	table: { w: 12, h: 8 },
-	pie: { w: 8, h: 8 },
-}
+export const panelMinSizes = Object.fromEntries(
+	panelTypes.map((type) => [type, panelSizes[type].min])
+) as Record<PanelType, { w: number; h: number }>
+
+const panelDefaultSizes = Object.fromEntries(
+	panelTypes.map((type) => [type, panelSizes[type].default])
+) as Record<PanelType, { w: number; h: number }>
 
 export function newPanelId() {
 	return `panel_${crypto.randomUUID().replaceAll("-", "").slice(0, 8)}`
