@@ -47,6 +47,7 @@ const baseValues = (): PanelFormValues => ({
 	legend: "bottom",
 	showValues: "none",
 	maxSlices: "",
+	seriesName: "",
 	valueLabels: [],
 })
 
@@ -496,6 +497,29 @@ describe("y axis", () => {
 		const form = { ...baseValues(), yMin: "-5" }
 		expect(formToPanelChanges(form).display).toEqual({ y_axis: { min: -5 } })
 		expect(formToPanelChanges(baseValues()).display).toBeUndefined()
+	})
+
+	test("a display name round-trips on a chart without groups", () => {
+		const panel = {
+			...basePanel({ event_name: "signup", aggregation: "count" }),
+			display: { series_name: "Signups" },
+		}
+		const form = panelToForm(panel)
+		expect(form.seriesName).toBe("Signups")
+		expect(formToPanelChanges(form).display).toEqual(panel.display)
+		expect(
+			formToPanelChanges({ ...form, seriesName: "" }).display
+		).toBeUndefined()
+	})
+
+	test("a display name is dropped with groups or on other panel types", () => {
+		const form = { ...baseValues(), seriesName: "Signups" }
+		expect(
+			formToPanelChanges({ ...form, groupBy: ["platform"] }).display
+		).toBeUndefined()
+		expect(
+			formToPanelChanges({ ...form, type: "stat" as const }).display
+		).toBeUndefined()
 	})
 
 	test("stat panels never keep an axis", () => {

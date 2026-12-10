@@ -368,6 +368,7 @@ export const panelFormSchema = z
 		legend: z.enum(pieLegends),
 		showValues: z.enum(sliceLabelChoices),
 		maxSlices: z.string().trim(),
+		seriesName: z.string().trim().max(100, "Use at most 100 characters."),
 		valueLabels: z
 			.array(
 				z.object({
@@ -788,6 +789,7 @@ export function panelToForm(panel: DataPanel): PanelFormValues {
 		showValues: display?.show_values ?? noSliceLabels,
 		maxSlices:
 			display?.max_slices === undefined ? "" : String(display.max_slices),
+		seriesName: display?.series_name ?? "",
 		valueLabels: Object.entries(display?.value_labels ?? {}).map(
 			([raw, label]) => ({ raw, label })
 		),
@@ -882,6 +884,12 @@ function displayOf(
 		max_slices:
 			values.type === "pie" && values.maxSlices !== ""
 				? Number(values.maxSlices)
+				: undefined,
+		series_name:
+			isChart(values.type) &&
+			values.groupBy.length === 0 &&
+			values.seriesName !== ""
+				? values.seriesName
 				: undefined,
 		value_labels:
 			values.type === "stat"

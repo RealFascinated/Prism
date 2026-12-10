@@ -3,6 +3,7 @@ import { PlusIcon, XIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { DashboardPanel } from "@/components/dashboard-panel"
+import { SeriesNameField } from "@/components/series-name-field"
 import { AxisFields } from "@/components/axis-fields"
 import { FormatFields } from "@/components/format-fields"
 import { DisplayFields } from "@/components/display-fields"
@@ -495,6 +496,11 @@ function PanelEditorForm({
 							</FieldDescription>
 						</Field>
 					)}
+					{values.type &&
+						isChart(values.type) &&
+						!values.groupBy?.length && (
+							<SeriesNameField control={form.control} errors={errors} />
+						)}
 					{values.type && isChart(values.type) && (
 						<AxisFields control={form.control} errors={errors} />
 					)}

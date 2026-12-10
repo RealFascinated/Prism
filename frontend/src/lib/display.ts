@@ -29,7 +29,9 @@ export function formatGroupValue(
 	return display?.value_format === "humanize" ? humanize(raw) : raw
 }
 
-/** Series name of a chart: its group values as shown, or "All events" without groups. */
+export const defaultSeriesName = "All events"
+
+/** Series name of a chart: its group values as shown, else the panel's display name, else "All events". */
 export function seriesName(
 	group: Record<string, string> | undefined,
 	display: PanelDisplay | undefined
@@ -37,7 +39,10 @@ export function seriesName(
 	const values = Object.values(group ?? {}).map((value) =>
 		formatGroupValue(value, display)
 	)
-	return values.length > 0 ? values.join(", ") : "All events"
+	if (values.length > 0) {
+		return values.join(", ")
+	}
+	return display?.series_name ?? defaultSeriesName
 }
 
 export function columnLabel(key: string, display: PanelDisplay | undefined) {
@@ -118,6 +123,9 @@ export function pruneDisplay(display: PanelDisplay): PanelDisplay | undefined {
 	}
 	if (display.value_labels && Object.keys(display.value_labels).length > 0) {
 		pruned.value_labels = display.value_labels
+	}
+	if (display.series_name) {
+		pruned.series_name = display.series_name
 	}
 	if (display.donut === false) {
 		pruned.donut = false

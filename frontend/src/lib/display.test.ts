@@ -34,6 +34,20 @@ describe("group values", () => {
 		expect(seriesName({}, display)).toBe("All events")
 	})
 
+	test("a display name replaces All events when there are no groups", () => {
+		const display = { series_name: "Signups" }
+		expect(seriesName({}, display)).toBe("Signups")
+		expect(seriesName(undefined, display)).toBe("Signups")
+		expect(seriesName({ platform: "java" }, display)).toBe("java")
+	})
+
+	test("pruneDisplay keeps a display name and drops an empty one", () => {
+		expect(pruneDisplay({ series_name: "Signups" })).toEqual({
+			series_name: "Signups",
+		})
+		expect(pruneDisplay({ series_name: "" })).toBeUndefined()
+	})
+
 	test("an empty group value reads (none), never All events", () => {
 		expect(formatGroupValue("", undefined)).toBe("(none)")
 		expect(seriesName({ platform: "" }, undefined)).toBe("(none)")

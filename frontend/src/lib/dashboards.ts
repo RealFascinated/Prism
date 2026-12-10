@@ -56,6 +56,7 @@ export type PanelDisplay = {
 	y_axis?: { min?: number; max?: number }
 	value_format?: "none" | "humanize"
 	value_labels?: Record<string, string>
+	series_name?: string
 }
 
 export type DataPanel = {
@@ -91,7 +92,7 @@ export type DashboardVariable = {
 }
 
 /** The only `schema_version` the API accepts; keep in step with the backend `DashboardMigrator.CURRENT_VERSION`. */
-export const DASHBOARD_SCHEMA_VERSION = 9
+export const DASHBOARD_SCHEMA_VERSION = 10
 
 /** Mirrors the dashboard JSON schema served by the API. */
 export type DashboardDefinition = {

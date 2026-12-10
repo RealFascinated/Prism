@@ -42,6 +42,8 @@ A stat panel colours its value; a table colours cells of the column.
 
 `value_format` is one of {{value_format_options}}; `humanize` turns `new_player` into `New player`. `value_labels` maps a raw value to the text shown, such as `{"us": "United States"}`, in group values and series names.
 
+`series_name` names the single series of a time-series or bar panel without `group_by` (default `All events`), e.g. `{"series_name": "Purchases"}`; it is rejected with `group_by`, where `value_labels` renames the groups instead. A table column or metric is renamed with `columns.<key>.label`.
+
 ```json panel
 {
 	"id": "revenue",

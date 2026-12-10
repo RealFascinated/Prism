@@ -42,7 +42,7 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	private static String document(String variables, String... panels) {
-		return "{\"schema_version\":9,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
+		return "{\"schema_version\":10,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
 			+ (variables == null ? "" : ",\"variables\":" + variables) + ",\"panels\":[" + String.join(",", panels)
 			+ "]}";
 	}
@@ -77,7 +77,7 @@ class DashboardDefinitionValidatorTests {
 		ValidatedDefinition validated = validator.validate(PROJECT,
 			mapper.readTree(document(variables, panel("p1", grid(0, 0, 12, 8), query),
 				panel("p2", grid(12, 0, 12, 8), PURCHASES))));
-		assertThat(validated.schemaVersion()).isEqualTo(9);
+		assertThat(validated.schemaVersion()).isEqualTo(10);
 		assertThat(validated.definition().toString()).isEqualTo(validated.json());
 		assertThat(mapper.readTree(validated.json()).path("panels")).hasSize(2);
 	}
@@ -93,8 +93,8 @@ class DashboardDefinitionValidatorTests {
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES), panel("p2", "{\"x\":0}", PURCHASES)),
 			"panels[1]");
 		assertInvalid("{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[]}",
-			"schema_version: must be 9");
-		assertInvalid("{\"schema_version\":9,\"panels\":[]}", "time");
+			"schema_version: must be 10");
+		assertInvalid("{\"schema_version\":10,\"panels\":[]}", "time");
 		assertInvalid(document(null).replace("\"now-24h\"", "\"yesterday\""), "time.from");
 	}
 
@@ -329,6 +329,32 @@ class DashboardDefinitionValidatorTests {
 					chartPanel(type, "{\"y_axis\":" + axis + "}"))));
 			}
 		}
+	}
+
+	@Test
+	void acceptsASeriesNameOnUngroupedChartPanels() throws Exception {
+		for (String type : new String[] {"timeseries", "bar"}) {
+			validator.validate(PROJECT, mapper.readTree(document(TYPE_VARIABLE,
+				chartPanel(type, "{\"series_name\":\"Purchases\"}"))));
+		}
+	}
+
+	@Test
+	void rejectsASeriesNameWhereThereIsNoUngroupedSeries() throws Exception {
+		assertInvalid(document(TYPE_VARIABLE, chartPanel("stat", "{\"series_name\":\"Purchases\"}")),
+			"panels[0].display.series_name");
+		assertInvalid(document(TYPE_VARIABLE, chartPanel("timeseries", "{\"series_name\":\"\"}")),
+			"panels[0].display.series_name");
+		assertInvalid(document(TYPE_VARIABLE, chartPanel("timeseries", "{\"series_name\":\"" + "a".repeat(101) + "\"}")),
+			"panels[0].display.series_name");
+	}
+
+	@Test
+	void rejectsASeriesNameOnAGroupedPanel() throws Exception {
+		String grouped = "{\"id\":\"p0\",\"title\":\"Orders\",\"type\":\"timeseries\",\"grid\":" + grid(0, 0, 12, 8)
+			+ ",\"query\":{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"group_by\":[\"region\"]},"
+			+ "\"display\":{\"series_name\":\"Purchases\"}}";
+		assertInvalid(document(null, grouped), "panels[0].display.series_name", "group_by");
 	}
 
 	@Test

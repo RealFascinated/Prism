@@ -6,7 +6,7 @@
 	"additionalProperties": false,
 	"required": ["schema_version", "time", "panels"],
 	"properties": {
-		"schema_version": { "const": 9, "description": "Version of this document format." },
+		"schema_version": { "const": 10, "description": "Version of this document format." },
 		"time": {
 			"type": "object",
 			"description": "Default time range. Each end is relative to now (`now`, `now-24h`; units m, h, d, w) or an RFC 3339 date and time.",
@@ -136,6 +136,7 @@
 				"show_values": { "enum": ["value", "percent", "both"], "description": "Pie panels: what each slice is labelled with. Left out, slices have no label." },
 				"max_slices": { "type": "integer", "minimum": 2, "maximum": 20, "default": 8, "description": "Pie panels: most slices drawn; the rest are added up into one `Other` slice. Defaults to 8." },
 				"value_format": { "enum": ["none", "humanize"], "description": "`humanize` replaces `_`, `.` and `-` in text values with spaces and capitalises the first letter." },
+				"series_name": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Time-series and bar panels without `group_by`: the name of the series in the legend and tooltip. Defaults to `All events`." },
 				"value_labels": {
 					"type": "object",
 					"maxProperties": 100,

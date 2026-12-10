@@ -13,11 +13,11 @@ Lookups: `list_event_names` for the event that reports the count, then `list_eve
 	"type": "timeseries",
 	"grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
 	"query": { "event_name": "server_status", "aggregation": "max", "property": "players_online", "interval": "auto" },
-	"display": { "format": "number", "decimals": 0 }
+	"display": { "format": "number", "decimals": 0, "series_name": "Players" }
 }
 ```
 
-Use `max` or `latest` for a gauge; `sum` would add up repeated reports. Add `"group_by": ["server"]` for a line per server.
+Use `max` or `latest` for a gauge; `sum` would add up repeated reports. `series_name` sets the line's name in the legend and tooltip. Add `"group_by": ["server"]` for a line per server (drop `series_name`; the lines are named by their groups).
 
 ## Top N by a property
 

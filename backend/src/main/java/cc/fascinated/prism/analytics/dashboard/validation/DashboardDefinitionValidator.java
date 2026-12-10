@@ -342,6 +342,14 @@ public class DashboardDefinitionValidator {
 		if (display.has("reduce") && !"stat".equals(type)) {
 			throw invalid(prefix + ".display.reduce: only stat panels have a calculation");
 		}
+		if (display.has("series_name")) {
+			if (!"timeseries".equals(type) && !"bar".equals(type)) {
+				throw invalid(prefix + ".display.series_name: only time-series and bar panels have series");
+			}
+			if (!query.path("group_by").isEmpty()) {
+				throw invalid(prefix + ".display.series_name: not allowed with group_by; use value_labels to rename groups");
+			}
+		}
 		Set<String> columns = new HashSet<>();
 		query.path("metrics").forEach((metric) -> columns.add(metric.path("key").asString()));
 		query.path("group_by").forEach((field) -> columns.add(field.asString()));
