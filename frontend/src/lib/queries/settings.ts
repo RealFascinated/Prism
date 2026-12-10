@@ -69,3 +69,9 @@ export function orgAuditEventsQuery(orgId: string, filters: AuditFilters) {
 		getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
 	})
 }
+
+export const accessTokensQuery = queryOptions({
+	queryKey: queryKeys.accessTokens(),
+	queryFn: async () => requireData(await api.GET("/api/v1/user/access-tokens")),
+	staleTime: 0,
+})

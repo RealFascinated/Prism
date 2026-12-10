@@ -44,12 +44,21 @@ export function AppHeader() {
 		shouldThrow: false,
 	})
 	const onAccount = useMatch({ from: "/_app/account", shouldThrow: false })
+	const onAccessTokens = useMatch({
+		from: "/_app/access-tokens",
+		shouldThrow: false,
+	})
 
 	const crumbs: { key: string; label: string; link?: ReactElement }[] = []
 	if (onAdminMetrics) {
 		crumbs.push(
 			{ key: "section", label: "Admin" },
 			{ key: "page", label: "Metrics" }
+		)
+	} else if (onAccessTokens) {
+		crumbs.push(
+			{ key: "section", label: "Account" },
+			{ key: "page", label: "Access tokens" }
 		)
 	} else if (onAccount) {
 		crumbs.push(

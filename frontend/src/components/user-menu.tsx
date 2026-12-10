@@ -1,6 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Link, useRouter } from "@tanstack/react-router"
-import { ChevronsUpDownIcon, LogOutIcon, ShieldCheckIcon } from "lucide-react"
+import {
+	ChevronsUpDownIcon,
+	KeyRoundIcon,
+	LogOutIcon,
+	ShieldCheckIcon,
+} from "lucide-react"
 import { ThemeSubmenu } from "@/components/theme-switcher"
 import {
 	DropdownMenu,
@@ -83,6 +88,10 @@ export function UserMenu({ displayName, email }: UserMenuProps) {
 						<DropdownMenuItem render={<Link to="/account" />}>
 							<ShieldCheckIcon />
 							Security
+						</DropdownMenuItem>
+						<DropdownMenuItem render={<Link to="/access-tokens" />}>
+							<KeyRoundIcon />
+							Access tokens
 						</DropdownMenuItem>
 						<ThemeSubmenu />
 						<DropdownMenuSeparator />

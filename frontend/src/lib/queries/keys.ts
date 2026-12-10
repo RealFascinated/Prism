@@ -8,6 +8,7 @@ export const queryKeys = {
 	setupStatus: () => ["setup-status"] as const,
 	currentUser: () => ["me"] as const,
 	twoFactor: () => ["me", "two-factor"] as const,
+	accessTokens: () => ["me", "access-tokens"] as const,
 	orgs: () => ["orgs"] as const,
 	orgProjects: (orgId: string) => ["orgs", orgId, "projects"] as const,
 	orgMembers: (orgId: string) => ["orgs", orgId, "members"] as const,

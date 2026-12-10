@@ -74,7 +74,7 @@ export function errorMessage(error: unknown): string {
 			case "member_not_found":
 				return "This member no longer exists."
 			case "name_taken":
-				return "A dashboard with this name already exists. Pick another."
+				return "This name is already in use. Pick another."
 			case "dashboard_not_found":
 				return "This dashboard no longer exists."
 			case "version_conflict":
@@ -83,6 +83,10 @@ export function errorMessage(error: unknown): string {
 				return "This revision no longer exists."
 			case "revision_not_restorable":
 				return "This revision can't be restored."
+			case "token_limit_reached":
+				return "You have too many access tokens. Revoke one first."
+			case "token_not_found":
+				return "This token no longer exists."
 			case "api_key_not_found":
 				return "This API key no longer exists."
 			case "invite_already_member":

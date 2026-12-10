@@ -18,6 +18,7 @@ import { Route as SetupRouteImport } from './routes/setup'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppOrgSlugRouteRouteImport } from './routes/_app/$orgSlug/route'
+import { Route as AppAccessTokensRouteImport } from './routes/_app/access-tokens'
 import { Route as AppAccountRouteImport } from './routes/_app/account'
 import { Route as AppAdminRouteRouteImport } from './routes/_app/admin/route'
 import { Route as AppOrgSlugIndexRouteImport } from './routes/_app/$orgSlug/index'
@@ -70,6 +71,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppOrgSlugRouteRoute = AppOrgSlugRouteRouteImport.update({
   id: '/$orgSlug',
   path: '/$orgSlug',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAccessTokensRoute = AppAccessTokensRouteImport.update({
+  id: '/access-tokens',
+  path: '/access-tokens',
   getParentRoute: () => AppRoute,
 } as any)
 const AppAccountRoute = AppAccountRouteImport.update({
@@ -132,6 +138,7 @@ export interface FileRoutesByFullPath {
   '/verify-email': typeof VerifyEmailRoute
   '/$orgSlug': typeof AppOrgSlugRouteRouteWithChildren
   '/admin': typeof AppAdminRouteRouteWithChildren
+  '/access-tokens': typeof AppAccessTokensRoute
   '/account': typeof AppAccountRoute
   '/$orgSlug/$projectSlug': typeof AppOrgSlugProjectSlugRouteRouteWithChildren
   '/$orgSlug/settings': typeof AppOrgSlugSettingsRoute
@@ -149,6 +156,7 @@ export interface FileRoutesByTo {
   '/setup': typeof SetupRoute
   '/verify-email': typeof VerifyEmailRoute
   '/admin': typeof AppAdminRouteRouteWithChildren
+  '/access-tokens': typeof AppAccessTokensRoute
   '/account': typeof AppAccountRoute
   '/': typeof AppIndexRoute
   '/$orgSlug/settings': typeof AppOrgSlugSettingsRoute
@@ -169,6 +177,7 @@ export interface FileRoutesById {
   '/verify-email': typeof VerifyEmailRoute
   '/_app/$orgSlug': typeof AppOrgSlugRouteRouteWithChildren
   '/_app/admin': typeof AppAdminRouteRouteWithChildren
+  '/_app/access-tokens': typeof AppAccessTokensRoute
   '/_app/account': typeof AppAccountRoute
   '/_app/': typeof AppIndexRoute
   '/_app/$orgSlug/$projectSlug': typeof AppOrgSlugProjectSlugRouteRouteWithChildren
@@ -191,6 +200,7 @@ export interface FileRouteTypes {
     | '/verify-email'
     | '/$orgSlug'
     | '/admin'
+    | '/access-tokens'
     | '/account'
     | '/$orgSlug/$projectSlug'
     | '/$orgSlug/settings'
@@ -208,6 +218,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/verify-email'
     | '/admin'
+    | '/access-tokens'
     | '/account'
     | '/'
     | '/$orgSlug/settings'
@@ -227,6 +238,7 @@ export interface FileRouteTypes {
     | '/verify-email'
     | '/_app/$orgSlug'
     | '/_app/admin'
+    | '/_app/access-tokens'
     | '/_app/account'
     | '/_app/'
     | '/_app/$orgSlug/$projectSlug'
@@ -311,6 +323,13 @@ declare module '@tanstack/react-router' {
       path: '/$orgSlug'
       fullPath: '/$orgSlug'
       preLoaderRoute: typeof AppOrgSlugRouteRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/access-tokens': {
+      id: '/_app/access-tokens'
+      path: '/access-tokens'
+      fullPath: '/access-tokens'
+      preLoaderRoute: typeof AppAccessTokensRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/account': {
@@ -429,6 +448,7 @@ const AppAdminRouteRouteWithChildren = AppAdminRouteRoute._addFileChildren(
 interface AppRouteChildren {
   AppOrgSlugRouteRoute: typeof AppOrgSlugRouteRouteWithChildren
   AppAdminRouteRoute: typeof AppAdminRouteRouteWithChildren
+  AppAccessTokensRoute: typeof AppAccessTokensRoute
   AppAccountRoute: typeof AppAccountRoute
   AppIndexRoute: typeof AppIndexRoute
 }
@@ -436,6 +456,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppOrgSlugRouteRoute: AppOrgSlugRouteRouteWithChildren,
   AppAdminRouteRoute: AppAdminRouteRouteWithChildren,
+  AppAccessTokensRoute: AppAccessTokensRoute,
   AppAccountRoute: AppAccountRoute,
   AppIndexRoute: AppIndexRoute,
 }
