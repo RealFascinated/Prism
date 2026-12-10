@@ -43,7 +43,7 @@ export function RenamePopover({
 						<Button
 							variant="ghost"
 							size="icon-xs"
-							className="size-5"
+							className="size-5 max-md:-my-2.5 max-md:size-10"
 							aria-label={`Rename ${label}`}
 						/>
 					}

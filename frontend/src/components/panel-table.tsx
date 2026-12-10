@@ -32,6 +32,9 @@ type PanelTableProps = {
 	onRenameColumn?: (key: string, label: string) => void
 }
 
+/** Keeps the first column visible while a wide table scrolls sideways inside its panel. */
+const stickyFirstColumn = "sticky left-0 z-[1] bg-card"
+
 /** A sortable table of group and metric columns. */
 export function PanelTable({ data, display, onRenameColumn }: PanelTableProps) {
 	const locale = useLocale()
@@ -43,7 +46,7 @@ export function PanelTable({ data, display, onRenameColumn }: PanelTableProps) {
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			<div className="min-h-0 flex-1 overflow-auto">
-				<Table containerClassName="overflow-visible">
+				<Table className="min-w-max" containerClassName="overflow-visible">
 					<TableHeader className="sticky top-0 z-10 bg-card">
 						<TableRow className="hover:bg-transparent">
 							{data.columns.map((column, index) => {
@@ -53,7 +56,10 @@ export function PanelTable({ data, display, onRenameColumn }: PanelTableProps) {
 								return (
 									<TableHead
 										key={column.key}
-										className={cn(isMetric && "text-right")}
+										className={cn(
+											isMetric && "text-right",
+											index === 0 && stickyFirstColumn
+										)}
 										aria-sort={
 											active
 												? sort.direction === "asc"
@@ -109,6 +115,7 @@ export function PanelTable({ data, display, onRenameColumn }: PanelTableProps) {
 											key={column.key}
 											className={cn(
 												"text-right num",
+												index === 0 && stickyFirstColumn,
 												thresholdClass(
 													typeof value === "number" ? value : null,
 													display?.columns?.[column.key]?.thresholds
@@ -122,7 +129,10 @@ export function PanelTable({ data, display, onRenameColumn }: PanelTableProps) {
 											)}
 										</TableCell>
 									) : (
-										<TableCell key={column.key}>
+										<TableCell
+											key={column.key}
+											className={cn(index === 0 && stickyFirstColumn)}
+										>
 											{formatGroupValue(String(value ?? ""), display)}
 										</TableCell>
 									)
@@ -147,7 +157,7 @@ function SortButton({ label, active, direction, onClick }: SortButtonProps) {
 	return (
 		<button
 			type="button"
-			className="inline-flex items-center gap-1 hover:text-foreground"
+			className="inline-flex items-center gap-1 hover:text-foreground max-md:min-h-10 max-md:min-w-10"
 			onClick={onClick}
 		>
 			{label}

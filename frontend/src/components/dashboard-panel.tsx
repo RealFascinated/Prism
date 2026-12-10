@@ -143,7 +143,7 @@ export const DashboardPanel = memo(function PanelCard({
 					<Hint content={panel.description} className="whitespace-pre-line">
 						<button
 							type="button"
-							className="panel-no-drag shrink-0 text-muted-foreground hover:text-foreground"
+							className="panel-no-drag flex shrink-0 items-center justify-center text-muted-foreground hover:text-foreground max-md:-m-3 max-md:size-10"
 							aria-label="Panel description"
 						>
 							<InfoIcon className="size-3.5" />
@@ -157,7 +157,7 @@ export const DashboardPanel = memo(function PanelCard({
 								<Button
 									variant="ghost"
 									size="icon-xs"
-									className="panel-no-drag absolute top-2 right-2"
+									className="panel-no-drag absolute top-1 right-1 max-md:size-10 md:top-2 md:right-2"
 									aria-label="Panel actions"
 								/>
 							}

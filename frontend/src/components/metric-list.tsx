@@ -58,7 +58,7 @@ export function MetricList({
 							className: "font-medium",
 							cell: (metric) => (
 								<Link
-									className="hover:underline"
+									className="inline-flex items-center hover:underline max-md:min-h-10"
 									to="/$orgSlug/$projectSlug/metrics/$metric"
 									params={{ orgSlug, projectSlug, metric: metric.name! }}
 								>

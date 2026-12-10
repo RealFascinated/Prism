@@ -9,14 +9,7 @@ import { OptionSelect } from "@/components/option-select"
 import { PageHeader } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/components/ui/table"
+import { ResponsiveTable } from "@/components/responsive-table"
 import { ApiError, errorMessage } from "@/lib/api-error"
 import {
 	defaultMetricAggregation,
@@ -78,7 +71,7 @@ export function MetricDetail({
 	return (
 		<div className="flex flex-col gap-5">
 			<Link
-				className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+				className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground max-md:min-h-10"
 				to="/$orgSlug/$projectSlug/metrics"
 				params={{ orgSlug, projectSlug }}
 			>
@@ -126,14 +119,14 @@ export function MetricDetail({
 								value={aggregation}
 								onValueChange={setAggregation}
 								options={aggregationOptions}
-								className="w-40"
+								className="w-full sm:w-40"
 							/>
 							<OptionSelect
 								aria-label="Time range"
 								value={range}
 								onValueChange={setRange}
 								options={chartRanges}
-								className="w-40"
+								className="w-full sm:w-40"
 							/>
 						</div>
 						<div className="h-80">
@@ -155,32 +148,33 @@ export function MetricDetail({
 								This metric has no labels.
 							</p>
 						) : (
-							<div className="overflow-hidden rounded-lg border bg-card">
-								<Table>
-									<TableHeader>
-										<TableRow>
-											<TableHead>Label</TableHead>
-											<TableHead className="text-right">Values</TableHead>
-											<TableHead className="text-right">Series</TableHead>
-										</TableRow>
-									</TableHeader>
-									<TableBody>
-										{(labels.data.keys ?? []).map((label) => (
-											<TableRow key={label.key}>
-												<TableCell className="font-medium">
-													{label.key}
-												</TableCell>
-												<TableCell className="text-right num">
-													{label.valueCount?.toLocaleString(locale)}
-												</TableCell>
-												<TableCell className="text-right num">
-													{label.seriesCount?.toLocaleString(locale)}
-												</TableCell>
-											</TableRow>
-										))}
-									</TableBody>
-								</Table>
-							</div>
+							<ResponsiveTable
+								rows={labels.data.keys ?? []}
+								rowKey={(label) => label.key!}
+								columns={[
+									{
+										key: "label",
+										header: "Label",
+										primary: true,
+										className: "font-medium",
+										cell: (label) => label.key,
+									},
+									{
+										key: "values",
+										header: "Values",
+										align: "right",
+										className: "num",
+										cell: (label) => label.valueCount?.toLocaleString(locale),
+									},
+									{
+										key: "series",
+										header: "Series",
+										align: "right",
+										className: "num",
+										cell: (label) => label.seriesCount?.toLocaleString(locale),
+									},
+								]}
+							/>
 						)}
 					</div>
 				</>

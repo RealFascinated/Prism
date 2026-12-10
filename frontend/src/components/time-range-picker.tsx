@@ -221,7 +221,7 @@ function PickerBody({ range, onApply }: PickerBodyProps) {
 										type="button"
 										aria-current={active}
 										className={cn(
-											"flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-muted",
+											"flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-muted max-md:min-h-10",
 											active && "bg-muted font-medium"
 										)}
 										onClick={() => onApply({ from: quick.from, to: quick.to })}

@@ -446,7 +446,7 @@ function Controls({
 									render={
 										<Button
 											aria-label="More save options"
-											className="w-8 px-0"
+											className="w-8 px-0 max-md:w-10"
 										/>
 									}
 								>
@@ -488,6 +488,11 @@ function Controls({
 					</>
 				)}
 			</PageToolbar>
+			{editable && !editing && (
+				<p className="text-sm text-muted-foreground md:hidden">
+					Open this dashboard on a larger screen to edit it.
+				</p>
+			)}
 			{saveError && (
 				<Alert variant="destructive" role="alert">
 					<AlertTitle>Could not save</AlertTitle>

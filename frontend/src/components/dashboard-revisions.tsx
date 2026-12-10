@@ -17,14 +17,8 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog"
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/components/ui/table"
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
+import { ResponsiveTable } from "@/components/responsive-table"
 import { errorMessage } from "@/lib/api-error"
 import { formatDateTime } from "@/lib/format"
 import { queryKeys } from "@/lib/queries/keys"
@@ -80,93 +74,84 @@ export function DashboardRevisions({
 				/>
 			)}
 			{rows.length > 0 && (
-				<div className="overflow-hidden rounded-lg border bg-card">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>#</TableHead>
-								<TableHead>Saved</TableHead>
-								<TableHead>Author</TableHead>
-								<TableHead>Name</TableHead>
-								<TableHead />
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{rows.map((revision) => {
+				<ResponsiveTable
+					rows={rows}
+					rowKey={(revision) => String(revision.number)}
+					columns={[
+						{
+							key: "name",
+							header: "Name",
+							primary: true,
+							className: "whitespace-normal",
+							cell: (revision) => (
+								<div className="flex flex-col leading-tight">
+									<span className="flex flex-wrap items-center gap-2">
+										<span className="text-muted-foreground num">
+											#{revision.number}
+										</span>
+										{revision.name}
+										{revision.number === currentNumber && (
+											<Badge variant="secondary">Current</Badge>
+										)}
+										{revision.source && (
+											<Badge variant="outline">MCP: {revision.source}</Badge>
+										)}
+									</span>
+									{revision.restoredFrom != null && (
+										<span className="text-xs text-muted-foreground">
+											Restored from #{revision.restoredFrom}
+										</span>
+									)}
+								</div>
+							),
+						},
+						{
+							key: "saved",
+							header: "Saved",
+							className: "whitespace-nowrap num",
+							cell: (revision) =>
+								revision.createdAt
+									? formatDateTime(revision.createdAt, locale)
+									: "",
+						},
+						{
+							key: "author",
+							header: "Author",
+							cell: (revision) => {
 								const author = revisionAuthor(revision)
-								const isCurrent = revision.number === currentNumber
-								return (
-									<TableRow key={revision.number}>
-										<TableCell className="num">{revision.number}</TableCell>
-										<TableCell className="whitespace-nowrap num">
-											{revision.createdAt
-												? formatDateTime(revision.createdAt, locale)
-												: ""}
-										</TableCell>
-										<TableCell>
-											{author ? (
-												<div className="flex min-w-0 flex-col leading-tight">
-													<span className="truncate">{author.name}</span>
-													{author.email && (
-														<span className="truncate text-xs text-muted-foreground">
-															{author.email}
-														</span>
-													)}
-												</div>
-											) : (
-												<span className="text-muted-foreground">
-													Deleted user
-												</span>
-											)}
-										</TableCell>
-										<TableCell className="whitespace-normal">
-											<div className="flex flex-col leading-tight">
-												<span className="flex items-center gap-2">
-													{revision.name}
-													{isCurrent && (
-														<Badge variant="secondary">Current</Badge>
-													)}
-													{revision.source && (
-														<Badge variant="outline">
-															MCP: {revision.source}
-														</Badge>
-													)}
-												</span>
-												{revision.restoredFrom != null && (
-													<span className="text-xs text-muted-foreground">
-														Restored from #{revision.restoredFrom}
-													</span>
-												)}
-											</div>
-										</TableCell>
-										<TableCell>
-											<div className="flex justify-end gap-1">
-												<Button
-													variant="ghost"
-													size="sm"
-													onClick={() => setViewing(revision.number ?? null)}
-												>
-													View definition
-												</Button>
-												{canRestore && !isCurrent && (
-													<Button
-														variant="outline"
-														size="sm"
-														onClick={() =>
-															setRestoring(revision.number ?? null)
-														}
-													>
-														Restore
-													</Button>
-												)}
-											</div>
-										</TableCell>
-									</TableRow>
+								return author ? (
+									<div className="flex min-w-0 flex-col leading-tight">
+										<span className="truncate">{author.name}</span>
+										{author.email && (
+											<span className="truncate text-xs text-muted-foreground">
+												{author.email}
+											</span>
+										)}
+									</div>
+								) : (
+									<span className="text-muted-foreground">Deleted user</span>
 								)
-							})}
-						</TableBody>
-					</Table>
-				</div>
+							},
+						},
+					]}
+					actionsLabel={(revision) => `Revision #${revision.number} actions`}
+					actions={(revision) => (
+						<>
+							<DropdownMenuItem
+								onClick={() => setViewing(revision.number ?? null)}
+							>
+								View definition
+							</DropdownMenuItem>
+							{canRestore && revision.number !== currentNumber && (
+								<DropdownMenuItem
+									onClick={() => setRestoring(revision.number ?? null)}
+								>
+									Restore
+								</DropdownMenuItem>
+							)}
+						</>
+					)}
+				/>
 			)}
 			{revisions.hasNextPage && (
 				<Button

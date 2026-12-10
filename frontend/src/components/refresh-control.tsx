@@ -32,7 +32,7 @@ export function RefreshControl({
 			<Button
 				variant="outline"
 				aria-label="Refresh now"
-				className="gap-1.5 px-2.5"
+				className="gap-1.5 px-2.5 max-md:min-w-10"
 				onClick={onRefresh}
 			>
 				<RefreshCwIcon className={cn(loading && "animate-spin")} />

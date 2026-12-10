@@ -77,7 +77,7 @@ export function DashboardRow({
 							<Button
 								variant="ghost"
 								size="icon-xs"
-								className="panel-no-drag ml-auto"
+								className="panel-no-drag ml-auto max-md:size-10"
 								aria-label={`Row actions for ${row.title}`}
 							/>
 						}
@@ -103,12 +103,12 @@ export function DashboardRow({
 	}
 
 	return (
-		<div className="-ml-5 flex h-full w-[calc(100%+2.5rem)] min-w-0 items-center">
+		<div className="-ml-5 flex h-full min-w-0 items-center @[600px]:-mr-5">
 			<button
 				type="button"
 				aria-expanded={!collapsed}
 				onClick={onToggle}
-				className="group flex max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-md text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+				className="group flex max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-md text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none max-md:min-h-10"
 			>
 				<Chevron className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
 				<h2 className="truncate text-sm leading-none font-medium text-foreground/90 transition-colors group-hover:text-foreground">

@@ -178,7 +178,7 @@
 	grid-auto-rows: 2rem;
 	grid-template-columns: minmax(0, 1fr);
 	gap: 1rem;
-	padding-inline: 1.25rem;
+	padding-inline: 1.25rem 0;
 }
 
 .dashboard-grid > * {
@@ -188,6 +188,7 @@
 
 @container (min-width: 600px) {
 	.dashboard-grid {
+		padding-inline: 1.25rem;
 		grid-template-columns: repeat(12, minmax(0, 1fr));
 	}
 	.dashboard-grid > * {
