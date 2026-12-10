@@ -1,0 +1,7 @@
+{
+	"timeseries": { "default": { "w": 12, "h": 8 }, "min": { "w": 6, "h": 4 } },
+	"bar": { "default": { "w": 12, "h": 8 }, "min": { "w": 6, "h": 4 } },
+	"stat": { "default": { "w": 6, "h": 4 }, "min": { "w": 3, "h": 3 } },
+	"table": { "default": { "w": 12, "h": 8 }, "min": { "w": 6, "h": 4 } },
+	"pie": { "default": { "w": 8, "h": 8 }, "min": { "w": 4, "h": 4 } }
+}
