@@ -9,6 +9,7 @@ A personal, self-hosted analytics app. Clients send events to Prism, which store
 - `clients/`: generated TypeScript client and the ingest-only Java client
 - `docker/`: Dockerfiles and `compose.dev.yml`
 - `benchmarks/`: load and data generator, benchmark suite
+- `mcp-eval/`: eval script for the MCP server (not part of CI)
 - `plans/`: design docs
 
 ## Local development
@@ -19,5 +20,7 @@ cd backend && ./gradlew bootRun
 ```
 
 See [docs/dev.md](docs/dev.md) for the one-click IntelliJ setup, ports and schema changes.
+
+Connect an AI assistant to Prism with the [MCP server](docs/mcp.md).
 
 Design docs start at [plans/overview.md](plans/overview.md).

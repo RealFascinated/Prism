@@ -1,0 +1,50 @@
+# Prism MCP server
+
+Connect an AI assistant (Claude Code, Claude Desktop, or any MCP client) to Prism so it can read and build dashboards for you.
+
+## Create a token
+
+1. Open **Account > Access tokens**.
+2. Create a token: give it a name, pick its scopes, optionally restrict it to some projects and set an expiry.
+3. Copy the token (it starts with `prm_`). It is shown once.
+
+## Connect
+
+```sh
+claude mcp add --transport http prism https://<host>/api/mcp --header "Authorization: Bearer prm_..."
+```
+
+Any other client needs the URL `https://<host>/api/mcp` (streamable HTTP) and the header `Authorization: Bearer prm_...`.
+
+## Scopes
+
+| Scope | Allows |
+| --- | --- |
+| `dashboards:read` | List projects, events and properties, read dashboards and their history, preview panels, validate definitions, read the guide |
+| `dashboards:write` | Everything in `dashboards:read`, plus create, edit, duplicate and restore dashboards |
+
+A client only sees the tools its token can use.
+
+## What it can do
+
+- Find your projects, event names, properties and their values.
+- Read dashboards and their revisions.
+- Preview a panel to check that it returns data before saving it.
+- Create dashboards, add, change, move and remove panels and rows, change the time range, refresh and variables, rename, duplicate, and restore an earlier revision.
+- Try any change first with `dryRun`, which shows what would be saved without saving it.
+
+Deleting a whole dashboard is not possible through MCP. Do it in the app.
+
+The assistant also gets a guide to dashboards (tool `get_dashboard_guide`, resources `prism://guide/<topic>`), the dashboard schema (`prism://schema/dashboard`), and two prompts: `build_dashboard` and `review_dashboard`.
+
+## Project restriction
+
+A token can be limited to chosen projects. It cannot see or change any other project, even ones you belong to.
+
+## Permissions
+
+A token acts with your permissions. It can never do more than you can: you need the Editor or Admin role in a project to change its dashboards, and archived projects cannot be changed. The scopes and project restriction can only narrow what it may do.
+
+## Revoke a token
+
+Open **Account > Access tokens** and revoke it. It stops working at once. Revoke a token if it leaks, and give each client its own token. Changes made through a token appear in the dashboard's revision history, so you can restore an earlier version.
