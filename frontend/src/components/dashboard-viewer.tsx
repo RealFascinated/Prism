@@ -488,11 +488,6 @@ function Controls({
 					</>
 				)}
 			</PageToolbar>
-			{editable && !editing && (
-				<p className="text-sm text-muted-foreground md:hidden">
-					Open this dashboard on a larger screen to edit it.
-				</p>
-			)}
 			{saveError && (
 				<Alert variant="destructive" role="alert">
 					<AlertTitle>Could not save</AlertTitle>

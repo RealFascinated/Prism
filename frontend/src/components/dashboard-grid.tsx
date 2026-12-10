@@ -152,7 +152,7 @@ export function DashboardGrid({
 							<div
 								key={span.rowId}
 								aria-hidden
-								className="pointer-events-none relative"
+								className="dashboard-grid-guide pointer-events-none relative"
 								style={
 									{
 										"--area-wide": guideArea(span),

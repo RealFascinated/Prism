@@ -178,7 +178,10 @@
 	grid-auto-rows: 2rem;
 	grid-template-columns: minmax(0, 1fr);
 	gap: 1rem;
-	padding-inline: 1.25rem 0;
+}
+
+.dashboard-grid-guide {
+	display: none;
 }
 
 .dashboard-grid > * {
@@ -193,6 +196,9 @@
 	}
 	.dashboard-grid > * {
 		grid-area: var(--area-medium);
+	}
+	.dashboard-grid-guide {
+		display: block;
 	}
 }
 
