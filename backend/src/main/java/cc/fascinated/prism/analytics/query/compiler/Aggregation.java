@@ -54,6 +54,20 @@ public enum Aggregation implements WireNamed {
 		return rollupCapable;
 	}
 
+	/**
+	 * Whether the aggregation with this wire name is {@link #additive()}.
+	 *
+	 * @param wireName the aggregation name from a request or document; unknown names are not additive
+	 */
+	public static boolean isAdditive(String wireName) {
+		return COUNT.wireName.equals(wireName) || SUM.wireName.equals(wireName);
+	}
+
+	/** Whether per-bucket values add up to the value over the whole range, so a series can be summed. */
+	public boolean additive() {
+		return this == COUNT || this == SUM;
+	}
+
 	/** Whether an empty bucket is 0; otherwise it has no value (null). */
 	public boolean zeroFilled() {
 		return zeroFilled;

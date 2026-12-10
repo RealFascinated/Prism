@@ -57,8 +57,8 @@ public class QueryCompiler {
 	private static final Pattern METRIC_KEY = Pattern.compile("^[a-z][a-z0-9_]{0,31}$");
 	private static final int MAX_METRICS = 8;
 	private static final String COHORT_SIZE = "cohort_size";
-	private static final String BUCKET_EVENTS_COLUMN = "bucket_events";
-	private static final String GROUP_EVENTS_COLUMN = "group_events";
+	private static final String RANK_COLUMN = "rank_value";
+	private static final String TOTAL_GROUPS_COLUMN = "total_groups";
 	private static final String POINTS_COLUMN = "points";
 	private static final String ROLLUP_TIME_RANGE = "hour >= toDateTime({from:Int64}, 'UTC') AND hour < toDateTime({to:Int64}, 'UTC')";
 	private static final String TIME_RANGE = "timestamp >= toDateTime({from:Int64}, 'UTC') AND timestamp < toDateTime({to:Int64}, 'UTC')";
@@ -233,8 +233,10 @@ public class QueryCompiler {
 	}
 
 	/**
-	 * Resolves the range of a usage query to whole UTC days. Usage is stored per day, so a requested interval must be
-	 * {@code 1d} or {@code auto}; the same range and bucket limits as event queries apply.
+	 * Resolves the range of a usage query to the UTC days that start inside it, so a range of 30 days covers 30 days and
+	 * the previous period of the same length never shares a day with it. A range inside one day takes that day. Usage is
+	 * stored per day, so a requested interval must be {@code 1d} or {@code auto}; the same range and bucket limits as
+	 * event queries apply.
 	 */
 	private Window resolveUsageWindow(QueryRequest request) {
 		Instant from = parseInstant(request.from(), "from");
@@ -246,7 +248,18 @@ public class QueryCompiler {
 				throw invalid("interval must be 1d or longer for source usage");
 			}
 		}
-		return alignedWindow(from, to, QueryInterval.ONE_DAY);
+		long toSeconds = to.getEpochSecond() + (to.getNano() > 0 ? 1 : 0);
+		long fromEpoch = Math.ceilDiv(from.getEpochSecond(), USAGE_DAY_SECONDS) * USAGE_DAY_SECONDS;
+		long toEpoch = Math.ceilDiv(toSeconds, USAGE_DAY_SECONDS) * USAGE_DAY_SECONDS;
+		if (fromEpoch >= toEpoch) {
+			fromEpoch = Math.floorDiv(from.getEpochSecond(), USAGE_DAY_SECONDS) * USAGE_DAY_SECONDS;
+			toEpoch = fromEpoch + USAGE_DAY_SECONDS;
+		}
+		if ((toEpoch - fromEpoch) / USAGE_DAY_SECONDS > queryProperties.maxBuckets()) {
+			throw invalid("The query would return more than " + queryProperties.maxBuckets()
+				+ " points. Use a longer interval or a shorter time range");
+		}
+		return new Window(fromEpoch, toEpoch, QueryInterval.ONE_DAY);
 	}
 
 	private Map<String, String> innerRowSettings() {
@@ -564,7 +577,10 @@ public class QueryCompiler {
 
 	/**
 	 * Builds a time series query. The table is read once: one aggregation by bucket and group, which a grouped query
-	 * then ranks by its events per group (most frequent first, ties by group) and cuts to {@code maxGroups} groups.
+	 * then ranks by the plotted metric and cuts to {@code maxGroups} groups (ties by group). A group's rank is the sum
+	 * of its buckets for an {@link Aggregation#additive()} metric and its highest bucket otherwise, because the other
+	 * metrics (averages, uniques, percentiles) cannot be added up. The total number of groups is returned with every
+	 * row so the caller can tell the series were cut.
 	 *
 	 * @param fromRollup read {@code events_hourly} instead of {@code events}; the caller has checked
 	 *                   {@link #answerableFromRollup}
@@ -596,9 +612,6 @@ public class QueryCompiler {
 			}
 			select.add(metric(inner.aggregation(), inner.property(), null) + " AS " + INNER_METRIC_COLUMN);
 		}
-		if (grouped) {
-			select.add((fromRollup ? "sum(event_count)" : "count()") + " AS " + BUCKET_EVENTS_COLUMN);
-		}
 
 		List<String> groupColumns = new ArrayList<>(groupAliases);
 		groupColumns.addFirst(BUCKET_COLUMN);
@@ -608,17 +621,18 @@ public class QueryCompiler {
 			+ "\nWHERE " + String.join(" AND ", where) + "\nGROUP BY " + String.join(", ", stageGroupColumns);
 		if (inner != null) {
 			sql = "SELECT " + String.join(", ", groupColumns) + ", " + metric(aggregation, null, INNER_METRIC_COLUMN) + " AS "
-				+ METRIC_COLUMN + (grouped ? ", sum(" + BUCKET_EVENTS_COLUMN + ") AS " + BUCKET_EVENTS_COLUMN : "")
-				+ "\nFROM (\n" + sql + "\n)\nGROUP BY " + String.join(", ", groupColumns);
+				+ METRIC_COLUMN + "\nFROM (\n" + sql + "\n)\nGROUP BY " + String.join(", ", groupColumns);
 		}
 		if (!grouped) {
 			return sql + "\nORDER BY " + BUCKET_COLUMN;
 		}
 		String aliasList = String.join(", ", groupAliases);
-		return "SELECT " + aliasList + ", point.1 AS " + BUCKET_COLUMN + ", point.2 AS " + METRIC_COLUMN + "\nFROM (\n"
-			+ "SELECT " + aliasList + ", sum(" + BUCKET_EVENTS_COLUMN + ") AS " + GROUP_EVENTS_COLUMN + ", groupArray(("
-			+ BUCKET_COLUMN + ", " + METRIC_COLUMN + ")) AS " + POINTS_COLUMN + "\nFROM (\n" + sql + "\n)\nGROUP BY "
-			+ aliasList + "\nORDER BY " + GROUP_EVENTS_COLUMN + " DESC, " + aliasList + "\nLIMIT "
+		String rank = (aggregation.additive() && inner == null ? "sum(" : "max(") + METRIC_COLUMN + ")";
+		return "SELECT " + aliasList + ", point.1 AS " + BUCKET_COLUMN + ", point.2 AS " + METRIC_COLUMN + ", "
+			+ TOTAL_GROUPS_COLUMN + "\nFROM (\n"
+			+ "SELECT " + aliasList + ", " + rank + " AS " + RANK_COLUMN + ", groupArray((" + BUCKET_COLUMN + ", "
+			+ METRIC_COLUMN + ")) AS " + POINTS_COLUMN + ", count() OVER () AS " + TOTAL_GROUPS_COLUMN + "\nFROM (\n" + sql
+			+ "\n)\nGROUP BY " + aliasList + "\nORDER BY " + RANK_COLUMN + " DESC NULLS LAST, " + aliasList + "\nLIMIT "
 			+ queryProperties.maxGroups() + "\n)\nARRAY JOIN " + POINTS_COLUMN + " AS point\nORDER BY " + aliasList + ", "
 			+ BUCKET_COLUMN;
 	}

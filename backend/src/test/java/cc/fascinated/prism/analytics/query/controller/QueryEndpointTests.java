@@ -218,6 +218,46 @@ class QueryEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void groupedSeriesAreCutByThePlottedMetricAndTheCutIsReported() throws Exception {
+		List<String> events = new ArrayList<>();
+		for (int index = 0; index < 50; index++) {
+			events.add(event("bulk", H0.plusSeconds(60 + index), 1.0, "a1", "\"route\":\"r" + String.format("%02d", index) + "\""));
+		}
+		events.add(event("bulk", H0.plusSeconds(200), 1000.0, "a1", "\"route\":\"zz-big\""));
+		ingest(projectId, events.toArray(String[]::new));
+		String range = ",\"from\":\"" + H0 + "\",\"to\":\"" + H0.plus(1, ChronoUnit.HOURS) + "\",\"group_by\":[\"route\"]}";
+
+		JsonNode bySum = run("{\"event_name\":\"bulk\",\"aggregation\":\"sum\",\"interval\":\"1h\"" + range);
+		JsonNode byCount = run("{\"event_name\":\"bulk\",\"aggregation\":\"count\",\"interval\":\"1h\"" + range);
+
+		assertThat(bySum.get("series").size()).isEqualTo(50);
+		assertThat(bySum.get("truncated").asBoolean()).isTrue();
+		assertThat(bySum.get("total_rows").asLong()).isEqualTo(51);
+		assertThat(values(seriesOf(bySum, "route", "zz-big"))).containsExactly(1000.0);
+		assertThat(byCount.get("truncated").asBoolean()).isTrue();
+	}
+
+	@Test
+	void groupedSeriesThatFitAreNotTruncatedAndUngroupedOnesHaveNoFlag() throws Exception {
+		JsonNode grouped = run(query("count", "1h", ",\"group_by\":[\"region\"]"));
+		JsonNode ungrouped = run(query("count", "1h", ""));
+
+		assertThat(grouped.get("truncated").asBoolean()).isFalse();
+		assertThat(grouped.get("total_rows").asLong()).isEqualTo(3);
+		assertThat(ungrouped.has("truncated")).isFalse();
+	}
+
+	@Test
+	void aTableOverTheExactRangeIgnoresDataOutsideIt() throws Exception {
+		String body = "{\"event_name\":\"purchase\",\"metrics\":[{\"key\":\"total\",\"aggregation\":\"count\"}],\"from\":\""
+			+ H0.plusSeconds(1800) + "\",\"to\":\"" + H0.plusSeconds(4500) + "\"}";
+
+		JsonNode response = run(body);
+
+		assertThat(response.get("rows").get(0).get(0).asDouble()).isEqualTo(2.0);
+	}
+
+	@Test
 	void groupByWithNoMatchingEventsHasNoSeries() throws Exception {
 		JsonNode response = run("{\"event_name\":\"missing\",\"aggregation\":\"count\",\"interval\":\"1h\",\"from\":\"" + H0
 			+ "\",\"to\":\"" + H0.plus(2, ChronoUnit.HOURS) + "\",\"group_by\":[\"region\"]}");

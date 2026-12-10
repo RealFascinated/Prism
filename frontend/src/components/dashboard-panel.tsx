@@ -192,6 +192,7 @@ export const DashboardPanel = memo(function PanelCard({
 						panel={panel}
 						response={response}
 						previous={previous.data?.data}
+						rangeEndSeconds={result.data.rangeEndSeconds}
 						elapsedMs={result.data.durationMs}
 						updatedAt={result.dataUpdatedAt}
 						crosshairGroup={sharedCrosshair ? dashboardId : undefined}
@@ -211,6 +212,7 @@ type PanelBodyProps = {
 	panel: PanelDefinition
 	response: QueryResponse
 	previous: QueryResponse | undefined
+	rangeEndSeconds: number
 	elapsedMs: number
 	updatedAt: number
 	crosshairGroup: string | undefined
@@ -221,6 +223,7 @@ function PanelBody({
 	panel,
 	response,
 	previous,
+	rangeEndSeconds,
 	elapsedMs,
 	updatedAt,
 	crosshairGroup,
@@ -340,7 +343,7 @@ function PanelBody({
 					<StatBody
 						format={panelFormat(panel.display)}
 						thresholds={panel.display?.thresholds}
-						current={statValue(response, reduce)}
+						current={statValue(response, reduce, rangeEndSeconds)}
 						previous={
 							previous && showsComparison(reduce)
 								? statValue(previous, reduce)
@@ -367,7 +370,11 @@ function PanelBody({
 				/>
 			</div>
 			<PanelFooter
-				summary={`${series.length} series`}
+				summary={
+					response.truncated
+						? `Showing ${series.length} of ${response.total_rows} series, the highest first`
+						: `${series.length} series`
+				}
 				elapsedMs={elapsedMs}
 				updatedAt={updatedAt}
 			/>

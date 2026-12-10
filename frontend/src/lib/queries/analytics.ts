@@ -10,6 +10,21 @@ import type { components } from "@/api/schema"
 /** Query result data with the request round trip attached. */
 export type TimedResult<T> = { data: T; durationMs: number }
 
+/** A panel query result with the end of the requested range, epoch seconds. */
+export type PanelResult = TimedResult<
+	components["schemas"]["QueryResponse"]
+> & {
+	rangeEndSeconds: number
+}
+
+/**
+ * Whole seconds of a range bound. The API works in seconds, so a bound with milliseconds would make the
+ * current and the previous period share or miss a second.
+ */
+function wholeSecondsMs(time: number): number {
+	return Math.floor(time / 1000) * 1000
+}
+
 /** A table panel with a single aggregation runs as a table query with one value column. */
 function tableQueryOf(query: DataPanel["query"]): DataPanel["query"] {
 	if (query.metrics || !query.aggregation) {
@@ -26,6 +41,15 @@ function tableQueryOf(query: DataPanel["query"]): DataPanel["query"] {
 			},
 		],
 	}
+}
+
+/**
+ * A stat that adds up a count or sum asks for the whole range as one table row, so it covers exactly the
+ * requested range (a series rounds both ends out to whole buckets) and the change against the previous period
+ * compares two ranges that do not overlap.
+ */
+function summedStat(panel: DataPanel): boolean {
+	return panel.type === "stat" && panel.display?.reduce === "sum"
 }
 
 export type PanelQueryInput = {
@@ -55,7 +79,9 @@ export function panelQuery({
 }: PanelQueryInput) {
 	const substituted = substituteVariables(panel.query, variableValues)
 	const query =
-		panel.type === "table" ? tableQueryOf(substituted) : substituted
+		panel.type === "table" || summedStat(panel)
+			? tableQueryOf(substituted)
+			: substituted
 	return queryOptions({
 		queryKey: queryKeys.panel(
 			projectId,
@@ -68,27 +94,30 @@ export function panelQuery({
 		),
 		placeholderData: keepPreviousData,
 		refetchInterval: refetchIntervalMs,
-		queryFn: async (): Promise<
-			TimedResult<components["schemas"]["QueryResponse"]>
-		> => {
+		queryFn: async (): Promise<PanelResult> => {
 			const resolved = resolveTimeRange(timeRange, new Date())
 			if (!resolved) {
 				throw new Error("Invalid time range")
 			}
-			const { from, to } = resolved
-			const shift = previous ? to.getTime() - from.getTime() : 0
+			const fromMs = wholeSecondsMs(resolved.from.getTime())
+			const toMs = wholeSecondsMs(resolved.to.getTime())
+			const shift = previous ? toMs - fromMs : 0
 			const startedAt = performance.now()
 			const data = requireData(
 				await api.POST("/api/v1/projects/{projectId}/query", {
 					params: { path: { projectId } },
 					body: {
 						...query,
-						from: new Date(from.getTime() - shift).toISOString(),
-						to: new Date(to.getTime() - shift).toISOString(),
+						from: new Date(fromMs - shift).toISOString(),
+						to: new Date(toMs - shift).toISOString(),
 					},
 				})
 			)
-			return { data, durationMs: performance.now() - startedAt }
+			return {
+				data,
+				durationMs: performance.now() - startedAt,
+				rangeEndSeconds: (toMs - shift) / 1000,
+			}
 		},
 	})
 }

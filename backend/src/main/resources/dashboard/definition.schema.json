@@ -6,7 +6,7 @@
 	"additionalProperties": false,
 	"required": ["schema_version", "time", "panels"],
 	"properties": {
-		"schema_version": { "const": 8, "description": "Version of this document format." },
+		"schema_version": { "const": 9, "description": "Version of this document format." },
 		"time": {
 			"type": "object",
 			"description": "Default time range. Each end is relative to now (`now`, `now-24h`; units m, h, d, w) or an RFC 3339 date and time.",

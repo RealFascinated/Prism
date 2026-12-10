@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { formatChange, showsComparison, statValue } from "./stat"
+import {
+	formatChange,
+	showsComparison,
+	statReduceProblem,
+	statValue,
+} from "./stat"
 
 const response = (values: (number | null)[]) =>
 	({
@@ -37,6 +42,55 @@ describe("statValue", () => {
 
 	test("has no value without data", () => {
 		expect(statValue(response([null, null]), "sum")).toBeNull()
+	})
+})
+
+describe("statValue last", () => {
+	const hourly = (values: (number | null)[]) =>
+		({
+			from: "a",
+			to: "b",
+			elapsed_ms: 1,
+			timestamps: [0, 3600, 7200],
+			series: [{ group: {}, values }],
+		}) as never
+
+	test("skips the bucket that is still filling", () => {
+		expect(statValue(hourly([5, 8, 1]), "last", 7500)).toBe(8)
+	})
+
+	test("keeps the last bucket once the range ends on its boundary", () => {
+		expect(statValue(hourly([5, 8, 1]), "last", 10800)).toBe(1)
+	})
+
+	test("falls back to the filling bucket when nothing finished has a value", () => {
+		expect(statValue(hourly([null, null, 3]), "last", 7500)).toBe(3)
+	})
+
+	test("other reductions keep every bucket", () => {
+		expect(statValue(hourly([5, 8, 1]), "sum", 7500)).toBe(14)
+	})
+})
+
+describe("statReduceProblem", () => {
+	test("allows sum and avg only over count and sum", () => {
+		expect(statReduceProblem({ aggregation: "count" }, "sum")).toBeNull()
+		expect(statReduceProblem({ aggregation: "sum" }, "avg")).toBeNull()
+		expect(
+			statReduceProblem({ aggregation: "unique_actors" }, "sum")
+		).not.toBeNull()
+		expect(statReduceProblem({ aggregation: "p95" }, "avg")).not.toBeNull()
+		expect(
+			statReduceProblem({ aggregation: "sum", inner: {} }, "sum")
+		).not.toBeNull()
+	})
+
+	test("allows picking a bucket and the whole-range metrics form", () => {
+		expect(
+			statReduceProblem({ aggregation: "unique_actors" }, "last")
+		).toBeNull()
+		expect(statReduceProblem({ aggregation: "avg" }, "max")).toBeNull()
+		expect(statReduceProblem({ metrics: [] }, "sum")).toBeNull()
 	})
 })
 

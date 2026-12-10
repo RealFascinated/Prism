@@ -48,9 +48,8 @@ A complete dashboard for a game server. Names are examples: use the events and p
 			"title": "Ticks per second",
 			"type": "stat",
 			"grid": { "x": 18, "y": 1, "w": 6, "h": 4 },
-			"query": { "event_name": "server_status", "aggregation": "avg", "property": "tps", "interval": "auto" },
+			"query": { "event_name": "server_status", "metrics": [{ "key": "tps", "aggregation": "avg", "property": "tps" }] },
 			"display": {
-				"reduce": "avg",
 				"decimals": 1,
 				"thresholds": [{ "op": "lt", "value": 15, "color": "red" }, { "op": "lt", "value": 19, "color": "yellow" }, { "op": "gte", "value": 19, "color": "green" }]
 			}

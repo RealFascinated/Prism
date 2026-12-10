@@ -1,7 +1,7 @@
 {
 	"name": "Minecraft Server",
 	"definition": {
-		"schema_version": 8,
+		"schema_version": 9,
 		"time": {
 			"from": "now-24h",
 			"to": "now"
@@ -72,15 +72,19 @@
 				},
 				"query": {
 					"event_name": "tps",
-					"aggregation": "avg",
+					"metrics": [
+						{
+							"key": "value",
+							"aggregation": "avg"
+						}
+					],
 					"filters": [
 						{
 							"property": "server",
 							"op": "eq",
 							"value": "${server}"
 						}
-					],
-					"interval": "auto"
+					]
 				},
 				"display": {
 					"reduce": "avg",
@@ -115,15 +119,19 @@
 				},
 				"query": {
 					"event_name": "mspt",
-					"aggregation": "p95",
+					"metrics": [
+						{
+							"key": "value",
+							"aggregation": "p95"
+						}
+					],
 					"filters": [
 						{
 							"property": "server",
 							"op": "eq",
 							"value": "${server}"
 						}
-					],
-					"interval": "auto"
+					]
 				},
 				"display": {
 					"reduce": "avg",

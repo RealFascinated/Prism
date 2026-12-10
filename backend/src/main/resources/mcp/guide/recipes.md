@@ -137,7 +137,7 @@ Lookups: `list_event_properties` for the event that records the duration (a `num
 }
 ```
 
-At most {{max_groups}} routes are drawn (the most frequent). Filter to the routes you care about if there are more.
+At most {{max_groups}} routes are drawn (the ones with the highest value of the metric; the panel says when groups were left out). Filter to the routes you care about if there are more.
 
 ## A number with thresholds (stat)
 

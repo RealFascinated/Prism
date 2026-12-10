@@ -14,7 +14,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Component
 public class DashboardMigrator {
 
-	public static final int CURRENT_VERSION = 8;
+	public static final int CURRENT_VERSION = 9;
 
 	private final List<DashboardMigration> steps;
 

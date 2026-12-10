@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.dashboard.validation;
 
+import cc.fascinated.prism.analytics.query.compiler.Aggregation;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.validation.PropertyKeys;
 import cc.fascinated.prism.analytics.dashboard.canonical.DashboardCanonicaliser;
@@ -53,6 +54,7 @@ public class DashboardDefinitionValidator {
 	private static final String TABLE_TYPE = "table";
 	private static final String STAT_TYPE = "stat";
 	private static final String PIE_TYPE = "pie";
+	private static final Set<String> SUMMING_REDUCES = Set.of("sum", "avg");
 	private static final List<String> PIE_ONLY_OPTIONS = List.of("donut", "legend", "show_values", "max_slices");
 	private static final Pattern VARIABLE_REFERENCE = Pattern.compile("\\$\\{([A-Za-z_][A-Za-z0-9_]*)}");
 	private static final Duration PROBE_RANGE = Duration.ofMinutes(30);
@@ -247,6 +249,7 @@ public class DashboardDefinitionValidator {
 		JsonNode query = panel.path("query");
 		attempt(sink, () -> checkMetrics(query, type, prefix));
 		attempt(sink, () -> checkPie(query, type, prefix));
+		attempt(sink, () -> checkStatReduce(query, panel.path("display"), type, prefix));
 		attempt(sink, () -> {
 			try {
 				queryCompiler.compile(projectId, probeRequest(query, variableNames, prefix));
@@ -273,6 +276,28 @@ public class DashboardDefinitionValidator {
 		}
 		if (query.path("metrics").size() != 1 || !query.path("group_by").isEmpty()) {
 			throw invalid(prefix + ".query.metrics: a stat panel needs exactly one metric and no group_by");
+		}
+	}
+
+	/**
+	 * Rejects a stat panel whose {@code reduce} adds up or averages per-bucket values that cannot be added or averaged:
+	 * only {@code count} and {@code sum} buckets can, and not when a two-stage {@code inner} query makes them. Anything
+	 * else (unique counts, averages, percentiles, latest) gives a wrong number, so the stat has to use {@code metrics},
+	 * which reduces the whole range in one step. {@code first}, {@code last}, {@code min} and {@code max} pick one bucket
+	 * and are fine for every aggregation.
+	 */
+	private static void checkStatReduce(JsonNode query, JsonNode display, String type, String prefix) {
+		String reduce = display.path("reduce").asString("");
+		if (!STAT_TYPE.equals(type) || query.has("metrics") || !SUMMING_REDUCES.contains(reduce)) {
+			return;
+		}
+		String aggregation = query.path("aggregation").asString("");
+		if (query.has("inner")) {
+			throw invalid(prefix + ".display.reduce: " + reduce + " cannot be used with inner; use first, last, min or max");
+		}
+		if (!Aggregation.isAdditive(aggregation)) {
+			throw invalid(prefix + ".display.reduce: " + reduce + " only works with a count or sum aggregation. For "
+				+ aggregation + " over the whole range, use metrics (one metric, no interval) or reduce first, last, min or max");
 		}
 	}
 

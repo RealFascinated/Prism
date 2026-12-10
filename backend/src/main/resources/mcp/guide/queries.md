@@ -44,4 +44,4 @@ The time range can be at most {{max_time_range_days}} days and a query can produ
 
 ## Usage source
 
-`source: "usage"` reads Prism's own daily ingest counters instead of events. It needs `aggregation: "sum"`, `property` set to one of {{usage_properties}} and a `1d` or `auto` interval, and cannot use `event_name`, `filters`, `group_by`, `inner`, `cohort`, `order_by` or `limit`. It is for dashboards about ingest volume, not about the project's own events.
+`source: "usage"` reads Prism's own daily ingest counters instead of events. It needs `aggregation: "sum"`, `property` set to one of {{usage_properties}} and a `1d` or `auto` interval, and cannot use `event_name`, `filters`, `group_by`, `inner`, `cohort`, `order_by` or `limit`. Days that start inside the range count, so `now-30d` covers 30 days. It is for dashboards about ingest volume, not about the project's own events.

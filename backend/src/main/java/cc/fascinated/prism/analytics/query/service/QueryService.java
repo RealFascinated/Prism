@@ -84,6 +84,7 @@ public class QueryService {
 		Arrays.fill(emptyBucket, compiled.aggregation().zeroFilled() ? 0 : Double.NaN);
 
 		Map<List<String>, double[]> valuesByGroup = new LinkedHashMap<>();
+		long totalGroups = 0;
 		if (compiled.groupBy().isEmpty()) {
 			valuesByGroup.put(List.of(), emptyBucket.clone());
 		}
@@ -93,6 +94,9 @@ public class QueryService {
 				group.add(row.getString("group" + index));
 			}
 			double[] values = valuesByGroup.computeIfAbsent(group, (key) -> emptyBucket.clone());
+			if (!compiled.groupBy().isEmpty()) {
+				totalGroups = row.getLong("total_groups");
+			}
 			long bucketOffset = row.getLong("bucket") - compiled.fromEpoch();
 			int position = (int) (bucketOffset / step);
 			if (bucketOffset < 0 || position >= values.length) {
@@ -114,8 +118,10 @@ public class QueryService {
 			}
 			series.add(new QuerySeries(group, values));
 		}
+		boolean grouped = !compiled.groupBy().isEmpty();
 		return new QueryResponse(Instant.ofEpochSecond(compiled.fromEpoch()), Instant.ofEpochSecond(compiled.toEpoch()),
-			elapsedMs, compiled.interval().wireName(), timestamps, series, null, null, null, null);
+			elapsedMs, compiled.interval().wireName(), timestamps, series, null, null, grouped ? totalGroups : null,
+			grouped ? totalGroups > series.size() : null);
 	}
 
 	private static QueryResponse tableResponse(CompiledQuery compiled, List<QueryRow> rows, long elapsedMs) {

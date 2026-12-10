@@ -1120,10 +1120,10 @@ export interface components {
             rows?: unknown[][];
             /**
              * Format: int64
-             * @description Table only: rows before `limit`.
+             * @description Table: rows before `limit`. Grouped time series: number of groups before the cap.
              */
             total_rows?: number;
-            /** @description Table only: whether `limit` cut rows off. */
+            /** @description Table: whether `limit` cut rows off. Grouped time series: whether groups were left out. */
             truncated?: boolean;
         };
         QuerySeries: {

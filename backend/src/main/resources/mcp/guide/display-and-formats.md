@@ -24,7 +24,7 @@ A stat panel colours its value; a table colours cells of the column.
 
 ## Stat
 
-`display.reduce` is how a series becomes the one number: {{reduce_options}}. Default `last`. Only stat panels have it.
+`display.reduce` is how a series becomes the one number: {{reduce_options}}. Default `last`, the latest finished bucket. `sum` and `avg` need a `count` or `sum` aggregation (`avg` is the average per bucket, so it depends on the interval); for unique counts, averages and percentiles over the range use `metrics` instead. Only stat panels have it.
 
 ## Axes
 

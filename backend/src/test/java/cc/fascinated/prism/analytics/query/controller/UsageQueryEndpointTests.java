@@ -6,6 +6,7 @@ import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -119,13 +120,34 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void theRangeIsRoundedOutwardToWholeDays() throws Exception {
+	void onlyDaysThatStartInsideTheRangeCount() throws Exception {
 		Reply reply = owner.client().post("/api/v1/projects/" + projectId + "/query",
 			body("\"aggregation\":\"sum\",\"property\":\"events\"", instant(DAY.plusDays(1), 5),
 				instant(DAY.plusDays(3), 3)));
 
-		assertThat(reply.body().get("timestamps").size()).isEqualTo(3);
-		assertThat(values(reply.body().get("series").get(0))).isEqualTo("[100.0,0.0,50.0]");
+		assertThat(reply.body().get("timestamps").size()).isEqualTo(2);
+		assertThat(reply.body().get("timestamps").get(0).asLong())
+			.isEqualTo(DAY.plusDays(2).atStartOfDay().toEpochSecond(ZoneOffset.UTC));
+		assertThat(values(reply.body().get("series").get(0))).isEqualTo("[0.0,50.0]");
+	}
+
+	@Test
+	void aRangeOfThirtyDaysCoversThirtyDaysAndThePreviousPeriodSharesNoDay() throws Exception {
+		long hour = 3600;
+		long now = LocalDate.now(ZoneOffset.UTC).atStartOfDay().toEpochSecond(ZoneOffset.UTC) + 14 * hour;
+		String to = Instant.ofEpochSecond(now).toString();
+		String from = Instant.ofEpochSecond(now - 30 * 86_400).toString();
+		String previousFrom = Instant.ofEpochSecond(now - 60 * 86_400).toString();
+
+		Reply current = owner.client().post("/api/v1/projects/" + projectId + "/query",
+			body("\"aggregation\":\"sum\",\"property\":\"events\"", from, to));
+		Reply previous = owner.client().post("/api/v1/projects/" + projectId + "/query",
+			body("\"aggregation\":\"sum\",\"property\":\"events\"", previousFrom, from));
+
+		assertThat(current.body().get("timestamps").size()).isEqualTo(30);
+		assertThat(previous.body().get("timestamps").size()).isEqualTo(30);
+		long lastPrevious = previous.body().get("timestamps").get(29).asLong();
+		assertThat(current.body().get("timestamps").get(0).asLong()).isEqualTo(lastPrevious + 86_400);
 	}
 
 	@Test

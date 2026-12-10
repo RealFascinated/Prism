@@ -16,11 +16,11 @@ import java.util.List;
  * @param elapsedMs   how long the database took to answer
  * @param interval    time series only: the bucket width used, which is never {@code auto}
  * @param timestamps  time series only: start of every bucket, epoch seconds
- * @param series      time series only: one series without group by, otherwise one per group (the most frequent groups when there are more than the limit)
+ * @param series      time series only: one series without group by, otherwise one per group (the groups with the highest values of the metric when there are more than the limit)
  * @param columns     table only: the group columns, in {@code group_by} order, then the metrics, in request order
  * @param rows        table only: one array per row, with one entry per column in the same order
- * @param totalRows   table only: how many rows there were before {@code limit}
- * @param truncated   table only: whether {@code limit} cut rows off
+ * @param totalRows   table: how many rows there were before {@code limit}; grouped time series: how many groups there were
+ * @param truncated   table: whether {@code limit} cut rows off; grouped time series: whether groups were left out
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record QueryResponse(
@@ -32,6 +32,6 @@ public record QueryResponse(
 	@JsonProperty("series") @Schema(description = "Time series only.") List<QuerySeries> series,
 	@JsonProperty("columns") @Schema(description = "Table only: the group columns, then the metrics.") List<QueryColumn> columns,
 	@JsonProperty("rows") @Schema(description = "Table only: one array per row, one entry per column. Group entries are strings, metric entries are numbers or null.") List<List<Object>> rows,
-	@JsonProperty("total_rows") @Schema(description = "Table only: rows before `limit`.") Long totalRows,
-	@JsonProperty("truncated") @Schema(description = "Table only: whether `limit` cut rows off.") Boolean truncated) {
+	@JsonProperty("total_rows") @Schema(description = "Table: rows before `limit`. Grouped time series: number of groups before the cap.") Long totalRows,
+	@JsonProperty("truncated") @Schema(description = "Table: whether `limit` cut rows off. Grouped time series: whether groups were left out.") Boolean truncated) {
 }
