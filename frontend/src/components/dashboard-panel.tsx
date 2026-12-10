@@ -42,6 +42,7 @@ import {
 	formatChange,
 	showsComparison,
 	statValue,
+	undercountsWhileFilling,
 } from "@/lib/stat"
 import { toTableData } from "@/lib/table-data"
 import type { TimeRange } from "@/lib/time-range"
@@ -347,7 +348,13 @@ function PanelBody({
 					<StatBody
 						format={panelFormat(panel.display)}
 						thresholds={panel.display?.thresholds}
-						current={statValue(response, reduce, rangeEndSeconds)}
+						current={statValue(
+							response,
+							reduce,
+							undercountsWhileFilling(panel.query)
+								? rangeEndSeconds
+								: undefined
+						)}
 						previous={
 							previous && showsComparison(reduce)
 								? statValue(previous, reduce)

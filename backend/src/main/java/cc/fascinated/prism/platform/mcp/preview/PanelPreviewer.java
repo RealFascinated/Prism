@@ -102,7 +102,7 @@ public class PanelPreviewer {
 		QueryResponse response = queryService.query(userId, projectId,
 			jsonMapper.treeToValue(query, QueryRequest.class));
 		String aggregation = firstAggregation(query);
-		Double value = !stat ? null : response.columns() != null ? firstCell(response) : statValue(response, reduce, to);
+		Double value = !stat ? null : response.columns() != null ? firstCell(response) : statValue(response, reduce, undercountsWhileFilling(query) ? to : null);
 		boolean empty = stat ? isEmptyValue(value, aggregation)
 			: response.columns() != null ? response.rows().isEmpty() : noPoints(response, aggregation);
 		List<String> emptyHints = empty ? hints.forEmptyResult(userId, projectId, query, from, to) : null;
@@ -138,12 +138,14 @@ public class PanelPreviewer {
 
 	/**
 	 * The number a stat shows from a time series: the values of every series reduced as {@code reduce} says. A
-	 * {@code last} value skips the bucket that is still filling, as the viewer does.
+	 * {@code last} value skips the bucket that is still filling when {@code requestedTo} is given, as the viewer does.
+	 *
+	 * @param requestedTo the requested end of the range, or null to use the newest bucket
 	 */
 	static Double statValue(QueryResponse response, String reduce, Instant requestedTo) {
 		List<Long> timestamps = response.timestamps() == null ? List.of() : response.timestamps();
 		int usable = timestamps.size();
-		if ("last".equals(reduce) && usable >= 2) {
+		if ("last".equals(reduce) && requestedTo != null && usable >= 2) {
 			long step = timestamps.get(1) - timestamps.get(0);
 			if (timestamps.get(usable - 1) + step > requestedTo.getEpochSecond()) {
 				usable -= 1;
@@ -164,6 +166,16 @@ public class PanelPreviewer {
 			case "max" -> present.stream().mapToDouble(Double::doubleValue).max().orElse(0);
 			default -> present.getLast();
 		};
+	}
+
+	/**
+	 * Whether the bucket that is still filling holds an incomplete value: only a count, sum or unique count over raw
+	 * events does. Latest, min, max, averages, percentiles and any {@code inner} query are valid in a partial bucket.
+	 */
+	static boolean undercountsWhileFilling(JsonNode query) {
+		String aggregation = query.path("aggregation").asString("");
+		return !query.has("inner")
+			&& ("count".equals(aggregation) || "sum".equals(aggregation) || aggregation.startsWith("unique"));
 	}
 
 	private static List<Double> presentValues(QueryResponse response, int usable) {

@@ -29,6 +29,22 @@ export function statReduceProblem(
 }
 
 /**
+ * Whether the bucket that is still filling holds an incomplete value for this query: only counts, sums and unique
+ * counts over raw events add up events that have not all arrived. Latest, min, max, averages, percentiles and any
+ * `inner` query are valid in a partial bucket.
+ */
+export function undercountsWhileFilling(query: {
+	aggregation?: string
+	inner?: unknown
+}): boolean {
+	if (query.inner !== undefined) {
+		return false
+	}
+	const aggregation = query.aggregation ?? ""
+	return additiveAggregations.includes(aggregation) || aggregation.startsWith("unique")
+}
+
+/**
  * Drops the bucket that is still filling (it ends after the requested range does) when an earlier bucket exists,
  * so a "last" value is never a partial bucket. A panel whose only buckets are unfinished keeps them.
  */
@@ -51,7 +67,8 @@ function finishedValues(
 /**
  * The single number a stat panel shows: the series values reduced as the panel's `reduce`
  * says, or the one cell of a table response (a figure over the whole range). `last` skips the
- * bucket that is still filling when `rangeEndSeconds` (the requested end) falls inside it.
+ * bucket that is still filling when `rangeEndSeconds` (the requested end) falls inside it; pass it only for
+ * queries where `undercountsWhileFilling` is true.
  */
 export function statValue(
 	response: QueryResponse,

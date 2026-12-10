@@ -4,6 +4,7 @@ import {
 	showsComparison,
 	statReduceProblem,
 	statValue,
+	undercountsWhileFilling,
 } from "./stat"
 
 const response = (values: (number | null)[]) =>
@@ -69,6 +70,45 @@ describe("statValue last", () => {
 
 	test("other reductions keep every bucket", () => {
 		expect(statValue(hourly([5, 8, 1]), "sum", 7500)).toBe(14)
+	})
+})
+
+describe("undercountsWhileFilling", () => {
+	test("is true only for additive queries over raw events", () => {
+		expect(undercountsWhileFilling({ aggregation: "count" })).toBe(true)
+		expect(undercountsWhileFilling({ aggregation: "sum" })).toBe(true)
+		expect(undercountsWhileFilling({ aggregation: "unique_actors" })).toBe(true)
+		expect(undercountsWhileFilling({ aggregation: "latest" })).toBe(false)
+		expect(undercountsWhileFilling({ aggregation: "p95" })).toBe(false)
+		expect(
+			undercountsWhileFilling({ aggregation: "sum", inner: { aggregation: "latest" } })
+		).toBe(false)
+	})
+})
+
+describe("statValue last in a filling bucket", () => {
+	const hourly = (values: (number | null)[]) =>
+		({
+			from: "a",
+			to: "b",
+			elapsed_ms: 1,
+			timestamps: [0, 3600, 7200],
+			series: [{ group: {}, values }],
+		}) as never
+	const rangeEnd = (query: Parameters<typeof undercountsWhileFilling>[0]) =>
+		undercountsWhileFilling(query) ? 7500 : undefined
+
+	test("sum with an inner latest returns the filling bucket", () => {
+		const query = { aggregation: "sum", inner: { aggregation: "latest" } }
+		expect(statValue(hourly([0, 0, 86]), "last", rangeEnd(query))).toBe(86)
+	})
+
+	test("a plain count still skips the filling bucket", () => {
+		expect(statValue(hourly([5, 8, 1]), "last", rangeEnd({ aggregation: "count" }))).toBe(8)
+	})
+
+	test("latest uses the newest bucket", () => {
+		expect(statValue(hourly([5, 8, 1]), "last", rangeEnd({ aggregation: "latest" }))).toBe(1)
 	})
 })
 
