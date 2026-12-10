@@ -38,32 +38,76 @@ describe("parseDashboardDefinition", () => {
 		expect(() => parseDashboardDefinition(raw)).toThrow(ApiError)
 	})
 
-	test("defaults a row without collapsed to expanded so a toggle collapses it", () => {
-		const raw = {
-			schema_version: starterDefinition.schema_version,
-			time: { from: "now-24h", to: "now" },
-			panels: [
-				{
-					id: "overview",
-					type: "row",
-					title: "Server",
-					grid: { x: 0, y: 0, w: 24, h: 1 },
+	// The shape the backend stores for a minimal create_dashboard call: every schema default filled in.
+	const storedShape = () => ({
+		schema_version: starterDefinition.schema_version,
+		time: { from: "now-24h", to: "now" },
+		refresh: "off",
+		shared_crosshair: false,
+		panels: [
+			{
+				id: "overview",
+				type: "row",
+				title: "Server",
+				collapsed: false,
+				grid: { x: 0, y: 0, w: 24, h: 1 },
+			},
+			{
+				id: "players_now",
+				type: "stat",
+				title: "Players online",
+				grid: { x: 0, y: 1, w: 6, h: 4 },
+				query: {
+					event_name: "server_players_online",
+					aggregation: "latest",
+					source: "events",
 				},
-				{
-					id: "players_now",
-					type: "stat",
-					title: "Players online",
-					grid: { x: 0, y: 1, w: 6, h: 4 },
-					query: { event_name: "server_players_online", aggregation: "latest" },
+				display: { format: "number", reduce: "last" },
+			},
+			{
+				id: "top",
+				type: "table",
+				title: "Top",
+				grid: { x: 6, y: 1, w: 12, h: 8 },
+				query: {
+					group_by: ["country"],
+					metrics: [{ key: "orders", aggregation: "count" }],
+					source: "events",
+					order_by: { by: "orders", direction: "desc" },
 				},
-			],
-		}
-		const { panels } = parseDashboardDefinition(raw)
+				display: { format: "number" },
+			},
+		],
+	})
+
+	test("parses the stored canonical shape and a row can be toggled", () => {
+		const { panels } = parseDashboardDefinition(storedShape())
 		expect(panels[0]).toMatchObject({ collapsed: false })
 		expect(effectiveCollapsedRows(panels, new Set())).toEqual(new Set())
 		expect(effectiveCollapsedRows(panels, new Set(["overview"]))).toEqual(
 			new Set(["overview"])
 		)
+	})
+
+	test("rejects a row without collapsed instead of defaulting it", () => {
+		const raw = storedShape()
+		delete (raw.panels[0] as Record<string, unknown>).collapsed
+		expect(() => parseDashboardDefinition(raw)).toThrow(ApiError)
+	})
+
+	test("rejects a data panel without a query", () => {
+		const raw = storedShape()
+		delete (raw.panels[1] as Record<string, unknown>).query
+		expect(() => parseDashboardDefinition(raw)).toThrow(ApiError)
+	})
+
+	test("rejects a definition without the document defaults", () => {
+		const withoutRefresh = storedShape() as Record<string, unknown>
+		delete withoutRefresh.refresh
+		expect(() => parseDashboardDefinition(withoutRefresh)).toThrow(ApiError)
+		const withoutCrosshair = storedShape() as Record<string, unknown>
+		delete withoutCrosshair.shared_crosshair
+		expect(() => parseDashboardDefinition(withoutCrosshair)).toThrow(ApiError)
 	})
 
 	test("rejects a panel of an unknown type", () => {

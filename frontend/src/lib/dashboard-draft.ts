@@ -82,8 +82,8 @@ export function contentOf(
 	return {
 		name,
 		time: definition.time,
-		refresh: definition.refresh ?? "off",
-		sharedCrosshair: definition.shared_crosshair ?? false,
+		refresh: definition.refresh,
+		sharedCrosshair: definition.shared_crosshair,
 		variables: definition.variables ?? [],
 		panels: definition.panels,
 	}

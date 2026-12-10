@@ -22,19 +22,24 @@ const panelBase = {
 }
 
 const panel = z.discriminatedUnion("type", [
-	z.looseObject({ ...panelBase, type: z.enum(panelTypes) }),
+	z.looseObject({
+		...panelBase,
+		type: z.enum(panelTypes),
+		query: z.looseObject({ source: z.enum(["events", "usage"]) }),
+		display: z.looseObject({ format: z.string() }),
+	}),
 	z.looseObject({
 		...panelBase,
 		type: z.literal("row"),
-		collapsed: z.boolean().default(false),
+		collapsed: z.boolean(),
 	}),
 ])
 
 const definitionShape = z.looseObject({
 	schema_version: z.literal(DASHBOARD_SCHEMA_VERSION),
 	time: z.object({ from: timePoint, to: timePoint }),
-	refresh: z.string().optional(),
-	shared_crosshair: z.boolean().optional(),
+	refresh: z.string(),
+	shared_crosshair: z.boolean(),
 	variables: z
 		.array(z.looseObject({ name: z.string().min(1), property: z.string() }))
 		.optional(),
@@ -44,11 +49,11 @@ const definitionShape = z.looseObject({
 const parsed = new WeakMap<object, DashboardDefinition>()
 
 /**
- * Checks the required shape of a stored dashboard definition (schema version,
- * time range, panels with an id, type and grid) once; the result is cached per
- * object so repeated renders cost nothing. Deeper fields are validated by the API on save.
- * A row without `collapsed` gets the schema default `false`: stored definitions may omit
- * it, and the row logic compares it as a boolean.
+ * Checks the shape of a stored dashboard definition once; the result is cached per
+ * object so repeated renders cost nothing. The API stores every definition with all schema
+ * defaults filled in, so nothing is defaulted here: a document that is missing one (a row
+ * without `collapsed`, a data panel without `query`) is rejected. Deeper fields are
+ * validated by the API on save.
  *
  * @throws ApiError when the definition is unreadable, so the route error page shows the reason
  */
