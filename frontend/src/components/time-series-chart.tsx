@@ -191,6 +191,7 @@ function buildOption(
 				type,
 				stack: stacked ? "total" : undefined,
 				showSymbol: type === "line",
+				connectNulls: type === "line",
 				symbol: "circle",
 				symbolSize: 6,
 				lineStyle: { width: 2, color: rgba(color) },

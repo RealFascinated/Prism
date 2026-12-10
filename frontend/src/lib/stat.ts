@@ -93,45 +93,6 @@ export function statValue(
 	}
 }
 
-const zeroFilledAggregations = ["count", "sum", "unique_actors", "unique"]
-
-/**
- * When the value of a "last" stat is old: the start (epoch seconds) of the bucket it came from, or null when it is
- * recent enough. A gauge such as `latest` has no value in a bucket without events, so "last" can be hours old; a
- * count reads 0 there and is never stale. The value is old when more than one whole bucket separates its bucket
- * from the end of the range.
- */
-export function staleStatSince(
-	response: QueryResponse,
-	reduce: StatReduction,
-	aggregation: string | undefined,
-	rangeEndSeconds: number | undefined
-): number | null {
-	const timestamps = response.timestamps ?? []
-	if (
-		reduce !== "last" ||
-		rangeEndSeconds === undefined ||
-		timestamps.length < 2 ||
-		zeroFilledAggregations.includes(aggregation ?? "")
-	) {
-		return null
-	}
-	const step = timestamps[1] - timestamps[0]
-	let lastIndex = -1
-	for (const entry of response.series ?? []) {
-		entry.values.forEach((value, index) => {
-			if (typeof value === "number" && index > lastIndex) {
-				lastIndex = index
-			}
-		})
-	}
-	if (lastIndex < 0) {
-		return null
-	}
-	const bucketStart = timestamps[lastIndex]
-	return rangeEndSeconds - (bucketStart + step) > step ? bucketStart : null
-}
-
 /** Whether a stat panel compares against the previous period; a "last" (now) value has nothing to compare. */
 export function showsComparison(reduce: StatReduction): boolean {
 	return reduce !== "last"

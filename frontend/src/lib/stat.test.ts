@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test"
 import {
 	formatChange,
 	showsComparison,
-	staleStatSince,
 	statReduceProblem,
 	statValue,
 } from "./stat"
@@ -119,52 +118,5 @@ describe("showsComparison", () => {
 		for (const reduce of ["first", "sum", "avg", "min", "max"] as const) {
 			expect(showsComparison(reduce)).toBe(true)
 		}
-	})
-})
-
-describe("staleStatSince", () => {
-	const gauge = (values: (number | null)[]) =>
-		({
-			from: "a",
-			to: "b",
-			elapsed_ms: 1,
-			timestamps: [0, 3600, 7200, 10800, 14400],
-			series: [{ group: {}, values }],
-		}) as never
-
-	test("flags a last value from an old bucket of a gauge", () => {
-		expect(
-			staleStatSince(
-				gauge([5, null, null, null, null]),
-				"last",
-				"latest",
-				18000
-			)
-		).toBe(0)
-	})
-
-	test("a recent value, a count or another reduce is never stale", () => {
-		expect(
-			staleStatSince(
-				gauge([null, null, null, 5, null]),
-				"last",
-				"latest",
-				18000
-			)
-		).toBeNull()
-		expect(
-			staleStatSince(gauge([5, null, null, null, null]), "last", "count", 18000)
-		).toBeNull()
-		expect(
-			staleStatSince(gauge([5, null, null, null, null]), "max", "latest", 18000)
-		).toBeNull()
-		expect(
-			staleStatSince(
-				gauge([null, null, null, null, null]),
-				"last",
-				"latest",
-				18000
-			)
-		).toBeNull()
 	})
 })

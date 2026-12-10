@@ -41,7 +41,6 @@ import { toPieData } from "@/lib/pie-data"
 import {
 	formatChange,
 	showsComparison,
-	staleStatSince,
 	statValue,
 } from "@/lib/stat"
 import { toTableData } from "@/lib/table-data"
@@ -342,12 +341,6 @@ function PanelBody({
 		)
 	}
 	if (panel.type === "stat") {
-		const staleSince = staleStatSince(
-			response,
-			reduce,
-			aggregation,
-			rangeEndSeconds
-		)
 		return (
 			<>
 				<div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -363,11 +356,6 @@ function PanelBody({
 					/>
 				</div>
 				<PanelFooter
-					summary={
-						staleSince === null
-							? undefined
-							: `Last value from ${new Date(staleSince * 1000).toLocaleString(locale)}`
-					}
 					elapsedMs={elapsedMs}
 					updatedAt={updatedAt}
 				/>
