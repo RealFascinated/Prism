@@ -13,6 +13,11 @@ import type { PieLegend, PieValueLabel } from "@/lib/dashboards"
 import type { ValueFormat } from "@/lib/display"
 import { formatValue } from "@/lib/formats"
 import type { PieSlice } from "@/lib/pie-data"
+import {
+	type PieLegendPlacement,
+	pieLegendPlacement,
+	pieSliceLabel,
+} from "@/lib/pie-layout"
 
 type PieChartProps = {
 	slices: PieSlice[]
@@ -31,12 +36,9 @@ type PieParam = {
 	color?: string
 }
 
-/** Below this container height a top legend is dropped so the ring is never squashed. */
-const legendMinHeight = 160
-
 function buildOption(
-	{ slices, donut, legend, showValues, format, locale }: PieChartProps,
-	showLegend: boolean
+	{ slices, donut, showValues, format, locale }: PieChartProps,
+	placement: PieLegendPlacement
 ): EChartsCoreOption {
 	const foreground = rgba(readToken("--foreground"))
 	const muted = rgba(readToken("--muted-foreground"))
@@ -46,7 +48,8 @@ function buildOption(
 	const formatAmount = (value: number) =>
 		formatValue(value, format?.id ?? "number", format?.decimals, locale)
 	const formatPercent = (percent: number) => `${percent.toFixed(1)}%`
-	const legendOnRight = showLegend && legend === "right"
+	const showLegend = placement !== "none"
+	const legendOnRight = placement === "right"
 	const legendOption = buildLegendOption(showLegend)
 
 	return {
@@ -91,23 +94,19 @@ function buildOption(
 				],
 				minAngle: 3,
 				itemStyle: { borderColor: card, borderWidth: 2, borderRadius: 4 },
-				label: showValues
-					? {
-							show: true,
-							color: muted,
-							formatter: (param: PieParam) => {
-								const amount = formatAmount(param.value ?? 0)
-								const percent = formatPercent(param.percent ?? 0)
-								if (showValues === "value") {
-									return amount
-								}
-								return showValues === "percent"
-									? percent
-									: `${amount} (${percent})`
-							},
-						}
-					: { show: false },
-				labelLine: { show: !!showValues, lineStyle: { color: rgba(border) } },
+				label: {
+					show: showValues !== undefined || !showLegend,
+					color: muted,
+					formatter: (param: PieParam) =>
+						pieSliceLabel(showValues, showLegend, {
+							name: param.name ?? "",
+							amount: formatAmount(param.value ?? 0),
+							percent: formatPercent(param.percent ?? 0),
+						}) ?? "",
+				},
+				labelLine: {
+					show: showValues !== undefined || !showLegend, lineStyle: { color: rgba(border) },
+				},
 				emphasis: { scaleSize: 4 },
 				data: slices.map((slice) => ({ name: slice.name, value: slice.value })),
 			},
@@ -117,16 +116,13 @@ function buildOption(
 
 /** ECharts is loaded in the browser only, so server rendering outputs just the empty container. */
 export function PieChart(props: PieChartProps) {
-	const { className, slices, legend } = props
+	const { className, legend } = props
 	const containerRef = useRef<HTMLDivElement>(null)
 	const chartRef = useRef<ECharts | null>(null)
 	const [ready, setReady] = useState(false)
 	const [themeVersion, setThemeVersion] = useState(0)
 	const [height, setHeight] = useState(Number.POSITIVE_INFINITY)
-	const showLegend =
-		legend !== "hidden" &&
-		slices.length > 1 &&
-		(legend === "right" || height >= legendMinHeight)
+	const placement = pieLegendPlacement(legend, height)
 
 	useEffect(() => {
 		const container = containerRef.current
@@ -184,7 +180,7 @@ export function PieChart(props: PieChartProps) {
 		if (!ready || !chartRef.current) {
 			return
 		}
-		chartRef.current.setOption(buildOption(props, showLegend), {
+		chartRef.current.setOption(buildOption(props, placement), {
 			notMerge: true,
 		})
 	}, [
@@ -197,7 +193,7 @@ export function PieChart(props: PieChartProps) {
 		props.format?.id,
 		props.format?.decimals,
 		props.locale,
-		showLegend,
+		placement,
 	])
 
 	return (
