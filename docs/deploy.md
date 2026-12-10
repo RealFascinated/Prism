@@ -31,6 +31,7 @@ Set these in Coolify's Environment Variables tab for the API service. The app do
 | `CLICKHOUSE_USER` | yes | ClickHouse user | |
 | `CLICKHOUSE_PASSWORD` | yes | ClickHouse password | |
 | `CLICKHOUSE_DATABASE` | yes | ClickHouse database; created on startup if missing (the user needs `CREATE DATABASE`) | `prism` |
+| `CLICKHOUSE_STORAGE_POLICY` | no | Storage policy from the ClickHouse server config for the events table; empty keeps local disk only. See [clickhouse-storage.md](clickhouse-storage.md) | `prism_tiered` |
 | `DRAGONFLY_HOST` | yes | Dragonfly (Redis protocol) host | |
 | `DRAGONFLY_PORT` | yes | Dragonfly port | `6379` |
 | `DRAGONFLY_PASSWORD` | yes | Dragonfly password | |

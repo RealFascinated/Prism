@@ -23,4 +23,6 @@ See [docs/dev.md](docs/dev.md) for the one-click IntelliJ setup, ports and schem
 
 Connect an AI assistant to Prism with the [MCP server](docs/mcp.md).
 
+Move old events to S3 with [tiered ClickHouse storage](docs/clickhouse-storage.md).
+
 Design docs start at [plans/overview.md](plans/overview.md).
