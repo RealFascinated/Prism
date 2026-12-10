@@ -13,9 +13,9 @@ import type { LegendPosition, PieValueLabel } from "@/lib/dashboards"
 import type { ValueFormat } from "@/lib/display"
 import {
 	claimTooltip,
+	isTooltipSuppressed,
 	registerTooltipChart,
 } from "@/lib/chart-tooltip-registry"
-import { attachTouchTooltip, isCoarsePointer } from "@/lib/touch-tooltip"
 import { formatValue } from "@/lib/formats"
 import type { PieSlice } from "@/lib/pie-data"
 import {
@@ -70,13 +70,15 @@ function buildOption(
 		animation: false,
 		tooltip: {
 			trigger: "item",
-			triggerOn: isCoarsePointer() ? "none" : "mousemove|click",
 			confine: true,
 			padding: 0,
 			backgroundColor: "transparent",
 			borderWidth: 0,
 			extraCssText: "box-shadow: none;",
 			formatter: (param: PieParam) => {
+				if (isTooltipSuppressed()) {
+					return ""
+				}
 				claimTooltip(chart)
 				return (
 					`<div style="min-width:140px;border:1px solid ${rgba(border)};border-radius:var(--radius-md);background:${card};color:${foreground};padding:8px 10px;font-size:12px;line-height:1.4;box-shadow:0 4px 12px rgba(0,0,0,0.12)">` +
@@ -140,7 +142,6 @@ export function PieChart(props: PieChartProps) {
 		const abortController = new AbortController()
 		let resizeObserver: ResizeObserver | undefined
 		let unregisterTooltip: (() => void) | undefined
-		let detachTouch: (() => void) | undefined
 
 		void (async () => {
 			const [core, charts, components, renderers] = await Promise.all([
@@ -161,9 +162,6 @@ export function PieChart(props: PieChartProps) {
 			chartRef.current = core.init(container)
 			bindLegendStrikethrough(chartRef.current)
 			unregisterTooltip = registerTooltipChart(chartRef.current)
-			if (isCoarsePointer()) {
-				detachTouch = attachTouchTooltip(container, chartRef.current)
-			}
 			resizeObserver = new ResizeObserver(() => {
 				chartRef.current?.resize()
 				setHeight(container.clientHeight)
@@ -185,7 +183,6 @@ export function PieChart(props: PieChartProps) {
 			abortController.abort()
 			resizeObserver?.disconnect()
 			unregisterTooltip?.()
-			detachTouch?.()
 			themeObserver.disconnect()
 			chartRef.current?.dispose()
 			chartRef.current = null

@@ -1,23 +1,88 @@
-import { hasScrollSettled } from "@/lib/touch-gesture"
+import {
+	classifyTouchMove,
+	hasScrollSettled,
+	type TouchGesture,
+} from "@/lib/touch-gesture"
 
 type TooltipChart = {
 	group: string
 	getDom: () => HTMLElement
-	dispatchAction: (payload: { type: "hideTip" }) => void
+	dispatchAction: (
+		payload: { type: "hideTip" } | { type: "showTip"; x: number; y: number }
+	) => void
 }
 
 const charts = new Set<TooltipChart>()
 let activeChart: TooltipChart | undefined
 let lastScrollAt = Number.NEGATIVE_INFINITY
+let touch: { x: number; y: number; gesture: TouchGesture } | undefined
 
-/** Whether the page has stopped scrolling long enough for a tooltip to show. */
-export function isPageScrollSettled() {
+/**
+ * Whether charts must keep their tooltip hidden: while a finger is down and
+ * has not moved sideways (it may turn into a page scroll, and the tooltip
+ * would only flash), and briefly after the page scrolled. A tap, which shows
+ * once the finger lifts, and a horizontal scrub are let through.
+ */
+export function isTooltipSuppressed() {
+	return (
+		(touch !== undefined && touch.gesture !== "scrub") || !isPageScrollSettled()
+	)
+}
+
+function isPageScrollSettled() {
 	return hasScrollSettled(performance.now(), lastScrollAt)
 }
 
 function hideOnScroll() {
 	lastScrollAt = performance.now()
 	hideAll()
+}
+
+function trackTouchStart(event: TouchEvent) {
+	const point = event.touches.item(0)
+	touch =
+		event.touches.length === 1 && point
+			? { x: point.clientX, y: point.clientY, gesture: "pending" }
+			: undefined
+}
+
+function trackTouchMove(event: TouchEvent) {
+	const point = event.touches.item(0)
+	if (!touch || !point || touch.gesture !== "pending") {
+		return
+	}
+	touch.gesture = classifyTouchMove(
+		point.clientX - touch.x,
+		point.clientY - touch.y
+	)
+	if (touch.gesture === "scroll") {
+		hideAll()
+	}
+}
+
+/**
+ * Shows the tooltip of a tapped chart once the finger lifts. The touch-emulated
+ * mouse move ECharts would use for this fires at the touch start, while
+ * the tooltip is still suppressed, and a repeat at the same spot does not re-show it.
+ */
+function trackTouchEnd(event: TouchEvent) {
+	const wasTap = touch?.gesture === "pending"
+	touch = undefined
+	const point = event.changedTouches.item(0)
+	if (!wasTap || !point || !(event.target instanceof Node)) {
+		return
+	}
+	const target = event.target
+	const tapped = [...charts].find((chart) => chart.getDom().contains(target))
+	if (!tapped || !isPageScrollSettled()) {
+		return
+	}
+	const bounds = tapped.getDom().getBoundingClientRect()
+	tapped.dispatchAction({
+		type: "showTip",
+		x: point.clientX - bounds.left,
+		y: point.clientY - bounds.top,
+	})
 }
 
 function hideAll() {
@@ -39,21 +104,23 @@ function hideOnOutsideTouch(event: TouchEvent) {
 }
 
 function listen() {
-	window.addEventListener("scroll", hideOnScroll, {
-		capture: true,
-		passive: true,
-	})
-	document.addEventListener("touchstart", hideOnOutsideTouch, {
-		capture: true,
-		passive: true,
-	})
+	const options = { capture: true, passive: true }
+	window.addEventListener("scroll", hideOnScroll, options)
+	document.addEventListener("touchstart", hideOnOutsideTouch, options)
+	document.addEventListener("touchstart", trackTouchStart, options)
+	document.addEventListener("touchmove", trackTouchMove, options)
+	document.addEventListener("touchend", trackTouchEnd, options)
+	document.addEventListener("touchcancel", trackTouchEnd, options)
 }
 
 function unlisten() {
-	window.removeEventListener("scroll", hideOnScroll, { capture: true })
-	document.removeEventListener("touchstart", hideOnOutsideTouch, {
-		capture: true,
-	})
+	const options = { capture: true }
+	window.removeEventListener("scroll", hideOnScroll, options)
+	document.removeEventListener("touchstart", hideOnOutsideTouch, options)
+	document.removeEventListener("touchstart", trackTouchStart, options)
+	document.removeEventListener("touchmove", trackTouchMove, options)
+	document.removeEventListener("touchend", trackTouchEnd, options)
+	document.removeEventListener("touchcancel", trackTouchEnd, options)
 }
 
 /**

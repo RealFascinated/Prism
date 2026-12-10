@@ -1,58 +1,31 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, it } from "bun:test"
 import {
-	classifyTouch,
+	classifyTouchMove,
 	hasScrollSettled,
 	scrollSettleMs,
-	tapMaxDurationMs,
 	touchSlop,
 } from "./touch-gesture"
 
-describe("classifyTouch", () => {
-	test("a finger resting within the slop is pending until it lifts", () => {
-		expect(classifyTouch({ dx: 2, dy: 3, durationMs: 50, ended: false })).toBe(
-			"pending"
-		)
+describe("classifyTouchMove", () => {
+	it("stays pending below the slop", () => {
+		expect(classifyTouchMove(2, 3)).toBe("pending")
 	})
 
-	test("a quick lift without movement is a tap", () => {
-		expect(classifyTouch({ dx: 1, dy: 1, durationMs: 120, ended: true })).toBe(
-			"tap"
-		)
+	it("treats mostly horizontal movement as a scrub", () => {
+		expect(classifyTouchMove(touchSlop + 4, 3)).toBe("scrub")
+		expect(classifyTouchMove(-30, 10)).toBe("scrub")
 	})
 
-	test("a long press is not a tap", () => {
-		expect(
-			classifyTouch({
-				dx: 0,
-				dy: 0,
-				durationMs: tapMaxDurationMs + 1,
-				ended: true,
-			})
-		).toBe("pending")
-	})
-
-	test("horizontal movement past the slop scrubs", () => {
-		expect(
-			classifyTouch({ dx: touchSlop + 4, dy: 3, durationMs: 80, ended: false })
-		).toBe("scrub")
-		expect(
-			classifyTouch({ dx: -30, dy: 10, durationMs: 80, ended: true })
-		).toBe("scrub")
-	})
-
-	test("vertical movement past the slop scrolls", () => {
-		expect(classifyTouch({ dx: 2, dy: 20, durationMs: 80, ended: false })).toBe(
-			"scroll"
-		)
-		expect(
-			classifyTouch({ dx: 10, dy: -10, durationMs: 80, ended: true })
-		).toBe("scroll")
+	it("treats mostly vertical movement as a scroll", () => {
+		expect(classifyTouchMove(2, 20)).toBe("scroll")
+		expect(classifyTouchMove(10, -10)).toBe("scroll")
 	})
 })
 
 describe("hasScrollSettled", () => {
-	test("waits for the settle window after the last scroll", () => {
-		expect(hasScrollSettled(1000 + scrollSettleMs - 1, 1000)).toBe(false)
-		expect(hasScrollSettled(1000 + scrollSettleMs, 1000)).toBe(true)
+	it("waits for the settle window after a scroll", () => {
+		expect(hasScrollSettled(1000, 1000 - scrollSettleMs + 1)).toBe(false)
+		expect(hasScrollSettled(1000, 1000 - scrollSettleMs)).toBe(true)
+		expect(hasScrollSettled(1000, Number.NEGATIVE_INFINITY)).toBe(true)
 	})
 })

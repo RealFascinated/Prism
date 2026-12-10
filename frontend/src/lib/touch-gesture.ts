@@ -1,31 +1,18 @@
-export type TouchGesture = "pending" | "tap" | "scrub" | "scroll"
+export type TouchGesture = "pending" | "scrub" | "scroll"
 
-/** Movement in pixels below which a touch still counts as stationary. */
-export const touchSlop = 8
+/** Movement in pixels below which a touch is still undecided between a tap and a drag. */
+export const touchSlop = 12
 
-/** A touch held longer than this is not a tap. */
-export const tapMaxDurationMs = 500
-
-/** Shows are ignored this long after the last page scroll event, so momentum scrolling stays quiet. */
+/** Tooltips stay hidden this long after the last page scroll event, so momentum scrolling stays quiet. */
 export const scrollSettleMs = 150
 
 /**
- * Classifies a touch from its movement since it started. Vertical movement is
- * the page scrolling, horizontal movement is a scrub across the chart, and a
- * touch that ended without moving far or lingering is a tap. A touch that is
- * still down and has not moved past the slop stays pending.
- *
- * @param ended whether the finger has been lifted
+ * Classifies a touch from its movement since it started: vertical movement is
+ * the page scrolling, horizontal movement is a scrub across the chart.
  */
-export function classifyTouch(input: {
-	dx: number
-	dy: number
-	durationMs: number
-	ended: boolean
-}): TouchGesture {
-	const { dx, dy, durationMs, ended } = input
+export function classifyTouchMove(dx: number, dy: number): TouchGesture {
 	if (Math.hypot(dx, dy) < touchSlop) {
-		return ended && durationMs <= tapMaxDurationMs ? "tap" : "pending"
+		return "pending"
 	}
 	return Math.abs(dx) > Math.abs(dy) ? "scrub" : "scroll"
 }

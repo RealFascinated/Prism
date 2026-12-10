@@ -27,9 +27,9 @@ import {
 import { chartRange } from "@/lib/time-series-range"
 import {
 	claimTooltip,
+	isTooltipSuppressed,
 	registerTooltipChart,
 } from "@/lib/chart-tooltip-registry"
-import { attachTouchTooltip, isCoarsePointer } from "@/lib/touch-tooltip"
 import { getVisibleViewport, placeTooltip } from "@/lib/tooltip-layout"
 
 /** One line or bar series; `values` lines up with the chart's `timestamps`. */
@@ -134,10 +134,8 @@ function buildOption(
 		},
 		tooltip: {
 			trigger: "axis",
-			// Touch shows the tooltip from classified gestures (attachTouchTooltip), never from raw touch events.
-			triggerOn: isCoarsePointer() ? "none" : "mousemove|click",
 			// Only touch can scroll a long list; with a mouse the tooltip must not trap the pointer.
-			enterable: isCoarsePointer(),
+			enterable: window.matchMedia("(pointer: coarse)").matches,
 			appendTo: () => document.body,
 			position: (
 				point: [number, number],
@@ -151,7 +149,7 @@ function buildOption(
 					{ x: bounds.left + point[0], y: bounds.top + point[1] },
 					{ width: size.contentSize[0], height: size.contentSize[1] },
 					getVisibleViewport(),
-					isCoarsePointer() ? "above" : "side"
+					window.matchMedia("(pointer: coarse)").matches ? "above" : "side"
 				)
 				return [placed.x - bounds.left, placed.y - bounds.top]
 			},
@@ -165,7 +163,7 @@ function buildOption(
 				shadowStyle: { color: rgba(border, 0.35) },
 			},
 			formatter: (params: TooltipParam | TooltipParam[]) => {
-				if (!isTooltipAllowed()) {
+				if (!isTooltipAllowed() || isTooltipSuppressed()) {
 					return ""
 				}
 				const snappedAt = (Array.isArray(params) ? params : [params])[0]
@@ -378,7 +376,6 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 		const abortController = new AbortController()
 		let resizeObserver: ResizeObserver | undefined
 		let unregisterTooltip: (() => void) | undefined
-		let detachTouch: (() => void) | undefined
 
 		void (async () => {
 			const [core, charts, components, renderers] = await Promise.all([
@@ -409,15 +406,6 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 				pointerRef.current = undefined
 			})
 			unregisterTooltip = registerTooltipChart(chartRef.current)
-			if (isCoarsePointer()) {
-				detachTouch = attachTouchTooltip(
-					container,
-					chartRef.current,
-					(point) => {
-						pointerRef.current = point
-					}
-				)
-			}
 			resizeObserver = new ResizeObserver(() => {
 				chartRef.current?.resize()
 				setHeight(container.clientHeight)
@@ -438,7 +426,7 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 			abortController.abort()
 			resizeObserver?.disconnect()
 			unregisterTooltip?.()
-			detachTouch?.()
+			unregisterTooltip?.()
 			themeObserver.disconnect()
 			chartRef.current?.dispose()
 			chartRef.current = null
