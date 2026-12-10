@@ -59,6 +59,16 @@ On startup Prism checks that the policy exists and switches the `events` table. 
 
 Size `max_size` for the data your dashboards read most, usually the last weeks of events that have already moved to S3. A cache that is too small means repeated S3 reads; it needs free local disk on top of the hot data.
 
+## Storage panels
+
+With a policy set, the Prism metrics dashboard gets a "Tiered storage" row at the bottom. Without a policy the row is not there and the extra figures are not collected.
+
+- **Local free space**: share of the local disk that is free; turns red under 20%.
+- **Cache size**, **Moves running**, **Move tasks**: the local cache, and parts being moved to S3 now.
+- **Data per disk**, **Parts per disk**: size and part count of the events table on each disk.
+- **Cache reads**: bytes read from the cache against bytes read from S3. A high share from S3 means the cache is too small.
+- **Cache entries**, **S3 requests**, **S3 errors**: cached segments, and S3 reads and writes per interval. Errors should stay at zero.
+
 ## Risks
 
 - If moves fall behind ingest, the local disk can still fill up. Watch free space and keep `move_factor` high enough.
