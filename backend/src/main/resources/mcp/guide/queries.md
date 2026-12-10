@@ -1,0 +1,47 @@
+# Queries
+
+A panel's `query` is the query object without `from` and `to`: those come from the dashboard time range.
+
+## Fields
+
+| Field | Meaning |
+|---|---|
+| `event_name` | The one event to read. Use a name from `list_event_names`. |
+| `aggregation` | How each time bucket is reduced. Required unless `metrics` is used. See aggregations. |
+| `property` | A property to aggregate instead of the event value. Allowed only with some aggregations. |
+| `group_by` | Up to {{max_group_by}} fields to split by: property keys, `actor_id` or `event_name`. |
+| `filters` | Up to {{max_filters}} conditions every event must meet. See filters-and-variables. |
+| `interval` | Bucket width: {{intervals}}. Default `auto`, which picks a width from the time range. Not allowed with `metrics`. |
+| `metrics` | Table form: 1 to {{max_metrics}} columns, each `{key, aggregation, property?}`. Replaces `aggregation` and `property`. |
+| `order_by` | Table form: `{by, direction}` where `by` is a metric key or a `group_by` field and `direction` is one of {{sort_directions}}. Default: first metric, `desc`. |
+| `limit` | Table form: most rows, at most {{max_groups}}. |
+| `cohort` | Only count events of actors who also had a matching event in the range. |
+| `inner` | Two-stage query: aggregate per inner group first, then combine. |
+| `source` | {{query_sources}}. Default `events`. |
+
+## Choosing the events
+
+Every query needs exactly one of:
+
+- `event_name`: one event, or
+- a filter on `event_name`, for example to count every event (the all-events idiom) or all events starting with a prefix.
+
+Using both is rejected, and so is using neither.
+
+## Time series or table
+
+Without `metrics` the result is a series per group over time buckets. With `metrics` it is a table: one row per group over the whole range, no buckets.
+
+The time range can be at most {{max_time_range_days}} days and a query can produce at most {{max_buckets}} buckets; with `auto` the width is chosen for you. A fixed small `interval` over a long range is rejected.
+
+## Cohort
+
+`cohort` is `{event_name, filters?}`. It keeps only events of actors who have a matching event in the range. Combined with the `share_of_cohort` metric it answers conversion questions. Cohort filters cannot use `event_name`.
+
+## Two-stage queries (`inner`)
+
+`inner` is `{group_by, aggregation, property?}` and `aggregation` then combines the per-group results, for example the average of each actor's total. With `inner`, `aggregation` must be one of `count`, `sum`, `avg`, `min`, `max`, `p50`, `p95`, `p99` and `property` goes inside `inner`.
+
+## Usage source
+
+`source: "usage"` reads Prism's own daily ingest counters instead of events. It needs `aggregation: "sum"`, `property` set to one of {{usage_properties}} and a `1d` or `auto` interval, and cannot use `event_name`, `filters`, `group_by`, `inner`, `cohort`, `order_by` or `limit`. It is for dashboards about ingest volume, not about the project's own events.

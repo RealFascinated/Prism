@@ -119,7 +119,10 @@ class McpEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void readTokenListsItsTools() throws Exception {
-		assertThat(mcp.listToolNames(createToken("[\"dashboards:read\"]"))).containsExactly("list_projects");
+		assertThat(mcp.listToolNames(createToken("[\"dashboards:read\"]"))).containsExactlyInAnyOrder("list_projects",
+			"list_event_names", "list_event_properties", "list_property_values", "list_dashboards", "get_dashboard",
+			"list_revisions", "get_revision", "get_dashboard_schema", "get_dashboard_guide", "validate_dashboard",
+			"preview_panel");
 	}
 
 	@Test

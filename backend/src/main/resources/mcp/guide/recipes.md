@@ -1,0 +1,160 @@
+# Recipes
+
+Each recipe starts with the lookups to make, then gives a complete panel. Replace the event and property names with the ones the project really has, then run `preview_panel`.
+
+## Players online over time
+
+Lookups: `list_event_names` for the event that reports the count, then `list_event_properties` with that `event_name` and pick a `number` property.
+
+```json panel
+{
+	"id": "players_online",
+	"title": "Players online",
+	"type": "timeseries",
+	"grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+	"query": { "event_name": "server_status", "aggregation": "max", "property": "players_online", "interval": "auto" },
+	"display": { "format": "number", "decimals": 0 }
+}
+```
+
+Use `max` or `latest` for a gauge; `sum` would add up repeated reports. Add `"group_by": ["server"]` for a line per server.
+
+## Top N by a property
+
+Lookups: `list_event_properties` for a `string` property to group by, and `list_property_values` to see what it looks like.
+
+```json panel
+{
+	"id": "top_items",
+	"title": "Top items",
+	"type": "table",
+	"grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+	"query": {
+		"event_name": "purchase",
+		"group_by": ["item"],
+		"metrics": [
+			{ "key": "purchases", "aggregation": "count" },
+			{ "key": "revenue", "aggregation": "sum", "property": "amount" }
+		],
+		"order_by": { "by": "revenue", "direction": "desc" },
+		"limit": 10
+	},
+	"display": {
+		"columns": {
+			"item": { "label": "Item" },
+			"revenue": { "label": "Revenue", "format": "currency_usd", "decimals": 2 }
+		}
+	}
+}
+```
+
+## Share of a whole (pie)
+
+Lookups: a `string` property with a small number of values (check with `list_property_values`).
+
+```json panel
+{
+	"id": "events_by_platform",
+	"title": "Events by platform",
+	"type": "pie",
+	"grid": { "x": 0, "y": 0, "w": 8, "h": 8 },
+	"query": {
+		"aggregation": "count",
+		"group_by": ["platform"],
+		"filters": [{ "property": "event_name", "op": "neq", "value": "" }]
+	},
+	"display": { "donut": true, "legend": "right", "show_values": "percent", "max_slices": 6 }
+}
+```
+
+A pie needs exactly one `group_by`.
+
+## Conversion: share of a cohort that did something
+
+Lookups: `list_event_names` for the starting event (the cohort) and the goal event.
+
+```json panel
+{
+	"id": "tutorial_completion",
+	"title": "Signed up who finished the tutorial",
+	"type": "stat",
+	"grid": { "x": 0, "y": 0, "w": 6, "h": 4 },
+	"query": {
+		"event_name": "tutorial_complete",
+		"cohort": { "event_name": "signed_up" },
+		"metrics": [{ "key": "share", "aggregation": "share_of_cohort" }]
+	},
+	"display": {
+		"format": "percent",
+		"decimals": 1,
+		"thresholds": [{ "op": "lt", "value": 50, "color": "red" }, { "op": "gte", "value": 50, "color": "green" }]
+	}
+}
+```
+
+The cohort is the actors who had a `signed_up` event in the time range. `share` is the percentage of them with a `tutorial_complete` event.
+
+## p95 latency per route
+
+Lookups: `list_event_properties` for the event that records the duration (a `number`) and a `string` property for the route.
+
+```json panel
+{
+	"id": "latency_p95",
+	"title": "p95 latency by route",
+	"type": "timeseries",
+	"grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+	"query": {
+		"event_name": "request",
+		"aggregation": "p95",
+		"property": "duration_ms",
+		"group_by": ["route"],
+		"interval": "auto"
+	},
+	"display": { "format": "milliseconds", "y_axis": { "min": 0 } }
+}
+```
+
+At most {{max_groups}} routes are drawn (the most frequent). Filter to the routes you care about if there are more.
+
+## A number with thresholds (stat)
+
+Lookups: `list_event_properties` for a `number` property.
+
+```json panel
+{
+	"id": "error_rate",
+	"title": "Errors in range",
+	"type": "stat",
+	"grid": { "x": 0, "y": 0, "w": 6, "h": 4 },
+	"query": { "event_name": "error", "aggregation": "count", "interval": "auto" },
+	"display": {
+		"reduce": "sum",
+		"thresholds": [{ "op": "gt", "value": 100, "color": "red" }, { "op": "gt", "value": 10, "color": "yellow" }, { "op": "gte", "value": 0, "color": "green" }]
+	}
+}
+```
+
+Thresholds are checked in order and the first match wins, so list the strictest first.
+
+## Unique players over the whole range (stat)
+
+A series cannot count distinct actors across the whole range, so use the table form with one metric:
+
+```json panel
+{
+	"id": "players_total",
+	"title": "Players",
+	"type": "stat",
+	"grid": { "x": 0, "y": 0, "w": 6, "h": 4 },
+	"query": {
+		"filters": [{ "property": "event_name", "op": "neq", "value": "" }],
+		"metrics": [{ "key": "players", "aggregation": "unique_actors" }]
+	},
+	"display": { "format": "number" }
+}
+```
+
+## Events filtered by a variable
+
+See filters-and-variables for a panel that uses `${region}` and the variable it needs.

@@ -1,0 +1,21 @@
+# Pitfalls
+
+Most rejected or empty panels come from one of these.
+
+1. **No event.** A query needs `event_name` or a filter on `event_name`. To count everything use `{"property": "event_name", "op": "neq", "value": ""}`. Never both.
+2. **Invented names.** An event name or property key that does not exist gives an empty panel, not an error. Take names from `list_event_names` and `list_event_properties`. `preview_panel` hints at the closest real name.
+3. **Wrong property type.** `sum`, `avg`, `min`, `max`, `latest`, `earliest` and the percentiles need a number. A `string` property gives an error or empty result.
+4. **`unique` without `property`.** It always needs one. Count distinct actors with `unique_actors`.
+5. **`metrics` on the wrong panel.** Only `table` and `stat` panels have `metrics`. A stat takes exactly one metric and no `group_by`. With `metrics` do not send `aggregation`, `property`, `interval` or `inner`.
+6. **Pie without one `group_by`.** Exactly one, no more, no less.
+7. **`share_of_cohort`** works only as a metric of a table or stat query.
+8. **Grid.** {{grid_columns}} columns, and `x + w` can be at most {{grid_columns}}. Rows are `w` {{grid_columns}} and `h` 1. Do not overlap panels or leave gaps.
+9. **Rows with extras.** A `row` has no `query`, `display` or `description`. Only rows have `collapsed`.
+10. **Variables.** A filter value must be exactly `${name}`, and `name` must exist in `variables`. `${name}` inside longer text is not substituted.
+11. **Time syntax.** `now`, `now-24h`, `now-7d` (units m, h, d, w) or an RFC 3339 time. Not `-24h`, `24h` or `yesterday`.
+12. **Too many groups or buckets.** At most {{max_group_by}} `group_by` fields, {{max_groups}} series or rows, {{max_filters}} filters and {{max_buckets}} buckets. Use `interval: "auto"` unless you need a fixed width.
+13. **Display options on the wrong panel.** `reduce` is for stat, `y_axis` for timeseries and bar, `donut`, `legend`, `show_values` and `max_slices` for pie. `display.columns` keys must be metric keys or `group_by` fields of the query.
+14. **Wrong version.** `schema_version` must be {{schema_version}}.
+15. **Duplicate ids.** Panel ids and variable names must be unique.
+16. **Stale edits.** Always send the dashboard version you just read. If saving fails with a version conflict, read the dashboard again and redo the change.
+17. **Empty is not wrong.** A new key or event can take a few minutes to appear in the discovery tools. If a panel is empty, check the time range first, then the hints from `preview_panel`.

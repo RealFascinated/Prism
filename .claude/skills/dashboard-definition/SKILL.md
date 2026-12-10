@@ -149,5 +149,6 @@ Before calling it done, run `./gradlew build` in the background (also checks `op
 - [ ] Validator checks and tests for the new rules
 - [ ] Frontend types, form, draft, `pruneDisplay`, editor UI and renderer updated
 - [ ] `examples/minecraft-server/dashboard.json` and `starterDefinition` valid at the new version
+- [ ] Guide examples under `backend/src/main/resources/mcp/guide/` still validate (`DashboardGuideTests`) and the guide text matches the new shape
 - [ ] OpenAPI regenerated only if DTOs changed
 - [ ] Backend tests, `tsc`, `bun test` and `bun run build` pass

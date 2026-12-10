@@ -1,0 +1,197 @@
+package cc.fascinated.prism.platform.mcp.guide;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
+import cc.fascinated.prism.analytics.dashboard.validation.DashboardDefinitionValidator;
+import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
+import cc.fascinated.prism.analytics.query.compiler.Aggregation;
+import cc.fascinated.prism.analytics.query.compiler.FilterOperator;
+import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
+import cc.fascinated.prism.analytics.query.compiler.QueryInterval;
+import cc.fascinated.prism.analytics.query.config.QueryProperties;
+import cc.fascinated.prism.common.exception.ApiException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
+import org.springframework.core.io.ClassPathResource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Keeps the guide true: its examples must pass the real validator, its placeholders must resolve and its lists of
+ * allowed values must cover everything the schema and the query layer accept.
+ */
+class DashboardGuideTests {
+
+	private static final int INSTRUCTIONS_SIZE_CAP = 2000;
+	private static final Pattern EXAMPLE = Pattern.compile("```json (panel|dashboard)\\n(.*?)\\n```", Pattern.DOTALL);
+	private static final Pattern VARIABLE_REFERENCE = Pattern.compile("\\$\\{([A-Za-z_][A-Za-z0-9_]*)}");
+	private static final UUID PROJECT = UUID.fromString("11111111-2222-3333-4444-555555555555");
+
+	private final JsonMapper mapper = JsonMapper.builder().build();
+	private final QueryProperties queryProperties = new QueryProperties(Duration.ofDays(400), 2000, 720, 50, 3, 10, 100,
+		1000000L, Duration.ofSeconds(10), 2147483648L, 1000000000L, Duration.ofDays(7), 50, 100, 128,
+		Duration.ofMillis(500), 20);
+	private final IngestProperties ingestProperties = new IngestProperties(500, 1048576, 64, 128, 1024, 128,
+		Duration.ofDays(7), Duration.ofHours(1));
+	private final DashboardDefinitionValidator validator = new DashboardDefinitionValidator(
+		new QueryCompiler(queryProperties, ingestProperties), ingestProperties, queryProperties, mapper,
+		Clock.fixed(Instant.parse("2026-03-01T12:00:00Z"), ZoneOffset.UTC));
+	private final DashboardGuide guide = new DashboardGuide(validator, queryProperties);
+
+	private String wholeGuide() {
+		return Arrays.stream(GuideTopic.values()).map(guide::text).reduce("", (left, right) -> left + "\n" + right);
+	}
+
+	@Test
+	void everyTopicRendersWithoutPlaceholdersLeft() {
+		for (GuideTopic topic : GuideTopic.values()) {
+			assertThat(guide.text(topic)).as(topic.id()).isNotBlank().doesNotContain("{{");
+		}
+	}
+
+	@Test
+	void theIndexListsEveryTopicWithItsSummary() {
+		String index = guide.read(null);
+
+		for (GuideTopic topic : GuideTopic.values()) {
+			assertThat(index).contains("`" + topic.id() + "`: " + topic.summary());
+		}
+		assertThat(guide.read("  ")).isEqualTo(index);
+	}
+
+	@Test
+	void aTopicReturnsItsText() {
+		assertThat(guide.read("queries")).isEqualTo(guide.text(GuideTopic.QUERIES));
+	}
+
+	@Test
+	void anUnknownTopicNamesTheKnownOnes() {
+		assertThatThrownBy(() -> guide.read("nope")).isInstanceOfSatisfying(ApiException.class, (exception) -> {
+			assertThat(exception.getCode()).isEqualTo("unknown_topic");
+			assertThat(exception.getMessage()).contains("recipes");
+		});
+	}
+
+	@Test
+	void everyTaggedExampleIsAValidDashboard() throws Exception {
+		int examples = 0;
+		for (GuideTopic topic : GuideTopic.values()) {
+			Matcher matcher = EXAMPLE.matcher(guide.text(topic));
+			while (matcher.find()) {
+				examples++;
+				JsonNode example = mapper.readTree(matcher.group(2));
+				JsonNode definition = "panel".equals(matcher.group(1)) ? wrapPanel(example) : example;
+				assertThat(validator.collectProblems(PROJECT, definition))
+					.as("example %d of %s", examples, topic.id()).isEmpty();
+				validator.validate(PROJECT, definition);
+			}
+		}
+		assertThat(examples).isGreaterThan(10);
+	}
+
+	@Test
+	void everyRecipeAndTheExamplesTopicHaveExamples() {
+		assertThat(EXAMPLE.matcher(guide.text(GuideTopic.RECIPES)).results().count()).isGreaterThanOrEqualTo(6);
+		assertThat(EXAMPLE.matcher(guide.text(GuideTopic.EXAMPLES)).results().count()).isGreaterThanOrEqualTo(1);
+	}
+
+	@Test
+	void theGuideUsesTheCurrentSchemaVersion() {
+		assertThat(guide.text(GuideTopic.OVERVIEW)).contains("exactly " + DashboardMigrator.CURRENT_VERSION);
+	}
+
+	@Test
+	void everyEnumValueOfTheSchemaAppearsInTheGuide() {
+		String text = wholeGuide();
+		Set<String> values = new LinkedHashSet<>();
+		collectEnums(validator.schema(), values);
+
+		assertThat(values).isNotEmpty();
+		for (String value : values) {
+			assertThat(text).as("schema value %s", value).contains("`" + value + "`");
+		}
+	}
+
+	@Test
+	void everyAggregationOperatorAndIntervalAppearsInTheGuide() {
+		String text = wholeGuide();
+
+		for (Aggregation aggregation : Aggregation.values()) {
+			assertThat(text).contains("`" + aggregation.wireName() + "`");
+		}
+		for (FilterOperator operator : FilterOperator.values()) {
+			assertThat(text).contains("`" + operator.wireName() + "`");
+		}
+		for (QueryInterval interval : QueryInterval.values()) {
+			assertThat(text).contains("`" + interval.wireName() + "`");
+		}
+	}
+
+	@Test
+	void aggregationTableSaysWhichOnesTakeAProperty() {
+		String table = guide.text(GuideTopic.AGGREGATIONS);
+
+		assertThat(table).contains("| `avg` | optional, numeric (default: the event value) | no value |");
+		assertThat(table).contains("| `unique` | required, any property | 0 |");
+		assertThat(table).contains("| `count` | no | 0 |");
+	}
+
+	@Test
+	void serverInstructionsStayUnderTheirSizeCap() {
+		YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
+		yaml.setResources(new ClassPathResource("application.yml"));
+		String instructions = yaml.getObject().getProperty("spring.ai.mcp.server.instructions");
+
+		assertThat(instructions).isNotBlank();
+		assertThat(instructions.length()).isLessThanOrEqualTo(INSTRUCTIONS_SIZE_CAP);
+	}
+
+	@Test
+	void problemPathsPointToTheTopicThatExplainsThem() {
+		assertThat(GuideTopic.forPath("panels[0].grid")).isEqualTo(GuideTopic.LAYOUT);
+		assertThat(GuideTopic.forPath("panels[0].display.y_axis")).isEqualTo(GuideTopic.DISPLAY_AND_FORMATS);
+		assertThat(GuideTopic.forPath("panels[0].query.filters[0]")).isEqualTo(GuideTopic.FILTERS_AND_VARIABLES);
+		assertThat(GuideTopic.forPath("panels[0].query")).isEqualTo(GuideTopic.QUERIES);
+		assertThat(GuideTopic.forPath("variables[0].property")).isEqualTo(GuideTopic.FILTERS_AND_VARIABLES);
+		assertThat(GuideTopic.forPath("schema_version")).isEqualTo(GuideTopic.OVERVIEW);
+	}
+
+	private JsonNode wrapPanel(JsonNode panel) {
+		List<String> variables = new ArrayList<>();
+		Matcher reference = VARIABLE_REFERENCE.matcher(panel.toString());
+		while (reference.find()) {
+			variables.add("{\"name\":\"" + reference.group(1) + "\",\"property\":\"" + reference.group(1) + "\"}");
+		}
+		return mapper.readTree("{\"schema_version\":" + DashboardMigrator.CURRENT_VERSION
+			+ ",\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"variables\":[" + String.join(",", variables)
+			+ "],\"panels\":[" + panel + "]}");
+	}
+
+	private static void collectEnums(JsonNode node, Set<String> values) {
+		if (node.isObject()) {
+			for (String name : node.propertyNames()) {
+				if (name.equals("enum") && node.get(name).isArray()) {
+					node.get(name).forEach((value) -> values.add(value.asString()));
+				} else {
+					collectEnums(node.get(name), values);
+				}
+			}
+		} else if (node.isArray()) {
+			node.forEach((child) -> collectEnums(child, values));
+		}
+	}
+}

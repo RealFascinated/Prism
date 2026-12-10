@@ -507,4 +507,24 @@ class DashboardDefinitionValidatorTests {
 		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY, "{\"max_slices\":5}")),
 			"panels[0].display.max_slices", "only pie");
 	}
+
+	@Test
+	void collectsEveryProblemInsteadOfStoppingAtTheFirst() throws Exception {
+		JsonNode definition = mapper.readTree(document(null, panel("a", grid(20, 0, 8, 4), PURCHASES),
+			panel("a", grid(0, 4, 8, 4), PURCHASES), panel("c", grid(0, 8, 8, 4), "{\"aggregation\":\"count\"}")));
+
+		List<DashboardProblem> problems = validator.collectProblems(PROJECT, definition);
+
+		assertThat(problems).hasSizeGreaterThanOrEqualTo(3);
+		assertThat(problems).extracting(DashboardProblem::path).contains("panels[0].grid", "panels[1].id");
+		assertThat(problems).allSatisfy((problem) -> assertThat(problem.reason()).isNotBlank());
+		assertThatThrownBy(() -> validator.validate(PROJECT, definition)).isInstanceOf(ApiException.class);
+	}
+
+	@Test
+	void collectsNothingForAValidDefinition() throws Exception {
+		JsonNode definition = mapper.readTree(document(null, panel("a", grid(0, 0, 12, 4), PURCHASES)));
+
+		assertThat(validator.collectProblems(PROJECT, definition)).isEmpty();
+	}
 }

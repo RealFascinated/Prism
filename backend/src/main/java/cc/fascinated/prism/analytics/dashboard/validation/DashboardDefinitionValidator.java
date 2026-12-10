@@ -17,11 +17,13 @@ import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.core.io.ClassPathResource;
@@ -44,7 +46,8 @@ public class DashboardDefinitionValidator {
 
 	public static final int MAX_NAME_LENGTH = 100;
 
-	private static final int GRID_COLUMNS = 24;
+	/** Width of the dashboard grid; a panel's {@code x + w} can be at most this. */
+	public static final int GRID_COLUMNS = 24;
 	private static final String ROW_TYPE = "row";
 	private static final String TABLE_TYPE = "table";
 	private static final String STAT_TYPE = "stat";
@@ -95,19 +98,94 @@ public class DashboardDefinitionValidator {
 	 */
 	public ValidatedDefinition validate(UUID projectId, JsonNode definition) {
 		String json = jsonMapper.writeValueAsString(definition);
-		JsonNode declaredVersion = definition.path("schema_version");
-		if (declaredVersion.isInt() && declaredVersion.asInt() != DashboardMigrator.CURRENT_VERSION) {
-			throw invalid("schema_version: must be " + DashboardMigrator.CURRENT_VERSION);
-		}
-		List<Error> errors = schema.validate(definition);
-		if (!errors.isEmpty()) {
-			Error first = errors.stream().min(Comparator.comparing((error) -> error.getInstanceLocation().toString()))
-				.orElseThrow();
-			throw invalid(describe(first));
-		}
-		Set<String> variableNames = checkVariables(definition.path("variables"));
-		checkPanels(projectId, definition.path("panels"), variableNames);
+		check(projectId, definition, (exception) -> {
+			throw exception;
+		}, Set.of());
 		return new ValidatedDefinition(json, definition.path("schema_version").asInt());
+	}
+
+	/**
+	 * Finds every problem of a definition instead of stopping at the first, so a caller can fix them in one pass. A
+	 * variable or panel that breaks the schema is not checked further, since its other rules assume its shape.
+	 *
+	 * @param projectId the project the dashboard belongs to; panel queries are compiled for it but never run
+	 * @param definition the submitted document
+	 * @return the problems in document order, empty when {@link #validate} would accept the definition
+	 */
+	public List<DashboardProblem> collectProblems(UUID projectId, JsonNode definition) {
+		List<DashboardProblem> problems = new ArrayList<>();
+		Set<String> brokenElements = new HashSet<>();
+		List<Error> errors = schema.validate(definition).stream()
+			.sorted(Comparator.comparing((error) -> error.getInstanceLocation().toString())).toList();
+		for (Error error : errors) {
+			DashboardProblem problem = DashboardProblem.of(describe(error));
+			if (!problems.contains(problem)) {
+				problems.add(problem);
+			}
+			brokenElements.add(brokenElement(error.getInstanceLocation().toString()));
+		}
+		check(projectId, definition, (exception) -> {
+			DashboardProblem problem = DashboardProblem.of(exception.getMessage());
+			if (!problems.contains(problem)) {
+				problems.add(problem);
+			}
+		}, brokenElements);
+		return problems;
+	}
+
+	/**
+	 * The variable or panel a schema error sits in, as a pointer prefix like {@code /panels/2}, or the pointer itself
+	 * for an error outside both.
+	 */
+	private static String brokenElement(String pointer) {
+		String[] segments = pointer.split("/");
+		boolean element = segments.length >= 3 && ("panels".equals(segments[1]) || "variables".equals(segments[1]));
+		return element ? "/" + segments[1] + "/" + segments[2] : pointer;
+	}
+
+	/**
+	 * Runs every check, handing each failure to the sink. A sink that throws gives the fail-fast behaviour of
+	 * {@link #validate}; one that records gives {@link #collectProblems}.
+	 */
+	private void check(UUID projectId, JsonNode definition, Consumer<ApiException> sink, Set<String> brokenElements) {
+		attempt(sink, () -> {
+			JsonNode declaredVersion = definition.path("schema_version");
+			if (declaredVersion.isInt() && declaredVersion.asInt() != DashboardMigrator.CURRENT_VERSION) {
+				throw invalid("schema_version: must be " + DashboardMigrator.CURRENT_VERSION);
+			}
+		});
+		if (brokenElements.isEmpty()) {
+			attempt(sink, () -> {
+				List<Error> errors = schema.validate(definition);
+				if (!errors.isEmpty()) {
+					Error first = errors.stream()
+						.min(Comparator.comparing((error) -> error.getInstanceLocation().toString())).orElseThrow();
+					throw invalid(describe(first));
+				}
+			});
+		}
+		Set<String> variableNames = new HashSet<>();
+		JsonNode variables = definition.path("variables");
+		for (int index = 0; index < variables.size(); index++) {
+			if (!brokenElements.contains("/variables/" + index)) {
+				checkVariable(index, variables.get(index), variableNames, sink);
+			}
+		}
+		Set<String> ids = new HashSet<>();
+		JsonNode panels = definition.path("panels");
+		for (int index = 0; index < panels.size(); index++) {
+			if (!brokenElements.contains("/panels/" + index)) {
+				checkPanel(projectId, index, panels.get(index), ids, variableNames, sink);
+			}
+		}
+	}
+
+	private static void attempt(Consumer<ApiException> sink, Runnable check) {
+		try {
+			check.run();
+		} catch (ApiException exception) {
+			sink.accept(exception);
+		}
 	}
 
 	/**
@@ -129,41 +207,36 @@ public class DashboardDefinitionValidator {
 		return (path.isEmpty() ? "definition" : path) + ": " + error.getMessage();
 	}
 
-	private Set<String> checkVariables(JsonNode variables) {
-		Set<String> names = new HashSet<>();
-		for (int index = 0; index < variables.size(); index++) {
-			JsonNode variable = variables.get(index);
-			String name = variable.path("name").asString();
-			if (!names.add(name)) {
-				throw invalid("variables[" + index + "]: the name " + name + " is used twice");
-			}
-			String property = variable.path("property").asString();
-			if (!QueryCompiler.ACTOR_FIELD.equals(property)
-				&& !PropertyKeys.isValid(property, ingestProperties.maxPropertyKeyLength())) {
-				throw invalid("variables[" + index + "].property: must be a property name or actor_id");
-			}
+	private void checkVariable(int index, JsonNode variable, Set<String> names, Consumer<ApiException> sink) {
+		String name = variable.path("name").asString();
+		if (!names.add(name)) {
+			sink.accept(invalid("variables[" + index + "]: the name " + name + " is used twice"));
 		}
-		return names;
+		String property = variable.path("property").asString();
+		if (!QueryCompiler.ACTOR_FIELD.equals(property)
+			&& !PropertyKeys.isValid(property, ingestProperties.maxPropertyKeyLength())) {
+			sink.accept(invalid("variables[" + index + "].property: must be a property name or actor_id"));
+		}
 	}
 
-	private void checkPanels(UUID projectId, JsonNode panels, Set<String> variableNames) {
-		Set<String> ids = new HashSet<>();
-		for (int index = 0; index < panels.size(); index++) {
-			JsonNode panel = panels.get(index);
-			String prefix = "panels[" + index + "]";
-			if (!ids.add(panel.path("id").asString())) {
-				throw invalid(prefix + ".id: the id " + panel.path("id").asString() + " is used twice");
-			}
-			JsonNode grid = panel.path("grid");
-			if (grid.path("x").asInt() + grid.path("w").asInt() > GRID_COLUMNS) {
-				throw invalid(prefix + ".grid: x + w can be at most " + GRID_COLUMNS);
-			}
-			if (ROW_TYPE.equals(panel.path("type").asString())) {
-				continue;
-			}
-			JsonNode query = panel.path("query");
-			checkMetrics(query, panel.path("type").asString(), prefix);
-			checkPie(query, panel.path("type").asString(), prefix);
+	private void checkPanel(UUID projectId, int index, JsonNode panel, Set<String> ids, Set<String> variableNames,
+		Consumer<ApiException> sink) {
+		String prefix = "panels[" + index + "]";
+		String type = panel.path("type").asString();
+		if (!ids.add(panel.path("id").asString())) {
+			sink.accept(invalid(prefix + ".id: the id " + panel.path("id").asString() + " is used twice"));
+		}
+		JsonNode grid = panel.path("grid");
+		if (grid.path("x").asInt() + grid.path("w").asInt() > GRID_COLUMNS) {
+			sink.accept(invalid(prefix + ".grid: x + w can be at most " + GRID_COLUMNS));
+		}
+		if (ROW_TYPE.equals(type)) {
+			return;
+		}
+		JsonNode query = panel.path("query");
+		attempt(sink, () -> checkMetrics(query, type, prefix));
+		attempt(sink, () -> checkPie(query, type, prefix));
+		attempt(sink, () -> {
 			try {
 				queryCompiler.compile(projectId, probeRequest(query, variableNames, prefix));
 			} catch (ApiException exception) {
@@ -172,8 +245,8 @@ public class DashboardDefinitionValidator {
 				}
 				throw invalid(prefix + ".query: " + exception.getMessage());
 			}
-			checkDisplay(panel.path("display"), query, panel.path("type").asString(), prefix);
-		}
+		});
+		attempt(sink, () -> checkDisplay(panel.path("display"), query, type, prefix));
 	}
 
 	/**
