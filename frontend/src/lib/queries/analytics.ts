@@ -14,6 +14,7 @@ export type TimedResult<T> = { data: T; durationMs: number }
 export type PanelResult = TimedResult<
 	components["schemas"]["QueryResponse"]
 > & {
+	rangeStartSeconds: number
 	rangeEndSeconds: number
 }
 
@@ -116,6 +117,7 @@ export function panelQuery({
 			return {
 				data,
 				durationMs: performance.now() - startedAt,
+				rangeStartSeconds: (fromMs - shift) / 1000,
 				rangeEndSeconds: (toMs - shift) / 1000,
 			}
 		},

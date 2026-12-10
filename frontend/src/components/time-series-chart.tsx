@@ -15,6 +15,7 @@ import type { ValueFormat } from "@/lib/display"
 import { formatTooltipTime } from "@/lib/format"
 import { formatValue } from "@/lib/formats"
 import { populatedPoints } from "@/lib/time-series-points"
+import { chartRange } from "@/lib/time-series-range"
 
 /** One line or bar series; `values` lines up with the chart's `timestamps`. */
 export type TimeSeries = {
@@ -25,6 +26,11 @@ export type TimeSeries = {
 type TimeSeriesChartProps = {
 	/** Bucket starts in epoch seconds. */
 	timestamps: number[]
+	/** Width of one bucket in seconds. */
+	bucketSeconds: number
+	/** Requested range in epoch seconds; the x axis follows it when it holds fewer than two buckets. */
+	from: number
+	to: number
 	series: TimeSeries[]
 	type?: "line" | "bar"
 	className?: string
@@ -48,6 +54,9 @@ const axisLabelsMinHeight = 96
 function buildOption(
 	{
 		timestamps,
+		bucketSeconds,
+		from,
+		to,
 		series,
 		type = "line",
 		yAxis,
@@ -68,8 +77,9 @@ function buildOption(
 	const stacked = type === "bar" && series.length > 1
 	const formatTooltip = (value: number) =>
 		formatValue(value, format?.id ?? "number", format?.decimals, locale)
+	const range = chartRange(timestamps, bucketSeconds, from, to)
 	const bucketByMillis = new Map(
-		timestamps.map((timestamp, position) => [timestamp * 1000, position])
+		range.positions.map((position, bucket) => [position * 1000, bucket])
 	)
 
 	return {
@@ -148,7 +158,7 @@ function buildOption(
 						: ""
 				return (
 					`<div style="min-width:140px;border:1px solid ${rgba(border)};border-radius:var(--radius-md);background:${card};color:${foreground};padding:8px 10px;font-size:12px;line-height:1.4;box-shadow:0 4px 12px rgba(0,0,0,0.12)">` +
-					`<div style="margin-bottom:4px;font-weight:500">${formatTooltipTime(snappedAt, locale)}</div>` +
+					`<div style="margin-bottom:4px;font-weight:500">${formatTooltipTime(timestamps[bucket] * 1000, locale)}</div>` +
 					body +
 					totalHtml +
 					`</div>`
@@ -160,11 +170,8 @@ function buildOption(
 		xAxis: {
 			type: "time",
 			// Pinned so dropping empty buckets from the data doesn't shrink the visible range.
-			min: timestamps.length > 0 ? timestamps[0] * 1000 : undefined,
-			max:
-				timestamps.length > 0
-					? timestamps[timestamps.length - 1] * 1000
-					: undefined,
+			min: range.min === undefined ? undefined : range.min * 1000,
+			max: range.max === undefined ? undefined : range.max * 1000,
 			axisLine: { show: false },
 			axisTick: {
 				show: showXLabels,
@@ -238,11 +245,11 @@ function buildOption(
 				barMaxWidth: 24,
 				emphasis: { focus: "series" },
 				data: stacked
-					? timestamps.map((timestamp, position) => [
-							timestamp * 1000,
-							entry.values[position] ?? null,
+					? range.positions.map((position, bucket) => [
+							position * 1000,
+							entry.values[bucket] ?? null,
 						])
-					: populatedPoints(timestamps, entry.values).map((point) =>
+					: populatedPoints(range.positions, entry.values).map((point) =>
 							type !== "line" || point.isolated
 								? point.value
 								: {

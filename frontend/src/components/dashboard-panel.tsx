@@ -45,6 +45,7 @@ import {
 	undercountsWhileFilling,
 } from "@/lib/stat"
 import { toTableData } from "@/lib/table-data"
+import { bucketSeconds } from "@/lib/time-series-range"
 import type { TimeRange } from "@/lib/time-range"
 import { cn } from "cn"
 import type { components } from "@/api/schema"
@@ -197,6 +198,7 @@ export const DashboardPanel = memo(function PanelCard({
 						panel={panel}
 						response={response}
 						previous={previous.data?.data}
+						rangeStartSeconds={result.data.rangeStartSeconds}
 						rangeEndSeconds={result.data.rangeEndSeconds}
 						elapsedMs={result.data.durationMs}
 						updatedAt={result.dataUpdatedAt}
@@ -217,6 +219,7 @@ type PanelBodyProps = {
 	panel: PanelDefinition
 	response: QueryResponse
 	previous: QueryResponse | undefined
+	rangeStartSeconds: number
 	rangeEndSeconds: number
 	elapsedMs: number
 	updatedAt: number
@@ -228,6 +231,7 @@ function PanelBody({
 	panel,
 	response,
 	previous,
+	rangeStartSeconds,
 	rangeEndSeconds,
 	elapsedMs,
 	updatedAt,
@@ -380,6 +384,13 @@ function PanelBody({
 					format={chartFormat}
 					locale={locale}
 					timestamps={timestamps}
+					bucketSeconds={bucketSeconds(
+						timestamps,
+						Date.parse(response.from) / 1000,
+						Date.parse(response.to) / 1000
+					)}
+					from={rangeStartSeconds}
+					to={rangeEndSeconds}
 					series={chartSeries}
 				/>
 			</div>
