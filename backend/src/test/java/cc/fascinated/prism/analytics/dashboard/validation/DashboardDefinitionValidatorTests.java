@@ -421,6 +421,15 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	@Test
+	void acceptsLastAndMaxOfATwoStageSnapshotTotal() throws Exception {
+		String total = "{\"event_name\":\"server_world_storage_bytes\",\"aggregation\":\"sum\",\"interval\":\"1h\","
+			+ "\"inner\":{\"group_by\":[\"world\"],\"aggregation\":\"latest\"}}";
+		for (String reduce : new String[] {"last", "max"}) {
+			validator.validate(PROJECT, mapper.readTree(document(null, reducedStat(total, reduce))));
+		}
+	}
+
+	@Test
 	void acceptsReducesThatAreRightForTheAggregation() throws Exception {
 		for (String reduce : new String[] {"sum", "avg", "first", "last", "min", "max"}) {
 			validator.validate(PROJECT, mapper.readTree(document(null, reducedStat(PURCHASES, reduce))));

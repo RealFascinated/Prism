@@ -494,6 +494,24 @@ class QueryEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void totalOfPerWorldSnapshotsIsTheLatestSampleOfEachWorldNotTheSumOfSamples() throws Exception {
+		networkProject = createProject("storage");
+		List<String> events = new ArrayList<>();
+		for (int hour = 0; hour < 2; hour++) {
+			for (int sample = 0; sample < 12; sample++) {
+				Instant at = H0.plusSeconds(hour * 3600L + sample * 300L);
+				events.add(event("server_world_storage_bytes", at, 1000.0 + hour * 1000 + sample * 10, null, "\"world\":\"overworld\""));
+				events.add(event("server_world_storage_bytes", at, 500.0 + hour * 1000 + sample, null, "\"world\":\"nether\""));
+			}
+		}
+		ingest(networkProject, events.toArray(new String[0]));
+		String storage = "\"event_name\":\"server_world_storage_bytes\"";
+		String latestPerWorld = ",\"inner\":{\"group_by\":[\"world\"],\"aggregation\":\"latest\"}";
+		assertThat(onlySeries(runNetwork(storage, "sum", latestPerWorld))).containsExactly(1110.0 + 511.0, 2110.0 + 1511.0, 0.0);
+		assertThat(onlySeries(runNetwork(storage, "sum", "")).get(0)).isGreaterThan(1621.0);
+	}
+
+	@Test
 	void latestAloneIsPerBucketAndGroup() throws Exception {
 		seedNetwork();
 		JsonNode response = runNetwork(HEARTBEAT, "latest", ",\"property\":\"players\",\"group_by\":[\"server\"]");

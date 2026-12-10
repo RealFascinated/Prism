@@ -177,6 +177,44 @@ A series cannot count distinct actors across the whole range, so use the table f
 }
 ```
 
+## Total across groups of a per-group snapshot
+
+For an event sent every few minutes per group (for example `server_world_storage_bytes` with a `world` property), summing the samples adds every sample in a bucket. Use `inner` to take the latest value of each group first, then `sum` those. Do not put `group_by` on the outer query: that gives one series per group.
+
+```json panel
+{
+	"id": "storage_total",
+	"title": "Storage across worlds",
+	"type": "timeseries",
+	"grid": { "x": 0, "y": 0, "w": 12, "h": 6 },
+	"query": {
+		"event_name": "server_world_storage_bytes",
+		"aggregation": "sum",
+		"interval": "1h",
+		"inner": { "group_by": ["world"], "aggregation": "latest" }
+	},
+	"display": { "format": "bytes" }
+}
+```
+
+For the current total as a stat, use the same query with `display.reduce` `last`. `sum` and `avg` are rejected with `inner`, and the one-metric form cannot take `inner`.
+
+```json panel
+{
+	"id": "storage_now",
+	"title": "Storage now",
+	"type": "stat",
+	"grid": { "x": 12, "y": 0, "w": 6, "h": 4 },
+	"query": {
+		"event_name": "server_world_storage_bytes",
+		"aggregation": "sum",
+		"interval": "1h",
+		"inner": { "group_by": ["world"], "aggregation": "latest" }
+	},
+	"display": { "reduce": "last", "format": "bytes" }
+}
+```
+
 ## Events filtered by a variable
 
 See filters-and-variables for a panel that uses `${region}` and the variable it needs.
