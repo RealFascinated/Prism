@@ -1,0 +1,76 @@
+name: prism-bench
+
+# Host-networked variant of docker/compose.bench.yml for machines where the docker bridge cannot create veth pairs.
+# Same project name and volumes, same ports the bench profile expects (25432, 28123, 26379, 21025/28025).
+services:
+  postgres:
+    image: postgres:19
+    network_mode: host
+    command: ["postgres", "-c", "port=25432", "-c", "listen_addresses=127.0.0.1"]
+    environment:
+      POSTGRES_DB: prism
+      POSTGRES_USER: prism
+      POSTGRES_PASSWORD: prism
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 25432 -U prism -d prism"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.8
+    network_mode: host
+    environment:
+      CLICKHOUSE_DB: prism
+      CLICKHOUSE_USER: prism
+      CLICKHOUSE_PASSWORD: prism
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - ./clickhouse-ports.xml:/etc/clickhouse-server/config.d/ports.xml:ro
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:28123/ping || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  dragonfly:
+    image: docker.dragonflydb.io/dragonflydb/dragonfly:v2.2.0
+    network_mode: host
+    command: ["dragonfly", "--requirepass=prism", "--dir=/data", "--port=26379", "--bind=127.0.0.1"]
+    volumes:
+      - dragonfly-data:/data
+
+  mailpit:
+    image: axllent/mailpit:v1.34
+    network_mode: host
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_SMTP_BIND_ADDR: 127.0.0.1:21025
+      MP_UI_BIND_ADDR: 127.0.0.1:28025
+    volumes:
+      - mailpit-data:/data
+
+  s3:
+    image: rustfs/rustfs:1.0.7
+    network_mode: host
+    environment:
+      RUSTFS_ACCESS_KEY: prism-bench
+      RUSTFS_SECRET_KEY: prism-bench-secret
+      RUSTFS_ADDRESS: 127.0.0.1:29100
+      RUSTFS_CONSOLE_ENABLE: "false"
+    volumes:
+      - s3-data:/data
+
+volumes:
+  s3-data:
+  postgres-data:
+  clickhouse-data:
+  dragonfly-data:
+  mailpit-data:

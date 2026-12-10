@@ -1,0 +1,6 @@
+<clickhouse>
+	<http_port>28123</http_port>
+	<tcp_port>29000</tcp_port>
+	<interserver_http_port remove="1"/>
+	<listen_host>127.0.0.1</listen_host>
+</clickhouse>
