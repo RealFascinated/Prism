@@ -24,7 +24,11 @@ import {
 	stackSpans,
 } from "@/lib/time-series-points"
 import { chartRange } from "@/lib/time-series-range"
-import { placeTooltip } from "@/lib/tooltip-layout"
+import {
+	claimTooltip,
+	registerTooltipChart,
+} from "@/lib/chart-tooltip-registry"
+import { getVisibleViewport, placeTooltip } from "@/lib/tooltip-layout"
 
 /** One line or bar series; `values` lines up with the chart's `timestamps`. */
 export type TimeSeries = {
@@ -140,7 +144,8 @@ function buildOption(
 				const placed = placeTooltip(
 					{ x: bounds.left + point[0], y: bounds.top + point[1] },
 					{ width: size.contentSize[0], height: size.contentSize[1] },
-					{ width: window.innerWidth, height: window.innerHeight }
+					getVisibleViewport(),
+					window.matchMedia("(pointer: coarse)").matches ? "above" : "side"
 				)
 				return [placed.x - bounds.left, placed.y - bounds.top]
 			},
@@ -176,6 +181,7 @@ function buildOption(
 						return ""
 					}
 				}
+				claimTooltip(chart)
 				const rows = series
 					.map((entry, index) => ({
 						seriesName: entry.name,
@@ -221,11 +227,11 @@ function buildOption(
 					row = hovered
 				}
 				return (
-					`<div style="min-width:140px;border:1px solid ${rgba(border)};border-radius:var(--radius-md);background:${card};color:${foreground};padding:8px 10px;font-size:12px;line-height:1.4;box-shadow:0 4px 12px rgba(0,0,0,0.12)">` +
+					`<div style="box-sizing:border-box;min-width:140px;max-width:calc(100vw - 16px);border:1px solid ${rgba(border)};border-radius:var(--radius-md);background:${card};color:${foreground};padding:8px 10px;font-size:12px;line-height:1.4;box-shadow:0 4px 12px rgba(0,0,0,0.12)">` +
 					`<div style="margin-bottom:4px;font-weight:500">${formatTooltipTime(timestamps[bucket] * 1000, locale)}</div>` +
 					`<div style="display:flex;align-items:center;gap:8px;padding:2px 0">` +
 					`<span style="width:8px;height:8px;flex-shrink:0;border-radius:50%;background:${rgba(row.color)}"></span>` +
-					`<span style="color:${muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(420px,60vw)">${escapeHtml(row.seriesName)}</span>` +
+					`<span style="color:${muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:min(420px,60vw)">${escapeHtml(row.seriesName)}</span>` +
 					`<span style="margin-left:auto;padding-left:12px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums">${formatTooltip(row.value)}</span></div>` +
 					`</div>`
 				)
@@ -361,6 +367,7 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 		}
 		const abortController = new AbortController()
 		let resizeObserver: ResizeObserver | undefined
+		let unregisterTooltip: (() => void) | undefined
 
 		void (async () => {
 			const [core, charts, components, renderers] = await Promise.all([
@@ -390,6 +397,7 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 			chartRef.current.getZr().on("globalout", () => {
 				pointerRef.current = undefined
 			})
+			unregisterTooltip = registerTooltipChart(chartRef.current)
 			resizeObserver = new ResizeObserver(() => {
 				chartRef.current?.resize()
 				setHeight(container.clientHeight)
@@ -409,6 +417,8 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 		return () => {
 			abortController.abort()
 			resizeObserver?.disconnect()
+			unregisterTooltip?.()
+			unregisterTooltip?.()
 			themeObserver.disconnect()
 			chartRef.current?.dispose()
 			chartRef.current = null
@@ -488,7 +498,7 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 		<div
 			className={cn("relative h-80 min-h-0 w-full overflow-hidden", className)}
 		>
-			<div ref={containerRef} className="absolute inset-0" />
+			<div ref={containerRef} className="absolute inset-0 touch-pan-y" />
 		</div>
 	)
 }

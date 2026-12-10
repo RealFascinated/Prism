@@ -1,37 +1,66 @@
 type Size = { width: number; height: number }
 type Point = { x: number; y: number }
+type Rect = Point & Size
 
 const viewportMargin = 8
 const pointerGap = 14
+const touchGap = 28
 
 /**
- * Top-left corner, in viewport coordinates, for a tooltip next to the pointer:
- * right of it, flipped to the left when there is no room, and kept inside the
- * viewport on both axes.
+ * Top-left corner, in viewport (client) coordinates, for a tooltip next to the
+ * pointer, kept inside the visible area on both axes. `side` puts it right of
+ * the pointer (flipping left when there is no room) and centred vertically;
+ * `above` is for fingers and sits over the pointer, flipping below when the top
+ * is out of room, so the finger never covers it.
+ *
+ * @param pointer pointer position in client coordinates
+ * @param content measured tooltip size
+ * @param viewport visible area in client coordinates (the visual viewport, so
+ * pinch zoom and the mobile URL bar are accounted for)
+ * @param placement where the tooltip sits relative to the pointer
  */
 export function placeTooltip(
 	pointer: Point,
 	content: Size,
-	viewport: Size
+	viewport: Rect,
+	placement: "side" | "above" = "side"
 ): Point {
+	const minX = viewport.x + viewportMargin
+	const maxX = viewport.x + viewport.width - content.width - viewportMargin
+	const minY = viewport.y + viewportMargin
+	const maxY = viewport.y + viewport.height - content.height - viewportMargin
+	if (placement === "above") {
+		const above = pointer.y - touchGap - content.height
+		const below = pointer.y + touchGap
+		return {
+			x: clamp(pointer.x - content.width / 2, minX, maxX),
+			y: clamp(above >= minY ? above : below, minY, maxY),
+		}
+	}
 	const fitsRight =
-		pointer.x + pointerGap + content.width <= viewport.width - viewportMargin
+		pointer.x + pointerGap + content.width <=
+		viewport.x + viewport.width - viewportMargin
 	const x = fitsRight
 		? pointer.x + pointerGap
 		: pointer.x - pointerGap - content.width
-	const centeredY = pointer.y - content.height / 2
 	return {
-		x: clamp(
-			x,
-			viewportMargin,
-			viewport.width - content.width - viewportMargin
-		),
-		y: clamp(
-			centeredY,
-			viewportMargin,
-			viewport.height - content.height - viewportMargin
-		),
+		x: clamp(x, minX, maxX),
+		y: clamp(pointer.y - content.height / 2, minY, maxY),
 	}
+}
+
+/** The part of the page the user can currently see, in client coordinates. */
+export function getVisibleViewport(): Rect {
+	const visual = window.visualViewport
+	if (visual) {
+		return {
+			x: visual.offsetLeft,
+			y: visual.offsetTop,
+			width: visual.width,
+			height: visual.height,
+		}
+	}
+	return { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }
 }
 
 function clamp(value: number, min: number, max: number) {
