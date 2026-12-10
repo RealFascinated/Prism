@@ -15,12 +15,20 @@ const placement = z.object({
 	h: z.number().int(),
 })
 
-const panel = z.looseObject({
+const panelBase = {
 	id: z.string().min(1),
 	title: z.string(),
-	type: z.enum([...panelTypes, "row"]),
 	grid: placement,
-})
+}
+
+const panel = z.discriminatedUnion("type", [
+	z.looseObject({ ...panelBase, type: z.enum(panelTypes) }),
+	z.looseObject({
+		...panelBase,
+		type: z.literal("row"),
+		collapsed: z.boolean().default(false),
+	}),
+])
 
 const definitionShape = z.looseObject({
 	schema_version: z.literal(DASHBOARD_SCHEMA_VERSION),
@@ -39,6 +47,8 @@ const parsed = new WeakMap<object, DashboardDefinition>()
  * Checks the required shape of a stored dashboard definition (schema version,
  * time range, panels with an id, type and grid) once; the result is cached per
  * object so repeated renders cost nothing. Deeper fields are validated by the API on save.
+ * A row without `collapsed` gets the schema default `false`: stored definitions may omit
+ * it, and the row logic compares it as a boolean.
  *
  * @throws ApiError when the definition is unreadable, so the route error page shows the reason
  */
