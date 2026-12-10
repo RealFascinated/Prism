@@ -12,5 +12,6 @@ public final class MeterNames {
 	public static final String INGEST_BATCHES = "prism.ingest.batches";
 	public static final String CLICKHOUSE_OPERATIONS = "prism.clickhouse.operations";
 	public static final String AUTH_LOGINS = "prism.auth.logins";
+	public static final String QUERY_SLOW_DROPPED = "prism.query.slow.dropped";
 	public static final String MAIL_DELIVERIES = "prism.mail.deliveries";
 }

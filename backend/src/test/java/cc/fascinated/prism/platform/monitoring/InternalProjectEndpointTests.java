@@ -135,6 +135,7 @@ class InternalProjectEndpointTests extends IntegrationTestBase {
 			"SELECT event_name, count() AS events FROM events WHERE project_id = '" + projectId
 				+ "' GROUP BY event_name");
 		assertThat(rows).extracting((row) -> row.getString("event_name")).contains("jvm_memory_used",
-			"jvm_threads_live");
+			"jvm_threads_live", "events_stored", "storage_disk_bytes", "clickhouse_queries_running",
+			"postgres_connections_active", "scheduler_executions_due");
 	}
 }

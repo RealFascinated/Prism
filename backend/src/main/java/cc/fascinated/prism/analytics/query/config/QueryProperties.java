@@ -25,6 +25,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param suggestionDefaultLimit   suggestions returned when the caller gives no limit
  * @param suggestionMaxLimit       most suggestions a caller may ask for
  * @param maxSuggestionPrefixLength longest accepted suggestion prefix in characters
+ * @param slowThreshold            a query that takes longer than this is recorded in Prism's own metrics
+ * @param slowMaxPerInterval       most slow queries recorded per metrics publish interval; the rest are only counted
  */
 @ConfigurationProperties("prism.query")
 public record QueryProperties(
@@ -42,5 +44,7 @@ public record QueryProperties(
 	@DefaultValue("7d") Duration suggestionWindow,
 	@DefaultValue("50") int suggestionDefaultLimit,
 	@DefaultValue("100") int suggestionMaxLimit,
-	@DefaultValue("128") int maxSuggestionPrefixLength) {
+	@DefaultValue("128") int maxSuggestionPrefixLength,
+	@DefaultValue("500ms") Duration slowThreshold,
+	@DefaultValue("20") int slowMaxPerInterval) {
 }

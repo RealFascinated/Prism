@@ -92,11 +92,17 @@ prism:
   query:
     # Points an "auto" interval aims for: the range divided by this, rounded to the nearest interval (like Grafana's maxDataPoints).
     auto-target-points: 720
+    # A query slower than this is recorded as a `query_slow` event in Prism's own metrics (the SQL template only, never values).
+    slow-threshold: 500ms
+    # Most slow queries recorded per metrics publish interval; the rest are only counted in `query_slow_dropped`.
+    slow-max-per-interval: 20
   metrics:
     # Pause between flushes of the in-memory per-project usage counters to Postgres (at least 1s). A crash loses at most this much.
     flush-interval: 30s
     # Pause between snapshots of Prism's own meters, stored as events in the internal project (at least 1s).
     publish-interval: 30s
+    # Pause between the costlier ClickHouse aggregates over the events table (properties per event, projects, event types, last 24 hours). Their last values are published every publish interval in between.
+    slow-interval: 5m
     internal:
       # Creates the internal project and publishes Prism's own metrics into it. Admins only (read-only).
       enabled: true

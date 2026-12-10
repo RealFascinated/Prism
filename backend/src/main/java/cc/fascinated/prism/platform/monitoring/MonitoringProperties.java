@@ -15,12 +15,16 @@ import org.springframework.validation.annotation.Validated;
  *
  * @param publishInterval period between snapshots of the meters; snapshots run and are timestamped on multiples of it
  *                        since the epoch; at least one second
+ * @param slowInterval period between the expensive ClickHouse aggregates over the events table (properties per event,
+ *                     projects, event types, last 24 hours); between runs the last values are published again; at least
+ *                     one second
  * @param internal the internal project that receives the snapshots
  */
 @Validated
 @ConfigurationProperties("prism.metrics")
 public record MonitoringProperties(
 	@NotNull @DurationMin(seconds = 1) @DefaultValue("30s") Duration publishInterval,
+	@NotNull @DurationMin(seconds = 1) @DefaultValue("5m") Duration slowInterval,
 	@Valid @NotNull @DefaultValue Internal internal) {
 
 	/**

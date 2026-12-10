@@ -6,6 +6,7 @@ import cc.fascinated.prism.tenancy.project.model.ProjectRow;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -14,9 +15,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * Writes a snapshot of Prism's own meters into the internal project, through the same ingest path the API uses and
+ * Writes a snapshot of Prism's own meters, the ClickHouse and Postgres figures of the instance and the slow queries
+ * since the last run into the internal project, through the same ingest path the API uses and
  * in-process, without an API key. Meter growth is only counted as published once the write succeeded, so an outage of
- * ClickHouse delays the numbers instead of losing them.
+ * ClickHouse delays the numbers instead of losing them. Instance figures are gauges and the slow queries are drained
+ * when taken, so a failed write drops that one sample.
  */
 @Component
 @ConditionalOnProperty(prefix = "prism.metrics.internal", name = "enabled", havingValue = "true", matchIfMissing = true)
@@ -25,14 +28,21 @@ public class InternalMetricsPublisher {
 	private static final Logger LOGGER = LoggerFactory.getLogger(InternalMetricsPublisher.class);
 
 	private final MetricEventCollector collector;
+	private final ClickHouseStatsCollector clickHouseStats;
+	private final PostgresStatsCollector postgresStats;
+	private final SlowQueryRecorder slowQueryRecorder;
 	private final IngestService ingestService;
 	private final ProjectRepository projectRepository;
 	private final Clock clock;
 	private final long periodMillis;
 
-	public InternalMetricsPublisher(MetricEventCollector collector, IngestService ingestService,
+	public InternalMetricsPublisher(MetricEventCollector collector, ClickHouseStatsCollector clickHouseStats,
+		PostgresStatsCollector postgresStats, SlowQueryRecorder slowQueryRecorder, IngestService ingestService,
 		ProjectRepository projectRepository, Clock clock, MonitoringProperties properties) {
 		this.collector = collector;
+		this.clickHouseStats = clickHouseStats;
+		this.postgresStats = postgresStats;
+		this.slowQueryRecorder = slowQueryRecorder;
 		this.ingestService = ingestService;
 		this.projectRepository = projectRepository;
 		this.clock = clock;
@@ -51,7 +61,11 @@ public class InternalMetricsPublisher {
 			if (project.isEmpty()) {
 				return 0;
 			}
-			List<ValidatedEvent> events = collector.collect(sampleTime());
+			Instant sampleTime = sampleTime();
+			List<ValidatedEvent> events = new ArrayList<>(collector.collect(sampleTime));
+			events.addAll(clickHouseStats.collect(sampleTime));
+			events.addAll(postgresStats.collect(sampleTime));
+			events.addAll(slowQueryRecorder.drain());
 			if (events.isEmpty()) {
 				return 0;
 			}

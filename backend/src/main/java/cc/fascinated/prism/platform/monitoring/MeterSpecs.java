@@ -14,7 +14,6 @@ final class MeterSpecs {
 		MeterSpec.gauge("jvm.threads.live", "jvm_threads_live"),
 		MeterSpec.gauge("jvm.threads.states", "jvm_threads_states", "state"),
 		MeterSpec.gauge("process.cpu.usage", "process_cpu_usage"),
-		MeterSpec.gauge("system.cpu.usage", "system_cpu_usage"),
 		MeterSpec.timer("http.server.requests", "http_server_requests", "method", "uri", "status"),
 		MeterSpec.gauge("hikaricp.connections.active", "db_connections_active"),
 		MeterSpec.gauge("hikaricp.connections.idle", "db_connections_idle"),
@@ -28,5 +27,6 @@ final class MeterSpecs {
 		MeterSpec.counter(MeterNames.INGEST_BYTES, "ingest_bytes"),
 		MeterSpec.counter(MeterNames.INGEST_BATCHES, "ingest_batches"),
 		MeterSpec.counter(MeterNames.AUTH_LOGINS, "auth_logins", "outcome"),
+		MeterSpec.counter(MeterNames.QUERY_SLOW_DROPPED, "query_slow_dropped"),
 		MeterSpec.counter(MeterNames.MAIL_DELIVERIES, "mail_deliveries", "outcome"));
 }
