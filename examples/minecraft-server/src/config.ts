@@ -39,7 +39,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
 		throw new Error("SERVER_NAMES must list at least one server")
 	}
 	return {
-		baseUrl: env.PRISM_URL as string,
+		baseUrl: `${(env.PRISM_URL as string).replace(/\/+$/, "")}/api`,
 		apiKey: env.PRISM_API_KEY as string,
 		serverNames,
 		intervalSeconds: parseNumber("INTERVAL_SECONDS", env.INTERVAL_SECONDS, 10, 1, 3600),

@@ -243,7 +243,7 @@ function DefinitionDialog({
 						{errorMessage(revision.error)}
 					</p>
 				)}
-				{revision.isPending && !revision.error && (
+				{revision.isPending && (
 					<p className="text-sm text-muted-foreground">Loading…</p>
 				)}
 				{revision.data && (

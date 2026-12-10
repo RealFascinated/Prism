@@ -6,7 +6,7 @@ export type InviteOrgRole = Schemas["CreateInviteRequest"]["orgRole"]
 export type ProjectGrantRole = Schemas["ProjectGrantRequest"]["role"]
 
 /** Project id to the role the invitee gets there; a project missing from the map gets no access. */
-export type ProjectAccess = Record<string, ProjectGrantRole>
+export type ProjectAccess = Partial<Record<string, ProjectGrantRole>>
 
 /** The grants to send with an invite. Admins already reach every project, so an Admin invite never carries any. */
 export function toProjectGrants(
@@ -16,10 +16,9 @@ export function toProjectGrants(
 	if (orgRole === "ADMIN") {
 		return []
 	}
-	return Object.entries(access).map(([projectId, role]) => ({
-		projectId,
-		role,
-	}))
+	return Object.entries(access).flatMap(([projectId, role]) =>
+		role === undefined ? [] : [{ projectId, role }]
+	)
 }
 
 /** Where the invite link sends a visitor back to after they log in. */

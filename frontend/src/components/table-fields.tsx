@@ -1,6 +1,11 @@
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from "lucide-react"
 import { Controller, useFieldArray } from "react-hook-form"
-import type { FieldErrors, UseFormSetValue, Control } from "react-hook-form"
+import type {
+	FieldErrors,
+	UseFormSetValue,
+	Control,
+	DeepPartial,
+} from "react-hook-form"
 import { FormatFields } from "@/components/format-fields"
 import { OptionSelect } from "@/components/option-select"
 import { ThresholdFields } from "@/components/threshold-fields"
@@ -29,7 +34,7 @@ type TableFieldsProps = {
 	control: Control<PanelFormValues>
 	setValue: UseFormSetValue<PanelFormValues>
 	errors: FieldErrors<PanelFormValues>
-	values: Partial<PanelFormValues>
+	values: DeepPartial<PanelFormValues>
 	projectId: string
 	eventName: string | undefined
 }
@@ -44,7 +49,9 @@ export function TableFields({
 	eventName,
 }: TableFieldsProps) {
 	const columns = useFieldArray({ control, name: "metrics" })
-	const groupBy = (values.groupBy ?? []).filter(Boolean)
+	const groupBy = (values.groupBy ?? []).flatMap((property) =>
+		property ? [property] : []
+	)
 	const metrics = values.metrics ?? []
 	const keys = metrics.map((metric) => metric?.key ?? "")
 	const orderOptions: Record<string, string> = {
@@ -64,14 +71,14 @@ export function TableFields({
 	}
 
 	const rename = (index: number, label: string) => {
-		const current = metrics[index]
+		const current = metrics.at(index)
 		const others = [
 			...keys.filter((_, position) => position !== index),
 			...groupBy,
 		]
 		setValue(`metrics.${index}.label`, label, { shouldDirty: true })
 		const derivedFromOldLabel =
-			current && current.key === metricKeyFor(current.label, others)
+			current && current.key === metricKeyFor(current.label ?? "", others)
 		if (derivedFromOldLabel && label.trim() !== "") {
 			const key = metricKeyFor(label, others)
 			setValue(`metrics.${index}.key`, key, { shouldDirty: true })

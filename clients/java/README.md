@@ -36,7 +36,7 @@ Maven:
 ## Usage
 
 ```java
-try (PrismClient prismClient = new PrismClient("https://prism.example.com", "api key")) {
+try (PrismClient prismClient = new PrismClient("https://prism.example.com/api", "api key")) {
 	prismClient.queuePoint(new Point("name", 1.5, Map.of("property1", "value1")));
 }
 ```

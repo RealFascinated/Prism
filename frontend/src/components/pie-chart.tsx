@@ -133,7 +133,7 @@ export function PieChart(props: PieChartProps) {
 		if (!container) {
 			return
 		}
-		let disposed = false
+		const abortController = new AbortController()
 		let resizeObserver: ResizeObserver | undefined
 
 		void (async () => {
@@ -143,7 +143,7 @@ export function PieChart(props: PieChartProps) {
 				import("echarts/components"),
 				import("echarts/renderers"),
 			])
-			if (disposed) {
+			if (abortController.signal.aborted) {
 				return
 			}
 			core.use([
@@ -171,7 +171,7 @@ export function PieChart(props: PieChartProps) {
 		})
 
 		return () => {
-			disposed = true
+			abortController.abort()
 			resizeObserver?.disconnect()
 			themeObserver.disconnect()
 			chartRef.current?.dispose()

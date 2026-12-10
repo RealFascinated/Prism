@@ -200,7 +200,7 @@ function PanelEditorForm({
 							control={form.control}
 							setValue={form.setValue}
 							errors={errors}
-							values={values as Partial<PanelFormValues>}
+							values={values}
 							projectId={projectId}
 							eventName={eventName}
 						/>

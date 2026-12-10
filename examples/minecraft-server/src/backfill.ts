@@ -6,7 +6,7 @@ const BACKFILL_STEP_SECONDS = 60
 const WINDOW_MARGIN_SECONDS = 60
 
 async function sendBatch(config: Config, points: TimedPoint[]): Promise<void> {
-	const response = await fetch(`${config.baseUrl.replace(/\/+$/, "")}/api/v1/ingest`, {
+	const response = await fetch(`${config.baseUrl.replace(/\/+$/, "")}/v1/ingest`, {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",

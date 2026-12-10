@@ -110,7 +110,7 @@ class PrismClientTest {
 		assertEquals(1, requests.size());
 		ReceivedRequest request = requests.get(0);
 		assertEquals("Bearer secret-key", request.authorization());
-		assertEquals("/api/v1/ingest POST", request.path());
+		assertEquals("/v1/ingest POST", request.path());
 		assertTrue(request.body().hasNonNull("batch_id"));
 		assertTrue(request.body().hasNonNull("sent_at"));
 		JsonNode event = request.body().get("events").get(0);

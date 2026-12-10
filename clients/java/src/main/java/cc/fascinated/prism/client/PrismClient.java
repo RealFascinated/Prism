@@ -74,7 +74,7 @@ public final class PrismClient implements AutoCloseable {
 	/**
 	 * Creates a client with the default options.
 	 *
-	 * @param baseUrl server address without a path, for example {@code https://prism.example.com}
+	 * @param baseUrl API base URL, for example {@code https://prism.example.com/api}
 	 * @param apiKey project API key
 	 */
 	public PrismClient(String baseUrl, String apiKey) {
@@ -386,7 +386,7 @@ public final class PrismClient implements AutoCloseable {
 		}
 
 		/**
-		 * @param baseUrl server address without a path, for example {@code https://prism.example.com}
+		 * @param baseUrl API base URL, for example {@code https://prism.example.com/api}
 		 * @return this builder
 		 */
 		public Builder baseUrl(String baseUrl) {

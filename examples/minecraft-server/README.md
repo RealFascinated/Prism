@@ -15,7 +15,7 @@ Use a secret API key from the project's settings. Stop with Ctrl+C.
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
-| `PRISM_URL` | yes | Base URL of Prism |
+| `PRISM_URL` | yes | Address of Prism without a path, for example `https://prism.example.com` |
 | `PRISM_API_KEY` | yes | Secret API key of the project |
 | `SERVER_NAMES` | no | Comma-separated server names, default `survival,creative` |
 | `INTERVAL_SECONDS` | no | Seconds between ticks, default `10` |

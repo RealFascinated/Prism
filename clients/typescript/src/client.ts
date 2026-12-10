@@ -105,7 +105,7 @@ export class PrismClient {
 	private leavingPage = false
 
 	/**
-	 * @param baseUrl server address without a path, for example `https://prism.example.com`
+	 * @param baseUrl API base URL, for example `https://prism.example.com/api`
 	 * @param apiKey project API key, sent in the `Authorization` header
 	 */
 	constructor(baseUrl: string, apiKey: string, options: PrismClientOptions = {}) {
@@ -115,7 +115,7 @@ export class PrismClient {
 		if (typeof apiKey !== "string" || apiKey === "") {
 			throw new TypeError("apiKey must be a non-empty string")
 		}
-		this.endpoint = `${baseUrl.replace(/\/+$/, "")}/api/v1/ingest`
+		this.endpoint = `${baseUrl.replace(/\/+$/, "")}/v1/ingest`
 		this.apiKey = apiKey
 		this.flushInterval = positive("flushInterval", options.flushInterval ?? 5000)
 		this.maxBatchSize = positive("maxBatchSize", options.maxBatchSize ?? MAX_EVENTS_PER_BATCH)

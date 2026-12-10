@@ -21,6 +21,6 @@ export function resolveOrgSlug(
 		return routeSlug
 	}
 	return (
-		findBySlug(orgs, rememberedSlug ?? "")?.slug ?? orgs[0]?.slug ?? ""
+		findBySlug(orgs, rememberedSlug ?? "")?.slug ?? orgs.at(0)?.slug ?? ""
 	)
 }

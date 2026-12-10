@@ -55,7 +55,7 @@ val filterIngestSpec by tasks.registering {
 		val filtered = mapOf(
 			"openapi" to spec["openapi"],
 			"info" to spec["info"],
-			"paths" to mapOf("/api/v1/ingest" to paths["/api/v1/ingest"]),
+			"paths" to mapOf("/v1/ingest" to paths["/api/v1/ingest"]),
 			"components" to mapOf(
 				"schemas" to schemas.filterKeys { it in keptSchemas },
 				"securitySchemes" to components["securitySchemes"],

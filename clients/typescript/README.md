@@ -5,7 +5,7 @@ Ingest-only TypeScript client for Prism. Works in Node, Bun and browsers (it use
 ```ts
 import { PrismClient } from "@prism/client"
 
-const prism = new PrismClient("https://prism.example.com", "api key")
+const prism = new PrismClient("https://prism.example.com/api", "api key")
 
 prism.queuePoint({ name: "page_view", value: 1, properties: { plan: "pro" } })
 

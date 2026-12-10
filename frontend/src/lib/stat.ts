@@ -18,7 +18,7 @@ export function statValue(
 		return typeof cell === "number" ? cell : null
 	}
 	const values = (response.series ?? []).flatMap((entry) => entry.values)
-	const present = values.filter((value): value is number => value !== null)
+	const present = values.filter((value) => typeof value === "number")
 	if (present.length === 0) {
 		return null
 	}
