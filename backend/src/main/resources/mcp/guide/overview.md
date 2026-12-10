@@ -8,7 +8,7 @@ A dashboard is one JSON document (the definition) with a name. It is saved per p
 |---|---|---|
 | `schema_version` | yes | Must be exactly {{schema_version}}. Any other number is rejected. |
 | `time` | yes | Default time range `{"from": ..., "to": ...}`. See filters-and-variables for the syntax. |
-| `panels` | yes | The panels and rows, at most {{max_panels}}. |
+| `panels` | yes | The panels and rows. |
 | `refresh` | no | Auto-refresh interval: {{refresh_options}}. Default `off`. |
 | `variables` | no | Dropdowns that fill filter values, at most {{max_variables}}. |
 | `shared_crosshair` | no | `true` shows the hover pointer at the same time in all time-series panels. |

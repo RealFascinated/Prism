@@ -107,12 +107,12 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	@Test
-	void rejectsMoreThanFiftyPanels() throws Exception {
-		String[] panels = new String[51];
+	void acceptsAnyNumberOfPanels() throws Exception {
+		String[] panels = new String[120];
 		for (int index = 0; index < panels.length; index++) {
 			panels[index] = panel("p" + index, grid(0, index, 12, 1), PURCHASES);
 		}
-		assertInvalid(document(null, panels), "panels");
+		validator.validate(PROJECT, mapper.readTree(document(null, panels)));
 	}
 
 	@Test
@@ -176,16 +176,6 @@ class DashboardDefinitionValidatorTests {
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES).replace(",\"query\":" + PURCHASES, "")),
 			"panels[0]");
 		assertInvalid(document(null, row("r1", 0, ""), row("r1", 1, "")), "panels[1].id");
-	}
-
-	@Test
-	void rowsCountTowardTheFiftyPanelLimit() throws Exception {
-		String[] panels = new String[51];
-		for (int index = 0; index < panels.length; index++) {
-			panels[index] = row("r" + index, index, "");
-		}
-		assertInvalid(document(null, panels), "panels");
-		validator.validate(PROJECT, mapper.readTree(document(null, java.util.Arrays.copyOf(panels, 50))));
 	}
 
 	@Test

@@ -43,7 +43,6 @@ final class GuidePlaceholders {
 		values.put("show_values_options", schemaList(schema, "/$defs/display/properties/show_values/enum"));
 		values.put("value_format_options", schemaList(schema, "/$defs/display/properties/value_format/enum"));
 		values.put("query_sources", schemaList(schema, "/$defs/query/properties/source/enum"));
-		values.put("max_panels", schema.at("/properties/panels/maxItems").asString());
 		values.put("max_variables", schema.at("/properties/variables/maxItems").asString());
 		values.put("max_metrics", schema.at("/$defs/query/properties/metrics/maxItems").asString());
 		values.put("max_thresholds", schema.at("/$defs/thresholds/maxItems").asString());
