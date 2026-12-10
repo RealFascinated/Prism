@@ -9,6 +9,7 @@ import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,7 +27,7 @@ class DashboardDefinitionValidatorTests {
 
 	private final JsonMapper mapper = JsonMapper.builder().build();
 	private final QueryProperties queryProperties = new QueryProperties(Duration.ofDays(400), 2000, 720, 50, 3, 10, 100,
-		1000000L, Duration.ofSeconds(10), 2147483648L, 1000000000L, Duration.ofDays(7), 50, 100, 128);
+		1000000L, Duration.ofSeconds(10), 2147483648L, 1000000000L, Duration.ofDays(7), 50, 100, 128, Duration.ofMillis(500), 20);
 	private final DashboardDefinitionValidator validator = new DashboardDefinitionValidator(
 		new QueryCompiler(queryProperties,
 			new IngestProperties(500, 1048576, 64, 128, 1024, 128, Duration.ofDays(7), Duration.ofHours(1))),
@@ -40,7 +41,7 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	private static String document(String variables, String... panels) {
-		return "{\"schema_version\":5,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
+		return "{\"schema_version\":6,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
 			+ (variables == null ? "" : ",\"variables\":" + variables) + ",\"panels\":[" + String.join(",", panels)
 			+ "]}";
 	}
@@ -69,7 +70,7 @@ class DashboardDefinitionValidatorTests {
 		ValidatedDefinition validated = validator.validate(PROJECT,
 			mapper.readTree(document(variables, panel("p1", grid(0, 0, 12, 8), query),
 				panel("p2", grid(12, 0, 12, 8), PURCHASES))));
-		assertThat(validated.schemaVersion()).isEqualTo(5);
+		assertThat(validated.schemaVersion()).isEqualTo(6);
 		assertThat(mapper.readTree(validated.json()).path("panels")).hasSize(2);
 	}
 
@@ -84,14 +85,14 @@ class DashboardDefinitionValidatorTests {
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES), panel("p2", "{\"x\":0}", PURCHASES)),
 			"panels[1]");
 		assertInvalid("{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[]}",
-			"schema_version: must be 5");
-		assertInvalid("{\"schema_version\":5,\"panels\":[]}", "time");
+			"schema_version: must be 6");
+		assertInvalid("{\"schema_version\":6,\"panels\":[]}", "time");
 		assertInvalid(document(null).replace("\"now-24h\"", "\"yesterday\""), "time.from");
 	}
 
 	@Test
 	void rejectsUnknownPanelTypesAndFields() throws Exception {
-		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES).replace("timeseries", "pie")),
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES).replace("timeseries", "gauge")),
 			"panels[0]");
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES).replace("\"title\"", "\"colour\":1,\"title\"")),
 			"panels[0]");
@@ -390,6 +391,39 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	@Test
+	void shippedDashboardsLeaveNoBlankGapsInTheGrid() throws Exception {
+		BuiltinDashboards builtin = new BuiltinDashboards(mapper);
+		JsonNode minecraft = mapper.readTree(Path.of("..", "examples", "minecraft-server", "dashboard.json").toFile()).path("definition");
+
+		for (JsonNode definition : List.of(builtin.projectOverview(), builtin.prismMetrics(), minecraft)) {
+			int sectionTop = -1;
+			int sectionBottom = 0;
+			int sectionArea = 0;
+			for (JsonNode panel : definition.path("panels")) {
+				JsonNode grid = panel.path("grid");
+				if ("row".equals(panel.path("type").asString())) {
+					assertThat(sectionArea).as("gap before row %s", panel.path("id").asString())
+						.isEqualTo(sectionTop < 0 ? 0 : 24 * (sectionBottom - sectionTop));
+					sectionTop = grid.path("y").asInt() + 1;
+					sectionBottom = sectionTop;
+					sectionArea = 0;
+					continue;
+				}
+				sectionBottom = Math.max(sectionBottom, grid.path("y").asInt() + grid.path("h").asInt());
+				sectionArea += grid.path("w").asInt() * grid.path("h").asInt();
+			}
+			assertThat(sectionArea).isEqualTo(24 * (sectionBottom - sectionTop));
+		}
+	}
+
+	@Test
+	void theMinecraftExampleDashboardIsValidAtTheCurrentVersion() throws Exception {
+		JsonNode definition = mapper.readTree(Path.of("..", "examples", "minecraft-server", "dashboard.json").toFile()).path("definition");
+
+		assertThat(validator.validate(PROJECT, definition).schemaVersion()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
+	}
+
+	@Test
 	void acceptsUsageQueriesAndStatPanelsWithOneMetric() throws Exception {
 		String usage = "{\"source\":\"usage\",\"aggregation\":\"sum\",\"property\":\"raw_bytes\",\"interval\":\"1d\"}";
 		String statTable = "{\"filters\":[{\"property\":\"event_name\",\"op\":\"neq\",\"value\":\"\"}],"
@@ -430,5 +464,47 @@ class DashboardDefinitionValidatorTests {
 
 		assertInvalid(document(null, statPanel(two)), "panels[0].query.metrics", "exactly one metric");
 		assertInvalid(document(null, statPanel(grouped)), "panels[0].query.metrics", "no group_by");
+	}
+
+	private static final String PIE_QUERY = "{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"group_by\":[\"plan\"]}";
+
+	private static String piePanel(String query, String display) {
+		return "{\"id\":\"p0\",\"title\":\"Share\",\"type\":\"pie\",\"grid\":" + grid(0, 0, 12, 8) + ",\"query\":" + query
+			+ (display == null ? "" : ",\"display\":" + display) + "}";
+	}
+
+	@Test
+	void acceptsAPieWithEveryOption() throws Exception {
+		validator.validate(PROJECT, mapper.readTree(document(null, piePanel(PIE_QUERY, null))));
+		validator.validate(PROJECT, mapper.readTree(document(null, piePanel(PIE_QUERY,
+			"{\"donut\":false,\"legend\":\"right\",\"show_values\":\"both\",\"max_slices\":5,\"format\":\"bytes\","
+				+ "\"value_format\":\"humanize\",\"value_labels\":{\"pro\":\"Pro plan\"}}"))));
+	}
+
+	@Test
+	void aPieNeedsExactlyOneGroupByAndNoMetrics() throws Exception {
+		assertInvalid(document(null, piePanel("{\"event_name\":\"purchase\",\"aggregation\":\"count\"}", null)),
+			"panels[0].query.group_by", "exactly one");
+		assertInvalid(document(null, piePanel(PIE_QUERY.replace("[\"plan\"]", "[\"plan\",\"region\"]"), null)),
+			"panels[0].query.group_by", "exactly one");
+		assertInvalid(document(null, piePanel("{\"event_name\":\"purchase\",\"group_by\":[\"plan\"],"
+			+ "\"metrics\":[{\"key\":\"n\",\"aggregation\":\"count\"}]}", null)), "panels[0].query.metrics");
+	}
+
+	@Test
+	void rejectsBadPieOptionsWithTheirPath() throws Exception {
+		assertInvalid(document(null, piePanel(PIE_QUERY, "{\"legend\":\"left\"}")), "panels[0].display.legend");
+		assertInvalid(document(null, piePanel(PIE_QUERY, "{\"show_values\":\"none\"}")), "panels[0].display.show_values");
+		assertInvalid(document(null, piePanel(PIE_QUERY, "{\"max_slices\":1}")), "panels[0].display.max_slices");
+		assertInvalid(document(null, piePanel(PIE_QUERY, "{\"max_slices\":21}")), "panels[0].display.max_slices");
+		assertInvalid(document(null, piePanel(PIE_QUERY, "{\"donut\":\"yes\"}")), "panels[0].display.donut");
+		assertInvalid(document(null, piePanel(PIE_QUERY, "{\"y_axis\":{\"min\":0}}")), "panels[0].display.y_axis");
+	}
+
+	@Test
+	void pieOptionsAreOnlyForPiePanels() throws Exception {
+		assertInvalid(document(null, chartPanel("bar", "{\"donut\":true}")), "panels[0].display.donut", "only pie");
+		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY, "{\"max_slices\":5}")),
+			"panels[0].display.max_slices", "only pie");
 	}
 }

@@ -14,7 +14,7 @@ class DashboardMigratorTests {
 
 	private final JsonMapper mapper = JsonMapper.builder().build();
 	private final DashboardMigrator migrator = new DashboardMigrator(List.of(new ColumnFormatMigration(), new StatReduceMigration(),
-		new QuerySourceMigration(), new SubMinuteIntervalMigration()));
+		new QuerySourceMigration(), new SubMinuteIntervalMigration(), new PiePanelMigration()));
 
 	private ObjectNode versionOne(String columns) {
 		return (ObjectNode) mapper.readTree("{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
@@ -44,7 +44,7 @@ class DashboardMigratorTests {
 		assertThat(columns(document).path("a").toString()).isEqualTo("{\"format\":\"percent\"}");
 		assertThat(columns(document).path("b").toString()).isEqualTo("{\"format\":\"milliseconds\"}");
 		assertThat(columns(document).path("c").toString()).isEqualTo("{\"label\":\"Size\",\"format\":\"bytes\"}");
-		assertThat(document.path("schema_version").asInt()).isEqualTo(5);
+		assertThat(document.path("schema_version").asInt()).isEqualTo(6);
 	}
 
 	@Test
@@ -76,7 +76,7 @@ class DashboardMigratorTests {
 		migrator.migrate(document, 1);
 
 		assertThat(document.toString()).isEqualTo(
-			"{\"schema_version\":5,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[{\"id\":\"p1\"}]}");
+			"{\"schema_version\":6,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[{\"id\":\"p1\"}]}");
 	}
 
 	private ObjectNode versionTwo(String panels) {
@@ -110,7 +110,7 @@ class DashboardMigratorTests {
 		assertThat(reduceOf(document, 4)).isEqualTo("avg");
 		assertThat(reduceOf(document, 5)).isEqualTo("first");
 		assertThat(document.path("panels").get(6).has("display")).isFalse();
-		assertThat(document.path("schema_version").asInt()).isEqualTo(5);
+		assertThat(document.path("schema_version").asInt()).isEqualTo(6);
 	}
 
 	@Test
@@ -120,7 +120,7 @@ class DashboardMigratorTests {
 
 		migrator.migrate(document, 3);
 
-		assertThat(document.toString()).isEqualTo("{\"schema_version\":5,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
+		assertThat(document.toString()).isEqualTo("{\"schema_version\":6,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
 			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"stat\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\"}}]}");
 	}
 
@@ -131,8 +131,19 @@ class DashboardMigratorTests {
 
 		migrator.migrate(document, 4);
 
-		assertThat(document.toString()).isEqualTo("{\"schema_version\":5,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
+		assertThat(document.toString()).isEqualTo("{\"schema_version\":6,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
 			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"line\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\",\"interval\":\"1m\"}}]}");
+	}
+
+	@Test
+	void versionFiveDocumentsOnlyGetTheNewVersion() {
+		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":5,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
+			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"table\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\"}}]}");
+
+		migrator.migrate(document, 5);
+
+		assertThat(document.toString()).isEqualTo("{\"schema_version\":6,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
+			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"table\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\"}}]}");
 	}
 
 	@Test
@@ -148,7 +159,7 @@ class DashboardMigratorTests {
 	@Test
 	void rejectsUnknownVersions() {
 		assertThatThrownBy(() -> migrator.migrate(versionOne("{}"), 0)).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> migrator.migrate(versionOne("{}"), 6)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> migrator.migrate(versionOne("{}"), 7)).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@Test

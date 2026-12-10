@@ -86,3 +86,24 @@ describe("pruneDisplay reduce", () => {
 		expect(pruneDisplay({ reduce: "sum" })).toEqual({ reduce: "sum" })
 	})
 })
+
+describe("pruneDisplay pie options", () => {
+	test("drops the defaults and keeps the rest", () => {
+		expect(
+			pruneDisplay({ donut: true, legend: "bottom", max_slices: 8 })
+		).toBeUndefined()
+		expect(
+			pruneDisplay({
+				donut: false,
+				legend: "hidden",
+				show_values: "percent",
+				max_slices: 5,
+			})
+		).toEqual({
+			donut: false,
+			legend: "hidden",
+			show_values: "percent",
+			max_slices: 5,
+		})
+	})
+})

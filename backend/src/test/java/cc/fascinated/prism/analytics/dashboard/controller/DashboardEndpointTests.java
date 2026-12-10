@@ -19,7 +19,7 @@ class DashboardEndpointTests extends IntegrationTestBase {
 	private static final String PANEL = "{\"id\":\"p1\",\"title\":\"Orders\",\"type\":\"timeseries\","
 		+ "\"grid\":{\"x\":0,\"y\":0,\"w\":12,\"h\":8},\"query\":{\"event_name\":\"order\",\"aggregation\":\"count\","
 		+ "\"filters\":[{\"property\":\"region\",\"op\":\"in\",\"value\":\"${region}\"}]}}";
-	private static final String DEFINITION = "{\"schema_version\":5,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
+	private static final String DEFINITION = "{\"schema_version\":6,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
 		+ "\"refresh\":\"1m\",\"variables\":[{\"name\":\"region\",\"label\":\"Region\",\"property\":\"region\"}],"
 		+ "\"panels\":[" + PANEL + "]}";
 
@@ -99,6 +99,24 @@ class DashboardEndpointTests extends IntegrationTestBase {
 		Reply invalid = editor.client().post(path, body("Bad row", definition.replace("\"w\":24", "\"w\":12")));
 		assertProblem(invalid, 400, "invalid_dashboard");
 		assertThat(invalid.body().get("detail").asText()).contains("panels[1].grid.w");
+	}
+
+	@Test
+	void pieDashboardsRoundTripAndRejectABadPie() throws Exception {
+		String pie = "{\"id\":\"pie1\",\"title\":\"Share\",\"type\":\"pie\","
+			+ "\"grid\":{\"x\":0,\"y\":8,\"w\":12,\"h\":8},\"query\":{\"event_name\":\"order\",\"aggregation\":\"count\","
+			+ "\"group_by\":[\"region\"]},\"display\":{\"donut\":false,\"legend\":\"right\",\"show_values\":\"percent\","
+			+ "\"max_slices\":5}}";
+		String definition = DEFINITION.replace("\"panels\":[" + PANEL + "]", "\"panels\":[" + PANEL + "," + pie + "]");
+		Reply created = editor.client().post(path, body("With pie", definition));
+		assertThat(created.status()).as(String.valueOf(created.body())).isEqualTo(201);
+		Reply read = viewer.client().get(path + "/" + created.body().get("id").asText());
+		assertThat(read.body().get("definition").get("panels").get(1).get("type").asText()).isEqualTo("pie");
+		assertThat(read.body().get("definition").get("panels").get(1).get("display").get("max_slices").asInt()).isEqualTo(5);
+		Reply invalid = editor.client().post(path, body("Bad pie", definition.replace("\"group_by\":[\"region\"]",
+			"\"group_by\":[]")));
+		assertProblem(invalid, 400, "invalid_dashboard");
+		assertThat(invalid.body().get("detail").asText()).contains("panels[1].query.group_by");
 	}
 
 	@Test

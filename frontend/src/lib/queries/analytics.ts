@@ -10,14 +10,23 @@ import type { components } from "@/api/schema"
 /** Query result data with the request round trip attached. */
 export type TimedResult<T> = { data: T; durationMs: number }
 
-/** A table panel always runs as a table query: a single aggregation becomes one value column. */
-function tableQueryOf(query: DataPanel["query"]): DataPanel["query"] {
+/**
+ * A table or pie panel runs as a table query: a single aggregation becomes one value column. A pie asks for the
+ * highest values first so the server's group limit only cuts the smallest slices.
+ */
+function tableQueryOf(
+	query: DataPanel["query"],
+	highestFirst: boolean
+): DataPanel["query"] {
 	if (query.metrics || !query.aggregation) {
 		return query
 	}
 	const { aggregation, property, interval: _interval, ...rest } = query
 	return {
 		...rest,
+		...(highestFirst
+			? { order_by: { by: singleValueKey, direction: "desc" as const } }
+			: {}),
 		metrics: [
 			{
 				key: singleValueKey,
@@ -54,7 +63,10 @@ export function panelQuery({
 	refetchIntervalMs,
 }: PanelQueryInput) {
 	const substituted = substituteVariables(panel.query, variableValues)
-	const query = panel.type === "table" ? tableQueryOf(substituted) : substituted
+	const query =
+		panel.type === "table" || panel.type === "pie"
+			? tableQueryOf(substituted, panel.type === "pie")
+			: substituted
 	return queryOptions({
 		queryKey: queryKeys.panel(
 			projectId,

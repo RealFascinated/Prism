@@ -1,7 +1,7 @@
 {
 	"name": "Minecraft Server",
 	"definition": {
-		"schema_version": 5,
+		"schema_version": 6,
 		"time": {
 			"from": "now-24h",
 			"to": "now"
@@ -502,6 +502,40 @@
 							"format": "duration_ms"
 						}
 					},
+					"value_format": "humanize"
+				}
+			},
+			{
+				"id": "event_share",
+				"title": "Event share by type",
+				"type": "pie",
+				"description": "How the events from the selected server split by event name.",
+				"grid": {
+					"x": 12,
+					"y": 38,
+					"w": 12,
+					"h": 9
+				},
+				"query": {
+					"aggregation": "count",
+					"group_by": ["event_name"],
+					"filters": [
+						{
+							"property": "event_name",
+							"op": "neq",
+							"value": ""
+						},
+						{
+							"property": "server",
+							"op": "eq",
+							"value": "${server}"
+						}
+					]
+				},
+				"display": {
+					"legend": "right",
+					"show_values": "percent",
+					"max_slices": 8,
 					"value_format": "humanize"
 				}
 			}

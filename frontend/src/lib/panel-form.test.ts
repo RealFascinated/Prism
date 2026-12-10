@@ -43,6 +43,10 @@ const baseValues = (): PanelFormValues => ({
 	yMin: "",
 	yMax: "",
 	valueFormat: "none",
+	donut: true,
+	legend: "bottom",
+	showValues: "none",
+	maxSlices: "",
 	valueLabels: [],
 })
 
@@ -553,5 +557,88 @@ describe("empty decimals", () => {
 		const form = panelToForm(ownerTable())
 		expect(form.metrics[0]).toMatchObject({ format: "default", decimals: "" })
 		expect(panelFormSchema.safeParse(form).success).toBe(true)
+	})
+})
+
+describe("pie panels", () => {
+	const piePanel = (display?: DataPanel["display"]): DataPanel => ({
+		...basePanel({
+			event_name: "signup",
+			aggregation: "count",
+			group_by: ["plan"],
+		}),
+		type: "pie",
+		display,
+	})
+
+	test("a default pie round trips without display options", () => {
+		const form = panelToForm(piePanel())
+		expect(form).toMatchObject({
+			donut: true,
+			legend: "bottom",
+			showValues: "none",
+			maxSlices: "",
+		})
+		expect(panelFormSchema.safeParse(form).success).toBe(true)
+		const changes = formToPanelChanges(form)
+		expect(changes.type).toBe("pie")
+		expect(changes.display).toBeUndefined()
+		expect(changes.query).toMatchObject({
+			aggregation: "count",
+			group_by: ["plan"],
+		})
+	})
+
+	test("pie options round trip", () => {
+		const display = {
+			donut: false,
+			legend: "right",
+			show_values: "both",
+			max_slices: 5,
+			format: "bytes",
+		} as const
+		const form = panelToForm(piePanel(display))
+		expect(form).toMatchObject({
+			donut: false,
+			legend: "right",
+			showValues: "both",
+			maxSlices: "5",
+			format: "bytes",
+		})
+		expect(formToPanelChanges(form).display).toEqual(display)
+	})
+
+	test("pie options are dropped from other panel types", () => {
+		const form = {
+			...panelToForm(piePanel()),
+			type: "bar" as const,
+			donut: false,
+			legend: "hidden" as const,
+			showValues: "value" as const,
+			maxSlices: "3",
+		}
+		expect(formToPanelChanges(form).display).toBeUndefined()
+	})
+
+	test("a pie needs exactly one group-by", () => {
+		const issues = (groupBy: string[]) =>
+			panelFormSchema
+				.safeParse({ ...panelToForm(piePanel()), groupBy })
+				.error?.issues.map((issue) => issue.path[0])
+		expect(issues([])).toEqual(["groupBy"])
+		expect(issues(["plan", "country"])).toEqual(["groupBy"])
+		expect(issues(["plan"])).toBeUndefined()
+	})
+
+	test("the most slices is a whole number from 2 to 20", () => {
+		const issues = (maxSlices: string) =>
+			panelFormSchema
+				.safeParse({ ...panelToForm(piePanel()), maxSlices })
+				.error?.issues.map((issue) => issue.path[0])
+		expect(issues("1")).toEqual(["maxSlices"])
+		expect(issues("21")).toEqual(["maxSlices"])
+		expect(issues("2.5")).toEqual(["maxSlices"])
+		expect(issues("20")).toBeUndefined()
+		expect(issues("")).toBeUndefined()
 	})
 })

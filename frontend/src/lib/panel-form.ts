@@ -6,8 +6,12 @@ import {
 	type DataPanel,
 	defaultStatReduction,
 	isRow,
+	maxMaxSlices,
+	minMaxSlices,
 	type PanelDisplay,
 	panelTypes,
+	pieLegends,
+	pieValueLabels,
 	type StatReduction,
 	statReductions,
 } from "./dashboards"
@@ -285,6 +289,24 @@ export const valueFormatLabels: Record<(typeof valueFormats)[number], string> =
 		humanize: "Readable text",
 	}
 
+export const pieLegendLabels: Record<(typeof pieLegends)[number], string> = {
+	bottom: "Below",
+	right: "Right",
+	hidden: "Hidden",
+}
+
+/** `none` leaves the slice labels out of the saved panel. */
+export const noSliceLabels = "none"
+export const sliceLabelChoices = [noSliceLabels, ...pieValueLabels] as const
+
+export const sliceLabelLabels: Record<(typeof sliceLabelChoices)[number], string> =
+	{
+		none: "None",
+		value: "Value",
+		percent: "Percent",
+		both: "Value and percent",
+	}
+
 export const orderDirections = ["desc", "asc"] as const
 
 export const orderDirectionLabels: Record<
@@ -330,6 +352,10 @@ export const panelFormSchema = z
 		yMin: z.string().trim(),
 		yMax: z.string().trim(),
 		valueFormat: z.enum(valueFormats),
+		donut: z.boolean(),
+		legend: z.enum(pieLegends),
+		showValues: z.enum(sliceLabelChoices),
+		maxSlices: z.string().trim(),
 		valueLabels: z
 			.array(
 				z.object({
@@ -349,6 +375,9 @@ export const panelFormSchema = z
 	.superRefine((values, context) => {
 		if (values.type === "table") {
 			validateTable(values, context)
+		}
+		if (values.type === "pie") {
+			validatePie(values, context)
 		}
 		if (values.type !== "table" && values.aggregation === "share_of_cohort") {
 			context.addIssue({
@@ -437,6 +466,27 @@ function validateDecimals(values: PanelFormValues, context: z.RefinementCtx) {
 			code: "custom",
 			path: ["decimals"],
 			message: decimalsMessage,
+		})
+	}
+}
+
+function validatePie(values: PanelFormValues, context: z.RefinementCtx) {
+	if (values.groupBy.length !== 1) {
+		context.addIssue({
+			code: "custom",
+			path: ["groupBy"],
+			message: "Group by exactly one property: each value is a slice.",
+		})
+	}
+	const slices = Number(values.maxSlices)
+	if (
+		values.maxSlices !== "" &&
+		(!Number.isInteger(slices) || slices < minMaxSlices || slices > maxMaxSlices)
+	) {
+		context.addIssue({
+			code: "custom",
+			path: ["maxSlices"],
+			message: `Use a whole number from ${minMaxSlices} to ${maxMaxSlices}.`,
 		})
 	}
 }
@@ -694,6 +744,11 @@ export function panelToForm(panel: DataPanel): PanelFormValues {
 		yMin: display?.y_axis?.min === undefined ? "" : String(display.y_axis.min),
 		yMax: display?.y_axis?.max === undefined ? "" : String(display.y_axis.max),
 		valueFormat: display?.value_format ?? "none",
+		donut: display?.donut ?? true,
+		legend: display?.legend ?? "bottom",
+		showValues: display?.show_values ?? noSliceLabels,
+		maxSlices:
+			display?.max_slices === undefined ? "" : String(display.max_slices),
 		valueLabels: Object.entries(display?.value_labels ?? {}).map(
 			([raw, label]) => ({ raw, label })
 		),
@@ -763,6 +818,16 @@ function displayOf(values: PanelFormValues): PanelDisplay | undefined {
 				}
 			: undefined,
 		value_format: values.valueFormat,
+		donut: values.type === "pie" ? values.donut : undefined,
+		legend: values.type === "pie" ? values.legend : undefined,
+		show_values:
+			values.type === "pie" && values.showValues !== noSliceLabels
+				? values.showValues
+				: undefined,
+		max_slices:
+			values.type === "pie" && values.maxSlices !== ""
+				? Number(values.maxSlices)
+				: undefined,
 		value_labels:
 			values.type === "stat"
 				? undefined

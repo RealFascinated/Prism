@@ -89,11 +89,48 @@ function TablePreview() {
 	)
 }
 
+function PiePreview() {
+	return (
+		<svg viewBox="0 0 64 36" className="size-full" aria-hidden>
+			<circle
+				cx="32"
+				cy="18"
+				r="11"
+				className="fill-none stroke-chart-1"
+				strokeWidth="7"
+				strokeDasharray="30 70"
+				pathLength="100"
+			/>
+			<circle
+				cx="32"
+				cy="18"
+				r="11"
+				className="fill-none stroke-chart-2"
+				strokeWidth="7"
+				strokeDasharray="40 60"
+				strokeDashoffset="-30"
+				pathLength="100"
+			/>
+			<circle
+				cx="32"
+				cy="18"
+				r="11"
+				className="fill-none stroke-chart-3"
+				strokeWidth="7"
+				strokeDasharray="30 70"
+				strokeDashoffset="-70"
+				pathLength="100"
+			/>
+		</svg>
+	)
+}
+
 const previews: Record<PanelType, () => React.JSX.Element> = {
 	timeseries: TimeSeriesPreview,
 	bar: BarPreview,
 	stat: StatPreview,
 	table: TablePreview,
+	pie: PiePreview,
 }
 
 type PanelTypePickerProps = {
@@ -111,7 +148,7 @@ export function PanelTypePicker({
 			variant="outline"
 			spacing={2}
 			aria-label="Panel type"
-			className="grid w-full grid-cols-2 sm:grid-cols-4"
+			className="grid w-full grid-cols-2 sm:grid-cols-3"
 			value={value ? [value] : []}
 			onValueChange={(next) => {
 				const chosen = panelTypes.find((type) => type === next[0])

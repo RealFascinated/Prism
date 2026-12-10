@@ -21,6 +21,7 @@ import { PanelFooter } from "@/components/panel-footer"
 import { TimeSeriesChart } from "@/components/time-series-chart"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PanelTable } from "@/components/panel-table"
+import { PieChart } from "@/components/pie-chart"
 import { ApiError, errorMessage } from "@/lib/api-error"
 import { useLocale } from "@/components/locale-provider"
 import {
@@ -35,6 +36,7 @@ import {
 } from "@/lib/display"
 import { type Threshold, thresholdClass } from "@/lib/thresholds"
 import { panelQuery } from "@/lib/queries/analytics"
+import { toPieSlices } from "@/lib/pie-data"
 import { formatChange, showsComparison, statValue } from "@/lib/stat"
 import { toTableData } from "@/lib/table-data"
 import type { TimeRange } from "@/lib/time-range"
@@ -278,6 +280,36 @@ function PanelBody({
 			</>
 		)
 	}
+	if (panel.type === "pie") {
+		const slices = toPieSlices(toTableData(response, aggregation), display)
+		if (slices.length === 0) {
+			return (
+				<p className="m-auto text-sm text-muted-foreground">
+					No events in this time range.
+				</p>
+			)
+		}
+		return (
+			<>
+				<div className="flex min-h-0 flex-1 flex-col">
+					<PieChart
+						className="h-auto flex-1"
+						slices={slices}
+						donut={display?.donut ?? true}
+						legend={display?.legend ?? "bottom"}
+						showValues={display?.show_values}
+						format={chartFormat}
+						locale={locale}
+					/>
+				</div>
+				<PanelFooter
+					summary={`${slices.length} ${slices.length === 1 ? "slice" : "slices"}`}
+					elapsedMs={elapsedMs}
+					updatedAt={updatedAt}
+				/>
+			</>
+		)
+	}
 	if (panel.type !== "stat" && (isTable || series.length === 0)) {
 		return (
 			<p className="m-auto text-sm text-muted-foreground">
@@ -343,7 +375,7 @@ function StatBody({ current, previous, thresholds, format }: StatBodyProps) {
 		<div className="m-auto flex min-h-0 max-w-full flex-col items-center gap-1 overflow-hidden">
 			<span
 				className={cn(
-					"text-[clamp(1.25rem,30cqh,2.25rem)] leading-tight font-medium tracking-[-0.01em] num",
+					"text-[clamp(1rem,min(30cqh,18cqw),2.25rem)] leading-tight whitespace-nowrap font-medium tracking-[-0.01em] num",
 					thresholdClass(current, thresholds)
 				)}
 			>

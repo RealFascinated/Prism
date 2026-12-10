@@ -10,7 +10,7 @@ type QueryRequest = components["schemas"]["QueryRequest"]
 export type DashboardSummary = components["schemas"]["DashboardSummaryResponse"]
 export type DashboardResponse = components["schemas"]["DashboardResponse"]
 
-export const panelTypes = ["timeseries", "bar", "stat", "table"] as const
+export const panelTypes = ["timeseries", "bar", "stat", "table", "pie"] as const
 
 export type ColumnDisplay = {
 	label?: string
@@ -32,7 +32,21 @@ export type StatReduction = (typeof statReductions)[number]
 
 export const defaultStatReduction: StatReduction = "last"
 
+export const pieLegends = ["bottom", "right", "hidden"] as const
+export type PieLegend = (typeof pieLegends)[number]
+
+export const pieValueLabels = ["value", "percent", "both"] as const
+export type PieValueLabel = (typeof pieValueLabels)[number]
+
+export const defaultMaxSlices = 8
+export const minMaxSlices = 2
+export const maxMaxSlices = 20
+
 export type PanelDisplay = {
+	donut?: boolean
+	legend?: PieLegend
+	show_values?: PieValueLabel
+	max_slices?: number
 	reduce?: StatReduction
 	format?: FormatId
 	decimals?: number
@@ -76,7 +90,7 @@ export type DashboardVariable = {
 }
 
 /** The only `schema_version` the API accepts; keep in step with the backend `DashboardMigrator.CURRENT_VERSION`. */
-export const DASHBOARD_SCHEMA_VERSION = 5
+export const DASHBOARD_SCHEMA_VERSION = 6
 
 /** Mirrors the dashboard JSON schema served by the API. */
 export type DashboardDefinition = {
@@ -128,6 +142,7 @@ export const panelTypeLabels: Record<PanelType, string> = {
 	bar: "Bar chart",
 	stat: "Stat",
 	table: "Table",
+	pie: "Pie chart",
 }
 
 export const rowSize = { w: 24, h: 1 } as const
@@ -137,6 +152,7 @@ export const panelMinSizes: Record<PanelType, { w: number; h: number }> = {
 	bar: { w: 6, h: 4 },
 	stat: { w: 3, h: 3 },
 	table: { w: 6, h: 4 },
+	pie: { w: 4, h: 4 },
 }
 
 const panelDefaultSizes: Record<PanelType, { w: number; h: number }> = {
@@ -144,6 +160,7 @@ const panelDefaultSizes: Record<PanelType, { w: number; h: number }> = {
 	bar: { w: 12, h: 8 },
 	stat: { w: 6, h: 4 },
 	table: { w: 12, h: 8 },
+	pie: { w: 8, h: 8 },
 }
 
 export function newPanelId() {

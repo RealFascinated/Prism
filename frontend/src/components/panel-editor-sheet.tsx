@@ -9,6 +9,7 @@ import { DisplayFields } from "@/components/display-fields"
 import { ThresholdFields } from "@/components/threshold-fields"
 import { FilterFields } from "@/components/filter-fields"
 import { OptionSelect } from "@/components/option-select"
+import { PieFields } from "@/components/pie-fields"
 import { PanelTypePicker } from "@/components/panel-type-picker"
 import { EventNameInput, PropertyInput } from "@/components/registry-inputs"
 import { TableFields } from "@/components/table-fields"
@@ -115,6 +116,8 @@ function PanelEditorForm({
 
 	const aggregation = values.aggregation ?? "count"
 	const isTable = values.type === "table"
+	const isPie = values.type === "pie"
+	const maxGroups = isPie ? 1 : maxGroupBy
 	const filterCount =
 		(values.filters?.length ?? 0) + (values.cohortFilters?.length ?? 0)
 	const eventName = values.eventName?.trim() || undefined
@@ -298,7 +301,7 @@ function PanelEditorForm({
 										variant="outline"
 										size="sm"
 										className="self-start"
-										disabled={field.value.length >= maxGroupBy}
+										disabled={field.value.length >= maxGroups}
 										onClick={() => field.onChange([...field.value, ""])}
 									>
 										<PlusIcon />
@@ -307,7 +310,11 @@ function PanelEditorForm({
 								</div>
 							)}
 						/>
-						<FieldDescription>Up to {maxGroupBy} properties.</FieldDescription>
+						<FieldDescription>
+							{isPie
+								? "Each value of this property is a slice."
+								: `Up to ${maxGroupBy} properties.`}
+						</FieldDescription>
 						<FieldError
 							errors={[
 								errors.groupBy?.root ??
@@ -376,7 +383,7 @@ function PanelEditorForm({
 							/>
 						)}
 					</Field>
-					{!isTable && (
+					{!isTable && !isPie && (
 						<Field>
 							<FieldLabel htmlFor="panel-interval">Interval</FieldLabel>
 							<Controller
@@ -443,6 +450,7 @@ function PanelEditorForm({
 					{values.type && isChart(values.type) && (
 						<AxisFields control={form.control} errors={errors} />
 					)}
+					{isPie && <PieFields control={form.control} errors={errors} />}
 					{values.type !== "stat" && (
 						<DisplayFields
 							control={form.control}

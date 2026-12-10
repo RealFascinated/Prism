@@ -48,6 +48,8 @@ public class DashboardDefinitionValidator {
 	private static final String ROW_TYPE = "row";
 	private static final String TABLE_TYPE = "table";
 	private static final String STAT_TYPE = "stat";
+	private static final String PIE_TYPE = "pie";
+	private static final List<String> PIE_ONLY_OPTIONS = List.of("donut", "legend", "show_values", "max_slices");
 	private static final Pattern VARIABLE_REFERENCE = Pattern.compile("\\$\\{([A-Za-z_][A-Za-z0-9_]*)}");
 	private static final Duration PROBE_RANGE = Duration.ofMinutes(30);
 	private static final String SCHEMA_RESOURCE = "dashboard/definition.schema.json";
@@ -161,6 +163,7 @@ public class DashboardDefinitionValidator {
 			}
 			JsonNode query = panel.path("query");
 			checkMetrics(query, panel.path("type").asString(), prefix);
+			checkPie(query, panel.path("type").asString(), prefix);
 			try {
 				queryCompiler.compile(projectId, probeRequest(query, variableNames, prefix));
 			} catch (ApiException exception) {
@@ -190,9 +193,22 @@ public class DashboardDefinitionValidator {
 	}
 
 	/**
+	 * Rejects a pie panel whose query cannot give one slice per group: it needs an {@code aggregation} and exactly one
+	 * {@code group_by}.
+	 */
+	private static void checkPie(JsonNode query, String type, String prefix) {
+		if (!PIE_TYPE.equals(type)) {
+			return;
+		}
+		if (query.path("group_by").size() != 1) {
+			throw invalid(prefix + ".query.group_by: a pie panel needs exactly one group_by");
+		}
+	}
+
+	/**
 	 * Rejects display settings for a column the panel's query does not produce: a metric key or a {@code group_by}
 	 * field. Also rejects a {@code y_axis} on a panel that has no value axis, or whose {@code min} is not below its
-	 * {@code max}, and a {@code reduce} on anything but a stat panel.
+	 * {@code max}, and a {@code reduce} on anything but a stat panel, and pie options on anything but a pie panel.
 	 */
 	private void checkDisplay(JsonNode display, JsonNode query, String type, String prefix) {
 		JsonNode yAxis = display.path("y_axis");
@@ -202,6 +218,13 @@ public class DashboardDefinitionValidator {
 			}
 			if (yAxis.has("min") && yAxis.has("max") && yAxis.path("min").asDouble() >= yAxis.path("max").asDouble()) {
 				throw invalid(prefix + ".display.y_axis: min must be less than max");
+			}
+		}
+		if (!PIE_TYPE.equals(type)) {
+			for (String option : PIE_ONLY_OPTIONS) {
+				if (display.has(option)) {
+					throw invalid(prefix + ".display." + option + ": only pie panels have this option");
+				}
 			}
 		}
 		if (display.has("reduce") && !"stat".equals(type)) {

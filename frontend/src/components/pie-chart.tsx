@@ -1,0 +1,210 @@
+import type { ECharts, EChartsCoreOption } from "echarts/core"
+import { useEffect, useRef, useState } from "react"
+import { cn } from "cn"
+import {
+	bindLegendStrikethrough,
+	buildLegendOption,
+	escapeHtml,
+	readToken,
+	rgba,
+	seriesPalette,
+} from "@/lib/chart-theme"
+import type { PieLegend, PieValueLabel } from "@/lib/dashboards"
+import type { ValueFormat } from "@/lib/display"
+import { formatValue } from "@/lib/formats"
+import type { PieSlice } from "@/lib/pie-data"
+
+type PieChartProps = {
+	slices: PieSlice[]
+	donut: boolean
+	legend: PieLegend
+	showValues: PieValueLabel | undefined
+	format?: ValueFormat
+	locale: string
+	className?: string
+}
+
+type PieParam = {
+	name?: string
+	value?: number
+	percent?: number
+	color?: string
+}
+
+/** Below this container height a top legend is dropped so the ring is never squashed. */
+const legendMinHeight = 160
+
+function buildOption(
+	{ slices, donut, legend, showValues, format, locale }: PieChartProps,
+	showLegend: boolean
+): EChartsCoreOption {
+	const foreground = rgba(readToken("--foreground"))
+	const muted = rgba(readToken("--muted-foreground"))
+	const border = readToken("--border")
+	const card = rgba(readToken("--card"))
+	const palette = seriesPalette(slices.length).map((color) => rgba(color))
+	const formatAmount = (value: number) =>
+		formatValue(value, format?.id ?? "number", format?.decimals, locale)
+	const formatPercent = (percent: number) => `${percent.toFixed(1)}%`
+	const legendOnRight = showLegend && legend === "right"
+	const legendOption = buildLegendOption(showLegend)
+
+	return {
+		color: palette,
+		backgroundColor: "transparent",
+		textStyle: { color: muted, fontFamily: "inherit", fontSize: 12 },
+		animation: false,
+		tooltip: {
+			trigger: "item",
+			confine: true,
+			padding: 0,
+			backgroundColor: "transparent",
+			borderWidth: 0,
+			extraCssText: "box-shadow: none;",
+			formatter: (param: PieParam) =>
+				`<div style="min-width:140px;border:1px solid ${rgba(border)};border-radius:var(--radius-md);background:${card};color:${foreground};padding:8px 10px;font-size:12px;line-height:1.4;box-shadow:0 4px 12px rgba(0,0,0,0.12)">` +
+				`<div style="display:flex;align-items:center;gap:8px">` +
+				`<span style="width:8px;height:8px;flex-shrink:0;border-radius:50%;background:${param.color}"></span>` +
+				`<span style="color:${muted};white-space:nowrap">${escapeHtml(param.name ?? "")}</span>` +
+				`<span style="margin-left:auto;padding-left:12px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums">${formatAmount(param.value ?? 0)}</span>` +
+				`</div>` +
+				`<div style="margin-top:2px;text-align:right;color:${muted};font-variant-numeric:tabular-nums">${formatPercent(param.percent ?? 0)}</div>` +
+				`</div>`,
+		},
+		legend: legendOnRight
+			? {
+					...legendOption,
+					orient: "vertical",
+					left: "auto",
+					right: 0,
+					bottom: "auto",
+					top: "middle",
+				}
+			: legendOption,
+		series: [
+			{
+				type: "pie",
+				radius: donut ? ["52%", "78%"] : ["0%", "78%"],
+				center: [
+					legendOnRight ? "38%" : "50%",
+					showLegend && !legendOnRight ? "56%" : "50%",
+				],
+				minAngle: 3,
+				itemStyle: { borderColor: card, borderWidth: 2, borderRadius: 4 },
+				label: showValues
+					? {
+							show: true,
+							color: muted,
+							formatter: (param: PieParam) => {
+								const amount = formatAmount(param.value ?? 0)
+								const percent = formatPercent(param.percent ?? 0)
+								if (showValues === "value") {
+									return amount
+								}
+								return showValues === "percent"
+									? percent
+									: `${amount} (${percent})`
+							},
+						}
+					: { show: false },
+				labelLine: { show: !!showValues, lineStyle: { color: rgba(border) } },
+				emphasis: { scaleSize: 4 },
+				data: slices.map((slice) => ({ name: slice.name, value: slice.value })),
+			},
+		],
+	}
+}
+
+/** ECharts is loaded in the browser only, so server rendering outputs just the empty container. */
+export function PieChart(props: PieChartProps) {
+	const { className, slices, legend } = props
+	const containerRef = useRef<HTMLDivElement>(null)
+	const chartRef = useRef<ECharts | null>(null)
+	const [ready, setReady] = useState(false)
+	const [themeVersion, setThemeVersion] = useState(0)
+	const [height, setHeight] = useState(Number.POSITIVE_INFINITY)
+	const showLegend =
+		legend !== "hidden" &&
+		slices.length > 1 &&
+		(legend === "right" || height >= legendMinHeight)
+
+	useEffect(() => {
+		const container = containerRef.current
+		if (!container) {
+			return
+		}
+		let disposed = false
+		let resizeObserver: ResizeObserver | undefined
+
+		void (async () => {
+			const [core, charts, components, renderers] = await Promise.all([
+				import("echarts/core"),
+				import("echarts/charts"),
+				import("echarts/components"),
+				import("echarts/renderers"),
+			])
+			if (disposed) {
+				return
+			}
+			core.use([
+				charts.PieChart,
+				components.TooltipComponent,
+				components.LegendComponent,
+				renderers.CanvasRenderer,
+			])
+			chartRef.current = core.init(container)
+			bindLegendStrikethrough(chartRef.current)
+			resizeObserver = new ResizeObserver(() => {
+				chartRef.current?.resize()
+				setHeight(container.clientHeight)
+			})
+			resizeObserver.observe(container)
+			setReady(true)
+		})()
+
+		const themeObserver = new MutationObserver(() =>
+			setThemeVersion((version) => version + 1)
+		)
+		themeObserver.observe(document.documentElement, {
+			attributes: true,
+			attributeFilter: ["class", "style"],
+		})
+
+		return () => {
+			disposed = true
+			resizeObserver?.disconnect()
+			themeObserver.disconnect()
+			chartRef.current?.dispose()
+			chartRef.current = null
+			setReady(false)
+		}
+	}, [])
+
+	useEffect(() => {
+		if (!ready || !chartRef.current) {
+			return
+		}
+		chartRef.current.setOption(buildOption(props, showLegend), {
+			notMerge: true,
+		})
+	}, [
+		ready,
+		themeVersion,
+		props.slices,
+		props.donut,
+		props.legend,
+		props.showValues,
+		props.format?.id,
+		props.format?.decimals,
+		props.locale,
+		showLegend,
+	])
+
+	return (
+		<div
+			className={cn("relative h-80 min-h-0 w-full overflow-hidden", className)}
+		>
+			<div ref={containerRef} className="absolute inset-0" />
+		</div>
+	)
+}

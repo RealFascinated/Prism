@@ -6,7 +6,7 @@
 	"additionalProperties": false,
 	"required": ["schema_version", "time", "panels"],
 	"properties": {
-		"schema_version": { "const": 5, "description": "Version of this document format." },
+		"schema_version": { "const": 6, "description": "Version of this document format." },
 		"time": {
 			"type": "object",
 			"description": "Default time range. Each end is relative to now (`now`, `now-24h`; units m, h, d, w) or an RFC 3339 date and time.",
@@ -48,7 +48,7 @@
 				"properties": {
 					"id": { "$ref": "#/$defs/identifier" },
 					"title": { "type": "string", "minLength": 1, "maxLength": 100 },
-					"type": { "enum": ["timeseries", "bar", "stat", "table", "row"], "description": "`row` is a collapsible section header: the panels below it, up to the next row, belong to it." },
+					"type": { "enum": ["timeseries", "bar", "stat", "table", "pie", "row"], "description": "`row` is a collapsible section header: the panels below it, up to the next row, belong to it. `pie` needs one `aggregation` and exactly one `group_by`: each group is a slice." },
 					"description": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "\\S", "description": "Data panels only: help text shown next to the title. Plain text." },
 					"collapsed": { "type": "boolean", "default": false, "description": "Rows only: whether the panels under the row start hidden." },
 					"grid": {
@@ -132,6 +132,10 @@
 						"max": { "type": "number" }
 					}
 				},
+				"donut": { "type": "boolean", "default": true, "description": "Pie panels: draw a ring with an empty centre. Defaults to true." },
+				"legend": { "enum": ["bottom", "right", "hidden"], "description": "Pie panels: where the legend sits, or `hidden`. Defaults to `bottom`." },
+				"show_values": { "enum": ["value", "percent", "both"], "description": "Pie panels: what each slice is labelled with. Left out, slices have no label." },
+				"max_slices": { "type": "integer", "minimum": 2, "maximum": 20, "default": 8, "description": "Pie panels: most slices drawn; the rest are added up into one `Other` slice. Defaults to 8." },
 				"value_format": { "enum": ["none", "humanize"], "description": "`humanize` replaces `_`, `.` and `-` in text values with spaces and capitalises the first letter." },
 				"value_labels": {
 					"type": "object",

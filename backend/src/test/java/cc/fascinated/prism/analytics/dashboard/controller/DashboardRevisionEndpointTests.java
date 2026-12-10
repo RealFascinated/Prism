@@ -19,7 +19,7 @@ class DashboardRevisionEndpointTests extends IntegrationTestBase {
 
 	private static final String PANEL = "{\"id\":\"p1\",\"title\":\"Orders\",\"type\":\"timeseries\","
 		+ "\"grid\":{\"x\":0,\"y\":0,\"w\":12,\"h\":8},\"query\":{\"event_name\":\"order\",\"aggregation\":\"count\"}}";
-	private static final String DEFINITION = "{\"schema_version\":5,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
+	private static final String DEFINITION = "{\"schema_version\":6,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
 		+ "\"refresh\":\"1m\",\"panels\":[" + PANEL + "]}";
 
 	@LocalServerPort

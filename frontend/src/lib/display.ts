@@ -1,4 +1,8 @@
-import { defaultStatReduction, type PanelDisplay } from "./dashboards"
+import {
+	defaultMaxSlices,
+	defaultStatReduction,
+	type PanelDisplay,
+} from "./dashboards"
 import { type FormatId, formatValue } from "./formats"
 
 /** Replaces `_`, `.` and `-` with spaces and capitalises the first letter. */
@@ -108,6 +112,18 @@ export function pruneDisplay(display: PanelDisplay): PanelDisplay | undefined {
 	}
 	if (display.value_labels && Object.keys(display.value_labels).length > 0) {
 		pruned.value_labels = display.value_labels
+	}
+	if (display.donut === false) {
+		pruned.donut = false
+	}
+	if (display.legend && display.legend !== "bottom") {
+		pruned.legend = display.legend
+	}
+	if (display.show_values) {
+		pruned.show_values = display.show_values
+	}
+	if (display.max_slices !== undefined && display.max_slices !== defaultMaxSlices) {
+		pruned.max_slices = display.max_slices
 	}
 	return Object.keys(pruned).length > 0 ? pruned : undefined
 }
