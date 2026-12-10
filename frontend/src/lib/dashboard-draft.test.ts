@@ -434,6 +434,7 @@ describe("seedFromView", () => {
 	test("takes refresh, variable values and open rows from the view", () => {
 		const toggled = new Set(["r1"])
 		const seeded = seedFromView(saved, {
+			timeRange: { from: "now-1h", to: "now" },
 			refresh: "30s",
 			variableValues: { country: "DE", plan: "" },
 			collapsedRows: effectiveCollapsedRows(saved.panels, toggled),
@@ -446,17 +447,38 @@ describe("seedFromView", () => {
 		expect(
 			seeded.panels.map((entry) => isRow(entry) && entry.collapsed)
 		).toEqual([true, false, false])
-		expect(seeded.time).toEqual(saved.time)
+		expect(seeded.time).toEqual({ from: "now-1h", to: "now" })
 	})
 
 	test("leaves an unchanged view identical to the saved content", () => {
 		const seeded = seedFromView(saved, {
+			timeRange: saved.time,
 			refresh: "off",
 			variableValues: { country: "NL", plan: "" },
 			collapsedRows: effectiveCollapsedRows(saved.panels, new Set()),
 		})
 		expect(seeded).toEqual(saved)
 		expect(seeded.variables[0]).toBe(saved.variables[0])
+	})
+
+	test("setVariableValue sets and clears a default", () => {
+		const state = createDraft(saved)
+		const set = draftReducer(state, {
+			type: "setVariableValue",
+			name: "plan",
+			value: "pro",
+		})
+		expect(set.variables[1]).toEqual({
+			name: "plan",
+			property: "plan",
+			default: "pro",
+		})
+		const cleared = draftReducer(set, {
+			type: "setVariableValue",
+			name: "plan",
+			value: "",
+		})
+		expect(cleared.variables[1]).toEqual({ name: "plan", property: "plan" })
 	})
 
 	test("a toggle on a collapsed row opens it", () => {

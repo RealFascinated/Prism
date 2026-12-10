@@ -63,6 +63,7 @@ export type DraftAction =
 	| { type: "setTime"; time: { from: string; to: string } }
 	| { type: "setRefresh"; refresh: string }
 	| { type: "setSharedCrosshair"; sharedCrosshair: boolean }
+	| { type: "setVariableValue"; name: string; value: string }
 	| { type: "addVariable"; variable: DashboardVariable }
 	| { type: "updateVariable"; name: string; variable: DashboardVariable }
 	| { type: "deleteVariable"; name: string }
@@ -89,14 +90,27 @@ export function contentOf(
 	}
 }
 
+/** The variable with `value` as its default; an empty value removes the default. */
+export function withVariableValue(
+	variable: DashboardVariable,
+	value: string
+): DashboardVariable {
+	if (String(variable.default ?? "") === value) {
+		return variable
+	}
+	const { default: _previous, ...rest } = variable
+	return value === "" ? rest : { ...rest, default: value }
+}
+
 /**
- * Starts an edit session from what the viewer currently sees: the refresh
- * interval, the variable values and the open or closed rows become the saved
- * defaults. The time range is not seeded; it only changes in the dashboard settings.
+ * Starts an edit session from what the viewer currently sees: the time range,
+ * refresh interval, variable values and open or closed rows become the saved
+ * defaults, so Save persists what was on screen.
  */
 export function seedFromView(
 	content: DraftContent,
 	view: {
+		timeRange: { from: string; to: string }
 		refresh: string
 		variableValues: Readonly<Record<string, string>>
 		collapsedRows: ReadonlySet<string>
@@ -104,15 +118,15 @@ export function seedFromView(
 ): DraftContent {
 	return {
 		...content,
+		time:
+			view.timeRange.from === content.time.from &&
+			view.timeRange.to === content.time.to
+				? content.time
+				: { from: view.timeRange.from, to: view.timeRange.to },
 		refresh: view.refresh,
-		variables: content.variables.map((variable) => {
-			const value = view.variableValues[variable.name] ?? ""
-			if (String(variable.default ?? "") === value) {
-				return variable
-			}
-			const { default: _previous, ...rest } = variable
-			return value === "" ? rest : { ...rest, default: value }
-		}),
+		variables: content.variables.map((variable) =>
+			withVariableValue(variable, view.variableValues[variable.name] ?? "")
+		),
 		panels: withCollapsedRows(content.panels, view.collapsedRows),
 	}
 }
@@ -250,6 +264,15 @@ export function draftReducer(
 			return { ...state, refresh: action.refresh }
 		case "setSharedCrosshair":
 			return { ...state, sharedCrosshair: action.sharedCrosshair }
+		case "setVariableValue":
+			return {
+				...state,
+				variables: state.variables.map((variable) =>
+					variable.name === action.name
+						? withVariableValue(variable, action.value)
+						: variable
+				),
+			}
 		case "addVariable":
 			return { ...state, variables: [...state.variables, action.variable] }
 		case "updateVariable": {
@@ -344,6 +367,8 @@ export function useDashboardDraft(saved: DraftContent) {
 				dispatch({ type: "setRefresh", refresh }),
 			setSharedCrosshair: (sharedCrosshair: boolean) =>
 				dispatch({ type: "setSharedCrosshair", sharedCrosshair }),
+			setVariableValue: (name: string, value: string) =>
+				dispatch({ type: "setVariableValue", name, value }),
 			addVariable: (variable: DashboardVariable) =>
 				dispatch({ type: "addVariable", variable }),
 			updateVariable: (name: string, variable: DashboardVariable) =>

@@ -243,6 +243,7 @@ function Controls({
 	const enterEditing = () => {
 		draft.reset(
 			seedFromView(saved, {
+				timeRange,
 				refresh,
 				variableValues,
 				collapsedRows: effectiveCollapsedRows(saved.panels, toggledRows),
@@ -251,6 +252,12 @@ function Controls({
 		setBaseVersion(version)
 		setSaveFailure(null)
 		setEditingRequested(true)
+		setSearch({
+			from: undefined,
+			to: undefined,
+			refresh: undefined,
+			vars: undefined,
+		})
 	}
 
 	const leaveEditing = () => {
@@ -380,14 +387,16 @@ function Controls({
 						property={variable.property}
 						value={variableValues[variable.name]}
 						onValueChange={(next) =>
-							setSearch({ vars: { ...chosen, [variable.name]: next } })
+							editing
+								? draft.setVariableValue(variable.name, next)
+								: setSearch({ vars: { ...chosen, [variable.name]: next } })
 						}
 					/>
 				))}
 			>
 				<TimeRangePicker
 					range={timeRange}
-					onChange={(next) => setSearch(next)}
+					onChange={(next) => (editing ? draft.setTime(next) : setSearch(next))}
 				/>
 				<RefreshControl
 					interval={refresh}
@@ -396,7 +405,9 @@ function Controls({
 					onRefresh={() =>
 						void queryClient.invalidateQueries({ queryKey: panelsKey })
 					}
-					onIntervalChange={(next) => setSearch({ refresh: next })}
+					onIntervalChange={(next) =>
+						editing ? draft.setRefresh(next) : setSearch({ refresh: next })
+					}
 				/>
 				{editing ? (
 					<>
