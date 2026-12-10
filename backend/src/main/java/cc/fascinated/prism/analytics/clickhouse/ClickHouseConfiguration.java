@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.Primary;
 
 @Configuration(proxyBeanMethods = false)
@@ -88,5 +89,20 @@ public class ClickHouseConfiguration {
 		ClickHouseProperties properties) {
 		ClickHouseDatabaseBootstrap.ensureExists(properties);
 		return new ClickHouseMigrator(client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN);
+	}
+
+	/**
+	 * Applies the configured storage policy to the events table once the migrations have run, so a missing or refused
+	 * policy aborts startup. Does nothing when {@code prism.clickhouse.storage-policy} is empty.
+	 *
+	 * @param client     the ingest client
+	 * @param properties connection settings
+	 * @return the applier
+	 */
+	@Bean(initMethod = "apply")
+	@DependsOn("clickHouseMigrator")
+	public ClickHouseStoragePolicyApplier clickHouseStoragePolicyApplier(
+		@Qualifier("clickHouseClient") Client client, ClickHouseProperties properties) {
+		return new ClickHouseStoragePolicyApplier(client, properties.storagePolicy());
 	}
 }

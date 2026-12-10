@@ -24,6 +24,9 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *                                 query {@code max_execution_time}
  * @param connectionRequestTimeout how long a call waits for a free pooled connection before it is refused with
  *                                 {@code 503 server_busy}; the clients never retry on their own
+ * @param storagePolicy            name of a storage policy defined in the ClickHouse server config; when set, the raw
+ *                                 events table is switched to it on startup (see docs/clickhouse-storage.md); empty
+ *                                 keeps the built-in local policy
  */
 @ConfigurationProperties("prism.clickhouse")
 public record ClickHouseProperties(String url, String user, String password, String database,
@@ -31,5 +34,6 @@ public record ClickHouseProperties(String url, String user, String password, Str
 	@DefaultValue("16") int queryMaxConnections,
 	@DefaultValue("5s") Duration connectTimeout,
 	@DefaultValue("30s") Duration socketTimeout,
-	@DefaultValue("1s") Duration connectionRequestTimeout) {
+	@DefaultValue("1s") Duration connectionRequestTimeout,
+	@DefaultValue("") String storagePolicy) {
 }

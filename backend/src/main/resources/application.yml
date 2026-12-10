@@ -102,6 +102,7 @@ prism:
     user: ${CLICKHOUSE_USER}
     password: ${CLICKHOUSE_PASSWORD}
     database: ${CLICKHOUSE_DATABASE}
+    storage-policy: ${CLICKHOUSE_STORAGE_POLICY:}
   storage:
     endpoint: ${S3_ENDPOINT}
     region: ${S3_REGION}
