@@ -22,12 +22,16 @@ public class ClickHouseInserter {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ClickHouseInserter.class);
 	private static final long INSERT_TIMEOUT_SECONDS = 30;
 
+	private static final long ASYNC_INSERT_MAX_DATA_SIZE_BYTES = 10L * 1024 * 1024;
+
 	private final Client client;
 	private final ClickHouseMetrics metrics;
+	private final String asyncInsertBusyTimeoutMillis;
 
-	public ClickHouseInserter(Client client, ClickHouseMetrics metrics) {
+	public ClickHouseInserter(Client client, ClickHouseMetrics metrics, ClickHouseProperties properties) {
 		this.client = client;
 		this.metrics = metrics;
+		this.asyncInsertBusyTimeoutMillis = Long.toString(properties.asyncInsertBusyTimeout().toMillis());
 	}
 
 	/**
@@ -41,13 +45,7 @@ public class ClickHouseInserter {
 	 *                      {@code server_busy} when every ingest connection is in use
 	 */
 	public void insert(String table, byte[] body, String deduplicationToken) {
-		InsertSettings settings = new InsertSettings()
-			.serverSetting("async_insert", "1")
-			.serverSetting("wait_for_async_insert", "1")
-			// Without this, ClickHouse ignores insert_deduplication_token for async inserts.
-			.serverSetting("async_insert_deduplicate", "1")
-			.serverSetting("deduplicate_blocks_in_dependent_materialized_views", "1")
-			.serverSetting("insert_deduplication_token", deduplicationToken);
+		InsertSettings settings = settings(deduplicationToken);
 		Timer.Sample sample = metrics.start();
 		try {
 			client.insert(table, new ByteArrayInputStream(body), ClickHouseFormat.JSONEachRow, settings)
@@ -66,6 +64,24 @@ public class ClickHouseInserter {
 			LOGGER.error("ClickHouse insert into {} failed", table, exception);
 			throw unavailable(exception);
 		}
+	}
+
+	/**
+	 * Builds the per-insert settings. The adaptive timeout is off so every insert is held for the full busy timeout
+	 * (ClickHouse otherwise shrinks it under low load, which flushes one part per request), and the flush happens at
+	 * the timeout or once the buffer reaches the size cap, whichever comes first.
+	 */
+	InsertSettings settings(String deduplicationToken) {
+		return new InsertSettings()
+			.serverSetting("async_insert", "1")
+			.serverSetting("wait_for_async_insert", "1")
+			.serverSetting("async_insert_use_adaptive_busy_timeout", "0")
+			.serverSetting("async_insert_busy_timeout_ms", asyncInsertBusyTimeoutMillis)
+			.serverSetting("async_insert_max_data_size", Long.toString(ASYNC_INSERT_MAX_DATA_SIZE_BYTES))
+			// Without this, ClickHouse ignores insert_deduplication_token for async inserts.
+			.serverSetting("async_insert_deduplicate", "1")
+			.serverSetting("deduplicate_blocks_in_dependent_materialized_views", "1")
+			.serverSetting("insert_deduplication_token", deduplicationToken);
 	}
 
 	private static ApiException unavailable(Exception cause) {

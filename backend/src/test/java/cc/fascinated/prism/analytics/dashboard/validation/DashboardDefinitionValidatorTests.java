@@ -509,7 +509,7 @@ class DashboardDefinitionValidatorTests {
 
 	private static ClickHouseProperties clickHouseProperties(String storagePolicy) {
 		return new ClickHouseProperties("http://localhost:8123", "default", "", "prism", 256, 16, Duration.ofSeconds(5),
-			Duration.ofSeconds(30), Duration.ofSeconds(1), storagePolicy);
+			Duration.ofSeconds(30), Duration.ofSeconds(1), Duration.ofSeconds(1), storagePolicy);
 	}
 
 	private static List<String> panelIds(JsonNode definition) {

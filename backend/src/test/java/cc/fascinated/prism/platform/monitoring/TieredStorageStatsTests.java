@@ -70,7 +70,7 @@ class TieredStorageStatsTests {
 	private static ClickHouseProperties properties(String storagePolicy) {
 		return new ClickHouseProperties(CLICKHOUSE.getHttpUrl(), CLICKHOUSE.getUsername(), CLICKHOUSE.getPassword(),
 			CLICKHOUSE.getDatabaseName(), 256, 16, Duration.ofSeconds(5), Duration.ofSeconds(30), Duration.ofSeconds(1),
-			storagePolicy);
+			Duration.ofSeconds(1), storagePolicy);
 	}
 
 	private static Set<String> names(List<ValidatedEvent> events) {
