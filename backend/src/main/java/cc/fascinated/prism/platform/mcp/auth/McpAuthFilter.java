@@ -37,7 +37,12 @@ public class McpAuthFilter extends OncePerRequestFilter {
 		throws ServletException, IOException {
 		AccessTokenPrincipal principal;
 		try {
-			principal = accessTokenService.authenticate(bearerValue(request.getHeader("Authorization")));
+			String token = bearerValue(request.getHeader("Authorization"));
+			if (token == null) {
+				throw new ApiException(HttpStatus.UNAUTHORIZED, "missing_token",
+					"Send the access token as an Authorization: Bearer prm_... header; session cookies are not accepted");
+			}
+			principal = accessTokenService.authenticate(token);
 		} catch (ApiException exception) {
 			response.setStatus(HttpStatus.UNAUTHORIZED.value());
 			response.setHeader("WWW-Authenticate", "Bearer");

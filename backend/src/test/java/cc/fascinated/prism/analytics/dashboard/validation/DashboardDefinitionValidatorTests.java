@@ -60,6 +60,12 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	@Test
+	void explainsTheAcceptedTimeSyntax() throws Exception {
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES)).replace("\"now-24h\"", "\"-24h\""),
+			"time.from", "now-24h");
+	}
+
+	@Test
 	void acceptsAFullDefinition() throws Exception {
 		String query = "{\"event_name\":\"order_placed\",\"aggregation\":\"sum\",\"property\":\"amount\","
 			+ "\"group_by\":[\"region\"],\"filters\":[{\"property\":\"region\",\"op\":\"in\",\"value\":\"${region}\"},"

@@ -64,15 +64,19 @@ class McpEndpointTests extends IntegrationTestBase {
 	}
 
 	private void assertUnauthorized(McpTestClient.Reply reply) {
+		assertUnauthorized(reply, "invalid_token");
+	}
+
+	private void assertUnauthorized(McpTestClient.Reply reply, String code) {
 		assertThat(reply.status()).isEqualTo(401);
 		assertThat(reply.wwwAuthenticate()).isEqualTo("Bearer");
 		assertThat(reply.contentType()).startsWith("application/problem+json");
-		assertThat(reply.json().get("code").asString()).isEqualTo("invalid_token");
+		assertThat(reply.json().get("code").asString()).isEqualTo(code);
 	}
 
 	@Test
 	void missingTokenIsRejected() throws Exception {
-		assertUnauthorized(mcp.rpc(null, "tools/list", Map.of()));
+		assertUnauthorized(mcp.rpc(null, "tools/list", Map.of()), "missing_token");
 	}
 
 	@Test
@@ -106,7 +110,7 @@ class McpEndpointTests extends IntegrationTestBase {
 		String cookie = "SESSION=" + owner.client().cookie("SESSION");
 		assertThat(owner.client().cookie("SESSION")).isNotNull();
 
-		assertUnauthorized(mcp.rpc(null, cookie, "tools/list", Map.of()));
+		assertUnauthorized(mcp.rpc(null, cookie, "tools/list", Map.of()), "missing_token");
 	}
 
 	@Test

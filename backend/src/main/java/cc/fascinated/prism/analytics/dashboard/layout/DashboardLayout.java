@@ -38,7 +38,7 @@ public final class DashboardLayout {
 
 	/**
 	 * Adds a data panel. Without a {@code grid} the panel gets the default size of its type and goes to the first free
-	 * slot of the grid, or, when {@code after} is given, directly below that panel (below the header for a row) with
+	 * slot of the grid (below the last row, so it joins that section), or, when {@code after} is given, directly below that panel (below the header for a row) with
 	 * everything under it moving down. With a {@code grid} the panel keeps that position and size, raised to the
 	 * minimum, and anything it lands on is pushed down.
 	 *
@@ -121,9 +121,9 @@ public final class DashboardLayout {
 	}
 
 	/**
-	 * Adds a row. Without {@code after} it becomes the first line and every panel moves down one unit, so all of them
-	 * become its members; with {@code after} it goes directly below that panel and only what lies below becomes its
-	 * members. A row given without a {@code grid} gets a full-width one, and {@code collapsed} defaults to false.
+	 * Adds a row. Without {@code after} it goes at the bottom, like a panel added without {@code after}, so the
+	 * panels added next become its members; with {@code after} it goes directly below that panel and only what lies
+	 * below becomes its members. A row given without a {@code grid} gets a full-width one, and {@code collapsed} defaults to false.
 	 *
 	 * @param panels the current panels
 	 * @param newRow the row to add, with a unique {@code id} and {@code type} {@code row}
@@ -143,10 +143,10 @@ public final class DashboardLayout {
 			row.put("collapsed", false);
 		}
 		ObjectNode target = after == null ? null : find(list, after);
-		int top = target == null ? 0 : y(target) + h(target);
+		int top = target == null ? bottom(list) : y(target) + h(target);
 		shiftDown(list, top, ROW_HEIGHT);
 		setGrid(row, 0, top, COLUMNS, ROW_HEIGHT);
-		list.add(target == null ? 0 : list.indexOf(target) + 1, row);
+		list.add(target == null ? list.size() : list.indexOf(target) + 1, row);
 		return finish(list, id(row));
 	}
 
@@ -301,8 +301,16 @@ public final class DashboardLayout {
 		return null;
 	}
 
+	private static int bottom(List<ObjectNode> list) {
+		return list.stream().mapToInt((panel) -> y(panel) + h(panel)).max().orElse(0);
+	}
+
+	private static int lastRowTop(List<ObjectNode> list) {
+		return list.stream().filter(DashboardLayout::isRow).mapToInt(DashboardLayout::y).max().orElse(0);
+	}
+
 	private static int[] firstFreeSlot(List<ObjectNode> list, int width, int height) {
-		for (int top = 0;; top++) {
+		for (int top = lastRowTop(list);; top++) {
 			for (int left = 0; left + width <= COLUMNS; left++) {
 				if (isFree(list, left, top, width, height)) {
 					return new int[] { left, top };

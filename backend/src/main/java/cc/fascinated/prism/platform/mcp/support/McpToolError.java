@@ -54,12 +54,13 @@ public class McpToolError extends RuntimeException {
 	/**
 	 * Reports an edit that was based on an old version.
 	 *
+	 * @param expectedVersion the version the caller based the edit on
 	 * @param currentVersion the version the dashboard has now
 	 * @return the tool error with code {@code version_conflict}
 	 */
-	public static McpToolError versionConflict(int currentVersion) {
+	public static McpToolError versionConflict(int expectedVersion, int currentVersion) {
 		return new McpToolError(new Body("version_conflict",
-			"The dashboard is at version " + currentVersion + ", not the expected version. Read it again with "
+			"The dashboard is at version " + currentVersion + ", not " + expectedVersion + ". Read it again with "
 				+ "get_dashboard and redo the change",
 			currentVersion, null));
 	}

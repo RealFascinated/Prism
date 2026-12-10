@@ -233,7 +233,7 @@ public class McpDashboardWriter {
 		DashboardResponse current = dashboardService.get(call.userId(), call.projectId(),
 			McpArguments.uuid(dashboard, "dashboard"));
 		if (expectedVersion != null && expectedVersion != current.version()) {
-			throw McpToolError.versionConflict(current.version());
+			throw McpToolError.versionConflict(expectedVersion, current.version());
 		}
 		return current;
 	}

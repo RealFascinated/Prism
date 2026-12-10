@@ -306,6 +306,7 @@ class McpWriteToolsTests extends IntegrationTestBase {
 		JsonNode error = failure(call(writeToken, "edit_dashboard", "dashboard", dashboardId, "operations",
 			List.of(op("rename", "name", "Third")), "expectedVersion", 1), "version_conflict");
 		assertThat(error.get("currentVersion").asInt()).isEqualTo(2);
+		assertThat(error.get("message").asString()).contains("version 2, not 1");
 
 		failure(call(writeToken, "update_dashboard", "dashboard", dashboardId, "definition",
 			MAPPER.readValue(DEFINITION, Map.class), "expectedVersion", 1), "version_conflict");

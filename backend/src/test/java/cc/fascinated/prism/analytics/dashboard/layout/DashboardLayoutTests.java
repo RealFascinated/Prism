@@ -164,12 +164,14 @@ class DashboardLayoutTests {
 	}
 
 	@Test
-	void addRowWithoutAfterGoesFirstAndEverythingBecomesItsMember() {
+	void addRowWithoutAfterGoesToTheBottomAndLaterPanelsJoinIt() {
 		ArrayNode start = panels(panel("a", "stat", 0, 0, 6, 4));
-		ArrayNode added = DashboardLayout.addRow(start, LayoutAssertions.panelWithoutGrid("r", "row"), null);
-		assertThat(grid(added, "r")).containsExactly(0, 0, 24, 1);
-		assertThat(grid(added, "a")[1]).isEqualTo(1);
-		assertGuarantees(added);
+		ArrayNode withRow = DashboardLayout.addRow(start, LayoutAssertions.panelWithoutGrid("r", "row"), null);
+		assertThat(grid(withRow, "r")).containsExactly(0, 4, 24, 1);
+		assertThat(grid(withRow, "a")[1]).isEqualTo(0);
+		ArrayNode withPanel = DashboardLayout.place(withRow, LayoutAssertions.panelWithoutGrid("b", "stat"), null);
+		assertThat(grid(withPanel, "b")[1]).isGreaterThanOrEqualTo(5);
+		assertGuarantees(withPanel);
 	}
 
 	@Test

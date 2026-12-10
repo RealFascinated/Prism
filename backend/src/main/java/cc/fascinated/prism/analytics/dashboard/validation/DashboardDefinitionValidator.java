@@ -204,7 +204,14 @@ public class DashboardDefinitionValidator {
 				path.append(path.isEmpty() ? "" : ".").append(segment);
 			}
 		}
-		return (path.isEmpty() ? "definition" : path) + ": " + error.getMessage();
+		return (path.isEmpty() ? "definition" : path) + ": " + reason(error, path.toString());
+	}
+
+	private static String reason(Error error, String path) {
+		if ("pattern".equals(error.getKeyword()) && (path.equals("time.from") || path.equals("time.to"))) {
+			return "must be now, now minus an amount (now-30m, now-24h, now-7d, now-2w) or an RFC 3339 time";
+		}
+		return error.getMessage();
 	}
 
 	private void checkVariable(int index, JsonNode variable, Set<String> names, Consumer<ApiException> sink) {
