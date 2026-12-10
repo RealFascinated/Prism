@@ -18,12 +18,7 @@ import {
 } from "@/lib/chart-tooltip-registry"
 import { formatValue } from "@/lib/formats"
 import type { PieSlice } from "@/lib/pie-data"
-import {
-	type PieLegendPlacement,
-	pieCenter,
-	pieLegendPlacement,
-	pieSliceLabel,
-} from "@/lib/pie-layout"
+import { type PieLayout, pieLayout, pieSliceLabel } from "@/lib/pie-layout"
 
 type PieChartProps = {
 	slices: PieSlice[]
@@ -43,9 +38,8 @@ type PieParam = {
 }
 
 function buildOption(
-	{ slices, donut, showValues, format, locale }: PieChartProps,
-	placement: PieLegendPlacement,
-	width: number,
+	{ slices, showValues, format, locale }: PieChartProps,
+	layout: PieLayout,
 	chart: ECharts
 ): EChartsCoreOption {
 	const foreground = rgba(readToken("--foreground"))
@@ -56,7 +50,9 @@ function buildOption(
 	const formatAmount = (value: number) =>
 		formatValue(value, format?.id ?? "number", format?.decimals, locale)
 	const formatPercent = (percent: number) => `${percent.toFixed(1)}%`
+	const { placement } = layout
 	const showLegend = placement !== "none"
+	const showLabels = layout.labelLines > 0
 	const legendOnRight = placement === "right"
 	const legendOption = buildLegendOption(
 		showLegend,
@@ -94,16 +90,22 @@ function buildOption(
 		},
 		legend: legendOnRight
 			? { ...legendOption, bottom: "auto", top: "middle" }
-			: legendOption,
+			: {
+					...legendOption,
+					width: Math.max(0, (layout.legendBox?.width ?? 0) - 16),
+				},
 		series: [
 			{
 				type: "pie",
-				radius: donut ? ["52%", "78%"] : ["0%", "78%"],
-				center: pieCenter(placement, width),
+				radius: [layout.innerRadius, layout.outerRadius],
+				center: layout.center,
 				minAngle: 3,
 				itemStyle: { borderColor: card, borderWidth: 2, borderRadius: 4 },
 				label: {
-					show: showValues !== undefined || !showLegend,
+					show: showLabels,
+					position: "outside",
+					width: layout.labelWidth,
+					overflow: "truncate",
 					color: muted,
 					formatter: (param: PieParam) =>
 						pieSliceLabel(showValues, showLegend, {
@@ -113,7 +115,9 @@ function buildOption(
 						}) ?? "",
 				},
 				labelLine: {
-					show: showValues !== undefined || !showLegend,
+					show: showLabels,
+					length: 8,
+					length2: 8,
 					lineStyle: { color: rgba(border) },
 				},
 				emphasis: { focus: "none", scaleSize: 4 },
@@ -126,14 +130,14 @@ function buildOption(
 
 /** ECharts is loaded in the browser only, so server rendering outputs just the empty container. */
 export function PieChart(props: PieChartProps) {
-	const { className, legend } = props
+	const { className } = props
 	const containerRef = useRef<HTMLDivElement>(null)
 	const chartRef = useRef<ECharts | null>(null)
 	const [ready, setReady] = useState(false)
 	const [themeVersion, setThemeVersion] = useState(0)
-	const [height, setHeight] = useState(Number.POSITIVE_INFINITY)
-	const [width, setWidth] = useState(Number.POSITIVE_INFINITY)
-	const placement = pieLegendPlacement(legend, height)
+	const [size, setSize] = useState<{ width: number; height: number } | null>(
+		null
+	)
 
 	useEffect(() => {
 		const container = containerRef.current
@@ -174,8 +178,10 @@ export function PieChart(props: PieChartProps) {
 			})
 			resizeObserver = new ResizeObserver(() => {
 				chartRef.current?.resize()
-				setHeight(container.clientHeight)
-				setWidth(container.clientWidth)
+				setSize({
+					width: container.clientWidth,
+					height: container.clientHeight,
+				})
 			})
 			resizeObserver.observe(container)
 			setReady(true)
@@ -201,15 +207,19 @@ export function PieChart(props: PieChartProps) {
 	}, [])
 
 	useEffect(() => {
-		if (!ready || !chartRef.current) {
+		if (!ready || !chartRef.current || !size) {
 			return
 		}
-		chartRef.current.setOption(
-			buildOption(props, placement, width, chartRef.current),
-			{
-				notMerge: true,
-			}
-		)
+		const layout = pieLayout({
+			legend: props.legend,
+			width: size.width,
+			height: size.height,
+			donut: props.donut,
+			labelLines: props.legend === "hidden" ? 2 : props.showValues ? 1 : 0,
+		})
+		chartRef.current.setOption(buildOption(props, layout, chartRef.current), {
+			notMerge: true,
+		})
 	}, [
 		ready,
 		themeVersion,
@@ -220,8 +230,7 @@ export function PieChart(props: PieChartProps) {
 		props.format?.id,
 		props.format?.decimals,
 		props.locale,
-		placement,
-		width,
+		size,
 	])
 
 	return (
