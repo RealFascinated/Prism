@@ -24,7 +24,15 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.lang.reflect.Method;
+import java.lang.reflect.Parameter;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.mcp.annotation.McpTool;
+import org.springframework.ai.mcp.annotation.McpToolParam;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.type.filter.AnnotationTypeFilter;
+import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.JsonNode;
@@ -168,6 +176,67 @@ class DashboardGuideTests {
 		assertThat(GuideTopic.forPath("panels[0].query")).isEqualTo(GuideTopic.QUERIES);
 		assertThat(GuideTopic.forPath("variables[0].property")).isEqualTo(GuideTopic.FILTERS_AND_VARIABLES);
 		assertThat(GuideTopic.forPath("schema_version")).isEqualTo(GuideTopic.OVERVIEW);
+	}
+
+	@Test
+	void toolTextNamesParametersLikeTheRealToolsDo() throws Exception {
+		Set<String> realParameters = new LinkedHashSet<>();
+		List<String> texts = new ArrayList<>(List.of(instructions()));
+		texts.add(wholeGuide());
+		ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
+		scanner.addIncludeFilter(new AnnotationTypeFilter(Component.class));
+		for (var candidate : scanner.findCandidateComponents("cc.fascinated.prism.platform.mcp.tool")) {
+			for (Method method : Class.forName(candidate.getBeanClassName()).getDeclaredMethods()) {
+				McpTool tool = method.getAnnotation(McpTool.class);
+				if (tool == null) {
+					continue;
+				}
+				texts.add(tool.description());
+				for (Parameter parameter : method.getParameters()) {
+					McpToolParam annotation = parameter.getAnnotation(McpToolParam.class);
+					if (annotation != null) {
+						realParameters.add(parameter.getName());
+						texts.add(annotation.description());
+					}
+				}
+			}
+		}
+		Set<String> definitionFields = new LinkedHashSet<>();
+		collectPropertyNames(validator.schema(), definitionFields);
+		definitionFields.addAll(Set.of("actor_id", "event_name"));
+		Set<String> wrongNames = realParameters.stream().map(DashboardGuideTests::toSnakeCase)
+			.filter((snake) -> !realParameters.contains(snake))
+			.filter((snake) -> !definitionFields.contains(snake)).collect(Collectors.toCollection(LinkedHashSet::new));
+
+		assertThat(realParameters).contains("dryRun", "expectedVersion", "includeDefinition", "eventName");
+		for (String text : texts) {
+			for (String wrongName : wrongNames) {
+				assertThat(text).as("snake_case spelling of the parameter " + wrongName).doesNotContain(wrongName);
+			}
+		}
+	}
+
+	private String instructions() {
+		YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
+		yaml.setResources(new ClassPathResource("application.yml"));
+		return yaml.getObject().getProperty("spring.ai.mcp.server.instructions");
+	}
+
+	private static String toSnakeCase(String camelCase) {
+		return camelCase.replaceAll("([A-Z])", "_$1").toLowerCase();
+	}
+
+	private static void collectPropertyNames(JsonNode node, Set<String> names) {
+		if (node.isObject()) {
+			for (String name : node.propertyNames()) {
+				if (name.equals("properties") && node.get(name).isObject()) {
+					names.addAll(node.get(name).propertyNames());
+				}
+				collectPropertyNames(node.get(name), names);
+			}
+		} else if (node.isArray()) {
+			node.forEach((child) -> collectPropertyNames(child, names));
+		}
 	}
 
 	private JsonNode wrapPanel(JsonNode panel) {

@@ -4,7 +4,7 @@ Each recipe starts with the lookups to make, then gives a complete panel. Replac
 
 ## Players online over time
 
-Lookups: `list_event_names` for the event that reports the count, then `list_event_properties` with that `event_name` and pick a `number` property.
+Lookups: `list_event_names` for the event that reports the count, then `list_event_properties` with that `eventName` and pick a `number` property.
 
 ```json panel
 {

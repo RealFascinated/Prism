@@ -5,6 +5,8 @@ import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.server.McpServer;
 import java.util.HashMap;
 import java.util.Map;
+import org.springframework.ai.mcp.annotation.McpPrompt;
+import org.springframework.ai.mcp.annotation.McpResource;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.customizer.McpServerCustomizer;
 import org.springframework.beans.factory.ListableBeanFactory;
@@ -13,8 +15,9 @@ import org.springframework.util.ReflectionUtils;
 
 /**
  * Hides tools from {@code tools/list} when the caller's token lacks their scope, so a client only sees what it can
- * use. Calling a hidden tool is still refused by {@link McpScopeEnforcement}. The constructor doubles as the startup
- * check that every tool declares {@link RequiresScope}.
+ * use. Calling a hidden tool is still refused by {@link McpScopeEnforcement}. The MCP SDK has no list filter for
+ * resources and prompts, so those are only refused when read or fetched. The constructor doubles as the startup check
+ * that every tool, resource and prompt declares {@link RequiresScope}.
  */
 public class McpToolVisibility implements McpServerCustomizer<McpServer.StatelessSyncSpecification> {
 
@@ -23,8 +26,8 @@ public class McpToolVisibility implements McpServerCustomizer<McpServer.Stateles
 	/**
 	 * Collects the scope of every tool in the context.
 	 *
-	 * @param beans the bean factory to scan for {@link McpTool} methods
-	 * @throws IllegalStateException when a tool has no {@link RequiresScope}, so a new tool cannot ship without one
+	 * @param beans the bean factory to scan for {@link McpTool}, {@link McpResource} and {@link McpPrompt} methods
+	 * @throws IllegalStateException when one has no {@link RequiresScope}, so a new one cannot ship without a scope
 	 */
 	public McpToolVisibility(ListableBeanFactory beans) {
 		for (String beanName : beans.getBeanNamesForType(Object.class)) {
@@ -34,14 +37,21 @@ public class McpToolVisibility implements McpServerCustomizer<McpServer.Stateles
 			}
 			ReflectionUtils.doWithMethods(type, (method) -> {
 				McpTool tool = AnnotatedElementUtils.findMergedAnnotation(method, McpTool.class);
-				if (tool == null) {
+				McpResource resource = AnnotatedElementUtils.findMergedAnnotation(method, McpResource.class);
+				McpPrompt prompt = AnnotatedElementUtils.findMergedAnnotation(method, McpPrompt.class);
+				if (tool == null && resource == null && prompt == null) {
 					return;
 				}
 				RequiresScope scope = AnnotatedElementUtils.findMergedAnnotation(method, RequiresScope.class);
-				if (scope == null) {
-					throw new IllegalStateException("MCP tool " + tool.name() + " must declare @RequiresScope");
+				if (tool != null) {
+					if (scope == null) {
+						throw new IllegalStateException("MCP tool " + tool.name() + " must declare @RequiresScope");
+					}
+					scopesByTool.put(tool.name(), scope.value());
+				} else if (scope == null) {
+					throw new IllegalStateException("MCP resource or prompt method " + method.getName()
+						+ " must declare @RequiresScope");
 				}
-				scopesByTool.put(tool.name(), scope.value());
 			});
 		}
 	}

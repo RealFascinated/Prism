@@ -3,8 +3,12 @@ package cc.fascinated.prism.platform.mcp.support;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.identity.token.service.AccessTokenService;
 import io.modelcontextprotocol.common.McpTransportContext;
+import io.modelcontextprotocol.spec.McpError;
+import io.modelcontextprotocol.spec.McpSchema.ErrorCodes;
 import java.util.Arrays;
 import org.aopalliance.intercept.MethodInterceptor;
+import org.springframework.ai.mcp.annotation.McpPrompt;
+import org.springframework.ai.mcp.annotation.McpResource;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.BeansException;
@@ -13,10 +17,11 @@ import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.util.ReflectionUtils;
 
 /**
- * Enforces {@link RequiresScope} on every bean with an {@link McpTool} method by wrapping it in a proxy that checks
- * the caller's token before the method runs, so a tool cannot forget the check and the annotation is the only source
- * of truth. The same proxy reports every {@link ApiException} a tool throws as a {@link McpToolError}, so each error
- * a model sees carries the stable code.
+ * Enforces {@link RequiresScope} on every bean with an {@link McpTool}, {@link McpResource} or {@link McpPrompt}
+ * method by wrapping it in a proxy that checks the caller's token before the method runs, so a method cannot forget
+ * the check and the annotation is the only source of truth. The same proxy reports every {@link ApiException} a tool throws as a {@link McpToolError}, so each error
+ * a model sees carries the stable code. Resources and prompts get it as a JSON-RPC error with the same JSON body,
+ * since the framework would otherwise blank their message.
  */
 public class McpScopeEnforcement implements BeanPostProcessor {
 
@@ -39,7 +44,11 @@ public class McpScopeEnforcement implements BeanPostProcessor {
 				}
 				return invocation.proceed();
 			} catch (ApiException exception) {
-				throw McpToolError.of(exception);
+				McpToolError error = McpToolError.of(exception);
+				if (AnnotatedElementUtils.hasAnnotation(invocation.getMethod(), McpTool.class)) {
+					throw error;
+				}
+				throw McpError.builder(ErrorCodes.INVALID_PARAMS).message(error.getMessage()).build();
 			}
 		});
 		return proxyFactory.getProxy();
@@ -48,7 +57,9 @@ public class McpScopeEnforcement implements BeanPostProcessor {
 	private static boolean hasToolMethod(Class<?> type) {
 		boolean[] found = {false};
 		ReflectionUtils.doWithMethods(type, (method) -> found[0] = true,
-			(method) -> AnnotatedElementUtils.hasAnnotation(method, McpTool.class));
+			(method) -> AnnotatedElementUtils.hasAnnotation(method, McpTool.class)
+				|| AnnotatedElementUtils.hasAnnotation(method, McpResource.class)
+				|| AnnotatedElementUtils.hasAnnotation(method, McpPrompt.class));
 		return found[0];
 	}
 }

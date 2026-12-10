@@ -6,10 +6,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import cc.fascinated.prism.identity.token.model.AccessTokenPrincipal;
 import cc.fascinated.prism.identity.token.model.AccessTokenScope;
 import io.modelcontextprotocol.common.McpTransportContext;
+import io.modelcontextprotocol.spec.McpError;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.mcp.annotation.McpPrompt;
+import org.springframework.ai.mcp.annotation.McpResource;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
@@ -35,6 +38,29 @@ class McpToolScopeTests {
 		@McpTool(name = "unscoped_tool", description = "Forgot the scope.")
 		public String run(McpTransportContext context) {
 			return "run";
+		}
+	}
+
+	static class ScopedResources {
+
+		@RequiresScope(AccessTokenScope.DASHBOARDS_READ)
+		@McpResource(name = "doc", uri = "test://doc")
+		public String doc(McpTransportContext context) {
+			return "doc";
+		}
+
+		@RequiresScope(AccessTokenScope.DASHBOARDS_WRITE)
+		@McpPrompt(name = "write_prompt")
+		public String prompt(McpTransportContext context) {
+			return "prompt";
+		}
+	}
+
+	static class UnscopedResource {
+
+		@McpResource(name = "doc", uri = "test://doc")
+		public String doc(McpTransportContext context) {
+			return "doc";
 		}
 	}
 
@@ -92,5 +118,23 @@ class McpToolScopeTests {
 		assertThat(proxied.read(read)).isEqualTo("read");
 		assertThatThrownBy(() -> proxied.write(read)).isInstanceOfSatisfying(McpToolError.class,
 			(exception) -> assertThat(exception.getMessage()).contains("\"code\":\"insufficient_scope\""));
+	}
+
+	@Test
+	void startupFailsForAResourceWithoutARequiredScope() {
+		assertThatThrownBy(() -> new McpToolVisibility(beans(new UnscopedResource())))
+			.isInstanceOf(IllegalStateException.class).hasMessageContaining("@RequiresScope");
+	}
+
+	@Test
+	void resourcesAndPromptsAreRefusedWithoutTheirScope() {
+		ScopedResources proxied = (ScopedResources) new McpScopeEnforcement()
+			.postProcessAfterInitialization(new ScopedResources(), "scopedResources");
+		McpTransportContext read = contextWith(AccessTokenScope.DASHBOARDS_READ);
+
+		assertThat(proxied.doc(read)).isEqualTo("doc");
+		assertThatThrownBy(() -> proxied.prompt(read)).isInstanceOf(McpError.class);
+		assertThatThrownBy(() -> proxied.doc(contextWith())).isInstanceOf(McpError.class);
+		assertThatThrownBy(() -> proxied.doc(McpTransportContext.EMPTY)).isInstanceOf(McpError.class);
 	}
 }
