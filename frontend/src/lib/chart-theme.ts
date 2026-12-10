@@ -1,3 +1,5 @@
+import type { ECharts } from "echarts/core"
+
 type Rgb = { red: number; green: number; blue: number }
 
 let colorCanvasContext: CanvasRenderingContext2D | null | undefined
@@ -103,3 +105,65 @@ export function escapeHtml(text: string): string {
 		.replaceAll(">", "&gt;")
 		.replaceAll('"', "&quot;")
 }
+
+/**
+ * The shared legend option for every chart: large rounded swatches with
+ * high-contrast labels above the plot, scrolling when there are many series.
+ * Reads theme tokens at call time so it matches the active light or dark theme.
+ */
+export function buildLegendOption(show: boolean) {
+	const foreground = rgba(readToken("--foreground"))
+	const border = rgba(readToken("--border"))
+	const inactive = rgba(readToken("--muted-foreground"), 0.55)
+	return {
+		show,
+		type: "scroll" as const,
+		top: 0,
+		left: "center",
+		icon: "roundRect",
+		itemWidth: 28,
+		itemHeight: 16,
+		itemGap: 28,
+		textStyle: {
+			color: foreground,
+			fontSize: 13,
+			fontWeight: 500,
+			lineHeight: 16,
+			verticalAlign: "middle" as const,
+		},
+		pageTextStyle: { color: foreground },
+		pageIconColor: foreground,
+		pageIconInactiveColor: border,
+		inactiveColor: inactive,
+		inactiveBorderColor: inactive,
+	}
+}
+
+/**
+ * Draws a line through the text with U+0336 on every character; ECharts text
+ * has no text-decoration, so this is the only way to strike a legend label.
+ */
+export function strikeThrough(text: string): string {
+	return Array.from(text, (character) => `${character}\u0336`).join("")
+}
+
+/**
+ * Strikes the labels of toggled-off legend items. ECharts passes only the
+ * name to a legend formatter, so the selection from each `legendselectchanged`
+ * event is captured and the formatter re-applied. Charts re-set their option
+ * with `notMerge`, which also resets the selection, so no state outlives that.
+ */
+export function bindLegendStrikethrough(chart: ECharts) {
+	chart.on("legendselectchanged", (params) => {
+		const { selected } = params as { selected: Record<string, boolean> }
+		chart.setOption({
+			legend: {
+				formatter: (name: string) =>
+					selected[name] === false ? strikeThrough(name) : name,
+			},
+		})
+	})
+}
+
+/** Vertical space in px a top legend occupies; the plot starts below it. */
+export const legendHeight = 32

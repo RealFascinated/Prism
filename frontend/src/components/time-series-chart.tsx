@@ -1,7 +1,15 @@
 import type { ECharts, EChartsCoreOption } from "echarts/core"
 import { useEffect, useRef, useState } from "react"
 import { cn } from "cn"
-import { escapeHtml, readToken, rgba, seriesPalette } from "@/lib/chart-theme"
+import {
+	bindLegendStrikethrough,
+	buildLegendOption,
+	legendHeight,
+	escapeHtml,
+	readToken,
+	rgba,
+	seriesPalette,
+} from "@/lib/chart-theme"
 import type { ValueFormat } from "@/lib/display"
 import { formatTooltipTime } from "@/lib/format"
 import { formatValue } from "@/lib/formats"
@@ -69,8 +77,8 @@ function buildOption(
 		grid: {
 			left: 8,
 			right: 16,
-			top: showXLabels ? 14 : 6,
-			bottom: showLegend ? 36 : 4,
+			top: showLegend ? legendHeight + 8 : showXLabels ? 14 : 6,
+			bottom: 4,
 			outerBoundsMode: "same",
 			outerBoundsContain: "axisLabel",
 		},
@@ -130,24 +138,7 @@ function buildOption(
 				)
 			},
 		},
-		legend: {
-			show: showLegend,
-			type: "scroll",
-			bottom: 0,
-			icon: "circle",
-			itemWidth: 10,
-			itemHeight: 10,
-			itemGap: 16,
-			textStyle: {
-				color: foreground,
-				fontSize: 12,
-				lineHeight: 16,
-				verticalAlign: "middle",
-			},
-			pageTextStyle: { color: muted },
-			pageIconColor: foreground,
-			pageIconInactiveColor: rgba(border),
-		},
+		legend: buildLegendOption(showLegend),
 		useUTC: true,
 		xAxis: {
 			type: "time",
@@ -291,6 +282,7 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 				renderers.CanvasRenderer,
 			])
 			chartRef.current = core.init(container)
+			bindLegendStrikethrough(chartRef.current)
 			resizeObserver = new ResizeObserver(() => {
 				chartRef.current?.resize()
 				setHeight(container.clientHeight)
