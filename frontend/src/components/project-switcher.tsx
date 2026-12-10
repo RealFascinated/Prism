@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { CheckIcon, ChevronsUpDownIcon, PlusIcon } from "lucide-react"
 import { useState } from "react"
@@ -22,10 +23,12 @@ import {
 	SidebarMenuItem,
 	useSidebar,
 } from "@/components/ui/sidebar"
+import { orgLandingTarget } from "@/lib/org-landing"
 import { useSelectedProject } from "@/lib/selected-project"
 
 export function ProjectSwitcher() {
 	const navigate = useNavigate()
+	const queryClient = useQueryClient()
 	const { isMobile } = useSidebar()
 	const { org, orgs, projects, project, projectSlug, orgSlug } =
 		useSelectedProject()
@@ -118,11 +121,8 @@ export function ProjectSwitcher() {
 									{orgs.map((candidate) => (
 										<DropdownMenuItem
 											key={candidate.id}
-											onClick={() =>
-												navigate({
-													to: "/$orgSlug",
-													params: { orgSlug: candidate.slug },
-												})
+											onClick={async () =>
+												navigate(await orgLandingTarget(queryClient, candidate))
 											}
 										>
 											<span className="flex-1 truncate">{candidate.name}</span>

@@ -4,6 +4,7 @@ import { useState } from "react"
 import { CreateOrgDialog } from "@/components/create-org-dialog"
 import { EmptyState } from "@/components/empty-state"
 import { Button } from "@/components/ui/button"
+import { orgLandingTarget } from "@/lib/org-landing"
 import { resolveOrgSlug } from "@/lib/project-lookup"
 import { orgsQuery } from "@/lib/queries/orgs"
 import { readRememberedOrg } from "@/lib/selected-project"
@@ -12,8 +13,9 @@ export const Route = createFileRoute("/_app/")({
 	beforeLoad: async ({ context }) => {
 		const orgs = await context.queryClient.ensureQueryData(orgsQuery)
 		const orgSlug = resolveOrgSlug(orgs, "", readRememberedOrg())
-		if (orgSlug) {
-			throw redirect({ to: "/$orgSlug", params: { orgSlug } })
+		const org = orgs.find((candidate) => candidate.slug === orgSlug)
+		if (org) {
+			throw redirect(await orgLandingTarget(context.queryClient, org))
 		}
 	},
 	component: Home,
