@@ -5965,6 +5965,10 @@
             "type" : "integer",
             "format" : "int32",
             "description" : "The revision this one was restored from; null for an ordinary save"
+          },
+          "source" : {
+            "type" : "string",
+            "description" : "The access token name when the revision was saved through MCP; null for a save from the app"
           }
         }
       },
@@ -6000,6 +6004,10 @@
             "type" : "integer",
             "format" : "int32",
             "description" : "The revision this one was restored from; null for an ordinary save"
+          },
+          "source" : {
+            "type" : "string",
+            "description" : "The access token name when the revision was saved through MCP; null for a save from the app"
           }
         }
       },

@@ -1,0 +1,33 @@
+{
+	"schema_version": 6,
+	"time": {
+		"from": "now-24h",
+		"to": "now"
+	},
+	"refresh": "off",
+	"variables": [],
+	"panels": [
+		{
+			"id": "events",
+			"title": "Events",
+			"type": "timeseries",
+			"grid": {
+				"x": 0,
+				"y": 0,
+				"w": 24,
+				"h": 8
+			},
+			"query": {
+				"aggregation": "count",
+				"filters": [
+					{
+						"property": "event_name",
+						"op": "neq",
+						"value": ""
+					}
+				],
+				"interval": "auto"
+			}
+		}
+	]
+}

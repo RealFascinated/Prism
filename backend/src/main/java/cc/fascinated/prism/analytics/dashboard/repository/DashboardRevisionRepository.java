@@ -32,7 +32,7 @@ public interface DashboardRevisionRepository extends JpaRepository<DashboardRevi
 	 */
 	@Query("""
 		SELECT new cc.fascinated.prism.analytics.dashboard.dto.DashboardRevisionSummaryResponse(r.revisionNumber,
-			r.name, r.createdAt, u.id, u.displayName, u.email, r.restoredFromNumber)
+			r.name, r.createdAt, u.id, u.displayName, u.email, r.restoredFromNumber, r.source)
 		FROM DashboardRevisionRow r LEFT JOIN UserRow u ON u.id = r.createdBy
 		WHERE r.dashboardId = :dashboardId AND r.revisionNumber < :before
 		ORDER BY r.revisionNumber DESC""")
@@ -51,7 +51,7 @@ public interface DashboardRevisionRepository extends JpaRepository<DashboardRevi
 	 */
 	@Query("""
 		SELECT new cc.fascinated.prism.analytics.dashboard.dto.DashboardRevisionSummaryResponse(r.revisionNumber,
-			r.name, r.createdAt, u.id, u.displayName, u.email, r.restoredFromNumber)
+			r.name, r.createdAt, u.id, u.displayName, u.email, r.restoredFromNumber, r.source)
 		FROM DashboardRevisionRow r LEFT JOIN UserRow u ON u.id = r.createdBy
 		WHERE r.dashboardId = :dashboardId AND r.revisionNumber = :revisionNumber""")
 	Optional<DashboardRevisionSummaryResponse> findSummary(UUID dashboardId, int revisionNumber);

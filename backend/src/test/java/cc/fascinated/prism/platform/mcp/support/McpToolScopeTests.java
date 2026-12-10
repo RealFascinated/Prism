@@ -3,7 +3,6 @@ package cc.fascinated.prism.platform.mcp.support;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.identity.token.model.AccessTokenPrincipal;
 import cc.fascinated.prism.identity.token.model.AccessTokenScope;
 import io.modelcontextprotocol.common.McpTransportContext;
@@ -91,7 +90,7 @@ class McpToolScopeTests {
 		McpTransportContext read = contextWith(AccessTokenScope.DASHBOARDS_READ);
 
 		assertThat(proxied.read(read)).isEqualTo("read");
-		assertThatThrownBy(() -> proxied.write(read)).isInstanceOfSatisfying(ApiException.class,
-			(exception) -> assertThat(exception.getCode()).isEqualTo("insufficient_scope"));
+		assertThatThrownBy(() -> proxied.write(read)).isInstanceOfSatisfying(McpToolError.class,
+			(exception) -> assertThat(exception.getMessage()).contains("\"code\":\"insufficient_scope\""));
 	}
 }

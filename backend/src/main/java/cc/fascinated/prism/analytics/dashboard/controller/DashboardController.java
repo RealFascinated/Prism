@@ -60,7 +60,7 @@ public class DashboardController {
 	public DashboardResponse create(@CurrentUser AuthenticatedUser currentUser, @PathVariable UUID projectId,
 		@Valid @RequestBody CreateDashboardRequest request) {
 		return dashboardService.create(currentUser.id(), projectId, request.name(),
-			request.definition());
+			request.definition(), null);
 	}
 
 	@Operation(summary = "List dashboards")
@@ -104,7 +104,7 @@ public class DashboardController {
 	public DashboardResponse update(@CurrentUser AuthenticatedUser currentUser, @PathVariable UUID projectId,
 		@PathVariable UUID dashboardId, @Valid @RequestBody UpdateDashboardRequest request) {
 		return dashboardService.update(currentUser.id(), projectId, dashboardId, request.name(),
-			request.definition(), request.version());
+			request.definition(), request.version(), null);
 	}
 
 	@Operation(summary = "Delete a dashboard")

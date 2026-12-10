@@ -69,11 +69,13 @@ public class DashboardService {
 	 * @param projectId the project
 	 * @param name the name, unique within the project
 	 * @param definition the definition document
+	 * @param origin where the save came from, or {@code null} for the app
 	 * @return the new dashboard
 	 * @throws ApiException 400 {@code invalid_dashboard}, 409 {@code name_taken} or {@code project_archived}
 	 */
 	@Transactional
-	public DashboardResponse create(UUID userId, UUID projectId, String name, JsonNode definition) {
+	public DashboardResponse create(UUID userId, UUID projectId, String name, JsonNode definition,
+		WriteOrigin origin) {
 		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
 			ProjectPermission.EDIT_DEFINITIONS);
 		UUID authorisedProjectId = access.project().getId();
@@ -86,9 +88,9 @@ public class DashboardService {
 			throw nameTakenOrRethrow(exception);
 		}
 		revisionService.record(dashboard.getId(), dashboard.getName(), validated.json(), validated.schemaVersion(),
-			userId, null);
+			userId, null, origin);
 		recordDashboard(AuditAction.DASHBOARD_CREATED, userId, access.project().getOrgId(), authorisedProjectId,
-			dashboard.getId(), dashboard.getName());
+			dashboard.getId(), dashboard.getName(), origin);
 		return toResponse(dashboard, false);
 	}
 
@@ -146,15 +148,17 @@ public class DashboardService {
 	 * @param name the new name
 	 * @param definition the new definition document
 	 * @param version the version the caller read
+	 * @param origin where the save came from, or {@code null} for the app
 	 * @return the updated dashboard
 	 * @throws ApiException 400 {@code invalid_dashboard}, 404 {@code dashboard_not_found}, 409 {@code version_conflict},
 	 * {@code name_taken} or {@code project_archived}
 	 */
 	@Transactional
 	public DashboardResponse update(UUID userId, UUID projectId, UUID dashboardId, String name,
-		JsonNode definition, int version) {
-		UUID authorisedProjectId = accessService.requireActiveProjectPermission(userId, projectId,
-			ProjectPermission.EDIT_DEFINITIONS).project().getId();
+		JsonNode definition, int version, WriteOrigin origin) {
+		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
+			ProjectPermission.EDIT_DEFINITIONS);
+		UUID authorisedProjectId = access.project().getId();
 		DashboardRow current = require(dashboardId, authorisedProjectId);
 		ValidatedDefinition validated = validator.validate(authorisedProjectId, definition);
 		String strippedName = name.strip();
@@ -172,7 +176,10 @@ public class DashboardService {
 				"The dashboard was changed by someone else. Reload it and apply your changes again");
 		}
 		if (changed) {
-			revisionService.record(dashboardId, strippedName, validated.json(), validated.schemaVersion(), userId, null);
+			revisionService.record(dashboardId, strippedName, validated.json(), validated.schemaVersion(), userId, null,
+				origin);
+			recordDashboard(AuditAction.DASHBOARD_UPDATED, userId, access.project().getOrgId(), authorisedProjectId,
+				dashboardId, strippedName, origin);
 		}
 		return toResponse(require(dashboardId, authorisedProjectId), dashboardRepository.isStarredBy(dashboardId, userId));
 	}
@@ -195,7 +202,7 @@ public class DashboardService {
 			throw notFound();
 		}
 		recordDashboard(AuditAction.DASHBOARD_DELETED, userId, access.project().getOrgId(), authorisedProjectId,
-			dashboardId, name);
+			dashboardId, name, null);
 	}
 
 	/**
@@ -220,9 +227,10 @@ public class DashboardService {
 	}
 
 	private void recordDashboard(AuditAction action, UUID userId, UUID orgId, UUID projectId, UUID dashboardId,
-		String name) {
-		auditService.record(AuditEvent.of(action).actor(userId).org(orgId).project(projectId)
-			.target(AuditTargetType.DASHBOARD, dashboardId).detail(AuditDetailKey.NAME, name));
+		String name, WriteOrigin origin) {
+		AuditEvent event = AuditEvent.of(action).actor(userId).org(orgId).project(projectId)
+			.target(AuditTargetType.DASHBOARD, dashboardId).detail(AuditDetailKey.NAME, name);
+		auditService.record(origin == null ? event : DashboardAudit.withOrigin(event, origin));
 	}
 
 	private DashboardRow require(UUID dashboardId, UUID projectId) {

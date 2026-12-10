@@ -33,6 +33,7 @@ public enum AuditAction {
 	ACCESS_TOKEN_CREATED("access_token.created"),
 	ACCESS_TOKEN_REVOKED("access_token.revoked"),
 	DASHBOARD_CREATED("dashboard.created"),
+	DASHBOARD_UPDATED("dashboard.updated"),
 	DASHBOARD_DELETED("dashboard.deleted"),
 	DASHBOARD_RESTORED("dashboard.restored");
 

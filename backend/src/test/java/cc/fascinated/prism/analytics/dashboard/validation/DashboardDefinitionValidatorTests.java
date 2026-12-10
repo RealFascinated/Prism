@@ -384,7 +384,7 @@ class DashboardDefinitionValidatorTests {
 	void shippedDashboardsAreValidAtTheCurrentVersion() {
 		BuiltinDashboards builtin = new BuiltinDashboards(mapper);
 
-		for (JsonNode definition : List.of(builtin.projectOverview(), builtin.prismMetrics())) {
+		for (JsonNode definition : List.of(builtin.projectOverview(), builtin.prismMetrics(), builtin.starter())) {
 			assertThat(definition.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
 			assertThat(validator.validate(PROJECT, definition).schemaVersion()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
 		}

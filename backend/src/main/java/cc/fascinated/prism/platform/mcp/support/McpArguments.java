@@ -25,7 +25,7 @@ public final class McpArguments {
 		AccessTokenPrincipal principal = McpAuth.require(context);
 		UUID projectId = uuid(project, "project");
 		AccessTokenService.requireProjectAllowed(principal, projectId);
-		return new McpCall(principal.userId(), projectId);
+		return new McpCall(principal.userId(), principal.name(), projectId);
 	}
 
 	/**

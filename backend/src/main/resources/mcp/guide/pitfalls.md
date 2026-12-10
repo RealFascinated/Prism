@@ -17,5 +17,5 @@ Most rejected or empty panels come from one of these.
 13. **Display options on the wrong panel.** `reduce` is for stat, `y_axis` for timeseries and bar, `donut`, `legend`, `show_values` and `max_slices` for pie. `display.columns` keys must be metric keys or `group_by` fields of the query.
 14. **Wrong version.** `schema_version` must be {{schema_version}}.
 15. **Duplicate ids.** Panel ids and variable names must be unique.
-16. **Stale edits.** Always send the dashboard version you just read. If saving fails with a version conflict, read the dashboard again and redo the change.
+16. **Stale edits.** Always send the dashboard version you just read as `expectedVersion`. If saving fails with a version conflict, read the dashboard again and redo the change.
 17. **Empty is not wrong.** A new key or event can take a few minutes to appear in the discovery tools. If a panel is empty, check the time range first, then the hints from `preview_panel`.

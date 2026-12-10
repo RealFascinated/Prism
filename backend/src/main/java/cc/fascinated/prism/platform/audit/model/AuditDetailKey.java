@@ -15,7 +15,9 @@ public enum AuditDetailKey {
 	KEY_PREFIX("key_prefix"),
 	REASON("reason"),
 	METHOD("method"),
-	REVISION("revision");
+	REVISION("revision"),
+	VIA("via"),
+	TOKEN("token");
 
 	private final String value;
 

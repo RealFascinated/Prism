@@ -52,8 +52,12 @@ public class DashboardRevisionRow {
 	@Column(name = "restored_from_number")
 	private Integer restoredFromNumber;
 
+	@Column
+	private String source;
+
 	public DashboardRevisionRow(UUID dashboardId, int revisionNumber, String name, String definition,
-		int definitionVersion, UUID createdBy, Instant createdAt, Integer restoredFromNumber) {
+		int definitionVersion, UUID createdBy, Instant createdAt, Integer restoredFromNumber,
+		String source) {
 		this.dashboardId = dashboardId;
 		this.revisionNumber = revisionNumber;
 		this.name = name;
@@ -62,5 +66,6 @@ public class DashboardRevisionRow {
 		this.createdBy = createdBy;
 		this.createdAt = createdAt;
 		this.restoredFromNumber = restoredFromNumber;
+		this.source = source;
 	}
 }

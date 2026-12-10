@@ -27,13 +27,15 @@ import tools.jackson.databind.json.JsonMapper;
 public class McpConfiguration {
 
 	/**
-	 * The MCP wire format omits null fields, which only spend a model's context. Declared here rather than inherited
-	 * from Spring AI's autoconfiguration so the name this configuration injects is its own.
+	 * The MCP wire format omits null fields, which only spend a model's context. Null entries of a map are kept: the
+	 * framework converts tool arguments through this mapper, and a JSON merge patch sends {@code null} to remove a key.
+	 * Declared here rather than inherited from Spring AI's autoconfiguration so the name this configuration injects is
+	 * its own.
 	 */
 	@Bean(defaultCandidate = false)
 	JsonMapper mcpServerJsonMapper(@Qualifier("jacksonJsonMapper") JsonMapper applicationJsonMapper) {
 		return applicationJsonMapper.rebuild().changeDefaultPropertyInclusion(
-			(inclusion) -> JsonInclude.Value.construct(JsonInclude.Include.NON_NULL, JsonInclude.Include.NON_NULL))
+			(inclusion) -> JsonInclude.Value.construct(JsonInclude.Include.NON_NULL, JsonInclude.Include.ALWAYS))
 			.build();
 	}
 

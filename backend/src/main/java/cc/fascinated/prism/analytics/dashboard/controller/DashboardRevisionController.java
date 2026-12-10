@@ -63,6 +63,6 @@ public class DashboardRevisionController {
 	@PostMapping("/{revisionNumber}/restore")
 	public DashboardResponse restore(@CurrentUser AuthenticatedUser currentUser, @PathVariable UUID projectId,
 		@PathVariable UUID dashboardId, @PathVariable int revisionNumber) {
-		return revisionService.restore(currentUser.id(), projectId, dashboardId, revisionNumber);
+		return revisionService.restore(currentUser.id(), projectId, dashboardId, revisionNumber, null);
 	}
 }

@@ -28,7 +28,7 @@ public class GetDashboardTool {
 	@McpTool(name = "get_dashboard", description = """
 		Reads a dashboard. By default it returns an outline: id, name, version, time range, refresh, variables and \
 		one entry per panel (id, type, title, grid, event and a one-line query summary such as `avg(tps) by server, \
-		auto`). Set include_definition=true for the full definition, which is long; ask for it only when you need \
+		auto`). Set includeDefinition=true for the full definition, which is long; ask for it only when you need \
 		exact queries or display settings. version is what edits must send back.""")
 	public String getDashboard(McpTransportContext context,
 		@McpToolParam(description = "Project id from list_projects") String project,

@@ -15,7 +15,7 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * Test helpers: builders for panels and the guarantees every layout operation must keep.
  */
-final class LayoutAssertions {
+public final class LayoutAssertions {
 
 	static final JsonMapper MAPPER = JsonMapper.builder().build();
 
@@ -77,7 +77,7 @@ final class LayoutAssertions {
 		return new ArrayList<>(rows.stream().map((row) -> row.path("id").asString()).toList());
 	}
 
-	static void assertGuarantees(ArrayNode panels) {
+	public static void assertGuarantees(ArrayNode panels) {
 		Set<String> ids = new HashSet<>();
 		for (JsonNode panel : panels) {
 			assertThat(ids.add(panel.path("id").asString())).as("unique id %s", panel.path("id")).isTrue();

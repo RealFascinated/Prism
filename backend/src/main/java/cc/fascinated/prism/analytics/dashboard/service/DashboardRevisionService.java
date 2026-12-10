@@ -74,13 +74,14 @@ public class DashboardRevisionService {
 	 * @param definitionVersion the schema version of the definition
 	 * @param userId the user who saved it
 	 * @param restoredFrom the revision number it was restored from, or {@code null}
+	 * @param origin where the save came from, or {@code null} for the app
 	 */
 	@Transactional
 	public void record(UUID dashboardId, String name, String definition, int definitionVersion, UUID userId,
-		Integer restoredFrom) {
+		Integer restoredFrom, WriteOrigin origin) {
 		int number = revisionRepository.nextNumber(dashboardId);
 		revisionRepository.save(new DashboardRevisionRow(dashboardId, number, name, definition, definitionVersion,
-			userId, clock.instant(), restoredFrom));
+			userId, clock.instant(), restoredFrom, origin == null ? null : origin.name()));
 		revisionRepository.deleteUpTo(dashboardId, number - properties.maxRevisions());
 	}
 
@@ -133,7 +134,7 @@ public class DashboardRevisionService {
 			.orElseThrow(DashboardRevisionService::revisionNotFound);
 		return new DashboardRevisionResponse(summary.number(), summary.name(),
 			jsonMapper.readTree(revision.getDefinition()), summary.createdAt(), summary.authorId(),
-			summary.authorName(), summary.authorEmail(), summary.restoredFrom());
+			summary.authorName(), summary.authorEmail(), summary.restoredFrom(), summary.source());
 	}
 
 	/**
@@ -144,12 +145,14 @@ public class DashboardRevisionService {
 	 * @param projectId the project
 	 * @param dashboardId the dashboard
 	 * @param revisionNumber the revision to restore
+	 * @param origin where the restore came from, or {@code null} for the app
 	 * @return the updated dashboard
 	 * @throws ApiException 404 {@code dashboard_not_found} or {@code revision_not_found}, 409 {@code name_taken},
 	 * {@code version_conflict} or {@code project_archived}, 422 {@code revision_not_restorable}
 	 */
 	@Transactional
-	public DashboardResponse restore(UUID userId, UUID projectId, UUID dashboardId, int revisionNumber) {
+	public DashboardResponse restore(UUID userId, UUID projectId, UUID dashboardId, int revisionNumber,
+		WriteOrigin origin) {
 		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
 			ProjectPermission.EDIT_DEFINITIONS);
 		UUID authorisedProjectId = access.project().getId();
@@ -173,15 +176,28 @@ public class DashboardRevisionService {
 			throw new ApiException(HttpStatus.CONFLICT, "version_conflict",
 				"The dashboard was changed by someone else. Reload it and try again");
 		}
-		record(dashboardId, revision.getName(), validated.json(), validated.schemaVersion(), userId, revisionNumber);
-		auditService.record(AuditEvent.of(AuditAction.DASHBOARD_RESTORED).actor(userId)
+		record(dashboardId, revision.getName(), validated.json(), validated.schemaVersion(), userId, revisionNumber,
+			origin);
+		AuditEvent event = AuditEvent.of(AuditAction.DASHBOARD_RESTORED).actor(userId)
 			.org(access.project().getOrgId()).project(authorisedProjectId)
 			.target(AuditTargetType.DASHBOARD, dashboardId).detail(AuditDetailKey.NAME, revision.getName())
-			.detail(AuditDetailKey.REVISION, revisionNumber));
+			.detail(AuditDetailKey.REVISION, revisionNumber);
+		auditService.record(origin == null ? event : DashboardAudit.withOrigin(event, origin));
 		DashboardRow restored = requireDashboard(dashboardId, authorisedProjectId);
 		return new DashboardResponse(restored.getId(), restored.getName(),
 			jsonMapper.readTree(restored.getDefinition()), restored.getVersion(),
 			dashboardRepository.isStarredBy(dashboardId, userId), restored.getCreatedAt(), restored.getUpdatedAt());
+	}
+
+	/**
+	 * The number of a dashboard's newest revision. The caller must already have been authorised for the dashboard.
+	 *
+	 * @param dashboardId the dashboard
+	 * @return the newest revision number, 0 when there is none
+	 */
+	@Transactional(readOnly = true)
+	public int latestNumber(UUID dashboardId) {
+		return revisionRepository.nextNumber(dashboardId) - 1;
 	}
 
 	private DashboardRow requireDashboard(UUID dashboardId, UUID projectId) {
