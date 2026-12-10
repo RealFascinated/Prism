@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
+import { FitText } from "@/components/fit-text"
 import { Hint } from "@/components/hint"
 import { memo, useMemo } from "react"
 import {
@@ -372,15 +373,15 @@ function StatBody({ current, previous, thresholds, format }: StatBodyProps) {
 	const locale = useLocale()
 	const change = formatChange(current, previous)
 	return (
-		<div className="m-auto flex min-h-0 max-w-full flex-col items-center gap-1 overflow-hidden">
-			<span
+		<div className="m-auto flex min-h-0 w-full flex-col items-center gap-1 overflow-hidden">
+			<FitText
 				className={cn(
-					"text-[clamp(1rem,min(30cqh,18cqw),2.25rem)] leading-tight whitespace-nowrap font-medium tracking-[-0.01em] num",
+					"[--fit-size:clamp(1rem,min(30cqh,18cqw),2.25rem)] leading-tight font-medium tracking-[-0.01em] num",
 					thresholdClass(current, thresholds)
 				)}
 			>
 				{formatMetricValue(current, format, locale)}
-			</span>
+			</FitText>
 			{change !== null && (
 				<span className="text-xs text-muted-foreground num">
 					{change} vs previous period
