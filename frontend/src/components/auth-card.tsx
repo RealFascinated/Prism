@@ -18,8 +18,8 @@ export function AuthCard({
 	children: ReactNode
 }) {
 	return (
-		<main className="relative flex min-h-svh items-center justify-center p-6">
-			<div className="absolute top-4 right-4">
+		<main className="relative flex min-h-svh items-center justify-center px-4 py-16 sm:p-6">
+			<div className="absolute top-3 right-3 sm:top-4 sm:right-4">
 				<ThemeSwitcher />
 			</div>
 			<div className="flex w-full max-w-sm flex-col gap-6">

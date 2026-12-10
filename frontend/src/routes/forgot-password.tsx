@@ -31,7 +31,10 @@ function ForgotPasswordPage() {
 			{forgotPassword.isSuccess ? (
 				<div className="flex flex-col gap-4 text-sm">
 					<p role="status">If an account exists, we've sent a link.</p>
-					<Link to="/login" className="underline underline-offset-4">
+					<Link
+						to="/login"
+						className="underline underline-offset-4 max-md:-my-2.5 max-md:inline-block max-md:py-2.5"
+					>
 						Back to log in
 					</Link>
 				</div>

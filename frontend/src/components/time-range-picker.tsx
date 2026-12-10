@@ -125,6 +125,7 @@ export function TimeRangePicker({
 				variant="outline"
 				size="icon"
 				aria-label="Zoom out time range"
+				className="max-sm:hidden"
 				disabled={!canZoomOut}
 				onClick={() => apply(zoomOutTimeRange(range, new Date()))}
 			>

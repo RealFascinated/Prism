@@ -3,16 +3,9 @@ import { Link } from "@tanstack/react-router"
 import { EmptyState } from "@/components/empty-state"
 import { useLocale } from "@/components/locale-provider"
 import { PageHeader } from "@/components/page-header"
+import { ResponsiveTable } from "@/components/responsive-table"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/components/ui/table"
 import { errorMessage } from "@/lib/api-error"
 import { formatDateTime } from "@/lib/format"
 import { metricCardinalityQuery, metricsQuery } from "@/lib/queries/metrics"
@@ -54,49 +47,57 @@ export function MetricList({
 				/>
 			)}
 			{metrics.data && metrics.data.length > 0 && (
-				<div className="overflow-hidden rounded-lg border bg-card">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Name</TableHead>
-								<TableHead>Kind</TableHead>
-								<TableHead className="text-right">Series</TableHead>
-								<TableHead>Last seen</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{metrics.data.map((metric) => (
-								<TableRow key={metric.name}>
-									<TableCell className="font-medium">
-										<Link
-											className="hover:underline"
-											to="/$orgSlug/$projectSlug/metrics/$metric"
-											params={{ orgSlug, projectSlug, metric: metric.name! }}
-										>
-											{metric.name}
-										</Link>
-									</TableCell>
-									<TableCell>
-										<Badge variant="outline">{metric.kind}</Badge>
-									</TableCell>
-									<TableCell className="text-right num">
-										{metric.seriesCount?.toLocaleString(locale)}
-										{metric.overflowing && (
-											<Badge variant="destructive" className="ml-2">
-												Overflowing
-											</Badge>
-										)}
-									</TableCell>
-									<TableCell className="text-muted-foreground">
-										{metric.lastSeen
-											? formatDateTime(metric.lastSeen, locale)
-											: "Never"}
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</div>
+				<ResponsiveTable
+					rows={metrics.data}
+					rowKey={(metric) => metric.name!}
+					columns={[
+						{
+							key: "name",
+							header: "Name",
+							primary: true,
+							className: "font-medium",
+							cell: (metric) => (
+								<Link
+									className="hover:underline"
+									to="/$orgSlug/$projectSlug/metrics/$metric"
+									params={{ orgSlug, projectSlug, metric: metric.name! }}
+								>
+									{metric.name}
+								</Link>
+							),
+						},
+						{
+							key: "kind",
+							header: "Kind",
+							cell: (metric) => <Badge variant="outline">{metric.kind}</Badge>,
+						},
+						{
+							key: "series",
+							header: "Series",
+							align: "right",
+							className: "num",
+							cell: (metric) => (
+								<>
+									{metric.seriesCount?.toLocaleString(locale)}
+									{metric.overflowing && (
+										<Badge variant="destructive" className="ml-2">
+											Overflowing
+										</Badge>
+									)}
+								</>
+							),
+						},
+						{
+							key: "lastSeen",
+							header: "Last seen",
+							className: "text-muted-foreground",
+							cell: (metric) =>
+								metric.lastSeen
+									? formatDateTime(metric.lastSeen, locale)
+									: "Never",
+						},
+					]}
+				/>
 			)}
 		</div>
 	)

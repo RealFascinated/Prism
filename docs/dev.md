@@ -74,3 +74,16 @@ Dev data is kept. Every schema change is a new numbered migration file (Flyway f
 - `rounded-lg` (6px): surfaces (cards, dashboard panels, popovers, dialogs, sheets, menus, empty states, toasts). `rounded-full`: avatars and dots only.
 - Controls are `h-8` everywhere (`h-7` for `size="sm"` buttons); joined groups use `ButtonGroup`/`InputGroup`, which square the inner corners.
 - Add UI pieces with `bunx shadcn@latest add <name>`; check the diff before overwriting an existing file.
+
+## Seeded instance
+
+For UI work against realistic data (two orgs, six projects, a week of events and metrics, a dashboard with every panel type, members, invites and access tokens), run a separate instance on its own Postgres and ClickHouse (`docker/compose.seed.yml`, ports 5433 and 8124) so the regular dev stack is never touched:
+
+```sh
+docker compose -f docker/compose.seed.yml up -d --wait
+scripts/run-seed-backend.sh                                   # backend on :8081
+cd frontend && PRISM_API_URL=http://localhost:8081 bun run dev --port 3001   # frontend on :3001
+scripts/seed-dev.sh                                           # once, on a fresh database
+```
+
+The script prints the logins (`dev@prism.test` / `prism-dev-password`) into `seed-credentials.txt`. Reset with `docker compose -f docker/compose.seed.yml down -v` (this project only).

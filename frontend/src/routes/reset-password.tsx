@@ -46,7 +46,10 @@ function ResetPasswordPage() {
 					<p role="alert" className="text-destructive">
 						{errorMessage(new ApiError(400, "invalid_token", ""))}
 					</p>
-					<Link to="/forgot-password" className="underline underline-offset-4">
+					<Link
+						to="/forgot-password"
+						className="underline underline-offset-4 max-md:-my-2.5 max-md:inline-block max-md:py-2.5"
+					>
 						Request a new link
 					</Link>
 				</div>

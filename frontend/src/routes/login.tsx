@@ -150,7 +150,7 @@ function LoginPage() {
 							<FieldLabel htmlFor="password">Password</FieldLabel>
 							<Link
 								to="/forgot-password"
-								className="text-sm underline underline-offset-4"
+								className="text-sm underline underline-offset-4 max-md:-my-2.5 max-md:inline-block max-md:py-2.5"
 							>
 								Forgot password?
 							</Link>

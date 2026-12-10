@@ -44,7 +44,7 @@ function AppShell() {
 			/>
 			<SidebarInset className="h-svh min-h-0 min-w-0 overflow-hidden md:h-[calc(100svh-1rem)]">
 				<AppHeader />
-				<div className="min-h-0 flex-1 overflow-y-auto p-4">
+				<div className="min-h-0 flex-1 overflow-y-auto p-3 md:p-4">
 					{fullWidth ? (
 						<Outlet />
 					) : (

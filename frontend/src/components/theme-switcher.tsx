@@ -17,7 +17,7 @@ export function ThemeSwitcher() {
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger
-				render={<Button variant="outline" size="icon-sm" />}
+				render={<Button variant="outline" size="icon" />}
 				aria-label="Change theme"
 			>
 				<SunIcon className="dark:hidden" />

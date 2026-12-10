@@ -247,7 +247,10 @@ function ExistingAccountForm({
 				{accept.isPending ? "Joining…" : `Join ${organisation}`}
 			</Button>
 			{accept.error && (
-				<Link to="/" className="text-sm underline underline-offset-4">
+				<Link
+					to="/"
+					className="text-sm underline underline-offset-4 max-md:-my-2.5 max-md:inline-block max-md:py-2.5"
+				>
 					Go to Prism
 				</Link>
 			)}

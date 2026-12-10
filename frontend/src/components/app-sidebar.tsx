@@ -1,5 +1,11 @@
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
-import { Link, useMatch, useNavigate, useParams } from "@tanstack/react-router"
+import {
+	Link,
+	useMatch,
+	useNavigate,
+	useParams,
+	useRouterState,
+} from "@tanstack/react-router"
 import {
 	ActivityIcon,
 	ChartLineIcon,
@@ -13,7 +19,7 @@ import {
 	StarIcon,
 	Trash2Icon,
 } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DashboardFormDialog } from "@/components/dashboard-form-dialog"
 import {
@@ -39,6 +45,7 @@ import {
 	SidebarMenuButton,
 	SidebarMenuItem,
 	SidebarRail,
+	useSidebar,
 } from "@/components/ui/sidebar"
 import { UserMenu } from "@/components/user-menu"
 import {
@@ -244,6 +251,16 @@ export function AppSidebar({
 		from: "/_app/admin/metrics",
 		shouldThrow: false,
 	})
+
+	const { isMobile, setOpenMobile } = useSidebar()
+	const pathname = useRouterState({
+		select: (state) => state.location.pathname,
+	})
+	useEffect(() => {
+		if (isMobile) {
+			setOpenMobile(false)
+		}
+	}, [pathname, isMobile, setOpenMobile])
 
 	return (
 		<Sidebar collapsible="icon">
