@@ -1,0 +1,41 @@
+server:
+  port: 18080
+
+spring:
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:25432/prism
+    username: prism
+    password: prism
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 26379
+      password: prism
+  mail:
+    host: 127.0.0.1
+    port: 21025
+    username: ""
+    password: ""
+
+prism:
+  public-base-url: http://localhost:18080
+  mail:
+    from: prism@localhost
+    encryption-key: YmVuY2gtb25seS1tYWlsLWVuY3J5cHRpb24ta2UtMzI=
+  auth:
+    cookie-secure: false
+  clickhouse:
+    url: http://127.0.0.1:28123
+    user: prism
+    password: prism
+    database: prism
+  storage:
+    endpoint: http://127.0.0.1:29100
+    region: us-east-1
+    bucket: prism-bench
+    access-key: prism-bench
+    secret-key: prism-bench-secret
+    path-style: true
+  totp:
+    encryption-key: YmVuY2gtb25seS10b3RwLWVuY3J5cHRpb24ta2UtMzI=
+    encryption-key-id: bench

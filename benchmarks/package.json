@@ -1,0 +1,15 @@
+{
+	"name": "prism-benchmarks",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"seed": "bun seed/seed.ts",
+		"bench": "bun runner/bench.ts",
+		"test": "bun test runner",
+		"baseline": "bun runner/baseline.ts",
+		"compare": "bun runner/compare.ts"
+	},
+	"dependencies": {
+		"@clickhouse/client": "^1.12.0"
+	}
+}

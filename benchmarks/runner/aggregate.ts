@@ -1,0 +1,202 @@
+import { SATURATION_MAX_ERROR_RATE, SATURATION_MIN_ACHIEVED, SATURATION_P99_MS } from "./config.ts";
+
+/** The shape of one metric in the k6 end-of-test data (k6 2.x `handleSummary` input). */
+interface K6Metric {
+	type: string;
+	values: Record<string, number>;
+}
+
+export interface K6Summary {
+	metrics: Record<string, K6Metric>;
+}
+
+/** Latency, throughput and error numbers for one scenario and tag combination in one run. */
+export interface Row {
+	scenario: string;
+	/** The tags other than `scenario`, e.g. `query: count_auto.24h` or `step: eps20000`. */
+	tags: Record<string, string>;
+	requests: number;
+	requestsPerSecond: number;
+	/** Events in requests the server answered with 200, per second; ingest scenarios only. */
+	eventsPerSecond?: number;
+	/** Events the server rejected as invalid, per second; ingest scenarios only. */
+	rejectedEventsPerSecond?: number;
+	p50: number;
+	p95: number;
+	p99: number;
+	errorRate: number;
+}
+
+const SUBMETRIC = /^([a-z_0-9]+)\{(.+)\}$/;
+
+function parseTags(selector: string): Record<string, string> {
+	const tags: Record<string, string> = {};
+	for (const pair of selector.split(",")) {
+		const separator = pair.indexOf(":");
+		tags[pair.slice(0, separator)] = pair.slice(separator + 1);
+	}
+	return tags;
+}
+
+/** The identity of a row inside a scenario: its scenario and its other tags in a stable order. */
+export function rowKey(row: Pick<Row, "scenario" | "tags">): string {
+	const tags = Object.entries(row.tags).sort(([left], [right]) => left.localeCompare(right));
+	return [row.scenario, ...tags.map(([name, value]) => `${name}=${value}`)].join(" ");
+}
+
+/**
+ * Turns the tagged sub-metrics of a k6 summary into rows. A row exists wherever `http_reqs` has a sub-metric with a
+ * `scenario` tag and at least one request; `windowSeconds` is how long that tag combination received traffic.
+ */
+export function extractRows(summary: K6Summary, windowSeconds: number): Row[] {
+	const bySelector = new Map<string, Record<string, K6Metric>>();
+	for (const [name, metric] of Object.entries(summary.metrics)) {
+		const match = SUBMETRIC.exec(name);
+		if (!match) {
+			continue;
+		}
+		const group = bySelector.get(match[2]) ?? {};
+		group[match[1]] = metric;
+		bySelector.set(match[2], group);
+	}
+	const rows: Row[] = [];
+	for (const [selector, metrics] of bySelector) {
+		const tags = parseTags(selector);
+		const requests = metrics.http_reqs?.values.count ?? 0;
+		if (!tags.scenario || requests === 0 || !metrics.http_req_duration) {
+			continue;
+		}
+		const { scenario, ...otherTags } = tags;
+		const duration = metrics.http_req_duration.values;
+		const row: Row = {
+			scenario,
+			tags: otherTags,
+			requests,
+			requestsPerSecond: requests / windowSeconds,
+			p50: duration.med,
+			p95: duration["p(95)"],
+			p99: duration["p(99)"],
+			errorRate: metrics.http_req_failed?.values.rate ?? 0,
+		};
+		if (metrics.events_sent) {
+			const rejected = metrics.events_rejected?.values.count ?? 0;
+			row.eventsPerSecond = metrics.events_sent.values.count / windowSeconds;
+			row.rejectedEventsPerSecond = rejected / windowSeconds;
+		}
+		rows.push(row);
+	}
+	return rows.sort((left, right) => rowKey(left).localeCompare(rowKey(right), undefined, { numeric: true }));
+}
+
+export interface Spread {
+	median: number;
+	min: number;
+	max: number;
+}
+
+/** Median, minimum and maximum of the values; the median of an even count is the mean of the middle two. */
+export function spread(values: number[]): Spread {
+	if (values.length === 0) {
+		throw new Error("spread needs at least one value");
+	}
+	const sorted = [...values].sort((left, right) => left - right);
+	const middle = Math.floor(sorted.length / 2);
+	const median = sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+	return { median, min: sorted[0], max: sorted[sorted.length - 1] };
+}
+
+export interface AggregatedRow {
+	scenario: string;
+	tags: Record<string, string>;
+	runs: number;
+	requestsPerSecond: Spread;
+	eventsPerSecond?: Spread;
+	rejectedEventsPerSecond?: Spread;
+	p50: Spread;
+	p95: Spread;
+	p99: Spread;
+	errorRate: Spread;
+}
+
+/** Combines the same row across runs; a row missing from some runs is aggregated over the runs that have it. */
+export function aggregateRuns(runs: Row[][]): AggregatedRow[] {
+	const grouped = new Map<string, Row[]>();
+	for (const run of runs) {
+		for (const row of run) {
+			const key = rowKey(row);
+			grouped.set(key, [...(grouped.get(key) ?? []), row]);
+		}
+	}
+	const aggregated: AggregatedRow[] = [];
+	for (const rows of grouped.values()) {
+		const withEvents = rows.filter((row) => row.eventsPerSecond !== undefined);
+		aggregated.push({
+			scenario: rows[0].scenario,
+			tags: rows[0].tags,
+			runs: rows.length,
+			requestsPerSecond: spread(rows.map((row) => row.requestsPerSecond)),
+			eventsPerSecond:
+				withEvents.length > 0 ? spread(withEvents.map((row) => row.eventsPerSecond as number)) : undefined,
+			rejectedEventsPerSecond:
+				withEvents.length > 0 ? spread(withEvents.map((row) => row.rejectedEventsPerSecond as number)) : undefined,
+			p50: spread(rows.map((row) => row.p50)),
+			p95: spread(rows.map((row) => row.p95)),
+			p99: spread(rows.map((row) => row.p99)),
+			errorRate: spread(rows.map((row) => row.errorRate)),
+		});
+	}
+	return aggregated.sort((left, right) => rowKey(left).localeCompare(rowKey(right), undefined, { numeric: true }));
+}
+
+/** Parses a ladder step tag (`eps20000`) into its target events per second. */
+export function targetEventsPerSecond(step: string): number {
+	return Number(step.replace("eps", ""));
+}
+
+export interface Saturation {
+	scenario: string;
+	/** Highest step that held the limits, or undefined when even the first step broke them. */
+	sustained?: { step: string; requestsPerSecond: number; eventsPerSecond: number; p99: number };
+	/** First step that broke a limit, or undefined when every step held. */
+	firstFailingStep?: string;
+}
+
+function stepHolds(row: AggregatedRow): boolean {
+	const target = targetEventsPerSecond(row.tags.step);
+	return (
+		row.p99.median < SATURATION_P99_MS &&
+		row.errorRate.median < SATURATION_MAX_ERROR_RATE &&
+		(row.eventsPerSecond?.median ?? 0) + (row.rejectedEventsPerSecond?.median ?? 0) >= target * SATURATION_MIN_ACHIEVED
+	);
+}
+
+/**
+ * Finds, per ladder scenario, the highest step that kept p99 under the limit, the error rate under the limit and the
+ * load generator at the target rate. Steps after the first failing one are ignored: a recovery at higher load is
+ * noise, not capacity.
+ */
+export function findSaturation(rows: AggregatedRow[]): Saturation[] {
+	const byScenario = new Map<string, AggregatedRow[]>();
+	for (const row of rows.filter((candidate) => candidate.tags.step !== undefined)) {
+		byScenario.set(row.scenario, [...(byScenario.get(row.scenario) ?? []), row]);
+	}
+	const results: Saturation[] = [];
+	for (const [scenario, steps] of byScenario) {
+		steps.sort((left, right) => targetEventsPerSecond(left.tags.step) - targetEventsPerSecond(right.tags.step));
+		const saturation: Saturation = { scenario };
+		for (const step of steps) {
+			if (!stepHolds(step)) {
+				saturation.firstFailingStep = step.tags.step;
+				break;
+			}
+			saturation.sustained = {
+				step: step.tags.step,
+				requestsPerSecond: step.requestsPerSecond.median,
+				eventsPerSecond: step.eventsPerSecond?.median ?? 0,
+				p99: step.p99.median,
+			};
+		}
+		results.push(saturation);
+	}
+	return results;
+}

@@ -1,0 +1,123 @@
+# Benchmarks
+
+An isolated stack for load and query benchmarks. It never touches the dev stack: own compose project (`prism-bench`), own named volumes, own host ports, own backend port.
+
+## Ports
+
+| Service | Address |
+| --- | --- |
+| Backend (jar, profile `bench`) | http://127.0.0.1:18080 (health: `/actuator/health`) |
+| Postgres | 127.0.0.1:25432, database/user/password `prism` |
+| ClickHouse | http://127.0.0.1:28123 (native 29000), database/user/password `prism` |
+| Dragonfly | 127.0.0.1:26379, password `prism` |
+| Mailpit | SMTP 21025, UI http://127.0.0.1:28025 |
+| S3 (RustFS) | http://127.0.0.1:29100, bucket `prism-bench` |
+
+## Commands
+
+```sh
+benchmarks/scripts/up.sh            # compose up --wait, bootJar, start the jar, wait for health
+benchmarks/scripts/seed.sh          # org, 3 projects, API keys, synthetic events (small 100k, medium 1M, large 10M)
+benchmarks/scripts/seed.sh --medium 5M --large 50M --reset
+benchmarks/scripts/seed.sh --huge   # 100M rows into the large project (long and large on disk)
+benchmarks/scripts/down.sh          # stop jar and containers, data is kept
+benchmarks/scripts/down.sh --wipe   # also deletes the prism-bench volumes (bench data only)
+```
+
+Scratch files live in `/mnt/data/liam/claude/temp/bench/` (override with `BENCH_DIR`): `backend.log`, `gc.log`, `backend.pid`, the copied `prism.jar` and `seed.json`.
+
+`seed.json` is written mode 0600 and holds the admin login, the org and project ids and a SECRET and a PUBLIC (origin `http://localhost:3000`) API key per project. Read it with `jq`; never print the keys.
+
+## Backend JVM
+
+Started as `java -jar prism.jar --spring.profiles.active=bench` with these flags (override with `BENCH_JVM_OPTS`):
+
+- `-XX:+UseZGC`: generational ZGC (the only mode on JDK 25), low pause like a production setup
+- `-Xms4g -Xmx4g -XX:+AlwaysPreTouch`: fixed pre-touched heap, no resize or page-fault noise
+- `-XX:+ExitOnOutOfMemoryError`
+- `-Xlog:gc*` to `gc.log`
+
+Virtual threads are on through `spring.threads.virtual.enabled` in `application.yml`. Everything else is the production configuration; `application-bench.yml` only supplies the connection values and non-secret bench keys.
+
+## Synthetic data
+
+The seeder is typed Bun/TypeScript in `seed/` (`bun install` once in `benchmarks/`): `config.ts` (ports, sizes, value sets), `sql.ts` (the named, parameterised statements), `clickhouse.ts` (official `@clickhouse/client`), `provisioner.ts` (setup, org, projects and keys through the public API), `event-loader.ts`, `registry.ts`, `arguments.ts` and the entry point `seed.ts`. The generator runs inside ClickHouse (`numbers()` plus hash functions, 5M-row insert chunks), so `events_hourly` is filled by the real materialized view and the seed checks that its `sum(event_count)` equals the raw row count per project.
+
+- 30 event names with a power-law frequency, every third name has no value
+- timestamps uniform over the last 30 days, `received_at` is the load time
+- `actor_id` power-law over `rows/10` actors, 3% empty
+- JSON properties: `env`(3), `region`(8), `platform`(5), `version`(20), `country`(30), `server_id`(500), `player_name`(`rows/5`, high), `request_id`(unique), plus numbers `level`, `duration_ms`, boolean `success` and a sparse `coupon`
+
+The event and property registry is filled by the backend's scheduled refresh (every 5 minutes); `seed.sh` waits until both lists are non-empty for every project.
+
+## Load tests
+
+Tool: [k6](https://k6.io) for traffic generation, a Bun/TypeScript runner for orchestration, server-side sampling and reporting. Needs the bench stack up and seeded (`scripts/up.sh`, `scripts/seed.sh`).
+
+### Install k6
+
+`bin/k6` is git-ignored. Download the linux-amd64 release tarball and its `checksums.txt` from <https://github.com/grafana/k6/releases> into a new empty directory, check it with `sha256sum -c`, and copy only the `k6` binary out of the extract to `benchmarks/bin/k6`. (v2.4.0 was used for the first runs.) Nothing is ever executed from the download directory.
+
+### Running
+
+```sh
+cd benchmarks && bun install
+bun run bench -- ingest-batch --runs 3            # one scenario
+bun run bench -- query --size all --runs 3        # a suite across small, medium and large
+bun run bench -- all --smoke                      # every scenario, a few seconds each
+bun run bench -- query-table --profile --runs 1   # attach a JFR recording to the backend
+bun run baseline -- results results/<dir>...      # merge result directories into results/baseline.json
+bun test runner                                   # aggregation and merge tests
+```
+
+Scenarios: `ingest-batch`, `ingest-public`, `ingest-mixed-invalid`, `query-timeseries`, `query-group-by`, `query-aggregations`, `query-table`, `query-filters`, `metadata`, `dashboards-crud`, `orgs-crud`, `auth`, `mixed`. Suites: `ingest`, `query`, `crud`, `all`.
+
+#### Quick comparison profile
+
+`bun run bench -- quick --quick --label <build>` runs a shortened suite meant for comparing two builds on the same machine and data (about 9 minutes per build; absolute capacity needs the full runs above). `--quick` sets one run per scenario, a 5 s cooldown, the large project only (`--size` is ignored), 10 s windows and steps with a 2 s ramp, `mixed` for 90 s, an ingest ladder of 10k/20k/40k/80k events/s at batch sizes 10 (the failure case), 100 and 500, and query concurrency 8 and 32 over all shapes and ranges. `--label` is stored in every run manifest. Compare two quick runs with `bun run compare -- results/<baseline directory> results/<after directory>`: each argument is a directory holding the timestamped result directories of one build; it writes `after.md`, `after.json`, `compare.md` and `compare.json` into the first one.
+
+Options: `--runs`, `--cooldown <s>` (pause between runs, default 30), `--size small|medium|large|all` (query scenarios only), `--vus`, `--rate`, `--duration <s>`, `--step-seconds <s>`, `--set BENCH_NAME=VALUE` (any variable below), `--smoke`, `--quick`, `--label`, `--profile`. Run `bun run bench` without a target for the usage text.
+
+Only the `query-*` scenarios iterate `--size`. Every other scenario runs once on a fixed project: the ingest ladders on `large`, `metadata`, the CRUD scenarios, `auth` and `mixed` on `medium`. Ingest adds millions of rows to its project, so re-run `seed.sh --reset` before measuring queries.
+
+### Scenarios
+
+| Scenario | What it does |
+| --- | --- |
+| `ingest-batch` | SECRET key. For each batch size (1, 10, 100, 500, 1000) a `ramping-arrival-rate` scenario climbs a ladder of target events/s (2k to 160k, 30 s per step). Every step is tagged, so each has its own p50/p95/p99, error rate and throughput. The report's saturation table lists the highest step with p99 < 500 ms, errors < 0.1% and at least 95% of the target reached. 1000 is above the 500-event batch limit on purpose: it measures the refusal path and never sustains. |
+| `ingest-public` | The same ladder with a PUBLIC key and its allowed `Origin` header, batch size 10 (`BENCH_BATCH_SIZE`). |
+| `ingest-mixed-invalid` | The ladder with 5% invalid events (`BENCH_INVALID_RATIO`), batch size 100. Rejected events come back inside a 200 and show as `rejected/s`. |
+| `query-*` | Each query shape crossed with 1h/24h/7d/30d ranges, at fixed concurrency 1, 8 and 32 run one after the other (`constant-vus`, `--duration` per level). Session cookie from a `setup()` login. Shapes are in `k6/lib/queries.js`. |
+| `metadata` | Properties, property values, event names, overview dashboard and admin metrics. |
+| `dashboards-crud` | Create, list, get, update twice, revisions list, restore, delete. The definition is taken from the overview endpoint, so it matches the current schema version. |
+| `orgs-crud` | Org, project, API key and invite create/read/update/delete cycles. Adding project members needs a second user, so members are exercised as list calls and the invite create/delete pair. |
+| `auth` | Three phases: logins (Argon2-bound; 503 `server_busy` answers are counted in `auth_server_busy` and not as errors), `/auth/me` at a fixed rate, login+logout cycles. |
+| `mixed` | Fixed total request rate (`--rate`, default 200/s) for `--duration` (default 600 s): 80% ingest batches, 15% queries, 5% light reads (me, orgs, dashboards, event names). |
+
+### k6 variables
+
+The runner sets these from its flags; use `--set` for the rest. `BENCH_SEED_FILE`, `BENCH_SUMMARY_FILE` and `BENCH_API_URL` are set by the runner. `BENCH_SIZE`, `BENCH_SMOKE`, `BENCH_DURATION` (seconds), `BENCH_STEP_SECONDS`, `BENCH_RAMP_SECONDS`, `BENCH_VUS`, `BENCH_RATE`, plus: `BENCH_LADDER` (events/s steps, comma separated), `BENCH_BATCH_SIZES`, `BENCH_BATCH_SIZE`, `BENCH_INVALID_RATIO`, `BENCH_CONCURRENCY` (default `1,8,32`), `BENCH_RANGES` (default `1h,24h,7d,30d`), `BENCH_PRE_VUS`, `BENCH_MAX_VUS`, `BENCH_GAP_SECONDS`.
+
+A script can be run directly: `BENCH_SEED_FILE=... BENCH_SUMMARY_FILE=out.json bin/k6 run k6/scenarios/metadata.js`.
+
+### Layout
+
+- `k6/lib/`: `config.js` (seed file, parameters), `http.js`, `auth.js` (login, session headers), `data.js` (event and batch generators), `vocabulary.js` (the seeder's value sets), `queries.js` (query shapes), `ladder.js` (stepped arrival rate), `ingest.js`, `query-scenario.js`, `thresholds.js` (declares the tagged sub-metrics so the summary includes them), `summary.js`.
+- `k6/scenarios/`: one entry script per scenario.
+- `runner/`: `bench.ts` (entry), `arguments.ts`, `compare.ts` (+ test), `scenarios.ts`, `k6.ts`, `server-stats.ts`, `manifest.ts`, `jfr.ts`, `aggregate.ts` (+ test), `report.ts`, `config.ts`.
+
+### Results
+
+`results/<UTC timestamp>/` holds `report.json` and `report.md` and, per scenario, size and run, `<scenario>/<size>/run-<n>/`:
+
+- `summary.json`: the full k6 end-of-test data, including every tagged sub-metric
+- `manifest.json`: git sha (and whether `backend/` has uncommitted changes), scenario, parameters, JVM flags read from the running process, event count of the project, CPU/memory/kernel/k6/bun versions, k6 exit code
+- `server-stats.json`: 1 s samples of the backend process (CPU %, RSS, threads from `/proc`), ClickHouse (`system.metrics`, `system.processes`) and Postgres (`pg_stat_activity` connection counts), the GC cycle count from the GC log, and any sampling errors
+- `k6.log`: k6 console output
+- `profile.jfr` with `--profile`: dumped through `jcmd JFR.start/dump/stop` (settings `profile`); open it with JDK Mission Control or `jfr print --events jdk.ExecutionSample`
+
+The report aggregates each row (scenario and tags) across runs as median with min-max, for req/s, events/s, p50/p95/p99 and error rate, plus the peak CPU, RSS, ClickHouse and Postgres figures per run. A run whose k6 process exits non-zero is excluded from the aggregate and counted as failed.
+
+`results/baseline.md` and `baseline.json` hold the committed baseline of a full pass, built with `bun run baseline`; it also writes `baseline-tables.md`, the generic per-scenario report.
+
+Notes: the load generator shares the machine with the backend and the databases, so absolute numbers include that contention; compare runs on the same machine. The query tests run against whatever the seed holds (`seed.sh --medium/--large` change the sizes); the manifest records the event count.
