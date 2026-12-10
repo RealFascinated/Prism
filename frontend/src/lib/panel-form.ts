@@ -17,6 +17,7 @@ import {
 } from "./dashboards"
 import { pruneDisplay } from "./display"
 import { formatIds, maxDecimals } from "./formats"
+import { statReduceProblem } from "./stat"
 import { singleValueKey } from "./table-data"
 import {
 	maxThresholds,
@@ -424,6 +425,15 @@ export const panelFormSchema = z
 				path: ["property"],
 				message: "Choose the property to count unique values of.",
 			})
+		}
+		if (values.type === "stat" && values.aggregation !== "share_of_cohort") {
+			const problem = statReduceProblem(
+				{ aggregation: values.aggregation },
+				values.reduce
+			)
+			if (problem) {
+				context.addIssue({ code: "custom", path: ["reduce"], message: problem })
+			}
 		}
 		validateYAxis(values, context)
 		if (values.type !== "table") {

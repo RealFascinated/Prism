@@ -318,7 +318,8 @@ export function variableValue(
 
 /**
  * Fills `${name}` filter values from the variables. A variable with no value
- * drops its filter, so "no choice" means every value.
+ * drops its filter, so "no choice" means every value. A `gt` or `lt` filter whose
+ * variable is not a number drops its filter the same way.
  */
 export function substituteVariables(
 	query: DataPanel["query"],
@@ -364,7 +365,8 @@ function substituteFilters<TFilter extends { op: string; value?: unknown }>(
 			return [{ ...filter, value: [value] }]
 		}
 		if (filter.op === "gt" || filter.op === "lt") {
-			return [{ ...filter, value: Number(value) }]
+			const number = Number(value)
+			return Number.isFinite(number) ? [{ ...filter, value: number }] : []
 		}
 		return [{ ...filter, value }]
 	})

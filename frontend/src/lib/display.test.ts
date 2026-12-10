@@ -33,6 +33,17 @@ describe("group values", () => {
 		)
 		expect(seriesName({}, display)).toBe("All events")
 	})
+
+	test("an empty group value reads (none), never All events", () => {
+		expect(formatGroupValue("", undefined)).toBe("(none)")
+		expect(seriesName({ platform: "" }, undefined)).toBe("(none)")
+		expect(seriesName({ platform: "", world: "nether" }, undefined)).toBe(
+			"(none), nether"
+		)
+		expect(
+			seriesName({ platform: "" }, { value_labels: { "": "Unknown" } })
+		).toBe("Unknown")
+	})
 })
 
 describe("metric values", () => {

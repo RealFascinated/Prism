@@ -108,4 +108,9 @@ describe("toPieData", () => {
 		expect(pie.truncated).toBe(true)
 		expect(pie.totalRows).toBe(90)
 	})
+
+	test("a slice with an empty group value is named (none)", () => {
+		const pie = toPieData(tableOf([["", 5]]), undefined, "count")
+		expect(pie.slices).toEqual([{ name: "(none)", value: 5 }])
+	})
 })

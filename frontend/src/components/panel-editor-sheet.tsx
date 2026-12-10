@@ -31,7 +31,11 @@ import {
 	SheetHeader,
 	SheetTitle,
 } from "@/components/ui/sheet"
-import { type DataPanel as PanelDefinition } from "@/lib/dashboards"
+import {
+	defaultStatReduction,
+	type DataPanel as PanelDefinition,
+	type StatReduction,
+} from "@/lib/dashboards"
 import {
 	acceptsProperty,
 	formToPanelChanges,
@@ -49,6 +53,7 @@ import {
 	timeSeriesAggregationLabels,
 } from "@/lib/panel-form"
 import { useDebounced } from "@/lib/registry"
+import { statReduceProblem } from "@/lib/stat"
 import type { TimeRange } from "@/lib/time-range"
 
 type PanelEditorSheetProps = {
@@ -117,6 +122,26 @@ function PanelEditorForm({
 	}, [settled, panel])
 
 	const aggregation = values.aggregation ?? "count"
+	const allowedReductions = useMemo(
+		() =>
+			Object.fromEntries(
+				Object.entries(statReductionLabels).filter(
+					([reduction]) =>
+						statReduceProblem(
+							{ aggregation, inner: panel.query.inner },
+							reduction as StatReduction
+						) === null
+				)
+			) as Record<StatReduction, string>,
+		[aggregation, panel.query.inner]
+	)
+	const chosenReduce = values.reduce
+	const setValue = form.setValue
+	useEffect(() => {
+		if (chosenReduce && !(chosenReduce in allowedReductions)) {
+			setValue("reduce", defaultStatReduction)
+		}
+	}, [chosenReduce, allowedReductions, setValue])
 	const isTable = values.type === "table"
 	const isPie = values.type === "pie"
 	const maxGroups = isPie ? 1 : maxGroupBy
@@ -447,7 +472,7 @@ function PanelEditorForm({
 										id="panel-reduce"
 										value={field.value}
 										onValueChange={field.onChange}
-										options={statReductionLabels}
+										options={allowedReductions}
 										className="w-full"
 									/>
 								)}

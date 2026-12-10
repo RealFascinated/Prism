@@ -792,3 +792,40 @@ describe("cohort filter variables", () => {
 		).toBe("${area}")
 	})
 })
+
+describe("stat reduce", () => {
+	const statValues = (
+		aggregation: PanelFormValues["aggregation"],
+		reduce: PanelFormValues["reduce"]
+	) => ({
+		...baseValues(),
+		type: "stat" as const,
+		aggregation,
+		reduce,
+	})
+
+	test("rejects sum and avg for an aggregation that cannot be added up", () => {
+		for (const reduce of ["sum", "avg"] as const) {
+			const result = panelFormSchema.safeParse(
+				statValues("unique_actors", reduce)
+			)
+			expect(result.success).toBe(false)
+			expect(result.error?.issues[0].path).toEqual(["reduce"])
+		}
+	})
+
+	test("accepts them for count and sum, and first, last, min, max for any", () => {
+		expect(panelFormSchema.safeParse(statValues("count", "sum")).success).toBe(
+			true
+		)
+		expect(panelFormSchema.safeParse(statValues("sum", "avg")).success).toBe(
+			true
+		)
+		expect(panelFormSchema.safeParse(statValues("p95", "max")).success).toBe(
+			true
+		)
+		expect(panelFormSchema.safeParse(statValues("avg", "last")).success).toBe(
+			true
+		)
+	})
+})

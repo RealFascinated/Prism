@@ -32,4 +32,17 @@ describe("substituteVariables", () => {
 		const result = substituteVariables(query, { plan: "pro", region: "" })
 		expect(result.cohort?.filters).toEqual([])
 	})
+
+	test("a gt or lt variable that is not a number drops its filter", () => {
+		const numeric = {
+			event_name: "purchase",
+			aggregation: "count" as const,
+			filters: [
+				{ property: "items", op: "gt" as const, value: "${min}" },
+				{ property: "items", op: "lt" as const, value: "${max}" },
+			],
+		}
+		const result = substituteVariables(numeric, { min: "abc", max: "7" })
+		expect(result.filters).toEqual([{ property: "items", op: "lt", value: 7 }])
+	})
 })

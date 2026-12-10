@@ -11,7 +11,10 @@ export function humanize(text: string) {
 	return spaced.charAt(0).toUpperCase() + spaced.slice(1)
 }
 
-/** A raw group value as shown: a chosen label wins, then the value format. */
+/** What a group shows as when its value is empty: the events have no such property. */
+export const missingGroupLabel = "(none)"
+
+/** A raw group value as shown: a chosen label wins, then the value format. An empty value reads "(none)". */
 export function formatGroupValue(
 	raw: string,
 	display: PanelDisplay | undefined
@@ -19,6 +22,9 @@ export function formatGroupValue(
 	const label = display?.value_labels?.[raw]
 	if (label !== undefined) {
 		return label
+	}
+	if (raw === "") {
+		return missingGroupLabel
 	}
 	return display?.value_format === "humanize" ? humanize(raw) : raw
 }
@@ -31,7 +37,7 @@ export function seriesName(
 	const values = Object.values(group ?? {}).map((value) =>
 		formatGroupValue(value, display)
 	)
-	return values.join(", ") || "All events"
+	return values.length > 0 ? values.join(", ") : "All events"
 }
 
 export function columnLabel(key: string, display: PanelDisplay | undefined) {
@@ -122,7 +128,10 @@ export function pruneDisplay(display: PanelDisplay): PanelDisplay | undefined {
 	if (display.show_values) {
 		pruned.show_values = display.show_values
 	}
-	if (display.max_slices !== undefined && display.max_slices !== defaultMaxSlices) {
+	if (
+		display.max_slices !== undefined &&
+		display.max_slices !== defaultMaxSlices
+	) {
 		pruned.max_slices = display.max_slices
 	}
 	return Object.keys(pruned).length > 0 ? pruned : undefined
