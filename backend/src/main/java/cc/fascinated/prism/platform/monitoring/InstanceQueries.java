@@ -52,6 +52,34 @@ final class InstanceQueries {
 		FROM system.disks
 		WHERE name = 'default'""";
 
+	/** Space of every disk, for tiered storage. */
+	static final String DISKS_SPACE = """
+		SELECT name AS disk, toFloat64(free_space) AS free_space, toFloat64(total_space) AS total_space
+		FROM system.disks""";
+
+	/** Size and part count of the active parts of one table on each disk; parameter {@code table}. */
+	static final String TABLE_STORAGE_BY_DISK = """
+		SELECT disk_name AS disk, sum(bytes_on_disk) AS bytes, count() AS parts
+		FROM system.parts
+		WHERE active AND database = currentDatabase() AND table = {table:String}
+		GROUP BY disk_name""";
+
+	/** Moves of parts that are running now. */
+	static final String MOVES_RUNNING = "SELECT count() AS moves FROM system.moves";
+
+	/** Gauges of the filesystem cache and the background move pool. */
+	static final String TIERED_STORAGE_METRICS = """
+		SELECT metric AS name, toFloat64(value) AS value
+		FROM system.metrics
+		WHERE metric IN ('FilesystemCacheSize', 'FilesystemCacheElements', 'BackgroundMovePoolTask')""";
+
+	/** Counters of cache reads and S3 requests since the server started. */
+	static final String TIERED_STORAGE_EVENTS = """
+		SELECT event AS name, toFloat64(value) AS value
+		FROM system.events
+		WHERE event IN ('CachedReadBufferReadFromCacheBytes', 'CachedReadBufferReadFromSourceBytes',
+			'S3ReadRequestsCount', 'S3WriteRequestsCount', 'S3ReadRequestsErrors', 'S3WriteRequestsErrors')""";
+
 	/** Current gauges of the server. */
 	static final String SERVER_METRICS = """
 		SELECT metric AS name, toFloat64(value) AS value

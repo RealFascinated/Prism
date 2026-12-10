@@ -1,5 +1,6 @@
 package cc.fascinated.prism.platform.monitoring;
 
+import cc.fascinated.prism.analytics.clickhouse.ClickHouseProperties;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;
 import com.clickhouse.client.api.query.GenericRecord;
@@ -22,6 +23,11 @@ import org.springframework.stereotype.Component;
  * per event, projects, event types) are read at most once per {@code prism.metrics.slow-interval} and their last
  * values are published again in between, so a panel always finds a recent sample and ClickHouse is not asked often.
  * Each group of figures fails alone: a failing statement is logged and its figures are left out.
+ * <p>
+ * The tiered storage figures (per disk space and data, cache, moves and S3 traffic) are only read when
+ * {@code prism.clickhouse.storage-policy} is set. S3 and cache counters are published as the growth since the previous
+ * sample, so a panel can sum them over any interval; the first sample after a start and a ClickHouse restart publish
+ * nothing for them.
  */
 @Component
 public class ClickHouseStatsCollector {
@@ -43,13 +49,29 @@ public class ClickHouseStatsCollector {
 	private static final Map<String, String> ASYNCHRONOUS_METRIC_EVENTS = Map.of(
 		"Uptime", "clickhouse_uptime_seconds");
 
+	private static final Map<String, String> TIERED_METRIC_EVENTS = Map.of(
+		"FilesystemCacheSize", "clickhouse_cache_bytes",
+		"FilesystemCacheElements", "clickhouse_cache_elements",
+		"BackgroundMovePoolTask", "clickhouse_move_pool_tasks");
+	private static final Map<String, String> TIERED_COUNTER_EVENTS = Map.of(
+		"CachedReadBufferReadFromCacheBytes", "clickhouse_cache_read_bytes",
+		"CachedReadBufferReadFromSourceBytes", "clickhouse_source_read_bytes",
+		"S3ReadRequestsCount", "clickhouse_s3_read_requests",
+		"S3WriteRequestsCount", "clickhouse_s3_write_requests",
+		"S3ReadRequestsErrors", "clickhouse_s3_read_errors",
+		"S3WriteRequestsErrors", "clickhouse_s3_write_errors");
+
 	private final QueryRunner queryRunner;
+	private final boolean tieredStorage;
+	private final Map<String, Double> previousCounters = new HashMap<>();
 	private final Duration slowInterval;
 	private List<ValidatedEvent> slowFigures = List.of();
 	private Instant slowFiguresReadAt = Instant.EPOCH;
 
-	public ClickHouseStatsCollector(QueryRunner queryRunner, MonitoringProperties properties) {
+	public ClickHouseStatsCollector(QueryRunner queryRunner, MonitoringProperties properties,
+		ClickHouseProperties clickHouseProperties) {
 		this.queryRunner = queryRunner;
+		this.tieredStorage = !clickHouseProperties.storagePolicy().isEmpty();
 		this.slowInterval = properties.slowInterval();
 	}
 
@@ -64,6 +86,9 @@ public class ClickHouseStatsCollector {
 		collectEvents(events, now);
 		collectStorage(events, now);
 		collectServer(events, now);
+		if (tieredStorage) {
+			collectTieredStorage(events, now);
+		}
 		if (slowFigures.isEmpty() || !now.isBefore(slowFiguresReadAt.plus(slowInterval))) {
 			slowFigures = readSlowFigures(now);
 			slowFiguresReadAt = now;
@@ -107,6 +132,52 @@ public class ClickHouseStatsCollector {
 		});
 	}
 
+	private void collectTieredStorage(List<ValidatedEvent> events, Instant now) {
+		try {
+			for (GenericRecord row : queryRunner.run(InstanceQueries.DISKS_SPACE, Map.of(), Map.of())) {
+				Map<String, Object> disk = Map.of("disk", row.getString("disk"));
+				double free = row.getDouble("free_space");
+				double total = row.getDouble("total_space");
+				GaugeEvents.add(events, "clickhouse_disk_free_bytes", now, free, disk);
+				GaugeEvents.add(events, "clickhouse_disk_total_bytes", now, total, disk);
+				if (total > 0) {
+					GaugeEvents.add(events, "clickhouse_disk_free_ratio", now, free / total, disk);
+				}
+			}
+		} catch (RuntimeException exception) {
+			LOGGER.warn("Could not read ClickHouse disk space");
+		}
+		try {
+			for (GenericRecord row : queryRunner.run(InstanceQueries.TABLE_STORAGE_BY_DISK,
+				Map.of("table", EVENTS_TABLE), Map.of())) {
+				Map<String, Object> disk = Map.of("disk", row.getString("disk"));
+				GaugeEvents.add(events, "clickhouse_tier_data_bytes", now, row.getDouble("bytes"), disk);
+				GaugeEvents.add(events, "clickhouse_tier_parts", now, row.getDouble("parts"), disk);
+			}
+		} catch (RuntimeException exception) {
+			LOGGER.warn("Could not read ClickHouse data per disk");
+		}
+		readOne("moves", InstanceQueries.MOVES_RUNNING, Map.of())
+			.ifPresent((row) -> GaugeEvents.add(events, "clickhouse_moves_running", now, row.getDouble("moves")));
+		named(events, now, "tiered storage metrics", InstanceQueries.TIERED_STORAGE_METRICS, TIERED_METRIC_EVENTS);
+		collectCounterGrowth(events, now);
+	}
+
+	private void collectCounterGrowth(List<ValidatedEvent> events, Instant now) {
+		Optional<Map<String, Double>> counters = readNamed("tiered storage counters",
+			InstanceQueries.TIERED_STORAGE_EVENTS);
+		if (counters.isEmpty()) {
+			return;
+		}
+		TIERED_COUNTER_EVENTS.forEach((name, eventName) -> {
+			double current = counters.get().getOrDefault(name, 0.0);
+			Double previous = previousCounters.put(name, current);
+			if (previous != null) {
+				GaugeEvents.add(events, eventName, now, current - previous);
+			}
+		});
+	}
+
 	private void collectServer(List<ValidatedEvent> events, Instant now) {
 		named(events, now, "server metrics", InstanceQueries.SERVER_METRICS, SERVER_METRIC_EVENTS);
 		named(events, now, "server counters", InstanceQueries.SERVER_EVENTS, SERVER_COUNTER_EVENTS);
@@ -133,6 +204,14 @@ public class ClickHouseStatsCollector {
 
 	private void named(List<ValidatedEvent> events, Instant now, String what, String sql,
 		Map<String, String> eventNames) {
+		readNamed(what, sql).ifPresent((values) -> eventNames.forEach((name, eventName) -> {
+			if (values.containsKey(name)) {
+				GaugeEvents.add(events, eventName, now, values.get(name));
+			}
+		}));
+	}
+
+	private Optional<Map<String, Double>> readNamed(String what, String sql) {
 		Map<String, Double> values = new HashMap<>();
 		try {
 			for (GenericRecord row : queryRunner.run(sql, Map.of(), Map.of())) {
@@ -140,13 +219,9 @@ public class ClickHouseStatsCollector {
 			}
 		} catch (RuntimeException exception) {
 			LOGGER.warn("Could not read ClickHouse {}", what);
-			return;
+			return Optional.empty();
 		}
-		eventNames.forEach((name, eventName) -> {
-			if (values.containsKey(name)) {
-				GaugeEvents.add(events, eventName, now, values.get(name));
-			}
-		});
+		return Optional.of(values);
 	}
 
 	private Optional<GenericRecord> readOne(String what, String sql, Map<String, Object> parameters) {

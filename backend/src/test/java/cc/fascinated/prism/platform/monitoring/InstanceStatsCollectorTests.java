@@ -2,6 +2,7 @@ package cc.fascinated.prism.platform.monitoring;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import cc.fascinated.prism.analytics.clickhouse.ClickHouseProperties;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;
 import cc.fascinated.prism.support.IntegrationTestBase;
@@ -23,6 +24,8 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 	private MonitoringProperties properties;
 	@Autowired
 	private Client clickHouse;
+	@Autowired
+	private ClickHouseProperties clickHouseProperties;
 
 	private void insertEvents(int count) throws Exception {
 		clickHouse.execute("INSERT INTO events (project_id, event_name, timestamp, retention_days, properties) "
@@ -42,7 +45,7 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 	void clickHouseFiguresCoverEventsStorageAndTheServer() throws Exception {
 		insertEvents(3);
 
-		List<ValidatedEvent> events = new ClickHouseStatsCollector(queryRunner, properties).collect(Instant.now());
+		List<ValidatedEvent> events = new ClickHouseStatsCollector(queryRunner, properties, clickHouseProperties).collect(Instant.now());
 
 		assertThat(names(events)).contains("events_stored", "events_latest_age_seconds", "events_last_hour",
 			"events_last_day", "events_avg_per_hour", "events_properties_per_event", "events_projects_week",
@@ -61,7 +64,7 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 
 	@Test
 	void theCostlyFiguresAreReadOnlyOnceEverySlowInterval() throws Exception {
-		ClickHouseStatsCollector clickHouseStats = new ClickHouseStatsCollector(queryRunner, properties);
+		ClickHouseStatsCollector clickHouseStats = new ClickHouseStatsCollector(queryRunner, properties, clickHouseProperties);
 		Instant start = Instant.now();
 		insertEvents(2);
 		double first = value(clickHouseStats.collect(start), "events_last_day");

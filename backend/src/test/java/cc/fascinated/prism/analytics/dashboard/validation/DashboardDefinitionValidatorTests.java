@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.analytics.clickhouse.ClickHouseProperties;
 import cc.fascinated.prism.analytics.dashboard.builtin.BuiltinDashboards;
 import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
@@ -376,9 +377,28 @@ class DashboardDefinitionValidatorTests {
 		return "{\"id\":\"p1\",\"title\":\"Total\",\"type\":\"stat\",\"grid\":" + grid(0, 0, 6, 4) + ",\"query\":" + query + "}";
 	}
 
+	private static ClickHouseProperties clickHouseProperties(String storagePolicy) {
+		return new ClickHouseProperties("http://localhost:8123", "default", "", "prism", 256, 16, Duration.ofSeconds(5),
+			Duration.ofSeconds(30), Duration.ofSeconds(1), storagePolicy);
+	}
+
+	private static List<String> panelIds(JsonNode definition) {
+		return definition.path("panels").valueStream().map((panel) -> panel.path("id").asString()).toList();
+	}
+
+	@Test
+	void theMetricsDashboardHasStoragePanelsOnlyWithAStoragePolicy() {
+		JsonNode withoutPolicy = new BuiltinDashboards(mapper, clickHouseProperties("")).prismMetrics();
+		JsonNode withPolicy = new BuiltinDashboards(mapper, clickHouseProperties("prism_tiered")).prismMetrics();
+
+		assertThat(panelIds(withoutPolicy)).noneMatch((id) -> id.startsWith("tier"));
+		assertThat(panelIds(withPolicy)).contains("tiered_storage", "tier_local_free", "tier_data", "tier_s3_errors");
+		assertThat(validator.validate(PROJECT, withPolicy).schemaVersion()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
+	}
+
 	@Test
 	void shippedDashboardsAreValidAtTheCurrentVersion() {
-		BuiltinDashboards builtin = new BuiltinDashboards(mapper);
+		BuiltinDashboards builtin = new BuiltinDashboards(mapper, clickHouseProperties(""));
 
 		for (JsonNode definition : List.of(builtin.projectOverview(), builtin.prismMetrics(), builtin.starter())) {
 			assertThat(definition.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
@@ -388,10 +408,12 @@ class DashboardDefinitionValidatorTests {
 
 	@Test
 	void shippedDashboardsLeaveNoBlankGapsInTheGrid() throws Exception {
-		BuiltinDashboards builtin = new BuiltinDashboards(mapper);
+		BuiltinDashboards builtin = new BuiltinDashboards(mapper, clickHouseProperties(""));
 		JsonNode minecraft = mapper.readTree(Path.of("..", "examples", "minecraft-server", "dashboard.json").toFile()).path("definition");
 
-		for (JsonNode definition : List.of(builtin.projectOverview(), builtin.prismMetrics(), minecraft)) {
+		JsonNode tiered = new BuiltinDashboards(mapper, clickHouseProperties("prism_tiered")).prismMetrics();
+
+		for (JsonNode definition : List.of(builtin.projectOverview(), builtin.prismMetrics(), tiered, minecraft)) {
 			int sectionTop = -1;
 			int sectionBottom = 0;
 			int sectionArea = 0;

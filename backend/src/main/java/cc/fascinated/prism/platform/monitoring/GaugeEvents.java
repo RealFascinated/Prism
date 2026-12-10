@@ -20,9 +20,24 @@ final class GaugeEvents {
 	 * @param value the figure
 	 */
 	static void add(List<ValidatedEvent> events, String eventName, Instant now, double value) {
+		add(events, eventName, now, value, Map.of());
+	}
+
+	/**
+	 * Adds a gauge event that carries properties, such as the disk the figure belongs to, unless the figure cannot be
+	 * shown.
+	 *
+	 * @param events the list to add to
+	 * @param eventName name of the event
+	 * @param now time written on the event
+	 * @param value the figure
+	 * @param properties the labels of the figure
+	 */
+	static void add(List<ValidatedEvent> events, String eventName, Instant now, double value,
+		Map<String, Object> properties) {
 		if (Double.isNaN(value) || Double.isInfinite(value) || value < 0) {
 			return;
 		}
-		events.add(new ValidatedEvent(eventName, now, Math.round(value * 1000.0) / 1000.0, "", Map.of()));
+		events.add(new ValidatedEvent(eventName, now, Math.round(value * 1000.0) / 1000.0, "", properties));
 	}
 }
