@@ -45,6 +45,7 @@ import {
 	panelToForm,
 	requiresProperty,
 	statReductionLabels,
+	singleValueAggregationLabels,
 	timeSeriesAggregationLabels,
 } from "@/lib/panel-form"
 import { useDebounced } from "@/lib/registry"
@@ -111,7 +112,7 @@ function PanelEditorForm({
 		const parsed = panelFormSchema.safeParse(settled)
 		setPreviewStale(!parsed.success)
 		if (parsed.success) {
-			setPreview({ ...panel, ...formToPanelChanges(parsed.data) })
+			setPreview({ ...panel, ...formToPanelChanges(parsed.data, panel.query) })
 		}
 	}, [settled, panel])
 
@@ -129,7 +130,7 @@ function PanelEditorForm({
 			noValidate
 			className="flex min-h-0 flex-1 flex-col"
 			onSubmit={form.handleSubmit((submitted) => {
-				onApply(panel.id, formToPanelChanges(submitted))
+				onApply(panel.id, formToPanelChanges(submitted, panel.query))
 				onClose()
 			})}
 		>
@@ -217,7 +218,11 @@ function PanelEditorForm({
 											id="panel-aggregation"
 											value={field.value}
 											onValueChange={field.onChange}
-											options={timeSeriesAggregationLabels}
+											options={
+												values.type === "stat" || isPie
+													? singleValueAggregationLabels
+													: timeSeriesAggregationLabels
+											}
 											className="w-full"
 										/>
 									)}

@@ -699,3 +699,96 @@ describe("pie panels", () => {
 		expect(issues("")).toBeUndefined()
 	})
 })
+
+describe("editing keeps what the form does not show", () => {
+	test("keeps inner and source when a panel is applied", () => {
+		const inner = {
+			group_by: ["actor_id"],
+			aggregation: "count" as const,
+		}
+		const query = {
+			event_name: "purchase",
+			aggregation: "avg" as const,
+			inner,
+		} as DataPanel["query"]
+		const changes = formToPanelChanges(panelToForm(basePanel(query)), query)
+		expect(changes.query.inner).toEqual(inner)
+	})
+
+	test("a usage panel stays a usage query without an all-events filter", () => {
+		const query = {
+			source: "usage",
+			aggregation: "sum",
+			property: "events",
+		} as DataPanel["query"]
+		const changes = formToPanelChanges(
+			panelToForm({ ...basePanel(query), type: "stat" }),
+			query
+		)
+		expect(changes.query.source).toBe("usage")
+		expect(changes.query.filters).toBeUndefined()
+		expect(changes.query.event_name).toBeUndefined()
+	})
+
+	test("a stat with metrics round-trips as metrics", () => {
+		const query = {
+			event_name: "signup",
+			metrics: [{ key: "actors", aggregation: "unique_actors" }],
+		} as DataPanel["query"]
+		const panel = { ...basePanel(query), type: "stat" as const }
+		const changes = formToPanelChanges(panelToForm(panel), query)
+		expect(changes.query.metrics).toEqual([
+			{ key: "actors", aggregation: "unique_actors" },
+		])
+		expect(changes.query.aggregation).toBeUndefined()
+		expect(changes.query.interval).toBeUndefined()
+		expect(changes.display?.reduce).toBeUndefined()
+	})
+
+	test("share of cohort survives in a stat and a pie", () => {
+		const cohort = { event_name: "signup" }
+		const statQuery = {
+			event_name: "purchase",
+			cohort,
+			metrics: [{ key: "reached", aggregation: "share_of_cohort" }],
+		} as DataPanel["query"]
+		const stat = { ...basePanel(statQuery), type: "stat" as const }
+		const form = panelToForm(stat)
+		expect(form.aggregation).toBe("share_of_cohort")
+		expect(panelFormSchema.safeParse(form).success).toBe(true)
+		expect(formToPanelChanges(form, statQuery).query.metrics?.[0]).toEqual({
+			key: "reached",
+			aggregation: "share_of_cohort",
+		})
+		const pieQuery = { ...statQuery, group_by: ["plan"] }
+		const pieForm = panelToForm({ ...basePanel(pieQuery), type: "pie" })
+		expect(
+			formToPanelChanges(pieForm, pieQuery).query.metrics?.[0].aggregation
+		).toBe("share_of_cohort")
+	})
+
+	test("a series panel still rejects share of cohort", () => {
+		const form = { ...baseValues(), aggregation: "share_of_cohort" as const }
+		expect(panelFormSchema.safeParse(form).success).toBe(false)
+	})
+})
+
+describe("cohort filter variables", () => {
+	const cohortPanel = (): DataPanel =>
+		basePanel({
+			event_name: "purchase",
+			aggregation: "count",
+			cohort: {
+				event_name: "signup",
+				filters: [{ property: "region", op: "eq", value: "${region}" }],
+			},
+		})
+
+	test("counts and renames variables used in cohort filters", () => {
+		expect(countVariableUses([cohortPanel()], "region")).toBe(1)
+		const [renamed] = renameVariableUses([cohortPanel()], "region", "area")
+		expect(
+			isRow(renamed) ? null : renamed.query.cohort?.filters?.[0].value
+		).toBe("${area}")
+	})
+})

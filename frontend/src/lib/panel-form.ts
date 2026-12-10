@@ -75,6 +75,15 @@ export const tableOnlyAggregations: readonly Aggregation[] = [
 	"share_of_cohort",
 ]
 
+/** Aggregations a stat or pie can show as one whole-range number: everything a series offers plus share of cohort. */
+export const singleValueAggregationLabels = Object.fromEntries(
+	Object.entries(aggregationLabels).filter(
+		([aggregation]) =>
+			aggregation === "share_of_cohort" ||
+			!tableOnlyAggregations.includes(aggregation as Aggregation)
+	)
+) as Record<Aggregation, string>
+
 export const timeSeriesAggregationLabels = Object.fromEntries(
 	Object.entries(aggregationLabels).filter(
 		([aggregation]) =>
@@ -299,13 +308,15 @@ export const pieLegendLabels: Record<(typeof pieLegends)[number], string> = {
 export const noSliceLabels = "none"
 export const sliceLabelChoices = [noSliceLabels, ...pieValueLabels] as const
 
-export const sliceLabelLabels: Record<(typeof sliceLabelChoices)[number], string> =
-	{
-		none: "None",
-		value: "Value",
-		percent: "Percent",
-		both: "Value and percent",
-	}
+export const sliceLabelLabels: Record<
+	(typeof sliceLabelChoices)[number],
+	string
+> = {
+	none: "None",
+	value: "Value",
+	percent: "Percent",
+	both: "Value and percent",
+}
 
 export const orderDirections = ["desc", "asc"] as const
 
@@ -379,11 +390,14 @@ export const panelFormSchema = z
 		if (values.type === "pie") {
 			validatePie(values, context)
 		}
-		if (values.type !== "table" && values.aggregation === "share_of_cohort") {
+		if (
+			(values.type === "timeseries" || values.type === "bar") &&
+			values.aggregation === "share_of_cohort"
+		) {
 			context.addIssue({
 				code: "custom",
 				path: ["aggregation"],
-				message: "Share of cohort is only available in tables.",
+				message: "Share of cohort is only available in tables, stats and pies.",
 			})
 		}
 		if (
@@ -486,7 +500,9 @@ function validatePie(values: PanelFormValues, context: z.RefinementCtx) {
 	const slices = Number(values.maxSlices)
 	if (
 		values.maxSlices !== "" &&
-		(!Number.isInteger(slices) || slices < minMaxSlices || slices > maxMaxSlices)
+		(!Number.isInteger(slices) ||
+			slices < minMaxSlices ||
+			slices > maxMaxSlices)
 	) {
 		context.addIssue({
 			code: "custom",
@@ -731,10 +747,7 @@ export function panelToForm(panel: DataPanel): PanelFormValues {
 		description: panel.description ?? "",
 		type: panel.type,
 		eventName: query.event_name ?? "",
-		aggregation:
-			firstAggregation && firstAggregation !== "share_of_cohort"
-				? firstAggregation
-				: "count",
+		aggregation: firstAggregation ?? "count",
 		property: query.property ?? firstMetric?.property ?? "",
 		groupBy: query.group_by ?? [],
 		filters: (query.filters ?? [])
@@ -794,12 +807,28 @@ function columnDisplayOf(
 	}
 }
 
+const editorOwnedQueryFields = [
+	"event_name",
+	"aggregation",
+	"property",
+	"group_by",
+	"filters",
+	"interval",
+	"metrics",
+	"order_by",
+	"limit",
+	"cohort",
+]
+
 /** Panel types drawn as a chart with a value axis. */
 export function isChart(type: PanelFormValues["type"]) {
 	return type === "timeseries" || type === "bar"
 }
 
-function displayOf(values: PanelFormValues): PanelDisplay | undefined {
+function displayOf(
+	values: PanelFormValues,
+	keepsMetrics: boolean
+): PanelDisplay | undefined {
 	const columns: Record<string, ColumnDisplay> = {}
 	if (values.type === "table") {
 		for (const key of values.groupBy) {
@@ -824,7 +853,7 @@ function displayOf(values: PanelFormValues): PanelDisplay | undefined {
 				: undefined,
 		decimals:
 			!isTable && values.decimals !== "" ? Number(values.decimals) : undefined,
-		reduce: values.type === "stat" ? values.reduce : undefined,
+		reduce: values.type === "stat" && !keepsMetrics ? values.reduce : undefined,
 		thresholds:
 			values.type === "stat" ? thresholdsOf(values.thresholds) : undefined,
 		y_axis: isChart(values.type)
@@ -859,15 +888,26 @@ function displayOf(values: PanelFormValues): PanelDisplay | undefined {
  * the backend wants exactly one of the two.
  */
 export function formToPanelChanges(
-	values: PanelFormValues
+	values: PanelFormValues,
+	existing?: PanelQuery
 ): Pick<DataPanel, "title" | "type" | "query" | "display" | "description"> {
 	const isTable = values.type === "table"
 	const isPie = values.type === "pie"
+	const isUsage = existing?.source === "usage"
+	const keepsMetrics =
+		values.type === "stat" &&
+		(existing?.metrics !== undefined ||
+			values.aggregation === "share_of_cohort")
+	const isWholeRange = isTable || isPie || keepsMetrics
 	const filters = values.filters.map(toPanelFilter)
 	const choosesEvents =
 		values.eventName !== "" ||
 		filters.some((filter) => filter.property === "event_name")
-	const query: PanelQuery = {}
+	const query: PanelQuery = Object.fromEntries(
+		Object.entries(existing ?? {}).filter(
+			([field]) => !editorOwnedQueryFields.includes(field)
+		)
+	)
 	if (isTable) {
 		query.metrics = values.metrics.map((metric) => ({
 			key: metric.key,
@@ -876,10 +916,13 @@ export function formToPanelChanges(
 				? { property: metric.property }
 				: {}),
 		}))
-	} else if (isPie) {
+	} else if (isPie || keepsMetrics) {
 		query.metrics = [
 			{
-				key: values.metrics.at(0)?.key ?? singleValueKey,
+				key:
+					values.metrics.at(0)?.key ??
+					existing?.metrics?.at(0)?.key ??
+					singleValueKey,
 				aggregation: values.aggregation,
 				...(acceptsProperty(values.aggregation) && values.property !== ""
 					? { property: values.property }
@@ -894,8 +937,7 @@ export function formToPanelChanges(
 		query.event_name = values.eventName
 	}
 	if (
-		!isTable &&
-		!isPie &&
+		!isWholeRange &&
 		acceptsProperty(values.aggregation) &&
 		values.property !== ""
 	) {
@@ -904,7 +946,8 @@ export function formToPanelChanges(
 	if (values.groupBy.length > 0) {
 		query.group_by = values.groupBy
 	}
-	const allFilters = choosesEvents ? filters : [allEventsFilter, ...filters]
+	const allFilters =
+		choosesEvents || isUsage ? filters : [allEventsFilter, ...filters]
 	if (allFilters.length > 0) {
 		query.filters = allFilters
 	}
@@ -929,11 +972,21 @@ export function formToPanelChanges(
 		description: values.description === "" ? undefined : values.description,
 		type: values.type,
 		query,
-		display: displayOf(values),
+		display: displayOf(values, keepsMetrics),
 	}
 }
 
-/** How many filters in the panels read the variable. */
+function readsVariable(filter: PanelFilter, name: string) {
+	return (
+		typeof filter.value === "string" && variableNameIn(filter.value) === name
+	)
+}
+
+function allFiltersOf(query: PanelQuery) {
+	return [...(query.filters ?? []), ...(query.cohort?.filters ?? [])]
+}
+
+/** How many panels read the variable in a filter or a cohort filter. */
 export function countVariableUses(
 	panels: DashboardPanel[],
 	variableName: string
@@ -941,44 +994,37 @@ export function countVariableUses(
 	return panels.filter(
 		(panel) =>
 			!isRow(panel) &&
-			(panel.query.filters ?? []).some(
-				(filter) =>
-					typeof filter.value === "string" &&
-					variableNameIn(filter.value) === variableName
+			allFiltersOf(panel.query).some((filter) =>
+				readsVariable(filter, variableName)
 			)
 	).length
 }
 
-/** Points every filter that reads the old variable name at the new one. */
+/** Points every filter and cohort filter that reads the old variable name at the new one. */
 export function renameVariableUses(
 	panels: DashboardPanel[],
 	oldName: string,
 	newName: string
 ): DashboardPanel[] {
+	const rename = (filters: PanelFilter[]) =>
+		filters.map((filter) =>
+			readsVariable(filter, oldName)
+				? { ...filter, value: variableToken(newName) }
+				: filter
+		)
 	return panels.map((panel) => {
-		if (isRow(panel)) {
+		if (isRow(panel) || countVariableUses([panel], oldName) === 0) {
 			return panel
 		}
-		const filters = panel.query.filters
-		if (
-			!filters?.some(
-				(filter) =>
-					typeof filter.value === "string" &&
-					variableNameIn(filter.value) === oldName
-			)
-		) {
-			return panel
-		}
+		const { filters, cohort } = panel.query
 		return {
 			...panel,
 			query: {
 				...panel.query,
-				filters: filters.map((filter) =>
-					typeof filter.value === "string" &&
-					variableNameIn(filter.value) === oldName
-						? { ...filter, value: variableToken(newName) }
-						: filter
-				),
+				...(filters ? { filters: rename(filters) } : {}),
+				...(cohort?.filters
+					? { cohort: { ...cohort, filters: rename(cohort.filters) } }
+					: {}),
 			},
 		}
 	})

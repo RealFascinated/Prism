@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { toPieSlices } from "./pie-data"
+import { toPieData } from "./pie-data"
 import type { TableData } from "./table-data"
 
 function tableOf(rows: TableData["rows"]): TableData {
@@ -15,18 +15,21 @@ function tableOf(rows: TableData["rows"]): TableData {
 	}
 }
 
-describe("toPieSlices", () => {
-	test("sorts highest first and drops empty values", () => {
+describe("toPieData", () => {
+	test("sorts highest first and counts zero and negative values as hidden", () => {
 		const data = tableOf([
 			["a", 3],
 			["b", 10],
 			["c", 0],
 			["d", null],
+			["e", -4],
 		])
-		expect(toPieSlices(data, undefined)).toEqual([
+		const pie = toPieData(data, undefined, "sum")
+		expect(pie.slices).toEqual([
 			{ name: "b", value: 10 },
 			{ name: "a", value: 3 },
 		])
+		expect(pie.hiddenRows).toBe(2)
 	})
 
 	test("folds slices beyond the maximum into Other", () => {
@@ -37,7 +40,7 @@ describe("toPieSlices", () => {
 			["d", 2],
 			["e", 1],
 		])
-		expect(toPieSlices(data, { max_slices: 3 })).toEqual([
+		expect(toPieData(data, { max_slices: 3 }, "sum").slices).toEqual([
 			{ name: "a", value: 5 },
 			{ name: "b", value: 4 },
 			{ name: "Other", value: 6 },
@@ -49,7 +52,7 @@ describe("toPieSlices", () => {
 			`g${index}`,
 			10 - index,
 		])
-		const slices = toPieSlices(tableOf(rows), undefined)
+		const slices = toPieData(tableOf(rows), undefined, "count").slices
 		expect(slices).toHaveLength(8)
 		expect(slices.at(-1)).toEqual({ name: "Other", value: 3 + 2 + 1 })
 	})
@@ -57,19 +60,52 @@ describe("toPieSlices", () => {
 	test("names slices with the value labels and format", () => {
 		const data = tableOf([["daily_claim", 2]])
 		expect(
-			toPieSlices(data, { value_format: "humanize" }).map((slice) => slice.name)
+			toPieData(data, { value_format: "humanize" }, "count").slices.map(
+				(slice) => slice.name
+			)
 		).toEqual(["Daily claim"])
 		expect(
-			toPieSlices(data, { value_labels: { daily_claim: "Claims" } })[0].name
+			toPieData(data, { value_labels: { daily_claim: "Claims" } }, "count")
+				.slices[0].name
 		).toBe("Claims")
 	})
 
 	test("a table without a group or metric column has no slices", () => {
 		expect(
-			toPieSlices(
+			toPieData(
 				{ ...tableOf([["a", 1]]), columns: [{ key: "value", type: "metric" }] },
-				undefined
-			)
+				undefined,
+				"count"
+			).slices
 		).toEqual([])
+	})
+
+	test("does not add up groups for a metric that cannot be added", () => {
+		const data = tableOf([
+			["a", 5],
+			["b", 4],
+			["c", 3],
+			["d", 2],
+		])
+		for (const aggregation of [
+			"unique_actors",
+			"avg",
+			"p95",
+			"share_of_cohort",
+		]) {
+			const pie = toPieData(data, { max_slices: 2 }, aggregation)
+			expect(pie.slices).toEqual([
+				{ name: "a", value: 5 },
+				{ name: "b", value: 4 },
+			])
+			expect(pie.hiddenRows).toBe(2)
+		}
+	})
+
+	test("reports a query cut off by its row limit", () => {
+		const data = { ...tableOf([["a", 1]]), truncated: true, totalRows: 90 }
+		const pie = toPieData(data, undefined, "count")
+		expect(pie.truncated).toBe(true)
+		expect(pie.totalRows).toBe(90)
 	})
 })

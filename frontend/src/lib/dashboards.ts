@@ -324,10 +324,31 @@ export function substituteVariables(
 	query: DataPanel["query"],
 	values: Partial<Record<string, string>>
 ): DataPanel["query"] {
-	if (!query.filters) {
+	const cohort = query.cohort
+	if (!query.filters && !cohort?.filters) {
 		return query
 	}
-	const filters = query.filters.flatMap((filter) => {
+	return {
+		...query,
+		...(query.filters
+			? { filters: substituteFilters(query.filters, values) }
+			: {}),
+		...(cohort?.filters
+			? {
+					cohort: {
+						...cohort,
+						filters: substituteFilters(cohort.filters, values),
+					},
+				}
+			: {}),
+	}
+}
+
+function substituteFilters<TFilter extends { op: string; value?: unknown }>(
+	filters: TFilter[],
+	values: Partial<Record<string, string>>
+): TFilter[] {
+	return filters.flatMap((filter) => {
 		const match =
 			typeof filter.value === "string"
 				? /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(filter.value)
@@ -347,7 +368,6 @@ export function substituteVariables(
 		}
 		return [{ ...filter, value }]
 	})
-	return { ...query, filters }
 }
 
 export type DashboardViewSearch = {

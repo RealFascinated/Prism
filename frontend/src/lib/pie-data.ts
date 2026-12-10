@@ -6,36 +6,84 @@ export type PieSlice = { name: string; value: number }
 
 export const otherSliceName = "Other"
 
+export type PieData = {
+	slices: PieSlice[]
+	/** Groups left out of the pie: past `max_slices` for a metric that cannot be added up, or a value of zero or less. */
+	hiddenRows: number
+	/** The query hit its row limit, so groups beyond the fetched rows are missing. */
+	truncated: boolean
+	totalRows: number
+}
+
+const additiveAggregations = ["count", "sum"]
+
 /**
  * The slices of a pie from a grouped table: the first group column names each
- * slice and the first metric column sizes it. Rows without a positive value
- * are dropped, the rest are sorted highest first, and everything beyond
- * `max_slices` is added up into one "Other" slice.
+ * slice and the first metric column sizes it. Slices are sorted highest first.
+ * Beyond `max_slices` the rest are added into one "Other" slice only for count
+ * and sum; any other metric (unique counts, averages, percentiles, shares)
+ * cannot be added across groups, so those groups are reported as hidden
+ * instead. Groups with a value of zero or less cannot be drawn and are counted
+ * as hidden too.
  */
-export function toPieSlices(
+export function toPieData(
 	data: TableData,
-	display: PanelDisplay | undefined
-): PieSlice[] {
-	const labelColumn = data.columns.findIndex((column) => column.type === "group")
-	const valueColumn = data.columns.findIndex((column) => column.type === "metric")
-	if (labelColumn < 0 || valueColumn < 0) {
-		return []
+	display: PanelDisplay | undefined,
+	aggregation: string | undefined
+): PieData {
+	const labelColumn = data.columns.findIndex(
+		(column) => column.type === "group"
+	)
+	const valueColumn = data.columns.findIndex(
+		(column) => column.type === "metric"
+	)
+	const empty = {
+		slices: [],
+		hiddenRows: 0,
+		truncated: data.truncated,
+		totalRows: data.totalRows,
 	}
+	if (labelColumn < 0 || valueColumn < 0) {
+		return empty
+	}
+	let hiddenRows = 0
 	const slices = data.rows
 		.flatMap((row) => {
 			const value = row[valueColumn]
-			return typeof value === "number" && value > 0
-				? [{ name: formatGroupValue(String(row[labelColumn] ?? ""), display), value }]
-				: []
+			if (typeof value !== "number") {
+				return []
+			}
+			if (value <= 0) {
+				hiddenRows += 1
+				return []
+			}
+			return [
+				{
+					name: formatGroupValue(String(row[labelColumn] ?? ""), display),
+					value,
+				},
+			]
 		})
 		.sort((first, second) => second.value - first.value)
 	const maxSlices = display?.max_slices ?? defaultMaxSlices
+	const base = {
+		hiddenRows,
+		truncated: data.truncated,
+		totalRows: data.totalRows,
+	}
 	if (slices.length <= maxSlices) {
-		return slices
+		return { ...base, slices }
+	}
+	if (!aggregation || !additiveAggregations.includes(aggregation)) {
+		return {
+			...base,
+			hiddenRows: hiddenRows + slices.length - maxSlices,
+			slices: slices.slice(0, maxSlices),
+		}
 	}
 	const kept = slices.slice(0, maxSlices - 1)
 	const other = slices
 		.slice(maxSlices - 1)
 		.reduce((total, slice) => total + slice.value, 0)
-	return [...kept, { name: otherSliceName, value: other }]
+	return { ...base, slices: [...kept, { name: otherSliceName, value: other }] }
 }

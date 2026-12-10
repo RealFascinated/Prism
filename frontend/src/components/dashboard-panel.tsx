@@ -37,7 +37,7 @@ import {
 } from "@/lib/display"
 import { type Threshold, thresholdClass } from "@/lib/thresholds"
 import { panelQuery } from "@/lib/queries/analytics"
-import { toPieSlices } from "@/lib/pie-data"
+import { toPieData } from "@/lib/pie-data"
 import { formatChange, showsComparison, statValue } from "@/lib/stat"
 import { toTableData } from "@/lib/table-data"
 import type { TimeRange } from "@/lib/time-range"
@@ -96,8 +96,7 @@ export const DashboardPanel = memo(function PanelCard({
 	const previous = useQuery({
 		...panelQuery({ ...queryInput, previous: true }),
 		enabled:
-			isStat &&
-			showsComparison(panel.display?.reduce ?? defaultStatReduction),
+			isStat && showsComparison(panel.display?.reduce ?? defaultStatReduction),
 	})
 
 	const response = result.data?.data
@@ -117,7 +116,9 @@ export const DashboardPanel = memo(function PanelCard({
 				)}
 			>
 				<Hint content={panel.title}>
-					<h2 className="truncate text-[13px] leading-none font-medium">{panel.title}</h2>
+					<h2 className="truncate text-[13px] leading-none font-medium">
+						{panel.title}
+					</h2>
 				</Hint>
 				{updating && (
 					<Loader2Icon
@@ -282,7 +283,11 @@ function PanelBody({
 		)
 	}
 	if (panel.type === "pie") {
-		const slices = toPieSlices(toTableData(response, aggregation), display)
+		const { slices, hiddenRows, truncated, totalRows } = toPieData(
+			toTableData(response, aggregation),
+			display,
+			panel.query.metrics?.at(0)?.aggregation
+		)
 		if (slices.length === 0) {
 			return (
 				<p className="m-auto text-sm text-muted-foreground">
@@ -304,7 +309,15 @@ function PanelBody({
 					/>
 				</div>
 				<PanelFooter
-					summary={`${slices.length} ${slices.length === 1 ? "slice" : "slices"}`}
+					summary={[
+						`${slices.length} ${slices.length === 1 ? "slice" : "slices"}`,
+						hiddenRows > 0 ? `${hiddenRows} not shown` : null,
+						truncated
+							? `Only the first groups of ${totalRows} are included`
+							: null,
+					]
+						.filter(Boolean)
+						.join(" · ")}
 					elapsedMs={elapsedMs}
 					updatedAt={updatedAt}
 				/>
@@ -376,7 +389,7 @@ function StatBody({ current, previous, thresholds, format }: StatBodyProps) {
 		<div className="m-auto flex min-h-0 w-full flex-col items-center gap-1 overflow-hidden">
 			<FitText
 				className={cn(
-					"[--fit-size:clamp(1rem,min(30cqh,18cqw),2.25rem)] leading-tight font-medium tracking-[-0.01em] num",
+					"leading-tight font-medium tracking-[-0.01em] num [--fit-size:clamp(1rem,min(30cqh,18cqw),2.25rem)]",
 					thresholdClass(current, thresholds)
 				)}
 			>
