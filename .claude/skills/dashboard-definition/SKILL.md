@@ -120,6 +120,8 @@ void legendIsRenamedToLegendPosition() {
 
 Also: schema const to 3, `CURRENT_VERSION = 3`, `DASHBOARD_SCHEMA_VERSION = 3`, rename in the schema/types/form/renderer/example.
 
+The MCP guide and tools teach this shape to models, so follow skill `mcp-sync` for every definition change (guide topics, placeholders, prompts, docs).
+
 ## Pitfalls
 
 - Steps are pure and one-way: edit only the given `ObjectNode`, no I/O, no clock, no reverse step.
@@ -153,6 +155,7 @@ Before calling it done, run `./gradlew build` in the background (also checks `op
 - [ ] Validator checks and tests for the new rules
 - [ ] Frontend types, form, draft, `pruneDisplay`, editor UI and renderer updated
 - [ ] `examples/minecraft-server/dashboard.json` and `starterDefinition` valid at the new version
+- [ ] MCP server in step (skill `mcp-sync`)
 - [ ] Guide examples under `backend/src/main/resources/mcp/guide/` still validate (`DashboardGuideTests`) and the guide text matches the new shape
 - [ ] OpenAPI regenerated only if DTOs changed
 - [ ] Backend tests, `tsc`, `bun test` and `bun run build` pass

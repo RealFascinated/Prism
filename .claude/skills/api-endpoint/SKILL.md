@@ -50,6 +50,8 @@ This runs `OpenApiSpecTests` and writes `backend/openapi.json`. Commit it with t
 - Frontend (`frontend/`, bun): `bun run generate:api` rewrites `frontend/src/api/schema.d.ts` from `backend/openapi.json`. Add or update the query in `frontend/src/lib/queries/<area>.ts` (uses `api` from `src/lib/api.ts` and `requireData`), map responses in `src/lib/entities.ts`, and add any new key to `src/lib/queries/keys.ts` (keys nest, so mutations invalidate the parent key). Then `bun run typecheck`, `bun run lint`, `bun test src`.
 - Clients (`clients/`): the Java client (`clients/java`) is generated from `backend/openapi.json` but keeps only the ingest endpoint and its schemas (`filterIngestSpec` in `build.gradle.kts`). The TypeScript client (`clients/typescript/src`) is hand-written. Touch them only when the ingest API or its DTOs change: update the wire types (`wire.ts`, `limits.ts`) and `examples/` if affected, then `bun test` in `clients/typescript`.
 
+If an MCP tool wraps the endpoint, or the change touches scopes, limits or error codes, follow skill `mcp-sync` too.
+
 ## 9. Verify
 
 Start the dev stack (`docker/compose.dev.yml`, never `down -v`), then run from `backend/` in the background and wait for the completion notice:

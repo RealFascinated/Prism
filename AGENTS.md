@@ -26,6 +26,7 @@ Monorepo: `backend/` (Spring Boot, Java 25, Gradle), `frontend/` (TanStack Start
 - Properties are native ClickHouse JSON only: no slot columns, no promotion. No `session_id`. No actor aliasing, no public dashboards, no per-actor erasure.
 - Dashboard queries are the structured query object compiled to SQL by the query layer; never raw user SQL. Every query is scoped by `project_id` from the session, never from the request body.
 - ClickHouse schema changes go through the in-house migrator (`db/migration/clickhouse/`, one statement per file). Postgres changes go through Flyway (`db/migration/postgres/`).
+- Changes that affect what the MCP server exposes (tools, scopes, guide, limits, definition or query model) follow the `mcp-sync` skill.
 - The API is code-first (springdoc). After changing endpoints or DTOs, regenerate `backend/openapi.json` with the `exportOpenApi` Gradle task; the build fails if it is stale.
 
 ## Working rules
