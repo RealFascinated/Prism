@@ -13,6 +13,7 @@ import {
 import type { ValueFormat } from "@/lib/display"
 import { formatTooltipTime } from "@/lib/format"
 import { formatValue } from "@/lib/formats"
+import { populatedPoints } from "@/lib/time-series-points"
 
 /** One line or bar series; `values` lines up with the chart's `timestamps`. */
 export type TimeSeries = {
@@ -36,9 +37,7 @@ type TimeSeriesChartProps = {
 }
 
 type TooltipParam = {
-	seriesName?: string
 	value?: [number, number | null]
-	color?: string
 }
 
 /** Below these container heights the legend, then the x-axis labels, are dropped so the plot never overflows. */
@@ -68,6 +67,9 @@ function buildOption(
 	const stacked = type === "bar" && series.length > 1
 	const formatTooltip = (value: number) =>
 		formatValue(value, format?.id ?? "number", format?.decimals, locale)
+	const bucketByMillis = new Map(
+		timestamps.map((timestamp, position) => [timestamp * 1000, position])
+	)
 
 	return {
 		color: palette.map((color) => rgba(color)),
@@ -98,13 +100,27 @@ function buildOption(
 				if (!isTooltipAllowed()) {
 					return ""
 				}
-				const rows = (Array.isArray(params) ? params : [params])
-					.filter((param) => param.value?.[1] != null)
-					.sort((a, b) => (b.value![1] ?? 0) - (a.value![1] ?? 0))
+				const snappedAt = (Array.isArray(params) ? params : [params])[0]
+					?.value?.[0]
+				const bucket =
+					snappedAt == null ? undefined : bucketByMillis.get(snappedAt)
+				if (snappedAt == null || bucket == null) {
+					return ""
+				}
+				const rows = series
+					.map((entry, index) => ({
+						seriesName: entry.name,
+						color: palette[index],
+						value: entry.values[bucket] ?? null,
+					}))
+					.filter(
+						(row): row is typeof row & { value: number } => row.value != null
+					)
+					.sort((a, b) => b.value - a.value)
 				if (rows.length === 0) {
 					return ""
 				}
-				const total = rows.reduce((sum, row) => sum + (row.value![1] ?? 0), 0)
+				const total = rows.reduce((sum, row) => sum + row.value, 0)
 				const rowHtml = (dot: string, name: string, value: string) =>
 					`<div style="display:flex;align-items:center;gap:8px;padding:2px 0">` +
 					dot +
@@ -113,9 +129,9 @@ function buildOption(
 				const body = rows
 					.map((row) =>
 						rowHtml(
-							`<span style="width:8px;height:8px;flex-shrink:0;border-radius:50%;background:${row.color}"></span>`,
-							row.seriesName ?? "",
-							formatTooltip(row.value![1] ?? 0)
+							`<span style="width:8px;height:8px;flex-shrink:0;border-radius:50%;background:${rgba(row.color)}"></span>`,
+							row.seriesName,
+							formatTooltip(row.value)
 						)
 					)
 					.join("")
@@ -131,7 +147,7 @@ function buildOption(
 						: ""
 				return (
 					`<div style="min-width:140px;border:1px solid ${rgba(border)};border-radius:var(--radius-md);background:${card};color:${foreground};padding:8px 10px;font-size:12px;line-height:1.4;box-shadow:0 4px 12px rgba(0,0,0,0.12)">` +
-					`<div style="margin-bottom:4px;font-weight:500">${formatTooltipTime(rows[0].value![0], locale)}</div>` +
+					`<div style="margin-bottom:4px;font-weight:500">${formatTooltipTime(snappedAt, locale)}</div>` +
 					body +
 					totalHtml +
 					`</div>`
@@ -142,6 +158,12 @@ function buildOption(
 		useUTC: true,
 		xAxis: {
 			type: "time",
+			// Pinned so dropping empty buckets from the data doesn't shrink the visible range.
+			min: timestamps.length > 0 ? timestamps[0] * 1000 : undefined,
+			max:
+				timestamps.length > 0
+					? timestamps[timestamps.length - 1] * 1000
+					: undefined,
 			axisLine: { show: false },
 			axisTick: {
 				show: showXLabels,
@@ -183,15 +205,11 @@ function buildOption(
 		},
 		series: series.map((entry, index) => {
 			const color = palette[index]
-			const values = timestamps.map(
-				(_, position) => entry.values[position] ?? null
-			)
 			return {
 				name: entry.name,
 				type,
 				stack: stacked ? "total" : undefined,
 				showSymbol: type === "line",
-				connectNulls: type === "line",
 				symbol: "circle",
 				symbolSize: 6,
 				lineStyle: { width: 2, color: rgba(color) },
@@ -216,23 +234,20 @@ function buildOption(
 					: undefined,
 				barMaxWidth: 24,
 				emphasis: { focus: "series" },
-				data: timestamps.map((timestamp, position) => {
-					const point = [timestamp * 1000, values[position]]
-					if (type !== "line") {
-						return point
-					}
-					const isolated =
-						values[position] != null &&
-						values[position - 1] == null &&
-						values[position + 1] == null
-					return isolated
-						? point
-						: {
-								value: point,
-								itemStyle: { opacity: 0 },
-								emphasis: { itemStyle: { opacity: 1 } },
-							}
-				}),
+				data: stacked
+					? timestamps.map((timestamp, position) => [
+							timestamp * 1000,
+							entry.values[position] ?? null,
+						])
+					: populatedPoints(timestamps, entry.values).map((point) =>
+							type !== "line" || point.isolated
+								? point.value
+								: {
+										value: point.value,
+										itemStyle: { opacity: 0 },
+										emphasis: { itemStyle: { opacity: 1 } },
+									}
+						),
 			}
 		}),
 	}
