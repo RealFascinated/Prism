@@ -91,7 +91,7 @@ export type DashboardVariable = {
 }
 
 /** The only `schema_version` the API accepts; keep in step with the backend `DashboardMigrator.CURRENT_VERSION`. */
-export const DASHBOARD_SCHEMA_VERSION = 6
+export const DASHBOARD_SCHEMA_VERSION = 7
 
 /** Mirrors the dashboard JSON schema served by the API. */
 export type DashboardDefinition = {
@@ -178,13 +178,13 @@ export function newPanel(
 	type: PanelType,
 	eventName: string | undefined
 ): Omit<DataPanel, "grid"> & { grid: { w: number; h: number } } {
+	const counting: DataPanel["query"] =
+		type === "pie"
+			? { metrics: [{ key: "value", aggregation: "count" }] }
+			: { aggregation: "count", interval: "auto" }
 	const query: DataPanel["query"] = eventName
-		? { event_name: eventName, aggregation: "count", interval: "auto" }
-		: {
-				aggregation: "count",
-				filters: [allEventsFilter],
-				interval: "auto",
-			}
+		? { event_name: eventName, ...counting }
+		: { ...counting, filters: [allEventsFilter] }
 	return {
 		id: newPanelId(),
 		title: eventName ?? `New ${panelTypeLabels[type].toLowerCase()}`,

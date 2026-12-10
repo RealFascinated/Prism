@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { type DataPanel, isRow } from "./dashboards"
+import { type DataPanel, isRow, newPanel } from "./dashboards"
 import {
 	countVariableUses,
 	formToPanelChanges,
@@ -564,7 +564,7 @@ describe("pie panels", () => {
 	const piePanel = (display?: DataPanel["display"]): DataPanel => ({
 		...basePanel({
 			event_name: "signup",
-			aggregation: "count",
+			metrics: [{ key: "value", aggregation: "count" }],
 			group_by: ["plan"],
 		}),
 		type: "pie",
@@ -583,10 +583,67 @@ describe("pie panels", () => {
 		const changes = formToPanelChanges(form)
 		expect(changes.type).toBe("pie")
 		expect(changes.display).toBeUndefined()
-		expect(changes.query).toMatchObject({
-			aggregation: "count",
+		expect(changes.query).toEqual({
+			event_name: "signup",
+			metrics: [{ key: "value", aggregation: "count" }],
 			group_by: ["plan"],
 		})
+	})
+
+	test("a pie metric keeps its key, aggregation, property, order and limit", () => {
+		const form = panelToForm({
+			...piePanel(),
+			query: {
+				event_name: "player_join",
+				group_by: ["version"],
+				metrics: [{ key: "players", aggregation: "unique_actors" }],
+				order_by: { by: "players", direction: "asc" },
+				limit: 5,
+			},
+		})
+		expect(form).toMatchObject({
+			aggregation: "unique_actors",
+			orderBy: "players",
+			orderDirection: "asc",
+			limit: "5",
+		})
+		expect(panelFormSchema.safeParse(form).success).toBe(true)
+		expect(formToPanelChanges(form).query).toMatchObject({
+			metrics: [{ key: "players", aggregation: "unique_actors" }],
+			order_by: { by: "players", direction: "asc" },
+			limit: 5,
+		})
+		expect(
+			formToPanelChanges({
+				...form,
+				aggregation: "sum",
+				property: "amount",
+			}).query.metrics
+		).toEqual([{ key: "players", aggregation: "sum", property: "amount" }])
+	})
+
+	test("a new pie starts as a whole-range count metric", () => {
+		expect(newPanel("pie", "signup").query).toEqual({
+			event_name: "signup",
+			metrics: [{ key: "value", aggregation: "count" }],
+		})
+	})
+
+	test("a pie never saves a series aggregation or interval", () => {
+		const { query } = formToPanelChanges(panelToForm(piePanel()))
+		expect(query.aggregation).toBeUndefined()
+		expect(query.interval).toBeUndefined()
+		expect(query.property).toBeUndefined()
+	})
+
+	test("a pie limit is a whole number up to the row maximum", () => {
+		const issues = (limit: string) =>
+			panelFormSchema
+				.safeParse({ ...panelToForm(piePanel()), limit })
+				.error?.issues.map((issue) => issue.path[0])
+		expect(issues("0")).toEqual(["limit"])
+		expect(issues("1000")).toEqual(["limit"])
+		expect(issues("10")).toBeUndefined()
 	})
 
 	test("pie options round trip", () => {

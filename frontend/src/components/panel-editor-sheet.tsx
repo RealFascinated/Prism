@@ -39,6 +39,7 @@ import {
 	isChart,
 	maxFilters,
 	maxGroupBy,
+	maxRowLimit,
 	type PanelFormValues,
 	panelFormSchema,
 	panelToForm,
@@ -312,7 +313,7 @@ function PanelEditorForm({
 						/>
 						<FieldDescription>
 							{isPie
-								? "Each value of this property is a slice."
+								? "Each value of this property is a slice, sized over the whole time range."
 								: `Up to ${maxGroupBy} properties.`}
 						</FieldDescription>
 						<FieldError
@@ -324,6 +325,23 @@ function PanelEditorForm({
 							]}
 						/>
 					</Field>
+					{isPie && (
+						<Field data-invalid={!!errors.limit}>
+							<FieldLabel htmlFor="panel-limit">Limit</FieldLabel>
+							<Input
+								id="panel-limit"
+								inputMode="numeric"
+								autoComplete="off"
+								placeholder={`Up to ${maxRowLimit}`}
+								aria-invalid={!!errors.limit}
+								{...form.register("limit")}
+							/>
+							<FieldDescription>
+								Only the largest groups are loaded. Leave empty for all.
+							</FieldDescription>
+							<FieldError errors={[errors.limit]} />
+						</Field>
+					)}
 					<Field>
 						<FieldLabel>Filters</FieldLabel>
 						<FilterFields

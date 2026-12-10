@@ -478,6 +478,11 @@ function validatePie(values: PanelFormValues, context: z.RefinementCtx) {
 			message: "Group by exactly one property: each value is a slice.",
 		})
 	}
+	validateOrderAndLimit(
+		values,
+		context,
+		new Set([values.metrics.at(0)?.key ?? singleValueKey])
+	)
 	const slices = Number(values.maxSlices)
 	if (
 		values.maxSlices !== "" &&
@@ -558,9 +563,20 @@ function validateTable(values: PanelFormValues, context: z.RefinementCtx) {
 			issue(["metrics", index, "decimals"], decimalsMessage)
 		}
 	})
+	validateOrderAndLimit(values, context, keys)
+}
+
+/** Row order and row limit of a whole-range query: `metricKeys` are the columns it can be ordered by. */
+function validateOrderAndLimit(
+	values: PanelFormValues,
+	context: z.RefinementCtx,
+	metricKeys: ReadonlySet<string>
+) {
+	const issue = (path: (string | number)[], message: string) =>
+		context.addIssue({ code: "custom", path, message })
 	if (
 		values.orderBy !== "" &&
-		!keys.has(values.orderBy) &&
+		!metricKeys.has(values.orderBy) &&
 		!values.groupBy.includes(values.orderBy)
 	) {
 		issue(["orderBy"], "Choose a column or a group.")
@@ -846,6 +862,7 @@ export function formToPanelChanges(
 	values: PanelFormValues
 ): Pick<DataPanel, "title" | "type" | "query" | "display" | "description"> {
 	const isTable = values.type === "table"
+	const isPie = values.type === "pie"
 	const filters = values.filters.map(toPanelFilter)
 	const choosesEvents =
 		values.eventName !== "" ||
@@ -859,6 +876,16 @@ export function formToPanelChanges(
 				? { property: metric.property }
 				: {}),
 		}))
+	} else if (isPie) {
+		query.metrics = [
+			{
+				key: values.metrics.at(0)?.key ?? singleValueKey,
+				aggregation: values.aggregation,
+				...(acceptsProperty(values.aggregation) && values.property !== ""
+					? { property: values.property }
+					: {}),
+			},
+		]
 	} else {
 		query.aggregation = values.aggregation
 		query.interval = values.interval
@@ -868,6 +895,7 @@ export function formToPanelChanges(
 	}
 	if (
 		!isTable &&
+		!isPie &&
 		acceptsProperty(values.aggregation) &&
 		values.property !== ""
 	) {
@@ -880,7 +908,7 @@ export function formToPanelChanges(
 	if (allFilters.length > 0) {
 		query.filters = allFilters
 	}
-	if (isTable) {
+	if (isTable || isPie) {
 		if (values.orderBy !== "") {
 			query.order_by = { by: values.orderBy, direction: values.orderDirection }
 		}
