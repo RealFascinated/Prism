@@ -105,7 +105,8 @@ function buildOption(
 						}) ?? "",
 				},
 				labelLine: {
-					show: showValues !== undefined || !showLegend, lineStyle: { color: rgba(border) },
+					show: showValues !== undefined || !showLegend,
+					lineStyle: { color: rgba(border) },
 				},
 				emphasis: { scaleSize: 4 },
 				data: slices.map((slice) => ({ name: slice.name, value: slice.value })),

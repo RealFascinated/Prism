@@ -22,6 +22,8 @@ type DisplayFieldsProps = {
 	errors: FieldErrors<PanelFormValues>
 	projectId: string
 	eventName: string | undefined
+	/** Set for a metrics panel: the values come from this metric's label. */
+	metric?: string
 	/** The property whose values are renamed: the first group-by. */
 	property: string
 }
@@ -32,6 +34,7 @@ export function DisplayFields({
 	errors,
 	projectId,
 	eventName,
+	metric,
 	property,
 }: DisplayFieldsProps) {
 	const labels = useFieldArray({ control, name: "valueLabels" })
@@ -71,6 +74,7 @@ export function DisplayFields({
 											<ValueInput
 												projectId={projectId}
 												eventName={eventName}
+												metric={metric}
 												property={property}
 												variableNames={[]}
 												aria-label={`Renamed value ${index + 1}`}

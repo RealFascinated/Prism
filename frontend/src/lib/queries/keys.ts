@@ -46,6 +46,19 @@ export const queryKeys = {
 		prefix: string
 	) =>
 		["projects", projectId, "property-values", key, eventName, prefix] as const,
+	metrics: (projectId: string, prefix: string, limit: number) =>
+		["projects", projectId, "metrics", "list", prefix, limit] as const,
+	metricLabels: (projectId: string, metric: string) =>
+		["projects", projectId, "metrics", metric, "labels"] as const,
+	metricLabelValues: (
+		projectId: string,
+		metric: string,
+		key: string,
+		prefix: string
+	) =>
+		["projects", projectId, "metrics", metric, "labels", key, prefix] as const,
+	metricCardinality: (projectId: string) =>
+		["projects", projectId, "metrics", "cardinality"] as const,
 	overviewDashboard: (projectId: string) =>
 		["projects", projectId, "overview-dashboard"] as const,
 	dashboardPanels: (projectId: string, dashboardId: string) =>

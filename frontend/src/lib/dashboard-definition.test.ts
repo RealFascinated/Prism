@@ -12,6 +12,21 @@ describe("parseDashboardDefinition", () => {
 		expect(parseDashboardDefinition(raw)).toBe(first)
 	})
 
+	test("accepts a metrics panel", () => {
+		const raw = structuredClone(starterDefinition)
+		const panel = raw.panels[0]
+		if (panel.type === "row") {
+			throw new Error("the starter starts with a data panel")
+		}
+		panel.query = {
+			source: "metrics",
+			metric: "http_requests",
+			aggregation: "rate",
+			per: "1m",
+		}
+		expect(parseDashboardDefinition(raw).panels).toHaveLength(1)
+	})
+
 	test("rejects a wrong schema version", () => {
 		const raw = { ...structuredClone(starterDefinition), schema_version: 1 }
 		expect(() => parseDashboardDefinition(raw)).toThrow(ApiError)

@@ -74,6 +74,12 @@ function queryErrorMessage(error: unknown): string {
 	if (error instanceof ApiError && error.code === "query_unavailable") {
 		return "The query took too long. Try a shorter range."
 	}
+	if (
+		error instanceof ApiError &&
+		error.code === "aggregation_not_supported_for_kind"
+	) {
+		return `${error.message.charAt(0).toUpperCase()}${error.message.slice(1)}.`
+	}
 	return errorMessage(error)
 }
 
@@ -240,6 +246,10 @@ function PanelBody({
 }: PanelBodyProps) {
 	const locale = useLocale()
 	const aggregation = panel.query.aggregation
+	const emptyText =
+		panel.query.source === "metrics"
+			? "No data in this time range."
+			: "No events in this time range."
 	const series = useMemo(() => response.series ?? [], [response.series])
 	const isTable = response.columns !== undefined
 	const display = panel.display
@@ -251,10 +261,10 @@ function PanelBody({
 	const chartSeries = useMemo(
 		() =>
 			series.map((entry) => ({
-				name: seriesName(entry.group, display),
+				name: seriesName(entry.group, display, panel.query.metric),
 				values: entry.values,
 			})),
-		[series, display]
+		[series, display, panel.query.metric]
 	)
 	const chartFormat = useMemo(
 		() =>
@@ -267,11 +277,7 @@ function PanelBody({
 	if (panel.type === "table") {
 		const data = toTableData(response, aggregation)
 		if (data.rows.length === 0) {
-			return (
-				<p className="m-auto text-sm text-muted-foreground">
-					No events in this time range.
-				</p>
-			)
+			return <p className="m-auto text-sm text-muted-foreground">{emptyText}</p>
 		}
 		const rowCount = data.rows.length
 		const rowSummary = `${rowCount} ${rowCount === 1 ? "row" : "rows"}`
@@ -301,11 +307,7 @@ function PanelBody({
 			panel.query.metrics?.at(0)?.aggregation
 		)
 		if (slices.length === 0) {
-			return (
-				<p className="m-auto text-sm text-muted-foreground">
-					No events in this time range.
-				</p>
-			)
+			return <p className="m-auto text-sm text-muted-foreground">{emptyText}</p>
 		}
 		return (
 			<>
@@ -339,9 +341,7 @@ function PanelBody({
 	if (panel.type !== "stat" && (isTable || series.length === 0)) {
 		return (
 			<p className="m-auto text-sm text-muted-foreground">
-				{isTable
-					? "Columns are only available in table panels."
-					: "No events in this time range."}
+				{isTable ? "Columns are only available in table panels." : emptyText}
 			</p>
 		)
 	}
@@ -355,9 +355,7 @@ function PanelBody({
 						current={statValue(
 							response,
 							reduce,
-							undercountsWhileFilling(panel.query)
-								? rangeEndSeconds
-								: undefined
+							undercountsWhileFilling(panel.query) ? rangeEndSeconds : undefined
 						)}
 						previous={
 							previous && showsComparison(reduce)
@@ -366,10 +364,7 @@ function PanelBody({
 						}
 					/>
 				</div>
-				<PanelFooter
-					elapsedMs={elapsedMs}
-					updatedAt={updatedAt}
-				/>
+				<PanelFooter elapsedMs={elapsedMs} updatedAt={updatedAt} />
 			</>
 		)
 	}

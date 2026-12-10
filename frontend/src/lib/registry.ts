@@ -3,6 +3,11 @@ import { useEffect, useState } from "react"
 import { api } from "./api"
 import { toApiError } from "./api-error"
 import { eventNamesQuery } from "./queries/events"
+import {
+	metricLabelsQuery,
+	metricLabelValuesQuery,
+	metricsQuery,
+} from "./queries/metrics"
 import { queryKeys } from "./queries/keys"
 
 /** Follows `value` after it has stopped changing for `delayMs`. */
@@ -97,5 +102,58 @@ export function usePropertyValueSuggestions(
 			}
 			return data.values.map((entry) => entry.value)
 		},
+	})
+}
+
+/** Metrics whose name starts with `prefix`, with their kind. */
+export function useMetricSuggestions(
+	projectId: string,
+	prefix: string,
+	enabled: boolean
+) {
+	const debounced = useDebounced(prefix, 250)
+	return useQuery({
+		...metricsQuery(projectId, debounced, 50),
+		enabled,
+	})
+}
+
+/** The kind of the named metric, once the project's metric list has loaded it. */
+export function useMetricKind(projectId: string, metric: string) {
+	return useQuery({
+		...metricsQuery(projectId, metric, 50),
+		enabled: metric !== "",
+		select: (metrics) => metrics.find((entry) => entry.name === metric)?.kind,
+	}).data
+}
+
+/** Label keys of a metric, for group-by and filter suggestions. */
+export function useMetricLabelKeys(
+	projectId: string,
+	metric: string,
+	enabled: boolean
+) {
+	return useQuery({
+		...metricLabelsQuery(projectId, metric),
+		enabled: enabled && metric !== "",
+		select: (labels) =>
+			(labels.keys ?? []).flatMap((entry) => (entry.key ? [entry.key] : [])),
+	})
+}
+
+/** Values of one label of a metric, narrowed by the typed prefix on the server. */
+export function useMetricLabelValueSuggestions(
+	projectId: string,
+	metric: string,
+	key: string,
+	prefix: string,
+	enabled: boolean
+) {
+	const debounced = useDebounced(prefix, 250)
+	return useQuery({
+		...metricLabelValuesQuery(projectId, metric, key, debounced),
+		enabled: enabled && metric !== "" && key !== "",
+		select: (values) =>
+			values.flatMap((entry) => (entry.value ? [entry.value] : [])),
 	})
 }

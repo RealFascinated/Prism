@@ -8,7 +8,9 @@ import {
 	type PanelFormValues,
 	panelFormSchema,
 	panelToForm,
+	reconcileAggregations,
 	renameVariableUses,
+	switchSource,
 } from "./panel-form"
 
 const basePanel = (query: DataPanel["query"]): DataPanel => ({
@@ -23,6 +25,8 @@ const baseValues = (): PanelFormValues => ({
 	title: "Signups",
 	description: "",
 	type: "timeseries",
+	source: "events",
+	metric: "",
 	eventName: "signup",
 	aggregation: "count",
 	property: "",
@@ -935,5 +939,185 @@ describe("rate and min interval", () => {
 		expect(panelFormSchema.safeParse(statValues("sum")).success).toBe(false)
 		expect(panelFormSchema.safeParse(statValues("avg")).success).toBe(true)
 		expect(panelFormSchema.safeParse(statValues("last")).success).toBe(true)
+	})
+})
+
+describe("metrics panels", () => {
+	const metricPanel = (query: DataPanel["query"]) => basePanel(query)
+	const metricValues = (): PanelFormValues => ({
+		...baseValues(),
+		source: "metrics",
+		metric: "http_requests",
+		eventName: "",
+		aggregation: "rate",
+		per: "1s",
+	})
+
+	test("round trips a metrics panel without event fields or the all-events filter", () => {
+		const panel = metricPanel({
+			source: "metrics",
+			metric: "http_requests",
+			aggregation: "rate",
+			per: "1s",
+			group_by: ["route"],
+			filters: [{ property: "status", op: "eq", value: "500" }],
+			interval: "auto",
+			min_interval: "1m",
+		})
+		const form = panelToForm(panel)
+		expect(form.source).toBe("metrics")
+		expect(form.metric).toBe("http_requests")
+		expect(form.eventName).toBe("")
+		expect(formToPanelChanges(form, panel.query).query).toEqual(panel.query)
+	})
+
+	test("never writes an event name, a property or a cohort", () => {
+		const changes = formToPanelChanges({
+			...metricValues(),
+			eventName: "signup",
+			property: "amount",
+			cohortEvent: "signup",
+		})
+		expect(changes.query).toEqual({
+			source: "metrics",
+			metric: "http_requests",
+			aggregation: "rate",
+			per: "1s",
+			interval: "auto",
+		})
+	})
+
+	test("table and pie metrics carry no property", () => {
+		const column = {
+			...newMetric("p95", []),
+			property: "amount",
+		}
+		const table = formToPanelChanges({
+			...metricValues(),
+			type: "table",
+			metrics: [column],
+		})
+		expect(table.query.metrics).toEqual([
+			{ key: column.key, aggregation: "p95" },
+		])
+		const pie = formToPanelChanges({
+			...metricValues(),
+			type: "pie",
+			aggregation: "sum",
+			property: "amount",
+			groupBy: ["route"],
+		})
+		expect(pie.query.metrics).toEqual([{ key: "value", aggregation: "sum" }])
+	})
+
+	test("leaving metrics for events drops the metric and restores the filter", () => {
+		const existing = metricPanel({
+			source: "metrics",
+			metric: "http_requests",
+			aggregation: "rate",
+			per: "1s",
+		}).query
+		const changes = formToPanelChanges(
+			{ ...baseValues(), eventName: "" },
+			existing
+		)
+		expect(changes.query.source).toBe("events")
+		expect(changes.query.metric).toBeUndefined()
+		expect(changes.query.filters).toHaveLength(1)
+	})
+
+	test("needs a valid metric name and a metric aggregation", () => {
+		const issues = (values: PanelFormValues) =>
+			panelFormSchema
+				.safeParse(values)
+				.error?.issues.map((issue) => issue.path[0])
+		expect(issues(metricValues())).toBeUndefined()
+		expect(issues({ ...metricValues(), metric: "" })).toContain("metric")
+		expect(issues({ ...metricValues(), metric: "1bad name" })).toContain(
+			"metric"
+		)
+		expect(issues({ ...metricValues(), aggregation: "count" })).toContain(
+			"aggregation"
+		)
+		expect(issues({ ...metricValues(), aggregation: "unique" })).toContain(
+			"aggregation"
+		)
+	})
+
+	test("ignores event-only checks", () => {
+		const result = panelFormSchema.safeParse({
+			...metricValues(),
+			property: "bad key!",
+			cohortFilters: [{ property: "event_name", op: "eq", value: "x" }],
+		})
+		expect(result.success).toBe(true)
+	})
+
+	test("table columns must use metric aggregations", () => {
+		const result = panelFormSchema.safeParse({
+			...metricValues(),
+			type: "table",
+			metrics: [newMetric("unique_actors", [])],
+		})
+		expect(result.error?.issues.map((issue) => issue.path[2])).toContain(
+			"aggregation"
+		)
+	})
+})
+
+describe("switching the source", () => {
+	test("resets event and metric specific fields", () => {
+		const values = {
+			...baseValues(),
+			metrics: [newMetric("count", [])],
+		}
+		const toMetrics = switchSource(values, "metrics")
+		expect(toMetrics).toMatchObject({
+			source: "metrics",
+			metric: "",
+			eventName: "",
+			aggregation: "rate",
+			groupBy: [],
+			filters: [],
+			cohortEvent: "",
+		})
+		expect(toMetrics.metrics[0].aggregation).toBe("rate")
+		expect(switchSource(values, "events").aggregation).toBe("count")
+	})
+})
+
+describe("reconcileAggregations", () => {
+	const fields = (aggregation: PanelFormValues["aggregation"]) => ({
+		source: "metrics" as const,
+		aggregation,
+		metrics: [newMetric("p95", [])],
+	})
+
+	test("moves an aggregation the kind cannot do to the kind's default", () => {
+		expect(reconcileAggregations(fields("rate"), "gauge")?.aggregation).toBe(
+			"avg"
+		)
+		expect(reconcileAggregations(fields("p95"), "counter")?.aggregation).toBe(
+			"rate"
+		)
+		expect(
+			reconcileAggregations(fields("sum"), "gauge")?.metrics[0].aggregation
+		).toBe("avg")
+	})
+
+	test("leaves a fitting form alone", () => {
+		expect(
+			reconcileAggregations(
+				{ ...fields("p99"), metrics: [newMetric("avg", [])] },
+				"histogram"
+			)
+		).toBeNull()
+		expect(reconcileAggregations(fields("rate"), undefined)).toBeNull()
+	})
+
+	test("does nothing for events", () => {
+		expect(
+			reconcileAggregations({ ...fields("count"), source: "events" }, "gauge")
+		).toBeNull()
 	})
 })

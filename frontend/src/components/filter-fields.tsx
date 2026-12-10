@@ -18,6 +18,8 @@ type FilterFieldsProps = {
 	watched: PanelFormValues["filters"] | undefined
 	projectId: string
 	eventName: string | undefined
+	/** Set for a metrics panel: properties and values are label keys and values of this metric. */
+	metric?: string
 	variableNames: string[]
 	canAdd: boolean
 	ariaPrefix: string
@@ -31,6 +33,7 @@ export function FilterFields({
 	watched,
 	projectId,
 	eventName,
+	metric,
 	variableNames,
 	canAdd,
 	ariaPrefix,
@@ -55,12 +58,13 @@ export function FilterFields({
 										<PropertyInput
 											projectId={projectId}
 											eventName={eventName}
+											metric={metric}
 											withBuiltIns
 											aria-label={`${ariaPrefix} ${index + 1} property`}
 											value={field.value}
 											onValueChange={field.onChange}
 											invalid={!!rowErrors?.property}
-											placeholder="Property"
+											placeholder={metric === undefined ? "Property" : "Label"}
 										/>
 									)}
 								/>
@@ -89,6 +93,7 @@ export function FilterFields({
 										<ValueInput
 											projectId={projectId}
 											eventName={eventName}
+											metric={metric}
 											property={property}
 											variableNames={variableNames}
 											aria-label={`${ariaPrefix} ${index + 1} value`}

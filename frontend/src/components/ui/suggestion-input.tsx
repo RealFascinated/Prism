@@ -11,6 +11,8 @@ type SuggestionInputProps = {
 	value: string
 	onValueChange: (value: string) => void
 	items: string[]
+	/** Muted text shown beside an item, such as its kind. */
+	itemDetail?: (item: string) => string | undefined
 	/** Server-side suggestions are already narrowed to the typed text, so they are not filtered again. */
 	serverFiltered?: boolean
 	onOpenChange?: (open: boolean) => void
@@ -31,6 +33,7 @@ export function SuggestionInput({
 	value,
 	onValueChange,
 	items,
+	itemDetail,
 	serverFiltered,
 	onOpenChange,
 	loading,
@@ -69,7 +72,12 @@ export function SuggestionInput({
 				<ComboboxList>
 					{(item: string) => (
 						<ComboboxItem key={item} value={item}>
-							{item}
+							<span className="flex-1">{item}</span>
+							{itemDetail && (
+								<span className="text-xs text-muted-foreground">
+									{itemDetail(item)}
+								</span>
+							)}
 						</ComboboxItem>
 					)}
 				</ComboboxList>

@@ -12,9 +12,15 @@ import type { PanelFormValues } from "@/lib/panel-form"
 type SeriesNameFieldProps = {
 	control: Control<PanelFormValues>
 	errors: FieldErrors<PanelFormValues>
+	/** Shown as the name when empty; the metric name for metric panels. */
+	placeholder?: string
 }
 
-export function SeriesNameField({ control, errors }: SeriesNameFieldProps) {
+export function SeriesNameField({
+	control,
+	errors,
+	placeholder = defaultSeriesName,
+}: SeriesNameFieldProps) {
 	return (
 		<Field data-invalid={!!errors.seriesName}>
 			<FieldLabel htmlFor="panel-series-name">Display name</FieldLabel>
@@ -25,7 +31,7 @@ export function SeriesNameField({ control, errors }: SeriesNameFieldProps) {
 					<Input
 						id="panel-series-name"
 						autoComplete="off"
-						placeholder={defaultSeriesName}
+						placeholder={placeholder}
 						aria-invalid={!!errors.seriesName}
 						value={field.value}
 						onChange={field.onChange}

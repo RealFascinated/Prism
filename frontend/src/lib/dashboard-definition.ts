@@ -25,7 +25,7 @@ const panel = z.discriminatedUnion("type", [
 	z.looseObject({
 		...panelBase,
 		type: z.enum(panelTypes),
-		query: z.looseObject({ source: z.enum(["events", "usage"]) }),
+		query: z.looseObject({ source: z.enum(["events", "usage", "metrics"]) }),
 		display: z.looseObject({ format: z.string() }),
 	}),
 	z.looseObject({

@@ -65,7 +65,9 @@ export function DashboardRow({
 					}}
 				>
 					<Hint content={row.title}>
-						<h2 className="truncate text-sm leading-none font-medium">{row.title}</h2>
+						<h2 className="truncate text-sm leading-none font-medium">
+							{row.title}
+						</h2>
 					</Hint>
 				</RenamePopover>
 				{collapsed && count}

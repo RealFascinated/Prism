@@ -127,7 +127,9 @@ export function DashboardRevisions({
 														<Badge variant="secondary">Current</Badge>
 													)}
 													{revision.source && (
-														<Badge variant="outline">MCP: {revision.source}</Badge>
+														<Badge variant="outline">
+															MCP: {revision.source}
+														</Badge>
 													)}
 												</span>
 												{revision.restoredFrom != null && (

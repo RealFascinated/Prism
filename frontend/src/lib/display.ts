@@ -31,10 +31,14 @@ export function formatGroupValue(
 
 export const defaultSeriesName = "All events"
 
-/** Series name of a chart: its group values as shown, else the panel's display name, else "All events". */
+/**
+ * Series name of a chart: its group values as shown, else the panel's display name, else `fallback`
+ * (the metric name for metric panels), else "All events".
+ */
 export function seriesName(
 	group: Record<string, string> | undefined,
-	display: PanelDisplay | undefined
+	display: PanelDisplay | undefined,
+	fallback: string = defaultSeriesName
 ) {
 	const values = Object.values(group ?? {}).map((value) =>
 		formatGroupValue(value, display)
@@ -42,7 +46,7 @@ export function seriesName(
 	if (values.length > 0) {
 		return values.join(", ")
 	}
-	return display?.series_name ?? defaultSeriesName
+	return display?.series_name ?? fallback
 }
 
 export function columnLabel(key: string, display: PanelDisplay | undefined) {

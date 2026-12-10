@@ -2,6 +2,7 @@ import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
 import { Link, useMatch, useNavigate, useParams } from "@tanstack/react-router"
 import {
 	ActivityIcon,
+	ChartLineIcon,
 	FolderKanbanIcon,
 	GaugeIcon,
 	LayoutDashboardIcon,
@@ -223,6 +224,14 @@ export function AppSidebar({
 		from: "/_app/$orgSlug/$projectSlug/",
 		shouldThrow: false,
 	})
+	const onMetricList = useMatch({
+		from: "/_app/$orgSlug/$projectSlug/metrics/",
+		shouldThrow: false,
+	})
+	const onMetricDetail = useMatch({
+		from: "/_app/$orgSlug/$projectSlug/metrics/$metric",
+		shouldThrow: false,
+	})
 	const onProjectSettings = useMatch({
 		from: "/_app/$orgSlug/$projectSlug/settings",
 		shouldThrow: false,
@@ -260,6 +269,23 @@ export function AppSidebar({
 									>
 										<ActivityIcon />
 										<span>Overview</span>
+									</SidebarMenuButton>
+								</SidebarMenuItem>
+								<SidebarMenuItem>
+									<SidebarMenuButton
+										isActive={
+											!!routeProjectSlug && (!!onMetricList || !!onMetricDetail)
+										}
+										tooltip="Metrics"
+										render={
+											<Link
+												to="/$orgSlug/$projectSlug/metrics"
+												params={{ orgSlug, projectSlug }}
+											/>
+										}
+									>
+										<ChartLineIcon />
+										<span>Metrics</span>
 									</SidebarMenuButton>
 								</SidebarMenuItem>
 								<SidebarMenuItem>

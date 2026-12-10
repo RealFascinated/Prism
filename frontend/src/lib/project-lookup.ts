@@ -20,7 +20,5 @@ export function resolveOrgSlug(
 	if (routeSlug) {
 		return routeSlug
 	}
-	return (
-		findBySlug(orgs, rememberedSlug ?? "")?.slug ?? orgs.at(0)?.slug ?? ""
-	)
+	return findBySlug(orgs, rememberedSlug ?? "")?.slug ?? orgs.at(0)?.slug ?? ""
 }

@@ -17,6 +17,11 @@ import {
 } from "./dashboards"
 import { pruneDisplay } from "./display"
 import { formatIds, maxDecimals } from "./formats"
+import {
+	defaultMetricAggregation,
+	type MetricKind,
+	metricAggregationsFor,
+} from "./metrics"
 import { statReduceProblem } from "./stat"
 import { singleValueKey } from "./table-data"
 import {
@@ -52,6 +57,17 @@ export const aggregations = [
 	"last_seen",
 	"share_of_cohort",
 ] as const
+
+/** Where a panel's numbers come from. */
+export const panelSources = ["events", "metrics"] as const
+export type PanelSource = (typeof panelSources)[number]
+
+export const panelSourceLabels: Record<PanelSource, string> = {
+	events: "Events",
+	metrics: "Metrics",
+}
+
+const metricNamePattern = /^[A-Za-z_][A-Za-z0-9_.]*$/
 
 export const aggregationLabels: Record<Aggregation, string> = {
 	count: "Count",
@@ -95,6 +111,16 @@ export const timeSeriesAggregationLabels = Object.fromEntries(
 			!tableOnlyAggregations.includes(aggregation as Aggregation)
 	)
 ) as Record<Aggregation, string>
+
+/** The aggregations a metric of this kind offers, by label; every metric aggregation when the kind is unknown. */
+export function metricAggregationLabels(kind: MetricKind | undefined) {
+	return Object.fromEntries(
+		metricAggregationsFor(kind).map((aggregation) => [
+			aggregation,
+			aggregationLabels[aggregation],
+		])
+	) as Record<Aggregation, string>
+}
 
 export const filterOperators = [
 	"eq",
@@ -369,6 +395,8 @@ export const panelFormSchema = z
 			.max(100, "Use at most 100 characters."),
 		description: z.string().trim().max(300, "Use at most 300 characters."),
 		type: z.enum(panelTypes),
+		source: z.enum(panelSources),
+		metric: z.string().trim(),
 		eventName: z.string().trim().max(128, "Use at most 128 characters."),
 		aggregation: z.enum(aggregations),
 		property: z.string().trim(),
@@ -422,6 +450,10 @@ export const panelFormSchema = z
 			.max(maxValueLabels, `Use at most ${maxValueLabels} renamed values.`),
 	})
 	.superRefine((values, context) => {
+		const isMetrics = values.source === "metrics"
+		if (isMetrics) {
+			validateMetricSource(values, context)
+		}
 		if (values.type === "table") {
 			validateTable(values, context)
 		}
@@ -439,6 +471,7 @@ export const panelFormSchema = z
 			})
 		}
 		if (
+			!isMetrics &&
 			values.type !== "table" &&
 			acceptsProperty(values.aggregation) &&
 			values.property !== ""
@@ -453,6 +486,7 @@ export const panelFormSchema = z
 			}
 		}
 		if (
+			!isMetrics &&
 			values.type !== "table" &&
 			requiresProperty(values.aggregation) &&
 			values.property === ""
@@ -476,8 +510,7 @@ export const panelFormSchema = z
 			(values.type === "timeseries" || values.type === "bar") &&
 			values.interval !== "auto" &&
 			values.minInterval !== "none" &&
-			intervals.indexOf(values.interval) <
-				intervals.indexOf(values.minInterval)
+			intervals.indexOf(values.interval) < intervals.indexOf(values.minInterval)
 		) {
 			context.addIssue({
 				code: "custom",
@@ -495,6 +528,16 @@ export const panelFormSchema = z
 				path: ["groupBy"],
 				message: "Each group-by property can be used once.",
 			})
+		}
+		if (isMetrics) {
+			if (values.filters.length > maxFilters) {
+				context.addIssue({
+					code: "custom",
+					path: ["filters"],
+					message: `Use at most ${maxFilters} filters.`,
+				})
+			}
+			return
 		}
 		if (values.filters.length + values.cohortFilters.length > maxFilters) {
 			context.addIssue({
@@ -533,6 +576,45 @@ export const panelFormSchema = z
 
 export type PanelFormValues = z.infer<typeof panelFormSchema>
 export type MetricFormValues = PanelFormValues["metrics"][number]
+
+/** The metric name and aggregations of a metrics panel; the kind-specific rules need the metric, so the editor offers only fitting ones. */
+function validateMetricSource(
+	values: PanelFormValues,
+	context: z.RefinementCtx
+) {
+	const supported = metricAggregationsFor(undefined)
+	if (values.metric === "") {
+		context.addIssue({
+			code: "custom",
+			path: ["metric"],
+			message: "Choose a metric.",
+		})
+	} else if (!metricNamePattern.test(values.metric)) {
+		context.addIssue({
+			code: "custom",
+			path: ["metric"],
+			message:
+				"Use letters, digits, underscores and dots, not starting with a digit.",
+		})
+	}
+	if (values.type === "table") {
+		values.metrics.forEach((column, index) => {
+			if (!supported.includes(column.aggregation)) {
+				context.addIssue({
+					code: "custom",
+					path: ["metrics", index, "aggregation"],
+					message: "Choose an aggregation that metrics support.",
+				})
+			}
+		})
+	} else if (!supported.includes(values.aggregation)) {
+		context.addIssue({
+			code: "custom",
+			path: ["aggregation"],
+			message: "Choose an aggregation that metrics support.",
+		})
+	}
+}
 
 function validateDecimals(values: PanelFormValues, context: z.RefinementCtx) {
 	if (values.decimals !== "" && !decimalsPattern.test(values.decimals)) {
@@ -624,7 +706,12 @@ function validateTable(values: PanelFormValues, context: z.RefinementCtx) {
 			)
 		}
 		keys.add(metric.key)
-		if (metric.property !== "" && acceptsProperty(metric.aggregation)) {
+		const readsProperty = values.source === "events"
+		if (
+			readsProperty &&
+			metric.property !== "" &&
+			acceptsProperty(metric.aggregation)
+		) {
 			if (!keyPattern.test(metric.property) || metric.property.length > 128) {
 				issue(
 					["metrics", index, "property"],
@@ -632,7 +719,11 @@ function validateTable(values: PanelFormValues, context: z.RefinementCtx) {
 				)
 			}
 		}
-		if (requiresProperty(metric.aggregation) && metric.property === "") {
+		if (
+			readsProperty &&
+			requiresProperty(metric.aggregation) &&
+			metric.property === ""
+		) {
 			issue(["metrics", index, "property"], "Choose a property.")
 		}
 		if (metric.decimals !== "" && !decimalsPattern.test(metric.decimals)) {
@@ -700,6 +791,83 @@ export function newMetric(
 		format: defaultFormatChoice,
 		decimals: "",
 		thresholds: [],
+	}
+}
+
+type SourceFields = Pick<PanelFormValues, "source" | "aggregation" | "metrics">
+
+/**
+ * Moves aggregations a metric's kind cannot do to the kind's default, for the panel and for every table column.
+ *
+ * @param kind the kind of the chosen metric, or undefined while it is unknown
+ * @return the fixed fields, or null when every aggregation already fits
+ */
+export function reconcileAggregations(
+	values: SourceFields,
+	kind: MetricKind | undefined
+): Pick<SourceFields, "aggregation" | "metrics"> | null {
+	if (values.source !== "metrics") {
+		return null
+	}
+	const allowed = metricAggregationsFor(kind)
+	const fallback = defaultMetricAggregation(kind)
+	const fit = (aggregation: Aggregation) =>
+		allowed.includes(aggregation) ? aggregation : fallback
+	const aggregation = fit(values.aggregation)
+	const metrics = values.metrics.map((column) => ({
+		...column,
+		aggregation: fit(column.aggregation),
+	}))
+	const changed =
+		aggregation !== values.aggregation ||
+		metrics.some(
+			(column, index) =>
+				column.aggregation !== values.metrics[index].aggregation
+		)
+	return changed ? { aggregation, metrics } : null
+}
+
+/**
+ * The fields to reset when the panel switches source: event names, properties and aggregations of one source mean
+ * nothing for the other.
+ */
+export function switchSource(
+	values: Pick<PanelFormValues, "metrics">,
+	source: PanelSource
+): Pick<
+	PanelFormValues,
+	| "source"
+	| "metric"
+	| "eventName"
+	| "aggregation"
+	| "property"
+	| "groupBy"
+	| "filters"
+	| "valueLabels"
+	| "cohortEvent"
+	| "cohortFilters"
+	| "metrics"
+	| "orderBy"
+> {
+	const aggregation: Aggregation =
+		source === "metrics" ? defaultMetricAggregation(undefined) : "count"
+	return {
+		source,
+		metric: "",
+		eventName: "",
+		aggregation,
+		property: "",
+		groupBy: [],
+		filters: [],
+		valueLabels: [],
+		cohortEvent: "",
+		cohortFilters: [],
+		metrics: values.metrics.map((column) => ({
+			...column,
+			aggregation,
+			property: "",
+		})),
+		orderBy: "",
 	}
 }
 
@@ -809,13 +977,20 @@ export function panelToForm(panel: DataPanel): PanelFormValues {
 		title: panel.title,
 		description: panel.description ?? "",
 		type: panel.type,
+		source: query.source === "metrics" ? "metrics" : "events",
+		metric: query.metric ?? "",
 		eventName: query.event_name ?? "",
 		aggregation: firstAggregation ?? "count",
 		property: query.property ?? firstMetric?.property ?? "",
 		per: query.per ?? firstMetric?.per ?? defaultRatePer,
 		groupBy: query.group_by ?? [],
 		filters: (query.filters ?? [])
-			.filter((filter) => query.event_name || !isAllEventsFilter(filter))
+			.filter(
+				(filter) =>
+					query.event_name ||
+					query.source === "metrics" ||
+					!isAllEventsFilter(filter)
+			)
 			.map(filterToText),
 		interval: query.interval ?? "auto",
 		minInterval:
@@ -877,6 +1052,7 @@ function columnDisplayOf(
 }
 
 const editorOwnedQueryFields = [
+	"metric",
 	"event_name",
 	"aggregation",
 	"property",
@@ -970,7 +1146,9 @@ export function formToPanelChanges(
 ): Pick<DataPanel, "title" | "type" | "query" | "display" | "description"> {
 	const isTable = values.type === "table"
 	const isPie = values.type === "pie"
-	const isUsage = existing?.source === "usage"
+	const isMetrics = values.source === "metrics"
+	const isUsage = !isMetrics && existing?.source === "usage"
+	const leavesMetrics = !isMetrics && existing?.source === "metrics"
 	const keepsMetrics =
 		values.type === "stat" &&
 		(existing?.metrics !== undefined ||
@@ -982,14 +1160,25 @@ export function formToPanelChanges(
 		filters.some((filter) => filter.property === "event_name")
 	const query: PanelQuery = Object.fromEntries(
 		Object.entries(existing ?? {}).filter(
-			([field]) => !editorOwnedQueryFields.includes(field)
+			([field]) =>
+				!editorOwnedQueryFields.includes(field) &&
+				!(field === "source" && leavesMetrics)
 		)
 	)
+	if (isMetrics) {
+		query.source = "metrics"
+		query.metric = values.metric
+	} else if (leavesMetrics) {
+		query.source = "events"
+	}
+	const readsProperty = !isMetrics
 	if (isTable) {
 		query.metrics = values.metrics.map((metric) => ({
 			key: metric.key,
 			aggregation: metric.aggregation,
-			...(acceptsProperty(metric.aggregation) && metric.property !== ""
+			...(readsProperty &&
+			acceptsProperty(metric.aggregation) &&
+			metric.property !== ""
 				? { property: metric.property }
 				: {}),
 			...(metric.aggregation === "rate" ? { per: metric.per } : {}),
@@ -1002,7 +1191,9 @@ export function formToPanelChanges(
 					existing?.metrics?.at(0)?.key ??
 					singleValueKey,
 				aggregation: values.aggregation,
-				...(acceptsProperty(values.aggregation) && values.property !== ""
+				...(readsProperty &&
+				acceptsProperty(values.aggregation) &&
+				values.property !== ""
 					? { property: values.property }
 					: {}),
 				...(values.aggregation === "rate" ? { per: values.per } : {}),
@@ -1018,10 +1209,11 @@ export function formToPanelChanges(
 			query.min_interval = values.minInterval
 		}
 	}
-	if (values.eventName !== "") {
+	if (!isMetrics && values.eventName !== "") {
 		query.event_name = values.eventName
 	}
 	if (
+		readsProperty &&
 		!isWholeRange &&
 		acceptsProperty(values.aggregation) &&
 		values.property !== ""
@@ -1032,7 +1224,9 @@ export function formToPanelChanges(
 		query.group_by = values.groupBy
 	}
 	const allFilters =
-		choosesEvents || isUsage ? filters : [allEventsFilter, ...filters]
+		choosesEvents || isUsage || isMetrics
+			? filters
+			: [allEventsFilter, ...filters]
 	if (allFilters.length > 0) {
 		query.filters = allFilters
 	}
@@ -1044,7 +1238,7 @@ export function formToPanelChanges(
 			query.limit = Number(values.limit)
 		}
 	}
-	if (values.cohortEvent !== "") {
+	if (!isMetrics && values.cohortEvent !== "") {
 		query.cohort = {
 			event_name: values.cohortEvent,
 			...(values.cohortFilters.length > 0

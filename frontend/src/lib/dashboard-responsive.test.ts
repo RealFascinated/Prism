@@ -90,9 +90,7 @@ describe("reflowLayout", () => {
 	})
 
 	describe("stat runs leave no empty cells", () => {
-		for (const [columns, perLine] of [
-			[12, 3],
-		]) {
+		for (const [columns, perLine] of [[12, 3]]) {
 			for (const count of [1, 2, 3, 5, 7]) {
 				test(`${count} stat panels at ${columns} columns fill every line`, () => {
 					const stats = Array.from({ length: count }, (_, index) =>

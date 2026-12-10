@@ -31,7 +31,11 @@ export function pieSliceLabel(
 	parts: { name: string; amount: string; percent: string }
 ): string | undefined {
 	const figures = showValues
-		? { value: parts.amount, percent: parts.percent, both: `${parts.amount} (${parts.percent})` }[showValues]
+		? {
+				value: parts.amount,
+				percent: parts.percent,
+				both: `${parts.amount} (${parts.percent})`,
+			}[showValues]
 		: legendVisible
 			? undefined
 			: parts.percent

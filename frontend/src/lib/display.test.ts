@@ -32,6 +32,10 @@ describe("group values", () => {
 			"Java edition, nether"
 		)
 		expect(seriesName({}, display)).toBe("All events")
+		expect(seriesName({}, undefined, "http_requests")).toBe("http_requests")
+		expect(seriesName({}, { series_name: "Requests" }, "http_requests")).toBe(
+			"Requests"
+		)
 	})
 
 	test("a display name replaces All events when there are no groups", () => {

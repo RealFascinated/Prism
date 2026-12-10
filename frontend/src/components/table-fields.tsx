@@ -20,7 +20,7 @@ import {
 import { Input } from "@/components/ui/input"
 import {
 	acceptsProperty,
-	aggregationLabels,
+	type Aggregation,
 	maxMetrics,
 	maxRowLimit,
 	metricKeyFor,
@@ -38,6 +38,12 @@ type TableFieldsProps = {
 	values: DeepPartial<PanelFormValues>
 	projectId: string
 	eventName: string | undefined
+	/** The aggregations a column can use, by label. */
+	aggregationOptions: Record<Aggregation, string>
+	/** The aggregation a new column starts with. */
+	newColumnAggregation: Aggregation
+	/** Whether a column can read an event property; metric columns cannot. */
+	columnsReadProperty: boolean
 }
 
 /** Columns, row order and row limit of a table panel. */
@@ -48,6 +54,9 @@ export function TableFields({
 	values,
 	projectId,
 	eventName,
+	aggregationOptions,
+	newColumnAggregation,
+	columnsReadProperty,
 }: TableFieldsProps) {
 	const columns = useFieldArray({ control, name: "metrics" })
 	const groupBy = (values.groupBy ?? []).flatMap((property) =>
@@ -153,7 +162,7 @@ export function TableFields({
 												aria-label={`Column ${index + 1} aggregation`}
 												value={field.value}
 												onValueChange={field.onChange}
-												options={aggregationLabels}
+												options={aggregationOptions}
 												className="w-full"
 											/>
 										)}
@@ -173,7 +182,7 @@ export function TableFields({
 											)}
 										/>
 									)}
-									{acceptsProperty(aggregation) && (
+									{columnsReadProperty && acceptsProperty(aggregation) && (
 										<Field data-invalid={!!rowErrors?.property}>
 											<Controller
 												control={control}
@@ -224,7 +233,9 @@ export function TableFields({
 						className="self-start"
 						disabled={columns.fields.length >= maxMetrics}
 						onClick={() =>
-							columns.append(newMetric("count", [...keys, ...groupBy]))
+							columns.append(
+								newMetric(newColumnAggregation, [...keys, ...groupBy])
+							)
 						}
 					>
 						<PlusIcon />

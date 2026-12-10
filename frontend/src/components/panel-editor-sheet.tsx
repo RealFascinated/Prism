@@ -12,7 +12,12 @@ import { FilterFields } from "@/components/filter-fields"
 import { OptionSelect } from "@/components/option-select"
 import { PieFields } from "@/components/pie-fields"
 import { PanelTypePicker } from "@/components/panel-type-picker"
-import { EventNameInput, PropertyInput } from "@/components/registry-inputs"
+import {
+	EventNameInput,
+	MetricNameInput,
+	PropertyInput,
+} from "@/components/registry-inputs"
+import { SourcePicker } from "@/components/source-picker"
 import { TableFields } from "@/components/table-fields"
 import { Button } from "@/components/ui/button"
 import {
@@ -37,17 +42,22 @@ import {
 	type DataPanel as PanelDefinition,
 	type StatReduction,
 } from "@/lib/dashboards"
+import { defaultMetricAggregation, parseMetricKind } from "@/lib/metrics"
 import {
 	acceptsProperty,
+	aggregationLabels,
 	formToPanelChanges,
 	intervalLabels,
 	isChart,
 	maxFilters,
 	maxGroupBy,
 	maxRowLimit,
+	metricAggregationLabels,
 	type PanelFormValues,
 	panelFormSchema,
 	panelToForm,
+	reconcileAggregations,
+	switchSource,
 	minIntervalLabels,
 	ratePerLabels,
 	requiresProperty,
@@ -55,7 +65,7 @@ import {
 	singleValueAggregationLabels,
 	timeSeriesAggregationLabels,
 } from "@/lib/panel-form"
-import { useDebounced } from "@/lib/registry"
+import { useDebounced, useMetricKind } from "@/lib/registry"
 import { statReduceProblem } from "@/lib/stat"
 import type { TimeRange } from "@/lib/time-range"
 
@@ -145,6 +155,28 @@ function PanelEditorForm({
 			setValue("reduce", defaultStatReduction)
 		}
 	}, [chosenReduce, allowedReductions, setValue])
+	const isMetrics = values.source === "metrics"
+	const metricName = values.metric?.trim() ?? ""
+	const metricKind = parseMetricKind(
+		useMetricKind(projectId, isMetrics ? metricName : "")
+	)
+	const chosenAggregation = values.aggregation
+	const chosenColumns = values.metrics
+	useEffect(() => {
+		const fixed = reconcileAggregations(
+			{
+				source: isMetrics ? "metrics" : "events",
+				aggregation: chosenAggregation ?? "count",
+				metrics: (chosenColumns ?? []) as PanelFormValues["metrics"],
+			},
+			metricKind
+		)
+		if (fixed) {
+			setValue("aggregation", fixed.aggregation)
+			setValue("metrics", fixed.metrics)
+		}
+	}, [isMetrics, metricKind, chosenAggregation, chosenColumns, setValue])
+	const labelMetric = isMetrics ? metricName : undefined
 	const isTable = values.type === "table"
 	const isPie = values.type === "pie"
 	const maxGroups = isPie ? 1 : maxGroupBy
@@ -204,27 +236,66 @@ function PanelEditorForm({
 							)}
 						/>
 					</Field>
-					<Field data-invalid={!!errors.eventName}>
-						<FieldLabel htmlFor="panel-event">Event</FieldLabel>
-						<Controller
-							control={form.control}
-							name="eventName"
-							render={({ field }) => (
-								<EventNameInput
-									id="panel-event"
-									projectId={projectId}
-									value={field.value}
-									onValueChange={field.onChange}
-									invalid={!!errors.eventName}
-									placeholder="All events"
-								/>
-							)}
+					<Field>
+						<FieldLabel>Source</FieldLabel>
+						<SourcePicker
+							value={isMetrics ? "metrics" : "events"}
+							onValueChange={(next) =>
+								form.reset({
+									...form.getValues(),
+									...switchSource(form.getValues(), next),
+								})
+							}
 						/>
-						<FieldDescription>
-							Leave empty to include every event.
-						</FieldDescription>
-						<FieldError errors={[errors.eventName]} />
 					</Field>
+					{isMetrics && (
+						<Field data-invalid={!!errors.metric}>
+							<FieldLabel htmlFor="panel-metric">Metric</FieldLabel>
+							<Controller
+								control={form.control}
+								name="metric"
+								render={({ field }) => (
+									<MetricNameInput
+										id="panel-metric"
+										projectId={projectId}
+										value={field.value}
+										onValueChange={field.onChange}
+										invalid={!!errors.metric}
+										placeholder="Choose a metric"
+									/>
+								)}
+							/>
+							{metricKind && (
+								<FieldDescription>
+									A {metricKind}. Only aggregations that fit it are offered.
+								</FieldDescription>
+							)}
+							<FieldError errors={[errors.metric]} />
+						</Field>
+					)}
+					{!isMetrics && (
+						<Field data-invalid={!!errors.eventName}>
+							<FieldLabel htmlFor="panel-event">Event</FieldLabel>
+							<Controller
+								control={form.control}
+								name="eventName"
+								render={({ field }) => (
+									<EventNameInput
+										id="panel-event"
+										projectId={projectId}
+										value={field.value}
+										onValueChange={field.onChange}
+										invalid={!!errors.eventName}
+										placeholder="All events"
+									/>
+								)}
+							/>
+							<FieldDescription>
+								Leave empty to include every event.
+							</FieldDescription>
+							<FieldError errors={[errors.eventName]} />
+						</Field>
+					)}
 					{isTable ? (
 						<TableFields
 							control={form.control}
@@ -233,6 +304,15 @@ function PanelEditorForm({
 							values={values}
 							projectId={projectId}
 							eventName={eventName}
+							aggregationOptions={
+								isMetrics
+									? metricAggregationLabels(metricKind)
+									: aggregationLabels
+							}
+							newColumnAggregation={
+								isMetrics ? defaultMetricAggregation(metricKind) : "count"
+							}
+							columnsReadProperty={!isMetrics}
 						/>
 					) : (
 						<>
@@ -247,9 +327,11 @@ function PanelEditorForm({
 											value={field.value}
 											onValueChange={field.onChange}
 											options={
-												values.type === "stat" || isPie
-													? singleValueAggregationLabels
-													: timeSeriesAggregationLabels
+												isMetrics
+													? metricAggregationLabels(metricKind)
+													: values.type === "stat" || isPie
+														? singleValueAggregationLabels
+														: timeSeriesAggregationLabels
 											}
 											className="w-full"
 										/>
@@ -274,7 +356,7 @@ function PanelEditorForm({
 									/>
 								</Field>
 							)}
-							{acceptsProperty(aggregation) && (
+							{!isMetrics && acceptsProperty(aggregation) && (
 								<Field data-invalid={!!errors.property}>
 									<FieldLabel htmlFor="panel-property">Property</FieldLabel>
 									<Controller
@@ -318,6 +400,7 @@ function PanelEditorForm({
 											<PropertyInput
 												projectId={projectId}
 												eventName={eventName}
+												metric={labelMetric}
 												withBuiltIns
 												aria-label={`Group by ${index + 1}`}
 												value={property}
@@ -329,7 +412,9 @@ function PanelEditorForm({
 													)
 												}
 												invalid={!!errors.groupBy?.[index]}
-												placeholder="Choose a property"
+												placeholder={
+													isMetrics ? "Choose a label" : "Choose a property"
+												}
 											/>
 											<Button
 												type="button"
@@ -364,8 +449,8 @@ function PanelEditorForm({
 						/>
 						<FieldDescription>
 							{isPie
-								? "Each value of this property is a slice, sized over the whole time range."
-								: `Up to ${maxGroupBy} properties.`}
+								? `Each value of this ${isMetrics ? "label" : "property"} is a slice, sized over the whole time range.`
+								: `Up to ${maxGroupBy} ${isMetrics ? "labels" : "properties"}.`}
 						</FieldDescription>
 						<FieldError
 							errors={[
@@ -402,12 +487,15 @@ function PanelEditorForm({
 							watched={values.filters as PanelFormValues["filters"]}
 							projectId={projectId}
 							eventName={eventName}
+							metric={labelMetric}
 							variableNames={variableNames}
 							canAdd={filterCount < maxFilters}
 							ariaPrefix="Filter"
 						/>
 						<FieldDescription>
-							Up to {maxFilters} filters, including the cohort's.
+							{isMetrics
+								? `Up to ${maxFilters} filters, on labels.`
+								: `Up to ${maxFilters} filters, including the cohort's.`}
 						</FieldDescription>
 						<FieldError
 							errors={[
@@ -418,40 +506,42 @@ function PanelEditorForm({
 							]}
 						/>
 					</Field>
-					<Field data-invalid={!!errors.cohortEvent}>
-						<FieldLabel htmlFor="panel-cohort-event">Cohort</FieldLabel>
-						<Controller
-							control={form.control}
-							name="cohortEvent"
-							render={({ field }) => (
-								<EventNameInput
-									id="panel-cohort-event"
+					{!isMetrics && (
+						<Field data-invalid={!!errors.cohortEvent}>
+							<FieldLabel htmlFor="panel-cohort-event">Cohort</FieldLabel>
+							<Controller
+								control={form.control}
+								name="cohortEvent"
+								render={({ field }) => (
+									<EventNameInput
+										id="panel-cohort-event"
+										projectId={projectId}
+										value={field.value}
+										onValueChange={field.onChange}
+										invalid={!!errors.cohortEvent}
+										placeholder="Everyone"
+									/>
+								)}
+							/>
+							<FieldDescription>
+								Only count users who did this. Leave empty to count everyone.
+							</FieldDescription>
+							<FieldError errors={[errors.cohortEvent]} />
+							{(values.cohortEvent?.trim() ?? "") !== "" && (
+								<FilterFields
+									control={form.control}
+									name="cohortFilters"
+									errors={errors}
+									watched={values.cohortFilters as PanelFormValues["filters"]}
 									projectId={projectId}
-									value={field.value}
-									onValueChange={field.onChange}
-									invalid={!!errors.cohortEvent}
-									placeholder="Everyone"
+									eventName={values.cohortEvent?.trim()}
+									variableNames={[]}
+									canAdd={filterCount < maxFilters}
+									ariaPrefix="Cohort filter"
 								/>
 							)}
-						/>
-						<FieldDescription>
-							Only count users who did this. Leave empty to count everyone.
-						</FieldDescription>
-						<FieldError errors={[errors.cohortEvent]} />
-						{(values.cohortEvent?.trim() ?? "") !== "" && (
-							<FilterFields
-								control={form.control}
-								name="cohortFilters"
-								errors={errors}
-								watched={values.cohortFilters as PanelFormValues["filters"]}
-								projectId={projectId}
-								eventName={values.cohortEvent?.trim()}
-								variableNames={[]}
-								canAdd={filterCount < maxFilters}
-								ariaPrefix="Cohort filter"
-							/>
-						)}
-					</Field>
+						</Field>
+					)}
 					{!isTable && !isPie && (
 						<Field>
 							<FieldLabel htmlFor="panel-interval">Interval</FieldLabel>
@@ -538,11 +628,13 @@ function PanelEditorForm({
 							</FieldDescription>
 						</Field>
 					)}
-					{values.type &&
-						isChart(values.type) &&
-						!values.groupBy?.length && (
-							<SeriesNameField control={form.control} errors={errors} />
-						)}
+					{values.type && isChart(values.type) && !values.groupBy?.length && (
+						<SeriesNameField
+							control={form.control}
+							errors={errors}
+							placeholder={isMetrics && metricName ? metricName : undefined}
+						/>
+					)}
 					{values.type && isChart(values.type) && (
 						<AxisFields control={form.control} errors={errors} />
 					)}
@@ -553,6 +645,7 @@ function PanelEditorForm({
 							errors={errors}
 							projectId={projectId}
 							eventName={eventName}
+							metric={labelMetric}
 							property={values.groupBy?.[0] ?? ""}
 						/>
 					)}

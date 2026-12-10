@@ -81,7 +81,10 @@ describe("undercountsWhileFilling", () => {
 		expect(undercountsWhileFilling({ aggregation: "latest" })).toBe(false)
 		expect(undercountsWhileFilling({ aggregation: "p95" })).toBe(false)
 		expect(
-			undercountsWhileFilling({ aggregation: "sum", inner: { aggregation: "latest" } })
+			undercountsWhileFilling({
+				aggregation: "sum",
+				inner: { aggregation: "latest" },
+			})
 		).toBe(false)
 	})
 })
@@ -104,11 +107,15 @@ describe("statValue last in a filling bucket", () => {
 	})
 
 	test("a plain count still skips the filling bucket", () => {
-		expect(statValue(hourly([5, 8, 1]), "last", rangeEnd({ aggregation: "count" }))).toBe(8)
+		expect(
+			statValue(hourly([5, 8, 1]), "last", rangeEnd({ aggregation: "count" }))
+		).toBe(8)
 	})
 
 	test("latest uses the newest bucket", () => {
-		expect(statValue(hourly([5, 8, 1]), "last", rangeEnd({ aggregation: "latest" }))).toBe(1)
+		expect(
+			statValue(hourly([5, 8, 1]), "last", rangeEnd({ aggregation: "latest" }))
+		).toBe(1)
 	})
 })
 
@@ -167,5 +174,42 @@ describe("statReduceProblem with rate", () => {
 		for (const reduce of ["avg", "last", "first", "min", "max"] as const) {
 			expect(statReduceProblem({ aggregation: "rate" }, reduce)).toBeNull()
 		}
+	})
+})
+
+describe("undercountsWhileFilling for metrics queries", () => {
+	const metric = (aggregation: string) => ({
+		source: "metrics",
+		metric: "m",
+		aggregation,
+	})
+
+	test("sums and rates of deltas undercount a bucket that is still filling", () => {
+		expect(undercountsWhileFilling(metric("sum"))).toBe(true)
+		expect(undercountsWhileFilling(metric("rate"))).toBe(true)
+	})
+
+	test("latest, averages, extremes and percentiles are valid in a partial bucket", () => {
+		for (const aggregation of [
+			"latest",
+			"avg",
+			"min",
+			"max",
+			"p50",
+			"p90",
+			"p95",
+			"p99",
+		]) {
+			expect(undercountsWhileFilling(metric(aggregation))).toBe(false)
+		}
+	})
+})
+
+describe("statReduceProblem for metrics queries", () => {
+	test("only sums can be added or averaged", () => {
+		expect(statReduceProblem({ aggregation: "sum" }, "sum")).toBeNull()
+		expect(statReduceProblem({ aggregation: "p95" }, "avg")).not.toBeNull()
+		expect(statReduceProblem({ aggregation: "latest" }, "sum")).not.toBeNull()
+		expect(statReduceProblem({ aggregation: "latest" }, "last")).toBeNull()
 	})
 })

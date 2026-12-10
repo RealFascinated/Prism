@@ -8,479 +8,525 @@
 // You should NOT make any changes in this file as it will be overwritten.
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
-import { Route as rootRouteImport } from './routes/__root'
-import { Route as AppRouteImport } from './routes/_app'
-import { Route as AcceptInviteRouteImport } from './routes/accept-invite'
-import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
-import { Route as LoginRouteImport } from './routes/login'
-import { Route as ResetPasswordRouteImport } from './routes/reset-password'
-import { Route as SetupRouteImport } from './routes/setup'
-import { Route as VerifyEmailRouteImport } from './routes/verify-email'
-import { Route as AppIndexRouteImport } from './routes/_app/index'
-import { Route as AppOrgSlugRouteRouteImport } from './routes/_app/$orgSlug/route'
-import { Route as AppAccessTokensRouteImport } from './routes/_app/access-tokens'
-import { Route as AppAccountRouteImport } from './routes/_app/account'
-import { Route as AppAdminRouteRouteImport } from './routes/_app/admin/route'
-import { Route as AppOrgSlugIndexRouteImport } from './routes/_app/$orgSlug/index'
-import { Route as AppOrgSlugProjectSlugRouteRouteImport } from './routes/_app/$orgSlug/$projectSlug/route'
-import { Route as AppOrgSlugSettingsRouteImport } from './routes/_app/$orgSlug/settings'
-import { Route as AppAdminMetricsRouteImport } from './routes/_app/admin/metrics'
-import { Route as AppOrgSlugProjectSlugIndexRouteImport } from './routes/_app/$orgSlug/$projectSlug/index'
-import { Route as AppOrgSlugProjectSlugSettingsRouteImport } from './routes/_app/$orgSlug/$projectSlug/settings'
-import { Route as AppOrgSlugProjectSlugDashboardsDashboardIdRouteImport } from './routes/_app/$orgSlug/$projectSlug/dashboards/$dashboardId'
+import { Route as rootRouteImport } from "./routes/__root"
+import { Route as AppRouteImport } from "./routes/_app"
+import { Route as AcceptInviteRouteImport } from "./routes/accept-invite"
+import { Route as ForgotPasswordRouteImport } from "./routes/forgot-password"
+import { Route as LoginRouteImport } from "./routes/login"
+import { Route as ResetPasswordRouteImport } from "./routes/reset-password"
+import { Route as SetupRouteImport } from "./routes/setup"
+import { Route as VerifyEmailRouteImport } from "./routes/verify-email"
+import { Route as AppIndexRouteImport } from "./routes/_app/index"
+import { Route as AppOrgSlugRouteRouteImport } from "./routes/_app/$orgSlug/route"
+import { Route as AppAccessTokensRouteImport } from "./routes/_app/access-tokens"
+import { Route as AppAccountRouteImport } from "./routes/_app/account"
+import { Route as AppAdminRouteRouteImport } from "./routes/_app/admin/route"
+import { Route as AppOrgSlugIndexRouteImport } from "./routes/_app/$orgSlug/index"
+import { Route as AppOrgSlugProjectSlugRouteRouteImport } from "./routes/_app/$orgSlug/$projectSlug/route"
+import { Route as AppOrgSlugSettingsRouteImport } from "./routes/_app/$orgSlug/settings"
+import { Route as AppAdminMetricsRouteImport } from "./routes/_app/admin/metrics"
+import { Route as AppOrgSlugProjectSlugIndexRouteImport } from "./routes/_app/$orgSlug/$projectSlug/index"
+import { Route as AppOrgSlugProjectSlugSettingsRouteImport } from "./routes/_app/$orgSlug/$projectSlug/settings"
+import { Route as AppOrgSlugProjectSlugDashboardsDashboardIdRouteImport } from "./routes/_app/$orgSlug/$projectSlug/dashboards/$dashboardId"
+import { Route as AppOrgSlugProjectSlugMetricsIndexRouteImport } from "./routes/_app/$orgSlug/$projectSlug/metrics/index"
+import { Route as AppOrgSlugProjectSlugMetricsMetricRouteImport } from "./routes/_app/$orgSlug/$projectSlug/metrics/$metric"
 
 const AppRoute = AppRouteImport.update({
-  id: '/_app',
-  getParentRoute: () => rootRouteImport,
+	id: "/_app",
+	getParentRoute: () => rootRouteImport,
 } as any)
 const AcceptInviteRoute = AcceptInviteRouteImport.update({
-  id: '/accept-invite',
-  path: '/accept-invite',
-  getParentRoute: () => rootRouteImport,
+	id: "/accept-invite",
+	path: "/accept-invite",
+	getParentRoute: () => rootRouteImport,
 } as any)
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
-  id: '/forgot-password',
-  path: '/forgot-password',
-  getParentRoute: () => rootRouteImport,
+	id: "/forgot-password",
+	path: "/forgot-password",
+	getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
-  id: '/login',
-  path: '/login',
-  getParentRoute: () => rootRouteImport,
+	id: "/login",
+	path: "/login",
+	getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
-  id: '/reset-password',
-  path: '/reset-password',
-  getParentRoute: () => rootRouteImport,
+	id: "/reset-password",
+	path: "/reset-password",
+	getParentRoute: () => rootRouteImport,
 } as any)
 const SetupRoute = SetupRouteImport.update({
-  id: '/setup',
-  path: '/setup',
-  getParentRoute: () => rootRouteImport,
+	id: "/setup",
+	path: "/setup",
+	getParentRoute: () => rootRouteImport,
 } as any)
 const VerifyEmailRoute = VerifyEmailRouteImport.update({
-  id: '/verify-email',
-  path: '/verify-email',
-  getParentRoute: () => rootRouteImport,
+	id: "/verify-email",
+	path: "/verify-email",
+	getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => AppRoute,
+	id: "/",
+	path: "/",
+	getParentRoute: () => AppRoute,
 } as any)
 const AppOrgSlugRouteRoute = AppOrgSlugRouteRouteImport.update({
-  id: '/$orgSlug',
-  path: '/$orgSlug',
-  getParentRoute: () => AppRoute,
+	id: "/$orgSlug",
+	path: "/$orgSlug",
+	getParentRoute: () => AppRoute,
 } as any)
 const AppAccessTokensRoute = AppAccessTokensRouteImport.update({
-  id: '/access-tokens',
-  path: '/access-tokens',
-  getParentRoute: () => AppRoute,
+	id: "/access-tokens",
+	path: "/access-tokens",
+	getParentRoute: () => AppRoute,
 } as any)
 const AppAccountRoute = AppAccountRouteImport.update({
-  id: '/account',
-  path: '/account',
-  getParentRoute: () => AppRoute,
+	id: "/account",
+	path: "/account",
+	getParentRoute: () => AppRoute,
 } as any)
 const AppAdminRouteRoute = AppAdminRouteRouteImport.update({
-  id: '/admin',
-  path: '/admin',
-  getParentRoute: () => AppRoute,
+	id: "/admin",
+	path: "/admin",
+	getParentRoute: () => AppRoute,
 } as any)
 const AppOrgSlugIndexRoute = AppOrgSlugIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => AppOrgSlugRouteRoute,
+	id: "/",
+	path: "/",
+	getParentRoute: () => AppOrgSlugRouteRoute,
 } as any)
 const AppOrgSlugProjectSlugRouteRoute =
-  AppOrgSlugProjectSlugRouteRouteImport.update({
-    id: '/$projectSlug',
-    path: '/$projectSlug',
-    getParentRoute: () => AppOrgSlugRouteRoute,
-  } as any)
+	AppOrgSlugProjectSlugRouteRouteImport.update({
+		id: "/$projectSlug",
+		path: "/$projectSlug",
+		getParentRoute: () => AppOrgSlugRouteRoute,
+	} as any)
 const AppOrgSlugSettingsRoute = AppOrgSlugSettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => AppOrgSlugRouteRoute,
+	id: "/settings",
+	path: "/settings",
+	getParentRoute: () => AppOrgSlugRouteRoute,
 } as any)
 const AppAdminMetricsRoute = AppAdminMetricsRouteImport.update({
-  id: '/metrics',
-  path: '/metrics',
-  getParentRoute: () => AppAdminRouteRoute,
+	id: "/metrics",
+	path: "/metrics",
+	getParentRoute: () => AppAdminRouteRoute,
 } as any)
 const AppOrgSlugProjectSlugIndexRoute =
-  AppOrgSlugProjectSlugIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
-  } as any)
+	AppOrgSlugProjectSlugIndexRouteImport.update({
+		id: "/",
+		path: "/",
+		getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
+	} as any)
 const AppOrgSlugProjectSlugSettingsRoute =
-  AppOrgSlugProjectSlugSettingsRouteImport.update({
-    id: '/settings',
-    path: '/settings',
-    getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
-  } as any)
+	AppOrgSlugProjectSlugSettingsRouteImport.update({
+		id: "/settings",
+		path: "/settings",
+		getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
+	} as any)
 const AppOrgSlugProjectSlugDashboardsDashboardIdRoute =
-  AppOrgSlugProjectSlugDashboardsDashboardIdRouteImport.update({
-    id: '/dashboards/$dashboardId',
-    path: '/dashboards/$dashboardId',
-    getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
-  } as any)
+	AppOrgSlugProjectSlugDashboardsDashboardIdRouteImport.update({
+		id: "/dashboards/$dashboardId",
+		path: "/dashboards/$dashboardId",
+		getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
+	} as any)
+const AppOrgSlugProjectSlugMetricsIndexRoute =
+	AppOrgSlugProjectSlugMetricsIndexRouteImport.update({
+		id: "/metrics/",
+		path: "/metrics/",
+		getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
+	} as any)
+const AppOrgSlugProjectSlugMetricsMetricRoute =
+	AppOrgSlugProjectSlugMetricsMetricRouteImport.update({
+		id: "/metrics/$metric",
+		path: "/metrics/$metric",
+		getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
+	} as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof AppIndexRoute
-  '/accept-invite': typeof AcceptInviteRoute
-  '/forgot-password': typeof ForgotPasswordRoute
-  '/login': typeof LoginRoute
-  '/reset-password': typeof ResetPasswordRoute
-  '/setup': typeof SetupRoute
-  '/verify-email': typeof VerifyEmailRoute
-  '/$orgSlug': typeof AppOrgSlugRouteRouteWithChildren
-  '/admin': typeof AppAdminRouteRouteWithChildren
-  '/access-tokens': typeof AppAccessTokensRoute
-  '/account': typeof AppAccountRoute
-  '/$orgSlug/$projectSlug': typeof AppOrgSlugProjectSlugRouteRouteWithChildren
-  '/$orgSlug/settings': typeof AppOrgSlugSettingsRoute
-  '/admin/metrics': typeof AppAdminMetricsRoute
-  '/$orgSlug/': typeof AppOrgSlugIndexRoute
-  '/$orgSlug/$projectSlug/settings': typeof AppOrgSlugProjectSlugSettingsRoute
-  '/$orgSlug/$projectSlug/': typeof AppOrgSlugProjectSlugIndexRoute
-  '/$orgSlug/$projectSlug/dashboards/$dashboardId': typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
+	"/": typeof AppIndexRoute
+	"/accept-invite": typeof AcceptInviteRoute
+	"/forgot-password": typeof ForgotPasswordRoute
+	"/login": typeof LoginRoute
+	"/reset-password": typeof ResetPasswordRoute
+	"/setup": typeof SetupRoute
+	"/verify-email": typeof VerifyEmailRoute
+	"/$orgSlug": typeof AppOrgSlugRouteRouteWithChildren
+	"/admin": typeof AppAdminRouteRouteWithChildren
+	"/access-tokens": typeof AppAccessTokensRoute
+	"/account": typeof AppAccountRoute
+	"/$orgSlug/$projectSlug": typeof AppOrgSlugProjectSlugRouteRouteWithChildren
+	"/$orgSlug/settings": typeof AppOrgSlugSettingsRoute
+	"/admin/metrics": typeof AppAdminMetricsRoute
+	"/$orgSlug/": typeof AppOrgSlugIndexRoute
+	"/$orgSlug/$projectSlug/settings": typeof AppOrgSlugProjectSlugSettingsRoute
+	"/$orgSlug/$projectSlug/": typeof AppOrgSlugProjectSlugIndexRoute
+	"/$orgSlug/$projectSlug/dashboards/$dashboardId": typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
+	"/$orgSlug/$projectSlug/metrics/$metric": typeof AppOrgSlugProjectSlugMetricsMetricRoute
+	"/$orgSlug/$projectSlug/metrics/": typeof AppOrgSlugProjectSlugMetricsIndexRoute
 }
 export interface FileRoutesByTo {
-  '/accept-invite': typeof AcceptInviteRoute
-  '/forgot-password': typeof ForgotPasswordRoute
-  '/login': typeof LoginRoute
-  '/reset-password': typeof ResetPasswordRoute
-  '/setup': typeof SetupRoute
-  '/verify-email': typeof VerifyEmailRoute
-  '/admin': typeof AppAdminRouteRouteWithChildren
-  '/access-tokens': typeof AppAccessTokensRoute
-  '/account': typeof AppAccountRoute
-  '/': typeof AppIndexRoute
-  '/$orgSlug/settings': typeof AppOrgSlugSettingsRoute
-  '/admin/metrics': typeof AppAdminMetricsRoute
-  '/$orgSlug': typeof AppOrgSlugIndexRoute
-  '/$orgSlug/$projectSlug/settings': typeof AppOrgSlugProjectSlugSettingsRoute
-  '/$orgSlug/$projectSlug': typeof AppOrgSlugProjectSlugIndexRoute
-  '/$orgSlug/$projectSlug/dashboards/$dashboardId': typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
+	"/accept-invite": typeof AcceptInviteRoute
+	"/forgot-password": typeof ForgotPasswordRoute
+	"/login": typeof LoginRoute
+	"/reset-password": typeof ResetPasswordRoute
+	"/setup": typeof SetupRoute
+	"/verify-email": typeof VerifyEmailRoute
+	"/admin": typeof AppAdminRouteRouteWithChildren
+	"/access-tokens": typeof AppAccessTokensRoute
+	"/account": typeof AppAccountRoute
+	"/": typeof AppIndexRoute
+	"/$orgSlug/settings": typeof AppOrgSlugSettingsRoute
+	"/admin/metrics": typeof AppAdminMetricsRoute
+	"/$orgSlug": typeof AppOrgSlugIndexRoute
+	"/$orgSlug/$projectSlug/settings": typeof AppOrgSlugProjectSlugSettingsRoute
+	"/$orgSlug/$projectSlug": typeof AppOrgSlugProjectSlugIndexRoute
+	"/$orgSlug/$projectSlug/dashboards/$dashboardId": typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
+	"/$orgSlug/$projectSlug/metrics/$metric": typeof AppOrgSlugProjectSlugMetricsMetricRoute
+	"/$orgSlug/$projectSlug/metrics": typeof AppOrgSlugProjectSlugMetricsIndexRoute
 }
 export interface FileRoutesById {
-  __root__: typeof rootRouteImport
-  '/_app': typeof AppRouteWithChildren
-  '/accept-invite': typeof AcceptInviteRoute
-  '/forgot-password': typeof ForgotPasswordRoute
-  '/login': typeof LoginRoute
-  '/reset-password': typeof ResetPasswordRoute
-  '/setup': typeof SetupRoute
-  '/verify-email': typeof VerifyEmailRoute
-  '/_app/$orgSlug': typeof AppOrgSlugRouteRouteWithChildren
-  '/_app/admin': typeof AppAdminRouteRouteWithChildren
-  '/_app/access-tokens': typeof AppAccessTokensRoute
-  '/_app/account': typeof AppAccountRoute
-  '/_app/': typeof AppIndexRoute
-  '/_app/$orgSlug/$projectSlug': typeof AppOrgSlugProjectSlugRouteRouteWithChildren
-  '/_app/$orgSlug/settings': typeof AppOrgSlugSettingsRoute
-  '/_app/admin/metrics': typeof AppAdminMetricsRoute
-  '/_app/$orgSlug/': typeof AppOrgSlugIndexRoute
-  '/_app/$orgSlug/$projectSlug/settings': typeof AppOrgSlugProjectSlugSettingsRoute
-  '/_app/$orgSlug/$projectSlug/': typeof AppOrgSlugProjectSlugIndexRoute
-  '/_app/$orgSlug/$projectSlug/dashboards/$dashboardId': typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
+	__root__: typeof rootRouteImport
+	"/_app": typeof AppRouteWithChildren
+	"/accept-invite": typeof AcceptInviteRoute
+	"/forgot-password": typeof ForgotPasswordRoute
+	"/login": typeof LoginRoute
+	"/reset-password": typeof ResetPasswordRoute
+	"/setup": typeof SetupRoute
+	"/verify-email": typeof VerifyEmailRoute
+	"/_app/$orgSlug": typeof AppOrgSlugRouteRouteWithChildren
+	"/_app/admin": typeof AppAdminRouteRouteWithChildren
+	"/_app/access-tokens": typeof AppAccessTokensRoute
+	"/_app/account": typeof AppAccountRoute
+	"/_app/": typeof AppIndexRoute
+	"/_app/$orgSlug/$projectSlug": typeof AppOrgSlugProjectSlugRouteRouteWithChildren
+	"/_app/$orgSlug/settings": typeof AppOrgSlugSettingsRoute
+	"/_app/admin/metrics": typeof AppAdminMetricsRoute
+	"/_app/$orgSlug/": typeof AppOrgSlugIndexRoute
+	"/_app/$orgSlug/$projectSlug/settings": typeof AppOrgSlugProjectSlugSettingsRoute
+	"/_app/$orgSlug/$projectSlug/": typeof AppOrgSlugProjectSlugIndexRoute
+	"/_app/$orgSlug/$projectSlug/dashboards/$dashboardId": typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
+	"/_app/$orgSlug/$projectSlug/metrics/$metric": typeof AppOrgSlugProjectSlugMetricsMetricRoute
+	"/_app/$orgSlug/$projectSlug/metrics/": typeof AppOrgSlugProjectSlugMetricsIndexRoute
 }
 export interface FileRouteTypes {
-  fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths:
-    | '/'
-    | '/accept-invite'
-    | '/forgot-password'
-    | '/login'
-    | '/reset-password'
-    | '/setup'
-    | '/verify-email'
-    | '/$orgSlug'
-    | '/admin'
-    | '/access-tokens'
-    | '/account'
-    | '/$orgSlug/$projectSlug'
-    | '/$orgSlug/settings'
-    | '/admin/metrics'
-    | '/$orgSlug/'
-    | '/$orgSlug/$projectSlug/settings'
-    | '/$orgSlug/$projectSlug/'
-    | '/$orgSlug/$projectSlug/dashboards/$dashboardId'
-  fileRoutesByTo: FileRoutesByTo
-  to:
-    | '/accept-invite'
-    | '/forgot-password'
-    | '/login'
-    | '/reset-password'
-    | '/setup'
-    | '/verify-email'
-    | '/admin'
-    | '/access-tokens'
-    | '/account'
-    | '/'
-    | '/$orgSlug/settings'
-    | '/admin/metrics'
-    | '/$orgSlug'
-    | '/$orgSlug/$projectSlug/settings'
-    | '/$orgSlug/$projectSlug'
-    | '/$orgSlug/$projectSlug/dashboards/$dashboardId'
-  id:
-    | '__root__'
-    | '/_app'
-    | '/accept-invite'
-    | '/forgot-password'
-    | '/login'
-    | '/reset-password'
-    | '/setup'
-    | '/verify-email'
-    | '/_app/$orgSlug'
-    | '/_app/admin'
-    | '/_app/access-tokens'
-    | '/_app/account'
-    | '/_app/'
-    | '/_app/$orgSlug/$projectSlug'
-    | '/_app/$orgSlug/settings'
-    | '/_app/admin/metrics'
-    | '/_app/$orgSlug/'
-    | '/_app/$orgSlug/$projectSlug/settings'
-    | '/_app/$orgSlug/$projectSlug/'
-    | '/_app/$orgSlug/$projectSlug/dashboards/$dashboardId'
-  fileRoutesById: FileRoutesById
+	fileRoutesByFullPath: FileRoutesByFullPath
+	fullPaths:
+		| "/"
+		| "/accept-invite"
+		| "/forgot-password"
+		| "/login"
+		| "/reset-password"
+		| "/setup"
+		| "/verify-email"
+		| "/$orgSlug"
+		| "/admin"
+		| "/access-tokens"
+		| "/account"
+		| "/$orgSlug/$projectSlug"
+		| "/$orgSlug/settings"
+		| "/admin/metrics"
+		| "/$orgSlug/"
+		| "/$orgSlug/$projectSlug/settings"
+		| "/$orgSlug/$projectSlug/"
+		| "/$orgSlug/$projectSlug/dashboards/$dashboardId"
+		| "/$orgSlug/$projectSlug/metrics/$metric"
+		| "/$orgSlug/$projectSlug/metrics/"
+	fileRoutesByTo: FileRoutesByTo
+	to:
+		| "/accept-invite"
+		| "/forgot-password"
+		| "/login"
+		| "/reset-password"
+		| "/setup"
+		| "/verify-email"
+		| "/admin"
+		| "/access-tokens"
+		| "/account"
+		| "/"
+		| "/$orgSlug/settings"
+		| "/admin/metrics"
+		| "/$orgSlug"
+		| "/$orgSlug/$projectSlug/settings"
+		| "/$orgSlug/$projectSlug"
+		| "/$orgSlug/$projectSlug/dashboards/$dashboardId"
+		| "/$orgSlug/$projectSlug/metrics/$metric"
+		| "/$orgSlug/$projectSlug/metrics"
+	id:
+		| "__root__"
+		| "/_app"
+		| "/accept-invite"
+		| "/forgot-password"
+		| "/login"
+		| "/reset-password"
+		| "/setup"
+		| "/verify-email"
+		| "/_app/$orgSlug"
+		| "/_app/admin"
+		| "/_app/access-tokens"
+		| "/_app/account"
+		| "/_app/"
+		| "/_app/$orgSlug/$projectSlug"
+		| "/_app/$orgSlug/settings"
+		| "/_app/admin/metrics"
+		| "/_app/$orgSlug/"
+		| "/_app/$orgSlug/$projectSlug/settings"
+		| "/_app/$orgSlug/$projectSlug/"
+		| "/_app/$orgSlug/$projectSlug/dashboards/$dashboardId"
+		| "/_app/$orgSlug/$projectSlug/metrics/$metric"
+		| "/_app/$orgSlug/$projectSlug/metrics/"
+	fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  AppRoute: typeof AppRouteWithChildren
-  AcceptInviteRoute: typeof AcceptInviteRoute
-  ForgotPasswordRoute: typeof ForgotPasswordRoute
-  LoginRoute: typeof LoginRoute
-  ResetPasswordRoute: typeof ResetPasswordRoute
-  SetupRoute: typeof SetupRoute
-  VerifyEmailRoute: typeof VerifyEmailRoute
+	AppRoute: typeof AppRouteWithChildren
+	AcceptInviteRoute: typeof AcceptInviteRoute
+	ForgotPasswordRoute: typeof ForgotPasswordRoute
+	LoginRoute: typeof LoginRoute
+	ResetPasswordRoute: typeof ResetPasswordRoute
+	SetupRoute: typeof SetupRoute
+	VerifyEmailRoute: typeof VerifyEmailRoute
 }
 
-declare module '@tanstack/react-router' {
-  interface FileRoutesByPath {
-    '/_app': {
-      id: '/_app'
-      path: ''
-      fullPath: '/'
-      preLoaderRoute: typeof AppRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/accept-invite': {
-      id: '/accept-invite'
-      path: '/accept-invite'
-      fullPath: '/accept-invite'
-      preLoaderRoute: typeof AcceptInviteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/forgot-password': {
-      id: '/forgot-password'
-      path: '/forgot-password'
-      fullPath: '/forgot-password'
-      preLoaderRoute: typeof ForgotPasswordRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/login': {
-      id: '/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof LoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/reset-password': {
-      id: '/reset-password'
-      path: '/reset-password'
-      fullPath: '/reset-password'
-      preLoaderRoute: typeof ResetPasswordRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/setup': {
-      id: '/setup'
-      path: '/setup'
-      fullPath: '/setup'
-      preLoaderRoute: typeof SetupRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/verify-email': {
-      id: '/verify-email'
-      path: '/verify-email'
-      fullPath: '/verify-email'
-      preLoaderRoute: typeof VerifyEmailRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_app/': {
-      id: '/_app/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof AppIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/$orgSlug': {
-      id: '/_app/$orgSlug'
-      path: '/$orgSlug'
-      fullPath: '/$orgSlug'
-      preLoaderRoute: typeof AppOrgSlugRouteRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/access-tokens': {
-      id: '/_app/access-tokens'
-      path: '/access-tokens'
-      fullPath: '/access-tokens'
-      preLoaderRoute: typeof AppAccessTokensRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/account': {
-      id: '/_app/account'
-      path: '/account'
-      fullPath: '/account'
-      preLoaderRoute: typeof AppAccountRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/admin': {
-      id: '/_app/admin'
-      path: '/admin'
-      fullPath: '/admin'
-      preLoaderRoute: typeof AppAdminRouteRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/$orgSlug/': {
-      id: '/_app/$orgSlug/'
-      path: '/'
-      fullPath: '/$orgSlug/'
-      preLoaderRoute: typeof AppOrgSlugIndexRouteImport
-      parentRoute: typeof AppOrgSlugRouteRoute
-    }
-    '/_app/$orgSlug/$projectSlug': {
-      id: '/_app/$orgSlug/$projectSlug'
-      path: '/$projectSlug'
-      fullPath: '/$orgSlug/$projectSlug'
-      preLoaderRoute: typeof AppOrgSlugProjectSlugRouteRouteImport
-      parentRoute: typeof AppOrgSlugRouteRoute
-    }
-    '/_app/$orgSlug/settings': {
-      id: '/_app/$orgSlug/settings'
-      path: '/settings'
-      fullPath: '/$orgSlug/settings'
-      preLoaderRoute: typeof AppOrgSlugSettingsRouteImport
-      parentRoute: typeof AppOrgSlugRouteRoute
-    }
-    '/_app/admin/metrics': {
-      id: '/_app/admin/metrics'
-      path: '/metrics'
-      fullPath: '/admin/metrics'
-      preLoaderRoute: typeof AppAdminMetricsRouteImport
-      parentRoute: typeof AppAdminRouteRoute
-    }
-    '/_app/$orgSlug/$projectSlug/': {
-      id: '/_app/$orgSlug/$projectSlug/'
-      path: '/'
-      fullPath: '/$orgSlug/$projectSlug/'
-      preLoaderRoute: typeof AppOrgSlugProjectSlugIndexRouteImport
-      parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
-    }
-    '/_app/$orgSlug/$projectSlug/settings': {
-      id: '/_app/$orgSlug/$projectSlug/settings'
-      path: '/settings'
-      fullPath: '/$orgSlug/$projectSlug/settings'
-      preLoaderRoute: typeof AppOrgSlugProjectSlugSettingsRouteImport
-      parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
-    }
-    '/_app/$orgSlug/$projectSlug/dashboards/$dashboardId': {
-      id: '/_app/$orgSlug/$projectSlug/dashboards/$dashboardId'
-      path: '/dashboards/$dashboardId'
-      fullPath: '/$orgSlug/$projectSlug/dashboards/$dashboardId'
-      preLoaderRoute: typeof AppOrgSlugProjectSlugDashboardsDashboardIdRouteImport
-      parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
-    }
-  }
+declare module "@tanstack/react-router" {
+	interface FileRoutesByPath {
+		"/_app": {
+			id: "/_app"
+			path: ""
+			fullPath: "/"
+			preLoaderRoute: typeof AppRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		"/accept-invite": {
+			id: "/accept-invite"
+			path: "/accept-invite"
+			fullPath: "/accept-invite"
+			preLoaderRoute: typeof AcceptInviteRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		"/forgot-password": {
+			id: "/forgot-password"
+			path: "/forgot-password"
+			fullPath: "/forgot-password"
+			preLoaderRoute: typeof ForgotPasswordRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		"/login": {
+			id: "/login"
+			path: "/login"
+			fullPath: "/login"
+			preLoaderRoute: typeof LoginRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		"/reset-password": {
+			id: "/reset-password"
+			path: "/reset-password"
+			fullPath: "/reset-password"
+			preLoaderRoute: typeof ResetPasswordRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		"/setup": {
+			id: "/setup"
+			path: "/setup"
+			fullPath: "/setup"
+			preLoaderRoute: typeof SetupRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		"/verify-email": {
+			id: "/verify-email"
+			path: "/verify-email"
+			fullPath: "/verify-email"
+			preLoaderRoute: typeof VerifyEmailRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		"/_app/": {
+			id: "/_app/"
+			path: "/"
+			fullPath: "/"
+			preLoaderRoute: typeof AppIndexRouteImport
+			parentRoute: typeof AppRoute
+		}
+		"/_app/$orgSlug": {
+			id: "/_app/$orgSlug"
+			path: "/$orgSlug"
+			fullPath: "/$orgSlug"
+			preLoaderRoute: typeof AppOrgSlugRouteRouteImport
+			parentRoute: typeof AppRoute
+		}
+		"/_app/access-tokens": {
+			id: "/_app/access-tokens"
+			path: "/access-tokens"
+			fullPath: "/access-tokens"
+			preLoaderRoute: typeof AppAccessTokensRouteImport
+			parentRoute: typeof AppRoute
+		}
+		"/_app/account": {
+			id: "/_app/account"
+			path: "/account"
+			fullPath: "/account"
+			preLoaderRoute: typeof AppAccountRouteImport
+			parentRoute: typeof AppRoute
+		}
+		"/_app/admin": {
+			id: "/_app/admin"
+			path: "/admin"
+			fullPath: "/admin"
+			preLoaderRoute: typeof AppAdminRouteRouteImport
+			parentRoute: typeof AppRoute
+		}
+		"/_app/$orgSlug/": {
+			id: "/_app/$orgSlug/"
+			path: "/"
+			fullPath: "/$orgSlug/"
+			preLoaderRoute: typeof AppOrgSlugIndexRouteImport
+			parentRoute: typeof AppOrgSlugRouteRoute
+		}
+		"/_app/$orgSlug/$projectSlug": {
+			id: "/_app/$orgSlug/$projectSlug"
+			path: "/$projectSlug"
+			fullPath: "/$orgSlug/$projectSlug"
+			preLoaderRoute: typeof AppOrgSlugProjectSlugRouteRouteImport
+			parentRoute: typeof AppOrgSlugRouteRoute
+		}
+		"/_app/$orgSlug/settings": {
+			id: "/_app/$orgSlug/settings"
+			path: "/settings"
+			fullPath: "/$orgSlug/settings"
+			preLoaderRoute: typeof AppOrgSlugSettingsRouteImport
+			parentRoute: typeof AppOrgSlugRouteRoute
+		}
+		"/_app/admin/metrics": {
+			id: "/_app/admin/metrics"
+			path: "/metrics"
+			fullPath: "/admin/metrics"
+			preLoaderRoute: typeof AppAdminMetricsRouteImport
+			parentRoute: typeof AppAdminRouteRoute
+		}
+		"/_app/$orgSlug/$projectSlug/": {
+			id: "/_app/$orgSlug/$projectSlug/"
+			path: "/"
+			fullPath: "/$orgSlug/$projectSlug/"
+			preLoaderRoute: typeof AppOrgSlugProjectSlugIndexRouteImport
+			parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
+		}
+		"/_app/$orgSlug/$projectSlug/settings": {
+			id: "/_app/$orgSlug/$projectSlug/settings"
+			path: "/settings"
+			fullPath: "/$orgSlug/$projectSlug/settings"
+			preLoaderRoute: typeof AppOrgSlugProjectSlugSettingsRouteImport
+			parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
+		}
+		"/_app/$orgSlug/$projectSlug/dashboards/$dashboardId": {
+			id: "/_app/$orgSlug/$projectSlug/dashboards/$dashboardId"
+			path: "/dashboards/$dashboardId"
+			fullPath: "/$orgSlug/$projectSlug/dashboards/$dashboardId"
+			preLoaderRoute: typeof AppOrgSlugProjectSlugDashboardsDashboardIdRouteImport
+			parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
+		}
+		"/_app/$orgSlug/$projectSlug/metrics/": {
+			id: "/_app/$orgSlug/$projectSlug/metrics/"
+			path: "/metrics"
+			fullPath: "/$orgSlug/$projectSlug/metrics/"
+			preLoaderRoute: typeof AppOrgSlugProjectSlugMetricsIndexRouteImport
+			parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
+		}
+		"/_app/$orgSlug/$projectSlug/metrics/$metric": {
+			id: "/_app/$orgSlug/$projectSlug/metrics/$metric"
+			path: "/metrics/$metric"
+			fullPath: "/$orgSlug/$projectSlug/metrics/$metric"
+			preLoaderRoute: typeof AppOrgSlugProjectSlugMetricsMetricRouteImport
+			parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
+		}
+	}
 }
 
 interface AppOrgSlugProjectSlugRouteRouteChildren {
-  AppOrgSlugProjectSlugSettingsRoute: typeof AppOrgSlugProjectSlugSettingsRoute
-  AppOrgSlugProjectSlugIndexRoute: typeof AppOrgSlugProjectSlugIndexRoute
-  AppOrgSlugProjectSlugDashboardsDashboardIdRoute: typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
+	AppOrgSlugProjectSlugSettingsRoute: typeof AppOrgSlugProjectSlugSettingsRoute
+	AppOrgSlugProjectSlugIndexRoute: typeof AppOrgSlugProjectSlugIndexRoute
+	AppOrgSlugProjectSlugDashboardsDashboardIdRoute: typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
+	AppOrgSlugProjectSlugMetricsMetricRoute: typeof AppOrgSlugProjectSlugMetricsMetricRoute
+	AppOrgSlugProjectSlugMetricsIndexRoute: typeof AppOrgSlugProjectSlugMetricsIndexRoute
 }
 
 const AppOrgSlugProjectSlugRouteRouteChildren: AppOrgSlugProjectSlugRouteRouteChildren =
-  {
-    AppOrgSlugProjectSlugSettingsRoute: AppOrgSlugProjectSlugSettingsRoute,
-    AppOrgSlugProjectSlugIndexRoute: AppOrgSlugProjectSlugIndexRoute,
-    AppOrgSlugProjectSlugDashboardsDashboardIdRoute:
-      AppOrgSlugProjectSlugDashboardsDashboardIdRoute,
-  }
+	{
+		AppOrgSlugProjectSlugSettingsRoute: AppOrgSlugProjectSlugSettingsRoute,
+		AppOrgSlugProjectSlugIndexRoute: AppOrgSlugProjectSlugIndexRoute,
+		AppOrgSlugProjectSlugDashboardsDashboardIdRoute:
+			AppOrgSlugProjectSlugDashboardsDashboardIdRoute,
+		AppOrgSlugProjectSlugMetricsMetricRoute:
+			AppOrgSlugProjectSlugMetricsMetricRoute,
+		AppOrgSlugProjectSlugMetricsIndexRoute:
+			AppOrgSlugProjectSlugMetricsIndexRoute,
+	}
 
 const AppOrgSlugProjectSlugRouteRouteWithChildren =
-  AppOrgSlugProjectSlugRouteRoute._addFileChildren(
-    AppOrgSlugProjectSlugRouteRouteChildren,
-  )
+	AppOrgSlugProjectSlugRouteRoute._addFileChildren(
+		AppOrgSlugProjectSlugRouteRouteChildren
+	)
 
 interface AppOrgSlugRouteRouteChildren {
-  AppOrgSlugProjectSlugRouteRoute: typeof AppOrgSlugProjectSlugRouteRouteWithChildren
-  AppOrgSlugSettingsRoute: typeof AppOrgSlugSettingsRoute
-  AppOrgSlugIndexRoute: typeof AppOrgSlugIndexRoute
+	AppOrgSlugProjectSlugRouteRoute: typeof AppOrgSlugProjectSlugRouteRouteWithChildren
+	AppOrgSlugSettingsRoute: typeof AppOrgSlugSettingsRoute
+	AppOrgSlugIndexRoute: typeof AppOrgSlugIndexRoute
 }
 
 const AppOrgSlugRouteRouteChildren: AppOrgSlugRouteRouteChildren = {
-  AppOrgSlugProjectSlugRouteRoute: AppOrgSlugProjectSlugRouteRouteWithChildren,
-  AppOrgSlugSettingsRoute: AppOrgSlugSettingsRoute,
-  AppOrgSlugIndexRoute: AppOrgSlugIndexRoute,
+	AppOrgSlugProjectSlugRouteRoute: AppOrgSlugProjectSlugRouteRouteWithChildren,
+	AppOrgSlugSettingsRoute: AppOrgSlugSettingsRoute,
+	AppOrgSlugIndexRoute: AppOrgSlugIndexRoute,
 }
 
 const AppOrgSlugRouteRouteWithChildren = AppOrgSlugRouteRoute._addFileChildren(
-  AppOrgSlugRouteRouteChildren,
+	AppOrgSlugRouteRouteChildren
 )
 
 interface AppAdminRouteRouteChildren {
-  AppAdminMetricsRoute: typeof AppAdminMetricsRoute
+	AppAdminMetricsRoute: typeof AppAdminMetricsRoute
 }
 
 const AppAdminRouteRouteChildren: AppAdminRouteRouteChildren = {
-  AppAdminMetricsRoute: AppAdminMetricsRoute,
+	AppAdminMetricsRoute: AppAdminMetricsRoute,
 }
 
 const AppAdminRouteRouteWithChildren = AppAdminRouteRoute._addFileChildren(
-  AppAdminRouteRouteChildren,
+	AppAdminRouteRouteChildren
 )
 
 interface AppRouteChildren {
-  AppOrgSlugRouteRoute: typeof AppOrgSlugRouteRouteWithChildren
-  AppAdminRouteRoute: typeof AppAdminRouteRouteWithChildren
-  AppAccessTokensRoute: typeof AppAccessTokensRoute
-  AppAccountRoute: typeof AppAccountRoute
-  AppIndexRoute: typeof AppIndexRoute
+	AppOrgSlugRouteRoute: typeof AppOrgSlugRouteRouteWithChildren
+	AppAdminRouteRoute: typeof AppAdminRouteRouteWithChildren
+	AppAccessTokensRoute: typeof AppAccessTokensRoute
+	AppAccountRoute: typeof AppAccountRoute
+	AppIndexRoute: typeof AppIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
-  AppOrgSlugRouteRoute: AppOrgSlugRouteRouteWithChildren,
-  AppAdminRouteRoute: AppAdminRouteRouteWithChildren,
-  AppAccessTokensRoute: AppAccessTokensRoute,
-  AppAccountRoute: AppAccountRoute,
-  AppIndexRoute: AppIndexRoute,
+	AppOrgSlugRouteRoute: AppOrgSlugRouteRouteWithChildren,
+	AppAdminRouteRoute: AppAdminRouteRouteWithChildren,
+	AppAccessTokensRoute: AppAccessTokensRoute,
+	AppAccountRoute: AppAccountRoute,
+	AppIndexRoute: AppIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
-  AppRoute: AppRouteWithChildren,
-  AcceptInviteRoute: AcceptInviteRoute,
-  ForgotPasswordRoute: ForgotPasswordRoute,
-  LoginRoute: LoginRoute,
-  ResetPasswordRoute: ResetPasswordRoute,
-  SetupRoute: SetupRoute,
-  VerifyEmailRoute: VerifyEmailRoute,
+	AppRoute: AppRouteWithChildren,
+	AcceptInviteRoute: AcceptInviteRoute,
+	ForgotPasswordRoute: ForgotPasswordRoute,
+	LoginRoute: LoginRoute,
+	ResetPasswordRoute: ResetPasswordRoute,
+	SetupRoute: SetupRoute,
+	VerifyEmailRoute: VerifyEmailRoute,
 }
 export const routeTree = rootRouteImport
-  ._addFileChildren(rootRouteChildren)
-  ._addFileTypes<FileRouteTypes>()
+	._addFileChildren(rootRouteChildren)
+	._addFileTypes<FileRouteTypes>()
 
-import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-  }
+import type { getRouter } from "./router.tsx"
+import type { createStart } from "@tanstack/react-start"
+declare module "@tanstack/react-start" {
+	interface Register {
+		ssr: true
+		router: Awaited<ReturnType<typeof getRouter>>
+	}
 }
