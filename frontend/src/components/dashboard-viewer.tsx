@@ -66,7 +66,6 @@ import {
 	type DashboardDefinition,
 	type DashboardPanel as PanelDefinition,
 	isRow,
-	maxPanels,
 	type PanelType,
 	refreshIntervalMs,
 	refreshOptions,
@@ -340,10 +339,6 @@ function Controls({
 
 	const addPanel = async (type: PanelType) => {
 		setAddOpen(false)
-		if (draft.panels.length >= maxPanels) {
-			toast.error(`A dashboard can have at most ${maxPanels} panels.`)
-			return
-		}
 		const names = await queryClient
 			.fetchQuery(eventNamesQuery(projectId))
 			.catch(() => [])
@@ -351,10 +346,6 @@ function Controls({
 	}
 
 	const addRow = () => {
-		if (draft.panels.length >= maxPanels) {
-			toast.error(`A dashboard can have at most ${maxPanels} panels.`)
-			return
-		}
 		draft.addRow()
 	}
 

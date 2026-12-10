@@ -136,7 +136,6 @@ export type PanelType = DataPanel["type"]
 export const gridColumns = 24
 export const gridRowHeight = 32
 export const gridGap = 16
-export const maxPanels = 50
 
 export const panelTypeLabels: Record<PanelType, string> = {
 	timeseries: "Time series",

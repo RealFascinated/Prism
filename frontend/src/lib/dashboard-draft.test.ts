@@ -338,13 +338,6 @@ describe("draftReducer", () => {
 			expect(isDraftDirty(next)).toBe(true)
 		})
 
-		test("does not add a row past the panel limit", () => {
-			const full = createDraft(
-				content(Array.from({ length: 50 }, (_, i) => panel(`p${i}`, i * 8)))
-			)
-			expect(draftReducer(full, { type: "addRow", id: "row1" })).toBe(full)
-		})
-
 		test("renames a row and ignores data panels", () => {
 			const next = draftReducer(withRows(), {
 				type: "renameRow",

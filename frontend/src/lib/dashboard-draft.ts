@@ -7,7 +7,6 @@ import {
 	type DataPanel,
 	gridColumns,
 	isRow,
-	maxPanels,
 	newPanel,
 	newPanelId,
 	newRowId,
@@ -161,9 +160,6 @@ export function draftReducer(
 				panels: state.panels.filter((panel) => panel.id !== action.id),
 			}
 		case "addRow": {
-			if (state.panels.length >= maxPanels) {
-				return state
-			}
 			const row: DashboardPanel = {
 				id: action.id,
 				title: "New row",
