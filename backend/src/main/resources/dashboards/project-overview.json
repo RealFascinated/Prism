@@ -4,6 +4,7 @@
 		"from": "now-30d",
 		"to": "now"
 	},
+	"refresh": "30s",
 	"panels": [
 		{
 			"id": "totals",
