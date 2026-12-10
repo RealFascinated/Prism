@@ -78,7 +78,7 @@ class InternalProjectEndpointTests extends IntegrationTestBase {
 
 		Reply project = user.client().get("/api/v1/projects/" + projectId);
 		assertThat(project.status()).isEqualTo(404);
-		assertThat(project.body().get("code").asText()).isEqualTo("project_not_found");
+		assertThat(project.body().get("code").asString()).isEqualTo("project_not_found");
 		assertThat(user.client().get(dashboardsPath()).status()).isEqualTo(404);
 		assertThat(user.client().get("/api/v1/projects/" + projectId + "/overview-dashboard").status()).isEqualTo(404);
 		String orgId = jdbcTemplate.queryForObject("SELECT id FROM orgs WHERE system", String.class);
@@ -92,14 +92,14 @@ class InternalProjectEndpointTests extends IntegrationTestBase {
 	void theReservedSlugCannotBeTakenByAnOrdinaryOrg() throws Exception {
 		Reply reply = user.client().post("/api/v1/orgs", "{\"name\":\"Mine\",\"slug\":\"" + InternalProjects.ORG_SLUG + "\"}");
 		assertThat(reply.status()).isEqualTo(409);
-		assertThat(reply.body().get("code").asText()).isEqualTo("slug_taken");
+		assertThat(reply.body().get("code").asString()).isEqualTo("slug_taken");
 	}
 
 	@Test
 	void adminsCanReadTheProjectButNotChangeIt() throws Exception {
 		Reply project = admin.client().get("/api/v1/projects/" + projectId);
 		assertThat(project.status()).isEqualTo(200);
-		assertThat(project.body().get("role").asText()).isEqualTo("VIEWER");
+		assertThat(project.body().get("role").asString()).isEqualTo("VIEWER");
 		assertThat(admin.client().get(dashboardsPath()).status()).isEqualTo(200);
 		assertThat(admin.client().get("/api/v1/projects/" + projectId + "/overview-dashboard").status()).isEqualTo(200);
 		assertThat(admin.client().post(dashboardsPath(), "{\"name\":\"Mine\",\"definition\":{}}").status())
@@ -119,8 +119,8 @@ class InternalProjectEndpointTests extends IntegrationTestBase {
 
 		Reply reply = admin.client().get("/api/v1/admin/metrics");
 		assertThat(reply.status()).isEqualTo(200);
-		assertThat(reply.body().get("projectId").asText()).isEqualTo(projectId.toString());
-		assertThat(reply.body().get("projectSlug").asText()).isEqualTo(InternalProjects.PROJECT_SLUG);
+		assertThat(reply.body().get("projectId").asString()).isEqualTo(projectId.toString());
+		assertThat(reply.body().get("projectSlug").asString()).isEqualTo(InternalProjects.PROJECT_SLUG);
 		assertThat(reply.body().get("definition").get("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
 		assertThat(reply.body().get("definition").get("panels").size()).isGreaterThan(20);
 		assertThat(count("SELECT count(*) FROM dashboards WHERE project_id = '" + projectId + "'")).isZero();

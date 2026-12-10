@@ -62,6 +62,10 @@ tasks.bootRun {
 	systemProperty("spring.profiles.active", System.getenv("SPRING_PROFILES_ACTIVE") ?: "dev")
 }
 
+tasks.withType<JavaCompile>().configureEach {
+	options.compilerArgs.addAll(listOf("-Xlint:all,-processing", "-Werror"))
+}
+
 tasks.withType<Test> {
 	useJUnitPlatform()
 }

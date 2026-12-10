@@ -75,7 +75,7 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 	private static void assertProblem(Reply reply, int status, String code) {
 		assertThat(reply.status()).isEqualTo(status);
 		assertThat(reply.contentType()).startsWith("application/problem+json");
-		assertThat(reply.body().get("code").asText()).isEqualTo(code);
+		assertThat(reply.body().get("code").asString()).isEqualTo(code);
 	}
 
 	@Test

@@ -43,7 +43,7 @@ class ApiKeyEndpointTests extends IntegrationTestBase {
 		owner = accounts.signUp();
 		orgId = accounts.createOrg(owner);
 		Reply project = owner.client().post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Web\",\"slug\":\"web\"}");
-		projectId = UUID.fromString(project.body().get("id").asText());
+		projectId = UUID.fromString(project.body().get("id").asString());
 	}
 
 	private String keysPath() {
@@ -63,7 +63,7 @@ class ApiKeyEndpointTests extends IntegrationTestBase {
 	void secretKeyIsReturnedOnceStoredHashedAndUsableForIngest() throws Exception {
 		Reply created = owner.client().post(keysPath(), "{\"name\":\"  Backend  \",\"kind\":\"SECRET\"}");
 		assertThat(created.status()).isEqualTo(201);
-		String key = created.body().get("key").asText();
+		String key = created.body().get("key").asString();
 		assertThat(key).startsWith("prism_sk_").hasSizeGreaterThan(40);
 		JsonKey details = new JsonKey(created.body().get("apiKey"));
 		assertThat(details.name()).isEqualTo("Backend");
@@ -81,7 +81,7 @@ class ApiKeyEndpointTests extends IntegrationTestBase {
 		assertThat(list.body()).hasSize(1);
 		assertThat(list.body().toString()).doesNotContain(key);
 		assertThat(list.body().get(0).has("key")).isFalse();
-		assertThat(list.body().get(0).get("kind").asText()).isEqualTo("SECRET");
+		assertThat(list.body().get(0).get("kind").asString()).isEqualTo("SECRET");
 		assertThat(list.body().get(0).get("revokedAt").isNull()).isTrue();
 		assertThat(list.body().get(0).get("lastUsedAt").isNull()).isTrue();
 
@@ -92,8 +92,8 @@ class ApiKeyEndpointTests extends IntegrationTestBase {
 	@Test
 	void revokedKeyIsRejectedByIngestAndShownAsRevoked() throws Exception {
 		Reply created = owner.client().post(keysPath(), "{\"name\":\"k\",\"kind\":\"SECRET\"}");
-		String key = created.body().get("key").asText();
-		String keyId = created.body().get("apiKey").get("id").asText();
+		String key = created.body().get("key").asString();
+		String keyId = created.body().get("apiKey").get("id").asString();
 		assertThat(ingestStatus(key)).isEqualTo(200);
 
 		assertThat(owner.client().delete(keysPath() + "/" + keyId).status()).isEqualTo(204);
@@ -103,7 +103,7 @@ class ApiKeyEndpointTests extends IntegrationTestBase {
 
 		Reply unknown = owner.client().delete(keysPath() + "/" + UUID.randomUUID());
 		assertThat(unknown.status()).isEqualTo(404);
-		assertThat(unknown.body().get("code").asText()).isEqualTo("api_key_not_found");
+		assertThat(unknown.body().get("code").asString()).isEqualTo("api_key_not_found");
 	}
 
 	@Test
@@ -111,7 +111,7 @@ class ApiKeyEndpointTests extends IntegrationTestBase {
 		Reply publicKey = owner.client().post(keysPath(),
 			"{\"name\":\"site\",\"kind\":\"PUBLIC\",\"allowedOrigins\":[\"https://example.com\",\"https://example.com\",\"http://localhost:3000\"]}");
 		assertThat(publicKey.status()).isEqualTo(201);
-		assertThat(publicKey.body().get("key").asText()).startsWith("prism_pk_");
+		assertThat(publicKey.body().get("key").asString()).startsWith("prism_pk_");
 		assertThat(publicKey.body().get("apiKey").get("allowedOrigins")).hasSize(2);
 
 		for (String body : new String[] {"{\"name\":\"s\",\"kind\":\"PUBLIC\"}",
@@ -119,7 +119,7 @@ class ApiKeyEndpointTests extends IntegrationTestBase {
 			"{\"name\":\"s\",\"kind\":\"SECRET\",\"allowedOrigins\":[\"https://example.com\"]}"}) {
 			Reply reply = owner.client().post(keysPath(), body);
 			assertThat(reply.status()).as(body).isEqualTo(400);
-			assertThat(reply.body().get("code").asText()).isEqualTo("invalid_origins");
+			assertThat(reply.body().get("code").asString()).isEqualTo("invalid_origins");
 		}
 		for (String body : new String[] {"{\"name\":\"\",\"kind\":\"SECRET\"}", "{\"name\":\"s\"}",
 			"{\"name\":\"s\",\"kind\":\"OTHER\"}",
@@ -138,24 +138,24 @@ class ApiKeyEndpointTests extends IntegrationTestBase {
 		jdbcTemplate.update("INSERT INTO project_members (project_id, org_id, user_id, role) VALUES (?, ?, ?, 'EDITOR')",
 			projectId, orgId, editor.id());
 		String keyId = owner.client().post(keysPath(), "{\"name\":\"k\",\"kind\":\"SECRET\"}").body().get("apiKey")
-			.get("id").asText();
+			.get("id").asString();
 
 		for (Reply reply : new Reply[] {editor.client().get(keysPath()),
 			editor.client().post(keysPath(), "{\"name\":\"k\",\"kind\":\"SECRET\"}"),
 			editor.client().delete(keysPath() + "/" + keyId)}) {
 			assertThat(reply.status()).isEqualTo(403);
-			assertThat(reply.body().get("code").asText()).isEqualTo("forbidden");
+			assertThat(reply.body().get("code").asString()).isEqualTo("forbidden");
 		}
 		for (Reply reply : new Reply[] {outsider.client().get(keysPath()),
 			outsider.client().delete(keysPath() + "/" + keyId)}) {
 			assertThat(reply.status()).isEqualTo(404);
-			assertThat(reply.body().get("code").asText()).isEqualTo("project_not_found");
+			assertThat(reply.body().get("code").asString()).isEqualTo("project_not_found");
 		}
 	}
 
 	@Test
 	void archivedProjectBlocksKeyChangesAndIngest() throws Exception {
-		String key = owner.client().post(keysPath(), "{\"name\":\"k\",\"kind\":\"SECRET\"}").body().get("key").asText();
+		String key = owner.client().post(keysPath(), "{\"name\":\"k\",\"kind\":\"SECRET\"}").body().get("key").asString();
 		owner.client().post("/api/v1/projects/" + projectId + "/archive", null);
 		assertThat(ingestStatus(key)).isEqualTo(403);
 		owner.client().post("/api/v1/projects/" + projectId + "/unarchive", null);
@@ -180,15 +180,15 @@ class ApiKeyEndpointTests extends IntegrationTestBase {
 	private record JsonKey(tools.jackson.databind.JsonNode node) {
 
 		String id() {
-			return node.get("id").asText();
+			return node.get("id").asString();
 		}
 
 		String name() {
-			return node.get("name").asText();
+			return node.get("name").asString();
 		}
 
 		String prefix() {
-			return node.get("keyPrefix").asText();
+			return node.get("keyPrefix").asString();
 		}
 	}
 }

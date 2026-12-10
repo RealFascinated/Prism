@@ -5,6 +5,8 @@ package cc.fascinated.prism.analytics.ingest.validation;
  */
 final class EventRejection extends RuntimeException {
 
+	private static final long serialVersionUID = 1L;
+
 	private final RejectionCode code;
 
 	EventRejection(RejectionCode code, String message) {

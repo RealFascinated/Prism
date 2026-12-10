@@ -49,7 +49,7 @@ class DashboardRevisionEndpointTests extends IntegrationTestBase {
 		accounts.addOrgMember(orgId, editor, "MEMBER");
 		accounts.addOrgMember(orgId, viewer, "MEMBER");
 		Reply project = owner.client().post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Web\",\"slug\":\"web\"}");
-		projectId = UUID.fromString(project.body().get("id").asText());
+		projectId = UUID.fromString(project.body().get("id").asString());
 		addProjectMember(editor, "EDITOR");
 		addProjectMember(viewer, "VIEWER");
 		path = "/api/v1/projects/" + projectId + "/dashboards";
@@ -75,7 +75,7 @@ class DashboardRevisionEndpointTests extends IntegrationTestBase {
 	private String create(Account actor, String name) throws Exception {
 		Reply reply = actor.client().post(path, body(name, DEFINITION));
 		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(201);
-		return reply.body().get("id").asText();
+		return reply.body().get("id").asString();
 	}
 
 	private int save(Account actor, String id, String name, String definition, int version) throws Exception {
@@ -86,7 +86,7 @@ class DashboardRevisionEndpointTests extends IntegrationTestBase {
 
 	private static void assertProblem(Reply reply, int status, String code) {
 		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(status);
-		assertThat(reply.body().get("code").asText()).isEqualTo(code);
+		assertThat(reply.body().get("code").asString()).isEqualTo(code);
 	}
 
 	@Test
@@ -96,8 +96,8 @@ class DashboardRevisionEndpointTests extends IntegrationTestBase {
 		assertThat(first.status()).isEqualTo(200);
 		assertThat(first.body().get("revisions")).hasSize(1);
 		assertThat(first.body().get("revisions").get(0).get("number").asInt()).isEqualTo(1);
-		assertThat(first.body().get("revisions").get(0).get("authorId").asText()).isEqualTo(editor.id().toString());
-		assertThat(first.body().get("revisions").get(0).get("authorEmail").asText()).contains("@");
+		assertThat(first.body().get("revisions").get(0).get("authorId").asString()).isEqualTo(editor.id().toString());
+		assertThat(first.body().get("revisions").get(0).get("authorEmail").asString()).contains("@");
 		assertThat(first.body().get("revisions").get(0).has("definition")).isFalse();
 		assertThat(first.body().get("nextCursor").isNull()).isTrue();
 
@@ -109,8 +109,8 @@ class DashboardRevisionEndpointTests extends IntegrationTestBase {
 		Reply list = viewer.client().get(path + "/" + id + "/revisions");
 		assertThat(list.body().get("revisions")).hasSize(3);
 		assertThat(list.body().get("revisions").get(0).get("number").asInt()).isEqualTo(3);
-		assertThat(list.body().get("revisions").get(0).get("name").asText()).isEqualTo("Renamed");
-		assertThat(list.body().get("revisions").get(0).get("authorId").asText()).isEqualTo(owner.id().toString());
+		assertThat(list.body().get("revisions").get(0).get("name").asString()).isEqualTo("Renamed");
+		assertThat(list.body().get("revisions").get(0).get("authorId").asString()).isEqualTo(owner.id().toString());
 		assertThat(list.body().get("revisions").get(2).get("number").asInt()).isEqualTo(1);
 		assertThat(list.body().get("revisions").get(0).get("restoredFrom").isNull()).isTrue();
 	}
@@ -125,11 +125,11 @@ class DashboardRevisionEndpointTests extends IntegrationTestBase {
 		Reply firstPage = viewer.client().get(path + "/" + id + "/revisions?limit=2");
 		assertThat(firstPage.body().get("revisions")).hasSize(2);
 		assertThat(firstPage.body().get("revisions").get(0).get("number").asInt()).isEqualTo(5);
-		String cursor = firstPage.body().get("nextCursor").asText();
+		String cursor = firstPage.body().get("nextCursor").asString();
 		Reply secondPage = viewer.client().get(path + "/" + id + "/revisions?limit=2&cursor=" + cursor);
 		assertThat(secondPage.body().get("revisions").get(0).get("number").asInt()).isEqualTo(3);
 		Reply lastPage = viewer.client().get(path + "/" + id + "/revisions?limit=2&cursor="
-			+ secondPage.body().get("nextCursor").asText());
+			+ secondPage.body().get("nextCursor").asString());
 		assertThat(lastPage.body().get("revisions")).hasSize(1);
 		assertThat(lastPage.body().get("nextCursor").isNull()).isTrue();
 
@@ -145,8 +145,8 @@ class DashboardRevisionEndpointTests extends IntegrationTestBase {
 		Reply revision = viewer.client().get(path + "/" + id + "/revisions/1");
 		assertThat(revision.status()).isEqualTo(200);
 		assertThat(revision.body().get("number").asInt()).isEqualTo(1);
-		assertThat(revision.body().get("name").asText()).isEqualTo("Overview");
-		assertThat(revision.body().get("definition").get("panels").get(0).get("id").asText()).isEqualTo("p1");
+		assertThat(revision.body().get("name").asString()).isEqualTo("Overview");
+		assertThat(revision.body().get("definition").get("panels").get(0).get("id").asString()).isEqualTo("p1");
 		assertProblem(viewer.client().get(path + "/" + id + "/revisions/9"), 404, "revision_not_found");
 		assertProblem(viewer.client().get(path + "/" + UUID.randomUUID() + "/revisions"), 404, "dashboard_not_found");
 	}
@@ -159,16 +159,16 @@ class DashboardRevisionEndpointTests extends IntegrationTestBase {
 
 		Reply restored = owner.client().post(path + "/" + id + "/revisions/1/restore", "");
 		assertThat(restored.status()).as(String.valueOf(restored.body())).isEqualTo(200);
-		assertThat(restored.body().get("name").asText()).isEqualTo("Overview");
-		assertThat(restored.body().get("definition").get("refresh").asText()).isEqualTo("1m");
+		assertThat(restored.body().get("name").asString()).isEqualTo("Overview");
+		assertThat(restored.body().get("definition").get("refresh").asString()).isEqualTo("1m");
 		assertThat(restored.body().get("version").asInt()).isEqualTo(4);
 
 		Reply list = viewer.client().get(path + "/" + id + "/revisions");
 		assertThat(list.body().get("revisions")).hasSize(4);
 		assertThat(list.body().get("revisions").get(0).get("number").asInt()).isEqualTo(4);
 		assertThat(list.body().get("revisions").get(0).get("restoredFrom").asInt()).isEqualTo(1);
-		assertThat(list.body().get("revisions").get(0).get("authorId").asText()).isEqualTo(owner.id().toString());
-		assertThat(viewer.client().get(path + "/" + id + "/revisions/2").body().get("name").asText())
+		assertThat(list.body().get("revisions").get(0).get("authorId").asString()).isEqualTo(owner.id().toString());
+		assertThat(viewer.client().get(path + "/" + id + "/revisions/2").body().get("name").asString())
 			.isEqualTo("Overview");
 		assertThat(jdbcTemplate.queryForObject("""
 			SELECT count(*) FROM audit_events WHERE action = 'dashboard.restored' AND target_id = ?""", Integer.class,
@@ -228,7 +228,7 @@ class DashboardRevisionEndpointTests extends IntegrationTestBase {
 	void revisionsOfAnotherProjectsDashboardAreNotFound() throws Exception {
 		String id = create(editor, "Overview");
 		Reply other = owner.client().post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Other\",\"slug\":\"other\"}");
-		String otherPath = "/api/v1/projects/" + other.body().get("id").asText() + "/dashboards/" + id + "/revisions";
+		String otherPath = "/api/v1/projects/" + other.body().get("id").asString() + "/dashboards/" + id + "/revisions";
 		assertProblem(owner.client().get(otherPath), 404, "dashboard_not_found");
 		assertProblem(owner.client().get(otherPath + "/1"), 404, "dashboard_not_found");
 		assertProblem(owner.client().post(otherPath + "/1/restore", ""), 404, "dashboard_not_found");

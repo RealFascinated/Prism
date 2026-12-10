@@ -66,7 +66,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 		Reply reply = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
 			"{\"name\":\"Web\",\"slug\":\"" + slug + "\"}");
 		assertThat(reply.status()).isEqualTo(201);
-		return UUID.fromString(reply.body().get("id").asText());
+		return UUID.fromString(reply.body().get("id").asString());
 	}
 
 	private static String event(String name, Instant timestamp, Double value, String actor, String properties) {
@@ -105,7 +105,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 
 	private static JsonNode seriesOf(JsonNode response, String property, String value) {
 		for (JsonNode series : response.get("series")) {
-			if (value.equals(series.get("group").get(property).asText())) {
+			if (value.equals(series.get("group").get(property).asString())) {
 				return series;
 			}
 		}
@@ -114,7 +114,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 
 	private static void assertProblem(Reply reply, int status, String code) {
 		assertThat(reply.status()).isEqualTo(status);
-		assertThat(reply.body().get("code").asText()).isEqualTo(code);
+		assertThat(reply.body().get("code").asString()).isEqualTo(code);
 	}
 
 	/** A filter every purchase passes, so it forces the raw table without changing the answer. */
@@ -123,9 +123,9 @@ class QueryEndpointTests extends IntegrationTestBase {
 	@Test
 	void countsPerBucketWithEmptyBucketsFilled() throws Exception {
 		JsonNode response = run(query("count", "1h", ""));
-		assertThat(response.get("interval").asText()).isEqualTo("1h");
-		assertThat(Instant.parse(response.get("from").asText())).isEqualTo(H0);
-		assertThat(Instant.parse(response.get("to").asText())).isEqualTo(H0.plus(3, ChronoUnit.HOURS));
+		assertThat(response.get("interval").asString()).isEqualTo("1h");
+		assertThat(Instant.parse(response.get("from").asString())).isEqualTo(H0);
+		assertThat(Instant.parse(response.get("to").asString())).isEqualTo(H0.plus(3, ChronoUnit.HOURS));
 		assertThat(response.get("timestamps").size()).isEqualTo(3);
 		assertThat(response.get("timestamps").get(0).asLong()).isEqualTo(H0.getEpochSecond());
 		assertThat(response.get("timestamps").get(1).asLong()).isEqualTo(H0.getEpochSecond() + 3600);
@@ -176,8 +176,8 @@ class QueryEndpointTests extends IntegrationTestBase {
 	void autoIntervalAndRangeRounding() throws Exception {
 		JsonNode response = run("{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"from\":\""
 			+ H0.plusSeconds(1000) + "\",\"to\":\"" + H0.plus(3, ChronoUnit.HOURS).minusSeconds(500) + "\"}");
-		assertThat(response.get("interval").asText()).isEqualTo("15s");
-		assertThat(Instant.parse(response.get("from").asText())).isEqualTo(H0.plusSeconds(990));
+		assertThat(response.get("interval").asString()).isEqualTo("15s");
+		assertThat(Instant.parse(response.get("from").asString())).isEqualTo(H0.plusSeconds(990));
 		assertThat(onlySeries(response).stream().mapToDouble(Double::doubleValue).sum()).isEqualTo(4.0);
 	}
 
@@ -205,7 +205,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 		JsonNode twoFields = run(query("sum", "1d", ",\"group_by\":[\"region\",\"plan\"]"));
 		JsonNode euPro = null;
 		for (JsonNode series : twoFields.get("series")) {
-			if ("eu".equals(series.get("group").get("region").asText()) && "pro".equals(series.get("group").get("plan").asText())) {
+			if ("eu".equals(series.get("group").get("region").asString()) && "pro".equals(series.get("group").get("plan").asString())) {
 				euPro = series;
 			}
 		}
@@ -278,7 +278,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 		String path = "/api/v1/projects/" + projectId + "/query";
 		Reply unknownAggregation = owner.client().post(path, query("median", "1h", ""));
 		assertProblem(unknownAggregation, 400, "invalid_query");
-		assertThat(unknownAggregation.body().get("detail").asText()).startsWith("aggregation must be one of");
+		assertThat(unknownAggregation.body().get("detail").asString()).startsWith("aggregation must be one of");
 		assertProblem(owner.client().post(path, query("count", "1h", "").replace(H0.toString(), "soon")), 400, "invalid_query");
 		assertProblem(owner.client().post(path, "{\"aggregation\":\"count\",\"from\":\"" + H0 + "\",\"to\":\"" + H0.plusSeconds(60) + "\"}"),
 			400, "invalid_query");
@@ -332,7 +332,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 	private static List<String> suggested(Reply reply) {
 		List<String> values = new ArrayList<>();
 		for (JsonNode entry : reply.body().get("values")) {
-			values.add(entry.get("value").asText() + "=" + entry.get("count").asLong());
+			values.add(entry.get("value").asString() + "=" + entry.get("count").asLong());
 		}
 		return values;
 	}

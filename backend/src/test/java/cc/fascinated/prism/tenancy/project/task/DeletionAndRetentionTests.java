@@ -54,7 +54,7 @@ class DeletionAndRetentionTests extends IntegrationTestBase {
 		Reply reply = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
 			"{\"name\":\"Web\",\"slug\":\"" + slug + "\",\"retentionDays\":90}");
 		assertThat(reply.status()).isEqualTo(201);
-		return UUID.fromString(reply.body().get("id").asText());
+		return UUID.fromString(reply.body().get("id").asString());
 	}
 
 	private void insertEvents(UUID projectId) {
@@ -92,7 +92,7 @@ class DeletionAndRetentionTests extends IntegrationTestBase {
 		Reply created = owner.client().post("/api/v1/projects/" + projectId + "/api-keys",
 			"{\"name\":\"Backend\",\"kind\":\"SECRET\"}");
 		assertThat(created.status()).isEqualTo(201);
-		return created.body().get("key").asText();
+		return created.body().get("key").asString();
 	}
 
 	private int ingestStatus(String key) throws Exception {
@@ -118,7 +118,7 @@ class DeletionAndRetentionTests extends IntegrationTestBase {
 
 		Reply notArchived = owner.client().delete("/api/v1/projects/" + doomed);
 		assertThat(notArchived.status()).isEqualTo(409);
-		assertThat(notArchived.body().get("code").asText()).isEqualTo("project_not_archived");
+		assertThat(notArchived.body().get("code").asString()).isEqualTo("project_not_archived");
 
 		assertThat(owner.client().post("/api/v1/projects/" + doomed + "/archive", "{}").status()).isEqualTo(200);
 		assertThat(owner.client().delete("/api/v1/projects/" + doomed).status()).isEqualTo(202);

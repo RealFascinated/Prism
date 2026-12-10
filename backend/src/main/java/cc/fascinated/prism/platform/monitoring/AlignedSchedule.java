@@ -12,6 +12,8 @@ import java.time.Instant;
  */
 public final class AlignedSchedule implements Schedule, Serializable {
 
+	private static final long serialVersionUID = 1L;
+
 	private final long periodMillis;
 
 	public AlignedSchedule(Duration period) {

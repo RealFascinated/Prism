@@ -49,7 +49,7 @@ class TableQueryEndpointTests extends IntegrationTestBase {
 		owner = accounts.signUp();
 		UUID orgId = accounts.createOrg(owner);
 		Reply project = owner.client().post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Web\",\"slug\":\"web\"}");
-		projectId = UUID.fromString(project.body().get("id").asText());
+		projectId = UUID.fromString(project.body().get("id").asString());
 		EventFixtures.ingest(port, jdbcTemplate, projectId,
 			first("a1", "dig", 60000), first("a2", "dig", 120000), first("a3", "craft", 30000),
 			first("a4", "dig", 10000), first("a5", "chat", 5000), first("a6", "craft", 90000),
@@ -95,11 +95,11 @@ class TableQueryEndpointTests extends IntegrationTestBase {
 			+ "{\"key\":\"median\",\"type\":\"metric\"}]");
 		JsonNode rows = response.get("rows");
 		assertThat(rows.size()).isEqualTo(2);
-		assertThat(rows.get(0).get(0).asText()).isEqualTo("dig");
+		assertThat(rows.get(0).get(0).asString()).isEqualTo("dig");
 		assertThat(rows.get(0).get(1).asDouble()).isEqualTo(3.0);
 		assertThat(rows.get(0).get(2).asDouble()).isCloseTo(60.0, within(0.0001));
 		assertThat(rows.get(0).get(3).asDouble()).isEqualTo(120000.0);
-		assertThat(rows.get(1).get(0).asText()).isEqualTo("craft");
+		assertThat(rows.get(1).get(0).asString()).isEqualTo("craft");
 		assertThat(rows.get(1).get(1).asDouble()).isEqualTo(2.0);
 		assertThat(rows.get(1).get(2).asDouble()).isCloseTo(40.0, within(0.0001));
 		assertThat(rows.get(1).get(3).asDouble()).isBetween(30000.0, 90000.0);
@@ -113,7 +113,7 @@ class TableQueryEndpointTests extends IntegrationTestBase {
 			+ "{\"key\":\"reached\",\"aggregation\":\"share_of_cohort\"}]");
 		JsonNode rows = response.get("rows");
 		assertThat(rows.size()).isEqualTo(3);
-		assertThat(rows.get(0).get(0).asText()).isEqualTo("dig");
+		assertThat(rows.get(0).get(0).asString()).isEqualTo("dig");
 		assertThat(rows.get(0).get(1).asDouble()).isEqualTo(4.0);
 		assertThat(rows.get(0).get(2).asDouble()).isCloseTo(100.0 * 4 / 7, within(0.0001));
 	}
@@ -122,13 +122,13 @@ class TableQueryEndpointTests extends IntegrationTestBase {
 	void ordersByAMetricAscendingAndTruncatesToTheLimit() throws Exception {
 		JsonNode response = run(METRICS + ",\"order_by\":{\"by\":\"reached\",\"direction\":\"asc\"},\"limit\":1");
 		assertThat(response.get("rows").size()).isEqualTo(1);
-		assertThat(response.get("rows").get(0).get(0).asText()).isEqualTo("chat");
+		assertThat(response.get("rows").get(0).get(0).asString()).isEqualTo("chat");
 		assertThat(response.get("total_rows").asLong()).isEqualTo(3);
 		assertThat(response.get("truncated").asBoolean()).isTrue();
 
 		JsonNode byGroup = run(METRICS + ",\"order_by\":{\"by\":\"action\",\"direction\":\"asc\"}");
-		assertThat(byGroup.get("rows").get(0).get(0).asText()).isEqualTo("chat");
-		assertThat(byGroup.get("rows").get(2).get(0).asText()).isEqualTo("dig");
+		assertThat(byGroup.get("rows").get(0).get(0).asString()).isEqualTo("chat");
+		assertThat(byGroup.get("rows").get(2).get(0).asString()).isEqualTo("dig");
 	}
 
 	@Test
@@ -158,7 +158,7 @@ class TableQueryEndpointTests extends IntegrationTestBase {
 			+ "{\"property\":\"b\",\"op\":\"eq\",\"value\":1}]}";
 		Reply reply = owner.client().post("/api/v1/projects/" + projectId + "/query", body(tooMany));
 		assertThat(reply.status()).isEqualTo(400);
-		assertThat(reply.body().get("code").asText()).isEqualTo("invalid_query");
-		assertThat(reply.body().get("detail").asText()).contains("together");
+		assertThat(reply.body().get("code").asString()).isEqualTo("invalid_query");
+		assertThat(reply.body().get("detail").asString()).contains("together");
 	}
 }

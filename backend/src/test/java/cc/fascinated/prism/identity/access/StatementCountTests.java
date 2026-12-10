@@ -89,7 +89,7 @@ class StatementCountTests extends IntegrationTestBase {
 		UUID orgId = accounts.createOrg(owner);
 		Reply reply = owner.client().post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Web\",\"slug\":\"web\"}");
 		assertThat(reply.status()).isEqualTo(201);
-		projectId = UUID.fromString(reply.body().get("id").asText());
+		projectId = UUID.fromString(reply.body().get("id").asString());
 	}
 
 	private List<String> statementsFor(String path, String body) throws Exception {

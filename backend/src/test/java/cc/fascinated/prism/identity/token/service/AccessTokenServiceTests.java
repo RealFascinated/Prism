@@ -45,7 +45,7 @@ class AccessTokenServiceTests extends IntegrationTestBase {
 		stranger = accounts.signUp();
 		UUID orgId = accounts.createOrg(owner);
 		projectId = UUID.fromString(owner.client()
-			.post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Web\",\"slug\":\"web\"}").body().get("id").asText());
+			.post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Web\",\"slug\":\"web\"}").body().get("id").asString());
 	}
 
 	private CreatedAccessTokenResponse create(String name) {

@@ -48,7 +48,7 @@ class DashboardUpgradeRunnerTests extends IntegrationTestBase {
 		UUID orgId = accounts.createOrg(owner);
 		UUID projectId = UUID.fromString(owner.client()
 			.post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Web\",\"slug\":\"web\"}").body().get("id")
-			.asText());
+			.asString());
 		UUID dashboardId = UUID.randomUUID();
 		jdbcTemplate.update("""
 			INSERT INTO dashboards (id, project_id, name, definition, definition_version, version, created_at, updated_at)
@@ -82,7 +82,7 @@ class DashboardUpgradeRunnerTests extends IntegrationTestBase {
 		UUID orgId = accounts.createOrg(owner);
 		UUID projectId = UUID.fromString(owner.client()
 			.post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Web\",\"slug\":\"web\"}").body().get("id")
-			.asText());
+			.asString());
 		UUID brokenId = UUID.randomUUID();
 		UUID goodId = UUID.randomUUID();
 		String insert = """
@@ -107,7 +107,7 @@ class DashboardUpgradeRunnerTests extends IntegrationTestBase {
 		UUID orgId = accounts.createOrg(owner);
 		UUID projectId = UUID.fromString(owner.client()
 			.post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Web\",\"slug\":\"web\"}").body().get("id")
-			.asText());
+			.asString());
 		UUID dashboardId = UUID.randomUUID();
 		jdbcTemplate.update("""
 			INSERT INTO dashboards (id, project_id, name, definition, definition_version, version, created_at, updated_at)

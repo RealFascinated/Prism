@@ -71,7 +71,7 @@ class AuthEndpointTests extends IntegrationTestBase {
 
 		Reply created = client.post("/api/v1/setup", setupBody("Admin@Example.com"));
 		assertThat(created.status()).isEqualTo(201);
-		assertThat(created.body().get("role").asText()).isEqualTo("ADMIN");
+		assertThat(created.body().get("role").asString()).isEqualTo("ADMIN");
 		assertThat(jdbcTemplate.queryForObject("SELECT email_verified_at IS NOT NULL FROM users", Boolean.class)).isTrue();
 		assertThat(jdbcTemplate.queryForObject("SELECT password_hash FROM users", String.class))
 			.startsWith("$argon2id$");
@@ -79,7 +79,7 @@ class AuthEndpointTests extends IntegrationTestBase {
 		assertThat(client.get("/api/v1/setup/status").body().get("setupRequired").asBoolean()).isFalse();
 		Reply second = client.post("/api/v1/setup", setupBody(uniqueEmail()));
 		assertThat(second.status()).isEqualTo(409);
-		assertThat(second.body().get("code").asText()).isEqualTo("setup_completed");
+		assertThat(second.body().get("code").asString()).isEqualTo("setup_completed");
 	}
 
 	@Test
@@ -114,7 +114,7 @@ class AuthEndpointTests extends IntegrationTestBase {
 		client.get("/api/v1/setup/status");
 		Reply reply = client.post("/api/v1/setup", "{\"email\":\"nope\",\"password\":\"short\",\"displayName\":\"\"}");
 		assertThat(reply.status()).isEqualTo(400);
-		assertThat(reply.body().get("code").asText()).isEqualTo("validation_failed");
+		assertThat(reply.body().get("code").asString()).isEqualTo("validation_failed");
 	}
 
 	@Test
@@ -125,12 +125,12 @@ class AuthEndpointTests extends IntegrationTestBase {
 
 		Reply reply = client.post("/api/v1/auth/login", login("mixed.CASE@example.COM", PASSWORD));
 		assertThat(reply.status()).isEqualTo(200);
-		assertThat(reply.body().get("email").asText()).isEqualTo(email);
+		assertThat(reply.body().get("email").asString()).isEqualTo(email);
 		assertThat(client.cookie("SESSION")).isNotBlank();
 
 		Reply me = client.get("/api/v1/auth/me");
 		assertThat(me.status()).isEqualTo(200);
-		assertThat(me.body().get("role").asText()).isEqualTo("USER");
+		assertThat(me.body().get("role").asString()).isEqualTo("USER");
 		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM spring_session WHERE principal_name IS NOT NULL",
 			Integer.class)).isEqualTo(1);
 	}
@@ -146,7 +146,7 @@ class AuthEndpointTests extends IntegrationTestBase {
 
 		assertThat(wrongPassword.status()).isEqualTo(401);
 		assertThat(unknownEmail.status()).isEqualTo(401);
-		assertThat(wrongPassword.body().get("code").asText()).isEqualTo("invalid_credentials");
+		assertThat(wrongPassword.body().get("code").asString()).isEqualTo("invalid_credentials");
 		assertThat(unknownEmail.body()).isEqualTo(wrongPassword.body());
 	}
 
@@ -161,7 +161,7 @@ class AuthEndpointTests extends IntegrationTestBase {
 		}
 		Reply locked = client.post("/api/v1/auth/login", login(email, PASSWORD));
 		assertThat(locked.status()).isEqualTo(429);
-		assertThat(locked.body().get("code").asText()).isEqualTo("account_locked");
+		assertThat(locked.body().get("code").asString()).isEqualTo("account_locked");
 		assertThat(Long.parseLong(locked.retryAfter())).isBetween(1L, 900L);
 
 		Reply unknownLocked = client.post("/api/v1/auth/login", login("ghost@example.com", "x"));
@@ -169,7 +169,7 @@ class AuthEndpointTests extends IntegrationTestBase {
 		for (int i = 0; i < 5; i++) {
 			client.post("/api/v1/auth/login", login("ghost@example.com", "x"));
 		}
-		assertThat(client.post("/api/v1/auth/login", login("ghost@example.com", "x")).body().get("code").asText())
+		assertThat(client.post("/api/v1/auth/login", login("ghost@example.com", "x")).body().get("code").asString())
 			.isEqualTo("account_locked");
 	}
 
@@ -200,7 +200,7 @@ class AuthEndpointTests extends IntegrationTestBase {
 		fresh.get("/api/v1/setup/status");
 		Reply locked = fresh.post("/api/v1/auth/login", login(email, PASSWORD));
 		assertThat(locked.status()).isEqualTo(429);
-		assertThat(locked.body().get("code").asText()).isEqualTo("account_locked");
+		assertThat(locked.body().get("code").asString()).isEqualTo("account_locked");
 	}
 
 	@Test
@@ -221,7 +221,7 @@ class AuthEndpointTests extends IntegrationTestBase {
 		client.get("/api/v1/setup/status");
 		Reply reply = client.post("/api/v1/auth/login", "{\"email\":\"\",\"password\":\"\"}");
 		assertThat(reply.status()).isEqualTo(400);
-		assertThat(reply.body().get("code").asText()).isEqualTo("validation_failed");
+		assertThat(reply.body().get("code").asString()).isEqualTo("validation_failed");
 	}
 
 	@Test
@@ -249,7 +249,7 @@ class AuthEndpointTests extends IntegrationTestBase {
 
 		Reply withoutToken = client.post("/api/v1/auth/logout", "{}", false);
 		assertThat(withoutToken.status()).isEqualTo(403);
-		assertThat(withoutToken.body().get("code").asText()).isEqualTo("csrf_invalid");
+		assertThat(withoutToken.body().get("code").asString()).isEqualTo("csrf_invalid");
 		assertThat(client.get("/api/v1/auth/me").status()).isEqualTo(200);
 	}
 
@@ -265,7 +265,7 @@ class AuthEndpointTests extends IntegrationTestBase {
 		Reply reply = browser().get("/api/v1/auth/me");
 		assertThat(reply.status()).isEqualTo(401);
 		assertThat(reply.contentType()).startsWith("application/problem+json");
-		assertThat(reply.body().get("code").asText()).isEqualTo("unauthenticated");
+		assertThat(reply.body().get("code").asString()).isEqualTo("unauthenticated");
 	}
 
 	@Test
@@ -280,7 +280,7 @@ class AuthEndpointTests extends IntegrationTestBase {
 
 		Reply orgs = client.get("/api/v1/orgs");
 		assertThat(orgs.status()).isEqualTo(401);
-		assertThat(orgs.body().get("code").asText()).isEqualTo("unauthenticated");
+		assertThat(orgs.body().get("code").asString()).isEqualTo("unauthenticated");
 		assertThat(client.post("/api/v1/orgs", "{\"name\":\"Acme\",\"slug\":\"acme-disabled\"}").status())
 			.isEqualTo(401);
 		assertThat(client.get("/api/v1/auth/me").status()).isEqualTo(401);

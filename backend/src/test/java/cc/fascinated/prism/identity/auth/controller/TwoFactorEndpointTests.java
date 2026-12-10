@@ -92,11 +92,11 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 	private Enrolled enrol() throws Exception {
 		String email = seedUser();
 		BrowserClient client = signIn(email);
-		String secret = client.post("/api/v1/auth/2fa/setup", "{}").body().get("secret").asText();
+		String secret = client.post("/api/v1/auth/2fa/setup", "{}").body().get("secret").asString();
 		Reply enabled = client.post("/api/v1/auth/2fa/enable", "{\"code\":\"" + codeAt(secret, -30) + "\"}");
 		assertThat(enabled.status()).isEqualTo(200);
 		List<String> codes = new ArrayList<>();
-		enabled.body().get("recoveryCodes").forEach((code) -> codes.add(code.asText()));
+		enabled.body().get("recoveryCodes").forEach((code) -> codes.add(code.asString()));
 		return new Enrolled(email, secret, codes, client);
 	}
 
@@ -108,7 +108,7 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 		Reply reply = client.post("/api/v1/auth/login", credentials(email, PASSWORD));
 		assertThat(reply.status()).isEqualTo(200);
 		assertThat(reply.body().get("twoFactorRequired").asBoolean()).isTrue();
-		return reply.body().get("challengeToken").asText();
+		return reply.body().get("challengeToken").asString();
 	}
 
 	private static String second(String challengeToken, String field, String value) {
@@ -118,7 +118,7 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 	private static void assertProblem(Reply reply, int status, String code) {
 		assertThat(reply.status()).isEqualTo(status);
 		assertThat(reply.contentType()).startsWith("application/problem+json");
-		assertThat(reply.body().get("code").asText()).isEqualTo(code);
+		assertThat(reply.body().get("code").asString()).isEqualTo(code);
 	}
 
 	@Test
@@ -129,8 +129,8 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 
 		Reply setup = client.post("/api/v1/auth/2fa/setup", "{}");
 		assertThat(setup.status()).isEqualTo(200);
-		String secret = setup.body().get("secret").asText();
-		assertThat(setup.body().get("otpauthUri").asText()).startsWith("otpauth://totp/Prism:")
+		String secret = setup.body().get("secret").asString();
+		assertThat(setup.body().get("otpauthUri").asString()).startsWith("otpauth://totp/Prism:")
 			.contains("secret=" + secret).contains("issuer=Prism").contains("digits=6").contains("period=30");
 		assertThat(client.get("/api/v1/auth/2fa").body().get("enabled").asBoolean()).isFalse();
 		byte[] stored = jdbcTemplate.queryForObject("SELECT totp_secret_encrypted FROM users WHERE email = ?",
@@ -144,8 +144,8 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 		assertThat(enabled.status()).isEqualTo(200);
 		JsonNode codes = enabled.body().get("recoveryCodes");
 		assertThat(codes).hasSize(10);
-		codes.forEach((code) -> assertThat(code.asText()).matches(CODE_FORMAT));
-		assertThat(codes.get(0).asText()).isNotEqualTo(codes.get(1).asText());
+		codes.forEach((code) -> assertThat(code.asString()).matches(CODE_FORMAT));
+		assertThat(codes.get(0).asString()).isNotEqualTo(codes.get(1).asString());
 
 		JsonNode status = client.get("/api/v1/auth/2fa").body();
 		assertThat(status.get("enabled").asBoolean()).isTrue();
@@ -177,7 +177,7 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 		String email = seedUser();
 		BrowserClient other = signIn(email);
 		BrowserClient current = signIn(email);
-		String secret = current.post("/api/v1/auth/2fa/setup", "{}").body().get("secret").asText();
+		String secret = current.post("/api/v1/auth/2fa/setup", "{}").body().get("secret").asString();
 		current.post("/api/v1/auth/2fa/enable", "{\"code\":\"" + codeAt(secret, 0) + "\"}");
 
 		assertThat(current.get("/api/v1/auth/me").status()).isEqualTo(200);
@@ -199,7 +199,7 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 			400, "invalid_two_factor_code");
 		Reply done = client.post("/api/v1/auth/login/2fa", second(challengeToken, "code", codeAt(enrolled.secret(), 30)));
 		assertThat(done.status()).isEqualTo(200);
-		assertThat(done.body().get("email").asText()).isEqualTo(enrolled.email());
+		assertThat(done.body().get("email").asString()).isEqualTo(enrolled.email());
 		assertThat(client.get("/api/v1/auth/me").status()).isEqualTo(200);
 
 		assertProblem(browser().post("/api/v1/auth/login/2fa",
@@ -237,7 +237,7 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 	void theCodeUsedToEnableCannotLogInAfterwards() throws Exception {
 		String email = seedUser();
 		BrowserClient client = signIn(email);
-		String secret = client.post("/api/v1/auth/2fa/setup", "{}").body().get("secret").asText();
+		String secret = client.post("/api/v1/auth/2fa/setup", "{}").body().get("secret").asString();
 		String code = codeAt(secret, 0);
 		client.post("/api/v1/auth/2fa/enable", "{\"code\":\"" + code + "\"}");
 
@@ -319,7 +319,7 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 
 		Reply login = browser().post("/api/v1/auth/login", credentials(enrolled.email(), PASSWORD));
 		assertThat(login.body().has("twoFactorRequired")).isFalse();
-		assertThat(login.body().get("email").asText()).isEqualTo(enrolled.email());
+		assertThat(login.body().get("email").asString()).isEqualTo(enrolled.email());
 	}
 
 	@Test
@@ -335,14 +335,14 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 		assertThat(regenerated.status()).isEqualTo(200);
 		JsonNode codes = regenerated.body().get("recoveryCodes");
 		assertThat(codes).hasSize(10);
-		codes.forEach((code) -> assertThat(code.asText()).matches(CODE_FORMAT));
+		codes.forEach((code) -> assertThat(code.asString()).matches(CODE_FORMAT));
 		assertThat(client.get("/api/v1/auth/2fa").body().get("recoveryCodesRemaining").asInt()).isEqualTo(10);
 
 		assertProblem(browser().post("/api/v1/auth/login/2fa",
 			second(challenge(enrolled.email()), "recoveryCode", enrolled.recoveryCodes().getFirst())), 400,
 			"invalid_two_factor_code");
 		assertThat(browser().post("/api/v1/auth/login/2fa",
-			second(challenge(enrolled.email()), "recoveryCode", codes.get(0).asText())).status()).isEqualTo(200);
+			second(challenge(enrolled.email()), "recoveryCode", codes.get(0).asString())).status()).isEqualTo(200);
 	}
 
 	@Test
@@ -362,7 +362,7 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM user_recovery_codes", Integer.class)).isZero();
 		Reply login = browser().post("/api/v1/auth/login", credentials(enrolled.email(), PASSWORD));
 		assertThat(login.status()).isEqualTo(200);
-		assertThat(login.body().get("email").asText()).isEqualTo(enrolled.email());
+		assertThat(login.body().get("email").asString()).isEqualTo(enrolled.email());
 		assertThat(mailpit().awaitMails(enrolled.email(), 2)).extracting(Mail::subject)
 			.anyMatch((subject) -> subject.contains("turned off"));
 	}

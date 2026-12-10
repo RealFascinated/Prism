@@ -186,7 +186,7 @@ class DashboardDefinitionValidatorTests {
 	void acceptsAndKeepsPanelDescriptions() throws Exception {
 		ValidatedDefinition validated = validator.validate(PROJECT, mapper.readTree(document(null,
 			panel("p1", grid(0, 0, 12, 8), PURCHASES).replace("\"title\"", "\"description\":\"Orders per day\",\"title\""))));
-		assertThat(mapper.readTree(validated.json()).path("panels").get(0).path("description").asText())
+		assertThat(mapper.readTree(validated.json()).path("panels").get(0).path("description").asString())
 			.isEqualTo("Orders per day");
 		String longest = "a".repeat(300);
 		validator.validate(PROJECT, mapper.readTree(document(null,

@@ -47,7 +47,7 @@ class ProjectIconEndpointTests extends IntegrationTestBase {
 		orgId = accounts.createOrg(owner);
 		Reply created = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
 			"{\"name\":\"Web\",\"slug\":\"web\"}");
-		projectId = UUID.fromString(created.body().get("id").asText());
+		projectId = UUID.fromString(created.body().get("id").asString());
 	}
 
 	private String iconPath() {
@@ -64,7 +64,7 @@ class ProjectIconEndpointTests extends IntegrationTestBase {
 
 	private static void assertProblem(Reply reply, int status, String code) {
 		assertThat(reply.status()).isEqualTo(status);
-		assertThat(reply.body().get("code").asText()).isEqualTo(code);
+		assertThat(reply.body().get("code").asString()).isEqualTo(code);
 	}
 
 	private Account memberWithRole(String role) throws Exception {

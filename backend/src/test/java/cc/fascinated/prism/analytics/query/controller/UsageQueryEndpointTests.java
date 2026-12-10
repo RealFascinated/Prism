@@ -59,7 +59,7 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 		Reply reply = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
 			"{\"name\":\"" + slug + "\",\"slug\":\"" + slug + "\"}");
 		assertThat(reply.status()).isEqualTo(201);
-		return UUID.fromString(reply.body().get("id").asText());
+		return UUID.fromString(reply.body().get("id").asString());
 	}
 
 	private void usage(UUID project, LocalDate day, long events, long rawBytes, long batches, long rejectedEvents) {
@@ -83,8 +83,8 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 	private void assertInvalid(String extra, String messagePart) throws Exception {
 		Reply reply = query(projectId, extra);
 		assertThat(reply.status()).as(extra).isEqualTo(400);
-		assertThat(reply.body().get("code").asText()).isEqualTo("invalid_query");
-		assertThat(reply.body().get("detail").asText()).contains(messagePart);
+		assertThat(reply.body().get("code").asString()).isEqualTo("invalid_query");
+		assertThat(reply.body().get("detail").asString()).contains(messagePart);
 	}
 
 	private static String values(JsonNode series) {
@@ -96,7 +96,7 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 		Reply reply = query(projectId, "\"aggregation\":\"sum\",\"property\":\"events\"");
 
 		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
-		assertThat(reply.body().get("interval").asText()).isEqualTo("1d");
+		assertThat(reply.body().get("interval").asString()).isEqualTo("1d");
 		assertThat(reply.body().get("timestamps").size()).isEqualTo(5);
 		assertThat(reply.body().get("timestamps").get(0).asLong())
 			.isEqualTo(DAY.atStartOfDay().toEpochSecond(ZoneOffset.UTC));
@@ -196,7 +196,7 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 				+ "\",\"to\":\"" + instant(DAY.plusDays(1), 0) + "\"}");
 
 		assertThat(reply.status()).isEqualTo(400);
-		assertThat(reply.body().get("detail").asText()).contains("source must be one of: events, usage");
+		assertThat(reply.body().get("detail").asString()).contains("source must be one of: events, usage");
 	}
 
 	@Test
@@ -204,12 +204,12 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 		Reply tooLong = owner.client().post("/api/v1/projects/" + projectId + "/query", body(
 			"\"aggregation\":\"sum\",\"property\":\"events\"", instant(DAY.minusDays(500), 0), instant(DAY, 0)));
 		assertThat(tooLong.status()).isEqualTo(400);
-		assertThat(tooLong.body().get("detail").asText()).contains("at most 400 days");
+		assertThat(tooLong.body().get("detail").asString()).contains("at most 400 days");
 
 		Reply backwards = owner.client().post("/api/v1/projects/" + projectId + "/query", body(
 			"\"aggregation\":\"sum\",\"property\":\"events\"", instant(DAY.plusDays(2), 0), instant(DAY, 0)));
 		assertThat(backwards.status()).isEqualTo(400);
-		assertThat(backwards.body().get("detail").asText()).contains("from must be before to");
+		assertThat(backwards.body().get("detail").asString()).contains("from must be before to");
 
 		Reply longestRange = owner.client().post("/api/v1/projects/" + projectId + "/query", body(
 			"\"aggregation\":\"sum\",\"property\":\"events\"", instant(DAY.minusDays(390), 0), instant(DAY, 0)));

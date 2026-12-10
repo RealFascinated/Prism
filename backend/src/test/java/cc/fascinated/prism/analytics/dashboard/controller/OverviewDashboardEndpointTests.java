@@ -1,7 +1,6 @@
 package cc.fascinated.prism.analytics.dashboard.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.within;
 
 import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.AccountFixtures.Account;
@@ -29,6 +28,7 @@ import tools.jackson.databind.node.ObjectNode;
 class OverviewDashboardEndpointTests extends IntegrationTestBase {
 
 	private static final Instant H0 = Instant.now().truncatedTo(ChronoUnit.HOURS).minus(5, ChronoUnit.HOURS);
+	private static final int MAX_REQUEST_LATENCY_SECONDS = 5;
 	private static final LocalDate DAY = LocalDate.now(ZoneOffset.UTC).minusDays(10);
 
 	@LocalServerPort
@@ -49,7 +49,7 @@ class OverviewDashboardEndpointTests extends IntegrationTestBase {
 		owner = accounts.signUp();
 		UUID orgId = accounts.createOrg(owner);
 		Reply project = owner.client().post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Web\",\"slug\":\"web\"}");
-		projectId = UUID.fromString(project.body().get("id").asText());
+		projectId = UUID.fromString(project.body().get("id").asString());
 		EventFixtures.ingest(port, jdbcTemplate, projectId, event("login", "a1", 600), event("login", "a2", 1200),
 			event("login", "a1", 1800), event("purchase", "a2", 2400), event("purchase", null, 3000));
 		jdbcTemplate.update("INSERT INTO project_usage (project_id, day, events, raw_bytes, batches, rejected_events) "
@@ -62,14 +62,14 @@ class OverviewDashboardEndpointTests extends IntegrationTestBase {
 	}
 
 	private JsonNode panelResult(JsonNode definition, String panelId) throws Exception {
-		boolean usage = "usage".equals(panelQuery(definition, panelId).path("source").asText());
+		boolean usage = "usage".equals(panelQuery(definition, panelId).path("source").asString());
 		return panelResult(definition, panelId, usage ? DAY.plusDays(2).atStartOfDay().toInstant(ZoneOffset.UTC)
 			: Instant.now());
 	}
 
 	private static JsonNode panelQuery(JsonNode definition, String panelId) {
 		for (JsonNode panel : definition.get("panels")) {
-			if (panelId.equals(panel.get("id").asText())) {
+			if (panelId.equals(panel.get("id").asString())) {
 				return panel.get("query");
 			}
 		}
@@ -78,7 +78,7 @@ class OverviewDashboardEndpointTests extends IntegrationTestBase {
 
 	private JsonNode panelResult(JsonNode definition, String panelId, Instant to) throws Exception {
 		for (JsonNode panel : definition.get("panels")) {
-			if (panelId.equals(panel.get("id").asText())) {
+			if (panelId.equals(panel.get("id").asString())) {
 				ObjectNode query = (ObjectNode) panel.get("query").deepCopy();
 				query.put("from", DAY.minusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC).toString());
 				query.put("to", to.toString());
@@ -123,8 +123,13 @@ class OverviewDashboardEndpointTests extends IntegrationTestBase {
 		assertThat(sum(panelResult(definition, "events_per_day"))).isEqualTo(5);
 		assertThat(onlyCell(panelResult(definition, "unique_actors"))).isEqualTo(2);
 		assertThat(onlyCell(panelResult(definition, "event_types"))).isEqualTo(2);
-		assertThat(onlyCell(panelResult(definition, "first_event"))).isCloseTo(H0.plusSeconds(600).toEpochMilli(), within(5.0));
-		assertThat(onlyCell(panelResult(definition, "last_event"))).isCloseTo(H0.plusSeconds(3000).toEpochMilli(), within(5.0));
+		double firstEvent = onlyCell(panelResult(definition, "first_event"));
+		double lastEvent = onlyCell(panelResult(definition, "last_event"));
+		// Ingest shifts a batch's timestamps by its request latency (received - sent_at), so the absolute times are only
+		// bounded; the shared shift cancels out of the span between the two events.
+		assertThat(firstEvent).isBetween((double) H0.plusSeconds(600).toEpochMilli(),
+			(double) H0.plusSeconds(600).plusSeconds(MAX_REQUEST_LATENCY_SECONDS).toEpochMilli());
+		assertThat(lastEvent - firstEvent).isEqualTo(2400_000.0);
 		JsonNode top = panelResult(definition, "top_events");
 		assertThat(top.get("rows").toString()).isEqualTo("[[\"login\",3.0],[\"purchase\",2.0]]");
 	}

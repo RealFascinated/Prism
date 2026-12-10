@@ -66,7 +66,7 @@ public final class AccountFixtures {
 		Reply reply = owner.client().post("/api/v1/orgs",
 			"{\"name\":\"Acme\",\"slug\":\"org-" + UUID.randomUUID().toString().substring(0, 8) + "\"}");
 		assertThat(reply.status()).isEqualTo(201);
-		return UUID.fromString(reply.body().get("id").asText());
+		return UUID.fromString(reply.body().get("id").asString());
 	}
 
 	public void addOrgMember(UUID orgId, Account account, String role) {

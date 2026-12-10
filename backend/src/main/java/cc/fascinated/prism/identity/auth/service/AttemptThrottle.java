@@ -21,6 +21,7 @@ public class AttemptThrottle {
 	private static final String KEY_PREFIX = "prism:throttle:";
 
 	/** Counts a use and sets the window on the first one in a single step, returning the new count and remaining ms. */
+	@SuppressWarnings("rawtypes")
 	private static final DefaultRedisScript<List> COUNT = new DefaultRedisScript<>("""
 		local count = redis.call('INCR', KEYS[1])
 		if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end

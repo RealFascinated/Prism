@@ -130,6 +130,8 @@ public class IngestController {
 
 	private static final class BodyUnreadableException extends RuntimeException {
 
+		private static final long serialVersionUID = 1L;
+
 		private final transient ApiException failure;
 
 		private BodyUnreadableException(ApiException failure) {

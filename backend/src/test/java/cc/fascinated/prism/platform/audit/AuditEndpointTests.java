@@ -50,14 +50,14 @@ class AuditEndpointTests extends IntegrationTestBase {
 	private List<String> actions(Reply reply) {
 		List<String> actions = new ArrayList<>();
 		for (JsonNode event : reply.body().get("events")) {
-			actions.add(event.get("action").asText());
+			actions.add(event.get("action").asString());
 		}
 		return actions;
 	}
 
 	private UUID createProject() throws Exception {
 		Reply project = owner.client().post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Web\",\"slug\":\"web\"}");
-		return UUID.fromString(project.body().get("id").asText());
+		return UUID.fromString(project.body().get("id").asString());
 	}
 
 	@Test
@@ -65,20 +65,20 @@ class AuditEndpointTests extends IntegrationTestBase {
 		UUID projectId = createProject();
 		Reply key = owner.client().post("/api/v1/projects/" + projectId + "/api-keys",
 			"{\"name\":\"Backend\",\"kind\":\"SECRET\"}");
-		String secret = key.body().get("key").asText();
-		owner.client().delete("/api/v1/projects/" + projectId + "/api-keys/" + key.body().get("apiKey").get("id").asText());
+		String secret = key.body().get("key").asString();
+		owner.client().delete("/api/v1/projects/" + projectId + "/api-keys/" + key.body().get("apiKey").get("id").asString());
 
 		Reply reply = owner.client().get(path(""));
 		assertThat(reply.status()).isEqualTo(200);
 		assertThat(actions(reply)).containsExactly("api_key.revoked", "api_key.created", "project.created",
 			"org.created");
 		JsonNode created = reply.body().get("events").get(1);
-		assertThat(created.get("actorEmail").asText()).endsWith("@example.com");
-		assertThat(created.get("actorName").asText()).isEqualTo("Seed");
-		assertThat(created.get("detail").get("name").asText()).isEqualTo("Backend");
-		assertThat(created.get("targetType").asText()).isEqualTo("api_key");
-		assertThat(created.get("projectId").asText()).isEqualTo(projectId.toString());
-		assertThat(created.get("ip").asText()).isNotBlank();
+		assertThat(created.get("actorEmail").asString()).endsWith("@example.com");
+		assertThat(created.get("actorName").asString()).isEqualTo("Seed");
+		assertThat(created.get("detail").get("name").asString()).isEqualTo("Backend");
+		assertThat(created.get("targetType").asString()).isEqualTo("api_key");
+		assertThat(created.get("projectId").asString()).isEqualTo(projectId.toString());
+		assertThat(created.get("ip").asString()).isNotBlank();
 		String stored = jdbcTemplate.queryForObject("SELECT string_agg(detail::text, ' ') FROM audit_events", String.class);
 		assertThat(stored).doesNotContain(secret);
 	}
@@ -121,9 +121,9 @@ class AuditEndpointTests extends IntegrationTestBase {
 		assertThat(promote.status()).isEqualTo(200);
 		Reply events = owner.client().get(path("?action=org."));
 		JsonNode changed = events.body().get("events").get(0);
-		assertThat(changed.get("action").asText()).isEqualTo("org.member_role_changed");
-		assertThat(changed.get("detail").get("role").asText()).isEqualTo("ADMIN");
-		assertThat(changed.get("detail").get("previous_role").asText()).isEqualTo("MEMBER");
+		assertThat(changed.get("action").asString()).isEqualTo("org.member_role_changed");
+		assertThat(changed.get("detail").get("role").asString()).isEqualTo("ADMIN");
+		assertThat(changed.get("detail").get("previous_role").asString()).isEqualTo("MEMBER");
 
 		Account plain = accounts.signUp();
 		accounts.addOrgMember(orgId, plain, "MEMBER");
@@ -163,9 +163,9 @@ class AuditEndpointTests extends IntegrationTestBase {
 			Reply page = owner.client().get(path("?limit=2" + (cursor == null ? "" : "&cursor=" + cursor)));
 			assertThat(page.status()).isEqualTo(200);
 			for (JsonNode event : page.body().get("events")) {
-				seen.add(event.get("id").asText());
+				seen.add(event.get("id").asString());
 			}
-			cursor = page.body().get("nextCursor").isNull() ? null : page.body().get("nextCursor").asText();
+			cursor = page.body().get("nextCursor").isNull() ? null : page.body().get("nextCursor").asString();
 			pages++;
 		} while (cursor != null);
 		assertThat(pages).isEqualTo(3);

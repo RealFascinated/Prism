@@ -58,7 +58,7 @@ class RegistryEndpointTests extends IntegrationTestBase {
 	private UUID createProject(UUID orgId, String slug) throws Exception {
 		Reply reply = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
 			"{\"name\":\"Web\",\"slug\":\"" + slug + "\"}");
-		return UUID.fromString(reply.body().get("id").asText());
+		return UUID.fromString(reply.body().get("id").asString());
 	}
 
 	private void ingest(UUID target, String... events) throws Exception {
@@ -79,7 +79,7 @@ class RegistryEndpointTests extends IntegrationTestBase {
 	private static List<String> texts(JsonNode array, String field) {
 		List<String> values = new ArrayList<>();
 		for (JsonNode element : array) {
-			values.add(element.get(field).asText());
+			values.add(element.get(field).asString());
 		}
 		return values;
 	}
@@ -98,7 +98,7 @@ class RegistryEndpointTests extends IntegrationTestBase {
 		assertThat(texts(get("/event-names?prefix=PAGE_"), "name")).containsExactly("page_view");
 		assertThat(get("/event-names?prefix=%25")).isEmpty();
 		assertThat(texts(get("/event-names?limit=2"), "name")).containsExactly("login", "page_view");
-		assertThat(get("/event-names").get(0).get("firstSeen").isTextual()).isTrue();
+		assertThat(get("/event-names").get(0).get("firstSeen").isString()).isTrue();
 	}
 
 	@Test
@@ -109,16 +109,16 @@ class RegistryEndpointTests extends IntegrationTestBase {
 		JsonNode purchaseItems = null;
 		JsonNode pageViewItems = null;
 		for (JsonNode property : all) {
-			if (property.get("key").asText().equals("items")) {
-				if (property.get("eventName").asText().equals("purchase")) {
+			if (property.get("key").asString().equals("items")) {
+				if (property.get("eventName").asString().equals("purchase")) {
 					purchaseItems = property;
 				} else {
 					pageViewItems = property;
 				}
 			}
 		}
-		assertThat(purchaseItems.get("types").get(0).asText()).isEqualTo("number");
-		assertThat(pageViewItems.get("types").get(0).asText()).isEqualTo("string");
+		assertThat(purchaseItems.get("types").get(0).asString()).isEqualTo("number");
+		assertThat(pageViewItems.get("types").get(0).asString()).isEqualTo("string");
 
 		JsonNode purchase = get("/properties?event_name=purchase");
 		assertThat(texts(purchase, "key")).containsExactly("items", "paid", "region");
@@ -129,14 +129,14 @@ class RegistryEndpointTests extends IntegrationTestBase {
 	@Test
 	void mergesTypesAndKeepsEarlierSightingsOnLaterRefreshes() throws Exception {
 		registryService.refreshProject(projectId);
-		Instant firstSeen = Instant.parse(get("/event-names?prefix=purchase").get(0).get("firstSeen").asText());
+		Instant firstSeen = Instant.parse(get("/event-names?prefix=purchase").get(0).get("firstSeen").asString());
 		ingest(projectId, event("purchase", "\"items\":\"three\",\"coupon\":\"x\""), event("refund", ""));
 		registryService.refreshProject(projectId);
 		assertThat(texts(get("/event-names"), "name")).containsExactly("login", "page_view", "purchase", "refund");
-		assertThat(Instant.parse(get("/event-names?prefix=purchase").get(0).get("firstSeen").asText())).isEqualTo(firstSeen);
+		assertThat(Instant.parse(get("/event-names?prefix=purchase").get(0).get("firstSeen").asString())).isEqualTo(firstSeen);
 		JsonNode items = null;
 		for (JsonNode property : get("/properties?event_name=purchase")) {
-			if (property.get("key").asText().equals("items")) {
+			if (property.get("key").asString().equals("items")) {
 				items = property;
 			}
 		}
@@ -172,7 +172,7 @@ class RegistryEndpointTests extends IntegrationTestBase {
 			"/event-names?prefix=" + "x".repeat(129))) {
 			Reply reply = owner.client().get("/api/v1/projects/" + projectId + query);
 			assertThat(reply.status()).as(query).isEqualTo(400);
-			assertThat(reply.body().get("code").asText()).isEqualTo("invalid_query");
+			assertThat(reply.body().get("code").asString()).isEqualTo("invalid_query");
 		}
 	}
 }

@@ -58,12 +58,12 @@ public final class MailpitClient {
 		for (JsonNode summary : messages) {
 			boolean toAddress = false;
 			for (JsonNode recipient : summary.get("To")) {
-				toAddress |= recipient.get("Address").asText().equalsIgnoreCase(address);
+				toAddress |= recipient.get("Address").asString().equalsIgnoreCase(address);
 			}
 			if (toAddress) {
-				JsonNode full = get("/api/v1/message/" + summary.get("ID").asText());
-				found.add(new Mail(full.get("From").get("Address").asText(), full.get("Subject").asText(),
-					full.get("Text").asText(), full.get("HTML").asText()));
+				JsonNode full = get("/api/v1/message/" + summary.get("ID").asString());
+				found.add(new Mail(full.get("From").get("Address").asString(), full.get("Subject").asString(),
+					full.get("Text").asString(), full.get("HTML").asString()));
 			}
 		}
 		return found.reversed();

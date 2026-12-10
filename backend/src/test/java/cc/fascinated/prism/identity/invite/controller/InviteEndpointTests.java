@@ -69,13 +69,13 @@ class InviteEndpointTests extends IntegrationTestBase {
 		Reply reply = actor.client().post("/api/v1/orgs/" + orgId + "/projects",
 			"{\"name\":\"Web\",\"slug\":\"" + slug + "\"}");
 		assertThat(reply.status()).isEqualTo(201);
-		return UUID.fromString(reply.body().get("id").asText());
+		return UUID.fromString(reply.body().get("id").asString());
 	}
 
 	private UUID invite(Account actor, UUID orgId, String email, String role) throws Exception {
 		Reply reply = actor.client().post(invitesPath(orgId), inviteBody(email, role, null));
 		assertThat(reply.status()).isEqualTo(201);
-		return UUID.fromString(reply.body().get("id").asText());
+		return UUID.fromString(reply.body().get("id").asString());
 	}
 
 	private String tokenOfLatestMail(String email, int mailCount) throws Exception {
@@ -85,7 +85,7 @@ class InviteEndpointTests extends IntegrationTestBase {
 	private static void assertProblem(Reply reply, int status, String code) {
 		assertThat(reply.status()).isEqualTo(status);
 		assertThat(reply.contentType()).startsWith("application/problem+json");
-		assertThat(reply.body().get("code").asText()).isEqualTo(code);
+		assertThat(reply.body().get("code").asString()).isEqualTo(code);
 	}
 
 	@Test
@@ -98,10 +98,10 @@ class InviteEndpointTests extends IntegrationTestBase {
 		Reply created = owner.client().post(invitesPath(orgId),
 			inviteBody(email, "MEMBER", "[{\"projectId\":\"" + projectId + "\",\"role\":\"EDITOR\"}]"));
 		assertThat(created.status()).isEqualTo(201);
-		assertThat(created.body().get("email").asText()).isEqualTo(email);
-		assertThat(created.body().get("orgRole").asText()).isEqualTo("MEMBER");
+		assertThat(created.body().get("email").asString()).isEqualTo(email);
+		assertThat(created.body().get("orgRole").asString()).isEqualTo("MEMBER");
 		assertThat(created.body().get("expired").asBoolean()).isFalse();
-		assertThat(created.body().get("projectGrants").get(0).get("projectName").asText()).isEqualTo("Web");
+		assertThat(created.body().get("projectGrants").get(0).get("projectName").asString()).isEqualTo("Web");
 
 		String token = tokenOfLatestMail(email, 1);
 		Mail mail = mailpit().mailsTo(email).getFirst();
@@ -113,19 +113,19 @@ class InviteEndpointTests extends IntegrationTestBase {
 		BrowserClient invitee = anonymous();
 		Reply preview = invitee.get("/api/v1/auth/accept-invite?token=" + token);
 		assertThat(preview.status()).isEqualTo(200);
-		assertThat(preview.body().get("orgName").asText()).isEqualTo("Acme");
-		assertThat(preview.body().get("invitedByName").asText()).isEqualTo("Seed");
-		assertThat(preview.body().get("email").asText()).isEqualTo(email);
+		assertThat(preview.body().get("orgName").asString()).isEqualTo("Acme");
+		assertThat(preview.body().get("invitedByName").asString()).isEqualTo("Seed");
+		assertThat(preview.body().get("email").asString()).isEqualTo(email);
 		assertThat(preview.body().get("hasAccount").asBoolean()).isFalse();
 
 		Reply accepted = invitee.post("/api/v1/auth/accept-invite", acceptBody(token, "Ivy", PASSWORD));
 		assertThat(accepted.status()).isEqualTo(200);
-		assertThat(accepted.body().get("orgId").asText()).isEqualTo(orgId.toString());
-		assertThat(accepted.body().get("user").get("displayName").asText()).isEqualTo("Ivy");
+		assertThat(accepted.body().get("orgId").asString()).isEqualTo(orgId.toString());
+		assertThat(accepted.body().get("user").get("displayName").asString()).isEqualTo("Ivy");
 		assertThat(invitee.get("/api/v1/auth/me").status()).isEqualTo(200);
 		assertThat(jdbcTemplate.queryForObject("SELECT email_verified_at IS NOT NULL FROM users WHERE email = ?",
 			Boolean.class, email)).isTrue();
-		UUID userId = UUID.fromString(accepted.body().get("user").get("id").asText());
+		UUID userId = UUID.fromString(accepted.body().get("user").get("id").asString());
 		assertThat(jdbcTemplate.queryForObject("SELECT role FROM org_members WHERE org_id = ? AND user_id = ?",
 			String.class, orgId, userId)).isEqualTo("MEMBER");
 		assertThat(jdbcTemplate.queryForObject("SELECT role FROM project_members WHERE project_id = ? AND user_id = ?",
@@ -194,7 +194,7 @@ class InviteEndpointTests extends IntegrationTestBase {
 
 		Reply accepted = existing.client().post("/api/v1/auth/accept-invite", acceptBody(token, null, null));
 		assertThat(accepted.status()).isEqualTo(200);
-		assertThat(accepted.body().get("user").get("id").asText()).isEqualTo(existing.id().toString());
+		assertThat(accepted.body().get("user").get("id").asString()).isEqualTo(existing.id().toString());
 		assertThat(jdbcTemplate.queryForObject("SELECT role FROM org_members WHERE org_id = ? AND user_id = ?",
 			String.class, orgId, existing.id())).isEqualTo("MEMBER");
 		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM org_members WHERE user_id = ?", Long.class,
@@ -226,7 +226,7 @@ class InviteEndpointTests extends IntegrationTestBase {
 			"org_not_found");
 		assertThat(anonymous().get(invitesPath(orgId)).status()).isEqualTo(401);
 		assertThat(owner.client().get(invitesPath(orgId)).body()).hasSize(1);
-		assertThat(admin.client().get(invitesPath(orgId)).body().get(0).get("invitedByName").asText())
+		assertThat(admin.client().get(invitesPath(orgId)).body().get(0).get("invitedByName").asString())
 			.isEqualTo("Seed");
 		assertThat(owner.client().post(invitesPath(orgId), inviteBody(newEmail(), "MEMBER", null), false).status())
 			.isEqualTo(403);

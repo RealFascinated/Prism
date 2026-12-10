@@ -36,7 +36,7 @@ class ProjectEndpointTests extends IntegrationTestBase {
 		Reply reply = actor.client().post("/api/v1/orgs/" + orgId + "/projects",
 			"{\"name\":\"Web\",\"slug\":\"" + slug + "\"}");
 		assertThat(reply.status()).isEqualTo(201);
-		return UUID.fromString(reply.body().get("id").asText());
+		return UUID.fromString(reply.body().get("id").asString());
 	}
 
 	private void addProjectMember(UUID projectId, UUID orgId, Account account, String role) {
@@ -50,7 +50,7 @@ class ProjectEndpointTests extends IntegrationTestBase {
 
 	private static void assertProblem(Reply reply, int status, String code) {
 		assertThat(reply.status()).isEqualTo(status);
-		assertThat(reply.body().get("code").asText()).isEqualTo(code);
+		assertThat(reply.body().get("code").asString()).isEqualTo(code);
 	}
 
 	@Test
@@ -60,9 +60,9 @@ class ProjectEndpointTests extends IntegrationTestBase {
 		Reply created = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
 			"{\"name\":\"  Web  \",\"slug\":\"web\"}");
 		assertThat(created.status()).isEqualTo(201);
-		assertThat(created.body().get("name").asText()).isEqualTo("Web");
+		assertThat(created.body().get("name").asString()).isEqualTo("Web");
 		assertThat(created.body().get("retentionDays").asInt()).isEqualTo(395);
-		assertThat(created.body().get("role").asText()).isEqualTo("ADMIN");
+		assertThat(created.body().get("role").asString()).isEqualTo("ADMIN");
 		assertThat(created.body().get("archivedAt").isNull()).isTrue();
 
 		Reply custom = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
@@ -110,11 +110,11 @@ class ProjectEndpointTests extends IntegrationTestBase {
 		assertThat(owner.client().get(path).body()).hasSize(2);
 		Reply adminList = admin.client().get(path);
 		assertThat(adminList.body()).hasSize(2);
-		assertThat(adminList.body().get(0).get("role").asText()).isEqualTo("ADMIN");
+		assertThat(adminList.body().get(0).get("role").asString()).isEqualTo("ADMIN");
 		Reply memberList = member.client().get(path);
 		assertThat(memberList.body()).hasSize(1);
-		assertThat(memberList.body().get(0).get("slug").asText()).isEqualTo("visible");
-		assertThat(memberList.body().get(0).get("role").asText()).isEqualTo("EDITOR");
+		assertThat(memberList.body().get(0).get("slug").asString()).isEqualTo("visible");
+		assertThat(memberList.body().get(0).get("role").asString()).isEqualTo("EDITOR");
 		assertProblem(outsider.client().get(path), 404, "org_not_found");
 	}
 
@@ -135,10 +135,10 @@ class ProjectEndpointTests extends IntegrationTestBase {
 
 		Reply adminGet = admin.client().get(path);
 		assertThat(adminGet.status()).isEqualTo(200);
-		assertThat(adminGet.body().get("role").asText()).isEqualTo("ADMIN");
+		assertThat(adminGet.body().get("role").asString()).isEqualTo("ADMIN");
 		assertThat(admin.client().patch(path, "{\"name\":\"Renamed\"}").status()).isEqualTo(200);
 
-		assertThat(viewer.client().get(path).body().get("role").asText()).isEqualTo("VIEWER");
+		assertThat(viewer.client().get(path).body().get("role").asString()).isEqualTo("VIEWER");
 		assertProblem(viewer.client().patch(path, "{\"name\":\"X\"}"), 403, "forbidden");
 		assertProblem(viewer.client().post(path + "/archive", null), 403, "forbidden");
 
@@ -159,7 +159,7 @@ class ProjectEndpointTests extends IntegrationTestBase {
 
 		Reply updated = owner.client().patch(path, "{\"name\":\"New\",\"slug\":\"new-slug\",\"retentionDays\":1825}");
 		assertThat(updated.status()).isEqualTo(200);
-		assertThat(updated.body().get("slug").asText()).isEqualTo("new-slug");
+		assertThat(updated.body().get("slug").asString()).isEqualTo("new-slug");
 		assertThat(updated.body().get("retentionDays").asInt()).isEqualTo(1825);
 		assertThat(jdbcTemplate.queryForObject("SELECT retention_days FROM projects WHERE id = ?", Integer.class,
 			projectId)).isEqualTo(1825);
@@ -194,7 +194,7 @@ class ProjectEndpointTests extends IntegrationTestBase {
 
 		Reply added = owner.client().post(path, "{\"userId\":\"" + member.id() + "\",\"role\":\"VIEWER\"}");
 		assertThat(added.status()).isEqualTo(201);
-		assertThat(added.body().get("role").asText()).isEqualTo("VIEWER");
+		assertThat(added.body().get("role").asString()).isEqualTo("VIEWER");
 		assertThat(member.client().get("/api/v1/projects/" + projectId).status()).isEqualTo(200);
 		assertThat(member.client().get(path).body()).hasSize(1);
 		assertProblem(owner.client().post(path, "{\"userId\":\"" + member.id() + "\",\"role\":\"EDITOR\"}"), 409,
@@ -202,7 +202,7 @@ class ProjectEndpointTests extends IntegrationTestBase {
 
 		Reply changed = owner.client().patch(path + "/" + member.id(), role("ADMIN"));
 		assertThat(changed.status()).isEqualTo(200);
-		assertThat(changed.body().get("role").asText()).isEqualTo("ADMIN");
+		assertThat(changed.body().get("role").asString()).isEqualTo("ADMIN");
 		assertThat(member.client().patch("/api/v1/projects/" + projectId, "{\"name\":\"By member\"}").status())
 			.isEqualTo(200);
 
