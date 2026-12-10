@@ -20,6 +20,10 @@ AGENTS.md rule: **any change to the definition shape bumps `schema_version` and 
 | Remove a field | Yes | `remove` the key (the schema forbids unknown fields) |
 | Tighten a semantic check only (validator, no shape change) | No | Add a validator test only |
 
+## Defaults are stored, not assumed
+
+Every stored dashboard is canonical: the validator returns the document with every schema default filled in (`DashboardCanonicaliser` in `dashboard/canonical/`), and every write path stores that output (create, update, restore, MCP dry runs). A new field with a default therefore needs: a `default` in the schema, a line in `DashboardCanonicaliser.fill` (the test `everyFilledValueIsTheDefaultTheSchemaDeclares` keeps the two in step), and a migration step that calls `DashboardCanonicaliser.fill` so old rows get it (do not copy the defaults into the step). The frontend never defaults a missing field (`parseDashboardDefinition` rejects it); the type marks it required.
+
 ## Checklist (in order)
 
 1. `definition.schema.json`: change the shape and raise `properties.schema_version.const`.
