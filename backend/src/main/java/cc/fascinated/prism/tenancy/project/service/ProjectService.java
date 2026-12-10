@@ -12,6 +12,7 @@ import cc.fascinated.prism.platform.audit.service.AuditService;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.persistence.ConstraintViolations;
 import cc.fascinated.prism.tenancy.org.model.OrgRole;
+import cc.fascinated.prism.tenancy.project.dto.ProjectListing;
 import cc.fascinated.prism.tenancy.project.dto.ProjectResponse;
 import cc.fascinated.prism.tenancy.project.model.ProjectRole;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
@@ -91,6 +92,30 @@ public class ProjectService {
 				.map((project) -> ProjectResponse.of(project, AccessService.ORG_MANAGER_PROJECT_ROLE)).toList();
 		}
 		return projectRepository.findMemberProjectsOfOrg(orgId, userId);
+	}
+
+	/**
+	 * Lists every project the user holds a role in across all their orgs, with the role and org name.
+	 *
+	 * @param userId the acting user
+	 * @return the projects ordered by org name and project name, each with the effective role
+	 */
+	@Transactional(readOnly = true)
+	public List<AccessibleProject> listAccessibleProjects(UUID userId) {
+		return projectRepository.findListingsOfUser(userId).stream()
+			.flatMap((listing) -> AccessService.findProjectRole(listing.orgRole(), listing.projectRole(),
+				listing.systemOrg(), listing.userRole())
+				.map((role) -> new AccessibleProject(listing, role)).stream())
+			.toList();
+	}
+
+	/**
+	 * A project the user can use.
+	 *
+	 * @param listing the project and its org name
+	 * @param role the role the user effectively holds in it
+	 */
+	public record AccessibleProject(ProjectListing listing, ProjectRole role) {
 	}
 
 	@Transactional(readOnly = true)

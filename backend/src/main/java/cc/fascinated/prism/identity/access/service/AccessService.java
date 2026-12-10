@@ -7,6 +7,7 @@ import cc.fascinated.prism.tenancy.org.repository.OrgMemberRepository;
 import cc.fascinated.prism.tenancy.project.dto.ProjectAccessLookup;
 import cc.fascinated.prism.tenancy.project.model.ProjectRole;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -73,28 +74,36 @@ public class AccessService {
 		return new ProjectAccess(lookup.project(), role);
 	}
 
+	private static ProjectRole resolveProjectRole(ProjectAccessLookup lookup) {
+		return findProjectRole(lookup.orgRole(), lookup.projectRole(), lookup.systemOrg(), lookup.userRole())
+			.orElseThrow(AccessService::projectNotFound);
+	}
+
 	/**
 	 * Decides the role a caller holds in a project. Org owners and admins hold the admin role everywhere in their
 	 * org and other org members need to be project members. Only instance admins reach the system project (the one
 	 * that holds Prism's own metrics, in an org nobody is a member of); for everyone else, and for every other
-	 * project, a caller outside the org gets the same not-found as a project that does not exist. Admins hold the
-	 * viewer role there: the project is read-only, since its dashboard is defined in code and nothing in it is theirs
-	 * to change.
+	 * project, a caller outside the org has no role. Admins hold the viewer role there: the project is read-only,
+	 * since its dashboard is defined in code and nothing in it is theirs to change.
+	 *
+	 * @param orgRole the caller's role in the project's org, {@code null} for a non-member
+	 * @param projectRole the caller's explicit role in the project, {@code null} when not added to it
+	 * @param systemOrg whether the project's org is the instance-owned one
+	 * @param userRole the caller's instance-level role
+	 * @return the effective role, empty when the caller cannot see the project
 	 */
-	private static ProjectRole resolveProjectRole(ProjectAccessLookup lookup) {
-		if (lookup.orgRole() == null) {
-			if (!lookup.systemOrg() || lookup.userRole() != UserRole.ADMIN) {
-				throw projectNotFound();
+	public static Optional<ProjectRole> findProjectRole(OrgRole orgRole, ProjectRole projectRole, boolean systemOrg,
+		UserRole userRole) {
+		if (orgRole == null) {
+			if (!systemOrg || userRole != UserRole.ADMIN) {
+				return Optional.empty();
 			}
-			return SYSTEM_PROJECT_ROLE;
+			return Optional.of(SYSTEM_PROJECT_ROLE);
 		}
-		if (OrgPermission.MANAGE_PROJECTS.isGrantedTo(lookup.orgRole())) {
-			return ORG_MANAGER_PROJECT_ROLE;
+		if (OrgPermission.MANAGE_PROJECTS.isGrantedTo(orgRole)) {
+			return Optional.of(ORG_MANAGER_PROJECT_ROLE);
 		}
-		if (lookup.projectRole() == null) {
-			throw projectNotFound();
-		}
-		return lookup.projectRole();
+		return Optional.ofNullable(projectRole);
 	}
 
 	/**

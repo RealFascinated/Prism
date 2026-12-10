@@ -46,6 +46,8 @@ public class SecurityConfiguration {
 		http.authorizeHttpRequests((requests) -> requests
 			.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
 			.requestMatchers("/api/v1/ingest", "/api/v3/api-docs").permitAll()
+			// The MCP filter authenticates bearer tokens itself, so the session chain must not require a session here.
+			.requestMatchers("/api/mcp", "/api/mcp/**").permitAll()
 			.requestMatchers("/api/v1/setup/status", "/api/v1/setup", "/api/v1/auth/login",
 				"/api/v1/auth/login/2fa").permitAll()
 			.requestMatchers("/api/v1/auth/verify-email", "/api/v1/auth/resend-verification",
@@ -62,7 +64,7 @@ public class SecurityConfiguration {
 		// is decided per origin from the PUBLIC keys' allowlists.
 		http.csrf((csrf) -> csrf.csrfTokenRepository(csrfTokenRepository)
 			.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
-			.ignoringRequestMatchers("/api/v1/ingest"));
+			.ignoringRequestMatchers("/api/v1/ingest", "/api/mcp", "/api/mcp/**"));
 		http.addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class);
 		http.addFilterBefore(new AbsoluteSessionTimeoutFilter(authProperties.absoluteSessionTimeout(), clock),
 			SecurityContextHolderFilter.class);

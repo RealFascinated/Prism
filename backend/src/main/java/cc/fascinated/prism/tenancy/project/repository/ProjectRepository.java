@@ -1,6 +1,7 @@
 package cc.fascinated.prism.tenancy.project.repository;
 
 import cc.fascinated.prism.tenancy.project.dto.ProjectAccessLookup;
+import cc.fascinated.prism.tenancy.project.dto.ProjectListing;
 import cc.fascinated.prism.tenancy.project.dto.ProjectResponse;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
 import java.util.List;
@@ -54,6 +55,25 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 		LEFT JOIN UserRow u ON u.id = :userId
 		WHERE p.id = :projectId""")
 	Optional<ProjectAccessLookup> findAccessLookup(@Param("projectId") UUID projectId, @Param("userId") UUID userId);
+
+	/**
+	 * Lists every project a user may have a role in, with the facts needed to resolve the role, ordered by org name
+	 * and project name. Projects whose role resolves to none (a plain org member who was not added) are filtered out
+	 * by the caller.
+	 *
+	 * @param userId the user
+	 */
+	@Query("""
+		SELECT new cc.fascinated.prism.tenancy.project.dto.ProjectListing(p, o.name, om.role, pm.role, o.system, u.role)
+		FROM ProjectRow p
+		JOIN OrgRow o ON o.id = p.orgId
+		LEFT JOIN OrgMemberRow om ON om.id.orgId = p.orgId AND om.id.userId = :userId
+		LEFT JOIN ProjectMemberRow pm ON pm.id.projectId = p.id AND pm.id.userId = :userId
+		LEFT JOIN UserRow u ON u.id = :userId
+		WHERE om.role IS NOT NULL OR pm.role IS NOT NULL
+			OR (o.system = true AND u.role = cc.fascinated.prism.identity.user.UserRole.ADMIN)
+		ORDER BY o.name, p.name, p.id""")
+	List<ProjectListing> findListingsOfUser(@Param("userId") UUID userId);
 
 	/**
 	 * Clears a project's icon marker.
