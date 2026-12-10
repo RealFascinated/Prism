@@ -42,7 +42,7 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	private static String document(String variables, String... panels) {
-		return "{\"schema_version\":6,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
+		return "{\"schema_version\":7,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
 			+ (variables == null ? "" : ",\"variables\":" + variables) + ",\"panels\":[" + String.join(",", panels)
 			+ "]}";
 	}
@@ -77,7 +77,7 @@ class DashboardDefinitionValidatorTests {
 		ValidatedDefinition validated = validator.validate(PROJECT,
 			mapper.readTree(document(variables, panel("p1", grid(0, 0, 12, 8), query),
 				panel("p2", grid(12, 0, 12, 8), PURCHASES))));
-		assertThat(validated.schemaVersion()).isEqualTo(6);
+		assertThat(validated.schemaVersion()).isEqualTo(7);
 		assertThat(mapper.readTree(validated.json()).path("panels")).hasSize(2);
 	}
 
@@ -92,8 +92,8 @@ class DashboardDefinitionValidatorTests {
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES), panel("p2", "{\"x\":0}", PURCHASES)),
 			"panels[1]");
 		assertInvalid("{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[]}",
-			"schema_version: must be 6");
-		assertInvalid("{\"schema_version\":6,\"panels\":[]}", "time");
+			"schema_version: must be 7");
+		assertInvalid("{\"schema_version\":7,\"panels\":[]}", "time");
 		assertInvalid(document(null).replace("\"now-24h\"", "\"yesterday\""), "time.from");
 	}
 
@@ -253,7 +253,7 @@ class DashboardDefinitionValidatorTests {
 		assertInvalid(document(null, tablePanel(TABLE_QUERY, null)), "panels[0].query.cohort.filters[0]",
 			"unknown variable type");
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), TABLE_QUERY)), "panels[0].query.metrics",
-			"only table and stat panels");
+			"only table, stat and pie panels");
 	}
 
 	@Test
@@ -484,7 +484,8 @@ class DashboardDefinitionValidatorTests {
 		assertInvalid(document(null, statPanel(grouped)), "panels[0].query.metrics", "no group_by");
 	}
 
-	private static final String PIE_QUERY = "{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"group_by\":[\"plan\"]}";
+	private static final String PIE_QUERY = "{\"event_name\":\"purchase\",\"group_by\":[\"plan\"],"
+		+ "\"metrics\":[{\"key\":\"value\",\"aggregation\":\"count\"}]}";
 
 	private static String piePanel(String query, String display) {
 		return "{\"id\":\"p0\",\"title\":\"Share\",\"type\":\"pie\",\"grid\":" + grid(0, 0, 12, 8) + ",\"query\":" + query
@@ -500,13 +501,31 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	@Test
-	void aPieNeedsExactlyOneGroupByAndNoMetrics() throws Exception {
-		assertInvalid(document(null, piePanel("{\"event_name\":\"purchase\",\"aggregation\":\"count\"}", null)),
+	void aPieNeedsExactlyOneGroupByAndExactlyOneMetric() throws Exception {
+		assertInvalid(document(null, piePanel("{\"event_name\":\"purchase\","
+			+ "\"metrics\":[{\"key\":\"value\",\"aggregation\":\"count\"}]}", null)),
 			"panels[0].query.group_by", "exactly one");
 		assertInvalid(document(null, piePanel(PIE_QUERY.replace("[\"plan\"]", "[\"plan\",\"region\"]"), null)),
 			"panels[0].query.group_by", "exactly one");
-		assertInvalid(document(null, piePanel("{\"event_name\":\"purchase\",\"group_by\":[\"plan\"],"
-			+ "\"metrics\":[{\"key\":\"n\",\"aggregation\":\"count\"}]}", null)), "panels[0].query.metrics");
+		assertInvalid(document(null, piePanel(PIE_QUERY.replace("[{", "[{\"key\":\"other\",\"aggregation\":\"sum\"},{"), null)),
+			"panels[0].query.metrics", "exactly one metric");
+	}
+
+	@Test
+	void aPieRejectsTheOldBucketedQuery() throws Exception {
+		assertInvalid(document(null, piePanel("{\"event_name\":\"purchase\",\"aggregation\":\"count\","
+			+ "\"group_by\":[\"plan\"]}", null)), "panels[0].query.metrics", "exactly one metric");
+		assertInvalid(document(null, piePanel(PIE_QUERY.replace("{\"event_name", "{\"aggregation\":\"count\",\"event_name"), null)),
+			"panels[0].query", "aggregation");
+		assertInvalid(document(null, piePanel(PIE_QUERY.replace("{\"event_name", "{\"interval\":\"1h\",\"event_name"), null)),
+			"panels[0].query", "interval");
+	}
+
+	@Test
+	void aPieAcceptsUniqueActorsOrderAndLimit() throws Exception {
+		validator.validate(PROJECT, mapper.readTree(document(null, piePanel("{\"event_name\":\"purchase\","
+			+ "\"group_by\":[\"plan\"],\"metrics\":[{\"key\":\"players\",\"aggregation\":\"unique_actors\"}],"
+			+ "\"order_by\":{\"by\":\"players\",\"direction\":\"asc\"},\"limit\":5}", null))));
 	}
 
 	@Test

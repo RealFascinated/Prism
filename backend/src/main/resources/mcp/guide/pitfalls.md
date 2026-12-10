@@ -6,9 +6,9 @@ Most rejected or empty panels come from one of these.
 2. **Invented names.** An event name or property key that does not exist gives an empty panel, not an error. Take names from `list_event_names` and `list_event_properties`. `preview_panel` hints at the closest real name.
 3. **Wrong property type.** `sum`, `avg`, `min`, `max`, `latest`, `earliest` and the percentiles need a number. A `string` property gives an error or empty result.
 4. **`unique` without `property`.** It always needs one. Count distinct actors with `unique_actors`.
-5. **`metrics` on the wrong panel.** Only `table` and `stat` panels have `metrics`. A stat takes exactly one metric and no `group_by`. With `metrics` do not send `aggregation`, `property`, `interval` or `inner`.
-6. **Pie without one `group_by`.** Exactly one, no more, no less.
-7. **`share_of_cohort`** works only as a metric of a table or stat query.
+5. **`metrics` on the wrong panel.** Only `table`, `stat` and `pie` panels have `metrics`. A stat takes exactly one metric and no `group_by`; a pie takes exactly one metric and one `group_by`. With `metrics` do not send `aggregation`, `property`, `interval` or `inner`.
+6. **Pie without one `group_by` and one metric.** Exactly one of each, no more, no less. A pie with `aggregation` instead of `metrics` is rejected.
+7. **`share_of_cohort`** works only as a metric of a table, stat or pie query.
 8. **Grid.** {{grid_columns}} columns, and `x + w` can be at most {{grid_columns}}. Rows are `w` {{grid_columns}} and `h` 1. Do not overlap panels or leave gaps.
 9. **Rows with extras.** A `row` has no `query`, `display` or `description`. Only rows have `collapsed`.
 10. **Variables.** A filter value must be exactly `${name}`, and `name` must exist in `variables`. `${name}` inside longer text is not substituted.

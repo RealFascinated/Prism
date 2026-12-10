@@ -261,11 +261,11 @@ public class DashboardDefinitionValidator {
 	 * time series can give (such as unique actors over the whole range), with one metric and no {@code group_by}.
 	 */
 	private static void checkMetrics(JsonNode query, String type, String prefix) {
-		if (!query.has("metrics") || TABLE_TYPE.equals(type)) {
+		if (!query.has("metrics") || TABLE_TYPE.equals(type) || PIE_TYPE.equals(type)) {
 			return;
 		}
 		if (!STAT_TYPE.equals(type)) {
-			throw invalid(prefix + ".query.metrics: only table and stat panels can have metrics");
+			throw invalid(prefix + ".query.metrics: only table, stat and pie panels can have metrics");
 		}
 		if (query.path("metrics").size() != 1 || !query.path("group_by").isEmpty()) {
 			throw invalid(prefix + ".query.metrics: a stat panel needs exactly one metric and no group_by");
@@ -273,8 +273,8 @@ public class DashboardDefinitionValidator {
 	}
 
 	/**
-	 * Rejects a pie panel whose query cannot give one slice per group: it needs an {@code aggregation} and exactly one
-	 * {@code group_by}.
+	 * Rejects a pie panel whose query cannot give one slice per group over the whole range: it needs exactly one
+	 * {@code group_by} and exactly one metric.
 	 */
 	private static void checkPie(JsonNode query, String type, String prefix) {
 		if (!PIE_TYPE.equals(type)) {
@@ -282,6 +282,9 @@ public class DashboardDefinitionValidator {
 		}
 		if (query.path("group_by").size() != 1) {
 			throw invalid(prefix + ".query.group_by: a pie panel needs exactly one group_by");
+		}
+		if (query.path("metrics").size() != 1) {
+			throw invalid(prefix + ".query.metrics: a pie panel needs exactly one metric");
 		}
 	}
 

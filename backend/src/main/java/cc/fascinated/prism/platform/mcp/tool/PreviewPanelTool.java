@@ -30,8 +30,9 @@ public class PreviewPanelTool {
 	@RequiresScope(AccessTokenScope.DASHBOARDS_READ)
 	@McpTool(name = "preview_panel", description = """
 		Runs a panel's query over a time range and summarises the result instead of returning raw data. Time \
-		series, stat and pie panels return seriesCount, points, min, max, avg and the first 10 series (group, \
-		points, min, max, avg, last). Table panels return columns and up to 20 rows with totalRows and truncated. \
+		series and stat panels return seriesCount, points, min, max, avg and the first 10 series (group, \
+		points, min, max, avg, last). Table and pie panels return columns and up to 20 rows with totalRows and \
+		truncated; a pie row is one slice (the group and its value over the whole range). \
 		If the panel is invalid, problems lists each one with its guide topic and the query is not run. An empty \
 		result adds hints: an event name never seen (with the closest names), a property not present on that \
 		event, or an event not seen in the range. Give the panel as in a dashboard (type and query are required; \

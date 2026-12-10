@@ -19,7 +19,7 @@ class DashboardEndpointTests extends IntegrationTestBase {
 	private static final String PANEL = "{\"id\":\"p1\",\"title\":\"Orders\",\"type\":\"timeseries\","
 		+ "\"grid\":{\"x\":0,\"y\":0,\"w\":12,\"h\":8},\"query\":{\"event_name\":\"order\",\"aggregation\":\"count\","
 		+ "\"filters\":[{\"property\":\"region\",\"op\":\"in\",\"value\":\"${region}\"}]}}";
-	private static final String DEFINITION = "{\"schema_version\":6,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
+	private static final String DEFINITION = "{\"schema_version\":7,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
 		+ "\"refresh\":\"1m\",\"variables\":[{\"name\":\"region\",\"label\":\"Region\",\"property\":\"region\"}],"
 		+ "\"panels\":[" + PANEL + "]}";
 
@@ -104,8 +104,8 @@ class DashboardEndpointTests extends IntegrationTestBase {
 	@Test
 	void pieDashboardsRoundTripAndRejectABadPie() throws Exception {
 		String pie = "{\"id\":\"pie1\",\"title\":\"Share\",\"type\":\"pie\","
-			+ "\"grid\":{\"x\":0,\"y\":8,\"w\":12,\"h\":8},\"query\":{\"event_name\":\"order\",\"aggregation\":\"count\","
-			+ "\"group_by\":[\"region\"]},\"display\":{\"donut\":false,\"legend\":\"right\",\"show_values\":\"percent\","
+			+ "\"grid\":{\"x\":0,\"y\":8,\"w\":12,\"h\":8},\"query\":{\"event_name\":\"order\",\"group_by\":[\"region\"],"
+			+ "\"metrics\":[{\"key\":\"value\",\"aggregation\":\"unique_actors\"}]},\"display\":{\"donut\":false,\"legend\":\"right\",\"show_values\":\"percent\","
 			+ "\"max_slices\":5}}";
 		String definition = DEFINITION.replace("\"panels\":[" + PANEL + "]", "\"panels\":[" + PANEL + "," + pie + "]");
 		Reply created = editor.client().post(path, body("With pie", definition));

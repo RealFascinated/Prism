@@ -59,15 +59,37 @@ Lookups: a `string` property with a small number of values (check with `list_pro
 	"type": "pie",
 	"grid": { "x": 0, "y": 0, "w": 8, "h": 8 },
 	"query": {
-		"aggregation": "count",
 		"group_by": ["platform"],
+		"metrics": [{ "key": "value", "aggregation": "count" }],
 		"filters": [{ "property": "event_name", "op": "neq", "value": "" }]
 	},
 	"display": { "donut": true, "legend": "right", "show_values": "percent", "max_slices": 6 }
 }
 ```
 
-A pie needs exactly one `group_by`.
+A pie needs exactly one `group_by` and exactly one metric. The metric covers the whole time range, so it can be any aggregation.
+
+## Unique players per property value (pie)
+
+Lookups: the event that marks a player (`list_event_names`) and a `string` property to split by (`list_event_properties`).
+
+```json panel
+{
+	"id": "players_by_version",
+	"title": "Players by version",
+	"type": "pie",
+	"grid": { "x": 0, "y": 0, "w": 8, "h": 8 },
+	"query": {
+		"event_name": "player_join",
+		"group_by": ["version"],
+		"metrics": [{ "key": "players", "aggregation": "unique_actors" }],
+		"limit": 10
+	},
+	"display": { "legend": "right", "show_values": "both" }
+}
+```
+
+A player who joined in many hours is counted once per version. The slices are not additive when a player has more than one value, so `Other` (see `max_slices`) can count a player more than once.
 
 ## Conversion: share of a cohort that did something
 

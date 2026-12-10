@@ -13,8 +13,8 @@ A panel's `query` is the query object without `from` and `to`: those come from t
 | `filters` | Up to {{max_filters}} conditions every event must meet. See filters-and-variables. |
 | `interval` | Bucket width: {{intervals}}. Default `auto`, which picks a width from the time range. Not allowed with `metrics`. |
 | `metrics` | Table form: 1 to {{max_metrics}} columns, each `{key, aggregation, property?}`. Replaces `aggregation` and `property`. |
-| `order_by` | Table form: `{by, direction}` where `by` is a metric key or a `group_by` field and `direction` is one of {{sort_directions}}. Default: first metric, `desc`. |
-| `limit` | Table form: most rows, at most {{max_groups}}. |
+| `order_by` | Table and pie form: `{by, direction}` where `by` is a metric key or a `group_by` field and `direction` is one of {{sort_directions}}. Default: first metric, `desc`. |
+| `limit` | Table and pie form: most rows, at most {{max_groups}}. |
 | `cohort` | Only count events of actors who also had a matching event in the range. |
 | `inner` | Two-stage query: aggregate per inner group first, then combine. |
 | `source` | {{query_sources}}. Default `events`. |
@@ -30,7 +30,7 @@ Using both is rejected, and so is using neither.
 
 ## Time series or table
 
-Without `metrics` the result is a series per group over time buckets. With `metrics` it is a table: one row per group over the whole range, no buckets.
+Without `metrics` the result is a series per group over time buckets. With `metrics` it is a table: one row per group over the whole range, no buckets, so `unique_actors` counts each actor once per row. Table, stat (one metric, no `group_by`) and pie (one metric, one `group_by`) panels use this form.
 
 The time range can be at most {{max_time_range_days}} days and a query can produce at most {{max_buckets}} buckets; with `auto` the width is chosen for you. A fixed small `interval` over a long range is rejected.
 

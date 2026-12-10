@@ -6,7 +6,7 @@
 	"additionalProperties": false,
 	"required": ["schema_version", "time", "panels"],
 	"properties": {
-		"schema_version": { "const": 6, "description": "Version of this document format." },
+		"schema_version": { "const": 7, "description": "Version of this document format." },
 		"time": {
 			"type": "object",
 			"description": "Default time range. Each end is relative to now (`now`, `now-24h`; units m, h, d, w) or an RFC 3339 date and time.",
@@ -47,7 +47,7 @@
 				"properties": {
 					"id": { "$ref": "#/$defs/identifier" },
 					"title": { "type": "string", "minLength": 1, "maxLength": 100 },
-					"type": { "enum": ["timeseries", "bar", "stat", "table", "pie", "row"], "description": "`row` is a collapsible section header: the panels below it, up to the next row, belong to it. `pie` needs one `aggregation` and exactly one `group_by`: each group is a slice." },
+					"type": { "enum": ["timeseries", "bar", "stat", "table", "pie", "row"], "description": "`row` is a collapsible section header: the panels below it, up to the next row, belong to it. `pie` needs exactly one `group_by` and exactly one entry in `metrics`: each group is a slice sized by the metric over the whole range." },
 					"description": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "\\S", "description": "Data panels only: help text shown next to the title. Plain text." },
 					"collapsed": { "type": "boolean", "default": false, "description": "Rows only: whether the panels under the row start hidden." },
 					"grid": {
@@ -191,7 +191,7 @@
 					"type": "array",
 					"minItems": 1,
 					"maxItems": 8,
-					"description": "Table panels: named columns, one row per `group_by` group. Replaces `aggregation` and `property`.",
+					"description": "Table and pie panels: named columns, one row per `group_by` group over the whole range. A pie has exactly one. Stat panels may have one without `group_by`. Replaces `aggregation` and `property`.",
 					"items": {
 						"type": "object",
 						"additionalProperties": false,

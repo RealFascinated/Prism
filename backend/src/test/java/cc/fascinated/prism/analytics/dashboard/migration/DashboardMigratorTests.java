@@ -14,7 +14,7 @@ class DashboardMigratorTests {
 
 	private final JsonMapper mapper = JsonMapper.builder().build();
 	private final DashboardMigrator migrator = new DashboardMigrator(List.of(new ColumnFormatMigration(), new StatReduceMigration(),
-		new QuerySourceMigration(), new SubMinuteIntervalMigration(), new PiePanelMigration()));
+		new QuerySourceMigration(), new SubMinuteIntervalMigration(), new PiePanelMigration(), new PieMetricMigration()));
 
 	private ObjectNode versionOne(String columns) {
 		return (ObjectNode) mapper.readTree("{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
@@ -44,7 +44,7 @@ class DashboardMigratorTests {
 		assertThat(columns(document).path("a").toString()).isEqualTo("{\"format\":\"percent\"}");
 		assertThat(columns(document).path("b").toString()).isEqualTo("{\"format\":\"milliseconds\"}");
 		assertThat(columns(document).path("c").toString()).isEqualTo("{\"label\":\"Size\",\"format\":\"bytes\"}");
-		assertThat(document.path("schema_version").asInt()).isEqualTo(6);
+		assertThat(document.path("schema_version").asInt()).isEqualTo(7);
 	}
 
 	@Test
@@ -76,7 +76,7 @@ class DashboardMigratorTests {
 		migrator.migrate(document, 1);
 
 		assertThat(document.toString()).isEqualTo(
-			"{\"schema_version\":6,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[{\"id\":\"p1\"}]}");
+			"{\"schema_version\":7,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[{\"id\":\"p1\"}]}");
 	}
 
 	private ObjectNode versionTwo(String panels) {
@@ -110,7 +110,7 @@ class DashboardMigratorTests {
 		assertThat(reduceOf(document, 4)).isEqualTo("avg");
 		assertThat(reduceOf(document, 5)).isEqualTo("first");
 		assertThat(document.path("panels").get(6).has("display")).isFalse();
-		assertThat(document.path("schema_version").asInt()).isEqualTo(6);
+		assertThat(document.path("schema_version").asInt()).isEqualTo(7);
 	}
 
 	@Test
@@ -120,7 +120,7 @@ class DashboardMigratorTests {
 
 		migrator.migrate(document, 3);
 
-		assertThat(document.toString()).isEqualTo("{\"schema_version\":6,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
+		assertThat(document.toString()).isEqualTo("{\"schema_version\":7,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
 			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"stat\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\"}}]}");
 	}
 
@@ -131,7 +131,7 @@ class DashboardMigratorTests {
 
 		migrator.migrate(document, 4);
 
-		assertThat(document.toString()).isEqualTo("{\"schema_version\":6,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
+		assertThat(document.toString()).isEqualTo("{\"schema_version\":7,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
 			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"line\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\",\"interval\":\"1m\"}}]}");
 	}
 
@@ -142,8 +142,82 @@ class DashboardMigratorTests {
 
 		migrator.migrate(document, 5);
 
-		assertThat(document.toString()).isEqualTo("{\"schema_version\":6,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
+		assertThat(document.toString()).isEqualTo("{\"schema_version\":7,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
 			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"table\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\"}}]}");
+	}
+
+	private ObjectNode versionSixPie(String query, String display) {
+		return (ObjectNode) mapper.readTree("{\"schema_version\":6,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
+			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"pie\",\"query\":" + query + display + "}]}");
+	}
+
+	@Test
+	void aPieAggregationBecomesTheValueMetric() {
+		ObjectNode document = versionSixPie("{\"event_name\":\"player_join\",\"aggregation\":\"unique_actors\","
+			+ "\"interval\":\"1h\",\"group_by\":[\"version\"],\"filters\":[{\"property\":\"a\",\"op\":\"eq\",\"value\":\"b\"}]}",
+			",\"display\":{\"donut\":false}");
+
+		migrator.migrate(document, 6);
+
+		assertThat(document.path("panels").get(0).toString()).isEqualTo("{\"id\":\"p1\",\"type\":\"pie\",\"query\":"
+			+ "{\"event_name\":\"player_join\",\"group_by\":[\"version\"],\"filters\":[{\"property\":\"a\",\"op\":\"eq\","
+			+ "\"value\":\"b\"}],\"metrics\":[{\"key\":\"value\",\"aggregation\":\"unique_actors\"}]},"
+			+ "\"display\":{\"donut\":false}}");
+		assertThat(document.path("schema_version").asInt()).isEqualTo(7);
+	}
+
+	@Test
+	void aPieKeepsItsProperty() {
+		ObjectNode document = versionSixPie("{\"event_name\":\"purchase\",\"aggregation\":\"sum\",\"property\":\"amount\","
+			+ "\"group_by\":[\"country\"]}", "");
+
+		migrator.migrate(document, 6);
+
+		assertThat(document.path("panels").get(0).path("query").toString()).isEqualTo("{\"event_name\":\"purchase\","
+			+ "\"group_by\":[\"country\"],\"metrics\":[{\"key\":\"value\",\"aggregation\":\"sum\",\"property\":\"amount\"}]}");
+	}
+
+	@Test
+	void aPieSumOfAnInnerAggregationUsesTheInnerOne() {
+		ObjectNode document = versionSixPie("{\"event_name\":\"purchase\",\"aggregation\":\"sum\","
+			+ "\"inner\":{\"group_by\":[\"actor_id\"],\"aggregation\":\"count\"},\"group_by\":[\"country\"]}", "");
+
+		migrator.migrate(document, 6);
+
+		assertThat(document.path("panels").get(0).path("query").toString()).isEqualTo("{\"event_name\":\"purchase\","
+			+ "\"group_by\":[\"country\"],\"metrics\":[{\"key\":\"value\",\"aggregation\":\"count\"}]}");
+	}
+
+	@Test
+	void aPieWithSeveralGroupsKeepsTheFirst() {
+		ObjectNode document = versionSixPie("{\"event_name\":\"x\",\"aggregation\":\"count\",\"group_by\":[\"a\",\"b\"]}", "");
+
+		migrator.migrate(document, 6);
+
+		assertThat(document.path("panels").get(0).path("query").path("group_by").toString()).isEqualTo("[\"a\"]");
+	}
+
+	@Test
+	void aPieWithoutAGroupBecomesAStat() {
+		ObjectNode document = versionSixPie("{\"event_name\":\"x\",\"aggregation\":\"count\"}",
+			",\"display\":{\"donut\":true,\"max_slices\":5,\"format\":\"number\"}");
+
+		migrator.migrate(document, 6);
+
+		assertThat(document.path("panels").get(0).toString()).isEqualTo("{\"id\":\"p1\",\"type\":\"stat\",\"query\":"
+			+ "{\"event_name\":\"x\",\"metrics\":[{\"key\":\"value\",\"aggregation\":\"count\"}]},"
+			+ "\"display\":{\"format\":\"number\"}}");
+	}
+
+	@Test
+	void otherPanelsAreNotTouchedByThePieStep() {
+		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":6,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
+			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"bar\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\",\"group_by\":[\"a\"]}}]}");
+
+		migrator.migrate(document, 6);
+
+		assertThat(document.toString()).isEqualTo("{\"schema_version\":7,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
+			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"bar\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\",\"group_by\":[\"a\"]}}]}");
 	}
 
 	@Test
@@ -159,7 +233,7 @@ class DashboardMigratorTests {
 	@Test
 	void rejectsUnknownVersions() {
 		assertThatThrownBy(() -> migrator.migrate(versionOne("{}"), 0)).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> migrator.migrate(versionOne("{}"), 7)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> migrator.migrate(versionOne("{}"), 8)).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@Test

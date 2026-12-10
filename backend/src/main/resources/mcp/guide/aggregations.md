@@ -12,7 +12,7 @@ An aggregation turns the events of one time bucket (or one table row) into a num
 - `count` counts events and takes no property.
 - `p50`, `p95` and `p99` are percentiles.
 - `first_seen` and `last_seen` return the time of the oldest or newest event as epoch milliseconds. Show them with the `datetime` format.
-- `share_of_cohort` is the percentage (0 to 100) of the cohort's actors who have the matching events, so show it with the `percent` format. It is only available as a metric of a table or stat query.
+- `share_of_cohort` is the percentage (0 to 100) of the cohort's actors who have the matching events, so show it with the `percent` format. It is only available as a metric of a table, stat or pie query.
 - An empty bucket is 0 for the aggregations marked 0 in the table and has no value (a gap) for the rest, which charts show as a break in the line.
 
 All names: {{aggregation_names}}.

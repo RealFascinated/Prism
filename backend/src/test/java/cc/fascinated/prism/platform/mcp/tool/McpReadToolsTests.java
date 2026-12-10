@@ -36,7 +36,7 @@ class McpReadToolsTests extends IntegrationTestBase {
 		+ "\"grid\":{\"x\":0,\"y\":0,\"w\":12,\"h\":8},\"query\":{\"event_name\":\"purchase\","
 		+ "\"aggregation\":\"avg\",\"property\":\"amount\",\"group_by\":[\"region\"],\"interval\":\"auto\","
 		+ "\"filters\":[{\"property\":\"plan\",\"op\":\"eq\",\"value\":\"pro\"}]}}";
-	private static final String DEFINITION = "{\"schema_version\":6,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
+	private static final String DEFINITION = "{\"schema_version\":7,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
 		+ "\"refresh\":\"1m\",\"variables\":[{\"name\":\"region\",\"property\":\"region\",\"default\":\"eu\"}],"
 		+ "\"panels\":[{\"id\":\"details\",\"title\":\"Details\",\"type\":\"row\",\"collapsed\":false,"
 		+ "\"grid\":{\"x\":0,\"y\":0,\"w\":24,\"h\":1}}," + PANEL.replace("\"y\":0,\"w\":12", "\"y\":1,\"w\":12")
@@ -219,7 +219,7 @@ class McpReadToolsTests extends IntegrationTestBase {
 		JsonNode full = ok(call("get_dashboard", "dashboard", dashboardId, "includeDefinition", true));
 
 		assertThat(full.get("definition").get("panels")).hasSize(2);
-		assertThat(full.get("definition").get("schema_version").asInt()).isEqualTo(6);
+		assertThat(full.get("definition").get("schema_version").asInt()).isEqualTo(7);
 	}
 
 	@Test
@@ -261,7 +261,7 @@ class McpReadToolsTests extends IntegrationTestBase {
 	@Test
 	void schemaAndGuideAreServed() throws Exception {
 		JsonNode schema = ok(call("get_dashboard_schema"));
-		assertThat(schema.get("properties").get("schema_version").get("const").asInt()).isEqualTo(6);
+		assertThat(schema.get("properties").get("schema_version").get("const").asInt()).isEqualTo(7);
 
 		ToolResult index = call("get_dashboard_guide");
 		assertThat(index.isError()).isFalse();
@@ -283,7 +283,7 @@ class McpReadToolsTests extends IntegrationTestBase {
 
 	@Test
 	void validateCollectsEveryProblemWithItsTopic() throws Exception {
-		String broken = "{\"schema_version\":6,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"panels\":["
+		String broken = "{\"schema_version\":7,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"panels\":["
 			+ "{\"id\":\"a\",\"title\":\"A\",\"type\":\"timeseries\",\"grid\":{\"x\":20,\"y\":0,\"w\":8,\"h\":4},"
 			+ "\"query\":{\"aggregation\":\"count\"}},"
 			+ "{\"id\":\"a\",\"title\":\"B\",\"type\":\"pie\",\"grid\":{\"x\":0,\"y\":4,\"w\":8,\"h\":4},"
@@ -330,6 +330,29 @@ class McpReadToolsTests extends IntegrationTestBase {
 		assertThat(preview.get("rows").toString()).contains("eu").contains("us");
 		assertThat(preview.get("totalRows").asInt()).isEqualTo(2);
 		assertThat(preview.get("truncated").asBoolean()).isFalse();
+	}
+
+	@Test
+	void previewCountsAPlayerOnceInAPieAcrossSeveralHours() throws Exception {
+		EventFixtures.ingest(port, jdbcTemplate, projectId,
+			join("alice", "1.21", 3), join("alice", "1.21", 2), join("alice", "1.21", 1), join("bob", "1.21", 1),
+			join("carol", "1.20", 2));
+		registryService.refreshProject(projectId);
+		String pie = "{\"type\":\"pie\",\"query\":{\"event_name\":\"player_join\",\"group_by\":[\"version\"],"
+			+ "\"metrics\":[{\"key\":\"players\",\"aggregation\":\"unique_actors\"}]}}";
+
+		JsonNode preview = ok(call("preview_panel", "panel", panel(pie)));
+
+		assertThat(preview.get("columns")).hasSize(2);
+		assertThat(preview.get("rows")).hasSize(2);
+		assertThat(preview.get("rows").get(0).toString()).isEqualTo("[\"1.21\",2.0]");
+		assertThat(preview.get("rows").get(1).toString()).isEqualTo("[\"1.20\",1.0]");
+		assertThat(preview.has("seriesCount")).isFalse();
+	}
+
+	private static String join(String actor, String version, int hoursAgo) {
+		return "{\"event_name\":\"player_join\",\"actor_id\":\"" + actor + "\",\"timestamp\":\""
+			+ Instant.now().minusSeconds(hoursAgo * 3600L) + "\",\"properties\":{\"version\":\"" + version + "\"}}";
 	}
 
 	@Test

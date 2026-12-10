@@ -32,7 +32,7 @@ class McpWriteToolsTests extends IntegrationTestBase {
 
 	private static final JsonMapper MAPPER = JsonMapper.builder().build();
 	private static final String TOKEN_NAME = "claude-writer";
-	private static final String DEFINITION = "{\"schema_version\":6,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
+	private static final String DEFINITION = "{\"schema_version\":7,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
 		+ "\"refresh\":\"1m\",\"variables\":[],\"panels\":["
 		+ "{\"id\":\"details\",\"title\":\"Details\",\"type\":\"row\",\"collapsed\":false,"
 		+ "\"grid\":{\"x\":0,\"y\":0,\"w\":24,\"h\":1}},"

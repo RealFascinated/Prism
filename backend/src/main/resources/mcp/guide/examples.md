@@ -68,7 +68,7 @@ A complete dashboard for a game server. Names are examples: use the events and p
 			"title": "Joins by platform",
 			"type": "pie",
 			"grid": { "x": 16, "y": 5, "w": 8, "h": 8 },
-			"query": { "event_name": "player_join", "aggregation": "count", "group_by": ["platform"] },
+			"query": { "event_name": "player_join", "group_by": ["platform"], "metrics": [{ "key": "joins", "aggregation": "count" }] },
 			"display": { "legend": "right", "show_values": "percent" }
 		},
 		{ "id": "details", "title": "Details", "type": "row", "collapsed": false, "grid": { "x": 0, "y": 13, "w": 24, "h": 1 } },
