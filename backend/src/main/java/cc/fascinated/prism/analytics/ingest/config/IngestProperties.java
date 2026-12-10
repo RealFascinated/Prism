@@ -5,8 +5,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
- * Ingest limits and windows, bound from {@code prism.ingest}. The defaults are the single place the plan's
- * "Ingest limits" are written down.
+ * Ingest limits and windows, bound from {@code prism.ingest}. The defaults are the single place the
+ * ingest limits are written down.
  *
  * @param maxEventsPerBatch        most events a single batch may carry
  * @param maxBodyBytes             largest accepted request body, measured after gzip decompression

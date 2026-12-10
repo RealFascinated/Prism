@@ -10,6 +10,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *
  * @param cookieSecure whether the session and CSRF cookies carry {@code Secure}; on in production, off for local HTTP
  * @param absoluteSessionTimeout maximum session age regardless of activity
+ * @param sessionTouchInterval how old a session's stored last activity must be before a request refreshes it; the
+ * idle timeout is accurate to this interval
  * @param lockout failed-login limiting
  * @param password Argon2id parameters and hashing concurrency
  * @param throttle limits on emailed flows and failed-login audit rows
@@ -18,6 +20,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record AuthProperties(
 	boolean cookieSecure,
 	@DefaultValue("90d") Duration absoluteSessionTimeout,
+	@DefaultValue("1m") Duration sessionTouchInterval,
 	@DefaultValue Lockout lockout,
 	@DefaultValue Password password,
 	@DefaultValue Throttle throttle) {

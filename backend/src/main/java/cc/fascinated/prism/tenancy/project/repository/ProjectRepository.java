@@ -1,5 +1,6 @@
 package cc.fascinated.prism.tenancy.project.repository;
 
+import cc.fascinated.prism.tenancy.project.dto.ProjectAccessLookup;
 import cc.fascinated.prism.tenancy.project.dto.ProjectResponse;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
 import java.util.List;
@@ -35,6 +36,24 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 		WHERE p.orgId = :orgId AND m.id.userId = :userId
 		ORDER BY p.name, p.id""")
 	List<ProjectResponse> findMemberProjectsOfOrg(@Param("orgId") UUID orgId, @Param("userId") UUID userId);
+
+	/**
+	 * Reads a project together with the caller's org role, project role and instance role in one round trip, so an
+	 * access check needs no further queries.
+	 *
+	 * @param projectId the project
+	 * @param userId the caller
+	 * @return the lookup, empty when the project does not exist
+	 */
+	@Query("""
+		SELECT new cc.fascinated.prism.tenancy.project.dto.ProjectAccessLookup(p, om.role, pm.role, o.system, u.role)
+		FROM ProjectRow p
+		JOIN OrgRow o ON o.id = p.orgId
+		LEFT JOIN OrgMemberRow om ON om.id.orgId = p.orgId AND om.id.userId = :userId
+		LEFT JOIN ProjectMemberRow pm ON pm.id.projectId = p.id AND pm.id.userId = :userId
+		LEFT JOIN UserRow u ON u.id = :userId
+		WHERE p.id = :projectId""")
+	Optional<ProjectAccessLookup> findAccessLookup(@Param("projectId") UUID projectId, @Param("userId") UUID userId);
 
 	/**
 	 * Clears a project's icon marker.

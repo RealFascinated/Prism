@@ -4,6 +4,7 @@ import cc.fascinated.prism.identity.apikey.model.ApiKeyPrincipal;
 import cc.fascinated.prism.identity.apikey.service.ApiKeyAuthenticator;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.security.HashUtils;
+import cc.fascinated.prism.common.time.Rfc3339;
 import cc.fascinated.prism.analytics.ingest.clickhouse.EventWriter;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.dto.IngestResponse;
@@ -14,7 +15,6 @@ import cc.fascinated.prism.analytics.usage.service.UsageCounters;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
@@ -210,7 +210,7 @@ public class IngestService {
 			throw invalidBatch("sent_at must be an RFC 3339 timestamp");
 		}
 		try {
-			return OffsetDateTime.parse(node.stringValue()).toInstant();
+			return Rfc3339.parse(node.stringValue());
 		} catch (DateTimeParseException exception) {
 			throw invalidBatch("sent_at must be an RFC 3339 timestamp");
 		}

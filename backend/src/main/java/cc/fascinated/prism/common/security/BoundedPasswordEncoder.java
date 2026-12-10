@@ -4,7 +4,6 @@ import cc.fascinated.prism.common.exception.ApiException;
 import java.time.Duration;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 /**
@@ -63,8 +62,7 @@ public class BoundedPasswordEncoder implements PasswordEncoder {
 			acquired = false;
 		}
 		if (!acquired) {
-			throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "server_busy",
-				"The server is busy. Try again in a moment.", Duration.ofSeconds(1));
+			throw ApiException.serverBusy(null);
 		}
 	}
 }

@@ -2,9 +2,7 @@ package cc.fascinated.prism.common.security;
 
 import cc.fascinated.prism.identity.auth.config.AbsoluteSessionTimeoutFilter;
 import cc.fascinated.prism.identity.auth.config.AuthProperties;
-import cc.fascinated.prism.identity.auth.config.DisabledUserFilter;
 import cc.fascinated.prism.analytics.ingest.config.IngestCorsConfiguration;
-import cc.fascinated.prism.identity.user.UserRepository;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -44,8 +42,7 @@ public class SecurityConfiguration {
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthProperties authProperties,
-		CookieCsrfTokenRepository csrfTokenRepository, UserRepository userRepository,
-		ProblemSecurityHandler problemSecurityHandler, Clock clock) {
+		CookieCsrfTokenRepository csrfTokenRepository, ProblemSecurityHandler problemSecurityHandler, Clock clock) {
 		http.authorizeHttpRequests((requests) -> requests
 			.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
 			.requestMatchers("/api/v1/ingest", "/api/v3/api-docs").permitAll()
@@ -69,7 +66,6 @@ public class SecurityConfiguration {
 		http.addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class);
 		http.addFilterBefore(new AbsoluteSessionTimeoutFilter(authProperties.absoluteSessionTimeout(), clock),
 			SecurityContextHolderFilter.class);
-		http.addFilterAfter(new DisabledUserFilter(userRepository), SecurityContextHolderFilter.class);
 		http.cors((cors) -> cors.configurationSource(ingestCorsConfiguration));
 		return http.build();
 	}

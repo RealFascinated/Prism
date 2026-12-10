@@ -1,11 +1,11 @@
 package cc.fascinated.prism.analytics.ingest.validation;
 
+import cc.fascinated.prism.common.time.Rfc3339;
 import cc.fascinated.prism.common.validation.PropertyKeys;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.dto.RejectedEvent;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -83,7 +83,7 @@ public class EventValidator {
 		}
 		Instant clientTime;
 		try {
-			clientTime = OffsetDateTime.parse(node.stringValue()).toInstant();
+			clientTime = Rfc3339.parse(node.stringValue());
 		} catch (DateTimeParseException exception) {
 			throw new EventRejection(RejectionCode.INVALID_TIMESTAMP, "timestamp must be an RFC 3339 string");
 		}

@@ -14,6 +14,16 @@ import org.springframework.data.repository.query.Param;
 
 public interface OrgMemberRepository extends JpaRepository<OrgMemberRow, OrgMemberId> {
 
+	/**
+	 * Reads a user's role in an org that still exists.
+	 *
+	 * @param orgId the org
+	 * @param userId the user
+	 * @return the role, empty when the org is missing or the user is not a member
+	 */
+	@Query("SELECT m.role FROM OrgMemberRow m JOIN OrgRow o ON o.id = m.id.orgId WHERE m.id.orgId = :orgId AND m.id.userId = :userId")
+	Optional<OrgRole> findRole(@Param("orgId") UUID orgId, @Param("userId") UUID userId);
+
 	@Query("SELECT COUNT(m) FROM OrgMemberRow m WHERE m.id.orgId = :orgId AND m.role = :role")
 	long countByOrgAndRole(@Param("orgId") UUID orgId, @Param("role") OrgRole role);
 

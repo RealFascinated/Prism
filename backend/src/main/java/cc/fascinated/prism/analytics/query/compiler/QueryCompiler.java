@@ -34,9 +34,10 @@ import org.springframework.stereotype.Component;
  * quoted as an identifier. The project id is a parameter the caller takes from the access check, never from the
  * request.
  *
- * <p>A query is answered from {@code events_hourly} when the rollup has everything it needs: an hourly or coarser
- * interval, an aggregation the rollup stores, and no property, filter or group by. Buckets are whole: the range is
- * rounded outward to bucket boundaries, so the rollup and the raw table return the same numbers.
+ * <p>A query is answered from {@code events_hourly} when the rollup has everything it needs; see
+ * {@link #answerableFromRollup}. Buckets are whole: the range is rounded outward to bucket boundaries, so the rollup
+ * and the raw table return the same numbers. Every query reads its table once: a grouped time series ranks the groups
+ * from the same aggregation that draws the series.
  */
 @Component
 public class QueryCompiler {
@@ -56,6 +57,10 @@ public class QueryCompiler {
 	private static final Pattern METRIC_KEY = Pattern.compile("^[a-z][a-z0-9_]{0,31}$");
 	private static final int MAX_METRICS = 8;
 	private static final String COHORT_SIZE = "cohort_size";
+	private static final String BUCKET_EVENTS_COLUMN = "bucket_events";
+	private static final String GROUP_EVENTS_COLUMN = "group_events";
+	private static final String POINTS_COLUMN = "points";
+	private static final String ROLLUP_TIME_RANGE = "hour >= toDateTime({from:Int64}, 'UTC') AND hour < toDateTime({to:Int64}, 'UTC')";
 	private static final String TIME_RANGE = "timestamp >= toDateTime({from:Int64}, 'UTC') AND timestamp < toDateTime({to:Int64}, 'UTC')";
 	private static final String TOTAL_ROWS_COLUMN = "total_rows";
 	private static final String PROJECT_ONLY_FILTER = "project_id = {projectId:UUID}";
@@ -150,19 +155,10 @@ public class QueryCompiler {
 			return compileTable(request, groupBy, metrics, scopeFilter(eventName), conditions, cohortWhere, window,
 				parameters);
 		}
-		boolean fromRollup = inner == null && aggregation.rollupCapable() && request.property() == null
-			&& groupBy.isEmpty() && conditions.isEmpty() && eventName != null
-			&& window.interval().seconds() >= QueryInterval.ONE_HOUR.seconds();
-		Map<String, String> serverSettings = Map.of();
-		String sql;
-		if (fromRollup) {
-			sql = rollupSql(aggregation, window);
-		} else {
-			sql = rawSql(aggregation, request.property(), groupBy, inner, scopeFilter(eventName), conditions, window);
-			if (inner != null) {
-				serverSettings = innerRowSettings();
-			}
-		}
+		boolean fromRollup = answerableFromRollup(aggregation, inner, request.property(), groupBy, filters, cohort, window);
+		String sql = seriesSql(aggregation, request.property(), groupBy, inner, scopeFilter(eventName), conditions, window,
+			fromRollup);
+		Map<String, String> serverSettings = inner == null ? Map.of() : innerRowSettings();
 		return new CompiledQuery(sql, parameters, window.fromEpoch(), window.toEpoch(), window.interval(), aggregation,
 			groupBy, fromRollup, serverSettings, List.of(), 0, QuerySource.EVENTS);
 	}
@@ -505,8 +501,23 @@ public class QueryCompiler {
 		return new CompiledSuggestions(sql, parameters);
 	}
 
-	private String rollupSql(Aggregation aggregation, Window window) {
-		String metric = switch (aggregation) {
+	/**
+	 * Decides whether {@code events_hourly} can answer a time series query. The rollup holds one row per project, event
+	 * name and hour with the event count, value count, sum, min and max, so it can answer when every part of the query
+	 * is expressible over those: an aggregation it stores ({@link Aggregation#rollupCapable()}) on the event value, a
+	 * bucket of at least an hour, no cohort or two-stage reduction, and only {@code event_name} to group or filter by.
+	 * Anything that needs a property or actor falls through to the raw table.
+	 */
+	private static boolean answerableFromRollup(Aggregation aggregation, Stage inner, String property,
+		List<String> groupBy, List<QueryFilter> filters, QueryCohort cohort, Window window) {
+		return inner == null && cohort == null && property == null && aggregation.rollupCapable()
+			&& window.interval().seconds() >= QueryInterval.ONE_HOUR.seconds()
+			&& groupBy.stream().allMatch(EVENT_FIELD::equals)
+			&& filters.stream().allMatch((filter) -> EVENT_FIELD.equals(filter.property()));
+	}
+
+	private static String rollupMetric(Aggregation aggregation) {
+		return switch (aggregation) {
 			case COUNT -> "sum(event_count)";
 			case SUM -> "sum(value_sum)";
 			case AVG -> "if(sum(value_count) = 0, NULL, sum(value_sum) / sum(value_count))";
@@ -514,12 +525,6 @@ public class QueryCompiler {
 			case MAX -> "max(value_max)";
 			default -> throw new IllegalStateException("unsupported aggregation: " + aggregation);
 		};
-		return "SELECT " + bucketExpression("toUnixTimestamp(hour)", window) + " AS " + BUCKET_COLUMN + ", " + metric
-			+ " AS " + METRIC_COLUMN + "\n"
-			+ "FROM events_hourly\n"
-			+ "WHERE " + PROJECT_FILTER + " AND hour >= toDateTime({from:Int64}, 'UTC') AND hour < toDateTime({to:Int64}, 'UTC')\n"
-			+ "GROUP BY " + BUCKET_COLUMN + "\n"
-			+ "ORDER BY " + BUCKET_COLUMN;
 	}
 
 	/**
@@ -557,27 +562,33 @@ public class QueryCompiler {
 		};
 	}
 
-	private String rawSql(Aggregation aggregation, String valueProperty, List<String> groupBy, Stage inner,
-		String scopeFilter, List<String> conditions, Window window) {
+	/**
+	 * Builds a time series query. The table is read once: one aggregation by bucket and group, which a grouped query
+	 * then ranks by its events per group (most frequent first, ties by group) and cuts to {@code maxGroups} groups.
+	 *
+	 * @param fromRollup read {@code events_hourly} instead of {@code events}; the caller has checked
+	 *                   {@link #answerableFromRollup}
+	 */
+	private String seriesSql(Aggregation aggregation, String valueProperty, List<String> groupBy, Stage inner,
+		String scopeFilter, List<String> conditions, Window window, boolean fromRollup) {
+		boolean grouped = !groupBy.isEmpty();
 		List<String> where = new ArrayList<>();
 		where.add(scopeFilter);
-		where.add(TIME_RANGE);
+		where.add(fromRollup ? ROLLUP_TIME_RANGE : TIME_RANGE);
 		where.addAll(conditions);
-		String whereClause = String.join(" AND ", where);
 
 		List<String> select = new ArrayList<>();
-		select.add(bucketExpression("toUnixTimestamp(timestamp)", window) + " AS " + BUCKET_COLUMN);
-		List<String> groupExpressions = new ArrayList<>();
+		select.add(bucketExpression(fromRollup ? "toUnixTimestamp(hour)" : "toUnixTimestamp(timestamp)", window) + " AS "
+			+ BUCKET_COLUMN);
 		List<String> groupAliases = new ArrayList<>();
 		for (int index = 0; index < groupBy.size(); index++) {
-			String expression = textExpression(groupBy.get(index), "group_by");
-			groupExpressions.add(expression);
 			groupAliases.add("group" + index);
-			select.add(expression + " AS group" + index);
+			select.add(textExpression(groupBy.get(index), "group_by") + " AS group" + index);
 		}
 		List<String> innerAliases = new ArrayList<>();
 		if (inner == null) {
-			select.add(metric(aggregation, valueProperty, null) + " AS " + METRIC_COLUMN);
+			select.add((fromRollup ? rollupMetric(aggregation) : metric(aggregation, valueProperty, null)) + " AS "
+				+ METRIC_COLUMN);
 		} else {
 			for (int index = 0; index < inner.groupBy().size(); index++) {
 				innerAliases.add("inner" + index);
@@ -585,36 +596,31 @@ public class QueryCompiler {
 			}
 			select.add(metric(inner.aggregation(), inner.property(), null) + " AS " + INNER_METRIC_COLUMN);
 		}
+		if (grouped) {
+			select.add((fromRollup ? "sum(event_count)" : "count()") + " AS " + BUCKET_EVENTS_COLUMN);
+		}
 
-		StringBuilder sql = new StringBuilder("SELECT ").append(String.join(", ", select)).append("\nFROM events\nWHERE ")
-			.append(whereClause);
-		if (!groupBy.isEmpty()) {
-			// Only the most frequent groups are drawn, so a high-cardinality property cannot return unbounded series.
-			List<String> aliased = new ArrayList<>();
-			for (int index = 0; index < groupExpressions.size(); index++) {
-				aliased.add(groupExpressions.get(index) + " AS " + groupAliases.get(index));
-			}
-			String tuple = groupExpressions.size() == 1 ? groupExpressions.getFirst()
-				: "(" + String.join(", ", groupExpressions) + ")";
-			String aliasList = String.join(", ", groupAliases);
-			sql.append(" AND ").append(tuple).append(" IN (SELECT ").append(String.join(", ", aliased))
-				.append(" FROM events WHERE ").append(whereClause).append(" GROUP BY ").append(aliasList)
-				.append(" ORDER BY count() DESC, ").append(aliasList).append(" LIMIT ").append(queryProperties.maxGroups())
-				.append(')');
-		}
 		List<String> groupColumns = new ArrayList<>(groupAliases);
-		List<String> orderColumns = new ArrayList<>(groupAliases);
 		groupColumns.addFirst(BUCKET_COLUMN);
-		orderColumns.add(BUCKET_COLUMN);
-		List<String> innerGroupColumns = new ArrayList<>(groupColumns);
-		innerGroupColumns.addAll(innerAliases);
-		sql.append("\nGROUP BY ").append(String.join(", ", inner == null ? groupColumns : innerGroupColumns));
-		if (inner == null) {
-			return sql.append("\nORDER BY ").append(String.join(", ", orderColumns)).toString();
+		List<String> stageGroupColumns = new ArrayList<>(groupColumns);
+		stageGroupColumns.addAll(innerAliases);
+		String sql = "SELECT " + String.join(", ", select) + "\nFROM " + (fromRollup ? "events_hourly" : "events")
+			+ "\nWHERE " + String.join(" AND ", where) + "\nGROUP BY " + String.join(", ", stageGroupColumns);
+		if (inner != null) {
+			sql = "SELECT " + String.join(", ", groupColumns) + ", " + metric(aggregation, null, INNER_METRIC_COLUMN) + " AS "
+				+ METRIC_COLUMN + (grouped ? ", sum(" + BUCKET_EVENTS_COLUMN + ") AS " + BUCKET_EVENTS_COLUMN : "")
+				+ "\nFROM (\n" + sql + "\n)\nGROUP BY " + String.join(", ", groupColumns);
 		}
-		return "SELECT " + String.join(", ", groupColumns) + ", " + metric(aggregation, null, INNER_METRIC_COLUMN) + " AS "
-			+ METRIC_COLUMN + "\nFROM (\n" + sql + "\n)\nGROUP BY " + String.join(", ", groupColumns) + "\nORDER BY "
-			+ String.join(", ", orderColumns);
+		if (!grouped) {
+			return sql + "\nORDER BY " + BUCKET_COLUMN;
+		}
+		String aliasList = String.join(", ", groupAliases);
+		return "SELECT " + aliasList + ", point.1 AS " + BUCKET_COLUMN + ", point.2 AS " + METRIC_COLUMN + "\nFROM (\n"
+			+ "SELECT " + aliasList + ", sum(" + BUCKET_EVENTS_COLUMN + ") AS " + GROUP_EVENTS_COLUMN + ", groupArray(("
+			+ BUCKET_COLUMN + ", " + METRIC_COLUMN + ")) AS " + POINTS_COLUMN + "\nFROM (\n" + sql + "\n)\nGROUP BY "
+			+ aliasList + "\nORDER BY " + GROUP_EVENTS_COLUMN + " DESC, " + aliasList + "\nLIMIT "
+			+ queryProperties.maxGroups() + "\n)\nARRAY JOIN " + POINTS_COLUMN + " AS point\nORDER BY " + aliasList + ", "
+			+ BUCKET_COLUMN;
 	}
 
 	private static String bucketExpression(String unixTimestamp, Window window) {

@@ -269,7 +269,7 @@ class AuthEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void disabledUserIsRejectedOnEveryEndpointAndLosesTheSession() throws Exception {
+	void disabledUserIsRejectedOnEveryEndpoint() throws Exception {
 		String email = seedUser(uniqueEmail());
 		BrowserClient client = browser();
 		client.get("/api/v1/setup/status");
@@ -283,7 +283,7 @@ class AuthEndpointTests extends IntegrationTestBase {
 		assertThat(orgs.body().get("code").asText()).isEqualTo("unauthenticated");
 		assertThat(client.post("/api/v1/orgs", "{\"name\":\"Acme\",\"slug\":\"acme-disabled\"}").status())
 			.isEqualTo(401);
-		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM spring_session", Integer.class)).isZero();
+		assertThat(client.get("/api/v1/auth/me").status()).isEqualTo(401);
 	}
 
 	@Test

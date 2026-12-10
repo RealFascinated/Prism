@@ -38,6 +38,25 @@ public class ApiException extends RuntimeException {
 		this.retryAfter = null;
 	}
 
+	private ApiException(HttpStatus status, String code, String detail, Duration retryAfter, Throwable cause) {
+		super(detail, cause);
+		this.status = status;
+		this.code = code;
+		this.retryAfter = retryAfter;
+	}
+
+	/**
+	 * Creates the {@code 503 server_busy} failure for work turned away because a bounded resource is full, with a
+	 * one second {@code Retry-After}.
+	 *
+	 * @param cause what ran out, or {@code null}
+	 * @return the failure to throw
+	 */
+	public static ApiException serverBusy(Throwable cause) {
+		return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "server_busy",
+			"The server is busy. Try again in a moment.", Duration.ofSeconds(1), cause);
+	}
+
 	public HttpStatus getStatus() {
 		return status;
 	}

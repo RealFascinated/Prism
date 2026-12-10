@@ -41,7 +41,7 @@ class QueryCompilerTests {
 
 	private final QueryCompiler compiler = new QueryCompiler(
 		new QueryProperties(Duration.ofDays(400), 2000, 720, 50, 3, 10, 100, 1000000L, Duration.ofSeconds(10), 2147483648L,
-			1000000000L, Duration.ofDays(7), 50, 100, 128),
+			1000000000L, Duration.ofDays(7), 50, 100, 128, Duration.ofMillis(500), 20),
 		new IngestProperties(500, 1048576, 64, 128, 1024, 128, Duration.ofDays(7), Duration.ofHours(1)));
 
 	private static QueryRequest request(String aggregation, String property, List<String> groupBy,
@@ -60,6 +60,13 @@ class QueryCompilerTests {
 		parameters.put("from", FROM_EPOCH);
 		parameters.put("to", TO_EPOCH);
 		return parameters;
+	}
+
+	private static String rankedSql(String stageSql, String aliases) {
+		return "SELECT " + aliases + ", point.1 AS bucket, point.2 AS metric\nFROM (\nSELECT " + aliases
+			+ ", sum(bucket_events) AS group_events, groupArray((bucket, metric)) AS points\nFROM (\n" + stageSql
+			+ "\n)\nGROUP BY " + aliases + "\nORDER BY group_events DESC, " + aliases
+			+ "\nLIMIT 50\n)\nARRAY JOIN points AS point\nORDER BY " + aliases + ", bucket";
 	}
 
 	private static String rollupSql(String metric) {
@@ -186,27 +193,23 @@ class QueryCompilerTests {
 	}
 
 	@Test
-	void filtersAreAppliedInBothScopesOfAGroupedQuery() {
+	void aGroupedQueryReadsTheTableOnceAndRanksTheGroupsFromTheSameAggregation() {
 		QueryRequest request = request("count", null, List.of("region"),
 			List.of(new QueryFilter("plan", "eq", "pro")), "1h");
 		String where = RAW_SCOPE + " AND toString(properties.`plan`) = {filter0:String}";
-		assertThat(compile(request).sql()).isEqualTo("SELECT " + HOUR_BUCKET_RAW
-			+ ", toString(properties.`region`) AS group0, count() AS metric\nFROM events\nWHERE " + where
-			+ " AND toString(properties.`region`) IN (SELECT toString(properties.`region`) AS group0 FROM events WHERE "
-			+ where + " GROUP BY group0 ORDER BY count() DESC, group0 LIMIT 50)\nGROUP BY bucket, group0\n"
-			+ "ORDER BY group0, bucket");
+		assertThat(compile(request).sql()).isEqualTo(rankedSql("SELECT " + HOUR_BUCKET_RAW
+			+ ", toString(properties.`region`) AS group0, count() AS metric, count() AS bucket_events\nFROM events\nWHERE "
+			+ where + "\nGROUP BY bucket, group0", "group0"));
 	}
 
 	@Test
-	void multipleGroupsUseATupleAndTheActorColumn() {
+	void multipleGroupsRankTogetherAndMayUseTheActorColumn() {
 		CompiledQuery compiled = compile(request("sum", null, List.of("region", "actor_id"), null, "1d"));
 		assertThat(compiled.groupBy()).containsExactly("region", "actor_id");
-		assertThat(compiled.sql()).isEqualTo("SELECT intDiv(toUnixTimestamp(timestamp), 86400) * 86400 AS bucket, "
-			+ "toString(properties.`region`) AS group0, actor_id AS group1, ifNull(sum(value), 0) AS metric\n"
-			+ "FROM events\nWHERE " + RAW_SCOPE + " AND (toString(properties.`region`), actor_id) IN "
-			+ "(SELECT toString(properties.`region`) AS group0, actor_id AS group1 FROM events WHERE " + RAW_SCOPE
-			+ " GROUP BY group0, group1 ORDER BY count() DESC, group0, group1 LIMIT 50)\n"
-			+ "GROUP BY bucket, group0, group1\nORDER BY group0, group1, bucket");
+		assertThat(compiled.sql()).isEqualTo(rankedSql("SELECT intDiv(toUnixTimestamp(timestamp), 86400) * 86400 AS bucket, "
+			+ "toString(properties.`region`) AS group0, actor_id AS group1, ifNull(sum(value), 0) AS metric, "
+			+ "count() AS bucket_events\nFROM events\nWHERE " + RAW_SCOPE + "\nGROUP BY bucket, group0, group1",
+			"group0, group1"));
 	}
 
 	@Test
@@ -405,11 +408,11 @@ class QueryCompilerTests {
 		String scope = "project_id = {projectId:UUID} AND event_name = {eventName:String} "
 			+ "AND timestamp >= toDateTime({from:Int64}, 'UTC') AND timestamp < toDateTime({to:Int64}, 'UTC')";
 		String region = "toString(properties.`region`)";
-		assertThat(compile(request).sql()).isEqualTo("SELECT bucket, group0, avg(inner_metric) AS metric\nFROM (\n"
-			+ "SELECT " + HOUR_BUCKET_RAW + ", " + region + " AS group0, actor_id AS inner0, event_name AS inner1, "
-			+ "count() AS inner_metric\nFROM events\nWHERE " + scope + " AND " + region + " IN (SELECT " + region
-			+ " AS group0 FROM events WHERE " + scope + " GROUP BY group0 ORDER BY count() DESC, group0 LIMIT 50)\n"
-			+ "GROUP BY bucket, group0, inner0, inner1\n)\nGROUP BY bucket, group0\nORDER BY group0, bucket");
+		assertThat(compile(request).sql()).isEqualTo(rankedSql("SELECT bucket, group0, avg(inner_metric) AS metric, "
+			+ "sum(bucket_events) AS bucket_events\nFROM (\nSELECT " + HOUR_BUCKET_RAW + ", " + region
+			+ " AS group0, actor_id AS inner0, event_name AS inner1, count() AS inner_metric, count() AS bucket_events\n"
+			+ "FROM events\nWHERE " + scope + "\nGROUP BY bucket, group0, inner0, inner1\n)\nGROUP BY bucket, group0",
+			"group0"));
 		assertThat(compile(twoStage("p50", null, new QueryInner(List.of("actor_id"), "max", "playtime"))).sql())
 			.contains("quantile(0.5)(inner_metric) AS metric").contains("max(accurateCastOrNull(properties.`playtime`, 'Float64')) AS inner_metric");
 	}
@@ -432,13 +435,54 @@ class QueryCompilerTests {
 	}
 
 	@Test
+	void rollupRoutingFollowsWhatTheRollupStores() {
+		QueryFilter byName = new QueryFilter("event_name", "in", List.of("a", "b"));
+		QueryFilter byRegion = new QueryFilter("region", "eq", "eu");
+		assertThat(compile(byEventName("count", List.of("event_name"), byName)).fromRollup()).isTrue();
+		assertThat(compile(byEventName("sum", null, byName)).fromRollup()).isTrue();
+		assertThat(compile(request("avg", null, List.of("event_name"), null, "1d")).fromRollup()).isTrue();
+		assertThat(compile(byEventName("count", List.of("event_name", "region"), byName)).fromRollup()).isFalse();
+		assertThat(compile(byEventName("count", List.of("actor_id"), byName)).fromRollup()).isFalse();
+		assertThat(compile(byEventName("count", null, byName, byRegion)).fromRollup()).isFalse();
+		assertThat(compile(byEventName("unique_actors", List.of("event_name"), byName)).fromRollup()).isFalse();
+		assertThat(compile(byEventName("p95", List.of("event_name"), byName)).fromRollup()).isFalse();
+		assertThat(compile(request("sum", "items", List.of("event_name"), null, "1h")).fromRollup()).isFalse();
+		assertThat(compile(request("count", null, List.of("event_name"), null, "30m")).fromRollup()).isFalse();
+	}
+
+	@Test
+	void aRollupGroupedQueryRanksGroupsByTheirEventCount() {
+		CompiledQuery compiled = compile(byEventName("avg", List.of("event_name"),
+			new QueryFilter("event_name", "in", List.of("a", "b"))));
+		assertThat(compiled.sql()).contains("FROM events_hourly").doesNotContain("FROM events\n")
+			.contains("if(sum(value_count) = 0, NULL, sum(value_sum) / sum(value_count)) AS metric, "
+				+ "sum(event_count) AS bucket_events")
+			.contains("ORDER BY group_events DESC, group0\nLIMIT 50");
+		assertThat(compiled.groupBy()).containsExactly("event_name");
+	}
+
+	@Test
+	void everyEventsQueryReadsTheEventsTableOnce() {
+		QueryRequest[] requests = {
+			request("count", null, List.of("region"), null, "1h"),
+			request("sum", null, List.of("region", "actor_id"), null, "1d"),
+			twoStage("avg", List.of("region"), new QueryInner(List.of("actor_id"), "count", null)),
+			request("count", null, List.of("event_name"), null, "1h")};
+		for (QueryRequest request : requests) {
+			String sql = compile(request).sql();
+			assertThat(sql.split("FROM events", -1)).as(sql).hasSize(2);
+		}
+	}
+
+	@Test
 	void eventNameFiltersReplaceTheExactEventName() {
 		CompiledQuery compiled = compile(byEventName("count", null, new QueryFilter("event_name", "starts_with", "shop-")));
-		assertThat(compiled.sql()).isEqualTo("SELECT " + HOUR_BUCKET_RAW + ", count() AS metric\nFROM events\nWHERE "
-			+ "project_id = {projectId:UUID} AND timestamp >= toDateTime({from:Int64}, 'UTC') "
-			+ "AND timestamp < toDateTime({to:Int64}, 'UTC') AND startsWith(event_name, {filter0:String})\n"
+		assertThat(compiled.sql()).isEqualTo("SELECT intDiv(toUnixTimestamp(hour), 3600) * 3600 AS bucket, "
+			+ "sum(event_count) AS metric\nFROM events_hourly\nWHERE "
+			+ "project_id = {projectId:UUID} AND hour >= toDateTime({from:Int64}, 'UTC') "
+			+ "AND hour < toDateTime({to:Int64}, 'UTC') AND startsWith(event_name, {filter0:String})\n"
 			+ "GROUP BY bucket\nORDER BY bucket");
-		assertThat(compiled.fromRollup()).isFalse();
+		assertThat(compiled.fromRollup()).isTrue();
 		Map<String, Object> expected = new LinkedHashMap<>();
 		expected.put("projectId", PROJECT.toString());
 		expected.put("from", FROM_EPOCH);
@@ -477,11 +521,12 @@ class QueryCompilerTests {
 	void eventNameCanBeGroupedAndStillScopedByExactName() {
 		CompiledQuery compiled = compile(byEventName("count", List.of("event_name"),
 			new QueryFilter("event_name", "ends_with", "-denied")));
-		String where = "project_id = {projectId:UUID} AND timestamp >= toDateTime({from:Int64}, 'UTC') "
-			+ "AND timestamp < toDateTime({to:Int64}, 'UTC') AND endsWith(event_name, {filter0:String})";
-		assertThat(compiled.sql()).isEqualTo("SELECT " + HOUR_BUCKET_RAW + ", event_name AS group0, count() AS metric\n"
-			+ "FROM events\nWHERE " + where + " AND event_name IN (SELECT event_name AS group0 FROM events WHERE " + where
-			+ " GROUP BY group0 ORDER BY count() DESC, group0 LIMIT 50)\nGROUP BY bucket, group0\nORDER BY group0, bucket");
+		String where = "project_id = {projectId:UUID} AND hour >= toDateTime({from:Int64}, 'UTC') "
+			+ "AND hour < toDateTime({to:Int64}, 'UTC') AND endsWith(event_name, {filter0:String})";
+		assertThat(compiled.fromRollup()).isTrue();
+		assertThat(compiled.sql()).isEqualTo(rankedSql("SELECT intDiv(toUnixTimestamp(hour), 3600) * 3600 AS bucket, "
+			+ "event_name AS group0, sum(event_count) AS metric, sum(event_count) AS bucket_events\nFROM events_hourly\nWHERE "
+			+ where + "\nGROUP BY bucket, group0", "group0"));
 		assertThat(compile(request("count", null, List.of("event_name"), null, "1h")).sql())
 			.contains("event_name AS group0");
 	}

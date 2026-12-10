@@ -29,15 +29,6 @@ public interface UserRepository extends JpaRepository<UserRow, UUID> {
 	int acquireAdvisoryLock(@Param("key") long key);
 
 	/**
-	 * Whether the user exists and has not been disabled.
-	 *
-	 * @param id the user id
-	 * @return {@code true} when the user may still use the API
-	 */
-	@Query("SELECT COUNT(u) > 0 FROM UserRow u WHERE u.id = :id AND u.disabledAt IS NULL")
-	boolean existsActiveById(@Param("id") UUID id);
-
-	/**
 	 * Records an accepted TOTP time step if it is newer than the last accepted one, in one statement so two requests
 	 * cannot both use the same code.
 	 *
@@ -58,12 +49,4 @@ public interface UserRepository extends JpaRepository<UserRow, UUID> {
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(value = "UPDATE users SET totp_last_counter = NULL WHERE id = :id", nativeQuery = true)
 	void resetTotpCounter(@Param("id") UUID id);
-
-	/**
-	 * Whether the user holds the instance-level ADMIN role.
-	 *
-	 * @param id the user id
-	 */
-	@Query("SELECT COUNT(u) > 0 FROM UserRow u WHERE u.id = :id AND u.role = cc.fascinated.prism.identity.user.UserRole.ADMIN")
-	boolean isAdmin(@Param("id") UUID id);
 }

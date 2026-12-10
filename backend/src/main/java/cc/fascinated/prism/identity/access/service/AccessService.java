@@ -1,18 +1,12 @@
 package cc.fascinated.prism.identity.access.service;
 
 import cc.fascinated.prism.common.exception.ApiException;
-import cc.fascinated.prism.tenancy.org.model.OrgMemberId;
-import cc.fascinated.prism.tenancy.org.model.OrgMemberRow;
+import cc.fascinated.prism.identity.user.UserRole;
 import cc.fascinated.prism.tenancy.org.model.OrgRole;
 import cc.fascinated.prism.tenancy.org.repository.OrgMemberRepository;
-import cc.fascinated.prism.tenancy.org.repository.OrgRepository;
-import cc.fascinated.prism.tenancy.project.model.ProjectMemberId;
-import cc.fascinated.prism.tenancy.project.model.ProjectMemberRow;
+import cc.fascinated.prism.tenancy.project.dto.ProjectAccessLookup;
 import cc.fascinated.prism.tenancy.project.model.ProjectRole;
-import cc.fascinated.prism.tenancy.project.model.ProjectRow;
-import cc.fascinated.prism.tenancy.project.repository.ProjectMemberRepository;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
-import cc.fascinated.prism.identity.user.UserRepository;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -32,19 +26,11 @@ public class AccessService {
 	private static final ProjectRole SYSTEM_PROJECT_ROLE = ProjectRole.VIEWER;
 
 	private final OrgMemberRepository orgMemberRepository;
-	private final OrgRepository orgRepository;
 	private final ProjectRepository projectRepository;
-	private final ProjectMemberRepository projectMemberRepository;
-	private final UserRepository userRepository;
 
-	public AccessService(OrgMemberRepository orgMemberRepository, OrgRepository orgRepository,
-		ProjectRepository projectRepository, ProjectMemberRepository projectMemberRepository,
-		UserRepository userRepository) {
+	public AccessService(OrgMemberRepository orgMemberRepository, ProjectRepository projectRepository) {
 		this.orgMemberRepository = orgMemberRepository;
-		this.orgRepository = orgRepository;
 		this.projectRepository = projectRepository;
-		this.projectMemberRepository = projectMemberRepository;
-		this.userRepository = userRepository;
 	}
 
 	/**
@@ -59,11 +45,7 @@ public class AccessService {
 	 * the permission
 	 */
 	public OrgRole requireOrgPermission(UUID userId, UUID orgId, OrgPermission permission) {
-		OrgRole role = orgMemberRepository.findById(new OrgMemberId(orgId, userId)).map(OrgMemberRow::getRole)
-			.orElseThrow(AccessService::orgNotFound);
-		if (!orgRepository.existsById(orgId)) {
-			throw orgNotFound();
-		}
+		OrgRole role = orgMemberRepository.findRole(orgId, userId).orElseThrow(AccessService::orgNotFound);
 		if (!permission.isGrantedTo(role)) {
 			throw forbidden();
 		}
@@ -82,35 +64,37 @@ public class AccessService {
 	 * 403 {@code forbidden} when the user's role lacks the permission
 	 */
 	public ProjectAccess requireProjectPermission(UUID userId, UUID projectId, ProjectPermission permission) {
-		ProjectRow project = projectRepository.findById(projectId).orElseThrow(AccessService::projectNotFound);
-		OrgRole orgRole = orgMemberRepository.findById(new OrgMemberId(project.getOrgId(), userId))
-			.map(OrgMemberRow::getRole).orElse(null);
-		if (orgRole == null) {
-			return requireSystemProjectPermission(userId, project, permission);
-		}
-		ProjectRole role = OrgPermission.MANAGE_PROJECTS.isGrantedTo(orgRole) ? ORG_MANAGER_PROJECT_ROLE
-			: projectMemberRepository.findById(new ProjectMemberId(projectId, userId)).map(ProjectMemberRow::getRole)
-				.orElseThrow(AccessService::projectNotFound);
+		ProjectAccessLookup lookup = projectRepository.findAccessLookup(projectId, userId)
+			.orElseThrow(AccessService::projectNotFound);
+		ProjectRole role = resolveProjectRole(lookup);
 		if (!permission.isGrantedTo(role)) {
 			throw forbidden();
 		}
-		return new ProjectAccess(project, role);
+		return new ProjectAccess(lookup.project(), role);
 	}
 
 	/**
-	 * Decides access for a user who is not a member of the project's org. Only instance admins reach the system
-	 * project (the one that holds Prism's own metrics, in an org nobody is a member of); for everyone else, and for
-	 * every other project, it is the same not-found as a project that does not exist. Admins hold the viewer role
-	 * there: the project is read-only, since its dashboard is defined in code and nothing in it is theirs to change.
+	 * Decides the role a caller holds in a project. Org owners and admins hold the admin role everywhere in their
+	 * org and other org members need to be project members. Only instance admins reach the system project (the one
+	 * that holds Prism's own metrics, in an org nobody is a member of); for everyone else, and for every other
+	 * project, a caller outside the org gets the same not-found as a project that does not exist. Admins hold the
+	 * viewer role there: the project is read-only, since its dashboard is defined in code and nothing in it is theirs
+	 * to change.
 	 */
-	private ProjectAccess requireSystemProjectPermission(UUID userId, ProjectRow project, ProjectPermission permission) {
-		if (!orgRepository.isSystem(project.getOrgId()) || !userRepository.isAdmin(userId)) {
+	private static ProjectRole resolveProjectRole(ProjectAccessLookup lookup) {
+		if (lookup.orgRole() == null) {
+			if (!lookup.systemOrg() || lookup.userRole() != UserRole.ADMIN) {
+				throw projectNotFound();
+			}
+			return SYSTEM_PROJECT_ROLE;
+		}
+		if (OrgPermission.MANAGE_PROJECTS.isGrantedTo(lookup.orgRole())) {
+			return ORG_MANAGER_PROJECT_ROLE;
+		}
+		if (lookup.projectRole() == null) {
 			throw projectNotFound();
 		}
-		if (!permission.isGrantedTo(SYSTEM_PROJECT_ROLE)) {
-			throw forbidden();
-		}
-		return new ProjectAccess(project, SYSTEM_PROJECT_ROLE);
+		return lookup.projectRole();
 	}
 
 	/**

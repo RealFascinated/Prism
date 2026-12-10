@@ -1,11 +1,15 @@
 package cc.fascinated.prism.identity.auth.config;
 
 import cc.fascinated.prism.common.security.BoundedPasswordEncoder;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.session.config.SessionRepositoryCustomizer;
+import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.DefaultCookieSerializer;
 
@@ -30,5 +34,43 @@ public class AuthConfiguration {
 		serializer.setUseSecureCookie(properties.cookieSecure());
 		serializer.setSameSite("Lax");
 		return serializer;
+	}
+
+	/**
+	 * Loads a session only while its user is still active, so a disabled or deleted user is signed out on the very
+	 * next request without a separate lookup per request. A session without a principal (not signed in) still loads.
+	 *
+	 * @return the customizer that replaces the session lookup query
+	 */
+	@Bean
+	SessionRepositoryCustomizer<JdbcIndexedSessionRepository> activeUserSessionCustomizer() {
+		return (sessionRepository) -> sessionRepository.setGetSessionQuery("""
+			SELECT S.PRIMARY_ID, S.SESSION_ID, S.CREATION_TIME, S.LAST_ACCESS_TIME, S.MAX_INACTIVE_INTERVAL, SA.ATTRIBUTE_NAME, SA.ATTRIBUTE_BYTES
+			FROM %TABLE_NAME% S
+			LEFT JOIN %TABLE_NAME%_ATTRIBUTES SA ON S.PRIMARY_ID = SA.SESSION_PRIMARY_ID
+			WHERE S.SESSION_ID = ?
+			AND (S.PRINCIPAL_NAME IS NULL OR EXISTS (
+				SELECT 1 FROM users U WHERE U.id = CAST(S.PRINCIPAL_NAME AS uuid) AND U.disabled_at IS NULL))
+			""");
+	}
+
+	/**
+	 * Applies {@link TouchThrottledSessionRepository} to the JDBC session store.
+	 *
+	 * @param properties supplies the touch interval, resolved lazily because this runs while beans are created
+	 * @return the post-processor that wraps the store
+	 */
+	@Bean
+	static BeanPostProcessor sessionTouchThrottle(ObjectProvider<AuthProperties> properties) {
+		return new BeanPostProcessor() {
+			@Override
+			public Object postProcessAfterInitialization(Object bean, String beanName) {
+				if (bean instanceof JdbcIndexedSessionRepository sessionRepository) {
+					return new TouchThrottledSessionRepository(sessionRepository,
+						properties.getObject().sessionTouchInterval());
+				}
+				return bean;
+			}
+		};
 	}
 }

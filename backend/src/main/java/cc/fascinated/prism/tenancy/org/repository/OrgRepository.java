@@ -70,12 +70,4 @@ public interface OrgRepository extends JpaRepository<OrgRow, UUID> {
 	 */
 	@Query("SELECT o.id FROM OrgRow o WHERE o.system = true")
 	Optional<UUID> findSystemOrgId();
-
-	/**
-	 * Whether an org is the instance-owned one.
-	 *
-	 * @param orgId the org
-	 */
-	@Query("SELECT COUNT(o) > 0 FROM OrgRow o WHERE o.id = :orgId AND o.system = true")
-	boolean isSystem(UUID orgId);
 }

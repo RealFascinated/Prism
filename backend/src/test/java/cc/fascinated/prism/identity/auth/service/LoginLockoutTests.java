@@ -40,6 +40,7 @@ class LoginLockoutTests extends IntegrationTestBase {
 		AuthProperties.Lockout settings =
 			new AuthProperties.Lockout(MAX_ATTEMPTS, ACCOUNT_MAX_ATTEMPTS, Duration.ofMinutes(15), LOCK_DURATION);
 		lockout = new LoginLockout(redis, new AuthProperties(false, authProperties.absoluteSessionTimeout(),
+			authProperties.sessionTouchInterval(),
 			settings, authProperties.password(), authProperties.throttle()));
 	}
 

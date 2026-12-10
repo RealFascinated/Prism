@@ -40,28 +40,53 @@ public class ClickHouseConfiguration {
 		return build(properties, properties.queryMaxConnections());
 	}
 
-	private static Client build(ClickHouseProperties properties, int maxConnections) {
+	/**
+	 * Builds a client that fails fast: no automatic retries (a refused call is answered at once and the caller decides
+	 * whether to try again), and a short wait for a pooled connection. With one endpoint the client's endpoint
+	 * quarantine has nothing to switch to and falls back to the same endpoint, so it has no effect on routing.
+	 *
+	 * @param properties     connection settings
+	 * @param maxConnections pool size of the client
+	 * @return the client
+	 */
+	static Client build(ClickHouseProperties properties, int maxConnections) {
+		return builder(properties, maxConnections).setDefaultDatabase(properties.database()).build();
+	}
+
+	/**
+	 * Builds a single-connection client without a default database, for creating the database itself.
+	 *
+	 * @param properties connection settings
+	 * @return the client; the caller closes it
+	 */
+	static Client buildWithoutDatabase(ClickHouseProperties properties) {
+		return builder(properties, 1).build();
+	}
+
+	private static Client.Builder builder(ClickHouseProperties properties, int maxConnections) {
 		return new Client.Builder()
 			.addEndpoint(properties.url())
 			.setUsername(properties.user())
 			.setPassword(properties.password())
-			.setDefaultDatabase(properties.database())
 			.setMaxConnections(maxConnections)
+			.setMaxRetries(0)
 			.setConnectTimeout(properties.connectTimeout().toMillis(), ChronoUnit.MILLIS)
 			.setSocketTimeout(properties.socketTimeout().toMillis(), ChronoUnit.MILLIS)
-			.setConnectionRequestTimeout(properties.connectionRequestTimeout().toMillis(), ChronoUnit.MILLIS)
-			.build();
+			.setConnectionRequestTimeout(properties.connectionRequestTimeout().toMillis(), ChronoUnit.MILLIS);
 	}
 
 	/**
-	 * Creates the migrator and applies pending migrations as soon as the bean is initialised, so a failure aborts
-	 * startup before anything can use the schema.
+	 * Creates the database if missing, then the migrator, and applies pending migrations as soon as the bean is
+	 * initialised, so a failure aborts startup before anything can use the schema.
 	 *
-	 * @param client the ingest client
+	 * @param client     the ingest client
+	 * @param properties connection settings
 	 * @return the migrator
 	 */
 	@Bean(initMethod = "migrate")
-	public ClickHouseMigrator clickHouseMigrator(@Qualifier("clickHouseClient") Client client) {
+	public ClickHouseMigrator clickHouseMigrator(@Qualifier("clickHouseClient") Client client,
+		ClickHouseProperties properties) {
+		ClickHouseDatabaseBootstrap.ensureExists(properties);
 		return new ClickHouseMigrator(client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN);
 	}
 }
