@@ -17,7 +17,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -67,6 +69,8 @@ public final class PrismClient implements AutoCloseable {
 	private final Condition workerWakeup = lock.newCondition();
 	private final Condition progress = lock.newCondition();
 	private final Thread worker;
+	private final MetricRegistry metrics;
+	private final ScheduledExecutorService metricsScheduler;
 	private boolean flushRequested;
 	private boolean stopping;
 	private volatile boolean closed;
@@ -99,7 +103,16 @@ public final class PrismClient implements AutoCloseable {
 		this.errorListener = builder.errorListener;
 		this.defaultProperties = builder.defaultProperties;
 		this.queue = new LinkedBlockingQueue<>(builder.maxQueueSize);
+		this.metrics = new MetricRegistry(builder.maxSeriesPerMetric, (reason, message, metricName) ->
+			report(new PrismError(reason, message, 0, 0, null)), System.currentTimeMillis());
 		this.worker = Thread.ofPlatform().daemon().name("prism-client").start(this::runWorker);
+		this.metricsScheduler = Executors.newSingleThreadScheduledExecutor(
+			(task) -> Thread.ofPlatform().daemon().name("prism-client-metrics").unstarted(task));
+		long metricsIntervalMillis = builder.metricsFlushInterval.toMillis();
+		this.metricsScheduler.scheduleWithFixedDelay(() -> {
+			collectMetrics();
+			requestSend();
+		}, metricsIntervalMillis, metricsIntervalMillis, TimeUnit.MILLISECONDS);
 	}
 
 	/**
@@ -138,7 +151,7 @@ public final class PrismClient implements AutoCloseable {
 					+ IngestLimits.MAX_PROPERTIES_PER_EVENT, 0, 1, null));
 			return false;
 		}
-		if (!queue.offer(new QueuedPoint(point, properties, OffsetDateTime.now()))) {
+		if (!queue.offer(new QueuedPoint(point, properties, OffsetDateTime.now(), null))) {
 			report(new PrismError(PrismError.Reason.QUEUE_FULL, "queue is full, point '" + point.name() + "' dropped", 0, 1, null));
 			return false;
 		}
@@ -152,6 +165,73 @@ public final class PrismClient implements AutoCloseable {
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * Returns the counter of this name and labels, created on first use. Calls with the same name
+	 * and labels share one value; its increase is sent every metrics flush interval. A bad name or
+	 * label is dropped with a warning to the error listener instead of throwing.
+	 *
+	 * @param name metric name: letters, digits, {@code _} and {@code .}, not starting with a digit, at most 128 characters
+	 * @param labels up to 16 labels, keys up to 128 and values up to 256 characters; null for none
+	 * @return the counter
+	 */
+	public Counter counter(String name, Map<String, String> labels) {
+		return metrics.counter(name, labels);
+	}
+
+	/**
+	 * Same as {@link #counter(String, Map)} without labels.
+	 *
+	 * @param name metric name
+	 * @return the counter
+	 */
+	public Counter counter(String name) {
+		return metrics.counter(name, null);
+	}
+
+	/**
+	 * Returns the gauge of this name and labels; its last value is sent every metrics flush
+	 * interval once it has been set.
+	 *
+	 * @param name metric name, see {@link #counter(String, Map)}
+	 * @param labels label set, see {@link #counter(String, Map)}
+	 * @return the gauge
+	 */
+	public Gauge gauge(String name, Map<String, String> labels) {
+		return metrics.gauge(name, labels);
+	}
+
+	/**
+	 * Same as {@link #gauge(String, Map)} without labels.
+	 *
+	 * @param name metric name
+	 * @return the gauge
+	 */
+	public Gauge gauge(String name) {
+		return metrics.gauge(name, null);
+	}
+
+	/**
+	 * Returns the histogram of this name and labels; its observations are sent as buckets every
+	 * metrics flush interval.
+	 *
+	 * @param name metric name, see {@link #counter(String, Map)}
+	 * @param labels label set, see {@link #counter(String, Map)}
+	 * @return the histogram
+	 */
+	public Histogram histogram(String name, Map<String, String> labels) {
+		return metrics.histogram(name, labels);
+	}
+
+	/**
+	 * Same as {@link #histogram(String, Map)} without labels.
+	 *
+	 * @param name metric name
+	 * @return the histogram
+	 */
+	public Histogram histogram(String name) {
+		return metrics.histogram(name, null);
 	}
 
 	/**
@@ -173,11 +253,32 @@ public final class PrismClient implements AutoCloseable {
 		return merged;
 	}
 
+	private void collectMetrics() {
+		for (MetricPoint metric : metrics.collect(System.currentTimeMillis())) {
+			if (queue.offer(new QueuedPoint(null, Map.of(), null, metric))) {
+				enqueuedCount.incrementAndGet();
+			} else {
+				report(new PrismError(PrismError.Reason.QUEUE_FULL, "queue is full, metric '" + metric.name() + "' dropped", 0, 1, null));
+			}
+		}
+	}
+
+	private void requestSend() {
+		lock.lock();
+		try {
+			flushRequested = true;
+			workerWakeup.signalAll();
+		} finally {
+			lock.unlock();
+		}
+	}
+
 	/**
-	 * Sends everything queued so far and waits until it is done, including retries. Points queued
-	 * while waiting are not waited for.
+	 * Sends everything queued so far, together with the metrics aggregated since the last flush,
+	 * and waits until it is done, including retries. Points queued while waiting are not waited for.
 	 */
 	public void flush() {
+		collectMetrics();
 		long target = enqueuedCount.get();
 		lock.lock();
 		try {
@@ -204,6 +305,8 @@ public final class PrismClient implements AutoCloseable {
 			return;
 		}
 		closed = true;
+		metricsScheduler.shutdownNow();
+		collectMetrics();
 		lock.lock();
 		try {
 			stopping = true;
@@ -270,7 +373,14 @@ public final class PrismClient implements AutoCloseable {
 
 	private void sendBatch(List<QueuedPoint> batch) {
 		List<IngestEvent> events = new ArrayList<>(batch.size());
+		List<QueuedPoint> eventItems = new ArrayList<>(batch.size());
+		List<MetricPoint> metricPoints = new ArrayList<>();
 		for (QueuedPoint queued : batch) {
+			if (queued.metric() != null) {
+				metricPoints.add(queued.metric());
+				continue;
+			}
+			eventItems.add(queued);
 			Point point = queued.point();
 			events.add(new IngestEvent()
 				.eventName(point.name())
@@ -279,14 +389,14 @@ public final class PrismClient implements AutoCloseable {
 				.actorId(point.actorId())
 				.properties(queued.properties().isEmpty() ? null : queued.properties()));
 		}
-		IngestRequest request = new IngestRequest().batchId(UUID.randomUUID()).events(events);
+		IngestRequest request = new MetricsIngestRequest(metricPoints).batchId(UUID.randomUUID()).events(events);
 		for (int attempt = 0; ; attempt++) {
 			request.sentAt(OffsetDateTime.now());
 			try {
 				IngestResponse response = ingestApi.ingest(request);
 				int rejectedCount = response == null || response.getRejected() == null ? 0 : response.getRejected().size();
 				sentCount.addAndGet(Math.max(0, batch.size() - rejectedCount));
-				reportRejected(batch, response);
+				reportRejected(eventItems, response);
 				return;
 			} catch (ApiException exception) {
 				if (exception.getCause() instanceof InterruptedException) {
@@ -331,13 +441,13 @@ public final class PrismClient implements AutoCloseable {
 		}
 	}
 
-	private void reportRejected(List<QueuedPoint> batch, IngestResponse response) {
+	private void reportRejected(List<QueuedPoint> eventItems, IngestResponse response) {
 		if (response == null || response.getRejected() == null) {
 			return;
 		}
 		for (RejectedEvent rejected : response.getRejected()) {
 			Integer index = rejected.getIndex();
-			String name = index != null && index >= 0 && index < batch.size() ? batch.get(index).point().name() : "unknown";
+			String name = index != null && index >= 0 && index < eventItems.size() ? eventItems.get(index).point().name() : "unknown";
 			report(new PrismError(PrismError.Reason.POINT_REJECTED,
 				"point '" + name + "' rejected: " + rejected.getCode() + ": " + rejected.getMessage(), 0, 1, null));
 		}
@@ -362,7 +472,7 @@ public final class PrismClient implements AutoCloseable {
 		}
 	}
 
-	private record QueuedPoint(Point point, Map<String, Object> properties, OffsetDateTime timestamp) {
+	private record QueuedPoint(Point point, Map<String, Object> properties, OffsetDateTime timestamp, MetricPoint metric) {
 	}
 
 	/** Builds {@link PrismClient} instances with custom options. */
@@ -378,6 +488,8 @@ public final class PrismClient implements AutoCloseable {
 		private Duration initialBackoff = Duration.ofMillis(500);
 		private Duration maxBackoff = Duration.ofSeconds(30);
 		private Duration closeTimeout = Duration.ofSeconds(10);
+		private Duration metricsFlushInterval = Duration.ofSeconds(10);
+		private int maxSeriesPerMetric = 1000;
 		private Map<String, Object> defaultProperties = Map.of();
 		private Consumer<PrismError> errorListener = (error) ->
 			LOGGER.log(System.Logger.Level.WARNING, "prism: {0} ({1})", error.message(), error.reason());
@@ -477,6 +589,33 @@ public final class PrismClient implements AutoCloseable {
 		 */
 		public Builder closeTimeout(Duration closeTimeout) {
 			this.closeTimeout = Objects.requireNonNull(closeTimeout, "closeTimeout");
+			return this;
+		}
+
+		/**
+		 * @param metricsFlushInterval how often aggregated metrics are turned into points; default 10 seconds
+		 * @return this builder
+		 * @throws IllegalArgumentException when the interval is shorter than one millisecond
+		 */
+		public Builder metricsFlushInterval(Duration metricsFlushInterval) {
+			Objects.requireNonNull(metricsFlushInterval, "metricsFlushInterval");
+			if (metricsFlushInterval.toMillis() < 1) {
+				throw new IllegalArgumentException("metricsFlushInterval must be at least 1 millisecond");
+			}
+			this.metricsFlushInterval = metricsFlushInterval;
+			return this;
+		}
+
+		/**
+		 * @param maxSeriesPerMetric label sets kept per metric; further ones are merged into the labels {@code {"__overflow__":"true"}}; default 1000
+		 * @return this builder
+		 * @throws IllegalArgumentException when the value is below 1
+		 */
+		public Builder maxSeriesPerMetric(int maxSeriesPerMetric) {
+			if (maxSeriesPerMetric < 1) {
+				throw new IllegalArgumentException("maxSeriesPerMetric must be at least 1");
+			}
+			this.maxSeriesPerMetric = maxSeriesPerMetric;
 			return this;
 		}
 

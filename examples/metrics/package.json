@@ -1,0 +1,16 @@
+{
+	"name": "prism-example-metrics",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"start": "bun run src/index.ts",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"prism-analytics-client": "file:../../clients/typescript"
+	},
+	"devDependencies": {
+		"@types/bun": "^1.4.5",
+		"typescript": "^6.0.2"
+	}
+}

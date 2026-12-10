@@ -25,6 +25,10 @@ public record PrismError(Reason reason, String message, int statusCode, int poin
 		/** The client was closed, so the point was not queued or could not be sent. */
 		CLOSED,
 		/** The point was not queued because it is missing or has too many properties after the default properties are added. */
-		INVALID_POINT
+		INVALID_POINT,
+		/** A metric name, label or value was invalid and was dropped; a warning, no points were lost. */
+		INVALID_METRIC,
+		/** A metric has more label sets than allowed, so new ones are merged into one overflow series; a warning, no points were lost. */
+		METRIC_SERIES_OVERFLOW
 	}
 }

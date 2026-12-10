@@ -1,5 +1,6 @@
 import type { PrismError, PrismErrorReason } from "./error.ts"
 import { MAX_EVENTS_PER_BATCH } from "./limits.ts"
+import { type Counter, type Gauge, type Histogram, MetricRegistry } from "./metrics.ts"
 import {
 	lenientPoint,
 	mergeProperties,
@@ -8,7 +9,7 @@ import {
 	validatePoint,
 	validateProperties,
 } from "./point.ts"
-import type { IngestEvent, IngestRequest, IngestResponse } from "./wire.ts"
+import type { IngestEvent, IngestMetric, IngestRequest, IngestResponse } from "./wire.ts"
 
 export interface PrismClientOptions {
 	/** How long points wait before they are sent, in milliseconds. Default 5000. */
@@ -27,6 +28,10 @@ export interface PrismClientOptions {
 	maxBackoff?: number
 	/** How long `close()` waits for points to be sent, in milliseconds. Default 10000. */
 	closeTimeout?: number
+	/** How often aggregated metrics are turned into points, in milliseconds. Default 10000. */
+	metricsFlushIntervalMs?: number
+	/** Label sets per metric; further ones are merged into `{"__overflow__":"true"}`. Default 1000. */
+	maxSeriesPerMetric?: number
 	/** Properties added to every point. A property of the point itself wins. Checked once here. */
 	defaultProperties?: Record<string, PropertyValue>
 	/** Repair points instead of throwing for their content, see `lenientPoint`. Default false. */
@@ -51,10 +56,9 @@ export interface PrismStats {
 	readonly lastErrorAt?: number
 }
 
-interface QueuedPoint {
-	point: Point
-	timestamp: string
-}
+type QueuedPoint =
+	| { kind: "event"; point: Point; timestamp: string }
+	| { kind: "metric"; metric: IngestMetric }
 
 const NOT_QUEUED_REASONS = new Set<PrismErrorReason>([
 	"queue_full",
@@ -93,6 +97,8 @@ export class PrismClient {
 	private readonly queue: QueuedPoint[] = []
 	private readonly abortController = new AbortController()
 	private readonly timer: ReturnType<typeof setInterval>
+	private readonly metricsTimer: ReturnType<typeof setInterval>
+	private readonly metrics: MetricRegistry
 	private readonly defaultProperties: Record<string, PropertyValue>
 	private readonly lenient: boolean
 	private sentCount = 0
@@ -134,13 +140,27 @@ export class PrismClient {
 		this.onError =
 			options.onError ?? ((error) => console.warn(`prism: ${error.message} (${error.reason})`))
 
+		const metricsFlushInterval = positive("metricsFlushIntervalMs", options.metricsFlushIntervalMs ?? 10_000)
+		this.metrics = new MetricRegistry(
+			positive("maxSeriesPerMetric", options.maxSeriesPerMetric ?? 1000),
+			(reason, message, metricName) =>
+				this.report({ reason, message, statusCode: 0, pointCount: 0, pointName: metricName }),
+		)
+
 		this.timer = setInterval(() => {
 			if (this.queue.length > 0) {
-				void this.flush()
+				void this.send()
 			}
 		}, this.flushInterval)
-		// Never keep a Node process alive just for the flush timer.
+		this.metricsTimer = setInterval(() => {
+			this.collectMetrics()
+			if (this.queue.length > 0) {
+				void this.send()
+			}
+		}, metricsFlushInterval)
+		// Never keep a Node process alive just for the flush timers.
 		;(this.timer as { unref?: () => void }).unref?.()
+		;(this.metricsTimer as { unref?: () => void }).unref?.()
 
 		globalThis.addEventListener?.("pagehide", this.handlePageHide)
 		globalThis.document?.addEventListener?.("visibilitychange", this.handleVisibilityChange)
@@ -182,11 +202,30 @@ export class PrismClient {
 			this.droppedBecause("queue_full", `queue is full, point '${pointName}' dropped`, pointName)
 			return false
 		}
-		this.queue.push({ point: { ...checked, properties }, timestamp: new Date().toISOString() })
+		this.queue.push({ kind: "event", point: { ...checked, properties }, timestamp: new Date().toISOString() })
 		if (this.queue.length >= this.maxBatchSize) {
-			void this.flush()
+			void this.send()
 		}
 		return true
+	}
+
+	/**
+	 * Returns the counter of this name and labels, created on first use. Calls with the same name
+	 * and labels share one value; its increase is sent every metrics flush interval. A bad name or
+	 * label is dropped with a warning to `onError` instead of throwing.
+	 */
+	counter(name: string, labels?: Record<string, string>): Counter {
+		return this.metrics.counter(name, labels)
+	}
+
+	/** Returns the gauge of this name and labels; its last value is sent every metrics flush interval once set. */
+	gauge(name: string, labels?: Record<string, string>): Gauge {
+		return this.metrics.gauge(name, labels)
+	}
+
+	/** Returns the histogram of this name and labels; its observations are sent as buckets every metrics flush interval. */
+	histogram(name: string, labels?: Record<string, string>): Histogram {
+		return this.metrics.histogram(name, labels)
 	}
 
 	/** A snapshot of the counters; later activity does not change a returned object. */
@@ -201,8 +240,16 @@ export class PrismClient {
 		})
 	}
 
-	/** Sends everything queued so far and resolves when it is done, including retries. Never rejects. */
+	/**
+	 * Sends everything queued so far, together with the metrics aggregated since the last flush,
+	 * and resolves when it is done, including retries. Never rejects.
+	 */
 	flush(): Promise<void> {
+		this.collectMetrics()
+		return this.send()
+	}
+
+	private send(): Promise<void> {
 		this.sending = this.sending.then(() => this.sendQueued())
 		return this.sending
 	}
@@ -217,6 +264,7 @@ export class PrismClient {
 		}
 		this.closed = true
 		clearInterval(this.timer)
+		clearInterval(this.metricsTimer)
 		globalThis.removeEventListener?.("pagehide", this.handlePageHide)
 		globalThis.document?.removeEventListener?.("visibilitychange", this.handleVisibilityChange)
 		const abortTimer = setTimeout(() => this.abortController.abort(), this.closeTimeout)
@@ -226,6 +274,19 @@ export class PrismClient {
 			clearTimeout(abortTimer)
 		}
 		this.abandonQueued()
+	}
+
+	private collectMetrics(): void {
+		for (const metric of this.metrics.collect()) {
+			if (this.queue.length >= this.maxQueueSize) {
+				this.droppedBecause("queue_full", `queue is full, metric '${metric.name}' dropped`, metric.name)
+				continue
+			}
+			this.queue.push({ kind: "metric", metric })
+		}
+		if (this.queue.length >= this.maxBatchSize) {
+			void this.send()
+		}
 	}
 
 	private readonly handlePageHide = (): void => {
@@ -249,13 +310,16 @@ export class PrismClient {
 	}
 
 	private async sendBatch(batch: QueuedPoint[]): Promise<void> {
-		const events = batch.map(toEvent)
+		const eventItems = batch.filter((item) => item.kind === "event")
+		const events = eventItems.map(toEvent)
+		const metrics = batch.flatMap((item) => (item.kind === "metric" ? [item.metric] : []))
 		const batchId = crypto.randomUUID()
 		for (let attempt = 0; ; attempt++) {
 			const body = JSON.stringify({
 				batch_id: batchId,
 				sent_at: new Date().toISOString(),
 				events,
+				metrics: metrics.length > 0 ? metrics : undefined,
 			} satisfies IngestRequest)
 			let statusCode = 0
 			let cause: unknown
@@ -275,7 +339,7 @@ export class PrismClient {
 				})
 				statusCode = response.status
 				if (response.ok) {
-					const rejected = this.reportRejected(batch, await readJson<IngestResponse>(response))
+					const rejected = this.reportRejected(eventItems, await readJson<IngestResponse>(response))
 					this.sentCount += batch.length - rejected
 					return
 				}
@@ -342,11 +406,11 @@ export class PrismClient {
 		})
 	}
 
-	private reportRejected(batch: QueuedPoint[], response: IngestResponse | undefined): number {
+	private reportRejected(eventItems: QueuedPoint[], response: IngestResponse | undefined): number {
 		const rejections = response?.rejected ?? []
 		for (const rejected of rejections) {
 			const name =
-				rejected.index !== undefined ? batch[rejected.index]?.point.name : undefined
+				rejected.index !== undefined ? pointName(eventItems[rejected.index]) : undefined
 			this.report({
 				reason: "point_rejected",
 				message: `point '${name ?? "unknown"}' rejected: ${rejected.code}: ${rejected.message}`,
@@ -389,7 +453,15 @@ export class PrismClient {
 	}
 }
 
-function toEvent({ point, timestamp }: QueuedPoint): IngestEvent {
+function pointName(item: QueuedPoint | undefined): string | undefined {
+	return item?.kind === "event" ? item.point.name : undefined
+}
+
+function toEvent(item: QueuedPoint): IngestEvent {
+	if (item.kind !== "event") {
+		throw new TypeError("only event points can become events")
+	}
+	const { point, timestamp } = item
 	const properties = point.properties
 	return {
 		event_name: point.name,

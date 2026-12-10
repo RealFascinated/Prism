@@ -42,6 +42,8 @@ new PrismClient(baseUrl, apiKey, {
 	initialBackoff: 500, // ms, doubled each retry
 	maxBackoff: 30_000, // ms
 	closeTimeout: 10_000, // ms `close()` waits
+	metricsFlushIntervalMs: 10_000, // ms between metric points
+	maxSeriesPerMetric: 1000, // label sets per metric before they are merged
 	defaultProperties: { server: "eu1" }, // added to every point; the point's own keys win
 	lenient: false, // repair point content instead of throwing, see below
 	onError: (error) => console.warn(error.message),
@@ -50,7 +52,7 @@ new PrismClient(baseUrl, apiKey, {
 
 `onError` receives every problem that loses points: `queue_full`, `batch_rejected`,
 `retries_exhausted`, `point_rejected` (with `pointName`), `closed`, `queued_after_close` and
-`too_many_properties`.
+`too_many_properties`, plus the warnings `invalid_metric` and `metric_series_overflow`.
 
 `defaultProperties` are checked once when the client is created. A point whose own properties plus
 the defaults exceed 64 is not queued.
@@ -68,6 +70,38 @@ throws for `value`, `actorId` or `properties`:
   before any of the point's own
 
 A blank or over-long `name` still throws.
+
+## Metrics
+
+Counters, gauges and histograms are aggregated in memory and sent as one point per series every
+`metricsFlushIntervalMs` (default 10 seconds), and again on `flush()` and `close()`. Windows with
+nothing to report send nothing.
+
+```ts
+const requests = prism.counter("http.requests", { route: "/users" })
+requests.add() // or requests.add(5)
+
+prism.gauge("queue.depth", { pool: "main" }).set(42)
+
+const latency = prism.histogram("http.latency_ms", { route: "/users" })
+latency.record(12.5)
+const stop = latency.startTimer() // records milliseconds when called
+stop()
+const user = await latency.time(() => loadUser()) // times sync or async work
+```
+
+- `counter(name, labels?)`, `gauge(name, labels?)` and `histogram(name, labels?)` return the same
+  instrument for the same name and labels, so they can be called on every request.
+- A counter sends its increase since the last flush; a gauge sends its last value every window once
+  it has been set; a histogram sends its observations in buckets (1.02 growth, at most 512 per
+  point, values of zero or below are counted separately).
+- Names use letters, digits, `_` and `.`, not starting with a digit, at most 128 characters. At most
+  16 labels, keys up to 128 and values up to 256 characters. Invalid names, labels and values
+  (a negative counter amount, `NaN`) are dropped and reported once to `onError` as `invalid_metric`;
+  nothing throws.
+- At most `maxSeriesPerMetric` (default 1000) label sets per metric. Further ones are merged into
+  the labels `{"__overflow__": "true"}` and `onError` gets `metric_series_overflow` once per metric.
+- Metric points use the same queue, batches, retries and `maxQueueSize` as events.
 
 ## Stats
 
