@@ -364,8 +364,52 @@ class McpReadToolsTests extends IntegrationTestBase {
 		JsonNode preview = ok(call("preview_panel", "panel", panel(filtered), "variables", Map.of("region", "eu"),
 			"time", Map.of("from", "now-2h", "to", "now")));
 
-		assertThat(preview.get("points").asInt()).isGreaterThan(0);
-		assertThat(preview.get("max").asDouble()).isEqualTo(2.0);
+		assertThat(preview.get("value").asDouble()).isEqualTo(2.0);
+		assertThat(preview.has("empty")).isFalse();
+	}
+
+	@Test
+	void previewOfAStatShowsTheReducedValueTheViewerShows() throws Exception {
+		String total = "{\"type\":\"stat\",\"query\":{\"event_name\":\"purchase\",\"aggregation\":\"sum\","
+			+ "\"property\":\"amount\"},\"display\":{\"reduce\":\"sum\"}}";
+		String highest = "{\"type\":\"stat\",\"query\":{\"event_name\":\"purchase\",\"aggregation\":\"max\","
+			+ "\"property\":\"amount\"},\"display\":{\"reduce\":\"max\"}}";
+
+		assertThat(ok(call("preview_panel", "panel", panel(total))).get("value").asDouble()).isEqualTo(60.0);
+		assertThat(ok(call("preview_panel", "panel", panel(highest))).get("value").asDouble()).isEqualTo(30.0);
+	}
+
+	@Test
+	void previewDropsTheFilterOfAVariableThatIsNotGivenOrNotANumber() throws Exception {
+		String filtered = "{\"type\":\"stat\",\"query\":{\"event_name\":\"purchase\",\"aggregation\":\"count\","
+			+ "\"filters\":[{\"property\":\"region\",\"op\":\"eq\",\"value\":\"${region}\"}]},"
+			+ "\"display\":{\"reduce\":\"sum\"}}";
+		String numeric = "{\"type\":\"stat\",\"query\":{\"event_name\":\"purchase\",\"aggregation\":\"count\","
+			+ "\"filters\":[{\"property\":\"amount\",\"op\":\"gt\",\"value\":\"${minimum}\"}]},"
+			+ "\"display\":{\"reduce\":\"sum\"}}";
+
+		JsonNode none = ok(call("preview_panel", "panel", panel(filtered)));
+		JsonNode empty = ok(call("preview_panel", "panel", panel(filtered), "variables", Map.of("region", "")));
+		JsonNode number = ok(call("preview_panel", "panel", panel(numeric), "variables", Map.of("minimum", "15")));
+		JsonNode text = ok(call("preview_panel", "panel", panel(numeric), "variables", Map.of("minimum", "abc")));
+
+		assertThat(none.get("value").asDouble()).isEqualTo(3.0);
+		assertThat(empty.get("value").asDouble()).isEqualTo(3.0);
+		assertThat(number.get("value").asDouble()).isEqualTo(2.0);
+		assertThat(text.get("value").asDouble()).isEqualTo(3.0);
+	}
+
+	@Test
+	void previewDoesNotCallAZeroValueEmpty() throws Exception {
+		EventFixtures.ingest(port, jdbcTemplate, projectId, event("refund", "\"amount\":0"));
+		registryService.refreshProject(projectId);
+		String zero = "{\"type\":\"timeseries\",\"query\":{\"event_name\":\"refund\",\"aggregation\":\"avg\","
+			+ "\"property\":\"amount\",\"interval\":\"auto\"}}";
+		String nothing = "{\"type\":\"timeseries\",\"query\":{\"event_name\":\"purchase\",\"aggregation\":\"count\","
+			+ "\"filters\":[{\"property\":\"plan\",\"op\":\"eq\",\"value\":\"none\"}],\"interval\":\"auto\"}}";
+
+		assertThat(ok(call("preview_panel", "panel", panel(zero))).has("empty")).isFalse();
+		assertThat(ok(call("preview_panel", "panel", panel(nothing))).get("empty").asBoolean()).isTrue();
 	}
 
 	@Test

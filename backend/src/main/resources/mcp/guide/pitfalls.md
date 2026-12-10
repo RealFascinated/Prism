@@ -4,7 +4,7 @@ Most rejected or empty panels come from one of these.
 
 1. **No event.** A query needs `event_name` or a filter on `event_name`. To count everything use `{"property": "event_name", "op": "neq", "value": ""}`. Never both.
 2. **Invented names.** An event name or property key that does not exist gives an empty panel, not an error. Take names from `list_event_names` and `list_event_properties`. `preview_panel` hints at the closest real name.
-3. **Wrong property type.** `sum`, `avg`, `min`, `max`, `latest`, `earliest` and the percentiles need a number. A `string` property gives an error or empty result.
+3. **Wrong property type.** `sum`, `avg`, `min`, `max`, `latest`, `earliest` and the percentiles need a number. A property that is missing or not a number is skipped; when no event has a number the bucket is empty (a gap, not 0), including for `sum`.
 4. **`unique` without `property`.** It always needs one. Count distinct actors with `unique_actors`.
 5. **`metrics` on the wrong panel.** Only `table`, `stat` and `pie` panels have `metrics`. A stat takes exactly one metric and no `group_by`; a pie takes exactly one metric and one `group_by`. With `metrics` do not send `aggregation`, `property`, `interval` or `inner`.
 6. **Pie without one `group_by` and one metric.** Exactly one of each, no more, no less. A pie with `aggregation` instead of `metrics` is rejected.

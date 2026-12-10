@@ -131,9 +131,9 @@ class QueryCompilerTests {
 		assertThat(compile(simple("sum", "1m")).sql()).contains("ifNull(sum(value), 0) AS metric").contains("FROM events\n");
 		assertThat(compile(simple("unique_actors", "1h")).sql())
 			.isEqualTo(rawSql("uniqCombinedIf(actor_id, actor_id != '')"));
-		assertThat(compile(simple("p50", "1h")).sql()).isEqualTo(rawSql("quantile(0.5)(value)"));
-		assertThat(compile(simple("p95", "1h")).sql()).isEqualTo(rawSql("quantile(0.95)(value)"));
-		assertThat(compile(simple("p99", "1h")).sql()).isEqualTo(rawSql("quantile(0.99)(value)"));
+		assertThat(compile(simple("p50", "1h")).sql()).isEqualTo(rawSql("quantileExactInclusive(0.5)(value)"));
+		assertThat(compile(simple("p95", "1h")).sql()).isEqualTo(rawSql("quantileExactInclusive(0.95)(value)"));
+		assertThat(compile(simple("p99", "1h")).sql()).isEqualTo(rawSql("quantileExactInclusive(0.99)(value)"));
 		assertThat(compile(simple("avg", "1m")).fromRollup()).isFalse();
 	}
 
@@ -141,11 +141,11 @@ class QueryCompilerTests {
 	void propertyAggregationReadsTheNumericProperty() {
 		CompiledQuery compiled = compile(request("sum", "items", null, null, "1h"));
 		assertThat(compiled.fromRollup()).isFalse();
-		assertThat(compiled.sql()).isEqualTo(rawSql("ifNull(sum(accurateCastOrNull(properties.`items`, 'Float64')), 0)"));
+		assertThat(compiled.sql()).isEqualTo(rawSql("sum(accurateCastOrNull(properties.`items`, 'Float64'))"));
 		assertThat(compile(request("avg", "items", null, null, "1h")).sql())
 			.isEqualTo(rawSql("avg(accurateCastOrNull(properties.`items`, 'Float64'))"));
 		assertThat(compile(request("p99", "items", null, null, "1h")).sql())
-			.isEqualTo(rawSql("quantile(0.99)(accurateCastOrNull(properties.`items`, 'Float64'))"));
+			.isEqualTo(rawSql("quantileExactInclusive(0.99)(accurateCastOrNull(properties.`items`, 'Float64'))"));
 	}
 
 	@Test
@@ -163,7 +163,7 @@ class QueryCompilerTests {
 		filters.put(text + " != {filter0:String}", new QueryFilter("region", "neq", "eu"));
 		filters.put(text + " IN ({filter0_0:String}, {filter0_1:String})",
 			new QueryFilter("region", "in", List.of("eu", "us")));
-		filters.put("positionCaseInsensitiveUTF8(" + text + ", {filter0:String}) > 0",
+		filters.put("positionUTF8(" + text + ", {filter0:String}) > 0",
 			new QueryFilter("region", "contains", "eu"));
 		filters.put("accurateCastOrNull(properties.`items`, 'Float64') > {filter0:Float64}",
 			new QueryFilter("items", "gt", 3));
@@ -418,7 +418,7 @@ class QueryCompilerTests {
 			+ "FROM events\nWHERE " + scope + "\nGROUP BY bucket, group0, inner0, inner1\n)\nGROUP BY bucket, group0",
 			"group0", "max"));
 		assertThat(compile(twoStage("p50", null, new QueryInner(List.of("actor_id"), "max", "playtime"))).sql())
-			.contains("quantile(0.5)(inner_metric) AS metric").contains("max(accurateCastOrNull(properties.`playtime`, 'Float64')) AS inner_metric");
+			.contains("quantileExactInclusive(0.5)(inner_metric) AS metric").contains("max(accurateCastOrNull(properties.`playtime`, 'Float64')) AS inner_metric");
 	}
 
 	@Test
@@ -500,7 +500,7 @@ class QueryCompilerTests {
 		Map<String, QueryFilter> filters = new LinkedHashMap<>();
 		filters.put("startsWith(event_name, {filter0:String})", new QueryFilter("event_name", "starts_with", "a"));
 		filters.put("endsWith(event_name, {filter0:String})", new QueryFilter("event_name", "ends_with", "-denied"));
-		filters.put("positionCaseInsensitiveUTF8(event_name, {filter0:String}) > 0", new QueryFilter("event_name", "contains", "den"));
+		filters.put("positionUTF8(event_name, {filter0:String}) > 0", new QueryFilter("event_name", "contains", "den"));
 		filters.put("event_name IN ({filter0_0:String}, {filter0_1:String})", new QueryFilter("event_name", "in", List.of("a", "b")));
 		filters.put("startsWith(toString(properties.`region`), {filter0:String})", new QueryFilter("region", "starts_with", "eu"));
 		filters.put("endsWith(actor_id, {filter0:String})", new QueryFilter("actor_id", "ends_with", "-1"));
@@ -590,7 +590,7 @@ class QueryCompilerTests {
 			+ ") AS cohort_size\n"
 			+ "SELECT toString(properties.`action`) AS group0, uniqCombinedIf(actor_id, actor_id != '') AS m0, "
 			+ "if(cohort_size = 0, NULL, 100 * uniqExactIf(actor_id, actor_id != '') / cohort_size) AS m1, "
-			+ "quantile(0.5)(accurateCastOrNull(properties.`playtime`, 'Float64')) AS m2, count() OVER () AS total_rows\n"
+			+ "quantileExactInclusive(0.5)(accurateCastOrNull(properties.`playtime`, 'Float64')) AS m2, count() OVER () AS total_rows\n"
 			+ "FROM events\nWHERE " + TABLE_SCOPE + " AND actor_id IN (SELECT actor_id FROM events WHERE " + COHORT_WHERE
 			+ " GROUP BY actor_id)\nGROUP BY group0\nORDER BY m0 DESC NULLS LAST, group0\nLIMIT {limit:UInt32}");
 		Map<String, Object> expected = baseParameters();

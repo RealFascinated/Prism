@@ -8,10 +8,12 @@ Operators: {{filter_operators}}.
 
 | Operator | Value | Meaning |
 |---|---|---|
-| `eq`, `neq` | string, number or boolean | Equal, not equal |
+| `eq`, `neq` | string, number or boolean | Equal, not equal. An event without the property reads as an empty text, so `neq` keeps it and `eq` with `""` finds it |
 | `in` | list of 1 to {{max_in_values}} values | Equal to any of them |
 | `contains`, `starts_with`, `ends_with` | text | Text match |
 | `gt`, `lt` | number | Greater or less than. Not for `event_name`. |
+
+All text operators (`eq`, `neq`, `in`, `contains`, `starts_with`, `ends_with`) are case-sensitive: `eu` does not match `EU`. List each spelling with `in` to match several.
 
 **All events:** a query with no `event_name` needs a filter on `event_name`. To count every event use `{"property": "event_name", "op": "neq", "value": ""}`. To select by prefix use `starts_with`.
 
@@ -28,6 +30,7 @@ A variable is a dropdown the viewer uses to fill a filter value:
 - `default` is used until the viewer picks one.
 - A filter uses the variable with a `value` of exactly `${region}`. It cannot be part of a longer text. Naming a variable that does not exist is rejected.
 - For `in`, the variable stands for the list; for `gt` and `lt` it must hold a number.
+- A variable with no value (nothing picked and no `default`) drops its filter, so the panel covers every value. A `gt` or `lt` variable whose value is not a number drops its filter too.
 
 ```json panel
 {
@@ -44,7 +47,7 @@ A variable is a dropdown the viewer uses to fill a filter value:
 }
 ```
 
-This panel needs the variable `region` in the dashboard's `variables`. In `preview_panel` pass its value in `variables`.
+This panel needs the variable `region` in the dashboard's `variables`. In `preview_panel` pass its value in `variables`; a variable you leave out or leave empty drops its filter, as in the viewer. Saving still requires the variable to exist in the dashboard's `variables`.
 
 ## Time
 
@@ -54,4 +57,4 @@ This panel needs the variable `region` in the dashboard's `variables`. In `previ
 - `now-<number><unit>` with unit `m`, `h`, `d` or `w`, such as `now-24h` or `now-7d`
 - an RFC 3339 time such as `2026-01-31T12:00:00Z`
 
-`from` must be before `to`. Common defaults: `now-24h` to `now` for live dashboards, `now-30d` to `now` for trends.
+`from` must be before `to`. Buckets are in UTC: an `interval` of `1d` is a UTC day, not the viewer's local day. Common defaults: `now-24h` to `now` for live dashboards, `now-30d` to `now` for trends.

@@ -541,7 +541,11 @@ public class QueryCompiler {
 	}
 
 	/**
-	 * Builds the metric over the events of one bucket and group.
+	 * Builds the metric over the events of one bucket and group. A sum of a property is NULL (a gap) when no event in
+	 * the group has a number for it, like the average, minimum and maximum; the sum of the event value and of an inner
+	 * result stays 0. Percentiles are exact so the same data always gives the same number: {@code quantileExactInclusive} keeps
+	 * every value of the group and interpolates like the sampling {@code quantile} did, which gave different answers
+	 * between runs.
 	 *
 	 * @param aggregation     the aggregation
 	 * @param property        the aggregated property, or {@code null} for the event value
@@ -552,7 +556,7 @@ public class QueryCompiler {
 		String value = valueExpression != null ? valueExpression : property == null ? "value" : numericExpression(property);
 		return switch (aggregation) {
 			case COUNT -> "count()";
-			case SUM -> "ifNull(sum(" + value + "), 0)";
+			case SUM -> property != null && valueExpression == null ? "sum(" + value + ")" : "ifNull(sum(" + value + "), 0)";
 			case AVG -> "avg(" + value + ")";
 			case MIN -> "min(" + value + ")";
 			case MAX -> "max(" + value + ")";
@@ -569,9 +573,9 @@ public class QueryCompiler {
 			case LAST_SEEN -> "if(count() = 0, NULL, toUnixTimestamp64Milli(max(timestamp)))";
 			case SHARE_OF_COHORT -> "if(" + COHORT_SIZE + " = 0, NULL, 100 * uniqExactIf(actor_id, actor_id != '') / "
 				+ COHORT_SIZE + ")";
-			case P50 -> "quantile(0.5)(" + value + ")";
-			case P95 -> "quantile(0.95)(" + value + ")";
-			case P99 -> "quantile(0.99)(" + value + ")";
+			case P50 -> "quantileExactInclusive(0.5)(" + value + ")";
+			case P95 -> "quantileExactInclusive(0.95)(" + value + ")";
+			case P99 -> "quantileExactInclusive(0.99)(" + value + ")";
 		};
 	}
 
@@ -670,7 +674,7 @@ public class QueryCompiler {
 			case CONTAINS -> {
 				String expression = textExpression(filter.property(), "property");
 				parameters.put(name, scalarText(filter.value()));
-				return "positionCaseInsensitiveUTF8(" + expression + ", {" + name + ":String}) > 0";
+				return "positionUTF8(" + expression + ", {" + name + ":String}) > 0";
 			}
 			case STARTS_WITH, ENDS_WITH -> {
 				String expression = textExpression(filter.property(), "property");

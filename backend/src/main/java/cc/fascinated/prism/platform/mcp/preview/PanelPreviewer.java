@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.DoubleSummaryStatistics;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -41,6 +42,9 @@ public class PanelPreviewer {
 	static final int MAX_ROWS = 20;
 
 	private static final Pattern VARIABLE_REFERENCE = Pattern.compile("\\$\\{([A-Za-z_][A-Za-z0-9_]*)}");
+	private static final String STAT_TYPE = "stat";
+	private static final String DEFAULT_REDUCE = "last";
+	private static final Set<String> ZERO_FILLED = Set.of("count", "sum", "unique_actors", "unique");
 	private static final String DEFAULT_FROM = "now-24h";
 	private static final String DEFAULT_TO = "now";
 
@@ -68,7 +72,8 @@ public class PanelPreviewer {
 	 * @param projectId the project to query
 	 * @param panel the panel as it would appear in a dashboard; id, title and grid may be left out
 	 * @param time the {@code from} and {@code to} of the range; either may be left out
-	 * @param variables values for the {@code ${name}} filter values of the panel
+	 * @param variables values for the {@code ${name}} filter values of the panel; a variable left out or empty drops
+	 * its filter, as in the viewer
 	 * @return the summary, or only the problems when the panel is not valid
 	 * @throws ApiException 404 or 403 from the access check, 400 {@code invalid_panel} for a row or a non-object,
 	 * 400 {@code invalid_time}, 503 {@code query_unavailable} when the database cannot answer
@@ -81,7 +86,7 @@ public class PanelPreviewer {
 			.describe(validator.collectProblems(projectId, wrap(prepared)));
 		if (!problems.isEmpty()) {
 			return new McpPanelPreview(null, null, null, null, null, null, null, null, null, null, null, null, null,
-				null, problems, null);
+				null, null, problems, null);
 		}
 		Instant now = clock.instant();
 		Instant from = RelativeTimes.resolve(time.getOrDefault("from", DEFAULT_FROM), now);
@@ -89,11 +94,93 @@ public class PanelPreviewer {
 		ObjectNode query = (ObjectNode) prepared.path("query");
 		query.put("from", from.toString());
 		query.put("to", to.toString());
+		boolean stat = STAT_TYPE.equals(prepared.path("type").asString());
+		String reduce = prepared.path("display").path("reduce").asString(DEFAULT_REDUCE);
+		if (stat && !query.has("metrics") && "sum".equals(reduce)) {
+			toWholeRange(query);
+		}
 		QueryResponse response = queryService.query(userId, projectId,
 			jsonMapper.treeToValue(query, QueryRequest.class));
-		boolean empty = response.columns() != null ? response.rows().isEmpty() : noPoints(response);
+		String aggregation = firstAggregation(query);
+		Double value = !stat ? null : response.columns() != null ? firstCell(response) : statValue(response, reduce, to);
+		boolean empty = stat ? isEmptyValue(value, aggregation)
+			: response.columns() != null ? response.rows().isEmpty() : noPoints(response, aggregation);
 		List<String> emptyHints = empty ? hints.forEmptyResult(userId, projectId, query, from, to) : null;
-		return response.columns() != null ? table(response, emptyHints) : series(response, empty, emptyHints);
+		return response.columns() != null ? table(response, value, empty, emptyHints)
+			: series(response, value, empty, emptyHints);
+	}
+
+	/**
+	 * Rewrites a series query as the one-row table the viewer runs for a stat that adds up the range, so the preview
+	 * covers exactly the requested range.
+	 */
+	private void toWholeRange(ObjectNode query) {
+		ObjectNode metric = jsonMapper.createObjectNode();
+		metric.put("key", "value");
+		metric.set("aggregation", query.remove("aggregation"));
+		JsonNode property = query.remove("property");
+		if (property != null) {
+			metric.set("property", property);
+		}
+		query.remove("interval");
+		query.putArray("metrics").add(metric);
+	}
+
+	private static String firstAggregation(JsonNode query) {
+		return query.has("metrics") ? query.path("metrics").path(0).path("aggregation").asString("")
+			: query.path("aggregation").asString("");
+	}
+
+	private static Double firstCell(QueryResponse response) {
+		List<List<Object>> rows = response.rows();
+		return !rows.isEmpty() && rows.getFirst().getFirst() instanceof Number number ? number.doubleValue() : null;
+	}
+
+	/**
+	 * The number a stat shows from a time series: the values of every series reduced as {@code reduce} says. A
+	 * {@code last} value skips the bucket that is still filling, as the viewer does.
+	 */
+	static Double statValue(QueryResponse response, String reduce, Instant requestedTo) {
+		List<Long> timestamps = response.timestamps() == null ? List.of() : response.timestamps();
+		int usable = timestamps.size();
+		if ("last".equals(reduce) && usable >= 2) {
+			long step = timestamps.get(1) - timestamps.get(0);
+			if (timestamps.get(usable - 1) + step > requestedTo.getEpochSecond()) {
+				usable -= 1;
+			}
+		}
+		List<Double> present = presentValues(response, usable);
+		if (present.isEmpty() && "last".equals(reduce)) {
+			present = presentValues(response, timestamps.size());
+		}
+		if (present.isEmpty()) {
+			return null;
+		}
+		return switch (reduce) {
+			case "first" -> present.getFirst();
+			case "sum" -> present.stream().mapToDouble(Double::doubleValue).sum();
+			case "avg" -> present.stream().mapToDouble(Double::doubleValue).average().orElse(0);
+			case "min" -> present.stream().mapToDouble(Double::doubleValue).min().orElse(0);
+			case "max" -> present.stream().mapToDouble(Double::doubleValue).max().orElse(0);
+			default -> present.getLast();
+		};
+	}
+
+	private static List<Double> presentValues(QueryResponse response, int usable) {
+		List<Double> present = new ArrayList<>();
+		for (QuerySeries series : response.series()) {
+			for (Double value : series.values().subList(0, Math.min(usable, series.values().size()))) {
+				if (value != null) {
+					present.add(value);
+				}
+			}
+		}
+		return present;
+	}
+
+	/** A stat has no data when it has no value, or a count or sum of nothing is 0. */
+	private static boolean isEmptyValue(Double value, String aggregation) {
+		return value == null || value == 0.0 && ZERO_FILLED.contains(aggregation);
 	}
 
 	private ObjectNode prepare(JsonNode panel, Map<String, Object> variables) {
@@ -113,20 +200,57 @@ public class PanelPreviewer {
 		if (!prepared.has("grid")) {
 			prepared.putObject("grid").put("x", 0).put("y", 0).put("w", 12).put("h", 8);
 		}
-		substitute(prepared.path("query").path("filters"), variables);
-		substitute(prepared.path("query").path("cohort").path("filters"), variables);
+		substitute(prepared.path("query"), "filters", variables);
+		substitute(prepared.path("query").path("cohort"), "filters", variables);
 		return prepared;
 	}
 
-	private void substitute(JsonNode filters, Map<String, Object> variables) {
+	/**
+	 * Fills the {@code ${name}} filter values the way the viewer does: a variable with no value, or a number filter
+	 * ({@code gt}, {@code lt}) whose value is not a number, drops its filter.
+	 */
+	private void substitute(JsonNode owner, String field, Map<String, Object> variables) {
+		if (!(owner instanceof ObjectNode ownerObject) || !(owner.path(field) instanceof ArrayNode filters)) {
+			return;
+		}
+		ArrayNode kept = jsonMapper.createArrayNode();
 		for (JsonNode filter : filters) {
-			if (!(filter instanceof ObjectNode filterObject)) {
+			Matcher reference = VARIABLE_REFERENCE.matcher(filter.path("value").asString(""));
+			if (!(filter instanceof ObjectNode filterObject) || !reference.matches()) {
+				kept.add(filter);
 				continue;
 			}
-			Matcher reference = VARIABLE_REFERENCE.matcher(filter.path("value").asString(""));
-			if (reference.matches() && variables.containsKey(reference.group(1))) {
-				filterObject.set("value", jsonMapper.valueToTree(variables.get(reference.group(1))));
+			Object value = variables.get(reference.group(1));
+			String text = value == null || value instanceof List ? "" : value.toString();
+			String operator = filter.path("op").asString();
+			boolean isList = value instanceof List;
+			if (!isList && text.isEmpty()) {
+				continue;
 			}
+			if (("gt".equals(operator) || "lt".equals(operator)) && !isNumber(text)) {
+				continue;
+			}
+			if ("in".equals(operator) && !isList) {
+				filterObject.putArray("value").add(text);
+			} else if ("gt".equals(operator) || "lt".equals(operator)) {
+				filterObject.put("value", Double.parseDouble(text));
+			} else {
+				filterObject.set("value", jsonMapper.valueToTree(value));
+			}
+			kept.add(filterObject);
+		}
+		if (kept.isEmpty()) {
+			ownerObject.remove(field);
+		} else {
+			ownerObject.set(field, kept);
+		}
+	}
+
+	private static boolean isNumber(String text) {
+		try {
+			return Double.isFinite(Double.parseDouble(text));
+		} catch (NumberFormatException exception) {
+			return false;
 		}
 	}
 
@@ -139,19 +263,25 @@ public class PanelPreviewer {
 		return definition;
 	}
 
-	private static McpPanelPreview table(QueryResponse response, List<String> hints) {
+	private static McpPanelPreview table(QueryResponse response, Double value, boolean empty, List<String> hints) {
 		List<List<Object>> rows = response.rows();
 		boolean cut = rows.size() > MAX_ROWS;
-		return new McpPanelPreview(response.from(), response.to(), null, null, null, null, null, null, null,
+		return new McpPanelPreview(response.from(), response.to(), null, null, null, null, null, null, value, null,
 			response.columns(), cut ? rows.subList(0, MAX_ROWS) : rows, response.totalRows(),
-			cut || Boolean.TRUE.equals(response.truncated()), rows.isEmpty() ? true : null, null, hints);
+			cut || Boolean.TRUE.equals(response.truncated()), empty ? true : null, null, hints);
 	}
 
-	private static boolean noPoints(QueryResponse response) {
-		return response.series().stream().flatMap((series) -> series.values().stream()).noneMatch((value) -> value != null && value != 0.0);
+	/**
+	 * Whether a series result has nothing to show: no value at all, or only zeros from an aggregation that reads 0
+	 * for no events (a zero average, minimum or maximum is a real value).
+	 */
+	private static boolean noPoints(QueryResponse response, String aggregation) {
+		boolean counting = ZERO_FILLED.contains(aggregation);
+		return response.series().stream().flatMap((series) -> series.values().stream())
+			.noneMatch((value) -> value != null && (!counting || value != 0.0));
 	}
 
-	private static McpPanelPreview series(QueryResponse response, boolean empty, List<String> hints) {
+	private static McpPanelPreview series(QueryResponse response, Double statValue, boolean empty, List<String> hints) {
 		DoubleSummaryStatistics overall = new DoubleSummaryStatistics();
 		List<McpSeriesSummary> summaries = new ArrayList<>();
 		for (QuerySeries series : response.series()) {
@@ -174,7 +304,7 @@ public class PanelPreviewer {
 		boolean any = overall.getCount() > 0;
 		return new McpPanelPreview(response.from(), response.to(), response.interval(), response.series().size(),
 			(int) overall.getCount(), any ? overall.getMin() : null, any ? overall.getMax() : null,
-			any ? overall.getAverage() : null, summaries, null, null, null, response.series().size() > MAX_SERIES,
+			any ? overall.getAverage() : null, statValue, summaries, null, null, null, response.series().size() > MAX_SERIES,
 			empty ? true : null, null, hints);
 	}
 }

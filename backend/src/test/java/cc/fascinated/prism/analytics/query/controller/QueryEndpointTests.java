@@ -189,7 +189,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 	@Test
 	void percentilesAndPropertyAggregations() throws Exception {
 		assertThat(onlySeries(run(query("p95", "1h", "")))).containsExactly(19.5, 30.0, 40.0);
-		assertThat(onlySeries(run(query("sum", "1h", ",\"property\":\"items\"")))).containsExactly(6.0, 6.0, 0.0);
+		assertThat(onlySeries(run(query("sum", "1h", ",\"property\":\"items\"")))).containsExactly(6.0, 6.0, null);
 		assertThat(onlySeries(run(query("max", "1h", ",\"property\":\"items\"")))).containsExactly(4.0, 6.0, null);
 		assertThat(onlySeries(run(query("avg", "1h", ",\"property\":\"region\"")))).containsExactly(null, null, null);
 	}
@@ -269,13 +269,43 @@ class QueryEndpointTests extends IntegrationTestBase {
 		assertThat(total(query("count", "1d", filter("region", "eq", "\"eu\"")))).isEqualTo(3.0);
 		assertThat(total(query("count", "1d", filter("region", "neq", "\"eu\"")))).isEqualTo(2.0);
 		assertThat(total(query("count", "1d", filter("region", "in", "[\"eu\",\"us\"]")))).isEqualTo(4.0);
-		assertThat(total(query("count", "1d", filter("region", "contains", "\"E\"")))).isEqualTo(4.0);
+		assertThat(total(query("count", "1d", filter("region", "contains", "\"E\"")))).isEqualTo(1.0);
+		assertThat(total(query("count", "1d", filter("region", "contains", "\"e\"")))).isEqualTo(4.0);
 		assertThat(total(query("count", "1d", filter("items", "gt", "3")))).isEqualTo(2.0);
 		assertThat(total(query("count", "1d", filter("items", "lt", "3")))).isEqualTo(1.0);
 		assertThat(total(query("count", "1d", filter("items", "eq", "4")))).isEqualTo(1.0);
 		assertThat(total(query("count", "1d", filter("actor_id", "eq", "\"a1\"")))).isEqualTo(2.0);
 		assertThat(total(query("count", "1d", filter("region", "eq", "\"eu\"")
 			.replace("]", ",{\"property\":\"plan\",\"op\":\"eq\",\"value\":\"free\"}]")))).isEqualTo(0.0);
+	}
+
+	@Test
+	void textOperatorsAreAllCaseSensitive() throws Exception {
+		assertThat(total(query("count", "1d", filter("region", "eq", "\"EU\"")))).isEqualTo(0.0);
+		assertThat(total(query("count", "1d", filter("region", "neq", "\"EU\"")))).isEqualTo(5.0);
+		assertThat(total(query("count", "1d", filter("region", "starts_with", "\"eu\"")))).isEqualTo(3.0);
+		assertThat(total(query("count", "1d", filter("region", "starts_with", "\"EU\"")))).isEqualTo(0.0);
+		assertThat(total(query("count", "1d", filter("region", "ends_with", "\"West\"")))).isEqualTo(1.0);
+		assertThat(total(query("count", "1d", filter("region", "ends_with", "\"west\"")))).isEqualTo(0.0);
+		assertThat(total(query("count", "1d", filter("region", "in", "[\"EU\"]")))).isEqualTo(0.0);
+	}
+
+	@Test
+	void eqAndNeqTreatAMissingPropertyAsEmptyText() throws Exception {
+		assertThat(total(query("count", "1d", filter("plan", "neq", "\"pro\"")))).isEqualTo(3.0);
+		assertThat(total(query("count", "1d", filter("plan", "eq", "\"\"")))).isEqualTo(2.0);
+		assertThat(total(query("count", "1d", filter("plan", "eq", "\"pro\"")))).isEqualTo(2.0);
+		assertThat(total(query("count", "1d", filter("nothing", "neq", "\"x\"")))).isEqualTo(5.0);
+	}
+
+	@Test
+	void sumOfAPropertyNoEventHasIsAGapAndPercentilesAreStable() throws Exception {
+		assertThat(onlySeries(run(query("sum", "1h", ",\"property\":\"plan\"")))).containsExactly(null, null, null);
+		assertThat(onlySeries(run(query("sum", "1h", ",\"property\":\"nothing\"")))).containsExactly(null, null, null);
+		List<Double> first = onlySeries(run(query("p95", "1h", "")));
+		for (int attempt = 0; attempt < 5; attempt++) {
+			assertThat(onlySeries(run(query("p95", "1h", "")))).isEqualTo(first);
+		}
 	}
 
 	private static String filter(String property, String op, String value) {
@@ -493,7 +523,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 		seedNetwork();
 		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("starts_with", "\"shop-\"")))).containsExactly(3.0, 1.0, 0.0);
 		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("ends_with", "\"-denied\"")))).containsExactly(1.0, 3.0, 0.0);
-		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("contains", "\"DENIED\"")))).containsExactly(1.0, 3.0, 0.0);
+		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("contains", "\"denied\"")))).containsExactly(1.0, 3.0, 0.0);
 		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("in", "[\"shop-purchase\",\"shop-refund\"]")))).containsExactly(2.0, 1.0, 0.0);
 		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("eq", "\"session\"")))).containsExactly(4.0, 0.0, 0.0);
 		assertThat(onlySeries(runNetwork("", "sum", "," + nameFilter("starts_with", "\"shop-\"")))).containsExactly(10.0, 0.0, 0.0);
