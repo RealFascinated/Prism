@@ -1,10 +1,10 @@
 # Prism
 
-Self-hosted event analytics. Clients send events to the ingest API, which stores them in ClickHouse. Orgs, projects, users and dashboards live in Postgres. The design lives in `plans/overview.md` and `plans/schemas.md`; read the relevant section before changing behaviour, and update the plan in the same change when a decision changes.
+Self-hosted event analytics. Clients send events to the ingest API, which stores them in ClickHouse. Orgs, projects, users and dashboards live in Postgres.
 
 ## Layout
 
-Monorepo: `backend/` (Spring Boot, Java 25, Gradle), `frontend/` (TanStack Start, bun), `clients/` (generated clients), `docker/` (dev compose), `benchmarks/`, `examples/` (runnable client examples), `plans/`. Java package `cc.fascinated.prism`.
+Monorepo: `backend/` (Spring Boot, Java 25, Gradle), `frontend/` (TanStack Start, bun), `clients/` (generated clients), `docker/` (dev compose), `benchmarks/`, `examples/` (runnable client examples). Java package `cc.fascinated.prism`.
 
 ## Backend code rules
 
@@ -14,13 +14,13 @@ Monorepo: `backend/` (Spring Boot, Java 25, Gradle), `frontend/` (TanStack Start
 - Comments: either a complete Javadoc or nothing; never mix styles. A Javadoc has a what/why description, `@param` for every parameter, `@return` when the result isn't obvious and `@throws` for `ApiException` cases that matter. No `//` line comments, except a trailing inline note inside a method body explaining a genuinely non-obvious why; never a `//` above a method that has (or should have) a Javadoc, fold the reason into the Javadoc. No blank line before the closing `*/`. Trivial items (plain DTO records, obvious methods, `main`) get no comment. This narrows the global doc-comment rule for this project, and it applies to TypeScript (TSDoc) and every other language in the repo too: never a doc comment that only restates the name or type (`/** Options for createFoo. */` above `FooOptions`, `/** The user. */` above `User`); exported types, interfaces, constants and obvious functions get none. Document only what the name and signature cannot say (a constraint, a unit, a surprising behaviour, why).
 - Indent with tabs (4 for Java, 2 for TS), braces on every `if`/`else`/loop, full descriptive names (no `e`, `res`, `req`, `ctx`).
 - Errors are RFC 9457 problem+json with a stable `code`, thrown as `ApiException` and rendered by the global handler.
-- User-facing text (OpenAPI summaries and descriptions, problem-detail titles and details, validation messages, and every string in the website: labels, headings, help text, empty states, toasts, errors) tells the caller only what they need to use or fix the request: what the endpoint does, what to send, what went wrong. It never explains internals (storage, frameworks, tables, race handling, why a design was chosen). Keep it short and in plain words; internal reasoning belongs in the code Javadoc or the plans.
+- User-facing text (OpenAPI summaries and descriptions, problem-detail titles and details, validation messages, and every string in the website: labels, headings, help text, empty states, toasts, errors) tells the caller only what they need to use or fix the request: what the endpoint does, what to send, what went wrong. It never explains internals (storage, frameworks, tables, race handling, why a design was chosen). Keep it short and in plain words; internal reasoning belongs in the code Javadoc.
 - OpenAPI docs: never restate in a description what the spec already expresses (status codes, error codes, headers, required fields, types). Declare those as `@ApiResponse`, `@Parameter` or `@Schema` and let the spec show them. A summary is a short phrase; add a description only for something a caller could not read from the spec.
 
 ## Decisions to respect
 
 - No fallbacks, no compatibility shims, no dual paths. Never edit an existing migration and never reset dev volumes (`down -v`): every schema change, Postgres (Flyway) or ClickHouse (in-house migrator), is a new numbered migration file.
-- Any change to the dashboard definition shape bumps `schema_version` (schema `const`, `DashboardMigrator.CURRENT_VERSION`, frontend `DASHBOARD_SCHEMA_VERSION`) and adds a `DashboardMigration` step; see `plans/schemas.md`.
+- Any change to the dashboard definition shape bumps `schema_version` (schema `const`, `DashboardMigrator.CURRENT_VERSION`, frontend `DASHBOARD_SCHEMA_VERSION`) and adds a `DashboardMigration` step.
 - No application-level caching and no rate limiting for now (revisit after baseline benchmarks). Dragonfly (Redis protocol) is only for auth lockouts.
 - Postgres via Spring Data JPA (entities + `JpaRepository`, `ddl-auto: validate`, Flyway owns the schema); atomic updates as `@Modifying` queries.
 - Properties are native ClickHouse JSON only: no slot columns, no promotion. No `session_id`. No actor aliasing, no public dashboards, no per-actor erasure.
