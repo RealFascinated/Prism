@@ -175,7 +175,8 @@ public class PanelPreviewer {
 	static boolean undercountsWhileFilling(JsonNode query) {
 		String aggregation = query.path("aggregation").asString("");
 		return !query.has("inner")
-			&& ("count".equals(aggregation) || "sum".equals(aggregation) || aggregation.startsWith("unique"));
+			&& ("count".equals(aggregation) || "sum".equals(aggregation) || "rate".equals(aggregation)
+				|| aggregation.startsWith("unique"));
 	}
 
 	private static List<Double> presentValues(QueryResponse response, int usable) {

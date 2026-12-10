@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.query.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.AccountFixtures.Account;
@@ -170,6 +171,50 @@ class QueryEndpointTests extends IntegrationTestBase {
 		assertThat(counts.get(1)).isEqualTo(1.0);
 		assertThat(counts.get(7)).isEqualTo(1.0);
 		assertThat(counts.stream().mapToDouble(Double::doubleValue).sum()).isEqualTo(2.0);
+	}
+
+	@Test
+	void rateIsTheBucketCountPerUnit() throws Exception {
+		String range = "\"from\":\"" + H0 + "\",\"to\":\"" + H0.plus(1, ChronoUnit.HOURS) + "\"";
+		List<Double> perMinute = onlySeries(run("{\"event_name\":\"purchase\",\"aggregation\":\"rate\",\"per\":\"1m\","
+			+ "\"interval\":\"5m\"," + range + "}"));
+		assertThat(perMinute).hasSize(12);
+		assertThat(perMinute.get(1)).isCloseTo(0.2, within(1e-9));
+		assertThat(perMinute.get(7)).isCloseTo(0.2, within(1e-9));
+		assertThat(perMinute.get(0)).isEqualTo(0.0);
+
+		List<Double> perHour = onlySeries(run("{\"event_name\":\"purchase\",\"aggregation\":\"rate\",\"per\":\"1h\","
+			+ "\"interval\":\"5m\"," + range + "}"));
+		assertThat(perHour.get(1)).isCloseTo(12.0, within(1e-9));
+	}
+
+	@Test
+	void rateFromTheRollupMatchesTheRawTable() throws Exception {
+		String body = "{\"event_name\":\"purchase\",\"aggregation\":\"rate\",\"per\":\"1m\",\"interval\":\"1h\",\"from\":\""
+			+ H0 + "\",\"to\":\"" + H0.plus(3, ChronoUnit.HOURS) + "\"";
+		List<Double> fromRollup = onlySeries(run(body + "}"));
+		List<Double> fromRaw = onlySeries(run(body + FORCE_RAW + "}"));
+		assertThat(fromRollup).containsExactly(2 / 60.0, 2 / 60.0, 1 / 60.0);
+		assertThat(fromRaw).isEqualTo(fromRollup);
+	}
+
+	@Test
+	void rateOverTheWholeRangeDividesByTheExactRange() throws Exception {
+		JsonNode response = run("{\"event_name\":\"purchase\",\"metrics\":[{\"key\":\"per_minute\",\"aggregation\":\"rate\","
+			+ "\"per\":\"1m\"}],\"from\":\"" + H0.plusSeconds(1800) + "\",\"to\":\"" + H0.plusSeconds(4500) + "\"}");
+		assertThat(response.get("rows").get(0).get(0).asDouble()).isCloseTo(2.0 / 45.0, within(1e-9));
+	}
+
+	@Test
+	void minIntervalRaisesTheAutoIntervalAndRejectsANarrowerFixedOne() throws Exception {
+		String range = "\"from\":\"" + H0 + "\",\"to\":\"" + H0.plus(3, ChronoUnit.HOURS) + "\"";
+		JsonNode raised = run("{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"min_interval\":\"5m\"," + range + "}");
+		assertThat(raised.get("interval").asString()).isEqualTo("5m");
+		JsonNode untouched = run("{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"min_interval\":\"5s\"," + range + "}");
+		assertThat(untouched.get("interval").asString()).isEqualTo("15s");
+		assertProblem(owner.client().post("/api/v1/projects/" + projectId + "/query",
+			"{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"interval\":\"1m\",\"min_interval\":\"5m\"," + range + "}"),
+			400, "invalid_query");
 	}
 
 	@Test

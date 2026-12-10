@@ -281,7 +281,7 @@ public class DashboardDefinitionValidator {
 
 	/**
 	 * Rejects a stat panel whose {@code reduce} adds up or averages per-bucket values that cannot be added or averaged:
-	 * only {@code count} and {@code sum} buckets can, and not when a two-stage {@code inner} query makes them. Anything
+	 * only {@code count} and {@code sum} buckets can (a {@code rate} can be averaged but not summed), and not when a two-stage {@code inner} query makes them. Anything
 	 * else (unique counts, averages, percentiles, latest) gives a wrong number, so the stat has to use {@code metrics},
 	 * which reduces the whole range in one step. {@code first}, {@code last}, {@code min} and {@code max} pick one bucket
 	 * and are fine for every aggregation.
@@ -294,6 +294,13 @@ public class DashboardDefinitionValidator {
 		String aggregation = query.path("aggregation").asString("");
 		if (query.has("inner")) {
 			throw invalid(prefix + ".display.reduce: " + reduce + " cannot be used with inner; use first, last, min or max");
+		}
+		if ("rate".equals(aggregation)) {
+			if ("sum".equals(reduce)) {
+				throw invalid(prefix + ".display.reduce: sum cannot be used with rate, because the rates of several buckets "
+					+ "do not add up. Use avg, last, first, min or max, or metrics for the rate over the whole range");
+			}
+			return;
 		}
 		if (!Aggregation.isAdditive(aggregation)) {
 			throw invalid(prefix + ".display.reduce: " + reduce + " only works with a count or sum aggregation. For "

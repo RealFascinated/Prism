@@ -29,6 +29,8 @@ const baseValues = (): PanelFormValues => ({
 	groupBy: [],
 	filters: [],
 	interval: "auto",
+	minInterval: "none",
+	per: "1m",
 	metrics: [],
 	groupLabels: {},
 	orderBy: "",
@@ -306,6 +308,7 @@ describe("table panels", () => {
 				label: "",
 				aggregation: "sum",
 				property: "amount",
+				per: "1m",
 				format: "default",
 				decimals: "",
 				thresholds: [],
@@ -851,5 +854,86 @@ describe("stat reduce", () => {
 		expect(panelFormSchema.safeParse(statValues("avg", "last")).success).toBe(
 			true
 		)
+	})
+})
+
+describe("rate and min interval", () => {
+	test("a rate series round trips with its unit and minimum interval", () => {
+		const panel = basePanel({
+			event_name: "signup",
+			aggregation: "rate",
+			per: "1h",
+			interval: "auto",
+			min_interval: "1m",
+		})
+		const form = panelToForm(panel)
+		expect(form.per).toBe("1h")
+		expect(form.minInterval).toBe("1m")
+		expect(formToPanelChanges(form).query).toEqual(panel.query)
+	})
+
+	test("per and min_interval are only saved when they apply", () => {
+		const { query } = formToPanelChanges({
+			...baseValues(),
+			aggregation: "count",
+			per: "1h",
+			minInterval: "none",
+		})
+		expect(query.per).toBeUndefined()
+		expect(query.min_interval).toBeUndefined()
+	})
+
+	test("a rate metric keeps its own unit, for tables and whole-range stats", () => {
+		const table = basePanel({
+			event_name: "signup",
+			metrics: [
+				{ key: "rpm", aggregation: "rate", per: "1m" },
+				{ key: "total", aggregation: "count" },
+			],
+		})
+		const tablePanel = { ...table, type: "table" as const }
+		const changes = formToPanelChanges(panelToForm(tablePanel), table.query)
+		expect(changes.query.metrics).toEqual(table.query.metrics)
+
+		const stat = {
+			...basePanel({
+				event_name: "signup",
+				metrics: [{ key: "value", aggregation: "rate", per: "1h" }],
+			}),
+			type: "stat" as const,
+		}
+		const form = panelToForm(stat)
+		expect(form.per).toBe("1h")
+		expect(formToPanelChanges(form, stat.query).query.metrics).toEqual(
+			stat.query.metrics
+		)
+	})
+
+	test("a minimum interval longer than a fixed interval is rejected", () => {
+		const result = panelFormSchema.safeParse({
+			...baseValues(),
+			interval: "1m",
+			minInterval: "5m",
+		})
+		expect(result.success).toBe(false)
+		expect(
+			panelFormSchema.safeParse({
+				...baseValues(),
+				interval: "auto",
+				minInterval: "5m",
+			}).success
+		).toBe(true)
+	})
+
+	test("a rate stat cannot be summed but can be averaged", () => {
+		const statValues = (reduce: PanelFormValues["reduce"]) => ({
+			...baseValues(),
+			type: "stat" as const,
+			aggregation: "rate" as const,
+			reduce,
+		})
+		expect(panelFormSchema.safeParse(statValues("sum")).success).toBe(false)
+		expect(panelFormSchema.safeParse(statValues("avg")).success).toBe(true)
+		expect(panelFormSchema.safeParse(statValues("last")).success).toBe(true)
 	})
 })

@@ -31,7 +31,14 @@ function tableQueryOf(query: DataPanel["query"]): DataPanel["query"] {
 	if (query.metrics || !query.aggregation) {
 		return query
 	}
-	const { aggregation, property, interval: _interval, ...rest } = query
+	const {
+		aggregation,
+		property,
+		per,
+		interval: _interval,
+		min_interval: _minInterval,
+		...rest
+	} = query
 	return {
 		...rest,
 		metrics: [
@@ -39,6 +46,7 @@ function tableQueryOf(query: DataPanel["query"]): DataPanel["query"] {
 				key: singleValueKey,
 				aggregation,
 				...(property ? { property } : {}),
+				...(per ? { per } : {}),
 			},
 		],
 	}

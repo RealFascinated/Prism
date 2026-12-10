@@ -32,7 +32,7 @@ class McpWriteToolsTests extends IntegrationTestBase {
 
 	private static final JsonMapper MAPPER = JsonMapper.builder().build();
 	private static final String TOKEN_NAME = "claude-writer";
-	private static final String DEFINITION = "{\"schema_version\":11,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
+	private static final String DEFINITION = "{\"schema_version\":12,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
 		+ "\"refresh\":\"1m\",\"variables\":[],\"panels\":["
 		+ "{\"id\":\"details\",\"title\":\"Details\",\"type\":\"row\",\"collapsed\":false,"
 		+ "\"grid\":{\"x\":0,\"y\":0,\"w\":24,\"h\":1}},"
@@ -328,7 +328,7 @@ class McpWriteToolsTests extends IntegrationTestBase {
 
 	@Test
 	void aMinimalModelStyleDashboardIsStoredCanonical() throws Exception {
-		Map<?, ?> minimal = MAPPER.readValue("{\"schema_version\":11,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
+		Map<?, ?> minimal = MAPPER.readValue("{\"schema_version\":12,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
 			+ "\"panels\":[{\"id\":\"section\",\"title\":\"Section\",\"type\":\"row\","
 			+ "\"grid\":{\"x\":0,\"y\":0,\"w\":24,\"h\":1}},"
 			+ "{\"id\":\"top\",\"title\":\"Top\",\"type\":\"table\",\"grid\":{\"x\":0,\"y\":1,\"w\":12,\"h\":8},"

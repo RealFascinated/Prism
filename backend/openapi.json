@@ -4965,7 +4965,7 @@
           },
           "aggregation" : {
             "type" : "string",
-            "enum" : [ "count", "sum", "avg", "min", "max", "unique_actors", "unique", "latest", "earliest", "p50", "p95", "p99", "first_seen", "last_seen", "share_of_cohort" ]
+            "enum" : [ "count", "rate", "sum", "avg", "min", "max", "unique_actors", "unique", "latest", "earliest", "p50", "p95", "p99", "first_seen", "last_seen", "share_of_cohort" ]
           },
           "property" : {
             "type" : "string"
@@ -4981,10 +4981,14 @@
           },
           "aggregation" : {
             "type" : "string",
-            "enum" : [ "count", "sum", "avg", "min", "max", "unique_actors", "unique", "latest", "earliest", "p50", "p95", "p99", "first_seen", "last_seen", "share_of_cohort" ]
+            "enum" : [ "count", "rate", "sum", "avg", "min", "max", "unique_actors", "unique", "latest", "earliest", "p50", "p95", "p99", "first_seen", "last_seen", "share_of_cohort" ]
           },
           "property" : {
             "type" : "string"
+          },
+          "per" : {
+            "type" : "string",
+            "enum" : [ "1s", "1m", "1h", "1d" ]
           }
         },
         "required" : [ "aggregation", "key" ]
@@ -5013,7 +5017,7 @@
           "aggregation" : {
             "type" : "string",
             "description" : "How each bucket is reduced. Required unless `metrics` is used, which replaces it.",
-            "enum" : [ "count", "sum", "avg", "min", "max", "unique_actors", "unique", "latest", "earliest", "p50", "p95", "p99", "first_seen", "last_seen", "share_of_cohort" ]
+            "enum" : [ "count", "rate", "sum", "avg", "min", "max", "unique_actors", "unique", "latest", "earliest", "p50", "p95", "p99", "first_seen", "last_seen", "share_of_cohort" ]
           },
           "property" : {
             "type" : "string",
@@ -5075,6 +5079,16 @@
             "type" : "string",
             "description" : "Defaults to `events`. `usage` reads the daily ingest counters: `aggregation` is `sum`, `property` or each metric's `property` is `events`, `raw_bytes`, `batches` or `rejected_events`, the interval is `1d` or `auto`, and `event_name`, `filters`, `group_by`, `inner`, `cohort`, `order_by` and `limit` are not allowed.",
             "enum" : [ "events", "usage" ]
+          },
+          "per" : {
+            "type" : "string",
+            "description" : "Required with `rate`, not allowed otherwise. With `metrics` each metric has its own.",
+            "enum" : [ "1s", "1m", "1h", "1d" ]
+          },
+          "min_interval" : {
+            "type" : "string",
+            "description" : "Narrowest bucket width. Not `auto`. Not allowed with `metrics`.",
+            "enum" : [ "auto", "1s", "2s", "5s", "10s", "15s", "30s", "1m", "2m", "5m", "10m", "15m", "30m", "1h", "2h", "3h", "6h", "12h", "1d" ]
           }
         },
         "required" : [ "from", "to" ]

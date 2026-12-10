@@ -48,6 +48,8 @@ import {
 	type PanelFormValues,
 	panelFormSchema,
 	panelToForm,
+	minIntervalLabels,
+	ratePerLabels,
 	requiresProperty,
 	statReductionLabels,
 	singleValueAggregationLabels,
@@ -254,6 +256,24 @@ function PanelEditorForm({
 									)}
 								/>
 							</Field>
+							{aggregation === "rate" && (
+								<Field>
+									<FieldLabel htmlFor="panel-per">Per</FieldLabel>
+									<Controller
+										control={form.control}
+										name="per"
+										render={({ field }) => (
+											<OptionSelect
+												id="panel-per"
+												value={field.value}
+												onValueChange={field.onChange}
+												options={ratePerLabels}
+												className="w-full"
+											/>
+										)}
+									/>
+								</Field>
+							)}
 							{acceptsProperty(aggregation) && (
 								<Field data-invalid={!!errors.property}>
 									<FieldLabel htmlFor="panel-property">Property</FieldLabel>
@@ -448,6 +468,28 @@ function PanelEditorForm({
 									/>
 								)}
 							/>
+						</Field>
+					)}
+					{!isTable && !isPie && (
+						<Field data-invalid={!!errors.minInterval}>
+							<FieldLabel htmlFor="panel-min-interval">Min interval</FieldLabel>
+							<Controller
+								control={form.control}
+								name="minInterval"
+								render={({ field }) => (
+									<OptionSelect
+										id="panel-min-interval"
+										value={field.value}
+										onValueChange={field.onChange}
+										options={minIntervalLabels}
+										className="w-full"
+									/>
+								)}
+							/>
+							<FieldDescription>
+								The automatic interval is never narrower than this.
+							</FieldDescription>
+							<FieldError errors={[errors.minInterval]} />
 						</Field>
 					)}
 					{values.type && values.type !== "table" && (

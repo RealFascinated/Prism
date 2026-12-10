@@ -3,6 +3,7 @@ package cc.fascinated.prism.analytics.query.dto;
 import cc.fascinated.prism.analytics.query.compiler.Aggregation;
 import cc.fascinated.prism.analytics.query.compiler.QueryInterval;
 import cc.fascinated.prism.analytics.query.compiler.QuerySource;
+import cc.fascinated.prism.analytics.query.compiler.RatePer;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
@@ -26,6 +27,8 @@ import java.util.List;
  * @param limit       most rows a table query returns
  * @param cohort      only count events of actors with a matching event in the range
  * @param source      {@code events} (default) or {@code usage}; a usage query reads the project's daily ingest counters
+ * @param per         time unit of a {@code rate} aggregation: {@code 1s}, {@code 1m}, {@code 1h} or {@code 1d}
+ * @param minInterval narrowest bucket width; {@code auto} is raised to it and a narrower {@code interval} is rejected
  */
 public record QueryRequest(
 	@JsonProperty("event_name") @Schema(description = "Exactly one of this and an `event_name` filter.") String eventName,
@@ -43,5 +46,7 @@ public record QueryRequest(
 	@JsonProperty("order_by") @Schema(description = "Table query only. Defaults to the first metric, descending.") QueryOrder orderBy,
 	@JsonProperty("limit") @Schema(description = "Table query only: most rows to return, at most the group limit. Defaults to the group limit.") Integer limit,
 	@JsonProperty("cohort") @Schema(description = "Only count events of actors that have a matching event in the range.") QueryCohort cohort,
-	@JsonProperty("source") @Schema(implementation = QuerySource.class, description = "Defaults to `events`. `usage` reads the daily ingest counters: `aggregation` is `sum`, `property` or each metric's `property` is `events`, `raw_bytes`, `batches` or `rejected_events`, the interval is `1d` or `auto`, and `event_name`, `filters`, `group_by`, `inner`, `cohort`, `order_by` and `limit` are not allowed.") String source) {
+	@JsonProperty("source") @Schema(implementation = QuerySource.class, description = "Defaults to `events`. `usage` reads the daily ingest counters: `aggregation` is `sum`, `property` or each metric's `property` is `events`, `raw_bytes`, `batches` or `rejected_events`, the interval is `1d` or `auto`, and `event_name`, `filters`, `group_by`, `inner`, `cohort`, `order_by` and `limit` are not allowed.") String source,
+	@JsonProperty("per") @Schema(implementation = RatePer.class, description = "Required with `rate`, not allowed otherwise. With `metrics` each metric has its own.") String per,
+	@JsonProperty("min_interval") @Schema(implementation = QueryInterval.class, description = "Narrowest bucket width. Not `auto`. Not allowed with `metrics`.") String minInterval) {
 }

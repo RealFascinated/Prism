@@ -104,6 +104,7 @@ public class QueryCompiler {
 		List<Metric> metrics = table ? requireTableFields(request, groupBy) : List.of();
 		Aggregation aggregation = null;
 		Stage inner = null;
+		RatePer ratePer = null;
 		if (!table) {
 			if (request.orderBy() != null || request.limit() != null) {
 				throw invalid("order_by and limit need metrics");
@@ -113,6 +114,7 @@ public class QueryCompiler {
 			}
 			aggregation = WireNamed.parse(Aggregation.class, request.aggregation(), "aggregation");
 			rejectShareOfCohort(aggregation, "aggregation");
+			ratePer = requirePer(aggregation, request.per(), "per");
 			if (request.inner() != null) {
 				if (!OUTER_AGGREGATIONS.contains(aggregation)) {
 					throw invalid("with inner, aggregation must be one of: count, sum, avg, min, max, p50, p95, p99");
@@ -123,6 +125,9 @@ public class QueryCompiler {
 				Aggregation innerAggregation = WireNamed.parse(Aggregation.class, request.inner().aggregation(),
 					"inner.aggregation");
 				rejectShareOfCohort(innerAggregation, "inner.aggregation");
+				if (innerAggregation == Aggregation.RATE) {
+					throw invalid("inner.aggregation cannot be rate");
+				}
 				requireProperty(innerAggregation, request.inner().property(), "inner.property");
 				List<String> innerGroupBy = requireFields(request.inner().groupBy(), "inner.group_by");
 				if (innerGroupBy.isEmpty()) {
@@ -156,8 +161,8 @@ public class QueryCompiler {
 				parameters);
 		}
 		boolean fromRollup = answerableFromRollup(aggregation, inner, request.property(), groupBy, filters, cohort, window);
-		String sql = seriesSql(aggregation, request.property(), groupBy, inner, scopeFilter(eventName), conditions, window,
-			fromRollup);
+		String sql = seriesSql(aggregation, ratePer, request.property(), groupBy, inner, scopeFilter(eventName), conditions,
+			window, fromRollup);
 		Map<String, String> serverSettings = inner == null ? Map.of() : innerRowSettings();
 		return new CompiledQuery(sql, parameters, window.fromEpoch(), window.toEpoch(), window.interval(), aggregation,
 			groupBy, fromRollup, serverSettings, List.of(), 0, QuerySource.EVENTS);
@@ -214,7 +219,9 @@ public class QueryCompiler {
 	}
 
 	private static void rejectForUsage(QueryRequest request) {
-		String unsupported = request.eventName() != null ? "event_name"
+		String unsupported = request.per() != null ? "per"
+			: request.minInterval() != null ? "min_interval"
+			: request.eventName() != null ? "event_name"
 			: request.filters() != null && !request.filters().isEmpty() ? "filters"
 			: request.groupBy() != null && !request.groupBy().isEmpty() ? "group_by"
 			: request.inner() != null ? "inner"
@@ -290,6 +297,12 @@ public class QueryCompiler {
 		if (request.interval() != null) {
 			throw invalid("interval cannot be used with metrics; a table has one row per group");
 		}
+		if (request.minInterval() != null) {
+			throw invalid("min_interval cannot be used with metrics; a table has one row per group");
+		}
+		if (request.per() != null) {
+			throw invalid("per cannot be used with metrics; give each rate metric its own per");
+		}
 		List<QueryMetric> requested = request.metrics();
 		if (requested.isEmpty() || requested.size() > MAX_METRICS) {
 			throw invalid("metrics needs 1 to " + MAX_METRICS + " entries");
@@ -313,7 +326,8 @@ public class QueryCompiler {
 			}
 			Aggregation aggregation = WireNamed.parse(Aggregation.class, metric.aggregation(), field + ".aggregation");
 			requireProperty(aggregation, metric.property(), field + ".property");
-			metrics.add(new Metric(metric.key(), aggregation, metric.property()));
+			metrics.add(new Metric(metric.key(), aggregation, metric.property(),
+				requirePer(aggregation, metric.per(), field + ".per")));
 		}
 		if (request.limit() != null && (request.limit() < 1 || request.limit() > queryProperties.maxGroups())) {
 			throw invalid("limit must be between 1 and " + queryProperties.maxGroups());
@@ -340,7 +354,11 @@ public class QueryCompiler {
 		for (int index = 0; index < metrics.size(); index++) {
 			Metric metric = metrics.get(index);
 			needsCohortSize |= metric.aggregation() == Aggregation.SHARE_OF_COHORT;
-			select.add(metric(metric.aggregation(), metric.property(), null) + " AS m" + index);
+			String reduced = metric(metric.aggregation(), metric.property(), null);
+			if (metric.aggregation() == Aggregation.RATE) {
+				reduced = ratePerUnit(reduced, metric.per(), window.toEpoch() - window.fromEpoch());
+			}
+			select.add(reduced + " AS m" + index);
 		}
 		if (!groupBy.isEmpty()) {
 			select.add("count() OVER () AS " + TOTAL_ROWS_COLUMN);
@@ -456,6 +474,32 @@ public class QueryCompiler {
 		return result;
 	}
 
+	/**
+	 * Checks {@code per}: it is required for a rate and meaningless for any other aggregation.
+	 *
+	 * @return the unit of a rate, or {@code null} for another aggregation
+	 */
+	private static RatePer requirePer(Aggregation aggregation, String per, String fieldName) {
+		if (aggregation != Aggregation.RATE) {
+			if (per != null) {
+				throw invalid(fieldName + " can only be used with rate");
+			}
+			return null;
+		}
+		if (per == null) {
+			throw invalid(fieldName + " is required for rate: 1s, 1m, 1h or 1d");
+		}
+		return WireNamed.parse(RatePer.class, per, fieldName);
+	}
+
+	/**
+	 * Scales an event count to a rate: events per {@code per} when the count was taken over {@code windowSeconds}. The
+	 * numbers are server-derived constants, never request text.
+	 */
+	private static String ratePerUnit(String countExpression, RatePer per, long windowSeconds) {
+		return "(" + countExpression + " * " + per.seconds() + " / " + windowSeconds + ")";
+	}
+
 	private void requireProperty(Aggregation aggregation, String property, String fieldName) {
 		if (property != null) {
 			if (!aggregation.acceptsProperty()) {
@@ -531,7 +575,7 @@ public class QueryCompiler {
 
 	private static String rollupMetric(Aggregation aggregation) {
 		return switch (aggregation) {
-			case COUNT -> "sum(event_count)";
+			case COUNT, RATE -> "sum(event_count)";
 			case SUM -> "sum(value_sum)";
 			case AVG -> "if(sum(value_count) = 0, NULL, sum(value_sum) / sum(value_count))";
 			case MIN -> "min(value_min)";
@@ -555,7 +599,7 @@ public class QueryCompiler {
 	private String metric(Aggregation aggregation, String property, String valueExpression) {
 		String value = valueExpression != null ? valueExpression : property == null ? "value" : numericExpression(property);
 		return switch (aggregation) {
-			case COUNT -> "count()";
+			case COUNT, RATE -> "count()";
 			case SUM -> property != null && valueExpression == null ? "sum(" + value + ")" : "ifNull(sum(" + value + "), 0)";
 			case AVG -> "avg(" + value + ")";
 			case MIN -> "min(" + value + ")";
@@ -589,7 +633,7 @@ public class QueryCompiler {
 	 * @param fromRollup read {@code events_hourly} instead of {@code events}; the caller has checked
 	 *                   {@link #answerableFromRollup}
 	 */
-	private String seriesSql(Aggregation aggregation, String valueProperty, List<String> groupBy, Stage inner,
+	private String seriesSql(Aggregation aggregation, RatePer ratePer, String valueProperty, List<String> groupBy, Stage inner,
 		String scopeFilter, List<String> conditions, Window window, boolean fromRollup) {
 		boolean grouped = !groupBy.isEmpty();
 		List<String> where = new ArrayList<>();
@@ -607,8 +651,11 @@ public class QueryCompiler {
 		}
 		List<String> innerAliases = new ArrayList<>();
 		if (inner == null) {
-			select.add((fromRollup ? rollupMetric(aggregation) : metric(aggregation, valueProperty, null)) + " AS "
-				+ METRIC_COLUMN);
+			String reduced = fromRollup ? rollupMetric(aggregation) : metric(aggregation, valueProperty, null);
+			if (aggregation == Aggregation.RATE) {
+				reduced = ratePerUnit(reduced, ratePer, window.interval().seconds());
+			}
+			select.add(reduced + " AS " + METRIC_COLUMN);
 		} else {
 			for (int index = 0; index < inner.groupBy().size(); index++) {
 				innerAliases.add("inner" + index);
@@ -631,7 +678,7 @@ public class QueryCompiler {
 			return sql + "\nORDER BY " + BUCKET_COLUMN;
 		}
 		String aliasList = String.join(", ", groupAliases);
-		String rank = (aggregation.additive() && inner == null ? "sum(" : "max(") + METRIC_COLUMN + ")";
+		String rank = ((aggregation.additive() || aggregation == Aggregation.RATE) && inner == null ? "sum(" : "max(") + METRIC_COLUMN + ")";
 		return "SELECT " + aliasList + ", point.1 AS " + BUCKET_COLUMN + ", point.2 AS " + METRIC_COLUMN + ", "
 			+ TOTAL_GROUPS_COLUMN + "\nFROM (\n"
 			+ "SELECT " + aliasList + ", " + rank + " AS " + RANK_COLUMN + ", groupArray((" + BUCKET_COLUMN + ", "
@@ -779,7 +826,21 @@ public class QueryCompiler {
 		}
 		QueryInterval requested = request.interval() == null ? QueryInterval.AUTO
 			: WireNamed.parse(QueryInterval.class, request.interval(), "interval");
-		return alignedWindow(from, to, requested == QueryInterval.AUTO ? autoInterval(range) : requested);
+		QueryInterval minimum = request.minInterval() == null ? null
+			: WireNamed.parse(QueryInterval.class, request.minInterval(), "min_interval");
+		if (minimum == QueryInterval.AUTO) {
+			throw invalid("min_interval must be a fixed interval, not auto");
+		}
+		QueryInterval chosen = requested;
+		if (requested == QueryInterval.AUTO) {
+			chosen = autoInterval(range);
+			if (minimum != null && chosen.seconds() < minimum.seconds()) {
+				chosen = minimum;
+			}
+		} else if (minimum != null && requested.seconds() < minimum.seconds()) {
+			throw invalid("interval cannot be shorter than min_interval " + minimum.wireName());
+		}
+		return alignedWindow(from, to, chosen);
 	}
 
 	private Duration checkRange(Instant from, Instant to) {
@@ -845,7 +906,7 @@ public class QueryCompiler {
 	private record Stage(Aggregation aggregation, String property, List<String> groupBy) {
 	}
 
-	private record Metric(String key, Aggregation aggregation, String property) {
+	private record Metric(String key, Aggregation aggregation, String property, RatePer per) {
 	}
 
 	private record Window(long fromEpoch, long toEpoch, QueryInterval interval) {

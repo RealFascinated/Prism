@@ -25,6 +25,7 @@ import {
 	maxRowLimit,
 	metricKeyFor,
 	newMetric,
+	ratePerLabels,
 	orderDirectionLabels,
 	type PanelFormValues,
 	requiresProperty,
@@ -157,6 +158,21 @@ export function TableFields({
 											/>
 										)}
 									/>
+									{aggregation === "rate" && (
+										<Controller
+											control={control}
+											name={`metrics.${index}.per`}
+											render={({ field }) => (
+												<OptionSelect
+													aria-label={`Column ${index + 1} rate unit`}
+													value={field.value}
+													onValueChange={field.onChange}
+													options={ratePerLabels}
+													className="w-full"
+												/>
+											)}
+										/>
+									)}
 									{acceptsProperty(aggregation) && (
 										<Field data-invalid={!!rowErrors?.property}>
 											<Controller

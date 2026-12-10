@@ -139,6 +139,44 @@ Lookups: `list_event_properties` for the event that records the duration (a `num
 
 At most {{max_groups}} routes are drawn (the ones with the highest value of the metric; the panel says when groups were left out). Filter to the routes you care about if there are more.
 
+## Events per minute
+
+A rate counts events per time unit. A stat for the whole range uses the table form, which divides by the exact range:
+
+```json panel
+{
+	"id": "events_per_minute",
+	"title": "Events per minute",
+	"type": "stat",
+	"grid": { "x": 0, "y": 0, "w": 6, "h": 4 },
+	"query": {
+		"event_name": "purchase",
+		"metrics": [{ "key": "per_minute", "aggregation": "rate", "per": "1m" }]
+	},
+	"display": { "format": "number", "decimals": 2 }
+}
+```
+
+A series shows the rate in each bucket, here split by a property. `min_interval` keeps `auto` from choosing buckets narrower than a minute:
+
+```json panel
+{
+	"id": "events_per_minute_by_platform",
+	"title": "Events per minute by platform",
+	"type": "timeseries",
+	"grid": { "x": 0, "y": 4, "w": 12, "h": 8 },
+	"query": {
+		"event_name": "purchase",
+		"aggregation": "rate",
+		"per": "1m",
+		"group_by": ["platform"],
+		"interval": "auto",
+		"min_interval": "1m"
+	},
+	"display": { "format": "number", "decimals": 2 }
+}
+```
+
 ## A number with thresholds (stat)
 
 Lookups: `list_event_properties` for a `number` property.

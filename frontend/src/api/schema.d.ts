@@ -1026,14 +1026,16 @@ export interface components {
         QueryInner: {
             group_by: string[];
             /** @enum {string} */
-            aggregation: "count" | "sum" | "avg" | "min" | "max" | "unique_actors" | "unique" | "latest" | "earliest" | "p50" | "p95" | "p99" | "first_seen" | "last_seen" | "share_of_cohort";
+            aggregation: "count" | "rate" | "sum" | "avg" | "min" | "max" | "unique_actors" | "unique" | "latest" | "earliest" | "p50" | "p95" | "p99" | "first_seen" | "last_seen" | "share_of_cohort";
             property?: string;
         };
         QueryMetric: {
             key: string;
             /** @enum {string} */
-            aggregation: "count" | "sum" | "avg" | "min" | "max" | "unique_actors" | "unique" | "latest" | "earliest" | "p50" | "p95" | "p99" | "first_seen" | "last_seen" | "share_of_cohort";
+            aggregation: "count" | "rate" | "sum" | "avg" | "min" | "max" | "unique_actors" | "unique" | "latest" | "earliest" | "p50" | "p95" | "p99" | "first_seen" | "last_seen" | "share_of_cohort";
             property?: string;
+            /** @enum {string} */
+            per?: "1s" | "1m" | "1h" | "1d";
         };
         QueryOrder: {
             by: string;
@@ -1050,7 +1052,7 @@ export interface components {
              * @description How each bucket is reduced. Required unless `metrics` is used, which replaces it.
              * @enum {string}
              */
-            aggregation?: "count" | "sum" | "avg" | "min" | "max" | "unique_actors" | "unique" | "latest" | "earliest" | "p50" | "p95" | "p99" | "first_seen" | "last_seen" | "share_of_cohort";
+            aggregation?: "count" | "rate" | "sum" | "avg" | "min" | "max" | "unique_actors" | "unique" | "latest" | "earliest" | "p50" | "p95" | "p99" | "first_seen" | "last_seen" | "share_of_cohort";
             /** @description Property to aggregate instead of the event value. For sum, avg, min, max, latest, unique and percentiles. Not allowed with `inner`. */
             property?: string;
             /** @description Properties, `actor_id` or `event_name`, to split the result by. */
@@ -1089,6 +1091,16 @@ export interface components {
              * @enum {string}
              */
             source?: "events" | "usage";
+            /**
+             * @description Required with `rate`, not allowed otherwise. With `metrics` each metric has its own.
+             * @enum {string}
+             */
+            per?: "1s" | "1m" | "1h" | "1d";
+            /**
+             * @description Narrowest bucket width. Not `auto`. Not allowed with `metrics`.
+             * @enum {string}
+             */
+            min_interval?: "auto" | "1s" | "2s" | "5s" | "10s" | "15s" | "30s" | "1m" | "2m" | "5m" | "10m" | "15m" | "30m" | "1h" | "2h" | "3h" | "6h" | "12h" | "1d";
         };
         QueryColumn: {
             key: string;

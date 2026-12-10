@@ -6,7 +6,7 @@
 	"additionalProperties": false,
 	"required": ["schema_version", "time", "panels"],
 	"properties": {
-		"schema_version": { "const": 11, "description": "Version of this document format." },
+		"schema_version": { "const": 12, "description": "Version of this document format." },
 		"time": {
 			"type": "object",
 			"description": "Default time range. Each end is relative to now (`now`, `now-24h`; units m, h, d, w) or an RFC 3339 date and time.",
@@ -194,6 +194,8 @@
 				"group_by": { "type": "array", "items": { "type": "string" }, "maxItems": 3 },
 				"filters": { "$ref": "#/$defs/filters" },
 				"interval": { "type": "string" },
+				"min_interval": { "type": "string", "description": "Narrowest bucket width: `auto` is raised to it and a narrower `interval` is rejected. Not allowed with `metrics`." },
+				"per": { "enum": ["1s", "1m", "1h", "1d"], "description": "Required with the `rate` aggregation: the time unit the rate is counted per." },
 				"metrics": {
 					"type": "array",
 					"minItems": 1,
@@ -206,7 +208,8 @@
 						"properties": {
 							"key": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 32 },
 							"aggregation": { "type": "string" },
-							"property": { "type": "string" }
+							"property": { "type": "string" },
+							"per": { "enum": ["1s", "1m", "1h", "1d"], "description": "Required with the `rate` aggregation: the time unit the rate is counted per." }
 						}
 					}
 				},

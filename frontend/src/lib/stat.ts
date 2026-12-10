@@ -9,7 +9,7 @@ const additiveAggregations = ["count", "sum"]
 
 /**
  * Why a stat's `reduce` cannot be used with its query, or null when it can. Mirrors the backend validator:
- * only `count` and `sum` buckets can be added or averaged, and not through a two-stage `inner` query. Unique
+ * only `count` and `sum` buckets can be added or averaged (a `rate` can be averaged, not added), and not through a two-stage `inner` query. Unique
  * counts, averages and percentiles over the whole range belong in `metrics`.
  */
 export function statReduceProblem(
@@ -22,6 +22,11 @@ export function statReduceProblem(
 	if (query.inner !== undefined) {
 		return `${reduce} cannot be used with inner; use first, last, min or max`
 	}
+	if (query.aggregation === "rate") {
+		return reduce === "sum"
+			? "sum cannot be used with rate; use avg, last, first, min or max, or the metrics form"
+			: null
+	}
 	if (!additiveAggregations.includes(query.aggregation ?? "")) {
 		return `${reduce} only works with a count or sum aggregation; use first, last, min or max`
 	}
@@ -29,7 +34,7 @@ export function statReduceProblem(
 }
 
 /**
- * Whether the bucket that is still filling holds an incomplete value for this query: only counts, sums and unique
+ * Whether the bucket that is still filling holds an incomplete value for this query: only counts, sums, rates and unique
  * counts over raw events add up events that have not all arrived. Latest, min, max, averages, percentiles and any
  * `inner` query are valid in a partial bucket.
  */
@@ -41,7 +46,11 @@ export function undercountsWhileFilling(query: {
 		return false
 	}
 	const aggregation = query.aggregation ?? ""
-	return additiveAggregations.includes(aggregation) || aggregation.startsWith("unique")
+	return (
+		additiveAggregations.includes(aggregation) ||
+		aggregation === "rate" ||
+		aggregation.startsWith("unique")
+	)
 }
 
 /**

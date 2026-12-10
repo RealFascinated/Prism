@@ -35,6 +35,7 @@ export const maxValueLabels = 100
 
 export const aggregations = [
 	"count",
+	"rate",
 	"sum",
 	"avg",
 	"min",
@@ -53,6 +54,7 @@ export const aggregations = [
 
 export const aggregationLabels: Record<Aggregation, string> = {
 	count: "Count",
+	rate: "Rate",
 	sum: "Sum",
 	avg: "Average",
 	min: "Minimum",
@@ -158,6 +160,34 @@ export const intervalLabels: Record<Interval, string> = {
 	"1d": "1 day",
 }
 
+/** The time units a rate is counted per. */
+export const ratePers = ["1s", "1m", "1h", "1d"] as const
+
+export const ratePerLabels: Record<RatePer, string> = {
+	"1s": "per second",
+	"1m": "per minute",
+	"1h": "per hour",
+	"1d": "per day",
+}
+
+export const defaultRatePer: RatePer = "1m"
+
+/** A minimum interval is any fixed interval, or none. */
+export type MinIntervalChoice = "none" | Exclude<Interval, "auto">
+
+export const minIntervalChoices = [
+	"none",
+	...intervals.filter((interval) => interval !== "auto"),
+] as [MinIntervalChoice, ...MinIntervalChoice[]]
+
+export const minIntervalLabels: Record<MinIntervalChoice, string> = {
+	none: "None",
+	...(Object.fromEntries(
+		Object.entries(intervalLabels).filter(([interval]) => interval !== "auto")
+	) as Record<Exclude<Interval, "auto">, string>),
+}
+
+export type RatePer = (typeof ratePers)[number]
 export type Aggregation = (typeof aggregations)[number]
 export type FilterOperator = (typeof filterOperators)[number]
 export type Interval = (typeof intervals)[number]
@@ -172,6 +202,7 @@ const variablePattern = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/
 export function acceptsProperty(aggregation: Aggregation) {
 	return ![
 		"count",
+		"rate",
 		"unique_actors",
 		"first_seen",
 		"last_seen",
@@ -277,6 +308,7 @@ const metricSchema = z.object({
 	label: z.string().trim().max(64, "Use at most 64 characters."),
 	aggregation: z.enum(aggregations),
 	property: z.string().trim(),
+	per: z.enum(ratePers),
 	format: formatChoiceSchema,
 	decimals: z.string().trim(),
 	thresholds: thresholdsSchema,
@@ -338,6 +370,7 @@ export const panelFormSchema = z
 		eventName: z.string().trim().max(128, "Use at most 128 characters."),
 		aggregation: z.enum(aggregations),
 		property: z.string().trim(),
+		per: z.enum(ratePers),
 		groupBy: z
 			.array(fieldSchema)
 			.max(maxGroupBy, `Group by at most ${maxGroupBy} properties.`),
@@ -345,6 +378,7 @@ export const panelFormSchema = z
 			.array(filterSchema)
 			.max(maxFilters, `Use at most ${maxFilters} filters.`),
 		interval: z.enum(intervals),
+		minInterval: z.enum(minIntervalChoices),
 		metrics: z
 			.array(metricSchema)
 			.max(maxMetrics, `Use at most ${maxMetrics} columns.`),
@@ -435,6 +469,19 @@ export const panelFormSchema = z
 			if (problem) {
 				context.addIssue({ code: "custom", path: ["reduce"], message: problem })
 			}
+		}
+		if (
+			(values.type === "timeseries" || values.type === "bar") &&
+			values.interval !== "auto" &&
+			values.minInterval !== "none" &&
+			intervals.indexOf(values.interval) <
+				intervals.indexOf(values.minInterval)
+		) {
+			context.addIssue({
+				code: "custom",
+				path: ["minInterval"],
+				message: "The minimum interval cannot be longer than the interval.",
+			})
 		}
 		validateYAxis(values, context)
 		if (values.type !== "table") {
@@ -647,6 +694,7 @@ export function newMetric(
 		label,
 		aggregation,
 		property: "",
+		per: defaultRatePer,
 		format: defaultFormatChoice,
 		decimals: "",
 		thresholds: [],
@@ -730,6 +778,7 @@ function metricsToForm(
 						key: singleValueKey,
 						aggregation: query.aggregation,
 						property: query.property,
+						per: query.per,
 					},
 				]
 			: [])
@@ -740,6 +789,7 @@ function metricsToForm(
 			label: column?.label ?? "",
 			aggregation: metric.aggregation,
 			property: metric.property ?? "",
+			per: metric.per ?? defaultRatePer,
 			format: column?.format ?? defaultFormatChoice,
 			decimals: column?.decimals === undefined ? "" : String(column.decimals),
 			thresholds: thresholdsToForm(column?.thresholds),
@@ -760,11 +810,16 @@ export function panelToForm(panel: DataPanel): PanelFormValues {
 		eventName: query.event_name ?? "",
 		aggregation: firstAggregation ?? "count",
 		property: query.property ?? firstMetric?.property ?? "",
+		per: query.per ?? firstMetric?.per ?? defaultRatePer,
 		groupBy: query.group_by ?? [],
 		filters: (query.filters ?? [])
 			.filter((filter) => query.event_name || !isAllEventsFilter(filter))
 			.map(filterToText),
 		interval: query.interval ?? "auto",
+		minInterval:
+			query.min_interval && query.min_interval !== "auto"
+				? query.min_interval
+				: "none",
 		metrics,
 		groupLabels: Object.fromEntries(
 			(query.group_by ?? []).flatMap((key) => {
@@ -826,6 +881,8 @@ const editorOwnedQueryFields = [
 	"group_by",
 	"filters",
 	"interval",
+	"min_interval",
+	"per",
 	"metrics",
 	"order_by",
 	"limit",
@@ -933,6 +990,7 @@ export function formToPanelChanges(
 			...(acceptsProperty(metric.aggregation) && metric.property !== ""
 				? { property: metric.property }
 				: {}),
+			...(metric.aggregation === "rate" ? { per: metric.per } : {}),
 		}))
 	} else if (isPie || keepsMetrics) {
 		query.metrics = [
@@ -945,11 +1003,18 @@ export function formToPanelChanges(
 				...(acceptsProperty(values.aggregation) && values.property !== ""
 					? { property: values.property }
 					: {}),
+				...(values.aggregation === "rate" ? { per: values.per } : {}),
 			},
 		]
 	} else {
 		query.aggregation = values.aggregation
 		query.interval = values.interval
+		if (values.aggregation === "rate") {
+			query.per = values.per
+		}
+		if (values.minInterval !== "none") {
+			query.min_interval = values.minInterval
+		}
 	}
 	if (values.eventName !== "") {
 		query.event_name = values.eventName

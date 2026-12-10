@@ -44,7 +44,7 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	private static String document(String variables, String... panels) {
-		return "{\"schema_version\":11,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
+		return "{\"schema_version\":12,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
 			+ (variables == null ? "" : ",\"variables\":" + variables) + ",\"panels\":[" + String.join(",", panels)
 			+ "]}";
 	}
@@ -79,7 +79,7 @@ class DashboardDefinitionValidatorTests {
 		ValidatedDefinition validated = validator.validate(PROJECT,
 			mapper.readTree(document(variables, panel("p1", grid(0, 0, 12, 8), query),
 				panel("p2", grid(12, 0, 12, 8), PURCHASES))));
-		assertThat(validated.schemaVersion()).isEqualTo(11);
+		assertThat(validated.schemaVersion()).isEqualTo(12);
 		assertThat(validated.definition().toString()).isEqualTo(validated.json());
 		assertThat(mapper.readTree(validated.json()).path("panels")).hasSize(2);
 	}
@@ -95,8 +95,8 @@ class DashboardDefinitionValidatorTests {
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES), panel("p2", "{\"x\":0}", PURCHASES)),
 			"panels[1]");
 		assertInvalid("{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[]}",
-			"schema_version: must be 11");
-		assertInvalid("{\"schema_version\":11,\"panels\":[]}", "time");
+			"schema_version: must be 12");
+		assertInvalid("{\"schema_version\":12,\"panels\":[]}", "time");
 		assertInvalid(document(null).replace("\"now-24h\"", "\"yesterday\""), "time.from");
 	}
 
@@ -440,6 +440,25 @@ class DashboardDefinitionValidatorTests {
 		}
 		validator.validate(PROJECT, mapper.readTree(document(null, reducedStat(
 			"{\"event_name\":\"purchase\",\"metrics\":[{\"key\":\"value\",\"aggregation\":\"unique_actors\"}]}", "sum"))));
+	}
+
+	@Test
+	void ratePanelsNeedPerAndCannotBeSummed() throws Exception {
+		String rate = "{\"event_name\":\"purchase\",\"aggregation\":\"rate\",\"per\":\"1m\",\"interval\":\"auto\",\"min_interval\":\"1m\"}";
+		validator.validate(PROJECT, mapper.readTree(document(null, panel("p1", grid(0, 0, 12, 8), rate))));
+		for (String reduce : new String[] {"avg", "first", "last", "min", "max"}) {
+			validator.validate(PROJECT, mapper.readTree(document(null, reducedStat(rate, reduce))));
+		}
+		assertInvalid(document(null, reducedStat(rate, "sum")), "panels[0].display.reduce", "rate", "metrics");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8),
+			"{\"event_name\":\"purchase\",\"aggregation\":\"rate\"}")), "panels[0].query", "per is required");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8),
+			"{\"event_name\":\"purchase\",\"aggregation\":\"rate\",\"per\":\"2m\"}")), "panels[0]");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8),
+			"{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"interval\":\"1m\",\"min_interval\":\"5m\"}")),
+			"panels[0].query", "min_interval");
+		validator.validate(PROJECT, mapper.readTree(document(null, statPanel(
+			"{\"event_name\":\"purchase\",\"metrics\":[{\"key\":\"value\",\"aggregation\":\"rate\",\"per\":\"1m\"}]}"))));
 	}
 
 	private static String statPanel(String query) {

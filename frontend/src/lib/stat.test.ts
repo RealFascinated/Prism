@@ -160,3 +160,12 @@ describe("showsComparison", () => {
 		}
 	})
 })
+
+describe("statReduceProblem with rate", () => {
+	test("rejects sum and allows the other reductions", () => {
+		expect(statReduceProblem({ aggregation: "rate" }, "sum")).not.toBeNull()
+		for (const reduce of ["avg", "last", "first", "min", "max"] as const) {
+			expect(statReduceProblem({ aggregation: "rate" }, reduce)).toBeNull()
+		}
+	})
+})

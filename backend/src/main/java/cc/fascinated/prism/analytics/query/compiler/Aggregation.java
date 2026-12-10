@@ -1,12 +1,15 @@
 package cc.fascinated.prism.analytics.query.compiler;
 
 /**
- * How the events of one bucket are reduced to a number. {@link #FIRST_SEEN} and {@link #LAST_SEEN} reduce to the time
+ * How the events of one bucket are reduced to a number. {@link #RATE} is the event count per time unit (its {@code per}):
+ * a bucket's count scaled by {@code per} over the bucket width, and over the whole requested range in a table. Unlike
+ * {@link #COUNT} it is not {@link #additive()}: the rates of several buckets average, they do not add up. {@link #FIRST_SEEN} and {@link #LAST_SEEN} reduce to the time
  * of the oldest or newest event, in epoch milliseconds.
  */
 public enum Aggregation implements WireNamed {
 
 	COUNT("count", false, true, true),
+	RATE("rate", false, true, true),
 	SUM("sum", true, true, true),
 	AVG("avg", true, true, false),
 	MIN("min", true, true, false),
