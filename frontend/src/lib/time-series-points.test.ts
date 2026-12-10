@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import {
+	capTooltipRows,
 	isWithinSnapReach,
 	pickHoveredSeries,
 	populatedPoints,
@@ -86,5 +87,34 @@ describe("stackSpans", () => {
 			[2, 5],
 			[-1, -3],
 		])
+	})
+})
+
+describe("capTooltipRows", () => {
+	const rows = Array.from({ length: 20 }, (_, seriesIndex) => ({ seriesIndex }))
+
+	test("lists everything under the limit", () => {
+		expect(capTooltipRows(rows.slice(0, 5), 0, 15)).toEqual({
+			shown: rows.slice(0, 5),
+			hidden: 0,
+		})
+	})
+
+	test("collapses rows past the limit", () => {
+		const result = capTooltipRows(rows, 2, 15)
+		expect(result.shown).toEqual(rows.slice(0, 15))
+		expect(result.hidden).toBe(5)
+	})
+
+	test("keeps a highlighted row beyond the limit visible in place of the last one", () => {
+		const result = capTooltipRows(rows, 18, 15)
+		expect(result.shown).toHaveLength(15)
+		expect(result.shown.at(-1)).toEqual({ seriesIndex: 18 })
+		expect(result.shown.at(-2)).toEqual({ seriesIndex: 13 })
+		expect(result.hidden).toBe(5)
+	})
+
+	test("works without a highlighted row", () => {
+		expect(capTooltipRows(rows, undefined, 15).shown).toEqual(rows.slice(0, 15))
 	})
 })

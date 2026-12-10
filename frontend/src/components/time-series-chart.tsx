@@ -18,6 +18,7 @@ import { formatTooltipTime } from "@/lib/format"
 import { formatValue } from "@/lib/formats"
 import { barWidthPixels } from "@/lib/bar-width"
 import {
+	capTooltipRows,
 	isWithinSnapReach,
 	pickHoveredSeries,
 	populatedPoints,
@@ -132,6 +133,8 @@ function buildOption(
 		},
 		tooltip: {
 			trigger: "axis",
+			// Only touch can scroll a long list; with a mouse the tooltip must not trap the pointer.
+			enterable: window.matchMedia("(pointer: coarse)").matches,
 			appendTo: () => document.body,
 			position: (
 				point: [number, number],
@@ -195,11 +198,9 @@ function buildOption(
 				if (rows.length === 0) {
 					return ""
 				}
-				let row = rows[0]
-				if (rows.length > 1) {
-					if (pointer === undefined) {
-						return ""
-					}
+				rows.sort((first, second) => second.value - first.value)
+				let hoveredIndex: number | undefined
+				if (rows.length > 1 && pointer !== undefined) {
 					const spans = stacked
 						? stackSpans(series.map((entry) => entry.values[bucket] ?? null))
 						: undefined
@@ -207,7 +208,7 @@ function buildOption(
 						const pixel = chart.convertToPixel({ yAxisIndex: 0 }, value)
 						return typeof pixel === "number" ? pixel : Number.NaN
 					}
-					const hoveredIndex = pickHoveredSeries(
+					hoveredIndex = pickHoveredSeries(
 						rows.map((candidate) => {
 							const span = spans?.[candidate.seriesIndex]
 							return {
@@ -218,21 +219,27 @@ function buildOption(
 						}),
 						pointer.y
 					)
-					const hovered = rows.find(
-						(candidate) => candidate.seriesIndex === hoveredIndex
-					)
-					if (!hovered) {
-						return ""
-					}
-					row = hovered
 				}
+				const { shown, hidden } = capTooltipRows(rows, hoveredIndex)
+				const body =
+					shown
+						.map((row) => {
+							const highlighted = row.seriesIndex === hoveredIndex
+							return (
+								`<div style="display:flex;align-items:center;gap:8px;padding:2px 0">` +
+								`<span style="width:8px;height:8px;flex-shrink:0;border-radius:50%;background:${rgba(row.color)}"></span>` +
+								`<span style="color:${highlighted ? foreground : muted};font-weight:${highlighted ? 600 : 400};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:min(420px,60vw)">${escapeHtml(row.seriesName)}</span>` +
+								`<span style="margin-left:auto;padding-left:12px;font-weight:${highlighted ? 700 : 500};white-space:nowrap;font-variant-numeric:tabular-nums">${formatTooltip(row.value)}</span></div>`
+							)
+						})
+						.join("") +
+					(hidden > 0
+						? `<div style="padding:2px 0;color:${muted}">+${hidden} more</div>`
+						: "")
 				return (
-					`<div style="box-sizing:border-box;min-width:140px;max-width:calc(100vw - 16px);border:1px solid ${rgba(border)};border-radius:var(--radius-md);background:${card};color:${foreground};padding:8px 10px;font-size:12px;line-height:1.4;box-shadow:0 4px 12px rgba(0,0,0,0.12)">` +
-					`<div style="margin-bottom:4px;font-weight:500">${formatTooltipTime(timestamps[bucket] * 1000, locale)}</div>` +
-					`<div style="display:flex;align-items:center;gap:8px;padding:2px 0">` +
-					`<span style="width:8px;height:8px;flex-shrink:0;border-radius:50%;background:${rgba(row.color)}"></span>` +
-					`<span style="color:${muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:min(420px,60vw)">${escapeHtml(row.seriesName)}</span>` +
-					`<span style="margin-left:auto;padding-left:12px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums">${formatTooltip(row.value)}</span></div>` +
+					`<div style="box-sizing:border-box;display:flex;flex-direction:column;min-width:140px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);border:1px solid ${rgba(border)};border-radius:var(--radius-md);background:${card};color:${foreground};padding:8px 10px;font-size:12px;line-height:1.4;box-shadow:0 4px 12px rgba(0,0,0,0.12)">` +
+					`<div style="flex-shrink:0;margin-bottom:4px;font-weight:500">${formatTooltipTime(timestamps[bucket] * 1000, locale)}</div>` +
+					`<div style="min-height:0;overflow-y:auto;overscroll-behavior:contain">${body}</div>` +
 					`</div>`
 				)
 			},

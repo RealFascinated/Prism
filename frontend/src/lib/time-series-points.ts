@@ -113,3 +113,33 @@ export function stackSpans(
 		return span
 	})
 }
+
+/** Most series rows a tooltip lists before the rest collapse into a "+N more" row. */
+export const maxTooltipRows = 15
+
+/**
+ * Chooses which of the value-sorted tooltip rows to list. Rows past the limit are dropped, except the
+ * highlighted one, which always stays visible: it takes the place of the last listed row.
+ *
+ * @param rows tooltip rows already sorted for display
+ * @param highlightedSeriesIndex `seriesIndex` of the row to keep visible, if any
+ * @param limit most rows to list
+ * @return the listed rows in their original order and how many were left out
+ */
+export function capTooltipRows<T extends { seriesIndex: number }>(
+	rows: T[],
+	highlightedSeriesIndex: number | undefined,
+	limit: number = maxTooltipRows
+): { shown: T[]; hidden: number } {
+	if (rows.length <= limit) {
+		return { shown: rows, hidden: 0 }
+	}
+	const highlightedPosition = rows.findIndex(
+		(row) => row.seriesIndex === highlightedSeriesIndex
+	)
+	const shown =
+		highlightedPosition < limit
+			? rows.slice(0, limit)
+			: [...rows.slice(0, limit - 1), rows[highlightedPosition]]
+	return { shown, hidden: rows.length - shown.length }
+}
