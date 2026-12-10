@@ -15,7 +15,7 @@ import {
 } from "@/lib/dashboards"
 import { type RowGuideSpan, rowGuideSpans } from "@/lib/dashboard-rows"
 import type { GridPlacement } from "@/lib/dashboard-draft"
-import { reflowLayout } from "@/lib/dashboard-responsive"
+import { reflowLayout, stackedColumns } from "@/lib/dashboard-responsive"
 
 const guideIndent = 20
 const wideBreakpoint = 1000
@@ -100,7 +100,7 @@ export function DashboardGrid({
 		? gridColumns
 		: width >= mediumBreakpoint
 			? mediumColumns
-			: 1
+			: stackedColumns
 	const layout: Layout = useMemo(
 		() => (wide ? wideLayout(panels) : narrowLayout(panels, columns)),
 		[panels, wide, columns]
@@ -112,7 +112,7 @@ export function DashboardGrid({
 				gridColumns
 			),
 			medium: reflowLayout(panels, mediumColumns),
-			stacked: reflowLayout(panels, 1),
+			stacked: reflowLayout(panels, stackedColumns),
 		}),
 		[panels]
 	)
@@ -185,7 +185,7 @@ export function DashboardGrid({
 				<div className="relative px-5">
 					{(wide
 						? guides.wide
-						: columns === 1
+						: columns === stackedColumns
 							? guides.stacked
 							: guides.medium
 					).map((span) => (

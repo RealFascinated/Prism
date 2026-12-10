@@ -21,13 +21,15 @@ export function PanelFooter({
 		<div
 			className={`hidden h-4 shrink-0 items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums ${footerVisibleClass}`}
 		>
-			<span className="truncate">
+			<span className="truncate @max-[239px]:hidden">
 				{summary && `${summary} · `}
 				{Math.round(elapsedMs)} ms
 			</span>
 			<Hint content={`Updated ${formatDateTime(updatedAt, locale)}`}>
-				<span className="min-w-20 text-right">
-					updated {formatClockTime(updatedAt, locale)} UTC
+				<span className="ml-auto text-right whitespace-nowrap">
+					<span className="@max-[159px]:hidden">updated </span>
+					{formatClockTime(updatedAt, locale)}
+					<span className="@max-[119px]:hidden"> UTC</span>
 				</span>
 			</Hint>
 		</div>

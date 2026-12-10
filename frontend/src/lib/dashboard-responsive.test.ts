@@ -8,11 +8,12 @@ const panel = (
 	x: number,
 	y: number,
 	w: number,
-	h = 4
+	h = 4,
+	type: DataPanel["type"] = "stat"
 ): DataPanel => ({
 	id,
 	title: id,
-	type: "stat",
+	type,
 	grid: { x, y, w, h },
 	query: { aggregation: "count", interval: "auto" },
 })
@@ -48,25 +49,28 @@ describe("reflowLayout", () => {
 		panel("s2", 6, 0, 6),
 		panel("s3", 12, 0, 6),
 		panel("s4", 18, 0, 6),
-		panel("tps", 0, 4, 12, 8),
-		panel("mspt", 12, 4, 12, 4),
-		panel("joins", 12, 8, 12, 4),
+		panel("tps", 0, 4, 12, 8, "timeseries"),
+		panel("mspt", 12, 4, 12, 4, "timeseries"),
+		panel("joins", 12, 8, 12, 4, "timeseries"),
 	]
 
-	test("12 columns keeps side-by-side panels together without gaps", () => {
+	test("12 columns puts three stat panels on a line and scales the rest", () => {
 		const placements = reflowLayout(dashboard, 12)
 		expectValid(placements, 12)
-		expect(placements.s1).toEqual({ x: 0, y: 0, w: 3, h: 4 })
-		expect(placements.s4).toEqual({ x: 9, y: 0, w: 3, h: 4 })
-		expect(placements.tps).toEqual({ x: 0, y: 4, w: 6, h: 8 })
-		expect(placements.mspt).toEqual({ x: 6, y: 4, w: 6, h: 4 })
-		expect(placements.joins).toEqual({ x: 6, y: 8, w: 6, h: 4 })
+		expect(placements.s1).toEqual({ x: 0, y: 0, w: 4, h: 4 })
+		expect(placements.s3).toEqual({ x: 8, y: 0, w: 4, h: 4 })
+		expect(placements.s4).toEqual({ x: 0, y: 4, w: 12, h: 4 })
+		expect(placements.tps.w).toBe(6)
+		expect(placements.mspt.w).toBe(6)
+		expect(placements.tps.y).toBeGreaterThanOrEqual(placements.s4.y)
 	})
 
-	test("1 column stacks everything full width in reading order", () => {
+	test("1 column stacks every panel full width in reading order", () => {
 		const placements = reflowLayout(dashboard, 1)
 		expectValid(placements, 1)
-		const ordered = Object.entries(placements).sort(([, a], [, b]) => a.y - b.y)
+		const ordered = Object.entries(placements).sort(
+			([, a], [, b]) => a.y - b.y || a.x - b.x
+		)
 		expect(ordered.map(([id]) => id)).toEqual([
 			"s1",
 			"s2",
@@ -76,8 +80,57 @@ describe("reflowLayout", () => {
 			"mspt",
 			"joins",
 		])
-		expect(ordered.every(([, placement]) => placement.w === 1)).toBe(true)
-		expect(ordered.every(([, placement]) => placement.h >= 8)).toBe(true)
+		for (const id of ["s1", "s2", "s3", "s4"]) {
+			expect(placements[id]).toMatchObject({ x: 0, w: 1, h: 4 })
+		}
+		for (const id of ["tps", "mspt", "joins"]) {
+			expect(placements[id]).toMatchObject({ x: 0, w: 1 })
+			expect(placements[id].h).toBeGreaterThanOrEqual(8)
+		}
+	})
+
+	describe("stat runs leave no empty cells", () => {
+		for (const [columns, perLine] of [
+			[12, 3],
+		]) {
+			for (const count of [1, 2, 3, 5, 7]) {
+				test(`${count} stat panels at ${columns} columns fill every line`, () => {
+					const stats = Array.from({ length: count }, (_, index) =>
+						panel(`s${index}`, (index % 4) * 6, Math.floor(index / 4) * 4, 6)
+					)
+					const placements = reflowLayout(
+						[...stats, panel("chart", 0, 100, 24, 8, "timeseries")],
+						columns
+					)
+					expectValid(placements, columns)
+					const lines = new Map<number, number>()
+					for (const stat of stats) {
+						const { y, w } = placements[stat.id]
+						lines.set(y, (lines.get(y) ?? 0) + w)
+					}
+					expect(lines.size).toBe(Math.ceil(count / perLine))
+					for (const filled of lines.values()) {
+						expect(filled).toBe(columns)
+					}
+					expect(placements.chart.w).toBe(columns)
+				})
+			}
+		}
+
+		test("each run of stat panels is filled separately", () => {
+			const placements = reflowLayout(
+				[
+					panel("a", 0, 0, 6),
+					panel("b", 0, 4, 24, 8, "timeseries"),
+					panel("c", 0, 12, 6),
+					panel("d", 6, 12, 6),
+				],
+				12
+			)
+			expect(placements.a.w).toBe(12)
+			expect(placements.c.w).toBe(6)
+			expect(placements.d.w).toBe(6)
+		})
 	})
 
 	test("24 columns keeps the saved widths", () => {
@@ -110,7 +163,7 @@ describe("reflowLayout", () => {
 
 	test("a panel never lands above the one before it", () => {
 		const panels = [
-			panel("tall", 0, 0, 24, 6),
+			panel("tall", 0, 0, 24, 6, "timeseries"),
 			panel("small", 0, 6, 6, 2),
 			panel("next", 6, 6, 6, 2),
 		]

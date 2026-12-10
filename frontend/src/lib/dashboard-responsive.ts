@@ -9,6 +9,11 @@ export type ReflowedPlacement = { x: number; y: number; w: number; h: number }
 
 const stackedMinPanelHeight = 8
 
+/** Column count of the narrowest layout: every panel is full width and stacked. */
+export const stackedColumns = 1
+
+const stackedMaxStatHeight = 5
+
 /** Reading order: top to bottom, then left to right; a row comes before panels on its own line. */
 function inReadingOrder(panels: DashboardPanel[]) {
 	return [...panels].sort(
@@ -20,8 +25,11 @@ function inReadingOrder(panels: DashboardPanel[]) {
 }
 
 function scaledWidth(panel: DashboardPanel, columns: number) {
-	if (isRow(panel) || columns === 1) {
+	if (isRow(panel) || columns <= stackedColumns) {
 		return columns
+	}
+	if (panel.type === "stat" && columns < gridColumns) {
+		return Math.max(1, Math.floor(columns / 3))
 	}
 	const scale = columns / gridColumns
 	return Math.min(
@@ -33,15 +41,62 @@ function scaledWidth(panel: DashboardPanel, columns: number) {
 	)
 }
 
+function stackedHeight(panel: DashboardPanel, columns: number) {
+	if (columns > stackedColumns || isRow(panel)) {
+		return panel.grid.h
+	}
+	if (panel.type === "stat") {
+		return Math.max(
+			minSizeOf(panel).h,
+			Math.min(panel.grid.h, stackedMaxStatHeight)
+		)
+	}
+	return Math.max(panel.grid.h, minSizeOf(panel).h, stackedMinPanelHeight)
+}
+
+/**
+ * Widens the stat panels left over on the last line of each consecutive run of
+ * stat panels so they share the whole line and no cell stays empty.
+ */
+function widenLastStatLine(
+	ordered: DashboardPanel[],
+	widths: Map<string, number>,
+	columns: number
+) {
+	let run: DashboardPanel[] = []
+	const finishRun = () => {
+		if (run.length > 0) {
+			const perLine = Math.floor(columns / (widths.get(run[0].id) ?? columns))
+			const leftover = run.length % perLine
+			if (leftover > 0) {
+				const widened = Math.floor(columns / leftover)
+				for (const panel of run.slice(-leftover)) {
+					widths.set(panel.id, widened)
+				}
+			}
+		}
+		run = []
+	}
+	for (const panel of ordered) {
+		if (!isRow(panel) && panel.type === "stat") {
+			run.push(panel)
+		} else {
+			finishRun()
+		}
+	}
+	finishRun()
+}
+
 /**
  * Lays the panels out again for a narrower grid instead of squeezing the
- * 24-column coordinates: widths are scaled (a row is always full width, one
- * column means full width and a minimum height), then each panel in reading
+ * 24-column coordinates: widths are scaled (a row is always full width, stat panels
+ * take a third of the width, and with a single column every panel is full width, charts
+ * and tables with a minimum height and stat panels compact), then each panel in reading
  * order takes the lowest, leftmost spot that fits, never above the panel
  * before it. Panels that sat side by side stay side by side when they fit,
  * and nothing is left floating. Display only; never saved.
  *
- * @param columns the column count to fit, 1 or more
+ * @param columns the column count to fit, 2 or more
  * @return the new x, y, w and h per panel id
  */
 export function reflowLayout(
@@ -50,13 +105,17 @@ export function reflowLayout(
 ): Record<string, ReflowedPlacement> {
 	const skyline = new Array<number>(columns).fill(0)
 	const placements: Record<string, ReflowedPlacement> = {}
+	const ordered = inReadingOrder(panels)
+	const widths = new Map(
+		ordered.map((panel) => [panel.id, scaledWidth(panel, columns)])
+	)
+	if (columns < gridColumns) {
+		widenLastStatLine(ordered, widths, columns)
+	}
 	let previousY = 0
-	for (const panel of inReadingOrder(panels)) {
-		const w = scaledWidth(panel, columns)
-		const h =
-			columns === 1 && !isRow(panel)
-				? Math.max(panel.grid.h, minSizeOf(panel).h, stackedMinPanelHeight)
-				: panel.grid.h
+	for (const panel of ordered) {
+		const w = widths.get(panel.id) ?? columns
+		const h = stackedHeight(panel, columns)
 		let best = { x: 0, y: Number.POSITIVE_INFINITY }
 		for (let x = 0; x + w <= columns; x++) {
 			const y = Math.max(previousY, ...skyline.slice(x, x + w))
