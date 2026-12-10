@@ -22,18 +22,20 @@ public interface ProjectUsageRepository extends JpaRepository<ProjectUsageRow, P
 	 * @param rawBytes decompressed request body bytes
 	 * @param batches ingest requests
 	 * @param rejectedEvents events refused by validation
+	 * @param metrics metric points accepted
 	 */
 	@Transactional
 	@Modifying
 	@Query(nativeQuery = true, value = """
-		INSERT INTO project_usage (project_id, day, events, raw_bytes, batches, rejected_events)
-		SELECT p.id, :day, :events, :rawBytes, :batches, :rejectedEvents FROM projects p WHERE p.id = :projectId
+		INSERT INTO project_usage (project_id, day, events, raw_bytes, batches, rejected_events, metrics)
+		SELECT p.id, :day, :events, :rawBytes, :batches, :rejectedEvents, :metrics FROM projects p WHERE p.id = :projectId
 		ON CONFLICT (project_id, day) DO UPDATE SET
 			events = project_usage.events + EXCLUDED.events,
 			raw_bytes = project_usage.raw_bytes + EXCLUDED.raw_bytes,
 			batches = project_usage.batches + EXCLUDED.batches,
-			rejected_events = project_usage.rejected_events + EXCLUDED.rejected_events""")
+			rejected_events = project_usage.rejected_events + EXCLUDED.rejected_events,
+			metrics = project_usage.metrics + EXCLUDED.metrics""")
 	void add(@Param("projectId") UUID projectId, @Param("day") LocalDate day, @Param("events") long events,
 		@Param("rawBytes") long rawBytes, @Param("batches") long batches,
-		@Param("rejectedEvents") long rejectedEvents);
+		@Param("rejectedEvents") long rejectedEvents, @Param("metrics") long metrics);
 }

@@ -48,11 +48,17 @@ class OpenApiSpecTests extends IntegrationTestBase {
 			HttpResponse.BodyHandlers.ofString());
 		JsonNode schemas = JsonMapper.builder().build().readTree(response.body()).get("components").get("schemas");
 		assertThat(propertyNames(schemas.get("IngestRequest")))
-			.containsExactlyInAnyOrder("batch_id", "sent_at", "api_key", "events");
+			.containsExactlyInAnyOrder("batch_id", "sent_at", "api_key", "events", "metrics");
 		assertThat(propertyNames(schemas.get("IngestEvent")))
 			.containsExactlyInAnyOrder("event_name", "timestamp", "value", "actor_id", "properties");
-		assertThat(propertyNames(schemas.get("IngestResponse"))).containsExactlyInAnyOrder("accepted", "rejected");
+		assertThat(propertyNames(schemas.get("IngestMetric")))
+			.containsExactlyInAnyOrder("name", "kind", "labels", "start", "end", "value", "histogram");
+		assertThat(propertyNames(schemas.get("IngestHistogram")))
+			.containsExactlyInAnyOrder("count", "sum", "min", "max", "zero", "buckets");
+		assertThat(propertyNames(schemas.get("IngestResponse"))).containsExactlyInAnyOrder("accepted", "rejected",
+			"accepted_metrics", "overflowed_metrics", "rejected_metrics");
 		assertThat(propertyNames(schemas.get("RejectedEvent"))).containsExactlyInAnyOrder("index", "code", "message");
+		assertThat(propertyNames(schemas.get("RejectedMetric"))).containsExactlyInAnyOrder("index", "code", "message");
 	}
 
 	private static java.util.List<String> propertyNames(JsonNode schema) {

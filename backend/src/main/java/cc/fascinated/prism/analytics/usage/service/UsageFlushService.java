@@ -42,7 +42,7 @@ public class UsageFlushService {
 			UsageTotals totals = entry.getValue();
 			try {
 				repository.add(entry.getKey(), day, totals.events(), totals.rawBytes(), totals.batches(),
-					totals.rejectedEvents());
+					totals.rejectedEvents(), totals.metrics());
 			} catch (RuntimeException exception) {
 				LOGGER.warn("Could not store usage of project {}, will retry", entry.getKey(), exception);
 				counters.restore(entry.getKey(), totals);

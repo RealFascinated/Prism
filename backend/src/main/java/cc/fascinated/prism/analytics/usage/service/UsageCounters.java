@@ -44,6 +44,16 @@ public class UsageCounters {
 	}
 
 	/**
+	 * Counts the metric points accepted from one batch.
+	 *
+	 * @param projectId the project
+	 * @param accepted metric points that were accepted
+	 */
+	public void recordMetrics(UUID projectId, long accepted) {
+		countersOf(projectId).metrics.add(accepted);
+	}
+
+	/**
 	 * Takes everything counted so far and resets the counters. A count added while this runs lands in either this
 	 * result or the next one, never in neither.
 	 *
@@ -53,7 +63,7 @@ public class UsageCounters {
 		Map<UUID, UsageTotals> drained = new HashMap<>();
 		countersByProject.forEach((projectId, counters) -> {
 			UsageTotals totals = new UsageTotals(counters.events.sumThenReset(), counters.rawBytes.sumThenReset(),
-				counters.batches.sumThenReset(), counters.rejectedEvents.sumThenReset());
+				counters.batches.sumThenReset(), counters.rejectedEvents.sumThenReset(), counters.metrics.sumThenReset());
 			if (!isEmpty(totals)) {
 				drained.put(projectId, totals);
 			}
@@ -73,6 +83,7 @@ public class UsageCounters {
 		counters.rawBytes.add(totals.rawBytes());
 		counters.batches.add(totals.batches());
 		counters.rejectedEvents.add(totals.rejectedEvents());
+		counters.metrics.add(totals.metrics());
 	}
 
 	/**
@@ -84,10 +95,10 @@ public class UsageCounters {
 	public UsageTotals pending(UUID projectId) {
 		ProjectCounters counters = countersByProject.get(projectId);
 		if (counters == null) {
-			return new UsageTotals(0, 0, 0, 0);
+			return new UsageTotals(0, 0, 0, 0, 0);
 		}
 		return new UsageTotals(counters.events.sum(), counters.rawBytes.sum(), counters.batches.sum(),
-			counters.rejectedEvents.sum());
+			counters.rejectedEvents.sum(), counters.metrics.sum());
 	}
 
 	/**
@@ -97,7 +108,8 @@ public class UsageCounters {
 	 * @return true when every count is zero
 	 */
 	public static boolean isEmpty(UsageTotals totals) {
-		return totals.events() == 0 && totals.rawBytes() == 0 && totals.batches() == 0 && totals.rejectedEvents() == 0;
+		return totals.events() == 0 && totals.rawBytes() == 0 && totals.batches() == 0 && totals.rejectedEvents() == 0
+			&& totals.metrics() == 0;
 	}
 
 	private ProjectCounters countersOf(UUID projectId) {
@@ -111,5 +123,6 @@ public class UsageCounters {
 		private final LongAdder rawBytes = new LongAdder();
 		private final LongAdder batches = new LongAdder();
 		private final LongAdder rejectedEvents = new LongAdder();
+		private final LongAdder metrics = new LongAdder();
 	}
 }

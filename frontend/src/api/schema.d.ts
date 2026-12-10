@@ -313,7 +313,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Ingest a batch of events
+         * Ingest a batch of events and metrics
          * @description Send the same `batch_id` again to retry a batch.
          */
         post: operations["ingest"];
@@ -1263,6 +1263,38 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        IngestHistogram: {
+            /** Format: int64 */
+            count: number;
+            /** Format: double */
+            sum: number;
+            /** Format: double */
+            min: number;
+            /** Format: double */
+            max: number;
+            /** Format: int64 */
+            zero: number;
+            /** @description Bucket index (a 32-bit integer as a string) to observation count. */
+            buckets?: {
+                [key: string]: number;
+            };
+        };
+        IngestMetric: {
+            name: string;
+            /** @enum {string} */
+            kind: "counter" | "gauge" | "histogram";
+            /** @description Keys: letters, digits, underscores; no leading digit and no leading double underscore. */
+            labels?: {
+                [key: string]: string;
+            };
+            /** Format: int64 */
+            start: number;
+            /** Format: int64 */
+            end: number;
+            /** Format: double */
+            value?: number;
+            histogram?: components["schemas"]["IngestHistogram"];
+        };
         IngestRequest: {
             /** Format: uuid */
             batch_id: string;
@@ -1270,14 +1302,26 @@ export interface components {
             sent_at: string;
             /** @description Only for PUBLIC keys. SECRET keys go in the Authorization header. */
             api_key?: string;
-            events: components["schemas"]["IngestEvent"][];
+            events?: components["schemas"]["IngestEvent"][];
+            metrics?: components["schemas"]["IngestMetric"][];
         };
         IngestResponse: {
             /** Format: int32 */
             accepted?: number;
             rejected?: components["schemas"]["RejectedEvent"][];
+            /** Format: int32 */
+            accepted_metrics: number;
+            /** Format: int32 */
+            overflowed_metrics: number;
+            rejected_metrics: components["schemas"]["RejectedMetric"][];
         };
         RejectedEvent: {
+            /** Format: int32 */
+            index?: number;
+            code?: string;
+            message?: string;
+        };
+        RejectedMetric: {
             /** Format: int32 */
             index?: number;
             code?: string;

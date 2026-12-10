@@ -42,7 +42,7 @@ class QueryCompilerTests {
 	private final QueryCompiler compiler = new QueryCompiler(
 		new QueryProperties(Duration.ofDays(400), 2000, 720, 50, 3, 10, 100, 1000000L, Duration.ofSeconds(10), 2147483648L,
 			1000000000L, Duration.ofDays(7), 50, 100, 128, Duration.ofMillis(500), 20),
-		new IngestProperties(500, 1048576, 64, 128, 1024, 128, Duration.ofDays(7), Duration.ofHours(1)));
+		new IngestProperties(500, 1048576, 64, 128, 1024, 128, Duration.ofDays(7), Duration.ofHours(1), 128, 16, 256, Duration.ofHours(1), 512, 1000, 20000));
 
 	private static QueryRequest request(String aggregation, String property, List<String> groupBy,
 		List<QueryFilter> filters, String interval) {

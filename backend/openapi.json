@@ -1994,7 +1994,7 @@
     "/api/v1/ingest" : {
       "post" : {
         "tags" : [ "ingest-controller" ],
-        "summary" : "Ingest a batch of events",
+        "summary" : "Ingest a batch of events and metrics",
         "description" : "Send the same `batch_id` again to retry a batch.",
         "operationId" : "ingest",
         "requestBody" : {
@@ -5496,6 +5496,78 @@
         },
         "required" : [ "event_name" ]
       },
+      "IngestHistogram" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int64",
+            "minimum" : 1
+          },
+          "sum" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "min" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "max" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "zero" : {
+            "type" : "integer",
+            "format" : "int64",
+            "minimum" : 0
+          },
+          "buckets" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "integer",
+              "format" : "int64"
+            },
+            "description" : "Bucket index (a 32-bit integer as a string) to observation count."
+          }
+        },
+        "required" : [ "count", "max", "min", "sum", "zero" ]
+      },
+      "IngestMetric" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "pattern" : "^[A-Za-z_][A-Za-z0-9_.]*$"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "counter", "gauge", "histogram" ]
+          },
+          "labels" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "description" : "Keys: letters, digits, underscores; no leading digit and no leading double underscore."
+          },
+          "start" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "end" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "value" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "histogram" : {
+            "$ref" : "#/components/schemas/IngestHistogram"
+          }
+        },
+        "required" : [ "end", "kind", "name", "start" ]
+      },
       "IngestRequest" : {
         "type" : "object",
         "properties" : {
@@ -5516,11 +5588,17 @@
             "items" : {
               "$ref" : "#/components/schemas/IngestEvent"
             },
-            "maxLength" : 500,
-            "minLength" : 1
+            "maxLength" : 500
+          },
+          "metrics" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/IngestMetric"
+            },
+            "maxLength" : 500
           }
         },
-        "required" : [ "batch_id", "events", "sent_at" ]
+        "required" : [ "batch_id", "sent_at" ]
       },
       "IngestResponse" : {
         "type" : "object",
@@ -5534,10 +5612,40 @@
             "items" : {
               "$ref" : "#/components/schemas/RejectedEvent"
             }
+          },
+          "accepted_metrics" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "overflowed_metrics" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "rejected_metrics" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RejectedMetric"
+            }
+          }
+        },
+        "required" : [ "accepted_metrics", "overflowed_metrics", "rejected_metrics" ]
+      },
+      "RejectedEvent" : {
+        "type" : "object",
+        "properties" : {
+          "index" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
           }
         }
       },
-      "RejectedEvent" : {
+      "RejectedMetric" : {
         "type" : "object",
         "properties" : {
           "index" : {

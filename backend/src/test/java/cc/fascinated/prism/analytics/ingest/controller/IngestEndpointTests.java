@@ -106,7 +106,7 @@ class IngestEndpointTests extends IntegrationTestBase {
 		Seeded seeded = seedProject();
 		IngestRequest documented = new IngestRequest(UUID.randomUUID().toString(), Instant.now().toString(), null,
 			List.of(new IngestRequest.IngestEvent("documented", Instant.now().toString(), 1.5, "actor-1",
-				Map.of("plan", "pro"))));
+				Map.of("plan", "pro"))), null);
 
 		Response response = post(seeded.key(), MAPPER.writeValueAsString(documented));
 

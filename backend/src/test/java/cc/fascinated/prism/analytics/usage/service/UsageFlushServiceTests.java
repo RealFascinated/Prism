@@ -44,8 +44,8 @@ class UsageFlushServiceTests {
 		executor.shutdown();
 		assertThat(executor.awaitTermination(30, TimeUnit.SECONDS)).isTrue();
 
-		assertThat(counters.pending(projectId)).isEqualTo(new UsageTotals(16000, 80000, 8000, 8000));
-		assertThat(counters.drain().get(projectId)).isEqualTo(new UsageTotals(16000, 80000, 8000, 8000));
+		assertThat(counters.pending(projectId)).isEqualTo(new UsageTotals(16000, 80000, 8000, 8000, 0));
+		assertThat(counters.drain().get(projectId)).isEqualTo(new UsageTotals(16000, 80000, 8000, 8000, 0));
 		assertThat(counters.drain()).isEmpty();
 	}
 
@@ -57,8 +57,8 @@ class UsageFlushServiceTests {
 
 		flushService.flush();
 
-		verify(repository).add(projectId, LocalDate.of(2026, 3, 4), 3, 100, 1, 1);
-		assertThat(counters.pending(projectId)).isEqualTo(new UsageTotals(0, 0, 0, 0));
+		verify(repository).add(projectId, LocalDate.of(2026, 3, 4), 3, 100, 1, 1, 0);
+		assertThat(counters.pending(projectId)).isEqualTo(new UsageTotals(0, 0, 0, 0, 0));
 	}
 
 	@Test
@@ -69,14 +69,14 @@ class UsageFlushServiceTests {
 		counters.recordEvents(failing, 2, 0);
 		counters.recordBatch(healthy, 10);
 		doThrow(new IllegalStateException("database down")).when(repository).add(eq(failing), any(), anyLong(),
-			anyLong(), anyLong(), anyLong());
-		doNothing().when(repository).add(eq(healthy), any(), anyLong(), anyLong(), anyLong(), anyLong());
+			anyLong(), anyLong(), anyLong(), anyLong());
+		doNothing().when(repository).add(eq(healthy), any(), anyLong(), anyLong(), anyLong(), anyLong(), anyLong());
 
 		flushService.flush();
-		assertThat(counters.pending(failing)).isEqualTo(new UsageTotals(2, 50, 1, 0));
-		assertThat(counters.pending(healthy)).isEqualTo(new UsageTotals(0, 0, 0, 0));
+		assertThat(counters.pending(failing)).isEqualTo(new UsageTotals(2, 50, 1, 0, 0));
+		assertThat(counters.pending(healthy)).isEqualTo(new UsageTotals(0, 0, 0, 0, 0));
 
 		counters.recordEvents(failing, 1, 0);
-		assertThat(counters.pending(failing)).isEqualTo(new UsageTotals(3, 50, 1, 0));
+		assertThat(counters.pending(failing)).isEqualTo(new UsageTotals(3, 50, 1, 0, 0));
 	}
 }

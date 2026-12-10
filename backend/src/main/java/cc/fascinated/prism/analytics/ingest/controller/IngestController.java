@@ -45,14 +45,14 @@ public class IngestController {
 	}
 
 	/**
-	 * Accepts one batch of events. The body is read raw (JSON, optionally gzip, any content type so
+	 * Accepts one batch of events and metric points. The body is read raw (JSON, optionally gzip, any content type so
 	 * {@code sendBeacon} works) because a PUBLIC key may live inside it. A key in the {@code Authorization} header is
 	 * checked before the body is read at all.
 	 *
 	 * @param request the raw servlet request
-	 * @return accepted count and per-event rejections
+	 * @return accepted counts and per-item rejections
 	 */
-	@Operation(summary = "Ingest a batch of events",
+	@Operation(summary = "Ingest a batch of events and metrics",
 		description = "Send the same `batch_id` again to retry a batch.",
 		security = @SecurityRequirement(name = "apiKey"),
 		requestBody = @RequestBody(required = true,

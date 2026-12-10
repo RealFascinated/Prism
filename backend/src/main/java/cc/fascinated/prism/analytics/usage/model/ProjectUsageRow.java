@@ -30,4 +30,7 @@ public class ProjectUsageRow {
 
 	@Column(name = "rejected_events", nullable = false)
 	private long rejectedEvents;
+
+	@Column(name = "metrics", nullable = false)
+	private long metrics;
 }

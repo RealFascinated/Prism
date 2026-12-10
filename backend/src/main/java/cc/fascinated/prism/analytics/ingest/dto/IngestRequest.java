@@ -11,13 +11,15 @@ import java.util.List;
  * @param batchId client-generated UUID v4 or v7, reused verbatim on retries
  * @param sentAt  RFC 3339 client send time, used for clock-skew correction
  * @param apiKey  PUBLIC keys only: the key, for transports that cannot set headers
- * @param events  the events of the batch
+ * @param events  the events of the batch; a batch needs at least one event or metric point, at most 500 items together
+ * @param metrics the metric points of the batch
  */
 public record IngestRequest(
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, format = "uuid") @JsonProperty("batch_id") String batchId,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, format = "date-time") @JsonProperty("sent_at") String sentAt,
 	@Schema(description = "Only for PUBLIC keys. SECRET keys go in the Authorization header.") @JsonProperty("api_key") String apiKey,
-	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minLength = 1, maxLength = 500) List<IngestEvent> events) {
+	@Schema(maxLength = 500) List<IngestEvent> events,
+	@Schema(maxLength = 500) List<IngestMetric> metrics) {
 
 	/**
 	 * Documentation model of a single event.
@@ -35,5 +37,53 @@ public record IngestRequest(
 		@JsonProperty("actor_id") String actorId,
 		@Schema(description = "Flat object of string, number or boolean values. Keys: letters, digits, underscores; no leading digit.")
 		java.util.Map<String, Object> properties) {
+	}
+
+	/**
+	 * Documentation model of a single metric point: one window of one series.
+	 *
+	 * @param name      metric name, at most 128 characters
+	 * @param labels    up to 16 string labels; keys at most 128 characters, values at most 256
+	 * @param start     window start in epoch milliseconds
+	 * @param end       window end in epoch milliseconds; after {@code start}, at most one hour later
+	 * @param value     counter: the non-negative increase over the window; gauge: the last value; not used by histograms
+	 * @param histogram the observations of the window; required for histograms
+	 */
+	public record IngestMetric(
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "^[A-Za-z_][A-Za-z0-9_.]*$") String name,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) MetricKind kind,
+		@Schema(description = "Keys: letters, digits, underscores; no leading digit and no leading double underscore.")
+		java.util.Map<String, String> labels,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, format = "int64") long start,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, format = "int64") long end,
+		Double value,
+		IngestHistogram histogram) {
+	}
+
+	public enum MetricKind {
+		@JsonProperty("counter") COUNTER,
+		@JsonProperty("gauge") GAUGE,
+		@JsonProperty("histogram") HISTOGRAM
+	}
+
+	/**
+	 * Documentation model of the observations of one histogram window. Bucket {@code idx} holds the values in
+	 * {@code (1.02^(idx-1), 1.02^idx]}; {@code zero} counts the values that are zero or negative.
+	 *
+	 * @param count   observations in the window; equals {@code zero} plus the sum of the bucket counts
+	 * @param sum     sum of the observations
+	 * @param min     smallest observation
+	 * @param max     largest observation
+	 * @param zero    observations that are zero or negative
+	 * @param buckets observation count per bucket index, at most 512 buckets
+	 */
+	public record IngestHistogram(
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") long count,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) double sum,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) double min,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) double max,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long zero,
+		@Schema(description = "Bucket index (a 32-bit integer as a string) to observation count.")
+		java.util.Map<String, Long> buckets) {
 	}
 }

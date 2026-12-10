@@ -6,9 +6,14 @@ import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.security.HashUtils;
 import cc.fascinated.prism.common.time.Rfc3339;
 import cc.fascinated.prism.analytics.ingest.clickhouse.EventWriter;
+import cc.fascinated.prism.analytics.ingest.clickhouse.MetricWriter;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.dto.IngestResponse;
+import cc.fascinated.prism.analytics.ingest.dto.RejectedMetric;
+import cc.fascinated.prism.analytics.ingest.model.ResolvedMetrics;
 import cc.fascinated.prism.analytics.ingest.validation.EventValidator;
+import cc.fascinated.prism.analytics.ingest.validation.MetricValidationResult;
+import cc.fascinated.prism.analytics.ingest.validation.MetricValidator;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
 import cc.fascinated.prism.analytics.ingest.validation.ValidationResult;
 import cc.fascinated.prism.analytics.usage.service.UsageCounters;
@@ -16,6 +21,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -29,8 +36,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Orchestrates one ingest request: authenticate, validate the batch envelope, validate each event, then write the
- * accepted events to ClickHouse in one insert.
+ * Orchestrates one ingest request: authenticate, validate the batch envelope, validate each event and metric point, then
+ * write the accepted events and metric points to ClickHouse.
  */
 @Service
 public class IngestService {
@@ -42,18 +49,25 @@ public class IngestService {
 	private final ApiKeyAuthenticator authenticator;
 	private final EventValidator eventValidator;
 	private final EventWriter eventWriter;
+	private final MetricValidator metricValidator;
+	private final MetricSeriesResolver metricSeriesResolver;
+	private final MetricWriter metricWriter;
 	private final IngestProperties properties;
 	private final UsageCounters usageCounters;
 	private final IngestMetrics ingestMetrics;
 	private final Clock clock;
 
 	public IngestService(JsonMapper jsonMapper, ApiKeyAuthenticator authenticator, EventValidator eventValidator,
-		EventWriter eventWriter, IngestProperties properties,
+		EventWriter eventWriter, MetricValidator metricValidator, MetricSeriesResolver metricSeriesResolver,
+		MetricWriter metricWriter, IngestProperties properties,
 		UsageCounters usageCounters, IngestMetrics ingestMetrics, Clock clock) {
 		this.jsonMapper = jsonMapper;
 		this.authenticator = authenticator;
 		this.eventValidator = eventValidator;
 		this.eventWriter = eventWriter;
+		this.metricValidator = metricValidator;
+		this.metricSeriesResolver = metricSeriesResolver;
+		this.metricWriter = metricWriter;
 		this.properties = properties;
 		this.usageCounters = usageCounters;
 		this.ingestMetrics = ingestMetrics;
@@ -98,7 +112,7 @@ public class IngestService {
 	 * @param principal   the caller, from {@link #authenticateHeader} or {@link #authenticateBody}
 	 * @param body        the decompressed request body
 	 * @param bodyFailure why the body could not be read, or {@code null}
-	 * @return accepted count and the rejected events
+	 * @return accepted counts and the rejected events and metric points
 	 * @throws ApiException for every request-level failure of the ingest contract
 	 */
 	public IngestResponse ingest(ApiKeyPrincipal principal, byte[] body, ApiException bodyFailure) {
@@ -121,18 +135,48 @@ public class IngestService {
 		UUID batchId = parseBatchId(root.get("batch_id"));
 		Instant sentAt = parseSentAt(root.get("sent_at"));
 		JsonNode events = root.get("events");
-		if (events == null || !events.isArray() || events.isEmpty() || events.size() > properties.maxEventsPerBatch()) {
-			throw invalidBatch("events must be an array of 1 to " + properties.maxEventsPerBatch() + " events");
+		JsonNode metrics = root.get("metrics");
+		if (metrics == null || metrics.isNull()) {
+			if (events == null || !events.isArray() || events.isEmpty()
+				|| events.size() > properties.maxEventsPerBatch()) {
+				throw invalidBatch("events must be an array of 1 to " + properties.maxEventsPerBatch() + " events");
+			}
+			metrics = null;
+		} else {
+			if (!metrics.isArray() || (events != null && !events.isNull() && !events.isArray())) {
+				throw invalidBatch("events and metrics must be arrays");
+			}
+			int itemCount = metrics.size() + (events == null || events.isNull() ? 0 : events.size());
+			if (itemCount == 0 || itemCount > properties.maxEventsPerBatch()) {
+				throw invalidBatch("events and metrics together must be 1 to " + properties.maxEventsPerBatch()
+					+ " items");
+			}
 		}
 
-		ValidationResult result = eventValidator.validate(events, receivedAt, Duration.between(sentAt, receivedAt));
+		Duration skew = Duration.between(sentAt, receivedAt);
+		String token = deduplicationToken(principal.projectId(), batchId);
+		ValidationResult result = events == null || events.isNull()
+			? new ValidationResult(List.of(), List.of()) : eventValidator.validate(events, receivedAt, skew);
 		if (!result.accepted().isEmpty()) {
-			eventWriter.write(principal.projectId(), principal.retentionDays(), receivedAt, result.accepted(),
-				deduplicationToken(principal.projectId(), batchId));
+			eventWriter.write(principal.projectId(), principal.retentionDays(), receivedAt, result.accepted(), token);
 		}
 		usageCounters.recordEvents(principal.projectId(), result.accepted().size(), result.rejected().size());
 		ingestMetrics.recordEvents(result.accepted().size(), result.rejected());
-		return new IngestResponse(result.accepted().size(), result.rejected());
+		if (metrics == null) {
+			return new IngestResponse(result.accepted().size(), result.rejected(), 0, 0, List.of());
+		}
+
+		MetricValidationResult metricResult = metricValidator.validate(metrics, receivedAt, skew);
+		ResolvedMetrics resolved = metricSeriesResolver.resolve(principal.projectId(), metricResult.accepted());
+		if (!resolved.points().isEmpty()) {
+			metricWriter.write(principal.projectId(), receivedAt, resolved, token);
+		}
+		usageCounters.recordMetrics(principal.projectId(), resolved.points().size());
+		List<RejectedMetric> rejectedMetrics = new ArrayList<>(metricResult.rejected());
+		rejectedMetrics.addAll(resolved.rejected());
+		rejectedMetrics.sort(Comparator.comparingInt(RejectedMetric::index));
+		return new IngestResponse(result.accepted().size(), result.rejected(), resolved.points().size(),
+			resolved.overflowed(), rejectedMetrics);
 	}
 
 	/**
