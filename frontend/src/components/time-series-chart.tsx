@@ -14,7 +14,8 @@ import {
 import type { ValueFormat } from "@/lib/display"
 import { formatTooltipTime } from "@/lib/format"
 import { formatValue } from "@/lib/formats"
-import { populatedPoints } from "@/lib/time-series-points"
+import { barWidthPixels } from "@/lib/bar-width"
+import { isWithinSnapReach, populatedPoints } from "@/lib/time-series-points"
 import { chartRange } from "@/lib/time-series-range"
 
 /** One line or bar series; `values` lines up with the chart's `timestamps`. */
@@ -65,7 +66,9 @@ function buildOption(
 	}: TimeSeriesChartProps,
 	showLegend: boolean,
 	showXLabels: boolean,
-	isTooltipAllowed: () => boolean
+	isTooltipAllowed: () => boolean,
+	chart: ECharts,
+	getPointerX: () => number | undefined
 ): EChartsCoreOption {
 	const foreground = rgba(readToken("--foreground"))
 	const muted = rgba(readToken("--muted-foreground"))
@@ -80,6 +83,16 @@ function buildOption(
 	const range = chartRange(timestamps, bucketSeconds, from, to)
 	const bucketByMillis = new Map(
 		range.positions.map((position, bucket) => [position * 1000, bucket])
+	)
+
+	const spanSeconds =
+		range.min === undefined || range.max === undefined
+			? 0
+			: range.max - range.min
+	const barWidth = barWidthPixels(
+		chart.getWidth() - 2 * chartGridInset,
+		spanSeconds,
+		bucketSeconds
 	)
 
 	return {
@@ -117,6 +130,18 @@ function buildOption(
 					snappedAt == null ? undefined : bucketByMillis.get(snappedAt)
 				if (snappedAt == null || bucket == null) {
 					return ""
+				}
+				const pointerX = getPointerX()
+				const pointX = chart.convertToPixel({ xAxisIndex: 0 }, snappedAt)
+				if (pointerX !== undefined && typeof pointX === "number") {
+					const bucketPixels =
+						chart.convertToPixel(
+							{ xAxisIndex: 0 },
+							snappedAt + bucketSeconds * 1000
+						) - pointX
+					if (!isWithinSnapReach(Math.abs(pointerX - pointX), bucketPixels)) {
+						return ""
+					}
 				}
 				const rows = series
 					.map((entry, index) => ({
@@ -242,22 +267,23 @@ function buildOption(
 							},
 						}
 					: undefined,
-				barMaxWidth: 24,
+				barWidth: type === "bar" ? barWidth : undefined,
 				emphasis: { focus: "series" },
-				data: stacked
-					? range.positions.map((position, bucket) => [
-							position * 1000,
-							entry.values[bucket] ?? null,
-						])
-					: populatedPoints(range.positions, entry.values).map((point) =>
-							type !== "line" || point.isolated
-								? point.value
-								: {
-										value: point.value,
-										itemStyle: { opacity: 0 },
-										emphasis: { itemStyle: { opacity: 1 } },
-									}
-						),
+				data:
+					type === "bar"
+						? range.positions.map((position, bucket) => [
+								position * 1000,
+								entry.values[bucket] ?? null,
+							])
+						: populatedPoints(range.positions, entry.values).map((point) =>
+								point.isolated
+									? point.value
+									: {
+											value: point.value,
+											itemStyle: { opacity: 0 },
+											emphasis: { itemStyle: { opacity: 1 } },
+										}
+							),
 			}
 		}),
 	}
@@ -275,6 +301,7 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 	const containerRef = useRef<HTMLDivElement>(null)
 	const chartRef = useRef<ECharts | null>(null)
 	const hoveredRef = useRef(false)
+	const pointerXRef = useRef<number | undefined>(undefined)
 	const [ready, setReady] = useState(false)
 	const [themeVersion, setThemeVersion] = useState(0)
 	const [height, setHeight] = useState(Number.POSITIVE_INFINITY)
@@ -309,6 +336,12 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 			])
 			chartRef.current = core.init(container)
 			bindLegendStrikethrough(chartRef.current)
+			chartRef.current.getZr().on("mousemove", (event: { offsetX: number }) => {
+				pointerXRef.current = event.offsetX
+			})
+			chartRef.current.getZr().on("globalout", () => {
+				pointerXRef.current = undefined
+			})
 			resizeObserver = new ResizeObserver(() => {
 				chartRef.current?.resize()
 				setHeight(container.clientHeight)
@@ -381,7 +414,9 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 				props,
 				showLegend,
 				showXLabels,
-				() => !crosshairGroup || hoveredRef.current
+				() => !crosshairGroup || hoveredRef.current,
+				chartRef.current,
+				() => pointerXRef.current
 			),
 			{ notMerge: true }
 		)

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { populatedPoints } from "./time-series-points"
+import { isWithinSnapReach, populatedPoints } from "./time-series-points"
 
 describe("populatedPoints", () => {
 	test("drops empty buckets and converts to milliseconds", () => {
@@ -22,5 +22,23 @@ describe("populatedPoints", () => {
 
 	test("returns nothing for an empty series", () => {
 		expect(populatedPoints([1, 2], [null, null])).toEqual([])
+	})
+})
+
+describe("isWithinSnapReach", () => {
+	test("reaches half a bucket so close points still pick the nearest", () => {
+		expect(isWithinSnapReach(10, 24)).toBe(true)
+		expect(isWithinSnapReach(13, 24)).toBe(false)
+	})
+
+	test("is capped for wide buckets and floored for tiny ones", () => {
+		expect(isWithinSnapReach(28, 500)).toBe(true)
+		expect(isWithinSnapReach(29, 500)).toBe(false)
+		expect(isWithinSnapReach(8, 2)).toBe(true)
+		expect(isWithinSnapReach(9, 2)).toBe(false)
+	})
+
+	test("rejects a lone far point", () => {
+		expect(isWithinSnapReach(400, 30)).toBe(false)
 	})
 })

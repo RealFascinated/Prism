@@ -29,3 +29,25 @@ export function populatedPoints(
 	})
 	return points
 }
+
+const maxSnapPixels = 28
+const minSnapPixels = 8
+
+/**
+ * Whether the pointer is close enough to a point for its tooltip to show. The reach is half a bucket
+ * so hovering between close points still picks the nearest one, but sparse data never grabs a
+ * pointer that is far away; it is capped so wide buckets don't snap from across the chart.
+ *
+ * @param distancePixels horizontal distance between the pointer and the point
+ * @param bucketPixels drawn width of one bucket
+ */
+export function isWithinSnapReach(
+	distancePixels: number,
+	bucketPixels: number
+): boolean {
+	const reach = Math.min(
+		maxSnapPixels,
+		Math.max(minSnapPixels, bucketPixels / 2)
+	)
+	return distancePixels <= reach
+}
