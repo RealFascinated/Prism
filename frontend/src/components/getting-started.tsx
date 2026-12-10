@@ -10,7 +10,7 @@ function javaSnippet(url: string) {
 }
 
 function typeScriptSnippet(url: string) {
-	return `import { PrismClient } from "@prism/client"
+	return `import { PrismClient } from "prism-analytics-client"
 
 const prism = new PrismClient("${url}", "YOUR_API_KEY")
 prism.queuePoint({ name: "page_view", value: 1, properties: { plan: "pro" } })

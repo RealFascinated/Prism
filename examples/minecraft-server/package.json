@@ -8,7 +8,7 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@prism/client": "file:../../clients/typescript"
+		"prism-analytics-client": "file:../../clients/typescript"
 	},
 	"devDependencies": {
 		"@types/bun": "^1.4.5",

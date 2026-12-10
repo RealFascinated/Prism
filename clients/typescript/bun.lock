@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "@prism/client",
+      "name": "prism-analytics-client",
       "devDependencies": {
         "@types/bun": "^1.4.5",
         "typescript": "^6.0.2",

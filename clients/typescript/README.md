@@ -1,9 +1,9 @@
-# @prism/client
+# prism-analytics-client
 
 Ingest-only TypeScript client for Prism. Works in Node, Bun and browsers (it uses the global `fetch`).
 
 ```ts
-import { PrismClient } from "@prism/client"
+import { PrismClient } from "prism-analytics-client"
 
 const prism = new PrismClient("https://prism.example.com/api", "api key")
 

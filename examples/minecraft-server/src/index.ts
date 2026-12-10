@@ -1,4 +1,4 @@
-import { PrismClient } from "@prism/client"
+import { PrismClient } from "prism-analytics-client"
 import { backfill } from "./backfill.ts"
 import { type Config, loadConfig } from "./config.ts"
 import { ServerSimulation } from "./simulation.ts"

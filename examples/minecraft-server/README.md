@@ -1,6 +1,6 @@
 # Minecraft server example
 
-Simulates the telemetry of one or more Minecraft servers and sends it to Prism with `@prism/client`: `tps`, `mspt`, `player_count`, `loaded_chunks`, `memory_used_mb` and `entities` every tick, plus `player_join`, `player_quit`, `chat_message`, `player_death` and `command_run` events, and `first-action` events for new players (whose `player_quit` has `lifetime_sessions` 1), which feed the "First things new players do" table. `dashboard.json` is a matching dashboard.
+Simulates the telemetry of one or more Minecraft servers and sends it to Prism with `prism-analytics-client`: `tps`, `mspt`, `player_count`, `loaded_chunks`, `memory_used_mb` and `entities` every tick, plus `player_join`, `player_quit`, `chat_message`, `player_death` and `command_run` events, and `first-action` events for new players (whose `player_quit` has `lifetime_sessions` 1), which feed the "First things new players do" table. `dashboard.json` is a matching dashboard.
 
 ## Run the simulator
 

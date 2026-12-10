@@ -1,4 +1,4 @@
-import type { Point } from "@prism/client"
+import type { Point } from "prism-analytics-client"
 
 type Emit = (name: string, value: number | undefined, properties: Point["properties"], actorId?: string) => void
 
