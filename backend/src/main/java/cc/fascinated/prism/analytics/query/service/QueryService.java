@@ -22,6 +22,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +58,8 @@ public class QueryService {
 
 	/**
 	 * Runs a structured query and shapes the rows as aligned time series, or as a table for a query with metrics.
+	 * Buckets before a series' first row are gaps (null), not zeros (a series with no rows at all stays zero-filled), so a range that starts before the data does not
+	 * drag averages down; zero-filled buckets after the first row stay 0.
 	 *
 	 * @param userId    the caller
 	 * @param projectId the project to query
@@ -91,6 +94,7 @@ public class QueryService {
 		Arrays.fill(emptyBucket, compiled.aggregation().zeroFilled() ? 0 : Double.NaN);
 
 		Map<List<String>, double[]> valuesByGroup = new LinkedHashMap<>();
+		Map<List<String>, Integer> firstPositionByGroup = new HashMap<>();
 		long totalGroups = 0;
 		if (compiled.groupBy().isEmpty()) {
 			valuesByGroup.put(List.of(), emptyBucket.clone());
@@ -110,6 +114,7 @@ public class QueryService {
 				throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_query",
 					"The query returned data outside its time range");
 			}
+			firstPositionByGroup.merge(group, position, Math::min);
 			values[position] = row.hasValue("metric") ? row.getDouble("metric") : Double.NaN;
 		}
 
@@ -119,9 +124,12 @@ public class QueryService {
 			for (int index = 0; index < compiled.groupBy().size(); index++) {
 				group.put(compiled.groupBy().get(index), entry.getKey().get(index));
 			}
-			List<Double> values = new ArrayList<>(entry.getValue().length);
-			for (double value : entry.getValue()) {
-				values.add(Double.isNaN(value) ? null : value);
+			double[] bucketValues = entry.getValue();
+			int firstPosition = firstPositionByGroup.getOrDefault(entry.getKey(), 0);
+			List<Double> values = new ArrayList<>(bucketValues.length);
+			for (int position = 0; position < bucketValues.length; position++) {
+				double value = bucketValues[position];
+				values.add(position < firstPosition || Double.isNaN(value) ? null : value);
 			}
 			series.add(new QuerySeries(group, values));
 		}

@@ -16,7 +16,7 @@ An aggregation turns the events of one time bucket (or one table row) into a num
 - `first_seen` and `last_seen` return the time of the oldest or newest event as epoch milliseconds. Show them with the `datetime` format.
 - `share_of_cohort` is the percentage (0 to 100) of the cohort's actors who have the matching events, so show it with the `percent` format. Without a `cohort` the cohort is every identified actor with any event in the project in the time range, whatever the panel's event and filters. It is only available as a metric of a table, stat or pie query.
 - `sum` of a `property` that no event has as a number is a gap, not 0.
-- An empty bucket is 0 for the aggregations marked 0 in the table and has no value (a gap) for the rest, which charts show as a break in the line.
+- An empty bucket is 0 for the aggregations marked 0 in the table and has no value (a gap) for the rest, which charts show as a break in the line. Buckets before a series' first data point are always gaps, even for the aggregations marked 0, so a range that starts before the data does not pull a stat's `avg` or `min` down.
 
 All names: {{aggregation_names}}.
 

@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -163,6 +164,14 @@ class QueryEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void bucketsBeforeTheFirstEventAreGapsAndLaterEmptyBucketsStayZero() throws Exception {
+		String range = "\"from\":\"" + H0.minus(2, ChronoUnit.HOURS) + "\",\"to\":\"" + H0.plus(4, ChronoUnit.HOURS) + "\"";
+		String body = "{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"interval\":\"1h\"," + range;
+		assertThat(onlySeries(run(body + "}"))).containsExactly(null, null, 2.0, 2.0, 1.0, 0.0);
+		assertThat(onlySeries(run(body + FORCE_RAW + "}"))).containsExactly(null, null, 2.0, 2.0, 1.0, 0.0);
+	}
+
+	@Test
 	void minuteBucketsComeFromTheRawTable() throws Exception {
 		JsonNode response = run("{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"interval\":\"5m\",\"from\":\""
 			+ H0 + "\",\"to\":\"" + H0.plus(1, ChronoUnit.HOURS) + "\"}");
@@ -170,7 +179,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 		assertThat(counts).hasSize(12);
 		assertThat(counts.get(1)).isEqualTo(1.0);
 		assertThat(counts.get(7)).isEqualTo(1.0);
-		assertThat(counts.stream().mapToDouble(Double::doubleValue).sum()).isEqualTo(2.0);
+		assertThat(counts.stream().filter(Objects::nonNull).mapToDouble(Double::doubleValue).sum()).isEqualTo(2.0);
 	}
 
 	@Test
@@ -181,7 +190,8 @@ class QueryEndpointTests extends IntegrationTestBase {
 		assertThat(perMinute).hasSize(12);
 		assertThat(perMinute.get(1)).isCloseTo(0.2, within(1e-9));
 		assertThat(perMinute.get(7)).isCloseTo(0.2, within(1e-9));
-		assertThat(perMinute.get(0)).isEqualTo(0.0);
+		assertThat(perMinute.get(0)).isNull();
+		assertThat(perMinute.get(2)).isEqualTo(0.0);
 
 		List<Double> perHour = onlySeries(run("{\"event_name\":\"purchase\",\"aggregation\":\"rate\",\"per\":\"1h\","
 			+ "\"interval\":\"5m\"," + range + "}"));
@@ -223,7 +233,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 			+ H0.plusSeconds(1000) + "\",\"to\":\"" + H0.plus(3, ChronoUnit.HOURS).minusSeconds(500) + "\"}");
 		assertThat(response.get("interval").asString()).isEqualTo("15s");
 		assertThat(Instant.parse(response.get("from").asString())).isEqualTo(H0.plusSeconds(990));
-		assertThat(onlySeries(response).stream().mapToDouble(Double::doubleValue).sum()).isEqualTo(4.0);
+		assertThat(onlySeries(response).stream().filter(Objects::nonNull).mapToDouble(Double::doubleValue).sum()).isEqualTo(4.0);
 	}
 
 	@Test
@@ -245,7 +255,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 		assertThat(response.get("series").size()).isEqualTo(3);
 		assertThat(values(seriesOf(response, "region", "eu"))).containsExactly(1.0, 2.0, 0.0);
 		assertThat(values(seriesOf(response, "region", "us"))).containsExactly(1.0, 0.0, 0.0);
-		assertThat(values(seriesOf(response, "region", "Eu-West"))).containsExactly(0.0, 0.0, 1.0);
+		assertThat(values(seriesOf(response, "region", "Eu-West"))).containsExactly(null, null, 1.0);
 
 		JsonNode twoFields = run(query("sum", "1d", ",\"group_by\":[\"region\",\"plan\"]"));
 		JsonNode euPro = null;
@@ -255,11 +265,11 @@ class QueryEndpointTests extends IntegrationTestBase {
 			}
 		}
 		assertThat(euPro).isNotNull();
-		assertThat(values(euPro).stream().mapToDouble(Double::doubleValue).sum()).isEqualTo(40.0);
+		assertThat(values(euPro).stream().filter(Objects::nonNull).mapToDouble(Double::doubleValue).sum()).isEqualTo(40.0);
 
 		JsonNode byActor = run(query("count", "1h", ",\"group_by\":[\"actor_id\"]"));
 		assertThat(values(seriesOf(byActor, "actor_id", "a1"))).containsExactly(1.0, 1.0, 0.0);
-		assertThat(values(seriesOf(byActor, "actor_id", ""))).containsExactly(0.0, 0.0, 1.0);
+		assertThat(values(seriesOf(byActor, "actor_id", ""))).containsExactly(null, null, 1.0);
 	}
 
 	@Test
@@ -358,7 +368,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 	}
 
 	private double total(String body) throws Exception {
-		return onlySeries(run(body)).stream().mapToDouble(Double::doubleValue).sum();
+		return onlySeries(run(body)).stream().filter(Objects::nonNull).mapToDouble(Double::doubleValue).sum();
 	}
 
 	@Test
@@ -607,7 +617,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 		JsonNode response = runNetwork("", "count", "," + nameFilter("ends_with", "\"-denied\"") + ",\"group_by\":[\"event_name\"]");
 		assertThat(response.get("series").size()).isEqualTo(2);
 		assertThat(values(seriesOf(response, "event_name", "shop-denied"))).containsExactly(1.0, 0.0, 0.0);
-		assertThat(values(seriesOf(response, "event_name", "login-denied"))).containsExactly(0.0, 3.0, 0.0);
+		assertThat(values(seriesOf(response, "event_name", "login-denied"))).containsExactly(null, 3.0, 0.0);
 	}
 
 	@Test

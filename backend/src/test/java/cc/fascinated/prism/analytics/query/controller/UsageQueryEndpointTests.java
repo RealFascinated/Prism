@@ -93,7 +93,7 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void aTimeSeriesHasOneBucketPerUtcDayAndZeroForDaysWithoutUsage() throws Exception {
+	void aTimeSeriesHasOneBucketPerUtcDayAndZeroForDaysAfterTheFirstUsage() throws Exception {
 		Reply reply = query(projectId, "\"aggregation\":\"sum\",\"property\":\"events\"");
 
 		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
@@ -102,7 +102,7 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 		assertThat(reply.body().get("timestamps").get(0).asLong())
 			.isEqualTo(DAY.atStartOfDay().toEpochSecond(ZoneOffset.UTC));
 		assertThat(reply.body().get("series")).hasSize(1);
-		assertThat(values(reply.body().get("series").get(0))).isEqualTo("[0.0,100.0,0.0,50.0,0.0]");
+		assertThat(values(reply.body().get("series").get(0))).isEqualTo("[null,100.0,0.0,50.0,0.0]");
 	}
 
 	@Test
@@ -114,9 +114,9 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 		String rejected = values(query(projectId, "\"aggregation\":\"sum\",\"property\":\"rejected_events\"")
 			.body().get("series").get(0));
 
-		assertThat(rawBytes).isEqualTo("[0.0,1000.0,0.0,500.0,0.0]");
-		assertThat(batches).isEqualTo("[0.0,10.0,0.0,5.0,0.0]");
-		assertThat(rejected).isEqualTo("[0.0,1.0,0.0,0.0,0.0]");
+		assertThat(rawBytes).isEqualTo("[null,1000.0,0.0,500.0,0.0]");
+		assertThat(batches).isEqualTo("[null,10.0,0.0,5.0,0.0]");
+		assertThat(rejected).isEqualTo("[null,1.0,0.0,0.0,0.0]");
 	}
 
 	@Test
@@ -128,7 +128,7 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 		assertThat(reply.body().get("timestamps").size()).isEqualTo(2);
 		assertThat(reply.body().get("timestamps").get(0).asLong())
 			.isEqualTo(DAY.plusDays(2).atStartOfDay().toEpochSecond(ZoneOffset.UTC));
-		assertThat(values(reply.body().get("series").get(0))).isEqualTo("[0.0,50.0]");
+		assertThat(values(reply.body().get("series").get(0))).isEqualTo("[null,50.0]");
 	}
 
 	@Test
@@ -176,7 +176,7 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 	void usageIsScopedToTheProjectInThePath() throws Exception {
 		Reply other = query(otherProjectId, "\"aggregation\":\"sum\",\"property\":\"events\"");
 
-		assertThat(values(other.body().get("series").get(0))).isEqualTo("[0.0,7777.0,0.0,0.0,0.0]");
+		assertThat(values(other.body().get("series").get(0))).isEqualTo("[null,7777.0,0.0,0.0,0.0]");
 	}
 
 	@Test

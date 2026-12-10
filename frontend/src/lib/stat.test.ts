@@ -213,3 +213,20 @@ describe("statReduceProblem for metrics queries", () => {
 		expect(statReduceProblem({ aggregation: "latest" }, "last")).toBeNull()
 	})
 })
+
+describe("statValue with leading gaps", () => {
+	const leadingGaps = {
+		timestamps: [0, 60, 120, 180],
+		series: [{ group: {}, values: [null, null, 2, 0] }],
+	} as unknown as Parameters<typeof statValue>[0]
+
+	test("avg, min and first ignore the buckets before the first data point", () => {
+		expect(statValue(leadingGaps, "avg")).toBe(1)
+		expect(statValue(leadingGaps, "min")).toBe(0)
+		expect(statValue(leadingGaps, "first")).toBe(2)
+	})
+
+	test("sum is unaffected", () => {
+		expect(statValue(leadingGaps, "sum")).toBe(2)
+	})
+})
