@@ -2,7 +2,9 @@ spring:
   application:
     name: prism
   autoconfigure:
-    exclude: com.github.kagkarlsson.scheduler.boot.autoconfigure.DbSchedulerAutoConfiguration
+    exclude:
+      - com.github.kagkarlsson.scheduler.boot.autoconfigure.DbSchedulerAutoConfiguration
+      - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   threads:
     virtual:
       enabled: true
