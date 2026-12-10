@@ -1,117 +1,338 @@
 import { formatDateTime } from "./format"
 
+type UnitLadder = {
+	symbols: readonly string[]
+	/** Size of every unit in the ladder's smallest unit, same order as `symbols`. */
+	sizes: readonly number[]
+	suffix?: string
+	/** Text between number and unit; "" glues them (1.2K). */
+	joiner?: string
+	autoDigits?: number
+}
+
+function geometricLadder(
+	base: number,
+	symbols: readonly string[],
+	extra: Partial<UnitLadder> = {}
+): UnitLadder {
+	return {
+		symbols,
+		sizes: symbols.map((_, index) => base ** index),
+		...extra,
+	}
+}
+
+const ibytes = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"]
+const sibytes = ["B", "kB", "MB", "GB", "TB", "PB"]
+const ibits = ["b", "Kib", "Mib", "Gib", "Tib", "Pib"]
+const sibits = ["b", "kb", "Mb", "Gb", "Tb", "Pb"]
+
+const ladders = {
+	short: geometricLadder(1000, ["", "K", "M", "B", "T"], {
+		joiner: "",
+		autoDigits: 1,
+	}),
+	bytes: geometricLadder(1024, ibytes),
+	bytes_si: geometricLadder(1000, sibytes),
+	bits: geometricLadder(1024, ibits),
+	bits_si: geometricLadder(1000, sibits),
+	bytes_rate: geometricLadder(1024, ibytes, { suffix: "/s" }),
+	bytes_rate_si: geometricLadder(1000, sibytes, { suffix: "/s" }),
+	bits_rate: geometricLadder(1024, ibits, { suffix: "/s" }),
+	bits_rate_si: geometricLadder(1000, sibits, { suffix: "/s" }),
+	hertz: geometricLadder(1000, ["Hz", "kHz", "MHz", "GHz", "THz"]),
+	time: {
+		symbols: ["ns", "µs", "ms", "s", "min", "h", "d"],
+		sizes: [1, 1e3, 1e6, 1e9, 6e10, 3.6e12, 8.64e13],
+	},
+} satisfies Record<string, UnitLadder>
+
+type LadderId = keyof typeof ladders
+
+/** A unit of a ladder: the format reads its input in `unit` and shows the best-fitting unit. */
+type Scaled = { ladder: LadderId; unit: string }
+
+/** `multiplier` is applied to the value before the number is shown. */
+type Suffixed = { suffix: string; multiplier?: number }
+
+type FormatDefinition = (
+	| { kind: "plain" }
+	| ({ kind: "scaled" } & Scaled)
+	| ({ kind: "suffixed" } & Suffixed)
+	| { kind: "currency"; code: string }
+) & { label: string; group: string }
+
+const scaled = (
+	label: string,
+	group: string,
+	ladder: LadderId,
+	unit: string
+): FormatDefinition => ({ kind: "scaled", label, group, ladder, unit })
+
+const suffixed = (
+	label: string,
+	group: string,
+	suffix: string,
+	multiplier?: number
+): FormatDefinition => ({ kind: "suffixed", label, group, suffix, multiplier })
+
+const plain = (label: string, group: string): FormatDefinition => ({
+	kind: "plain",
+	label,
+	group,
+})
+
+const currency = (label: string, code: string): FormatDefinition => ({
+	kind: "currency",
+	label,
+	group: "Currency",
+	code,
+})
+
+/** Format ids in the order the editor lists them within their groups. */
 export const formatIds = [
 	"none",
 	"number",
 	"short",
+	"scientific",
 	"percent",
 	"percent_unit",
-	"bytes",
-	"bytes_si",
-	"bits",
-	"bits_si",
-	"bytes_per_second",
-	"bits_per_second",
-	"duration_ms",
-	"duration_s",
+	"nanoseconds",
+	"microseconds",
 	"milliseconds",
 	"seconds",
+	"minutes",
+	"hours",
+	"days",
+	"duration_ms",
+	"duration_s",
+	"datetime",
+	"bytes",
+	"kibibytes",
+	"mebibytes",
+	"gibibytes",
+	"tebibytes",
+	"pebibytes",
+	"bytes_si",
+	"kilobytes",
+	"megabytes",
+	"gigabytes",
+	"terabytes",
+	"petabytes",
+	"bits",
+	"kibibits",
+	"mebibits",
+	"gibibits",
+	"tebibits",
+	"bits_si",
+	"kilobits",
+	"megabits",
+	"gigabits",
+	"terabits",
+	"bytes_per_second",
+	"kibibytes_per_second",
+	"mebibytes_per_second",
+	"gibibytes_per_second",
+	"bytes_per_second_si",
+	"kilobytes_per_second",
+	"megabytes_per_second",
+	"gigabytes_per_second",
+	"bits_per_second_iec",
+	"kibibits_per_second",
+	"mebibits_per_second",
+	"gibibits_per_second",
+	"bits_per_second",
+	"kilobits_per_second",
+	"megabits_per_second",
+	"gigabits_per_second",
+	"hertz",
+	"kilohertz",
+	"megahertz",
+	"gigahertz",
+	"rpm",
+	"requests_per_second",
+	"requests_per_minute",
+	"operations_per_second",
+	"operations_per_minute",
+	"celsius",
+	"fahrenheit",
+	"kelvin",
 	"currency_usd",
 	"currency_eur",
 	"currency_gbp",
-	"scientific",
-	"datetime",
+	"currency_jpy",
+	"currency_cad",
+	"currency_aud",
+	"currency_chf",
+	"currency_cny",
+	"currency_inr",
 ] as const
 
 export type FormatId = (typeof formatIds)[number]
 
 export const maxDecimals = 10
 
-export const formatLabels: Record<FormatId, string> = {
-	none: "None",
-	number: "Number",
-	short: "Short (1.2K)",
-	percent: "Percent (0-100)",
-	percent_unit: "Percent (0.0-1.0)",
-	bytes: "Bytes (IEC)",
-	bytes_si: "Bytes (SI)",
-	bits: "Bits (IEC)",
-	bits_si: "Bits (SI)",
-	bytes_per_second: "Bytes per second (IEC)",
-	bits_per_second: "Bits per second (SI)",
-	duration_ms: "Duration (from ms)",
-	duration_s: "Duration (from s)",
-	milliseconds: "Milliseconds",
-	seconds: "Seconds",
-	currency_usd: "US dollars ($)",
-	currency_eur: "Euros (€)",
-	currency_gbp: "Pounds (£)",
-	scientific: "Scientific",
-	datetime: "Date and time (from ms)",
+const formatDefinitions: Record<FormatId, FormatDefinition> = {
+	none: plain("None", "Misc"),
+	number: plain("Number", "Misc"),
+	short: scaled("Short (1.2K)", "Misc", "short", ""),
+	scientific: plain("Scientific", "Misc"),
+	percent: suffixed("Percent (0-100)", "Percent", "%"),
+	percent_unit: suffixed("Percent (0.0-1.0)", "Percent", "%", 100),
+	nanoseconds: scaled("Nanoseconds (ns)", "Time", "time", "ns"),
+	microseconds: scaled("Microseconds (µs)", "Time", "time", "µs"),
+	milliseconds: scaled("Milliseconds (ms)", "Time", "time", "ms"),
+	seconds: scaled("Seconds (s)", "Time", "time", "s"),
+	minutes: scaled("Minutes (min)", "Time", "time", "min"),
+	hours: scaled("Hours (h)", "Time", "time", "h"),
+	days: scaled("Days (d)", "Time", "time", "d"),
+	duration_ms: plain("Duration (from ms)", "Time"),
+	duration_s: plain("Duration (from s)", "Time"),
+	datetime: plain("Date and time (from ms)", "Time"),
+	bytes: scaled("Bytes (IEC)", "Data", "bytes", "B"),
+	kibibytes: scaled("Kibibytes (KiB)", "Data", "bytes", "KiB"),
+	mebibytes: scaled("Mebibytes (MiB)", "Data", "bytes", "MiB"),
+	gibibytes: scaled("Gibibytes (GiB)", "Data", "bytes", "GiB"),
+	tebibytes: scaled("Tebibytes (TiB)", "Data", "bytes", "TiB"),
+	pebibytes: scaled("Pebibytes (PiB)", "Data", "bytes", "PiB"),
+	bytes_si: scaled("Bytes (SI)", "Data", "bytes_si", "B"),
+	kilobytes: scaled("Kilobytes (kB)", "Data", "bytes_si", "kB"),
+	megabytes: scaled("Megabytes (MB)", "Data", "bytes_si", "MB"),
+	gigabytes: scaled("Gigabytes (GB)", "Data", "bytes_si", "GB"),
+	terabytes: scaled("Terabytes (TB)", "Data", "bytes_si", "TB"),
+	petabytes: scaled("Petabytes (PB)", "Data", "bytes_si", "PB"),
+	bits: scaled("Bits (IEC)", "Data", "bits", "b"),
+	kibibits: scaled("Kibibits (Kib)", "Data", "bits", "Kib"),
+	mebibits: scaled("Mebibits (Mib)", "Data", "bits", "Mib"),
+	gibibits: scaled("Gibibits (Gib)", "Data", "bits", "Gib"),
+	tebibits: scaled("Tebibits (Tib)", "Data", "bits", "Tib"),
+	bits_si: scaled("Bits (SI)", "Data", "bits_si", "b"),
+	kilobits: scaled("Kilobits (kb)", "Data", "bits_si", "kb"),
+	megabits: scaled("Megabits (Mb)", "Data", "bits_si", "Mb"),
+	gigabits: scaled("Gigabits (Gb)", "Data", "bits_si", "Gb"),
+	terabits: scaled("Terabits (Tb)", "Data", "bits_si", "Tb"),
+	bytes_per_second: scaled("Bytes/sec (IEC)", "Data rate", "bytes_rate", "B"),
+	kibibytes_per_second: scaled(
+		"Kibibytes/sec",
+		"Data rate",
+		"bytes_rate",
+		"KiB"
+	),
+	mebibytes_per_second: scaled(
+		"Mebibytes/sec",
+		"Data rate",
+		"bytes_rate",
+		"MiB"
+	),
+	gibibytes_per_second: scaled(
+		"Gibibytes/sec",
+		"Data rate",
+		"bytes_rate",
+		"GiB"
+	),
+	bytes_per_second_si: scaled(
+		"Bytes/sec (SI)",
+		"Data rate",
+		"bytes_rate_si",
+		"B"
+	),
+	kilobytes_per_second: scaled(
+		"Kilobytes/sec",
+		"Data rate",
+		"bytes_rate_si",
+		"kB"
+	),
+	megabytes_per_second: scaled(
+		"Megabytes/sec",
+		"Data rate",
+		"bytes_rate_si",
+		"MB"
+	),
+	gigabytes_per_second: scaled(
+		"Gigabytes/sec",
+		"Data rate",
+		"bytes_rate_si",
+		"GB"
+	),
+	bits_per_second_iec: scaled("Bits/sec (IEC)", "Data rate", "bits_rate", "b"),
+	kibibits_per_second: scaled("Kibibits/sec", "Data rate", "bits_rate", "Kib"),
+	mebibits_per_second: scaled("Mebibits/sec", "Data rate", "bits_rate", "Mib"),
+	gibibits_per_second: scaled("Gibibits/sec", "Data rate", "bits_rate", "Gib"),
+	bits_per_second: scaled("Bits/sec (SI)", "Data rate", "bits_rate_si", "b"),
+	kilobits_per_second: scaled(
+		"Kilobits/sec",
+		"Data rate",
+		"bits_rate_si",
+		"kb"
+	),
+	megabits_per_second: scaled(
+		"Megabits/sec",
+		"Data rate",
+		"bits_rate_si",
+		"Mb"
+	),
+	gigabits_per_second: scaled(
+		"Gigabits/sec",
+		"Data rate",
+		"bits_rate_si",
+		"Gb"
+	),
+	hertz: scaled("Hertz (Hz)", "Frequency", "hertz", "Hz"),
+	kilohertz: scaled("Kilohertz (kHz)", "Frequency", "hertz", "kHz"),
+	megahertz: scaled("Megahertz (MHz)", "Frequency", "hertz", "MHz"),
+	gigahertz: scaled("Gigahertz (GHz)", "Frequency", "hertz", "GHz"),
+	rpm: suffixed("Revolutions per minute (rpm)", "Frequency", " rpm"),
+	requests_per_second: suffixed("Requests/sec (req/s)", "Throughput", " req/s"),
+	requests_per_minute: suffixed(
+		"Requests/min (req/min)",
+		"Throughput",
+		" req/min"
+	),
+	operations_per_second: suffixed(
+		"Operations/sec (ops/s)",
+		"Throughput",
+		" ops/s"
+	),
+	operations_per_minute: suffixed(
+		"Operations/min (ops/min)",
+		"Throughput",
+		" ops/min"
+	),
+	celsius: suffixed("Celsius (°C)", "Temperature", " °C"),
+	fahrenheit: suffixed("Fahrenheit (°F)", "Temperature", " °F"),
+	kelvin: suffixed("Kelvin (K)", "Temperature", " K"),
+	currency_usd: currency("US dollars ($)", "USD"),
+	currency_eur: currency("Euros (€)", "EUR"),
+	currency_gbp: currency("Pounds (£)", "GBP"),
+	currency_jpy: currency("Yen (¥)", "JPY"),
+	currency_cad: currency("Canadian dollars (C$)", "CAD"),
+	currency_aud: currency("Australian dollars (A$)", "AUD"),
+	currency_chf: currency("Swiss francs (CHF)", "CHF"),
+	currency_cny: currency("Yuan (CN¥)", "CNY"),
+	currency_inr: currency("Rupees (₹)", "INR"),
 }
 
+export const formatLabels = Object.fromEntries(
+	formatIds.map((id) => [id, formatDefinitions[id].label])
+) as Record<FormatId, string>
+
 /** Format ids in the order and groups the editor lists them. */
-export const formatGroups: { label: string; formats: FormatId[] }[] = [
-	{
-		label: "Misc",
-		formats: [
-			"none",
-			"number",
-			"short",
-			"percent",
-			"percent_unit",
-			"scientific",
-		],
-	},
-	{ label: "Data", formats: ["bytes", "bytes_si", "bits", "bits_si"] },
-	{ label: "Data rate", formats: ["bytes_per_second", "bits_per_second"] },
-	{
-		label: "Time",
-		formats: [
-			"duration_ms",
-			"duration_s",
-			"milliseconds",
-			"seconds",
-			"datetime",
-		],
-	},
-	{
-		label: "Currency",
-		formats: ["currency_usd", "currency_eur", "currency_gbp"],
-	},
-]
+export const formatGroups: { label: string; formats: FormatId[] }[] = []
+for (const id of formatIds) {
+	const label = formatDefinitions[id].group
+	let group = formatGroups.find((candidate) => candidate.label === label)
+	if (!group) {
+		group = { label, formats: [] }
+		formatGroups.push(group)
+	}
+	group.formats.push(id)
+}
 
 export function isFormatId(value: unknown): value is FormatId {
 	return (formatIds as readonly string[]).includes(value as string)
 }
 
 const placeholder = "–"
-
-const currencyCodes: Partial<Record<FormatId, string>> = {
-	currency_usd: "USD",
-	currency_eur: "EUR",
-	currency_gbp: "GBP",
-}
-
-type ScaledUnits = { base: number; units: readonly string[]; suffix?: string }
-
-const scaledFormats: Partial<Record<FormatId, ScaledUnits>> = {
-	short: { base: 1000, units: ["", "K", "M", "B", "T"] },
-	bytes: { base: 1024, units: ["B", "KiB", "MiB", "GiB", "TiB", "PiB"] },
-	bytes_si: { base: 1000, units: ["B", "kB", "MB", "GB", "TB", "PB"] },
-	bits: { base: 1024, units: ["b", "Kib", "Mib", "Gib", "Tib", "Pib"] },
-	bits_si: { base: 1000, units: ["b", "kb", "Mb", "Gb", "Tb", "Pb"] },
-	bytes_per_second: {
-		base: 1024,
-		units: ["B", "KiB", "MiB", "GiB", "TiB", "PiB"],
-		suffix: "/s",
-	},
-	bits_per_second: {
-		base: 1000,
-		units: ["b", "kb", "Mb", "Gb", "Tb", "Pb"],
-		suffix: "/s",
-	},
-}
 
 const numberFormats = new Map<string, Intl.NumberFormat>()
 
@@ -162,32 +383,41 @@ function signOf(
 
 function formatScaled(
 	value: number,
-	scaled: ScaledUnits,
+	{ ladder: ladderId, unit }: Scaled,
 	locale: string,
 	decimals: number | undefined
 ) {
-	const autoDigits = scaled.base === 1000 && scaled.units[0] === "" ? 1 : 2
-	const magnitude = Math.abs(value)
-	let unitIndex = 0
-	let scaledValue = magnitude
-	while (unitIndex < scaled.units.length - 1 && scaledValue >= scaled.base) {
-		scaledValue /= scaled.base
+	const ladder: UnitLadder = ladders[ladderId]
+	const autoDigits = ladder.autoDigits ?? 2
+	const inputIndex = ladder.symbols.indexOf(unit)
+	const magnitude = Math.abs(value) * ladder.sizes[inputIndex]
+	let unitIndex = magnitude === 0 ? inputIndex : 0
+	while (
+		magnitude !== 0 &&
+		unitIndex < ladder.sizes.length - 1 &&
+		magnitude >= ladder.sizes[unitIndex + 1]
+	) {
 		unitIndex++
 	}
 	const digits = decimals ?? autoDigits
 	const factor = 10 ** digits
+	const rounded =
+		Math.round((magnitude / ladder.sizes[unitIndex]) * factor) / factor
 	if (
-		Math.round(scaledValue * factor) / factor >= scaled.base &&
-		unitIndex < scaled.units.length - 1
+		unitIndex < ladder.sizes.length - 1 &&
+		rounded * ladder.sizes[unitIndex] >= ladder.sizes[unitIndex + 1]
 	) {
-		scaledValue /= scaled.base
 		unitIndex++
 	}
+	const scaledValue = magnitude / ladder.sizes[unitIndex]
 	const text = plainNumber(scaledValue, locale, decimals, autoDigits)
-	const unit = `${scaled.units[unitIndex]}${scaled.suffix ?? ""}`
-	const sign = signOf(value, decimals, autoDigits)
-	const separator = scaled.units[0] === "" ? "" : " "
-	return `${sign}${text}${unit === "" ? "" : separator + unit}`
+	const symbol = `${ladder.symbols[unitIndex]}${ladder.suffix ?? ""}`
+	const sign = signOf(
+		value < 0 ? -scaledValue : scaledValue,
+		decimals,
+		autoDigits
+	)
+	return `${sign}${text}${symbol === "" ? "" : (ladder.joiner ?? " ") + symbol}`
 }
 
 const secondsPerUnit = [
@@ -238,29 +468,20 @@ export function formatValue(
 	if (!Number.isFinite(value)) {
 		return placeholder
 	}
-	switch (id) {
-		case "none":
-			return decimals === undefined ? String(value) : value.toFixed(decimals)
-		case "number":
-			return plainNumber(value, locale, decimals)
-		case "percent":
-			return `${plainNumber(value, locale, decimals)}%`
-		case "percent_unit":
-			return `${plainNumber(value * 100, locale, decimals)}%`
-		case "milliseconds":
-			return `${plainNumber(value, locale, decimals)} ms`
-		case "seconds":
-			return `${plainNumber(value, locale, decimals)} s`
-		case "duration_ms":
-			return formatDuration(value / 1000, locale, decimals)
-		case "duration_s":
-			return formatDuration(value, locale, decimals)
-		case "currency_usd":
-		case "currency_eur":
-		case "currency_gbp":
+	const definition = formatDefinitions[id]
+	switch (definition.kind) {
+		case "scaled":
+			return formatScaled(value, definition, locale, decimals)
+		case "suffixed":
+			return `${plainNumber(
+				value * (definition.multiplier ?? 1),
+				locale,
+				decimals
+			)}${definition.suffix}`
+		case "currency":
 			return cachedNumberFormat(locale, {
 				style: "currency",
-				currency: currencyCodes[id],
+				currency: definition.code,
 				...(decimals === undefined
 					? {}
 					: {
@@ -268,6 +489,24 @@ export function formatValue(
 							maximumFractionDigits: decimals,
 						}),
 			}).format(value)
+		case "plain":
+			return formatPlain(value, id, decimals, locale)
+	}
+}
+
+function formatPlain(
+	value: number,
+	id: FormatId,
+	decimals: number | undefined,
+	locale: string
+) {
+	switch (id) {
+		case "none":
+			return decimals === undefined ? String(value) : value.toFixed(decimals)
+		case "duration_ms":
+			return formatDuration(value / 1000, locale, decimals)
+		case "duration_s":
+			return formatDuration(value, locale, decimals)
 		case "datetime":
 			return formatDateTime(value, locale)
 		case "scientific":
@@ -277,6 +516,6 @@ export function formatValue(
 				maximumFractionDigits: decimals ?? 2,
 			}).format(value)
 		default:
-			return formatScaled(value, scaledFormats[id]!, locale, decimals)
+			return plainNumber(value, locale, decimals)
 	}
 }

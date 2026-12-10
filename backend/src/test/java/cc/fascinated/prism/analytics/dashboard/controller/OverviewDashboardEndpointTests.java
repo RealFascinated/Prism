@@ -107,7 +107,7 @@ class OverviewDashboardEndpointTests extends IntegrationTestBase {
 		Reply reply = owner.client().get("/api/v1/projects/" + projectId + "/overview-dashboard");
 
 		assertThat(reply.status()).isEqualTo(200);
-		assertThat(reply.body().get("schema_version").asInt()).isEqualTo(10);
+		assertThat(reply.body().get("schema_version").asInt()).isEqualTo(11);
 		assertThat(accounts.signUp().client().get("/api/v1/projects/" + projectId + "/overview-dashboard").status())
 			.isEqualTo(404);
 	}

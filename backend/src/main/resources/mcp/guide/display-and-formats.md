@@ -8,10 +8,19 @@
 
 Formats: {{formats}}. Default `number`; `none` shows the raw value.
 
-- `percent` takes 0 to 100 and `percent_unit` takes 0 to 1.
-- `bytes` and `bits` use IEC units (KiB); the `_si` ones use SI units (kB).
-- `duration_ms` and `duration_s` read the value as milliseconds or seconds.
-- `datetime` reads epoch milliseconds, which is what `first_seen` and `last_seen` return.
+Pick the id for the unit the value is already in; the output scales to a readable unit (`megabytes` 1500 shows `1.5 GB`, `milliseconds` 90000 shows `1.5 min`). Ids by group:
+
+- Misc: `none`, `number`, `short` (1.2K, 3.4M), `scientific`.
+- Percent: `percent` takes 0 to 100, `percent_unit` takes 0 to 1.
+- Time: `nanoseconds`, `microseconds`, `milliseconds`, `seconds`, `minutes`, `hours`, `days` show one scaled unit; `duration_ms` and `duration_s` show `1h 2m 3s` style text; `datetime` reads epoch milliseconds, which is what `first_seen` and `last_seen` return.
+- Data (IEC, 1024): `bytes`, `kibibytes`, `mebibytes`, `gibibytes`, `tebibytes`, `pebibytes`, `bits`, `kibibits`, `mebibits`, `gibibits`, `tebibits`.
+- Data (SI, 1000): `bytes_si`, `kilobytes`, `megabytes`, `gigabytes`, `terabytes`, `petabytes`, `bits_si`, `kilobits`, `megabits`, `gigabits`, `terabits`.
+- Data rate (IEC): `bytes_per_second`, `kibibytes_per_second`, `mebibytes_per_second`, `gibibytes_per_second`, `bits_per_second_iec`, `kibibits_per_second`, `mebibits_per_second`, `gibibits_per_second`.
+- Data rate (SI): `bytes_per_second_si`, `kilobytes_per_second`, `megabytes_per_second`, `gigabytes_per_second`, `bits_per_second`, `kilobits_per_second`, `megabits_per_second`, `gigabits_per_second`.
+- Frequency: `hertz`, `kilohertz`, `megahertz`, `gigahertz`, `rpm`.
+- Throughput: `requests_per_second`, `requests_per_minute`, `operations_per_second`, `operations_per_minute`.
+- Temperature: `celsius`, `fahrenheit`, `kelvin`.
+- Currency: `currency_usd`, `currency_eur`, `currency_gbp`, `currency_jpy`, `currency_cad`, `currency_aud`, `currency_chf`, `currency_cny`, `currency_inr`.
 
 ## Thresholds
 

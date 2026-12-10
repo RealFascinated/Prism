@@ -6,7 +6,7 @@
 	"additionalProperties": false,
 	"required": ["schema_version", "time", "panels"],
 	"properties": {
-		"schema_version": { "const": 10, "description": "Version of this document format." },
+		"schema_version": { "const": 11, "description": "Version of this document format." },
 		"time": {
 			"type": "object",
 			"description": "Default time range. Each end is relative to now (`now`, `now-24h`; units m, h, d, w) or an RFC 3339 date and time.",
@@ -148,12 +148,18 @@
 		},
 		"valueFormat": {
 			"enum": [
-				"none", "number", "short", "percent", "percent_unit",
-				"bytes", "bytes_si", "bits", "bits_si", "bytes_per_second", "bits_per_second",
-				"duration_ms", "duration_s", "milliseconds", "seconds",
-				"currency_usd", "currency_eur", "currency_gbp", "scientific", "datetime"
+				"none", "number", "short", "scientific", "percent", "percent_unit", "nanoseconds", "microseconds", "milliseconds", "seconds",
+				"minutes", "hours", "days", "duration_ms", "duration_s", "datetime", "bytes", "kibibytes", "mebibytes", "gibibytes",
+				"tebibytes", "pebibytes", "bytes_si", "kilobytes", "megabytes", "gigabytes", "terabytes", "petabytes", "bits", "kibibits",
+				"mebibits", "gibibits", "tebibits", "bits_si", "kilobits", "megabits", "gigabits", "terabits", "bytes_per_second",
+				"kibibytes_per_second", "mebibytes_per_second", "gibibytes_per_second", "bytes_per_second_si", "kilobytes_per_second",
+				"megabytes_per_second", "gigabytes_per_second", "bits_per_second_iec", "kibibits_per_second", "mebibits_per_second",
+				"gibibits_per_second", "bits_per_second", "kilobits_per_second", "megabits_per_second", "gigabits_per_second", "hertz",
+				"kilohertz", "megahertz", "gigahertz", "rpm", "requests_per_second", "requests_per_minute", "operations_per_second",
+				"operations_per_minute", "celsius", "fahrenheit", "kelvin", "currency_usd", "currency_eur", "currency_gbp", "currency_jpy",
+				"currency_cad", "currency_aud", "currency_chf", "currency_cny", "currency_inr"
 			],
-			"description": "How a number is shown. `none` is the raw value; `percent` takes 0-100 and `percent_unit` 0-1; `bytes` and `bits` are IEC (KiB), the `_si` ones are SI (kB); `duration_ms` and `duration_s` read the value as milliseconds or seconds; `datetime` reads it as epoch milliseconds and shows a date and time."
+			"description": "How a number is shown. `none` is the raw value; `percent` takes 0-100 and `percent_unit` 0-1. Unit formats name the unit the value is in and scale the output to a readable one: `megabytes` 1500 shows `1.5 GB`, `milliseconds` 90000 shows `1.5 min`. `bytes` and `bits` are IEC (KiB), `bytes_si` and `bits_si` are SI (kB). `duration_ms` and `duration_s` show hh:mm:ss-style text; `datetime` reads epoch milliseconds."
 		},
 		"decimals": { "type": "integer", "minimum": 0, "maximum": 10, "description": "Digits after the decimal point. Left out, the format picks them." },
 		"thresholds": {

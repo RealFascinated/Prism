@@ -1,3 +1,4 @@
+import { useMemo } from "react"
 import {
 	type Control,
 	Controller,
@@ -8,14 +9,16 @@ import { useLocale } from "@/components/locale-provider"
 import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
-	Select,
-	SelectContent,
-	SelectGroup,
-	SelectItem,
-	SelectLabel,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select"
+	Combobox,
+	ComboboxCollection,
+	ComboboxContent,
+	ComboboxEmpty,
+	ComboboxGroup,
+	ComboboxInput,
+	ComboboxItem,
+	ComboboxLabel,
+	ComboboxList,
+} from "@/components/ui/combobox"
 import { formatGroups, formatLabels, formatValue } from "@/lib/formats"
 import {
 	defaultFormatChoice,
@@ -33,7 +36,10 @@ type FormatSelectProps = {
 	id?: string
 }
 
-/** The format list grouped like Grafana, plus a choice that leaves the format unset. */
+type FormatItem = { value: FormatChoice; label: string }
+type FormatItemGroup = { value: string; items: FormatItem[] }
+
+/** The searchable format list grouped like Grafana, plus a choice that leaves the format unset. */
 export function FormatSelect({
 	value,
 	onValueChange,
@@ -41,29 +47,56 @@ export function FormatSelect({
 	"aria-label": ariaLabel,
 	id,
 }: FormatSelectProps) {
+	const groups = useMemo<FormatItemGroup[]>(
+		() => [
+			{
+				value: "Default",
+				items: [{ value: defaultFormatChoice, label: defaultLabel }],
+			},
+			...formatGroups.map((group) => ({
+				value: group.label,
+				items: group.formats.map((format) => ({
+					value: format,
+					label: formatLabels[format],
+				})),
+			})),
+		],
+		[defaultLabel]
+	)
+	const selected =
+		groups
+			.flatMap((group) => group.items)
+			.find((item) => item.value === value) ?? null
 	return (
-		<Select value={value} onValueChange={(next) => next && onValueChange(next)}>
-			<SelectTrigger id={id} aria-label={ariaLabel} className="w-full">
-				<SelectValue>
-					{(chosen: FormatChoice) =>
-						chosen === defaultFormatChoice ? defaultLabel : formatLabels[chosen]
-					}
-				</SelectValue>
-			</SelectTrigger>
-			<SelectContent>
-				<SelectItem value={defaultFormatChoice}>{defaultLabel}</SelectItem>
-				{formatGroups.map((group) => (
-					<SelectGroup key={group.label}>
-						<SelectLabel>{group.label}</SelectLabel>
-						{group.formats.map((format) => (
-							<SelectItem key={format} value={format}>
-								{formatLabels[format]}
-							</SelectItem>
-						))}
-					</SelectGroup>
-				))}
-			</SelectContent>
-		</Select>
+		<Combobox
+			items={groups}
+			value={selected}
+			onValueChange={(next) => next && onValueChange(next.value)}
+		>
+			<ComboboxInput
+				id={id}
+				aria-label={ariaLabel}
+				placeholder="Search formats"
+				className="w-full"
+			/>
+			<ComboboxContent>
+				<ComboboxEmpty>No formats found.</ComboboxEmpty>
+				<ComboboxList>
+					{(group: FormatItemGroup) => (
+						<ComboboxGroup key={group.value} items={group.items}>
+							<ComboboxLabel>{group.value}</ComboboxLabel>
+							<ComboboxCollection>
+								{(item: FormatItem) => (
+									<ComboboxItem key={item.value} value={item}>
+										{item.label}
+									</ComboboxItem>
+								)}
+							</ComboboxCollection>
+						</ComboboxGroup>
+					)}
+				</ComboboxList>
+			</ComboboxContent>
+		</Combobox>
 	)
 }
 

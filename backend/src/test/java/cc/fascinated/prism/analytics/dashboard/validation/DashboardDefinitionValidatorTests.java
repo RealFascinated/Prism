@@ -10,6 +10,7 @@ import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
+import java.io.InputStream;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -18,6 +19,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -42,7 +44,7 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	private static String document(String variables, String... panels) {
-		return "{\"schema_version\":10,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
+		return "{\"schema_version\":11,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
 			+ (variables == null ? "" : ",\"variables\":" + variables) + ",\"panels\":[" + String.join(",", panels)
 			+ "]}";
 	}
@@ -77,7 +79,7 @@ class DashboardDefinitionValidatorTests {
 		ValidatedDefinition validated = validator.validate(PROJECT,
 			mapper.readTree(document(variables, panel("p1", grid(0, 0, 12, 8), query),
 				panel("p2", grid(12, 0, 12, 8), PURCHASES))));
-		assertThat(validated.schemaVersion()).isEqualTo(10);
+		assertThat(validated.schemaVersion()).isEqualTo(11);
 		assertThat(validated.definition().toString()).isEqualTo(validated.json());
 		assertThat(mapper.readTree(validated.json()).path("panels")).hasSize(2);
 	}
@@ -93,8 +95,8 @@ class DashboardDefinitionValidatorTests {
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES), panel("p2", "{\"x\":0}", PURCHASES)),
 			"panels[1]");
 		assertInvalid("{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[]}",
-			"schema_version: must be 10");
-		assertInvalid("{\"schema_version\":10,\"panels\":[]}", "time");
+			"schema_version: must be 11");
+		assertInvalid("{\"schema_version\":11,\"panels\":[]}", "time");
 		assertInvalid(document(null).replace("\"now-24h\"", "\"yesterday\""), "time.from");
 	}
 
@@ -233,11 +235,11 @@ class DashboardDefinitionValidatorTests {
 
 	@Test
 	void acceptsEveryValueFormatOnAPanel() throws Exception {
-		for (String format : new String[] { "none", "number", "short", "percent", "percent_unit", "bytes", "bytes_si", "bits",
-			"bits_si", "bytes_per_second", "bits_per_second", "duration_ms", "duration_s", "milliseconds", "seconds",
-			"currency_usd", "currency_eur", "currency_gbp", "scientific" }) {
-			validator.validate(PROJECT, mapper.readTree(document(TYPE_VARIABLE,
-				tablePanel(TABLE_QUERY, "{\"format\":\"" + format + "\",\"decimals\":10}"))));
+		try (InputStream stream = new ClassPathResource("dashboard/definition.schema.json").getInputStream()) {
+			for (JsonNode format : mapper.readTree(stream).at("/$defs/valueFormat/enum")) {
+				validator.validate(PROJECT, mapper.readTree(document(TYPE_VARIABLE,
+					tablePanel(TABLE_QUERY, "{\"format\":\"" + format.asString() + "\",\"decimals\":10}"))));
+			}
 		}
 	}
 

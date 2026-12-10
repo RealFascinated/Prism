@@ -151,9 +151,82 @@ describe("durations", () => {
 		expect(format(119.6, "duration_s")).toBe("2m")
 	})
 
-	test("milliseconds and seconds", () => {
-		expect(format(1234.5, "milliseconds")).toBe("1,234.5 ms")
+	test("time units scale to the best-fitting unit", () => {
+		expect(format(90_000, "milliseconds")).toBe("1.5 min")
+		expect(format(1234.5, "milliseconds")).toBe("1.23 s")
 		expect(format(3, "seconds", 1)).toBe("3.0 s")
+		expect(format(0.5, "seconds")).toBe("500 ms")
+		expect(format(1500, "nanoseconds")).toBe("1.5 µs")
+		expect(format(2500, "microseconds")).toBe("2.5 ms")
+		expect(format(90, "minutes")).toBe("1.5 h")
+		expect(format(36, "hours")).toBe("1.5 d")
+		expect(format(400, "days")).toBe("400 d")
+	})
+
+	test("time edge cases", () => {
+		expect(format(0, "milliseconds")).toBe("0 ms")
+		expect(format(0, "days")).toBe("0 d")
+		expect(format(-90_000, "milliseconds")).toBe("-1.5 min")
+		expect(format(59_999, "milliseconds")).toBe("1 min")
+		expect(format(0.4, "nanoseconds")).toBe("0.4 ns")
+		expect(format(-0.001, "nanoseconds", 0)).toBe("0 ns")
+		expect(format(1e12, "days")).toBe("1,000,000,000,000 d")
+	})
+})
+
+describe("data units by input unit", () => {
+	test("each id reads its own unit and scales both ways", () => {
+		expect(format(1500, "megabytes")).toBe("1.5 GB")
+		expect(format(0.5, "megabytes")).toBe("500 kB")
+		expect(format(1536, "mebibytes")).toBe("1.5 GiB")
+		expect(format(1, "kibibytes")).toBe("1 KiB")
+		expect(format(0.5, "kibibytes")).toBe("512 B")
+		expect(format(2, "petabytes")).toBe("2 PB")
+		expect(format(1000, "kilobits")).toBe("1 Mb")
+		expect(format(1024, "kibibits")).toBe("1 Mib")
+		expect(format(1, "tebibytes")).toBe("1 TiB")
+	})
+
+	test("edge cases", () => {
+		expect(format(0, "megabytes")).toBe("0 MB")
+		expect(format(-1500, "megabytes")).toBe("-1.5 GB")
+		expect(format(1023.999, "bytes")).toBe("1 KiB")
+		expect(format(1023.99, "bytes")).toBe("1,023.99 B")
+		expect(format(1023.99, "bytes", 0)).toBe("1 KiB")
+		expect(format(999.999, "bytes_si")).toBe("1 kB")
+		expect(format(1e30, "bytes")).toContain("PiB")
+		expect(format(-0.001, "megabytes", 0)).toBe("-1 kB")
+	})
+
+	test("rates", () => {
+		expect(format(1500, "megabytes_per_second")).toBe("1.5 GB/s")
+		expect(format(1, "mebibytes_per_second")).toBe("1 MiB/s")
+		expect(format(1000, "bytes_per_second_si")).toBe("1 kB/s")
+		expect(format(100, "megabits_per_second")).toBe("100 Mb/s")
+		expect(format(1024, "bits_per_second_iec")).toBe("1 Kib/s")
+		expect(format(1, "gigabits_per_second")).toBe("1 Gb/s")
+	})
+})
+
+describe("frequency, throughput and temperature", () => {
+	test("hertz scales", () => {
+		expect(format(2500, "hertz")).toBe("2.5 kHz")
+		expect(format(3.2, "gigahertz")).toBe("3.2 GHz")
+		expect(format(1500, "megahertz")).toBe("1.5 GHz")
+		expect(format(0, "hertz")).toBe("0 Hz")
+	})
+
+	test("plain suffixes", () => {
+		expect(format(1200, "rpm")).toBe("1,200 rpm")
+		expect(format(12.5, "requests_per_second")).toBe("12.5 req/s")
+		expect(format(3, "operations_per_minute", 1)).toBe("3.0 ops/min")
+		expect(format(-0.001, "requests_per_second")).toBe("0 req/s")
+	})
+
+	test("temperature", () => {
+		expect(format(21.456, "celsius")).toBe("21.46 °C")
+		expect(format(-40, "fahrenheit")).toBe("-40 °F")
+		expect(format(0, "kelvin")).toBe("0 K")
 	})
 })
 
@@ -165,6 +238,9 @@ describe("currency", () => {
 			"1.234,50\u00a0€"
 		)
 		expect(format(1234.567, "currency_usd", 0)).toBe("$1,235")
+		expect(format(1234.5, "currency_jpy")).toBe("¥1,235")
+		expect(format(-5, "currency_cad")).toBe("-CA$5.00")
+		expect(format(0, "currency_inr")).toBe("₹0.00")
 	})
 })
 
@@ -181,8 +257,18 @@ describe("datetime", () => {
 		expect(format(Date.UTC(2026, 0, 5, 13, 4, 9), "datetime")).toContain(
 			"Jan 5, 2026"
 		)
-		expect(format(Date.UTC(2026, 0, 5, 13, 4, 9), "datetime")).toEndWith(
-			"UTC"
-		)
+		expect(format(Date.UTC(2026, 0, 5, 13, 4, 9), "datetime")).toEndWith("UTC")
+	})
+})
+
+describe("backend schema", () => {
+	test("the schema enum lists exactly the frontend format ids", async () => {
+		const schema = await Bun.file(
+			new URL(
+				"../../../backend/src/main/resources/dashboard/definition.schema.json",
+				import.meta.url
+			)
+		).json()
+		expect(schema.$defs.valueFormat.enum).toEqual([...formatIds])
 	})
 })
