@@ -165,7 +165,7 @@ function buildOption(
 			axisPointer: {
 				type: type === "bar" ? "shadow" : "line",
 				lineStyle: { color: rgba(border, 0.9), width: 1 },
-				shadowStyle: { color: rgba(border, 0.35) },
+				shadowStyle: { color: rgba(border, 0.15) },
 			},
 			formatter: (params: TooltipParam | TooltipParam[]) => {
 				if (!isTooltipAllowed() || isTooltipSuppressed()) {
@@ -328,7 +328,12 @@ function buildOption(
 						}
 					: undefined,
 				barWidth: type === "bar" ? barWidth : undefined,
-				emphasis: { focus: "series" },
+				emphasis: { focus: "none" },
+				blur: {
+					itemStyle: { opacity: 1 },
+					lineStyle: { opacity: 1 },
+					areaStyle: { opacity: 1 },
+				},
 				data:
 					type === "bar"
 						? range.positions.map((position, bucket) => [
