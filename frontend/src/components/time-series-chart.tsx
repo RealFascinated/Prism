@@ -6,17 +6,24 @@ import {
 	buildLegendOption,
 	chartGridInset,
 	legendHeight,
+	legendRightWidth,
 	escapeHtml,
 	readToken,
 	rgba,
 	seriesPalette,
 } from "@/lib/chart-theme"
+import type { LegendPosition } from "@/lib/dashboards"
 import type { ValueFormat } from "@/lib/display"
 import { formatTooltipTime } from "@/lib/format"
 import { formatValue } from "@/lib/formats"
 import { barWidthPixels } from "@/lib/bar-width"
 import { isWithinSnapReach, populatedPoints } from "@/lib/time-series-points"
 import { chartRange } from "@/lib/time-series-range"
+import {
+	capTooltipRows,
+	placeTooltip,
+	tooltipRowLimit,
+} from "@/lib/tooltip-layout"
 
 /** One line or bar series; `values` lines up with the chart's `timestamps`. */
 export type TimeSeries = {
@@ -39,6 +46,8 @@ type TimeSeriesChartProps = {
 	crosshairGroup?: string
 	/** Fixed ends of the value axis; an end left out fits the data (bars always reach 0). */
 	yAxis?: { min?: number; max?: number }
+	/** Where the legend sits; it is dropped for a single series and when the panel is too short. */
+	legend: LegendPosition
 	/** Format of axis labels and tooltip values; without one the axis is abbreviated (1.2K) and tooltips show plain numbers. */
 	format?: ValueFormat
 	locale: string
@@ -64,7 +73,7 @@ function buildOption(
 		format,
 		locale,
 	}: TimeSeriesChartProps,
-	showLegend: boolean,
+	legendPlacement: "top" | "bottom" | "right" | undefined,
 	showXLabels: boolean,
 	isTooltipAllowed: () => boolean,
 	chart: ECharts,
@@ -102,15 +111,36 @@ function buildOption(
 		animation: false,
 		grid: {
 			left: chartGridInset,
-			right: chartGridInset,
-			top: showLegend ? legendHeight : chartGridInset,
-			bottom: chartGridInset,
+			right:
+				legendPlacement === "right"
+					? legendRightWidth + chartGridInset
+					: chartGridInset,
+			top: legendPlacement === "top" ? legendHeight : chartGridInset,
+			bottom:
+				legendPlacement === "bottom"
+					? legendHeight + chartGridInset
+					: chartGridInset,
 			outerBoundsMode: "same",
 			outerBoundsContain: "axisLabel",
 		},
 		tooltip: {
 			trigger: "axis",
-			confine: true,
+			appendTo: () => document.body,
+			position: (
+				point: [number, number],
+				_params: unknown,
+				_element: unknown,
+				_rect: unknown,
+				size: { contentSize: [number, number] }
+			) => {
+				const bounds = chart.getDom().getBoundingClientRect()
+				const placed = placeTooltip(
+					{ x: bounds.left + point[0], y: bounds.top + point[1] },
+					{ width: size.contentSize[0], height: size.contentSize[1] },
+					{ width: window.innerWidth, height: window.innerHeight }
+				)
+				return [placed.x - bounds.left, placed.y - bounds.top]
+			},
 			padding: 0,
 			backgroundColor: "transparent",
 			borderWidth: 0,
@@ -160,17 +190,26 @@ function buildOption(
 				const rowHtml = (dot: string, name: string, value: string) =>
 					`<div style="display:flex;align-items:center;gap:8px;padding:2px 0">` +
 					dot +
-					`<span style="color:${muted};white-space:nowrap">${escapeHtml(name)}</span>` +
+					`<span style="color:${muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(420px,60vw)">${escapeHtml(name)}</span>` +
 					`<span style="margin-left:auto;padding-left:12px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums">${value}</span></div>`
-				const body = rows
-					.map((row) =>
-						rowHtml(
-							`<span style="width:8px;height:8px;flex-shrink:0;border-radius:50%;background:${rgba(row.color)}"></span>`,
-							row.seriesName,
-							formatTooltip(row.value)
+				const { shown, hidden } = capTooltipRows(
+					rows,
+					tooltipRowLimit(window.innerHeight)
+				)
+				const moreHtml =
+					hidden > 0
+						? `<div style="padding:2px 0;color:${muted}">+${hidden} more</div>`
+						: ""
+				const body =
+					shown
+						.map((row) =>
+							rowHtml(
+								`<span style="width:8px;height:8px;flex-shrink:0;border-radius:50%;background:${rgba(row.color)}"></span>`,
+								row.seriesName,
+								formatTooltip(row.value)
+							)
 						)
-					)
-					.join("")
+						.join("") + moreHtml
 				const totalHtml =
 					rows.length > 1
 						? `<div style="margin-top:4px;padding-top:4px;border-top:1px solid ${rgba(border)}">` +
@@ -190,7 +229,7 @@ function buildOption(
 				)
 			},
 		},
-		legend: buildLegendOption(showLegend),
+		legend: buildLegendOption(legendPlacement !== undefined, legendPlacement),
 		useUTC: true,
 		xAxis: {
 			type: "time",
@@ -305,7 +344,12 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 	const [ready, setReady] = useState(false)
 	const [themeVersion, setThemeVersion] = useState(0)
 	const [height, setHeight] = useState(Number.POSITIVE_INFINITY)
-	const showLegend = props.series.length > 1 && height >= legendMinHeight
+	const legendPlacement =
+		props.series.length > 1 &&
+		props.legend !== "hidden" &&
+		(props.legend === "right" || height >= legendMinHeight)
+			? props.legend
+			: undefined
 	const showXLabels = height >= axisLabelsMinHeight
 
 	useEffect(() => {
@@ -412,7 +456,7 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 		chartRef.current.setOption(
 			buildOption(
 				props,
-				showLegend,
+				legendPlacement,
 				showXLabels,
 				() => !crosshairGroup || hoveredRef.current,
 				chartRef.current,
@@ -432,7 +476,7 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 		props.format?.decimals,
 		props.locale,
 		crosshairGroup,
-		showLegend,
+		legendPlacement,
 		showXLabels,
 	])
 

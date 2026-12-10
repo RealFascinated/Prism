@@ -27,6 +27,7 @@ import { ApiError, errorMessage } from "@/lib/api-error"
 import { useLocale } from "@/components/locale-provider"
 import {
 	type DataPanel as PanelDefinition,
+	defaultLegend,
 	defaultStatReduction,
 } from "@/lib/dashboards"
 import {
@@ -316,7 +317,7 @@ function PanelBody({
 						className="h-auto flex-1"
 						slices={slices}
 						donut={display?.donut ?? true}
-						legend={display?.legend ?? "bottom"}
+						legend={display?.legend ?? defaultLegend("pie")}
 						showValues={display?.show_values}
 						format={chartFormat}
 						locale={locale}
@@ -376,6 +377,7 @@ function PanelBody({
 					type={panel.type === "bar" ? "bar" : "line"}
 					crosshairGroup={crosshairGroup}
 					yAxis={display?.y_axis}
+					legend={display?.legend ?? defaultLegend(panel.type)}
 					format={chartFormat}
 					locale={locale}
 					timestamps={timestamps}

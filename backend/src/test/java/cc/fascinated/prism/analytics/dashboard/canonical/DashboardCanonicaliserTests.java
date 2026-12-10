@@ -14,7 +14,7 @@ class DashboardCanonicaliserTests {
 	private final JsonMapper mapper = JsonMapper.builder().build();
 
 	private ObjectNode filled(String panels) {
-		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":13,\"time\":{\"from\":\"now-1h\","
+		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":14,\"time\":{\"from\":\"now-1h\","
 			+ "\"to\":\"now\"},\"panels\":[" + panels + "]}");
 		DashboardCanonicaliser.fill(document);
 		return document;
@@ -77,8 +77,20 @@ class DashboardCanonicaliserTests {
 		assertThat(stat.path("display").path("format")).isEqualTo(schemaDefault("$defs", "display", "properties", "format"));
 		assertThat(stat.path("display").path("reduce")).isEqualTo(schemaDefault("$defs", "display", "properties", "reduce"));
 		assertThat(pie.path("display").path("donut")).isEqualTo(schemaDefault("$defs", "display", "properties", "donut"));
-		assertThat(pie.path("display").path("legend")).isEqualTo(schemaDefault("$defs", "display", "properties", "legend"));
+		assertThat(pie.path("display").path("legend").asString()).isEqualTo("bottom");
 		assertThat(pie.path("display").path("max_slices"))
 			.isEqualTo(schemaDefault("$defs", "display", "properties", "max_slices"));
+	}
+
+	@Test
+	void timeSeriesAndBarPanelsGetATopLegendWhileStatsAndTablesGetNone() {
+		ObjectNode document = filled("{\"id\":\"t\",\"type\":\"timeseries\",\"query\":{}},{\"id\":\"b\",\"type\":\"bar\",\"query\":{}},"
+			+ "{\"id\":\"s\",\"type\":\"stat\",\"query\":{}},{\"id\":\"h\",\"type\":\"timeseries\",\"query\":{},"
+			+ "\"display\":{\"legend\":\"hidden\"}}");
+
+		assertThat(document.path("panels").get(0).path("display").path("legend").asString()).isEqualTo("top");
+		assertThat(document.path("panels").get(1).path("display").path("legend").asString()).isEqualTo("top");
+		assertThat(document.path("panels").get(2).path("display").has("legend")).isFalse();
+		assertThat(document.path("panels").get(3).path("display").path("legend").asString()).isEqualTo("hidden");
 	}
 }

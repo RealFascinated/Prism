@@ -10,7 +10,9 @@ import {
 	minMaxSlices,
 	type PanelDisplay,
 	panelTypes,
-	pieLegends,
+	defaultLegend,
+	hasLegend,
+	legendPositions,
 	pieValueLabels,
 	type StatReduction,
 	statReductions,
@@ -359,7 +361,8 @@ export const valueFormatLabels: Record<(typeof valueFormats)[number], string> =
 		humanize: "Readable text",
 	}
 
-export const pieLegendLabels: Record<(typeof pieLegends)[number], string> = {
+export const legendLabels: Record<(typeof legendPositions)[number], string> = {
+	top: "Above",
 	bottom: "Below",
 	right: "Right",
 	hidden: "Hidden",
@@ -429,7 +432,7 @@ export const panelFormSchema = z
 		yMax: z.string().trim(),
 		valueFormat: z.enum(valueFormats),
 		donut: z.boolean(),
-		legend: z.enum(pieLegends),
+		legend: z.enum(legendPositions),
 		showValues: z.enum(sliceLabelChoices),
 		maxSlices: z.string().trim(),
 		seriesName: z.string().trim().max(100, "Use at most 100 characters."),
@@ -1017,7 +1020,7 @@ export function panelToForm(panel: DataPanel): PanelFormValues {
 		yMax: display?.y_axis?.max === undefined ? "" : String(display.y_axis.max),
 		valueFormat: display?.value_format ?? "none",
 		donut: display?.donut ?? true,
-		legend: display?.legend ?? "bottom",
+		legend: display?.legend ?? defaultLegend(panel.type),
 		showValues: display?.show_values ?? noSliceLabels,
 		maxSlices:
 			display?.max_slices === undefined ? "" : String(display.max_slices),
@@ -1111,7 +1114,10 @@ function displayOf(
 			: undefined,
 		value_format: values.valueFormat,
 		donut: values.type === "pie" ? values.donut : undefined,
-		legend: values.type === "pie" ? values.legend : undefined,
+		legend:
+			hasLegend(values.type) && values.legend !== defaultLegend(values.type)
+				? values.legend
+				: undefined,
 		show_values:
 			values.type === "pie" && values.showValues !== noSliceLabels
 				? values.showValues

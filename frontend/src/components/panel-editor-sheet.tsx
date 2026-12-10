@@ -10,6 +10,7 @@ import { DisplayFields } from "@/components/display-fields"
 import { ThresholdFields } from "@/components/threshold-fields"
 import { FilterFields } from "@/components/filter-fields"
 import { OptionSelect } from "@/components/option-select"
+import { LegendField } from "@/components/legend-field"
 import { PieFields } from "@/components/pie-fields"
 import { PanelTypePicker } from "@/components/panel-type-picker"
 import {
@@ -39,6 +40,7 @@ import {
 } from "@/components/ui/sheet"
 import {
 	defaultStatReduction,
+	hasLegend,
 	type DataPanel as PanelDefinition,
 	type StatReduction,
 } from "@/lib/dashboards"
@@ -637,6 +639,9 @@ function PanelEditorForm({
 					)}
 					{values.type && isChart(values.type) && (
 						<AxisFields control={form.control} errors={errors} />
+					)}
+					{values.type && hasLegend(values.type) && (
+						<LegendField control={form.control} />
 					)}
 					{isPie && <PieFields control={form.control} errors={errors} />}
 					{values.type !== "stat" && (

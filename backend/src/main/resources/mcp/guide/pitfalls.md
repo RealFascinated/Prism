@@ -14,7 +14,7 @@ Most rejected or empty panels come from one of these.
 10. **Variables.** A filter value must be exactly `${name}`, and `name` must exist in `variables`. `${name}` inside longer text is not substituted.
 11. **Time syntax.** `now`, `now-24h`, `now-7d` (units m, h, d, w) or an RFC 3339 time. Not `-24h`, `24h` or `yesterday`.
 12. **Too many groups or buckets.** At most {{max_group_by}} `group_by` fields, {{max_groups}} series or rows, {{max_filters}} filters and {{max_buckets}} buckets. Use `interval: "auto"` unless you need a fixed width; add `min_interval` to stop `auto` picking buckets narrower than you want. A fixed `interval` narrower than `min_interval` is rejected.
-13. **Display options on the wrong panel.** `reduce` is for stat, `y_axis` for timeseries and bar, `donut`, `legend`, `show_values` and `max_slices` for pie. `display.columns` keys must be metric keys or `group_by` fields of the query.
+13. **Display options on the wrong panel.** `reduce` is for stat, `y_axis` for timeseries and bar, `legend` for timeseries, bar and pie, `donut`, `show_values` and `max_slices` for pie. `display.columns` keys must be metric keys or `group_by` fields of the query.
 14. **Summing a rate.** A stat over a `rate` series cannot use `reduce: "sum"`; use `avg`, `last`, `min` or `max`, or the `metrics` form for one rate over the whole range. A `rate` always needs `per`.
 15. **Wrong version.** `schema_version` must be {{schema_version}}.
 15. **Duplicate ids.** Panel ids and variable names must be unique.

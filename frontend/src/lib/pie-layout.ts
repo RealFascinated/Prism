@@ -1,8 +1,9 @@
-import type { PieLegend, PieValueLabel } from "./dashboards"
+import { legendRightWidth } from "./chart-theme"
+import type { LegendPosition, PieValueLabel } from "./dashboards"
 
-export type PieLegendPlacement = "none" | "top" | "right"
+export type PieLegendPlacement = "none" | "top" | "bottom" | "right"
 
-/** Below this container height a bottom legend moves to the right so the ring is not squashed. */
+/** Below this container height a top or bottom legend moves to the right so the ring is not squashed. */
 export const pieLegendMinHeight = 160
 
 /**
@@ -11,13 +12,32 @@ export const pieLegendMinHeight = 160
  * where it scrolls.
  */
 export function pieLegendPlacement(
-	legend: PieLegend,
+	legend: LegendPosition,
 	height: number
 ): PieLegendPlacement {
 	if (legend === "hidden") {
 		return "none"
 	}
-	return legend === "right" || height < pieLegendMinHeight ? "right" : "top"
+	return legend === "right" || height < pieLegendMinHeight ? "right" : legend
+}
+
+/**
+ * Centre of the ring as `[x, y]` ECharts positions. A right legend reserves
+ * `legendRightWidth` px, so the ring is centred in what is left; a top or
+ * bottom legend shifts it away from the legend. An unknown (infinite) width
+ * centres the ring until the container has been measured.
+ */
+export function pieCenter(
+	placement: PieLegendPlacement,
+	width: number
+): [string | number, string] {
+	if (placement === "right" && Number.isFinite(width)) {
+		return [Math.max(0, (width - legendRightWidth) / 2), "50%"]
+	}
+	return [
+		"50%",
+		placement === "top" ? "56%" : placement === "bottom" ? "44%" : "50%",
+	]
 }
 
 /**

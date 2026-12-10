@@ -10,18 +10,14 @@ import {
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { defaultMaxSlices } from "@/lib/dashboards"
-import {
-	type PanelFormValues,
-	pieLegendLabels,
-	sliceLabelLabels,
-} from "@/lib/panel-form"
+import { type PanelFormValues, sliceLabelLabels } from "@/lib/panel-form"
 
 type PieFieldsProps = {
 	control: Control<PanelFormValues>
 	errors: FieldErrors<PanelFormValues>
 }
 
-/** Pie options: ring or full circle, legend, slice labels and how many slices show before "Other". */
+/** Pie options: ring or full circle, slice labels and how many slices show before "Other". */
 export function PieFields({ control, errors }: PieFieldsProps) {
 	return (
 		<>
@@ -38,22 +34,6 @@ export function PieFields({ control, errors }: PieFieldsProps) {
 					)}
 				/>
 				<FieldLabel htmlFor="panel-donut">Donut</FieldLabel>
-			</Field>
-			<Field>
-				<FieldLabel htmlFor="panel-legend">Legend</FieldLabel>
-				<Controller
-					control={control}
-					name="legend"
-					render={({ field }) => (
-						<OptionSelect
-							id="panel-legend"
-							value={field.value}
-							onValueChange={field.onChange}
-							options={pieLegendLabels}
-							className="w-full"
-						/>
-					)}
-				/>
 			</Field>
 			<Field>
 				<FieldLabel htmlFor="panel-show-values">Slice labels</FieldLabel>

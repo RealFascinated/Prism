@@ -33,8 +33,18 @@ export type StatReduction = (typeof statReductions)[number]
 
 export const defaultStatReduction: StatReduction = "last"
 
-export const pieLegends = ["bottom", "right", "hidden"] as const
-export type PieLegend = (typeof pieLegends)[number]
+export const legendPositions = ["top", "bottom", "right", "hidden"] as const
+export type LegendPosition = (typeof legendPositions)[number]
+
+/** Panel types that draw a legend. */
+export function hasLegend(type: string) {
+	return type === "timeseries" || type === "bar" || type === "pie"
+}
+
+/** Where a legend sits when the panel does not say: charts keep it above the plot, pies below. */
+export function defaultLegend(type: string): LegendPosition {
+	return type === "pie" ? "bottom" : "top"
+}
 
 export const pieValueLabels = ["value", "percent", "both"] as const
 export type PieValueLabel = (typeof pieValueLabels)[number]
@@ -45,7 +55,7 @@ export const maxMaxSlices = 20
 
 export type PanelDisplay = {
 	donut?: boolean
-	legend?: PieLegend
+	legend?: LegendPosition
 	show_values?: PieValueLabel
 	max_slices?: number
 	reduce?: StatReduction
@@ -92,7 +102,7 @@ export type DashboardVariable = {
 }
 
 /** The only `schema_version` the API accepts; keep in step with the backend `DashboardMigrator.CURRENT_VERSION`. */
-export const DASHBOARD_SCHEMA_VERSION = 13
+export const DASHBOARD_SCHEMA_VERSION = 14
 
 /** Mirrors the dashboard JSON schema served by the API. */
 export type DashboardDefinition = {

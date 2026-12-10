@@ -9,12 +9,13 @@ import {
 	rgba,
 	seriesPalette,
 } from "@/lib/chart-theme"
-import type { PieLegend, PieValueLabel } from "@/lib/dashboards"
+import type { LegendPosition, PieValueLabel } from "@/lib/dashboards"
 import type { ValueFormat } from "@/lib/display"
 import { formatValue } from "@/lib/formats"
 import type { PieSlice } from "@/lib/pie-data"
 import {
 	type PieLegendPlacement,
+	pieCenter,
 	pieLegendPlacement,
 	pieSliceLabel,
 } from "@/lib/pie-layout"
@@ -22,7 +23,7 @@ import {
 type PieChartProps = {
 	slices: PieSlice[]
 	donut: boolean
-	legend: PieLegend
+	legend: LegendPosition
 	showValues: PieValueLabel | undefined
 	format?: ValueFormat
 	locale: string
@@ -38,7 +39,8 @@ type PieParam = {
 
 function buildOption(
 	{ slices, donut, showValues, format, locale }: PieChartProps,
-	placement: PieLegendPlacement
+	placement: PieLegendPlacement,
+	width: number
 ): EChartsCoreOption {
 	const foreground = rgba(readToken("--foreground"))
 	const muted = rgba(readToken("--muted-foreground"))
@@ -50,7 +52,10 @@ function buildOption(
 	const formatPercent = (percent: number) => `${percent.toFixed(1)}%`
 	const showLegend = placement !== "none"
 	const legendOnRight = placement === "right"
-	const legendOption = buildLegendOption(showLegend)
+	const legendOption = buildLegendOption(
+		showLegend,
+		placement === "none" ? "top" : placement
+	)
 
 	return {
 		color: palette,
@@ -75,23 +80,13 @@ function buildOption(
 				`</div>`,
 		},
 		legend: legendOnRight
-			? {
-					...legendOption,
-					orient: "vertical",
-					left: "auto",
-					right: 0,
-					bottom: "auto",
-					top: "middle",
-				}
+			? { ...legendOption, bottom: "auto", top: "middle" }
 			: legendOption,
 		series: [
 			{
 				type: "pie",
 				radius: donut ? ["52%", "78%"] : ["0%", "78%"],
-				center: [
-					legendOnRight ? "38%" : "50%",
-					showLegend && !legendOnRight ? "56%" : "50%",
-				],
+				center: pieCenter(placement, width),
 				minAngle: 3,
 				itemStyle: { borderColor: card, borderWidth: 2, borderRadius: 4 },
 				label: {
@@ -123,6 +118,7 @@ export function PieChart(props: PieChartProps) {
 	const [ready, setReady] = useState(false)
 	const [themeVersion, setThemeVersion] = useState(0)
 	const [height, setHeight] = useState(Number.POSITIVE_INFINITY)
+	const [width, setWidth] = useState(Number.POSITIVE_INFINITY)
 	const placement = pieLegendPlacement(legend, height)
 
 	useEffect(() => {
@@ -154,6 +150,7 @@ export function PieChart(props: PieChartProps) {
 			resizeObserver = new ResizeObserver(() => {
 				chartRef.current?.resize()
 				setHeight(container.clientHeight)
+				setWidth(container.clientWidth)
 			})
 			resizeObserver.observe(container)
 			setReady(true)
@@ -181,7 +178,7 @@ export function PieChart(props: PieChartProps) {
 		if (!ready || !chartRef.current) {
 			return
 		}
-		chartRef.current.setOption(buildOption(props, placement), {
+		chartRef.current.setOption(buildOption(props, placement, width), {
 			notMerge: true,
 		})
 	}, [
@@ -195,6 +192,7 @@ export function PieChart(props: PieChartProps) {
 		props.format?.decimals,
 		props.locale,
 		placement,
+		width,
 	])
 
 	return (

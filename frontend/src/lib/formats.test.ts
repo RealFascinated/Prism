@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
 	type FormatId,
+	autoDecimals,
 	formatGroups,
 	formatIds,
 	formatLabels,
@@ -24,6 +25,45 @@ describe("format list", () => {
 	})
 })
 
+describe("automatic decimals", () => {
+	test("float noise never shows", () => {
+		expect(format(18 + 13 / 30, "number")).toBe("18.43")
+		expect(format(1 / 60, "number")).toBe("0.0167")
+		expect(format(0.1 + 0.2, "number")).toBe("0.3")
+		expect(format(2 / 3, "number")).toBe("0.667")
+	})
+
+	test("fewer decimals as values grow", () => {
+		expect(autoDecimals(0.5)).toBe(3)
+		expect(autoDecimals(5.55555)).toBe(2)
+		expect(autoDecimals(123.456)).toBe(1)
+		expect(autoDecimals(12345.678)).toBe(0)
+		expect(autoDecimals(-12345.678)).toBe(0)
+	})
+
+	test("tiny values keep their significant digits, capped", () => {
+		expect(autoDecimals(0.000123)).toBe(6)
+		expect(autoDecimals(1e-30)).toBe(10)
+		expect(autoDecimals(0)).toBe(0)
+	})
+
+	test("every format rounds", () => {
+		expect(format(18 + 13 / 30, "percent")).toBe("18.43%")
+		expect(format((18 + 13 / 30) / 100, "percent_unit")).toBe("18.43%")
+		expect(format(1.2345678, "currency_usd")).toBe("$1.23")
+		expect(format(1234.5678, "bytes")).toBe("1.21 KiB")
+		expect(format(2.3333333333, "seconds")).toBe("2.33 s")
+		expect(format(1 / 60, "duration_s")).toBe("16.67 ms")
+		expect(format(1.5555555, "requests_per_second")).toBe("1.56 req/s")
+		expect(format(1 / 60, "short")).toBe("0.0167")
+	})
+
+	test("explicit decimals still win", () => {
+		expect(format(18 + 13 / 30, "number", 3)).toBe("18.433")
+		expect(format(1 / 60, "number", 0)).toBe("0")
+	})
+})
+
 describe("edge values", () => {
 	test("non-finite values show a dash in every format", () => {
 		for (const id of formatIds) {
@@ -41,23 +81,25 @@ describe("edge values", () => {
 		expect(format(0, "currency_usd")).toBe("$0.00")
 	})
 
-	test("negative values keep the sign, tiny negatives lose it", () => {
-		expect(format(-1234.5, "number")).toBe("-1,234.5")
+	test("negative values keep the sign, values that round to zero lose it", () => {
+		expect(format(-1234.5, "number")).toBe("-1,235")
 		expect(format(-1500, "short")).toBe("-1.5K")
 		expect(format(-2048, "bytes")).toBe("-2 KiB")
-		expect(format(-0.001, "number")).toBe("0")
+		expect(format(-0.001, "number")).toBe("-0.001")
 		expect(format(-0.001, "number", 1)).toBe("0.0")
 	})
 })
 
 describe("none and number", () => {
-	test("none is raw", () => {
-		expect(format(1234.5678, "none")).toBe("1234.5678")
+	test("none has no separators", () => {
+		expect(format(1234.5678, "none")).toBe("1235")
+		expect(format(18 + 13 / 30, "none")).toBe("18.43")
 		expect(format(1234.5678, "none", 1)).toBe("1234.6")
 	})
 
 	test("number groups by locale", () => {
-		expect(format(1234567.891, "number")).toBe("1,234,567.89")
+		expect(format(1234567.891, "number")).toBe("1,234,568")
+		expect(format(1234567.891, "number", 2)).toBe("1,234,567.89")
 		expect(format(1234567.891, "number", 0)).toBe("1,234,568")
 		expect(format(5, "number", 2)).toBe("5.00")
 		expect(format(1234567.5, "number", 1, "de-DE")).toBe("1.234.567,5")
@@ -191,7 +233,8 @@ describe("data units by input unit", () => {
 		expect(format(0, "megabytes")).toBe("0 MB")
 		expect(format(-1500, "megabytes")).toBe("-1.5 GB")
 		expect(format(1023.999, "bytes")).toBe("1 KiB")
-		expect(format(1023.99, "bytes")).toBe("1,023.99 B")
+		expect(format(1023.99, "bytes")).toBe("1 KiB")
+		expect(format(1000.4, "bytes")).toBe("1,000 B")
 		expect(format(1023.99, "bytes", 0)).toBe("1 KiB")
 		expect(format(999.999, "bytes_si")).toBe("1 kB")
 		expect(format(1e30, "bytes")).toContain("PiB")
@@ -220,7 +263,7 @@ describe("frequency, throughput and temperature", () => {
 		expect(format(1200, "rpm")).toBe("1,200 rpm")
 		expect(format(12.5, "requests_per_second")).toBe("12.5 req/s")
 		expect(format(3, "operations_per_minute", 1)).toBe("3.0 ops/min")
-		expect(format(-0.001, "requests_per_second")).toBe("0 req/s")
+		expect(format(-0.001, "requests_per_second")).toBe("-0.001 req/s")
 	})
 
 	test("temperature", () => {

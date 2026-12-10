@@ -350,34 +350,51 @@ function cachedNumberFormat(locale: string, options: Intl.NumberFormatOptions) {
 	return format
 }
 
-/** Fixed digits when `decimals` is set, otherwise up to `autoDigits` with trailing zeros dropped. */
-function digitOptions(
-	decimals: number | undefined,
-	autoDigits: number
-): Intl.NumberFormatOptions {
-	return decimals === undefined
-		? { minimumFractionDigits: 0, maximumFractionDigits: autoDigits }
-		: { minimumFractionDigits: decimals, maximumFractionDigits: decimals }
+/**
+ * Digits after the point for a value shown without explicit `decimals`:
+ * three significant digits below 1 (0.0167), two decimals up to 100, one up to
+ * 1000 and none beyond, so float noise like 18.433333333333334 never shows.
+ */
+export function autoDecimals(value: number): number {
+	const magnitude = Math.abs(value)
+	if (magnitude === 0 || !Number.isFinite(magnitude)) {
+		return 0
+	}
+	if (magnitude >= 1000) {
+		return 0
+	}
+	if (magnitude >= 100) {
+		return 1
+	}
+	if (magnitude >= 1) {
+		return 2
+	}
+	return Math.min(maxDecimals, Math.floor(-Math.log10(magnitude)) + 3)
 }
 
+/** Fixed digits, or up to `digits` with trailing zeros dropped when `trim` is set. */
+function digitOptions(digits: number, trim: boolean): Intl.NumberFormatOptions {
+	return {
+		minimumFractionDigits: trim ? 0 : digits,
+		maximumFractionDigits: digits,
+	}
+}
+
+/** Fixed digits when `decimals` is set, otherwise the automatic amount with trailing zeros dropped. */
 function plainNumber(
 	value: number,
 	locale: string,
 	decimals: number | undefined,
-	autoDigits = 2
+	extra: Intl.NumberFormatOptions = {}
 ) {
-	return cachedNumberFormat(locale, digitOptions(decimals, autoDigits)).format(
-		value
-	)
+	return cachedNumberFormat(locale, {
+		...digitOptions(decimals ?? autoDecimals(value), decimals === undefined),
+		...extra,
+	}).format(value)
 }
 
 /** Rounds like the displayed text does, so a value that rounds to zero loses its minus sign. */
-function signOf(
-	value: number,
-	decimals: number | undefined,
-	autoDigits: number
-) {
-	const digits = decimals ?? autoDigits
+function signOf(value: number, digits: number) {
 	return value < 0 && Math.abs(value) >= 0.5 * 10 ** -digits ? "-" : ""
 }
 
@@ -388,7 +405,6 @@ function formatScaled(
 	decimals: number | undefined
 ) {
 	const ladder: UnitLadder = ladders[ladderId]
-	const autoDigits = ladder.autoDigits ?? 2
 	const inputIndex = ladder.symbols.indexOf(unit)
 	const magnitude = Math.abs(value) * ladder.sizes[inputIndex]
 	let unitIndex = magnitude === 0 ? inputIndex : 0
@@ -399,8 +415,16 @@ function formatScaled(
 	) {
 		unitIndex++
 	}
-	const digits = decimals ?? autoDigits
-	const factor = 10 ** digits
+	const digitsFor = (shown: number) => {
+		if (decimals !== undefined) {
+			return decimals
+		}
+		const automatic = autoDecimals(shown)
+		return ladder.autoDigits !== undefined && shown >= 1
+			? Math.min(automatic, ladder.autoDigits)
+			: automatic
+	}
+	const factor = 10 ** digitsFor(magnitude / ladder.sizes[unitIndex])
 	const rounded =
 		Math.round((magnitude / ladder.sizes[unitIndex]) * factor) / factor
 	if (
@@ -410,13 +434,13 @@ function formatScaled(
 		unitIndex++
 	}
 	const scaledValue = magnitude / ladder.sizes[unitIndex]
-	const text = plainNumber(scaledValue, locale, decimals, autoDigits)
+	const digits = digitsFor(scaledValue)
+	const text = cachedNumberFormat(
+		locale,
+		digitOptions(digits, decimals === undefined)
+	).format(scaledValue)
 	const symbol = `${ladder.symbols[unitIndex]}${ladder.suffix ?? ""}`
-	const sign = signOf(
-		value < 0 ? -scaledValue : scaledValue,
-		decimals,
-		autoDigits
-	)
+	const sign = signOf(value < 0 ? -scaledValue : scaledValue, digits)
 	return `${sign}${text}${symbol === "" ? "" : (ladder.joiner ?? " ") + symbol}`
 }
 
@@ -435,13 +459,17 @@ function formatDuration(
 	decimals: number | undefined
 ) {
 	const magnitude = Math.abs(seconds)
-	const sign = signOf(seconds, decimals, 2)
+	const direction = seconds < 0 ? -1 : 1
 	if (magnitude < 1) {
-		return `${sign}${plainNumber(magnitude * 1000, locale, decimals)} ms`
+		const millis = magnitude * 1000
+		const sign = signOf(direction * millis, decimals ?? autoDecimals(millis))
+		return `${sign}${plainNumber(millis, locale, decimals)} ms`
 	}
 	if (magnitude < 60) {
+		const sign = signOf(seconds, decimals ?? autoDecimals(magnitude))
 		return `${sign}${plainNumber(magnitude, locale, decimals)} s`
 	}
+	const sign = signOf(seconds, 0)
 	let remaining = Math.round(magnitude)
 	const parts: string[] = []
 	for (const [unit, size] of secondsPerUnit) {
@@ -502,7 +530,9 @@ function formatPlain(
 ) {
 	switch (id) {
 		case "none":
-			return decimals === undefined ? String(value) : value.toFixed(decimals)
+			return decimals === undefined
+				? plainNumber(value, locale, undefined, { useGrouping: false })
+				: value.toFixed(decimals)
 		case "duration_ms":
 			return formatDuration(value / 1000, locale, decimals)
 		case "duration_s":

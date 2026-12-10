@@ -6,8 +6,9 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * Writes every default of the definition schema into a dashboard document, so a stored dashboard is the same
  * whichever way it was written (the app, an API client, the MCP server) and readers never have to guess what a missing
- * field means. The values here are the {@code default}s declared in {@code dashboard/definition.schema.json}; a test
- * keeps the two in step. Fields whose absence is meaningful (no {@code decimals}, no {@code show_values}, no
+ * field means. The values here are the {@code default}s declared in {@code dashboard/definition.schema.json}, except the
+ * {@code legend}, whose default depends on the panel type (described in the schema, not declared); a test keeps the
+ * two in step. Fields whose absence is meaningful (no {@code decimals}, no {@code show_values}, no
  * {@code limit}) are left out.
  * <p>
  * A table query without {@code order_by} is sorted by its first metric, descending, so that order is written out
@@ -53,6 +54,7 @@ public final class DashboardCanonicaliser {
 		putIfAbsent(display, "format", "number");
 		switch (type) {
 			case "stat" -> putIfAbsent(display, "reduce", "last");
+			case "timeseries", "bar" -> putIfAbsent(display, "legend", "top");
 			case "pie" -> {
 				if (!display.has("donut")) {
 					display.put("donut", true);

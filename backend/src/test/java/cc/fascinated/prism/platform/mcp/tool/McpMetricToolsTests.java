@@ -214,7 +214,7 @@ class McpMetricToolsTests extends IntegrationTestBase {
 
 	@Test
 	void validateDashboardAcceptsMetricPanelsAndRejectsMixedOnes() throws Exception {
-		String valid = "{\"schema_version\":13,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[{\"id\":\"p\","
+		String valid = "{\"schema_version\":14,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[{\"id\":\"p\","
 			+ "\"title\":\"P\",\"type\":\"timeseries\",\"grid\":{\"x\":0,\"y\":0,\"w\":12,\"h\":8},\"query\":"
 			+ "{\"source\":\"metrics\",\"metric\":\"http_requests\",\"aggregation\":\"rate\",\"per\":\"1s\"}}]}";
 		assertThat(ok(call("validate_dashboard", "definition", MAPPER.readValue(valid, Map.class))).get("valid")

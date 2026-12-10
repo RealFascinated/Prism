@@ -88,8 +88,11 @@ describe("metric values", () => {
 			formatMetricValue(45.23, { id: "percent", decimals: 1 }, "en-US")
 		).toBe("45.2%")
 		expect(formatMetricValue(1234.5678, { id: "number" }, "en-US")).toBe(
-			"1,234.57"
+			"1,235"
 		)
+		expect(
+			formatMetricValue(18.433333333333334, { id: "number" }, "en-US")
+		).toBe("18.43")
 		expect(formatMetricValue(null, { id: "number" }, "en-US")).toBe("–")
 	})
 })
@@ -118,9 +121,7 @@ describe("pruneDisplay reduce", () => {
 
 describe("pruneDisplay pie options", () => {
 	test("drops the defaults and keeps the rest", () => {
-		expect(
-			pruneDisplay({ donut: true, legend: "bottom", max_slices: 8 })
-		).toBeUndefined()
+		expect(pruneDisplay({ donut: true, max_slices: 8 })).toBeUndefined()
 		expect(
 			pruneDisplay({
 				donut: false,

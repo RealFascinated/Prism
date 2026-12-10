@@ -108,29 +108,47 @@ export function escapeHtml(text: string): string {
 
 /**
  * The shared legend option for every chart: large rounded swatches with
- * high-contrast labels above the plot, scrolling when there are many series.
+ * high-contrast labels on `placement`'s side of the plot. A legend with more
+ * entries than fit pages (top, bottom) or scrolls (right) instead of clipping.
  * Reads theme tokens at call time so it matches the active light or dark theme.
  */
-export function buildLegendOption(show: boolean) {
+export function buildLegendOption(
+	show: boolean,
+	placement: "top" | "bottom" | "right" = "top"
+) {
 	const foreground = rgba(readToken("--foreground"))
 	const border = rgba(readToken("--border"))
 	const inactive = rgba(readToken("--muted-foreground"), 0.55)
 	return {
 		show,
 		type: "scroll" as const,
-		top: 0,
-		left: "center",
+		...(placement === "right"
+			? {
+					orient: "vertical" as const,
+					left: "auto",
+					right: 0,
+					top: 0,
+					bottom: 0,
+				}
+			: placement === "bottom"
+				? { top: "auto", bottom: 0, left: "center" }
+				: { top: 0, left: "center" }),
 		icon: "roundRect",
-		itemWidth: 28,
-		itemHeight: 16,
-		itemGap: 28,
+		itemWidth: legendSwatchSize,
+		itemHeight: legendSwatchSize,
+		itemGap: legendItemGap,
+		itemStyle: { borderRadius: 3 },
 		textStyle: {
 			color: foreground,
-			fontSize: 13,
-			fontWeight: 500,
-			lineHeight: 16,
+			fontSize: 12,
+			lineHeight: 14,
+			padding: [0, 0, 0, legendLabelGap],
 			verticalAlign: "middle" as const,
+			...(placement === "right"
+				? { width: legendLabelWidth, overflow: "truncate" as const }
+				: {}),
 		},
+		tooltip: { show: true },
 		pageTextStyle: { color: foreground },
 		pageIconColor: foreground,
 		pageIconInactiveColor: border,
@@ -165,8 +183,20 @@ export function bindLegendStrikethrough(chart: ECharts) {
 	})
 }
 
-/** Vertical space in px a top legend occupies; the plot starts below it. */
-export const legendHeight = 32
+/** Size in px of a legend swatch, and the gaps between swatch and label and between entries. */
+const legendSwatchSize = 12
+const legendLabelGap = 3
+const legendItemGap = 10
+
+/** Widest label of a right legend before it is cut off with an ellipsis. */
+const legendLabelWidth = 130
+
+/** Vertical space in px a top or bottom legend occupies; the plot stops short of it. */
+export const legendHeight = 28
+
+/** Horizontal space in px a right legend occupies (swatch, label, paging arrows); the plot stops short of it. */
+export const legendRightWidth =
+	legendSwatchSize + legendLabelGap + 5 + legendLabelWidth + 20
 
 /**
  * Extra space in px between a chart's plot (axis labels included) and the panel

@@ -134,7 +134,7 @@ export function pruneDisplay(display: PanelDisplay): PanelDisplay | undefined {
 	if (display.donut === false) {
 		pruned.donut = false
 	}
-	if (display.legend && display.legend !== "bottom") {
+	if (display.legend) {
 		pruned.legend = display.legend
 	}
 	if (display.show_values) {

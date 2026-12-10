@@ -6,7 +6,7 @@
 	"additionalProperties": false,
 	"required": ["schema_version", "time", "panels"],
 	"properties": {
-		"schema_version": { "const": 13, "description": "Version of this document format." },
+		"schema_version": { "const": 14, "description": "Version of this document format." },
 		"time": {
 			"type": "object",
 			"description": "Default time range. Each end is relative to now (`now`, `now-24h`; units m, h, d, w) or an RFC 3339 date and time.",
@@ -132,7 +132,7 @@
 					}
 				},
 				"donut": { "type": "boolean", "default": true, "description": "Pie panels: draw a ring with an empty centre. Defaults to true." },
-				"legend": { "enum": ["bottom", "right", "hidden"], "default": "bottom", "description": "Pie panels: where the legend sits, or `hidden`. Defaults to `bottom`." },
+				"legend": { "enum": ["top", "bottom", "right", "hidden"], "description": "Time-series, bar and pie panels: where the legend sits, or `hidden`. Defaults to `top` for time-series and bar panels and `bottom` for pie panels." },
 				"show_values": { "enum": ["value", "percent", "both"], "description": "Pie panels: what each slice is labelled with. Left out, slices have no label." },
 				"max_slices": { "type": "integer", "minimum": 2, "maximum": 20, "default": 8, "description": "Pie panels: most slices drawn; the rest are added up into one `Other` slice. Defaults to 8." },
 				"value_format": { "enum": ["none", "humanize"], "description": "`humanize` replaces `_`, `.` and `-` in text values with spaces and capitalises the first letter." },

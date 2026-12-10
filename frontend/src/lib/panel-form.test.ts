@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { type DataPanel, isRow, newPanel } from "./dashboards"
+import {
+	type DataPanel,
+	type PanelDisplay,
+	isRow,
+	newPanel,
+} from "./dashboards"
 import {
 	countVariableUses,
 	formToPanelChanges,
@@ -50,7 +55,7 @@ const baseValues = (): PanelFormValues => ({
 	yMax: "",
 	valueFormat: "none",
 	donut: true,
-	legend: "bottom",
+	legend: "top",
 	showValues: "none",
 	maxSlices: "",
 	seriesName: "",
@@ -696,10 +701,28 @@ describe("pie panels", () => {
 		expect(formToPanelChanges(form).display).toEqual(display)
 	})
 
+	test("a legend round trips on charts, and the default is not saved", () => {
+		const chart = (display?: PanelDisplay) =>
+			panelToForm({ ...piePanel(display), type: "timeseries" })
+		expect(chart().legend).toBe("top")
+		expect(formToPanelChanges(chart()).display).toBeUndefined()
+		const hidden = chart({ legend: "hidden" })
+		expect(hidden.legend).toBe("hidden")
+		expect(formToPanelChanges(hidden).display).toEqual({ legend: "hidden" })
+		expect(
+			formToPanelChanges({ ...chart(), legend: "bottom" }).display
+		).toEqual({ legend: "bottom" })
+		expect(
+			formToPanelChanges({ ...panelToForm(piePanel()), legend: "top" }).display
+		).toEqual({
+			legend: "top",
+		})
+	})
+
 	test("pie options are dropped from other panel types", () => {
 		const form = {
 			...panelToForm(piePanel()),
-			type: "bar" as const,
+			type: "stat" as const,
 			donut: false,
 			legend: "hidden" as const,
 			showValues: "value" as const,

@@ -44,7 +44,7 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	private static String document(String variables, String... panels) {
-		return "{\"schema_version\":13,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
+		return "{\"schema_version\":14,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
 			+ (variables == null ? "" : ",\"variables\":" + variables) + ",\"panels\":[" + String.join(",", panels)
 			+ "]}";
 	}
@@ -79,7 +79,7 @@ class DashboardDefinitionValidatorTests {
 		ValidatedDefinition validated = validator.validate(PROJECT,
 			mapper.readTree(document(variables, panel("p1", grid(0, 0, 12, 8), query),
 				panel("p2", grid(12, 0, 12, 8), PURCHASES))));
-		assertThat(validated.schemaVersion()).isEqualTo(13);
+		assertThat(validated.schemaVersion()).isEqualTo(14);
 		assertThat(validated.definition().toString()).isEqualTo(validated.json());
 		assertThat(mapper.readTree(validated.json()).path("panels")).hasSize(2);
 	}
@@ -120,8 +120,8 @@ class DashboardDefinitionValidatorTests {
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES), panel("p2", "{\"x\":0}", PURCHASES)),
 			"panels[1]");
 		assertInvalid("{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[]}",
-			"schema_version: must be 13");
-		assertInvalid("{\"schema_version\":13,\"panels\":[]}", "time");
+			"schema_version: must be 14");
+		assertInvalid("{\"schema_version\":14,\"panels\":[]}", "time");
 		assertInvalid(document(null).replace("\"now-24h\"", "\"yesterday\""), "time.from");
 	}
 
@@ -356,6 +356,23 @@ class DashboardDefinitionValidatorTests {
 					chartPanel(type, "{\"y_axis\":" + axis + "}"))));
 			}
 		}
+	}
+
+	@Test
+	void acceptsALegendOnChartPanels() throws Exception {
+		for (String type : new String[] {"timeseries", "bar"}) {
+			for (String position : new String[] {"top", "bottom", "right", "hidden"}) {
+				validator.validate(PROJECT, mapper.readTree(document(TYPE_VARIABLE,
+					chartPanel(type, "{\"legend\":\"" + position + "\"}"))));
+			}
+		}
+	}
+
+	@Test
+	void rejectsALegendOnStatsAndUnknownPositions() throws Exception {
+		assertInvalid(document(TYPE_VARIABLE, chartPanel("stat", "{\"legend\":\"top\"}")), "panels[0].display.legend");
+		assertInvalid(document(TYPE_VARIABLE, chartPanel("timeseries", "{\"legend\":\"left\"}")),
+			"panels[0].display.legend");
 	}
 
 	@Test

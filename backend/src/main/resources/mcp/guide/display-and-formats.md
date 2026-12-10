@@ -4,7 +4,7 @@
 
 ## Number formats
 
-`display.format` sets how numbers are shown (stat value, chart axis, tooltip, table metric columns). `display.decimals` (0 to 10) sets the digits after the point.
+`display.format` sets how numbers are shown (stat value, chart axis, tooltip, table metric columns). `display.decimals` (0 to 10) sets the digits after the point; left out, the number is rounded to a readable amount (`18.43`, `0.0167`) instead of showing every digit.
 
 Formats: {{formats}}. Default `number`; `none` shows the raw value.
 
@@ -39,13 +39,17 @@ A stat panel colours its value; a table colours cells of the column.
 
 `display.y_axis` is `{min?, max?}` for `timeseries` and `bar` only. `min` must be below `max`. A missing end fits the data.
 
+## Legend
+
+`display.legend` ({{legend_options}}) places the legend of `timeseries`, `bar` and `pie` panels, or removes it with `hidden`. The default is `top` for `timeseries` and `bar` and `bottom` for `pie`. Use `hidden` or `right` on a chart with many series.
+
 ## Tables
 
 `display.columns` is an object keyed by a metric key or a `group_by` field of the query (a key the query does not produce is rejected). Each column can have `label`, `format`, `decimals` and `thresholds`.
 
 ## Pie
 
-`donut` (true or false), `legend` ({{legend_options}}), `show_values` ({{show_values_options}}) and `max_slices` (2 to 20). Only pie panels have them.
+`donut` (true or false), `show_values` ({{show_values_options}}) and `max_slices` (2 to 20). Only pie panels have them.
 
 ## Text values
 
