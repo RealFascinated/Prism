@@ -1,15 +1,18 @@
 plugins {
 	`java-library`
+	`maven-publish`
 	id("org.openapi.generator") version "7.28.0"
 }
 
 group = "cc.fascinated.prism"
-version = "0.0.1-SNAPSHOT"
+version = "0.1.0"
 
 java {
 	toolchain {
 		languageVersion = JavaLanguageVersion.of(25)
 	}
+	withSourcesJar()
+	withJavadocJar()
 }
 
 repositories {
@@ -98,7 +101,7 @@ openApiGenerate {
 sourceSets {
 	main {
 		java {
-			srcDir(generatedDirectory.map { it.dir("src/main/java") })
+			srcDir(files(generatedDirectory.map { it.dir("src/main/java") }).builtBy(tasks.openApiGenerate))
 		}
 	}
 }
@@ -109,4 +112,27 @@ tasks.compileJava {
 
 tasks.test {
 	useJUnitPlatform()
+}
+
+publishing {
+	publications {
+		create<MavenPublication>("maven") {
+			from(components["java"])
+			pom {
+				name = "Prism Java client"
+				description = "Java client for sending events to a Prism server."
+				url = "https://github.com/RealFascinated/Prism"
+			}
+		}
+	}
+	repositories {
+		maven {
+			name = "fascinated"
+			url = uri("https://maven.fascinated.cc/releases")
+			credentials {
+				username = providers.gradleProperty("mavenUsername").orNull
+				password = providers.gradleProperty("mavenPassword").orNull
+			}
+		}
+	}
 }
