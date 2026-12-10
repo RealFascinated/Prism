@@ -1,5 +1,9 @@
-import { EllipsisVerticalIcon } from "lucide-react"
-import type { ReactNode } from "react"
+import {
+	ChevronDownIcon,
+	ChevronRightIcon,
+	EllipsisVerticalIcon,
+} from "lucide-react"
+import { Fragment, type ReactNode, useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
 	DropdownMenu,
@@ -25,6 +29,8 @@ type ResponsiveTableProps<TRow> = {
 	actions?: (row: TRow) => ReactNode
 	/** Accessible name of the row menu button. */
 	actionsLabel?: (row: TRow) => string
+	/** Extra content shown under a row once the user expands it. Adds a chevron toggle to every row and card. */
+	detail?: (row: TRow) => ReactNode
 }
 
 /**
@@ -38,8 +44,37 @@ export function ResponsiveTable<TRow>({
 	rowKey,
 	actions,
 	actionsLabel,
+	detail,
 }: ResponsiveTableProps<TRow>) {
 	const { title, fields } = cardLayout(columns)
+	const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
+
+	function toggle(row: TRow) {
+		const key = rowKey(row)
+		setExpanded((current) => {
+			const next = new Set(current)
+			if (!next.delete(key)) {
+				next.add(key)
+			}
+			return next
+		})
+	}
+
+	function toggleButton(row: TRow) {
+		const open = expanded.has(rowKey(row))
+		const Chevron = open ? ChevronDownIcon : ChevronRightIcon
+		return (
+			<Button
+				variant="ghost"
+				size="icon-xs"
+				aria-label={open ? "Hide details" : "Show details"}
+				aria-expanded={open}
+				onClick={() => toggle(row)}
+			>
+				<Chevron />
+			</Button>
+		)
+	}
 
 	function menu(row: TRow) {
 		if (!actions) {
@@ -70,6 +105,7 @@ export function ResponsiveTable<TRow>({
 				<Table>
 					<TableHeader>
 						<TableRow>
+							{detail && <TableHead className="w-8" />}
 							{columns.map((column) => (
 								<TableHead
 									key={column.key}
@@ -86,22 +122,36 @@ export function ResponsiveTable<TRow>({
 					</TableHeader>
 					<TableBody>
 						{rows.map((row) => (
-							<TableRow key={rowKey(row)}>
-								{columns.map((column) => (
-									<TableCell
-										key={column.key}
-										className={cn(
-											column.align === "right" && "text-right",
-											column.className
-										)}
-									>
-										{column.cell(row)}
-									</TableCell>
-								))}
-								{actions && (
-									<TableCell className="text-right">{menu(row)}</TableCell>
+							<Fragment key={rowKey(row)}>
+								<TableRow>
+									{detail && <TableCell>{toggleButton(row)}</TableCell>}
+									{columns.map((column) => (
+										<TableCell
+											key={column.key}
+											className={cn(
+												column.align === "right" && "text-right",
+												column.className
+											)}
+										>
+											{column.cell(row)}
+										</TableCell>
+									))}
+									{actions && (
+										<TableCell className="text-right">{menu(row)}</TableCell>
+									)}
+								</TableRow>
+								{detail && expanded.has(rowKey(row)) && (
+									<TableRow>
+										<TableCell />
+										<TableCell
+											colSpan={columns.length + (actions ? 1 : 0)}
+											className="whitespace-normal"
+										>
+											{detail(row)}
+										</TableCell>
+									</TableRow>
 								)}
-							</TableRow>
+							</Fragment>
 						))}
 					</TableBody>
 				</Table>
@@ -116,6 +166,7 @@ export function ResponsiveTable<TRow>({
 							<div className="min-w-0 flex-1 font-medium break-words">
 								{title.cell(row)}
 							</div>
+							{detail && toggleButton(row)}
 							{menu(row)}
 						</div>
 						{fields.length > 0 && (
@@ -129,6 +180,9 @@ export function ResponsiveTable<TRow>({
 									</div>
 								))}
 							</dl>
+						)}
+						{detail && expanded.has(rowKey(row)) && (
+							<div className="border-t pt-2">{detail(row)}</div>
 						)}
 					</li>
 				))}

@@ -60,11 +60,11 @@ export function GettingStarted({ orgSlug, projectSlug }: GettingStartedProps) {
 				</TabsList>
 				{snippets.map((snippet) => (
 					<TabsContent key={snippet.value} value={snippet.value}>
-						<div className="relative rounded-md border bg-muted/50">
-							<pre className="overflow-x-auto p-3 pr-24 font-mono text-xs leading-5">
+						<div className="relative flex flex-col rounded-md border bg-muted/50">
+							<pre className="overflow-x-auto p-3 font-mono text-xs leading-5 md:pr-24">
 								{snippet.code}
 							</pre>
-							<div className="absolute top-2 right-2">
+							<div className="order-first self-end px-2 pt-2 md:absolute md:top-2 md:right-2 md:p-0">
 								<CopyButton text={snippet.code} size="xs" />
 							</div>
 						</div>

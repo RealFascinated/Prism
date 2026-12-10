@@ -336,7 +336,7 @@ function CreateTokenDialog({
 						</Field>
 						<Field>
 							<FieldLabel>Access</FieldLabel>
-							<label className="flex items-center gap-3">
+							<label className="flex items-center gap-3 max-md:min-h-10">
 								<Switch
 									checked={read || write}
 									disabled={write}
@@ -344,7 +344,7 @@ function CreateTokenDialog({
 								/>
 								<span>Read dashboards</span>
 							</label>
-							<label className="flex items-center gap-3">
+							<label className="flex items-center gap-3 max-md:min-h-10">
 								<Switch checked={write} onCheckedChange={setWrite} />
 								<span>Write dashboards (includes read)</span>
 							</label>
@@ -358,7 +358,7 @@ function CreateTokenDialog({
 								<ul className="max-h-40 divide-y overflow-y-auto rounded-md border">
 									{projects.map((project) => (
 										<li key={project.id}>
-											<label className="flex items-center gap-3 px-3 py-2">
+											<label className="flex items-center gap-3 px-3 py-2 max-md:min-h-11">
 												<Switch
 													checked={projectIds.includes(project.id)}
 													onCheckedChange={(checked) =>

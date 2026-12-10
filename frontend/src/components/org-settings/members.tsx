@@ -78,7 +78,7 @@ export function OrgMembersSection({ orgId, myRole }: MembersSectionProps) {
 							key={member.userId}
 							className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
 						>
-							<div className="flex min-w-0 flex-1 flex-col leading-tight">
+							<div className="flex min-w-0 flex-1 flex-col leading-tight max-sm:basis-full">
 								<span className="truncate font-medium">
 									{member.displayName}
 									{isMe && (
