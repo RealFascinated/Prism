@@ -5,7 +5,7 @@ description: Use when adding, changing, renaming, retyping or removing a dashboa
 
 # Changing the dashboard definition
 
-The dashboard document is validated against `backend/src/main/resources/dashboard/definition.schema.json` and mirrored by hand in `frontend/src/lib/dashboards.ts`. Stored rows keep their `definition_version`; the API accepts only the current `schema_version`. Design: `plans/schemas.md` ("Schema versioning").
+The dashboard document is validated against `backend/src/main/resources/dashboard/definition.schema.json` and mirrored by hand in `frontend/src/lib/dashboards.ts`. Stored rows keep their `definition_version`; the API accepts only the current `schema_version`.
 
 ## Decision table
 
@@ -35,8 +35,7 @@ AGENTS.md rule: **any change to the definition shape bumps `schema_version` and 
 8. Frontend rendering: `components/dashboard-panel.tsx`, `query-panel.tsx`, `time-series-chart.tsx`, `panel-table.tsx`, whichever consume the field. New panel types also need `panelTypeLabels`, `panelMinSizes` (`lib/dashboards.ts`) and `panel-type-picker.tsx`.
 9. Frontend tests next to the lib files (`panel-form.test.ts`, `dashboard-draft.test.ts`, `display.test.ts`).
 10. `examples/minecraft-server/dashboard.json` and the code-defined dashboards `backend/src/main/resources/dashboards/project-overview.json` and `prism-metrics.json`: update to the new `schema_version` and shape by hand (they are never migrated; `DashboardDefinitionValidatorTests.shippedDashboardsAreValidAtTheCurrentVersion` fails if one is left behind).
-11. `plans/schemas.md`: update the `schema_version` number in the definition section and the JSON sample, document the field, add the step to "Steps so far".
-12. Only if DTOs or endpoints changed: `./gradlew exportOpenApi` (regenerates `backend/openapi.json`), then in `frontend/` `bun run generate:api`. The definition itself is an opaque JSON node in the DTOs, so a shape change alone does not need this.
+11. Only if DTOs or endpoints changed: `./gradlew exportOpenApi` (regenerates `backend/openapi.json`), then in `frontend/` `bun run generate:api`. The definition itself is an opaque JSON node in the DTOs, so a shape change alone does not need this.
 
 ## Worked example: the real step
 
@@ -115,7 +114,7 @@ void legendIsRenamedToLegendPosition() {
 }
 ```
 
-Also: schema const to 3, `CURRENT_VERSION = 3`, `DASHBOARD_SCHEMA_VERSION = 3`, rename in the schema/types/form/renderer/example, update `plans/schemas.md`.
+Also: schema const to 3, `CURRENT_VERSION = 3`, `DASHBOARD_SCHEMA_VERSION = 3`, rename in the schema/types/form/renderer/example.
 
 ## Pitfalls
 
@@ -150,6 +149,5 @@ Before calling it done, run `./gradlew build` in the background (also checks `op
 - [ ] Validator checks and tests for the new rules
 - [ ] Frontend types, form, draft, `pruneDisplay`, editor UI and renderer updated
 - [ ] `examples/minecraft-server/dashboard.json` and `starterDefinition` valid at the new version
-- [ ] `plans/schemas.md` updated (version number, sample, field docs, "Steps so far")
 - [ ] OpenAPI regenerated only if DTOs changed
 - [ ] Backend tests, `tsc`, `bun test` and `bun run build` pass
