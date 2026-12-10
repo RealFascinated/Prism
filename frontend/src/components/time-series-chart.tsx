@@ -17,13 +17,14 @@ import type { ValueFormat } from "@/lib/display"
 import { formatTooltipTime } from "@/lib/format"
 import { formatValue } from "@/lib/formats"
 import { barWidthPixels } from "@/lib/bar-width"
-import { isWithinSnapReach, populatedPoints } from "@/lib/time-series-points"
-import { chartRange } from "@/lib/time-series-range"
 import {
-	capTooltipRows,
-	placeTooltip,
-	tooltipRowLimit,
-} from "@/lib/tooltip-layout"
+	isWithinSnapReach,
+	pickHoveredSeries,
+	populatedPoints,
+	stackSpans,
+} from "@/lib/time-series-points"
+import { chartRange } from "@/lib/time-series-range"
+import { placeTooltip } from "@/lib/tooltip-layout"
 
 /** One line or bar series; `values` lines up with the chart's `timestamps`. */
 export type TimeSeries = {
@@ -53,6 +54,8 @@ type TimeSeriesChartProps = {
 	locale: string
 }
 
+type Pointer = { x: number; y: number }
+
 type TooltipParam = {
 	value?: [number, number | null]
 }
@@ -77,7 +80,7 @@ function buildOption(
 	showXLabels: boolean,
 	isTooltipAllowed: () => boolean,
 	chart: ECharts,
-	getPointerX: () => number | undefined
+	getPointer: () => Pointer | undefined
 ): EChartsCoreOption {
 	const foreground = rgba(readToken("--foreground"))
 	const muted = rgba(readToken("--muted-foreground"))
@@ -161,15 +164,15 @@ function buildOption(
 				if (snappedAt == null || bucket == null) {
 					return ""
 				}
-				const pointerX = getPointerX()
+				const pointer = getPointer()
 				const pointX = chart.convertToPixel({ xAxisIndex: 0 }, snappedAt)
-				if (pointerX !== undefined && typeof pointX === "number") {
+				if (pointer !== undefined && typeof pointX === "number") {
 					const bucketPixels =
 						chart.convertToPixel(
 							{ xAxisIndex: 0 },
 							snappedAt + bucketSeconds * 1000
 						) - pointX
-					if (!isWithinSnapReach(Math.abs(pointerX - pointX), bucketPixels)) {
+					if (!isWithinSnapReach(Math.abs(pointer.x - pointX), bucketPixels)) {
 						return ""
 					}
 				}
@@ -178,53 +181,52 @@ function buildOption(
 						seriesName: entry.name,
 						color: palette[index],
 						value: entry.values[bucket] ?? null,
+						seriesIndex: index,
 					}))
 					.filter(
 						(row): row is typeof row & { value: number } => row.value != null
 					)
-					.sort((a, b) => b.value - a.value)
 				if (rows.length === 0) {
 					return ""
 				}
-				const total = rows.reduce((sum, row) => sum + row.value, 0)
-				const rowHtml = (dot: string, name: string, value: string) =>
-					`<div style="display:flex;align-items:center;gap:8px;padding:2px 0">` +
-					dot +
-					`<span style="color:${muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(420px,60vw)">${escapeHtml(name)}</span>` +
-					`<span style="margin-left:auto;padding-left:12px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums">${value}</span></div>`
-				const { shown, hidden } = capTooltipRows(
-					rows,
-					tooltipRowLimit(window.innerHeight)
-				)
-				const moreHtml =
-					hidden > 0
-						? `<div style="padding:2px 0;color:${muted}">+${hidden} more</div>`
-						: ""
-				const body =
-					shown
-						.map((row) =>
-							rowHtml(
-								`<span style="width:8px;height:8px;flex-shrink:0;border-radius:50%;background:${rgba(row.color)}"></span>`,
-								row.seriesName,
-								formatTooltip(row.value)
-							)
-						)
-						.join("") + moreHtml
-				const totalHtml =
-					rows.length > 1
-						? `<div style="margin-top:4px;padding-top:4px;border-top:1px solid ${rgba(border)}">` +
-							rowHtml(
-								`<span style="width:8px;flex-shrink:0"></span>`,
-								"Total",
-								formatTooltip(total)
-							) +
-							`</div>`
-						: ""
+				let row = rows[0]
+				if (rows.length > 1) {
+					if (pointer === undefined) {
+						return ""
+					}
+					const spans = stacked
+						? stackSpans(series.map((entry) => entry.values[bucket] ?? null))
+						: undefined
+					const toPixel = (value: number) => {
+						const pixel = chart.convertToPixel({ yAxisIndex: 0 }, value)
+						return typeof pixel === "number" ? pixel : Number.NaN
+					}
+					const hoveredIndex = pickHoveredSeries(
+						rows.map((candidate) => {
+							const span = spans?.[candidate.seriesIndex]
+							return {
+								seriesIndex: candidate.seriesIndex,
+								top: toPixel(span ? span[1] : candidate.value),
+								bottom: toPixel(span ? span[0] : candidate.value),
+							}
+						}),
+						pointer.y
+					)
+					const hovered = rows.find(
+						(candidate) => candidate.seriesIndex === hoveredIndex
+					)
+					if (!hovered) {
+						return ""
+					}
+					row = hovered
+				}
 				return (
 					`<div style="min-width:140px;border:1px solid ${rgba(border)};border-radius:var(--radius-md);background:${card};color:${foreground};padding:8px 10px;font-size:12px;line-height:1.4;box-shadow:0 4px 12px rgba(0,0,0,0.12)">` +
 					`<div style="margin-bottom:4px;font-weight:500">${formatTooltipTime(timestamps[bucket] * 1000, locale)}</div>` +
-					body +
-					totalHtml +
+					`<div style="display:flex;align-items:center;gap:8px;padding:2px 0">` +
+					`<span style="width:8px;height:8px;flex-shrink:0;border-radius:50%;background:${rgba(row.color)}"></span>` +
+					`<span style="color:${muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(420px,60vw)">${escapeHtml(row.seriesName)}</span>` +
+					`<span style="margin-left:auto;padding-left:12px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums">${formatTooltip(row.value)}</span></div>` +
 					`</div>`
 				)
 			},
@@ -340,7 +342,7 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 	const containerRef = useRef<HTMLDivElement>(null)
 	const chartRef = useRef<ECharts | null>(null)
 	const hoveredRef = useRef(false)
-	const pointerXRef = useRef<number | undefined>(undefined)
+	const pointerRef = useRef<Pointer | undefined>(undefined)
 	const [ready, setReady] = useState(false)
 	const [themeVersion, setThemeVersion] = useState(0)
 	const [height, setHeight] = useState(Number.POSITIVE_INFINITY)
@@ -380,11 +382,13 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 			])
 			chartRef.current = core.init(container)
 			bindLegendStrikethrough(chartRef.current)
-			chartRef.current.getZr().on("mousemove", (event: { offsetX: number }) => {
-				pointerXRef.current = event.offsetX
-			})
+			chartRef.current
+				.getZr()
+				.on("mousemove", (event: { offsetX: number; offsetY: number }) => {
+					pointerRef.current = { x: event.offsetX, y: event.offsetY }
+				})
 			chartRef.current.getZr().on("globalout", () => {
-				pointerXRef.current = undefined
+				pointerRef.current = undefined
 			})
 			resizeObserver = new ResizeObserver(() => {
 				chartRef.current?.resize()
@@ -460,7 +464,7 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 				showXLabels,
 				() => !crosshairGroup || hoveredRef.current,
 				chartRef.current,
-				() => pointerXRef.current
+				() => pointerRef.current
 			),
 			{ notMerge: true }
 		)

@@ -51,3 +51,65 @@ export function isWithinSnapReach(
 	)
 	return distancePixels <= reach
 }
+
+/** A series' value at the hovered bucket, with its vertical extent on screen in pixels. */
+export type HoverCandidate = {
+	seriesIndex: number
+	top: number
+	bottom: number
+}
+
+/**
+ * Picks the series the pointer is on at the hovered bucket, like a single-series tooltip: the one
+ * whose line, point or bar segment is vertically nearest the pointer. A segment containing the
+ * pointer wins outright.
+ *
+ * @param candidates one entry per series that has a value at the bucket; a line point has equal `top` and `bottom`
+ * @param pointerY pointer position in the same pixel space as the candidates
+ * @return the winning candidate's `seriesIndex`, or undefined when there are no candidates
+ */
+export function pickHoveredSeries(
+	candidates: HoverCandidate[],
+	pointerY: number
+): number | undefined {
+	let best: number | undefined
+	let bestDistance = Number.POSITIVE_INFINITY
+	for (const candidate of candidates) {
+		const low = Math.min(candidate.top, candidate.bottom)
+		const high = Math.max(candidate.top, candidate.bottom)
+		const distance =
+			pointerY < low ? low - pointerY : pointerY > high ? pointerY - high : 0
+		if (distance < bestDistance) {
+			best = candidate.seriesIndex
+			bestDistance = distance
+		}
+	}
+	return best
+}
+
+/**
+ * Cumulative stack values of each series at one bucket, as ECharts stacks them: positive and
+ * negative values pile up separately away from zero.
+ *
+ * @param values each series' value at the bucket in stacking order; null for none
+ * @return per series the `[from, to]` value span of its segment, or null where it has no value
+ */
+export function stackSpans(
+	values: (number | null)[]
+): ([number, number] | null)[] {
+	let positive = 0
+	let negative = 0
+	return values.map((value) => {
+		if (value == null) {
+			return null
+		}
+		if (value >= 0) {
+			const span: [number, number] = [positive, positive + value]
+			positive += value
+			return span
+		}
+		const span: [number, number] = [negative, negative + value]
+		negative += value
+		return span
+	})
+}

@@ -1,31 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { capTooltipRows, placeTooltip, tooltipRowLimit } from "./tooltip-layout"
-
-describe("tooltipRowLimit", () => {
-	test("grows with the viewport", () => {
-		expect(tooltipRowLimit(1000)).toBeGreaterThan(tooltipRowLimit(600))
-	})
-
-	test("always leaves a few rows", () => {
-		expect(tooltipRowLimit(50)).toBe(3)
-	})
-})
-
-describe("capTooltipRows", () => {
-	test("keeps every row under the limit", () => {
-		expect(capTooltipRows([1, 2, 3], 3)).toEqual({
-			shown: [1, 2, 3],
-			hidden: 0,
-		})
-	})
-
-	test("keeps the first rows and counts the rest", () => {
-		expect(capTooltipRows([1, 2, 3, 4, 5], 2)).toEqual({
-			shown: [1, 2],
-			hidden: 3,
-		})
-	})
-})
+import { placeTooltip } from "./tooltip-layout"
 
 describe("placeTooltip", () => {
 	const viewport = { width: 1000, height: 800 }
