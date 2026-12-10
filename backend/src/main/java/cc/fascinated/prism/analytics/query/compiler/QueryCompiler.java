@@ -1,5 +1,8 @@
 package cc.fascinated.prism.analytics.query.compiler;
 
+import static cc.fascinated.prism.analytics.query.compiler.QueryErrors.invalid;
+
+import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.validation.PropertyKeys;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
@@ -9,12 +12,8 @@ import cc.fascinated.prism.analytics.query.dto.QueryFilter;
 import cc.fascinated.prism.analytics.query.dto.QueryMetric;
 import cc.fascinated.prism.analytics.query.dto.QueryOrder;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
-import java.math.BigDecimal;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -23,12 +22,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
- * Turns a structured query into parameterised SQL: ClickHouse for events and Postgres for {@code source: usage}. It is
+ * Turns a structured query into parameterised SQL: ClickHouse for events and Postgres for {@code source: usage}; metrics queries are compiled by {@link MetricQueryCompiler}. It is
  * the only place SQL is built, and it never puts a request value into the text: values travel as query parameters, and
  * the only request-derived text is a property key that passed {@link PropertyKeys} (letters, digits and underscores),
  * quoted as an identifier. The project id is a parameter the caller takes from the access check, never from the
@@ -53,13 +50,8 @@ public class QueryCompiler {
 	private static final String METRIC_COLUMN = "metric";
 	private static final String INNER_METRIC_COLUMN = "inner_metric";
 	private static final Set<Aggregation> OUTER_AGGREGATIONS = EnumSet.of(Aggregation.COUNT, Aggregation.SUM,
-		Aggregation.AVG, Aggregation.MIN, Aggregation.MAX, Aggregation.P50, Aggregation.P95, Aggregation.P99);
-	private static final Pattern METRIC_KEY = Pattern.compile("^[a-z][a-z0-9_]{0,31}$");
-	private static final int MAX_METRICS = 8;
+		Aggregation.AVG, Aggregation.MIN, Aggregation.MAX, Aggregation.P50, Aggregation.P90, Aggregation.P95, Aggregation.P99);
 	private static final String COHORT_SIZE = "cohort_size";
-	private static final String RANK_COLUMN = "rank_value";
-	private static final String TOTAL_GROUPS_COLUMN = "total_groups";
-	private static final String POINTS_COLUMN = "points";
 	private static final String ROLLUP_TIME_RANGE = "hour >= toDateTime({from:Int64}, 'UTC') AND hour < toDateTime({to:Int64}, 'UTC')";
 	private static final String TIME_RANGE = "timestamp >= toDateTime({from:Int64}, 'UTC') AND timestamp < toDateTime({to:Int64}, 'UTC')";
 	private static final String TOTAL_ROWS_COLUMN = "total_rows";
@@ -68,10 +60,19 @@ public class QueryCompiler {
 
 	private final QueryProperties queryProperties;
 	private final IngestProperties ingestProperties;
+	private final QueryWindows windows;
+	private final FilterSql filterSql;
+	private final TableColumns tableColumns;
+	private final MetricQueryCompiler metricCompiler;
 
-	public QueryCompiler(QueryProperties queryProperties, IngestProperties ingestProperties) {
+	public QueryCompiler(QueryProperties queryProperties, IngestProperties ingestProperties, QueryWindows windows,
+		FilterSql filterSql, TableColumns tableColumns, MetricQueryCompiler metricCompiler) {
 		this.queryProperties = queryProperties;
 		this.ingestProperties = ingestProperties;
+		this.windows = windows;
+		this.filterSql = filterSql;
+		this.tableColumns = tableColumns;
+		this.metricCompiler = metricCompiler;
 	}
 
 	/**
@@ -83,10 +84,31 @@ public class QueryCompiler {
 	 * @throws ApiException 400 {@code invalid_query} when any part of the query is not acceptable
 	 */
 	public CompiledQuery compile(UUID projectId, QueryRequest request) {
+		return compile(projectId, request, null);
+	}
+
+	/**
+	 * Validates a query and compiles it, checking a metrics query against the kind of its metric.
+	 *
+	 * @param projectId  the project from the access check; every row read is scoped to it
+	 * @param request    the query from the caller
+	 * @param metricKind the kind of the queried metric from {@code metric_series}; {@code null} when it is not known
+	 *                   (a dashboard being validated, or a metric without data), which skips the kind check
+	 * @return the SQL, its parameters and the shape of its result
+	 * @throws ApiException 400 {@code invalid_query} when any part of the query is not acceptable, 400
+	 *                      {@code aggregation_not_supported_for_kind} when a metric's kind cannot be reduced that way
+	 */
+	public CompiledQuery compile(UUID projectId, QueryRequest request, MetricKind metricKind) {
 		QuerySource source = request.source() == null ? QuerySource.EVENTS
 			: WireNamed.parse(QuerySource.class, request.source(), "source");
 		if (source == QuerySource.USAGE) {
 			return compileUsage(projectId, request);
+		}
+		if (source == QuerySource.METRICS) {
+			return metricCompiler.compile(projectId, request, metricKind);
+		}
+		if (request.metric() != null) {
+			throw invalid("metric can only be used with source metrics; use event_name for events");
 		}
 		List<QueryFilter> filters = request.filters() == null ? List.of() : request.filters();
 		QueryCohort cohort = request.cohort();
@@ -101,7 +123,7 @@ public class QueryCompiler {
 		String eventName = resolveEventName(request.eventName(), filters);
 		boolean table = request.metrics() != null;
 		List<String> groupBy = requireFields(request.groupBy(), "group_by");
-		List<Metric> metrics = table ? requireTableFields(request, groupBy) : List.of();
+		List<TableColumns.Column> metrics = table ? tableColumns.parse(request, groupBy, this::requireProperty) : List.of();
 		Aggregation aggregation = null;
 		Stage inner = null;
 		RatePer ratePer = null;
@@ -114,10 +136,10 @@ public class QueryCompiler {
 			}
 			aggregation = WireNamed.parse(Aggregation.class, request.aggregation(), "aggregation");
 			rejectShareOfCohort(aggregation, "aggregation");
-			ratePer = requirePer(aggregation, request.per(), "per");
+			ratePer = RatePer.require(aggregation, request.per(), "per");
 			if (request.inner() != null) {
 				if (!OUTER_AGGREGATIONS.contains(aggregation)) {
-					throw invalid("with inner, aggregation must be one of: count, sum, avg, min, max, p50, p95, p99");
+					throw invalid("with inner, aggregation must be one of: count, sum, avg, min, max, p50, p90, p95, p99");
 				}
 				if (request.property() != null) {
 					throw invalid("property belongs in inner when inner is used");
@@ -138,7 +160,7 @@ public class QueryCompiler {
 				requireProperty(aggregation, request.property(), "property");
 			}
 		}
-		Window window = resolveWindow(request, table);
+		QueryWindow window = windows.resolve(request, table);
 
 		Map<String, Object> parameters = new LinkedHashMap<>();
 		parameters.put("projectId", projectId.toString());
@@ -180,13 +202,13 @@ public class QueryCompiler {
 		List<UsageMetric> counters = new ArrayList<>();
 		List<String> metricKeys = List.of();
 		if (table) {
-			List<Metric> metrics = requireTableFields(request, List.of());
+			List<TableColumns.Column> metrics = tableColumns.parse(request, List.of(), this::requireProperty);
 			for (int index = 0; index < metrics.size(); index++) {
 				String field = "metrics[" + index + "]";
 				requireUsageSum(metrics.get(index).aggregation(), field + ".aggregation");
 				counters.add(WireNamed.parse(UsageMetric.class, metrics.get(index).property(), field + ".property"));
 			}
-			metricKeys = metrics.stream().map(Metric::key).toList();
+			metricKeys = metrics.stream().map(TableColumns.Column::key).toList();
 		} else {
 			if (request.aggregation() == null) {
 				throw invalid("aggregation or metrics is required");
@@ -195,7 +217,7 @@ public class QueryCompiler {
 			requireUsageSum(aggregation, "aggregation");
 			counters.add(WireNamed.parse(UsageMetric.class, request.property(), "property"));
 		}
-		Window window = resolveUsageWindow(request);
+		QueryWindow window = resolveUsageWindow(request);
 		Map<String, Object> parameters = new LinkedHashMap<>();
 		parameters.put("projectId", projectId);
 		parameters.put("fromDay", LocalDate.ofEpochDay(window.fromEpoch() / USAGE_DAY_SECONDS));
@@ -245,10 +267,10 @@ public class QueryCompiler {
 	 * stored per day, so a requested interval must be {@code 1d} or {@code auto}; the same range and bucket limits as
 	 * event queries apply.
 	 */
-	private Window resolveUsageWindow(QueryRequest request) {
-		Instant from = parseInstant(request.from(), "from");
-		Instant to = parseInstant(request.to(), "to");
-		checkRange(from, to);
+	private QueryWindow resolveUsageWindow(QueryRequest request) {
+		Instant from = QueryWindows.parseInstant(request.from(), "from");
+		Instant to = QueryWindows.parseInstant(request.to(), "to");
+		windows.checkRange(from, to);
 		if (request.interval() != null) {
 			QueryInterval requested = WireNamed.parse(QueryInterval.class, request.interval(), "interval");
 			if (requested != QueryInterval.AUTO && requested.seconds() < QueryInterval.ONE_DAY.seconds()) {
@@ -266,7 +288,7 @@ public class QueryCompiler {
 			throw invalid("The query would return more than " + queryProperties.maxBuckets()
 				+ " points. Use a longer interval or a shorter time range");
 		}
-		return new Window(fromEpoch, toEpoch, QueryInterval.ONE_DAY);
+		return new QueryWindow(fromEpoch, toEpoch, QueryInterval.ONE_DAY);
 	}
 
 	private Map<String, String> innerRowSettings() {
@@ -281,66 +303,11 @@ public class QueryCompiler {
 	}
 
 	/**
-	 * Checks the parts of a request that only a table query has.
-	 *
-	 * @param request the request, whose {@code metrics} is present
-	 * @param groupBy the validated group-by fields
-	 * @return the validated metrics in request order
-	 */
-	private List<Metric> requireTableFields(QueryRequest request, List<String> groupBy) {
-		if (request.aggregation() != null || request.property() != null) {
-			throw invalid("aggregation and property cannot be used with metrics; give each column its own aggregation");
-		}
-		if (request.inner() != null) {
-			throw invalid("inner cannot be used with metrics");
-		}
-		if (request.interval() != null) {
-			throw invalid("interval cannot be used with metrics; a table has one row per group");
-		}
-		if (request.minInterval() != null) {
-			throw invalid("min_interval cannot be used with metrics; a table has one row per group");
-		}
-		if (request.per() != null) {
-			throw invalid("per cannot be used with metrics; give each rate metric its own per");
-		}
-		List<QueryMetric> requested = request.metrics();
-		if (requested.isEmpty() || requested.size() > MAX_METRICS) {
-			throw invalid("metrics needs 1 to " + MAX_METRICS + " entries");
-		}
-		List<Metric> metrics = new ArrayList<>();
-		Set<String> keys = new HashSet<>();
-		for (int index = 0; index < requested.size(); index++) {
-			QueryMetric metric = requested.get(index);
-			String field = "metrics[" + index + "]";
-			if (metric == null) {
-				throw invalid(field + " cannot be null");
-			}
-			if (metric.key() == null || !METRIC_KEY.matcher(metric.key()).matches()) {
-				throw invalid(field + ".key must be lowercase letters, digits and underscores, starting with a letter, at most 32 characters");
-			}
-			if (!keys.add(metric.key())) {
-				throw invalid(field + ".key " + metric.key() + " is used twice");
-			}
-			if (groupBy.contains(metric.key())) {
-				throw invalid(field + ".key " + metric.key() + " is also a group_by field");
-			}
-			Aggregation aggregation = WireNamed.parse(Aggregation.class, metric.aggregation(), field + ".aggregation");
-			requireProperty(aggregation, metric.property(), field + ".property");
-			metrics.add(new Metric(metric.key(), aggregation, metric.property(),
-				requirePer(aggregation, metric.per(), field + ".per")));
-		}
-		if (request.limit() != null && (request.limit() < 1 || request.limit() > queryProperties.maxGroups())) {
-			throw invalid("limit must be between 1 and " + queryProperties.maxGroups());
-		}
-		return metrics;
-	}
-
-	/**
 	 * Compiles the table form of a query: one row per group over the whole range, sorted and cut to the limit in
 	 * ClickHouse. The inner row cap applies as for two-stage queries, and the rollup is never used.
 	 */
-	private CompiledQuery compileTable(QueryRequest request, List<String> groupBy, List<Metric> metrics,
-		String scopeFilter, List<String> conditions, String cohortWhere, Window window,
+	private CompiledQuery compileTable(QueryRequest request, List<String> groupBy, List<TableColumns.Column> metrics,
+		String scopeFilter, List<String> conditions, String cohortWhere, QueryWindow window,
 		Map<String, Object> parameters) {
 		int limit = request.limit() == null ? queryProperties.maxGroups() : request.limit();
 		parameters.put("limit", limit);
@@ -352,11 +319,11 @@ public class QueryCompiler {
 		}
 		boolean needsCohortSize = false;
 		for (int index = 0; index < metrics.size(); index++) {
-			Metric metric = metrics.get(index);
+			TableColumns.Column metric = metrics.get(index);
 			needsCohortSize |= metric.aggregation() == Aggregation.SHARE_OF_COHORT;
 			String reduced = metric(metric.aggregation(), metric.property(), null);
 			if (metric.aggregation() == Aggregation.RATE) {
-				reduced = ratePerUnit(reduced, metric.per(), window.toEpoch() - window.fromEpoch());
+				reduced = metric.per().scale(reduced, window.toEpoch() - window.fromEpoch());
 			}
 			select.add(reduced + " AS m" + index);
 		}
@@ -364,32 +331,7 @@ public class QueryCompiler {
 			select.add("count() OVER () AS " + TOTAL_ROWS_COLUMN);
 		}
 
-		String orderColumn = "m0";
-		String direction = SortDirection.DESC.sql();
-		if (request.orderBy() != null) {
-			QueryOrder order = request.orderBy();
-			orderColumn = null;
-			for (int index = 0; index < metrics.size(); index++) {
-				if (metrics.get(index).key().equals(order.by())) {
-					orderColumn = "m" + index;
-				}
-			}
-			if (orderColumn == null && order.by() != null && groupBy.contains(order.by())) {
-				orderColumn = "group" + groupBy.indexOf(order.by());
-			}
-			if (orderColumn == null) {
-				throw invalid("order_by.by must be a metric key or a group_by field");
-			}
-			direction = WireNamed.parse(SortDirection.class, order.direction() == null ? "desc" : order.direction(),
-				"order_by.direction").sql();
-		}
-		List<String> orderBy = new ArrayList<>();
-		orderBy.add(orderColumn + " " + direction + " NULLS LAST");
-		for (String alias : groupAliases) {
-			if (!alias.equals(orderColumn)) {
-				orderBy.add(alias);
-			}
-		}
+		String orderBy = tableColumns.order(request, metrics, groupBy);
 
 		List<String> where = new ArrayList<>();
 		where.add(scopeFilter);
@@ -407,8 +349,8 @@ public class QueryCompiler {
 		if (!groupBy.isEmpty()) {
 			sql.append("\nGROUP BY ").append(String.join(", ", groupAliases));
 		}
-		sql.append("\nORDER BY ").append(String.join(", ", orderBy)).append("\nLIMIT {limit:UInt32}");
-		List<String> metricKeys = metrics.stream().map(Metric::key).toList();
+		sql.append("\nORDER BY ").append(orderBy).append("\nLIMIT {limit:UInt32}");
+		List<String> metricKeys = metrics.stream().map(TableColumns.Column::key).toList();
 		return new CompiledQuery(sql.toString(), parameters, window.fromEpoch(), window.toEpoch(), null, null, groupBy,
 			false, innerRowSettings(), metricKeys, limit, QuerySource.EVENTS);
 	}
@@ -472,32 +414,6 @@ public class QueryCompiler {
 			textExpression(field, fieldName);
 		}
 		return result;
-	}
-
-	/**
-	 * Checks {@code per}: it is required for a rate and meaningless for any other aggregation.
-	 *
-	 * @return the unit of a rate, or {@code null} for another aggregation
-	 */
-	private static RatePer requirePer(Aggregation aggregation, String per, String fieldName) {
-		if (aggregation != Aggregation.RATE) {
-			if (per != null) {
-				throw invalid(fieldName + " can only be used with rate");
-			}
-			return null;
-		}
-		if (per == null) {
-			throw invalid(fieldName + " is required for rate: 1s, 1m, 1h or 1d");
-		}
-		return WireNamed.parse(RatePer.class, per, fieldName);
-	}
-
-	/**
-	 * Scales an event count to a rate: events per {@code per} when the count was taken over {@code windowSeconds}. The
-	 * numbers are server-derived constants, never request text.
-	 */
-	private static String ratePerUnit(String countExpression, RatePer per, long windowSeconds) {
-		return "(" + countExpression + " * " + per.seconds() + " / " + windowSeconds + ")";
 	}
 
 	private void requireProperty(Aggregation aggregation, String property, String fieldName) {
@@ -566,7 +482,7 @@ public class QueryCompiler {
 	 * Anything that needs a property or actor falls through to the raw table.
 	 */
 	private static boolean answerableFromRollup(Aggregation aggregation, Stage inner, String property,
-		List<String> groupBy, List<QueryFilter> filters, QueryCohort cohort, Window window) {
+		List<String> groupBy, List<QueryFilter> filters, QueryCohort cohort, QueryWindow window) {
 		return inner == null && cohort == null && property == null && aggregation.rollupCapable()
 			&& window.interval().seconds() >= QueryInterval.ONE_HOUR.seconds()
 			&& groupBy.stream().allMatch(EVENT_FIELD::equals)
@@ -618,6 +534,7 @@ public class QueryCompiler {
 			case SHARE_OF_COHORT -> "if(" + COHORT_SIZE + " = 0, NULL, 100 * uniqExactIf(actor_id, actor_id != '') / "
 				+ COHORT_SIZE + ")";
 			case P50 -> "quantileExactInclusive(0.5)(" + value + ")";
+			case P90 -> "quantileExactInclusive(0.9)(" + value + ")";
 			case P95 -> "quantileExactInclusive(0.95)(" + value + ")";
 			case P99 -> "quantileExactInclusive(0.99)(" + value + ")";
 		};
@@ -634,7 +551,7 @@ public class QueryCompiler {
 	 *                   {@link #answerableFromRollup}
 	 */
 	private String seriesSql(Aggregation aggregation, RatePer ratePer, String valueProperty, List<String> groupBy, Stage inner,
-		String scopeFilter, List<String> conditions, Window window, boolean fromRollup) {
+		String scopeFilter, List<String> conditions, QueryWindow window, boolean fromRollup) {
 		boolean grouped = !groupBy.isEmpty();
 		List<String> where = new ArrayList<>();
 		where.add(scopeFilter);
@@ -653,7 +570,7 @@ public class QueryCompiler {
 		if (inner == null) {
 			String reduced = fromRollup ? rollupMetric(aggregation) : metric(aggregation, valueProperty, null);
 			if (aggregation == Aggregation.RATE) {
-				reduced = ratePerUnit(reduced, ratePer, window.interval().seconds());
+				reduced = ratePer.scale(reduced, window.interval().seconds());
 			}
 			select.add(reduced + " AS " + METRIC_COLUMN);
 		} else {
@@ -677,64 +594,18 @@ public class QueryCompiler {
 		if (!grouped) {
 			return sql + "\nORDER BY " + BUCKET_COLUMN;
 		}
-		String aliasList = String.join(", ", groupAliases);
-		String rank = ((aggregation.additive() || aggregation == Aggregation.RATE) && inner == null ? "sum(" : "max(") + METRIC_COLUMN + ")";
-		return "SELECT " + aliasList + ", point.1 AS " + BUCKET_COLUMN + ", point.2 AS " + METRIC_COLUMN + ", "
-			+ TOTAL_GROUPS_COLUMN + "\nFROM (\n"
-			+ "SELECT " + aliasList + ", " + rank + " AS " + RANK_COLUMN + ", groupArray((" + BUCKET_COLUMN + ", "
-			+ METRIC_COLUMN + ")) AS " + POINTS_COLUMN + ", count() OVER () AS " + TOTAL_GROUPS_COLUMN + "\nFROM (\n" + sql
-			+ "\n)\nGROUP BY " + aliasList + "\nORDER BY " + RANK_COLUMN + " DESC NULLS LAST, " + aliasList + "\nLIMIT "
-			+ queryProperties.maxGroups() + "\n)\nARRAY JOIN " + POINTS_COLUMN + " AS point\nORDER BY " + aliasList + ", "
-			+ BUCKET_COLUMN;
+		boolean additive = (aggregation.additive() || aggregation == Aggregation.RATE) && inner == null;
+		return SeriesRanking.wrap(sql, groupAliases, additive, queryProperties.maxGroups());
 	}
 
-	private static String bucketExpression(String unixTimestamp, Window window) {
+	private static String bucketExpression(String unixTimestamp, QueryWindow window) {
 		long seconds = window.interval().seconds();
 		return "intDiv(" + unixTimestamp + ", " + seconds + ") * " + seconds;
 	}
 
 	private String compileFilter(QueryFilter filter, String name, Map<String, Object> parameters) {
-		if (filter == null) {
-			throw invalid("filters cannot contain null");
-		}
-		FilterOperator operator = WireNamed.parse(FilterOperator.class, filter.op(), "op");
-		switch (operator) {
-			case GT, LT -> {
-				String expression = numericFieldExpression(filter.property());
-				parameters.put(name, requireNumber(filter.value()).doubleValue());
-				return expression + (operator == FilterOperator.GT ? " > " : " < ") + "{" + name + ":Float64}";
-			}
-			case IN -> {
-				String expression = textExpression(filter.property(), "property");
-				if (!(filter.value() instanceof List<?> values) || values.isEmpty()
-					|| values.size() > queryProperties.maxInValues()) {
-					throw invalid("in needs a list of 1 to " + queryProperties.maxInValues() + " values");
-				}
-				List<String> placeholders = new ArrayList<>();
-				for (int position = 0; position < values.size(); position++) {
-					String parameterName = name + "_" + position;
-					parameters.put(parameterName, scalarText(values.get(position)));
-					placeholders.add("{" + parameterName + ":String}");
-				}
-				return expression + " IN (" + String.join(", ", placeholders) + ")";
-			}
-			case CONTAINS -> {
-				String expression = textExpression(filter.property(), "property");
-				parameters.put(name, scalarText(filter.value()));
-				return "positionUTF8(" + expression + ", {" + name + ":String}) > 0";
-			}
-			case STARTS_WITH, ENDS_WITH -> {
-				String expression = textExpression(filter.property(), "property");
-				parameters.put(name, scalarText(filter.value()));
-				return (operator == FilterOperator.STARTS_WITH ? "startsWith(" : "endsWith(") + expression + ", {" + name
-					+ ":String})";
-			}
-			default -> {
-				String expression = textExpression(filter.property(), "property");
-				parameters.put(name, scalarText(filter.value()));
-				return expression + (operator == FilterOperator.EQ ? " = " : " != ") + "{" + name + ":String}";
-			}
-		}
+		return filterSql.compile(filter, name, parameters, (field) -> textExpression(field, "property"),
+			this::numericFieldExpression);
 	}
 
 	/**
@@ -793,122 +664,7 @@ public class QueryCompiler {
 		return eventName;
 	}
 
-	private String scalarText(Object value) {
-		String text;
-		if (value instanceof String string) {
-			text = string;
-		} else if (value instanceof Boolean || value instanceof Number) {
-			text = value instanceof Number number ? new BigDecimal(number.toString()).stripTrailingZeros().toPlainString()
-				: value.toString();
-		} else {
-			throw invalid("filter values must be strings, numbers or booleans");
-		}
-		if (text.length() > ingestProperties.maxStringLength()) {
-			throw invalid("filter values can be at most " + ingestProperties.maxStringLength() + " characters");
-		}
-		return text;
-	}
-
-	private static Number requireNumber(Object value) {
-		if (value instanceof Number number) {
-			return number;
-		}
-		throw invalid("gt and lt need a number");
-	}
-
-	private Window resolveWindow(QueryRequest request, boolean table) {
-		Instant from = parseInstant(request.from(), "from");
-		Instant to = parseInstant(request.to(), "to");
-		Duration range = checkRange(from, to);
-		if (table) {
-			long toSeconds = to.getEpochSecond() + (to.getNano() > 0 ? 1 : 0);
-			return new Window(from.getEpochSecond(), toSeconds, null);
-		}
-		QueryInterval requested = request.interval() == null ? QueryInterval.AUTO
-			: WireNamed.parse(QueryInterval.class, request.interval(), "interval");
-		QueryInterval minimum = request.minInterval() == null ? null
-			: WireNamed.parse(QueryInterval.class, request.minInterval(), "min_interval");
-		if (minimum == QueryInterval.AUTO) {
-			throw invalid("min_interval must be a fixed interval, not auto");
-		}
-		QueryInterval chosen = requested;
-		if (requested == QueryInterval.AUTO) {
-			chosen = autoInterval(range);
-			if (minimum != null && chosen.seconds() < minimum.seconds()) {
-				chosen = minimum;
-			}
-		} else if (minimum != null && requested.seconds() < minimum.seconds()) {
-			throw invalid("interval cannot be shorter than min_interval " + minimum.wireName());
-		}
-		return alignedWindow(from, to, chosen);
-	}
-
-	private Duration checkRange(Instant from, Instant to) {
-		if (!from.isBefore(to)) {
-			throw invalid("from must be before to");
-		}
-		Duration range = Duration.between(from, to);
-		if (range.compareTo(queryProperties.maxTimeRange()) > 0) {
-			throw invalid("The time range can be at most " + queryProperties.maxTimeRange().toDays() + " days");
-		}
-		return range;
-	}
-
-	private Window alignedWindow(Instant from, Instant to, QueryInterval interval) {
-		long step = interval.seconds();
-		long fromEpoch = Math.floorDiv(from.getEpochSecond(), step) * step;
-		long toSeconds = to.getEpochSecond() + (to.getNano() > 0 ? 1 : 0);
-		long toEpoch = Math.ceilDiv(toSeconds, step) * step;
-		if ((toEpoch - fromEpoch) / step > queryProperties.maxBuckets()) {
-			throw invalid("The query would return more than " + queryProperties.maxBuckets()
-				+ " points. Use a longer interval or a shorter time range");
-		}
-		return new Window(fromEpoch, toEpoch, interval);
-	}
-
-	/**
-	 * Picks the bucket width the way Grafana does: the range divided by {@code autoTargetPoints} is rounded to the
-	 * nearest interval, with the halfway point between two intervals rounding up. The narrowest interval is the floor
-	 * and the widest the ceiling; {@code maxBuckets} still bounds the result.
-	 *
-	 * @param range the length of the requested range
-	 * @return the bucket width
-	 */
-	private QueryInterval autoInterval(Duration range) {
-		double rawSeconds = (double) range.toSeconds() / queryProperties.autoTargetPoints();
-		QueryInterval[] intervals = QueryInterval.values();
-		QueryInterval chosen = intervals[1];
-		for (int i = 2; i < intervals.length; i++) {
-			double halfway = (chosen.seconds() + intervals[i].seconds()) / 2.0;
-			if (rawSeconds < halfway) {
-				break;
-			}
-			chosen = intervals[i];
-		}
-		return chosen;
-	}
-
-	private static Instant parseInstant(String text, String fieldName) {
-		if (text == null) {
-			throw invalid(fieldName + " is required");
-		}
-		try {
-			return OffsetDateTime.parse(text).toInstant();
-		} catch (DateTimeParseException exception) {
-			throw invalid(fieldName + " must be an RFC 3339 date and time, like 2026-01-31T12:00:00Z");
-		}
-	}
-
-	private static ApiException invalid(String message) {
-		return new ApiException(HttpStatus.BAD_REQUEST, "invalid_query", message);
-	}
-
 	private record Stage(Aggregation aggregation, String property, List<String> groupBy) {
 	}
 
-	private record Metric(String key, Aggregation aggregation, String property, RatePer per) {
-	}
-
-	private record Window(long fromEpoch, long toEpoch, QueryInterval interval) {
-	}
 }

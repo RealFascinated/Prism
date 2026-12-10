@@ -6,7 +6,8 @@ package cc.fascinated.prism.analytics.query.compiler;
 public enum QuerySource implements WireNamed {
 
 	EVENTS("events"),
-	USAGE("usage");
+	USAGE("usage"),
+	METRICS("metrics");
 
 	private final String wireName;
 

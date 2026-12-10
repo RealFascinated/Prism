@@ -107,7 +107,7 @@ public class ClickHouseConfiguration {
 	}
 
 	/**
-	 * Applies the configured raw metric retention once the migrations have run.
+	 * Applies the configured metric retention once the migrations have run.
 	 *
 	 * @param client     the ingest client
 	 * @param properties the metric retention setting
@@ -117,6 +117,6 @@ public class ClickHouseConfiguration {
 	@DependsOn("clickHouseMigrator")
 	public MetricRetentionApplier metricRetentionApplier(@Qualifier("clickHouseClient") Client client,
 		MetricRetentionProperties properties) {
-		return new MetricRetentionApplier(client, properties.rawRetentionDays());
+		return new MetricRetentionApplier(client, properties);
 	}
 }

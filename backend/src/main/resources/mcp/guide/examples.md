@@ -98,3 +98,38 @@ How it is built:
 - The top row of stats is four panels of width 6, filling all {{grid_columns}} columns.
 - Charts take 16 and 8 columns so the row is full.
 - `${server}` in the first stat needs the `server` variable.
+
+## A service dashboard from metrics
+
+Request rate and p95 latency by route, and the newest memory level, from a counter, a histogram and a gauge. Look up the metric names with `list_metrics` first.
+
+```json dashboard
+{
+	"schema_version": {{schema_version}},
+	"time": { "from": "now-6h", "to": "now" },
+	"panels": [
+		{
+			"id": "memory_now",
+			"title": "Memory",
+			"type": "stat",
+			"grid": { "x": 0, "y": 0, "w": 6, "h": 4 },
+			"query": { "source": "metrics", "metric": "memory_bytes", "aggregation": "latest", "interval": "auto", "min_interval": "1m" },
+			"display": { "format": "bytes" }
+		},
+		{
+			"id": "request_rate",
+			"title": "Requests per second",
+			"type": "timeseries",
+			"grid": { "x": 0, "y": 4, "w": 12, "h": 8 },
+			"query": { "source": "metrics", "metric": "http_requests", "aggregation": "rate", "per": "1s", "group_by": ["route"], "interval": "auto", "min_interval": "1m" }
+		},
+		{
+			"id": "latency_p95",
+			"title": "p95 latency by route",
+			"type": "timeseries",
+			"grid": { "x": 12, "y": 4, "w": 12, "h": 8 },
+			"query": { "source": "metrics", "metric": "http_latency_ms", "aggregation": "p95", "group_by": ["route"], "interval": "auto", "min_interval": "1m" }
+		}
+	]
+}
+```

@@ -256,3 +256,7 @@ For the current total as a stat, use the same query with `display.reduce` `last`
 ## Events filtered by a variable
 
 See filters-and-variables for a panel that uses `${region}` and the variable it needs.
+
+## Metrics
+
+For request rates, latency percentiles, gauges and per-minute counters from `source: "metrics"`, see the recipes in metrics. Look up the metric and its labels with `list_metrics` and `list_metric_labels` first.

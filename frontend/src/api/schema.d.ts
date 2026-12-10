@@ -700,6 +700,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{projectId}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List metrics
+         * @description Metrics that received data, with their kind and series count
+         */
+        get: operations["metrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/metrics/{metric}/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List series of a metric */
+        get: operations["series"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/metrics/{metric}/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List label keys of a metric */
+        get: operations["labels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/metrics/{metric}/labels/{key}/values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List values of a label */
+        get: operations["labelValues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/metrics/cardinality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metric cardinality
+         * @description Series in the project against the limits, and the metrics with the most series
+         */
+        get: operations["cardinality"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{projectId}/event-names": {
         parameters: {
             query?: never;
@@ -856,7 +947,7 @@ export interface paths {
          * Get Prism's own metrics dashboard
          * @description Administrators only
          */
-        get: operations["metrics"];
+        get: operations["metrics_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1026,13 +1117,13 @@ export interface components {
         QueryInner: {
             group_by: string[];
             /** @enum {string} */
-            aggregation: "count" | "rate" | "sum" | "avg" | "min" | "max" | "unique_actors" | "unique" | "latest" | "earliest" | "p50" | "p95" | "p99" | "first_seen" | "last_seen" | "share_of_cohort";
+            aggregation: "count" | "rate" | "sum" | "avg" | "min" | "max" | "unique_actors" | "unique" | "latest" | "earliest" | "p50" | "p90" | "p95" | "p99" | "first_seen" | "last_seen" | "share_of_cohort";
             property?: string;
         };
         QueryMetric: {
             key: string;
             /** @enum {string} */
-            aggregation: "count" | "rate" | "sum" | "avg" | "min" | "max" | "unique_actors" | "unique" | "latest" | "earliest" | "p50" | "p95" | "p99" | "first_seen" | "last_seen" | "share_of_cohort";
+            aggregation: "count" | "rate" | "sum" | "avg" | "min" | "max" | "unique_actors" | "unique" | "latest" | "earliest" | "p50" | "p90" | "p95" | "p99" | "first_seen" | "last_seen" | "share_of_cohort";
             property?: string;
             /** @enum {string} */
             per?: "1s" | "1m" | "1h" | "1d";
@@ -1046,13 +1137,15 @@ export interface components {
             direction?: "asc" | "desc";
         };
         QueryRequest: {
-            /** @description Exactly one of this and an `event_name` filter. */
+            /** @description Exactly one of this and an `event_name` filter. Not allowed with source `metrics`. */
             event_name?: string;
+            /** @description Source `metrics` only, and required there: the metric name from list_metrics. Not allowed otherwise. */
+            metric?: string;
             /**
              * @description How each bucket is reduced. Required unless `metrics` is used, which replaces it.
              * @enum {string}
              */
-            aggregation?: "count" | "rate" | "sum" | "avg" | "min" | "max" | "unique_actors" | "unique" | "latest" | "earliest" | "p50" | "p95" | "p99" | "first_seen" | "last_seen" | "share_of_cohort";
+            aggregation?: "count" | "rate" | "sum" | "avg" | "min" | "max" | "unique_actors" | "unique" | "latest" | "earliest" | "p50" | "p90" | "p95" | "p99" | "first_seen" | "last_seen" | "share_of_cohort";
             /** @description Property to aggregate instead of the event value. For sum, avg, min, max, latest, unique and percentiles. Not allowed with `inner`. */
             property?: string;
             /** @description Properties, `actor_id` or `event_name`, to split the result by. */
@@ -1087,10 +1180,10 @@ export interface components {
             /** @description Only count events of actors that have a matching event in the range. */
             cohort?: components["schemas"]["QueryCohort"];
             /**
-             * @description Defaults to `events`. `usage` reads the daily ingest counters: `aggregation` is `sum`, `property` or each metric's `property` is `events`, `raw_bytes`, `batches` or `rejected_events`, the interval is `1d` or `auto`, and `event_name`, `filters`, `group_by`, `inner`, `cohort`, `order_by` and `limit` are not allowed.
+             * @description Defaults to `events`. `metrics` reads a counter, gauge or histogram named by `metric`: `aggregation` is `sum`, `rate`, `avg`, `min`, `max`, `latest`, `p50`, `p90`, `p95` or `p99` (which ones depend on the metric kind), `filters` and `group_by` name label keys, and `inner`, `cohort`, `property` and `event_name` are not allowed. `usage` reads the daily ingest counters: `aggregation` is `sum`, `property` or each metric's `property` is `events`, `raw_bytes`, `batches` or `rejected_events`, the interval is `1d` or `auto`, and `event_name`, `filters`, `group_by`, `inner`, `cohort`, `order_by` and `limit` are not allowed.
              * @enum {string}
              */
-            source?: "events" | "usage";
+            source?: "events" | "usage" | "metrics";
             /**
              * @description Required with `rate`, not allowed otherwise. With `metrics` each metric has its own.
              * @enum {string}
@@ -1436,6 +1529,92 @@ export interface components {
         };
         PropertyValuesResponse: {
             values: components["schemas"]["PropertyValue"][];
+        };
+        MetricResponse: {
+            name?: string;
+            /** @description counter, gauge or histogram */
+            kind?: string;
+            /**
+             * Format: int64
+             * @description Series of the metric, not counting the overflow series
+             */
+            seriesCount?: number;
+            /** @description Whether new series were folded into the overflow series because the series limit was reached */
+            overflowing?: boolean;
+            /** Format: date-time */
+            firstSeen?: string;
+            /** Format: date-time */
+            lastSeen?: string;
+        };
+        MetricSeriesResponse: {
+            labels?: {
+                [key: string]: string;
+            };
+            kind?: string;
+            /** Format: date-time */
+            firstSeen?: string;
+            /** Format: date-time */
+            lastSeen?: string;
+        };
+        MetricLabelKey: {
+            key?: string;
+            /** Format: int64 */
+            valueCount?: number;
+            /** Format: int64 */
+            seriesCount?: number;
+        };
+        MetricLabelsResponse: {
+            metric?: string;
+            /** @description counter, gauge or histogram */
+            kind?: string;
+            /**
+             * Format: int64
+             * @description Series of the metric, not counting the overflow series
+             */
+            seriesCount?: number;
+            /** @description Whether new series were folded into the overflow series because the series limit was reached */
+            overflowing?: boolean;
+            /** @description Label keys in alphabetical order; `__overflow__` is listed when the metric overflowed */
+            keys?: components["schemas"]["MetricLabelKey"][];
+        };
+        MetricLabelValue: {
+            value?: string;
+            /** Format: int64 */
+            seriesCount?: number;
+        };
+        MetricCardinalityEntry: {
+            name?: string;
+            kind?: string;
+            /**
+             * Format: int64
+             * @description Series of the metric, not counting the overflow series
+             */
+            seriesCount?: number;
+            /**
+             * Format: date-time
+             * @description When the overflow series was first written; absent when the metric has not overflowed
+             */
+            overflowSince?: string;
+        };
+        MetricCardinalityResponse: {
+            /**
+             * Format: int64
+             * @description Series in the project, not counting overflow series
+             */
+            projectSeries?: number;
+            /** Format: int64 */
+            maxSeriesPerProject?: number;
+            /** Format: int64 */
+            maxSeriesPerMetric?: number;
+            /** Format: int64 */
+            metricCount?: number;
+            /**
+             * Format: int64
+             * @description Metrics that have an overflow series
+             */
+            overflowingMetrics?: number;
+            /** @description The metrics with the most series, most first */
+            top?: components["schemas"]["MetricCardinalityEntry"][];
         };
         EventNameResponse: {
             name?: string;
@@ -4698,6 +4877,262 @@ export interface operations {
             };
         };
     };
+    metrics: {
+        parameters: {
+            query?: {
+                /** @description Only names starting with this text */
+                prefix?: string;
+                /** @description Number of metrics to return */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MetricResponse"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    series: {
+        parameters: {
+            query?: {
+                /** @description Number of series to return */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                projectId: string;
+                metric: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MetricSeriesResponse"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    labels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                metric: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MetricLabelsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    labelValues: {
+        parameters: {
+            query?: {
+                /** @description Only values starting with this text */
+                prefix?: string;
+                /** @description Number of values to return */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                projectId: string;
+                metric: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MetricLabelValue"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    cardinality: {
+        parameters: {
+            query?: {
+                /** @description Number of metrics in the top list */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MetricCardinalityResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     eventNames: {
         parameters: {
             query?: {
@@ -5049,7 +5484,7 @@ export interface operations {
             };
         };
     };
-    metrics: {
+    metrics_1: {
         parameters: {
             query?: never;
             header?: never;

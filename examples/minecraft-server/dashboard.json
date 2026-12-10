@@ -1,7 +1,7 @@
 {
 	"name": "Minecraft Server",
 	"definition": {
-		"schema_version": 12,
+		"schema_version": 13,
 		"time": {
 			"from": "now-24h",
 			"to": "now"

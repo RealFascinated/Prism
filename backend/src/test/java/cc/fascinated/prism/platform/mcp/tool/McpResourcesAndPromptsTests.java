@@ -98,7 +98,7 @@ class McpResourcesAndPromptsTests extends IntegrationTestBase {
 	void theWorkflowPromptsAreListed() throws Exception {
 		JsonNode prompts = result("prompts/list", Map.of()).get("prompts");
 
-		assertThat(values(prompts, "name")).containsExactlyInAnyOrder("build_dashboard", "review_dashboard");
+		assertThat(values(prompts, "name")).containsExactlyInAnyOrder("build_dashboard", "review_dashboard", "instrument_service");
 		for (JsonNode prompt : prompts) {
 			assertThat(prompt.get("arguments").get(0).get("required").asBoolean()).isTrue();
 		}
@@ -112,7 +112,7 @@ class McpResourcesAndPromptsTests extends IntegrationTestBase {
 		String text = messages.get(0).get("content").get("text").asString();
 
 		assertThat(text).contains("players online over time", "list_event_names", "get_dashboard_guide",
-			"preview_panel", "dryRun=true", "expectedVersion", "Use only event names and property keys");
+			"preview_panel", "dryRun=true", "expectedVersion", "list_metrics", "Use only event names, metrics, property keys and labels");
 	}
 
 	@Test

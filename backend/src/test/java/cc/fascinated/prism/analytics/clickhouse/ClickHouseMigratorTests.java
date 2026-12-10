@@ -75,7 +75,8 @@ class ClickHouseMigratorTests {
 		bundledMigrator().migrate();
 
 		List<GenericRecord> applied = client.queryAll("SELECT version FROM schema_migrations ORDER BY version");
-		assertThat(applied).extracting(record -> record.getInteger("version")).containsExactly(1, 2, 3, 4, 5, 6, 7);
+		assertThat(applied).extracting(record -> record.getInteger("version")).containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+				20, 21, 22, 23, 24, 25);
 		assertThat(count("SELECT count() FROM system.tables WHERE database = currentDatabase() "
 			+ "AND name IN ('events', 'events_hourly', 'events_hourly_mv')")).isEqualTo(3);
 	}
@@ -190,7 +191,7 @@ class ClickHouseMigratorTests {
 
 		bundledMigrator().migrate();
 
-		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(7);
+		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(25);
 	}
 
 	@Test
@@ -223,7 +224,7 @@ class ClickHouseMigratorTests {
 		new ClickHouseMigrator(client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN, Duration.ofSeconds(30),
 			Duration.ofSeconds(1)).migrate();
 
-		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(7);
+		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(25);
 		assertThat(lockCount()).isZero();
 	}
 
@@ -242,7 +243,7 @@ class ClickHouseMigratorTests {
 			executor.shutdownNow();
 		}
 
-		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(7);
+		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(25);
 	}
 
 	private long lockCount() {

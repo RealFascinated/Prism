@@ -1,5 +1,9 @@
 package cc.fascinated.prism.platform.mcp.preview;
 
+import cc.fascinated.prism.analytics.metrics.dto.MetricLabelsResponse;
+import cc.fascinated.prism.analytics.metrics.dto.MetricLabelKey;
+import cc.fascinated.prism.analytics.metrics.dto.MetricResponse;
+import cc.fascinated.prism.analytics.metrics.service.MetricCatalogService;
 import cc.fascinated.prism.analytics.registry.config.RegistryProperties;
 import cc.fascinated.prism.analytics.registry.dto.EventNameResponse;
 import cc.fascinated.prism.analytics.registry.dto.PropertyResponse;
@@ -31,10 +35,13 @@ public class PreviewHints {
 
 	private final PropertyRegistryService registryService;
 	private final RegistryProperties registryProperties;
+	private final MetricCatalogService metricCatalogService;
 
-	public PreviewHints(PropertyRegistryService registryService, RegistryProperties registryProperties) {
+	public PreviewHints(PropertyRegistryService registryService, RegistryProperties registryProperties,
+		MetricCatalogService metricCatalogService) {
 		this.registryService = registryService;
 		this.registryProperties = registryProperties;
+		this.metricCatalogService = metricCatalogService;
 	}
 
 	/**
@@ -50,6 +57,9 @@ public class PreviewHints {
 	public List<String> forEmptyResult(UUID userId, UUID projectId, JsonNode query, Instant from, Instant to) {
 		if ("usage".equals(query.path("source").asString())) {
 			return List.of();
+		}
+		if ("metrics".equals(query.path("source").asString())) {
+			return forEmptyMetric(userId, projectId, query, from, to);
 		}
 		List<String> hints = new ArrayList<>();
 		String eventName = DashboardOutlines.event(query);
@@ -74,6 +84,46 @@ public class PreviewHints {
 				+ from + " to " + to + ". Check the filters and the range.");
 		}
 		hints.addAll(missingProperties(userId, projectId, eventName, query));
+		return hints.stream().limit(MAX_HINTS).toList();
+	}
+
+	private List<String> forEmptyMetric(UUID userId, UUID projectId, JsonNode query, Instant from, Instant to) {
+		String metricName = query.path("metric").asString();
+		List<MetricResponse> metrics = metricCatalogService.listMetrics(userId, projectId, null, registryProperties.maxLimit());
+		MetricResponse known = metrics.stream().filter((metric) -> metric.name().equals(metricName)).findFirst()
+			.orElse(null);
+		if (known == null) {
+			if (metrics.isEmpty()) {
+				return List.of("This project has no metrics yet. Metrics appear after a client flushes its first "
+					+ "batch.");
+			}
+			List<String> closest = metrics.stream().map(MetricResponse::name)
+				.sorted(Comparator.comparingInt((name) -> EditDistance.between(name, metricName)))
+				.limit(MAX_NAMES_SHOWN).toList();
+			return List.of("No metric named " + metricName + " has been seen. Closest names: "
+				+ String.join(", ", closest) + ".");
+		}
+		List<String> hints = new ArrayList<>();
+		if (known.lastSeen().isBefore(from)) {
+			hints.add("The " + known.kind() + " metric " + metricName + " was last seen at " + known.lastSeen()
+				+ ", before the range starts at " + from + ". Try a longer range.");
+		} else {
+			hints.add("The " + known.kind() + " metric " + metricName + " exists (last seen " + known.lastSeen()
+				+ "), but nothing matched " + from + " to " + to + ". Check the label filters and the range.");
+		}
+		MetricLabelsResponse labels = metricCatalogService.listLabels(userId, projectId, metricName);
+		Set<String> keys = labels.keys().stream().map(MetricLabelKey::key).collect(Collectors.toCollection(LinkedHashSet::new));
+		for (String key : referencedProperties(query)) {
+			if (!keys.contains(key)) {
+				hints.add("The label " + key + " is not on " + metricName + ". Its labels: "
+					+ (keys.isEmpty() ? "none" : keys.stream().limit(MAX_PROPERTIES_SHOWN).collect(Collectors.joining(", ")))
+					+ ".");
+			}
+		}
+		if (known.overflowing()) {
+			hints.add("The metric is overflowing: label combinations past the series limit are in the "
+				+ "__overflow__ series. Check get_metric_cardinality.");
+		}
 		return hints.stream().limit(MAX_HINTS).toList();
 	}
 

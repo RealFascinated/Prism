@@ -6,7 +6,8 @@ A panel's `query` is the query object without `from` and `to`: those come from t
 
 | Field | Meaning |
 |---|---|
-| `event_name` | The one event to read. Use a name from `list_event_names`. |
+| `event_name` | The one event to read. Use a name from `list_event_names`. Not allowed with source `metrics`. |
+| `metric` | Source `metrics` only, and required there: a name from `list_metrics`. See metrics. |
 | `aggregation` | How each time bucket is reduced. Required unless `metrics` is used. See aggregations. |
 | `property` | A property to aggregate instead of the event value. Allowed only with some aggregations. |
 | `group_by` | Up to {{max_group_by}} fields to split by: property keys, `actor_id` or `event_name`. |
@@ -43,6 +44,10 @@ The time range can be at most {{max_time_range_days}} days and a query can produ
 ## Two-stage queries (`inner`)
 
 `inner` is `{group_by, aggregation, property?}` and `aggregation` then combines the per-group results, for example the average of each actor's total. With `inner`, `aggregation` must be one of `count`, `sum`, `avg`, `min`, `max`, `p50`, `p95`, `p99` and `property` goes inside `inner`.
+
+## Metrics source
+
+`source: "metrics"` reads counters, gauges and histograms. It takes `metric` instead of `event_name`, and `group_by` and `filters` name label keys (`list_metric_labels`). `aggregation` must fit the metric's kind: counters `sum` and `rate`, gauges `latest`, `avg`, `min`, `max`, histograms the percentiles `p50`, `p90`, `p95`, `p99` and also `avg`, `min`, `max`, `sum`, `rate`. `rate` needs `per`. `interval`, `min_interval` and the `metrics` table form work as for events; `cohort`, `inner`, `unique` and `unique_actors` do not. See metrics.
 
 ## Usage source
 

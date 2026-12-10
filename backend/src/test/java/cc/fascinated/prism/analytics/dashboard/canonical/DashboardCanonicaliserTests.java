@@ -14,7 +14,7 @@ class DashboardCanonicaliserTests {
 	private final JsonMapper mapper = JsonMapper.builder().build();
 
 	private ObjectNode filled(String panels) {
-		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":12,\"time\":{\"from\":\"now-1h\","
+		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":13,\"time\":{\"from\":\"now-1h\","
 			+ "\"to\":\"now\"},\"panels\":[" + panels + "]}");
 		DashboardCanonicaliser.fill(document);
 		return document;

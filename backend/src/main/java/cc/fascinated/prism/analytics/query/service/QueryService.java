@@ -1,5 +1,7 @@
 package cc.fascinated.prism.analytics.query.service;
 
+import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
+import cc.fascinated.prism.analytics.metrics.service.MetricKindLookup;
 import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.ProjectPermission;
 import cc.fascinated.prism.common.exception.ApiException;
@@ -39,15 +41,17 @@ public class QueryService {
 	private final QueryProperties properties;
 	private final QueryRunner queryRunner;
 	private final UsageQueryRunner usageQueryRunner;
+	private final MetricKindLookup metricKindLookup;
 	private final Clock clock;
 
 	public QueryService(AccessService accessService, QueryCompiler compiler, QueryProperties properties,
-		QueryRunner queryRunner, UsageQueryRunner usageQueryRunner, Clock clock) {
+		QueryRunner queryRunner, UsageQueryRunner usageQueryRunner, MetricKindLookup metricKindLookup, Clock clock) {
 		this.accessService = accessService;
 		this.compiler = compiler;
 		this.properties = properties;
 		this.queryRunner = queryRunner;
 		this.usageQueryRunner = usageQueryRunner;
+		this.metricKindLookup = metricKindLookup;
 		this.clock = clock;
 	}
 
@@ -58,13 +62,16 @@ public class QueryService {
 	 * @param projectId the project to query
 	 * @param request   the query
 	 * @return the buckets and one series per group, or the columns and rows of a table
-	 * @throws ApiException 404 or 403 from the access check, 400 {@code invalid_query} for a bad query, 503
+	 * @throws ApiException 404 or 403 from the access check, 400 {@code invalid_query} for a bad query, 400
+	 * {@code aggregation_not_supported_for_kind} when a metric's kind cannot be reduced that way, 503
 	 * {@code query_unavailable} when the database cannot answer it
 	 */
 	public QueryResponse query(UUID userId, UUID projectId, QueryRequest request) {
 		UUID authorisedProjectId = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW)
 			.project().getId();
-		CompiledQuery compiled = compiler.compile(authorisedProjectId, request);
+		MetricKind metricKind = QuerySource.METRICS.wireName().equals(request.source()) && request.metric() != null
+			? metricKindLookup.find(authorisedProjectId, request.metric()) : null;
+		CompiledQuery compiled = compiler.compile(authorisedProjectId, request, metricKind);
 		long startedAt = System.nanoTime();
 		List<QueryRow> rows = compiled.source() == QuerySource.USAGE
 			? usageQueryRunner.run(compiled.sql(), compiled.parameters())

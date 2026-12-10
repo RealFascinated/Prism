@@ -122,7 +122,12 @@ public class PanelPreviewer {
 		if (property != null) {
 			metric.set("property", property);
 		}
+		JsonNode per = query.remove("per");
+		if (per != null) {
+			metric.set("per", per);
+		}
 		query.remove("interval");
+		query.remove("min_interval");
 		query.putArray("metrics").add(metric);
 	}
 

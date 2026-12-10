@@ -4,7 +4,7 @@ Work in this order. Skipping the first steps is the main cause of dashboards tha
 
 1. **Find the project.** `list_projects` gives the project id every other tool takes. A project with `archived` or `internal` set cannot be changed.
 2. **Discover the data.**
-   - `list_event_names` returns the events that exist. Use only these names.
+   - `list_event_names` returns the events that exist. Use only these names. For metrics, `list_metrics` returns the metrics with their kind, then `list_metric_labels` and `list_label_values` the labels.
    - `list_event_properties` (with `eventName`) returns the property keys and their types. Only `number` properties can be summed, averaged or used for percentiles. Group by `string` properties.
    - `list_property_values` returns the values a property really has, for filters and variable defaults.
    - If something you need is not there, say so. Do not invent it. New names and keys can take a few minutes to appear.

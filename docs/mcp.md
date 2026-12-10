@@ -20,14 +20,14 @@ Any other client needs the URL `https://<host>/api/mcp` (streamable HTTP) and th
 
 | Scope | Allows |
 | --- | --- |
-| `dashboards:read` | List projects, events and properties, read dashboards and their history, preview panels, validate definitions, read the guide |
+| `dashboards:read` | List projects, events, properties and metrics, read dashboards and their history, preview panels, validate definitions, read the guide |
 | `dashboards:write` | Everything in `dashboards:read`, plus create, edit, duplicate and restore dashboards |
 
 A client only sees the tools its token can use.
 
 ## What it can do
 
-- Find your projects, event names, properties and their values.
+- Find your projects, event names, properties and their values, and your metrics (counters, gauges, histograms) with their labels, series and cardinality.
 - Read dashboards and their revisions.
 - Preview a panel to check that it returns data before saving it.
 - Create dashboards, add, change, move and remove panels and rows, change the time range, refresh and variables, rename, duplicate, and restore an earlier revision.
@@ -35,7 +35,7 @@ A client only sees the tools its token can use.
 
 Deleting a whole dashboard is not possible through MCP. Do it in the app.
 
-The assistant also gets a guide to dashboards (tool `get_dashboard_guide`, resources `prism://guide/<topic>`), the dashboard schema (`prism://schema/dashboard`), and two prompts: `build_dashboard` and `review_dashboard`.
+The assistant also gets a guide to dashboards (tool `get_dashboard_guide`, resources `prism://guide/<topic>`), the dashboard schema (`prism://schema/dashboard`), and three prompts: `build_dashboard`, `review_dashboard` and `instrument_service` (add metrics to a service with the Java or TypeScript client). Metric tools: `list_metrics`, `list_metric_labels`, `list_label_values`, `list_metric_series` and `get_metric_cardinality`; `preview_panel` and the dashboard tools accept panels with `source: "metrics"`, and the guide topics `metrics` and `instrumenting` explain them.
 
 ## Project restriction
 

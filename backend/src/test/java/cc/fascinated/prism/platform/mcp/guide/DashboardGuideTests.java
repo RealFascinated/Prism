@@ -8,7 +8,7 @@ import cc.fascinated.prism.analytics.dashboard.validation.DashboardDefinitionVal
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.query.compiler.Aggregation;
 import cc.fascinated.prism.analytics.query.compiler.FilterOperator;
-import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
+import cc.fascinated.prism.support.QueryCompilers;
 import cc.fascinated.prism.analytics.query.compiler.QueryInterval;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.common.exception.ApiException;
@@ -56,7 +56,7 @@ class DashboardGuideTests {
 	private final IngestProperties ingestProperties = new IngestProperties(500, 1048576, 64, 128, 1024, 128,
 		Duration.ofDays(7), Duration.ofHours(1), 128, 16, 256, Duration.ofHours(1), 512, 1000, 20000);
 	private final DashboardDefinitionValidator validator = new DashboardDefinitionValidator(
-		new QueryCompiler(queryProperties, ingestProperties), ingestProperties, queryProperties, mapper,
+		QueryCompilers.create(queryProperties, ingestProperties), ingestProperties, queryProperties, mapper,
 		Clock.fixed(Instant.parse("2026-03-01T12:00:00Z"), ZoneOffset.UTC));
 	private final DashboardGuide guide = new DashboardGuide(validator, queryProperties);
 

@@ -3,7 +3,7 @@
 Most rejected or empty panels come from one of these.
 
 1. **No event.** A query needs `event_name` or a filter on `event_name`. To count everything use `{"property": "event_name", "op": "neq", "value": ""}`. Never both.
-2. **Invented names.** An event name or property key that does not exist gives an empty panel, not an error. Take names from `list_event_names` and `list_event_properties`. `preview_panel` hints at the closest real name.
+2. **Invented names.** An event name or property key that does not exist gives an empty panel, not an error. Take names from `list_event_names` and `list_event_properties`. `preview_panel` hints at the closest real name. For metrics use `list_metrics`, `list_metric_labels` and `list_label_values`.
 3. **Wrong property type.** `sum`, `avg`, `min`, `max`, `latest`, `earliest` and the percentiles need a number. A property that is missing or not a number is skipped; when no event has a number the bucket is empty (a gap, not 0), including for `sum`.
 4. **`unique` without `property`.** It always needs one. Count distinct actors with `unique_actors`.
 5. **`metrics` on the wrong panel.** Only `table`, `stat` and `pie` panels have `metrics`. A stat takes exactly one metric and no `group_by`; a pie takes exactly one metric and one `group_by`. With `metrics` do not send `aggregation`, `property`, `interval` or `inner`.
@@ -20,3 +20,4 @@ Most rejected or empty panels come from one of these.
 15. **Duplicate ids.** Panel ids and variable names must be unique.
 16. **Stale edits.** Always send the dashboard version you just read as `expectedVersion`. If saving fails with a version conflict, read the dashboard again and redo the change.
 17. **Empty is not wrong.** A new key or event can take a few minutes to appear in the discovery tools. If a panel is empty, check the time range first, then the hints from `preview_panel`.
+9. **Metrics mixed with events.** A query with `source: "metrics"` needs `metric` and cannot have `event_name`; an event query cannot have `metric`. An aggregation the metric's kind cannot do (`p95` of a gauge, `latest` of a histogram) is rejected with `aggregation_not_supported_for_kind`. `rate` always needs `per`. A label with many values (ids, urls) overflows into `__overflow__`: see metrics.

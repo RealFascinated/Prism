@@ -6,7 +6,7 @@
 	"additionalProperties": false,
 	"required": ["schema_version", "time", "panels"],
 	"properties": {
-		"schema_version": { "const": 12, "description": "Version of this document format." },
+		"schema_version": { "const": 13, "description": "Version of this document format." },
 		"time": {
 			"type": "object",
 			"description": "Default time range. Each end is relative to now (`now`, `now-24h`; units m, h, d, w) or an RFC 3339 date and time.",
@@ -187,8 +187,9 @@
 			"description": "The query endpoint's request body without `from` and `to`, which come from the time range.",
 			"additionalProperties": false,
 			"properties": {
-				"source": { "enum": ["events", "usage"], "default": "events", "description": "Where the numbers come from. Defaults to `events`. `usage` reads the project's daily ingest counters (`events`, `raw_bytes`, `batches`, `rejected_events`, chosen with `property`) with `aggregation` `sum` and whole-day buckets; it cannot use `event_name`, `filters`, `group_by`, `inner`, `cohort`, `order_by` or `limit`." },
-				"event_name": { "type": "string" },
+				"source": { "enum": ["events", "usage", "metrics"], "default": "events", "description": "Where the numbers come from. Defaults to `events`. `metrics` reads a counter, gauge or histogram named by `metric`: `aggregation` is sum, rate, avg, min, max, latest, p50, p90, p95 or p99 (which ones depend on the metric kind), `filters` and `group_by` name label keys, and `event_name`, `property`, `inner` and `cohort` are not allowed. `usage` reads the project's daily ingest counters (`events`, `raw_bytes`, `batches`, `rejected_events`, chosen with `property`) with `aggregation` `sum` and whole-day buckets; it cannot use `event_name`, `filters`, `group_by`, `inner`, `cohort`, `order_by` or `limit`." },
+				"event_name": { "type": "string", "description": "Not allowed with source `metrics`." },
+				"metric": { "type": "string", "description": "Required with source `metrics`, not allowed otherwise: the metric name from list_metrics." },
 				"aggregation": { "type": "string", "description": "Required unless `metrics` is used." },
 				"property": { "type": "string" },
 				"group_by": { "type": "array", "items": { "type": "string" }, "maxItems": 3 },

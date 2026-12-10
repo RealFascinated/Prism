@@ -19,6 +19,7 @@ public enum Aggregation implements WireNamed {
 	LATEST("latest", true, false, false),
 	EARLIEST("earliest", true, false, false),
 	P50("p50", true, false, false),
+	P90("p90", true, false, false),
 	P95("p95", true, false, false),
 	P99("p99", true, false, false),
 	FIRST_SEEN("first_seen", false, false, false),

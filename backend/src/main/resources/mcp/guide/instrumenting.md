@@ -1,0 +1,55 @@
+# Instrumenting a service
+
+Services report metrics with the Prism Java or TypeScript client. The client keeps counters, gauges and histograms in memory and sends one point per series every flush interval (10 seconds by default), so recording is cheap enough for every request. Read metrics first for what the kinds mean.
+
+## TypeScript
+
+```ts
+const requests = prism.counter("http_requests", { route: "/users", status: "200" })
+requests.add() // or requests.add(5)
+
+prism.gauge("queue_depth", { pool: "main" }).set(42)
+
+const latency = prism.histogram("http_latency_ms", { route: "/users" })
+latency.record(12.5)
+const user = await latency.time(() => loadUser()) // times sync or async work
+const stop = latency.startTimer() // records milliseconds when called
+stop()
+```
+
+Set `metricsFlushIntervalMs` and `maxSeriesPerMetric` in the client options. Call `await prism.close()` before the process exits so the last window is sent.
+
+## Java
+
+```java
+Counter requests = prismClient.counter("http_requests", Map.of("route", "/users", "status", "200"));
+requests.add(); // or requests.add(5)
+
+prismClient.gauge("queue_depth", Map.of("pool", "main")).set(42);
+
+Histogram latency = prismClient.histogram("http_latency_ms", Map.of("route", "/users"));
+latency.record(12.5);
+try (Histogram.Timer timer = latency.startTimer()) { // records milliseconds when closed
+	loadUser();
+}
+User user = latency.timeResult(() -> loadUser());
+```
+
+Set `metricsFlushInterval` on the builder, and call `close()` on shutdown.
+
+## Which kind
+
+- Count things that happen with a counter: requests, errors, jobs done. Add the amount, never a running total; a negative amount is dropped.
+- Report levels with a gauge: queue size, connections, memory. It sends its last value every window once set.
+- Measure durations and sizes with a histogram, so p50, p95 and p99 work across instances. Record milliseconds or bytes and put the unit in the name.
+
+## Names and labels
+
+- Use `snake_case` names with the unit last: `http_requests`, `http_latency_ms`, `memory_bytes`. Names use letters, digits, `_` and `.`, not starting with a digit, at most 128 characters. Pick one style and keep it, so dashboards and queries stay predictable.
+- Label by values with a small fixed set: a route template (`/users/:id`, not `/users/42`), a status class or code, a region, a job name. At most 16 labels per point.
+- Never label by ids, user names, full urls, query strings, error messages or timestamps. Each new value is a new series, and past the series cap new combinations are folded into `__overflow__` and can no longer be told apart. If you need a per-user number, send an event instead.
+- The cap is `maxSeriesPerMetric` in the client (default 1000) and a per-metric and per-project limit in Prism. `get_metric_cardinality` shows how close a project is.
+
+## After the first flush
+
+Wait one flush interval, then `list_metrics` to confirm the metric and its kind, `list_metric_labels` to confirm the labels, and build panels from the metrics guide topic.

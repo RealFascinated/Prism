@@ -26,12 +26,14 @@ import java.util.List;
  * @param orderBy     row order of a table query
  * @param limit       most rows a table query returns
  * @param cohort      only count events of actors with a matching event in the range
- * @param source      {@code events} (default) or {@code usage}; a usage query reads the project's daily ingest counters
+ * @param metric      the one metric to query when {@code source} is {@code metrics}
+ * @param source      {@code events} (default), {@code usage} or {@code metrics}; a usage query reads the project's daily ingest counters
  * @param per         time unit of a {@code rate} aggregation: {@code 1s}, {@code 1m}, {@code 1h} or {@code 1d}
  * @param minInterval narrowest bucket width; {@code auto} is raised to it and a narrower {@code interval} is rejected
  */
 public record QueryRequest(
-	@JsonProperty("event_name") @Schema(description = "Exactly one of this and an `event_name` filter.") String eventName,
+	@JsonProperty("event_name") @Schema(description = "Exactly one of this and an `event_name` filter. Not allowed with source `metrics`.") String eventName,
+	@JsonProperty("metric") @Schema(description = "Source `metrics` only, and required there: the metric name from list_metrics. Not allowed otherwise.") String metric,
 	@JsonProperty("aggregation") @Schema(implementation = Aggregation.class, description = "How each bucket is reduced. Required unless `metrics` is used, which replaces it.") String aggregation,
 	@JsonProperty("property") @Schema(description = "Property to aggregate instead of the event value. For sum, avg, min, max, latest, unique and percentiles. Not allowed with `inner`.") String property,
 	@JsonProperty("group_by") @Schema(description = "Properties, `actor_id` or `event_name`, to split the result by.") List<String> groupBy,
@@ -46,7 +48,7 @@ public record QueryRequest(
 	@JsonProperty("order_by") @Schema(description = "Table query only. Defaults to the first metric, descending.") QueryOrder orderBy,
 	@JsonProperty("limit") @Schema(description = "Table query only: most rows to return, at most the group limit. Defaults to the group limit.") Integer limit,
 	@JsonProperty("cohort") @Schema(description = "Only count events of actors that have a matching event in the range.") QueryCohort cohort,
-	@JsonProperty("source") @Schema(implementation = QuerySource.class, description = "Defaults to `events`. `usage` reads the daily ingest counters: `aggregation` is `sum`, `property` or each metric's `property` is `events`, `raw_bytes`, `batches` or `rejected_events`, the interval is `1d` or `auto`, and `event_name`, `filters`, `group_by`, `inner`, `cohort`, `order_by` and `limit` are not allowed.") String source,
+	@JsonProperty("source") @Schema(implementation = QuerySource.class, description = "Defaults to `events`. `metrics` reads a counter, gauge or histogram named by `metric`: `aggregation` is `sum`, `rate`, `avg`, `min`, `max`, `latest`, `p50`, `p90`, `p95` or `p99` (which ones depend on the metric kind), `filters` and `group_by` name label keys, and `inner`, `cohort`, `property` and `event_name` are not allowed. `usage` reads the daily ingest counters: `aggregation` is `sum`, `property` or each metric's `property` is `events`, `raw_bytes`, `batches` or `rejected_events`, the interval is `1d` or `auto`, and `event_name`, `filters`, `group_by`, `inner`, `cohort`, `order_by` and `limit` are not allowed.") String source,
 	@JsonProperty("per") @Schema(implementation = RatePer.class, description = "Required with `rate`, not allowed otherwise. With `metrics` each metric has its own.") String per,
 	@JsonProperty("min_interval") @Schema(implementation = QueryInterval.class, description = "Narrowest bucket width. Not `auto`. Not allowed with `metrics`.") String minInterval) {
 }

@@ -126,7 +126,8 @@ class McpEndpointTests extends IntegrationTestBase {
 		assertThat(mcp.listToolNames(createToken("[\"dashboards:read\"]"))).containsExactlyInAnyOrder("list_projects",
 			"list_event_names", "list_event_properties", "list_property_values", "list_dashboards", "get_dashboard",
 			"list_revisions", "get_revision", "get_dashboard_schema", "get_dashboard_guide", "validate_dashboard",
-			"preview_panel");
+			"preview_panel", "list_metrics", "list_metric_labels", "list_label_values", "list_metric_series",
+			"get_metric_cardinality");
 	}
 
 	@Test

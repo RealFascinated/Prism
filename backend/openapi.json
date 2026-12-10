@@ -3960,6 +3960,377 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/metrics" : {
+      "get" : {
+        "tags" : [ "metric-catalog-controller" ],
+        "summary" : "List metrics",
+        "description" : "Metrics that received data, with their kind and series count",
+        "operationId" : "metrics",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "prefix",
+          "in" : "query",
+          "description" : "Only names starting with this text",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "description" : "Number of metrics to return",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MetricResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad Request",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not Found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/metrics/{metric}/series" : {
+      "get" : {
+        "tags" : [ "metric-catalog-controller" ],
+        "summary" : "List series of a metric",
+        "operationId" : "series",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "metric",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "description" : "Number of series to return",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MetricSeriesResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad Request",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not Found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/metrics/{metric}/labels" : {
+      "get" : {
+        "tags" : [ "metric-catalog-controller" ],
+        "summary" : "List label keys of a metric",
+        "operationId" : "labels",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "metric",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MetricLabelsResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not Found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/metrics/{metric}/labels/{key}/values" : {
+      "get" : {
+        "tags" : [ "metric-catalog-controller" ],
+        "summary" : "List values of a label",
+        "operationId" : "labelValues",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "metric",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "key",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "prefix",
+          "in" : "query",
+          "description" : "Only values starting with this text",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "description" : "Number of values to return",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MetricLabelValue"
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad Request",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not Found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/metrics/cardinality" : {
+      "get" : {
+        "tags" : [ "metric-catalog-controller" ],
+        "summary" : "Metric cardinality",
+        "description" : "Series in the project against the limits, and the metrics with the most series",
+        "operationId" : "cardinality",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "description" : "Number of metrics in the top list",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MetricCardinalityResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad Request",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not Found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{projectId}/event-names" : {
       "get" : {
         "tags" : [ "registry-controller" ],
@@ -4460,7 +4831,7 @@
         "tags" : [ "metrics-controller" ],
         "summary" : "Get Prism's own metrics dashboard",
         "description" : "Administrators only",
-        "operationId" : "metrics",
+        "operationId" : "metrics_1",
         "responses" : {
           "200" : {
             "description" : "OK",
@@ -4965,7 +5336,7 @@
           },
           "aggregation" : {
             "type" : "string",
-            "enum" : [ "count", "rate", "sum", "avg", "min", "max", "unique_actors", "unique", "latest", "earliest", "p50", "p95", "p99", "first_seen", "last_seen", "share_of_cohort" ]
+            "enum" : [ "count", "rate", "sum", "avg", "min", "max", "unique_actors", "unique", "latest", "earliest", "p50", "p90", "p95", "p99", "first_seen", "last_seen", "share_of_cohort" ]
           },
           "property" : {
             "type" : "string"
@@ -4981,7 +5352,7 @@
           },
           "aggregation" : {
             "type" : "string",
-            "enum" : [ "count", "rate", "sum", "avg", "min", "max", "unique_actors", "unique", "latest", "earliest", "p50", "p95", "p99", "first_seen", "last_seen", "share_of_cohort" ]
+            "enum" : [ "count", "rate", "sum", "avg", "min", "max", "unique_actors", "unique", "latest", "earliest", "p50", "p90", "p95", "p99", "first_seen", "last_seen", "share_of_cohort" ]
           },
           "property" : {
             "type" : "string"
@@ -5012,12 +5383,16 @@
         "properties" : {
           "event_name" : {
             "type" : "string",
-            "description" : "Exactly one of this and an `event_name` filter."
+            "description" : "Exactly one of this and an `event_name` filter. Not allowed with source `metrics`."
+          },
+          "metric" : {
+            "type" : "string",
+            "description" : "Source `metrics` only, and required there: the metric name from list_metrics. Not allowed otherwise."
           },
           "aggregation" : {
             "type" : "string",
             "description" : "How each bucket is reduced. Required unless `metrics` is used, which replaces it.",
-            "enum" : [ "count", "rate", "sum", "avg", "min", "max", "unique_actors", "unique", "latest", "earliest", "p50", "p95", "p99", "first_seen", "last_seen", "share_of_cohort" ]
+            "enum" : [ "count", "rate", "sum", "avg", "min", "max", "unique_actors", "unique", "latest", "earliest", "p50", "p90", "p95", "p99", "first_seen", "last_seen", "share_of_cohort" ]
           },
           "property" : {
             "type" : "string",
@@ -5077,8 +5452,8 @@
           },
           "source" : {
             "type" : "string",
-            "description" : "Defaults to `events`. `usage` reads the daily ingest counters: `aggregation` is `sum`, `property` or each metric's `property` is `events`, `raw_bytes`, `batches` or `rejected_events`, the interval is `1d` or `auto`, and `event_name`, `filters`, `group_by`, `inner`, `cohort`, `order_by` and `limit` are not allowed.",
-            "enum" : [ "events", "usage" ]
+            "description" : "Defaults to `events`. `metrics` reads a counter, gauge or histogram named by `metric`: `aggregation` is `sum`, `rate`, `avg`, `min`, `max`, `latest`, `p50`, `p90`, `p95` or `p99` (which ones depend on the metric kind), `filters` and `group_by` name label keys, and `inner`, `cohort`, `property` and `event_name` are not allowed. `usage` reads the daily ingest counters: `aggregation` is `sum`, `property` or each metric's `property` is `events`, `raw_bytes`, `batches` or `rejected_events`, the interval is `1d` or `auto`, and `event_name`, `filters`, `group_by`, `inner`, `cohort`, `order_by` and `limit` are not allowed.",
+            "enum" : [ "events", "usage", "metrics" ]
           },
           "per" : {
             "type" : "string",
@@ -5999,6 +6374,168 @@
           }
         },
         "required" : [ "values" ]
+      },
+      "MetricResponse" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string",
+            "description" : "counter, gauge or histogram"
+          },
+          "seriesCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Series of the metric, not counting the overflow series"
+          },
+          "overflowing" : {
+            "type" : "boolean",
+            "description" : "Whether new series were folded into the overflow series because the series limit was reached"
+          },
+          "firstSeen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastSeen" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "MetricSeriesResponse" : {
+        "type" : "object",
+        "properties" : {
+          "labels" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "firstSeen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastSeen" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "MetricLabelKey" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "valueCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "seriesCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "MetricLabelsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "metric" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string",
+            "description" : "counter, gauge or histogram"
+          },
+          "seriesCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Series of the metric, not counting the overflow series"
+          },
+          "overflowing" : {
+            "type" : "boolean",
+            "description" : "Whether new series were folded into the overflow series because the series limit was reached"
+          },
+          "keys" : {
+            "type" : "array",
+            "description" : "Label keys in alphabetical order; `__overflow__` is listed when the metric overflowed",
+            "items" : {
+              "$ref" : "#/components/schemas/MetricLabelKey"
+            }
+          }
+        }
+      },
+      "MetricLabelValue" : {
+        "type" : "object",
+        "properties" : {
+          "value" : {
+            "type" : "string"
+          },
+          "seriesCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "MetricCardinalityEntry" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "seriesCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Series of the metric, not counting the overflow series"
+          },
+          "overflowSince" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "When the overflow series was first written; absent when the metric has not overflowed"
+          }
+        }
+      },
+      "MetricCardinalityResponse" : {
+        "type" : "object",
+        "properties" : {
+          "projectSeries" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Series in the project, not counting overflow series"
+          },
+          "maxSeriesPerProject" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "maxSeriesPerMetric" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "metricCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "overflowingMetrics" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Metrics that have an overflow series"
+          },
+          "top" : {
+            "type" : "array",
+            "description" : "The metrics with the most series, most first",
+            "items" : {
+              "$ref" : "#/components/schemas/MetricCardinalityEntry"
+            }
+          }
+        }
       },
       "EventNameResponse" : {
         "type" : "object",

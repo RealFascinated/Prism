@@ -25,4 +25,36 @@ public enum RatePer implements WireNamed {
 	public long seconds() {
 		return seconds;
 	}
+
+	/**
+	 * Checks {@code per}: it is required for a rate and meaningless for any other aggregation.
+	 *
+	 * @param aggregation the aggregation it belongs to
+	 * @param per         the unit from the request, or {@code null}
+	 * @param fieldName   the request field, for the error message
+	 * @return the unit of a rate, or {@code null} for another aggregation
+	 */
+	public static RatePer require(Aggregation aggregation, String per, String fieldName) {
+		if (aggregation != Aggregation.RATE) {
+			if (per != null) {
+				throw QueryErrors.invalid(fieldName + " can only be used with rate");
+			}
+			return null;
+		}
+		if (per == null) {
+			throw QueryErrors.invalid(fieldName + " is required for rate: 1s, 1m, 1h or 1d");
+		}
+		return WireNamed.parse(RatePer.class, per, fieldName);
+	}
+
+	/**
+	 * Scales a count taken over a window to a rate. The numbers are server-derived constants, never request text.
+	 *
+	 * @param countExpression the SQL expression of the count
+	 * @param windowSeconds   the length of the window the count covers
+	 * @return the SQL expression of the count per unit
+	 */
+	public String scale(String countExpression, long windowSeconds) {
+		return "(" + countExpression + " * " + seconds + " / " + windowSeconds + ")";
+	}
 }

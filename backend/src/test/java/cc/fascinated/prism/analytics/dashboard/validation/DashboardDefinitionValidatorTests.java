@@ -8,7 +8,7 @@ import cc.fascinated.prism.analytics.clickhouse.ClickHouseProperties;
 import cc.fascinated.prism.analytics.dashboard.builtin.BuiltinDashboards;
 import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
-import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
+import cc.fascinated.prism.support.QueryCompilers;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import java.io.InputStream;
 import java.nio.file.Path;
@@ -32,7 +32,7 @@ class DashboardDefinitionValidatorTests {
 	private final QueryProperties queryProperties = new QueryProperties(Duration.ofDays(400), 2000, 720, 50, 3, 10, 100,
 		1000000L, Duration.ofSeconds(10), 2147483648L, 1000000000L, Duration.ofDays(7), 50, 100, 128, Duration.ofMillis(500), 20);
 	private final DashboardDefinitionValidator validator = new DashboardDefinitionValidator(
-		new QueryCompiler(queryProperties,
+		QueryCompilers.create(queryProperties,
 			new IngestProperties(500, 1048576, 64, 128, 1024, 128, Duration.ofDays(7), Duration.ofHours(1), 128, 16, 256, Duration.ofHours(1), 512, 1000, 20000)),
 		new IngestProperties(500, 1048576, 64, 128, 1024, 128, Duration.ofDays(7), Duration.ofHours(1), 128, 16, 256, Duration.ofHours(1), 512, 1000, 20000),
 		queryProperties, mapper,
@@ -44,7 +44,7 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	private static String document(String variables, String... panels) {
-		return "{\"schema_version\":12,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
+		return "{\"schema_version\":13,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
 			+ (variables == null ? "" : ",\"variables\":" + variables) + ",\"panels\":[" + String.join(",", panels)
 			+ "]}";
 	}
@@ -79,9 +79,34 @@ class DashboardDefinitionValidatorTests {
 		ValidatedDefinition validated = validator.validate(PROJECT,
 			mapper.readTree(document(variables, panel("p1", grid(0, 0, 12, 8), query),
 				panel("p2", grid(12, 0, 12, 8), PURCHASES))));
-		assertThat(validated.schemaVersion()).isEqualTo(12);
+		assertThat(validated.schemaVersion()).isEqualTo(13);
 		assertThat(validated.definition().toString()).isEqualTo(validated.json());
 		assertThat(mapper.readTree(validated.json()).path("panels")).hasSize(2);
+	}
+
+	private String metricsPanel(String querySuffix) {
+		return document(null, panel("p1", grid(0, 0, 12, 8),
+			"{\"source\":\"metrics\",\"metric\":\"http_requests\"" + querySuffix + "}"));
+	}
+
+	@Test
+	void acceptsMetricsPanels() throws Exception {
+		validator.validate(PROJECT, mapper.readTree(metricsPanel(
+			",\"aggregation\":\"rate\",\"per\":\"1s\",\"group_by\":[\"route\"],\"interval\":\"auto\"")));
+		validator.validate(PROJECT, mapper.readTree(metricsPanel(",\"aggregation\":\"p95\",\"min_interval\":\"1m\"")));
+	}
+
+	@Test
+	void rejectsMetricsPanelsThatMixInEventConcepts() throws Exception {
+		assertInvalid(metricsPanel(",\"aggregation\":\"sum\",\"event_name\":\"purchase\""), "panels[0].query");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8),
+			"{\"event_name\":\"purchase\",\"metric\":\"http_requests\",\"aggregation\":\"count\"}")),
+			"panels[0].query");
+		assertInvalid(metricsPanel(",\"aggregation\":\"unique\",\"property\":\"route\""), "panels[0].query");
+		assertInvalid(metricsPanel(",\"aggregation\":\"sum\",\"cohort\":{\"event_name\":\"purchase\"}"),
+			"panels[0].query");
+		assertInvalid(metricsPanel(",\"aggregation\":\"sum\",\"inner\":{\"aggregation\":\"count\"}"),
+			"panels[0].query");
 	}
 
 	@Test
@@ -95,8 +120,8 @@ class DashboardDefinitionValidatorTests {
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES), panel("p2", "{\"x\":0}", PURCHASES)),
 			"panels[1]");
 		assertInvalid("{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[]}",
-			"schema_version: must be 12");
-		assertInvalid("{\"schema_version\":12,\"panels\":[]}", "time");
+			"schema_version: must be 13");
+		assertInvalid("{\"schema_version\":13,\"panels\":[]}", "time");
 		assertInvalid(document(null).replace("\"now-24h\"", "\"yesterday\""), "time.from");
 	}
 

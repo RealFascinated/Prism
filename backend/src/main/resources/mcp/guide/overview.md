@@ -31,6 +31,7 @@ Every panel has `id`, `title`, `type` and `grid`. The types are {{panel_types}}.
 - workflow: the order to work in.
 - layout: where panels go.
 - queries and aggregations: what a panel computes.
+- metrics and instrumenting: counters, gauges and histograms (`source: "metrics"`), and how a service reports them.
 - recipes: complete panels for common goals.
 - pitfalls: the mistakes that waste the most time.
 

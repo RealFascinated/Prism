@@ -18,6 +18,8 @@ public enum GuideTopic {
 	DISPLAY_AND_FORMATS("display-and-formats", "Formats, thresholds, colors, axes and labels."),
 	RECIPES("recipes", "Complete panels for common goals, with the lookups to make first."),
 	PITFALLS("pitfalls", "Mistakes that cost the most time and how to avoid them."),
+	METRICS("metrics", "Counters, gauges and histograms: kinds, aggregations per kind, labels, cardinality, recipes."),
+	INSTRUMENTING("instrumenting", "Emitting metrics from a service with the Java and TypeScript clients."),
 	EXAMPLES("examples", "A complete dashboard to start from.");
 
 	private final String id;
