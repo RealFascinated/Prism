@@ -6,7 +6,7 @@
 
 `display.format` sets how numbers are shown (stat value, chart axis, tooltip, table metric columns). `display.decimals` (0 to 10) sets the digits after the point.
 
-Formats: {{formats}}.
+Formats: {{formats}}. Default `number`; `none` shows the raw value.
 
 - `percent` takes 0 to 100 and `percent_unit` takes 0 to 1.
 - `bytes` and `bits` use IEC units (KiB); the `_si` ones use SI units (kB).

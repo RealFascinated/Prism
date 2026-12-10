@@ -14,7 +14,8 @@ class DashboardMigratorTests {
 
 	private final JsonMapper mapper = JsonMapper.builder().build();
 	private final DashboardMigrator migrator = new DashboardMigrator(List.of(new ColumnFormatMigration(), new StatReduceMigration(),
-		new QuerySourceMigration(), new SubMinuteIntervalMigration(), new PiePanelMigration(), new PieMetricMigration()));
+		new QuerySourceMigration(), new SubMinuteIntervalMigration(), new PiePanelMigration(), new PieMetricMigration(),
+		new CanonicalDefaultsMigration()));
 
 	private ObjectNode versionOne(String columns) {
 		return (ObjectNode) mapper.readTree("{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
@@ -44,7 +45,7 @@ class DashboardMigratorTests {
 		assertThat(columns(document).path("a").toString()).isEqualTo("{\"format\":\"percent\"}");
 		assertThat(columns(document).path("b").toString()).isEqualTo("{\"format\":\"milliseconds\"}");
 		assertThat(columns(document).path("c").toString()).isEqualTo("{\"label\":\"Size\",\"format\":\"bytes\"}");
-		assertThat(document.path("schema_version").asInt()).isEqualTo(7);
+		assertThat(document.path("schema_version").asInt()).isEqualTo(8);
 	}
 
 	@Test
@@ -69,14 +70,15 @@ class DashboardMigratorTests {
 	}
 
 	@Test
-	void documentsWithoutColumnsOnlyGetTheNewVersion() {
+	void documentsWithoutColumnsGetTheDefaults() {
 		ObjectNode document = (ObjectNode) mapper.readTree(
 			"{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[{\"id\":\"p1\"}]}");
 
 		migrator.migrate(document, 1);
 
 		assertThat(document.toString()).isEqualTo(
-			"{\"schema_version\":7,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[{\"id\":\"p1\"}]}");
+			"{\"schema_version\":8,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[{\"id\":\"p1\","
+				+ "\"display\":{\"format\":\"number\"}}],\"refresh\":\"off\",\"shared_crosshair\":false}");
 	}
 
 	private ObjectNode versionTwo(String panels) {
@@ -109,41 +111,45 @@ class DashboardMigratorTests {
 		assertThat(reduceOf(document, 3)).isEqualTo("max");
 		assertThat(reduceOf(document, 4)).isEqualTo("avg");
 		assertThat(reduceOf(document, 5)).isEqualTo("first");
-		assertThat(document.path("panels").get(6).has("display")).isFalse();
-		assertThat(document.path("schema_version").asInt()).isEqualTo(7);
+		assertThat(document.path("panels").get(6).path("display").toString()).isEqualTo("{\"format\":\"number\"}");
+		assertThat(document.path("schema_version").asInt()).isEqualTo(8);
 	}
 
 	@Test
-	void versionThreeDocumentsOnlyGetTheNewVersion() {
+	void versionThreeDocumentsGetTheDefaults() {
 		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":3,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
 			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"stat\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\"}}]}");
 
 		migrator.migrate(document, 3);
 
-		assertThat(document.toString()).isEqualTo("{\"schema_version\":7,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"stat\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\"}}]}");
+		assertThat(document.toString()).isEqualTo("{\"schema_version\":8,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
+			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"stat\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\","
+			+ "\"source\":\"events\"},\"display\":{\"format\":\"number\",\"reduce\":\"last\"}}],\"refresh\":\"off\","
+			+ "\"shared_crosshair\":false}");
 	}
 
 	@Test
-	void versionFourDocumentsOnlyGetTheNewVersion() {
+	void versionFourDocumentsKeepTheirQueries() {
 		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":4,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
 			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"line\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\",\"interval\":\"1m\"}}]}");
 
 		migrator.migrate(document, 4);
 
-		assertThat(document.toString()).isEqualTo("{\"schema_version\":7,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"line\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\",\"interval\":\"1m\"}}]}");
+		assertThat(document.path("panels").get(0).path("query").toString()).isEqualTo(
+			"{\"event_name\":\"x\",\"aggregation\":\"count\",\"interval\":\"1m\",\"source\":\"events\"}");
+		assertThat(document.path("schema_version").asInt()).isEqualTo(8);
 	}
 
 	@Test
-	void versionFiveDocumentsOnlyGetTheNewVersion() {
+	void versionFiveDocumentsKeepTheirQueries() {
 		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":5,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
 			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"table\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\"}}]}");
 
 		migrator.migrate(document, 5);
 
-		assertThat(document.toString()).isEqualTo("{\"schema_version\":7,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"table\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\"}}]}");
+		assertThat(document.path("panels").get(0).path("query").toString()).isEqualTo(
+			"{\"event_name\":\"x\",\"aggregation\":\"count\",\"source\":\"events\"}");
+		assertThat(document.path("schema_version").asInt()).isEqualTo(8);
 	}
 
 	private ObjectNode versionSixPie(String query, String display) {
@@ -161,9 +167,10 @@ class DashboardMigratorTests {
 
 		assertThat(document.path("panels").get(0).toString()).isEqualTo("{\"id\":\"p1\",\"type\":\"pie\",\"query\":"
 			+ "{\"event_name\":\"player_join\",\"group_by\":[\"version\"],\"filters\":[{\"property\":\"a\",\"op\":\"eq\","
-			+ "\"value\":\"b\"}],\"metrics\":[{\"key\":\"value\",\"aggregation\":\"unique_actors\"}]},"
-			+ "\"display\":{\"donut\":false}}");
-		assertThat(document.path("schema_version").asInt()).isEqualTo(7);
+			+ "\"value\":\"b\"}],\"metrics\":[{\"key\":\"value\",\"aggregation\":\"unique_actors\"}],"
+			+ "\"source\":\"events\"},\"display\":{\"donut\":false,\"format\":\"number\",\"legend\":\"bottom\","
+			+ "\"max_slices\":8}}");
+		assertThat(document.path("schema_version").asInt()).isEqualTo(8);
 	}
 
 	@Test
@@ -174,7 +181,8 @@ class DashboardMigratorTests {
 		migrator.migrate(document, 6);
 
 		assertThat(document.path("panels").get(0).path("query").toString()).isEqualTo("{\"event_name\":\"purchase\","
-			+ "\"group_by\":[\"country\"],\"metrics\":[{\"key\":\"value\",\"aggregation\":\"sum\",\"property\":\"amount\"}]}");
+			+ "\"group_by\":[\"country\"],\"metrics\":[{\"key\":\"value\",\"aggregation\":\"sum\",\"property\":\"amount\"}],"
+			+ "\"source\":\"events\"}");
 	}
 
 	@Test
@@ -185,7 +193,8 @@ class DashboardMigratorTests {
 		migrator.migrate(document, 6);
 
 		assertThat(document.path("panels").get(0).path("query").toString()).isEqualTo("{\"event_name\":\"purchase\","
-			+ "\"group_by\":[\"country\"],\"metrics\":[{\"key\":\"value\",\"aggregation\":\"count\"}]}");
+			+ "\"group_by\":[\"country\"],\"metrics\":[{\"key\":\"value\",\"aggregation\":\"count\"}],"
+			+ "\"source\":\"events\"}");
 	}
 
 	@Test
@@ -205,8 +214,8 @@ class DashboardMigratorTests {
 		migrator.migrate(document, 6);
 
 		assertThat(document.path("panels").get(0).toString()).isEqualTo("{\"id\":\"p1\",\"type\":\"stat\",\"query\":"
-			+ "{\"event_name\":\"x\",\"metrics\":[{\"key\":\"value\",\"aggregation\":\"count\"}]},"
-			+ "\"display\":{\"format\":\"number\"}}");
+			+ "{\"event_name\":\"x\",\"metrics\":[{\"key\":\"value\",\"aggregation\":\"count\"}],\"source\":\"events\"},"
+			+ "\"display\":{\"format\":\"number\",\"reduce\":\"last\"}}");
 	}
 
 	@Test
@@ -216,8 +225,9 @@ class DashboardMigratorTests {
 
 		migrator.migrate(document, 6);
 
-		assertThat(document.toString()).isEqualTo("{\"schema_version\":7,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"bar\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\",\"group_by\":[\"a\"]}}]}");
+		assertThat(document.path("panels").get(0).path("query").toString()).isEqualTo(
+			"{\"event_name\":\"x\",\"aggregation\":\"count\",\"group_by\":[\"a\"],\"source\":\"events\"}");
+		assertThat(document.path("schema_version").asInt()).isEqualTo(8);
 	}
 
 	@Test
@@ -233,11 +243,27 @@ class DashboardMigratorTests {
 	@Test
 	void rejectsUnknownVersions() {
 		assertThatThrownBy(() -> migrator.migrate(versionOne("{}"), 0)).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> migrator.migrate(versionOne("{}"), 8)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> migrator.migrate(versionOne("{}"), 9)).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@Test
 	void aMissingStepFailsConstruction() {
 		assertThatThrownBy(() -> new DashboardMigrator(List.of())).isInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
+	void versionSevenDocumentsGetEverySchemaDefault() {
+		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":7,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
+			+ "\"panels\":[{\"id\":\"r\",\"type\":\"row\",\"title\":\"Row\"},"
+			+ "{\"id\":\"t\",\"type\":\"table\",\"query\":{\"metrics\":[{\"key\":\"n\",\"aggregation\":\"count\"}],"
+			+ "\"group_by\":[\"a\"]},\"display\":{\"decimals\":1}}]}");
+
+		migrator.migrate(document, 7);
+
+		assertThat(document.toString()).isEqualTo("{\"schema_version\":8,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
+			+ "\"panels\":[{\"id\":\"r\",\"type\":\"row\",\"title\":\"Row\",\"collapsed\":false},"
+			+ "{\"id\":\"t\",\"type\":\"table\",\"query\":{\"metrics\":[{\"key\":\"n\",\"aggregation\":\"count\"}],"
+			+ "\"group_by\":[\"a\"],\"source\":\"events\",\"order_by\":{\"by\":\"n\",\"direction\":\"desc\"}},"
+			+ "\"display\":{\"decimals\":1,\"format\":\"number\"}}],\"refresh\":\"off\",\"shared_crosshair\":false}");
 	}
 }

@@ -13,7 +13,7 @@ A panel's `query` is the query object without `from` and `to`: those come from t
 | `filters` | Up to {{max_filters}} conditions every event must meet. See filters-and-variables. |
 | `interval` | Bucket width: {{intervals}}. Default `auto`, which picks a width from the time range. Not allowed with `metrics`. |
 | `metrics` | Table form: 1 to {{max_metrics}} columns, each `{key, aggregation, property?}`. Replaces `aggregation` and `property`. |
-| `order_by` | Table and pie form: `{by, direction}` where `by` is a metric key or a `group_by` field and `direction` is one of {{sort_directions}}. Default: first metric, `desc`. |
+| `order_by` | Table and pie form: `{by, direction}` where `by` is a metric key or a `group_by` field and `direction` is one of {{sort_directions}}. Default: first metric, `desc`; a table saved without `order_by` gets that default written in. |
 | `limit` | Table and pie form: most rows, at most {{max_groups}}. |
 | `cohort` | Only count events of actors who also had a matching event in the range. |
 | `inner` | Two-stage query: aggregate per inner group first, then combine. |

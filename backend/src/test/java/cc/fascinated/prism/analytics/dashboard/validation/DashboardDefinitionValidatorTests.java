@@ -42,7 +42,7 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	private static String document(String variables, String... panels) {
-		return "{\"schema_version\":7,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
+		return "{\"schema_version\":8,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
 			+ (variables == null ? "" : ",\"variables\":" + variables) + ",\"panels\":[" + String.join(",", panels)
 			+ "]}";
 	}
@@ -77,7 +77,8 @@ class DashboardDefinitionValidatorTests {
 		ValidatedDefinition validated = validator.validate(PROJECT,
 			mapper.readTree(document(variables, panel("p1", grid(0, 0, 12, 8), query),
 				panel("p2", grid(12, 0, 12, 8), PURCHASES))));
-		assertThat(validated.schemaVersion()).isEqualTo(7);
+		assertThat(validated.schemaVersion()).isEqualTo(8);
+		assertThat(validated.definition().toString()).isEqualTo(validated.json());
 		assertThat(mapper.readTree(validated.json()).path("panels")).hasSize(2);
 	}
 
@@ -92,8 +93,8 @@ class DashboardDefinitionValidatorTests {
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES), panel("p2", "{\"x\":0}", PURCHASES)),
 			"panels[1]");
 		assertInvalid("{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[]}",
-			"schema_version: must be 7");
-		assertInvalid("{\"schema_version\":7,\"panels\":[]}", "time");
+			"schema_version: must be 8");
+		assertInvalid("{\"schema_version\":8,\"panels\":[]}", "time");
 		assertInvalid(document(null).replace("\"now-24h\"", "\"yesterday\""), "time.from");
 	}
 
@@ -158,11 +159,11 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	@Test
-	void acceptsRowsWithAndWithoutCollapsed() throws Exception {
+	void acceptsRowsWithAndWithoutCollapsedAndStoresItExplicitly() throws Exception {
 		ValidatedDefinition validated = validator.validate(PROJECT, mapper.readTree(document(null,
 			row("r1", 0, ""), panel("p1", grid(0, 1, 12, 8), PURCHASES), row("r2", 9, ",\"collapsed\":true"))));
 		assertThat(mapper.readTree(validated.json()).path("panels").get(2).path("collapsed").asBoolean()).isTrue();
-		assertThat(mapper.readTree(validated.json()).path("panels").get(0).has("collapsed")).isFalse();
+		assertThat(mapper.readTree(validated.json()).path("panels").get(0).path("collapsed").asBoolean(true)).isFalse();
 	}
 
 	@Test

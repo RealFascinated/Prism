@@ -6,7 +6,7 @@
 	"additionalProperties": false,
 	"required": ["schema_version", "time", "panels"],
 	"properties": {
-		"schema_version": { "const": 7, "description": "Version of this document format." },
+		"schema_version": { "const": 8, "description": "Version of this document format." },
 		"time": {
 			"type": "object",
 			"description": "Default time range. Each end is relative to now (`now`, `now-24h`; units m, h, d, w) or an RFC 3339 date and time.",
@@ -19,7 +19,7 @@
 		},
 		"refresh": {
 			"enum": ["off", "10s", "30s", "1m", "5m", "15m", "1h"],
-			"description": "Auto-refresh interval. Defaults to off."
+			"default": "off", "description": "Auto-refresh interval. Defaults to off."
 		},
 		"shared_crosshair": { "type": "boolean", "default": false, "description": "Hovering a time-series panel shows the pointer at the same time in the other time-series panels. Defaults to false." },
 		"variables": {
@@ -118,10 +118,10 @@
 						}
 					}
 				},
-				"format": { "$ref": "#/$defs/valueFormat", "description": "How values are shown: stat value, chart axis, tooltip and, for tables, the default of the metric columns." },
+				"format": { "$ref": "#/$defs/valueFormat", "default": "number", "description": "How values are shown: stat value, chart axis, tooltip and, for tables, the default of the metric columns. Defaults to `number`; `none` shows the raw value." },
 				"decimals": { "$ref": "#/$defs/decimals" },
 				"thresholds": { "$ref": "#/$defs/thresholds" },
-				"reduce": { "enum": ["last", "first", "sum", "avg", "min", "max"], "description": "Stat panels: how the series values become the one number shown. Default `last`." },
+				"reduce": { "enum": ["last", "first", "sum", "avg", "min", "max"], "default": "last", "description": "Stat panels: how the series values become the one number shown. Default `last`." },
 				"y_axis": {
 					"type": "object",
 					"description": "Time-series and bar panels: fixed ends of the value axis. An end left out fits the data. `min` must be less than `max`.",
@@ -132,7 +132,7 @@
 					}
 				},
 				"donut": { "type": "boolean", "default": true, "description": "Pie panels: draw a ring with an empty centre. Defaults to true." },
-				"legend": { "enum": ["bottom", "right", "hidden"], "description": "Pie panels: where the legend sits, or `hidden`. Defaults to `bottom`." },
+				"legend": { "enum": ["bottom", "right", "hidden"], "default": "bottom", "description": "Pie panels: where the legend sits, or `hidden`. Defaults to `bottom`." },
 				"show_values": { "enum": ["value", "percent", "both"], "description": "Pie panels: what each slice is labelled with. Left out, slices have no label." },
 				"max_slices": { "type": "integer", "minimum": 2, "maximum": 20, "default": 8, "description": "Pie panels: most slices drawn; the rest are added up into one `Other` slice. Defaults to 8." },
 				"value_format": { "enum": ["none", "humanize"], "description": "`humanize` replaces `_`, `.` and `-` in text values with spaces and capitalises the first letter." },
@@ -180,7 +180,7 @@
 			"description": "The query endpoint's request body without `from` and `to`, which come from the time range.",
 			"additionalProperties": false,
 			"properties": {
-				"source": { "enum": ["events", "usage"], "description": "Where the numbers come from. Defaults to `events`. `usage` reads the project's daily ingest counters (`events`, `raw_bytes`, `batches`, `rejected_events`, chosen with `property`) with `aggregation` `sum` and whole-day buckets; it cannot use `event_name`, `filters`, `group_by`, `inner`, `cohort`, `order_by` or `limit`." },
+				"source": { "enum": ["events", "usage"], "default": "events", "description": "Where the numbers come from. Defaults to `events`. `usage` reads the project's daily ingest counters (`events`, `raw_bytes`, `batches`, `rejected_events`, chosen with `property`) with `aggregation` `sum` and whole-day buckets; it cannot use `event_name`, `filters`, `group_by`, `inner`, `cohort`, `order_by` or `limit`." },
 				"event_name": { "type": "string" },
 				"aggregation": { "type": "string", "description": "Required unless `metrics` is used." },
 				"property": { "type": "string" },
@@ -206,10 +206,11 @@
 				"order_by": {
 					"type": "object",
 					"additionalProperties": false,
+					"description": "Table panels: the row order. Defaults to the first metric, descending.",
 					"required": ["by"],
 					"properties": {
 						"by": { "type": "string" },
-						"direction": { "enum": ["asc", "desc"] }
+						"direction": { "enum": ["asc", "desc"], "default": "desc" }
 					}
 				},
 				"limit": { "type": "integer", "minimum": 1, "description": "Most rows to return. The server adds the maximum, which is the query group limit." },

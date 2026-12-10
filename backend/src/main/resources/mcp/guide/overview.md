@@ -15,6 +15,8 @@ A dashboard is one JSON document (the definition) with a name. It is saved per p
 
 No other fields are allowed. The full shape is in get_dashboard_schema.
 
+You can leave out anything with a default. The server saves the dashboard with every default written out (`refresh`, `shared_crosshair`, a row's `collapsed`, `display.format`, `query.source` and so on), so `get_dashboard` shows them even though you did not send them.
+
 ## Panels
 
 Every panel has `id`, `title`, `type` and `grid`. The types are {{panel_types}}.

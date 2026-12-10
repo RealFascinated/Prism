@@ -160,9 +160,9 @@ public class McpDashboardWriter {
 			return result(call, access, restored, revisionService.latestNumber(current.id()), false, null);
 		}
 		DashboardRevisionResponse old = revisionService.get(call.userId(), call.projectId(), current.id(), revision);
-		requireValid(call, old.definition());
+		JsonNode canonical = requireValid(call, old.definition());
 		requireNameFree(call, old.name(), current.id());
-		DashboardResponse preview = new DashboardResponse(current.id(), old.name(), old.definition(),
+		DashboardResponse preview = new DashboardResponse(current.id(), old.name(), canonical,
 			current.version() + 1, current.starred(), current.createdAt(), clock.instant());
 		return result(call, access, preview, revisionService.latestNumber(current.id()) + 1, true, null);
 	}
@@ -185,10 +185,10 @@ public class McpDashboardWriter {
 	private McpWriteResult createFrom(McpCall call, ProjectAccess access, String name, JsonNode definition,
 		boolean dryRun) {
 		String strippedName = requireName(name);
-		requireValid(call, definition);
+		JsonNode canonical = requireValid(call, definition);
 		if (dryRun) {
 			requireNameFree(call, strippedName, null);
-			DashboardResponse preview = new DashboardResponse(null, strippedName, definition, 1, false,
+			DashboardResponse preview = new DashboardResponse(null, strippedName, canonical, 1, false,
 				clock.instant(), clock.instant());
 			return result(call, access, preview, 1, true, null);
 		}
@@ -200,14 +200,13 @@ public class McpDashboardWriter {
 	private McpWriteResult save(McpCall call, ProjectAccess access, DashboardResponse current, String name,
 		JsonNode definition, Set<String> touchedPanelIds, boolean dryRun) {
 		String strippedName = requireName(name);
-		requireValid(call, definition);
+		JsonNode canonical = requireValid(call, definition);
 		if (dryRun) {
 			if (!strippedName.equals(current.name())) {
 				requireNameFree(call, strippedName, current.id());
 			}
-			boolean changed = !strippedName.equals(current.name()) || !jsonMapper.readTree(
-				jsonMapper.writeValueAsString(definition)).equals(current.definition());
-			DashboardResponse preview = new DashboardResponse(current.id(), strippedName, definition,
+			boolean changed = !strippedName.equals(current.name()) || !canonical.equals(current.definition());
+			DashboardResponse preview = new DashboardResponse(current.id(), strippedName, canonical,
 				current.version() + 1, current.starred(), current.createdAt(), clock.instant());
 			return result(call, access, preview, revisionService.latestNumber(current.id()) + (changed ? 1 : 0),
 				true, touchedPanelIds);
@@ -238,11 +237,15 @@ public class McpDashboardWriter {
 		return current;
 	}
 
-	private void requireValid(McpCall call, JsonNode definition) {
+	/**
+	 * Reports every problem of a definition at once and returns the canonical document that would be stored.
+	 */
+	private JsonNode requireValid(McpCall call, JsonNode definition) {
 		List<McpProblemDetail> problems = McpProblems.detail(validator.collectProblems(call.projectId(), definition));
 		if (!problems.isEmpty()) {
 			throw McpToolError.invalid(problems);
 		}
+		return validator.validate(call.projectId(), definition).definition();
 	}
 
 	private void requireNameFree(McpCall call, String name, UUID exceptDashboardId) {

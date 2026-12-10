@@ -65,7 +65,7 @@ class DashboardUpgradeRunnerTests extends IntegrationTestBase {
 		assertThat(definition.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
 		assertThat(definition.path("panels").get(0).path("display").path("columns").toString())
 			.isEqualTo("{\"count\":{\"format\":\"percent\"},\"other\":{}}");
-		assertThat(definition.path("panels").get(1).path("display").toString()).isEqualTo("{\"reduce\":\"sum\"}");
+		assertThat(definition.path("panels").get(1).path("display").toString()).isEqualTo("{\"format\":\"number\",\"reduce\":\"sum\"}");
 		assertThat(SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
 			.getSchema(validator.schema()).validate(definition)).isEmpty();
 

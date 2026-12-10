@@ -32,7 +32,7 @@ class McpWriteToolsTests extends IntegrationTestBase {
 
 	private static final JsonMapper MAPPER = JsonMapper.builder().build();
 	private static final String TOKEN_NAME = "claude-writer";
-	private static final String DEFINITION = "{\"schema_version\":7,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
+	private static final String DEFINITION = "{\"schema_version\":8,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
 		+ "\"refresh\":\"1m\",\"variables\":[],\"panels\":["
 		+ "{\"id\":\"details\",\"title\":\"Details\",\"type\":\"row\",\"collapsed\":false,"
 		+ "\"grid\":{\"x\":0,\"y\":0,\"w\":24,\"h\":1}},"
@@ -324,6 +324,38 @@ class McpWriteToolsTests extends IntegrationTestBase {
 		assertThat(read().get("time").get("from").asString()).isEqualTo("now-30d");
 		assertThat(call(writeToken, "update_dashboard", "dashboard", dashboardId, "definition", definition).isError())
 			.isTrue();
+	}
+
+	@Test
+	void aMinimalModelStyleDashboardIsStoredCanonical() throws Exception {
+		Map<?, ?> minimal = MAPPER.readValue("{\"schema_version\":8,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
+			+ "\"panels\":[{\"id\":\"section\",\"title\":\"Section\",\"type\":\"row\","
+			+ "\"grid\":{\"x\":0,\"y\":0,\"w\":24,\"h\":1}},"
+			+ "{\"id\":\"top\",\"title\":\"Top\",\"type\":\"table\",\"grid\":{\"x\":0,\"y\":1,\"w\":12,\"h\":8},"
+			+ "\"query\":{\"event_name\":\"purchase\",\"group_by\":[\"country\"],"
+			+ "\"metrics\":[{\"key\":\"orders\",\"aggregation\":\"count\"}]}},"
+			+ "{\"id\":\"total\",\"title\":\"Total\",\"type\":\"stat\",\"grid\":{\"x\":12,\"y\":1,\"w\":6,\"h\":4},"
+			+ "\"query\":{\"event_name\":\"purchase\",\"aggregation\":\"count\"}}]}", Map.class);
+
+		JsonNode dryRun = ok(call(writeToken, "create_dashboard", "name", "Canonical", "definition", minimal,
+			"dryRun", true));
+		JsonNode created = ok(call(writeToken, "create_dashboard", "name", "Canonical", "definition", minimal));
+
+		String id = created.get("outline").get("id").asString();
+		String stored = jdbcTemplate.queryForObject("SELECT definition::text FROM dashboards WHERE id = ?::uuid",
+			String.class, id);
+		JsonNode definition = MAPPER.readTree(stored);
+		assertThat(definition.get("refresh").asString()).isEqualTo("off");
+		assertThat(definition.get("shared_crosshair").asBoolean()).isFalse();
+		JsonNode panels = definition.get("panels");
+		assertThat(panels.get(0).get("collapsed").isBoolean()).isTrue();
+		assertThat(panels.get(0).get("collapsed").asBoolean()).isFalse();
+		assertThat(panels.get(1).get("query").get("source").asString()).isEqualTo("events");
+		assertThat(panels.get(1).get("query").get("order_by").toString())
+			.isEqualTo("{\"by\":\"orders\",\"direction\":\"desc\"}");
+		assertThat(panels.get(1).get("display").get("format").asString()).isEqualTo("number");
+		assertThat(panels.get(2).get("display").toString()).isEqualTo("{\"format\":\"number\",\"reduce\":\"last\"}");
+		assertThat(dryRun.get("outline").get("definition")).isEqualTo(definition);
 	}
 
 	@Test

@@ -1,0 +1,87 @@
+package cc.fascinated.prism.analytics.dashboard.canonical;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * Writes every default of the definition schema into a dashboard document, so a stored dashboard is the same
+ * whichever way it was written (the app, an API client, the MCP server) and readers never have to guess what a missing
+ * field means. The values here are the {@code default}s declared in {@code dashboard/definition.schema.json}; a test
+ * keeps the two in step. Fields whose absence is meaningful (no {@code decimals}, no {@code show_values}, no
+ * {@code limit}) are left out.
+ * <p>
+ * A table query without {@code order_by} is sorted by its first metric, descending, so that order is written out
+ * (except for the {@code usage} source, which cannot sort).
+ * <p>
+ * Used by the validator for every write and by the migration that brought stored documents to this shape, so both
+ * produce the same document.
+ */
+public final class DashboardCanonicaliser {
+
+	private static final String ROW_TYPE = "row";
+
+	/**
+	 * Fills the defaults in place; values already present are never changed. Panels or sections of the wrong JSON type
+	 * are skipped, so a half-broken document is left for the schema check to report.
+	 *
+	 * @param document the dashboard definition
+	 */
+	public static void fill(ObjectNode document) {
+		putIfAbsent(document, "refresh", "off");
+		if (!document.has("shared_crosshair")) {
+			document.put("shared_crosshair", false);
+		}
+		for (JsonNode panel : document.path("panels")) {
+			if (panel instanceof ObjectNode panelObject) {
+				fillPanel(panelObject);
+			}
+		}
+	}
+
+	private static void fillPanel(ObjectNode panel) {
+		String type = panel.path("type").asString();
+		if (ROW_TYPE.equals(type)) {
+			if (!panel.has("collapsed")) {
+				panel.put("collapsed", false);
+			}
+			return;
+		}
+		if (panel.path("query") instanceof ObjectNode query) {
+			fillQuery(query, type);
+		}
+		ObjectNode display = panel.path("display") instanceof ObjectNode existing ? existing : panel.putObject("display");
+		putIfAbsent(display, "format", "number");
+		switch (type) {
+			case "stat" -> putIfAbsent(display, "reduce", "last");
+			case "pie" -> {
+				if (!display.has("donut")) {
+					display.put("donut", true);
+				}
+				putIfAbsent(display, "legend", "bottom");
+				if (!display.has("max_slices")) {
+					display.put("max_slices", 8);
+				}
+			}
+			default -> {
+			}
+		}
+	}
+
+	private static void fillQuery(ObjectNode query, String type) {
+		putIfAbsent(query, "source", "events");
+		boolean usage = "usage".equals(query.path("source").asString());
+		if (query.path("order_by") instanceof ObjectNode order) {
+			putIfAbsent(order, "direction", "desc");
+		} else if ("table".equals(type) && !usage && query.path("metrics").path(0).has("key")) {
+			ObjectNode order = query.putObject("order_by");
+			order.put("by", query.path("metrics").path(0).path("key").asString());
+			order.put("direction", "desc");
+		}
+	}
+
+	private static void putIfAbsent(ObjectNode node, String field, String value) {
+		if (!node.has(field)) {
+			node.put(field, value);
+		}
+	}
+}

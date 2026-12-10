@@ -23,7 +23,7 @@ A full-width chart is 24 x 8.
 
 ## Rows
 
-A `row` panel is a section header. It must have `w` of {{grid_columns}} and `h` of 1, and no `query`, `display` or `description`. The panels below it, up to the next row, belong to it. `collapsed: true` starts the section hidden; leave `collapsed` out or `false` to show it. Only rows have `collapsed`.
+A `row` panel is a section header. It must have `w` of {{grid_columns}} and `h` of 1, and no `query`, `display` or `description`. The panels below it, up to the next row, belong to it. `collapsed: true` starts the section hidden; `false` (the default, written in when you leave it out) shows it. Only rows have `collapsed`.
 
 Place a row at `y`, then its panels from `y + 1`. The next row goes below the tallest panel of the section.
 

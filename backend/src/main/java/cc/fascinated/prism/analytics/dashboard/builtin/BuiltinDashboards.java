@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.dashboard.builtin;
 
 import cc.fascinated.prism.analytics.clickhouse.ClickHouseProperties;
+import cc.fascinated.prism.analytics.dashboard.canonical.DashboardCanonicaliser;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -12,7 +13,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The dashboards Prism defines in code. They ship as classpath resources at the current {@code schema_version}. The
+ * The dashboards Prism defines in code. They ship as classpath resources at the current {@code schema_version} and are made canonical (every schema default filled) when loaded. The
  * overview and the metrics dashboard are never stored and follow every deploy; the viewer renders them like any stored
  * dashboard. The starter is the one definition that is copied into a new dashboard.
  * <p>
@@ -33,12 +34,12 @@ public class BuiltinDashboards {
 	private final JsonNode starter;
 
 	public BuiltinDashboards(JsonMapper jsonMapper, ClickHouseProperties clickHouseProperties) {
-		this.projectOverview = read(jsonMapper, PROJECT_OVERVIEW_RESOURCE);
+		this.projectOverview = canonical(read(jsonMapper, PROJECT_OVERVIEW_RESOURCE));
 		JsonNode metrics = read(jsonMapper, PRISM_METRICS_RESOURCE);
 		boolean tieredStorage = !clickHouseProperties.storagePolicy().isEmpty();
-		this.prismMetrics = tieredStorage ? withStoragePanels(metrics, read(jsonMapper, PRISM_METRICS_STORAGE_RESOURCE))
-			: metrics;
-		this.starter = read(jsonMapper, STARTER_RESOURCE);
+		this.prismMetrics = canonical(tieredStorage
+			? withStoragePanels(metrics, read(jsonMapper, PRISM_METRICS_STORAGE_RESOURCE)) : metrics);
+		this.starter = canonical(read(jsonMapper, STARTER_RESOURCE));
 	}
 
 	/**
@@ -77,6 +78,11 @@ public class BuiltinDashboards {
 			panels.add(panel);
 		}
 		return metrics;
+	}
+
+	private static JsonNode canonical(JsonNode definition) {
+		DashboardCanonicaliser.fill((ObjectNode) definition);
+		return definition;
 	}
 
 	private static JsonNode read(JsonMapper jsonMapper, String resource) {

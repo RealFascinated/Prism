@@ -2,6 +2,7 @@ package cc.fascinated.prism.analytics.dashboard.validation;
 
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.validation.PropertyKeys;
+import cc.fascinated.prism.analytics.dashboard.canonical.DashboardCanonicaliser;
 import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
@@ -92,16 +93,19 @@ public class DashboardDefinitionValidator {
 	 *
 	 * @param projectId the project the dashboard belongs to; panel queries are compiled for it but never run
 	 * @param definition the submitted document
-	 * @return the document as compact JSON with its format version
+	 * @return the canonical document (every schema default filled in), as a tree and as compact JSON, with its format
+	 * version
 	 * @throws ApiException 400 {@code invalid_dashboard} when the document breaks the schema or has a
 	 * panel whose query or filter variable is not acceptable
 	 */
 	public ValidatedDefinition validate(UUID projectId, JsonNode definition) {
-		String json = jsonMapper.writeValueAsString(definition);
 		check(projectId, definition, (exception) -> {
 			throw exception;
 		}, Set.of());
-		return new ValidatedDefinition(json, definition.path("schema_version").asInt());
+		ObjectNode canonical = (ObjectNode) definition.deepCopy();
+		DashboardCanonicaliser.fill(canonical);
+		return new ValidatedDefinition(canonical, jsonMapper.writeValueAsString(canonical),
+			canonical.path("schema_version").asInt());
 	}
 
 	/**
