@@ -30,6 +30,8 @@ public enum AuditAction {
 	PROJECT_MEMBER_REMOVED("project.member_removed"),
 	API_KEY_CREATED("api_key.created"),
 	API_KEY_REVOKED("api_key.revoked"),
+	ACCESS_TOKEN_CREATED("access_token.created"),
+	ACCESS_TOKEN_REVOKED("access_token.revoked"),
 	DASHBOARD_CREATED("dashboard.created"),
 	DASHBOARD_DELETED("dashboard.deleted"),
 	DASHBOARD_RESTORED("dashboard.restored");

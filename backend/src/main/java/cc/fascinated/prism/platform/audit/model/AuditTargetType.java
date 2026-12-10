@@ -10,6 +10,7 @@ public enum AuditTargetType {
 	PROJECT("project"),
 	INVITE("invite"),
 	API_KEY("api_key"),
+	ACCESS_TOKEN("access_token"),
 	DASHBOARD("dashboard");
 
 	private final String value;
