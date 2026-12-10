@@ -1425,6 +1425,8 @@ export interface components {
              * @description The revision this one was restored from; null for an ordinary save
              */
             restoredFrom?: number;
+            /** @description The access token name when the revision was saved through MCP; null for a save from the app */
+            source?: string;
         };
         DashboardRevisionResponse: {
             /** Format: int32 */
@@ -1447,6 +1449,8 @@ export interface components {
              * @description The revision this one was restored from; null for an ordinary save
              */
             restoredFrom?: number;
+            /** @description The access token name when the revision was saved through MCP; null for a save from the app */
+            source?: string;
         };
         AuditEventPage: {
             events?: components["schemas"]["AuditEventResponse"][];

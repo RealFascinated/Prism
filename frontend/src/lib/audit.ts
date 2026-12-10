@@ -181,6 +181,8 @@ export function describeAuditEvent(event: AuditEvent): string {
 			return sentence("Revoked API key", keyPrefix)
 		case "dashboard.created":
 			return sentence("Created dashboard", name)
+		case "dashboard.updated":
+			return sentence("Updated dashboard", name)
 		case "dashboard.deleted":
 			return sentence("Deleted dashboard", name)
 		default:
