@@ -21,8 +21,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Writes the resolved metric points of one client batch to {@code metric_series}, {@code metric_samples} and
- * {@code metric_buckets}, one deduplicated insert per table. The series go first and are inserted synchronously, so
- * they are stored before the samples are accepted and no sample is ever stored without its series row. The samples and
+ * {@code metric_buckets}, one deduplicated insert per table. The series go first and are inserted durably (the call returns after the flush, which
+ * is held only briefly so concurrent requests share a part), so
+ * they are stored and visible to later requests before the samples are accepted and no sample is ever stored without its series row. The samples and
  * buckets follow through the async buffer, which acknowledges them before they are flushed. If an insert is rejected
  * the client retries the same batch, and the tables that already took their rows drop them as replays.
  */
@@ -51,7 +52,7 @@ public class MetricWriter {
 	 *                      {@code server_busy} when every ingest connection is in use
 	 */
 	public void write(UUID projectId, Instant receivedAt, ResolvedMetrics resolved, String deduplicationToken) {
-		inserter.insertImmediately("metric_series", serializeSeries(projectId, receivedAt, resolved),
+		inserter.insertDurably("metric_series", serializeSeries(projectId, receivedAt, resolved),
 			tokenFor("metric_series", deduplicationToken));
 		inserter.insert("metric_samples", serializeSamples(projectId, resolved),
 			tokenFor("metric_samples", deduplicationToken));

@@ -39,8 +39,7 @@ public class MetricSeriesResolver {
 	public static final String OVERFLOW_LABEL = "__overflow__";
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(MetricSeriesResolver.class);
-	private static final String EXISTING = "existing";
-	private static final String METRIC_COUNT = "metric_count";
+		private static final String METRIC_COUNT = "metric_count";
 	private static final String PROJECT_COUNT = "project_count";
 
 	private final Client client;
@@ -52,8 +51,8 @@ public class MetricSeriesResolver {
 	}
 
 	/**
-	 * Assigns every point to a series. Existing series and the current series counts are read with one query for the
-	 * whole batch. Batches that run at the same time do not see each other's new series, so the limits can be
+	 * Assigns every point to a series. Existing series are read with one query for the whole batch; the current series counts
+	 * are read only when the batch has a new series. Batches that run at the same time do not see each other's new series, so the limits can be
 	 * exceeded by the size of one batch.
 	 *
 	 * @param projectId the project the points belong to
@@ -127,29 +126,50 @@ public class MetricSeriesResolver {
 	}
 
 	/**
-	 * Reads, in one query, which of the batch's series exist and how many series the project and each metric of the
-	 * batch have. The overflow series is left out of the counts so it never uses up the limit.
+	 * Reads which of the batch's series exist. The series counts that enforce the limits are read, with a second query,
+	 * only when at least one series of the batch is new, because only a new series is checked against a limit. The
+	 * overflow series is left out of the counts so it never uses up the limit.
 	 */
 	private Known readKnown(UUID projectId, List<Fingerprinted> entries) {
 		Set<String> pairs = new LinkedHashSet<>();
-		Set<String> names = new LinkedHashSet<>();
 		for (Fingerprinted entry : entries) {
 			pairs.add("('" + entry.point().name() + "', " + Long.toUnsignedString(entry.fingerprint()) + ")");
-			names.add("'" + entry.point().name() + "'");
 		}
 		String project = "project_id = '" + projectId + "'";
+		Map<Long, MetricKind> kinds = new HashMap<>();
+		for (GenericRecord row : queryAll("SELECT metric, toString(fingerprint) AS fingerprint, toString(kind) AS kind "
+			+ "FROM metric_series WHERE " + project + " AND (metric, fingerprint) IN (" + String.join(", ", pairs) + ")")) {
+			kinds.put(Long.parseUnsignedLong(row.getString("fingerprint")), MetricKind.fromWireName(row.getString("kind")));
+		}
+		Set<String> newNames = new LinkedHashSet<>();
+		for (Fingerprinted entry : entries) {
+			if (!kinds.containsKey(entry.fingerprint())) {
+				newNames.add("'" + entry.point().name() + "'");
+			}
+		}
+		if (newNames.isEmpty()) {
+			return new Known(kinds, Map.of(), 0);
+		}
 		String notOverflow = "NOT mapContains(labels, '" + OVERFLOW_LABEL + "')";
-		String sql = "SELECT '" + EXISTING + "' AS part, metric, toString(fingerprint) AS fingerprint, "
-			+ "toString(kind) AS kind, toUInt64(0) AS series_count FROM metric_series WHERE " + project
-			+ " AND (metric, fingerprint) IN (" + String.join(", ", pairs) + ") "
-			+ "UNION ALL SELECT '" + METRIC_COUNT + "', metric, '0', '', uniqExact(fingerprint) FROM metric_series "
-			+ "WHERE " + project + " AND metric IN (" + String.join(", ", names) + ") AND " + notOverflow
-			+ " GROUP BY metric "
-			+ "UNION ALL SELECT '" + PROJECT_COUNT + "', '', '0', '', uniqExact(fingerprint) FROM metric_series "
-			+ "WHERE " + project + " AND " + notOverflow;
-		List<GenericRecord> rows;
+		Map<String, Long> perMetric = new HashMap<>();
+		long inProject = 0;
+		for (GenericRecord row : queryAll("SELECT '" + METRIC_COUNT + "' AS part, metric, uniqExact(fingerprint) AS series_count "
+			+ "FROM metric_series WHERE " + project + " AND metric IN (" + String.join(", ", newNames) + ") AND "
+			+ notOverflow + " GROUP BY metric "
+			+ "UNION ALL SELECT '" + PROJECT_COUNT + "', '', uniqExact(fingerprint) FROM metric_series WHERE " + project
+			+ " AND " + notOverflow)) {
+			if (METRIC_COUNT.equals(row.getString("part"))) {
+				perMetric.put(row.getString("metric"), row.getLong("series_count"));
+			} else {
+				inProject = row.getLong("series_count");
+			}
+		}
+		return new Known(kinds, perMetric, inProject);
+	}
+
+	private List<GenericRecord> queryAll(String sql) {
 		try {
-			rows = client.queryAll(sql);
+			return client.queryAll(sql);
 		} catch (Exception exception) {
 			if (ClickHouseFailures.isPoolExhausted(exception)) {
 				LOGGER.warn("ClickHouse ingest pool exhausted");
@@ -159,18 +179,6 @@ public class MetricSeriesResolver {
 			throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ingest_unavailable",
 				"The data could not be saved. Try again with the same batch_id.", exception);
 		}
-		Map<Long, MetricKind> kinds = new HashMap<>();
-		Map<String, Long> perMetric = new HashMap<>();
-		long inProject = 0;
-		for (GenericRecord row : rows) {
-			switch (row.getString("part")) {
-				case EXISTING -> kinds.put(Long.parseUnsignedLong(row.getString("fingerprint")),
-					MetricKind.fromWireName(row.getString("kind")));
-				case METRIC_COUNT -> perMetric.put(row.getString("metric"), row.getLong("series_count"));
-				default -> inProject = row.getLong("series_count");
-			}
-		}
-		return new Known(kinds, perMetric, inProject);
 	}
 
 	private record Fingerprinted(ValidatedMetric point, long fingerprint) {

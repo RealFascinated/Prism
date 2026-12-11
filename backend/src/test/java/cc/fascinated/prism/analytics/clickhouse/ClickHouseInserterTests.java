@@ -32,15 +32,18 @@ class ClickHouseInserterTests {
 	}
 
 	@Test
-	void immediateInsertsBypassTheAsyncBuffer() {
+	void durableInsertsWaitForTheFlushWithAShortBusyTimeout() {
 		ClickHouseInserter inserter = new ClickHouseInserter(null, new ClickHouseMetrics(new SimpleMeterRegistry()),
 			ClickHousePropertiesBinding.defaults());
 
-		Map<String, Object> sent = inserter.immediateSettings("token-2").getAllSettings();
+		Map<String, Object> sent = inserter.durableSettings("token-2").getAllSettings();
 
-		assertThat(sent).containsEntry("clickhouse_setting_async_insert", "0")
-			.containsEntry("clickhouse_setting_insert_deduplication_token", "token-2")
-			.doesNotContainKey("clickhouse_setting_async_insert_busy_timeout_ms");
+		assertThat(sent).containsEntry("clickhouse_setting_async_insert", "1")
+			.containsEntry("clickhouse_setting_wait_for_async_insert", "1")
+			.containsEntry("clickhouse_setting_async_insert_use_adaptive_busy_timeout", "0")
+			.containsEntry("clickhouse_setting_async_insert_busy_timeout_ms", "25")
+			.containsEntry("clickhouse_setting_async_insert_deduplicate", "1")
+			.containsEntry("clickhouse_setting_insert_deduplication_token", "token-2");
 	}
 
 	@Test

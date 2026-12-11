@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 /**
  * Runs one deduplicated {@code JSONEachRow} insert, the way every ingest table is written, so the settings and the
  * failure mapping exist once. Inserts go through ClickHouse's async buffer and are acknowledged before the flush;
- * {@link #insertImmediately} is the synchronous exception.
+ * {@link #insertDurably} is the exception that waits for the flush.
  */
 @Component
 public class ClickHouseInserter {
@@ -25,6 +25,7 @@ public class ClickHouseInserter {
 
 	private static final long ASYNC_INSERT_MAX_DATA_SIZE_BYTES = 10L * 1024 * 1024;
 	private static final long ASYNC_INSERT_MAX_QUERY_NUMBER = 10_000;
+	private static final String DURABLE_INSERT_BUSY_TIMEOUT_MILLIS = "25";
 
 	private final Client client;
 	private final ClickHouseMetrics metrics;
@@ -53,18 +54,19 @@ public class ClickHouseInserter {
 	}
 
 	/**
-	 * Inserts the rows synchronously, bypassing the async buffer, and returns once they are stored as a part. For small
-	 * rows that later inserts depend on, so they are stored before the rows that reference them are accepted.
-	 * Deduplicated like {@link #insert}.
+	 * Hands the rows to the async insert buffer and returns only after ClickHouse has flushed them into a part, so they
+	 * are stored and visible to later queries when this returns. For small rows that later inserts and reads depend on.
+	 * The buffer is held only for a short busy timeout, so concurrent requests still share a part instead of writing
+	 * one each, at the cost of up to that timeout of latency. Deduplicated like {@link #insert}.
 	 *
 	 * @param table              the table to insert into
 	 * @param body               {@code JSONEachRow} rows as UTF-8 bytes, never empty
 	 * @param deduplicationToken value of {@code insert_deduplication_token}
-	 * @throws ApiException 503 {@code ingest_unavailable} when ClickHouse cannot take the insert, 503
+	 * @throws ApiException 503 {@code ingest_unavailable} when ClickHouse cannot take or flush the insert, 503
 	 *                      {@code server_busy} when every ingest connection is in use
 	 */
-	public void insertImmediately(String table, byte[] body, String deduplicationToken) {
-		execute(table, body, immediateSettings(deduplicationToken));
+	public void insertDurably(String table, byte[] body, String deduplicationToken) {
+		execute(table, body, durableSettings(deduplicationToken));
 	}
 
 	private void execute(String table, byte[] body, InsertSettings settings) {
@@ -96,22 +98,24 @@ public class ClickHouseInserter {
 	 * long before the timeout at a few requests per second.
 	 */
 	InsertSettings settings(String deduplicationToken) {
+		return asyncSettings(deduplicationToken, "0", asyncInsertBusyTimeoutMillis);
+	}
+
+	InsertSettings durableSettings(String deduplicationToken) {
+		return asyncSettings(deduplicationToken, "1", DURABLE_INSERT_BUSY_TIMEOUT_MILLIS);
+	}
+
+	private static InsertSettings asyncSettings(String deduplicationToken, String waitForAsyncInsert,
+		String busyTimeoutMillis) {
 		return new InsertSettings()
 			.serverSetting("async_insert", "1")
-			.serverSetting("wait_for_async_insert", "0")
+			.serverSetting("wait_for_async_insert", waitForAsyncInsert)
 			.serverSetting("async_insert_use_adaptive_busy_timeout", "0")
-			.serverSetting("async_insert_busy_timeout_ms", asyncInsertBusyTimeoutMillis)
+			.serverSetting("async_insert_busy_timeout_ms", busyTimeoutMillis)
 			.serverSetting("async_insert_max_data_size", Long.toString(ASYNC_INSERT_MAX_DATA_SIZE_BYTES))
 			.serverSetting("async_insert_max_query_number", Long.toString(ASYNC_INSERT_MAX_QUERY_NUMBER))
 			// Without this, ClickHouse ignores insert_deduplication_token for async inserts.
 			.serverSetting("async_insert_deduplicate", "1")
-			.serverSetting("deduplicate_blocks_in_dependent_materialized_views", "1")
-			.serverSetting("insert_deduplication_token", deduplicationToken);
-	}
-
-	InsertSettings immediateSettings(String deduplicationToken) {
-		return new InsertSettings()
-			.serverSetting("async_insert", "0")
 			.serverSetting("deduplicate_blocks_in_dependent_materialized_views", "1")
 			.serverSetting("insert_deduplication_token", deduplicationToken);
 	}
