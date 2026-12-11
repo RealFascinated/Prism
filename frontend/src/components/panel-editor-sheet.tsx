@@ -11,6 +11,7 @@ import { ThresholdFields } from "@/components/threshold-fields"
 import { FilterFields } from "@/components/filter-fields"
 import { OptionSelect } from "@/components/option-select"
 import { LegendField } from "@/components/legend-field"
+import { SmoothField } from "@/components/smooth-field"
 import { PieFields } from "@/components/pie-fields"
 import { PanelTypePicker } from "@/components/panel-type-picker"
 import {
@@ -639,6 +640,9 @@ function PanelEditorForm({
 					)}
 					{values.type && isChart(values.type) && (
 						<AxisFields control={form.control} errors={errors} />
+					)}
+					{values.type === "timeseries" && (
+						<SmoothField control={form.control} />
 					)}
 					{values.type && hasLegend(values.type) && (
 						<LegendField control={form.control} />

@@ -119,6 +119,13 @@ describe("pruneDisplay reduce", () => {
 	})
 })
 
+describe("pruneDisplay smooth", () => {
+	test("drops false and keeps true", () => {
+		expect(pruneDisplay({ smooth: false })).toBeUndefined()
+		expect(pruneDisplay({ smooth: true })).toEqual({ smooth: true })
+	})
+})
+
 describe("pruneDisplay pie options", () => {
 	test("drops the defaults and keeps the rest", () => {
 		expect(pruneDisplay({ donut: true, max_slices: 8 })).toBeUndefined()

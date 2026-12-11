@@ -60,6 +60,8 @@ type TimeSeriesChartProps = {
 	yAxis?: { min?: number; max?: number }
 	/** Where the legend sits; it is dropped for a single series and when the panel is too short. */
 	legend: LegendPosition
+	/** Draws line series as smooth curves; bars ignore it. */
+	smooth?: boolean
 	/** Format of axis labels and tooltip values; without one the axis is abbreviated (1.2K) and tooltips show plain numbers. */
 	format?: ValueFormat
 	locale: string
@@ -87,6 +89,7 @@ function buildOption(
 		series,
 		type = "line",
 		yAxis,
+		smooth = false,
 		format,
 		locale,
 	}: TimeSeriesChartProps,
@@ -299,6 +302,7 @@ function buildOption(
 				name: entry.name,
 				type,
 				stack: stacked ? "total" : undefined,
+				smooth: type === "line" && smooth,
 				showSymbol: type === "line",
 				symbol: "circle",
 				symbolSize: 6,

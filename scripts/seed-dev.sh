@@ -106,7 +106,7 @@ echo "Creating dashboard with every panel type"
 DASHBOARD=$(jq -n '{
 	name: "Everything",
 	definition: {
-		schema_version: 14,
+		schema_version: 15,
 		time: {from: "now-7d", to: "now"},
 		refresh: "off",
 		variables: [],

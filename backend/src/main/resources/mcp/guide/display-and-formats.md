@@ -43,6 +43,10 @@ A stat panel colours its value; a table colours cells of the column.
 
 `display.legend` ({{legend_options}}) places the legend of `timeseries`, `bar` and `pie` panels, or removes it with `hidden`. The default is `top` for `timeseries` and `bar` and `bottom` for `pie`. Use `hidden` or `right` on a chart with many series.
 
+## Smooth lines
+
+`display.smooth` (boolean, default `false`) draws the lines of a `timeseries` panel as smooth curves instead of straight segments. Only `timeseries` panels have it. Leave it off for counts or values where a curve could suggest points between buckets.
+
 ## Tables
 
 `display.columns` is an object keyed by a metric key or a `group_by` field of the query (a key the query does not produce is rejected). Each column can have `label`, `format`, `decimals` and `thresholds`.

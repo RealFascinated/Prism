@@ -433,6 +433,7 @@ export const panelFormSchema = z
 		valueFormat: z.enum(valueFormats),
 		donut: z.boolean(),
 		legend: z.enum(legendPositions),
+		smooth: z.boolean(),
 		showValues: z.enum(sliceLabelChoices),
 		maxSlices: z.string().trim(),
 		seriesName: z.string().trim().max(100, "Use at most 100 characters."),
@@ -1021,6 +1022,7 @@ export function panelToForm(panel: DataPanel): PanelFormValues {
 		valueFormat: display?.value_format ?? "none",
 		donut: display?.donut ?? true,
 		legend: display?.legend ?? defaultLegend(panel.type),
+		smooth: display?.smooth ?? false,
 		showValues: display?.show_values ?? noSliceLabels,
 		maxSlices:
 			display?.max_slices === undefined ? "" : String(display.max_slices),
@@ -1118,6 +1120,7 @@ function displayOf(
 			hasLegend(values.type) && values.legend !== defaultLegend(values.type)
 				? values.legend
 				: undefined,
+		smooth: values.type === "timeseries" && values.smooth ? true : undefined,
 		show_values:
 			values.type === "pie" && values.showValues !== noSliceLabels
 				? values.showValues

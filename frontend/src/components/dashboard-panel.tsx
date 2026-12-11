@@ -418,6 +418,7 @@ const PanelBody = memo(function PanelContent({
 					crosshairGroup={crosshairGroup}
 					yAxis={display?.y_axis}
 					legend={display?.legend ?? defaultLegend(panel.type)}
+					smooth={display?.smooth}
 					format={chartFormat}
 					locale={locale}
 					timestamps={timestamps}

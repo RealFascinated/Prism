@@ -149,7 +149,7 @@ place([
 ])
 
 function definition(refresh: string, items: Panel[] = panels): unknown {
-	return { schema_version: 14, time: { from: "now-30d", to: "now" }, refresh, variables: [], shared_crosshair: false, panels: items }
+	return { schema_version: 15, time: { from: "now-30d", to: "now" }, refresh, variables: [], shared_crosshair: false, panels: items }
 }
 
 async function createDashboard(name: string, body: unknown): Promise<string> {

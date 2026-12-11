@@ -137,6 +137,9 @@ export function pruneDisplay(display: PanelDisplay): PanelDisplay | undefined {
 	if (display.legend) {
 		pruned.legend = display.legend
 	}
+	if (display.smooth) {
+		pruned.smooth = true
+	}
 	if (display.show_values) {
 		pruned.show_values = display.show_values
 	}

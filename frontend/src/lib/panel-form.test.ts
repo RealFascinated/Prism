@@ -56,6 +56,7 @@ const baseValues = (): PanelFormValues => ({
 	valueFormat: "none",
 	donut: true,
 	legend: "top",
+	smooth: false,
 	showValues: "none",
 	maxSlices: "",
 	seriesName: "",
@@ -605,6 +606,21 @@ describe("pie panels", () => {
 		}),
 		type: "pie",
 		display,
+	})
+
+	test("smooth round trips on a time-series panel and is dropped when off", () => {
+		const smoothPanel: DataPanel = {
+			...piePanel(),
+			type: "timeseries",
+			display: { smooth: true },
+		}
+		const form = panelToForm(smoothPanel)
+		expect(form.smooth).toBe(true)
+		expect(formToPanelChanges(form).display?.smooth).toBe(true)
+		const straight = formToPanelChanges({ ...form, smooth: false })
+		expect(straight.display?.smooth).toBeUndefined()
+		const bar = formToPanelChanges({ ...form, type: "bar" })
+		expect(bar.display?.smooth).toBeUndefined()
 	})
 
 	test("a default pie round trips without display options", () => {

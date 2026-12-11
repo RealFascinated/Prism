@@ -327,7 +327,7 @@ public class DashboardDefinitionValidator {
 	/**
 	 * Rejects display settings for a column the panel's query does not produce: a metric key or a {@code group_by}
 	 * field. Also rejects a {@code y_axis} on a panel that has no value axis, or whose {@code min} is not below its
-	 * {@code max}, and a {@code reduce} on anything but a stat panel, and pie options on anything but a pie panel, and a {@code legend} on panels without one.
+	 * {@code max}, and a {@code reduce} on anything but a stat panel, and pie options on anything but a pie panel, a {@code legend} on panels without one, and {@code smooth} on anything but a time-series panel.
 	 */
 	private void checkDisplay(JsonNode display, JsonNode query, String type, String prefix) {
 		JsonNode yAxis = display.path("y_axis");
@@ -348,6 +348,9 @@ public class DashboardDefinitionValidator {
 		}
 		if (display.has("legend") && !PIE_TYPE.equals(type) && !"timeseries".equals(type) && !"bar".equals(type)) {
 			throw invalid(prefix + ".display.legend: only time-series, bar and pie panels have a legend");
+		}
+		if (display.has("smooth") && !"timeseries".equals(type)) {
+			throw invalid(prefix + ".display.smooth: only time-series panels have lines");
 		}
 		if (display.has("reduce") && !"stat".equals(type)) {
 			throw invalid(prefix + ".display.reduce: only stat panels have a calculation");

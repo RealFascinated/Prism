@@ -56,6 +56,7 @@ export const maxMaxSlices = 20
 export type PanelDisplay = {
 	donut?: boolean
 	legend?: LegendPosition
+	smooth?: boolean
 	show_values?: PieValueLabel
 	max_slices?: number
 	reduce?: StatReduction
@@ -102,7 +103,7 @@ export type DashboardVariable = {
 }
 
 /** The only `schema_version` the API accepts; keep in step with the backend `DashboardMigrator.CURRENT_VERSION`. */
-export const DASHBOARD_SCHEMA_VERSION = 14
+export const DASHBOARD_SCHEMA_VERSION = 15
 
 /** Mirrors the dashboard JSON schema served by the API. */
 export type DashboardDefinition = {
