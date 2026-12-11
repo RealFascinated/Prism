@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { placeTooltip } from "./tooltip-layout"
+import { correctedMargin, placeTooltip } from "./tooltip-layout"
 
 describe("placeTooltip", () => {
 	const viewport = { x: 0, y: 0, width: 1000, height: 800 }
@@ -72,5 +72,50 @@ describe("placeTooltip", () => {
 			placeTooltip({ x: 5, y: 500 }, { width: 300, height: 80 }, phone, "above")
 				.x
 		).toBe(8)
+	})
+})
+
+describe("placeTooltip in a zoomed or scrolled viewport", () => {
+	const content = { width: 150, height: 60 }
+
+	test("keeps the same distance from the pointer wherever the viewport sits", () => {
+		for (const offset of [0, 400, 5000]) {
+			const viewport = { x: offset, y: offset, width: 1000, height: 800 }
+			const pointer = { x: offset + 300, y: offset + 300 }
+			const placed = placeTooltip(pointer, content, viewport)
+			expect(placed.x - pointer.x).toBe(14)
+			expect(placed.y + content.height / 2 - pointer.y).toBe(0)
+		}
+	})
+
+	test("sits above a finger and flips below near the top", () => {
+		const viewport = { x: 0, y: 0, width: 390, height: 700 }
+		expect(placeTooltip({ x: 200, y: 400 }, content, viewport, "above").y).toBe(
+			312
+		)
+		expect(placeTooltip({ x: 200, y: 40 }, content, viewport, "above").y).toBe(
+			68
+		)
+	})
+
+	test("stays inside a pinch-zoomed visual viewport", () => {
+		const viewport = { x: 120, y: 80, width: 200, height: 300 }
+		const placed = placeTooltip({ x: 310, y: 90 }, content, viewport)
+		expect(placed.x).toBe(310 - 14 - 150)
+		expect(placed.y).toBe(88)
+	})
+})
+
+describe("correctedMargin", () => {
+	test("adds the missing distance to the current margin", () => {
+		expect(
+			correctedMargin({ x: 0, y: -10 }, { x: 125, y: 668 }, { x: 125, y: 46 })
+		).toEqual({ x: 0, y: -632 })
+	})
+
+	test("leaves a correctly drawn tooltip alone", () => {
+		expect(
+			correctedMargin({ x: 3, y: 4 }, { x: 50, y: 60 }, { x: 50, y: 60 })
+		).toEqual({ x: 3, y: 4 })
 	})
 })

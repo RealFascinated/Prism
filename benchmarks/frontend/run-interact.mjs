@@ -66,13 +66,16 @@ async function scrollStep(tab, tracePath) {
 async function hoverStep(tab, tracePath) {
 	await tab.page.evaluate(() => document.querySelector("[data-bench-scroll]")?.scrollTo(0, 0))
 	return measureAction(tab, browserCdp, "hover", async () => {
-		const chartCount = await tab.page.evaluate(() => document.querySelectorAll("canvas").length)
+		const chartCount = await tab.page.evaluate(() => document.querySelectorAll("div.overflow-hidden > div.absolute.inset-0").length)
 		let moves = 0
 		for (let index = 0; index < Math.min(chartCount, 14); index++) {
-			const rect = await tab.page.evaluate((chartIndex) => {
-				const canvas = document.querySelectorAll("canvas")[chartIndex]
-				canvas.scrollIntoView({ block: "center" })
-				const box = canvas.getBoundingClientRect()
+			const rect = await tab.page.evaluate(async (chartIndex) => {
+				const container = document.querySelectorAll("div.overflow-hidden > div.absolute.inset-0")[chartIndex]
+				container.scrollIntoView({ block: "center" })
+				for (let waited = 0; waited < 3000 && !container.querySelector("canvas"); waited += 50) {
+					await new Promise((resolve) => setTimeout(resolve, 50))
+				}
+				const box = container.getBoundingClientRect()
 				return { x: box.x, y: box.y, width: box.width, height: box.height }
 			}, index)
 			await sleep(120)

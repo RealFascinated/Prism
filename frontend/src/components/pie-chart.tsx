@@ -1,5 +1,5 @@
 import type { ECharts, EChartsCoreOption } from "echarts/core"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef } from "react"
 import { cn } from "cn"
 import {
 	bindLegendStrikethrough,
@@ -17,6 +17,7 @@ import {
 	registerTooltipChart,
 } from "@/lib/chart-tooltip-registry"
 import { formatValue } from "@/lib/formats"
+import { type ChartSession, useLazyChart } from "@/lib/use-lazy-chart"
 import type { PieSlice } from "@/lib/pie-data"
 import { type PieLayout, pieLayout, pieSliceLabel } from "@/lib/pie-layout"
 
@@ -128,110 +129,75 @@ function buildOption(
 	}
 }
 
-/** ECharts is loaded in the browser only, so server rendering outputs just the empty container. */
+/**
+ * ECharts is loaded in the browser only, and an instance is created once the
+ * panel is near the viewport, so server rendering outputs just the empty
+ * container.
+ */
 export function PieChart(props: PieChartProps) {
 	const { className } = props
 	const containerRef = useRef<HTMLDivElement>(null)
-	const chartRef = useRef<ECharts | null>(null)
-	const [ready, setReady] = useState(false)
-	const [themeVersion, setThemeVersion] = useState(0)
-	const [size, setSize] = useState<{ width: number; height: number } | null>(
-		null
-	)
-
+	const propsRef = useRef(props)
 	useEffect(() => {
-		const container = containerRef.current
-		if (!container) {
-			return
-		}
-		const abortController = new AbortController()
-		let resizeObserver: ResizeObserver | undefined
-		let unregisterTooltip: (() => void) | undefined
+		propsRef.current = props
+	})
 
-		void (async () => {
-			const [core, charts, components, renderers] = await Promise.all([
-				import("echarts/core"),
-				import("echarts/charts"),
-				import("echarts/components"),
-				import("echarts/renderers"),
-			])
-			if (abortController.signal.aborted) {
-				return
-			}
-			core.use([
-				charts.PieChart,
-				components.TooltipComponent,
-				components.LegendComponent,
-				renderers.CanvasRenderer,
-			])
-			const chart = core.init(container)
-			chartRef.current = chart
+	useLazyChart(
+		containerRef,
+		(container, echarts): ChartSession => {
+			const chart = echarts.init(container)
 			bindLegendStrikethrough(chart)
-			unregisterTooltip = registerTooltipChart(chart, {
+			const unregisterTooltip = registerTooltipChart(chart, {
 				locateItem: ({ x, y }) => {
 					const target = chart.getZr().findHover(x, y)?.target
-					const data = target ? core.helper.getECData(target) : undefined
+					const data = target ? echarts.helper.getECData(target) : undefined
 					return data?.seriesIndex == null || data.dataIndex == null
 						? undefined
 						: { seriesIndex: data.seriesIndex, dataIndex: data.dataIndex }
 				},
 			})
-			resizeObserver = new ResizeObserver(() => {
-				chartRef.current?.resize()
-				setSize({
-					width: container.clientWidth,
-					height: container.clientHeight,
+			let width = container.clientWidth
+			let height = container.clientHeight
+			const update = () => {
+				const latest = propsRef.current
+				const layout = pieLayout({
+					legend: latest.legend,
+					width,
+					height,
+					donut: latest.donut,
+					labelLines:
+						latest.legend === "hidden" ? 2 : latest.showValues ? 1 : 0,
 				})
-			})
-			resizeObserver.observe(container)
-			setReady(true)
-		})()
-
-		const themeObserver = new MutationObserver(() =>
-			setThemeVersion((version) => version + 1)
-		)
-		themeObserver.observe(document.documentElement, {
-			attributes: true,
-			attributeFilter: ["class", "style"],
-		})
-
-		return () => {
-			abortController.abort()
-			resizeObserver?.disconnect()
-			unregisterTooltip?.()
-			themeObserver.disconnect()
-			chartRef.current?.dispose()
-			chartRef.current = null
-			setReady(false)
-		}
-	}, [])
-
-	useEffect(() => {
-		if (!ready || !chartRef.current || !size) {
-			return
-		}
-		const layout = pieLayout({
-			legend: props.legend,
-			width: size.width,
-			height: size.height,
-			donut: props.donut,
-			labelLines: props.legend === "hidden" ? 2 : props.showValues ? 1 : 0,
-		})
-		chartRef.current.setOption(buildOption(props, layout, chartRef.current), {
-			notMerge: true,
-		})
-	}, [
-		ready,
-		themeVersion,
-		props.slices,
-		props.donut,
-		props.legend,
-		props.showValues,
-		props.format?.id,
-		props.format?.decimals,
-		props.locale,
-		size,
-	])
+				chart.setOption(buildOption(latest, layout, chart), {
+					notMerge: true,
+					lazyUpdate: true,
+				})
+			}
+			return {
+				chart,
+				update,
+				resize: (nextWidth, nextHeight) => {
+					chart.resize({ width: nextWidth, height: nextHeight })
+					width = nextWidth
+					height = nextHeight
+					update()
+				},
+				dispose: () => {
+					unregisterTooltip()
+					chart.dispose()
+				},
+			}
+		},
+		[
+			props.slices,
+			props.donut,
+			props.legend,
+			props.showValues,
+			props.format?.id,
+			props.format?.decimals,
+			props.locale,
+		]
+	)
 
 	return (
 		<div

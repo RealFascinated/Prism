@@ -27,11 +27,27 @@ export function rgba(color: Rgb, alpha = 1): string {
 	return `rgba(${color.red}, ${color.green}, ${color.blue}, ${alpha})`
 }
 
+const tokenCache = new Map<string, Rgb>()
+
+/**
+ * Reads a theme token as RGB. Resolving paints a pixel and reads it back, so the result is
+ * kept until `resetThemeCache` is called.
+ */
 export function readToken(name: string): Rgb {
-	const value = getComputedStyle(document.documentElement)
-		.getPropertyValue(name)
-		.trim()
-	return resolveColor(value || "#888")
+	let color = tokenCache.get(name)
+	if (!color) {
+		const value = getComputedStyle(document.documentElement)
+			.getPropertyValue(name)
+			.trim()
+		color = resolveColor(value || "#888")
+		tokenCache.set(name, color)
+	}
+	return color
+}
+
+/** Forgets the cached tokens; call it when the active theme changes. */
+export function resetThemeCache() {
+	tokenCache.clear()
 }
 
 function toHsl({ red, green, blue }: Rgb) {

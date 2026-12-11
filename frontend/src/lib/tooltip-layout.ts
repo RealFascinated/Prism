@@ -64,32 +64,43 @@ export function getVisibleViewport(): Rect {
 }
 
 /**
- * Converts a client-coordinate point into the chart-local coordinates ECharts
- * expects from a tooltip `position` callback when the tooltip lives in
- * `document.body`. ECharts maps those back to the body through the chart's
- * offset-parent chain, which ignores the scroll position of inner scroll
- * containers (the dashboard scrolls inside a div), so subtracting the chart's
- * client rectangle would put the tooltip a whole scroll offset off screen.
+ * New margin that moves a tooltip from where it was actually drawn onto the
+ * wanted corner. ECharts maps the position callback's chart-local result to the
+ * tooltip container through marker rectangles, which comes out wrong in some
+ * scroll and viewport setups, so the result is checked against the drawn box.
+ *
+ * @param margin the margin currently applied to the tooltip element
+ * @param drawn top-left corner of the tooltip as drawn, in client coordinates
+ * @param wanted the corner the tooltip should have, in client coordinates
  */
-export function clientToBodyLocal(
-	chartElement: HTMLElement,
-	client: Point
-): Point {
-	let left = 0
-	let top = 0
-	for (
-		let element: HTMLElement | null = chartElement;
-		element;
-		element =
-			element.offsetParent instanceof HTMLElement ? element.offsetParent : null
-	) {
-		left += element.offsetLeft
-		top += element.offsetTop
-	}
+export function correctedMargin(margin: Point, drawn: Point, wanted: Point) {
 	return {
-		x: client.x + window.scrollX - left,
-		y: client.y + window.scrollY - top,
+		x: margin.x + wanted.x - drawn.x,
+		y: margin.y + wanted.y - drawn.y,
 	}
+}
+
+/**
+ * Moves a tooltip element onto `wanted` (client coordinates) once ECharts has
+ * placed it; call it right after the position callback returns.
+ */
+export function pinTooltipToClient(element: HTMLElement, wanted: Point) {
+	queueMicrotask(() => {
+		const drawn = element.getBoundingClientRect()
+		if (drawn.width === 0) {
+			return
+		}
+		const margin = correctedMargin(
+			{
+				x: Number.parseFloat(element.style.marginLeft) || 0,
+				y: Number.parseFloat(element.style.marginTop) || 0,
+			},
+			{ x: drawn.left, y: drawn.top },
+			wanted
+		)
+		element.style.marginLeft = `${margin.x}px`
+		element.style.marginTop = `${margin.y}px`
+	})
 }
 
 function clamp(value: number, min: number, max: number) {

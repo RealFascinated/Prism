@@ -1,5 +1,5 @@
 import type { ECharts, EChartsCoreOption } from "echarts/core"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef } from "react"
 import { cn } from "cn"
 import {
 	bindLegendStrikethrough,
@@ -30,9 +30,11 @@ import {
 	isTooltipSuppressed,
 	registerTooltipChart,
 } from "@/lib/chart-tooltip-registry"
+import { loadEcharts } from "@/lib/chart-lifecycle"
+import { type ChartSession, useLazyChart } from "@/lib/use-lazy-chart"
 import {
-	clientToBodyLocal,
 	getVisibleViewport,
+	pinTooltipToClient,
 	placeTooltip,
 } from "@/lib/tooltip-layout"
 
@@ -66,6 +68,24 @@ type TimeSeriesChartProps = {
 
 type Pointer = { x: number; y: number }
 
+type TooltipRow = {
+	seriesName: string
+	color: string
+	value: number
+	seriesIndex: number
+}
+
+/** Tooltips cached per bucket and highlighted series; cleared past this many entries. */
+const maxCachedTooltips = 256
+
+let coarsePointerQuery: MediaQueryList | undefined
+
+/** Live: whether the primary pointer is a finger, so tooltips sit above it and may scroll. */
+function isCoarsePointer() {
+	coarsePointerQuery ??= window.matchMedia("(pointer: coarse)")
+	return coarsePointerQuery.matches
+}
+
 type TooltipParam = {
 	value?: [number, number | null]
 }
@@ -97,6 +117,7 @@ function buildOption(
 	const border = readToken("--border")
 	const card = rgba(readToken("--card"))
 	const palette = seriesPalette(series.length)
+	const paletteCss = palette.map((color) => rgba(color))
 	const gridColor = rgba(border, 0.6)
 	const filled = type === "line" && series.length === 1
 	const stacked = type === "bar" && series.length > 1
@@ -117,8 +138,31 @@ function buildOption(
 		bucketSeconds
 	)
 
+	const rowsByBucket = new Map<number, TooltipRow[]>()
+	const tooltipHtml = new Map<string, string>()
+	const rowsFor = (bucket: number) => {
+		let rows = rowsByBucket.get(bucket)
+		if (!rows) {
+			rows = []
+			for (let index = 0; index < series.length; index++) {
+				const value = series[index].values[bucket]
+				if (value != null) {
+					rows.push({
+						seriesName: series[index].name,
+						color: paletteCss[index],
+						value,
+						seriesIndex: index,
+					})
+				}
+			}
+			rows.sort((first, second) => second.value - first.value)
+			rowsByBucket.set(bucket, rows)
+		}
+		return rows
+	}
+
 	return {
-		color: palette.map((color) => rgba(color)),
+		color: paletteCss,
 		backgroundColor: "transparent",
 		textStyle: { color: muted, fontFamily: "inherit", fontSize: 12 },
 		animation: false,
@@ -139,12 +183,13 @@ function buildOption(
 		tooltip: {
 			trigger: "axis",
 			// Only touch can scroll a long list; with a mouse the tooltip must not trap the pointer.
-			enterable: window.matchMedia("(pointer: coarse)").matches,
+			enterable: isCoarsePointer(),
 			appendTo: () => document.body,
+			transitionDuration: 0,
 			position: (
 				point: [number, number],
 				_params: unknown,
-				_element: unknown,
+				element: HTMLElement,
 				_rect: unknown,
 				size: { contentSize: [number, number] }
 			) => {
@@ -153,10 +198,10 @@ function buildOption(
 					{ x: bounds.left + point[0], y: bounds.top + point[1] },
 					{ width: size.contentSize[0], height: size.contentSize[1] },
 					getVisibleViewport(),
-					window.matchMedia("(pointer: coarse)").matches ? "above" : "side"
+					isCoarsePointer() ? "above" : "side"
 				)
-				const local = clientToBodyLocal(chart.getDom(), placed)
-				return [local.x, local.y]
+				pinTooltipToClient(element, placed)
+				return [placed.x - bounds.left, placed.y - bounds.top]
 			},
 			padding: 0,
 			backgroundColor: "transparent",
@@ -191,20 +236,10 @@ function buildOption(
 					}
 				}
 				claimTooltip(chart)
-				const rows = series
-					.map((entry, index) => ({
-						seriesName: entry.name,
-						color: palette[index],
-						value: entry.values[bucket] ?? null,
-						seriesIndex: index,
-					}))
-					.filter(
-						(row): row is typeof row & { value: number } => row.value != null
-					)
+				const rows = rowsFor(bucket)
 				if (rows.length === 0) {
 					return ""
 				}
-				rows.sort((first, second) => second.value - first.value)
 				let hoveredIndex: number | undefined
 				if (rows.length > 1 && pointer !== undefined) {
 					const spans = stacked
@@ -226,6 +261,11 @@ function buildOption(
 						pointer.y
 					)
 				}
+				const cacheKey = `${bucket}:${hoveredIndex ?? ""}`
+				const cached = tooltipHtml.get(cacheKey)
+				if (cached !== undefined) {
+					return cached
+				}
 				const { shown, hidden } = capTooltipRows(rows, hoveredIndex)
 				const body =
 					shown
@@ -233,7 +273,7 @@ function buildOption(
 							const highlighted = row.seriesIndex === hoveredIndex
 							return (
 								`<div style="display:flex;align-items:center;gap:8px;padding:2px 0">` +
-								`<span style="width:8px;height:8px;flex-shrink:0;border-radius:50%;background:${rgba(row.color)}"></span>` +
+								`<span style="width:8px;height:8px;flex-shrink:0;border-radius:50%;background:${row.color}"></span>` +
 								`<span style="color:${highlighted ? foreground : muted};font-weight:${highlighted ? 600 : 400};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:min(420px,60vw)">${escapeHtml(row.seriesName)}</span>` +
 								`<span style="margin-left:auto;padding-left:12px;font-weight:${highlighted ? 700 : 500};white-space:nowrap;font-variant-numeric:tabular-nums">${formatTooltip(row.value)}</span></div>`
 							)
@@ -242,12 +282,16 @@ function buildOption(
 					(hidden > 0
 						? `<div style="padding:2px 0;color:${muted}">+${hidden} more</div>`
 						: "")
-				return (
+				const html =
 					`<div style="box-sizing:border-box;display:flex;flex-direction:column;min-width:140px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);border:1px solid ${rgba(border)};border-radius:var(--radius-md);background:${card};color:${foreground};padding:8px 10px;font-size:12px;line-height:1.4;box-shadow:0 4px 12px rgba(0,0,0,0.12)">` +
 					`<div style="flex-shrink:0;margin-bottom:4px;font-weight:500">${formatTooltipTime(timestamps[bucket] * 1000, locale)}</div>` +
 					`<div style="min-height:0;overflow-y:auto;overscroll-behavior:contain">${body}</div>` +
 					`</div>`
-				)
+				if (tooltipHtml.size >= maxCachedTooltips) {
+					tooltipHtml.clear()
+				}
+				tooltipHtml.set(cacheKey, html)
+				return html
 			},
 		},
 		legend: buildLegendOption(legendPlacement !== undefined, legendPlacement),
@@ -357,101 +401,105 @@ function buildOption(
 /** Charts currently in each crosshair group; the group is disconnected when its last chart goes. */
 const crosshairMembers = new Map<string, number>()
 
+function legendPlacementFor(props: TimeSeriesChartProps, height: number) {
+	return props.series.length > 1 &&
+		props.legend !== "hidden" &&
+		(props.legend === "right" || height >= legendMinHeight)
+		? props.legend
+		: undefined
+}
+
 /**
- * ECharts is loaded in the browser only, so server rendering outputs just the
- * empty container. The time axis shows the browser's timezone.
+ * ECharts is loaded in the browser only, and an instance is created once the
+ * panel is near the viewport, so server rendering outputs just the empty
+ * container. The time axis shows the browser's timezone.
  */
 export function TimeSeriesChart(props: TimeSeriesChartProps) {
 	const { className, crosshairGroup } = props
 	const containerRef = useRef<HTMLDivElement>(null)
-	const chartRef = useRef<ECharts | null>(null)
 	const hoveredRef = useRef(false)
-	const pointerRef = useRef<Pointer | undefined>(undefined)
-	const [ready, setReady] = useState(false)
-	const [themeVersion, setThemeVersion] = useState(0)
-	const [height, setHeight] = useState(Number.POSITIVE_INFINITY)
-	const legendPlacement =
-		props.series.length > 1 &&
-		props.legend !== "hidden" &&
-		(props.legend === "right" || height >= legendMinHeight)
-			? props.legend
-			: undefined
-	const showXLabels = height >= axisLabelsMinHeight
-
+	const propsRef = useRef(props)
 	useEffect(() => {
-		const container = containerRef.current
-		if (!container) {
-			return
-		}
-		const abortController = new AbortController()
-		let resizeObserver: ResizeObserver | undefined
-		let unregisterTooltip: (() => void) | undefined
+		propsRef.current = props
+	})
 
-		void (async () => {
-			const [core, charts, components, renderers] = await Promise.all([
-				import("echarts/core"),
-				import("echarts/charts"),
-				import("echarts/components"),
-				import("echarts/renderers"),
-			])
-			if (abortController.signal.aborted) {
-				return
-			}
-			core.use([
-				charts.LineChart,
-				charts.BarChart,
-				components.GridComponent,
-				components.TooltipComponent,
-				components.LegendComponent,
-				renderers.CanvasRenderer,
-			])
-			chartRef.current = core.init(container)
-			bindLegendStrikethrough(chartRef.current)
-			chartRef.current
+	const chart = useLazyChart(
+		containerRef,
+		(container, echarts): ChartSession => {
+			const instance = echarts.init(container)
+			bindLegendStrikethrough(instance)
+			const pointer = { x: 0, y: 0, active: false }
+			instance
 				.getZr()
 				.on("mousemove", (event: { offsetX: number; offsetY: number }) => {
-					pointerRef.current = { x: event.offsetX, y: event.offsetY }
+					pointer.x = event.offsetX
+					pointer.y = event.offsetY
+					pointer.active = true
 				})
-			chartRef.current.getZr().on("globalout", () => {
-				pointerRef.current = undefined
+			instance.getZr().on("globalout", () => {
+				pointer.active = false
 			})
-			unregisterTooltip = registerTooltipChart(chartRef.current, {
+			const unregisterTooltip = registerTooltipChart(instance, {
 				onPoint: (point) => {
-					pointerRef.current = point
+					pointer.x = point.x
+					pointer.y = point.y
+					pointer.active = true
 				},
 			})
-			resizeObserver = new ResizeObserver(() => {
-				chartRef.current?.resize()
-				setHeight(container.clientHeight)
-			})
-			resizeObserver.observe(container)
-			setReady(true)
-		})()
-
-		const themeObserver = new MutationObserver(() =>
-			setThemeVersion((version) => version + 1)
-		)
-		themeObserver.observe(document.documentElement, {
-			attributes: true,
-			attributeFilter: ["class", "style"],
-		})
-
-		return () => {
-			abortController.abort()
-			resizeObserver?.disconnect()
-			unregisterTooltip?.()
-			unregisterTooltip?.()
-			themeObserver.disconnect()
-			chartRef.current?.dispose()
-			chartRef.current = null
-			setReady(false)
-		}
-	}, [])
+			let height = container.clientHeight
+			let layout = ""
+			const update = () => {
+				const latest = propsRef.current
+				const legendPlacement = legendPlacementFor(latest, height)
+				const showXLabels = height >= axisLabelsMinHeight
+				layout = `${legendPlacement}:${showXLabels}`
+				instance.setOption(
+					buildOption(
+						latest,
+						legendPlacement,
+						showXLabels,
+						() => !latest.crosshairGroup || hoveredRef.current,
+						instance,
+						() => (pointer.active ? pointer : undefined)
+					),
+					{ notMerge: true, lazyUpdate: true }
+				)
+			}
+			return {
+				chart: instance,
+				update,
+				resize: (width, nextHeight) => {
+					instance.resize({ width, height: nextHeight })
+					height = nextHeight
+					const legendPlacement = legendPlacementFor(propsRef.current, height)
+					if (
+						layout !== `${legendPlacement}:${height >= axisLabelsMinHeight}`
+					) {
+						update()
+					}
+				},
+				dispose: () => {
+					unregisterTooltip()
+					instance.dispose()
+				},
+			}
+		},
+		[
+			props.timestamps,
+			props.series,
+			props.type,
+			props.yAxis?.min,
+			props.yAxis?.max,
+			props.format?.id,
+			props.format?.decimals,
+			props.locale,
+			crosshairGroup,
+		]
+	)
 
 	useEffect(() => {
 		const container = containerRef.current
-		const chart = chartRef.current
-		if (!ready || !container || !chart || !crosshairGroup) {
+		if (!chart || !container || !crosshairGroup) {
 			return
 		}
 		const enter = () => {
@@ -467,54 +515,21 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 			crosshairGroup,
 			(crosshairMembers.get(crosshairGroup) ?? 0) + 1
 		)
-		void import("echarts/core").then((core) => core.connect(crosshairGroup))
+		void loadEcharts().then((echarts) => echarts.connect(crosshairGroup))
 		return () => {
 			const remaining = (crosshairMembers.get(crosshairGroup) ?? 1) - 1
 			if (remaining > 0) {
 				crosshairMembers.set(crosshairGroup, remaining)
 			} else {
 				crosshairMembers.delete(crosshairGroup)
-				void import("echarts/core").then((core) =>
-					core.disconnect(crosshairGroup)
-				)
+				void loadEcharts().then((echarts) => echarts.disconnect(crosshairGroup))
 			}
 			container.removeEventListener("pointerenter", enter)
 			container.removeEventListener("pointerleave", leave)
 			chart.group = ""
 			hoveredRef.current = false
 		}
-	}, [ready, crosshairGroup])
-
-	useEffect(() => {
-		if (!ready || !chartRef.current) {
-			return
-		}
-		chartRef.current.setOption(
-			buildOption(
-				props,
-				legendPlacement,
-				showXLabels,
-				() => !crosshairGroup || hoveredRef.current,
-				chartRef.current,
-				() => pointerRef.current
-			),
-			{ notMerge: true }
-		)
-	}, [
-		ready,
-		themeVersion,
-		props.timestamps,
-		props.series,
-		props.type,
-		props.yAxis?.min,
-		props.yAxis?.max,
-		props.format?.id,
-		props.format?.decimals,
-		props.locale,
-		crosshairGroup,
-		legendPlacement,
-		showXLabels,
-	])
+	}, [chart, crosshairGroup])
 
 	return (
 		<div
