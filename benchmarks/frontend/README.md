@@ -31,6 +31,7 @@ Single scenarios:
 ```sh
 node run-load.mjs --profile slow --pages dashboard,login --runs 3             # cold (empty cache) + warm (same context) loads
 node run-interact.mjs --profile desktop --steps scroll,hover,resize --runs 3  # --trace adds a Chrome trace per step, --gpu hardware runs headed on the real GPU
+BENCH_BASE_URL=https://127.0.0.1:4443 node run-window-resize.mjs --throttle 4 --runs 3                       # window drag 1440 -> 900 -> 1440 in 60 steps: main-thread busy time, long tasks, time to repaint (--cpu-profile <assets dir of variant.sh map> adds a CPU profile)
 node run-interact.mjs --profile desktop --react --runs 1                      # with BENCH_BASE_URL=https://127.0.0.1:4445: React renders per component
 node run-deep.mjs --profile desktop --kind trace|cpu|coverage --pages dashboard,login
 node run-lighthouse.mjs --runs 3                                              # desktop, mobile (1.6 Mbps/150 ms/4x) and slow (400 kbps/400 ms/6x)

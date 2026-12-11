@@ -9,9 +9,8 @@ const nearMargin = 300
 /** Charts created per animation frame; creating one costs tens of ms. */
 const mountsPerFrame = 2
 
-/** Resize passes: the first change of a burst runs at once, later ones at most this often, and a last one after this long without changes. */
-const resizeThrottleMs = 250
-const resizeSettleMs = 100
+/** Charts are resized once the container sizes have not changed for this long; redrawing every chart on each step of a window drag pins the main thread. */
+const resizeSettleMs = 150
 
 /** What the lifecycle drives for one chart container. */
 export type ChartHandle = {
@@ -169,21 +168,63 @@ function applySize(entry: Entry) {
 }
 
 const dirtyEntries = new Set<Entry>()
-let lastResizeAt = Number.NEGATIVE_INFINITY
 let settleTimer: ReturnType<typeof setTimeout> | undefined
 
+/** A resized chart redraws everything and costs tens of ms; the pass stops for the frame once it has spent this long. */
+const resizeFrameBudgetMs = 24
+
+type PendingResize = { entry: Entry; width: number; height: number }
+let pendingResizes: PendingResize[] = []
+let resizeFrameScheduled = false
+
+function applyPendingResizes() {
+	resizeFrameScheduled = false
+	const started = performance.now()
+	while (
+		pendingResizes.length > 0 &&
+		performance.now() - started < resizeFrameBudgetMs
+	) {
+		const { entry, width, height } = pendingResizes.shift()!
+		if (entry.removed || !entry.mounted || !entry.near) {
+			continue
+		}
+		if (width !== entry.appliedWidth || height !== entry.appliedHeight) {
+			entry.appliedWidth = width
+			entry.appliedHeight = height
+			entry.handle.resize(width, height)
+		}
+	}
+	if (pendingResizes.length > 0) {
+		resizeFrameScheduled = true
+		requestAnimationFrame(applyPendingResizes)
+	}
+}
+
+/** Distance in px between the element and the viewport; 0 while it is on screen. */
+function distanceFromViewport(element: HTMLElement) {
+	const box = element.getBoundingClientRect()
+	return Math.max(0, -box.bottom, box.top - window.innerHeight)
+}
+
+/** Reads every changed size in one pass, then resizes the charts a few per frame, the ones on screen first. */
 function flushResizes() {
 	clearTimeout(settleTimer)
 	settleTimer = undefined
-	lastResizeAt = performance.now()
-	const pending = [...dirtyEntries]
+	const queued = [...dirtyEntries]
 	dirtyEntries.clear()
-	const sized = pending.map((entry) => ({
+	const measured = queued.map((entry) => ({
 		entry,
 		width: entry.handle.element.clientWidth,
 		height: entry.handle.element.clientHeight,
+		distance: distanceFromViewport(entry.handle.element),
 	}))
-	for (const { entry, width, height } of sized) {
+	const queuedEntries = new Set(queued)
+	pendingResizes = pendingResizes.filter(
+		({ entry }) => !queuedEntries.has(entry)
+	)
+	const changed: (PendingResize & { distance: number })[] = []
+	for (const measurement of measured) {
+		const { entry, width, height } = measurement
 		if (entry.removed || !entry.mounted) {
 			continue
 		}
@@ -193,16 +234,20 @@ function flushResizes() {
 		}
 		entry.stale = false
 		if (width !== entry.appliedWidth || height !== entry.appliedHeight) {
-			entry.appliedWidth = width
-			entry.appliedHeight = height
-			entry.handle.resize(width, height)
+			changed.push(measurement)
 		}
+	}
+	changed.sort((first, second) => first.distance - second.distance)
+	pendingResizes.push(...changed)
+	if (pendingResizes.length > 0 && !resizeFrameScheduled) {
+		resizeFrameScheduled = true
+		requestAnimationFrame(applyPendingResizes)
 	}
 }
 
 let sizeObserver: ResizeObserver | undefined
 
-/** One observer for every chart; it batches all size changes of a frame into one pass. */
+/** One observer for every chart; it collects size changes and the charts are resized together once they stop. */
 function createSizeObserver() {
 	return new ResizeObserver(onResize)
 }
@@ -215,10 +260,6 @@ function onResize(records: ResizeObserverEntry[]) {
 		}
 	}
 	if (dirtyEntries.size === 0) {
-		return
-	}
-	if (performance.now() - lastResizeAt >= resizeThrottleMs) {
-		flushResizes()
 		return
 	}
 	clearTimeout(settleTimer)
