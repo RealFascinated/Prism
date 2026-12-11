@@ -10,7 +10,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Sets the TTL of the metric tables to the days in {@link MetricRetentionProperties}: the raw tables, and the 5 minute
- * and hourly rollups. The daily rollups have no TTL. A migration cannot read a property, so the tables are created with
+ * and hourly rollups. The daily rollups have no TTL. {@code metric_series} is kept as long as the longest rollup that
+ * expires, because a rollup row without its series has no labels to group or filter by. A migration cannot read a property, so the tables are created with
  * the default days and this step moves them to the configured value. A table that already has the TTL is left alone,
  * so a restart never rewrites parts.
  */
@@ -42,13 +43,13 @@ public class MetricRetentionApplier {
 		for (String table : List.of("metric_samples", "metric_buckets")) {
 			retentionByTable.put(table, new Retention("timestamp", properties.rawRetentionDays()));
 		}
-		retentionByTable.put("metric_series", new Retention("last_seen", properties.rawRetentionDays()));
 		for (String table : List.of("metric_samples_5m", "metric_buckets_5m")) {
 			retentionByTable.put(table, new Retention("start", properties.fiveMinuteRetentionDays()));
 		}
 		for (String table : List.of("metric_samples_1h", "metric_buckets_1h")) {
 			retentionByTable.put(table, new Retention("start", properties.hourlyRetentionDays()));
 		}
+		retentionByTable.put("metric_series", new Retention("last_seen", properties.hourlyRetentionDays()));
 		for (Map.Entry<String, Retention> entry : retentionByTable.entrySet()) {
 			String expected = "TTL " + entry.getValue().column() + " + toIntervalDay(" + entry.getValue().days() + ")";
 			List<GenericRecord> tables = client.queryAll("SELECT create_table_query FROM system.tables "

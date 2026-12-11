@@ -8,9 +8,9 @@ import org.springframework.validation.annotation.Validated;
 /**
  * How long raw metric data is kept, bound from {@code prism.metrics}.
  *
- * @param rawRetentionDays         days the raw samples, buckets and idle series are kept; applied to the tables on startup
+ * @param rawRetentionDays         days the raw samples and buckets are kept; applied to the tables on startup
  * @param fiveMinuteRetentionDays  days the 5 minute rollups are kept
- * @param hourlyRetentionDays      days the hourly rollups are kept; the daily rollups are kept forever
+ * @param hourlyRetentionDays      days the hourly rollups and the series labels are kept; the daily rollups are kept forever
  */
 @Validated
 @ConfigurationProperties("prism.metrics")
