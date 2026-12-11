@@ -54,6 +54,14 @@ class MetricEventCollectorTests {
 	}
 
 	@Test
+	void smallGaugeValuesKeepFullPrecision() {
+		registry.gauge("process.cpu.usage", 0.00235);
+
+		assertThat(only(collector(MeterSpec.gauge("process.cpu.usage", "process_cpu_usage")).collect(NOW)).value())
+			.isEqualTo(0.00235);
+	}
+
+	@Test
 	void negativeAndNanGaugesAreSkipped() {
 		AtomicInteger unlimited = new AtomicInteger(-1);
 		registry.gauge("jvm.memory.max", List.of(Tag.of("area", "nonheap")), unlimited);

@@ -38,6 +38,6 @@ final class GaugeEvents {
 		if (Double.isNaN(value) || Double.isInfinite(value) || value < 0) {
 			return;
 		}
-		events.add(new ValidatedEvent(eventName, now, Math.round(value * 1000.0) / 1000.0, "", properties));
+		events.add(new ValidatedEvent(eventName, now, value, "", properties));
 	}
 }

@@ -162,9 +162,9 @@ public class MetricEventCollector {
 			case TIMER -> {
 				if (series.count > 0) {
 					properties.put("count", series.count);
-					properties.put("max_ms", round(series.maxMillis));
+					properties.put("max_ms", series.maxMillis);
 					if (series.p95Millis > 0) {
-						properties.put("p95_ms", round(series.p95Millis));
+						properties.put("p95_ms", series.p95Millis);
 					}
 					events.add(event(spec, now, series.value / series.count, properties));
 				}
@@ -173,7 +173,7 @@ public class MetricEventCollector {
 	}
 
 	private static ValidatedEvent event(MeterSpec spec, Instant now, double value, Map<String, Object> properties) {
-		return new ValidatedEvent(spec.eventName(), now, round(value), "", properties);
+		return new ValidatedEvent(spec.eventName(), now, value, "", properties);
 	}
 
 	private static String propertyKey(String tag) {
@@ -182,10 +182,6 @@ public class MetricEventCollector {
 
 	private static boolean isUsable(double value) {
 		return !Double.isNaN(value) && !Double.isInfinite(value) && value >= 0;
-	}
-
-	private static double round(double value) {
-		return Math.round(value * 1000.0) / 1000.0;
 	}
 
 	private record Baseline(double total, long count) {
