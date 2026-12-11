@@ -126,8 +126,7 @@
 			},
 			"display": {
 				"reduce": "last",
-				"format": "number",
-				"decimals": 0
+				"format": "number"
 			},
 			"grid": {
 				"x": 0,
@@ -148,8 +147,7 @@
 			},
 			"display": {
 				"reduce": "last",
-				"format": "number",
-				"decimals": 1
+				"format": "number"
 			},
 			"grid": {
 				"x": 6,
@@ -223,8 +221,7 @@
 			},
 			"display": {
 				"reduce": "last",
-				"format": "bytes",
-				"decimals": 1
+				"format": "bytes"
 			},
 			"grid": {
 				"x": 0,
@@ -244,8 +241,7 @@
 			},
 			"display": {
 				"reduce": "last",
-				"format": "bytes",
-				"decimals": 1
+				"format": "bytes"
 			},
 			"grid": {
 				"x": 6,
@@ -266,8 +262,7 @@
 			},
 			"display": {
 				"reduce": "last",
-				"format": "number",
-				"decimals": 2
+				"format": "number"
 			},
 			"grid": {
 				"x": 12,
@@ -287,8 +282,7 @@
 			},
 			"display": {
 				"reduce": "last",
-				"format": "bytes",
-				"decimals": 1
+				"format": "bytes"
 			},
 			"grid": {
 				"x": 18,
@@ -308,8 +302,7 @@
 			},
 			"display": {
 				"reduce": "last",
-				"format": "bytes",
-				"decimals": 1
+				"format": "bytes"
 			},
 			"grid": {
 				"x": 0,
@@ -329,8 +322,7 @@
 			},
 			"display": {
 				"reduce": "last",
-				"format": "bytes",
-				"decimals": 1
+				"format": "bytes"
 			},
 			"grid": {
 				"x": 8,
@@ -403,8 +395,7 @@
 			},
 			"display": {
 				"reduce": "last",
-				"format": "bytes",
-				"decimals": 1
+				"format": "bytes"
 			},
 			"grid": {
 				"x": 4,
@@ -523,8 +514,7 @@
 				"interval": "30s"
 			},
 			"display": {
-				"format": "milliseconds",
-				"decimals": 1
+				"format": "milliseconds"
 			},
 			"grid": {
 				"x": 0,
@@ -567,8 +557,7 @@
 					},
 					"ms": {
 						"label": "Duration",
-						"format": "milliseconds",
-						"decimals": 0
+						"format": "milliseconds"
 					},
 					"at": {
 						"label": "Last seen",
@@ -627,8 +616,7 @@
 			},
 			"display": {
 				"reduce": "last",
-				"format": "bytes",
-				"decimals": 1
+				"format": "bytes"
 			},
 			"grid": {
 				"x": 0,
@@ -802,13 +790,11 @@
 					},
 					"mean_ms": {
 						"label": "Mean",
-						"format": "milliseconds",
-						"decimals": 1
+						"format": "milliseconds"
 					},
 					"max_ms": {
 						"label": "Max",
-						"format": "milliseconds",
-						"decimals": 1
+						"format": "milliseconds"
 					}
 				}
 			},
@@ -912,8 +898,7 @@
 				"interval": "30s"
 			},
 			"display": {
-				"format": "milliseconds",
-				"decimals": 1
+				"format": "milliseconds"
 			},
 			"grid": {
 				"x": 12,
@@ -969,18 +954,15 @@
 					},
 					"mean_ms": {
 						"label": "Mean",
-						"format": "milliseconds",
-						"decimals": 1
+						"format": "milliseconds"
 					},
 					"p95_ms": {
 						"label": "p95",
-						"format": "milliseconds",
-						"decimals": 1
+						"format": "milliseconds"
 					},
 					"max_ms": {
 						"label": "Max",
-						"format": "milliseconds",
-						"decimals": 1
+						"format": "milliseconds"
 					}
 				}
 			},
@@ -1166,8 +1148,7 @@
 				"interval": "30s"
 			},
 			"display": {
-				"format": "milliseconds",
-				"decimals": 1
+				"format": "milliseconds"
 			},
 			"grid": {
 				"x": 0,

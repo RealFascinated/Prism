@@ -32,7 +32,6 @@
 			"display": {
 				"reduce": "last",
 				"format": "percent_unit",
-				"decimals": 1,
 				"thresholds": [
 					{
 						"op": "lt",
@@ -60,8 +59,7 @@
 			},
 			"display": {
 				"reduce": "last",
-				"format": "bytes",
-				"decimals": 1
+				"format": "bytes"
 			},
 			"grid": {
 				"x": 6,
