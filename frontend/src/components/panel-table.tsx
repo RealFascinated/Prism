@@ -32,8 +32,13 @@ type PanelTableProps = {
 	onRenameColumn?: (key: string, label: string) => void
 }
 
-/** Keeps the first column visible while a wide table scrolls sideways inside its panel. */
-const stickyFirstColumn = "sticky left-0 z-[1] bg-card"
+/**
+ * Keeps the first column visible while a wide table scrolls sideways inside its panel.
+ * The cell needs an opaque background to cover the columns scrolling under it, so it
+ * repeats the row hover tint (muted at 50% over card) instead of inheriting it.
+ */
+const stickyFirstColumn =
+	"sticky left-0 z-[1] bg-card group-hover/row:bg-[color-mix(in_oklab,var(--card),var(--muted)_50%)]"
 
 /** A sortable table of group and metric columns. */
 export function PanelTable({ data, display, onRenameColumn }: PanelTableProps) {
@@ -107,7 +112,7 @@ export function PanelTable({ data, display, onRenameColumn }: PanelTableProps) {
 					</TableHeader>
 					<TableBody>
 						{rows.map((row, rowIndex) => (
-							<TableRow key={rowIndex}>
+							<TableRow key={rowIndex} className="group/row">
 								{data.columns.map((column, index) => {
 									const value = row[index]
 									return column.type === "metric" ? (
