@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { FitText } from "@/components/fit-text"
 import { Hint } from "@/components/hint"
-import { memo, useMemo } from "react"
+import { memo, useEffect, useMemo, useRef } from "react"
 import {
 	CopyIcon,
 	EllipsisVerticalIcon,
@@ -30,14 +30,9 @@ import {
 	defaultLegend,
 	defaultStatReduction,
 } from "@/lib/dashboards"
-import {
-	type ValueFormat,
-	formatMetricValue,
-	panelFormat,
-	seriesName,
-} from "@/lib/display"
-import { type Threshold, thresholdClass } from "@/lib/thresholds"
-import { panelQuery } from "@/lib/queries/analytics"
+import { formatMetricValue, panelFormat, seriesName } from "@/lib/display"
+import { thresholdClass } from "@/lib/thresholds"
+import { type PanelQueueing, panelQuery } from "@/lib/queries/analytics"
 import { toPieData } from "@/lib/pie-data"
 import {
 	formatChange,
@@ -48,6 +43,7 @@ import {
 import { toTableData } from "@/lib/table-data"
 import { bucketSeconds } from "@/lib/time-series-range"
 import type { TimeRange } from "@/lib/time-range"
+import { usePanelVisibility } from "@/hooks/use-panel-visibility"
 import { cn } from "cn"
 import type { components } from "@/api/schema"
 
@@ -84,6 +80,89 @@ function queryErrorMessage(error: unknown): string {
 	return errorMessage(error)
 }
 
+type PanelHeaderProps = {
+	panelId: string
+	title: string
+	description: string | undefined
+	updating: boolean
+	editor: DashboardPanelProps["editor"]
+}
+
+/** Memoised so a query state change in the panel does not rebuild the title tooltip and the edit menu. */
+const PanelHeader = memo(function PanelTitleBar({
+	panelId,
+	title,
+	description,
+	updating,
+	editor,
+}: PanelHeaderProps) {
+	return (
+		<div
+			className={cn(
+				"flex shrink-0 items-center justify-between gap-2",
+				editor && "panel-drag-handle cursor-grab active:cursor-grabbing"
+			)}
+		>
+			<Hint content={title}>
+				<h2 className="truncate text-[13px] leading-none font-medium">
+					{title}
+				</h2>
+			</Hint>
+			{updating && (
+				<Loader2Icon
+					className="size-3.5 shrink-0 animate-spin text-muted-foreground"
+					aria-label="Updating"
+				/>
+			)}
+			{description && (
+				<Hint content={description} className="whitespace-pre-line">
+					<button
+						type="button"
+						className="panel-no-drag flex shrink-0 items-center justify-center text-muted-foreground hover:text-foreground max-md:-m-3 max-md:size-10"
+						aria-label="Panel description"
+					>
+						<InfoIcon className="size-3.5" />
+					</button>
+				</Hint>
+			)}
+			{editor && (
+				<DropdownMenu>
+					<DropdownMenuTrigger
+						render={
+							<Button
+								variant="ghost"
+								size="icon-xs"
+								className="panel-no-drag absolute top-1 right-1 max-md:size-10 md:top-2 md:right-2"
+								aria-label="Panel actions"
+							/>
+						}
+					>
+						<EllipsisVerticalIcon />
+					</DropdownMenuTrigger>
+					<DropdownMenuContent align="end">
+						<DropdownMenuItem onClick={() => editor.onEdit(panelId)}>
+							<PencilIcon />
+							Edit
+						</DropdownMenuItem>
+						<DropdownMenuItem onClick={() => editor.onDuplicate(panelId)}>
+							<CopyIcon />
+							Duplicate
+						</DropdownMenuItem>
+						<DropdownMenuSeparator />
+						<DropdownMenuItem
+							variant="destructive"
+							onClick={() => editor.onDelete(panelId)}
+						>
+							<Trash2Icon />
+							Delete
+						</DropdownMenuItem>
+					</DropdownMenuContent>
+				</DropdownMenu>
+			)}
+		</div>
+	)
+})
+
 /** Each panel runs its own query, so a slow or failing panel never affects the others. */
 export const DashboardPanel = memo(function PanelCard({
 	projectId,
@@ -96,95 +175,58 @@ export const DashboardPanel = memo(function PanelCard({
 	invalid,
 	editor,
 }: DashboardPanelProps) {
-	const isStat = panel.type === "stat"
-	const queryInput = {
-		projectId,
-		dashboardId,
-		panel,
-		variableValues,
-		timeRange,
-		refetchIntervalMs,
-	}
-	const result = useQuery(panelQuery({ ...queryInput, previous: false }))
-	const previous = useQuery({
-		...panelQuery({ ...queryInput, previous: true }),
-		enabled:
-			isStat && showsComparison(panel.display?.reduce ?? defaultStatReduction),
-	})
+	const autoRefresh = refetchIntervalMs !== false
+	const { elementRef, visibleRef, visible } = usePanelVisibility(autoRefresh)
+	const queueing = useMemo(
+		() => ({ isVisible: () => visibleRef.current }),
+		[visibleRef]
+	)
+	const activeIntervalMs = visible === false ? false : refetchIntervalMs
+	const result = useQuery(
+		panelQuery({
+			projectId,
+			dashboardId,
+			panel,
+			variableValues,
+			timeRange,
+			refetchIntervalMs: activeIntervalMs,
+			queueing,
+			previous: false,
+		})
+	)
+
+	const latest = useRef(result)
+	latest.current = result
+	const wasHidden = useRef(false)
+	useEffect(() => {
+		if (visible === false) {
+			wasHidden.current = true
+		} else if (visible && wasHidden.current && refetchIntervalMs !== false) {
+			wasHidden.current = false
+			if (Date.now() - latest.current.dataUpdatedAt >= refetchIntervalMs) {
+				void latest.current.refetch()
+			}
+		}
+	}, [visible, refetchIntervalMs])
 
 	const response = result.data?.data
 	const updating = result.isPlaceholderData
 
 	return (
 		<section
+			ref={elementRef}
 			className={cn(
 				"relative isolate flex h-full min-h-0 flex-col gap-2 overflow-hidden rounded-lg border bg-card p-3",
 				invalid && "border-destructive ring-1 ring-destructive"
 			)}
 		>
-			<div
-				className={cn(
-					"flex shrink-0 items-center justify-between gap-2",
-					editor && "panel-drag-handle cursor-grab active:cursor-grabbing"
-				)}
-			>
-				<Hint content={panel.title}>
-					<h2 className="truncate text-[13px] leading-none font-medium">
-						{panel.title}
-					</h2>
-				</Hint>
-				{updating && (
-					<Loader2Icon
-						className="size-3.5 shrink-0 animate-spin text-muted-foreground"
-						aria-label="Updating"
-					/>
-				)}
-				{panel.description && (
-					<Hint content={panel.description} className="whitespace-pre-line">
-						<button
-							type="button"
-							className="panel-no-drag flex shrink-0 items-center justify-center text-muted-foreground hover:text-foreground max-md:-m-3 max-md:size-10"
-							aria-label="Panel description"
-						>
-							<InfoIcon className="size-3.5" />
-						</button>
-					</Hint>
-				)}
-				{editor && (
-					<DropdownMenu>
-						<DropdownMenuTrigger
-							render={
-								<Button
-									variant="ghost"
-									size="icon-xs"
-									className="panel-no-drag absolute top-1 right-1 max-md:size-10 md:top-2 md:right-2"
-									aria-label="Panel actions"
-								/>
-							}
-						>
-							<EllipsisVerticalIcon />
-						</DropdownMenuTrigger>
-						<DropdownMenuContent align="end">
-							<DropdownMenuItem onClick={() => editor.onEdit(panel.id)}>
-								<PencilIcon />
-								Edit
-							</DropdownMenuItem>
-							<DropdownMenuItem onClick={() => editor.onDuplicate(panel.id)}>
-								<CopyIcon />
-								Duplicate
-							</DropdownMenuItem>
-							<DropdownMenuSeparator />
-							<DropdownMenuItem
-								variant="destructive"
-								onClick={() => editor.onDelete(panel.id)}
-							>
-								<Trash2Icon />
-								Delete
-							</DropdownMenuItem>
-						</DropdownMenuContent>
-					</DropdownMenu>
-				)}
-			</div>
+			<PanelHeader
+				panelId={panel.id}
+				title={panel.title}
+				description={panel.description}
+				updating={updating}
+				editor={editor}
+			/>
 			<div
 				className={cn(
 					"[container-type:size] flex min-h-0 flex-1 flex-col overflow-hidden transition-opacity",
@@ -200,23 +242,34 @@ export const DashboardPanel = memo(function PanelCard({
 						{queryErrorMessage(result.error)}
 					</p>
 				)}
-				{result.data && response && (
-					<PanelBody
-						panel={panel}
-						response={response}
-						previous={previous.data?.data}
-						rangeStartSeconds={result.data.rangeStartSeconds}
-						rangeEndSeconds={result.data.rangeEndSeconds}
-						elapsedMs={result.data.durationMs}
-						updatedAt={result.dataUpdatedAt}
-						crosshairGroup={sharedCrosshair ? dashboardId : undefined}
-						onRenameColumn={
-							editor
-								? (key, label) => editor.onRenameColumn(panel.id, key, label)
-								: undefined
-						}
-					/>
-				)}
+				{result.data &&
+					response &&
+					(panel.type === "stat" ? (
+						<StatPanel
+							panel={panel}
+							response={response}
+							projectId={projectId}
+							dashboardId={dashboardId}
+							variableValues={variableValues}
+							timeRange={timeRange}
+							refetchIntervalMs={activeIntervalMs}
+							queueing={queueing}
+							rangeEndSeconds={result.data.rangeEndSeconds}
+							elapsedMs={result.data.durationMs}
+							updatedAt={result.dataUpdatedAt}
+						/>
+					) : (
+						<PanelBody
+							panel={panel}
+							response={response}
+							rangeStartSeconds={result.data.rangeStartSeconds}
+							rangeEndSeconds={result.data.rangeEndSeconds}
+							elapsedMs={result.data.durationMs}
+							updatedAt={result.dataUpdatedAt}
+							crosshairGroup={sharedCrosshair ? dashboardId : undefined}
+							editor={editor}
+						/>
+					))}
 			</div>
 		</section>
 	)
@@ -225,27 +278,33 @@ export const DashboardPanel = memo(function PanelCard({
 type PanelBodyProps = {
 	panel: PanelDefinition
 	response: QueryResponse
-	previous: QueryResponse | undefined
 	rangeStartSeconds: number
 	rangeEndSeconds: number
 	elapsedMs: number
 	updatedAt: number
 	crosshairGroup: string | undefined
-	onRenameColumn: ((key: string, label: string) => void) | undefined
+	editor: DashboardPanelProps["editor"]
 }
 
-function PanelBody({
+const PanelBody = memo(function PanelContent({
 	panel,
 	response,
-	previous,
 	rangeStartSeconds,
 	rangeEndSeconds,
 	elapsedMs,
 	updatedAt,
 	crosshairGroup,
-	onRenameColumn,
+	editor,
 }: PanelBodyProps) {
 	const locale = useLocale()
+	const onRenameColumn = useMemo(
+		() =>
+			editor
+				? (key: string, label: string) =>
+						editor.onRenameColumn(panel.id, key, label)
+				: undefined,
+		[editor, panel.id]
+	)
 	const aggregation = panel.query.aggregation
 	const emptyText =
 		panel.query.source === "metrics"
@@ -254,7 +313,6 @@ function PanelBody({
 	const series = useMemo(() => response.series ?? [], [response.series])
 	const isTable = response.columns !== undefined
 	const display = panel.display
-	const reduce = display?.reduce ?? defaultStatReduction
 	const timestamps = useMemo(
 		() => response.timestamps ?? [],
 		[response.timestamps]
@@ -339,34 +397,11 @@ function PanelBody({
 			</>
 		)
 	}
-	if (panel.type !== "stat" && (isTable || series.length === 0)) {
+	if (isTable || series.length === 0) {
 		return (
 			<p className="m-auto text-sm text-muted-foreground">
 				{isTable ? "Columns are only available in table panels." : emptyText}
 			</p>
-		)
-	}
-	if (panel.type === "stat") {
-		return (
-			<>
-				<div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-					<StatBody
-						format={panelFormat(panel.display)}
-						thresholds={panel.display?.thresholds}
-						current={statValue(
-							response,
-							reduce,
-							undercountsWhileFilling(panel.query) ? rangeEndSeconds : undefined
-						)}
-						previous={
-							previous && showsComparison(reduce)
-								? statValue(previous, reduce)
-								: null
-						}
-					/>
-				</div>
-				<PanelFooter elapsedMs={elapsedMs} updatedAt={updatedAt} />
-			</>
 		)
 	}
 	return (
@@ -402,33 +437,83 @@ function PanelBody({
 			/>
 		</>
 	)
+})
+
+type StatPanelProps = {
+	panel: PanelDefinition
+	response: QueryResponse
+	rangeEndSeconds: number
+	elapsedMs: number
+	updatedAt: number
+	projectId: string
+	dashboardId: string
+	variableValues: Record<string, string>
+	timeRange: TimeRange
+	refetchIntervalMs: number | false
+	queueing: PanelQueueing
 }
 
-type StatBodyProps = {
-	format: ValueFormat
-	current: number | null
-	previous: number | null
-	thresholds: Threshold[] | undefined
-}
-
-function StatBody({ current, previous, thresholds, format }: StatBodyProps) {
+/** Owns the previous-period query, so only stat panels that show a change ever run it. */
+const StatPanel = memo(function StatContent({
+	panel,
+	response,
+	rangeEndSeconds,
+	elapsedMs,
+	updatedAt,
+	projectId,
+	dashboardId,
+	variableValues,
+	timeRange,
+	refetchIntervalMs,
+	queueing,
+}: StatPanelProps) {
 	const locale = useLocale()
-	const change = formatChange(current, previous)
-	return (
-		<div className="m-auto flex min-h-0 w-full flex-col items-center gap-1 overflow-hidden">
-			<FitText
-				className={cn(
-					"leading-tight font-medium tracking-[-0.01em] num [--fit-size:clamp(1rem,min(30cqh,18cqw),2.25rem)]",
-					thresholdClass(current, thresholds)
-				)}
-			>
-				{formatMetricValue(current, format, locale)}
-			</FitText>
-			{change !== null && (
-				<span className="text-xs text-muted-foreground num">
-					{change} vs previous period
-				</span>
-			)}
-		</div>
+	const reduce = panel.display?.reduce ?? defaultStatReduction
+	const comparing = showsComparison(reduce)
+	const previousResult = useQuery({
+		...panelQuery({
+			projectId,
+			dashboardId,
+			panel,
+			variableValues,
+			timeRange,
+			refetchIntervalMs,
+			queueing,
+			previous: true,
+		}),
+		enabled: comparing,
+	})
+	const previous = previousResult.data?.data
+	const format = panelFormat(panel.display)
+	const thresholds = panel.display?.thresholds
+	const current = statValue(
+		response,
+		reduce,
+		undercountsWhileFilling(panel.query) ? rangeEndSeconds : undefined
 	)
-}
+	const previousValue =
+		previous && comparing ? statValue(previous, reduce) : null
+	const change = formatChange(current, previousValue)
+	return (
+		<>
+			<div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+				<div className="m-auto flex min-h-0 w-full flex-col items-center gap-1 overflow-hidden">
+					<FitText
+						className={cn(
+							"leading-tight font-medium tracking-[-0.01em] num [--fit-size:clamp(1rem,min(30cqh,18cqw),2.25rem)]",
+							thresholdClass(current, thresholds)
+						)}
+					>
+						{formatMetricValue(current, format, locale)}
+					</FitText>
+					{change !== null && (
+						<span className="text-xs text-muted-foreground num">
+							{change} vs previous period
+						</span>
+					)}
+				</div>
+			</div>
+			<PanelFooter elapsedMs={elapsedMs} updatedAt={updatedAt} />
+		</>
+	)
+})

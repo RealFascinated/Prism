@@ -1,3 +1,4 @@
+import { memo } from "react"
 import {
 	ChevronDownIcon,
 	ChevronRightIcon,
@@ -19,22 +20,24 @@ type DashboardRowProps = {
 	row: RowPanel
 	collapsed: boolean
 	panelCount: number
-	onToggle: () => void
+	/** Handlers take the row id, so one stable set serves every row. */
+	onToggle: (rowId: string, collapsed: boolean) => void
 	editor?: {
-		onRename: (title: string) => void
-		onDelete: () => void
-		onDeleteWithPanels: () => void
+		onRename: (rowId: string, title: string) => void
+		onDelete: (rowId: string) => void
+		onDeleteWithPanels: (rowId: string) => void
 	}
 }
 
 /** The section header. Viewing: click to fold the panels below. Editing: a draggable bar with a fold button (saved with the dashboard), rename and delete. */
-export function DashboardRow({
+export const DashboardRow = memo(function RowHeader({
 	row,
 	collapsed,
 	panelCount,
 	onToggle,
 	editor,
 }: DashboardRowProps) {
+	const toggle = () => onToggle(row.id, collapsed)
 	const Chevron = collapsed ? ChevronRightIcon : ChevronDownIcon
 	const count = (
 		<span className="shrink-0 text-xs font-normal text-muted-foreground num">
@@ -51,7 +54,7 @@ export function DashboardRow({
 					className="panel-no-drag -ml-1 shrink-0 text-muted-foreground"
 					aria-expanded={!collapsed}
 					aria-label={`${collapsed ? "Expand" : "Collapse"} row ${row.title}`}
-					onClick={onToggle}
+					onClick={toggle}
 				>
 					<Chevron />
 				</Button>
@@ -60,7 +63,7 @@ export function DashboardRow({
 					current={row.title}
 					onRename={(title) => {
 						if (title !== "") {
-							editor.onRename(title)
+							editor.onRename(row.id, title)
 						}
 					}}
 				>
@@ -85,13 +88,13 @@ export function DashboardRow({
 						<EllipsisVerticalIcon />
 					</DropdownMenuTrigger>
 					<DropdownMenuContent align="end">
-						<DropdownMenuItem onClick={editor.onDelete}>
+						<DropdownMenuItem onClick={() => editor.onDelete(row.id)}>
 							<Trash2Icon />
 							Delete row
 						</DropdownMenuItem>
 						<DropdownMenuItem
 							variant="destructive"
-							onClick={editor.onDeleteWithPanels}
+							onClick={() => editor.onDeleteWithPanels(row.id)}
 						>
 							<Trash2Icon />
 							Delete row and panels
@@ -107,7 +110,7 @@ export function DashboardRow({
 			<button
 				type="button"
 				aria-expanded={!collapsed}
-				onClick={onToggle}
+				onClick={toggle}
 				className="group flex max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-md text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none max-md:min-h-10"
 			>
 				<Chevron className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
@@ -118,4 +121,4 @@ export function DashboardRow({
 			</button>
 		</div>
 	)
-}
+})

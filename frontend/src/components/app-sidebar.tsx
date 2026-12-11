@@ -19,7 +19,7 @@ import {
 	StarIcon,
 	Trash2Icon,
 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { memo, useEffect, useState } from "react"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DashboardFormDialog } from "@/components/dashboard-form-dialog"
 import {
@@ -57,6 +57,92 @@ import {
 import { dashboardsQuery } from "@/lib/queries/dashboards"
 import { useStarDashboard } from "@/lib/use-dashboard-actions"
 import { queryKeys } from "@/lib/queries/keys"
+
+type DashboardMenuItemProps = {
+	dashboard: DashboardSummary
+	active: boolean
+	orgSlug: string
+	projectSlug: string
+	canCreate: boolean
+	onRename: (dashboard: DashboardSummary) => void
+	onDelete: (dashboard: DashboardSummary) => void
+	onToggleStar: (input: { dashboardId: string; starred: boolean }) => void
+}
+
+const DashboardMenuItem = memo(function SidebarDashboardItem({
+	dashboard,
+	active,
+	orgSlug,
+	projectSlug,
+	canCreate,
+	onRename,
+	onDelete,
+	onToggleStar,
+}: DashboardMenuItemProps) {
+	return (
+		<SidebarMenuItem>
+			<SidebarMenuButton
+				isActive={active}
+				tooltip={dashboard.name}
+				render={
+					<Link
+						to="/$orgSlug/$projectSlug/dashboards/$dashboardId"
+						params={{
+							orgSlug,
+							projectSlug,
+							dashboardId: dashboard.id!,
+						}}
+					/>
+				}
+			>
+				{dashboard.starred ? (
+					<StarIcon className="fill-current" />
+				) : (
+					<LayoutDashboardIcon />
+				)}
+				<span>{dashboard.name}</span>
+			</SidebarMenuButton>
+			{canCreate && (
+				<DropdownMenu>
+					<DropdownMenuTrigger
+						render={
+							<SidebarMenuAction
+								showOnHover
+								aria-label={`Actions for ${dashboard.name}`}
+							/>
+						}
+					>
+						<MoreHorizontalIcon />
+					</DropdownMenuTrigger>
+					<DropdownMenuContent side="right" align="start">
+						<DropdownMenuItem onClick={() => onRename(dashboard)}>
+							<PencilIcon />
+							Rename
+						</DropdownMenuItem>
+						<DropdownMenuItem
+							onClick={() =>
+								onToggleStar({
+									dashboardId: dashboard.id!,
+									starred: !dashboard.starred,
+								})
+							}
+						>
+							<StarIcon />
+							{dashboard.starred ? "Unstar" : "Star"}
+						</DropdownMenuItem>
+						<DropdownMenuItem
+							variant="destructive"
+							onClick={() => onDelete(dashboard)}
+						>
+							<Trash2Icon />
+							Delete
+						</DropdownMenuItem>
+					</DropdownMenuContent>
+				</DropdownMenu>
+			)}
+		</SidebarMenuItem>
+	)
+})
 
 type DashboardsGroupProps = {
 	orgSlug: string
@@ -104,67 +190,17 @@ function DashboardsGroup({
 						</li>
 					)}
 					{sorted.map((dashboard) => (
-						<SidebarMenuItem key={dashboard.id}>
-							<SidebarMenuButton
-								isActive={dashboard.id === dashboardId}
-								tooltip={dashboard.name}
-								render={
-									<Link
-										to="/$orgSlug/$projectSlug/dashboards/$dashboardId"
-										params={{
-											orgSlug,
-											projectSlug,
-											dashboardId: dashboard.id!,
-										}}
-									/>
-								}
-							>
-								{dashboard.starred ? (
-									<StarIcon className="fill-current" />
-								) : (
-									<LayoutDashboardIcon />
-								)}
-								<span>{dashboard.name}</span>
-							</SidebarMenuButton>
-							{canCreate && (
-								<DropdownMenu>
-									<DropdownMenuTrigger
-										render={
-											<SidebarMenuAction
-												showOnHover
-												aria-label={`Actions for ${dashboard.name}`}
-											/>
-										}
-									>
-										<MoreHorizontalIcon />
-									</DropdownMenuTrigger>
-									<DropdownMenuContent side="right" align="start">
-										<DropdownMenuItem onClick={() => setRenaming(dashboard)}>
-											<PencilIcon />
-											Rename
-										</DropdownMenuItem>
-										<DropdownMenuItem
-											onClick={() =>
-												star.mutate({
-													dashboardId: dashboard.id!,
-													starred: !dashboard.starred,
-												})
-											}
-										>
-											<StarIcon />
-											{dashboard.starred ? "Unstar" : "Star"}
-										</DropdownMenuItem>
-										<DropdownMenuItem
-											variant="destructive"
-											onClick={() => setDeleting(dashboard)}
-										>
-											<Trash2Icon />
-											Delete
-										</DropdownMenuItem>
-									</DropdownMenuContent>
-								</DropdownMenu>
-							)}
-						</SidebarMenuItem>
+						<DashboardMenuItem
+							key={dashboard.id}
+							dashboard={dashboard}
+							active={dashboard.id === dashboardId}
+							orgSlug={orgSlug}
+							projectSlug={projectSlug}
+							canCreate={canCreate}
+							onRename={setRenaming}
+							onDelete={setDeleting}
+							onToggleStar={star.mutate}
+						/>
 					))}
 				</SidebarMenu>
 			</SidebarGroupContent>

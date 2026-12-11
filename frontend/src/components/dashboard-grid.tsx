@@ -1,26 +1,47 @@
-import ReactGridLayout, {
-	type Layout,
-	useContainerWidth,
-	verticalCompactor,
-} from "react-grid-layout"
-import "react-grid-layout/css/styles.css"
-import { type CSSProperties, type ReactNode, useMemo } from "react"
 import {
-	type DashboardPanel,
-	gridColumns,
-	gridGap as gap,
-	gridRowHeight as rowHeight,
-	isRow,
-	minSizeOf,
-} from "@/lib/dashboards"
-import { type RowGuideSpan, rowGuideSpans } from "@/lib/dashboard-rows"
+	type CSSProperties,
+	type ReactNode,
+	memo,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react"
+import type EditGridModule from "@/components/dashboard-edit-grid"
+import type { DashboardPanel } from "@/lib/dashboards"
 import type { GridPlacement } from "@/lib/dashboard-draft"
-import { reflowLayout, stackedColumns } from "@/lib/dashboard-responsive"
+import { gridAreas, guideLineClass } from "@/lib/dashboard-grid-areas"
 
-const guideIndent = 20
-const wideBreakpoint = 1000
-const mediumBreakpoint = 600
-const mediumColumns = gridColumns / 2
+type EditGridComponent = typeof EditGridModule
+
+let loadedEditGrid: EditGridComponent | undefined
+let loadingEditGrid: Promise<EditGridComponent> | undefined
+
+function loadEditGrid(): Promise<EditGridComponent> {
+	loadingEditGrid ??= import("@/components/dashboard-edit-grid").then(
+		(module) => {
+			loadedEditGrid = module.default
+			return module.default
+		}
+	)
+	return loadingEditGrid
+}
+
+/** Starts downloading the drag and resize grid so entering edit mode does not wait for it. */
+export function preloadEditGrid() {
+	void loadEditGrid()
+}
+
+/** The edit grid once it is downloaded, loading it when editing starts; the plain grid stays on screen until then. */
+function useEditGrid(editing: boolean): EditGridComponent | undefined {
+	const [EditGrid, setEditGrid] = useState(() => loadedEditGrid)
+	useEffect(() => {
+		if (editing && !EditGrid) {
+			void loadEditGrid().then((component) => setEditGrid(() => component))
+		}
+	}, [editing, EditGrid])
+	return editing ? EditGrid : undefined
+}
 
 type DashboardGridProps = {
 	panels: DashboardPanel[]
@@ -29,51 +50,65 @@ type DashboardGridProps = {
 	layoutLocked?: boolean
 	onLayoutChange: (placements: GridPlacement[]) => void
 	onRowMove: (rowId: string, y: number) => void
+	/** Keep it stable between renders: the grid re-renders its panels only when it or the panels change. */
 	children: (panel: DashboardPanel) => ReactNode
-}
-
-/** Display-only layout for a narrower grid; never written back to the dashboard. */
-function narrowLayout(panels: DashboardPanel[], columns: number): Layout {
-	const placements = reflowLayout(panels, columns)
-	return panels.map((panel) => ({
-		i: panel.id,
-		...placements[panel.id],
-		minW: placements[panel.id].w,
-		minH: minSizeOf(panel).h,
-	}))
-}
-
-function wideLayout(panels: DashboardPanel[]): Layout {
-	return panels.map((panel) => {
-		const min = minSizeOf(panel)
-		return {
-			i: panel.id,
-			...panel.grid,
-			minW: min.w,
-			minH: min.h,
-			isResizable: !isRow(panel),
-		}
-	})
-}
-
-function compactedLayout(layout: Layout, columns: number) {
-	return Object.fromEntries(
-		verticalCompactor
-			.compact(layout, columns)
-			.map((item) => [item.i, item] as const)
-	)
 }
 
 function placementArea(item: { x: number; y: number; w: number; h: number }) {
 	return `${item.y + 1} / ${item.x + 1} / span ${item.h} / span ${item.w}`
 }
 
-/** A plain 1px line under the header's chevron; the panels are indented to its right by the grid's side padding (1.25rem, also `.dashboard-grid` in styles.css). */
-const guideLineClass = "absolute inset-y-0 w-px bg-border"
-
-function guideArea(span: RowGuideSpan) {
+function guideArea(span: { startY: number; endY: number }) {
 	return `${span.startY + 1} / 1 / ${span.endY + 1} / -1`
 }
+
+type PlainGridProps = {
+	panels: DashboardPanel[]
+	children: (panel: DashboardPanel) => ReactNode
+}
+
+const PlainGrid = memo(function PlainGridView({
+	panels,
+	children,
+}: PlainGridProps) {
+	const areas = useMemo(() => gridAreas(panels), [panels])
+	return (
+		<div className="dashboard-grid-frame">
+			<div className="dashboard-grid">
+				{areas.guides.wide.map((span, index) => (
+					<div
+						key={span.rowId}
+						aria-hidden
+						className="dashboard-grid-guide pointer-events-none relative"
+						style={
+							{
+								"--area-wide": guideArea(span),
+								"--area-medium": guideArea(areas.guides.medium[index]),
+								"--area-stacked": guideArea(areas.guides.stacked[index]),
+							} as CSSProperties
+						}
+					>
+						<span className={`${guideLineClass} -left-3`} />
+					</div>
+				))}
+				{panels.map((panel) => (
+					<div
+						key={panel.id}
+						style={
+							{
+								"--area-wide": placementArea(areas.wide[panel.id]),
+								"--area-medium": placementArea(areas.medium[panel.id]),
+								"--area-stacked": placementArea(areas.stacked[panel.id]),
+							} as CSSProperties
+						}
+					>
+						{children(panel)}
+					</div>
+				))}
+			</div>
+		</div>
+	)
+})
 
 /**
  * The dashboard grid. Placements are saved on a 24-column grid; below 1000px of
@@ -82,10 +117,10 @@ function guideArea(span: RowGuideSpan) {
  *
  * Viewing uses a plain CSS grid whose breakpoints are container queries, so the
  * server renders every panel at its final position and size with no width
- * measurement. Editing switches to react-grid-layout once the width is measured;
- * both place panels from the same compacted layouts.
+ * measurement and nothing observes the container. Editing swaps in react-grid-layout,
+ * loaded on demand; both place panels from the same compacted layouts.
  */
-export function DashboardGrid({
+export const DashboardGrid = memo(function GridFrame({
 	panels,
 	editing,
 	layoutLocked = false,
@@ -93,154 +128,23 @@ export function DashboardGrid({
 	onRowMove,
 	children,
 }: DashboardGridProps) {
-	const { width, containerRef, mounted } = useContainerWidth()
-
-	const wide = width >= wideBreakpoint
-	const columns = wide
-		? gridColumns
-		: width >= mediumBreakpoint
-			? mediumColumns
-			: stackedColumns
-	const layout: Layout = useMemo(
-		() => (wide ? wideLayout(panels) : narrowLayout(panels, columns)),
-		[panels, wide, columns]
-	)
-	const areas = useMemo(
-		() => ({
-			wide: compactedLayout(
-				panels.map((panel) => ({ i: panel.id, ...panel.grid })),
-				gridColumns
-			),
-			medium: reflowLayout(panels, mediumColumns),
-			stacked: reflowLayout(panels, stackedColumns),
-		}),
-		[panels]
-	)
-
-	/** Placements reach the draft once, when a drag or resize ends, never per pointer move. */
-	const commitPlacements = (next: Layout) => {
-		if (wide && !layoutLocked) {
-			onLayoutChange(next.map(({ i, x, y, w, h }) => ({ id: i, x, y, w, h })))
-		}
-	}
-
-	const guides = useMemo(
-		() => ({
-			wide: rowGuideSpans(panels, (id) => areas.wide[id]),
-			medium: rowGuideSpans(panels, (id) => areas.medium[id]),
-			stacked: rowGuideSpans(panels, (id) => areas.stacked[id]),
-		}),
-		[panels, areas]
-	)
-
+	const containerRef = useRef<HTMLDivElement>(null)
+	const EditGrid = useEditGrid(editing)
 	return (
 		<div ref={containerRef} className="flex flex-col gap-4">
-			{mounted && editing && wide && layoutLocked && (
-				<p className="text-sm text-muted-foreground">
-					Expand every row to move or resize panels.
-				</p>
-			)}
-			{mounted && editing && !wide && (
-				<p className="text-sm text-muted-foreground">
-					Widen the window to edit the layout.
-				</p>
-			)}
-			{!(mounted && editing) && (
-				<div className="dashboard-grid-frame">
-					<div className="dashboard-grid">
-						{guides.wide.map((span, index) => (
-							<div
-								key={span.rowId}
-								aria-hidden
-								className="dashboard-grid-guide pointer-events-none relative"
-								style={
-									{
-										"--area-wide": guideArea(span),
-										"--area-medium": guideArea(guides.medium[index]),
-										"--area-stacked": guideArea(guides.stacked[index]),
-									} as CSSProperties
-								}
-							>
-								<span className={`${guideLineClass} -left-3`} />
-							</div>
-						))}
-						{panels.map((panel) => (
-							<div
-								key={panel.id}
-								style={
-									{
-										"--area-wide": placementArea(areas.wide[panel.id]),
-										"--area-medium": placementArea(areas.medium[panel.id]),
-										"--area-stacked": placementArea(areas.stacked[panel.id]),
-									} as CSSProperties
-								}
-							>
-								{children(panel)}
-							</div>
-						))}
-					</div>
-				</div>
-			)}
-			{mounted && editing && (
-				<div className="relative px-5">
-					{(wide
-						? guides.wide
-						: columns === stackedColumns
-							? guides.stacked
-							: guides.medium
-					).map((span) => (
-						<span
-							key={span.rowId}
-							aria-hidden
-							className={`${guideLineClass} pointer-events-none inset-y-auto left-2`}
-							style={{
-								top: span.startY * (rowHeight + gap),
-								height: (span.endY - span.startY) * (rowHeight + gap) - gap,
-							}}
-						/>
-					))}
-					<ReactGridLayout
-						width={width - 2 * guideIndent}
-						layout={layout}
-						gridConfig={{
-							cols: columns,
-							rowHeight,
-							margin: [gap, gap],
-							containerPadding: [0, 0],
-						}}
-						dragConfig={{
-							enabled: wide && !layoutLocked,
-							handle: ".panel-drag-handle",
-							cancel: ".panel-no-drag",
-						}}
-						resizeConfig={{
-							enabled: wide && !layoutLocked,
-							handles: ["se", "e", "s"],
-						}}
-						compactor={verticalCompactor}
-						onDragStop={(next, oldItem, newItem) => {
-							const moved = panels.find((panel) => panel.id === newItem?.i)
-							if (
-								newItem &&
-								moved &&
-								isRow(moved) &&
-								newItem.y !== oldItem?.y
-							) {
-								onRowMove(moved.id, newItem.y)
-							} else {
-								commitPlacements(next)
-							}
-						}}
-						onResizeStop={commitPlacements}
-					>
-						{panels.map((panel) => (
-							<div key={panel.id} className="min-w-0">
-								{children(panel)}
-							</div>
-						))}
-					</ReactGridLayout>
-				</div>
+			{EditGrid ? (
+				<EditGrid
+					containerRef={containerRef}
+					panels={panels}
+					layoutLocked={layoutLocked}
+					onLayoutChange={onLayoutChange}
+					onRowMove={onRowMove}
+				>
+					{children}
+				</EditGrid>
+			) : (
+				<PlainGrid panels={panels}>{children}</PlainGrid>
 			)}
 		</div>
 	)
-}
+})

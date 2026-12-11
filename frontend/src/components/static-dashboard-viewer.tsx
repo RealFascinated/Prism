@@ -1,5 +1,5 @@
 import { useIsFetching, useQueryClient } from "@tanstack/react-query"
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { DashboardGrid } from "@/components/dashboard-grid"
 import { DashboardPanel } from "@/components/dashboard-panel"
 import { DashboardRow } from "@/components/dashboard-row"
@@ -10,6 +10,7 @@ import { TimeRangePicker } from "@/components/time-range-picker"
 import { VariableCombobox } from "@/components/variable-combobox"
 import {
 	type DashboardDefinition,
+	type DashboardPanel as DashboardPanelDefinition,
 	isRow,
 	refreshIntervalMs,
 	refreshOptions,
@@ -22,6 +23,8 @@ import {
 	groupIntoSections,
 } from "@/lib/dashboard-rows"
 import { queryKeys } from "@/lib/queries/keys"
+
+const ignoreLayout = () => {}
 
 type StaticDashboardViewerProps = {
 	projectId: string
@@ -77,14 +80,50 @@ export function StaticDashboardViewer({
 		() => displayPanels(panels, collapsedRows),
 		[panels, collapsedRows]
 	)
-	const toggleRow = (id: string) =>
-		setToggledRows((previous) => {
-			const next = new Set(previous)
-			if (!next.delete(id)) {
-				next.add(id)
-			}
-			return next
-		})
+	const toggleRow = useCallback(
+		(id: string) =>
+			setToggledRows((previous) => {
+				const next = new Set(previous)
+				if (!next.delete(id)) {
+					next.add(id)
+				}
+				return next
+			}),
+		[]
+	)
+	const refreshMs = refreshIntervalMs(refresh)
+	const renderPanel = useCallback(
+		(panel: DashboardPanelDefinition) =>
+			isRow(panel) ? (
+				<DashboardRow
+					row={panel}
+					collapsed={collapsedRows.has(panel.id)}
+					panelCount={memberCounts.get(panel.id) ?? 0}
+					onToggle={toggleRow}
+				/>
+			) : (
+				<DashboardPanel
+					projectId={projectId}
+					dashboardId={scopeKey}
+					panel={panel}
+					timeRange={timeRange}
+					variableValues={variableValues}
+					refetchIntervalMs={refreshMs}
+					sharedCrosshair={definition.shared_crosshair}
+				/>
+			),
+		[
+			collapsedRows,
+			memberCounts,
+			toggleRow,
+			projectId,
+			scopeKey,
+			timeRange,
+			variableValues,
+			refreshMs,
+			definition.shared_crosshair,
+		]
+	)
 
 	return (
 		<div className="flex flex-col gap-4">
@@ -126,29 +165,10 @@ export function StaticDashboardViewer({
 					panels={gridPanels}
 					editing={false}
 					layoutLocked={false}
-					onLayoutChange={() => {}}
-					onRowMove={() => {}}
+					onLayoutChange={ignoreLayout}
+					onRowMove={ignoreLayout}
 				>
-					{(panel) =>
-						isRow(panel) ? (
-							<DashboardRow
-								row={panel}
-								collapsed={collapsedRows.has(panel.id)}
-								panelCount={memberCounts.get(panel.id) ?? 0}
-								onToggle={() => toggleRow(panel.id)}
-							/>
-						) : (
-							<DashboardPanel
-								projectId={projectId}
-								dashboardId={scopeKey}
-								panel={panel}
-								timeRange={timeRange}
-								variableValues={variableValues}
-								refetchIntervalMs={refreshIntervalMs(refresh)}
-								sharedCrosshair={definition.shared_crosshair}
-							/>
-						)
-					}
+					{renderPanel}
 				</DashboardGrid>
 			)}
 		</div>

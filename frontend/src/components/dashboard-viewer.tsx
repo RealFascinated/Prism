@@ -14,11 +14,11 @@ import {
 	LogOutIcon,
 	SettingsIcon,
 } from "lucide-react"
-import { useMemo, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { AddPanelDialog } from "@/components/add-panel-dialog"
 import { ConfirmDialog } from "@/components/confirm-dialog"
-import { DashboardGrid } from "@/components/dashboard-grid"
+import { DashboardGrid, preloadEditGrid } from "@/components/dashboard-grid"
 import { DashboardPanel } from "@/components/dashboard-panel"
 import { DashboardRow } from "@/components/dashboard-row"
 import { DashboardSettingsSheet } from "@/components/dashboard-settings-sheet"
@@ -154,7 +154,6 @@ function Controls({
 	})
 	const queryClient = useQueryClient()
 	const panelsKey = queryKeys.dashboardPanels(projectId, dashboardId)
-	const loadingPanels = useIsFetching({ queryKey: panelsKey })
 	const [editingRequested, setEditingRequested] = useState(false)
 	const editing = editable && editingRequested
 
@@ -222,14 +221,17 @@ function Controls({
 		[panels, collapsedRows]
 	)
 	const layoutLocked = editing && gridPanels.length !== panels.length
-	const toggleRow = (id: string) =>
-		setToggledRows((previous) => {
-			const next = new Set(previous)
-			if (!next.delete(id)) {
-				next.add(id)
-			}
-			return next
-		})
+	const toggleRow = useCallback(
+		(id: string) =>
+			setToggledRows((previous) => {
+				const next = new Set(previous)
+				if (!next.delete(id)) {
+					next.add(id)
+				}
+				return next
+			}),
+		[]
+	)
 
 	const saveError =
 		editing && saveFailure?.panels === draft.panels ? saveFailure : null
@@ -370,6 +372,65 @@ function Controls({
 		[editing, duplicatePanel, renameColumn]
 	)
 
+	const { setRowCollapsed, renameRow, removeRow } = draft
+	const rowEditor = useMemo(
+		() =>
+			editing
+				? {
+						onRename: renameRow,
+						onDelete: (id: string) => removeRow(id, false),
+						onDeleteWithPanels: setDeleteRowId,
+					}
+				: undefined,
+		[editing, renameRow, removeRow]
+	)
+	const toggleRowHeader = useCallback(
+		(id: string, collapsed: boolean) =>
+			editing ? setRowCollapsed(id, !collapsed) : toggleRow(id),
+		[editing, setRowCollapsed, toggleRow]
+	)
+	const refreshMs = refreshIntervalMs(refresh)
+	const sharedCrosshair = current.sharedCrosshair
+	const invalidPanelId = saveError?.panelId
+	const renderPanel = useCallback(
+		(panel: PanelDefinition) =>
+			isRow(panel) ? (
+				<DashboardRow
+					row={panel}
+					collapsed={collapsedRows.has(panel.id)}
+					panelCount={memberCounts.get(panel.id) ?? 0}
+					onToggle={toggleRowHeader}
+					editor={rowEditor}
+				/>
+			) : (
+				<DashboardPanel
+					projectId={projectId}
+					dashboardId={dashboardId}
+					panel={panel}
+					timeRange={timeRange}
+					variableValues={variableValues}
+					refetchIntervalMs={refreshMs}
+					sharedCrosshair={sharedCrosshair}
+					editor={panelEditor}
+					invalid={invalidPanelId === panel.id}
+				/>
+			),
+		[
+			collapsedRows,
+			memberCounts,
+			toggleRowHeader,
+			rowEditor,
+			projectId,
+			dashboardId,
+			timeRange,
+			variableValues,
+			refreshMs,
+			sharedCrosshair,
+			panelEditor,
+			invalidPanelId,
+		]
+	)
+
 	const deleting = draft.panels.find((panel) => panel.id === deleteId)
 	const deletingRow = draft.panels.find(
 		(panel) => panel.id === deleteRowId && isRow(panel)
@@ -398,13 +459,10 @@ function Controls({
 					range={timeRange}
 					onChange={(next) => (editing ? draft.setTime(next) : setSearch(next))}
 				/>
-				<RefreshControl
+				<PanelsRefreshControl
+					panelsKey={panelsKey}
 					interval={refresh}
 					choices={refreshChoices}
-					loading={loadingPanels > 0}
-					onRefresh={() =>
-						void queryClient.invalidateQueries({ queryKey: panelsKey })
-					}
 					onIntervalChange={(next) =>
 						editing ? draft.setRefresh(next) : setSearch({ refresh: next })
 					}
@@ -479,6 +537,8 @@ function Controls({
 							<Button
 								variant="outline"
 								className="max-md:hidden"
+								onPointerEnter={preloadEditGrid}
+								onFocus={preloadEditGrid}
 								onClick={enterEditing}
 							>
 								<PencilIcon />
@@ -511,41 +571,7 @@ function Controls({
 					onLayoutChange={draft.movePanels}
 					onRowMove={draft.moveRow}
 				>
-					{(panel) =>
-						isRow(panel) ? (
-							<DashboardRow
-								row={panel}
-								collapsed={collapsedRows.has(panel.id)}
-								panelCount={memberCounts.get(panel.id) ?? 0}
-								onToggle={() =>
-									editing
-										? draft.setRowCollapsed(panel.id, !panel.collapsed)
-										: toggleRow(panel.id)
-								}
-								editor={
-									editing
-										? {
-												onRename: (title) => draft.renameRow(panel.id, title),
-												onDelete: () => draft.removeRow(panel.id, false),
-												onDeleteWithPanels: () => setDeleteRowId(panel.id),
-											}
-										: undefined
-								}
-							/>
-						) : (
-							<DashboardPanel
-								projectId={projectId}
-								dashboardId={dashboardId}
-								panel={panel}
-								timeRange={timeRange}
-								variableValues={variableValues}
-								refetchIntervalMs={refreshIntervalMs(refresh)}
-								sharedCrosshair={current.sharedCrosshair}
-								editor={panelEditor}
-								invalid={saveError?.panelId === panel.id}
-							/>
-						)
-					}
+					{renderPanel}
 				</DashboardGrid>
 			)}
 			<PanelEditorSheet
@@ -668,5 +694,34 @@ function Controls({
 				</DialogContent>
 			</Dialog>
 		</>
+	)
+}
+
+type PanelsRefreshControlProps = {
+	panelsKey: readonly unknown[]
+	interval: string
+	choices: string[]
+	onIntervalChange: (interval: string) => void
+}
+
+/** Owns the fetching count, so the dashboard does not re-render each time a panel starts or finishes loading. */
+function PanelsRefreshControl({
+	panelsKey,
+	interval,
+	choices,
+	onIntervalChange,
+}: PanelsRefreshControlProps) {
+	const queryClient = useQueryClient()
+	const loadingPanels = useIsFetching({ queryKey: panelsKey })
+	return (
+		<RefreshControl
+			interval={interval}
+			choices={choices}
+			loading={loadingPanels > 0}
+			onRefresh={() =>
+				void queryClient.invalidateQueries({ queryKey: panelsKey })
+			}
+			onIntervalChange={onIntervalChange}
+		/>
 	)
 }

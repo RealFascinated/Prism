@@ -3,7 +3,12 @@ import { api } from "../api"
 import { requireData } from "../api-request"
 import { type DataPanel, substituteVariables } from "../dashboards"
 import { singleValueKey } from "../table-data"
-import { resolveTimeRange, type TimeRange } from "../time-range"
+import {
+	panelPriority,
+	panelScheduler,
+	staggeredInterval,
+} from "../panel-scheduler"
+import { isRelative, resolveTimeRange, type TimeRange } from "../time-range"
 import { queryKeys } from "./keys"
 import type { components } from "@/api/schema"
 
@@ -61,6 +66,11 @@ function summedStat(panel: DataPanel): boolean {
 	return panel.type === "stat" && panel.display?.reduce === "sum"
 }
 
+/** Lets the browser run a panel's query behind the others, visible panels first; leave it out to run at once (server loaders). */
+export type PanelQueueing = {
+	isVisible: () => boolean | undefined
+}
+
 export type PanelQueryInput = {
 	projectId: string
 	dashboardId: string
@@ -70,6 +80,7 @@ export type PanelQueryInput = {
 	/** The same range shifted back by its own length, for the stat change figure. */
 	previous: boolean
 	refetchIntervalMs: number | false
+	queueing?: PanelQueueing
 }
 
 /**
@@ -85,12 +96,44 @@ export function panelQuery({
 	timeRange,
 	previous,
 	refetchIntervalMs,
+	queueing,
 }: PanelQueryInput) {
 	const substituted = substituteVariables(panel.query, variableValues)
 	const query =
 		panel.type === "table" || summedStat(panel)
 			? tableQueryOf(substituted)
 			: substituted
+	const movesWithTime = isRelative(timeRange.from) || isRelative(timeRange.to)
+	const fixedPreviousPeriod = previous && !movesWithTime
+	const fetchPanel = async (
+		signal: AbortSignal | undefined
+	): Promise<PanelResult> => {
+		const resolved = resolveTimeRange(timeRange, new Date())
+		if (!resolved) {
+			throw new Error("Invalid time range")
+		}
+		const fromMs = wholeSecondsMs(resolved.from.getTime())
+		const toMs = wholeSecondsMs(resolved.to.getTime())
+		const shift = previous ? toMs - fromMs : 0
+		const startedAt = performance.now()
+		const data = requireData(
+			await api.POST("/api/v1/projects/{projectId}/query", {
+				params: { path: { projectId } },
+				body: {
+					...query,
+					from: new Date(fromMs - shift).toISOString(),
+					to: new Date(toMs - shift).toISOString(),
+				},
+				signal,
+			})
+		)
+		return {
+			data,
+			durationMs: performance.now() - startedAt,
+			rangeStartSeconds: (fromMs - shift) / 1000,
+			rangeEndSeconds: (toMs - shift) / 1000,
+		}
+	}
 	return queryOptions({
 		queryKey: queryKeys.panel(
 			projectId,
@@ -102,32 +145,25 @@ export function panelQuery({
 			timeRange.to
 		),
 		placeholderData: keepPreviousData,
-		refetchInterval: refetchIntervalMs,
-		queryFn: async (): Promise<PanelResult> => {
-			const resolved = resolveTimeRange(timeRange, new Date())
-			if (!resolved) {
-				throw new Error("Invalid time range")
-			}
-			const fromMs = wholeSecondsMs(resolved.from.getTime())
-			const toMs = wholeSecondsMs(resolved.to.getTime())
-			const shift = previous ? toMs - fromMs : 0
-			const startedAt = performance.now()
-			const data = requireData(
-				await api.POST("/api/v1/projects/{projectId}/query", {
-					params: { path: { projectId } },
-					body: {
-						...query,
-						from: new Date(fromMs - shift).toISOString(),
-						to: new Date(toMs - shift).toISOString(),
-					},
-				})
-			)
-			return {
-				data,
-				durationMs: performance.now() - startedAt,
-				rangeStartSeconds: (fromMs - shift) / 1000,
-				rangeEndSeconds: (toMs - shift) / 1000,
-			}
-		},
+		refetchInterval:
+			refetchIntervalMs === false || fixedPreviousPeriod
+				? false
+				: staggeredInterval(refetchIntervalMs, panel.id),
+		refetchIntervalInBackground: false,
+		refetchOnWindowFocus: queueing
+			? () => queueing.isVisible() !== false
+			: true,
+		queryFn: ({ signal }): Promise<PanelResult> =>
+			queueing
+				? panelScheduler.run(
+						{
+							signal,
+							priority: () =>
+								panelPriority(panel.grid, queueing.isVisible()) +
+								(previous ? 50 : 0),
+						},
+						fetchPanel
+					)
+				: fetchPanel(signal),
 	})
 }
