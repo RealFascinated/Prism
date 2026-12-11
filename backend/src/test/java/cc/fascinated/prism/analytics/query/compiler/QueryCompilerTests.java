@@ -103,19 +103,24 @@ class QueryCompilerTests {
 			null, "1m", null);
 		CompiledQuery raw = compile(perMinute);
 		assertThat(raw.fromRollup()).isFalse();
-		assertThat(raw.sql()).contains("(count() * 60 / 300) AS metric");
+		assertThat(raw.sql()).contains("(count() * 60 / " + elapsedInBucket(300) + ") AS metric");
 		QueryRequest perSecondHourly = new QueryRequest("purchase", null, "rate", null, null, null, "1h", FROM, TO, null, null, null,
 			null, null, null, "1s", null);
 		CompiledQuery rollup = compile(perSecondHourly);
 		assertThat(rollup.fromRollup()).isTrue();
-		assertThat(rollup.sql()).isEqualTo(rollupSql("(sum(event_count) * 1 / 3600)"));
+		assertThat(rollup.sql()).isEqualTo(rollupSql("(sum(event_count) * 1 / " + elapsedInBucket(3600) + ")"));
+	}
+
+	private static String elapsedInBucket(long stepSeconds) {
+		return "least(" + stepSeconds + ", greatest(1, toInt64(toUnixTimestamp(now())) - toInt64(bucket)))";
 	}
 
 	@Test
 	void rateMetricsDivideByTheExactRange() {
 		QueryRequest table = new QueryRequest("purchase", null, null, null, null, null, null, FROM, TO, null,
 			List.of(new QueryMetric("rpm", "rate", null, "1m")), null, null, null, null, null, null);
-		assertThat(compile(table).sql()).contains("(count() * 60 / " + (TO_EPOCH - FROM_EPOCH) + ") AS m0");
+		assertThat(compile(table).sql()).contains("(count() * 60 / greatest(1, least(" + TO_EPOCH
+			+ ", toInt64(toUnixTimestamp(now()))) - " + FROM_EPOCH + ")) AS m0");
 	}
 
 	@Test

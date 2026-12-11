@@ -36,6 +36,7 @@ import { thresholdClass } from "@/lib/thresholds"
 import { type PanelQueueing, panelQuery } from "@/lib/queries/analytics"
 import { toPieData } from "@/lib/pie-data"
 import {
+	finishedBucketCount,
 	formatChange,
 	showsComparison,
 	statValue,
@@ -318,14 +319,17 @@ const PanelBody = memo(function PanelContent({
 		() => response.timestamps ?? [],
 		[response.timestamps]
 	)
-	const chartSeries = useMemo(
-		() =>
-			series.map((entry) => ({
-				name: seriesName(entry.group, display, panel.query.metric),
-				values: entry.values,
-			})),
-		[series, display, panel.query.metric]
-	)
+	const chartSeries = useMemo(() => {
+		const finished = undercountsWhileFilling(panel.query)
+			? finishedBucketCount(timestamps, rangeEndSeconds)
+			: timestamps.length
+		return series.map((entry) => ({
+			name: seriesName(entry.group, display, panel.query.metric),
+			values: entry.values.map((value, index) =>
+				index < finished ? value : null
+			),
+		}))
+	}, [series, display, panel.query, timestamps, rangeEndSeconds])
 	const chartFormat = useMemo(
 		() =>
 			display?.format || display?.decimals !== undefined

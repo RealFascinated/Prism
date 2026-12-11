@@ -227,7 +227,7 @@ public class MetricQueryCompiler {
 	 * @param table whether the query is a table query, where an empty result must read as no value for aggregations
 	 *              that have no neutral value
 	 */
-	private static String aggregate(Aggregation aggregation, RatePer per, long windowSeconds, MetricKind kind,
+	private static String aggregate(Aggregation aggregation, RatePer per, String windowSeconds, MetricKind kind,
 		Rollup rollup, boolean table) {
 		String reduced = switch (aggregation) {
 			case SUM -> rollup.sumValue();
@@ -276,7 +276,8 @@ public class MetricQueryCompiler {
 				+ "\nFROM (\n" + bucketRows(scope, rollup, bucket + " AS " + BUCKET_COLUMN) + "\n)\nGROUP BY "
 				+ String.join(", ", groupByColumns);
 		} else {
-			String reduced = aggregate(aggregation, per, window.interval().seconds(), kind, rollup, false);
+			String reduced = aggregate(aggregation, per, RatePer.bucketSeconds(BUCKET_COLUMN, window.interval().seconds()), kind,
+				rollup, false);
 			List<String> select = new ArrayList<>();
 			select.add(bucket + " AS " + BUCKET_COLUMN);
 			select.addAll(groupColumns);
@@ -318,7 +319,7 @@ public class MetricQueryCompiler {
 		MetricKind kind, Scope scope, Rollup rollup, QueryWindow window, Map<String, String> serverSettings) {
 		int limit = request.limit() == null ? queryProperties.maxGroups() : request.limit();
 		scope.parameters.put("limit", limit);
-		long windowSeconds = window.toEpoch() - window.fromEpoch();
+		String windowSeconds = RatePer.windowSeconds(window.fromEpoch(), window.toEpoch());
 		List<String> groupColumns = scope.groupColumns();
 		List<String> sampleSelect = new ArrayList<>(groupColumns);
 		List<String> percentileSelect = new ArrayList<>(groupColumns);

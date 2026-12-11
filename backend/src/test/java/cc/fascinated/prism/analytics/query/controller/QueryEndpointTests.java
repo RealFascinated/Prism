@@ -209,6 +209,22 @@ class QueryEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void rateOfTheBucketThatIsStillFillingDividesByTheTimeElapsedInIt() throws Exception {
+		Instant bucketStart = Instant.now().truncatedTo(ChronoUnit.HOURS);
+		ingest(projectId, event("filling", bucketStart, null, null, ""), event("filling", bucketStart, null, null, ""));
+		String body = "{\"event_name\":\"filling\",\"aggregation\":\"rate\",\"per\":\"1s\",\"interval\":\"1h\",\"from\":\""
+			+ bucketStart.minus(2, ChronoUnit.HOURS) + "\",\"to\":\"" + bucketStart.plus(1, ChronoUnit.HOURS) + "\"";
+		long elapsedBefore = Math.max(1, Instant.now().getEpochSecond() - bucketStart.getEpochSecond());
+		List<Double> fromRollup = onlySeries(run(body + "}"));
+		List<Double> fromRaw = onlySeries(run(body + FORCE_RAW + "}"));
+		long elapsedAfter = Instant.now().getEpochSecond() - bucketStart.getEpochSecond();
+		for (List<Double> rates : List.of(fromRollup, fromRaw)) {
+			assertThat(rates).hasSize(3);
+			assertThat(rates.get(2)).isBetween(2.0 / Math.min(elapsedAfter, 3600), 2.0 / elapsedBefore);
+		}
+	}
+
+	@Test
 	void rateOverTheWholeRangeDividesByTheExactRange() throws Exception {
 		JsonNode response = run("{\"event_name\":\"purchase\",\"metrics\":[{\"key\":\"per_minute\",\"aggregation\":\"rate\","
 			+ "\"per\":\"1m\"}],\"from\":\"" + H0.plusSeconds(1800) + "\",\"to\":\"" + H0.plusSeconds(4500) + "\"}");

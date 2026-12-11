@@ -34,9 +34,9 @@ export function statReduceProblem(
 }
 
 /**
- * Whether the bucket that is still filling holds an incomplete value for this query: only counts, sums, rates and unique
- * counts over raw events add up events that have not all arrived. Latest, min, max, averages, percentiles and any
- * `inner` query are valid in a partial bucket.
+ * Whether the bucket that is still filling holds an incomplete value for this query: only counts, sums and unique
+ * counts over raw events add up events that have not all arrived. Rates are already scaled to the time elapsed in the
+ * bucket, and latest, min, max, averages, percentiles and any `inner` query are valid in a partial bucket.
  */
 export function undercountsWhileFilling(query: {
 	aggregation?: string
@@ -48,29 +48,34 @@ export function undercountsWhileFilling(query: {
 	const aggregation = query.aggregation ?? ""
 	return (
 		additiveAggregations.includes(aggregation) ||
-		aggregation === "rate" ||
 		aggregation.startsWith("unique")
 	)
 }
 
 /**
- * Drops the bucket that is still filling (it ends after the requested range does) when an earlier bucket exists,
- * so a "last" value is never a partial bucket. A panel whose only buckets are unfinished keeps them.
+ * How many leading buckets are finished: all of them, or one fewer when the last bucket ends after the requested range
+ * does (it is still filling) and an earlier bucket exists. A panel whose only bucket is unfinished keeps it.
  */
+export function finishedBucketCount(
+	timestamps: number[],
+	rangeEndSeconds: number | undefined
+): number {
+	if (rangeEndSeconds === undefined || timestamps.length < 2) {
+		return timestamps.length
+	}
+	const step = timestamps[1] - timestamps[0]
+	return timestamps[timestamps.length - 1] + step <= rangeEndSeconds
+		? timestamps.length
+		: timestamps.length - 1
+}
+
+/** The series values without the bucket that is still filling, so a "last" value is never a partial bucket. */
 function finishedValues(
 	response: QueryResponse,
 	rangeEndSeconds: number | undefined
 ): (number | null)[][] {
-	const all = (response.series ?? []).map((entry) => entry.values)
-	const timestamps = response.timestamps ?? []
-	if (rangeEndSeconds === undefined || timestamps.length < 2) {
-		return all
-	}
-	const step = timestamps[1] - timestamps[0]
-	if (timestamps[timestamps.length - 1] + step <= rangeEndSeconds) {
-		return all
-	}
-	return all.map((values) => values.slice(0, -1))
+	const keep = finishedBucketCount(response.timestamps ?? [], rangeEndSeconds)
+	return (response.series ?? []).map((entry) => entry.values.slice(0, keep))
 }
 
 /**

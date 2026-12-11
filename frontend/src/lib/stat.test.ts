@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import {
+	finishedBucketCount,
 	formatChange,
 	showsComparison,
 	statReduceProblem,
@@ -79,6 +80,7 @@ describe("undercountsWhileFilling", () => {
 		expect(undercountsWhileFilling({ aggregation: "sum" })).toBe(true)
 		expect(undercountsWhileFilling({ aggregation: "unique_actors" })).toBe(true)
 		expect(undercountsWhileFilling({ aggregation: "latest" })).toBe(false)
+		expect(undercountsWhileFilling({ aggregation: "rate" })).toBe(false)
 		expect(undercountsWhileFilling({ aggregation: "p95" })).toBe(false)
 		expect(
 			undercountsWhileFilling({
@@ -184,9 +186,9 @@ describe("undercountsWhileFilling for metrics queries", () => {
 		aggregation,
 	})
 
-	test("sums and rates of deltas undercount a bucket that is still filling", () => {
+	test("sums of deltas undercount a bucket that is still filling, rates do not", () => {
 		expect(undercountsWhileFilling(metric("sum"))).toBe(true)
-		expect(undercountsWhileFilling(metric("rate"))).toBe(true)
+		expect(undercountsWhileFilling(metric("rate"))).toBe(false)
 	})
 
 	test("latest, averages, extremes and percentiles are valid in a partial bucket", () => {
@@ -228,5 +230,22 @@ describe("statValue with leading gaps", () => {
 
 	test("sum is unaffected", () => {
 		expect(statValue(leadingGaps, "sum")).toBe(2)
+	})
+})
+
+describe("finishedBucketCount", () => {
+	const hourly = [0, 3600, 7200]
+
+	test("drops the bucket that ends after the range", () => {
+		expect(finishedBucketCount(hourly, 7500)).toBe(2)
+	})
+
+	test("keeps every bucket when the range ends on a bucket boundary", () => {
+		expect(finishedBucketCount(hourly, 10800)).toBe(3)
+		expect(finishedBucketCount(hourly, undefined)).toBe(3)
+	})
+
+	test("keeps a lone unfinished bucket", () => {
+		expect(finishedBucketCount([0], 100)).toBe(1)
 	})
 })

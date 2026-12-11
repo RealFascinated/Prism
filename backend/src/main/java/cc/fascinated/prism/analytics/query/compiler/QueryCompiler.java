@@ -323,7 +323,7 @@ public class QueryCompiler {
 			needsCohortSize |= metric.aggregation() == Aggregation.SHARE_OF_COHORT;
 			String reduced = metric(metric.aggregation(), metric.property(), null);
 			if (metric.aggregation() == Aggregation.RATE) {
-				reduced = metric.per().scale(reduced, window.toEpoch() - window.fromEpoch());
+				reduced = metric.per().scale(reduced, RatePer.windowSeconds(window.fromEpoch(), window.toEpoch()));
 			}
 			select.add(reduced + " AS m" + index);
 		}
@@ -570,7 +570,7 @@ public class QueryCompiler {
 		if (inner == null) {
 			String reduced = fromRollup ? rollupMetric(aggregation) : metric(aggregation, valueProperty, null);
 			if (aggregation == Aggregation.RATE) {
-				reduced = ratePer.scale(reduced, window.interval().seconds());
+				reduced = ratePer.scale(reduced, RatePer.bucketSeconds(BUCKET_COLUMN, window.interval().seconds()));
 			}
 			select.add(reduced + " AS " + METRIC_COLUMN);
 		} else {
