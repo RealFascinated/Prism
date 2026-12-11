@@ -1217,7 +1217,6 @@
 			},
 			"display": {
 				"format": "percent_unit",
-				"decimals": 1,
 				"value_labels": {
 					"process_cpu_usage": "Prism"
 				}
