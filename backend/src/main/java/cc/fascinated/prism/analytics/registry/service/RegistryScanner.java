@@ -24,8 +24,11 @@ import org.springframework.stereotype.Component;
  *
  * <p>{@code received_at} is not in the sort key, so each query also bounds {@code toDate(timestamp)}: ingest never
  * accepts a timestamp older than {@code maxTimestampAge} before the receive time, so an event received after the
- * start moment cannot have an older day than that, and ClickHouse skips the earlier granules. Results are read in
- * pages ordered by key, so a project with more rows than one page is read completely.
+ * start moment cannot have an older day than that, and ClickHouse skips the earlier granules. Within that range the
+ * {@code received_at_minmax} skip index drops granules that were all received before the start moment, so a refresh
+ * reads little more than the new rows. Event names are not taken from the {@code events_hourly} rollup: it is keyed
+ * by event time, not receive time, so it cannot give the receive times the resume point is built from. Results are
+ * read in pages ordered by key, so a project with more rows than one page is read completely.
  */
 @Component
 public class RegistryScanner {

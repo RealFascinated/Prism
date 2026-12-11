@@ -43,4 +43,21 @@ class RegistryScannerTests extends IntegrationTestBase {
 		assertThat(properties).hasSize(10);
 		assertThat(properties).extracting(ScannedProperty::key).contains("k0", "k4", "shared");
 	}
+
+	@Test
+	void skipsEventsReceivedBeforeTheResumePoint() {
+		UUID projectId = UUID.randomUUID();
+		client.execute("INSERT INTO events (project_id, event_name, timestamp, received_at, retention_days, properties) VALUES ('"
+			+ projectId + "', 'old_event', now64(3), now64(3) - INTERVAL 2 HOUR, 30, '{\"old_key\":1}')").join();
+		client.execute("INSERT INTO events (project_id, event_name, timestamp, received_at, retention_days, properties) VALUES ('"
+			+ projectId + "', 'new_event', now64(3), now64(3), 30, '{\"new_key\":1}')").join();
+
+		List<ScannedEvent> events = new ArrayList<>();
+		scanner.scanEventNames(projectId, Instant.now().minusSeconds(3600), events::addAll);
+		List<ScannedProperty> properties = new ArrayList<>();
+		scanner.scanProperties(projectId, Instant.now().minusSeconds(3600), properties::addAll);
+
+		assertThat(events).extracting(ScannedEvent::eventName).containsExactly("new_event");
+		assertThat(properties).extracting(ScannedProperty::key).containsExactly("new_key");
+	}
 }

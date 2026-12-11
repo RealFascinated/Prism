@@ -90,7 +90,7 @@ class ClickHouseMigratorTests {
 		assertThat(count("SELECT count() FROM system.columns WHERE database = currentDatabase() AND table = 'events' "
 			+ "AND name = 'properties' AND type LIKE 'JSON%'")).isEqualTo(1);
 		assertThat(count("SELECT count() FROM system.data_skipping_indices WHERE database = currentDatabase() "
-			+ "AND table = 'events'")).isZero();
+			+ "AND table = 'events' AND name = 'received_at_minmax'")).isEqualTo(1);
 
 		String createStatement = client.queryAll("SHOW CREATE TABLE events").get(0).getString(1);
 		assertThat(createStatement)
