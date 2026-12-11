@@ -29,6 +29,13 @@ services:
       - "127.0.0.1:29000:9000"
     volumes:
       - clickhouse-data:/var/lib/clickhouse
+      - ./clickhouse/config.d/10-system-logs.xml:/etc/clickhouse-server/config.d/10-system-logs.xml:ro
+      - ./clickhouse/config.d/30-async-metrics.xml:/etc/clickhouse-server/config.d/30-async-metrics.xml:ro
+      - ./clickhouse/config.d/40-pools.xml:/etc/clickhouse-server/config.d/40-pools.xml:ro
+      - ./clickhouse/config.d/50-memory.xml:/etc/clickhouse-server/config.d/50-memory.xml:ro
+      - ./clickhouse/users.d/30-processors-profile.xml:/etc/clickhouse-server/users.d/30-processors-profile.xml:ro
+      - ./clickhouse/users.d/40-threads.xml:/etc/clickhouse-server/users.d/40-threads.xml:ro
+    mem_limit: 8g
     ulimits:
       nofile:
         soft: 262144
