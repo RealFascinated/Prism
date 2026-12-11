@@ -13,8 +13,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
- * Runs one async, waited, deduplicated {@code JSONEachRow} insert, the way every ingest table is written, so the
- * settings and the failure mapping exist once.
+ * Runs one deduplicated {@code JSONEachRow} insert, the way every ingest table is written, so the settings and the
+ * failure mapping exist once. Inserts go through ClickHouse's async buffer and are acknowledged before the flush;
+ * {@link #insertImmediately} is the synchronous exception.
  */
 @Component
 public class ClickHouseInserter {
@@ -23,6 +24,7 @@ public class ClickHouseInserter {
 	private static final long INSERT_TIMEOUT_SECONDS = 30;
 
 	private static final long ASYNC_INSERT_MAX_DATA_SIZE_BYTES = 10L * 1024 * 1024;
+	private static final long ASYNC_INSERT_MAX_QUERY_NUMBER = 10_000;
 
 	private final Client client;
 	private final ClickHouseMetrics metrics;
@@ -35,8 +37,10 @@ public class ClickHouseInserter {
 	}
 
 	/**
-	 * Inserts the rows and returns once ClickHouse has flushed the async insert. Replaying the same
-	 * {@code deduplicationToken} into the same table is dropped by ClickHouse, which makes retries idempotent.
+	 * Hands the rows to ClickHouse's async insert buffer and returns as soon as it has accepted them, before they are
+	 * written; ClickHouse flushes them up to the busy timeout later, so a crash can lose that much accepted data and a
+	 * failed flush is not reported to the caller. Replaying the same {@code deduplicationToken} into the same table is
+	 * dropped by ClickHouse, which makes retries idempotent.
 	 *
 	 * @param table              the table to insert into
 	 * @param body               {@code JSONEachRow} rows as UTF-8 bytes, never empty
@@ -45,7 +49,25 @@ public class ClickHouseInserter {
 	 *                      {@code server_busy} when every ingest connection is in use
 	 */
 	public void insert(String table, byte[] body, String deduplicationToken) {
-		InsertSettings settings = settings(deduplicationToken);
+		execute(table, body, settings(deduplicationToken));
+	}
+
+	/**
+	 * Inserts the rows synchronously, bypassing the async buffer, and returns once they are stored as a part. For small
+	 * rows that later inserts depend on, so they are stored before the rows that reference them are accepted.
+	 * Deduplicated like {@link #insert}.
+	 *
+	 * @param table              the table to insert into
+	 * @param body               {@code JSONEachRow} rows as UTF-8 bytes, never empty
+	 * @param deduplicationToken value of {@code insert_deduplication_token}
+	 * @throws ApiException 503 {@code ingest_unavailable} when ClickHouse cannot take the insert, 503
+	 *                      {@code server_busy} when every ingest connection is in use
+	 */
+	public void insertImmediately(String table, byte[] body, String deduplicationToken) {
+		execute(table, body, immediateSettings(deduplicationToken));
+	}
+
+	private void execute(String table, byte[] body, InsertSettings settings) {
 		Timer.Sample sample = metrics.start();
 		try {
 			client.insert(table, new ByteArrayInputStream(body), ClickHouseFormat.JSONEachRow, settings)
@@ -67,19 +89,29 @@ public class ClickHouseInserter {
 	}
 
 	/**
-	 * Builds the per-insert settings. The adaptive timeout is off so every insert is held for the full busy timeout
-	 * (ClickHouse otherwise shrinks it under low load, which flushes one part per request), and the flush happens at
-	 * the timeout or once the buffer reaches the size cap, whichever comes first.
+	 * Builds the per-insert settings. The insert is acknowledged without waiting for the flush. The adaptive timeout is
+	 * off so the buffer is held for the full busy timeout (ClickHouse otherwise shrinks it under low load, which flushes
+	 * one part per request), and the flush happens at the timeout or once the buffer reaches the size or query-count cap,
+	 * whichever comes first. The query-count cap is raised from ClickHouse's default (450), which would otherwise flush
+	 * long before the timeout at a few requests per second.
 	 */
 	InsertSettings settings(String deduplicationToken) {
 		return new InsertSettings()
 			.serverSetting("async_insert", "1")
-			.serverSetting("wait_for_async_insert", "1")
+			.serverSetting("wait_for_async_insert", "0")
 			.serverSetting("async_insert_use_adaptive_busy_timeout", "0")
 			.serverSetting("async_insert_busy_timeout_ms", asyncInsertBusyTimeoutMillis)
 			.serverSetting("async_insert_max_data_size", Long.toString(ASYNC_INSERT_MAX_DATA_SIZE_BYTES))
+			.serverSetting("async_insert_max_query_number", Long.toString(ASYNC_INSERT_MAX_QUERY_NUMBER))
 			// Without this, ClickHouse ignores insert_deduplication_token for async inserts.
 			.serverSetting("async_insert_deduplicate", "1")
+			.serverSetting("deduplicate_blocks_in_dependent_materialized_views", "1")
+			.serverSetting("insert_deduplication_token", deduplicationToken);
+	}
+
+	InsertSettings immediateSettings(String deduplicationToken) {
+		return new InsertSettings()
+			.serverSetting("async_insert", "0")
 			.serverSetting("deduplicate_blocks_in_dependent_materialized_views", "1")
 			.serverSetting("insert_deduplication_token", deduplicationToken);
 	}

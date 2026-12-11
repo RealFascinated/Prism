@@ -34,8 +34,8 @@ class ClickHousePoolTests {
 
 	@Test
 	void defaultsAreSizedForVirtualThreadIngest() {
-		ClickHouseProperties defaults = new ClickHouseProperties("u", "u", "p", "d", 1024, 16, Duration.ofSeconds(5),
-			Duration.ofSeconds(30), Duration.ofSeconds(1), Duration.ofSeconds(1), "");
+		ClickHouseProperties defaults = new ClickHouseProperties("u", "u", "p", "d", 256, 16, Duration.ofSeconds(5),
+			Duration.ofSeconds(30), Duration.ofSeconds(1), Duration.ofSeconds(60), "");
 		assertThat(defaults.ingestMaxConnections()).isGreaterThan(defaults.queryMaxConnections());
 	}
 

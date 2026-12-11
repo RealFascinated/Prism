@@ -15,8 +15,8 @@ import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Writes the accepted events of one client batch to {@code events} with a single async, waited, deduplicated
- * ClickHouse INSERT (batched {@code JSONEachRow}).
+ * Writes the accepted events of one client batch to {@code events} with a single async, deduplicated ClickHouse
+ * INSERT (batched {@code JSONEachRow}).
  */
 @Component
 public class EventWriter {
@@ -33,8 +33,9 @@ public class EventWriter {
 	}
 
 	/**
-	 * Inserts the events and returns once ClickHouse has flushed the async insert. Replaying the same
-	 * {@code deduplicationToken} is dropped by ClickHouse, which makes retries idempotent.
+	 * Hands the events to ClickHouse's async insert buffer and returns once it has accepted them, before they are
+	 * flushed (see {@link ClickHouseInserter#insert}). Replaying the same {@code deduplicationToken} is dropped by
+	 * ClickHouse, which makes retries idempotent.
 	 *
 	 * @param projectId          the tenant
 	 * @param retentionDays      the project's retention, written to every row

@@ -7,12 +7,12 @@ import java.util.List;
 /**
  * The outcome of one ingest batch.
  *
- * @param accepted           events stored
- * @param rejected           events that were not stored
- * @param acceptedMetrics    metric points stored, including the overflowed ones
- * @param overflowedMetrics  stored points whose label set was over the series limit and was merged into the
+ * @param accepted           events accepted
+ * @param rejected           events that were not accepted
+ * @param acceptedMetrics    metric points accepted, including the overflowed ones
+ * @param overflowedMetrics  accepted points whose label set was over the series limit and was merged into the
  *                           {@code __overflow__=true} series of its metric
- * @param rejectedMetrics    metric points that were not stored
+ * @param rejectedMetrics    metric points that were not accepted
  */
 public record IngestResponse(
 	@JsonProperty("accepted") int accepted,
