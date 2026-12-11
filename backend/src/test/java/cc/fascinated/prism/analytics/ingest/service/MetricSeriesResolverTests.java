@@ -8,13 +8,16 @@ import static org.mockito.Mockito.when;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.model.MetricSeries;
 import cc.fascinated.prism.analytics.ingest.model.ResolvedMetrics;
+import cc.fascinated.prism.analytics.ingest.validation.MetricFingerprints;
 import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -98,10 +101,52 @@ class MetricSeriesResolverTests {
 		assertThat(table.countQueries()).isEqualTo(2);
 	}
 
+	@Test
+	void churnedOutSeriesDoNotCountTowardTheLimits() {
+		resolveAndStore(counter(0, "m", "a"), counter(1, "m", "b"), counter(2, "m", "c"));
+		table.expire("m", "a");
+		table.expire("m", "b");
+
+		ResolvedMetrics response = resolveAndStore(counter(0, "m", "d"), counter(1, "m", "e"));
+
+		assertThat(response.overflowed()).isZero();
+		assertThat(table.activeCountOf("m")).isEqualTo(3);
+		assertThat(table.overflowSeries("m")).isZero();
+	}
+
+	@Test
+	void aReappearingSeriesKeepsItsIdentityAndBecomesActiveAgain() {
+		ResolvedMetrics first = resolveAndStore(counter(0, "m", "a"));
+		table.expire("m", "a");
+		resolveAndStore(counter(0, "m", "b"), counter(1, "m", "c"), counter(2, "m", "d"));
+
+		ResolvedMetrics again = resolveAndStore(counter(0, "m", "a"));
+
+		assertThat(again.overflowed()).isZero();
+		assertThat(again.points().get(0).fingerprint()).isEqualTo(first.points().get(0).fingerprint());
+		assertThat(table.countOf("m")).isEqualTo(4);
+		assertThat(table.activeCountOf("m")).isEqualTo(4);
+	}
+
+	@Test
+	void limitsStillApplyToActiveSeries() {
+		resolveAndStore(counter(0, "m", "a"), counter(1, "m", "b"), counter(2, "m", "c"));
+		table.expire("m", "a");
+		resolveAndStore(counter(0, "m", "d"));
+
+		ResolvedMetrics response = resolveAndStore(counter(0, "m", "e"));
+
+		assertThat(response.overflowed()).isEqualTo(1);
+		assertThat(table.activeCountOf("m")).isEqualTo(3);
+	}
+
 	/** Answers the existing-series lookup and the count lookup from an in-memory set of series. */
 	private static final class FakeSeriesTable {
 
+		private static final Instant NOW = Instant.now();
+
 		private final List<MetricSeries> stored = new ArrayList<>();
+		private final Map<Long, Instant> lastSeen = new HashMap<>();
 		private final Client client = mock(Client.class);
 		private int queries;
 		private int countQueries;
@@ -127,7 +172,23 @@ class MetricSeriesResolverTests {
 				if (stored.stream().noneMatch((known) -> known.fingerprint() == entry.fingerprint())) {
 					stored.add(entry);
 				}
+				lastSeen.put(entry.fingerprint(), NOW);
 			}
+		}
+
+		void expire(String metric, String id) {
+			long fingerprint = MetricFingerprints.of(metric, new TreeMap<>(Map.of("id", id)));
+			lastSeen.put(fingerprint, NOW.minus(Duration.ofDays(MetricSeriesResolver.ACTIVE_WINDOW_DAYS + 1)));
+		}
+
+		long activeCountOf(String metric) {
+			return stored.stream()
+				.filter((series) -> series.metric().equals(metric) && !isOverflow(series) && isActive(series)).count();
+		}
+
+		private boolean isActive(MetricSeries series) {
+			return lastSeen.get(series.fingerprint())
+				.isAfter(NOW.minus(Duration.ofDays(MetricSeriesResolver.ACTIVE_WINDOW_DAYS)));
 		}
 
 		long countOf(String metric) {
@@ -157,13 +218,18 @@ class MetricSeriesResolverTests {
 				return rows;
 			}
 			countQueries++;
+			boolean activeOnly = sql.contains("last_seen >= now64(3) - toIntervalDay("
+				+ MetricSeriesResolver.ACTIVE_WINDOW_DAYS + ")");
+			List<MetricSeries> counted = stored.stream()
+				.filter((series) -> !isOverflow(series) && (!activeOnly || isActive(series))).toList();
 			List<String> metrics = stored.stream().map(MetricSeries::metric).distinct().toList();
 			for (String metric : metrics) {
 				if (sql.contains("metric IN (") && sql.contains("'" + metric + "'")) {
-					rows.add(countRow("metric_count", metric, countOf(metric)));
+					rows.add(countRow("metric_count", metric,
+							counted.stream().filter((series) -> series.metric().equals(metric)).count()));
 				}
 			}
-			rows.add(countRow("project_count", "", stored.stream().filter((series) -> !isOverflow(series)).count()));
+			rows.add(countRow("project_count", "", counted.size()));
 			return rows;
 		}
 

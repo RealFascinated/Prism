@@ -38,8 +38,11 @@ public class MetricSeriesResolver {
 
 	public static final String OVERFLOW_LABEL = "__overflow__";
 
+	static final int ACTIVE_WINDOW_DAYS = 14;
+
 	private static final Logger LOGGER = LoggerFactory.getLogger(MetricSeriesResolver.class);
-		private static final String METRIC_COUNT = "metric_count";
+	private static final String ACTIVE = "last_seen >= now64(3) - toIntervalDay(" + ACTIVE_WINDOW_DAYS + ")";
+	private static final String METRIC_COUNT = "metric_count";
 	private static final String PROJECT_COUNT = "project_count";
 
 	private final Client client;
@@ -127,8 +130,12 @@ public class MetricSeriesResolver {
 
 	/**
 	 * Reads which of the batch's series exist. The series counts that enforce the limits are read, with a second query,
-	 * only when at least one series of the batch is new, because only a new series is checked against a limit. The
-	 * overflow series is left out of the counts so it never uses up the limit.
+	 * only when at least one series of the batch is new, because only a new series is checked against a limit. Only
+	 * series seen within the last {@value #ACTIVE_WINDOW_DAYS} days are counted, so series that stopped reporting free
+	 * their place, while the existence lookup still returns every stored series: a series that reappears keeps its
+	 * identity and is not checked against a limit. The writer stamps {@code last_seen} on every series of every batch,
+	 * which makes a reappearing series active again. The overflow series is left out of the counts so it never uses up
+	 * the limit.
 	 */
 	private Known readKnown(UUID projectId, List<Fingerprinted> entries) {
 		Set<String> pairs = new LinkedHashSet<>();
@@ -150,7 +157,7 @@ public class MetricSeriesResolver {
 		if (newNames.isEmpty()) {
 			return new Known(kinds, Map.of(), 0);
 		}
-		String notOverflow = "NOT mapContains(labels, '" + OVERFLOW_LABEL + "')";
+		String notOverflow = "NOT mapContains(labels, '" + OVERFLOW_LABEL + "') AND " + ACTIVE;
 		Map<String, Long> perMetric = new HashMap<>();
 		long inProject = 0;
 		for (GenericRecord row : queryAll("SELECT '" + METRIC_COUNT + "' AS part, metric, uniqExact(fingerprint) AS series_count "
