@@ -2,7 +2,6 @@ package cc.fascinated.prism.analytics.query.compiler;
 
 import static cc.fascinated.prism.analytics.query.compiler.QueryErrors.invalid;
 
-import cc.fascinated.prism.analytics.clickhouse.MetricRetentionProperties;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.validation.MetricBuckets;
 import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
@@ -11,7 +10,6 @@ import cc.fascinated.prism.analytics.query.dto.QueryFilter;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.validation.PropertyKeys;
-import java.time.Clock;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -67,13 +65,9 @@ public class MetricQueryCompiler {
 	private final QueryWindows windows;
 	private final FilterSql filterSql;
 	private final TableColumns tableColumns;
-	private final MetricRetentionProperties retention;
-	private final Clock clock;
 
 	public MetricQueryCompiler(QueryProperties queryProperties, IngestProperties ingestProperties, QueryWindows windows,
-		FilterSql filterSql, TableColumns tableColumns, MetricRetentionProperties retention, Clock clock) {
-		this.retention = retention;
-		this.clock = clock;
+		FilterSql filterSql, TableColumns tableColumns) {
 		this.queryProperties = queryProperties;
 		this.ingestProperties = ingestProperties;
 		this.windows = windows;
@@ -222,41 +216,17 @@ public class MetricQueryCompiler {
 	}
 
 	/**
-	 * Picks the tables a table query reads so that no part of the range has expired from them. A table query's range is
-	 * exact, so the widest rollup whose windows the range starts and ends on is used when it still holds the start of
-	 * the range. Otherwise the raw tables are exact, but they only hold the raw retention: a range that starts before
-	 * that is read from the finest rollup that still holds its start, and the range is rounded outward to that
-	 * rollup's windows, because a rollup cannot split a window.
+	 * Picks the tables a table query reads. A table query's range is exact, so the widest rollup whose windows the
+	 * range starts and ends on is used, because it reads the fewest rows; a range that no rollup aligns to reads the raw
+	 * tables, which can honour the exact bounds.
 	 */
 	private TableSource tableSource(QueryWindow window) {
-		long now = clock.instant().getEpochSecond();
 		for (Rollup rollup : List.of(Rollup.DAILY, Rollup.HOURLY, Rollup.FIVE_MINUTES)) {
-			if (window.fromEpoch() % rollup.seconds == 0 && window.toEpoch() % rollup.seconds == 0
-				&& holds(rollup, window.fromEpoch(), now)) {
+			if (window.fromEpoch() % rollup.seconds == 0 && window.toEpoch() % rollup.seconds == 0) {
 				return new TableSource(rollup, window);
 			}
 		}
-		if (holds(Rollup.RAW, window.fromEpoch(), now)) {
-			return new TableSource(Rollup.RAW, window);
-		}
-		for (Rollup rollup : List.of(Rollup.FIVE_MINUTES, Rollup.HOURLY, Rollup.DAILY)) {
-			if (holds(rollup, window.fromEpoch(), now)) {
-				long from = Math.floorDiv(window.fromEpoch(), rollup.seconds) * rollup.seconds;
-				long to = Math.ceilDiv(window.toEpoch(), rollup.seconds) * rollup.seconds;
-				return new TableSource(rollup, new QueryWindow(from, to, null));
-			}
-		}
-		throw new IllegalStateException("the daily rollup holds every start");
-	}
-
-	/** Whether a table family still has the data of a given moment: the daily rollup is kept forever. */
-	private boolean holds(Rollup rollup, long epochSecond, long now) {
-		return switch (rollup) {
-			case RAW -> epochSecond >= now - retention.rawRetentionDays() * ONE_DAY_SECONDS;
-			case FIVE_MINUTES -> epochSecond >= now - retention.fiveMinuteRetentionDays() * ONE_DAY_SECONDS;
-			case HOURLY -> epochSecond >= now - retention.hourlyRetentionDays() * ONE_DAY_SECONDS;
-			case DAILY -> true;
-		};
+		return new TableSource(Rollup.RAW, window);
 	}
 
 	private record TableSource(Rollup rollup, QueryWindow window) {

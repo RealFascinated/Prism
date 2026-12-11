@@ -10,7 +10,7 @@ import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.Primary;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({ClickHouseProperties.class, MetricRetentionProperties.class})
+@EnableConfigurationProperties(ClickHouseProperties.class)
 public class ClickHouseConfiguration {
 
 	/** Bean name of the client for dashboard queries and registry scans; inject it with {@code @Qualifier}. */
@@ -104,19 +104,5 @@ public class ClickHouseConfiguration {
 	public ClickHouseStoragePolicyApplier clickHouseStoragePolicyApplier(
 		@Qualifier("clickHouseClient") Client client, ClickHouseProperties properties) {
 		return new ClickHouseStoragePolicyApplier(client, properties.storagePolicy());
-	}
-
-	/**
-	 * Applies the configured metric retention once the migrations have run.
-	 *
-	 * @param client     the ingest client
-	 * @param properties the metric retention setting
-	 * @return the applier
-	 */
-	@Bean(initMethod = "apply")
-	@DependsOn("clickHouseMigrator")
-	public MetricRetentionApplier metricRetentionApplier(@Qualifier("clickHouseClient") Client client,
-		MetricRetentionProperties properties) {
-		return new MetricRetentionApplier(client, properties);
 	}
 }
