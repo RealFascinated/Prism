@@ -1,6 +1,7 @@
 import { defaultMaxSlices, type PanelDisplay } from "./dashboards"
 import { formatGroupValue } from "./display"
 import type { TableData } from "./table-data"
+import { sortTooltipRows, type TooltipRow } from "./tooltip-rows"
 
 export type PieSlice = { name: string; value: number }
 
@@ -86,4 +87,28 @@ export function toPieData(
 		.slice(maxSlices - 1)
 		.reduce((total, slice) => total + slice.value, 0)
 	return { ...base, slices: [...kept, { name: otherSliceName, value: other }] }
+}
+
+/**
+ * Tooltip rows for every slice, highest value first, each with its share of the
+ * total. A row's `seriesIndex` is the slice's position in `slices`, which is how
+ * ECharts reports the hovered slice.
+ *
+ * @param slices slices in chart order
+ * @param colors colour of each slice, lined up with `slices`
+ */
+export function pieTooltipRows(
+	slices: PieSlice[],
+	colors: string[]
+): TooltipRow[] {
+	const total = slices.reduce((sum, slice) => sum + slice.value, 0)
+	return sortTooltipRows(
+		slices.map((slice, index) => ({
+			name: slice.name,
+			color: colors[index],
+			value: slice.value,
+			seriesIndex: index,
+			detail: `${(total > 0 ? (slice.value / total) * 100 : 0).toFixed(1)}%`,
+		}))
+	)
 }

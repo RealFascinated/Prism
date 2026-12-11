@@ -4,7 +4,6 @@ import { cn } from "cn"
 import {
 	bindLegendStrikethrough,
 	buildLegendOption,
-	escapeHtml,
 	readToken,
 	rgba,
 	seriesPalette,
@@ -18,7 +17,9 @@ import {
 } from "@/lib/chart-tooltip-registry"
 import { formatValue } from "@/lib/formats"
 import { type ChartSession, useLazyChart } from "@/lib/use-lazy-chart"
-import type { PieSlice } from "@/lib/pie-data"
+import { type PieSlice, pieTooltipRows } from "@/lib/pie-data"
+import { pointerTooltipOptions } from "@/lib/tooltip-layout"
+import { tooltipHtml } from "@/lib/tooltip-rows"
 import { type PieLayout, pieLayout, pieSliceLabel } from "@/lib/pie-layout"
 
 type PieChartProps = {
@@ -35,7 +36,7 @@ type PieParam = {
 	name?: string
 	value?: number
 	percent?: number
-	color?: string
+	dataIndex?: number
 }
 
 function buildOption(
@@ -50,6 +51,7 @@ function buildOption(
 	const palette = seriesPalette(slices.length).map((color) => rgba(color))
 	const formatAmount = (value: number) =>
 		formatValue(value, format?.id ?? "number", format?.decimals, locale)
+	const tooltipRows = pieTooltipRows(slices, palette)
 	const formatPercent = (percent: number) => `${percent.toFixed(1)}%`
 	const { placement } = layout
 	const showLegend = placement !== "none"
@@ -67,7 +69,7 @@ function buildOption(
 		animation: false,
 		tooltip: {
 			trigger: "item",
-			confine: true,
+			...pointerTooltipOptions(chart),
 			padding: 0,
 			backgroundColor: "transparent",
 			borderWidth: 0,
@@ -77,15 +79,12 @@ function buildOption(
 					return ""
 				}
 				claimTooltip(chart)
-				return (
-					`<div style="min-width:140px;border:1px solid ${rgba(border)};border-radius:var(--radius-md);background:${card};color:${foreground};padding:8px 10px;font-size:12px;line-height:1.4;box-shadow:0 4px 12px rgba(0,0,0,0.12)">` +
-					`<div style="display:flex;align-items:center;gap:8px">` +
-					`<span style="width:8px;height:8px;flex-shrink:0;border-radius:50%;background:${param.color}"></span>` +
-					`<span style="color:${muted};white-space:nowrap">${escapeHtml(param.name ?? "")}</span>` +
-					`<span style="margin-left:auto;padding-left:12px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums">${formatAmount(param.value ?? 0)}</span>` +
-					`</div>` +
-					`<div style="margin-top:2px;text-align:right;color:${muted};font-variant-numeric:tabular-nums">${formatPercent(param.percent ?? 0)}</div>` +
-					`</div>`
+				return tooltipHtml(
+					undefined,
+					tooltipRows,
+					param.dataIndex,
+					formatAmount,
+					{ foreground, muted, border: rgba(border), card }
 				)
 			},
 		},

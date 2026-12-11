@@ -7,7 +7,6 @@ import {
 	chartGridInset,
 	legendHeight,
 	legendRightWidth,
-	escapeHtml,
 	readToken,
 	rgba,
 	seriesPalette,
@@ -18,7 +17,6 @@ import { formatTooltipTime } from "@/lib/format"
 import { formatValue } from "@/lib/formats"
 import { barWidthPixels } from "@/lib/bar-width"
 import {
-	capTooltipRows,
 	isWithinSnapReach,
 	pickHoveredSeries,
 	populatedPoints,
@@ -32,11 +30,12 @@ import {
 } from "@/lib/chart-tooltip-registry"
 import { loadEcharts } from "@/lib/chart-lifecycle"
 import { type ChartSession, useLazyChart } from "@/lib/use-lazy-chart"
+import { pointerTooltipOptions } from "@/lib/tooltip-layout"
 import {
-	getVisibleViewport,
-	pinTooltipToClient,
-	placeTooltip,
-} from "@/lib/tooltip-layout"
+	sortTooltipRows,
+	type TooltipRow,
+	tooltipHtml,
+} from "@/lib/tooltip-rows"
 
 /** One line or bar series; `values` lines up with the chart's `timestamps`. */
 export type TimeSeries = {
@@ -68,23 +67,8 @@ type TimeSeriesChartProps = {
 
 type Pointer = { x: number; y: number }
 
-type TooltipRow = {
-	seriesName: string
-	color: string
-	value: number
-	seriesIndex: number
-}
-
 /** Tooltips cached per bucket and highlighted series; cleared past this many entries. */
 const maxCachedTooltips = 256
-
-let coarsePointerQuery: MediaQueryList | undefined
-
-/** Live: whether the primary pointer is a finger, so tooltips sit above it and may scroll. */
-function isCoarsePointer() {
-	coarsePointerQuery ??= window.matchMedia("(pointer: coarse)")
-	return coarsePointerQuery.matches
-}
 
 type TooltipParam = {
 	value?: [number, number | null]
@@ -121,6 +105,7 @@ function buildOption(
 	const gridColor = rgba(border, 0.6)
 	const filled = type === "line" && series.length === 1
 	const stacked = type === "bar" && series.length > 1
+	const tooltipColors = { foreground, muted, border: rgba(border), card }
 	const formatTooltip = (value: number) =>
 		formatValue(value, format?.id ?? "number", format?.decimals, locale)
 	const range = chartRange(timestamps, bucketSeconds, from, to)
@@ -139,7 +124,7 @@ function buildOption(
 	)
 
 	const rowsByBucket = new Map<number, TooltipRow[]>()
-	const tooltipHtml = new Map<string, string>()
+	const cachedTooltips = new Map<string, string>()
 	const rowsFor = (bucket: number) => {
 		let rows = rowsByBucket.get(bucket)
 		if (!rows) {
@@ -148,14 +133,14 @@ function buildOption(
 				const value = series[index].values[bucket]
 				if (value != null) {
 					rows.push({
-						seriesName: series[index].name,
+						name: series[index].name,
 						color: paletteCss[index],
 						value,
 						seriesIndex: index,
 					})
 				}
 			}
-			rows.sort((first, second) => second.value - first.value)
+			rows = sortTooltipRows(rows)
 			rowsByBucket.set(bucket, rows)
 		}
 		return rows
@@ -182,27 +167,7 @@ function buildOption(
 		},
 		tooltip: {
 			trigger: "axis",
-			// Only touch can scroll a long list; with a mouse the tooltip must not trap the pointer.
-			enterable: isCoarsePointer(),
-			appendTo: () => document.body,
-			transitionDuration: 0,
-			position: (
-				point: [number, number],
-				_params: unknown,
-				element: HTMLElement,
-				_rect: unknown,
-				size: { contentSize: [number, number] }
-			) => {
-				const bounds = chart.getDom().getBoundingClientRect()
-				const placed = placeTooltip(
-					{ x: bounds.left + point[0], y: bounds.top + point[1] },
-					{ width: size.contentSize[0], height: size.contentSize[1] },
-					getVisibleViewport(),
-					isCoarsePointer() ? "above" : "side"
-				)
-				pinTooltipToClient(element, placed)
-				return [placed.x - bounds.left, placed.y - bounds.top]
-			},
+			...pointerTooltipOptions(chart),
 			padding: 0,
 			backgroundColor: "transparent",
 			borderWidth: 0,
@@ -262,35 +227,21 @@ function buildOption(
 					)
 				}
 				const cacheKey = `${bucket}:${hoveredIndex ?? ""}`
-				const cached = tooltipHtml.get(cacheKey)
+				const cached = cachedTooltips.get(cacheKey)
 				if (cached !== undefined) {
 					return cached
 				}
-				const { shown, hidden } = capTooltipRows(rows, hoveredIndex)
-				const body =
-					shown
-						.map((row) => {
-							const highlighted = row.seriesIndex === hoveredIndex
-							return (
-								`<div style="display:flex;align-items:center;gap:8px;padding:2px 0">` +
-								`<span style="width:8px;height:8px;flex-shrink:0;border-radius:50%;background:${row.color}"></span>` +
-								`<span style="color:${highlighted ? foreground : muted};font-weight:${highlighted ? 600 : 400};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:min(420px,60vw)">${escapeHtml(row.seriesName)}</span>` +
-								`<span style="margin-left:auto;padding-left:12px;font-weight:${highlighted ? 700 : 500};white-space:nowrap;font-variant-numeric:tabular-nums">${formatTooltip(row.value)}</span></div>`
-							)
-						})
-						.join("") +
-					(hidden > 0
-						? `<div style="padding:2px 0;color:${muted}">+${hidden} more</div>`
-						: "")
-				const html =
-					`<div style="box-sizing:border-box;display:flex;flex-direction:column;min-width:140px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);border:1px solid ${rgba(border)};border-radius:var(--radius-md);background:${card};color:${foreground};padding:8px 10px;font-size:12px;line-height:1.4;box-shadow:0 4px 12px rgba(0,0,0,0.12)">` +
-					`<div style="flex-shrink:0;margin-bottom:4px;font-weight:500">${formatTooltipTime(timestamps[bucket] * 1000, locale)}</div>` +
-					`<div style="min-height:0;overflow-y:auto;overscroll-behavior:contain">${body}</div>` +
-					`</div>`
-				if (tooltipHtml.size >= maxCachedTooltips) {
-					tooltipHtml.clear()
+				const html = tooltipHtml(
+					formatTooltipTime(timestamps[bucket] * 1000, locale),
+					rows,
+					hoveredIndex,
+					formatTooltip,
+					tooltipColors
+				)
+				if (cachedTooltips.size >= maxCachedTooltips) {
+					cachedTooltips.clear()
 				}
-				tooltipHtml.set(cacheKey, html)
+				cachedTooltips.set(cacheKey, html)
 				return html
 			},
 		},

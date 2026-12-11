@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { toPieData } from "./pie-data"
+import { pieTooltipRows, toPieData } from "./pie-data"
 import type { TableData } from "./table-data"
 
 function tableOf(rows: TableData["rows"]): TableData {
@@ -112,5 +112,23 @@ describe("toPieData", () => {
 	test("a slice with an empty group value is named (none)", () => {
 		const pie = toPieData(tableOf([["", 5]]), undefined, "count")
 		expect(pie.slices).toEqual([{ name: "(none)", value: 5 }])
+	})
+})
+
+describe("pieTooltipRows", () => {
+	const slices = [
+		{ name: "small", value: 1 },
+		{ name: "big", value: 3 },
+	]
+
+	test("sorts by value and gives each row its share", () => {
+		const rows = pieTooltipRows(slices, ["red", "blue"])
+		expect(rows.map((row) => row.name)).toEqual(["big", "small"])
+		expect(rows.map((row) => row.detail)).toEqual(["75.0%", "25.0%"])
+	})
+
+	test("keeps the slice position as the row index and its colour", () => {
+		const rows = pieTooltipRows(slices, ["red", "blue"])
+		expect(rows[0]).toMatchObject({ seriesIndex: 1, color: "blue" })
 	})
 })

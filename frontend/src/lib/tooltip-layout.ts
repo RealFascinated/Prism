@@ -106,3 +106,41 @@ export function pinTooltipToClient(element: HTMLElement, wanted: Point) {
 function clamp(value: number, min: number, max: number) {
 	return Math.max(min, Math.min(value, Math.max(min, max)))
 }
+
+let coarsePointerQuery: MediaQueryList | undefined
+
+/** Live: whether the primary pointer is a finger, so tooltips sit above it and may scroll. */
+export function isCoarsePointer() {
+	coarsePointerQuery ??= window.matchMedia("(pointer: coarse)")
+	return coarsePointerQuery.matches
+}
+
+/**
+ * ECharts tooltip options that put the tooltip next to the pointer, outside the
+ * chart's clipping, and let a finger scroll a long list. A mouse cannot enter
+ * the tooltip, so it never traps the pointer.
+ */
+export function pointerTooltipOptions(chart: { getDom: () => HTMLElement }) {
+	return {
+		enterable: isCoarsePointer(),
+		appendTo: () => document.body,
+		transitionDuration: 0,
+		position: (
+			point: [number, number],
+			_params: unknown,
+			element: HTMLElement,
+			_rect: unknown,
+			size: { contentSize: [number, number] }
+		) => {
+			const bounds = chart.getDom().getBoundingClientRect()
+			const placed = placeTooltip(
+				{ x: bounds.left + point[0], y: bounds.top + point[1] },
+				{ width: size.contentSize[0], height: size.contentSize[1] },
+				getVisibleViewport(),
+				isCoarsePointer() ? "above" : "side"
+			)
+			pinTooltipToClient(element, placed)
+			return [placed.x - bounds.left, placed.y - bounds.top]
+		},
+	}
+}
