@@ -14,6 +14,7 @@ COPY --from=build --chown=bun:bun /app/dist ./dist
 COPY --from=build --chown=bun:bun /app/node_modules ./node_modules
 COPY --from=build --chown=bun:bun /app/package.json ./
 COPY --from=build --chown=bun:bun /app/server.ts ./
+COPY --from=build --chown=bun:bun /app/src/server ./src/server
 USER bun
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
