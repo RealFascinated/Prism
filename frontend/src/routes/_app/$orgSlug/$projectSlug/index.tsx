@@ -4,6 +4,7 @@ import { ProjectGate } from "@/components/project-gate"
 import { StaticDashboardViewer } from "@/components/static-dashboard-viewer"
 import { Skeleton } from "@/components/ui/skeleton"
 import { errorMessage } from "@/lib/api-error"
+import type { DashboardViewSearch } from "@/lib/dashboards"
 import { dashboardSearchSchema } from "@/lib/queries/dashboard-page"
 import { overviewDashboardQuery } from "@/lib/queries/dashboards"
 import { prefetchPageData } from "@/lib/queries/prefetch"
@@ -47,10 +48,12 @@ function ProjectPage() {
 	)
 }
 
-type OverviewDashboardProps = Pick<
-	React.ComponentProps<typeof StaticDashboardViewer>,
-	"projectId" | "now" | "search" | "onSearchChange"
->
+type OverviewDashboardProps = {
+	projectId: string
+	now: number
+	search: DashboardViewSearch
+	onSearchChange: (patch: Partial<DashboardViewSearch>) => void
+}
 
 function OverviewDashboard({
 	projectId,

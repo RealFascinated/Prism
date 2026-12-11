@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite dev --port 3000",
     "generate-routes": "tsr generate",
-    "build": "vite build",
+    "build": "vite build && bun scripts/precompress.ts",
     "preview": "vite preview",
     "start": "bun server.ts",
     "lint": "eslint",
