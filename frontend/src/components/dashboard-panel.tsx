@@ -31,6 +31,7 @@ import {
 	defaultStatReduction,
 } from "@/lib/dashboards"
 import { formatMetricValue, panelFormat, seriesName } from "@/lib/display"
+import { changeTone, changeToneClass } from "@/lib/change-tone"
 import { thresholdClass } from "@/lib/thresholds"
 import { type PanelQueueing, panelQuery } from "@/lib/queries/analytics"
 import { toPieData } from "@/lib/pie-data"
@@ -507,7 +508,12 @@ const StatPanel = memo(function StatContent({
 						{formatMetricValue(current, format, locale)}
 					</FitText>
 					{change !== null && (
-						<span className="text-xs text-muted-foreground num">
+						<span
+							className={cn(
+								"text-xs num",
+								changeToneClass[changeTone(current, previousValue)]
+							)}
+						>
 							{change} vs previous period
 						</span>
 					)}
