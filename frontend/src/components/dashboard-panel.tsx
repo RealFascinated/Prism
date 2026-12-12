@@ -319,17 +319,19 @@ const PanelBody = memo(function PanelContent({
 		() => response.timestamps ?? [],
 		[response.timestamps]
 	)
-	const chartSeries = useMemo(() => {
-		const finished = undercountsWhileFilling(panel.query)
-			? finishedBucketCount(timestamps, rangeEndSeconds)
-			: timestamps.length
-		return series.map((entry) => ({
-			name: seriesName(entry.group, display, panel.query.metric),
-			values: entry.values.map((value, index) =>
-				index < finished ? value : null
-			),
-		}))
-	}, [series, display, panel.query, timestamps, rangeEndSeconds])
+	const chartSeries = useMemo(
+		() =>
+			series.map((entry) => ({
+				name: seriesName(entry.group, display, panel.query.metric),
+				values: entry.values,
+			})),
+		[series, display, panel.query.metric]
+	)
+	const partialBucket =
+		undercountsWhileFilling(panel.query) &&
+		finishedBucketCount(timestamps, rangeEndSeconds) < timestamps.length
+			? timestamps.length - 1
+			: undefined
 	const chartFormat = useMemo(
 		() =>
 			display?.format || display?.decimals !== undefined
@@ -430,6 +432,7 @@ const PanelBody = memo(function PanelContent({
 					from={rangeStartSeconds}
 					to={rangeEndSeconds}
 					series={chartSeries}
+					partialBucket={partialBucket}
 				/>
 			</div>
 			<PanelFooter

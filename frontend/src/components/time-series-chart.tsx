@@ -52,6 +52,8 @@ type TimeSeriesChartProps = {
 	from: number
 	to: number
 	series: TimeSeries[]
+	/** Index of the bucket that is still filling; it is drawn faded (bars) or dashed (lines) and its tooltip says so. */
+	partialBucket?: number
 	type?: "line" | "bar"
 	className?: string
 	/** Charts with the same group mirror the pointer line and dots; only the hovered chart shows a tooltip. */
@@ -80,6 +82,8 @@ type TooltipParam = {
 const legendMinHeight = 160
 const axisLabelsMinHeight = 96
 
+const partialOpacity = 0.45
+
 function buildOption(
 	{
 		timestamps,
@@ -87,6 +91,7 @@ function buildOption(
 		from,
 		to,
 		series,
+		partialBucket,
 		type = "line",
 		yAxis,
 		smooth = false,
@@ -235,7 +240,8 @@ function buildOption(
 					return cached
 				}
 				const html = tooltipHtml(
-					formatTooltipTime(timestamps[bucket] * 1000, locale),
+					formatTooltipTime(timestamps[bucket] * 1000, locale) +
+						(bucket === partialBucket ? " · in progress" : ""),
 					rows,
 					hoveredIndex,
 					formatTooltip,
@@ -335,19 +341,32 @@ function buildOption(
 				},
 				data:
 					type === "bar"
-						? range.positions.map((position, bucket) => [
-								position * 1000,
-								entry.values[bucket] ?? null,
-							])
-						: populatedPoints(range.positions, entry.values).map((point) =>
-								point.isolated
-									? point.value
-									: {
-											value: point.value,
-											itemStyle: { opacity: 0 },
-											emphasis: { itemStyle: { opacity: 1 } },
-										}
-							),
+						? range.positions.map((position, bucket) => {
+								const value: [number, number | null] = [
+									position * 1000,
+									entry.values[bucket] ?? null,
+								]
+								return bucket === partialBucket
+									? { value, itemStyle: { opacity: partialOpacity } }
+									: value
+							})
+						: populatedPoints(range.positions, entry.values).map((point) => {
+								const isPartial =
+									bucketByMillis.get(point.value[0]) === partialBucket
+								if (point.isolated && !isPartial) {
+									return point.value
+								}
+								return {
+									value: point.value,
+									...(point.isolated
+										? {}
+										: {
+												itemStyle: { opacity: 0 },
+												emphasis: { itemStyle: { opacity: 1 } },
+											}),
+									...(isPartial ? { lineStyle: { type: "dashed" } } : {}),
+								}
+							}),
 			}
 		}),
 	}
@@ -442,6 +461,7 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 		[
 			props.timestamps,
 			props.series,
+			props.partialBucket,
 			props.type,
 			props.yAxis?.min,
 			props.yAxis?.max,
