@@ -1,8 +1,10 @@
 package cc.fascinated.prism.support;
 
+import cc.fascinated.prism.analytics.clickhouse.SynchronousClickHouseInserterConfiguration;
 import java.net.URI;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.clickhouse.ClickHouseContainer;
@@ -19,6 +21,7 @@ import software.amazon.awssdk.services.s3.S3Client;
  * migrations. The containers are shared by every subclass, so the Spring context is cached across test classes.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import(SynchronousClickHouseInserterConfiguration.class)
 public abstract class IntegrationTestBase {
 
 	@ServiceConnection

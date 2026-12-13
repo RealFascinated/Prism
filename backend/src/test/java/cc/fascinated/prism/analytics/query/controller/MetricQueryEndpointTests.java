@@ -222,19 +222,86 @@ class MetricQueryEndpointTests extends IntegrationTestBase {
 	void tableJoinsSampleAndPercentileColumnsPerGroupAndOverall() throws Exception {
 		String window = "\"from\":\"" + D0 + "\",\"to\":\"" + D0.plus(3, ChronoUnit.HOURS) + "\"";
 		JsonNode overall = run("{\"source\":\"metrics\",\"metric\":\"http_latency_ms\"," + window
-			+ ",\"metrics\":[{\"key\":\"count\",\"aggregation\":\"count\"},{\"key\":\"p95\",\"aggregation\":\"p95\"},"
+			+ ",\"metrics\":[{\"key\":\"max\",\"aggregation\":\"max\"},{\"key\":\"p95\",\"aggregation\":\"p95\"},"
 			+ "{\"key\":\"p50\",\"aggregation\":\"p50\"}]}");
 		assertThat(overall.get("rows").size()).isEqualTo(1);
-		assertThat(overall.get("rows").get(0).get(1).asDouble()).isEqualTo(1000.0);
-		assertThat(overall.get("rows").get(0).get(2).asDouble()).isCloseTo(950.0, within(950.0 * 0.025));
+		assertThat(overall.get("rows").get(0).get(0).asDouble()).isCloseTo(1000.0, within(1000.0 * 0.05));
+		assertThat(overall.get("rows").get(0).get(1).asDouble()).isCloseTo(950.0, within(950.0 * 0.025));
+		assertThat(overall.get("rows").get(0).get(2).asDouble()).isCloseTo(500.0, within(500.0 * 0.025));
 
 		JsonNode grouped = run("{\"source\":\"metrics\",\"metric\":\"http_latency_ms\",\"group_by\":[\"route\"],"
-			+ window + ",\"metrics\":[{\"key\":\"count\",\"aggregation\":\"count\"},"
+			+ window + ",\"metrics\":[{\"key\":\"max\",\"aggregation\":\"max\"},"
 			+ "{\"key\":\"p95\",\"aggregation\":\"p95\"}]}");
 		assertThat(grouped.get("rows").size()).isEqualTo(1);
 		assertThat(grouped.get("rows").get(0).get(0).asString()).isEqualTo("/a");
-		assertThat(grouped.get("rows").get(0).get(1).asDouble()).isEqualTo(1000.0);
+		assertThat(grouped.get("rows").get(0).get(1).asDouble()).isCloseTo(1000.0, within(1000.0 * 0.05));
 		assertThat(grouped.get("rows").get(0).get(2).asDouble()).isCloseTo(950.0, within(950.0 * 0.025));
+	}
+
+	private String multiQuery(String metric, String extra, String metrics) {
+		return "{\"source\":\"metrics\",\"metric\":\"" + metric + "\",\"interval\":\"1h\",\"from\":\"" + D0
+			+ "\",\"to\":\"" + D0.plus(3, ChronoUnit.HOURS) + "\"" + extra + ",\"metrics\":" + metrics + "}";
+	}
+
+	private static JsonNode seriesFor(JsonNode response, String key, String label, String value) {
+		for (JsonNode series : response.get("series")) {
+			boolean sameGroup = label == null ? series.get("group").isEmpty()
+				: value.equals(series.get("group").get(label).asString());
+			if (sameGroup && key.equals(series.get("metric").asString())) {
+				return series;
+			}
+		}
+		throw new AssertionError("no series " + key + " for " + label + "=" + value + " in " + response);
+	}
+
+	@Test
+	void multiSeriesWithoutGroupsReturnsOneSeriesPerKeyOnSharedTimestamps() throws Exception {
+		JsonNode response = run(multiQuery("http_requests", "",
+			"[{\"key\":\"total\",\"aggregation\":\"sum\"},{\"key\":\"biggest\",\"aggregation\":\"max\"}]"));
+
+		assertThat(response.get("timestamps").size()).isEqualTo(3);
+		assertThat(response.get("series").size()).isEqualTo(2);
+		assertThat(response.get("series").get(0).get("metric").asString()).isEqualTo("total");
+		assertThat(response.get("series").get(1).get("metric").asString()).isEqualTo("biggest");
+		assertThat(values(seriesFor(response, "total", null, null))).containsExactly(35.0, 30.0, 0.0);
+		assertThat(values(seriesFor(response, "biggest", null, null)).subList(0, 2)).containsExactly(20.0, 30.0);
+	}
+
+	@Test
+	void multiSeriesMixesPercentilesAndPlainAggregations() throws Exception {
+		JsonNode response = run(multiQuery("http_latency_ms", "",
+			"[{\"key\":\"p95\",\"aggregation\":\"p95\"},{\"key\":\"total\",\"aggregation\":\"sum\"}]"));
+
+		assertThat(values(seriesFor(response, "p95", null, null)).get(0)).isCloseTo(950.0, within(950.0 * 0.025));
+		assertThat(values(seriesFor(response, "total", null, null)).get(0)).isCloseTo(500500.0, within(1.0));
+		assertThat(response.get("series").get(0).get("values").size()).isEqualTo(3);
+	}
+
+	@Test
+	void groupedMultiSeriesReturnsAGroupAndKeyPairPerSeries() throws Exception {
+		JsonNode response = run(multiQuery("http_latency_ms", ",\"group_by\":[\"route\"]",
+			"[{\"key\":\"total\",\"aggregation\":\"sum\"},{\"key\":\"p50\",\"aggregation\":\"p50\"}]"));
+
+		assertThat(response.get("series").size()).isEqualTo(2);
+		assertThat(response.get("total_rows").asLong()).isEqualTo(1);
+		assertThat(values(seriesFor(response, "p50", "route", "/a")).get(0)).isCloseTo(500.0, within(500.0 * 0.025));
+		assertThat(values(seriesFor(response, "total", "route", "/a")).get(0)).isCloseTo(500500.0, within(1.0));
+
+		JsonNode counters = run(multiQuery("http_requests", ",\"group_by\":[\"route\"]",
+			"[{\"key\":\"total\",\"aggregation\":\"sum\"},{\"key\":\"biggest\",\"aggregation\":\"max\"}]"));
+		assertThat(counters.get("series").size()).isEqualTo(4);
+		assertThat(values(seriesFor(counters, "total", "route", "/a"))).containsExactly(15.0, 30.0, 0.0);
+		assertThat(values(seriesFor(counters, "total", "route", "/b"))).containsExactly(20.0, 0.0, 0.0);
+		assertThat(counters.get("series").get(0).get("group").get("route").asString()).isEqualTo("/a");
+	}
+
+	@Test
+	void multiSeriesRejectsOrderAndLimit() throws Exception {
+		Reply reply = post(multiQuery("http_requests", ",\"limit\":3",
+			"[{\"key\":\"total\",\"aggregation\":\"sum\"}]"));
+
+		assertThat(reply.status()).isEqualTo(400);
+		assertThat(reply.body().get("code").asString()).isEqualTo("invalid_query");
 	}
 
 	@Test

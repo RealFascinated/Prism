@@ -715,8 +715,8 @@ class QueryCompilerTests {
 			"cannot be used with metrics");
 		assertInvalid(new QueryRequest("e", null, null, "x", null, null, null, FROM, TO, null, one, null, null, null, null, null, null),
 			"cannot be used with metrics");
-		assertInvalid(new QueryRequest("e", null, null, null, null, null, "1h", FROM, TO, null, one, null, null, null, null, null, null),
-			"interval cannot be used");
+		assertInvalid(new QueryRequest("e", null, null, null, null, null, null, FROM, TO, null, one, null, null, null, null, null, "1h"),
+			"min_interval cannot be used");
 		assertInvalid(new QueryRequest("e", null, null, null, null, null, null, FROM, TO, new QueryInner(List.of("a"), "count", null),
 			one, null, null, null, null, null, null), "inner cannot be used");
 		assertInvalid(table(null, List.of(), null, null, null, null), "metrics needs 1 to 8");
@@ -846,5 +846,53 @@ class QueryCompilerTests {
 			"if(count() = 0, NULL, toUnixTimestamp64Milli(max(timestamp))) AS m1");
 		assertInvalid(new QueryRequest("purchase", null, null, null, null, null, null, FROM, TO, null,
 			List.of(metric("first", "first_seen", "amount")), null, null, null, null, null, null), "property");
+	}
+
+	private static QueryRequest multiSeries(List<String> groupBy, QueryMetric... metrics) {
+		return new QueryRequest("purchase", null, null, null, groupBy, null, "1h", FROM, TO, null, List.of(metrics), null,
+			null, null, null, null, null);
+	}
+
+	@Test
+	void metricsWithAnIntervalCompileToOneRowPerBucketWithAColumnPerMetric() {
+		CompiledQuery compiled = compile(multiSeries(null, new QueryMetric("revenue", "sum", "amount", null),
+			new QueryMetric("p95_amount", "p95", "amount", null)));
+
+		assertThat(compiled.sql()).isEqualTo("SELECT " + HOUR_BUCKET_RAW
+			+ ", sum(accurateCastOrNull(properties.`amount`, 'Float64')) AS m0, "
+			+ "quantileExactInclusive(0.95)(accurateCastOrNull(properties.`amount`, 'Float64')) AS m1\nFROM events\nWHERE "
+			+ RAW_SCOPE + "\nGROUP BY bucket\nORDER BY bucket");
+		assertThat(compiled.multiSeries()).isTrue();
+		assertThat(compiled.table()).isFalse();
+		assertThat(compiled.metricKeys()).containsExactly("revenue", "p95_amount");
+		assertThat(compiled.metricAggregations()).containsExactly(Aggregation.SUM, Aggregation.P95);
+		assertThat(compiled.parameters()).isEqualTo(baseParameters());
+	}
+
+	@Test
+	void groupedMultiSeriesRanksGroupsByTheFirstMetric() {
+		CompiledQuery compiled = compile(multiSeries(List.of("region"), new QueryMetric("orders", "count", null, null),
+			new QueryMetric("slowest", "max", "amount", null)));
+
+		assertThat(compiled.sql()).isEqualTo("SELECT group0, point.1 AS bucket, point.2 AS m0, point.3 AS m1, total_groups\n"
+			+ "FROM (\nSELECT group0, sum(m0) AS rank_value, groupArray((bucket, m0, m1)) AS points, "
+			+ "count() OVER () AS total_groups\nFROM (\nSELECT " + HOUR_BUCKET_RAW
+			+ ", toString(properties.`region`) AS group0, count() AS m0, "
+			+ "max(accurateCastOrNull(properties.`amount`, 'Float64')) AS m1\nFROM events\nWHERE " + RAW_SCOPE
+			+ "\nGROUP BY bucket, group0\n)\nGROUP BY group0\nORDER BY rank_value DESC NULLS LAST, group0\nLIMIT 50\n)\n"
+			+ "ARRAY JOIN points AS point\nORDER BY group0, bucket");
+	}
+
+	@Test
+	void multiSeriesRejectsWhatOnlyATableOrASingleMetricUses() {
+		QueryMetric total = new QueryMetric("total", "count", null, null);
+		assertInvalid(new QueryRequest("purchase", null, null, null, null, null, "1h", FROM, TO, null, List.of(total),
+			new QueryOrder("total", "desc"), null, null, null, null, null), "order_by and limit");
+		assertInvalid(new QueryRequest("purchase", null, null, null, null, null, "1h", FROM, TO, null, List.of(total), null,
+			5, null, null, null, null), "order_by and limit");
+		assertInvalid(new QueryRequest("purchase", null, "count", null, null, null, "1h", FROM, TO, null, List.of(total),
+			null, null, null, null, null, null), "aggregation and property cannot be used with metrics");
+		assertInvalid(multiSeries(null, new QueryMetric("share", "share_of_cohort", null, null)), "share_of_cohort");
+		assertInvalid(multiSeries(null, total, total), "used twice");
 	}
 }

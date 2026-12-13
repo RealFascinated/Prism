@@ -16,7 +16,7 @@ import java.util.List;
  * @param elapsedMs   how long the database took to answer
  * @param interval    time series only: the bucket width used, which is never {@code auto}
  * @param timestamps  time series only: start of every bucket, epoch seconds
- * @param series      time series only: one series without group by, otherwise one per group (the groups with the highest values of the metric when there are more than the limit)
+ * @param series      time series only: one series without group by, otherwise one per group (the groups with the highest values of the metric when there are more than the limit); with {@code metrics}, one per metric key and group, ranked by the first metric
  * @param columns     table only: the group columns, in {@code group_by} order, then the metrics, in request order
  * @param rows        table only: one array per row, with one entry per column in the same order
  * @param totalRows   table: how many rows there were before {@code limit}; grouped time series: how many groups there were
@@ -29,7 +29,7 @@ public record QueryResponse(
 	@JsonProperty("elapsed_ms") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Milliseconds the database took to answer.") long elapsedMs,
 	@JsonProperty("interval") @Schema(implementation = QueryInterval.class, description = "Time series only.") String interval,
 	@JsonProperty("timestamps") @Schema(description = "Time series only: start of every bucket, epoch seconds.") List<Long> timestamps,
-	@JsonProperty("series") @Schema(description = "Time series only.") List<QuerySeries> series,
+	@JsonProperty("series") @Schema(description = "Time series only. With `metrics`, one series per metric key and group.") List<QuerySeries> series,
 	@JsonProperty("columns") @Schema(description = "Table only: the group columns, then the metrics.") List<QueryColumn> columns,
 	@JsonProperty("rows") @Schema(description = "Table only: one array per row, one entry per column. Group entries are strings, metric entries are numbers or null.") List<List<Object>> rows,
 	@JsonProperty("total_rows") @Schema(description = "Table: rows before `limit`. Grouped time series: number of groups before the cap.") Long totalRows,

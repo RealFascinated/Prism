@@ -14,8 +14,8 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 /**
- * Validates the columns, order and limit of a table query ({@code metrics} in the request), which events and metrics
- * queries share.
+ * Validates the columns, order and limit of a table query ({@code metrics} in the request) and the columns of a
+ * multi-metric time series ({@code metrics} with an {@code interval}), which events and metrics queries share.
  */
 @Component
 public class TableColumns {
@@ -48,6 +48,17 @@ public class TableColumns {
 	}
 
 	/**
+	 * Whether a request with {@code metrics} is a time series of several metrics rather than a table: it names an
+	 * {@code interval}.
+	 *
+	 * @param request the request
+	 * @return {@code true} for {@code metrics} with an {@code interval}
+	 */
+	public static boolean isSeries(QueryRequest request) {
+		return request.metrics() != null && request.interval() != null;
+	}
+
+	/**
 	 * Checks the parts of a request that only a table query has.
 	 *
 	 * @param request      the request, whose {@code metrics} is present
@@ -56,21 +67,49 @@ public class TableColumns {
 	 * @return the validated columns in request order
 	 */
 	public List<Column> parse(QueryRequest request, List<String> groupBy, PropertyRule propertyRule) {
-		if (request.aggregation() != null || request.property() != null) {
-			throw invalid("aggregation and property cannot be used with metrics; give each column its own aggregation");
-		}
-		if (request.inner() != null) {
-			throw invalid("inner cannot be used with metrics");
-		}
+		rejectSingleMetricFields(request);
 		if (request.interval() != null) {
 			throw invalid("interval cannot be used with metrics; a table has one row per group");
 		}
 		if (request.minInterval() != null) {
 			throw invalid("min_interval cannot be used with metrics; a table has one row per group");
 		}
+		List<Column> columns = parseColumns(request, groupBy, propertyRule);
+		if (request.limit() != null && (request.limit() < 1 || request.limit() > queryProperties.maxGroups())) {
+			throw invalid("limit must be between 1 and " + queryProperties.maxGroups());
+		}
+		return columns;
+	}
+
+	/**
+	 * Checks the parts of a request that only a multi-metric time series has.
+	 *
+	 * @param request      the request, whose {@code metrics} and {@code interval} are present
+	 * @param groupBy      the validated group-by fields
+	 * @param propertyRule the source's rule for a column's property
+	 * @return the validated columns in request order
+	 */
+	public List<Column> parseSeries(QueryRequest request, List<String> groupBy, PropertyRule propertyRule) {
+		rejectSingleMetricFields(request);
+		if (request.orderBy() != null || request.limit() != null) {
+			throw invalid("order_by and limit cannot be used with metrics and interval; use group_by to split the series");
+		}
+		return parseColumns(request, groupBy, propertyRule);
+	}
+
+	private static void rejectSingleMetricFields(QueryRequest request) {
+		if (request.aggregation() != null || request.property() != null) {
+			throw invalid("aggregation and property cannot be used with metrics; give each column its own aggregation");
+		}
+		if (request.inner() != null) {
+			throw invalid("inner cannot be used with metrics");
+		}
 		if (request.per() != null) {
 			throw invalid("per cannot be used with metrics; give each rate metric its own per");
 		}
+	}
+
+	private List<Column> parseColumns(QueryRequest request, List<String> groupBy, PropertyRule propertyRule) {
 		List<QueryMetric> requested = request.metrics();
 		if (requested.isEmpty() || requested.size() > MAX_COLUMNS) {
 			throw invalid("metrics needs 1 to " + MAX_COLUMNS + " entries");
@@ -96,9 +135,6 @@ public class TableColumns {
 			propertyRule.check(aggregation, metric.property(), field + ".property");
 			columns.add(new Column(metric.key(), aggregation, metric.property(),
 				RatePer.require(aggregation, metric.per(), field + ".per")));
-		}
-		if (request.limit() != null && (request.limit() < 1 || request.limit() > queryProperties.maxGroups())) {
-			throw invalid("limit must be between 1 and " + queryProperties.maxGroups());
 		}
 		return columns;
 	}

@@ -102,16 +102,19 @@ public class MetricQueryCompiler {
 		}
 		groupBy.forEach((key) -> requireLabelKey(key, "group_by"));
 
-		boolean table = request.metrics() != null;
+		boolean series = TableColumns.isSeries(request);
+		boolean table = request.metrics() != null && !series;
 		List<TableColumns.Column> columns = List.of();
 		Aggregation aggregation = null;
 		RatePer ratePer = null;
-		if (table) {
-			columns = tableColumns.parse(request, groupBy, (columnAggregation, property, fieldName) -> {
+		if (table || series) {
+			TableColumns.PropertyRule propertyRule = (columnAggregation, property, fieldName) -> {
 				if (property != null) {
 					throw invalid(fieldName + " cannot be used with source metrics");
 				}
-			});
+			};
+			columns = series ? tableColumns.parseSeries(request, groupBy, propertyRule)
+				: tableColumns.parse(request, groupBy, propertyRule);
 			for (int index = 0; index < columns.size(); index++) {
 				requireSupported(columns.get(index).aggregation(), metric, kind, "metrics[" + index + "].aggregation");
 			}
@@ -152,9 +155,12 @@ public class MetricQueryCompiler {
 		if (table) {
 			return compileTable(request, groupBy, columns, kind, scope, rollup, window, serverSettings);
 		}
+		if (series) {
+			return compileMultiSeries(groupBy, columns, kind, scope, rollup, window, serverSettings);
+		}
 		String sql = seriesSql(aggregation, ratePer, kind, scope, rollup, window);
 		return new CompiledQuery(sql, parameters, window.fromEpoch(), window.toEpoch(), window.interval(), aggregation,
-			groupBy, rollup.rolledUp(), serverSettings, List.of(), 0, QuerySource.METRICS);
+			groupBy, rollup.rolledUp(), serverSettings, List.of(), List.of(), 0, QuerySource.METRICS);
 	}
 
 	private static void rejectUnsupported(QueryRequest request) {
@@ -323,6 +329,63 @@ public class MetricQueryCompiler {
 	}
 
 	/**
+	 * Builds a time series of several metrics: one row per bucket and group carrying a column per metric. Sample
+	 * aggregations and percentiles read different tables, so each kind is its own subquery per bucket and group, and
+	 * the two are joined on the bucket and group columns. Groups are ranked by the first metric.
+	 */
+	private CompiledQuery compileMultiSeries(List<String> groupBy, List<TableColumns.Column> columns, MetricKind kind,
+		Scope scope, Rollup rollup, QueryWindow window, Map<String, String> serverSettings) {
+		List<String> groupColumns = scope.groupColumns();
+		long step = window.interval().seconds();
+		String bucket = "intDiv(toUnixTimestamp(" + rollup.timeColumn() + "), " + step + ") * " + step;
+		List<String> keyColumns = new ArrayList<>(groupColumns);
+		keyColumns.addFirst(BUCKET_COLUMN);
+		List<String> sampleSelect = new ArrayList<>(keyColumns);
+		sampleSelect.set(0, bucket + " AS " + BUCKET_COLUMN);
+		List<String> percentileSelect = new ArrayList<>(keyColumns);
+		boolean anySample = false;
+		boolean anyPercentile = false;
+		for (int index = 0; index < columns.size(); index++) {
+			TableColumns.Column column = columns.get(index);
+			if (isPercentile(column.aggregation())) {
+				anyPercentile = true;
+				percentileSelect.add(quantile(column.aggregation()) + " AS m" + index);
+			} else {
+				anySample = true;
+				sampleSelect.add(aggregate(column.aggregation(), column.per(), RatePer.bucketSeconds(BUCKET_COLUMN, step),
+					kind, rollup, false) + " AS m" + index);
+			}
+		}
+		String groupClause = "\nGROUP BY " + String.join(", ", keyColumns);
+		String samples = !anySample ? null : "SELECT " + String.join(", ", sampleSelect) + "\n"
+			+ scope.from(rollup.samples(), rollup, List.of()) + groupClause;
+		String percentiles = !anyPercentile ? null : "SELECT " + String.join(", ", percentileSelect) + "\nFROM (\n"
+			+ bucketRows(scope, rollup, bucket + " AS " + BUCKET_COLUMN) + "\n)" + groupClause;
+		List<String> outer = new ArrayList<>(keyColumns);
+		for (int index = 0; index < columns.size(); index++) {
+			outer.add("m" + index);
+		}
+		String source;
+		if (samples != null && percentiles != null) {
+			source = "(\n" + samples + "\n) AS samples FULL OUTER JOIN (\n" + percentiles + "\n) AS percentiles USING ("
+				+ String.join(", ", keyColumns) + ")";
+		} else {
+			source = "(\n" + (samples != null ? samples : percentiles) + "\n)";
+		}
+		String sql = "SELECT " + String.join(", ", outer) + "\nFROM " + source;
+		Aggregation first = columns.getFirst().aggregation();
+		if (groupColumns.isEmpty()) {
+			sql += "\nORDER BY " + BUCKET_COLUMN;
+		} else {
+			sql = SeriesRanking.wrapMetrics(sql, groupColumns, columns.size(),
+				first == Aggregation.SUM || first == Aggregation.RATE, queryProperties.maxGroups());
+		}
+		return new CompiledQuery(sql, scope.parameters, window.fromEpoch(), window.toEpoch(), window.interval(), null,
+			groupBy, rollup.rolledUp(), serverSettings, columns.stream().map(TableColumns.Column::key).toList(),
+			columns.stream().map(TableColumns.Column::aggregation).toList(), 0, QuerySource.METRICS);
+	}
+
+	/**
 	 * Builds a table query: one row per group over the whole range. Sample aggregations and percentiles come from
 	 * different tables, so each kind is its own subquery and they are joined on the group.
 	 */
@@ -369,7 +432,8 @@ public class MetricQueryCompiler {
 			+ tableColumns.order(request, columns, groupBy) + "\nLIMIT {limit:UInt32}";
 		List<String> metricKeys = columns.stream().map(TableColumns.Column::key).toList();
 		return new CompiledQuery(sql, scope.parameters, window.fromEpoch(), window.toEpoch(), null, null, groupBy,
-			rollup.rolledUp(), serverSettings, metricKeys, limit, QuerySource.METRICS);
+			rollup.rolledUp(), serverSettings, metricKeys, columns.stream().map(TableColumns.Column::aggregation).toList(),
+			limit, QuerySource.METRICS);
 	}
 
 	/**

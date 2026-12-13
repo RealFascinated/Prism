@@ -5413,7 +5413,7 @@
           },
           "interval" : {
             "type" : "string",
-            "description" : "Defaults to `auto`. Not allowed with `metrics`.",
+            "description" : "Defaults to `auto`. With `metrics`, giving it makes the query a time series of every metric; leave it out for a table.",
             "enum" : [ "auto", "1s", "2s", "5s", "10s", "15s", "30s", "1m", "2m", "5m", "10m", "15m", "30m", "1h", "2h", "3h", "6h", "12h", "1d" ]
           },
           "from" : {
@@ -5432,19 +5432,19 @@
           },
           "metrics" : {
             "type" : "array",
-            "description" : "Table query: 1 to 8 named columns, one row per `group_by` group over the whole range. Replaces `aggregation` and `property`; not allowed with `interval` or `inner`.",
+            "description" : "1 to 8 named metrics. Without `interval`: a table with one row per `group_by` group over the whole range. With `interval`: a time series with one series per metric key and group, ranked by the first metric. Replaces `aggregation` and `property`; not allowed with `inner`.",
             "items" : {
               "$ref" : "#/components/schemas/QueryMetric"
             }
           },
           "order_by" : {
             "$ref" : "#/components/schemas/QueryOrder",
-            "description" : "Table query only. Defaults to the first metric, descending."
+            "description" : "Table only. Defaults to the first metric, descending."
           },
           "limit" : {
             "type" : "integer",
             "format" : "int32",
-            "description" : "Table query only: most rows to return, at most the group limit. Defaults to the group limit."
+            "description" : "Table only: most rows to return, at most the group limit. Defaults to the group limit."
           },
           "cohort" : {
             "$ref" : "#/components/schemas/QueryCohort",
@@ -5462,7 +5462,7 @@
           },
           "min_interval" : {
             "type" : "string",
-            "description" : "Narrowest bucket width. Not `auto`. Not allowed with `metrics`.",
+            "description" : "Narrowest bucket width. Not `auto`. Not allowed with a `metrics` table.",
             "enum" : [ "auto", "1s", "2s", "5s", "10s", "15s", "30s", "1m", "2m", "5m", "10m", "15m", "30m", "1h", "2h", "3h", "6h", "12h", "1d" ]
           }
         },
@@ -5512,7 +5512,7 @@
           },
           "series" : {
             "type" : "array",
-            "description" : "Time series only.",
+            "description" : "Time series only. With `metrics`, one series per metric key and group.",
             "items" : {
               "$ref" : "#/components/schemas/QuerySeries"
             }
@@ -5547,6 +5547,10 @@
       "QuerySeries" : {
         "type" : "object",
         "properties" : {
+          "metric" : {
+            "type" : "string",
+            "description" : "Key of the metric this series plots. Only with `metrics`."
+          },
           "group" : {
             "type" : "object",
             "additionalProperties" : {

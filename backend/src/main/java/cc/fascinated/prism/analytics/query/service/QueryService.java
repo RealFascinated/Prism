@@ -90,6 +90,9 @@ public class QueryService {
 		for (long bucket = compiled.fromEpoch(); bucket < compiled.toEpoch(); bucket += step) {
 			timestamps.add(bucket);
 		}
+		if (compiled.multiSeries()) {
+			return multiSeriesResponse(compiled, rows, elapsedMs, timestamps);
+		}
 		double[] emptyBucket = new double[timestamps.size()];
 		Arrays.fill(emptyBucket, compiled.aggregation().zeroFilled() ? 0 : Double.NaN);
 
@@ -131,12 +134,86 @@ public class QueryService {
 				double value = bucketValues[position];
 				values.add(position < firstPosition || Double.isNaN(value) ? null : value);
 			}
-			series.add(new QuerySeries(group, values));
+			series.add(new QuerySeries(null, group, values));
 		}
 		boolean grouped = !compiled.groupBy().isEmpty();
 		return new QueryResponse(Instant.ofEpochSecond(compiled.fromEpoch()), Instant.ofEpochSecond(compiled.toEpoch()),
 			elapsedMs, compiled.interval().wireName(), timestamps, series, null, null, grouped ? totalGroups : null,
 			grouped ? totalGroups > series.size() : null);
+	}
+
+	/**
+	 * Pivots the rows of a multi-metric time series into one series per group and metric key, groups in rank order and
+	 * keys in request order. Buckets before a group's first row are gaps, and a metric with no value in a bucket that has
+	 * a row reads 0 when its aggregation is zero-filled and a gap otherwise.
+	 */
+	private static QueryResponse multiSeriesResponse(CompiledQuery compiled, List<QueryRow> rows, long elapsedMs,
+		List<Long> timestamps) {
+		long step = compiled.interval().seconds();
+		int metricCount = compiled.metricKeys().size();
+		boolean grouped = !compiled.groupBy().isEmpty();
+		Map<List<String>, double[][]> valuesByGroup = new LinkedHashMap<>();
+		Map<List<String>, Integer> firstPositionByGroup = new HashMap<>();
+		if (!grouped) {
+			valuesByGroup.put(List.of(), emptyMetrics(compiled, timestamps.size()));
+		}
+		long totalGroups = 0;
+		for (QueryRow row : rows) {
+			List<String> group = new ArrayList<>();
+			for (int index = 0; index < compiled.groupBy().size(); index++) {
+				group.add(row.getString("group" + index));
+			}
+			double[][] values = valuesByGroup.computeIfAbsent(group, (key) -> emptyMetrics(compiled, timestamps.size()));
+			if (grouped) {
+				totalGroups = row.getLong("total_groups");
+			}
+			long bucketOffset = row.getLong("bucket") - compiled.fromEpoch();
+			int position = (int) (bucketOffset / step);
+			if (bucketOffset < 0 || position >= timestamps.size()) {
+				throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_query",
+					"The query returned data outside its time range");
+			}
+			firstPositionByGroup.merge(group, position, Math::min);
+			for (int metricIndex = 0; metricIndex < metricCount; metricIndex++) {
+				String column = "m" + metricIndex;
+				if (row.hasValue(column)) {
+					values[metricIndex][position] = row.getDouble(column);
+				} else {
+					values[metricIndex][position] = compiled.metricAggregations().get(metricIndex).zeroFilled() ? 0
+						: Double.NaN;
+				}
+			}
+		}
+
+		List<QuerySeries> series = new ArrayList<>();
+		for (Map.Entry<List<String>, double[][]> entry : valuesByGroup.entrySet()) {
+			Map<String, String> group = new LinkedHashMap<>();
+			for (int index = 0; index < compiled.groupBy().size(); index++) {
+				group.put(compiled.groupBy().get(index), entry.getKey().get(index));
+			}
+			int firstPosition = firstPositionByGroup.getOrDefault(entry.getKey(), 0);
+			for (int metricIndex = 0; metricIndex < metricCount; metricIndex++) {
+				double[] bucketValues = entry.getValue()[metricIndex];
+				List<Double> values = new ArrayList<>(bucketValues.length);
+				for (int position = 0; position < bucketValues.length; position++) {
+					double value = bucketValues[position];
+					values.add(position < firstPosition || Double.isNaN(value) ? null : value);
+				}
+				series.add(new QuerySeries(compiled.metricKeys().get(metricIndex), group, values));
+			}
+		}
+		long groupCount = grouped ? totalGroups : series.size() / metricCount;
+		return new QueryResponse(Instant.ofEpochSecond(compiled.fromEpoch()), Instant.ofEpochSecond(compiled.toEpoch()),
+			elapsedMs, compiled.interval().wireName(), timestamps, series, null, null, grouped ? groupCount : null,
+			grouped ? groupCount > series.size() / metricCount : null);
+	}
+
+	private static double[][] emptyMetrics(CompiledQuery compiled, int bucketCount) {
+		double[][] values = new double[compiled.metricKeys().size()][bucketCount];
+		for (int index = 0; index < values.length; index++) {
+			Arrays.fill(values[index], compiled.metricAggregations().get(index).zeroFilled() ? 0 : Double.NaN);
+		}
+		return values;
 	}
 
 	private static QueryResponse tableResponse(CompiledQuery compiled, List<QueryRow> rows, long elapsedMs) {

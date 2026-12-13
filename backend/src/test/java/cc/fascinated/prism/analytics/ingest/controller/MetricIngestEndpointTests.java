@@ -402,14 +402,10 @@ class MetricIngestEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void rawTablesExpireAfterTheConfiguredRetention() {
-		for (String table : List.of("metric_samples", "metric_buckets")) {
+	void metricTablesKeepTheirDataForever() {
+		for (String table : List.of("metric_samples", "metric_buckets", "metric_series")) {
 			assertThat(query("SELECT create_table_query FROM system.tables WHERE database = currentDatabase() "
-				+ "AND name = '" + table + "'").get(0).getString("create_table_query"))
-				.contains("TTL timestamp + toIntervalDay(14)");
+				+ "AND name = '" + table + "'").get(0).getString("create_table_query")).doesNotContain("TTL");
 		}
-		assertThat(query("SELECT create_table_query FROM system.tables WHERE database = currentDatabase() "
-			+ "AND name = 'metric_series'").get(0).getString("create_table_query"))
-			.contains("TTL last_seen + toIntervalDay(14)");
 	}
 }

@@ -44,7 +44,7 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	private static String document(String variables, String... panels) {
-		return "{\"schema_version\":15,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
+		return "{\"schema_version\":16,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
 			+ (variables == null ? "" : ",\"variables\":" + variables) + ",\"panels\":[" + String.join(",", panels)
 			+ "]}";
 	}
@@ -79,7 +79,7 @@ class DashboardDefinitionValidatorTests {
 		ValidatedDefinition validated = validator.validate(PROJECT,
 			mapper.readTree(document(variables, panel("p1", grid(0, 0, 12, 8), query),
 				panel("p2", grid(12, 0, 12, 8), PURCHASES))));
-		assertThat(validated.schemaVersion()).isEqualTo(15);
+		assertThat(validated.schemaVersion()).isEqualTo(16);
 		assertThat(validated.definition().toString()).isEqualTo(validated.json());
 		assertThat(mapper.readTree(validated.json()).path("panels")).hasSize(2);
 	}
@@ -120,8 +120,8 @@ class DashboardDefinitionValidatorTests {
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES), panel("p2", "{\"x\":0}", PURCHASES)),
 			"panels[1]");
 		assertInvalid("{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[]}",
-			"schema_version: must be 15");
-		assertInvalid("{\"schema_version\":15,\"panels\":[]}", "time");
+			"schema_version: must be 16");
+		assertInvalid("{\"schema_version\":16,\"panels\":[]}", "time");
 		assertInvalid(document(null).replace("\"now-24h\"", "\"yesterday\""), "time.from");
 	}
 
@@ -280,8 +280,8 @@ class DashboardDefinitionValidatorTests {
 			"\"event_name\":\"first-action\",\"aggregation\":\"count\""), null)), "panels[0].query", "metrics");
 		assertInvalid(document(null, tablePanel(TABLE_QUERY, null)), "panels[0].query.cohort.filters[0]",
 			"unknown variable type");
-		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), TABLE_QUERY)), "panels[0].query.metrics",
-			"only table, stat and pie panels");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), TABLE_QUERY).replace("timeseries", "bar")),
+			"panels[0].query.metrics", "only table, time-series, stat and pie panels");
 	}
 
 	@Test
@@ -614,6 +614,30 @@ class DashboardDefinitionValidatorTests {
 			"panels[0].query", "sum");
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), "{\"source\":\"other\",\"aggregation\":\"count\"}")),
 			"panels[0].query.source");
+	}
+
+	@Test
+	void aTimeSeriesPanelCanHaveMetrics() throws Exception {
+		String events = "{\"event_name\":\"purchase\",\"metrics\":[{\"key\":\"orders\",\"aggregation\":\"count\"},"
+			+ "{\"key\":\"p95\",\"aggregation\":\"p95\",\"property\":\"duration\"}]}";
+		validator.validate(PROJECT, mapper.readTree(document(null, panel("p1", grid(0, 0, 12, 8), events))));
+	}
+
+	@Test
+	void aTimeSeriesPanelRejectsBadMetrics() throws Exception {
+		String both = "{\"event_name\":\"purchase\",\"aggregation\":\"count\","
+			+ "\"metrics\":[{\"key\":\"orders\",\"aggregation\":\"count\"}]}";
+		String repeated = "{\"event_name\":\"purchase\",\"metrics\":[{\"key\":\"a\",\"aggregation\":\"count\"},"
+			+ "{\"key\":\"a\",\"aggregation\":\"unique_actors\"}]}";
+		String usage = "{\"source\":\"usage\",\"property\":\"events\","
+			+ "\"metrics\":[{\"key\":\"a\",\"aggregation\":\"sum\"}]}";
+		String tooMany = "{\"event_name\":\"purchase\",\"metrics\":[" + String.join(",", java.util.Collections.nCopies(9,
+			"{\"key\":\"a\",\"aggregation\":\"count\"}")) + "]}";
+
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), both)), "panels[0].query");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), repeated)), "panels[0].query", "used twice");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), usage)), "panels[0].query.metrics", "usage");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), tooMany)), "panels[0].query");
 	}
 
 	@Test

@@ -139,6 +139,46 @@ class QueryEndpointTests extends IntegrationTestBase {
 		assertThat(onlySeries(longer)).containsExactly(2.0, 2.0, 1.0, 0.0);
 	}
 
+	private static JsonNode seriesForKey(JsonNode response, String key, String property, String value) {
+		for (JsonNode series : response.get("series")) {
+			boolean sameGroup = property == null ? series.get("group").isEmpty()
+				: value.equals(series.get("group").get(property).asString());
+			if (sameGroup && key.equals(series.get("metric").asString())) {
+				return series;
+			}
+		}
+		throw new AssertionError("no series " + key + " for " + property + "=" + value + " in " + response);
+	}
+
+	@Test
+	void metricsWithAnIntervalReturnOneSeriesPerKeyOnSharedTimestamps() throws Exception {
+		String metrics = ",\"metrics\":[{\"key\":\"orders\",\"aggregation\":\"count\"},"
+			+ "{\"key\":\"revenue\",\"aggregation\":\"sum\"},{\"key\":\"typical\",\"aggregation\":\"avg\"}]";
+		String body = "{\"event_name\":\"purchase\",\"interval\":\"1h\",\"from\":\"" + H0 + "\",\"to\":\""
+			+ H0.plus(3, ChronoUnit.HOURS) + "\"" + metrics + "}";
+		JsonNode response = run(body);
+
+		assertThat(response.get("timestamps").size()).isEqualTo(3);
+		assertThat(response.get("series").size()).isEqualTo(3);
+		assertThat(values(seriesForKey(response, "orders", null, null))).containsExactly(2.0, 2.0, 1.0);
+		assertThat(values(seriesForKey(response, "revenue", null, null))).containsExactly(30.0, 30.0, 40.0);
+		assertThat(values(seriesForKey(response, "typical", null, null))).containsExactly(15.0, 30.0, 40.0);
+		assertThat(response.has("columns")).isFalse();
+	}
+
+	@Test
+	void groupedMetricsSeriesRankGroupsByTheFirstMetric() throws Exception {
+		String body = "{\"event_name\":\"purchase\",\"interval\":\"1h\",\"group_by\":[\"region\"],\"from\":\"" + H0
+			+ "\",\"to\":\"" + H0.plus(3, ChronoUnit.HOURS) + "\",\"metrics\":[{\"key\":\"orders\","
+			+ "\"aggregation\":\"count\"},{\"key\":\"revenue\",\"aggregation\":\"sum\"}]}";
+		JsonNode response = run(body);
+
+		assertThat(response.get("series").size()).isEqualTo(6);
+		assertThat(response.get("total_rows").asLong()).isEqualTo(3);
+		assertThat(values(seriesForKey(response, "orders", "region", "eu"))).containsExactly(1.0, 2.0, 0.0);
+		assertThat(values(seriesForKey(response, "revenue", "region", "us"))).containsExactly(20.0, 0.0, 0.0);
+	}
+
 	@Test
 	void rollupAndRawTableGiveTheSameResults() throws Exception {
 		for (String aggregation : new String[] {"count", "sum", "avg", "min", "max"}) {

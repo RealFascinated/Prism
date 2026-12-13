@@ -54,6 +54,7 @@ public class DashboardDefinitionValidator {
 	private static final String TABLE_TYPE = "table";
 	private static final String STAT_TYPE = "stat";
 	private static final String PIE_TYPE = "pie";
+	private static final String TIME_SERIES_TYPE = "timeseries";
 	private static final Set<String> SUMMING_REDUCES = Set.of("sum", "avg");
 	private static final List<String> PIE_ONLY_OPTIONS = List.of("donut", "show_values", "max_slices");
 	private static final Pattern VARIABLE_REFERENCE = Pattern.compile("\\$\\{([A-Za-z_][A-Za-z0-9_]*)}");
@@ -264,15 +265,28 @@ public class DashboardDefinitionValidator {
 	}
 
 	/**
-	 * Rejects {@code metrics} on a panel that cannot show a table. A stat panel may use the table form for a value no
-	 * time series can give (such as unique actors over the whole range), with one metric and no {@code group_by}.
+	 * Rejects {@code metrics} on a panel that cannot show them. A time-series panel draws one series per metric, from
+	 * the events or metrics source. A stat panel may use the table form for a value no time series can give (such as
+	 * unique actors over the whole range), with one metric and no {@code group_by}.
 	 */
 	private static void checkMetrics(JsonNode query, String type, String prefix) {
-		if (!query.has("metrics") || TABLE_TYPE.equals(type) || PIE_TYPE.equals(type)) {
+		if (!query.has("metrics")) {
+			return;
+		}
+		if (TIME_SERIES_TYPE.equals(type)) {
+			if ("usage".equals(query.path("source").asString(""))) {
+				throw invalid(prefix + ".query.metrics: not available with the usage source");
+			}
+			return;
+		}
+		if (query.has("interval")) {
+			throw invalid(prefix + ".query.interval: only a time-series panel can combine metrics with an interval");
+		}
+		if (TABLE_TYPE.equals(type) || PIE_TYPE.equals(type)) {
 			return;
 		}
 		if (!STAT_TYPE.equals(type)) {
-			throw invalid(prefix + ".query.metrics: only table, stat and pie panels can have metrics");
+			throw invalid(prefix + ".query.metrics: only table, time-series, stat and pie panels can have metrics");
 		}
 		if (query.path("metrics").size() != 1 || !query.path("group_by").isEmpty()) {
 			throw invalid(prefix + ".query.metrics: a stat panel needs exactly one metric and no group_by");

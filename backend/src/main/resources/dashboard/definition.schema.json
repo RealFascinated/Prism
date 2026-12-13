@@ -6,7 +6,7 @@
 	"additionalProperties": false,
 	"required": ["schema_version", "time", "panels"],
 	"properties": {
-		"schema_version": { "const": 15, "description": "Version of this document format." },
+		"schema_version": { "const": 16, "description": "Version of this document format." },
 		"time": {
 			"type": "object",
 			"description": "Default time range. Each end is relative to now (`now`, `now-24h`; units m, h, d, w) or an RFC 3339 date and time.",
@@ -195,14 +195,14 @@
 				"property": { "type": "string" },
 				"group_by": { "type": "array", "items": { "type": "string" }, "maxItems": 3 },
 				"filters": { "$ref": "#/$defs/filters" },
-				"interval": { "type": "string" },
-				"min_interval": { "type": "string", "description": "Narrowest bucket width: `auto` is raised to it and a narrower `interval` is rejected. Not allowed with `metrics`." },
+				"interval": { "type": "string", "description": "Bucket width. With `metrics`, only time-series panels may set it." },
+				"min_interval": { "type": "string", "description": "Narrowest bucket width: `auto` is raised to it and a narrower `interval` is rejected. Not allowed with `metrics` unless `interval` is set." },
 				"per": { "enum": ["1s", "1m", "1h", "1d"], "description": "Required with the `rate` aggregation: the time unit the rate is counted per." },
 				"metrics": {
 					"type": "array",
 					"minItems": 1,
 					"maxItems": 8,
-					"description": "Table and pie panels: named columns, one row per `group_by` group over the whole range. A pie has exactly one. Stat panels may have one without `group_by`. Replaces `aggregation` and `property`.",
+					"description": "Table and pie panels: named columns, one row per `group_by` group over the whole range. A pie has exactly one. Stat panels may have one without `group_by`. Time-series panels: one series per metric, over time (events and metrics sources only). Replaces `aggregation` and `property`.",
 					"items": {
 						"type": "object",
 						"additionalProperties": false,

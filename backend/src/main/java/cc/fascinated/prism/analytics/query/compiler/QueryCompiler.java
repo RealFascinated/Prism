@@ -121,13 +121,20 @@ public class QueryCompiler {
 				+ " entries together");
 		}
 		String eventName = resolveEventName(request.eventName(), filters);
-		boolean table = request.metrics() != null;
+		boolean series = TableColumns.isSeries(request);
+		boolean table = request.metrics() != null && !series;
 		List<String> groupBy = requireFields(request.groupBy(), "group_by");
-		List<TableColumns.Column> metrics = table ? tableColumns.parse(request, groupBy, this::requireProperty) : List.of();
+		List<TableColumns.Column> metrics = table ? tableColumns.parse(request, groupBy, this::requireProperty)
+			: series ? tableColumns.parseSeries(request, groupBy, this::requireProperty) : List.of();
+		if (series) {
+			for (int index = 0; index < metrics.size(); index++) {
+				rejectShareOfCohort(metrics.get(index).aggregation(), "metrics[" + index + "].aggregation");
+			}
+		}
 		Aggregation aggregation = null;
 		Stage inner = null;
 		RatePer ratePer = null;
-		if (!table) {
+		if (!table && !series) {
 			if (request.orderBy() != null || request.limit() != null) {
 				throw invalid("order_by and limit need metrics");
 			}
@@ -182,12 +189,15 @@ public class QueryCompiler {
 			return compileTable(request, groupBy, metrics, scopeFilter(eventName), conditions, cohortWhere, window,
 				parameters);
 		}
+		if (series) {
+			return compileMultiSeries(groupBy, metrics, scopeFilter(eventName), conditions, window, parameters);
+		}
 		boolean fromRollup = answerableFromRollup(aggregation, inner, request.property(), groupBy, filters, cohort, window);
 		String sql = seriesSql(aggregation, ratePer, request.property(), groupBy, inner, scopeFilter(eventName), conditions,
 			window, fromRollup);
 		Map<String, String> serverSettings = inner == null ? Map.of() : innerRowSettings();
 		return new CompiledQuery(sql, parameters, window.fromEpoch(), window.toEpoch(), window.interval(), aggregation,
-			groupBy, fromRollup, serverSettings, List.of(), 0, QuerySource.EVENTS);
+			groupBy, fromRollup, serverSettings, List.of(), List.of(), 0, QuerySource.EVENTS);
 	}
 
 	/**
@@ -236,7 +246,7 @@ public class QueryCompiler {
 				+ "\nGROUP BY day\nORDER BY day";
 		}
 		return new CompiledQuery(sql, parameters, window.fromEpoch(), window.toEpoch(),
-			table ? null : QueryInterval.ONE_DAY, aggregation, List.of(), false, Map.of(), metricKeys, 0,
+			table ? null : QueryInterval.ONE_DAY, aggregation, List.of(), false, Map.of(), metricKeys, List.of(), 0,
 			QuerySource.USAGE);
 	}
 
@@ -303,6 +313,47 @@ public class QueryCompiler {
 	}
 
 	/**
+	 * Compiles a time series of several metrics: one pass over {@code events} that returns a row per bucket and group
+	 * with a column per metric, ranked by the first metric and cut to {@code maxGroups} groups when grouped.
+	 */
+	private CompiledQuery compileMultiSeries(List<String> groupBy, List<TableColumns.Column> metrics, String scopeFilter,
+		List<String> conditions, QueryWindow window, Map<String, Object> parameters) {
+		List<String> select = new ArrayList<>();
+		select.add(bucketExpression("toUnixTimestamp(timestamp)", window) + " AS " + BUCKET_COLUMN);
+		List<String> groupAliases = new ArrayList<>();
+		for (int index = 0; index < groupBy.size(); index++) {
+			groupAliases.add("group" + index);
+			select.add(textExpression(groupBy.get(index), "group_by") + " AS group" + index);
+		}
+		for (int index = 0; index < metrics.size(); index++) {
+			TableColumns.Column metric = metrics.get(index);
+			String reduced = metric(metric.aggregation(), metric.property(), null);
+			if (metric.aggregation() == Aggregation.RATE) {
+				reduced = metric.per().scale(reduced, RatePer.bucketSeconds(BUCKET_COLUMN, window.interval().seconds()));
+			}
+			select.add(reduced + " AS m" + index);
+		}
+		List<String> groupColumns = new ArrayList<>(groupAliases);
+		groupColumns.addFirst(BUCKET_COLUMN);
+		List<String> where = new ArrayList<>();
+		where.add(scopeFilter);
+		where.add(TIME_RANGE);
+		where.addAll(conditions);
+		String sql = "SELECT " + String.join(", ", select) + "\nFROM events\nWHERE " + String.join(" AND ", where)
+			+ "\nGROUP BY " + String.join(", ", groupColumns);
+		if (groupAliases.isEmpty()) {
+			sql += "\nORDER BY " + BUCKET_COLUMN;
+		} else {
+			Aggregation first = metrics.getFirst().aggregation();
+			sql = SeriesRanking.wrapMetrics(sql, groupAliases, metrics.size(),
+				first.additive() || first == Aggregation.RATE, queryProperties.maxGroups());
+		}
+		return new CompiledQuery(sql, parameters, window.fromEpoch(), window.toEpoch(), window.interval(), null, groupBy,
+			false, Map.of(), metrics.stream().map(TableColumns.Column::key).toList(),
+			metrics.stream().map(TableColumns.Column::aggregation).toList(), 0, QuerySource.EVENTS);
+	}
+
+	/**
 	 * Compiles the table form of a query: one row per group over the whole range, sorted and cut to the limit in
 	 * ClickHouse. The inner row cap applies as for two-stage queries, and the rollup is never used.
 	 */
@@ -352,7 +403,8 @@ public class QueryCompiler {
 		sql.append("\nORDER BY ").append(orderBy).append("\nLIMIT {limit:UInt32}");
 		List<String> metricKeys = metrics.stream().map(TableColumns.Column::key).toList();
 		return new CompiledQuery(sql.toString(), parameters, window.fromEpoch(), window.toEpoch(), null, null, groupBy,
-			false, innerRowSettings(), metricKeys, limit, QuerySource.EVENTS);
+			false, innerRowSettings(), metricKeys, metrics.stream().map(TableColumns.Column::aggregation).toList(), limit,
+			QuerySource.EVENTS);
 	}
 
 	/**
