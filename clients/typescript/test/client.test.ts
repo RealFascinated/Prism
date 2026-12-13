@@ -139,7 +139,39 @@ describe("PrismClient", () => {
 		expect(errors).toHaveLength(1)
 		expect(errors[0]!.message).toContain("400")
 		expect(errors[0]!.message).toContain("invalid_batch")
+		expect(errors[0]!.message).toContain("/v1/ingest")
+		expect(errors[0]!.message).not.toContain("endpoint URL")
 		expect(errors[0]!.message).toContain("events[0].event_name is blank")
+		await client.close()
+	})
+
+	test("describes a non-problem rejection with content type and body excerpt", async () => {
+		respond = () =>
+			new Response(`<html>Not Acceptable ${"x".repeat(400)}</html>`, {
+				status: 406,
+				headers: { "Content-Type": "text/html" },
+			})
+		const { client, errors } = newClient()
+		client.queuePoint({ name: "bad" })
+		await client.flush()
+		expect(errors).toHaveLength(1)
+		const message = errors[0]!.message
+		expect(message).toContain("406")
+		expect(message).toContain("text/html")
+		expect(message).toContain("<html>Not Acceptable")
+		expect(message).toContain("/v1/ingest")
+		expect(message).toContain("check the configured endpoint URL")
+		expect(message.length).toBeLessThan(550)
+		await client.close()
+	})
+
+	test("describes an empty rejection body", async () => {
+		respond = () => new Response(null, { status: 406 })
+		const { client, errors } = newClient()
+		client.queuePoint({ name: "bad" })
+		await client.flush()
+		expect(errors[0]!.message).toContain("406")
+		expect(errors[0]!.message).toContain("empty body")
 		await client.close()
 	})
 

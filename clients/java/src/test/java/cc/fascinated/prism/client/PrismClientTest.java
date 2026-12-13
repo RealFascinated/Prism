@@ -40,6 +40,7 @@ class PrismClientTest {
 	private final List<PrismClient> clients = new CopyOnWriteArrayList<>();
 	private volatile String responseBody = "{\"accepted\":1,\"rejected\":[]}";
 	private volatile String errorBody = "{\"code\":\"error\"}";
+	private volatile String errorContentType = "application/json";
 	private volatile long responseDelayMillis;
 	private HttpServer server;
 
@@ -62,7 +63,7 @@ class PrismClientTest {
 			Integer scripted = scriptedStatuses.poll();
 			int status = scripted == null ? 200 : scripted;
 			byte[] response = (status == 200 ? responseBody : errorBody).getBytes(StandardCharsets.UTF_8);
-			exchange.getResponseHeaders().add("Content-Type", "application/json");
+			exchange.getResponseHeaders().add("Content-Type", status == 200 ? "application/json" : errorContentType);
 			exchange.sendResponseHeaders(status, response.length);
 			exchange.getResponseBody().write(response);
 			exchange.close();
@@ -202,6 +203,40 @@ class PrismClientTest {
 		assertTrue(errors.get(0).message().contains("400"));
 		assertTrue(errors.get(0).message().contains("invalid_batch"));
 		assertTrue(errors.get(0).message().contains("events[0].event_name is blank"));
+		assertTrue(errors.get(0).message().contains("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/ingest"));
+		assertFalse(errors.get(0).message().contains("endpoint URL"));
+	}
+
+	@Test
+	void describesNonProblemRejectionWithContentTypeAndBodyExcerpt() {
+		errorContentType = "text/html";
+		errorBody = "<html>Not Acceptable " + "x".repeat(400) + "</html>";
+		scriptedStatuses.add(406);
+		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
+		client.queuePoint(new Point("bad"));
+		client.flush();
+
+		assertEquals(1, errors.size());
+		String message = errors.get(0).message();
+		assertTrue(message.contains("406"));
+		assertTrue(message.contains("text/html"));
+		assertTrue(message.contains("<html>Not Acceptable"));
+		assertTrue(message.contains("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/ingest"));
+		assertTrue(message.contains("check the configured endpoint URL"));
+		assertTrue(message.length() < 500);
+	}
+
+	@Test
+	void describesEmptyRejectionBody() {
+		errorBody = "";
+		scriptedStatuses.add(406);
+		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
+		client.queuePoint(new Point("bad"));
+		client.flush();
+
+		assertEquals(1, errors.size());
+		assertTrue(errors.get(0).message().contains("406"));
+		assertTrue(errors.get(0).message().contains("empty body"));
 	}
 
 	@Test

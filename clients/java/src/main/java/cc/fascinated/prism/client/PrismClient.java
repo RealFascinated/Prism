@@ -51,10 +51,13 @@ import java.util.function.Consumer;
  */
 public final class PrismClient implements AutoCloseable {
 
+	private static final String NOT_PRISM_HINT = " - this does not look like a Prism ingest response; check the configured endpoint URL";
 	private static final ObjectMapper PROBLEM_MAPPER = new ObjectMapper();
+	private static final int MAX_BODY_EXCERPT = 300;
 	private static final System.Logger LOGGER = System.getLogger(PrismClient.class.getName());
 
 	private final IngestControllerApi ingestApi;
+	private final String ingestUrl;
 	private final Duration flushInterval;
 	private final int maxBatchSize;
 	private final int maxRetries;
@@ -100,6 +103,7 @@ public final class PrismClient implements AutoCloseable {
 		apiClient.setConnectTimeout(builder.requestTimeout);
 		apiClient.setRequestInterceptor((request) -> request.header("Authorization", "Bearer " + apiKey));
 		this.ingestApi = new IngestControllerApi(apiClient);
+		this.ingestUrl = apiClient.getBaseUri() + "/v1/ingest";
 		this.flushInterval = builder.flushInterval;
 		this.maxBatchSize = builder.maxBatchSize;
 		this.maxRetries = builder.maxRetries;
@@ -413,7 +417,7 @@ public final class PrismClient implements AutoCloseable {
 				int statusCode = exception.getCode();
 				if (!isRetryable(statusCode)) {
 					failedBatchCount.incrementAndGet();
-					report(new PrismError(PrismError.Reason.BATCH_REJECTED, "server rejected the batch with status " + statusCode + describeProblem(exception), statusCode, batch.size(), exception));
+					report(new PrismError(PrismError.Reason.BATCH_REJECTED, "server rejected the batch with status " + statusCode + " from " + ingestUrl + describeProblem(exception), statusCode, batch.size(), exception));
 					return;
 				}
 				if (attempt >= maxRetries) {
@@ -432,30 +436,44 @@ public final class PrismClient implements AutoCloseable {
 	}
 
 	/**
-	 * Extracts the problem+json {@code code} and {@code detail} from a failed response so the
-	 * reported error says why the server refused the batch.
+	 * Describes a failed response so the reported error says why the server refused the batch: the problem+json
+	 * {@code code} and {@code detail} when the body has them, otherwise the response content type and the start of the
+	 * body, so a reply from a proxy or firewall is still identifiable. A reply without a problem+json {@code code} gets
+	 * a hint that the configured endpoint URL is probably wrong.
 	 *
 	 * @param exception the failed call
-	 * @return {@code ": code: detail"} with whichever parts the response had, or an empty string
+	 * @return text to append to the status and URL, starting with {@code ": "} or {@code " ("}
 	 */
 	private static String describeProblem(ApiException exception) {
+		StringBuilder description = new StringBuilder();
 		String responseBody = exception.getResponseBody();
-		if (responseBody == null || responseBody.isBlank()) {
-			return "";
-		}
-		try {
-			JsonNode problem = PROBLEM_MAPPER.readTree(responseBody);
-			StringBuilder description = new StringBuilder();
-			for (String field : List.of("code", "detail")) {
-				JsonNode value = problem.get(field);
-				if (value != null && value.isTextual() && !value.asText().isEmpty()) {
-					description.append(": ").append(value.asText());
+		if (responseBody != null && !responseBody.isBlank()) {
+			try {
+				JsonNode problem = PROBLEM_MAPPER.readTree(responseBody);
+				for (String field : List.of("code", "detail")) {
+					JsonNode value = problem == null ? null : problem.get(field);
+					if (value != null && value.isTextual() && !value.asText().isEmpty()) {
+						description.append(": ").append(value.asText());
+					}
 				}
+			} catch (IOException ioException) {
+				// not JSON; the raw body is reported below
 			}
-			return description.toString();
-		} catch (IOException ioException) {
-			return "";
 		}
+		if (!description.isEmpty()) {
+			return description.toString();
+		}
+		String contentType = exception.getResponseHeaders() == null ? null
+			: exception.getResponseHeaders().firstValue("Content-Type").orElse(null);
+		description.append(" (content type: ").append(contentType == null ? "none" : contentType).append(")");
+		if (responseBody == null || responseBody.isBlank()) {
+			description.append(": empty body");
+		} else {
+			String trimmed = responseBody.strip();
+			description.append(": ").append(trimmed.length() > MAX_BODY_EXCERPT
+				? trimmed.substring(0, MAX_BODY_EXCERPT) + "..." : trimmed);
+		}
+		return description.append(NOT_PRISM_HINT).toString();
 	}
 
 	private static boolean isRetryable(int statusCode) {

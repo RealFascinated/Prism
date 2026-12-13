@@ -343,7 +343,7 @@ export class PrismClient {
 					this.sentCount += batch.length - rejected
 					return
 				}
-				cause = await readJson(response)
+				cause = await readFailure(response)
 			} catch (error) {
 				if (this.abortController.signal.aborted) {
 					this.reportClosed(batch.length)
@@ -354,7 +354,7 @@ export class PrismClient {
 			if (!isRetryable(statusCode)) {
 				this.report({
 					reason: "batch_rejected",
-					message: `server rejected the batch with status ${statusCode}${describeProblem(cause)}`,
+					message: `server rejected the batch with status ${statusCode} from ${this.endpoint}${describeProblem(cause)}`,
 					statusCode,
 					pointCount: batch.length,
 					cause,
@@ -506,9 +506,52 @@ async function readJson<T>(response: Response): Promise<T | undefined> {
 	}
 }
 
-function describeProblem(problem: unknown): string {
-	const { code, detail } = (problem ?? {}) as { code?: unknown; detail?: unknown }
+const MAX_BODY_EXCERPT = 300
+
+interface FailedResponse {
+	contentType: string | null
+	text: string
+	problem?: { code?: unknown; detail?: unknown }
+}
+
+async function readFailure(response: Response): Promise<FailedResponse> {
+	const contentType = response.headers.get("content-type")
+	let text = ""
+	try {
+		text = await response.text()
+	} catch {
+		// unreadable body: report it as empty
+	}
+	let problem: FailedResponse["problem"]
+	try {
+		const parsed: unknown = JSON.parse(text)
+		if (parsed !== null && typeof parsed === "object") {
+			problem = parsed as FailedResponse["problem"]
+		}
+	} catch {
+		// not JSON: the text excerpt is reported instead
+	}
+	return { contentType, text, problem }
+}
+
+function describeProblem(cause: unknown): string {
+	if (cause === null || typeof cause !== "object" || !("text" in cause)) {
+		return cause instanceof Error ? `: ${cause.message}` : ""
+	}
+	const { contentType, text, problem } = cause as FailedResponse
+	const code = problem?.code
+	const detail = problem?.detail
 	const codeText = typeof code === "string" ? `: ${code}` : ""
 	const detailText = typeof detail === "string" && detail.length > 0 ? `: ${detail}` : ""
-	return codeText + detailText
+	if (codeText || detailText) {
+		return codeText + detailText
+	}
+	const trimmed = text.trim()
+	const excerpt =
+		trimmed.length === 0
+			? "empty body"
+			: trimmed.length > MAX_BODY_EXCERPT
+				? `${trimmed.slice(0, MAX_BODY_EXCERPT)}...`
+				: trimmed
+	return ` (content type: ${contentType ?? "none"}): ${excerpt} - this does not look like a Prism ingest response; check the configured endpoint URL`
 }
