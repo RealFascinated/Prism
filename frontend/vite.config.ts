@@ -31,7 +31,7 @@ const codeSplittingGroups = [
 	{
 		name: "dashboard-ui",
 		test: modulePath(
-			"src[\\\\/](components[\\\\/](dashboard-|static-dashboard|time-series|pie-chart|panel-|time-range|refresh-control|variable-combobox|fit-text|legend|format-fields|display-fields|axis-|pie-fields|table-fields|threshold|series-name|filter-fields|source-picker|registry-inputs|add-panel|metric-detail)|lib[\\\\/](formats|display|chart-|time-series|tooltip-layout|pie-|thresholds|stat|panel-|dashboard-(draft|responsive|settings)|bar-width|touch-gesture))"
+			"src[\\\\/](components[\\\\/](dashboard-|static-dashboard|time-series|pie-chart|panel-|time-range|refresh-control|variable-combobox|fit-text|legend|format-fields|display-fields|axis-|pie-fields|table-fields|threshold|series-name|filter-fields|source-picker|registry-inputs|add-panel|metric-detail)|lib[\\\\/](aggregations|metrics|formats|display|chart-|time-series|tooltip-layout|pie-|thresholds|stat|panel-|dashboard-(draft|responsive|settings)|bar-width|touch-gesture))"
 		),
 	},
 ].map((group) => ({ ...group, includeDependenciesRecursively: false }))
