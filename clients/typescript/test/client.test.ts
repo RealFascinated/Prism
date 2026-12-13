@@ -127,6 +127,39 @@ describe("PrismClient", () => {
 		await client.close()
 	})
 
+	test("includes the problem code and detail when the batch is rejected", async () => {
+		respond = () =>
+			Response.json(
+				{ code: "invalid_batch", detail: "events[0].event_name is blank" },
+				{ status: 400 },
+			)
+		const { client, errors } = newClient()
+		client.queuePoint({ name: "bad" })
+		await client.flush()
+		expect(errors).toHaveLength(1)
+		expect(errors[0]!.message).toContain("400")
+		expect(errors[0]!.message).toContain("invalid_batch")
+		expect(errors[0]!.message).toContain("events[0].event_name is blank")
+		await client.close()
+	})
+
+	test("reports a rejected metric by name", async () => {
+		respond = () =>
+			Response.json({
+				accepted: 0,
+				rejected: [],
+				rejected_metrics: [{ index: 0, code: "invalid_metric", message: "bad name" }],
+			})
+		const { client, errors } = newClient()
+		client.counter("requests").add(1)
+		await client.flush()
+		expect(errors).toHaveLength(1)
+		expect(errors[0]!.reason).toBe("point_rejected")
+		expect(errors[0]!.pointName).toBe("requests")
+		expect(errors[0]!.message).toContain("invalid_metric: bad name")
+		await client.close()
+	})
+
 	test("reports a rejected point by name", async () => {
 		respond = () =>
 			Response.json({

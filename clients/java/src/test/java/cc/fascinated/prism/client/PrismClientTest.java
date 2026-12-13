@@ -39,6 +39,7 @@ class PrismClientTest {
 	private final List<PrismError> errors = new CopyOnWriteArrayList<>();
 	private final List<PrismClient> clients = new CopyOnWriteArrayList<>();
 	private volatile String responseBody = "{\"accepted\":1,\"rejected\":[]}";
+	private volatile String errorBody = "{\"code\":\"error\"}";
 	private volatile long responseDelayMillis;
 	private HttpServer server;
 
@@ -60,7 +61,7 @@ class PrismClientTest {
 			}
 			Integer scripted = scriptedStatuses.poll();
 			int status = scripted == null ? 200 : scripted;
-			byte[] response = (status == 200 ? responseBody : "{\"code\":\"error\"}").getBytes(StandardCharsets.UTF_8);
+			byte[] response = (status == 200 ? responseBody : errorBody).getBytes(StandardCharsets.UTF_8);
 			exchange.getResponseHeaders().add("Content-Type", "application/json");
 			exchange.sendResponseHeaders(status, response.length);
 			exchange.getResponseBody().write(response);
@@ -186,6 +187,21 @@ class PrismClientTest {
 		assertEquals(1, errors.size());
 		assertEquals(PrismError.Reason.BATCH_REJECTED, errors.get(0).reason());
 		assertEquals(401, errors.get(0).statusCode());
+	}
+
+	@Test
+	void includesProblemCodeAndDetailWhenBatchRejected() {
+		errorBody = "{\"code\":\"invalid_batch\",\"detail\":\"events[0].event_name is blank\"}";
+		scriptedStatuses.add(400);
+		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
+		client.queuePoint(new Point("bad"));
+		client.flush();
+
+		assertEquals(1, errors.size());
+		assertEquals(PrismError.Reason.BATCH_REJECTED, errors.get(0).reason());
+		assertTrue(errors.get(0).message().contains("400"));
+		assertTrue(errors.get(0).message().contains("invalid_batch"));
+		assertTrue(errors.get(0).message().contains("events[0].event_name is blank"));
 	}
 
 	@Test

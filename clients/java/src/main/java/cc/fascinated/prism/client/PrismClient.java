@@ -4,9 +4,14 @@ import cc.fascinated.prism.client.generated.ApiClient;
 import cc.fascinated.prism.client.generated.ApiException;
 import cc.fascinated.prism.client.generated.api.IngestControllerApi;
 import cc.fascinated.prism.client.generated.model.IngestEvent;
+import cc.fascinated.prism.client.generated.model.IngestMetric;
 import cc.fascinated.prism.client.generated.model.IngestRequest;
 import cc.fascinated.prism.client.generated.model.IngestResponse;
 import cc.fascinated.prism.client.generated.model.RejectedEvent;
+import cc.fascinated.prism.client.generated.model.RejectedMetric;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -46,6 +51,7 @@ import java.util.function.Consumer;
  */
 public final class PrismClient implements AutoCloseable {
 
+	private static final ObjectMapper PROBLEM_MAPPER = new ObjectMapper();
 	private static final System.Logger LOGGER = System.getLogger(PrismClient.class.getName());
 
 	private final IngestControllerApi ingestApi;
@@ -254,11 +260,11 @@ public final class PrismClient implements AutoCloseable {
 	}
 
 	private void collectMetrics() {
-		for (MetricPoint metric : metrics.collect(System.currentTimeMillis())) {
+		for (IngestMetric metric : metrics.collect(System.currentTimeMillis())) {
 			if (queue.offer(new QueuedPoint(null, Map.of(), null, metric))) {
 				enqueuedCount.incrementAndGet();
 			} else {
-				report(new PrismError(PrismError.Reason.QUEUE_FULL, "queue is full, metric '" + metric.name() + "' dropped", 0, 1, null));
+				report(new PrismError(PrismError.Reason.QUEUE_FULL, "queue is full, metric '" + metric.getName() + "' dropped", 0, 1, null));
 			}
 		}
 	}
@@ -374,7 +380,7 @@ public final class PrismClient implements AutoCloseable {
 	private void sendBatch(List<QueuedPoint> batch) {
 		List<IngestEvent> events = new ArrayList<>(batch.size());
 		List<QueuedPoint> eventItems = new ArrayList<>(batch.size());
-		List<MetricPoint> metricPoints = new ArrayList<>();
+		List<IngestMetric> metricPoints = new ArrayList<>();
 		for (QueuedPoint queued : batch) {
 			if (queued.metric() != null) {
 				metricPoints.add(queued.metric());
@@ -389,14 +395,14 @@ public final class PrismClient implements AutoCloseable {
 				.actorId(point.actorId())
 				.properties(queued.properties().isEmpty() ? null : queued.properties()));
 		}
-		IngestRequest request = new MetricsIngestRequest(metricPoints).batchId(UUID.randomUUID()).events(events);
+		IngestRequest request = new IngestRequest().batchId(UUID.randomUUID()).events(events).metrics(metricPoints.isEmpty() ? null : metricPoints);
 		for (int attempt = 0; ; attempt++) {
 			request.sentAt(OffsetDateTime.now());
 			try {
 				IngestResponse response = ingestApi.ingest(request);
-				int rejectedCount = response == null || response.getRejected() == null ? 0 : response.getRejected().size();
+				int rejectedCount = response == null ? 0 : sizeOf(response.getRejected()) + sizeOf(response.getRejectedMetrics());
 				sentCount.addAndGet(Math.max(0, batch.size() - rejectedCount));
-				reportRejected(eventItems, response);
+				reportRejected(eventItems, metricPoints, response);
 				return;
 			} catch (ApiException exception) {
 				if (exception.getCause() instanceof InterruptedException) {
@@ -407,7 +413,7 @@ public final class PrismClient implements AutoCloseable {
 				int statusCode = exception.getCode();
 				if (!isRetryable(statusCode)) {
 					failedBatchCount.incrementAndGet();
-					report(new PrismError(PrismError.Reason.BATCH_REJECTED, "server rejected the batch with status " + statusCode, statusCode, batch.size(), exception));
+					report(new PrismError(PrismError.Reason.BATCH_REJECTED, "server rejected the batch with status " + statusCode + describeProblem(exception), statusCode, batch.size(), exception));
 					return;
 				}
 				if (attempt >= maxRetries) {
@@ -422,6 +428,33 @@ public final class PrismClient implements AutoCloseable {
 					return;
 				}
 			}
+		}
+	}
+
+	/**
+	 * Extracts the problem+json {@code code} and {@code detail} from a failed response so the
+	 * reported error says why the server refused the batch.
+	 *
+	 * @param exception the failed call
+	 * @return {@code ": code: detail"} with whichever parts the response had, or an empty string
+	 */
+	private static String describeProblem(ApiException exception) {
+		String responseBody = exception.getResponseBody();
+		if (responseBody == null || responseBody.isBlank()) {
+			return "";
+		}
+		try {
+			JsonNode problem = PROBLEM_MAPPER.readTree(responseBody);
+			StringBuilder description = new StringBuilder();
+			for (String field : List.of("code", "detail")) {
+				JsonNode value = problem.get(field);
+				if (value != null && value.isTextual() && !value.asText().isEmpty()) {
+					description.append(": ").append(value.asText());
+				}
+			}
+			return description.toString();
+		} catch (IOException ioException) {
+			return "";
 		}
 	}
 
@@ -441,15 +474,29 @@ public final class PrismClient implements AutoCloseable {
 		}
 	}
 
-	private void reportRejected(List<QueuedPoint> eventItems, IngestResponse response) {
-		if (response == null || response.getRejected() == null) {
+	private static int sizeOf(List<?> items) {
+		return items == null ? 0 : items.size();
+	}
+
+	private void reportRejected(List<QueuedPoint> eventItems, List<IngestMetric> metricItems, IngestResponse response) {
+		if (response == null) {
 			return;
 		}
-		for (RejectedEvent rejected : response.getRejected()) {
-			Integer index = rejected.getIndex();
-			String name = index != null && index >= 0 && index < eventItems.size() ? eventItems.get(index).point().name() : "unknown";
-			report(new PrismError(PrismError.Reason.POINT_REJECTED,
-				"point '" + name + "' rejected: " + rejected.getCode() + ": " + rejected.getMessage(), 0, 1, null));
+		if (response.getRejected() != null) {
+			for (RejectedEvent rejected : response.getRejected()) {
+				Integer index = rejected.getIndex();
+				String name = index != null && index >= 0 && index < eventItems.size() ? eventItems.get(index).point().name() : "unknown";
+				report(new PrismError(PrismError.Reason.POINT_REJECTED,
+					"point '" + name + "' rejected: " + rejected.getCode() + ": " + rejected.getMessage(), 0, 1, null));
+			}
+		}
+		if (response.getRejectedMetrics() != null) {
+			for (RejectedMetric rejected : response.getRejectedMetrics()) {
+				Integer index = rejected.getIndex();
+				String name = index != null && index >= 0 && index < metricItems.size() ? metricItems.get(index).getName() : "unknown";
+				report(new PrismError(PrismError.Reason.POINT_REJECTED,
+					"metric '" + name + "' rejected: " + rejected.getCode() + ": " + rejected.getMessage(), 0, 1, null));
+			}
 		}
 	}
 
@@ -472,7 +519,7 @@ public final class PrismClient implements AutoCloseable {
 		}
 	}
 
-	private record QueuedPoint(Point point, Map<String, Object> properties, OffsetDateTime timestamp, MetricPoint metric) {
+	private record QueuedPoint(Point point, Map<String, Object> properties, OffsetDateTime timestamp, IngestMetric metric) {
 	}
 
 	/** Builds {@link PrismClient} instances with custom options. */

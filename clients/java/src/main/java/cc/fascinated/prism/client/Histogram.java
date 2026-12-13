@@ -1,5 +1,6 @@
 package cc.fascinated.prism.client;
 
+import cc.fascinated.prism.client.generated.model.IngestHistogram;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -80,7 +81,7 @@ public final class Histogram {
 		}
 	}
 
-	MetricPoint.HistogramData take() {
+	IngestHistogram take() {
 		synchronized (this) {
 			if (count == 0) {
 				return null;
@@ -88,7 +89,7 @@ public final class Histogram {
 			Map<Integer, Long> collapsed = HistogramBuckets.collapse(buckets, IngestLimits.MAX_HISTOGRAM_BUCKETS);
 			Map<String, Long> wireBuckets = new HashMap<>();
 			collapsed.forEach((index, bucketCount) -> wireBuckets.put(String.valueOf(index), bucketCount));
-			MetricPoint.HistogramData data = new MetricPoint.HistogramData(count, sum, min, max, zero, wireBuckets);
+			IngestHistogram data = new IngestHistogram().count(count).sum(sum).min(min).max(max).zero(zero).buckets(wireBuckets);
 			count = 0;
 			sum = 0;
 			min = Double.POSITIVE_INFINITY;

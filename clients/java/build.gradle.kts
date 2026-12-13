@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "cc.fascinated.prism"
-version = "0.1.0"
+version = "0.2.0"
 
 java {
 	toolchain {
@@ -51,7 +51,7 @@ val filterIngestSpec by tasks.registering {
 		val components = spec["components"] as Map<String, Any?>
 		@Suppress("UNCHECKED_CAST")
 		val schemas = components["schemas"] as Map<String, Any?>
-		val keptSchemas = listOf("IngestRequest", "IngestEvent", "IngestResponse", "RejectedEvent")
+		val keptSchemas = listOf("IngestRequest", "IngestEvent", "IngestMetric", "IngestHistogram", "IngestResponse", "RejectedEvent", "RejectedMetric")
 		val filtered = mapOf(
 			"openapi" to spec["openapi"],
 			"info" to spec["info"],
@@ -83,7 +83,7 @@ openApiGenerate {
 	invokerPackage.set("cc.fascinated.prism.client.generated")
 	globalProperties.set(mapOf(
 		"apis" to "IngestController",
-		"models" to "IngestRequest,IngestEvent,IngestResponse,RejectedEvent",
+		"models" to "IngestRequest,IngestEvent,IngestMetric,IngestHistogram,IngestResponse,RejectedEvent,RejectedMetric",
 		"supportingFiles" to "",
 		"apiDocs" to "false",
 		"modelDocs" to "false",

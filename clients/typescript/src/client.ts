@@ -339,7 +339,7 @@ export class PrismClient {
 				})
 				statusCode = response.status
 				if (response.ok) {
-					const rejected = this.reportRejected(eventItems, await readJson<IngestResponse>(response))
+					const rejected = this.reportRejected(eventItems, metrics, await readJson<IngestResponse>(response))
 					this.sentCount += batch.length - rejected
 					return
 				}
@@ -354,7 +354,7 @@ export class PrismClient {
 			if (!isRetryable(statusCode)) {
 				this.report({
 					reason: "batch_rejected",
-					message: `server rejected the batch with status ${statusCode}${problemCode(cause)}`,
+					message: `server rejected the batch with status ${statusCode}${describeProblem(cause)}`,
 					statusCode,
 					pointCount: batch.length,
 					cause,
@@ -406,9 +406,13 @@ export class PrismClient {
 		})
 	}
 
-	private reportRejected(eventItems: QueuedPoint[], response: IngestResponse | undefined): number {
-		const rejections = response?.rejected ?? []
-		for (const rejected of rejections) {
+	private reportRejected(
+		eventItems: QueuedPoint[],
+		metrics: IngestMetric[],
+		response: IngestResponse | undefined,
+	): number {
+		const eventRejections = response?.rejected ?? []
+		for (const rejected of eventRejections) {
 			const name =
 				rejected.index !== undefined ? pointName(eventItems[rejected.index]) : undefined
 			this.report({
@@ -419,7 +423,18 @@ export class PrismClient {
 				pointName: name,
 			})
 		}
-		return rejections.length
+		const metricRejections = response?.rejected_metrics ?? []
+		for (const rejected of metricRejections) {
+			const name = rejected.index !== undefined ? metrics[rejected.index]?.name : undefined
+			this.report({
+				reason: "point_rejected",
+				message: `metric '${name ?? "unknown"}' rejected: ${rejected.code}: ${rejected.message}`,
+				statusCode: 0,
+				pointCount: 1,
+				pointName: name,
+			})
+		}
+		return eventRejections.length + metricRejections.length
 	}
 
 	private abandonQueued(): void {
@@ -491,7 +506,9 @@ async function readJson<T>(response: Response): Promise<T | undefined> {
 	}
 }
 
-function problemCode(problem: unknown): string {
-	const code = (problem as { code?: unknown } | undefined)?.code
-	return typeof code === "string" ? `: ${code}` : ""
+function describeProblem(problem: unknown): string {
+	const { code, detail } = (problem ?? {}) as { code?: unknown; detail?: unknown }
+	const codeText = typeof code === "string" ? `: ${code}` : ""
+	const detailText = typeof detail === "string" && detail.length > 0 ? `: ${detail}` : ""
+	return codeText + detailText
 }

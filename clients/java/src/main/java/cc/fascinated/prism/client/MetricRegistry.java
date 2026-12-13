@@ -1,5 +1,8 @@
 package cc.fascinated.prism.client;
 
+import cc.fascinated.prism.client.generated.model.IngestHistogram;
+import cc.fascinated.prism.client.generated.model.IngestMetric;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /**
- * Holds every metric series of a client and turns them into one {@link MetricPoint} per series and
+ * Holds every metric series of a client and turns them into one {@link IngestMetric} per series and
  * window. Invalid input never throws: it is dropped and reported once through {@link Warnings}.
  */
 final class MetricRegistry {
@@ -36,11 +39,11 @@ final class MetricRegistry {
 
 	private static final class Family {
 
-		private final MetricPoint.Kind kind;
+		private final IngestMetric.KindEnum kind;
 		private final Map<String, Series> series = new ConcurrentHashMap<>();
 		private volatile Series overflow;
 
-		private Family(MetricPoint.Kind kind) {
+		private Family(IngestMetric.KindEnum kind) {
 			this.kind = kind;
 		}
 	}
@@ -58,15 +61,15 @@ final class MetricRegistry {
 	}
 
 	Counter counter(String name, Map<String, String> labels) {
-		return (Counter) instrument(MetricPoint.Kind.COUNTER, name, labels, (metricName) -> new Counter(metricName, this::warnOnce));
+		return (Counter) instrument(IngestMetric.KindEnum.COUNTER, name, labels, (metricName) -> new Counter(metricName, this::warnOnce));
 	}
 
 	Gauge gauge(String name, Map<String, String> labels) {
-		return (Gauge) instrument(MetricPoint.Kind.GAUGE, name, labels, (metricName) -> new Gauge(metricName, this::warnOnce));
+		return (Gauge) instrument(IngestMetric.KindEnum.GAUGE, name, labels, (metricName) -> new Gauge(metricName, this::warnOnce));
 	}
 
 	Histogram histogram(String name, Map<String, String> labels) {
-		return (Histogram) instrument(MetricPoint.Kind.HISTOGRAM, name, labels, (metricName) -> new Histogram(metricName, this::warnOnce));
+		return (Histogram) instrument(IngestMetric.KindEnum.HISTOGRAM, name, labels, (metricName) -> new Histogram(metricName, this::warnOnce));
 	}
 
 	/**
@@ -76,11 +79,11 @@ final class MetricRegistry {
 	 * @param endMillis the end of the window in epoch milliseconds
 	 * @return the points, possibly empty
 	 */
-	synchronized List<MetricPoint> collect(long endMillis) {
+	synchronized List<IngestMetric> collect(long endMillis) {
 		long start = Math.max(windowStart, endMillis - IngestLimits.MAX_METRIC_WINDOW_MILLIS);
 		long end = Math.max(endMillis, start + 1);
 		windowStart = end;
-		List<MetricPoint> points = new ArrayList<>();
+		List<IngestMetric> points = new ArrayList<>();
 		for (Map.Entry<String, Family> entry : families.entrySet()) {
 			Family family = entry.getValue();
 			List<Series> all = new ArrayList<>(family.series.values());
@@ -88,18 +91,18 @@ final class MetricRegistry {
 				all.add(family.overflow);
 			}
 			for (Series series : all) {
-				MetricPoint point = switch (family.kind) {
+				IngestMetric point = switch (family.kind) {
 					case COUNTER -> {
 						double increase = ((Counter) series.instrument()).take();
-						yield increase > 0 ? new MetricPoint(entry.getKey(), family.kind, series.labels(), start, end, increase, null) : null;
+						yield increase > 0 ? newMetric(entry.getKey(), family.kind, series.labels(), start, end, increase, null) : null;
 					}
 					case GAUGE -> {
 						Double current = ((Gauge) series.instrument()).current();
-						yield current == null ? null : new MetricPoint(entry.getKey(), family.kind, series.labels(), start, end, current, null);
+						yield current == null ? null : newMetric(entry.getKey(), family.kind, series.labels(), start, end, current, null);
 					}
 					case HISTOGRAM -> {
-						MetricPoint.HistogramData data = ((Histogram) series.instrument()).take();
-						yield data == null ? null : new MetricPoint(entry.getKey(), family.kind, series.labels(), start, end, null, data);
+						IngestHistogram data = ((Histogram) series.instrument()).take();
+						yield data == null ? null : newMetric(entry.getKey(), family.kind, series.labels(), start, end, null, data);
 					}
 				};
 				if (point != null) {
@@ -110,7 +113,11 @@ final class MetricRegistry {
 		return points;
 	}
 
-	private Object instrument(MetricPoint.Kind kind, String name, Map<String, String> labels, java.util.function.Function<String, Object> create) {
+	private static IngestMetric newMetric(String name, IngestMetric.KindEnum kind, Map<String, String> labels, long start, long end, Double value, IngestHistogram histogram) {
+		return new IngestMetric().name(name).kind(kind).labels(labels).start(start).end(end).value(value).histogram(histogram);
+	}
+
+	private Object instrument(IngestMetric.KindEnum kind, String name, Map<String, String> labels, java.util.function.Function<String, Object> create) {
 		if (name == null || name.length() > IngestLimits.MAX_NAME_LENGTH || !NAME_PATTERN.matcher(name).matches()) {
 			warnOnce(PrismError.Reason.INVALID_METRIC, "invalid metric name '" + name
 				+ "': use letters, digits, '_' and '.', not starting with a digit, at most " + IngestLimits.MAX_NAME_LENGTH + " characters", String.valueOf(name));
@@ -119,7 +126,7 @@ final class MetricRegistry {
 		Family family = families.computeIfAbsent(name, (key) -> new Family(kind));
 		if (family.kind != kind) {
 			warnOnce(PrismError.Reason.INVALID_METRIC, "metric '" + name + "' is already a "
-				+ family.kind.wireName() + ", not a " + kind.wireName(), name);
+				+ family.kind.getValue() + ", not a " + kind.getValue(), name);
 			return create.apply(name);
 		}
 		Map<String, String> checked = checkLabels(name, labels);

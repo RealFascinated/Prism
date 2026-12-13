@@ -1,5 +1,8 @@
 package cc.fascinated.prism.client;
 
+import cc.fascinated.prism.client.generated.model.IngestHistogram;
+import cc.fascinated.prism.client.generated.model.IngestMetric;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -26,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MetricRegistryTest {
 
-	private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+	private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper().setSerializationInclusion(JsonInclude.Include.NON_NULL);
 
 	private static final Comparator<JsonNode> NUMERIC_EQUALITY = (first, second) -> {
 		if (first.isNumber() && second.isNumber()) {
@@ -60,7 +63,7 @@ class MetricRegistryTest {
 		return labels;
 	}
 
-	private static JsonNode toJson(MetricPoint point) {
+	private static JsonNode toJson(IngestMetric point) {
 		JsonNode node = OBJECT_MAPPER.valueToTree(point);
 		((com.fasterxml.jackson.databind.node.ObjectNode) node).remove(List.of("start", "end"));
 		return node;
@@ -72,15 +75,15 @@ class MetricRegistryTest {
 			double value = testCase.get("value").asDouble();
 			MetricRegistry registry = newRegistry(1000);
 			registry.histogram("v", null).record(value);
-			MetricPoint.HistogramData data = registry.collect(2_000).get(0).histogram();
+			IngestHistogram data = registry.collect(2_000).get(0).getHistogram();
 			if (testCase.has("zero")) {
-				assertEquals(1, data.zero());
-				assertTrue(data.buckets().isEmpty());
+				assertEquals(1, data.getZero());
+				assertTrue(data.getBuckets().isEmpty());
 			} else {
 				int index = testCase.get("index").asInt();
 				assertEquals(index, HistogramBuckets.index(value), "value " + value);
-				assertEquals(Map.of(String.valueOf(index), 1L), data.buckets());
-				assertEquals(0, data.zero());
+				assertEquals(Map.of(String.valueOf(index), 1L), data.getBuckets());
+				assertEquals(0, data.getZero());
 			}
 		}
 	}
@@ -137,15 +140,15 @@ class MetricRegistryTest {
 	void windowsFollowThePreviousCollectionAndEmptyWindowsSendNothing() {
 		MetricRegistry registry = newRegistry(1000);
 		registry.counter("hits", null).add();
-		MetricPoint first = registry.collect(2_000).get(0);
-		assertEquals(1_000, first.start());
-		assertEquals(2_000, first.end());
-		assertEquals(1.0, first.value());
+		IngestMetric first = registry.collect(2_000).get(0);
+		assertEquals(1_000, first.getStart());
+		assertEquals(2_000, first.getEnd());
+		assertEquals(1.0, first.getValue());
 		assertTrue(registry.collect(3_000).isEmpty());
 		registry.counter("hits", null).add(4);
-		MetricPoint third = registry.collect(4_000).get(0);
-		assertEquals(3_000, third.start());
-		assertEquals(4.0, third.value());
+		IngestMetric third = registry.collect(4_000).get(0);
+		assertEquals(3_000, third.getStart());
+		assertEquals(4.0, third.getValue());
 	}
 
 	@Test
@@ -155,15 +158,15 @@ class MetricRegistryTest {
 		assertTrue(registry.collect(1_500).isEmpty());
 		registry.gauge("temp", null).set(3);
 		assertEquals(1, registry.collect(2_000).size());
-		assertEquals(3.0, registry.collect(3_000).get(0).value());
+		assertEquals(3.0, registry.collect(3_000).get(0).getValue());
 	}
 
 	@Test
 	void theWindowNeverExceedsOneHour() {
 		MetricRegistry registry = newRegistry(1000);
 		registry.counter("hits", null).add();
-		MetricPoint point = registry.collect(1_000 + 5 * 3_600_000L).get(0);
-		assertEquals(3_600_000L, point.end() - point.start());
+		IngestMetric point = registry.collect(1_000 + 5 * 3_600_000L).get(0);
+		assertEquals(3_600_000L, point.getEnd() - point.getStart());
 	}
 
 	@Test
@@ -174,9 +177,9 @@ class MetricRegistryTest {
 		assertSame(first, second);
 		first.add(2);
 		second.add(3);
-		List<MetricPoint> points = registry.collect(2_000);
+		List<IngestMetric> points = registry.collect(2_000);
 		assertEquals(1, points.size());
-		assertEquals(5.0, points.get(0).value());
+		assertEquals(5.0, points.get(0).getValue());
 		assertNotSame(first, registry.counter("hits", Map.of("a", "other")));
 	}
 
@@ -186,11 +189,11 @@ class MetricRegistryTest {
 		for (String user : List.of("a", "b", "c", "d")) {
 			registry.counter("hits", Map.of("user", user)).add();
 		}
-		List<MetricPoint> points = registry.collect(2_000);
+		List<IngestMetric> points = registry.collect(2_000);
 		assertEquals(3, points.size());
-		MetricPoint overflow = points.stream().filter((point) -> point.labels().containsKey("__overflow__")).findFirst().orElseThrow();
-		assertEquals(Map.of("__overflow__", "true"), overflow.labels());
-		assertEquals(2.0, overflow.value());
+		IngestMetric overflow = points.stream().filter((point) -> point.getLabels().containsKey("__overflow__")).findFirst().orElseThrow();
+		assertEquals(Map.of("__overflow__", "true"), overflow.getLabels());
+		assertEquals(2.0, overflow.getValue());
 		assertEquals(1, warnings.stream().filter((warning) -> warning.reason() == PrismError.Reason.METRIC_SERIES_OVERFLOW).count());
 	}
 
@@ -208,12 +211,12 @@ class MetricRegistryTest {
 			tooMany.put("k" + i, "v");
 		}
 		registry.gauge("many", tooMany).set(1);
-		List<MetricPoint> points = registry.collect(2_000);
+		List<IngestMetric> points = registry.collect(2_000);
 		assertEquals(2, points.size());
-		MetricPoint ok = points.stream().filter((point) -> point.name().equals("ok")).findFirst().orElseThrow();
-		assertEquals(Map.of("good", "yes"), ok.labels());
-		MetricPoint many = points.stream().filter((point) -> point.name().equals("many")).findFirst().orElseThrow();
-		assertEquals(16, many.labels().size());
+		IngestMetric ok = points.stream().filter((point) -> point.getName().equals("ok")).findFirst().orElseThrow();
+		assertEquals(Map.of("good", "yes"), ok.getLabels());
+		IngestMetric many = points.stream().filter((point) -> point.getName().equals("many")).findFirst().orElseThrow();
+		assertEquals(16, many.getLabels().size());
 		assertTrue(warnings.size() >= 3);
 	}
 
@@ -253,9 +256,9 @@ class MetricRegistryTest {
 		} catch (IllegalStateException expected) {
 			assertEquals("boom", expected.getMessage());
 		}
-		MetricPoint.HistogramData data = registry.collect(2_000).get(0).histogram();
-		assertEquals(4, data.count());
-		assertTrue(data.max() >= 5);
+		IngestHistogram data = registry.collect(2_000).get(0).getHistogram();
+		assertEquals(4, data.getCount());
+		assertTrue(data.getMax() >= 5);
 	}
 
 	@Test
@@ -265,9 +268,9 @@ class MetricRegistryTest {
 		for (int i = 0; i < 600; i++) {
 			histogram.record(Math.pow(1.02, i - 100) * 0.999);
 		}
-		MetricPoint.HistogramData data = registry.collect(2_000).get(0).histogram();
-		assertEquals(512, data.buckets().size());
-		assertEquals(600, data.buckets().values().stream().mapToLong(Long::longValue).sum());
+		IngestHistogram data = registry.collect(2_000).get(0).getHistogram();
+		assertEquals(512, data.getBuckets().size());
+		assertEquals(600, data.getBuckets().values().stream().mapToLong(Long::longValue).sum());
 	}
 
 	@Test
@@ -282,11 +285,11 @@ class MetricRegistryTest {
 		double[] collectedSum = new double[1];
 		Thread collector = new Thread(() -> {
 			while (!finished.get()) {
-				for (MetricPoint point : registry.collect(System.currentTimeMillis())) {
-					if (point.kind() == MetricPoint.Kind.COUNTER) {
-						collectedSum[0] += point.value();
-					} else if (point.kind() == MetricPoint.Kind.HISTOGRAM) {
-						collectedCounts[0] += point.histogram().count();
+				for (IngestMetric point : registry.collect(System.currentTimeMillis())) {
+					if (point.getKind() == IngestMetric.KindEnum.COUNTER) {
+						collectedSum[0] += point.getValue();
+					} else if (point.getKind() == IngestMetric.KindEnum.HISTOGRAM) {
+						collectedCounts[0] += point.getHistogram().getCount();
 					}
 				}
 			}
@@ -307,11 +310,11 @@ class MetricRegistryTest {
 		assertTrue(executor.awaitTermination(30, TimeUnit.SECONDS));
 		finished.set(true);
 		collector.join();
-		for (MetricPoint point : registry.collect(System.currentTimeMillis() + 1)) {
-			if (point.kind() == MetricPoint.Kind.COUNTER) {
-				collectedSum[0] += point.value();
-			} else if (point.kind() == MetricPoint.Kind.HISTOGRAM) {
-				collectedCounts[0] += point.histogram().count();
+		for (IngestMetric point : registry.collect(System.currentTimeMillis() + 1)) {
+			if (point.getKind() == IngestMetric.KindEnum.COUNTER) {
+				collectedSum[0] += point.getValue();
+			} else if (point.getKind() == IngestMetric.KindEnum.HISTOGRAM) {
+				collectedCounts[0] += point.getHistogram().getCount();
 			}
 		}
 		assertEquals((double) threads * perThread, collectedSum[0]);

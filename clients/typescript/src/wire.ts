@@ -19,9 +19,16 @@ export interface RejectedEvent {
 	message?: string
 }
 
+export interface RejectedMetric {
+	index?: number
+	code?: string
+	message?: string
+}
+
 export interface IngestResponse {
 	accepted?: number
 	rejected?: RejectedEvent[]
+	rejected_metrics?: RejectedMetric[]
 }
 
 export type MetricKind = "counter" | "gauge" | "histogram"
