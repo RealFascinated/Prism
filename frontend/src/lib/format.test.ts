@@ -3,6 +3,7 @@ import {
 	formatClockTime,
 	formatDate,
 	formatRangeBound,
+	bucketNeedsSeconds,
 	formatTooltipTime,
 } from "./format"
 
@@ -18,7 +19,7 @@ describe("date formatting", () => {
 		expect(formatRangeBound(new Date(instant), "en-US", true)).toBe(
 			"Dec 9, 2026, 23:30"
 		)
-		expect(formatTooltipTime(instant, "en-US")).toBe("Dec 9, 11:30 PM")
+		expect(formatTooltipTime(instant, "en-US", 60)).toBe("Dec 9, 11:30 PM")
 	})
 
 	test("follows the given locale", () => {
@@ -27,5 +28,23 @@ describe("date formatting", () => {
 
 	test("shows Never for a missing date", () => {
 		expect(formatDate(undefined, "en-US")).toBe("Never")
+	})
+})
+
+describe("tooltip seconds", () => {
+	test("only buckets that are not whole minutes show seconds", () => {
+		expect(bucketNeedsSeconds(1)).toBe(true)
+		expect(bucketNeedsSeconds(30)).toBe(true)
+		expect(bucketNeedsSeconds(90)).toBe(true)
+		expect(bucketNeedsSeconds(60)).toBe(false)
+		expect(bucketNeedsSeconds(3600)).toBe(false)
+	})
+
+	test("the tooltip header includes seconds for sub-minute buckets", () => {
+		const withSeconds = Date.UTC(2026, 11, 13, 14, 17, 25)
+		expect(formatTooltipTime(withSeconds, "en-US", 5)).toBe(
+			"Dec 13, 2:17:25 PM"
+		)
+		expect(formatTooltipTime(withSeconds, "en-US", 60)).toBe("Dec 13, 2:17 PM")
 	})
 })

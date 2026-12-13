@@ -65,12 +65,22 @@ export function formatClockTime(milliseconds: number, locale: string) {
 	}).format(milliseconds)
 }
 
-/** The header of a chart tooltip. */
-export function formatTooltipTime(milliseconds: number, locale: string) {
+/** Whether buckets of this size need seconds to tell neighbouring points apart. */
+export function bucketNeedsSeconds(bucketSeconds: number) {
+	return bucketSeconds % 60 !== 0
+}
+
+/** The header of a chart tooltip; seconds are included when the buckets are not whole minutes. */
+export function formatTooltipTime(
+	milliseconds: number,
+	locale: string,
+	bucketSeconds: number
+) {
 	return dateFormat(locale, {
 		month: "short",
 		day: "numeric",
 		hour: "numeric",
 		minute: "2-digit",
+		...(bucketNeedsSeconds(bucketSeconds) && { second: "2-digit" }),
 	}).format(milliseconds)
 }

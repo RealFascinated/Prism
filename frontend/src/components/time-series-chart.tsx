@@ -240,7 +240,7 @@ function buildOption(
 					return cached
 				}
 				const html = tooltipHtml(
-					formatTooltipTime(timestamps[bucket] * 1000, locale) +
+					formatTooltipTime(timestamps[bucket] * 1000, locale, bucketSeconds) +
 						(bucket === partialBucket ? " · in progress" : ""),
 					rows,
 					hoveredIndex,
