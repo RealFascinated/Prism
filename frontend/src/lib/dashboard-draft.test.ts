@@ -258,6 +258,30 @@ describe("draftReducer", () => {
 		expect(next.variables[0].name).toBe("region")
 	})
 
+	test("renames a series of a multi-aggregation panel", () => {
+		const multi = draftReducer(start(), {
+			type: "updatePanel",
+			id: "a",
+			changes: {
+				query: {
+					event_name: "request",
+					interval: "5m",
+					metrics: [{ key: "p95", aggregation: "p95", property: "ms" }],
+				},
+			},
+		})
+		const renamed = draftReducer(multi, {
+			type: "renameColumn",
+			id: "a",
+			key: "p95",
+			label: "95th percentile",
+		})
+		expect(dataAt(renamed, 0).display?.columns).toEqual({
+			p95: { label: "95th percentile" },
+		})
+		expect(dataAt(renamed, 0).query.metrics).toHaveLength(1)
+	})
+
 	test("renames a column in the draft only", () => {
 		const renamed = draftReducer(start(), {
 			type: "renameColumn",

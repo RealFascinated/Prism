@@ -33,16 +33,22 @@ export const defaultSeriesName = "All events"
 
 /**
  * Series name of a chart: its group values as shown, else the panel's display name, else `fallback`
- * (the metric name for metric panels), else "All events".
+ * (the metric name for metric panels), else "All events". A multi-aggregation series (`metricKey` set) is named by
+ * the key's column label alone, or after the group values as `<groups>, <label>`; the panel's display name
+ * does not apply.
  */
 export function seriesName(
 	group: Record<string, string> | undefined,
 	display: PanelDisplay | undefined,
-	fallback: string = defaultSeriesName
+	fallback: string = defaultSeriesName,
+	metricKey?: string
 ) {
 	const values = Object.values(group ?? {}).map((value) =>
 		formatGroupValue(value, display)
 	)
+	if (metricKey !== undefined) {
+		return [...values, columnLabel(metricKey, display)].join(", ")
+	}
 	if (values.length > 0) {
 		return values.join(", ")
 	}

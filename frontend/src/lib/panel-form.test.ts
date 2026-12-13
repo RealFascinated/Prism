@@ -40,6 +40,7 @@ const baseValues = (): PanelFormValues => ({
 	interval: "auto",
 	minInterval: "none",
 	per: "1m",
+	multiSeries: false,
 	metrics: [],
 	groupLabels: {},
 	orderBy: "",
@@ -403,6 +404,99 @@ describe("table panels", () => {
 		expect(
 			panelFormSchema.safeParse({ ...table, orderBy: "nope" }).success
 		).toBe(false)
+	})
+})
+
+describe("multi-aggregation time series", () => {
+	const percentiles = () =>
+		basePanel({
+			event_name: "request",
+			interval: "5m",
+			group_by: ["route"],
+			metrics: [
+				{ key: "p50", aggregation: "p50", property: "ms" },
+				{ key: "p95", aggregation: "p95", property: "ms" },
+			],
+		})
+
+	test("round trips the series list with interval and group by", () => {
+		const form = panelToForm(percentiles())
+		expect(form.multiSeries).toBe(true)
+		expect(form.metrics.map((metric) => metric.key)).toEqual(["p50", "p95"])
+		expect(panelFormSchema.safeParse(form).success).toBe(true)
+		const { query } = formToPanelChanges(form, percentiles().query)
+		expect(query.metrics).toEqual(percentiles().query.metrics)
+		expect(query.aggregation).toBeUndefined()
+		expect(query.interval).toBe("5m")
+		expect(query.group_by).toEqual(["route"])
+		expect(query.property).toBeUndefined()
+	})
+
+	test("a single-aggregation time series stays single", () => {
+		const form = panelToForm(basePanel({ aggregation: "count" }))
+		expect(form.multiSeries).toBe(false)
+		expect(formToPanelChanges(form).query.metrics).toBeUndefined()
+	})
+
+	test("switching to several aggregations drops the single one", () => {
+		const form = {
+			...baseValues(),
+			multiSeries: true,
+			metrics: [newMetric("p95", [])],
+		}
+		const { query } = formToPanelChanges(form)
+		expect(query.aggregation).toBeUndefined()
+		expect(query.metrics?.[0].aggregation).toBe("p95")
+		expect(query.interval).toBe("auto")
+	})
+
+	test("series labels land in the display columns", () => {
+		const form = panelToForm(percentiles())
+		form.metrics[0].label = "Median"
+		expect(formToPanelChanges(form).display?.columns).toEqual({
+			p50: { label: "Median" },
+		})
+	})
+
+	test("needs one to eight series with unique keys", () => {
+		const base = { ...panelToForm(percentiles()) }
+		expect(panelFormSchema.safeParse({ ...base, metrics: [] }).success).toBe(
+			false
+		)
+		const [first] = base.metrics
+		expect(
+			panelFormSchema.safeParse({ ...base, metrics: [first, first] }).success
+		).toBe(false)
+		const nine = Array.from({ length: 9 }, (_, index) => ({
+			...first,
+			key: `series_${index}`,
+		}))
+		expect(panelFormSchema.safeParse({ ...base, metrics: nine }).success).toBe(
+			false
+		)
+		const eight = nine.slice(0, 8)
+		expect(panelFormSchema.safeParse({ ...base, metrics: eight }).success).toBe(
+			true
+		)
+	})
+
+	test("rejects table-only aggregations", () => {
+		const base = panelToForm(percentiles())
+		const result = panelFormSchema.safeParse({
+			...base,
+			metrics: [{ ...base.metrics[0], aggregation: "last_seen" }],
+		})
+		expect(result.success).toBe(false)
+	})
+
+	test("a usage panel never gets series", () => {
+		const form = {
+			...baseValues(),
+			multiSeries: true,
+			metrics: [newMetric("count", [])],
+		}
+		const { query } = formToPanelChanges(form, { source: "usage" } as never)
+		expect(query.metrics).toBeUndefined()
 	})
 })
 

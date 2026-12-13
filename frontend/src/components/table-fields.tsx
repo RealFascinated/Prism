@@ -44,9 +44,13 @@ type TableFieldsProps = {
 	newColumnAggregation: Aggregation
 	/** Whether a column can read an event property; metric columns cannot. */
 	columnsReadProperty: boolean
+	/** What the entries are called: the table's columns or a time series' series. */
+	noun?: "Column" | "Series"
+	/** Whether to offer row order, row limit and per-column format and colours (tables only). */
+	tableOptions?: boolean
 }
 
-/** Columns, row order and row limit of a table panel. */
+/** Columns, row order and row limit of a table panel; for a time series, its named series. */
 export function TableFields({
 	control,
 	setValue,
@@ -57,7 +61,10 @@ export function TableFields({
 	aggregationOptions,
 	newColumnAggregation,
 	columnsReadProperty,
+	noun = "Column",
+	tableOptions = true,
 }: TableFieldsProps) {
+	const lowerNoun = noun.toLowerCase()
 	const columns = useFieldArray({ control, name: "metrics" })
 	const groupBy = (values.groupBy ?? []).flatMap((property) =>
 		property ? [property] : []
@@ -101,7 +108,7 @@ export function TableFields({
 	return (
 		<>
 			<Field data-invalid={!!errors.metrics}>
-				<FieldLabel>Columns</FieldLabel>
+				<FieldLabel>{noun === "Column" ? "Columns" : noun}</FieldLabel>
 				<div className="flex flex-col gap-3">
 					{columns.fields.map((item, index) => {
 						const rowErrors = errors.metrics?.[index]
@@ -114,9 +121,9 @@ export function TableFields({
 								<div className="flex items-start gap-2">
 									<Field data-invalid={!!rowErrors?.label}>
 										<Input
-											aria-label={`Column ${index + 1} name`}
+											aria-label={`${noun} ${index + 1} name`}
 											autoComplete="off"
-											placeholder="Column name"
+											placeholder={`${noun} name`}
 											aria-invalid={!!rowErrors?.label}
 											value={metrics[index]?.label ?? ""}
 											onChange={(event) => rename(index, event.target.value)}
@@ -127,7 +134,7 @@ export function TableFields({
 										type="button"
 										variant="ghost"
 										size="icon-sm"
-										aria-label="Move column up"
+										aria-label={`Move ${lowerNoun} up`}
 										disabled={index === 0}
 										onClick={() => columns.swap(index, index - 1)}
 									>
@@ -137,7 +144,7 @@ export function TableFields({
 										type="button"
 										variant="ghost"
 										size="icon-sm"
-										aria-label="Move column down"
+										aria-label={`Move ${lowerNoun} down`}
 										disabled={index === columns.fields.length - 1}
 										onClick={() => columns.swap(index, index + 1)}
 									>
@@ -147,7 +154,7 @@ export function TableFields({
 										type="button"
 										variant="ghost"
 										size="icon-sm"
-										aria-label="Remove column"
+										aria-label={`Remove ${lowerNoun}`}
 										onClick={() => columns.remove(index)}
 									>
 										<XIcon />
@@ -159,7 +166,7 @@ export function TableFields({
 										name={`metrics.${index}.aggregation`}
 										render={({ field }) => (
 											<OptionSelect
-												aria-label={`Column ${index + 1} aggregation`}
+												aria-label={`${noun} ${index + 1} aggregation`}
 												value={field.value}
 												onValueChange={field.onChange}
 												options={aggregationOptions}
@@ -173,7 +180,7 @@ export function TableFields({
 											name={`metrics.${index}.per`}
 											render={({ field }) => (
 												<OptionSelect
-													aria-label={`Column ${index + 1} rate unit`}
+													aria-label={`${noun} ${index + 1} rate unit`}
 													value={field.value}
 													onValueChange={field.onChange}
 													options={ratePerLabels}
@@ -191,7 +198,7 @@ export function TableFields({
 													<PropertyInput
 														projectId={projectId}
 														eventName={eventName}
-														aria-label={`Column ${index + 1} property`}
+														aria-label={`${noun} ${index + 1} property`}
 														value={field.value}
 														onValueChange={field.onChange}
 														invalid={!!rowErrors?.property}
@@ -207,22 +214,28 @@ export function TableFields({
 										</Field>
 									)}
 								</div>
-								<FormatFields
-									control={control}
-									prefix={`metrics.${index}.`}
-									defaultLabel="Default (number)"
-									ariaPrefix={`Column ${index + 1}`}
-									error={rowErrors?.decimals}
-								/>
-								<div className="flex flex-col gap-2">
-									<span className="text-xs text-muted-foreground">Colours</span>
-									<ThresholdFields
-										control={control}
-										name={`metrics.${index}.thresholds`}
-										ariaPrefix={`Column ${index + 1} colour rule`}
-										rowErrors={rowErrors?.thresholds}
-									/>
-								</div>
+								{tableOptions && (
+									<>
+										<FormatFields
+											control={control}
+											prefix={`metrics.${index}.`}
+											defaultLabel="Default (number)"
+											ariaPrefix={`Column ${index + 1}`}
+											error={rowErrors?.decimals}
+										/>
+										<div className="flex flex-col gap-2">
+											<span className="text-xs text-muted-foreground">
+												Colours
+											</span>
+											<ThresholdFields
+												control={control}
+												name={`metrics.${index}.thresholds`}
+												ariaPrefix={`Column ${index + 1} colour rule`}
+												rowErrors={rowErrors?.thresholds}
+											/>
+										</div>
+									</>
+								)}
 							</div>
 						)
 					})}
@@ -239,10 +252,12 @@ export function TableFields({
 						}
 					>
 						<PlusIcon />
-						Add column
+						Add {lowerNoun}
 					</Button>
 				</div>
-				<FieldDescription>Up to {maxMetrics} columns.</FieldDescription>
+				<FieldDescription>
+					Up to {maxMetrics} {lowerNoun === "column" ? "columns" : lowerNoun}.
+				</FieldDescription>
 				<FieldError
 					errors={[
 						errors.metrics?.root,
@@ -252,52 +267,54 @@ export function TableFields({
 					]}
 				/>
 			</Field>
-			<div className="grid grid-cols-3 gap-2">
-				<Field className="col-span-2" data-invalid={!!errors.orderBy}>
-					<FieldLabel htmlFor="panel-order-by">Sort by</FieldLabel>
-					<div className="grid grid-cols-2 gap-2">
-						<Controller
-							control={control}
-							name="orderBy"
-							render={({ field }) => (
-								<OptionSelect
-									id="panel-order-by"
-									value={field.value}
-									onValueChange={field.onChange}
-									options={orderOptions}
-									className="w-full"
-								/>
-							)}
+			{tableOptions && (
+				<div className="grid grid-cols-3 gap-2">
+					<Field className="col-span-2" data-invalid={!!errors.orderBy}>
+						<FieldLabel htmlFor="panel-order-by">Sort by</FieldLabel>
+						<div className="grid grid-cols-2 gap-2">
+							<Controller
+								control={control}
+								name="orderBy"
+								render={({ field }) => (
+									<OptionSelect
+										id="panel-order-by"
+										value={field.value}
+										onValueChange={field.onChange}
+										options={orderOptions}
+										className="w-full"
+									/>
+								)}
+							/>
+							<Controller
+								control={control}
+								name="orderDirection"
+								render={({ field }) => (
+									<OptionSelect
+										aria-label="Sort direction"
+										value={field.value}
+										onValueChange={field.onChange}
+										options={orderDirectionLabels}
+										className="w-full"
+									/>
+								)}
+							/>
+						</div>
+						<FieldError errors={[errors.orderBy]} />
+					</Field>
+					<Field data-invalid={!!errors.limit}>
+						<FieldLabel htmlFor="panel-limit">Rows</FieldLabel>
+						<Input
+							id="panel-limit"
+							inputMode="numeric"
+							autoComplete="off"
+							placeholder={`Up to ${maxRowLimit}`}
+							aria-invalid={!!errors.limit}
+							{...control.register("limit")}
 						/>
-						<Controller
-							control={control}
-							name="orderDirection"
-							render={({ field }) => (
-								<OptionSelect
-									aria-label="Sort direction"
-									value={field.value}
-									onValueChange={field.onChange}
-									options={orderDirectionLabels}
-									className="w-full"
-								/>
-							)}
-						/>
-					</div>
-					<FieldError errors={[errors.orderBy]} />
-				</Field>
-				<Field data-invalid={!!errors.limit}>
-					<FieldLabel htmlFor="panel-limit">Rows</FieldLabel>
-					<Input
-						id="panel-limit"
-						inputMode="numeric"
-						autoComplete="off"
-						placeholder={`Up to ${maxRowLimit}`}
-						aria-invalid={!!errors.limit}
-						{...control.register("limit")}
-					/>
-					<FieldError errors={[errors.limit]} />
-				</Field>
-			</div>
+						<FieldError errors={[errors.limit]} />
+					</Field>
+				</div>
+			)}
 		</>
 	)
 }

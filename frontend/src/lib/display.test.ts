@@ -38,6 +38,21 @@ describe("group values", () => {
 		)
 	})
 
+	test("multi-aggregation series are named by their key label", () => {
+		const display = {
+			columns: { p95: { label: "95th percentile" } },
+			value_labels: { java: "Java edition" },
+		}
+		expect(seriesName({}, display, undefined, "p95")).toBe("95th percentile")
+		expect(seriesName({}, display, undefined, "p50")).toBe("p50")
+		expect(seriesName({ platform: "java" }, display, undefined, "p95")).toBe(
+			"Java edition, 95th percentile"
+		)
+		expect(seriesName({}, { series_name: "Latency" }, undefined, "p50")).toBe(
+			"p50"
+		)
+	})
+
 	test("a display name replaces All events when there are no groups", () => {
 		const display = { series_name: "Signups" }
 		expect(seriesName({}, display)).toBe("Signups")

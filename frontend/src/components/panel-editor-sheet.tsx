@@ -56,6 +56,7 @@ import {
 	maxGroupBy,
 	maxRowLimit,
 	metricAggregationLabels,
+	newMetric,
 	type PanelFormValues,
 	panelFormSchema,
 	panelToForm,
@@ -64,6 +65,7 @@ import {
 	minIntervalLabels,
 	ratePerLabels,
 	requiresProperty,
+	seriesModeLabels,
 	statReductionLabels,
 	singleValueAggregationLabels,
 	timeSeriesAggregationLabels,
@@ -181,6 +183,9 @@ function PanelEditorForm({
 	}, [isMetrics, metricKind, chosenAggregation, chosenColumns, setValue])
 	const labelMetric = isMetrics ? metricName : undefined
 	const isTable = values.type === "table"
+	const isUsage = panel.query.source === "usage"
+	const isMulti = values.type === "timeseries" && !!values.multiSeries
+	const showsColumns = isTable || isMulti
 	const isPie = values.type === "pie"
 	const maxGroups = isPie ? 1 : maxGroupBy
 	const filterCount =
@@ -299,7 +304,36 @@ function PanelEditorForm({
 							<FieldError errors={[errors.eventName]} />
 						</Field>
 					)}
-					{isTable ? (
+					{values.type === "timeseries" && !isUsage && (
+						<Field>
+							<FieldLabel htmlFor="panel-series-mode">Series</FieldLabel>
+							<OptionSelect
+								id="panel-series-mode"
+								value={isMulti ? "several" : "single"}
+								onValueChange={(mode) => {
+									const several = mode === "several"
+									setValue("multiSeries", several, { shouldDirty: true })
+									if (several && (values.metrics?.length ?? 0) === 0) {
+										setValue(
+											"metrics",
+											[
+												newMetric(
+													isMetrics
+														? defaultMetricAggregation(metricKind)
+														: (values.aggregation ?? "count"),
+													values.groupBy ?? []
+												),
+											],
+											{ shouldDirty: true }
+										)
+									}
+								}}
+								options={seriesModeLabels}
+								className="w-full"
+							/>
+						</Field>
+					)}
+					{showsColumns ? (
 						<TableFields
 							control={form.control}
 							setValue={form.setValue}
@@ -310,12 +344,16 @@ function PanelEditorForm({
 							aggregationOptions={
 								isMetrics
 									? metricAggregationLabels(metricKind)
-									: aggregationLabels
+									: isMulti
+										? timeSeriesAggregationLabels
+										: aggregationLabels
 							}
 							newColumnAggregation={
 								isMetrics ? defaultMetricAggregation(metricKind) : "count"
 							}
 							columnsReadProperty={!isMetrics}
+							noun={isMulti ? "Series" : "Column"}
+							tableOptions={isTable}
 						/>
 					) : (
 						<>

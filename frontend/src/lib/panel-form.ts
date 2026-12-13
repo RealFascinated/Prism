@@ -412,6 +412,7 @@ export const panelFormSchema = z
 			.max(maxFilters, `Use at most ${maxFilters} filters.`),
 		interval: z.enum(intervals),
 		minInterval: z.enum(minIntervalChoices),
+		multiSeries: z.boolean(),
 		metrics: z
 			.array(metricSchema)
 			.max(maxMetrics, `Use at most ${maxMetrics} columns.`),
@@ -458,14 +459,18 @@ export const panelFormSchema = z
 		if (isMetrics) {
 			validateMetricSource(values, context)
 		}
-		if (values.type === "table") {
-			validateTable(values, context)
+		if (usesColumns(values)) {
+			const keys = validateColumns(values, context)
+			if (values.type === "table") {
+				validateOrderAndLimit(values, context, keys)
+			}
 		}
 		if (values.type === "pie") {
 			validatePie(values, context)
 		}
 		if (
 			(values.type === "timeseries" || values.type === "bar") &&
+			!usesColumns(values) &&
 			values.aggregation === "share_of_cohort"
 		) {
 			context.addIssue({
@@ -476,7 +481,7 @@ export const panelFormSchema = z
 		}
 		if (
 			!isMetrics &&
-			values.type !== "table" &&
+			!usesColumns(values) &&
 			acceptsProperty(values.aggregation) &&
 			values.property !== ""
 		) {
@@ -491,7 +496,7 @@ export const panelFormSchema = z
 		}
 		if (
 			!isMetrics &&
-			values.type !== "table" &&
+			!usesColumns(values) &&
 			requiresProperty(values.aggregation) &&
 			values.property === ""
 		) {
@@ -601,7 +606,7 @@ function validateMetricSource(
 				"Use letters, digits, underscores and dots, not starting with a digit.",
 		})
 	}
-	if (values.type === "table") {
+	if (usesColumns(values)) {
 		values.metrics.forEach((column, index) => {
 			if (!supported.includes(column.aggregation)) {
 				context.addIssue({
@@ -690,11 +695,36 @@ function validateYAxis(values: PanelFormValues, context: z.RefinementCtx) {
 	}
 }
 
-function validateTable(values: PanelFormValues, context: z.RefinementCtx) {
+export const seriesModeLabels = {
+	single: "Single aggregation",
+	several: "Several aggregations",
+}
+
+/** Whether the panel is a time series drawn from several named aggregations instead of one. */
+export function isMultiSeries(
+	values: Pick<PanelFormValues, "type" | "multiSeries">
+) {
+	return values.type === "timeseries" && values.multiSeries
+}
+
+/** Whether the panel's aggregations are the named `metrics` list: a table's columns or a multi-series time series. */
+export function usesColumns(
+	values: Pick<PanelFormValues, "type" | "multiSeries">
+) {
+	return values.type === "table" || isMultiSeries(values)
+}
+
+/** Checks the named columns or series and returns their keys. */
+function validateColumns(values: PanelFormValues, context: z.RefinementCtx) {
 	const issue = (path: (string | number)[], message: string) =>
 		context.addIssue({ code: "custom", path, message })
 	if (values.metrics.length === 0) {
-		issue(["metrics"], "Add at least one column.")
+		issue(
+			["metrics"],
+			isMultiSeries(values)
+				? "Add at least one series."
+				: "Add at least one column."
+		)
 	}
 	const keys = new Set<string>()
 	values.metrics.forEach((metric, index) => {
@@ -710,6 +740,15 @@ function validateTable(values: PanelFormValues, context: z.RefinementCtx) {
 			)
 		}
 		keys.add(metric.key)
+		if (
+			isMultiSeries(values) &&
+			tableOnlyAggregations.includes(metric.aggregation)
+		) {
+			issue(
+				["metrics", index, "aggregation"],
+				"Choose an aggregation a time series supports."
+			)
+		}
 		const readsProperty = values.source === "events"
 		if (
 			readsProperty &&
@@ -734,7 +773,7 @@ function validateTable(values: PanelFormValues, context: z.RefinementCtx) {
 			issue(["metrics", index, "decimals"], decimalsMessage)
 		}
 	})
-	validateOrderAndLimit(values, context, keys)
+	return keys
 }
 
 /** Row order and row limit of a whole-range query: `metricKeys` are the columns it can be ordered by. */
@@ -1001,6 +1040,7 @@ export function panelToForm(panel: DataPanel): PanelFormValues {
 			query.min_interval && query.min_interval !== "auto"
 				? query.min_interval
 				: "none",
+		multiSeries: panel.type === "timeseries" && query.metrics !== undefined,
 		metrics,
 		groupLabels: Object.fromEntries(
 			(query.group_by ?? []).flatMap((key) => {
@@ -1082,11 +1122,13 @@ function displayOf(
 	keepsMetrics: boolean
 ): PanelDisplay | undefined {
 	const columns: Record<string, ColumnDisplay> = {}
-	if (values.type === "table") {
-		for (const key of values.groupBy) {
-			const label = values.groupLabels[key] ?? ""
-			if (label !== "") {
-				columns[key] = { label }
+	if (usesColumns(values)) {
+		if (values.type === "table") {
+			for (const key of values.groupBy) {
+				const label = values.groupLabels[key] ?? ""
+				if (label !== "") {
+					columns[key] = { label }
+				}
 			}
 		}
 		for (const metric of values.metrics) {
@@ -1157,12 +1199,13 @@ export function formToPanelChanges(
 	const isPie = values.type === "pie"
 	const isMetrics = values.source === "metrics"
 	const isUsage = !isMetrics && existing?.source === "usage"
+	const isMulti = isMultiSeries(values) && !isUsage
 	const leavesMetrics = !isMetrics && existing?.source === "metrics"
 	const keepsMetrics =
 		values.type === "stat" &&
 		(existing?.metrics !== undefined ||
 			values.aggregation === "share_of_cohort")
-	const isWholeRange = isTable || isPie || keepsMetrics
+	const isWholeRange = isTable || isPie || keepsMetrics || isMulti
 	const filters = values.filters.map(toPanelFilter)
 	const choosesEvents =
 		values.eventName !== "" ||
@@ -1181,7 +1224,7 @@ export function formToPanelChanges(
 		query.source = "events"
 	}
 	const readsProperty = !isMetrics
-	if (isTable) {
+	if (isTable || isMulti) {
 		query.metrics = values.metrics.map((metric) => ({
 			key: metric.key,
 			aggregation: metric.aggregation,
@@ -1192,6 +1235,12 @@ export function formToPanelChanges(
 				: {}),
 			...(metric.aggregation === "rate" ? { per: metric.per } : {}),
 		}))
+		if (isMulti) {
+			query.interval = values.interval
+			if (values.minInterval !== "none") {
+				query.min_interval = values.minInterval
+			}
+		}
 	} else if (isPie || keepsMetrics) {
 		query.metrics = [
 			{

@@ -322,7 +322,12 @@ const PanelBody = memo(function PanelContent({
 	const chartSeries = useMemo(
 		() =>
 			series.map((entry) => ({
-				name: seriesName(entry.group, display, panel.query.metric),
+				name: seriesName(
+					entry.group,
+					display,
+					panel.query.metric,
+					entry.metric
+				),
 				values: entry.values,
 			})),
 		[series, display, panel.query.metric]

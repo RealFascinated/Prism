@@ -1211,7 +1211,7 @@ export interface components {
 			group_by?: string[]
 			filters?: components["schemas"]["QueryFilter"][]
 			/**
-			 * @description Defaults to `auto`. Not allowed with `metrics`.
+			 * @description Defaults to `auto`. With `metrics`, giving it makes the query a time series of every metric; leave it out for a table.
 			 * @enum {string}
 			 */
 			interval?:
@@ -1246,13 +1246,13 @@ export interface components {
 			to: string
 			/** @description Aggregates per inner group first; `aggregation` then combines those results. Allowed aggregations with inner: count, sum, avg, min, max, p50, p95, p99. */
 			inner?: components["schemas"]["QueryInner"]
-			/** @description Table query: 1 to 8 named columns, one row per `group_by` group over the whole range. Replaces `aggregation` and `property`; not allowed with `interval` or `inner`. */
+			/** @description 1 to 8 named metrics. Without `interval`: a table with one row per `group_by` group over the whole range. With `interval`: a time series with one series per metric key and group, ranked by the first metric. Replaces `aggregation` and `property`; not allowed with `inner`. */
 			metrics?: components["schemas"]["QueryMetric"][]
-			/** @description Table query only. Defaults to the first metric, descending. */
+			/** @description Table only. Defaults to the first metric, descending. */
 			order_by?: components["schemas"]["QueryOrder"]
 			/**
 			 * Format: int32
-			 * @description Table query only: most rows to return, at most the group limit. Defaults to the group limit.
+			 * @description Table only: most rows to return, at most the group limit. Defaults to the group limit.
 			 */
 			limit?: number
 			/** @description Only count events of actors that have a matching event in the range. */
@@ -1268,7 +1268,7 @@ export interface components {
 			 */
 			per?: "1s" | "1m" | "1h" | "1d"
 			/**
-			 * @description Narrowest bucket width. Not `auto`. Not allowed with `metrics`.
+			 * @description Narrowest bucket width. Not `auto`. Not allowed with a `metrics` table.
 			 * @enum {string}
 			 */
 			min_interval?:
@@ -1333,7 +1333,7 @@ export interface components {
 				| "1d"
 			/** @description Time series only: start of every bucket, epoch seconds. */
 			timestamps?: number[]
-			/** @description Time series only. */
+			/** @description Time series only. With `metrics`, one series per metric key and group. */
 			series?: components["schemas"]["QuerySeries"][]
 			/** @description Table only: the group columns, then the metrics. */
 			columns?: components["schemas"]["QueryColumn"][]
@@ -1348,6 +1348,8 @@ export interface components {
 			truncated?: boolean
 		}
 		QuerySeries: {
+			/** @description Key of the metric this series plots. Only with `metrics`. */
+			metric?: string
 			group: {
 				[key: string]: string
 			}
