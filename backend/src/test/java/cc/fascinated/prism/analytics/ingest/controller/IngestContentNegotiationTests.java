@@ -12,6 +12,7 @@ import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.service.IngestService;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.exception.ProblemExceptionHandler;
+import cc.fascinated.prism.common.web.ApiPaths;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,9 +30,8 @@ class IngestContentNegotiationTests {
 	void setUp() {
 		IngestService ingestService = mock(IngestService.class);
 		IngestProperties properties = mock(IngestProperties.class);
-		when(properties.maxBodyBytes()).thenReturn(1_048_576);
 		when(ingestService.authenticateHeader(any(), any()))
-			.thenThrow(new ApiException(HttpStatus.UNAUTHORIZED, "invalid_api_key", "The API key is not valid"));
+			.thenThrow(new ApiException(HttpStatus.UNAUTHORIZED, "invalid_key", "The API key is not valid for this request"));
 		mockMvc = MockMvcBuilders.standaloneSetup(new IngestController(ingestService, properties))
 			.setControllerAdvice(new ProblemExceptionHandler()).build();
 	}
@@ -39,17 +39,17 @@ class IngestContentNegotiationTests {
 	@ParameterizedTest
 	@ValueSource(strings = {"application/json, application/problem+json", "application/json", "application/problem+json", "*/*"})
 	void failureIsAProblemBodyForEveryAcceptTheClientsSend(String accept) throws Exception {
-		mockMvc.perform(post(IngestController.PATH).contentType(MediaType.APPLICATION_JSON).header("Accept", accept)
+		mockMvc.perform(post(ApiPaths.INGEST).contentType(MediaType.APPLICATION_JSON).header("Accept", accept)
 				.content("{}"))
 			.andExpect(status().isUnauthorized())
 			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-			.andExpect(jsonPath("$.code").value("invalid_api_key"));
+			.andExpect(jsonPath("$.code").value("invalid_key"));
 	}
 
 	@Test
 	void failureWithoutAcceptHeaderIsAProblemBody() throws Exception {
-		mockMvc.perform(post(IngestController.PATH).contentType(MediaType.APPLICATION_JSON).content("{}"))
+		mockMvc.perform(post(ApiPaths.INGEST).contentType(MediaType.APPLICATION_JSON).content("{}"))
 			.andExpect(status().isUnauthorized())
-			.andExpect(jsonPath("$.code").value("invalid_api_key"));
+			.andExpect(jsonPath("$.code").value("invalid_key"));
 	}
 }

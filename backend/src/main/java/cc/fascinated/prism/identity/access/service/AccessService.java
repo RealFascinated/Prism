@@ -39,7 +39,6 @@ public class AccessService {
 	 * org, so the existence of an org is never revealed to non-members. An org being deleted counts as missing.
 	 *
 	 * @param userId the acting user
-	 * @param orgId the org
 	 * @param permission the action being attempted
 	 * @return the user's role in the org
 	 * @throws ApiException 404 {@code org_not_found} for a non-member, 403 {@code forbidden} for a member without
@@ -58,7 +57,6 @@ public class AccessService {
 	 * missing project, so its existence is never revealed.
 	 *
 	 * @param userId the acting user
-	 * @param projectId the project
 	 * @param permission the action being attempted
 	 * @return the project and the role the user effectively holds in it
 	 * @throws ApiException 404 {@code project_not_found} when the project is missing or not visible to the user,
@@ -111,7 +109,6 @@ public class AccessService {
 	 * so the change is refused after the permission check passes.
 	 *
 	 * @param userId the acting user
-	 * @param projectId the project
 	 * @param permission the action being attempted
 	 * @return the project and the role the user effectively holds in it
 	 * @throws ApiException the failures of {@link #requireProjectPermission}, plus 409 {@code project_archived}

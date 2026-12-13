@@ -4,11 +4,8 @@ import { z } from "zod"
 import { ApiError } from "@/lib/api-error"
 import { parseDashboardDefinition } from "@/lib/dashboard-definition"
 import { savedCollapsedRows, visibleDataPanels } from "@/lib/dashboard-rows"
-import {
-	defaultStatReduction,
-	refreshIntervalMs,
-	resolveDashboardView,
-} from "@/lib/dashboards"
+import { defaultStatReduction, refreshIntervalMs } from "@/lib/dashboards"
+import { resolveDashboardView } from "@/lib/dashboard-variables"
 import { panelQuery } from "@/lib/queries/analytics"
 import { dashboardQuery } from "@/lib/queries/dashboards"
 import { prefetchPageData } from "@/lib/queries/prefetch"
@@ -20,16 +17,7 @@ export const dashboardSearchSchema = timeRangeSearchSchema.extend({
 	vars: z.record(z.string(), z.string()).optional().catch(undefined),
 })
 
-export type DashboardSearch = z.infer<typeof dashboardSearchSchema>
-
-export function dashboardLoaderDeps(search: DashboardSearch): DashboardSearch {
-	return {
-		from: search.from,
-		to: search.to,
-		refresh: search.refresh,
-		vars: search.vars,
-	}
-}
+type DashboardSearch = z.infer<typeof dashboardSearchSchema>
 
 /**
  * Loads a dashboard and warms the data of its visible panels, so every route that shows a
@@ -60,7 +48,7 @@ export async function loadDashboardPage(
 	)
 	const queryInput = {
 		projectId,
-		dashboardId,
+		scopeKey: dashboardId,
 		variableValues,
 		timeRange,
 		refetchIntervalMs: refreshIntervalMs(refresh),

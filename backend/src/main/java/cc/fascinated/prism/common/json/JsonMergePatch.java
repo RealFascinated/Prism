@@ -2,15 +2,13 @@ package cc.fascinated.prism.common.json;
 
 import java.util.Map;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
  * RFC 7396 JSON merge patch.
  */
 public final class JsonMergePatch {
-
-	private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
 	/**
 	 * Applies a merge patch: objects merge key by key, a {@code null} removes the key, and any other value (arrays
@@ -24,7 +22,7 @@ public final class JsonMergePatch {
 		if (!patch.isObject()) {
 			return patch.deepCopy();
 		}
-		ObjectNode result = target.isObject() ? ((ObjectNode) target).deepCopy() : MAPPER.createObjectNode();
+		ObjectNode result = target.isObject() ? ((ObjectNode) target).deepCopy() : JsonNodeFactory.instance.objectNode();
 		for (Map.Entry<String, JsonNode> entry : patch.properties()) {
 			if (entry.getValue().isNull()) {
 				result.remove(entry.getKey());

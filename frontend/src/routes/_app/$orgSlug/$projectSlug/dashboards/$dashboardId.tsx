@@ -1,20 +1,21 @@
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { DashboardViewer } from "@/components/dashboard-viewer"
-import { ProjectGate } from "@/components/project-gate"
+import { ProjectNotFound } from "@/components/project-not-found"
 import { EmptyState } from "@/components/empty-state"
 import { Button } from "@/components/ui/button"
+import { projectCanEditDashboards } from "@/lib/entities"
 import {
-	dashboardLoaderDeps,
 	dashboardSearchSchema,
 	loadDashboardPage,
 } from "@/lib/queries/dashboard-page"
+import { useProject } from "@/lib/use-project"
 
 export const Route = createFileRoute(
 	"/_app/$orgSlug/$projectSlug/dashboards/$dashboardId"
 )({
 	validateSearch: dashboardSearchSchema,
 	staticData: { fullWidth: true },
-	loaderDeps: ({ search }) => dashboardLoaderDeps(search),
+	loaderDeps: ({ search }) => search,
 	loader: ({ context, params, deps }) =>
 		loadDashboardPage(
 			context.queryClient,
@@ -49,19 +50,19 @@ function DashboardPage() {
 	const { orgSlug, projectSlug, dashboardId } = Route.useParams()
 	const search = Route.useSearch()
 	const { now } = Route.useLoaderData()
+	const { project } = useProject(orgSlug, projectSlug)
 
+	if (!project) {
+		return <ProjectNotFound />
+	}
 	return (
-		<ProjectGate orgSlug={orgSlug} projectSlug={projectSlug}>
-			{({ project }) => (
-				<DashboardViewer
-					projectId={project.id}
-					archived={!!project.archivedAt}
-					canEdit={project.role === "EDITOR" || project.role === "ADMIN"}
-					dashboardId={dashboardId}
-					now={now}
-					search={search}
-				/>
-			)}
-		</ProjectGate>
+		<DashboardViewer
+			projectId={project.id}
+			archived={!!project.archivedAt}
+			canEdit={projectCanEditDashboards(project)}
+			dashboardId={dashboardId}
+			now={now}
+			search={search}
+		/>
 	)
 }

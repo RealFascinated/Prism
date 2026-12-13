@@ -10,9 +10,6 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
-/**
- * Copies a dashboard under a new name.
- */
 @Component
 public class DuplicateDashboardTool {
 

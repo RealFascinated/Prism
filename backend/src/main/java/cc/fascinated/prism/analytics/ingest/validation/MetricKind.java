@@ -2,9 +2,6 @@ package cc.fascinated.prism.analytics.ingest.validation;
 
 import java.util.Locale;
 
-/**
- * The kinds of metric a client can report.
- */
 public enum MetricKind {
 	COUNTER,
 	GAUGE,

@@ -1,11 +1,18 @@
 name: TypeScript client
 
 on:
+  pull_request:
+    paths:
+      - clients/typescript/**
+      - backend/openapi.json
+      - .github/workflows/typescript-client.yml
   push:
     branches:
       - master
     paths:
       - clients/typescript/**
+      - backend/openapi.json
+      - .github/workflows/typescript-client.yml
   workflow_dispatch:
 
 permissions:
@@ -20,7 +27,18 @@ defaults:
     working-directory: clients/typescript
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+
   publish:
+    needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read

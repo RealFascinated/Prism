@@ -1,5 +1,6 @@
 package cc.fascinated.prism.platform.monitoring;
 
+import cc.fascinated.prism.common.metrics.MeterNames;
 import java.util.List;
 
 /**

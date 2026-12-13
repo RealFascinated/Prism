@@ -1,8 +1,8 @@
 package cc.fascinated.prism.common.security;
 
+import cc.fascinated.prism.common.web.ApiPaths;
 import cc.fascinated.prism.identity.auth.config.AbsoluteSessionTimeoutFilter;
 import cc.fascinated.prism.identity.auth.config.AuthProperties;
-import cc.fascinated.prism.analytics.ingest.config.IngestCorsConfiguration;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -12,18 +12,19 @@ import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.web.cors.CorsConfigurationSource;
 
 /**
  * HTTP security: session authentication for the whole API, with CSRF protection in the single-page-app style (a
- * readable {@code XSRF-TOKEN} cookie echoed in {@code X-XSRF-TOKEN}). Liveness and readiness, first-run setup, login,
- * the email verification, password reset and invite acceptance endpoints, and the key-authenticated ingest endpoint are public.
+ * readable {@code XSRF-TOKEN} cookie echoed in {@code X-XSRF-TOKEN}). The public endpoints are declared in the
+ * request matchers of the filter chain.
  */
 @Configuration
 public class SecurityConfiguration {
 
-	private final IngestCorsConfiguration ingestCorsConfiguration;
+	private final CorsConfigurationSource ingestCorsConfiguration;
 
-	public SecurityConfiguration(IngestCorsConfiguration ingestCorsConfiguration) {
+	public SecurityConfiguration(CorsConfigurationSource ingestCorsConfiguration) {
 		this.ingestCorsConfiguration = ingestCorsConfiguration;
 	}
 
@@ -45,9 +46,9 @@ public class SecurityConfiguration {
 		CookieCsrfTokenRepository csrfTokenRepository, ProblemSecurityHandler problemSecurityHandler, Clock clock) {
 		http.authorizeHttpRequests((requests) -> requests
 			.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
-			.requestMatchers("/api/v1/ingest", "/api/v3/api-docs").permitAll()
+			.requestMatchers(ApiPaths.INGEST, ApiPaths.API_DOCS).permitAll()
 			// The MCP filter authenticates bearer tokens itself, so the session chain must not require a session here.
-			.requestMatchers("/api/mcp", "/api/mcp/**").permitAll()
+			.requestMatchers(ApiPaths.MCP, ApiPaths.MCP + "/**").permitAll()
 			.requestMatchers("/api/v1/setup/status", "/api/v1/setup", "/api/v1/auth/login",
 				"/api/v1/auth/login/2fa").permitAll()
 			.requestMatchers("/api/v1/auth/verify-email", "/api/v1/auth/resend-verification",
@@ -64,7 +65,7 @@ public class SecurityConfiguration {
 		// is decided per origin from the PUBLIC keys' allowlists.
 		http.csrf((csrf) -> csrf.csrfTokenRepository(csrfTokenRepository)
 			.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
-			.ignoringRequestMatchers("/api/v1/ingest", "/api/mcp", "/api/mcp/**"));
+			.ignoringRequestMatchers(ApiPaths.INGEST, ApiPaths.MCP, ApiPaths.MCP + "/**"));
 		http.addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class);
 		http.addFilterBefore(new AbsoluteSessionTimeoutFilter(authProperties.absoluteSessionTimeout(), clock),
 			SecurityContextHolderFilter.class);

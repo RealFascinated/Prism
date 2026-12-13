@@ -1,4 +1,3 @@
-/** How many revisions each page of the list loads. */
 export const revisionPageSize = 20
 
 type RevisionAuthor = {
@@ -20,7 +19,6 @@ export function revisionAuthor(
 	}
 }
 
-/** The definition as indented JSON for reading. */
 export function formatDefinition(definition: unknown): string {
 	return JSON.stringify(definition ?? null, null, 2)
 }

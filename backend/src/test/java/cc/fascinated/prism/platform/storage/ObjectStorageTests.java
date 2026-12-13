@@ -21,7 +21,6 @@ class ObjectStorageTests extends IntegrationTestBase {
 		objectStorage.put("tests/a.bin", new byte[] {1, 2, 3}, "application/octet-stream");
 		StoredObject stored = objectStorage.get("tests/a.bin").orElseThrow();
 		assertThat(stored.content()).containsExactly(1, 2, 3);
-		assertThat(stored.contentType()).isEqualTo("application/octet-stream");
 
 		objectStorage.delete("tests/a.bin");
 		objectStorage.delete("tests/a.bin");

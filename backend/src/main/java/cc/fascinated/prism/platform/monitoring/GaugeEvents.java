@@ -35,7 +35,7 @@ final class GaugeEvents {
 	 */
 	static void add(List<ValidatedEvent> events, String eventName, Instant now, double value,
 		Map<String, Object> properties) {
-		if (Double.isNaN(value) || Double.isInfinite(value) || value < 0) {
+		if (!MetricEventCollector.isUsable(value)) {
 			return;
 		}
 		events.add(new ValidatedEvent(eventName, now, value, "", properties));

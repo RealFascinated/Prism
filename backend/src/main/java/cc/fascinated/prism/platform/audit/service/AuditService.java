@@ -9,6 +9,7 @@ import cc.fascinated.prism.platform.audit.model.AuditDetailKey;
 import cc.fascinated.prism.platform.audit.model.AuditEvent;
 import cc.fascinated.prism.platform.audit.model.AuditQuery;
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.common.text.Strings;
 import cc.fascinated.prism.common.web.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
@@ -87,7 +88,7 @@ public class AuditService {
 	 *
 	 * @param userId the acting user
 	 * @param orgId the org
-	 * @param query the filters and page position; its org is replaced by {@code orgId}
+	 * @param query the filters and page position
 	 * @return one page and the cursor of the next one
 	 * @throws ApiException 404 {@code org_not_found} for a non-member, 403 {@code forbidden} for a plain member, 400
 	 * {@code invalid_audit_query}
@@ -95,18 +96,18 @@ public class AuditService {
 	@Transactional(readOnly = true)
 	public AuditEventPage listForOrg(UUID userId, UUID orgId, AuditQuery query) {
 		accessService.requireOrgPermission(userId, orgId, OrgPermission.VIEW_AUDIT_LOG);
-		return list(new AuditQuery(orgId, query.actionPrefix(), query.actorUserId(), query.projectId(), query.from(),
-			query.to(), query.cursor(), query.limit()));
+		return list(orgId, query);
 	}
 
 	/**
 	 * Lists events newest first with keyset pagination on {@code (created_at, id)}.
 	 *
+	 * @param orgId the org whose events are listed
 	 * @param query the filters and page position
 	 * @return one page and the cursor of the next one
 	 * @throws ApiException 400 {@code invalid_audit_query} for a bad limit, prefix, time range or cursor
 	 */
-	private AuditEventPage list(AuditQuery query) {
+	private AuditEventPage list(UUID orgId, AuditQuery query) {
 		int limit = query.limit() == null ? properties.defaultLimit() : query.limit();
 		if (limit < 1 || limit > properties.maxLimit()) {
 			throw invalidQuery("The limit must be between 1 and " + properties.maxLimit());
@@ -124,7 +125,7 @@ public class AuditService {
 			FROM audit_events a LEFT JOIN users u ON u.id = a.actor_user_id
 			WHERE TRUE""");
 		Map<String, Object> parameters = new LinkedHashMap<>();
-		addFilter(sql, parameters, query.orgId(), "a.org_id = :orgId", "orgId");
+		addFilter(sql, parameters, orgId, "a.org_id = :orgId", "orgId");
 		addFilter(sql, parameters, query.projectId(), "a.project_id = :projectId", "projectId");
 		addFilter(sql, parameters, query.actorUserId(), "a.actor_user_id = :actorUserId", "actorUserId");
 		if (query.actionPrefix() != null && !query.actionPrefix().isEmpty()) {
@@ -179,7 +180,7 @@ public class AuditService {
 		}
 		Map<String, String> detail = new LinkedHashMap<>();
 		for (Map.Entry<AuditDetailKey, String> entry : event.detail().entrySet()) {
-			detail.put(entry.getKey().value(), truncate(entry.getValue(), MAX_DETAIL_VALUE_LENGTH));
+			detail.put(entry.getKey().value(), Strings.truncate(entry.getValue(), MAX_DETAIL_VALUE_LENGTH));
 		}
 		jdbcClient.sql("""
 			INSERT INTO audit_events (created_at, actor_user_id, actor_email, org_id, project_id, action, target_type,
@@ -196,7 +197,7 @@ public class AuditService {
 			.param("targetId", event.targetId())
 			.param("detail", jsonMapper.writeValueAsString(detail))
 			.param("ip", request == null ? null : stripScope(clientIpResolver.resolve(request)))
-			.param("userAgent", request == null ? null : truncate(request.getHeader("User-Agent"), MAX_USER_AGENT_LENGTH))
+			.param("userAgent", request == null ? null : Strings.truncate(request.getHeader("User-Agent"), MAX_USER_AGENT_LENGTH))
 			.update();
 	}
 
@@ -220,13 +221,6 @@ public class AuditService {
 	private static String stripScope(String address) {
 		int scope = address.indexOf('%');
 		return scope < 0 ? address : address.substring(0, scope);
-	}
-
-	private static String truncate(String text, int maxLength) {
-		if (text == null || text.length() <= maxLength) {
-			return text;
-		}
-		return text.substring(0, maxLength);
 	}
 
 	private static OffsetDateTime toOffset(Instant instant) {

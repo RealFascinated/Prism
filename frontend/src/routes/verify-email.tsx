@@ -1,15 +1,18 @@
 import { useQuery } from "@tanstack/react-query"
-import { Link, createFileRoute } from "@tanstack/react-router"
+import { createFileRoute } from "@tanstack/react-router"
 import { AuthCard } from "@/components/auth-card"
+import { AuthLink } from "@/components/auth-link"
 import { EmailForm } from "@/components/email-form"
+import { FormMessage } from "@/components/form-message"
 import { api } from "@/lib/api"
-import { ApiError, errorMessage, toApiError } from "@/lib/api-error"
+import { errorMessage, invalidLinkMessage, toApiError } from "@/lib/api-error"
+import { pageTitle } from "@/lib/page-title"
 import { tokenSearchSchema } from "@/lib/session"
 import { useResendVerification } from "@/lib/use-resend-verification"
 
 export const Route = createFileRoute("/verify-email")({
 	validateSearch: tokenSearchSchema,
-	head: () => ({ meta: [{ title: "Verify email · Prism" }] }),
+	head: () => ({ meta: [{ title: pageTitle("Verify email") }] }),
 	component: VerifyEmailPage,
 })
 
@@ -36,12 +39,9 @@ function VerifyEmailPage() {
 	if (verification.isSuccess) {
 		return (
 			<AuthCard title="Email verified" description="Your email is confirmed.">
-				<Link
-					to="/login"
-					className="text-sm underline underline-offset-4 max-md:-my-2.5 max-md:inline-block max-md:py-2.5"
-				>
+				<AuthLink to="/login" className="text-sm">
 					Log in
-				</Link>
+				</AuthLink>
 			</AuthCard>
 		)
 	}
@@ -59,11 +59,13 @@ function VerifyEmailPage() {
 	return (
 		<AuthCard title="Verify email" description="Get a new verification link.">
 			<div className="flex flex-col gap-4">
-				<p role="alert" className="text-sm text-destructive">
-					{errorMessage(
-						verification.error ?? new ApiError(400, "invalid_token", "")
-					)}
-				</p>
+				<FormMessage
+					message={
+						verification.error
+							? errorMessage(verification.error)
+							: invalidLinkMessage
+					}
+				/>
 				{resend.isSuccess ? (
 					<p role="status" className="text-sm">
 						If an account exists, we've sent a link.

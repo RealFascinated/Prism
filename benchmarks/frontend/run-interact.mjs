@@ -193,7 +193,6 @@ for (let run = 1; run <= Number(values.runs); run++) {
 	}
 	perRun.push(results)
 	saveJson(`raw/interact/${values.profile}${values.tag}-${values.gpu}-run${run}.json`, results)
-	await tab.screenshotIfNeeded?.()
 	await context.close()
 }
 const byName = new Map()

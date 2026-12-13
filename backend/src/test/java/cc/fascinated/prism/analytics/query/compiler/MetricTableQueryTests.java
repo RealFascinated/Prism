@@ -2,11 +2,10 @@ package cc.fascinated.prism.analytics.query.compiler;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
-import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.QueryMetric;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.support.QueryCompilers;
+import cc.fascinated.prism.support.TestProperties;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -21,16 +20,13 @@ class MetricTableQueryTests {
 
 	private static final UUID PROJECT = UUID.fromString("11111111-2222-3333-4444-555555555555");
 
-	private final QueryCompiler compiler = QueryCompilers.create(
-		new QueryProperties(Duration.ofDays(800), 2000, 720, 50, 3, 10, 100, 1000000L, Duration.ofSeconds(10), 2147483648L,
-			1000000000L, Duration.ofDays(7), 50, 100, 128, Duration.ofMillis(500), 20),
-		new IngestProperties(500, 1048576, 64, 128, 1024, 128, Duration.ofDays(7), Duration.ofHours(1), 128, 16, 256,
-			Duration.ofHours(1), 512, 1000, 20000));
+	private final QueryCompiler compiler = QueryCompilers.create(TestProperties.query(Duration.ofDays(800)),
+		TestProperties.ingest());
 
 	private CompiledQuery compile(String from, String to) {
 		QueryRequest request = new QueryRequest(null, "http.requests", null, null, null, null, null, from, to, null,
 			List.of(new QueryMetric("total", "sum", null, null)), null, null, null, "metrics", null, null);
-		return compiler.compile(PROJECT, request);
+		return QueryCompilers.compile(compiler, PROJECT, request);
 	}
 
 	private static long epoch(String instant) {
@@ -75,7 +71,7 @@ class MetricTableQueryTests {
 		QueryRequest request = new QueryRequest(null, "http.latency", null, null, groupBy, null, "1h",
 			"2026-03-01T00:00:00Z", "2026-03-02T00:00:00Z", null, List.of(metrics), null, null, null, "metrics", null,
 			null);
-		return compiler.compile(PROJECT, request);
+		return QueryCompilers.compile(compiler, PROJECT, request);
 	}
 
 	@Test

@@ -10,9 +10,6 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
-/**
- * Restores an old revision of a dashboard.
- */
 @Component
 public class RestoreRevisionTool {
 

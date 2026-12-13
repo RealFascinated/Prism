@@ -3,21 +3,15 @@ package cc.fascinated.prism.platform.mcp.tool;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.platform.mcp.guide.GuideTopic;
-import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.AccountFixtures.Account;
-import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.McpTestClient;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -25,26 +19,15 @@ import tools.jackson.databind.JsonNode;
  */
 class McpResourcesAndPromptsTests extends IntegrationTestBase {
 
-	@LocalServerPort
-	private int port;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
-	@Autowired
-	private PasswordEncoder passwordEncoder;
-
 	private McpTestClient mcp;
 	private String token;
 
 	@BeforeEach
 	void seed() throws Exception {
-		AccountFixtures accounts = new AccountFixtures(port, jdbcTemplate, passwordEncoder);
-		accounts.reset();
+		accounts().reset();
 		mcp = new McpTestClient(port);
-		Account owner = accounts.signUp();
-		Reply created = owner.client().post("/api/v1/user/access-tokens",
-			"{\"name\":\"t-" + UUID.randomUUID() + "\",\"scopes\":[\"dashboards:read\"]}");
-		assertThat(created.status()).isEqualTo(201);
-		token = created.body().get("token").asString();
+		Account owner = accounts().signUp();
+		token = accounts().createAccessToken(owner, "t-" + UUID.randomUUID(), "[\"dashboards:read\"]", null);
 	}
 
 	private JsonNode result(String method, Map<String, Object> params) throws Exception {

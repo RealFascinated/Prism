@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { substituteVariables } from "./dashboards"
+import { substituteVariables } from "./dashboard-variables"
 
 describe("substituteVariables", () => {
 	const query = {

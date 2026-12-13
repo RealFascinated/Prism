@@ -27,7 +27,6 @@ final class MetricRegistry {
 	interface Warnings {
 
 		/**
-		 * @param reason what kind of warning it is
 		 * @param message human readable detail
 		 * @param metricName the metric the warning is about
 		 */

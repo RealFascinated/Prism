@@ -12,9 +12,6 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
-/**
- * Reads one dashboard as an outline.
- */
 @Component
 public class GetDashboardTool {
 

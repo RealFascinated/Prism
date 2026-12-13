@@ -2,11 +2,12 @@ import { createFileRoute } from "@tanstack/react-router"
 import { AccessTokensSection } from "@/components/security/access-tokens-section"
 import { PageHeader } from "@/components/page-header"
 import { accessTokensQuery } from "@/lib/queries/settings"
+import { pageTitle } from "@/lib/page-title"
 
 export const Route = createFileRoute("/_app/access-tokens")({
 	loader: ({ context }) =>
 		context.queryClient.ensureQueryData(accessTokensQuery),
-	head: () => ({ meta: [{ title: "Access tokens · Prism" }] }),
+	head: () => ({ meta: [{ title: pageTitle("Access tokens") }] }),
 	component: AccessTokensPage,
 })
 

@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import cc.fascinated.prism.support.TestImages;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -25,12 +27,13 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.testcontainers.clickhouse.ClickHouseContainer;
 
 class ClickHouseMigratorTests {
 
 	private static final ClickHouseContainer CLICKHOUSE = new ClickHouseContainer(TestImages.CLICKHOUSE);
-	private static final int BUNDLED_MIGRATION_COUNT = 49;
+	private static final int BUNDLED_MIGRATION_COUNT = bundledMigrationCount();
 	private static Client client;
 
 	@BeforeAll
@@ -264,6 +267,14 @@ class ClickHouseMigratorTests {
 		}
 
 		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(BUNDLED_MIGRATION_COUNT);
+	}
+
+	private static int bundledMigrationCount() {
+		try {
+			return new PathMatchingResourcePatternResolver().getResources(ClickHouseMigrator.DEFAULT_LOCATION_PATTERN).length;
+		} catch (IOException exception) {
+			throw new UncheckedIOException(exception);
+		}
 	}
 
 	private long lockCount() {

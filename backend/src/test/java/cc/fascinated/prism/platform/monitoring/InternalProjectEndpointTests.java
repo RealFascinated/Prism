@@ -3,7 +3,6 @@ package cc.fascinated.prism.platform.monitoring;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
-import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
@@ -14,18 +13,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 class InternalProjectEndpointTests extends IntegrationTestBase {
 
-	@LocalServerPort
-	private int port;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
-	@Autowired
-	private PasswordEncoder passwordEncoder;
 	@Autowired
 	private InternalProjectProvisioner provisioner;
 	@Autowired
@@ -39,11 +29,10 @@ class InternalProjectEndpointTests extends IntegrationTestBase {
 
 	@BeforeEach
 	void seed() throws Exception {
-		AccountFixtures accounts = new AccountFixtures(port, jdbcTemplate, passwordEncoder);
-		accounts.reset();
+		accounts().reset();
 		provisioner.provision();
-		admin = accounts.signUpAdmin();
-		user = accounts.signUp();
+		admin = accounts().signUpAdmin();
+		user = accounts().signUp();
 		projectId = jdbcTemplate.queryForObject("SELECT p.id FROM projects p JOIN orgs o ON o.id = p.org_id WHERE o.system",
 			UUID.class);
 	}

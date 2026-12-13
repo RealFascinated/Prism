@@ -17,7 +17,6 @@ public interface UserTokenRepository extends JpaRepository<UserTokenRow, UUID> {
 	/**
 	 * Removes every token of the kind a user holds, so a newly issued one is the only one that works.
 	 *
-	 * @param userId the user
 	 * @param kind the token kind
 	 */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)

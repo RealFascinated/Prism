@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { reflowLayout } from "./dashboard-responsive"
 import { displayPanels } from "./dashboard-rows"
-import type { DashboardPanel, DataPanel, RowPanel } from "./dashboards"
+import type { DashboardPanel, DataPanel } from "./dashboards"
+import { dataPanel, rowPanel } from "./test-support"
 
 const panel = (
 	id: string,
@@ -10,21 +11,7 @@ const panel = (
 	w: number,
 	h = 4,
 	type: DataPanel["type"] = "stat"
-): DataPanel => ({
-	id,
-	title: id,
-	type,
-	grid: { x, y, w, h },
-	query: { aggregation: "count", interval: "auto" },
-})
-
-const row = (id: string, y: number, collapsed = false): RowPanel => ({
-	id,
-	title: id,
-	type: "row",
-	collapsed,
-	grid: { x: 0, y, w: 24, h: 1 },
-})
+): DataPanel => dataPanel(id, { x, y, w, h }, type)
 
 /** No two placements overlap and none leaves the grid. */
 function expectValid(
@@ -140,10 +127,10 @@ describe("reflowLayout", () => {
 	test("rows are full width and keep their order and height", () => {
 		const panels = [
 			panel("a", 0, 0, 12),
-			row("r1", 4),
+			rowPanel("r1", 4),
 			panel("b", 0, 5, 12),
 			panel("c", 12, 5, 12),
-			row("r2", 9),
+			rowPanel("r2", 9),
 			panel("d", 0, 10, 24),
 		]
 		for (const columns of [12, 1]) {
@@ -172,9 +159,9 @@ describe("reflowLayout", () => {
 
 	test("collapsed rows leave no gap", () => {
 		const panels = [
-			row("r1", 0, true),
+			rowPanel("r1", 0, true),
 			panel("a", 0, 1, 12),
-			row("r2", 5),
+			rowPanel("r2", 5),
 			panel("b", 0, 6, 12),
 		]
 		const shown = displayPanels(panels, new Set(["r1"]))

@@ -9,7 +9,6 @@ import cc.fascinated.prism.platform.audit.model.AuditEvent;
 import cc.fascinated.prism.platform.audit.model.AuditTargetType;
 import cc.fascinated.prism.platform.audit.service.AuditService;
 import cc.fascinated.prism.common.exception.ApiException;
-import cc.fascinated.prism.common.persistence.ConstraintViolations;
 import cc.fascinated.prism.analytics.dashboard.builtin.BuiltinDashboards;
 import cc.fascinated.prism.analytics.dashboard.dto.DashboardResponse;
 import cc.fascinated.prism.analytics.dashboard.dto.DashboardSummaryResponse;
@@ -70,7 +69,6 @@ public class DashboardService {
 	 * @param name the name, unique within the project
 	 * @param definition the definition document
 	 * @param origin where the save came from, or {@code null} for the app
-	 * @return the new dashboard
 	 * @throws ApiException 400 {@code invalid_dashboard}, 409 {@code name_taken} or {@code project_archived}
 	 */
 	@Transactional
@@ -85,13 +83,13 @@ public class DashboardService {
 		try {
 			dashboardRepository.saveAndFlush(dashboard);
 		} catch (DataIntegrityViolationException exception) {
-			throw nameTakenOrRethrow(exception);
+			throw DashboardErrors.nameTakenOrRethrow(exception);
 		}
 		revisionService.record(dashboard.getId(), dashboard.getName(), validated.json(), validated.schemaVersion(),
 			userId, null, origin);
 		recordDashboard(AuditAction.DASHBOARD_CREATED, userId, access.project().getOrgId(), authorisedProjectId,
 			dashboard.getId(), dashboard.getName(), origin);
-		return toResponse(dashboard, false);
+		return DashboardResponse.of(jsonMapper, dashboard, false);
 	}
 
 	/**
@@ -114,7 +112,6 @@ public class DashboardService {
 	 * @param userId the acting user
 	 * @param projectId the project
 	 * @param dashboardId the dashboard
-	 * @return the dashboard
 	 * @throws ApiException 404 {@code dashboard_not_found}
 	 */
 	@Transactional(readOnly = true)
@@ -122,7 +119,7 @@ public class DashboardService {
 		UUID authorisedProjectId = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW)
 			.project().getId();
 		DashboardRow dashboard = require(dashboardId, authorisedProjectId);
-		return toResponse(dashboard, dashboardRepository.isStarredBy(dashboardId, userId));
+		return DashboardResponse.of(jsonMapper, dashboard, dashboardRepository.isStarredBy(dashboardId, userId));
 	}
 
 	/**
@@ -131,7 +128,6 @@ public class DashboardService {
 	 *
 	 * @param userId the acting user
 	 * @param projectId the project
-	 * @return the dashboard definition
 	 * @throws ApiException 404 {@code project_not_found}
 	 */
 	public JsonNode overview(UUID userId, UUID projectId) {
@@ -149,7 +145,6 @@ public class DashboardService {
 	 * @param definition the new definition document
 	 * @param version the version the caller read
 	 * @param origin where the save came from, or {@code null} for the app
-	 * @return the updated dashboard
 	 * @throws ApiException 400 {@code invalid_dashboard}, 404 {@code dashboard_not_found}, 409 {@code version_conflict},
 	 * {@code name_taken} or {@code project_archived}
 	 */
@@ -169,7 +164,7 @@ public class DashboardService {
 			updated = dashboardRepository.updateIfVersion(dashboardId, authorisedProjectId, version, strippedName,
 				validated.json(), validated.schemaVersion(), clock.instant());
 		} catch (DataIntegrityViolationException exception) {
-			throw nameTakenOrRethrow(exception);
+			throw DashboardErrors.nameTakenOrRethrow(exception);
 		}
 		if (updated == 0) {
 			throw new ApiException(HttpStatus.CONFLICT, "version_conflict",
@@ -181,7 +176,8 @@ public class DashboardService {
 			recordDashboard(AuditAction.DASHBOARD_UPDATED, userId, access.project().getOrgId(), authorisedProjectId,
 				dashboardId, strippedName, origin);
 		}
-		return toResponse(require(dashboardId, authorisedProjectId), dashboardRepository.isStarredBy(dashboardId, userId));
+		return DashboardResponse.of(jsonMapper, require(dashboardId, authorisedProjectId),
+			dashboardRepository.isStarredBy(dashboardId, userId));
 	}
 
 	/**
@@ -199,7 +195,7 @@ public class DashboardService {
 		UUID authorisedProjectId = access.project().getId();
 		String name = require(dashboardId, authorisedProjectId).getName();
 		if (dashboardRepository.deleteOfProject(dashboardId, authorisedProjectId) == 0) {
-			throw notFound();
+			throw DashboardErrors.notFound();
 		}
 		recordDashboard(AuditAction.DASHBOARD_DELETED, userId, access.project().getOrgId(), authorisedProjectId,
 			dashboardId, name, null);
@@ -234,21 +230,6 @@ public class DashboardService {
 	}
 
 	private DashboardRow require(UUID dashboardId, UUID projectId) {
-		return dashboardRepository.findOfProject(dashboardId, projectId).orElseThrow(DashboardService::notFound);
-	}
-
-	private DashboardResponse toResponse(DashboardRow dashboard, boolean starred) {
-		return new DashboardResponse(dashboard.getId(), dashboard.getName(),
-			jsonMapper.readTree(dashboard.getDefinition()), dashboard.getVersion(), starred, dashboard.getCreatedAt(),
-			dashboard.getUpdatedAt());
-	}
-
-	private static ApiException notFound() {
-		return new ApiException(HttpStatus.NOT_FOUND, "dashboard_not_found", "Dashboard not found");
-	}
-
-	static RuntimeException nameTakenOrRethrow(DataIntegrityViolationException exception) {
-		return ConstraintViolations.conflictOrSelf(exception, "dashboards_project_id_name_key", "name_taken",
-			"A dashboard with this name already exists");
+		return dashboardRepository.findOfProject(dashboardId, projectId).orElseThrow(DashboardErrors::notFound);
 	}
 }

@@ -12,6 +12,8 @@ export const RESULTS_DIRECTORY = resolve(BENCH_ROOT, "results");
 export const BACKEND_PID_FILE = `${BENCH_DIRECTORY}/backend.pid`;
 export const GC_LOG_FILE = `${BENCH_DIRECTORY}/gc.log`;
 export const POSTGRES_URL = process.env.BENCH_POSTGRES_URL ?? "postgres://prism:prism@127.0.0.1:25432/prism";
+/** The database {@link POSTGRES_URL} selects, matched against `pg_stat_activity.datname` when connection counts are sampled. */
+export const POSTGRES_DATABASE = new URL(POSTGRES_URL).pathname.slice(1);
 
 /** A ladder step passes when p99 stays under this many milliseconds. */
 export const SATURATION_P99_MS = 500;

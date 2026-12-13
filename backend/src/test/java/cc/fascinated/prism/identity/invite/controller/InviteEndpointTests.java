@@ -1,46 +1,28 @@
 package cc.fascinated.prism.identity.invite.controller;
 
+import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.common.security.HashUtils;
-import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
+import cc.fascinated.prism.support.ProjectFixtures;
 import cc.fascinated.prism.support.MailpitClient.Mail;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 class InviteEndpointTests extends IntegrationTestBase {
 
 	private static final String PASSWORD = "a-brand-new-passphrase";
 
-	@LocalServerPort
-	private int port;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
-	@Autowired
-	private PasswordEncoder passwordEncoder;
-
-	private AccountFixtures accounts;
 
 	@BeforeEach
 	void resetState() {
-		accounts = new AccountFixtures(port, jdbcTemplate, passwordEncoder);
-		accounts.reset();
-	}
-
-	private BrowserClient anonymous() throws Exception {
-		BrowserClient client = new BrowserClient(port);
-		client.get("/api/v1/setup/status");
-		return client;
+		accounts().reset();
 	}
 
 	private static String newEmail() {
@@ -65,13 +47,6 @@ class InviteEndpointTests extends IntegrationTestBase {
 			+ (password == null ? "" : ",\"password\":\"" + password + "\"") + "}";
 	}
 
-	private UUID createProject(Account actor, UUID orgId, String slug) throws Exception {
-		Reply reply = actor.client().post("/api/v1/orgs/" + orgId + "/projects",
-			"{\"name\":\"Web\",\"slug\":\"" + slug + "\"}");
-		assertThat(reply.status()).isEqualTo(201);
-		return UUID.fromString(reply.body().get("id").asString());
-	}
-
 	private UUID invite(Account actor, UUID orgId, String email, String role) throws Exception {
 		Reply reply = actor.client().post(invitesPath(orgId), inviteBody(email, role, null));
 		assertThat(reply.status()).isEqualTo(201);
@@ -82,17 +57,11 @@ class InviteEndpointTests extends IntegrationTestBase {
 		return mailpit().awaitMails(email, mailCount).getLast().token();
 	}
 
-	private static void assertProblem(Reply reply, int status, String code) {
-		assertThat(reply.status()).isEqualTo(status);
-		assertThat(reply.contentType()).startsWith("application/problem+json");
-		assertThat(reply.body().get("code").asString()).isEqualTo(code);
-	}
-
 	@Test
 	void ownerInvitesSomeoneWhoAcceptsAndGetsTheOrgRoleAndProjectGrants() throws Exception {
-		Account owner = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
-		UUID projectId = createProject(owner, orgId, "web");
+		Account owner = accounts().signUp();
+		UUID orgId = accounts().createOrg(owner);
+		UUID projectId = ProjectFixtures.createProject(owner, orgId, "Web", "web", null);
 		String email = newEmail();
 
 		Reply created = owner.client().post(invitesPath(orgId),
@@ -137,8 +106,8 @@ class InviteEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void anInviteWorksOnceAndOnlyTheTokenHashIsStored() throws Exception {
-		Account owner = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
+		Account owner = accounts().signUp();
+		UUID orgId = accounts().createOrg(owner);
 		String email = newEmail();
 		invite(owner, orgId, email, "ADMIN");
 		String token = tokenOfLatestMail(email, 1);
@@ -159,8 +128,8 @@ class InviteEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void aNewAccountNeedsAValidPassword() throws Exception {
-		Account owner = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
+		Account owner = accounts().signUp();
+		UUID orgId = accounts().createOrg(owner);
 		String email = newEmail();
 		invite(owner, orgId, email, "MEMBER");
 		String token = tokenOfLatestMail(email, 1);
@@ -177,10 +146,10 @@ class InviteEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void anExistingAccountMustBeSignedInAsTheInvitedAddress() throws Exception {
-		Account owner = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
-		Account existing = accounts.signUp();
-		Account stranger = accounts.signUp();
+		Account owner = accounts().signUp();
+		UUID orgId = accounts().createOrg(owner);
+		Account existing = accounts().signUp();
+		Account stranger = accounts().signUp();
 		String email = emailOf(existing);
 		invite(owner, orgId, email, "MEMBER");
 		String token = tokenOfLatestMail(email, 1);
@@ -203,13 +172,13 @@ class InviteEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void onlyOwnersAndAdminsManageInvites() throws Exception {
-		Account owner = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
-		Account admin = accounts.signUp();
-		accounts.addOrgMember(orgId, admin, "ADMIN");
-		Account member = accounts.signUp();
-		accounts.addOrgMember(orgId, member, "MEMBER");
-		Account outsider = accounts.signUp();
+		Account owner = accounts().signUp();
+		UUID orgId = accounts().createOrg(owner);
+		Account admin = accounts().signUp();
+		accounts().addOrgMember(orgId, admin, "ADMIN");
+		Account member = accounts().signUp();
+		accounts().addOrgMember(orgId, member, "MEMBER");
+		Account outsider = accounts().signUp();
 		String email = newEmail();
 		UUID inviteId = invite(admin, orgId, email, "ADMIN");
 
@@ -234,8 +203,8 @@ class InviteEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void ownershipCannotBeInvitedAndBadInputIsRejected() throws Exception {
-		Account owner = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
+		Account owner = accounts().signUp();
+		UUID orgId = accounts().createOrg(owner);
 
 		assertProblem(owner.client().post(invitesPath(orgId), inviteBody(newEmail(), "OWNER", null)), 400,
 			"unreadable_body");
@@ -247,27 +216,27 @@ class InviteEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void anExistingMemberCannotBeInvited() throws Exception {
-		Account owner = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
-		Account member = accounts.signUp();
-		accounts.addOrgMember(orgId, member, "MEMBER");
+		Account owner = accounts().signUp();
+		UUID orgId = accounts().createOrg(owner);
+		Account member = accounts().signUp();
+		accounts().addOrgMember(orgId, member, "MEMBER");
 
 		assertProblem(owner.client().post(invitesPath(orgId), inviteBody(emailOf(member).toUpperCase(), "MEMBER", null)),
 			409, "invite_already_member");
 
-		Account later = accounts.signUp();
+		Account later = accounts().signUp();
 		String email = emailOf(later);
 		invite(owner, orgId, email, "MEMBER");
 		String token = tokenOfLatestMail(email, 1);
-		accounts.addOrgMember(orgId, later, "ADMIN");
+		accounts().addOrgMember(orgId, later, "ADMIN");
 		assertProblem(later.client().post("/api/v1/auth/accept-invite", acceptBody(token, null, null)), 409,
 			"invite_already_member");
 	}
 
 	@Test
 	void anExpiredInviteIsRejectedUntilItIsResentWithANewLink() throws Exception {
-		Account owner = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
+		Account owner = accounts().signUp();
+		UUID orgId = accounts().createOrg(owner);
 		String email = newEmail();
 		UUID inviteId = invite(owner, orgId, email, "MEMBER");
 		String oldToken = tokenOfLatestMail(email, 1);
@@ -294,8 +263,8 @@ class InviteEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void inviteLinksExpireAfterTheConfiguredLifetime() throws Exception {
-		Account owner = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
+		Account owner = accounts().signUp();
+		UUID orgId = accounts().createOrg(owner);
 		invite(owner, orgId, newEmail(), "MEMBER");
 
 		assertThat(jdbcTemplate.queryForObject(
@@ -305,8 +274,8 @@ class InviteEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void aRevokedInviteStopsWorking() throws Exception {
-		Account owner = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
+		Account owner = accounts().signUp();
+		UUID orgId = accounts().createOrg(owner);
 		String email = newEmail();
 		UUID inviteId = invite(owner, orgId, email, "MEMBER");
 		String token = tokenOfLatestMail(email, 1);
@@ -322,10 +291,10 @@ class InviteEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void invitesOfAnotherOrgAreNotReachable() throws Exception {
-		Account owner = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
-		Account otherOwner = accounts.signUp();
-		UUID otherOrg = accounts.createOrg(otherOwner);
+		Account owner = accounts().signUp();
+		UUID orgId = accounts().createOrg(owner);
+		Account otherOwner = accounts().signUp();
+		UUID otherOrg = accounts().createOrg(otherOwner);
 		UUID inviteId = invite(owner, orgId, newEmail(), "MEMBER");
 
 		assertProblem(otherOwner.client().delete(invitesPath(otherOrg) + "/" + inviteId), 404, "invite_not_found");
@@ -335,8 +304,8 @@ class InviteEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void invitingTheSameAddressAgainReplacesTheEarlierInvite() throws Exception {
-		Account owner = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
+		Account owner = accounts().signUp();
+		UUID orgId = accounts().createOrg(owner);
 		String email = newEmail();
 		invite(owner, orgId, email, "MEMBER");
 		String first = tokenOfLatestMail(email, 1);
@@ -353,12 +322,12 @@ class InviteEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void projectGrantsMustBeValid() throws Exception {
-		Account owner = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
-		UUID projectId = createProject(owner, orgId, "web");
-		Account otherOwner = accounts.signUp();
-		UUID otherOrg = accounts.createOrg(otherOwner);
-		UUID foreignProject = createProject(otherOwner, otherOrg, "other");
+		Account owner = accounts().signUp();
+		UUID orgId = accounts().createOrg(owner);
+		UUID projectId = ProjectFixtures.createProject(owner, orgId, "Web", "web", null);
+		Account otherOwner = accounts().signUp();
+		UUID otherOrg = accounts().createOrg(otherOwner);
+		UUID foreignProject = ProjectFixtures.createProject(otherOwner, otherOrg, "Web", "other", null);
 		String grant = "{\"projectId\":\"" + projectId + "\",\"role\":\"VIEWER\"}";
 
 		assertProblem(owner.client().post(invitesPath(orgId), inviteBody(newEmail(), "MEMBER",

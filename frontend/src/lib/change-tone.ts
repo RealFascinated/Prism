@@ -1,4 +1,4 @@
-export type ChangeTone = "positive" | "negative" | "neutral"
+type ChangeTone = "positive" | "negative" | "neutral"
 
 /**
  * The colour tone of a stat's comparison line. Judged on the change as it is displayed (one decimal), so

@@ -111,7 +111,6 @@ public class InviteService {
 	 * Invites an email to the org and emails the link. An earlier open invite for the same address is revoked.
 	 *
 	 * @param actorId the acting user
-	 * @param orgId the org
 	 * @param email the address to invite
 	 * @param role the org role to offer
 	 * @param projectGrants project roles to give on top; none for admins, who already have every project
@@ -147,7 +146,6 @@ public class InviteService {
 	 * Lists the org's open invites, newest first. Expired ones stay listed so they can be resent.
 	 *
 	 * @param actorId the acting user
-	 * @param orgId the org
 	 * @return the open invites
 	 * @throws ApiException 404 {@code org_not_found}, 403 {@code forbidden}
 	 */
@@ -161,8 +159,6 @@ public class InviteService {
 	 * Revokes an open invite; its link stops working.
 	 *
 	 * @param actorId the acting user
-	 * @param orgId the org
-	 * @param inviteId the invite
 	 * @throws ApiException 404 {@code org_not_found} or {@code invite_not_found}, 403 {@code forbidden}
 	 */
 	@Transactional
@@ -180,8 +176,6 @@ public class InviteService {
 	 * Emails the invite again with a new link and a new expiry; the earlier link stops working.
 	 *
 	 * @param actorId the acting user
-	 * @param orgId the org
-	 * @param inviteId the invite
 	 * @return the invite with its new expiry
 	 * @throws ApiException 404 {@code org_not_found} or {@code invite_not_found}, 403 {@code forbidden}, 409
 	 * {@code invite_already_member}

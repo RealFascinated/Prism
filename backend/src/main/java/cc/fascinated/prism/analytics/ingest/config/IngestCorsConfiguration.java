@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.ingest.config;
 
+import cc.fascinated.prism.common.web.ApiPaths;
 import cc.fascinated.prism.identity.apikey.repository.ApiKeyRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
@@ -33,7 +34,7 @@ public class IngestCorsConfiguration implements CorsConfigurationSource {
 	@Override
 	public CorsConfiguration getCorsConfiguration(HttpServletRequest request) {
 		String origin = request.getHeader("Origin");
-		if (origin == null || !"/api/v1/ingest".equals(request.getRequestURI())) {
+		if (origin == null || !ApiPaths.INGEST.equals(request.getRequestURI())) {
 			return null;
 		}
 		if (CorsUtils.isPreFlightRequest(request) && !apiKeyRepository.existsLivePublicKeyForOrigin(origin)) {

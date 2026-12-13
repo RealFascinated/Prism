@@ -15,7 +15,6 @@ public record WriteOrigin(String via, String name) {
 	 * The origin of a save made through the MCP server.
 	 *
 	 * @param tokenName the name of the access token that made it
-	 * @return the origin
 	 */
 	public static WriteOrigin mcp(String tokenName) {
 		return new WriteOrigin(MCP, tokenName);

@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { ProjectGate } from "@/components/project-gate"
 import { StaticDashboardViewer } from "@/components/static-dashboard-viewer"
+import { ProjectNotFound } from "@/components/project-not-found"
 import { Skeleton } from "@/components/ui/skeleton"
 import { errorMessage } from "@/lib/api-error"
 import type { DashboardViewSearch } from "@/lib/dashboards"
 import { dashboardSearchSchema } from "@/lib/queries/dashboard-page"
 import { overviewDashboardQuery } from "@/lib/queries/dashboards"
 import { prefetchPageData } from "@/lib/queries/prefetch"
+import { useProject } from "@/lib/use-project"
 
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/")({
 	validateSearch: dashboardSearchSchema,
@@ -28,23 +29,23 @@ function ProjectPage() {
 	const { now } = Route.useLoaderData()
 	const search = Route.useSearch()
 	const navigate = useNavigate({ from: Route.fullPath })
+	const { project } = useProject(orgSlug, projectSlug)
 
+	if (!project) {
+		return <ProjectNotFound />
+	}
 	return (
-		<ProjectGate orgSlug={orgSlug} projectSlug={projectSlug}>
-			{({ project }) => (
-				<OverviewDashboard
-					projectId={project.id}
-					now={now}
-					search={search}
-					onSearchChange={(patch) =>
-						void navigate({
-							search: (previous) => ({ ...previous, ...patch }),
-							replace: true,
-						})
-					}
-				/>
-			)}
-		</ProjectGate>
+		<OverviewDashboard
+			projectId={project.id}
+			now={now}
+			search={search}
+			onSearchChange={(patch) =>
+				void navigate({
+					search: (previous) => ({ ...previous, ...patch }),
+					replace: true,
+				})
+			}
+		/>
 	)
 }
 

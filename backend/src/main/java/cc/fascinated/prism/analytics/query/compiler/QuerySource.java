@@ -1,8 +1,5 @@
 package cc.fascinated.prism.analytics.query.compiler;
 
-/**
- * Where a query reads its numbers from.
- */
 public enum QuerySource implements WireNamed {
 
 	EVENTS("events"),
@@ -18,5 +15,16 @@ public enum QuerySource implements WireNamed {
 	@Override
 	public String wireName() {
 		return wireName;
+	}
+
+	/**
+	 * Parses the {@code source} of a request, where an absent source reads events.
+	 *
+	 * @param requestSource the wire name from the request, or {@code null}
+	 * @return the source
+	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code invalid_query} when the name is not a source
+	 */
+	public static QuerySource of(String requestSource) {
+		return requestSource == null ? EVENTS : WireNamed.parse(QuerySource.class, requestSource, "source");
 	}
 }

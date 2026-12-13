@@ -81,8 +81,6 @@ public class ApiKeyService {
 	 * Lists a project's keys, newest first, including revoked ones. The key itself is never returned.
 	 *
 	 * @param userId the acting user
-	 * @param projectId the project
-	 * @return the project's keys
 	 */
 	@Transactional(readOnly = true)
 	public List<ApiKeyResponse> listKeys(UUID userId, UUID projectId) {
@@ -94,7 +92,6 @@ public class ApiKeyService {
 	 * Revokes a key so ingest rejects it from now on. Revoking a revoked key changes nothing.
 	 *
 	 * @param userId the acting user
-	 * @param projectId the project
 	 * @param keyId the key to revoke
 	 * @throws ApiException 404 {@code api_key_not_found}, 409 {@code project_archived}
 	 */

@@ -9,7 +9,6 @@ import java.io.ByteArrayInputStream;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
@@ -26,6 +25,8 @@ public class ClickHouseInserter {
 	private static final long ASYNC_INSERT_MAX_DATA_SIZE_BYTES = 10L * 1024 * 1024;
 	private static final long ASYNC_INSERT_MAX_QUERY_NUMBER = 10_000;
 	private static final String DURABLE_INSERT_BUSY_TIMEOUT_MILLIS = "25";
+	private static final String INGEST_UNAVAILABLE = "ingest_unavailable";
+	private static final String INGEST_DETAIL = "The data could not be saved. Try again with the same batch_id.";
 
 	private final Client client;
 	private final ClickHouseMetrics metrics;
@@ -78,15 +79,12 @@ public class ClickHouseInserter {
 		} catch (InterruptedException exception) {
 			metrics.stop(sample, ClickHouseMetrics.INSERT, false);
 			Thread.currentThread().interrupt();
-			throw unavailable(exception);
+			throw ClickHouseFailures.serviceUnavailable(INGEST_UNAVAILABLE, INGEST_DETAIL, exception);
 		} catch (Exception exception) {
 			metrics.stop(sample, ClickHouseMetrics.INSERT, false);
-			if (ClickHouseFailures.isPoolExhausted(exception)) {
-				LOGGER.warn("ClickHouse ingest pool exhausted");
-				throw ApiException.serverBusy(exception);
-			}
-			LOGGER.error("ClickHouse insert into {} failed", table, exception);
-			throw unavailable(exception);
+			throw ClickHouseFailures.toApiException(LOGGER, "ClickHouse ingest pool exhausted",
+				"ClickHouse insert into " + table + " failed", INGEST_UNAVAILABLE,
+				INGEST_DETAIL, exception);
 		}
 	}
 
@@ -118,10 +116,5 @@ public class ClickHouseInserter {
 			.serverSetting("async_insert_deduplicate", "1")
 			.serverSetting("deduplicate_blocks_in_dependent_materialized_views", "1")
 			.serverSetting("insert_deduplication_token", deduplicationToken);
-	}
-
-	private static ApiException unavailable(Exception cause) {
-		return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ingest_unavailable",
-			"The data could not be saved. Try again with the same batch_id.", cause);
 	}
 }

@@ -7,23 +7,11 @@ import {
 	savedCollapsedRows,
 	visibleDataPanels,
 } from "./dashboard-rows"
-import type { DataPanel, RowPanel } from "./dashboards"
+import type { DataPanel } from "./dashboards"
+import { dataPanel, rowPanel } from "./test-support"
 
-const panel = (id: string, x: number, y: number, h = 4): DataPanel => ({
-	id,
-	title: id,
-	type: "stat",
-	grid: { x, y, w: 6, h },
-	query: { aggregation: "count", interval: "auto" },
-})
-
-const row = (id: string, y: number, collapsed = false): RowPanel => ({
-	id,
-	title: id,
-	type: "row",
-	collapsed,
-	grid: { x: 0, y, w: 24, h: 1 },
-})
+const panel = (id: string, x: number, y: number, h = 4): DataPanel =>
+	dataPanel(id, { x, y, w: 6, h })
 
 const ids = (panels: { id: string }[]) => panels.map((entry) => entry.id)
 
@@ -31,10 +19,10 @@ describe("groupIntoSections", () => {
 	test("puts panels above the first row in leading and the rest under their row", () => {
 		const sections = groupIntoSections([
 			panel("c", 0, 6),
-			row("r1", 4),
+			rowPanel("r1", 4),
 			panel("a", 0, 0),
 			panel("d", 6, 6),
-			row("r2", 10),
+			rowPanel("r2", 10),
 			panel("e", 0, 11),
 		])
 		expect(ids(sections.leading)).toEqual(["a"])
@@ -51,14 +39,14 @@ describe("groupIntoSections", () => {
 
 	test("handles an empty dashboard and consecutive rows", () => {
 		expect(groupIntoSections([])).toEqual({ leading: [], rows: [] })
-		const sections = groupIntoSections([row("r1", 0), row("r2", 1)])
+		const sections = groupIntoSections([rowPanel("r1", 0), rowPanel("r2", 1)])
 		expect(sections.rows.map((section) => section.panels.length)).toEqual([
 			0, 0,
 		])
 	})
 
 	test("lists a row before a panel on the same line", () => {
-		const sections = groupIntoSections([panel("a", 0, 3), row("r", 3)])
+		const sections = groupIntoSections([panel("a", 0, 3), rowPanel("r", 3)])
 		expect(ids(sections.rows[0].panels)).toEqual(["a"])
 	})
 })
@@ -66,9 +54,9 @@ describe("groupIntoSections", () => {
 describe("rowMembers", () => {
 	test("returns the panels under the row, and none for an unknown id", () => {
 		const panels = [
-			row("r1", 0),
+			rowPanel("r1", 0),
 			panel("a", 0, 1),
-			row("r2", 5),
+			rowPanel("r2", 5),
 			panel("b", 0, 6),
 		]
 		expect(ids(rowMembers(panels, "r1"))).toEqual(["a"])
@@ -79,8 +67,8 @@ describe("rowMembers", () => {
 describe("savedCollapsedRows", () => {
 	test("collects the rows saved as collapsed", () => {
 		const collapsed = savedCollapsedRows([
-			row("r1", 0, true),
-			row("r2", 5),
+			rowPanel("r1", 0, true),
+			rowPanel("r2", 5),
 			panel("a", 0, 1),
 		])
 		expect([...collapsed]).toEqual(["r1"])
@@ -90,11 +78,11 @@ describe("savedCollapsedRows", () => {
 describe("displayPanels", () => {
 	const layout = [
 		panel("top", 0, 0),
-		row("r1", 4),
+		rowPanel("r1", 4),
 		panel("a", 0, 5),
 		panel("b", 6, 5),
 		panel("c", 0, 9),
-		row("r2", 13),
+		rowPanel("r2", 13),
 		panel("d", 0, 14),
 	]
 
@@ -125,7 +113,7 @@ describe("displayPanels", () => {
 
 	test("stacks the shifts of several collapsed rows", () => {
 		const shown = displayPanels(
-			[...layout, row("r3", 18), panel("e", 0, 19)],
+			[...layout, rowPanel("r3", 18), panel("e", 0, 19)],
 			new Set(["r1", "r2"])
 		)
 		expect(ids(shown)).toEqual(["top", "r1", "r2", "r3", "e"])
@@ -133,14 +121,14 @@ describe("displayPanels", () => {
 	})
 
 	test("handles a collapsed row with no members and consecutive rows", () => {
-		const panels = [row("r1", 0), row("r2", 1), panel("a", 0, 2)]
+		const panels = [rowPanel("r1", 0), rowPanel("r2", 1), panel("a", 0, 2)]
 		const shown = displayPanels(panels, new Set(["r1"]))
 		expect(shown.map((entry) => entry.grid.y)).toEqual([0, 1, 2])
 	})
 
 	test("removes the gap between a collapsed row and the next row", () => {
 		const shown = displayPanels(
-			[row("r1", 0), panel("a", 0, 3), row("r2", 10)],
+			[rowPanel("r1", 0), panel("a", 0, 3), rowPanel("r2", 10)],
 			new Set(["r1"])
 		)
 		expect(shown.map((entry) => entry.grid.y)).toEqual([0, 1])
@@ -162,9 +150,9 @@ describe("visibleDataPanels", () => {
 	test("lists only the data panels that run queries", () => {
 		const panels = [
 			panel("top", 0, 0),
-			row("r1", 4),
+			rowPanel("r1", 4),
 			panel("a", 0, 5),
-			row("r2", 9),
+			rowPanel("r2", 9),
 			panel("b", 0, 10),
 		]
 		expect(ids(visibleDataPanels(panels, new Set(["r1"])))).toEqual([
@@ -184,10 +172,10 @@ describe("rowGuideSpans", () => {
 	test("spans from under the header to the bottom of the last member", () => {
 		const panels = [
 			panel("lead", 0, 0),
-			row("r1", 4),
+			rowPanel("r1", 4),
 			panel("a", 0, 5, 4),
 			panel("b", 6, 5, 6),
-			row("r2", 11),
+			rowPanel("r2", 11),
 			panel("c", 0, 12, 3),
 		]
 		expect(rowGuideSpans(panels, placementOf(panels))).toEqual([
@@ -198,10 +186,10 @@ describe("rowGuideSpans", () => {
 
 	test("skips rows without members, including collapsed rows once hidden", () => {
 		const panels = [
-			row("r1", 0),
-			row("r2", 1),
+			rowPanel("r1", 0),
+			rowPanel("r2", 1),
 			panel("a", 0, 2),
-			row("r3", 6, true),
+			rowPanel("r3", 6, true),
 			panel("b", 0, 7),
 		]
 		const shown = displayPanels(panels, new Set(["r3"]))
@@ -211,7 +199,7 @@ describe("rowGuideSpans", () => {
 	})
 
 	test("measures with the placements it is given", () => {
-		const panels = [row("r1", 0), panel("a", 0, 1, 4)]
+		const panels = [rowPanel("r1", 0), panel("a", 0, 1, 4)]
 		const stacked = { r1: { y: 0, h: 1 }, a: { y: 1, h: 8 } }
 		expect(rowGuideSpans(panels, (id) => stacked[id as "r1" | "a"])).toEqual([
 			{ rowId: "r1", startY: 1, endY: 9 },

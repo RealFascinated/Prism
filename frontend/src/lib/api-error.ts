@@ -9,6 +9,8 @@ export class ApiError extends Error {
 	}
 }
 
+export const invalidLinkMessage = "This link is invalid or already used."
+
 export function toApiError(error: unknown, response: Response): ApiError {
 	const body = (error ?? {}) as { code?: string; detail?: string }
 	const retryAfter = Number(response.headers.get("Retry-After"))
@@ -48,7 +50,7 @@ export function errorMessage(error: unknown): string {
 			case "email_not_verified":
 				return "Verify your email to sign in."
 			case "invalid_token":
-				return "This link is invalid or already used."
+				return invalidLinkMessage
 			case "token_expired":
 				return "This link has expired."
 			case "setup_completed":

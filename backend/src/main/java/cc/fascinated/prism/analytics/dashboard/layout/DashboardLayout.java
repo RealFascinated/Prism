@@ -1,6 +1,5 @@
 package cc.fascinated.prism.analytics.dashboard.layout;
 
-import cc.fascinated.prism.analytics.dashboard.validation.DashboardDefinitionValidator;
 import cc.fascinated.prism.common.exception.ApiException;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -9,8 +8,8 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -23,15 +22,13 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>
  * A row is a full-width, one-unit-high panel. The data panels below it, down to the next row, are its members, so a
  * row can neither be passed by a member nor change order with another row while compacting. Collapsing a row only sets
- * its flag; the stored positions stay put and {@link #visiblePanels} derives what the viewer shows.
+ * its flag; the stored positions stay put.
  */
 public final class DashboardLayout {
 
-	private static final int COLUMNS = DashboardDefinitionValidator.GRID_COLUMNS;
+	private static final int COLUMNS = LayoutSizes.GRID_COLUMNS;
 	private static final int ROW_HEIGHT = 1;
-	private static final String ROW_TYPE = "row";
 	private static final String INVALID_CODE = "invalid_dashboard";
-	private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
 	private static final Comparator<ObjectNode> READING_ORDER = Comparator.<ObjectNode>comparingInt(
 		(panel) -> y(panel)).thenComparing((panel) -> isRow(panel) ? 0 : 1).thenComparingInt((panel) -> x(panel));
@@ -100,23 +97,17 @@ public final class DashboardLayout {
 	}
 
 	/**
-	 * Removes a panel. A row leaves its members behind, which then belong to the row above, unless
-	 * {@code withMembers} is set.
+	 * Removes a panel. A row leaves its members behind, which then belong to the row above.
 	 *
 	 * @param panels the current panels
 	 * @param id the panel to remove
-	 * @param withMembers whether a removed row takes its members with it; ignored for data panels
 	 * @return the remaining panels, compacted
 	 * @throws ApiException 400 {@code invalid_dashboard} when there is no such panel
 	 */
-	public static ArrayNode remove(ArrayNode panels, String id, boolean withMembers) {
+	public static ArrayNode remove(ArrayNode panels, String id) {
 		List<ObjectNode> list = packed(panels);
-		ObjectNode panel = find(list, id);
-		Set<String> removed = new HashSet<>(List.of(id));
-		if (withMembers && isRow(panel)) {
-			members(list, panel).forEach((member) -> removed.add(id(member)));
-		}
-		list.removeIf((candidate) -> removed.contains(id(candidate)));
+		requirePanel(list, id);
+		list.removeIf((candidate) -> id(candidate).equals(id));
 		return finish(list, null);
 	}
 
@@ -182,48 +173,6 @@ public final class DashboardLayout {
 		return finish(packed(panels), null);
 	}
 
-	/**
-	 * The panels a viewer sees: members of collapsed rows are left out and everything below moves up by the space they
-	 * took, so no gap remains. Panels are returned top to bottom, left to right, rows before panels on the same line.
-	 *
-	 * @param panels the stored panels
-	 * @return the visible panels with display positions
-	 */
-	public static ArrayNode visiblePanels(ArrayNode panels) {
-		List<ObjectNode> ordered = packed(panels);
-		ordered.sort(READING_ORDER);
-		Set<String> hidden = new HashSet<>();
-		List<int[]> removals = new ArrayList<>();
-		for (int index = 0; index < ordered.size(); index++) {
-			ObjectNode row = ordered.get(index);
-			if (!isRow(row)) {
-				continue;
-			}
-			int next = index + 1;
-			while (next < ordered.size() && !isRow(ordered.get(next))) {
-				next++;
-			}
-			List<ObjectNode> members = ordered.subList(index + 1, next);
-			if (!row.path("collapsed").asBoolean(false) || members.isEmpty()) {
-				continue;
-			}
-			members.forEach((member) -> hidden.add(id(member)));
-			int sectionEnd = next < ordered.size() ? y(ordered.get(next))
-				: members.stream().mapToInt((member) -> y(member) + h(member)).max().orElse(0);
-			removals.add(new int[] { sectionEnd, sectionEnd - (y(row) + h(row)) });
-		}
-		List<ObjectNode> visible = new ArrayList<>();
-		for (ObjectNode panel : ordered) {
-			if (hidden.contains(id(panel))) {
-				continue;
-			}
-			int shift = removals.stream().filter((removal) -> y(panel) >= removal[0]).mapToInt((removal) -> removal[1]).sum();
-			setGrid(panel, x(panel), y(panel) - shift, w(panel), h(panel));
-			visible.add(panel);
-		}
-		return toArray(visible);
-	}
-
 	private static List<ObjectNode> packed(ArrayNode panels) {
 		List<ObjectNode> list = new ArrayList<>();
 		for (JsonNode panel : panels) {
@@ -241,7 +190,7 @@ public final class DashboardLayout {
 	}
 
 	private static ArrayNode toArray(List<ObjectNode> list) {
-		ArrayNode array = MAPPER.createArrayNode();
+		ArrayNode array = JsonNodeFactory.instance.arrayNode();
 		array.addAll(list);
 		return array;
 	}
@@ -293,12 +242,26 @@ public final class DashboardLayout {
 
 	private static ObjectNode firstCollision(List<ObjectNode> placed, ObjectNode panel, int top) {
 		for (ObjectNode other : placed) {
-			if (x(panel) < x(other) + w(other) && x(other) < x(panel) + w(panel) && top < y(other) + h(other)
-				&& y(other) < top + h(panel)) {
+			if (overlaps(other, x(panel), top, w(panel), h(panel))) {
 				return other;
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Whether a rectangle of the grid shares a cell with a panel.
+	 *
+	 * @param panel  the panel to test against
+	 * @param left   the left column of the rectangle
+	 * @param top    the top grid row of the rectangle
+	 * @param width  the width of the rectangle in columns
+	 * @param height the height of the rectangle in rows
+	 * @return whether the two overlap
+	 */
+	private static boolean overlaps(ObjectNode panel, int left, int top, int width, int height) {
+		return left < x(panel) + w(panel) && x(panel) < left + width && top < y(panel) + h(panel)
+			&& y(panel) < top + height;
 	}
 
 	private static int bottom(List<ObjectNode> list) {
@@ -321,8 +284,7 @@ public final class DashboardLayout {
 
 	private static boolean isFree(List<ObjectNode> list, int left, int top, int width, int height) {
 		for (ObjectNode other : list) {
-			if (left < x(other) + w(other) && x(other) < left + width && top < y(other) + h(other)
-				&& y(other) < top + height) {
+			if (overlaps(other, left, top, width, height)) {
 				return false;
 			}
 		}
@@ -375,8 +337,25 @@ public final class DashboardLayout {
 	}
 
 	private static ObjectNode find(List<ObjectNode> list, String id) {
-		return list.stream().filter((panel) -> id(panel).equals(id)).findFirst()
-			.orElseThrow(() -> invalid("There is no panel " + id));
+		ObjectNode panel = DashboardPanels.find(list, id);
+		if (panel == null) {
+			throw invalid(DashboardPanels.MISSING_PANEL + id);
+		}
+		return panel;
+	}
+
+	/**
+	 * Fails the same way as {@link #find} when the layout has no panel with that id, for an operation that only needs
+	 * to know the panel exists.
+	 *
+	 * @param list the panels to search
+	 * @param id the id the layout must contain
+	 * @throws ApiException 400 {@code invalid_dashboard} when no panel has that id
+	 */
+	private static void requirePanel(List<ObjectNode> list, String id) {
+		if (DashboardPanels.find(list, id) == null) {
+			throw invalid(DashboardPanels.MISSING_PANEL + id);
+		}
 	}
 
 	private static void requireNewId(List<ObjectNode> list, ObjectNode panel) {
@@ -397,7 +376,7 @@ public final class DashboardLayout {
 	}
 
 	private static boolean isRow(ObjectNode panel) {
-		return ROW_TYPE.equals(typeOf(panel));
+		return DashboardPanels.ROW.equals(typeOf(panel));
 	}
 
 	private static String typeOf(ObjectNode panel) {

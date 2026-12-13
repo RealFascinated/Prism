@@ -12,6 +12,7 @@ import { PATHS, PROFILES } from "./lib/config.mjs"
 import { Tab, launchBrowser, sessionCookies, sleep } from "./lib/browser.mjs"
 import { waitRenderQuiet } from "./lib/interact.mjs"
 import { summarizeCpuProfile } from "./lib/profile.mjs"
+import { median } from "./lib/stats.mjs"
 
 const { values } = parseArgs({
 	options: {
@@ -24,12 +25,9 @@ const { values } = parseArgs({
 })
 const throttle = Number(values.throttle)
 const stepCount = Number(values.steps)
-const profile = { ...PROFILES.desktop, cpu: throttle }
 const widthLow = 900
 const widthHigh = 1440
 const stepIntervalMs = 33
-
-const median = (numbers) => [...numbers].sort((first, second) => first - second)[Math.floor(numbers.length / 2)]
 
 /** Widths of one drag: down to the low width and back, evenly spaced. */
 function dragWidths() {
@@ -66,7 +64,7 @@ const browser = await launchBrowser()
 const results = []
 for (let run = 1; run <= Number(values.runs); run++) {
 	const context = await browser.createBrowserContext()
-	const tab = await Tab.open(context, { ...profile, cpu: 1 }, { cookieJar })
+	const tab = await Tab.open(context, { ...PROFILES.desktop, cpu: 1 }, { cookieJar })
 	await tab.goto(PATHS.dashboard)
 	await tab.settle({ quietMs: 1500 })
 	await tab.page.evaluate(() => {

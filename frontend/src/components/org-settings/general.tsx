@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { z } from "zod"
+import { FormMessage } from "@/components/form-message"
 import { SettingsSection } from "@/components/settings-section"
 import { Button } from "@/components/ui/button"
 import {
@@ -103,9 +104,7 @@ export function OrgGeneralSection({
 						<FieldError errors={[errors.slug]} />
 					</Field>
 					{mutation.error && (
-						<p role="alert" className="text-sm text-destructive">
-							{errorMessage(mutation.error)}
-						</p>
+						<FormMessage message={errorMessage(mutation.error)} />
 					)}
 					{canEdit && (
 						<div>

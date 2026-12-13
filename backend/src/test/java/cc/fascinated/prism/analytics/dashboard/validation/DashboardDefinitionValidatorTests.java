@@ -7,13 +7,13 @@ import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.analytics.clickhouse.ClickHouseProperties;
 import cc.fascinated.prism.analytics.dashboard.builtin.BuiltinDashboards;
 import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
-import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
+import cc.fascinated.prism.support.DashboardFixtures;
 import cc.fascinated.prism.support.QueryCompilers;
+import cc.fascinated.prism.support.TestProperties;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -29,13 +29,9 @@ class DashboardDefinitionValidatorTests {
 	private static final String PURCHASES = "{\"event_name\":\"purchase\",\"aggregation\":\"count\"}";
 
 	private final JsonMapper mapper = JsonMapper.builder().build();
-	private final QueryProperties queryProperties = new QueryProperties(Duration.ofDays(400), 2000, 720, 50, 3, 10, 100,
-		1000000L, Duration.ofSeconds(10), 2147483648L, 1000000000L, Duration.ofDays(7), 50, 100, 128, Duration.ofMillis(500), 20);
+	private final QueryProperties queryProperties = TestProperties.query();
 	private final DashboardDefinitionValidator validator = new DashboardDefinitionValidator(
-		QueryCompilers.create(queryProperties,
-			new IngestProperties(500, 1048576, 64, 128, 1024, 128, Duration.ofDays(7), Duration.ofHours(1), 128, 16, 256, Duration.ofHours(1), 512, 1000, 20000)),
-		new IngestProperties(500, 1048576, 64, 128, 1024, 128, Duration.ofDays(7), Duration.ofHours(1), 128, 16, 256, Duration.ofHours(1), 512, 1000, 20000),
-		queryProperties, mapper,
+		QueryCompilers.create(queryProperties, TestProperties.ingest()), TestProperties.ingest(), queryProperties, mapper,
 		Clock.fixed(Instant.parse("2026-03-01T12:00:00Z"), ZoneOffset.UTC));
 
 	private static String panel(String id, String grid, String query) {
@@ -44,9 +40,9 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	private static String document(String variables, String... panels) {
-		return "{\"schema_version\":16,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},\"refresh\":\"1m\""
-			+ (variables == null ? "" : ",\"variables\":" + variables) + ",\"panels\":[" + String.join(",", panels)
-			+ "]}";
+		String panelsJson = "[" + String.join(",", panels) + "]";
+		return variables == null ? DashboardFixtures.definition(panelsJson)
+			: DashboardFixtures.definition(variables, panelsJson);
 	}
 
 	private static String grid(int x, int y, int w, int h) {
@@ -79,7 +75,7 @@ class DashboardDefinitionValidatorTests {
 		ValidatedDefinition validated = validator.validate(PROJECT,
 			mapper.readTree(document(variables, panel("p1", grid(0, 0, 12, 8), query),
 				panel("p2", grid(12, 0, 12, 8), PURCHASES))));
-		assertThat(validated.schemaVersion()).isEqualTo(16);
+		assertThat(validated.schemaVersion()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
 		assertThat(validated.definition().toString()).isEqualTo(validated.json());
 		assertThat(mapper.readTree(validated.json()).path("panels")).hasSize(2);
 	}
@@ -120,8 +116,8 @@ class DashboardDefinitionValidatorTests {
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES), panel("p2", "{\"x\":0}", PURCHASES)),
 			"panels[1]");
 		assertInvalid("{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[]}",
-			"schema_version: must be 16");
-		assertInvalid("{\"schema_version\":16,\"panels\":[]}", "time");
+			"schema_version: must be " + DashboardMigrator.CURRENT_VERSION);
+		assertInvalid("{\"schema_version\":" + DashboardMigrator.CURRENT_VERSION + ",\"panels\":[]}", "time");
 		assertInvalid(document(null).replace("\"now-24h\"", "\"yesterday\""), "time.from");
 	}
 
@@ -520,8 +516,7 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	private static ClickHouseProperties clickHouseProperties(String storagePolicy) {
-		return new ClickHouseProperties("http://localhost:8123", "default", "", "prism", 256, 16, Duration.ofSeconds(5),
-			Duration.ofSeconds(30), Duration.ofSeconds(1), Duration.ofSeconds(1), storagePolicy);
+		return TestProperties.clickHouse("http://localhost:8123", "default", "", "prism", storagePolicy);
 	}
 
 	private static List<String> panelIds(JsonNode definition) {

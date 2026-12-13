@@ -16,6 +16,9 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public final class LayoutSizes {
 
+	/** Width of the dashboard grid; a panel's {@code x + w} can be at most this. */
+	public static final int GRID_COLUMNS = 24;
+
 	private static final String RESOURCE = "dashboard/layout-sizes.json";
 	private static final Map<String, PanelSizes> BY_TYPE = load();
 
@@ -34,7 +37,7 @@ public final class LayoutSizes {
 	/**
 	 * Looks up the sizes of a data panel type.
 	 *
-	 * @param type the panel {@code type}
+	 * @param type the panel type name, as the definition schema spells it
 	 * @return the sizes, or empty for a type that is not a data panel (such as {@code row})
 	 */
 	public static Optional<PanelSizes> of(String type) {

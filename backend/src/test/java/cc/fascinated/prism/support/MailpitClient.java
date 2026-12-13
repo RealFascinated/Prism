@@ -1,5 +1,7 @@
 package cc.fascinated.prism.support;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -7,6 +9,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
@@ -75,23 +78,24 @@ public final class MailpitClient {
 	 * @throws AssertionError when they do not arrive in time
 	 */
 	public List<Mail> awaitMails(String address, int count) throws Exception {
-		long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-		while (System.nanoTime() < deadline) {
-			List<Mail> mails = mailsTo(address);
-			if (mails.size() >= count) {
-				return mails;
-			}
-			Thread.sleep(200);
-		}
-		throw new AssertionError("Expected " + count + " email(s) to " + address + " but got " + mailsTo(address).size());
+		AtomicReference<List<Mail>> received = new AtomicReference<>();
+		Await.untilAsserted(() -> {
+			received.set(mailsTo(address));
+			assertThat(received.get()).as("emails to %s", address).hasSizeGreaterThanOrEqualTo(count);
+		});
+		return received.get();
 	}
 
 	/**
 	 * Gives the application time to send, then asserts that nothing reached the address.
+	 *
+	 * @param address the recipient address
+	 * @param wait how long to wait before checking
+	 * @throws AssertionError when an email arrived
 	 */
-	public boolean staysEmpty(String address, Duration wait) throws Exception {
+	public void assertStaysEmpty(String address, Duration wait) throws Exception {
 		Thread.sleep(wait.toMillis());
-		return mailsTo(address).isEmpty();
+		assertThat(mailsTo(address)).as("emails to %s", address).isEmpty();
 	}
 
 	private JsonNode get(String path) throws Exception {

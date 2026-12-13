@@ -328,10 +328,6 @@ for (const id of formatIds) {
 	group.formats.push(id)
 }
 
-export function isFormatId(value: unknown): value is FormatId {
-	return (formatIds as readonly string[]).includes(value as string)
-}
-
 const placeholder = "–"
 
 const numberFormats = new Map<string, Intl.NumberFormat>()

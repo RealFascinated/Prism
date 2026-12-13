@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start"
 import { getCookie } from "@tanstack/react-start/server"
 
-export const themes = ["light", "dark", "system"] as const
+const themes = ["light", "dark", "system"] as const
 export type Theme = (typeof themes)[number]
 
 export const themeCookieName = "prism-theme"

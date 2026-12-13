@@ -46,7 +46,6 @@ public class UserTokenService {
 	/**
 	 * Checks a token without using it up, for flows where a failed step must not burn it.
 	 *
-	 * @param token the raw token
 	 * @param kind what the caller expects it to be for
 	 * @return the id of the user the token belongs to
 	 * @throws ApiException 400 {@code invalid_token} when it is unknown, of another kind, used or expired

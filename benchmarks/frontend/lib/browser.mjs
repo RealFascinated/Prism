@@ -1,5 +1,5 @@
 import puppeteer from "puppeteer-core"
-import { ADMIN, API_URL, BASE_URL, CHROMIUM, HEAVY_DATA_PANELS } from "./config.mjs"
+import { ADMIN, API_URL, BASE_URL, CHROMIUM } from "./config.mjs"
 import { instrumentation } from "./instrument.mjs"
 
 export const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds))
@@ -208,5 +208,3 @@ export class Tab {
 		await this.page.close().catch(() => {})
 	}
 }
-
-export const dashboardFooters = HEAVY_DATA_PANELS

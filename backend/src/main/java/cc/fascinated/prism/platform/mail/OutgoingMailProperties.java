@@ -13,7 +13,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param from sender address, plain ({@code prism@example.com}) or with a name ({@code Prism <prism@example.com>});
  * startup fails when it is missing or malformed
  * @param retryBackoff delay before the first retry of a failed send; it doubles on each further failure, and a mail is
- * dropped after 8 retries
+ * dropped after {@value MailTasks#MAX_RETRIES} retries
  * @param encryptionKey Base64 of a 32-byte AES key that encrypts the queued mail data (emailed tokens) in the task
  * table; startup fails when it is missing or malformed
  */

@@ -42,7 +42,7 @@ const projectFields = [
 ] as const
 const userFields = ["id", "email", "displayName", "role"] as const
 
-export type Org = WithRequired<
+type Org = WithRequired<
 	Schemas["OrgResponse"],
 	(typeof orgFields)[number]
 >
@@ -50,13 +50,13 @@ export type Project = WithRequired<
 	Schemas["ProjectResponse"],
 	(typeof projectFields)[number]
 >
-export type CurrentUser = WithRequired<
+type CurrentUser = WithRequired<
 	Schemas["UserResponse"],
 	(typeof userFields)[number]
 >
 
 /** Where the instance metrics dashboard lives; its definition arrives with the location. */
-export type MetricsLocation = {
+type MetricsLocation = {
 	projectId: string
 	projectSlug: string
 	definition: unknown
@@ -65,6 +65,24 @@ export type MetricsLocation = {
 /** Whether the user administers the whole instance, not just an organisation. */
 export function isInstanceAdmin(user: Pick<CurrentUser, "role"> | null) {
 	return user?.role === "ADMIN"
+}
+
+export function orgIsOwner(org: Pick<Org, "role">) {
+	return org.role === "OWNER"
+}
+
+/** Owners and admins can change organisation settings; members only read them. */
+export function orgCanEdit(org: Pick<Org, "role">) {
+	return orgIsOwner(org) || org.role === "ADMIN"
+}
+
+export function projectIsAdmin(project: Pick<Project, "role">) {
+	return project.role === "ADMIN"
+}
+
+/** Editors and admins can change dashboards; viewers see them read-only. */
+export function projectCanEditDashboards(project: Pick<Project, "role">) {
+	return project.role === "EDITOR" || project.role === "ADMIN"
 }
 
 export function toMetricsLocation(

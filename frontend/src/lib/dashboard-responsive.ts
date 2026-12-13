@@ -4,8 +4,9 @@ import {
 	isRow,
 	minSizeOf,
 } from "./dashboards"
+import { inReadingOrder } from "./dashboard-rows"
 
-export type ReflowedPlacement = { x: number; y: number; w: number; h: number }
+type ReflowedPlacement = { x: number; y: number; w: number; h: number }
 
 const stackedMinPanelHeight = 8
 
@@ -13,16 +14,6 @@ const stackedMinPanelHeight = 8
 export const stackedColumns = 1
 
 const stackedMaxStatHeight = 5
-
-/** Reading order: top to bottom, then left to right; a row comes before panels on its own line. */
-function inReadingOrder(panels: DashboardPanel[]) {
-	return [...panels].sort(
-		(a, b) =>
-			a.grid.y - b.grid.y ||
-			Number(isRow(b)) - Number(isRow(a)) ||
-			a.grid.x - b.grid.x
-	)
-}
 
 function scaledWidth(panel: DashboardPanel, columns: number) {
 	if (isRow(panel) || columns <= stackedColumns) {

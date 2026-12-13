@@ -13,9 +13,6 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
-/**
- * Lists the event names a project has received, so a panel only ever queries an event that exists.
- */
 @Component
 public class ListEventNamesTool {
 

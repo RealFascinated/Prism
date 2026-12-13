@@ -29,7 +29,6 @@ public interface AccessTokenRepository extends JpaRepository<AccessTokenRow, UUI
 	 * statement so concurrent requests cannot both write.
 	 *
 	 * @param tokenId     the token to stamp
-	 * @param now         the new value
 	 * @param staleBefore only a token last used before this instant (or never) is stamped
 	 * @return 1 if stamped, 0 if the token was fresh
 	 */

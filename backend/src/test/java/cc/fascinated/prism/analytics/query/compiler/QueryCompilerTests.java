@@ -4,16 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.common.exception.ApiException;
-import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
-import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.support.QueryCompilers;
+import cc.fascinated.prism.support.TestProperties;
 import cc.fascinated.prism.analytics.query.dto.QueryCohort;
 import cc.fascinated.prism.analytics.query.dto.QueryFilter;
 import cc.fascinated.prism.analytics.query.dto.QueryInner;
 import cc.fascinated.prism.analytics.query.dto.QueryMetric;
 import cc.fascinated.prism.analytics.query.dto.QueryOrder;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
@@ -40,10 +38,7 @@ class QueryCompilerTests {
 		+ "AND hour >= toDateTime({from:Int64}, 'UTC') AND hour < toDateTime({to:Int64}, 'UTC')";
 	private static final String HOUR_BUCKET_RAW = "intDiv(toUnixTimestamp(timestamp), 3600) * 3600 AS bucket";
 
-	private final QueryCompiler compiler = QueryCompilers.create(
-		new QueryProperties(Duration.ofDays(400), 2000, 720, 50, 3, 10, 100, 1000000L, Duration.ofSeconds(10), 2147483648L,
-			1000000000L, Duration.ofDays(7), 50, 100, 128, Duration.ofMillis(500), 20),
-		new IngestProperties(500, 1048576, 64, 128, 1024, 128, Duration.ofDays(7), Duration.ofHours(1), 128, 16, 256, Duration.ofHours(1), 512, 1000, 20000));
+	private final QueryCompiler compiler = QueryCompilers.create(TestProperties.query(), TestProperties.ingest());
 
 	private static QueryRequest request(String aggregation, String property, List<String> groupBy,
 		List<QueryFilter> filters, String interval) {
@@ -86,7 +81,7 @@ class QueryCompilerTests {
 	}
 
 	private CompiledQuery compile(QueryRequest request) {
-		return compiler.compile(PROJECT, request);
+		return QueryCompilers.compile(compiler, PROJECT, request);
 	}
 
 	private void assertInvalid(QueryRequest request, String messagePart) {
@@ -381,7 +376,8 @@ class QueryCompilerTests {
 	@Test
 	void projectIdAlwaysComesFromTheCaller() {
 		UUID other = UUID.randomUUID();
-		assertThat(compiler.compile(other, simple("count", "1h")).parameters()).containsEntry("projectId", other.toString());
+		assertThat(QueryCompilers.compile(compiler, other, simple("count", "1h")).parameters()).containsEntry("projectId",
+			other.toString());
 	}
 
 	@Test

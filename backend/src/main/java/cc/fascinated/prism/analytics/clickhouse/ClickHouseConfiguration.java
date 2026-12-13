@@ -16,14 +16,16 @@ public class ClickHouseConfiguration {
 	/** Bean name of the client for dashboard queries and registry scans; inject it with {@code @Qualifier}. */
 	public static final String QUERY_CLIENT = "clickHouseQueryClient";
 
+	/** Bean name of the default ingest client; inject it with {@code @Qualifier}. */
+	public static final String INGEST_CLIENT = "clickHouseClient";
+
 	/**
 	 * Creates the client for ingest inserts and maintenance. It is the default {@link Client}; it is thread-safe and
 	 * closed on shutdown.
 	 *
 	 * @param properties connection settings
-	 * @return the ingest client
 	 */
-	@Bean(destroyMethod = "close")
+	@Bean(name = INGEST_CLIENT, destroyMethod = "close")
 	@Primary
 	public Client clickHouseClient(ClickHouseProperties properties) {
 		return build(properties, properties.ingestMaxConnections());
@@ -34,7 +36,6 @@ public class ClickHouseConfiguration {
 	 * starve ingest.
 	 *
 	 * @param properties connection settings
-	 * @return the query client
 	 */
 	@Bean(name = QUERY_CLIENT, destroyMethod = "close")
 	public Client clickHouseQueryClient(ClickHouseProperties properties) {
@@ -48,7 +49,6 @@ public class ClickHouseConfiguration {
 	 *
 	 * @param properties     connection settings
 	 * @param maxConnections pool size of the client
-	 * @return the client
 	 */
 	static Client build(ClickHouseProperties properties, int maxConnections) {
 		return builder(properties, maxConnections).setDefaultDatabase(properties.database()).build();
@@ -82,10 +82,9 @@ public class ClickHouseConfiguration {
 	 *
 	 * @param client     the ingest client
 	 * @param properties connection settings
-	 * @return the migrator
 	 */
 	@Bean(initMethod = "migrate")
-	public ClickHouseMigrator clickHouseMigrator(@Qualifier("clickHouseClient") Client client,
+	public ClickHouseMigrator clickHouseMigrator(@Qualifier(INGEST_CLIENT) Client client,
 		ClickHouseProperties properties) {
 		ClickHouseDatabaseBootstrap.ensureExists(properties);
 		return new ClickHouseMigrator(client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN);
@@ -97,12 +96,11 @@ public class ClickHouseConfiguration {
 	 *
 	 * @param client     the ingest client
 	 * @param properties connection settings
-	 * @return the applier
 	 */
 	@Bean(initMethod = "apply")
 	@DependsOn("clickHouseMigrator")
 	public ClickHouseStoragePolicyApplier clickHouseStoragePolicyApplier(
-		@Qualifier("clickHouseClient") Client client, ClickHouseProperties properties) {
+		@Qualifier(INGEST_CLIENT) Client client, ClickHouseProperties properties) {
 		return new ClickHouseStoragePolicyApplier(client, properties.storagePolicy());
 	}
 }

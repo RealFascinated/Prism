@@ -27,7 +27,6 @@ export function formatDate(value: string | undefined, locale: string) {
 	}).format(new Date(value))
 }
 
-/** A full date and time to the second, for hover details. */
 export function formatDateTime(value: string | number, locale: string) {
 	return `${dateFormat(locale, {
 		year: "numeric",
@@ -56,7 +55,6 @@ export function formatRangeBound(
 	}).format(date)
 }
 
-/** Time of day to the minute, in 24-hour form. */
 export function formatClockTime(milliseconds: number, locale: string) {
 	return dateFormat(locale, {
 		hour: "2-digit",

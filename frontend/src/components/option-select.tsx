@@ -15,7 +15,6 @@ type OptionSelectProps<T extends string> = {
 	className?: string
 }
 
-/** A select over a fixed set of options, shown by their labels. */
 export function OptionSelect<T extends string>({
 	value,
 	onValueChange,

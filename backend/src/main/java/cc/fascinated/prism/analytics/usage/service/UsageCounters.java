@@ -87,21 +87,6 @@ public class UsageCounters {
 	}
 
 	/**
-	 * Reads the counts waiting for the next flush without resetting them.
-	 *
-	 * @param projectId the project
-	 * @return the pending counts; all zero for an unknown project
-	 */
-	public UsageTotals pending(UUID projectId) {
-		ProjectCounters counters = countersByProject.get(projectId);
-		if (counters == null) {
-			return new UsageTotals(0, 0, 0, 0, 0);
-		}
-		return new UsageTotals(counters.events.sum(), counters.rawBytes.sum(), counters.batches.sum(),
-			counters.rejectedEvents.sum(), counters.metrics.sum());
-	}
-
-	/**
 	 * Tells whether nothing was counted.
 	 *
 	 * @param totals the counts to check

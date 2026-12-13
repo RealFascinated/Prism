@@ -1,3 +1,4 @@
+import { isAdditive } from "./aggregations"
 import { defaultMaxSlices, type PanelDisplay } from "./dashboards"
 import { formatGroupValue } from "./display"
 import type { TableData } from "./table-data"
@@ -5,9 +6,9 @@ import { sortTooltipRows, type TooltipRow } from "./tooltip-rows"
 
 export type PieSlice = { name: string; value: number }
 
-export const otherSliceName = "Other"
+const otherSliceName = "Other"
 
-export type PieData = {
+type PieData = {
 	slices: PieSlice[]
 	/** Groups left out of the pie: past `max_slices` for a metric that cannot be added up, or a value of zero or less. */
 	hiddenRows: number
@@ -15,8 +16,6 @@ export type PieData = {
 	truncated: boolean
 	totalRows: number
 }
-
-const additiveAggregations = ["count", "sum"]
 
 /**
  * The slices of a pie from a grouped table: the first group column names each
@@ -75,7 +74,7 @@ export function toPieData(
 	if (slices.length <= maxSlices) {
 		return { ...base, slices }
 	}
-	if (!aggregation || !additiveAggregations.includes(aggregation)) {
+	if (!isAdditive(aggregation)) {
 		return {
 			...base,
 			hiddenRows: hiddenRows + slices.length - maxSlices,

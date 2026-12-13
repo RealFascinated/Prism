@@ -9,11 +9,12 @@ import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.query.compiler.Aggregation;
 import cc.fascinated.prism.analytics.query.compiler.FilterOperator;
 import cc.fascinated.prism.support.QueryCompilers;
+import cc.fascinated.prism.support.TestProperties;
 import cc.fascinated.prism.analytics.query.compiler.QueryInterval;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.common.validation.VariableReferences;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -46,15 +47,11 @@ class DashboardGuideTests {
 
 	private static final int INSTRUCTIONS_SIZE_CAP = 2000;
 	private static final Pattern EXAMPLE = Pattern.compile("```json (panel|dashboard)\\n(.*?)\\n```", Pattern.DOTALL);
-	private static final Pattern VARIABLE_REFERENCE = Pattern.compile("\\$\\{([A-Za-z_][A-Za-z0-9_]*)}");
 	private static final UUID PROJECT = UUID.fromString("11111111-2222-3333-4444-555555555555");
 
 	private final JsonMapper mapper = JsonMapper.builder().build();
-	private final QueryProperties queryProperties = new QueryProperties(Duration.ofDays(400), 2000, 720, 50, 3, 10, 100,
-		1000000L, Duration.ofSeconds(10), 2147483648L, 1000000000L, Duration.ofDays(7), 50, 100, 128,
-		Duration.ofMillis(500), 20);
-	private final IngestProperties ingestProperties = new IngestProperties(500, 1048576, 64, 128, 1024, 128,
-		Duration.ofDays(7), Duration.ofHours(1), 128, 16, 256, Duration.ofHours(1), 512, 1000, 20000);
+	private final QueryProperties queryProperties = TestProperties.query();
+	private final IngestProperties ingestProperties = TestProperties.ingest();
 	private final DashboardDefinitionValidator validator = new DashboardDefinitionValidator(
 		QueryCompilers.create(queryProperties, ingestProperties), ingestProperties, queryProperties, mapper,
 		Clock.fixed(Instant.parse("2026-03-01T12:00:00Z"), ZoneOffset.UTC));
@@ -126,7 +123,7 @@ class DashboardGuideTests {
 	void everyEnumValueOfTheSchemaAppearsInTheGuide() {
 		String text = wholeGuide();
 		Set<String> values = new LinkedHashSet<>();
-		collectEnums(validator.schema(), values);
+		collectEnums(validator.schemaDocument(), values);
 
 		assertThat(values).isNotEmpty();
 		for (String value : values) {
@@ -202,7 +199,7 @@ class DashboardGuideTests {
 			}
 		}
 		Set<String> definitionFields = new LinkedHashSet<>();
-		collectPropertyNames(validator.schema(), definitionFields);
+		collectPropertyNames(validator.schemaDocument(), definitionFields);
 		definitionFields.addAll(Set.of("actor_id", "event_name"));
 		Set<String> wrongNames = realParameters.stream().map(DashboardGuideTests::toSnakeCase)
 			.filter((snake) -> !realParameters.contains(snake))
@@ -241,7 +238,7 @@ class DashboardGuideTests {
 
 	private JsonNode wrapPanel(JsonNode panel) {
 		List<String> variables = new ArrayList<>();
-		Matcher reference = VARIABLE_REFERENCE.matcher(panel.toString());
+		Matcher reference = VariableReferences.REFERENCE.matcher(panel.toString());
 		while (reference.find()) {
 			variables.add("{\"name\":\"" + reference.group(1) + "\",\"property\":\"" + reference.group(1) + "\"}");
 		}

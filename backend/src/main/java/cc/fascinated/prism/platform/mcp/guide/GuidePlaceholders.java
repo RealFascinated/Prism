@@ -1,9 +1,10 @@
 package cc.fascinated.prism.platform.mcp.guide;
 
+import cc.fascinated.prism.analytics.dashboard.layout.LayoutSizes;
 import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
-import cc.fascinated.prism.analytics.dashboard.validation.DashboardDefinitionValidator;
 import cc.fascinated.prism.analytics.query.compiler.Aggregation;
 import cc.fascinated.prism.analytics.query.compiler.FilterOperator;
+import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
 import cc.fascinated.prism.analytics.query.compiler.QueryInterval;
 import cc.fascinated.prism.analytics.query.compiler.SortDirection;
 import cc.fascinated.prism.analytics.query.compiler.UsageMetric;
@@ -32,7 +33,7 @@ final class GuidePlaceholders {
 	static Map<String, String> build(JsonNode schema, QueryProperties queryProperties) {
 		Map<String, String> values = new LinkedHashMap<>();
 		values.put("schema_version", String.valueOf(DashboardMigrator.CURRENT_VERSION));
-		values.put("grid_columns", String.valueOf(DashboardDefinitionValidator.GRID_COLUMNS));
+		values.put("grid_columns", String.valueOf(LayoutSizes.GRID_COLUMNS));
 		values.put("panel_types", schemaList(schema, "/properties/panels/items/properties/type/enum"));
 		values.put("refresh_options", schemaList(schema, "/properties/refresh/enum"));
 		values.put("formats", schemaList(schema, "/$defs/valueFormat/enum"));
@@ -47,6 +48,8 @@ final class GuidePlaceholders {
 		values.put("max_metrics", schema.at("/$defs/query/properties/metrics/maxItems").asString());
 		values.put("max_thresholds", schema.at("/$defs/thresholds/maxItems").asString());
 		values.put("aggregation_names", list(Aggregation.values(), Aggregation::wireName));
+		values.put("outer_aggregations", QueryCompiler.outerAggregationNames().stream()
+			.map(name -> "`" + name + "`").collect(Collectors.joining(", ")));
 		values.put("aggregations", aggregationTable());
 		values.put("filter_operators", list(FilterOperator.values(), FilterOperator::wireName));
 		values.put("intervals", list(QueryInterval.values(), QueryInterval::wireName));

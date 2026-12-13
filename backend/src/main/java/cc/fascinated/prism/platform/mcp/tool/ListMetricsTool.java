@@ -1,6 +1,7 @@
 package cc.fascinated.prism.platform.mcp.tool;
 
 import cc.fascinated.prism.analytics.metrics.service.MetricCatalogService;
+import cc.fascinated.prism.analytics.registry.config.RegistryProperties;
 import cc.fascinated.prism.identity.token.model.AccessTokenScope;
 import cc.fascinated.prism.platform.mcp.support.McpArguments;
 import cc.fascinated.prism.platform.mcp.support.McpCall;
@@ -12,16 +13,15 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
-/**
- * Lists the metrics a project has received, so a panel only ever queries a metric that exists.
- */
 @Component
 public class ListMetricsTool {
 
 	private final MetricCatalogService catalogService;
+	private final RegistryProperties registryProperties;
 
-	public ListMetricsTool(MetricCatalogService catalogService) {
+	public ListMetricsTool(MetricCatalogService catalogService, RegistryProperties registryProperties) {
 		this.catalogService = catalogService;
+		this.registryProperties = registryProperties;
 	}
 
 	@RequiresScope(AccessTokenScope.DASHBOARDS_READ)
@@ -36,7 +36,8 @@ public class ListMetricsTool {
 		@McpToolParam(description = "Metrics per page, 1 to 50, default 20", required = false) Integer limit,
 		@McpToolParam(description = "nextCursor of the previous page", required = false) String cursor) {
 		McpCall call = McpArguments.project(context, project);
-		return McpJson.write(McpPaging.slice(catalogService.listMetrics(call.userId(), call.projectId(), prefix, null),
+		return McpJson.write(McpPaging.slice(
+			catalogService.listMetrics(call.userId(), call.projectId(), prefix, registryProperties.maxLimit()),
 			limit, cursor));
 	}
 }

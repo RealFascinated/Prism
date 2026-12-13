@@ -9,6 +9,8 @@ set -euo pipefail
 API="${1:-http://localhost:8081}/api/v1"
 MAILPIT="${MAILPIT_URL:-http://localhost:8025}"
 CREDENTIALS_FILE="${SEED_CREDENTIALS_FILE:-seed-credentials.txt}"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCHEMA_VERSION=$(jq -r '.properties.schema_version.const' "$ROOT/backend/src/main/resources/dashboard/definition.schema.json")
 ADMIN_EMAIL="dev@prism.test"
 PASSWORD="prism-dev-password"
 COOKIES="$(mktemp)"
@@ -103,10 +105,10 @@ ingest_events "${PROJECTS[blog]}" 400 >/dev/null
 call POST "/projects/${PROJECTS[web-app]}/api-keys" '{"name":"Browser snippet","kind":"PUBLIC","allowedOrigins":["https://example.com"]}' >/dev/null
 
 echo "Creating dashboard with every panel type"
-DASHBOARD=$(jq -n '{
+DASHBOARD=$(jq -n --argjson schema_version "$SCHEMA_VERSION" '{
 	name: "Everything",
 	definition: {
-		schema_version: 15,
+		schema_version: $schema_version,
 		time: {from: "now-7d", to: "now"},
 		refresh: "off",
 		variables: [],

@@ -14,6 +14,7 @@ import cc.fascinated.prism.common.persistence.ConstraintViolations;
 import cc.fascinated.prism.tenancy.org.model.OrgRole;
 import cc.fascinated.prism.tenancy.project.dto.ProjectListing;
 import cc.fascinated.prism.tenancy.project.dto.ProjectResponse;
+import cc.fascinated.prism.tenancy.project.model.ProjectRetention;
 import cc.fascinated.prism.tenancy.project.model.ProjectRole;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
@@ -36,8 +37,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ProjectService {
 
-	private static final int DEFAULT_RETENTION_DAYS = 395;
-
 	private final ProjectRepository projectRepository;
 	private final AccessService accessService;
 	private final SchedulerClient schedulerClient;
@@ -57,18 +56,16 @@ public class ProjectService {
 	 * Creates a project in an org.
 	 *
 	 * @param userId the acting user
-	 * @param orgId the org
 	 * @param name the display name
 	 * @param slug the handle, unique within the org
 	 * @param retentionDays days to keep events, or {@code null} for the default
-	 * @return the new project
 	 * @throws ApiException 409 {@code slug_taken} when the slug is in use in the org
 	 */
 	@Transactional
 	public ProjectResponse createProject(UUID userId, UUID orgId, String name, String slug, Integer retentionDays) {
 		accessService.requireOrgPermission(userId, orgId, OrgPermission.MANAGE_PROJECTS);
 		ProjectRow project = new ProjectRow(orgId, slug, name.strip(),
-			retentionDays == null ? DEFAULT_RETENTION_DAYS : retentionDays, clock.instant());
+			retentionDays == null ? ProjectRetention.DEFAULT_DAYS : retentionDays, clock.instant());
 		saveOrThrowSlugTaken(project);
 		auditService.record(AuditEvent.of(AuditAction.PROJECT_CREATED).actor(userId).org(orgId)
 			.project(project.getId()).target(AuditTargetType.PROJECT, project.getId())
@@ -81,7 +78,6 @@ public class ProjectService {
 	 * member of.
 	 *
 	 * @param userId the acting user
-	 * @param orgId the org
 	 * @return the visible projects with the user's role in each
 	 */
 	@Transactional(readOnly = true)
@@ -128,11 +124,9 @@ public class ProjectService {
 	 * Changes a project's name, slug and/or retention; fields left {@code null} are kept.
 	 *
 	 * @param userId the acting user
-	 * @param projectId the project
 	 * @param name the new name, or {@code null}
 	 * @param slug the new slug, or {@code null}
 	 * @param retentionDays the new retention in days, or {@code null}
-	 * @return the updated project
 	 * @throws ApiException 409 {@code slug_taken} when the slug is in use in the org, 409 {@code project_archived}
 	 */
 	@Transactional
@@ -164,8 +158,6 @@ public class ProjectService {
 	 * Archives a project, which stops ingest and makes it read-only. Archiving an archived project changes nothing.
 	 *
 	 * @param userId the acting user
-	 * @param projectId the project
-	 * @return the project
 	 */
 	@Transactional
 	public ProjectResponse archiveProject(UUID userId, UUID projectId) {
@@ -181,8 +173,6 @@ public class ProjectService {
 	 * Restores an archived project. Unarchiving an active project changes nothing.
 	 *
 	 * @param userId the acting user
-	 * @param projectId the project
-	 * @return the project
 	 */
 	@Transactional
 	public ProjectResponse unarchiveProject(UUID userId, UUID projectId) {
@@ -200,7 +190,6 @@ public class ProjectService {
 	 * project itself are removed by a background task.
 	 *
 	 * @param userId the acting user
-	 * @param projectId the project
 	 * @throws ApiException 404 {@code project_not_found}, 403 {@code forbidden}, 409 {@code project_not_archived}
 	 */
 	@Transactional

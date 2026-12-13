@@ -1,7 +1,5 @@
 package cc.fascinated.prism.analytics.dashboard.migration;
 
-import cc.fascinated.prism.analytics.query.compiler.Aggregation;
-import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -24,8 +22,10 @@ import tools.jackson.databind.node.ObjectNode;
 @Component
 public class StatWholeRangeMigration implements DashboardMigration {
 
-	private static final String METRIC_KEY = "value";
 	private static final Set<String> SUMMING_REDUCES = Set.of("sum", "avg");
+
+	/** The aggregations that add up across buckets in version 8; frozen so the live query model cannot change this step. */
+	private static final Set<String> ADDITIVE_AGGREGATIONS = Set.of("count", "sum");
 
 	@Override
 	public int fromVersion() {
@@ -38,22 +38,9 @@ public class StatWholeRangeMigration implements DashboardMigration {
 			if (panel instanceof ObjectNode panelObject && "stat".equals(panel.path("type").asString())
 				&& panel.path("query") instanceof ObjectNode query && !query.has("metrics")
 				&& SUMMING_REDUCES.contains(panel.path("display").path("reduce").asString())
-				&& (query.has("inner") || !Aggregation.isAdditive(query.path("aggregation").asString()))) {
-				toMetric(query);
+				&& (query.has("inner") || !ADDITIVE_AGGREGATIONS.contains(query.path("aggregation").asString()))) {
+				FrozenMetrics.toMetric(query);
 			}
 		}
-	}
-
-	private static void toMetric(ObjectNode query) {
-		JsonNode inner = query.path("inner");
-		boolean useInner = "sum".equals(query.path("aggregation").asString()) && inner.has("aggregation");
-		JsonNode source = useInner ? inner : query;
-		ObjectNode metric = query.putArray("metrics").addObject();
-		metric.put("key", METRIC_KEY);
-		metric.set("aggregation", source.path("aggregation"));
-		if (source.has("property")) {
-			metric.set("property", source.path("property"));
-		}
-		query.remove(List.of("aggregation", "property", "interval", "inner"));
 	}
 }

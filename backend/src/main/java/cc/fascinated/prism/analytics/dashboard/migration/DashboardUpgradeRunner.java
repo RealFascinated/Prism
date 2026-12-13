@@ -8,6 +8,8 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
@@ -50,76 +52,74 @@ public class DashboardUpgradeRunner implements SmartInitializingSingleton {
 	}
 
 	/**
-	 * Upgrades every dashboard that is not in the current format. A dashboard that cannot be upgraded (stored JSON that
-	 * is not an object, a failing migration step) is logged with its id and left unchanged, so one bad row never
-	 * blocks startup; its next run tries it again.
+	 * Upgrades every dashboard and stored revision that is not in the current format. A row that cannot be upgraded
+	 * (stored JSON that is not an object, a failing migration step) is logged with its id and left unchanged, so one bad
+	 * row never blocks startup; its next run tries it again.
 	 *
-	 * Stored revisions are upgraded the same way (without a version bump), so restoring one always yields a current
+	 * Revisions are upgraded the same way (without a version bump), so restoring one always yields a current
 	 * definition.
 	 *
 	 * @return how many dashboards and revisions this call upgraded
 	 */
 	public int upgradeAll() {
-		return upgradeDashboards() + upgradeRevisions();
+		List<DashboardRow> outdatedDashboards = dashboardRepository.findBelowDefinitionVersion(DashboardMigrator.CURRENT_VERSION);
+		List<DashboardRevisionRow> outdatedRevisions = revisionRepository
+			.findBelowDefinitionVersion(DashboardMigrator.CURRENT_VERSION);
+		return upgradeOutdated(new RowKind("dashboard", "dashboards"), outdatedDashboards, DashboardRow::getId,
+			DashboardRow::getDefinitionVersion, this::upgradeDashboard)
+			+ upgradeOutdated(new RowKind("dashboard revision", "dashboard revisions"), outdatedRevisions,
+			DashboardRevisionRow::getId, DashboardRevisionRow::getDefinitionVersion, this::upgradeRevision);
 	}
 
-	private int upgradeDashboards() {
-		List<DashboardRow> outdated = dashboardRepository.findBelowDefinitionVersion(DashboardMigrator.CURRENT_VERSION);
+	/**
+	 * Upgrades each outdated row in its own transaction and counts the successes. A row whose upgrade throws is logged
+	 * and left as it was, so the rest of the batch still runs.
+	 *
+	 * @param kind the row kind's log wording, singular and plural
+	 * @param outdated the rows read below the current definition version
+	 * @param idOf reads a row's id for logging
+	 * @param definitionVersionOf reads the version a row was stored in, for logging
+	 * @param upgradeRow upgrades one row inside the transaction and returns how many rows it changed
+	 * @return how many rows were changed
+	 * @param <Row> the entity type being upgraded
+	 */
+	private <Row> int upgradeOutdated(RowKind kind, List<Row> outdated, Function<Row, UUID> idOf,
+		ToIntFunction<Row> definitionVersionOf, ToIntFunction<Row> upgradeRow) {
 		int upgraded = 0;
 		List<UUID> failed = new ArrayList<>();
-		for (DashboardRow dashboard : outdated) {
+		for (Row row : outdated) {
 			try {
-				Integer changed = transactionTemplate.execute((status) -> upgrade(dashboard));
-				upgraded += changed == null ? 0 : changed;
+				upgraded += transactionTemplate.execute((status) -> upgradeRow.applyAsInt(row));
 			} catch (RuntimeException exception) {
-				failed.add(dashboard.getId());
-				LOGGER.error("Dashboard {} could not be upgraded from definition version {} and was left unchanged",
-					dashboard.getId(), dashboard.getDefinitionVersion(), exception);
+				UUID id = idOf.apply(row);
+				failed.add(id);
+				LOGGER.error("The {} {} could not be upgraded from definition version {} and was left unchanged",
+					kind.singular(), id, definitionVersionOf.applyAsInt(row), exception);
 			}
 		}
-		LOGGER.info("Upgraded {} of {} outdated dashboards to definition version {}", upgraded, outdated.size(),
+		LOGGER.info("Upgraded {} of {} outdated {} to definition version {}", upgraded, outdated.size(), kind.plural(),
 			DashboardMigrator.CURRENT_VERSION);
 		if (!failed.isEmpty()) {
-			LOGGER.error("{} dashboards could not be upgraded and are still in an old format: {}", failed.size(), failed);
+			LOGGER.error("{} {} could not be upgraded and are still in an old format: {}", failed.size(), kind.plural(),
+				failed);
 		}
 		return upgraded;
 	}
 
-	private int upgradeRevisions() {
-		List<DashboardRevisionRow> outdated = revisionRepository
-			.findBelowDefinitionVersion(DashboardMigrator.CURRENT_VERSION);
-		int upgraded = 0;
-		List<UUID> failed = new ArrayList<>();
-		for (DashboardRevisionRow revision : outdated) {
-			try {
-				Integer changed = transactionTemplate.execute((status) -> upgrade(revision));
-				upgraded += changed == null ? 0 : changed;
-			} catch (RuntimeException exception) {
-				failed.add(revision.getId());
-				LOGGER.error("Dashboard revision {} could not be upgraded from definition version {} and was left unchanged",
-					revision.getId(), revision.getDefinitionVersion(), exception);
-			}
-		}
-		LOGGER.info("Upgraded {} of {} outdated dashboard revisions to definition version {}", upgraded,
-			outdated.size(), DashboardMigrator.CURRENT_VERSION);
-		if (!failed.isEmpty()) {
-			LOGGER.error("{} dashboard revisions could not be upgraded and are still in an old format: {}",
-				failed.size(), failed);
-		}
-		return upgraded;
-	}
-
-	private int upgrade(DashboardRevisionRow revision) {
+	private int upgradeRevision(DashboardRevisionRow revision) {
 		ObjectNode document = (ObjectNode) jsonMapper.readTree(revision.getDefinition());
 		migrator.migrate(document, revision.getDefinitionVersion());
 		return revisionRepository.migrateDefinition(revision.getId(), revision.getDefinitionVersion(),
 			jsonMapper.writeValueAsString(document), DashboardMigrator.CURRENT_VERSION);
 	}
 
-	private int upgrade(DashboardRow dashboard) {
+	private int upgradeDashboard(DashboardRow dashboard) {
 		ObjectNode document = (ObjectNode) jsonMapper.readTree(dashboard.getDefinition());
 		migrator.migrate(document, dashboard.getDefinitionVersion());
 		return dashboardRepository.migrateDefinition(dashboard.getId(), dashboard.getDefinitionVersion(),
 			jsonMapper.writeValueAsString(document), DashboardMigrator.CURRENT_VERSION, clock.instant());
+	}
+
+	private record RowKind(String singular, String plural) {
 	}
 }

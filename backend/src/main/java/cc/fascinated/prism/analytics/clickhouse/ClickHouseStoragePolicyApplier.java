@@ -4,7 +4,6 @@ import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -19,7 +18,6 @@ public class ClickHouseStoragePolicyApplier {
 	static final String EVENTS_TABLE = "events";
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(ClickHouseStoragePolicyApplier.class);
-	private static final Pattern SAFE_IDENTIFIER = Pattern.compile("[A-Za-z0-9_]+");
 
 	private final Client client;
 	private final String storagePolicy;
@@ -45,10 +43,7 @@ public class ClickHouseStoragePolicyApplier {
 		if (storagePolicy == null || storagePolicy.isEmpty()) {
 			return;
 		}
-		if (!SAFE_IDENTIFIER.matcher(storagePolicy).matches()) {
-			throw new IllegalStateException("Invalid prism.clickhouse.storage-policy '" + storagePolicy
-				+ "': use only letters, digits and underscores");
-		}
+		ClickHouseIdentifiers.requireSafe(storagePolicy, "prism.clickhouse.storage-policy");
 		List<GenericRecord> tables = client.queryAll("SELECT storage_policy FROM system.tables "
 			+ "WHERE database = currentDatabase() AND name = {table:String}", Map.of("table", EVENTS_TABLE));
 		if (tables.isEmpty()) {

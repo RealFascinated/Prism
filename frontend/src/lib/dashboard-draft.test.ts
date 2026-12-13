@@ -13,28 +13,11 @@ import {
 	groupIntoSections,
 	savedCollapsedRows,
 } from "./dashboard-rows"
-import {
-	type DashboardPanel,
-	type DataPanel,
-	isRow,
-	type RowPanel,
-} from "./dashboards"
+import { type DashboardPanel, type DataPanel, isRow } from "./dashboards"
+import { dataPanel, rowPanel } from "./test-support"
 
-const panel = (id: string, y: number): DataPanel => ({
-	id,
-	title: id,
-	type: "timeseries",
-	grid: { x: 0, y, w: 12, h: 8 },
-	query: { aggregation: "count", interval: "auto" },
-})
-
-const rowAt = (id: string, y: number): RowPanel => ({
-	id,
-	title: id,
-	type: "row",
-	collapsed: false,
-	grid: { x: 0, y, w: 24, h: 1 },
-})
+const panel = (id: string, y: number) =>
+	dataPanel(id, { x: 0, y, w: 12, h: 8 }, "timeseries")
 
 const content = (panels: DashboardPanel[]): DraftContent => ({
 	name: "Example",
@@ -171,15 +154,14 @@ describe("draftReducer", () => {
 	test("updatePanel grows a panel to the minimum size of its new type", () => {
 		const small = draftReducer(start(), {
 			type: "move",
-			placements: [{ id: "a", x: 0, y: 0, w: 6, h: 4 }],
+			placements: [{ id: "a", x: 0, y: 0, w: 3, h: 3 }],
 		})
 		const next = draftReducer(small, {
 			type: "updatePanel",
 			id: "a",
 			changes: { type: "table" },
 		})
-		expect(next.panels[0].grid.w).toBeGreaterThanOrEqual(6)
-		expect(next.panels[0].grid.h).toBeGreaterThanOrEqual(4)
+		expect(next.panels[0].grid).toEqual({ x: 0, y: 0, w: 6, h: 4 })
 	})
 
 	test("updatePanel ignores an unknown id", () => {
@@ -298,10 +280,10 @@ describe("draftReducer", () => {
 			createDraft(
 				content([
 					panel("top", 0),
-					rowAt("r1", 8),
+					rowPanel("r1", 8),
 					panel("a", 9),
 					panel("b", 17),
-					rowAt("r2", 25),
+					rowPanel("r2", 25),
 					panel("c", 26),
 				])
 			)
@@ -448,7 +430,7 @@ describe("reset", () => {
 
 describe("seedFromView", () => {
 	const saved = {
-		...content([rowAt("r1", 0), panel("a", 1), rowAt("r2", 9)]),
+		...content([rowPanel("r1", 0), panel("a", 1), rowPanel("r2", 9)]),
 		variables: [
 			{ name: "country", property: "country", default: "NL" },
 			{ name: "plan", property: "plan" },
@@ -506,7 +488,7 @@ describe("seedFromView", () => {
 	})
 
 	test("a toggle on a collapsed row opens it", () => {
-		const collapsed = [{ ...rowAt("r1", 0), collapsed: true }, panel("a", 1)]
+		const collapsed = [{ ...rowPanel("r1", 0), collapsed: true }, panel("a", 1)]
 		expect([...effectiveCollapsedRows(collapsed, new Set(["r1"]))]).toEqual([])
 		expect([...effectiveCollapsedRows(collapsed, new Set())]).toEqual(["r1"])
 	})

@@ -1,4 +1,4 @@
-import { Outlet, createFileRoute, notFound } from "@tanstack/react-router"
+import { createFileRoute, notFound } from "@tanstack/react-router"
 import { EmptyState } from "@/components/empty-state"
 import { isInstanceAdmin } from "@/lib/entities"
 
@@ -14,5 +14,4 @@ export const Route = createFileRoute("/_app/admin")({
 			description="It may not exist, or you may not have access."
 		/>
 	),
-	component: Outlet,
 })

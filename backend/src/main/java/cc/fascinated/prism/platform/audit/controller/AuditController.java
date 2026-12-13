@@ -42,6 +42,6 @@ public class AuditController {
 		@Parameter(description = "The nextCursor of the previous page") @RequestParam(required = false) String cursor,
 		@Parameter(description = "Events per page") @RequestParam(required = false) Integer limit) {
 		return auditService.listForOrg(currentUser.id(), orgId,
-			new AuditQuery(orgId, action, actor, project, from, to, cursor, limit));
+			new AuditQuery(action, actor, project, from, to, cursor, limit));
 	}
 }

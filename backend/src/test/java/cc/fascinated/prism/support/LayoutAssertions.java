@@ -1,7 +1,8 @@
-package cc.fascinated.prism.analytics.dashboard.layout;
+package cc.fascinated.prism.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import cc.fascinated.prism.analytics.dashboard.layout.LayoutSizes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -17,9 +18,9 @@ import tools.jackson.databind.node.ObjectNode;
  */
 public final class LayoutAssertions {
 
-	static final JsonMapper MAPPER = JsonMapper.builder().build();
+	public static final JsonMapper MAPPER = JsonMapper.builder().build();
 
-	static ObjectNode panel(String id, String type, int x, int y, int w, int h) {
+	public static ObjectNode panel(String id, String type, int x, int y, int w, int h) {
 		ObjectNode panel = MAPPER.createObjectNode();
 		panel.put("id", id);
 		panel.put("title", id);
@@ -32,19 +33,19 @@ public final class LayoutAssertions {
 		return panel;
 	}
 
-	static ObjectNode panelWithoutGrid(String id, String type) {
+	public static ObjectNode panelWithoutGrid(String id, String type) {
 		ObjectNode panel = panel(id, type, 0, 0, 1, 1);
 		panel.remove("grid");
 		return panel;
 	}
 
-	static ObjectNode row(String id, int y, boolean collapsed) {
+	public static ObjectNode row(String id, int y, boolean collapsed) {
 		ObjectNode row = panel(id, "row", 0, y, 24, 1);
 		row.put("collapsed", collapsed);
 		return row;
 	}
 
-	static ArrayNode panels(ObjectNode... panels) {
+	public static ArrayNode panels(ObjectNode... panels) {
 		ArrayNode array = MAPPER.createArrayNode();
 		for (ObjectNode panel : panels) {
 			array.add(panel);
@@ -52,7 +53,7 @@ public final class LayoutAssertions {
 		return array;
 	}
 
-	static JsonNode byId(ArrayNode panels, String id) {
+	public static JsonNode byId(ArrayNode panels, String id) {
 		for (JsonNode panel : panels) {
 			if (id.equals(panel.path("id").asString())) {
 				return panel;
@@ -61,12 +62,12 @@ public final class LayoutAssertions {
 		throw new AssertionError("No panel " + id);
 	}
 
-	static int[] grid(ArrayNode panels, String id) {
+	public static int[] grid(ArrayNode panels, String id) {
 		JsonNode grid = byId(panels, id).path("grid");
 		return new int[] { grid.path("x").asInt(), grid.path("y").asInt(), grid.path("w").asInt(), grid.path("h").asInt() };
 	}
 
-	static List<String> rowIdsTopToBottom(ArrayNode panels) {
+	public static List<String> rowIdsTopToBottom(ArrayNode panels) {
 		List<JsonNode> rows = new ArrayList<>();
 		for (JsonNode panel : panels) {
 			if ("row".equals(panel.path("type").asString())) {

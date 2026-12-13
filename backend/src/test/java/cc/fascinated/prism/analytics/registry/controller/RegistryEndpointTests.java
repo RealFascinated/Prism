@@ -3,11 +3,11 @@ package cc.fascinated.prism.analytics.registry.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.registry.service.PropertyRegistryService;
-import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.EventFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
+import cc.fascinated.prism.support.ProjectFixtures;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,9 +15,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -26,39 +23,25 @@ import tools.jackson.databind.JsonNode;
  */
 class RegistryEndpointTests extends IntegrationTestBase {
 
-	@LocalServerPort
-	private int port;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
-	@Autowired
-	private PasswordEncoder passwordEncoder;
 	@Autowired
 	private PropertyRegistryService registryService;
 
-	private AccountFixtures accounts;
 	private Account owner;
 	private Account outsider;
 	private UUID projectId;
 
 	@BeforeEach
 	void seed() throws Exception {
-		accounts = new AccountFixtures(port, jdbcTemplate, passwordEncoder);
-		accounts.reset();
-		owner = accounts.signUp();
-		outsider = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
-		projectId = createProject(orgId, "web");
+		accounts().reset();
+		owner = accounts().signUp();
+		outsider = accounts().signUp();
+		UUID orgId = accounts().createOrg(owner);
+		projectId = ProjectFixtures.createProject(owner, orgId, "web");
 		ingest(projectId,
 			event("purchase", "\"region\":\"eu\",\"items\":2,\"paid\":true"),
 			event("purchase", "\"region\":\"us\",\"items\":4"),
 			event("page_view", "\"path\":\"/home\",\"items\":\"many\""),
 			event("login", ""));
-	}
-
-	private UUID createProject(UUID orgId, String slug) throws Exception {
-		Reply reply = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
-			"{\"name\":\"Web\",\"slug\":\"" + slug + "\"}");
-		return UUID.fromString(reply.body().get("id").asString());
 	}
 
 	private void ingest(UUID target, String... events) throws Exception {
@@ -155,7 +138,7 @@ class RegistryEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void projectsDoNotSeeEachOthersRegistry() throws Exception {
-		UUID otherProject = createProject(UUID.fromString(jdbcTemplate.queryForObject(
+		UUID otherProject = ProjectFixtures.createProject(owner, UUID.fromString(jdbcTemplate.queryForObject(
 			"SELECT org_id::text FROM projects WHERE id = ?", String.class, projectId)), "app");
 		ingest(otherProject, event("signup", "\"plan\":\"free\""));
 		registryService.refreshAll();

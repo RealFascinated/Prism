@@ -53,7 +53,7 @@ type QueryResponse = components["schemas"]["QueryResponse"]
 
 type DashboardPanelProps = {
 	projectId: string
-	dashboardId: string
+	scopeKey: string
 	panel: PanelDefinition
 	timeRange: TimeRange
 	variableValues: Record<string, string>
@@ -168,7 +168,7 @@ const PanelHeader = memo(function PanelTitleBar({
 /** Each panel runs its own query, so a slow or failing panel never affects the others. */
 export const DashboardPanel = memo(function PanelCard({
 	projectId,
-	dashboardId,
+	scopeKey,
 	panel,
 	timeRange,
 	variableValues,
@@ -187,7 +187,7 @@ export const DashboardPanel = memo(function PanelCard({
 	const result = useQuery(
 		panelQuery({
 			projectId,
-			dashboardId,
+			scopeKey,
 			panel,
 			variableValues,
 			timeRange,
@@ -251,7 +251,7 @@ export const DashboardPanel = memo(function PanelCard({
 							panel={panel}
 							response={response}
 							projectId={projectId}
-							dashboardId={dashboardId}
+							scopeKey={scopeKey}
 							variableValues={variableValues}
 							timeRange={timeRange}
 							refetchIntervalMs={activeIntervalMs}
@@ -268,7 +268,7 @@ export const DashboardPanel = memo(function PanelCard({
 							rangeEndSeconds={result.data.rangeEndSeconds}
 							elapsedMs={result.data.durationMs}
 							updatedAt={result.dataUpdatedAt}
-							crosshairGroup={sharedCrosshair ? dashboardId : undefined}
+							crosshairGroup={sharedCrosshair ? scopeKey : undefined}
 							editor={editor}
 						/>
 					))}
@@ -460,7 +460,7 @@ type StatPanelProps = {
 	elapsedMs: number
 	updatedAt: number
 	projectId: string
-	dashboardId: string
+	scopeKey: string
 	variableValues: Record<string, string>
 	timeRange: TimeRange
 	refetchIntervalMs: number | false
@@ -475,7 +475,7 @@ const StatPanel = memo(function StatContent({
 	elapsedMs,
 	updatedAt,
 	projectId,
-	dashboardId,
+	scopeKey,
 	variableValues,
 	timeRange,
 	refetchIntervalMs,
@@ -487,7 +487,7 @@ const StatPanel = memo(function StatContent({
 	const previousResult = useQuery({
 		...panelQuery({
 			projectId,
-			dashboardId,
+			scopeKey,
 			panel,
 			variableValues,
 			timeRange,

@@ -4,6 +4,7 @@ import cc.fascinated.prism.analytics.metrics.dto.MetricLabelsResponse;
 import cc.fascinated.prism.analytics.metrics.dto.MetricLabelKey;
 import cc.fascinated.prism.analytics.metrics.dto.MetricResponse;
 import cc.fascinated.prism.analytics.metrics.service.MetricCatalogService;
+import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
 import cc.fascinated.prism.analytics.registry.config.RegistryProperties;
 import cc.fascinated.prism.analytics.registry.dto.EventNameResponse;
 import cc.fascinated.prism.analytics.registry.dto.PropertyResponse;
@@ -31,7 +32,7 @@ public class PreviewHints {
 	private static final int MAX_HINTS = 5;
 	private static final int MAX_NAMES_SHOWN = 5;
 	private static final int MAX_PROPERTIES_SHOWN = 10;
-	private static final Set<String> BUILT_IN_FIELDS = Set.of("actor_id", "event_name");
+	private static final Set<String> BUILT_IN_FIELDS = Set.of(QueryCompiler.ACTOR_FIELD, QueryCompiler.EVENT_FIELD);
 
 	private final PropertyRegistryService registryService;
 	private final RegistryProperties registryProperties;

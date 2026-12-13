@@ -1,7 +1,8 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query"
 import { api } from "../api"
 import { requireData } from "../api-request"
-import { type DataPanel, substituteVariables } from "../dashboards"
+import { type DataPanel } from "../dashboards"
+import { substituteVariables } from "../dashboard-variables"
 import { singleValueKey } from "../table-data"
 import {
 	panelPriority,
@@ -12,11 +13,10 @@ import { isRelative, resolveTimeRange, type TimeRange } from "../time-range"
 import { queryKeys } from "./keys"
 import type { components } from "@/api/schema"
 
-/** Query result data with the request round trip attached. */
-export type TimedResult<T> = { data: T; durationMs: number }
+type TimedResult<T> = { data: T; durationMs: number }
 
 /** A panel query result with the end of the requested range, epoch seconds. */
-export type PanelResult = TimedResult<
+type PanelResult = TimedResult<
 	components["schemas"]["QueryResponse"]
 > & {
 	rangeStartSeconds: number
@@ -71,9 +71,9 @@ export type PanelQueueing = {
 	isVisible: () => boolean | undefined
 }
 
-export type PanelQueryInput = {
+type PanelQueryInput = {
 	projectId: string
-	dashboardId: string
+	scopeKey: string
 	panel: DataPanel
 	variableValues: Record<string, string>
 	timeRange: TimeRange
@@ -90,7 +90,7 @@ export type PanelQueryInput = {
  */
 export function panelQuery({
 	projectId,
-	dashboardId,
+	scopeKey,
 	panel,
 	variableValues,
 	timeRange,
@@ -137,7 +137,7 @@ export function panelQuery({
 	return queryOptions({
 		queryKey: queryKeys.panel(
 			projectId,
-			dashboardId,
+			scopeKey,
 			panel.id,
 			previous ? "previous" : "current",
 			query,

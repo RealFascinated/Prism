@@ -3,9 +3,6 @@ package cc.fascinated.prism.analytics.query.compiler;
 import cc.fascinated.prism.common.exception.ApiException;
 import org.springframework.http.HttpStatus;
 
-/**
- * The errors every query compiler raises.
- */
 public final class QueryErrors {
 
 	/**

@@ -13,10 +13,10 @@ import {
 	type DashboardPanel as DashboardPanelDefinition,
 	isRow,
 	refreshIntervalMs,
-	refreshOptions,
-	resolveDashboardView,
+	refreshChoicesFor,
 	type DashboardViewSearch,
 } from "@/lib/dashboards"
+import { resolveDashboardView } from "@/lib/dashboard-variables"
 import {
 	displayPanels,
 	effectiveCollapsedRows,
@@ -59,7 +59,7 @@ export function StaticDashboardViewer({
 		() => resolveDashboardView(definition, search, new Date(now)),
 		[definition, search, now]
 	)
-	const refreshChoices = [...new Set([...refreshOptions, refresh])]
+	const refreshChoices = refreshChoicesFor(refresh)
 	const variables = definition.variables ?? []
 	const chosen = search.vars ?? {}
 
@@ -104,7 +104,7 @@ export function StaticDashboardViewer({
 			) : (
 				<DashboardPanel
 					projectId={projectId}
-					dashboardId={scopeKey}
+					scopeKey={scopeKey}
 					panel={panel}
 					timeRange={timeRange}
 					variableValues={variableValues}

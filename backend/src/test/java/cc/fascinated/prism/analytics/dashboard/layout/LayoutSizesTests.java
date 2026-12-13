@@ -28,11 +28,18 @@ class LayoutSizesTests {
 	}
 
 	@Test
-	void defaultsAreNeverBelowTheMinimumAndFitTheGrid() {
-		for (String type : List.of("timeseries", "bar", "stat", "table", "pie")) {
-			LayoutSizes.PanelSizes sizes = LayoutSizes.of(type).orElseThrow();
-			assertThat(sizes.defaultSize().w()).isBetween(sizes.minSize().w(), 24);
-			assertThat(sizes.defaultSize().h()).isGreaterThanOrEqualTo(sizes.minSize().h());
+	void defaultsAreNeverBelowTheMinimumAndFitTheGrid() throws Exception {
+		try (InputStream stream = new ClassPathResource("dashboard/definition.schema.json").getInputStream()) {
+			List<String> types = new ArrayList<>();
+			JsonMapper.builder().build().readTree(stream).at("/properties/panels/items/properties/type/enum")
+				.forEach((type) -> types.add(type.asString()));
+			for (String type : types) {
+				if (!"row".equals(type)) {
+					LayoutSizes.PanelSizes sizes = LayoutSizes.of(type).orElseThrow();
+					assertThat(sizes.defaultSize().w()).isBetween(sizes.minSize().w(), 24);
+					assertThat(sizes.defaultSize().h()).isGreaterThanOrEqualTo(sizes.minSize().h());
+				}
+			}
 		}
 		assertThat(LayoutSizes.of("row")).isEmpty();
 	}

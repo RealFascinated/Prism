@@ -14,7 +14,4 @@ final class IngestLimits {
 	static final int MAX_LABEL_VALUE_LENGTH = 256;
 	static final int MAX_HISTOGRAM_BUCKETS = 512;
 	static final long MAX_METRIC_WINDOW_MILLIS = 3_600_000L;
-
-	private IngestLimits() {
-	}
 }

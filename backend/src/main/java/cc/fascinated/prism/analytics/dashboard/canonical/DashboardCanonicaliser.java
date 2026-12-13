@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.dashboard.canonical;
 
+import cc.fascinated.prism.analytics.dashboard.layout.DashboardPanels;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -18,8 +19,6 @@ import tools.jackson.databind.node.ObjectNode;
  * produce the same document.
  */
 public final class DashboardCanonicaliser {
-
-	private static final String ROW_TYPE = "row";
 
 	/**
 	 * Fills the defaults in place; values already present are never changed. Panels or sections of the wrong JSON type
@@ -41,7 +40,7 @@ public final class DashboardCanonicaliser {
 
 	private static void fillPanel(ObjectNode panel) {
 		String type = panel.path("type").asString();
-		if (ROW_TYPE.equals(type)) {
+		if (DashboardPanels.ROW.equals(type)) {
 			if (!panel.has("collapsed")) {
 				panel.put("collapsed", false);
 			}
@@ -53,9 +52,9 @@ public final class DashboardCanonicaliser {
 		ObjectNode display = panel.path("display") instanceof ObjectNode existing ? existing : panel.putObject("display");
 		putIfAbsent(display, "format", "number");
 		switch (type) {
-			case "stat" -> putIfAbsent(display, "reduce", "last");
-			case "timeseries", "bar" -> putIfAbsent(display, "legend", "top");
-			case "pie" -> {
+			case DashboardPanels.STAT -> putIfAbsent(display, "reduce", "last");
+			case DashboardPanels.TIME_SERIES, DashboardPanels.BAR -> putIfAbsent(display, "legend", "top");
+			case DashboardPanels.PIE -> {
 				if (!display.has("donut")) {
 					display.put("donut", true);
 				}
@@ -74,7 +73,7 @@ public final class DashboardCanonicaliser {
 		boolean usage = "usage".equals(query.path("source").asString());
 		if (query.path("order_by") instanceof ObjectNode order) {
 			putIfAbsent(order, "direction", "desc");
-		} else if ("table".equals(type) && !usage && query.path("metrics").path(0).has("key")) {
+		} else if (DashboardPanels.TABLE.equals(type) && !usage && query.path("metrics").path(0).has("key")) {
 			ObjectNode order = query.putObject("order_by");
 			order.put("by", query.path("metrics").path(0).path("key").asString());
 			order.put("direction", "desc");

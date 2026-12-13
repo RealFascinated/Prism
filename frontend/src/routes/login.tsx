@@ -1,15 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import {
-	Link,
-	createFileRoute,
-	redirect,
-	useRouter,
-} from "@tanstack/react-router"
+import { createFileRoute, redirect, useRouter } from "@tanstack/react-router"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 import { AuthCard } from "@/components/auth-card"
+import { AuthLink } from "@/components/auth-link"
+import { FormMessage } from "@/components/form-message"
 import { Button } from "@/components/ui/button"
 import {
 	Field,
@@ -20,6 +17,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { api } from "@/lib/api"
 import { ApiError, errorMessage, toApiError } from "@/lib/api-error"
+import { pageTitle } from "@/lib/page-title"
 import { currentUserQuery, setupStatusQuery } from "@/lib/queries/auth"
 import { loginSearchSchema } from "@/lib/session"
 import { TwoFactorStep } from "@/components/two-factor-step"
@@ -48,7 +46,7 @@ export const Route = createFileRoute("/login")({
 			throw redirect({ to: "/" })
 		}
 	},
-	head: () => ({ meta: [{ title: "Log in · Prism" }] }),
+	head: () => ({ meta: [{ title: pageTitle("Log in") }] }),
 	component: LoginPage,
 })
 
@@ -129,11 +127,7 @@ function LoginPage() {
 							Password updated. Log in with your new password.
 						</p>
 					)}
-					{expiredNotice && (
-						<p role="alert" className="text-sm text-destructive">
-							{expiredNotice}
-						</p>
-					)}
+					{expiredNotice && <FormMessage message={expiredNotice} />}
 					<Field data-invalid={!!form.formState.errors.email}>
 						<FieldLabel htmlFor="email">Email</FieldLabel>
 						<Input
@@ -148,12 +142,9 @@ function LoginPage() {
 					<Field data-invalid={!!form.formState.errors.password}>
 						<div className="flex items-center justify-between">
 							<FieldLabel htmlFor="password">Password</FieldLabel>
-							<Link
-								to="/forgot-password"
-								className="text-sm underline underline-offset-4 max-md:-my-2.5 max-md:inline-block max-md:py-2.5"
-							>
+							<AuthLink to="/forgot-password" className="text-sm">
 								Forgot password?
-							</Link>
+							</AuthLink>
 						</div>
 						<Input
 							id="password"
@@ -164,11 +155,7 @@ function LoginPage() {
 						/>
 						<FieldError errors={[form.formState.errors.password]} />
 					</Field>
-					{login.error && (
-						<p role="alert" className="text-sm text-destructive">
-							{errorMessage(login.error)}
-						</p>
-					)}
+					{login.error && <FormMessage message={errorMessage(login.error)} />}
 					{emailNotVerified &&
 						(resend.isSuccess ? (
 							<p role="status" className="text-sm">
@@ -184,11 +171,7 @@ function LoginPage() {
 								{resend.isPending ? "Sending…" : "Resend verification email"}
 							</Button>
 						))}
-					{resend.error && (
-						<p role="alert" className="text-sm text-destructive">
-							{errorMessage(resend.error)}
-						</p>
-					)}
+					{resend.error && <FormMessage message={errorMessage(resend.error)} />}
 					<Button type="submit" disabled={login.isPending}>
 						{login.isPending ? "Logging in…" : "Log in"}
 					</Button>

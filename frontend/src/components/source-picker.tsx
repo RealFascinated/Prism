@@ -10,7 +10,6 @@ type SourcePickerProps = {
 	onValueChange: (source: PanelSource) => void
 }
 
-/** Switches a panel between reading events and reading metrics. */
 export function SourcePicker({ value, onValueChange }: SourcePickerProps) {
 	return (
 		<ToggleGroup

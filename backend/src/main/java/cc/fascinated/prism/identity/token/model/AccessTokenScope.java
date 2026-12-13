@@ -5,7 +5,8 @@ import java.util.Arrays;
 import java.util.Optional;
 
 /**
- * What an access token may do. Write includes read.
+ * What an access token may do. Write includes read. The constants are mirrored by the database CHECK
+ * {@code access_tokens_scopes_check} (V4__access_tokens.sql), so a new scope needs a new migration.
  */
 public enum AccessTokenScope {
 

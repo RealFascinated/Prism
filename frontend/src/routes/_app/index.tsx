@@ -1,4 +1,3 @@
-import { useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { useState } from "react"
 import { CreateOrgDialog } from "@/components/create-org-dialog"
@@ -22,7 +21,6 @@ export const Route = createFileRoute("/_app/")({
 })
 
 function Home() {
-	useSuspenseQuery(orgsQuery)
 	const [createOpen, setCreateOpen] = useState(false)
 
 	return (

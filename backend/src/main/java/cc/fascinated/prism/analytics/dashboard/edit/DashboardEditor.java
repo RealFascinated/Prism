@@ -1,16 +1,18 @@
 package cc.fascinated.prism.analytics.dashboard.edit;
 
 import cc.fascinated.prism.analytics.dashboard.layout.DashboardLayout;
+import cc.fascinated.prism.analytics.dashboard.layout.DashboardPanels;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.json.JsonMergePatch;
+import cc.fascinated.prism.common.text.Strings;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -30,10 +32,8 @@ public final class DashboardEditor {
 
 	public static final int MAX_OPERATIONS = 50;
 
-	private static final JsonMapper MAPPER = JsonMapper.builder().build();
 	private static final String PANELS = "panels";
 	private static final String ID = "id";
-	private static final String ROW_TYPE = "row";
 
 	/**
 	 * The dashboard after a batch.
@@ -51,7 +51,6 @@ public final class DashboardEditor {
 	 * @param name the current dashboard name
 	 * @param definition the current definition
 	 * @param operations the operations, at most {@link #MAX_OPERATIONS}
-	 * @return the edited dashboard
 	 * @throws DashboardEditException when an operation is malformed or refers to a panel that does not exist; the
 	 * batch stops there and nothing it did before is kept
 	 */
@@ -68,10 +67,8 @@ public final class DashboardEditor {
 		for (int index = 0; index < operations.size(); index++) {
 			try {
 				edit.apply(operations.get(index));
-			} catch (ApiException invalid) {
-				throw new DashboardEditException(index, describe(operations.get(index)) + invalid.getMessage());
-			} catch (DashboardEditException invalid) {
-				throw new DashboardEditException(index, describe(operations.get(index)) + invalid.getMessage());
+			} catch (ApiException | DashboardEditException exception) {
+				throw new DashboardEditException(index, describe(operations.get(index)) + exception.getMessage());
 			}
 		}
 		working.set(PANELS, edit.panels);
@@ -85,7 +82,7 @@ public final class DashboardEditor {
 
 	private static ArrayNode panelsOf(ObjectNode definition) {
 		JsonNode panels = definition.path(PANELS);
-		return panels instanceof ArrayNode array ? array : MAPPER.createArrayNode();
+		return panels instanceof ArrayNode array ? array : JsonNodeFactory.instance.arrayNode();
 	}
 
 	private static final class Edit {
@@ -110,12 +107,12 @@ public final class DashboardEditor {
 				case "add_panel" -> addPanel(operation);
 				case "update_panel" -> updatePanel(operation);
 				case "move_panel" -> movePanel(operation);
-				case "remove_panel" -> panels = DashboardLayout.remove(panels, text(operation, ID), false);
+				case "remove_panel" -> panels = DashboardLayout.remove(panels, text(operation, ID));
 				case "add_row" -> addRow(operation);
 				case "set_row_collapsed" -> panels = DashboardLayout.setRowCollapsed(panels, text(operation, ID),
 					bool(operation, "collapsed"));
 				case "set_time" -> {
-					ObjectNode time = MAPPER.createObjectNode();
+					ObjectNode time = JsonNodeFactory.instance.objectNode();
 					time.put("from", text(operation, "from"));
 					time.put("to", text(operation, "to"));
 					definition.set("time", time);
@@ -131,7 +128,7 @@ public final class DashboardEditor {
 
 		private void addPanel(JsonNode operation) {
 			ObjectNode panel = object(operation, "panel").deepCopy();
-			if (ROW_TYPE.equals(panel.path("type").asString())) {
+			if (DashboardPanels.ROW.equals(panel.path("type").asString())) {
 				throw problem("A row is added with add_row");
 			}
 			if (!panel.has(ID)) {
@@ -150,18 +147,16 @@ public final class DashboardEditor {
 			if (changes.has(ID) && !id.equals(changes.path(ID).asString())) {
 				throw problem("A panel id cannot be changed");
 			}
-			ArrayNode patched = MAPPER.createArrayNode();
-			boolean found = false;
+			if (DashboardPanels.find(panels, id) == null) {
+				throw problem(DashboardPanels.MISSING_PANEL + id);
+			}
+			ArrayNode patched = JsonNodeFactory.instance.arrayNode();
 			for (JsonNode panel : panels) {
 				if (id.equals(panel.path(ID).asString())) {
 					patched.add(JsonMergePatch.apply(panel, changes));
-					found = true;
 				} else {
 					patched.add(panel);
 				}
-			}
-			if (!found) {
-				throw problem("There is no panel " + id);
 			}
 			panels = DashboardLayout.compact(patched);
 			touched.add(id);
@@ -182,7 +177,7 @@ public final class DashboardEditor {
 					throw problem("A panel cannot be moved after itself");
 				}
 				ObjectNode target = find(afterId);
-				boolean targetIsRow = ROW_TYPE.equals(target.path("type").asString());
+				boolean targetIsRow = DashboardPanels.ROW.equals(target.path("type").asString());
 				int x = targetIsRow ? 0 : target.path("grid").path("x").asInt();
 				panels = DashboardLayout.move(panels, id, x,
 					target.path("grid").path("y").asInt() + target.path("grid").path("h").asInt());
@@ -202,7 +197,7 @@ public final class DashboardEditor {
 		}
 
 		private ArrayNode resized(String id, int width, int height) {
-			ArrayNode result = MAPPER.createArrayNode();
+			ArrayNode result = JsonNodeFactory.instance.arrayNode();
 			for (JsonNode panel : panels) {
 				if (id.equals(panel.path(ID).asString())) {
 					ObjectNode copy = ((ObjectNode) panel).deepCopy();
@@ -216,11 +211,11 @@ public final class DashboardEditor {
 		}
 
 		private void addRow(JsonNode operation) {
-			ObjectNode row = MAPPER.createObjectNode();
+			ObjectNode row = JsonNodeFactory.instance.objectNode();
 			String title = text(operation, "title");
 			row.put(ID, operation.has(ID) ? text(operation, ID) : freshId(title));
 			row.put("title", title);
-			row.put("type", ROW_TYPE);
+			row.put("type", DashboardPanels.ROW);
 			if (operation.has("collapsed")) {
 				row.put("collapsed", bool(operation, "collapsed"));
 			}
@@ -228,12 +223,11 @@ public final class DashboardEditor {
 		}
 
 		private ObjectNode find(String id) {
-			for (JsonNode panel : panels) {
-				if (id.equals(panel.path(ID).asString())) {
-					return (ObjectNode) panel;
-				}
+			ObjectNode panel = DashboardPanels.find(panels, id);
+			if (panel == null) {
+				throw problem(DashboardPanels.MISSING_PANEL + id);
 			}
-			throw problem("There is no panel " + id);
+			return panel;
 		}
 
 		private String freshId(String hint) {
@@ -243,7 +237,7 @@ public final class DashboardEditor {
 			if (base.isEmpty() || Character.isDigit(base.charAt(0))) {
 				base = "p_" + base;
 			}
-			base = base.substring(0, Math.min(base.length(), 40));
+			base = Strings.truncate(base, 40);
 			String candidate = base;
 			for (int suffix = 2; used.contains(candidate); suffix++) {
 				candidate = base + "_" + suffix;

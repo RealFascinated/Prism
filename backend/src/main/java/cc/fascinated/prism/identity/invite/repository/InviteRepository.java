@@ -27,7 +27,6 @@ public interface InviteRepository extends JpaRepository<InviteRow, UUID> {
 	 * Revokes the open invite of an email in an org, if any. The email is cast to {@code citext} explicitly, because
 	 * pgjdbc sends the parameter as {@code varchar}, which would make the comparison case-sensitive.
 	 *
-	 * @param orgId the org
 	 * @param email the address, in any letter case
 	 * @param now the current time
 	 */

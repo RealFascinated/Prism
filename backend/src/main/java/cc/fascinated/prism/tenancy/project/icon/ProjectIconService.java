@@ -26,8 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ProjectIconService {
 
-	private static final String CONTENT_TYPE = IconProcessor.CONTENT_TYPE;
-
 	private final AccessService accessService;
 	private final ProjectRepository projectRepository;
 	private final ObjectStorage objectStorage;
@@ -57,9 +55,7 @@ public class ProjectIconService {
 	 * Replaces the project's icon with the processed upload.
 	 *
 	 * @param userId    the acting user
-	 * @param projectId the project
 	 * @param upload    the raw uploaded image
-	 * @return the updated project
 	 * @throws ApiException 400 {@code invalid_icon}, 413 {@code icon_too_large}, 409 {@code project_archived}
 	 */
 	@Transactional
@@ -67,7 +63,7 @@ public class ProjectIconService {
 		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
 			ProjectPermission.EDIT_SETTINGS);
 		byte[] icon = IconProcessor.toIcon(upload, iconProperties.maxUploadSize().toBytes());
-		objectStorage.put(objectKey(projectId), icon, CONTENT_TYPE);
+		objectStorage.put(objectKey(projectId), icon, IconProcessor.CONTENT_TYPE);
 		access.project().changeIcon(clock.instant().truncatedTo(ChronoUnit.MICROS));
 		return ProjectResponse.of(access.project(), access.role());
 	}
@@ -76,7 +72,6 @@ public class ProjectIconService {
 	 * Removes the project's icon. Removing a missing icon changes nothing.
 	 *
 	 * @param userId    the acting user
-	 * @param projectId the project
 	 * @throws ApiException 409 {@code project_archived}
 	 */
 	public void removeIcon(UUID userId, UUID projectId) {
@@ -89,8 +84,6 @@ public class ProjectIconService {
 	 * Finds the project's icon for a viewer.
 	 *
 	 * @param userId    the acting user
-	 * @param projectId the project
-	 * @return the icon
 	 * @throws ApiException 404 {@code icon_not_found} when the project has none
 	 */
 	@Transactional(readOnly = true)
@@ -108,8 +101,6 @@ public class ProjectIconService {
 
 	/**
 	 * Deletes the stored icon object of a project, whether or not it has one. Used when the project is removed.
-	 *
-	 * @param projectId the project
 	 */
 	public void deleteObject(UUID projectId) {
 		objectStorage.delete(objectKey(projectId));

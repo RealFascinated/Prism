@@ -1,11 +1,12 @@
 package cc.fascinated.prism.analytics.dashboard.layout;
 
-import static cc.fascinated.prism.analytics.dashboard.layout.LayoutAssertions.assertGuarantees;
-import static cc.fascinated.prism.analytics.dashboard.layout.LayoutAssertions.panel;
-import static cc.fascinated.prism.analytics.dashboard.layout.LayoutAssertions.panelWithoutGrid;
-import static cc.fascinated.prism.analytics.dashboard.layout.LayoutAssertions.rowIdsTopToBottom;
+import static cc.fascinated.prism.support.LayoutAssertions.assertGuarantees;
+import static cc.fascinated.prism.support.LayoutAssertions.panel;
+import static cc.fascinated.prism.support.LayoutAssertions.panelWithoutGrid;
+import static cc.fascinated.prism.support.LayoutAssertions.rowIdsTopToBottom;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import cc.fascinated.prism.support.LayoutAssertions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -46,10 +47,8 @@ class DashboardLayoutPropertyTests {
 					}
 					case 3 -> {
 						String target = pick(random, ids, false);
-						boolean withMembers = random.nextBoolean();
-						next = target == null ? panels : DashboardLayout.remove(panels, target, withMembers);
+						next = target == null ? panels : DashboardLayout.remove(panels, target);
 						expectedRows.remove(target);
-						rowsMayReorder = withMembers;
 					}
 					case 4 -> {
 						next = DashboardLayout.addRow(panels, panelWithoutGrid(newId, "row"), pick(random, ids, true));
@@ -65,7 +64,6 @@ class DashboardLayoutPropertyTests {
 				}
 				panels = next;
 				assertGuarantees(panels);
-				assertGuarantees(DashboardLayout.visiblePanels(panels));
 				List<String> rowsAfter = rowIdsTopToBottom(panels);
 				if (choice == 4) {
 					rowsAfter.remove(newId);

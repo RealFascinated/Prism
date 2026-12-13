@@ -1,8 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { useParams } from "@tanstack/react-router"
-import { createIsomorphicFn } from "@tanstack/react-start"
-import { getCookie } from "@tanstack/react-start/server"
 import { useEffect } from "react"
+import { readCookie } from "./cookie"
 import { findBySlug, resolveOrgSlug } from "./project-lookup"
 import { orgsQuery } from "./queries/orgs"
 import { useProject } from "./use-project"
@@ -15,16 +14,6 @@ function projectCookieName(orgSlug: string) {
 	return projectCookiePrefix + orgSlug
 }
 
-const readCookieValue = createIsomorphicFn()
-	.server((name: string) => getCookie(name) ?? null)
-	.client((name: string) => {
-		const prefix = `${name}=`
-		const entry = document.cookie
-			.split("; ")
-			.find((part) => part.startsWith(prefix))
-		return entry ? decodeURIComponent(entry.slice(prefix.length)) : null
-	})
-
 function writeCookieValue(name: string, value: string | null) {
 	document.cookie =
 		value === null
@@ -34,12 +23,12 @@ function writeCookieValue(name: string, value: string | null) {
 
 /** Read from the request cookie on the server and from `document.cookie` in the browser, so both render the same project. */
 export function readRememberedProject(orgSlug: string) {
-	return readCookieValue(projectCookieName(orgSlug))
+	return readCookie(projectCookieName(orgSlug)) ?? null
 }
 
 /** The last organisation visited, read the same way as the remembered project. */
 export function readRememberedOrg() {
-	return readCookieValue(orgCookieName)
+	return readCookie(orgCookieName) ?? null
 }
 
 /**

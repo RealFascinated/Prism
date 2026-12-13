@@ -1,5 +1,6 @@
 import type { UseInfiniteQueryResult } from "@tanstack/react-query"
 import { Fragment } from "react"
+import { FormMessage } from "@/components/form-message"
 import { EmptyState } from "@/components/empty-state"
 import { useLocale } from "@/components/locale-provider"
 import { ResponsiveTable } from "@/components/responsive-table"
@@ -76,11 +77,7 @@ export function AuditLogTable({ events }: AuditLogTableProps) {
 
 	return (
 		<>
-			{events.error && (
-				<p role="alert" className="text-sm text-destructive">
-					{errorMessage(events.error)}
-				</p>
-			)}
+			{events.error && <FormMessage message={errorMessage(events.error)} />}
 			{!events.error && events.isSuccess && rows.length === 0 && (
 				<EmptyState
 					title="No events"

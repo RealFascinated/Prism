@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
+import cc.fascinated.prism.common.metrics.MeterNames;
+import cc.fascinated.prism.support.TestProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
@@ -24,11 +26,8 @@ class SlowQueryRecorderTests {
 	private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
 	private SlowQueryRecorder recorder(boolean enabled, int maxPerInterval) {
-		QueryProperties queryProperties = new QueryProperties(Duration.ofDays(400), 2000, 720, 50, 3, 10, 100,
-			1000000L, Duration.ofSeconds(10), 2147483648L, 1000000000L, Duration.ofDays(7), 50, 100, 128,
-			Duration.ofMillis(500), maxPerInterval);
-		MonitoringProperties monitoringProperties = new MonitoringProperties(Duration.ofSeconds(30),
-			Duration.ofMinutes(5), new MonitoringProperties.Internal(enabled, 30));
+		QueryProperties queryProperties = TestProperties.query(Duration.ofDays(400), maxPerInterval);
+		MonitoringProperties monitoringProperties = TestProperties.monitoring(enabled);
 		return new SlowQueryRecorder(queryProperties, monitoringProperties, CLOCK, registry);
 	}
 

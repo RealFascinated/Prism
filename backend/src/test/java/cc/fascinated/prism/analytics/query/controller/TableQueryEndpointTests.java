@@ -3,20 +3,16 @@ package cc.fascinated.prism.analytics.query.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.EventFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
+import cc.fascinated.prism.support.ProjectFixtures;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -32,24 +28,16 @@ class TableQueryEndpointTests extends IntegrationTestBase {
 		+ "{\"property\":\"lifetime_sessions\",\"op\":\"eq\",\"value\":1},"
 		+ "{\"property\":\"server_type\",\"op\":\"eq\",\"value\":\"SURVIVAL\"}]}";
 
-	@LocalServerPort
-	private int port;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
-	@Autowired
-	private PasswordEncoder passwordEncoder;
 
 	private Account owner;
 	private UUID projectId;
 
 	@BeforeEach
 	void seed() throws Exception {
-		AccountFixtures accounts = new AccountFixtures(port, jdbcTemplate, passwordEncoder);
-		accounts.reset();
-		owner = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
-		Reply project = owner.client().post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Web\",\"slug\":\"web\"}");
-		projectId = UUID.fromString(project.body().get("id").asString());
+		accounts().reset();
+		owner = accounts().signUp();
+		UUID orgId = accounts().createOrg(owner);
+		projectId = ProjectFixtures.createProject(owner, orgId, "web");
 		EventFixtures.ingest(port, jdbcTemplate, projectId,
 			first("a1", "dig", 60000), first("a2", "dig", 120000), first("a3", "craft", 30000),
 			first("a4", "dig", 10000), first("a5", "chat", 5000), first("a6", "craft", 90000),
@@ -89,7 +77,6 @@ class TableQueryEndpointTests extends IntegrationTestBase {
 
 		assertThat(response.has("series")).isFalse();
 		assertThat(response.has("timestamps")).isFalse();
-		assertThat(response.get("elapsed_ms").asLong()).isGreaterThanOrEqualTo(0);
 		assertThat(response.get("columns").toString()).isEqualTo("[{\"key\":\"action\",\"type\":\"group\"},"
 			+ "{\"key\":\"players\",\"type\":\"metric\"},{\"key\":\"reached\",\"type\":\"metric\"},"
 			+ "{\"key\":\"median\",\"type\":\"metric\"}]");

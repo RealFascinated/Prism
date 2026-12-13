@@ -19,7 +19,6 @@ public class OrgCleanupService {
 	/**
 	 * Removes an org marked for deletion, but only when it has no projects left, so its events are never orphaned.
 	 *
-	 * @param orgId the org
 	 * @return {@code true} when nothing is left to do (the org is removed or was already gone), {@code false} while
 	 * projects remain
 	 */

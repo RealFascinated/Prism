@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query"
 import { useId } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
+import { FormMessage } from "@/components/form-message"
 import { Button } from "@/components/ui/button"
 import {
 	Dialog,
@@ -114,9 +115,7 @@ export function CreateNamedDialog({
 							<FieldError errors={[errors.slug]} />
 						</Field>
 						{mutation.error && (
-							<p role="alert" className="text-sm text-destructive">
-								{errorMessage(mutation.error)}
-							</p>
+							<FormMessage message={errorMessage(mutation.error)} />
 						)}
 					</FieldGroup>
 					<DialogFooter className="mt-4">

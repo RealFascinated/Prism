@@ -2,12 +2,12 @@ import { z } from "zod"
 import type { DraftContent } from "./dashboard-draft"
 import type { DashboardVariable } from "./dashboards"
 import { nameSchema } from "./slug"
-import { variableNamePattern } from "./panel-form"
+import { keyPattern } from "./property-keys"
 import { isStorableTimePoint } from "./time-range"
 
 export const maxVariables = 20
 
-export type SettingsErrors = { name?: string; from?: string; to?: string }
+type SettingsErrors = { name?: string; from?: string; to?: string }
 
 /** The plain-language problems in the dashboard-wide settings; empty when they can be saved. */
 export function settingsErrors(content: DraftContent): SettingsErrors {
@@ -36,7 +36,7 @@ export function variableFormSchema(takenNames: string[]) {
 			.min(1, "Enter a name.")
 			.max(64, "Use at most 64 characters.")
 			.regex(
-				variableNamePattern,
+				keyPattern,
 				"Use letters, digits and underscores, not starting with a digit."
 			)
 			.refine(

@@ -2,7 +2,6 @@ package cc.fascinated.prism.identity.token.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
@@ -10,30 +9,18 @@ import cc.fascinated.prism.support.IntegrationTestBase;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 class AccessTokenEndpointTests extends IntegrationTestBase {
 
 	private static final String PATH = "/api/v1/user/access-tokens";
 
-	@LocalServerPort
-	private int port;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
-	@Autowired
-	private PasswordEncoder passwordEncoder;
 
-	private AccountFixtures accounts;
 	private Account owner;
 
 	@BeforeEach
 	void seed() throws Exception {
-		accounts = new AccountFixtures(port, jdbcTemplate, passwordEncoder);
-		accounts.reset();
-		owner = accounts.signUp();
+		accounts().reset();
+		owner = accounts().signUp();
 	}
 
 	@Test
@@ -58,7 +45,7 @@ class AccessTokenEndpointTests extends IntegrationTestBase {
 	@Test
 	void listOnlyShowsTheCallersTokens() throws Exception {
 		owner.client().post(PATH, "{\"name\":\"mine\",\"scopes\":[\"dashboards:read\"]}");
-		Account other = accounts.signUp();
+		Account other = accounts().signUp();
 
 		assertThat(other.client().get(PATH).body()).isEmpty();
 	}
@@ -85,10 +72,9 @@ class AccessTokenEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void requiresASessionAndCsrfHeader() throws Exception {
-		BrowserClient anonymous = new BrowserClient(port);
-		anonymous.get("/api/v1/setup/status");
-		assertThat(anonymous.get(PATH).status()).isEqualTo(401);
-		assertThat(anonymous.post(PATH, "{\"name\":\"a\",\"scopes\":[\"dashboards:read\"]}").status()).isIn(401, 403);
+		BrowserClient anonymousClient = anonymous();
+		assertThat(anonymousClient.get(PATH).status()).isEqualTo(401);
+		assertThat(anonymousClient.post(PATH, "{\"name\":\"a\",\"scopes\":[\"dashboards:read\"]}").status()).isIn(401, 403);
 
 		Reply noCsrf = owner.client().post(PATH, "{\"name\":\"a\",\"scopes\":[\"dashboards:read\"]}", false);
 		assertThat(noCsrf.status()).isEqualTo(403);
@@ -99,7 +85,7 @@ class AccessTokenEndpointTests extends IntegrationTestBase {
 	void deleteRevokesAndOtherUsersCannot() throws Exception {
 		String tokenId = owner.client().post(PATH, "{\"name\":\"a\",\"scopes\":[\"dashboards:read\"]}").body()
 			.get("accessToken").get("id").asString();
-		Account other = accounts.signUp();
+		Account other = accounts().signUp();
 
 		Reply foreign = other.client().delete(PATH + "/" + tokenId);
 		assertThat(foreign.status()).isEqualTo(404);

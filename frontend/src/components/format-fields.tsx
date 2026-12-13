@@ -40,7 +40,7 @@ type FormatItem = { value: FormatChoice; label: string }
 type FormatItemGroup = { value: string; items: FormatItem[] }
 
 /** The searchable format list grouped like Grafana, plus a choice that leaves the format unset. */
-export function FormatSelect({
+function FormatSelect({
 	value,
 	onValueChange,
 	defaultLabel,
@@ -105,8 +105,7 @@ type FormatPreviewProps = {
 	decimals: string
 }
 
-/** A sample number shown the way the chosen format and decimals would show it. */
-export function FormatPreview({ format, decimals }: FormatPreviewProps) {
+function FormatPreview({ format, decimals }: FormatPreviewProps) {
 	const locale = useLocale()
 	const digits = decimals === "" ? undefined : Number(decimals)
 	const valid = digits === undefined || Number.isInteger(digits)
@@ -133,7 +132,6 @@ type FormatFieldsProps = {
 	error: FieldErrorValue | undefined
 }
 
-/** Format select, decimals input and a live preview. */
 export function FormatFields({
 	control,
 	prefix,

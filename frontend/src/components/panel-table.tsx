@@ -40,7 +40,6 @@ type PanelTableProps = {
 const stickyFirstColumn =
 	"sticky left-0 z-[1] bg-card group-hover/row:bg-[color-mix(in_oklab,var(--card),var(--muted)_50%)]"
 
-/** A sortable table of group and metric columns. */
 export function PanelTable({ data, display, onRenameColumn }: PanelTableProps) {
 	const locale = useLocale()
 	const [sort, setSort] = useState<TableSort>()

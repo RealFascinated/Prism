@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query"
 import { useState } from "react"
+import { FormMessage } from "@/components/form-message"
 import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -100,11 +101,7 @@ export function TwoFactorStep({
 						/>
 					</Field>
 				)}
-				{verify.error && (
-					<p role="alert" className="text-sm text-destructive">
-						{errorMessage(verify.error)}
-					</p>
-				)}
+				{verify.error && <FormMessage message={errorMessage(verify.error)} />}
 				<Button
 					type="submit"
 					disabled={

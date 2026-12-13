@@ -130,7 +130,6 @@ public class MetricCatalogService {
 	 * @param key       the label key
 	 * @param prefix    only values starting with this text, ignoring case; {@code null} for all
 	 * @param limit     most values to return, or {@code null} for the default
-	 * @return the values
 	 * @throws ApiException 404 {@code metric_not_found} when the project has no such metric, 400
 	 *                      {@code invalid_query} for a bad key, prefix or limit
 	 */

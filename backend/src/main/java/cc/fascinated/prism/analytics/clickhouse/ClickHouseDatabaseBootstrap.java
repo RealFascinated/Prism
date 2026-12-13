@@ -2,18 +2,12 @@ package cc.fascinated.prism.analytics.clickhouse;
 
 import com.clickhouse.client.api.Client;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 /**
  * Creates the configured ClickHouse database when it does not exist yet, so a fresh server needs no manual setup. The
  * connecting user needs the {@code CREATE DATABASE} privilege.
  */
 public final class ClickHouseDatabaseBootstrap {
-
-	private static final Pattern SAFE_IDENTIFIER = Pattern.compile("[A-Za-z0-9_]+");
-
-	private ClickHouseDatabaseBootstrap() {
-	}
 
 	/**
 	 * Runs {@code CREATE DATABASE IF NOT EXISTS} for {@link ClickHouseProperties#database()} over a short-lived client
@@ -26,10 +20,7 @@ public final class ClickHouseDatabaseBootstrap {
 	 */
 	public static void ensureExists(ClickHouseProperties properties) {
 		String database = properties.database();
-		if (database == null || !SAFE_IDENTIFIER.matcher(database).matches()) {
-			throw new IllegalStateException("Invalid prism.clickhouse.database '" + database
-				+ "': use only letters, digits and underscores");
-		}
+		ClickHouseIdentifiers.requireSafe(database, "prism.clickhouse.database");
 		try (Client client = ClickHouseConfiguration.buildWithoutDatabase(properties)) {
 			client.execute("CREATE DATABASE IF NOT EXISTS {database:Identifier}", Map.of("database", database)).join();
 		} catch (Exception exception) {

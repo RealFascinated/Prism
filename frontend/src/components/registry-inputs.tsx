@@ -8,7 +8,8 @@ import {
 	usePropertyKeys,
 	usePropertyValueSuggestions,
 } from "@/lib/registry"
-import { builtInFields, variableToken } from "@/lib/panel-form"
+import { variableToken } from "@/lib/dashboard-variables"
+import { builtInFields } from "@/lib/property-keys"
 
 type BaseProps = {
 	projectId: string

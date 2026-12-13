@@ -7,5 +7,5 @@ import jakarta.validation.constraints.Size;
 
 public record CreateOrgRequest(
 	@NotBlank @Size(max = 100) String name,
-	@NotBlank @Pattern(regexp = Slug.PATTERN, message = Slug.MESSAGE) @Size(min = 3, max = 48) String slug) {
+	@NotBlank @Pattern(regexp = Slug.PATTERN, message = Slug.MESSAGE) @Size(min = Slug.MIN_LENGTH, max = Slug.MAX_LENGTH) String slug) {
 }

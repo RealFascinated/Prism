@@ -1,5 +1,7 @@
 package cc.fascinated.prism.analytics.query.compiler;
 
+import java.util.Arrays;
+
 /** The time unit a {@link Aggregation#RATE} counts per: a rate of 5 per {@code 1m} is 5 events a minute. */
 public enum RatePer implements WireNamed {
 
@@ -23,7 +25,6 @@ public enum RatePer implements WireNamed {
 		return wireName;
 	}
 
-	/** The length of the unit in seconds. */
 	public long seconds() {
 		return seconds;
 	}
@@ -44,9 +45,16 @@ public enum RatePer implements WireNamed {
 			return null;
 		}
 		if (per == null) {
-			throw QueryErrors.invalid(fieldName + " is required for rate: 1s, 1m, 1h or 1d");
+			throw QueryErrors.invalid(fieldName + " is required for rate: " + unitNames());
 		}
 		return WireNamed.parse(RatePer.class, per, fieldName);
+	}
+
+	/**
+	 * The units as a request error lists them, such as {@code 1s, 1m, 1h or 1d}.
+	 */
+	private static String unitNames() {
+		return Aggregation.renderWireNames(Arrays.stream(values()).map(WireNamed::wireName).toList(), "or");
 	}
 
 	/**

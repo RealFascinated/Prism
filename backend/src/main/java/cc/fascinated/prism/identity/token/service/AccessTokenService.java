@@ -1,6 +1,7 @@
 package cc.fascinated.prism.identity.token.service;
 
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.common.persistence.ConstraintViolations;
 import cc.fascinated.prism.common.security.HashUtils;
 import cc.fascinated.prism.common.security.SecureTokens;
 import cc.fascinated.prism.identity.access.service.AccessService;
@@ -43,6 +44,9 @@ public class AccessTokenService {
 	public static final int MAX_TOKENS_PER_USER = 20;
 	private static final Set<Integer> ALLOWED_EXPIRY_DAYS = Set.of(30, 90, 365);
 	private static final int DISPLAY_CHARACTERS = 8;
+	private static final String NAME_UNIQUE_CONSTRAINT = "access_tokens_user_id_name_key";
+	private static final String NAME_TAKEN_CODE = "name_taken";
+	private static final String NAME_TAKEN_DETAIL = "You already have a token with this name";
 
 	private final AccessTokenRepository accessTokenRepository;
 	private final AccessService accessService;
@@ -109,7 +113,8 @@ public class AccessTokenService {
 		try {
 			accessTokenRepository.saveAndFlush(row);
 		} catch (DataIntegrityViolationException exception) {
-			throw nameTaken();
+			throw ConstraintViolations.conflictOrSelf(exception, NAME_UNIQUE_CONSTRAINT, NAME_TAKEN_CODE,
+				NAME_TAKEN_DETAIL);
 		}
 		record(AuditAction.ACCESS_TOKEN_CREATED, userId, row);
 		return new CreatedAccessTokenResponse(token, toResponse(row));
@@ -145,7 +150,6 @@ public class AccessTokenService {
 	 * Resolves a raw token to its principal on every call (no cache, so a revoked token or disabled user takes effect
 	 * at once) and records its use at most once per session touch interval.
 	 *
-	 * @param rawToken the full token
 	 * @return who the token acts as and what it may do
 	 * @throws ApiException 401 {@code invalid_token} for an unknown or expired token, or an owner who can no longer
 	 * sign in
@@ -195,7 +199,7 @@ public class AccessTokenService {
 	 * @throws ApiException 403 {@code project_not_allowed} when the token is limited to other projects
 	 */
 	public static void requireProjectAllowed(AccessTokenPrincipal principal, UUID projectId) {
-		if (principal.projectIds() != null && !principal.projectIds().contains(projectId)) {
+		if (!principal.allowsProject(projectId)) {
 			throw new ApiException(HttpStatus.FORBIDDEN, "project_not_allowed",
 				"The token cannot access project " + projectId);
 		}
@@ -211,7 +215,7 @@ public class AccessTokenService {
 	}
 
 	private static ApiException nameTaken() {
-		return new ApiException(HttpStatus.CONFLICT, "name_taken", "You already have a token with this name");
+		return new ApiException(HttpStatus.CONFLICT, NAME_TAKEN_CODE, NAME_TAKEN_DETAIL);
 	}
 
 	private static ApiException invalidToken() {

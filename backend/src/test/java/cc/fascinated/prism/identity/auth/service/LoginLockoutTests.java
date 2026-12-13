@@ -1,10 +1,12 @@
 package cc.fascinated.prism.identity.auth.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.identity.auth.config.AuthProperties;
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.support.Await;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -92,13 +94,12 @@ class LoginLockoutTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void lockExpires() throws InterruptedException {
+	void lockExpires() {
 		for (int i = 0; i < MAX_ATTEMPTS; i++) {
 			lockout.recordFailure(EMAIL, IP);
 		}
 		assertThatThrownBy(() -> lockout.assertNotLocked(EMAIL, IP)).isInstanceOf(ApiException.class);
-		Thread.sleep(LOCK_DURATION.toMillis() + 500);
-		lockout.assertNotLocked(EMAIL, IP);
+		Await.untilAsserted(() -> assertThatCode(() -> lockout.assertNotLocked(EMAIL, IP)).doesNotThrowAnyException());
 		assertThat(keys("lock")).isEmpty();
 	}
 

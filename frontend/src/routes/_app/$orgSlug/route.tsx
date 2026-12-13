@@ -1,4 +1,4 @@
-import { Outlet, createFileRoute, notFound } from "@tanstack/react-router"
+import { createFileRoute, notFound } from "@tanstack/react-router"
 import { EmptyState } from "@/components/empty-state"
 import { findBySlug } from "@/lib/project-lookup"
 import { dashboardsQuery } from "@/lib/queries/dashboards"
@@ -31,5 +31,4 @@ export const Route = createFileRoute("/_app/$orgSlug")({
 			description="It may not exist, or you may not be a member."
 		/>
 	),
-	component: Outlet,
 })

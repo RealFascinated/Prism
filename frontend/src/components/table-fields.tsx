@@ -19,8 +19,11 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
-	acceptsProperty,
 	type Aggregation,
+	acceptsProperty,
+	requiresProperty,
+} from "@/lib/aggregations"
+import {
 	maxMetrics,
 	maxRowLimit,
 	metricKeyFor,
@@ -28,7 +31,6 @@ import {
 	ratePerLabels,
 	orderDirectionLabels,
 	type PanelFormValues,
-	requiresProperty,
 } from "@/lib/panel-form"
 
 type TableFieldsProps = {

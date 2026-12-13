@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 
 @TestPropertySource(properties = { "prism.query.slow-threshold=0ms", "prism.metrics.publish-interval=1h" })
@@ -26,8 +25,6 @@ class SlowQueryRecordingTests extends IntegrationTestBase {
 	private InternalMetricsPublisher publisher;
 	@Autowired
 	private InternalProjectProvisioner provisioner;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
 	@Autowired
 	private Client clickHouse;
 
@@ -47,7 +44,6 @@ class SlowQueryRecordingTests extends IntegrationTestBase {
 		GenericRecord recorded = rows.stream().filter((row) -> row.getString("sql").equals(TEMPLATE)).findFirst()
 			.orElseThrow();
 		assertThat(recorded.getString("queried_project")).isEqualTo(projectId.toString());
-		assertThat(recorded.getDouble("duration")).isGreaterThanOrEqualTo(0);
 		assertThat(rows).extracting((row) -> row.getString("sql")).noneMatch((sql) -> sql.contains("secret-event-name"));
 	}
 }

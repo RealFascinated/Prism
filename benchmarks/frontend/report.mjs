@@ -48,7 +48,6 @@ for (const profile of ["desktop", "mobile", "slow"]) {
 				page,
 				...loadColumns.map(([, key, scale, digits]) => {
 					if (key) return cell(run[key], scale, digits)
-					if (loadColumns.find(([, k]) => k === key) && false) return ""
 					return ""
 				}),
 			]

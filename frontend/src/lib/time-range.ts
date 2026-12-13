@@ -3,7 +3,7 @@ import { formatRangeBound } from "./format"
 
 export type TimeRange = { from: string; to: string }
 
-export type TimeUnit = "m" | "h" | "d" | "w"
+type TimeUnit = "m" | "h" | "d" | "w"
 
 const unitMs: Record<TimeUnit, number> = {
 	m: 60_000,
@@ -20,10 +20,8 @@ const unitNames: Record<TimeUnit, string> = {
 }
 
 /** Longest range the query API accepts. */
-export const maxRangeDays = 400
-export const maxRangeMs = maxRangeDays * unitMs.d
-
-export const defaultTimeRange: TimeRange = { from: "now-7d", to: "now" }
+const maxRangeDays = 400
+const maxRangeMs = maxRangeDays * unitMs.d
 
 /** Validates the `from` and `to` search params; a bad value is dropped so the page default applies. */
 export const timeRangeSearchSchema = z.object({
@@ -31,7 +29,7 @@ export const timeRangeSearchSchema = z.object({
 	to: z.string().optional().catch(undefined),
 })
 
-export type TimeRangeSearch = z.infer<typeof timeRangeSearchSchema>
+type TimeRangeSearch = z.infer<typeof timeRangeSearchSchema>
 
 const relativePattern = /^now(?:-(\d+)([mhdw]))?(?:\/([mhdw]))?$/
 const localPattern = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?$/
@@ -118,7 +116,6 @@ export function isRelative(text: string): boolean {
 	return relativePattern.test(text.trim())
 }
 
-/** Resolves both ends against `now`; null when either end can't be parsed. */
 export function resolveTimeRange(
 	range: TimeRange,
 	now: Date
@@ -128,7 +125,7 @@ export function resolveTimeRange(
 	return from && to ? { from, to } : null
 }
 
-export type TimeRangeErrors = { from?: string; to?: string; range?: string }
+type TimeRangeErrors = { from?: string; to?: string; range?: string }
 
 /** The plain-language problems with a range, empty when it can be used. */
 export function validateTimeRange(
@@ -174,7 +171,7 @@ export function rangeFromSearch(
 	return hasErrors(validateTimeRange(range, now)) ? fallback : range
 }
 
-export type QuickRange = { label: string; from: string; to: string }
+type QuickRange = { label: string; from: string; to: string }
 
 export const quickRanges: QuickRange[] = [
 	{ label: "Last 5 minutes", from: "now-5m", to: "now" },
@@ -333,29 +330,4 @@ export function zoomOutTimeRange(
 		from: new Date(to - newSpan).toISOString(),
 		to: new Date(to).toISOString(),
 	}
-}
-
-const intervalNames: Record<string, string> = {
-	"1s": "second",
-	"2s": "2 seconds",
-	"5s": "5 seconds",
-	"10s": "10 seconds",
-	"15s": "15 seconds",
-	"30s": "30 seconds",
-	"1m": "minute",
-	"2m": "2 minutes",
-	"5m": "5 minutes",
-	"10m": "10 minutes",
-	"15m": "15 minutes",
-	"30m": "30 minutes",
-	"1h": "hour",
-	"2h": "2 hours",
-	"3h": "3 hours",
-	"6h": "6 hours",
-	"12h": "12 hours",
-	"1d": "day",
-}
-
-export function intervalName(interval: string): string {
-	return intervalNames[interval] ?? "bucket"
 }

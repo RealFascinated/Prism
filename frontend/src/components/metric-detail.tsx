@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { ArrowLeftIcon } from "lucide-react"
 import { useMemo, useState } from "react"
+import { FormMessage } from "@/components/form-message"
 import { DashboardPanel } from "@/components/dashboard-panel"
 import { EmptyState } from "@/components/empty-state"
 import { useLocale } from "@/components/locale-provider"
@@ -13,10 +14,10 @@ import { ResponsiveTable } from "@/components/responsive-table"
 import { ApiError, errorMessage } from "@/lib/api-error"
 import {
 	defaultMetricAggregation,
+	metricAggregationLabels,
 	metricChartPanel,
 	parseMetricKind,
 } from "@/lib/metrics"
-import { metricAggregationLabels } from "@/lib/panel-form"
 import {
 	metricCardinalityQuery,
 	metricLabelsQuery,
@@ -106,9 +107,7 @@ export function MetricDetail({
 				(notFound ? (
 					<EmptyState title="Metric not found" />
 				) : (
-					<p role="alert" className="text-sm text-destructive">
-						{errorMessage(labels.error)}
-					</p>
+					<FormMessage message={errorMessage(labels.error)} />
 				))}
 			{labels.data && (
 				<>
@@ -132,7 +131,7 @@ export function MetricDetail({
 						<div className="h-80">
 							<DashboardPanel
 								projectId={projectId}
-								dashboardId="metrics"
+								scopeKey="metrics"
 								panel={panel}
 								timeRange={timeRange}
 								variableValues={{}}

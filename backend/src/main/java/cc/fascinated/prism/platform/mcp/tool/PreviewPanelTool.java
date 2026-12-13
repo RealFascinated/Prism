@@ -13,9 +13,6 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
-/**
- * Runs one panel's query and summarises the result.
- */
 @Component
 public class PreviewPanelTool {
 

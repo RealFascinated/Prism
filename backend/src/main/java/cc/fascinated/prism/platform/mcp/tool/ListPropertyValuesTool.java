@@ -13,9 +13,6 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
-/**
- * Lists the values a property recently had, for choosing filter values and variable defaults.
- */
 @Component
 public class ListPropertyValuesTool {
 

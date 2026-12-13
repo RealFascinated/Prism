@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.TreeSet;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -169,7 +170,7 @@ public class PropertyRegistryService {
 		if (clickHouseType.startsWith("Array")) {
 			return "array";
 		}
-		return clickHouseType.toLowerCase();
+		return clickHouseType.toLowerCase(Locale.ROOT);
 	}
 
 	private static ApiException invalid(String message) {

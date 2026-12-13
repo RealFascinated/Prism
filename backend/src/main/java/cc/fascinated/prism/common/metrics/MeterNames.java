@@ -1,8 +1,8 @@
-package cc.fascinated.prism.platform.monitoring;
+package cc.fascinated.prism.common.metrics;
 
 /**
- * Names of the meters Prism registers itself, shared by the code that counts and by {@link MeterSpecs}, which turns
- * them into events.
+ * Names of the meters Prism registers itself, shared by the code that counts them and by the meter specs that
+ * publish them as dashboard events.
  */
 public final class MeterNames {
 

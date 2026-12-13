@@ -1,7 +1,7 @@
 import { useLocale } from "@/components/locale-provider"
 import { Hint } from "@/components/hint"
 import { formatClockTime, formatDateTime } from "@/lib/format"
-import { footerVisibleClass } from "@/lib/panel-footer"
+import { footerVisibleClass } from "@/lib/dashboards"
 
 type PanelFooterProps = {
 	summary?: string
@@ -10,7 +10,7 @@ type PanelFooterProps = {
 	updatedAt: number
 }
 
-/** Fixed-height line under every data panel; the show/hide rule lives in `lib/panel-footer.ts`. */
+/** Fixed-height line under every data panel; the show/hide rule lives in `lib/dashboards.ts`. */
 export function PanelFooter({
 	summary,
 	elapsedMs,

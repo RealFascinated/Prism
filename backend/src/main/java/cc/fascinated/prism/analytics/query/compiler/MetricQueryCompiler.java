@@ -9,6 +9,7 @@ import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.QueryFilter;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.common.validation.MetricNames;
 import cc.fascinated.prism.common.validation.PropertyKeys;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -18,7 +19,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
@@ -38,7 +38,7 @@ import org.springframework.stereotype.Component;
 public class MetricQueryCompiler {
 
 	/** The aggregations a metric query accepts; which of them a metric allows depends on its kind. */
-	private static final Set<Aggregation> METRIC_AGGREGATIONS = EnumSet.of(Aggregation.SUM, Aggregation.RATE,
+	private static final List<Aggregation> METRIC_AGGREGATIONS = List.of(Aggregation.SUM, Aggregation.RATE,
 		Aggregation.AVG, Aggregation.MIN, Aggregation.MAX, Aggregation.LATEST, Aggregation.P50, Aggregation.P90,
 		Aggregation.P95, Aggregation.P99);
 	private static final Map<MetricKind, Set<Aggregation>> KIND_AGGREGATIONS = Map.of(
@@ -47,15 +47,11 @@ public class MetricQueryCompiler {
 		MetricKind.GAUGE, EnumSet.of(Aggregation.LATEST, Aggregation.AVG, Aggregation.MIN, Aggregation.MAX),
 		MetricKind.HISTOGRAM, EnumSet.of(Aggregation.SUM, Aggregation.RATE, Aggregation.AVG, Aggregation.MIN,
 			Aggregation.MAX, Aggregation.P50, Aggregation.P90, Aggregation.P95, Aggregation.P99));
-	private static final Pattern METRIC_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_.]*");
 	private static final long FIVE_MINUTES_SECONDS = QueryInterval.FIVE_MINUTES.seconds();
 	private static final long ONE_HOUR_SECONDS = QueryInterval.ONE_HOUR.seconds();
 	private static final long ONE_DAY_SECONDS = QueryInterval.ONE_DAY.seconds();
-	private static final String BUCKET_COLUMN = SeriesRanking.BUCKET_COLUMN;
-	private static final String METRIC_COLUMN = SeriesRanking.METRIC_COLUMN;
 	private static final String VALUE_COLUMN = "bucket_value";
 	private static final String WEIGHT_COLUMN = "bucket_weight";
-	private static final String TOTAL_ROWS_COLUMN = "total_rows";
 	private static final String SERIES_SCOPE = "project_id = {projectId:UUID} AND metric = {metric:String}";
 	private static final String BUCKET_VALUE = "2 * pow(" + MetricBuckets.GAMMA + ", idx) / (" + MetricBuckets.GAMMA
 		+ " + 1)";
@@ -104,6 +100,7 @@ public class MetricQueryCompiler {
 
 		boolean series = TableColumns.isSeries(request);
 		boolean table = request.metrics() != null && !series;
+		TableColumns.TablePlan plan = null;
 		List<TableColumns.Column> columns = List.of();
 		Aggregation aggregation = null;
 		RatePer ratePer = null;
@@ -113,8 +110,12 @@ public class MetricQueryCompiler {
 					throw invalid(fieldName + " cannot be used with source metrics");
 				}
 			};
-			columns = series ? tableColumns.parseSeries(request, groupBy, propertyRule)
-				: tableColumns.parse(request, groupBy, propertyRule);
+			if (series) {
+				columns = tableColumns.parseSeries(request, groupBy, propertyRule);
+			} else {
+				plan = tableColumns.parse(request, groupBy, propertyRule);
+				columns = plan.columns();
+			}
 			for (int index = 0; index < columns.size(); index++) {
 				requireSupported(columns.get(index).aggregation(), metric, kind, "metrics[" + index + "].aggregation");
 			}
@@ -130,14 +131,7 @@ public class MetricQueryCompiler {
 			ratePer = RatePer.require(aggregation, request.per(), "per");
 		}
 		QueryWindow window = windows.resolve(request, table);
-		Rollup rollup;
-		if (table) {
-			TableSource source = tableSource(window);
-			rollup = source.rollup();
-			window = source.window();
-		} else {
-			rollup = rollupFor(window.interval().seconds());
-		}
+		Rollup rollup = table ? tableSource(window) : rollupFor(window.interval().seconds());
 
 		Map<String, Object> parameters = new LinkedHashMap<>();
 		parameters.put("projectId", projectId.toString());
@@ -153,7 +147,7 @@ public class MetricQueryCompiler {
 		}
 		Map<String, String> serverSettings = Map.of("prefer_column_name_to_alias", "1", "join_use_nulls", "1");
 		if (table) {
-			return compileTable(request, groupBy, columns, kind, scope, rollup, window, serverSettings);
+			return compileTable(request, groupBy, plan, kind, scope, rollup, window, serverSettings);
 		}
 		if (series) {
 			return compileMultiSeries(groupBy, columns, kind, scope, rollup, window, serverSettings);
@@ -177,7 +171,7 @@ public class MetricQueryCompiler {
 		if (metric == null) {
 			throw invalid("metric is required with source metrics");
 		}
-		if (metric.length() > ingestProperties.maxMetricNameLength() || !METRIC_NAME.matcher(metric).matches()) {
+		if (!MetricNames.isValid(metric, ingestProperties.maxMetricNameLength())) {
 			throw invalid("metric must be a metric name from list_metrics: letters, digits, underscores and dots, "
 				+ "not starting with a digit, at most " + ingestProperties.maxMetricNameLength() + " characters");
 		}
@@ -197,7 +191,8 @@ public class MetricQueryCompiler {
 	 */
 	private static void requireSupported(Aggregation aggregation, String metric, MetricKind kind, String fieldName) {
 		if (!METRIC_AGGREGATIONS.contains(aggregation)) {
-			throw invalid(fieldName + " must be one of: sum, rate, avg, min, max, latest, p50, p90, p95, p99");
+			throw invalid(fieldName + " must be one of: "
+				+ String.join(", ", METRIC_AGGREGATIONS.stream().map(Aggregation::wireName).toList()));
 		}
 		if (kind != null && !KIND_AGGREGATIONS.get(kind).contains(aggregation)) {
 			List<String> allowed = KIND_AGGREGATIONS.get(kind).stream().map(Aggregation::wireName).sorted().toList();
@@ -226,16 +221,13 @@ public class MetricQueryCompiler {
 	 * range starts and ends on is used, because it reads the fewest rows; a range that no rollup aligns to reads the raw
 	 * tables, which can honour the exact bounds.
 	 */
-	private TableSource tableSource(QueryWindow window) {
+	private static Rollup tableSource(QueryWindow window) {
 		for (Rollup rollup : List.of(Rollup.DAILY, Rollup.HOURLY, Rollup.FIVE_MINUTES)) {
 			if (window.fromEpoch() % rollup.seconds == 0 && window.toEpoch() % rollup.seconds == 0) {
-				return new TableSource(rollup, window);
+				return rollup;
 			}
 		}
-		return new TableSource(Rollup.RAW, window);
-	}
-
-	private record TableSource(Rollup rollup, QueryWindow window) {
+		return Rollup.RAW;
 	}
 
 	/**
@@ -262,19 +254,8 @@ public class MetricQueryCompiler {
 		return table && noNeutralValue ? "if(count() = 0, NULL, " + reduced + ")" : reduced;
 	}
 
-	private static boolean isPercentile(Aggregation aggregation) {
-		return aggregation == Aggregation.P50 || aggregation == Aggregation.P90 || aggregation == Aggregation.P95
-			|| aggregation == Aggregation.P99;
-	}
-
 	private static String quantile(Aggregation aggregation) {
-		String level = switch (aggregation) {
-			case P50 -> "0.5";
-			case P90 -> "0.9";
-			case P95 -> "0.95";
-			default -> "0.99";
-		};
-		return "quantileExactWeighted(" + level + ")(" + VALUE_COLUMN + ", " + WEIGHT_COLUMN + ")";
+		return "quantileExactWeighted(" + aggregation.percentileLevel() + ")(" + VALUE_COLUMN + ", " + WEIGHT_COLUMN + ")";
 	}
 
 	/**
@@ -283,29 +264,29 @@ public class MetricQueryCompiler {
 	private String seriesSql(Aggregation aggregation, RatePer per, MetricKind kind, Scope scope, Rollup rollup,
 		QueryWindow window) {
 		List<String> groupColumns = scope.groupColumns();
-		String bucket = "intDiv(toUnixTimestamp(" + rollup.timeColumn() + "), " + window.interval().seconds() + ") * "
-			+ window.interval().seconds();
+		String bucket = QueryColumns.bucketExpression("toUnixTimestamp(" + rollup.timeColumn() + ")",
+			window.interval().seconds());
 		List<String> groupByColumns = new ArrayList<>(groupColumns);
-		groupByColumns.addFirst(BUCKET_COLUMN);
+		groupByColumns.addFirst(QueryColumns.BUCKET);
 		String sql;
-		if (isPercentile(aggregation)) {
-			sql = "SELECT " + String.join(", ", groupByColumns) + ", " + quantile(aggregation) + " AS " + METRIC_COLUMN
-				+ "\nFROM (\n" + bucketRows(scope, rollup, bucket + " AS " + BUCKET_COLUMN) + "\n)\nGROUP BY "
+		if (aggregation.isPercentile()) {
+			sql = "SELECT " + String.join(", ", groupByColumns) + ", " + quantile(aggregation) + " AS " + QueryColumns.METRIC
+				+ "\nFROM (\n" + bucketRows(scope, rollup, bucket + " AS " + QueryColumns.BUCKET) + "\n)\nGROUP BY "
 				+ String.join(", ", groupByColumns);
 		} else {
-			String reduced = aggregate(aggregation, per, RatePer.bucketSeconds(BUCKET_COLUMN, window.interval().seconds()), kind,
+			String reduced = aggregate(aggregation, per, RatePer.bucketSeconds(QueryColumns.BUCKET, window.interval().seconds()), kind,
 				rollup, false);
 			List<String> select = new ArrayList<>();
-			select.add(bucket + " AS " + BUCKET_COLUMN);
+			select.add(bucket + " AS " + QueryColumns.BUCKET);
 			select.addAll(groupColumns);
-			select.add(reduced + " AS " + METRIC_COLUMN);
+			select.add(reduced + " AS " + QueryColumns.METRIC);
 			sql = "SELECT " + String.join(", ", select) + "\n" + scope.from(rollup.samples(), rollup, List.of())
 				+ "\nGROUP BY " + String.join(", ", groupByColumns);
 		}
 		if (groupColumns.isEmpty()) {
-			return sql + "\nORDER BY " + BUCKET_COLUMN;
+			return sql + "\nORDER BY " + QueryColumns.BUCKET;
 		}
-		return SeriesRanking.wrap(sql, groupColumns, aggregation == Aggregation.SUM || aggregation == Aggregation.RATE,
+		return SeriesRanking.wrap(sql, groupColumns, aggregation.summedAcrossBuckets(),
 			queryProperties.maxGroups());
 	}
 
@@ -337,33 +318,33 @@ public class MetricQueryCompiler {
 		Scope scope, Rollup rollup, QueryWindow window, Map<String, String> serverSettings) {
 		List<String> groupColumns = scope.groupColumns();
 		long step = window.interval().seconds();
-		String bucket = "intDiv(toUnixTimestamp(" + rollup.timeColumn() + "), " + step + ") * " + step;
+		String bucket = QueryColumns.bucketExpression("toUnixTimestamp(" + rollup.timeColumn() + ")", step);
 		List<String> keyColumns = new ArrayList<>(groupColumns);
-		keyColumns.addFirst(BUCKET_COLUMN);
+		keyColumns.addFirst(QueryColumns.BUCKET);
 		List<String> sampleSelect = new ArrayList<>(keyColumns);
-		sampleSelect.set(0, bucket + " AS " + BUCKET_COLUMN);
+		sampleSelect.set(0, bucket + " AS " + QueryColumns.BUCKET);
 		List<String> percentileSelect = new ArrayList<>(keyColumns);
 		boolean anySample = false;
 		boolean anyPercentile = false;
 		for (int index = 0; index < columns.size(); index++) {
 			TableColumns.Column column = columns.get(index);
-			if (isPercentile(column.aggregation())) {
+			if (column.aggregation().isPercentile()) {
 				anyPercentile = true;
-				percentileSelect.add(quantile(column.aggregation()) + " AS m" + index);
+				percentileSelect.add(quantile(column.aggregation()) + " AS " + QueryColumns.metricAlias(index));
 			} else {
 				anySample = true;
-				sampleSelect.add(aggregate(column.aggregation(), column.per(), RatePer.bucketSeconds(BUCKET_COLUMN, step),
-					kind, rollup, false) + " AS m" + index);
+				sampleSelect.add(aggregate(column.aggregation(), column.per(), RatePer.bucketSeconds(QueryColumns.BUCKET, step),
+					kind, rollup, false) + " AS " + QueryColumns.metricAlias(index));
 			}
 		}
 		String groupClause = "\nGROUP BY " + String.join(", ", keyColumns);
 		String samples = !anySample ? null : "SELECT " + String.join(", ", sampleSelect) + "\n"
 			+ scope.from(rollup.samples(), rollup, List.of()) + groupClause;
 		String percentiles = !anyPercentile ? null : "SELECT " + String.join(", ", percentileSelect) + "\nFROM (\n"
-			+ bucketRows(scope, rollup, bucket + " AS " + BUCKET_COLUMN) + "\n)" + groupClause;
+			+ bucketRows(scope, rollup, bucket + " AS " + QueryColumns.BUCKET) + "\n)" + groupClause;
 		List<String> outer = new ArrayList<>(keyColumns);
 		for (int index = 0; index < columns.size(); index++) {
-			outer.add("m" + index);
+			outer.add(QueryColumns.metricAlias(index));
 		}
 		String source;
 		if (samples != null && percentiles != null) {
@@ -375,10 +356,10 @@ public class MetricQueryCompiler {
 		String sql = "SELECT " + String.join(", ", outer) + "\nFROM " + source;
 		Aggregation first = columns.getFirst().aggregation();
 		if (groupColumns.isEmpty()) {
-			sql += "\nORDER BY " + BUCKET_COLUMN;
+			sql += "\nORDER BY " + QueryColumns.BUCKET;
 		} else {
 			sql = SeriesRanking.wrapMetrics(sql, groupColumns, columns.size(),
-				first == Aggregation.SUM || first == Aggregation.RATE, queryProperties.maxGroups());
+				first.summedAcrossBuckets(), queryProperties.maxGroups());
 		}
 		return new CompiledQuery(sql, scope.parameters, window.fromEpoch(), window.toEpoch(), window.interval(), null,
 			groupBy, rollup.rolledUp(), serverSettings, columns.stream().map(TableColumns.Column::key).toList(),
@@ -389,9 +370,10 @@ public class MetricQueryCompiler {
 	 * Builds a table query: one row per group over the whole range. Sample aggregations and percentiles come from
 	 * different tables, so each kind is its own subquery and they are joined on the group.
 	 */
-	private CompiledQuery compileTable(QueryRequest request, List<String> groupBy, List<TableColumns.Column> columns,
+	private CompiledQuery compileTable(QueryRequest request, List<String> groupBy, TableColumns.TablePlan plan,
 		MetricKind kind, Scope scope, Rollup rollup, QueryWindow window, Map<String, String> serverSettings) {
-		int limit = request.limit() == null ? queryProperties.maxGroups() : request.limit();
+		List<TableColumns.Column> columns = plan.columns();
+		int limit = plan.limit();
 		scope.parameters.put("limit", limit);
 		String windowSeconds = RatePer.windowSeconds(window.fromEpoch(), window.toEpoch());
 		List<String> groupColumns = scope.groupColumns();
@@ -399,11 +381,11 @@ public class MetricQueryCompiler {
 		List<String> percentileSelect = new ArrayList<>(groupColumns);
 		for (int index = 0; index < columns.size(); index++) {
 			TableColumns.Column column = columns.get(index);
-			if (isPercentile(column.aggregation())) {
-				percentileSelect.add(quantile(column.aggregation()) + " AS m" + index);
+			if (column.aggregation().isPercentile()) {
+				percentileSelect.add(quantile(column.aggregation()) + " AS " + QueryColumns.metricAlias(index));
 			} else {
-				sampleSelect.add(aggregate(column.aggregation(), column.per(), windowSeconds, kind, rollup, true) + " AS m"
-					+ index);
+				sampleSelect.add(aggregate(column.aggregation(), column.per(), windowSeconds, kind, rollup, true) + " AS "
+					+ QueryColumns.metricAlias(index));
 			}
 		}
 		String groupClause = groupColumns.isEmpty() ? "" : "\nGROUP BY " + String.join(", ", groupColumns);
@@ -415,10 +397,10 @@ public class MetricQueryCompiler {
 				+ groupClause;
 		List<String> outer = new ArrayList<>(groupColumns);
 		for (int index = 0; index < columns.size(); index++) {
-			outer.add("m" + index);
+			outer.add(QueryColumns.metricAlias(index));
 		}
 		if (!groupColumns.isEmpty()) {
-			outer.add("count() OVER () AS " + TOTAL_ROWS_COLUMN);
+			outer.add("count() OVER () AS " + QueryColumns.TOTAL_ROWS);
 		}
 		String source;
 		if (samples != null && percentiles != null) {
@@ -462,7 +444,7 @@ public class MetricQueryCompiler {
 		private List<String> groupColumns() {
 			List<String> columns = new ArrayList<>();
 			for (int index = 0; index < groupBy.size(); index++) {
-				columns.add("group" + index);
+				columns.add(QueryColumns.groupAlias(index));
 			}
 			return columns;
 		}
@@ -487,7 +469,7 @@ public class MetricQueryCompiler {
 			} else {
 				List<String> select = new ArrayList<>();
 				for (int index = 0; index < groupBy.size(); index++) {
-					select.add("any(" + label(groupBy.get(index)) + ") AS group" + index);
+					select.add("any(" + label(groupBy.get(index)) + ") AS " + QueryColumns.groupAlias(index));
 				}
 				sql.append(" INNER JOIN (SELECT fingerprint, ").append(String.join(", ", select))
 					.append(" FROM metric_series WHERE ").append(seriesWhere).append(" GROUP BY fingerprint) AS series")

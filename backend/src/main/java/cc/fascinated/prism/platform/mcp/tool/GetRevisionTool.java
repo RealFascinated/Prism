@@ -13,9 +13,6 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
-/**
- * Reads one saved revision with its definition.
- */
 @Component
 public class GetRevisionTool {
 

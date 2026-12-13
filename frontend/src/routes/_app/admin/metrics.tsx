@@ -1,16 +1,16 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useMemo } from "react"
 import { EmptyState } from "@/components/empty-state"
 import { StaticDashboardViewer } from "@/components/static-dashboard-viewer"
 import { ApiError } from "@/lib/api-error"
 import { parseDashboardDefinition } from "@/lib/dashboard-definition"
+import { pageTitle } from "@/lib/page-title"
 import { adminMetricsQuery } from "@/lib/queries/admin"
 import { dashboardSearchSchema } from "@/lib/queries/dashboard-page"
 
 export const Route = createFileRoute("/_app/admin/metrics")({
 	validateSearch: dashboardSearchSchema,
 	staticData: { fullWidth: true },
-	head: () => ({ meta: [{ title: "Metrics · Prism" }] }),
+	head: () => ({ meta: [{ title: pageTitle("Metrics") }] }),
 	loader: async ({ context }) => {
 		const metrics = await context.queryClient
 			.ensureQueryData(adminMetricsQuery)
@@ -20,7 +20,15 @@ export const Route = createFileRoute("/_app/admin/metrics")({
 				}
 				throw error
 			})
-		return { metrics, now: Date.now() }
+		return {
+			metrics: metrics
+				? {
+						projectId: metrics.projectId,
+						definition: parseDashboardDefinition(metrics.definition),
+					}
+				: null,
+			now: Date.now(),
+		}
 	},
 	component: MetricsPage,
 })
@@ -29,18 +37,14 @@ function MetricsPage() {
 	const { metrics, now } = Route.useLoaderData()
 	const search = Route.useSearch()
 	const navigate = useNavigate({ from: Route.fullPath })
-	const definition = useMemo(
-		() => (metrics ? parseDashboardDefinition(metrics.definition) : null),
-		[metrics]
-	)
 
-	if (!metrics || !definition) {
+	if (!metrics) {
 		return <EmptyState title="Metrics are turned off." />
 	}
 	return (
 		<StaticDashboardViewer
 			projectId={metrics.projectId}
-			definition={definition}
+			definition={metrics.definition}
 			scopeKey="admin-metrics"
 			now={now}
 			search={search}

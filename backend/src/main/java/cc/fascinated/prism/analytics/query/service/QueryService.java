@@ -7,6 +7,7 @@ import cc.fascinated.prism.identity.access.service.ProjectPermission;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.analytics.query.compiler.CompiledQuery;
 import cc.fascinated.prism.analytics.query.compiler.CompiledSuggestions;
+import cc.fascinated.prism.analytics.query.compiler.QueryColumns;
 import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
 import cc.fascinated.prism.analytics.query.compiler.QuerySource;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
@@ -72,9 +73,10 @@ public class QueryService {
 	public QueryResponse query(UUID userId, UUID projectId, QueryRequest request) {
 		UUID authorisedProjectId = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW)
 			.project().getId();
-		MetricKind metricKind = QuerySource.METRICS.wireName().equals(request.source()) && request.metric() != null
+		QuerySource source = QuerySource.of(request.source());
+		MetricKind metricKind = source == QuerySource.METRICS && request.metric() != null
 			? metricKindLookup.find(authorisedProjectId, request.metric()) : null;
-		CompiledQuery compiled = compiler.compile(authorisedProjectId, request, metricKind);
+		CompiledQuery compiled = compiler.compile(authorisedProjectId, source, request, metricKind);
 		long startedAt = System.nanoTime();
 		List<QueryRow> rows = compiled.source() == QuerySource.USAGE
 			? usageQueryRunner.run(compiled.sql(), compiled.parameters())
@@ -105,20 +107,20 @@ public class QueryService {
 		for (QueryRow row : rows) {
 			List<String> group = new ArrayList<>();
 			for (int index = 0; index < compiled.groupBy().size(); index++) {
-				group.add(row.getString("group" + index));
+				group.add(row.getString(QueryColumns.groupAlias(index)));
 			}
 			double[] values = valuesByGroup.computeIfAbsent(group, (key) -> emptyBucket.clone());
 			if (!compiled.groupBy().isEmpty()) {
-				totalGroups = row.getLong("total_groups");
+				totalGroups = row.getLong(QueryColumns.TOTAL_GROUPS);
 			}
-			long bucketOffset = row.getLong("bucket") - compiled.fromEpoch();
+			long bucketOffset = row.getLong(QueryColumns.BUCKET) - compiled.fromEpoch();
 			int position = (int) (bucketOffset / step);
 			if (bucketOffset < 0 || position >= values.length) {
 				throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_query",
 					"The query returned data outside its time range");
 			}
 			firstPositionByGroup.merge(group, position, Math::min);
-			values[position] = row.hasValue("metric") ? row.getDouble("metric") : Double.NaN;
+			values[position] = row.hasValue(QueryColumns.METRIC) ? row.getDouble(QueryColumns.METRIC) : Double.NaN;
 		}
 
 		List<QuerySeries> series = new ArrayList<>();
@@ -161,13 +163,13 @@ public class QueryService {
 		for (QueryRow row : rows) {
 			List<String> group = new ArrayList<>();
 			for (int index = 0; index < compiled.groupBy().size(); index++) {
-				group.add(row.getString("group" + index));
+				group.add(row.getString(QueryColumns.groupAlias(index)));
 			}
 			double[][] values = valuesByGroup.computeIfAbsent(group, (key) -> emptyMetrics(compiled, timestamps.size()));
 			if (grouped) {
-				totalGroups = row.getLong("total_groups");
+				totalGroups = row.getLong(QueryColumns.TOTAL_GROUPS);
 			}
-			long bucketOffset = row.getLong("bucket") - compiled.fromEpoch();
+			long bucketOffset = row.getLong(QueryColumns.BUCKET) - compiled.fromEpoch();
 			int position = (int) (bucketOffset / step);
 			if (bucketOffset < 0 || position >= timestamps.size()) {
 				throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_query",
@@ -175,7 +177,7 @@ public class QueryService {
 			}
 			firstPositionByGroup.merge(group, position, Math::min);
 			for (int metricIndex = 0; metricIndex < metricCount; metricIndex++) {
-				String column = "m" + metricIndex;
+				String column = QueryColumns.metricAlias(metricIndex);
 				if (row.hasValue(column)) {
 					values[metricIndex][position] = row.getDouble(column);
 				} else {
@@ -229,16 +231,16 @@ public class QueryService {
 		for (QueryRow row : rows) {
 			List<Object> cells = new ArrayList<>();
 			for (int index = 0; index < compiled.groupBy().size(); index++) {
-				cells.add(row.getString("group" + index));
+				cells.add(row.getString(QueryColumns.groupAlias(index)));
 			}
 			for (int index = 0; index < compiled.metricKeys().size(); index++) {
-				String column = "m" + index;
+				String column = QueryColumns.metricAlias(index);
 				double value = row.hasValue(column) ? row.getDouble(column) : Double.NaN;
 				cells.add(Double.isFinite(value) ? value : null);
 			}
 			tableRows.add(cells);
 			if (!compiled.groupBy().isEmpty()) {
-				totalRows = row.getLong("total_rows");
+				totalRows = row.getLong(QueryColumns.TOTAL_ROWS);
 			}
 		}
 		return new QueryResponse(Instant.ofEpochSecond(compiled.fromEpoch()), Instant.ofEpochSecond(compiled.toEpoch()),
@@ -266,7 +268,7 @@ public class QueryService {
 			limit == null ? properties.suggestionDefaultLimit() : limit, clock.instant().minus(properties.suggestionWindow()));
 		List<PropertyValue> values = new ArrayList<>();
 		for (GenericRecord row : queryRunner.run(compiled.sql(), compiled.parameters(), Map.of())) {
-			values.add(new PropertyValue(row.getString("suggestion"), row.getLong("occurrences")));
+			values.add(new PropertyValue(row.getString(QueryColumns.SUGGESTION), row.getLong(QueryColumns.OCCURRENCES)));
 		}
 		return new PropertyValuesResponse(values);
 	}

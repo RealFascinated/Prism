@@ -43,7 +43,7 @@ The time range can be at most {{max_time_range_days}} days and a query can produ
 
 ## Two-stage queries (`inner`)
 
-`inner` is `{group_by, aggregation, property?}` and `aggregation` then combines the per-group results, for example the average of each actor's total. With `inner`, `aggregation` must be one of `count`, `sum`, `avg`, `min`, `max`, `p50`, `p95`, `p99` and `property` goes inside `inner`.
+`inner` is `{group_by, aggregation, property?}` and `aggregation` then combines the per-group results, for example the average of each actor's total. With `inner`, `aggregation` must be one of {{outer_aggregations}}. Put `property` inside `inner`.
 
 ## Metrics source
 

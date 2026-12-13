@@ -1,60 +1,35 @@
 package cc.fascinated.prism.tenancy.project.task;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
 import cc.fascinated.prism.platform.storage.ObjectStorage;
-import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.AccountFixtures.Account;
+import cc.fascinated.prism.support.Await;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IconFixtures;
+import cc.fascinated.prism.support.IngestClient;
 import cc.fascinated.prism.support.IntegrationTestBase;
+import cc.fascinated.prism.support.ProjectFixtures;
 import com.clickhouse.client.api.Client;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 class DeletionAndRetentionTests extends IntegrationTestBase {
 
-	private static final Duration DEADLINE = Duration.ofSeconds(60);
-
-	@LocalServerPort
-	private int port;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
-	@Autowired
-	private PasswordEncoder passwordEncoder;
 	@Autowired
 	private Client clickHouse;
 	@Autowired
 	private ObjectStorage objectStorage;
 
-	private AccountFixtures accounts;
 	private Account owner;
 
 	@BeforeEach
 	void resetState() throws Exception {
-		accounts = new AccountFixtures(port, jdbcTemplate, passwordEncoder);
-		accounts.reset();
-		owner = accounts.signUp();
-	}
-
-	private UUID createProject(UUID orgId, String slug) throws Exception {
-		Reply reply = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
-			"{\"name\":\"Web\",\"slug\":\"" + slug + "\",\"retentionDays\":90}");
-		assertThat(reply.status()).isEqualTo(201);
-		return UUID.fromString(reply.body().get("id").asString());
+		accounts().reset();
+		owner = accounts().signUp();
 	}
 
 	private void insertEvents(UUID projectId) {
@@ -96,19 +71,14 @@ class DeletionAndRetentionTests extends IntegrationTestBase {
 	}
 
 	private int ingestStatus(String key) throws Exception {
-		String body = "{\"batch_id\":\"" + UUID.randomUUID() + "\",\"sent_at\":\"" + Instant.now()
-			+ "\",\"events\":[{\"event_name\":\"ping\"}]}";
-		HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/ingest"))
-			.header("Content-Type", "application/json").header("Authorization", "Bearer " + key)
-			.POST(HttpRequest.BodyPublishers.ofString(body)).build();
-		return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()).statusCode();
+		return new IngestClient(port).postSingleEvent(key, "ping").status();
 	}
 
 	@Test
 	void deletingAProjectRequiresArchiveAndRemovesOnlyItsData() throws Exception {
-		UUID orgId = accounts.createOrg(owner);
-		UUID doomed = createProject(orgId, "doomed");
-		UUID survivor = createProject(orgId, "survivor");
+		UUID orgId = accounts().createOrg(owner);
+		UUID doomed = ProjectFixtures.createProject(owner, orgId, "Web", "doomed", 90);
+		UUID survivor = ProjectFixtures.createProject(owner, orgId, "Web", "survivor", 90);
 		String key = createKey(doomed);
 		insertEvents(doomed);
 		insertEvents(survivor);
@@ -126,7 +96,7 @@ class DeletionAndRetentionTests extends IntegrationTestBase {
 		assertThat(owner.client().delete("/api/v1/projects/" + doomed).status()).isEqualTo(404);
 		assertThat(ingestStatus(key)).isEqualTo(401);
 
-		await().atMost(DEADLINE).untilAsserted(() -> {
+		Await.untilAsserted(() -> {
 			assertThat(projectRowExists(doomed)).isFalse();
 			assertThat(count("events", doomed)).isZero();
 			assertThat(count("events_hourly", doomed)).isZero();
@@ -140,43 +110,42 @@ class DeletionAndRetentionTests extends IntegrationTestBase {
 
 	@Test
 	void onlyProjectAdminsMayDelete() throws Exception {
-		UUID orgId = accounts.createOrg(owner);
-		UUID projectId = createProject(orgId, "web");
-		Account member = accounts.signUp();
-		accounts.addOrgMember(orgId, member, "MEMBER");
-		jdbcTemplate.update("INSERT INTO project_members (project_id, org_id, user_id, role) VALUES (?, ?, ?, 'EDITOR')",
-			projectId, orgId, member.id());
+		UUID orgId = accounts().createOrg(owner);
+		UUID projectId = ProjectFixtures.createProject(owner, orgId, "Web", "web", 90);
+		Account member = accounts().signUp();
+		accounts().addOrgMember(orgId, member, "MEMBER");
+		ProjectFixtures.addProjectMember(jdbcTemplate, projectId, orgId, member, "EDITOR");
 		assertThat(owner.client().post("/api/v1/projects/" + projectId + "/archive", "{}").status()).isEqualTo(200);
 
 		assertThat(member.client().delete("/api/v1/projects/" + projectId).status()).isEqualTo(403);
-		assertThat(accounts.signUp().client().delete("/api/v1/projects/" + projectId).status()).isEqualTo(404);
+		assertThat(accounts().signUp().client().delete("/api/v1/projects/" + projectId).status()).isEqualTo(404);
 		assertThat(projectRowExists(projectId)).isTrue();
 	}
 
 	@Test
 	void deletingAnOrgRemovesAllItsProjectsAndEvents() throws Exception {
-		UUID orgId = accounts.createOrg(owner);
-		UUID first = createProject(orgId, "first");
-		UUID second = createProject(orgId, "second");
-		UUID otherOrgId = accounts.createOrg(owner);
-		UUID untouched = createProject(otherOrgId, "untouched");
+		UUID orgId = accounts().createOrg(owner);
+		UUID first = ProjectFixtures.createProject(owner, orgId, "Web", "first", 90);
+		UUID second = ProjectFixtures.createProject(owner, orgId, "Web", "second", 90);
+		UUID otherOrgId = accounts().createOrg(owner);
+		UUID untouched = ProjectFixtures.createProject(owner, otherOrgId, "Web", "untouched", 90);
 		insertEvents(first);
 		insertEvents(second);
 		insertEvents(untouched);
 		setIcon(first);
 		setIcon(untouched);
 
-		Account admin = accounts.signUp();
-		accounts.addOrgMember(orgId, admin, "ADMIN");
+		Account admin = accounts().signUp();
+		accounts().addOrgMember(orgId, admin, "ADMIN");
 		assertThat(admin.client().delete("/api/v1/orgs/" + orgId).status()).isEqualTo(403);
-		assertThat(accounts.signUp().client().delete("/api/v1/orgs/" + orgId).status()).isEqualTo(404);
+		assertThat(accounts().signUp().client().delete("/api/v1/orgs/" + orgId).status()).isEqualTo(404);
 
 		assertThat(owner.client().delete("/api/v1/orgs/" + orgId).status()).isEqualTo(202);
 		assertThat(owner.client().get("/api/v1/orgs/" + orgId).status()).isEqualTo(404);
 		assertThat(owner.client().get("/api/v1/orgs/" + orgId + "/projects").status()).isEqualTo(404);
 		assertThat(owner.client().get("/api/v1/projects/" + first).status()).isEqualTo(404);
 
-		await().atMost(DEADLINE).untilAsserted(() -> {
+		Await.untilAsserted(() -> {
 			assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM orgs WHERE id = ?", Integer.class, orgId))
 				.isZero();
 			assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM projects WHERE org_id = ?", Integer.class,
@@ -192,9 +161,9 @@ class DeletionAndRetentionTests extends IntegrationTestBase {
 
 	@Test
 	void changingRetentionRewritesStoredRetention() throws Exception {
-		UUID orgId = accounts.createOrg(owner);
-		UUID changed = createProject(orgId, "changed");
-		UUID other = createProject(orgId, "other");
+		UUID orgId = accounts().createOrg(owner);
+		UUID changed = ProjectFixtures.createProject(owner, orgId, "Web", "changed", 90);
+		UUID other = ProjectFixtures.createProject(owner, orgId, "Web", "other", 90);
 		insertEvents(changed);
 		insertEvents(other);
 		assertThat(storedRetention("events_hourly", changed)).isEqualTo(90);
@@ -202,7 +171,7 @@ class DeletionAndRetentionTests extends IntegrationTestBase {
 		Reply patched = owner.client().patch("/api/v1/projects/" + changed, "{\"retentionDays\":30}");
 		assertThat(patched.status()).isEqualTo(200);
 
-		await().atMost(DEADLINE).untilAsserted(() -> {
+		Await.untilAsserted(() -> {
 			assertThat(storedRetention("events", changed)).isEqualTo(30);
 			assertThat(storedRetention("events_hourly", changed)).isEqualTo(30);
 		});

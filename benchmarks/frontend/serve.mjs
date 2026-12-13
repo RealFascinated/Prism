@@ -53,9 +53,8 @@ const server = createSecureServer(
 			const type = upstreamResponse.headers["content-type"] ?? ""
 			const alreadyEncoded = !!upstreamResponse.headers["content-encoding"]
 			let body = upstreamResponse
-			if (alreadyEncoded) {
-				// pass through exactly as the origin sent it
-			} else if (compress && compressible.test(type) && /\b(br|gzip)\b/.test(accepted)) {
+			// A response the origin already encoded passes through exactly as sent: no re-compression, headers untouched.
+			if (!alreadyEncoded && compress && compressible.test(type) && /\b(br|gzip)\b/.test(accepted)) {
 				delete responseHeaders["content-length"]
 				const brotli = /\bbr\b/.test(accepted)
 				responseHeaders["content-encoding"] = brotli ? "br" : "gzip"
@@ -65,7 +64,7 @@ const server = createSecureServer(
 						? zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4, [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT }, flush: zlib.constants.BROTLI_OPERATION_FLUSH })
 						: zlib.createGzip({ level: 6 })
 				)
-			} else {
+			} else if (!alreadyEncoded) {
 				delete responseHeaders["content-length"]
 			}
 			response.writeHead(upstreamResponse.statusCode ?? 502, responseHeaders)

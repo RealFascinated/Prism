@@ -93,8 +93,7 @@ public class EventValidator {
 		} catch (ArithmeticException | java.time.DateTimeException exception) {
 			throw new EventRejection(RejectionCode.TIMESTAMP_OUT_OF_WINDOW, "timestamp is outside the accepted window");
 		}
-		if (corrected.isBefore(receivedAt.minus(properties.maxTimestampAge()))
-			|| corrected.isAfter(receivedAt.plus(properties.maxTimestampFutureOffset()))) {
+		if (TimestampWindows.isOutside(corrected, receivedAt, properties)) {
 			throw new EventRejection(RejectionCode.TIMESTAMP_OUT_OF_WINDOW,
 				"timestamp is more than " + properties.maxTimestampAge().toDays() + " days in the past or more than "
 					+ properties.maxTimestampFutureOffset().toHours() + " hour in the future");

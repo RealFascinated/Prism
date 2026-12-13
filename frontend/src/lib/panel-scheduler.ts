@@ -1,4 +1,4 @@
-export type SchedulerTask = {
+type SchedulerTask = {
 	/** Read when a slot frees up, so priorities follow scrolling; the lowest value runs first. */
 	priority: () => number
 	signal?: AbortSignal
@@ -10,7 +10,7 @@ type Queued = {
 	cancel: (reason: unknown) => void
 }
 
-export type Scheduler = {
+type Scheduler = {
 	run: <T>(
 		task: SchedulerTask,
 		work: (signal: AbortSignal | undefined) => Promise<T>
@@ -80,7 +80,7 @@ export function createScheduler(concurrency: number): Scheduler {
 }
 
 /** Panel queries running at once; the browser allows about six connections per host over HTTP/1.1 anyway. */
-export const panelQueryConcurrency = 6
+const panelQueryConcurrency = 6
 
 export const panelScheduler = createScheduler(panelQueryConcurrency)
 
@@ -99,11 +99,8 @@ export function panelPriority(
  * A refresh interval nudged by a fixed amount per panel, so panels sharing one interval do not all
  * refetch on the same tick.
  */
-export function staggeredInterval(
-	intervalMs: number,
-	panelId: string,
-	spreadMs = Math.min(1000, intervalMs / 10)
-): number {
+export function staggeredInterval(intervalMs: number, panelId: string): number {
+	const spreadMs = Math.min(1000, intervalMs / 10)
 	let hash = 0
 	for (let index = 0; index < panelId.length; index++) {
 		hash = (hash * 31 + panelId.charCodeAt(index)) >>> 0

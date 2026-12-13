@@ -17,8 +17,6 @@ public interface OrgMemberRepository extends JpaRepository<OrgMemberRow, OrgMemb
 	/**
 	 * Reads a user's role in an org that still exists.
 	 *
-	 * @param orgId the org
-	 * @param userId the user
 	 * @return the role, empty when the org is missing or the user is not a member
 	 */
 	@Query("SELECT m.role FROM OrgMemberRow m JOIN OrgRow o ON o.id = m.id.orgId WHERE m.id.orgId = :orgId AND m.id.userId = :userId")
@@ -51,7 +49,6 @@ public interface OrgMemberRepository extends JpaRepository<OrgMemberRow, OrgMemb
 	 * Whether an address belongs to a member of the org. The email is cast to {@code citext} explicitly, because pgjdbc
 	 * sends the parameter as {@code varchar}, which would make the comparison case-sensitive.
 	 *
-	 * @param orgId the org
 	 * @param email the address, in any letter case
 	 */
 	@Query(nativeQuery = true, value = """

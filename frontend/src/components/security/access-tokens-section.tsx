@@ -11,10 +11,12 @@ import type { components } from "@/api/schema"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { CopyButton } from "@/components/copy-button"
 import { EmptyState } from "@/components/empty-state"
+import { FormMessage } from "@/components/form-message"
 import { Hint } from "@/components/hint"
 import { useLocale } from "@/components/locale-provider"
+import { SecretRevealDialog } from "@/components/secret-reveal-dialog"
 import { SettingsList, SettingsSection } from "@/components/settings-section"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { SettingsRow } from "@/components/settings-row"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -137,7 +139,7 @@ function AccessTokenRow({
 	const locale = useLocale()
 	const projectCount = token.projectIds?.length ?? 0
 	return (
-		<li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+		<SettingsRow>
 			<div className="flex min-w-0 flex-1 flex-col gap-1">
 				<div className="flex flex-wrap items-center gap-2">
 					<span className="font-medium">{token.name}</span>
@@ -174,7 +176,7 @@ function AccessTokenRow({
 			<Button variant="outline" size="sm" onClick={onRevoke}>
 				Revoke
 			</Button>
-		</li>
+		</SettingsRow>
 	)
 }
 
@@ -188,45 +190,20 @@ function CreatedTokenDialog({
 	const { origin } = rootRoute.useLoaderData()
 	const command = mcpAddCommand(origin, token ?? "")
 	return (
-		<Dialog
-			open={token !== undefined}
-			onOpenChange={(open) => {
-				if (!open) {
-					onClose()
-				}
-			}}
+		<SecretRevealDialog
+			title="Your new token"
+			secret={token}
+			copyLabel="Copy token"
+			onClose={onClose}
 		>
-			<DialogContent>
-				<DialogHeader>
-					<DialogTitle>Your new token</DialogTitle>
-					<DialogDescription>
-						Copy it now. You cannot see it again.
-					</DialogDescription>
-				</DialogHeader>
-				<div className="flex flex-col gap-3">
-					<div className="rounded-md border bg-muted/50 p-3 font-mono text-xs break-all select-all">
-						{token}
-					</div>
-					<CopyButton text={token ?? ""} label="Copy token" />
+			<div className="flex flex-col gap-2">
+				<p className="text-sm font-medium">Connect Claude Code</p>
+				<div className="rounded-md border bg-muted/50 p-3 font-mono text-xs break-all select-all">
+					{command}
 				</div>
-				<div className="flex flex-col gap-2">
-					<p className="text-sm font-medium">Connect Claude Code</p>
-					<div className="rounded-md border bg-muted/50 p-3 font-mono text-xs break-all select-all">
-						{command}
-					</div>
-					<CopyButton text={command} label="Copy command" />
-				</div>
-				<Alert>
-					<AlertTitle>Store it somewhere safe</AlertTitle>
-					<AlertDescription>
-						If you lose it, revoke it and create a new one.
-					</AlertDescription>
-				</Alert>
-				<DialogFooter>
-					<Button onClick={onClose}>I have copied it</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+				<CopyButton text={command} label="Copy command" />
+			</div>
+		</SecretRevealDialog>
 	)
 }
 
@@ -398,9 +375,7 @@ function CreateTokenDialog({
 							</Select>
 						</Field>
 						{create.error && (
-							<p role="alert" className="text-sm text-destructive">
-								{errorMessage(create.error)}
-							</p>
+							<FormMessage message={errorMessage(create.error)} />
 						)}
 					</FieldGroup>
 					<DialogFooter className="mt-4">

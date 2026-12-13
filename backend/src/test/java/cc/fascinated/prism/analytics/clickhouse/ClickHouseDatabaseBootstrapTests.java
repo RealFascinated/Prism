@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.support.TestImages;
+import cc.fascinated.prism.support.TestProperties;
 import com.clickhouse.client.api.Client;
 import java.time.Duration;
 import org.junit.jupiter.api.AfterAll;
@@ -33,8 +34,8 @@ class ClickHouseDatabaseBootstrapTests {
 	}
 
 	private static ClickHouseProperties properties(String database) {
-		return new ClickHouseProperties(CLICKHOUSE.getHttpUrl(), CLICKHOUSE.getUsername(), CLICKHOUSE.getPassword(),
-			database, 4, 4, Duration.ofSeconds(5), Duration.ofSeconds(30), Duration.ofSeconds(1), Duration.ofSeconds(1), "");
+		return TestProperties.clickHouse(CLICKHOUSE.getHttpUrl(), CLICKHOUSE.getUsername(), CLICKHOUSE.getPassword(),
+			database, 4, 4, Duration.ofSeconds(1), "");
 	}
 
 	private static long databaseCount(String database) {

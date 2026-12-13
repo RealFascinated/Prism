@@ -68,7 +68,7 @@ public class ObjectStorage {
 		try {
 			ResponseBytes<GetObjectResponse> response = client
 				.getObjectAsBytes(GetObjectRequest.builder().bucket(bucket).key(key).build());
-			return Optional.of(new StoredObject(response.asByteArray(), response.response().contentType()));
+			return Optional.of(new StoredObject(response.asByteArray()));
 		} catch (NoSuchKeyException exception) {
 			return Optional.empty();
 		}

@@ -1,12 +1,11 @@
 package cc.fascinated.prism.analytics.ingest.clickhouse;
 
 import cc.fascinated.prism.analytics.clickhouse.ClickHouseInserter;
+import cc.fascinated.prism.analytics.clickhouse.ClickHouseTimestamps;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
 import java.io.ByteArrayOutputStream;
 import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -20,9 +19,6 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Component
 public class EventWriter {
-
-	private static final DateTimeFormatter DATE_TIME_FORMAT =
-		DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS").withZone(ZoneOffset.UTC);
 
 	private final ClickHouseInserter inserter;
 	private final JsonMapper jsonMapper;
@@ -56,14 +52,14 @@ public class EventWriter {
 	 */
 	private byte[] serialize(UUID projectId, int retentionDays, Instant receivedAt, List<ValidatedEvent> events) {
 		String project = projectId.toString();
-		String received = DATE_TIME_FORMAT.format(receivedAt);
+		String received = ClickHouseTimestamps.FORMATTER.format(receivedAt);
 		ByteArrayOutputStream body = new ByteArrayOutputStream(events.size() * 256);
 		try (JsonGenerator generator = jsonMapper.createGenerator(body)) {
 			for (ValidatedEvent event : events) {
 				generator.writeStartObject();
 				generator.writeStringProperty("project_id", project);
 				generator.writeStringProperty("event_name", event.eventName());
-				generator.writeStringProperty("timestamp", DATE_TIME_FORMAT.format(event.timestamp()));
+				generator.writeStringProperty("timestamp", ClickHouseTimestamps.FORMATTER.format(event.timestamp()));
 				generator.writeStringProperty("received_at", received);
 				if (event.value() == null) {
 					generator.writeNullProperty("value");

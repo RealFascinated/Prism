@@ -3,7 +3,7 @@ import { ArchiveIcon } from "lucide-react"
 import { z } from "zod"
 import { PageHeader } from "@/components/page-header"
 import { ProjectIcon } from "@/components/project-icon"
-import { ProjectGate } from "@/components/project-gate"
+import { ProjectNotFound } from "@/components/project-not-found"
 import { ApiKeysSection } from "@/components/project-settings/api-keys"
 import { DangerZone } from "@/components/project-settings/danger-zone"
 import { GeneralSection } from "@/components/project-settings/general"
@@ -11,7 +11,9 @@ import { GettingStarted } from "@/components/getting-started"
 import { MembersSection } from "@/components/project-settings/members"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { apiKeysQuery, projectMembersQuery } from "@/lib/queries/settings"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { SectionTabs } from "@/components/section-tabs"
+import { projectIsAdmin } from "@/lib/entities"
+import { useProject } from "@/lib/use-project"
 
 const sections = [
 	{ value: "general", label: "General" },
@@ -23,7 +25,7 @@ const sections = [
 
 const searchSchema = z.object({
 	section: z
-		.enum(["general", "api-keys", "send-events", "members", "danger"])
+		.enum(sections.map((section) => section.value))
 		.default("general")
 		.catch("general"),
 })
@@ -50,93 +52,78 @@ function ProjectSettingsPage() {
 	const { orgSlug, projectSlug } = Route.useParams()
 	const { section } = Route.useSearch()
 	const navigate = useNavigate({ from: Route.fullPath })
+	const { org, project } = useProject(orgSlug, projectSlug)
+
+	if (!org || !project) {
+		return <ProjectNotFound />
+	}
+	const isAdmin = projectIsAdmin(project)
+	const archived = !!project.archivedAt
+	const canEdit = isAdmin && !archived
 
 	return (
-		<ProjectGate orgSlug={orgSlug} projectSlug={projectSlug}>
-			{({ org, project }) => {
-				const isAdmin = project.role === "ADMIN"
-				const archived = !!project.archivedAt
-				const canEdit = isAdmin && !archived
-
-				return (
-					<div className="flex flex-col gap-5">
-						<div className="flex items-center gap-3">
-							<ProjectIcon project={project} size="md" />
-							<PageHeader title="Settings" description={project.name} />
-						</div>
-						{archived && (
-							<Alert>
-								<ArchiveIcon />
-								<AlertTitle>This project is archived</AlertTitle>
-								<AlertDescription>
-									It does not accept events and cannot be changed.
-									{isAdmin
-										? " Unarchive it in the danger zone to make changes."
-										: " Ask a project admin to unarchive it."}
-								</AlertDescription>
-							</Alert>
-						)}
-						{!isAdmin && (
-							<p className="text-muted-foreground">
-								Only project admins can change these settings.
-							</p>
-						)}
-						<Tabs
-							value={section}
-							onValueChange={(next) =>
-								void navigate({
-									search: {
-										section: next as (typeof sections)[number]["value"],
-									},
-								})
-							}
-						>
-							<TabsList variant="line">
-								{sections.map((item) => (
-									<TabsTrigger key={item.value} value={item.value}>
-										{item.label}
-									</TabsTrigger>
-								))}
-							</TabsList>
-						</Tabs>
-						<div className="max-w-3xl">
-							{section === "general" && (
-								<GeneralSection
-									orgSlug={orgSlug}
-									project={project}
-									projectId={project.id}
-									name={project.name}
-									slug={project.slug}
-									retentionDays={project.retentionDays}
-									canEdit={canEdit}
-								/>
-							)}
-							{section === "api-keys" && (
-								<ApiKeysSection projectId={project.id} canEdit={canEdit} />
-							)}
-							{section === "send-events" && (
-								<GettingStarted orgSlug={orgSlug} projectSlug={projectSlug} />
-							)}
-							{section === "members" && (
-								<MembersSection
-									orgId={org.id}
-									projectId={project.id}
-									canEdit={canEdit}
-								/>
-							)}
-							{section === "danger" && (
-								<DangerZone
-									orgSlug={orgSlug}
-									projectId={project.id}
-									projectName={project.name}
-									archived={archived}
-									canEdit={isAdmin}
-								/>
-							)}
-						</div>
-					</div>
-				)
-			}}
-		</ProjectGate>
+		<div className="flex flex-col gap-5">
+			<div className="flex items-center gap-3">
+				<ProjectIcon project={project} size="md" />
+				<PageHeader title="Settings" description={project.name} />
+			</div>
+			{archived && (
+				<Alert>
+					<ArchiveIcon />
+					<AlertTitle>This project is archived</AlertTitle>
+					<AlertDescription>
+						It does not accept events and cannot be changed.
+						{isAdmin
+							? " Unarchive it in the danger zone to make changes."
+							: " Ask a project admin to unarchive it."}
+					</AlertDescription>
+				</Alert>
+			)}
+			{!isAdmin && (
+				<p className="text-muted-foreground">
+					Only project admins can change these settings.
+				</p>
+			)}
+			<SectionTabs
+				sections={sections}
+				value={section}
+				onValueChange={(next) => void navigate({ search: { section: next } })}
+			/>
+			<div className="max-w-3xl">
+				{section === "general" && (
+					<GeneralSection
+						orgSlug={orgSlug}
+						project={project}
+						projectId={project.id}
+						name={project.name}
+						slug={project.slug}
+						retentionDays={project.retentionDays}
+						canEdit={canEdit}
+					/>
+				)}
+				{section === "api-keys" && (
+					<ApiKeysSection projectId={project.id} canEdit={canEdit} />
+				)}
+				{section === "send-events" && (
+					<GettingStarted orgSlug={orgSlug} projectSlug={projectSlug} />
+				)}
+				{section === "members" && (
+					<MembersSection
+						orgId={org.id}
+						projectId={project.id}
+						canEdit={canEdit}
+					/>
+				)}
+				{section === "danger" && (
+					<DangerZone
+						orgSlug={orgSlug}
+						projectId={project.id}
+						projectName={project.name}
+						archived={archived}
+						canEdit={isAdmin}
+					/>
+				)}
+			</div>
+		</div>
 	)
 }

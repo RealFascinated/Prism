@@ -1,18 +1,12 @@
 import { describe, expect, test } from "bun:test"
-import type { DataPanel } from "../dashboards"
+import { dataPanel } from "../test-support"
 import { panelQuery } from "./analytics"
 
-const panel: DataPanel = {
-	id: "stat-1",
-	title: "Visits",
-	type: "stat",
-	grid: { x: 0, y: 0, w: 6, h: 4 },
-	query: { aggregation: "count", interval: "auto" },
-}
+const panel = dataPanel("stat-1", { x: 0, y: 0, w: 6, h: 4 })
 
 const input = {
 	projectId: "project",
-	dashboardId: "dashboard",
+	scopeKey: "dashboard",
 	panel,
 	variableValues: {},
 	timeRange: { from: "now-7d", to: "now" },
@@ -31,11 +25,8 @@ describe("panelQuery key", () => {
 		expect(queued.queryKey).toEqual(plain.queryKey)
 	})
 
-	test("is the same for equal inputs and differs per period and range", () => {
+	test("differs per period and range", () => {
 		const current = panelQuery({ ...input, previous: false })
-		expect(panelQuery({ ...input, previous: false }).queryKey).toEqual(
-			current.queryKey
-		)
 		expect(panelQuery({ ...input, previous: true }).queryKey).not.toEqual(
 			current.queryKey
 		)

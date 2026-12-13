@@ -44,7 +44,7 @@ public class DashboardController {
 	@ApiResponse(responseCode = "200")
 	@GetMapping("/dashboard-schema")
 	public Object schema() {
-		return validator.schema();
+		return validator.schemaDocument();
 	}
 
 	@Operation(summary = "Create a dashboard")

@@ -3,7 +3,7 @@ import type { DataPanel } from "./dashboards"
 
 type QueryResponse = components["schemas"]["QueryResponse"]
 
-export type TableColumn = { key: string; type: "group" | "metric" }
+type TableColumn = { key: string; type: "group" | "metric" }
 
 export type TableData = {
 	columns: TableColumn[]
@@ -20,7 +20,7 @@ export const singleValueKey = "value"
  * Collapses one series to a single number. Counts and sums add up; min, max
  * and latest keep their meaning; other aggregations average the buckets.
  */
-export function reduceValues(
+function reduceValues(
 	aggregation: string | undefined,
 	values: (number | null)[]
 ): number | null {

@@ -5396,7 +5396,7 @@
           },
           "property" : {
             "type" : "string",
-            "description" : "Property to aggregate instead of the event value. For sum, avg, min, max, latest, unique and percentiles. Not allowed with `inner`."
+            "description" : "Property to aggregate instead of the event value. For sum, avg, min, max, latest, earliest, unique and percentiles. Not allowed with `inner`."
           },
           "group_by" : {
             "type" : "array",
@@ -5428,7 +5428,7 @@
           },
           "inner" : {
             "$ref" : "#/components/schemas/QueryInner",
-            "description" : "Aggregates per inner group first; `aggregation` then combines those results. Allowed aggregations with inner: count, sum, avg, min, max, p50, p95, p99."
+            "description" : "Aggregates per inner group first; `aggregation` then combines those results. Allowed aggregations with inner: count, sum, avg, min, max, p50, p90, p95, p99."
           },
           "metrics" : {
             "type" : "array",

@@ -1,9 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Link, createFileRoute, useRouter } from "@tanstack/react-router"
+import { createFileRoute, useRouter } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
-import { z } from "zod"
+import type { z } from "zod"
 import { AuthCard } from "@/components/auth-card"
+import { AuthLink } from "@/components/auth-link"
+import { FormMessage } from "@/components/form-message"
 import { Button } from "@/components/ui/button"
 import {
 	Field,
@@ -13,26 +15,16 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { api } from "@/lib/api"
-import { ApiError, errorMessage, toApiError } from "@/lib/api-error"
+import { resetPasswordSchema } from "@/lib/auth-schemas"
+import { errorMessage, invalidLinkMessage, toApiError } from "@/lib/api-error"
+import { pageTitle } from "@/lib/page-title"
 import { tokenSearchSchema } from "@/lib/session"
 
-const resetSchema = z
-	.object({
-		newPassword: z
-			.string()
-			.min(10, "Password must be at least 10 characters.")
-			.max(128, "Password must be 128 characters or fewer."),
-		confirmPassword: z.string(),
-	})
-	.refine((values) => values.newPassword === values.confirmPassword, {
-		path: ["confirmPassword"],
-		message: "Passwords do not match.",
-	})
-type ResetValues = z.infer<typeof resetSchema>
+type ResetValues = z.infer<typeof resetPasswordSchema>
 
 export const Route = createFileRoute("/reset-password")({
 	validateSearch: tokenSearchSchema,
-	head: () => ({ meta: [{ title: "Reset password · Prism" }] }),
+	head: () => ({ meta: [{ title: pageTitle("Reset password") }] }),
 	component: ResetPasswordPage,
 })
 
@@ -43,15 +35,8 @@ function ResetPasswordPage() {
 		return (
 			<AuthCard title="Reset password" description="This link can't be used.">
 				<div className="flex flex-col gap-4 text-sm">
-					<p role="alert" className="text-destructive">
-						{errorMessage(new ApiError(400, "invalid_token", ""))}
-					</p>
-					<Link
-						to="/forgot-password"
-						className="underline underline-offset-4 max-md:-my-2.5 max-md:inline-block max-md:py-2.5"
-					>
-						Request a new link
-					</Link>
+					<FormMessage message={invalidLinkMessage} />
+					<AuthLink to="/forgot-password">Request a new link</AuthLink>
 				</div>
 			</AuthCard>
 		)
@@ -64,7 +49,7 @@ function ResetPasswordForm({ token }: { token: string }) {
 	const router = useRouter()
 	const queryClient = useQueryClient()
 	const form = useForm<ResetValues>({
-		resolver: zodResolver(resetSchema),
+		resolver: zodResolver(resetPasswordSchema),
 		defaultValues: { newPassword: "", confirmPassword: "" },
 	})
 	const errors = form.formState.errors
@@ -118,9 +103,7 @@ function ResetPasswordForm({ token }: { token: string }) {
 						<FieldError errors={[errors.confirmPassword]} />
 					</Field>
 					{resetPassword.error && (
-						<p role="alert" className="text-sm text-destructive">
-							{errorMessage(resetPassword.error)}
-						</p>
+						<FormMessage message={errorMessage(resetPassword.error)} />
 					)}
 					<Button type="submit" disabled={resetPassword.isPending}>
 						{resetPassword.isPending ? "Saving…" : "Reset password"}

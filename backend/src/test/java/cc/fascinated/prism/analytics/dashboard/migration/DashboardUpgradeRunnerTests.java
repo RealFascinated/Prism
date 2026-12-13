@@ -3,18 +3,14 @@ package cc.fascinated.prism.analytics.dashboard.migration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.dashboard.validation.DashboardDefinitionValidator;
-import cc.fascinated.prism.support.AccountFixtures;
-import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.IntegrationTestBase;
+import cc.fascinated.prism.support.ProjectFixtures;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -27,12 +23,6 @@ class DashboardUpgradeRunnerTests extends IntegrationTestBase {
 		+ "{\"id\":\"p2\",\"title\":\"Joins\",\"type\":\"stat\",\"grid\":{\"x\":12,\"y\":0,\"w\":6,\"h\":4},"
 		+ "\"query\":{\"event_name\":\"join\",\"aggregation\":\"count\"}}]}";
 
-	@LocalServerPort
-	private int port;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
-	@Autowired
-	private PasswordEncoder passwordEncoder;
 	@Autowired
 	private DashboardUpgradeRunner runner;
 	@Autowired
@@ -42,13 +32,7 @@ class DashboardUpgradeRunnerTests extends IntegrationTestBase {
 
 	@Test
 	void upgradesOutdatedRowsOnceAndBumpsTheirVersion() throws Exception {
-		AccountFixtures accounts = new AccountFixtures(port, jdbcTemplate, passwordEncoder);
-		accounts.reset();
-		Account owner = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
-		UUID projectId = UUID.fromString(owner.client()
-			.post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Web\",\"slug\":\"web\"}").body().get("id")
-			.asString());
+		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 30, false);
 		UUID dashboardId = UUID.randomUUID();
 		jdbcTemplate.update("""
 			INSERT INTO dashboards (id, project_id, name, definition, definition_version, version, created_at, updated_at)
@@ -67,7 +51,7 @@ class DashboardUpgradeRunnerTests extends IntegrationTestBase {
 			.isEqualTo("{\"count\":{\"format\":\"percent\"},\"other\":{}}");
 		assertThat(definition.path("panels").get(1).path("display").toString()).isEqualTo("{\"format\":\"number\",\"reduce\":\"sum\"}");
 		assertThat(SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
-			.getSchema(validator.schema()).validate(definition)).isEmpty();
+			.getSchema(validator.schemaDocument()).validate(definition)).isEmpty();
 
 		assertThat(runner.upgradeAll()).isZero();
 		assertThat(jdbcTemplate.queryForObject("SELECT version FROM dashboards WHERE id = ?", Integer.class,
@@ -76,13 +60,7 @@ class DashboardUpgradeRunnerTests extends IntegrationTestBase {
 
 	@Test
 	void skipsADashboardThatCannotBeUpgradedAndStillUpgradesTheRest() throws Exception {
-		AccountFixtures accounts = new AccountFixtures(port, jdbcTemplate, passwordEncoder);
-		accounts.reset();
-		Account owner = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
-		UUID projectId = UUID.fromString(owner.client()
-			.post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Web\",\"slug\":\"web\"}").body().get("id")
-			.asString());
+		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 30, false);
 		UUID brokenId = UUID.randomUUID();
 		UUID goodId = UUID.randomUUID();
 		String insert = """
@@ -101,13 +79,7 @@ class DashboardUpgradeRunnerTests extends IntegrationTestBase {
 
 	@Test
 	void upgradesStoredRevisionsToTheCurrentVersion() throws Exception {
-		AccountFixtures accounts = new AccountFixtures(port, jdbcTemplate, passwordEncoder);
-		accounts.reset();
-		Account owner = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
-		UUID projectId = UUID.fromString(owner.client()
-			.post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Web\",\"slug\":\"web\"}").body().get("id")
-			.asString());
+		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 30, false);
 		UUID dashboardId = UUID.randomUUID();
 		jdbcTemplate.update("""
 			INSERT INTO dashboards (id, project_id, name, definition, definition_version, version, created_at, updated_at)
@@ -125,7 +97,7 @@ class DashboardUpgradeRunnerTests extends IntegrationTestBase {
 		assertThat(row.get("definition_version")).isEqualTo(DashboardMigrator.CURRENT_VERSION);
 		assertThat(definition.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
 		assertThat(SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
-			.getSchema(validator.schema()).validate(definition)).isEmpty();
+			.getSchema(validator.schemaDocument()).validate(definition)).isEmpty();
 		assertThat(runner.upgradeAll()).isZero();
 	}
 }

@@ -1,5 +1,5 @@
-import { Outlet, createFileRoute, notFound } from "@tanstack/react-router"
-import { EmptyState } from "@/components/empty-state"
+import { createFileRoute, notFound } from "@tanstack/react-router"
+import { ProjectNotFound } from "@/components/project-not-found"
 import { findBySlug } from "@/lib/project-lookup"
 import { dashboardsQuery } from "@/lib/queries/dashboards"
 import { projectsQuery } from "@/lib/queries/orgs"
@@ -17,11 +17,5 @@ export const Route = createFileRoute("/_app/$orgSlug/$projectSlug")({
 	},
 	loader: ({ context }) =>
 		context.queryClient.ensureQueryData(dashboardsQuery(context.project.id)),
-	notFoundComponent: () => (
-		<EmptyState
-			title="Project not found"
-			description="It may not exist, or you may not have access."
-		/>
-	),
-	component: Outlet,
+	notFoundComponent: ProjectNotFound,
 })

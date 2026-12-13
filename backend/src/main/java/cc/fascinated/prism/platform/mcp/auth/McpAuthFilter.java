@@ -1,6 +1,7 @@
 package cc.fascinated.prism.platform.mcp.auth;
 
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.common.exception.ProblemWriter;
 import cc.fascinated.prism.identity.token.model.AccessTokenPrincipal;
 import cc.fascinated.prism.identity.token.service.AccessTokenService;
 import jakarta.servlet.FilterChain;
@@ -8,10 +9,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.util.Map;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -44,13 +42,8 @@ public class McpAuthFilter extends OncePerRequestFilter {
 			}
 			principal = accessTokenService.authenticate(token);
 		} catch (ApiException exception) {
-			response.setStatus(HttpStatus.UNAUTHORIZED.value());
 			response.setHeader("WWW-Authenticate", "Bearer");
-			response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-			response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-			response.getWriter().write(jsonMapper.writeValueAsString(Map.of("type", "about:blank", "title",
-				HttpStatus.UNAUTHORIZED.getReasonPhrase(), "status", HttpStatus.UNAUTHORIZED.value(), "detail",
-				exception.getMessage(), "code", exception.getCode())));
+			ProblemWriter.write(response, jsonMapper, HttpStatus.UNAUTHORIZED, exception.getCode(), exception.getMessage());
 			return;
 		}
 		request.setAttribute(PRINCIPAL_ATTRIBUTE, principal);

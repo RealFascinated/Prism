@@ -2,12 +2,9 @@ import { describe, expect, test } from "bun:test"
 import zlib from "node:zlib"
 import {
 	deliverDocument,
-	documentCacheControl,
-	immutableCacheControl,
 	isCompressible,
 	matchesEntityTag,
 	pickEncoding,
-	revalidateCacheControl,
 	staticCacheControl,
 } from "./http-delivery"
 
@@ -35,12 +32,12 @@ describe("pickEncoding", () => {
 describe("staticCacheControl", () => {
 	test("hashed assets are immutable", () => {
 		expect(staticCacheControl("/assets/index-BIX_fI_g.js")).toBe(
-			immutableCacheControl
+			"public, max-age=31536000, immutable"
 		)
 	})
 
 	test("other files are revalidated", () => {
-		expect(staticCacheControl("/favicon.ico")).toBe(revalidateCacheControl)
+		expect(staticCacheControl("/favicon.ico")).toBe("public, no-cache")
 	})
 })
 
@@ -78,7 +75,7 @@ describe("deliverDocument", () => {
 			document()
 		)
 		expect(response.headers.get("content-encoding")).toBe("br")
-		expect(response.headers.get("cache-control")).toBe(documentCacheControl)
+		expect(response.headers.get("cache-control")).toBe("private, no-cache")
 		expect(response.headers.get("vary")).toContain("accept-encoding")
 		const body = Buffer.from(await response.arrayBuffer())
 		expect(zlib.brotliDecompressSync(body).toString()).toBe(html)

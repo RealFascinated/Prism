@@ -79,7 +79,7 @@ public class DashboardRevisionService {
 	@Transactional
 	public void record(UUID dashboardId, String name, String definition, int definitionVersion, UUID userId,
 		Integer restoredFrom, WriteOrigin origin) {
-		int number = revisionRepository.nextNumber(dashboardId);
+		int number = revisionRepository.latestNumber(dashboardId) + 1;
 		revisionRepository.save(new DashboardRevisionRow(dashboardId, number, name, definition, definitionVersion,
 			userId, clock.instant(), restoredFrom, origin == null ? null : origin.name()));
 		revisionRepository.deleteUpTo(dashboardId, number - properties.maxRevisions());
@@ -121,7 +121,6 @@ public class DashboardRevisionService {
 	 * @param projectId the project
 	 * @param dashboardId the dashboard
 	 * @param revisionNumber the revision
-	 * @return the revision
 	 * @throws ApiException 404 {@code dashboard_not_found} or {@code revision_not_found}
 	 */
 	@Transactional(readOnly = true)
@@ -146,7 +145,6 @@ public class DashboardRevisionService {
 	 * @param dashboardId the dashboard
 	 * @param revisionNumber the revision to restore
 	 * @param origin where the restore came from, or {@code null} for the app
-	 * @return the updated dashboard
 	 * @throws ApiException 404 {@code dashboard_not_found} or {@code revision_not_found}, 409 {@code name_taken},
 	 * {@code version_conflict} or {@code project_archived}, 422 {@code revision_not_restorable}
 	 */
@@ -170,7 +168,7 @@ public class DashboardRevisionService {
 			updated = dashboardRepository.updateIfVersion(dashboardId, authorisedProjectId, dashboard.getVersion(),
 				revision.getName(), validated.json(), validated.schemaVersion(), clock.instant());
 		} catch (DataIntegrityViolationException exception) {
-			throw DashboardService.nameTakenOrRethrow(exception);
+			throw DashboardErrors.nameTakenOrRethrow(exception);
 		}
 		if (updated == 0) {
 			throw new ApiException(HttpStatus.CONFLICT, "version_conflict",
@@ -184,9 +182,8 @@ public class DashboardRevisionService {
 			.detail(AuditDetailKey.REVISION, revisionNumber);
 		auditService.record(origin == null ? event : DashboardAudit.withOrigin(event, origin));
 		DashboardRow restored = requireDashboard(dashboardId, authorisedProjectId);
-		return new DashboardResponse(restored.getId(), restored.getName(),
-			jsonMapper.readTree(restored.getDefinition()), restored.getVersion(),
-			dashboardRepository.isStarredBy(dashboardId, userId), restored.getCreatedAt(), restored.getUpdatedAt());
+		return DashboardResponse.of(jsonMapper, restored,
+			dashboardRepository.isStarredBy(dashboardId, userId));
 	}
 
 	/**
@@ -197,12 +194,11 @@ public class DashboardRevisionService {
 	 */
 	@Transactional(readOnly = true)
 	public int latestNumber(UUID dashboardId) {
-		return revisionRepository.nextNumber(dashboardId) - 1;
+		return revisionRepository.latestNumber(dashboardId);
 	}
 
 	private DashboardRow requireDashboard(UUID dashboardId, UUID projectId) {
-		return dashboardRepository.findOfProject(dashboardId, projectId).orElseThrow(() -> new ApiException(
-			HttpStatus.NOT_FOUND, "dashboard_not_found", "Dashboard not found"));
+		return dashboardRepository.findOfProject(dashboardId, projectId).orElseThrow(DashboardErrors::notFound);
 	}
 
 	private DashboardRevisionRow requireRevision(UUID dashboardId, int revisionNumber) {

@@ -25,7 +25,6 @@ import java.util.TreeMap;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
@@ -44,6 +43,8 @@ public class MetricSeriesResolver {
 	private static final String ACTIVE = "last_seen >= now64(3) - toIntervalDay(" + ACTIVE_WINDOW_DAYS + ")";
 	private static final String METRIC_COUNT = "metric_count";
 	private static final String PROJECT_COUNT = "project_count";
+	private static final String INGEST_UNAVAILABLE = "ingest_unavailable";
+	private static final String INGEST_DETAIL = "The data could not be saved. Try again with the same batch_id.";
 
 	private final Client client;
 	private final IngestProperties properties;
@@ -178,13 +179,8 @@ public class MetricSeriesResolver {
 		try {
 			return client.queryAll(sql);
 		} catch (Exception exception) {
-			if (ClickHouseFailures.isPoolExhausted(exception)) {
-				LOGGER.warn("ClickHouse ingest pool exhausted");
-				throw ApiException.serverBusy(exception);
-			}
-			LOGGER.error("ClickHouse series lookup failed", exception);
-			throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ingest_unavailable",
-				"The data could not be saved. Try again with the same batch_id.", exception);
+			throw ClickHouseFailures.toApiException(LOGGER, "ClickHouse ingest pool exhausted",
+				"ClickHouse series lookup failed", INGEST_UNAVAILABLE, INGEST_DETAIL, exception);
 		}
 	}
 

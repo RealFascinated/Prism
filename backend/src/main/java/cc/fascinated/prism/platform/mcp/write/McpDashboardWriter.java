@@ -5,6 +5,7 @@ import cc.fascinated.prism.analytics.dashboard.dto.DashboardResponse;
 import cc.fascinated.prism.analytics.dashboard.dto.DashboardRevisionResponse;
 import cc.fascinated.prism.analytics.dashboard.edit.DashboardEditException;
 import cc.fascinated.prism.analytics.dashboard.edit.DashboardEditor;
+import cc.fascinated.prism.analytics.dashboard.layout.DashboardPanels;
 import cc.fascinated.prism.analytics.dashboard.service.DashboardRevisionService;
 import cc.fascinated.prism.analytics.dashboard.service.DashboardService;
 import cc.fascinated.prism.analytics.dashboard.service.WriteOrigin;
@@ -297,7 +298,8 @@ public class McpDashboardWriter {
 		int selected = 0;
 		for (JsonNode panel : definition.path("panels")) {
 			String id = panel.path("id").asString();
-			if ("row".equals(panel.path("type").asString()) || panelIds != null && !panelIds.contains(id)) {
+			if (DashboardPanels.ROW.equals(panel.path("type").asString()) || panelIds != null
+				&& !panelIds.contains(id)) {
 				continue;
 			}
 			selected++;

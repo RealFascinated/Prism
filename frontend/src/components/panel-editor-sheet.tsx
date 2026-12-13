@@ -45,17 +45,25 @@ import {
 	type DataPanel as PanelDefinition,
 	type StatReduction,
 } from "@/lib/dashboards"
-import { defaultMetricAggregation, parseMetricKind } from "@/lib/metrics"
 import {
 	acceptsProperty,
 	aggregationLabels,
+	requiresProperty,
+	singleValueAggregationLabels,
+	timeSeriesAggregationLabels,
+} from "@/lib/aggregations"
+import {
+	defaultMetricAggregation,
+	metricAggregationLabels,
+	parseMetricKind,
+} from "@/lib/metrics"
+import {
 	formToPanelChanges,
 	intervalLabels,
 	isChart,
 	maxFilters,
 	maxGroupBy,
 	maxRowLimit,
-	metricAggregationLabels,
 	newMetric,
 	type PanelFormValues,
 	panelFormSchema,
@@ -64,11 +72,8 @@ import {
 	switchSource,
 	minIntervalLabels,
 	ratePerLabels,
-	requiresProperty,
 	seriesModeLabels,
 	statReductionLabels,
-	singleValueAggregationLabels,
-	timeSeriesAggregationLabels,
 } from "@/lib/panel-form"
 import { useDebounced, useMetricKind } from "@/lib/registry"
 import { statReduceProblem } from "@/lib/stat"
@@ -702,7 +707,7 @@ function PanelEditorForm({
 					<div className="h-72">
 						<DashboardPanel
 							projectId={projectId}
-							dashboardId={`${dashboardId}-editor`}
+							scopeKey={`${dashboardId}-editor`}
 							panel={previewPanel}
 							timeRange={timeRange}
 							variableValues={variableValues}

@@ -1,6 +1,6 @@
 import type { components } from "@/api/schema"
 
-export const TWO_FACTOR_CODE_LENGTH = 6
+const TWO_FACTOR_CODE_LENGTH = 6
 
 type LoginResponse =
 	| components["schemas"]["UserResponse"]
@@ -30,7 +30,6 @@ export function recoveryCodesText(codes: string[]): string {
 	return codes.join("\n")
 }
 
-/** The contents of the downloaded recovery codes file. */
 export function recoveryCodesFileText(codes: string[]): string {
 	return [
 		"Prism recovery codes",

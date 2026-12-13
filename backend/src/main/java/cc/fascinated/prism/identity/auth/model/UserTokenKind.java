@@ -3,8 +3,7 @@ package cc.fascinated.prism.identity.auth.model;
 import java.time.Duration;
 
 /**
- * The single-use tokens (emailed links and the login second-step challenge), with how long each stays valid. Names match the {@code kind} check constraint of
- * {@code user_tokens}.
+ * The single-use tokens the application issues and their lifetimes. Names are stored in {@code user_tokens.kind}.
  */
 public enum UserTokenKind {
 

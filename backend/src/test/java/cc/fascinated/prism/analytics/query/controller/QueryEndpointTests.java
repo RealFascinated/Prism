@@ -1,14 +1,16 @@
 package cc.fascinated.prism.analytics.query.controller;
 
+import static cc.fascinated.prism.support.Problems.assertProblem;
+import static cc.fascinated.prism.support.TestJson.values;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.EventFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
+import cc.fascinated.prism.support.ProjectFixtures;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -18,10 +20,6 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -36,25 +34,17 @@ class QueryEndpointTests extends IntegrationTestBase {
 
 	private static final Instant H0 = Instant.now().truncatedTo(ChronoUnit.HOURS).minus(5, ChronoUnit.HOURS);
 
-	@LocalServerPort
-	private int port;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
-	@Autowired
-	private PasswordEncoder passwordEncoder;
 
-	private AccountFixtures accounts;
 	private Account owner;
 	private UUID orgId;
 	private UUID projectId;
 
 	@BeforeEach
 	void seed() throws Exception {
-		accounts = new AccountFixtures(port, jdbcTemplate, passwordEncoder);
-		accounts.reset();
-		owner = accounts.signUp();
-		orgId = accounts.createOrg(owner);
-		projectId = createProject("web");
+		accounts().reset();
+		owner = accounts().signUp();
+		orgId = accounts().createOrg(owner);
+		projectId = ProjectFixtures.createProject(owner, orgId, "web");
 		ingest(projectId,
 			event("purchase", H0.plusSeconds(300), 10.0, "a1", "\"region\":\"eu\",\"plan\":\"pro\",\"items\":2"),
 			event("purchase", H0.plusSeconds(2100), 20.0, "a2", "\"region\":\"us\",\"plan\":\"free\",\"items\":4"),
@@ -62,13 +52,6 @@ class QueryEndpointTests extends IntegrationTestBase {
 			event("purchase", H0.plusSeconds(4200), 30.0, "a1", "\"region\":\"eu\",\"plan\":\"pro\",\"items\":6"),
 			event("purchase", H0.plusSeconds(4800), null, "a3", "\"region\":\"eu\""),
 			event("purchase", H0.plusSeconds(7500), 40.0, null, "\"region\":\"Eu-West\""));
-	}
-
-	private UUID createProject(String slug) throws Exception {
-		Reply reply = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
-			"{\"name\":\"Web\",\"slug\":\"" + slug + "\"}");
-		assertThat(reply.status()).isEqualTo(201);
-		return UUID.fromString(reply.body().get("id").asString());
 	}
 
 	private static String event(String name, Instant timestamp, Double value, String actor, String properties) {
@@ -92,14 +75,6 @@ class QueryEndpointTests extends IntegrationTestBase {
 		return reply.body();
 	}
 
-	private static List<Double> values(JsonNode series) {
-		List<Double> values = new ArrayList<>();
-		for (JsonNode value : series.get("values")) {
-			values.add(value.isNull() ? null : value.asDouble());
-		}
-		return values;
-	}
-
 	private static List<Double> onlySeries(JsonNode response) {
 		assertThat(response.get("series").size()).isEqualTo(1);
 		return values(response.get("series").get(0));
@@ -112,11 +87,6 @@ class QueryEndpointTests extends IntegrationTestBase {
 			}
 		}
 		throw new AssertionError("no series for " + property + "=" + value + " in " + response);
-	}
-
-	private static void assertProblem(Reply reply, int status, String code) {
-		assertThat(reply.status()).isEqualTo(status);
-		assertThat(reply.body().get("code").asString()).isEqualTo(code);
 	}
 
 	/** A filter every purchase passes, so it forces the raw table without changing the answer. */
@@ -447,7 +417,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void queriesNeverSeeAnotherProjectsEvents() throws Exception {
-		UUID other = createProject("other");
+		UUID other = ProjectFixtures.createProject(owner, orgId, "other");
 		ingest(other, event("purchase", H0.plusSeconds(60), 1000.0, "z", "\"region\":\"eu\""));
 		assertThat(onlySeries(run(query("count", "1h", "")))).containsExactly(2.0, 2.0, 1.0);
 		Reply otherReply = owner.client().post("/api/v1/projects/" + other + "/query", query("sum", "1h", ""));
@@ -478,10 +448,10 @@ class QueryEndpointTests extends IntegrationTestBase {
 		assertProblem(owner.client().post("/api/v1/projects/" + UUID.randomUUID() + "/query", body), 404, "project_not_found");
 		assertProblem(owner.client().post(path, body, false), 403, "csrf_invalid");
 
-		Account outsider = accounts.signUp();
+		Account outsider = accounts().signUp();
 		assertProblem(outsider.client().post(path, body), 404, "project_not_found");
-		Account orgMember = accounts.signUp();
-		accounts.addOrgMember(orgId, orgMember, "MEMBER");
+		Account orgMember = accounts().signUp();
+		accounts().addOrgMember(orgId, orgMember, "MEMBER");
 		assertProblem(orgMember.client().post(path, body), 404, "project_not_found");
 
 		jdbcTemplate.update("INSERT INTO project_members (project_id, org_id, user_id, role) VALUES (?, ?, ?, 'VIEWER')",
@@ -549,7 +519,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 	 * pattern queries. Hour 0 to 2 from {@code H0}.
 	 */
 	private void seedNetwork() throws Exception {
-		networkProject = createProject("network");
+		networkProject = ProjectFixtures.createProject(owner, orgId, "network");
 		ingest(networkProject,
 			event("heartbeat", H0.plusSeconds(60), null, null, "\"server\":\"s1\",\"players\":10"),
 			event("heartbeat", H0.plusSeconds(600), null, null, "\"server\":\"s1\",\"players\":12"),
@@ -606,7 +576,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void totalOfPerWorldSnapshotsIsTheLatestSampleOfEachWorldNotTheSumOfSamples() throws Exception {
-		networkProject = createProject("storage");
+		networkProject = ProjectFixtures.createProject(owner, orgId, "storage");
 		List<String> events = new ArrayList<>();
 		for (int hour = 0; hour < 2; hour++) {
 			for (int sample = 0; sample < 12; sample++) {

@@ -1,7 +1,7 @@
 import { createClient } from "@clickhouse/client";
 import { SQL } from "bun";
 import { readFileSync, statSync, openSync, readSync, closeSync, existsSync } from "node:fs";
-import { BACKEND_PID_FILE, CLICKHOUSE, GC_LOG_FILE, POSTGRES_URL, SAMPLE_INTERVAL_MS } from "./config.ts";
+import { BACKEND_PID_FILE, CLICKHOUSE, GC_LOG_FILE, POSTGRES_DATABASE, POSTGRES_URL, SAMPLE_INTERVAL_MS } from "./config.ts";
 import { spread, type Spread } from "./aggregate.ts";
 
 /** Linux reports process CPU time in clock ticks; USER_HZ is 100 on every mainstream kernel build. */
@@ -169,7 +169,7 @@ export class ServerSampler {
 			const rows = await this.postgres`
 				SELECT count(*)::int AS total, (count(*) FILTER (WHERE state = 'active'))::int AS active
 				FROM pg_stat_activity
-				WHERE datname = ${CLICKHOUSE.database} AND backend_type = 'client backend'`;
+				WHERE datname = ${POSTGRES_DATABASE} AND backend_type = 'client backend'`;
 			sample.postgresConnections = rows[0].total;
 			sample.postgresActive = rows[0].active;
 		} catch (failure) {

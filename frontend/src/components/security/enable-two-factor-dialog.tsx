@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query"
 import { QRCodeSVG } from "qrcode.react"
 import { useState } from "react"
 import { CopyButton } from "@/components/copy-button"
+import { FormMessage } from "@/components/form-message"
 import { Button } from "@/components/ui/button"
 import {
 	Dialog,
@@ -105,9 +106,7 @@ export function EnableTwoFactorDialog({
 							/>
 						</Field>
 						{enable.error && (
-							<p role="alert" className="text-sm text-destructive">
-								{errorMessage(enable.error)}
-							</p>
+							<FormMessage message={errorMessage(enable.error)} />
 						)}
 						<DialogFooter>
 							<Button type="button" variant="outline" onClick={onCancel}>

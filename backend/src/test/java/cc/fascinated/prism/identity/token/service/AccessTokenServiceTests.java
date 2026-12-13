@@ -7,9 +7,9 @@ import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.identity.token.dto.CreatedAccessTokenResponse;
 import cc.fascinated.prism.identity.token.model.AccessTokenPrincipal;
 import cc.fascinated.prism.identity.token.model.AccessTokenScope;
-import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.IntegrationTestBase;
+import cc.fascinated.prism.support.ProjectFixtures;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -17,35 +17,23 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 class AccessTokenServiceTests extends IntegrationTestBase {
 
-	@LocalServerPort
-	private int port;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
-	@Autowired
-	private PasswordEncoder passwordEncoder;
 	@Autowired
 	private AccessTokenService accessTokenService;
 
-	private AccountFixtures accounts;
 	private Account owner;
 	private Account stranger;
 	private UUID projectId;
 
 	@BeforeEach
 	void seed() throws Exception {
-		accounts = new AccountFixtures(port, jdbcTemplate, passwordEncoder);
-		accounts.reset();
-		owner = accounts.signUp();
-		stranger = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
-		projectId = UUID.fromString(owner.client()
-			.post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Web\",\"slug\":\"web\"}").body().get("id").asString());
+		accounts().reset();
+		owner = accounts().signUp();
+		stranger = accounts().signUp();
+		UUID orgId = accounts().createOrg(owner);
+		projectId = ProjectFixtures.createProject(owner, orgId, "web");
 	}
 
 	private CreatedAccessTokenResponse create(String name) {

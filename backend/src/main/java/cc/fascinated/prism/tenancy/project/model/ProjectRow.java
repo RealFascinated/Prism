@@ -50,6 +50,10 @@ public class ProjectRow {
 	@Column(name = "icon_updated_at")
 	private Instant iconUpdatedAt;
 
+	/** Set when deletion was requested; the row is hidden from all entity queries from then on. */
+	@Column(name = "deletion_requested_at")
+	private Instant deletionRequestedAt;
+
 	public ProjectRow(UUID orgId, String slug, String name, int retentionDays, Instant now) {
 		this.orgId = orgId;
 		this.slug = slug;
@@ -57,10 +61,6 @@ public class ProjectRow {
 		this.retentionDays = retentionDays;
 		this.createdAt = now;
 	}
-
-	/** Set when deletion was requested; the row is hidden from all entity queries from then on. */
-	@Column(name = "deletion_requested_at")
-	private Instant deletionRequestedAt;
 
 	public boolean isArchived() {
 		return archivedAt != null;
@@ -88,10 +88,6 @@ public class ProjectRow {
 
 	public void changeIcon(Instant now) {
 		this.iconUpdatedAt = now;
-	}
-
-	public void clearIcon() {
-		this.iconUpdatedAt = null;
 	}
 
 	public void requestDeletion(Instant now) {

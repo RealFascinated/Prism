@@ -1,7 +1,9 @@
 package cc.fascinated.prism.platform.mcp.support;
 
 import cc.fascinated.prism.analytics.dashboard.dto.DashboardResponse;
+import cc.fascinated.prism.analytics.dashboard.layout.DashboardPanels;
 import cc.fascinated.prism.analytics.query.compiler.Aggregation;
+import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
 import cc.fascinated.prism.platform.mcp.dto.McpDashboardOutline;
 import cc.fascinated.prism.platform.mcp.dto.McpPanelOutline;
 import cc.fascinated.prism.platform.mcp.dto.McpVariable;
@@ -16,8 +18,6 @@ import tools.jackson.databind.JsonNode;
  * settings and full queries that fill its context.
  */
 public final class DashboardOutlines {
-
-	private static final String EVENT_FIELD = "event_name";
 
 	/**
 	 * Builds the outline of a dashboard.
@@ -44,7 +44,7 @@ public final class DashboardOutlines {
 
 	private static McpPanelOutline panel(JsonNode panel) {
 		String type = panel.path("type").asString();
-		boolean row = "row".equals(type);
+		boolean row = DashboardPanels.ROW.equals(type);
 		JsonNode query = panel.path("query");
 		return new McpPanelOutline(panel.path("id").asString(), type, panel.path("title").asString(), panel.path("grid"),
 			row ? null : event(query), row ? null : summarise(query), row ? panel.path("collapsed").asBoolean() : null);
@@ -57,11 +57,12 @@ public final class DashboardOutlines {
 	 * @return the event name, or {@code null} when the query picks events some other way
 	 */
 	public static String event(JsonNode query) {
-		if (query.has(EVENT_FIELD)) {
-			return query.path(EVENT_FIELD).asString();
+		if (query.has(QueryCompiler.EVENT_FIELD)) {
+			return query.path(QueryCompiler.EVENT_FIELD).asString();
 		}
 		for (JsonNode filter : query.path("filters")) {
-			if (EVENT_FIELD.equals(filter.path("property").asString()) && "eq".equals(filter.path("op").asString())) {
+			if (QueryCompiler.EVENT_FIELD.equals(filter.path("property").asString())
+				&& "eq".equals(filter.path("op").asString())) {
 				return filter.path("value").asString();
 			}
 		}
@@ -98,7 +99,7 @@ public final class DashboardOutlines {
 			summary.append(", ").append(filters).append(filters == 1 ? " filter" : " filters");
 		}
 		if (query.has("cohort")) {
-			summary.append(", cohort ").append(query.path("cohort").path(EVENT_FIELD).asString());
+			summary.append(", cohort ").append(query.path("cohort").path(QueryCompiler.EVENT_FIELD).asString());
 		}
 		if (query.has("inner")) {
 			summary.append(", two-stage");
@@ -109,19 +110,10 @@ public final class DashboardOutlines {
 	private static String call(JsonNode aggregator) {
 		String aggregation = aggregator.path("aggregation").asString();
 		String property = aggregator.path("property").asString("");
-		if (property.isEmpty() && usesValue(aggregation)) {
+		if (property.isEmpty() && Aggregation.usesValue(aggregation)) {
 			property = "value";
 		}
 		return aggregation + "(" + property + ")";
-	}
-
-	private static boolean usesValue(String wireName) {
-		for (Aggregation aggregation : Aggregation.values()) {
-			if (aggregation.wireName().equals(wireName)) {
-				return aggregation.usesValue();
-			}
-		}
-		return false;
 	}
 
 	private static String text(JsonNode node) {

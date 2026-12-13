@@ -2,6 +2,8 @@ package cc.fascinated.prism.platform.monitoring;
 
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
+import cc.fascinated.prism.common.metrics.MeterNames;
+import cc.fascinated.prism.common.text.Strings;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
@@ -75,7 +77,7 @@ public class SlowQueryRecorder {
 		if (parameters.get("from") instanceof Number from && parameters.get("to") instanceof Number to) {
 			properties.put("range_seconds", to.longValue() - from.longValue());
 		}
-		properties.put("sql", sql.length() <= MAX_SQL_LENGTH ? sql : sql.substring(0, MAX_SQL_LENGTH));
+		properties.put("sql", Strings.truncate(sql, MAX_SQL_LENGTH));
 		pending.add(new ValidatedEvent(EVENT_NAME, clock.instant(), (double) durationMillis, "", properties));
 	}
 

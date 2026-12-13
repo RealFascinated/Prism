@@ -3,44 +3,33 @@ package cc.fascinated.prism.platform.audit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.platform.audit.service.AuditService;
-import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
+import cc.fascinated.prism.support.ProjectFixtures;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import tools.jackson.databind.JsonNode;
 
 class AuditEndpointTests extends IntegrationTestBase {
 
-	@LocalServerPort
-	private int port;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
-	@Autowired
-	private PasswordEncoder passwordEncoder;
 	@Autowired
 	private AuditService auditService;
 
-	private AccountFixtures accounts;
 	private Account owner;
 	private UUID orgId;
 
 	@BeforeEach
 	void seed() throws Exception {
-		accounts = new AccountFixtures(port, jdbcTemplate, passwordEncoder);
-		accounts.reset();
+		accounts().reset();
 		jdbcTemplate.update("DELETE FROM audit_events");
-		owner = accounts.signUp();
-		orgId = accounts.createOrg(owner);
+		owner = accounts().signUp();
+		orgId = accounts().createOrg(owner);
 	}
 
 	private String path(String query) {
@@ -55,14 +44,9 @@ class AuditEndpointTests extends IntegrationTestBase {
 		return actions;
 	}
 
-	private UUID createProject() throws Exception {
-		Reply project = owner.client().post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Web\",\"slug\":\"web\"}");
-		return UUID.fromString(project.body().get("id").asString());
-	}
-
 	@Test
 	void keyActionsWriteEventsWithoutSecrets() throws Exception {
-		UUID projectId = createProject();
+		UUID projectId = ProjectFixtures.createProject(owner, orgId, "Web", "web", null);
 		Reply key = owner.client().post("/api/v1/projects/" + projectId + "/api-keys",
 			"{\"name\":\"Backend\",\"kind\":\"SECRET\"}");
 		String secret = key.body().get("key").asString();
@@ -86,9 +70,8 @@ class AuditEndpointTests extends IntegrationTestBase {
 	@Test
 	void failedAndSuccessfulLoginsAreRecorded() throws Exception {
 		String email = jdbcTemplate.queryForObject("SELECT email FROM users WHERE id = ?", String.class, owner.id());
-		BrowserClient anonymous = new BrowserClient(port);
-		anonymous.get("/api/v1/setup/status");
-		Reply failed = anonymous.post("/api/v1/auth/login", "{\"email\":\"" + email + "\",\"password\":\"wrong-password-1\"}");
+		BrowserClient anonymousClient = anonymous();
+		Reply failed = anonymousClient.post("/api/v1/auth/login", "{\"email\":\"" + email + "\",\"password\":\"wrong-password-1\"}");
 		assertThat(failed.status()).isEqualTo(401);
 		Integer failures = jdbcTemplate.queryForObject(
 			"SELECT count(*) FROM audit_events WHERE action = 'user.login_failed' AND actor_user_id = ?", Integer.class,
@@ -115,8 +98,8 @@ class AuditEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void membersAndRoleChangesAreRecordedAndPlainMembersAreRefused() throws Exception {
-		Account member = accounts.signUp();
-		accounts.addOrgMember(orgId, member, "MEMBER");
+		Account member = accounts().signUp();
+		accounts().addOrgMember(orgId, member, "MEMBER");
 		Reply promote = owner.client().patch("/api/v1/orgs/" + orgId + "/members/" + member.id(), "{\"role\":\"ADMIN\"}");
 		assertThat(promote.status()).isEqualTo(200);
 		Reply events = owner.client().get(path("?action=org."));
@@ -125,17 +108,17 @@ class AuditEndpointTests extends IntegrationTestBase {
 		assertThat(changed.get("detail").get("role").asString()).isEqualTo("ADMIN");
 		assertThat(changed.get("detail").get("previous_role").asString()).isEqualTo("MEMBER");
 
-		Account plain = accounts.signUp();
-		accounts.addOrgMember(orgId, plain, "MEMBER");
+		Account plain = accounts().signUp();
+		accounts().addOrgMember(orgId, plain, "MEMBER");
 		assertThat(plain.client().get(path("")).status()).isEqualTo(403);
-		Account outsider = accounts.signUp();
+		Account outsider = accounts().signUp();
 		assertThat(outsider.client().get(path("")).status()).isEqualTo(404);
 		assertThat(member.client().get(path("")).status()).isEqualTo(200);
 	}
 
 	@Test
 	void filtersByActionPrefixProjectActorAndTime() throws Exception {
-		UUID projectId = createProject();
+		UUID projectId = ProjectFixtures.createProject(owner, orgId, "Web", "web", null);
 		owner.client().post("/api/v1/projects/" + projectId + "/api-keys", "{\"name\":\"K\",\"kind\":\"SECRET\"}");
 		assertThat(actions(owner.client().get(path("?action=api_key.")))).containsExactly("api_key.created");
 		assertThat(actions(owner.client().get(path("?project=" + projectId)))).containsExactly("api_key.created",
@@ -152,7 +135,7 @@ class AuditEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void paginatesWithACursor() throws Exception {
-		UUID projectId = createProject();
+		UUID projectId = ProjectFixtures.createProject(owner, orgId, "Web", "web", null);
 		for (int i = 0; i < 4; i++) {
 			owner.client().post("/api/v1/projects/" + projectId + "/api-keys", "{\"name\":\"K" + i + "\",\"kind\":\"SECRET\"}");
 		}

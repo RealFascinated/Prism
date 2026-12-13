@@ -42,13 +42,9 @@ import {
 	type DashboardVariable,
 	isRow,
 	panelTypeLabels,
-	refreshOptions,
+	refreshOptionLabels,
 } from "@/lib/dashboards"
-import { countVariableUses, variableToken } from "@/lib/panel-form"
-
-const refreshLabels = Object.fromEntries(
-	refreshOptions.map((option) => [option, option === "off" ? "Off" : option])
-)
+import { countVariableUses, variableToken } from "@/lib/dashboard-variables"
 
 type DashboardSettingsSheetProps = {
 	open: boolean
@@ -177,7 +173,7 @@ export function DashboardSettingsSheet({
 									id="dashboard-settings-refresh"
 									value={content.refresh}
 									onValueChange={onSetRefresh}
-									options={refreshLabels}
+									options={refreshOptionLabels}
 									className="w-full"
 								/>
 							</Field>

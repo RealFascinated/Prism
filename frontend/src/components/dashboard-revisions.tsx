@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { useState } from "react"
+import { FormMessage } from "@/components/form-message"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { EmptyState } from "@/components/empty-state"
 import { useLocale } from "@/components/locale-provider"
@@ -63,9 +64,7 @@ export function DashboardRevisions({
 	return (
 		<div className="flex flex-col gap-3">
 			{revisions.error && (
-				<p role="alert" className="text-sm text-destructive">
-					{errorMessage(revisions.error)}
-				</p>
+				<FormMessage message={errorMessage(revisions.error)} />
 			)}
 			{!revisions.error && revisions.isSuccess && rows.length === 0 && (
 				<EmptyState
@@ -229,9 +228,7 @@ function DefinitionDialog({
 					</DialogDescription>
 				</DialogHeader>
 				{revision.error && (
-					<p role="alert" className="text-sm text-destructive">
-						{errorMessage(revision.error)}
-					</p>
+					<FormMessage message={errorMessage(revision.error)} />
 				)}
 				{revision.isPending && (
 					<p className="text-sm text-muted-foreground">Loading…</p>

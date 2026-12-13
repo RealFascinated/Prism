@@ -158,8 +158,7 @@ export class PrismClient {
 				void this.send()
 			}
 		}, metricsFlushInterval)
-		// Never keep a Node process alive just for the flush timers.
-		;(this.timer as { unref?: () => void }).unref?.()
+		;(this.timer as { unref?: () => void }).unref?.() // never keep a Node process alive just for the flush timers
 		;(this.metricsTimer as { unref?: () => void }).unref?.()
 
 		globalThis.addEventListener?.("pagehide", this.handlePageHide)
@@ -520,7 +519,6 @@ async function readFailure(response: Response): Promise<FailedResponse> {
 	try {
 		text = await response.text()
 	} catch {
-		// unreadable body: report it as empty
 	}
 	let problem: FailedResponse["problem"]
 	try {
@@ -529,7 +527,6 @@ async function readFailure(response: Response): Promise<FailedResponse> {
 			problem = parsed as FailedResponse["problem"]
 		}
 	} catch {
-		// not JSON: the text excerpt is reported instead
 	}
 	return { contentType, text, problem }
 }

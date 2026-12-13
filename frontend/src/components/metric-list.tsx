@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
+import { FormMessage } from "@/components/form-message"
 import { EmptyState } from "@/components/empty-state"
 import { useLocale } from "@/components/locale-provider"
 import { PageHeader } from "@/components/page-header"
@@ -23,7 +24,7 @@ export function MetricList({
 	projectId,
 }: MetricListProps) {
 	const locale = useLocale()
-	const metrics = useQuery(metricsQuery(projectId, "", 500))
+	const metrics = useQuery(metricsQuery(projectId, "", 1000))
 	const cardinality = useQuery(metricCardinalityQuery(projectId))
 	const usage = cardinality.data
 	const description =
@@ -35,11 +36,7 @@ export function MetricList({
 		<div className="flex flex-col gap-5">
 			<PageHeader title="Metrics" description={description} />
 			{metrics.isPending && <Skeleton className="h-40 w-full" />}
-			{metrics.isError && (
-				<p role="alert" className="text-sm text-destructive">
-					{errorMessage(metrics.error)}
-				</p>
-			)}
+			{metrics.isError && <FormMessage message={errorMessage(metrics.error)} />}
 			{metrics.data?.length === 0 && (
 				<EmptyState
 					title="No metrics yet"

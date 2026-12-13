@@ -30,7 +30,6 @@ public class UsageQueryRunner {
 	 *
 	 * @param sql        the statement; values go in as named parameters, never into the text
 	 * @param parameters its named parameters
-	 * @return the result rows
 	 * @throws ApiException 503 {@code query_unavailable} when Postgres fails
 	 */
 	public List<QueryRow> run(String sql, Map<String, Object> parameters) {

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useRef, useState } from "react"
 import { toast } from "sonner"
+import { FormMessage } from "@/components/form-message"
 import { ProjectIcon } from "@/components/project-icon"
 import { Button } from "@/components/ui/button"
 import { errorMessage } from "@/lib/api-error"
@@ -96,9 +97,7 @@ export function IconField({ project, canEdit }: IconFieldProps) {
 				/>
 			</div>
 			{problem && (
-				<p role="alert" className="text-sm text-destructive">
-					{problem}
-				</p>
+				<FormMessage message={problem} />
 			)}
 		</div>
 	)

@@ -1,12 +1,14 @@
 import { useMutation } from "@tanstack/react-query"
-import { Link, createFileRoute } from "@tanstack/react-router"
+import { createFileRoute } from "@tanstack/react-router"
 import { AuthCard } from "@/components/auth-card"
+import { AuthLink } from "@/components/auth-link"
 import { EmailForm } from "@/components/email-form"
 import { api } from "@/lib/api"
 import { toApiError } from "@/lib/api-error"
+import { pageTitle } from "@/lib/page-title"
 
 export const Route = createFileRoute("/forgot-password")({
-	head: () => ({ meta: [{ title: "Forgot password · Prism" }] }),
+	head: () => ({ meta: [{ title: pageTitle("Forgot password") }] }),
 	component: ForgotPasswordPage,
 })
 
@@ -31,12 +33,7 @@ function ForgotPasswordPage() {
 			{forgotPassword.isSuccess ? (
 				<div className="flex flex-col gap-4 text-sm">
 					<p role="status">If an account exists, we've sent a link.</p>
-					<Link
-						to="/login"
-						className="underline underline-offset-4 max-md:-my-2.5 max-md:inline-block max-md:py-2.5"
-					>
-						Back to log in
-					</Link>
+					<AuthLink to="/login">Back to log in</AuthLink>
 				</div>
 			) : (
 				<EmailForm

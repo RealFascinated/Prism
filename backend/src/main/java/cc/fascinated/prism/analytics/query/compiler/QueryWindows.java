@@ -18,6 +18,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class QueryWindows {
 
+	static final long USAGE_DAY_SECONDS = QueryInterval.ONE_DAY.seconds();
+
 	private final QueryProperties queryProperties;
 
 	public QueryWindows(QueryProperties queryProperties) {
@@ -29,7 +31,6 @@ public class QueryWindows {
 	 *
 	 * @param request the request
 	 * @param table   whether the query is a table query, which uses the range as given and has no buckets
-	 * @return the window
 	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code invalid_query} for a bad range or interval
 	 */
 	public QueryWindow resolve(QueryRequest request, boolean table) {
@@ -64,7 +65,6 @@ public class QueryWindows {
 	 *
 	 * @param text      the text, or {@code null}
 	 * @param fieldName the request field, for the error message
-	 * @return the instant
 	 */
 	public static Instant parseInstant(String text, String fieldName) {
 		if (text == null) {
@@ -79,8 +79,6 @@ public class QueryWindows {
 
 	/**
 	 * Checks that the range is forward and within the maximum.
-	 *
-	 * @return the length of the range
 	 */
 	public Duration checkRange(Instant from, Instant to) {
 		if (!from.isBefore(to)) {
@@ -98,11 +96,46 @@ public class QueryWindows {
 		long fromEpoch = Math.floorDiv(from.getEpochSecond(), step) * step;
 		long toSeconds = to.getEpochSecond() + (to.getNano() > 0 ? 1 : 0);
 		long toEpoch = Math.ceilDiv(toSeconds, step) * step;
+		checkBucketCount(fromEpoch, toEpoch, step);
+		return new QueryWindow(fromEpoch, toEpoch, interval);
+	}
+
+	/**
+	 * Resolves the window of a usage query to the UTC days that start inside its range, so a range of 30 days covers 30
+	 * days and the previous period of the same length never shares a day with it. A range inside one day takes that day.
+	 * Usage is stored per day, so a requested interval must be {@code 1d} or {@code auto}.
+	 *
+	 * @param request the usage query
+	 * @return the window, whose buckets are one day wide
+	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code invalid_query} for a bad range or interval, or
+	 *                                                          too many days
+	 */
+	public QueryWindow resolveUsage(QueryRequest request) {
+		Instant from = parseInstant(request.from(), "from");
+		Instant to = parseInstant(request.to(), "to");
+		checkRange(from, to);
+		if (request.interval() != null) {
+			QueryInterval requested = WireNamed.parse(QueryInterval.class, request.interval(), "interval");
+			if (requested != QueryInterval.AUTO && requested.seconds() < USAGE_DAY_SECONDS) {
+				throw invalid("interval must be 1d or longer for source usage");
+			}
+		}
+		long toSeconds = to.getEpochSecond() + (to.getNano() > 0 ? 1 : 0);
+		long fromEpoch = Math.ceilDiv(from.getEpochSecond(), USAGE_DAY_SECONDS) * USAGE_DAY_SECONDS;
+		long toEpoch = Math.ceilDiv(toSeconds, USAGE_DAY_SECONDS) * USAGE_DAY_SECONDS;
+		if (fromEpoch >= toEpoch) {
+			fromEpoch = Math.floorDiv(from.getEpochSecond(), USAGE_DAY_SECONDS) * USAGE_DAY_SECONDS;
+			toEpoch = fromEpoch + USAGE_DAY_SECONDS;
+		}
+		checkBucketCount(fromEpoch, toEpoch, USAGE_DAY_SECONDS);
+		return new QueryWindow(fromEpoch, toEpoch, QueryInterval.ONE_DAY);
+	}
+
+	private void checkBucketCount(long fromEpoch, long toEpoch, long step) {
 		if ((toEpoch - fromEpoch) / step > queryProperties.maxBuckets()) {
 			throw invalid("The query would return more than " + queryProperties.maxBuckets()
 				+ " points. Use a longer interval or a shorter time range");
 		}
-		return new QueryWindow(fromEpoch, toEpoch, interval);
 	}
 
 	/**
@@ -111,7 +144,6 @@ public class QueryWindows {
 	 * and the widest the ceiling; {@code maxBuckets} still bounds the result.
 	 *
 	 * @param range the length of the requested range
-	 * @return the bucket width
 	 */
 	private QueryInterval autoInterval(Duration range) {
 		double rawSeconds = (double) range.toSeconds() / queryProperties.autoTargetPoints();

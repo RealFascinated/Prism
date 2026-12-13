@@ -1,8 +1,5 @@
 package cc.fascinated.prism.analytics.query.compiler;
 
-/**
- * The direction rows of a table query are sorted in.
- */
 public enum SortDirection implements WireNamed {
 
 	ASC("asc", "ASC"),
@@ -21,7 +18,6 @@ public enum SortDirection implements WireNamed {
 		return wireName;
 	}
 
-	/** The SQL keyword for the direction. */
 	public String sql() {
 		return sql;
 	}

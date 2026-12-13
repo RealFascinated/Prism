@@ -6,6 +6,7 @@
  */
 import { ApiClient } from "../seed/api-client.ts"
 import { readSeedFile } from "../seed/seed-file.ts"
+import dashboardDefinitionSchema from "../../backend/src/main/resources/dashboard/definition.schema.json" with { type: "json" }
 
 const seed = readSeedFile()
 if (!seed) {
@@ -104,7 +105,7 @@ const stat = (title: string, query: unknown, reduce = "sum", format = "number") 
 const series = (title: string, query: unknown) => ({ title, type: "timeseries", w: 12, h: 8, query })
 
 row("Overview")
-place(names.map((name, index) => stat(`${name} total`, { event_name: name, aggregation: index % 2 ? "count" : "count", interval: "auto" })))
+place(names.map((name) => stat(`${name} total`, { event_name: name, aggregation: "count", interval: "auto" })))
 row("Traffic")
 place([
 	series("Page views by version", { event_name: "page_view", aggregation: "count", group_by: ["version"], interval: "auto" }),
@@ -149,7 +150,7 @@ place([
 ])
 
 function definition(refresh: string, items: Panel[] = panels): unknown {
-	return { schema_version: 15, time: { from: "now-30d", to: "now" }, refresh, variables: [], shared_crosshair: false, panels: items }
+	return { schema_version: dashboardDefinitionSchema.properties.schema_version.const, time: { from: "now-30d", to: "now" }, refresh, variables: [], shared_crosshair: false, panels: items }
 }
 
 async function createDashboard(name: string, body: unknown): Promise<string> {

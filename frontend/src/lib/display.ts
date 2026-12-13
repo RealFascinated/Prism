@@ -5,14 +5,13 @@ import {
 } from "./dashboards"
 import { type FormatId, formatValue } from "./formats"
 
-/** Replaces `_`, `.` and `-` with spaces and capitalises the first letter. */
 export function humanize(text: string) {
 	const spaced = text.replace(/[_.-]+/g, " ").trim()
 	return spaced.charAt(0).toUpperCase() + spaced.slice(1)
 }
 
 /** What a group shows as when its value is empty: the events have no such property. */
-export const missingGroupLabel = "(none)"
+const missingGroupLabel = "(none)"
 
 /** A raw group value as shown: a chosen label wins, then the value format. An empty value reads "(none)". */
 export function formatGroupValue(
@@ -59,7 +58,6 @@ export function columnLabel(key: string, display: PanelDisplay | undefined) {
 	return display?.columns?.[key]?.label ?? key
 }
 
-/** A format with its optional fixed decimals. */
 export type ValueFormat = { id: FormatId; decimals?: number }
 
 /** The format of a table column: its own, else the panel's, else plain numbers. */

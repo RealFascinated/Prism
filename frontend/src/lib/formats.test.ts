@@ -6,7 +6,6 @@ import {
 	formatIds,
 	formatLabels,
 	formatValue,
-	isFormatId,
 } from "./formats"
 
 const en = "en-US"
@@ -20,8 +19,6 @@ describe("format list", () => {
 		for (const id of formatIds) {
 			expect(formatLabels[id]).toBeTruthy()
 		}
-		expect(isFormatId("bytes")).toBe(true)
-		expect(isFormatId("furlongs")).toBe(false)
 	})
 })
 

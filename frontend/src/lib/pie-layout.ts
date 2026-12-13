@@ -1,7 +1,7 @@
 import { legendHeight, legendRightWidth } from "./chart-theme"
 import type { LegendPosition, PieValueLabel } from "./dashboards"
 
-export type PieLegendPlacement = "none" | "top" | "bottom" | "right"
+type PieLegendPlacement = "none" | "top" | "bottom" | "right"
 
 export type PieBox = { x: number; y: number; width: number; height: number }
 
@@ -21,10 +21,10 @@ export type PieLayout = {
 }
 
 /** Below this container width a right legend moves to the bottom so the ring keeps room. */
-export const pieRightLegendMinWidth = 360
+const pieRightLegendMinWidth = 360
 
 /** Below this container height a top or bottom legend moves to the right so the ring is not squashed. */
-export const pieLegendMinHeight = 160
+const pieLegendMinHeight = 160
 
 /** Smallest outer radius in px at which slice labels are still drawn around the ring. */
 const minLabeledRadius = 56

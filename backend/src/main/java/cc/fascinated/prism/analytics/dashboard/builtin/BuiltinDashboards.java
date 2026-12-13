@@ -24,10 +24,10 @@ import tools.jackson.databind.node.ObjectNode;
 @Component
 public class BuiltinDashboards {
 
-	public static final String PROJECT_OVERVIEW_RESOURCE = "dashboards/project-overview.json";
-	public static final String PRISM_METRICS_RESOURCE = "dashboards/prism-metrics.json";
-	public static final String PRISM_METRICS_STORAGE_RESOURCE = "dashboards/prism-metrics-storage.json";
-	public static final String STARTER_RESOURCE = "dashboards/starter.json";
+	private static final String PROJECT_OVERVIEW_RESOURCE = "dashboards/project-overview.json";
+	private static final String PRISM_METRICS_RESOURCE = "dashboards/prism-metrics.json";
+	private static final String PRISM_METRICS_STORAGE_RESOURCE = "dashboards/prism-metrics-storage.json";
+	private static final String STARTER_RESOURCE = "dashboards/starter.json";
 
 	private final JsonNode projectOverview;
 	private final JsonNode prismMetrics;

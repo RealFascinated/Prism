@@ -73,7 +73,7 @@ export function matchesEntityTag(
  * document keeps reaching the browser as the server produces it. Brotli runs
  * at a low quality because it is on the request path.
  */
-export function compressStream(
+function compressStream(
 	body: ReadableStream<Uint8Array>,
 	encoding: ContentEncoding
 ): ReadableStream<Uint8Array> {

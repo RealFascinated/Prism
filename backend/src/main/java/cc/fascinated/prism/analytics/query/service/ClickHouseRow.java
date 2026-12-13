@@ -2,9 +2,6 @@ package cc.fascinated.prism.analytics.query.service;
 
 import com.clickhouse.client.api.query.GenericRecord;
 
-/**
- * A {@link QueryRow} over a ClickHouse record.
- */
 record ClickHouseRow(GenericRecord record) implements QueryRow {
 
 	@Override

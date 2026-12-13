@@ -6,7 +6,7 @@ import cc.fascinated.prism.platform.audit.model.AuditDetailKey;
 import cc.fascinated.prism.platform.audit.model.AuditEvent;
 import cc.fascinated.prism.platform.audit.service.AuditService;
 import cc.fascinated.prism.common.exception.ApiException;
-import cc.fascinated.prism.platform.monitoring.MeterNames;
+import cc.fascinated.prism.common.metrics.MeterNames;
 import cc.fascinated.prism.identity.user.UserRow;
 import cc.fascinated.prism.identity.user.UserService;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -49,9 +49,7 @@ public class AuthService {
 	 * Verifies credentials and applies the lockout.
 	 *
 	 * @param email the submitted email, in any letter case
-	 * @param password the submitted password
 	 * @param ip the client address, part of the lockout key
-	 * @return the authenticated user
 	 * @throws ApiException 401 {@code invalid_credentials}, 403 {@code email_not_verified} once the password is right
 	 * but the address is not verified, 429 {@code account_locked} while locked, or 503 {@code server_busy} when too many
 	 * hashes are already running

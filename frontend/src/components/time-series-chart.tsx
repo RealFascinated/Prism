@@ -38,7 +38,7 @@ import {
 } from "@/lib/tooltip-rows"
 
 /** One line or bar series; `values` lines up with the chart's `timestamps`. */
-export type TimeSeries = {
+type TimeSeries = {
 	name: string
 	values: (number | null)[]
 }

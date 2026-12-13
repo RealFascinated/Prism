@@ -7,11 +7,13 @@ import {
 import { useState } from "react"
 import { toast } from "sonner"
 import type { components } from "@/api/schema"
+import { FormMessage } from "@/components/form-message"
 import { useLocale } from "@/components/locale-provider"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { EmptyState } from "@/components/empty-state"
 import { RoleSelect, roleLabel } from "@/components/role-select"
 import { SettingsList, SettingsSection } from "@/components/settings-section"
+import { SettingsRow } from "@/components/settings-row"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -109,10 +111,7 @@ export function MembersSection({
 			{members.data.length > 0 && (
 				<SettingsList>
 					{members.data.map((member) => (
-						<li
-							key={member.userId}
-							className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
-						>
+						<SettingsRow key={member.userId}>
 							<div className="flex min-w-0 flex-1 flex-col leading-tight max-sm:basis-full">
 								<span className="truncate font-medium">
 									{member.displayName}
@@ -146,7 +145,7 @@ export function MembersSection({
 							) : (
 								<Badge variant="secondary">{roleLabel(member.role)}</Badge>
 							)}
-						</li>
+						</SettingsRow>
 					))}
 				</SettingsList>
 			)}
@@ -290,9 +289,7 @@ function AddMemberDialog({
 						<p className="text-xs text-muted-foreground">{roleHelp[role]}</p>
 					</Field>
 					{(mutation.error || orgMembers.error) && (
-						<p role="alert" className="text-sm text-destructive">
-							{errorMessage(mutation.error ?? orgMembers.error)}
-						</p>
+						<FormMessage message={errorMessage(mutation.error ?? orgMembers.error)} />
 					)}
 				</FieldGroup>
 				<DialogFooter>

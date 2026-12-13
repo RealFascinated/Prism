@@ -10,7 +10,7 @@ export const thresholdColors = [
 	"gray",
 ] as const
 
-export type ThresholdOperator = (typeof thresholdOperators)[number]
+type ThresholdOperator = (typeof thresholdOperators)[number]
 export type ThresholdColor = (typeof thresholdColors)[number]
 
 export type Threshold = {
@@ -30,7 +30,7 @@ export const thresholdOperatorLabels: Record<ThresholdOperator, string> = {
 }
 
 /** Text colour per threshold colour, readable on both the light and the dark theme. */
-export const thresholdTextClasses: Record<ThresholdColor, string> = {
+const thresholdTextClasses: Record<ThresholdColor, string> = {
 	green: "text-green-600 dark:text-green-400",
 	yellow: "text-yellow-600 dark:text-yellow-400",
 	orange: "text-orange-600 dark:text-orange-400",
@@ -40,7 +40,6 @@ export const thresholdTextClasses: Record<ThresholdColor, string> = {
 	gray: "text-gray-500 dark:text-gray-400",
 }
 
-/** Swatch fill per threshold colour. */
 export const thresholdSwatchClasses: Record<ThresholdColor, string> = {
 	green: "bg-green-500",
 	yellow: "bg-yellow-500",

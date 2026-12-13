@@ -29,6 +29,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { CreateDashboardDialog } from "@/components/create-dashboard-dialog"
+import { projectCanEditDashboards } from "@/lib/entities"
 import { useSelectedProject } from "@/lib/selected-project"
 import { ProjectSwitcher } from "@/components/project-switcher"
 import {
@@ -365,7 +366,7 @@ export function AppSidebar({
 						orgSlug={orgSlug}
 						projectSlug={projectSlug}
 						projectId={project.id}
-						canCreate={project.role !== "VIEWER" && !project.archivedAt}
+						canCreate={projectCanEditDashboards(project) && !project.archivedAt}
 					/>
 				)}
 				{orgSlug && (

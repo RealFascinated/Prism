@@ -9,6 +9,7 @@ import {
 	DropdownMenuRadioItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { refreshLabel } from "@/lib/dashboards"
 import { cn } from "cn"
 
 type RefreshControlProps = {
@@ -49,7 +50,7 @@ export function RefreshControl({
 							/>
 						}
 					>
-						<span className="num">{interval === "off" ? "Off" : interval}</span>
+						<span className="num">{refreshLabel(interval)}</span>
 						<ChevronDownIcon className="text-muted-foreground" />
 					</DropdownMenuTrigger>
 				</Hint>
@@ -60,7 +61,7 @@ export function RefreshControl({
 					>
 						{choices.map((choice) => (
 							<DropdownMenuRadioItem key={choice} value={choice}>
-								{choice === "off" ? "Off" : choice}
+								{refreshLabel(choice)}
 							</DropdownMenuRadioItem>
 						))}
 					</DropdownMenuRadioGroup>

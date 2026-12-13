@@ -18,7 +18,7 @@ type TooltipChart = {
 type Point = { x: number; y: number }
 
 /** How a chart reacts to a tap, for charts the default pixel-position tooltip does not suit. */
-export type TapHandler = {
+type TapHandler = {
 	/** Maps the tap (chart pixels) to the data item under it, for charts whose tooltip follows an item. */
 	locateItem?: (
 		point: Point

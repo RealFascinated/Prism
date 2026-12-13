@@ -9,9 +9,11 @@ import { toast } from "sonner"
 import type { components } from "@/api/schema"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { EmptyState } from "@/components/empty-state"
+import { FormMessage } from "@/components/form-message"
 import { useLocale } from "@/components/locale-provider"
 import { RoleSelect, roleLabel } from "@/components/role-select"
 import { SettingsList, SettingsSection } from "@/components/settings-section"
+import { SettingsRow } from "@/components/settings-row"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -87,10 +89,7 @@ export function OrgInvitesSection({ orgId }: { orgId: string }) {
 			{invites.data.length > 0 && (
 				<SettingsList>
 					{invites.data.map((invite) => (
-						<li
-							key={invite.id}
-							className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
-						>
+						<SettingsRow key={invite.id}>
 							<div className="flex min-w-0 flex-1 flex-col leading-tight max-sm:basis-full">
 								<span className="truncate font-medium">{invite.email}</span>
 								<span className="truncate text-xs text-muted-foreground">
@@ -117,7 +116,7 @@ export function OrgInvitesSection({ orgId }: { orgId: string }) {
 							>
 								Revoke
 							</Button>
-						</li>
+						</SettingsRow>
 					))}
 				</SettingsList>
 			)}
@@ -295,9 +294,7 @@ function InviteMemberDialog({
 							</Field>
 						)}
 						{(invite.error || projects.error) && (
-							<p role="alert" className="text-sm text-destructive">
-								{errorMessage(invite.error ?? projects.error)}
-							</p>
+							<FormMessage message={errorMessage(invite.error ?? projects.error)} />
 						)}
 					</FieldGroup>
 				</form>

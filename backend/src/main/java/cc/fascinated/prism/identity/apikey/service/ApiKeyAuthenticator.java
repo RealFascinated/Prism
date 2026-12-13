@@ -37,7 +37,6 @@ public class ApiKeyAuthenticator {
 	 * @param keyFromBody   whether the key came from the request body rather than the Authorization header
 	 * @param origin        value of the {@code Origin} request header, or {@code null}; PUBLIC keys are
 	 *                      rejected without an allowed origin
-	 * @return the authorised principal
 	 * @throws ApiException 401 {@code invalid_key} for unknown, revoked, misplaced or origin-mismatched keys,
 	 *                         403 {@code project_archived} when the project is archived
 	 */

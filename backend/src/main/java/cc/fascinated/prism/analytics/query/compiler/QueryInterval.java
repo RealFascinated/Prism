@@ -2,7 +2,7 @@ package cc.fascinated.prism.analytics.query.compiler;
 
 /**
  * The width of one time bucket. Buckets are aligned to UTC. The concrete intervals are declared from the narrowest to
- * the widest, which {@code QueryCompiler} relies on when it resolves {@link #AUTO}.
+ * the widest, which {@code QueryWindows#autoInterval} relies on when it resolves {@link #AUTO}.
  */
 public enum QueryInterval implements WireNamed {
 

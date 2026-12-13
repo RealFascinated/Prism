@@ -11,6 +11,7 @@ import { useLocale } from "@/components/locale-provider"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { RoleSelect, roleLabel } from "@/components/role-select"
 import { SettingsList, SettingsSection } from "@/components/settings-section"
+import { SettingsRow } from "@/components/settings-row"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
@@ -74,10 +75,7 @@ export function OrgMembersSection({ orgId, myRole }: MembersSectionProps) {
 					const lastOwner = member.role === "OWNER" && ownerCount <= 1
 					const manageable = !isMe && canManage(myRole, member.role ?? "MEMBER")
 					return (
-						<li
-							key={member.userId}
-							className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
-						>
+						<SettingsRow key={member.userId}>
 							<div className="flex min-w-0 flex-1 flex-col leading-tight max-sm:basis-full">
 								<span className="truncate font-medium">
 									{member.displayName}
@@ -115,7 +113,7 @@ export function OrgMembersSection({ orgId, myRole }: MembersSectionProps) {
 									{isMe ? "Leave" : "Remove"}
 								</Button>
 							)}
-						</li>
+						</SettingsRow>
 					)
 				})}
 			</SettingsList>

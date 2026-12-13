@@ -1,5 +1,6 @@
 package cc.fascinated.prism.platform.monitoring;
 
+import cc.fascinated.prism.tenancy.project.model.ProjectRetention;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -30,11 +31,10 @@ public record MonitoringProperties(
 	/**
 	 * @param enabled whether the internal project, its dashboard and the publisher exist; turning it off stops new
 	 *                snapshots but keeps what was stored
-	 * @param retentionDays days to keep the metric events, applied when the project is created and changed afterwards
-	 *                      like any project's retention
+	 * @param retentionDays days to keep metric events, set when the internal project is created
 	 */
 	public record Internal(
 		@DefaultValue("true") boolean enabled,
-		@Min(1) @Max(1825) @DefaultValue("30") int retentionDays) {
+		@Min(ProjectRetention.MIN_DAYS) @Max(ProjectRetention.MAX_DAYS) @DefaultValue("30") int retentionDays) {
 	}
 }

@@ -1,9 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Link, createFileRoute, useRouter } from "@tanstack/react-router"
+import { createFileRoute, useRouter } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 import { AuthCard } from "@/components/auth-card"
+import { AuthLink } from "@/components/auth-link"
+import { FormMessage } from "@/components/form-message"
 import { Button } from "@/components/ui/button"
 import {
 	Field,
@@ -13,19 +15,23 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { api } from "@/lib/api"
-import { ApiError, errorMessage, toApiError } from "@/lib/api-error"
+import {
+	ApiError,
+	errorMessage,
+	invalidLinkMessage,
+	toApiError,
+} from "@/lib/api-error"
 import { requireData, requireOk } from "@/lib/api-request"
+import { passwordSchema } from "@/lib/auth-schemas"
 import { acceptInvitePath } from "@/lib/invites"
+import { pageTitle } from "@/lib/page-title"
 import { currentUserQuery } from "@/lib/queries/auth"
 import { orgsQuery } from "@/lib/queries/orgs"
 import { loginUrl, tokenSearchSchema } from "@/lib/session"
 
 const newAccountSchema = z.object({
 	name: z.string().trim().max(100, "Name must be 100 characters or fewer."),
-	password: z
-		.string()
-		.min(10, "Password must be at least 10 characters.")
-		.max(128, "Password must be 128 characters or fewer."),
+	password: passwordSchema,
 })
 type NewAccountValues = z.infer<typeof newAccountSchema>
 
@@ -34,7 +40,7 @@ export const Route = createFileRoute("/accept-invite")({
 	loaderDeps: ({ search }) => ({ token: search.token }),
 	loader: async ({ context, deps }) => {
 		if (!deps.token) {
-			return { preview: undefined, user: null, error: invalidLink }
+			return { preview: undefined, user: null, error: undefined }
 		}
 		const user = await context.queryClient.fetchQuery(currentUserQuery)
 		const { data, error, response } = await api.GET(
@@ -46,11 +52,9 @@ export const Route = createFileRoute("/accept-invite")({
 		}
 		return { preview: data, user, error: undefined }
 	},
-	head: () => ({ meta: [{ title: "Join · Prism" }] }),
+	head: () => ({ meta: [{ title: pageTitle("Join") }] }),
 	component: AcceptInvitePage,
 })
-
-const invalidLink = new ApiError(400, "invalid_token", "")
 
 function AcceptInvitePage() {
 	const { token } = Route.useSearch()
@@ -59,9 +63,9 @@ function AcceptInvitePage() {
 	if (!token || !preview) {
 		return (
 			<AuthCard title="Join" description="This invite can't be used.">
-				<p role="alert" className="text-sm text-destructive">
-					{errorMessage(error)}
-				</p>
+				<FormMessage
+					message={token ? errorMessage(error) : invalidLinkMessage}
+				/>
 			</AuthCard>
 		)
 	}
@@ -88,7 +92,7 @@ function AcceptInvitePage() {
 	)
 }
 
-/** Sends the visitor into the organisation they just joined. */
+/** Clears cached queries, then opens the joined organisation, or the home page when it is no longer listed. */
 function useEnterOrganisation() {
 	const router = useRouter()
 	const queryClient = useQueryClient()
@@ -163,11 +167,7 @@ function NewAccountForm({ token }: { token: string }) {
 					/>
 					<FieldError errors={[errors.password]} />
 				</Field>
-				{accept.error && (
-					<p role="alert" className="text-sm text-destructive">
-						{errorMessage(accept.error)}
-					</p>
-				)}
+				{accept.error && <FormMessage message={errorMessage(accept.error)} />}
 				<Button type="submit" disabled={accept.isPending}>
 					{accept.isPending ? "Joining…" : "Create account and join"}
 				</Button>
@@ -218,9 +218,7 @@ function ExistingAccountForm({
 		return (
 			<div className="flex flex-col gap-4 text-sm">
 				{wrongAccount && (
-					<p role="alert" className="text-destructive">
-						Sign in with {email} to accept.
-					</p>
+					<FormMessage message={`Sign in with ${email} to accept.`} />
 				)}
 				{wrongAccount ? (
 					<Button
@@ -238,21 +236,14 @@ function ExistingAccountForm({
 
 	return (
 		<div className="flex flex-col gap-4">
-			{accept.error && (
-				<p role="alert" className="text-sm text-destructive">
-					{errorMessage(accept.error)}
-				</p>
-			)}
+			{accept.error && <FormMessage message={errorMessage(accept.error)} />}
 			<Button disabled={accept.isPending} onClick={() => accept.mutate()}>
 				{accept.isPending ? "Joining…" : `Join ${organisation}`}
 			</Button>
 			{accept.error && (
-				<Link
-					to="/"
-					className="text-sm underline underline-offset-4 max-md:-my-2.5 max-md:inline-block max-md:py-2.5"
-				>
+				<AuthLink to="/" className="text-sm">
 					Go to Prism
-				</Link>
+				</AuthLink>
 			)}
 		</div>
 	)

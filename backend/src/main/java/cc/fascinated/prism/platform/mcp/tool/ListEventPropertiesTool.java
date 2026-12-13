@@ -13,9 +13,6 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
-/**
- * Lists the property keys events carry, with their value types.
- */
 @Component
 public class ListEventPropertiesTool {
 

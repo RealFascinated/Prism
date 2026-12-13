@@ -11,9 +11,6 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
-/**
- * Lists the label keys of a metric, for choosing group by and filter keys.
- */
 @Component
 public class ListMetricLabelsTool {
 

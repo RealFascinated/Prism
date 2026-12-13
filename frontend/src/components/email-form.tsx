@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
+import { FormMessage } from "@/components/form-message"
 import { Button } from "@/components/ui/button"
 import {
 	Field,
@@ -10,14 +11,10 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { errorMessage } from "@/lib/api-error"
+import { emailSchema } from "@/lib/auth-schemas"
 
-const emailSchema = z.object({
-	email: z
-		.string()
-		.max(254, "Email is too long.")
-		.pipe(z.email("Enter a valid email.")),
-})
-type EmailValues = z.infer<typeof emailSchema>
+const emailFormSchema = z.object({ email: emailSchema })
+type EmailValues = z.infer<typeof emailFormSchema>
 
 export function EmailForm({
 	submitLabel,
@@ -33,7 +30,7 @@ export function EmailForm({
 	onSubmit: (email: string) => void
 }) {
 	const form = useForm<EmailValues>({
-		resolver: zodResolver(emailSchema),
+		resolver: zodResolver(emailFormSchema),
 		defaultValues: { email: "" },
 	})
 	const errors = form.formState.errors
@@ -55,11 +52,7 @@ export function EmailForm({
 					/>
 					<FieldError errors={[errors.email]} />
 				</Field>
-				{error ? (
-					<p role="alert" className="text-sm text-destructive">
-						{errorMessage(error)}
-					</p>
-				) : null}
+				{error ? <FormMessage message={errorMessage(error)} /> : null}
 				<Button type="submit" disabled={isPending}>
 					{isPending ? pendingLabel : submitLabel}
 				</Button>

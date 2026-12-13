@@ -1,8 +1,10 @@
 package cc.fascinated.prism.analytics.ingest.controller;
 
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.common.web.ApiPaths;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyPrincipal;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
+import cc.fascinated.prism.analytics.ingest.dto.IngestBody;
 import cc.fascinated.prism.analytics.ingest.dto.IngestRequest;
 import cc.fascinated.prism.analytics.ingest.dto.IngestResponse;
 import cc.fascinated.prism.analytics.ingest.service.IngestService;
@@ -31,8 +33,6 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 public class IngestController {
-
-	public static final String PATH = "/api/v1/ingest";
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(IngestController.class);
 
@@ -66,21 +66,15 @@ public class IngestController {
 			@ApiResponse(responseCode = "413"),
 			@ApiResponse(responseCode = "503")
 		})
-	@PostMapping(value = PATH, produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_PROBLEM_JSON_VALUE})
+	@PostMapping(value = ApiPaths.INGEST, produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_PROBLEM_JSON_VALUE})
 	public IngestResponse ingest(HttpServletRequest request) {
 		String origin = request.getHeader("Origin");
 		ApiKeyPrincipal principal = ingestService.authenticateHeader(request.getHeader("Authorization"), origin);
-		ApiException bodyFailure = null;
-		byte[] body = new byte[0];
-		try {
-			body = readBody(request);
-		} catch (BodyUnreadableException exception) {
-			bodyFailure = exception.failure;
-		}
+		IngestBody body = readBody(request);
 		if (principal == null) {
-			principal = ingestService.authenticateBody(body, origin);
+			principal = ingestService.authenticateBody(body.bytes(), origin);
 		}
-		return ingestService.ingest(principal, body, bodyFailure);
+		return ingestService.ingest(principal, body);
 	}
 
 	/**
@@ -88,12 +82,11 @@ public class IngestController {
 	 * is checked on the decompressed bytes too, so a small gzip bomb cannot expand past it.
 	 *
 	 * @param request the raw servlet request
-	 * @return the decompressed body
+	 * @return the decompressed body; when it could not be read, an empty body carrying the failure, which is reported
+	 *         only after the key was checked
 	 * @throws ApiException 413 {@code batch_too_large} when the body exceeds the limit
-	 * @throws BodyUnreadableException when the body is corrupt gzip or could not be read; the failure is reported only
-	 * after the key was checked
 	 */
-	private byte[] readBody(HttpServletRequest request) {
+	private IngestBody readBody(HttpServletRequest request) {
 		int limit = properties.maxBodyBytes();
 		if (request.getContentLengthLong() > limit) {
 			throw tooLarge();
@@ -109,35 +102,23 @@ public class IngestController {
 					throw tooLarge();
 				}
 			}
-			return buffer.toByteArray();
+			return new IngestBody(buffer.toByteArray(), null);
 		} catch (ZipException | EOFException exception) {
 			if (!gzip) {
-				throw unreadable(exception);
+				return unreadableBody(exception);
 			}
 			LOGGER.debug("Ingest body is not valid gzip", exception);
-			throw new BodyUnreadableException(
+			return new IngestBody(new byte[0],
 				new ApiException(HttpStatus.BAD_REQUEST, "invalid_batch", "The body is not valid gzip", exception));
 		} catch (IOException exception) {
-			throw unreadable(exception);
+			return unreadableBody(exception);
 		}
 	}
 
-	private static BodyUnreadableException unreadable(IOException cause) {
+	private static IngestBody unreadableBody(IOException cause) {
 		LOGGER.debug("Ingest body could not be read", cause);
-		return new BodyUnreadableException(new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "body_unreadable",
+		return new IngestBody(new byte[0], new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "body_unreadable",
 			"The request body could not be read. Send the batch again", cause));
-	}
-
-	private static final class BodyUnreadableException extends RuntimeException {
-
-		private static final long serialVersionUID = 1L;
-
-		private final transient ApiException failure;
-
-		private BodyUnreadableException(ApiException failure) {
-			super(failure.getMessage(), failure, false, false);
-			this.failure = failure;
-		}
 	}
 
 	private ApiException tooLarge() {

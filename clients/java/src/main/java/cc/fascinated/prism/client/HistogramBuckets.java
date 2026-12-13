@@ -14,9 +14,6 @@ final class HistogramBuckets {
 	static final double GAMMA = 1.02;
 	private static final double LN_GAMMA = Math.log(GAMMA);
 
-	private HistogramBuckets() {
-	}
-
 	/**
 	 * @param value a value above zero
 	 * @return the index of the bucket holding the value

@@ -8,9 +8,6 @@ import io.modelcontextprotocol.common.McpTransportContext;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.stereotype.Component;
 
-/**
- * Returns the JSON Schema every dashboard definition must follow.
- */
 @Component
 public class GetDashboardSchemaTool {
 
@@ -26,6 +23,6 @@ public class GetDashboardSchemaTool {
 		the current schema_version. The schema covers the shape only; get_dashboard_guide explains how to build \
 		queries that work and validate_dashboard checks a definition against both. Takes no arguments.""")
 	public String getDashboardSchema(McpTransportContext context) {
-		return McpJson.write(validator.schema());
+		return McpJson.write(validator.schemaDocument());
 	}
 }

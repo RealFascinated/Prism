@@ -12,7 +12,7 @@ repositories {
 }
 
 dependencies {
-	implementation("cc.fascinated.prism:prism-client:0.1.0")
+	implementation("cc.fascinated.prism:prism-client:0.2.1")
 }
 ```
 
@@ -29,7 +29,7 @@ Maven:
 <dependency>
 	<groupId>cc.fascinated.prism</groupId>
 	<artifactId>prism-client</artifactId>
-	<version>0.1.0</version>
+	<version>0.2.1</version>
 </dependency>
 ```
 

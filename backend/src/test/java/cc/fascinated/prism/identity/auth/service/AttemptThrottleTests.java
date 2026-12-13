@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.support.Await;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,11 +45,10 @@ class AttemptThrottleTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void windowExpires() throws InterruptedException {
+	void windowExpires() {
 		Duration window = Duration.ofMillis(500);
 		assertThat(throttle.tryAcquire("short", "x", 1, window)).isTrue();
 		assertThat(throttle.tryAcquire("short", "x", 1, window)).isFalse();
-		Thread.sleep(800);
-		assertThat(throttle.tryAcquire("short", "x", 1, window)).isTrue();
+		Await.untilAsserted(() -> assertThat(throttle.tryAcquire("short", "x", 1, window)).isTrue());
 	}
 }

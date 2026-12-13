@@ -1,5 +1,5 @@
 /** A populated bucket of a series; `isolated` means both neighbouring buckets are empty. */
-export type SeriesPoint = {
+type SeriesPoint = {
 	value: [number, number]
 	isolated: boolean
 }
@@ -53,7 +53,7 @@ export function isWithinSnapReach(
 }
 
 /** A series' value at the hovered bucket, with its vertical extent on screen in pixels. */
-export type HoverCandidate = {
+type HoverCandidate = {
 	seriesIndex: number
 	top: number
 	bottom: number
@@ -115,7 +115,7 @@ export function stackSpans(
 }
 
 /** Most series rows a tooltip lists before the rest collapse into a "+N more" row. */
-export const maxTooltipRows = 15
+const maxTooltipRows = 15
 
 /**
  * Chooses which of the value-sorted tooltip rows to list. Rows past the limit are dropped, except the

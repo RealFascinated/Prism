@@ -53,7 +53,8 @@ const parsed = new WeakMap<object, DashboardDefinition>()
  * object so repeated renders cost nothing. The API stores every definition with all schema
  * defaults filled in, so nothing is defaulted here: a document that is missing one (a row
  * without `collapsed`, a data panel without `query`) is rejected. Deeper fields are
- * validated by the API on save.
+ * validated by the API on save. The shape check covers every field the page reads before a
+ * panel renders, so the result is cast to the full type without further checks.
  *
  * @throws ApiError when the definition is unreadable, so the route error page shows the reason
  */
@@ -72,7 +73,6 @@ export function parseDashboardDefinition(raw: unknown): DashboardDefinition {
 			"This dashboard cannot be opened."
 		)
 	}
-	// The shape check above covers every field the page reads before a panel renders.
 	const definition = result.data as unknown as DashboardDefinition
 	parsed.set(raw as object, definition)
 	return definition

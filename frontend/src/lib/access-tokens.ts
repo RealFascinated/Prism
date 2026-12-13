@@ -2,7 +2,7 @@ import type { components } from "@/api/schema"
 
 type Schemas = components["schemas"]
 
-export type AccessTokenScope = NonNullable<
+type AccessTokenScope = NonNullable<
 	Schemas["AccessTokenResponse"]["scopes"]
 >[number]
 

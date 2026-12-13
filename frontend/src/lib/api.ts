@@ -10,7 +10,13 @@ import { isReturnPath, isSessionExpired, loginUrl } from "@/lib/session"
 
 /** The backend address on the server comes from PRISM_API_URL, which `server.ts` requires at startup. */
 const apiBaseUrl = createIsomorphicFn()
-	.server(() => process.env.PRISM_API_URL ?? "")
+	.server(() => {
+		const backendUrl = process.env.PRISM_API_URL
+		if (!backendUrl) {
+			throw new Error("PRISM_API_URL must be set to the backend base URL")
+		}
+		return backendUrl
+	})
 	.client(() => "")
 
 /**
@@ -52,8 +58,30 @@ const apiFetch = createIsomorphicFn()
 		return response
 	})
 
+type ApiClient = ReturnType<typeof createApiClient>
+
+let apiClient: ApiClient | undefined
+
+/**
+ * The API client, built on first use so that importing this module (the test suite does,
+ * with no backend configured) does not require PRISM_API_URL; the request that needs the
+ * backend then fails with a clear error instead of sending it to a relative address.
+ */
+function getApiClient(): ApiClient {
+	if (!apiClient) {
+		apiClient = createApiClient({
+			baseUrl: apiBaseUrl(),
+			fetch: (request) => apiFetch()(request),
+		})
+	}
+	return apiClient
+}
+
 /** The browser calls the same origin (`/api`, proxied in dev); the server calls the backend directly. */
-export const api = createApiClient({
-	baseUrl: apiBaseUrl(),
-	fetch: (request) => apiFetch()(request),
+export const api: ApiClient = new Proxy({} as ApiClient, {
+	get(_emptyTarget, property) {
+		const client = getApiClient()
+		const value = Reflect.get(client, property, client)
+		return typeof value === "function" ? value.bind(client) : value
+	},
 })

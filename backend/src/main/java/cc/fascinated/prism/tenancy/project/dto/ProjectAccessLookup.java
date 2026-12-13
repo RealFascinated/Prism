@@ -8,7 +8,7 @@ import cc.fascinated.prism.tenancy.project.model.ProjectRow;
 /**
  * Everything an access decision on one project needs, read in a single query.
  *
- * @param project the project
+ * @param project the project as stored; callers change it through this row
  * @param orgRole the caller's role in the project's org, {@code null} for a non-member
  * @param projectRole the caller's explicit role in the project, {@code null} when not added to it
  * @param systemOrg whether the project's org is the instance-owned one

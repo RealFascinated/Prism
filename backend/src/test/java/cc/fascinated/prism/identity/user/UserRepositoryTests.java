@@ -7,7 +7,6 @@ import java.time.Clock;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * Booting the context already proves {@code ddl-auto: validate} accepts the {@code citext} email and the text+CHECK
@@ -17,8 +16,6 @@ class UserRepositoryTests extends IntegrationTestBase {
 
 	@Autowired
 	private UserRepository userRepository;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
 	@Autowired
 	private Clock clock;
 

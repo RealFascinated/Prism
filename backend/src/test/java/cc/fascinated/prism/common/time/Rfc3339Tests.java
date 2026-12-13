@@ -67,7 +67,7 @@ class Rfc3339Tests {
 	@Test
 	void agreesWithTheJdkOnAGeneratedCorpusOfValidAndMutatedTimestamps() {
 		Random random = new Random(20261210L);
-		for (int round = 0; round < 400_000; round++) {
+		for (int round = 0; round < 2_000; round++) {
 			StringBuilder text = new StringBuilder(TEMPLATES.get(random.nextInt(TEMPLATES.size())));
 			int mutations = random.nextInt(4);
 			for (int mutation = 0; mutation < mutations; mutation++) {

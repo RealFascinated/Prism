@@ -2,11 +2,12 @@ import { createFileRoute } from "@tanstack/react-router"
 import { PageHeader } from "@/components/page-header"
 import { TwoFactorSection } from "@/components/security/two-factor-section"
 import { twoFactorStatusQuery } from "@/lib/queries/auth"
+import { pageTitle } from "@/lib/page-title"
 
 export const Route = createFileRoute("/_app/account")({
 	loader: ({ context }) =>
 		context.queryClient.ensureQueryData(twoFactorStatusQuery),
-	head: () => ({ meta: [{ title: "Security · Prism" }] }),
+	head: () => ({ meta: [{ title: pageTitle("Security") }] }),
 	component: AccountPage,
 })
 

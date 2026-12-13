@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.clickhouse;
 
-import cc.fascinated.prism.platform.monitoring.MeterNames;
+import cc.fascinated.prism.common.metrics.MeterNames;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import org.springframework.stereotype.Component;

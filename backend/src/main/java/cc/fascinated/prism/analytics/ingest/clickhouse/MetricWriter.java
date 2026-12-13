@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.ingest.clickhouse;
 
 import cc.fascinated.prism.analytics.clickhouse.ClickHouseInserter;
+import cc.fascinated.prism.analytics.clickhouse.ClickHouseTimestamps;
 import cc.fascinated.prism.analytics.ingest.model.MetricSeries;
 import cc.fascinated.prism.analytics.ingest.model.ResolvedMetrics;
 import cc.fascinated.prism.analytics.ingest.model.ResolvedMetrics.ResolvedPoint;
@@ -11,8 +12,6 @@ import cc.fascinated.prism.common.security.HashUtils;
 import java.io.ByteArrayOutputStream;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -29,9 +28,6 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Component
 public class MetricWriter {
-
-	private static final DateTimeFormatter DATE_TIME_FORMAT =
-		DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS").withZone(ZoneOffset.UTC);
 
 	private final ClickHouseInserter inserter;
 	private final JsonMapper jsonMapper;
@@ -68,7 +64,7 @@ public class MetricWriter {
 
 	private byte[] serializeSeries(UUID projectId, Instant receivedAt, ResolvedMetrics resolved) {
 		String project = projectId.toString();
-		String seen = DATE_TIME_FORMAT.format(receivedAt);
+		String seen = ClickHouseTimestamps.FORMATTER.format(receivedAt);
 		ByteArrayOutputStream body = new ByteArrayOutputStream(resolved.series().size() * 160);
 		try (JsonGenerator generator = jsonMapper.createGenerator(body)) {
 			for (MetricSeries series : resolved.series()) {
@@ -103,7 +99,7 @@ public class MetricWriter {
 				generator.writeStringProperty("project_id", project);
 				generator.writeStringProperty("metric", point.name());
 				generator.writeStringProperty("fingerprint", Long.toUnsignedString(resolvedPoint.fingerprint()));
-				generator.writeStringProperty("timestamp", DATE_TIME_FORMAT.format(point.end()));
+				generator.writeStringProperty("timestamp", ClickHouseTimestamps.FORMATTER.format(point.end()));
 				generator.writeNumberProperty("duration_ms", Duration.between(point.start(), point.end()).toMillis());
 				generator.writeNumberProperty("value", point.value());
 				generator.writeNumberProperty("count", histogram == null ? 1 : histogram.count());
@@ -127,7 +123,7 @@ public class MetricWriter {
 					continue;
 				}
 				String fingerprint = Long.toUnsignedString(resolvedPoint.fingerprint());
-				String timestamp = DATE_TIME_FORMAT.format(point.end());
+				String timestamp = ClickHouseTimestamps.FORMATTER.format(point.end());
 				for (Map.Entry<Integer, Long> bucket : point.histogram().buckets().entrySet()) {
 					generator.writeStartObject();
 					generator.writeStringProperty("project_id", project);

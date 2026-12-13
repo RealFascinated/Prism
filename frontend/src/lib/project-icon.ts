@@ -1,7 +1,7 @@
 import { api } from "@/lib/api"
 import { requireOk } from "@/lib/api-request"
 
-export const ICON_MAX_BYTES = 5 * 1024 * 1024
+const ICON_MAX_BYTES = 5 * 1024 * 1024
 export const ICON_TYPES = ["image/png", "image/jpeg", "image/webp"]
 
 /** Returns a plain-words problem with the file, or undefined when it can be uploaded. */

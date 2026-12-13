@@ -22,32 +22,14 @@ public record Point(String name, Double value, Map<String, Object> properties, S
 
 	private static final Pattern PROPERTY_KEY = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
-	/**
-	 * Creates a point with a name only.
-	 *
-	 * @param name what the point is about
-	 */
 	public Point(String name) {
 		this(name, null, Map.of(), null);
 	}
 
-	/**
-	 * Creates a point with a name and a number.
-	 *
-	 * @param name what the point is about
-	 * @param value the number attached to the point
-	 */
 	public Point(String name, double value) {
 		this(name, value, Map.of(), null);
 	}
 
-	/**
-	 * Creates a point with a name, a number and extra details.
-	 *
-	 * @param name what the point is about
-	 * @param value the number attached to the point
-	 * @param properties extra details, see {@link Point}
-	 */
 	public Point(String name, double value, Map<String, Object> properties) {
 		this(name, value, properties, null);
 	}
@@ -95,12 +77,6 @@ public record Point(String name, Double value, Map<String, Object> properties, S
 		return new Point(name, finiteValue, lenientProperties(properties), null);
 	}
 
-	/**
-	 * Returns a copy of this point with an actor id.
-	 *
-	 * @param actorId id of the user, device or service behind the point
-	 * @return the new point
-	 */
 	public Point withActorId(String actorId) {
 		return new Point(name, value, properties, actorId);
 	}

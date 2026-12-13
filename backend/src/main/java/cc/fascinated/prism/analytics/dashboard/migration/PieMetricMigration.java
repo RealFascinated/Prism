@@ -21,7 +21,6 @@ import tools.jackson.databind.node.ObjectNode;
 @Component
 public class PieMetricMigration implements DashboardMigration {
 
-	private static final String METRIC_KEY = "value";
 	private static final List<String> PIE_ONLY_DISPLAY_OPTIONS = List.of("donut", "legend", "show_values", "max_slices");
 
 	@Override
@@ -40,7 +39,7 @@ public class PieMetricMigration implements DashboardMigration {
 	}
 
 	private static void migratePanel(ObjectNode panel, ObjectNode query) {
-		toMetric(query);
+		FrozenMetrics.toMetric(query);
 		if (!(query.path("group_by") instanceof ArrayNode groupBy) || groupBy.isEmpty()) {
 			query.remove("group_by");
 			panel.put("type", "stat");
@@ -54,19 +53,4 @@ public class PieMetricMigration implements DashboardMigration {
 		}
 	}
 
-	private static void toMetric(ObjectNode query) {
-		JsonNode inner = query.path("inner");
-		boolean useInner = "sum".equals(query.path("aggregation").asString()) && inner.has("aggregation");
-		JsonNode source = useInner ? inner : query;
-		if (!source.has("aggregation")) {
-			return;
-		}
-		ObjectNode metric = query.putArray("metrics").addObject();
-		metric.put("key", METRIC_KEY);
-		metric.set("aggregation", source.path("aggregation"));
-		if (source.has("property")) {
-			metric.set("property", source.path("property"));
-		}
-		query.remove(List.of("aggregation", "property", "interval", "inner"));
-	}
 }

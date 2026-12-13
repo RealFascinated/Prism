@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.registry.service;
 
 import cc.fascinated.prism.analytics.clickhouse.ClickHouseConfiguration;
+import cc.fascinated.prism.analytics.clickhouse.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.registry.config.RegistryProperties;
 import com.clickhouse.client.api.Client;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
@@ -78,24 +80,8 @@ public class RegistryScanner {
 	 * @param pageHandler called with each page: one entry per name with its first and last receive time in the range
 	 */
 	public void scanEventNames(UUID projectId, Instant since, Consumer<List<ScannedEvent>> pageHandler) {
-		String afterName = "";
-		while (true) {
-			Map<String, Object> parameters = parameters(projectId, since);
-			parameters.put("afterName", afterName);
-			List<ScannedEvent> page = new ArrayList<>();
-			for (GenericRecord row : client.queryAll(NAMES_SQL, parameters, settings())) {
-				page.add(new ScannedEvent(row.getString("event_name"), Instant.ofEpochMilli(row.getLong("first_seen")),
-					Instant.ofEpochMilli(row.getLong("last_seen"))));
-			}
-			if (page.isEmpty()) {
-				return;
-			}
-			pageHandler.accept(page);
-			if (page.size() < properties.scanPageSize()) {
-				return;
-			}
-			afterName = page.get(page.size() - 1).eventName();
-		}
+		scanPages(NAMES_SQL, projectId, since, Map.of("afterName", ""), this::toScannedEvent,
+			event -> Map.of("afterName", event.eventName()), pageHandler);
 	}
 
 	/**
@@ -106,17 +92,32 @@ public class RegistryScanner {
 	 * @param pageHandler called with each page: one entry per event name and key with the ClickHouse types seen
 	 */
 	public void scanProperties(UUID projectId, Instant since, Consumer<List<ScannedProperty>> pageHandler) {
-		String afterName = "";
-		String afterPath = "";
+		scanPages(PROPERTIES_SQL, projectId, since, Map.of("afterName", "", "afterPath", ""), this::toScannedProperty,
+			property -> Map.of("afterName", property.eventName(), "afterPath", property.key()), pageHandler);
+	}
+
+	/**
+	 * Reads a keyset-paged scan to its end: each page starts after the last row of the previous one, and the scan
+	 * stops at the first empty page or the first page shorter than the page size.
+	 *
+	 * @param sql            the scan statement, which takes the cursor as parameters
+	 * @param projectId      the project
+	 * @param since          only events received after this instant count
+	 * @param startCursor    the cursor parameters for the first page
+	 * @param rowMapper      turns one ClickHouse row into a scanned entry
+	 * @param cursorOf       the cursor parameters that start the page after this entry
+	 * @param pageHandler    called with each non-empty page
+	 * @param <T>            the scanned entry type
+	 */
+	private <T> void scanPages(String sql, UUID projectId, Instant since, Map<String, Object> startCursor,
+		Function<GenericRecord, T> rowMapper, Function<T, Map<String, Object>> cursorOf, Consumer<List<T>> pageHandler) {
+		Map<String, Object> cursor = startCursor;
 		while (true) {
 			Map<String, Object> parameters = parameters(projectId, since);
-			parameters.put("afterName", afterName);
-			parameters.put("afterPath", afterPath);
-			List<ScannedProperty> page = new ArrayList<>();
-			for (GenericRecord row : client.queryAll(PROPERTIES_SQL, parameters, settings())) {
-				page.add(new ScannedProperty(row.getString("event_name"), row.getString("path"),
-					Arrays.asList(row.getString("types").split(",")), Instant.ofEpochMilli(row.getLong("first_seen")),
-					Instant.ofEpochMilli(row.getLong("last_seen"))));
+			parameters.putAll(cursor);
+			List<T> page = new ArrayList<>();
+			for (GenericRecord row : client.queryAll(sql, parameters, settings())) {
+				page.add(rowMapper.apply(row));
 			}
 			if (page.isEmpty()) {
 				return;
@@ -125,10 +126,19 @@ public class RegistryScanner {
 			if (page.size() < properties.scanPageSize()) {
 				return;
 			}
-			ScannedProperty last = page.get(page.size() - 1);
-			afterName = last.eventName();
-			afterPath = last.key();
+			cursor = cursorOf.apply(page.get(page.size() - 1));
 		}
+	}
+
+	private ScannedEvent toScannedEvent(GenericRecord row) {
+		return new ScannedEvent(row.getString("event_name"), Instant.ofEpochMilli(row.getLong("first_seen")),
+			Instant.ofEpochMilli(row.getLong("last_seen")));
+	}
+
+	private ScannedProperty toScannedProperty(GenericRecord row) {
+		return new ScannedProperty(row.getString("event_name"), row.getString("path"),
+			Arrays.asList(row.getString("types").split(",")), Instant.ofEpochMilli(row.getLong("first_seen")),
+			Instant.ofEpochMilli(row.getLong("last_seen")));
 	}
 
 	private Map<String, Object> parameters(UUID projectId, Instant since) {
@@ -141,11 +151,8 @@ public class RegistryScanner {
 	}
 
 	private QuerySettings settings() {
-		return new QuerySettings()
-			.serverSetting("max_execution_time", Long.toString(Math.max(1, properties.maxExecutionTime().toSeconds())))
-			.serverSetting("max_memory_usage", Long.toString(properties.maxMemoryUsage()))
-			.serverSetting("max_rows_to_read", Long.toString(properties.maxRowsToRead()))
-			.serverSetting("wait_end_of_query", "1");
+		return ClickHouseQuerySettings.guardrails(properties.maxExecutionTime(), properties.maxMemoryUsage(),
+			properties.maxRowsToRead());
 	}
 
 	public record ScannedEvent(String eventName, Instant firstSeen, Instant lastSeen) {

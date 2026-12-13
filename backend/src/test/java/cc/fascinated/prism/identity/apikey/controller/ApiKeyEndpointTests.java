@@ -3,47 +3,30 @@ package cc.fascinated.prism.identity.apikey.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.common.security.HashUtils;
-import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
+import cc.fascinated.prism.support.IngestClient;
 import cc.fascinated.prism.support.IntegrationTestBase;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Instant;
+import cc.fascinated.prism.support.ProjectFixtures;
 import java.util.Arrays;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 class ApiKeyEndpointTests extends IntegrationTestBase {
 
-	@LocalServerPort
-	private int port;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
-	@Autowired
-	private PasswordEncoder passwordEncoder;
 
-	private AccountFixtures accounts;
 	private Account owner;
 	private UUID orgId;
 	private UUID projectId;
 
 	@BeforeEach
 	void seed() throws Exception {
-		accounts = new AccountFixtures(port, jdbcTemplate, passwordEncoder);
-		accounts.reset();
-		owner = accounts.signUp();
-		orgId = accounts.createOrg(owner);
-		Reply project = owner.client().post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Web\",\"slug\":\"web\"}");
-		projectId = UUID.fromString(project.body().get("id").asString());
+		accounts().reset();
+		owner = accounts().signUp();
+		orgId = accounts().createOrg(owner);
+		projectId = ProjectFixtures.createProject(owner, orgId, "web");
 	}
 
 	private String keysPath() {
@@ -51,12 +34,7 @@ class ApiKeyEndpointTests extends IntegrationTestBase {
 	}
 
 	private int ingestStatus(String key) throws Exception {
-		String body = "{\"batch_id\":\"" + UUID.randomUUID() + "\",\"sent_at\":\"" + Instant.now()
-			+ "\",\"events\":[{\"event_name\":\"ping\"}]}";
-		HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/ingest"))
-			.header("Content-Type", "application/json").header("Authorization", "Bearer " + key)
-			.POST(HttpRequest.BodyPublishers.ofString(body)).build();
-		return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()).statusCode();
+		return new IngestClient(port).postSingleEvent(key, "ping").status();
 	}
 
 	@Test
@@ -132,11 +110,10 @@ class ApiKeyEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void keyManagementNeedsProjectAdmin() throws Exception {
-		Account editor = accounts.signUp();
-		Account outsider = accounts.signUp();
-		accounts.addOrgMember(orgId, editor, "MEMBER");
-		jdbcTemplate.update("INSERT INTO project_members (project_id, org_id, user_id, role) VALUES (?, ?, ?, 'EDITOR')",
-			projectId, orgId, editor.id());
+		Account editor = accounts().signUp();
+		Account outsider = accounts().signUp();
+		accounts().addOrgMember(orgId, editor, "MEMBER");
+		ProjectFixtures.addProjectMember(jdbcTemplate, projectId, orgId, editor, "EDITOR");
 		String keyId = owner.client().post(keysPath(), "{\"name\":\"k\",\"kind\":\"SECRET\"}").body().get("apiKey")
 			.get("id").asString();
 
@@ -171,10 +148,9 @@ class ApiKeyEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void requestsWithoutSessionAreUnauthorized() throws Exception {
-		BrowserClient anonymous = new BrowserClient(port);
-		anonymous.get("/api/v1/setup/status");
-		assertThat(anonymous.get(keysPath()).status()).isEqualTo(401);
-		assertThat(anonymous.post(keysPath(), "{\"name\":\"k\",\"kind\":\"SECRET\"}").status()).isEqualTo(401);
+		BrowserClient anonymousClient = anonymous();
+		assertThat(anonymousClient.get(keysPath()).status()).isEqualTo(401);
+		assertThat(anonymousClient.post(keysPath(), "{\"name\":\"k\",\"kind\":\"SECRET\"}").status()).isEqualTo(401);
 	}
 
 	private record JsonKey(tools.jackson.databind.JsonNode node) {

@@ -17,7 +17,7 @@ Most rejected or empty panels come from one of these.
 13. **Display options on the wrong panel.** `reduce` is for stat, `y_axis` for timeseries and bar, `legend` for timeseries, bar and pie, `smooth` for timeseries, and `donut`, `show_values` and `max_slices` for pie. `display.columns` keys must be metric keys or `group_by` fields of the query.
 14. **Summing a rate.** A stat over a `rate` series cannot use `reduce: "sum"`; use `avg`, `last`, `min` or `max`, or the `metrics` form for one rate over the whole range. A `rate` always needs `per`.
 15. **Wrong version.** `schema_version` must be {{schema_version}}.
-15. **Duplicate ids.** Panel ids and variable names must be unique.
-16. **Stale edits.** Always send the dashboard version you just read as `expectedVersion`. If saving fails with a version conflict, read the dashboard again and redo the change.
-17. **Empty is not wrong.** A new key or event can take a few minutes to appear in the discovery tools. If a panel is empty, check the time range first, then the hints from `preview_panel`.
-9. **Metrics mixed with events.** A query with `source: "metrics"` needs `metric` and cannot have `event_name`; an event query cannot have `metric`. An aggregation the metric's kind cannot do (`p95` of a gauge, `latest` of a histogram) is rejected with `aggregation_not_supported_for_kind`. `rate` always needs `per`. A label with many values (ids, urls) overflows into `__overflow__`: see metrics.
+16. **Duplicate ids.** Panel ids and variable names must be unique.
+17. **Stale edits.** Always send the dashboard version you just read as `expectedVersion`. If saving fails with a version conflict, read the dashboard again and redo the change.
+18. **Empty is not wrong.** A new key or event can take a few minutes to appear in the discovery tools. If a panel is empty, check the time range first, then the hints from `preview_panel`.
+19. **Metrics mixed with events.** A query with `source: "metrics"` needs `metric` and cannot have `event_name`; an event query cannot have `metric`. An aggregation the metric's kind cannot do (`p95` of a gauge, `latest` of a histogram) is rejected with `aggregation_not_supported_for_kind`. `rate` always needs `per`. A label with many values (ids, urls) overflows into `__overflow__`: see metrics.

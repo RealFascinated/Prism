@@ -36,7 +36,6 @@ public class FilterSql {
 	 * @param parameters        receives the filter's parameters
 	 * @param textExpression    reads a field of the filter as text, given the request's field name
 	 * @param numericExpression reads a field as a number, given the request's field name
-	 * @return the SQL condition
 	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code invalid_query} for a bad operator or value
 	 */
 	public String compile(QueryFilter filter, String name, Map<String, Object> parameters,

@@ -12,9 +12,6 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
-/**
- * Changes a dashboard with an ordered batch of operations.
- */
 @Component
 public class EditDashboardTool {
 

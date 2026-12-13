@@ -1,8 +1,7 @@
 /**
  * Every query key in one place, so readers and invalidations cannot drift apart.
  * Keys nest: invalidating a key also refreshes every key that starts with it, so
- * `orgs()` covers org lists, project lists and member lists, and `project(id)`
- * covers everything cached for one project.
+ * `orgs()` covers org lists, project lists and member lists.
  */
 export const queryKeys = {
 	setupStatus: () => ["setup-status"] as const,
@@ -16,7 +15,6 @@ export const queryKeys = {
 	orgAuditEvents: (orgId: string, filters: unknown) =>
 		["orgs", orgId, "audit-events", filters] as const,
 	adminMetrics: () => ["admin", "metrics"] as const,
-	project: (projectId: string) => ["projects", projectId] as const,
 	projectMembers: (projectId: string) =>
 		["projects", projectId, "members"] as const,
 	apiKeys: (projectId: string) => ["projects", projectId, "api-keys"] as const,
@@ -61,11 +59,11 @@ export const queryKeys = {
 		["projects", projectId, "metrics", "cardinality"] as const,
 	overviewDashboard: (projectId: string) =>
 		["projects", projectId, "overview-dashboard"] as const,
-	dashboardPanels: (projectId: string, dashboardId: string) =>
-		["projects", projectId, "panels", dashboardId] as const,
+	dashboardPanels: (projectId: string, scopeKey: string) =>
+		["projects", projectId, "panels", scopeKey] as const,
 	panel: (
 		projectId: string,
-		dashboardId: string,
+		scopeKey: string,
 		panelId: string,
 		period: "current" | "previous",
 		query: unknown,
@@ -73,7 +71,7 @@ export const queryKeys = {
 		to: string
 	) =>
 		[
-			...queryKeys.dashboardPanels(projectId, dashboardId),
+			...queryKeys.dashboardPanels(projectId, scopeKey),
 			panelId,
 			period,
 			query,

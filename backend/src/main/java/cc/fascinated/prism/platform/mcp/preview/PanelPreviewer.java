@@ -1,5 +1,6 @@
 package cc.fascinated.prism.platform.mcp.preview;
 
+import cc.fascinated.prism.analytics.dashboard.layout.DashboardPanels;
 import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
 import cc.fascinated.prism.analytics.dashboard.validation.DashboardDefinitionValidator;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
@@ -8,6 +9,7 @@ import cc.fascinated.prism.analytics.query.dto.QuerySeries;
 import cc.fascinated.prism.analytics.query.service.QueryService;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.time.RelativeTimes;
+import cc.fascinated.prism.common.validation.VariableReferences;
 import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.ProjectPermission;
 import cc.fascinated.prism.platform.mcp.dto.McpPanelPreview;
@@ -23,7 +25,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -41,8 +42,6 @@ public class PanelPreviewer {
 	static final int MAX_SERIES = 10;
 	static final int MAX_ROWS = 20;
 
-	private static final Pattern VARIABLE_REFERENCE = Pattern.compile("\\$\\{([A-Za-z_][A-Za-z0-9_]*)}");
-	private static final String STAT_TYPE = "stat";
 	private static final String DEFAULT_REDUCE = "last";
 	private static final Set<String> ZERO_FILLED = Set.of("count", "sum", "unique_actors", "unique");
 	private static final String DEFAULT_FROM = "now-24h";
@@ -94,7 +93,7 @@ public class PanelPreviewer {
 		ObjectNode query = (ObjectNode) prepared.path("query");
 		query.put("from", from.toString());
 		query.put("to", to.toString());
-		boolean stat = STAT_TYPE.equals(prepared.path("type").asString());
+		boolean stat = DashboardPanels.STAT.equals(prepared.path("type").asString());
 		String reduce = prepared.path("display").path("reduce").asString(DEFAULT_REDUCE);
 		if (stat && !query.has("metrics") && "sum".equals(reduce)) {
 			toWholeRange(query);
@@ -205,7 +204,7 @@ public class PanelPreviewer {
 		if (!(panel instanceof ObjectNode source)) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_panel", "panel must be an object");
 		}
-		if ("row".equals(source.path("type").asString())) {
+		if (DashboardPanels.ROW.equals(source.path("type").asString())) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_panel", "A row has no query to preview");
 		}
 		ObjectNode prepared = source.deepCopy();
@@ -233,7 +232,7 @@ public class PanelPreviewer {
 		}
 		ArrayNode kept = jsonMapper.createArrayNode();
 		for (JsonNode filter : filters) {
-			Matcher reference = VARIABLE_REFERENCE.matcher(filter.path("value").asString(""));
+			Matcher reference = VariableReferences.REFERENCE.matcher(filter.path("value").asString(""));
 			if (!(filter instanceof ObjectNode filterObject) || !reference.matches()) {
 				kept.add(filter);
 				continue;

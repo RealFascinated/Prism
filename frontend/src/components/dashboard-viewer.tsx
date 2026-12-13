@@ -65,13 +65,14 @@ import {
 import {
 	type DashboardDefinition,
 	type DashboardPanel as PanelDefinition,
+	type DashboardViewSearch,
 	isRow,
 	type PanelType,
 	refreshIntervalMs,
-	refreshOptions,
+	refreshChoicesFor,
 	saveDashboardDefinition,
-	resolveDashboardView,
 } from "@/lib/dashboards"
+import { resolveDashboardView } from "@/lib/dashboard-variables"
 
 type DashboardViewerProps = {
 	projectId: string
@@ -80,12 +81,7 @@ type DashboardViewerProps = {
 	dashboardId: string
 	/** Epoch milliseconds the loader resolved the page at, so the server and client render the same range. */
 	now: number
-	search: {
-		from?: string
-		to?: string
-		refresh?: string
-		vars?: Record<string, string>
-	}
+	search: DashboardViewSearch
 }
 
 /** Shows a dashboard; project editors can switch it to edit mode, which lives in component state only. */
@@ -136,7 +132,7 @@ type ControlsProps = {
 	definition: DashboardDefinition
 	editable: boolean
 	now: number
-	search: DashboardViewerProps["search"]
+	search: DashboardViewSearch
 }
 
 function Controls({
@@ -189,7 +185,7 @@ function Controls({
 		[current.time, current.refresh, current.variables, search, now]
 	)
 	const { timeRange, refresh, variableValues } = view
-	const refreshChoices = [...new Set([...refreshOptions, refresh])]
+	const refreshChoices = refreshChoicesFor(refresh)
 	const variables = current.variables
 	const settingsInvalid = Object.keys(settingsErrors(draft.content)).length > 0
 	const chosen = search.vars ?? {}
@@ -236,7 +232,7 @@ function Controls({
 	const saveError =
 		editing && saveFailure?.panels === draft.panels ? saveFailure : null
 
-	const setSearch = (patch: Partial<DashboardViewerProps["search"]>) =>
+	const setSearch = (patch: Partial<DashboardViewSearch>) =>
 		void navigate({
 			search: (previous) => ({ ...previous, ...patch }),
 			replace: true,
@@ -405,7 +401,7 @@ function Controls({
 			) : (
 				<DashboardPanel
 					projectId={projectId}
-					dashboardId={dashboardId}
+					scopeKey={dashboardId}
 					panel={panel}
 					timeRange={timeRange}
 					variableValues={variableValues}

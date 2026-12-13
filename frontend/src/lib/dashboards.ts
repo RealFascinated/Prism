@@ -1,7 +1,5 @@
 import { api } from "./api"
-import { toApiError } from "./api-error"
-import { requireOk } from "./api-request"
-import { rangeFromSearch, type TimeRange } from "./time-range"
+import { requireData, requireOk } from "./api-request"
 import type { FormatId } from "./formats"
 import type { Threshold } from "./thresholds"
 import type { components } from "@/api/schema"
@@ -9,7 +7,6 @@ import layoutSizes from "./layout-sizes.json"
 
 type QueryRequest = components["schemas"]["QueryRequest"]
 export type DashboardSummary = components["schemas"]["DashboardSummaryResponse"]
-export type DashboardResponse = components["schemas"]["DashboardResponse"]
 
 export const panelTypes = ["timeseries", "bar", "stat", "table", "pie"] as const
 
@@ -36,7 +33,6 @@ export const defaultStatReduction: StatReduction = "last"
 export const legendPositions = ["top", "bottom", "right", "hidden"] as const
 export type LegendPosition = (typeof legendPositions)[number]
 
-/** Panel types that draw a legend. */
 export function hasLegend(type: string) {
 	return type === "timeseries" || type === "bar" || type === "pie"
 }
@@ -122,6 +118,17 @@ export const allEventsFilter = {
 	value: "",
 } as const
 
+/** Tells the blank all-events filter apart from one the user added, so the editor can drop it when a panel picks an event. */
+export function isAllEventsFilter(
+	filter: NonNullable<DataPanel["query"]["filters"]>[number]
+) {
+	return (
+		filter.property === allEventsFilter.property &&
+		filter.op === allEventsFilter.op &&
+		filter.value === allEventsFilter.value
+	)
+}
+
 /** One timeseries panel counting every event, so a new dashboard shows data right away. */
 export const starterDefinition: DashboardDefinition = {
 	schema_version: DASHBOARD_SCHEMA_VERSION,
@@ -151,6 +158,12 @@ export type PanelType = DataPanel["type"]
 export const gridColumns = 24
 export const gridRowHeight = 32
 export const gridGap = 16
+
+/**
+ * Tailwind needs the literal class, so the 64px threshold cannot come from a constant.
+ * The query measures the panel body, a fixed-size container, so showing the footer never changes the measurement.
+ */
+export const footerVisibleClass = "[@container(min-height:64px)]:flex"
 
 export const panelTypeLabels: Record<PanelType, string> = {
 	timeseries: "Time series",
@@ -222,17 +235,12 @@ export async function createDashboard(
 	projectId: string,
 	values: { name: string }
 ) {
-	const { data, error, response } = await api.POST(
-		"/api/v1/projects/{projectId}/dashboards",
-		{
+	return requireData(
+		await api.POST("/api/v1/projects/{projectId}/dashboards", {
 			params: { path: { projectId } },
 			body: { ...values, definition: starterDefinition },
-		}
+		})
 	)
-	if (!data) {
-		throw toApiError(error, response)
-	}
-	return data
 }
 
 /** Saves the whole definition; a stale `version` fails with `version_conflict`. */
@@ -241,14 +249,12 @@ export async function saveDashboardDefinition(
 	dashboardId: string,
 	values: { name: string; definition: DashboardDefinition; version: number }
 ) {
-	const { data, error, response } = await api.PUT(
-		"/api/v1/projects/{projectId}/dashboards/{dashboardId}",
-		{ params: { path: { projectId, dashboardId } }, body: values }
+	return requireData(
+		await api.PUT("/api/v1/projects/{projectId}/dashboards/{dashboardId}", {
+			params: { path: { projectId, dashboardId } },
+			body: values,
+		})
 	)
-	if (!data) {
-		throw toApiError(error, response)
-	}
-	return data
 }
 
 /** Reads the current version first, so a rename never fails on a stale version. */
@@ -257,21 +263,19 @@ export async function updateDashboardDetails(
 	dashboardId: string,
 	values: { name: string }
 ) {
-	const current = await api.GET(
-		"/api/v1/projects/{projectId}/dashboards/{dashboardId}",
-		{ params: { path: { projectId, dashboardId } } }
+	const current = requireData(
+		await api.GET("/api/v1/projects/{projectId}/dashboards/{dashboardId}", {
+			params: { path: { projectId, dashboardId } },
+		})
 	)
-	if (!current.data) {
-		throw toApiError(current.error, current.response)
-	}
 	const result = await api.PUT(
 		"/api/v1/projects/{projectId}/dashboards/{dashboardId}",
 		{
 			params: { path: { projectId, dashboardId } },
 			body: {
 				...values,
-				definition: current.data.definition,
-				version: current.data.version ?? 0,
+				definition: current.definition,
+				version: current.version ?? 0,
 			},
 		}
 	)
@@ -305,7 +309,22 @@ export async function setDashboardStar(
 	)
 }
 
-export const refreshOptions = ["off", "10s", "30s", "1m", "5m", "15m", "1h"]
+const refreshOptions = ["off", "10s", "30s", "1m", "5m", "15m", "1h"]
+
+/** Menu text for an auto-refresh interval; "off" is shown capitalised, other values as-is. */
+export function refreshLabel(interval: string): string {
+	return interval === "off" ? "Off" : interval
+}
+
+/** Labels for every built-in refresh option, keyed by interval, for option pickers. */
+export const refreshOptionLabels: Record<string, string> = Object.fromEntries(
+	refreshOptions.map((option) => [option, refreshLabel(option)])
+)
+
+/** The built-in refresh options plus the current value, which may come from a shared URL. */
+export function refreshChoicesFor(current: string): string[] {
+	return [...new Set([...refreshOptions, current])]
+}
 
 export function refreshIntervalMs(refresh: string): number | false {
 	const match = /^(\d+)([smh])$/.exec(refresh)
@@ -316,97 +335,9 @@ export function refreshIntervalMs(refresh: string): number | false {
 	return Number(match[1]) * unitMs
 }
 
-/** The value a variable has right now: the viewer's choice, else the definition's default. */
-export function variableValue(
-	variable: DashboardVariable,
-	chosen: Partial<Record<string, string>>
-): string {
-	const picked = chosen[variable.name]
-	if (picked !== undefined) {
-		return picked
-	}
-	return variable.default == null ? "" : String(variable.default)
-}
-
-/**
- * Fills `${name}` filter values from the variables. A variable with no value
- * drops its filter, so "no choice" means every value. A `gt` or `lt` filter whose
- * variable is not a number drops its filter the same way.
- */
-export function substituteVariables(
-	query: DataPanel["query"],
-	values: Partial<Record<string, string>>
-): DataPanel["query"] {
-	const cohort = query.cohort
-	if (!query.filters && !cohort?.filters) {
-		return query
-	}
-	return {
-		...query,
-		...(query.filters
-			? { filters: substituteFilters(query.filters, values) }
-			: {}),
-		...(cohort?.filters
-			? {
-					cohort: {
-						...cohort,
-						filters: substituteFilters(cohort.filters, values),
-					},
-				}
-			: {}),
-	}
-}
-
-function substituteFilters<TFilter extends { op: string; value?: unknown }>(
-	filters: TFilter[],
-	values: Partial<Record<string, string>>
-): TFilter[] {
-	return filters.flatMap((filter) => {
-		const match =
-			typeof filter.value === "string"
-				? /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(filter.value)
-				: null
-		if (!match) {
-			return [filter]
-		}
-		const value = values[match[1]]
-		if (value === undefined || value === "") {
-			return []
-		}
-		if (filter.op === "in") {
-			return [{ ...filter, value: [value] }]
-		}
-		if (filter.op === "gt" || filter.op === "lt") {
-			const number = Number(value)
-			return Number.isFinite(number) ? [{ ...filter, value: number }] : []
-		}
-		return [{ ...filter, value }]
-	})
-}
-
 export type DashboardViewSearch = {
 	from?: string
 	to?: string
 	refresh?: string
 	vars?: Record<string, string>
-}
-
-/** What the page shows for a dashboard and the URL: the range, refresh choice and variable values. */
-export function resolveDashboardView(
-	content: Pick<DashboardDefinition, "time" | "variables"> & {
-		refresh?: string
-	},
-	search: DashboardViewSearch,
-	now: Date
-) {
-	const timeRange: TimeRange = rangeFromSearch(search, content.time, now)
-	const refresh = search.refresh ?? content.refresh ?? "off"
-	const chosen = search.vars ?? {}
-	const variableValues = Object.fromEntries(
-		(content.variables ?? []).map((variable) => [
-			variable.name,
-			variableValue(variable, chosen),
-		])
-	)
-	return { timeRange, refresh, variableValues }
 }

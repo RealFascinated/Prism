@@ -15,7 +15,7 @@ import {
 	rowSize,
 } from "./dashboards"
 import { withColumnLabel } from "./display"
-import { renameVariableUses } from "./panel-form"
+import { renameVariableUses } from "./dashboard-variables"
 
 /** Everything the editor can change on a dashboard; saved as one definition and name. */
 export type DraftContent = {
@@ -37,11 +37,11 @@ export type GridPlacement = {
 	h: number
 }
 
-export type PanelChanges = Partial<
+type PanelChanges = Partial<
 	Pick<DataPanel, "title" | "type" | "query" | "display" | "description">
 >
 
-export type DraftAction =
+type DraftAction =
 	| { type: "reset"; content: DraftContent }
 	| {
 			type: "add"
@@ -75,7 +75,6 @@ function bottomOf(panels: DashboardPanel[]) {
 	)
 }
 
-/** The editable content of a saved dashboard. */
 export function contentOf(
 	name: string,
 	definition: DashboardDefinition
@@ -91,7 +90,7 @@ export function contentOf(
 }
 
 /** The variable with `value` as its default; an empty value removes the default. */
-export function withVariableValue(
+function withVariableValue(
 	variable: DashboardVariable,
 	value: string
 ): DashboardVariable {

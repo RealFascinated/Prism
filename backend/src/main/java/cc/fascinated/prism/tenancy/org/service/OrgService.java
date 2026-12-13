@@ -91,7 +91,6 @@ public class OrgService {
 	 * Changes an org's name and/or slug; fields left {@code null} are kept.
 	 *
 	 * @param userId the acting user
-	 * @param orgId the org
 	 * @param name the new name, or {@code null}
 	 * @param slug the new slug, or {@code null}
 	 * @return the updated org with the caller's role
@@ -120,10 +119,8 @@ public class OrgService {
 	 * Changes a member's role. The org row is locked first so two concurrent changes cannot both demote the owners.
 	 *
 	 * @param actorId the acting user
-	 * @param orgId the org
 	 * @param targetUserId the member whose role changes
 	 * @param newRole the role to assign
-	 * @return the updated member
 	 * @throws ApiException 404 {@code member_not_found}, 403 {@code forbidden}, 409 {@code last_owner}
 	 * or {@code cannot_change_own_role}
 	 */
@@ -153,7 +150,6 @@ public class OrgService {
 	 * member-management rights.
 	 *
 	 * @param actorId the acting user
-	 * @param orgId the org
 	 * @param targetUserId the member to remove
 	 * @throws ApiException 404 {@code member_not_found}, 403 {@code forbidden}, 409 {@code last_owner}
 	 */
@@ -181,7 +177,6 @@ public class OrgService {
 	 * projects and finally the org are removed by background tasks.
 	 *
 	 * @param userId the acting user
-	 * @param orgId the org
 	 * @throws ApiException 404 {@code org_not_found} for a non-member, 403 {@code forbidden} for a non-owner
 	 */
 	@Transactional

@@ -17,7 +17,6 @@ public final class Counter {
 		this.warnings = warnings;
 	}
 
-	/** Adds 1. */
 	public void add() {
 		add(1);
 	}

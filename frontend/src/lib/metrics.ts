@@ -1,7 +1,12 @@
+import {
+	aggregationLabels,
+	aggregations,
+	type Aggregation,
+	isMetricSource,
+} from "./aggregations"
 import type { DataPanel } from "./dashboards"
-import type { Aggregation } from "./panel-form"
 
-export const metricKinds = ["counter", "gauge", "histogram"] as const
+const metricKinds = ["counter", "gauge", "histogram"] as const
 
 export type MetricKind = (typeof metricKinds)[number]
 
@@ -13,18 +18,9 @@ const kindAggregations: Record<MetricKind, readonly Aggregation[]> = {
 }
 
 /** Every aggregation a metrics query accepts, for a metric whose kind is not known yet. */
-const allMetricAggregations: readonly Aggregation[] = [
-	"rate",
-	"sum",
-	"avg",
-	"min",
-	"max",
-	"latest",
-	"p50",
-	"p90",
-	"p95",
-	"p99",
-]
+const allMetricAggregations: readonly Aggregation[] = aggregations.filter(
+	(aggregation) => isMetricSource(aggregation)
+)
 
 /** The kind named by the API, or undefined for a kind this version does not know. */
 export function parseMetricKind(kind: string | undefined) {
@@ -36,6 +32,16 @@ export function metricAggregationsFor(
 	kind: MetricKind | undefined
 ): readonly Aggregation[] {
 	return kind ? kindAggregations[kind] : allMetricAggregations
+}
+
+/** The aggregations a metric of this kind offers, by label; every metric aggregation when the kind is unknown. */
+export function metricAggregationLabels(kind: MetricKind | undefined) {
+	return Object.fromEntries(
+		metricAggregationsFor(kind).map((aggregation) => [
+			aggregation,
+			aggregationLabels[aggregation],
+		])
+	) as Record<Aggregation, string>
 }
 
 export function defaultMetricAggregation(

@@ -35,6 +35,6 @@ public class DashboardResources {
 	@McpResource(name = "dashboard_schema", uri = "prism://schema/dashboard", mimeType = "application/schema+json", description = """
 		The JSON Schema (draft 2020-12) of a dashboard definition.""")
 	public String dashboardSchema(McpTransportContext context) {
-		return McpJson.write(validator.schema());
+		return McpJson.write(validator.schemaDocument());
 	}
 }

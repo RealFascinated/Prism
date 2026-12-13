@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { toast } from "sonner"
+import { FormMessage } from "@/components/form-message"
 import { CredentialDialog } from "@/components/security/credential-dialog"
 import { EnableTwoFactorDialog } from "@/components/security/enable-two-factor-dialog"
 import { RecoveryCodesDialog } from "@/components/security/recovery-codes-dialog"
@@ -80,9 +81,7 @@ export function TwoFactorSection() {
 						{startSetup.isPending ? "Starting…" : "Enable two-factor"}
 					</Button>
 					{startSetup.error && (
-						<p role="alert" className="text-sm text-destructive">
-							{errorMessage(startSetup.error)}
-						</p>
+						<FormMessage message={errorMessage(startSetup.error)} />
 					)}
 				</div>
 			)}

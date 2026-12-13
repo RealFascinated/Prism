@@ -8,6 +8,7 @@ import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
+import java.time.Duration;
 import org.springframework.stereotype.Service;
 
 /**
@@ -40,10 +41,6 @@ public class TotpService {
 	 */
 	public String newSecret() {
 		return new String(SecretGenerator.generate(), StandardCharsets.UTF_8);
-	}
-
-	public byte[] encrypt(UserRow user, String secret) {
-		return cipher.encrypt(user.getId(), secret);
 	}
 
 	/**
@@ -87,6 +84,6 @@ public class TotpService {
 	}
 
 	private static TOTPGenerator generator(String secret) {
-		return new TOTPGenerator.Builder(secret).build();
+		return new TOTPGenerator.Builder(secret).withPeriod(Duration.ofSeconds(STEP_SECONDS)).build();
 	}
 }

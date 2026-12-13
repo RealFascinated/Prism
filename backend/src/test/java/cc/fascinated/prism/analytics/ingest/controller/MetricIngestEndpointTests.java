@@ -2,115 +2,45 @@ package cc.fascinated.prism.analytics.ingest.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.analytics.usage.service.UsageCounters;
-import cc.fascinated.prism.common.security.HashUtils;
+import cc.fascinated.prism.analytics.usage.service.UsageFlushService;
+import cc.fascinated.prism.support.IngestClient;
+import cc.fascinated.prism.support.IngestClient.Response;
 import cc.fascinated.prism.support.IntegrationTestBase;
+import cc.fascinated.prism.support.MetricFixtures;
+import cc.fascinated.prism.support.ProjectFixtures;
+import cc.fascinated.prism.support.ProjectFixtures.Seeded;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 @TestPropertySource(properties = {"prism.ingest.max-series-per-metric=3", "prism.ingest.max-series-per-project=5"})
 class MetricIngestEndpointTests extends IntegrationTestBase {
 
-	private static final JsonMapper MAPPER = JsonMapper.builder().build();
-
-	@LocalServerPort
-	private int port;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
 	@Autowired
 	private Client clickHouse;
 	@Autowired
-	private UsageCounters usageCounters;
-
-	private record Response(int status, JsonNode body) {
-	}
-
-	private record Seeded(UUID projectId, String key) {
-	}
-
-	private Seeded seedProject() {
-		UUID orgId = UUID.randomUUID();
-		UUID projectId = UUID.randomUUID();
-		jdbcTemplate.update("INSERT INTO orgs (id, slug, name) VALUES (?, ?, 'Org')", orgId, "org-" + orgId);
-		jdbcTemplate.update("INSERT INTO projects (id, org_id, slug, name, retention_days) VALUES (?, ?, 'p', 'P', 30)",
-			projectId, orgId);
-		String key = "prism_" + UUID.randomUUID();
-		jdbcTemplate.update("INSERT INTO api_keys (project_id, name, kind, key_prefix, key_hash, allowed_origins) "
-			+ "VALUES (?, 'k', 'SECRET', 'prism_', ?, ?)", projectId, HashUtils.sha256(key), new String[0]);
-		return new Seeded(projectId, key);
-	}
+	private UsageFlushService usageFlushService;
 
 	private Response post(Seeded seeded, UUID batchId, List<?> events, List<?> metrics) throws Exception {
-		Map<String, Object> body = new LinkedHashMap<>();
-		body.put("batch_id", batchId.toString());
-		body.put("sent_at", Instant.now().toString());
-		if (events != null) {
-			body.put("events", events);
-		}
-		if (metrics != null) {
-			body.put("metrics", metrics);
-		}
-		HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/ingest"))
-			.header("Content-Type", "application/json").header("Authorization", "Bearer " + seeded.key())
-			.POST(HttpRequest.BodyPublishers.ofString(MAPPER.writeValueAsString(body))).build();
-		HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
-		return new Response(response.statusCode(), MAPPER.readTree(response.body()));
+		return new IngestClient(port).post(seeded.key(), MetricFixtures.batch(batchId, events, metrics));
 	}
 
 	private Response post(Seeded seeded, Object... metrics) throws Exception {
-		return post(seeded, UUID.randomUUID(), null, java.util.Arrays.asList(metrics));
+		return post(seeded, UUID.randomUUID(), null, Arrays.asList(metrics));
 	}
 
 	private static String name() {
 		return "t_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
-	}
-
-	private static Map<String, Object> point(String name, String kind, Map<String, String> labels, Object value) {
-		long end = System.currentTimeMillis();
-		Map<String, Object> point = new LinkedHashMap<>();
-		point.put("name", name);
-		point.put("kind", kind);
-		point.put("labels", labels);
-		point.put("start", end - 10_000);
-		point.put("end", end);
-		if (value != null) {
-			point.put(kind.equals("histogram") ? "histogram" : "value", value);
-		}
-		return point;
-	}
-
-	private static Map<String, Object> counter(String name, Map<String, String> labels, double value) {
-		return point(name, "counter", labels, value);
-	}
-
-	private static Map<String, Object> histogram(long count, double sum, double min, double max, long zero,
-		Map<String, Long> buckets) {
-		Map<String, Object> histogram = new LinkedHashMap<>();
-		histogram.put("count", count);
-		histogram.put("sum", sum);
-		histogram.put("min", min);
-		histogram.put("max", max);
-		histogram.put("zero", zero);
-		histogram.put("buckets", buckets);
-		return histogram;
 	}
 
 	private List<GenericRecord> query(String sql) {
@@ -138,16 +68,18 @@ class MetricIngestEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void counterGaugeAndHistogramAreStored() throws Exception {
-		Seeded seeded = seedProject();
+		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
 		String requests = name();
 		String memory = name();
 		String latency = name();
-		Map<String, Object> histogramValue = histogram(4, 12, 0, 10, 1, Map.of("0", 2L, "117", 1L));
+		Instant end = Instant.now();
+		Map<String, Object> latencyHistogram = MetricFixtures.histogramValue(4, 12, 0, 10, 1,
+			Map.of("0", 2L, "117", 1L));
 
 		Response response = post(seeded, UUID.randomUUID(), null, List.of(
-			counter(requests, Map.of("route", "/a"), 7),
-			point(memory, "gauge", Map.of(), -2.5),
-			point(latency, "histogram", Map.of("route", "/a"), histogramValue)));
+			MetricFixtures.counter(requests, Map.of("route", "/a"), end, 7),
+			MetricFixtures.gauge(memory, Map.of(), end, -2.5),
+			MetricFixtures.histogram(latency, Map.of("route", "/a"), end, latencyHistogram)));
 
 		assertThat(response.status()).isEqualTo(200);
 		assertThat(response.body().get("accepted").asInt()).isZero();
@@ -178,13 +110,16 @@ class MetricIngestEndpointTests extends IntegrationTestBase {
 		assertThat(buckets.get(1).getInteger("idx")).isEqualTo(117);
 		assertThat(query("SELECT kind, labels['route'] AS route FROM metric_series FINAL WHERE " + project
 			+ " AND metric = '" + latency + "'").get(0).getString("route")).isEqualTo("/a");
-		assertThat(usageCounters.pending(seeded.projectId()).metrics()).isEqualTo(3);
+		usageFlushService.flush();
+		assertThat(jdbcTemplate.queryForObject("SELECT COALESCE(SUM(metrics), 0) FROM project_usage WHERE project_id = ?",
+			Long.class, seeded.projectId())).isEqualTo(3);
 	}
 
 	@Test
 	void labelOrderDoesNotCreateASecondSeries() throws Exception {
-		Seeded seeded = seedProject();
+		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
 		String metric = name();
+		Instant end = Instant.now();
 		Map<String, String> forward = new LinkedHashMap<>();
 		forward.put("a", "1");
 		forward.put("b", "2");
@@ -192,8 +127,8 @@ class MetricIngestEndpointTests extends IntegrationTestBase {
 		backward.put("b", "2");
 		backward.put("a", "1");
 
-		post(seeded, counter(metric, forward, 1));
-		post(seeded, counter(metric, backward, 1));
+		post(seeded, MetricFixtures.counter(metric, forward, end, 1));
+		post(seeded, MetricFixtures.counter(metric, backward, end, 1));
 
 		String project = "project_id = '" + seeded.projectId() + "'";
 		assertThat(count("SELECT uniqExact(fingerprint) FROM metric_samples WHERE " + project)).isEqualTo(1);
@@ -203,11 +138,13 @@ class MetricIngestEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void replayedBatchIsStoredOnce() throws Exception {
-		Seeded seeded = seedProject();
+		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
 		UUID batchId = UUID.randomUUID();
+		Instant end = Instant.now();
 		List<Map<String, Object>> metrics = List.of(
-			counter(name(), Map.of(), 1),
-			point(name(), "histogram", Map.of(), histogram(1, 5, 5, 5, 0, Map.of("81", 1L))));
+			MetricFixtures.counter(name(), Map.of(), end, 1),
+			MetricFixtures.histogram(name(), Map.of(), end,
+				MetricFixtures.histogramValue(1, 5, 5, 5, 0, Map.of("81", 1L))));
 
 		post(seeded, batchId, null, metrics);
 		post(seeded, batchId, null, metrics);
@@ -219,12 +156,15 @@ class MetricIngestEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void pointsOverThePerMetricLimitFoldIntoTheOverflowSeries() throws Exception {
-		Seeded seeded = seedProject();
+		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
 		String metric = name();
-		Response first = post(seeded, counter(metric, Map.of("id", "a"), 1), counter(metric, Map.of("id", "b"), 1),
-			counter(metric, Map.of("id", "c"), 1));
-		Response second = post(seeded, counter(metric, Map.of("id", "d"), 5), counter(metric, Map.of("id", "e"), 7),
-			counter(metric, Map.of("id", "a"), 1));
+		Instant end = Instant.now();
+		Response first = post(seeded, MetricFixtures.counter(metric, Map.of("id", "a"), end, 1),
+			MetricFixtures.counter(metric, Map.of("id", "b"), end, 1),
+			MetricFixtures.counter(metric, Map.of("id", "c"), end, 1));
+		Response second = post(seeded, MetricFixtures.counter(metric, Map.of("id", "d"), end, 5),
+			MetricFixtures.counter(metric, Map.of("id", "e"), end, 7),
+			MetricFixtures.counter(metric, Map.of("id", "a"), end, 1));
 
 		assertThat(first.body().get("overflowed_metrics").asInt()).isZero();
 		assertThat(second.body().get("accepted_metrics").asInt()).isEqualTo(3);
@@ -242,12 +182,16 @@ class MetricIngestEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void overflowWithinOneBatchAndTheOverflowSeriesNeverCountsTowardTheLimit() throws Exception {
-		Seeded seeded = seedProject();
+		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
 		String metric = name();
+		Instant end = Instant.now();
 
-		Response response = post(seeded, counter(metric, Map.of("id", "a"), 1), counter(metric, Map.of("id", "b"), 1),
-			counter(metric, Map.of("id", "c"), 1), counter(metric, Map.of("id", "d"), 1));
-		Response again = post(seeded, counter(metric, Map.of("id", "e"), 1), counter(metric, Map.of("id", "a"), 1));
+		Response response = post(seeded, MetricFixtures.counter(metric, Map.of("id", "a"), end, 1),
+			MetricFixtures.counter(metric, Map.of("id", "b"), end, 1),
+			MetricFixtures.counter(metric, Map.of("id", "c"), end, 1),
+			MetricFixtures.counter(metric, Map.of("id", "d"), end, 1));
+		Response again = post(seeded, MetricFixtures.counter(metric, Map.of("id", "e"), end, 1),
+			MetricFixtures.counter(metric, Map.of("id", "a"), end, 1));
 
 		assertThat(response.body().get("overflowed_metrics").asInt()).isEqualTo(1);
 		assertThat(again.body().get("overflowed_metrics").asInt()).isEqualTo(1);
@@ -258,13 +202,17 @@ class MetricIngestEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void pointsOverThePerProjectLimitFoldIntoTheOverflowSeries() throws Exception {
-		Seeded seeded = seedProject();
+		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
 		String first = name();
 		String second = name();
+		Instant end = Instant.now();
 
-		Response response = post(seeded, counter(first, Map.of("id", "a"), 1), counter(first, Map.of("id", "b"), 1),
-			counter(first, Map.of("id", "c"), 1), counter(second, Map.of("id", "a"), 1),
-			counter(second, Map.of("id", "b"), 1), counter(second, Map.of("id", "c"), 1));
+		Response response = post(seeded, MetricFixtures.counter(first, Map.of("id", "a"), end, 1),
+			MetricFixtures.counter(first, Map.of("id", "b"), end, 1),
+			MetricFixtures.counter(first, Map.of("id", "c"), end, 1),
+			MetricFixtures.counter(second, Map.of("id", "a"), end, 1),
+			MetricFixtures.counter(second, Map.of("id", "b"), end, 1),
+			MetricFixtures.counter(second, Map.of("id", "c"), end, 1));
 
 		assertThat(response.body().get("accepted_metrics").asInt()).isEqualTo(6);
 		assertThat(response.body().get("overflowed_metrics").asInt()).isEqualTo(1);
@@ -276,34 +224,35 @@ class MetricIngestEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void everyInvalidPointIsRejectedWithItsCode() throws Exception {
-		Seeded seeded = seedProject();
+		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
 		String metric = name();
-		Map<String, Object> badName = counter("1bad", Map.of(), 1);
-		Map<String, Object> badKind = point(metric, "summary", Map.of(), 1.0);
-		Map<String, Object> badLabelKey = counter(metric, Map.of("bad-key", "x"), 1);
-		Map<String, Object> reservedLabelKey = counter(metric, Map.of("__overflow__", "true"), 1);
-		Map<String, Object> longLabelValue = counter(metric, Map.of("k", "x".repeat(257)), 1);
-		Map<String, Object> labelNotString = counter(metric, null, 1);
+		Instant end = Instant.now();
+		Map<String, Object> badName = MetricFixtures.counter("1bad", Map.of(), end, 1);
+		Map<String, Object> badKind = MetricFixtures.point(metric, "summary", Map.of(), end, 1.0);
+		Map<String, Object> badLabelKey = MetricFixtures.counter(metric, Map.of("bad-key", "x"), end, 1);
+		Map<String, Object> reservedLabelKey = MetricFixtures.counter(metric, Map.of("__overflow__", "true"), end, 1);
+		Map<String, Object> longLabelValue = MetricFixtures.counter(metric, Map.of("k", "x".repeat(257)), end, 1);
+		Map<String, Object> labelNotString = MetricFixtures.counter(metric, null, end, 1);
 		labelNotString.put("labels", Map.of("k", 5));
 		Map<String, String> manyLabels = new LinkedHashMap<>();
 		for (int i = 0; i < 17; i++) {
 			manyLabels.put("l" + i, "v");
 		}
-		Map<String, Object> reversedWindow = counter(metric, Map.of(), 1);
+		Map<String, Object> reversedWindow = MetricFixtures.counter(metric, Map.of(), end, 1);
 		reversedWindow.put("start", (long) reversedWindow.get("end"));
-		Map<String, Object> longWindow = counter(metric, Map.of(), 1);
+		Map<String, Object> longWindow = MetricFixtures.counter(metric, Map.of(), end, 1);
 		longWindow.put("start", (long) longWindow.get("end") - 3_600_001);
-		Map<String, Object> tooOld = counter(metric, Map.of(), 1);
+		Map<String, Object> tooOld = MetricFixtures.counter(metric, Map.of(), end, 1);
 		tooOld.put("end", System.currentTimeMillis() - 8L * 24 * 3_600_000);
 		tooOld.put("start", (long) tooOld.get("end") - 1000);
-		Map<String, Object> inTheFuture = counter(metric, Map.of(), 1);
+		Map<String, Object> inTheFuture = MetricFixtures.counter(metric, Map.of(), end, 1);
 		inTheFuture.put("end", System.currentTimeMillis() + 2L * 3_600_000);
 		inTheFuture.put("start", (long) inTheFuture.get("end") - 1000);
-		Map<String, Object> windowNotNumber = counter(metric, Map.of(), 1);
+		Map<String, Object> windowNotNumber = MetricFixtures.counter(metric, Map.of(), end, 1);
 		windowNotNumber.put("end", "soon");
-		Map<String, Object> negativeCounter = counter(metric, Map.of(), -1);
-		Map<String, Object> missingValue = point(metric, "gauge", Map.of(), null);
-		Map<String, Object> stringValue = point(metric, "gauge", Map.of(), "5");
+		Map<String, Object> negativeCounter = MetricFixtures.counter(metric, Map.of(), end, -1);
+		Map<String, Object> missingValue = MetricFixtures.point(metric, "gauge", Map.of(), end);
+		Map<String, Object> stringValue = MetricFixtures.point(metric, "gauge", Map.of(), end, "5");
 		Map<String, Long> oneBucket = Map.of("0", 1L);
 		Map<String, Long> tooManyBuckets = new LinkedHashMap<>();
 		for (int i = 0; i < 513; i++) {
@@ -318,7 +267,7 @@ class MetricIngestEndpointTests extends IntegrationTestBase {
 		assertThat(rejectionOf(seeded, reservedLabelKey)).isEqualTo("0:invalid_label");
 		assertThat(rejectionOf(seeded, longLabelValue)).isEqualTo("0:invalid_label");
 		assertThat(rejectionOf(seeded, labelNotString)).isEqualTo("0:invalid_label");
-		assertThat(rejectionOf(seeded, point(metric, "counter", manyLabels, 1.0))).isEqualTo("0:too_many_labels");
+		assertThat(rejectionOf(seeded, MetricFixtures.counter(metric, manyLabels, end, 1.0))).isEqualTo("0:too_many_labels");
 		assertThat(rejectionOf(seeded, reversedWindow)).isEqualTo("0:invalid_window");
 		assertThat(rejectionOf(seeded, longWindow)).isEqualTo("0:invalid_window");
 		assertThat(rejectionOf(seeded, tooOld)).isEqualTo("0:invalid_window");
@@ -327,29 +276,31 @@ class MetricIngestEndpointTests extends IntegrationTestBase {
 		assertThat(rejectionOf(seeded, negativeCounter)).isEqualTo("0:invalid_value");
 		assertThat(rejectionOf(seeded, missingValue)).isEqualTo("0:invalid_value");
 		assertThat(rejectionOf(seeded, stringValue)).isEqualTo("0:invalid_value");
-		assertThat(rejectionOf(seeded, point(metric, "histogram", Map.of(), null))).isEqualTo("0:invalid_histogram");
-		assertThat(rejectionOf(seeded, point(metric, "histogram", Map.of(), histogram(3, 1, 1, 1, 0, oneBucket))))
+		assertThat(rejectionOf(seeded, MetricFixtures.point(metric, "histogram", Map.of(), end)))
 			.isEqualTo("0:invalid_histogram");
-		assertThat(rejectionOf(seeded, point(metric, "histogram", Map.of(), histogram(0, 0, 0, 0, 0, Map.of()))))
-			.isEqualTo("0:invalid_histogram");
-		assertThat(rejectionOf(seeded, point(metric, "histogram", Map.of(), histogram(1, 1, 5, 1, 0, oneBucket))))
-			.isEqualTo("0:invalid_histogram");
-		assertThat(rejectionOf(seeded, point(metric, "histogram", Map.of(), histogram(1, 1, 1, 1, 0, Map.of("x", 1L)))))
-			.isEqualTo("0:invalid_histogram");
-		assertThat(rejectionOf(seeded, point(metric, "histogram", Map.of(), histogram(1, 1, 1, 1, 0, Map.of("01", 1L)))))
-			.isEqualTo("0:invalid_histogram");
-		assertThat(rejectionOf(seeded, point(metric, "histogram", Map.of(), histogram(513, 1, 1, 1, 0, tooManyBuckets))))
-			.isEqualTo("0:too_many_buckets");
+		assertThat(rejectionOf(seeded, MetricFixtures.histogram(metric, Map.of(), end,
+			MetricFixtures.histogramValue(3, 1, 1, 1, 0, oneBucket)))).isEqualTo("0:invalid_histogram");
+		assertThat(rejectionOf(seeded, MetricFixtures.histogram(metric, Map.of(), end,
+			MetricFixtures.histogramValue(0, 0, 0, 0, 0, Map.of())))).isEqualTo("0:invalid_histogram");
+		assertThat(rejectionOf(seeded, MetricFixtures.histogram(metric, Map.of(), end,
+			MetricFixtures.histogramValue(1, 1, 5, 1, 0, oneBucket)))).isEqualTo("0:invalid_histogram");
+		assertThat(rejectionOf(seeded, MetricFixtures.histogram(metric, Map.of(), end,
+			MetricFixtures.histogramValue(1, 1, 1, 1, 0, Map.of("x", 1L))))).isEqualTo("0:invalid_histogram");
+		assertThat(rejectionOf(seeded, MetricFixtures.histogram(metric, Map.of(), end,
+			MetricFixtures.histogramValue(1, 1, 1, 1, 0, Map.of("01", 1L))))).isEqualTo("0:invalid_histogram");
+		assertThat(rejectionOf(seeded, MetricFixtures.histogram(metric, Map.of(), end,
+			MetricFixtures.histogramValue(513, 1, 1, 1, 0, tooManyBuckets)))).isEqualTo("0:too_many_buckets");
 	}
 
 	@Test
 	void aSeriesCannotChangeKind() throws Exception {
-		Seeded seeded = seedProject();
+		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
 		String metric = name();
-		post(seeded, counter(metric, Map.of("k", "v"), 1));
+		Instant end = Instant.now();
+		post(seeded, MetricFixtures.counter(metric, Map.of("k", "v"), end, 1));
 
-		Response response = post(seeded, point(metric, "gauge", Map.of("k", "v"), 3.0),
-			point(metric, "gauge", Map.of("k", "other"), 3.0));
+		Response response = post(seeded, MetricFixtures.point(metric, "gauge", Map.of("k", "v"), end, 3.0),
+			MetricFixtures.point(metric, "gauge", Map.of("k", "other"), end, 3.0));
 
 		assertThat(response.body().get("accepted_metrics").asInt()).isEqualTo(1);
 		assertThat(codes(response.body().get("rejected_metrics"))).containsExactly("0:kind_conflict");
@@ -357,11 +308,12 @@ class MetricIngestEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void validAndInvalidPointsInOneBatchAreHandledSeparately() throws Exception {
-		Seeded seeded = seedProject();
+		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
 		String metric = name();
+		Instant end = Instant.now();
 
-		Response response = post(seeded, counter(metric, Map.of(), 1), counter("1bad", Map.of(), 1),
-			counter(metric, Map.of(), 2));
+		Response response = post(seeded, MetricFixtures.counter(metric, Map.of(), end, 1),
+			MetricFixtures.counter("1bad", Map.of(), end, 1), MetricFixtures.counter(metric, Map.of(), end, 2));
 
 		assertThat(response.body().get("accepted_metrics").asInt()).isEqualTo(2);
 		assertThat(codes(response.body().get("rejected_metrics"))).containsExactly("1:invalid_metric_name");
@@ -371,14 +323,15 @@ class MetricIngestEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void eventsAndMetricsShareTheBatchLimitAndMetricsAloneAreEnough() throws Exception {
-		Seeded seeded = seedProject();
+		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
+		Instant end = Instant.now();
 		List<Map<String, Object>> events = new ArrayList<>();
 		for (int i = 0; i < 300; i++) {
 			events.add(Map.of("event_name", "e"));
 		}
 		List<Map<String, Object>> metrics = new ArrayList<>();
 		for (int i = 0; i < 201; i++) {
-			metrics.add(counter(name(), Map.of(), 1));
+			metrics.add(MetricFixtures.counter(name(), Map.of(), end, 1));
 		}
 
 		Response tooMany = post(seeded, UUID.randomUUID(), events, metrics);

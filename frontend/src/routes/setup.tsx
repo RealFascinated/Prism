@@ -4,6 +4,7 @@ import { createFileRoute, redirect, useRouter } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 import { AuthCard } from "@/components/auth-card"
+import { FormMessage } from "@/components/form-message"
 import { Button } from "@/components/ui/button"
 import {
 	Field,
@@ -13,7 +14,9 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { api } from "@/lib/api"
+import { emailSchema, passwordSchema } from "@/lib/auth-schemas"
 import { errorMessage, toApiError } from "@/lib/api-error"
+import { pageTitle } from "@/lib/page-title"
 import { setupStatusQuery } from "@/lib/queries/auth"
 
 const setupSchema = z.object({
@@ -22,14 +25,8 @@ const setupSchema = z.object({
 		.trim()
 		.min(1, "Enter your name.")
 		.max(100, "Name must be 100 characters or fewer."),
-	email: z
-		.string()
-		.max(254, "Email is too long.")
-		.pipe(z.email("Enter a valid email.")),
-	password: z
-		.string()
-		.min(10, "Password must be at least 10 characters.")
-		.max(128, "Password must be 128 characters or fewer."),
+	email: emailSchema,
+	password: passwordSchema,
 })
 type SetupValues = z.infer<typeof setupSchema>
 
@@ -39,7 +36,7 @@ export const Route = createFileRoute("/setup")({
 			throw redirect({ to: "/login" })
 		}
 	},
-	head: () => ({ meta: [{ title: "Set up · Prism" }] }),
+	head: () => ({ meta: [{ title: pageTitle("Set up") }] }),
 	component: SetupPage,
 })
 
@@ -110,11 +107,7 @@ function SetupPage() {
 						/>
 						<FieldError errors={[errors.password]} />
 					</Field>
-					{setup.error && (
-						<p role="alert" className="text-sm text-destructive">
-							{errorMessage(setup.error)}
-						</p>
-					)}
+					{setup.error && <FormMessage message={errorMessage(setup.error)} />}
 					<Button type="submit" disabled={setup.isPending}>
 						{setup.isPending ? "Creating…" : "Create account"}
 					</Button>

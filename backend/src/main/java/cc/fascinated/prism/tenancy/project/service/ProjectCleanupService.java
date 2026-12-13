@@ -33,7 +33,6 @@ public class ProjectCleanupService {
 	 * icon object, and only then is the Postgres row removed (cascading to its members, keys and dashboards): the other order would lose the
 	 * ids that identify the events and orphan them. A project that was not marked for deletion is left alone.
 	 *
-	 * @param projectId the project
 	 * @throws IllegalStateException when events are still present after the delete, so the task is retried
 	 */
 	public void deleteProject(UUID projectId) {
@@ -53,8 +52,6 @@ public class ProjectCleanupService {
 	/**
 	 * Applies the project's current retention to its stored events. Reading the value at run time means a burst of
 	 * changes converges on the latest one. A project that no longer exists is skipped.
-	 *
-	 * @param projectId the project
 	 */
 	public void applyRetention(UUID projectId) {
 		projectRepository.findRetentionDays(projectId)

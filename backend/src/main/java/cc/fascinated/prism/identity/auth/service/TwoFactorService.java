@@ -21,10 +21,13 @@ import java.time.Clock;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Optional TOTP two-factor authentication: enrolment, the second login step, recovery codes and the administrator
@@ -38,6 +41,7 @@ public class TwoFactorService {
 
 	private final UserService userService;
 	private final TotpService totpService;
+	private final TotpSecretCipher cipher;
 	private final RecoveryCodeService recoveryCodeService;
 	private final UserTokenService userTokenService;
 	private final SessionManager sessionManager;
@@ -46,14 +50,16 @@ public class TwoFactorService {
 	private final Mailer mailer;
 	private final PublicUrlProperties publicUrl;
 	private final AuditService auditService;
+	private final TransactionTemplate transactionTemplate;
 	private final Clock clock;
 
-	public TwoFactorService(UserService userService, TotpService totpService, RecoveryCodeService recoveryCodeService,
-		UserTokenService userTokenService, SessionManager sessionManager, LoginLockout loginLockout,
-		PasswordEncoder passwordEncoder, Mailer mailer, PublicUrlProperties publicUrl, AuditService auditService,
-		Clock clock) {
+	public TwoFactorService(UserService userService, TotpService totpService, TotpSecretCipher cipher,
+		RecoveryCodeService recoveryCodeService, UserTokenService userTokenService, SessionManager sessionManager,
+		LoginLockout loginLockout, PasswordEncoder passwordEncoder, Mailer mailer, PublicUrlProperties publicUrl,
+		AuditService auditService, PlatformTransactionManager transactionManager, Clock clock) {
 		this.userService = userService;
 		this.totpService = totpService;
+		this.cipher = cipher;
 		this.recoveryCodeService = recoveryCodeService;
 		this.userTokenService = userTokenService;
 		this.sessionManager = sessionManager;
@@ -62,6 +68,7 @@ public class TwoFactorService {
 		this.mailer = mailer;
 		this.publicUrl = publicUrl;
 		this.auditService = auditService;
+		this.transactionTemplate = new TransactionTemplate(transactionManager);
 		this.clock = clock;
 	}
 
@@ -69,7 +76,6 @@ public class TwoFactorService {
 	 * Reports whether 2FA is on and how many recovery codes are left.
 	 *
 	 * @param userId the signed-in user
-	 * @return the status
 	 */
 	@Transactional(readOnly = true)
 	public TwoFactorStatusResponse status(UUID userId) {
@@ -93,7 +99,7 @@ public class TwoFactorService {
 			throw alreadyEnabled();
 		}
 		String secret = totpService.newSecret();
-		user.beginTwoFactorSetup(totpService.encrypt(user, secret), clock.instant());
+		user.beginTwoFactorSetup(cipher.encrypt(userId, secret), clock.instant());
 		userService.resetTotpCounter(userId);
 		return new TwoFactorSetupResponse(secret, totpService.otpauthUri(user, secret));
 	}
@@ -184,7 +190,9 @@ public class TwoFactorService {
 	}
 
 	/**
-	 * Completes a login with the second factor.
+	 * Completes a login with the second factor. The code is checked and the challenge spent in one short transaction,
+	 * and a wrong code is recorded only after that transaction has rolled back, so a failed attempt never holds two
+	 * database connections at once.
 	 *
 	 * @param challengeToken the token from the password step
 	 * @param code an authenticator code, or {@code null} when a recovery code is sent
@@ -194,24 +202,25 @@ public class TwoFactorService {
 	 * @throws ApiException 401 {@code invalid_challenge}, 400 {@code invalid_two_factor_code}, 429
 	 * {@code account_locked}
 	 */
-	@Transactional
 	public UserRow completeLogin(String challengeToken, String code, String recoveryCode, String ip) {
 		UUID userId = peekChallenge(challengeToken);
 		UserRow user = userService.findActiveById(userId).filter(UserRow::isTwoFactorEnabled)
 			.orElseThrow(TwoFactorService::invalidChallenge);
 		try {
-			requireSecondFactor(user, code, recoveryCode, ip);
+			transactionTemplate.executeWithoutResult((status) -> {
+				requireSecondFactor(user, code, recoveryCode, ip);
+				try {
+					userTokenService.redeem(challengeToken, UserTokenKind.TWO_FACTOR_CHALLENGE);
+				} catch (ApiException exception) {
+					throw invalidChallenge();
+				}
+			});
 		} catch (ApiException exception) {
 			if ("invalid_two_factor_code".equals(exception.getCode())) {
 				auditService.recordIndependently(AuditEvent.of(AuditAction.USER_LOGIN_FAILED)
 					.actor(user.getId(), user.getEmail()).detail(AuditDetailKey.METHOD, "two_factor"));
 			}
 			throw exception;
-		}
-		try {
-			userTokenService.redeem(challengeToken, UserTokenKind.TWO_FACTOR_CHALLENGE);
-		} catch (ApiException exception) {
-			throw invalidChallenge();
 		}
 		return user;
 	}
@@ -269,11 +278,7 @@ public class TwoFactorService {
 	}
 
 	private void requireCode(UserRow user, String code, String ip) {
-		loginLockout.assertNotLocked(Scope.SECOND_FACTOR, user.getEmail(), ip);
-		if (!totpService.verifyAndConsume(user, code)) {
-			throw failedCode(user, ip);
-		}
-		loginLockout.reset(Scope.SECOND_FACTOR, user.getEmail(), ip);
+		requireAccepted(user, ip, () -> totpService.verifyAndConsume(user, code));
 	}
 
 	private void requireSecondFactor(UserRow user, String code, String recoveryCode, String ip) {
@@ -282,10 +287,21 @@ public class TwoFactorService {
 		if (hasCode == hasRecoveryCode) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "validation_failed", "Send either code or recoveryCode");
 		}
+		requireAccepted(user, ip, () -> hasCode ? totpService.verifyAndConsume(user, code)
+			: recoveryCodeService.consume(user.getId(), recoveryCode));
+	}
+
+	/**
+	 * Runs a second-factor check inside the lockout: refuses while locked, records a failure for a wrong answer and
+	 * clears the failures for a right one. The check runs only after the lockout check has passed.
+	 *
+	 * @param user the user being checked
+	 * @param ip the client address, for the lockout
+	 * @param check the code or recovery-code check
+	 */
+	private void requireAccepted(UserRow user, String ip, BooleanSupplier check) {
 		loginLockout.assertNotLocked(Scope.SECOND_FACTOR, user.getEmail(), ip);
-		boolean accepted = hasCode ? totpService.verifyAndConsume(user, code)
-			: recoveryCodeService.consume(user.getId(), recoveryCode);
-		if (!accepted) {
+		if (!check.getAsBoolean()) {
 			throw failedCode(user, ip);
 		}
 		loginLockout.reset(Scope.SECOND_FACTOR, user.getEmail(), ip);

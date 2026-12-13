@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { api } from "./api"
-import { toApiError } from "./api-error"
+import { requireData } from "./api-request"
 import { eventNamesQuery } from "./queries/events"
 import {
 	metricLabelsQuery,
@@ -46,18 +46,14 @@ export function usePropertyKeys(
 		enabled,
 		staleTime: 30_000,
 		queryFn: async () => {
-			const { data, error, response } = await api.GET(
-				"/api/v1/projects/{projectId}/properties",
-				{
+			const data = requireData(
+				await api.GET("/api/v1/projects/{projectId}/properties", {
 					params: {
 						path: { projectId },
 						query: { event_name: eventName || undefined, limit: 200 },
 					},
-				}
+				})
 			)
-			if (!data) {
-				throw toApiError(error, response)
-			}
 			return [
 				...new Set(data.flatMap((entry) => (entry.key ? [entry.key] : []))),
 			]
@@ -84,9 +80,8 @@ export function usePropertyValueSuggestions(
 		enabled: enabled && key !== "",
 		staleTime: 30_000,
 		queryFn: async () => {
-			const { data, error, response } = await api.GET(
-				"/api/v1/projects/{projectId}/properties/{key}/values",
-				{
+			const data = requireData(
+				await api.GET("/api/v1/projects/{projectId}/properties/{key}/values", {
 					params: {
 						path: { projectId, key },
 						query: {
@@ -95,11 +90,8 @@ export function usePropertyValueSuggestions(
 							limit: 50,
 						},
 					},
-				}
+				})
 			)
-			if (!data) {
-				throw toApiError(error, response)
-			}
 			return data.values.map((entry) => entry.value)
 		},
 	})

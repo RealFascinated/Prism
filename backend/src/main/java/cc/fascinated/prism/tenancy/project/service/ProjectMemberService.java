@@ -59,10 +59,8 @@ public class ProjectMemberService {
 	 * Adds an org member to a project.
 	 *
 	 * @param actorId the acting user
-	 * @param projectId the project
 	 * @param targetUserId the user to add
 	 * @param role the role to give
-	 * @return the new member
 	 * @throws ApiException 404 {@code member_not_found} when the user is not in the project's org, 409
 	 * {@code already_member}, 409 {@code project_archived}
 	 */
@@ -92,10 +90,8 @@ public class ProjectMemberService {
 	 * Changes a project member's role.
 	 *
 	 * @param actorId the acting user
-	 * @param projectId the project
 	 * @param targetUserId the member whose role changes
 	 * @param role the role to assign
-	 * @return the updated member
 	 * @throws ApiException 404 {@code member_not_found}, 409 {@code project_archived}
 	 */
 	@Transactional
@@ -116,7 +112,6 @@ public class ProjectMemberService {
 	 * Removes a member from a project. The user stays in the org.
 	 *
 	 * @param actorId the acting user
-	 * @param projectId the project
 	 * @param targetUserId the member to remove
 	 * @throws ApiException 404 {@code member_not_found}, 409 {@code project_archived}
 	 */

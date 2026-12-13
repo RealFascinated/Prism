@@ -1,11 +1,10 @@
 import type { components } from "@/api/schema"
+import { isAdditive } from "./aggregations"
 import type { StatReduction } from "./dashboards"
 
 type QueryResponse = components["schemas"]["QueryResponse"]
 
 const MAX_SHOWN_CHANGE = 999
-
-const additiveAggregations = ["count", "sum"]
 
 /**
  * Why a stat's `reduce` cannot be used with its query, or null when it can. Mirrors the backend validator:
@@ -27,7 +26,7 @@ export function statReduceProblem(
 			? "sum cannot be used with rate; use avg, last, first, min or max, or the metrics form"
 			: null
 	}
-	if (!additiveAggregations.includes(query.aggregation ?? "")) {
+	if (!isAdditive(query.aggregation)) {
 		return `${reduce} only works with a count or sum aggregation; use first, last, min or max`
 	}
 	return null
@@ -46,10 +45,7 @@ export function undercountsWhileFilling(query: {
 		return false
 	}
 	const aggregation = query.aggregation ?? ""
-	return (
-		additiveAggregations.includes(aggregation) ||
-		aggregation.startsWith("unique")
-	)
+	return isAdditive(aggregation) || aggregation.startsWith("unique")
 }
 
 /**

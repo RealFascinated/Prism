@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query"
 import { useId, useState, type ReactNode } from "react"
+import { FormMessage } from "@/components/form-message"
 import { Button } from "@/components/ui/button"
 import {
 	Dialog,
@@ -74,9 +75,7 @@ export function ConfirmDialog({
 					</div>
 				)}
 				{mutation.error && (
-					<p role="alert" className="text-sm text-destructive">
-						{errorMessage(mutation.error)}
-					</p>
+					<FormMessage message={errorMessage(mutation.error)} />
 				)}
 				<DialogFooter>
 					<Button variant="outline" onClick={() => onOpenChange(false)}>

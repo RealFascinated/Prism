@@ -10,7 +10,6 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.web.server.LocalServerPort;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -19,9 +18,6 @@ import tools.jackson.databind.json.JsonMapper;
  * ({@code prism.openapi.export=true}, see the {@code exportOpenApi} Gradle task) it rewrites the file instead.
  */
 class OpenApiSpecTests extends IntegrationTestBase {
-
-	@LocalServerPort
-	private int port;
 
 	@Test
 	void committedSpecMatchesGeneratedSpec() throws Exception {

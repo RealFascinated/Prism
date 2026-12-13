@@ -18,17 +18,12 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 
 	/**
 	 * Lists every project of an org by name.
-	 *
-	 * @param orgId the org
 	 */
 	@Query("SELECT p FROM ProjectRow p WHERE p.orgId = :orgId ORDER BY p.name, p.id")
 	List<ProjectRow> findAllOfOrg(@Param("orgId") UUID orgId);
 
 	/**
 	 * Lists the projects of an org that a user was explicitly added to, with the user's role in each.
-	 *
-	 * @param orgId the org
-	 * @param userId the user
 	 */
 	@Query("""
 		SELECT new cc.fascinated.prism.tenancy.project.dto.ProjectResponse(p.id, p.orgId, p.slug, p.name, p.retentionDays,
@@ -42,7 +37,6 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 	 * Reads a project together with the caller's org role, project role and instance role in one round trip, so an
 	 * access check needs no further queries.
 	 *
-	 * @param projectId the project
 	 * @param userId the caller
 	 * @return the lookup, empty when the project does not exist
 	 */
@@ -60,8 +54,6 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 	 * Lists every project a user may have a role in, with the facts needed to resolve the role, ordered by org name
 	 * and project name. Projects whose role resolves to none (a plain org member who was not added) are filtered out
 	 * by the caller.
-	 *
-	 * @param userId the user
 	 */
 	@Query("""
 		SELECT new cc.fascinated.prism.tenancy.project.dto.ProjectListing(p, o.name, om.role, pm.role, o.system, u.role)
@@ -77,8 +69,6 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 
 	/**
 	 * Clears a project's icon marker.
-	 *
-	 * @param projectId the project
 	 */
 	@Transactional
 	@Modifying(clearAutomatically = true)
@@ -94,7 +84,6 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 	/**
 	 * Reads the current retention of a live project.
 	 *
-	 * @param projectId the project
 	 * @return the retention in days, empty when the project is gone or being deleted
 	 */
 	@Query("SELECT p.retentionDays FROM ProjectRow p WHERE p.id = :projectId")
@@ -103,16 +92,12 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 	/**
 	 * Lists the ids of every project of an org, including those already being deleted. Native, because the entity
 	 * mapping hides projects being deleted.
-	 *
-	 * @param orgId the org
 	 */
 	@Query(nativeQuery = true, value = "SELECT id FROM projects WHERE org_id = :orgId")
 	List<UUID> findAllIdsOfOrg(UUID orgId);
 
 	/**
 	 * Whether the project exists and is marked for deletion.
-	 *
-	 * @param projectId the project
 	 */
 	@Query(nativeQuery = true, value = "SELECT EXISTS (SELECT 1 FROM projects WHERE id = :projectId AND deletion_requested_at IS NOT NULL)")
 	boolean isDeletionRequested(UUID projectId);
@@ -120,7 +105,6 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 	/**
 	 * Marks every project of an org that is not already marked for deletion.
 	 *
-	 * @param orgId the org
 	 * @param now the request time
 	 * @return the number of projects marked
 	 */
@@ -132,7 +116,6 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 	/**
 	 * Removes a project that is marked for deletion; its members, keys and dashboards go with it by cascade.
 	 *
-	 * @param projectId the project
 	 * @return 1 if removed, 0 if it was already gone or not marked
 	 */
 	@Transactional
@@ -143,7 +126,6 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 	/**
 	 * Creates a project in an org unless the slug is already used there.
 	 *
-	 * @param orgId the org
 	 * @param slug the project slug
 	 * @param name the display name
 	 * @param retentionDays days to keep events

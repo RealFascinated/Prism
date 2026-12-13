@@ -46,7 +46,6 @@ public interface ApiKeyRepository extends JpaRepository<ApiKeyRow, UUID> {
 	 * statement so concurrent requests cannot both write.
 	 *
 	 * @param keyId      the key to stamp
-	 * @param now        the new value
 	 * @param staleBefore only a key last used before this instant (or never) is stamped
 	 * @return 1 if stamped, 0 if the key was fresh
 	 */

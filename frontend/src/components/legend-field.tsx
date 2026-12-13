@@ -8,7 +8,6 @@ type LegendFieldProps = {
 	control: Control<PanelFormValues>
 }
 
-/** Legend position select for the panel types that have a legend. */
 export function LegendField({ control }: LegendFieldProps) {
 	return (
 		<Field>

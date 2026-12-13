@@ -145,7 +145,7 @@ public class ClickHouseStatsCollector {
 				}
 			}
 		} catch (RuntimeException exception) {
-			LOGGER.warn("Could not read ClickHouse disk space");
+			LOGGER.warn("Could not read ClickHouse disk space", exception);
 		}
 		try {
 			for (GenericRecord row : queryRunner.run(InstanceQueries.TABLE_STORAGE_BY_DISK,
@@ -155,7 +155,7 @@ public class ClickHouseStatsCollector {
 				GaugeEvents.add(events, "clickhouse_tier_parts", now, row.getDouble("parts"), disk);
 			}
 		} catch (RuntimeException exception) {
-			LOGGER.warn("Could not read ClickHouse data per disk");
+			LOGGER.warn("Could not read ClickHouse data per disk", exception);
 		}
 		readOne("moves", InstanceQueries.MOVES_RUNNING, Map.of())
 			.ifPresent((row) -> GaugeEvents.add(events, "clickhouse_moves_running", now, row.getDouble("moves")));
@@ -218,7 +218,7 @@ public class ClickHouseStatsCollector {
 				values.put(row.getString("name"), row.getDouble("value"));
 			}
 		} catch (RuntimeException exception) {
-			LOGGER.warn("Could not read ClickHouse {}", what);
+			LOGGER.warn("Could not read ClickHouse {}", what, exception);
 			return Optional.empty();
 		}
 		return Optional.of(values);
@@ -228,7 +228,7 @@ public class ClickHouseStatsCollector {
 		try {
 			return queryRunner.run(sql, parameters, Map.of()).stream().findFirst();
 		} catch (RuntimeException exception) {
-			LOGGER.warn("Could not read ClickHouse {}", what);
+			LOGGER.warn("Could not read ClickHouse {}", what, exception);
 			return Optional.empty();
 		}
 	}

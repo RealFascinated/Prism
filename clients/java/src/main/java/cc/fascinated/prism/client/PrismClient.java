@@ -457,7 +457,6 @@ public final class PrismClient implements AutoCloseable {
 					}
 				}
 			} catch (IOException ioException) {
-				// not JSON; the raw body is reported below
 			}
 		}
 		if (!description.isEmpty()) {
@@ -564,7 +563,6 @@ public final class PrismClient implements AutoCloseable {
 
 		/**
 		 * @param baseUrl API base URL, for example {@code https://prism.example.com/api}
-		 * @return this builder
 		 */
 		public Builder baseUrl(String baseUrl) {
 			this.baseUrl = baseUrl;
@@ -573,7 +571,6 @@ public final class PrismClient implements AutoCloseable {
 
 		/**
 		 * @param apiKey project API key
-		 * @return this builder
 		 */
 		public Builder apiKey(String apiKey) {
 			this.apiKey = apiKey;
@@ -582,7 +579,6 @@ public final class PrismClient implements AutoCloseable {
 
 		/**
 		 * @param flushInterval how long points wait before they are sent; default 5 seconds
-		 * @return this builder
 		 */
 		public Builder flushInterval(Duration flushInterval) {
 			this.flushInterval = Objects.requireNonNull(flushInterval, "flushInterval");
@@ -591,7 +587,6 @@ public final class PrismClient implements AutoCloseable {
 
 		/**
 		 * @param maxBatchSize points per request, 1 to 500; a full batch is sent right away; default 500
-		 * @return this builder
 		 * @throws IllegalArgumentException when the size is outside 1 to 500
 		 */
 		public Builder maxBatchSize(int maxBatchSize) {
@@ -604,7 +599,6 @@ public final class PrismClient implements AutoCloseable {
 
 		/**
 		 * @param maxQueueSize points kept while waiting to be sent; new points are dropped beyond it; default 10000
-		 * @return this builder
 		 * @throws IllegalArgumentException when the size is below 1
 		 */
 		public Builder maxQueueSize(int maxQueueSize) {
@@ -617,7 +611,6 @@ public final class PrismClient implements AutoCloseable {
 
 		/**
 		 * @param requestTimeout connect and response timeout of one request; default 10 seconds
-		 * @return this builder
 		 */
 		public Builder requestTimeout(Duration requestTimeout) {
 			this.requestTimeout = Objects.requireNonNull(requestTimeout, "requestTimeout");
@@ -626,7 +619,6 @@ public final class PrismClient implements AutoCloseable {
 
 		/**
 		 * @param maxRetries how often a failed batch is retried; default 5
-		 * @return this builder
 		 * @throws IllegalArgumentException when the value is negative
 		 */
 		public Builder maxRetries(int maxRetries) {
@@ -640,7 +632,6 @@ public final class PrismClient implements AutoCloseable {
 		/**
 		 * @param initialBackoff wait before the first retry, doubled on every retry; default 500 milliseconds
 		 * @param maxBackoff longest wait between retries; default 30 seconds
-		 * @return this builder
 		 */
 		public Builder backoff(Duration initialBackoff, Duration maxBackoff) {
 			this.initialBackoff = Objects.requireNonNull(initialBackoff, "initialBackoff");
@@ -650,7 +641,6 @@ public final class PrismClient implements AutoCloseable {
 
 		/**
 		 * @param closeTimeout longest time {@link PrismClient#close()} waits for queued points; default 10 seconds
-		 * @return this builder
 		 */
 		public Builder closeTimeout(Duration closeTimeout) {
 			this.closeTimeout = Objects.requireNonNull(closeTimeout, "closeTimeout");
@@ -659,7 +649,6 @@ public final class PrismClient implements AutoCloseable {
 
 		/**
 		 * @param metricsFlushInterval how often aggregated metrics are turned into points; default 10 seconds
-		 * @return this builder
 		 * @throws IllegalArgumentException when the interval is shorter than one millisecond
 		 */
 		public Builder metricsFlushInterval(Duration metricsFlushInterval) {
@@ -673,7 +662,6 @@ public final class PrismClient implements AutoCloseable {
 
 		/**
 		 * @param maxSeriesPerMetric label sets kept per metric; further ones are merged into the labels {@code {"__overflow__":"true"}}; default 1000
-		 * @return this builder
 		 * @throws IllegalArgumentException when the value is below 1
 		 */
 		public Builder maxSeriesPerMetric(int maxSeriesPerMetric) {
@@ -689,7 +677,6 @@ public final class PrismClient implements AutoCloseable {
 		 * key replaces the default. They count towards the 64 property limit of each point.
 		 *
 		 * @param defaultProperties properties in the same format as {@link Point}; copied, so later changes to the map have no effect
-		 * @return this builder
 		 * @throws IllegalArgumentException when a key or value is invalid or there are more than 64 entries
 		 */
 		public Builder defaultProperties(Map<String, Object> defaultProperties) {
@@ -699,7 +686,6 @@ public final class PrismClient implements AutoCloseable {
 
 		/**
 		 * @param errorListener called when points are lost, from the background thread or from the thread calling queuePoint; the default logs a warning
-		 * @return this builder
 		 */
 		public Builder errorListener(Consumer<PrismError> errorListener) {
 			this.errorListener = Objects.requireNonNull(errorListener, "errorListener");

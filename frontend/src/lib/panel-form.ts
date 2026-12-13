@@ -1,11 +1,18 @@
 import { z } from "zod"
 import {
+	acceptsProperty,
+	type Aggregation,
+	aggregationLabels,
+	aggregations,
+	isTableOnly,
+	requiresProperty,
+} from "./aggregations"
+import {
 	allEventsFilter,
 	type ColumnDisplay,
-	type DashboardPanel,
+	isAllEventsFilter,
 	type DataPanel,
 	defaultStatReduction,
-	isRow,
 	maxMaxSlices,
 	minMaxSlices,
 	type PanelDisplay,
@@ -17,7 +24,9 @@ import {
 	type StatReduction,
 	statReductions,
 } from "./dashboards"
+import { variableNameIn } from "./dashboard-variables"
 import { pruneDisplay } from "./display"
+import { builtInFields, keyPattern, maxKeyLength } from "./property-keys"
 import { formatIds, maxDecimals } from "./formats"
 import {
 	defaultMetricAggregation,
@@ -35,30 +44,10 @@ import {
 
 export const maxFilters = 10
 export const maxGroupBy = 3
-export const maxInValues = 100
+const maxInValues = 100
 export const maxMetrics = 8
 export const maxRowLimit = 50
 export const maxValueLabels = 100
-
-export const aggregations = [
-	"count",
-	"rate",
-	"sum",
-	"avg",
-	"min",
-	"max",
-	"unique_actors",
-	"unique",
-	"latest",
-	"earliest",
-	"p50",
-	"p90",
-	"p95",
-	"p99",
-	"first_seen",
-	"last_seen",
-	"share_of_cohort",
-] as const
 
 /** Where a panel's numbers come from. */
 export const panelSources = ["events", "metrics"] as const
@@ -71,60 +60,7 @@ export const panelSourceLabels: Record<PanelSource, string> = {
 
 const metricNamePattern = /^[A-Za-z_][A-Za-z0-9_.]*$/
 
-export const aggregationLabels: Record<Aggregation, string> = {
-	count: "Count",
-	rate: "Rate",
-	sum: "Sum",
-	avg: "Average",
-	min: "Minimum",
-	max: "Maximum",
-	unique_actors: "Unique actors",
-	unique: "Unique values",
-	latest: "Latest",
-	earliest: "Earliest",
-	p50: "Median (p50)",
-	p90: "p90",
-	p95: "p95",
-	p99: "p99",
-	first_seen: "First seen",
-	last_seen: "Last seen",
-	share_of_cohort: "Share of cohort",
-}
-
-/** Aggregations that need a cohort or all actors as the whole, so only table columns offer them. */
-export const tableOnlyAggregations: readonly Aggregation[] = [
-	"first_seen",
-	"last_seen",
-	"share_of_cohort",
-]
-
-/** Aggregations a stat or pie can show as one whole-range number: everything a series offers plus share of cohort. */
-export const singleValueAggregationLabels = Object.fromEntries(
-	Object.entries(aggregationLabels).filter(
-		([aggregation]) =>
-			aggregation === "share_of_cohort" ||
-			!tableOnlyAggregations.includes(aggregation as Aggregation)
-	)
-) as Record<Aggregation, string>
-
-export const timeSeriesAggregationLabels = Object.fromEntries(
-	Object.entries(aggregationLabels).filter(
-		([aggregation]) =>
-			!tableOnlyAggregations.includes(aggregation as Aggregation)
-	)
-) as Record<Aggregation, string>
-
-/** The aggregations a metric of this kind offers, by label; every metric aggregation when the kind is unknown. */
-export function metricAggregationLabels(kind: MetricKind | undefined) {
-	return Object.fromEntries(
-		metricAggregationsFor(kind).map((aggregation) => [
-			aggregation,
-			aggregationLabels[aggregation],
-		])
-	) as Record<Aggregation, string>
-}
-
-export const filterOperators = [
+const filterOperators = [
 	"eq",
 	"neq",
 	"in",
@@ -190,8 +126,7 @@ export const intervalLabels: Record<Interval, string> = {
 	"1d": "1 day",
 }
 
-/** The time units a rate is counted per. */
-export const ratePers = ["1s", "1m", "1h", "1d"] as const
+const ratePers = ["1s", "1m", "1h", "1d"] as const
 
 export const ratePerLabels: Record<RatePer, string> = {
 	"1s": "per second",
@@ -200,12 +135,12 @@ export const ratePerLabels: Record<RatePer, string> = {
 	"1d": "per day",
 }
 
-export const defaultRatePer: RatePer = "1m"
+const defaultRatePer: RatePer = "1m"
 
 /** A minimum interval is any fixed interval, or none. */
-export type MinIntervalChoice = "none" | Exclude<Interval, "auto">
+type MinIntervalChoice = "none" | Exclude<Interval, "auto">
 
-export const minIntervalChoices = [
+const minIntervalChoices = [
 	"none",
 	...intervals.filter((interval) => interval !== "auto"),
 ] as [MinIntervalChoice, ...MinIntervalChoice[]]
@@ -217,47 +152,15 @@ export const minIntervalLabels: Record<MinIntervalChoice, string> = {
 	) as Record<Exclude<Interval, "auto">, string>),
 }
 
-export type RatePer = (typeof ratePers)[number]
-export type Aggregation = (typeof aggregations)[number]
-export type FilterOperator = (typeof filterOperators)[number]
+type RatePer = (typeof ratePers)[number]
+type FilterOperator = (typeof filterOperators)[number]
 export type Interval = (typeof intervals)[number]
-
-/** Names that are always available as group-by and filter fields, next to event properties. */
-export const builtInFields = ["actor_id", "event_name"] as const
-
-const keyPattern = /^[A-Za-z_][A-Za-z0-9_]*$/
-const variablePattern = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/
-
-/** Aggregations that read a property instead of the event value. */
-export function acceptsProperty(aggregation: Aggregation) {
-	return ![
-		"count",
-		"rate",
-		"unique_actors",
-		"first_seen",
-		"last_seen",
-		"share_of_cohort",
-	].includes(aggregation)
-}
-
-export function requiresProperty(aggregation: Aggregation) {
-	return aggregation === "unique"
-}
-
-/** The `${name}` a filter value uses to read a dashboard variable. */
-export function variableToken(name: string) {
-	return `\${${name}}`
-}
-
-export function variableNameIn(value: string): string | null {
-	return variablePattern.exec(value.trim())?.[1] ?? null
-}
 
 const fieldSchema = z
 	.string()
 	.trim()
 	.min(1, "Choose a property.")
-	.max(128, "Use at most 128 characters.")
+	.max(maxKeyLength, `Use at most ${maxKeyLength} characters.`)
 	.refine(
 		(value) =>
 			(builtInFields as readonly string[]).includes(value) ||
@@ -307,7 +210,7 @@ const filterSchema = z
 		}
 	})
 
-const metricKeyPattern = /^[a-z][a-z0-9_]*$/
+export const metricKeyPattern = /^[a-z][a-z0-9_]*$/
 
 const thresholdSchema = z.object({
 	op: z.enum(thresholdOperators),
@@ -353,7 +256,7 @@ export const statReductionLabels: Record<StatReduction, string> = {
 	max: "Max",
 }
 
-export const valueFormats = ["none", "humanize"] as const
+const valueFormats = ["none", "humanize"] as const
 
 export const valueFormatLabels: Record<(typeof valueFormats)[number], string> =
 	{
@@ -369,8 +272,8 @@ export const legendLabels: Record<(typeof legendPositions)[number], string> = {
 }
 
 /** `none` leaves the slice labels out of the saved panel. */
-export const noSliceLabels = "none"
-export const sliceLabelChoices = [noSliceLabels, ...pieValueLabels] as const
+const noSliceLabels = "none"
+const sliceLabelChoices = [noSliceLabels, ...pieValueLabels] as const
 
 export const sliceLabelLabels: Record<
 	(typeof sliceLabelChoices)[number],
@@ -382,7 +285,7 @@ export const sliceLabelLabels: Record<
 	both: "Value and percent",
 }
 
-export const orderDirections = ["desc", "asc"] as const
+const orderDirections = ["desc", "asc"] as const
 
 export const orderDirectionLabels: Record<
 	(typeof orderDirections)[number],
@@ -485,7 +388,10 @@ export const panelFormSchema = z
 			acceptsProperty(values.aggregation) &&
 			values.property !== ""
 		) {
-			if (!keyPattern.test(values.property) || values.property.length > 128) {
+			if (
+				!keyPattern.test(values.property) ||
+				values.property.length > maxKeyLength
+			) {
 				context.addIssue({
 					code: "custom",
 					path: ["property"],
@@ -584,7 +490,7 @@ export const panelFormSchema = z
 	})
 
 export type PanelFormValues = z.infer<typeof panelFormSchema>
-export type MetricFormValues = PanelFormValues["metrics"][number]
+type MetricFormValues = PanelFormValues["metrics"][number]
 
 /** The metric name and aggregations of a metrics panel; the kind-specific rules need the metric, so the editor offers only fitting ones. */
 function validateMetricSource(
@@ -701,16 +607,12 @@ export const seriesModeLabels = {
 }
 
 /** Whether the panel is a time series drawn from several named aggregations instead of one. */
-export function isMultiSeries(
-	values: Pick<PanelFormValues, "type" | "multiSeries">
-) {
+function isMultiSeries(values: Pick<PanelFormValues, "type" | "multiSeries">) {
 	return values.type === "timeseries" && values.multiSeries
 }
 
 /** Whether the panel's aggregations are the named `metrics` list: a table's columns or a multi-series time series. */
-export function usesColumns(
-	values: Pick<PanelFormValues, "type" | "multiSeries">
-) {
+function usesColumns(values: Pick<PanelFormValues, "type" | "multiSeries">) {
 	return values.type === "table" || isMultiSeries(values)
 }
 
@@ -740,10 +642,7 @@ function validateColumns(values: PanelFormValues, context: z.RefinementCtx) {
 			)
 		}
 		keys.add(metric.key)
-		if (
-			isMultiSeries(values) &&
-			tableOnlyAggregations.includes(metric.aggregation)
-		) {
+		if (isMultiSeries(values) && isTableOnly(metric.aggregation)) {
 			issue(
 				["metrics", index, "aggregation"],
 				"Choose an aggregation a time series supports."
@@ -755,7 +654,10 @@ function validateColumns(values: PanelFormValues, context: z.RefinementCtx) {
 			metric.property !== "" &&
 			acceptsProperty(metric.aggregation)
 		) {
-			if (!keyPattern.test(metric.property) || metric.property.length > 128) {
+			if (
+				!keyPattern.test(metric.property) ||
+				metric.property.length > maxKeyLength
+			) {
 				issue(
 					["metrics", index, "property"],
 					"Use letters, digits and underscores, not starting with a digit."
@@ -799,7 +701,7 @@ function validateOrderAndLimit(
 	}
 }
 
-const maxMetricKeyLength = 32
+export const maxMetricKeyLength = 32
 
 /** A column key made from its name: lowercase words joined by underscores, unique among `taken`. */
 export function metricKeyFor(label: string, taken: readonly string[]) {
@@ -922,14 +824,6 @@ function splitList(text: string) {
 		.split(",")
 		.map((part) => part.trim())
 		.filter((part) => part !== "")
-}
-
-function isAllEventsFilter(filter: PanelFilter) {
-	return (
-		filter.property === allEventsFilter.property &&
-		filter.op === allEventsFilter.op &&
-		filter.value === allEventsFilter.value
-	)
 }
 
 function filterValueText(value: unknown): string {
@@ -1312,59 +1206,3 @@ export function formToPanelChanges(
 		display: displayOf(values, keepsMetrics),
 	}
 }
-
-function readsVariable(filter: PanelFilter, name: string) {
-	return (
-		typeof filter.value === "string" && variableNameIn(filter.value) === name
-	)
-}
-
-function allFiltersOf(query: PanelQuery) {
-	return [...(query.filters ?? []), ...(query.cohort?.filters ?? [])]
-}
-
-/** How many panels read the variable in a filter or a cohort filter. */
-export function countVariableUses(
-	panels: DashboardPanel[],
-	variableName: string
-) {
-	return panels.filter(
-		(panel) =>
-			!isRow(panel) &&
-			allFiltersOf(panel.query).some((filter) =>
-				readsVariable(filter, variableName)
-			)
-	).length
-}
-
-/** Points every filter and cohort filter that reads the old variable name at the new one. */
-export function renameVariableUses(
-	panels: DashboardPanel[],
-	oldName: string,
-	newName: string
-): DashboardPanel[] {
-	const rename = (filters: PanelFilter[]) =>
-		filters.map((filter) =>
-			readsVariable(filter, oldName)
-				? { ...filter, value: variableToken(newName) }
-				: filter
-		)
-	return panels.map((panel) => {
-		if (isRow(panel) || countVariableUses([panel], oldName) === 0) {
-			return panel
-		}
-		const { filters, cohort } = panel.query
-		return {
-			...panel,
-			query: {
-				...panel.query,
-				...(filters ? { filters: rename(filters) } : {}),
-				...(cohort?.filters
-					? { cohort: { ...cohort, filters: rename(cohort.filters) } }
-					: {}),
-			},
-		}
-	})
-}
-
-export const variableNamePattern = keyPattern

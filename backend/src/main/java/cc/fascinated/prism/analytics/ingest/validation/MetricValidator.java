@@ -2,6 +2,7 @@ package cc.fascinated.prism.analytics.ingest.validation;
 
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.dto.RejectedMetric;
+import cc.fascinated.prism.common.validation.MetricNames;
 import cc.fascinated.prism.common.validation.PropertyKeys;
 import java.time.DateTimeException;
 import java.time.Duration;
@@ -10,7 +11,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -20,8 +20,6 @@ import tools.jackson.databind.JsonNode;
  */
 @Component
 public class MetricValidator {
-
-	private static final Pattern METRIC_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_.]*");
 
 	/** Label keys that start with this are reserved for the server, e.g. {@code __overflow__}. */
 	private static final String RESERVED_LABEL_PREFIX = "__";
@@ -60,19 +58,18 @@ public class MetricValidator {
 		String name = validateName(metric.get("name"));
 		MetricKind kind = validateKind(metric.get("kind"));
 		TreeMap<String, String> labels = validateLabels(metric.get("labels"));
-		Instant[] window = validateWindow(metric.get("start"), metric.get("end"), receivedAt, skew);
+		Window window = validateWindow(metric.get("start"), metric.get("end"), receivedAt, skew);
 		if (kind == MetricKind.HISTOGRAM) {
 			ValidatedHistogram histogram = validateHistogram(metric.get("histogram"));
-			return new ValidatedMetric(index, name, kind, labels, window[0], window[1], histogram.sum(), histogram);
+			return new ValidatedMetric(index, name, kind, labels, window.start(), window.end(), histogram.sum(), histogram);
 		}
 		double value = validateValue(metric.get("value"), kind);
-		return new ValidatedMetric(index, name, kind, labels, window[0], window[1], value, null);
+		return new ValidatedMetric(index, name, kind, labels, window.start(), window.end(), value, null);
 	}
 
 	private String validateName(JsonNode node) {
 		int maxLength = properties.maxMetricNameLength();
-		if (node == null || !node.isString() || node.stringValue().length() > maxLength
-			|| !METRIC_NAME.matcher(node.stringValue()).matches()) {
+		if (node == null || !node.isString() || !MetricNames.isValid(node.stringValue(), maxLength)) {
 			throw new EventRejection(RejectionCode.INVALID_METRIC_NAME,
 				"name must match [A-Za-z_][A-Za-z0-9_.]* and be at most " + maxLength + " characters");
 		}
@@ -116,7 +113,7 @@ public class MetricValidator {
 		return labels;
 	}
 
-	private Instant[] validateWindow(JsonNode startNode, JsonNode endNode, Instant receivedAt, Duration skew) {
+	private Window validateWindow(JsonNode startNode, JsonNode endNode, Instant receivedAt, Duration skew) {
 		if (!isEpochMillis(startNode) || !isEpochMillis(endNode)) {
 			throw new EventRejection(RejectionCode.INVALID_WINDOW, "start and end must be epoch milliseconds");
 		}
@@ -135,13 +132,12 @@ public class MetricValidator {
 			throw new EventRejection(RejectionCode.INVALID_WINDOW,
 				"the window is longer than " + properties.maxMetricWindow().toMinutes() + " minutes");
 		}
-		if (end.isBefore(receivedAt.minus(properties.maxTimestampAge()))
-			|| end.isAfter(receivedAt.plus(properties.maxTimestampFutureOffset()))) {
+		if (TimestampWindows.isOutside(end, receivedAt, properties)) {
 			throw new EventRejection(RejectionCode.INVALID_WINDOW,
 				"end is more than " + properties.maxTimestampAge().toDays() + " days in the past or more than "
 					+ properties.maxTimestampFutureOffset().toHours() + " hour in the future");
 		}
-		return new Instant[] {start, end};
+		return new Window(start, end);
 	}
 
 	private static boolean isEpochMillis(JsonNode node) {
@@ -205,15 +201,16 @@ public class MetricValidator {
 	}
 
 	private static int bucketIndex(String key) {
+		int index;
 		try {
-			int index = Integer.parseInt(key);
-			if (Integer.toString(index).equals(key)) {
-				return index;
-			}
+			index = Integer.parseInt(key);
 		} catch (NumberFormatException exception) {
-			// Reported below.
+			throw new EventRejection(RejectionCode.INVALID_HISTOGRAM, "bucket keys must be 32-bit integers");
 		}
-		throw new EventRejection(RejectionCode.INVALID_HISTOGRAM, "bucket keys must be 32-bit integers");
+		if (!Integer.toString(index).equals(key)) {
+			throw new EventRejection(RejectionCode.INVALID_HISTOGRAM, "bucket keys must be 32-bit integers");
+		}
+		return index;
 	}
 
 	private static long unsignedField(JsonNode histogram, String field) {
@@ -233,5 +230,8 @@ public class MetricValidator {
 			throw new EventRejection(RejectionCode.INVALID_HISTOGRAM, field + " must be a finite number");
 		}
 		return node.doubleValue();
+	}
+
+	private record Window(Instant start, Instant end) {
 	}
 }

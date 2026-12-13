@@ -11,9 +11,6 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
-/**
- * Creates a dashboard.
- */
 @Component
 public class CreateDashboardTool {
 

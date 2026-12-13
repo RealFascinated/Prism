@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/page-header"
 import { ProjectIcon } from "@/components/project-icon"
 import { projectsQuery } from "@/lib/queries/orgs"
-import { useProject } from "@/lib/use-project"
 
 export const Route = createFileRoute("/_app/$orgSlug/")({
 	component: OrgPage,
@@ -16,14 +15,13 @@ export const Route = createFileRoute("/_app/$orgSlug/")({
 
 function OrgPage() {
 	const { orgSlug } = Route.useParams()
-	const { org } = useProject(orgSlug, "")
-	const { id: orgId } = Route.useRouteContext().org
-	const { data: projects } = useSuspenseQuery(projectsQuery(orgId))
+	const { org } = Route.useRouteContext()
+	const { data: projects } = useSuspenseQuery(projectsQuery(org.id))
 	const [createOpen, setCreateOpen] = useState(false)
 
 	return (
 		<div className="flex flex-col gap-4">
-			<PageHeader title="Projects" description={org?.name}>
+			<PageHeader title="Projects" description={org.name}>
 				<Button size="sm" onClick={() => setCreateOpen(true)}>
 					Create project
 				</Button>
@@ -59,7 +57,7 @@ function OrgPage() {
 				</ul>
 			)}
 			<CreateProjectDialog
-				orgId={orgId}
+				orgId={org.id}
 				orgSlug={orgSlug}
 				open={createOpen}
 				onOpenChange={setCreateOpen}

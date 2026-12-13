@@ -8,7 +8,7 @@ export const mediumColumns = gridColumns / 2
 /** A plain 1px line under the header's chevron; the panels are indented to its right by the grid's side padding (1.25rem, also `.dashboard-grid` in styles.css). */
 export const guideLineClass = "absolute inset-y-0 w-px bg-border"
 
-export type GridPlacements = Record<
+type GridPlacements = Record<
 	string,
 	{ x: number; y: number; w: number; h: number }
 >

@@ -1,14 +1,15 @@
 package cc.fascinated.prism.tenancy.project.icon;
 
+import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.platform.storage.ObjectStorage;
-import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient.BinaryReply;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IconFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
+import cc.fascinated.prism.support.ProjectFixtures;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -17,37 +18,24 @@ import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 class ProjectIconEndpointTests extends IntegrationTestBase {
 
-	@LocalServerPort
-	private int port;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
-	@Autowired
-	private PasswordEncoder passwordEncoder;
 	@Autowired
 	private ObjectStorage objectStorage;
 	@Autowired
 	private IconProperties iconProperties;
 
-	private AccountFixtures accounts;
 	private Account owner;
 	private UUID orgId;
 	private UUID projectId;
 
 	@BeforeEach
 	void resetState() throws Exception {
-		accounts = new AccountFixtures(port, jdbcTemplate, passwordEncoder);
-		accounts.reset();
-		owner = accounts.signUp();
-		orgId = accounts.createOrg(owner);
-		Reply created = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
-			"{\"name\":\"Web\",\"slug\":\"web\"}");
-		projectId = UUID.fromString(created.body().get("id").asString());
+		accounts().reset();
+		owner = accounts().signUp();
+		orgId = accounts().createOrg(owner);
+		projectId = ProjectFixtures.createProject(owner, orgId, "Web", "web", null);
 	}
 
 	private String iconPath() {
@@ -62,16 +50,10 @@ class ProjectIconEndpointTests extends IntegrationTestBase {
 		return actor.client().putFile(iconPath(), "file", filename, contentType, content);
 	}
 
-	private static void assertProblem(Reply reply, int status, String code) {
-		assertThat(reply.status()).isEqualTo(status);
-		assertThat(reply.body().get("code").asString()).isEqualTo(code);
-	}
-
 	private Account memberWithRole(String role) throws Exception {
-		Account member = accounts.signUp();
-		accounts.addOrgMember(orgId, member, "MEMBER");
-		jdbcTemplate.update("INSERT INTO project_members (project_id, org_id, user_id, role) VALUES (?, ?, ?, ?)",
-			projectId, orgId, member.id(), role);
+		Account member = accounts().signUp();
+		accounts().addOrgMember(orgId, member, "MEMBER");
+		ProjectFixtures.addProjectMember(jdbcTemplate, projectId, orgId, member, role);
 		return member;
 	}
 
@@ -127,13 +109,13 @@ class ProjectIconEndpointTests extends IntegrationTestBase {
 
 		assertProblem(upload(editor, "icon.png", "image/png", IconFixtures.png(64, 64)), 403, "forbidden");
 		assertProblem(viewer.client().delete(iconPath()), 403, "forbidden");
-		assertThat(upload(accounts.signUp(), "icon.png", "image/png", IconFixtures.png(64, 64)).status())
+		assertThat(upload(accounts().signUp(), "icon.png", "image/png", IconFixtures.png(64, 64)).status())
 			.isEqualTo(404);
 
 		BinaryReply read = viewer.client().getBinary(iconPath());
 		assertThat(read.status()).isEqualTo(200);
 		assertThat(read.headers().firstValue("Content-Type")).contains("image/webp");
-		assertThat(accounts.signUp().client().getBinary(iconPath()).status()).isEqualTo(404);
+		assertThat(accounts().signUp().client().getBinary(iconPath()).status()).isEqualTo(404);
 	}
 
 	@Test

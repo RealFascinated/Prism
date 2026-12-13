@@ -5,16 +5,16 @@ import {
 	type RowPanel,
 } from "./dashboards"
 
-export type RowSection = { row: RowPanel; panels: DataPanel[] }
+type RowSection = { row: RowPanel; panels: DataPanel[] }
 
-export type PanelSections = {
+type PanelSections = {
 	/** Data panels above the first row; they have no header and cannot be collapsed. */
 	leading: DataPanel[]
 	rows: RowSection[]
 }
 
 /** Reading order: top to bottom, then left to right; a row comes before panels on its own line. */
-function inReadingOrder(panels: DashboardPanel[]) {
+export function inReadingOrder(panels: DashboardPanel[]) {
 	return [...panels].sort(
 		(a, b) =>
 			a.grid.y - b.grid.y ||
@@ -74,7 +74,6 @@ export function rowMembers(panels: DashboardPanel[], rowId: string) {
 	)
 }
 
-/** The rows whose saved state is collapsed. */
 export function savedCollapsedRows(panels: DashboardPanel[]): Set<string> {
 	return new Set(
 		panels.filter(isRow).flatMap((row) => (row.collapsed ? [row.id] : []))
@@ -151,15 +150,8 @@ export function displayPanels(
 			const shift = removals
 				.filter((removal) => panel.grid.y >= removal.fromY)
 				.reduce((total, removal) => total + removal.height, 0)
-			return shift === 0 ? panel : movedUp(panel, shift)
+			return shift === 0 ? panel : withY(panel, panel.grid.y - shift)
 		})
-}
-
-function movedUp(panel: DashboardPanel, rows: number): DashboardPanel {
-	const y = panel.grid.y - rows
-	return isRow(panel)
-		? { ...panel, grid: { ...panel.grid, y } }
-		: { ...panel, grid: { ...panel.grid, y } }
 }
 
 /** The panels whose queries should run: everything except the members of collapsed rows. */
@@ -206,11 +198,9 @@ export function moveRowBlock(
 	})
 }
 
-function withY(panel: DashboardPanel, y: number): DashboardPanel {
+function withY<TPanel extends DashboardPanel>(panel: TPanel, y: number): TPanel {
 	if (panel.grid.y === y) {
 		return panel
 	}
-	return isRow(panel)
-		? { ...panel, grid: { ...panel.grid, y } }
-		: { ...panel, grid: { ...panel.grid, y } }
+	return { ...panel, grid: { ...panel.grid, y } }
 }

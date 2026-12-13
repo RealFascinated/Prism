@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query"
 import { useState } from "react"
+import { FormMessage } from "@/components/form-message"
 import { Button } from "@/components/ui/button"
 import {
 	Dialog,
@@ -14,7 +15,7 @@ import { Input } from "@/components/ui/input"
 import { errorMessage } from "@/lib/api-error"
 import { normalizeTwoFactorCode } from "@/lib/two-factor"
 
-export type SecondFactor = { code: string } | { recoveryCode: string }
+type SecondFactor = { code: string } | { recoveryCode: string }
 
 type CredentialDialogProps = {
 	open: boolean
@@ -150,9 +151,7 @@ export function CredentialDialog({
 							</Button>
 						)}
 						{mutation.error && (
-							<p role="alert" className="text-sm text-destructive">
-								{errorMessage(mutation.error)}
-							</p>
+							<FormMessage message={errorMessage(mutation.error)} />
 						)}
 						<DialogFooter>
 							<Button

@@ -153,7 +153,7 @@ public class AccountEmailService {
 			try {
 				work.run();
 			} catch (RuntimeException exception) {
-				LOGGER.error("Could not queue the {}", description, exception);
+				LOGGER.error("Background {} failed", description, exception);
 			}
 		});
 	}

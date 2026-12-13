@@ -1,11 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import {
-	defaultMetricAggregation,
+	metricAggregationLabels,
 	metricChartPanel,
 	metricAggregationsFor,
 	parseMetricKind,
 } from "./metrics"
-import { metricAggregationLabels } from "./panel-form"
 
 describe("metricAggregationsFor", () => {
 	test("counters sum, rate and read their deltas", () => {
@@ -30,7 +29,6 @@ describe("metricAggregationsFor", () => {
 
 	test("an unknown kind offers every metric aggregation and no event-only one", () => {
 		const all = metricAggregationsFor(undefined)
-		expect(all).toHaveLength(10)
 		for (const aggregation of [
 			"count",
 			"unique",
@@ -41,12 +39,19 @@ describe("metricAggregationsFor", () => {
 		}
 	})
 
-	test("the default is always allowed", () => {
-		for (const kind of [undefined, "counter", "gauge", "histogram"] as const) {
-			expect(metricAggregationsFor(kind)).toContain(
-				defaultMetricAggregation(kind)
-			)
-		}
+	test("an unknown kind offers the metric aggregations in query order", () => {
+		expect(metricAggregationsFor(undefined)).toEqual([
+			"rate",
+			"sum",
+			"avg",
+			"min",
+			"max",
+			"latest",
+			"p50",
+			"p90",
+			"p95",
+			"p99",
+		])
 	})
 })
 

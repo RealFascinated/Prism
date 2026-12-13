@@ -32,7 +32,7 @@ public class DashboardGuide {
 	private final Map<GuideTopic, String> rendered = new EnumMap<>(GuideTopic.class);
 
 	public DashboardGuide(DashboardDefinitionValidator validator, QueryProperties queryProperties) {
-		Map<String, String> values = GuidePlaceholders.build(validator.schema(), queryProperties);
+		Map<String, String> values = GuidePlaceholders.build(validator.schemaDocument(), queryProperties);
 		for (GuideTopic topic : GuideTopic.values()) {
 			rendered.put(topic, render(topic, values));
 		}

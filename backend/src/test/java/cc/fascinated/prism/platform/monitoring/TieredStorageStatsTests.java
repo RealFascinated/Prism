@@ -10,10 +10,10 @@ import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;
 import cc.fascinated.prism.support.TestImages;
+import cc.fascinated.prism.support.TestProperties;
 import com.clickhouse.client.api.Client;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -51,11 +51,8 @@ class TieredStorageStatsTests {
 		client.execute("INSERT INTO events (project_id, event_name, timestamp, retention_days, properties) "
 			+ "SELECT toUUID('" + UUID.randomUUID() + "'), 'tier_test', now64(3), 30, CAST('{}' AS JSON) "
 			+ "FROM numbers(10)").join();
-		QueryProperties queryProperties = new QueryProperties(Duration.ofDays(400), 2000, 720, 50, 3, 10, 100,
-			1000000L, Duration.ofSeconds(10), 2147483648L, 1000000000L, Duration.ofDays(7), 50, 100, 128,
-			Duration.ofMillis(500), 20);
-		monitoringProperties = new MonitoringProperties(Duration.ofSeconds(30), Duration.ofMinutes(5),
-			new MonitoringProperties.Internal(true, 30));
+		QueryProperties queryProperties = TestProperties.query();
+		monitoringProperties = TestProperties.monitoring();
 		SimpleMeterRegistry registry = new SimpleMeterRegistry();
 		queryRunner = new QueryRunner(queryProperties, client, new ClickHouseMetrics(registry),
 			new SlowQueryRecorder(queryProperties, monitoringProperties, Clock.systemUTC(), registry));
@@ -68,9 +65,8 @@ class TieredStorageStatsTests {
 	}
 
 	private static ClickHouseProperties properties(String storagePolicy) {
-		return new ClickHouseProperties(CLICKHOUSE.getHttpUrl(), CLICKHOUSE.getUsername(), CLICKHOUSE.getPassword(),
-			CLICKHOUSE.getDatabaseName(), 256, 16, Duration.ofSeconds(5), Duration.ofSeconds(30), Duration.ofSeconds(1),
-			Duration.ofSeconds(1), storagePolicy);
+		return TestProperties.clickHouse(CLICKHOUSE.getHttpUrl(), CLICKHOUSE.getUsername(), CLICKHOUSE.getPassword(),
+			CLICKHOUSE.getDatabaseName(), storagePolicy);
 	}
 
 	private static Set<String> names(List<ValidatedEvent> events) {

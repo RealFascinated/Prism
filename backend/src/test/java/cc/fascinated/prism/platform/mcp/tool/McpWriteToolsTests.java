@@ -1,12 +1,15 @@
 package cc.fascinated.prism.platform.mcp.tool;
 
+import static cc.fascinated.prism.support.McpTestClient.failure;
+import static cc.fascinated.prism.support.McpTestClient.ok;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.analytics.dashboard.layout.LayoutAssertions;
-import cc.fascinated.prism.support.AccountFixtures;
+import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient.Reply;
+import cc.fascinated.prism.support.DashboardFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
+import cc.fascinated.prism.support.LayoutAssertions;
 import cc.fascinated.prism.support.McpTestClient;
 import cc.fascinated.prism.support.McpTestClient.ToolResult;
 import java.util.ArrayList;
@@ -17,10 +20,6 @@ import java.util.Random;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -32,21 +31,13 @@ class McpWriteToolsTests extends IntegrationTestBase {
 
 	private static final JsonMapper MAPPER = JsonMapper.builder().build();
 	private static final String TOKEN_NAME = "claude-writer";
-	private static final String DEFINITION = "{\"schema_version\":16,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
-		+ "\"refresh\":\"1m\",\"variables\":[],\"panels\":["
+	private static final String DEFINITION = DashboardFixtures.definition("["
 		+ "{\"id\":\"details\",\"title\":\"Details\",\"type\":\"row\",\"collapsed\":false,"
 		+ "\"grid\":{\"x\":0,\"y\":0,\"w\":24,\"h\":1}},"
 		+ "{\"id\":\"orders\",\"title\":\"Orders\",\"type\":\"timeseries\",\"grid\":{\"x\":0,\"y\":1,\"w\":12,\"h\":8},"
 		+ "\"query\":{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"interval\":\"auto\"}},"
 		+ "{\"id\":\"total\",\"title\":\"Total\",\"type\":\"stat\",\"grid\":{\"x\":12,\"y\":1,\"w\":6,\"h\":4},"
-		+ "\"query\":{\"event_name\":\"purchase\",\"aggregation\":\"count\"}}]}";
-
-	@LocalServerPort
-	private int port;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
-	@Autowired
-	private PasswordEncoder passwordEncoder;
+		+ "\"query\":{\"event_name\":\"purchase\",\"aggregation\":\"count\"}}]");
 
 	private McpTestClient mcp;
 	private Account owner;
@@ -59,52 +50,24 @@ class McpWriteToolsTests extends IntegrationTestBase {
 
 	@BeforeEach
 	void seed() throws Exception {
-		AccountFixtures accounts = new AccountFixtures(port, jdbcTemplate, passwordEncoder);
-		accounts.reset();
+		accounts().reset();
 		mcp = new McpTestClient(port);
-		owner = accounts.signUp();
-		viewer = accounts.signUp();
-		orgId = accounts.createOrg(owner);
-		accounts.addOrgMember(orgId, viewer, "MEMBER");
+		owner = accounts().signUp();
+		viewer = accounts().signUp();
+		orgId = accounts().createOrg(owner);
+		accounts().addOrgMember(orgId, viewer, "MEMBER");
 		Reply project = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
 			"{\"name\":\"web\",\"slug\":\"web\"}");
 		assertThat(project.status()).isEqualTo(201);
 		projectId = UUID.fromString(project.body().get("id").asString());
 		jdbcTemplate.update("INSERT INTO project_members (project_id, org_id, user_id, role) VALUES (?, ?, ?, 'VIEWER')",
 			projectId, orgId, viewer.id());
-		writeToken = createToken(owner, TOKEN_NAME, "[\"dashboards:write\"]");
-		readToken = createToken(owner, "reader", "[\"dashboards:read\"]");
+		writeToken = accounts().createAccessToken(owner, TOKEN_NAME, "[\"dashboards:write\"]", null);
+		readToken = accounts().createAccessToken(owner, "reader", "[\"dashboards:read\"]", null);
 		Reply dashboard = owner.client().post("/api/v1/projects/" + projectId + "/dashboards",
 			"{\"name\":\"Shop\",\"definition\":" + DEFINITION + "}");
 		assertThat(dashboard.status()).as(String.valueOf(dashboard.body())).isEqualTo(201);
 		dashboardId = dashboard.body().get("id").asString();
-	}
-
-	private String createToken(Account account, String name, String scopesJson) throws Exception {
-		Reply created = account.client().post("/api/v1/user/access-tokens",
-			"{\"name\":\"" + name + "\",\"scopes\":" + scopesJson + "}");
-		assertThat(created.status()).isEqualTo(201);
-		return created.body().get("token").asString();
-	}
-
-	private ToolResult call(String token, String tool, Object... arguments) throws Exception {
-		Map<String, Object> map = new LinkedHashMap<>();
-		map.put("project", projectId.toString());
-		for (int index = 0; index < arguments.length; index += 2) {
-			map.put((String) arguments[index], arguments[index + 1]);
-		}
-		return mcp.call(token, tool, map);
-	}
-
-	private JsonNode ok(ToolResult result) {
-		assertThat(result.isError()).as(result.text()).isFalse();
-		return result.json();
-	}
-
-	private JsonNode failure(ToolResult result, String code) {
-		assertThat(result.isError()).as(result.text()).isTrue();
-		assertThat(result.json().get("code").asString()).as(result.text()).isEqualTo(code);
-		return result.json();
 	}
 
 	private static Map<String, Object> op(String name, Object... pairs) {
@@ -123,7 +86,7 @@ class McpWriteToolsTests extends IntegrationTestBase {
 	}
 
 	private JsonNode read() throws Exception {
-		return ok(call(readToken, "get_dashboard", "dashboard", dashboardId, "includeDefinition", true));
+		return ok(mcp.call(readToken, "get_dashboard", projectId, "dashboard", dashboardId, "includeDefinition", true));
 	}
 
 	private int version() throws Exception {
@@ -131,7 +94,7 @@ class McpWriteToolsTests extends IntegrationTestBase {
 	}
 
 	private JsonNode edit(Object... operations) throws Exception {
-		return ok(call(writeToken, "edit_dashboard", "dashboard", dashboardId, "operations", List.of(operations),
+		return ok(mcp.call(writeToken, "edit_dashboard", projectId, "dashboard", dashboardId, "operations", List.of(operations),
 			"expectedVersion", version()));
 	}
 
@@ -236,7 +199,7 @@ class McpWriteToolsTests extends IntegrationTestBase {
 			.isEqualTo(2);
 
 		int versionBefore = version();
-		JsonNode error = failure(call(writeToken, "edit_dashboard", "dashboard", dashboardId, "operations",
+		JsonNode error = failure(mcp.call(writeToken, "edit_dashboard", projectId, "dashboard", dashboardId, "operations",
 			List.of(op("add_panel", "panel", panel("Three", "stat", "purchase")),
 				op("move_panel", "id", "missing", "grid", Map.of("x", 0, "y", 0))),
 			"expectedVersion", versionBefore), "invalid_dashboard");
@@ -258,7 +221,7 @@ class McpWriteToolsTests extends IntegrationTestBase {
 		Map<String, Object> alsoBroken = panel("Also", "stat", "purchase");
 		alsoBroken.put("unknown_key", 1);
 
-		JsonNode error = failure(call(writeToken, "edit_dashboard", "dashboard", dashboardId, "operations",
+		JsonNode error = failure(mcp.call(writeToken, "edit_dashboard", projectId, "dashboard", dashboardId, "operations",
 			List.of(op("add_panel", "panel", broken), op("add_panel", "panel", alsoBroken))), "invalid_dashboard");
 
 		assertThat(error.get("problems").size()).isGreaterThanOrEqualTo(2);
@@ -274,7 +237,7 @@ class McpWriteToolsTests extends IntegrationTestBase {
 	void dryRunReturnsWhatWouldBeSavedAndPersistsNothing() throws Exception {
 		int auditBefore = count("SELECT count(*) FROM audit_events WHERE action LIKE 'dashboard.%'");
 
-		JsonNode result = ok(call(writeToken, "edit_dashboard", "dashboard", dashboardId, "operations",
+		JsonNode result = ok(mcp.call(writeToken, "edit_dashboard", projectId, "dashboard", dashboardId, "operations",
 			List.of(op("add_panel", "panel", panel("Preview", "stat", "purchase")), op("rename", "name", "Renamed")),
 			"expectedVersion", 1, "dryRun", true));
 
@@ -289,13 +252,13 @@ class McpWriteToolsTests extends IntegrationTestBase {
 			.isEqualTo(1);
 		assertThat(count("SELECT count(*) FROM audit_events WHERE action LIKE 'dashboard.%'")).isEqualTo(auditBefore);
 
-		ok(call(writeToken, "create_dashboard", "name", "Ghost", "dryRun", true));
-		ok(call(writeToken, "duplicate_dashboard", "dashboard", dashboardId, "name", "Ghost", "dryRun", true));
-		ok(call(writeToken, "restore_revision", "dashboard", dashboardId, "revision", 1, "dryRun", true));
+		ok(mcp.call(writeToken, "create_dashboard", projectId, "name", "Ghost", "dryRun", true));
+		ok(mcp.call(writeToken, "duplicate_dashboard", projectId, "dashboard", dashboardId, "name", "Ghost", "dryRun", true));
+		ok(mcp.call(writeToken, "restore_revision", projectId, "dashboard", dashboardId, "revision", 1, "dryRun", true));
 		assertThat(count("SELECT count(*) FROM dashboards WHERE project_id = ?", projectId)).isEqualTo(1);
 		assertThat(count("SELECT count(*) FROM audit_events WHERE action LIKE 'dashboard.%'")).isEqualTo(auditBefore);
-		failure(call(writeToken, "create_dashboard", "name", "Shop", "dryRun", true), "name_taken");
-		failure(call(writeToken, "duplicate_dashboard", "dashboard", dashboardId, "name", "Shop", "dryRun", true),
+		failure(mcp.call(writeToken, "create_dashboard", projectId, "name", "Shop", "dryRun", true), "name_taken");
+		failure(mcp.call(writeToken, "duplicate_dashboard", projectId, "dashboard", dashboardId, "name", "Shop", "dryRun", true),
 			"name_taken");
 	}
 
@@ -303,12 +266,12 @@ class McpWriteToolsTests extends IntegrationTestBase {
 	void aStaleExpectedVersionReportsTheCurrentVersion() throws Exception {
 		edit(op("rename", "name", "Second"));
 
-		JsonNode error = failure(call(writeToken, "edit_dashboard", "dashboard", dashboardId, "operations",
+		JsonNode error = failure(mcp.call(writeToken, "edit_dashboard", projectId, "dashboard", dashboardId, "operations",
 			List.of(op("rename", "name", "Third")), "expectedVersion", 1), "version_conflict");
 		assertThat(error.get("currentVersion").asInt()).isEqualTo(2);
 		assertThat(error.get("message").asString()).contains("version 2, not 1");
 
-		failure(call(writeToken, "update_dashboard", "dashboard", dashboardId, "definition",
+		failure(mcp.call(writeToken, "update_dashboard", projectId, "dashboard", dashboardId, "definition",
 			MAPPER.readValue(DEFINITION, Map.class), "expectedVersion", 1), "version_conflict");
 		assertThat(read().get("name").asString()).isEqualTo("Second");
 	}
@@ -317,18 +280,18 @@ class McpWriteToolsTests extends IntegrationTestBase {
 	void updateDashboardReplacesTheDefinition() throws Exception {
 		Map<?, ?> definition = MAPPER.readValue(DEFINITION.replace("now-24h", "now-30d"), Map.class);
 
-		JsonNode result = ok(call(writeToken, "update_dashboard", "dashboard", dashboardId, "definition", definition,
+		JsonNode result = ok(mcp.call(writeToken, "update_dashboard", projectId, "dashboard", dashboardId, "definition", definition,
 			"expectedVersion", 1));
 
 		assertThat(result.get("version").asInt()).isEqualTo(2);
 		assertThat(read().get("time").get("from").asString()).isEqualTo("now-30d");
-		assertThat(call(writeToken, "update_dashboard", "dashboard", dashboardId, "definition", definition).isError())
+		assertThat(mcp.call(writeToken, "update_dashboard", projectId, "dashboard", dashboardId, "definition", definition).isError())
 			.isTrue();
 	}
 
 	@Test
 	void aMinimalModelStyleDashboardIsStoredCanonical() throws Exception {
-		Map<?, ?> minimal = MAPPER.readValue("{\"schema_version\":16,\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
+		Map<?, ?> minimal = MAPPER.readValue("{\"schema_version\":" + DashboardMigrator.CURRENT_VERSION + ",\"time\":{\"from\":\"now-24h\",\"to\":\"now\"},"
 			+ "\"panels\":[{\"id\":\"section\",\"title\":\"Section\",\"type\":\"row\","
 			+ "\"grid\":{\"x\":0,\"y\":0,\"w\":24,\"h\":1}},"
 			+ "{\"id\":\"top\",\"title\":\"Top\",\"type\":\"table\",\"grid\":{\"x\":0,\"y\":1,\"w\":12,\"h\":8},"
@@ -337,9 +300,9 @@ class McpWriteToolsTests extends IntegrationTestBase {
 			+ "{\"id\":\"total\",\"title\":\"Total\",\"type\":\"stat\",\"grid\":{\"x\":12,\"y\":1,\"w\":6,\"h\":4},"
 			+ "\"query\":{\"event_name\":\"purchase\",\"aggregation\":\"count\"}}]}", Map.class);
 
-		JsonNode dryRun = ok(call(writeToken, "create_dashboard", "name", "Canonical", "definition", minimal,
+		JsonNode dryRun = ok(mcp.call(writeToken, "create_dashboard", projectId, "name", "Canonical", "definition", minimal,
 			"dryRun", true));
-		JsonNode created = ok(call(writeToken, "create_dashboard", "name", "Canonical", "definition", minimal));
+		JsonNode created = ok(mcp.call(writeToken, "create_dashboard", projectId, "name", "Canonical", "definition", minimal));
 
 		String id = created.get("outline").get("id").asString();
 		String stored = jdbcTemplate.queryForObject("SELECT definition::text FROM dashboards WHERE id = ?::uuid",
@@ -360,19 +323,19 @@ class McpWriteToolsTests extends IntegrationTestBase {
 
 	@Test
 	void createDashboardUsesTheStarterOrAGivenDefinition() throws Exception {
-		JsonNode starter = ok(call(writeToken, "create_dashboard", "name", "Fresh"));
+		JsonNode starter = ok(mcp.call(writeToken, "create_dashboard", projectId, "name", "Fresh"));
 		assertThat(starter.get("version").asInt()).isEqualTo(1);
 		assertThat(starter.get("revision").asInt()).isEqualTo(1);
 		assertThat(starter.get("outline").get("panels")).hasSize(1);
 		assertThat(starter.get("path").asString()).endsWith("/dashboards/" + starter.get("outline").get("id").asString());
 
-		JsonNode custom = ok(call(writeToken, "create_dashboard", "name", "Custom", "definition",
+		JsonNode custom = ok(mcp.call(writeToken, "create_dashboard", projectId, "name", "Custom", "definition",
 			MAPPER.readValue(DEFINITION, Map.class)));
 		assertThat(custom.get("outline").get("panels")).hasSize(3);
 
-		failure(call(writeToken, "create_dashboard", "name", "Fresh"), "name_taken");
-		failure(call(writeToken, "create_dashboard", "name", "  "), "invalid_argument");
-		JsonNode invalid = failure(call(writeToken, "create_dashboard", "name", "Bad", "definition",
+		failure(mcp.call(writeToken, "create_dashboard", projectId, "name", "Fresh"), "name_taken");
+		failure(mcp.call(writeToken, "create_dashboard", projectId, "name", "  "), "invalid_argument");
+		JsonNode invalid = failure(mcp.call(writeToken, "create_dashboard", projectId, "name", "Bad", "definition",
 			Map.of("schema_version", 6)), "invalid_dashboard");
 		assertThat(invalid.get("problems")).isNotEmpty();
 	}
@@ -382,31 +345,31 @@ class McpWriteToolsTests extends IntegrationTestBase {
 		edit(op("remove_panel", "id", "orders"));
 		assertThat(panelOf("orders")).isNull();
 
-		JsonNode result = ok(call(writeToken, "restore_revision", "dashboard", dashboardId, "revision", 1));
+		JsonNode result = ok(mcp.call(writeToken, "restore_revision", projectId, "dashboard", dashboardId, "revision", 1));
 
 		assertThat(result.get("version").asInt()).isEqualTo(3);
 		assertThat(result.get("revision").asInt()).isEqualTo(3);
 		assertThat(panelOf("orders")).isNotNull();
 		assertThat(jdbcTemplate.queryForObject("SELECT restored_from_number FROM dashboard_revisions "
 			+ "WHERE dashboard_id = ?::uuid AND revision_number = 3", Integer.class, dashboardId)).isEqualTo(1);
-		failure(call(writeToken, "restore_revision", "dashboard", dashboardId, "revision", 99), "revision_not_found");
+		failure(mcp.call(writeToken, "restore_revision", projectId, "dashboard", dashboardId, "revision", 99), "revision_not_found");
 	}
 
 	@Test
 	void duplicateDashboardCopiesTheDefinitionUnderANewName() throws Exception {
-		JsonNode result = ok(call(writeToken, "duplicate_dashboard", "dashboard", dashboardId, "name", "Shop copy"));
+		JsonNode result = ok(mcp.call(writeToken, "duplicate_dashboard", projectId, "dashboard", dashboardId, "name", "Shop copy"));
 
 		assertThat(result.get("outline").get("name").asString()).isEqualTo("Shop copy");
 		assertThat(result.get("outline").get("panels")).hasSize(3);
 		assertThat(result.get("outline").get("id").asString()).isNotEqualTo(dashboardId);
-		failure(call(writeToken, "duplicate_dashboard", "dashboard", dashboardId, "name", "Shop copy"), "name_taken");
+		failure(mcp.call(writeToken, "duplicate_dashboard", projectId, "dashboard", dashboardId, "name", "Shop copy"), "name_taken");
 	}
 
 	@Test
 	void writesRecordTheSourceAndTheAudit() throws Exception {
 		edit(op("rename", "name", "Via mcp"));
-		ok(call(writeToken, "restore_revision", "dashboard", dashboardId, "revision", 1));
-		JsonNode created = ok(call(writeToken, "create_dashboard", "name", "New"));
+		ok(mcp.call(writeToken, "restore_revision", projectId, "dashboard", dashboardId, "revision", 1));
+		JsonNode created = ok(mcp.call(writeToken, "create_dashboard", projectId, "name", "New"));
 		assertThat(created.get("revision").asInt()).isEqualTo(1);
 
 		assertThat(jdbcTemplate.queryForList("SELECT source FROM dashboard_revisions WHERE dashboard_id = ?::uuid "
@@ -430,7 +393,7 @@ class McpWriteToolsTests extends IntegrationTestBase {
 
 		assertThat(jdbcTemplate.queryForObject("SELECT detail::text FROM audit_events WHERE action = 'dashboard.updated' "
 			+ "AND target_id = ?", String.class, dashboardId)).doesNotContain("via");
-		ok(call(writeToken, "edit_dashboard", "dashboard", dashboardId, "operations",
+		ok(mcp.call(writeToken, "edit_dashboard", projectId, "dashboard", dashboardId, "operations",
 			List.of(op("rename", "name", "From mcp"))));
 		Reply revisions = owner.client().get("/api/v1/projects/" + projectId + "/dashboards/" + dashboardId
 			+ "/revisions");
@@ -444,17 +407,17 @@ class McpWriteToolsTests extends IntegrationTestBase {
 
 	@Test
 	void aViewerCannotWriteEvenWithAWriteToken() throws Exception {
-		String viewerToken = createToken(viewer, "viewer-token", "[\"dashboards:write\"]");
+		String viewerToken = accounts().createAccessToken(viewer, "viewer-token", "[\"dashboards:write\"]", null);
 
-		assertThat(ok(call(viewerToken, "get_dashboard", "dashboard", dashboardId)).get("name").asString())
+		assertThat(ok(mcp.call(viewerToken, "get_dashboard", projectId, "dashboard", dashboardId)).get("name").asString())
 			.isEqualTo("Shop");
-		failure(call(viewerToken, "edit_dashboard", "dashboard", dashboardId, "operations",
+		failure(mcp.call(viewerToken, "edit_dashboard", projectId, "dashboard", dashboardId, "operations",
 			List.of(op("rename", "name", "Hacked"))), "forbidden");
-		failure(call(viewerToken, "edit_dashboard", "dashboard", dashboardId, "operations",
+		failure(mcp.call(viewerToken, "edit_dashboard", projectId, "dashboard", dashboardId, "operations",
 			List.of(op("rename", "name", "Hacked")), "dryRun", true), "forbidden");
-		failure(call(viewerToken, "create_dashboard", "name", "Nope"), "forbidden");
-		failure(call(viewerToken, "duplicate_dashboard", "dashboard", dashboardId, "name", "Nope"), "forbidden");
-		failure(call(viewerToken, "restore_revision", "dashboard", dashboardId, "revision", 1), "forbidden");
+		failure(mcp.call(viewerToken, "create_dashboard", projectId, "name", "Nope"), "forbidden");
+		failure(mcp.call(viewerToken, "duplicate_dashboard", projectId, "dashboard", dashboardId, "name", "Nope"), "forbidden");
+		failure(mcp.call(viewerToken, "restore_revision", projectId, "dashboard", dashboardId, "revision", 1), "forbidden");
 		assertThat(read().get("name").asString()).isEqualTo("Shop");
 	}
 
@@ -465,20 +428,20 @@ class McpWriteToolsTests extends IntegrationTestBase {
 
 		assertThat(mcp.listToolNames(readToken)).doesNotContainAnyElementsOf(writeTools);
 		assertThat(mcp.listToolNames(writeToken)).containsAll(writeTools).contains("get_dashboard");
-		failure(call(readToken, "edit_dashboard", "dashboard", dashboardId, "operations",
+		failure(mcp.call(readToken, "edit_dashboard", projectId, "dashboard", dashboardId, "operations",
 			List.of(op("rename", "name", "Nope"))), "insufficient_scope");
-		failure(call(readToken, "create_dashboard", "name", "Nope"), "insufficient_scope");
+		failure(mcp.call(readToken, "create_dashboard", projectId, "name", "Nope"), "insufficient_scope");
 	}
 
 	@Test
 	void anArchivedProjectRejectsWrites() throws Exception {
 		assertThat(owner.client().post("/api/v1/projects/" + projectId + "/archive", "{}").status()).isEqualTo(200);
 
-		failure(call(writeToken, "edit_dashboard", "dashboard", dashboardId, "operations",
+		failure(mcp.call(writeToken, "edit_dashboard", projectId, "dashboard", dashboardId, "operations",
 			List.of(op("rename", "name", "Nope"))), "project_archived");
-		failure(call(writeToken, "create_dashboard", "name", "Nope", "dryRun", true), "project_archived");
-		failure(call(writeToken, "restore_revision", "dashboard", dashboardId, "revision", 1), "project_archived");
-		assertThat(ok(call(readToken, "get_dashboard", "dashboard", dashboardId)).get("name").asString())
+		failure(mcp.call(writeToken, "create_dashboard", projectId, "name", "Nope", "dryRun", true), "project_archived");
+		failure(mcp.call(writeToken, "restore_revision", projectId, "dashboard", dashboardId, "revision", 1), "project_archived");
+		assertThat(ok(mcp.call(readToken, "get_dashboard", projectId, "dashboard", dashboardId)).get("name").asString())
 			.isEqualTo("Shop");
 	}
 
@@ -487,15 +450,15 @@ class McpWriteToolsTests extends IntegrationTestBase {
 		for (String token : List.of(writeToken, readToken)) {
 			assertThat(mcp.listToolNames(token)).noneMatch((name) -> name.contains("delete"));
 		}
-		assertThat(call(writeToken, "delete_dashboard", "dashboard", dashboardId).isError()).isTrue();
+		assertThat(mcp.call(writeToken, "delete_dashboard", projectId, "dashboard", dashboardId).isError()).isTrue();
 		assertThat(count("SELECT count(*) FROM dashboards WHERE project_id = ?", projectId)).isEqualTo(1);
 	}
 
 	@Test
 	void everyToolErrorCarriesItsStableCode() throws Exception {
-		failure(call(readToken, "get_dashboard", "dashboard", UUID.randomUUID().toString()), "dashboard_not_found");
-		failure(call(readToken, "get_dashboard", "dashboard", "not-an-id"), "invalid_argument");
-		JsonNode error = failure(call(writeToken, "edit_dashboard", "dashboard", UUID.randomUUID().toString(),
+		failure(mcp.call(readToken, "get_dashboard", projectId, "dashboard", UUID.randomUUID().toString()), "dashboard_not_found");
+		failure(mcp.call(readToken, "get_dashboard", projectId, "dashboard", "not-an-id"), "invalid_argument");
+		JsonNode error = failure(mcp.call(writeToken, "edit_dashboard", projectId, "dashboard", UUID.randomUUID().toString(),
 			"operations", List.of(op("rename", "name", "x"))), "dashboard_not_found");
 		assertThat(error.get("message").asString()).isEqualTo("Dashboard not found");
 	}
@@ -556,7 +519,7 @@ class McpWriteToolsTests extends IntegrationTestBase {
 			if (operations.isEmpty()) {
 				continue;
 			}
-			ToolResult result = call(writeToken, "edit_dashboard", "dashboard", dashboardId, "operations", operations,
+			ToolResult result = mcp.call(writeToken, "edit_dashboard", projectId, "dashboard", dashboardId, "operations", operations,
 				"expectedVersion", version());
 			if (result.isError() && result.text().contains("is already used")) {
 				continue;

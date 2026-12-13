@@ -11,9 +11,6 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
-/**
- * Shows how close a project is to its series limits and which metrics are overflowing.
- */
 @Component
 public class GetMetricCardinalityTool {
 

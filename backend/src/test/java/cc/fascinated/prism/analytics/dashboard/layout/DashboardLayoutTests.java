@@ -1,16 +1,17 @@
 package cc.fascinated.prism.analytics.dashboard.layout;
 
-import static cc.fascinated.prism.analytics.dashboard.layout.LayoutAssertions.assertGuarantees;
-import static cc.fascinated.prism.analytics.dashboard.layout.LayoutAssertions.byId;
-import static cc.fascinated.prism.analytics.dashboard.layout.LayoutAssertions.grid;
-import static cc.fascinated.prism.analytics.dashboard.layout.LayoutAssertions.panel;
-import static cc.fascinated.prism.analytics.dashboard.layout.LayoutAssertions.panelWithoutGrid;
-import static cc.fascinated.prism.analytics.dashboard.layout.LayoutAssertions.panels;
-import static cc.fascinated.prism.analytics.dashboard.layout.LayoutAssertions.row;
+import static cc.fascinated.prism.support.LayoutAssertions.assertGuarantees;
+import static cc.fascinated.prism.support.LayoutAssertions.byId;
+import static cc.fascinated.prism.support.LayoutAssertions.grid;
+import static cc.fascinated.prism.support.LayoutAssertions.panel;
+import static cc.fascinated.prism.support.LayoutAssertions.panelWithoutGrid;
+import static cc.fascinated.prism.support.LayoutAssertions.panels;
+import static cc.fascinated.prism.support.LayoutAssertions.row;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.support.LayoutAssertions;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -144,23 +145,19 @@ class DashboardLayoutTests {
 	@Test
 	void removeClosesTheGap() {
 		ArrayNode start = panels(panel("a", "timeseries", 0, 0, 12, 8), panel("b", "timeseries", 0, 8, 12, 8));
-		ArrayNode removed = DashboardLayout.remove(start, "a", false);
+		ArrayNode removed = DashboardLayout.remove(start, "a");
 		assertThat(ids(removed)).containsExactly("b");
 		assertThat(grid(removed, "b")).containsExactly(0, 0, 12, 8);
 	}
 
 	@Test
-	void removeARowKeepsItsMembersUnlessAsked() {
+	void removeARowKeepsItsMembers() {
 		ArrayNode start = panels(row("r1", 0, false), panel("a", "stat", 0, 1, 6, 4), row("r2", 5, false),
 			panel("b", "stat", 0, 6, 6, 4));
-		ArrayNode kept = DashboardLayout.remove(start, "r2", false);
+		ArrayNode kept = DashboardLayout.remove(start, "r2");
 		assertThat(ids(kept)).containsExactly("r1", "a", "b");
 		assertThat(grid(kept, "b")).containsExactly(0, 5, 6, 4);
-		ArrayNode dropped = DashboardLayout.remove(start, "r1", true);
-		assertThat(ids(dropped)).containsExactly("r2", "b");
-		assertThat(grid(dropped, "r2")[1]).isEqualTo(0);
 		assertGuarantees(kept);
-		assertGuarantees(dropped);
 	}
 
 	@Test
@@ -200,26 +197,6 @@ class DashboardLayoutTests {
 		assertThat(grid(collapsed, "a")).containsExactly(0, 1, 6, 4);
 		assertThat(grid(collapsed, "r2")[1]).isEqualTo(5);
 		assertThatThrownBy(() -> DashboardLayout.setRowCollapsed(start, "a", true)).isInstanceOf(ApiException.class);
-	}
-
-	@Test
-	void visiblePanelsHideCollapsedMembersAndCloseTheGap() {
-		ArrayNode start = panels(row("r1", 0, true), panel("a", "stat", 0, 1, 12, 4), row("r2", 5, false),
-			panel("b", "stat", 0, 6, 6, 4));
-		ArrayNode visible = DashboardLayout.visiblePanels(start);
-		assertThat(ids(visible)).containsExactly("r1", "r2", "b");
-		assertThat(grid(visible, "r1")[1]).isEqualTo(0);
-		assertThat(grid(visible, "r2")[1]).isEqualTo(1);
-		assertThat(grid(visible, "b")[1]).isEqualTo(2);
-		assertGuarantees(visible);
-	}
-
-	@Test
-	void visiblePanelsKeepEmptyAndLastCollapsedRowsConsistent() {
-		ArrayNode start = panels(row("r1", 0, true), row("r2", 1, true), panel("a", "stat", 0, 2, 6, 4));
-		ArrayNode visible = DashboardLayout.visiblePanels(start);
-		assertThat(ids(visible)).containsExactly("r1", "r2");
-		assertGuarantees(visible);
 	}
 
 	@Test

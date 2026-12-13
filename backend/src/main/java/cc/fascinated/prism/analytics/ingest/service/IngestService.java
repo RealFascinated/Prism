@@ -2,12 +2,14 @@ package cc.fascinated.prism.analytics.ingest.service;
 
 import cc.fascinated.prism.identity.apikey.model.ApiKeyPrincipal;
 import cc.fascinated.prism.identity.apikey.service.ApiKeyAuthenticator;
+import cc.fascinated.prism.identity.apikey.service.ApiKeyGenerator;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.security.HashUtils;
 import cc.fascinated.prism.common.time.Rfc3339;
 import cc.fascinated.prism.analytics.ingest.clickhouse.EventWriter;
 import cc.fascinated.prism.analytics.ingest.clickhouse.MetricWriter;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
+import cc.fascinated.prism.analytics.ingest.dto.IngestBody;
 import cc.fascinated.prism.analytics.ingest.dto.IngestResponse;
 import cc.fascinated.prism.analytics.ingest.dto.RejectedMetric;
 import cc.fascinated.prism.analytics.ingest.model.ResolvedMetrics;
@@ -24,9 +26,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
@@ -41,9 +41,6 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Service
 public class IngestService {
-
-	/** Cheap shape check that turns away random bearer tokens before they cost a Postgres lookup. */
-	private static final Pattern KEY_FORMAT = Pattern.compile("prism_[A-Za-z0-9_-]{1,120}");
 
 	private final JsonMapper jsonMapper;
 	private final ApiKeyAuthenticator authenticator;
@@ -109,25 +106,25 @@ public class IngestService {
 	/**
 	 * Processes one authenticated batch.
 	 *
-	 * @param principal   the caller, from {@link #authenticateHeader} or {@link #authenticateBody}
-	 * @param body        the decompressed request body
-	 * @param bodyFailure why the body could not be read, or {@code null}
+	 * @param principal the caller, from {@link #authenticateHeader} or {@link #authenticateBody}
+	 * @param body      the request body as read off the wire
 	 * @return accepted counts and the rejected events and metric points
-	 * @throws ApiException for every request-level failure of the ingest contract
+	 * @throws ApiException for every request-level failure of the ingest contract, including a body that could not be
+	 *         read
 	 */
-	public IngestResponse ingest(ApiKeyPrincipal principal, byte[] body, ApiException bodyFailure) {
+	public IngestResponse ingest(ApiKeyPrincipal principal, IngestBody body) {
 		Instant receivedAt = clock.instant();
-		usageCounters.recordBatch(principal.projectId(), body.length);
-		ingestMetrics.recordBatch(body.length);
-		if (bodyFailure != null) {
-			throw bodyFailure;
+		usageCounters.recordBatch(principal.projectId(), body.bytes().length);
+		ingestMetrics.recordBatch(body.bytes().length);
+		if (body.failure() != null) {
+			throw body.failure();
 		}
 
-		JsonNode root = null;
+		JsonNode root;
 		try {
-			root = jsonMapper.readTree(body);
+			root = jsonMapper.readTree(body.bytes());
 		} catch (JacksonException exception) {
-			// Reported as invalid_batch below.
+			throw invalidBatch("The body must be a JSON object");
 		}
 		if (root == null || !root.isObject()) {
 			throw invalidBatch("The body must be a JSON object");
@@ -197,7 +194,7 @@ public class IngestService {
 	}
 
 	private ApiKeyPrincipal authenticate(String key, boolean keyFromBody, String origin) {
-		if (key == null || !KEY_FORMAT.matcher(key).matches()) {
+		if (!ApiKeyGenerator.looksLikeKey(key)) {
 			throw invalidKey();
 		}
 		return authenticator.authenticate(key, keyFromBody, origin);
@@ -273,6 +270,6 @@ public class IngestService {
 	 * @return the SHA-256 hex digest of the namespaced batch id
 	 */
 	private static String deduplicationToken(UUID projectId, UUID batchId) {
-		return HashUtils.sha256Hex(projectId.toString().toLowerCase(Locale.ROOT) + ":" + batchId.toString().toLowerCase(Locale.ROOT));
+		return HashUtils.sha256Hex(projectId + ":" + batchId);
 	}
 }

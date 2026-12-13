@@ -1,5 +1,6 @@
 package cc.fascinated.prism.identity.auth.controller;
 
+import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.common.security.HashUtils;
@@ -13,22 +14,13 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 class AccountEmailEndpointTests extends IntegrationTestBase {
 
 	private static final String PASSWORD = "correct-horse-battery";
 	private static final String NEW_PASSWORD = "a-brand-new-passphrase";
 
-	@LocalServerPort
-	private int port;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
-	@Autowired
-	private PasswordEncoder passwordEncoder;
 	@Autowired
 	private RedisConnectionFactory redisConnectionFactory;
 
@@ -37,12 +29,6 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 		jdbcTemplate.update("DELETE FROM users");
 		jdbcTemplate.update("DELETE FROM spring_session");
 		redisConnectionFactory.getConnection().serverCommands().flushAll();
-	}
-
-	private BrowserClient browser() throws Exception {
-		BrowserClient client = new BrowserClient(port);
-		client.get("/api/v1/setup/status");
-		return client;
 	}
 
 	private String seedUser(boolean verified) {
@@ -66,31 +52,25 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 	}
 
 	private String requestToken(String path, String email, int mailCount) throws Exception {
-		Reply reply = browser().post(path, json("email", email));
+		Reply reply = anonymous().post(path, json("email", email));
 		assertThat(reply.status()).isEqualTo(202);
 		List<Mail> mails = mailpit().awaitMails(email, mailCount);
 		return mails.getLast().token();
-	}
-
-	private static void assertProblem(Reply reply, int status, String code) {
-		assertThat(reply.status()).isEqualTo(status);
-		assertThat(reply.contentType()).startsWith("application/problem+json");
-		assertThat(reply.body().get("code").asString()).isEqualTo(code);
 	}
 
 	@Test
 	void unverifiedUserCannotLogInUntilTheEmailIsVerified() throws Exception {
 		String email = seedUser(false);
 
-		assertProblem(login(browser(), email, PASSWORD), 403, "email_not_verified");
-		assertProblem(login(browser(), email, "wrong-password-here"), 401, "invalid_credentials");
+		assertProblem(login(anonymous(), email, PASSWORD), 403, "email_not_verified");
+		assertProblem(login(anonymous(), email, "wrong-password-here"), 401, "invalid_credentials");
 
 		String token = requestToken("/api/v1/auth/resend-verification", email, 1);
-		Reply verified = browser().post("/api/v1/auth/verify-email", json("token", token));
+		Reply verified = anonymous().post("/api/v1/auth/verify-email", json("token", token));
 		assertThat(verified.status()).isEqualTo(204);
 		assertThat(jdbcTemplate.queryForObject("SELECT email_verified_at IS NOT NULL FROM users WHERE email = ?",
 			Boolean.class, email)).isTrue();
-		assertThat(login(browser(), email, PASSWORD).status()).isEqualTo(200);
+		assertThat(login(anonymous(), email, PASSWORD).status()).isEqualTo(200);
 	}
 
 	@Test
@@ -122,8 +102,8 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 		String email = seedUser(false);
 		String token = requestToken("/api/v1/auth/resend-verification", email, 1);
 
-		assertThat(browser().post("/api/v1/auth/verify-email", json("token", token)).status()).isEqualTo(204);
-		assertProblem(browser().post("/api/v1/auth/verify-email", json("token", token)), 400, "invalid_token");
+		assertThat(anonymous().post("/api/v1/auth/verify-email", json("token", token)).status()).isEqualTo(204);
+		assertProblem(anonymous().post("/api/v1/auth/verify-email", json("token", token)), 400, "invalid_token");
 	}
 
 	@Test
@@ -132,7 +112,7 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 		String token = requestToken("/api/v1/auth/resend-verification", email, 1);
 		jdbcTemplate.update("UPDATE user_tokens SET expires_at = now() - interval '1 minute'");
 
-		assertProblem(browser().post("/api/v1/auth/verify-email", json("token", token)), 410, "token_expired");
+		assertProblem(anonymous().post("/api/v1/auth/verify-email", json("token", token)), 410, "token_expired");
 		assertThat(jdbcTemplate.queryForObject("SELECT email_verified_at IS NULL FROM users WHERE email = ?",
 			Boolean.class, email)).isTrue();
 	}
@@ -161,8 +141,8 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 		String second = requestToken("/api/v1/auth/resend-verification", email, 2);
 
 		assertThat(second).isNotEqualTo(first);
-		assertProblem(browser().post("/api/v1/auth/verify-email", json("token", first)), 400, "invalid_token");
-		assertThat(browser().post("/api/v1/auth/verify-email", json("token", second)).status()).isEqualTo(204);
+		assertProblem(anonymous().post("/api/v1/auth/verify-email", json("token", first)), 400, "invalid_token");
+		assertThat(anonymous().post("/api/v1/auth/verify-email", json("token", second)).status()).isEqualTo(204);
 	}
 
 	@Test
@@ -170,8 +150,8 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 		String email = seedUser(true);
 		String resetToken = requestToken("/api/v1/auth/forgot-password", email, 1);
 
-		assertProblem(browser().post("/api/v1/auth/verify-email", json("token", resetToken)), 400, "invalid_token");
-		assertProblem(browser().post("/api/v1/auth/verify-email", json("token", "not-a-real-token")), 400,
+		assertProblem(anonymous().post("/api/v1/auth/verify-email", json("token", resetToken)), 400, "invalid_token");
+		assertProblem(anonymous().post("/api/v1/auth/verify-email", json("token", "not-a-real-token")), 400,
 			"invalid_token");
 	}
 
@@ -181,44 +161,44 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 		String unknown = "nobody-" + UUID.randomUUID() + "@example.com";
 
 		for (String path : List.of("/api/v1/auth/forgot-password", "/api/v1/auth/resend-verification")) {
-			Reply forKnown = browser().post(path, json("email", known));
-			Reply forUnknown = browser().post(path, json("email", unknown));
+			Reply forKnown = anonymous().post(path, json("email", known));
+			Reply forUnknown = anonymous().post(path, json("email", unknown));
 			assertThat(forKnown.status()).isEqualTo(202);
 			assertThat(forUnknown.status()).isEqualTo(202);
 			assertThat(forUnknown.body()).isEqualTo(forKnown.body());
 		}
 		assertThat(mailpit().awaitMails(known, 1)).hasSize(1);
-		assertThat(mailpit().staysEmpty(unknown, Duration.ofSeconds(2))).isTrue();
+		mailpit().assertStaysEmpty(unknown, Duration.ofSeconds(2));
 	}
 
 	@Test
 	void verificationIsNotResentToAVerifiedAddress() throws Exception {
 		String email = seedUser(true);
 
-		assertThat(browser().post("/api/v1/auth/resend-verification", json("email", email)).status()).isEqualTo(202);
-		assertThat(mailpit().staysEmpty(email, Duration.ofSeconds(2))).isTrue();
+		assertThat(anonymous().post("/api/v1/auth/resend-verification", json("email", email)).status()).isEqualTo(202);
+		mailpit().assertStaysEmpty(email, Duration.ofSeconds(2));
 	}
 
 	@Test
 	void resetChangesThePasswordEndsEverySessionAndLiftsTheLockout() throws Exception {
 		String email = seedUser(true);
-		BrowserClient firstDevice = browser();
-		BrowserClient secondDevice = browser();
+		BrowserClient firstDevice = anonymous();
+		BrowserClient secondDevice = anonymous();
 		assertThat(login(firstDevice, email, PASSWORD).status()).isEqualTo(200);
 		assertThat(login(secondDevice, email, PASSWORD).status()).isEqualTo(200);
 		for (int attempt = 0; attempt < 5; attempt++) {
-			login(browser(), email, "wrong-password-here");
+			login(anonymous(), email, "wrong-password-here");
 		}
-		assertProblem(login(browser(), email, PASSWORD), 429, "account_locked");
+		assertProblem(login(anonymous(), email, PASSWORD), 429, "account_locked");
 
 		String token = requestToken("/api/v1/auth/forgot-password", email, 1);
-		Reply reset = browser().post("/api/v1/auth/reset-password", json("token", token, "newPassword", NEW_PASSWORD));
+		Reply reset = anonymous().post("/api/v1/auth/reset-password", json("token", token, "newPassword", NEW_PASSWORD));
 		assertThat(reset.status()).isEqualTo(204);
 
 		assertThat(firstDevice.get("/api/v1/auth/me").status()).isEqualTo(401);
 		assertThat(secondDevice.get("/api/v1/auth/me").status()).isEqualTo(401);
-		assertProblem(login(browser(), email, PASSWORD), 401, "invalid_credentials");
-		assertThat(login(browser(), email, NEW_PASSWORD).status()).isEqualTo(200);
+		assertProblem(login(anonymous(), email, PASSWORD), 401, "invalid_credentials");
+		assertThat(login(anonymous(), email, NEW_PASSWORD).status()).isEqualTo(200);
 		assertThat(jdbcTemplate.queryForObject("SELECT password_hash FROM users WHERE email = ?", String.class, email))
 			.startsWith("$argon2id$");
 
@@ -235,11 +215,11 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 		String email = seedUser(true);
 		String token = requestToken("/api/v1/auth/forgot-password", email, 1);
 
-		assertProblem(browser().post("/api/v1/auth/reset-password", json("token", token, "newPassword", "short")), 400,
+		assertProblem(anonymous().post("/api/v1/auth/reset-password", json("token", token, "newPassword", "short")), 400,
 			"validation_failed");
-		assertThat(browser().post("/api/v1/auth/reset-password", json("token", token, "newPassword", NEW_PASSWORD))
+		assertThat(anonymous().post("/api/v1/auth/reset-password", json("token", token, "newPassword", NEW_PASSWORD))
 			.status()).isEqualTo(204);
-		assertProblem(browser().post("/api/v1/auth/reset-password", json("token", token, "newPassword", NEW_PASSWORD)),
+		assertProblem(anonymous().post("/api/v1/auth/reset-password", json("token", token, "newPassword", NEW_PASSWORD)),
 			400, "invalid_token");
 	}
 
@@ -249,9 +229,9 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 		String token = requestToken("/api/v1/auth/forgot-password", email, 1);
 		jdbcTemplate.update("UPDATE user_tokens SET expires_at = now() - interval '1 second'");
 
-		assertProblem(browser().post("/api/v1/auth/reset-password", json("token", token, "newPassword", NEW_PASSWORD)),
+		assertProblem(anonymous().post("/api/v1/auth/reset-password", json("token", token, "newPassword", NEW_PASSWORD)),
 			410, "token_expired");
-		assertThat(login(browser(), email, PASSWORD).status()).isEqualTo(200);
+		assertThat(login(anonymous(), email, PASSWORD).status()).isEqualTo(200);
 	}
 
 	@Test
@@ -259,9 +239,9 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 		String email = seedUser(false);
 		String token = requestToken("/api/v1/auth/forgot-password", email, 1);
 
-		assertThat(browser().post("/api/v1/auth/reset-password", json("token", token, "newPassword", NEW_PASSWORD))
+		assertThat(anonymous().post("/api/v1/auth/reset-password", json("token", token, "newPassword", NEW_PASSWORD))
 			.status()).isEqualTo(204);
-		assertThat(login(browser(), email, NEW_PASSWORD).status()).isEqualTo(200);
+		assertThat(login(anonymous(), email, NEW_PASSWORD).status()).isEqualTo(200);
 	}
 
 	@Test
@@ -269,13 +249,13 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 		String email = seedUser(true);
 		jdbcTemplate.update("UPDATE users SET disabled_at = now() WHERE email = ?", email);
 
-		assertThat(browser().post("/api/v1/auth/forgot-password", json("email", email)).status()).isEqualTo(202);
-		assertThat(mailpit().staysEmpty(email, Duration.ofSeconds(2))).isTrue();
+		assertThat(anonymous().post("/api/v1/auth/forgot-password", json("email", email)).status()).isEqualTo(202);
+		mailpit().assertStaysEmpty(email, Duration.ofSeconds(2));
 	}
 
 	@Test
 	void malformedEmailsAreRejected() throws Exception {
-		assertProblem(browser().post("/api/v1/auth/forgot-password", json("email", "not-an-email")), 400,
+		assertProblem(anonymous().post("/api/v1/auth/forgot-password", json("email", "not-an-email")), 400,
 			"validation_failed");
 	}
 
@@ -284,9 +264,9 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 		String email = seedUser(true);
 		for (String path : List.of("/api/v1/auth/forgot-password", "/api/v1/auth/resend-verification")) {
 			for (int i = 0; i < 3; i++) {
-				assertThat(browser().post(path, json("email", email)).status()).isEqualTo(202);
+				assertThat(anonymous().post(path, json("email", email)).status()).isEqualTo(202);
 			}
-			Reply throttled = browser().post(path, json("email", email));
+			Reply throttled = anonymous().post(path, json("email", email));
 			assertProblem(throttled, 429, "too_many_requests");
 			assertThat(Long.parseLong(throttled.retryAfter())).isPositive();
 		}
@@ -295,10 +275,10 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 	@Test
 	void requestsFromOneIpAreThrottledAcrossAddresses() throws Exception {
 		for (int i = 0; i < 20; i++) {
-			assertThat(browser().post("/api/v1/auth/forgot-password", json("email", "ip-" + i + "@example.com")).status())
+			assertThat(anonymous().post("/api/v1/auth/forgot-password", json("email", "ip-" + i + "@example.com")).status())
 				.isEqualTo(202);
 		}
-		assertProblem(browser().post("/api/v1/auth/forgot-password", json("email", "ip-next@example.com")), 429,
+		assertProblem(anonymous().post("/api/v1/auth/forgot-password", json("email", "ip-next@example.com")), 429,
 			"too_many_requests");
 	}
 }

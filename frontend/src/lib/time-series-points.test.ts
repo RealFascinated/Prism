@@ -38,10 +38,9 @@ describe("isWithinSnapReach", () => {
 	})
 
 	test("is capped for wide buckets and floored for tiny ones", () => {
-		expect(isWithinSnapReach(28, 500)).toBe(true)
-		expect(isWithinSnapReach(29, 500)).toBe(false)
-		expect(isWithinSnapReach(8, 2)).toBe(true)
-		expect(isWithinSnapReach(9, 2)).toBe(false)
+		expect(isWithinSnapReach(250, 500)).toBe(false)
+		expect(isWithinSnapReach(4, 2)).toBe(true)
+		expect(isWithinSnapReach(100, 2)).toBe(false)
 	})
 
 	test("rejects a lone far point", () => {

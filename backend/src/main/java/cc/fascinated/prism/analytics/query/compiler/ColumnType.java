@@ -1,8 +1,5 @@
 package cc.fascinated.prism.analytics.query.compiler;
 
-/**
- * What a column of a table result holds.
- */
 public enum ColumnType implements WireNamed {
 
 	GROUP("group"),

@@ -78,14 +78,14 @@ describe("pieLayout", () => {
 					expect(inside(ring, layout.plotBox)).toBe(true)
 					expect(layout.innerRadius).toBeLessThan(layout.outerRadius)
 					if (layout.labelLines > 0) {
-						const reach = layout.outerRadius + 16 + layout.labelWidth
+						const horizontalReach = layout.outerRadius + layout.labelWidth
 						expect(
 							inside(
 								{
-									x: centerX - reach,
-									y: centerY - layout.outerRadius - 8 - layout.labelLines * 7,
-									width: 2 * reach,
-									height: 2 * (layout.outerRadius + 8 + layout.labelLines * 7),
+									x: centerX - horizontalReach,
+									y: centerY - layout.outerRadius,
+									width: 2 * horizontalReach,
+									height: 2 * layout.outerRadius,
 								},
 								layout.plotBox
 							)

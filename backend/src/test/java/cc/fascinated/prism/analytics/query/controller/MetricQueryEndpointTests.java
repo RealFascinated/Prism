@@ -1,33 +1,27 @@
 package cc.fascinated.prism.analytics.query.controller;
 
+import static cc.fascinated.prism.support.TestJson.values;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-import cc.fascinated.prism.common.security.HashUtils;
-import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient.Reply;
+import cc.fascinated.prism.support.IngestClient;
 import cc.fascinated.prism.support.IntegrationTestBase;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
+import cc.fascinated.prism.support.MetricFixtures;
+import cc.fascinated.prism.support.ProjectFixtures;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Queries against real metrics that went in through the ingest endpoint. From a whole day {@code D0} (two days ago):
@@ -40,15 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 @TestPropertySource(properties = {"prism.ingest.max-series-per-metric=4", "prism.ingest.max-series-per-project=50"})
 class MetricQueryEndpointTests extends IntegrationTestBase {
 
-	private static final JsonMapper MAPPER = JsonMapper.builder().build();
 	private static final Instant D0 = Instant.now().truncatedTo(ChronoUnit.DAYS).minus(2, ChronoUnit.DAYS);
-
-	@LocalServerPort
-	private int port;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
-	@Autowired
-	private PasswordEncoder passwordEncoder;
 
 	private Account owner;
 	private UUID projectId;
@@ -56,80 +42,34 @@ class MetricQueryEndpointTests extends IntegrationTestBase {
 
 	@BeforeEach
 	void seed() throws Exception {
-		AccountFixtures accounts = new AccountFixtures(port, jdbcTemplate, passwordEncoder);
-		accounts.reset();
-		owner = accounts.signUp();
-		UUID orgId = accounts.createOrg(owner);
-		Reply created = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
-			"{\"name\":\"Web\",\"slug\":\"web\"}");
-		projectId = UUID.fromString(created.body().get("id").asString());
-		ingestKey = "prism_" + UUID.randomUUID();
-		jdbcTemplate.update("INSERT INTO api_keys (project_id, name, kind, key_prefix, key_hash, allowed_origins) "
-			+ "VALUES (?, 'k', 'SECRET', 'prism_', ?, '{}')", projectId, HashUtils.sha256(ingestKey));
+		accounts().reset();
+		owner = accounts().signUp();
+		UUID orgId = accounts().createOrg(owner);
+		projectId = ProjectFixtures.createProject(owner, orgId, "web");
+		ingestKey = ProjectFixtures.secretKey(jdbcTemplate, projectId);
 
-		ingest(counter("http_requests", Map.of("route", "/a", "host", "h1"), 300, 10),
-			counter("http_requests", Map.of("route", "/a", "host", "h2"), 330, 5),
-			counter("http_requests", Map.of("route", "/b", "host", "h1"), 600, 20),
-			counter("http_requests", Map.of("route", "/a", "host", "h1"), 3700, 30),
-			gauge("memory_bytes", 100, 100), gauge("memory_bytes", 900, 300), gauge("memory_bytes", 3700, 50));
+		ingest(MetricFixtures.counter("http_requests", Map.of("route", "/a", "host", "h1"), D0.plusSeconds(300), 10),
+			MetricFixtures.counter("http_requests", Map.of("route", "/a", "host", "h2"), D0.plusSeconds(330), 5),
+			MetricFixtures.counter("http_requests", Map.of("route", "/b", "host", "h1"), D0.plusSeconds(600), 20),
+			MetricFixtures.counter("http_requests", Map.of("route", "/a", "host", "h1"), D0.plusSeconds(3700), 30),
+			MetricFixtures.gauge("memory_bytes", Map.of(), D0.plusSeconds(100), 100),
+			MetricFixtures.gauge("memory_bytes", Map.of(), D0.plusSeconds(900), 300),
+			MetricFixtures.gauge("memory_bytes", Map.of(), D0.plusSeconds(3700), 50));
 		List<Object> latencies = new ArrayList<>();
 		Map<String, Long> buckets = new LinkedHashMap<>();
 		for (int value = 1; value <= 1000; value++) {
 			buckets.merge(String.valueOf((int) Math.ceil(Math.log(value) / Math.log(1.02))), 1L, Long::sum);
 		}
-		latencies.add(histogram("http_latency_ms", Map.of("route", "/a"), 1200, buckets, 1000, 500_500));
+		latencies.add(MetricFixtures.histogram("http_latency_ms", Map.of("route", "/a"), D0.plusSeconds(1200),
+			MetricFixtures.histogramValue(1000, 500_500, 1, 1000, 0, buckets)));
 		ingest(latencies.toArray());
 	}
 
-	private static Map<String, Object> sample(String name, String kind, Map<String, String> labels, long offsetSeconds) {
-		long end = D0.plusSeconds(offsetSeconds).toEpochMilli();
-		Map<String, Object> point = new LinkedHashMap<>();
-		point.put("name", name);
-		point.put("kind", kind);
-		point.put("labels", labels);
-		point.put("start", end - 10_000);
-		point.put("end", end);
-		return point;
-	}
-
-	private static Map<String, Object> counter(String name, Map<String, String> labels, long offset, double value) {
-		Map<String, Object> point = sample(name, "counter", labels, offset);
-		point.put("value", value);
-		return point;
-	}
-
-	private static Map<String, Object> gauge(String name, long offset, double value) {
-		Map<String, Object> point = sample(name, "gauge", Map.of(), offset);
-		point.put("value", value);
-		return point;
-	}
-
-	private static Map<String, Object> histogram(String name, Map<String, String> labels, long offset,
-		Map<String, Long> buckets, long count, double sum) {
-		Map<String, Object> point = sample(name, "histogram", labels, offset);
-		Map<String, Object> value = new LinkedHashMap<>();
-		value.put("count", count);
-		value.put("sum", sum);
-		value.put("min", 1);
-		value.put("max", 1000);
-		value.put("zero", 0);
-		value.put("buckets", buckets);
-		point.put("histogram", value);
-		return point;
-	}
-
 	private void ingest(Object... points) throws Exception {
-		Map<String, Object> body = new LinkedHashMap<>();
-		body.put("batch_id", UUID.randomUUID().toString());
-		body.put("sent_at", Instant.now().toString());
-		body.put("metrics", List.of(points));
-		HttpResponse<String> response = HttpClient.newHttpClient().send(
-			HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/ingest"))
-				.header("Authorization", "Bearer " + ingestKey).header("Content-Type", "application/json")
-				.POST(HttpRequest.BodyPublishers.ofString(MAPPER.writeValueAsString(body))).build(),
-			HttpResponse.BodyHandlers.ofString());
-		assertThat(response.statusCode()).isEqualTo(200);
-		assertThat(response.body()).contains("\"accepted_metrics\":" + points.length);
+		IngestClient.Response response = new IngestClient(port)
+			.post(ingestKey, MetricFixtures.batch(Arrays.asList(points)));
+		assertThat(response.status()).isEqualTo(200);
+		assertThat(response.body().get("accepted_metrics").asInt()).isEqualTo(points.length);
 	}
 
 	private String query(String metric, String aggregation, String interval, String extra) {
@@ -146,14 +86,6 @@ class MetricQueryEndpointTests extends IntegrationTestBase {
 		Reply reply = post(body);
 		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
 		return reply.body();
-	}
-
-	private static List<Double> values(JsonNode series) {
-		List<Double> values = new ArrayList<>();
-		for (JsonNode value : series.get("values")) {
-			values.add(value.isNull() ? null : value.asDouble());
-		}
-		return values;
 	}
 
 	private static List<Double> onlySeries(JsonNode response) {
@@ -332,7 +264,8 @@ class MetricQueryEndpointTests extends IntegrationTestBase {
 	void overflowSeriesAreGroupedUnderTheOverflowLabel() throws Exception {
 		List<Object> points = new ArrayList<>();
 		for (int route = 0; route < 6; route++) {
-			points.add(counter("overflowing", Map.of("route", "/r" + route), 200 + route, 1));
+			points.add(MetricFixtures.counter("overflowing", Map.of("route", "/r" + route), D0.plusSeconds(200 + route),
+				1));
 		}
 		ingest(points.toArray());
 
@@ -387,7 +320,7 @@ class MetricQueryEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void dottedMetricNamesWorkInPathsAndQueries() throws Exception {
-		ingest(counter("jvm.gc.pauses", Map.of("cause", "young"), 400, 3));
+		ingest(MetricFixtures.counter("jvm.gc.pauses", Map.of("cause", "young"), D0.plusSeconds(400), 3));
 
 		Reply labels = owner.client().get("/api/v1/projects/" + projectId + "/metrics/jvm.gc.pauses/labels");
 		assertThat(labels.status()).as(String.valueOf(labels.body())).isEqualTo(200);

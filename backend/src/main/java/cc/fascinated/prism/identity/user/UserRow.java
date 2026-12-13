@@ -107,7 +107,6 @@ public class UserRow {
 	 * Stores a freshly generated secret that is not active until a code from it is confirmed. Any earlier pending
 	 * secret is replaced.
 	 *
-	 * @param encryptedSecret the encrypted secret
 	 * @param now the current time
 	 */
 	public void beginTwoFactorSetup(byte[] encryptedSecret, Instant now) {

@@ -5,8 +5,8 @@ import {
 	isRow,
 	newPanel,
 } from "./dashboards"
+import { countVariableUses, renameVariableUses } from "./dashboard-variables"
 import {
-	countVariableUses,
 	formToPanelChanges,
 	metricKeyFor,
 	newMetric,
@@ -14,15 +14,13 @@ import {
 	panelFormSchema,
 	panelToForm,
 	reconcileAggregations,
-	renameVariableUses,
 	switchSource,
 } from "./panel-form"
+import { dataPanel } from "./test-support"
 
 const basePanel = (query: DataPanel["query"]): DataPanel => ({
-	id: "p",
+	...dataPanel("p", { x: 0, y: 0, w: 12, h: 8 }, "timeseries"),
 	title: "Signups",
-	type: "timeseries",
-	grid: { x: 0, y: 0, w: 12, h: 8 },
 	query,
 })
 

@@ -11,9 +11,6 @@ import io.modelcontextprotocol.common.McpTransportContext;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.stereotype.Component;
 
-/**
- * Lists the projects the calling token may use: the user's projects, narrowed to the token's project restriction.
- */
 @Component
 public class ListProjectsTool {
 
@@ -33,8 +30,7 @@ public class ListProjectsTool {
 	public String listProjects(McpTransportContext context) {
 		AccessTokenPrincipal principal = McpAuth.require(context);
 		return McpJson.write(projectService.listAccessibleProjects(principal.userId()).stream()
-			.filter((accessible) -> principal.projectIds() == null
-				|| principal.projectIds().contains(accessible.listing().project().getId()))
+			.filter((accessible) -> principal.allowsProject(accessible.listing().project().getId()))
 			.map((accessible) -> new McpProject(accessible.listing().project().getId(),
 				accessible.listing().project().getName(), accessible.listing().project().getSlug(),
 				accessible.listing().project().getOrgId(), accessible.listing().orgName(), accessible.role(),

@@ -1,22 +1,20 @@
 package cc.fascinated.prism.analytics.query.controller;
 
+import static cc.fascinated.prism.support.TestJson.values;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
+import cc.fascinated.prism.support.ProjectFixtures;
+import cc.fascinated.prism.support.UsageFixtures;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import tools.jackson.databind.JsonNode;
 
 /**
  * Usage-source queries against real {@code project_usage} rows. With {@code day} the UTC date ten days ago:
@@ -30,14 +28,6 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 
 	private static final LocalDate DAY = LocalDate.now(ZoneOffset.UTC).minusDays(10);
 
-	@LocalServerPort
-	private int port;
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
-	@Autowired
-	private PasswordEncoder passwordEncoder;
-
-	private AccountFixtures accounts;
 	private Account owner;
 	private UUID orgId;
 	private UUID projectId;
@@ -45,27 +35,14 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 
 	@BeforeEach
 	void seed() throws Exception {
-		accounts = new AccountFixtures(port, jdbcTemplate, passwordEncoder);
-		accounts.reset();
-		owner = accounts.signUp();
-		orgId = accounts.createOrg(owner);
-		projectId = createProject("web");
-		otherProjectId = createProject("other");
-		usage(projectId, DAY.plusDays(1), 100, 1000, 10, 1);
-		usage(projectId, DAY.plusDays(3), 50, 500, 5, 0);
-		usage(otherProjectId, DAY.plusDays(1), 7777, 1, 1, 0);
-	}
-
-	private UUID createProject(String slug) throws Exception {
-		Reply reply = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
-			"{\"name\":\"" + slug + "\",\"slug\":\"" + slug + "\"}");
-		assertThat(reply.status()).isEqualTo(201);
-		return UUID.fromString(reply.body().get("id").asString());
-	}
-
-	private void usage(UUID project, LocalDate day, long events, long rawBytes, long batches, long rejectedEvents) {
-		jdbcTemplate.update("INSERT INTO project_usage (project_id, day, events, raw_bytes, batches, rejected_events) "
-			+ "VALUES (?, ?, ?, ?, ?, ?)", project, day, events, rawBytes, batches, rejectedEvents);
+		accounts().reset();
+		owner = accounts().signUp();
+		orgId = accounts().createOrg(owner);
+		projectId = ProjectFixtures.createProject(owner, orgId, "web");
+		otherProjectId = ProjectFixtures.createProject(owner, orgId, "other");
+		UsageFixtures.projectUsage(jdbcTemplate, projectId, DAY.plusDays(1), 100, 1000, 10, 1);
+		UsageFixtures.projectUsage(jdbcTemplate, projectId, DAY.plusDays(3), 50, 500, 5, 0);
+		UsageFixtures.projectUsage(jdbcTemplate, otherProjectId, DAY.plusDays(1), 7777, 1, 1, 0);
 	}
 
 	private static String instant(LocalDate day, int hour) {
@@ -88,10 +65,6 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 		assertThat(reply.body().get("detail").asString()).contains(messagePart);
 	}
 
-	private static String values(JsonNode series) {
-		return series.get("values").toString();
-	}
-
 	@Test
 	void aTimeSeriesHasOneBucketPerUtcDayAndZeroForDaysAfterTheFirstUsage() throws Exception {
 		Reply reply = query(projectId, "\"aggregation\":\"sum\",\"property\":\"events\"");
@@ -102,21 +75,21 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 		assertThat(reply.body().get("timestamps").get(0).asLong())
 			.isEqualTo(DAY.atStartOfDay().toEpochSecond(ZoneOffset.UTC));
 		assertThat(reply.body().get("series")).hasSize(1);
-		assertThat(values(reply.body().get("series").get(0))).isEqualTo("[null,100.0,0.0,50.0,0.0]");
+		assertThat(values(reply.body().get("series").get(0))).containsExactly(null, 100.0, 0.0, 50.0, 0.0);
 	}
 
 	@Test
 	void everyCounterCanBeSummedAndAnExplicitDayIntervalMatchesAuto() throws Exception {
-		String rawBytes = values(query(projectId, "\"aggregation\":\"sum\",\"property\":\"raw_bytes\",\"interval\":\"1d\"")
+		List<Double> rawBytes = values(query(projectId, "\"aggregation\":\"sum\",\"property\":\"raw_bytes\",\"interval\":\"1d\"")
 			.body().get("series").get(0));
-		String batches = values(query(projectId, "\"aggregation\":\"sum\",\"property\":\"batches\",\"interval\":\"auto\"")
+		List<Double> batches = values(query(projectId, "\"aggregation\":\"sum\",\"property\":\"batches\",\"interval\":\"auto\"")
 			.body().get("series").get(0));
-		String rejected = values(query(projectId, "\"aggregation\":\"sum\",\"property\":\"rejected_events\"")
+		List<Double> rejected = values(query(projectId, "\"aggregation\":\"sum\",\"property\":\"rejected_events\"")
 			.body().get("series").get(0));
 
-		assertThat(rawBytes).isEqualTo("[null,1000.0,0.0,500.0,0.0]");
-		assertThat(batches).isEqualTo("[null,10.0,0.0,5.0,0.0]");
-		assertThat(rejected).isEqualTo("[null,1.0,0.0,0.0,0.0]");
+		assertThat(rawBytes).containsExactly(null, 1000.0, 0.0, 500.0, 0.0);
+		assertThat(batches).containsExactly(null, 10.0, 0.0, 5.0, 0.0);
+		assertThat(rejected).containsExactly(null, 1.0, 0.0, 0.0, 0.0);
 	}
 
 	@Test
@@ -128,7 +101,7 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 		assertThat(reply.body().get("timestamps").size()).isEqualTo(2);
 		assertThat(reply.body().get("timestamps").get(0).asLong())
 			.isEqualTo(DAY.plusDays(2).atStartOfDay().toEpochSecond(ZoneOffset.UTC));
-		assertThat(values(reply.body().get("series").get(0))).isEqualTo("[null,50.0]");
+		assertThat(values(reply.body().get("series").get(0))).containsExactly(null, 50.0);
 	}
 
 	@Test
@@ -176,12 +149,12 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 	void usageIsScopedToTheProjectInThePath() throws Exception {
 		Reply other = query(otherProjectId, "\"aggregation\":\"sum\",\"property\":\"events\"");
 
-		assertThat(values(other.body().get("series").get(0))).isEqualTo("[null,7777.0,0.0,0.0,0.0]");
+		assertThat(values(other.body().get("series").get(0))).containsExactly(null, 7777.0, 0.0, 0.0, 0.0);
 	}
 
 	@Test
 	void aNonMemberCannotReadUsage() throws Exception {
-		Account stranger = accounts.signUp();
+		Account stranger = accounts().signUp();
 
 		Reply reply = stranger.client().post("/api/v1/projects/" + projectId + "/query",
 			body("\"aggregation\":\"sum\",\"property\":\"events\"", instant(DAY, 0), instant(DAY.plusDays(5), 0)));

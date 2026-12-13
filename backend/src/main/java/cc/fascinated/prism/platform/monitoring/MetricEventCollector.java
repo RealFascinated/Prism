@@ -1,6 +1,7 @@
 package cc.fascinated.prism.platform.monitoring;
 
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
+import cc.fascinated.prism.common.text.Strings;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.Gauge;
@@ -89,13 +90,9 @@ public class MetricEventCollector {
 		List<String> values = new ArrayList<>(spec.tags().size());
 		for (String tag : spec.tags()) {
 			String value = id.getTag(tag);
-			values.add(value == null ? "" : shorten(value));
+			values.add(value == null ? "" : Strings.truncate(value, MAX_TAG_VALUE_LENGTH));
 		}
 		return values;
-	}
-
-	private static String shorten(String value) {
-		return value.length() <= MAX_TAG_VALUE_LENGTH ? value : value.substring(0, MAX_TAG_VALUE_LENGTH);
 	}
 
 	private void read(MeterSpec spec, Meter meter, Series series) {
@@ -180,7 +177,12 @@ public class MetricEventCollector {
 		return tag.replace('.', '_');
 	}
 
-	private static boolean isUsable(double value) {
+	/**
+	 * Whether a meter value can become an event: a real, non-negative number.
+	 *
+	 * @param value the value read from a meter
+	 */
+	static boolean isUsable(double value) {
 		return !Double.isNaN(value) && !Double.isInfinite(value) && value >= 0;
 	}
 

@@ -1,6 +1,6 @@
 package cc.fascinated.prism.platform.mail;
 
-import cc.fascinated.prism.platform.monitoring.MeterNames;
+import cc.fascinated.prism.common.metrics.MeterNames;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;

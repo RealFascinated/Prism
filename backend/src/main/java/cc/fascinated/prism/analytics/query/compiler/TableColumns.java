@@ -27,15 +27,10 @@ public class TableColumns {
 		void check(Aggregation aggregation, String property, String fieldName);
 	}
 
-	/**
-	 * One validated column of a table query.
-	 *
-	 * @param key         the column name
-	 * @param aggregation how its rows are reduced
-	 * @param property    the aggregated property, or {@code null}
-	 * @param per         the unit of a rate, or {@code null}
-	 */
 	public record Column(String key, Aggregation aggregation, String property, RatePer per) {
+	}
+
+	public record TablePlan(List<Column> columns, int limit) {
 	}
 
 	private static final Pattern METRIC_KEY = Pattern.compile("^[a-z][a-z0-9_]{0,31}$");
@@ -64,9 +59,11 @@ public class TableColumns {
 	 * @param request      the request, whose {@code metrics} is present
 	 * @param groupBy      the validated group-by fields
 	 * @param propertyRule the source's rule for a column's property
-	 * @return the validated columns in request order
+	 * @return the validated columns in request order and the row limit to read
+	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code invalid_query} when the request also gives a
+	 * single-metric field, or a metric key, aggregation, property or limit is not acceptable
 	 */
-	public List<Column> parse(QueryRequest request, List<String> groupBy, PropertyRule propertyRule) {
+	public TablePlan parse(QueryRequest request, List<String> groupBy, PropertyRule propertyRule) {
 		rejectSingleMetricFields(request);
 		if (request.interval() != null) {
 			throw invalid("interval cannot be used with metrics; a table has one row per group");
@@ -78,7 +75,7 @@ public class TableColumns {
 		if (request.limit() != null && (request.limit() < 1 || request.limit() > queryProperties.maxGroups())) {
 			throw invalid("limit must be between 1 and " + queryProperties.maxGroups());
 		}
-		return columns;
+		return new TablePlan(columns, request.limit() == null ? queryProperties.maxGroups() : request.limit());
 	}
 
 	/**
@@ -149,18 +146,18 @@ public class TableColumns {
 	 * @return the SQL list, without the keyword
 	 */
 	public String order(QueryRequest request, List<Column> columns, List<String> groupBy) {
-		String orderColumn = "m0";
+		String orderColumn = QueryColumns.metricAlias(0);
 		String direction = SortDirection.DESC.sql();
 		if (request.orderBy() != null) {
 			QueryOrder order = request.orderBy();
 			orderColumn = null;
 			for (int index = 0; index < columns.size(); index++) {
 				if (columns.get(index).key().equals(order.by())) {
-					orderColumn = "m" + index;
+					orderColumn = QueryColumns.metricAlias(index);
 				}
 			}
 			if (orderColumn == null && order.by() != null && groupBy.contains(order.by())) {
-				orderColumn = "group" + groupBy.indexOf(order.by());
+				orderColumn = QueryColumns.groupAlias(groupBy.indexOf(order.by()));
 			}
 			if (orderColumn == null) {
 				throw invalid("order_by.by must be a metric key or a group_by field");
@@ -171,8 +168,8 @@ public class TableColumns {
 		List<String> orderBy = new ArrayList<>();
 		orderBy.add(orderColumn + " " + direction + " NULLS LAST");
 		for (int index = 0; index < groupBy.size(); index++) {
-			if (!("group" + index).equals(orderColumn)) {
-				orderBy.add("group" + index);
+			if (!QueryColumns.groupAlias(index).equals(orderColumn)) {
+				orderBy.add(QueryColumns.groupAlias(index));
 			}
 		}
 		return String.join(", ", orderBy);

@@ -18,8 +18,6 @@ public interface RecoveryCodeRepository extends JpaRepository<RecoveryCodeRow, U
 
 	/**
 	 * Removes every recovery code of a user, used or not.
-	 *
-	 * @param userId the user
 	 */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("DELETE FROM RecoveryCodeRow c WHERE c.userId = :userId")

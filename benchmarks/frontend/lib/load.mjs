@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs"
-import { HEAVY_DATA_PANELS, OUT_DIR } from "./config.mjs"
+import { OUT_DIR } from "./config.mjs"
 import { blockingTime, computeTti, summarizeNetwork } from "./analyze.mjs"
 import { Tab, sleep } from "./browser.mjs"
 import { summarizeCpuProfile } from "./profile.mjs"
@@ -175,5 +175,3 @@ export function saveJson(relativePath, data) {
 	mkdirSync(full.slice(0, full.lastIndexOf("/")), { recursive: true })
 	writeFileSync(full, JSON.stringify(data, null, 1))
 }
-
-export { HEAVY_DATA_PANELS }

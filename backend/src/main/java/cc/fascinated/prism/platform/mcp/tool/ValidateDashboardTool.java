@@ -19,9 +19,6 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
-/**
- * Checks a whole dashboard definition without saving it, reporting every problem at once.
- */
 @Component
 public class ValidateDashboardTool {
 

@@ -2,6 +2,7 @@ package cc.fascinated.prism.analytics.query.service;
 
 import cc.fascinated.prism.analytics.clickhouse.ClickHouseFailures;
 import cc.fascinated.prism.analytics.clickhouse.ClickHouseMetrics;
+import cc.fascinated.prism.analytics.clickhouse.ClickHouseQuerySettings;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.platform.monitoring.SlowQueryRecorder;
 import cc.fascinated.prism.analytics.clickhouse.ClickHouseConfiguration;
@@ -16,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
@@ -28,6 +28,8 @@ import org.springframework.stereotype.Component;
 public class QueryRunner {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(QueryRunner.class);
+	private static final String QUERY_UNAVAILABLE = "query_unavailable";
+	private static final String QUERY_DETAIL = "The query could not be run. Try a shorter time range or try again";
 
 	private final QueryProperties properties;
 	private final Client client;
@@ -50,16 +52,12 @@ public class QueryRunner {
 	 * @param sql the statement; values go in as query parameters, never into the text
 	 * @param parameters its query parameters
 	 * @param extraSettings further ClickHouse settings for this statement
-	 * @return the result rows
 	 * @throws ApiException 503 {@code query_unavailable} when ClickHouse fails or a limit is hit, 503
 	 *                      {@code server_busy} when every query connection is in use
 	 */
 	public List<GenericRecord> run(String sql, Map<String, Object> parameters, Map<String, String> extraSettings) {
-		QuerySettings settings = new QuerySettings()
-			.serverSetting("max_execution_time", Long.toString(Math.max(1, properties.maxExecutionTime().toSeconds())))
-			.serverSetting("max_memory_usage", Long.toString(properties.maxMemoryUsage()))
-			.serverSetting("max_rows_to_read", Long.toString(properties.maxRowsToRead()))
-			.serverSetting("wait_end_of_query", "1");
+		QuerySettings settings = ClickHouseQuerySettings.guardrails(properties.maxExecutionTime(),
+			properties.maxMemoryUsage(), properties.maxRowsToRead());
 		extraSettings.forEach(settings::serverSetting);
 		Timer.Sample sample = metrics.start();
 		long startedAtNanos = System.nanoTime();
@@ -70,13 +68,8 @@ public class QueryRunner {
 			return records;
 		} catch (RuntimeException exception) {
 			metrics.stop(sample, ClickHouseMetrics.QUERY, false);
-			if (ClickHouseFailures.isPoolExhausted(exception)) {
-				LOGGER.warn("ClickHouse query pool exhausted");
-				throw ApiException.serverBusy(exception);
-			}
-			LOGGER.error("ClickHouse query failed", exception);
-			throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "query_unavailable",
-				"The query could not be run. Try a shorter time range or try again", exception);
+			throw ClickHouseFailures.toApiException(LOGGER, "ClickHouse query pool exhausted",
+				"ClickHouse query failed", QUERY_UNAVAILABLE, QUERY_DETAIL, exception);
 		}
 	}
 }

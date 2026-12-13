@@ -12,8 +12,7 @@ const mountsPerFrame = 2
 /** Charts are resized once the container sizes have not changed for this long; redrawing every chart on each step of a window drag pins the main thread. */
 const resizeSettleMs = 150
 
-/** What the lifecycle drives for one chart container. */
-export type ChartHandle = {
+type ChartHandle = {
 	element: HTMLElement
 	/** Creates the chart; runs once, from the frame queue, when the element is first near the viewport. */
 	mount: (echarts: EchartsModule) => void
@@ -245,12 +244,8 @@ function flushResizes() {
 	}
 }
 
-let sizeObserver: ResizeObserver | undefined
-
 /** One observer for every chart; it collects size changes and the charts are resized together once they stop. */
-function createSizeObserver() {
-	return new ResizeObserver(onResize)
-}
+let sizeObserver: ResizeObserver | undefined
 
 function onResize(records: ResizeObserverEntry[]) {
 	for (const record of records) {
@@ -289,7 +284,7 @@ export function registerChart(handle: ChartHandle) {
 	void loadEcharts().then(schedulePump)
 	const visibilityObserver = visibilityObserverFor(scrollParent(handle.element))
 	visibilityObserver.observe(handle.element)
-	sizeObserver ??= createSizeObserver()
+	sizeObserver ??= new ResizeObserver(onResize)
 	const resizeObserver = sizeObserver
 	resizeObserver.observe(handle.element)
 	return () => {

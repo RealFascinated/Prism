@@ -1,6 +1,7 @@
 package cc.fascinated.prism.platform.mcp.tool;
 
 import cc.fascinated.prism.analytics.metrics.service.MetricCatalogService;
+import cc.fascinated.prism.analytics.registry.config.RegistryProperties;
 import cc.fascinated.prism.identity.token.model.AccessTokenScope;
 import cc.fascinated.prism.platform.mcp.support.McpArguments;
 import cc.fascinated.prism.platform.mcp.support.McpCall;
@@ -13,16 +14,15 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
-/**
- * Lists the series of a metric with their labels.
- */
 @Component
 public class ListMetricSeriesTool {
 
 	private final MetricCatalogService catalogService;
+	private final RegistryProperties registryProperties;
 
-	public ListMetricSeriesTool(MetricCatalogService catalogService) {
+	public ListMetricSeriesTool(MetricCatalogService catalogService, RegistryProperties registryProperties) {
 		this.catalogService = catalogService;
+		this.registryProperties = registryProperties;
 	}
 
 	@RequiresScope(AccessTokenScope.DASHBOARDS_READ)
@@ -39,6 +39,7 @@ public class ListMetricSeriesTool {
 		@McpToolParam(description = "nextCursor of the previous page", required = false) String cursor) {
 		McpCall call = McpArguments.project(context, project);
 		return McpJson.write(McpPaging.slice(
-			catalogService.listSeries(call.userId(), call.projectId(), metric, labels, null), limit, cursor));
+			catalogService.listSeries(call.userId(), call.projectId(), metric, labels, registryProperties.maxLimit()),
+			limit, cursor));
 	}
 }

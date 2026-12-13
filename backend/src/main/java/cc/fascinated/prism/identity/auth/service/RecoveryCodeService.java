@@ -41,7 +41,6 @@ public class RecoveryCodeService {
 	/**
 	 * Replaces all of a user's recovery codes with a new set.
 	 *
-	 * @param userId the user
 	 * @return the new codes in display form; they cannot be read again later
 	 */
 	@Transactional
@@ -60,7 +59,6 @@ public class RecoveryCodeService {
 	/**
 	 * Spends a recovery code.
 	 *
-	 * @param userId the user
 	 * @param code the submitted code, in any letter case, with or without the hyphen
 	 * @return {@code true} when it matched an unused code, which is now used up
 	 */
@@ -85,8 +83,6 @@ public class RecoveryCodeService {
 
 	/**
 	 * Deletes every recovery code of a user.
-	 *
-	 * @param userId the user
 	 */
 	@Transactional
 	public void deleteAll(UUID userId) {

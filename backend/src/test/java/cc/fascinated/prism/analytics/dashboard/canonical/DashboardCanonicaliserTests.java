@@ -2,6 +2,7 @@ package cc.fascinated.prism.analytics.dashboard.canonical;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
 import java.io.InputStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
@@ -14,7 +15,7 @@ class DashboardCanonicaliserTests {
 	private final JsonMapper mapper = JsonMapper.builder().build();
 
 	private ObjectNode filled(String panels) {
-		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":16,\"time\":{\"from\":\"now-1h\","
+		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":" + DashboardMigrator.CURRENT_VERSION + ",\"time\":{\"from\":\"now-1h\","
 			+ "\"to\":\"now\"},\"panels\":[" + panels + "]}");
 		DashboardCanonicaliser.fill(document);
 		return document;

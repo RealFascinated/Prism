@@ -14,14 +14,14 @@ import org.springframework.transaction.annotation.Transactional;
 public interface DashboardRevisionRepository extends JpaRepository<DashboardRevisionRow, UUID> {
 
 	/**
-	 * Finds the number the next revision of a dashboard gets. Callers hold the dashboard row's lock (they have just
-	 * updated it), so two saves cannot take the same number.
+	 * Finds the number of a dashboard's newest revision. Callers that add one to it hold the dashboard row's lock (they
+	 * have just updated it), so two saves cannot take the same number.
 	 *
 	 * @param dashboardId the dashboard
-	 * @return one more than the newest revision number, 1 when there is none
+	 * @return the newest revision number, 0 when there is none
 	 */
-	@Query("SELECT COALESCE(MAX(r.revisionNumber), 0) + 1 FROM DashboardRevisionRow r WHERE r.dashboardId = :dashboardId")
-	int nextNumber(UUID dashboardId);
+	@Query("SELECT COALESCE(MAX(r.revisionNumber), 0) FROM DashboardRevisionRow r WHERE r.dashboardId = :dashboardId")
+	int latestNumber(UUID dashboardId);
 
 	/**
 	 * Lists revisions newest first without their definitions.

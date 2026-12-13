@@ -11,7 +11,6 @@ type DashboardStarButtonProps = {
 	dashboardId: string
 }
 
-/** Icon-only star toggle for a dashboard, shown next to its name in the app header. */
 export function DashboardStarButton({
 	projectId,
 	dashboardId,

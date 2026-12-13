@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test"
 import { ApiError } from "./api-error"
 import { parseDashboardDefinition } from "./dashboard-definition"
 import { effectiveCollapsedRows } from "./dashboard-rows"
-import { starterDefinition } from "./dashboards"
+import {
+	DASHBOARD_SCHEMA_VERSION,
+	starterDefinition,
+} from "./dashboards"
+import { dataPanel, rowPanel } from "./test-support"
 
 describe("parseDashboardDefinition", () => {
 	test("accepts a valid definition and returns the same object again", () => {
@@ -35,11 +39,14 @@ describe("parseDashboardDefinition", () => {
 	test("rejects missing required fields", () => {
 		expect(() => parseDashboardDefinition(null)).toThrow(ApiError)
 		expect(() =>
-			parseDashboardDefinition({ schema_version: 3, panels: [] })
+			parseDashboardDefinition({
+				schema_version: DASHBOARD_SCHEMA_VERSION,
+				panels: [],
+			})
 		).toThrow(ApiError)
 		expect(() =>
 			parseDashboardDefinition({
-				schema_version: 3,
+				schema_version: DASHBOARD_SCHEMA_VERSION,
 				time: { from: "now-1h", to: "now" },
 			})
 		).toThrow(ApiError)
@@ -60,18 +67,10 @@ describe("parseDashboardDefinition", () => {
 		refresh: "off",
 		shared_crosshair: false,
 		panels: [
+			{ ...rowPanel("overview", 0), title: "Server" },
 			{
-				id: "overview",
-				type: "row",
-				title: "Server",
-				collapsed: false,
-				grid: { x: 0, y: 0, w: 24, h: 1 },
-			},
-			{
-				id: "players_now",
-				type: "stat",
+				...dataPanel("players_now", { x: 0, y: 1, w: 6, h: 4 }),
 				title: "Players online",
-				grid: { x: 0, y: 1, w: 6, h: 4 },
 				query: {
 					event_name: "server_players_online",
 					aggregation: "latest",
@@ -80,10 +79,8 @@ describe("parseDashboardDefinition", () => {
 				display: { format: "number", reduce: "last" },
 			},
 			{
-				id: "top",
-				type: "table",
+				...dataPanel("top", { x: 6, y: 1, w: 12, h: 8 }, "table"),
 				title: "Top",
-				grid: { x: 6, y: 1, w: 12, h: 8 },
 				query: {
 					group_by: ["country"],
 					metrics: [{ key: "orders", aggregation: "count" }],

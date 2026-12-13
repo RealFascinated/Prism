@@ -44,9 +44,6 @@ public final class AccountFixtures {
 		return signUp("USER");
 	}
 
-	/**
-	 * Signs up an instance administrator.
-	 */
 	public Account signUpAdmin() throws Exception {
 		return signUp("ADMIN");
 	}
@@ -71,5 +68,22 @@ public final class AccountFixtures {
 
 	public void addOrgMember(UUID orgId, Account account, String role) {
 		jdbcTemplate.update("INSERT INTO org_members (org_id, user_id, role) VALUES (?, ?, ?)", orgId, account.id(), role);
+	}
+
+	/**
+	 * Creates an access token through the API as the given account.
+	 *
+	 * @param account the account that owns the token
+	 * @param name the token name
+	 * @param scopesJson the JSON array of scopes
+	 * @param projectIdsJson the JSON array of project ids, or {@code null} for every project
+	 * @return the plaintext token
+	 */
+	public String createAccessToken(Account account, String name, String scopesJson, String projectIdsJson)
+		throws Exception {
+		Reply created = account.client().post("/api/v1/user/access-tokens", "{\"name\":\"" + name + "\",\"scopes\":"
+			+ scopesJson + (projectIdsJson == null ? "" : ",\"projectIds\":" + projectIdsJson) + "}");
+		assertThat(created.status()).isEqualTo(201);
+		return created.body().get("token").asString();
 	}
 }

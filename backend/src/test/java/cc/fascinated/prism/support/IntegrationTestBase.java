@@ -2,9 +2,13 @@ package cc.fascinated.prism.support;
 
 import cc.fascinated.prism.analytics.clickhouse.SynchronousClickHouseInserterConfiguration;
 import java.net.URI;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.clickhouse.ClickHouseContainer;
@@ -17,12 +21,22 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 
 /**
- * Boots the full application on a random port against real Postgres 19, ClickHouse 26.8, Dragonfly 2.2, RustFS (S3) and Mailpit containers with the real
- * migrations. The containers are shared by every subclass, so the Spring context is cached across test classes.
+ * Boots the full application on a random port against real Postgres, ClickHouse, Dragonfly, RustFS (S3) and Mailpit
+ * containers with the real migrations. The containers are shared by every subclass, so the Spring context is cached
+ * across test classes.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(SynchronousClickHouseInserterConfiguration.class)
 public abstract class IntegrationTestBase {
+
+	@LocalServerPort
+	protected int port;
+	@Autowired
+	protected JdbcTemplate jdbcTemplate;
+	@Autowired
+	protected PasswordEncoder passwordEncoder;
+
+	private AccountFixtures accounts;
 
 	@ServiceConnection
 	protected static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(TestImages.POSTGRES);
@@ -54,6 +68,31 @@ public abstract class IntegrationTestBase {
 		POSTGRES.start();
 		CLICKHOUSE.start();
 		DRAGONFLY.start();
+	}
+
+	/**
+	 * The account fixtures for this test instance, created on first use. Each test method gets a fresh instance, so
+	 * this is built once per test.
+	 *
+	 * @return the account fixtures bound to this test's port and database
+	 */
+	protected AccountFixtures accounts() {
+		if (accounts == null) {
+			accounts = new AccountFixtures(port, jdbcTemplate, passwordEncoder);
+		}
+		return accounts;
+	}
+
+	/**
+	 * A client with no session, primed with the setup status request the CSRF cookie comes from; without it every
+	 * state-changing request fails with {@code csrf_invalid}.
+	 *
+	 * @return a new anonymous client
+	 */
+	protected BrowserClient anonymous() throws Exception {
+		BrowserClient client = new BrowserClient(port);
+		client.get("/api/v1/setup/status");
+		return client;
 	}
 
 	/**

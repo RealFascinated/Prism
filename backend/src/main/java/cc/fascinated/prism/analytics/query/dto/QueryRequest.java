@@ -15,7 +15,7 @@ import java.util.List;
  *
  * @param eventName   the one event to query; leave out when an {@code event_name} filter picks the events
  * @param aggregation how each bucket is reduced
- * @param property    property to aggregate instead of the event value; for sum, avg, min, max, latest, unique and percentiles
+ * @param property    property to aggregate instead of the event value; for sum, avg, min, max, latest, earliest, unique and percentiles
  * @param groupBy     properties, {@code actor_id} or {@code event_name} to split the result by
  * @param filters     conditions every event must meet
  * @param interval    bucket width; defaults to {@code auto}
@@ -35,7 +35,7 @@ public record QueryRequest(
 	@JsonProperty("event_name") @Schema(description = "Exactly one of this and an `event_name` filter. Not allowed with source `metrics`.") String eventName,
 	@JsonProperty("metric") @Schema(description = "Source `metrics` only, and required there: the metric name from list_metrics. Not allowed otherwise.") String metric,
 	@JsonProperty("aggregation") @Schema(implementation = Aggregation.class, description = "How each bucket is reduced. Required unless `metrics` is used, which replaces it.") String aggregation,
-	@JsonProperty("property") @Schema(description = "Property to aggregate instead of the event value. For sum, avg, min, max, latest, unique and percentiles. Not allowed with `inner`.") String property,
+	@JsonProperty("property") @Schema(description = "Property to aggregate instead of the event value. For sum, avg, min, max, latest, earliest, unique and percentiles. Not allowed with `inner`.") String property,
 	@JsonProperty("group_by") @Schema(description = "Properties, `actor_id` or `event_name`, to split the result by.") List<String> groupBy,
 	@JsonProperty("filters") List<QueryFilter> filters,
 	@JsonProperty("interval") @Schema(implementation = QueryInterval.class, description = "Defaults to `auto`. With `metrics`, giving it makes the query a time series of every metric; leave it out for a table.") String interval,
@@ -43,7 +43,7 @@ public record QueryRequest(
 		description = "Rounded down to the interval. Used as is with `metrics`.") String from,
 	@JsonProperty("to") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, format = "date-time",
 		description = "Rounded up to the interval. Used as is with `metrics`.") String to,
-	@JsonProperty("inner") @Schema(description = "Aggregates per inner group first; `aggregation` then combines those results. Allowed aggregations with inner: count, sum, avg, min, max, p50, p95, p99.") QueryInner inner,
+	@JsonProperty("inner") @Schema(description = "Aggregates per inner group first; `aggregation` then combines those results. Allowed aggregations with inner: count, sum, avg, min, max, p50, p90, p95, p99.") QueryInner inner,
 	@JsonProperty("metrics") @Schema(description = "1 to 8 named metrics. Without `interval`: a table with one row per `group_by` group over the whole range. With `interval`: a time series with one series per metric key and group, ranked by the first metric. Replaces `aggregation` and `property`; not allowed with `inner`.") List<QueryMetric> metrics,
 	@JsonProperty("order_by") @Schema(description = "Table only. Defaults to the first metric, descending.") QueryOrder orderBy,
 	@JsonProperty("limit") @Schema(description = "Table only: most rows to return, at most the group limit. Defaults to the group limit.") Integer limit,

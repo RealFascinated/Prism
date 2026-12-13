@@ -50,7 +50,7 @@ export function placeTooltip(
 }
 
 /** The part of the page the user can currently see, in client coordinates. */
-export function getVisibleViewport(): Rect {
+function getVisibleViewport(): Rect {
 	const visual = window.visualViewport
 	if (visual) {
 		return {
@@ -84,7 +84,7 @@ export function correctedMargin(margin: Point, drawn: Point, wanted: Point) {
  * Moves a tooltip element onto `wanted` (client coordinates) once ECharts has
  * placed it; call it right after the position callback returns.
  */
-export function pinTooltipToClient(element: HTMLElement, wanted: Point) {
+function pinTooltipToClient(element: HTMLElement, wanted: Point) {
 	queueMicrotask(() => {
 		const drawn = element.getBoundingClientRect()
 		if (drawn.width === 0) {
@@ -110,7 +110,7 @@ function clamp(value: number, min: number, max: number) {
 let coarsePointerQuery: MediaQueryList | undefined
 
 /** Live: whether the primary pointer is a finger, so tooltips sit above it and may scroll. */
-export function isCoarsePointer() {
+function isCoarsePointer() {
 	coarsePointerQuery ??= window.matchMedia("(pointer: coarse)")
 	return coarsePointerQuery.matches
 }

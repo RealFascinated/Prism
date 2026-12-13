@@ -3,7 +3,10 @@ package cc.fascinated.prism.analytics.dashboard.validation;
 import cc.fascinated.prism.analytics.query.compiler.Aggregation;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.validation.PropertyKeys;
+import cc.fascinated.prism.common.validation.VariableReferences;
 import cc.fascinated.prism.analytics.dashboard.canonical.DashboardCanonicaliser;
+import cc.fascinated.prism.analytics.dashboard.layout.DashboardPanels;
+import cc.fascinated.prism.analytics.dashboard.layout.LayoutSizes;
 import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
@@ -27,7 +30,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -39,28 +41,28 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Checks a dashboard definition before it is stored: its shape against the JSON Schema in
- * {@code dashboard/definition.schema.json} (whose table {@code limit} maximum is the query group limit), then the rules a schema cannot state (unique ids, panels that fit the
- * grid, variables that exist) and finally every panel query through {@link QueryCompiler}, without running it. Every
- * failure is a 400 {@code invalid_dashboard} that names where the problem is.
+ * {@code dashboard/definition.schema.json}, with the schema's limits filled in from the settings and layout constants
+ * that enforce them so the two can never disagree, then the rules a schema cannot state (unique ids, panels that fit
+ * the grid, variables that exist) and finally every panel query through {@link QueryCompiler}, without running it.
+ * Every failure is a 400 {@code invalid_dashboard} that names where the problem is.
  */
 @Component
 public class DashboardDefinitionValidator {
 
 	public static final int MAX_NAME_LENGTH = 100;
 
-	/** Width of the dashboard grid; a panel's {@code x + w} can be at most this. */
-	public static final int GRID_COLUMNS = 24;
-	private static final String ROW_TYPE = "row";
-	private static final String TABLE_TYPE = "table";
-	private static final String STAT_TYPE = "stat";
-	private static final String PIE_TYPE = "pie";
-	private static final String TIME_SERIES_TYPE = "timeseries";
 	private static final Set<String> SUMMING_REDUCES = Set.of("sum", "avg");
 	private static final List<String> PIE_ONLY_OPTIONS = List.of("donut", "show_values", "max_slices");
-	private static final Pattern VARIABLE_REFERENCE = Pattern.compile("\\$\\{([A-Za-z_][A-Za-z0-9_]*)}");
 	private static final Duration PROBE_RANGE = Duration.ofMinutes(30);
 	private static final String SCHEMA_RESOURCE = "dashboard/definition.schema.json";
 	private static final String TABLE_LIMIT_POINTER = "/$defs/query/properties/limit";
+	private static final String FILTERS_POINTER = "/$defs/filters";
+	private static final String GROUP_BY_POINTER = "/$defs/query/properties/group_by";
+	private static final String INNER_GROUP_BY_POINTER = "/$defs/query/properties/inner/properties/group_by";
+	private static final String VARIABLE_PROPERTY_POINTER = "/properties/variables/items/properties/property";
+	private static final String GRID_X_POINTER = "/properties/panels/items/properties/grid/properties/x";
+	private static final String GRID_W_POINTER = "/properties/panels/items/properties/grid/properties/w";
+	private static final String ROW_GRID_W_POINTER = "/properties/panels/items/then/properties/grid/properties/w";
 
 	private final QueryCompiler queryCompiler;
 	private final IngestProperties ingestProperties;
@@ -80,15 +82,35 @@ public class DashboardDefinitionValidator {
 		} catch (IOException exception) {
 			throw new UncheckedIOException("Cannot read " + SCHEMA_RESOURCE, exception);
 		}
-		((ObjectNode) schemaDocument.at(TABLE_LIMIT_POINTER)).put("maximum", queryProperties.maxGroups());
+		limit(schemaDocument, TABLE_LIMIT_POINTER, "maximum", queryProperties.maxGroups());
+		limit(schemaDocument, FILTERS_POINTER, "maxItems", queryProperties.maxFilters());
+		limit(schemaDocument, GROUP_BY_POINTER, "maxItems", queryProperties.maxGroupBy());
+		limit(schemaDocument, INNER_GROUP_BY_POINTER, "maxItems", queryProperties.maxGroupBy());
+		limit(schemaDocument, VARIABLE_PROPERTY_POINTER, "maxLength", ingestProperties.maxPropertyKeyLength());
+		limit(schemaDocument, GRID_X_POINTER, "maximum", LayoutSizes.GRID_COLUMNS - 1);
+		limit(schemaDocument, GRID_W_POINTER, "maximum", LayoutSizes.GRID_COLUMNS);
+		limit(schemaDocument, ROW_GRID_W_POINTER, "const", LayoutSizes.GRID_COLUMNS);
 		this.schema = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12).getSchema(schemaDocument);
 	}
 
-	/**
-	 * Returns the JSON Schema every definition is validated against.
-	 */
-	public JsonNode schema() {
+	public JsonNode schemaDocument() {
 		return schemaDocument;
+	}
+
+	/**
+	 * Writes a limit of the loaded schema from the value that enforces it, so the served schema and the validator accept
+	 * the same values.
+	 *
+	 * @param pointer the JSON pointer of the schema object that holds the limit
+	 * @param keyword the limit keyword, such as {@code maxItems}
+	 * @param value   the limit the code enforces
+	 */
+	private static void limit(JsonNode document, String pointer, String keyword, int value) {
+		JsonNode node = document.at(pointer);
+		if (!node.isObject()) {
+			throw new IllegalStateException("The dashboard schema has no object at " + pointer);
+		}
+		((ObjectNode) node).put(keyword, value);
 	}
 
 	/**
@@ -241,10 +263,10 @@ public class DashboardDefinitionValidator {
 			sink.accept(invalid(prefix + ".id: the id " + panel.path("id").asString() + " is used twice"));
 		}
 		JsonNode grid = panel.path("grid");
-		if (grid.path("x").asInt() + grid.path("w").asInt() > GRID_COLUMNS) {
-			sink.accept(invalid(prefix + ".grid: x + w can be at most " + GRID_COLUMNS));
+		if (grid.path("x").asInt() + grid.path("w").asInt() > LayoutSizes.GRID_COLUMNS) {
+			sink.accept(invalid(prefix + ".grid: x + w can be at most " + LayoutSizes.GRID_COLUMNS));
 		}
-		if (ROW_TYPE.equals(type)) {
+		if (DashboardPanels.ROW.equals(type)) {
 			return;
 		}
 		JsonNode query = panel.path("query");
@@ -273,7 +295,7 @@ public class DashboardDefinitionValidator {
 		if (!query.has("metrics")) {
 			return;
 		}
-		if (TIME_SERIES_TYPE.equals(type)) {
+		if (DashboardPanels.TIME_SERIES.equals(type)) {
 			if ("usage".equals(query.path("source").asString(""))) {
 				throw invalid(prefix + ".query.metrics: not available with the usage source");
 			}
@@ -282,10 +304,10 @@ public class DashboardDefinitionValidator {
 		if (query.has("interval")) {
 			throw invalid(prefix + ".query.interval: only a time-series panel can combine metrics with an interval");
 		}
-		if (TABLE_TYPE.equals(type) || PIE_TYPE.equals(type)) {
+		if (DashboardPanels.TABLE.equals(type) || DashboardPanels.PIE.equals(type)) {
 			return;
 		}
-		if (!STAT_TYPE.equals(type)) {
+		if (!DashboardPanels.STAT.equals(type)) {
 			throw invalid(prefix + ".query.metrics: only table, time-series, stat and pie panels can have metrics");
 		}
 		if (query.path("metrics").size() != 1 || !query.path("group_by").isEmpty()) {
@@ -302,7 +324,7 @@ public class DashboardDefinitionValidator {
 	 */
 	private static void checkStatReduce(JsonNode query, JsonNode display, String type, String prefix) {
 		String reduce = display.path("reduce").asString("");
-		if (!STAT_TYPE.equals(type) || query.has("metrics") || !SUMMING_REDUCES.contains(reduce)) {
+		if (!DashboardPanels.STAT.equals(type) || query.has("metrics") || !SUMMING_REDUCES.contains(reduce)) {
 			return;
 		}
 		String aggregation = query.path("aggregation").asString("");
@@ -327,7 +349,7 @@ public class DashboardDefinitionValidator {
 	 * {@code group_by} and exactly one metric.
 	 */
 	private static void checkPie(JsonNode query, String type, String prefix) {
-		if (!PIE_TYPE.equals(type)) {
+		if (!DashboardPanels.PIE.equals(type)) {
 			return;
 		}
 		if (query.path("group_by").size() != 1) {
@@ -346,31 +368,32 @@ public class DashboardDefinitionValidator {
 	private void checkDisplay(JsonNode display, JsonNode query, String type, String prefix) {
 		JsonNode yAxis = display.path("y_axis");
 		if (!yAxis.isMissingNode()) {
-			if (!"timeseries".equals(type) && !"bar".equals(type)) {
+			if (!DashboardPanels.TIME_SERIES.equals(type) && !DashboardPanels.BAR.equals(type)) {
 				throw invalid(prefix + ".display.y_axis: only time-series and bar panels have a value axis");
 			}
 			if (yAxis.has("min") && yAxis.has("max") && yAxis.path("min").asDouble() >= yAxis.path("max").asDouble()) {
 				throw invalid(prefix + ".display.y_axis: min must be less than max");
 			}
 		}
-		if (!PIE_TYPE.equals(type)) {
+		if (!DashboardPanels.PIE.equals(type)) {
 			for (String option : PIE_ONLY_OPTIONS) {
 				if (display.has(option)) {
 					throw invalid(prefix + ".display." + option + ": only pie panels have this option");
 				}
 			}
 		}
-		if (display.has("legend") && !PIE_TYPE.equals(type) && !"timeseries".equals(type) && !"bar".equals(type)) {
+		if (display.has("legend") && !DashboardPanels.PIE.equals(type) && !DashboardPanels.TIME_SERIES.equals(type)
+			&& !DashboardPanels.BAR.equals(type)) {
 			throw invalid(prefix + ".display.legend: only time-series, bar and pie panels have a legend");
 		}
-		if (display.has("smooth") && !"timeseries".equals(type)) {
+		if (display.has("smooth") && !DashboardPanels.TIME_SERIES.equals(type)) {
 			throw invalid(prefix + ".display.smooth: only time-series panels have lines");
 		}
-		if (display.has("reduce") && !"stat".equals(type)) {
+		if (display.has("reduce") && !DashboardPanels.STAT.equals(type)) {
 			throw invalid(prefix + ".display.reduce: only stat panels have a calculation");
 		}
 		if (display.has("series_name")) {
-			if (!"timeseries".equals(type) && !"bar".equals(type)) {
+			if (!DashboardPanels.TIME_SERIES.equals(type) && !DashboardPanels.BAR.equals(type)) {
 				throw invalid(prefix + ".display.series_name: only time-series and bar panels have series");
 			}
 			if (!query.path("group_by").isEmpty()) {
@@ -408,7 +431,7 @@ public class DashboardDefinitionValidator {
 	private void substituteVariables(JsonNode filters, Set<String> variableNames, String path) {
 		for (int index = 0; index < filters.size(); index++) {
 			ObjectNode filter = (ObjectNode) filters.get(index);
-			Matcher reference = VARIABLE_REFERENCE.matcher(filter.path("value").asString(""));
+			Matcher reference = VariableReferences.REFERENCE.matcher(filter.path("value").asString(""));
 			if (!reference.matches()) {
 				continue;
 			}

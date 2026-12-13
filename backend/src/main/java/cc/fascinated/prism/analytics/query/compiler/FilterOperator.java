@@ -1,8 +1,5 @@
 package cc.fascinated.prism.analytics.query.compiler;
 
-/**
- * The comparison a filter applies.
- */
 public enum FilterOperator implements WireNamed {
 
 	EQ("eq"),

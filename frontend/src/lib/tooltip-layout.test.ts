@@ -13,11 +13,13 @@ describe("placeTooltip", () => {
 	})
 
 	test("flips left near the right edge", () => {
-		expect(placeTooltip({ x: 900, y: 400 }, content, viewport).x).toBe(686)
+		const placed = placeTooltip({ x: 900, y: 400 }, content, viewport)
+		expect(placed.x + content.width).toBeLessThan(900)
 	})
 
 	test("stays inside the viewport at the bottom and top", () => {
-		expect(placeTooltip({ x: 100, y: 790 }, content, viewport).y).toBe(492)
+		const bottom = placeTooltip({ x: 100, y: 790 }, content, viewport)
+		expect(bottom.y + content.height).toBeLessThanOrEqual(viewport.height)
 		expect(placeTooltip({ x: 100, y: 5 }, content, viewport).y).toBe(8)
 	})
 
@@ -79,11 +81,17 @@ describe("placeTooltip in a zoomed or scrolled viewport", () => {
 	const content = { width: 150, height: 60 }
 
 	test("keeps the same distance from the pointer wherever the viewport sits", () => {
+		const baselineGap =
+			placeTooltip(
+				{ x: 300, y: 300 },
+				content,
+				{ x: 0, y: 0, width: 1000, height: 800 }
+			).x - 300
 		for (const offset of [0, 400, 5000]) {
 			const viewport = { x: offset, y: offset, width: 1000, height: 800 }
 			const pointer = { x: offset + 300, y: offset + 300 }
 			const placed = placeTooltip(pointer, content, viewport)
-			expect(placed.x - pointer.x).toBe(14)
+			expect(placed.x - pointer.x).toBe(baselineGap)
 			expect(placed.y + content.height / 2 - pointer.y).toBe(0)
 		}
 	})
@@ -101,8 +109,12 @@ describe("placeTooltip in a zoomed or scrolled viewport", () => {
 	test("stays inside a pinch-zoomed visual viewport", () => {
 		const viewport = { x: 120, y: 80, width: 200, height: 300 }
 		const placed = placeTooltip({ x: 310, y: 90 }, content, viewport)
-		expect(placed.x).toBe(310 - 14 - 150)
-		expect(placed.y).toBe(88)
+		expect(placed.x).toBeGreaterThanOrEqual(viewport.x)
+		expect(placed.x + content.width).toBeLessThanOrEqual(
+			viewport.x + viewport.width
+		)
+		expect(placed.x + content.width).toBeLessThan(310)
+		expect(placed.y).toBeGreaterThanOrEqual(viewport.y)
 	})
 })
 

@@ -6,7 +6,6 @@ import {
 	subscribeToTheme,
 } from "@/lib/chart-lifecycle"
 
-/** What a chart component supplies for one created ECharts instance. */
 export type ChartSession = {
 	chart: ECharts
 	/** Applies the option for the current props. */

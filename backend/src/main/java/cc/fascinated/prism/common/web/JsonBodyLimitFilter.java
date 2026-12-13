@@ -1,7 +1,6 @@
 package cc.fascinated.prism.common.web;
 
 import cc.fascinated.prism.common.exception.ApiException;
-import cc.fascinated.prism.analytics.ingest.controller.IngestController;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
@@ -42,7 +41,7 @@ public class JsonBodyLimitFilter extends OncePerRequestFilter {
 
 	@Override
 	protected boolean shouldNotFilter(HttpServletRequest request) {
-		return IngestController.PATH.equals(request.getRequestURI()) || !isJson(request.getContentType());
+		return ApiPaths.INGEST.equals(request.getRequestURI()) || !isJson(request.getContentType());
 	}
 
 	@Override

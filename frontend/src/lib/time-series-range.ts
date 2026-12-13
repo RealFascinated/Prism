@@ -45,13 +45,6 @@ export function chartRange(
 	}
 }
 
-/**
- * Width of one bucket.
- *
- * @param timestamps bucket starts
- * @param windowFrom start of the aligned window the API queried
- * @param windowTo end of the aligned window the API queried
- */
 export function bucketSeconds(
 	timestamps: number[],
 	windowFrom: number,

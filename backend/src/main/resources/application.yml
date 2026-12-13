@@ -127,7 +127,7 @@ prism:
     internal:
       # Creates the internal project and publishes Prism's own metrics into it. Admins only (read-only).
       enabled: true
-      # Days the metric events are kept; applied when the project is created, change it later in the project settings.
+      # Days to keep metric events, set when the internal project is created.
       retention-days: 30
   totp:
     encryption-key: ${TOTP_ENCRYPTION_KEY}

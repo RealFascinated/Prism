@@ -27,8 +27,6 @@ public interface OrgRepository extends JpaRepository<OrgRow, UUID> {
 
 	/**
 	 * Whether the org exists and is marked for deletion.
-	 *
-	 * @param orgId the org
 	 */
 	@Query(nativeQuery = true, value = "SELECT EXISTS (SELECT 1 FROM orgs WHERE id = :orgId AND deletion_requested_at IS NOT NULL)")
 	boolean isDeletionRequested(UUID orgId);
@@ -37,7 +35,6 @@ public interface OrgRepository extends JpaRepository<OrgRow, UUID> {
 	 * Removes an org that is marked for deletion and has no projects left, in one statement so a project cannot
 	 * appear in between.
 	 *
-	 * @param orgId the org
 	 * @return 1 if removed, 0 if projects remain or the org is gone or not marked
 	 */
 	@Transactional

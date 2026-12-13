@@ -1,10 +1,14 @@
 package cc.fascinated.prism.support;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -16,9 +20,6 @@ public final class McpTestClient {
 
 	private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
-	/**
-	 * The HTTP outcome of one JSON-RPC call.
-	 */
 	public record Reply(int status, String wwwAuthenticate, String contentType, String body) {
 
 		/**
@@ -36,9 +37,6 @@ public final class McpTestClient {
 		}
 	}
 
-	/**
-	 * The result of a {@code tools/call}.
-	 */
 	public record ToolResult(boolean isError, String text) {
 
 		public JsonNode json() {
@@ -88,6 +86,48 @@ public final class McpTestClient {
 		java.util.List<String> names = new java.util.ArrayList<>();
 		reply.json().get("result").get("tools").forEach((tool) -> names.add(tool.get("name").asString()));
 		return names;
+	}
+
+	/**
+	 * Calls a project-scoped tool with {@code project} set and the remaining arguments as name/value pairs.
+	 *
+	 * @param bearerToken the access token
+	 * @param tool the tool name
+	 * @param project the project the call is scoped to
+	 * @param arguments argument-name and value pairs
+	 * @return the tool result
+	 */
+	public ToolResult call(String bearerToken, String tool, UUID project, Object... arguments) throws Exception {
+		Map<String, Object> map = new LinkedHashMap<>();
+		map.put("project", project.toString());
+		for (int index = 0; index < arguments.length; index += 2) {
+			map.put((String) arguments[index], arguments[index + 1]);
+		}
+		return call(bearerToken, tool, map);
+	}
+
+	/**
+	 * Asserts a tool call succeeded and returns its JSON.
+	 *
+	 * @param result the tool result
+	 * @return the parsed JSON
+	 */
+	public static JsonNode ok(ToolResult result) {
+		assertThat(result.isError()).as(result.text()).isFalse();
+		return result.json();
+	}
+
+	/**
+	 * Asserts a tool call failed with the given error code and returns its JSON.
+	 *
+	 * @param result the tool result
+	 * @param code the expected error code
+	 * @return the parsed JSON
+	 */
+	public static JsonNode failure(ToolResult result, String code) {
+		assertThat(result.isError()).as(result.text()).isTrue();
+		assertThat(result.json().get("code").asString()).as(result.text()).isEqualTo(code);
+		return result.json();
 	}
 
 	/**

@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod"
+import { FormMessage } from "@/components/form-message"
 import { Hint } from "@/components/hint"
 import {
 	useMutation,
@@ -12,10 +13,10 @@ import { z } from "zod"
 import type { components } from "@/api/schema"
 import { useLocale } from "@/components/locale-provider"
 import { ConfirmDialog } from "@/components/confirm-dialog"
-import { CopyButton } from "@/components/copy-button"
+import { SecretRevealDialog } from "@/components/secret-reveal-dialog"
 import { EmptyState } from "@/components/empty-state"
 import { SettingsList, SettingsSection } from "@/components/settings-section"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { SettingsRow } from "@/components/settings-row"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -159,40 +160,12 @@ export function ApiKeysSection({ projectId, canEdit }: ApiKeysSectionProps) {
 				onOpenChange={setCreateOpen}
 				onCreated={setCreatedKey}
 			/>
-			<Dialog
-				open={createdKey !== undefined}
-				onOpenChange={(open) => {
-					if (!open) {
-						setCreatedKey(undefined)
-					}
-				}}
-			>
-				<DialogContent>
-					<DialogHeader>
-						<DialogTitle>Your new API key</DialogTitle>
-						<DialogDescription>
-							Copy it now. You cannot see it again.
-						</DialogDescription>
-					</DialogHeader>
-					<div className="flex flex-col gap-3">
-						<div className="rounded-md border bg-muted/50 p-3 font-mono text-xs break-all select-all">
-							{createdKey}
-						</div>
-						<CopyButton text={createdKey ?? ""} label="Copy key" />
-					</div>
-					<Alert>
-						<AlertTitle>Store it somewhere safe</AlertTitle>
-						<AlertDescription>
-							If you lose it, revoke it and create a new one.
-						</AlertDescription>
-					</Alert>
-					<DialogFooter>
-						<Button onClick={() => setCreatedKey(undefined)}>
-							I have copied it
-						</Button>
-					</DialogFooter>
-				</DialogContent>
-			</Dialog>
+			<SecretRevealDialog
+				title="Your new API key"
+				secret={createdKey}
+				copyLabel="Copy key"
+				onClose={() => setCreatedKey(undefined)}
+			/>
 			<ConfirmDialog
 				open={revoking !== undefined}
 				onOpenChange={(open) => {
@@ -230,7 +203,7 @@ function ApiKeyRow({ apiKey, canRevoke, onRevoke }: ApiKeyRowProps) {
 	const locale = useLocale()
 	const revoked = !!apiKey.revokedAt
 	return (
-		<li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+		<SettingsRow>
 			<div className="flex min-w-0 flex-1 flex-col gap-1">
 				<div className="flex flex-wrap items-center gap-2">
 					<span
@@ -273,7 +246,7 @@ function ApiKeyRow({ apiKey, canRevoke, onRevoke }: ApiKeyRowProps) {
 					Revoke
 				</Button>
 			)}
-		</li>
+		</SettingsRow>
 	)
 }
 
@@ -404,9 +377,7 @@ function CreateKeyDialog({
 							</Field>
 						)}
 						{mutation.error && (
-							<p role="alert" className="text-sm text-destructive">
-								{errorMessage(mutation.error)}
-							</p>
+							<FormMessage message={errorMessage(mutation.error)} />
 						)}
 					</FieldGroup>
 					<DialogFooter className="mt-4">

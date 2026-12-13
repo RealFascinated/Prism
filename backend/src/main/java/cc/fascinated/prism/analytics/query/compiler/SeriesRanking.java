@@ -10,10 +10,6 @@ import java.util.List;
  */
 final class SeriesRanking {
 
-	static final String BUCKET_COLUMN = "bucket";
-	static final String METRIC_COLUMN = "metric";
-	static final String TOTAL_GROUPS_COLUMN = "total_groups";
-
 	private static final String RANK_COLUMN = "rank_value";
 	private static final String POINTS_COLUMN = "points";
 
@@ -28,14 +24,14 @@ final class SeriesRanking {
 	 */
 	static String wrap(String seriesSql, List<String> groupAliases, boolean additive, int maxGroups) {
 		String aliasList = String.join(", ", groupAliases);
-		String rank = (additive ? "sum(" : "max(") + METRIC_COLUMN + ")";
-		return "SELECT " + aliasList + ", point.1 AS " + BUCKET_COLUMN + ", point.2 AS " + METRIC_COLUMN + ", "
-			+ TOTAL_GROUPS_COLUMN + "\nFROM (\n"
-			+ "SELECT " + aliasList + ", " + rank + " AS " + RANK_COLUMN + ", groupArray((" + BUCKET_COLUMN + ", "
-			+ METRIC_COLUMN + ")) AS " + POINTS_COLUMN + ", count() OVER () AS " + TOTAL_GROUPS_COLUMN + "\nFROM (\n"
+		String rank = (additive ? "sum(" : "max(") + QueryColumns.METRIC + ")";
+		return "SELECT " + aliasList + ", point.1 AS " + QueryColumns.BUCKET + ", point.2 AS " + QueryColumns.METRIC + ", "
+			+ QueryColumns.TOTAL_GROUPS + "\nFROM (\n"
+			+ "SELECT " + aliasList + ", " + rank + " AS " + RANK_COLUMN + ", groupArray((" + QueryColumns.BUCKET + ", "
+			+ QueryColumns.METRIC + ")) AS " + POINTS_COLUMN + ", count() OVER () AS " + QueryColumns.TOTAL_GROUPS + "\nFROM (\n"
 			+ seriesSql + "\n)\nGROUP BY " + aliasList + "\nORDER BY " + RANK_COLUMN + " DESC NULLS LAST, " + aliasList
 			+ "\nLIMIT " + maxGroups + "\n)\nARRAY JOIN " + POINTS_COLUMN + " AS point\nORDER BY " + aliasList + ", "
-			+ BUCKET_COLUMN;
+			+ QueryColumns.BUCKET;
 	}
 
 	/**
@@ -52,19 +48,19 @@ final class SeriesRanking {
 	static String wrapMetrics(String seriesSql, List<String> groupAliases, int metricCount, boolean additive,
 		int maxGroups) {
 		String aliasList = String.join(", ", groupAliases);
-		String rank = (additive ? "sum(" : "max(") + "m0)";
+		String rank = (additive ? "sum(" : "max(") + QueryColumns.metricAlias(0) + ")";
 		List<String> pointFields = new ArrayList<>();
 		List<String> outputs = new ArrayList<>();
-		pointFields.add(BUCKET_COLUMN);
-		outputs.add("point.1 AS " + BUCKET_COLUMN);
+		pointFields.add(QueryColumns.BUCKET);
+		outputs.add("point.1 AS " + QueryColumns.BUCKET);
 		for (int index = 0; index < metricCount; index++) {
-			pointFields.add("m" + index);
-			outputs.add("point." + (index + 2) + " AS m" + index);
+			pointFields.add(QueryColumns.metricAlias(index));
+			outputs.add("point." + (index + 2) + " AS " + QueryColumns.metricAlias(index));
 		}
-		return "SELECT " + aliasList + ", " + String.join(", ", outputs) + ", " + TOTAL_GROUPS_COLUMN + "\nFROM (\n"
+		return "SELECT " + aliasList + ", " + String.join(", ", outputs) + ", " + QueryColumns.TOTAL_GROUPS + "\nFROM (\n"
 			+ "SELECT " + aliasList + ", " + rank + " AS " + RANK_COLUMN + ", groupArray((" + String.join(", ", pointFields)
-			+ ")) AS " + POINTS_COLUMN + ", count() OVER () AS " + TOTAL_GROUPS_COLUMN + "\nFROM (\n" + seriesSql
+			+ ")) AS " + POINTS_COLUMN + ", count() OVER () AS " + QueryColumns.TOTAL_GROUPS + "\nFROM (\n" + seriesSql
 			+ "\n)\nGROUP BY " + aliasList + "\nORDER BY " + RANK_COLUMN + " DESC NULLS LAST, " + aliasList + "\nLIMIT "
-			+ maxGroups + "\n)\nARRAY JOIN " + POINTS_COLUMN + " AS point\nORDER BY " + aliasList + ", " + BUCKET_COLUMN;
+			+ maxGroups + "\n)\nARRAY JOIN " + POINTS_COLUMN + " AS point\nORDER BY " + aliasList + ", " + QueryColumns.BUCKET;
 	}
 }
