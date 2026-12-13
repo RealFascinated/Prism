@@ -19,6 +19,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +30,7 @@ import org.testcontainers.clickhouse.ClickHouseContainer;
 class ClickHouseMigratorTests {
 
 	private static final ClickHouseContainer CLICKHOUSE = new ClickHouseContainer(TestImages.CLICKHOUSE);
+	private static final int BUNDLED_MIGRATION_COUNT = 49;
 	private static Client client;
 
 	@BeforeAll
@@ -50,8 +52,8 @@ class ClickHouseMigratorTests {
 
 	@BeforeEach
 	void dropEverything() {
-		for (String name : List.of("events_hourly_mv", "events_hourly", "events", "schema_migrations", ClickHouseMigrator.LOCK_TABLE)) {
-			client.execute("DROP TABLE IF EXISTS " + name).join();
+		for (GenericRecord table : client.queryAll("SELECT name FROM system.tables WHERE database = currentDatabase()")) {
+			client.execute("DROP TABLE IF EXISTS " + table.getString(1)).join();
 		}
 	}
 
@@ -75,8 +77,8 @@ class ClickHouseMigratorTests {
 		bundledMigrator().migrate();
 
 		List<GenericRecord> applied = client.queryAll("SELECT version FROM schema_migrations ORDER BY version");
-		assertThat(applied).extracting(record -> record.getInteger("version")).containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
-				20, 21, 22, 23, 24, 25);
+		assertThat(applied).extracting(record -> record.getInteger("version")).containsExactlyElementsOf(
+			IntStream.rangeClosed(1, BUNDLED_MIGRATION_COUNT).boxed().toList());
 		assertThat(count("SELECT count() FROM system.tables WHERE database = currentDatabase() "
 			+ "AND name IN ('events', 'events_hourly', 'events_hourly_mv')")).isEqualTo(3);
 	}
@@ -191,7 +193,25 @@ class ClickHouseMigratorTests {
 
 		bundledMigrator().migrate();
 
-		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(25);
+		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(BUNDLED_MIGRATION_COUNT);
+	}
+
+	@Test
+	void toleratesRemoveTtlOnATableWithoutTtl(@TempDir Path directory) throws Exception {
+		Files.writeString(directory.resolve("V1__create.sql"), "CREATE TABLE no_ttl (id UInt8) ENGINE = MergeTree ORDER BY id");
+		Files.writeString(directory.resolve("V2__remove_ttl.sql"), "-- nothing to remove\nALTER TABLE no_ttl REMOVE TTL;");
+
+		new ClickHouseMigrator(client, "file:" + directory + "/V*.sql").migrate();
+
+		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(2);
+	}
+
+	@Test
+	void stillFailsOnOtherErrorsFromAlterStatements(@TempDir Path directory) throws Exception {
+		Files.writeString(directory.resolve("V1__bad_alter.sql"), "ALTER TABLE missing_table REMOVE TTL");
+
+		assertThatThrownBy(() -> new ClickHouseMigrator(client, "file:" + directory + "/V*.sql").migrate())
+			.isInstanceOf(IllegalStateException.class);
 	}
 
 	@Test
@@ -224,7 +244,7 @@ class ClickHouseMigratorTests {
 		new ClickHouseMigrator(client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN, Duration.ofSeconds(30),
 			Duration.ofSeconds(1)).migrate();
 
-		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(25);
+		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(BUNDLED_MIGRATION_COUNT);
 		assertThat(lockCount()).isZero();
 	}
 
@@ -243,7 +263,7 @@ class ClickHouseMigratorTests {
 			executor.shutdownNow();
 		}
 
-		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(25);
+		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(BUNDLED_MIGRATION_COUNT);
 	}
 
 	private long lockCount() {

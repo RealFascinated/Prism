@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.support.TestImages;
 import com.clickhouse.client.api.Client;
-import java.util.List;
+import com.clickhouse.client.api.query.GenericRecord;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,8 +39,8 @@ class ClickHouseStoragePolicyApplierTests {
 
 	@BeforeEach
 	void freshSchema() {
-		for (String name : List.of("events_hourly_mv", "events_hourly", "events", "schema_migrations", ClickHouseMigrator.LOCK_TABLE)) {
-			client.execute("DROP TABLE IF EXISTS " + name).join();
+		for (GenericRecord table : client.queryAll("SELECT name FROM system.tables WHERE database = currentDatabase()")) {
+			client.execute("DROP TABLE IF EXISTS " + table.getString(1)).join();
 		}
 		new ClickHouseMigrator(client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN).migrate();
 	}

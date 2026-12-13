@@ -36,6 +36,8 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
  * lock left by a crashed runner is broken once it is older than the stale limit. The DDL and the bookkeeping insert
  * cannot be one transaction, so a crash between them re-runs the statement on the next start; every migration
  * statement must therefore be idempotent ({@code IF NOT EXISTS}, or an {@code ALTER} that can repeat).
+	 * The one exception the migrator absorbs itself is {@code ALTER TABLE ... REMOVE TTL}, which has no {@code IF EXISTS}
+	 * form.
  */
 public class ClickHouseMigrator {
 
@@ -43,6 +45,7 @@ public class ClickHouseMigrator {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(ClickHouseMigrator.class);
 	private static final Pattern FILE_NAME = Pattern.compile("V(\\d+)__.+\\.sql");
+	private static final Pattern REMOVE_TTL_STATEMENT = Pattern.compile("(?is)(?:\\s*--[^\\n]*)*\\s*ALTER\\s+TABLE\\s+\\S+\\s+REMOVE\\s+TTL\\s*");
 
 	static final String LOCK_TABLE = "schema_migrations_lock";
 	private static final Duration DEFAULT_LOCK_WAIT = Duration.ofMinutes(10);
@@ -170,11 +173,46 @@ public class ClickHouseMigrator {
 					+ " is out of order: V" + latestApplied + " is already applied");
 			}
 			LOGGER.info("Applying ClickHouse migration {}", migration.fileName());
-			execute(migration, migration.statement());
+			applyStatement(migration);
 			// Version and checksum are an integer and a hex string, so inlining them is injection-safe.
 			execute(migration, "INSERT INTO schema_migrations (version, checksum) VALUES (" + migration.version()
 				+ ", '" + migration.checksum() + "')");
 		}
+	}
+
+	/**
+	 * Runs the migration's statement, treating a repeated {@code ALTER TABLE ... REMOVE TTL} as already applied.
+	 *
+	 * <p>After a crash between the DDL and the bookkeeping insert the statement runs again, and ClickHouse rejects
+	 * removing a TTL that is already gone with code 36 (BAD_ARGUMENTS). The statement has no {@code IF EXISTS} form, so
+	 * this one error for this one statement kind is the idempotent outcome; every other failure still aborts.
+	 */
+	private void applyStatement(Migration migration) {
+		try {
+			client.execute(migration.statement()).join();
+		} catch (RuntimeException exception) {
+			if (isTtlAlreadyRemoved(migration.statement(), exception)) {
+				LOGGER.info("ClickHouse migration {} already applied: the table has no TTL to remove", migration.fileName());
+				return;
+			}
+			Throwable cause = exception instanceof CompletionException && exception.getCause() != null
+				? exception.getCause() : exception;
+			throw new IllegalStateException("ClickHouse migration " + migration.fileName() + " failed: "
+				+ cause.getMessage(), cause);
+		}
+	}
+
+	private static boolean isTtlAlreadyRemoved(String statement, Throwable exception) {
+		if (!REMOVE_TTL_STATEMENT.matcher(statement).matches()) {
+			return false;
+		}
+		for (Throwable current = exception; current != null; current = current.getCause()) {
+			String message = current.getMessage();
+			if (message != null && message.contains("Code: 36") && message.contains("TTL")) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private void execute(Migration migration, String sql) {
