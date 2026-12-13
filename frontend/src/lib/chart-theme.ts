@@ -164,7 +164,7 @@ export function buildLegendOption(
 				? { width: legendLabelWidth, overflow: "truncate" as const }
 				: {}),
 		},
-		tooltip: { show: true },
+		tooltip: { show: false },
 		pageTextStyle: { color: foreground },
 		pageIconColor: foreground,
 		pageIconInactiveColor: border,
