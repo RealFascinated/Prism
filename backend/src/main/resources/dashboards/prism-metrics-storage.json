@@ -129,7 +129,7 @@
 						]
 					}
 				],
-				"interval": "30s"
+				"interval": "auto"
 			},
 			"display": {
 				"format": "bytes"
@@ -160,7 +160,7 @@
 						]
 					}
 				],
-				"interval": "30s"
+				"interval": "auto"
 			},
 			"display": {
 				"format": "number"
@@ -192,7 +192,7 @@
 						]
 					}
 				],
-				"interval": "30s"
+				"interval": "auto"
 			},
 			"display": {
 				"format": "bytes",
@@ -226,7 +226,7 @@
 						]
 					}
 				],
-				"interval": "30s"
+				"interval": "auto"
 			},
 			"display": {
 				"format": "number",
@@ -260,7 +260,7 @@
 						]
 					}
 				],
-				"interval": "30s"
+				"interval": "auto"
 			},
 			"display": {
 				"format": "number",
@@ -295,7 +295,7 @@
 						]
 					}
 				],
-				"interval": "30s"
+				"interval": "auto"
 			},
 			"display": {
 				"format": "number",
