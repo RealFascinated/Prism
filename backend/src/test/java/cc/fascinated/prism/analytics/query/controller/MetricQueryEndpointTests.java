@@ -219,6 +219,25 @@ class MetricQueryEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void tableJoinsSampleAndPercentileColumnsPerGroupAndOverall() throws Exception {
+		String window = "\"from\":\"" + D0 + "\",\"to\":\"" + D0.plus(3, ChronoUnit.HOURS) + "\"";
+		JsonNode overall = run("{\"source\":\"metrics\",\"metric\":\"http_latency_ms\"," + window
+			+ ",\"metrics\":[{\"key\":\"count\",\"aggregation\":\"count\"},{\"key\":\"p95\",\"aggregation\":\"p95\"},"
+			+ "{\"key\":\"p50\",\"aggregation\":\"p50\"}]}");
+		assertThat(overall.get("rows").size()).isEqualTo(1);
+		assertThat(overall.get("rows").get(0).get(1).asDouble()).isEqualTo(1000.0);
+		assertThat(overall.get("rows").get(0).get(2).asDouble()).isCloseTo(950.0, within(950.0 * 0.025));
+
+		JsonNode grouped = run("{\"source\":\"metrics\",\"metric\":\"http_latency_ms\",\"group_by\":[\"route\"],"
+			+ window + ",\"metrics\":[{\"key\":\"count\",\"aggregation\":\"count\"},"
+			+ "{\"key\":\"p95\",\"aggregation\":\"p95\"}]}");
+		assertThat(grouped.get("rows").size()).isEqualTo(1);
+		assertThat(grouped.get("rows").get(0).get(0).asString()).isEqualTo("/a");
+		assertThat(grouped.get("rows").get(0).get(1).asDouble()).isEqualTo(1000.0);
+		assertThat(grouped.get("rows").get(0).get(2).asDouble()).isCloseTo(950.0, within(950.0 * 0.025));
+	}
+
+	@Test
 	void everyRollupReturnsTheRawAnswerForAlignedRanges() throws Exception {
 		List<Double> hourly = onlySeries(run(query("http_requests", "sum", "1h", "")));
 		List<Double> fiveMinutes = onlySeries(run(query("http_requests", "sum", "5m", "")));

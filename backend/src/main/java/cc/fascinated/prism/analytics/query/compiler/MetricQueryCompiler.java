@@ -361,7 +361,7 @@ public class MetricQueryCompiler {
 		if (samples != null && percentiles != null) {
 			String join = groupColumns.isEmpty() ? "CROSS JOIN" : "FULL OUTER JOIN";
 			String using = groupColumns.isEmpty() ? "" : " USING (" + String.join(", ", groupColumns) + ")";
-			source = "(\n" + samples + "\n) " + join + " (\n" + percentiles + "\n)" + using;
+			source = "(\n" + samples + "\n) AS samples " + join + " (\n" + percentiles + "\n) AS percentiles" + using;
 		} else {
 			source = "(\n" + (samples != null ? samples : percentiles) + "\n)";
 		}
