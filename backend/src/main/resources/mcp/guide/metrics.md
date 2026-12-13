@@ -18,7 +18,7 @@ Metrics are numbers a service reports about itself on a schedule: request counts
 
 ## Query fields
 
-A metrics query uses `metric` (from `list_metrics`) and `aggregation`, plus `group_by`, `filters`, `interval`, `min_interval` and `per` like events. `group_by` and `filters[].property` name label keys from `list_metric_labels`; filter operators are the same as for properties. It cannot use `event_name`, `cohort`, `inner`, `unique`, `unique_actors` or `share_of_cohort`. The `metrics` table form works: one row per group over the whole range, for example for a table of routes with a request count and a p95.
+A metrics query uses `metric` (from `list_metrics`) and `aggregation`, plus `group_by`, `filters`, `interval`, `min_interval` and `per` like events. `group_by` and `filters[].property` name label keys from `list_metric_labels`; filter operators are the same as for properties. It cannot use `event_name`, `cohort`, `inner`, `unique`, `unique_actors` or `share_of_cohort`. The `metrics` form works: without `interval`, one row per group over the whole range (a table of routes with a request count and a p95); with `interval` on a time series, one series per metric key, such as p50, p95 and p99 of a latency histogram in one chart.
 
 Prism reads the coarsest stored resolution that fits the bucket width, so long ranges stay fast. Metric points arrive every few seconds to a minute: set `min_interval` (for example `1m`) so `auto` does not choose buckets narrower than the reports.
 

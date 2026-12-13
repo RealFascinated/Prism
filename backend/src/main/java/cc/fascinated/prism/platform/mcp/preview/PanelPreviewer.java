@@ -313,7 +313,7 @@ public class PanelPreviewer {
 				}
 			}
 			if (summaries.size() < MAX_SERIES) {
-				summaries.add(new McpSeriesSummary(series.group(), (int) statistics.getCount(),
+				summaries.add(new McpSeriesSummary(series.metric(), series.group(), (int) statistics.getCount(),
 					statistics.getCount() == 0 ? null : statistics.getMin(),
 					statistics.getCount() == 0 ? null : statistics.getMax(),
 					statistics.getCount() == 0 ? null : statistics.getAverage(), last));

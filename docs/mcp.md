@@ -35,7 +35,7 @@ A client only sees the tools its token can use.
 
 Deleting a whole dashboard is not possible through MCP. Do it in the app.
 
-The assistant also gets a guide to dashboards (tool `get_dashboard_guide`, resources `prism://guide/<topic>`), the dashboard schema (`prism://schema/dashboard`), and three prompts: `build_dashboard`, `review_dashboard` and `instrument_service` (add metrics to a service with the Java or TypeScript client). Metric tools: `list_metrics`, `list_metric_labels`, `list_label_values`, `list_metric_series` and `get_metric_cardinality`; `preview_panel` and the dashboard tools accept panels with `source: "metrics"`, and the guide topics `metrics` and `instrumenting` explain them.
+The assistant also gets a guide to dashboards (tool `get_dashboard_guide`, resources `prism://guide/<topic>`), the dashboard schema (`prism://schema/dashboard`), and three prompts: `build_dashboard`, `review_dashboard` and `instrument_service` (add metrics to a service with the Java or TypeScript client). Metric tools: `list_metrics`, `list_metric_labels`, `list_label_values`, `list_metric_series` and `get_metric_cardinality`; `preview_panel` and the dashboard tools accept panels with `source: "metrics"`, and the guide topics `metrics` and `instrumenting` explain them. A time-series panel can chart several aggregations of one source in one chart (for example p50, p95 and p99) with `metrics` and `interval`; each series is named by its metric key, and with `group_by` by the group and the key.
 
 ## Project restriction
 

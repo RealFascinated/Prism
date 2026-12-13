@@ -19,6 +19,32 @@ Lookups: `list_event_names` for the event that reports the count, then `list_eve
 
 Use `max` or `latest` for a gauge; `sum` would add up repeated reports. `series_name` sets the line's name in the legend and tooltip. Add `"group_by": ["server"]` for a line per server (drop `series_name`; the lines are named by their groups).
 
+## Latency percentiles in one chart
+
+Lookups: `list_event_names` for the event that reports a duration, then `list_event_properties` and pick a `number` property.
+
+```json panel
+{
+	"id": "latency",
+	"title": "Checkout latency",
+	"type": "timeseries",
+	"grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+	"query": {
+		"event_name": "checkout",
+		"metrics": [
+			{ "key": "p50", "aggregation": "p50", "property": "duration_ms" },
+			{ "key": "p95", "aggregation": "p95", "property": "duration_ms" },
+			{ "key": "p99", "aggregation": "p99", "property": "duration_ms" },
+			{ "key": "max", "aggregation": "max", "property": "duration_ms" }
+		],
+		"interval": "auto"
+	},
+	"display": { "format": "duration_ms" }
+}
+```
+
+Each metric is its own series, named by its `key`. With `"group_by": ["region"]` the series are named by the group and then the key, and the groups with the highest first metric are kept.
+
 ## Top N by a property
 
 Lookups: `list_event_properties` for a `string` property to group by, and `list_property_values` to see what it looks like.

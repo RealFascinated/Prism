@@ -90,7 +90,7 @@ public final class DashboardOutlines {
 			summary.append(" by ").append(StreamSupport.stream(query.path("group_by").spliterator(), false)
 				.map(JsonNode::asString).collect(Collectors.joining(", ")));
 		}
-		if (!query.has("metrics")) {
+		if (!query.has("metrics") || query.has("interval")) {
 			summary.append(", ").append(query.path("interval").asString("auto"));
 		}
 		int filters = query.path("filters").size();
