@@ -21,7 +21,8 @@ class ClickHouseInserterTests {
 
 		Map<String, Object> sent = inserter.settings("token-1").getAllSettings();
 
-		assertThat(sent).containsEntry("clickhouse_setting_async_insert", "1")
+		assertThat(sent).containsEntry("clickhouse_setting_log_comment", "prism-ingest")
+			.containsEntry("clickhouse_setting_async_insert", "1")
 			.containsEntry("clickhouse_setting_wait_for_async_insert", "0")
 			.containsEntry("clickhouse_setting_async_insert_use_adaptive_busy_timeout", "0")
 			.containsEntry("clickhouse_setting_async_insert_busy_timeout_ms", "1500")
@@ -38,7 +39,8 @@ class ClickHouseInserterTests {
 
 		Map<String, Object> sent = inserter.durableSettings("token-2").getAllSettings();
 
-		assertThat(sent).containsEntry("clickhouse_setting_async_insert", "1")
+		assertThat(sent).containsEntry("clickhouse_setting_log_comment", "prism-ingest")
+			.containsEntry("clickhouse_setting_async_insert", "1")
 			.containsEntry("clickhouse_setting_wait_for_async_insert", "1")
 			.containsEntry("clickhouse_setting_async_insert_use_adaptive_busy_timeout", "0")
 			.containsEntry("clickhouse_setting_async_insert_busy_timeout_ms", "25")

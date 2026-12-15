@@ -106,6 +106,7 @@ public class ClickHouseInserter {
 	private static InsertSettings asyncSettings(String deduplicationToken, String waitForAsyncInsert,
 		String busyTimeoutMillis) {
 		return new InsertSettings()
+			.serverSetting("log_comment", ClickHouseQuerySettings.INGEST_LOG_COMMENT)
 			.serverSetting("async_insert", "1")
 			.serverSetting("wait_for_async_insert", waitForAsyncInsert)
 			.serverSetting("async_insert_use_adaptive_busy_timeout", "0")

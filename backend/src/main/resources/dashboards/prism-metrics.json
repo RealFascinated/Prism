@@ -511,7 +511,8 @@
 				"group_by": [
 					"operation"
 				],
-				"interval": "30s"
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"format": "milliseconds"
@@ -521,6 +522,66 @@
 				"y": 23,
 				"w": 24,
 				"h": 8
+			}
+		},
+		{
+			"id": "ch_cpu",
+			"title": "ClickHouse CPU",
+			"type": "timeseries",
+			"description": "Share of the server's CPU in use.",
+			"query": {
+				"event_name": "clickhouse_cpu_ratio",
+				"aggregation": "avg",
+				"interval": "auto"
+			},
+			"display": {
+				"format": "percent_unit"
+			},
+			"grid": {
+				"x": 0,
+				"y": 31,
+				"w": 8,
+				"h": 6
+			}
+		},
+		{
+			"id": "ch_query_cpu",
+			"title": "Query CPU time",
+			"type": "timeseries",
+			"description": "CPU time spent on dashboard queries per sample.",
+			"query": {
+				"event_name": "clickhouse_query_cpu_ms",
+				"aggregation": "avg",
+				"interval": "auto"
+			},
+			"display": {
+				"format": "milliseconds"
+			},
+			"grid": {
+				"x": 8,
+				"y": 31,
+				"w": 8,
+				"h": 6
+			}
+		},
+		{
+			"id": "ch_ingest_cpu",
+			"title": "Ingest CPU time",
+			"type": "timeseries",
+			"description": "CPU time spent on inserts per sample.",
+			"query": {
+				"event_name": "clickhouse_ingest_cpu_ms",
+				"aggregation": "avg",
+				"interval": "auto"
+			},
+			"display": {
+				"format": "milliseconds"
+			},
+			"grid": {
+				"x": 16,
+				"y": 31,
+				"w": 8,
+				"h": 6
 			}
 		},
 		{
@@ -567,7 +628,7 @@
 			},
 			"grid": {
 				"x": 0,
-				"y": 31,
+				"y": 37,
 				"w": 24,
 				"h": 10
 			}
@@ -579,7 +640,7 @@
 			"collapsed": false,
 			"grid": {
 				"x": 0,
-				"y": 41,
+				"y": 47,
 				"w": 24,
 				"h": 1
 			}
@@ -600,7 +661,7 @@
 			},
 			"grid": {
 				"x": 0,
-				"y": 42,
+				"y": 48,
 				"w": 6,
 				"h": 4
 			}
@@ -620,7 +681,7 @@
 			},
 			"grid": {
 				"x": 0,
-				"y": 46,
+				"y": 52,
 				"w": 6,
 				"h": 4
 			}
@@ -645,7 +706,8 @@
 						]
 					}
 				],
-				"interval": "30s"
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"format": "number",
@@ -657,7 +719,7 @@
 			},
 			"grid": {
 				"x": 6,
-				"y": 42,
+				"y": 48,
 				"w": 18,
 				"h": 8
 			}
@@ -669,7 +731,7 @@
 			"collapsed": false,
 			"grid": {
 				"x": 0,
-				"y": 50,
+				"y": 56,
 				"w": 24,
 				"h": 1
 			}
@@ -702,7 +764,7 @@
 			},
 			"grid": {
 				"x": 0,
-				"y": 51,
+				"y": 57,
 				"w": 6,
 				"h": 8
 			}
@@ -729,7 +791,8 @@
 						]
 					}
 				],
-				"interval": "30s"
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"format": "number",
@@ -743,7 +806,7 @@
 			},
 			"grid": {
 				"x": 6,
-				"y": 51,
+				"y": 57,
 				"w": 18,
 				"h": 8
 			}
@@ -800,7 +863,7 @@
 			},
 			"grid": {
 				"x": 0,
-				"y": 59,
+				"y": 65,
 				"w": 24,
 				"h": 8
 			}
@@ -815,7 +878,8 @@
 				"group_by": [
 					"outcome"
 				],
-				"interval": "30s"
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"format": "number",
@@ -823,7 +887,7 @@
 			},
 			"grid": {
 				"x": 0,
-				"y": 67,
+				"y": 73,
 				"w": 12,
 				"h": 8
 			}
@@ -839,7 +903,8 @@
 				"group_by": [
 					"outcome"
 				],
-				"interval": "30s"
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"format": "number",
@@ -847,7 +912,7 @@
 			},
 			"grid": {
 				"x": 12,
-				"y": 67,
+				"y": 73,
 				"w": 12,
 				"h": 8
 			}
@@ -859,7 +924,7 @@
 			"collapsed": false,
 			"grid": {
 				"x": 0,
-				"y": 75,
+				"y": 81,
 				"w": 24,
 				"h": 1
 			}
@@ -875,14 +940,15 @@
 				"group_by": [
 					"status"
 				],
-				"interval": "30s"
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"format": "number"
 			},
 			"grid": {
 				"x": 0,
-				"y": 76,
+				"y": 82,
 				"w": 12,
 				"h": 8
 			}
@@ -895,14 +961,15 @@
 			"query": {
 				"event_name": "http_server_requests",
 				"aggregation": "avg",
-				"interval": "30s"
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"format": "milliseconds"
 			},
 			"grid": {
 				"x": 12,
-				"y": 76,
+				"y": 82,
 				"w": 12,
 				"h": 8
 			}
@@ -968,7 +1035,7 @@
 			},
 			"grid": {
 				"x": 0,
-				"y": 84,
+				"y": 90,
 				"w": 24,
 				"h": 10
 			}
@@ -980,7 +1047,7 @@
 			"collapsed": false,
 			"grid": {
 				"x": 0,
-				"y": 94,
+				"y": 100,
 				"w": 24,
 				"h": 1
 			}
@@ -1004,7 +1071,8 @@
 						]
 					}
 				],
-				"interval": "30s"
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"format": "number",
@@ -1015,7 +1083,7 @@
 			},
 			"grid": {
 				"x": 0,
-				"y": 95,
+				"y": 101,
 				"w": 12,
 				"h": 8
 			}
@@ -1030,14 +1098,15 @@
 				"group_by": [
 					"code"
 				],
-				"interval": "30s"
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"format": "number"
 			},
 			"grid": {
 				"x": 12,
-				"y": 95,
+				"y": 101,
 				"w": 12,
 				"h": 8
 			}
@@ -1049,14 +1118,15 @@
 			"query": {
 				"event_name": "ingest_bytes",
 				"aggregation": "sum",
-				"interval": "30s"
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"format": "bytes"
 			},
 			"grid": {
 				"x": 0,
-				"y": 103,
+				"y": 109,
 				"w": 24,
 				"h": 8
 			}
@@ -1068,7 +1138,7 @@
 			"collapsed": false,
 			"grid": {
 				"x": 0,
-				"y": 111,
+				"y": 117,
 				"w": 24,
 				"h": 1
 			}
@@ -1097,7 +1167,8 @@
 						"value": "heap"
 					}
 				],
-				"interval": "30s"
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"format": "bytes",
@@ -1108,7 +1179,7 @@
 			},
 			"grid": {
 				"x": 0,
-				"y": 112,
+				"y": 118,
 				"w": 12,
 				"h": 8
 			}
@@ -1123,7 +1194,8 @@
 				"group_by": [
 					"area"
 				],
-				"interval": "30s"
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"format": "bytes",
@@ -1131,7 +1203,7 @@
 			},
 			"grid": {
 				"x": 12,
-				"y": 112,
+				"y": 118,
 				"w": 12,
 				"h": 8
 			}
@@ -1145,14 +1217,15 @@
 				"event_name": "jvm_gc_pause",
 				"aggregation": "max",
 				"property": "max_ms",
-				"interval": "30s"
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"format": "milliseconds"
 			},
 			"grid": {
 				"x": 0,
-				"y": 120,
+				"y": 126,
 				"w": 8,
 				"h": 8
 			}
@@ -1164,14 +1237,15 @@
 			"query": {
 				"event_name": "jvm_threads_live",
 				"aggregation": "avg",
-				"interval": "30s"
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"format": "number"
 			},
 			"grid": {
 				"x": 8,
-				"y": 120,
+				"y": 126,
 				"w": 8,
 				"h": 8
 			}
@@ -1194,7 +1268,8 @@
 						]
 					}
 				],
-				"interval": "30s"
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"format": "percent_unit",
@@ -1204,7 +1279,7 @@
 			},
 			"grid": {
 				"x": 16,
-				"y": 120,
+				"y": 126,
 				"w": 8,
 				"h": 8
 			}

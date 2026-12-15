@@ -92,11 +92,23 @@ final class InstanceQueries {
 		FROM system.events
 		WHERE event IN ('FailedInsertQuery', 'FailedSelectQuery')""";
 
-	/** Values the server computes in the background. */
+	/** Values the server computes in the background: uptime and the share of CPU time used, normalised to 0 to 1. */
 	static final String SERVER_ASYNCHRONOUS_METRICS = """
 		SELECT metric AS name, toFloat64(value) AS value
 		FROM system.asynchronous_metrics
-		WHERE metric = 'Uptime'""";
+		WHERE metric IN ('Uptime', 'OSUserTimeNormalized', 'OSSystemTimeNormalized')""";
+
+	/**
+	 * CPU milliseconds of the statements Prism ran in the window, per {@code log_comment}; parameters {@code from}
+	 * (exclusive) and {@code to} (inclusive) are Unix seconds, and {@code comments} the log comments to sum.
+	 */
+	static final String CPU_BY_LOG_COMMENT = """
+		SELECT log_comment AS name,
+			toFloat64(sum(ProfileEvents['UserTimeMicroseconds'] + ProfileEvents['SystemTimeMicroseconds'])) / 1000 AS value
+		FROM system.query_log
+		WHERE type = 'QueryFinish' AND log_comment IN {comments:Array(String)}
+			AND event_time > toDateTime({from:UInt32}) AND event_time <= toDateTime({to:UInt32})
+		GROUP BY log_comment""";
 
 	/** Connections of Prism's own database. */
 	static final String POSTGRES_CONNECTIONS = """

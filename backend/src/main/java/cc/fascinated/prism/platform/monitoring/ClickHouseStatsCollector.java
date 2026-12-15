@@ -1,6 +1,7 @@
 package cc.fascinated.prism.platform.monitoring;
 
 import cc.fascinated.prism.analytics.clickhouse.ClickHouseProperties;
+import cc.fascinated.prism.analytics.clickhouse.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;
 import com.clickhouse.client.api.query.GenericRecord;
@@ -27,7 +28,8 @@ import org.springframework.stereotype.Component;
  * The tiered storage figures (per disk space and data, cache, moves and S3 traffic) are only read when
  * {@code prism.clickhouse.storage-policy} is set. S3 and cache counters are published as the growth since the previous
  * sample, so a panel can sum them over any interval; the first sample after a start and a ClickHouse restart publish
- * nothing for them.
+ * nothing for them. The CPU time of Prism's own queries and inserts is read from the query log the same way, as the
+ * growth since the previous sample; the first sample after a start publishes nothing for it.
  */
 @Component
 public class ClickHouseStatsCollector {
@@ -46,8 +48,9 @@ public class ClickHouseStatsCollector {
 	private static final Map<String, String> SERVER_COUNTER_EVENTS = Map.of(
 		"FailedInsertQuery", "clickhouse_failed_inserts",
 		"FailedSelectQuery", "clickhouse_failed_selects");
-	private static final Map<String, String> ASYNCHRONOUS_METRIC_EVENTS = Map.of(
-		"Uptime", "clickhouse_uptime_seconds");
+	private static final Map<String, String> CPU_MS_EVENTS = Map.of(
+		ClickHouseQuerySettings.QUERY_LOG_COMMENT, "clickhouse_query_cpu_ms",
+		ClickHouseQuerySettings.INGEST_LOG_COMMENT, "clickhouse_ingest_cpu_ms");
 
 	private static final Map<String, String> TIERED_METRIC_EVENTS = Map.of(
 		"FilesystemCacheSize", "clickhouse_cache_bytes",
@@ -67,6 +70,7 @@ public class ClickHouseStatsCollector {
 	private final Duration slowInterval;
 	private List<ValidatedEvent> slowFigures = List.of();
 	private Instant slowFiguresReadAt = Instant.EPOCH;
+	private Instant previousCpuSampleAt;
 
 	public ClickHouseStatsCollector(QueryRunner queryRunner, MonitoringProperties properties,
 		ClickHouseProperties clickHouseProperties) {
@@ -165,7 +169,7 @@ public class ClickHouseStatsCollector {
 
 	private void collectCounterGrowth(List<ValidatedEvent> events, Instant now) {
 		Optional<Map<String, Double>> counters = readNamed("tiered storage counters",
-			InstanceQueries.TIERED_STORAGE_EVENTS);
+			InstanceQueries.TIERED_STORAGE_EVENTS, Map.of());
 		if (counters.isEmpty()) {
 			return;
 		}
@@ -181,7 +185,34 @@ public class ClickHouseStatsCollector {
 	private void collectServer(List<ValidatedEvent> events, Instant now) {
 		named(events, now, "server metrics", InstanceQueries.SERVER_METRICS, SERVER_METRIC_EVENTS);
 		named(events, now, "server counters", InstanceQueries.SERVER_EVENTS, SERVER_COUNTER_EVENTS);
-		named(events, now, "server uptime", InstanceQueries.SERVER_ASYNCHRONOUS_METRICS, ASYNCHRONOUS_METRIC_EVENTS);
+		readNamed("server uptime and CPU", InstanceQueries.SERVER_ASYNCHRONOUS_METRICS, Map.of()).ifPresent((values) -> {
+			if (values.containsKey("Uptime")) {
+				GaugeEvents.add(events, "clickhouse_uptime_seconds", now, values.get("Uptime"));
+			}
+			if (values.containsKey("OSUserTimeNormalized") && values.containsKey("OSSystemTimeNormalized")) {
+				GaugeEvents.add(events, "clickhouse_cpu_ratio", now,
+					values.get("OSUserTimeNormalized") + values.get("OSSystemTimeNormalized"));
+			}
+		});
+		collectCpuTime(events, now);
+	}
+
+	/**
+	 * Publishes the CPU time of Prism's reads and inserts in the window since the previous sample. The window only
+	 * moves forward when the read worked, so a failed read is covered by the next one.
+	 */
+	private void collectCpuTime(List<ValidatedEvent> events, Instant now) {
+		if (previousCpuSampleAt == null) {
+			previousCpuSampleAt = now;
+			return;
+		}
+		Map<String, Object> window = Map.of("from", previousCpuSampleAt.getEpochSecond(), "to", now.getEpochSecond(),
+			"comments", List.copyOf(CPU_MS_EVENTS.keySet()));
+		readNamed("query CPU time", InstanceQueries.CPU_BY_LOG_COMMENT, window).ifPresent((values) -> {
+			CPU_MS_EVENTS.forEach((comment, eventName) ->
+				GaugeEvents.add(events, eventName, now, values.getOrDefault(comment, 0.0)));
+			previousCpuSampleAt = now;
+		});
 	}
 
 	private List<ValidatedEvent> readSlowFigures(Instant now) {
@@ -204,17 +235,17 @@ public class ClickHouseStatsCollector {
 
 	private void named(List<ValidatedEvent> events, Instant now, String what, String sql,
 		Map<String, String> eventNames) {
-		readNamed(what, sql).ifPresent((values) -> eventNames.forEach((name, eventName) -> {
+		readNamed(what, sql, Map.of()).ifPresent((values) -> eventNames.forEach((name, eventName) -> {
 			if (values.containsKey(name)) {
 				GaugeEvents.add(events, eventName, now, values.get(name));
 			}
 		}));
 	}
 
-	private Optional<Map<String, Double>> readNamed(String what, String sql) {
+	private Optional<Map<String, Double>> readNamed(String what, String sql, Map<String, Object> parameters) {
 		Map<String, Double> values = new HashMap<>();
 		try {
-			for (GenericRecord row : queryRunner.run(sql, Map.of(), Map.of())) {
+			for (GenericRecord row : queryRunner.run(sql, parameters, Map.of())) {
 				values.put(row.getString("name"), row.getDouble("value"));
 			}
 		} catch (RuntimeException exception) {

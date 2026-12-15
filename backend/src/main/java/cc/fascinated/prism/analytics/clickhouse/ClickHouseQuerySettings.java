@@ -9,6 +9,12 @@ import java.time.Duration;
  */
 public final class ClickHouseQuerySettings {
 
+	/** {@code log_comment} on every read, so the instance metrics can sum the CPU the reads cost from the query log. */
+	public static final String QUERY_LOG_COMMENT = "prism-query";
+
+	/** {@code log_comment} on every ingest insert, for the same reason as {@link #QUERY_LOG_COMMENT}. */
+	public static final String INGEST_LOG_COMMENT = "prism-ingest";
+
 	/**
 	 * Builds the settings that cap one read's time, memory and rows read. {@code wait_end_of_query} makes ClickHouse
 	 * report a limit hit as an error status and not as a response cut off halfway.
@@ -23,6 +29,7 @@ public final class ClickHouseQuerySettings {
 			.serverSetting("max_execution_time", Long.toString(Math.max(1, maxExecutionTime.toSeconds())))
 			.serverSetting("max_memory_usage", Long.toString(maxMemoryUsage))
 			.serverSetting("max_rows_to_read", Long.toString(maxRowsToRead))
-			.serverSetting("wait_end_of_query", "1");
+			.serverSetting("wait_end_of_query", "1")
+			.serverSetting("log_comment", QUERY_LOG_COMMENT);
 	}
 }

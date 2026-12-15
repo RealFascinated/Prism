@@ -91,6 +91,26 @@ public class QueryWindows {
 		return range;
 	}
 
+	/**
+	 * Steps an auto interval up to the next wider one while the outward-aligned range would still exceed the bucket cap.
+	 * Alignment can add up to two buckets, so a range near the cap may fit only one width up. A width that never fits
+	 * is returned as the widest, and the bucket check then rejects it.
+	 */
+	private QueryInterval widenUntilItFits(Instant from, Instant to, QueryInterval start) {
+		QueryInterval[] intervals = QueryInterval.values();
+		QueryInterval chosen = start;
+		for (int i = chosen.ordinal() + 1; i < intervals.length && bucketCount(from, to, chosen) > queryProperties.maxBuckets(); i++) {
+			chosen = intervals[i];
+		}
+		return chosen;
+	}
+
+	private static long bucketCount(Instant from, Instant to, QueryInterval interval) {
+		long step = interval.seconds();
+		long toSeconds = to.getEpochSecond() + (to.getNano() > 0 ? 1 : 0);
+		return (Math.ceilDiv(toSeconds, step) * step - Math.floorDiv(from.getEpochSecond(), step) * step) / step;
+	}
+
 	private QueryWindow alignedWindow(Instant from, Instant to, QueryInterval interval) {
 		long step = interval.seconds();
 		long fromEpoch = Math.floorDiv(from.getEpochSecond(), step) * step;
