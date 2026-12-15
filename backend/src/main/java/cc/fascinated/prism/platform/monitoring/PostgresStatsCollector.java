@@ -1,10 +1,6 @@
 package cc.fascinated.prism.platform.monitoring;
 
-import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
 import cc.fascinated.prism.platform.mail.MailTasks;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,11 +8,11 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * Reads the health of Prism's own Postgres database, the job queue and the outgoing mail as gauge events. Each group
+ * Reads the health of Prism's own Postgres database, the job queue and the outgoing mail as gauges. Each group
  * of figures fails alone: a failing statement is logged and its figures are left out.
  */
 @Component
-public class PostgresStatsCollector {
+public class PostgresStatsCollector implements PointCollector {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(PostgresStatsCollector.class);
 
@@ -27,21 +23,20 @@ public class PostgresStatsCollector {
 	}
 
 	/**
-	 * Reads every figure.
+	 * Reads every figure; figures that could not be read are left out.
 	 *
-	 * @param now the time written on every event
-	 * @return the gauge events; figures that could not be read are missing
+	 * @param points the batch to add the gauges to
 	 */
-	public List<ValidatedEvent> collect(Instant now) {
-		List<ValidatedEvent> events = new ArrayList<>();
+	@Override
+	public void collect(MetricPoints points) {
 		try {
 			jdbcTemplate.queryForObject(InstanceQueries.POSTGRES_CONNECTIONS, Map.of(), (row, index) -> {
-				GaugeEvents.add(events, "postgres_connections_active", now, row.getDouble("active"));
-				GaugeEvents.add(events, "postgres_connections", now, row.getDouble("total"));
+				points.gauge("postgres_connections_active", row.getDouble("active"));
+				points.gauge("postgres_connections", row.getDouble("total"));
 				return null;
 			});
 			jdbcTemplate.queryForObject(InstanceQueries.POSTGRES_SIZE, Map.of(), (row, index) -> {
-				GaugeEvents.add(events, "postgres_database_bytes", now, row.getDouble("bytes"));
+				points.gauge("postgres_database_bytes", row.getDouble("bytes"));
 				return null;
 			});
 		} catch (RuntimeException exception) {
@@ -50,17 +45,16 @@ public class PostgresStatsCollector {
 		try {
 			jdbcTemplate.queryForObject(InstanceQueries.JOBS, Map.of("mailTask", MailTasks.SEND_EMAIL.getTaskName()),
 				(row, index) -> {
-					GaugeEvents.add(events, "scheduler_executions_due", now, row.getDouble("due"));
-					GaugeEvents.add(events, "scheduler_executions_running", now, row.getDouble("running"));
-					GaugeEvents.add(events, "scheduler_executions_failed", now, row.getDouble("failed"));
-					GaugeEvents.add(events, "scheduler_oldest_due_seconds", now, row.getDouble("oldest_due_seconds"));
-					GaugeEvents.add(events, "mail_queued", now, row.getDouble("mail_queued"));
-					GaugeEvents.add(events, "mail_retrying", now, row.getDouble("mail_retrying"));
+					points.gauge("scheduler_executions_due", row.getDouble("due"));
+					points.gauge("scheduler_executions_running", row.getDouble("running"));
+					points.gauge("scheduler_executions_failed", row.getDouble("failed"));
+					points.gauge("scheduler_oldest_due_seconds", row.getDouble("oldest_due_seconds"));
+					points.gauge("mail_queued", row.getDouble("mail_queued"));
+					points.gauge("mail_retrying", row.getDouble("mail_retrying"));
 					return null;
 				});
 		} catch (RuntimeException exception) {
 			LOGGER.warn("Could not read the job queue", exception);
 		}
-		return events;
 	}
 }

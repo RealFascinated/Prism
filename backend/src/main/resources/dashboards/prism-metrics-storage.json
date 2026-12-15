@@ -18,16 +18,18 @@
 			"type": "stat",
 			"description": "Free space on the local disk. Red under 20%.",
 			"query": {
-				"event_name": "clickhouse_disk_free_ratio",
-				"aggregation": "avg",
-				"interval": "auto",
+				"source": "metrics",
+				"metric": "clickhouse_disk_free_ratio",
+				"aggregation": "latest",
 				"filters": [
 					{
 						"property": "disk",
 						"op": "eq",
 						"value": "default"
 					}
-				]
+				],
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"reduce": "last",
@@ -53,9 +55,11 @@
 			"type": "stat",
 			"description": "Size of the local cache for S3 reads.",
 			"query": {
-				"event_name": "clickhouse_cache_bytes",
-				"aggregation": "avg",
-				"interval": "auto"
+				"source": "metrics",
+				"metric": "clickhouse_cache_bytes",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"reduce": "last",
@@ -74,9 +78,11 @@
 			"type": "stat",
 			"description": "Parts moving between disks now.",
 			"query": {
-				"event_name": "clickhouse_moves_running",
-				"aggregation": "avg",
-				"interval": "auto"
+				"source": "metrics",
+				"metric": "clickhouse_moves_running",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"reduce": "last",
@@ -95,9 +101,11 @@
 			"type": "stat",
 			"description": "Tasks in the background move pool.",
 			"query": {
-				"event_name": "clickhouse_move_pool_tasks",
-				"aggregation": "avg",
-				"interval": "auto"
+				"source": "metrics",
+				"metric": "clickhouse_move_pool_tasks",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"reduce": "last",
@@ -116,20 +124,14 @@
 			"type": "timeseries",
 			"description": "Size of the events table on each disk.",
 			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_tier_data_bytes",
 				"aggregation": "avg",
 				"group_by": [
 					"disk"
 				],
-				"filters": [
-					{
-						"property": "event_name",
-						"op": "in",
-						"value": [
-							"clickhouse_tier_data_bytes"
-						]
-					}
-				],
-				"interval": "auto"
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"format": "bytes"
@@ -147,20 +149,14 @@
 			"type": "timeseries",
 			"description": "Active parts of the events table on each disk.",
 			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_tier_parts",
 				"aggregation": "avg",
 				"group_by": [
 					"disk"
 				],
-				"filters": [
-					{
-						"property": "event_name",
-						"op": "in",
-						"value": [
-							"clickhouse_tier_parts"
-						]
-					}
-				],
-				"interval": "auto"
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"format": "number"
@@ -174,35 +170,47 @@
 		},
 		{
 			"id": "tier_cache_reads",
-			"title": "Cache reads",
+			"title": "Reads from cache",
 			"type": "timeseries",
-			"description": "Bytes read from the cache against bytes read from S3.",
+			"description": "Bytes read per second from the local cache.",
 			"query": {
-				"aggregation": "sum",
-				"group_by": [
-					"event_name"
-				],
-				"filters": [
-					{
-						"property": "event_name",
-						"op": "in",
-						"value": [
-							"clickhouse_cache_read_bytes",
-							"clickhouse_source_read_bytes"
-						]
-					}
-				],
-				"interval": "auto"
+				"source": "metrics",
+				"metric": "clickhouse_cache_read_bytes",
+				"aggregation": "rate",
+				"per": "1s",
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
-				"format": "bytes",
-				"value_labels": {
-					"clickhouse_cache_read_bytes": "From cache",
-					"clickhouse_source_read_bytes": "From S3"
-				}
+				"format": "bytes_per_second",
+				"series_name": "From cache"
 			},
 			"grid": {
 				"x": 0,
+				"y": 13,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "tier_source_reads",
+			"title": "Reads from S3",
+			"type": "timeseries",
+			"description": "Bytes read per second from S3.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_source_read_bytes",
+				"aggregation": "rate",
+				"per": "1s",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "bytes_per_second",
+				"series_name": "From S3"
+			},
+			"grid": {
+				"x": 12,
 				"y": 13,
 				"w": 12,
 				"h": 8
@@ -212,101 +220,117 @@
 			"id": "tier_cache_entries",
 			"title": "Cache entries",
 			"type": "timeseries",
+			"description": "Entries in the local cache.",
 			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_cache_elements",
 				"aggregation": "avg",
-				"group_by": [
-					"event_name"
-				],
-				"filters": [
-					{
-						"property": "event_name",
-						"op": "in",
-						"value": [
-							"clickhouse_cache_elements"
-						]
-					}
-				],
-				"interval": "auto"
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"format": "number",
-				"value_labels": {
-					"clickhouse_cache_elements": "Entries"
-				}
-			},
-			"grid": {
-				"x": 12,
-				"y": 13,
-				"w": 12,
-				"h": 8
-			}
-		},
-		{
-			"id": "tier_s3_requests",
-			"title": "S3 requests",
-			"type": "timeseries",
-			"query": {
-				"aggregation": "sum",
-				"group_by": [
-					"event_name"
-				],
-				"filters": [
-					{
-						"property": "event_name",
-						"op": "in",
-						"value": [
-							"clickhouse_s3_read_requests",
-							"clickhouse_s3_write_requests"
-						]
-					}
-				],
-				"interval": "auto"
-			},
-			"display": {
-				"format": "number",
-				"value_labels": {
-					"clickhouse_s3_read_requests": "Reads",
-					"clickhouse_s3_write_requests": "Writes"
-				}
+				"series_name": "Entries"
 			},
 			"grid": {
 				"x": 0,
 				"y": 21,
+				"w": 8,
+				"h": 8
+			}
+		},
+		{
+			"id": "tier_s3_reads",
+			"title": "S3 reads",
+			"type": "timeseries",
+			"description": "S3 read requests per minute.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_s3_read_requests",
+				"aggregation": "rate",
+				"per": "1m",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "operations_per_minute",
+				"series_name": "Reads"
+			},
+			"grid": {
+				"x": 8,
+				"y": 21,
+				"w": 8,
+				"h": 8
+			}
+		},
+		{
+			"id": "tier_s3_writes",
+			"title": "S3 writes",
+			"type": "timeseries",
+			"description": "S3 write requests per minute.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_s3_write_requests",
+				"aggregation": "rate",
+				"per": "1m",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "operations_per_minute",
+				"series_name": "Writes"
+			},
+			"grid": {
+				"x": 16,
+				"y": 21,
+				"w": 8,
+				"h": 8
+			}
+		},
+		{
+			"id": "tier_s3_read_errors",
+			"title": "S3 read errors",
+			"type": "timeseries",
+			"description": "Failed S3 reads per minute.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_s3_read_errors",
+				"aggregation": "rate",
+				"per": "1m",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "operations_per_minute",
+				"series_name": "Read errors"
+			},
+			"grid": {
+				"x": 0,
+				"y": 29,
 				"w": 12,
 				"h": 8
 			}
 		},
 		{
-			"id": "tier_s3_errors",
-			"title": "S3 errors",
+			"id": "tier_s3_write_errors",
+			"title": "S3 write errors",
 			"type": "timeseries",
+			"description": "Failed S3 writes per minute.",
 			"query": {
-				"aggregation": "sum",
-				"group_by": [
-					"event_name"
-				],
-				"filters": [
-					{
-						"property": "event_name",
-						"op": "in",
-						"value": [
-							"clickhouse_s3_read_errors",
-							"clickhouse_s3_write_errors"
-						]
-					}
-				],
-				"interval": "auto"
+				"source": "metrics",
+				"metric": "clickhouse_s3_write_errors",
+				"aggregation": "rate",
+				"per": "1m",
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
-				"format": "number",
-				"value_labels": {
-					"clickhouse_s3_read_errors": "Reads",
-					"clickhouse_s3_write_errors": "Writes"
-				}
+				"format": "operations_per_minute",
+				"series_name": "Write errors"
 			},
 			"grid": {
 				"x": 12,
-				"y": 21,
+				"y": 29,
 				"w": 12,
 				"h": 8
 			}

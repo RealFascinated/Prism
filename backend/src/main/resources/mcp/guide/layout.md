@@ -18,6 +18,7 @@ The grid has {{grid_columns}} columns and unlimited rows. Each panel has `grid` 
 | `stat` | 6 x 4 (four across) | 3 x 3 |
 | `timeseries`, `bar`, `table` | 12 x 8 (two across) | 6 x 4 |
 | `pie` | 8 x 8 | 4 x 4 |
+| `heatmap` | 12 x 8 | 6 x 4 |
 
 A full-width chart is 24 x 8.
 

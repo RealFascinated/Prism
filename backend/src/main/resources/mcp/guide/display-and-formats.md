@@ -55,6 +55,10 @@ A stat panel colours its value; a table colours cells of the column.
 
 `donut` (true or false), `show_values` ({{show_values_options}}) and `max_slices` (2 to 20). Only pie panels have them.
 
+## Heatmap
+
+`color_scale` ({{color_scale_options}}, default `blue`) sets the colour of the busiest cell. The value axis and cell tooltips use `format` and `decimals`, so set `format` to the unit the histogram records, such as `milliseconds`. Only heatmap panels have `color_scale`.
+
 ## Text values
 
 `value_format` is one of {{value_format_options}}; `humanize` turns `new_player` into `New player`. `value_labels` maps a raw value to the text shown, such as `{"us": "United States"}`, in group values and series names.

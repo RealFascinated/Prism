@@ -51,6 +51,25 @@ Request rate per second by route, from a counter `http_requests` with labels `ro
 }
 ```
 
+Latency distribution over time, as a heatmap of the histogram `http_latency_ms`:
+
+```json panel
+{
+	"id": "latency_distribution",
+	"title": "Latency distribution",
+	"type": "heatmap",
+	"grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+	"query": {
+		"source": "metrics",
+		"metric": "http_latency_ms",
+		"value_buckets": 40,
+		"interval": "auto",
+		"min_interval": "1m"
+	},
+	"display": { "format": "milliseconds", "color_scale": "blue" }
+}
+```
+
 p95 latency by route, from a histogram `http_latency_ms`:
 
 ```json panel

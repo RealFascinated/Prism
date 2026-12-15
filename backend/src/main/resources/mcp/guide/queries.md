@@ -18,6 +18,7 @@ A panel's `query` is the query object without `from` and `to`: those come from t
 | `metrics` | 1 to {{max_metrics}} named metrics, each `{key, aggregation, property?, per?}` (`per` only for `rate`). Replaces `aggregation` and `property`. Without `interval` it is the table form; with `interval` on a time-series panel it draws one series per metric. |
 | `order_by` | Table and pie form: `{by, direction}` where `by` is a metric key or a `group_by` field and `direction` is one of {{sort_directions}}. Default: first metric, `desc`; a table saved without `order_by` gets that default written in. |
 | `limit` | Table and pie form: most rows, at most {{max_groups}}. |
+| `value_buckets` | Heatmap form of a histogram metric: how many value columns to split the value range into, 2 to {{max_value_buckets}}. Replaces `aggregation`; not allowed with `group_by`, `metrics`, `per`, `order_by` or `limit`. |
 | `cohort` | Only count events of actors who also had a matching event in the range. |
 | `inner` | Two-stage query: aggregate per inner group first, then combine. |
 | `source` | {{query_sources}}. Default `events`. |

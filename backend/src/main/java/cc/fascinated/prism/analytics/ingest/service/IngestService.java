@@ -17,6 +17,7 @@ import cc.fascinated.prism.analytics.ingest.validation.EventValidator;
 import cc.fascinated.prism.analytics.ingest.validation.MetricValidationResult;
 import cc.fascinated.prism.analytics.ingest.validation.MetricValidator;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
+import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
 import cc.fascinated.prism.analytics.ingest.validation.ValidationResult;
 import cc.fascinated.prism.analytics.usage.service.UsageCounters;
 import java.time.Clock;
@@ -27,6 +28,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
@@ -41,6 +44,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Service
 public class IngestService {
+
+	private static final Logger LOGGER = LoggerFactory.getLogger(IngestService.class);
 
 	private final JsonMapper jsonMapper;
 	private final ApiKeyAuthenticator authenticator;
@@ -177,20 +182,37 @@ public class IngestService {
 	}
 
 	/**
-	 * Stores events that Prism produced itself in a project, straight through the writer: there is no API key, no
-	 * request and no validation, because the caller builds well-formed events. They count in the project's usage like
-	 * any other, but not in the instance-wide ingest meters, which describe what clients send.
+	 * Stores events and metric points that Prism produced itself in a project, straight through the writers: there is
+	 * no API key, no request and no validation of the input, because the caller builds well-formed points. Series
+	 * limits still apply. They count in the project's usage like any other, but not in the instance-wide ingest meters,
+	 * which describe what clients send.
+	 * <p>
+	 * The token makes a retry of the same batch a replay, so a batch that failed halfway can be sent again.
 	 *
-	 * @param projectId the project that receives the events
-	 * @param retentionDays the project's retention, written to every row
-	 * @param events the events, never empty
+	 * @param projectId the project that receives the data
+	 * @param retentionDays the project's retention, written to every event
+	 * @param batchToken identifies the batch across retries
+	 * @param events the events, may be empty
+	 * @param metrics the metric points, may be empty
 	 * @throws ApiException 503 {@code ingest_unavailable} when ClickHouse cannot take the insert
 	 */
-	public void ingestInternal(UUID projectId, int retentionDays, List<ValidatedEvent> events) {
-		eventWriter.write(projectId, retentionDays, clock.instant(), events,
-			deduplicationToken(projectId, UUID.randomUUID()));
+	public void ingestInternal(UUID projectId, int retentionDays, UUID batchToken, List<ValidatedEvent> events,
+		List<ValidatedMetric> metrics) {
+		Instant receivedAt = clock.instant();
+		String token = deduplicationToken(projectId, batchToken);
+		if (!events.isEmpty()) {
+			eventWriter.write(projectId, retentionDays, receivedAt, events, token);
+		}
+		ResolvedMetrics resolved = metricSeriesResolver.resolve(projectId, metrics);
+		if (!resolved.points().isEmpty()) {
+			metricWriter.write(projectId, receivedAt, resolved, token);
+		}
+		if (!resolved.rejected().isEmpty()) {
+			LOGGER.warn("Prism's own metrics were refused: {}", resolved.rejected());
+		}
 		usageCounters.recordBatch(projectId, 0);
 		usageCounters.recordEvents(projectId, events.size(), 0);
+		usageCounters.recordMetrics(projectId, resolved.points().size());
 	}
 
 	private ApiKeyPrincipal authenticate(String key, boolean keyFromBody, String origin) {

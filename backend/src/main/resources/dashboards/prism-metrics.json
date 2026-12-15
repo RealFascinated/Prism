@@ -1,14 +1,15 @@
 {
-	"schema_version": 16,
+	"schema_version": 17,
 	"time": {
 		"from": "now-6h",
 		"to": "now"
 	},
 	"refresh": "1m",
+	"shared_crosshair": true,
 	"panels": [
 		{
-			"id": "events",
-			"title": "Events",
+			"id": "overview",
+			"title": "Overview",
 			"type": "row",
 			"collapsed": false,
 			"grid": {
@@ -19,497 +20,495 @@
 			}
 		},
 		{
-			"id": "events_stored",
-			"title": "Stored events",
+			"id": "ov_http_rate",
+			"title": "HTTP requests",
 			"type": "stat",
-			"description": "Events currently stored.",
+			"description": "Requests per second over the range.",
 			"query": {
-				"event_name": "events_stored",
-				"aggregation": "avg",
-				"interval": "auto"
-			},
-			"display": {
-				"reduce": "last",
-				"format": "number"
-			},
-			"grid": {
-				"x": 0,
-				"y": 1,
-				"w": 6,
-				"h": 4
-			}
-		},
-		{
-			"id": "events_latest_age",
-			"title": "Latest event",
-			"type": "stat",
-			"description": "Time since the newest event.",
-			"query": {
-				"event_name": "events_latest_age_seconds",
-				"aggregation": "avg",
-				"interval": "auto"
-			},
-			"display": {
-				"reduce": "last",
-				"format": "duration_s",
-				"thresholds": [
+				"source": "metrics",
+				"metric": "http_server_requests",
+				"metrics": [
 					{
-						"op": "gt",
-						"value": 600,
-						"color": "red"
-					},
-					{
-						"op": "gt",
-						"value": 120,
-						"color": "yellow"
+						"key": "value",
+						"aggregation": "rate",
+						"per": "1s"
 					}
 				]
 			},
+			"display": {
+				"reduce": "last",
+				"format": "requests_per_second"
+			},
 			"grid": {
-				"x": 6,
+				"x": 0,
 				"y": 1,
-				"w": 6,
-				"h": 4
-			}
-		},
-		{
-			"id": "events_last_hour",
-			"title": "Last hour",
-			"type": "stat",
-			"description": "Events in the last hour, counted in whole hours.",
-			"query": {
-				"event_name": "events_last_hour",
-				"aggregation": "avg",
-				"interval": "auto"
-			},
-			"display": {
-				"reduce": "last",
-				"format": "number"
-			},
-			"grid": {
-				"x": 12,
-				"y": 1,
-				"w": 6,
-				"h": 4
-			}
-		},
-		{
-			"id": "events_last_day",
-			"title": "Last 24 hours",
-			"type": "stat",
-			"description": "Events in the last 24 hours, counted in whole hours.",
-			"query": {
-				"event_name": "events_last_day",
-				"aggregation": "avg",
-				"interval": "auto"
-			},
-			"display": {
-				"reduce": "last",
-				"format": "number"
-			},
-			"grid": {
-				"x": 18,
-				"y": 1,
-				"w": 6,
-				"h": 4
-			}
-		},
-		{
-			"id": "events_avg_hour",
-			"title": "Events per hour",
-			"type": "stat",
-			"description": "Average per hour over the last 24 hours.",
-			"query": {
-				"event_name": "events_avg_per_hour",
-				"aggregation": "avg",
-				"interval": "auto"
-			},
-			"display": {
-				"reduce": "last",
-				"format": "number"
-			},
-			"grid": {
-				"x": 0,
-				"y": 5,
-				"w": 6,
-				"h": 4
-			}
-		},
-		{
-			"id": "events_properties",
-			"title": "Properties per event",
-			"type": "stat",
-			"description": "Average over a sample of the last 7 days.",
-			"query": {
-				"event_name": "events_properties_per_event",
-				"aggregation": "avg",
-				"interval": "auto"
-			},
-			"display": {
-				"reduce": "last",
-				"format": "number"
-			},
-			"grid": {
-				"x": 6,
-				"y": 5,
-				"w": 6,
-				"h": 4
-			}
-		},
-		{
-			"id": "events_projects",
-			"title": "Active projects",
-			"type": "stat",
-			"description": "Projects with events in the last 7 days.",
-			"query": {
-				"event_name": "events_projects_week",
-				"aggregation": "avg",
-				"interval": "auto"
-			},
-			"display": {
-				"reduce": "last",
-				"format": "number"
-			},
-			"grid": {
-				"x": 12,
-				"y": 5,
-				"w": 6,
-				"h": 4
-			}
-		},
-		{
-			"id": "events_types",
-			"title": "Event types",
-			"type": "stat",
-			"description": "Distinct project and event name pairs in the last 7 days.",
-			"query": {
-				"event_name": "events_types_week",
-				"aggregation": "avg",
-				"interval": "auto"
-			},
-			"display": {
-				"reduce": "last",
-				"format": "number"
-			},
-			"grid": {
-				"x": 18,
-				"y": 5,
-				"w": 6,
-				"h": 4
-			}
-		},
-		{
-			"id": "storage",
-			"title": "Storage",
-			"type": "row",
-			"collapsed": false,
-			"grid": {
-				"x": 0,
-				"y": 9,
-				"w": 24,
-				"h": 1
-			}
-		},
-		{
-			"id": "storage_disk",
-			"title": "On disk",
-			"type": "stat",
-			"query": {
-				"event_name": "storage_disk_bytes",
-				"aggregation": "avg",
-				"interval": "auto"
-			},
-			"display": {
-				"reduce": "last",
-				"format": "bytes"
-			},
-			"grid": {
-				"x": 0,
-				"y": 10,
-				"w": 6,
-				"h": 4
-			}
-		},
-		{
-			"id": "storage_uncompressed",
-			"title": "Uncompressed",
-			"type": "stat",
-			"query": {
-				"event_name": "storage_uncompressed_bytes",
-				"aggregation": "avg",
-				"interval": "auto"
-			},
-			"display": {
-				"reduce": "last",
-				"format": "bytes"
-			},
-			"grid": {
-				"x": 6,
-				"y": 10,
-				"w": 6,
-				"h": 4
-			}
-		},
-		{
-			"id": "storage_ratio",
-			"title": "Compression ratio",
-			"type": "stat",
-			"description": "Uncompressed size divided by size on disk.",
-			"query": {
-				"event_name": "storage_compression_ratio",
-				"aggregation": "avg",
-				"interval": "auto"
-			},
-			"display": {
-				"reduce": "last",
-				"format": "number"
-			},
-			"grid": {
-				"x": 12,
-				"y": 10,
-				"w": 6,
-				"h": 4
-			}
-		},
-		{
-			"id": "storage_per_event",
-			"title": "Bytes per event",
-			"type": "stat",
-			"query": {
-				"event_name": "storage_bytes_per_event",
-				"aggregation": "avg",
-				"interval": "auto"
-			},
-			"display": {
-				"reduce": "last",
-				"format": "bytes"
-			},
-			"grid": {
-				"x": 18,
-				"y": 10,
-				"w": 6,
-				"h": 4
-			}
-		},
-		{
-			"id": "storage_free",
-			"title": "Disk free",
-			"type": "stat",
-			"query": {
-				"event_name": "storage_disk_free_bytes",
-				"aggregation": "avg",
-				"interval": "auto"
-			},
-			"display": {
-				"reduce": "last",
-				"format": "bytes"
-			},
-			"grid": {
-				"x": 0,
-				"y": 14,
-				"w": 8,
-				"h": 4
-			}
-		},
-		{
-			"id": "storage_total",
-			"title": "Disk total",
-			"type": "stat",
-			"query": {
-				"event_name": "storage_disk_total_bytes",
-				"aggregation": "avg",
-				"interval": "auto"
-			},
-			"display": {
-				"reduce": "last",
-				"format": "bytes"
-			},
-			"grid": {
-				"x": 8,
-				"y": 14,
-				"w": 8,
-				"h": 4
-			}
-		},
-		{
-			"id": "storage_parts",
-			"title": "Active parts",
-			"type": "stat",
-			"description": "Data parts of the events table.",
-			"query": {
-				"event_name": "storage_parts",
-				"aggregation": "avg",
-				"interval": "auto"
-			},
-			"display": {
-				"reduce": "last",
-				"format": "number"
-			},
-			"grid": {
-				"x": 16,
-				"y": 14,
-				"w": 8,
-				"h": 4
-			}
-		},
-		{
-			"id": "clickhouse",
-			"title": "ClickHouse",
-			"type": "row",
-			"collapsed": false,
-			"grid": {
-				"x": 0,
-				"y": 18,
-				"w": 24,
-				"h": 1
-			}
-		},
-		{
-			"id": "ch_queries",
-			"title": "Running queries",
-			"type": "stat",
-			"query": {
-				"event_name": "clickhouse_queries_running",
-				"aggregation": "avg",
-				"interval": "auto"
-			},
-			"display": {
-				"reduce": "last",
-				"format": "number"
-			},
-			"grid": {
-				"x": 0,
-				"y": 19,
 				"w": 4,
 				"h": 4
 			}
 		},
 		{
-			"id": "ch_memory",
-			"title": "Memory used",
+			"id": "ov_http_p95",
+			"title": "HTTP p95",
 			"type": "stat",
+			"description": "95% of requests finish faster than this.",
 			"query": {
-				"event_name": "clickhouse_memory_tracked_bytes",
-				"aggregation": "avg",
-				"interval": "auto"
+				"source": "metrics",
+				"metric": "http_server_requests",
+				"metrics": [
+					{
+						"key": "value",
+						"aggregation": "p95"
+					}
+				]
 			},
 			"display": {
 				"reduce": "last",
-				"format": "bytes"
+				"format": "milliseconds"
 			},
 			"grid": {
 				"x": 4,
-				"y": 19,
+				"y": 1,
 				"w": 4,
 				"h": 4
 			}
 		},
 		{
-			"id": "ch_async",
-			"title": "Async insert queue",
+			"id": "ov_http_5xx",
+			"title": "Server errors",
 			"type": "stat",
-			"description": "Inserts waiting to be written.",
+			"description": "Requests that failed with a 5xx status, per minute.",
 			"query": {
-				"event_name": "clickhouse_async_insert_queue",
-				"aggregation": "avg",
-				"interval": "auto"
+				"source": "metrics",
+				"metric": "http_server_requests",
+				"metrics": [
+					{
+						"key": "value",
+						"aggregation": "rate",
+						"per": "1m"
+					}
+				],
+				"filters": [
+					{
+						"property": "status",
+						"op": "starts_with",
+						"value": "5"
+					}
+				]
 			},
 			"display": {
 				"reduce": "last",
-				"format": "number"
-			},
-			"grid": {
-				"x": 8,
-				"y": 19,
-				"w": 4,
-				"h": 4
-			}
-		},
-		{
-			"id": "ch_merges",
-			"title": "Merges running",
-			"type": "stat",
-			"query": {
-				"event_name": "clickhouse_merges_running",
-				"aggregation": "avg",
-				"interval": "auto"
-			},
-			"display": {
-				"reduce": "last",
-				"format": "number"
-			},
-			"grid": {
-				"x": 12,
-				"y": 19,
-				"w": 4,
-				"h": 4
-			}
-		},
-		{
-			"id": "ch_failed_inserts",
-			"title": "Failed inserts",
-			"type": "stat",
-			"description": "Since ClickHouse started.",
-			"query": {
-				"event_name": "clickhouse_failed_inserts",
-				"aggregation": "avg",
-				"interval": "auto"
-			},
-			"display": {
-				"reduce": "last",
-				"format": "number",
+				"format": "requests_per_minute",
 				"thresholds": [
 					{
 						"op": "gt",
 						"value": 0,
-						"color": "yellow"
+						"color": "red"
+					}
+				]
+			},
+			"grid": {
+				"x": 8,
+				"y": 1,
+				"w": 4,
+				"h": 4
+			}
+		},
+		{
+			"id": "ov_events_in",
+			"title": "Events accepted",
+			"type": "stat",
+			"description": "Events accepted per second.",
+			"query": {
+				"source": "metrics",
+				"metric": "ingest_events_accepted",
+				"metrics": [
+					{
+						"key": "value",
+						"aggregation": "rate",
+						"per": "1s"
+					}
+				]
+			},
+			"display": {
+				"reduce": "last",
+				"format": "operations_per_second"
+			},
+			"grid": {
+				"x": 12,
+				"y": 1,
+				"w": 4,
+				"h": 4
+			}
+		},
+		{
+			"id": "ov_events_rejected",
+			"title": "Events rejected",
+			"type": "stat",
+			"description": "Events rejected per minute.",
+			"query": {
+				"source": "metrics",
+				"metric": "ingest_events_rejected",
+				"metrics": [
+					{
+						"key": "value",
+						"aggregation": "rate",
+						"per": "1m"
+					}
+				]
+			},
+			"display": {
+				"reduce": "last",
+				"format": "operations_per_minute",
+				"thresholds": [
+					{
+						"op": "gt",
+						"value": 0,
+						"color": "red"
 					}
 				]
 			},
 			"grid": {
 				"x": 16,
-				"y": 19,
+				"y": 1,
 				"w": 4,
 				"h": 4
 			}
 		},
 		{
-			"id": "ch_failed_selects",
-			"title": "Failed selects",
+			"id": "ov_ch_p95",
+			"title": "ClickHouse p95",
 			"type": "stat",
-			"description": "Since ClickHouse started.",
+			"description": "95% of ClickHouse statements finish faster than this.",
 			"query": {
-				"event_name": "clickhouse_failed_selects",
-				"aggregation": "avg",
-				"interval": "auto"
-			},
-			"display": {
-				"reduce": "last",
-				"format": "number",
-				"thresholds": [
+				"source": "metrics",
+				"metric": "clickhouse_operations",
+				"metrics": [
 					{
-						"op": "gt",
-						"value": 0,
-						"color": "yellow"
+						"key": "value",
+						"aggregation": "p95"
 					}
 				]
 			},
+			"display": {
+				"reduce": "last",
+				"format": "milliseconds"
+			},
 			"grid": {
 				"x": 20,
-				"y": 19,
+				"y": 1,
 				"w": 4,
 				"h": 4
 			}
 		},
 		{
-			"id": "clickhouse_time",
-			"title": "ClickHouse time",
+			"id": "http",
+			"title": "HTTP",
+			"type": "row",
+			"collapsed": false,
+			"grid": {
+				"x": 0,
+				"y": 5,
+				"w": 24,
+				"h": 1
+			}
+		},
+		{
+			"id": "requests_by_status",
+			"title": "Requests by status",
 			"type": "timeseries",
+			"description": "Requests per second for each status code.",
 			"query": {
-				"event_name": "clickhouse_operations",
-				"aggregation": "avg",
+				"source": "metrics",
+				"metric": "http_server_requests",
+				"aggregation": "rate",
+				"per": "1s",
 				"group_by": [
-					"operation"
+					"status"
+				],
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "requests_per_second"
+			},
+			"grid": {
+				"x": 0,
+				"y": 6,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "latency",
+			"title": "Request time",
+			"type": "timeseries",
+			"description": "How long requests take.",
+			"query": {
+				"source": "metrics",
+				"metric": "http_server_requests",
+				"metrics": [
+					{
+						"key": "p50",
+						"aggregation": "p50"
+					},
+					{
+						"key": "p95",
+						"aggregation": "p95"
+					},
+					{
+						"key": "p99",
+						"aggregation": "p99"
+					}
+				],
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "milliseconds",
+				"smooth": true
+			},
+			"grid": {
+				"x": 12,
+				"y": 6,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "latency_heatmap",
+			"title": "Request time spread",
+			"type": "heatmap",
+			"description": "How request times spread over time. Darker cells hold more requests.",
+			"query": {
+				"source": "metrics",
+				"metric": "http_server_requests",
+				"value_buckets": 40,
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "milliseconds",
+				"color_scale": "blue"
+			},
+			"grid": {
+				"x": 0,
+				"y": 14,
+				"w": 24,
+				"h": 8
+			}
+		},
+		{
+			"id": "latency_by_uri",
+			"title": "Slowest endpoints",
+			"type": "table",
+			"description": "The 20 busiest endpoints in the range.",
+			"query": {
+				"source": "metrics",
+				"metric": "http_server_requests",
+				"group_by": [
+					"uri"
+				],
+				"metrics": [
+					{
+						"key": "rate",
+						"aggregation": "rate",
+						"per": "1s"
+					},
+					{
+						"key": "avg",
+						"aggregation": "avg"
+					},
+					{
+						"key": "p95",
+						"aggregation": "p95"
+					},
+					{
+						"key": "p99",
+						"aggregation": "p99"
+					},
+					{
+						"key": "max",
+						"aggregation": "max"
+					}
+				],
+				"order_by": {
+					"by": "rate",
+					"direction": "desc"
+				},
+				"limit": 20
+			},
+			"display": {
+				"columns": {
+					"uri": {
+						"label": "Endpoint"
+					},
+					"rate": {
+						"label": "Requests/s",
+						"format": "requests_per_second"
+					},
+					"avg": {
+						"label": "Mean",
+						"format": "milliseconds"
+					},
+					"p95": {
+						"label": "p95",
+						"format": "milliseconds"
+					},
+					"p99": {
+						"label": "p99",
+						"format": "milliseconds"
+					},
+					"max": {
+						"label": "Max",
+						"format": "milliseconds"
+					}
+				}
+			},
+			"grid": {
+				"x": 0,
+				"y": 22,
+				"w": 24,
+				"h": 10
+			}
+		},
+		{
+			"id": "ingest",
+			"title": "Ingest",
+			"type": "row",
+			"collapsed": false,
+			"grid": {
+				"x": 0,
+				"y": 32,
+				"w": 24,
+				"h": 1
+			}
+		},
+		{
+			"id": "events_accepted",
+			"title": "Events accepted",
+			"type": "timeseries",
+			"description": "Events accepted per second.",
+			"query": {
+				"source": "metrics",
+				"metric": "ingest_events_accepted",
+				"aggregation": "rate",
+				"per": "1s",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "operations_per_second",
+				"series_name": "Accepted"
+			},
+			"grid": {
+				"x": 0,
+				"y": 33,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "rejected_by_code",
+			"title": "Events rejected by reason",
+			"type": "bar",
+			"description": "Events rejected per minute, by reason.",
+			"query": {
+				"source": "metrics",
+				"metric": "ingest_events_rejected",
+				"aggregation": "rate",
+				"per": "1m",
+				"group_by": [
+					"code"
+				],
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "operations_per_minute"
+			},
+			"grid": {
+				"x": 12,
+				"y": 33,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "ingest_bytes",
+			"title": "Data received",
+			"type": "timeseries",
+			"description": "Request data received per second.",
+			"query": {
+				"source": "metrics",
+				"metric": "ingest_bytes",
+				"aggregation": "rate",
+				"per": "1s",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "bytes_per_second",
+				"series_name": "Received"
+			},
+			"grid": {
+				"x": 0,
+				"y": 41,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "ingest_batches",
+			"title": "Batches received",
+			"type": "timeseries",
+			"description": "Event batches received per second.",
+			"query": {
+				"source": "metrics",
+				"metric": "ingest_batches",
+				"aggregation": "rate",
+				"per": "1s",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "requests_per_second",
+				"series_name": "Batches"
+			},
+			"grid": {
+				"x": 12,
+				"y": 41,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "ingest_latency",
+			"title": "Ingest time",
+			"type": "timeseries",
+			"description": "How long the ingest endpoint takes to answer.",
+			"query": {
+				"source": "metrics",
+				"metric": "http_server_requests",
+				"metrics": [
+					{
+						"key": "p50",
+						"aggregation": "p50"
+					},
+					{
+						"key": "p95",
+						"aggregation": "p95"
+					},
+					{
+						"key": "p99",
+						"aggregation": "p99"
+					}
+				],
+				"filters": [
+					{
+						"property": "uri",
+						"op": "eq",
+						"value": "/api/v1/ingest"
+					}
 				],
 				"interval": "auto",
 				"min_interval": "30s"
@@ -519,69 +518,321 @@
 			},
 			"grid": {
 				"x": 0,
-				"y": 23,
-				"w": 24,
+				"y": 49,
+				"w": 12,
 				"h": 8
 			}
 		},
 		{
-			"id": "ch_cpu",
-			"title": "ClickHouse CPU",
+			"id": "ingest_insert_latency",
+			"title": "Insert time",
 			"type": "timeseries",
-			"description": "Share of the server's CPU in use.",
+			"description": "How long writing events to storage takes.",
 			"query": {
-				"event_name": "clickhouse_cpu_ratio",
-				"aggregation": "avg",
-				"interval": "auto"
+				"source": "metrics",
+				"metric": "clickhouse_operations",
+				"metrics": [
+					{
+						"key": "p50",
+						"aggregation": "p50"
+					},
+					{
+						"key": "p95",
+						"aggregation": "p95"
+					},
+					{
+						"key": "p99",
+						"aggregation": "p99"
+					}
+				],
+				"filters": [
+					{
+						"property": "operation",
+						"op": "eq",
+						"value": "insert"
+					}
+				],
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
-				"format": "percent_unit"
+				"format": "milliseconds"
+			},
+			"grid": {
+				"x": 12,
+				"y": 49,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "queries",
+			"title": "Queries",
+			"type": "row",
+			"collapsed": false,
+			"grid": {
+				"x": 0,
+				"y": 57,
+				"w": 24,
+				"h": 1
+			}
+		},
+		{
+			"id": "query_latency",
+			"title": "Query endpoint time",
+			"type": "timeseries",
+			"description": "How long dashboard and API queries take to answer.",
+			"query": {
+				"source": "metrics",
+				"metric": "http_server_requests",
+				"metrics": [
+					{
+						"key": "p50",
+						"aggregation": "p50"
+					},
+					{
+						"key": "p95",
+						"aggregation": "p95"
+					},
+					{
+						"key": "p99",
+						"aggregation": "p99"
+					}
+				],
+				"filters": [
+					{
+						"property": "uri",
+						"op": "eq",
+						"value": "/api/v1/projects/{projectId}/query"
+					}
+				],
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "milliseconds"
 			},
 			"grid": {
 				"x": 0,
-				"y": 31,
+				"y": 58,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "ch_query_latency",
+			"title": "ClickHouse query time",
+			"type": "timeseries",
+			"description": "How long reads from storage take.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_operations",
+				"metrics": [
+					{
+						"key": "p50",
+						"aggregation": "p50"
+					},
+					{
+						"key": "p95",
+						"aggregation": "p95"
+					},
+					{
+						"key": "p99",
+						"aggregation": "p99"
+					}
+				],
+				"filters": [
+					{
+						"property": "operation",
+						"op": "eq",
+						"value": "query"
+					}
+				],
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "milliseconds"
+			},
+			"grid": {
+				"x": 12,
+				"y": 58,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "ch_failures",
+			"title": "ClickHouse failures",
+			"type": "timeseries",
+			"description": "Statements that failed, per minute.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_operations",
+				"aggregation": "rate",
+				"per": "1m",
+				"group_by": [
+					"operation"
+				],
+				"filters": [
+					{
+						"property": "outcome",
+						"op": "eq",
+						"value": "failure"
+					}
+				],
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "operations_per_minute"
+			},
+			"grid": {
+				"x": 0,
+				"y": 66,
 				"w": 8,
-				"h": 6
+				"h": 8
 			}
 		},
 		{
 			"id": "ch_query_cpu",
 			"title": "Query CPU time",
 			"type": "timeseries",
-			"description": "CPU time spent on dashboard queries per sample.",
+			"description": "Milliseconds of ClickHouse CPU spent per second on reads.",
 			"query": {
-				"event_name": "clickhouse_query_cpu_ms",
-				"aggregation": "avg",
-				"interval": "auto"
+				"source": "metrics",
+				"metric": "clickhouse_query_cpu_ms",
+				"aggregation": "rate",
+				"per": "1s",
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
-				"format": "milliseconds"
+				"format": "number",
+				"series_name": "Reads"
 			},
 			"grid": {
 				"x": 8,
-				"y": 31,
+				"y": 66,
 				"w": 8,
-				"h": 6
+				"h": 8
 			}
 		},
 		{
 			"id": "ch_ingest_cpu",
 			"title": "Ingest CPU time",
 			"type": "timeseries",
-			"description": "CPU time spent on inserts per sample.",
+			"description": "Milliseconds of ClickHouse CPU spent per second on writes.",
 			"query": {
-				"event_name": "clickhouse_ingest_cpu_ms",
-				"aggregation": "avg",
-				"interval": "auto"
+				"source": "metrics",
+				"metric": "clickhouse_ingest_cpu_ms",
+				"aggregation": "rate",
+				"per": "1s",
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
-				"format": "milliseconds"
+				"format": "number",
+				"series_name": "Writes"
 			},
 			"grid": {
 				"x": 16,
-				"y": 31,
+				"y": 66,
 				"w": 8,
-				"h": 6
+				"h": 8
+			}
+		},
+		{
+			"id": "ch_cpu_ratio",
+			"title": "ClickHouse CPU",
+			"type": "timeseries",
+			"description": "Share of the server CPU ClickHouse uses.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_cpu_ratio",
+				"aggregation": "avg",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "percent_unit",
+				"series_name": "CPU"
+			},
+			"grid": {
+				"x": 0,
+				"y": 74,
+				"w": 8,
+				"h": 8
+			}
+		},
+		{
+			"id": "slow_dropped",
+			"title": "Slow queries not recorded",
+			"type": "timeseries",
+			"description": "Slow queries left out of the table below because too many came at once.",
+			"query": {
+				"source": "metrics",
+				"metric": "query_slow_dropped",
+				"aggregation": "rate",
+				"per": "1m",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "operations_per_minute",
+				"series_name": "Not recorded"
+			},
+			"grid": {
+				"x": 8,
+				"y": 74,
+				"w": 8,
+				"h": 8
+			}
+		},
+		{
+			"id": "ch_running_now",
+			"title": "Running queries",
+			"type": "stat",
+			"description": "Queries running now.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_queries_running",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number"
+			},
+			"grid": {
+				"x": 16,
+				"y": 74,
+				"w": 8,
+				"h": 8
+			}
+		},
+		{
+			"id": "ch_latency_heatmap",
+			"title": "ClickHouse time spread",
+			"type": "heatmap",
+			"description": "How long statements take over time. Darker cells hold more statements.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_operations",
+				"value_buckets": 40,
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "milliseconds",
+				"color_scale": "blue"
+			},
+			"grid": {
+				"x": 0,
+				"y": 82,
+				"w": 24,
+				"h": 8
 			}
 		},
 		{
@@ -628,19 +879,693 @@
 			},
 			"grid": {
 				"x": 0,
-				"y": 37,
+				"y": 90,
 				"w": 24,
 				"h": 10
+			}
+		},
+		{
+			"id": "clickhouse",
+			"title": "ClickHouse and storage",
+			"type": "row",
+			"collapsed": false,
+			"grid": {
+				"x": 0,
+				"y": 100,
+				"w": 24,
+				"h": 1
+			}
+		},
+		{
+			"id": "ch_queries",
+			"title": "Running queries",
+			"type": "stat",
+			"description": "Queries running now.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_queries_running",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number"
+			},
+			"grid": {
+				"x": 0,
+				"y": 101,
+				"w": 4,
+				"h": 4
+			}
+		},
+		{
+			"id": "ch_merges",
+			"title": "Merges running",
+			"type": "stat",
+			"description": "Background merges running now.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_merges_running",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number"
+			},
+			"grid": {
+				"x": 4,
+				"y": 101,
+				"w": 4,
+				"h": 4
+			}
+		},
+		{
+			"id": "ch_async",
+			"title": "Insert queue",
+			"type": "stat",
+			"description": "Inserts waiting to be written.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_async_insert_queue",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number"
+			},
+			"grid": {
+				"x": 8,
+				"y": 101,
+				"w": 4,
+				"h": 4
+			}
+		},
+		{
+			"id": "ch_memory",
+			"title": "Memory used",
+			"type": "stat",
+			"description": "Memory ClickHouse is using.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_memory_tracked_bytes",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "bytes"
+			},
+			"grid": {
+				"x": 12,
+				"y": 101,
+				"w": 4,
+				"h": 4
+			}
+		},
+		{
+			"id": "ch_failed_inserts",
+			"title": "Failed inserts",
+			"type": "stat",
+			"description": "Failed inserts in the range.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_failed_inserts",
+				"metrics": [
+					{
+						"key": "value",
+						"aggregation": "sum"
+					}
+				]
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number",
+				"thresholds": [
+					{
+						"op": "gt",
+						"value": 0,
+						"color": "red"
+					}
+				]
+			},
+			"grid": {
+				"x": 16,
+				"y": 101,
+				"w": 4,
+				"h": 4
+			}
+		},
+		{
+			"id": "ch_failed_selects",
+			"title": "Failed selects",
+			"type": "stat",
+			"description": "Failed selects in the range.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_failed_selects",
+				"metrics": [
+					{
+						"key": "value",
+						"aggregation": "sum"
+					}
+				]
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number",
+				"thresholds": [
+					{
+						"op": "gt",
+						"value": 0,
+						"color": "red"
+					}
+				]
+			},
+			"grid": {
+				"x": 20,
+				"y": 101,
+				"w": 4,
+				"h": 4
+			}
+		},
+		{
+			"id": "ch_memory_time",
+			"title": "ClickHouse memory",
+			"type": "timeseries",
+			"description": "Memory ClickHouse is using.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_memory_tracked_bytes",
+				"aggregation": "avg",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "bytes",
+				"series_name": "Memory"
+			},
+			"grid": {
+				"x": 0,
+				"y": 105,
+				"w": 8,
+				"h": 8
+			}
+		},
+		{
+			"id": "ch_merges_time",
+			"title": "Merges running",
+			"type": "timeseries",
+			"description": "Background merges running.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_merges_running",
+				"aggregation": "avg",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "number",
+				"series_name": "Merges"
+			},
+			"grid": {
+				"x": 8,
+				"y": 105,
+				"w": 8,
+				"h": 8
+			}
+		},
+		{
+			"id": "ch_async_time",
+			"title": "Insert queue",
+			"type": "timeseries",
+			"description": "Inserts waiting to be written.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_async_insert_queue",
+				"aggregation": "avg",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "number",
+				"series_name": "Waiting"
+			},
+			"grid": {
+				"x": 16,
+				"y": 105,
+				"w": 8,
+				"h": 8
+			}
+		},
+		{
+			"id": "ch_failed_inserts_time",
+			"title": "Failed inserts",
+			"type": "timeseries",
+			"description": "Failed inserts per minute.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_failed_inserts",
+				"aggregation": "rate",
+				"per": "1m",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "operations_per_minute",
+				"series_name": "Inserts"
+			},
+			"grid": {
+				"x": 0,
+				"y": 113,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "ch_failed_selects_time",
+			"title": "Failed selects",
+			"type": "timeseries",
+			"description": "Failed selects per minute.",
+			"query": {
+				"source": "metrics",
+				"metric": "clickhouse_failed_selects",
+				"aggregation": "rate",
+				"per": "1m",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "operations_per_minute",
+				"series_name": "Selects"
+			},
+			"grid": {
+				"x": 12,
+				"y": 113,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "storage_disk",
+			"title": "On disk",
+			"type": "stat",
+			"description": "Space the events take on disk.",
+			"query": {
+				"source": "metrics",
+				"metric": "storage_disk_bytes",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "bytes"
+			},
+			"grid": {
+				"x": 0,
+				"y": 121,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "storage_free",
+			"title": "Disk free",
+			"type": "stat",
+			"description": "Free space on the disk.",
+			"query": {
+				"source": "metrics",
+				"metric": "storage_disk_free_bytes",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "bytes"
+			},
+			"grid": {
+				"x": 6,
+				"y": 121,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "storage_ratio",
+			"title": "Compression ratio",
+			"type": "stat",
+			"description": "How much smaller events are on disk.",
+			"query": {
+				"source": "metrics",
+				"metric": "storage_compression_ratio",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number"
+			},
+			"grid": {
+				"x": 12,
+				"y": 121,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "storage_parts",
+			"title": "Active parts",
+			"type": "stat",
+			"description": "Pieces the events are stored in.",
+			"query": {
+				"source": "metrics",
+				"metric": "storage_parts",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number"
+			},
+			"grid": {
+				"x": 18,
+				"y": 121,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "storage_disk_time",
+			"title": "Events on disk",
+			"type": "timeseries",
+			"description": "Space the events take on disk.",
+			"query": {
+				"source": "metrics",
+				"metric": "storage_disk_bytes",
+				"aggregation": "avg",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "bytes",
+				"series_name": "On disk"
+			},
+			"grid": {
+				"x": 0,
+				"y": 125,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "storage_free_time",
+			"title": "Disk free",
+			"type": "timeseries",
+			"description": "Free space on the disk.",
+			"query": {
+				"source": "metrics",
+				"metric": "storage_disk_free_bytes",
+				"aggregation": "avg",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "bytes",
+				"series_name": "Free"
+			},
+			"grid": {
+				"x": 12,
+				"y": 125,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "events",
+			"title": "Events inventory",
+			"type": "row",
+			"collapsed": true,
+			"grid": {
+				"x": 0,
+				"y": 133,
+				"w": 24,
+				"h": 1
+			}
+		},
+		{
+			"id": "events_stored",
+			"title": "Stored events",
+			"type": "stat",
+			"description": "Events currently stored.",
+			"query": {
+				"source": "metrics",
+				"metric": "events_stored",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number"
+			},
+			"grid": {
+				"x": 0,
+				"y": 134,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "events_latest_age",
+			"title": "Latest event",
+			"type": "stat",
+			"description": "Time since the newest event.",
+			"query": {
+				"source": "metrics",
+				"metric": "events_latest_age_seconds",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "duration_s",
+				"thresholds": [
+					{
+						"op": "gt",
+						"value": 600,
+						"color": "red"
+					}
+				]
+			},
+			"grid": {
+				"x": 6,
+				"y": 134,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "events_last_hour",
+			"title": "Last hour",
+			"type": "stat",
+			"description": "Events received in the last hour.",
+			"query": {
+				"source": "metrics",
+				"metric": "events_last_hour",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number"
+			},
+			"grid": {
+				"x": 12,
+				"y": 134,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "events_last_day",
+			"title": "Last 24 hours",
+			"type": "stat",
+			"description": "Events received in the last 24 hours.",
+			"query": {
+				"source": "metrics",
+				"metric": "events_last_day",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number"
+			},
+			"grid": {
+				"x": 18,
+				"y": 134,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "events_avg_hour",
+			"title": "Events per hour",
+			"type": "stat",
+			"description": "Average events per hour over the last 24 hours.",
+			"query": {
+				"source": "metrics",
+				"metric": "events_avg_per_hour",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number"
+			},
+			"grid": {
+				"x": 0,
+				"y": 138,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "events_properties",
+			"title": "Properties per event",
+			"type": "stat",
+			"description": "Average number of properties on an event.",
+			"query": {
+				"source": "metrics",
+				"metric": "events_properties_per_event",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number"
+			},
+			"grid": {
+				"x": 6,
+				"y": 138,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "events_projects",
+			"title": "Active projects",
+			"type": "stat",
+			"description": "Projects that sent events this week.",
+			"query": {
+				"source": "metrics",
+				"metric": "events_projects_week",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number"
+			},
+			"grid": {
+				"x": 12,
+				"y": 138,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "events_types",
+			"title": "Event types",
+			"type": "stat",
+			"description": "Event names seen this week.",
+			"query": {
+				"source": "metrics",
+				"metric": "events_types_week",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number"
+			},
+			"grid": {
+				"x": 18,
+				"y": 138,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "storage_uncompressed",
+			"title": "Uncompressed",
+			"type": "stat",
+			"description": "Size of the events before compression.",
+			"query": {
+				"source": "metrics",
+				"metric": "storage_uncompressed_bytes",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "bytes"
+			},
+			"grid": {
+				"x": 0,
+				"y": 142,
+				"w": 12,
+				"h": 4
+			}
+		},
+		{
+			"id": "storage_per_event",
+			"title": "Bytes per event",
+			"type": "stat",
+			"description": "Average space one event takes on disk.",
+			"query": {
+				"source": "metrics",
+				"metric": "storage_bytes_per_event",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "bytes"
+			},
+			"grid": {
+				"x": 12,
+				"y": 142,
+				"w": 12,
+				"h": 4
 			}
 		},
 		{
 			"id": "postgres",
 			"title": "Postgres",
 			"type": "row",
-			"collapsed": false,
+			"collapsed": true,
 			"grid": {
 				"x": 0,
-				"y": 47,
+				"y": 146,
 				"w": 24,
 				"h": 1
 			}
@@ -649,11 +1574,13 @@
 			"id": "pg_connections",
 			"title": "Active connections",
 			"type": "stat",
-			"description": "Connections running a statement.",
+			"description": "Connections running a statement now.",
 			"query": {
-				"event_name": "postgres_connections_active",
-				"aggregation": "avg",
-				"interval": "auto"
+				"source": "metrics",
+				"metric": "postgres_connections_active",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"reduce": "last",
@@ -661,7 +1588,7 @@
 			},
 			"grid": {
 				"x": 0,
-				"y": 48,
+				"y": 147,
 				"w": 6,
 				"h": 4
 			}
@@ -670,68 +1597,221 @@
 			"id": "pg_size",
 			"title": "Database size",
 			"type": "stat",
+			"description": "Size of the database.",
 			"query": {
-				"event_name": "postgres_database_bytes",
-				"aggregation": "avg",
-				"interval": "auto"
+				"source": "metrics",
+				"metric": "postgres_database_bytes",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"reduce": "last",
 				"format": "bytes"
 			},
 			"grid": {
-				"x": 0,
-				"y": 52,
+				"x": 6,
+				"y": 147,
 				"w": 6,
 				"h": 4
 			}
 		},
 		{
-			"id": "hikari",
+			"id": "pool_max",
+			"title": "Pool size",
+			"type": "stat",
+			"description": "Most connections the app may open.",
+			"query": {
+				"source": "metrics",
+				"metric": "db_connections_max",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number"
+			},
+			"grid": {
+				"x": 12,
+				"y": 147,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "pool_timeouts",
+			"title": "Pool timeouts",
+			"type": "stat",
+			"description": "Requests that gave up waiting for a connection.",
+			"query": {
+				"source": "metrics",
+				"metric": "db_connection_timeouts",
+				"metrics": [
+					{
+						"key": "value",
+						"aggregation": "sum"
+					}
+				]
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number",
+				"thresholds": [
+					{
+						"op": "gt",
+						"value": 0,
+						"color": "red"
+					}
+				]
+			},
+			"grid": {
+				"x": 18,
+				"y": 147,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "pool_connections",
 			"title": "Connection pool",
 			"type": "timeseries",
+			"description": "Connections in use.",
 			"query": {
+				"source": "metrics",
+				"metric": "db_connections_active",
 				"aggregation": "avg",
-				"group_by": [
-					"event_name"
-				],
-				"filters": [
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "number",
+				"series_name": "In use"
+			},
+			"grid": {
+				"x": 0,
+				"y": 151,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "pool_pending",
+			"title": "Waiting for a connection",
+			"type": "timeseries",
+			"description": "Requests waiting for a free connection.",
+			"query": {
+				"source": "metrics",
+				"metric": "db_connections_pending",
+				"aggregation": "max",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "number",
+				"series_name": "Waiting"
+			},
+			"grid": {
+				"x": 12,
+				"y": 151,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "pool_acquire",
+			"title": "Time to get a connection",
+			"type": "timeseries",
+			"description": "How long requests wait for a connection.",
+			"query": {
+				"source": "metrics",
+				"metric": "db_connection_acquire",
+				"metrics": [
 					{
-						"property": "event_name",
-						"op": "in",
-						"value": [
-							"db_connections_active",
-							"db_connections_idle",
-							"db_connections_pending"
-						]
+						"key": "p95",
+						"aggregation": "p95"
+					},
+					{
+						"key": "p99",
+						"aggregation": "p99"
 					}
 				],
 				"interval": "auto",
 				"min_interval": "30s"
 			},
 			"display": {
-				"format": "number",
-				"value_labels": {
-					"db_connections_active": "Active",
-					"db_connections_idle": "Idle",
-					"db_connections_pending": "Waiting"
-				}
+				"format": "milliseconds"
 			},
 			"grid": {
-				"x": 6,
-				"y": 48,
-				"w": 18,
+				"x": 0,
+				"y": 159,
+				"w": 8,
+				"h": 8
+			}
+		},
+		{
+			"id": "pool_usage",
+			"title": "Time connections are held",
+			"type": "timeseries",
+			"description": "How long a connection is held per use.",
+			"query": {
+				"source": "metrics",
+				"metric": "db_connection_usage",
+				"metrics": [
+					{
+						"key": "p95",
+						"aggregation": "p95"
+					},
+					{
+						"key": "p99",
+						"aggregation": "p99"
+					}
+				],
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "milliseconds"
+			},
+			"grid": {
+				"x": 8,
+				"y": 159,
+				"w": 8,
+				"h": 8
+			}
+		},
+		{
+			"id": "pool_timeouts_time",
+			"title": "Pool timeouts",
+			"type": "timeseries",
+			"description": "Requests that gave up waiting, per minute.",
+			"query": {
+				"source": "metrics",
+				"metric": "db_connection_timeouts",
+				"aggregation": "rate",
+				"per": "1m",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "operations_per_minute",
+				"series_name": "Timeouts"
+			},
+			"grid": {
+				"x": 16,
+				"y": 159,
+				"w": 8,
 				"h": 8
 			}
 		},
 		{
 			"id": "jobs",
-			"title": "Jobs and mail",
+			"title": "Jobs, mail and sign-ins",
 			"type": "row",
-			"collapsed": false,
+			"collapsed": true,
 			"grid": {
 				"x": 0,
-				"y": 56,
+				"y": 167,
 				"w": 24,
 				"h": 1
 			}
@@ -740,11 +1820,13 @@
 			"id": "job_oldest_due",
 			"title": "Oldest due job",
 			"type": "stat",
-			"description": "How long the longest-waiting job has been due.",
+			"description": "How long the longest waiting job has been due.",
 			"query": {
-				"event_name": "scheduler_oldest_due_seconds",
-				"aggregation": "avg",
-				"interval": "auto"
+				"source": "metrics",
+				"metric": "scheduler_oldest_due_seconds",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
 			},
 			"display": {
 				"reduce": "last",
@@ -754,60 +1836,135 @@
 						"op": "gt",
 						"value": 300,
 						"color": "red"
-					},
-					{
-						"op": "gt",
-						"value": 60,
-						"color": "yellow"
 					}
 				]
 			},
 			"grid": {
 				"x": 0,
-				"y": 57,
+				"y": 168,
 				"w": 6,
-				"h": 8
+				"h": 4
+			}
+		},
+		{
+			"id": "job_due",
+			"title": "Jobs due",
+			"type": "stat",
+			"description": "Jobs waiting to run.",
+			"query": {
+				"source": "metrics",
+				"metric": "scheduler_executions_due",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number"
+			},
+			"grid": {
+				"x": 6,
+				"y": 168,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "job_failed",
+			"title": "Failed jobs",
+			"type": "stat",
+			"description": "Jobs that have failed.",
+			"query": {
+				"source": "metrics",
+				"metric": "scheduler_executions_failed",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number",
+				"thresholds": [
+					{
+						"op": "gt",
+						"value": 0,
+						"color": "red"
+					}
+				]
+			},
+			"grid": {
+				"x": 12,
+				"y": 168,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "mail_queue",
+			"title": "Emails queued",
+			"type": "stat",
+			"description": "Emails waiting to be sent.",
+			"query": {
+				"source": "metrics",
+				"metric": "mail_queued",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number"
+			},
+			"grid": {
+				"x": 18,
+				"y": 168,
+				"w": 6,
+				"h": 4
 			}
 		},
 		{
 			"id": "job_queue",
 			"title": "Job queue",
 			"type": "timeseries",
+			"description": "Jobs waiting to run.",
 			"query": {
+				"source": "metrics",
+				"metric": "scheduler_executions_due",
 				"aggregation": "avg",
-				"group_by": [
-					"event_name"
-				],
-				"filters": [
-					{
-						"property": "event_name",
-						"op": "in",
-						"value": [
-							"scheduler_executions_due",
-							"scheduler_executions_running",
-							"scheduler_executions_failed",
-							"mail_queued",
-							"mail_retrying"
-						]
-					}
-				],
 				"interval": "auto",
 				"min_interval": "30s"
 			},
 			"display": {
 				"format": "number",
-				"value_labels": {
-					"scheduler_executions_due": "Due",
-					"scheduler_executions_running": "Running",
-					"scheduler_executions_failed": "Failed",
-					"mail_queued": "Emails queued",
-					"mail_retrying": "Emails retrying"
-				}
+				"series_name": "Due"
 			},
 			"grid": {
-				"x": 6,
-				"y": 57,
-				"w": 18,
+				"x": 0,
+				"y": 172,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "mail_queue_time",
+			"title": "Email queue",
+			"type": "timeseries",
+			"description": "Emails waiting to be sent.",
+			"query": {
+				"source": "metrics",
+				"metric": "mail_queued",
+				"aggregation": "avg",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "number",
+				"series_name": "Queued"
+			},
+			"grid": {
+				"x": 12,
+				"y": 172,
+				"w": 12,
 				"h": 8
 			}
 		},
@@ -815,25 +1972,30 @@
 			"id": "scheduler_tasks",
 			"title": "Scheduled tasks",
 			"type": "table",
+			"description": "How often each task ran and how long it took.",
 			"query": {
-				"event_name": "scheduler_task_duration",
+				"source": "metrics",
+				"metric": "scheduler_task_duration",
 				"group_by": [
 					"task"
 				],
 				"metrics": [
 					{
 						"key": "runs",
-						"aggregation": "sum",
-						"property": "count"
+						"aggregation": "rate",
+						"per": "1h"
 					},
 					{
-						"key": "mean_ms",
+						"key": "mean",
 						"aggregation": "avg"
 					},
 					{
-						"key": "max_ms",
-						"aggregation": "max",
-						"property": "max_ms"
+						"key": "p95",
+						"aggregation": "p95"
+					},
+					{
+						"key": "max",
+						"aggregation": "max"
 					}
 				],
 				"order_by": {
@@ -848,14 +2010,18 @@
 						"label": "Task"
 					},
 					"runs": {
-						"label": "Runs",
+						"label": "Runs/hour",
 						"format": "number"
 					},
-					"mean_ms": {
+					"mean": {
 						"label": "Mean",
 						"format": "milliseconds"
 					},
-					"max_ms": {
+					"p95": {
+						"label": "p95",
+						"format": "milliseconds"
+					},
+					"max": {
 						"label": "Max",
 						"format": "milliseconds"
 					}
@@ -863,18 +2029,47 @@
 			},
 			"grid": {
 				"x": 0,
-				"y": 65,
+				"y": 180,
 				"w": 24,
 				"h": 8
 			}
 		},
 		{
-			"id": "mail",
-			"title": "Emails sent and failed",
-			"type": "timeseries",
+			"id": "task_results",
+			"title": "Task results",
+			"type": "bar",
+			"description": "Finished task runs per minute, by result.",
 			"query": {
-				"event_name": "mail_deliveries",
-				"aggregation": "sum",
+				"source": "metrics",
+				"metric": "scheduler_task_completions",
+				"aggregation": "rate",
+				"per": "1m",
+				"group_by": [
+					"result"
+				],
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "operations_per_minute"
+			},
+			"grid": {
+				"x": 0,
+				"y": 188,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "mail_deliveries",
+			"title": "Emails sent",
+			"type": "bar",
+			"description": "Emails sent and failed, per minute.",
+			"query": {
+				"source": "metrics",
+				"metric": "mail_deliveries",
+				"aggregation": "rate",
+				"per": "1m",
 				"group_by": [
 					"outcome"
 				],
@@ -882,12 +2077,11 @@
 				"min_interval": "30s"
 			},
 			"display": {
-				"format": "number",
-				"value_format": "humanize"
+				"format": "operations_per_minute"
 			},
 			"grid": {
-				"x": 0,
-				"y": 73,
+				"x": 12,
+				"y": 188,
 				"w": 12,
 				"h": 8
 			}
@@ -895,11 +2089,13 @@
 		{
 			"id": "logins",
 			"title": "Sign-ins",
-			"type": "timeseries",
-			"description": "Successful and failed sign-ins, and attempts refused because the account was locked.",
+			"type": "bar",
+			"description": "Sign-in attempts per minute, by outcome.",
 			"query": {
-				"event_name": "auth_logins",
-				"aggregation": "sum",
+				"source": "metrics",
+				"metric": "auth_logins",
+				"aggregation": "rate",
+				"per": "1m",
 				"group_by": [
 					"outcome"
 				],
@@ -907,226 +2103,11 @@
 				"min_interval": "30s"
 			},
 			"display": {
-				"format": "number",
-				"value_format": "humanize"
-			},
-			"grid": {
-				"x": 12,
-				"y": 73,
-				"w": 12,
-				"h": 8
-			}
-		},
-		{
-			"id": "http",
-			"title": "HTTP",
-			"type": "row",
-			"collapsed": false,
-			"grid": {
-				"x": 0,
-				"y": 81,
-				"w": 24,
-				"h": 1
-			}
-		},
-		{
-			"id": "requests_by_status",
-			"title": "Requests by status",
-			"type": "timeseries",
-			"query": {
-				"event_name": "http_server_requests",
-				"aggregation": "sum",
-				"property": "count",
-				"group_by": [
-					"status"
-				],
-				"interval": "auto",
-				"min_interval": "30s"
-			},
-			"display": {
-				"format": "number"
+				"format": "operations_per_minute"
 			},
 			"grid": {
 				"x": 0,
-				"y": 82,
-				"w": 12,
-				"h": 8
-			}
-		},
-		{
-			"id": "latency",
-			"title": "Request time",
-			"type": "timeseries",
-			"description": "Mean request time.",
-			"query": {
-				"event_name": "http_server_requests",
-				"aggregation": "avg",
-				"interval": "auto",
-				"min_interval": "30s"
-			},
-			"display": {
-				"format": "milliseconds"
-			},
-			"grid": {
-				"x": 12,
-				"y": 82,
-				"w": 12,
-				"h": 8
-			}
-		},
-		{
-			"id": "latency_by_uri",
-			"title": "Latency by endpoint",
-			"type": "table",
-			"query": {
-				"event_name": "http_server_requests",
-				"group_by": [
-					"uri"
-				],
-				"metrics": [
-					{
-						"key": "requests",
-						"aggregation": "sum",
-						"property": "count"
-					},
-					{
-						"key": "mean_ms",
-						"aggregation": "avg"
-					},
-					{
-						"key": "p95_ms",
-						"aggregation": "avg",
-						"property": "p95_ms"
-					},
-					{
-						"key": "max_ms",
-						"aggregation": "max",
-						"property": "max_ms"
-					}
-				],
-				"order_by": {
-					"by": "requests",
-					"direction": "desc"
-				},
-				"limit": 20
-			},
-			"display": {
-				"columns": {
-					"uri": {
-						"label": "Endpoint"
-					},
-					"requests": {
-						"label": "Requests",
-						"format": "number"
-					},
-					"mean_ms": {
-						"label": "Mean",
-						"format": "milliseconds"
-					},
-					"p95_ms": {
-						"label": "p95",
-						"format": "milliseconds"
-					},
-					"max_ms": {
-						"label": "Max",
-						"format": "milliseconds"
-					}
-				}
-			},
-			"grid": {
-				"x": 0,
-				"y": 90,
-				"w": 24,
-				"h": 10
-			}
-		},
-		{
-			"id": "ingest",
-			"title": "Ingest",
-			"type": "row",
-			"collapsed": false,
-			"grid": {
-				"x": 0,
-				"y": 100,
-				"w": 24,
-				"h": 1
-			}
-		},
-		{
-			"id": "events_in",
-			"title": "Events accepted and rejected",
-			"type": "timeseries",
-			"query": {
-				"aggregation": "sum",
-				"group_by": [
-					"event_name"
-				],
-				"filters": [
-					{
-						"property": "event_name",
-						"op": "in",
-						"value": [
-							"ingest_events_accepted",
-							"ingest_events_rejected"
-						]
-					}
-				],
-				"interval": "auto",
-				"min_interval": "30s"
-			},
-			"display": {
-				"format": "number",
-				"value_labels": {
-					"ingest_events_accepted": "Accepted",
-					"ingest_events_rejected": "Rejected"
-				}
-			},
-			"grid": {
-				"x": 0,
-				"y": 101,
-				"w": 12,
-				"h": 8
-			}
-		},
-		{
-			"id": "rejected_by_code",
-			"title": "Rejected by reason",
-			"type": "bar",
-			"query": {
-				"event_name": "ingest_events_rejected",
-				"aggregation": "sum",
-				"group_by": [
-					"code"
-				],
-				"interval": "auto",
-				"min_interval": "30s"
-			},
-			"display": {
-				"format": "number"
-			},
-			"grid": {
-				"x": 12,
-				"y": 101,
-				"w": 12,
-				"h": 8
-			}
-		},
-		{
-			"id": "ingest_bytes",
-			"title": "Bytes received",
-			"type": "timeseries",
-			"query": {
-				"event_name": "ingest_bytes",
-				"aggregation": "sum",
-				"interval": "auto",
-				"min_interval": "30s"
-			},
-			"display": {
-				"format": "bytes"
-			},
-			"grid": {
-				"x": 0,
-				"y": 109,
+				"y": 196,
 				"w": 24,
 				"h": 8
 			}
@@ -1135,61 +2116,114 @@
 			"id": "jvm",
 			"title": "JVM",
 			"type": "row",
-			"collapsed": false,
+			"collapsed": true,
 			"grid": {
 				"x": 0,
-				"y": 117,
+				"y": 204,
 				"w": 24,
 				"h": 1
 			}
 		},
 		{
-			"id": "heap",
-			"title": "Heap used and max",
-			"type": "timeseries",
+			"id": "jvm_uptime",
+			"title": "Uptime",
+			"type": "stat",
+			"description": "Time since Prism started.",
 			"query": {
-				"aggregation": "avg",
-				"group_by": [
-					"event_name"
-				],
-				"filters": [
-					{
-						"property": "event_name",
-						"op": "in",
-						"value": [
-							"jvm_memory_used",
-							"jvm_memory_max"
-						]
-					},
-					{
-						"property": "area",
-						"op": "eq",
-						"value": "heap"
-					}
-				],
+				"source": "metrics",
+				"metric": "process_uptime",
+				"aggregation": "latest",
 				"interval": "auto",
 				"min_interval": "30s"
 			},
 			"display": {
-				"format": "bytes",
-				"value_labels": {
-					"jvm_memory_used": "Used",
-					"jvm_memory_max": "Max"
-				}
+				"reduce": "last",
+				"format": "duration_s"
 			},
 			"grid": {
 				"x": 0,
-				"y": 118,
-				"w": 12,
-				"h": 8
+				"y": 205,
+				"w": 6,
+				"h": 4
 			}
 		},
 		{
-			"id": "memory_by_area",
-			"title": "Memory by area",
-			"type": "timeseries",
+			"id": "jvm_cpu_now",
+			"title": "CPU",
+			"type": "stat",
+			"description": "Share of the CPU Prism uses.",
 			"query": {
-				"event_name": "jvm_memory_used",
+				"source": "metrics",
+				"metric": "process_cpu_usage",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "percent_unit"
+			},
+			"grid": {
+				"x": 6,
+				"y": 205,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "jvm_load",
+			"title": "Load average",
+			"type": "stat",
+			"description": "Load of the machine over the last minute.",
+			"query": {
+				"source": "metrics",
+				"metric": "system_load_average_1m",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number"
+			},
+			"grid": {
+				"x": 12,
+				"y": 205,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "jvm_threads_now",
+			"title": "Threads",
+			"type": "stat",
+			"description": "Threads running now.",
+			"query": {
+				"source": "metrics",
+				"metric": "jvm_threads_live",
+				"aggregation": "latest",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"reduce": "last",
+				"format": "number"
+			},
+			"grid": {
+				"x": 18,
+				"y": 205,
+				"w": 6,
+				"h": 4
+			}
+		},
+		{
+			"id": "heap",
+			"title": "Heap used",
+			"type": "timeseries",
+			"description": "Memory in use by area.",
+			"query": {
+				"source": "metrics",
+				"metric": "jvm_memory_used",
 				"aggregation": "avg",
 				"group_by": [
 					"area"
@@ -1198,12 +2232,84 @@
 				"min_interval": "30s"
 			},
 			"display": {
-				"format": "bytes",
-				"value_format": "humanize"
+				"format": "bytes"
+			},
+			"grid": {
+				"x": 0,
+				"y": 209,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "heap_max",
+			"title": "Memory limits",
+			"type": "timeseries",
+			"description": "Most memory each area may use.",
+			"query": {
+				"source": "metrics",
+				"metric": "jvm_memory_max",
+				"aggregation": "max",
+				"group_by": [
+					"area"
+				],
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "bytes"
 			},
 			"grid": {
 				"x": 12,
-				"y": 118,
+				"y": 209,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "gc_allocated",
+			"title": "Memory allocated",
+			"type": "timeseries",
+			"description": "Memory allocated per second.",
+			"query": {
+				"source": "metrics",
+				"metric": "jvm_gc_memory_allocated",
+				"aggregation": "rate",
+				"per": "1s",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "bytes_per_second",
+				"series_name": "Allocated"
+			},
+			"grid": {
+				"x": 0,
+				"y": 217,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "gc_promoted",
+			"title": "Memory promoted",
+			"type": "timeseries",
+			"description": "Memory moved to the old generation per second.",
+			"query": {
+				"source": "metrics",
+				"metric": "jvm_gc_memory_promoted",
+				"aggregation": "rate",
+				"per": "1s",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "bytes_per_second",
+				"series_name": "Promoted"
+			},
+			"grid": {
+				"x": 12,
+				"y": 217,
 				"w": 12,
 				"h": 8
 			}
@@ -1212,11 +2318,27 @@
 			"id": "gc_pause",
 			"title": "GC pause",
 			"type": "timeseries",
-			"description": "Longest pause per interval.",
+			"description": "How long garbage collection pauses the app.",
 			"query": {
-				"event_name": "jvm_gc_pause",
-				"aggregation": "max",
-				"property": "max_ms",
+				"source": "metrics",
+				"metric": "jvm_gc_pause",
+				"metrics": [
+					{
+						"key": "p50",
+						"aggregation": "p50"
+					},
+					{
+						"key": "p95",
+						"aggregation": "p95"
+					},
+					{
+						"key": "max",
+						"aggregation": "max"
+					}
+				],
+				"group_by": [
+					"action"
+				],
 				"interval": "auto",
 				"min_interval": "30s"
 			},
@@ -1225,18 +2347,72 @@
 			},
 			"grid": {
 				"x": 0,
-				"y": 126,
-				"w": 8,
+				"y": 225,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "gc_frequency",
+			"title": "GC frequency",
+			"type": "timeseries",
+			"description": "Garbage collections per minute.",
+			"query": {
+				"source": "metrics",
+				"metric": "jvm_gc_pause",
+				"aggregation": "rate",
+				"per": "1m",
+				"group_by": [
+					"action"
+				],
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "operations_per_minute"
+			},
+			"grid": {
+				"x": 12,
+				"y": 225,
+				"w": 12,
 				"h": 8
 			}
 		},
 		{
 			"id": "threads",
-			"title": "Live threads",
+			"title": "Threads",
 			"type": "timeseries",
+			"description": "Live threads.",
 			"query": {
-				"event_name": "jvm_threads_live",
+				"source": "metrics",
+				"metric": "jvm_threads_live",
 				"aggregation": "avg",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "number",
+				"series_name": "Live"
+			},
+			"grid": {
+				"x": 0,
+				"y": 233,
+				"w": 8,
+				"h": 8
+			}
+		},
+		{
+			"id": "thread_states",
+			"title": "Threads by state",
+			"type": "timeseries",
+			"description": "Threads in each state.",
+			"query": {
+				"source": "metrics",
+				"metric": "jvm_threads_states",
+				"aggregation": "avg",
+				"group_by": [
+					"state"
+				],
 				"interval": "auto",
 				"min_interval": "30s"
 			},
@@ -1245,7 +2421,7 @@
 			},
 			"grid": {
 				"x": 8,
-				"y": 126,
+				"y": 233,
 				"w": 8,
 				"h": 8
 			}
@@ -1254,33 +2430,70 @@
 			"id": "cpu",
 			"title": "CPU",
 			"type": "timeseries",
+			"description": "Share of the CPU Prism uses.",
 			"query": {
+				"source": "metrics",
+				"metric": "process_cpu_usage",
 				"aggregation": "avg",
-				"group_by": [
-					"event_name"
-				],
-				"filters": [
-					{
-						"property": "event_name",
-						"op": "in",
-						"value": [
-							"process_cpu_usage"
-						]
-					}
-				],
 				"interval": "auto",
 				"min_interval": "30s"
 			},
 			"display": {
 				"format": "percent_unit",
-				"value_labels": {
-					"process_cpu_usage": "Prism"
-				}
+				"series_name": "Prism"
 			},
 			"grid": {
 				"x": 16,
-				"y": 126,
+				"y": 233,
 				"w": 8,
+				"h": 8
+			}
+		},
+		{
+			"id": "system_cpu",
+			"title": "System CPU",
+			"type": "timeseries",
+			"description": "Share of the machine CPU in use.",
+			"query": {
+				"source": "metrics",
+				"metric": "system_cpu_usage",
+				"aggregation": "avg",
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "percent_unit",
+				"series_name": "Machine"
+			},
+			"grid": {
+				"x": 0,
+				"y": 241,
+				"w": 12,
+				"h": 8
+			}
+		},
+		{
+			"id": "buffers",
+			"title": "Buffer memory",
+			"type": "timeseries",
+			"description": "Memory held by I/O buffers.",
+			"query": {
+				"source": "metrics",
+				"metric": "jvm_buffer_memory_used",
+				"aggregation": "avg",
+				"group_by": [
+					"id"
+				],
+				"interval": "auto",
+				"min_interval": "30s"
+			},
+			"display": {
+				"format": "bytes"
+			},
+			"grid": {
+				"x": 12,
+				"y": 241,
+				"w": 12,
 				"h": 8
 			}
 		}

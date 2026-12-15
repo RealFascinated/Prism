@@ -8,6 +8,10 @@ import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
+import cc.fascinated.prism.support.IngestClient;
+import cc.fascinated.prism.support.MetricFixtures;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -116,15 +120,34 @@ class InternalProjectEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void thePublisherStoresMeterSnapshotsInTheInternalProject() throws Exception {
+	void thePublisherStoresMeterSnapshotsInTheInternalProjectAsMetrics() throws Exception {
+		new IngestClient(port).post("not-a-key", MetricFixtures.batch(List.of()));
+		assertThat(admin.client().post("/api/v1/projects/" + projectId + "/query", "{}").status()).isEqualTo(400);
+		assertThat(admin.client().get("/api/v1/admin/metrics").status()).isEqualTo(200);
+
 		int stored = publisher.publish();
 
 		assertThat(stored).isPositive();
-		List<GenericRecord> rows = clickHouse.queryAll(
-			"SELECT event_name, count() AS events FROM events WHERE project_id = '" + projectId
-				+ "' GROUP BY event_name");
-		assertThat(rows).extracting((row) -> row.getString("event_name")).contains("jvm_memory_used",
-			"jvm_threads_live", "events_stored", "storage_disk_bytes", "clickhouse_queries_running",
-			"postgres_connections_active", "scheduler_executions_due");
+		List<GenericRecord> rows = clickHouse.queryAll("SELECT metric, toString(kind) AS kind FROM metric_series "
+			+ "WHERE project_id = '" + projectId + "' GROUP BY metric, kind");
+		assertThat(rows).extracting((row) -> row.getString("metric") + ":" + row.getString("kind")).contains(
+			"jvm_memory_used:gauge", "jvm_threads_live:gauge", "events_stored:gauge", "storage_disk_bytes:gauge",
+			"clickhouse_queries_running:gauge", "postgres_connections_active:gauge", "scheduler_executions_due:gauge",
+			"http_server_requests:histogram");
+		List<GenericRecord> latency = clickHouse.queryAll("SELECT labels['uri'] AS uri FROM metric_series WHERE project_id = '"
+			+ projectId + "' AND metric = 'http_server_requests'");
+		assertThat(latency).extracting((row) -> row.getString("uri")).contains("/api/v1/ingest",
+			"/api/v1/projects/{projectId}/query");
+	}
+
+	@Test
+	void onlyAdminsCanQueryTheInternalMetrics() throws Exception {
+		publisher.publish();
+		String query = "{\"source\":\"metrics\",\"metric\":\"jvm_threads_live\",\"aggregation\":\"latest\","
+			+ "\"interval\":\"1h\",\"from\":\"" + Instant.now().minus(2, ChronoUnit.HOURS) + "\",\"to\":\""
+			+ Instant.now().plus(1, ChronoUnit.HOURS) + "\"}";
+
+		assertThat(admin.client().post("/api/v1/projects/" + projectId + "/query", query).status()).isEqualTo(200);
+		assertThat(user.client().post("/api/v1/projects/" + projectId + "/query", query).status()).isEqualTo(404);
 	}
 }

@@ -1,10 +1,14 @@
 package cc.fascinated.prism.platform.monitoring;
 
+import static cc.fascinated.prism.platform.monitoring.StatsPoints.collect;
+import static cc.fascinated.prism.platform.monitoring.StatsPoints.names;
+import static cc.fascinated.prism.platform.monitoring.StatsPoints.value;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.clickhouse.ClickHouseInserter;
 import cc.fascinated.prism.analytics.clickhouse.ClickHouseProperties;
-import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
+import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
+import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import com.clickhouse.client.api.Client;
@@ -38,19 +42,12 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 			+ "CAST('{\"first\":1,\"second\":\"x\"}' AS JSON) FROM numbers(" + count + ")").get();
 	}
 
-	private static double value(List<ValidatedEvent> events, String eventName) {
-		return events.stream().filter((event) -> event.eventName().equals(eventName)).findFirst().orElseThrow().value();
-	}
-
-	private static List<String> names(List<ValidatedEvent> events) {
-		return events.stream().map(ValidatedEvent::eventName).toList();
-	}
-
 	@Test
 	void clickHouseFiguresCoverEventsStorageAndTheServer() throws Exception {
+		clickHouse.execute("TRUNCATE TABLE events").get();
 		insertEvents(3);
 
-		List<ValidatedEvent> events = new ClickHouseStatsCollector(queryRunner, properties, clickHouseProperties).collect(Instant.now());
+		List<ValidatedMetric> events = collect(new ClickHouseStatsCollector(queryRunner, properties, clickHouseProperties), Instant.now());
 
 		assertThat(names(events)).contains("events_stored", "events_latest_age_seconds", "events_last_hour",
 			"events_last_day", "events_avg_per_hour", "events_properties_per_event", "events_projects_week",
@@ -61,7 +58,8 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 		assertThat(value(events, "events_stored")).isGreaterThanOrEqualTo(3);
 		assertThat(value(events, "events_last_hour")).isGreaterThanOrEqualTo(3);
 		assertThat(value(events, "events_last_day")).isGreaterThanOrEqualTo(3);
-		assertThat(value(events, "events_properties_per_event")).isGreaterThanOrEqualTo(1);
+		assertThat(value(events, "events_properties_per_event")).as("the sample is exactly the three seeded events")
+			.isEqualTo(2.0);
 		assertThat(value(events, "events_latest_age_seconds")).isLessThan(3600);
 		assertThat(value(events, "clickhouse_cpu_ratio")).isBetween(0.0, 1.0);
 		assertThat(names(events)).doesNotContain("clickhouse_query_cpu_ms", "clickhouse_ingest_cpu_ms");
@@ -74,16 +72,16 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 		ClickHouseStatsCollector clickHouseStats = new ClickHouseStatsCollector(queryRunner, properties, clickHouseProperties);
 		Instant start = Instant.now();
 		insertEvents(2);
-		double first = value(clickHouseStats.collect(start), "events_last_day");
+		double first = value(collect(clickHouseStats, start), "events_last_day");
 
 		insertEvents(5);
 		Duration slowInterval = properties.slowInterval();
-		List<ValidatedEvent> before = clickHouseStats.collect(start.plus(slowInterval.dividedBy(2)));
-		List<ValidatedEvent> after = clickHouseStats.collect(start.plus(slowInterval));
+		List<ValidatedMetric> before = collect(clickHouseStats, start.plus(slowInterval.dividedBy(2)));
+		List<ValidatedMetric> after = collect(clickHouseStats, start.plus(slowInterval));
 
 		assertThat(value(before, "events_last_day")).isEqualTo(first);
-		assertThat(before).filteredOn((event) -> event.eventName().equals("events_last_day"))
-			.allSatisfy((event) -> assertThat(event.timestamp()).isEqualTo(start.plus(slowInterval.dividedBy(2))));
+		assertThat(before).filteredOn((point) -> point.name().equals("events_last_day"))
+			.allSatisfy((point) -> assertThat(point.end()).isEqualTo(start.plus(slowInterval.dividedBy(2))));
 		assertThat(value(after, "events_last_day")).isEqualTo(first + 5);
 	}
 
@@ -91,22 +89,38 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 	void theCpuTimeOfQueriesAndInsertsIsPublishedPerWindowFromTheSecondSample() throws Exception {
 		ClickHouseStatsCollector clickHouseStats = new ClickHouseStatsCollector(queryRunner, properties, clickHouseProperties);
 		Instant start = Instant.now().minusSeconds(2);
-		clickHouseStats.collect(start);
+		collect(clickHouseStats, start);
 
 		queryRunner.run("SELECT sum(cityHash64(number)) FROM numbers(2000000)", Map.of(), Map.of());
 		String row = "{\"project_id\":\"" + UUID.randomUUID() + "\",\"event_name\":\"cpu_test\","
 			+ "\"timestamp\":\"2026-01-01 00:00:00.000\",\"retention_days\":30,\"properties\":{}}\n";
 		inserter.insert("events", row.getBytes(StandardCharsets.UTF_8), UUID.randomUUID().toString());
 		clickHouse.execute("SYSTEM FLUSH LOGS").get();
-		List<ValidatedEvent> events = clickHouseStats.collect(Instant.now().plusSeconds(2));
+		List<ValidatedMetric> events = collect(clickHouseStats, Instant.now().plusSeconds(2));
 
 		assertThat(value(events, "clickhouse_query_cpu_ms")).isPositive();
 		assertThat(value(events, "clickhouse_ingest_cpu_ms")).isPositive();
+		assertThat(events).filteredOn((point) -> point.name().endsWith("_cpu_ms"))
+			.extracting(ValidatedMetric::kind).containsOnly(MetricKind.COUNTER);
+	}
+
+	@Test
+	void theCpuCursorOnlyMovesForwardWhenItsBatchIsStored() throws Exception {
+		ClickHouseStatsCollector clickHouseStats = new ClickHouseStatsCollector(queryRunner, properties, clickHouseProperties);
+		collect(clickHouseStats, Instant.now().minusSeconds(2));
+		clickHouseStats.rollback();
+
+		assertThat(names(collect(clickHouseStats, Instant.now().minusSeconds(2)))).as("the cursor is back to unset")
+			.doesNotContain("clickhouse_query_cpu_ms");
+		queryRunner.run("SELECT sum(cityHash64(number)) FROM numbers(2000000)", Map.of(), Map.of());
+		clickHouse.execute("SYSTEM FLUSH LOGS").get();
+		assertThat(names(collect(clickHouseStats, Instant.now().plusSeconds(2)))).as("a staged cursor is used at once")
+			.contains("clickhouse_query_cpu_ms");
 	}
 
 	@Test
 	void postgresFiguresCoverConnectionsSizeJobsAndMail() {
-		List<ValidatedEvent> events = postgresStats.collect(Instant.now());
+		List<ValidatedMetric> events = collect(postgresStats, Instant.now());
 
 		assertThat(names(events)).contains("postgres_connections_active", "postgres_connections",
 			"postgres_database_bytes", "scheduler_executions_due", "scheduler_executions_running",

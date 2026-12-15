@@ -16,6 +16,14 @@ import org.springframework.context.annotation.Configuration;
 @EnableConfigurationProperties(MonitoringProperties.class)
 public class MonitoringConfiguration {
 
+	/**
+	 * Joins Boot's composite registry, so the timers that Prism publishes as histograms record every observation.
+	 */
+	@Bean
+	public HistogramMeterRegistry histogramMeterRegistry() {
+		return new HistogramMeterRegistry(MeterSpecs.TIMER_NAMES);
+	}
+
 	@Bean
 	@ConditionalOnProperty(prefix = "prism.metrics.internal", name = "enabled", havingValue = "true",
 		matchIfMissing = true)
