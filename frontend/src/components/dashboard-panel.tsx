@@ -257,7 +257,7 @@ export const DashboardPanel = memo(function PanelCard({
 							refetchIntervalMs={activeIntervalMs}
 							queueing={queueing}
 							rangeEndSeconds={result.data.rangeEndSeconds}
-							elapsedMs={result.data.durationMs}
+							elapsedMs={result.data.data.elapsed_ms}
 							updatedAt={result.dataUpdatedAt}
 						/>
 					) : (
@@ -266,7 +266,7 @@ export const DashboardPanel = memo(function PanelCard({
 							response={response}
 							rangeStartSeconds={result.data.rangeStartSeconds}
 							rangeEndSeconds={result.data.rangeEndSeconds}
-							elapsedMs={result.data.durationMs}
+							elapsedMs={result.data.data.elapsed_ms}
 							updatedAt={result.dataUpdatedAt}
 							crosshairGroup={sharedCrosshair ? scopeKey : undefined}
 							editor={editor}

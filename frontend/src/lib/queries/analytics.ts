@@ -13,12 +13,9 @@ import { isRelative, resolveTimeRange, type TimeRange } from "../time-range"
 import { queryKeys } from "./keys"
 import type { components } from "@/api/schema"
 
-type TimedResult<T> = { data: T; durationMs: number }
-
 /** A panel query result with the end of the requested range, epoch seconds. */
-type PanelResult = TimedResult<
-	components["schemas"]["QueryResponse"]
-> & {
+type PanelResult = {
+	data: components["schemas"]["QueryResponse"]
 	rangeStartSeconds: number
 	rangeEndSeconds: number
 }
@@ -115,7 +112,6 @@ export function panelQuery({
 		const fromMs = wholeSecondsMs(resolved.from.getTime())
 		const toMs = wholeSecondsMs(resolved.to.getTime())
 		const shift = previous ? toMs - fromMs : 0
-		const startedAt = performance.now()
 		const data = requireData(
 			await api.POST("/api/v1/projects/{projectId}/query", {
 				params: { path: { projectId } },
@@ -129,7 +125,6 @@ export function panelQuery({
 		)
 		return {
 			data,
-			durationMs: performance.now() - startedAt,
 			rangeStartSeconds: (fromMs - shift) / 1000,
 			rangeEndSeconds: (toMs - shift) / 1000,
 		}
