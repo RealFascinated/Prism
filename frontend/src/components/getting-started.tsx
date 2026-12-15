@@ -3,27 +3,112 @@ import { CopyButton } from "@/components/copy-button"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
-function javaSnippet(url: string) {
-	return `try (PrismClient prismClient = new PrismClient("${url}", "YOUR_API_KEY")) {
-	prismClient.queuePoint(new Point("page_view", 1, Map.of("plan", "pro")));
-}`
+type Snippet = { label: string; code: string }
+
+type Language = { value: string; label: string; snippets: Array<Snippet> }
+
+function javaSnippets(url: string): Array<Snippet> {
+	return [
+		{
+			label: "Install (Gradle)",
+			code: `repositories {
+	maven("https://maven.fascinated.cc/releases")
 }
 
-function typeScriptSnippet(url: string) {
-	return `import { PrismClient } from "prism-analytics-client"
+dependencies {
+	implementation("cc.fascinated.prism:prism-client:0.2.1")
+}`,
+		},
+		{
+			label: "Install (Maven)",
+			code: `<repositories>
+	<repository>
+		<id>fascinated</id>
+		<url>https://maven.fascinated.cc/releases</url>
+	</repository>
+</repositories>
+
+<dependency>
+	<groupId>cc.fascinated.prism</groupId>
+	<artifactId>prism-client</artifactId>
+	<version>0.2.1</version>
+</dependency>`,
+		},
+		{
+			label: "Send an event",
+			code: `try (PrismClient prismClient = new PrismClient("${url}", "YOUR_API_KEY")) {
+	prismClient.queuePoint(new Point("page_view", 1, Map.of("plan", "pro")));
+}`,
+		},
+		{
+			label: "Metrics",
+			code: `prismClient.counter("http.requests", Map.of("route", "/users")).add();
+
+prismClient.gauge("queue.depth", Map.of("pool", "main")).set(42);
+
+prismClient.histogram("http.latency_ms", Map.of("route", "/users")).record(12.5);`,
+		},
+		{
+			label: "Options and flushing",
+			code: `PrismClient prismClient = PrismClient.builder()
+	.baseUrl("${url}")
+	.apiKey("YOUR_API_KEY")
+	.flushInterval(Duration.ofSeconds(5))
+	.maxBatchSize(500)
+	.defaultProperties(Map.of("server", "eu1"))
+	.errorListener((error) -> System.err.println(error.message()))
+	.build();
+
+prismClient.flush();`,
+		},
+	]
+}
+
+function typeScriptSnippets(url: string): Array<Snippet> {
+	return [
+		{
+			label: "Install",
+			code: `bun add prism-analytics-client
+# or
+npm i prism-analytics-client`,
+		},
+		{
+			label: "Send an event",
+			code: `import { PrismClient } from "prism-analytics-client"
 
 const prism = new PrismClient("${url}", "YOUR_API_KEY")
 prism.queuePoint({ name: "page_view", value: 1, properties: { plan: "pro" } })
-await prism.close()`
+await prism.close()`,
+		},
+		{
+			label: "Metrics",
+			code: `prism.counter("http.requests", { route: "/users" }).add()
+
+prism.gauge("queue.depth", { pool: "main" }).set(42)
+
+prism.histogram("http.latency_ms", { route: "/users" }).record(12.5)`,
+		},
+		{
+			label: "Options and flushing",
+			code: `const prism = new PrismClient("${url}", "YOUR_API_KEY", {
+  flushInterval: 5000,
+  maxBatchSize: 500,
+  defaultProperties: { server: "eu1" },
+  onError: (error) => console.warn(error.message),
+})
+
+await prism.flush()`,
+		},
+	]
 }
 
 type GettingStartedProps = { orgSlug: string; projectSlug: string }
 
 export function GettingStarted({ orgSlug, projectSlug }: GettingStartedProps) {
 	const { origin: url } = getRouteApi("__root__").useLoaderData()
-	const snippets = [
-		{ value: "typescript", label: "TypeScript", code: typeScriptSnippet(url) },
-		{ value: "java", label: "Java", code: javaSnippet(url) },
+	const languages: Array<Language> = [
+		{ value: "typescript", label: "TypeScript", snippets: typeScriptSnippets(url) },
+		{ value: "java", label: "Java", snippets: javaSnippets(url) },
 	]
 
 	return (
@@ -52,22 +137,33 @@ export function GettingStarted({ orgSlug, projectSlug }: GettingStartedProps) {
 			</div>
 			<Tabs defaultValue="typescript">
 				<TabsList variant="line">
-					{snippets.map((snippet) => (
-						<TabsTrigger key={snippet.value} value={snippet.value}>
-							{snippet.label}
+					{languages.map((language) => (
+						<TabsTrigger key={language.value} value={language.value}>
+							{language.label}
 						</TabsTrigger>
 					))}
 				</TabsList>
-				{snippets.map((snippet) => (
-					<TabsContent key={snippet.value} value={snippet.value}>
-						<div className="relative flex flex-col rounded-md border bg-muted/50">
-							<pre className="overflow-x-auto p-3 font-mono text-xs leading-5 md:pr-24">
-								{snippet.code}
-							</pre>
-							<div className="order-first self-end px-2 pt-2 md:absolute md:top-2 md:right-2 md:p-0">
-								<CopyButton text={snippet.code} size="xs" />
+				{languages.map((language) => (
+					<TabsContent
+						key={language.value}
+						value={language.value}
+						className="flex flex-col gap-4"
+					>
+						{language.snippets.map((snippet) => (
+							<div key={snippet.label} className="flex flex-col gap-1.5">
+								<h3 className="text-xs font-medium text-muted-foreground">
+									{snippet.label}
+								</h3>
+								<div className="relative flex flex-col rounded-md border bg-muted/50">
+									<pre className="overflow-x-auto p-3 font-mono text-xs leading-5 md:pr-24">
+										{snippet.code}
+									</pre>
+									<div className="order-first self-end px-2 pt-2 md:absolute md:top-2 md:right-2 md:p-0">
+										<CopyButton text={snippet.code} size="xs" />
+									</div>
+								</div>
 							</div>
-						</div>
+						))}
 					</TabsContent>
 				))}
 			</Tabs>
