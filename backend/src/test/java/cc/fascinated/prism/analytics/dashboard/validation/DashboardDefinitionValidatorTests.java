@@ -529,7 +529,7 @@ class DashboardDefinitionValidatorTests {
 		JsonNode withPolicy = new BuiltinDashboards(mapper, clickHouseProperties("prism_tiered")).prismMetrics();
 
 		assertThat(panelIds(withoutPolicy)).noneMatch((id) -> id.startsWith("tier"));
-		assertThat(panelIds(withPolicy)).contains("tiered_storage", "tier_local_free", "tier_data", "tier_s3_errors");
+		assertThat(panelIds(withPolicy)).contains("tiered_storage", "tier_local_free", "tier_data", "tier_s3_read_errors");
 		assertThat(validator.validate(PROJECT, withPolicy).schemaVersion()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
 	}
 
@@ -724,5 +724,47 @@ class DashboardDefinitionValidatorTests {
 		JsonNode definition = mapper.readTree(document(null, panel("a", grid(0, 0, 12, 4), PURCHASES)));
 
 		assertThat(validator.collectProblems(PROJECT, definition)).isEmpty();
+	}
+
+	private static final String HEATMAP_QUERY = "{\"source\":\"metrics\",\"metric\":\"http_latency_ms\",\"value_buckets\":40,"
+		+ "\"interval\":\"5m\"}";
+
+	private static String heatmapPanel(String query, String display) {
+		return "{\"id\":\"p0\",\"title\":\"Latency\",\"type\":\"heatmap\",\"grid\":" + grid(0, 0, 12, 8) + ",\"query\":" + query
+			+ (display == null ? "" : ",\"display\":" + display) + "}";
+	}
+
+	@Test
+	void acceptsAHeatmapWithItsOptions() throws Exception {
+		validator.validate(PROJECT, mapper.readTree(document(null, heatmapPanel(HEATMAP_QUERY, null))));
+		validator.validate(PROJECT, mapper.readTree(document(null, heatmapPanel(HEATMAP_QUERY,
+			"{\"format\":\"milliseconds\",\"decimals\":1,\"color_scale\":\"orange\"}"))));
+	}
+
+	@Test
+	void aHeatmapNeedsTheMetricsSourceAndValueBuckets() throws Exception {
+		assertInvalid(document(null, heatmapPanel(HEATMAP_QUERY.replace("\"source\":\"metrics\",", ""), null)),
+			"panels[0].query", "metric");
+		assertInvalid(document(null, heatmapPanel(HEATMAP_QUERY.replace("\"value_buckets\":40,", ""), null)),
+			"panels[0].query.value_buckets", "needs value_buckets");
+		assertInvalid(document(null, heatmapPanel(HEATMAP_QUERY.replace("40", "1"), null)),
+			"panels[0].query.value_buckets");
+		assertInvalid(document(null, heatmapPanel(HEATMAP_QUERY.replace("40", "101"), null)),
+			"panels[0].query", "value_buckets");
+		assertInvalid(document(null, heatmapPanel(HEATMAP_QUERY.replace("{", "{\"aggregation\":\"p95\","), null)),
+			"panels[0].query", "value_buckets");
+		assertInvalid(document(null, heatmapPanel(HEATMAP_QUERY.replace("{", "{\"group_by\":[\"route\"],"), null)),
+			"panels[0].query", "value_buckets");
+	}
+
+	@Test
+	void valueBucketsAndColorScaleBelongToHeatmapsOnly() throws Exception {
+		assertInvalid(document(null, piePanel(PIE_QUERY.replace("{\"event_name", "{\"value_buckets\":40,\"event_name"), null)),
+			"panels[0].query");
+		assertInvalid(document(null, piePanel(PIE_QUERY, "{\"color_scale\":\"red\"}")),
+			"panels[0].display.color_scale", "only heatmap panels");
+		assertInvalid(document(null, heatmapPanel(HEATMAP_QUERY, "{\"color_scale\":\"pink\"}")),
+			"panels[0].display.color_scale");
+		assertInvalid(document(null, heatmapPanel(HEATMAP_QUERY, "{\"legend\":\"top\"}")), "panels[0].display.legend");
 	}
 }

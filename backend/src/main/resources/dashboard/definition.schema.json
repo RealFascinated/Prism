@@ -6,7 +6,7 @@
 	"additionalProperties": false,
 	"required": ["schema_version", "time", "panels"],
 	"properties": {
-		"schema_version": { "const": 16, "description": "Version of this document format." },
+		"schema_version": { "const": 17, "description": "Version of this document format." },
 		"time": {
 			"type": "object",
 			"description": "Default time range. Each end is relative to now (`now`, `now-24h`; units m, h, d, w) or an RFC 3339 date and time.",
@@ -47,7 +47,7 @@
 				"properties": {
 					"id": { "$ref": "#/$defs/identifier" },
 					"title": { "type": "string", "minLength": 1, "maxLength": 100 },
-					"type": { "enum": ["timeseries", "bar", "stat", "table", "pie", "row"], "description": "`row` is a collapsible section header: the panels below it, up to the next row, belong to it. `pie` needs exactly one `group_by` and exactly one entry in `metrics`: each group is a slice sized by the metric over the whole range." },
+					"type": { "enum": ["timeseries", "bar", "stat", "table", "pie", "heatmap", "row"], "description": "`row` is a collapsible section header: the panels below it, up to the next row, belong to it. `pie` needs exactly one `group_by` and exactly one entry in `metrics`: each group is a slice sized by the metric over the whole range. `heatmap` needs source `metrics`, a histogram `metric` and `value_buckets`: time runs across, the value range of the histogram runs up, and a cell is darker the more observations fell in it." },
 					"description": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "\\S", "description": "Data panels only: help text shown next to the title. Plain text." },
 					"collapsed": { "type": "boolean", "default": false, "description": "Rows only: whether the panels under the row start hidden." },
 					"grid": {
@@ -131,6 +131,7 @@
 						"max": { "type": "number" }
 					}
 				},
+				"color_scale": { "enum": ["blue", "green", "orange", "red", "purple", "gray"], "default": "blue", "description": "Heatmap panels: the colour of the cell with the most observations; emptier cells fade towards the background. Defaults to blue." },
 				"donut": { "type": "boolean", "default": true, "description": "Pie panels: draw a ring with an empty centre. Defaults to true." },
 				"legend": { "enum": ["top", "bottom", "right", "hidden"], "description": "Time-series, bar and pie panels: where the legend sits, or `hidden`. Defaults to `top` for time-series and bar panels and `bottom` for pie panels." },
 				"smooth": { "type": "boolean", "description": "Time-series panels: draw the lines as smooth curves instead of straight segments. Defaults to false." },
@@ -198,6 +199,7 @@
 				"interval": { "type": "string", "description": "Bucket width. With `metrics`, only time-series panels may set it." },
 				"min_interval": { "type": "string", "description": "Narrowest bucket width: `auto` is raised to it and a narrower `interval` is rejected. Not allowed with `metrics` unless `interval` is set." },
 				"per": { "enum": ["1s", "1m", "1h", "1d"], "description": "Required with the `rate` aggregation: the time unit the rate is counted per." },
+				"value_buckets": { "type": "integer", "minimum": 2, "description": "Heatmap panels: how many columns the value range of the histogram metric is split into. Replaces `aggregation`; not allowed with `group_by`, `metrics`, `per`, `order_by` or `limit`." },
 				"metrics": {
 					"type": "array",
 					"minItems": 1,

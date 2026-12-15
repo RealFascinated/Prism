@@ -18,7 +18,7 @@ class QueryWindowsTests {
 
 	private static QueryRequest request(String interval, String minInterval, String from, String to) {
 		return new QueryRequest("purchase", null, "count", null, null, null, interval, from, to, null, null, null, null,
-			null, null, minInterval, null);
+			null, null, null, minInterval, null);
 	}
 
 	private static long buckets(QueryWindow window) {
@@ -51,7 +51,7 @@ class QueryWindowsTests {
 	void autoWidensWhenAlignmentPushesTheRangeOverTheCap() {
 		QueryProperties tight = limits(Map.of("prism.query.max-buckets", 10, "prism.query.auto-target-points", 10));
 		QueryWindow window = new QueryWindows(tight).resolve(request("auto", null, "2026-03-01T00:00:30Z",
-			"2026-03-01T00:09:30Z"), false);
+			"2026-03-01T00:10:30Z"), false);
 		assertThat(buckets(window)).isLessThanOrEqualTo(10);
 		assertThat(window.interval().seconds()).isGreaterThan(60);
 	}

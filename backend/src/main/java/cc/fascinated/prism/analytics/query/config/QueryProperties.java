@@ -13,6 +13,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param autoTargetPoints         points an {@code auto} interval aims for, like Grafana's {@code maxDataPoints}: the range divided by
  *                                 this, rounded to the nearest interval in {@code QueryInterval}, and bounded by
  *                                 {@code maxBuckets}
+ * @param maxValueBuckets          most value columns a distribution (heatmap) query may ask for
  * @param maxGroups                most series a grouped query returns (the most frequent groups win)
  * @param maxGroupBy               most group-by fields in one query
  * @param maxFilters               most filters in one query
@@ -33,6 +34,7 @@ public record QueryProperties(
 	@DefaultValue("400d") Duration maxTimeRange,
 	@DefaultValue("2000") int maxBuckets,
 	@DefaultValue("720") int autoTargetPoints,
+	@DefaultValue("100") int maxValueBuckets,
 	@DefaultValue("50") int maxGroups,
 	@DefaultValue("3") int maxGroupBy,
 	@DefaultValue("10") int maxFilters,

@@ -30,6 +30,7 @@ import java.util.List;
  * @param source      {@code events} (default), {@code usage} or {@code metrics}; a usage query reads the project's daily ingest counters
  * @param per         time unit of a {@code rate} aggregation: {@code 1s}, {@code 1m}, {@code 1h} or {@code 1d}
  * @param minInterval narrowest bucket width; {@code auto} is raised to it and a narrower {@code interval} is rejected
+ * @param valueBuckets how many columns the value range of a histogram metric is split into; makes the query a distribution over time
  */
 public record QueryRequest(
 	@JsonProperty("event_name") @Schema(description = "Exactly one of this and an `event_name` filter. Not allowed with source `metrics`.") String eventName,
@@ -50,5 +51,6 @@ public record QueryRequest(
 	@JsonProperty("cohort") @Schema(description = "Only count events of actors that have a matching event in the range.") QueryCohort cohort,
 	@JsonProperty("source") @Schema(implementation = QuerySource.class, description = "Defaults to `events`. `metrics` reads a counter, gauge or histogram named by `metric`: `aggregation` is `sum`, `rate`, `avg`, `min`, `max`, `latest`, `p50`, `p90`, `p95` or `p99` (which ones depend on the metric kind), `filters` and `group_by` name label keys, and `inner`, `cohort`, `property` and `event_name` are not allowed. `usage` reads the daily ingest counters: `aggregation` is `sum`, `property` or each metric's `property` is `events`, `raw_bytes`, `batches` or `rejected_events`, the interval is `1d` or `auto`, and `event_name`, `filters`, `group_by`, `inner`, `cohort`, `order_by` and `limit` are not allowed.") String source,
 	@JsonProperty("per") @Schema(implementation = RatePer.class, description = "Required with `rate`, not allowed otherwise. With `metrics` each metric has its own.") String per,
-	@JsonProperty("min_interval") @Schema(implementation = QueryInterval.class, description = "Narrowest bucket width. Not `auto`. Not allowed with a `metrics` table.") String minInterval) {
+	@JsonProperty("min_interval") @Schema(implementation = QueryInterval.class, description = "Narrowest bucket width. Not `auto`. Not allowed with a `metrics` table.") String minInterval,
+	@JsonProperty("value_buckets") @Schema(description = "Source `metrics` with a histogram metric only: splits the observed value range into this many columns and returns how many observations fell in each column for each time bucket, instead of a reduced number. Replaces `aggregation`; not allowed with `group_by`, `metrics`, `per`, `order_by` or `limit`.") Integer valueBuckets) {
 }

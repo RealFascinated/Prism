@@ -8,6 +8,11 @@ public final class QueryColumns {
 
 	public static final String BUCKET = "bucket";
 	public static final String METRIC = "metric";
+	public static final String VALUE_BUCKET = "value_bucket";
+	public static final String FIRST_INDEX = "first_index";
+	public static final String INDEX_WIDTH = "index_width";
+	public static final String RANGE_START = "range_start";
+	public static final String RANGE_WIDTH = "range_width";
 	public static final String TOTAL_GROUPS = "total_groups";
 	public static final String TOTAL_ROWS = "total_rows";
 	public static final String SUGGESTION = "suggestion";

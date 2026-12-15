@@ -17,7 +17,7 @@ class DashboardMigratorTests {
 		new QuerySourceMigration(), new SubMinuteIntervalMigration(), new PiePanelMigration(), new PieMetricMigration(),
 		new CanonicalDefaultsMigration(), new StatWholeRangeMigration(),
 		new SeriesNameMigration(), new ValueFormatMigration(), new RateAggregationMigration(), new MetricsSourceMigration(),
-		new LegendPositionMigration(), new SmoothLinesMigration(), new TimeSeriesMetricsMigration()));
+		new LegendPositionMigration(), new SmoothLinesMigration(), new TimeSeriesMetricsMigration(), new HeatmapPanelMigration()));
 
 	private ObjectNode versionOne(String columns) {
 		return (ObjectNode) mapper.readTree("{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
@@ -266,7 +266,7 @@ class DashboardMigratorTests {
 	@Test
 	void rejectsUnknownVersions() {
 		assertThatThrownBy(() -> migrator.migrate(versionOne("{}"), 0)).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> migrator.migrate(versionOne("{}"), 17)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> migrator.migrate(versionOne("{}"), 18)).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@Test
@@ -398,6 +398,17 @@ class DashboardMigratorTests {
 			+ "\"panels\":[{\"id\":\"t\",\"type\":\"timeseries\",\"query\":{\"aggregation\":\"count\"}}]}");
 
 		migrator.migrate(document, 15);
+
+		assertThat(document.path("panels").get(0).path("query").toString()).isEqualTo("{\"aggregation\":\"count\"}");
+		assertThat(document.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
+	}
+
+	@Test
+	void heatmapStepKeepsOlderDocumentsUnchanged() {
+		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":16,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
+			+ "\"panels\":[{\"id\":\"t\",\"type\":\"timeseries\",\"query\":{\"aggregation\":\"count\"}}]}");
+
+		migrator.migrate(document, 16);
 
 		assertThat(document.path("panels").get(0).path("query").toString()).isEqualTo("{\"aggregation\":\"count\"}");
 		assertThat(document.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);

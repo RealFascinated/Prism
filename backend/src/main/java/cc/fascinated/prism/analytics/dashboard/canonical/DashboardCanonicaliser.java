@@ -63,6 +63,7 @@ public final class DashboardCanonicaliser {
 					display.put("max_slices", 8);
 				}
 			}
+			case DashboardPanels.HEATMAP -> putIfAbsent(display, "color_scale", "blue");
 			default -> {
 			}
 		}

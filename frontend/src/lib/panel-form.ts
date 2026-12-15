@@ -10,6 +10,8 @@ import {
 import {
 	allEventsFilter,
 	type ColumnDisplay,
+	colorScales,
+	defaultColorScale,
 	isAllEventsFilter,
 	type DataPanel,
 	defaultStatReduction,
@@ -48,6 +50,19 @@ const maxInValues = 100
 export const maxMetrics = 8
 export const maxRowLimit = 50
 export const maxValueLabels = 100
+export const colorScaleLabels: Record<(typeof colorScales)[number], string> = {
+	blue: "Blue",
+	green: "Green",
+	orange: "Orange",
+	red: "Red",
+	purple: "Purple",
+	gray: "Gray",
+}
+
+export const minValueBuckets = 2
+/** Matches the backend's default `max-value-buckets`. */
+export const maxValueBuckets = 100
+export const defaultValueBuckets = 40
 
 /** Where a panel's numbers come from. */
 export const panelSources = ["events", "metrics"] as const
@@ -341,6 +356,8 @@ export const panelFormSchema = z
 		showValues: z.enum(sliceLabelChoices),
 		maxSlices: z.string().trim(),
 		seriesName: z.string().trim().max(100, "Use at most 100 characters."),
+		valueBuckets: z.string().trim(),
+		colorScale: z.enum(colorScales),
 		valueLabels: z
 			.array(
 				z.object({
@@ -370,6 +387,9 @@ export const panelFormSchema = z
 		}
 		if (values.type === "pie") {
 			validatePie(values, context)
+		}
+		if (values.type === "heatmap") {
+			validateHeatmap(values, context)
 		}
 		if (
 			(values.type === "timeseries" || values.type === "bar") &&
@@ -422,7 +442,9 @@ export const panelFormSchema = z
 			}
 		}
 		if (
-			(values.type === "timeseries" || values.type === "bar") &&
+			(values.type === "timeseries" ||
+				values.type === "bar" ||
+				values.type === "heatmap") &&
 			values.interval !== "auto" &&
 			values.minInterval !== "none" &&
 			intervals.indexOf(values.interval) < intervals.indexOf(values.minInterval)
@@ -512,6 +534,9 @@ function validateMetricSource(
 				"Use letters, digits, underscores and dots, not starting with a digit.",
 		})
 	}
+	if (values.type === "heatmap") {
+		return
+	}
 	if (usesColumns(values)) {
 		values.metrics.forEach((column, index) => {
 			if (!supported.includes(column.aggregation)) {
@@ -537,6 +562,28 @@ function validateDecimals(values: PanelFormValues, context: z.RefinementCtx) {
 			code: "custom",
 			path: ["decimals"],
 			message: decimalsMessage,
+		})
+	}
+}
+
+function validateHeatmap(values: PanelFormValues, context: z.RefinementCtx) {
+	if (values.source !== "metrics") {
+		context.addIssue({
+			code: "custom",
+			path: ["source"],
+			message: "A heatmap shows a metric.",
+		})
+	}
+	const columns = Number(values.valueBuckets)
+	if (
+		!Number.isInteger(columns) ||
+		columns < minValueBuckets ||
+		columns > maxValueBuckets
+	) {
+		context.addIssue({
+			code: "custom",
+			path: ["valueBuckets"],
+			message: `Use a whole number from ${minValueBuckets} to ${maxValueBuckets}.`,
 		})
 	}
 }
@@ -961,6 +1008,8 @@ export function panelToForm(panel: DataPanel): PanelFormValues {
 		maxSlices:
 			display?.max_slices === undefined ? "" : String(display.max_slices),
 		seriesName: display?.series_name ?? "",
+		valueBuckets: String(query.value_buckets ?? defaultValueBuckets),
+		colorScale: display?.color_scale ?? defaultColorScale,
 		valueLabels: Object.entries(display?.value_labels ?? {}).map(
 			([raw, label]) => ({ raw, label })
 		),
@@ -1001,6 +1050,7 @@ const editorOwnedQueryFields = [
 	"min_interval",
 	"per",
 	"metrics",
+	"value_buckets",
 	"order_by",
 	"limit",
 	"cohort",
@@ -1071,6 +1121,7 @@ function displayOf(
 			values.seriesName !== ""
 				? values.seriesName
 				: undefined,
+		color_scale: values.type === "heatmap" ? values.colorScale : undefined,
 		value_labels:
 			values.type === "stat"
 				? undefined
@@ -1091,6 +1142,7 @@ export function formToPanelChanges(
 ): Pick<DataPanel, "title" | "type" | "query" | "display" | "description"> {
 	const isTable = values.type === "table"
 	const isPie = values.type === "pie"
+	const isHeatmap = values.type === "heatmap"
 	const isMetrics = values.source === "metrics"
 	const isUsage = !isMetrics && existing?.source === "usage"
 	const isMulti = isMultiSeries(values) && !isUsage
@@ -1118,7 +1170,13 @@ export function formToPanelChanges(
 		query.source = "events"
 	}
 	const readsProperty = !isMetrics
-	if (isTable || isMulti) {
+	if (isHeatmap) {
+		query.value_buckets = Number(values.valueBuckets)
+		query.interval = values.interval
+		if (values.minInterval !== "none") {
+			query.min_interval = values.minInterval
+		}
+	} else if (isTable || isMulti) {
 		query.metrics = values.metrics.map((metric) => ({
 			key: metric.key,
 			aggregation: metric.aggregation,
@@ -1172,7 +1230,7 @@ export function formToPanelChanges(
 	) {
 		query.property = values.property
 	}
-	if (values.groupBy.length > 0) {
+	if (!isHeatmap && values.groupBy.length > 0) {
 		query.group_by = values.groupBy
 	}
 	const allFilters =

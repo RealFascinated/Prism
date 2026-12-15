@@ -1205,7 +1205,7 @@ export interface components {
 				| "first_seen"
 				| "last_seen"
 				| "share_of_cohort"
-			/** @description Property to aggregate instead of the event value. For sum, avg, min, max, latest, unique and percentiles. Not allowed with `inner`. */
+			/** @description Property to aggregate instead of the event value. For sum, avg, min, max, latest, earliest, unique and percentiles. Not allowed with `inner`. */
 			property?: string
 			/** @description Properties, `actor_id` or `event_name`, to split the result by. */
 			group_by?: string[]
@@ -1244,7 +1244,7 @@ export interface components {
 			 * @description Rounded up to the interval. Used as is with `metrics`.
 			 */
 			to: string
-			/** @description Aggregates per inner group first; `aggregation` then combines those results. Allowed aggregations with inner: count, sum, avg, min, max, p50, p95, p99. */
+			/** @description Aggregates per inner group first; `aggregation` then combines those results. Allowed aggregations with inner: count, sum, avg, min, max, p50, p90, p95, p99. */
 			inner?: components["schemas"]["QueryInner"]
 			/** @description 1 to 8 named metrics. Without `interval`: a table with one row per `group_by` group over the whole range. With `interval`: a time series with one series per metric key and group, ranked by the first metric. Replaces `aggregation` and `property`; not allowed with `inner`. */
 			metrics?: components["schemas"]["QueryMetric"][]
@@ -1291,6 +1291,11 @@ export interface components {
 				| "6h"
 				| "12h"
 				| "1d"
+			/**
+			 * Format: int32
+			 * @description Source `metrics` with a histogram metric only: splits the observed value range into this many columns and returns how many observations fell in each column for each time bucket, instead of a reduced number. Replaces `aggregation`; not allowed with `group_by`, `metrics`, `per`, `order_by` or `limit`.
+			 */
+			value_buckets?: number
 		}
 		QueryColumn: {
 			key: string
@@ -1346,6 +1351,10 @@ export interface components {
 			total_rows?: number
 			/** @description Table: whether `limit` cut rows off. Grouped time series: whether groups were left out. */
 			truncated?: boolean
+			/** @description Distribution only: the edges of the value columns, ascending. Column `i` covers values above `value_bounds[i]` up to `value_bounds[i+1]`. Empty when there were no observations. */
+			value_bounds?: number[]
+			/** @description Distribution only: the non-empty cells as `[time index, value column, observations]`, where the time index points into `timestamps`. */
+			cells?: number[][]
 		}
 		QuerySeries: {
 			/** @description Key of the metric this series plots. Only with `metrics`. */

@@ -1,4 +1,5 @@
 import {
+	defaultColorScale,
 	defaultMaxSlices,
 	defaultStatReduction,
 	type PanelDisplay,
@@ -134,6 +135,9 @@ export function pruneDisplay(display: PanelDisplay): PanelDisplay | undefined {
 	}
 	if (display.series_name) {
 		pruned.series_name = display.series_name
+	}
+	if (display.color_scale && display.color_scale !== defaultColorScale) {
+		pruned.color_scale = display.color_scale
 	}
 	if (display.donut === false) {
 		pruned.donut = false

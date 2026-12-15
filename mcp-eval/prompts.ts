@@ -12,4 +12,5 @@ export const PROMPTS: string[] = [
 	"Build a dashboard with an overview: one stat per most common event, plus one time series of all events with a 5 minute refresh.",
 	"If the project has metrics, build a dashboard with a request rate per second grouped by a label, a p95 latency from a histogram, and the latest value of a gauge. Use only metrics list_metrics returns.",
 	"Build a dashboard with one chart that shows the p50, p95 and p99 of a duration or latency number from one event or metric in the same time series.",
+	"If the project has a histogram metric, build a dashboard with a heatmap showing how its values are distributed over time. Use only metrics list_metrics returns.",
 ];

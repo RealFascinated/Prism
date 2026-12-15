@@ -12,6 +12,7 @@ import { FilterFields } from "@/components/filter-fields"
 import { OptionSelect } from "@/components/option-select"
 import { LegendField } from "@/components/legend-field"
 import { SmoothField } from "@/components/smooth-field"
+import { ColorScaleField, HeatmapFields } from "@/components/heatmap-fields"
 import { PieFields } from "@/components/pie-fields"
 import { PanelTypePicker } from "@/components/panel-type-picker"
 import {
@@ -192,6 +193,7 @@ function PanelEditorForm({
 	const isMulti = values.type === "timeseries" && !!values.multiSeries
 	const showsColumns = isTable || isMulti
 	const isPie = values.type === "pie"
+	const isHeatmap = values.type === "heatmap"
 	const maxGroups = isPie ? 1 : maxGroupBy
 	const filterCount =
 		(values.filters?.length ?? 0) + (values.cohortFilters?.length ?? 0)
@@ -244,23 +246,35 @@ function PanelEditorForm({
 							render={({ field }) => (
 								<PanelTypePicker
 									value={field.value}
-									onValueChange={field.onChange}
+									onValueChange={(next) => {
+										if (next === "heatmap" && !isMetrics) {
+											form.reset({
+												...form.getValues(),
+												...switchSource(form.getValues(), "metrics"),
+												type: next,
+											})
+										} else {
+											field.onChange(next)
+										}
+									}}
 								/>
 							)}
 						/>
 					</Field>
-					<Field>
-						<FieldLabel>Source</FieldLabel>
-						<SourcePicker
-							value={isMetrics ? "metrics" : "events"}
-							onValueChange={(next) =>
-								form.reset({
-									...form.getValues(),
-									...switchSource(form.getValues(), next),
-								})
-							}
-						/>
-					</Field>
+					{!isHeatmap && (
+						<Field>
+							<FieldLabel>Source</FieldLabel>
+							<SourcePicker
+								value={isMetrics ? "metrics" : "events"}
+								onValueChange={(next) =>
+									form.reset({
+										...form.getValues(),
+										...switchSource(form.getValues(), next),
+									})
+								}
+							/>
+						</Field>
+					)}
 					{isMetrics && (
 						<Field data-invalid={!!errors.metric}>
 							<FieldLabel htmlFor="panel-metric">Metric</FieldLabel>
@@ -278,10 +292,18 @@ function PanelEditorForm({
 									/>
 								)}
 							/>
-							{metricKind && (
+							{isHeatmap ? (
 								<FieldDescription>
-									A {metricKind}. Only aggregations that fit it are offered.
+									{metricKind && metricKind !== "histogram"
+										? `A ${metricKind}. A heatmap needs a histogram.`
+										: "Choose a histogram."}
 								</FieldDescription>
+							) : (
+								metricKind && (
+									<FieldDescription>
+										A {metricKind}. Only aggregations that fit it are offered.
+									</FieldDescription>
+								)
 							)}
 							<FieldError errors={[errors.metric]} />
 						</Field>
@@ -338,7 +360,9 @@ function PanelEditorForm({
 							/>
 						</Field>
 					)}
-					{showsColumns ? (
+					{isHeatmap ? (
+						<HeatmapFields control={form.control} errors={errors} />
+					) : showsColumns ? (
 						<TableFields
 							control={form.control}
 							setValue={form.setValue}
@@ -434,79 +458,81 @@ function PanelEditorForm({
 							)}
 						</>
 					)}
-					<Field data-invalid={!!errors.groupBy}>
-						<FieldLabel>Group by</FieldLabel>
-						<Controller
-							control={form.control}
-							name="groupBy"
-							render={({ field }) => (
-								<div className="flex flex-col gap-2">
-									{field.value.map((property, index) => (
-										<div key={index} className="flex items-center gap-2">
-											<PropertyInput
-												projectId={projectId}
-												eventName={eventName}
-												metric={labelMetric}
-												withBuiltIns
-												aria-label={`Group by ${index + 1}`}
-												value={property}
-												onValueChange={(next) =>
-													field.onChange(
-														field.value.map((current, position) =>
-															position === index ? next : current
+					{!isHeatmap && (
+						<Field data-invalid={!!errors.groupBy}>
+							<FieldLabel>Group by</FieldLabel>
+							<Controller
+								control={form.control}
+								name="groupBy"
+								render={({ field }) => (
+									<div className="flex flex-col gap-2">
+										{field.value.map((property, index) => (
+											<div key={index} className="flex items-center gap-2">
+												<PropertyInput
+													projectId={projectId}
+													eventName={eventName}
+													metric={labelMetric}
+													withBuiltIns
+													aria-label={`Group by ${index + 1}`}
+													value={property}
+													onValueChange={(next) =>
+														field.onChange(
+															field.value.map((current, position) =>
+																position === index ? next : current
+															)
 														)
-													)
-												}
-												invalid={!!errors.groupBy?.[index]}
-												placeholder={
-													isMetrics ? "Choose a label" : "Choose a property"
-												}
-											/>
-											<Button
-												type="button"
-												variant="ghost"
-												size="icon-sm"
-												aria-label="Remove group by"
-												onClick={() =>
-													field.onChange(
-														field.value.filter(
-															(_, position) => position !== index
+													}
+													invalid={!!errors.groupBy?.[index]}
+													placeholder={
+														isMetrics ? "Choose a label" : "Choose a property"
+													}
+												/>
+												<Button
+													type="button"
+													variant="ghost"
+													size="icon-sm"
+													aria-label="Remove group by"
+													onClick={() =>
+														field.onChange(
+															field.value.filter(
+																(_, position) => position !== index
+															)
 														)
-													)
-												}
-											>
-												<XIcon />
-											</Button>
-										</div>
-									))}
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										className="self-start"
-										disabled={field.value.length >= maxGroups}
-										onClick={() => field.onChange([...field.value, ""])}
-									>
-										<PlusIcon />
-										Add group by
-									</Button>
-								</div>
-							)}
-						/>
-						<FieldDescription>
-							{isPie
-								? `Each value of this ${isMetrics ? "label" : "property"} is a slice, sized over the whole time range.`
-								: `Up to ${maxGroupBy} ${isMetrics ? "labels" : "properties"}.`}
-						</FieldDescription>
-						<FieldError
-							errors={[
-								errors.groupBy?.root ??
-									(Array.isArray(errors.groupBy)
-										? errors.groupBy.find(Boolean)
-										: errors.groupBy),
-							]}
-						/>
-					</Field>
+													}
+												>
+													<XIcon />
+												</Button>
+											</div>
+										))}
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											className="self-start"
+											disabled={field.value.length >= maxGroups}
+											onClick={() => field.onChange([...field.value, ""])}
+										>
+											<PlusIcon />
+											Add group by
+										</Button>
+									</div>
+								)}
+							/>
+							<FieldDescription>
+								{isPie
+									? `Each value of this ${isMetrics ? "label" : "property"} is a slice, sized over the whole time range.`
+									: `Up to ${maxGroupBy} ${isMetrics ? "labels" : "properties"}.`}
+							</FieldDescription>
+							<FieldError
+								errors={[
+									errors.groupBy?.root ??
+										(Array.isArray(errors.groupBy)
+											? errors.groupBy.find(Boolean)
+											: errors.groupBy),
+								]}
+							/>
+						</Field>
+					)}
 					{isPie && (
 						<Field data-invalid={!!errors.limit}>
 							<FieldLabel htmlFor="panel-limit">Limit</FieldLabel>
@@ -691,7 +717,8 @@ function PanelEditorForm({
 						<LegendField control={form.control} />
 					)}
 					{isPie && <PieFields control={form.control} errors={errors} />}
-					{values.type !== "stat" && (
+					{isHeatmap && <ColorScaleField control={form.control} />}
+					{values.type !== "stat" && !isHeatmap && (
 						<DisplayFields
 							control={form.control}
 							errors={errors}

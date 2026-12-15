@@ -59,6 +59,8 @@ const baseValues = (): PanelFormValues => ({
 	showValues: "none",
 	maxSlices: "",
 	seriesName: "",
+	valueBuckets: "40",
+	colorScale: "blue",
 	valueLabels: [],
 })
 
@@ -859,6 +861,55 @@ describe("pie panels", () => {
 		expect(issues("2.5")).toEqual(["maxSlices"])
 		expect(issues("20")).toBeUndefined()
 		expect(issues("")).toBeUndefined()
+	})
+})
+
+describe("heatmap panels", () => {
+	const heatmapPanel = (): DataPanel => ({
+		id: "latency",
+		title: "Latency",
+		type: "heatmap",
+		grid: { x: 0, y: 0, w: 12, h: 8 },
+		query: {
+			source: "metrics",
+			metric: "http_latency_ms",
+			value_buckets: 30,
+			interval: "auto",
+		},
+		display: { color_scale: "green", format: "milliseconds" },
+	})
+
+	test("round trips through the form", () => {
+		const panel = heatmapPanel()
+		const values = panelToForm(panel)
+		expect(values).toMatchObject({ valueBuckets: "30", colorScale: "green" })
+		expect(panelFormSchema.safeParse(values).success).toBe(true)
+		const changes = formToPanelChanges(values, panel.query)
+		expect(changes.query).toEqual(panel.query)
+		expect(changes.display).toEqual(panel.display)
+	})
+
+	test("the default colour is left out of the display", () => {
+		const values = {
+			...panelToForm(heatmapPanel()),
+			colorScale: "blue" as const,
+		}
+		expect(formToPanelChanges(values).display).toEqual({
+			format: "milliseconds",
+		})
+	})
+
+	test("needs a metric and a whole number of ranges within the limits", () => {
+		const issues = (changes: object) =>
+			panelFormSchema
+				.safeParse({ ...panelToForm(heatmapPanel()), ...changes })
+				.error?.issues.map((issue) => issue.path[0])
+		expect(issues({ valueBuckets: "1" })).toEqual(["valueBuckets"])
+		expect(issues({ valueBuckets: "101" })).toEqual(["valueBuckets"])
+		expect(issues({ valueBuckets: "2.5" })).toEqual(["valueBuckets"])
+		expect(issues({ metric: "" })).toEqual(["metric"])
+		expect(issues({ source: "events" })).toContain("source")
+		expect(issues({ valueBuckets: "40" })).toBeUndefined()
 	})
 })
 

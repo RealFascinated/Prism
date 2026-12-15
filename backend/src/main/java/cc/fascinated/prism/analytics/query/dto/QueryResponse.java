@@ -20,6 +20,8 @@ import java.util.List;
  * @param columns     table only: the group columns, in {@code group_by} order, then the metrics, in request order
  * @param rows        table only: one array per row, with one entry per column in the same order
  * @param totalRows   table: how many rows there were before {@code limit}; grouped time series: how many groups there were
+ * @param valueBounds distribution only: the edges of the value columns, ascending; column {@code i} covers {@code (valueBounds[i], valueBounds[i+1]]}
+ * @param cells       distribution only: the non-empty cells as {@code [time index, value column, observations]}, ordered by time then column
  * @param truncated   table: whether {@code limit} cut rows off; grouped time series: whether groups were left out
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -33,5 +35,7 @@ public record QueryResponse(
 	@JsonProperty("columns") @Schema(description = "Table only: the group columns, then the metrics.") List<QueryColumn> columns,
 	@JsonProperty("rows") @Schema(description = "Table only: one array per row, one entry per column. Group entries are strings, metric entries are numbers or null.") List<List<Object>> rows,
 	@JsonProperty("total_rows") @Schema(description = "Table: rows before `limit`. Grouped time series: number of groups before the cap.") Long totalRows,
-	@JsonProperty("truncated") @Schema(description = "Table: whether `limit` cut rows off. Grouped time series: whether groups were left out.") Boolean truncated) {
+	@JsonProperty("truncated") @Schema(description = "Table: whether `limit` cut rows off. Grouped time series: whether groups were left out.") Boolean truncated,
+	@JsonProperty("value_bounds") @Schema(description = "Distribution only: the edges of the value columns, ascending. Column `i` covers values above `value_bounds[i]` up to `value_bounds[i+1]`. Empty when there were no observations.") List<Double> valueBounds,
+	@JsonProperty("cells") @Schema(description = "Distribution only: the non-empty cells as `[time index, value column, observations]`, where the time index points into `timestamps`.") List<List<Long>> cells) {
 }

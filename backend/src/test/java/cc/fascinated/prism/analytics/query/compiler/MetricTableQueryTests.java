@@ -25,7 +25,7 @@ class MetricTableQueryTests {
 
 	private CompiledQuery compile(String from, String to) {
 		QueryRequest request = new QueryRequest(null, "http.requests", null, null, null, null, null, from, to, null,
-			List.of(new QueryMetric("total", "sum", null, null)), null, null, null, "metrics", null, null);
+			List.of(new QueryMetric("total", "sum", null, null)), null, null, null, "metrics", null, null, null);
 		return QueryCompilers.compile(compiler, PROJECT, request);
 	}
 
@@ -70,7 +70,7 @@ class MetricTableQueryTests {
 	private CompiledQuery compileSeries(List<String> groupBy, QueryMetric... metrics) {
 		QueryRequest request = new QueryRequest(null, "http.latency", null, null, groupBy, null, "1h",
 			"2026-03-01T00:00:00Z", "2026-03-02T00:00:00Z", null, List.of(metrics), null, null, null, "metrics", null,
-			null);
+			null, null);
 		return QueryCompilers.compile(compiler, PROJECT, request);
 	}
 

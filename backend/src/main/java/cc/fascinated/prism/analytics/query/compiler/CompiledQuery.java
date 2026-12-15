@@ -19,10 +19,12 @@ import java.util.Map;
  * @param metricAggregations the aggregation of each metric key, in the same order, which decides how its empty buckets read
  * @param limit        most rows of a table query
  * @param source       which database the SQL runs on
+ * @param distribution whether the query is a distribution over time: rows of time bucket, value column and count
  */
 public record CompiledQuery(String sql, Map<String, Object> parameters, long fromEpoch, long toEpoch,
 	QueryInterval interval, Aggregation aggregation, List<String> groupBy, boolean fromRollup,
-	Map<String, String> serverSettings, List<String> metricKeys, List<Aggregation> metricAggregations, int limit, QuerySource source) {
+	Map<String, String> serverSettings, List<String> metricKeys, List<Aggregation> metricAggregations, int limit, QuerySource source,
+	boolean distribution) {
 
 	/** Whether the query is a table query, which answers with one row per group and no buckets. */
 	public boolean table() {

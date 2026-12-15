@@ -100,6 +100,9 @@ public class PanelPreviewer {
 		}
 		QueryResponse response = queryService.query(userId, projectId,
 			jsonMapper.treeToValue(query, QueryRequest.class));
+		if (response.cells() != null) {
+			return heatmap(response, userId, projectId, query, from, to);
+		}
 		String aggregation = firstAggregation(query);
 		Double value = !stat ? null : response.columns() != null ? firstCell(response) : statValue(response, reduce, undercountsWhileFilling(query) ? to : null);
 		boolean empty = stat ? isEmptyValue(value, aggregation)
@@ -278,6 +281,18 @@ public class PanelPreviewer {
 		ArrayNode panels = definition.putArray("panels");
 		panels.add(panel);
 		return definition;
+	}
+
+	/**
+	 * Summarises a distribution: how many cells have observations, and the value range they cover.
+	 */
+	private McpPanelPreview heatmap(QueryResponse response, UUID userId, UUID projectId,
+		ObjectNode query, Instant from, Instant to) {
+		boolean empty = response.cells().isEmpty();
+		List<Double> bounds = response.valueBounds();
+		return new McpPanelPreview(response.from(), response.to(), response.interval(), null, response.cells().size(),
+			empty ? null : bounds.getFirst(), empty ? null : bounds.getLast(), null, null, null, null, null, null, null,
+			empty ? true : null, null, empty ? hints.forEmptyResult(userId, projectId, query, from, to) : null);
 	}
 
 	private static McpPanelPreview table(QueryResponse response, Double value, boolean empty, List<String> hints) {

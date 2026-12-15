@@ -8,7 +8,14 @@ import layoutSizes from "./layout-sizes.json"
 type QueryRequest = components["schemas"]["QueryRequest"]
 export type DashboardSummary = components["schemas"]["DashboardSummaryResponse"]
 
-export const panelTypes = ["timeseries", "bar", "stat", "table", "pie"] as const
+export const panelTypes = [
+	"timeseries",
+	"bar",
+	"stat",
+	"table",
+	"pie",
+	"heatmap",
+] as const
 
 export type ColumnDisplay = {
 	label?: string
@@ -49,7 +56,20 @@ export const defaultMaxSlices = 8
 export const minMaxSlices = 2
 export const maxMaxSlices = 20
 
+export const colorScales = [
+	"blue",
+	"green",
+	"orange",
+	"red",
+	"purple",
+	"gray",
+] as const
+export type ColorScale = (typeof colorScales)[number]
+
+export const defaultColorScale: ColorScale = "blue"
+
 export type PanelDisplay = {
+	color_scale?: ColorScale
 	donut?: boolean
 	legend?: LegendPosition
 	smooth?: boolean
@@ -99,7 +119,7 @@ export type DashboardVariable = {
 }
 
 /** The only `schema_version` the API accepts; keep in step with the backend `DashboardMigrator.CURRENT_VERSION`. */
-export const DASHBOARD_SCHEMA_VERSION = 16
+export const DASHBOARD_SCHEMA_VERSION = 17
 
 /** Mirrors the dashboard JSON schema served by the API. */
 export type DashboardDefinition = {
@@ -171,6 +191,7 @@ export const panelTypeLabels: Record<PanelType, string> = {
 	stat: "Stat",
 	table: "Table",
 	pie: "Pie chart",
+	heatmap: "Heatmap",
 }
 
 export const rowSize = { w: 24, h: 1 } as const

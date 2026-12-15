@@ -110,6 +110,9 @@ public class QueryCompiler {
 		if (request.metric() != null) {
 			throw invalid("metric can only be used with source metrics; use event_name for events");
 		}
+		if (request.valueBuckets() != null) {
+			throw invalid("value_buckets can only be used with source metrics");
+		}
 		List<QueryFilter> filters = request.filters() == null ? List.of() : request.filters();
 		QueryCohort cohort = request.cohort();
 		List<QueryFilter> cohortFilters = cohort == null || cohort.filters() == null ? List.of() : cohort.filters();
@@ -199,7 +202,7 @@ public class QueryCompiler {
 			window, fromRollup);
 		Map<String, String> serverSettings = inner == null ? Map.of() : innerRowSettings();
 		return new CompiledQuery(sql, parameters, window.fromEpoch(), window.toEpoch(), window.interval(), aggregation,
-			groupBy, fromRollup, serverSettings, List.of(), List.of(), 0, QuerySource.EVENTS);
+			groupBy, fromRollup, serverSettings, List.of(), List.of(), 0, QuerySource.EVENTS, false);
 	}
 
 	/**
@@ -249,11 +252,12 @@ public class QueryCompiler {
 		}
 		return new CompiledQuery(sql, parameters, window.fromEpoch(), window.toEpoch(),
 			table ? null : QueryInterval.ONE_DAY, aggregation, List.of(), false, Map.of(), metricKeys, List.of(), 0,
-			QuerySource.USAGE);
+			QuerySource.USAGE, false);
 	}
 
 	private static void rejectForUsage(QueryRequest request) {
 		String unsupported = request.per() != null ? "per"
+			: request.valueBuckets() != null ? "value_buckets"
 			: request.minInterval() != null ? "min_interval"
 			: request.eventName() != null ? "event_name"
 			: request.filters() != null && !request.filters().isEmpty() ? "filters"
@@ -323,7 +327,7 @@ public class QueryCompiler {
 		}
 		return new CompiledQuery(sql, parameters, window.fromEpoch(), window.toEpoch(), window.interval(), null, groupBy,
 			false, Map.of(), metrics.stream().map(TableColumns.Column::key).toList(),
-			metrics.stream().map(TableColumns.Column::aggregation).toList(), 0, QuerySource.EVENTS);
+			metrics.stream().map(TableColumns.Column::aggregation).toList(), 0, QuerySource.EVENTS, false);
 	}
 
 	/**
@@ -378,7 +382,7 @@ public class QueryCompiler {
 		List<String> metricKeys = metrics.stream().map(TableColumns.Column::key).toList();
 		return new CompiledQuery(sql.toString(), parameters, window.fromEpoch(), window.toEpoch(), null, null, groupBy,
 			false, innerRowSettings(), metricKeys, metrics.stream().map(TableColumns.Column::aggregation).toList(), limit,
-			QuerySource.EVENTS);
+			QuerySource.EVENTS, false);
 	}
 
 	/**

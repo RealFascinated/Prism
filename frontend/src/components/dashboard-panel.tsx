@@ -23,10 +23,12 @@ import { TimeSeriesChart } from "@/components/time-series-chart"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PanelTable } from "@/components/panel-table"
 import { PieChart } from "@/components/pie-chart"
+import { HeatmapChart } from "@/components/heatmap-chart"
 import { ApiError, errorMessage } from "@/lib/api-error"
 import { useLocale } from "@/components/locale-provider"
 import {
 	type DataPanel as PanelDefinition,
+	defaultColorScale,
 	defaultLegend,
 	defaultStatReduction,
 } from "@/lib/dashboards"
@@ -35,6 +37,7 @@ import { changeTone, changeToneClass } from "@/lib/change-tone"
 import { thresholdClass } from "@/lib/thresholds"
 import { type PanelQueueing, panelQuery } from "@/lib/queries/analytics"
 import { toPieData } from "@/lib/pie-data"
+import { toHeatmapData } from "@/lib/heatmap-data"
 import {
 	finishedBucketCount,
 	formatChange,
@@ -403,6 +406,31 @@ const PanelBody = memo(function PanelContent({
 					]
 						.filter(Boolean)
 						.join(" · ")}
+					elapsedMs={elapsedMs}
+					updatedAt={updatedAt}
+				/>
+			</>
+		)
+	}
+	if (panel.type === "heatmap") {
+		const heatmap = toHeatmapData(response)
+		if (!heatmap) {
+			return <p className="m-auto text-sm text-muted-foreground">{emptyText}</p>
+		}
+		const columns = heatmap.bounds.length - 1
+		return (
+			<>
+				<div className="flex min-h-0 flex-1 flex-col">
+					<HeatmapChart
+						className="h-auto flex-1"
+						data={heatmap}
+						colorScale={display?.color_scale ?? defaultColorScale}
+						format={chartFormat}
+						locale={locale}
+					/>
+				</div>
+				<PanelFooter
+					summary={`${heatmap.timestamps.length} time ${heatmap.timestamps.length === 1 ? "bucket" : "buckets"} · ${columns} value ${columns === 1 ? "range" : "ranges"}`}
 					elapsedMs={elapsedMs}
 					updatedAt={updatedAt}
 				/>

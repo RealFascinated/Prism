@@ -251,6 +251,38 @@ class MetricQueryEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void heatmapSplitsTheValueRangeIntoColumnsPerTimeBucket() throws Exception {
+		JsonNode response = run("{\"source\":\"metrics\",\"metric\":\"http_latency_ms\",\"value_buckets\":20,"
+			+ "\"interval\":\"1h\",\"from\":\"" + D0 + "\",\"to\":\"" + D0.plus(3, ChronoUnit.HOURS) + "\"}");
+
+		JsonNode bounds = response.get("value_bounds");
+		assertThat(response.get("timestamps").size()).isEqualTo(3);
+		assertThat(bounds.size()).isBetween(2, 21);
+		assertThat(bounds.get(0).asDouble()).isLessThanOrEqualTo(1.0);
+		assertThat(bounds.get(bounds.size() - 1).asDouble()).isGreaterThanOrEqualTo(1000.0);
+		for (int index = 1; index < bounds.size(); index++) {
+			assertThat(bounds.get(index).asDouble()).isGreaterThan(bounds.get(index - 1).asDouble());
+		}
+		long total = 0;
+		for (JsonNode cell : response.get("cells")) {
+			assertThat(cell.get(0).asInt()).isZero();
+			assertThat(cell.get(1).asInt()).isBetween(0, bounds.size() - 2);
+			total += cell.get(2).asLong();
+		}
+		assertThat(total).isEqualTo(1000);
+		assertThat(response.has("series")).isFalse();
+	}
+
+	@Test
+	void heatmapOfANonHistogramIsRejected() throws Exception {
+		Reply reply = post("{\"source\":\"metrics\",\"metric\":\"memory_bytes\",\"value_buckets\":20,"
+			+ "\"interval\":\"1h\",\"from\":\"" + D0 + "\",\"to\":\"" + D0.plus(3, ChronoUnit.HOURS) + "\"}");
+
+		assertThat(reply.status()).isEqualTo(400);
+		assertThat(reply.body().get("code").asString()).isEqualTo("aggregation_not_supported_for_kind");
+	}
+
+	@Test
 	void kindMismatchIsRejected() throws Exception {
 		Reply reply = post(query("memory_bytes", "p95", "1h", ""));
 

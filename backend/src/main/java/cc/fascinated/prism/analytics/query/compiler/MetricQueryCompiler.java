@@ -98,6 +98,9 @@ public class MetricQueryCompiler {
 		}
 		groupBy.forEach((key) -> requireLabelKey(key, "group_by"));
 
+		if (request.valueBuckets() != null) {
+			return compileDistribution(projectId, request, metric, kind, filters, groupBy);
+		}
 		boolean series = TableColumns.isSeries(request);
 		boolean table = request.metrics() != null && !series;
 		TableColumns.TablePlan plan = null;
@@ -154,7 +157,63 @@ public class MetricQueryCompiler {
 		}
 		String sql = seriesSql(aggregation, ratePer, kind, scope, rollup, window);
 		return new CompiledQuery(sql, parameters, window.fromEpoch(), window.toEpoch(), window.interval(), aggregation,
-			groupBy, rollup.rolledUp(), serverSettings, List.of(), List.of(), 0, QuerySource.METRICS);
+			groupBy, rollup.rolledUp(), serverSettings, List.of(), List.of(), 0, QuerySource.METRICS, false);
+	}
+
+	/**
+	 * Compiles a distribution over time: how many observations of a histogram fell in each column of its value range,
+	 * for each time bucket. The stored log buckets of the range are summed per time bucket first. The value range then
+	 * runs from the lowest to the highest stored bucket, split into at most {@code value_buckets} columns of equal width
+	 * in log buckets, so the columns are even on a logarithmic axis. Observations that were not above zero are not
+	 * counted.
+	 */
+	private CompiledQuery compileDistribution(UUID projectId, QueryRequest request, String metric, MetricKind kind,
+		List<QueryFilter> filters, List<String> groupBy) {
+		if (request.aggregation() != null || request.metrics() != null || request.per() != null
+			|| request.orderBy() != null || request.limit() != null || !groupBy.isEmpty()) {
+			throw invalid("value_buckets cannot be used with aggregation, metrics, per, order_by, limit or group_by");
+		}
+		int valueBuckets = request.valueBuckets();
+		if (valueBuckets < 2 || valueBuckets > queryProperties.maxValueBuckets()) {
+			throw invalid("value_buckets must be between 2 and " + queryProperties.maxValueBuckets());
+		}
+		if (kind != null && kind != MetricKind.HISTOGRAM) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "aggregation_not_supported_for_kind",
+				"value_buckets cannot be used with the " + kind.wireName() + " metric " + metric
+					+ "; it needs a histogram");
+		}
+		QueryWindow window = windows.resolve(request, false);
+		Rollup rollup = rollupFor(window.interval().seconds());
+		Map<String, Object> parameters = new LinkedHashMap<>();
+		parameters.put("projectId", projectId.toString());
+		parameters.put("metric", metric);
+		parameters.put("from", window.fromEpoch());
+		parameters.put("to", window.toEpoch());
+		parameters.put("valueBuckets", valueBuckets);
+		Scope scope = new Scope(parameters, groupBy);
+		for (int index = 0; index < filters.size(); index++) {
+			scope.conditions.add(filterSql.compile(filters.get(index), "filter" + index, parameters,
+				(field) -> scope.label(requireLabelKey(field, "filters[].property")),
+				(field) -> "accurateCastOrNull(" + scope.label(requireLabelKey(field, "filters[].property"))
+					+ ", 'Float64')"));
+		}
+		String bucket = QueryColumns.bucketExpression("toUnixTimestamp(" + rollup.timeColumn() + ")",
+			window.interval().seconds());
+		String sums = "SELECT " + bucket + " AS " + QueryColumns.BUCKET + ", idx, sum(" + rollup.bucketCount() + ") AS "
+			+ WEIGHT_COLUMN + "\n" + scope.from(rollup.buckets(), rollup, List.of()) + "\nGROUP BY "
+			+ QueryColumns.BUCKET + ", idx";
+		String ranged = "SELECT " + QueryColumns.BUCKET + ", idx, " + WEIGHT_COLUMN + ", min(idx) OVER () AS "
+			+ QueryColumns.FIRST_INDEX + ", intDiv(max(idx) OVER () - min(idx) OVER (), {valueBuckets:UInt32}) + 1 AS "
+			+ QueryColumns.INDEX_WIDTH + "\nFROM (\n" + sums + "\n)";
+		String sql = "SELECT " + QueryColumns.BUCKET + ", intDiv(idx - " + QueryColumns.FIRST_INDEX + ", "
+			+ QueryColumns.INDEX_WIDTH + ") AS " + QueryColumns.VALUE_BUCKET + ", sum(" + WEIGHT_COLUMN + ") AS "
+			+ QueryColumns.METRIC + ", any(" + QueryColumns.FIRST_INDEX + ") AS " + QueryColumns.RANGE_START
+			+ ", any(" + QueryColumns.INDEX_WIDTH + ") AS " + QueryColumns.RANGE_WIDTH + "\nFROM (\n" + ranged
+			+ "\n)\nGROUP BY " + QueryColumns.BUCKET + ", " + QueryColumns.VALUE_BUCKET + "\nORDER BY "
+			+ QueryColumns.BUCKET + ", " + QueryColumns.VALUE_BUCKET;
+		return new CompiledQuery(sql, parameters, window.fromEpoch(), window.toEpoch(), window.interval(), null, groupBy,
+			rollup.rolledUp(), Map.of("prefer_column_name_to_alias", "1", "join_use_nulls", "1"), List.of(), List.of(), 0,
+			QuerySource.METRICS, true);
 	}
 
 	private static void rejectUnsupported(QueryRequest request) {
@@ -363,7 +422,7 @@ public class MetricQueryCompiler {
 		}
 		return new CompiledQuery(sql, scope.parameters, window.fromEpoch(), window.toEpoch(), window.interval(), null,
 			groupBy, rollup.rolledUp(), serverSettings, columns.stream().map(TableColumns.Column::key).toList(),
-			columns.stream().map(TableColumns.Column::aggregation).toList(), 0, QuerySource.METRICS);
+			columns.stream().map(TableColumns.Column::aggregation).toList(), 0, QuerySource.METRICS, false);
 	}
 
 	/**
@@ -415,7 +474,7 @@ public class MetricQueryCompiler {
 		List<String> metricKeys = columns.stream().map(TableColumns.Column::key).toList();
 		return new CompiledQuery(sql, scope.parameters, window.fromEpoch(), window.toEpoch(), null, null, groupBy,
 			rollup.rolledUp(), serverSettings, metricKeys, columns.stream().map(TableColumns.Column::aggregation).toList(),
-			limit, QuerySource.METRICS);
+			limit, QuerySource.METRICS, false);
 	}
 
 	/**

@@ -125,12 +125,39 @@ function PiePreview() {
 	)
 }
 
+function HeatmapPreview() {
+	const levels = [
+		[0.15, 0.3, 0.6, 0.3, 0.15],
+		[0.3, 0.6, 1, 0.6, 0.3],
+		[0.15, 0.3, 0.6, 0.3, 0.15],
+	]
+	return (
+		<svg viewBox="0 0 64 36" className="size-full" aria-hidden>
+			{levels.flatMap((row, rowIndex) =>
+				row.map((level, columnIndex) => (
+					<rect
+						key={`${rowIndex}-${columnIndex}`}
+						x={5 + columnIndex * 11}
+						y={5 + rowIndex * 10}
+						width="10"
+						height="9"
+						rx="1"
+						className="fill-chart-1"
+						fillOpacity={level}
+					/>
+				))
+			)}
+		</svg>
+	)
+}
+
 const previews: Record<PanelType, () => React.JSX.Element> = {
 	timeseries: TimeSeriesPreview,
 	bar: BarPreview,
 	stat: StatPreview,
 	table: TablePreview,
 	pie: PiePreview,
+	heatmap: HeatmapPreview,
 }
 
 type PanelTypePickerProps = {

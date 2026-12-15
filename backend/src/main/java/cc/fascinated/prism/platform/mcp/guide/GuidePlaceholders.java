@@ -41,6 +41,7 @@ final class GuidePlaceholders {
 		values.put("threshold_ops", schemaList(schema, "/$defs/thresholds/items/properties/op/enum"));
 		values.put("reduce_options", schemaList(schema, "/$defs/display/properties/reduce/enum"));
 		values.put("legend_options", schemaList(schema, "/$defs/display/properties/legend/enum"));
+		values.put("color_scale_options", schemaList(schema, "/$defs/display/properties/color_scale/enum"));
 		values.put("show_values_options", schemaList(schema, "/$defs/display/properties/show_values/enum"));
 		values.put("value_format_options", schemaList(schema, "/$defs/display/properties/value_format/enum"));
 		values.put("query_sources", schemaList(schema, "/$defs/query/properties/source/enum"));
@@ -58,6 +59,7 @@ final class GuidePlaceholders {
 		values.put("max_group_by", String.valueOf(queryProperties.maxGroupBy()));
 		values.put("max_filters", String.valueOf(queryProperties.maxFilters()));
 		values.put("max_in_values", String.valueOf(queryProperties.maxInValues()));
+		values.put("max_value_buckets", String.valueOf(queryProperties.maxValueBuckets()));
 		values.put("max_groups", String.valueOf(queryProperties.maxGroups()));
 		values.put("max_buckets", String.valueOf(queryProperties.maxBuckets()));
 		values.put("max_time_range_days", String.valueOf(queryProperties.maxTimeRange().toDays()));

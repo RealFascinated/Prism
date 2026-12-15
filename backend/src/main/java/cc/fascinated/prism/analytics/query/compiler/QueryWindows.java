@@ -54,6 +54,7 @@ public class QueryWindows {
 			if (minimum != null && chosen.seconds() < minimum.seconds()) {
 				chosen = minimum;
 			}
+			chosen = widenUntilItFits(from, to, chosen);
 		} else if (minimum != null && requested.seconds() < minimum.seconds()) {
 			throw invalid("interval cannot be shorter than min_interval " + minimum.wireName());
 		}

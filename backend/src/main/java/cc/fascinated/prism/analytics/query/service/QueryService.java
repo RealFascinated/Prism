@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.service;
 
+import cc.fascinated.prism.analytics.ingest.validation.MetricBuckets;
 import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
 import cc.fascinated.prism.analytics.metrics.service.MetricKindLookup;
 import cc.fascinated.prism.identity.access.service.AccessService;
@@ -92,6 +93,9 @@ public class QueryService {
 		for (long bucket = compiled.fromEpoch(); bucket < compiled.toEpoch(); bucket += step) {
 			timestamps.add(bucket);
 		}
+		if (compiled.distribution()) {
+			return distributionResponse(compiled, rows, elapsedMs, timestamps);
+		}
 		if (compiled.multiSeries()) {
 			return multiSeriesResponse(compiled, rows, elapsedMs, timestamps);
 		}
@@ -141,7 +145,7 @@ public class QueryService {
 		boolean grouped = !compiled.groupBy().isEmpty();
 		return new QueryResponse(Instant.ofEpochSecond(compiled.fromEpoch()), Instant.ofEpochSecond(compiled.toEpoch()),
 			elapsedMs, compiled.interval().wireName(), timestamps, series, null, null, grouped ? totalGroups : null,
-			grouped ? totalGroups > series.size() : null);
+			grouped ? totalGroups > series.size() : null, null, null);
 	}
 
 	/**
@@ -207,7 +211,42 @@ public class QueryService {
 		long groupCount = grouped ? totalGroups : series.size() / metricCount;
 		return new QueryResponse(Instant.ofEpochSecond(compiled.fromEpoch()), Instant.ofEpochSecond(compiled.toEpoch()),
 			elapsedMs, compiled.interval().wireName(), timestamps, series, null, null, grouped ? groupCount : null,
-			grouped ? groupCount > series.size() / metricCount : null);
+			grouped ? groupCount > series.size() / metricCount : null, null, null);
+	}
+
+	/**
+	 * Shapes the rows of a distribution query as sparse cells plus the edges of the value columns. Column {@code c}
+	 * covers the stored log buckets {@code first + c * width} up to {@code first + (c + 1) * width - 1}, so its edges are
+	 * the upper bounds of the stored bucket before it and of its last one.
+	 */
+	private static QueryResponse distributionResponse(CompiledQuery compiled, List<QueryRow> rows, long elapsedMs,
+		List<Long> timestamps) {
+		long step = compiled.interval().seconds();
+		List<List<Long>> cells = new ArrayList<>();
+		long columnCount = 0;
+		long firstIndex = 0;
+		long width = 1;
+		for (QueryRow row : rows) {
+			long bucketOffset = row.getLong(QueryColumns.BUCKET) - compiled.fromEpoch();
+			long position = bucketOffset / step;
+			if (bucketOffset < 0 || position >= timestamps.size()) {
+				throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_query",
+					"The query returned data outside its time range");
+			}
+			long column = row.getLong(QueryColumns.VALUE_BUCKET);
+			firstIndex = row.getLong(QueryColumns.RANGE_START);
+			width = row.getLong(QueryColumns.RANGE_WIDTH);
+			columnCount = Math.max(columnCount, column + 1);
+			cells.add(List.of(position, column, row.getLong(QueryColumns.METRIC)));
+		}
+		List<Double> bounds = new ArrayList<>();
+		if (columnCount > 0) {
+			for (long column = 0; column <= columnCount; column++) {
+				bounds.add(Math.pow(MetricBuckets.GAMMA, firstIndex + column * width - 1));
+			}
+		}
+		return new QueryResponse(Instant.ofEpochSecond(compiled.fromEpoch()), Instant.ofEpochSecond(compiled.toEpoch()),
+			elapsedMs, compiled.interval().wireName(), timestamps, null, null, null, null, null, bounds, cells);
 	}
 
 	private static double[][] emptyMetrics(CompiledQuery compiled, int bucketCount) {
@@ -244,7 +283,7 @@ public class QueryService {
 			}
 		}
 		return new QueryResponse(Instant.ofEpochSecond(compiled.fromEpoch()), Instant.ofEpochSecond(compiled.toEpoch()),
-			elapsedMs, null, null, null, columns, tableRows, totalRows, totalRows > tableRows.size());
+			elapsedMs, null, null, null, columns, tableRows, totalRows, totalRows > tableRows.size(), null, null);
 	}
 
 	/**

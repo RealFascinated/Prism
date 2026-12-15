@@ -84,6 +84,14 @@ class DashboardCanonicaliserTests {
 	}
 
 	@Test
+	void aHeatmapGetsTheDefaultColorScale() throws Exception {
+		ObjectNode document = filled("{\"id\":\"h\",\"type\":\"heatmap\",\"query\":{}}");
+
+		assertThat(document.path("panels").get(0).path("display").path("color_scale"))
+			.isEqualTo(schemaDefault("$defs", "display", "properties", "color_scale"));
+	}
+
+	@Test
 	void timeSeriesAndBarPanelsGetATopLegendWhileStatsAndTablesGetNone() {
 		ObjectNode document = filled("{\"id\":\"t\",\"type\":\"timeseries\",\"query\":{}},{\"id\":\"b\",\"type\":\"bar\",\"query\":{}},"
 			+ "{\"id\":\"s\",\"type\":\"stat\",\"query\":{}},{\"id\":\"h\",\"type\":\"timeseries\",\"query\":{},"

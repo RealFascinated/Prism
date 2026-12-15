@@ -13,6 +13,7 @@ public final class DashboardPanels {
 	public static final String TABLE = "table";
 	public static final String STAT = "stat";
 	public static final String PIE = "pie";
+	public static final String HEATMAP = "heatmap";
 	public static final String TIME_SERIES = "timeseries";
 	public static final String BAR = "bar";
 
