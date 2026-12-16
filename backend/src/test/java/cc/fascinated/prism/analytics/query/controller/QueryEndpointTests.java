@@ -55,9 +55,62 @@ class QueryEndpointTests extends IntegrationTestBase {
 	}
 
 	private static String event(String name, Instant timestamp, Double value, String actor, String properties) {
+		return event(name, timestamp, value, actor, properties, "actor");
+	}
+
+	private static String event(String name, Instant timestamp, Double value, String actor, String properties, String kind) {
 		return "{\"event_name\":\"" + name + "\",\"timestamp\":\"" + timestamp + "\""
-			+ (value == null ? "" : ",\"value\":" + value) + (actor == null ? "" : ",\"actor_kind\":\"actor\",\"actor_id\":\"" + actor + "\"")
+			+ (value == null ? "" : ",\"value\":" + value) + (actor == null ? "" : ",\"actor_kind\":\"" + kind + "\",\"actor_id\":\"" + actor + "\"")
 			+ ",\"properties\":{" + properties + "}}";
+	}
+
+	/** Enables the visitor kind, which the web preset defines, so a test can send events of a second kind. */
+	private void enableVisitorKind() throws Exception {
+		Reply reply = owner.client().put("/api/v1/projects/" + projectId + "/actor-kinds/visitor",
+			"{\"expectedRevision\":0,\"preset\":\"web\"}");
+		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
+	}
+
+	@Test
+	void actorIdsAreReadWithinTheirKind() throws Exception {
+		enableVisitorKind();
+		ingest(projectId, event("purchase", H0.plusSeconds(900), 5.0, "a1", "\"region\":\"eu\",\"visitor_id\":\"a1\"", "visitor"));
+
+		JsonNode visitorsById = run(query("count", "1h", ",\"group_by\":[\"actor_id\"],\"actor_kind\":\"visitor\""));
+		assertThat(values(seriesOf(visitorsById, "actor_id", "a1"))).containsExactly(1.0, 0.0, 0.0);
+		JsonNode actorsById = run(query("count", "1h", ",\"group_by\":[\"actor_id\"],\"actor_kind\":\"actor\""));
+		assertThat(values(seriesOf(actorsById, "actor_id", "a1"))).containsExactly(1.0, 1.0, 0.0);
+
+		assertThat(onlySeries(run(query("unique_actors", "1d", "")))).containsExactly(4.0);
+		assertThat(onlySeries(run(query("unique_actors", "1d", ",\"actor_kind\":\"actor\"")))).containsExactly(3.0);
+
+		String loggedIn = ",\"cohort\":{\"event_name\":\"login\"}";
+		assertThat(total(query("count", "1d", loggedIn))).isEqualTo(2.0);
+		assertThat(total(query("count", "1d", loggedIn + ",\"actor_kind\":\"actor\""))).isEqualTo(2.0);
+		assertThat(total(query("count", "1d", loggedIn + ",\"actor_kind\":\"visitor\""))).isEqualTo(0.0);
+
+		assertThat(suggested(suggestions("actor_id", "?actor_kind=visitor"))).containsExactly("a1=1");
+	}
+
+	@Test
+	void anotherProjectsIdenticalActorIdNeverMatches() throws Exception {
+		UUID otherProjectId = ProjectFixtures.createProject(owner, orgId, "web-other");
+		ingest(otherProjectId, event("purchase", H0.plusSeconds(60), 1.0, "a1", "\"region\":\"eu\""),
+			event("purchase", H0.plusSeconds(120), 1.0, "a4", "\"region\":\"eu\""));
+
+		assertThat(onlySeries(run(query("unique_actors", "1d", "")))).containsExactly(3.0);
+		assertThat(onlySeries(run(query("unique_actors", "1d", ",\"actor_kind\":\"actor\"")))).containsExactly(3.0);
+		assertThat(total(query("count", "1d", filter("actor_id", "eq", "\"a4\"") + ",\"actor_kind\":\"actor\""))).isEqualTo(0.0);
+	}
+
+	@Test
+	void actorKindIsRequiredWithActorIdAndMustBeEnabled() throws Exception {
+		String path = "/api/v1/projects/" + projectId + "/query";
+		assertProblem(owner.client().post(path, query("count", "1h", ",\"group_by\":[\"actor_id\"]")), 400, "invalid_query");
+		assertProblem(owner.client().post(path, query("count", "1h", ",\"actor_kind\":\"Visitor\"")), 400, "invalid_query");
+		assertProblem(owner.client().post(path, query("count", "1h", ",\"actor_kind\":\"player\"")), 400, "unknown_actor_kind");
+		assertProblem(suggestions("actor_id", ""), 400, "invalid_query");
+		assertProblem(suggestions("actor_id", "?actor_kind=player"), 400, "unknown_actor_kind");
 	}
 
 	private void ingest(UUID targetProject, String... events) throws Exception {
@@ -293,9 +346,9 @@ class QueryEndpointTests extends IntegrationTestBase {
 		assertThat(euPro).isNotNull();
 		assertThat(values(euPro).stream().filter(Objects::nonNull).mapToDouble(Double::doubleValue).sum()).isEqualTo(40.0);
 
-		JsonNode byActor = run(query("count", "1h", ",\"group_by\":[\"actor_id\"]"));
+		JsonNode byActor = run(query("count", "1h", ",\"group_by\":[\"actor_id\"],\"actor_kind\":\"actor\""));
 		assertThat(values(seriesOf(byActor, "actor_id", "a1"))).containsExactly(1.0, 1.0, 0.0);
-		assertThat(values(seriesOf(byActor, "actor_id", ""))).containsExactly(null, null, 1.0);
+		assertThat(byActor.get("series").size()).isEqualTo(3);
 	}
 
 	@Test
@@ -355,7 +408,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 		assertThat(total(query("count", "1d", filter("items", "gt", "3")))).isEqualTo(2.0);
 		assertThat(total(query("count", "1d", filter("items", "lt", "3")))).isEqualTo(1.0);
 		assertThat(total(query("count", "1d", filter("items", "eq", "4")))).isEqualTo(1.0);
-		assertThat(total(query("count", "1d", filter("actor_id", "eq", "\"a1\"")))).isEqualTo(2.0);
+		assertThat(total(query("count", "1d", filter("actor_id", "eq", "\"a1\"") + ",\"actor_kind\":\"actor\""))).isEqualTo(2.0);
 		assertThat(total(query("count", "1d", filter("region", "eq", "\"eu\"")
 			.replace("]", ",{\"property\":\"plan\",\"op\":\"eq\",\"value\":\"free\"}]")))).isEqualTo(0.0);
 	}
@@ -498,7 +551,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 		assertThat(suggested(suggestions("region", "?limit=1"))).containsExactly("eu=4");
 		assertThat(suggested(suggestions("plan", ""))).containsExactly("pro=2", "free=1");
 		assertThat(suggested(suggestions("items", ""))).containsExactly("2=1", "4=1", "6=1");
-		assertThat(suggested(suggestions("actor_id", "?prefix=a"))).containsExactly("a1=3", "a2=1", "a3=1");
+		assertThat(suggested(suggestions("actor_id", "?prefix=a&actor_kind=actor"))).containsExactly("a1=3", "a2=1", "a3=1");
 		assertThat(suggested(suggestions("nothing", ""))).isEmpty();
 		assertThat(suggested(suggestions("region", "?prefix=%25"))).isEmpty();
 	}
@@ -612,7 +665,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 	@Test
 	void medianOfPerActorMaximums() throws Exception {
 		seedNetwork();
-		String inner = ",\"inner\":{\"group_by\":[\"actor_id\"],\"aggregation\":\"max\",\"property\":\"playtime\"}";
+		String inner = ",\"inner\":{\"group_by\":[\"actor_id\"],\"aggregation\":\"max\",\"property\":\"playtime\"},\"actor_kind\":\"actor\"";
 		assertThat(onlySeries(runNetwork("\"event_name\":\"session\"", "p50", inner))).containsExactly(200.0, null, null);
 		assertThat(onlySeries(runNetwork("\"event_name\":\"session\"", "avg", inner))).containsExactly(200.0, null, null);
 	}

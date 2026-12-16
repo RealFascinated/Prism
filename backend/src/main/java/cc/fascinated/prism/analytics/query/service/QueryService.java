@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.service;
 
+import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.ingest.validation.MetricBuckets;
 import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
 import cc.fascinated.prism.analytics.metrics.service.MetricKindLookup;
@@ -40,6 +41,7 @@ import org.springframework.stereotype.Service;
 public class QueryService {
 
 	private final AccessService accessService;
+	private final ActorKindService actorKindService;
 	private final QueryCompiler compiler;
 	private final QueryProperties properties;
 	private final QueryRunner queryRunner;
@@ -47,9 +49,11 @@ public class QueryService {
 	private final MetricKindLookup metricKindLookup;
 	private final Clock clock;
 
-	public QueryService(AccessService accessService, QueryCompiler compiler, QueryProperties properties,
-		QueryRunner queryRunner, UsageQueryRunner usageQueryRunner, MetricKindLookup metricKindLookup, Clock clock) {
+	public QueryService(AccessService accessService, ActorKindService actorKindService, QueryCompiler compiler,
+		QueryProperties properties, QueryRunner queryRunner, UsageQueryRunner usageQueryRunner,
+		MetricKindLookup metricKindLookup, Clock clock) {
 		this.accessService = accessService;
+		this.actorKindService = actorKindService;
 		this.compiler = compiler;
 		this.properties = properties;
 		this.queryRunner = queryRunner;
@@ -78,6 +82,7 @@ public class QueryService {
 		MetricKind metricKind = source == QuerySource.METRICS && request.metric() != null
 			? metricKindLookup.find(authorisedProjectId, request.metric()) : null;
 		CompiledQuery compiled = compiler.compile(authorisedProjectId, source, request, metricKind);
+		requireEnabledActorKind(authorisedProjectId, request.actorKind());
 		long startedAt = System.nanoTime();
 		List<QueryRow> rows = compiled.source() == QuerySource.USAGE
 			? usageQueryRunner.run(compiled.sql(), compiled.parameters())
@@ -291,24 +296,42 @@ public class QueryService {
 	 *
 	 * @param userId    the caller
 	 * @param projectId the project
-	 * @param key       the property name
+	 * @param key       the property name, or {@code actor_id}
 	 * @param eventName only look at this event; {@code null} for all
 	 * @param prefix    only values starting with this text; {@code null} for any
 	 * @param limit     most values to return
+	 * @param actorKind only look at actors of this kind; required when the key is {@code actor_id}
 	 * @return the values, most frequent first
-	 * @throws ApiException 404 or 403 from the access check, 400 {@code invalid_query} for a bad key, prefix or limit,
-	 * 503 {@code query_unavailable} when ClickHouse cannot answer
+	 * @throws ApiException 404 or 403 from the access check, 400 {@code invalid_query} for a bad key, prefix, limit or
+	 * kind, 400 {@code unknown_actor_kind} when the project does not enable the kind, 503 {@code query_unavailable}
+	 * when ClickHouse cannot answer
 	 */
 	public PropertyValuesResponse propertyValues(UUID userId, UUID projectId, String key, String eventName,
-		String prefix, Integer limit) {
+		String prefix, Integer limit, String actorKind) {
 		UUID authorisedProjectId = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW)
 			.project().getId();
 		CompiledSuggestions compiled = compiler.compileValueSuggestions(authorisedProjectId, key, eventName, prefix,
-			limit == null ? properties.suggestionDefaultLimit() : limit, clock.instant().minus(properties.suggestionWindow()));
+			limit == null ? properties.suggestionDefaultLimit() : limit, clock.instant().minus(properties.suggestionWindow()),
+			actorKind);
+		requireEnabledActorKind(authorisedProjectId, actorKind);
 		List<PropertyValue> values = new ArrayList<>();
 		for (GenericRecord row : queryRunner.run(compiled.sql(), compiled.parameters(), Map.of())) {
 			values.add(new PropertyValue(row.getString(QueryColumns.SUGGESTION), row.getLong(QueryColumns.OCCURRENCES)));
 		}
 		return new PropertyValuesResponse(values);
+	}
+
+	/**
+	 * Checks that the project enables the actor kind a query names. Runs after the query compiled, so a malformed kind is
+	 * reported as such first; a kind the project does not enable is rejected rather than answered with no rows.
+	 *
+	 * @param projectId the authorised project
+	 * @param actorKind the kind from the request, or {@code null} when it names none
+	 * @throws ApiException 400 {@code unknown_actor_kind} when the project does not enable the kind
+	 */
+	private void requireEnabledActorKind(UUID projectId, String actorKind) {
+		if (actorKind != null && !actorKindService.resolve(projectId, List.of(actorKind)).containsKey(actorKind)) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "unknown_actor_kind", "actor_kind is not enabled for this project");
+		}
 	}
 }

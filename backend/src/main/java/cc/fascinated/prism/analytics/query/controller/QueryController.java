@@ -54,7 +54,8 @@ public class QueryController {
 		@PathVariable UUID projectId, @PathVariable String key,
 		@Parameter(description = "Only values starting with this text") @RequestParam(required = false) String prefix,
 		@Parameter(description = "Only look at this event") @RequestParam(name = "event_name", required = false) String eventName,
-		@Parameter(description = "Number of values to return") @RequestParam(required = false) Integer limit) {
-		return queryService.propertyValues(currentUser.id(), projectId, key, eventName, prefix, limit);
+		@Parameter(description = "Number of values to return") @RequestParam(required = false) Integer limit,
+			@Parameter(description = "Kind of the actors; required when the key is actor_id") @RequestParam(name = "actor_kind", required = false) String actorKind) {
+		return queryService.propertyValues(currentUser.id(), projectId, key, eventName, prefix, limit, actorKind);
 	}
 }

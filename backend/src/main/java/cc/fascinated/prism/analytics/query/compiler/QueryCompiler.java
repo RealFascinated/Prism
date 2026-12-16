@@ -2,6 +2,7 @@ package cc.fascinated.prism.analytics.query.compiler;
 
 import static cc.fascinated.prism.analytics.query.compiler.QueryErrors.invalid;
 
+import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
 import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.validation.PropertyKeys;
@@ -9,6 +10,7 @@ import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.QueryCohort;
 import cc.fascinated.prism.analytics.query.dto.QueryFilter;
+import cc.fascinated.prism.analytics.query.dto.QueryInner;
 import cc.fascinated.prism.analytics.query.dto.QueryMetric;
 import cc.fascinated.prism.analytics.query.dto.QueryOrder;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
@@ -45,6 +47,15 @@ public class QueryCompiler {
 	/** The event name column; it can be grouped and filtered on, which makes it a reserved name for properties. */
 	public static final String EVENT_FIELD = "event_name";
 
+	/** The envelope column holding the kind of the actor in {@link #ACTOR_FIELD}. */
+	public static final String ACTOR_KIND_FIELD = "actor_kind";
+
+	/**
+	 * An actor's identity: its id is only unique within its kind, so distinct counts, cohort membership and shares
+	 * count these pairs.
+	 */
+	private static final String ACTOR_TUPLE = ACTOR_KIND_FIELD + ", " + ACTOR_FIELD;
+	private static final String ACTOR_KIND_FILTER = ACTOR_KIND_FIELD + " = {actorKind:String}";
 	private static final String INNER_METRIC_COLUMN = "inner_metric";
 	private static final Set<Aggregation> OUTER_AGGREGATIONS = EnumSet.of(Aggregation.COUNT, Aggregation.SUM,
 		Aggregation.AVG, Aggregation.MIN, Aggregation.MAX, Aggregation.P50, Aggregation.P90, Aggregation.P95, Aggregation.P99);
@@ -135,6 +146,10 @@ public class QueryCompiler {
 				rejectShareOfCohort(metrics.get(index).aggregation(), "metrics[" + index + "].aggregation");
 			}
 		}
+		String actorKind = requireActorKind(request.actorKind());
+		if (actorKind == null && referencesActorId(request, groupBy, filters, cohortFilters, metrics)) {
+			throw invalid("actor_kind is required when actor_id is used");
+		}
 		Aggregation aggregation = null;
 		Stage inner = null;
 		RatePer ratePer = null;
@@ -182,22 +197,28 @@ public class QueryCompiler {
 		parameters.put("from", window.fromEpoch());
 		parameters.put("to", window.toEpoch());
 		List<String> conditions = new ArrayList<>();
+		if (actorKind != null) {
+			parameters.put("actorKind", actorKind);
+			conditions.add(ACTOR_KIND_FILTER);
+		}
 		for (int index = 0; index < filters.size(); index++) {
 			conditions.add(compileFilter(filters.get(index), "filter" + index, parameters));
 		}
-		String cohortWhere = cohort == null ? null : compileCohortWhere(cohort, cohortFilters, parameters);
+		String cohortWhere = cohort == null ? null : compileCohortWhere(cohort, cohortFilters, actorKind, parameters);
 		if (cohortWhere != null) {
-			conditions.add("actor_id IN (SELECT actor_id FROM events WHERE " + cohortWhere + " GROUP BY actor_id)");
+			conditions.add("(" + ACTOR_TUPLE + ") IN (SELECT " + ACTOR_TUPLE + " FROM events WHERE " + cohortWhere
+				+ " GROUP BY " + ACTOR_TUPLE + ")");
 		}
 
 		if (table) {
-			return compileTable(request, groupBy, tablePlan, scopeFilter(eventName), conditions, cohortWhere, window,
-				parameters);
+			return compileTable(request, groupBy, tablePlan, scopeFilter(eventName), conditions, cohortWhere, actorKind,
+				window, parameters);
 		}
 		if (series) {
 			return compileMultiSeries(groupBy, metrics, scopeFilter(eventName), conditions, window, parameters);
 		}
-		boolean fromRollup = answerableFromRollup(aggregation, inner, request.property(), groupBy, filters, cohort, window);
+		boolean fromRollup = answerableFromRollup(aggregation, inner, request.property(), groupBy, filters, cohort, actorKind,
+			window);
 		String sql = seriesSql(aggregation, ratePer, request.property(), groupBy, inner, scopeFilter(eventName), conditions,
 			window, fromRollup);
 		Map<String, String> serverSettings = inner == null ? Map.of() : innerRowSettings();
@@ -256,7 +277,8 @@ public class QueryCompiler {
 	}
 
 	private static void rejectForUsage(QueryRequest request) {
-		String unsupported = request.per() != null ? "per"
+		String unsupported = request.actorKind() != null ? ACTOR_KIND_FIELD
+			: request.per() != null ? "per"
 			: request.valueBuckets() != null ? "value_buckets"
 			: request.minInterval() != null ? "min_interval"
 			: request.eventName() != null ? "event_name"
@@ -335,7 +357,7 @@ public class QueryCompiler {
 	 * ClickHouse. The inner row cap applies as for two-stage queries, and the rollup is never used.
 	 */
 	private CompiledQuery compileTable(QueryRequest request, List<String> groupBy, TableColumns.TablePlan plan,
-		String scopeFilter, List<String> conditions, String cohortWhere, QueryWindow window,
+		String scopeFilter, List<String> conditions, String cohortWhere, String actorKind, QueryWindow window,
 		Map<String, Object> parameters) {
 		List<TableColumns.Column> metrics = plan.columns();
 		int limit = plan.limit();
@@ -368,9 +390,11 @@ public class QueryCompiler {
 		where.addAll(conditions);
 		StringBuilder sql = new StringBuilder();
 		if (needsCohortSize) {
+			String cohortSizeScope = PROJECT_ONLY_FILTER + " AND " + TIME_RANGE
+				+ (actorKind == null ? "" : " AND " + ACTOR_KIND_FILTER);
 			sql.append("WITH (SELECT ")
-				.append(cohortWhere == null ? "uniqExactIf(actor_id, actor_id != '') FROM events WHERE "
-					+ PROJECT_ONLY_FILTER + " AND " + TIME_RANGE : "uniqExact(actor_id) FROM events WHERE " + cohortWhere)
+				.append(cohortWhere == null ? "uniqExactIf(" + ACTOR_TUPLE + ", actor_id != '') FROM events WHERE "
+					+ cohortSizeScope : "uniqExact(" + ACTOR_TUPLE + ") FROM events WHERE " + cohortWhere)
 				.append(") AS ").append(COHORT_SIZE).append('\n');
 		}
 		sql.append("SELECT ").append(String.join(", ", select)).append("\nFROM events\nWHERE ")
@@ -389,7 +413,7 @@ public class QueryCompiler {
 	 * Builds the condition of a cohort: its event in the query's time range, from an identified actor, meeting its
 	 * filters. The cohort parameters are named {@code cohortEventName} and {@code cohortFilter0}, ....
 	 */
-	private String compileCohortWhere(QueryCohort cohort, List<QueryFilter> cohortFilters,
+	private String compileCohortWhere(QueryCohort cohort, List<QueryFilter> cohortFilters, String actorKind,
 		Map<String, Object> parameters) {
 		if (cohort.eventName() == null) {
 			throw invalid("cohort.event_name is required");
@@ -399,6 +423,9 @@ public class QueryCompiler {
 		where.add("project_id = {projectId:UUID} AND event_name = {cohortEventName:String}");
 		where.add(TIME_RANGE);
 		where.add("actor_id != ''");
+		if (actorKind != null) {
+			where.add(ACTOR_KIND_FILTER);
+		}
 		for (int index = 0; index < cohortFilters.size(); index++) {
 			QueryFilter filter = cohortFilters.get(index);
 			if (filter != null && EVENT_FIELD.equals(filter.property())) {
@@ -407,6 +434,50 @@ public class QueryCompiler {
 			where.add(compileFilter(filter, "cohortFilter" + index, parameters));
 		}
 		return String.join(" AND ", where);
+	}
+
+	/**
+	 * Checks the kind a query names. The kind's syntax is checked here; whether the project enables it is checked by the
+	 * caller, because that needs the database.
+	 *
+	 * @param actorKind the kind from the request, or {@code null}
+	 * @return the kind, or {@code null} when the request names none
+	 * @throws ApiException 400 {@code invalid_query} when the kind is not a well-formed kind name
+	 */
+	private static String requireActorKind(String actorKind) {
+		if (actorKind == null) {
+			return null;
+		}
+		if (!ActorKindNames.isWellFormed(actorKind)) {
+			throw invalid("actor_kind must be lowercase letters, digits and underscores, starting with a letter, at most 32 characters");
+		}
+		return actorKind;
+	}
+
+	/**
+	 * Tells whether a query names {@code actor_id} explicitly, in a group, a property, a filter or a cohort filter, so
+	 * that the kind decides which actor is meant. Unique actors, cohorts and shares read every actor as a pair and need
+	 * no kind.
+	 *
+	 * @param request  the query
+	 * @param groupBy  the validated group fields of the query
+	 * @param filters  the filters of the query
+	 * @param cohortFilters the filters of the cohort
+	 * @param metrics  the columns of a table or series query, empty for a single metric
+	 * @return whether {@code actor_id} appears where the kind is needed
+	 */
+	private static boolean referencesActorId(QueryRequest request, List<String> groupBy, List<QueryFilter> filters,
+		List<QueryFilter> cohortFilters, List<TableColumns.Column> metrics) {
+		QueryInner inner = request.inner();
+		boolean innerReferences = inner != null && (ACTOR_FIELD.equals(inner.property())
+			|| inner.groupBy() != null && inner.groupBy().contains(ACTOR_FIELD));
+		return groupBy.contains(ACTOR_FIELD) || ACTOR_FIELD.equals(request.property()) || innerReferences
+			|| filtersOn(filters) || filtersOn(cohortFilters)
+			|| metrics.stream().anyMatch((metric) -> ACTOR_FIELD.equals(metric.property()));
+	}
+
+	private static boolean filtersOn(List<QueryFilter> filters) {
+		return filters.stream().anyMatch((filter) -> filter != null && ACTOR_FIELD.equals(filter.property()));
 	}
 
 	private static String scopeFilter(String eventName) {
@@ -467,12 +538,18 @@ public class QueryCompiler {
 	 * @param prefix    only values starting with this text, ignoring case; {@code null} or empty for any
 	 * @param limit     most values to return
 	 * @param since     only look at events from this moment on
+	 * @param actorKind the kind the values belong to; {@code null} for all kinds, and required when the key is
+	 *                  {@code actor_id}, since an id is only unique within its kind
 	 * @return the SQL and its parameters; each row has {@code suggestion} and {@code occurrences}
-	 * @throws ApiException 400 {@code invalid_query} when the key, event name, prefix or limit is not acceptable
+	 * @throws ApiException 400 {@code invalid_query} when the key, event name, prefix, limit or kind is not acceptable
 	 */
 	public CompiledSuggestions compileValueSuggestions(UUID projectId, String key, String eventName, String prefix,
-		int limit, Instant since) {
+		int limit, Instant since, String actorKind) {
 		String expression = textExpression(key, "key");
+		String kind = requireActorKind(actorKind);
+		if (ACTOR_FIELD.equals(key) && kind == null) {
+			throw invalid("actor_kind is required to suggest actor_id values");
+		}
 		if (limit < 1 || limit > queryProperties.suggestionMaxLimit()) {
 			throw invalid("limit must be between 1 and " + queryProperties.suggestionMaxLimit());
 		}
@@ -483,6 +560,10 @@ public class QueryCompiler {
 		List<String> conditions = new ArrayList<>();
 		conditions.add("project_id = {projectId:UUID}");
 		conditions.add("timestamp >= toDateTime({from:Int64}, 'UTC')");
+		if (kind != null) {
+			parameters.put("actorKind", kind);
+			conditions.add(ACTOR_KIND_FILTER);
+		}
 		if (eventName != null) {
 			parameters.put("eventName", requireEventName(eventName));
 			conditions.add("event_name = {eventName:String}");
@@ -510,11 +591,12 @@ public class QueryCompiler {
 	 * name and hour with the event count, value count, sum, min and max, so it can answer when every part of the query
 	 * is expressible over those: an aggregation it stores ({@link Aggregation#rollupCapable()}) on the event value, a
 	 * bucket of at least an hour, no cohort or two-stage reduction, and only {@code event_name} to group or filter by.
-	 * Anything that needs a property or actor falls through to the raw table.
+	 * Anything that needs a property, an actor or an actor kind falls through to the raw table: the rollup has no actor
+	 * columns, so it cannot tell kinds apart.
 	 */
 	private static boolean answerableFromRollup(Aggregation aggregation, Stage inner, String property,
-		List<String> groupBy, List<QueryFilter> filters, QueryCohort cohort, QueryWindow window) {
-		return inner == null && cohort == null && property == null && aggregation.rollupCapable()
+		List<String> groupBy, List<QueryFilter> filters, QueryCohort cohort, String actorKind, QueryWindow window) {
+		return inner == null && cohort == null && property == null && actorKind == null && aggregation.rollupCapable()
 			&& window.interval().seconds() >= QueryInterval.ONE_HOUR.seconds()
 			&& groupBy.stream().allMatch(EVENT_FIELD::equals)
 			&& filters.stream().allMatch((filter) -> EVENT_FIELD.equals(filter.property()));
@@ -551,7 +633,7 @@ public class QueryCompiler {
 			case AVG -> "avg(" + value + ")";
 			case MIN -> "min(" + value + ")";
 			case MAX -> "max(" + value + ")";
-			case UNIQUE_ACTORS -> "uniqCombinedIf(actor_id, actor_id != '')";
+			case UNIQUE_ACTORS -> "uniqCombinedIf(" + ACTOR_TUPLE + ", actor_id != '')";
 			case UNIQUE -> {
 				String text = textExpression(property, "property");
 				yield "uniqCombinedIf(" + text + ", " + text + " != '')";
@@ -562,7 +644,7 @@ public class QueryCompiler {
 				+ value + "))";
 			case FIRST_SEEN -> "if(count() = 0, NULL, toUnixTimestamp64Milli(min(timestamp)))";
 			case LAST_SEEN -> "if(count() = 0, NULL, toUnixTimestamp64Milli(max(timestamp)))";
-			case SHARE_OF_COHORT -> "if(" + COHORT_SIZE + " = 0, NULL, 100 * uniqExactIf(actor_id, actor_id != '') / "
+			case SHARE_OF_COHORT -> "if(" + COHORT_SIZE + " = 0, NULL, 100 * uniqExactIf(" + ACTOR_TUPLE + ", actor_id != '') / "
 				+ COHORT_SIZE + ")";
 			case P50, P90, P95, P99 -> "quantileExactInclusive(" + aggregation.percentileLevel() + ")(" + value + ")";
 		};

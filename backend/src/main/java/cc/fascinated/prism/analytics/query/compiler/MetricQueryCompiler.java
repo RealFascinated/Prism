@@ -217,7 +217,8 @@ public class MetricQueryCompiler {
 	}
 
 	private static void rejectUnsupported(QueryRequest request) {
-		String unsupported = request.eventName() != null ? "event_name"
+		String unsupported = request.actorKind() != null ? QueryCompiler.ACTOR_KIND_FIELD
+			: request.eventName() != null ? "event_name"
 			: request.property() != null ? "property"
 			: request.inner() != null ? "inner"
 			: request.cohort() != null ? "cohort" : null;

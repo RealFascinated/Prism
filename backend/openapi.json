@@ -4045,6 +4045,14 @@
             "type" : "integer",
             "format" : "int32"
           }
+        }, {
+          "name" : "actor_kind",
+          "in" : "query",
+          "description" : "Kind of the actors; required when the key is actor_id",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -6234,6 +6242,12 @@
             "type" : "integer",
             "format" : "int32",
             "description" : "Source `metrics` with a histogram metric only: splits the observed value range into this many columns and returns how many observations fell in each column for each time bucket, instead of a reduced number. Replaces `aggregation`; not allowed with `group_by`, `metrics`, `per`, `order_by` or `limit`."
+          },
+          "actor_kind" : {
+            "type" : "string",
+            "description" : "Kind of the actors that `actor_id` names, one the project has enabled. Required wherever `actor_id` is used in `group_by`, `property`, `filters`, `inner` or `cohort`; limits the events read to that kind. Not allowed with `usage` or `metrics`.",
+            "maxLength" : 32,
+            "pattern" : "^[a-z][a-z0-9_]{0,31}$"
           }
         },
         "required" : [ "from", "to" ]

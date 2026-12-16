@@ -1539,6 +1539,8 @@ export interface components {
 			 * @description Source `metrics` with a histogram metric only: splits the observed value range into this many columns and returns how many observations fell in each column for each time bucket, instead of a reduced number. Replaces `aggregation`; not allowed with `group_by`, `metrics`, `per`, `order_by` or `limit`.
 			 */
 			value_buckets?: number
+			/** @description Kind of the actors that `actor_id` names, one the project has enabled. Required wherever `actor_id` is used in `group_by`, `property`, `filters`, `inner` or `cohort`; limits the events read to that kind. Not allowed with `usage` or `metrics`. */
+			actor_kind?: string
 		}
 		QueryColumn: {
 			key: string
@@ -1746,6 +1748,9 @@ export interface components {
 			timestamp?: string
 			/** Format: double */
 			value?: number
+			/** @example player */
+			actor_kind?: string
+			/** @example 7f3c2a1e-9b4d-4c8a-8e5f-1a2b3c4d5e6f */
 			actor_id?: string
 			/** @description Flat object of string, number or boolean values. Keys: letters, digits, underscores; no leading digit. */
 			properties?: {
@@ -5367,6 +5372,8 @@ export interface operations {
 				event_name?: string
 				/** @description Number of values to return */
 				limit?: number
+				/** @description Kind of the actors; required when the key is actor_id */
+				actor_kind?: string
 			}
 			header?: never
 			path: {

@@ -38,6 +38,6 @@ public class ListPropertyValuesTool {
 		@McpToolParam(description = "nextCursor of the previous page", required = false) String cursor) {
 		McpCall call = McpArguments.project(context, project);
 		return McpJson.write(McpPaging.slice(queryService.propertyValues(call.userId(), call.projectId(), key,
-			eventName, prefix, queryProperties.suggestionMaxLimit()).values(), limit, cursor));
+			eventName, prefix, queryProperties.suggestionMaxLimit(), null).values(), limit, cursor));
 	}
 }
