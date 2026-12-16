@@ -2,7 +2,7 @@ import { z } from "zod"
 import type { DraftContent } from "./dashboard-draft"
 import type { DashboardVariable } from "./dashboards"
 import { nameSchema } from "./slug"
-import { keyPattern } from "./property-keys"
+import { actorIdField, keyPattern } from "./property-keys"
 import { isStorableTimePoint } from "./time-range"
 
 export const maxVariables = 20
@@ -29,29 +29,40 @@ export function settingsErrors(content: DraftContent): SettingsErrors {
 
 /** Zod schema for the variable form; `takenNames` are the other variables' names. */
 export function variableFormSchema(takenNames: string[]) {
-	return z.object({
-		name: z
-			.string()
-			.trim()
-			.min(1, "Enter a name.")
-			.max(64, "Use at most 64 characters.")
-			.regex(
-				keyPattern,
-				"Use letters, digits and underscores, not starting with a digit."
-			)
-			.refine(
-				(name) => !takenNames.includes(name),
-				"This name is already used."
-			),
-		label: z.string().trim().max(100, "Use at most 100 characters."),
-		property: z
-			.string()
-			.trim()
-			.min(1, "Choose a property.")
-			.max(128, "Use at most 128 characters."),
-		eventName: z.string().trim(),
-		defaultValue: z.string(),
-	})
+	return z
+		.object({
+			name: z
+				.string()
+				.trim()
+				.min(1, "Enter a name.")
+				.max(64, "Use at most 64 characters.")
+				.regex(
+					keyPattern,
+					"Use letters, digits and underscores, not starting with a digit."
+				)
+				.refine(
+					(name) => !takenNames.includes(name),
+					"This name is already used."
+				),
+			label: z.string().trim().max(100, "Use at most 100 characters."),
+			property: z
+				.string()
+				.trim()
+				.min(1, "Choose a property.")
+				.max(128, "Use at most 128 characters."),
+			eventName: z.string().trim(),
+			actorKind: z.string(),
+			defaultValue: z.string(),
+		})
+		.superRefine((values, context) => {
+			if (values.property === actorIdField && values.actorKind === "") {
+				context.addIssue({
+					code: "custom",
+					path: ["actorKind"],
+					message: "Choose the actor kind.",
+				})
+			}
+		})
 }
 
 export type VariableFormValues = z.infer<ReturnType<typeof variableFormSchema>>
@@ -64,6 +75,7 @@ export function variableToForm(
 		label: variable?.label ?? "",
 		property: variable?.property ?? "",
 		eventName: "",
+		actorKind: variable?.actor_kind ?? "",
 		defaultValue: variable?.default == null ? "" : String(variable.default),
 	}
 }
@@ -72,6 +84,9 @@ export function formToVariable(values: VariableFormValues): DashboardVariable {
 	const variable: DashboardVariable = {
 		name: values.name,
 		property: values.property,
+	}
+	if (values.property === actorIdField) {
+		variable.actor_kind = values.actorKind
 	}
 	if (values.label !== "") {
 		variable.label = values.label

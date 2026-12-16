@@ -48,11 +48,23 @@ describe("variableFormSchema", () => {
 		label: "",
 		property: "country",
 		eventName: "",
+		actorKind: "",
 		defaultValue: "",
 	}
 
 	test("accepts a valid variable", () => {
 		expect(variableFormSchema([]).safeParse(valid).success).toBe(true)
+	})
+
+	test("needs an actor kind for an actor id property", () => {
+		const actorVariable = { ...valid, property: "actor_id" }
+		expect(variableFormSchema([]).safeParse(actorVariable).success).toBe(false)
+		expect(
+			variableFormSchema([]).safeParse({
+				...actorVariable,
+				actorKind: "generic",
+			}).success
+		).toBe(true)
 	})
 
 	test("rejects a taken or malformed name", () => {

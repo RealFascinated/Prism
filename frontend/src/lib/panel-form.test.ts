@@ -46,6 +46,7 @@ const baseValues = (): PanelFormValues => ({
 	limit: "",
 	cohortEvent: "",
 	cohortFilters: [],
+	actorKind: "",
 	thresholds: [],
 	reduce: "last",
 	format: "default",

@@ -16,6 +16,7 @@ import { ColorScaleField, HeatmapFields } from "@/components/heatmap-fields"
 import { PieFields } from "@/components/pie-fields"
 import { PanelTypePicker } from "@/components/panel-type-picker"
 import {
+	ActorKindSelect,
 	EventNameInput,
 	MetricNameInput,
 	PropertyInput,
@@ -66,6 +67,7 @@ import {
 	maxGroupBy,
 	maxRowLimit,
 	newMetric,
+	formReadsActorId,
 	type PanelFormValues,
 	panelFormSchema,
 	panelToForm,
@@ -76,7 +78,11 @@ import {
 	seriesModeLabels,
 	statReductionLabels,
 } from "@/lib/panel-form"
-import { useDebounced, useMetricKind } from "@/lib/registry"
+import {
+	useDebounced,
+	useDefaultActorKind,
+	useMetricKind,
+} from "@/lib/registry"
 import { statReduceProblem } from "@/lib/stat"
 import type { TimeRange } from "@/lib/time-range"
 
@@ -198,6 +204,11 @@ function PanelEditorForm({
 	const filterCount =
 		(values.filters?.length ?? 0) + (values.cohortFilters?.length ?? 0)
 	const eventName = values.eventName?.trim() || undefined
+	const readsActorId = formReadsActorId(values as PanelFormValues)
+	const setActorKind = form.setValue
+	useDefaultActorKind(projectId, values.actorKind ?? "", (kind) =>
+		setActorKind("actorKind", kind)
+	)
 	const previewPanel = useMemo(() => ({ ...preview, id: "preview" }), [preview])
 
 	return (
@@ -550,6 +561,25 @@ function PanelEditorForm({
 							<FieldError errors={[errors.limit]} />
 						</Field>
 					)}
+					{readsActorId && (
+						<Field data-invalid={!!errors.actorKind}>
+							<FieldLabel htmlFor="panel-actor-kind">Actor kind</FieldLabel>
+							<Controller
+								control={form.control}
+								name="actorKind"
+								render={({ field }) => (
+									<ActorKindSelect
+										id="panel-actor-kind"
+										projectId={projectId}
+										value={field.value}
+										onValueChange={field.onChange}
+										aria-label="Actor kind"
+									/>
+								)}
+							/>
+							<FieldError errors={[errors.actorKind]} />
+						</Field>
+					)}
 					<Field>
 						<FieldLabel>Filters</FieldLabel>
 						<FilterFields
@@ -559,6 +589,7 @@ function PanelEditorForm({
 							watched={values.filters as PanelFormValues["filters"]}
 							projectId={projectId}
 							eventName={eventName}
+							actorKind={values.actorKind ?? ""}
 							metric={labelMetric}
 							variableNames={variableNames}
 							canAdd={filterCount < maxFilters}
@@ -607,6 +638,7 @@ function PanelEditorForm({
 									watched={values.cohortFilters as PanelFormValues["filters"]}
 									projectId={projectId}
 									eventName={values.cohortEvent?.trim()}
+									actorKind={values.actorKind ?? ""}
 									variableNames={[]}
 									canAdd={filterCount < maxFilters}
 									ariaPrefix="Cohort filter"

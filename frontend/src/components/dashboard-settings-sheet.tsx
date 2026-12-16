@@ -6,6 +6,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DashboardRevisions } from "@/components/dashboard-revisions"
 import { OptionSelect } from "@/components/option-select"
 import {
+	ActorKindSelect,
 	EventNameInput,
 	PropertyInput,
 	ValueInput,
@@ -44,6 +45,8 @@ import {
 	refreshOptionLabels,
 } from "@/lib/dashboards"
 import { countVariableUses, variableToken } from "@/lib/dashboard-variables"
+import { actorIdField } from "@/lib/property-keys"
+import { useDefaultActorKind } from "@/lib/registry"
 
 type DashboardSettingsSheetProps = {
 	open: boolean
@@ -498,6 +501,11 @@ function VariableForm({
 	})
 	const { errors } = form.formState
 	const property = form.watch("property")
+	const actorKind = form.watch("actorKind")
+	const setActorKind = form.setValue
+	useDefaultActorKind(projectId, actorKind, (kind) =>
+		setActorKind("actorKind", kind)
+	)
 	const eventName = form.watch("eventName").trim() || undefined
 
 	return (
@@ -570,6 +578,25 @@ function VariableForm({
 					<FieldDescription>Its values fill the dropdown.</FieldDescription>
 					<FieldError errors={[errors.property]} />
 				</Field>
+				{property === actorIdField && (
+					<Field data-invalid={!!errors.actorKind}>
+						<FieldLabel htmlFor="variable-actor-kind">Actor kind</FieldLabel>
+						<Controller
+							control={form.control}
+							name="actorKind"
+							render={({ field }) => (
+								<ActorKindSelect
+									id="variable-actor-kind"
+									projectId={projectId}
+									value={field.value}
+									onValueChange={field.onChange}
+									aria-label="Actor kind"
+								/>
+							)}
+						/>
+						<FieldError errors={[errors.actorKind]} />
+					</Field>
+				)}
 				<Field>
 					<FieldLabel htmlFor="variable-default">Default value</FieldLabel>
 					<Controller
@@ -581,6 +608,7 @@ function VariableForm({
 								projectId={projectId}
 								eventName={eventName}
 								property={property}
+								actorKind={actorKind}
 								variableNames={[]}
 								value={field.value}
 								onValueChange={field.onChange}

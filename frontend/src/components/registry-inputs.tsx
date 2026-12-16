@@ -1,4 +1,6 @@
 import { useState } from "react"
+import { useQuery } from "@tanstack/react-query"
+import { OptionSelect } from "@/components/option-select"
 import { SuggestionInput } from "@/components/ui/suggestion-input"
 import {
 	useEventNameSuggestions,
@@ -8,8 +10,9 @@ import {
 	usePropertyKeys,
 	usePropertyValueSuggestions,
 } from "@/lib/registry"
+import { actorKindsQuery } from "@/lib/queries/actors"
 import { variableToken } from "@/lib/dashboard-variables"
-import { builtInFields } from "@/lib/property-keys"
+import { actorIdField, builtInFields } from "@/lib/property-keys"
 
 type BaseProps = {
 	projectId: string
@@ -103,6 +106,8 @@ type ValueInputProps = BaseProps & {
 	eventName?: string
 	/** Suggests the values of this metric's label instead of event property values. */
 	metric?: string
+	/** The kind the `actor_id` values belong to; without it no actor ids are suggested. */
+	actorKind?: string
 	variableNames: string[]
 }
 
@@ -112,6 +117,7 @@ export function ValueInput({
 	property,
 	eventName,
 	metric,
+	actorKind,
 	variableNames,
 	...props
 }: ValueInputProps) {
@@ -122,7 +128,8 @@ export function ValueInput({
 		property,
 		eventName,
 		props.value,
-		open && !isMetric
+		open && !isMetric,
+		actorKind
 	)
 	const labelValues = useMetricLabelValueSuggestions(
 		projectId,
@@ -141,8 +148,31 @@ export function ValueInput({
 			loading={values.isPending && property !== "" && metric !== ""}
 			onOpenChange={setOpen}
 			emptyText={
-				property === "" ? "Choose a property first." : "No values found."
+				property === ""
+					? "Choose a property first."
+					: property === actorIdField && !actorKind
+						? "Choose an actor kind first."
+						: "No values found."
 			}
 		/>
 	)
+}
+
+type ActorKindSelectProps = {
+	projectId: string
+	value: string
+	onValueChange: (value: string) => void
+	id?: string
+	"aria-label"?: string
+}
+
+/** Picks one of the project's enabled actor kinds, which says whose ids an `actor_id` names. */
+export function ActorKindSelect({ projectId, ...props }: ActorKindSelectProps) {
+	const kinds = useQuery(actorKindsQuery(projectId))
+	const options = Object.fromEntries(
+		(kinds.data ?? []).flatMap((kind): [string, string][] =>
+			kind.kind ? [[kind.kind, kind.label ?? kind.kind]] : []
+		)
+	)
+	return <OptionSelect {...props} options={options} className="w-full" />
 }

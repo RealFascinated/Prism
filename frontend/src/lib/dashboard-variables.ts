@@ -6,6 +6,7 @@ import {
 	type DataPanel,
 	isRow,
 } from "./dashboards"
+import { actorIdField } from "./property-keys"
 import { rangeFromSearch, type TimeRange } from "./time-range"
 
 type PanelFilter = NonNullable<DataPanel["query"]["filters"]>[number]
@@ -34,6 +35,28 @@ function readsVariable(filter: PanelFilter, name: string) {
 
 function allFiltersOf(query: DataPanel["query"]) {
 	return [...(query.filters ?? []), ...(query.cohort?.filters ?? [])]
+}
+
+/**
+ * Whether an events query reads `actor_id` (grouped by, a property, a metric column, a filter,
+ * a cohort filter or the inner query), so it has to name the actor kind those ids belong to.
+ */
+export function queryReadsActorId(query: DataPanel["query"]) {
+	if (query.source === "metrics" || query.source === "usage") {
+		return false
+	}
+	const readsFilter = (filters: { property: string }[] | undefined) =>
+		filters?.some((filter) => filter.property === actorIdField) ?? false
+	return (
+		query.group_by?.includes(actorIdField) === true ||
+		query.property === actorIdField ||
+		query.metrics?.some((metric) => metric.property === actorIdField) ===
+			true ||
+		readsFilter(query.filters) ||
+		readsFilter(query.cohort?.filters) ||
+		query.inner?.group_by.includes(actorIdField) === true ||
+		query.inner?.property === actorIdField
+	)
 }
 
 /** How many panels read the variable in a filter or a cohort filter. */

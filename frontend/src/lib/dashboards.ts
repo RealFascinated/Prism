@@ -115,11 +115,13 @@ export type DashboardVariable = {
 	name: string
 	label?: string
 	property: string
+	/** Required when `property` is `actor_id`: the kind whose actor ids fill the dropdown. */
+	actor_kind?: string
 	default?: string | number | boolean | null
 }
 
 /** The only `schema_version` the API accepts; keep in step with the backend `DashboardMigrator.CURRENT_VERSION`. */
-export const DASHBOARD_SCHEMA_VERSION = 19
+export const DASHBOARD_SCHEMA_VERSION = 20
 
 /** Mirrors the dashboard JSON schema served by the API. */
 export type DashboardDefinition = {

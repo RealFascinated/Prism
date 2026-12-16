@@ -44,6 +44,13 @@ describe("definition schema", () => {
 		)
 	})
 
+	test("actor kind is declared on queries and actor id variables", () => {
+		expect(queryProperties.actor_kind).toBeDefined()
+		expect(
+			schema.properties.variables.items.properties.actor_kind
+		).toBeDefined()
+	})
+
 	test("panel types", () => {
 		expect(sortedItems([...panelTypes, "row"])).toEqual(
 			sortedItems(panelProperties.type.enum)

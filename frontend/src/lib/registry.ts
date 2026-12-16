@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { api } from "./api"
 import { requireData } from "./api-request"
+import { actorKindsQuery } from "./queries/actors"
 import { eventNamesQuery } from "./queries/events"
 import {
 	metricLabelsQuery,
@@ -9,6 +10,7 @@ import {
 	metricsQuery,
 } from "./queries/metrics"
 import { queryKeys } from "./queries/keys"
+import { actorIdField } from "./property-keys"
 
 /** Follows `value` after it has stopped changing for `delayMs`. */
 export function useDebounced<T>(value: T, delayMs: number) {
@@ -61,23 +63,30 @@ export function usePropertyKeys(
 	})
 }
 
-/** Values recently seen for a property, narrowed by the typed prefix on the server. */
+/**
+ * Values recently seen for a property, narrowed by the typed prefix on the server. For
+ * `actor_id` the values are the ids of `actorKind`, so suggestions never mix kinds.
+ */
 export function usePropertyValueSuggestions(
 	projectId: string,
 	key: string,
 	eventName: string | undefined,
 	prefix: string,
-	enabled: boolean
+	enabled: boolean,
+	actorKind: string | undefined
 ) {
 	const debounced = useDebounced(prefix, 250)
+	const kindScope = key === actorIdField ? (actorKind ?? "") : ""
 	return useQuery({
 		queryKey: queryKeys.propertyValues(
 			projectId,
 			key,
 			eventName ?? "",
-			debounced
+			debounced,
+			kindScope
 		),
-		enabled: enabled && key !== "",
+		enabled:
+			enabled && key !== "" && (key !== actorIdField || kindScope !== ""),
 		staleTime: 30_000,
 		queryFn: async () => {
 			const data = requireData(
@@ -88,6 +97,7 @@ export function usePropertyValueSuggestions(
 							prefix: debounced || undefined,
 							event_name: eventName || undefined,
 							limit: 50,
+							actor_kind: kindScope || undefined,
 						},
 					},
 				})
@@ -95,6 +105,24 @@ export function usePropertyValueSuggestions(
 			return data.values.map((entry) => entry.value)
 		},
 	})
+}
+
+/**
+ * Fills an empty actor kind with `generic` when that is the project's only enabled kind, so a
+ * panel or variable never asks for a choice that does not exist. `setKind` must be stable.
+ */
+export function useDefaultActorKind(
+	projectId: string,
+	current: string,
+	setKind: (kind: string) => void
+) {
+	const kinds = useQuery(actorKindsQuery(projectId)).data
+	const onlyGeneric = kinds?.length === 1 && kinds[0].kind === "generic"
+	useEffect(() => {
+		if (onlyGeneric && current === "") {
+			setKind("generic")
+		}
+	}, [onlyGeneric, current, setKind])
 }
 
 /** Metrics whose name starts with `prefix`, with their kind. */

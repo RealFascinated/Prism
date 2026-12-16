@@ -438,6 +438,7 @@ function Controls({
 						projectId={projectId}
 						label={variable.label ?? variable.name}
 						property={variable.property}
+						actorKind={variable.actor_kind}
 						value={variableValues[variable.name]}
 						onValueChange={(next) =>
 							editing

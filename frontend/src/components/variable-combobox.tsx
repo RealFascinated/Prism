@@ -14,6 +14,8 @@ type VariableComboboxProps = {
 	projectId: string
 	label: string
 	property: string
+	/** The kind `actor_id` values belong to; without it no actor ids are suggested. */
+	actorKind?: string
 	value: string
 	onValueChange: (value: string) => void
 }
@@ -23,6 +25,7 @@ export function VariableCombobox({
 	projectId,
 	label,
 	property,
+	actorKind,
 	value,
 	onValueChange,
 }: VariableComboboxProps) {
@@ -34,7 +37,8 @@ export function VariableCombobox({
 		property,
 		undefined,
 		typed,
-		open
+		open,
+		actorKind
 	)
 
 	const values = suggestions.data ?? []

@@ -26,7 +26,7 @@ import {
 	type StatReduction,
 	statReductions,
 } from "./dashboards"
-import { variableNameIn } from "./dashboard-variables"
+import { queryReadsActorId, variableNameIn } from "./dashboard-variables"
 import { pruneDisplay } from "./display"
 import { builtInFields, keyPattern, maxKeyLength } from "./property-keys"
 import { formatIds, maxDecimals } from "./formats"
@@ -319,6 +319,7 @@ export const panelFormSchema = z
 		source: z.enum(panelSources),
 		metric: z.string().trim(),
 		eventName: z.string().trim().max(128, "Use at most 128 characters."),
+		actorKind: z.string(),
 		aggregation: z.enum(aggregations),
 		property: z.string().trim(),
 		per: z.enum(ratePers),
@@ -375,6 +376,13 @@ export const panelFormSchema = z
 			.max(maxValueLabels, `Use at most ${maxValueLabels} renamed values.`),
 	})
 	.superRefine((values, context) => {
+		if (formReadsActorId(values) && values.actorKind === "") {
+			context.addIssue({
+				code: "custom",
+				path: ["actorKind"],
+				message: "Choose the actor kind.",
+			})
+		}
 		const isMetrics = values.source === "metrics"
 		if (isMetrics) {
 			validateMetricSource(values, context)
@@ -964,6 +972,7 @@ export function panelToForm(panel: DataPanel): PanelFormValues {
 		source: query.source === "metrics" ? "metrics" : "events",
 		metric: query.metric ?? "",
 		eventName: query.event_name ?? "",
+		actorKind: query.actor_kind ?? "",
 		aggregation: firstAggregation ?? "count",
 		property: query.property ?? firstMetric?.property ?? "",
 		per: query.per ?? firstMetric?.per ?? defaultRatePer,
@@ -1054,6 +1063,7 @@ const editorOwnedQueryFields = [
 	"order_by",
 	"limit",
 	"cohort",
+	"actor_kind",
 ]
 
 /** Panel types drawn as a chart with a value axis. */
@@ -1131,6 +1141,14 @@ function displayOf(
  * event name the query counts every event through a filter on `event_name`, as
  * the backend wants exactly one of the two.
  */
+/**
+ * Whether the form's group-by, property, metric columns, filters or cohort filters read `actor_id`,
+ * so the panel needs the actor kind those ids belong to.
+ */
+export function formReadsActorId(values: PanelFormValues): boolean {
+	return queryReadsActorId(formToPanelChanges(values).query)
+}
+
 export function formToPanelChanges(
 	values: PanelFormValues,
 	existing?: PanelQuery
@@ -1250,6 +1268,9 @@ export function formToPanelChanges(
 				? { filters: values.cohortFilters.map(toPanelFilter) }
 				: {}),
 		}
+	}
+	if (!isMetrics && queryReadsActorId(query)) {
+		query.actor_kind = values.actorKind
 	}
 	return {
 		title: values.title.trim(),

@@ -48,9 +48,18 @@ export const queryKeys = {
 		projectId: string,
 		key: string,
 		eventName: string,
-		prefix: string
+		prefix: string,
+		actorKind: string
 	) =>
-		["projects", projectId, "property-values", key, eventName, prefix] as const,
+		[
+			"projects",
+			projectId,
+			"property-values",
+			key,
+			eventName,
+			prefix,
+			actorKind,
+		] as const,
 	projectMetrics: (projectId: string) =>
 		["projects", projectId, "metrics"] as const,
 	metrics: (projectId: string, prefix: string, limit: number) =>

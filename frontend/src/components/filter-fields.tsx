@@ -18,6 +18,8 @@ type FilterFieldsProps = {
 	watched: PanelFormValues["filters"] | undefined
 	projectId: string
 	eventName: string | undefined
+	/** The kind `actor_id` values belong to; the value suggestions need it. */
+	actorKind: string
 	/** Set for a metrics panel: properties and values are label keys and values of this metric. */
 	metric?: string
 	variableNames: string[]
@@ -33,6 +35,7 @@ export function FilterFields({
 	watched,
 	projectId,
 	eventName,
+	actorKind,
 	metric,
 	variableNames,
 	canAdd,
@@ -93,6 +96,7 @@ export function FilterFields({
 										<ValueInput
 											projectId={projectId}
 											eventName={eventName}
+											actorKind={actorKind}
 											metric={metric}
 											property={property}
 											variableNames={variableNames}
