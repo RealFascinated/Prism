@@ -67,6 +67,7 @@ ingest_events() {
 				event_name: names[$n % 7],
 				timestamp: (($now - (($n * 7919) % (7 * 86400000))) / 1000 | floor | todate),
 				value: (($n * 37) % 100),
+				actor_kind: "actor",
 				actor_id: "user-\($n % 240)",
 				properties: {plan: plans[$n % 3], country: countries[$n % 6], path: "/page/\($n % 12)", amount: (($n * 13) % 200)}
 			 }]}')

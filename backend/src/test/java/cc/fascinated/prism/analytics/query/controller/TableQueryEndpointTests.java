@@ -47,12 +47,12 @@ class TableQueryEndpointTests extends IntegrationTestBase {
 	}
 
 	private static String first(String actor, String action, int playtime) {
-		return "{\"event_name\":\"first-action\",\"timestamp\":\"" + H0.plusSeconds(600) + "\",\"actor_id\":\"" + actor
+		return "{\"event_name\":\"first-action\",\"timestamp\":\"" + H0.plusSeconds(600) + "\",\"actor_kind\":\"actor\",\"actor_id\":\"" + actor
 			+ "\",\"properties\":{\"action\":\"" + action + "\",\"playtime_active_ms\":" + playtime + "}}";
 	}
 
 	private static String quit(String actor, int sessions, String serverType) {
-		return "{\"event_name\":\"player-quit\",\"timestamp\":\"" + H0.plusSeconds(1200) + "\",\"actor_id\":\"" + actor
+		return "{\"event_name\":\"player-quit\",\"timestamp\":\"" + H0.plusSeconds(1200) + "\",\"actor_kind\":\"actor\",\"actor_id\":\"" + actor
 			+ "\",\"properties\":{\"lifetime_sessions\":" + sessions + ",\"server_type\":\"" + serverType + "\"}}";
 	}
 

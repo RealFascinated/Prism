@@ -5,12 +5,13 @@
  * region), mid (server_id) and high (player_name, request_id); `coupon` is sparse and dropped when null.
  */
 export const INSERT_SYNTHETIC_EVENTS = `
-INSERT INTO events (project_id, event_name, timestamp, value, actor_id, retention_days, properties)
+INSERT INTO events (project_id, event_name, timestamp, value, actor_kind, actor_id, retention_days, properties)
 SELECT
 	{projectId:UUID},
 	{eventNames:Array(String)}[1 + event_index],
 	toDateTime64(now64(3) - toIntervalMillisecond(toUInt64(u_time * {spanDays:UInt32} * 86400000)), 3, 'UTC'),
 	if(event_index % 3 = 0, NULL, round(-log(1 - u_value) * (10 + event_index * 5), 3)),
+	if(u_anonymous < 0.03, 'generic', 'actor'),
 	if(u_anonymous < 0.03, '', concat('u_', toString(toUInt64(floor(pow(u_actor, 3) * {actorCount:UInt64}))))),
 	{retentionDays:UInt16},
 	CAST(toJSONString(CAST(tuple(

@@ -6695,8 +6695,16 @@
             "type" : "number",
             "format" : "double"
           },
+          "actor_kind" : {
+            "type" : "string",
+            "example" : "player",
+            "maxLength" : 32,
+            "pattern" : "^[a-z][a-z0-9_]{0,31}$"
+          },
           "actor_id" : {
-            "type" : "string"
+            "type" : "string",
+            "example" : "7f3c2a1e-9b4d-4c8a-8e5f-1a2b3c4d5e6f",
+            "maxLength" : 1024
           },
           "properties" : {
             "type" : "object",

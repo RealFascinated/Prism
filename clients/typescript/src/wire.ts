@@ -2,6 +2,7 @@ export interface IngestEvent {
 	event_name: string
 	timestamp?: string
 	value?: number
+	actor_kind?: string
 	actor_id?: string
 	properties?: Record<string, string | number | boolean>
 }

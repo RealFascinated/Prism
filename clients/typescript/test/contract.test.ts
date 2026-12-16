@@ -12,6 +12,7 @@ const eventFields: Record<keyof IngestEvent, true> = {
 	event_name: true,
 	timestamp: true,
 	value: true,
+	actor_kind: true,
 	actor_id: true,
 	properties: true,
 }

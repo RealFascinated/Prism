@@ -1,5 +1,6 @@
 package cc.fascinated.prism.platform.monitoring;
 
+import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.common.metrics.MeterNames;
@@ -78,7 +79,8 @@ public class SlowQueryRecorder {
 			properties.put("range_seconds", to.longValue() - from.longValue());
 		}
 		properties.put("sql", Strings.truncate(sql, MAX_SQL_LENGTH));
-		pending.add(new ValidatedEvent(EVENT_NAME, clock.instant(), (double) durationMillis, "", properties));
+		pending.add(new ValidatedEvent(EVENT_NAME, clock.instant(), (double) durationMillis, ActorKindNames.UNATTRIBUTED, "",
+			properties));
 	}
 
 	/**

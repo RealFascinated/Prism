@@ -68,6 +68,9 @@ const NOT_QUEUED_REASONS = new Set<PrismErrorReason>([
 
 const KEEPALIVE_BODY_LIMIT = 60_000
 
+/** The generic actor kind every project enables; points with an actor id are sent under it until kinds are chosen per point. */
+const GENERIC_ACTOR_KIND = "actor"
+
 /**
  * Records points to a Prism server in the background.
  *
@@ -481,6 +484,7 @@ function toEvent(item: QueuedPoint): IngestEvent {
 		event_name: point.name,
 		timestamp,
 		value: point.value,
+		actor_kind: point.actorId === undefined ? undefined : GENERIC_ACTOR_KIND,
 		actor_id: point.actorId,
 		properties: properties !== undefined && Object.keys(properties).length > 0 ? properties : undefined,
 	}

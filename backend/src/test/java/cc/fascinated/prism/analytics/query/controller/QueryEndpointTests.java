@@ -56,7 +56,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 
 	private static String event(String name, Instant timestamp, Double value, String actor, String properties) {
 		return "{\"event_name\":\"" + name + "\",\"timestamp\":\"" + timestamp + "\""
-			+ (value == null ? "" : ",\"value\":" + value) + (actor == null ? "" : ",\"actor_id\":\"" + actor + "\"")
+			+ (value == null ? "" : ",\"value\":" + value) + (actor == null ? "" : ",\"actor_kind\":\"actor\",\"actor_id\":\"" + actor + "\"")
 			+ ",\"properties\":{" + properties + "}}";
 	}
 

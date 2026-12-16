@@ -117,6 +117,7 @@ class PrismClientTest {
 		assertTrue(request.body().hasNonNull("sent_at"));
 		JsonNode event = request.body().get("events").get(0);
 		assertEquals("page_view", event.get("event_name").asText());
+		assertEquals("actor", event.get("actor_kind").asText());
 		assertEquals("actor-1", event.get("actor_id").asText());
 		assertEquals(2.5, event.get("value").asDouble());
 		assertTrue(event.hasNonNull("timestamp"));

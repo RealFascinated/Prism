@@ -3,6 +3,7 @@ package cc.fascinated.prism.analytics.ingest.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.ingest.dto.IngestRequest;
+import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.support.IngestClient;
 import cc.fascinated.prism.support.IngestClient.Response;
 import cc.fascinated.prism.support.IntegrationTestBase;
@@ -32,6 +33,10 @@ class IngestEndpointTests extends IntegrationTestBase {
 	private Client clickHouse;
 	@Autowired
 	private MeterRegistry registry;
+	@Autowired
+	private PackRegistry packRegistry;
+	@Autowired
+	private JsonMapper jsonMapper;
 
 	private IngestClient ingest() {
 		return new IngestClient(port);
@@ -50,6 +55,21 @@ class IngestEndpointTests extends IntegrationTestBase {
 		return clickHouse.queryAll(sql).get(0).getLong(1);
 	}
 
+	/**
+	 * Enables an actor kind for a project from one of its pack's presets, the way the settings API does, so ingest can
+	 * resolve it.
+	 *
+	 * @param projectId the project to enable the kind in
+	 * @param packType  the project's type, which owns the preset
+	 * @param presetId  the preset to copy
+	 * @throws Exception when the rules cannot be serialised
+	 */
+	private void enableKind(UUID projectId, String packType, String presetId) throws Exception {
+		var rules = packRegistry.require(packType).presets().get(presetId);
+		jdbcTemplate.update("INSERT INTO actor_kinds (project_id, kind, rules) VALUES (?, ?, CAST(? AS jsonb))",
+			projectId, rules.kind(), jsonMapper.writeValueAsString(rules));
+	}
+
 	private long eventCount(Seeded seeded) {
 		return count("SELECT count() FROM events WHERE project_id = '" + seeded.projectId() + "'");
 	}
@@ -57,9 +77,10 @@ class IngestEndpointTests extends IntegrationTestBase {
 	@Test
 	void documentedRequestModelIsAcceptedByTheParser() throws Exception {
 		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
+		enableKind(seeded.projectId(), "generic", "generic");
 		IngestRequest documented = new IngestRequest(UUID.randomUUID().toString(), Instant.now().toString(), null,
-			List.of(new IngestRequest.IngestEvent("documented", Instant.now().toString(), 1.5, "actor-1",
-				Map.of("plan", "pro"))), null);
+			List.of(new IngestRequest.IngestEvent("documented", Instant.now().toString(), 1.5, "actor",
+				"actor-1", Map.of("plan", "pro"))), null);
 
 		Response response = ingest().post(seeded.key(), MAPPER.writeValueAsString(documented));
 
@@ -72,8 +93,9 @@ class IngestEndpointTests extends IntegrationTestBase {
 	@Test
 	void happyPathStoresRowsAndRollup() throws Exception {
 		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate, 30, false);
+		enableKind(seeded.projectId(), "generic", "generic");
 		Response response = ingest().post(seeded.key(), batch(
-			"{\"event_name\":\"purchase\",\"value\":9.5,\"actor_id\":\"u1\","
+			"{\"event_name\":\"purchase\",\"value\":9.5,\"actor_kind\":\"actor\",\"actor_id\":\"u1\","
 				+ "\"properties\":{\"plan\":\"pro\",\"seats\":3,\"beta\":true}}",
 			"{\"event_name\":\"login\"}"));
 
@@ -355,5 +377,90 @@ class IngestEndpointTests extends IntegrationTestBase {
 		java.sql.Timestamp second = jdbcTemplate.queryForObject(
 			"SELECT last_used_at FROM api_keys WHERE project_id = ?", java.sql.Timestamp.class, seeded.projectId());
 		assertThat(second).isEqualTo(first);
+	}
+
+	@Test
+	void storesEachActorPairUnderItsKindAndProject() throws Exception {
+		Seeded first = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
+		Seeded second = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
+		enableKind(first.projectId(), "generic", "generic");
+		enableKind(first.projectId(), "generic", "web");
+		enableKind(second.projectId(), "generic", "generic");
+
+		Response response = ingest().post(first.key(), batch(
+			"{\"event_name\":\"purchase\",\"actor_kind\":\"actor\",\"actor_id\":\"Same\"}",
+			"{\"event_name\":\"purchase\",\"actor_kind\":\"visitor\",\"actor_id\":\"Same\","
+				+ "\"properties\":{\"visitor_id\":\"Same\"}}"));
+		assertThat(response.body().get("accepted").asInt()).isEqualTo(2);
+		assertThat(ingest().post(second.key(), batch(
+			"{\"event_name\":\"purchase\",\"actor_kind\":\"actor\",\"actor_id\":\"Same\"}"))
+			.body().get("accepted").asInt()).isEqualTo(1);
+
+		var rows = clickHouse.queryAll("SELECT actor_kind, actor_id FROM events WHERE project_id = '"
+			+ first.projectId() + "' ORDER BY actor_kind");
+		assertThat(rows).hasSize(2);
+		assertThat(rows.get(0).getString("actor_kind")).isEqualTo("actor");
+		assertThat(rows.get(0).getString("actor_id")).isEqualTo("Same");
+		assertThat(rows.get(1).getString("actor_kind")).isEqualTo("visitor");
+		assertThat(rows.get(1).getString("actor_id")).isEqualTo("Same");
+		assertThat(count("SELECT count() FROM events WHERE project_id = '" + second.projectId()
+			+ "' AND actor_kind = 'actor' AND actor_id = 'Same'")).isEqualTo(1);
+	}
+
+	@Test
+	void storesUnattributedEventsAsGenericWithoutAnActorId() throws Exception {
+		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
+		Response response = ingest().post(seeded.key(), batch("{\"event_name\":\"login\"}"));
+		assertThat(response.body().get("accepted").asInt()).isEqualTo(1);
+		var rows = clickHouse.queryAll("SELECT actor_kind, actor_id FROM events WHERE project_id = '"
+			+ seeded.projectId() + "'");
+		assertThat(rows.get(0).getString("actor_kind")).isEqualTo("generic");
+		assertThat(rows.get(0).getString("actor_id")).isEmpty();
+	}
+
+	@Test
+	void rejectsEachMalformedOrUnknownActorPairOnlyForItsEvent() throws Exception {
+		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
+		enableKind(seeded.projectId(), "generic", "generic");
+		Response response = ingest().post(seeded.key(), batch(
+			"{\"event_name\":\"a\",\"actor_kind\":\"actor\"}",
+			"{\"event_name\":\"a\",\"actor_id\":\"x\"}",
+			"{\"event_name\":\"a\",\"actor_kind\":null,\"actor_id\":\"x\"}",
+			"{\"event_name\":\"a\",\"actor_kind\":\"actor\",\"actor_id\":null}",
+			"{\"event_name\":\"a\",\"actor_kind\":\"Actor\",\"actor_id\":\"x\"}",
+			"{\"event_name\":\"a\",\"actor_kind\":\"ghost\",\"actor_id\":\"x\"}",
+			"{\"event_name\":\"a\",\"actor_kind\":\"actor\",\"actor_id\":\"\"}",
+			"{\"event_name\":\"a\",\"actor_kind\":\"actor\",\"actor_id\":\"" + "x".repeat(1025) + "\"}",
+			"{\"event_name\":\"a\",\"project_id\":\"" + UUID.randomUUID() + "\",\"actor_kind\":\"actor\","
+				+ "\"actor_id\":\"x\"}",
+			"{\"event_name\":\"ok\",\"actor_kind\":\"actor\",\"actor_id\":\"" + "x".repeat(1024) + "\"}"));
+
+		assertThat(response.status()).isEqualTo(200);
+		assertThat(response.body().get("accepted").asInt()).isEqualTo(1);
+		String[] expected = {"invalid_actor_id", "invalid_actor_kind", "invalid_actor_kind", "invalid_actor_id",
+			"invalid_actor_kind", "unknown_actor_kind", "invalid_actor_id", "invalid_actor_id", "invalid_event"};
+		JsonNode rejected = response.body().get("rejected");
+		assertThat(rejected.size()).isEqualTo(expected.length);
+		for (int i = 0; i < expected.length; i++) {
+			assertThat(rejected.get(i).get("index").asInt()).isEqualTo(i);
+			assertThat(rejected.get(i).get("code").asString()).isEqualTo(expected[i]);
+		}
+		assertThat(eventCount(seeded)).isEqualTo(1);
+	}
+
+	@Test
+	void enforcesTheKeyKindsOfAnActorKindForPublicKeys() throws Exception {
+		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
+		jdbcTemplate.update("UPDATE projects SET type = 'minecraft' WHERE id = ?", seeded.projectId());
+		enableKind(seeded.projectId(), "minecraft", "minecraft");
+		String publicKey = ProjectFixtures.apiKey(jdbcTemplate, seeded.projectId(), null, "PUBLIC", false,
+			new String[] {"https://app.example.com"}).key();
+		String player = "{\"event_name\":\"player.heartbeat\",\"actor_kind\":\"player\",\"actor_id\":\"p1\"}";
+
+		Response response = ingest().post(publicKey, batch(player), "Origin", "https://app.example.com");
+
+		assertThat(response.status()).isEqualTo(200);
+		assertThat(response.body().get("rejected").get(0).get("code").asString()).isEqualTo("actor_kind_forbidden");
+		assertThat(eventCount(seeded)).isZero();
 	}
 }

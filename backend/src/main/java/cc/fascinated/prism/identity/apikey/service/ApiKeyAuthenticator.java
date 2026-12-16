@@ -48,7 +48,8 @@ public class ApiKeyAuthenticator {
 		ApiKeyRow apiKey = apiKeyRepository.findActiveByKeyHash(HashUtils.sha256(key)).orElseThrow(
 			ApiKeyAuthenticator::invalidKey);
 		ApiKeyPrincipal principal = new ApiKeyPrincipal(apiKey.getId(), apiKey.getProject().getId(), apiKey.getKind(),
-			List.copyOf(apiKey.getAllowedOrigins()), apiKey.getProject().getRetentionDays());
+			List.copyOf(apiKey.getAllowedOrigins()), apiKey.getProject().getRetentionDays(),
+			apiKey.getProject().getType());
 		if (keyFromBody && !principal.isPublic()) {
 			throw invalidKey();
 		}

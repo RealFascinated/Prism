@@ -47,7 +47,8 @@ export function buildEvent() {
 		event_name: EVENT_NAMES[skewedIndex(EVENT_NAMES.length)],
 		timestamp: new Date().toISOString(),
 		value: Math.random() < 0.66 ? Math.round(Math.random() * 10000) / 100 : undefined,
-		actor_id: Math.random() < 0.97 ? `actor-${skewedIndex(200000)}` : undefined,
+		...(Math.random() < 0.97
+			? { actor_kind: "actor", actor_id: `actor-${skewedIndex(200000)}` } : {}),
 		properties,
 	};
 }
@@ -59,7 +60,10 @@ const INVALID_MUTATIONS = [
 	(event) => ({ ...event, value: "not-a-number" }),
 	(event) => ({ ...event, properties: { ...event.properties, ["k".repeat(200)]: 1 } }),
 	(event) => ({ ...event, properties: { ...event.properties, nested: { deep: true } } }),
-	(event) => ({ ...event, actor_id: "a".repeat(2000) }),
+	(event) => ({ ...event, actor_kind: "actor", actor_id: "a".repeat(2000) }),
+	(event) => ({ ...event, actor_id: "orphan" }),
+	(event) => ({ ...event, actor_kind: "missing_kind", actor_id: "a" }),
+	(event) => ({ ...event, actor_kind: "Actor", actor_id: "a" }),
 ];
 
 /** An event that the validator rejects, picked at random from the failure kinds above. */

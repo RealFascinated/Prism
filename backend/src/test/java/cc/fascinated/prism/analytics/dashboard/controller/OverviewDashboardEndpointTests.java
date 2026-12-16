@@ -47,7 +47,7 @@ class OverviewDashboardEndpointTests extends IntegrationTestBase {
 
 	private static String event(String name, String actor, int seconds) {
 		return "{\"event_name\":\"" + name + "\",\"timestamp\":\"" + H0.plusSeconds(seconds) + "\""
-			+ (actor == null ? "" : ",\"actor_id\":\"" + actor + "\"") + "}";
+			+ (actor == null ? "" : ",\"actor_kind\":\"actor\",\"actor_id\":\"" + actor + "\"") + "}";
 	}
 
 	private JsonNode panelResult(JsonNode definition, String panelId, Instant from, Instant to) throws Exception {

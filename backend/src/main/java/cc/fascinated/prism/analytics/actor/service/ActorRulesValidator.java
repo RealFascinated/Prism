@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.actor.service;
 
+import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Acquisition;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
@@ -14,7 +15,6 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
  * Checks one actor preset against the event catalogue of its pack. A preset may only name events the pack declares, in
@@ -26,7 +26,6 @@ public final class ActorRulesValidator {
 	public static final String RESERVED_TRAITS_EVENT = "prism.actor_traits";
 	public static final int MAX_KEY_LENGTH = 64;
 
-	private static final Pattern KIND_PATTERN = Pattern.compile("[a-z][a-z0-9_]{0,31}");
 	private static final int MAX_LABEL_LENGTH = 64;
 	private static final int MAX_ACTIVITY_EVENTS = 64;
 	private static final int MAX_ACQUISITION_DIMENSIONS = 4;
@@ -47,7 +46,7 @@ public final class ActorRulesValidator {
 		if (rules.version() != 1) {
 			throw reject("version must be 1");
 		}
-		if (rules.kind() == null || !KIND_PATTERN.matcher(rules.kind()).matches()) {
+		if (!ActorKindNames.isWellFormed(rules.kind())) {
 			throw reject("kind must match [a-z][a-z0-9_]{0,31}");
 		}
 		requireLabel(rules.label());

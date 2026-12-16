@@ -19,6 +19,7 @@ async function sendBatch(config: Config, points: TimedPoint[]): Promise<void> {
 				event_name: point.name,
 				timestamp: point.timestamp.toISOString(),
 				value: point.value,
+				actor_kind: point.actorId === undefined ? undefined : "actor",
 				actor_id: point.actorId,
 				properties: point.properties,
 			})),

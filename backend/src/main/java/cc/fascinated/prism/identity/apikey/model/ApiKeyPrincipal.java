@@ -11,8 +11,10 @@ import java.util.UUID;
  * @param kind           key kind
  * @param allowedOrigins PUBLIC keys: origins allowed to use the key
  * @param retentionDays  the project's retention, copied onto every ingested row
+ * @param projectType   the project's type slug, which selects the pack that describes its events
  */
-public record ApiKeyPrincipal(UUID keyId, UUID projectId, ApiKeyKind kind, List<String> allowedOrigins, int retentionDays) {
+public record ApiKeyPrincipal(UUID keyId, UUID projectId, ApiKeyKind kind, List<String> allowedOrigins, int retentionDays,
+	String projectType) {
 
 	public boolean isPublic() {
 		return kind == ApiKeyKind.PUBLIC;

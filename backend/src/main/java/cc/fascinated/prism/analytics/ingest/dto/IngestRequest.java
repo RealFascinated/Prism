@@ -22,18 +22,22 @@ public record IngestRequest(
 	@Schema(maxLength = 500) List<IngestMetric> metrics) {
 
 	/**
-	 * Documentation model of a single event.
+	 * Documentation model of a single event. An actor pair is sent as both fields or neither.
 	 *
 	 * @param eventName  event name, at most 128 characters
 	 * @param timestamp  RFC 3339 client time; defaults to the received time
 	 * @param value      optional numeric value
-	 * @param actorId    optional user/device/service identifier
+	 * @param actorKind  kind of the actor, one the project has enabled; sent with {@code actorId}
+	 * @param actorId    the actor's identifier within its kind, at most 1024 characters, case-sensitive
 	 * @param properties optional flat object of string, number and boolean values
 	 */
 	public record IngestEvent(
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) @JsonProperty("event_name") String eventName,
 		@Schema(format = "date-time") String timestamp,
 		Double value,
+		@Schema(example = "player", maxLength = 32, pattern = "^[a-z][a-z0-9_]{0,31}$")
+		@JsonProperty("actor_kind") String actorKind,
+		@Schema(example = "7f3c2a1e-9b4d-4c8a-8e5f-1a2b3c4d5e6f", maxLength = 1024)
 		@JsonProperty("actor_id") String actorId,
 		@Schema(description = "Flat object of string, number or boolean values. Keys: letters, digits, underscores; no leading digit.")
 		java.util.Map<String, Object> properties) {

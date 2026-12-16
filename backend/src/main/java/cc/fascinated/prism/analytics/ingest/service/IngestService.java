@@ -6,6 +6,9 @@ import cc.fascinated.prism.identity.apikey.service.ApiKeyGenerator;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.security.HashUtils;
 import cc.fascinated.prism.common.time.Rfc3339;
+import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
+import cc.fascinated.prism.analytics.actor.model.ActorRules;
+import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.ingest.clickhouse.EventWriter;
 import cc.fascinated.prism.analytics.ingest.clickhouse.MetricWriter;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
@@ -13,12 +16,15 @@ import cc.fascinated.prism.analytics.ingest.dto.IngestBody;
 import cc.fascinated.prism.analytics.ingest.dto.IngestResponse;
 import cc.fascinated.prism.analytics.ingest.dto.RejectedMetric;
 import cc.fascinated.prism.analytics.ingest.model.ResolvedMetrics;
+import cc.fascinated.prism.analytics.ingest.validation.ActorBatchContext;
 import cc.fascinated.prism.analytics.ingest.validation.EventValidator;
 import cc.fascinated.prism.analytics.ingest.validation.MetricValidationResult;
 import cc.fascinated.prism.analytics.ingest.validation.MetricValidator;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
 import cc.fascinated.prism.analytics.ingest.validation.ValidationResult;
+import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
+import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.usage.service.UsageCounters;
 import java.time.Clock;
 import java.time.Duration;
@@ -26,8 +32,13 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -50,6 +61,8 @@ public class IngestService {
 	private final JsonMapper jsonMapper;
 	private final ApiKeyAuthenticator authenticator;
 	private final EventValidator eventValidator;
+	private final ActorKindService actorKindService;
+	private final PackRegistry packRegistry;
 	private final EventWriter eventWriter;
 	private final MetricValidator metricValidator;
 	private final MetricSeriesResolver metricSeriesResolver;
@@ -60,12 +73,15 @@ public class IngestService {
 	private final Clock clock;
 
 	public IngestService(JsonMapper jsonMapper, ApiKeyAuthenticator authenticator, EventValidator eventValidator,
+		ActorKindService actorKindService, PackRegistry packRegistry,
 		EventWriter eventWriter, MetricValidator metricValidator, MetricSeriesResolver metricSeriesResolver,
 		MetricWriter metricWriter, IngestProperties properties,
 		UsageCounters usageCounters, IngestMetrics ingestMetrics, Clock clock) {
 		this.jsonMapper = jsonMapper;
 		this.authenticator = authenticator;
 		this.eventValidator = eventValidator;
+		this.actorKindService = actorKindService;
+		this.packRegistry = packRegistry;
 		this.eventWriter = eventWriter;
 		this.metricValidator = metricValidator;
 		this.metricSeriesResolver = metricSeriesResolver;
@@ -167,7 +183,8 @@ public class IngestService {
 		Duration skew = Duration.between(sentAt, receivedAt);
 		String token = deduplicationToken(principal.projectId(), batchId);
 		ValidationResult result = events == null || events.isNull()
-			? new ValidationResult(List.of(), List.of()) : eventValidator.validate(events, receivedAt, skew);
+			? new ValidationResult(List.of(), List.of())
+			: eventValidator.validate(events, receivedAt, skew, actorBatch(principal, events));
 		if (!result.accepted().isEmpty()) {
 			eventWriter.write(principal.projectId(), principal.retentionDays(), receivedAt, result.accepted(), token);
 		}
@@ -189,6 +206,29 @@ public class IngestService {
 		ingestMetrics.recordMetricsRejected(rejectedMetrics);
 		return new IngestResponse(result.accepted().size(), result.rejected(), resolved.points().size(),
 			resolved.overflowed(), rejectedMetrics);
+	}
+
+	/**
+	 * Resolves what the batch's events need from the project: the published rules of every well-formed actor kind they
+	 * name, in one lookup, and the event catalogue of the project's pack.
+	 *
+	 * @param principal the authenticated key, which carries the project and its type
+	 * @param events    the {@code events} array of the request
+	 * @return the batch context for the event validator
+	 */
+	private ActorBatchContext actorBatch(ApiKeyPrincipal principal, JsonNode events) {
+		Set<String> kinds = new HashSet<>();
+		for (JsonNode event : events) {
+			JsonNode kind = event.isObject() ? event.get("actor_kind") : null;
+			if (kind != null && kind.isString() && ActorKindNames.isWellFormed(kind.stringValue())) {
+				kinds.add(kind.stringValue());
+			}
+		}
+		Map<String, ActorRules> rulesByKind = kinds.isEmpty()
+			? Map.of() : actorKindService.resolve(principal.projectId(), kinds);
+		Map<String, EventDescriptor> eventsByName = packRegistry.require(principal.projectType()).events().stream()
+			.collect(Collectors.toMap(EventDescriptor::name, Function.identity()));
+		return new ActorBatchContext(principal.kind(), rulesByKind, eventsByName);
 	}
 
 	/**

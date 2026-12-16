@@ -316,7 +316,7 @@ class McpReadToolsTests extends IntegrationTestBase {
 	}
 
 	private static String join(String actor, String version, int hoursAgo) {
-		return "{\"event_name\":\"player_join\",\"actor_id\":\"" + actor + "\",\"timestamp\":\""
+		return "{\"event_name\":\"player_join\",\"actor_kind\":\"actor\",\"actor_id\":\"" + actor + "\",\"timestamp\":\""
 			+ Instant.now().minusSeconds(hoursAgo * 3600L) + "\",\"properties\":{\"version\":\"" + version + "\"}}";
 	}
 

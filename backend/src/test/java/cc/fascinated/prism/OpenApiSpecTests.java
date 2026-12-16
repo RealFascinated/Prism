@@ -46,7 +46,9 @@ class OpenApiSpecTests extends IntegrationTestBase {
 		assertThat(propertyNames(schemas.get("IngestRequest")))
 			.containsExactlyInAnyOrder("batch_id", "sent_at", "api_key", "events", "metrics");
 		assertThat(propertyNames(schemas.get("IngestEvent")))
-			.containsExactlyInAnyOrder("event_name", "timestamp", "value", "actor_id", "properties");
+			.containsExactlyInAnyOrder("event_name", "timestamp", "value", "actor_kind", "actor_id", "properties");
+		assertThat(schemas.get("IngestEvent").get("properties").get("actor_kind").get("example").asString())
+			.isEqualTo("player");
 		assertThat(propertyNames(schemas.get("IngestMetric")))
 			.containsExactlyInAnyOrder("name", "kind", "labels", "start", "end", "value", "histogram");
 		assertThat(propertyNames(schemas.get("IngestHistogram")))

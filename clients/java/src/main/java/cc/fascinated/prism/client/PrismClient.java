@@ -51,6 +51,8 @@ import java.util.function.Consumer;
  */
 public final class PrismClient implements AutoCloseable {
 
+	/** The generic actor kind every project enables; points with an actor id are sent under it. */
+	private static final String GENERIC_ACTOR_KIND = "actor";
 	private static final String NOT_PRISM_HINT = " - this does not look like a Prism ingest response; check the configured endpoint URL";
 	private static final ObjectMapper PROBLEM_MAPPER = new ObjectMapper();
 	private static final int MAX_BODY_EXCERPT = 300;
@@ -396,6 +398,7 @@ public final class PrismClient implements AutoCloseable {
 				.eventName(point.name())
 				.timestamp(queued.timestamp())
 				.value(point.value())
+				.actorKind(point.actorId() == null ? null : GENERIC_ACTOR_KIND)
 				.actorId(point.actorId())
 				.properties(queued.properties().isEmpty() ? null : queued.properties()));
 		}

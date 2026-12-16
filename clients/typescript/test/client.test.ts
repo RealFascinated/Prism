@@ -53,6 +53,7 @@ describe("PrismClient", () => {
 		expect(events).toHaveLength(1)
 		expect(events[0].event_name).toBe("page_view")
 		expect(events[0].value).toBe(1.5)
+		expect(events[0].actor_kind).toBe("actor")
 		expect(events[0].actor_id).toBe("u1")
 		expect(events[0].properties).toEqual({ plan: "pro" })
 		expect(Number.isNaN(Date.parse(events[0].timestamp))).toBe(false)

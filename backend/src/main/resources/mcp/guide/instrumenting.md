@@ -52,7 +52,12 @@ Set `metricsFlushInterval` on the builder, and call `close()` on shutdown.
 
 ## Actors
 
-A project counts its visitors and players as actors of an enabled kind. Each kind names the property that identifies its actor and the keys its events must carry, so send those with the format the kind declares. Events a kind lists as activity count towards it.
+An event that belongs to an actor sends `actor_kind` and `actor_id` together, or neither. `actor_kind` is the kind the project has enabled, `actor_id` is that actor's id within the kind and is case-sensitive. An event with neither is unattributed and still counts in every metric that does not need an actor.
+
+- The API key must be allowed to send that kind. A PUBLIC key from a browser can only send kinds that accept public keys.
+- Each kind's rules name the properties an event of that kind must carry, with their formats. An event that misses one is rejected with `invalid_actor_context`.
+- A kind names the events that count as its activity. Other events of the kind are context only.
+- Leave both fields out for an unattributed event. `null` is rejected.
 
 ## After the first flush
 

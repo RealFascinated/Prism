@@ -66,6 +66,7 @@ public class EventWriter {
 				} else {
 					generator.writeNumberProperty("value", event.value());
 				}
+				generator.writeStringProperty("actor_kind", event.actorKind());
 				generator.writeStringProperty("actor_id", event.actorId());
 				generator.writeNumberProperty("retention_days", retentionDays);
 				generator.writeName("properties");
