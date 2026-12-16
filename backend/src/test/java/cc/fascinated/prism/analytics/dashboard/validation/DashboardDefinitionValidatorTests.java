@@ -176,6 +176,36 @@ class DashboardDefinitionValidatorTests {
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), query)), "panels[0].query.filters[0]", "missing");
 	}
 
+	@Test
+	void requiresAnActorKindOnlyForActorIdVariables() throws Exception {
+		assertInvalid(document("[{\"name\":\"player\",\"property\":\"actor_id\"}]"), "variables[0]", "actor_kind");
+		assertInvalid(document("[{\"name\":\"region\",\"property\":\"region\",\"actor_kind\":\"generic\"}]"), "variables[0]");
+	}
+
+	@Test
+	void requiresTheVariablesKindOnAQueryFilteredByAnActorVariable() throws Exception {
+		String variables = "[{\"name\":\"player\",\"property\":\"actor_id\",\"actor_kind\":\"generic\"}]";
+		String filter = "\"filters\":[{\"property\":\"actor_id\",\"op\":\"eq\",\"value\":\"${player}\"}]";
+		assertInvalid(document(variables, panel("p1", grid(0, 0, 12, 8),
+			"{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"actor_kind\":\"minecraft\"," + filter + "}")),
+			"panels[0].query.filters[0]", "holds actors of kind generic");
+		assertInvalid(document(variables, panel("p1", grid(0, 0, 12, 8),
+			"{\"event_name\":\"purchase\",\"aggregation\":\"count\"," + filter + "}")),
+			"panels[0].query.filters[0]", "holds actors of kind generic");
+		validator.validate(PROJECT, mapper.readTree(document(variables, panel("p1", grid(0, 0, 12, 8),
+			"{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"actor_kind\":\"generic\"," + filter + "}"))));
+	}
+
+	@Test
+	void rejectsTheActorsSourceUntilItsCompilerExists() throws Exception {
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8),
+			"{\"source\":\"actors\",\"aggregation\":\"count\",\"actor_kind\":\"generic\",\"horizon_days\":7}")),
+			"panels[0].query.source", "not available");
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8),
+			"{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"horizon_days\":7}")),
+			"panels[0].query.horizon_days", "only the actors source");
+	}
+
 	private static String row(String id, int y, String extra) {
 		return "{\"id\":\"" + id + "\",\"title\":\"Section\",\"type\":\"row\"" + extra + ",\"grid\":"
 			+ grid(0, y, 24, 1) + "}";

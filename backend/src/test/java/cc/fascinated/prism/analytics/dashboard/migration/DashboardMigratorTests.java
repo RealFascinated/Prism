@@ -18,7 +18,7 @@ class DashboardMigratorTests {
 		new CanonicalDefaultsMigration(), new StatWholeRangeMigration(),
 		new SeriesNameMigration(), new ValueFormatMigration(), new RateAggregationMigration(), new MetricsSourceMigration(),
 		new LegendPositionMigration(), new SmoothLinesMigration(), new TimeSeriesMetricsMigration(), new HeatmapPanelMigration(),
-		new DisplayFormatsMigration(), new SharedCrosshairMigration()));
+		new DisplayFormatsMigration(), new SharedCrosshairMigration(), new TypedEventMigration()));
 
 	private ObjectNode versionOne(String columns) {
 		return (ObjectNode) mapper.readTree("{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"

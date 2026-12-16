@@ -24,8 +24,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -52,6 +54,9 @@ public class DashboardDefinitionValidator {
 	public static final int MAX_NAME_LENGTH = 100;
 
 	private static final Set<String> SUMMING_REDUCES = Set.of("sum", "avg");
+	private static final String ACTORS_SOURCE = "actors";
+	private static final List<String> ACTORS_ONLY_FIELDS = List.of("stream", "horizon_days", "acquisition_dimension",
+		"acquisition_value");
 	private static final List<String> PIE_ONLY_OPTIONS = List.of("donut", "show_values", "max_slices");
 	private static final Duration PROBE_RANGE = Duration.ofMinutes(30);
 	private static final String SCHEMA_RESOURCE = "dashboard/definition.schema.json";
@@ -194,17 +199,18 @@ public class DashboardDefinitionValidator {
 			});
 		}
 		Set<String> variableNames = new HashSet<>();
+		Map<String, String> actorVariableKinds = new HashMap<>();
 		JsonNode variables = definition.path("variables");
 		for (int index = 0; index < variables.size(); index++) {
 			if (!brokenElements.contains("/variables/" + index)) {
-				checkVariable(index, variables.get(index), variableNames, sink);
+				checkVariable(index, variables.get(index), variableNames, actorVariableKinds, sink);
 			}
 		}
 		Set<String> ids = new HashSet<>();
 		JsonNode panels = definition.path("panels");
 		for (int index = 0; index < panels.size(); index++) {
 			if (!brokenElements.contains("/panels/" + index)) {
-				checkPanel(projectId, index, panels.get(index), ids, variableNames, sink);
+				checkPanel(projectId, index, panels.get(index), ids, variableNames, actorVariableKinds, sink);
 			}
 		}
 	}
@@ -243,7 +249,8 @@ public class DashboardDefinitionValidator {
 		return error.getMessage();
 	}
 
-	private void checkVariable(int index, JsonNode variable, Set<String> names, Consumer<ApiException> sink) {
+	private void checkVariable(int index, JsonNode variable, Set<String> names, Map<String, String> actorVariableKinds,
+		Consumer<ApiException> sink) {
 		String name = variable.path("name").asString();
 		if (!names.add(name)) {
 			sink.accept(invalid("variables[" + index + "]: the name " + name + " is used twice"));
@@ -253,10 +260,13 @@ public class DashboardDefinitionValidator {
 			&& !PropertyKeys.isValid(property, ingestProperties.maxPropertyKeyLength())) {
 			sink.accept(invalid("variables[" + index + "].property: must be a property name or actor_id"));
 		}
+		if (QueryCompiler.ACTOR_FIELD.equals(property)) {
+			actorVariableKinds.put(name, variable.path("actor_kind").asString());
+		}
 	}
 
 	private void checkPanel(UUID projectId, int index, JsonNode panel, Set<String> ids, Set<String> variableNames,
-		Consumer<ApiException> sink) {
+		Map<String, String> actorVariableKinds, Consumer<ApiException> sink) {
 		String prefix = "panels[" + index + "]";
 		String type = panel.path("type").asString();
 		if (!ids.add(panel.path("id").asString())) {
@@ -275,6 +285,8 @@ public class DashboardDefinitionValidator {
 		attempt(sink, () -> checkHeatmap(query, type, prefix));
 		attempt(sink, () -> checkStatReduce(query, panel.path("display"), type, prefix));
 		attempt(sink, () -> {
+			checkActorsSourceUnavailable(query, prefix);
+			checkVariableKinds(query, actorVariableKinds, prefix);
 			try {
 				queryCompiler.compile(projectId, probeRequest(query, variableNames, prefix));
 			} catch (ApiException exception) {
@@ -285,6 +297,56 @@ public class DashboardDefinitionValidator {
 			}
 		});
 		attempt(sink, () -> checkDisplay(panel.path("display"), query, type, prefix));
+	}
+
+	/**
+	 * Rejects the {@code actors} source and its fields until the actors compiler exists. The schema describes the shape
+	 * now so the next step adds no version bump, but no dashboard may run an actors query before then.
+	 *
+	 * @param query a panel query
+	 * @param prefix the panel's place in the document, for the message
+	 * @throws ApiException 400 {@code invalid_dashboard} when the query uses the actors source or one of its fields
+	 */
+	private static void checkActorsSourceUnavailable(JsonNode query, String prefix) {
+		if (ACTORS_SOURCE.equals(query.path("source").asString())) {
+			throw invalid(prefix + ".query.source: the actors source is not available in dashboards yet");
+		}
+		for (String field : ACTORS_ONLY_FIELDS) {
+			if (query.has(field)) {
+				throw invalid(prefix + ".query." + field + ": only the actors source has this field, and it is not available in dashboards yet");
+			}
+		}
+	}
+
+	/**
+	 * Rejects a filter that takes an actor-ID variable's value when the query names a different kind, or none. The
+	 * variable's values are only actor IDs of its own kind, so the query must read that kind to match them.
+	 *
+	 * @param query a panel query
+	 * @param actorVariableKinds the kind of each variable that holds actor IDs, by variable name
+	 * @param prefix the panel's place in the document, for the message
+	 * @throws ApiException 400 {@code invalid_dashboard} when a filter's variable has another kind than the query's
+	 */
+	private static void checkVariableKinds(JsonNode query, Map<String, String> actorVariableKinds, String prefix) {
+		checkVariableKinds(query.path("filters"), query.path("actor_kind").asString(""), actorVariableKinds,
+			prefix + ".query.filters");
+		checkVariableKinds(query.path("cohort").path("filters"), query.path("actor_kind").asString(""),
+			actorVariableKinds, prefix + ".query.cohort.filters");
+	}
+
+	private static void checkVariableKinds(JsonNode filters, String queryKind, Map<String, String> actorVariableKinds,
+		String path) {
+		for (int index = 0; index < filters.size(); index++) {
+			Matcher reference = VariableReferences.REFERENCE.matcher(filters.get(index).path("value").asString(""));
+			if (!reference.matches() || !actorVariableKinds.containsKey(reference.group(1))) {
+				continue;
+			}
+			String variableKind = actorVariableKinds.get(reference.group(1));
+			if (!variableKind.equals(queryKind)) {
+				throw invalid(path + "[" + index + "]: variable " + reference.group(1) + " holds actors of kind "
+					+ variableKind + ", so set actor_kind to " + variableKind);
+			}
+		}
 	}
 
 	/**

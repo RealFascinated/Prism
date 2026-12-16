@@ -2,7 +2,7 @@
 
 ## Filters
 
-A filter is `{property, op, value}`. `property` is a property key, `actor_id` or `event_name`. At most {{max_filters}} filters per query.
+A filter is `{property, op, value}`. `property` is a property key, `actor_id` or `event_name`. A filter on `actor_id` needs the query's `actor_kind`. At most {{max_filters}} filters per query.
 
 Operators: {{filter_operators}}.
 
@@ -26,7 +26,7 @@ A variable is a dropdown the viewer uses to fill a filter value:
 ```
 
 - `name` is an identifier, unique in the dashboard.
-- `property` is the property key (or `actor_id`) whose values fill the dropdown.
+- `property` is the property key (or `actor_id`) whose values fill the dropdown. A variable on `actor_id` also takes `actor_kind`, the kind of those actors, and a query that filters on it must name the same `actor_kind`.
 - `default` is used until the viewer picks one.
 - A filter uses the variable with a `value` of exactly `${region}`. It cannot be part of a longer text. Naming a variable that does not exist is rejected.
 - For `in`, the variable stands for the list; for `gt` and `lt` it must hold a number.

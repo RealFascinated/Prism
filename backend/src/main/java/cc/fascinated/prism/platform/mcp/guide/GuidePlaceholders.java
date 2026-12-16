@@ -11,6 +11,7 @@ import cc.fascinated.prism.analytics.query.compiler.UsageMetric;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -22,6 +23,11 @@ import tools.jackson.databind.JsonNode;
  * or the live schema, so the guide cannot list a value the validator no longer accepts.
  */
 final class GuidePlaceholders {
+
+	/**
+	 * Query sources the schema declares but dashboards do not accept yet, left out of the guide until they are.
+	 */
+	private static final String[] UNAVAILABLE_SOURCES = {"actors"};
 
 	/**
 	 * Builds every placeholder value.
@@ -44,7 +50,7 @@ final class GuidePlaceholders {
 		values.put("color_scale_options", schemaList(schema, "/$defs/display/properties/color_scale/enum"));
 		values.put("show_values_options", schemaList(schema, "/$defs/display/properties/show_values/enum"));
 		values.put("value_format_options", schemaList(schema, "/$defs/display/properties/value_format/enum"));
-		values.put("query_sources", schemaList(schema, "/$defs/query/properties/source/enum"));
+		values.put("query_sources", schemaList(schema, "/$defs/query/properties/source/enum", UNAVAILABLE_SOURCES));
 		values.put("max_variables", schema.at("/properties/variables/maxItems").asString());
 		values.put("max_metrics", schema.at("/$defs/query/properties/metrics/maxItems").asString());
 		values.put("max_thresholds", schema.at("/$defs/thresholds/maxItems").asString());
@@ -66,12 +72,13 @@ final class GuidePlaceholders {
 		return values;
 	}
 
-	private static String schemaList(JsonNode schema, String pointer) {
+	private static String schemaList(JsonNode schema, String pointer, String... excluded) {
 		JsonNode values = schema.at(pointer);
 		if (!values.isArray()) {
 			throw new IllegalStateException("The dashboard schema has no list at " + pointer);
 		}
-		return StreamSupport.stream(values.spliterator(), false).map((value) -> "`" + value.asString() + "`")
+		return StreamSupport.stream(values.spliterator(), false).map(JsonNode::asString)
+			.filter((value) -> !List.of(excluded).contains(value)).map((value) -> "`" + value + "`")
 			.collect(Collectors.joining(", "));
 	}
 

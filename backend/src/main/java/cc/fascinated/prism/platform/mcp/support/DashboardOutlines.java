@@ -31,7 +31,8 @@ public final class DashboardOutlines {
 		List<McpVariable> variables = new ArrayList<>();
 		for (JsonNode variable : definition.path("variables")) {
 			variables.add(new McpVariable(variable.path("name").asString(), text(variable.path("label")),
-				variable.path("property").asString(), variable.has("default") ? variable.get("default") : null));
+				variable.path("property").asString(), variable.has("default") ? variable.get("default") : null,
+					text(variable.path("actor_kind"))));
 		}
 		List<McpPanelOutline> panels = new ArrayList<>();
 		for (JsonNode panel : definition.path("panels")) {
