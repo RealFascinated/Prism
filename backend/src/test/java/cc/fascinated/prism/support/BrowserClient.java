@@ -74,6 +74,10 @@ public final class BrowserClient {
 		return delete(path, true);
 	}
 
+	public Reply deleteWithBody(String path, String json) throws Exception {
+		return sendWithBody("DELETE", path, json, true);
+	}
+
 	public Reply delete(String path, boolean withCsrf) throws Exception {
 		return sendWithBody("DELETE", path, null, withCsrf);
 	}

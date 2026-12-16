@@ -17,7 +17,11 @@ public enum AuditDetailKey {
 	METHOD("method"),
 	REVISION("revision"),
 	VIA("via"),
-	TOKEN("token");
+	TOKEN("token"),
+	POINTS("points"),
+	FROM("from"),
+	TO("to"),
+	LABELS("labels");
 
 	private final String value;
 

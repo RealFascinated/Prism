@@ -35,7 +35,9 @@ public enum AuditAction {
 	DASHBOARD_CREATED("dashboard.created"),
 	DASHBOARD_UPDATED("dashboard.updated"),
 	DASHBOARD_DELETED("dashboard.deleted"),
-	DASHBOARD_RESTORED("dashboard.restored");
+	DASHBOARD_RESTORED("dashboard.restored"),
+	METRIC_DELETED("metric.deleted"),
+	METRIC_DATA_DELETED("metric.data_deleted");
 
 	private final String value;
 

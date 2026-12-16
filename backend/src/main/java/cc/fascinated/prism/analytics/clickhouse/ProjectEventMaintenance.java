@@ -1,7 +1,6 @@
 package cc.fascinated.prism.analytics.clickhouse;
 
 import com.clickhouse.client.api.Client;
-import com.clickhouse.client.api.command.CommandSettings;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.util.List;
 import java.util.Map;
@@ -19,9 +18,11 @@ public class ProjectEventMaintenance {
 	private static final List<String> TABLES = List.of("events", "events_hourly");
 
 	private final Client client;
+	private final ClickHouseMutations mutations;
 
-	public ProjectEventMaintenance(Client client) {
+	public ProjectEventMaintenance(Client client, ClickHouseMutations mutations) {
 		this.client = client;
+		this.mutations = mutations;
 	}
 
 	/**
@@ -31,7 +32,7 @@ public class ProjectEventMaintenance {
 	 */
 	public void deleteEvents(UUID projectId) {
 		for (String table : TABLES) {
-			runMutation("ALTER TABLE " + table + " DELETE WHERE project_id = {projectId:UUID}",
+			mutations.run("ALTER TABLE " + table + " DELETE WHERE project_id = {projectId:UUID}",
 				Map.of("projectId", projectId.toString()));
 		}
 	}
@@ -63,15 +64,9 @@ public class ProjectEventMaintenance {
 	 */
 	public void updateRetention(UUID projectId, int retentionDays) {
 		for (String table : TABLES) {
-			runMutation("ALTER TABLE " + table
+			mutations.run("ALTER TABLE " + table
 				+ " UPDATE retention_days = {retentionDays:UInt16} WHERE project_id = {projectId:UUID}",
 				Map.of("projectId", projectId.toString(), "retentionDays", retentionDays));
 		}
-	}
-
-	private void runMutation(String statement, Map<String, Object> parameters) {
-		CommandSettings settings = new CommandSettings();
-		settings.serverSetting("mutations_sync", "2");
-		client.execute(statement, parameters, settings).join();
 	}
 }

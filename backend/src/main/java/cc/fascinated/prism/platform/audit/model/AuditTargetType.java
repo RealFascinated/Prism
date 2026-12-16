@@ -11,7 +11,8 @@ public enum AuditTargetType {
 	INVITE("invite"),
 	API_KEY("api_key"),
 	ACCESS_TOKEN("access_token"),
-	DASHBOARD("dashboard");
+	DASHBOARD("dashboard"),
+	METRIC("metric");
 
 	private final String value;
 

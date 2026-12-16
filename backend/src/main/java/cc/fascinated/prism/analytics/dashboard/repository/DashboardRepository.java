@@ -29,6 +29,14 @@ public interface DashboardRepository extends JpaRepository<DashboardRow, UUID> {
 		ORDER BY d.name, d.id""")
 	List<DashboardSummaryResponse> findSummariesOfProject(UUID projectId, UUID userId);
 
+	/**
+	 * Lists the definitions of all of a project's dashboards.
+	 *
+	 * @param projectId the project
+	 */
+	@Query("SELECT d.definition FROM DashboardRow d WHERE d.projectId = :projectId")
+	List<String> findDefinitionsOfProject(UUID projectId);
+
 	@Query("SELECT d FROM DashboardRow d WHERE d.id = :dashboardId AND d.projectId = :projectId")
 	Optional<DashboardRow> findOfProject(UUID dashboardId, UUID projectId);
 
