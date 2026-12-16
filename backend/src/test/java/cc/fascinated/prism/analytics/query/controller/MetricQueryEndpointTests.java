@@ -123,13 +123,54 @@ class MetricQueryEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void counterRateIsPerSecondOfTheBucket() throws Exception {
+	void counterRateIsTheIncreaseOverTheSecondsThePointsCover() throws Exception {
 		List<Double> rates = onlySeries(run(query("http_requests", "rate", "1h", ",\"per\":\"1s\"")));
 
-		assertThat(rates.get(0)).isCloseTo(35.0 / 3600, within(1e-9));
-		assertThat(rates.get(1)).isCloseTo(30.0 / 3600, within(1e-9));
+		assertThat(rates.get(0)).isCloseTo(35.0 / 10, within(1e-9));
+		assertThat(rates.get(1)).isCloseTo(30.0 / 10, within(1e-9));
 		List<Double> perMinute = onlySeries(run(query("http_requests", "rate", "1h", ",\"per\":\"1m\"")));
-		assertThat(perMinute.get(0)).isCloseTo(35.0 / 60, within(1e-9));
+		assertThat(perMinute.get(0)).isCloseTo(35.0 * 6, within(1e-9));
+	}
+
+	private void ingestPartialHour() throws Exception {
+		List<Object> points = new ArrayList<>();
+		for (int window = 1; window <= 5; window++) {
+			Instant end = D0.plusSeconds(7200 + window * 30L);
+			Map<String, Object> counter = MetricFixtures.counter("partial_requests", Map.of(), end, 10);
+			counter.put("start", end.toEpochMilli() - 30_000);
+			points.add(counter);
+			Map<String, Object> latency = MetricFixtures.histogram("partial_latency_ms", Map.of(), end,
+				MetricFixtures.histogramValue(6, 60, 10, 10, 0, Map.of("117", 6L)));
+			latency.put("start", end.toEpochMilli() - 30_000);
+			points.add(latency);
+		}
+		ingest(points.toArray());
+	}
+
+	@Test
+	void rateOfAPartialLastBucketCoversOnlyTheWindowsThatReported() throws Exception {
+		ingestPartialHour();
+
+		List<Double> counter = onlySeries(run(query("partial_requests", "rate", "1h", ",\"per\":\"1s\"")));
+		List<Double> histogram = onlySeries(run(query("partial_latency_ms", "rate", "1h", ",\"per\":\"1m\"")));
+
+		assertThat(counter.get(2)).isCloseTo(50.0 / 150, within(1e-9));
+		assertThat(histogram.get(2)).isCloseTo(30.0 / 150 * 60, within(1e-9));
+		List<Double> fromRollup = onlySeries(run(query("partial_requests", "rate", "5m", ",\"per\":\"1s\"")));
+		assertThat(fromRollup.get(24)).isCloseTo(50.0 / 150, within(1e-9));
+		List<Double> fromRaw = onlySeries(run(query("partial_requests", "rate", "30s", ",\"per\":\"1s\"")));
+		assertThat(fromRaw.get(241)).isCloseTo(10.0 / 30, within(1e-9));
+	}
+
+	@Test
+	void wholeRangeRateDividesByTheSecondsThePointsCover() throws Exception {
+		ingestPartialHour();
+
+		JsonNode response = run("{\"source\":\"metrics\",\"metric\":\"partial_requests\",\"from\":\"" + D0
+			+ "\",\"to\":\"" + D0.plus(3, ChronoUnit.HOURS)
+			+ "\",\"metrics\":[{\"key\":\"rate\",\"aggregation\":\"rate\",\"per\":\"1s\"}]}");
+
+		assertThat(response.get("rows").get(0).get(0).asDouble()).isCloseTo(50.0 / 150, within(1e-9));
 	}
 
 	@Test

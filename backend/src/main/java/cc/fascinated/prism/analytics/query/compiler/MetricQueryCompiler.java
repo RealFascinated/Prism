@@ -295,12 +295,12 @@ public class MetricQueryCompiler {
 	 * @param table whether the query is a table query, where an empty result must read as no value for aggregations
 	 *              that have no neutral value
 	 */
-	private static String aggregate(Aggregation aggregation, RatePer per, String windowSeconds, MetricKind kind,
-		Rollup rollup, boolean table) {
+	private static String aggregate(Aggregation aggregation, RatePer per, MetricKind kind, Rollup rollup,
+		boolean table) {
 		String reduced = switch (aggregation) {
 			case SUM -> rollup.sumValue();
 			case RATE -> per.scale(kind == MetricKind.HISTOGRAM ? rollup.sumObservations() : rollup.sumValue(),
-				windowSeconds);
+				rollup.coveredSeconds());
 			case AVG -> "if(" + rollup.sumObservations() + " = 0, NULL, " + rollup.sumValue() + " / "
 				+ rollup.sumObservations() + ")";
 			case MIN -> rollup.minValue();
@@ -333,8 +333,7 @@ public class MetricQueryCompiler {
 				+ "\nFROM (\n" + bucketRows(scope, rollup, bucket + " AS " + QueryColumns.BUCKET) + "\n)\nGROUP BY "
 				+ String.join(", ", groupByColumns);
 		} else {
-			String reduced = aggregate(aggregation, per, RatePer.bucketSeconds(QueryColumns.BUCKET, window.interval().seconds()), kind,
-				rollup, false);
+			String reduced = aggregate(aggregation, per, kind, rollup, false);
 			List<String> select = new ArrayList<>();
 			select.add(bucket + " AS " + QueryColumns.BUCKET);
 			select.addAll(groupColumns);
@@ -392,8 +391,7 @@ public class MetricQueryCompiler {
 				percentileSelect.add(quantile(column.aggregation()) + " AS " + QueryColumns.metricAlias(index));
 			} else {
 				anySample = true;
-				sampleSelect.add(aggregate(column.aggregation(), column.per(), RatePer.bucketSeconds(QueryColumns.BUCKET, step),
-					kind, rollup, false) + " AS " + QueryColumns.metricAlias(index));
+				sampleSelect.add(aggregate(column.aggregation(), column.per(), kind, rollup, false) + " AS " + QueryColumns.metricAlias(index));
 			}
 		}
 		String groupClause = "\nGROUP BY " + String.join(", ", keyColumns);
@@ -434,7 +432,6 @@ public class MetricQueryCompiler {
 		List<TableColumns.Column> columns = plan.columns();
 		int limit = plan.limit();
 		scope.parameters.put("limit", limit);
-		String windowSeconds = RatePer.windowSeconds(window.fromEpoch(), window.toEpoch());
 		List<String> groupColumns = scope.groupColumns();
 		List<String> sampleSelect = new ArrayList<>(groupColumns);
 		List<String> percentileSelect = new ArrayList<>(groupColumns);
@@ -443,7 +440,7 @@ public class MetricQueryCompiler {
 			if (column.aggregation().isPercentile()) {
 				percentileSelect.add(quantile(column.aggregation()) + " AS " + QueryColumns.metricAlias(index));
 			} else {
-				sampleSelect.add(aggregate(column.aggregation(), column.per(), windowSeconds, kind, rollup, true) + " AS "
+				sampleSelect.add(aggregate(column.aggregation(), column.per(), kind, rollup, true) + " AS "
 					+ QueryColumns.metricAlias(index));
 			}
 		}
@@ -546,16 +543,16 @@ public class MetricQueryCompiler {
 	private enum Rollup {
 
 		RAW("metric_samples", "metric_buckets", "timestamp", 1, "sum(value)", "sum(count)",
-			"min(min)", "max(max)", "argMax(value, timestamp)", "count", "zero_count"),
+			"min(min)", "max(max)", "argMax(value, timestamp)", "count", "zero_count", "sum(duration_ms) / 1000"),
 		FIVE_MINUTES("metric_samples_5m", "metric_buckets_5m", "start", FIVE_MINUTES_SECONDS, "sum(value_sum)",
 			"sum(observation_count)", "min(value_min)", "max(value_max)",
-			"argMaxMerge(value_last)", "observations", "zero_observations"),
+			"argMaxMerge(value_last)", "observations", "zero_observations", "sum(window_seconds)"),
 		HOURLY("metric_samples_1h", "metric_buckets_1h", "start", ONE_HOUR_SECONDS, "sum(value_sum)", "sum(observation_count)",
 			"min(value_min)", "max(value_max)", "argMaxMerge(value_last)", "observations",
-			"zero_observations"),
+			"zero_observations", "sum(window_seconds)"),
 		DAILY("metric_samples_1d", "metric_buckets_1d", "start", ONE_DAY_SECONDS, "sum(value_sum)", "sum(observation_count)",
 			"min(value_min)", "max(value_max)", "argMaxMerge(value_last)", "observations",
-			"zero_observations");
+			"zero_observations", "sum(window_seconds)");
 
 		private final String samples;
 		private final String buckets;
@@ -568,10 +565,11 @@ public class MetricQueryCompiler {
 		private final String lastValue;
 		private final String bucketCountColumn;
 		private final String zeroColumn;
+		private final String sumSeconds;
 
 		Rollup(String samples, String buckets, String timeColumn, long seconds, String sumValue, String sumObservations,
 			String minValue, String maxValue, String lastValue, String bucketCountColumn,
-			String zeroColumn) {
+			String zeroColumn, String sumSeconds) {
 			this.samples = samples;
 			this.buckets = buckets;
 			this.timeColumn = timeColumn;
@@ -583,6 +581,7 @@ public class MetricQueryCompiler {
 			this.lastValue = lastValue;
 			this.bucketCountColumn = bucketCountColumn;
 			this.zeroColumn = zeroColumn;
+			this.sumSeconds = sumSeconds;
 		}
 
 		private boolean rolledUp() {
@@ -624,6 +623,16 @@ public class MetricQueryCompiler {
 		/** The weight of one bucket row: the plain count column, to be summed by the caller's grouping. */
 		private String bucketCount() {
 			return bucketCountColumn;
+		}
+
+		/**
+		 * The seconds the grouped points cover, for a rate. Points are stamped at the end of their window, so the time
+		 * since the bucket start says nothing about what a partial bucket covers; the stored window lengths do. Series
+		 * that report in parallel are averaged so that combining them does not multiply the time. Never below a
+		 * millisecond, so a group without points reads 0 rather than dividing by zero.
+		 */
+		private String coveredSeconds() {
+			return "greatest(0.001, " + sumSeconds + " / greatest(1, uniqExact(fingerprint)))";
 		}
 
 		/** The raw column holding observations that were not above zero, never aggregated. */
