@@ -64,10 +64,37 @@ public record ActorRules(int version, String kind, String label, Set<ApiKeyKind>
 	 * @param quit the event that closes a session
 	 * @param switchEvent the event that moves a network session to another server, or {@code null}
 	 * @param graceSeconds the rejoin grace in seconds
+	 * @param keys the property keys the stream reads from its events
 	 */
 	@JsonIgnoreProperties(ignoreUnknown = false)
 	public record Stream(StreamId id, String join, String heartbeat, String quit, String switchEvent,
-		int graceSeconds) {
+		int graceSeconds, StreamKeys keys) {
+	}
+
+	/**
+	 * The property keys a lifecycle stream reads from its events. A {@code null} key is not read.
+	 *
+	 * @param toServer the key that names the server a player joins or moves to
+	 * @param fromServer the key that names the server a player leaves or moves from
+	 * @param maxNameLength the longest server name in characters
+	 * @param rejoinGrace the key that carries the rejoin grace frozen into an entry event, in milliseconds
+	 * @param maxRejoinGraceMillis the longest rejoin grace an event may carry, in milliseconds
+	 * @param activityWindow the keys of a backend activity report, or {@code null} when the stream has none
+	 */
+	@JsonIgnoreProperties(ignoreUnknown = false)
+	public record StreamKeys(String toServer, String fromServer, int maxNameLength, String rejoinGrace,
+		long maxRejoinGraceMillis, ActivityWindow activityWindow) {
+	}
+
+	/**
+	 * The keys of a backend activity report and the bound on its window.
+	 *
+	 * @param activeKey the key that holds the active duration in milliseconds
+	 * @param windowKey the key that holds the covered window in milliseconds
+	 * @param maxWindowMillis the longest window a report may cover, in milliseconds
+	 */
+	@JsonIgnoreProperties(ignoreUnknown = false)
+	public record ActivityWindow(String activeKey, String windowKey, long maxWindowMillis) {
 	}
 
 	/**

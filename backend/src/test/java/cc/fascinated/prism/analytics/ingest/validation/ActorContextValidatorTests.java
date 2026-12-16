@@ -3,13 +3,18 @@ package cc.fascinated.prism.analytics.ingest.validation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
+import cc.fascinated.prism.analytics.actor.model.ActorRules.ActivityWindow;
+import cc.fascinated.prism.analytics.actor.model.ActorRules.Stream;
+import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
+import cc.fascinated.prism.analytics.pack.service.EventPropertySchemas;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -81,6 +86,57 @@ class ActorContextValidatorTests {
 			.isEqualTo("invalid_actor_context");
 		assertThat(outcome(playerEvent("player.quit", "backend",
 			"\"active_ms\":1,\"window_ms\":2,\"reason\":\"" + "r".repeat(65) + "\""), batch))
+			.isEqualTo("invalid_actor_context");
+	}
+
+	@Test
+	void checksQuitReasonAgainstThePackSchema() throws Exception {
+		ActorBatchContext batch = minecraftBatch();
+		assertThat(outcome(playerEvent("player.quit", "backend", "\"active_ms\":1,\"window_ms\":2,\"reason\":5"),
+			batch)).isEqualTo("invalid_actor_context");
+		assertThat(outcome(playerEvent("player.quit", "backend", "\"active_ms\":1,\"window_ms\":2,\"reason\":\"  \""),
+			batch)).isEqualTo("invalid_actor_context");
+		assertThat(outcome(playerEvent("player.quit", "backend",
+			"\"active_ms\":1,\"window_ms\":2,\"reason\":\"a\\u0001b\""), batch)).isEqualTo("invalid_actor_context");
+		assertThat(outcome(networkEvent("network.quit", "proxy", "\"from_server\":\"lobby\""), batch))
+			.isEqualTo("invalid_actor_context");
+	}
+
+	@Test
+	void usesTheSchemaADifferentPackDeclares() throws Exception {
+		ProjectPack pack = withEventSchema(PACKS.require("minecraft"), "player.quit",
+			"{\"type\": \"object\", \"required\": [\"reason\"], \"properties\": {\"reason\": "
+				+ "{\"type\": \"string\", \"maxLength\": 8}}}");
+		ActorBatchContext batch = batchOf(pack);
+		assertThat(outcome(playerEvent("player.quit", "backend", "\"active_ms\":1,\"window_ms\":2,\"reason\":\"12345678\""),
+			batch)).isEqualTo("accepted");
+		assertThat(outcome(playerEvent("player.quit", "backend", "\"active_ms\":1,\"window_ms\":2,\"reason\":\"123456789\""),
+			batch)).isEqualTo("invalid_actor_context");
+	}
+
+	@Test
+	void refusesPropertiesThatBelongToOtherEventsOnQuits() throws Exception {
+		ActorBatchContext batch = minecraftBatch();
+		assertThat(outcome(playerEvent("player.quit", "backend",
+			"\"active_ms\":1,\"window_ms\":2,\"reason\":\"x\",\"join_host\":\"example.com\""), batch))
+			.isEqualTo("invalid_actor_context");
+	}
+
+	@Test
+	void readsStreamKeysFromThePresetInsteadOfFixedNames() throws Exception {
+		ProjectPack minecraft = PACKS.require("minecraft");
+		ActorRules rules = withStreamKeys(rulesByKind(minecraft).get("player"), new StreamKeys("target", null, 8,
+			"grace_ms", 1000, new ActivityWindow("active_ms", "window_ms", 300_000)));
+		ActorBatchContext batch = new ActorBatchContext(ApiKeyKind.SECRET, Map.of("player", rules),
+			eventsByName(minecraft), minecraft.propertySchemas());
+
+		assertThat(outcome(playerEvent("player.join", "backend", "\"target\":\"lobby\",\"grace_ms\":1000"), batch))
+			.isEqualTo("accepted");
+		assertThat(outcome(playerEvent("player.join", "backend", "\"to_server\":\"x\",\"rejoin_grace_ms\":999999"),
+			batch)).isEqualTo("accepted");
+		assertThat(outcome(playerEvent("player.join", "backend", "\"grace_ms\":1001"), batch))
+			.isEqualTo("invalid_actor_context");
+		assertThat(outcome(playerEvent("player.join", "backend", "\"target\":\"" + "t".repeat(9) + "\""), batch))
 			.isEqualTo("invalid_actor_context");
 	}
 
@@ -241,13 +297,49 @@ class ActorContextValidatorTests {
 	}
 
 	private static ActorBatchContext minecraftBatch() {
-		ProjectPack pack = PACKS.require("minecraft");
-		return new ActorBatchContext(ApiKeyKind.SECRET, rulesByKind(pack), eventsByName(pack));
+		return batchOf(PACKS.require("minecraft"));
 	}
 
 	private static ActorBatchContext genericBatch() {
-		ProjectPack pack = PACKS.require("generic");
-		return new ActorBatchContext(ApiKeyKind.SECRET, rulesByKind(pack), eventsByName(pack));
+		return batchOf(PACKS.require("generic"));
+	}
+
+	private static ActorBatchContext batchOf(ProjectPack pack) {
+		return new ActorBatchContext(ApiKeyKind.SECRET, rulesByKind(pack), eventsByName(pack),
+			pack.propertySchemas());
+	}
+
+	/**
+	 * Replaces one event's property schema in a pack, so a test can show that the pack's schema decides the rules.
+	 *
+	 * @param pack the pack to copy
+	 * @param eventName the event whose schema changes
+	 * @param schemaJson the new schema as JSON
+	 * @return the pack with the new schema compiled in
+	 * @throws Exception when the schema is not JSON or does not compile
+	 */
+	private static ProjectPack withEventSchema(ProjectPack pack, String eventName, String schemaJson) throws Exception {
+		List<EventDescriptor> events = pack.events().stream().map((event) -> event.name().equals(eventName)
+			? new EventDescriptor(event.name(), event.label(), event.layers(), event.entry(), event.fields(),
+				MAPPER.readTree(schemaJson))
+			: event).toList();
+		return new ProjectPack(pack.type(), pack.label(), pack.pages(), pack.presets(), pack.layerNames(), events,
+			pack.metrics(), EventPropertySchemas.compile(events));
+	}
+
+	/**
+	 * Replaces the keys of every stream in a preset, so a test can show that the preset's keys decide what is read.
+	 *
+	 * @param rules the preset to copy
+	 * @param keys the keys every stream carries
+	 * @return the preset with the new keys
+	 */
+	private static ActorRules withStreamKeys(ActorRules rules, StreamKeys keys) {
+		List<Stream> streams = rules.streams().stream().map((stream) -> new Stream(stream.id(), stream.join(),
+			stream.heartbeat(), stream.quit(), stream.switchEvent(), stream.graceSeconds(), keys)).toList();
+		return new ActorRules(rules.version(), rules.kind(), rules.label(), rules.keyKinds(), rules.identity(),
+			rules.required(), rules.partition(), rules.mode(), streams, rules.inactivitySeconds(), rules.activity(),
+			rules.acquisition());
 	}
 
 	private static Map<String, ActorRules> rulesByKind(ProjectPack pack) {

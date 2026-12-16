@@ -1249,6 +1249,12 @@ export interface components {
 			/** Format: int32 */
 			maxLength?: number
 		}
+		ActivityWindow: {
+			activeKey?: string
+			windowKey?: string
+			/** Format: int64 */
+			maxWindowMillis?: number
+		}
 		ActorKindRequest: {
 			/**
 			 * Format: int64
@@ -1307,6 +1313,17 @@ export interface components {
 			switchEvent?: string
 			/** Format: int32 */
 			graceSeconds?: number
+			keys?: components["schemas"]["StreamKeys"]
+		}
+		StreamKeys: {
+			toServer?: string
+			fromServer?: string
+			/** Format: int32 */
+			maxNameLength?: number
+			rejoinGrace?: string
+			/** Format: int64 */
+			maxRejoinGraceMillis?: number
+			activityWindow?: components["schemas"]["ActivityWindow"]
 		}
 		ActorKindResponse: {
 			kind?: string

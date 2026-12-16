@@ -14,7 +14,15 @@
 			"heartbeat": "player.heartbeat",
 			"quit": "player.quit",
 			"switchEvent": null,
-			"graceSeconds": 60
+			"graceSeconds": 60,
+			"keys": {
+				"toServer": "to_server",
+				"fromServer": "from_server",
+				"maxNameLength": 64,
+				"rejoinGrace": "rejoin_grace_ms",
+				"maxRejoinGraceMillis": 300000,
+				"activityWindow": {"activeKey": "active_ms", "windowKey": "window_ms", "maxWindowMillis": 300000}
+			}
 		},
 		{
 			"id": "NETWORK",
@@ -22,7 +30,15 @@
 			"heartbeat": "network.heartbeat",
 			"quit": "network.quit",
 			"switchEvent": "network.switch",
-			"graceSeconds": 60
+			"graceSeconds": 60,
+			"keys": {
+				"toServer": "to_server",
+				"fromServer": "from_server",
+				"maxNameLength": 64,
+				"rejoinGrace": "rejoin_grace_ms",
+				"maxRejoinGraceMillis": 300000,
+				"activityWindow": null
+			}
 		}
 	],
 	"inactivitySeconds": null,

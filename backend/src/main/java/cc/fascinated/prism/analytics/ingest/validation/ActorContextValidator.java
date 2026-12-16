@@ -1,29 +1,35 @@
 package cc.fascinated.prism.analytics.ingest.validation;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
+import cc.fascinated.prism.analytics.actor.model.ActorRules.ActivityWindow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Acquisition;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Identity;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Stream;
-import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamId;
+import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.service.ActorRulesValidator;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventField;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventLayer;
+import com.networknt.schema.Error;
+import com.networknt.schema.Schema;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Applies what a pack and an actor kind declare to one event: the catalogue's fields and layers, the kind's identity
- * and required context, the stream bounds of lifecycle events and the reserved trait snapshot. Only the names that a
- * pack or preset declares are checked here, so a new game or kind needs no change in this class.
+ * and required context, the stream keys and bounds of lifecycle events, the event's property schema and the reserved
+ * trait snapshot. Every name and bound comes from the pack or preset, so a new game or kind needs no change here.
  * <p>
  * Events that the catalogue does not describe are only checked against the kind they name, so custom events keep
  * working in every project.
@@ -34,27 +40,11 @@ public class ActorContextValidator {
 	/** The key Prism fills in from the client address; clients may not send it on any catalogued event. */
 	static final String ENRICHED_KEY = "country";
 
-	/** The key a proxy uses to name the backend a player joins or is moved to. */
-	static final String TO_SERVER_KEY = "to_server";
-
-	/** The key a proxy uses to name the backend a player leaves or is moved from. */
-	static final String FROM_SERVER_KEY = "from_server";
-
 	public static final String LAYER_KEY = "layer";
-	static final String REJOIN_GRACE_KEY = "rejoin_grace_ms";
-	static final String QUIT_REASON_KEY = "reason";
-	static final String ACTIVE_KEY = "active_ms";
-	static final String WINDOW_KEY = "window_ms";
 	public static final String TRAIT_REVISION_KEY = "trait_revision";
 
-	/** The longest rejoin grace a client may freeze into an entry event, in milliseconds. */
-	static final long MAX_REJOIN_GRACE_MILLIS = 300_000;
-
-	/** The longest activity window a backend report may cover, in milliseconds. */
-	static final long MAX_ACTIVITY_WINDOW_MILLIS = 300_000;
-
-	/** The longest backend name or quit reason, in characters. */
-	static final int MAX_NAME_LENGTH = 64;
+	/** Reads event properties into JSON so the event's schema can check them. */
+	private static final JsonMapper PROPERTY_MAPPER = JsonMapper.builder().build();
 
 	private final IngestProperties properties;
 
@@ -90,6 +80,7 @@ public class ActorContextValidator {
 		checkIdentity(rules, actorId, normalized);
 		checkRequired(rules, normalized);
 		checkStreams(eventName, rules, normalized);
+		checkPropertySchema(eventName, normalized, batch);
 		if (ActorRulesValidator.RESERVED_TRAITS_EVENT.equals(eventName)) {
 			checkTraitRevision(normalized);
 		}
@@ -163,65 +154,84 @@ public class ActorContextValidator {
 		}
 	}
 
-	private void checkStreams(String eventName, ActorRules rules, Map<String, Object> context) {
+	/**
+	 * Checks the stream keys of every lifecycle stream the event belongs to: the server names, the rejoin grace of an
+	 * entry event and the activity window of a backend report.
+	 */
+	private static void checkStreams(String eventName, ActorRules rules, Map<String, Object> context) {
 		for (Stream stream : rules.streams()) {
+			StreamKeys keys = stream.keys();
 			if (eventName.equals(stream.join())) {
-				checkRejoinGrace(context);
-				checkOptionalName(TO_SERVER_KEY, context);
+				checkRejoinGrace(keys, context);
+				checkOptionalName(keys.toServer(), keys.maxNameLength(), context);
 			}
 			if (eventName.equals(stream.switchEvent())) {
-				checkOptionalName(TO_SERVER_KEY, context);
-				checkOptionalName(FROM_SERVER_KEY, context);
+				checkOptionalName(keys.toServer(), keys.maxNameLength(), context);
+				checkOptionalName(keys.fromServer(), keys.maxNameLength(), context);
 			}
 			if (eventName.equals(stream.quit())) {
-				checkOptionalName(FROM_SERVER_KEY, context);
-				checkQuitReason(context);
+				checkOptionalName(keys.fromServer(), keys.maxNameLength(), context);
 			}
-			boolean backendReport = stream.id() == StreamId.BACKEND
-				&& (eventName.equals(stream.heartbeat()) || eventName.equals(stream.quit()));
-			if (backendReport) {
-				checkActivityWindow(context);
+			boolean reportsActivity = eventName.equals(stream.heartbeat()) || eventName.equals(stream.quit());
+			if (reportsActivity && keys.activityWindow() != null) {
+				checkActivityWindow(keys.activityWindow(), context);
 			}
-		}
-	}
-
-	private static void checkRejoinGrace(Map<String, Object> context) {
-		Object grace = context.get(REJOIN_GRACE_KEY);
-		if (grace == null) {
-			return;
-		}
-		if (!(grace instanceof Long millis) || millis < 0 || millis > MAX_REJOIN_GRACE_MILLIS) {
-			throw invalidContext(REJOIN_GRACE_KEY + " must be a whole number from 0 to " + MAX_REJOIN_GRACE_MILLIS);
-		}
-	}
-
-	private static void checkOptionalName(String key, Map<String, Object> context) {
-		Object name = context.get(key);
-		if (name != null && !isBoundedName(name)) {
-			throw invalidContext(key + " must be 1 to " + MAX_NAME_LENGTH + " characters");
-		}
-	}
-
-	private static void checkQuitReason(Map<String, Object> context) {
-		Object reason = context.get(QUIT_REASON_KEY);
-		if (!(reason instanceof String text) || text.isEmpty() || text.length() > MAX_NAME_LENGTH
-			|| !ActorValueFormats.isText(text)) {
-			throw invalidContext(QUIT_REASON_KEY + " is required and must be 1 to " + MAX_NAME_LENGTH
-				+ " characters");
 		}
 	}
 
 	/**
-	 * Requires the active and window durations of a backend report, with {@code 0 <= active <= window <= 5 min}.
+	 * Checks the event against the property schema its pack declares, if any, so the pack's own rules decide which
+	 * properties are required and how long or typed they may be.
 	 */
-	private static void checkActivityWindow(Map<String, Object> context) {
-		Object active = context.get(ACTIVE_KEY);
-		Object window = context.get(WINDOW_KEY);
-		boolean valid = active instanceof Long activeMillis && window instanceof Long windowMillis
-			&& activeMillis >= 0 && activeMillis <= windowMillis && windowMillis <= MAX_ACTIVITY_WINDOW_MILLIS;
+	private static void checkPropertySchema(String eventName, Map<String, Object> context, ActorBatchContext batch) {
+		Schema schema = batch.propertySchemas().get(eventName);
+		if (schema == null) {
+			return;
+		}
+		List<Error> errors = schema.validate(PROPERTY_MAPPER.valueToTree(context));
+		if (!errors.isEmpty()) {
+			Error first = errors.stream().min(Comparator.comparing((error) -> error.getInstanceLocation().toString()))
+				.orElseThrow();
+			throw invalidContext(eventName + ": " + first.getMessage());
+		}
+	}
+
+	private static void checkRejoinGrace(StreamKeys keys, Map<String, Object> context) {
+		if (keys.rejoinGrace() == null) {
+			return;
+		}
+		Object grace = context.get(keys.rejoinGrace());
+		if (grace == null) {
+			return;
+		}
+		if (!(grace instanceof Long millis) || millis < 0 || millis > keys.maxRejoinGraceMillis()) {
+			throw invalidContext(keys.rejoinGrace() + " must be a whole number from 0 to "
+				+ keys.maxRejoinGraceMillis());
+		}
+	}
+
+	private static void checkOptionalName(String key, int maxLength, Map<String, Object> context) {
+		if (key == null) {
+			return;
+		}
+		Object name = context.get(key);
+		if (name != null && !isBoundedName(name, maxLength)) {
+			throw invalidContext(key + " must be 1 to " + maxLength + " characters");
+		}
+	}
+
+	/**
+	 * Requires the active and window durations of a backend report, with {@code 0 <= active <= window <= max}.
+	 */
+	private static void checkActivityWindow(ActivityWindow window, Map<String, Object> context) {
+		Object active = context.get(window.activeKey());
+		Object windowMillis = context.get(window.windowKey());
+		boolean valid = active instanceof Long activeMillis && windowMillis instanceof Long coveredMillis
+			&& activeMillis >= 0 && activeMillis <= coveredMillis && coveredMillis <= window.maxWindowMillis();
 		if (!valid) {
-			throw new EventRejection(RejectionCode.INVALID_ACTIVITY_WINDOW, "active_ms and window_ms must be whole "
-				+ "numbers with 0 <= active_ms <= window_ms <= " + MAX_ACTIVITY_WINDOW_MILLIS);
+			throw new EventRejection(RejectionCode.INVALID_ACTIVITY_WINDOW, window.activeKey() + " and "
+				+ window.windowKey() + " must be whole numbers with 0 <= " + window.activeKey() + " <= "
+				+ window.windowKey() + " <= " + window.maxWindowMillis());
 		}
 	}
 
@@ -255,8 +265,8 @@ public class ActorContextValidator {
 			.map(Acquisition::maxLength).findFirst();
 	}
 
-	private static boolean isBoundedName(Object name) {
-		return name instanceof String text && text.length() <= MAX_NAME_LENGTH && !text.isEmpty()
+	private static boolean isBoundedName(Object name, int maxLength) {
+		return name instanceof String text && text.length() <= maxLength && !text.isEmpty()
 			&& ActorValueFormats.isText(text);
 	}
 

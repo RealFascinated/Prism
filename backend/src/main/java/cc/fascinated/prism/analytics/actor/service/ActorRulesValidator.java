@@ -2,10 +2,12 @@ package cc.fascinated.prism.analytics.actor.service;
 
 import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
+import cc.fascinated.prism.analytics.actor.model.ActorRules.ActivityWindow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Acquisition;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Stream;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamId;
+import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventField;
@@ -31,6 +33,8 @@ public final class ActorRulesValidator {
 	private static final int MAX_ACQUISITION_DIMENSIONS = 4;
 	private static final int MAX_ACQUISITION_LENGTH = 256;
 	private static final int MAX_GRACE_SECONDS = 3600;
+	private static final int MAX_STREAM_NAME_LENGTH = 256;
+	private static final long MAX_STREAM_MILLIS = 86_400_000L;
 	private static final int MAX_INACTIVITY_SECONDS = 86400;
 	private static final Set<ValueFormat> SCALAR_FORMATS = Set.of(ValueFormat.DNS, ValueFormat.PRINTABLE,
 		ValueFormat.ISO_ALPHA2, ValueFormat.PLATFORM, ValueFormat.TEXT);
@@ -148,6 +152,7 @@ public final class ActorRulesValidator {
 		if (stream.graceSeconds() < 1 || stream.graceSeconds() > MAX_GRACE_SECONDS) {
 			throw reject("graceSeconds must be between 1 and " + MAX_GRACE_SECONDS);
 		}
+		validateStreamKeys(stream.keys());
 		requireStreamEvent(stream.id(), stream.join(), eventsByName);
 		requireStreamEvent(stream.id(), stream.heartbeat(), eventsByName);
 		requireStreamEvent(stream.id(), stream.quit(), eventsByName);
@@ -156,6 +161,38 @@ public final class ActorRulesValidator {
 				throw reject("only the NETWORK stream may name a switchEvent");
 			}
 			requireStreamEvent(stream.id(), stream.switchEvent(), eventsByName);
+		}
+	}
+
+	private static void validateStreamKeys(StreamKeys keys) {
+		if (keys == null) {
+			throw reject("keys is required on each stream");
+		}
+		if (keys.toServer() != null) {
+			requireKey(keys.toServer(), "toServer key");
+		}
+		if (keys.fromServer() != null) {
+			requireKey(keys.fromServer(), "fromServer key");
+		}
+		if (keys.maxNameLength() < 1 || keys.maxNameLength() > MAX_STREAM_NAME_LENGTH) {
+			throw reject("maxNameLength must be between 1 and " + MAX_STREAM_NAME_LENGTH);
+		}
+		if (keys.rejoinGrace() != null) {
+			requireKey(keys.rejoinGrace(), "rejoinGrace key");
+		}
+		if (keys.maxRejoinGraceMillis() < 0 || keys.maxRejoinGraceMillis() > MAX_STREAM_MILLIS) {
+			throw reject("maxRejoinGraceMillis must be between 0 and " + MAX_STREAM_MILLIS);
+		}
+		if (keys.activityWindow() != null) {
+			validateActivityWindow(keys.activityWindow());
+		}
+	}
+
+	private static void validateActivityWindow(ActivityWindow window) {
+		requireKey(window.activeKey(), "activeKey");
+		requireKey(window.windowKey(), "windowKey");
+		if (window.maxWindowMillis() < 0 || window.maxWindowMillis() > MAX_STREAM_MILLIS) {
+			throw reject("maxWindowMillis must be between 0 and " + MAX_STREAM_MILLIS);
 		}
 	}
 

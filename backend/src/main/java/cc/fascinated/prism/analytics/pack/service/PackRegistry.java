@@ -81,15 +81,16 @@ public class PackRegistry {
 			presets.put(presetId, read(objectMapper, "projecttypes/" + type + "/presets/" + presetId + ".json",
 				ActorRules.class));
 		}
-		ProjectPack pack = new ProjectPack(manifest.type(), manifest.label(), manifest.pages(), presets,
-			manifest.layerNames(), manifest.events(), manifest.metrics());
 		try {
+			ProjectPack pack = new ProjectPack(manifest.type(), manifest.label(), manifest.pages(), presets,
+				manifest.layerNames(), manifest.events(), manifest.metrics(),
+				EventPropertySchemas.compile(manifest.events()));
 			PackValidator.validate(pack);
+			return pack;
 		} catch (IllegalArgumentException exception) {
 			throw new IllegalStateException("Project type " + type + " is invalid: " + exception.getMessage(),
 				exception);
 		}
-		return pack;
 	}
 
 	private static <T> T read(ObjectMapper objectMapper, String path, Class<T> type) {

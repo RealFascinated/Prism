@@ -5889,6 +5889,21 @@
           }
         }
       },
+      "ActivityWindow" : {
+        "type" : "object",
+        "properties" : {
+          "activeKey" : {
+            "type" : "string"
+          },
+          "windowKey" : {
+            "type" : "string"
+          },
+          "maxWindowMillis" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "ActorKindRequest" : {
         "type" : "object",
         "properties" : {
@@ -6005,6 +6020,34 @@
           "graceSeconds" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "keys" : {
+            "$ref" : "#/components/schemas/StreamKeys"
+          }
+        }
+      },
+      "StreamKeys" : {
+        "type" : "object",
+        "properties" : {
+          "toServer" : {
+            "type" : "string"
+          },
+          "fromServer" : {
+            "type" : "string"
+          },
+          "maxNameLength" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "rejoinGrace" : {
+            "type" : "string"
+          },
+          "maxRejoinGraceMillis" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "activityWindow" : {
+            "$ref" : "#/components/schemas/ActivityWindow"
           }
         }
       },

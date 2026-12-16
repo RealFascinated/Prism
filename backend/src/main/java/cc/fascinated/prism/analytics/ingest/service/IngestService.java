@@ -23,6 +23,7 @@ import cc.fascinated.prism.analytics.ingest.validation.MetricValidator;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
 import cc.fascinated.prism.analytics.ingest.validation.ValidationResult;
+import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.usage.service.UsageCounters;
@@ -226,9 +227,10 @@ public class IngestService {
 		}
 		Map<String, ActorRules> rulesByKind = kinds.isEmpty()
 			? Map.of() : actorKindService.resolve(principal.projectId(), kinds);
-		Map<String, EventDescriptor> eventsByName = packRegistry.require(principal.projectType()).events().stream()
+		ProjectPack pack = packRegistry.require(principal.projectType());
+		Map<String, EventDescriptor> eventsByName = pack.events().stream()
 			.collect(Collectors.toMap(EventDescriptor::name, Function.identity()));
-		return new ActorBatchContext(principal.kind(), rulesByKind, eventsByName);
+		return new ActorBatchContext(principal.kind(), rulesByKind, eventsByName, pack.propertySchemas());
 	}
 
 	/**

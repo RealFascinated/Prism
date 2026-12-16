@@ -11,7 +11,20 @@
 	"events": [
 		{"name": "player.join", "label": "Player joined", "layers": ["BACKEND"], "entry": false, "fields": []},
 		{"name": "player.heartbeat", "label": "Player heartbeat", "layers": ["BACKEND"], "entry": false, "fields": []},
-		{"name": "player.quit", "label": "Player left", "layers": ["BACKEND"], "entry": false, "fields": []},
+		{
+			"name": "player.quit",
+			"label": "Player left",
+			"layers": ["BACKEND"],
+			"entry": false,
+			"fields": [],
+			"schema": {
+			"type": "object",
+			"required": ["reason"],
+			"properties": {
+				"reason": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^(?!\\s*$)[^\\p{Cc}]*$"}
+			}
+		}
+		},
 		{"name": "player.death", "label": "Player died", "layers": ["BACKEND"], "entry": false, "fields": []},
 		{"name": "prism.actor_traits", "label": "Player traits", "layers": ["BACKEND"], "entry": false, "fields": []},
 		{
@@ -27,7 +40,20 @@
 		},
 		{"name": "network.heartbeat", "label": "Network heartbeat", "layers": ["PROXY"], "entry": false, "fields": []},
 		{"name": "network.switch", "label": "Network switch", "layers": ["PROXY"], "entry": false, "fields": []},
-		{"name": "network.quit", "label": "Network left", "layers": ["PROXY"], "entry": false, "fields": []},
+		{
+			"name": "network.quit",
+			"label": "Network left",
+			"layers": ["PROXY"],
+			"entry": false,
+			"fields": [],
+			"schema": {
+			"type": "object",
+			"required": ["reason"],
+			"properties": {
+				"reason": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^(?!\\s*$)[^\\p{Cc}]*$"}
+			}
+		}
+		},
 		{"name": "minecraft.proxy_online", "label": "Proxy online", "layers": ["PROXY"], "entry": false, "fields": []}
 	],
 	"metrics": [
