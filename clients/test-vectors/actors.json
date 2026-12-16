@@ -1,0 +1,1823 @@
+{
+	"version": 1,
+	"description": "Actor analytics reference vectors. Every expected value is derived by hand from the rules in docs/plans/game-analytics; the TypeScript oracle in benchmarks/runner/actors.test.ts checks them by enumeration. Later Java and TypeScript suites load this file by path.",
+	"units": {
+		"time": "UTC epoch milliseconds. Ranges are half-open [start, end).",
+		"date": "UTC calendar date YYYY-MM-DD, used for daily membership and cohort days.",
+		"ids": "project names are keys of projects; actor IDs are opaque strings; kinds are web or player.",
+		"received": "Receipt clock (ingest time) in milliseconds, the time the batch was accepted. Wire windows compare it with at."
+	},
+	"projects": {
+		"alpha": "5f1e0000-0000-4000-8000-00000000000a",
+		"beta": "5f1e0000-0000-4000-8000-00000000000b"
+	},
+	"rules": {
+		"maxTimestampAgeMs": 604800000,
+		"maxTimestampFutureMs": 3600000,
+		"rejoinGraceDefaultMs": 60000,
+		"webGapMs": 1800000,
+		"idleTimeoutMs": 150000,
+		"latenessMs": 604800000
+	},
+	"wireRejections": [
+		{
+			"name": "timestamp-window-edges",
+			"project": "alpha",
+			"kind": "web",
+			"events": [
+				{
+					"actor": "a1",
+					"name": "page_view",
+					"at": 1767398400000,
+					"received": 1768003200000,
+					"expected": "accepted"
+				},
+				{
+					"actor": "a1",
+					"name": "page_view",
+					"at": 1767398399999,
+					"received": 1768003200000,
+					"expected": "timestamp_out_of_window"
+				},
+				{
+					"actor": "a1",
+					"name": "page_view",
+					"at": 1768006800000,
+					"received": 1768003200000,
+					"expected": "accepted"
+				},
+				{
+					"actor": "a1",
+					"name": "page_view",
+					"at": 1768006800001,
+					"received": 1768003200000,
+					"expected": "timestamp_out_of_window"
+				},
+				{
+					"actor": "",
+					"name": "page_view",
+					"at": 1768003200000,
+					"received": 1768003200000,
+					"expected": "invalid_actor_id"
+				}
+			],
+			"expected": {
+				"accepted": 2,
+				"partialErrors": 3,
+				"overflowedMetrics": 4
+			}
+		}
+	],
+	"membership": [
+		{
+			"name": "daily-and-rolling-distinct",
+			"project": "alpha",
+			"kind": "web",
+			"events": [
+				{
+					"actor": "a1",
+					"name": "page_view",
+					"at": 1767261600000,
+					"received": 1767261601000
+				},
+				{
+					"actor": "a1",
+					"name": "page_view",
+					"at": 1767268800000,
+					"received": 1767268801000
+				},
+				{
+					"actor": "a1",
+					"name": "page_view",
+					"at": 1767344400000,
+					"received": 1767344401000
+				},
+				{
+					"actor": "a1",
+					"name": "page_view",
+					"at": 1767949200000,
+					"received": 1767949201000
+				},
+				{
+					"actor": "a2",
+					"name": "page_view",
+					"at": 1767254400000,
+					"received": 1767254401000
+				},
+				{
+					"project": "beta",
+					"actor": "a3",
+					"name": "page_view",
+					"at": 1767258000000,
+					"received": 1767258001000
+				}
+			],
+			"expected": [
+				{
+					"date": "2026-01-01",
+					"dau": 2,
+					"wau": 2,
+					"mau": 2,
+					"stickiness": 1
+				},
+				{
+					"date": "2026-01-02",
+					"dau": 1,
+					"wau": 2,
+					"mau": 2,
+					"stickiness": 0.5
+				},
+				{
+					"date": "2026-01-09",
+					"dau": 1,
+					"wau": 1,
+					"mau": 2,
+					"stickiness": 0.5
+				}
+			]
+		}
+	],
+	"cohorts": [
+		{
+			"name": "d7-two-starters-one-return",
+			"project": "alpha",
+			"kind": "web",
+			"cohortDate": "2026-01-01",
+			"horizonDays": 7,
+			"events": [
+				{
+					"actor": "a1",
+					"name": "page_view",
+					"at": 1767261600000,
+					"received": 1767261601000
+				},
+				{
+					"actor": "a1",
+					"name": "page_view",
+					"at": 1767862800000,
+					"received": 1767862801000
+				},
+				{
+					"actor": "a2",
+					"name": "page_view",
+					"at": 1767265200000,
+					"received": 1767265201000
+				}
+			],
+			"expected": [
+				{
+					"watermark": 1768521599999,
+					"entrants": 2,
+					"returned": 1,
+					"settled": false,
+					"retention": null
+				},
+				{
+					"watermark": 1768521600000,
+					"entrants": 2,
+					"returned": 1,
+					"settled": true,
+					"retention": 0.5
+				}
+			]
+		},
+		{
+			"name": "d6-and-d8-give-no-credit",
+			"project": "alpha",
+			"kind": "web",
+			"cohortDate": "2026-01-01",
+			"horizonDays": 7,
+			"events": [
+				{
+					"actor": "a1",
+					"name": "page_view",
+					"at": 1767261600000,
+					"received": 1767261601000
+				},
+				{
+					"actor": "a1",
+					"name": "page_view",
+					"at": 1767780000000,
+					"received": 1767780001000
+				},
+				{
+					"actor": "a1",
+					"name": "page_view",
+					"at": 1767952800000,
+					"received": 1767952801000
+				}
+			],
+			"expected": [
+				{
+					"watermark": 1768521600000,
+					"entrants": 1,
+					"returned": 0,
+					"settled": true,
+					"retention": 0
+				}
+			]
+		}
+	],
+	"firstTouch": [
+		{
+			"name": "late-earlier-host",
+			"project": "alpha",
+			"kind": "web",
+			"dimension": "join_host",
+			"events": [
+				{
+					"actor": "x1",
+					"name": "page_view",
+					"at": 1767434400000,
+					"received": 1767434405000,
+					"properties": {
+						"join_host": "a.example"
+					}
+				},
+				{
+					"actor": "x1",
+					"name": "page_view",
+					"at": 1767430800000,
+					"received": 1767441600000,
+					"properties": {
+						"join_host": "b.example"
+					}
+				}
+			],
+			"expected": {
+				"present": true,
+				"value": "b.example"
+			}
+		},
+		{
+			"name": "same-millisecond-change",
+			"project": "alpha",
+			"kind": "web",
+			"dimension": "join_host",
+			"events": [
+				{
+					"actor": "x2",
+					"name": "page_view",
+					"at": 1767434400000,
+					"received": 1767434402000,
+					"properties": {
+						"join_host": "d.example"
+					}
+				},
+				{
+					"actor": "x2",
+					"name": "page_view",
+					"at": 1767434400000,
+					"received": 1767434401000,
+					"properties": {
+						"join_host": "c.example"
+					}
+				}
+			],
+			"expected": {
+				"present": true,
+				"value": "c.example"
+			}
+		},
+		{
+			"name": "missing-earliest-host-is-unknown",
+			"project": "alpha",
+			"kind": "web",
+			"dimension": "join_host",
+			"events": [
+				{
+					"actor": "x3",
+					"name": "page_view",
+					"at": 1767434400000,
+					"received": 1767434401000,
+					"properties": {}
+				},
+				{
+					"actor": "x3",
+					"name": "page_view",
+					"at": 1767438000000,
+					"received": 1767438001000,
+					"properties": {
+						"join_host": "e.example"
+					}
+				}
+			],
+			"expected": {
+				"present": false
+			}
+		}
+	],
+	"health": {
+		"initialState": "NOT_CONFIGURED",
+		"results": {
+			"construct": "CONNECTING",
+			"http 200": "OK",
+			"http 200 indexed rejections": "OK",
+			"http 401": "UNAUTHORIZED",
+			"http 403 denied": "UNAUTHORIZED",
+			"project archived": "PROJECT_ARCHIVED",
+			"setup error": "SETUP_REQUIRED",
+			"dns error": "UNREACHABLE",
+			"tls error": "UNREACHABLE",
+			"timeout": "UNREACHABLE",
+			"http 404": "INVALID_URL",
+			"http 429": "TEMPORARILY_UNAVAILABLE",
+			"http 500": "TEMPORARILY_UNAVAILABLE"
+		},
+		"observations": [
+			{
+				"at": 1767225600000,
+				"result": "construct"
+			},
+			{
+				"at": 1767225601000,
+				"result": "http 200 indexed rejections"
+			},
+			{
+				"at": 1767225660000,
+				"result": "http 401"
+			},
+			{
+				"at": 1767225720000,
+				"result": "http 200"
+			},
+			{
+				"at": 1767225750000,
+				"result": "http 200 indexed rejections"
+			},
+			{
+				"at": 1767225780000,
+				"result": "http 429"
+			},
+			{
+				"at": 1767225810000,
+				"result": "http 429"
+			},
+			{
+				"at": 1767225840000,
+				"result": "dns error"
+			},
+			{
+				"at": 1767225900000,
+				"result": "http 404"
+			},
+			{
+				"at": 1767225960000,
+				"result": "setup error"
+			},
+			{
+				"at": 1767226020000,
+				"result": "project archived"
+			},
+			{
+				"at": 1767226080000,
+				"result": "http 200"
+			}
+		],
+		"expectedTransitions": [
+			{
+				"at": 1767225600000,
+				"state": "CONNECTING"
+			},
+			{
+				"at": 1767225601000,
+				"state": "OK"
+			},
+			{
+				"at": 1767225660000,
+				"state": "UNAUTHORIZED"
+			},
+			{
+				"at": 1767225720000,
+				"state": "OK"
+			},
+			{
+				"at": 1767225780000,
+				"state": "TEMPORARILY_UNAVAILABLE"
+			},
+			{
+				"at": 1767225840000,
+				"state": "UNREACHABLE"
+			},
+			{
+				"at": 1767225900000,
+				"state": "INVALID_URL"
+			},
+			{
+				"at": 1767225960000,
+				"state": "SETUP_REQUIRED"
+			},
+			{
+				"at": 1767226020000,
+				"state": "PROJECT_ARCHIVED"
+			},
+			{
+				"at": 1767226080000,
+				"state": "OK"
+			}
+		]
+	},
+	"concurrency": [
+		{
+			"name": "touching-ranges-peak-one",
+			"intervals": [
+				[
+					1767225600000,
+					1767225610000
+				],
+				[
+					1767225610000,
+					1767225620000
+				]
+			],
+			"window": [
+				1767225600000,
+				1767225620000
+			],
+			"expected": {
+				"peak": 1
+			}
+		},
+		{
+			"name": "overlapping-ranges-peak-two",
+			"intervals": [
+				[
+					1767225600000,
+					1767225610000
+				],
+				[
+					1767225605000,
+					1767225615000
+				]
+			],
+			"window": [
+				1767225600000,
+				1767225620000
+			],
+			"expected": {
+				"peak": 2
+			}
+		}
+	],
+	"sessions": [
+		{
+			"name": "rejoin-gap-59s-merges",
+			"project": "alpha",
+			"kind": "player",
+			"watermark": 1767312000000,
+			"events": [
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.join",
+					"at": 1767225600000,
+					"received": 1767225601000
+				},
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.quit",
+					"at": 1767226200000,
+					"received": 1767226201000
+				},
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.join",
+					"at": 1767226259000,
+					"received": 1767226260000
+				},
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.quit",
+					"at": 1767226859000,
+					"received": 1767226860000
+				}
+			],
+			"expected": {
+				"sessions": [
+					{
+						"actor": "p1",
+						"partition": "server-a",
+						"startAt": 1767225600000,
+						"endAt": 1767226859000,
+						"connectedRanges": [
+							[
+								1767225600000,
+								1767226200000
+							],
+							[
+								1767226259000,
+								1767226859000
+							]
+						],
+						"connectedMs": 1200000,
+						"spanMs": 1259000,
+						"closed": true,
+						"reason": "quit"
+					}
+				]
+			}
+		},
+		{
+			"name": "rejoin-gap-60s-merges",
+			"project": "alpha",
+			"kind": "player",
+			"watermark": 1767312000000,
+			"events": [
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.join",
+					"at": 1767225600000,
+					"received": 1767225601000
+				},
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.quit",
+					"at": 1767226200000,
+					"received": 1767226201000
+				},
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.join",
+					"at": 1767226260000,
+					"received": 1767226261000
+				},
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.quit",
+					"at": 1767226860000,
+					"received": 1767226861000
+				}
+			],
+			"expected": {
+				"sessions": [
+					{
+						"actor": "p1",
+						"partition": "server-a",
+						"startAt": 1767225600000,
+						"endAt": 1767226860000,
+						"connectedRanges": [
+							[
+								1767225600000,
+								1767226200000
+							],
+							[
+								1767226260000,
+								1767226860000
+							]
+						],
+						"connectedMs": 1200000,
+						"spanMs": 1260000,
+						"closed": true,
+						"reason": "quit"
+					}
+				]
+			}
+		},
+		{
+			"name": "rejoin-gap-61s-splits",
+			"project": "alpha",
+			"kind": "player",
+			"watermark": 1767312000000,
+			"events": [
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.join",
+					"at": 1767225600000,
+					"received": 1767225601000
+				},
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.quit",
+					"at": 1767226200000,
+					"received": 1767226201000
+				},
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.join",
+					"at": 1767226261000,
+					"received": 1767226262000
+				},
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.quit",
+					"at": 1767226861000,
+					"received": 1767226862000
+				}
+			],
+			"expected": {
+				"sessions": [
+					{
+						"actor": "p1",
+						"partition": "server-a",
+						"startAt": 1767225600000,
+						"endAt": 1767226200000,
+						"connectedRanges": [
+							[
+								1767225600000,
+								1767226200000
+							]
+						],
+						"connectedMs": 600000,
+						"spanMs": 600000,
+						"closed": true,
+						"reason": "quit"
+					},
+					{
+						"actor": "p1",
+						"partition": "server-a",
+						"startAt": 1767226261000,
+						"endAt": 1767226861000,
+						"connectedRanges": [
+							[
+								1767226261000,
+								1767226861000
+							]
+						],
+						"connectedMs": 600000,
+						"spanMs": 600000,
+						"closed": true,
+						"reason": "quit"
+					}
+				]
+			}
+		},
+		{
+			"name": "missed-quit-closed-at-last-event",
+			"project": "alpha",
+			"kind": "player",
+			"watermark": 1767312000000,
+			"events": [
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.join",
+					"at": 1767225600000,
+					"received": 1767225601000
+				},
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.heartbeat",
+					"at": 1767225630000,
+					"received": 1767225631000
+				},
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.heartbeat",
+					"at": 1767225660000,
+					"received": 1767225661000
+				},
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.join",
+					"at": 1767226800000,
+					"received": 1767226801000
+				},
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.quit",
+					"at": 1767227400000,
+					"received": 1767227401000
+				}
+			],
+			"expected": {
+				"sessions": [
+					{
+						"actor": "p1",
+						"partition": "server-a",
+						"startAt": 1767225600000,
+						"endAt": 1767225660000,
+						"connectedRanges": [
+							[
+								1767225600000,
+								1767225660000
+							]
+						],
+						"connectedMs": 60000,
+						"spanMs": 60000,
+						"closed": true,
+						"reason": "next_join"
+					},
+					{
+						"actor": "p1",
+						"partition": "server-a",
+						"startAt": 1767226800000,
+						"endAt": 1767227400000,
+						"connectedRanges": [
+							[
+								1767226800000,
+								1767227400000
+							]
+						],
+						"connectedMs": 600000,
+						"spanMs": 600000,
+						"closed": true,
+						"reason": "quit"
+					}
+				]
+			}
+		},
+		{
+			"name": "resume-after-idle",
+			"project": "alpha",
+			"kind": "player",
+			"watermark": 1767312000000,
+			"events": [
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.join",
+					"at": 1767225600000,
+					"received": 1767225601000
+				},
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.heartbeat",
+					"at": 1767225630000,
+					"received": 1767225631000
+				},
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.join",
+					"at": 1767225900000,
+					"received": 1767225901000
+				},
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.quit",
+					"at": 1767225960000,
+					"received": 1767225961000
+				}
+			],
+			"expected": {
+				"sessions": [
+					{
+						"actor": "p1",
+						"partition": "server-a",
+						"startAt": 1767225600000,
+						"endAt": 1767225630000,
+						"connectedRanges": [
+							[
+								1767225600000,
+								1767225630000
+							]
+						],
+						"connectedMs": 30000,
+						"spanMs": 30000,
+						"closed": true,
+						"reason": "idle"
+					},
+					{
+						"actor": "p1",
+						"partition": "server-a",
+						"startAt": 1767225900000,
+						"endAt": 1767225960000,
+						"connectedRanges": [
+							[
+								1767225900000,
+								1767225960000
+							]
+						],
+						"connectedMs": 60000,
+						"spanMs": 60000,
+						"closed": true,
+						"reason": "quit"
+					}
+				]
+			}
+		},
+		{
+			"name": "midnight-two-servers",
+			"project": "alpha",
+			"kind": "player",
+			"watermark": 1767398400000,
+			"events": [
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.join",
+					"at": 1767311400000,
+					"received": 1767311401000
+				},
+				{
+					"actor": "p1",
+					"partition": "server-a",
+					"name": "player.quit",
+					"at": 1767312600000,
+					"received": 1767312601000
+				},
+				{
+					"actor": "p2",
+					"partition": "server-b",
+					"name": "player.join",
+					"at": 1767311700000,
+					"received": 1767311701000
+				},
+				{
+					"actor": "p2",
+					"partition": "server-b",
+					"name": "player.quit",
+					"at": 1767312300000,
+					"received": 1767312301000
+				}
+			],
+			"expected": {
+				"sessions": [
+					{
+						"actor": "p1",
+						"partition": "server-a",
+						"startAt": 1767311400000,
+						"endAt": 1767312600000,
+						"connectedRanges": [
+							[
+								1767311400000,
+								1767312600000
+							]
+						],
+						"connectedMs": 1200000,
+						"spanMs": 1200000,
+						"closed": true,
+						"reason": "quit",
+						"connectedByDay": {
+							"2026-01-01": 600000,
+							"2026-01-02": 600000
+						}
+					},
+					{
+						"actor": "p2",
+						"partition": "server-b",
+						"startAt": 1767311700000,
+						"endAt": 1767312300000,
+						"connectedRanges": [
+							[
+								1767311700000,
+								1767312300000
+							]
+						],
+						"connectedMs": 600000,
+						"spanMs": 600000,
+						"closed": true,
+						"reason": "quit",
+						"connectedByDay": {
+							"2026-01-01": 300000,
+							"2026-01-02": 300000
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "per-partition-versus-actor-scope",
+			"project": "alpha",
+			"kind": "player",
+			"watermark": 1767312000000,
+			"events": [
+				{
+					"actor": "p3",
+					"partition": "lobby",
+					"name": "player.join",
+					"at": 1767225600000,
+					"received": 1767225601000
+				},
+				{
+					"actor": "p3",
+					"partition": "lobby",
+					"name": "player.quit",
+					"at": 1767226200000,
+					"received": 1767226201000
+				},
+				{
+					"actor": "p3",
+					"partition": "survival",
+					"name": "player.join",
+					"at": 1767225900000,
+					"received": 1767225901000
+				},
+				{
+					"actor": "p3",
+					"partition": "survival",
+					"name": "player.quit",
+					"at": 1767226500000,
+					"received": 1767226501000
+				}
+			],
+			"expected": {
+				"sessions": [
+					{
+						"actor": "p3",
+						"partition": "lobby",
+						"startAt": 1767225600000,
+						"endAt": 1767226200000,
+						"connectedRanges": [
+							[
+								1767225600000,
+								1767226200000
+							]
+						],
+						"connectedMs": 600000,
+						"spanMs": 600000,
+						"closed": true,
+						"reason": "quit"
+					},
+					{
+						"actor": "p3",
+						"partition": "survival",
+						"startAt": 1767225900000,
+						"endAt": 1767226500000,
+						"connectedRanges": [
+							[
+								1767225900000,
+								1767226500000
+							]
+						],
+						"connectedMs": 600000,
+						"spanMs": 600000,
+						"closed": true,
+						"reason": "quit"
+					}
+				],
+				"partitionConnectedMs": {
+					"lobby": 600000,
+					"survival": 600000
+				},
+				"actorConnectedMs": {
+					"p3": 900000
+				}
+			}
+		},
+		{
+			"name": "active-union-and-clip",
+			"project": "alpha",
+			"kind": "player",
+			"watermark": 1767312000000,
+			"events": [
+				{
+					"actor": "p4",
+					"partition": "server-a",
+					"name": "player.join",
+					"at": 1767225600000,
+					"received": 1767225601000
+				},
+				{
+					"actor": "p4",
+					"partition": "server-a",
+					"name": "player.heartbeat",
+					"at": 1767225630000,
+					"properties": {
+						"window_ms": 60000,
+						"active_ms": 60000
+					},
+					"received": 1767225631000
+				},
+				{
+					"actor": "p4",
+					"partition": "server-a",
+					"name": "player.heartbeat",
+					"at": 1767225900000,
+					"properties": {
+						"window_ms": 60000,
+						"active_ms": 30000
+					},
+					"received": 1767225901000
+				},
+				{
+					"actor": "p4",
+					"partition": "server-a",
+					"name": "player.heartbeat",
+					"at": 1767225920000,
+					"properties": {
+						"window_ms": 60000,
+						"active_ms": 30000
+					},
+					"received": 1767225921000
+				},
+				{
+					"actor": "p4",
+					"partition": "server-a",
+					"name": "player.quit",
+					"at": 1767226200000,
+					"received": 1767226201000
+				}
+			],
+			"expected": {
+				"sessions": [
+					{
+						"actor": "p4",
+						"partition": "server-a",
+						"startAt": 1767225600000,
+						"endAt": 1767226200000,
+						"connectedRanges": [
+							[
+								1767225600000,
+								1767226200000
+							]
+						],
+						"connectedMs": 600000,
+						"spanMs": 600000,
+						"closed": true,
+						"reason": "quit",
+						"activeRanges": [
+							[
+								1767225600000,
+								1767225630000
+							],
+							[
+								1767225840000,
+								1767225890000
+							]
+						],
+						"activeMs": 80000
+					}
+				]
+			}
+		},
+		{
+			"name": "web-gap-1799s-one-visit",
+			"project": "alpha",
+			"kind": "web",
+			"watermark": 1767312000000,
+			"events": [
+				{
+					"actor": "v1",
+					"name": "page_view",
+					"at": 1767225600000,
+					"received": 1767225601000
+				},
+				{
+					"actor": "v1",
+					"name": "page_view",
+					"at": 1767227399000,
+					"received": 1767227400000
+				}
+			],
+			"expected": {
+				"sessions": [
+					{
+						"actor": "v1",
+						"startAt": 1767225600000,
+						"endAt": 1767227399000,
+						"spanMs": 1799000,
+						"closed": true,
+						"reason": "idle"
+					}
+				]
+			}
+		},
+		{
+			"name": "web-gap-1800s-splits",
+			"project": "alpha",
+			"kind": "web",
+			"watermark": 1767312000000,
+			"events": [
+				{
+					"actor": "v2",
+					"name": "page_view",
+					"at": 1767225600000,
+					"received": 1767225601000
+				},
+				{
+					"actor": "v2",
+					"name": "page_view",
+					"at": 1767227400000,
+					"received": 1767227401000
+				}
+			],
+			"expected": {
+				"sessions": [
+					{
+						"actor": "v2",
+						"startAt": 1767225600000,
+						"endAt": 1767225600000,
+						"spanMs": 0,
+						"closed": true,
+						"reason": "gap"
+					},
+					{
+						"actor": "v2",
+						"startAt": 1767227400000,
+						"endAt": 1767227400000,
+						"spanMs": 0,
+						"closed": true,
+						"reason": "idle"
+					}
+				]
+			}
+		},
+		{
+			"name": "web-singleton-open-until-timeout",
+			"project": "alpha",
+			"kind": "web",
+			"watermark": 1767226200000,
+			"events": [
+				{
+					"actor": "v3",
+					"name": "page_view",
+					"at": 1767225600000,
+					"received": 1767225601000
+				}
+			],
+			"expected": {
+				"sessions": [
+					{
+						"actor": "v3",
+						"startAt": 1767225600000,
+						"endAt": 1767225600000,
+						"spanMs": 0,
+						"closed": false,
+						"reason": null
+					}
+				]
+			}
+		}
+	],
+	"topology": [
+		{
+			"name": "proxy-only-switch",
+			"project": "alpha",
+			"events": [
+				{
+					"stream": "proxy",
+					"actor": "p1",
+					"name": "network.join",
+					"at": 1767225600000,
+					"properties": {
+						"to_server": "lobby"
+					},
+					"received": 1767225601000
+				},
+				{
+					"stream": "proxy",
+					"actor": "p1",
+					"name": "network.switch",
+					"at": 1767225900000,
+					"properties": {
+						"from_server": "lobby",
+						"to_server": "survival"
+					},
+					"received": 1767225901000
+				},
+				{
+					"stream": "proxy",
+					"actor": "p1",
+					"name": "network.quit",
+					"at": 1767226800000,
+					"properties": {
+						"from_server": "survival",
+						"reason": "disconnect"
+					},
+					"received": 1767226801000
+				}
+			],
+			"expected": {
+				"networkSessions": [
+					{
+						"actor": "p1",
+						"source": "proxy",
+						"startAt": 1767225600000,
+						"endAt": 1767226800000,
+						"connectedMs": 1200000,
+						"reason": "quit"
+					}
+				],
+				"serverVisits": [
+					{
+						"actor": "p1",
+						"server": "lobby",
+						"source": "proxy",
+						"startAt": 1767225600000,
+						"endAt": 1767225900000,
+						"connectedMs": 300000
+					},
+					{
+						"actor": "p1",
+						"server": "survival",
+						"source": "proxy",
+						"startAt": 1767225900000,
+						"endAt": 1767226800000,
+						"connectedMs": 900000
+					}
+				],
+				"distinctPlayers": 1
+			}
+		},
+		{
+			"name": "proxy-rejoin-within-grace",
+			"project": "alpha",
+			"events": [
+				{
+					"stream": "proxy",
+					"actor": "p2",
+					"name": "network.join",
+					"at": 1767225600000,
+					"properties": {
+						"to_server": "lobby"
+					},
+					"received": 1767225601000
+				},
+				{
+					"stream": "proxy",
+					"actor": "p2",
+					"name": "network.quit",
+					"at": 1767226200000,
+					"properties": {
+						"from_server": "lobby",
+						"reason": "disconnect"
+					},
+					"received": 1767226201000
+				},
+				{
+					"stream": "proxy",
+					"actor": "p2",
+					"name": "network.join",
+					"at": 1767226250000,
+					"properties": {
+						"to_server": "lobby"
+					},
+					"received": 1767226251000
+				},
+				{
+					"stream": "proxy",
+					"actor": "p2",
+					"name": "network.quit",
+					"at": 1767226800000,
+					"properties": {
+						"from_server": "lobby",
+						"reason": "disconnect"
+					},
+					"received": 1767226801000
+				}
+			],
+			"expected": {
+				"networkSessions": [
+					{
+						"actor": "p2",
+						"source": "proxy",
+						"startAt": 1767225600000,
+						"endAt": 1767226800000,
+						"connectedMs": 1150000,
+						"reason": "quit"
+					}
+				],
+				"serverVisits": [
+					{
+						"actor": "p2",
+						"server": "lobby",
+						"source": "proxy",
+						"startAt": 1767225600000,
+						"endAt": 1767226200000,
+						"connectedMs": 600000
+					},
+					{
+						"actor": "p2",
+						"server": "lobby",
+						"source": "proxy",
+						"startAt": 1767226250000,
+						"endAt": 1767226800000,
+						"connectedMs": 550000
+					}
+				],
+				"distinctPlayers": 1
+			}
+		},
+		{
+			"name": "proxy-rejoin-beyond-grace",
+			"project": "alpha",
+			"events": [
+				{
+					"stream": "proxy",
+					"actor": "p3",
+					"name": "network.join",
+					"at": 1767225600000,
+					"properties": {
+						"to_server": "lobby"
+					},
+					"received": 1767225601000
+				},
+				{
+					"stream": "proxy",
+					"actor": "p3",
+					"name": "network.quit",
+					"at": 1767226200000,
+					"properties": {
+						"from_server": "lobby",
+						"reason": "disconnect"
+					},
+					"received": 1767226201000
+				},
+				{
+					"stream": "proxy",
+					"actor": "p3",
+					"name": "network.join",
+					"at": 1767226261000,
+					"properties": {
+						"to_server": "lobby"
+					},
+					"received": 1767226262000
+				},
+				{
+					"stream": "proxy",
+					"actor": "p3",
+					"name": "network.quit",
+					"at": 1767226800000,
+					"properties": {
+						"from_server": "lobby",
+						"reason": "disconnect"
+					},
+					"received": 1767226801000
+				}
+			],
+			"expected": {
+				"networkSessions": [
+					{
+						"actor": "p3",
+						"source": "proxy",
+						"startAt": 1767225600000,
+						"endAt": 1767226200000,
+						"connectedMs": 600000,
+						"reason": "quit"
+					},
+					{
+						"actor": "p3",
+						"source": "proxy",
+						"startAt": 1767226261000,
+						"endAt": 1767226800000,
+						"connectedMs": 539000,
+						"reason": "quit"
+					}
+				],
+				"serverVisits": [
+					{
+						"actor": "p3",
+						"server": "lobby",
+						"source": "proxy",
+						"startAt": 1767225600000,
+						"endAt": 1767226200000,
+						"connectedMs": 600000
+					},
+					{
+						"actor": "p3",
+						"server": "lobby",
+						"source": "proxy",
+						"startAt": 1767226261000,
+						"endAt": 1767226800000,
+						"connectedMs": 539000
+					}
+				],
+				"distinctPlayers": 1
+			}
+		},
+		{
+			"name": "backend-only-hop",
+			"project": "alpha",
+			"events": [
+				{
+					"stream": "backend",
+					"actor": "p4",
+					"partition": "lobby",
+					"name": "player.join",
+					"at": 1767225600000,
+					"received": 1767225601000
+				},
+				{
+					"stream": "backend",
+					"actor": "p4",
+					"partition": "lobby",
+					"name": "player.quit",
+					"at": 1767225900000,
+					"received": 1767225901000
+				},
+				{
+					"stream": "backend",
+					"actor": "p4",
+					"partition": "survival",
+					"name": "player.join",
+					"at": 1767225900000,
+					"received": 1767225901000
+				},
+				{
+					"stream": "backend",
+					"actor": "p4",
+					"partition": "survival",
+					"name": "player.quit",
+					"at": 1767226320000,
+					"received": 1767226321000
+				}
+			],
+			"expected": {
+				"networkSessions": [
+					{
+						"actor": "p4",
+						"source": "backend",
+						"startAt": 1767225600000,
+						"endAt": 1767225900000,
+						"connectedMs": 300000,
+						"reason": "quit"
+					},
+					{
+						"actor": "p4",
+						"source": "backend",
+						"startAt": 1767225900000,
+						"endAt": 1767226320000,
+						"connectedMs": 420000,
+						"reason": "quit"
+					}
+				],
+				"serverVisits": [
+					{
+						"actor": "p4",
+						"server": "lobby",
+						"source": "backend",
+						"startAt": 1767225600000,
+						"endAt": 1767225900000,
+						"connectedMs": 300000
+					},
+					{
+						"actor": "p4",
+						"server": "survival",
+						"source": "backend",
+						"startAt": 1767225900000,
+						"endAt": 1767226320000,
+						"connectedMs": 420000
+					}
+				],
+				"distinctPlayers": 1
+			}
+		},
+		{
+			"name": "both-proxy-authoritative",
+			"project": "alpha",
+			"events": [
+				{
+					"stream": "proxy",
+					"actor": "p5",
+					"name": "network.join",
+					"at": 1767225600000,
+					"properties": {
+						"to_server": "lobby"
+					},
+					"received": 1767225601000
+				},
+				{
+					"stream": "backend",
+					"actor": "p5",
+					"partition": "lobby",
+					"name": "player.join",
+					"at": 1767225600000,
+					"received": 1767225601000
+				},
+				{
+					"stream": "proxy",
+					"actor": "p5",
+					"name": "network.switch",
+					"at": 1767226200000,
+					"properties": {
+						"from_server": "lobby",
+						"to_server": "survival"
+					},
+					"received": 1767226201000
+				},
+				{
+					"stream": "backend",
+					"actor": "p5",
+					"partition": "lobby",
+					"name": "player.quit",
+					"at": 1767226200000,
+					"received": 1767226201000
+				},
+				{
+					"stream": "backend",
+					"actor": "p5",
+					"partition": "survival",
+					"name": "player.join",
+					"at": 1767226200000,
+					"received": 1767226201000
+				},
+				{
+					"stream": "proxy",
+					"actor": "p5",
+					"name": "network.quit",
+					"at": 1767226800000,
+					"properties": {
+						"from_server": "survival",
+						"reason": "disconnect"
+					},
+					"received": 1767226801000
+				},
+				{
+					"stream": "backend",
+					"actor": "p5",
+					"partition": "survival",
+					"name": "player.quit",
+					"at": 1767226800000,
+					"received": 1767226801000
+				},
+				{
+					"stream": "backend",
+					"actor": "p6",
+					"partition": "survival",
+					"name": "player.join",
+					"at": 1767229200000,
+					"received": 1767229201000
+				},
+				{
+					"stream": "backend",
+					"actor": "p6",
+					"partition": "survival",
+					"name": "player.quit",
+					"at": 1767229800000,
+					"received": 1767229801000
+				}
+			],
+			"expected": {
+				"networkSessions": [
+					{
+						"actor": "p5",
+						"source": "proxy",
+						"startAt": 1767225600000,
+						"endAt": 1767226800000,
+						"connectedMs": 1200000,
+						"reason": "quit"
+					},
+					{
+						"actor": "p6",
+						"source": "backend",
+						"startAt": 1767229200000,
+						"endAt": 1767229800000,
+						"connectedMs": 600000,
+						"reason": "quit"
+					}
+				],
+				"serverVisits": [
+					{
+						"actor": "p5",
+						"server": "lobby",
+						"source": "backend",
+						"startAt": 1767225600000,
+						"endAt": 1767226200000,
+						"connectedMs": 600000
+					},
+					{
+						"actor": "p5",
+						"server": "survival",
+						"source": "backend",
+						"startAt": 1767226200000,
+						"endAt": 1767226800000,
+						"connectedMs": 600000
+					},
+					{
+						"actor": "p6",
+						"server": "survival",
+						"source": "backend",
+						"startAt": 1767229200000,
+						"endAt": 1767229800000,
+						"connectedMs": 600000
+					}
+				],
+				"distinctPlayers": 2
+			}
+		},
+		{
+			"name": "proxy-added-and-removed-mid-history",
+			"project": "alpha",
+			"events": [
+				{
+					"stream": "backend",
+					"actor": "p7",
+					"partition": "lobby",
+					"name": "player.join",
+					"at": 1767225600000,
+					"received": 1767225601000
+				},
+				{
+					"stream": "backend",
+					"actor": "p7",
+					"partition": "lobby",
+					"name": "player.quit",
+					"at": 1767226200000,
+					"received": 1767226201000
+				},
+				{
+					"stream": "proxy",
+					"actor": "p7",
+					"name": "network.join",
+					"at": 1767226800000,
+					"properties": {
+						"to_server": "lobby"
+					},
+					"received": 1767226801000
+				},
+				{
+					"stream": "proxy",
+					"actor": "p7",
+					"name": "network.quit",
+					"at": 1767227400000,
+					"properties": {
+						"from_server": "lobby",
+						"reason": "disconnect"
+					},
+					"received": 1767227401000
+				},
+				{
+					"stream": "backend",
+					"actor": "p7",
+					"partition": "lobby",
+					"name": "player.join",
+					"at": 1767228000000,
+					"received": 1767228001000
+				},
+				{
+					"stream": "backend",
+					"actor": "p7",
+					"partition": "lobby",
+					"name": "player.quit",
+					"at": 1767228600000,
+					"received": 1767228601000
+				},
+				{
+					"stream": "backend",
+					"actor": "p8",
+					"partition": "survival",
+					"name": "player.join",
+					"at": 1767225600000,
+					"received": 1767225601000
+				},
+				{
+					"stream": "backend",
+					"actor": "p8",
+					"partition": "survival",
+					"name": "player.quit",
+					"at": 1767227400000,
+					"received": 1767227401000
+				},
+				{
+					"stream": "proxy",
+					"actor": "p8",
+					"name": "network.join",
+					"at": 1767226800000,
+					"properties": {
+						"to_server": "survival"
+					},
+					"received": 1767226801000
+				},
+				{
+					"stream": "proxy",
+					"actor": "p8",
+					"name": "network.quit",
+					"at": 1767228000000,
+					"properties": {
+						"from_server": "survival",
+						"reason": "disconnect"
+					},
+					"received": 1767228001000
+				}
+			],
+			"expected": {
+				"networkSessions": [
+					{
+						"actor": "p7",
+						"source": "backend",
+						"startAt": 1767225600000,
+						"endAt": 1767226200000,
+						"connectedMs": 600000,
+						"reason": "quit"
+					},
+					{
+						"actor": "p7",
+						"source": "proxy",
+						"startAt": 1767226800000,
+						"endAt": 1767227400000,
+						"connectedMs": 600000,
+						"reason": "quit"
+					},
+					{
+						"actor": "p7",
+						"source": "backend",
+						"startAt": 1767228000000,
+						"endAt": 1767228600000,
+						"connectedMs": 600000,
+						"reason": "quit"
+					},
+					{
+						"actor": "p8",
+						"source": "proxy",
+						"startAt": 1767226800000,
+						"endAt": 1767228000000,
+						"connectedMs": 1200000,
+						"reason": "quit"
+					}
+				],
+				"serverVisits": [
+					{
+						"actor": "p7",
+						"server": "lobby",
+						"source": "backend",
+						"startAt": 1767225600000,
+						"endAt": 1767226200000,
+						"connectedMs": 600000
+					},
+					{
+						"actor": "p7",
+						"server": "lobby",
+						"source": "proxy",
+						"startAt": 1767226800000,
+						"endAt": 1767227400000,
+						"connectedMs": 600000
+					},
+					{
+						"actor": "p7",
+						"server": "lobby",
+						"source": "backend",
+						"startAt": 1767228000000,
+						"endAt": 1767228600000,
+						"connectedMs": 600000
+					},
+					{
+						"actor": "p8",
+						"server": "survival",
+						"source": "backend",
+						"startAt": 1767225600000,
+						"endAt": 1767227400000,
+						"connectedMs": 1800000
+					}
+				],
+				"distinctPlayers": 2
+			}
+		},
+		{
+			"name": "proxy-crash-closed-at-last-event",
+			"project": "alpha",
+			"events": [
+				{
+					"stream": "proxy",
+					"actor": "p9",
+					"name": "network.join",
+					"at": 1767225600000,
+					"properties": {
+						"to_server": "lobby"
+					},
+					"received": 1767225601000
+				},
+				{
+					"stream": "proxy",
+					"actor": "p9",
+					"name": "network.heartbeat",
+					"at": 1767225660000,
+					"properties": {
+						"server": "lobby"
+					},
+					"received": 1767225661000
+				},
+				{
+					"stream": "proxy",
+					"actor": "p9",
+					"name": "network.heartbeat",
+					"at": 1767225720000,
+					"properties": {
+						"server": "lobby"
+					},
+					"received": 1767225721000
+				}
+			],
+			"expected": {
+				"networkSessions": [
+					{
+						"actor": "p9",
+						"source": "proxy",
+						"startAt": 1767225600000,
+						"endAt": 1767225720000,
+						"connectedMs": 120000,
+						"reason": "idle"
+					}
+				],
+				"serverVisits": [
+					{
+						"actor": "p9",
+						"server": "lobby",
+						"source": "proxy",
+						"startAt": 1767225600000,
+						"endAt": 1767225720000,
+						"connectedMs": 120000
+					}
+				],
+				"distinctPlayers": 1
+			}
+		}
+	]
+}
