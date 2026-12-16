@@ -3,6 +3,7 @@ package cc.fascinated.prism.analytics.clickhouse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import cc.fascinated.prism.support.EventFixtures;
 import cc.fascinated.prism.support.TestImages;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
@@ -267,6 +268,38 @@ class ClickHouseMigratorTests {
 		}
 
 		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(BUNDLED_MIGRATION_COUNT);
+	}
+
+	@Test
+	void createsActorDayObjectsWithTheActorKindColumn() {
+		bundledMigrator().migrate();
+
+		assertThat(count("SELECT count() FROM system.tables WHERE database = currentDatabase() "
+			+ "AND name IN ('actor_activity_names', 'actor_day', 'actor_day_mv', 'actor_day_backfill_progress')"))
+			.isEqualTo(4);
+		assertThat(count("SELECT count() FROM system.columns WHERE database = currentDatabase() AND table = 'events' "
+			+ "AND name = 'actor_kind' AND position(default_expression, 'generic') > 0")).isEqualTo(1);
+	}
+
+	@Test
+	void actorDayViewWritesOnlyActiveNames() {
+		bundledMigrator().migrate();
+		String projectId = "00000000-0000-0000-0000-000000000002";
+		LocalDateTime hour = LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.HOURS).minusHours(3);
+		client.execute("INSERT INTO actor_activity_names (project_id, actor_kind, event_name, revision, active) VALUES "
+			+ "('" + projectId + "', 'actor', 'purchase', 1, 1), ('" + projectId + "', 'actor', 'login', 1, 0), "
+			+ "('" + projectId + "', 'generic', '', 1, 1)").join();
+
+		EventFixtures.insertStoredEvents(client,
+			"('" + projectId + "', 'actor', 'purchase', 'a1', '" + at(hour, 5) + "', 30)",
+			"('" + projectId + "', 'actor', 'login', 'a1', '" + at(hour, 10) + "', 30)",
+			"('" + projectId + "', 'actor', 'purchase', '', '" + at(hour, 15) + "', 30)",
+			"('" + projectId + "', 'generic', 'anything', 'g1', '" + at(hour, 20) + "', 30)");
+
+		assertThat(client.queryAll("SELECT actor_kind, event_name FROM actor_day WHERE project_id = '" + projectId
+			+ "' ORDER BY actor_kind, event_name"))
+			.extracting(record -> record.getString("actor_kind") + "/" + record.getString("event_name"))
+			.containsExactly("actor/purchase", "generic/anything");
 	}
 
 	private static int bundledMigrationCount() {

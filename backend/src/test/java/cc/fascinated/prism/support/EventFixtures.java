@@ -2,6 +2,7 @@ package cc.fascinated.prism.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.clickhouse.client.api.Client;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,5 +28,17 @@ public final class EventFixtures {
 		IngestClient.Response response = new IngestClient(port).post(key, body);
 		assertThat(response.status()).isEqualTo(200);
 		assertThat(response.body().get("accepted").asInt()).isEqualTo(events.length);
+	}
+
+	/**
+	 * Writes event rows straight into ClickHouse, bypassing ingest, so a test can place rows at any timestamp (history)
+	 * and send the same block twice (replay).
+	 *
+	 * @param client the ClickHouse client
+	 * @param rows the rows as SQL value tuples: project, actor kind, event name, actor ID, timestamp, retention in days
+	 */
+	public static void insertStoredEvents(Client client, String... rows) {
+		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, retention_days) VALUES "
+			+ String.join(", ", rows)).join();
 	}
 }

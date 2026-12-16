@@ -3,6 +3,7 @@ package cc.fascinated.prism.analytics.actor.service;
 import cc.fascinated.prism.analytics.actor.dto.ActorKindRequest;
 import cc.fascinated.prism.analytics.actor.dto.ActorKindResponse;
 import cc.fascinated.prism.analytics.actor.dto.ActorPresetResponse;
+import cc.fascinated.prism.analytics.actor.model.ActorBackfillTarget;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
@@ -48,10 +49,14 @@ public class ActorKindService {
 	/** The preset every project has enabled from creation, see {@link #ensureGeneric}. */
 	public static final String GENERIC_PRESET_ID = "generic";
 
+	/** The revision a kind is published at when it is enabled. */
+	private static final long FIRST_REVISION = 1;
+
 	private final ActorKindRepository actorKindRepository;
 	private final AccessService accessService;
 	private final PackRegistry packRegistry;
 	private final AuditService auditService;
+	private final ActorActivityNames actorActivityNames;
 	private final ObjectMapper objectMapper;
 
 	/**
@@ -62,14 +67,17 @@ public class ActorKindService {
 	 * @param accessService decides who may view or change the project
 	 * @param packRegistry the project types and their presets
 	 * @param auditService records settings changes
+	 * @param actorActivityNames publishes the activity names that gate the actor_day view
 	 * @param objectMapper the application mapper, rebuilt with strict reading
 	 */
 	public ActorKindService(ActorKindRepository actorKindRepository, AccessService accessService,
-		PackRegistry packRegistry, AuditService auditService, ObjectMapper objectMapper) {
+		PackRegistry packRegistry, AuditService auditService, ActorActivityNames actorActivityNames,
+		ObjectMapper objectMapper) {
 		this.actorKindRepository = actorKindRepository;
 		this.accessService = accessService;
 		this.packRegistry = packRegistry;
 		this.auditService = auditService;
+		this.actorActivityNames = actorActivityNames;
 		this.objectMapper = objectMapper.rebuild().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 	}
 
@@ -82,7 +90,19 @@ public class ActorKindService {
 	@Transactional
 	public void ensureGeneric(UUID projectId) {
 		ActorRules generic = packRegistry.require(PackRegistry.DEFAULT_TYPE).presets().get(GENERIC_PRESET_ID);
-		actorKindRepository.insertIfAbsent(projectId, generic.kind(), writeRules(generic));
+		if (actorKindRepository.insertIfAbsent(projectId, generic.kind(), writeRules(generic)) == 1) {
+			actorActivityNames.publish(projectId, generic.kind(), FIRST_REVISION, generic);
+		}
+	}
+
+	/**
+	 * Lists every enabled kind of a live project with its retention, the input of the {@code actor_day} backfill.
+	 *
+	 * @return the backfill targets
+	 */
+	@Transactional(readOnly = true)
+	public List<ActorBackfillTarget> backfillTargets() {
+		return actorKindRepository.findBackfillTargets();
 	}
 
 	/**
@@ -171,6 +191,7 @@ public class ActorKindService {
 		if (actorKindRepository.insertIfAbsent(projectId, kind, writeRules(requested)) == 0) {
 			throw versionConflict();
 		}
+		actorActivityNames.publish(projectId, kind, FIRST_REVISION, requested);
 	}
 
 	private void stageRevision(UUID projectId, String kind, long expectedRevision, ActorRules requested) {

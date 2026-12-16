@@ -1,6 +1,8 @@
 package cc.fascinated.prism.analytics.actor.repository;
 
+import cc.fascinated.prism.analytics.actor.model.ActorBackfillTarget;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
+import cc.fascinated.prism.tenancy.project.model.ProjectRow;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -24,6 +26,16 @@ public interface ActorKindRepository extends JpaRepository<ActorKindRow, UUID> {
 	 */
 	@Query("SELECT k FROM ActorKindRow k WHERE k.projectId = :projectId ORDER BY k.kind")
 	List<ActorKindRow> findAllOfProject(@Param("projectId") UUID projectId);
+
+	/**
+	 * Lists every enabled kind of a project that has not been deleted, with the project's retention.
+	 *
+	 * @return the backfill targets, ordered by project and kind
+	 */
+	@Query("SELECT new cc.fascinated.prism.analytics.actor.model.ActorBackfillTarget(k.projectId, k.kind, p.retentionDays) "
+		+ "FROM ActorKindRow k, ProjectRow p WHERE p.id = k.projectId AND p.deletionRequestedAt IS NULL "
+		+ "ORDER BY k.projectId, k.kind")
+	List<ActorBackfillTarget> findBackfillTargets();
 
 	/**
 	 * Reads one kind of a project.

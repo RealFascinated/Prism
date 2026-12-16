@@ -8,14 +8,15 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 /**
- * Bulk changes to one project's stored events, always on both {@code events} and its rollup {@code events_hourly}.
- * Every statement is a synchronous mutation ({@code mutations_sync = 2}), so it has finished when the call returns,
- * and takes the project id as a query parameter.
+ * Bulk changes to one project's stored events, always on {@code events} and the tables derived from it: the rollup
+ * {@code events_hourly} and the per-actor {@code actor_day}. Every statement is a synchronous mutation
+ * ({@code mutations_sync = 2}), so it has finished when the call returns, and takes the project id as a query
+ * parameter.
  */
 @Component
 public class ProjectEventMaintenance {
 
-	private static final List<String> TABLES = List.of("events", "events_hourly");
+	private static final List<String> TABLES = List.of("events", "events_hourly", "actor_day");
 
 	private final Client client;
 	private final ClickHouseMutations mutations;
@@ -38,7 +39,7 @@ public class ProjectEventMaintenance {
 	}
 
 	/**
-	 * Counts the rows left for a project across both tables, to verify a deletion.
+	 * Counts the rows left for a project across every table, to verify a deletion.
 	 *
 	 * @param projectId the project
 	 * @return the number of remaining rows
@@ -55,7 +56,7 @@ public class ProjectEventMaintenance {
 	}
 
 	/**
-	 * Rewrites the stored retention of a project's rows. Both tables need it: the rollup merges
+	 * Rewrites the stored retention of a project's rows. Every table needs it: the rollup and {@code actor_day} merge
 	 * {@code retention_days} with {@code max()}, so a lowered value would otherwise stay masked by the old one. The
 	 * mutation recomputes the TTL of the rewritten parts, so no {@code MATERIALIZE TTL} is needed.
 	 *
