@@ -112,6 +112,7 @@ class McpEndpointTests extends IntegrationTestBase {
 		assertThat(projects).hasSize(1);
 		assertThat(projects.get(0).get("id").asString()).isEqualTo(web.toString());
 		assertThat(projects.get(0).get("name").asString()).isEqualTo("Web");
+		assertThat(projects.get(0).get("type").asString()).isEqualTo("generic");
 		assertThat(projects.get(0).get("orgName").asString()).isEqualTo("Acme");
 		assertThat(projects.get(0).get("role").asString()).isEqualTo("EDITOR");
 		assertThat(projects.get(0).get("internal").asBoolean()).isFalse();
@@ -140,6 +141,20 @@ class McpEndpointTests extends IntegrationTestBase {
 
 		assertThat(projects).hasSize(1);
 		assertThat(projects.get(0).get("id").asString()).isEqualTo(web.toString());
+	}
+
+	@Test
+	void listProjectsReportsTheProjectType() throws Exception {
+		var created = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
+			"{\"name\":\"Server\",\"slug\":\"server\",\"type\":\"minecraft\"}");
+		assertThat(created.status()).isEqualTo(201);
+		String token = accounts().createAccessToken(owner, "token-" + UUID.randomUUID(), "[\"dashboards:read\"]", null);
+
+		JsonNode projects = mcp.call(token, "list_projects", Map.of()).json();
+
+		JsonNode server = projects.valueStream()
+			.filter((project) -> project.get("slug").asString().equals("server")).findFirst().orElseThrow();
+		assertThat(server.get("type").asString()).isEqualTo("minecraft");
 	}
 
 	@Test

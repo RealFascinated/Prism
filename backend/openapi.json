@@ -6841,7 +6841,7 @@
         },
         "required" : [ "values" ]
       },
-      "EventResponse" : {
+      "PackEventResponse" : {
         "type" : "object",
         "properties" : {
           "name" : {
@@ -6862,7 +6862,7 @@
           }
         }
       },
-      "MetricResponse" : {
+      "PackMetricResponse" : {
         "type" : "object",
         "properties" : {
           "name" : {
@@ -6917,14 +6917,43 @@
           "events" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/EventResponse"
+              "$ref" : "#/components/schemas/PackEventResponse"
             }
           },
           "metrics" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/MetricResponse"
+              "$ref" : "#/components/schemas/PackMetricResponse"
             }
+          }
+        }
+      },
+      "MetricResponse" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string",
+            "description" : "counter, gauge or histogram"
+          },
+          "seriesCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Series of the metric, not counting the overflow series"
+          },
+          "overflowing" : {
+            "type" : "boolean",
+            "description" : "Whether new series were folded into the overflow series because the series limit was reached"
+          },
+          "firstSeen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastSeen" : {
+            "type" : "string",
+            "format" : "date-time"
           }
         }
       },

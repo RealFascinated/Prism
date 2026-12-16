@@ -4,7 +4,7 @@ import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import java.util.List;
 
 public record ProjectPackResponse(String type, String label, List<String> pages, List<PresetResponse> presets,
-	List<EventResponse> events, List<MetricResponse> metrics) {
+	List<PackEventResponse> events, List<PackMetricResponse> metrics) {
 
 	public static ProjectPackResponse of(ProjectPack pack) {
 		return new ProjectPackResponse(pack.type(), pack.label(), pack.pages(),
@@ -13,9 +13,9 @@ public record ProjectPackResponse(String type, String label, List<String> pages,
 					preset.getValue().label()))
 				.toList(),
 			pack.events().stream()
-				.map((event) -> new EventResponse(event.name(), event.label(), event.layers(), event.entry())).toList(),
+				.map((event) -> new PackEventResponse(event.name(), event.label(), event.layers(), event.entry())).toList(),
 			pack.metrics().stream()
-				.map((metric) -> new MetricResponse(metric.name(), metric.label(), metric.labels())).toList());
+				.map((metric) -> new PackMetricResponse(metric.name(), metric.label(), metric.labels())).toList());
 	}
 
 	/**
@@ -28,9 +28,9 @@ public record ProjectPackResponse(String type, String label, List<String> pages,
 	public record PresetResponse(String id, String kind, String label) {
 	}
 
-	public record EventResponse(String name, String label, List<ProjectPack.EventLayer> layers, boolean entry) {
+	public record PackEventResponse(String name, String label, List<ProjectPack.EventLayer> layers, boolean entry) {
 	}
 
-	public record MetricResponse(String name, String label, List<String> labels) {
+	public record PackMetricResponse(String name, String label, List<String> labels) {
 	}
 }
