@@ -132,6 +132,23 @@ export interface paths {
 		patch?: never
 		trace?: never
 	}
+	"/api/v1/projects/{projectId}/metrics/data/preview": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		get?: never
+		put?: never
+		/** Count the points a deletion would remove */
+		post: operations["previewData"]
+		delete?: never
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
 	"/api/v1/projects/{projectId}/members": {
 		parameters: {
 			query?: never
@@ -714,7 +731,8 @@ export interface paths {
 		get: operations["metrics"]
 		put?: never
 		post?: never
-		delete?: never
+		/** Delete unused metrics */
+		delete: operations["deleteMetrics"]
 		options?: never
 		head?: never
 		patch?: never
@@ -763,6 +781,26 @@ export interface paths {
 		}
 		/** List values of a label */
 		get: operations["labelValues"]
+		put?: never
+		post?: never
+		delete?: never
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
+	"/api/v1/projects/{projectId}/metrics/unused": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		/**
+		 * List unused metrics
+		 * @description Metrics not seen for 90 days that no dashboard uses
+		 */
+		get: operations["unused"]
 		put?: never
 		post?: never
 		delete?: never
@@ -968,6 +1006,26 @@ export interface paths {
 		post?: never
 		/** Revoke an access token */
 		delete: operations["revokeAccessToken"]
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
+	"/api/v1/projects/{projectId}/metrics/data": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		get?: never
+		put?: never
+		post?: never
+		/**
+		 * Delete points of a metric
+		 * @description Removes the points in a time range and for the matching label values. The metric stays
+		 */
+		delete: operations["deleteData"]
 		options?: never
 		head?: never
 		patch?: never
@@ -1364,6 +1422,30 @@ export interface components {
 			}
 			values: number[]
 		}
+		MetricDataSelection: {
+			metric: string
+			/**
+			 * Format: date-time
+			 * @description Start of the range, inclusive. Leave out for no lower bound
+			 */
+			from?: string
+			/**
+			 * Format: date-time
+			 * @description End of the range, exclusive. Leave out for no upper bound
+			 */
+			to?: string
+			/** @description Only series with these label values. Leave out for every series */
+			labels?: {
+				[key: string]: string
+			}
+		}
+		MetricDataPreviewResponse: {
+			/**
+			 * Format: int64
+			 * @description Points that would be deleted
+			 */
+			points?: number
+		}
 		AddProjectMemberRequest: {
 			/** Format: uuid */
 			userId: string
@@ -1709,6 +1791,18 @@ export interface components {
 			/** Format: int64 */
 			seriesCount?: number
 		}
+		UnusedMetricResponse: {
+			name?: string
+			/** @description counter, gauge or histogram */
+			kind?: string
+			/** Format: date-time */
+			lastSeen?: string
+			/**
+			 * Format: int64
+			 * @description Points still stored for the metric
+			 */
+			points?: number
+		}
 		MetricCardinalityEntry: {
 			name?: string
 			kind?: string
@@ -1858,6 +1952,9 @@ export interface components {
 			projectId?: string
 			projectSlug?: string
 			definition?: unknown
+		}
+		DeleteMetricsRequest: {
+			names: string[]
 		}
 		ProblemDetail: {
 			/** Format: uri */
@@ -2614,6 +2711,71 @@ export interface operations {
 			}
 			/** @description Service Unavailable */
 			503: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	previewData: {
+		parameters: {
+			query?: never
+			header?: {
+				/** @description Copy of the XSRF-TOKEN cookie */
+				"X-XSRF-TOKEN"?: string
+			}
+			path: {
+				projectId: string
+			}
+			cookie?: never
+		}
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["MetricDataSelection"]
+			}
+		}
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"*/*": components["schemas"]["MetricDataPreviewResponse"]
+				}
+			}
+			/** @description Bad Request */
+			400: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
 				headers: {
 					[name: string]: unknown
 				}
@@ -5060,6 +5222,78 @@ export interface operations {
 			}
 		}
 	}
+	deleteMetrics: {
+		parameters: {
+			query?: never
+			header?: {
+				/** @description Copy of the XSRF-TOKEN cookie */
+				"X-XSRF-TOKEN"?: string
+			}
+			path: {
+				projectId: string
+			}
+			cookie?: never
+		}
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["DeleteMetricsRequest"]
+			}
+		}
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					[name: string]: unknown
+				}
+				content?: never
+			}
+			/** @description Bad Request */
+			400: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
 	series: {
 		parameters: {
 			query?: {
@@ -5188,6 +5422,46 @@ export interface operations {
 				}
 				content: {
 					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	unused: {
+		parameters: {
+			query?: never
+			header?: never
+			path: {
+				projectId: string
+			}
+			cookie?: never
+		}
+		requestBody?: never
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"*/*": components["schemas"]["UnusedMetricResponse"][]
 				}
 			}
 			/** @description Unauthorized */
@@ -5701,6 +5975,78 @@ export interface operations {
 			}
 			/** @description Not Found */
 			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	deleteData: {
+		parameters: {
+			query?: never
+			header?: {
+				/** @description Copy of the XSRF-TOKEN cookie */
+				"X-XSRF-TOKEN"?: string
+			}
+			path: {
+				projectId: string
+			}
+			cookie?: never
+		}
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["MetricDataSelection"]
+			}
+		}
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					[name: string]: unknown
+				}
+				content?: never
+			}
+			/** @description Bad Request */
+			400: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Conflict */
+			409: {
 				headers: {
 					[name: string]: unknown
 				}

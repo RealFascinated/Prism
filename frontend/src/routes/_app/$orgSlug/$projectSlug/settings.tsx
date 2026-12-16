@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/page-header"
 import { ProjectIcon } from "@/components/project-icon"
 import { ProjectNotFound } from "@/components/project-not-found"
 import { ApiKeysSection } from "@/components/project-settings/api-keys"
+import { DataSection } from "@/components/project-settings/data"
 import { DangerZone } from "@/components/project-settings/danger-zone"
 import { GeneralSection } from "@/components/project-settings/general"
 import { GettingStarted } from "@/components/getting-started"
@@ -20,6 +21,7 @@ const sections = [
 	{ value: "api-keys", label: "API keys" },
 	{ value: "send-events", label: "Send events" },
 	{ value: "members", label: "Members" },
+	{ value: "data", label: "Data" },
 	{ value: "danger", label: "Danger zone" },
 ] as const
 
@@ -85,7 +87,9 @@ function ProjectSettingsPage() {
 				</p>
 			)}
 			<SectionTabs
-				sections={sections}
+				sections={
+					isAdmin ? sections : sections.filter((item) => item.value !== "data")
+				}
 				value={section}
 				onValueChange={(next) => void navigate({ search: { section: next } })}
 			/>
@@ -113,6 +117,9 @@ function ProjectSettingsPage() {
 						projectId={project.id}
 						canEdit={canEdit}
 					/>
+				)}
+				{section === "data" && isAdmin && (
+					<DataSection projectId={project.id} canEdit={canEdit} />
 				)}
 				{section === "danger" && (
 					<DangerZone

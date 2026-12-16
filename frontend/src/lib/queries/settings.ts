@@ -1,4 +1,5 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query"
+import type { components } from "@/api/schema"
 import { api } from "../api"
 import { requireData } from "../api-request"
 import { queryKeys } from "./keys"
@@ -75,3 +76,35 @@ export const accessTokensQuery = queryOptions({
 	queryFn: async () => requireData(await api.GET("/api/v1/user/access-tokens")),
 	staleTime: 0,
 })
+
+type MetricDataSelection = components["schemas"]["MetricDataSelection"]
+
+/** Metrics no dashboard uses that have not reported for a long time. */
+export function unusedMetricsQuery(projectId: string) {
+	return queryOptions({
+		queryKey: queryKeys.unusedMetrics(projectId),
+		queryFn: async () =>
+			requireData(
+				await api.GET("/api/v1/projects/{projectId}/metrics/unused", {
+					params: { path: { projectId } },
+				})
+			),
+	})
+}
+
+/** How many points deleting `selection` would remove. */
+export function metricDataPreviewQuery(
+	projectId: string,
+	selection: MetricDataSelection
+) {
+	return queryOptions({
+		queryKey: queryKeys.metricDataPreview(projectId, selection),
+		queryFn: async () =>
+			requireData(
+				await api.POST("/api/v1/projects/{projectId}/metrics/data/preview", {
+					params: { path: { projectId } },
+					body: selection,
+				})
+			),
+	})
+}
