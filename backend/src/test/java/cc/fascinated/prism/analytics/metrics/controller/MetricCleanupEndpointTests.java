@@ -57,7 +57,8 @@ class MetricCleanupEndpointTests extends IntegrationTestBase {
 		projectId = ProjectFixtures.createProject(owner, orgId, "web");
 		otherProjectId = ProjectFixtures.createProject(owner, orgId, "other");
 		ProjectFixtures.addProjectMember(jdbcTemplate, projectId, orgId, editor, "EDITOR");
-		oldTime = Instant.now().minus(100, ChronoUnit.DAYS).truncatedTo(ChronoUnit.HOURS);
+		oldTime = Instant.now().minus(100, ChronoUnit.DAYS).truncatedTo(ChronoUnit.DAYS).plus(6, ChronoUnit.HOURS);
+		// 06:00 keeps the series 1 day earlier on the same UTC day at any run hour, so the daily rollup is hour-independent.
 		recent = Instant.now().minus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MINUTES);
 		for (UUID project : List.of(projectId, otherProjectId)) {
 			series(project, "old_unused", 1, "{'host':'a'}", oldTime);
