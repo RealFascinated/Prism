@@ -23,4 +23,4 @@ dist/
 *.log
 
 # Planning notes (kept local)
-plans/
+/plans/
