@@ -121,7 +121,8 @@ Request rate and p95 latency by route, and the newest memory level, from a count
 			"title": "Requests per second",
 			"type": "timeseries",
 			"grid": { "x": 0, "y": 4, "w": 12, "h": 8 },
-			"query": { "source": "metrics", "metric": "http_requests", "aggregation": "rate", "per": "1s", "group_by": ["route"], "interval": "auto", "min_interval": "1m" }
+			"query": { "source": "metrics", "metric": "http_requests", "aggregation": "rate", "per": "1s", "group_by": ["route"], "interval": "auto", "min_interval": "1m" },
+			"display": { "format": "requests_per_second" }
 		},
 		{
 			"id": "latency_p95",

@@ -6,6 +6,7 @@ import {
 	formatIds,
 	formatLabels,
 	formatValue,
+	sampleValue,
 } from "./formats"
 
 const en = "en-US"
@@ -19,6 +20,25 @@ describe("format list", () => {
 		for (const id of formatIds) {
 			expect(formatLabels[id]).toBeTruthy()
 		}
+	})
+})
+
+describe("picker groups", () => {
+	const groupOf = (id: FormatId) =>
+		formatGroups.find((group) => group.formats.includes(id))?.label
+
+	test("new formats land in sensible groups with unique labels", () => {
+		expect(groupOf("cpu_cores")).toBe("CPU")
+		expect(groupOf("core_seconds")).toBe("CPU")
+		expect(groupOf("nanoseconds_per_second")).toBe("Time")
+		expect(groupOf("datetime_s")).toBe("Time")
+		expect(groupOf("events_per_day")).toBe("Throughput")
+		expect(groupOf("bytes_per_event")).toBe("Data")
+		expect(groupOf("bytes_per_day")).toBe("Data rate")
+		expect(groupOf("percentage_points")).toBe("Percent")
+		expect(groupOf("ratio")).toBe("Misc")
+		const labels = formatIds.map((id) => formatLabels[id])
+		expect(new Set(labels).size).toBe(labels.length)
 	})
 })
 
@@ -67,6 +87,13 @@ describe("edge values", () => {
 			expect(format(Number.NaN, id)).toBe("–")
 			expect(format(Number.POSITIVE_INFINITY, id)).toBe("–")
 		}
+	})
+
+	test("milliseconds per second stay in ms/s and scale to k", () => {
+		expect(format(850, "milliseconds_per_second")).toBe("850 ms/s")
+		expect(format(1234, "milliseconds_per_second")).toBe("1.2k ms/s")
+		expect(format(0, "milliseconds_per_second")).toBe("0 ms/s")
+		expect(format(12.5, "milliseconds_per_second", 1)).toBe("12.5 ms/s")
 	})
 
 	test("zero", () => {
@@ -298,6 +325,139 @@ describe("datetime", () => {
 			"Jan 5, 2026"
 		)
 		expect(format(Date.UTC(2026, 0, 5, 13, 4, 9), "datetime")).toEndWith("UTC")
+	})
+})
+
+describe("v18 formats", () => {
+	const cases: [FormatId, number, string][] = [
+		["nanoseconds_per_second", 20_000, "20k ns/s"],
+		["microseconds_per_second", 500, "500 µs/s"],
+		["milliseconds_per_second", 850, "850 ms/s"],
+		["seconds_per_second", 0.75, "0.75 s/s"],
+		["cpu_cores", 0.25, "250 mCPU"],
+		["cpu_cores", 1.5, "1.5 CPU"],
+		["cpu_millicores", 1500, "1.5 CPU"],
+		["cpu_millicores", 250, "250 mCPU"],
+		["cpu_cores_from_ms_per_second", 1000, "1 CPU"],
+		["cpu_cores_from_ms_per_second", 2500, "2.5 CPU"],
+		["core_seconds", 5400, "1.5 core·h"],
+		["core_seconds", 30, "30 core·s"],
+		["core_seconds", 90, "1.5 core·min"],
+		["core_seconds", 172_800, "2 core·d"],
+		["events_per_second", 12, "12 evt/s"],
+		["events_per_minute", 25, "25 evt/min"],
+		["events_per_hour", 120, "120 evt/h"],
+		["events_per_day", 500, "500 evt/d"],
+		["requests_per_hour", 12, "12 req/h"],
+		["requests_per_day", 80, "80 req/d"],
+		["operations_per_hour", 4, "4 ops/h"],
+		["operations_per_day", 50, "50 ops/d"],
+		["per_second", 12, "12/s"],
+		["per_minute", 5, "5/min"],
+		["per_hour", 3, "3/h"],
+		["per_day", 9, "9/d"],
+		["bytes_per_operation", 1536, "1.5 KiB/op"],
+		["bytes_per_event", 1536, "1.5 KiB/event"],
+		["bytes_per_request", 1536, "1.5 KiB/req"],
+		["ratio", 3.25, "3.25×"],
+		["short_si", 1500, "1.5k"],
+		["short_si", 2_500_000_000_000_000, "2.5P"],
+		["percentage_points", -2.5, "-2.5 pp"],
+		["rows_per_second", 100, "100 rows/s"],
+		["messages_per_second", 25, "25 msg/s"],
+		["packets_per_second", 20, "20 pkt/s"],
+		["transactions_per_second", 4, "4 txn/s"],
+		["bytes_per_minute", 1_048_576, "1 MiB/min"],
+		["bytes_per_hour", 1_048_576, "1 MiB/h"],
+		["bytes_per_day", 1_048_576, "1 MiB/d"],
+	]
+
+	test("scales and suffixes", () => {
+		for (const [id, value, expected] of cases) {
+			expect(format(value, id)).toBe(expected)
+		}
+	})
+
+	test("compact rates keep their unit and grow by 1000", () => {
+		expect(format(1234, "milliseconds_per_second")).toBe("1.2k ms/s")
+		expect(format(3_000_000_000, "nanoseconds_per_second")).toBe("3G ns/s")
+		expect(format(999.99, "microseconds_per_second", 0)).toBe("1k µs/s")
+	})
+
+	test("zero keeps the input unit", () => {
+		expect(format(0, "cpu_cores")).toBe("0 CPU")
+		expect(format(0, "cpu_millicores")).toBe("0 mCPU")
+		expect(format(0, "cpu_cores_from_ms_per_second")).toBe("0 CPU")
+		expect(format(0, "core_seconds")).toBe("0 core·s")
+		expect(format(0, "bytes_per_event")).toBe("0 B/event")
+		expect(format(0, "seconds_per_second")).toBe("0 s/s")
+		expect(format(0, "ratio")).toBe("0×")
+		expect(format(0, "short_si")).toBe("0")
+		expect(format(0, "per_second")).toBe("0/s")
+	})
+
+	test("negative values keep the sign", () => {
+		expect(format(-1500, "cpu_millicores")).toBe("-1.5 CPU")
+		expect(format(-2048, "bytes_per_request")).toBe("-2 KiB/req")
+		expect(format(-1500, "short_si")).toBe("-1.5k")
+		expect(format(-3.25, "ratio")).toBe("-3.25×")
+		expect(format(-0.001, "percentage_points", 1)).toBe("0.0 pp")
+	})
+
+	test("null-like and non-finite values show a dash", () => {
+		for (const id of formatIds) {
+			expect(format(Number.NEGATIVE_INFINITY, id)).toBe("–")
+		}
+	})
+
+	test("decimals override the automatic amount", () => {
+		expect(format(0.25, "cpu_cores", 2)).toBe("250.00 mCPU")
+		expect(format(1234, "milliseconds_per_second", 2)).toBe("1.23k ms/s")
+		expect(format(1536, "bytes_per_event", 0)).toBe("2 KiB/event")
+		expect(format(3.25, "ratio", 0)).toBe("3×")
+		expect(format(12, "per_second", 1)).toBe("12.0/s")
+	})
+
+	test("rounding promotes to the next unit at the boundary", () => {
+		expect(format(999_999, "short_si")).toBe("1M")
+		expect(format(0.99999, "cpu_cores", 1)).toBe("1.0 CPU")
+		expect(format(3599.9, "core_seconds", 0)).toBe("1 core·h")
+		expect(format(1_048_575, "bytes_per_hour", 0)).toBe("1 MiB/h")
+	})
+
+	test("datetime_s reads epoch seconds", () => {
+		const seconds = Date.UTC(2026, 0, 5, 13, 4, 9) / 1000
+		expect(format(seconds, "datetime_s")).toBe(
+			format(seconds * 1000, "datetime")
+		)
+		expect(format(seconds, "datetime_s")).toContain("Jan 5, 2026")
+	})
+
+	test("every format has a sample that formats", () => {
+		for (const id of formatIds) {
+			expect(format(sampleValue(id), id)).not.toBe("–")
+		}
+	})
+})
+
+describe("defects", () => {
+	test("invalid timestamps show a dash instead of throwing", () => {
+		expect(format(8.7e15, "datetime")).toBe("–")
+		expect(format(1e300, "datetime")).toBe("–")
+		expect(format(1e13, "datetime_s")).toBe("–")
+	})
+
+	test("none keeps the locale and never shows negative zero", () => {
+		expect(format(1234.5678, "none", 1, "de-DE")).toBe("1234,6")
+		expect(format(-0.04, "none", 1)).toBe("0.0")
+		expect(format(-0, "none", 1)).toBe("0.0")
+	})
+
+	test("decimals are clamped to 0-10", () => {
+		expect(format(1.5, "number", -3)).toBe("2")
+		expect(format(1.5, "number", 99)).toBe("1.5000000000")
+		expect(format(1.5, "number", 2.4)).toBe("1.50")
+		expect(format(1.5, "none", 99)).toBe("1.5000000000")
 	})
 })
 

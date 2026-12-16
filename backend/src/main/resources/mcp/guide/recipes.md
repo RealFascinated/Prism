@@ -179,7 +179,7 @@ A rate counts events per time unit. A stat for the whole range uses the table fo
 		"event_name": "purchase",
 		"metrics": [{ "key": "per_minute", "aggregation": "rate", "per": "1m" }]
 	},
-	"display": { "format": "number", "decimals": 2 }
+	"display": { "format": "events_per_minute", "decimals": 2 }
 }
 ```
 
@@ -199,7 +199,7 @@ A series shows the rate in each bucket, here split by a property. `min_interval`
 		"interval": "auto",
 		"min_interval": "1m"
 	},
-	"display": { "format": "number", "decimals": 2 }
+	"display": { "format": "events_per_minute", "decimals": 2 }
 }
 ```
 

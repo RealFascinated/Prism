@@ -658,6 +658,32 @@ describe("value formats", () => {
 		expect(formToPanelChanges(form).display).toEqual(panel.display)
 	})
 
+	test("a table keeps its panel format and decimals next to its columns", () => {
+		const panel = ownerTable()
+		panel.display = {
+			...panel.display,
+			format: "short_si",
+			decimals: 1,
+			columns: { median: { format: "duration_ms" } },
+		}
+		const form = panelToForm(panel)
+		expect(form).toMatchObject({ format: "short_si", decimals: "1" })
+		const display = formToPanelChanges(form).display
+		expect(display).toMatchObject({ format: "short_si", decimals: 1 })
+		expect(display?.columns?.median).toEqual({ format: "duration_ms" })
+	})
+
+	test("every new format id is accepted by the form", () => {
+		for (const id of ["cpu_cores", "ratio", "datetime_s", "bytes_per_day"]) {
+			expect(
+				panelFormSchema.safeParse({ ...baseValues(), format: id }).success
+			).toBe(true)
+		}
+		expect(
+			panelFormSchema.safeParse({ ...baseValues(), format: "nope" }).success
+		).toBe(false)
+	})
+
 	test("the default choice and empty decimals leave no display", () => {
 		expect(formToPanelChanges(baseValues()).display).toBeUndefined()
 	})

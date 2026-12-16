@@ -221,7 +221,7 @@ export function TableFields({
 										<FormatFields
 											control={control}
 											prefix={`metrics.${index}.`}
-											defaultLabel="Default (number)"
+											defaultLabel="Default (panel format)"
 											ariaPrefix={`Column ${index + 1}`}
 											error={rowErrors?.decimals}
 										/>

@@ -1,6 +1,7 @@
 package cc.fascinated.prism.platform.mail;
 
 import cc.fascinated.prism.common.metrics.MeterNames;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
@@ -12,6 +13,8 @@ import org.springframework.stereotype.Component;
 /**
  * Renders a queued email and hands it to the SMTP server as multipart text and HTML. Kept apart from {@link Mailer}
  * because the {@code send-email} task depends on this and {@link Mailer} depends on the scheduler that runs the task.
+ * Both outcome counters are registered at startup, since any application instance sharing the queue may deliver a
+ * given mail.
  */
 @Component
 public class MailDelivery {
@@ -20,12 +23,14 @@ public class MailDelivery {
 	private final MailTemplateRenderer renderer;
 	private final OutgoingMailProperties properties;
 	private final MailPayloadCipher payloadCipher;
-	private final MeterRegistry meterRegistry;
+	private final Counter delivered;
+	private final Counter failed;
 
 	public MailDelivery(JavaMailSender mailSender, MailTemplateRenderer renderer, OutgoingMailProperties properties,
 		MailPayloadCipher payloadCipher, MeterRegistry meterRegistry) {
 		this.payloadCipher = payloadCipher;
-		this.meterRegistry = meterRegistry;
+		this.delivered = meterRegistry.counter(MeterNames.MAIL_DELIVERIES, "outcome", "success");
+		this.failed = meterRegistry.counter(MeterNames.MAIL_DELIVERIES, "outcome", "failure");
 		this.mailSender = mailSender;
 		this.renderer = renderer;
 		this.properties = properties;
@@ -47,12 +52,12 @@ public class MailDelivery {
 			helper.setSubject(rendered.subject());
 			helper.setText(rendered.text(), rendered.html());
 			mailSender.send(message);
-			meterRegistry.counter(MeterNames.MAIL_DELIVERIES, "outcome", "success").increment();
+			delivered.increment();
 		} catch (MessagingException exception) {
-			meterRegistry.counter(MeterNames.MAIL_DELIVERIES, "outcome", "failure").increment();
+			failed.increment();
 			throw new IllegalStateException("Could not build the email", exception);
 		} catch (MailException exception) {
-			meterRegistry.counter(MeterNames.MAIL_DELIVERIES, "outcome", "failure").increment();
+			failed.increment();
 			throw exception;
 		}
 	}

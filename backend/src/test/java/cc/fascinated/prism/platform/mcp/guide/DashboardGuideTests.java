@@ -132,6 +132,14 @@ class DashboardGuideTests {
 	}
 
 	@Test
+	void theGuideExplainsThatRateFormatsFollowTheQueryDenominator() {
+		String formats = guide.text(GuideTopic.DISPLAY_AND_FORMATS);
+
+		assertThat(formats).contains("never convert").contains("events_per_minute").contains("milliseconds_per_second");
+		assertThat(guide.text(GuideTopic.PITFALLS)).contains("Rate format that does not match `per`");
+	}
+
+	@Test
 	void everyAggregationOperatorAndIntervalAppearsInTheGuide() {
 		String text = wholeGuide();
 

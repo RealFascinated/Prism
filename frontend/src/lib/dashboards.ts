@@ -119,7 +119,7 @@ export type DashboardVariable = {
 }
 
 /** The only `schema_version` the API accepts; keep in step with the backend `DashboardMigrator.CURRENT_VERSION`. */
-export const DASHBOARD_SCHEMA_VERSION = 17
+export const DASHBOARD_SCHEMA_VERSION = 18
 
 /** Mirrors the dashboard JSON schema served by the API. */
 export type DashboardDefinition = {

@@ -654,7 +654,7 @@ function PanelEditorForm({
 							<FieldError errors={[errors.minInterval]} />
 						</Field>
 					)}
-					{values.type && values.type !== "table" && (
+					{values.type && (
 						<Field>
 							<FieldLabel>Format</FieldLabel>
 							<FormatFields

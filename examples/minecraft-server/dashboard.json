@@ -1,7 +1,7 @@
 {
 	"name": "Minecraft Server",
 	"definition": {
-		"schema_version": 17,
+		"schema_version": 18,
 		"time": {
 			"from": "now-24h",
 			"to": "now"
@@ -283,6 +283,9 @@
 						}
 					],
 					"interval": "auto"
+				},
+				"display": {
+					"format": "megabytes"
 				}
 			},
 			{

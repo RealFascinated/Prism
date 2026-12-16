@@ -19,14 +19,18 @@ import {
 	ComboboxLabel,
 	ComboboxList,
 } from "@/components/ui/combobox"
-import { formatGroups, formatLabels, formatValue } from "@/lib/formats"
+import {
+	formatGroups,
+	formatLabels,
+	formatValue,
+	maxDecimals,
+	sampleValue,
+} from "@/lib/formats"
 import {
 	defaultFormatChoice,
 	type FormatChoice,
 	type PanelFormValues,
 } from "@/lib/panel-form"
-
-const sampleValue = 1234.5678
 
 type FormatSelectProps = {
 	value: FormatChoice
@@ -108,16 +112,15 @@ type FormatPreviewProps = {
 function FormatPreview({ format, decimals }: FormatPreviewProps) {
 	const locale = useLocale()
 	const digits = decimals === "" ? undefined : Number(decimals)
-	const valid = digits === undefined || Number.isInteger(digits)
+	const id = format === defaultFormatChoice ? "number" : format
+	const sample = sampleValue(id)
+	const valid =
+		digits === undefined ||
+		(Number.isInteger(digits) && digits >= 0 && digits <= maxDecimals)
 	return (
 		<span className="text-xs text-muted-foreground num">
 			{valid
-				? `${sampleValue} → ${formatValue(
-						sampleValue,
-						format === defaultFormatChoice ? "number" : format,
-						digits,
-						locale
-					)}`
+				? `${sample} → ${formatValue(sample, id, digits, locale)}`
 				: ""}
 		</span>
 	)

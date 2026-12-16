@@ -27,8 +27,23 @@ const sibytes = ["B", "kB", "MB", "GB", "TB", "PB"]
 const ibits = ["b", "Kib", "Mib", "Gib", "Tib", "Pib"]
 const sibits = ["b", "kb", "Mb", "Gb", "Tb", "Pb"]
 
+const compactSymbols = ["", "k", "M", "G", "T"]
+
+/** A count with a fixed unit that grows k, M, G, T by 1000 (1.2k ms/s). */
+function compactRate(suffix: string): UnitLadder {
+	return geometricLadder(1000, compactSymbols, {
+		suffix,
+		joiner: "",
+		autoDigits: 1,
+	})
+}
+
 const ladders = {
 	short: geometricLadder(1000, ["", "K", "M", "B", "T"], {
+		joiner: "",
+		autoDigits: 1,
+	}),
+	short_si: geometricLadder(1000, ["", "k", "M", "G", "T", "P"], {
 		joiner: "",
 		autoDigits: 1,
 	}),
@@ -41,6 +56,24 @@ const ladders = {
 	bits_rate: geometricLadder(1024, ibits, { suffix: "/s" }),
 	bits_rate_si: geometricLadder(1000, sibits, { suffix: "/s" }),
 	hertz: geometricLadder(1000, ["Hz", "kHz", "MHz", "GHz", "THz"]),
+	bytes_per_operation: geometricLadder(1024, ibytes, { suffix: "/op" }),
+	bytes_per_event: geometricLadder(1024, ibytes, { suffix: "/event" }),
+	bytes_per_request: geometricLadder(1024, ibytes, { suffix: "/req" }),
+	bytes_per_minute: geometricLadder(1024, ibytes, { suffix: "/min" }),
+	bytes_per_hour: geometricLadder(1024, ibytes, { suffix: "/h" }),
+	bytes_per_day: geometricLadder(1024, ibytes, { suffix: "/d" }),
+	nanoseconds_rate: compactRate(" ns/s"),
+	microseconds_rate: compactRate(" µs/s"),
+	milliseconds_rate: compactRate(" ms/s"),
+	seconds_rate: compactRate(" s/s"),
+	cpu: {
+		symbols: ["mCPU", "CPU"],
+		sizes: [1, 1000],
+	},
+	core_time: {
+		symbols: ["core·s", "core·min", "core·h", "core·d"],
+		sizes: [1, 60, 3600, 86_400],
+	},
 	time: {
 		symbols: ["ns", "µs", "ms", "s", "min", "h", "d"],
 		sizes: [1, 1e3, 1e6, 1e9, 6e10, 3.6e12, 8.64e13],
@@ -166,6 +199,40 @@ export const formatIds = [
 	"currency_chf",
 	"currency_cny",
 	"currency_inr",
+	"nanoseconds_per_second",
+	"microseconds_per_second",
+	"milliseconds_per_second",
+	"seconds_per_second",
+	"cpu_cores",
+	"cpu_millicores",
+	"cpu_cores_from_ms_per_second",
+	"core_seconds",
+	"events_per_second",
+	"events_per_minute",
+	"events_per_hour",
+	"events_per_day",
+	"requests_per_hour",
+	"requests_per_day",
+	"operations_per_hour",
+	"operations_per_day",
+	"per_second",
+	"per_minute",
+	"per_hour",
+	"per_day",
+	"bytes_per_operation",
+	"bytes_per_event",
+	"bytes_per_request",
+	"ratio",
+	"short_si",
+	"datetime_s",
+	"percentage_points",
+	"rows_per_second",
+	"messages_per_second",
+	"packets_per_second",
+	"transactions_per_second",
+	"bytes_per_minute",
+	"bytes_per_hour",
+	"bytes_per_day",
 ] as const
 
 export type FormatId = (typeof formatIds)[number]
@@ -310,6 +377,77 @@ const formatDefinitions: Record<FormatId, FormatDefinition> = {
 	currency_chf: currency("Swiss francs (CHF)", "CHF"),
 	currency_cny: currency("Yuan (CN¥)", "CNY"),
 	currency_inr: currency("Rupees (₹)", "INR"),
+	nanoseconds_per_second: scaled(
+		"Nanoseconds/sec (ns/s)",
+		"Time",
+		"nanoseconds_rate",
+		""
+	),
+	microseconds_per_second: scaled(
+		"Microseconds/sec (µs/s)",
+		"Time",
+		"microseconds_rate",
+		""
+	),
+	milliseconds_per_second: scaled(
+		"Milliseconds/sec (ms/s)",
+		"Time",
+		"milliseconds_rate",
+		""
+	),
+	seconds_per_second: scaled("Seconds/sec (s/s)", "Time", "seconds_rate", ""),
+	cpu_cores: scaled("CPU cores", "CPU", "cpu", "CPU"),
+	cpu_millicores: scaled("CPU millicores", "CPU", "cpu", "mCPU"),
+	cpu_cores_from_ms_per_second: suffixed(
+		"CPU cores (from ms/s)",
+		"CPU",
+		" CPU",
+		1 / 1000
+	),
+	core_seconds: scaled("Core-seconds", "CPU", "core_time", "core·s"),
+	events_per_second: suffixed("Events/sec (evt/s)", "Throughput", " evt/s"),
+	events_per_minute: suffixed("Events/min (evt/min)", "Throughput", " evt/min"),
+	events_per_hour: suffixed("Events/hour (evt/h)", "Throughput", " evt/h"),
+	events_per_day: suffixed("Events/day (evt/d)", "Throughput", " evt/d"),
+	requests_per_hour: suffixed("Requests/hour (req/h)", "Throughput", " req/h"),
+	requests_per_day: suffixed("Requests/day (req/d)", "Throughput", " req/d"),
+	operations_per_hour: suffixed(
+		"Operations/hour (ops/h)",
+		"Throughput",
+		" ops/h"
+	),
+	operations_per_day: suffixed("Operations/day (ops/d)", "Throughput", " ops/d"),
+	per_second: suffixed("Per second (/s)", "Throughput", "/s"),
+	per_minute: suffixed("Per minute (/min)", "Throughput", "/min"),
+	per_hour: suffixed("Per hour (/h)", "Throughput", "/h"),
+	per_day: suffixed("Per day (/d)", "Throughput", "/d"),
+	bytes_per_operation: scaled(
+		"Bytes/operation",
+		"Data",
+		"bytes_per_operation",
+		"B"
+	),
+	bytes_per_event: scaled("Bytes/event", "Data", "bytes_per_event", "B"),
+	bytes_per_request: scaled("Bytes/request", "Data", "bytes_per_request", "B"),
+	ratio: suffixed("Ratio (×)", "Misc", "×"),
+	short_si: scaled("Short SI (1.2k)", "Misc", "short_si", ""),
+	datetime_s: plain("Date and time (from s)", "Time"),
+	percentage_points: suffixed("Percentage points (pp)", "Percent", " pp"),
+	rows_per_second: suffixed("Rows/sec (rows/s)", "Throughput", " rows/s"),
+	messages_per_second: suffixed(
+		"Messages/sec (msg/s)",
+		"Throughput",
+		" msg/s"
+	),
+	packets_per_second: suffixed("Packets/sec (pkt/s)", "Throughput", " pkt/s"),
+	transactions_per_second: suffixed(
+		"Transactions/sec (txn/s)",
+		"Throughput",
+		" txn/s"
+	),
+	bytes_per_minute: scaled("Bytes/min", "Data rate", "bytes_per_minute", "B"),
+	bytes_per_hour: scaled("Bytes/hour", "Data rate", "bytes_per_hour", "B"),
+	bytes_per_day: scaled("Bytes/day", "Data rate", "bytes_per_day", "B"),
 }
 
 export const formatLabels = Object.fromEntries(
@@ -329,6 +467,20 @@ for (const id of formatIds) {
 }
 
 const placeholder = "–"
+
+const epochMilliseconds = 1_767_618_249_000
+
+/** A value that shows what a format looks like: a recent timestamp for dates, 1234.5678 otherwise. */
+export function sampleValue(id: FormatId): number {
+	switch (id) {
+		case "datetime":
+			return epochMilliseconds
+		case "datetime_s":
+			return epochMilliseconds / 1000
+		default:
+			return 1234.5678
+	}
+}
 
 const numberFormats = new Map<string, Intl.NumberFormat>()
 
@@ -478,6 +630,14 @@ function formatDuration(
 	return `${sign}${parts.join(" ")}`
 }
 
+/** Keeps `decimals` a whole number the number formatter accepts; anything unusable means automatic. */
+function clampDecimals(decimals: number | undefined) {
+	if (decimals === undefined || !Number.isFinite(decimals)) {
+		return undefined
+	}
+	return Math.min(maxDecimals, Math.max(0, Math.round(decimals)))
+}
+
 /**
  * Formats a number for display. `decimals` fixes the digits after the point;
  * left out, each format picks a sensible amount. Non-finite values show a dash.
@@ -486,12 +646,13 @@ function formatDuration(
 export function formatValue(
 	value: number,
 	id: FormatId,
-	decimals: number | undefined,
+	requestedDecimals: number | undefined,
 	locale: string
 ): string {
 	if (!Number.isFinite(value)) {
 		return placeholder
 	}
+	const decimals = clampDecimals(requestedDecimals)
 	const definition = formatDefinitions[id]
 	switch (definition.kind) {
 		case "scaled":
@@ -518,6 +679,13 @@ export function formatValue(
 	}
 }
 
+/** Epoch milliseconds as a UTC date and time; a value outside the range dates can hold shows a dash. */
+function formatEpoch(milliseconds: number, locale: string) {
+	return Number.isNaN(new Date(milliseconds).getTime())
+		? placeholder
+		: formatDateTime(milliseconds, locale)
+}
+
 function formatPlain(
 	value: number,
 	id: FormatId,
@@ -526,15 +694,15 @@ function formatPlain(
 ) {
 	switch (id) {
 		case "none":
-			return decimals === undefined
-				? plainNumber(value, locale, undefined, { useGrouping: false })
-				: value.toFixed(decimals)
+			return plainNumber(value, locale, decimals, { useGrouping: false })
 		case "duration_ms":
 			return formatDuration(value / 1000, locale, decimals)
 		case "duration_s":
 			return formatDuration(value, locale, decimals)
 		case "datetime":
-			return formatDateTime(value, locale)
+			return formatEpoch(value, locale)
+		case "datetime_s":
+			return formatEpoch(value * 1000, locale)
 		case "scientific":
 			return cachedNumberFormat(locale, {
 				notation: "scientific",

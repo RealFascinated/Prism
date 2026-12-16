@@ -98,6 +98,23 @@ describe("metric values", () => {
 		expect(panelFormat(display)).toEqual({ id: "bytes", decimals: 1 })
 	})
 
+	test("a column inherits the table format and decimals one at a time", () => {
+		const display = {
+			format: "cpu_cores" as const,
+			decimals: 2,
+			columns: { usage: { format: "ratio" as const }, other: { decimals: 0 } },
+		}
+		expect(columnFormat(display, "usage")).toEqual({ id: "ratio", decimals: 2 })
+		expect(columnFormat(display, "other")).toEqual({
+			id: "cpu_cores",
+			decimals: 0,
+		})
+		expect(columnFormat(display, "missing")).toEqual({
+			id: "cpu_cores",
+			decimals: 2,
+		})
+	})
+
 	test("formats values and shows a dash for none", () => {
 		expect(
 			formatMetricValue(45.23, { id: "percent", decimals: 1 }, "en-US")

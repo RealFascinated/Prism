@@ -265,6 +265,23 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	@Test
+	void acceptsTheRateCpuAndPerOperationFormatsOnPanelsAndColumns() throws Exception {
+		for (String format : List.of("milliseconds_per_second", "cpu_cores", "events_per_hour", "per_minute", "bytes_per_event", "ratio",
+			"short_si", "datetime_s", "percentage_points", "bytes_per_day")) {
+			validator.validate(PROJECT, mapper.readTree(document(TYPE_VARIABLE,
+				tablePanel(TABLE_QUERY, "{\"format\":\"" + format + "\"}"))));
+			validator.validate(PROJECT, mapper.readTree(document(TYPE_VARIABLE,
+				tablePanel(TABLE_QUERY, "{\"columns\":{\"players\":{\"format\":\"" + format + "\"}}}"))));
+		}
+	}
+
+	@Test
+	void rejectsAnUnknownRateFormatOnAColumn() throws Exception {
+		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY, "{\"columns\":{\"players\":{\"format\":\"events_per_fortnight\"}}}")),
+			"panels[0].display.columns.players.format");
+	}
+
+	@Test
 	void validatesTableQueriesWithTheCompiler() throws Exception {
 		assertInvalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY.replace("\"limit\":15", "\"limit\":99"), null)),
 			"panels[0].query", "limit");

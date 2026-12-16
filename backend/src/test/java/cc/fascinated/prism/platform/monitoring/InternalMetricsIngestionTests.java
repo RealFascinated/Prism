@@ -18,9 +18,8 @@ import cc.fascinated.prism.analytics.ingest.dto.RejectedEvent;
 import cc.fascinated.prism.analytics.ingest.service.IngestMetrics;
 import cc.fascinated.prism.analytics.ingest.service.IngestService;
 import cc.fascinated.prism.common.exception.ApiException;
-import cc.fascinated.prism.platform.mail.MailTemplate;
-import cc.fascinated.prism.platform.mail.Mailer;
 import cc.fascinated.prism.support.AccountFixtures.Account;
+import cc.fascinated.prism.support.Await;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.TestProperties;
@@ -40,7 +39,6 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -73,8 +71,6 @@ class InternalMetricsIngestionTests extends IntegrationTestBase {
 	private MeterRegistry applicationRegistry;
 	@Autowired
 	private Client clickHouse;
-	@Autowired
-	private Mailer mailer;
 	@Autowired
 	private IngestMetrics ingestMetrics;
 	@Autowired
@@ -173,21 +169,22 @@ class InternalMetricsIngestionTests extends IntegrationTestBase {
 
 	@Test
 	void everyShippedSpecNamesAMeterTheApplicationRegistersWithTheExpectedType() throws Exception {
-		String recipient = "meters-" + suffix + "@example.com";
-		mailer.send(recipient, MailTemplate.PASSWORD_CHANGED, Map.of("name", "Meters", "link", "http://localhost:3000/x"));
-		mailpit().awaitMails(recipient, 1);
 		// These meters register on first use, so the test drives the real code that owns each of them.
 		ingestMetrics.recordBatch(1);
 		ingestMetrics.recordEvents(1, List.of(new RejectedEvent(0, "invalid_event", "rejected for the test")));
 		clickHouseMetrics.stop(clickHouseMetrics.start(), ClickHouseMetrics.QUERY, true);
-		for (MeterSpec spec : MeterSpecs.ALL) {
-			assertThat(applicationRegistry.find(spec.meterName()).meters()).as(spec.meterName()).isNotEmpty()
-				.allSatisfy((meter) -> assertThat(switch (spec.kind()) {
-					case GAUGE -> meter instanceof Gauge;
-					case COUNTER -> meter instanceof Counter || meter instanceof FunctionCounter;
-					case TIMER -> meter instanceof Timer;
-				}).as(spec.meterName() + " as " + spec.kind()).isTrue());
-		}
+		// The GC meter appears only once a collection has run, so each retry forces one.
+		Await.untilAsserted(() -> {
+			System.gc();
+			for (MeterSpec spec : MeterSpecs.ALL) {
+				assertThat(applicationRegistry.find(spec.meterName()).meters()).as(spec.meterName()).isNotEmpty()
+					.allSatisfy((meter) -> assertThat(switch (spec.kind()) {
+						case GAUGE -> meter instanceof Gauge;
+						case COUNTER -> meter instanceof Counter || meter instanceof FunctionCounter;
+						case TIMER -> meter instanceof Timer;
+					}).as(spec.meterName() + " as " + spec.kind()).isTrue());
+			}
+		});
 	}
 
 	@Test

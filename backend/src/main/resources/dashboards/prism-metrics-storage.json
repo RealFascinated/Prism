@@ -253,7 +253,7 @@
 				"min_interval": "30s"
 			},
 			"display": {
-				"format": "operations_per_minute",
+				"format": "requests_per_minute",
 				"series_name": "Reads"
 			},
 			"grid": {
@@ -277,7 +277,7 @@
 				"min_interval": "30s"
 			},
 			"display": {
-				"format": "operations_per_minute",
+				"format": "requests_per_minute",
 				"series_name": "Writes"
 			},
 			"grid": {
@@ -301,7 +301,7 @@
 				"min_interval": "30s"
 			},
 			"display": {
-				"format": "operations_per_minute",
+				"format": "requests_per_minute",
 				"series_name": "Read errors"
 			},
 			"grid": {
@@ -325,7 +325,7 @@
 				"min_interval": "30s"
 			},
 			"display": {
-				"format": "operations_per_minute",
+				"format": "requests_per_minute",
 				"series_name": "Write errors"
 			},
 			"grid": {

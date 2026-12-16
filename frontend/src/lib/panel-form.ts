@@ -1082,15 +1082,10 @@ function displayOf(
 			}
 		}
 	}
-	const isTable = values.type === "table"
 	return pruneDisplay({
 		columns,
-		format:
-			!isTable && values.format !== defaultFormatChoice
-				? values.format
-				: undefined,
-		decimals:
-			!isTable && values.decimals !== "" ? Number(values.decimals) : undefined,
+		format: values.format !== defaultFormatChoice ? values.format : undefined,
+		decimals: values.decimals !== "" ? Number(values.decimals) : undefined,
 		reduce: values.type === "stat" && !keepsMetrics ? values.reduce : undefined,
 		thresholds:
 			values.type === "stat" ? thresholdsOf(values.thresholds) : undefined,

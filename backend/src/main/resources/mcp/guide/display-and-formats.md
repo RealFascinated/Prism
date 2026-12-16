@@ -6,19 +6,25 @@
 
 `display.format` sets how numbers are shown (stat value, chart axis, tooltip, table metric columns). `display.decimals` (0 to 10) sets the digits after the point; left out, the number is rounded to a readable amount (`18.43`, `0.0167`) instead of showing every digit.
 
-Formats: {{formats}}. Default `number`; `none` shows the raw value.
+Formats: {{formats}}. Default `number`; `none` shows the plain number with no unit.
+
+Rate formats only label the value, they never convert it. A query with `per: "1m"` returns a count per minute, so show it with a per-minute format (`events_per_minute`, `per_minute`); a per-second format on it would be wrong by 60. Pick the format that matches the query's `per` (or the bucket width for a plain count). A counter `rate` is units per time, so `bytes_per_second` fits a `rate` of a bytes counter with `per: "1s"`, and `milliseconds_per_second` fits a `rate` of a milliseconds counter (1,000 ms/s is one core fully busy).
 
 Pick the id for the unit the value is already in; the output scales to a readable unit (`megabytes` 1500 shows `1.5 GB`, `milliseconds` 90000 shows `1.5 min`). Ids by group:
 
 - Misc: `none`, `number`, `short` (1.2K, 3.4M), `scientific`.
 - Percent: `percent` takes 0 to 100, `percent_unit` takes 0 to 1.
-- Time: `nanoseconds`, `microseconds`, `milliseconds`, `seconds`, `minutes`, `hours`, `days` show one scaled unit; `duration_ms` and `duration_s` show `1h 2m 3s` style text; `datetime` reads epoch milliseconds, which is what `first_seen` and `last_seen` return.
+- Time: `nanoseconds`, `microseconds`, `milliseconds`, `seconds`, `minutes`, `hours`, `days` show one scaled unit; `duration_ms` and `duration_s` show `1h 2m 3s` style text; `datetime` reads epoch milliseconds, which is what `first_seen` and `last_seen` return; `datetime_s` reads epoch seconds.
 - Data (IEC, 1024): `bytes`, `kibibytes`, `mebibytes`, `gibibytes`, `tebibytes`, `pebibytes`, `bits`, `kibibits`, `mebibits`, `gibibits`, `tebibits`.
 - Data (SI, 1000): `bytes_si`, `kilobytes`, `megabytes`, `gigabytes`, `terabytes`, `petabytes`, `bits_si`, `kilobits`, `megabits`, `gigabits`, `terabits`.
 - Data rate (IEC): `bytes_per_second`, `kibibytes_per_second`, `mebibytes_per_second`, `gibibytes_per_second`, `bits_per_second_iec`, `kibibits_per_second`, `mebibits_per_second`, `gibibits_per_second`.
 - Data rate (SI): `bytes_per_second_si`, `kilobytes_per_second`, `megabytes_per_second`, `gigabytes_per_second`, `bits_per_second`, `kilobits_per_second`, `megabits_per_second`, `gigabits_per_second`.
 - Frequency: `hertz`, `kilohertz`, `megahertz`, `gigahertz`, `rpm`.
-- Throughput: `requests_per_second`, `requests_per_minute`, `operations_per_second`, `operations_per_minute`.
+- Throughput: `requests_per_second`, `requests_per_minute`, `requests_per_hour`, `requests_per_day`, `operations_per_second`, `operations_per_minute`, `operations_per_hour`, `operations_per_day`, `events_per_second`, `events_per_minute`, `events_per_hour`, `events_per_day`, `rows_per_second`, `messages_per_second`, `packets_per_second`, `transactions_per_second`; the named ones add a short unit (`events_per_minute` shows `12 evt/min`), and `per_second`, `per_minute`, `per_hour`, `per_day` add only the time unit (`12/min`). None of them scale or convert the number.
+- Time rate: `nanoseconds_per_second`, `microseconds_per_second`, `milliseconds_per_second`, `seconds_per_second`, for example CPU time spent per second.
+- CPU: `cpu_cores` takes cores and `cpu_millicores` takes millicores; both show `mCPU` below one core and `CPU` from one core up (`cpu_cores` 0.25 shows `250 mCPU`, `cpu_millicores` 1500 shows `1.5 CPU`). `cpu_cores_from_ms_per_second` takes a rate of milliseconds per second, always divides it by 1000 and shows `N CPU` (2500 shows `2.5 CPU`, 250 shows `0.25 CPU`, never mCPU). `core_seconds` takes seconds of CPU time and shows `core·s`, `core·min`, `core·h` or `core·d` (90 shows `1.5 core·min`).
+- Bytes per item or per time: `bytes_per_operation`, `bytes_per_event`, `bytes_per_request`, `bytes_per_minute`, `bytes_per_hour`, `bytes_per_day` take bytes, scale in IEC steps (1024) and end in `/op`, `/event`, `/req`, `/min`, `/h` or `/d` (1536 with `bytes_per_event` shows `1.5 KiB/event`). They label the value only and never convert.
+- Other: `ratio` shows the number followed by `×` (`2.5×`, for example a compression ratio) without scaling it; `short_si` abbreviates by 1000 as `k`, `M`, `G`, `T`, `P` with no space (1500 shows `1.5k`; `short` uses `K`, `M`, `B`, `T`); `datetime_s` reads epoch seconds where `datetime` takes milliseconds; `percentage_points` shows the number as given followed by ` pp` (`3.5 pp`), so pass a difference already in percent points, not a 0 to 1 fraction.
 - Temperature: `celsius`, `fahrenheit`, `kelvin`.
 - Currency: `currency_usd`, `currency_eur`, `currency_gbp`, `currency_jpy`, `currency_cad`, `currency_aud`, `currency_chf`, `currency_cny`, `currency_inr`.
 
