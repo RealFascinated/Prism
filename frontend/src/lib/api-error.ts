@@ -80,7 +80,7 @@ export function errorMessage(error: unknown): string {
 			case "dashboard_not_found":
 				return "This dashboard no longer exists."
 			case "version_conflict":
-				return "Someone else changed this dashboard. Reload to see their changes."
+				return "Someone else changed this. Reload to see their changes."
 			case "revision_not_found":
 				return "This revision no longer exists."
 			case "revision_not_restorable":

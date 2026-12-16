@@ -107,7 +107,11 @@ type GettingStartedProps = { orgSlug: string; projectSlug: string }
 export function GettingStarted({ orgSlug, projectSlug }: GettingStartedProps) {
 	const { origin: url } = getRouteApi("__root__").useLoaderData()
 	const languages: Array<Language> = [
-		{ value: "typescript", label: "TypeScript", snippets: typeScriptSnippets(url) },
+		{
+			value: "typescript",
+			label: "TypeScript",
+			snippets: typeScriptSnippets(url),
+		},
 		{ value: "java", label: "Java", snippets: javaSnippets(url) },
 	]
 
@@ -121,19 +125,35 @@ export function GettingStarted({ orgSlug, projectSlug }: GettingStartedProps) {
 						here within seconds.
 					</p>
 				</div>
-				<Button
-					size="sm"
-					nativeButton={false}
-					render={
-						<Link
-							to="/$orgSlug/$projectSlug/settings"
-							params={{ orgSlug, projectSlug }}
-							search={{ section: "api-keys" }}
-						/>
-					}
-				>
-					Create an API key
-				</Button>
+				<div className="flex flex-wrap gap-2">
+					<Button
+						variant="outline"
+						size="sm"
+						nativeButton={false}
+						render={
+							<Link
+								to="/$orgSlug/$projectSlug/settings"
+								params={{ orgSlug, projectSlug }}
+								search={{ section: "actors" }}
+							/>
+						}
+					>
+						Enable actor kinds
+					</Button>
+					<Button
+						size="sm"
+						nativeButton={false}
+						render={
+							<Link
+								to="/$orgSlug/$projectSlug/settings"
+								params={{ orgSlug, projectSlug }}
+								search={{ section: "api-keys" }}
+							/>
+						}
+					>
+						Create an API key
+					</Button>
+				</div>
 			</div>
 			<Tabs defaultValue="typescript">
 				<TabsList variant="line">
