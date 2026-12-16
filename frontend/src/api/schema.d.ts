@@ -700,6 +700,26 @@ export interface paths {
 		patch?: never
 		trace?: never
 	}
+	"/api/v1/projects/{projectId}/pack": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		/**
+		 * Get a project's pack
+		 * @description The pages, presets and event and metric descriptors of the project's type
+		 */
+		get: operations["getPack"]
+		put?: never
+		post?: never
+		delete?: never
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
 	"/api/v1/projects/{projectId}/overview-dashboard": {
 		parameters: {
 			query?: never
@@ -875,6 +895,23 @@ export interface paths {
 		}
 		/** Get a dashboard revision */
 		get: operations["get_4"]
+		put?: never
+		post?: never
+		delete?: never
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
+	"/api/v1/project-types": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		/** List project types */
+		get: operations["listTypes"]
 		put?: never
 		post?: never
 		delete?: never
@@ -1076,6 +1113,7 @@ export interface components {
 			orgId?: string
 			slug?: string
 			name?: string
+			type?: string
 			/** Format: int32 */
 			retentionDays?: number
 			/** @enum {string} */
@@ -1518,6 +1556,8 @@ export interface components {
 			 * @default 395
 			 */
 			retentionDays?: number
+			/** @description Project type from the list of project types; omit for generic */
+			type?: string
 		}
 		CreateInviteRequest: {
 			/** Format: email */
@@ -1739,6 +1779,30 @@ export interface components {
 		PropertyValuesResponse: {
 			values: components["schemas"]["PropertyValue"][]
 		}
+		PackEventResponse: {
+			name?: string
+			label?: string
+			layers?: ("PROXY" | "DIRECT" | "BACKEND" | "WEB")[]
+			entry?: boolean
+		}
+		PackMetricResponse: {
+			name?: string
+			label?: string
+			labels?: string[]
+		}
+		PresetResponse: {
+			id?: string
+			kind?: string
+			label?: string
+		}
+		ProjectPackResponse: {
+			type?: string
+			label?: string
+			pages?: string[]
+			presets?: components["schemas"]["PresetResponse"][]
+			events?: components["schemas"]["PackEventResponse"][]
+			metrics?: components["schemas"]["PackMetricResponse"][]
+		}
 		MetricResponse: {
 			name?: string
 			/** @description counter, gauge or histogram */
@@ -1907,6 +1971,10 @@ export interface components {
 			restoredFrom?: number
 			/** @description The access token name when the revision was saved through MCP; null for a save from the app */
 			source?: string
+		}
+		ProjectTypeResponse: {
+			type?: string
+			label?: string
 		}
 		AuditEventPage: {
 			events?: components["schemas"]["AuditEventResponse"][]
@@ -5128,6 +5196,46 @@ export interface operations {
 			}
 		}
 	}
+	getPack: {
+		parameters: {
+			query?: never
+			header?: never
+			path: {
+				projectId: string
+			}
+			cookie?: never
+		}
+		requestBody?: never
+		responses: {
+			/** @description The project's pack */
+			200: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"*/*": components["schemas"]["ProjectPackResponse"]
+				}
+			}
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
 	overview: {
 		parameters: {
 			query?: never
@@ -5678,6 +5786,35 @@ export interface operations {
 			}
 			/** @description Not Found */
 			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	listTypes: {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		requestBody?: never
+		responses: {
+			/** @description The project types you can create a project with */
+			200: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"*/*": components["schemas"]["ProjectTypeResponse"][]
+				}
+			}
+			/** @description Unauthorized */
+			401: {
 				headers: {
 					[name: string]: unknown
 				}

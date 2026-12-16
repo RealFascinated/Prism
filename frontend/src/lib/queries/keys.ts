@@ -9,6 +9,7 @@ export const queryKeys = {
 	twoFactor: () => ["me", "two-factor"] as const,
 	accessTokens: () => ["me", "access-tokens"] as const,
 	orgs: () => ["orgs"] as const,
+	projectTypes: () => ["project-types"] as const,
 	orgProjects: (orgId: string) => ["orgs", orgId, "projects"] as const,
 	orgMembers: (orgId: string) => ["orgs", orgId, "members"] as const,
 	orgInvites: (orgId: string) => ["orgs", orgId, "invites"] as const,
@@ -17,6 +18,7 @@ export const queryKeys = {
 	adminMetrics: () => ["admin", "metrics"] as const,
 	projectMembers: (projectId: string) =>
 		["projects", projectId, "members"] as const,
+	projectPack: (projectId: string) => ["projects", projectId, "pack"] as const,
 	apiKeys: (projectId: string) => ["projects", projectId, "api-keys"] as const,
 	dashboards: (projectId: string) =>
 		["projects", projectId, "dashboards"] as const,

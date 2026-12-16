@@ -37,18 +37,33 @@ const projectFields = [
 	"orgId",
 	"slug",
 	"name",
+	"type",
 	"retentionDays",
 	"role",
 ] as const
+const projectTypeFields = ["type", "label"] as const
+const projectPackFields = [
+	"type",
+	"label",
+	"pages",
+	"presets",
+	"events",
+	"metrics",
+] as const
 const userFields = ["id", "email", "displayName", "role"] as const
 
-type Org = WithRequired<
-	Schemas["OrgResponse"],
-	(typeof orgFields)[number]
->
+type Org = WithRequired<Schemas["OrgResponse"], (typeof orgFields)[number]>
 export type Project = WithRequired<
 	Schemas["ProjectResponse"],
 	(typeof projectFields)[number]
+>
+export type ProjectType = WithRequired<
+	Schemas["ProjectTypeResponse"],
+	(typeof projectTypeFields)[number]
+>
+export type ProjectPack = WithRequired<
+	Schemas["ProjectPackResponse"],
+	(typeof projectPackFields)[number]
 >
 type CurrentUser = WithRequired<
 	Schemas["UserResponse"],
@@ -101,6 +116,18 @@ export function toOrg(response: Schemas["OrgResponse"]): Org {
 
 export function toProject(response: Schemas["ProjectResponse"]): Project {
 	return requireFields(response, projectFields)
+}
+
+export function toProjectType(
+	response: Schemas["ProjectTypeResponse"]
+): ProjectType {
+	return requireFields(response, projectTypeFields)
+}
+
+export function toProjectPack(
+	response: Schemas["ProjectPackResponse"]
+): ProjectPack {
+	return requireFields(response, projectPackFields)
 }
 
 export function toCurrentUser(response: Schemas["UserResponse"]): CurrentUser {

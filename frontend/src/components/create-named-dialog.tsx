@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation } from "@tanstack/react-query"
-import { useId } from "react"
+import { useId, type ReactNode } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 import { FormMessage } from "@/components/form-message"
@@ -35,6 +35,10 @@ type CreateNamedDialogProps = {
 	/** Sends the create request; throws an ApiError when it fails. */
 	create: (values: Values) => Promise<{ slug: string }>
 	onCreated: (created: { slug: string }) => void
+	/** Fields rendered after name and slug, inside the same form. */
+	extraFields?: ReactNode
+	/** Blocks submission, for example while a field the create needs cannot load. */
+	submitDisabled?: boolean
 }
 
 /** The slug follows the name until the user edits it. */
@@ -46,6 +50,8 @@ export function CreateNamedDialog({
 	submitLabel,
 	create,
 	onCreated,
+	extraFields,
+	submitDisabled = false,
 }: CreateNamedDialogProps) {
 	const formId = useId()
 	const form = useForm<Values>({
@@ -114,12 +120,16 @@ export function CreateNamedDialog({
 							/>
 							<FieldError errors={[errors.slug]} />
 						</Field>
+						{extraFields}
 						{mutation.error && (
 							<FormMessage message={errorMessage(mutation.error)} />
 						)}
 					</FieldGroup>
 					<DialogFooter className="mt-4">
-						<Button type="submit" disabled={mutation.isPending}>
+						<Button
+							type="submit"
+							disabled={mutation.isPending || submitDisabled}
+						>
 							{mutation.isPending ? "Creating…" : submitLabel}
 						</Button>
 					</DialogFooter>
