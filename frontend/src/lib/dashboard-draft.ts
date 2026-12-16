@@ -22,7 +22,6 @@ export type DraftContent = {
 	name: string
 	time: { from: string; to: string }
 	refresh: string
-	sharedCrosshair: boolean
 	variables: DashboardVariable[]
 	panels: DashboardPanel[]
 }
@@ -62,7 +61,6 @@ type DraftAction =
 	| { type: "setName"; name: string }
 	| { type: "setTime"; time: { from: string; to: string } }
 	| { type: "setRefresh"; refresh: string }
-	| { type: "setSharedCrosshair"; sharedCrosshair: boolean }
 	| { type: "setVariableValue"; name: string; value: string }
 	| { type: "addVariable"; variable: DashboardVariable }
 	| { type: "updateVariable"; name: string; variable: DashboardVariable }
@@ -83,7 +81,6 @@ export function contentOf(
 		name,
 		time: definition.time,
 		refresh: definition.refresh,
-		sharedCrosshair: definition.shared_crosshair,
 		variables: definition.variables ?? [],
 		panels: definition.panels,
 	}
@@ -261,8 +258,6 @@ export function draftReducer(
 			return { ...state, time: action.time }
 		case "setRefresh":
 			return { ...state, refresh: action.refresh }
-		case "setSharedCrosshair":
-			return { ...state, sharedCrosshair: action.sharedCrosshair }
 		case "setVariableValue":
 			return {
 				...state,
@@ -364,8 +359,6 @@ export function useDashboardDraft(saved: DraftContent) {
 				dispatch({ type: "setTime", time }),
 			setRefresh: (refresh: string) =>
 				dispatch({ type: "setRefresh", refresh }),
-			setSharedCrosshair: (sharedCrosshair: boolean) =>
-				dispatch({ type: "setSharedCrosshair", sharedCrosshair }),
 			setVariableValue: (name: string, value: string) =>
 				dispatch({ type: "setVariableValue", name, value }),
 			addVariable: (variable: DashboardVariable) =>
@@ -384,7 +377,6 @@ export function useDashboardDraft(saved: DraftContent) {
 				name: state.name,
 				time: state.time,
 				refresh: state.refresh,
-				sharedCrosshair: state.sharedCrosshair,
 				variables: state.variables,
 				panels: state.panels,
 			},

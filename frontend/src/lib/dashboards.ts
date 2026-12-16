@@ -119,14 +119,13 @@ export type DashboardVariable = {
 }
 
 /** The only `schema_version` the API accepts; keep in step with the backend `DashboardMigrator.CURRENT_VERSION`. */
-export const DASHBOARD_SCHEMA_VERSION = 18
+export const DASHBOARD_SCHEMA_VERSION = 19
 
 /** Mirrors the dashboard JSON schema served by the API. */
 export type DashboardDefinition = {
 	schema_version: typeof DASHBOARD_SCHEMA_VERSION
 	time: { from: string; to: string }
 	refresh: string
-	shared_crosshair: boolean
 	variables?: DashboardVariable[]
 	panels: DashboardPanel[]
 }
@@ -154,7 +153,6 @@ export const starterDefinition: DashboardDefinition = {
 	schema_version: DASHBOARD_SCHEMA_VERSION,
 	time: { from: "now-24h", to: "now" },
 	refresh: "off",
-	shared_crosshair: false,
 	variables: [],
 	panels: [
 		{

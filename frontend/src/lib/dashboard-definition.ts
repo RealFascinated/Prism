@@ -39,7 +39,6 @@ const definitionShape = z.looseObject({
 	schema_version: z.literal(DASHBOARD_SCHEMA_VERSION),
 	time: z.object({ from: timePoint, to: timePoint }),
 	refresh: z.string(),
-	shared_crosshair: z.boolean(),
 	variables: z
 		.array(z.looseObject({ name: z.string().min(1), property: z.string() }))
 		.optional(),

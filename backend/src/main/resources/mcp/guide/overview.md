@@ -11,11 +11,10 @@ A dashboard is one JSON document (the definition) with a name. It is saved per p
 | `panels` | yes | The panels and rows. |
 | `refresh` | no | Auto-refresh interval: {{refresh_options}}. Default `off`. |
 | `variables` | no | Dropdowns that fill filter values, at most {{max_variables}}. |
-| `shared_crosshair` | no | `true` shows the hover pointer at the same time in all time-series panels. |
 
 No other fields are allowed. The full shape is in get_dashboard_schema.
 
-You can leave out anything with a default. The server saves the dashboard with every default written out (`refresh`, `shared_crosshair`, a row's `collapsed`, `display.format`, `query.source` and so on), so `get_dashboard` shows them even though you did not send them.
+You can leave out anything with a default. The server saves the dashboard with every default written out (`refresh`, a row's `collapsed`, `display.format`, `query.source` and so on), so `get_dashboard` shows them even though you did not send them.
 
 ## Panels
 

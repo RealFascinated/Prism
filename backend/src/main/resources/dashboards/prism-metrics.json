@@ -1,11 +1,10 @@
 {
-	"schema_version": 18,
+	"schema_version": 19,
 	"time": {
 		"from": "now-6h",
 		"to": "now"
 	},
 	"refresh": "1m",
-	"shared_crosshair": true,
 	"panels": [
 		{
 			"id": "overview",

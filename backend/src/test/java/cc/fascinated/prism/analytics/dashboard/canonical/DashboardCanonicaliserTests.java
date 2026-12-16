@@ -69,7 +69,6 @@ class DashboardCanonicaliserTests {
 		JsonNode table = document.path("panels").get(2);
 
 		assertThat(document.path("refresh")).isEqualTo(schemaDefault("properties", "refresh"));
-		assertThat(document.path("shared_crosshair")).isEqualTo(schemaDefault("properties", "shared_crosshair"));
 		assertThat(document.path("panels").get(3).path("collapsed"))
 			.isEqualTo(schemaDefault("properties", "panels", "items", "properties", "collapsed"));
 		assertThat(stat.path("query").path("source")).isEqualTo(schemaDefault("$defs", "query", "properties", "source"));

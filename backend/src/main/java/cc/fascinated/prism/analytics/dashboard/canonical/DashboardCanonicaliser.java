@@ -28,9 +28,6 @@ public final class DashboardCanonicaliser {
 	 */
 	public static void fill(ObjectNode document) {
 		putIfAbsent(document, "refresh", "off");
-		if (!document.has("shared_crosshair")) {
-			document.put("shared_crosshair", false);
-		}
 		for (JsonNode panel : document.path("panels")) {
 			if (panel instanceof ObjectNode panelObject) {
 				fillPanel(panelObject);

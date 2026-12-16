@@ -65,7 +65,6 @@ describe("parseDashboardDefinition", () => {
 		schema_version: starterDefinition.schema_version,
 		time: { from: "now-24h", to: "now" },
 		refresh: "off",
-		shared_crosshair: false,
 		panels: [
 			{ ...rowPanel("overview", 0), title: "Server" },
 			{
@@ -117,9 +116,6 @@ describe("parseDashboardDefinition", () => {
 		const withoutRefresh = storedShape() as Record<string, unknown>
 		delete withoutRefresh.refresh
 		expect(() => parseDashboardDefinition(withoutRefresh)).toThrow(ApiError)
-		const withoutCrosshair = storedShape() as Record<string, unknown>
-		delete withoutCrosshair.shared_crosshair
-		expect(() => parseDashboardDefinition(withoutCrosshair)).toThrow(ApiError)
 	})
 
 	test("rejects a panel of an unknown type", () => {

@@ -11,7 +11,6 @@ const content = (overrides: Partial<DraftContent> = {}): DraftContent => ({
 	name: "Example",
 	time: { from: "now-24h", to: "now" },
 	refresh: "off",
-	sharedCrosshair: false,
 	variables: [],
 	panels: [],
 	...overrides,

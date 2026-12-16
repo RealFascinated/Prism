@@ -23,7 +23,6 @@ const content = (panels: DashboardPanel[]): DraftContent => ({
 	name: "Example",
 	time: { from: "now-24h", to: "now" },
 	refresh: "off",
-	sharedCrosshair: false,
 	variables: [],
 	panels,
 })

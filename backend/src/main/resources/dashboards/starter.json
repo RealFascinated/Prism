@@ -1,5 +1,5 @@
 {
-	"schema_version": 18,
+	"schema_version": 19,
 	"time": {
 		"from": "now-24h",
 		"to": "now"

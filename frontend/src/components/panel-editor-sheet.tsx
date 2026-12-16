@@ -739,7 +739,6 @@ function PanelEditorForm({
 							timeRange={timeRange}
 							variableValues={variableValues}
 							refetchIntervalMs={false}
-							sharedCrosshair={false}
 						/>
 					</div>
 					{previewStale && (

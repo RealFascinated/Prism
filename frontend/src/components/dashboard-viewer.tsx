@@ -272,7 +272,6 @@ function Controls({
 					...definition,
 					time: draft.content.time,
 					refresh: draft.content.refresh,
-					shared_crosshair: draft.content.sharedCrosshair,
 					variables: draft.content.variables,
 					panels: draft.content.panels,
 				},
@@ -386,7 +385,6 @@ function Controls({
 		[editing, setRowCollapsed, toggleRow]
 	)
 	const refreshMs = refreshIntervalMs(refresh)
-	const sharedCrosshair = current.sharedCrosshair
 	const invalidPanelId = saveError?.panelId
 	const renderPanel = useCallback(
 		(panel: PanelDefinition) =>
@@ -406,7 +404,6 @@ function Controls({
 					timeRange={timeRange}
 					variableValues={variableValues}
 					refetchIntervalMs={refreshMs}
-					sharedCrosshair={sharedCrosshair}
 					editor={panelEditor}
 					invalid={invalidPanelId === panel.id}
 				/>
@@ -421,7 +418,6 @@ function Controls({
 			timeRange,
 			variableValues,
 			refreshMs,
-			sharedCrosshair,
 			panelEditor,
 			invalidPanelId,
 		]
@@ -600,7 +596,6 @@ function Controls({
 				onSetName={draft.setName}
 				onSetTime={draft.setTime}
 				onSetRefresh={draft.setRefresh}
-				onSetSharedCrosshair={draft.setSharedCrosshair}
 				onAddVariable={draft.addVariable}
 				onUpdateVariable={draft.updateVariable}
 				onDeleteVariable={draft.deleteVariable}

@@ -136,7 +136,6 @@ export function MetricDetail({
 								timeRange={timeRange}
 								variableValues={{}}
 								refetchIntervalMs={false}
-								sharedCrosshair={false}
 							/>
 						</div>
 					</div>

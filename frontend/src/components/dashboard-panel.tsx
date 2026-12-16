@@ -61,7 +61,6 @@ type DashboardPanelProps = {
 	timeRange: TimeRange
 	variableValues: Record<string, string>
 	refetchIntervalMs: number | false
-	sharedCrosshair: boolean
 	invalid?: boolean
 	/** Handlers take the panel id so one stable object serves every panel. */
 	editor?: {
@@ -176,7 +175,6 @@ export const DashboardPanel = memo(function PanelCard({
 	timeRange,
 	variableValues,
 	refetchIntervalMs,
-	sharedCrosshair,
 	invalid,
 	editor,
 }: DashboardPanelProps) {
@@ -271,7 +269,6 @@ export const DashboardPanel = memo(function PanelCard({
 							rangeEndSeconds={result.data.rangeEndSeconds}
 							elapsedMs={result.data.data.elapsed_ms}
 							updatedAt={result.dataUpdatedAt}
-							crosshairGroup={sharedCrosshair ? scopeKey : undefined}
 							editor={editor}
 						/>
 					))}
@@ -287,7 +284,6 @@ type PanelBodyProps = {
 	rangeEndSeconds: number
 	elapsedMs: number
 	updatedAt: number
-	crosshairGroup: string | undefined
 	editor: DashboardPanelProps["editor"]
 }
 
@@ -298,7 +294,6 @@ const PanelBody = memo(function PanelContent({
 	rangeEndSeconds,
 	elapsedMs,
 	updatedAt,
-	crosshairGroup,
 	editor,
 }: PanelBodyProps) {
 	const locale = useLocale()
@@ -450,7 +445,6 @@ const PanelBody = memo(function PanelContent({
 				<TimeSeriesChart
 					className="h-auto flex-1"
 					type={panel.type === "bar" ? "bar" : "line"}
-					crosshairGroup={crosshairGroup}
 					yAxis={display?.y_axis}
 					legend={display?.legend ?? defaultLegend(panel.type)}
 					smooth={display?.smooth}

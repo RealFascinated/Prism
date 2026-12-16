@@ -18,7 +18,7 @@ class DashboardMigratorTests {
 		new CanonicalDefaultsMigration(), new StatWholeRangeMigration(),
 		new SeriesNameMigration(), new ValueFormatMigration(), new RateAggregationMigration(), new MetricsSourceMigration(),
 		new LegendPositionMigration(), new SmoothLinesMigration(), new TimeSeriesMetricsMigration(), new HeatmapPanelMigration(),
-		new DisplayFormatsMigration()));
+		new DisplayFormatsMigration(), new SharedCrosshairMigration()));
 
 	private ObjectNode versionOne(String columns) {
 		return (ObjectNode) mapper.readTree("{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
@@ -81,7 +81,7 @@ class DashboardMigratorTests {
 
 		assertThat(document.toString()).isEqualTo(
 			"{\"schema_version\":" + DashboardMigrator.CURRENT_VERSION + ",\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[{\"id\":\"p1\","
-				+ "\"display\":{\"format\":\"number\"}}],\"refresh\":\"off\",\"shared_crosshair\":false}");
+				+ "\"display\":{\"format\":\"number\"}}],\"refresh\":\"off\"}");
 	}
 
 	private ObjectNode versionTwo(String panels) {
@@ -127,8 +127,7 @@ class DashboardMigratorTests {
 
 		assertThat(document.toString()).isEqualTo("{\"schema_version\":" + DashboardMigrator.CURRENT_VERSION + ",\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
 			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"stat\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\","
-			+ "\"source\":\"events\"},\"display\":{\"format\":\"number\",\"reduce\":\"last\"}}],\"refresh\":\"off\","
-			+ "\"shared_crosshair\":false}");
+			+ "\"source\":\"events\"},\"display\":{\"format\":\"number\",\"reduce\":\"last\"}}],\"refresh\":\"off\"}");
 	}
 
 	@Test
@@ -288,7 +287,7 @@ class DashboardMigratorTests {
 			+ "\"panels\":[{\"id\":\"r\",\"type\":\"row\",\"title\":\"Row\",\"collapsed\":false},"
 			+ "{\"id\":\"t\",\"type\":\"table\",\"query\":{\"metrics\":[{\"key\":\"n\",\"aggregation\":\"count\"}],"
 			+ "\"group_by\":[\"a\"],\"source\":\"events\",\"order_by\":{\"by\":\"n\",\"direction\":\"desc\"}},"
-			+ "\"display\":{\"decimals\":1,\"format\":\"number\"}}],\"refresh\":\"off\",\"shared_crosshair\":false}");
+			+ "\"display\":{\"decimals\":1,\"format\":\"number\"}}],\"refresh\":\"off\"}");
 	}
 
 	@Test
@@ -329,7 +328,7 @@ class DashboardMigratorTests {
 
 		assertThat(document.toString()).isEqualTo("{\"schema_version\":" + DashboardMigrator.CURRENT_VERSION + ",\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
 			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"timeseries\",\"display\":{\"format\":\"number\",\"legend\":\"top\"}}],"
-			+ "\"refresh\":\"off\",\"shared_crosshair\":false}");
+			+ "\"refresh\":\"off\"}");
 	}
 
 	@Test
@@ -341,7 +340,7 @@ class DashboardMigratorTests {
 
 		assertThat(document.toString()).isEqualTo("{\"schema_version\":" + DashboardMigrator.CURRENT_VERSION + ",\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
 			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"timeseries\",\"display\":{\"format\":\"bytes\",\"legend\":\"top\"}}],"
-			+ "\"refresh\":\"off\",\"shared_crosshair\":false}");
+			+ "\"refresh\":\"off\"}");
 	}
 
 	@Test
@@ -352,7 +351,7 @@ class DashboardMigratorTests {
 		migrator.migrate(document, 11);
 
 		assertThat(document.toString()).isEqualTo("{\"schema_version\":" + DashboardMigrator.CURRENT_VERSION + ",\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"timeseries\",\"query\":{\"aggregation\":\"count\",\"interval\":\"auto\",\"source\":\"events\"},\"display\":{\"format\":\"number\",\"legend\":\"top\"}}],\"refresh\":\"off\",\"shared_crosshair\":false}");
+			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"timeseries\",\"query\":{\"aggregation\":\"count\",\"interval\":\"auto\",\"source\":\"events\"},\"display\":{\"format\":\"number\",\"legend\":\"top\"}}],\"refresh\":\"off\"}");
 	}
 
 	@Test
@@ -363,7 +362,7 @@ class DashboardMigratorTests {
 		migrator.migrate(document, 12);
 
 		assertThat(document.toString()).isEqualTo("{\"schema_version\":" + DashboardMigrator.CURRENT_VERSION + ",\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"timeseries\",\"query\":{\"aggregation\":\"count\",\"interval\":\"auto\",\"source\":\"events\"},\"display\":{\"format\":\"number\",\"legend\":\"top\"}}],\"refresh\":\"off\",\"shared_crosshair\":false}");
+			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"timeseries\",\"query\":{\"aggregation\":\"count\",\"interval\":\"auto\",\"source\":\"events\"},\"display\":{\"format\":\"number\",\"legend\":\"top\"}}],\"refresh\":\"off\"}");
 	}
 
 	@Test
@@ -424,5 +423,28 @@ class DashboardMigratorTests {
 
 		assertThat(document.path("panels").get(0).path("display").toString()).isEqualTo("{\"format\":\"number\"}");
 		assertThat(document.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
+	}
+
+	@Test
+	void sharedCrosshairIsRemoved() {
+		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":18,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
+			+ "\"refresh\":\"off\",\"shared_crosshair\":true,\"panels\":[]}");
+
+		migrator.migrate(document, 18);
+
+		assertThat(document.has("shared_crosshair")).isFalse();
+		assertThat(document.path("refresh").asString()).isEqualTo("off");
+		assertThat(document.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
+	}
+
+	@Test
+	void sharedCrosshairStepKeepsDocumentsWithoutItUnchanged() {
+		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":18,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
+			+ "\"refresh\":\"off\",\"panels\":[]}");
+
+		migrator.migrate(document, 18);
+
+		assertThat(document.toString()).isEqualTo("{\"schema_version\":" + DashboardMigrator.CURRENT_VERSION
+			+ ",\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"refresh\":\"off\",\"panels\":[]}");
 	}
 }

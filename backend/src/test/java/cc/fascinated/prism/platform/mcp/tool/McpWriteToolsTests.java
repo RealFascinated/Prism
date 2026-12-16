@@ -309,7 +309,6 @@ class McpWriteToolsTests extends IntegrationTestBase {
 			String.class, id);
 		JsonNode definition = MAPPER.readTree(stored);
 		assertThat(definition.get("refresh").asString()).isEqualTo("off");
-		assertThat(definition.get("shared_crosshair").asBoolean()).isFalse();
 		JsonNode panels = definition.get("panels");
 		assertThat(panels.get(0).get("collapsed").isBoolean()).isTrue();
 		assertThat(panels.get(0).get("collapsed").asBoolean()).isFalse();

@@ -6,7 +6,7 @@
 	"additionalProperties": false,
 	"required": ["schema_version", "time", "panels"],
 	"properties": {
-		"schema_version": { "const": 18, "description": "Version of this document format." },
+		"schema_version": { "const": 19, "description": "Version of this document format." },
 		"time": {
 			"type": "object",
 			"description": "Default time range. Each end is relative to now (`now`, `now-24h`; units m, h, d, w) or an RFC 3339 date and time.",
@@ -21,7 +21,6 @@
 			"enum": ["off", "10s", "30s", "1m", "5m", "15m", "1h"],
 			"default": "off", "description": "Auto-refresh interval. Defaults to off."
 		},
-		"shared_crosshair": { "type": "boolean", "default": false, "description": "Hovering a time-series panel shows the pointer at the same time in the other time-series panels. Defaults to false." },
 		"variables": {
 			"type": "array",
 			"maxItems": 20,

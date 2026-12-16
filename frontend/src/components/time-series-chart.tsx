@@ -28,7 +28,6 @@ import {
 	isTooltipSuppressed,
 	registerTooltipChart,
 } from "@/lib/chart-tooltip-registry"
-import { loadEcharts } from "@/lib/chart-lifecycle"
 import { type ChartSession, useLazyChart } from "@/lib/use-lazy-chart"
 import { pointerTooltipOptions } from "@/lib/tooltip-layout"
 import {
@@ -56,8 +55,6 @@ type TimeSeriesChartProps = {
 	partialBucket?: number
 	type?: "line" | "bar"
 	className?: string
-	/** Charts with the same group mirror the pointer line and dots; only the hovered chart shows a tooltip. */
-	crosshairGroup?: string
 	/** Fixed ends of the value axis; an end left out fits the data (bars always reach 0). */
 	yAxis?: { min?: number; max?: number }
 	/** Where the legend sits; it is dropped for a single series and when the panel is too short. */
@@ -100,7 +97,6 @@ function buildOption(
 	}: TimeSeriesChartProps,
 	legendPlacement: "top" | "bottom" | "right" | undefined,
 	showXLabels: boolean,
-	isTooltipAllowed: () => boolean,
 	chart: ECharts,
 	getPointer: () => Pointer | undefined
 ): EChartsCoreOption {
@@ -186,7 +182,7 @@ function buildOption(
 				shadowStyle: { color: rgba(border, 0.15) },
 			},
 			formatter: (params: TooltipParam | TooltipParam[]) => {
-				if (!isTooltipAllowed() || isTooltipSuppressed()) {
+				if (isTooltipSuppressed()) {
 					return ""
 				}
 				const snappedAt = (Array.isArray(params) ? params : [params])[0]
@@ -372,9 +368,6 @@ function buildOption(
 	}
 }
 
-/** Charts currently in each crosshair group; the group is disconnected when its last chart goes. */
-const crosshairMembers = new Map<string, number>()
-
 function legendPlacementFor(props: TimeSeriesChartProps, height: number) {
 	return props.series.length > 1 &&
 		props.legend !== "hidden" &&
@@ -389,15 +382,14 @@ function legendPlacementFor(props: TimeSeriesChartProps, height: number) {
  * container. The time axis shows the browser's timezone.
  */
 export function TimeSeriesChart(props: TimeSeriesChartProps) {
-	const { className, crosshairGroup } = props
+	const { className } = props
 	const containerRef = useRef<HTMLDivElement>(null)
-	const hoveredRef = useRef(false)
 	const propsRef = useRef(props)
 	useEffect(() => {
 		propsRef.current = props
 	})
 
-	const chart = useLazyChart(
+	useLazyChart(
 		containerRef,
 		(container, echarts): ChartSession => {
 			const instance = echarts.init(container)
@@ -432,7 +424,6 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 						latest,
 						legendPlacement,
 						showXLabels,
-						() => !latest.crosshairGroup || hoveredRef.current,
 						instance,
 						() => (pointer.active ? pointer : undefined)
 					),
@@ -468,43 +459,8 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 			props.format?.id,
 			props.format?.decimals,
 			props.locale,
-			crosshairGroup,
 		]
 	)
-
-	useEffect(() => {
-		const container = containerRef.current
-		if (!chart || !container || !crosshairGroup) {
-			return
-		}
-		const enter = () => {
-			hoveredRef.current = true
-		}
-		const leave = () => {
-			hoveredRef.current = false
-		}
-		container.addEventListener("pointerenter", enter)
-		container.addEventListener("pointerleave", leave)
-		chart.group = crosshairGroup
-		crosshairMembers.set(
-			crosshairGroup,
-			(crosshairMembers.get(crosshairGroup) ?? 0) + 1
-		)
-		void loadEcharts().then((echarts) => echarts.connect(crosshairGroup))
-		return () => {
-			const remaining = (crosshairMembers.get(crosshairGroup) ?? 1) - 1
-			if (remaining > 0) {
-				crosshairMembers.set(crosshairGroup, remaining)
-			} else {
-				crosshairMembers.delete(crosshairGroup)
-				void loadEcharts().then((echarts) => echarts.disconnect(crosshairGroup))
-			}
-			container.removeEventListener("pointerenter", enter)
-			container.removeEventListener("pointerleave", leave)
-			chart.group = ""
-			hoveredRef.current = false
-		}
-	}, [chart, crosshairGroup])
 
 	return (
 		<div

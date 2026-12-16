@@ -211,18 +211,6 @@ class DashboardEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void sharedCrosshairRoundTripsAndMustBeBoolean() throws Exception {
-		String definition = DEFINITION.replaceFirst("\\{", "{\"shared_crosshair\":true,");
-		Reply created = editor.client().post(path, DashboardFixtures.body("Crosshair", definition));
-		assertThat(created.status()).as(String.valueOf(created.body())).isEqualTo(201);
-		Reply read = viewer.client().get(path + "/" + created.body().get("id").asString());
-		assertThat(read.body().get("definition").get("shared_crosshair").asBoolean()).isTrue();
-		Reply invalid = editor.client().post(path, DashboardFixtures.body("Bad crosshair", definition.replace("true", "\"yes\"")));
-		assertProblem(invalid, 400, "invalid_dashboard");
-		assertThat(invalid.body().get("detail").asString()).contains("shared_crosshair");
-	}
-
-	@Test
 	void schemaViolationsNameThePanel() throws Exception {
 		String badGrid = PANEL.replace("\"w\":12", "\"w\":30");
 		String definition = DEFINITION.replace(PANEL, PANEL + "," + badGrid.replace("\"p1\"", "\"p2\""));

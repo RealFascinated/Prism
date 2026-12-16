@@ -27,7 +27,6 @@ import {
 	SheetHeader,
 	SheetTitle,
 } from "@/components/ui/sheet"
-import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { DraftContent } from "@/lib/dashboard-draft"
 import {
@@ -61,7 +60,6 @@ type DashboardSettingsSheetProps = {
 	onSetName: (name: string) => void
 	onSetTime: (time: { from: string; to: string }) => void
 	onSetRefresh: (refresh: string) => void
-	onSetSharedCrosshair: (sharedCrosshair: boolean) => void
 	onAddVariable: (variable: DashboardVariable) => void
 	onUpdateVariable: (name: string, variable: DashboardVariable) => void
 	onDeleteVariable: (name: string) => void
@@ -88,7 +86,6 @@ export function DashboardSettingsSheet({
 	onSetName,
 	onSetTime,
 	onSetRefresh,
-	onSetSharedCrosshair,
 	onAddVariable,
 	onUpdateVariable,
 	onDeleteVariable,
@@ -177,19 +174,6 @@ export function DashboardSettingsSheet({
 									className="w-full"
 								/>
 							</Field>
-							<Field orientation="horizontal">
-								<Switch
-									id="dashboard-settings-crosshair"
-									checked={content.sharedCrosshair}
-									onCheckedChange={onSetSharedCrosshair}
-								/>
-								<FieldLabel htmlFor="dashboard-settings-crosshair">
-									Shared crosshair
-								</FieldLabel>
-							</Field>
-							<FieldDescription>
-								Hovering a time-series panel marks the same time on the others.
-							</FieldDescription>
 						</FieldGroup>
 					</TabsContent>
 					<TabsContent value="variables" className="overflow-y-auto">

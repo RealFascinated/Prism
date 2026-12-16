@@ -5,7 +5,6 @@ import {
 } from "@/lib/touch-gesture"
 
 type TooltipChart = {
-	group: string
 	getDom: () => HTMLElement
 	dispatchAction: (
 		payload:
@@ -181,17 +180,12 @@ export function registerTooltipChart(
 }
 
 /**
- * Marks a chart as the one showing a tooltip and hides the previous one. Charts
- * in the same crosshair group are left alone: hiding one would hide the whole
- * group, and only the hovered member renders content anyway.
+ * Marks a chart as the one showing a tooltip and hides the previous one.
  */
 export function claimTooltip(chart: TooltipChart) {
 	const previous = activeChart
 	activeChart = chart
 	if (!previous || previous === chart || !charts.has(previous)) {
-		return
-	}
-	if (previous.group !== "" && previous.group === chart.group) {
 		return
 	}
 	queueMicrotask(() => previous.dispatchAction({ type: "hideTip" }))

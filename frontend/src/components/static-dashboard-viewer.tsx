@@ -109,7 +109,6 @@ export function StaticDashboardViewer({
 					timeRange={timeRange}
 					variableValues={variableValues}
 					refetchIntervalMs={refreshMs}
-					sharedCrosshair={definition.shared_crosshair}
 				/>
 			),
 		[
@@ -121,7 +120,6 @@ export function StaticDashboardViewer({
 			timeRange,
 			variableValues,
 			refreshMs,
-			definition.shared_crosshair,
 		]
 	)
 

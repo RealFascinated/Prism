@@ -223,17 +223,6 @@ class DashboardDefinitionValidatorTests {
 		assertInvalid(document(null, row("r1", 0, ",\"description\":\"Section help\"")), "panels[0]");
 	}
 
-	@Test
-	void acceptsAndRejectsSharedCrosshair() throws Exception {
-		for (String value : new String[] {"true", "false"}) {
-			ValidatedDefinition validated = validator.validate(PROJECT, mapper.readTree(
-				document(null).replace("\"refresh\"", "\"shared_crosshair\":" + value + ",\"refresh\"")));
-			assertThat(mapper.readTree(validated.json()).path("shared_crosshair").asBoolean()).isEqualTo(Boolean.parseBoolean(value));
-		}
-		assertInvalid(document(null).replace("\"refresh\"", "\"shared_crosshair\":\"yes\",\"refresh\""),
-			"shared_crosshair");
-	}
-
 	private static final String TABLE_QUERY = "{\"event_name\":\"first-action\",\"group_by\":[\"action\"],"
 		+ "\"metrics\":[{\"key\":\"players\",\"aggregation\":\"unique_actors\"},"
 		+ "{\"key\":\"reached\",\"aggregation\":\"share_of_cohort\"}],"
