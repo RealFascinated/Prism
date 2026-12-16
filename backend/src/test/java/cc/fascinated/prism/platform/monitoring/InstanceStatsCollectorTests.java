@@ -54,14 +54,13 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 			"events_types_week", "storage_disk_bytes", "storage_uncompressed_bytes", "storage_compression_ratio",
 			"storage_bytes_per_event", "storage_parts", "storage_disk_free_bytes", "storage_disk_total_bytes",
 			"clickhouse_queries_running", "clickhouse_memory_tracked_bytes", "clickhouse_async_insert_queue",
-			"clickhouse_merges_running", "clickhouse_uptime_seconds", "clickhouse_cpu_ratio");
+			"clickhouse_merges_running", "clickhouse_uptime_seconds");
 		assertThat(value(events, "events_stored")).isGreaterThanOrEqualTo(3);
 		assertThat(value(events, "events_last_hour")).isGreaterThanOrEqualTo(3);
 		assertThat(value(events, "events_last_day")).isGreaterThanOrEqualTo(3);
 		assertThat(value(events, "events_properties_per_event")).as("the sample is exactly the three seeded events")
 			.isEqualTo(2.0);
 		assertThat(value(events, "events_latest_age_seconds")).isLessThan(3600);
-		assertThat(value(events, "clickhouse_cpu_ratio")).isBetween(0.0, 1.0);
 		assertThat(names(events)).doesNotContain("clickhouse_query_cpu_ms", "clickhouse_ingest_cpu_ms");
 		assertThat(value(events, "storage_disk_bytes")).isPositive();
 		assertThat(value(events, "storage_disk_total_bytes")).isGreaterThan(value(events, "storage_disk_free_bytes") - 1);

@@ -742,19 +742,20 @@
 			}
 		},
 		{
-			"id": "ch_cpu_ratio",
+			"id": "ch_cpu",
 			"title": "ClickHouse CPU",
 			"type": "timeseries",
-			"description": "Share of the server CPU ClickHouse uses.",
+			"description": "CPU cores used by ClickHouse, including background work. 1 is one core fully busy.",
 			"query": {
 				"source": "metrics",
-				"metric": "clickhouse_cpu_ratio",
-				"aggregation": "avg",
+				"metric": "clickhouse_cpu_ms",
+				"aggregation": "rate",
+				"per": "1s",
 				"interval": "auto",
 				"min_interval": "30s"
 			},
 			"display": {
-				"format": "percent_unit",
+				"format": "cpu_cores_from_ms_per_second",
 				"series_name": "CPU"
 			},
 			"grid": {

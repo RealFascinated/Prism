@@ -116,4 +116,24 @@ class ClickHouseCounterGrowthTests {
 		assertThat(point(restarted, "clickhouse_s3_read_requests")).isNull();
 		assertThat(point(restarted, "clickhouse_cache_read_bytes")).isNull();
 	}
+
+	@Test
+	void processCpuTimeIsCounterGrowthInMillisecondsAndARestartRebasesIt() {
+		totals(InstanceQueries.SERVER_CPU_EVENTS, Map.of("CpuTimeMs", 5000.0));
+		MetricPoints first = sample();
+		first.commit();
+		totals(InstanceQueries.SERVER_CPU_EVENTS, Map.of("CpuTimeMs", 5600.0));
+		MetricPoints second = sample();
+		second.commit();
+		totals(InstanceQueries.SERVER_CPU_EVENTS, Map.of("CpuTimeMs", 100.0));
+		MetricPoints restarted = sample();
+		restarted.commit();
+		totals(InstanceQueries.SERVER_CPU_EVENTS, Map.of("CpuTimeMs", 400.0));
+
+		assertThat(point(first, "clickhouse_cpu_ms")).isNull();
+		assertThat(point(second, "clickhouse_cpu_ms").kind()).isEqualTo(MetricKind.COUNTER);
+		assertThat(point(second, "clickhouse_cpu_ms").value()).isEqualTo(600.0);
+		assertThat(point(restarted, "clickhouse_cpu_ms")).isNull();
+		assertThat(point(sample(), "clickhouse_cpu_ms").value()).isEqualTo(300.0);
+	}
 }

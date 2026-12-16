@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Reads the health of ClickHouse and the size of the events table: event counts, disk use and the server's own
- * figures as gauges, and its failure, cache, S3 and CPU totals as counters.
+ * figures as gauges, and its failure, cache, S3 and CPU totals as counters (the CPU time of the whole ClickHouse process, background work included).
  * <p>
  * The cheap figures are read on every call. The aggregates that look into the events table (24 hour count, properties
  * per event, projects, event types) are read at most once per {@code prism.metrics.slow-interval} and their last
@@ -47,6 +47,7 @@ public class ClickHouseStatsCollector implements PointCollector {
 	static final Map<String, String> SERVER_COUNTER_EVENTS = Map.of(
 		"FailedInsertQuery", "clickhouse_failed_inserts",
 		"FailedSelectQuery", "clickhouse_failed_selects");
+	static final Map<String, String> SERVER_CPU_EVENTS = Map.of("CpuTimeMs", "clickhouse_cpu_ms");
 	static final Map<String, String> CPU_MS_EVENTS = Map.of(
 		ClickHouseQuerySettings.QUERY_LOG_COMMENT, "clickhouse_query_cpu_ms",
 		ClickHouseQuerySettings.INGEST_LOG_COMMENT, "clickhouse_ingest_cpu_ms");
@@ -67,6 +68,7 @@ public class ClickHouseStatsCollector implements PointCollector {
 	private final boolean tieredStorage;
 	private final StagedValue<Map<String, Double>> tieredBaselines = new StagedValue<>(Map.of());
 	private final StagedValue<Map<String, Double>> serverBaselines = new StagedValue<>(Map.of());
+	private final StagedValue<Map<String, Double>> cpuBaselines = new StagedValue<>(Map.of());
 	private final StagedValue<Instant> cpuCursor = new StagedValue<>(null);
 	private final Duration slowInterval;
 	private List<ValidatedMetric> slowFigures = List.of();
@@ -107,6 +109,7 @@ public class ClickHouseStatsCollector implements PointCollector {
 	public synchronized void rollback() {
 		tieredBaselines.rollback();
 		serverBaselines.rollback();
+		cpuBaselines.rollback();
 		cpuCursor.rollback();
 	}
 
@@ -206,13 +209,10 @@ public class ClickHouseStatsCollector implements PointCollector {
 		named(points, "server metrics", InstanceQueries.SERVER_METRICS, SERVER_METRIC_EVENTS);
 		publishGrowth(points, "server counters", InstanceQueries.SERVER_EVENTS, SERVER_COUNTER_EVENTS,
 			serverBaselines);
-		readNamed("server uptime and CPU", InstanceQueries.SERVER_ASYNCHRONOUS_METRICS, Map.of()).ifPresent((values) -> {
+		publishGrowth(points, "server CPU time", InstanceQueries.SERVER_CPU_EVENTS, SERVER_CPU_EVENTS, cpuBaselines);
+		readNamed("server uptime", InstanceQueries.SERVER_ASYNCHRONOUS_METRICS, Map.of()).ifPresent((values) -> {
 			if (values.containsKey("Uptime")) {
 				points.gauge("clickhouse_uptime_seconds", values.get("Uptime"));
-			}
-			if (values.containsKey("OSUserTimeNormalized") && values.containsKey("OSSystemTimeNormalized")) {
-				points.gauge("clickhouse_cpu_ratio",
-					values.get("OSUserTimeNormalized") + values.get("OSSystemTimeNormalized"));
 			}
 		});
 		collectCpuTime(points);

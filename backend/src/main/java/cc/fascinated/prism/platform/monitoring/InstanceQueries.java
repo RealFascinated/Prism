@@ -92,11 +92,20 @@ final class InstanceQueries {
 		FROM system.events
 		WHERE event IN ('FailedInsertQuery', 'FailedSelectQuery')""";
 
-	/** Values the server computes in the background: uptime and the share of CPU time used, normalised to 0 to 1. */
+	/**
+	 * CPU milliseconds of every ClickHouse thread (queries, merges and other background work) since the server started.
+	 * Unlike the OS-wide asynchronous metrics, other processes on the host do not count.
+	 */
+	static final String SERVER_CPU_EVENTS = """
+		SELECT 'CpuTimeMs' AS name, toFloat64(sum(value)) / 1000 AS value
+		FROM system.events
+		WHERE event IN ('UserTimeMicroseconds', 'SystemTimeMicroseconds')""";
+
+	/** Values the server computes in the background: uptime. */
 	static final String SERVER_ASYNCHRONOUS_METRICS = """
 		SELECT metric AS name, toFloat64(value) AS value
 		FROM system.asynchronous_metrics
-		WHERE metric IN ('Uptime', 'OSUserTimeNormalized', 'OSSystemTimeNormalized')""";
+		WHERE metric = 'Uptime'""";
 
 	/**
 	 * CPU milliseconds of the statements Prism ran in the window, per {@code log_comment}; parameters {@code from}

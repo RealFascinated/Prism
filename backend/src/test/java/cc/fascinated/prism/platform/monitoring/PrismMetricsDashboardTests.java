@@ -8,6 +8,7 @@ import cc.fascinated.prism.analytics.dashboard.builtin.BuiltinDashboards;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.TestProperties;
+import com.clickhouse.client.api.Client;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -15,6 +16,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
@@ -34,6 +36,8 @@ class PrismMetricsDashboardTests extends IntegrationTestBase {
 	@Autowired
 	private QueryRunner queryRunner;
 	@Autowired
+	private Client clickHouse;
+	@Autowired
 	private PostgresStatsCollector postgresStats;
 	@Autowired
 	private MonitoringProperties properties;
@@ -48,7 +52,10 @@ class PrismMetricsDashboardTests extends IntegrationTestBase {
 		HISTOGRAM
 	}
 
-	private Map<String, Kind> publishedMetrics() {
+	private Map<String, Kind> publishedMetrics() throws Exception {
+		clickHouse.execute("INSERT INTO events (project_id, event_name, timestamp, retention_days, properties) "
+			+ "SELECT toUUID('" + UUID.randomUUID() + "'), 'dashboard_test', now64(3), 30, "
+			+ "CAST('{\"first\":1}' AS JSON) FROM numbers(3)").get();
 		Map<String, Kind> kinds = new HashMap<>();
 		for (MeterSpec spec : MeterSpecs.ALL) {
 			kinds.put(spec.metricName(), switch (spec.kind()) {
@@ -64,6 +71,7 @@ class PrismMetricsDashboardTests extends IntegrationTestBase {
 		Set<String> counterFigures = new HashSet<>();
 		counterFigures.addAll(ClickHouseStatsCollector.SERVER_COUNTER_EVENTS.values());
 		counterFigures.addAll(ClickHouseStatsCollector.CPU_MS_EVENTS.values());
+		counterFigures.addAll(ClickHouseStatsCollector.SERVER_CPU_EVENTS.values());
 		counterFigures.addAll(ClickHouseStatsCollector.TIERED_COUNTER_EVENTS.values());
 		counterFigures.forEach((name) -> kinds.put(name, Kind.COUNTER));
 		Set<String> gaugeFigures = new HashSet<>(TieredStorageStatsTests.TIERED_EVENTS);
@@ -99,7 +107,7 @@ class PrismMetricsDashboardTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void everyMetricTheDashboardReadsIsPublishedWithAKindThatSupportsTheAggregation() {
+	void everyMetricTheDashboardReadsIsPublishedWithAKindThatSupportsTheAggregation() throws Exception {
 		Map<String, Kind> published = publishedMetrics();
 		JsonNode tiered = new BuiltinDashboards(mapper,
 			TestProperties.clickHouse("http://localhost:8123", "default", "", "prism", "prism_tiered")).prismMetrics();
