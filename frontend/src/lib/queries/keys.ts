@@ -21,6 +21,8 @@ export const queryKeys = {
 		["projects", projectId, "actor-presets"] as const,
 	actorKinds: (projectId: string) =>
 		["projects", projectId, "actor-kinds"] as const,
+	actorProfile: (projectId: string, kind: string, id: string, at?: string) =>
+		["projects", projectId, "actor-profile", kind, id, at] as const,
 	projectMembers: (projectId: string) =>
 		["projects", projectId, "members"] as const,
 	projectPack: (projectId: string) => ["projects", projectId, "pack"] as const,

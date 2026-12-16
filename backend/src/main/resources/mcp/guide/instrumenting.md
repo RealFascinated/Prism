@@ -59,6 +59,10 @@ An event that belongs to an actor sends `actor_kind` and `actor_id` together, or
 - A kind names the events that count as its activity. Other events of the kind are context only.
 - Leave both fields out for an unattributed event. `null` is rejected.
 
+### Trait snapshots
+
+Send `prism.actor_traits` with the actor's pair and a `trait_revision` (a UUIDv7). Each snapshot replaces the whole profile, it is not a patch: send every trait the actor has on each snapshot, and a trait left out of the newest snapshot is gone from the profile. The profile is the newest retained snapshot by event time, then by revision. Partition keys of the kind are not traits and are left out of the profile.
+
 ## After the first flush
 
 Wait one flush interval, then `list_metrics` to confirm the metric and its kind, `list_metric_labels` to confirm the labels, and build panels from the metrics guide topic.

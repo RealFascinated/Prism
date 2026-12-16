@@ -40,12 +40,12 @@ public class ActorContextValidator {
 	/** The key a proxy uses to name the backend a player leaves or is moved from. */
 	static final String FROM_SERVER_KEY = "from_server";
 
-	static final String LAYER_KEY = "layer";
+	public static final String LAYER_KEY = "layer";
 	static final String REJOIN_GRACE_KEY = "rejoin_grace_ms";
 	static final String QUIT_REASON_KEY = "reason";
 	static final String ACTIVE_KEY = "active_ms";
 	static final String WINDOW_KEY = "window_ms";
-	static final String TRAIT_REVISION_KEY = "trait_revision";
+	public static final String TRAIT_REVISION_KEY = "trait_revision";
 
 	/** The longest rejoin grace a client may freeze into an entry event, in milliseconds. */
 	static final long MAX_REJOIN_GRACE_MILLIS = 300_000;
