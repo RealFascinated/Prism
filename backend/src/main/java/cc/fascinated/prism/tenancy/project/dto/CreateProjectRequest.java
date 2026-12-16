@@ -12,5 +12,6 @@ import jakarta.validation.constraints.Size;
 public record CreateProjectRequest(
 	@NotBlank @Size(max = 100) String name,
 	@NotBlank @Pattern(regexp = Slug.PATTERN, message = Slug.MESSAGE) @Size(min = Slug.MIN_LENGTH, max = Slug.MAX_LENGTH) String slug,
-	@Schema(description = "Days to keep events", defaultValue = "" + ProjectRetention.DEFAULT_DAYS) @Min(ProjectRetention.MIN_DAYS) @Max(ProjectRetention.MAX_DAYS) Integer retentionDays) {
+	@Schema(description = "Days to keep events", defaultValue = "" + ProjectRetention.DEFAULT_DAYS) @Min(ProjectRetention.MIN_DAYS) @Max(ProjectRetention.MAX_DAYS) Integer retentionDays,
+	@Schema(description = "Project type from the list of project types; omit for generic") String type) {
 }

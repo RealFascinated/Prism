@@ -26,8 +26,8 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 	 * Lists the projects of an org that a user was explicitly added to, with the user's role in each.
 	 */
 	@Query("""
-		SELECT new cc.fascinated.prism.tenancy.project.dto.ProjectResponse(p.id, p.orgId, p.slug, p.name, p.retentionDays,
-			m.role, p.createdAt, p.archivedAt, p.iconUpdatedAt)
+		SELECT new cc.fascinated.prism.tenancy.project.dto.ProjectResponse(p.id, p.orgId, p.slug, p.name, p.type,
+			p.retentionDays, m.role, p.createdAt, p.archivedAt, p.iconUpdatedAt)
 		FROM ProjectRow p JOIN ProjectMemberRow m ON m.id.projectId = p.id
 		WHERE p.orgId = :orgId AND m.id.userId = :userId
 		ORDER BY p.name, p.id""")

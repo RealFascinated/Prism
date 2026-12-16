@@ -1,0 +1,21 @@
+{
+	"type": "synthetic",
+	"label": "Synthetic",
+	"pages": [],
+	"presets": ["synthetic"],
+	"layerNames": {
+		"BACKEND": ["probe."]
+	},
+	"events": [
+		{
+			"name": "probe.ping",
+			"label": "Ping",
+			"layers": ["BACKEND"],
+			"entry": false,
+			"fields": [{"key": "region", "format": "TEXT"}]
+		}
+	],
+	"metrics": [
+		{"name": "probe.latency_ms", "label": "Latency", "labels": ["region"]}
+	]
+}

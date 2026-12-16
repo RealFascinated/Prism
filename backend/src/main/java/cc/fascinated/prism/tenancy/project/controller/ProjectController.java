@@ -45,7 +45,7 @@ public class ProjectController {
 	public ProjectResponse create(@CurrentUser AuthenticatedUser currentUser, @PathVariable UUID orgId,
 		@Valid @RequestBody CreateProjectRequest request) {
 		return projectService.createProject(currentUser.id(), orgId, request.name(), request.slug(),
-			request.retentionDays());
+			request.retentionDays(), request.type());
 	}
 
 	@Operation(summary = "List projects")

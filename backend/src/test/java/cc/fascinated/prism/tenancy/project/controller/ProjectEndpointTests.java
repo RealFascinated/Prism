@@ -89,6 +89,40 @@ class ProjectEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void createAcceptsProjectTypesAndDefaultsToGeneric() throws Exception {
+		Account owner = accounts().signUp();
+		UUID orgId = accounts().createOrg(owner);
+		String path = "/api/v1/orgs/" + orgId + "/projects";
+
+		Reply generic = owner.client().post(path, "{\"name\":\"Web\",\"slug\":\"web\"}");
+		assertThat(generic.body().get("type").asString()).isEqualTo("generic");
+		Reply minecraft = owner.client().post(path, "{\"name\":\"Mc\",\"slug\":\"minecraft\",\"type\":\"minecraft\"}");
+		assertThat(minecraft.status()).isEqualTo(201);
+		assertThat(minecraft.body().get("type").asString()).isEqualTo("minecraft");
+
+		for (String body : new String[] {"{\"name\":\"X\",\"slug\":\"xxx\",\"type\":\"nope\"}",
+			"{\"name\":\"X\",\"slug\":\"xxx\",\"type\":\"\"}"}) {
+			assertProblem(owner.client().post(path, body), 400, "invalid_project_type");
+		}
+		String projectPath = "/api/v1/projects/" + minecraft.body().get("id").asString();
+		assertThat(owner.client().get(projectPath).body().get("type").asString()).isEqualTo("minecraft");
+		assertThat(owner.client().get(path).body().get(0).get("type").asString()).isEqualTo("minecraft");
+	}
+
+	@Test
+	void rowsWithoutATypeReadAsGeneric() throws Exception {
+		Account owner = accounts().signUp();
+		UUID orgId = accounts().createOrg(owner);
+		UUID projectId = UUID.randomUUID();
+		jdbcTemplate.update(
+			"INSERT INTO projects (id, org_id, slug, name, retention_days, created_at) VALUES (?, ?, 'old', 'Old', 395, now())",
+			projectId, orgId);
+
+		assertThat(owner.client().get("/api/v1/projects/" + projectId).body().get("type").asString())
+			.isEqualTo("generic");
+	}
+
+	@Test
 	void orgAdminIsImplicitProjectAdminAndHiddenProjectsAre404() throws Exception {
 		Account owner = accounts().signUp();
 		Account admin = accounts().signUp();

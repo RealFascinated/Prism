@@ -1,0 +1,24 @@
+{
+	"type": "generic",
+	"label": "Generic",
+	"pages": [],
+	"presets": ["generic", "web"],
+	"layerNames": {
+		"WEB": ["page_view", "web."]
+	},
+	"events": [
+		{
+			"name": "page_view",
+			"label": "Page view",
+			"layers": ["WEB"],
+			"entry": false,
+			"fields": [
+				{"key": "utm_source", "format": "PRINTABLE"},
+				{"key": "country", "format": "ISO_ALPHA2"}
+			]
+		},
+		{"name": "web.interaction", "label": "Interaction", "layers": ["WEB"], "entry": false, "fields": []},
+		{"name": "web.heartbeat", "label": "Heartbeat", "layers": ["WEB"], "entry": false, "fields": []}
+	],
+	"metrics": []
+}

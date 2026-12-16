@@ -1,0 +1,14 @@
+{
+	"version": 1,
+	"kind": "probe",
+	"label": "Probe",
+	"keyKinds": ["SECRET"],
+	"identity": {"field": "probe_id", "format": "TEXT"},
+	"required": {},
+	"partition": null,
+	"mode": "INACTIVITY",
+	"streams": [],
+	"inactivitySeconds": 300,
+	"activity": ["probe.ping"],
+	"acquisition": []
+}

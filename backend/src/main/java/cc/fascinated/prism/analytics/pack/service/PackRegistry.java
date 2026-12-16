@@ -1,0 +1,106 @@
+package cc.fascinated.prism.analytics.pack.service;
+
+import cc.fascinated.prism.analytics.actor.model.ActorRules;
+import cc.fascinated.prism.analytics.pack.model.PackManifest;
+import cc.fascinated.prism.analytics.pack.model.ProjectPack;
+import cc.fascinated.prism.common.exception.ApiException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpStatus;
+
+/**
+ * The project types the server offers, loaded once at startup from {@code projecttypes/<type>/} on the classpath. The
+ * data is immutable: a type is only ever changed by a new release, never at runtime.
+ */
+public class PackRegistry {
+
+	/** The type given to a project created without one. */
+	public static final String DEFAULT_TYPE = "generic";
+
+	/** The types shipped with the server. */
+	public static final List<String> BUILT_IN_TYPES = List.of("generic", "minecraft");
+
+	private final Map<String, ProjectPack> packsByType = new LinkedHashMap<>();
+
+	/**
+	 * Loads and validates every listed type.
+	 *
+	 * @param objectMapper reads the JSON files, rejecting unknown fields
+	 * @param types the type slugs to load, each a folder under {@code projecttypes/}
+	 * @throws IllegalStateException when a pack cannot be read or breaks a validation rule
+	 */
+	public PackRegistry(ObjectMapper objectMapper, List<String> types) {
+		ObjectMapper strictMapper = objectMapper.rebuild().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+			.build();
+		for (String type : types) {
+			if (packsByType.containsKey(type)) {
+				throw new IllegalStateException("Project type " + type + " is listed twice");
+			}
+			packsByType.put(type, load(strictMapper, type));
+		}
+	}
+
+	/**
+	 * Returns a project type, rejecting every unknown type rather than falling back to a default.
+	 *
+	 * @param type the type slug from a request or a stored project
+	 * @return the pack of that type
+	 * @throws ApiException 400 {@code invalid_project_type} when no pack has that type
+	 */
+	public ProjectPack require(String type) {
+		ProjectPack pack = type == null ? null : packsByType.get(type);
+		if (pack == null) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_project_type",
+				"Choose a project type from the list");
+		}
+		return pack;
+	}
+
+	/**
+	 * Lists every loaded project type in the order they were loaded.
+	 *
+	 * @return the packs, never empty
+	 */
+	public List<ProjectPack> list() {
+		return List.copyOf(packsByType.values());
+	}
+
+	private static ProjectPack load(ObjectMapper objectMapper, String type) {
+		PackManifest manifest = read(objectMapper, "projecttypes/" + type + "/pack.json", PackManifest.class);
+		if (!type.equals(manifest.type())) {
+			throw new IllegalStateException("Project type folder " + type + " declares " + manifest.type());
+		}
+		Map<String, ActorRules> presets = new LinkedHashMap<>();
+		for (String presetId : manifest.presets()) {
+			presets.put(presetId, read(objectMapper, "projecttypes/" + type + "/presets/" + presetId + ".json",
+				ActorRules.class));
+		}
+		ProjectPack pack = new ProjectPack(manifest.type(), manifest.label(), manifest.pages(), presets,
+			manifest.layerNames(), manifest.events(), manifest.metrics());
+		try {
+			PackValidator.validate(pack);
+		} catch (IllegalArgumentException exception) {
+			throw new IllegalStateException("Project type " + type + " is invalid: " + exception.getMessage(),
+				exception);
+		}
+		return pack;
+	}
+
+	private static <T> T read(ObjectMapper objectMapper, String path, Class<T> type) {
+		ClassPathResource resource = new ClassPathResource(path);
+		if (!resource.exists()) {
+			throw new IllegalStateException("Missing project pack file " + path);
+		}
+		try (InputStream input = resource.getInputStream()) {
+			return objectMapper.readValue(input, type);
+		} catch (IOException exception) {
+			throw new IllegalStateException("Cannot read project pack file " + path, exception);
+		}
+	}
+}

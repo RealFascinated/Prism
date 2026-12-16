@@ -1,5 +1,6 @@
 package cc.fascinated.prism.tenancy.project.service;
 
+import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.OrgPermission;
 import cc.fascinated.prism.identity.access.service.ProjectAccess;
@@ -42,14 +43,16 @@ public class ProjectService {
 	private final SchedulerClient schedulerClient;
 	private final AuditService auditService;
 	private final Clock clock;
+	private final PackRegistry packRegistry;
 
 	public ProjectService(ProjectRepository projectRepository, AccessService accessService,
-		SchedulerClient schedulerClient, AuditService auditService, Clock clock) {
+		SchedulerClient schedulerClient, AuditService auditService, Clock clock, PackRegistry packRegistry) {
 		this.projectRepository = projectRepository;
 		this.accessService = accessService;
 		this.schedulerClient = schedulerClient;
 		this.auditService = auditService;
 		this.clock = clock;
+		this.packRegistry = packRegistry;
 	}
 
 	/**
@@ -59,12 +62,16 @@ public class ProjectService {
 	 * @param name the display name
 	 * @param slug the handle, unique within the org
 	 * @param retentionDays days to keep events, or {@code null} for the default
+	 * @param type the project type, or {@code null} for generic
+	 * @throws ApiException 400 {@code invalid_project_type} when no project type has that name
 	 * @throws ApiException 409 {@code slug_taken} when the slug is in use in the org
 	 */
 	@Transactional
-	public ProjectResponse createProject(UUID userId, UUID orgId, String name, String slug, Integer retentionDays) {
+	public ProjectResponse createProject(UUID userId, UUID orgId, String name, String slug, Integer retentionDays,
+		String type) {
 		accessService.requireOrgPermission(userId, orgId, OrgPermission.MANAGE_PROJECTS);
-		ProjectRow project = new ProjectRow(orgId, slug, name.strip(),
+		String projectType = type == null ? PackRegistry.DEFAULT_TYPE : packRegistry.require(type).type();
+		ProjectRow project = new ProjectRow(orgId, slug, name.strip(), projectType,
 			retentionDays == null ? ProjectRetention.DEFAULT_DAYS : retentionDays, clock.instant());
 		saveOrThrowSlugTaken(project);
 		auditService.record(AuditEvent.of(AuditAction.PROJECT_CREATED).actor(userId).org(orgId)

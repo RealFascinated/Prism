@@ -36,6 +36,10 @@ public class ProjectRow {
 	@Column(nullable = false)
 	private String name;
 
+	/** The project type slug; decides the pack of pages, presets and event descriptors the project shows. */
+	@Column(nullable = false)
+	private String type;
+
 	@Column(name = "retention_days", nullable = false)
 	private int retentionDays;
 
@@ -54,10 +58,11 @@ public class ProjectRow {
 	@Column(name = "deletion_requested_at")
 	private Instant deletionRequestedAt;
 
-	public ProjectRow(UUID orgId, String slug, String name, int retentionDays, Instant now) {
+	public ProjectRow(UUID orgId, String slug, String name, String type, int retentionDays, Instant now) {
 		this.orgId = orgId;
 		this.slug = slug;
 		this.name = name;
+		this.type = type;
 		this.retentionDays = retentionDays;
 		this.createdAt = now;
 	}

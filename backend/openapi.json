@@ -3997,6 +3997,55 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/pack" : {
+      "get" : {
+        "tags" : [ "pack-controller" ],
+        "summary" : "Get a project's pack",
+        "description" : "The pages, presets and event and metric descriptors of the project's type",
+        "operationId" : "getPack",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The project's pack",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProjectPackResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not Found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{projectId}/overview-dashboard" : {
       "get" : {
         "tags" : [ "dashboard-controller" ],
@@ -4780,6 +4829,38 @@
         }
       }
     },
+    "/api/v1/project-types" : {
+      "get" : {
+        "tags" : [ "pack-controller" ],
+        "summary" : "List project types",
+        "operationId" : "listTypes",
+        "responses" : {
+          "200" : {
+            "description" : "The project types you can create a project with",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ProjectTypeResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{orgId}/members" : {
       "get" : {
         "tags" : [ "org-controller" ],
@@ -5406,6 +5487,9 @@
             "type" : "string"
           },
           "name" : {
+            "type" : "string"
+          },
+          "type" : {
             "type" : "string"
           },
           "retentionDays" : {
@@ -6130,6 +6214,10 @@
             "description" : "Days to keep events",
             "maximum" : 1825,
             "minimum" : 1
+          },
+          "type" : {
+            "type" : "string",
+            "description" : "Project type from the list of project types; omit for generic"
           }
         },
         "required" : [ "name", "slug" ]
@@ -6753,32 +6841,90 @@
         },
         "required" : [ "values" ]
       },
+      "EventResponse" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "layers" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "PROXY", "DIRECT", "BACKEND", "WEB" ]
+            }
+          },
+          "entry" : {
+            "type" : "boolean"
+          }
+        }
+      },
       "MetricResponse" : {
         "type" : "object",
         "properties" : {
           "name" : {
             "type" : "string"
           },
+          "label" : {
+            "type" : "string"
+          },
+          "labels" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "PresetResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
           "kind" : {
-            "type" : "string",
-            "description" : "counter, gauge or histogram"
+            "type" : "string"
           },
-          "seriesCount" : {
-            "type" : "integer",
-            "format" : "int64",
-            "description" : "Series of the metric, not counting the overflow series"
+          "label" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ProjectPackResponse" : {
+        "type" : "object",
+        "properties" : {
+          "type" : {
+            "type" : "string"
           },
-          "overflowing" : {
-            "type" : "boolean",
-            "description" : "Whether new series were folded into the overflow series because the series limit was reached"
+          "label" : {
+            "type" : "string"
           },
-          "firstSeen" : {
-            "type" : "string",
-            "format" : "date-time"
+          "pages" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
           },
-          "lastSeen" : {
-            "type" : "string",
-            "format" : "date-time"
+          "presets" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PresetResponse"
+            }
+          },
+          "events" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EventResponse"
+            }
+          },
+          "metrics" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MetricResponse"
+            }
           }
         }
       },
@@ -7066,6 +7212,17 @@
           "source" : {
             "type" : "string",
             "description" : "The access token name when the revision was saved through MCP; null for a save from the app"
+          }
+        }
+      },
+      "ProjectTypeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "type" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
           }
         }
       },

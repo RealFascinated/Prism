@@ -1,0 +1,35 @@
+{
+	"version": 1,
+	"kind": "player",
+	"label": "Player",
+	"keyKinds": ["SECRET"],
+	"identity": {"field": "player_uuid", "format": "CANONICAL_UUID"},
+	"required": {"player_name": "TEXT", "server": "UUIDV7"},
+	"partition": "server",
+	"mode": "LIFECYCLE",
+	"streams": [
+		{
+			"id": "BACKEND",
+			"join": "player.join",
+			"heartbeat": "player.heartbeat",
+			"quit": "player.quit",
+			"switchEvent": null,
+			"graceSeconds": 60
+		},
+		{
+			"id": "NETWORK",
+			"join": "network.join",
+			"heartbeat": "network.heartbeat",
+			"quit": "network.quit",
+			"switchEvent": "network.switch",
+			"graceSeconds": 60
+		}
+	],
+	"inactivitySeconds": null,
+	"activity": ["player.join", "player.heartbeat"],
+	"acquisition": [
+		{"key": "join_host", "format": "DNS", "maxLength": 253},
+		{"key": "country", "format": "ISO_ALPHA2", "maxLength": 2},
+		{"key": "platform", "format": "PLATFORM", "maxLength": 7}
+	]
+}

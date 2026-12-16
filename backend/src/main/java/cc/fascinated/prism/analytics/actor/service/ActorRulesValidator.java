@@ -1,0 +1,235 @@
+package cc.fascinated.prism.analytics.actor.service;
+
+import cc.fascinated.prism.analytics.actor.model.ActorRules;
+import cc.fascinated.prism.analytics.actor.model.ActorRules.Acquisition;
+import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
+import cc.fascinated.prism.analytics.actor.model.ActorRules.Stream;
+import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamId;
+import cc.fascinated.prism.analytics.actor.model.ValueFormat;
+import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
+import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventField;
+import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventLayer;
+import cc.fascinated.prism.common.validation.PropertyKeys;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * Checks one actor preset against the event catalogue of its pack. A preset may only name events the pack declares, in
+ * the streams and layers they are declared for, so a broken reference fails at startup rather than during ingest.
+ */
+public final class ActorRulesValidator {
+
+	/** The reserved event that carries an actor's trait snapshot; it is never activity or lifecycle. */
+	public static final String RESERVED_TRAITS_EVENT = "prism.actor_traits";
+	public static final int MAX_KEY_LENGTH = 64;
+
+	private static final Pattern KIND_PATTERN = Pattern.compile("[a-z][a-z0-9_]{0,31}");
+	private static final int MAX_LABEL_LENGTH = 64;
+	private static final int MAX_ACTIVITY_EVENTS = 64;
+	private static final int MAX_ACQUISITION_DIMENSIONS = 4;
+	private static final int MAX_ACQUISITION_LENGTH = 256;
+	private static final int MAX_GRACE_SECONDS = 3600;
+	private static final int MAX_INACTIVITY_SECONDS = 86400;
+	private static final Set<ValueFormat> SCALAR_FORMATS = Set.of(ValueFormat.DNS, ValueFormat.PRINTABLE,
+		ValueFormat.ISO_ALPHA2, ValueFormat.PLATFORM, ValueFormat.TEXT);
+
+	/**
+	 * Validates a preset and throws on the first problem.
+	 *
+	 * @param rules the preset to check
+	 * @param eventsByName the event catalogue of the pack the preset belongs to
+	 * @throws IllegalArgumentException when the preset breaks a rule, with the rule in the message
+	 */
+	public static void validate(ActorRules rules, Map<String, EventDescriptor> eventsByName) {
+		if (rules.version() != 1) {
+			throw reject("version must be 1");
+		}
+		if (rules.kind() == null || !KIND_PATTERN.matcher(rules.kind()).matches()) {
+			throw reject("kind must match [a-z][a-z0-9_]{0,31}");
+		}
+		requireLabel(rules.label());
+		if (rules.keyKinds() == null || rules.keyKinds().isEmpty()) {
+			throw reject("keyKinds must name at least one key kind");
+		}
+		validateIdentity(rules);
+		validateRequired(rules);
+		if (rules.mode() == null) {
+			throw reject("mode is required");
+		}
+		validateMode(rules);
+		validateActivity(rules, eventsByName);
+		validateAcquisition(rules, eventsByName);
+	}
+
+	private static void validateIdentity(ActorRules rules) {
+		if (rules.identity() == null) {
+			throw reject("identity is required");
+		}
+		requireKey(rules.identity().field(), "identity field");
+		ValueFormat format = rules.identity().format();
+		if (format != ValueFormat.CANONICAL_UUID && format != ValueFormat.TEXT) {
+			throw reject("identity format must be CANONICAL_UUID or TEXT");
+		}
+	}
+
+	private static void validateRequired(ActorRules rules) {
+		if (rules.required() == null) {
+			throw reject("required is required; use an empty object when none");
+		}
+		for (Map.Entry<String, ValueFormat> entry : rules.required().entrySet()) {
+			requireKey(entry.getKey(), "required key");
+			if (entry.getValue() == null) {
+				throw reject("required key " + entry.getKey() + " needs a format");
+			}
+			if (entry.getKey().equals(rules.identity().field())) {
+				throw reject("required key " + entry.getKey() + " duplicates the identity field");
+			}
+		}
+		if (rules.partition() != null && !rules.required().containsKey(rules.partition())) {
+			throw reject("partition must be one of the required keys");
+		}
+	}
+
+	private static void validateMode(ActorRules rules) {
+		if (rules.streams() == null) {
+			throw reject("streams is required; use an empty list when none");
+		}
+		if (rules.mode() == Mode.NONE) {
+			if (!rules.streams().isEmpty() || rules.inactivitySeconds() != null) {
+				throw reject("mode NONE takes no streams and no inactivitySeconds");
+			}
+			return;
+		}
+		if (rules.mode() == Mode.INACTIVITY) {
+			if (!rules.streams().isEmpty()) {
+				throw reject("mode INACTIVITY takes no streams");
+			}
+			Integer seconds = rules.inactivitySeconds();
+			if (seconds == null || seconds < 1 || seconds > MAX_INACTIVITY_SECONDS) {
+				throw reject("inactivitySeconds must be between 1 and " + MAX_INACTIVITY_SECONDS);
+			}
+			return;
+		}
+		if (rules.inactivitySeconds() != null) {
+			throw reject("mode LIFECYCLE takes no inactivitySeconds");
+		}
+		if (rules.streams().isEmpty()) {
+			throw reject("mode LIFECYCLE needs at least one stream");
+		}
+	}
+
+	private static void validateActivity(ActorRules rules, Map<String, EventDescriptor> eventsByName) {
+		if (rules.activity() == null || rules.activity().size() > MAX_ACTIVITY_EVENTS) {
+			throw reject("activity must list at most " + MAX_ACTIVITY_EVENTS + " events");
+		}
+		Set<String> seen = new HashSet<>();
+		for (String eventName : rules.activity()) {
+			requireDeclaredEvent(eventName, eventsByName);
+			if (!seen.add(eventName)) {
+				throw reject("activity lists " + eventName + " twice");
+			}
+		}
+		Set<StreamId> seenStreams = EnumSet.noneOf(StreamId.class);
+		if (rules.streams() == null) {
+			return;
+		}
+		for (Stream stream : rules.streams()) {
+			validateStream(stream, eventsByName, seenStreams);
+		}
+	}
+
+	private static void validateStream(Stream stream, Map<String, EventDescriptor> eventsByName,
+		Set<StreamId> seenStreams) {
+		if (stream.id() == null || !seenStreams.add(stream.id())) {
+			throw reject("each stream needs a unique id");
+		}
+		if (stream.graceSeconds() < 1 || stream.graceSeconds() > MAX_GRACE_SECONDS) {
+			throw reject("graceSeconds must be between 1 and " + MAX_GRACE_SECONDS);
+		}
+		requireStreamEvent(stream.id(), stream.join(), eventsByName);
+		requireStreamEvent(stream.id(), stream.heartbeat(), eventsByName);
+		requireStreamEvent(stream.id(), stream.quit(), eventsByName);
+		if (stream.switchEvent() != null) {
+			if (stream.id() != StreamId.NETWORK) {
+				throw reject("only the NETWORK stream may name a switchEvent");
+			}
+			requireStreamEvent(stream.id(), stream.switchEvent(), eventsByName);
+		}
+	}
+
+	private static void validateAcquisition(ActorRules rules, Map<String, EventDescriptor> eventsByName) {
+		if (rules.acquisition() == null || rules.acquisition().size() > MAX_ACQUISITION_DIMENSIONS) {
+			throw reject("acquisition must list at most " + MAX_ACQUISITION_DIMENSIONS + " dimensions");
+		}
+		Set<String> seen = new HashSet<>();
+		for (Acquisition dimension : rules.acquisition()) {
+			requireKey(dimension.key(), "acquisition key");
+			if (!seen.add(dimension.key())) {
+				throw reject("acquisition lists " + dimension.key() + " twice");
+			}
+			if (!SCALAR_FORMATS.contains(dimension.format())) {
+				throw reject("acquisition " + dimension.key() + " needs a scalar format");
+			}
+			if (dimension.maxLength() < 1 || dimension.maxLength() > MAX_ACQUISITION_LENGTH) {
+				throw reject("acquisition " + dimension.key() + " maxLength must be between 1 and "
+					+ MAX_ACQUISITION_LENGTH);
+			}
+			if (!declaresField(dimension, eventsByName)) {
+				throw reject("acquisition " + dimension.key() + " is not declared as a field of any event");
+			}
+		}
+	}
+
+	private static boolean declaresField(Acquisition dimension, Map<String, EventDescriptor> eventsByName) {
+		for (EventDescriptor event : eventsByName.values()) {
+			for (EventField field : event.fields()) {
+				if (field.key().equals(dimension.key()) && field.format() == dimension.format()) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private static void requireStreamEvent(StreamId streamId, String eventName,
+		Map<String, EventDescriptor> eventsByName) {
+		EventDescriptor event = requireDeclaredEvent(eventName, eventsByName);
+		boolean layerMatches = switch (streamId) {
+			case BACKEND -> event.layers().contains(EventLayer.BACKEND);
+			case NETWORK -> event.layers().contains(EventLayer.PROXY) || event.layers().contains(EventLayer.DIRECT);
+		};
+		if (!layerMatches) {
+			throw reject(eventName + " is not reported by the layer of the " + streamId + " stream");
+		}
+	}
+
+	private static EventDescriptor requireDeclaredEvent(String eventName, Map<String, EventDescriptor> eventsByName) {
+		if (eventName == null || RESERVED_TRAITS_EVENT.equals(eventName)) {
+			throw reject("event " + eventName + " cannot be used as activity or lifecycle");
+		}
+		EventDescriptor event = eventsByName.get(eventName);
+		if (event == null) {
+			throw reject("event " + eventName + " is not in the pack's event catalogue");
+		}
+		return event;
+	}
+
+	private static void requireLabel(String label) {
+		if (label == null || label.isBlank() || label.length() > MAX_LABEL_LENGTH) {
+			throw reject("label must be 1 to " + MAX_LABEL_LENGTH + " characters");
+		}
+	}
+
+	private static void requireKey(String key, String what) {
+		if (!PropertyKeys.isValid(key, MAX_KEY_LENGTH)) {
+			throw reject(what + " " + key + " is not a valid property key");
+		}
+	}
+
+	private static IllegalArgumentException reject(String rule) {
+		return new IllegalArgumentException(rule);
+	}
+}
