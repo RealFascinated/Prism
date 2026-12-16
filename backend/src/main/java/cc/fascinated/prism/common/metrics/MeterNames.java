@@ -8,6 +8,8 @@ public final class MeterNames {
 
 	public static final String INGEST_EVENTS = "prism.ingest.events";
 	public static final String INGEST_REJECTED = "prism.ingest.rejected";
+	public static final String INGEST_BATCHES_REJECTED = "prism.ingest.batches.rejected";
+	public static final String INGEST_METRICS_REJECTED = "prism.ingest.metrics.rejected";
 	public static final String INGEST_BYTES = "prism.ingest.bytes";
 	public static final String INGEST_BATCHES = "prism.ingest.batches";
 	public static final String CLICKHOUSE_OPERATIONS = "prism.clickhouse.operations";

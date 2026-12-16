@@ -25,6 +25,7 @@ final class MetricPoints {
 
 	static final int MAX_LABELS = 16;
 	static final int MAX_LABEL_VALUE_LENGTH = 64;
+	static final String READ_FAILURES = "monitoring_read_failures";
 
 	private final Instant start;
 	private final Instant end;
@@ -88,6 +89,15 @@ final class MetricPoints {
 		}
 		put(new ValidatedMetric(points.size(), name, MetricKind.COUNTER, sorted(labels), start, end, increase, null),
 			true);
+	}
+
+	/**
+	 * Records that a group of figures could not be read in this window, so a missing figure can be told from a zero.
+	 *
+	 * @param figure the stable name of the group that failed
+	 */
+	void readFailed(String figure) {
+		counter(READ_FAILURES, 1, Map.of("figure", figure));
 	}
 
 	/**

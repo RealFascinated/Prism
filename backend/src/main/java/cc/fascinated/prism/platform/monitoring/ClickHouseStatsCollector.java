@@ -7,6 +7,8 @@ import cc.fascinated.prism.analytics.query.service.QueryRunner;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +24,8 @@ import org.springframework.stereotype.Component;
  * The cheap figures are read on every call. The aggregates that look into the events table (24 hour count, properties
  * per event, projects, event types) are read at most once per {@code prism.metrics.slow-interval} and their last
  * values are published again in between, so a panel always finds a recent sample and ClickHouse is not asked often.
- * Each group of figures fails alone: a failing statement is logged and its figures are left out.
+ * Each group of figures fails alone: a failing statement is logged as an error, its figures are left out and a
+ * {@code monitoring_read_failures} counter point labelled with the group tells a failure from a zero.
  * <p>
  * The tiered storage figures (per disk space and data, cache, moves and S3 traffic) are only read when
  * {@code prism.clickhouse.storage-policy} is set. S3 and cache figures, like the failed insert and select counts, are published as counter points with
@@ -37,7 +40,11 @@ public class ClickHouseStatsCollector implements PointCollector {
 
 	static final String EVENTS_TABLE = "events";
 	static final int PROPERTY_SAMPLE_SIZE = 10_000;
+	static final int PROPERTY_SAMPLE_LIMIT = 2 * PROPERTY_SAMPLE_SIZE;
+	static final String MONITOR_LOG_COMMENT = "prism-monitor";
+	static final Duration QUERY_LOG_LAG = Duration.ofSeconds(15);
 	private static final int HOURS_PER_DAY = 24;
+	private static final Map<String, String> MONITOR_SETTINGS = Map.of("log_comment", MONITOR_LOG_COMMENT);
 
 	static final Map<String, String> SERVER_METRIC_EVENTS = Map.of(
 		"Query", "clickhouse_queries_running",
@@ -73,6 +80,7 @@ public class ClickHouseStatsCollector implements PointCollector {
 	private final Duration slowInterval;
 	private List<ValidatedMetric> slowFigures = List.of();
 	private Instant slowFiguresReadAt = Instant.EPOCH;
+	private final List<String> failedReads = new ArrayList<>();
 
 	public ClickHouseStatsCollector(QueryRunner queryRunner, MonitoringProperties properties,
 		ClickHouseProperties clickHouseProperties) {
@@ -103,6 +111,8 @@ public class ClickHouseStatsCollector implements PointCollector {
 			slowFiguresReadAt = now;
 		}
 		points.repeat(slowFigures);
+		failedReads.forEach(points::readFailed);
+		failedReads.clear();
 	}
 
 	@Override
@@ -114,10 +124,10 @@ public class ClickHouseStatsCollector implements PointCollector {
 	}
 
 	private void collectEvents(MetricPoints points) {
-		readOne("events", InstanceQueries.EVENTS_STORED, Map.of()).ifPresent((row) -> {
-			long stored = row.getLong("stored");
-			points.gauge("events_stored", stored);
-			if (stored > 0) {
+		readOne("events", InstanceQueries.EVENTS_STORED, Map.of())
+			.ifPresent((row) -> points.gauge("events_stored", row.getLong("stored")));
+		readOne("latest event", InstanceQueries.EVENTS_LATEST, Map.of()).ifPresent((row) -> {
+			if (row.getLong("recent") > 0) {
 				points.gauge("events_latest_age_seconds", Math.max(0, row.getLong("latest_age_ms")) / 1000.0);
 			}
 		});
@@ -148,7 +158,7 @@ public class ClickHouseStatsCollector implements PointCollector {
 
 	private void collectTieredStorage(MetricPoints points) {
 		try {
-			for (GenericRecord row : queryRunner.run(InstanceQueries.DISKS_SPACE, Map.of(), Map.of())) {
+			for (GenericRecord row : queryRunner.run(InstanceQueries.DISKS_SPACE, Map.of(), MONITOR_SETTINGS)) {
 				Map<String, String> disk = Map.of("disk", row.getString("disk"));
 				double free = row.getDouble("free_space");
 				double total = row.getDouble("total_space");
@@ -159,17 +169,17 @@ public class ClickHouseStatsCollector implements PointCollector {
 				}
 			}
 		} catch (RuntimeException exception) {
-			LOGGER.warn("Could not read ClickHouse disk space", exception);
+			failed("disk space", exception);
 		}
 		try {
 			for (GenericRecord row : queryRunner.run(InstanceQueries.TABLE_STORAGE_BY_DISK,
-				Map.of("table", EVENTS_TABLE), Map.of())) {
+				Map.of("table", EVENTS_TABLE), MONITOR_SETTINGS)) {
 				Map<String, String> disk = Map.of("disk", row.getString("disk"));
 				points.gauge("clickhouse_tier_data_bytes", row.getDouble("bytes"), disk);
 				points.gauge("clickhouse_tier_parts", row.getDouble("parts"), disk);
 			}
 		} catch (RuntimeException exception) {
-			LOGGER.warn("Could not read ClickHouse data per disk", exception);
+			failed("data per disk", exception);
 		}
 		readOne("moves", InstanceQueries.MOVES_RUNNING, Map.of())
 			.ifPresent((row) -> points.gauge("clickhouse_moves_running", row.getDouble("moves")));
@@ -219,37 +229,52 @@ public class ClickHouseStatsCollector implements PointCollector {
 	}
 
 	/**
-	 * Publishes the CPU time of Prism's reads and inserts in the window since the cursor. The cursor only moves
-	 * forward when the read worked and the batch was stored, so a failed read or write is covered by the next one.
+	 * Publishes the CPU time of Prism's reads and inserts in the window since the cursor. The query log is flushed
+	 * every few seconds, so the window ends {@link #QUERY_LOG_LAG} before the sample and the cursor moves to that same
+	 * time: a statement that finished just before the sample is counted by the next one, once it is in the log. The
+	 * cursor only moves forward when the read worked and the batch was stored, so a failed read or write is covered by
+	 * the next one.
 	 */
 	private void collectCpuTime(MetricPoints points) {
+		Instant to = points.end().minus(QUERY_LOG_LAG).truncatedTo(ChronoUnit.SECONDS);
 		Instant from = cpuCursor.staged();
 		if (from == null) {
-			cpuCursor.stage(points.end(), points::onCommit);
+			cpuCursor.stage(to, points::onCommit);
 			return;
 		}
-		Map<String, Object> window = Map.of("from", from.getEpochSecond(), "to", points.end().getEpochSecond(),
+		if (!to.isAfter(from)) {
+			return;
+		}
+		Map<String, Object> window = Map.of("from", from.getEpochSecond(), "to", to.getEpochSecond(),
 			"comments", List.copyOf(CPU_MS_EVENTS.keySet()));
 		readNamed("query CPU time", InstanceQueries.CPU_BY_LOG_COMMENT, window).ifPresent((values) -> {
 			CPU_MS_EVENTS.forEach((comment, eventName) ->
 				points.counter(eventName, values.getOrDefault(comment, 0.0), Map.of()));
-			cpuCursor.stage(points.end(), points::onCommit);
+			cpuCursor.stage(to, points::onCommit);
 		});
 	}
 
 	private void readSlowFigures(MetricPoints points) {
-		readOne("events in the last day", InstanceQueries.EVENTS_LAST_DAY, Map.of()).ifPresent((row) -> {
-			double lastDay = row.getDouble("events");
-			points.gauge("events_last_day", lastDay);
-			points.gauge("events_avg_per_hour", lastDay / HOURS_PER_DAY);
+		Optional<GenericRecord> lastDay = readOne("events in the last day", InstanceQueries.EVENTS_LAST_DAY, Map.of());
+		lastDay.ifPresent((row) -> {
+			double events = row.getDouble("events");
+			points.gauge("events_last_day", events);
+			points.gauge("events_avg_per_hour", events / HOURS_PER_DAY);
 		});
 		readOne("event shape", InstanceQueries.EVENTS_WEEK_SHAPE, Map.of()).ifPresent((row) -> {
 			points.gauge("events_projects_week", row.getDouble("projects"));
 			points.gauge("events_types_week", row.getDouble("event_types"));
 		});
-		readOne("properties per event", InstanceQueries.EVENTS_PROPERTIES_PER_EVENT,
-			Map.of("sampleSize", PROPERTY_SAMPLE_SIZE))
-			.ifPresent((row) -> points.gauge("events_properties_per_event", row.getDouble("properties_per_event")));
+		lastDay.ifPresent((row) -> {
+			long modulus = Math.max(1, (long) Math.ceil(row.getDouble("events") / PROPERTY_SAMPLE_SIZE));
+			readOne("properties per event", InstanceQueries.EVENTS_PROPERTIES_PER_EVENT,
+				Map.of("sampleModulus", modulus, "sampleLimit", PROPERTY_SAMPLE_LIMIT)).ifPresent((sample) -> {
+					double average = sample.getDouble("properties_per_event");
+					if (Double.isFinite(average)) {
+						points.gauge("events_properties_per_event", average);
+					}
+				});
+		});
 	}
 
 	private void named(MetricPoints points, String what, String sql,
@@ -264,11 +289,11 @@ public class ClickHouseStatsCollector implements PointCollector {
 	private Optional<Map<String, Double>> readNamed(String what, String sql, Map<String, Object> parameters) {
 		Map<String, Double> values = new HashMap<>();
 		try {
-			for (GenericRecord row : queryRunner.run(sql, parameters, Map.of())) {
+			for (GenericRecord row : queryRunner.run(sql, parameters, MONITOR_SETTINGS)) {
 				values.put(row.getString("name"), row.getDouble("value"));
 			}
 		} catch (RuntimeException exception) {
-			LOGGER.warn("Could not read ClickHouse {}", what, exception);
+			failed(what, exception);
 			return Optional.empty();
 		}
 		return Optional.of(values);
@@ -276,10 +301,15 @@ public class ClickHouseStatsCollector implements PointCollector {
 
 	private Optional<GenericRecord> readOne(String what, String sql, Map<String, Object> parameters) {
 		try {
-			return queryRunner.run(sql, parameters, Map.of()).stream().findFirst();
+			return queryRunner.run(sql, parameters, MONITOR_SETTINGS).stream().findFirst();
 		} catch (RuntimeException exception) {
-			LOGGER.warn("Could not read ClickHouse {}", what, exception);
+			failed(what, exception);
 			return Optional.empty();
 		}
+	}
+
+	private void failed(String what, RuntimeException exception) {
+		LOGGER.error("Could not read ClickHouse {}", what, exception);
+		failedReads.add(what);
 	}
 }

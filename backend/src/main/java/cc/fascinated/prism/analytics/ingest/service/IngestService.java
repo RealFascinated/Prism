@@ -121,6 +121,15 @@ public class IngestService {
 		Instant receivedAt = clock.instant();
 		usageCounters.recordBatch(principal.projectId(), body.bytes().length);
 		ingestMetrics.recordBatch(body.bytes().length);
+		try {
+			return process(principal, body, receivedAt);
+		} catch (ApiException exception) {
+			ingestMetrics.recordBatchRejected(exception.getCode());
+			throw exception;
+		}
+	}
+
+	private IngestResponse process(ApiKeyPrincipal principal, IngestBody body, Instant receivedAt) {
 		if (body.failure() != null) {
 			throw body.failure();
 		}
@@ -177,6 +186,7 @@ public class IngestService {
 		List<RejectedMetric> rejectedMetrics = new ArrayList<>(metricResult.rejected());
 		rejectedMetrics.addAll(resolved.rejected());
 		rejectedMetrics.sort(Comparator.comparingInt(RejectedMetric::index));
+		ingestMetrics.recordMetricsRejected(rejectedMetrics);
 		return new IngestResponse(result.accepted().size(), result.rejected(), resolved.points().size(),
 			resolved.overflowed(), rejectedMetrics);
 	}

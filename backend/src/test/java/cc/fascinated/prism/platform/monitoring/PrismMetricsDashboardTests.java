@@ -69,6 +69,7 @@ class PrismMetricsDashboardTests extends IntegrationTestBase {
 		collect(new ClickHouseStatsCollector(queryRunner, properties, clickHouseProperties), now)
 			.forEach((point) -> kinds.putIfAbsent(point.name(), Kind.GAUGE));
 		Set<String> counterFigures = new HashSet<>();
+		counterFigures.add(MetricPoints.READ_FAILURES);
 		counterFigures.addAll(ClickHouseStatsCollector.SERVER_COUNTER_EVENTS.values());
 		counterFigures.addAll(ClickHouseStatsCollector.CPU_MS_EVENTS.values());
 		counterFigures.addAll(ClickHouseStatsCollector.SERVER_CPU_EVENTS.values());

@@ -205,8 +205,48 @@ class MeterCollectorTests {
 		first.commit();
 		started.addAndGet(6);
 
-		assertThat(only(first).value()).isEqualTo(40.0);
+		assertThat(first.points()).as("the lifetime total of the first sample is only the baseline").isEmpty();
 		assertThat(only(collect(collector)).value()).isEqualTo(6.0);
+	}
+
+	@Test
+	void timersWhoseLabelsShortenToTheSameSeriesAreMerged() {
+		MeterCollector collector = collector(MeterSpec.timer("http.server.requests", "http_server_requests", "uri"));
+		String prefix = "/api/v1/" + "x".repeat(MetricPoints.MAX_LABEL_VALUE_LENGTH);
+		registry.timer("http.server.requests", "uri", prefix + "/first").record(Duration.ofMillis(10));
+		registry.timer("http.server.requests", "uri", prefix + "/second").record(Duration.ofMillis(30));
+
+		ValidatedMetric point = only(collect(collector));
+
+		assertThat(point.labels().get("uri")).hasSize(MetricPoints.MAX_LABEL_VALUE_LENGTH);
+		assertThat(point.histogram().count()).isEqualTo(2);
+		assertThat(point.histogram().sum()).isEqualTo(40.0);
+	}
+
+	@Test
+	void countersWhoseLabelsShortenToTheSameSeriesAreSummed() {
+		MeterCollector collector = collector(MeterSpec.counter("prism.auth.logins", "auth_logins", "outcome"));
+		registry.counter("prism.auth.logins", "outcome", "x".repeat(80) + "a").increment(2);
+		registry.counter("prism.auth.logins", "outcome", "x".repeat(80) + "b").increment(3);
+
+		assertThat(only(collect(collector)).value()).isEqualTo(5.0);
+	}
+
+	@Test
+	void memoryMaxIsPublishedForTheHeapOnlyAndNeverForAreasWithAnUnboundedPool() {
+		registry.gauge("jvm.memory.max", List.of(Tag.of("area", "heap"), Tag.of("id", "eden")), new AtomicInteger(-1));
+		registry.gauge("jvm.memory.max", List.of(Tag.of("area", "heap"), Tag.of("id", "old")), new AtomicInteger(1000));
+		registry.gauge("jvm.memory.max", List.of(Tag.of("area", "nonheap"), Tag.of("id", "meta")),
+			new AtomicInteger(-1));
+		registry.gauge("jvm.memory.max", List.of(Tag.of("area", "nonheap"), Tag.of("id", "code")),
+			new AtomicInteger(240));
+
+		ValidatedMetric point = only(collect(collector(
+			MeterSpecs.ALL.stream().filter((spec) -> spec.metricName().equals("jvm_memory_max")).findFirst()
+				.orElseThrow())));
+
+		assertThat(point.labels()).containsEntry("area", "heap");
+		assertThat(point.value()).isEqualTo(1000.0);
 	}
 
 	@Test

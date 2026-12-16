@@ -9,6 +9,8 @@ import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
 import cc.fascinated.prism.support.ProjectFixtures.Seeded;
 import com.clickhouse.client.api.Client;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -28,6 +30,8 @@ class IngestEndpointTests extends IntegrationTestBase {
 
 	@Autowired
 	private Client clickHouse;
+	@Autowired
+	private MeterRegistry registry;
 
 	private IngestClient ingest() {
 		return new IngestClient(port);
@@ -204,6 +208,37 @@ class IngestEndpointTests extends IntegrationTestBase {
 			assertThat(response.body().get("code").asString()).isEqualTo("invalid_batch");
 		}
 		assertThat(eventCount(seeded)).isZero();
+	}
+
+	@Test
+	void countsWholeBatchRejectsByCode() throws Exception {
+		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
+		Counter invalidBatches = registry.counter("prism.ingest.batches.rejected", "code", "invalid_batch");
+		Counter rejectedBytes = registry.counter("prism.ingest.bytes");
+		double before = invalidBatches.count();
+		double bytesBefore = rejectedBytes.count();
+
+		ingest().post(seeded.key(), "not json");
+		ingest().post(seeded.key(), batch());
+
+		assertThat(invalidBatches.count() - before).isEqualTo(2.0);
+		assertThat(rejectedBytes.count() - bytesBefore).as("their bytes are counted too").isPositive();
+	}
+
+	@Test
+	void countsRejectedMetricPointsByCode() throws Exception {
+		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
+		double before = registry.find("prism.ingest.metrics.rejected").counters().stream()
+			.mapToDouble(Counter::count).sum();
+		String body = "{\"batch_id\":\"" + UUID.randomUUID() + "\",\"sent_at\":\"" + Instant.now()
+			+ "\",\"metrics\":[{\"name\":\"Not A Valid Name\",\"kind\":\"gauge\",\"value\":1}]}";
+
+		Response response = ingest().post(seeded.key(), body);
+
+		assertThat(response.status()).isEqualTo(200);
+		assertThat(response.body().get("rejected_metrics")).isNotEmpty();
+		assertThat(registry.find("prism.ingest.metrics.rejected").counters().stream().mapToDouble(Counter::count).sum()
+			- before).isEqualTo(1.0);
 	}
 
 	@Test

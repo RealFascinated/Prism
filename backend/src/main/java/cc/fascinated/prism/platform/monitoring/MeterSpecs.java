@@ -12,7 +12,7 @@ final class MeterSpecs {
 
 	static final List<MeterSpec> ALL = List.of(
 		MeterSpec.gauge("jvm.memory.used", "jvm_memory_used", "area"),
-		MeterSpec.gauge("jvm.memory.max", "jvm_memory_max", "area"),
+		MeterSpec.gauge("jvm.memory.max", "jvm_memory_max", "area").onlyWhere("area", "heap"),
 		MeterSpec.timer("jvm.gc.pause", "jvm_gc_pause", "action"),
 		MeterSpec.gauge("jvm.threads.live", "jvm_threads_live"),
 		MeterSpec.gauge("jvm.threads.states", "jvm_threads_states", "state"),
@@ -40,6 +40,8 @@ final class MeterSpecs {
 		MeterSpec.timer(MeterNames.CLICKHOUSE_OPERATIONS, "clickhouse_operations", "operation", "outcome"),
 		MeterSpec.counter(MeterNames.INGEST_EVENTS, "ingest_events_accepted"),
 		MeterSpec.counter(MeterNames.INGEST_REJECTED, "ingest_events_rejected", "code"),
+		MeterSpec.counter(MeterNames.INGEST_METRICS_REJECTED, "ingest_metrics_rejected", "code"),
+		MeterSpec.counter(MeterNames.INGEST_BATCHES_REJECTED, "ingest_batches_rejected", "code"),
 		MeterSpec.counter(MeterNames.INGEST_BYTES, "ingest_bytes"),
 		MeterSpec.counter(MeterNames.INGEST_BATCHES, "ingest_batches"),
 		MeterSpec.counter(MeterNames.AUTH_LOGINS, "auth_logins", "outcome"),

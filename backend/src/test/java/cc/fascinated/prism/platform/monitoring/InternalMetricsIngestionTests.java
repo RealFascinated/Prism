@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import cc.fascinated.prism.analytics.clickhouse.ClickHouseMetrics;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.dto.RejectedEvent;
+import cc.fascinated.prism.analytics.ingest.dto.RejectedMetric;
 import cc.fascinated.prism.analytics.ingest.service.IngestMetrics;
 import cc.fascinated.prism.analytics.ingest.service.IngestService;
 import cc.fascinated.prism.common.exception.ApiException;
@@ -154,7 +155,8 @@ class InternalMetricsIngestionTests extends IntegrationTestBase {
 			assertThat(values(response.get("series").get(0)).stream().filter((value) -> value != null).findFirst()
 				.orElseThrow()).as("p" + percentile).isCloseTo(expected, within(expected * 0.025));
 		}
-		assertThat(total(query(name("latency"), "rate", ",\"per\":\"1h\""))).isEqualTo(1000.0);
+		// 1000 samples over the two 30s windows covered (60s) is 1000 / 60 per second, i.e. 60000 per hour.
+		assertThat(total(query(name("latency"), "rate", ",\"per\":\"1h\""))).isEqualTo(60000.0);
 		assertThat(total(query(name("events"), "sum", ""))).isEqualTo(8.0);
 		assertThat(total(query(name("cpu"), "latest", ""))).isEqualTo(0.25);
 		assertThat(applicationRegistry.counter("prism.ingest.batches").count()).as("client ingest meters are untouched")
@@ -172,6 +174,8 @@ class InternalMetricsIngestionTests extends IntegrationTestBase {
 		// These meters register on first use, so the test drives the real code that owns each of them.
 		ingestMetrics.recordBatch(1);
 		ingestMetrics.recordEvents(1, List.of(new RejectedEvent(0, "invalid_event", "rejected for the test")));
+		ingestMetrics.recordBatchRejected("invalid_batch");
+		ingestMetrics.recordMetricsRejected(List.of(new RejectedMetric(0, "invalid_metric", "rejected for the test")));
 		clickHouseMetrics.stop(clickHouseMetrics.start(), ClickHouseMetrics.QUERY, true);
 		// The GC meter appears only once a collection has run, so each retry forces one.
 		Await.untilAsserted(() -> {
@@ -210,7 +214,8 @@ class InternalMetricsIngestionTests extends IntegrationTestBase {
 		assertThat(tokens.getAllValues().get(1)).isEqualTo(tokens.getAllValues().get(0));
 		assertThat(tokens.getAllValues().get(2)).isNotEqualTo(tokens.getAllValues().get(0));
 		assertThat(total(query(name("events"), "sum", ""))).isEqualTo(7.0);
-		assertThat(total(query(name("latency"), "rate", ",\"per\":\"1h\""))).isEqualTo(200.0);
+		// 200 samples over the two 30s windows covered (60s) is 200 / 60 per second, i.e. 12000 per hour.
+		assertThat(total(query(name("latency"), "rate", ",\"per\":\"1h\""))).isEqualTo(12000.0);
 		clock.set(firstWindowEnd.plus(PERIOD.multipliedBy(2)));
 		assertThat(publisher.publish()).as("nothing new").isZero();
 	}

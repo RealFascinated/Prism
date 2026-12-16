@@ -5,6 +5,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.Meter;
+import cc.fascinated.prism.common.text.Strings;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -17,6 +18,10 @@ import org.springframework.stereotype.Component;
  * Turns the meters of Prism's registry into metric points: gauges as they are, counters as the growth since the
  * previous collection and timers as the histogram of their observations in the window. The number of series per
  * metric is capped and label values are shortened, so a misbehaving tag cannot flood the project.
+ * <p>
+ * Label values are shortened before series are told apart, so meters whose values only differ past the limit merge
+ * into one series (counters and gauges add up, timers merge their observations). A {@link FunctionCounter} reports a
+ * total that started before Prism did, so its first sample only sets the baseline.
  * <p>
  * Counter baselines only become final once the batch that carried the growth was stored, see {@link StagedValue}.
  * Timer observations are taken out of {@link HistogramMeterRegistry} into the batch when it is collected, so they
@@ -67,7 +72,7 @@ public class MeterCollector implements PointCollector {
 
 	private void collectGauges(MeterSpec spec, MetricPoints points) {
 		Map<List<String>, Double> sums = new LinkedHashMap<>();
-		for (Meter meter : registry.find(spec.meterName()).meters()) {
+		for (Meter meter : meters(spec)) {
 			if (meter instanceof Gauge gauge && isUsable(gauge.value())) {
 				add(sums, tagValues(spec, meter.getId()), gauge.value());
 			}
@@ -78,11 +83,14 @@ public class MeterCollector implements PointCollector {
 	private void collectCounters(MeterSpec spec, MetricPoints points, Map<Meter.Id, Double> previous,
 		Map<Meter.Id, Double> current) {
 		Map<List<String>, Double> growth = new LinkedHashMap<>();
-		for (Meter meter : registry.find(spec.meterName()).meters()) {
+		for (Meter meter : meters(spec)) {
 			double total = meter instanceof Counter counter ? counter.count()
 				: meter instanceof FunctionCounter functionCounter ? functionCounter.count() : Double.NaN;
 			if (isUsable(total)) {
 				current.put(meter.getId(), total);
+				if (meter instanceof FunctionCounter && !previous.containsKey(meter.getId())) {
+					continue;
+				}
 				add(growth, tagValues(spec, meter.getId()), Math.max(0, total - previous.getOrDefault(meter.getId(), 0.0)));
 			}
 		}
@@ -113,8 +121,17 @@ public class MeterCollector implements PointCollector {
 		series.merge(tagValues, value, Double::sum);
 	}
 
+	private List<Meter> meters(MeterSpec spec) {
+		return registry.find(spec.meterName()).meters().stream()
+			.filter((meter) -> spec.requiredTags().entrySet().stream()
+				.allMatch((required) -> required.getValue().equals(meter.getId().getTag(required.getKey()))))
+			.toList();
+	}
+
 	private static List<String> tagValues(MeterSpec spec, Meter.Id id) {
-		return spec.tags().stream().map((tag) -> id.getTag(tag) == null ? "" : id.getTag(tag)).toList();
+		return spec.tags().stream()
+			.map((tag) -> id.getTag(tag) == null ? "" : Strings.truncate(id.getTag(tag), MetricPoints.MAX_LABEL_VALUE_LENGTH))
+			.toList();
 	}
 
 	private static Map<String, String> labels(MeterSpec spec, List<String> tagValues) {

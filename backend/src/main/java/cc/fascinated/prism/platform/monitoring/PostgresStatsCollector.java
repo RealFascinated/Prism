@@ -9,7 +9,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Reads the health of Prism's own Postgres database, the job queue and the outgoing mail as gauges. Each group
- * of figures fails alone: a failing statement is logged and its figures are left out.
+ * of figures fails alone: a failing statement is logged as an error, its figures are left out and a {@code monitoring_read_failures}
+ * counter point labelled with the group is published.
  */
 @Component
 public class PostgresStatsCollector implements PointCollector {
@@ -40,7 +41,8 @@ public class PostgresStatsCollector implements PointCollector {
 				return null;
 			});
 		} catch (RuntimeException exception) {
-			LOGGER.warn("Could not read Postgres statistics", exception);
+			LOGGER.error("Could not read Postgres statistics", exception);
+			points.readFailed("postgres statistics");
 		}
 		try {
 			jdbcTemplate.queryForObject(InstanceQueries.JOBS, Map.of("mailTask", MailTasks.SEND_EMAIL.getTaskName()),
@@ -54,7 +56,8 @@ public class PostgresStatsCollector implements PointCollector {
 					return null;
 				});
 		} catch (RuntimeException exception) {
-			LOGGER.warn("Could not read the job queue", exception);
+			LOGGER.error("Could not read the job queue", exception);
+			points.readFailed("job queue");
 		}
 	}
 }
