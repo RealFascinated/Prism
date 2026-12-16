@@ -1,5 +1,6 @@
 package cc.fascinated.prism.platform.monitoring;
 
+import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.tenancy.org.repository.OrgRepository;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
@@ -28,14 +29,17 @@ public class InternalProjectProvisioner implements SmartInitializingSingleton {
 	private final MonitoringProperties properties;
 	private final TransactionTemplate transactionTemplate;
 	private final Clock clock;
+	private final ActorKindService actorKindService;
 
 	public InternalProjectProvisioner(OrgRepository orgRepository, ProjectRepository projectRepository,
-		MonitoringProperties properties, TransactionTemplate transactionTemplate, Clock clock) {
+		MonitoringProperties properties, TransactionTemplate transactionTemplate, Clock clock,
+		ActorKindService actorKindService) {
 		this.orgRepository = orgRepository;
 		this.projectRepository = projectRepository;
 		this.properties = properties;
 		this.transactionTemplate = transactionTemplate;
 		this.clock = clock;
+		this.actorKindService = actorKindService;
 	}
 
 	@Override
@@ -57,6 +61,7 @@ public class InternalProjectProvisioner implements SmartInitializingSingleton {
 				"The org slug " + InternalProjects.ORG_SLUG + " is taken by an ordinary org; rename that org"));
 			projectRepository.insertIfAbsent(orgId, InternalProjects.PROJECT_SLUG, InternalProjects.PROJECT_NAME,
 				properties.internal().retentionDays(), now);
+			actorKindService.ensureGeneric(projectRepository.findSystemProject().orElseThrow().getId());
 		});
 		return projectRepository.findSystemProject().orElseThrow();
 	}

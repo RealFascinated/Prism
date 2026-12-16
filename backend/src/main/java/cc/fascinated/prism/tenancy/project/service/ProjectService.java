@@ -1,5 +1,6 @@
 package cc.fascinated.prism.tenancy.project.service;
 
+import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.OrgPermission;
@@ -44,15 +45,18 @@ public class ProjectService {
 	private final AuditService auditService;
 	private final Clock clock;
 	private final PackRegistry packRegistry;
+	private final ActorKindService actorKindService;
 
 	public ProjectService(ProjectRepository projectRepository, AccessService accessService,
-		SchedulerClient schedulerClient, AuditService auditService, Clock clock, PackRegistry packRegistry) {
+		SchedulerClient schedulerClient, AuditService auditService, Clock clock, PackRegistry packRegistry,
+		ActorKindService actorKindService) {
 		this.projectRepository = projectRepository;
 		this.accessService = accessService;
 		this.schedulerClient = schedulerClient;
 		this.auditService = auditService;
 		this.clock = clock;
 		this.packRegistry = packRegistry;
+		this.actorKindService = actorKindService;
 	}
 
 	/**
@@ -74,6 +78,7 @@ public class ProjectService {
 		ProjectRow project = new ProjectRow(orgId, slug, name.strip(), projectType,
 			retentionDays == null ? ProjectRetention.DEFAULT_DAYS : retentionDays, clock.instant());
 		saveOrThrowSlugTaken(project);
+		actorKindService.ensureGeneric(project.getId());
 		auditService.record(AuditEvent.of(AuditAction.PROJECT_CREATED).actor(userId).org(orgId)
 			.project(project.getId()).target(AuditTargetType.PROJECT, project.getId())
 			.detail(AuditDetailKey.NAME, project.getName()).detail(AuditDetailKey.SLUG, project.getSlug()));

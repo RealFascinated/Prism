@@ -50,6 +50,10 @@ Set `metricsFlushInterval` on the builder, and call `close()` on shutdown.
 - Never label by ids, user names, full urls, query strings, error messages or timestamps. Each new value is a new series, and past the series cap new combinations are folded into `__overflow__` and can no longer be told apart. If you need a per-user number, send an event instead.
 - The cap is `maxSeriesPerMetric` in the client (default 1000) and a per-metric and per-project limit in Prism. `get_metric_cardinality` shows how close a project is.
 
+## Actors
+
+A project counts its visitors and players as actors of an enabled kind. Each kind names the property that identifies its actor and the keys its events must carry, so send those with the format the kind declares. Events a kind lists as activity count towards it.
+
 ## After the first flush
 
 Wait one flush interval, then `list_metrics` to confirm the metric and its kind, `list_metric_labels` to confirm the labels, and build panels from the metrics guide topic.

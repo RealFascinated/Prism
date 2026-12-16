@@ -597,6 +597,109 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/actor-kinds/{kind}" : {
+      "put" : {
+        "tags" : [ "actor-kind-controller" ],
+        "summary" : "Enable or edit an actor kind",
+        "description" : "Send expectedRevision 0 to enable a kind. Send the revision you loaded to change an enabled kind; the change applies after the kind is rebuilt",
+        "operationId" : "putKind",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "kind",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "X-XSRF-TOKEN",
+          "in" : "header",
+          "description" : "Copy of the XSRF-TOKEN cookie",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ActorKindRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The kind after the change",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ActorKindResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad Request",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not Found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflict",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/user/access-tokens" : {
       "get" : {
         "tags" : [ "access-token-controller" ],
@@ -4829,6 +4932,110 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/actor-presets" : {
+      "get" : {
+        "tags" : [ "actor-kind-controller" ],
+        "summary" : "List actor presets",
+        "description" : "The presets this project's type offers",
+        "operationId" : "listPresets",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The offered presets",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ActorPresetResponse"
+                  }
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not Found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/actor-kinds" : {
+      "get" : {
+        "tags" : [ "actor-kind-controller" ],
+        "summary" : "List actor kinds",
+        "description" : "The kinds this project has enabled, with any pending change",
+        "operationId" : "listKinds",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The enabled kinds",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ActorKindResponse"
+                  }
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not Found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/project-types" : {
       "get" : {
         "tags" : [ "pack-controller" ],
@@ -5561,6 +5768,168 @@
           "updatedAt" : {
             "type" : "string",
             "format" : "date-time"
+          }
+        }
+      },
+      "Acquisition" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "format" : {
+            "type" : "string",
+            "enum" : [ "CANONICAL_UUID", "UUIDV7", "DNS", "PRINTABLE", "ISO_ALPHA2", "PLATFORM", "TEXT" ]
+          },
+          "maxLength" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ActorKindRequest" : {
+        "type" : "object",
+        "properties" : {
+          "expectedRevision" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The revision you loaded; 0 enables the kind",
+            "minimum" : 0
+          },
+          "preset" : {
+            "type" : "string",
+            "description" : "A preset the project type offers. Send this or rules, not both"
+          },
+          "rules" : {
+            "$ref" : "#/components/schemas/ActorRules",
+            "description" : "Complete rules for the kind. Send this or preset, not both"
+          }
+        },
+        "required" : [ "expectedRevision" ]
+      },
+      "ActorRules" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "keyKinds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "SECRET", "PUBLIC" ]
+            },
+            "uniqueItems" : true
+          },
+          "identity" : {
+            "$ref" : "#/components/schemas/Identity"
+          },
+          "required" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string",
+              "enum" : [ "CANONICAL_UUID", "UUIDV7", "DNS", "PRINTABLE", "ISO_ALPHA2", "PLATFORM", "TEXT" ]
+            }
+          },
+          "partition" : {
+            "type" : "string"
+          },
+          "mode" : {
+            "type" : "string",
+            "enum" : [ "NONE", "LIFECYCLE", "INACTIVITY" ]
+          },
+          "streams" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Stream"
+            }
+          },
+          "inactivitySeconds" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "activity" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "acquisition" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Acquisition"
+            }
+          }
+        }
+      },
+      "Identity" : {
+        "type" : "object",
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "format" : {
+            "type" : "string",
+            "enum" : [ "CANONICAL_UUID", "UUIDV7", "DNS", "PRINTABLE", "ISO_ALPHA2", "PLATFORM", "TEXT" ]
+          }
+        }
+      },
+      "Stream" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "enum" : [ "BACKEND", "NETWORK" ]
+          },
+          "join" : {
+            "type" : "string"
+          },
+          "heartbeat" : {
+            "type" : "string"
+          },
+          "quit" : {
+            "type" : "string"
+          },
+          "switchEvent" : {
+            "type" : "string"
+          },
+          "graceSeconds" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ActorKindResponse" : {
+        "type" : "object",
+        "properties" : {
+          "kind" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "revision" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "pending" : {
+            "type" : "boolean",
+            "description" : "Whether a newer revision is waiting to be rebuilt; the rules below are still the published ones"
+          },
+          "receiptUntil" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "Data is covered up to this time; null until the kind has been built"
+          },
+          "rules" : {
+            "$ref" : "#/components/schemas/ActorRules"
           }
         }
       },
@@ -7241,6 +7610,23 @@
           "source" : {
             "type" : "string",
             "description" : "The access token name when the revision was saved through MCP; null for a save from the app"
+          }
+        }
+      },
+      "ActorPresetResponse" : {
+        "type" : "object",
+        "properties" : {
+          "preset" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "rules" : {
+            "$ref" : "#/components/schemas/ActorRules"
           }
         }
       },
