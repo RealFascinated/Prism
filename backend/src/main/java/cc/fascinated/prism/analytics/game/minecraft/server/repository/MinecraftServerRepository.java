@@ -30,6 +30,26 @@ public interface MinecraftServerRepository extends JpaRepository<MinecraftServer
 	List<UUID> findIdsByProxyBackend(@Param("projectId") UUID projectId, @Param("proxyBackend") String proxyBackend);
 
 	/**
+	 * Lists the proxy backend names that exactly one server of the project links to. These are the names a proxy event
+	 * resolves; a name shared by two servers is ambiguous and is left out.
+	 *
+	 * @param projectId the project
+	 * @return the resolvable backend names, possibly empty
+	 */
+	@Query("SELECT s.proxyBackend FROM MinecraftServerRow s WHERE s.id.projectId = :projectId AND s.proxyBackend IS NOT NULL "
+		+ "GROUP BY s.proxyBackend HAVING COUNT(s) = 1")
+	List<String> findResolvableProxyBackends(@Param("projectId") UUID projectId);
+
+	/**
+	 * Lists the IDs of every server of the project, archived ones included.
+	 *
+	 * @param projectId the project
+	 * @return the server IDs
+	 */
+	@Query("SELECT s.id.id FROM MinecraftServerRow s WHERE s.id.projectId = :projectId")
+	List<UUID> findIdsOfProject(@Param("projectId") UUID projectId);
+
+	/**
 	 * Returns the IDs among the given ones that name an active server of the project, in one lookup.
 	 *
 	 * @param projectId the project

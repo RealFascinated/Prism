@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import type { GameAnalyticsResponse } from "./game-analytics"
 import {
 	buildServerRows,
+	buildUnlinkedRows,
 	countOptions,
 	isTelemetryTruncated,
 	latestByServer,
@@ -302,5 +303,83 @@ describe("scopeRowsToServer and filter options", () => {
 			label: "reporting",
 			count: 2,
 		})
+	})
+})
+
+describe("proxy links", () => {
+	test("a linked backend names its proxy and the name the proxy knows it by", () => {
+		const rows = buildServerRows(
+			[
+				server({ id: proxyId, name: "edge", software: "velocity" }),
+				server({
+					id: paperId,
+					name: "lobby",
+					proxy_id: proxyId,
+					proxy_backend: "lobby-1",
+				}),
+			],
+			now,
+			emptyTelemetry
+		)
+		expect(rows.find((row) => row.id === paperId)?.proxyLink).toEqual({
+			proxyName: "edge",
+			backendName: "lobby-1",
+		})
+	})
+
+	test("a proxy that is not registered shows its ID", () => {
+		const [row] = buildServerRows(
+			[server({ id: paperId, proxy_id: proxyId })],
+			now,
+			emptyTelemetry
+		)
+		expect(row.proxyLink).toEqual({ proxyName: proxyId, backendName: null })
+	})
+
+	test("an unlinked server has no proxy link", () => {
+		const [row] = buildServerRows(
+			[server({ id: paperId })],
+			now,
+			emptyTelemetry
+		)
+		expect(row.proxyLink).toBeNull()
+	})
+})
+
+describe("buildUnlinkedRows", () => {
+	test("one unlinked row per backend, with no server and no telemetry", () => {
+		const rows = buildUnlinkedRows(["lobby-2", "survival"])
+		expect(rows).toHaveLength(2)
+		expect(rows[0]).toMatchObject({
+			id: "unlinked:lobby-2",
+			name: "lobby-2",
+			server: undefined,
+			status: "unlinked",
+			proxyLink: null,
+			tickMetric: undefined,
+			tickValue: null,
+			tickSeries: [],
+		})
+	})
+
+	test("no backends make no rows", () => {
+		expect(buildUnlinkedRows([])).toEqual([])
+	})
+
+	test("unlinked rows count under their own status and leave the server filter", () => {
+		const rows = [
+			...buildServerRows([server({ id: paperId })], now, emptyTelemetry),
+			...buildUnlinkedRows(["lobby-2"]),
+		]
+		expect(scopeRowsToServer(rows, paperId).map((row) => row.id)).toEqual([
+			paperId,
+		])
+		expect(
+			countOptions(
+				rows,
+				(row) => row.status,
+				(status) => status
+			)
+		).toContainEqual({ value: "unlinked", label: "unlinked", count: 1 })
 	})
 })

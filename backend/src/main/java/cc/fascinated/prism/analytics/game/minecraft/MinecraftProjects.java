@@ -13,6 +13,9 @@ public final class MinecraftProjects {
 	/** The project type slug the Minecraft pack is registered under. */
 	public static final String TYPE = "minecraft";
 
+	/** The actor kind of a Minecraft player, whose sessions carry the server visits. */
+	public static final String PLAYER_KIND = "player";
+
 	/**
 	 * Refuses a project that is not a Minecraft project.
 	 *

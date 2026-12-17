@@ -57,6 +57,8 @@ public class SessionReader {
 	private static final String OPEN_ACTORS = "SELECT DISTINCT actor_id FROM (" + newestVersions(REVISION_FILTER) + ") "
 		+ "WHERE superseded_flag = 0 AND close_reason IN ('open', 'pending') ORDER BY actor_id";
 	private static final String ACTOR_FILTER = " AND actor_id = {actorId:String}";
+	private static final String LIVE_PARTITION_KEYS = "SELECT DISTINCT partition_key FROM ("
+		+ newestVersions(" AND scope = 'partition'") + ") WHERE superseded_flag = 0 ORDER BY partition_key";
 
 	private static final String VISIBLE_SESSIONS = "SELECT * FROM (" + newestVersions(VISIBLE_FILTER) + ") "
 		+ "WHERE superseded_flag = 0 AND ended_ms > {from:Int64} ORDER BY started_ms, partition_key";
@@ -113,6 +115,19 @@ public class SessionReader {
 			return Optional.empty();
 		}
 		return Optional.of(Instant.ofEpochMilli(row.getLong("max_end_ms")));
+	}
+
+	/**
+	 * Lists the partition keys that hold a live partition session of one kind, read from the newest stored version of
+	 * each session. A partition key is a registered server ID or, when the proxy name resolved to nothing, the name itself.
+	 *
+	 * @param projectId the project, from the authenticated session
+	 * @param actorKind the actor kind
+	 * @return the distinct partition keys, in order
+	 */
+	public List<String> livePartitionKeys(UUID projectId, String actorKind) {
+		return client.queryAll(LIVE_PARTITION_KEYS, Map.of("projectId", projectId.toString(), "actorKind", actorKind))
+			.stream().map((record) -> record.getString("partition_key")).toList();
 	}
 
 	/**

@@ -38,6 +38,7 @@ import {
 } from "@/lib/queries/game-page"
 import {
 	buildServerRows,
+	buildUnlinkedRows,
 	countOptions,
 	isTelemetryTruncated,
 	latestByServer,
@@ -56,6 +57,7 @@ import {
 	type MinecraftServer,
 	minecraftServersQuery,
 	setMinecraftServerArchived,
+	unlinkedProxyBackendsQuery,
 } from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
 import { ServerComparison, type ComparisonSeries } from "./server-comparison"
@@ -93,6 +95,7 @@ export function ServersPage({
 
 	const activeServers = useQuery(minecraftServersQuery(projectId, false))
 	const archivedServers = useQuery(minecraftServersQuery(projectId, true))
+	const unlinkedQuery = useQuery(unlinkedProxyBackendsQuery(projectId))
 	const servers = [
 		...(activeServers.data ?? []),
 		...(archivedServers.data ?? []),
@@ -149,7 +152,10 @@ export function ServersPage({
 			telemetry.series[metric] = seriesByServer(series)
 		}
 	})
-	const rows = buildServerRows(servers, clock, telemetry)
+	const rows = [
+		...buildServerRows(servers, clock, telemetry),
+		...buildUnlinkedRows(unlinkedQuery.data ?? []),
+	]
 	const labelOf = (row: ServerRow): DimensionLabel =>
 		resolveDimensionLabel("server", row.id) ?? { name: row.name }
 	const rowsInScope = scopeRowsToServer(rows, search.server)
@@ -159,6 +165,9 @@ export function ServersPage({
 		statusChoice
 	)
 	const openRow = rows.find((row) => row.id === openServerId)
+	const registeredInScope = rowsInScope.filter(
+		(row) => row.server !== undefined
+	)
 
 	const archiveMutation = useMutation({
 		mutationFn: ({
@@ -170,7 +179,7 @@ export function ServersPage({
 		}) => setMinecraftServerArchived(queryClient, projectId, server, archived),
 	})
 
-	const serverQueries = [activeServers, archivedServers]
+	const serverQueries = [activeServers, archivedServers, unlinkedQuery]
 	const anyFetching = [
 		...serverQueries,
 		...latestQueries,
@@ -215,7 +224,7 @@ export function ServersPage({
 	const instants = resolveAt(range, new Date(clock))
 
 	const softwareOptions = countOptions(
-		rowsInScope,
+		registeredInScope,
 		(row) => row.software,
 		softwareLabel
 	)
@@ -258,7 +267,7 @@ export function ServersPage({
 					}
 					notices={notices}
 					unavailablePlugin={
-						rowsInScope.length > 0 && chartRows.length === 0
+						registeredInScope.length > 0 && chartRows.length === 0
 							? "Paper"
 							: undefined
 					}
@@ -302,7 +311,7 @@ export function ServersPage({
 							}
 						})
 					}
-					empty={servers.length === 0}
+					empty={servers.length === 0 && rows.length === 0}
 					emptyMessage="No servers have registered with this project yet."
 				>
 					<div className="overflow-x-auto">
@@ -312,6 +321,7 @@ export function ServersPage({
 									<TableHead>Server</TableHead>
 									<TableHead>Software</TableHead>
 									<TableHead>Status</TableHead>
+									<TableHead>Proxy</TableHead>
 									<TableHead>Last seen</TableHead>
 									<TableHead className="text-right">TPS</TableHead>
 									<TableHead className="text-right">MSPT</TableHead>
@@ -332,20 +342,25 @@ export function ServersPage({
 												{row.id.slice(-8)}
 											</span>
 										</TableCell>
-										<TableCell>{softwareLabel(row.software)}</TableCell>
+										<TableCell>
+											{row.server ? softwareLabel(row.software) : "–"}
+										</TableCell>
 										<TableCell>{serverStatusLabels[row.status]}</TableCell>
+										<TableCell>{proxyCellText(row)}</TableCell>
 										<TableCell className="whitespace-nowrap">
-											{row.server.last_seen
+											{row.server?.last_seen
 												? formatDateTime(row.server.last_seen, locale)
 												: "–"}
 										</TableCell>
 										<TableCell className="text-right tabular-nums">
-											{tickCellText(row, locale)}
+											{row.server ? tickCellText(row, locale) : "–"}
 										</TableCell>
 										<TableCell className="text-right tabular-nums">
-											{row.tickMetric === undefined
-												? "Needs the Paper plugin"
-												: figure(row.msptValue, locale, 2)}
+											{row.server === undefined
+												? "–"
+												: row.tickMetric === undefined
+													? "Needs the Paper plugin"
+													: figure(row.msptValue, locale, 2)}
 										</TableCell>
 										<TableCell>
 											{row.tickMetric !== undefined && (
@@ -357,21 +372,25 @@ export function ServersPage({
 										</TableCell>
 										{canEditSettings && (
 											<TableCell>
-												<Button
-													variant="outline"
-													size="sm"
-													disabled={archiveMutation.isPending}
-													onClick={(event) => {
-														// The row opens its drawer; the button only changes archive state.
-														event.stopPropagation()
-														archiveMutation.mutate({
-															server: row.server,
-															archived: row.status !== "archived",
-														})
-													}}
-												>
-													{row.status === "archived" ? "Restore" : "Archive"}
-												</Button>
+												{row.server && (
+													<Button
+														variant="outline"
+														size="sm"
+														disabled={archiveMutation.isPending}
+														onClick={(event) => {
+															// The row opens its drawer; the button only changes archive state.
+															event.stopPropagation()
+															if (row.server) {
+																archiveMutation.mutate({
+																	server: row.server,
+																	archived: row.status !== "archived",
+																})
+															}
+														}}
+													>
+														{row.status === "archived" ? "Restore" : "Archive"}
+													</Button>
+												)}
 											</TableCell>
 										)}
 									</TableRow>
@@ -397,7 +416,7 @@ export function ServersPage({
 				title={openRow ? labelOf(openRow).name : ""}
 				details={openRow ? detailsOf(openRow, locale) : []}
 				action={
-					openRow && openRow.id !== search.server
+					openRow?.server && openRow.id !== search.server
 						? {
 								label: "Show only this server",
 								onSelect: () => onSearchChange({ server: openRow.id }),
@@ -470,17 +489,38 @@ function bucketSecondsOf(timestamps: readonly number[]): number {
 }
 
 /**
- * The drawer's facts for one server. Unknown figures read as a dash, never zero.
+ * The proxy column of a row: the proxy it is linked to and the name that proxy gives the backend.
+ *
+ * @param row the server's row
+ */
+function proxyCellText(row: ServerRow): string {
+	if (row.proxyLink === null) {
+		return "–"
+	}
+	return row.proxyLink.backendName === null
+		? row.proxyLink.proxyName
+		: `${row.proxyLink.proxyName} (${row.proxyLink.backendName})`
+}
+
+/**
+ * The drawer's facts for one row. Unknown figures read as a dash, never zero.
  *
  * @param row the server's row
  * @param locale the locale dates are formatted in
  */
 function detailsOf(row: ServerRow, locale: string): RowDetail[] {
 	const server = row.server
+	if (server === undefined) {
+		return [
+			{ label: "Backend name", value: row.name },
+			{ label: "Status", value: serverStatusLabels[row.status] },
+		]
+	}
 	return [
 		{ label: "Server ID", value: row.id },
 		{ label: "Software", value: softwareLabel(row.software) },
 		{ label: "Status", value: serverStatusLabels[row.status] },
+		{ label: "Proxy", value: proxyCellText(row) },
 		{ label: "Game version", value: server.game_version ?? "–" },
 		{ label: "Plugin version", value: server.plugin_version ?? "–" },
 		{

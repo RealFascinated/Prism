@@ -23,15 +23,28 @@ export type ServerMetric = (typeof serverMetric)[keyof typeof serverMetric]
 /** `latest` is one value per server for a range; `series` is a value per bucket per server. */
 export type ServerTelemetryShape = "latest" | "series"
 
-export type ServerStatus = "reporting" | "stale" | "archived"
+/** `unlinked` is a proxy backend the proxy reports that no registered server is linked to. */
+export type ServerStatus = "reporting" | "stale" | "archived" | "unlinked"
 
-/** One server on the Servers page. Every telemetry figure is null when unknown, never zero. */
+/** The proxy a registered server is linked to, and the name the proxy knows that backend by. */
+export type ProxyLink = {
+	proxyName: string
+	backendName: string | null
+}
+
+/**
+ * One row on the Servers page: a registered server or an unlinked proxy backend. Every telemetry figure is
+ * null when unknown, never zero.
+ */
 export type ServerRow = {
 	id: string
-	server: MinecraftServer
+	/** The registered server, or undefined for an unlinked proxy backend. */
+	server: MinecraftServer | undefined
 	name: string
 	software: string
 	status: ServerStatus
+	/** The proxy this server is linked to, or null when it is not linked to one. */
+	proxyLink: ProxyLink | null
 	/** The gauge that shows this server's tick rate, or undefined when its software reports none. */
 	tickMetric: ServerMetric | undefined
 	tickValue: number | null
@@ -219,6 +232,27 @@ export type ServerTelemetry = {
 }
 
 /**
+ * The proxy link of a registered server. The proxy's name comes from the project's servers when that proxy is
+ * registered, and falls back to its ID otherwise.
+ *
+ * @param server the registered server
+ * @param servers the project's active and archived servers, to find the proxy's name
+ */
+function proxyLinkOf(
+	server: MinecraftServer,
+	servers: readonly MinecraftServer[]
+): ProxyLink | null {
+	if (!server.proxy_id) {
+		return null
+	}
+	const proxy = servers.find((candidate) => candidate.id === server.proxy_id)
+	return {
+		proxyName: proxy?.name ?? server.proxy_id,
+		backendName: server.proxy_backend ?? null,
+	}
+}
+
+/**
  * One row per registered server, archived servers included. Each row reads its own tick gauge and
  * never a figure summed or averaged across servers.
  *
@@ -242,6 +276,7 @@ export function buildServerRows(
 			name: server.name ?? server.id,
 			software: server.software ?? "",
 			status: serverStatus(server, nowMilliseconds),
+			proxyLink: proxyLinkOf(server, servers),
 			tickMetric,
 			tickValue: tickMetric
 				? (telemetry.latest[tickMetric]?.get(server.id) ?? null)
@@ -255,6 +290,29 @@ export function buildServerRows(
 		}
 		return [row]
 	})
+}
+
+/**
+ * One row per unlinked proxy backend. A backend has no registration, so it has no software, no status
+ * clock and no telemetry: its figures stay unknown.
+ *
+ * @param backendNames the backend names the proxy reported that no server links to
+ */
+export function buildUnlinkedRows(
+	backendNames: readonly string[]
+): ServerRow[] {
+	return backendNames.map((backendName) => ({
+		id: `unlinked:${backendName}`,
+		server: undefined,
+		name: backendName,
+		software: "",
+		status: "unlinked",
+		proxyLink: null,
+		tickMetric: undefined,
+		tickValue: null,
+		msptValue: null,
+		tickSeries: [],
+	}))
 }
 
 /**
@@ -293,6 +351,7 @@ export const serverStatusLabels: Record<ServerStatus, string> = {
 	reporting: "Reporting",
 	stale: "Stale",
 	archived: "Archived",
+	unlinked: "Unlinked",
 }
 
 /**

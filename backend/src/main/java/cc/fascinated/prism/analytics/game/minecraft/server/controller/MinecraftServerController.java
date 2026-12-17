@@ -43,12 +43,29 @@ public class MinecraftServerController {
 	 * @return the servers
 	 */
 	@Operation(summary = "List servers")
+	@ApiResponse(responseCode = "200", description = "The servers, in name order")
 	@ApiResponse(responseCode = "404")
 	@SessionRequired
 	@GetMapping
 	public List<MinecraftServerResponse> list(@CurrentUser AuthenticatedUser currentUser, @PathVariable UUID projectId,
 		@RequestParam(defaultValue = "false") boolean archived) {
 		return serverService.list(currentUser.id(), projectId, archived);
+	}
+
+	/**
+	 * Lists the proxy backend names that players were routed to but that no registered server resolves to.
+	 *
+	 * @param currentUser the caller
+	 * @param projectId the project
+	 * @return the backend names, in order
+	 */
+	@Operation(summary = "List unlinked proxy backends")
+	@ApiResponse(responseCode = "200", description = "The backend names the proxy reported that no server links to")
+	@ApiResponse(responseCode = "404")
+	@SessionRequired
+	@GetMapping("/unlinked")
+	public List<String> listUnlinked(@CurrentUser AuthenticatedUser currentUser, @PathVariable UUID projectId) {
+		return serverService.listUnlinkedProxyBackends(currentUser.id(), projectId);
 	}
 
 	/**
@@ -60,6 +77,7 @@ public class MinecraftServerController {
 	 * @return the server
 	 */
 	@Operation(summary = "Get a server")
+	@ApiResponse(responseCode = "200", description = "The server")
 	@ApiResponse(responseCode = "404")
 	@SessionRequired
 	@GetMapping("/{serverId}")

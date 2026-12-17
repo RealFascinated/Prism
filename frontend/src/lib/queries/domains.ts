@@ -14,7 +14,7 @@ export function minecraftDomainsQuery(projectId: string) {
 	return queryOptions({
 		queryKey: queryKeys.minecraftDomains(projectId),
 		queryFn: async () =>
-			requireData(
+			requireData<MinecraftDomain[]>(
 				await api.GET("/api/v1/projects/{projectId}/minecraft/domains", {
 					params: { path: { projectId } },
 				})

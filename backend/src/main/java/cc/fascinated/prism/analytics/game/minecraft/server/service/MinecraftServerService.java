@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.game.minecraft.server.service;
 
 import cc.fascinated.prism.analytics.actor.service.PartitionResolver;
+import cc.fascinated.prism.analytics.actor.service.SessionReader;
 import cc.fascinated.prism.analytics.game.minecraft.MinecraftProjects;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerRequest;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerRequest.ProxyLink;
@@ -22,10 +23,13 @@ import cc.fascinated.prism.platform.audit.model.AuditTargetType;
 import cc.fascinated.prism.platform.audit.service.AuditService;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
@@ -49,14 +53,16 @@ public class MinecraftServerService implements PartitionResolver {
 	private final ApplicationEventPublisher eventPublisher;
 	private final AccessService accessService;
 	private final AuditService auditService;
+	private final SessionReader sessionReader;
 	private final Clock clock;
 
 	public MinecraftServerService(MinecraftServerRepository serverRepository, ApplicationEventPublisher eventPublisher,
-		AccessService accessService, AuditService auditService, Clock clock) {
+		AccessService accessService, AuditService auditService, SessionReader sessionReader, Clock clock) {
 		this.serverRepository = serverRepository;
 		this.eventPublisher = eventPublisher;
 		this.accessService = accessService;
 		this.auditService = auditService;
+		this.sessionReader = sessionReader;
 		this.clock = clock;
 	}
 
@@ -93,6 +99,28 @@ public class MinecraftServerService implements PartitionResolver {
 		MinecraftProjects.require(access.project());
 		return serverRepository.listOfProject(projectId, archived, PageRequest.of(0, MAX_LISTED_SERVERS)).stream()
 			.map(MinecraftServerResponse::of).toList();
+	}
+
+	/**
+	 * Lists the proxy backend names players were routed to that resolve to no registered server: a name no server links to,
+	 * or one that two servers share. Each name is read from the stored player sessions, so it appears after the next
+	 * publication of the player kind.
+	 *
+	 * @param userId the caller
+	 * @param projectId the project
+	 * @return the unlinked backend names, in order
+	 * @throws ApiException 404 {@code project_not_found}, 404 {@code minecraft_not_enabled}
+	 */
+	@Transactional(readOnly = true)
+	public List<String> listUnlinkedProxyBackends(UUID userId, UUID projectId) {
+		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW);
+		MinecraftProjects.require(access.project());
+		Set<String> resolvableNames = new HashSet<>(serverRepository.findResolvableProxyBackends(projectId));
+		Set<String> registeredIds = serverRepository.findIdsOfProject(projectId).stream().map(UUID::toString)
+			.collect(Collectors.toSet());
+		return sessionReader.livePartitionKeys(projectId, MinecraftProjects.PLAYER_KIND).stream()
+			.filter((partitionKey) -> !resolvableNames.contains(partitionKey) && !registeredIds.contains(partitionKey))
+			.toList();
 	}
 
 	/**

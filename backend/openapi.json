@@ -4803,6 +4803,19 @@
           }
         } ],
         "responses" : {
+          "200" : {
+            "description" : "The servers, in name order",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MinecraftServerResponse"
+                  }
+                }
+              }
+            }
+          },
           "404" : {
             "description" : "Not Found",
             "content" : {
@@ -4849,6 +4862,67 @@
           }
         } ],
         "responses" : {
+          "200" : {
+            "description" : "The server",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MinecraftServerResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not Found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/minecraft/servers/unlinked" : {
+      "get" : {
+        "tags" : [ "minecraft-server-controller" ],
+        "summary" : "List unlinked proxy backends",
+        "operationId" : "listUnlinked",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The backend names the proxy reported that no server links to",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "type" : "string"
+                  }
+                }
+              }
+            }
+          },
           "404" : {
             "description" : "Not Found",
             "content" : {
@@ -6568,6 +6642,13 @@
           "revision" : {
             "type" : "integer",
             "format" : "int64"
+          },
+          "proxy_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "proxy_backend" : {
+            "type" : "string"
           }
         }
       },
@@ -7128,7 +7209,7 @@
           },
           "aggregation" : {
             "type" : "string",
-            "enum" : [ "count", "rate", "sum", "avg", "min", "max", "unique_actors", "unique", "latest", "earliest", "p50", "p90", "p95", "p99", "first_seen", "last_seen", "share_of_cohort" ]
+            "enum" : [ "count", "rate", "sum", "avg", "min", "max", "unique_actors", "unique", "latest", "earliest", "p50", "p90", "p95", "p99", "first_seen", "last_seen", "share_of_cohort", "dau", "wau", "mau", "stickiness", "new_actors", "returning_actors", "new_entries", "returning_entries", "cohort_size", "retained_actors", "retention", "churn", "sessions", "starters", "sessions_per_actor", "avg_session_ms", "median_session_ms", "connected_ms", "active_ms", "ccu", "pcu" ]
           },
           "property" : {
             "type" : "string"
@@ -7168,7 +7249,7 @@
           "aggregation" : {
             "type" : "string",
             "description" : "How each bucket is reduced. Required unless `metrics` is used, which replaces it.",
-            "enum" : [ "count", "rate", "sum", "avg", "min", "max", "unique_actors", "unique", "latest", "earliest", "p50", "p90", "p95", "p99", "first_seen", "last_seen", "share_of_cohort" ]
+            "enum" : [ "count", "rate", "sum", "avg", "min", "max", "unique_actors", "unique", "latest", "earliest", "p50", "p90", "p95", "p99", "first_seen", "last_seen", "share_of_cohort", "dau", "wau", "mau", "stickiness", "new_actors", "returning_actors", "new_entries", "returning_entries", "cohort_size", "retained_actors", "retention", "churn", "sessions", "starters", "sessions_per_actor", "avg_session_ms", "median_session_ms", "connected_ms", "active_ms", "ccu", "pcu" ]
           },
           "property" : {
             "type" : "string",

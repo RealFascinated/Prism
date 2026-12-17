@@ -3,6 +3,11 @@ package cc.fascinated.prism.analytics.game.minecraft.server.controller;
 import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import cc.fascinated.prism.analytics.actor.service.SessionInterval.CloseReason;
+import cc.fascinated.prism.analytics.actor.service.SessionInterval.Scope;
+import cc.fascinated.prism.analytics.actor.service.SessionRow;
+import cc.fascinated.prism.analytics.actor.service.TimeRanges.Range;
+import cc.fascinated.prism.analytics.game.minecraft.MinecraftProjects;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
@@ -10,6 +15,8 @@ import cc.fascinated.prism.support.IngestClient;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.MetricFixtures;
 import cc.fascinated.prism.support.ProjectFixtures;
+import cc.fascinated.prism.support.SessionFixtures;
+import com.clickhouse.client.api.Client;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -19,13 +26,19 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import tools.jackson.databind.JsonNode;
 
 class MinecraftServerEndpointTests extends IntegrationTestBase {
 
 	private static final String PAPER_ID = "0190d7c2-6b1e-7a3f-8c00-000000000001";
 	private static final String SECOND_PAPER_ID = "0190d7c2-6b1e-7a3f-8c00-000000000002";
+	private static final String THIRD_PAPER_ID = "0190d7c2-6b1e-7a3f-8c00-000000000003";
 	private static final String VELOCITY_ID = "0190d7c2-6b1e-7a3f-8c00-0000000000f0";
 	private static final String SECOND_VELOCITY_ID = "0190d7c2-6b1e-7a3f-8c00-0000000000f1";
+
+	@Autowired
+	private Client clickHouse;
 
 	@BeforeEach
 	void resetState() {
@@ -64,6 +77,22 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 	private Integer serverRowCount(UUID projectId, String serverId) {
 		return jdbcTemplate.queryForObject("SELECT count(*) FROM minecraft_servers WHERE project_id = ? AND id = ?",
 			Integer.class, projectId, UUID.fromString(serverId));
+	}
+
+	/**
+	 * Stores one version of a player partition session, as publication would, so the unlinked list has names to read.
+	 *
+	 * @param projectId the project
+	 * @param partitionKey the partition key: a server ID or an unresolved proxy backend name
+	 * @param revision the publish revision of the version
+	 * @param superseded whether the version is a tombstone
+	 */
+	private void storePlayerPartition(UUID projectId, String partitionKey, long revision, boolean superseded) {
+		long start = SessionFixtures.BASE;
+		SessionFixtures.insertStoredSessions(clickHouse, List.of(new SessionRow(projectId, MinecraftProjects.PLAYER_KIND,
+			"player-1", "network", Scope.PARTITION, partitionKey, revision, superseded, start, start + 60_000,
+			start + 60_000, List.of(new Range(start, start + 60_000)), List.of(), 0L, CloseReason.QUIT, false, false,
+			false, Map.of(), SessionFixtures.RETENTION_DAYS)));
 	}
 
 	@Test
@@ -251,6 +280,45 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 		assertThat(response.body().get("rejected_metrics").get(1).get("index").asInt()).isEqualTo(2);
 		assertThat(response.body().get("rejected_metrics").get(1).get("code").asString())
 			.isEqualTo("unregistered_managed_value");
+	}
+
+	@Test
+	void listedServersCarryTheirProxyLinkAndUnlinkedNamesAreListed() throws Exception {
+		MinecraftProject project = minecraftProject("unlinked");
+		String base = "/api/v1/projects/" + project.projectId() + "/minecraft/servers";
+		register(project.key(), VELOCITY_ID, proxyBody("proxy"));
+		register(project.key(), SECOND_VELOCITY_ID, proxyBody("proxy-2"));
+		register(project.key(), PAPER_ID, backendBody("lobby", VELOCITY_ID, "lobby-1"));
+		register(project.key(), SECOND_PAPER_ID, backendBody("survival", SECOND_VELOCITY_ID, "lobby-1"));
+		register(project.key(), THIRD_PAPER_ID, backendBody("skyblock", VELOCITY_ID, "lobby-4"));
+		storePlayerPartition(project.projectId(), "lobby-1", 1, false);
+		storePlayerPartition(project.projectId(), "lobby-2", 1, false);
+		storePlayerPartition(project.projectId(), "lobby-3", 1, false);
+		storePlayerPartition(project.projectId(), "lobby-3", 2, true);
+		storePlayerPartition(project.projectId(), "lobby-4", 1, false);
+		storePlayerPartition(project.projectId(), PAPER_ID, 1, false);
+
+		Reply listed = project.owner().client().get(base);
+		assertThat(listed.status()).isEqualTo(200);
+		JsonNode lobby = listed.body().get(0);
+		assertThat(lobby.get("id").asString()).isEqualTo(PAPER_ID);
+		assertThat(lobby.get("proxy_id").asString()).isEqualTo(VELOCITY_ID);
+		assertThat(lobby.get("proxy_backend").asString()).isEqualTo("lobby-1");
+
+		Reply unlinked = project.owner().client().get(base + "/unlinked");
+		assertThat(unlinked.status()).isEqualTo(200);
+		assertThat(unlinked.body()).hasSize(2);
+		assertThat(unlinked.body().get(0).asString()).isEqualTo("lobby-1");
+		assertThat(unlinked.body().get(1).asString()).isEqualTo("lobby-2");
+	}
+
+	@Test
+	void unlinkedBackendsRefuseOutsiders() throws Exception {
+		MinecraftProject project = minecraftProject("unlinked-roles");
+		Account outsider = accounts().signUp();
+
+		assertProblem(outsider.client().get("/api/v1/projects/" + project.projectId() + "/minecraft/servers/unlinked"),
+			404, "project_not_found");
 	}
 
 	@Test

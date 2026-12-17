@@ -882,6 +882,23 @@ export interface paths {
 		patch?: never
 		trace?: never
 	}
+	"/api/v1/projects/{projectId}/minecraft/servers/unlinked": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		/** List unlinked proxy backends */
+		get: operations["listUnlinked"]
+		put?: never
+		post?: never
+		delete?: never
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
 	"/api/v1/projects/{projectId}/metrics": {
 		parameters: {
 			query?: never
@@ -1360,6 +1377,9 @@ export interface components {
 			archived_at?: string
 			/** Format: int64 */
 			revision?: number
+			/** Format: uuid */
+			proxy_id?: string
+			proxy_backend?: string
 		}
 		MinecraftDomainUpdateRequest: {
 			/** Format: int64 */
@@ -1646,6 +1666,27 @@ export interface components {
 				| "first_seen"
 				| "last_seen"
 				| "share_of_cohort"
+				| "dau"
+				| "wau"
+				| "mau"
+				| "stickiness"
+				| "new_actors"
+				| "returning_actors"
+				| "new_entries"
+				| "returning_entries"
+				| "cohort_size"
+				| "retained_actors"
+				| "retention"
+				| "churn"
+				| "sessions"
+				| "starters"
+				| "sessions_per_actor"
+				| "avg_session_ms"
+				| "median_session_ms"
+				| "connected_ms"
+				| "active_ms"
+				| "ccu"
+				| "pcu"
 			property?: string
 			/** @enum {string} */
 			per?: "1s" | "1m" | "1h" | "1d"
@@ -1685,6 +1726,27 @@ export interface components {
 				| "first_seen"
 				| "last_seen"
 				| "share_of_cohort"
+				| "dau"
+				| "wau"
+				| "mau"
+				| "stickiness"
+				| "new_actors"
+				| "returning_actors"
+				| "new_entries"
+				| "returning_entries"
+				| "cohort_size"
+				| "retained_actors"
+				| "retention"
+				| "churn"
+				| "sessions"
+				| "starters"
+				| "sessions_per_actor"
+				| "avg_session_ms"
+				| "median_session_ms"
+				| "connected_ms"
+				| "active_ms"
+				| "ccu"
+				| "pcu"
 			/** @description Property to aggregate instead of the event value. For sum, avg, min, max, latest, earliest, unique and percentiles. Not allowed with `inner`. */
 			property?: string
 			/** @description Properties, `actor_id` or `event_name`, to split the result by. */
@@ -6285,6 +6347,15 @@ export interface operations {
 		}
 		requestBody?: never
 		responses: {
+			/** @description The servers, in name order */
+			200: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"*/*": components["schemas"]["MinecraftServerResponse"][]
+				}
+			}
 			/** @description Unauthorized */
 			401: {
 				headers: {
@@ -6317,6 +6388,55 @@ export interface operations {
 		}
 		requestBody?: never
 		responses: {
+			/** @description The server */
+			200: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"*/*": components["schemas"]["MinecraftServerResponse"]
+				}
+			}
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	listUnlinked: {
+		parameters: {
+			query?: never
+			header?: never
+			path: {
+				projectId: string
+			}
+			cookie?: never
+		}
+		requestBody?: never
+		responses: {
+			/** @description The backend names the proxy reported that no server links to */
+			200: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"*/*": string[]
+				}
+			}
 			/** @description Unauthorized */
 			401: {
 				headers: {

@@ -112,13 +112,11 @@ export function panelQuery({
 		const fromMs = wholeSecondsMs(resolved.from.getTime())
 		const toMs = wholeSecondsMs(resolved.to.getTime())
 		const shift = previous ? toMs - fromMs : 0
-		// The generated request type lists event and metric aggregations only; actor measure names
-		// are plain strings the endpoint accepts, so the body is checked against the schema here.
 		const body = {
 			...query,
 			from: new Date(fromMs - shift).toISOString(),
 			to: new Date(toMs - shift).toISOString(),
-		} as components["schemas"]["QueryRequest"]
+		}
 		const data = requireData(
 			await api.POST("/api/v1/projects/{projectId}/query", {
 				params: { path: { projectId } },

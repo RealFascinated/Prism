@@ -194,6 +194,51 @@ class ActorAcquisitionSqlTests {
 		assertThat(groupRow(rows, "all", "").getLong("entrants")).isEqualTo(ActorAcquisitionSql.MAX_VALUE_GROUPS + 2L);
 	}
 
+	@Test
+	void mostFrequentValuesTakeTheCapAndTiesFollowTheValueOrder() {
+		for (int index = 0; index <= ActorAcquisitionSql.MAX_VALUE_GROUPS; index++) {
+			String actorId = String.format("v%02d", index);
+			seed(alpha, actorId, true, String.format("source-%02d", index), DAY + HOUR);
+			insertJoin(actorId, DAY + 2 * HOUR, "{}");
+		}
+		for (String actorId : List.of("p1", "p2")) {
+			seed(alpha, actorId, true, "zz-popular", DAY + HOUR);
+			insertJoin(actorId, DAY + 2 * HOUR, "{}");
+		}
+
+		List<GenericRecord> rows = cohortRows(plan(alpha, null));
+
+		assertThat(rows.stream().filter((row) -> row.getString("group_state").equals("value")).count())
+			.isEqualTo(ActorAcquisitionSql.MAX_VALUE_GROUPS);
+		assertThat(groupRow(rows, "value", "zz-popular").getLong("entrants"))
+			.as("the most frequent value keeps its slot however late it sorts").isEqualTo(2);
+		assertThat(groupRow(rows, "other", "").getLong("entrants"))
+			.as("ties at the cap keep the first values in order and fold the rest").isEqualTo(2);
+		assertThat(groupRow(rows, "value", "source-48").getLong("entrants")).isEqualTo(1);
+	}
+
+	@Test
+	void serverFilterWithoutVisitsHasNoEntrants() {
+		seed(alpha, "a", true, "bing", DAY + HOUR);
+		insertJoin("a", DAY + 2 * HOUR, "{\"world\":\"lobby\"}");
+
+		assertThat(entrantsByValue("creative")).isEmpty();
+	}
+
+	@Test
+	void entrantWithoutAFirstTouchIsCountedOutsideEveryValue() {
+		seed(alpha, "a", true, "bing", DAY + HOUR);
+		insertJoin("a", DAY + 2 * HOUR, "{}");
+		insertJoin("c", DAY + 2 * HOUR, "{}");
+
+		assertThat(entrantsByValue(null)).isEqualTo(Map.of("bing", 1L));
+		long unmeasured = cohortRows(plan(alpha, null)).stream()
+			.filter((row) -> !List.of("all", "value").contains(row.getString("group_state")))
+			.mapToLong((row) -> row.getLong("entrants"))
+			.sum();
+		assertThat(unmeasured).as("the actor with no first touch is a group of its own, never a value").isEqualTo(1);
+	}
+
 	/**
 	 * Runs the grouped cohort statement for 2026-06-01 at D7 and returns the entrants of each value group, with the
 	 * partition the request selects.

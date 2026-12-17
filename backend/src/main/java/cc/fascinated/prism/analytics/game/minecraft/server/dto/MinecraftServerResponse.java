@@ -16,6 +16,9 @@ import java.util.UUID;
  * @param firstSeen when the server first registered; never changes
  * @param lastSeen when the server last registered
  * @param archivedAt when the server was archived, or {@code null} while it is active
+ * @param revision the revision a change must quote
+ * @param proxyId the ID of the proxy this backend is linked to, or {@code null} when it is not linked
+ * @param proxyBackend the name the proxy uses for this backend, or {@code null} when it is not linked
  */
 public record MinecraftServerResponse(
 	UUID id,
@@ -26,7 +29,9 @@ public record MinecraftServerResponse(
 	@JsonProperty("first_seen") Instant firstSeen,
 	@JsonProperty("last_seen") Instant lastSeen,
 	@JsonProperty("archived_at") Instant archivedAt,
-	long revision) {
+	long revision,
+	@JsonProperty("proxy_id") UUID proxyId,
+	@JsonProperty("proxy_backend") String proxyBackend) {
 
 	/**
 	 * Maps a stored server to its response.
@@ -36,6 +41,7 @@ public record MinecraftServerResponse(
 	 */
 	public static MinecraftServerResponse of(MinecraftServerRow row) {
 		return new MinecraftServerResponse(row.getId().id(), row.getName(), row.getSoftware(), row.getPluginVersion(),
-			row.getGameVersion(), row.getFirstSeen(), row.getLastSeen(), row.getArchivedAt(), row.getRevision());
+			row.getGameVersion(), row.getFirstSeen(), row.getLastSeen(), row.getArchivedAt(), row.getRevision(),
+			row.getProxyId(), row.getProxyBackend());
 	}
 }

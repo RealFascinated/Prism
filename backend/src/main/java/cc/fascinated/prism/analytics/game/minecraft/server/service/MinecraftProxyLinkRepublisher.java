@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.game.minecraft.server.service;
 
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
+import cc.fascinated.prism.analytics.game.minecraft.MinecraftProjects;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
@@ -9,9 +10,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class MinecraftProxyLinkRepublisher {
-
-	/** The kind whose sessions read the proxy links. */
-	private static final String PLAYER_KIND = "player";
 
 	private final ActorKindService actorKindService;
 
@@ -26,6 +24,6 @@ public class MinecraftProxyLinkRepublisher {
 	 */
 	@EventListener
 	public void onProxyLinksChanged(ProxyLinksChanged event) {
-		actorKindService.republish(event.projectId(), PLAYER_KIND);
+		actorKindService.republish(event.projectId(), MinecraftProjects.PLAYER_KIND);
 	}
 }
