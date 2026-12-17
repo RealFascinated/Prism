@@ -1,0 +1,139 @@
+package cc.fascinated.prism.analytics.actor.service;
+
+import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
+import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+
+/**
+ * Runs the actor build for a batch of kinds. Each kind is published by {@link SessionPublisher} and then has its old
+ * versions cleaned up by {@link VersionCleanup}. A kind that fails is logged and skipped, so one broken kind never
+ * holds up the others in the same run.
+ */
+@Service
+public class ActorBuildService {
+
+	private static final Logger LOGGER = LoggerFactory.getLogger(ActorBuildService.class);
+
+	/** The most kinds one run publishes, which bounds how long a single run holds the scheduler. */
+	public static final int KINDS_PER_RUN = 8;
+
+	private final ActorKindRepository actorKindRepository;
+	private final SessionPublisher sessionPublisher;
+	private final VersionCleanup versionCleanup;
+	private final Clock clock;
+
+	/**
+	 * Creates the service.
+	 *
+	 * @param actorKindRepository lists the kinds due for a build and reads their published revision
+	 * @param sessionPublisher publishes one kind's session versions
+	 * @param versionCleanup removes the versions a publication left behind
+	 * @param clock the build time source
+	 */
+	public ActorBuildService(ActorKindRepository actorKindRepository, SessionPublisher sessionPublisher,
+		VersionCleanup versionCleanup, Clock clock) {
+		this.actorKindRepository = actorKindRepository;
+		this.sessionPublisher = sessionPublisher;
+		this.versionCleanup = versionCleanup;
+		this.clock = clock;
+	}
+
+	/**
+	 * Publishes the next batch of kinds. The build time is frozen once for the batch, so every kind in it is published
+	 * against the same watermark.
+	 *
+	 * @param kindLimit the most kinds this run publishes
+	 * @return the outcome of each kind attempted, in the order they were built
+	 */
+	public List<KindBuild> runBatch(int kindLimit) {
+		Instant publishAt = clock.instant();
+		List<ActorKindRow> candidates = actorKindRepository.findBuildCandidates(PageRequest.of(0, kindLimit));
+		List<KindBuild> builds = new ArrayList<>(candidates.size());
+		for (ActorKindRow candidate : candidates) {
+			builds.add(buildKind(candidate, publishAt));
+		}
+		return builds;
+	}
+
+	/**
+	 * Publishes one kind, then cleans its versions up. A failure is caught here and reported in the result.
+	 *
+	 * @param kind the kind to publish, as read at the start of the batch
+	 * @param publishAt the frozen build time of the batch
+	 * @return the outcome of the kind
+	 */
+	private KindBuild buildKind(ActorKindRow kind, Instant publishAt) {
+		UUID projectId = kind.getProjectId();
+		String kindName = kind.getKind();
+		Duration lag = kind.getReceiptUntil() == null ? null : Duration.between(kind.getReceiptUntil(), publishAt);
+		try {
+			SessionPublisher.PublicationResult result = sessionPublisher.publish(projectId, kindName, publishAt);
+			versionCleanup.cleanup(projectId, kindName, () -> publishedRevision(projectId, kindName), clock.instant());
+			KindBuild build = new KindBuild(projectId, kindName, result.outcome(), result.publishedRevision(),
+				result.actorsReplayed(), result.rowsWritten(), lag, false);
+			logBuild(build);
+			return build;
+		} catch (RuntimeException exception) {
+			LOGGER.warn("Actor kind {} of project {} failed to build; other kinds continue", kindName, projectId,
+				exception);
+			return new KindBuild(projectId, kindName, null, 0, 0, 0, lag, true);
+		}
+	}
+
+	/**
+	 * Reads the published revision of a kind. Cleanup calls it before every batch, so it must see the current value.
+	 *
+	 * @param projectId the project
+	 * @param kindName the kind
+	 * @return the published revision
+	 * @throws IllegalStateException when the kind no longer exists, so cleanup never acts on a guessed revision
+	 */
+	private long publishedRevision(UUID projectId, String kindName) {
+		return actorKindRepository.findOfProject(projectId, kindName)
+			.map(ActorKindRow::getPublishedRevision)
+			.orElseThrow(() -> new IllegalStateException("Actor kind " + kindName + " no longer exists"));
+	}
+
+	/**
+	 * Writes the build diagnostics. A publication is logged at INFO with its lag and quality counts; the stopped outcomes
+	 * are routine and logged at DEBUG.
+	 *
+	 * @param build the outcome to log
+	 */
+	private static void logBuild(KindBuild build) {
+		if (build.outcome() != SessionPublisher.PublicationResult.Outcome.PUBLISHED) {
+			LOGGER.debug("Actor kind {} of project {} did not publish: {}", build.kind(), build.projectId(),
+				build.outcome());
+			return;
+		}
+		LOGGER.info("Published actor kind {} of project {} at revision {}: {} actors replayed, {} rows written, lag {}",
+			build.kind(), build.projectId(), build.publishedRevision(), build.actorsReplayed(), build.rowsWritten(),
+			build.lag());
+	}
+
+	/**
+	 * The outcome of building one kind in a batch.
+	 *
+	 * @param projectId the project
+	 * @param kind the actor kind
+	 * @param outcome why the publication stopped or that it published; {@code null} when it failed
+	 * @param publishedRevision the published revision after the build
+	 * @param actorsReplayed how many dirty actors were replayed
+	 * @param rowsWritten how many session versions and tombstones were written
+	 * @param lag how far the kind's receipt watermark trailed the build time before the build, or {@code null} for a
+	 *            kind never built
+	 * @param failed whether the build threw and was skipped
+	 */
+	public record KindBuild(UUID projectId, String kind, SessionPublisher.PublicationResult.Outcome outcome,
+		long publishedRevision, int actorsReplayed, long rowsWritten, Duration lag, boolean failed) {
+	}
+}

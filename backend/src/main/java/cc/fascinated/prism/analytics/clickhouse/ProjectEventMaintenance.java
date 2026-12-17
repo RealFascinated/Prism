@@ -16,8 +16,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class ProjectEventMaintenance {
 
-	private static final List<String> TABLES = List.of("events", "events_hourly", "actor_day", "actor_sessions");
-
+	private static final List<String> TABLES = List.of("events", "events_hourly", "actor_day", "actor_sessions",
+		"actor_touch_bindings");
+	private static final List<String> RETENTION_TABLES = List.of("events", "events_hourly", "actor_day",
+		"actor_sessions");
 
 	private final Client client;
 	private final ClickHouseMutations mutations;
@@ -57,6 +59,26 @@ public class ProjectEventMaintenance {
 	}
 
 	/**
+	 * Deletes the events and rollup rows a retention change makes unretained, before the change is written. A row is
+	 * expired when it is older than the lower of its stored retention and the new one, so a retention increase never
+	 * brings back rows the old retention already dropped, and a decrease takes effect at once. Safe to repeat.
+	 *
+	 * @param projectId the project
+	 * @param retentionDays the new retention in days
+	 * @param nowMillis the time the retention is measured from, in epoch milliseconds
+	 */
+	public void removeExpired(UUID projectId, int retentionDays, long nowMillis) {
+		Map<String, Object> parameters = Map.of("projectId", projectId.toString(), "retentionDays", retentionDays,
+			"nowMillis", nowMillis);
+		mutations.run("ALTER TABLE events DELETE WHERE project_id = {projectId:UUID} "
+			+ "AND timestamp < fromUnixTimestamp64Milli({nowMillis:Int64}) - toIntervalDay(least(retention_days, "
+			+ "{retentionDays:UInt16}))", parameters);
+		mutations.run("ALTER TABLE events_hourly DELETE WHERE project_id = {projectId:UUID} "
+			+ "AND hour < fromUnixTimestamp64Milli({nowMillis:Int64}) - toIntervalDay(least(retention_days, "
+			+ "{retentionDays:UInt16}))", parameters);
+	}
+
+	/**
 	 * Rewrites the stored retention of a project's rows. Every table needs it: the rollup and {@code actor_day} merge
 	 * {@code retention_days} with {@code max()}, so a lowered value would otherwise stay masked by the old one. The
 	 * mutation recomputes the TTL of the rewritten parts, so no {@code MATERIALIZE TTL} is needed.
@@ -65,7 +87,7 @@ public class ProjectEventMaintenance {
 	 * @param retentionDays the new retention in days
 	 */
 	public void updateRetention(UUID projectId, int retentionDays) {
-		for (String table : TABLES) {
+		for (String table : RETENTION_TABLES) {
 			mutations.run("ALTER TABLE " + table
 				+ " UPDATE retention_days = {retentionDays:UInt16} WHERE project_id = {projectId:UUID}",
 				Map.of("projectId", projectId.toString(), "retentionDays", retentionDays));

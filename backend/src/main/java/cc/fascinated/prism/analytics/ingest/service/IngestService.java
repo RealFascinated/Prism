@@ -9,6 +9,7 @@ import cc.fascinated.prism.common.time.Rfc3339;
 import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
+import cc.fascinated.prism.analytics.actor.service.ActorMaintenance;
 import cc.fascinated.prism.analytics.ingest.clickhouse.EventWriter;
 import cc.fascinated.prism.analytics.ingest.clickhouse.MetricWriter;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
@@ -63,6 +64,7 @@ public class IngestService {
 	private final ApiKeyAuthenticator authenticator;
 	private final EventValidator eventValidator;
 	private final ActorKindService actorKindService;
+	private final ActorMaintenance actorMaintenance;
 	private final PackRegistry packRegistry;
 	private final EventWriter eventWriter;
 	private final MetricValidator metricValidator;
@@ -74,7 +76,7 @@ public class IngestService {
 	private final Clock clock;
 
 	public IngestService(JsonMapper jsonMapper, ApiKeyAuthenticator authenticator, EventValidator eventValidator,
-		ActorKindService actorKindService, PackRegistry packRegistry,
+		ActorKindService actorKindService, ActorMaintenance actorMaintenance, PackRegistry packRegistry,
 		EventWriter eventWriter, MetricValidator metricValidator, MetricSeriesResolver metricSeriesResolver,
 		MetricWriter metricWriter, IngestProperties properties,
 		UsageCounters usageCounters, IngestMetrics ingestMetrics, Clock clock) {
@@ -82,6 +84,7 @@ public class IngestService {
 		this.authenticator = authenticator;
 		this.eventValidator = eventValidator;
 		this.actorKindService = actorKindService;
+		this.actorMaintenance = actorMaintenance;
 		this.packRegistry = packRegistry;
 		this.eventWriter = eventWriter;
 		this.metricValidator = metricValidator;
@@ -150,6 +153,7 @@ public class IngestService {
 		if (body.failure() != null) {
 			throw body.failure();
 		}
+		actorMaintenance.requireOpen(principal.projectId());
 
 		JsonNode root;
 		try {
@@ -250,6 +254,7 @@ public class IngestService {
 	 */
 	public void ingestInternal(UUID projectId, int retentionDays, UUID batchToken, List<ValidatedEvent> events,
 		List<ValidatedMetric> metrics) {
+		actorMaintenance.requireOpen(projectId);
 		Instant receivedAt = clock.instant();
 		String token = deduplicationToken(projectId, batchToken);
 		if (!events.isEmpty()) {

@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -37,6 +38,17 @@ public interface ActorKindRepository extends JpaRepository<ActorKindRow, UUID> {
 		+ "FROM ActorKindRow k, ProjectRow p WHERE p.id = k.projectId AND p.deletionRequestedAt IS NULL "
 		+ "ORDER BY k.projectId, k.kind")
 	List<ActorBackfillTarget> findBackfillTargets();
+
+	/**
+	 * Lists the kinds a build run should publish next. Only kinds of projects not marked for deletion and not fenced are
+	 * listed. Kinds never built come first, then the least recently built, so every kind gets its turn.
+	 *
+	 * @param page the first page of candidates, sized to the most kinds one run publishes
+	 * @return the candidate kinds, in the order they should be built
+	 */
+	@Query("SELECT k FROM ActorKindRow k, ProjectRow p WHERE p.id = k.projectId AND p.deletionRequestedAt IS NULL "
+		+ "AND k.fenced = FALSE ORDER BY k.builtAt ASC NULLS FIRST, k.projectId, k.kind")
+	List<ActorKindRow> findBuildCandidates(Pageable page);
 
 	/**
 	 * Reads one kind of a project.
@@ -71,6 +83,38 @@ public interface ActorKindRepository extends JpaRepository<ActorKindRow, UUID> {
 	@Query(value = "INSERT INTO actor_kinds (project_id, kind, rules) VALUES (:projectId, :kind, CAST(:rules AS jsonb)) "
 		+ "ON CONFLICT (project_id, kind) DO NOTHING", nativeQuery = true)
 	int insertIfAbsent(@Param("projectId") UUID projectId, @Param("kind") String kind, @Param("rules") String rules);
+
+	/**
+	 * Tells whether any kind of a project is fenced, which stops ingest and publication for the project.
+	 *
+	 * @param projectId the project
+	 * @return {@code true} when a kind of the project is fenced
+	 */
+	boolean existsByProjectIdAndFencedTrue(UUID projectId);
+
+	/**
+	 * Fences every kind of a project and bumps each epoch, so a publication that read the old epoch is rejected. Kinds
+	 * already fenced are left alone, which makes a retried fence a no-op.
+	 *
+	 * @param projectId the project
+	 * @return the number of kinds fenced by this call
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("UPDATE ActorKindRow k SET k.fenced = TRUE, k.epoch = k.epoch + 1 "
+		+ "WHERE k.projectId = :projectId AND k.fenced = FALSE")
+	int fenceProject(@Param("projectId") UUID projectId);
+
+	/**
+	 * Lifts the fence of every kind of a project and bumps each epoch, so a publication that started under the fence is
+	 * rejected rather than resumed.
+	 *
+	 * @param projectId the project
+	 * @return the number of kinds unfenced by this call
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("UPDATE ActorKindRow k SET k.fenced = FALSE, k.epoch = k.epoch + 1 "
+		+ "WHERE k.projectId = :projectId AND k.fenced = TRUE")
+	int unfenceProject(@Param("projectId") UUID projectId);
 
 	/**
 	 * Stages a new rules revision for an existing kind. It applies only when the revision still equals the one the caller

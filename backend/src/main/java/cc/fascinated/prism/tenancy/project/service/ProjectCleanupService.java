@@ -1,8 +1,12 @@
 package cc.fascinated.prism.tenancy.project.service;
 
+import cc.fascinated.prism.analytics.actor.service.ActorMaintenance;
 import cc.fascinated.prism.analytics.clickhouse.ProjectEventMaintenance;
 import cc.fascinated.prism.tenancy.project.icon.ProjectIconService;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,12 +24,25 @@ public class ProjectCleanupService {
 	private final ProjectRepository projectRepository;
 	private final ProjectEventMaintenance eventMaintenance;
 	private final ProjectIconService iconService;
+	private final ActorMaintenance actorMaintenance;
+	private final Clock clock;
 
+	/**
+	 * Creates the service.
+	 *
+	 * @param projectRepository reads and removes the project
+	 * @param eventMaintenance deletes and rewrites the project's stored rows
+	 * @param iconService removes the project's icon object
+	 * @param actorMaintenance fences the project's actor data around a mutation and reconciles its derived rows
+	 * @param clock the time retention is measured from
+	 */
 	public ProjectCleanupService(ProjectRepository projectRepository, ProjectEventMaintenance eventMaintenance,
-		ProjectIconService iconService) {
+		ProjectIconService iconService, ActorMaintenance actorMaintenance, Clock clock) {
 		this.projectRepository = projectRepository;
 		this.eventMaintenance = eventMaintenance;
 		this.iconService = iconService;
+		this.actorMaintenance = actorMaintenance;
+		this.clock = clock;
 	}
 
 	/**
@@ -40,6 +57,7 @@ public class ProjectCleanupService {
 			LOGGER.warn("Skipping deletion of project {}: not marked for deletion or already removed", projectId);
 			return;
 		}
+		actorMaintenance.fence(projectId);
 		eventMaintenance.deleteEvents(projectId);
 		long remaining = eventMaintenance.countEvents(projectId);
 		if (remaining > 0) {
@@ -50,11 +68,24 @@ public class ProjectCleanupService {
 	}
 
 	/**
-	 * Applies the project's current retention to its stored events. Reading the value at run time means a burst of
-	 * changes converges on the latest one. A project that no longer exists is skipped.
+	 * Applies the project's current retention to its stored events and actor data. The project is fenced for the whole
+	 * change, so ingest and publication wait. Expired rows are removed first, so a retention increase never brings back
+	 * rows the old retention dropped. The session versions are then rebuilt by a staged revision, which the build
+	 * publishes and which replays only retained input. Reading the value at run time means a burst of changes converges
+	 * on the latest one. A project that no longer exists is skipped.
+	 *
+	 * @param projectId the project
 	 */
 	public void applyRetention(UUID projectId) {
-		projectRepository.findRetentionDays(projectId)
-			.ifPresent((retentionDays) -> eventMaintenance.updateRetention(projectId, retentionDays));
+		projectRepository.findRetentionDays(projectId).ifPresent((retentionDays) -> {
+			actorMaintenance.fence(projectId);
+			long nowMillis = clock.millis();
+			eventMaintenance.removeExpired(projectId, retentionDays, nowMillis);
+			eventMaintenance.updateRetention(projectId, retentionDays);
+			actorMaintenance.reconcileActorDay(projectId, retentionDays,
+				LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC));
+			actorMaintenance.stageRebuild(projectId);
+			actorMaintenance.unfence(projectId);
+		});
 	}
 }
