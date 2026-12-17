@@ -30,6 +30,19 @@ Monorepo: `backend/` (Spring Boot, Java 25, Gradle), `frontend/` (TanStack Start
 - Changes that affect what the MCP server exposes (tools, scopes, guide, limits, definition or query model) follow the `mcp-sync` skill.
 - The API is code-first (springdoc). After changing endpoints or DTOs, regenerate `backend/openapi.json` with the `exportOpenApi` Gradle task; the build fails if it is stale.
 
+## Testing rules
+
+A test exists only if you can name a concrete failure it catches that no other test catches. Before adding one, check the existing tests for the same behaviour; extend or replace instead of adding. Delete or trim a test in the same change that makes it redundant.
+
+- Test behaviour that can break for users or corrupt data: branching and edge cases, boundaries, permission and project/org scoping, query and replay correctness against the real database, migrations that move data, error contracts callers rely on, concurrency and locking, and a regression test for every confirmed bug (name it `regression...`).
+- One canonical test per shared behaviour (auth, CSRF, validation, pagination, error shape). Never repeat it per endpoint; add an endpoint test only for a rule specific to that endpoint.
+- Use the cheapest layer that catches the bug: a plain unit test for pure logic, the real database for SQL and persistence, an endpoint test for wiring. Do not cover the same path at two layers.
+- Fold near-identical cases (per field, role, status or enum value) into one parameterized test with the few cases that hit distinct branches.
+- Never write tests that: assert a mock or stub was called or returns what the test stubbed; restate the implementation (the same constant, SQL text, message wording, header, class name or JSON field order in the assertion); cover getters, setters, records, enums, DTOs, builders, mappers without logic, or annotation-driven validation; test framework or library behaviour (Spring, JPA, Jackson, zod, TanStack, `Intl`); are smoke tests with no meaningful assertion (`assertNotNull`, no exception, `size() > 0`); pin a refactor or a removed feature; or assert many unrelated things in one test.
+- Compare golden SQL text only when the text itself is the behaviour; otherwise run the query against the real database and assert the rows.
+- Tests must be fast: share containers and Spring contexts through the support classes, isolate with unique ids or truncation, never `Thread.sleep` or poll when a deterministic trigger or a small test property exists.
+- A step's "tests" list names scenarios to consider, not a quota: write only the ones that pass the rules above.
+
 ## Working rules
 
 - Verify against the real databases: run the dev compose stack and `./gradlew build` (Testcontainers) before calling work done.
