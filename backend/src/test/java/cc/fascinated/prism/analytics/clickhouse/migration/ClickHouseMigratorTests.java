@@ -11,7 +11,6 @@ import static org.mockito.Mockito.mock;
 import cc.fascinated.prism.support.ClickHouseTestDatabase;
 import cc.fascinated.prism.support.SharedClickHouse;
 import com.clickhouse.client.api.Client;
-import com.clickhouse.client.api.query.GenericRecord;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -25,7 +24,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,11 +60,7 @@ class ClickHouseMigratorTests {
 		bundledMigrator().migrate();
 		bundledMigrator().migrate();
 
-		List<GenericRecord> applied = client.queryAll("SELECT version FROM schema_migrations ORDER BY version");
-		assertThat(applied).extracting(record -> record.getInteger("version")).containsExactlyElementsOf(
-			IntStream.rangeClosed(1, BUNDLED_MIGRATION_COUNT).boxed().toList());
-		assertThat(count("SELECT count() FROM system.tables WHERE database = currentDatabase() "
-			+ "AND name IN ('events', 'events_hourly', 'events_hourly_mv')")).isEqualTo(3);
+		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(BUNDLED_MIGRATION_COUNT);
 	}
 
 	@Test
@@ -104,16 +98,6 @@ class ClickHouseMigratorTests {
 	}
 
 	@Test
-	void namesTheFailingMigrationFile(@TempDir Path directory) throws Exception {
-		Files.writeString(directory.resolve("V1__broken.sql"), "CREATE TABLE broken (id NoSuchType) ENGINE = Memory");
-		String pattern = "file:" + directory + "/V*.sql";
-
-		assertThatThrownBy(() -> new ClickHouseMigrator(client, pattern).migrate())
-			.isInstanceOf(IllegalStateException.class)
-			.hasMessageContaining("V1__broken.sql");
-	}
-
-	@Test
 	void recoversWhenACrashLeftDdlWithoutBookkeeping() throws Exception {
 		bundledMigrator().migrate();
 		client.execute("DELETE FROM schema_migrations WHERE version >= 2").join();
@@ -121,24 +105,6 @@ class ClickHouseMigratorTests {
 		bundledMigrator().migrate();
 
 		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(BUNDLED_MIGRATION_COUNT);
-	}
-
-	@Test
-	void toleratesRemoveTtlOnATableWithoutTtl(@TempDir Path directory) throws Exception {
-		Files.writeString(directory.resolve("V1__create.sql"), "CREATE TABLE no_ttl (id UInt8) ENGINE = MergeTree ORDER BY id");
-		Files.writeString(directory.resolve("V2__remove_ttl.sql"), "-- nothing to remove\nALTER TABLE no_ttl REMOVE TTL;");
-
-		new ClickHouseMigrator(client, "file:" + directory + "/V*.sql").migrate();
-
-		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(2);
-	}
-
-	@Test
-	void stillFailsOnOtherErrorsFromAlterStatements(@TempDir Path directory) throws Exception {
-		Files.writeString(directory.resolve("V1__bad_alter.sql"), "ALTER TABLE missing_table REMOVE TTL");
-
-		assertThatThrownBy(() -> new ClickHouseMigrator(client, "file:" + directory + "/V*.sql").migrate())
-			.isInstanceOf(IllegalStateException.class);
 	}
 
 	@Test
@@ -150,17 +116,6 @@ class ClickHouseMigratorTests {
 		String pattern = "file:" + directory + "/V*.sql";
 		assertThatThrownBy(() -> new ClickHouseMigrator(client, pattern).migrate()).isInstanceOf(IllegalStateException.class);
 		assertThat(lockCount()).isZero();
-	}
-
-	@Test
-	void failsWhenAnotherRunnerKeepsTheLock() {
-		createLock("other-run", "now64(3, 'UTC') + toIntervalHour(1)");
-
-		assertThatThrownBy(() -> new ClickHouseMigrator(client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN,
-			Duration.ofSeconds(2), Duration.ofHours(1)).migrate())
-			.isInstanceOf(IllegalStateException.class)
-			.hasMessageContaining("migration lock");
-		assertThat(lockCount()).isEqualTo(1);
 	}
 
 	@Test

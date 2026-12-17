@@ -13,6 +13,8 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletRequest;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -47,15 +49,10 @@ class JsonBodyLimitFilterTests {
 			.isEqualTo("{\"a\":1}");
 	}
 
-	@Test
-	void rejectsADeclaredLengthOverTheLimit() throws Exception {
-		filter.doFilter(json("/api/v1/x", "x".repeat(17), true), new MockHttpServletResponse(), chain);
-		assertRejected();
-	}
-
-	@Test
-	void rejectsAStreamedBodyOverTheLimit() throws Exception {
-		filter.doFilter(json("/api/v1/x", "x".repeat(17), false), new MockHttpServletResponse(), chain);
+	@ParameterizedTest(name = "declared length: {0}")
+	@ValueSource(booleans = {true, false})
+	void rejectsABodyOverTheLimitWhetherOrNotItsLengthIsDeclared(boolean declareLength) throws Exception {
+		filter.doFilter(json("/api/v1/x", "x".repeat(17), declareLength), new MockHttpServletResponse(), chain);
 		assertRejected();
 	}
 

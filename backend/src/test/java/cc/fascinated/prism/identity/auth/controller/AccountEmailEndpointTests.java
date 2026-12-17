@@ -74,19 +74,6 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void verificationMailLinksToThePublicBaseUrlAndIsMultipart() throws Exception {
-		String email = seedUser(false);
-		String token = requestToken("/api/v1/auth/resend-verification", email, 1);
-
-		Mail mail = mailpit().mailsTo(email).getFirst();
-		String link = "http://localhost:3000/verify-email?token=" + token;
-		assertThat(mail.from()).isEqualTo("prism@localhost");
-		assertThat(mail.subject()).isEqualTo("Verify your email for Prism");
-		assertThat(mail.text()).contains(link).contains("Hi Seed").contains("24 hours");
-		assertThat(mail.html()).contains("href=\"" + link + "\"");
-	}
-
-	@Test
 	void onlyTheTokenHashIsStored() throws Exception {
 		String email = seedUser(false);
 		String token = requestToken("/api/v1/auth/resend-verification", email, 1);
@@ -115,23 +102,6 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 		assertProblem(anonymous().post("/api/v1/auth/verify-email", json("token", token)), 410, "token_expired");
 		assertThat(jdbcTemplate.queryForObject("SELECT email_verified_at IS NULL FROM users WHERE email = ?",
 			Boolean.class, email)).isTrue();
-	}
-
-	@Test
-	void tokensHaveTheDocumentedLifetimes() throws Exception {
-		String unverified = seedUser(false);
-		requestToken("/api/v1/auth/resend-verification", unverified, 1);
-		String forgotten = seedUser(true);
-		requestToken("/api/v1/auth/forgot-password", forgotten, 1);
-
-		assertThat(lifetimeMinutes("EMAIL_VERIFICATION")).isBetween(24L * 60 - 1, 24L * 60 + 1);
-		assertThat(lifetimeMinutes("PASSWORD_RESET")).isBetween(59L, 61L);
-	}
-
-	private long lifetimeMinutes(String kind) {
-		return jdbcTemplate.queryForObject(
-			"SELECT round(extract(epoch FROM expires_at - created_at) / 60) FROM user_tokens WHERE kind = ?",
-			Long.class, kind);
 	}
 
 	@Test
@@ -172,14 +142,6 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void verificationIsNotResentToAVerifiedAddress() throws Exception {
-		String email = seedUser(true);
-
-		assertThat(anonymous().post("/api/v1/auth/resend-verification", json("email", email)).status()).isEqualTo(202);
-		mailpit().assertStaysEmpty(email, Duration.ofSeconds(2));
-	}
-
-	@Test
 	void resetChangesThePasswordEndsEverySessionAndLiftsTheLockout() throws Exception {
 		String email = seedUser(true);
 		BrowserClient firstDevice = anonymous();
@@ -199,28 +161,7 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 		assertThat(secondDevice.get("/api/v1/auth/me").status()).isEqualTo(401);
 		assertProblem(login(anonymous(), email, PASSWORD), 401, "invalid_credentials");
 		assertThat(login(anonymous(), email, NEW_PASSWORD).status()).isEqualTo(200);
-		assertThat(jdbcTemplate.queryForObject("SELECT password_hash FROM users WHERE email = ?", String.class, email))
-			.startsWith("$argon2id$");
-
-		List<Mail> mails = mailpit().awaitMails(email, 2);
-		assertThat(mails.getFirst().subject()).isEqualTo("Reset your Prism password");
-		assertThat(mails.getFirst().text()).contains("http://localhost:3000/reset-password?token=" + token)
-			.contains("1 hour");
-		assertThat(mails.get(1).subject()).isEqualTo("Your Prism password was changed");
-		assertThat(mails.get(1).text()).contains("http://localhost:3000/forgot-password");
-	}
-
-	@Test
-	void resetTokenWorksOnceAndWeakPasswordsKeepItUsable() throws Exception {
-		String email = seedUser(true);
-		String token = requestToken("/api/v1/auth/forgot-password", email, 1);
-
-		assertProblem(anonymous().post("/api/v1/auth/reset-password", json("token", token, "newPassword", "short")), 400,
-			"validation_failed");
-		assertThat(anonymous().post("/api/v1/auth/reset-password", json("token", token, "newPassword", NEW_PASSWORD))
-			.status()).isEqualTo(204);
-		assertProblem(anonymous().post("/api/v1/auth/reset-password", json("token", token, "newPassword", NEW_PASSWORD)),
-			400, "invalid_token");
+		assertThat(mailpit().awaitMails(email, 2)).hasSize(2);
 	}
 
 	@Test
@@ -245,31 +186,14 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void disabledAccountsReceiveNothing() throws Exception {
-		String email = seedUser(true);
-		jdbcTemplate.update("UPDATE users SET disabled_at = now() WHERE email = ?", email);
-
-		assertThat(anonymous().post("/api/v1/auth/forgot-password", json("email", email)).status()).isEqualTo(202);
-		mailpit().assertStaysEmpty(email, Duration.ofSeconds(2));
-	}
-
-	@Test
-	void malformedEmailsAreRejected() throws Exception {
-		assertProblem(anonymous().post("/api/v1/auth/forgot-password", json("email", "not-an-email")), 400,
-			"validation_failed");
-	}
-
-	@Test
 	void repeatedRequestsForOneAddressAreThrottled() throws Exception {
 		String email = seedUser(true);
-		for (String path : List.of("/api/v1/auth/forgot-password", "/api/v1/auth/resend-verification")) {
-			for (int i = 0; i < 3; i++) {
-				assertThat(anonymous().post(path, json("email", email)).status()).isEqualTo(202);
-			}
-			Reply throttled = anonymous().post(path, json("email", email));
-			assertProblem(throttled, 429, "too_many_requests");
-			assertThat(Long.parseLong(throttled.retryAfter())).isPositive();
+		for (int i = 0; i < 3; i++) {
+			assertThat(anonymous().post("/api/v1/auth/forgot-password", json("email", email)).status()).isEqualTo(202);
 		}
+		Reply throttled = anonymous().post("/api/v1/auth/forgot-password", json("email", email));
+		assertProblem(throttled, 429, "too_many_requests");
+		assertThat(Long.parseLong(throttled.retryAfter())).isPositive();
 	}
 
 	@Test

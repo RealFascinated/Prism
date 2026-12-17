@@ -10,7 +10,11 @@ import io.modelcontextprotocol.spec.McpError;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.ai.mcp.annotation.McpPrompt;
 import org.springframework.ai.mcp.annotation.McpResource;
 import org.springframework.ai.mcp.annotation.McpTool;
@@ -77,64 +81,45 @@ class McpToolScopeTests {
 		return factory;
 	}
 
-	@Test
-	void startupFailsForAToolWithoutARequiredScope() {
-		assertThatThrownBy(() -> new McpToolVisibility(beans(new UnscopedTool())))
-			.isInstanceOf(IllegalStateException.class).hasMessageContaining("unscoped_tool")
-			.hasMessageContaining("@RequiresScope");
+	static Stream<Arguments> unscopedBeans() {
+		return Stream.of(Arguments.of(new UnscopedTool()), Arguments.of(new UnscopedResource()));
 	}
 
-	@Test
-	void readTokenDoesNotSeeWriteTools() {
-		McpToolVisibility visibility = new McpToolVisibility(beans(new ScopedTools()));
-
-		McpTransportContext read = contextWith(AccessTokenScope.DASHBOARDS_READ);
-		assertThat(visibility.isVisible(read, "read_tool")).isTrue();
-		assertThat(visibility.isVisible(read, "write_tool")).isFalse();
-	}
-
-	@Test
-	void writeTokenSeesReadAndWriteTools() {
-		McpToolVisibility visibility = new McpToolVisibility(beans(new ScopedTools()));
-
-		McpTransportContext write = contextWith(AccessTokenScope.DASHBOARDS_WRITE);
-		assertThat(visibility.isVisible(write, "read_tool")).isTrue();
-		assertThat(visibility.isVisible(write, "write_tool")).isTrue();
-	}
-
-	@Test
-	void callersWithoutAPrincipalSeeNothing() {
-		McpToolVisibility visibility = new McpToolVisibility(beans(new ScopedTools()));
-
-		assertThat(visibility.isVisible(McpTransportContext.EMPTY, "read_tool")).isFalse();
-	}
-
-	@Test
-	void callingAToolWithoutItsScopeIsRefused() {
-		ScopedTools proxied = (ScopedTools) new McpScopeEnforcement()
-			.postProcessAfterInitialization(new ScopedTools(), "scopedTools");
-		McpTransportContext read = contextWith(AccessTokenScope.DASHBOARDS_READ);
-
-		assertThat(proxied.read(read)).isEqualTo("read");
-		assertThatThrownBy(() -> proxied.write(read)).isInstanceOfSatisfying(McpToolError.class,
-			(exception) -> assertThat(exception.getMessage()).contains("\"code\":\"insufficient_scope\""));
-	}
-
-	@Test
-	void startupFailsForAResourceWithoutARequiredScope() {
-		assertThatThrownBy(() -> new McpToolVisibility(beans(new UnscopedResource())))
+	@ParameterizedTest
+	@MethodSource("unscopedBeans")
+	void startupFailsForAToolOrResourceWithoutARequiredScope(Object unscopedBean) {
+		assertThatThrownBy(() -> new McpToolVisibility(beans(unscopedBean)))
 			.isInstanceOf(IllegalStateException.class).hasMessageContaining("@RequiresScope");
 	}
 
 	@Test
-	void resourcesAndPromptsAreRefusedWithoutTheirScope() {
-		ScopedResources proxied = (ScopedResources) new McpScopeEnforcement()
-			.postProcessAfterInitialization(new ScopedResources(), "scopedResources");
+	void toolVisibilityFollowsTheTokensScopes() {
+		McpToolVisibility visibility = new McpToolVisibility(beans(new ScopedTools()));
+		McpTransportContext read = contextWith(AccessTokenScope.DASHBOARDS_READ);
+		McpTransportContext write = contextWith(AccessTokenScope.DASHBOARDS_WRITE);
+
+		assertThat(visibility.isVisible(read, "read_tool")).isTrue();
+		assertThat(visibility.isVisible(read, "write_tool")).isFalse();
+		assertThat(visibility.isVisible(write, "read_tool")).isTrue();
+		assertThat(visibility.isVisible(write, "write_tool")).isTrue();
+		assertThat(visibility.isVisible(McpTransportContext.EMPTY, "read_tool")).isFalse();
+	}
+
+	@Test
+	void callsWithoutTheRequiredScopeAreRefused() {
 		McpTransportContext read = contextWith(AccessTokenScope.DASHBOARDS_READ);
 
-		assertThat(proxied.doc(read)).isEqualTo("doc");
-		assertThatThrownBy(() -> proxied.prompt(read)).isInstanceOf(McpError.class);
-		assertThatThrownBy(() -> proxied.doc(contextWith())).isInstanceOf(McpError.class);
-		assertThatThrownBy(() -> proxied.doc(McpTransportContext.EMPTY)).isInstanceOf(McpError.class);
+		ScopedTools tools = (ScopedTools) new McpScopeEnforcement()
+			.postProcessAfterInitialization(new ScopedTools(), "scopedTools");
+		assertThat(tools.read(read)).isEqualTo("read");
+		assertThatThrownBy(() -> tools.write(read)).isInstanceOfSatisfying(McpToolError.class,
+			(exception) -> assertThat(exception.getMessage()).contains("\"code\":\"insufficient_scope\""));
+
+		ScopedResources resources = (ScopedResources) new McpScopeEnforcement()
+			.postProcessAfterInitialization(new ScopedResources(), "scopedResources");
+		assertThat(resources.doc(read)).isEqualTo("doc");
+		assertThatThrownBy(() -> resources.prompt(read)).isInstanceOf(McpError.class);
+		assertThatThrownBy(() -> resources.doc(contextWith())).isInstanceOf(McpError.class);
+		assertThatThrownBy(() -> resources.doc(McpTransportContext.EMPTY)).isInstanceOf(McpError.class);
 	}
 }

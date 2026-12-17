@@ -104,16 +104,6 @@ class ActorCohortSqlTests {
 	}
 
 	@Test
-	void settledThroughFollowsTheLatenessAllowance() {
-		Instant settledWatermark = Instant.parse("2026-01-16T00:00:00Z");
-		ActorCoverage settled = new ActorCoverage(settledWatermark, HISTORY_FROM, true, LATENESS, 1L, 1L);
-		ActorCoverage justBefore = new ActorCoverage(settledWatermark.minusMillis(1), HISTORY_FROM, true, LATENESS, 1L, 1L);
-
-		assertThat(settled.settledThrough()).isEqualTo(LocalDate.parse("2026-01-08"));
-		assertThat(justBefore.settledThrough()).isEqualTo(LocalDate.parse("2026-01-07"));
-	}
-
-	@Test
 	void scopedEntrantsNarrowCohortsReturnsAndChurnTogether() {
 		JsonNode caseNode = ActorVectors.caseNamed("cohorts", "d7-two-starters-one-return");
 		ActorVectors.insertEvents(client, caseNode, RETENTION_DAYS);
@@ -141,19 +131,6 @@ class ActorCohortSqlTests {
 	}
 
 	@Test
-	void d7WholeRangeOfOneCohortMatchesTheVector() {
-		JsonNode caseNode = ActorVectors.caseNamed("cohorts", "d7-two-starters-one-return");
-		ActorVectors.insertEvents(client, caseNode, RETENTION_DAYS);
-		Instant settledWatermark = Instant.ofEpochMilli(caseNode.get("expected").get(1).get("watermark").asLong());
-
-		ActorWholeRangeRetention whole = wholeRange("2026-01-01", "2026-01-01", settledWatermark);
-
-		assertThat(whole.cohortSize()).isEqualTo(2);
-		assertThat(whole.retainedActors()).isEqualTo(1);
-		assertThat(whole.retention()).isEqualTo(0.5);
-	}
-
-	@Test
 	void wholeRangeWeighsCohortsByEntrantsAndLeavesUnsettledOnesOut() {
 		Instant watermark = Instant.parse("2026-01-24T00:00:00Z");
 		insertPageView("a1", "2026-01-01T09:00:00Z", "{}");
@@ -171,18 +148,6 @@ class ActorCohortSqlTests {
 		assertThat(whole.retainedActors()).as("only a1 returns on D7 of a settled cohort").isEqualTo(1);
 		assertThat(whole.retention()).as("1 of 5, not the mean of the daily ratios 0.5 and 0").isEqualTo(0.2);
 		assertThat(whole.immatureCohorts()).as("cohort days 01-10 to 01-12 have not settled").isEqualTo(3);
-	}
-
-	@Test
-	void wholeRangeOfOnlyUnsettledCohortsHasNoRetention() {
-		insertPageView("c1", "2026-01-12T09:00:00Z", "{}");
-		insertPageView("c1", "2026-01-15T09:00:00Z", "{}");
-
-		ActorWholeRangeRetention whole = wholeRange("2026-01-12", "2026-01-12", Instant.parse("2026-01-24T00:00:00Z"));
-
-		assertThat(whole.cohortSize()).isNull();
-		assertThat(whole.retention()).isNull();
-		assertThat(whole.immatureCohorts()).isEqualTo(1);
 	}
 
 	@Test

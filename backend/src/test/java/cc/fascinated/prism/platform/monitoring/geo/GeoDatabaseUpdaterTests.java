@@ -9,7 +9,6 @@ import cc.fascinated.prism.support.SyntheticCountryDatabase;
 import cc.fascinated.prism.support.SyntheticCountryDatabase.Network;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
@@ -28,6 +27,8 @@ import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class GeoDatabaseUpdaterTests {
 
@@ -62,6 +63,16 @@ class GeoDatabaseUpdaterTests {
 		}
 	}
 
+	/**
+	 * Ways a download can be bad; each must leave the installed database untouched and record the error.
+	 */
+	private enum BadDownload {
+		CHECKSUM_MISMATCH,
+		TRUNCATED_ARCHIVE,
+		ANOTHER_EDITION,
+		DATABASE_TOO_OLD
+	}
+
 	private byte[] archiveWithDatabase(String databaseType, long buildEpochSeconds) throws Exception {
 		Path databaseFile = directory.resolve("synthetic.mmdb");
 		SyntheticCountryDatabase.write(databaseFile, databaseType, buildEpochSeconds,
@@ -93,6 +104,28 @@ class GeoDatabaseUpdaterTests {
 		return new CountryDatabase(new GeoProperties(true, directory, "1", "key"), NOW);
 	}
 
+	private FakeArchiveSource badSource(BadDownload kind) throws Exception {
+		Instant recent = Instant.parse("2026-12-10T00:00:00Z");
+		return switch (kind) {
+			case CHECKSUM_MISMATCH -> new FakeArchiveSource(
+				archiveWithDatabase(CountryDatabase.EDITION, recent.getEpochSecond()), "0".repeat(64));
+			case TRUNCATED_ARCHIVE -> {
+				byte[] archive = archiveWithDatabase(CountryDatabase.EDITION, recent.getEpochSecond());
+				byte[] truncated = Arrays.copyOf(archive, archive.length / 2);
+				yield new FakeArchiveSource(truncated, sha256(truncated));
+			}
+			case ANOTHER_EDITION -> {
+				byte[] archive = archiveWithDatabase("GeoIP2-City", recent.getEpochSecond());
+				yield new FakeArchiveSource(archive, sha256(archive));
+			}
+			case DATABASE_TOO_OLD -> {
+				byte[] archive = archiveWithDatabase(CountryDatabase.EDITION,
+					Instant.parse("2026-06-01T00:00:00Z").getEpochSecond());
+				yield new FakeArchiveSource(archive, sha256(archive));
+			}
+		};
+	}
+
 	@Test
 	void downloadsVerifiesAndInstallsTheDatabase() throws Exception {
 		byte[] archive = archiveWithDatabase(CountryDatabase.EDITION, Instant.parse("2026-12-10T00:00:00Z").getEpochSecond());
@@ -120,56 +153,12 @@ class GeoDatabaseUpdaterTests {
 		assertThat(source.downloads.get()).isEqualTo(1);
 	}
 
-	@Test
-	void neverDownloadsWithoutALicenseKey() throws Exception {
-		byte[] archive = archiveWithDatabase(CountryDatabase.EDITION, Instant.parse("2026-12-10T00:00:00Z").getEpochSecond());
-		FakeArchiveSource source = new FakeArchiveSource(archive, sha256(archive));
-
-		updater(source, database(), false).refresh();
-
-		assertThat(source.downloads.get()).isZero();
-	}
-
-	@Test
-	void rejectsAChecksumMismatch() throws Exception {
-		byte[] archive = archiveWithDatabase(CountryDatabase.EDITION, Instant.parse("2026-12-10T00:00:00Z").getEpochSecond());
+	@ParameterizedTest
+	@EnumSource(BadDownload.class)
+	void aBadDownloadNeverReplacesTheDatabaseAndRecordsTheError(BadDownload kind) throws Exception {
 		CountryDatabase database = database();
 
-		updater(new FakeArchiveSource(archive, "0".repeat(64)), database, true).refresh();
-
-		assertThat(database.file()).doesNotExist();
-		assertThat(database.lastError()).isPresent();
-	}
-
-	@Test
-	void rejectsATruncatedArchive() throws Exception {
-		byte[] archive = archiveWithDatabase(CountryDatabase.EDITION, Instant.parse("2026-12-10T00:00:00Z").getEpochSecond());
-		byte[] truncated = Arrays.copyOf(archive, archive.length / 2);
-		CountryDatabase database = database();
-
-		updater(new FakeArchiveSource(truncated, sha256(truncated)), database, true).refresh();
-
-		assertThat(database.file()).doesNotExist();
-		assertThat(database.lastError()).isPresent();
-	}
-
-	@Test
-	void rejectsAnotherEdition() throws Exception {
-		byte[] archive = archiveWithDatabase("GeoIP2-City", Instant.parse("2026-12-10T00:00:00Z").getEpochSecond());
-		CountryDatabase database = database();
-
-		updater(new FakeArchiveSource(archive, sha256(archive)), database, true).refresh();
-
-		assertThat(database.file()).doesNotExist();
-		assertThat(database.lastError()).isPresent();
-	}
-
-	@Test
-	void rejectsADatabaseOlderThanTheMaximumAge() throws Exception {
-		byte[] archive = archiveWithDatabase(CountryDatabase.EDITION, Instant.parse("2026-06-01T00:00:00Z").getEpochSecond());
-		CountryDatabase database = database();
-
-		updater(new FakeArchiveSource(archive, sha256(archive)), database, true).refresh();
+		updater(badSource(kind), database, true).refresh();
 
 		assertThat(database.file()).doesNotExist();
 		assertThat(database.lastError()).isPresent();

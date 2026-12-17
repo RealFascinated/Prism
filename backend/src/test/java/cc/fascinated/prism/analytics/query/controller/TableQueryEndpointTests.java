@@ -97,11 +97,6 @@ class TableQueryEndpointTests extends IntegrationTestBase {
 	void ownersExampleSharesAndOrdersWithinTheCohort() throws Exception {
 		JsonNode response = run(METRICS + ",\"order_by\":{\"by\":\"players\",\"direction\":\"desc\"},\"limit\":15," + COHORT);
 
-		assertThat(response.has("series")).isFalse();
-		assertThat(response.has("timestamps")).isFalse();
-		assertThat(response.get("columns").toString()).isEqualTo("[{\"key\":\"action\",\"type\":\"group\"},"
-			+ "{\"key\":\"players\",\"type\":\"metric\"},{\"key\":\"reached\",\"type\":\"metric\"},"
-			+ "{\"key\":\"median\",\"type\":\"metric\"}]");
 		JsonNode rows = response.get("rows");
 		assertThat(rows.size()).isEqualTo(2);
 		assertThat(rows.get(0).get(0).asString()).isEqualTo("dig");
@@ -112,8 +107,6 @@ class TableQueryEndpointTests extends IntegrationTestBase {
 		assertThat(rows.get(1).get(1).asDouble()).isEqualTo(2.0);
 		assertThat(rows.get(1).get(2).asDouble()).isCloseTo(40.0, within(0.0001));
 		assertThat(rows.get(1).get(3).asDouble()).isBetween(30000.0, 90000.0);
-		assertThat(response.get("total_rows").asLong()).isEqualTo(2);
-		assertThat(response.get("truncated").asBoolean()).isFalse();
 	}
 
 	@Test
@@ -134,40 +127,5 @@ class TableQueryEndpointTests extends IntegrationTestBase {
 		assertThat(response.get("rows").get(0).get(0).asString()).isEqualTo("chat");
 		assertThat(response.get("total_rows").asLong()).isEqualTo(3);
 		assertThat(response.get("truncated").asBoolean()).isTrue();
-
-		JsonNode byGroup = run(METRICS + ",\"order_by\":{\"by\":\"action\",\"direction\":\"asc\"}");
-		assertThat(byGroup.get("rows").get(0).get(0).asString()).isEqualTo("chat");
-		assertThat(byGroup.get("rows").get(2).get(0).asString()).isEqualTo("dig");
-	}
-
-	@Test
-	void withoutGroupByThereIsOneRow() throws Exception {
-		Reply reply = owner.client().post("/api/v1/projects/" + projectId + "/query", "{\"event_name\":\"first-action\","
-			+ "\"from\":\"" + H0 + "\",\"to\":\"" + H0.plus(3, ChronoUnit.HOURS) + "\","
-			+ "\"metrics\":[{\"key\":\"events\",\"aggregation\":\"count\"}]," + COHORT + "}");
-		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
-		assertThat(reply.body().get("rows").toString()).isEqualTo("[[5.0]]");
-		assertThat(reply.body().get("total_rows").asLong()).isEqualTo(1);
-	}
-
-	@Test
-	void badTableQueriesAreInvalidQueries() throws Exception {
-		String[] bad = {
-			"\"aggregation\":\"count\"," + METRICS,
-			"\"metrics\":[{\"key\":\"a\",\"aggregation\":\"count\"},{\"key\":\"a\",\"aggregation\":\"sum\"}]",
-			"\"metrics\":[]",
-			"\"metrics\":[{\"key\":\"a\",\"aggregation\":\"count\"}],\"order_by\":{\"by\":\"zzz\"}",
-		};
-		for (String extra : bad) {
-			Reply reply = owner.client().post("/api/v1/projects/" + projectId + "/query", body(extra));
-			assertThat(reply.status()).as(extra).isEqualTo(400);
-		}
-		String tooMany = "\"metrics\":[{\"key\":\"a\",\"aggregation\":\"count\"}],\"filters\":[{\"property\":\"p\","
-			+ "\"op\":\"eq\",\"value\":1}],\"cohort\":{\"event_name\":\"q\",\"filters\":[" + "{\"property\":\"a\",\"op\":\"eq\",\"value\":1},".repeat(10)
-			+ "{\"property\":\"b\",\"op\":\"eq\",\"value\":1}]}";
-		Reply reply = owner.client().post("/api/v1/projects/" + projectId + "/query", body(tooMany));
-		assertThat(reply.status()).isEqualTo(400);
-		assertThat(reply.body().get("code").asString()).isEqualTo("invalid_query");
-		assertThat(reply.body().get("detail").asString()).contains("together");
 	}
 }

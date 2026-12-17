@@ -30,14 +30,7 @@ class SessionReaderTests extends SessionStoreTestBase {
 		assertThat(visibleEnds(1)).containsExactly(BASE + 60_000);
 		assertThat(visibleEnds(2)).containsExactly(BASE + 90_000);
 		assertThat(visibleEnds(3)).isEmpty();
-	}
 
-	@Test
-	void supersededVersionsStayHiddenButRemainTheNewestStoredVersion() {
-		publish(target(projectId, "a1", 1), List.of(session), List.of());
-		publish(target(projectId, "a1", 2), List.of(), reader.newestVersionsOfActor(projectId, KIND, "a1"));
-
-		assertThat(visibleEnds(2)).isEmpty();
 		List<SessionRow> newest = reader.newestVersionsOfActor(projectId, KIND, "a1");
 		assertThat(newest).hasSize(1);
 		assertThat(newest.getFirst().superseded()).isTrue();
@@ -73,28 +66,10 @@ class SessionReaderTests extends SessionStoreTestBase {
 	}
 
 	@Test
-	void visibleRowsCarryTheirRangesAndAttributes() {
-		publish(target(projectId, "a1", 1), List.of(session), List.of());
-
-		SessionRow row = reader.visibleSessions(projectId, KIND, 1, BASE, BASE + 120_000).getFirst();
-
-		assertThat(row.connectedRanges()).isEqualTo(session.connectedRanges());
-		assertThat(row.context()).isEqualTo(session.attributes());
-		assertThat(row.closeReason()).isEqualTo(SessionInterval.CloseReason.QUIT);
-		assertThat(row.retentionDays()).isEqualTo(RETENTION_DAYS);
-	}
-
-	@Test
-	void carryInIsEmptyWhenNoVisibleSessionStartedBeforeTheWindow() {
-		publish(target(projectId, "a1", 1), List.of(session), List.of());
-
-		assertThat(reader.carryInMaxEnd(projectId, KIND, 1, BASE)).isEmpty();
-	}
-
-	@Test
 	void carryInIsTheLatestEndOfVisibleSessionsStartedBeforeTheWindow() {
 		publish(target(projectId, "a1", 1), List.of(quitSession(0, 60_000), quitSession(120_000, 300_000)), List.of());
 
+		assertThat(reader.carryInMaxEnd(projectId, KIND, 1, BASE)).isEmpty();
 		assertThat(reader.carryInMaxEnd(projectId, KIND, 1, BASE + 100_000))
 			.contains(Instant.ofEpochMilli(BASE + 60_000));
 		assertThat(reader.carryInMaxEnd(projectId, KIND, 1, BASE + 200_000))

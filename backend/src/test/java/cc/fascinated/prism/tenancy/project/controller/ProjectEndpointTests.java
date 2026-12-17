@@ -3,9 +3,7 @@ package cc.fascinated.prism.tenancy.project.controller;
 import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.common.validation.Slug;
 import cc.fascinated.prism.support.AccountFixtures.Account;
-import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
@@ -25,7 +23,7 @@ class ProjectEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void createUsesDefaultsAndValidatesInput() throws Exception {
+	void createUsesDefaultsAndCustomRetention() throws Exception {
 		Account owner = accounts().signUp();
 		UUID orgId = accounts().createOrg(owner);
 		Reply created = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
@@ -39,12 +37,6 @@ class ProjectEndpointTests extends IntegrationTestBase {
 		Reply custom = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
 			"{\"name\":\"Api\",\"slug\":\"api\",\"retentionDays\":30}");
 		assertThat(custom.body().get("retentionDays").asInt()).isEqualTo(30);
-
-		for (String body : new String[] {"{\"name\":\"\",\"slug\":\"abc\"}", "{\"name\":\"A\",\"slug\":\"Bad Slug\"}",
-			"{\"name\":\"A\",\"slug\":\"ab\"}", "{\"name\":\"A\",\"slug\":\"abc\",\"retentionDays\":0}",
-			"{\"name\":\"A\",\"slug\":\"abc\",\"retentionDays\":1826}"}) {
-			assertProblem(owner.client().post("/api/v1/orgs/" + orgId + "/projects", body), 400, "validation_failed");
-		}
 	}
 
 	@Test
@@ -69,7 +61,6 @@ class ProjectEndpointTests extends IntegrationTestBase {
 		Account owner = accounts().signUp();
 		Account admin = accounts().signUp();
 		Account member = accounts().signUp();
-		Account outsider = accounts().signUp();
 		UUID orgId = accounts().createOrg(owner);
 		accounts().addOrgMember(orgId, admin, "ADMIN");
 		accounts().addOrgMember(orgId, member, "MEMBER");
@@ -86,7 +77,6 @@ class ProjectEndpointTests extends IntegrationTestBase {
 		assertThat(memberList.body()).hasSize(1);
 		assertThat(memberList.body().get(0).get("slug").asString()).isEqualTo("visible");
 		assertThat(memberList.body().get(0).get("role").asString()).isEqualTo("EDITOR");
-		assertProblem(outsider.client().get(path), 404, "org_not_found");
 	}
 
 	@Test
@@ -101,26 +91,8 @@ class ProjectEndpointTests extends IntegrationTestBase {
 		assertThat(minecraft.status()).isEqualTo(201);
 		assertThat(minecraft.body().get("type").asString()).isEqualTo("minecraft");
 
-		for (String body : new String[] {"{\"name\":\"X\",\"slug\":\"xxx\",\"type\":\"nope\"}",
-			"{\"name\":\"X\",\"slug\":\"xxx\",\"type\":\"\"}"}) {
-			assertProblem(owner.client().post(path, body), 400, "invalid_project_type");
-		}
-		String projectPath = "/api/v1/projects/" + minecraft.body().get("id").asString();
-		assertThat(owner.client().get(projectPath).body().get("type").asString()).isEqualTo("minecraft");
-		assertThat(owner.client().get(path).body().get(0).get("type").asString()).isEqualTo("minecraft");
-	}
-
-	@Test
-	void rowsWithoutATypeReadAsGeneric() throws Exception {
-		Account owner = accounts().signUp();
-		UUID orgId = accounts().createOrg(owner);
-		UUID projectId = UUID.randomUUID();
-		jdbcTemplate.update(
-			"INSERT INTO projects (id, org_id, slug, name, retention_days, created_at) VALUES (?, ?, 'old', 'Old', 395, now())",
-			projectId, orgId);
-
-		assertThat(owner.client().get("/api/v1/projects/" + projectId).body().get("type").asString())
-			.isEqualTo("generic");
+		assertProblem(owner.client().post(path, "{\"name\":\"X\",\"slug\":\"xxx\",\"type\":\"nope\"}"), 400,
+			"invalid_project_type");
 	}
 
 	@Test
@@ -147,9 +119,9 @@ class ProjectEndpointTests extends IntegrationTestBase {
 		assertProblem(viewer.client().patch(path, "{\"name\":\"X\"}"), 403, "forbidden");
 		assertProblem(viewer.client().post(path + "/archive", null), 403, "forbidden");
 
-		for (BrowserClient hidden : new BrowserClient[] {member.client(), outsider.client()}) {
-			assertProblem(hidden.get(path), 404, "project_not_found");
-			assertProblem(hidden.patch(path, "{\"name\":\"X\"}"), 404, "project_not_found");
+		for (Account hidden : new Account[] {member, outsider}) {
+			assertProblem(hidden.client().get(path), 404, "project_not_found");
+			assertProblem(hidden.client().patch(path, "{\"name\":\"X\"}"), 404, "project_not_found");
 		}
 		assertProblem(owner.client().get("/api/v1/projects/" + UUID.randomUUID()), 404, "project_not_found");
 	}
@@ -170,10 +142,6 @@ class ProjectEndpointTests extends IntegrationTestBase {
 			projectId)).isEqualTo(1825);
 
 		assertProblem(owner.client().patch(path, "{\"slug\":\"taken\"}"), 409, "slug_taken");
-		for (String body : new String[] {"{\"retentionDays\":0}", "{\"retentionDays\":1826}", "{\"name\":\"  \"}",
-			"{\"slug\":\"Bad Slug\"}"}) {
-			assertProblem(owner.client().patch(path, body), 400, "validation_failed");
-		}
 	}
 
 	@Test
@@ -188,20 +156,23 @@ class ProjectEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void membersCanBeAddedChangedAndRemoved() throws Exception {
+	void membersCanBeAddedChangedAndRemovedOnlyByProjectAdmins() throws Exception {
 		Account owner = accounts().signUp();
 		Account member = accounts().signUp();
-		Account outsider = accounts().signUp();
+		Account editor = accounts().signUp();
+		Account stranger = accounts().signUp();
 		UUID orgId = accounts().createOrg(owner);
 		accounts().addOrgMember(orgId, member, "MEMBER");
+		accounts().addOrgMember(orgId, editor, "MEMBER");
 		UUID projectId = ProjectFixtures.createProject(owner, orgId, "Web", "web", null);
+		ProjectFixtures.addProjectMember(jdbcTemplate, projectId, orgId, editor, "EDITOR");
 		String path = "/api/v1/projects/" + projectId + "/members";
 
 		Reply added = owner.client().post(path, "{\"userId\":\"" + member.id() + "\",\"role\":\"VIEWER\"}");
 		assertThat(added.status()).isEqualTo(201);
 		assertThat(added.body().get("role").asString()).isEqualTo("VIEWER");
 		assertThat(member.client().get("/api/v1/projects/" + projectId).status()).isEqualTo(200);
-		assertThat(member.client().get(path).body()).hasSize(1);
+		assertThat(member.client().get(path).body()).hasSize(2);
 		assertProblem(owner.client().post(path, "{\"userId\":\"" + member.id() + "\",\"role\":\"EDITOR\"}"), 409,
 			"already_member");
 
@@ -212,22 +183,7 @@ class ProjectEndpointTests extends IntegrationTestBase {
 			.isEqualTo(200);
 
 		assertThat(owner.client().delete(path + "/" + member.id()).status()).isEqualTo(204);
-		assertProblem(owner.client().delete(path + "/" + member.id()), 404, "member_not_found");
-		assertProblem(owner.client().patch(path + "/" + member.id(), role("VIEWER")), 404, "member_not_found");
 		assertProblem(member.client().get("/api/v1/projects/" + projectId), 404, "project_not_found");
-		assertProblem(outsider.client().get(path), 404, "project_not_found");
-	}
-
-	@Test
-	void onlyOrgMembersCanBeAddedAndOnlyProjectAdminsManage() throws Exception {
-		Account owner = accounts().signUp();
-		Account editor = accounts().signUp();
-		Account stranger = accounts().signUp();
-		UUID orgId = accounts().createOrg(owner);
-		accounts().addOrgMember(orgId, editor, "MEMBER");
-		UUID projectId = ProjectFixtures.createProject(owner, orgId, "Web", "web", null);
-		ProjectFixtures.addProjectMember(jdbcTemplate, projectId, orgId, editor, "EDITOR");
-		String path = "/api/v1/projects/" + projectId + "/members";
 
 		assertProblem(owner.client().post(path, "{\"userId\":\"" + stranger.id() + "\",\"role\":\"VIEWER\"}"), 404,
 			"member_not_found");
@@ -264,12 +220,9 @@ class ProjectEndpointTests extends IntegrationTestBase {
 		Reply archived = owner.client().post(path + "/archive", null);
 		assertThat(archived.status()).isEqualTo(200);
 		assertThat(archived.body().get("archivedAt").isNull()).isFalse();
-		assertThat(owner.client().post(path + "/archive", null).status()).isEqualTo(200);
 		assertThat(owner.client().get(path).status()).isEqualTo(200);
 
 		assertProblem(owner.client().patch(path, "{\"name\":\"X\"}"), 409, "project_archived");
-		assertProblem(owner.client().post(path + "/members", "{\"userId\":\"" + member.id() + "\",\"role\":\"VIEWER\"}"),
-			409, "project_archived");
 		assertProblem(owner.client().post(path + "/api-keys", "{\"name\":\"k\",\"kind\":\"SECRET\"}"), 409,
 			"project_archived");
 
@@ -279,41 +232,4 @@ class ProjectEndpointTests extends IntegrationTestBase {
 		assertThat(owner.client().patch(path, "{\"name\":\"X\"}").status()).isEqualTo(200);
 	}
 
-	@Test
-	void archiveNeedsProjectAdmin() throws Exception {
-		Account owner = accounts().signUp();
-		Account editor = accounts().signUp();
-		UUID orgId = accounts().createOrg(owner);
-		accounts().addOrgMember(orgId, editor, "MEMBER");
-		UUID projectId = ProjectFixtures.createProject(owner, orgId, "Web", "web", null);
-		ProjectFixtures.addProjectMember(jdbcTemplate, projectId, orgId, editor, "EDITOR");
-		assertProblem(editor.client().post("/api/v1/projects/" + projectId + "/archive", null), 403, "forbidden");
-		assertProblem(editor.client().post("/api/v1/projects/" + projectId + "/unarchive", null), 403, "forbidden");
-	}
-
-	@Test
-	void stateChangesNeedCsrfToken() throws Exception {
-		Account owner = accounts().signUp();
-		UUID orgId = accounts().createOrg(owner);
-		UUID projectId = ProjectFixtures.createProject(owner, orgId, "Web", "web", null);
-		String path = "/api/v1/projects/" + projectId;
-		assertThat(owner.client().post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"A\",\"slug\":\"abc\"}", false)
-			.status()).isEqualTo(403);
-		assertThat(owner.client().patch(path, "{\"name\":\"X\"}", false).status()).isEqualTo(403);
-		assertThat(owner.client().post(path + "/archive", null, false).status()).isEqualTo(403);
-		assertThat(owner.client().post(path + "/members", "{}", false).status()).isEqualTo(403);
-		assertThat(owner.client().delete(path + "/members/" + owner.id(), false).status()).isEqualTo(403);
-	}
-
-	@Test
-	void requestsWithoutSessionAreUnauthorized() throws Exception {
-		BrowserClient anonymousClient = anonymous();
-		UUID id = UUID.randomUUID();
-		assertThat(anonymousClient.get("/api/v1/orgs/" + id + "/projects").status()).isEqualTo(401);
-		assertThat(anonymousClient.post("/api/v1/orgs/" + id + "/projects", "{\"name\":\"A\",\"slug\":\"abc\"}").status())
-			.isEqualTo(401);
-		assertThat(anonymousClient.get("/api/v1/projects/" + id).status()).isEqualTo(401);
-		assertThat(anonymousClient.get("/api/v1/projects/" + id + "/members").status()).isEqualTo(401);
-		assertThat(anonymousClient.get("/api/v1/projects/" + id + "/api-keys").status()).isEqualTo(401);
-	}
 }

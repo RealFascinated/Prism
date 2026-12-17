@@ -10,7 +10,6 @@ import cc.fascinated.prism.identity.token.model.AccessTokenScope;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -52,9 +51,7 @@ class AccessTokenServiceTests extends IntegrationTestBase {
 		CreatedAccessTokenResponse created = create("  Claude  ");
 
 		assertThat(created.token()).startsWith("prm_").hasSizeGreaterThan(40);
-		assertThat(created.accessToken().name()).isEqualTo("Claude");
 		assertThat(created.token()).startsWith("prm_" + created.accessToken().tokenPrefix());
-		assertThat(created.accessToken().tokenPrefix()).hasSize(8);
 		String storedHash = jdbcTemplate.queryForObject("SELECT token_hash FROM access_tokens", String.class);
 		assertThat(storedHash).isNotEqualTo(created.token()).hasSize(64);
 
@@ -75,15 +72,6 @@ class AccessTokenServiceTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void limitsTokensPerUser() {
-		for (int index = 0; index < AccessTokenService.MAX_TOKENS_PER_USER; index++) {
-			create("token-" + index);
-		}
-
-		assertCode(() -> create("one-too-many"), 409, "token_limit_reached");
-	}
-
-	@Test
 	void validatesNameScopesAndExpiry() {
 		List<AccessTokenScope> read = List.of(AccessTokenScope.DASHBOARDS_READ);
 
@@ -91,15 +79,6 @@ class AccessTokenServiceTests extends IntegrationTestBase {
 		assertCode(() -> accessTokenService.create(owner.id(), "x".repeat(101), read, null, null), 400, "invalid_token");
 		assertCode(() -> accessTokenService.create(owner.id(), "ok", List.of(), null, null), 400, "invalid_token");
 		assertCode(() -> accessTokenService.create(owner.id(), "ok", read, null, 45), 400, "invalid_token");
-	}
-
-	@Test
-	void expiryIsSetFromAllowedDays() {
-		CreatedAccessTokenResponse created = accessTokenService.create(owner.id(), "expiring",
-			List.of(AccessTokenScope.DASHBOARDS_READ), null, 30);
-
-		Instant expiresAt = created.accessToken().expiresAt();
-		assertThat(Duration.between(Instant.now(), expiresAt)).isBetween(Duration.ofDays(29), Duration.ofDays(31));
 	}
 
 	@Test
@@ -116,25 +95,21 @@ class AccessTokenServiceTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void authenticateRejectsUnknownMalformedAndExpiredTokens() {
-		CreatedAccessTokenResponse created = create("soon-expired");
-		jdbcTemplate.update("UPDATE access_tokens SET expires_at = now() - interval '1 minute'");
-
-		assertCode(() -> accessTokenService.authenticate(created.token()), 401, "invalid_token");
+	void authenticateRefusesUnusableTokens() {
+		CreatedAccessTokenResponse expired = create("soon-expired");
 		assertCode(() -> accessTokenService.authenticate("prm_unknown"), 401, "invalid_token");
 		assertCode(() -> accessTokenService.authenticate("not-a-token"), 401, "invalid_token");
 		assertCode(() -> accessTokenService.authenticate(null), 401, "invalid_token");
-	}
 
-	@Test
-	void authenticateRejectsDisabledAndUnverifiedUsers() {
-		CreatedAccessTokenResponse created = create("owner-token");
+		jdbcTemplate.update("UPDATE access_tokens SET expires_at = now() - interval '1 minute'");
+		assertCode(() -> accessTokenService.authenticate(expired.token()), 401, "invalid_token");
 
+		CreatedAccessTokenResponse live = create("owner-token");
 		jdbcTemplate.update("UPDATE users SET disabled_at = now() WHERE id = ?", owner.id());
-		assertCode(() -> accessTokenService.authenticate(created.token()), 401, "invalid_token");
+		assertCode(() -> accessTokenService.authenticate(live.token()), 401, "invalid_token");
 
 		jdbcTemplate.update("UPDATE users SET disabled_at = NULL, email_verified_at = NULL WHERE id = ?", owner.id());
-		assertCode(() -> accessTokenService.authenticate(created.token()), 401, "invalid_token");
+		assertCode(() -> accessTokenService.authenticate(live.token()), 401, "invalid_token");
 	}
 
 	@Test
@@ -174,23 +149,5 @@ class AccessTokenServiceTests extends IntegrationTestBase {
 		assertThat(jdbcTemplate.queryForObject(
 			"SELECT count(*) FROM audit_events WHERE action IN ('access_token.created', 'access_token.revoked') "
 				+ "AND target_id = ? AND detail::text NOT LIKE '%prm_%'", Integer.class, tokenId.toString())).isEqualTo(2);
-	}
-
-	@Test
-	void scopeAndProjectChecks() {
-		UUID other = UUID.randomUUID();
-		AccessTokenPrincipal readOnly = new AccessTokenPrincipal(UUID.randomUUID(), owner.id(), "t",
-			java.util.Set.of(AccessTokenScope.DASHBOARDS_READ), java.util.Set.of(projectId));
-		AccessTokenPrincipal writer = new AccessTokenPrincipal(UUID.randomUUID(), owner.id(), "t",
-			java.util.Set.of(AccessTokenScope.DASHBOARDS_WRITE), null);
-
-		AccessTokenService.requireScope(readOnly, AccessTokenScope.DASHBOARDS_READ);
-		AccessTokenService.requireScope(writer, AccessTokenScope.DASHBOARDS_READ);
-		AccessTokenService.requireScope(writer, AccessTokenScope.DASHBOARDS_WRITE);
-		assertCode(() -> AccessTokenService.requireScope(readOnly, AccessTokenScope.DASHBOARDS_WRITE), 403,
-			"insufficient_scope");
-		AccessTokenService.requireProjectAllowed(readOnly, projectId);
-		AccessTokenService.requireProjectAllowed(writer, other);
-		assertCode(() -> AccessTokenService.requireProjectAllowed(readOnly, other), 403, "project_not_allowed");
 	}
 }

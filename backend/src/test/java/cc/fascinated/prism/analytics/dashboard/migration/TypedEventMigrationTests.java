@@ -2,7 +2,11 @@ package cc.fascinated.prism.analytics.dashboard.migration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -26,18 +30,21 @@ class TypedEventMigrationTests {
 		return query.path("actor_kind").asString(null);
 	}
 
-	@Test
-	void actorIdFilterGetsTheGenericKind() {
-		ObjectNode document = nineteen("", "{\"event_name\":\"e\",\"aggregation\":\"count\","
-			+ "\"filters\":[{\"property\":\"actor_id\",\"op\":\"eq\",\"value\":\"abc\"}]}");
-
-		migration.apply(document);
-
-		assertThat(kindOf(queryOf(document))).isEqualTo("generic");
+	static Stream<Arguments> queriesLeftAlone() {
+		return Stream.of(
+			Arguments.of("{\"name\":\"region\",\"property\":\"region\"}",
+				"{\"event_name\":\"e\",\"aggregation\":\"count\",\"filters\":["
+					+ "{\"property\":\"region\",\"op\":\"eq\",\"value\":\"${region}\"}]}"),
+			Arguments.of("", "{\"event_name\":\"e\",\"aggregation\":\"unique\",\"property\":\"name\","
+				+ "\"group_by\":[\"country\"],\"filters\":[{\"property\":\"name\",\"op\":\"eq\",\"value\":\"abc\"}]}"),
+			Arguments.of("", "{\"source\":\"usage\",\"aggregation\":\"sum\",\"property\":\"events\"}"),
+			Arguments.of("", "{\"source\":\"metrics\",\"metric\":\"m\",\"aggregation\":\"sum\",\"group_by\":[\"actor_id\"]}"));
 	}
 
 	@Test
 	void everyActorIdFieldPathGetsTheGenericKind() {
+		ObjectNode filter = nineteen("", "{\"event_name\":\"e\",\"aggregation\":\"count\","
+			+ "\"filters\":[{\"property\":\"actor_id\",\"op\":\"eq\",\"value\":\"abc\"}]}");
 		ObjectNode groupBy = nineteen("", "{\"event_name\":\"e\",\"aggregation\":\"count\",\"group_by\":[\"actor_id\"]}");
 		ObjectNode property = nineteen("", "{\"event_name\":\"e\",\"aggregation\":\"unique\",\"property\":\"actor_id\"}");
 		ObjectNode metric = nineteen("", "{\"event_name\":\"e\",\"aggregation\":\"count\",\"metrics\":[{\"key\":\"k\","
@@ -47,7 +54,7 @@ class TypedEventMigrationTests {
 		ObjectNode cohort = nineteen("", "{\"event_name\":\"e\",\"aggregation\":\"count\","
 			+ "\"cohort\":{\"event_name\":\"c\",\"filters\":[{\"property\":\"actor_id\",\"op\":\"neq\",\"value\":\"\"}]}}");
 
-		for (ObjectNode document : new ObjectNode[] {groupBy, property, metric, inner, cohort}) {
+		for (ObjectNode document : new ObjectNode[] {filter, groupBy, property, metric, inner, cohort}) {
 			migration.apply(document);
 			assertThat(kindOf(queryOf(document))).isEqualTo("generic");
 		}
@@ -67,42 +74,13 @@ class TypedEventMigrationTests {
 		assertThat(kindOf(queryOf(document))).isEqualTo("generic");
 	}
 
-	@Test
-	void aQueryFilteredByAnotherVariableIsLeftAlone() {
-		ObjectNode document = nineteen("{\"name\":\"region\",\"property\":\"region\"}",
-			"{\"event_name\":\"e\",\"aggregation\":\"count\",\"filters\":["
-				+ "{\"property\":\"region\",\"op\":\"eq\",\"value\":\"${region}\"}]}");
+	@ParameterizedTest
+	@MethodSource("queriesLeftAlone")
+	void queriesThatDoNotFilterOrGroupByActorIdAreLeftAlone(String variables, String query) {
+		ObjectNode document = nineteen(variables, query);
 
 		migration.apply(document);
 
 		assertThat(queryOf(document).has("actor_kind")).isFalse();
-	}
-
-	@Test
-	void stringsThatOnlyEqualAnActorIdAreLeftAlone() {
-		ObjectNode document = nineteen("", "{\"event_name\":\"e\",\"aggregation\":\"unique\",\"property\":\"name\","
-			+ "\"group_by\":[\"country\"],\"filters\":[{\"property\":\"name\",\"op\":\"eq\",\"value\":\"abc\"}]}");
-
-		migration.apply(document);
-
-		assertThat(queryOf(document).has("actor_kind")).isFalse();
-	}
-
-	@Test
-	void usageAndMetricsQueriesAreLeftAlone() {
-		ObjectNode usage = nineteen("", "{\"source\":\"usage\",\"aggregation\":\"sum\",\"property\":\"events\"}");
-		ObjectNode metrics = nineteen("", "{\"source\":\"metrics\",\"metric\":\"m\",\"aggregation\":\"sum\","
-			+ "\"group_by\":[\"actor_id\"]}");
-
-		migration.apply(usage);
-		migration.apply(metrics);
-
-		assertThat(queryOf(usage).has("actor_kind")).isFalse();
-		assertThat(queryOf(metrics).has("actor_kind")).isFalse();
-	}
-
-	@Test
-	void theStepUpgradesFromVersionNineteen() {
-		assertThat(migration.fromVersion()).isEqualTo(19);
 	}
 }

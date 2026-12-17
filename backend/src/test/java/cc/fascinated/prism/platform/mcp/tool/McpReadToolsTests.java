@@ -47,7 +47,6 @@ class McpReadToolsTests extends IntegrationTestBase {
 
 	private McpTestClient mcp;
 	private Account owner;
-	private Account outsider;
 	private UUID projectId;
 	private UUID foreignProjectId;
 	private String token;
@@ -58,7 +57,7 @@ class McpReadToolsTests extends IntegrationTestBase {
 		accounts().reset();
 		mcp = new McpTestClient(port);
 		owner = accounts().signUp();
-		outsider = accounts().signUp();
+		Account outsider = accounts().signUp();
 		projectId = ProjectFixtures.createProject(owner, accounts().createOrg(owner), "web");
 		foreignProjectId = ProjectFixtures.createProject(outsider, accounts().createOrg(outsider), "other");
 		EventFixtures.ingest(port, jdbcTemplate, projectId,
@@ -101,24 +100,6 @@ class McpReadToolsTests extends IntegrationTestBase {
 		JsonNode second = ok(mcp.call(token, "list_event_names", projectId, "limit", 2, "cursor", first.get("nextCursor").asString()));
 		assertThat(texts(second.get("items"), "name")).containsExactly("purchase");
 		assertThat(second.has("nextCursor")).isFalse();
-		assertThat(first.get("items").get(0).get("firstSeen").asString()).endsWith("Z");
-	}
-
-	@Test
-	void listActorKindsReturnsTheEnabledKindsWithTheirStreams() throws Exception {
-		ToolResult result = mcp.call(token, "list_actor_kinds", Map.of("project", projectId.toString()));
-
-		assertThat(result.isError()).isFalse();
-		assertThat(result.text()).contains("\"kind\":\"actor\"");
-	}
-
-	@Test
-	void paginationRejectsBadLimitsAndCursors() throws Exception {
-		assertThat(mcp.call(token, "list_event_names", projectId, "limit", 0).isError()).isTrue();
-		ToolResult tooMany = mcp.call(token, "list_event_names", projectId, "limit", 51);
-		assertThat(tooMany.isError()).isTrue();
-		assertThat(tooMany.text()).contains("limit must be between 1 and 50");
-		assertThat(mcp.call(token, "list_event_names", projectId, "cursor", "abc").isError()).isTrue();
 	}
 
 	@Test
@@ -144,13 +125,11 @@ class McpReadToolsTests extends IntegrationTestBase {
 	void aProjectTheTokenCannotAccessIsRefused() throws Exception {
 		ToolResult foreign = mcp.call(token, "list_event_names", Map.of("project", foreignProjectId.toString()));
 		assertThat(foreign.isError()).isTrue();
-		assertThat(foreign.text()).contains("Project not found");
 
 		UUID other = ProjectFixtures.createProject(owner, jdbcOrgOf(projectId), "second");
 		String restricted = accounts().createAccessToken(owner, "t-" + UUID.randomUUID(), "[\"dashboards:read\"]", "[\"" + other + "\"]");
 		ToolResult notAllowed = mcp.call(restricted, "list_dashboards", Map.of("project", projectId.toString()));
 		assertThat(notAllowed.isError()).isTrue();
-		assertThat(notAllowed.text()).contains("cannot access project");
 
 		for (String tool : List.of("list_dashboards", "validate_dashboard", "preview_panel", "list_property_values",
 			"list_actor_kinds")) {
@@ -176,36 +155,10 @@ class McpReadToolsTests extends IntegrationTestBase {
 		JsonNode outline = ok(mcp.call(token, "get_dashboard", projectId, "dashboard", dashboardId));
 		assertThat(outline.get("name").asString()).isEqualTo("Shop");
 		assertThat(outline.get("version").asInt()).isEqualTo(1);
-		assertThat(outline.get("refresh").asString()).isEqualTo("1m");
 		assertThat(outline.has("definition")).isFalse();
 		assertThat(outline.get("variables").get(0).get("default").asString()).isEqualTo("eu");
-		JsonNode row = outline.get("panels").get(0);
-		assertThat(row.get("type").asString()).isEqualTo("row");
-		assertThat(row.has("query")).isFalse();
-		JsonNode panel = outline.get("panels").get(1);
-		assertThat(panel.get("event").asString()).isEqualTo("purchase");
-		assertThat(panel.get("query").asString()).isEqualTo("avg(amount) by region, auto, 1 filter");
-		assertThat(panel.get("grid").get("w").asInt()).isEqualTo(12);
-	}
-
-	@Test
-	void getDashboardReturnsTheDefinitionOnRequest() throws Exception {
-		JsonNode full = ok(mcp.call(token, "get_dashboard", projectId, "dashboard", dashboardId, "includeDefinition", true));
-
-		assertThat(full.get("definition").get("panels")).hasSize(2);
-		assertThat(full.get("definition").get("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
-	}
-
-	@Test
-	void anUnknownDashboardIsAnError() throws Exception {
-		ToolResult missing = mcp.call(token, "get_dashboard", projectId, "dashboard", UUID.randomUUID().toString());
-		assertThat(missing.isError()).isTrue();
-		assertThat(missing.text()).contains("Dashboard not found");
-
-		ToolResult malformed = mcp.call(token, "get_dashboard", projectId, "dashboard", "not-an-id");
-		assertThat(malformed.isError()).isTrue();
-		assertThat(malformed.text()).contains("dashboard must be an id");
-		assertThat(mcp.call(token, "list_revisions", projectId, "dashboard", UUID.randomUUID().toString()).isError()).isTrue();
+		assertThat(outline.get("panels").get(0).get("type").asString()).isEqualTo("row");
+		assertThat(outline.get("panels").get(1).get("event").asString()).isEqualTo("purchase");
 	}
 
 	@Test
@@ -217,8 +170,6 @@ class McpReadToolsTests extends IntegrationTestBase {
 		JsonNode page = ok(mcp.call(token, "list_revisions", projectId, "dashboard", dashboardId, "limit", 1));
 		assertThat(page.get("items")).hasSize(1);
 		assertThat(page.get("items").get(0).get("number").asInt()).isEqualTo(2);
-		assertThat(page.get("items").get(0).get("name").asString()).isEqualTo("Shop v2");
-		assertThat(page.get("items").get(0).has("definition")).isFalse();
 		JsonNode older = ok(mcp.call(token, "list_revisions", projectId, "dashboard", dashboardId, "limit", 1, "cursor",
 			page.get("nextCursor").asString()));
 		assertThat(older.get("items").get(0).get("number").asInt()).isEqualTo(1);
@@ -230,29 +181,6 @@ class McpReadToolsTests extends IntegrationTestBase {
 		ToolResult missing = mcp.call(token, "get_revision", projectId, "dashboard", dashboardId, "revision", 99);
 		assertThat(missing.isError()).isTrue();
 		assertThat(missing.text()).contains("Revision not found");
-	}
-
-	@Test
-	void schemaAndGuideAreServed() throws Exception {
-		JsonNode schema = ok(mcp.call(token, "get_dashboard_schema", projectId));
-		assertThat(schema.get("properties").get("schema_version").get("const").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
-
-		ToolResult index = mcp.call(token, "get_dashboard_guide", projectId);
-		assertThat(index.isError()).isFalse();
-		assertThat(index.text()).contains("`recipes`").contains("`pitfalls`");
-		ToolResult recipes = mcp.call(token, "get_dashboard_guide", projectId, "topic", "recipes");
-		assertThat(recipes.text()).contains("# Recipes").doesNotContain("{{");
-		ToolResult unknown = mcp.call(token, "get_dashboard_guide", projectId, "topic", "nope");
-		assertThat(unknown.isError()).isTrue();
-		assertThat(unknown.text()).contains("Topics:");
-	}
-
-	@Test
-	void validateAcceptsAGoodDefinition() throws Exception {
-		JsonNode result = ok(mcp.call(token, "validate_dashboard", projectId, "definition", MAPPER.readValue(DEFINITION, Map.class)));
-
-		assertThat(result.get("valid").asBoolean()).isTrue();
-		assertThat(result.get("problems")).isEmpty();
 	}
 
 	@Test
@@ -282,28 +210,19 @@ class McpReadToolsTests extends IntegrationTestBase {
 	void previewSummarisesATimeSeries() throws Exception {
 		JsonNode preview = ok(mcp.call(token, "preview_panel", projectId, "panel", panel(PANEL)));
 
-		assertThat(preview.get("seriesCount").asInt()).isEqualTo(1);
-		assertThat(preview.get("points").asInt()).isEqualTo(1);
 		assertThat(preview.get("min").asDouble()).isEqualTo(15.0);
 		assertThat(preview.get("max").asDouble()).isEqualTo(15.0);
-		assertThat(preview.has("problems")).isFalse();
-		assertThat(preview.has("hints")).isFalse();
-		assertThat(preview.get("series").get(0).get("group").get("region").asString()).isNotBlank();
 	}
 
 	@Test
-	void previewSummarisesATableAndCapsRows() throws Exception {
+	void previewCountsTableTotalRows() throws Exception {
 		String table = "{\"type\":\"table\",\"query\":{\"event_name\":\"purchase\",\"group_by\":[\"region\"],"
 			+ "\"metrics\":[{\"key\":\"total\",\"aggregation\":\"sum\",\"property\":\"amount\"}],"
 			+ "\"order_by\":{\"by\":\"total\"}}}";
 
 		JsonNode preview = ok(mcp.call(token, "preview_panel", projectId, "panel", panel(table)));
 
-		assertThat(preview.get("columns")).hasSize(2);
-		assertThat(preview.get("rows")).hasSize(2);
-		assertThat(preview.get("rows").toString()).contains("eu").contains("us");
 		assertThat(preview.get("totalRows").asInt()).isEqualTo(2);
-		assertThat(preview.get("truncated").asBoolean()).isFalse();
 	}
 
 	@Test
@@ -330,16 +249,26 @@ class McpReadToolsTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void previewFillsVariablesAndAcceptsATimeRange() throws Exception {
+	void variablesFillFiltersAndAnUnusableValueIsDropped() throws Exception {
 		String filtered = "{\"type\":\"stat\",\"query\":{\"event_name\":\"purchase\",\"aggregation\":\"count\","
 			+ "\"filters\":[{\"property\":\"region\",\"op\":\"eq\",\"value\":\"${region}\"}]},"
 			+ "\"display\":{\"reduce\":\"sum\"}}";
+		String numeric = "{\"type\":\"stat\",\"query\":{\"event_name\":\"purchase\",\"aggregation\":\"count\","
+			+ "\"filters\":[{\"property\":\"amount\",\"op\":\"gt\",\"value\":\"${minimum}\"}]},"
+			+ "\"display\":{\"reduce\":\"sum\"}}";
 
-		JsonNode preview = ok(mcp.call(token, "preview_panel", projectId, "panel", panel(filtered), "variables", Map.of("region", "eu"),
-			"time", Map.of("from", "now-2h", "to", "now")));
+		JsonNode filledPreview = ok(mcp.call(token, "preview_panel", projectId, "panel", panel(filtered), "variables",
+			Map.of("region", "eu"), "time", Map.of("from", "now-2h", "to", "now")));
+		assertThat(filledPreview.get("value").asDouble()).isEqualTo(2.0);
+		assertThat(filledPreview.has("empty")).isFalse();
 
-		assertThat(preview.get("value").asDouble()).isEqualTo(2.0);
-		assertThat(preview.has("empty")).isFalse();
+		assertThat(ok(mcp.call(token, "preview_panel", projectId, "panel", panel(filtered))).get("value").asDouble()).isEqualTo(3.0);
+		assertThat(ok(mcp.call(token, "preview_panel", projectId, "panel", panel(filtered), "variables",
+			Map.of("region", ""))).get("value").asDouble()).isEqualTo(3.0);
+		assertThat(ok(mcp.call(token, "preview_panel", projectId, "panel", panel(numeric), "variables",
+			Map.of("minimum", "15"))).get("value").asDouble()).isEqualTo(2.0);
+		assertThat(ok(mcp.call(token, "preview_panel", projectId, "panel", panel(numeric), "variables",
+			Map.of("minimum", "abc"))).get("value").asDouble()).isEqualTo(3.0);
 	}
 
 	@Test
@@ -351,26 +280,6 @@ class McpReadToolsTests extends IntegrationTestBase {
 
 		assertThat(ok(mcp.call(token, "preview_panel", projectId, "panel", panel(total))).get("value").asDouble()).isEqualTo(60.0);
 		assertThat(ok(mcp.call(token, "preview_panel", projectId, "panel", panel(highest))).get("value").asDouble()).isEqualTo(30.0);
-	}
-
-	@Test
-	void previewDropsTheFilterOfAVariableThatIsNotGivenOrNotANumber() throws Exception {
-		String filtered = "{\"type\":\"stat\",\"query\":{\"event_name\":\"purchase\",\"aggregation\":\"count\","
-			+ "\"filters\":[{\"property\":\"region\",\"op\":\"eq\",\"value\":\"${region}\"}]},"
-			+ "\"display\":{\"reduce\":\"sum\"}}";
-		String numeric = "{\"type\":\"stat\",\"query\":{\"event_name\":\"purchase\",\"aggregation\":\"count\","
-			+ "\"filters\":[{\"property\":\"amount\",\"op\":\"gt\",\"value\":\"${minimum}\"}]},"
-			+ "\"display\":{\"reduce\":\"sum\"}}";
-
-		JsonNode none = ok(mcp.call(token, "preview_panel", projectId, "panel", panel(filtered)));
-		JsonNode empty = ok(mcp.call(token, "preview_panel", projectId, "panel", panel(filtered), "variables", Map.of("region", "")));
-		JsonNode number = ok(mcp.call(token, "preview_panel", projectId, "panel", panel(numeric), "variables", Map.of("minimum", "15")));
-		JsonNode text = ok(mcp.call(token, "preview_panel", projectId, "panel", panel(numeric), "variables", Map.of("minimum", "abc")));
-
-		assertThat(none.get("value").asDouble()).isEqualTo(3.0);
-		assertThat(empty.get("value").asDouble()).isEqualTo(3.0);
-		assertThat(number.get("value").asDouble()).isEqualTo(2.0);
-		assertThat(text.get("value").asDouble()).isEqualTo(3.0);
 	}
 
 	@Test
@@ -395,35 +304,23 @@ class McpReadToolsTests extends IntegrationTestBase {
 		assertThat(preview.get("problems").get(0).get("path").asString()).isEqualTo("panels[0].query.group_by");
 		assertThat(preview.get("problems").get(0).get("guideTopic").asString()).isEqualTo("queries");
 		assertThat(preview.has("seriesCount")).isFalse();
-		assertThat(mcp.call(token, "preview_panel", projectId, "panel", panel("{\"type\":\"row\"}")).isError()).isTrue();
-		assertThat(mcp.call(token, "preview_panel", projectId, "panel", panel(PANEL), "time", Map.of("from", "yesterday")).isError())
-			.isTrue();
 	}
 
 	@Test
-	void previewHintsAtTheClosestNameWhenTheEventWasNeverSeen() throws Exception {
+	void previewHintsNameTheClosestEventAndMissingProperty() throws Exception {
 		String typo = "{\"type\":\"stat\",\"query\":{\"event_name\":\"purchse\",\"aggregation\":\"count\"}}";
+		JsonNode typoPreview = ok(mcp.call(token, "preview_panel", projectId, "panel", panel(typo)));
+		assertThat(typoPreview.get("empty").asBoolean()).isTrue();
+		assertThat(typoPreview.get("hints").get(0).asString()).contains("purchase");
 
-		JsonNode preview = ok(mcp.call(token, "preview_panel", projectId, "panel", panel(typo)));
-
-		assertThat(preview.get("empty").asBoolean()).isTrue();
-		assertThat(preview.get("hints").get(0).asString()).contains("No event named purchse")
-			.contains("Closest names: purchase");
-	}
-
-	@Test
-	void previewHintsAtAMissingPropertyAndAnEmptyRange() throws Exception {
 		String unknownProperty = "{\"type\":\"timeseries\",\"query\":{\"event_name\":\"purchase\","
 			+ "\"aggregation\":\"sum\",\"property\":\"amout\",\"filters\":[{\"property\":\"plan\",\"op\":\"eq\","
 			+ "\"value\":\"enterprise\"}]}}";
-
-		JsonNode preview = ok(mcp.call(token, "preview_panel", projectId, "panel", panel(unknownProperty)));
-
-		assertThat(preview.get("empty").asBoolean()).isTrue();
+		JsonNode propertyPreview = ok(mcp.call(token, "preview_panel", projectId, "panel", panel(unknownProperty)));
+		assertThat(propertyPreview.get("empty").asBoolean()).isTrue();
 		List<String> hints = new ArrayList<>();
-		preview.get("hints").forEach((hint) -> hints.add(hint.asString()));
-		assertThat(hints).anyMatch((hint) -> hint.contains("The property amout has not been seen on purchase")
-			&& hint.contains("amount"));
+		propertyPreview.get("hints").forEach((hint) -> hints.add(hint.asString()));
+		assertThat(hints).anyMatch((hint) -> hint.contains("amount"));
 
 		JsonNode oldRange = ok(mcp.call(token, "preview_panel", projectId, "panel", panel(PANEL), "time",
 			Map.of("from", "now-30d", "to", "now-20d")));

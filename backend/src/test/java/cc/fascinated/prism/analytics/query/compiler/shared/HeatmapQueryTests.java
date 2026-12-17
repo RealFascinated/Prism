@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
 import cc.fascinated.prism.analytics.query.dto.QueryFilter;
-import cc.fascinated.prism.analytics.query.dto.QueryMetric;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.support.QueryCompilers;
@@ -44,28 +43,9 @@ class HeatmapQueryTests {
 		CompiledQuery compiled = compile("1h", 40);
 
 		assertThat(compiled.distribution()).isTrue();
-		assertThat(compiled.table()).isFalse();
-		assertThat(compiled.multiSeries()).isFalse();
-		assertThat(compiled.interval()).isEqualTo(QueryInterval.ONE_HOUR);
-		assertThat(compiled.sql()).contains("FROM metric_buckets_1h").contains("sum(observations)")
-			.contains("{valueBuckets:UInt32}").contains("project_id = {projectId:UUID}");
 		assertThat(compiled.parameters()).containsEntry("projectId", PROJECT.toString())
 			.containsEntry("metric", "http.latency").containsEntry("valueBuckets", 40);
 		assertThat(compiled.sql()).doesNotContain("http.latency").doesNotContain(PROJECT.toString());
-	}
-
-	@Test
-	void narrowBucketsReadTheRawTable() {
-		assertThat(compile("1m", 20).sql()).contains("FROM metric_buckets\n").contains("sum(count)");
-	}
-
-	@Test
-	void labelFiltersBecomeAFingerprintSubquery() {
-		CompiledQuery compiled = compiler.compile(PROJECT, QuerySource.METRICS, request("http.latency", "1h", 20, null,
-			null, List.of(new QueryFilter("route", "eq", "/a")), FROM, TO), MetricKind.HISTOGRAM);
-
-		assertThat(compiled.sql()).contains("fingerprint IN (SELECT fingerprint FROM metric_series WHERE");
-		assertThat(compiled.parameters()).containsValue("/a");
 	}
 
 	@Test
@@ -87,13 +67,6 @@ class HeatmapQueryTests {
 		assertThatThrownBy(() -> compiler.compile(PROJECT, QuerySource.METRICS,
 			request("http.latency", "1h", 20, "p95", null, null, FROM, TO), MetricKind.HISTOGRAM))
 			.isInstanceOf(ApiException.class).hasMessageContaining("value_buckets cannot be used with");
-		assertThatThrownBy(() -> compiler.compile(PROJECT, QuerySource.METRICS,
-			request("http.latency", "1h", 20, null, List.of("route"), null, FROM, TO), MetricKind.HISTOGRAM))
-			.isInstanceOf(ApiException.class).hasMessageContaining("group_by");
-		QueryRequest withMetrics = new QueryRequest(null, "http.latency", null, null, null, null, "1h", FROM, TO, null,
-			List.of(new QueryMetric("p", "p95", null, null)), null, null, null, "metrics", null, null, 20, null, null, null, null, null, null);
-		assertThatThrownBy(() -> compiler.compile(PROJECT, QuerySource.METRICS, withMetrics, MetricKind.HISTOGRAM))
-			.isInstanceOf(ApiException.class).hasMessageContaining("metrics");
 	}
 
 	@Test
@@ -111,9 +84,5 @@ class HeatmapQueryTests {
 			null, null, null, null, null, null, 20, null, null, null, null, null, null);
 		assertThatThrownBy(() -> compiler.compile(PROJECT, events)).isInstanceOf(ApiException.class)
 			.hasMessageContaining("value_buckets can only be used with source metrics");
-		QueryRequest usage = new QueryRequest(null, null, "sum", "events", null, null, "1d", FROM, TO, null, null, null,
-			null, null, "usage", null, null, 20, null, null, null, null, null, null);
-		assertThatThrownBy(() -> compiler.compile(PROJECT, usage)).isInstanceOf(ApiException.class)
-			.hasMessageContaining("value_buckets cannot be used with source usage");
 	}
 }

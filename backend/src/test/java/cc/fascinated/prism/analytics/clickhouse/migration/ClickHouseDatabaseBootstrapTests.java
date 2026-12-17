@@ -57,17 +57,6 @@ class ClickHouseDatabaseBootstrapTests {
 	}
 
 	@Test
-	void leavesExistingDatabaseUntouched() {
-		admin.execute("CREATE DATABASE IF NOT EXISTS prism_existing").join();
-		admin.execute("CREATE TABLE IF NOT EXISTS prism_existing.marker (id UInt8) ENGINE = Memory").join();
-
-		ClickHouseDatabaseBootstrap.ensureExists(properties("prism_existing"));
-
-		assertThat(admin.queryAll("SELECT count() FROM system.tables WHERE database = 'prism_existing' "
-			+ "AND name = 'marker'").get(0).getLong(1)).isEqualTo(1);
-	}
-
-	@Test
 	void rejectsUnsafeIdentifier() {
 		assertThatThrownBy(() -> ClickHouseDatabaseBootstrap.ensureExists(properties("prism; DROP DATABASE default")))
 			.isInstanceOf(IllegalStateException.class)

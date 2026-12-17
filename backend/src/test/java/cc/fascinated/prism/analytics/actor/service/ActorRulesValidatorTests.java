@@ -14,7 +14,11 @@ import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class ActorRulesValidatorTests {
 
@@ -27,55 +31,33 @@ class ActorRulesValidatorTests {
 			.doesNotThrowAnyException();
 	}
 
-	@Test
-	void rejectsEnumWithoutValues() {
-		assertRejected(presetWith(Map.of(), platform(null, 7)), "needs a values list");
-		assertRejected(presetWith(Map.of(), platform(List.of(), 7)), "needs a values list");
-	}
-
-	@Test
-	void rejectsRepeatedValues() {
-		assertRejected(presetWith(Map.of(), platform(List.of("java", "java"), 7)), "lists value java twice");
-	}
-
-	@Test
-	void rejectsBlankValues() {
-		assertRejected(presetWith(Map.of(), platform(List.of("java", " "), 7)), "values must not be blank");
-	}
-
-	@Test
-	void rejectsValuesLongerThanTheMaxLength() {
-		assertRejected(presetWith(Map.of(), platform(PLATFORMS, 3)), "longer than 3 characters");
-	}
-
-	@Test
-	void rejectsValuesOnAFormatThatIgnoresThem() {
-		Acquisition joinHost = new Acquisition("join_host", ValueFormat.DNS, 253, PLATFORMS);
-		assertThatThrownBy(() -> ActorRulesValidator.validate(presetWith(Map.of(), joinHost),
-			eventsWith(new EventField("join_host", ValueFormat.DNS, null))))
-			.isInstanceOf(IllegalArgumentException.class)
-			.hasMessageContaining("values are only allowed with format ENUM");
-	}
-
-	@Test
-	void rejectsAcquisitionValuesThatDifferFromTheEventField() {
-		assertThatThrownBy(() -> ActorRulesValidator.validate(presetWith(Map.of(), platform(PLATFORMS, 7)),
-			eventsWith(new EventField("platform", ValueFormat.ENUM, List.of("java")))))
-			.isInstanceOf(IllegalArgumentException.class)
-			.hasMessageContaining("is not declared as a field of any event with the same format and values");
-	}
-
-	@Test
-	void rejectsEnumOnARequiredKey() {
-		assertRejected(presetWith(Map.of("platform", ValueFormat.ENUM), platform(PLATFORMS, 7)),
-			"cannot use ENUM");
-	}
-
-	private static void assertRejected(ActorRules rules, String message) {
-		assertThatThrownBy(() -> ActorRulesValidator.validate(rules, eventsWith(new EventField("platform",
-			ValueFormat.ENUM, PLATFORMS))))
+	@ParameterizedTest
+	@MethodSource("invalidRules")
+	void rejectsInvalidAcquisitionRules(ActorRules rules, Map<String, EventDescriptor> events, String message) {
+		assertThatThrownBy(() -> ActorRulesValidator.validate(rules, events))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining(message);
+	}
+
+	private static Stream<Arguments> invalidRules() {
+		Map<String, EventDescriptor> platformEvents = eventsWith(new EventField("platform", ValueFormat.ENUM, PLATFORMS));
+		Acquisition joinHost = new Acquisition("join_host", ValueFormat.DNS, 253, PLATFORMS);
+		return Stream.of(
+			Arguments.of(presetWith(Map.of(), platform(null, 7)), platformEvents, "needs a values list"),
+			Arguments.of(presetWith(Map.of(), platform(List.of(), 7)), platformEvents, "needs a values list"),
+			Arguments.of(presetWith(Map.of(), platform(List.of("java", "java"), 7)), platformEvents,
+				"lists value java twice"),
+			Arguments.of(presetWith(Map.of(), platform(List.of("java", " "), 7)), platformEvents,
+				"values must not be blank"),
+			Arguments.of(presetWith(Map.of(), platform(PLATFORMS, 3)), platformEvents, "longer than 3 characters"),
+			Arguments.of(presetWith(Map.of(), joinHost),
+				eventsWith(new EventField("join_host", ValueFormat.DNS, null)),
+				"values are only allowed with format ENUM"),
+			Arguments.of(presetWith(Map.of(), platform(PLATFORMS, 7)),
+				eventsWith(new EventField("platform", ValueFormat.ENUM, List.of("java"))),
+				"is not declared as a field of any event with the same format and values"),
+			Arguments.of(presetWith(Map.of("platform", ValueFormat.ENUM), platform(PLATFORMS, 7)), platformEvents,
+				"cannot use ENUM"));
 	}
 
 	private static Acquisition platform(List<String> values, int maxLength) {

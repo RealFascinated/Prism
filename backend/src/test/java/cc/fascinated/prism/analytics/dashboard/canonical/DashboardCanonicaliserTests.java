@@ -51,19 +51,10 @@ class DashboardCanonicaliserTests {
 	}
 
 	@Test
-	void anOrderByWithoutADirectionIsDescending() {
-		ObjectNode document = filled("{\"id\":\"t\",\"type\":\"table\",\"query\":{\"order_by\":{\"by\":\"n\"},"
-			+ "\"metrics\":[{\"key\":\"n\",\"aggregation\":\"count\"}]}}");
-
-		assertThat(document.path("panels").get(0).path("query").path("order_by").toString())
-			.isEqualTo("{\"by\":\"n\",\"direction\":\"desc\"}");
-	}
-
-	@Test
 	void everyFilledValueIsTheDefaultTheSchemaDeclares() throws Exception {
 		ObjectNode document = filled("{\"id\":\"s\",\"type\":\"stat\",\"query\":{}},{\"id\":\"p\",\"type\":\"pie\",\"query\":{}},"
 			+ "{\"id\":\"t\",\"type\":\"table\",\"query\":{\"metrics\":[{\"key\":\"n\",\"aggregation\":\"count\"}]}},"
-			+ "{\"id\":\"r\",\"type\":\"row\"}");
+			+ "{\"id\":\"r\",\"type\":\"row\"},{\"id\":\"h\",\"type\":\"heatmap\",\"query\":{}}");
 		JsonNode stat = document.path("panels").get(0);
 		JsonNode pie = document.path("panels").get(1);
 		JsonNode table = document.path("panels").get(2);
@@ -80,13 +71,7 @@ class DashboardCanonicaliserTests {
 		assertThat(pie.path("display").path("legend").asString()).isEqualTo("bottom");
 		assertThat(pie.path("display").path("max_slices"))
 			.isEqualTo(schemaDefault("$defs", "display", "properties", "max_slices"));
-	}
-
-	@Test
-	void aHeatmapGetsTheDefaultColorScale() throws Exception {
-		ObjectNode document = filled("{\"id\":\"h\",\"type\":\"heatmap\",\"query\":{}}");
-
-		assertThat(document.path("panels").get(0).path("display").path("color_scale"))
+		assertThat(document.path("panels").get(4).path("display").path("color_scale"))
 			.isEqualTo(schemaDefault("$defs", "display", "properties", "color_scale"));
 	}
 

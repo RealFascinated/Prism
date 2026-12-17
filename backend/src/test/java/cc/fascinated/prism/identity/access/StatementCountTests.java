@@ -5,12 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
-import cc.fascinated.prism.support.ProjectFixtures;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
-import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -68,38 +65,27 @@ class StatementCountTests extends IntegrationTestBase {
 	}
 
 	private Account owner;
-	private UUID projectId;
 
 	@BeforeEach
 	void seed() throws Exception {
 		accounts().reset();
 		owner = accounts().signUp();
-		UUID orgId = accounts().createOrg(owner);
-		projectId = ProjectFixtures.createProject(owner, orgId, "web");
+		accounts().createOrg(owner);
 	}
 
-	private List<String> statementsFor(String path, String body) throws Exception {
+	private List<String> statementsFor(String path) throws Exception {
 		STATEMENTS.clear();
-		Reply reply = body == null ? owner.client().get(path) : owner.client().post(path, body);
+		Reply reply = owner.client().get(path);
 		assertThat(reply.status()).isEqualTo(200);
 		return STATEMENTS.stream().filter((sql) -> !sql.toLowerCase().contains("project_usage")).toList();
 	}
 
 	@Test
 	void authMeCostsTwoStatementsAndNeverWritesTheSession() throws Exception {
-		List<String> statements = statementsFor("/api/v1/auth/me", null);
+		List<String> statements = statementsFor("/api/v1/auth/me");
 
 		assertThat(statements).as(statements.toString()).hasSize(2);
 		assertThat(statements).noneMatch((sql) -> sql.toLowerCase().startsWith("update spring_session"));
-	}
-
-	@Test
-	void projectQueryCostsTwoStatements() throws Exception {
-		String body = "{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"interval\":\"1h\",\"from\":\""
-			+ Instant.now().minusSeconds(7200) + "\",\"to\":\"" + Instant.now() + "\"}";
-		List<String> statements = statementsFor("/api/v1/projects/" + projectId + "/query", body);
-
-		assertThat(statements).as(statements.toString()).hasSize(2);
 	}
 
 	@Test

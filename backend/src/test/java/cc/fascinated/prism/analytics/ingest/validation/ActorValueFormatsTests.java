@@ -16,10 +16,6 @@ class ActorValueFormatsTests {
 		assertThat(ActorValueFormats.normalize(ValueFormat.ENUM, "bedrock", 7, PLATFORMS)).contains("bedrock");
 		assertThat(ActorValueFormats.normalize(ValueFormat.ENUM, "Java", 7, PLATFORMS)).isEmpty();
 		assertThat(ActorValueFormats.normalize(ValueFormat.ENUM, "pocket", 7, PLATFORMS)).isEmpty();
-	}
-
-	@Test
-	void enumRefusesAValueLongerThanTheMaxLength() {
 		assertThat(ActorValueFormats.normalize(ValueFormat.ENUM, "bedrock", 3, List.of("bedrock"))).isEmpty();
 	}
 }

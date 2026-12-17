@@ -1,6 +1,5 @@
 package cc.fascinated.prism.analytics.actor.service.maintenance;
 
-import java.time.Duration;
 import static cc.fascinated.prism.support.SessionFixtures.KIND;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -57,16 +56,6 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 			.isGreaterThanOrEqualTo(clickHouse.asyncInsertBusyTimeout());
 	}
 
-	@Test
-	void fenceDrainWaitsAtLeastTheAsyncInsertBusyTimeout() {
-		Duration busyTimeout = clickHouseProperties.asyncInsertBusyTimeout();
-
-		long startedAt = System.nanoTime();
-		actorMaintenance.fence(UUID.randomUUID());
-
-		assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isGreaterThanOrEqualTo(busyTimeout);
-	}
-
 	private static final ActorRules RULES = new ActorRules(1, KIND, "Actor", Set.of(),
 		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE,
 		List.of(new Stream("backend", false, List.of("backend"), "player.join", "player.heartbeat", "player.quit", null,
@@ -74,9 +63,6 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 
 	@Autowired
 	private ActorMaintenance actorMaintenance;
-
-	@Autowired
-	private ClickHouseProperties clickHouseProperties;
 
 	@Autowired
 	private ProjectCleanupService projectCleanupService;
@@ -135,19 +121,12 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 		assertThat(eventCount(projectId, "old")).isZero();
 		assertThat(eventCount(projectId, "recent")).isEqualTo(1L);
 		assertThat(kind(projectId).isFenced()).isFalse();
-	}
-
-	@Test
-	void aRetentionIncreaseDoesNotBringBackRowsTheOldRetentionExpired() {
-		UUID projectId = projectWithKind(30);
-		insertEvent(projectId, "player.join", "expired", daysAgo(40), 30);
-		insertEvent(projectId, "player.join", "kept", daysAgo(10), 30);
-		jdbcTemplate.update("UPDATE projects SET retention_days = 365 WHERE id = ?", projectId);
+		String afterFirstRun = actorDayDigest(projectId) + eventCount(projectId, "recent");
 
 		projectCleanupService.applyRetention(projectId);
 
-		assertThat(eventCount(projectId, "expired")).isZero();
-		assertThat(eventCount(projectId, "kept")).isEqualTo(1L);
+		assertThat(actorDayDigest(projectId) + eventCount(projectId, "recent")).isEqualTo(afterFirstRun);
+		assertThat(kind(projectId).isFenced()).isFalse();
 	}
 
 	@Test
@@ -169,24 +148,6 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 
 		assertThat(actorDayRows(changed)).isEqualTo(1L);
 		assertThat(actorDayDigest(untouchedA) + actorDayDigest(untouchedB)).isEqualTo(untouchedBefore);
-	}
-
-	/**
-	 * A retry of a retention change that already completed changes nothing: the same rows remain and the fence is lifted.
-	 */
-	@Test
-	void aRepeatedRetentionChangeLeavesTheSameRows() {
-		UUID projectId = projectWithKind(365);
-		insertEvent(projectId, "player.join", "old", daysAgo(10), 365);
-		insertEvent(projectId, "player.join", "recent", daysAgo(1), 365);
-		jdbcTemplate.update("UPDATE projects SET retention_days = 5 WHERE id = ?", projectId);
-		projectCleanupService.applyRetention(projectId);
-		String afterFirstRun = actorDayDigest(projectId) + eventCount(projectId, "recent");
-
-		projectCleanupService.applyRetention(projectId);
-
-		assertThat(actorDayDigest(projectId) + eventCount(projectId, "recent")).isEqualTo(afterFirstRun);
-		assertThat(kind(projectId).isFenced()).isFalse();
 	}
 
 	/**

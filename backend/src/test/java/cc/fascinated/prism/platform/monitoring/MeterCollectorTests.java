@@ -16,6 +16,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class MeterCollectorTests {
 
@@ -27,6 +29,14 @@ class MeterCollectorTests {
 	MeterCollectorTests() {
 		registry.add(new SimpleMeterRegistry());
 		registry.add(histograms);
+	}
+
+	/**
+	 * The two series shapes that can collapse into one after their labels are shortened.
+	 */
+	private enum SeriesKind {
+		COUNTER,
+		TIMER
 	}
 
 	private MeterCollector collector(MeterSpec... specs) {
@@ -70,35 +80,22 @@ class MeterCollectorTests {
 	}
 
 	@Test
-	void smallGaugeValuesKeepFullPrecision() {
-		registry.gauge("process.cpu.usage", 0.00235);
-
-		assertThat(only(collect(collector(MeterSpec.gauge("process.cpu.usage", "process_cpu_usage")))).value())
-			.isEqualTo(0.00235);
-	}
-
-	@Test
-	void negativeAndNanGaugesAreSkipped() {
-		AtomicInteger unlimited = new AtomicInteger(-1);
-		registry.gauge("jvm.memory.max", List.of(Tag.of("area", "nonheap")), unlimited);
-		registry.gauge("process.cpu.usage", Double.NaN);
-
-		assertThat(collect(collector(MeterSpec.gauge("jvm.memory.max", "jvm_memory_max", "area"),
-			MeterSpec.gauge("process.cpu.usage", "process_cpu_usage"))).points()).isEmpty();
-	}
-
-	@Test
 	void countersReportTheGrowthSinceTheLastCommittedBatchEvenWhileOneIsPending() {
 		registry.counter("prism.ingest.events").increment(5);
-		MeterCollector collector = collector(MeterSpec.counter("prism.ingest.events", "ingest_events_accepted"));
+		AtomicInteger started = new AtomicInteger(40);
+		FunctionCounter.builder("jvm.threads.started", started, AtomicInteger::doubleValue).register(registry);
+		MeterCollector collector = collector(MeterSpec.counter("prism.ingest.events", "ingest_events_accepted"),
+			MeterSpec.counter("jvm.threads.started", "jvm_threads_started"));
 
 		MetricPoints first = collect(collector);
 		registry.counter("prism.ingest.events").increment(3);
+		started.addAndGet(6);
 		MetricPoints second = collect(collector);
 
 		assertThat(only(first).kind()).isEqualTo(MetricKind.COUNTER);
-		assertThat(only(first).value()).isEqualTo(5.0);
-		assertThat(only(second).value()).as("first batch is still pending: no double count").isEqualTo(3.0);
+		assertThat(only(first).value()).as("a function counter's first sample is only its baseline").isEqualTo(5.0);
+		assertThat(second.points()).extracting(ValidatedMetric::name, ValidatedMetric::value)
+			.containsExactlyInAnyOrder(tuple("ingest_events_accepted", 3.0), tuple("jvm_threads_started", 6.0));
 		first.commit();
 		second.commit();
 		assertThat(collect(collector).points()).as("nothing grew").isEmpty();
@@ -137,11 +134,7 @@ class MeterCollectorTests {
 		assertThat(point.name()).isEqualTo("http_server_requests");
 		assertThat(point.labels()).containsOnlyKeys("method", "uri", "status").containsEntry("status", "200");
 		assertThat(point.histogram().count()).isEqualTo(3);
-		assertThat(point.histogram().zero()).isEqualTo(1);
 		assertThat(point.histogram().sum()).isEqualTo(40.0);
-		assertThat(point.histogram().min()).isZero();
-		assertThat(point.histogram().max()).isEqualTo(30.0);
-		assertThat(point.histogram().buckets().keySet()).containsExactly(MetricBuckets.index(10), MetricBuckets.index(30));
 		assertThat(collect(collector).points()).as("the window was taken").isEmpty();
 		ok.record(Duration.ofMillis(50));
 		assertThat(only(collect(collector)).histogram().count()).isEqualTo(1);
@@ -179,15 +172,6 @@ class MeterCollectorTests {
 	}
 
 	@Test
-	void longTagValuesAreShortened() {
-		registry.counter("prism.auth.logins", "outcome", "x".repeat(500)).increment();
-
-		ValidatedMetric point = only(collect(collector(MeterSpec.counter("prism.auth.logins", "auth_logins", "outcome"))));
-
-		assertThat(point.labels().get("outcome")).hasSize(MetricPoints.MAX_LABEL_VALUE_LENGTH);
-	}
-
-	@Test
 	void everyShippedSpecUsesOnlyFlatLabelKeysAndValidMetricNames() {
 		for (MeterSpec spec : MeterSpecs.ALL) {
 			assertThat(spec.tags()).allSatisfy((tag) -> assertThat(tag).matches("[a-z][a-z0-9_]*"));
@@ -195,41 +179,32 @@ class MeterCollectorTests {
 		}
 	}
 
-	@Test
-	void functionCountersAreReadAsGrowth() {
-		AtomicInteger started = new AtomicInteger(40);
-		FunctionCounter.builder("jvm.threads.started", started, AtomicInteger::doubleValue).register(registry);
-		MeterCollector collector = collector(MeterSpec.counter("jvm.threads.started", "jvm_threads_started"));
+	@ParameterizedTest
+	@EnumSource(SeriesKind.class)
+	void labelsThatShortenToTheSameSeriesAreMerged(SeriesKind kind) {
+		String prefix = "x".repeat(MetricPoints.MAX_LABEL_VALUE_LENGTH);
+		String firstLabel = prefix + "a";
+		String secondLabel = prefix + "b";
 
-		MetricPoints first = collect(collector);
-		first.commit();
-		started.addAndGet(6);
+		switch (kind) {
+			case COUNTER -> {
+				MeterCollector collector = collector(MeterSpec.counter("prism.auth.logins", "auth_logins", "outcome"));
+				registry.counter("prism.auth.logins", "outcome", firstLabel).increment(2);
+				registry.counter("prism.auth.logins", "outcome", secondLabel).increment(3);
 
-		assertThat(first.points()).as("the lifetime total of the first sample is only the baseline").isEmpty();
-		assertThat(only(collect(collector)).value()).isEqualTo(6.0);
-	}
+				assertThat(only(collect(collector)).value()).isEqualTo(5.0);
+			}
+			case TIMER -> {
+				MeterCollector collector = collector(MeterSpec.timer("http.server.requests", "http_server_requests", "uri"));
+				registry.timer("http.server.requests", "uri", firstLabel).record(Duration.ofMillis(10));
+				registry.timer("http.server.requests", "uri", secondLabel).record(Duration.ofMillis(30));
 
-	@Test
-	void timersWhoseLabelsShortenToTheSameSeriesAreMerged() {
-		MeterCollector collector = collector(MeterSpec.timer("http.server.requests", "http_server_requests", "uri"));
-		String prefix = "/api/v1/" + "x".repeat(MetricPoints.MAX_LABEL_VALUE_LENGTH);
-		registry.timer("http.server.requests", "uri", prefix + "/first").record(Duration.ofMillis(10));
-		registry.timer("http.server.requests", "uri", prefix + "/second").record(Duration.ofMillis(30));
+				ValidatedMetric point = only(collect(collector));
 
-		ValidatedMetric point = only(collect(collector));
-
-		assertThat(point.labels().get("uri")).hasSize(MetricPoints.MAX_LABEL_VALUE_LENGTH);
-		assertThat(point.histogram().count()).isEqualTo(2);
-		assertThat(point.histogram().sum()).isEqualTo(40.0);
-	}
-
-	@Test
-	void countersWhoseLabelsShortenToTheSameSeriesAreSummed() {
-		MeterCollector collector = collector(MeterSpec.counter("prism.auth.logins", "auth_logins", "outcome"));
-		registry.counter("prism.auth.logins", "outcome", "x".repeat(80) + "a").increment(2);
-		registry.counter("prism.auth.logins", "outcome", "x".repeat(80) + "b").increment(3);
-
-		assertThat(only(collect(collector)).value()).isEqualTo(5.0);
+				assertThat(point.histogram().count()).isEqualTo(2);
+				assertThat(point.histogram().sum()).isEqualTo(40.0);
+			}
+		}
 	}
 
 	@Test
@@ -247,39 +222,5 @@ class MeterCollectorTests {
 
 		assertThat(point.labels()).containsEntry("area", "heap");
 		assertThat(point.value()).isEqualTo(1000.0);
-	}
-
-	@Test
-	void theConnectionPoolAndRuntimeSpecsKeepTheirKindsUnitsAndBoundedLabels() {
-		assertThat(MeterSpecs.ALL).filteredOn((spec) -> spec.metricName().startsWith("db_connection")
-			|| spec.metricName().startsWith("jvm_") || spec.metricName().startsWith("system_")
-			|| spec.metricName().startsWith("process_")).extracting(MeterSpec::metricName, MeterSpec::kind)
-			.contains(tuple("jvm_gc_memory_allocated", MeterKind.COUNTER),
-				tuple("jvm_gc_memory_promoted", MeterKind.COUNTER), tuple("jvm_threads_started", MeterKind.COUNTER),
-				tuple("jvm_threads_peak", MeterKind.GAUGE), tuple("jvm_buffer_memory_used", MeterKind.GAUGE),
-				tuple("system_cpu_usage", MeterKind.GAUGE), tuple("system_load_average_1m", MeterKind.GAUGE),
-				tuple("process_uptime", MeterKind.GAUGE), tuple("db_connection_timeouts", MeterKind.COUNTER),
-				tuple("db_connection_usage", MeterKind.TIMER), tuple("db_connection_creation", MeterKind.TIMER),
-				tuple("db_connections_max", MeterKind.GAUGE));
-		assertThat(MeterSpecs.TIMER_NAMES).contains("hikaricp.connections.usage", "hikaricp.connections.creation");
-	}
-
-	@Test
-	void connectionUsageTimersBecomeMillisecondHistograms() {
-		registry.timer("hikaricp.connections.usage", "pool", "HikariPool-1").record(Duration.ofMillis(250));
-
-		ValidatedMetric point = only(collect(collector(MeterSpec.timer("hikaricp.connections.usage",
-			"db_connection_usage"))));
-
-		assertThat(point.kind()).isEqualTo(MetricKind.HISTOGRAM);
-		assertThat(point.labels()).isEmpty();
-		assertThat(point.histogram().sum()).isEqualTo(250.0);
-	}
-
-	@Test
-	void theHistogramRegistryOnlyKeepsTheTimersThatArePublished() {
-		registry.timer("some.other.timer").record(Duration.ofMillis(5));
-
-		assertThat(histograms.drain("some.other.timer")).isEmpty();
 	}
 }

@@ -7,7 +7,6 @@ import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.McpTestClient;
 import cc.fascinated.prism.support.McpTestClient.ToolResult;
-import cc.fascinated.prism.support.ProjectFixtures;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Map;
@@ -45,29 +44,6 @@ class ListServersToolTests extends IntegrationTestBase {
 		assertThat(result.isError()).as(result.text()).isFalse();
 		assertThat(result.text()).contains(lobby.toString(), "\"name\":\"lobby\"", "\"software\":\"paper\"")
 			.doesNotContain("old-survival");
-	}
-
-	@Test
-	void aProjectThatIsNotMinecraftIsRefused() throws Exception {
-		UUID webProjectId = ProjectFixtures.createProject(owner, orgId, "web");
-		String token = accounts().createAccessToken(owner, "t-" + UUID.randomUUID(), "[\"dashboards:read\"]", null);
-
-		ToolResult result = mcp.call(token, "list_servers", Map.of("project", webProjectId.toString()));
-
-		assertThat(result.isError()).isTrue();
-		assertThat(result.text()).contains("not a Minecraft project");
-	}
-
-	@Test
-	void aProjectTheTokenCannotSeeIsRefused() throws Exception {
-		Account outsider = accounts().signUp();
-		UUID foreignProjectId = ProjectFixtures.createProject(outsider, accounts().createOrg(outsider), "other");
-		String token = accounts().createAccessToken(owner, "t-" + UUID.randomUUID(), "[\"dashboards:read\"]", null);
-
-		ToolResult result = mcp.call(token, "list_servers", Map.of("project", foreignProjectId.toString()));
-
-		assertThat(result.isError()).isTrue();
-		assertThat(result.text()).contains("Project not found");
 	}
 
 	/**

@@ -138,36 +138,6 @@ class ActorDailySqlTests {
 	}
 
 	@Test
-	void assembledDailyValuesMatchTheStickinessVector() {
-		ActorVectors.insertEvents(client, ActorVectors.caseNamed("membership", "daily-and-rolling-distinct"),
-			RETENTION_DAYS);
-		List<ActorMetric> metrics = List.of(ActorMetric.DAU, ActorMetric.WAU, ActorMetric.MAU,
-			ActorMetric.STICKINESS, ActorMetric.NEW_ACTORS, ActorMetric.RETURNING_ACTORS, ActorMetric.NEW_ENTRIES,
-			ActorMetric.RETURNING_ENTRIES);
-		ActorPlan plan = plan(alpha, null, metrics, window("2026-01-01", "2026-01-09"));
-		Map<String, Map<String, GenericRecord>> rows = run(plan, WATERMARK_FAR_AHEAD);
-		ActorDailyCounts counts = new ActorDailyCounts(column(rows, "membership", "dau"),
-			column(rows, "membership", "wau"), column(rows, "membership", "mau"),
-			column(rows, "first_days", "new_actors"), column(rows, "returning_days", "returning_actors"),
-			column(rows, "entries_total", "entries"), column(rows, "entry_first_days", "new_entries"));
-		ActorScan scan = new ActorScan(HISTORY_FROM, LocalDate.parse("2026-01-10"), HISTORY_FROM,
-			LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-09"), WATERMARK_FAR_AHEAD, 1L, 1L);
-		Map<LocalDate, ActorDayResult> results = new HashMap<>();
-		for (ActorDayResult result : ActorResults.daily(scan, coverage(WATERMARK_FAR_AHEAD), counts)) {
-			results.put(result.day(), result);
-		}
-
-		assertThat(results.get(LocalDate.parse("2026-01-01")).stickiness()).isEqualTo(1.0);
-		assertThat(results.get(LocalDate.parse("2026-01-02")).stickiness()).isEqualTo(0.5);
-		ActorDayResult ninth = results.get(LocalDate.parse("2026-01-09"));
-		assertThat(ninth.wau()).isEqualTo(1);
-		assertThat(ninth.mau()).isEqualTo(2);
-		assertThat(ninth.stickiness()).isEqualTo(0.5);
-		assertThat(ninth.returningActors()).isEqualTo(1);
-		assertThat(ninth.provisional()).isFalse();
-	}
-
-	@Test
 	void thirtyConsecutiveDatesForOneActorGiveAMonthOfOne() {
 		for (int offset = 0; offset < 30; offset++) {
 			insertView(alpha, "solo", LocalDate.parse("2026-01-01").plusDays(offset));

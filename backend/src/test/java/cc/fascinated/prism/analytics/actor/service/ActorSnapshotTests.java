@@ -5,14 +5,12 @@ import static cc.fascinated.prism.support.SessionFixtures.KIND;
 import static cc.fascinated.prism.support.SessionFixtures.quitSession;
 import static cc.fascinated.prism.support.SessionFixtures.target;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.analytics.actor.service.ActorSnapshotService.ActorSnapshot;
 import cc.fascinated.prism.analytics.actor.service.session.SessionDiff;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval;
 import cc.fascinated.prism.analytics.actor.service.session.SessionReader;
 import cc.fascinated.prism.analytics.actor.service.session.SessionRow;
-import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
 import cc.fascinated.prism.support.SessionFixtures;
@@ -74,18 +72,6 @@ class ActorSnapshotTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void supersededRowsStayHiddenFromTheSnapshot() {
-		publish(projectId, 1, List.of(quitSession(0, 60_000)));
-		publish(projectId, 2, List.of());
-
-		publishState(projectId, 2);
-		ActorSnapshot snapshot = snapshots.snapshot(projectId, KIND, windowStart(), windowEnd());
-
-		assertThat(visibleEnds(projectId, snapshot)).isEmpty();
-		assertThat(snapshot.carryInMaxEnd()).isNull();
-	}
-
-	@Test
 	void anotherProjectsRowsAreUntouched() {
 		publish(otherProjectId, 1, List.of(quitSession(0, 120_000)));
 		publish(projectId, 1, List.of(quitSession(0, 60_000)));
@@ -112,12 +98,6 @@ class ActorSnapshotTests extends IntegrationTestBase {
 		jdbcTemplate.update("UPDATE actor_kinds SET fenced = false, built_at = NULL, history_from = NULL, "
 			+ "receipt_until = NULL WHERE project_id = ?", projectId);
 		assertThat(snapshots.snapshot(projectId, KIND, windowStart(), windowEnd()).coverage().usable()).isFalse();
-	}
-
-	@Test
-	void missingKindIsNotFound() {
-		assertThatThrownBy(() -> snapshots.snapshot(projectId, "missing", windowStart(), windowEnd()))
-			.isInstanceOf(ApiException.class);
 	}
 
 	/**

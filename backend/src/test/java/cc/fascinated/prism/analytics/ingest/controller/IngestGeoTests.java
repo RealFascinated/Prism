@@ -19,7 +19,11 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -33,6 +37,11 @@ class IngestGeoTests extends IntegrationTestBase {
 	/** A documentation-range address that the synthetic database maps to AU. The sentinel must never be stored. */
 	private static final String SENTINEL_ADDRESS = "203.0.113.77";
 	private static final String PLAYER = "0b5e7a10-0000-4000-8000-000000000001";
+	private static final String NETWORK_JOIN = "{\"event_name\":\"network.join\",\"actor_kind\":\"player\",\"actor_id\":\"" + PLAYER
+		+ "\",\"client_ip\":\"" + SENTINEL_ADDRESS + "\",\"properties\":{\"player_uuid\":\"" + PLAYER
+		+ "\",\"player_name\":\"Steve\",\"server\":\"" + SERVER_ID + "\",\"layer\":\"proxy\",\"platform\":\"java\"}}";
+	private static final String HEARTBEAT_WITH_CLIENT_IP = "{\"event_name\":\"player.heartbeat\",\"actor_kind\":\"player\","
+		+ "\"actor_id\":\"" + PLAYER + "\",\"client_ip\":\"" + SENTINEL_ADDRESS + "\"}";
 	private static final Path GEO_DIRECTORY = createGeoDirectory();
 
 	@Autowired
@@ -93,13 +102,20 @@ class IngestGeoTests extends IntegrationTestBase {
 		return clickHouse.queryAll(sql).get(0).getLong(1);
 	}
 
+	/**
+	 * Client-IP refusals: a public key may never send one, and a secret key may send one only on events that declare it.
+	 *
+	 * @return whether the key is public, and the event that carries the client IP
+	 */
+	static Stream<Arguments> clientIpRefusals() {
+		return Stream.of(Arguments.of(true, NETWORK_JOIN), Arguments.of(false, HEARTBEAT_WITH_CLIENT_IP));
+	}
+
 	@Test
 	void secretNetworkJoinStoresTheCountryAndNeverTheAddress() throws Exception {
 		Seeded seeded = minecraftProject();
-		String event = "{\"event_name\":\"network.join\",\"actor_kind\":\"player\",\"actor_id\":\"" + PLAYER + "\","
-			+ "\"client_ip\":\"" + SENTINEL_ADDRESS + "\",\"properties\":{\"player_uuid\":\"" + PLAYER + "\",\"player_name\":\"Steve\",\"server\":\"018f3c2a-7b8c-7d4e-9f10-0123456789ab\",\"layer\":\"proxy\",\"platform\":\"java\"}}";
 
-		Response response = ingest().post(seeded.key(), batch(event));
+		Response response = ingest().post(seeded.key(), batch(NETWORK_JOIN));
 
 		assertThat(response.status()).isEqualTo(200);
 		assertThat(response.body().get("rejected").size()).isZero();
@@ -110,28 +126,19 @@ class IngestGeoTests extends IntegrationTestBase {
 			+ "' AND positionCaseInsensitive(toString(properties), '" + SENTINEL_ADDRESS + "') > 0")).isZero();
 	}
 
-	@Test
-	void publicKeyCannotSendClientIp() throws Exception {
+	@ParameterizedTest
+	@MethodSource("clientIpRefusals")
+	void clientIpIsRefused(boolean publicKey, String event) throws Exception {
 		Seeded seeded = minecraftProject();
-		String publicKey = ProjectFixtures.apiKey(jdbcTemplate, seeded.projectId(), null, "PUBLIC", false,
-			new String[] {"https://app.example.com"}).key();
-		String event = "{\"event_name\":\"network.join\",\"actor_kind\":\"player\",\"actor_id\":\"" + PLAYER + "\","
-			+ "\"client_ip\":\"" + SENTINEL_ADDRESS + "\",\"properties\":{\"player_uuid\":\"" + PLAYER + "\",\"player_name\":\"Steve\",\"server\":\"018f3c2a-7b8c-7d4e-9f10-0123456789ab\",\"layer\":\"proxy\",\"platform\":\"java\"}}";
+		String key = seeded.key();
+		String[] headers = new String[0];
+		if (publicKey) {
+			key = ProjectFixtures.apiKey(jdbcTemplate, seeded.projectId(), null, "PUBLIC", false,
+				new String[] {"https://app.example.com"}).key();
+			headers = new String[] {"Origin", "https://app.example.com"};
+		}
 
-		Response response = ingest().post(publicKey, batch(event), "Origin", "https://app.example.com");
-
-		assertThat(response.body().get("rejected").get(0).get("code").asString()).isEqualTo("invalid_actor_context");
-		assertThat(response.body().toString()).doesNotContain(SENTINEL_ADDRESS);
-		assertThat(count("SELECT count() FROM events WHERE project_id = '" + seeded.projectId() + "'")).isZero();
-	}
-
-	@Test
-	void clientIpIsRejectedOnEventsThatDoNotDeclareIt() throws Exception {
-		Seeded seeded = minecraftProject();
-		String event = "{\"event_name\":\"player.heartbeat\",\"actor_kind\":\"player\",\"actor_id\":\"" + PLAYER + "\","
-			+ "\"client_ip\":\"" + SENTINEL_ADDRESS + "\"}";
-
-		Response response = ingest().post(seeded.key(), batch(event));
+		Response response = ingest().post(key, batch(event), headers);
 
 		assertThat(response.body().get("rejected").get(0).get("code").asString()).isEqualTo("invalid_actor_context");
 		assertThat(response.body().toString()).doesNotContain(SENTINEL_ADDRESS);

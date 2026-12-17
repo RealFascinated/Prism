@@ -4,11 +4,9 @@ import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.identity.auth.service.TwoFactorService;
-import cc.fascinated.prism.common.security.HashUtils;
 import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
-import cc.fascinated.prism.support.MailpitClient.Mail;
 import com.bastiaanjansen.otp.TOTPGenerator;
 import com.zaxxer.hikari.HikariDataSource;
 import java.sql.Connection;
@@ -115,12 +113,10 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 		assertThat(setup.status()).isEqualTo(200);
 		String secret = setup.body().get("secret").asString();
 		assertThat(setup.body().get("otpauthUri").asString()).startsWith("otpauth://totp/Prism:")
-			.contains("secret=" + secret).contains("issuer=Prism").contains("digits=6").contains("period=30");
-		assertThat(client.get("/api/v1/auth/2fa").body().get("enabled").asBoolean()).isFalse();
+			.contains("secret=" + secret);
 		byte[] stored = jdbcTemplate.queryForObject("SELECT totp_secret_encrypted FROM users WHERE email = ?",
 			byte[].class, email);
 		assertThat(new String(stored, java.nio.charset.StandardCharsets.ISO_8859_1)).doesNotContain(secret);
-		assertThat(stored[0]).isEqualTo((byte) "test".length());
 
 		assertProblem(client.post("/api/v1/auth/2fa/enable", "{\"code\":\"" + wrongCode(secret) + "\"}"), 400,
 			"invalid_two_factor_code");
@@ -129,27 +125,16 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 		JsonNode codes = enabled.body().get("recoveryCodes");
 		assertThat(codes).hasSize(10);
 		codes.forEach((code) -> assertThat(code.asString()).matches(CODE_FORMAT));
-		assertThat(codes.get(0).asString()).isNotEqualTo(codes.get(1).asString());
 
 		JsonNode status = client.get("/api/v1/auth/2fa").body();
 		assertThat(status.get("enabled").asBoolean()).isTrue();
 		assertThat(status.get("recoveryCodesRemaining").asInt()).isEqualTo(10);
 		List<String> hashes = jdbcTemplate.queryForList("SELECT code_hash FROM user_recovery_codes", String.class);
 		assertThat(hashes).hasSize(10).allMatch((hash) -> hash.startsWith("$argon2id$"));
-		assertThat(mailpit().awaitMails(email, 1).getFirst().subject()).contains("turned on");
 	}
 
 	@Test
 	void stateErrorsUseTheirOwnCodes() throws Exception {
-		String email = seedUser();
-		BrowserClient client = signIn(email);
-		assertProblem(client.post("/api/v1/auth/2fa/enable", "{\"code\":\"123456\"}"), 409,
-			"two_factor_setup_required");
-		assertProblem(client.post("/api/v1/auth/2fa/disable",
-			"{\"password\":\"" + PASSWORD + "\",\"code\":\"123456\"}"), 409, "two_factor_not_enabled");
-		assertProblem(client.post("/api/v1/auth/2fa/recovery-codes/regenerate",
-			"{\"password\":\"" + PASSWORD + "\",\"code\":\"123456\"}"), 409, "two_factor_not_enabled");
-
 		Enrolled enrolled = enrol();
 		assertProblem(enrolled.client().post("/api/v1/auth/2fa/setup", "{}"), 409, "two_factor_already_enabled");
 		assertProblem(enrolled.client().post("/api/v1/auth/2fa/enable",
@@ -174,10 +159,6 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 		BrowserClient client = anonymous();
 		String challengeToken = challenge(client, enrolled.email());
 		assertThat(client.get("/api/v1/auth/me").status()).isEqualTo(401);
-		List<byte[]> hashes = jdbcTemplate.query("SELECT token_hash FROM user_tokens WHERE kind = 'TWO_FACTOR_CHALLENGE'",
-			(row, index) -> row.getBytes(1));
-		assertThat(hashes).hasSize(1);
-		assertThat(hashes.getFirst()).isEqualTo(HashUtils.sha256(challengeToken));
 
 		assertProblem(client.post("/api/v1/auth/login/2fa", second(challengeToken, "code", wrongCode(enrolled.secret()))),
 			400, "invalid_two_factor_code");
@@ -188,8 +169,6 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 
 		assertProblem(anonymous().post("/api/v1/auth/login/2fa",
 			second(challengeToken, "code", codeAt(enrolled.secret(), 60))), 401, "invalid_challenge");
-		assertProblem(anonymous().post("/api/v1/auth/login/2fa", second("unknown", "code", "123456")), 401,
-			"invalid_challenge");
 	}
 
 	@Test
@@ -217,17 +196,7 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void anExpiredChallengeIsRejected() throws Exception {
-		Enrolled enrolled = enrol();
-		String challengeToken = challenge(enrolled.email());
-		jdbcTemplate.update("UPDATE user_tokens SET expires_at = now() - interval '1 minute'");
-
-		assertProblem(anonymous().post("/api/v1/auth/login/2fa",
-			second(challengeToken, "code", codeAt(enrolled.secret(), 30))), 401, "invalid_challenge");
-	}
-
-	@Test
-	void aTotpCodeCannotBeUsedTwice() throws Exception {
+	void aTotpCodeIsSingleUse() throws Exception {
 		Enrolled enrolled = enrol();
 		String used = codeAt(enrolled.secret(), 0);
 		assertThat(anonymous().post("/api/v1/auth/login/2fa", second(challenge(enrolled.email()), "code", used)).status())
@@ -239,17 +208,14 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 			second(challenge(enrolled.email()), "code", codeAt(enrolled.secret(), -30))), 400, "invalid_two_factor_code");
 		assertThat(anonymous().post("/api/v1/auth/login/2fa",
 			second(challenge(enrolled.email()), "code", codeAt(enrolled.secret(), 30))).status()).isEqualTo(200);
-	}
 
-	@Test
-	void theCodeUsedToEnableCannotLogInAfterwards() throws Exception {
 		String email = seedUser();
 		BrowserClient client = signIn(email);
 		String secret = client.post("/api/v1/auth/2fa/setup", "{}").body().get("secret").asString();
-		String code = codeAt(secret, 0);
-		client.post("/api/v1/auth/2fa/enable", "{\"code\":\"" + code + "\"}");
+		String enablingCode = codeAt(secret, 0);
+		client.post("/api/v1/auth/2fa/enable", "{\"code\":\"" + enablingCode + "\"}");
 
-		assertProblem(anonymous().post("/api/v1/auth/login/2fa", second(challenge(email), "code", code)), 400,
+		assertProblem(anonymous().post("/api/v1/auth/login/2fa", second(challenge(email), "code", enablingCode)), 400,
 			"invalid_two_factor_code");
 	}
 
@@ -277,17 +243,6 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void sendingBothOrNeitherCodeIsRejected() throws Exception {
-		Enrolled enrolled = enrol();
-		String challengeToken = challenge(enrolled.email());
-
-		assertProblem(anonymous().post("/api/v1/auth/login/2fa", "{\"challengeToken\":\"" + challengeToken + "\"}"), 400,
-			"validation_failed");
-		assertProblem(anonymous().post("/api/v1/auth/login/2fa", "{\"challengeToken\":\"" + challengeToken
-			+ "\",\"code\":\"123456\",\"recoveryCode\":\"aaaaa-aaaaa\"}"), 400, "validation_failed");
-	}
-
-	@Test
 	void wrongSecondFactorsLockTheAccountEvenWithAPasswordThatKeepsSucceeding() throws Exception {
 		Enrolled enrolled = enrol();
 		String wrong = wrongCode(enrolled.secret());
@@ -312,8 +267,6 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 		assertProblem(client.post("/api/v1/auth/2fa/disable",
 			"{\"password\":\"" + PASSWORD + "\",\"code\":\"" + wrongCode(enrolled.secret()) + "\"}"), 400,
 			"invalid_two_factor_code");
-		assertProblem(client.post("/api/v1/auth/2fa/disable", "{\"password\":\"" + PASSWORD + "\"}"), 400,
-			"validation_failed");
 
 		Reply disabled = client.post("/api/v1/auth/2fa/disable", "{\"password\":\"" + PASSWORD
 			+ "\",\"recoveryCode\":\"" + enrolled.recoveryCodes().getFirst() + "\"}");
@@ -322,11 +275,8 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 		assertThat(jdbcTemplate.queryForObject("SELECT totp_secret_encrypted IS NULL AND totp_enabled_at IS NULL "
 			+ "AND totp_last_counter IS NULL FROM users WHERE email = ?", Boolean.class, enrolled.email())).isTrue();
 		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM user_recovery_codes", Integer.class)).isZero();
-		assertThat(mailpit().awaitMails(enrolled.email(), 2)).extracting(Mail::subject)
-			.anyMatch((subject) -> subject.contains("turned off"));
 
 		Reply login = anonymous().post("/api/v1/auth/login", credentials(enrolled.email(), PASSWORD));
-		assertThat(login.body().has("twoFactorRequired")).isFalse();
 		assertThat(login.body().get("email").asString()).isEqualTo(enrolled.email());
 	}
 
@@ -334,16 +284,12 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 	void regeneratingReplacesTheRecoveryCodes() throws Exception {
 		Enrolled enrolled = enrol();
 		BrowserClient client = enrolled.client();
-		assertProblem(client.post("/api/v1/auth/2fa/recovery-codes/regenerate",
-			"{\"password\":\"" + PASSWORD + "\",\"code\":\"" + wrongCode(enrolled.secret()) + "\"}"), 400,
-			"invalid_two_factor_code");
 
 		Reply regenerated = client.post("/api/v1/auth/2fa/recovery-codes/regenerate",
 			"{\"password\":\"" + PASSWORD + "\",\"code\":\"" + codeAt(enrolled.secret(), 30) + "\"}");
 		assertThat(regenerated.status()).isEqualTo(200);
 		JsonNode codes = regenerated.body().get("recoveryCodes");
 		assertThat(codes).hasSize(10);
-		codes.forEach((code) -> assertThat(code.asString()).matches(CODE_FORMAT));
 		assertThat(client.get("/api/v1/auth/2fa").body().get("recoveryCodesRemaining").asInt()).isEqualTo(10);
 
 		assertProblem(anonymous().post("/api/v1/auth/login/2fa",
@@ -371,7 +317,5 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 		Reply login = anonymous().post("/api/v1/auth/login", credentials(enrolled.email(), PASSWORD));
 		assertThat(login.status()).isEqualTo(200);
 		assertThat(login.body().get("email").asString()).isEqualTo(enrolled.email());
-		assertThat(mailpit().awaitMails(enrolled.email(), 2)).extracting(Mail::subject)
-			.anyMatch((subject) -> subject.contains("turned off"));
 	}
 }

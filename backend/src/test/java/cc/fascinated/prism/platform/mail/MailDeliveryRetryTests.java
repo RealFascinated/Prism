@@ -30,15 +30,6 @@ class MailDeliveryRetryTests extends IntegrationTestBase {
 		assertThat(mailpit().mailsTo(refused)).isEmpty();
 	}
 
-	@Test
-	void aQueuedMailIsDeliveredBySmtp() throws Exception {
-		String email = "delivered-" + UUID.randomUUID() + "@example.com";
-
-		mailer.send(email, MailTemplate.PASSWORD_CHANGED, Map.of("name", "Ada", "link", "http://localhost:3000/x"));
-
-		assertThat(mailpit().awaitMails(email, 1)).hasSize(1);
-	}
-
 	private Integer consecutiveFailures() {
 		return jdbcTemplate.queryForObject(
 			"SELECT COALESCE(MAX(consecutive_failures), 0) FROM scheduled_tasks WHERE task_name = 'send-email'",

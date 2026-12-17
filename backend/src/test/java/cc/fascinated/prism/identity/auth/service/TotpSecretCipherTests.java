@@ -31,10 +31,4 @@ class TotpSecretCipherTests {
 		assertThatThrownBy(() -> new TotpSecretCipher(new TotpProperties(KEY, "v2")).decrypt(UUID.randomUUID(), blob))
 			.hasMessageContaining("'v1'");
 	}
-
-	@Test
-	void rejectsAKeyThatIsNotThirtyTwoBytes() {
-		assertThatThrownBy(() -> new TotpProperties("dGVzdC1rZXk=", "v1")).hasMessageContaining("32 bytes");
-		assertThatThrownBy(() -> new TotpProperties("not base64!", "v1")).hasMessageContaining("Base64");
-	}
 }

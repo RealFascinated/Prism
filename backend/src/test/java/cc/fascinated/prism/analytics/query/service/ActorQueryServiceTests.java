@@ -35,6 +35,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -132,20 +134,19 @@ class ActorQueryServiceTests extends IntegrationTestBase {
 		assertThat(response.series().getFirst().values()).containsExactly(null, 0.0);
 	}
 
-	@Test
-	void regressionNullMetricEntryIsAnInvalidQuery() {
-		assertThatThrownBy(() -> query("""
-			{"metrics":[null],"from":"2026-12-05T00:00:00Z","to":"2026-12-06T00:00:00Z"}
-			""")).isInstanceOfSatisfying(ApiException.class,
-				(exception) -> assertThat(exception.getCode()).isEqualTo("invalid_query"));
+	@ParameterizedTest
+	@MethodSource("queriesWithNullEntries")
+	void regressionNullEntriesAreInvalidQueries(String queryJson) {
+		assertThatThrownBy(() -> query(queryJson)).isInstanceOfSatisfying(ApiException.class,
+			(exception) -> assertThat(exception.getCode()).isEqualTo("invalid_query"));
 	}
 
-	@Test
-	void regressionNullFilterEntryIsAnInvalidQuery() {
-		assertThatThrownBy(() -> query("""
+	static List<String> queriesWithNullEntries() {
+		return List.of("""
+			{"metrics":[null],"from":"2026-12-05T00:00:00Z","to":"2026-12-06T00:00:00Z"}
+			""", """
 			{"aggregation":"dau","interval":"1d","filters":[null],"from":"2026-12-05T00:00:00Z","to":"2026-12-06T00:00:00Z"}
-			""")).isInstanceOfSatisfying(ApiException.class,
-				(exception) -> assertThat(exception.getCode()).isEqualTo("invalid_query"));
+			""");
 	}
 
 	@Test

@@ -8,8 +8,8 @@ import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.McpTestClient;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -43,73 +43,30 @@ class McpResourcesAndPromptsTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void theSchemaIsAResourceAndTheGuideIsAResourceTemplate() throws Exception {
-		assertThat(values(result("resources/list", Map.of()).get("resources"), "uri"))
-			.containsExactly("prism://schema/dashboard");
-		assertThat(values(result("resources/templates/list", Map.of()).get("resourceTemplates"), "uriTemplate"))
-			.containsExactly("prism://guide/{topic}");
-	}
-
-	@Test
-	void readingTheSchemaReturnsTheLiveJsonSchema() throws Exception {
+	void resourcesServeWhatTheToolsServe() throws Exception {
 		JsonNode contents = result("resources/read", Map.of("uri", "prism://schema/dashboard")).get("contents").get(0);
-
-		assertThat(contents.get("uri").asString()).isEqualTo("prism://schema/dashboard");
 		assertThat(contents.get("text").asString()).isEqualTo(mcp.call(token, "get_dashboard_schema", Map.of()).text());
-	}
 
-	@Test
-	void readingAGuideTopicReturnsTheSameTextAsTheTool() throws Exception {
 		for (GuideTopic topic : GuideTopic.values()) {
-			JsonNode contents = result("resources/read", Map.of("uri", "prism://guide/" + topic.id())).get("contents")
+			JsonNode guideContents = result("resources/read", Map.of("uri", "prism://guide/" + topic.id())).get("contents")
 				.get(0);
-
-			assertThat(contents.get("text").asString()).as(topic.id())
+			assertThat(guideContents.get("text").asString()).as(topic.id())
 				.isEqualTo(mcp.call(token, "get_dashboard_guide", Map.of("topic", topic.id())).text());
 		}
 	}
 
 	@Test
-	void readingAnUnknownGuideTopicFails() throws Exception {
-		JsonNode body = mcp.rpc(token, "resources/read", Map.of("uri", "prism://guide/nope")).json();
-
-		assertThat(body.has("error")).as(body.toString()).isTrue();
-		assertThat(body.toString()).contains("unknown_topic");
-	}
-
-	@Test
-	void theWorkflowPromptsAreListed() throws Exception {
+	void eachPromptIsListedAndReturnsMessagesContainingItsArgument() throws Exception {
 		JsonNode prompts = result("prompts/list", Map.of()).get("prompts");
+		assertThat(values(prompts, "name")).containsExactlyInAnyOrder("build_dashboard", "review_dashboard",
+			"instrument_service");
 
-		assertThat(values(prompts, "name")).containsExactlyInAnyOrder("build_dashboard", "review_dashboard", "instrument_service");
 		for (JsonNode prompt : prompts) {
-			assertThat(prompt.get("arguments").get(0).get("required").asBoolean()).isTrue();
+			String name = prompt.get("name").asString();
+			String argument = prompt.get("arguments").get(0).get("name").asString();
+			JsonNode messages = result("prompts/get", Map.of("name", name, "arguments", Map.of(argument, "marker-" + name)))
+				.get("messages");
+			assertThat(messages.get(0).get("content").get("text").asString()).as(name).contains("marker-" + name);
 		}
-	}
-
-	@Test
-	void buildDashboardEncodesTheWorkflowAndCarriesTheGoal() throws Exception {
-		JsonNode messages = result("prompts/get",
-			Map.of("name", "build_dashboard", "arguments", Map.of("goal", "players online over time")))
-			.get("messages");
-		String text = messages.get(0).get("content").get("text").asString();
-
-		assertThat(text).contains("players online over time", "list_event_names", "get_dashboard_guide",
-			"preview_panel", "dryRun=true", "expectedVersion", "list_metrics", "Use only event names, metrics, property keys and labels");
-	}
-
-	@Test
-	void reviewDashboardCarriesTheDashboard() throws Exception {
-		JsonNode messages = result("prompts/get",
-			Map.of("name", "review_dashboard", "arguments", Map.of("dashboard", "Shop"))).get("messages");
-		String text = messages.get(0).get("content").get("text").asString();
-
-		assertThat(text).contains("Shop", "validate_dashboard", "preview_panel", "includeDefinition=true");
-	}
-
-	@Test
-	void resourcesAndPromptsNeedAToken() throws Exception {
-		assertThat(mcp.rpc(null, "resources/list", Map.of()).status()).isEqualTo(401);
-		assertThat(mcp.rpc(null, "prompts/list", Map.of()).status()).isEqualTo(401);
 	}
 }

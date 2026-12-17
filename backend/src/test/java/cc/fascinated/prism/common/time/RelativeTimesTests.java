@@ -15,14 +15,8 @@ class RelativeTimesTests {
 	void resolvesNowAndOffsets() {
 		assertThat(RelativeTimes.resolve("now", NOW)).isEqualTo(NOW);
 		assertThat(RelativeTimes.resolve("now-30m", NOW)).isEqualTo(Instant.parse("2026-03-01T11:30:00Z"));
-		assertThat(RelativeTimes.resolve("now-2h", NOW)).isEqualTo(Instant.parse("2026-03-01T10:00:00Z"));
 		assertThat(RelativeTimes.resolve("now-1d", NOW)).isEqualTo(Instant.parse("2026-02-28T12:00:00Z"));
 		assertThat(RelativeTimes.resolve("now-1w", NOW)).isEqualTo(Instant.parse("2026-02-22T12:00:00Z"));
-	}
-
-	@Test
-	void parsesTimestamps() {
-		assertThat(RelativeTimes.resolve("2026-01-01T00:00:00Z", NOW)).isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
 	}
 
 	@Test

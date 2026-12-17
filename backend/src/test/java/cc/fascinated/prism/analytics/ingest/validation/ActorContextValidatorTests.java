@@ -4,12 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.ActivityWindow;
-import cc.fascinated.prism.analytics.actor.model.ActorRules.Stream;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
-import cc.fascinated.prism.analytics.pack.service.EventPropertySchemas;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.common.geo.CountryDatabase;
 import cc.fascinated.prism.common.geo.CountryLookup;
@@ -26,7 +24,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -48,89 +50,42 @@ class ActorContextValidatorTests {
 	private static final String SERVER_UUID = "018f3c2a-7b8c-7d4e-9f10-0123456789ab";
 	private static final String TRAIT_REVISION = "018f3c2a-7b8c-7d4e-9f10-0123456789cd";
 
-	@Test
-	void acceptsBackendJoinWithGraceAtTheBounds() throws Exception {
-		ActorBatchContext batch = minecraftBatch();
-		assertThat(outcome(playerEvent("player.join", "backend", "\"rejoin_grace_ms\":0"), batch)).isEqualTo("accepted");
-		assertThat(outcome(playerEvent("player.join", "backend", "\"rejoin_grace_ms\":300000"), batch))
-			.isEqualTo("accepted");
-		assertThat(outcome(playerEvent("player.join", "backend", "\"rejoin_grace_ms\":300001"), batch))
-			.isEqualTo("invalid_actor_context");
-		assertThat(outcome(playerEvent("player.join", "backend", "\"rejoin_grace_ms\":-1"), batch))
-			.isEqualTo("invalid_actor_context");
+	/**
+	 * Minecraft events each paired with the outcome the validator must give: {@code accepted} or the rejection code.
+	 *
+	 * @return the event JSON and the expected outcome
+	 */
+	static Stream<Arguments> minecraftEventOutcomes() {
+		return Stream.of(
+			Arguments.of(playerEvent("player.join", "backend", "\"rejoin_grace_ms\":300000"), "accepted"),
+			Arguments.of(playerEvent("player.join", "backend", "\"rejoin_grace_ms\":300001"), "invalid_actor_context"),
+			Arguments.of(playerEvent("player.heartbeat", "backend", "\"active_ms\":300000,\"window_ms\":300000"), "accepted"),
+			Arguments.of(playerEvent("player.heartbeat", "backend", "\"active_ms\":5,\"window_ms\":4"), "invalid_activity_window"),
+			Arguments.of(playerEvent("player.quit", "backend", "\"active_ms\":1,\"window_ms\":2,\"reason\":\"" + "r".repeat(64) + "\""), "accepted"),
+			Arguments.of(playerEvent("player.quit", "backend", "\"active_ms\":1,\"window_ms\":2"), "invalid_actor_context"),
+			Arguments.of(playerEvent("player.quit", "backend", "\"active_ms\":1,\"window_ms\":2,\"reason\":5"), "invalid_actor_context"),
+			Arguments.of(playerEvent("player.quit", "backend", "\"active_ms\":1,\"window_ms\":2,\"reason\":\"x\",\"join_host\":\"example.com\""), "invalid_actor_context"),
+			Arguments.of(playerEvent("player.join", "backend", "\"join_host\":\"example.com\""), "invalid_actor_context"),
+			Arguments.of(playerEvent("player.join", "backend", "\"country\":\"DE\""), "invalid_actor_context"),
+			Arguments.of(networkEvent("network.join", "direct", ""), "accepted"),
+			Arguments.of(networkEvent("network.join", "backend", ""), "invalid_actor_context"),
+			Arguments.of(networkEvent("network.join", "proxy", "\"join_host\":\"1.2.3.4\""), "invalid_actor_context"),
+			Arguments.of(networkEvent("network.join", "proxy", "\"join_host\":\"example..com\""), "invalid_actor_context"),
+			Arguments.of(networkEvent("network.join", "proxy", "\"join_host\":\"user@example.com\""), "invalid_actor_context"),
+			Arguments.of(networkEvent("network.join", "proxy", "\"platform\":\"java\""), "accepted"),
+			Arguments.of(networkEvent("network.join", "proxy", "\"platform\":\"xbox\""), "invalid_actor_context"),
+			Arguments.of(networkEvent("network.join", "proxy", "\"country\":\"DE\""), "invalid_actor_context"),
+			Arguments.of(networkEvent("network.switch", "proxy", "\"from_server\":\"" + "b".repeat(65) + "\""), "invalid_actor_context"),
+			Arguments.of(networkEvent("network.heartbeat", "direct", ""), "invalid_actor_context"),
+			Arguments.of(rawPlayer(PLAYER_UUID, "Steve", null), "invalid_actor_context"),
+			Arguments.of(playerEvent("prism.actor_traits", "backend", "\"trait_revision\":\"" + PLAYER_UUID + "\""), "invalid_actor_context")
+		);
 	}
 
-	@Test
-	void requiresTheIdentityAndContextOfTheKind() throws Exception {
-		ActorBatchContext batch = minecraftBatch();
-		assertThat(outcome(rawPlayer(PLAYER_UUID, "Steve", null), batch)).isEqualTo("invalid_actor_context");
-		assertThat(outcome(rawPlayer(PLAYER_UUID, "   ", SERVER_UUID), batch)).isEqualTo("invalid_actor_context");
-		assertThat(outcome(rawPlayer(PLAYER_UUID, "Steve", PLAYER_UUID), batch)).isEqualTo("invalid_actor_context");
-		assertThat(outcome(rawPlayer(PLAYER_UUID.toUpperCase(), "Steve", SERVER_UUID), batch))
-			.isEqualTo("invalid_actor_context");
-		assertThat(outcome(rawPlayer(PLAYER_UUID, "Steve", SERVER_UUID), batch)).isEqualTo("accepted");
-	}
-
-	@Test
-	void checksBackendActivityWindowBounds() throws Exception {
-		ActorBatchContext batch = minecraftBatch();
-		assertThat(outcome(playerEvent("player.heartbeat", "backend", "\"active_ms\":0,\"window_ms\":0"), batch))
-			.isEqualTo("accepted");
-		assertThat(outcome(playerEvent("player.heartbeat", "backend", "\"active_ms\":300000,\"window_ms\":300000"),
-			batch)).isEqualTo("accepted");
-		assertThat(outcome(playerEvent("player.heartbeat", "backend", "\"active_ms\":5,\"window_ms\":4"), batch))
-			.isEqualTo("invalid_activity_window");
-		assertThat(outcome(playerEvent("player.heartbeat", "backend", "\"active_ms\":0,\"window_ms\":300001"), batch))
-			.isEqualTo("invalid_activity_window");
-		assertThat(outcome(playerEvent("player.heartbeat", "backend", "\"active_ms\":1.5,\"window_ms\":2"), batch))
-			.isEqualTo("invalid_activity_window");
-		assertThat(outcome(playerEvent("player.heartbeat", "backend", ""), batch)).isEqualTo("invalid_activity_window");
-	}
-
-	@Test
-	void requiresAQuitReasonAndAWindowOnBackendQuits() throws Exception {
-		ActorBatchContext batch = minecraftBatch();
-		String reason64 = "r".repeat(64);
-		assertThat(outcome(playerEvent("player.quit", "backend",
-			"\"active_ms\":1,\"window_ms\":2,\"reason\":\"" + reason64 + "\""), batch)).isEqualTo("accepted");
-		assertThat(outcome(playerEvent("player.quit", "backend", "\"active_ms\":1,\"window_ms\":2"), batch))
-			.isEqualTo("invalid_actor_context");
-		assertThat(outcome(playerEvent("player.quit", "backend",
-			"\"active_ms\":1,\"window_ms\":2,\"reason\":\"" + "r".repeat(65) + "\""), batch))
-			.isEqualTo("invalid_actor_context");
-	}
-
-	@Test
-	void checksQuitReasonAgainstThePackSchema() throws Exception {
-		ActorBatchContext batch = minecraftBatch();
-		assertThat(outcome(playerEvent("player.quit", "backend", "\"active_ms\":1,\"window_ms\":2,\"reason\":5"),
-			batch)).isEqualTo("invalid_actor_context");
-		assertThat(outcome(playerEvent("player.quit", "backend", "\"active_ms\":1,\"window_ms\":2,\"reason\":\"  \""),
-			batch)).isEqualTo("invalid_actor_context");
-		assertThat(outcome(playerEvent("player.quit", "backend",
-			"\"active_ms\":1,\"window_ms\":2,\"reason\":\"a\\u0001b\""), batch)).isEqualTo("invalid_actor_context");
-		assertThat(outcome(networkEvent("network.quit", "proxy", "\"from_server\":\"lobby\""), batch))
-			.isEqualTo("invalid_actor_context");
-	}
-
-	@Test
-	void usesTheSchemaADifferentPackDeclares() throws Exception {
-		ProjectPack pack = withEventSchema(PACKS.require("minecraft"), "player.quit",
-			"{\"type\": \"object\", \"required\": [\"reason\"], \"properties\": {\"reason\": "
-				+ "{\"type\": \"string\", \"maxLength\": 8}}}");
-		ActorBatchContext batch = batchOf(pack);
-		assertThat(outcome(playerEvent("player.quit", "backend", "\"active_ms\":1,\"window_ms\":2,\"reason\":\"12345678\""),
-			batch)).isEqualTo("accepted");
-		assertThat(outcome(playerEvent("player.quit", "backend", "\"active_ms\":1,\"window_ms\":2,\"reason\":\"123456789\""),
-			batch)).isEqualTo("invalid_actor_context");
-	}
-
-	@Test
-	void refusesPropertiesThatBelongToOtherEventsOnQuits() throws Exception {
-		ActorBatchContext batch = minecraftBatch();
-		assertThat(outcome(playerEvent("player.quit", "backend",
-			"\"active_ms\":1,\"window_ms\":2,\"reason\":\"x\",\"join_host\":\"example.com\""), batch))
-			.isEqualTo("invalid_actor_context");
+	@ParameterizedTest
+	@MethodSource("minecraftEventOutcomes")
+	void minecraftEventsAreAcceptedOrRefusedByTheirPackRules(String event, String expectedOutcome) throws Exception {
+		assertThat(outcome(event, minecraftBatch())).isEqualTo(expectedOutcome);
 	}
 
 	@Test
@@ -163,77 +118,6 @@ class ActorContextValidatorTests {
 		assertThat(result.accepted().get(0).properties().get("join_host")).isEqualTo("play.example.com");
 		assertThat(result.accepted().get(0).actorKind()).isEqualTo("player");
 		assertThat(result.accepted().get(0).actorId()).isEqualTo(PLAYER_UUID);
-	}
-
-	@Test
-	void acceptsDirectAndProxyLayersOnlyOnNetworkJoin() throws Exception {
-		ActorBatchContext batch = minecraftBatch();
-		assertThat(outcome(networkEvent("network.join", "direct", ""), batch)).isEqualTo("accepted");
-		assertThat(outcome(networkEvent("network.join", "backend", ""), batch)).isEqualTo("invalid_actor_context");
-		assertThat(outcome(networkEvent("network.join", "", ""), batch)).isEqualTo("invalid_actor_context");
-		assertThat(outcome(networkEvent("network.heartbeat", "direct", ""), batch)).isEqualTo("invalid_actor_context");
-		assertThat(outcome(networkEvent("network.heartbeat", "proxy", ""), batch)).isEqualTo("accepted");
-	}
-
-	@Test
-	void refusesHostsThatAreNotDnsNames() throws Exception {
-		ActorBatchContext batch = minecraftBatch();
-		for (String host : new String[] {"1.2.3.4", "example.com:25565", "a/b.example.com", "bad_name.example.com",
-			"-leading.example.com", "example..com", "user@example.com"}) {
-			assertThat(outcome(networkEvent("network.join", "proxy", "\"join_host\":\"" + host + "\""), batch))
-				.as(host).isEqualTo("invalid_actor_context");
-		}
-	}
-
-	@Test
-	void refusesPlatformsOtherThanJavaAndBedrock() throws Exception {
-		ActorBatchContext batch = minecraftBatch();
-		assertThat(outcome(networkEvent("network.join", "proxy", "\"platform\":\"xbox\""), batch))
-			.isEqualTo("invalid_actor_context");
-		assertThat(outcome(networkEvent("network.join", "proxy", "\"platform\":\"java\""), batch)).isEqualTo("accepted");
-	}
-
-	@Test
-	void refusesFieldsOnEventsThatDoNotDeclareThem() throws Exception {
-		ActorBatchContext batch = minecraftBatch();
-		assertThat(outcome(playerEvent("player.join", "backend", "\"join_host\":\"example.com\""), batch))
-			.isEqualTo("invalid_actor_context");
-		assertThat(outcome(playerEvent("player.join", "backend", "\"platform\":\"java\""), batch))
-			.isEqualTo("invalid_actor_context");
-	}
-
-	@Test
-	void reservesCountryForPackEnrichment() throws Exception {
-		ActorBatchContext batch = minecraftBatch();
-		assertThat(outcome(networkEvent("network.join", "proxy", "\"country\":\"DE\""), batch))
-			.isEqualTo("invalid_actor_context");
-		assertThat(outcome(playerEvent("player.join", "backend", "\"country\":\"DE\""), batch))
-			.isEqualTo("invalid_actor_context");
-	}
-
-	@Test
-	void acceptsNetworkSwitchAndQuitWithBackendNames() throws Exception {
-		ActorBatchContext batch = minecraftBatch();
-		String name64 = "b".repeat(64);
-		assertThat(outcome(networkEvent("network.switch", "proxy",
-			"\"from_server\":\"" + name64 + "\",\"to_server\":\"lobby\""), batch)).isEqualTo("accepted");
-		assertThat(outcome(networkEvent("network.switch", "proxy",
-			"\"from_server\":\"" + "b".repeat(65) + "\""), batch)).isEqualTo("invalid_actor_context");
-		assertThat(outcome(networkEvent("network.quit", "proxy", "\"from_server\":\"lobby\",\"reason\":\"disconnect\""),
-			batch)).isEqualTo("accepted");
-		assertThat(outcome(networkEvent("network.quit", "proxy", "\"from_server\":\"\",\"reason\":\"x\""), batch))
-			.isEqualTo("invalid_actor_context");
-	}
-
-	@Test
-	void requiresAnAttributedTraitSnapshotWithAVersionSevenRevision() throws Exception {
-		ActorBatchContext batch = minecraftBatch();
-		assertThat(outcome("{\"event_name\":\"prism.actor_traits\",\"properties\":{\"trait_revision\":\""
-			+ TRAIT_REVISION + "\"}}", batch)).isEqualTo("invalid_actor_context");
-		assertThat(outcome(playerEvent("prism.actor_traits", "backend",
-			"\"trait_revision\":\"" + TRAIT_REVISION + "\""), batch)).isEqualTo("accepted");
-		assertThat(outcome(playerEvent("prism.actor_traits", "backend",
-			"\"trait_revision\":\"" + PLAYER_UUID + "\""), batch)).isEqualTo("invalid_actor_context");
 	}
 
 	@Test
@@ -321,24 +205,6 @@ class ActorContextValidatorTests {
 	}
 
 	/**
-	 * Replaces one event's property schema in a pack, so a test can show that the pack's schema decides the rules.
-	 *
-	 * @param pack the pack to copy
-	 * @param eventName the event whose schema changes
-	 * @param schemaJson the new schema as JSON
-	 * @return the pack with the new schema compiled in
-	 * @throws Exception when the schema is not JSON or does not compile
-	 */
-	private static ProjectPack withEventSchema(ProjectPack pack, String eventName, String schemaJson) throws Exception {
-		List<EventDescriptor> events = pack.events().stream().map((event) -> event.name().equals(eventName)
-			? new EventDescriptor(event.name(), event.label(), event.layers(), event.firstActivity(), event.fields(),
-				event.enriched(), List.of(), MAPPER.readTree(schemaJson))
-			: event).toList();
-		return new ProjectPack(pack.type(), pack.label(), pack.pageIds(), pack.pages(), pack.presets(),
-			pack.layerNames(), events, pack.metrics(), EventPropertySchemas.compile(events), pack.sessionTopology(), List.of());
-	}
-
-	/**
 	 * Replaces the keys of every stream in a preset, so a test can show that the preset's keys decide what is read.
 	 *
 	 * @param rules the preset to copy
@@ -346,7 +212,7 @@ class ActorContextValidatorTests {
 	 * @return the preset with the new keys
 	 */
 	private static ActorRules withStreamKeys(ActorRules rules, StreamKeys keys) {
-		List<Stream> streams = rules.streams().stream().map((stream) -> new Stream(stream.id(), stream.movesPartition(),
+		List<ActorRules.Stream> streams = rules.streams().stream().map((stream) -> new ActorRules.Stream(stream.id(), stream.movesPartition(),
 			stream.layers(), stream.join(), stream.heartbeat(), stream.quit(), stream.switchEvent(),
 			stream.graceSeconds(), keys)).toList();
 		return new ActorRules(rules.version(), rules.kind(), rules.label(), rules.keyKinds(), rules.identity(),

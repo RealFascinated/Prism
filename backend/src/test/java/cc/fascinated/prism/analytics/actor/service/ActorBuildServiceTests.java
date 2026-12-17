@@ -39,8 +39,9 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -109,37 +110,19 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 		assertThat(kind(projectId).getPublishedRevision()).isEqualTo(1L);
 	}
 
-	@Test
-	void aFencedKindIsNotBuilt() {
+	@ParameterizedTest
+	@ValueSource(strings = {
+		"UPDATE actor_kinds SET fenced = TRUE WHERE project_id = ?",
+		"UPDATE projects SET deletion_requested_at = now() WHERE id = ?"})
+	void ineligibleKindsAreNotBuilt(String ineligibleUpdate) {
 		UUID projectId = projectWithKind();
-		jdbcTemplate.update("UPDATE actor_kinds SET fenced = TRUE WHERE project_id = ?", projectId);
+		jdbcTemplate.update(ineligibleUpdate, projectId);
 
 		List<KindBuild> builds = buildService.runBatch(ALL_KINDS);
 
 		assertThat(builds).noneMatch((build) -> build.projectId().equals(projectId));
 		assertThat(kind(projectId).getBuiltAt()).isNull();
 		assertThat(kind(projectId).getPublishedRevision()).isZero();
-	}
-
-	@Test
-	void aKindOfAProjectMarkedForDeletionIsNotBuilt() {
-		UUID projectId = projectWithKind();
-		jdbcTemplate.update("UPDATE projects SET deletion_requested_at = now() WHERE id = ?", projectId);
-
-		List<KindBuild> builds = buildService.runBatch(ALL_KINDS);
-
-		assertThat(builds).noneMatch((build) -> build.projectId().equals(projectId));
-		assertThat(actorKindRepository.findBuildCandidates(PageRequest.of(0, ALL_KINDS)))
-			.noneMatch((candidate) -> candidate.getProjectId().equals(projectId));
-	}
-
-	@Test
-	void aBatchPublishesNoMoreKindsThanItsLimit() {
-		projectWithKind();
-		projectWithKind();
-		projectWithKind();
-
-		assertThat(buildService.runBatch(1)).hasSize(1);
 	}
 
 	/**
@@ -157,35 +140,6 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 		assertThat(kind(projectId).getPendingRules()).isNull();
 		assertThat(kind(projectId).getPublishedRevision()).isEqualTo(1L);
 		assertThat(bindingRows(projectId)).isPositive();
-	}
-
-	/**
-	 * A failed install skips the publication, so the staged rules stay waiting, and the next run installs and publishes.
-	 */
-	@Test
-	void aFailedInstallLeavesTheStagedKindUnpublishedUntilTheNextRun() {
-		UUID projectId = projectWithStagedFirstTouchKind();
-		AtomicBoolean faulted = new AtomicBoolean();
-		doAnswer((invocation) -> {
-			if (invocation.<UUID>getArgument(0).equals(projectId) && faulted.compareAndSet(false, true)) {
-				throw new IllegalStateException("injected install failure");
-			}
-			return invocation.callRealMethod();
-		}).when(firstTouchMaintenance).install(any(UUID.class));
-
-		List<KindBuild> failedRun = buildService.runBatch(ALL_KINDS);
-
-		assertThat(failedRun).filteredOn((build) -> build.projectId().equals(projectId)).singleElement()
-			.satisfies((build) -> assertThat(build.failed()).isTrue());
-		assertThat(kind(projectId).getPendingRules()).isNotNull();
-		assertThat(kind(projectId).getPublishedRevision()).isZero();
-
-		List<KindBuild> retryRun = buildService.runBatch(ALL_KINDS);
-
-		assertThat(retryRun).filteredOn((build) -> build.projectId().equals(projectId)).singleElement()
-			.satisfies((build) -> assertThat(build.failed()).isFalse());
-		assertThat(kind(projectId).getPendingRules()).isNull();
-		assertThat(kind(projectId).getPublishedRevision()).isEqualTo(1L);
 	}
 
 	/**

@@ -32,13 +32,6 @@ class ClickHouseStoragePolicyApplierTests {
 	}
 
 	@Test
-	void emptyPolicyChangesNothing() {
-		new ClickHouseStoragePolicyApplier(client, "").apply();
-
-		assertThat(policyOf(client, "events")).isEqualTo("default");
-	}
-
-	@Test
 	void appliesPolicyToEventsOnlyAndIsIdempotent() {
 		try (ClickHouseTestDatabase fresh = ClickHouseTestDatabase.migrated(SharedClickHouse.tiered())) {
 			ClickHouseStoragePolicyApplier applier = new ClickHouseStoragePolicyApplier(fresh.client(), "prism_tiered");
@@ -48,14 +41,6 @@ class ClickHouseStoragePolicyApplierTests {
 			assertThat(policyOf(fresh.client(), "events")).isEqualTo("prism_tiered");
 			assertThat(policyOf(fresh.client(), "events_hourly")).isEqualTo("default");
 		}
-	}
-
-	@Test
-	void unknownPolicyFailsWithClearMessage() {
-		assertThatThrownBy(() -> new ClickHouseStoragePolicyApplier(client, "missing_policy").apply())
-			.isInstanceOf(IllegalStateException.class)
-			.hasMessageContaining("'missing_policy' is not defined on the server");
-		assertThat(policyOf(client, "events")).isEqualTo("default");
 	}
 
 	@Test

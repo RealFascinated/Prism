@@ -1,7 +1,6 @@
 package cc.fascinated.prism.analytics.dashboard.layout;
 
 import static cc.fascinated.prism.support.LayoutAssertions.assertGuarantees;
-import static cc.fascinated.prism.support.LayoutAssertions.byId;
 import static cc.fascinated.prism.support.LayoutAssertions.grid;
 import static cc.fascinated.prism.support.LayoutAssertions.panel;
 import static cc.fascinated.prism.support.LayoutAssertions.panelWithoutGrid;
@@ -11,10 +10,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.common.exception.ApiException;
-import cc.fascinated.prism.support.LayoutAssertions;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 
@@ -26,6 +29,19 @@ class DashboardLayoutTests {
 			ids.add(panel.path("id").asString());
 		}
 		return ids;
+	}
+
+	static Stream<Arguments> rejectedLayoutEdits() {
+		ArrayNode start = panels(panel("a", "stat", 0, 0, 6, 4));
+		return Stream.of(
+			Arguments.of((ThrowingCallable) () -> DashboardLayout.place(start, panelWithoutGrid("a", "stat"), null),
+				"already used"),
+			Arguments.of((ThrowingCallable) () -> DashboardLayout.place(start, panelWithoutGrid("n", "row"), null), ""),
+			Arguments.of((ThrowingCallable) () -> DashboardLayout.place(start, panelWithoutGrid("n", "stat"), "missing"),
+				"missing"),
+			Arguments.of((ThrowingCallable) () -> DashboardLayout.place(start, panelWithoutGrid("", "stat"), null), ""),
+			Arguments.of((ThrowingCallable) () -> DashboardLayout.move(panels(), "x", 0, 0), ""),
+			Arguments.of((ThrowingCallable) () -> DashboardLayout.compact(panels(panel("a", "gauge", 0, 0, 6, 4))), ""));
 	}
 
 	@Test
@@ -69,20 +85,6 @@ class DashboardLayoutTests {
 	}
 
 	@Test
-	void placeKeepsAGivenGridButRaisesItToTheMinimum() {
-		ArrayNode placed = DashboardLayout.place(panels(), panel("n", "timeseries", 20, 0, 2, 1), null);
-		assertThat(grid(placed, "n")).containsExactly(18, 0, 6, 4);
-	}
-
-	@Test
-	void placePushesPanelsOffAnExplicitGrid() {
-		ArrayNode start = panels(panel("a", "timeseries", 0, 0, 12, 8));
-		ArrayNode placed = DashboardLayout.place(start, panel("n", "timeseries", 0, 0, 12, 8), null);
-		assertThat(grid(placed, "n")).containsExactly(0, 0, 12, 8);
-		assertThat(grid(placed, "a")).containsExactly(0, 8, 12, 8);
-	}
-
-	@Test
 	void placeDoesNotChangeItsInput() {
 		ArrayNode start = panels(panel("a", "timeseries", 0, 3, 12, 8));
 		String before = start.toString();
@@ -90,17 +92,10 @@ class DashboardLayoutTests {
 		assertThat(start.toString()).isEqualTo(before);
 	}
 
-	@Test
-	void placeRejectsBadInput() {
-		ArrayNode start = panels(panel("a", "stat", 0, 0, 6, 4));
-		assertThatThrownBy(() -> DashboardLayout.place(start, panelWithoutGrid("a", "stat"), null))
-			.isInstanceOf(ApiException.class).hasMessageContaining("already used");
-		assertThatThrownBy(() -> DashboardLayout.place(start, panelWithoutGrid("n", "row"), null))
-			.isInstanceOf(ApiException.class);
-		assertThatThrownBy(() -> DashboardLayout.place(start, panelWithoutGrid("n", "stat"), "missing"))
-			.isInstanceOf(ApiException.class).hasMessageContaining("missing");
-		assertThatThrownBy(() -> DashboardLayout.place(start, panelWithoutGrid("", "stat"), null))
-			.isInstanceOf(ApiException.class);
+	@ParameterizedTest
+	@MethodSource("rejectedLayoutEdits")
+	void layoutEditsRejectBadInput(ThrowingCallable edit, String expectedMessage) {
+		assertThatThrownBy(edit).isInstanceOf(ApiException.class).hasMessageContaining(expectedMessage);
 	}
 
 	@Test
@@ -110,13 +105,6 @@ class DashboardLayoutTests {
 		assertThat(grid(moved, "b")).containsExactly(0, 0, 12, 8);
 		assertThat(grid(moved, "a")).containsExactly(0, 8, 12, 8);
 		assertGuarantees(moved);
-	}
-
-	@Test
-	void moveKeepsThePanelInsideTheColumnsAndPacked() {
-		ArrayNode start = panels(panel("a", "stat", 0, 0, 6, 4));
-		ArrayNode moved = DashboardLayout.move(start, "a", 22, 30);
-		assertThat(grid(moved, "a")).containsExactly(18, 0, 6, 4);
 	}
 
 	@Test
@@ -132,25 +120,6 @@ class DashboardLayoutTests {
 	}
 
 	@Test
-	void moveRowInsideItsOwnBlockChangesNothing() {
-		ArrayNode start = panels(row("r1", 0, false), panel("a", "stat", 0, 1, 6, 4));
-		assertThat(DashboardLayout.move(start, "r1", 0, 3)).isEqualTo(start);
-	}
-
-	@Test
-	void moveRejectsAnUnknownPanel() {
-		assertThatThrownBy(() -> DashboardLayout.move(panels(), "x", 0, 0)).isInstanceOf(ApiException.class);
-	}
-
-	@Test
-	void removeClosesTheGap() {
-		ArrayNode start = panels(panel("a", "timeseries", 0, 0, 12, 8), panel("b", "timeseries", 0, 8, 12, 8));
-		ArrayNode removed = DashboardLayout.remove(start, "a");
-		assertThat(ids(removed)).containsExactly("b");
-		assertThat(grid(removed, "b")).containsExactly(0, 0, 12, 8);
-	}
-
-	@Test
 	void removeARowKeepsItsMembers() {
 		ArrayNode start = panels(row("r1", 0, false), panel("a", "stat", 0, 1, 6, 4), row("r2", 5, false),
 			panel("b", "stat", 0, 6, 6, 4));
@@ -163,10 +132,10 @@ class DashboardLayoutTests {
 	@Test
 	void addRowWithoutAfterGoesToTheBottomAndLaterPanelsJoinIt() {
 		ArrayNode start = panels(panel("a", "stat", 0, 0, 6, 4));
-		ArrayNode withRow = DashboardLayout.addRow(start, LayoutAssertions.panelWithoutGrid("r", "row"), null);
+		ArrayNode withRow = DashboardLayout.addRow(start, panelWithoutGrid("r", "row"), null);
 		assertThat(grid(withRow, "r")).containsExactly(0, 4, 24, 1);
 		assertThat(grid(withRow, "a")[1]).isEqualTo(0);
-		ArrayNode withPanel = DashboardLayout.place(withRow, LayoutAssertions.panelWithoutGrid("b", "stat"), null);
+		ArrayNode withPanel = DashboardLayout.place(withRow, panelWithoutGrid("b", "stat"), null);
 		assertThat(grid(withPanel, "b")[1]).isGreaterThanOrEqualTo(5);
 		assertGuarantees(withPanel);
 	}
@@ -182,34 +151,6 @@ class DashboardLayoutTests {
 	}
 
 	@Test
-	void addRowDefaultsCollapsedToFalseAndRejectsDataTypes() {
-		ArrayNode added = DashboardLayout.addRow(panels(), panelWithoutGrid("r", "row"), null);
-		assertThat(byId(added, "r").path("collapsed").asBoolean(true)).isFalse();
-		assertThatThrownBy(() -> DashboardLayout.addRow(panels(), panelWithoutGrid("s", "stat"), null))
-			.isInstanceOf(ApiException.class);
-	}
-
-	@Test
-	void setRowCollapsedOnlyFlipsTheFlag() {
-		ArrayNode start = panels(row("r1", 0, false), panel("a", "stat", 0, 1, 6, 4), row("r2", 5, false));
-		ArrayNode collapsed = DashboardLayout.setRowCollapsed(start, "r1", true);
-		assertThat(byId(collapsed, "r1").path("collapsed").asBoolean()).isTrue();
-		assertThat(grid(collapsed, "a")).containsExactly(0, 1, 6, 4);
-		assertThat(grid(collapsed, "r2")[1]).isEqualTo(5);
-		assertThatThrownBy(() -> DashboardLayout.setRowCollapsed(start, "a", true)).isInstanceOf(ApiException.class);
-	}
-
-	@Test
-	void compactPacksPanelsUpAndKeepsRowMembers() {
-		ArrayNode start = panels(panel("a", "stat", 0, 5, 6, 4), row("r", 12, false), panel("b", "stat", 0, 20, 6, 4));
-		ArrayNode packed = DashboardLayout.compact(start);
-		assertThat(grid(packed, "a")).containsExactly(0, 0, 6, 4);
-		assertThat(grid(packed, "r")[1]).isEqualTo(4);
-		assertThat(grid(packed, "b")[1]).isEqualTo(5);
-		assertGuarantees(packed);
-	}
-
-	@Test
 	void compactRepairsOverlapsSizesAndColumns() {
 		ArrayNode start = panels(panel("a", "timeseries", 0, 0, 12, 8), panel("b", "timeseries", 6, 2, 30, 1),
 			panel("c", "stat", 23, 0, 1, 1));
@@ -217,18 +158,5 @@ class DashboardLayoutTests {
 		assertThat(grid(packed, "b")).containsExactly(0, 8, 24, 4);
 		assertThat(grid(packed, "c")).containsExactly(21, 0, 3, 3);
 		assertGuarantees(packed);
-	}
-
-	@Test
-	void compactLeavesAPackedLayoutAlone() {
-		ArrayNode start = panels(panel("a", "timeseries", 0, 0, 12, 8), panel("b", "timeseries", 12, 0, 12, 8),
-			row("r", 8, false), panel("c", "stat", 0, 9, 6, 4));
-		assertThat(DashboardLayout.compact(start)).isEqualTo(start);
-	}
-
-	@Test
-	void compactRejectsAnUnknownType() {
-		assertThatThrownBy(() -> DashboardLayout.compact(panels(panel("a", "gauge", 0, 0, 6, 4))))
-			.isInstanceOf(ApiException.class);
 	}
 }

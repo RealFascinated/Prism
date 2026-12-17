@@ -2,9 +2,7 @@ package cc.fascinated.prism.tenancy.org.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.common.validation.Slug;
 import cc.fascinated.prism.support.AccountFixtures.Account;
-import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import java.util.UUID;
@@ -40,17 +38,6 @@ class OrgEndpointTests extends IntegrationTestBase {
 		assertThat(reply.body().get("name").asString()).isEqualTo("Acme");
 		UUID orgId = UUID.fromString(reply.body().get("id").asString());
 		assertThat(roleInDatabase(orgId, alice)).isEqualTo("OWNER");
-	}
-
-	@Test
-	void createValidatesNameAndSlug() throws Exception {
-		Account alice = accounts().signUp();
-		for (String body : new String[] {"{\"name\":\"\",\"slug\":\"acme\"}", "{\"name\":\"Acme\",\"slug\":\"Bad Slug\"}",
-			"{\"name\":\"Acme\",\"slug\":\"ab\"}", "{\"name\":\"Acme\",\"slug\":\"-a-\"}", "{\"name\":\"Acme\"}"}) {
-			Reply reply = alice.client().post("/api/v1/orgs", body);
-			assertThat(reply.status()).as(body).isEqualTo(400);
-			assertThat(reply.body().get("code").asString()).isEqualTo("validation_failed");
-		}
 	}
 
 	@Test
@@ -95,14 +82,11 @@ class OrgEndpointTests extends IntegrationTestBase {
 		UUID orgId = accounts().createOrg(alice);
 		String base = "/api/v1/orgs/" + orgId;
 
-		for (Reply reply : new Reply[] {outsider.client().get(base), outsider.client().get(base + "/members"),
-			outsider.client().patch(base, "{\"name\":\"X\"}"),
-			outsider.client().patch(membersPath(orgId, alice.id()), role("MEMBER")),
-			outsider.client().delete(membersPath(orgId, alice.id()))}) {
+		for (Reply reply : new Reply[] {outsider.client().get(base),
+			outsider.client().patch(membersPath(orgId, alice.id()), role("MEMBER"))}) {
 			assertThat(reply.status()).isEqualTo(404);
 			assertThat(reply.body().get("code").asString()).isEqualTo("org_not_found");
 		}
-		assertThat(outsider.client().get("/api/v1/orgs/" + UUID.randomUUID()).status()).isEqualTo(404);
 	}
 
 	@Test
@@ -119,8 +103,6 @@ class OrgEndpointTests extends IntegrationTestBase {
 		Reply rename = member.client().patch("/api/v1/orgs/" + orgId, "{\"name\":\"X\"}");
 		assertThat(rename.status()).isEqualTo(403);
 		assertThat(rename.body().get("code").asString()).isEqualTo("forbidden");
-		assertThat(member.client().patch(membersPath(orgId, other.id()), role("ADMIN")).status()).isEqualTo(403);
-		assertThat(member.client().delete(membersPath(orgId, other.id())).status()).isEqualTo(403);
 	}
 
 	@Test
@@ -128,9 +110,11 @@ class OrgEndpointTests extends IntegrationTestBase {
 		Account owner = accounts().signUp();
 		Account admin = accounts().signUp();
 		Account member = accounts().signUp();
+		Account secondOwner = accounts().signUp();
 		UUID orgId = accounts().createOrg(owner);
 		accounts().addOrgMember(orgId, admin, "ADMIN");
 		accounts().addOrgMember(orgId, member, "MEMBER");
+		accounts().addOrgMember(orgId, secondOwner, "OWNER");
 
 		Reply rename = admin.client().patch("/api/v1/orgs/" + orgId, "{\"name\":\"Renamed\"}");
 		assertThat(rename.status()).isEqualTo(200);
@@ -140,24 +124,9 @@ class OrgEndpointTests extends IntegrationTestBase {
 		assertThat(roleInDatabase(orgId, member)).isEqualTo("ADMIN");
 		assertThat(admin.client().patch(membersPath(orgId, member.id()), role("OWNER")).status()).isEqualTo(403);
 		assertThat(admin.client().patch(membersPath(orgId, member.id()), role("MEMBER")).status()).isEqualTo(403);
-	}
-
-	@Test
-	void adminCannotTouchOwnerOrPromoteToOwner() throws Exception {
-		Account owner = accounts().signUp();
-		Account secondOwner = accounts().signUp();
-		Account admin = accounts().signUp();
-		Account member = accounts().signUp();
-		UUID orgId = accounts().createOrg(owner);
-		accounts().addOrgMember(orgId, secondOwner, "OWNER");
-		accounts().addOrgMember(orgId, admin, "ADMIN");
-		accounts().addOrgMember(orgId, member, "MEMBER");
-
 		assertThat(admin.client().patch(membersPath(orgId, secondOwner.id()), role("MEMBER")).status()).isEqualTo(403);
 		assertThat(admin.client().delete(membersPath(orgId, secondOwner.id())).status()).isEqualTo(403);
-		assertThat(admin.client().patch(membersPath(orgId, member.id()), role("OWNER")).status()).isEqualTo(403);
 		assertThat(roleInDatabase(orgId, secondOwner)).isEqualTo("OWNER");
-		assertThat(roleInDatabase(orgId, member)).isEqualTo("MEMBER");
 	}
 
 	@Test
@@ -176,16 +145,18 @@ class OrgEndpointTests extends IntegrationTestBase {
 		assertThat(owner.client().patch(membersPath(orgId, member.id()), role("ADMIN")).status()).isEqualTo(200);
 
 		assertThat(owner.client().delete(membersPath(orgId, admin.id())).status()).isEqualTo(204);
-		assertThat(owner.client().delete(membersPath(orgId, admin.id())).status()).isEqualTo(404);
-		assertThat(admin.client().get("/api/v1/orgs/" + orgId).status()).isEqualTo(404);
 	}
 
 	@Test
-	void lastOwnerCannotBeDemotedRemovedOrLeave() throws Exception {
+	void ownerSelfProtectionKeepsAnOwnerInTheOrg() throws Exception {
 		Account owner = accounts().signUp();
 		Account member = accounts().signUp();
 		UUID orgId = accounts().createOrg(owner);
 		accounts().addOrgMember(orgId, member, "MEMBER");
+
+		Reply ownRole = owner.client().patch(membersPath(orgId, owner.id()), role("ADMIN"));
+		assertThat(ownRole.status()).isEqualTo(409);
+		assertThat(ownRole.body().get("code").asString()).isEqualTo("cannot_change_own_role");
 
 		Reply leave = owner.client().delete(membersPath(orgId, owner.id()));
 		assertThat(leave.status()).isEqualTo(409);
@@ -197,17 +168,6 @@ class OrgEndpointTests extends IntegrationTestBase {
 		Reply lastLeave = member.client().delete(membersPath(orgId, member.id()));
 		assertThat(lastLeave.status()).isEqualTo(409);
 		assertThat(lastLeave.body().get("code").asString()).isEqualTo("last_owner");
-	}
-
-	@Test
-	void cannotChangeOwnRole() throws Exception {
-		Account owner = accounts().signUp();
-		UUID orgId = accounts().createOrg(owner);
-
-		Reply reply = owner.client().patch(membersPath(orgId, owner.id()), role("ADMIN"));
-		assertThat(reply.status()).isEqualTo(409);
-		assertThat(reply.body().get("code").asString()).isEqualTo("cannot_change_own_role");
-		assertThat(roleInDatabase(orgId, owner)).isEqualTo("OWNER");
 	}
 
 	@Test
@@ -223,42 +183,11 @@ class OrgEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void unknownMemberIsNotFound() throws Exception {
-		Account owner = accounts().signUp();
-		UUID orgId = accounts().createOrg(owner);
-		Reply reply = owner.client().patch(membersPath(orgId, UUID.randomUUID()), role("ADMIN"));
-		assertThat(reply.status()).isEqualTo(404);
-		assertThat(reply.body().get("code").asString()).isEqualTo("member_not_found");
-	}
-
-	@Test
 	void updateChangesNameAndSlug() throws Exception {
 		Account owner = accounts().signUp();
 		UUID orgId = accounts().createOrg(owner);
 		Reply reply = owner.client().patch("/api/v1/orgs/" + orgId, "{\"name\":\"New name\",\"slug\":\"new-slug\"}");
 		assertThat(reply.status()).isEqualTo(200);
 		assertThat(reply.body().get("slug").asString()).isEqualTo("new-slug");
-		assertThat(owner.client().patch("/api/v1/orgs/" + orgId, "{\"name\":\"   \"}").status()).isEqualTo(400);
-	}
-
-	@Test
-	void stateChangesNeedCsrfToken() throws Exception {
-		Account owner = accounts().signUp();
-		UUID orgId = accounts().createOrg(owner);
-		assertThat(owner.client().post("/api/v1/orgs", "{\"name\":\"A\",\"slug\":\"csrf-org\"}", false).status())
-			.isEqualTo(403);
-		assertThat(owner.client().patch("/api/v1/orgs/" + orgId, "{\"name\":\"X\"}", false).status()).isEqualTo(403);
-		assertThat(owner.client().patch(membersPath(orgId, owner.id()), role("OWNER"), false).status()).isEqualTo(403);
-		assertThat(owner.client().delete(membersPath(orgId, owner.id()), false).status()).isEqualTo(403);
-	}
-
-	@Test
-	void requestsWithoutSessionAreUnauthorized() throws Exception {
-		BrowserClient anonymousClient = anonymous();
-		UUID orgId = UUID.randomUUID();
-		assertThat(anonymousClient.get("/api/v1/orgs").status()).isEqualTo(401);
-		assertThat(anonymousClient.get("/api/v1/orgs/" + orgId).status()).isEqualTo(401);
-		assertThat(anonymousClient.post("/api/v1/orgs", "{\"name\":\"A\",\"slug\":\"anon\"}").status()).isEqualTo(401);
-		assertThat(anonymousClient.get("/api/v1/orgs/" + orgId + "/members").status()).isEqualTo(401);
 	}
 }

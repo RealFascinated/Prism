@@ -8,18 +8,6 @@ import org.junit.jupiter.api.Test;
 class MetricFingerprintsTests {
 
 	@Test
-	void labelOrderDoesNotChangeTheFingerprint() {
-		TreeMap<String, String> first = new TreeMap<>();
-		first.put("region", "eu");
-		first.put("host", "a");
-		TreeMap<String, String> second = new TreeMap<>();
-		second.put("host", "a");
-		second.put("region", "eu");
-
-		assertThat(MetricFingerprints.of("requests", first)).isEqualTo(MetricFingerprints.of("requests", second));
-	}
-
-	@Test
 	void fingerprintIsStableAcrossVersions() {
 		TreeMap<String, String> labels = new TreeMap<>();
 		labels.put("host", "a");

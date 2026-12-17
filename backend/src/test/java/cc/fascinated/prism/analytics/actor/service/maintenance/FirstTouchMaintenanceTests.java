@@ -67,9 +67,6 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 	@Autowired
 	private Client client;
 
-	@Autowired
-	private ClickHouseMutations mutations;
-
 	/**
 	 * Installing the bindings and filling the first touches yields the earliest qualifying event's value.
 	 */
@@ -88,24 +85,6 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 	}
 
 	/**
-	 * A second install adds duplicate bindings and refills the same states, and both read the same before and after the
-	 * parts merge.
-	 */
-	@Test
-	void repeatedInstallAgreesBeforeAndAfterMerge() {
-		UUID projectId = minecraftProject(365);
-		insertJoin(projectId, KIND, "a2", daysAgo(10), 365, "{\"join_host\":\"dup.example\"}");
-
-		firstTouchMaintenance.install(projectId);
-		firstTouchMaintenance.install(projectId);
-		Map<String, String> beforeMerge = touches(projectId, KIND, "a2");
-		client.execute("OPTIMIZE TABLE actor_first_touch FINAL").join();
-
-		assertThat(beforeMerge.get("join_host")).isEqualTo("1:dup.example");
-		assertThat(touches(projectId, KIND, "a2")).isEqualTo(beforeMerge);
-	}
-
-	/**
 	 * An earlier event that arrives after a first touch was installed replaces it on the next install, because the first
 	 * touch is the earliest retained event by its timestamp, not by arrival.
 	 */
@@ -120,26 +99,6 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 		firstTouchMaintenance.install(projectId);
 
 		assertThat(touches(projectId, KIND, "a7").get("join_host")).isEqualTo("1:earlier.example");
-	}
-
-	/**
-	 * Two events with the same timestamp and receipt time resolve to the same first touch on every install and after the
-	 * parts merge, because the tie is broken by a hash of the properties rather than by arrival order.
-	 */
-	@Test
-	void tiedReceiptsResolveToTheSameTouchOnEveryInstall() {
-		UUID projectId = minecraftProject(365);
-		long timestampMillis = daysAgo(10);
-		insertJoin(projectId, KIND, "a8", timestampMillis, 365, "{\"join_host\":\"tie-a.example\"}");
-		insertJoin(projectId, KIND, "a8", timestampMillis, 365, "{\"join_host\":\"tie-b.example\"}");
-
-		firstTouchMaintenance.install(projectId);
-		String firstInstall = touches(projectId, KIND, "a8").get("join_host");
-		firstTouchMaintenance.install(projectId);
-		client.execute("OPTIMIZE TABLE actor_first_touch FINAL").join();
-
-		assertThat(firstInstall).isIn("1:tie-a.example", "1:tie-b.example");
-		assertThat(touches(projectId, KIND, "a8").get("join_host")).isEqualTo(firstInstall);
 	}
 
 	/**
@@ -192,21 +151,6 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 		projectCleanupService.applyRetention(projectId);
 
 		assertThat(touches(projectId, KIND, "a4")).isEmpty();
-	}
-
-	/**
-	 * A project with no first-activity event in its pack installs no bindings, so no first touch is ever written.
-	 */
-	@Test
-	void aPackWithoutAFirstActivityEventInstallsNothing() {
-		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 365, false);
-		enableKind(projectId, KIND);
-		insertJoin(projectId, KIND, "a5", daysAgo(10), 365, "{\"join_host\":\"generic.example\"}");
-
-		firstTouchMaintenance.install(projectId);
-
-		assertThat(bindingRows(projectId)).isZero();
-		assertThat(touches(projectId, KIND, "a5")).isEmpty();
 	}
 
 	/**

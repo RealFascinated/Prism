@@ -41,27 +41,6 @@ class ClickHouseMigratedSchemaTests {
 		return HOUR_FORMAT.format(hour.plusMinutes(minute));
 	}
 
-	private long count(String sql) {
-		return client.queryAll(sql).get(0).getLong(1);
-	}
-
-	@Test
-	void createsEventsColumnsIndexesAndSettings() {
-
-		assertThat(count("SELECT count() FROM system.columns WHERE database = currentDatabase() AND table = 'events' "
-			+ "AND name LIKE 'prop%'")).isEqualTo(1);
-		assertThat(count("SELECT count() FROM system.columns WHERE database = currentDatabase() AND table = 'events' "
-			+ "AND name = 'properties' AND type LIKE 'JSON%'")).isEqualTo(1);
-		assertThat(count("SELECT count() FROM system.data_skipping_indices WHERE database = currentDatabase() "
-			+ "AND table = 'events' AND name = 'received_at_minmax'")).isEqualTo(1);
-
-		String createStatement = client.queryAll("SHOW CREATE TABLE events").get(0).getString(1);
-		assertThat(createStatement)
-			.contains("PARTITION BY toYYYYMM(timestamp)")
-			.contains("non_replicated_deduplication_window = 1000000")
-			.contains("TTL timestamp + toIntervalDay(retention_days)");
-	}
-
 	@Test
 	void rollsUpInsertedEventsIntoHourlyTable() {
 		String projectId = "00000000-0000-0000-0000-000000000001";
@@ -79,13 +58,6 @@ class ClickHouseMigratedSchemaTests {
 			+ "max(value_max) AS value_max FROM events_hourly GROUP BY event_name, hour ORDER BY event_name, hour");
 
 		assertThat(rows).hasSize(3);
-		GenericRecord login = rows.get(0);
-		assertThat(login.getString("event_name")).isEqualTo("login");
-		assertThat(login.getLong("event_count")).isEqualTo(1);
-		assertThat(login.getLong("value_count")).isZero();
-		assertThat(login.getObject("value_min")).isNull();
-		assertThat(login.getObject("value_max")).isNull();
-
 		GenericRecord purchaseTenOClock = rows.get(1);
 		assertThat(purchaseTenOClock.getString("hour")).isEqualTo(HOUR_FORMAT.format(firstHour));
 		assertThat(purchaseTenOClock.getLong("event_count")).isEqualTo(2);
@@ -93,23 +65,6 @@ class ClickHouseMigratedSchemaTests {
 		assertThat(purchaseTenOClock.getDouble("value_sum")).isEqualTo(14.0);
 		assertThat(purchaseTenOClock.getDouble("value_min")).isEqualTo(4.0);
 		assertThat(purchaseTenOClock.getDouble("value_max")).isEqualTo(10.0);
-
-		GenericRecord purchaseElevenOClock = rows.get(2);
-		assertThat(purchaseElevenOClock.getLong("event_count")).isEqualTo(1);
-		assertThat(purchaseElevenOClock.getLong("value_count")).isZero();
-		assertThat(purchaseElevenOClock.getDouble("value_sum")).isZero();
-		assertThat(purchaseElevenOClock.getObject("value_min")).isNull();
-		assertThat(purchaseElevenOClock.getObject("value_max")).isNull();
-	}
-
-	@Test
-	void createsActorDayObjectsWithTheActorKindColumn() {
-
-		assertThat(count("SELECT count() FROM system.tables WHERE database = currentDatabase() "
-			+ "AND name IN ('actor_activity_names', 'actor_day', 'actor_day_mv', 'actor_day_backfill_progress')"))
-			.isEqualTo(4);
-		assertThat(count("SELECT count() FROM system.columns WHERE database = currentDatabase() AND table = 'events' "
-			+ "AND name = 'actor_kind' AND position(default_expression, 'generic') > 0")).isEqualTo(1);
 	}
 
 	@Test

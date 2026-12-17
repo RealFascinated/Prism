@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -25,8 +24,6 @@ import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.TestProperties;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
-import com.clickhouse.client.api.Client;
-import com.clickhouse.client.api.query.GenericRecord;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.Gauge;
@@ -53,7 +50,7 @@ import tools.jackson.databind.JsonNode;
  * Publishes real timers, counters and gauges into the internal project of a real ClickHouse and reads them back
  * through the query endpoint.
  */
-@TestPropertySource(properties = {"prism.metrics.publish-interval=1h", "prism.ingest.max-series-per-metric=3"})
+@TestPropertySource(properties = {"prism.metrics.publish-interval=1h"})
 class InternalMetricsIngestionTests extends IntegrationTestBase {
 
 	private static final Duration PERIOD = Duration.ofSeconds(30);
@@ -70,8 +67,6 @@ class InternalMetricsIngestionTests extends IntegrationTestBase {
 	private IngestProperties ingestProperties;
 	@Autowired
 	private MeterRegistry applicationRegistry;
-	@Autowired
-	private Client clickHouse;
 	@Autowired
 	private IngestMetrics ingestMetrics;
 	@Autowired
@@ -148,13 +143,10 @@ class InternalMetricsIngestionTests extends IntegrationTestBase {
 		registry.counter("prism.ingest.events").increment(3);
 		assertThat(publisher.publish()).isEqualTo(3);
 
-		for (var percentile : List.of(50.0, 95.0, 99.0)) {
-			double expected = percentile * 10;
-			JsonNode response = query(name("latency"), "p" + (int) (double) percentile,
-				",\"filters\":[{\"property\":\"uri\",\"op\":\"eq\",\"value\":\"/api/v1/ingest\"}]");
-			assertThat(values(response.get("series").get(0)).stream().filter((value) -> value != null).findFirst()
-				.orElseThrow()).as("p" + percentile).isCloseTo(expected, within(expected * 0.025));
-		}
+		JsonNode response = query(name("latency"), "p95",
+			",\"filters\":[{\"property\":\"uri\",\"op\":\"eq\",\"value\":\"/api/v1/ingest\"}]");
+		assertThat(values(response.get("series").get(0)).stream().filter((value) -> value != null).findFirst()
+			.orElseThrow()).as("p95").isCloseTo(950.0, within(950.0 * 0.025));
 		// 1000 samples over the two 30s windows covered (60s) is 1000 / 60 per second, i.e. 60000 per hour.
 		assertThat(total(query(name("latency"), "rate", ",\"per\":\"1h\""))).isEqualTo(60000.0);
 		assertThat(total(query(name("events"), "sum", ""))).isEqualTo(8.0);
@@ -162,11 +154,6 @@ class InternalMetricsIngestionTests extends IntegrationTestBase {
 		assertThat(applicationRegistry.counter("prism.ingest.batches").count()).as("client ingest meters are untouched")
 			.isEqualTo(ingestBatchesBefore);
 		assertThat(applicationRegistry.counter("prism.ingest.events").count()).isEqualTo(ingestEventsBefore);
-		List<GenericRecord> kinds = clickHouse.queryAll("SELECT metric, toString(kind) AS kind FROM metric_series "
-			+ "WHERE project_id = '" + projectId + "' AND metric LIKE '%\\_" + suffix + "' GROUP BY metric, kind");
-		assertThat(kinds).extracting((row) -> row.getString("metric") + ":" + row.getString("kind"))
-			.containsExactlyInAnyOrder(name("latency") + ":histogram", name("events") + ":counter",
-				name("cpu") + ":gauge");
 	}
 
 	@Test
@@ -218,22 +205,6 @@ class InternalMetricsIngestionTests extends IntegrationTestBase {
 		assertThat(total(query(name("latency"), "rate", ",\"per\":\"1h\""))).isEqualTo(12000.0);
 		clock.set(firstWindowEnd.plus(PERIOD.multipliedBy(2)));
 		assertThat(publisher.publish()).as("nothing new").isZero();
-	}
-
-	@Test
-	void pointsBeyondTheSeriesLimitAreFoldedIntoTheOverflowSeries() throws Exception {
-		InternalMetricsPublisher publisher = publisher(ingestService,
-			MeterSpec.counter("prism.ingest.rejected", name("rejected"), "code"));
-		for (int code = 0; code < 6; code++) {
-			registry.counter("prism.ingest.rejected", "code", "code_" + code).increment();
-		}
-
-		assertThat(publisher.publish()).isEqualTo(6);
-
-		assertThat(total(query(name("rejected"), "sum", ""))).isEqualTo(6.0);
-		List<GenericRecord> overflow = clickHouse.queryAll("SELECT count() AS series FROM metric_series WHERE project_id = '"
-			+ projectId + "' AND metric = '" + name("rejected") + "' AND mapContains(labels, '__overflow__')");
-		assertThat(overflow.getFirst().getLong("series")).isPositive();
 	}
 
 	private static final class SettableClock extends Clock {

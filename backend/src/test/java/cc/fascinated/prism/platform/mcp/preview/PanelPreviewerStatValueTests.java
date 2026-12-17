@@ -7,7 +7,10 @@ import cc.fascinated.prism.analytics.query.dto.QuerySeries;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.Test;
+import java.util.stream.Stream;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class PanelPreviewerStatValueTests {
@@ -20,24 +23,18 @@ class PanelPreviewerStatValueTests {
 			List.of(new QuerySeries(null, Map.of(), List.of(values))), null, null, null, null, null, null, null, null);
 	}
 
-	private static Double lastFor(String query, Double... values) {
+	static Stream<Arguments> lastValues() {
+		return Stream.of(
+			Arguments.of("{\"aggregation\":\"sum\",\"inner\":{\"aggregation\":\"latest\"}}", new Double[] {0.0, 0.0, 86.0}, 86.0),
+			Arguments.of("{\"aggregation\":\"count\"}", new Double[] {5.0, 8.0, 1.0}, 8.0),
+			Arguments.of("{\"aggregation\":\"latest\"}", new Double[] {5.0, 8.0, 1.0}, 1.0));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("lastValues")
+	void statPreviewSkipsTheFillingBucketWhenTheQueryUndercounts(String query, Double[] values, double expected) {
 		Instant requestedTo = PanelPreviewer.undercountsWhileFilling(JSON.readTree(query)) ? RANGE_END : null;
-		return PanelPreviewer.statValue(hourly(values), "last", requestedTo);
-	}
 
-	@Test
-	void sumWithInnerLatestKeepsTheFillingBucket() {
-		assertThat(lastFor("{\"aggregation\":\"sum\",\"inner\":{\"aggregation\":\"latest\"}}", 0.0, 0.0, 86.0))
-			.isEqualTo(86.0);
-	}
-
-	@Test
-	void plainCountSkipsTheFillingBucket() {
-		assertThat(lastFor("{\"aggregation\":\"count\"}", 5.0, 8.0, 1.0)).isEqualTo(8.0);
-	}
-
-	@Test
-	void latestUsesTheNewestBucket() {
-		assertThat(lastFor("{\"aggregation\":\"latest\"}", 5.0, 8.0, 1.0)).isEqualTo(1.0);
+		assertThat(PanelPreviewer.statValue(hourly(values), "last", requestedTo)).isEqualTo(expected);
 	}
 }

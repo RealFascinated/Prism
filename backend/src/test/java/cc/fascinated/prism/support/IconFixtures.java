@@ -36,10 +36,6 @@ public final class IconFixtures {
 		return image("png", width, height);
 	}
 
-	public static byte[] jpeg(int width, int height) {
-		return image("jpg", width, height);
-	}
-
 	public static byte[] webp() {
 		try (var stream = IconFixtures.class.getResourceAsStream("/icons/sample.webp")) {
 			return stream.readAllBytes();

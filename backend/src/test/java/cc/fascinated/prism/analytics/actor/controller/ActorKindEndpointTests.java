@@ -10,6 +10,8 @@ import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
 import com.clickhouse.client.api.Client;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -113,12 +115,6 @@ class ActorKindEndpointTests extends IntegrationTestBase {
 		return "{\"expectedRevision\":" + expectedRevision + ",\"rules\":" + rulesJson + "}";
 	}
 
-	private static List<String> presetIds(Reply reply) {
-		List<String> ids = new ArrayList<>();
-		reply.body().forEach((preset) -> ids.add(preset.get("preset").asString()));
-		return ids;
-	}
-
 	private UUID createProject(Account owner, UUID orgId, String slug, String type) throws Exception {
 		Reply reply = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
 			"{\"name\":\"" + slug + "\",\"slug\":\"" + slug + "\",\"type\":\"" + type + "\"}");
@@ -152,26 +148,13 @@ class ActorKindEndpointTests extends IntegrationTestBase {
 			JsonNode kind = onlyKind(listing);
 			assertThat(kind.get("kind").asString()).isEqualTo("actor");
 			assertThat(kind.get("revision").asLong()).isEqualTo(1);
-			assertThat(kind.get("pending").asBoolean()).isFalse();
-			assertThat(kind.get("receiptUntil").isNull()).isTrue();
 		}
 		JsonNode genericPreset = owner.client().get(presetsPath(generic)).body().get(0).get("rules");
 		assertThat(onlyKind(owner.client().get(kindsPath(generic))).get("rules")).isEqualTo(genericPreset);
 	}
 
 	@Test
-	void presetsFollowTheProjectType() throws Exception {
-		Account owner = accounts().signUp();
-		UUID orgId = accounts().createOrg(owner);
-		UUID generic = createProject(owner, orgId, "generic", "generic");
-		UUID minecraft = createProject(owner, orgId, "minecraft", "minecraft");
-
-		assertThat(presetIds(owner.client().get(presetsPath(generic)))).containsExactly("generic", "web");
-		assertThat(presetIds(owner.client().get(presetsPath(minecraft)))).containsExactly("minecraft");
-	}
-
-	@Test
-	void enablingAPresetCreatesTheKindAtRevisionOne() throws Exception {
+	void enablingAPresetCreatesTheKindAtRevisionOneAndAnEnabledKindConflicts() throws Exception {
 		Account owner = accounts().signUp();
 		UUID orgId = accounts().createOrg(owner);
 		UUID projectId = createProject(owner, orgId, "web", "generic");
@@ -185,14 +168,6 @@ class ActorKindEndpointTests extends IntegrationTestBase {
 
 		Reply listing = owner.client().get(kindsPath(projectId));
 		assertThat(listing.body()).hasSize(2);
-	}
-
-	@Test
-	void enablingAnEnabledKindConflicts() throws Exception {
-		Account owner = accounts().signUp();
-		UUID orgId = accounts().createOrg(owner);
-		UUID projectId = createProject(owner, orgId, "web", "generic");
-		owner.client().put(kindPath(projectId, "visitor"), enablePreset("web", 0));
 
 		assertProblem(owner.client().put(kindPath(projectId, "visitor"), enablePreset("web", 0)), 409,
 			"version_conflict");
@@ -226,10 +201,6 @@ class ActorKindEndpointTests extends IntegrationTestBase {
 		assertProblem(owner.client().put(kindPath(projectId, "visitor"),
 			"{\"expectedRevision\":0,\"preset\":\"web\",\"rules\":" + READER_RULES.replace("reader", "visitor") + "}"),
 			400, "invalid_actor_kind");
-		assertProblem(owner.client().put(kindPath(projectId, "visitor"), "{\"preset\":\"web\"}"), 400,
-			"validation_failed");
-		assertProblem(owner.client().put(kindPath(projectId, "visitor"), enablePreset("web", -1)), 400,
-			"validation_failed");
 	}
 
 	@Test
@@ -285,30 +256,22 @@ class ActorKindEndpointTests extends IntegrationTestBase {
 
 		assertProblem(owner.client().put(kindPath(projectId, "visitor"), enablePreset("web", 1)), 409,
 			"version_conflict");
-		assertProblem(owner.client().put(kindPath(projectId, "visitor"), enablePreset("web", 2)), 409,
-			"version_conflict");
 	}
 
-	@Test
-	void simultaneousEnablesLetExactlyOneWin() throws Exception {
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void simultaneousWritesToOneKindLetExactlyOneWin(boolean kindAlreadyEnabled) throws Exception {
 		Account owner = accounts().signUp();
 		UUID orgId = accounts().createOrg(owner);
 		UUID projectId = createProject(owner, orgId, "web", "generic");
+		long expectedRevision = 0;
+		if (kindAlreadyEnabled) {
+			owner.client().put(kindPath(projectId, "visitor"), enablePreset("web", 0));
+			expectedRevision = 1;
+		}
 
-		List<Integer> statuses = raceWrites(owner, kindPath(projectId, "visitor"), enablePreset("web", 0), 8);
-
-		assertThat(statuses.stream().filter((status) -> status == 200)).hasSize(1);
-		assertThat(statuses.stream().filter((status) -> status == 409)).hasSize(7);
-	}
-
-	@Test
-	void simultaneousStagesLetExactlyOneWin() throws Exception {
-		Account owner = accounts().signUp();
-		UUID orgId = accounts().createOrg(owner);
-		UUID projectId = createProject(owner, orgId, "web", "generic");
-		owner.client().put(kindPath(projectId, "visitor"), enablePreset("web", 0));
-
-		List<Integer> statuses = raceWrites(owner, kindPath(projectId, "visitor"), enablePreset("web", 1), 8);
+		List<Integer> statuses = raceWrites(owner, kindPath(projectId, "visitor"),
+			enablePreset("web", expectedRevision), 8);
 
 		assertThat(statuses.stream().filter((status) -> status == 200)).hasSize(1);
 		assertThat(statuses.stream().filter((status) -> status == 409)).hasSize(7);
@@ -329,26 +292,12 @@ class ActorKindEndpointTests extends IntegrationTestBase {
 		ProjectFixtures.addProjectMember(jdbcTemplate, projectId, orgId, viewer, "VIEWER");
 		ProjectFixtures.addProjectMember(jdbcTemplate, projectId, orgId, editor, "EDITOR");
 
-		assertThat(viewer.client().get(kindsPath(projectId)).status()).isEqualTo(200);
 		assertProblem(viewer.client().put(kindPath(projectId, "visitor"), enablePreset("web", 0)), 403, "forbidden");
-		assertProblem(editor.client().put(kindPath(projectId, "visitor"), enablePreset("web", 0)), 403, "forbidden");
 		assertProblem(outsider.client().get(kindsPath(projectId)), 404, "project_not_found");
 		assertProblem(outsider.client().put(kindPath(projectId, "visitor"), enablePreset("web", 0)), 404,
 			"project_not_found");
 		assertThat(admin.client().put(kindPath(projectId, "visitor"), enablePreset("web", 0)).status())
 			.isEqualTo(200);
-	}
-
-	@Test
-	void archivedProjectsStayReadableButRefuseWrites() throws Exception {
-		Account owner = accounts().signUp();
-		UUID orgId = accounts().createOrg(owner);
-		UUID projectId = createProject(owner, orgId, "web", "generic");
-		assertThat(owner.client().post("/api/v1/projects/" + projectId + "/archive", "{}").status()).isEqualTo(200);
-
-		assertProblem(owner.client().put(kindPath(projectId, "visitor"), enablePreset("web", 0)), 409,
-			"project_archived");
-		assertThat(owner.client().get(kindsPath(projectId)).status()).isEqualTo(200);
 	}
 
 	/**

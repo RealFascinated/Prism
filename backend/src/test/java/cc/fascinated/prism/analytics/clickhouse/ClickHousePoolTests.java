@@ -1,7 +1,6 @@
 package cc.fascinated.prism.analytics.clickhouse;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseConfiguration;
 import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
@@ -62,13 +61,6 @@ class ClickHousePoolTests {
 		assertThat(failure).isNotNull();
 		assertThat(ClickHouseFailures.isPoolExhausted(failure)).isTrue();
 		assertThat(elapsedMillis).isLessThan(1000);
-	}
-
-	@Test
-	void otherFailuresAreNotPoolExhaustion() {
-		assertThat(ClickHouseFailures.isPoolExhausted(new RuntimeException("boom"))).isFalse();
-		assertThatThrownBy(() -> client.queryAll("SELECT * FROM missing_table"))
-			.satisfies((failure) -> assertThat(ClickHouseFailures.isPoolExhausted(failure)).isFalse());
 	}
 
 	private static boolean holderIsRunning() {

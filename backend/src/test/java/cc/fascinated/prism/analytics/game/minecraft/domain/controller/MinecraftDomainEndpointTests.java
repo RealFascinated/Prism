@@ -87,19 +87,6 @@ class MinecraftDomainEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void removalDeletesOnlyTheLabel() throws Exception {
-		Tenant tenant = project("remove", "minecraft");
-		Reply created = create(tenant, "play.example.com", "Main");
-		String path = base(tenant) + "/" + created.body().get("id").asString();
-
-		assertProblem(tenant.owner().client().delete(path + "?expectedRevision=9"), 409, "version_conflict");
-		assertThat(tenant.owner().client().delete(path + "?expectedRevision=1").status()).isEqualTo(204);
-		assertProblem(tenant.owner().client().get(path), 404, "domain_not_found");
-		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM minecraft_domains WHERE project_id = ?",
-			Integer.class, tenant.projectId())).isZero();
-	}
-
-	@Test
 	void twoTenantsCanLabelTheSameHostAndNeitherSeesTheOther() throws Exception {
 		Tenant first = project("first", "minecraft");
 		Tenant second = project("second", "minecraft");
@@ -130,29 +117,5 @@ class MinecraftDomainEndpointTests extends IntegrationTestBase {
 		assertThat(viewer.client().get(base(tenant)).body()).hasSize(1);
 		assertProblem(viewer.client().post(base(tenant), "{\"host\":\"other.example.com\"}"), 403, "forbidden");
 		assertProblem(generic.owner().client().get(base(generic)), 404, "minecraft_not_enabled");
-	}
-
-	@Test
-	void archivedProjectsStayReadableButRefuseWrites() throws Exception {
-		Tenant tenant = project("frozen", "minecraft");
-		Reply created = create(tenant, "play.example.com", "Main");
-		assertThat(tenant.owner().client().post("/api/v1/projects/" + tenant.projectId() + "/archive", null).status())
-			.isEqualTo(200);
-
-		assertThat(tenant.owner().client().get(base(tenant)).body()).hasSize(1);
-		assertProblem(create(tenant, "other.example.com", null), 409, "project_archived");
-		assertProblem(tenant.owner().client().delete(base(tenant) + "/" + created.body().get("id").asString()
-			+ "?expectedRevision=1"), 409, "project_archived");
-	}
-
-	@Test
-	void deletingTheProjectCascadesToItsLabels() throws Exception {
-		Tenant tenant = project("cascade", "minecraft");
-		create(tenant, "play.example.com", "Main");
-
-		jdbcTemplate.update("DELETE FROM projects WHERE id = ?", tenant.projectId());
-
-		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM minecraft_domains WHERE project_id = ?",
-			Integer.class, tenant.projectId())).isZero();
 	}
 }

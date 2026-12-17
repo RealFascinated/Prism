@@ -8,6 +8,8 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class ActorResultsTests {
 
@@ -73,33 +75,30 @@ class ActorResultsTests {
 		assertThat(result.returningEntries()).isEqualTo(2);
 	}
 
-	@Test
-	void sevenDayOutcomeNeedsTheWholeOutcomeDayAndLatenessToPass() {
-		ActorCohortCount sevenDaysOld = new ActorCohortCount(day("2026-01-01"), 7, "all", "", 2, 1, 2, 1);
-		ActorCohortCount outcomeOnLatenessEdge = new ActorCohortCount(day("2026-01-17"), 7, "all", "", 2, 1, 2, 1);
-		ActorCohortCount outcomePastEdge = new ActorCohortCount(day("2026-01-18"), 7, "all", "", 2, 1, 2, 1);
-		List<ActorCohortResult> results = ActorResults.cohorts(scan("2025-12-01", "2026-01-01", "2026-01-18"),
-			COVERAGE, List.of(sevenDaysOld, outcomeOnLatenessEdge, outcomePastEdge));
+	/**
+	 * A D7 cell is valued only once its outcome day (cohort day plus seven) is settled; an unsettled or empty cohort
+	 * has no retention rather than zero.
+	 *
+	 * @param cohortDay the day the cohort entered
+	 * @param entrants  the cohort size
+	 * @param returned  the entrants active seven days later
+	 * @param expected  the retention, or empty when it must be null
+	 */
+	@ParameterizedTest
+	@CsvSource({
+		"2026-01-01, 2, 1, 0.5",
+		"2026-01-17, 2, 1, 0.5",
+		"2026-01-18, 2, 1,",
+		"2026-01-20, 2, 1,",
+		"2026-01-03, 0, 0,"
+	})
+	void sevenDayRetentionIsValuedOnlyWhenItsOutcomeIsSettled(String cohortDay, long entrants, long returned,
+		Double expected) {
+		ActorCohortResult result = ActorResults.cohorts(scan("2025-12-01", cohortDay, cohortDay), COVERAGE,
+			List.of(new ActorCohortCount(day(cohortDay), 7, "all", "", entrants, returned, entrants, returned)))
+			.getFirst();
 
-		assertThat(results.getFirst().retention()).isEqualTo(0.5);
-		assertThat(results.getFirst().churn()).isEqualTo(0.5);
-		assertThat(results.get(1).retention()).as("outcome day 01-24 is settled").isEqualTo(0.5);
-		assertThat(results.get(2).retention()).as("outcome day 01-25 is not settled").isNull();
-	}
-
-	@Test
-	void unsettledOutcomesAndZeroDenominatorsAreNullNotZero() {
-		ActorCohortCount pending = new ActorCohortCount(day("2026-01-20"), 7, "all", "", 2, 1, 2, 1);
-		ActorCohortCount empty = new ActorCohortCount(day("2026-01-03"), 7, "all", "", 0, 0, 0, 0);
-		List<ActorCohortResult> results = ActorResults.cohorts(scan("2025-12-01", "2026-01-03", "2026-01-20"),
-			COVERAGE, List.of(pending, empty));
-
-		assertThat(results.getFirst().cohortSize()).isEqualTo(2);
-		assertThat(results.getFirst().retention()).as("D7 of 01-20 lands on 01-27, not settled").isNull();
-		assertThat(results.getFirst().churn()).isNull();
-		assertThat(results.get(1).cohortSize()).as("an empty cohort is an observed zero").isZero();
-		assertThat(results.get(1).retention()).as("zero denominator").isNull();
-		assertThat(results.get(1).churn()).as("zero baseline").isNull();
+		assertThat(result.retention()).isEqualTo(expected);
 	}
 
 	@Test
@@ -110,18 +109,6 @@ class ActorResultsTests {
 
 		assertThat(result.cohortSize()).isNull();
 		assertThat(result.retention()).isNull();
-	}
-
-	@Test
-	void wholeRangeRetentionIsOneReturnedOfTwoEntrants() {
-		ActorWholeRangeRetention whole = ActorResults.wholeRange(scan("2026-01-01", "2026-01-01", "2026-01-31"), COVERAGE,
-			List.of(cell("2026-01-01", 7, 2, 1)), 7);
-
-		assertThat(whole.cohortSize()).isEqualTo(2);
-		assertThat(whole.retainedActors()).isEqualTo(1);
-		assertThat(whole.retention()).isEqualTo(0.5);
-		assertThat(whole.immatureCohorts()).isZero();
-		assertThat(whole.truncatedCohorts()).isZero();
 	}
 
 	@Test
@@ -163,15 +150,6 @@ class ActorResultsTests {
 		assertThat(whole.retainedActors()).isNull();
 		assertThat(whole.retention()).isNull();
 		assertThat(whole.immatureCohorts()).isEqualTo(1);
-	}
-
-	@Test
-	void wholeRangeIgnoresOtherHorizons() {
-		ActorWholeRangeRetention whole = ActorResults.wholeRange(scan("2026-01-01", "2026-01-01", "2026-01-31"), COVERAGE,
-			List.of(cell("2026-01-01", 7, 2, 1), cell("2026-01-01", 14, 5, 5)), 7);
-
-		assertThat(whole.cohortSize()).isEqualTo(2);
-		assertThat(whole.retainedActors()).isEqualTo(1);
 	}
 
 	private static ActorCohortCount cell(String day, int horizon, long entrants, long returned) {

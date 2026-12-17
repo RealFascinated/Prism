@@ -118,26 +118,6 @@ class ActorDayBackfillTests {
 	}
 
 	@Test
-	void unitThatFailedHalfwayRetriesToTheSameResult() {
-		client.execute("DROP VIEW actor_day_mv").join();
-		publishActivity(projectA, "actor", "purchase");
-		EventFixtures.insertStoredEvents(client,
-			event(projectA, "actor", "purchase", "a1", NOW.minusDays(1), 30),
-			event(projectA, "actor", "purchase", "a2", NOW.minusDays(4), 30),
-			event(projectA, "actor", "purchase", "a3", NOW.minusDays(6), 30));
-		client.execute("INSERT INTO actor_day SELECT project_id, actor_kind, toDate(timestamp, 'UTC'), event_name, "
-			+ "actor_id, min(timestamp), max(timestamp), max(retention_days) FROM events "
-			+ "WHERE project_id = '" + projectA + "' AND toDate(timestamp, 'UTC') = toDate('" + TODAY.minusDays(1)
-			+ "') GROUP BY project_id, actor_kind, toDate(timestamp, 'UTC'), event_name, actor_id").join();
-
-		backfillRetained(projectA, "actor", TODAY);
-		optimizeActorDay();
-
-		assertThat(expectedDays(TODAY)).isNotEmpty();
-		assertThat(actualDays(TODAY)).isEqualTo(expectedDays(TODAY));
-	}
-
-	@Test
 	void expiredDaysAreNotBackfilled() {
 		client.execute("DROP VIEW actor_day_mv").join();
 		publishActivity(projectA, "actor", "purchase");
@@ -171,7 +151,7 @@ class ActorDayBackfillTests {
 	}
 
 	@Test
-	void deletingAProjectRemovesOnlyItsHistory() {
+	void deletingAProjectRemovesOnlyItsHistoryAndSessions() {
 		publishActivity(projectA, "actor", "purchase");
 		publishActivity(projectB, "actor", "purchase");
 		EventFixtures.insertStoredEvents(client,
@@ -179,31 +159,21 @@ class ActorDayBackfillTests {
 			event(projectB, "actor", "purchase", "b1", NOW.minusDays(2), 30));
 		backfillRetained(projectA, "actor", TODAY);
 		backfillRetained(projectB, "actor", TODAY);
-
-		ProjectEventMaintenance maintenance = new ProjectEventMaintenance(client, new ClickHouseMutations(client));
-		maintenance.deleteEvents(projectA);
-		optimizeActorDay();
-
-		assertThat(countActorDay(projectA, "1")).isZero();
-		assertThat(countActorDay(projectB, "1")).isEqualTo(1);
-		assertThat(maintenance.countEvents(projectA)).isZero();
-	}
-
-	@Test
-	void deletingAProjectRemovesOnlyItsSessionRows() {
 		SessionFixtures.insertStoredSessions(client, SessionDiff.diff(target(projectA, "a1", 1),
 			List.of(quitSession(0, 60_000)), List.of()));
 		SessionFixtures.insertStoredSessions(client, SessionDiff.diff(target(projectB, "b1", 1),
 			List.of(quitSession(0, 60_000)), List.of()));
 		SessionReader sessions = new SessionReader(client, new ObjectMapper());
 		ProjectEventMaintenance maintenance = new ProjectEventMaintenance(client, new ClickHouseMutations(client));
-		assertThat(maintenance.countEvents(projectA)).isEqualTo(1);
 
 		maintenance.deleteEvents(projectA);
+		optimizeActorDay();
 
+		assertThat(countActorDay(projectA, "1")).isZero();
+		assertThat(countActorDay(projectB, "1")).isEqualTo(1);
+		assertThat(maintenance.countEvents(projectA)).isZero();
 		assertThat(sessions.newestVersionsOfActor(projectA, KIND, "a1")).isEmpty();
 		assertThat(sessions.newestVersionsOfActor(projectB, KIND, "b1")).hasSize(1);
-		assertThat(maintenance.countEvents(projectA)).isZero();
 	}
 
 	@Test

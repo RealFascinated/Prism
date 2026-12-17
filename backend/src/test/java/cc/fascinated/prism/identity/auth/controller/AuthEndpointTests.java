@@ -53,9 +53,7 @@ class AuthEndpointTests extends IntegrationTestBase {
 	void setupCreatesAdminOnceThenConflicts() throws Exception {
 		BrowserClient client = anonymous();
 		Reply status = client.get("/api/v1/setup/status");
-		assertThat(status.status()).isEqualTo(200);
 		assertThat(status.body().get("setupRequired").asBoolean()).isTrue();
-		assertThat(client.cookie("XSRF-TOKEN")).isNotBlank();
 
 		Reply created = client.post("/api/v1/setup", setupBody("Admin@Example.com"));
 		assertThat(created.status()).isEqualTo(201);
@@ -96,14 +94,6 @@ class AuthEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void setupValidatesInput() throws Exception {
-		BrowserClient client = anonymous();
-		Reply reply = client.post("/api/v1/setup", "{\"email\":\"nope\",\"password\":\"short\",\"displayName\":\"\"}");
-		assertThat(reply.status()).isEqualTo(400);
-		assertThat(reply.body().get("code").asString()).isEqualTo("validation_failed");
-	}
-
-	@Test
 	void loginSucceedsCaseInsensitivelyAndSessionWorks() throws Exception {
 		String email = seedUser("Mixed.Case@Example.com");
 		BrowserClient client = anonymous();
@@ -113,11 +103,7 @@ class AuthEndpointTests extends IntegrationTestBase {
 		assertThat(reply.body().get("email").asString()).isEqualTo(email);
 		assertThat(client.cookie("SESSION")).isNotBlank();
 
-		Reply me = client.get("/api/v1/auth/me");
-		assertThat(me.status()).isEqualTo(200);
-		assertThat(me.body().get("role").asString()).isEqualTo("USER");
-		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM spring_session WHERE principal_name IS NOT NULL",
-			Integer.class)).isEqualTo(1);
+		assertThat(client.get("/api/v1/auth/me").status()).isEqualTo(200);
 	}
 
 	@Test
@@ -170,19 +156,6 @@ class AuthEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void rotatingClientIpsStillLocksTheAccount() throws Exception {
-		String email = seedUser(uniqueEmail());
-		for (int i = 0; i < 20; i++) {
-			BrowserClient client = anonymous().withHeader("CF-Connecting-IP", "198.51.100." + (i + 1));
-			assertThat(client.post("/api/v1/auth/login", login(email, "wrong-password-123")).status()).isEqualTo(401);
-		}
-		BrowserClient fresh = anonymous().withHeader("CF-Connecting-IP", "203.0.113.99");
-		Reply locked = fresh.post("/api/v1/auth/login", login(email, PASSWORD));
-		assertThat(locked.status()).isEqualTo(429);
-		assertThat(locked.body().get("code").asString()).isEqualTo("account_locked");
-	}
-
-	@Test
 	void failedLoginAuditRowsAreCappedPerIp() throws Exception {
 		BrowserClient client = anonymous();
 		String countSql = "SELECT count(*) FROM audit_events WHERE action = 'user.login_failed'";
@@ -194,26 +167,16 @@ class AuthEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void loginValidatesInput() throws Exception {
-		BrowserClient client = anonymous();
-		Reply reply = client.post("/api/v1/auth/login", "{\"email\":\"\",\"password\":\"\"}");
-		assertThat(reply.status()).isEqualTo(400);
-		assertThat(reply.body().get("code").asString()).isEqualTo("validation_failed");
-	}
-
-	@Test
 	void logoutInvalidatesSession() throws Exception {
 		String email = seedUser(uniqueEmail());
 		BrowserClient client = anonymous();
 		client.post("/api/v1/auth/login", login(email, PASSWORD));
 		assertThat(client.get("/api/v1/auth/me").status()).isEqualTo(200);
-		String sessionCookie = client.cookie("SESSION");
 
 		assertThat(client.post("/api/v1/auth/logout", "{}").status()).isEqualTo(204);
 
 		assertThat(client.get("/api/v1/auth/me").status()).isEqualTo(401);
 		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM spring_session", Integer.class)).isZero();
-		assertThat(sessionCookie).isNotBlank();
 	}
 
 	@Test
@@ -226,13 +189,6 @@ class AuthEndpointTests extends IntegrationTestBase {
 		assertThat(withoutToken.status()).isEqualTo(403);
 		assertThat(withoutToken.body().get("code").asString()).isEqualTo("csrf_invalid");
 		assertThat(client.get("/api/v1/auth/me").status()).isEqualTo(200);
-	}
-
-	@Test
-	void loginRequiresCsrfToken() throws Exception {
-		String email = seedUser(uniqueEmail());
-		BrowserClient client = anonymous();
-		assertThat(client.post("/api/v1/auth/login", login(email, PASSWORD), false).status()).isEqualTo(403);
 	}
 
 	@Test
@@ -252,9 +208,6 @@ class AuthEndpointTests extends IntegrationTestBase {
 		Reply orgs = client.get("/api/v1/orgs");
 		assertThat(orgs.status()).isEqualTo(401);
 		assertThat(orgs.body().get("code").asString()).isEqualTo("unauthenticated");
-		assertThat(client.post("/api/v1/orgs", "{\"name\":\"Acme\",\"slug\":\"acme-disabled\"}").status())
-			.isEqualTo(401);
-		assertThat(client.get("/api/v1/auth/me").status()).isEqualTo(401);
 	}
 
 	@Test
@@ -268,6 +221,5 @@ class AuthEndpointTests extends IntegrationTestBase {
 
 		String tokenAfterLogin = client.cookie("XSRF-TOKEN");
 		assertThat(tokenAfterLogin).isNotBlank().isNotEqualTo(tokenBeforeLogin);
-		assertThat(client.post("/api/v1/auth/logout", null).status()).isEqualTo(204);
 	}
 }

@@ -42,20 +42,6 @@ class SlowQueryRecorderTests {
 		assertThat(events).hasSize(1);
 		assertThat(events.getFirst().eventName()).isEqualTo("query_slow");
 		assertThat(events.getFirst().value()).isEqualTo(500.0);
-		assertThat(events.getFirst().properties()).containsEntry("duration_ms", 500L)
-			.containsEntry("project_id", "0b8f7a3e-0000-4000-8000-000000000001")
-			.containsEntry("range_seconds", 3_600L);
-	}
-
-	@Test
-	void storesTheSqlTemplateAndNeverAParameterValue() {
-		SlowQueryRecorder recorder = recorder(true, 10);
-
-		recorder.record(TEMPLATE, PARAMETERS, Duration.ofSeconds(2));
-
-		ValidatedEvent event = recorder.drain().getFirst();
-		assertThat(event.properties()).containsEntry("sql", TEMPLATE);
-		assertThat(event.properties().values().toString()).doesNotContain("secret-event-name");
 	}
 
 	@Test

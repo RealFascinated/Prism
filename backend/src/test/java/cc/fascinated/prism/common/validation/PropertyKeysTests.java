@@ -2,29 +2,30 @@ package cc.fascinated.prism.common.validation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import org.junit.jupiter.api.Test;
+import java.util.stream.Stream;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class PropertyKeysTests {
 
-	@Test
-	void acceptsLettersDigitsAndUnderscores() {
-		assertThat(PropertyKeys.isValid("plan", 64)).isTrue();
-		assertThat(PropertyKeys.isValid("_x9_Y", 64)).isTrue();
+	static Stream<Arguments> keys() {
+		return Stream.of(
+			Arguments.of("plan", 64, true),
+			Arguments.of("_x9_Y", 64, true),
+			Arguments.of("abcd", 4, true),
+			Arguments.of("abcde", 4, false),
+			Arguments.of("9plan", 64, false),
+			Arguments.of("", 64, false),
+			Arguments.of(null, 64, false),
+			Arguments.of("a.b", 64, false),
+			Arguments.of("a-b", 64, false),
+			Arguments.of("é", 64, false));
 	}
 
-	@Test
-	void rejectsLeadingDigitEmptyAndForeignCharacters() {
-		assertThat(PropertyKeys.isValid("9plan", 64)).isFalse();
-		assertThat(PropertyKeys.isValid("", 64)).isFalse();
-		assertThat(PropertyKeys.isValid(null, 64)).isFalse();
-		assertThat(PropertyKeys.isValid("a.b", 64)).isFalse();
-		assertThat(PropertyKeys.isValid("a-b", 64)).isFalse();
-		assertThat(PropertyKeys.isValid("é", 64)).isFalse();
-	}
-
-	@Test
-	void enforcesMaxLength() {
-		assertThat(PropertyKeys.isValid("abcd", 4)).isTrue();
-		assertThat(PropertyKeys.isValid("abcde", 4)).isFalse();
+	@ParameterizedTest(name = "\"{0}\" within {1} is valid: {2}")
+	@MethodSource("keys")
+	void acceptsOnlyLettersDigitsAndUnderscoresWithinTheMaxLength(String key, int maxLength, boolean valid) {
+		assertThat(PropertyKeys.isValid(key, maxLength)).isEqualTo(valid);
 	}
 }

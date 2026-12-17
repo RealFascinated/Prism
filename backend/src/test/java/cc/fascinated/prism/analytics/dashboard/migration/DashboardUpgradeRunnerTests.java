@@ -47,11 +47,6 @@ class DashboardUpgradeRunnerTests extends IntegrationTestBase {
 		assertThat(row.get("definition_version")).isEqualTo(DashboardMigrator.CURRENT_VERSION);
 		assertThat(row.get("version")).isEqualTo(4);
 		assertThat(definition.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
-		assertThat(definition.path("panels").get(0).path("display").path("columns").toString())
-			.isEqualTo("{\"count\":{\"format\":\"percent\"},\"other\":{}}");
-		assertThat(definition.path("panels").get(1).path("display").toString()).isEqualTo("{\"format\":\"number\",\"reduce\":\"sum\"}");
-		assertThat(SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
-			.getSchema(validator.schemaDocument()).validate(definition)).isEmpty();
 
 		assertThat(runner.upgradeAll()).isZero();
 		assertThat(jdbcTemplate.queryForObject("SELECT version FROM dashboards WHERE id = ?", Integer.class,

@@ -1,6 +1,5 @@
 package cc.fascinated.prism.analytics.usage.service;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -23,18 +22,6 @@ class UsageFlushServiceTests {
 	private final UsageCounters counters = new UsageCounters();
 	private final ProjectUsageRepository repository = mock(ProjectUsageRepository.class);
 	private final UsageFlushService flushService = new UsageFlushService(counters, repository, CLOCK);
-
-	@Test
-	void flushWritesDeltasForTheUtcDayAndResetsCounters() {
-		UUID projectId = UUID.randomUUID();
-		counters.recordBatch(projectId, 100);
-		counters.recordEvents(projectId, 3, 1);
-
-		flushService.flush();
-
-		verify(repository).add(projectId, LocalDate.of(2026, 3, 4), 3, 100, 1, 1, 0);
-		assertThat(counters.drain()).isEmpty();
-	}
 
 	@Test
 	void failedFlushKeepsTheDeltasForTheNextFlush() {

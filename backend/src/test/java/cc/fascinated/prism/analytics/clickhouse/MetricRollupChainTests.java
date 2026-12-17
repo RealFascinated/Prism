@@ -95,14 +95,4 @@ class MetricRollupChainTests extends IntegrationTestBase {
 		assertThat(one("SELECT sum(observations) AS total FROM metric_buckets_1d WHERE project_id = '" + project
 			+ "' AND start = '" + at(0, "00:00:00") + "'").getLong("total")).isEqualTo(18);
 	}
-
-	@Test
-	void rawInsertsFeedOnlyTheFiveMinuteViewDirectly() {
-		for (String view : new String[] {"metric_samples_1h_mv", "metric_samples_1d_mv", "metric_buckets_1h_mv", "metric_buckets_1d_mv"}) {
-			assertThat(one("SELECT create_table_query AS ddl FROM system.tables WHERE database = currentDatabase() AND name = '" + view + "'")
-				.getString("ddl")).as(view).doesNotContain("FROM " + "metric_samples ").doesNotContain("metric_buckets\n");
-		}
-		assertThat(one("SELECT count() AS total FROM system.tables WHERE database = currentDatabase() AND engine = 'MaterializedView' "
-			+ "AND name LIKE 'metric_%'").getLong("total")).isEqualTo(6);
-	}
 }

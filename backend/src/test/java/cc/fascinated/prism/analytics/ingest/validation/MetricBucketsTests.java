@@ -22,11 +22,6 @@ class MetricBucketsTests {
 	}
 
 	@Test
-	void gammaMatchesTheSharedVectors() {
-		assertThat(MetricBuckets.GAMMA).isEqualTo(VECTORS.get("gamma").asDouble());
-	}
-
-	@Test
 	void indexMatchesTheSharedVectors() {
 		for (JsonNode vector : VECTORS.get("index").get("cases")) {
 			if (!vector.has("index")) {

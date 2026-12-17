@@ -3,7 +3,15 @@ package cc.fascinated.prism.common.web;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 class ClientIpResolverTests {
@@ -18,47 +26,42 @@ class ClientIpResolverTests {
 	}
 
 	private static String resolve(ClientIpResolver resolver, String peer, String headerValue) {
+		return resolver.resolve(request(peer, headerValue));
+	}
+
+	private static MockHttpServletRequest request(String peer, String headerValue) {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.setRemoteAddr(peer);
 		if (headerValue != null) {
 			request.addHeader(HEADER, headerValue);
 		}
-		return resolver.resolve(request);
+		return request;
 	}
 
-	@Test
-	void usesValidIpv4Header() {
-		assertThat(resolve("203.0.113.7")).isEqualTo("203.0.113.7");
+	@ParameterizedTest(name = "{0}")
+	@CsvSource({"203.0.113.7,203.0.113.7", "2001:db8::1,2001:db8:0:0:0:0:0:1"})
+	void usesAValidHeaderAddress(String headerValue, String expected) {
+		assertThat(resolve(headerValue)).isEqualTo(expected);
 	}
 
-	@Test
-	void usesValidIpv6Header() {
-		assertThat(resolve("2001:db8::1")).isEqualTo("2001:db8:0:0:0:0:0:1");
+	@ParameterizedTest(name = "[{0}]")
+	@NullAndEmptySource
+	@ValueSource(strings = {"not-an-ip", "example.com", "999.1.1.1", "1.2.3.4, 5.6.7.8"})
+	void fallsBackToTheRemoteAddressWhenTheHeaderIsMissingOrNotAnAddress(String headerValue) {
+		assertThat(resolve(headerValue)).isEqualTo("10.0.0.5");
 	}
 
-	@Test
-	void malformedOrSpoofedValueFallsBackToRemoteAddress() {
-		assertThat(resolve("not-an-ip")).isEqualTo("10.0.0.5");
-		assertThat(resolve("example.com")).isEqualTo("10.0.0.5");
-		assertThat(resolve("999.1.1.1")).isEqualTo("10.0.0.5");
-		assertThat(resolve("1.2.3.4, 5.6.7.8")).isEqualTo("10.0.0.5");
-		assertThat(resolve("")).isEqualTo("10.0.0.5");
+	static Stream<Arguments> headerIgnoredFor() {
+		return Stream.of(
+			Arguments.of(List.of("10.0.0.0/24", "2001:db8:ffff::/48"), "198.51.100.9"),
+			Arguments.of(List.of(), "10.0.0.5"));
 	}
 
-	@Test
-	void absentHeaderFallsBackToRemoteAddress() {
-		assertThat(resolve(null)).isEqualTo("10.0.0.5");
-	}
-
-	@Test
-	void ignoresHeaderFromUntrustedPeer() {
-		assertThat(resolve(resolver, "198.51.100.9", "203.0.113.7")).isEqualTo("198.51.100.9");
-	}
-
-	@Test
-	void ignoresHeaderWhenNoTrustedProxyIsConfigured() {
-		ClientIpResolver untrusting = new ClientIpResolver(new ClientIpProperties(HEADER, List.of()));
-		assertThat(resolve(untrusting, "10.0.0.5", "203.0.113.7")).isEqualTo("10.0.0.5");
+	@ParameterizedTest(name = "trusted proxies {0}, peer {1}")
+	@MethodSource("headerIgnoredFor")
+	void ignoresTheHeaderUnlessThePeerIsATrustedProxy(List<String> trustedProxies, String peer) {
+		ClientIpResolver resolverForProxies = new ClientIpResolver(new ClientIpProperties(HEADER, trustedProxies));
+		assertThat(resolve(resolverForProxies, peer, "203.0.113.7")).isEqualTo(peer);
 	}
 
 	@Test
@@ -66,26 +69,9 @@ class ClientIpResolverTests {
 		assertThat(resolve(resolver, "2001:db8:ffff::1", "203.0.113.7")).isEqualTo("203.0.113.7");
 	}
 
-	@Test
-	void forwardedResolutionIsEmptyWithoutHeader() {
-		MockHttpServletRequest request = new MockHttpServletRequest();
-		request.setRemoteAddr("10.0.0.5");
-		assertThat(resolver.resolveForwarded(request)).isEmpty();
-	}
-
-	@Test
-	void forwardedResolutionIsEmptyForUntrustedPeer() {
-		MockHttpServletRequest request = new MockHttpServletRequest();
-		request.setRemoteAddr("198.51.100.9");
-		request.addHeader(HEADER, "203.0.113.7");
-		assertThat(resolver.resolveForwarded(request)).isEmpty();
-	}
-
-	@Test
-	void forwardedResolutionReturnsHeaderFromTrustedPeer() {
-		MockHttpServletRequest request = new MockHttpServletRequest();
-		request.setRemoteAddr("10.0.0.5");
-		request.addHeader(HEADER, "203.0.113.7");
-		assertThat(resolver.resolveForwarded(request)).contains("203.0.113.7");
+	@ParameterizedTest(name = "peer {0}, header {1}")
+	@CsvSource({"10.0.0.5,,", "198.51.100.9,203.0.113.7,", "10.0.0.5,203.0.113.7,203.0.113.7"})
+	void forwardedAddressIsOnlyReadFromATrustedPeer(String peer, String headerValue, String expected) {
+		assertThat(resolver.resolveForwarded(request(peer, headerValue))).isEqualTo(Optional.ofNullable(expected));
 	}
 }

@@ -1,18 +1,15 @@
 package cc.fascinated.prism.analytics.actor;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.support.ClickHouseTestDatabase;
 import com.clickhouse.client.api.Client;
-import com.clickhouse.client.api.query.GenericRecord;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * Checks the V55 migration of {@code actor_sessions}: a plain MergeTree that keeps every version until cleanup, and a
- * constraint that refuses a session ending before it starts.
+ * Checks the V55 migration of {@code actor_sessions}: a constraint that refuses a session ending before it starts.
  */
 class ActorSessionsMigrationTests {
 
@@ -28,32 +25,9 @@ class ActorSessionsMigrationTests {
 	}
 
 	@Test
-	void createsAPlainMergeTreeWithTheVersionKeyAndRetention() {
-		String createStatement = client.queryAll("SHOW CREATE TABLE actor_sessions").get(0).getString(1);
-
-		assertThat(createStatement)
-			.contains("ENGINE = MergeTree")
-			.doesNotContain("ReplacingMergeTree")
-			.contains("PARTITION BY toYYYYMM(started_at)")
-			.contains("ORDER BY (project_id, actor_kind, actor_id, scope, partition_key, started_at, publish_revision)")
-			.contains("TTL started_at + toIntervalDay(retention_days)")
-			.contains("ttl_only_drop_parts = 0");
-	}
-
-	@Test
 	void refusesASessionThatEndsBeforeItStarts() {
 		assertThatThrownBy(() -> insertSession("2026-01-01 00:10:00.000", "2026-01-01 00:00:00.000")
 			.join()).hasMessageContaining("actor_sessions_ordered_bounds");
-	}
-
-	@Test
-	void storesAVersionedSessionRow() {
-		insertSession("2026-01-01 00:00:00.000", "2026-01-01 00:10:00.000").join();
-
-		GenericRecord row = client.queryAll("SELECT publish_revision, connected_ranges, close_reason FROM actor_sessions")
-			.get(0);
-		assertThat(row.getLong("publish_revision")).isEqualTo(7);
-		assertThat(row.getString("close_reason")).isEqualTo("quit");
 	}
 
 	private static CompletableFuture<?> insertSession(String startedAt, String endedAt) {

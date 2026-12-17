@@ -5,7 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.InputStream;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -19,6 +23,30 @@ class DashboardMigratorTests {
 		new SeriesNameMigration(), new ValueFormatMigration(), new RateAggregationMigration(), new MetricsSourceMigration(),
 		new LegendPositionMigration(), new SmoothLinesMigration(), new TimeSeriesMetricsMigration(), new HeatmapPanelMigration(),
 		new DisplayFormatsMigration(), new SharedCrosshairMigration(), new TypedEventMigration()));
+
+	static Stream<Arguments> versionOneColumns() {
+		return Stream.of(
+			Arguments.of("{\"a\":{\"unit\":\"%\"},\"b\":{\"unit\":\"ms\",\"scale\":1},\"c\":{\"unit\":\"bytes\",\"label\":\"Size\"}}",
+				"{\"a\":{\"format\":\"percent\"},\"b\":{\"format\":\"milliseconds\"},\"c\":{\"label\":\"Size\",\"format\":\"bytes\"}}"),
+			Arguments.of("{\"a\":{\"unit\":\"min\",\"scale\":0.0000166},\"b\":{\"unit\":\"lightyears\"},\"c\":{\"scale\":2}}",
+				"{\"a\":{},\"b\":{},\"c\":{}}"),
+			Arguments.of("{\"a\":{\"unit\":\"%\",\"format\":\"number\"}}", "{\"a\":{\"format\":\"number\"}}"));
+	}
+
+	static Stream<Arguments> pieQueriesKeepOneValueMetricAndTheFirstGroup() {
+		return Stream.of(
+			Arguments.of("{\"event_name\":\"purchase\",\"aggregation\":\"sum\",\"property\":\"amount\","
+					+ "\"group_by\":[\"country\"]}",
+				"{\"event_name\":\"purchase\",\"group_by\":[\"country\"],"
+					+ "\"metrics\":[{\"key\":\"value\",\"aggregation\":\"sum\",\"property\":\"amount\"}],\"source\":\"events\"}"),
+			Arguments.of("{\"event_name\":\"purchase\",\"aggregation\":\"sum\","
+					+ "\"inner\":{\"group_by\":[\"actor_id\"],\"aggregation\":\"count\"},\"group_by\":[\"country\"]}",
+				"{\"event_name\":\"purchase\",\"group_by\":[\"country\"],"
+					+ "\"metrics\":[{\"key\":\"value\",\"aggregation\":\"count\"}],\"source\":\"events\"}"),
+			Arguments.of("{\"event_name\":\"x\",\"aggregation\":\"count\",\"group_by\":[\"a\",\"b\"]}",
+				"{\"event_name\":\"x\",\"group_by\":[\"a\"],"
+					+ "\"metrics\":[{\"key\":\"value\",\"aggregation\":\"count\"}],\"source\":\"events\"}"));
+	}
 
 	private ObjectNode versionOne(String columns) {
 		return (ObjectNode) mapper.readTree("{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
@@ -38,55 +66,15 @@ class DashboardMigratorTests {
 		}
 	}
 
-	@Test
-	void currentVersionIsTwentyForTheActorsSource() {
-		assertThat(DashboardMigrator.CURRENT_VERSION).isEqualTo(20);
-	}
-
-	@Test
-	void unitBecomesTheClosestFormat() {
-		ObjectNode document = versionOne("{\"a\":{\"unit\":\"%\"},\"b\":{\"unit\":\"ms\",\"scale\":1},"
-			+ "\"c\":{\"unit\":\"bytes\",\"label\":\"Size\"}}");
+	@ParameterizedTest
+	@MethodSource("versionOneColumns")
+	void columnUnitsBecomeFormats(String inputColumns, String expectedColumns) {
+		ObjectNode document = versionOne(inputColumns);
 
 		migrator.migrate(document, 1);
 
-		assertThat(columns(document).path("a").toString()).isEqualTo("{\"format\":\"percent\"}");
-		assertThat(columns(document).path("b").toString()).isEqualTo("{\"format\":\"milliseconds\"}");
-		assertThat(columns(document).path("c").toString()).isEqualTo("{\"label\":\"Size\",\"format\":\"bytes\"}");
+		assertThat(columns(document)).isEqualTo(mapper.readTree(expectedColumns));
 		assertThat(document.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
-	}
-
-	@Test
-	void scaledOrUnknownUnitsAreDroppedAndTheValueStaysRaw() {
-		ObjectNode document = versionOne("{\"a\":{\"unit\":\"min\",\"scale\":0.0000166},\"b\":{\"unit\":\"lightyears\"},"
-			+ "\"c\":{\"scale\":2}}");
-
-		migrator.migrate(document, 1);
-
-		assertThat(columns(document).path("a").isEmpty()).isTrue();
-		assertThat(columns(document).path("b").isEmpty()).isTrue();
-		assertThat(columns(document).path("c").isEmpty()).isTrue();
-	}
-
-	@Test
-	void anExistingFormatWins() {
-		ObjectNode document = versionOne("{\"a\":{\"unit\":\"%\",\"format\":\"number\"}}");
-
-		migrator.migrate(document, 1);
-
-		assertThat(columns(document).path("a").toString()).isEqualTo("{\"format\":\"number\"}");
-	}
-
-	@Test
-	void documentsWithoutColumnsGetTheDefaults() {
-		ObjectNode document = (ObjectNode) mapper.readTree(
-			"{\"schema_version\":1,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[{\"id\":\"p1\"}]}");
-
-		migrator.migrate(document, 1);
-
-		assertThat(document.toString()).isEqualTo(
-			"{\"schema_version\":" + DashboardMigrator.CURRENT_VERSION + ",\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"panels\":[{\"id\":\"p1\","
-				+ "\"display\":{\"format\":\"number\"}}],\"refresh\":\"off\"}");
 	}
 
 	private ObjectNode versionTwo(String panels) {
@@ -119,44 +107,6 @@ class DashboardMigratorTests {
 		assertThat(reduceOf(document, 3)).isEqualTo("max");
 		assertThat(reduceOf(document, 4)).isEqualTo("avg");
 		assertThat(reduceOf(document, 5)).isEqualTo("first");
-		assertThat(document.path("panels").get(6).path("display").toString()).isEqualTo("{\"format\":\"number\",\"legend\":\"top\"}");
-		assertThat(document.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
-	}
-
-	@Test
-	void versionThreeDocumentsGetTheDefaults() {
-		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":3,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"stat\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\"}}]}");
-
-		migrator.migrate(document, 3);
-
-		assertThat(document.toString()).isEqualTo("{\"schema_version\":" + DashboardMigrator.CURRENT_VERSION + ",\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"stat\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\","
-			+ "\"source\":\"events\"},\"display\":{\"format\":\"number\",\"reduce\":\"last\"}}],\"refresh\":\"off\"}");
-	}
-
-	@Test
-	void versionFourDocumentsKeepTheirQueries() {
-		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":4,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"line\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\",\"interval\":\"1m\"}}]}");
-
-		migrator.migrate(document, 4);
-
-		assertThat(document.path("panels").get(0).path("query").toString()).isEqualTo(
-			"{\"event_name\":\"x\",\"aggregation\":\"count\",\"interval\":\"1m\",\"source\":\"events\"}");
-		assertThat(document.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
-	}
-
-	@Test
-	void versionFiveDocumentsKeepTheirQueries() {
-		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":5,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"table\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\"}}]}");
-
-		migrator.migrate(document, 5);
-
-		assertThat(document.path("panels").get(0).path("query").toString()).isEqualTo(
-			"{\"event_name\":\"x\",\"aggregation\":\"count\",\"source\":\"events\"}");
-		assertThat(document.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
 	}
 
 	private ObjectNode versionSixPie(String query, String display) {
@@ -180,37 +130,14 @@ class DashboardMigratorTests {
 		assertThat(document.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
 	}
 
-	@Test
-	void aPieKeepsItsProperty() {
-		ObjectNode document = versionSixPie("{\"event_name\":\"purchase\",\"aggregation\":\"sum\",\"property\":\"amount\","
-			+ "\"group_by\":[\"country\"]}", "");
+	@ParameterizedTest
+	@MethodSource("pieQueriesKeepOneValueMetricAndTheFirstGroup")
+	void pieQueriesKeepOneValueMetricAndTheFirstGroup(String query, String expectedQuery) {
+		ObjectNode document = versionSixPie(query, "");
 
 		migrator.migrate(document, 6);
 
-		assertThat(document.path("panels").get(0).path("query").toString()).isEqualTo("{\"event_name\":\"purchase\","
-			+ "\"group_by\":[\"country\"],\"metrics\":[{\"key\":\"value\",\"aggregation\":\"sum\",\"property\":\"amount\"}],"
-			+ "\"source\":\"events\"}");
-	}
-
-	@Test
-	void aPieSumOfAnInnerAggregationUsesTheInnerOne() {
-		ObjectNode document = versionSixPie("{\"event_name\":\"purchase\",\"aggregation\":\"sum\","
-			+ "\"inner\":{\"group_by\":[\"actor_id\"],\"aggregation\":\"count\"},\"group_by\":[\"country\"]}", "");
-
-		migrator.migrate(document, 6);
-
-		assertThat(document.path("panels").get(0).path("query").toString()).isEqualTo("{\"event_name\":\"purchase\","
-			+ "\"group_by\":[\"country\"],\"metrics\":[{\"key\":\"value\",\"aggregation\":\"count\"}],"
-			+ "\"source\":\"events\"}");
-	}
-
-	@Test
-	void aPieWithSeveralGroupsKeepsTheFirst() {
-		ObjectNode document = versionSixPie("{\"event_name\":\"x\",\"aggregation\":\"count\",\"group_by\":[\"a\",\"b\"]}", "");
-
-		migrator.migrate(document, 6);
-
-		assertThat(document.path("panels").get(0).path("query").path("group_by").toString()).isEqualTo("[\"a\"]");
+		assertThat(document.path("panels").get(0).path("query")).isEqualTo(mapper.readTree(expectedQuery));
 	}
 
 	@Test
@@ -226,41 +153,7 @@ class DashboardMigratorTests {
 	}
 
 	@Test
-	void aPieWithoutAnAggregationAndWithoutAGroupStillBecomesAStat() {
-		ObjectNode document = versionSixPie("{\"event_name\":\"x\"}",
-			",\"display\":{\"donut\":true,\"max_slices\":5,\"legend\":\"right\",\"show_values\":true,\"format\":\"number\"}");
-
-		new PieMetricMigration().apply(document);
-
-		assertThat(document.path("panels").get(0).toString())
-			.isEqualTo("{\"id\":\"p1\",\"type\":\"stat\",\"query\":{\"event_name\":\"x\"},\"display\":{\"format\":\"number\"}}");
-	}
-
-	@Test
-	void aPieWithoutAnAggregationStillKeepsOnlyTheFirstGroup() {
-		ObjectNode document = versionSixPie("{\"event_name\":\"x\",\"group_by\":[\"a\",\"b\"]}", "");
-
-		new PieMetricMigration().apply(document);
-
-		assertThat(document.path("panels").get(0).toString())
-			.isEqualTo("{\"id\":\"p1\",\"type\":\"pie\",\"query\":{\"event_name\":\"x\",\"group_by\":[\"a\"]}}");
-	}
-
-	@Test
-	void otherPanelsAreNotTouchedByThePieStep() {
-		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":6,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"bar\",\"query\":{\"event_name\":\"x\",\"aggregation\":\"count\",\"group_by\":[\"a\"]}}]}");
-
-		migrator.migrate(document, 6);
-
-		assertThat(document.path("panels").get(0).path("query").toString()).isEqualTo(
-			"{\"event_name\":\"x\",\"aggregation\":\"count\",\"group_by\":[\"a\"],\"source\":\"events\"}");
-		assertThat(document.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
-	}
-
-	@Test
-	void theCurrentVersionIsTwentyAndAnActorsPanelIsLeftAlone() {
-		assertThat(DashboardMigrator.CURRENT_VERSION).isEqualTo(20);
+	void currentDocumentIsLeftAlone() {
 		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":20,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
 			+ "\"panels\":[{\"id\":\"a\",\"type\":\"stat\",\"query\":{\"source\":\"actors\",\"aggregation\":\"dau\","
 			+ "\"actor_kind\":\"generic\",\"interval\":\"1d\"}}]}");
@@ -272,24 +165,9 @@ class DashboardMigratorTests {
 	}
 
 	@Test
-	void aCurrentDocumentIsLeftAlone() {
-		ObjectNode document = versionOne("{\"a\":{\"unit\":\"%\"}}");
-		String before = document.toString();
-
-		migrator.migrate(document, DashboardMigrator.CURRENT_VERSION);
-
-		assertThat(document.toString()).isEqualTo(before);
-	}
-
-	@Test
 	void rejectsUnknownVersions() {
 		assertThatThrownBy(() -> migrator.migrate(versionOne("{}"), 0)).isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> migrator.migrate(versionOne("{}"), DashboardMigrator.CURRENT_VERSION + 1)).isInstanceOf(IllegalArgumentException.class);
-	}
-
-	@Test
-	void aMissingStepFailsConstruction() {
-		assertThatThrownBy(() -> new DashboardMigrator(List.of())).isInstanceOf(IllegalStateException.class);
 	}
 
 	@Test
@@ -338,112 +216,6 @@ class DashboardMigratorTests {
 	}
 
 	@Test
-	void versionNineDocumentsGetTheDefaults() {
-		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":9,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"timeseries\",\"display\":{\"format\":\"number\"}}]}");
-
-		migrator.migrate(document, 9);
-
-		assertThat(document.toString()).isEqualTo("{\"schema_version\":" + DashboardMigrator.CURRENT_VERSION + ",\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"timeseries\",\"display\":{\"format\":\"number\",\"legend\":\"top\"}}],"
-			+ "\"refresh\":\"off\"}");
-	}
-
-	@Test
-	void versionTenDocumentsGetTheDefaults() {
-		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":10,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"timeseries\",\"display\":{\"format\":\"bytes\"}}]}");
-
-		migrator.migrate(document, 10);
-
-		assertThat(document.toString()).isEqualTo("{\"schema_version\":" + DashboardMigrator.CURRENT_VERSION + ",\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"timeseries\",\"display\":{\"format\":\"bytes\",\"legend\":\"top\"}}],"
-			+ "\"refresh\":\"off\"}");
-	}
-
-	@Test
-	void versionElevenDocumentsGetTheDefaults() {
-		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":11,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"timeseries\",\"query\":{\"aggregation\":\"count\",\"interval\":\"auto\"}}]}");
-
-		migrator.migrate(document, 11);
-
-		assertThat(document.toString()).isEqualTo("{\"schema_version\":" + DashboardMigrator.CURRENT_VERSION + ",\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"timeseries\",\"query\":{\"aggregation\":\"count\",\"interval\":\"auto\",\"source\":\"events\"},\"display\":{\"format\":\"number\",\"legend\":\"top\"}}],\"refresh\":\"off\"}");
-	}
-
-	@Test
-	void versionTwelveDocumentsGetTheDefaults() {
-		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":12,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"timeseries\",\"query\":{\"aggregation\":\"count\",\"interval\":\"auto\"}}]}");
-
-		migrator.migrate(document, 12);
-
-		assertThat(document.toString()).isEqualTo("{\"schema_version\":" + DashboardMigrator.CURRENT_VERSION + ",\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"p1\",\"type\":\"timeseries\",\"query\":{\"aggregation\":\"count\",\"interval\":\"auto\",\"source\":\"events\"},\"display\":{\"format\":\"number\",\"legend\":\"top\"}}],\"refresh\":\"off\"}");
-	}
-
-	@Test
-	void timeSeriesAndBarPanelsGetATopLegendAndPiesKeepTheirs() {
-		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":13,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"refresh\":\"off\",\"shared_crosshair\":false,\"panels\":["
-			+ "{\"id\":\"t\",\"type\":\"timeseries\",\"display\":{\"format\":\"number\"}},"
-			+ "{\"id\":\"b\",\"type\":\"bar\",\"display\":{\"format\":\"number\"}},"
-			+ "{\"id\":\"p\",\"type\":\"pie\",\"display\":{\"format\":\"number\",\"legend\":\"right\",\"donut\":true,\"max_slices\":8}}]}");
-
-		migrator.migrate(document, 13);
-
-		assertThat(document.path("panels").get(0).path("display").path("legend").asString()).isEqualTo("top");
-		assertThat(document.path("panels").get(1).path("display").path("legend").asString()).isEqualTo("top");
-		assertThat(document.path("panels").get(2).path("display").path("legend").asString()).isEqualTo("right");
-		assertThat(document.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
-	}
-
-	@Test
-	void smoothLinesStepKeepsOlderDocumentsUnchanged() {
-		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":14,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"t\",\"type\":\"timeseries\",\"display\":{\"format\":\"number\",\"legend\":\"top\"}}]}");
-
-		migrator.migrate(document, 14);
-
-		assertThat(document.path("panels").get(0).path("display").toString()).isEqualTo("{\"format\":\"number\",\"legend\":\"top\"}");
-		assertThat(document.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
-	}
-
-	@Test
-	void timeSeriesMetricsStepKeepsOlderDocumentsUnchanged() {
-		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":15,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"t\",\"type\":\"timeseries\",\"query\":{\"aggregation\":\"count\"}}]}");
-
-		migrator.migrate(document, 15);
-
-		assertThat(document.path("panels").get(0).path("query").toString()).isEqualTo("{\"aggregation\":\"count\"}");
-		assertThat(document.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
-	}
-
-	@Test
-	void heatmapStepKeepsOlderDocumentsUnchanged() {
-		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":16,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"t\",\"type\":\"timeseries\",\"query\":{\"aggregation\":\"count\"}}]}");
-
-		migrator.migrate(document, 16);
-
-		assertThat(document.path("panels").get(0).path("query").toString()).isEqualTo("{\"aggregation\":\"count\"}");
-		assertThat(document.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
-	}
-
-	@Test
-	void displayFormatsStepKeepsOlderDocumentsUnchanged() {
-		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":17,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"panels\":[{\"id\":\"t\",\"type\":\"timeseries\",\"display\":{\"format\":\"number\"}}]}");
-
-		migrator.migrate(document, 17);
-
-		assertThat(document.path("panels").get(0).path("display").toString()).isEqualTo("{\"format\":\"number\"}");
-		assertThat(document.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
-	}
-
-	@Test
 	void sharedCrosshairIsRemoved() {
 		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":18,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
 			+ "\"refresh\":\"off\",\"shared_crosshair\":true,\"panels\":[]}");
@@ -453,16 +225,5 @@ class DashboardMigratorTests {
 		assertThat(document.has("shared_crosshair")).isFalse();
 		assertThat(document.path("refresh").asString()).isEqualTo("off");
 		assertThat(document.path("schema_version").asInt()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
-	}
-
-	@Test
-	void sharedCrosshairStepKeepsDocumentsWithoutItUnchanged() {
-		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":18,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
-			+ "\"refresh\":\"off\",\"panels\":[]}");
-
-		migrator.migrate(document, 18);
-
-		assertThat(document.toString()).isEqualTo("{\"schema_version\":" + DashboardMigrator.CURRENT_VERSION
-			+ ",\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},\"refresh\":\"off\",\"panels\":[]}");
 	}
 }

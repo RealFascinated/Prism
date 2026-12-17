@@ -91,6 +91,12 @@ class DeletionAndRetentionTests extends IntegrationTestBase {
 		setIcon(survivor);
 		assertThat(count("events_hourly", doomed)).isPositive();
 
+		Account editor = accounts().signUp();
+		accounts().addOrgMember(orgId, editor, "MEMBER");
+		ProjectFixtures.addProjectMember(jdbcTemplate, doomed, orgId, editor, "EDITOR");
+		assertThat(editor.client().delete("/api/v1/projects/" + doomed).status()).isEqualTo(403);
+		assertThat(accounts().signUp().client().delete("/api/v1/projects/" + doomed).status()).isEqualTo(404);
+
 		Reply notArchived = owner.client().delete("/api/v1/projects/" + doomed);
 		assertThat(notArchived.status()).isEqualTo(409);
 		assertThat(notArchived.body().get("code").asString()).isEqualTo("project_not_archived");
@@ -136,20 +142,6 @@ class DeletionAndRetentionTests extends IntegrationTestBase {
 
 		assertThat(projectRowExists(projectId)).isFalse();
 		assertThat(tables).allSatisfy((table) -> assertThat(count(table, projectId)).as(table).isZero());
-	}
-
-	@Test
-	void onlyProjectAdminsMayDelete() throws Exception {
-		UUID orgId = accounts().createOrg(owner);
-		UUID projectId = ProjectFixtures.createProject(owner, orgId, "Web", "web", 90);
-		Account member = accounts().signUp();
-		accounts().addOrgMember(orgId, member, "MEMBER");
-		ProjectFixtures.addProjectMember(jdbcTemplate, projectId, orgId, member, "EDITOR");
-		assertThat(owner.client().post("/api/v1/projects/" + projectId + "/archive", "{}").status()).isEqualTo(200);
-
-		assertThat(member.client().delete("/api/v1/projects/" + projectId).status()).isEqualTo(403);
-		assertThat(accounts().signUp().client().delete("/api/v1/projects/" + projectId).status()).isEqualTo(404);
-		assertThat(projectRowExists(projectId)).isTrue();
 	}
 
 	@Test

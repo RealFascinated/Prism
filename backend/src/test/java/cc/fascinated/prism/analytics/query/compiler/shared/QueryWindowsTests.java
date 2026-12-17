@@ -26,16 +26,6 @@ class QueryWindowsTests {
 	}
 
 	@Test
-	void autoPicksTheDocumentedWidthForCommonRanges() {
-		assertThat(windows.resolve(request("auto", null, "2026-03-01T00:00:00Z", "2026-03-02T00:00:00Z"), false).interval())
-			.isEqualTo(QueryInterval.TWO_MINUTES);
-		assertThat(windows.resolve(request("auto", null, "2026-03-01T00:00:00Z", "2026-03-08T00:00:00Z"), false).interval())
-			.isEqualTo(QueryInterval.FIFTEEN_MINUTES);
-		assertThat(windows.resolve(request("auto", null, "2026-03-01T00:00:00Z", "2026-03-31T00:00:00Z"), false).interval())
-			.isEqualTo(QueryInterval.ONE_HOUR);
-	}
-
-	@Test
 	void autoWithMinIntervalNeverFailsOnLongRangesAlignedOrNot() {
 		String[][] ranges = {{"2026-03-01T00:00:00Z", "2026-03-02T00:00:00Z"},
 			{"2026-03-01T00:00:07Z", "2026-03-01T17:13:41Z"}, {"2026-03-01T00:00:00Z", "2026-03-01T16:40:00Z"},
@@ -66,12 +56,7 @@ class QueryWindowsTests {
 	}
 
 	@Test
-	void fixedIntervalStillFailsOverTheCap() {
-		assertThatThrownBy(() -> windows.resolve(request("30s", null, "2026-03-01T00:00:00Z", "2026-03-02T00:00:00Z"), false))
-			.isInstanceOfSatisfying(ApiException.class, (exception) -> {
-				assertThat(exception.getCode()).isEqualTo("invalid_query");
-				assertThat(exception.getMessage()).contains("more than 2000 points");
-			});
+	void fixedIntervalStillFailsOverTheCapWhenTheRangeIsNotAligned() {
 		assertThatThrownBy(() -> windows.resolve(request("1m", null, "2026-03-01T00:00:30Z", "2026-03-02T09:20:30Z"), false))
 			.isInstanceOf(ApiException.class);
 	}

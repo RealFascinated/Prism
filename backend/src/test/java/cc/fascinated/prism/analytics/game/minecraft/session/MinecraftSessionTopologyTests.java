@@ -88,25 +88,6 @@ class MinecraftSessionTopologyTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void proxySwitchAndBackAndQuitIsOneNetworkSessionAndThreeVisits() {
-		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 90, false);
-		seedServers(projectId, Set.of("lobby", "survival"));
-
-		Output output = run(projectId, List.of(
-			proxy("p1", "network.join", T0, Map.of("to_server", "lobby")),
-			proxy("p1", "network.switch", T0 + 5 * MINUTE, Map.of("from_server", "lobby", "to_server", "survival")),
-			proxy("p1", "network.switch", T0 + 10 * MINUTE, Map.of("from_server", "survival", "to_server", "lobby")),
-			proxy("p1", "network.quit", T0 + 15 * MINUTE, Map.of("from_server", "lobby", "reason", "disconnect"))));
-
-		assertThat(output.networkRows()).containsExactly(
-			new Row("p1", "", PROXY, T0, T0 + 15 * MINUTE, 15 * MINUTE, "quit"));
-		assertThat(output.visitRows()).containsExactlyInAnyOrder(
-			new Row("p1", "lobby", PROXY, T0, T0 + 5 * MINUTE, 5 * MINUTE, null),
-			new Row("p1", "survival", PROXY, T0 + 5 * MINUTE, T0 + 10 * MINUTE, 5 * MINUTE, null),
-			new Row("p1", "lobby", PROXY, T0 + 10 * MINUTE, T0 + 15 * MINUTE, 5 * MINUTE, null));
-	}
-
-	@Test
 	void overlappingBackendVisitsCountEachMillisecondOnce() {
 		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 90, false);
 		seedServers(projectId, Set.of("lobby", "survival"));

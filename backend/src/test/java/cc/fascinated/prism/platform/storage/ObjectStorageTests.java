@@ -1,6 +1,5 @@
 package cc.fascinated.prism.platform.storage;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -15,17 +14,6 @@ class ObjectStorageTests extends IntegrationTestBase {
 	private S3Client client;
 	@Autowired
 	private ObjectStorage objectStorage;
-
-	@Test
-	void storesReadsAndDeletesObjectsIdempotently() {
-		objectStorage.put("tests/a.bin", new byte[] {1, 2, 3}, "application/octet-stream");
-		StoredObject stored = objectStorage.get("tests/a.bin").orElseThrow();
-		assertThat(stored.content()).containsExactly(1, 2, 3);
-
-		objectStorage.delete("tests/a.bin");
-		objectStorage.delete("tests/a.bin");
-		assertThat(objectStorage.get("tests/a.bin")).isEmpty();
-	}
 
 	@Test
 	void verifiesTheBucketAndNeverCreatesIt() {

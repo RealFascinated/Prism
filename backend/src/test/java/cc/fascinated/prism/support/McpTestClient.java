@@ -79,16 +79,6 @@ public final class McpTestClient {
 	}
 
 	/**
-	 * Names of the tools {@code tools/list} returns for a token.
-	 */
-	public java.util.List<String> listToolNames(String bearerToken) throws Exception {
-		Reply reply = rpc(bearerToken, "tools/list", Map.of());
-		java.util.List<String> names = new java.util.ArrayList<>();
-		reply.json().get("result").get("tools").forEach((tool) -> names.add(tool.get("name").asString()));
-		return names;
-	}
-
-	/**
 	 * Calls a project-scoped tool with {@code project} set and the remaining arguments as name/value pairs.
 	 *
 	 * @param bearerToken the access token

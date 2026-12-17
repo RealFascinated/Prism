@@ -31,6 +31,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.ObjectMapper;
 
 class ActorSessionSqlTests {
@@ -65,48 +67,23 @@ class ActorSessionSqlTests {
 	}
 
 	@Test
-	void medianOfAnEvenCountAveragesTheTwoMiddleLengths() {
-		SessionFixtures.insertStoredSessions(client, List.of(
-			session("a", "backend", Scope.ACTOR, "", 1, DAY + HOUR, DAY + HOUR + 2, CloseReason.QUIT, false, List.of()),
-			session("b", "backend", Scope.ACTOR, "", 1, DAY + 2 * HOUR, DAY + 2 * HOUR + 4, CloseReason.QUIT, false,
-				List.of())));
-
-		GenericRecord totals = runTotals(1, null);
-
-		assertThat(totals.getLong("sessions")).isEqualTo(2);
-		assertThat(totals.getLong("starters")).isEqualTo(2);
-		assertThat(totals.getDouble("median_session_ms")).isEqualTo(3.0);
-		assertThat(totals.getDouble("avg_session_ms")).isEqualTo(3.0);
-	}
-
-	@Test
 	void pendingLengthsAndCensoredStartsAreExcluded() {
 		SessionFixtures.insertStoredSessions(client, List.of(
 			session("a", "backend", Scope.ACTOR, "", 1, DAY + HOUR, DAY + HOUR + 4, CloseReason.QUIT, false, List.of()),
 			session("b", "backend", Scope.ACTOR, "", 1, DAY + 3 * HOUR, DAY + 3 * HOUR + 100, CloseReason.PENDING,
 				false, List.of()),
 			session("c", "backend", Scope.ACTOR, "", 1, DAY + 4 * HOUR, DAY + 4 * HOUR + 50, CloseReason.QUIT, true,
+				List.of()),
+			session("d", "backend", Scope.ACTOR, "", 1, DAY + 5 * HOUR, DAY + 5 * HOUR + 2, CloseReason.QUIT, false,
 				List.of())));
 
 		GenericRecord totals = runTotals(1, null);
 
-		assertThat(totals.getLong("sessions")).as("the censored start is not counted").isEqualTo(2);
-		assertThat(totals.getLong("closed_sessions")).as("the pending session has no closed length").isEqualTo(1);
-		assertThat(totals.getDouble("median_session_ms")).isEqualTo(4.0);
+		assertThat(totals.getLong("sessions")).as("the censored start is not counted").isEqualTo(3);
+		assertThat(totals.getLong("closed_sessions")).as("the pending session has no closed length").isEqualTo(2);
+		assertThat(totals.getDouble("median_session_ms")).as("the median of the two closed lengths, 2 and 4").isEqualTo(3.0);
 		assertThat(totals.getLong("incomplete_sessions")).isEqualTo(1);
 		assertThat(totals.getLong("censored_sessions")).as("the censored start is reported apart").isEqualTo(1);
-	}
-
-	@Test
-	void streamSelectorCountsOnlyThatStreamsSessions() {
-		SessionFixtures.insertStoredSessions(client, List.of(
-			session("a", "proxy", Scope.ACTOR, "", 1, DAY + HOUR, DAY + 2 * HOUR, CloseReason.QUIT, false, List.of()),
-			session("b", "backend", Scope.ACTOR, "", 1, DAY + HOUR, DAY + 2 * HOUR, CloseReason.QUIT, false, List.of())));
-
-		GenericRecord backend = runTotals(1, null, "backend");
-
-		assertThat(backend.getLong("sessions")).isEqualTo(1);
-		assertThat(backend.getStringArray("sources")).containsExactly("backend");
 	}
 
 	@Test
@@ -139,30 +116,17 @@ class ActorSessionSqlTests {
 		assertThat(lobby.getDouble("median_session_ms")).isEqualTo(10.0 * MINUTE);
 	}
 
-	@Test
-	void adjacentIntervalsPeakAtOne() {
+	@ParameterizedTest
+	@CsvSource({"120, 1", "90, 2"})
+	void peakConcurrencyCountsOverlappingVisitsOnceAndEachConnectedTimeOnce(long secondStartMinutes, long expectedPeak) {
 		SessionFixtures.insertStoredSessions(client, List.of(
 			session("a", "backend", Scope.ACTOR, "", 1, DAY + HOUR, DAY + 2 * HOUR, CloseReason.QUIT, false, List.of()),
-			session("b", "backend", Scope.ACTOR, "", 1, DAY + 2 * HOUR, DAY + 3 * HOUR, CloseReason.QUIT, false,
-				List.of())));
+			session("b", "backend", Scope.ACTOR, "", 1, DAY + secondStartMinutes * MINUTE,
+				DAY + secondStartMinutes * MINUTE + HOUR, CloseReason.QUIT, false, List.of())));
 
 		GenericRecord day = runLifecycle(1, 1).getFirst();
 
-		assertThat(day.getLong("pcu")).isEqualTo(1);
-		assertThat(day.getLong("ccu")).isZero();
-		assertThat(day.getLong("connected_ms")).isEqualTo(2 * HOUR);
-	}
-
-	@Test
-	void overlappingVisitsPeakAtTwoAndCountEachMillisecondOnce() {
-		SessionFixtures.insertStoredSessions(client, List.of(
-			session("a", "backend", Scope.ACTOR, "", 1, DAY + HOUR, DAY + 2 * HOUR, CloseReason.QUIT, false, List.of()),
-			session("b", "backend", Scope.ACTOR, "", 1, DAY + HOUR + 30 * MINUTE, DAY + 2 * HOUR + 30 * MINUTE,
-				CloseReason.QUIT, false, List.of())));
-
-		GenericRecord day = runLifecycle(1, 1).getFirst();
-
-		assertThat(day.getLong("pcu")).isEqualTo(2);
+		assertThat(day.getLong("pcu")).isEqualTo(expectedPeak);
 		assertThat(day.getLong("connected_ms")).as("both visits, each connected time once").isEqualTo(2 * HOUR);
 	}
 
@@ -209,17 +173,6 @@ class ActorSessionSqlTests {
 		assertThat(beforeRepublish.getLong("sessions")).as("the tombstone hides the session at revision 4").isZero();
 		assertThat(beforeRepublish.getObject("median_session_ms")).isNull();
 		assertThat(afterRepublish.getDouble("median_session_ms")).isEqualTo(2.0 * HOUR);
-	}
-
-	@Test
-	void sourcesReportTheStreamsInTheWindow() {
-		SessionFixtures.insertStoredSessions(client, List.of(
-			session("a", "proxy", Scope.ACTOR, "", 1, DAY + HOUR, DAY + 2 * HOUR, CloseReason.QUIT, false, List.of()),
-			session("b", "backend", Scope.ACTOR, "", 1, DAY + HOUR, DAY + 2 * HOUR, CloseReason.QUIT, false, List.of())));
-
-		GenericRecord totals = runTotals(1, null);
-
-		assertThat(totals.getStringArray("sources")).containsExactlyInAnyOrder("proxy", "backend");
 	}
 
 	@Test

@@ -16,19 +16,15 @@ class MinecraftServerProxyResolutionTests extends IntegrationTestBase {
 	private MinecraftServerService serverService;
 
 	@Test
-	void linkedBackendNameResolvesToItsServer() {
+	void resolvesLinkedAndArchivedServersButNotUnlinkedNames() {
 		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 90, false);
 		UUID serverId = insertServer(projectId, "lobby", UUID.randomUUID(), "lobby", null);
+		UUID archivedProjectId = ProjectFixtures.seedProject(jdbcTemplate, 90, false);
+		UUID archivedServerId = insertServer(archivedProjectId, "lobby", UUID.randomUUID(), "lobby", Instant.now());
 
 		assertThat(serverService.resolveProxyBackend(projectId, "lobby")).contains(serverId);
-	}
-
-	@Test
-	void unlinkedBackendNameResolvesToNothing() {
-		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 90, false);
-		insertServer(projectId, "lobby", UUID.randomUUID(), "lobby", null);
-
 		assertThat(serverService.resolveProxyBackend(projectId, "survival")).isEmpty();
+		assertThat(serverService.resolveProxyBackend(archivedProjectId, "lobby")).contains(archivedServerId);
 	}
 
 	@Test
@@ -48,14 +44,6 @@ class MinecraftServerProxyResolutionTests extends IntegrationTestBase {
 
 		assertThat(serverService.resolveProxyBackend(projectId, "lobby")).isEmpty();
 		assertThat(serverService.resolveProxyBackend(otherProjectId, "lobby")).contains(otherServerId);
-	}
-
-	@Test
-	void archivedServerStillResolves() {
-		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 90, false);
-		UUID serverId = insertServer(projectId, "lobby", UUID.randomUUID(), "lobby", Instant.now());
-
-		assertThat(serverService.resolveProxyBackend(projectId, "lobby")).contains(serverId);
 	}
 
 	/**

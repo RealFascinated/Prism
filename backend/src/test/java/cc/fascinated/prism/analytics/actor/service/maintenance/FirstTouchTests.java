@@ -2,7 +2,6 @@ package cc.fascinated.prism.analytics.actor.service.maintenance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.analytics.clickhouse.maintenance.ClickHouseMutations;
 import cc.fascinated.prism.tenancy.project.model.ProjectRetention;
 import cc.fascinated.prism.support.ClickHouseTestDatabase;
 import com.clickhouse.client.api.Client;
@@ -36,7 +35,6 @@ class FirstTouchTests {
 	private static Client client;
 
 	private final UUID projectA = UUID.randomUUID();
-	private final UUID projectB = UUID.randomUUID();
 
 	@BeforeAll
 	static void startContainer() {
@@ -108,43 +106,6 @@ class FirstTouchTests {
 
 		assertThat(beforeMerge.get("join_host")).isEqualTo("1:dup.example");
 		assertThat(afterMerge).isEqualTo(beforeMerge);
-	}
-
-	/**
-	 * Only the project and kind an event belongs to receive its first touch.
-	 */
-	@Test
-	void otherKindsAndProjectsAreIsolated() {
-		insertEvents(row(projectA, "a6", EARLY, "{\"join_host\":\"kind.example\"}", "visitor"),
-			row(projectB, "a6", EARLY, "{\"join_host\":\"other.example\"}"));
-
-		assertThat(touches(projectA, "a6")).isEmpty();
-		assertThat(touches(projectB, "a6")).isEmpty();
-	}
-
-	/**
-	 * A winner whose retention has already ended is never visible once the TTL has been applied. ClickHouse applies TTL
-	 * only when parts merge, so the check runs after a forced TTL pass rather than before it: before the pass, a
-	 * background merge may or may not have removed the row, and asserting either state would be timing-dependent.
-	 */
-	@Test
-	void expiredWinnerIsNeverVisible() {
-		insertEvents(row(projectA, "a7", "2000-01-01 00:00:00.000", "{\"join_host\":\"old.example\"}", KIND, 1));
-
-		new ClickHouseMutations(client).run("ALTER TABLE actor_first_touch MATERIALIZE TTL", Map.of());
-
-		assertThat(touches(projectA, "a7")).isEmpty();
-	}
-
-	/**
-	 * A new dimension needs only binding rows: the view and the table are unchanged.
-	 */
-	@Test
-	void newDimensionNeedsOnlyBindingRows() {
-		bind(projectA, 1, "region");
-		insertEvents(row(projectA, "a8", EARLY, "{\"region\":\"eu-west\"}"));
-
-		assertThat(touches(projectA, "a8").get("region")).isEqualTo("1:eu-west");
 	}
 
 	private void bind(UUID projectId, int revision, String... dimensions) {

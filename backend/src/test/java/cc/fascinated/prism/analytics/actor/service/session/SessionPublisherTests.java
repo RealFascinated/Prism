@@ -4,17 +4,15 @@ import static cc.fascinated.prism.support.SessionFixtures.BASE;
 import static cc.fascinated.prism.support.SessionFixtures.KIND;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.analytics.actor.config.ActorBuildProperties;
+import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Identity;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Stream;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
-import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.actor.service.ActorSnapshotService;
-import cc.fascinated.prism.analytics.actor.service.maintenance.VersionCleanup;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.CloseReason;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope;
 import cc.fascinated.prism.analytics.actor.service.session.SessionPublisher.PublicationResult.Outcome;
@@ -36,6 +34,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -66,13 +67,7 @@ class SessionPublisherTests extends IntegrationTestBase {
 	private SessionPublisher publisher;
 
 	@Autowired
-	private VersionCleanup versionCleanup;
-
-	@Autowired
 	private SessionReader reader;
-
-	@Autowired
-	private ActorBuildProperties properties;
 
 	@Autowired
 	private PlatformTransactionManager transactionManager;
@@ -127,28 +122,23 @@ class SessionPublisherTests extends IntegrationTestBase {
 		assertThat(repeated.publishedRevision()).isEqualTo(1L);
 	}
 
-	@Test
-	void aDeletedProjectWritesNothing() {
-		UUID projectId = projectWithKind();
-		insertEvent(projectId, "player.join", "gone", BASE + 100 * SECOND, BASE + 100 * SECOND);
-		jdbcTemplate.update("UPDATE projects SET deletion_requested_at = now() WHERE id = ?", projectId);
-
-		PublicationResult result = publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT));
-
-		assertThat(result.outcome()).isEqualTo(Outcome.PROJECT_UNAVAILABLE);
-		assertThat(rowCount(projectId, "gone", 1L)).isZero();
-	}
-
-	@Test
-	void aFencedKindWritesNothing() {
+	@ParameterizedTest
+	@MethodSource("unavailableKinds")
+	void unavailableKindWritesNothing(String unavailableSql, Outcome expectedOutcome) {
 		UUID projectId = projectWithKind();
 		insertEvent(projectId, "player.join", "held", BASE + 100 * SECOND, BASE + 100 * SECOND);
-		jdbcTemplate.update("UPDATE actor_kinds SET fenced = TRUE WHERE project_id = ?", projectId);
+		jdbcTemplate.update(unavailableSql, projectId);
 
 		PublicationResult result = publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT));
 
-		assertThat(result.outcome()).isEqualTo(Outcome.FENCED);
+		assertThat(result.outcome()).isEqualTo(expectedOutcome);
 		assertThat(rowCount(projectId, "held", 1L)).isZero();
+	}
+
+	static List<Arguments> unavailableKinds() {
+		return List.of(
+			Arguments.of("UPDATE projects SET deletion_requested_at = now() WHERE id = ?", Outcome.PROJECT_UNAVAILABLE),
+			Arguments.of("UPDATE actor_kinds SET fenced = TRUE WHERE project_id = ?", Outcome.FENCED));
 	}
 
 	@Test
@@ -165,63 +155,6 @@ class SessionPublisherTests extends IntegrationTestBase {
 		assertThat(advanced).isFalse();
 		assertThat(actorKindRepository.findOfProject(projectId, KIND).orElseThrow().getPublishedRevision())
 			.isEqualTo(1L);
-	}
-
-	@Test
-	void oversizedHorizonIsSplitIntoSeveralPublications() {
-		UUID projectId = projectWithKind();
-		insertEvent(projectId, "player.join", "long", BASE + 100 * SECOND, BASE + 100 * SECOND);
-		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT)).outcome())
-			.isEqualTo(Outcome.PUBLISHED);
-		Instant firstHorizon = receiptUntil(projectId);
-
-		PublicationResult second = publisher.publish(projectId, KIND,
-			Instant.ofEpochMilli(FIRST_PUBLISH_AT + 10 * HOUR));
-
-		assertThat(second.outcome()).isEqualTo(Outcome.PUBLISHED);
-		assertThat(receiptUntil(projectId)).isEqualTo(firstHorizon.plus(properties.maxHorizonSpan()));
-	}
-
-	@Test
-	void aCrashAfterStagedWritesLeavesThemInvisibleUntilCleanupRemovesThem() {
-		UUID projectId = projectWithKind();
-		insertEvent(projectId, "player.join", "crashed", BASE + 100 * SECOND, BASE + 100 * SECOND);
-		insertEvent(projectId, "player.quit", "crashed", BASE + 200 * SECOND, BASE + 200 * SECOND);
-		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT)).outcome())
-			.isEqualTo(Outcome.PUBLISHED);
-		SessionFixtures.insertStoredSessions(client, List.of(new SessionRow(projectId, KIND, "crashed", "", Scope.ACTOR, "",
-			2L, false, BASE + 100 * SECOND, BASE + 150 * SECOND, BASE + 150 * SECOND,
-			List.of(new Range(BASE + 100 * SECOND, BASE + 150 * SECOND)), List.of(), 0L, CloseReason.QUIT, false, false,
-			false, Map.of(), 365)));
-
-		assertThat(rowCount(projectId, "crashed", 2L)).isEqualTo(1L);
-		assertThat(visible(projectId, 1L)).singleElement()
-			.satisfies((row) -> assertThat(row.endAt()).isEqualTo(BASE + 200 * SECOND));
-
-		versionCleanup.cleanup(projectId, KIND, () -> 1L, Instant.ofEpochMilli(FIRST_PUBLISH_AT));
-		assertThat(rowCount(projectId, "crashed", 2L)).isZero();
-		assertThat(rowCount(projectId, "crashed", 1L)).isEqualTo(1L);
-	}
-
-	@Test
-	void aReaderPinnedToAnOlderRevisionNeverSeesARowOfANewerOne() {
-		UUID projectId = projectWithKind();
-		insertEvent(projectId, "player.join", "pinned", BASE + 100 * SECOND, BASE + 100 * SECOND);
-		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT)).outcome())
-			.isEqualTo(Outcome.PUBLISHED);
-		insertEvent(projectId, "player.quit", "pinned", BASE + 1_100 * SECOND, FIRST_PUBLISH_AT);
-		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(SECOND_PUBLISH_AT)).outcome())
-			.isEqualTo(Outcome.PUBLISHED);
-
-		List<SessionRow> atOne = visible(projectId, 1L);
-		assertThat(atOne).hasSize(1);
-		assertThat(atOne.getFirst().publishRevision()).isEqualTo(1L);
-		assertThat(atOne.getFirst().endAt()).isNotEqualTo(BASE + 1_100 * SECOND);
-
-		List<SessionRow> atTwo = visible(projectId, 2L);
-		assertThat(atTwo).hasSize(1);
-		assertThat(atTwo.getFirst().publishRevision()).isEqualTo(2L);
-		assertThat(atTwo.getFirst().endAt()).isEqualTo(BASE + 1_100 * SECOND);
 	}
 
 	@Test

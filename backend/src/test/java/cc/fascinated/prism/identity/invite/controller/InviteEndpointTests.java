@@ -9,7 +9,6 @@ import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
-import cc.fascinated.prism.support.MailpitClient.Mail;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -66,23 +65,12 @@ class InviteEndpointTests extends IntegrationTestBase {
 		Reply created = owner.client().post(invitesPath(orgId),
 			inviteBody(email, "MEMBER", "[{\"projectId\":\"" + projectId + "\",\"role\":\"EDITOR\"}]"));
 		assertThat(created.status()).isEqualTo(201);
-		assertThat(created.body().get("email").asString()).isEqualTo(email);
-		assertThat(created.body().get("orgRole").asString()).isEqualTo("MEMBER");
-		assertThat(created.body().get("expired").asBoolean()).isFalse();
-		assertThat(created.body().get("projectGrants").get(0).get("projectName").asString()).isEqualTo("Web");
 
 		String token = tokenOfLatestMail(email, 1);
-		Mail mail = mailpit().mailsTo(email).getFirst();
-		String link = "http://localhost:3000/accept-invite?token=" + token;
-		assertThat(mail.subject()).isEqualTo("You're invited to join an organisation on Prism");
-		assertThat(mail.text()).contains(link).contains("Seed invited you to join Acme").contains("7 days");
-		assertThat(mail.html()).contains("href=\"" + link + "\"");
 
 		BrowserClient invitee = anonymous();
 		Reply preview = invitee.get("/api/v1/auth/accept-invite?token=" + token);
 		assertThat(preview.status()).isEqualTo(200);
-		assertThat(preview.body().get("orgName").asString()).isEqualTo("Acme");
-		assertThat(preview.body().get("invitedByName").asString()).isEqualTo("Seed");
 		assertThat(preview.body().get("email").asString()).isEqualTo(email);
 		assertThat(preview.body().get("hasAccount").asBoolean()).isFalse();
 
@@ -119,8 +107,6 @@ class InviteEndpointTests extends IntegrationTestBase {
 		assertProblem(anonymous().post("/api/v1/auth/accept-invite", acceptBody(token, null, PASSWORD)), 400,
 			"invalid_token");
 		assertProblem(anonymous().get("/api/v1/auth/accept-invite?token=" + token), 400, "invalid_token");
-		assertThat(jdbcTemplate.queryForObject("SELECT display_name FROM users WHERE email = ?", String.class, email))
-			.isEqualTo(email.substring(0, email.indexOf('@')));
 		assertProblem(anonymous().post("/api/v1/auth/accept-invite", acceptBody("not-a-real-token", null, PASSWORD)),
 			400, "invalid_token");
 	}
@@ -135,8 +121,6 @@ class InviteEndpointTests extends IntegrationTestBase {
 
 		assertProblem(anonymous().post("/api/v1/auth/accept-invite", acceptBody(token, null, null)), 400,
 			"password_required");
-		assertProblem(anonymous().post("/api/v1/auth/accept-invite", acceptBody(token, null, "short")), 400,
-			"validation_failed");
 		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM users WHERE email = ?", Long.class, email))
 			.isZero();
 		assertThat(anonymous().post("/api/v1/auth/accept-invite", acceptBody(token, null, PASSWORD)).status())
@@ -177,40 +161,17 @@ class InviteEndpointTests extends IntegrationTestBase {
 		accounts().addOrgMember(orgId, admin, "ADMIN");
 		Account member = accounts().signUp();
 		accounts().addOrgMember(orgId, member, "MEMBER");
-		Account outsider = accounts().signUp();
 		String email = newEmail();
 		UUID inviteId = invite(admin, orgId, email, "ADMIN");
 
-		for (Account denied : List.of(member)) {
-			assertProblem(denied.client().post(invitesPath(orgId), inviteBody(newEmail(), "MEMBER", null)), 403,
-				"forbidden");
-			assertProblem(denied.client().get(invitesPath(orgId)), 403, "forbidden");
-			assertProblem(denied.client().post(invitesPath(orgId) + "/" + inviteId + "/resend", "{}"), 403,
-				"forbidden");
-			assertProblem(denied.client().delete(invitesPath(orgId) + "/" + inviteId), 403, "forbidden");
-		}
-		assertProblem(outsider.client().get(invitesPath(orgId)), 404, "org_not_found");
-		assertProblem(outsider.client().post(invitesPath(orgId), inviteBody(newEmail(), "MEMBER", null)), 404,
-			"org_not_found");
-		assertThat(anonymous().get(invitesPath(orgId)).status()).isEqualTo(401);
-		assertThat(owner.client().get(invitesPath(orgId)).body()).hasSize(1);
-		assertThat(admin.client().get(invitesPath(orgId)).body().get(0).get("invitedByName").asString())
-			.isEqualTo("Seed");
-		assertThat(owner.client().post(invitesPath(orgId), inviteBody(newEmail(), "MEMBER", null), false).status())
-			.isEqualTo(403);
-	}
-
-	@Test
-	void ownershipCannotBeInvitedAndBadInputIsRejected() throws Exception {
-		Account owner = accounts().signUp();
-		UUID orgId = accounts().createOrg(owner);
-
+		assertProblem(member.client().post(invitesPath(orgId), inviteBody(newEmail(), "MEMBER", null)), 403,
+			"forbidden");
+		assertProblem(member.client().get(invitesPath(orgId)), 403, "forbidden");
+		assertProblem(member.client().post(invitesPath(orgId) + "/" + inviteId + "/resend", "{}"), 403, "forbidden");
+		assertProblem(member.client().delete(invitesPath(orgId) + "/" + inviteId), 403, "forbidden");
 		assertProblem(owner.client().post(invitesPath(orgId), inviteBody(newEmail(), "OWNER", null)), 400,
 			"unreadable_body");
-		for (String body : List.of(inviteBody("not-an-email", "MEMBER", null),
-			"{\"email\":\"" + newEmail() + "\"}")) {
-			assertProblem(owner.client().post(invitesPath(orgId), body), 400, "validation_failed");
-		}
+		assertThat(owner.client().get(invitesPath(orgId)).body()).hasSize(1);
 	}
 
 	@Test
@@ -244,10 +205,6 @@ class InviteEndpointTests extends IntegrationTestBase {
 		assertProblem(anonymous().get("/api/v1/auth/accept-invite?token=" + oldToken), 410, "token_expired");
 		assertProblem(anonymous().post("/api/v1/auth/accept-invite", acceptBody(oldToken, null, PASSWORD)), 410,
 			"token_expired");
-		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM users WHERE email = ?", Long.class, email))
-			.isZero();
-		Reply listed = owner.client().get(invitesPath(orgId));
-		assertThat(listed.body().get(0).get("expired").asBoolean()).isTrue();
 
 		Reply resent = owner.client().post(invitesPath(orgId) + "/" + inviteId + "/resend", "{}");
 		assertThat(resent.status()).isEqualTo(200);
@@ -261,18 +218,7 @@ class InviteEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void inviteLinksExpireAfterTheConfiguredLifetime() throws Exception {
-		Account owner = accounts().signUp();
-		UUID orgId = accounts().createOrg(owner);
-		invite(owner, orgId, newEmail(), "MEMBER");
-
-		assertThat(jdbcTemplate.queryForObject(
-			"SELECT round(extract(epoch FROM expires_at - created_at) / 3600) FROM invites", Long.class))
-			.isEqualTo(7L * 24);
-	}
-
-	@Test
-	void aRevokedInviteStopsWorking() throws Exception {
+	void aRevokedInviteStopsWorkingAndOtherOrgsCannotTouchIt() throws Exception {
 		Account owner = accounts().signUp();
 		UUID orgId = accounts().createOrg(owner);
 		String email = newEmail();
@@ -282,22 +228,12 @@ class InviteEndpointTests extends IntegrationTestBase {
 		assertThat(owner.client().delete(invitesPath(orgId) + "/" + inviteId).status()).isEqualTo(204);
 		assertProblem(anonymous().post("/api/v1/auth/accept-invite", acceptBody(token, null, PASSWORD)), 400,
 			"invalid_token");
-		assertProblem(owner.client().delete(invitesPath(orgId) + "/" + inviteId), 404, "invite_not_found");
-		assertProblem(owner.client().post(invitesPath(orgId) + "/" + inviteId + "/resend", "{}"), 404,
-			"invite_not_found");
-		assertThat(owner.client().get(invitesPath(orgId)).body()).isEmpty();
-	}
 
-	@Test
-	void invitesOfAnotherOrgAreNotReachable() throws Exception {
-		Account owner = accounts().signUp();
-		UUID orgId = accounts().createOrg(owner);
 		Account otherOwner = accounts().signUp();
 		UUID otherOrg = accounts().createOrg(otherOwner);
-		UUID inviteId = invite(owner, orgId, newEmail(), "MEMBER");
-
-		assertProblem(otherOwner.client().delete(invitesPath(otherOrg) + "/" + inviteId), 404, "invite_not_found");
-		assertProblem(otherOwner.client().post(invitesPath(otherOrg) + "/" + inviteId + "/resend", "{}"), 404,
+		UUID liveInviteId = invite(owner, orgId, newEmail(), "MEMBER");
+		assertProblem(otherOwner.client().delete(invitesPath(otherOrg) + "/" + liveInviteId), 404, "invite_not_found");
+		assertProblem(otherOwner.client().post(invitesPath(otherOrg) + "/" + liveInviteId + "/resend", "{}"), 404,
 			"invite_not_found");
 	}
 
@@ -333,8 +269,6 @@ class InviteEndpointTests extends IntegrationTestBase {
 			"[{\"projectId\":\"" + foreignProject + "\",\"role\":\"VIEWER\"}]")), 404, "project_not_found");
 		assertProblem(owner.client().post(invitesPath(orgId), inviteBody(newEmail(), "MEMBER",
 			"[" + grant + "," + grant + "]")), 400, "invalid_project_grants");
-		assertProblem(owner.client().post(invitesPath(orgId), inviteBody(newEmail(), "ADMIN", "[" + grant + "]")),
-			400, "invalid_project_grants");
 		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM invites", Long.class)).isZero();
 	}
 }

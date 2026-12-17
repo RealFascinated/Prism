@@ -12,6 +12,8 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class CountryLookupTests {
 
@@ -39,13 +41,10 @@ class CountryLookupTests {
 	}
 
 	@Test
-	void resolvesPublicIpv4AndUppercasesTheCode() {
-		assertThat(lookupFor(true).lookup("8.8.8.8")).contains("US");
-	}
-
-	@Test
-	void resolvesPublicIpv6() {
-		assertThat(lookupFor(true).lookup("2a00:1450:4001::200e")).contains("DE");
+	void resolvesPublicIpv4AndIpv6AndUppercasesTheCode() {
+		CountryLookup lookup = lookupFor(true);
+		assertThat(lookup.lookup("8.8.8.8")).contains("US");
+		assertThat(lookup.lookup("2a00:1450:4001::200e")).contains("DE");
 	}
 
 	@Test
@@ -65,22 +64,16 @@ class CountryLookupTests {
 		assertThat(lookup.lookup("::1")).isEmpty();
 	}
 
-	@Test
-	void returnsNothingForTextThatIsNotAnAddress() {
-		CountryLookup lookup = lookupFor(true);
-		assertThat(lookup.lookup("example.com")).isEmpty();
-		assertThat(lookup.lookup("8.8.8")).isEmpty();
-	}
-
-	@Test
-	void returnsNothingWhenTheDatabaseIsExpired() throws Exception {
-		writeDatabase(Instant.parse("2026-06-01T00:00:00Z").getEpochSecond());
-		assertThat(lookupFor(true).lookup("8.8.8.8")).isEmpty();
-	}
-
-	@Test
-	void returnsNothingWhenNoDatabaseExists() {
-		GeoProperties properties = new GeoProperties(true, directory.resolve("missing"), "1", "key");
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"expired", "missing"})
+	void returnsNothingWhenTheDatabaseIsUnusable(String scenario) throws Exception {
+		Path databaseDirectory = directory;
+		if ("expired".equals(scenario)) {
+			writeDatabase(Instant.parse("2026-06-01T00:00:00Z").getEpochSecond());
+		} else {
+			databaseDirectory = directory.resolve("missing");
+		}
+		GeoProperties properties = new GeoProperties(true, databaseDirectory, "1", "key");
 		CountryDatabase database = new CountryDatabase(properties, NOW);
 		database.reload();
 		assertThat(new CountryLookup(properties, database).lookup("8.8.8.8")).isEmpty();

@@ -17,12 +17,13 @@ import cc.fascinated.prism.common.exception.ProblemExceptionHandler;
 import cc.fascinated.prism.common.web.ApiPaths;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class IngestContentNegotiationTests {
@@ -41,19 +42,16 @@ class IngestContentNegotiationTests {
 	}
 
 	@ParameterizedTest
+	@NullSource
 	@ValueSource(strings = {"application/json, application/problem+json", "application/json", "application/problem+json", "*/*"})
 	void failureIsAProblemBodyForEveryAcceptTheClientsSend(String accept) throws Exception {
-		mockMvc.perform(post(ApiPaths.INGEST).contentType(MediaType.APPLICATION_JSON).header("Accept", accept)
-				.content("{}"))
+		MockHttpServletRequestBuilder request = post(ApiPaths.INGEST).contentType(MediaType.APPLICATION_JSON).content("{}");
+		if (accept != null) {
+			request.header("Accept", accept);
+		}
+		mockMvc.perform(request)
 			.andExpect(status().isUnauthorized())
 			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-			.andExpect(jsonPath("$.code").value("invalid_key"));
-	}
-
-	@Test
-	void failureWithoutAcceptHeaderIsAProblemBody() throws Exception {
-		mockMvc.perform(post(ApiPaths.INGEST).contentType(MediaType.APPLICATION_JSON).content("{}"))
-			.andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.code").value("invalid_key"));
 	}
 }

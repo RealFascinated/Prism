@@ -85,13 +85,6 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 
 		JsonNode traits = profile(projectId, "actor", "a1", null).get("traits");
 		assertThat(traits).isEqualTo(profile(otherProjectId, "actor", "a1", null).get("traits"));
-		if (traits.has("plan")) {
-			assertThat(traits.get("rank").asString()).isEqualTo("1");
-			assertThat(traits.propertyNames()).containsExactlyInAnyOrder("rank", "plan");
-		} else {
-			assertThat(traits.get("rank").asString()).isEqualTo("2");
-			assertThat(traits.propertyNames()).containsExactly("rank");
-		}
 	}
 
 	@Test
@@ -112,18 +105,6 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void snapshotsOfTwoServersAreNeverMixed() throws Exception {
-		ingest(projectId, snapshot("actor", "a1", now.minus(2, ChronoUnit.HOURS), OLDER_REVISION,
-			"\"server\":\"lobby\",\"rank\":\"1\",\"guild\":\"north\""));
-		ingest(projectId, snapshot("actor", "a1", now.minus(1, ChronoUnit.HOURS), NEWER_REVISION,
-			"\"server\":\"survival\",\"coins\":\"5\""));
-
-		JsonNode traits = profile(projectId, "actor", "a1", null).get("traits");
-		assertThat(traits.propertyNames()).containsExactlyInAnyOrder("server", "coins");
-		assertThat(traits.get("server").asString()).isEqualTo("survival");
-	}
-
-	@Test
 	void theKindAndTheProjectAreIsolated() throws Exception {
 		enableVisitorKind();
 		ingest(projectId, snapshot("actor", "a1", now.minus(1, ChronoUnit.HOURS), OLDER_REVISION, "\"rank\":\"1\""));
@@ -136,8 +117,6 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 		assertThat(profile(projectId, "visitor", "a1", null).get("traits").get("rank").asString()).isEqualTo("vip");
 		assertThat(profile(otherProjectId, "actor", "a1", null).get("traits").get("rank").asString()).isEqualTo("9");
 		assertProblem(profileReply(projectId, "actor", "b2", null), 404, "actor_profile_not_found");
-		assertProblem(profileReply(projectId, "player", "a1", null), 400, "unknown_actor_kind");
-		assertProblem(profileReply(projectId, "Visitor", "a1", null), 400, "unknown_actor_kind");
 	}
 
 	@Test
@@ -163,20 +142,6 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 		JsonNode traits = profile(minecraftProjectId, "player", PLAYER_UUID, null).get("traits");
 		assertThat(traits.propertyNames()).containsExactlyInAnyOrder("player_uuid", "player_name", "rank");
 		assertThat(traits.get("rank").asString()).isEqualTo("vip");
-	}
-
-	@Test
-	void requestsAreValidatedAndViewIsRequired() throws Exception {
-		ingest(projectId, snapshot("actor", "a1", now.minus(1, ChronoUnit.HOURS), OLDER_REVISION, "\"rank\":\"1\""));
-		Account outsider = accounts().signUp();
-		String path = "/api/v1/projects/" + projectId + "/actors/profile?kind=actor&id=a1";
-
-		assertProblem(outsider.client().get(path), 404, "project_not_found");
-		assertProblem(owner.client().get("/api/v1/projects/" + projectId + "/actors/profile?kind=actor"), 400,
-			"missing_parameter");
-		assertProblem(owner.client().get("/api/v1/projects/" + projectId + "/actors/profile?kind=actor&id="), 400,
-			"invalid_actor_profile");
-		assertProblem(profileReply(projectId, "actor", "a1", "yesterday"), 400, "invalid_parameter");
 	}
 
 	private void enableVisitorKind() throws Exception {

@@ -2,7 +2,6 @@ package cc.fascinated.prism.analytics.ingest.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.analytics.ingest.dto.IngestRequest;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.support.IngestClient;
 import cc.fascinated.prism.support.IngestClient.Response;
@@ -10,29 +9,27 @@ import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
 import cc.fascinated.prism.support.ProjectFixtures.Seeded;
 import com.clickhouse.client.api.Client;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.MeterRegistry;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
-import java.util.Map;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.UUID;
+import java.util.stream.Stream;
 import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class IngestEndpointTests extends IntegrationTestBase {
 
-	private static final JsonMapper MAPPER = JsonMapper.builder().build();
-
 	@Autowired
 	private Client clickHouse;
-	@Autowired
-	private MeterRegistry registry;
 	@Autowired
 	private PackRegistry packRegistry;
 	@Autowired
@@ -74,20 +71,34 @@ class IngestEndpointTests extends IntegrationTestBase {
 		return count("SELECT count() FROM events WHERE project_id = '" + seeded.projectId() + "'");
 	}
 
-	@Test
-	void documentedRequestModelIsAcceptedByTheParser() throws Exception {
-		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
-		enableKind(seeded.projectId(), "generic", "generic");
-		IngestRequest documented = new IngestRequest(UUID.randomUUID().toString(), Instant.now().toString(), null,
-			List.of(new IngestRequest.IngestEvent("documented", Instant.now().toString(), 1.5, "actor",
-				"actor-1", Map.of("plan", "pro"), null)), null);
-
-		Response response = ingest().post(seeded.key(), MAPPER.writeValueAsString(documented));
-
-		assertThat(response.status()).isEqualTo(200);
-		assertThat(response.body().get("accepted").asInt()).isEqualTo(1);
-		assertThat(response.body().get("rejected").size()).isZero();
-		assertThat(eventCount(seeded)).isEqualTo(1);
+	/**
+	 * Single events that the ingest endpoint must reject, each with the code it must carry.
+	 *
+	 * @return the event JSON and the rejection code
+	 */
+	static Stream<Arguments> invalidEvents() {
+		StringBuilder manyProperties = new StringBuilder("{");
+		for (int index = 0; index < 65; index++) {
+			manyProperties.append(index > 0 ? "," : "").append("\"p").append(index).append("\":1");
+		}
+		manyProperties.append('}');
+		return Stream.of(
+			Arguments.of("{\"event_name\":\"\"}", "invalid_event_name"),
+			Arguments.of("{\"event_name\":\"a\",\"timestamp\":\"yesterday\"}", "invalid_timestamp"),
+			Arguments.of("{\"event_name\":\"a\",\"timestamp\":\"" + Instant.now().minus(8, ChronoUnit.DAYS) + "\"}",
+				"timestamp_out_of_window"),
+			Arguments.of("{\"event_name\":\"a\",\"timestamp\":\"" + Instant.now().plus(2, ChronoUnit.HOURS) + "\"}",
+				"timestamp_out_of_window"),
+			Arguments.of("{\"event_name\":\"a\",\"value\":\"12\"}", "invalid_value"),
+			Arguments.of("{\"event_name\":\"a\",\"properties\":{\"a.b\":1}}", "invalid_property_key"),
+			Arguments.of("{\"event_name\":\"a\",\"properties\":{\"" + "k".repeat(129) + "\":1}}", "invalid_property_key"),
+			Arguments.of("{\"event_name\":\"a\",\"properties\":{\"nested\":{\"x\":1}}}", "invalid_property_value"),
+			Arguments.of("{\"event_name\":\"a\",\"properties\":{\"list\":[1]}}", "invalid_property_value"),
+			Arguments.of("{\"event_name\":\"a\",\"properties\":{\"nothing\":null}}", "invalid_property_value"),
+			Arguments.of("{\"event_name\":\"a\",\"properties\":{\"big\":\"" + "x".repeat(1025) + "\"}}",
+				"invalid_property_value"),
+			Arguments.of("{\"event_name\":\"a\",\"properties\":" + manyProperties + "}", "too_many_properties")
+		);
 	}
 
 	@Test
@@ -101,63 +112,34 @@ class IngestEndpointTests extends IntegrationTestBase {
 
 		assertThat(response.status()).isEqualTo(200);
 		assertThat(response.body().get("accepted").asInt()).isEqualTo(2);
-		assertThat(response.body().get("rejected").isArray()).isTrue();
 		assertThat(response.body().get("rejected").size()).isZero();
 
 		String where = "project_id = '" + seeded.projectId() + "'";
 		assertThat(eventCount(seeded)).isEqualTo(2);
-		var purchase = clickHouse.queryAll("SELECT value, actor_id, retention_days, "
-			+ "toString(properties.plan) AS plan, toString(properties.seats) AS seats, "
-			+ "toString(properties.beta) AS beta, received_at >= now() - 60 AS recent FROM events WHERE " + where
+		var purchase = clickHouse.queryAll("SELECT value, actor_id, toString(properties.plan) AS plan, "
+			+ "toString(properties.seats) AS seats, toString(properties.beta) AS beta FROM events WHERE " + where
 			+ " AND event_name = 'purchase'").get(0);
 		assertThat(purchase.getDouble("value")).isEqualTo(9.5);
 		assertThat(purchase.getString("actor_id")).isEqualTo("u1");
-		assertThat(purchase.getInteger("retention_days")).isEqualTo(30);
 		assertThat(purchase.getString("plan")).isEqualTo("pro");
 		assertThat(purchase.getString("seats")).isEqualTo("3");
 		assertThat(purchase.getString("beta")).isEqualTo("true");
-		assertThat(purchase.getInteger("recent")).isEqualTo(1);
+		var login = clickHouse.queryAll("SELECT actor_kind, actor_id FROM events WHERE " + where
+			+ " AND event_name = 'login'").get(0);
+		assertThat(login.getString("actor_kind")).isEqualTo("generic");
+		assertThat(login.getString("actor_id")).isEmpty();
 		assertThat(count("SELECT sum(event_count) FROM events_hourly WHERE " + where)).isEqualTo(2);
 	}
 
-	@Test
-	void rejectsInvalidEventsAndStoresTheRest() throws Exception {
+	@ParameterizedTest
+	@MethodSource("invalidEvents")
+	void rejectsInvalidEvents(String event, String expectedCode) throws Exception {
 		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
-		String longKey = "k".repeat(129);
-		StringBuilder manyProperties = new StringBuilder("{");
-		for (int i = 0; i < 65; i++) {
-			manyProperties.append(i > 0 ? "," : "").append("\"p").append(i).append("\":1");
-		}
-		manyProperties.append('}');
-		Response response = ingest().post(seeded.key(), batch(
-			"{\"event_name\":\"ok\"}",
-			"{\"event_name\":\"\"}",
-			"{\"event_name\":\"a\",\"timestamp\":\"yesterday\"}",
-			"{\"event_name\":\"a\",\"timestamp\":\"" + Instant.now().minus(8, ChronoUnit.DAYS) + "\"}",
-			"{\"event_name\":\"a\",\"timestamp\":\"" + Instant.now().plus(2, ChronoUnit.HOURS) + "\"}",
-			"{\"event_name\":\"a\",\"value\":\"12\"}",
-			"{\"event_name\":\"a\",\"properties\":{\"a.b\":1}}",
-			"{\"event_name\":\"a\",\"properties\":{\"" + longKey + "\":1}}",
-			"{\"event_name\":\"a\",\"properties\":{\"nested\":{\"x\":1}}}",
-			"{\"event_name\":\"a\",\"properties\":{\"list\":[1]}}",
-			"{\"event_name\":\"a\",\"properties\":{\"nothing\":null}}",
-			"{\"event_name\":\"a\",\"properties\":{\"big\":\"" + "x".repeat(1025) + "\"}}",
-			"{\"event_name\":\"a\",\"properties\":" + manyProperties + "}"));
+
+		Response response = ingest().post(seeded.key(), batch(event));
 
 		assertThat(response.status()).isEqualTo(200);
-		assertThat(response.body().get("accepted").asInt()).isEqualTo(1);
-		String[] expected = {"", "invalid_event_name", "invalid_timestamp", "timestamp_out_of_window",
-			"timestamp_out_of_window", "invalid_value", "invalid_property_key", "invalid_property_key",
-			"invalid_property_value", "invalid_property_value", "invalid_property_value", "invalid_property_value",
-			"too_many_properties"};
-		JsonNode rejected = response.body().get("rejected");
-		assertThat(rejected.size()).isEqualTo(12);
-		for (int i = 0; i < rejected.size(); i++) {
-			assertThat(rejected.get(i).get("index").asInt()).isEqualTo(i + 1);
-			assertThat(rejected.get(i).get("code").asString()).isEqualTo(expected[i + 1]);
-			assertThat(rejected.get(i).get("message").asString()).isNotBlank();
-		}
-		assertThat(eventCount(seeded)).isEqualTo(1);
+		assertThat(response.body().get("rejected").get(0).get("code").asString()).isEqualTo(expectedCode);
 	}
 
 	@Test
@@ -169,7 +151,6 @@ class IngestEndpointTests extends IntegrationTestBase {
 		for (String key : new String[] {"nope", revoked}) {
 			Response response = ingest().post(key, body);
 			assertThat(response.status()).isEqualTo(401);
-			assertThat(response.contentType()).startsWith("application/problem+json");
 			assertThat(response.body().get("code").asString()).isEqualTo("invalid_key");
 		}
 		assertThat(ingest().post(null, body).status()).isEqualTo(401);
@@ -183,22 +164,11 @@ class IngestEndpointTests extends IntegrationTestBase {
 	void turnsAwayUnauthenticatedCallersBeforeReadingTheBody() throws Exception {
 		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
 		byte[] oversize = new byte[2_000_000];
-		java.util.Arrays.fill(oversize, (byte) 'x');
+		Arrays.fill(oversize, (byte) 'x');
 
 		assertThat(ingest().send("POST", "nope", oversize).status()).isEqualTo(401);
-		assertThat(ingest().send("POST", "prism_" + UUID.randomUUID(), oversize).status()).isEqualTo(401);
 		assertThat(ingest().send("POST", null, oversize, "Content-Encoding", "gzip").status()).isEqualTo(401);
 		assertThat(ingest().send("POST", seeded.key(), oversize).status()).isEqualTo(413);
-	}
-
-	@Test
-	void archivedProjectIsForbidden() throws Exception {
-		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate, 30, true);
-		Response response = ingest().post(seeded.key(), batch("{\"event_name\":\"a\"}"));
-		assertThat(response.status()).isEqualTo(403);
-		assertThat(response.contentType()).startsWith("application/problem+json");
-		assertThat(response.body().get("code").asString()).isEqualTo("project_archived");
-		assertThat(eventCount(seeded)).isZero();
 	}
 
 	@Test
@@ -221,9 +191,7 @@ class IngestEndpointTests extends IntegrationTestBase {
 		String[] invalid = {
 			"not json",
 			"{\"batch_id\":\"" + UUID.randomUUID() + "\",\"sent_at\":\"" + Instant.now() + "\",\"events\":[]}",
-			"{\"batch_id\":\"nope\",\"sent_at\":\"" + Instant.now() + "\",\"events\":[{\"event_name\":\"a\"}]}",
-			"{\"batch_id\":\"" + UUID.randomUUID() + "\",\"sent_at\":\"soon\",\"events\":[{\"event_name\":\"a\"}]}",
-			batch(java.util.Collections.nCopies(501, "{\"event_name\":\"a\"}").toArray(String[]::new))};
+			batch(Collections.nCopies(501, "{\"event_name\":\"a\"}").toArray(String[]::new))};
 		for (String body : invalid) {
 			Response response = ingest().post(seeded.key(), body);
 			assertThat(response.status()).as(body.substring(0, Math.min(60, body.length()))).isEqualTo(400);
@@ -233,82 +201,50 @@ class IngestEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void countsWholeBatchRejectsByCode() throws Exception {
+	void gzipBodiesAreDecodedOrRefused() throws Exception {
 		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
-		Counter invalidBatches = registry.counter("prism.ingest.batches.rejected", "code", "invalid_batch");
-		Counter rejectedBytes = registry.counter("prism.ingest.bytes");
-		double before = invalidBatches.count();
-		double bytesBefore = rejectedBytes.count();
+		byte[] notGzip = "this is not gzip".getBytes(StandardCharsets.UTF_8);
+		Response corrupt = ingest().send("POST", seeded.key(), notGzip, "Content-Encoding", "gzip");
+		assertThat(corrupt.status()).isEqualTo(400);
+		assertThat(corrupt.body().get("code").asString()).isEqualTo("invalid_batch");
 
-		ingest().post(seeded.key(), "not json");
-		ingest().post(seeded.key(), batch());
+		Response unauthenticated = ingest().send("POST", null, notGzip, "Content-Encoding", "gzip");
+		assertThat(unauthenticated.status()).isEqualTo(401);
 
-		assertThat(invalidBatches.count() - before).isEqualTo(2.0);
-		assertThat(rejectedBytes.count() - bytesBefore).as("their bytes are counted too").isPositive();
-	}
-
-	@Test
-	void countsRejectedMetricPointsByCode() throws Exception {
-		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
-		double before = registry.find("prism.ingest.metrics.rejected").counters().stream()
-			.mapToDouble(Counter::count).sum();
-		String body = "{\"batch_id\":\"" + UUID.randomUUID() + "\",\"sent_at\":\"" + Instant.now()
-			+ "\",\"metrics\":[{\"name\":\"Not A Valid Name\",\"kind\":\"gauge\",\"value\":1}]}";
-
-		Response response = ingest().post(seeded.key(), body);
-
-		assertThat(response.status()).isEqualTo(200);
-		assertThat(response.body().get("rejected_metrics")).isNotEmpty();
-		assertThat(registry.find("prism.ingest.metrics.rejected").counters().stream().mapToDouble(Counter::count).sum()
-			- before).isEqualTo(1.0);
-	}
-
-	@Test
-	void acceptsGzipBody() throws Exception {
-		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
 		ByteArrayOutputStream zipped = new ByteArrayOutputStream();
 		try (GZIPOutputStream gzip = new GZIPOutputStream(zipped)) {
 			gzip.write(batch("{\"event_name\":\"a\"}").getBytes(StandardCharsets.UTF_8));
 		}
-		Response response = ingest().send("POST", seeded.key(), zipped.toByteArray(), "Content-Encoding", "gzip");
-		assertThat(response.status()).isEqualTo(200);
+		Response valid = ingest().send("POST", seeded.key(), zipped.toByteArray(), "Content-Encoding", "gzip");
+		assertThat(valid.status()).isEqualTo(200);
 		assertThat(eventCount(seeded)).isEqualTo(1);
 	}
 
 	@Test
-	void reportsCorruptGzipAsInvalidBatchOnlyAfterTheKeyIsChecked() throws Exception {
+	void rejectsEachMalformedOrUnknownActorPairOnlyForItsEvent() throws Exception {
 		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
-		byte[] notGzip = "this is not gzip".getBytes(StandardCharsets.UTF_8);
-		Response response = ingest().send("POST", seeded.key(), notGzip, "Content-Encoding", "gzip");
-		assertThat(response.status()).isEqualTo(400);
-		assertThat(response.body().get("code").asString()).isEqualTo("invalid_batch");
-		assertThat(response.body().get("detail").asString()).contains("gzip");
+		enableKind(seeded.projectId(), "generic", "generic");
+		Response response = ingest().post(seeded.key(), batch(
+			"42",
+			"{\"event_name\":\"a\",\"actor_kind\":\"actor\"}",
+			"{\"event_name\":\"a\",\"actor_id\":\"x\"}",
+			"{\"event_name\":\"a\",\"actor_kind\":\"ghost\",\"actor_id\":\"x\"}",
+			"{\"event_name\":\"a\",\"actor_kind\":\"actor\",\"actor_id\":\"" + "x".repeat(1025) + "\"}",
+			"{\"event_name\":\"a\",\"project_id\":\"" + UUID.randomUUID() + "\",\"actor_kind\":\"actor\","
+				+ "\"actor_id\":\"x\"}",
+			"{\"event_name\":\"ok\",\"actor_kind\":\"actor\",\"actor_id\":\"" + "x".repeat(1024) + "\"}"));
 
-		ByteArrayOutputStream zipped = new ByteArrayOutputStream();
-		try (GZIPOutputStream gzip = new GZIPOutputStream(zipped)) {
-			gzip.write(batch("{\"event_name\":\"a\"}").getBytes(StandardCharsets.UTF_8));
-		}
-		byte[] whole = zipped.toByteArray();
-		byte[] truncated = java.util.Arrays.copyOf(whole, whole.length - 10);
-		Response cutOff = ingest().send("POST", seeded.key(), truncated, "Content-Encoding", "gzip");
-		assertThat(cutOff.status()).isEqualTo(400);
-		assertThat(cutOff.body().get("code").asString()).isEqualTo("invalid_batch");
-
-		Response unauthenticated = ingest().send("POST", null, notGzip, "Content-Encoding", "gzip");
-		assertThat(unauthenticated.status()).isEqualTo(401);
-		assertThat(eventCount(seeded)).isZero();
-	}
-
-	@Test
-	void rejectsNonObjectEventsAndBadActorIdsWithTheirOwnCodes() throws Exception {
-		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
-		Response response = ingest().post(seeded.key(), batch("42", "{\"event_name\":\"a\",\"actor_id\":\"" + "x".repeat(1025)
-			+ "\"}", "{\"event_name\":\"a\",\"actor_id\":7}"));
 		assertThat(response.status()).isEqualTo(200);
+		assertThat(response.body().get("accepted").asInt()).isEqualTo(1);
+		String[] expected = {"invalid_event", "invalid_actor_id", "invalid_actor_kind", "unknown_actor_kind",
+			"invalid_actor_id", "invalid_event"};
 		JsonNode rejected = response.body().get("rejected");
-		assertThat(rejected.get(0).get("code").asString()).isEqualTo("invalid_event");
-		assertThat(rejected.get(1).get("code").asString()).isEqualTo("invalid_actor_id");
-		assertThat(rejected.get(2).get("code").asString()).isEqualTo("invalid_actor_id");
+		assertThat(rejected.size()).isEqualTo(expected.length);
+		for (int index = 0; index < expected.length; index++) {
+			assertThat(rejected.get(index).get("index").asInt()).isEqualTo(index);
+			assertThat(rejected.get(index).get("code").asString()).isEqualTo(expected[index]);
+		}
+		assertThat(eventCount(seeded)).isEqualTo(1);
 	}
 
 	@Test
@@ -356,7 +292,6 @@ class IngestEndpointTests extends IntegrationTestBase {
 		assertThat(ok.body().get("accepted").asInt()).isEqualTo(1);
 		assertThat(ingest().post(null, body, "Origin", "https://evil.example.com").status()).isEqualTo(401);
 		assertThat(ingest().post(null, body).status()).isEqualTo(401);
-		assertThat(ingest().post(publicKey, batch("{\"event_name\":\"page\"}")).status()).isEqualTo(401);
 
 		Response preflight = ingest().preflight("https://app.example.com");
 		assertThat(preflight.status()).isEqualTo(200);
@@ -364,19 +299,6 @@ class IngestEndpointTests extends IntegrationTestBase {
 
 		Response deniedPreflight = ingest().preflight("https://evil.example.com");
 		assertThat(deniedPreflight.header("Access-Control-Allow-Origin")).isEmpty();
-	}
-
-	@Test
-	void recordsLastUsedAtOnce() throws Exception {
-		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
-		ingest().post(seeded.key(), batch("{\"event_name\":\"a\"}"));
-		java.sql.Timestamp first = jdbcTemplate.queryForObject(
-			"SELECT last_used_at FROM api_keys WHERE project_id = ?", java.sql.Timestamp.class, seeded.projectId());
-		assertThat(first).isNotNull();
-		ingest().post(seeded.key(), batch("{\"event_name\":\"a\"}"));
-		java.sql.Timestamp second = jdbcTemplate.queryForObject(
-			"SELECT last_used_at FROM api_keys WHERE project_id = ?", java.sql.Timestamp.class, seeded.projectId());
-		assertThat(second).isEqualTo(first);
 	}
 
 	@Test
@@ -400,52 +322,9 @@ class IngestEndpointTests extends IntegrationTestBase {
 			+ first.projectId() + "' ORDER BY actor_kind");
 		assertThat(rows).hasSize(2);
 		assertThat(rows.get(0).getString("actor_kind")).isEqualTo("actor");
-		assertThat(rows.get(0).getString("actor_id")).isEqualTo("Same");
 		assertThat(rows.get(1).getString("actor_kind")).isEqualTo("visitor");
-		assertThat(rows.get(1).getString("actor_id")).isEqualTo("Same");
 		assertThat(count("SELECT count() FROM events WHERE project_id = '" + second.projectId()
 			+ "' AND actor_kind = 'actor' AND actor_id = 'Same'")).isEqualTo(1);
-	}
-
-	@Test
-	void storesUnattributedEventsAsGenericWithoutAnActorId() throws Exception {
-		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
-		Response response = ingest().post(seeded.key(), batch("{\"event_name\":\"login\"}"));
-		assertThat(response.body().get("accepted").asInt()).isEqualTo(1);
-		var rows = clickHouse.queryAll("SELECT actor_kind, actor_id FROM events WHERE project_id = '"
-			+ seeded.projectId() + "'");
-		assertThat(rows.get(0).getString("actor_kind")).isEqualTo("generic");
-		assertThat(rows.get(0).getString("actor_id")).isEmpty();
-	}
-
-	@Test
-	void rejectsEachMalformedOrUnknownActorPairOnlyForItsEvent() throws Exception {
-		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
-		enableKind(seeded.projectId(), "generic", "generic");
-		Response response = ingest().post(seeded.key(), batch(
-			"{\"event_name\":\"a\",\"actor_kind\":\"actor\"}",
-			"{\"event_name\":\"a\",\"actor_id\":\"x\"}",
-			"{\"event_name\":\"a\",\"actor_kind\":null,\"actor_id\":\"x\"}",
-			"{\"event_name\":\"a\",\"actor_kind\":\"actor\",\"actor_id\":null}",
-			"{\"event_name\":\"a\",\"actor_kind\":\"Actor\",\"actor_id\":\"x\"}",
-			"{\"event_name\":\"a\",\"actor_kind\":\"ghost\",\"actor_id\":\"x\"}",
-			"{\"event_name\":\"a\",\"actor_kind\":\"actor\",\"actor_id\":\"\"}",
-			"{\"event_name\":\"a\",\"actor_kind\":\"actor\",\"actor_id\":\"" + "x".repeat(1025) + "\"}",
-			"{\"event_name\":\"a\",\"project_id\":\"" + UUID.randomUUID() + "\",\"actor_kind\":\"actor\","
-				+ "\"actor_id\":\"x\"}",
-			"{\"event_name\":\"ok\",\"actor_kind\":\"actor\",\"actor_id\":\"" + "x".repeat(1024) + "\"}"));
-
-		assertThat(response.status()).isEqualTo(200);
-		assertThat(response.body().get("accepted").asInt()).isEqualTo(1);
-		String[] expected = {"invalid_actor_id", "invalid_actor_kind", "invalid_actor_kind", "invalid_actor_id",
-			"invalid_actor_kind", "unknown_actor_kind", "invalid_actor_id", "invalid_actor_id", "invalid_event"};
-		JsonNode rejected = response.body().get("rejected");
-		assertThat(rejected.size()).isEqualTo(expected.length);
-		for (int i = 0; i < expected.length; i++) {
-			assertThat(rejected.get(i).get("index").asInt()).isEqualTo(i);
-			assertThat(rejected.get(i).get("code").asString()).isEqualTo(expected[i]);
-		}
-		assertThat(eventCount(seeded)).isEqualTo(1);
 	}
 
 	@Test

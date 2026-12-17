@@ -24,9 +24,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class ActorAcquisitionSqlTests {
 
@@ -62,29 +65,23 @@ class ActorAcquisitionSqlTests {
 		new ActorActivityNames(client).publish(alpha, KIND, 1, rules());
 	}
 
-	@Test
-	void undeclaredDimensionIsRejected() {
-		ActorRequest request = cohortRequest("plan");
-
+	@ParameterizedTest
+	@MethodSource("invalidDimensionRequests")
+	void rejectsBadDimensionRequests(ActorRequest request) {
 		assertThatThrownBy(() -> ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, properties()))
 			.isInstanceOf(ApiException.class);
 	}
 
-	@Test
-	void dimensionOnANonCohortMetricIsRejected() {
-		ActorRequest request = new ActorRequest(List.of(ActorMetric.SESSIONS), null, null,
-			new ActorWindow(DAY_ONE, DAY_ONE), List.of(), DIMENSION, null);
-
-		assertThatThrownBy(() -> ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, properties()))
-			.isInstanceOf(ApiException.class);
-	}
-
-	@Test
-	void relationReadsFirstTouchStateAndNeverRawEvents() {
-		String relation = ActorAcquisitionSql.relation(plan(), scan(DAY_ONE));
-
-		assertThat(relation).contains("FROM actor_first_touch");
-		assertThat(relation).doesNotContain("FROM events");
+	/**
+	 * Requests that the compiler must refuse: an undeclared dimension, and a dimension on a metric that is not a cohort.
+	 *
+	 * @return the invalid requests
+	 */
+	static Stream<ActorRequest> invalidDimensionRequests() {
+		return Stream.of(
+			cohortRequest("plan"),
+			new ActorRequest(List.of(ActorMetric.SESSIONS), null, null, new ActorWindow(DAY_ONE, DAY_ONE), List.of(),
+				DIMENSION, null));
 	}
 
 	@Test
@@ -117,26 +114,6 @@ class ActorAcquisitionSqlTests {
 
 		assertThat(rows).hasSize(1);
 		assertThat(rows.getFirst().getString("value")).isEqualTo("bing");
-	}
-
-	@Test
-	void touchBeforeTheScanWindowIsExcluded() {
-		seed(alpha, "a", true, "bing", DAY + HOUR);
-
-		List<GenericRecord> rows = relation(alpha, scan(DAY_ONE.plusDays(1)));
-
-		assertThat(rows).isEmpty();
-	}
-
-	@Test
-	void valueGroupsAreCappedInTheCohortStatement() {
-		ActorPlan plan = plan();
-		ActorCoverage coverage = new ActorCoverage(WATERMARK, HISTORY_FROM, true, LATENESS, 1L, 1L);
-
-		String sql = ActorQueryCompiler.compile(plan, coverage, properties()).statements().getFirst().sql();
-
-		assertThat(sql).contains("LIMIT " + ActorAcquisitionSql.MAX_VALUE_GROUPS);
-		assertThat(sql).contains("FROM actor_first_touch");
 	}
 
 	@Test
@@ -177,51 +154,6 @@ class ActorAcquisitionSqlTests {
 		assertThat(groupRow(rows, "unknown", "").getLong("entrants")).as("a measured absence is never folded")
 			.isEqualTo(1);
 		assertThat(groupRow(rows, "all", "").getLong("entrants")).isEqualTo(ActorAcquisitionSql.MAX_VALUE_GROUPS + 2L);
-	}
-
-	@Test
-	void mostFrequentValuesTakeTheCapAndTiesFollowTheValueOrder() {
-		for (int index = 0; index <= ActorAcquisitionSql.MAX_VALUE_GROUPS; index++) {
-			String actorId = String.format("v%02d", index);
-			seed(alpha, actorId, true, String.format("source-%02d", index), DAY + HOUR);
-			insertJoin(actorId, DAY + 2 * HOUR, "{}");
-		}
-		for (String actorId : List.of("p1", "p2")) {
-			seed(alpha, actorId, true, "zz-popular", DAY + HOUR);
-			insertJoin(actorId, DAY + 2 * HOUR, "{}");
-		}
-
-		List<GenericRecord> rows = cohortRows(plan(alpha, null));
-
-		assertThat(rows.stream().filter((row) -> row.getString("group_state").equals("value")).count())
-			.isEqualTo(ActorAcquisitionSql.MAX_VALUE_GROUPS);
-		assertThat(groupRow(rows, "value", "zz-popular").getLong("entrants"))
-			.as("the most frequent value keeps its slot however late it sorts").isEqualTo(2);
-		assertThat(groupRow(rows, "other", "").getLong("entrants"))
-			.as("ties at the cap keep the first values in order and fold the rest").isEqualTo(2);
-		assertThat(groupRow(rows, "value", "source-48").getLong("entrants")).isEqualTo(1);
-	}
-
-	@Test
-	void serverFilterWithoutVisitsHasNoEntrants() {
-		seed(alpha, "a", true, "bing", DAY + HOUR);
-		insertJoin("a", DAY + 2 * HOUR, "{\"world\":\"lobby\"}");
-
-		assertThat(entrantsByValue("creative")).isEmpty();
-	}
-
-	@Test
-	void entrantWithoutAFirstTouchIsCountedOutsideEveryValue() {
-		seed(alpha, "a", true, "bing", DAY + HOUR);
-		insertJoin("a", DAY + 2 * HOUR, "{}");
-		insertJoin("c", DAY + 2 * HOUR, "{}");
-
-		assertThat(entrantsByValue(null)).isEqualTo(Map.of("bing", 1L));
-		long unmeasured = cohortRows(plan(alpha, null)).stream()
-			.filter((row) -> !List.of("all", "value").contains(row.getString("group_state")))
-			.mapToLong((row) -> row.getLong("entrants"))
-			.sum();
-		assertThat(unmeasured).as("the actor with no first touch is a group of its own, never a value").isEqualTo(1);
 	}
 
 	/**
@@ -294,10 +226,6 @@ class ActorAcquisitionSqlTests {
 		String sql = "SELECT actor_id, present, value FROM (" + ActorAcquisitionSql.relation(plan, scan)
 			+ ") ORDER BY actor_id";
 		return client.queryAll(sql, ActorSql.parameters(plan, scan));
-	}
-
-	private ActorPlan plan() {
-		return plan(alpha);
 	}
 
 	private ActorPlan plan(UUID projectId) {

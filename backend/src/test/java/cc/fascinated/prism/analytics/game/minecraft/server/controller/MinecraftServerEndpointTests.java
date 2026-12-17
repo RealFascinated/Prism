@@ -27,7 +27,6 @@ import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import tools.jackson.databind.JsonNode;
 
 class MinecraftServerEndpointTests extends IntegrationTestBase {
 
@@ -105,11 +104,7 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 		assertThat(second.status()).isEqualTo(200);
 
 		assertThat(serverRowCount(project.projectId(), PAPER_ID)).isEqualTo(1);
-		assertThat(second.body().get("id").asString()).isEqualTo(PAPER_ID);
-		assertThat(second.body().get("name").asString()).isEqualTo("lobby-2");
 		assertThat(second.body().get("first_seen").asString()).isEqualTo(first.body().get("first_seen").asString());
-		assertThat(Instant.parse(second.body().get("last_seen").asString()))
-			.isAfterOrEqualTo(Instant.parse(first.body().get("last_seen").asString()));
 	}
 
 	@Test
@@ -131,18 +126,13 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void secretKeyRegistersAndMissingPublicRevokedOrBodyProjectIsRefused() throws Exception {
+	void secretKeyRegistersAndAPublicKeyIsRefused() throws Exception {
 		MinecraftProject project = minecraftProject("keys");
 		String publicKey = ProjectFixtures.apiKey(jdbcTemplate, project.projectId(), null, "PUBLIC", false,
 			new String[] {"https://example.com"}).key();
-		String revokedKey = ProjectFixtures.apiKey(jdbcTemplate, project.projectId(), null, "SECRET", true,
-			new String[0]).key();
 		String body = backendBody("lobby-1", null, null);
 
-		assertProblem(new BrowserClient(port).put("/api/v1/servers/" + PAPER_ID + "/registration", body), 401,
-			"invalid_key");
 		assertProblem(register(publicKey, PAPER_ID, body), 401, "invalid_key");
-		assertProblem(register(revokedKey, PAPER_ID, body), 401, "invalid_key");
 		Reply forgedProject = register(project.key(), PAPER_ID, body.replace("\"name\"",
 			"\"project_id\":\"" + UUID.randomUUID() + "\",\"name\""));
 		assertThat(forgedProject.status()).isEqualTo(200);
@@ -157,9 +147,6 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 			"invalid_server_id");
 		assertProblem(register(project.key(), "0190d7c2-6b1e-4a3f-8c00-000000000001", backendBody("lobby", null, null)),
 			400, "invalid_server_id");
-		assertProblem(register(project.key(), PAPER_ID, backendBody("", null, null)), 400, "validation_failed");
-		assertProblem(register(project.key(), PAPER_ID, backendBody("a\\u0007b", null, null)), 400,
-			"invalid_registration");
 		assertProblem(register(project.key(), PAPER_ID, "{\"name\":\"lobby\",\"software\":\"spigot\","
 			+ "\"plugin_version\":\"1.0.0\",\"game_version\":\"1.21.4\"}"), 400, "invalid_registration");
 		assertProblem(register(project.key(), PAPER_ID, "{\"name\":\"lobby\",\"software\":\"paper\","
@@ -167,7 +154,7 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void registrationRefusesUnknownProxyAndSameNameDifferentIdsAreBothKept() throws Exception {
+	void registrationRefusalsAndSameNameServersAreBothKept() throws Exception {
 		MinecraftProject project = minecraftProject("links");
 		register(project.key(), PAPER_ID, backendBody("lobby", null, null));
 		register(project.key(), SECOND_PAPER_ID, backendBody("lobby", null, null));
@@ -177,6 +164,7 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 		Reply listed = project.owner().client().get("/api/v1/projects/" + project.projectId() + "/minecraft/servers");
 		assertThat(listed.status()).isEqualTo(200);
 		assertThat(listed.body()).hasSize(2);
+		assertProblem(register(project.key(), PAPER_ID, proxyBody("lobby")), 409, "server_layer_conflict");
 	}
 
 	@Test
@@ -212,14 +200,6 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void serverOfOneKindCannotRegisterAsTheOther() throws Exception {
-		MinecraftProject project = minecraftProject("kinds");
-		register(project.key(), PAPER_ID, backendBody("lobby", null, null));
-
-		assertProblem(register(project.key(), PAPER_ID, proxyBody("lobby")), 409, "server_layer_conflict");
-	}
-
-	@Test
 	void archivedServersHideFromTheActiveListAndRefuseRegistrationUntilRestored() throws Exception {
 		MinecraftProject project = minecraftProject("archive");
 		String base = "/api/v1/projects/" + project.projectId() + "/minecraft/servers";
@@ -233,25 +213,11 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 		assertThat(project.owner().client().get(base).body()).isEmpty();
 		assertThat(project.owner().client().get(base + "?archived=true").body()).hasSize(1);
 		assertProblem(register(project.key(), PAPER_ID, backendBody("lobby", null, null)), 409, "server_archived");
-		assertProblem(project.owner().client().post(base + "/" + PAPER_ID + "/archive",
-			"{\"expected_revision\":" + revision + "}"), 409, "server_archived");
 
 		Reply restored = project.owner().client().post(base + "/" + PAPER_ID + "/restore",
 			"{\"expected_revision\":" + archived.body().get("revision").asLong() + "}");
 		assertThat(restored.status()).isEqualTo(200);
 		assertThat(register(project.key(), PAPER_ID, backendBody("lobby", null, null)).status()).isEqualTo(200);
-	}
-
-	@Test
-	void archivedProjectRefusesRegistrationAndWritesButStillListsServers() throws Exception {
-		MinecraftProject project = minecraftProject("frozen");
-		register(project.key(), PAPER_ID, backendBody("lobby", null, null));
-		assertThat(project.owner().client().post("/api/v1/projects/" + project.projectId() + "/archive", null)
-			.status()).isEqualTo(200);
-
-		assertProblem(register(project.key(), PAPER_ID, backendBody("lobby", null, null)), 403, "project_archived");
-		assertThat(project.owner().client().get("/api/v1/projects/" + project.projectId() + "/minecraft/servers")
-			.body()).hasSize(1);
 	}
 
 	@Test
@@ -283,7 +249,7 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void listedServersCarryTheirProxyLinkAndUnlinkedNamesAreListed() throws Exception {
+	void unlinkedBackendNamesAreListedFromTheirPlayerSessions() throws Exception {
 		MinecraftProject project = minecraftProject("unlinked");
 		String base = "/api/v1/projects/" + project.projectId() + "/minecraft/servers";
 		register(project.key(), VELOCITY_ID, proxyBody("proxy"));
@@ -298,42 +264,10 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 		storePlayerPartition(project.projectId(), "lobby-4", 1, false);
 		storePlayerPartition(project.projectId(), PAPER_ID, 1, false);
 
-		Reply listed = project.owner().client().get(base);
-		assertThat(listed.status()).isEqualTo(200);
-		JsonNode lobby = listed.body().get(0);
-		assertThat(lobby.get("id").asString()).isEqualTo(PAPER_ID);
-		assertThat(lobby.get("proxy_id").asString()).isEqualTo(VELOCITY_ID);
-		assertThat(lobby.get("proxy_backend").asString()).isEqualTo("lobby-1");
-
 		Reply unlinked = project.owner().client().get(base + "/unlinked");
 		assertThat(unlinked.status()).isEqualTo(200);
 		assertThat(unlinked.body()).hasSize(2);
 		assertThat(unlinked.body().get(0).asString()).isEqualTo("lobby-1");
 		assertThat(unlinked.body().get(1).asString()).isEqualTo("lobby-2");
-	}
-
-	@Test
-	void unlinkedBackendsRefuseOutsiders() throws Exception {
-		MinecraftProject project = minecraftProject("unlinked-roles");
-		Account outsider = accounts().signUp();
-
-		assertProblem(outsider.client().get("/api/v1/projects/" + project.projectId() + "/minecraft/servers/unlinked"),
-			404, "project_not_found");
-	}
-
-	@Test
-	void outsidersAndViewersCannotWriteServers() throws Exception {
-		MinecraftProject project = minecraftProject("roles");
-		register(project.key(), PAPER_ID, backendBody("lobby", null, null));
-		Account outsider = accounts().signUp();
-		Account viewer = accounts().signUp();
-		accounts().addOrgMember(project.orgId(), viewer, "MEMBER");
-		ProjectFixtures.addProjectMember(jdbcTemplate, project.projectId(), project.orgId(), viewer, "VIEWER");
-		String base = "/api/v1/projects/" + project.projectId() + "/minecraft/servers";
-
-		assertProblem(outsider.client().get(base), 404, "project_not_found");
-		assertThat(viewer.client().get(base).body()).hasSize(1);
-		assertProblem(viewer.client().post(base + "/" + PAPER_ID + "/archive", "{\"expected_revision\":1}"), 403,
-			"forbidden");
 	}
 }

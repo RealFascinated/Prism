@@ -1,21 +1,22 @@
 package cc.fascinated.prism.analytics.actor.service.session;
 
 import static cc.fascinated.prism.support.SessionFixtures.BASE;
-import static cc.fascinated.prism.support.SessionFixtures.KIND;
 import static cc.fascinated.prism.support.SessionFixtures.quitSession;
 import static cc.fascinated.prism.support.SessionFixtures.target;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import cc.fascinated.prism.support.SessionStoreTestBase;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope;
 import cc.fascinated.prism.common.time.TimeRanges.Range;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
-class SessionDiffTests extends SessionStoreTestBase {
+class SessionDiffTests {
 
 	private final UUID projectId = UUID.randomUUID();
 	private final SessionInterval first = quitSession(0, 60_000);
@@ -23,21 +24,19 @@ class SessionDiffTests extends SessionStoreTestBase {
 
 	@Test
 	void unchangedReplayWritesZeroRows() {
-		publish(target(projectId, "a1", 1), List.of(first, second), List.of());
+		List<SessionRow> stored = new ArrayList<>(SessionDiff.diff(target(projectId, "a1", 1), List.of(first, second),
+			List.of()));
 
-		List<SessionRow> writes = SessionDiff.diff(target(projectId, "a1", 2), List.of(first, second),
-			reader.newestVersionsOfActor(projectId, KIND, "a1"));
-
-		assertThat(writes).isEmpty();
+		assertThat(SessionDiff.diff(target(projectId, "a1", 2), List.of(first, second), stored)).isEmpty();
 	}
 
 	@Test
 	void changedSessionWritesOneNewVersionAtTheNewRevision() {
-		publish(target(projectId, "a1", 1), List.of(first, second), List.of());
+		List<SessionRow> stored = new ArrayList<>(SessionDiff.diff(target(projectId, "a1", 1), List.of(first, second),
+			List.of()));
 		SessionInterval extended = quitSession(3_600_000, 3_700_000);
 
-		List<SessionRow> writes = publish(target(projectId, "a1", 2), List.of(first, extended),
-			reader.newestVersionsOfActor(projectId, KIND, "a1"));
+		List<SessionRow> writes = SessionDiff.diff(target(projectId, "a1", 2), List.of(first, extended), stored);
 
 		assertThat(writes).hasSize(1);
 		SessionRow version = writes.getFirst();
@@ -48,11 +47,11 @@ class SessionDiffTests extends SessionStoreTestBase {
 	}
 
 	@Test
-	void vanishedSessionWritesOneTombstone() {
-		publish(target(projectId, "a1", 1), List.of(first, second), List.of());
+	void vanishedSessionWritesOneTombstoneAndIsNotTombstonedAgain() {
+		List<SessionRow> stored = new ArrayList<>(SessionDiff.diff(target(projectId, "a1", 1), List.of(first, second),
+			List.of()));
 
-		List<SessionRow> writes = publish(target(projectId, "a1", 2), List.of(first),
-			reader.newestVersionsOfActor(projectId, KIND, "a1"));
+		List<SessionRow> writes = SessionDiff.diff(target(projectId, "a1", 2), List.of(first), stored);
 
 		assertThat(writes).hasSize(1);
 		SessionRow tombstone = writes.getFirst();
@@ -60,26 +59,18 @@ class SessionDiffTests extends SessionStoreTestBase {
 		assertThat(tombstone.publishRevision()).isEqualTo(2);
 		assertThat(tombstone.startAt()).isEqualTo(BASE + 3_600_000);
 		assertThat(tombstone.endAt()).isEqualTo(BASE + 3_660_000);
-	}
 
-	@Test
-	void alreadySupersededSessionIsNotTombstonedAgain() {
-		publish(target(projectId, "a1", 1), List.of(first, second), List.of());
-		publish(target(projectId, "a1", 2), List.of(first), reader.newestVersionsOfActor(projectId, KIND, "a1"));
-
-		List<SessionRow> writes = SessionDiff.diff(target(projectId, "a1", 3), List.of(first),
-			reader.newestVersionsOfActor(projectId, KIND, "a1"));
-
-		assertThat(writes).isEmpty();
+		stored.addAll(writes);
+		assertThat(SessionDiff.diff(target(projectId, "a1", 3), List.of(first), stored)).isEmpty();
 	}
 
 	@Test
 	void reappearingSessionIsWrittenAgainAfterItsTombstone() {
-		publish(target(projectId, "a1", 1), List.of(first), List.of());
-		publish(target(projectId, "a1", 2), List.of(), reader.newestVersionsOfActor(projectId, KIND, "a1"));
+		List<SessionRow> stored = new ArrayList<>(SessionDiff.diff(target(projectId, "a1", 1), List.of(first),
+			List.of()));
+		stored.addAll(SessionDiff.diff(target(projectId, "a1", 2), List.of(), stored));
 
-		List<SessionRow> writes = publish(target(projectId, "a1", 3), List.of(first),
-			reader.newestVersionsOfActor(projectId, KIND, "a1"));
+		List<SessionRow> writes = SessionDiff.diff(target(projectId, "a1", 3), List.of(first), stored);
 
 		assertThat(writes).hasSize(1);
 		assertThat(writes.getFirst().superseded()).isFalse();
@@ -101,18 +92,17 @@ class SessionDiffTests extends SessionStoreTestBase {
 		assertThat(writes).hasSize(2);
 	}
 
-	@Test
-	void duplicateReplayedKeyIsRejected() {
-		assertThatThrownBy(() -> SessionDiff.diff(target(projectId, "a1", 1), List.of(first, first), List.of()))
-			.isInstanceOf(IllegalArgumentException.class);
-	}
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void inconsistentReplayOrStoredStateIsRejected(boolean replayHasDuplicateKey) {
+		if (replayHasDuplicateKey) {
+			assertThatThrownBy(() -> SessionDiff.diff(target(projectId, "a1", 1), List.of(first, first), List.of()))
+				.isInstanceOf(IllegalArgumentException.class);
+			return;
+		}
+		List<SessionRow> newerStored = SessionDiff.diff(target(projectId, "a1", 2), List.of(first), List.of());
 
-	@Test
-	void storedVersionNewerThanTheTargetIsRejected() {
-		publish(target(projectId, "a1", 2), List.of(first), List.of());
-
-		assertThatThrownBy(() -> SessionDiff.diff(target(projectId, "a1", 1), List.of(first),
-			reader.newestVersionsOfActor(projectId, KIND, "a1")))
+		assertThatThrownBy(() -> SessionDiff.diff(target(projectId, "a1", 1), List.of(first), newerStored))
 			.isInstanceOf(IllegalArgumentException.class);
 	}
 }

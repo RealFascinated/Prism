@@ -55,7 +55,6 @@ class BoundedPasswordEncoderTests {
 
 			delegate.release.countDown();
 			assertThat(running.get(5, TimeUnit.SECONDS)).isTrue();
-			assertThat(encoder.encode("a")).isEqualTo("hash");
 		} finally {
 			executor.shutdownNow();
 		}

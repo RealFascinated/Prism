@@ -10,13 +10,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.UUID;
+import java.util.stream.Stream;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,6 +41,21 @@ class ProblemExceptionHandlerTests {
 			.setControllerAdvice(new ProblemExceptionHandler()).build();
 	}
 
+	static Stream<Arguments> frameworkFailures() {
+		return Stream.of(
+			Arguments.of(post("/validated").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"\"}"),
+				HttpStatus.BAD_REQUEST, "validation_failed"),
+			Arguments.of(post("/validated").contentType(MediaType.APPLICATION_JSON).content("{not json"),
+				HttpStatus.BAD_REQUEST, "unreadable_body"),
+			Arguments.of(get("/items/not-a-uuid"), HttpStatus.BAD_REQUEST, "invalid_parameter"),
+			Arguments.of(get("/api-exception"), HttpStatus.METHOD_NOT_ALLOWED, "method_not_allowed"),
+			Arguments.of(post("/validated").contentType(MediaType.TEXT_PLAIN).content("x"),
+				HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported_media_type"),
+			Arguments.of(get("/items/" + UUID.randomUUID()).accept(MediaType.APPLICATION_XML),
+				HttpStatus.NOT_ACCEPTABLE, "not_acceptable"),
+			Arguments.of(multipart("/upload").file("other", new byte[] {1}), HttpStatus.BAD_REQUEST, "missing_part"));
+	}
+
 	@Test
 	void rendersApiExceptionWithItsStatusAndCode() throws Exception {
 		mockMvc.perform(post("/api-exception"))
@@ -45,21 +65,13 @@ class ProblemExceptionHandlerTests {
 			.andExpect(jsonPath("$.detail").value("Already there"));
 	}
 
-	@Test
-	void rendersBeanValidationFailureAsValidationFailed() throws Exception {
-		mockMvc.perform(post("/validated").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"\"}"))
-			.andExpect(status().isBadRequest())
-			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-			.andExpect(jsonPath("$.code").value("validation_failed"));
-	}
-
-	@Test
-	void rendersMalformedBodyAsUnreadableBody() throws Exception {
-		mockMvc.perform(post("/validated").contentType(MediaType.APPLICATION_JSON).content("{not json"))
-			.andExpect(status().isBadRequest())
-			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-			.andExpect(jsonPath("$.code").value("unreadable_body"))
-			.andExpect(jsonPath("$.detail").value("The request body is missing or unreadable"));
+	@ParameterizedTest(name = "{2}")
+	@MethodSource("frameworkFailures")
+	void frameworkExceptionsMapToTheirStableCode(RequestBuilder request, HttpStatus status,
+		String code) throws Exception {
+		mockMvc.perform(request)
+			.andExpect(status().is(status.value()))
+			.andExpect(jsonPath("$.code").value(code));
 	}
 
 	@Test
@@ -71,45 +83,6 @@ class ProblemExceptionHandlerTests {
 			.andExpect(jsonPath("$.detail").value("Something went wrong. Try again later"))
 			.andExpect(content().string(not(containsString("secret database password"))))
 			.andExpect(content().string(not(containsString("IllegalStateException"))));
-	}
-
-	@Test
-	void rendersBadPathValueAsInvalidParameter() throws Exception {
-		mockMvc.perform(get("/items/not-a-uuid"))
-			.andExpect(status().isBadRequest())
-			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-			.andExpect(jsonPath("$.code").value("invalid_parameter"));
-	}
-
-	@Test
-	void rendersWrongMethodAsMethodNotAllowed() throws Exception {
-		mockMvc.perform(get("/api-exception"))
-			.andExpect(status().isMethodNotAllowed())
-			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-			.andExpect(jsonPath("$.code").value("method_not_allowed"));
-	}
-
-	@Test
-	void rendersWrongContentTypeAsUnsupportedMediaType() throws Exception {
-		mockMvc.perform(post("/validated").contentType(MediaType.TEXT_PLAIN).content("x"))
-			.andExpect(status().isUnsupportedMediaType())
-			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-			.andExpect(jsonPath("$.code").value("unsupported_media_type"));
-	}
-
-	@Test
-	void rendersUnacceptableResponseTypeAsNotAcceptable() throws Exception {
-		mockMvc.perform(get("/items/" + UUID.randomUUID()).accept(MediaType.APPLICATION_XML))
-			.andExpect(status().isNotAcceptable())
-			.andExpect(jsonPath("$.code").value("not_acceptable"));
-	}
-
-	@Test
-	void rendersMissingPartAsMissingPart() throws Exception {
-		mockMvc.perform(multipart("/upload").file("other", new byte[] {1}))
-			.andExpect(status().isBadRequest())
-			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-			.andExpect(jsonPath("$.code").value("missing_part"));
 	}
 
 	@RestController

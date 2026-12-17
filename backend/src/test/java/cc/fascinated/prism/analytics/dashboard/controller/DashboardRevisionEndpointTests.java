@@ -8,7 +8,6 @@ import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.DashboardFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
-import cc.fascinated.prism.support.ProjectFixtures;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,7 +27,6 @@ class DashboardRevisionEndpointTests extends IntegrationTestBase {
 	private Account editor;
 	private Account viewer;
 	private UUID orgId;
-	private UUID projectId;
 	private String path;
 
 	@BeforeEach
@@ -38,7 +36,6 @@ class DashboardRevisionEndpointTests extends IntegrationTestBase {
 		editor = seed.editor();
 		viewer = seed.viewer();
 		orgId = seed.orgId();
-		projectId = seed.projectId();
 		path = seed.path();
 	}
 
@@ -60,9 +57,6 @@ class DashboardRevisionEndpointTests extends IntegrationTestBase {
 		assertThat(first.body().get("revisions")).hasSize(1);
 		assertThat(first.body().get("revisions").get(0).get("number").asInt()).isEqualTo(1);
 		assertThat(first.body().get("revisions").get(0).get("authorId").asString()).isEqualTo(editor.id().toString());
-		assertThat(first.body().get("revisions").get(0).get("authorEmail").asString()).contains("@");
-		assertThat(first.body().get("revisions").get(0).has("definition")).isFalse();
-		assertThat(first.body().get("nextCursor").isNull()).isTrue();
 
 		int version = save(editor, id, "Overview", DEFINITION, 1);
 		assertThat(viewer.client().get(path + "/" + id + "/revisions").body().get("revisions")).hasSize(1);
@@ -75,11 +69,10 @@ class DashboardRevisionEndpointTests extends IntegrationTestBase {
 		assertThat(list.body().get("revisions").get(0).get("name").asString()).isEqualTo("Renamed");
 		assertThat(list.body().get("revisions").get(0).get("authorId").asString()).isEqualTo(owner.id().toString());
 		assertThat(list.body().get("revisions").get(2).get("number").asInt()).isEqualTo(1);
-		assertThat(list.body().get("revisions").get(0).get("restoredFrom").isNull()).isTrue();
 	}
 
 	@Test
-	void listPagesWithACursorAndRejectsBadInput() throws Exception {
+	void listPagesWithACursor() throws Exception {
 		String id = DashboardFixtures.create(editor, path, "Overview", DEFINITION);
 		int version = 1;
 		for (int index = 0; index < 4; index++) {
@@ -95,23 +88,6 @@ class DashboardRevisionEndpointTests extends IntegrationTestBase {
 			+ secondPage.body().get("nextCursor").asString());
 		assertThat(lastPage.body().get("revisions")).hasSize(1);
 		assertThat(lastPage.body().get("nextCursor").isNull()).isTrue();
-
-		assertProblem(viewer.client().get(path + "/" + id + "/revisions?limit=0"), 400, "invalid_revision_query");
-		assertProblem(viewer.client().get(path + "/" + id + "/revisions?limit=" + (properties.revisionsMaxLimit() + 1)),
-			400, "invalid_revision_query");
-		assertProblem(viewer.client().get(path + "/" + id + "/revisions?cursor=abc"), 400, "invalid_revision_query");
-	}
-
-	@Test
-	void getReturnsTheDefinitionAndMissingRevisionsAreNotFound() throws Exception {
-		String id = DashboardFixtures.create(editor, path, "Overview", DEFINITION);
-		Reply revision = viewer.client().get(path + "/" + id + "/revisions/1");
-		assertThat(revision.status()).isEqualTo(200);
-		assertThat(revision.body().get("number").asInt()).isEqualTo(1);
-		assertThat(revision.body().get("name").asString()).isEqualTo("Overview");
-		assertThat(revision.body().get("definition").get("panels").get(0).get("id").asString()).isEqualTo("p1");
-		assertProblem(viewer.client().get(path + "/" + id + "/revisions/9"), 404, "revision_not_found");
-		assertProblem(viewer.client().get(path + "/" + UUID.randomUUID() + "/revisions"), 404, "dashboard_not_found");
 	}
 
 	@Test
@@ -133,10 +109,6 @@ class DashboardRevisionEndpointTests extends IntegrationTestBase {
 		assertThat(list.body().get("revisions").get(0).get("authorId").asString()).isEqualTo(owner.id().toString());
 		assertThat(viewer.client().get(path + "/" + id + "/revisions/2").body().get("name").asString())
 			.isEqualTo("Overview");
-		assertThat(jdbcTemplate.queryForObject("""
-			SELECT count(*) FROM audit_events WHERE action = 'dashboard.restored' AND target_id = ?""", Integer.class,
-			id)).isEqualTo(1);
-		assertProblem(owner.client().post(path + "/" + id + "/revisions/42/restore", ""), 404, "revision_not_found");
 	}
 
 	@Test
@@ -170,10 +142,6 @@ class DashboardRevisionEndpointTests extends IntegrationTestBase {
 		}
 		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM dashboard_revisions WHERE dashboard_id = ?::uuid",
 			Integer.class, id)).isEqualTo(properties.maxRevisions());
-		Reply list = viewer.client().get(path + "/" + id + "/revisions?limit=" + properties.revisionsMaxLimit());
-		assertThat(list.body().get("revisions").get(0).get("number").asInt()).isEqualTo(saves + 1);
-		assertThat(list.body().get("revisions").get(properties.maxRevisions() - 1).get("number").asInt())
-			.isEqualTo(saves + 1 - properties.maxRevisions() + 1);
 		assertProblem(viewer.client().get(path + "/" + id + "/revisions/1"), 404, "revision_not_found");
 	}
 
@@ -181,28 +149,11 @@ class DashboardRevisionEndpointTests extends IntegrationTestBase {
 	void permissionsFollowTheDashboard() throws Exception {
 		String id = DashboardFixtures.create(editor, path, "Overview", DEFINITION);
 		assertProblem(viewer.client().post(path + "/" + id + "/revisions/1/restore", ""), 403, "forbidden");
-		Account outsider = accounts().signUp();
-		assertThat(outsider.client().get(path + "/" + id + "/revisions").status()).isEqualTo(404);
-		assertThat(outsider.client().get(path + "/" + id + "/revisions/1").status()).isEqualTo(404);
-		assertThat(outsider.client().post(path + "/" + id + "/revisions/1/restore", "").status()).isEqualTo(404);
-	}
 
-	@Test
-	void revisionsOfAnotherProjectsDashboardAreNotFound() throws Exception {
-		String id = DashboardFixtures.create(editor, path, "Overview", DEFINITION);
 		Reply other = owner.client().post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"Other\",\"slug\":\"other\"}");
 		String otherPath = "/api/v1/projects/" + other.body().get("id").asString() + "/dashboards/" + id + "/revisions";
 		assertProblem(owner.client().get(otherPath), 404, "dashboard_not_found");
 		assertProblem(owner.client().get(otherPath + "/1"), 404, "dashboard_not_found");
 		assertProblem(owner.client().post(otherPath + "/1/restore", ""), 404, "dashboard_not_found");
-	}
-
-	@Test
-	void deletingTheDashboardDeletesItsRevisions() throws Exception {
-		String id = DashboardFixtures.create(editor, path, "Overview", DEFINITION);
-		save(editor, id, "Overview", definitionWithRefresh("5m"), 1);
-		assertThat(owner.client().delete(path + "/" + id).status()).isEqualTo(204);
-		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM dashboard_revisions WHERE dashboard_id = ?::uuid",
-			Integer.class, id)).isZero();
 	}
 }

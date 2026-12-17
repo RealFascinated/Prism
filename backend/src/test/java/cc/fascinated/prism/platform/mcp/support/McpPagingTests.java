@@ -13,16 +13,6 @@ class McpPagingTests {
 	private static final List<Integer> NUMBERS = List.of(1, 2, 3, 4, 5);
 
 	@Test
-	void defaultsAndBoundsTheLimit() {
-		assertThat(McpPaging.limit(null)).isEqualTo(20);
-		assertThat(McpPaging.limit(1)).isEqualTo(1);
-		assertThat(McpPaging.limit(50)).isEqualTo(50);
-		assertThatThrownBy(() -> McpPaging.limit(0)).isInstanceOfSatisfying(ApiException.class,
-			(exception) -> assertThat(exception.getCode()).isEqualTo("invalid_limit"));
-		assertThatThrownBy(() -> McpPaging.limit(51)).isInstanceOf(ApiException.class);
-	}
-
-	@Test
 	void walksThePagesWithCursors() {
 		McpPage<Integer> first = McpPaging.slice(NUMBERS, 2, null);
 		assertThat(first.items()).containsExactly(1, 2);
@@ -34,7 +24,11 @@ class McpPagingTests {
 	}
 
 	@Test
-	void rejectsAMalformedCursor() {
+	void rejectsBadPagingInput() {
+		assertThat(McpPaging.limit(null)).isEqualTo(20);
+		assertThatThrownBy(() -> McpPaging.limit(0)).isInstanceOfSatisfying(ApiException.class,
+			(exception) -> assertThat(exception.getCode()).isEqualTo("invalid_limit"));
+		assertThatThrownBy(() -> McpPaging.limit(51)).isInstanceOf(ApiException.class);
 		assertThatThrownBy(() -> McpPaging.slice(NUMBERS, 2, "abc")).isInstanceOfSatisfying(ApiException.class,
 			(exception) -> assertThat(exception.getCode()).isEqualTo("invalid_cursor"));
 	}

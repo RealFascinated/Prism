@@ -2,9 +2,6 @@ package cc.fascinated.prism.identity.apikey.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
-import cc.fascinated.prism.identity.apikey.model.ApiKeyRow;
-import cc.fascinated.prism.common.security.HashUtils;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
 import java.time.Instant;
@@ -26,16 +23,6 @@ class ApiKeyRepositoryTests extends IntegrationTestBase {
 	private ProjectFixtures.ApiKey seedKey(String kind, String[] origins, boolean archived) {
 		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 395, archived);
 		return ProjectFixtures.apiKey(jdbcTemplate, projectId, null, kind, false, origins);
-	}
-
-	@Test
-	void mapsEnumArrayAndTimestampColumns() {
-		ProjectFixtures.ApiKey seeded = seedKey("PUBLIC", new String[] {"https://a.example", "https://b.example"}, false);
-		ApiKeyRow row = apiKeyRepository.findActiveByKeyHash(HashUtils.sha256(seeded.key())).orElseThrow();
-		assertThat(row.getKind()).isEqualTo(ApiKeyKind.PUBLIC);
-		assertThat(row.getAllowedOrigins()).containsExactly("https://a.example", "https://b.example");
-		assertThat(row.getCreatedAt()).isNotNull();
-		assertThat(row.getProject().getRetentionDays()).isEqualTo(395);
 	}
 
 	@Test

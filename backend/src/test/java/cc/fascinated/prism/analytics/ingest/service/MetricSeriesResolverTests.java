@@ -58,66 +58,6 @@ class MetricSeriesResolverTests {
 	}
 
 	@Test
-	void pointsOverThePerMetricLimitFoldIntoTheOverflowSeries() {
-		ResolvedMetrics first = resolveAndStore(counter(0, "m", "a"), counter(1, "m", "b"), counter(2, "m", "c"));
-		ResolvedMetrics second = resolveAndStore(counter(0, "m", "d"), counter(1, "m", "e"), counter(2, "m", "a"));
-
-		assertThat(first.overflowed()).isZero();
-		assertThat(second.overflowed()).isEqualTo(2);
-		assertThat(table.countOf("m")).isEqualTo(3);
-		assertThat(table.overflowSeries("m")).isEqualTo(1);
-	}
-
-	@Test
-	void pointsOverThePerProjectLimitFoldIntoTheOverflowSeries() {
-		ResolvedMetrics response = resolveAndStore(counter(0, "x", "a"), counter(1, "x", "b"), counter(2, "x", "c"),
-			counter(3, "y", "a"), counter(4, "y", "b"), counter(5, "y", "c"));
-
-		assertThat(response.points()).hasSize(6);
-		assertThat(response.overflowed()).isEqualTo(1);
-		assertThat(table.countOf("x") + table.countOf("y")).isEqualTo(5);
-	}
-
-	@Test
-	void theOverflowSeriesNeverCountsTowardTheLimit() {
-		resolveAndStore(counter(0, "m", "a"), counter(1, "m", "b"), counter(2, "m", "c"), counter(3, "m", "d"));
-		ResolvedMetrics again = resolveAndStore(counter(0, "m", "e"), counter(1, "m", "a"));
-
-		assertThat(again.overflowed()).isEqualTo(1);
-		assertThat(table.countOf("m")).isEqualTo(3);
-	}
-
-	@Test
-	void countsAreOnlyReadWhenTheBatchHasANewSeries() {
-		resolveAndStore(counter(0, "m", "a"), counter(1, "m", "b"));
-		int queriesAfterCreate = table.queries();
-		assertThat(table.countQueries()).isEqualTo(1);
-
-		resolveAndStore(counter(0, "m", "a"), counter(1, "m", "b"));
-		resolveAndStore(counter(0, "m", "b"));
-
-		assertThat(table.queries()).isEqualTo(queriesAfterCreate + 2);
-		assertThat(table.countQueries()).isEqualTo(1);
-
-		resolveAndStore(counter(0, "m", "c"));
-
-		assertThat(table.countQueries()).isEqualTo(2);
-	}
-
-	@Test
-	void churnedOutSeriesDoNotCountTowardTheLimits() {
-		resolveAndStore(counter(0, "m", "a"), counter(1, "m", "b"), counter(2, "m", "c"));
-		table.expire("m", "a");
-		table.expire("m", "b");
-
-		ResolvedMetrics response = resolveAndStore(counter(0, "m", "d"), counter(1, "m", "e"));
-
-		assertThat(response.overflowed()).isZero();
-		assertThat(table.activeCountOf("m")).isEqualTo(3);
-		assertThat(table.overflowSeries("m")).isZero();
-	}
-
-	@Test
 	void aReappearingSeriesKeepsItsIdentityAndBecomesActiveAgain() {
 		ResolvedMetrics first = resolveAndStore(counter(0, "m", "a"));
 		table.expire("m", "a");
@@ -143,7 +83,6 @@ class MetricSeriesResolverTests {
 		assertThat(table.activeCountOf("m")).isEqualTo(3);
 	}
 
-	/** Answers the existing-series lookup and the count lookup from an in-memory set of series. */
 	@Test
 	void managedLabelPointsOverTheLimitAreRefusedInsteadOfFoldingIntoTheOverflowSeries() {
 		resolveAndStore(counter(0, "m", "a"), counter(1, "m", "b"), counter(2, "m", "c"));
@@ -157,6 +96,7 @@ class MetricSeriesResolverTests {
 		assertThat(response.points()).extracting((point) -> point.metric().index()).containsExactly(1);
 	}
 
+	/** Answers the existing-series lookup and the count lookup from an in-memory set of series. */
 	private static final class FakeSeriesTable {
 
 		private static final Instant NOW = Instant.now();

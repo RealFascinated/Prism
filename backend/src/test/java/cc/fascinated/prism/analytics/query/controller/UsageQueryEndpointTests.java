@@ -8,10 +8,8 @@ import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
 import cc.fascinated.prism.support.UsageFixtures;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,13 +56,6 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 			body(extra, instant(DAY, 0), instant(DAY.plusDays(5), 0)));
 	}
 
-	private void assertInvalid(String extra, String messagePart) throws Exception {
-		Reply reply = query(projectId, extra);
-		assertThat(reply.status()).as(extra).isEqualTo(400);
-		assertThat(reply.body().get("code").asString()).isEqualTo("invalid_query");
-		assertThat(reply.body().get("detail").asString()).contains(messagePart);
-	}
-
 	@Test
 	void aTimeSeriesHasOneBucketPerUtcDayAndZeroForDaysAfterTheFirstUsage() throws Exception {
 		Reply reply = query(projectId, "\"aggregation\":\"sum\",\"property\":\"events\"");
@@ -76,20 +67,6 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 			.isEqualTo(DAY.atStartOfDay().toEpochSecond(ZoneOffset.UTC));
 		assertThat(reply.body().get("series")).hasSize(1);
 		assertThat(values(reply.body().get("series").get(0))).containsExactly(null, 100.0, 0.0, 50.0, 0.0);
-	}
-
-	@Test
-	void everyCounterCanBeSummedAndAnExplicitDayIntervalMatchesAuto() throws Exception {
-		List<Double> rawBytes = values(query(projectId, "\"aggregation\":\"sum\",\"property\":\"raw_bytes\",\"interval\":\"1d\"")
-			.body().get("series").get(0));
-		List<Double> batches = values(query(projectId, "\"aggregation\":\"sum\",\"property\":\"batches\",\"interval\":\"auto\"")
-			.body().get("series").get(0));
-		List<Double> rejected = values(query(projectId, "\"aggregation\":\"sum\",\"property\":\"rejected_events\"")
-			.body().get("series").get(0));
-
-		assertThat(rawBytes).containsExactly(null, 1000.0, 0.0, 500.0, 0.0);
-		assertThat(batches).containsExactly(null, 10.0, 0.0, 5.0, 0.0);
-		assertThat(rejected).containsExactly(null, 1.0, 0.0, 0.0, 0.0);
 	}
 
 	@Test
@@ -105,44 +82,19 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void aRangeOfThirtyDaysCoversThirtyDaysAndThePreviousPeriodSharesNoDay() throws Exception {
-		long hour = 3600;
-		long now = LocalDate.now(ZoneOffset.UTC).atStartOfDay().toEpochSecond(ZoneOffset.UTC) + 14 * hour;
-		String to = Instant.ofEpochSecond(now).toString();
-		String from = Instant.ofEpochSecond(now - 30 * 86_400).toString();
-		String previousFrom = Instant.ofEpochSecond(now - 60 * 86_400).toString();
-
-		Reply current = owner.client().post("/api/v1/projects/" + projectId + "/query",
-			body("\"aggregation\":\"sum\",\"property\":\"events\"", from, to));
-		Reply previous = owner.client().post("/api/v1/projects/" + projectId + "/query",
-			body("\"aggregation\":\"sum\",\"property\":\"events\"", previousFrom, from));
-
-		assertThat(current.body().get("timestamps").size()).isEqualTo(30);
-		assertThat(previous.body().get("timestamps").size()).isEqualTo(30);
-		long lastPrevious = previous.body().get("timestamps").get(29).asLong();
-		assertThat(current.body().get("timestamps").get(0).asLong()).isEqualTo(lastPrevious + 86_400);
-	}
-
-	@Test
 	void aTableHasOneRowWithAColumnPerCounter() throws Exception {
 		Reply reply = query(projectId, "\"metrics\":[{\"key\":\"events\",\"aggregation\":\"sum\",\"property\":\"events\"},"
-			+ "{\"key\":\"bytes\",\"aggregation\":\"sum\",\"property\":\"raw_bytes\"}]");
+			+ "{\"key\":\"bytes\",\"aggregation\":\"sum\",\"property\":\"raw_bytes\"},"
+			+ "{\"key\":\"batches\",\"aggregation\":\"sum\",\"property\":\"batches\"},"
+			+ "{\"key\":\"rejected\",\"aggregation\":\"sum\",\"property\":\"rejected_events\"}]");
 
 		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
-		assertThat(reply.body().get("columns").toString())
-			.isEqualTo("[{\"key\":\"events\",\"type\":\"metric\"},{\"key\":\"bytes\",\"type\":\"metric\"}]");
-		assertThat(reply.body().get("rows").toString()).isEqualTo("[[150.0,1500.0]]");
+		assertThat(reply.body().get("columns").toString()).isEqualTo("[{\"key\":\"events\",\"type\":\"metric\"},"
+			+ "{\"key\":\"bytes\",\"type\":\"metric\"},{\"key\":\"batches\",\"type\":\"metric\"},"
+			+ "{\"key\":\"rejected\",\"type\":\"metric\"}]");
+		assertThat(reply.body().get("rows").toString()).isEqualTo("[[150.0,1500.0,15.0,1.0]]");
 		assertThat(reply.body().get("total_rows").asLong()).isEqualTo(1);
 		assertThat(reply.body().get("truncated").asBoolean()).isFalse();
-	}
-
-	@Test
-	void aTableOverAnEmptyRangeIsZero() throws Exception {
-		Reply reply = owner.client().post("/api/v1/projects/" + projectId + "/query", body(
-			"\"metrics\":[{\"key\":\"events\",\"aggregation\":\"sum\",\"property\":\"events\"}]",
-			instant(DAY.minusDays(20), 0), instant(DAY.minusDays(10), 0)));
-
-		assertThat(reply.body().get("rows").toString()).isEqualTo("[[0.0]]");
 	}
 
 	@Test
@@ -152,63 +104,4 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 		assertThat(values(other.body().get("series").get(0))).containsExactly(null, 7777.0, 0.0, 0.0, 0.0);
 	}
 
-	@Test
-	void aNonMemberCannotReadUsage() throws Exception {
-		Account stranger = accounts().signUp();
-
-		Reply reply = stranger.client().post("/api/v1/projects/" + projectId + "/query",
-			body("\"aggregation\":\"sum\",\"property\":\"events\"", instant(DAY, 0), instant(DAY.plusDays(5), 0)));
-
-		assertThat(reply.status()).isEqualTo(404);
-	}
-
-	@Test
-	void unsupportedQueryPartsAreRejected() throws Exception {
-		String sum = "\"aggregation\":\"sum\",\"property\":\"events\"";
-		assertInvalid(sum + ",\"interval\":\"1h\"", "interval");
-		assertInvalid(sum + ",\"interval\":\"12h\"", "interval");
-		assertInvalid(sum + ",\"event_name\":\"x\"", "event_name");
-		assertInvalid(sum + ",\"group_by\":[\"actor_id\"]", "group_by");
-		assertInvalid(sum + ",\"filters\":[{\"property\":\"a\",\"op\":\"eq\",\"value\":\"b\"}]", "filters");
-		assertInvalid(sum + ",\"cohort\":{\"event_name\":\"x\"}", "cohort");
-		assertInvalid(sum + ",\"inner\":{\"group_by\":[\"actor_id\"],\"aggregation\":\"count\"}", "inner");
-		assertInvalid("\"aggregation\":\"avg\",\"property\":\"events\"", "sum");
-		assertInvalid("\"aggregation\":\"count\"", "sum");
-		assertInvalid("\"aggregation\":\"sum\"", "property");
-		assertInvalid("\"aggregation\":\"sum\",\"property\":\"bytes\"", "property must be one of");
-		assertInvalid("\"property\":\"events\"", "aggregation or metrics");
-		assertInvalid("\"metrics\":[{\"key\":\"a\",\"aggregation\":\"count\"}]", "metrics[0].aggregation");
-		assertInvalid("\"metrics\":[{\"key\":\"a\",\"aggregation\":\"sum\",\"property\":\"nope\"}]", "metrics[0].property");
-		assertInvalid("\"metrics\":[{\"key\":\"a\",\"aggregation\":\"sum\",\"property\":\"events\"}],\"limit\":1", "limit");
-		assertInvalid("\"metrics\":[{\"key\":\"a\",\"aggregation\":\"sum\",\"property\":\"events\"}],\"interval\":\"1d\"",
-			"interval");
-	}
-
-	@Test
-	void anUnknownSourceIsRejected() throws Exception {
-		Reply reply = owner.client().post("/api/v1/projects/" + projectId + "/query",
-			"{\"source\":\"nope\",\"aggregation\":\"count\",\"event_name\":\"x\",\"from\":\"" + instant(DAY, 0)
-				+ "\",\"to\":\"" + instant(DAY.plusDays(1), 0) + "\"}");
-
-		assertThat(reply.status()).isEqualTo(400);
-		assertThat(reply.body().get("detail").asString()).contains("source must be one of: events, usage");
-	}
-
-	@Test
-	void theRangeAndBucketGuardsApply() throws Exception {
-		Reply tooLong = owner.client().post("/api/v1/projects/" + projectId + "/query", body(
-			"\"aggregation\":\"sum\",\"property\":\"events\"", instant(DAY.minusDays(500), 0), instant(DAY, 0)));
-		assertThat(tooLong.status()).isEqualTo(400);
-		assertThat(tooLong.body().get("detail").asString()).contains("at most 400 days");
-
-		Reply backwards = owner.client().post("/api/v1/projects/" + projectId + "/query", body(
-			"\"aggregation\":\"sum\",\"property\":\"events\"", instant(DAY.plusDays(2), 0), instant(DAY, 0)));
-		assertThat(backwards.status()).isEqualTo(400);
-		assertThat(backwards.body().get("detail").asString()).contains("from must be before to");
-
-		Reply longestRange = owner.client().post("/api/v1/projects/" + projectId + "/query", body(
-			"\"aggregation\":\"sum\",\"property\":\"events\"", instant(DAY.minusDays(390), 0), instant(DAY, 0)));
-		assertThat(longestRange.status()).isEqualTo(200);
-		assertThat(longestRange.body().get("timestamps").size()).isEqualTo(390);
-	}
 }

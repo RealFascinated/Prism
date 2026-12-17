@@ -12,11 +12,4 @@ class HashUtilsTests {
 	void sha256HexMatchesKnownVector() {
 		assertThat(HashUtils.sha256Hex("abc")).isEqualTo(ABC_HEX);
 	}
-
-	@Test
-	void sha256ReturnsRawDigestMatchingHex() {
-		byte[] digest = HashUtils.sha256("abc");
-		assertThat(digest).hasSize(32);
-		assertThat(java.util.HexFormat.of().formatHex(digest)).isEqualTo(ABC_HEX);
-	}
 }

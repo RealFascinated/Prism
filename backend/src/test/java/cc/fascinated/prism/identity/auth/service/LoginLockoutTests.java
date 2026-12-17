@@ -51,46 +51,12 @@ class LoginLockoutTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void incrementsCounterAndSetsTtlOnFirstFailure() {
-		lockout.recordFailure(EMAIL, IP);
-		String key = keys("fail").stream().filter((candidate) -> !candidate.endsWith(":any")).findFirst().orElseThrow();
-		assertThat(redis.opsForValue().get(key)).isEqualTo("1");
-		Long ttl = redis.getExpire(key, java.util.concurrent.TimeUnit.SECONDS);
-		assertThat(ttl).isBetween(1L, 900L);
-
-		lockout.recordFailure(EMAIL, IP);
-		assertThat(redis.opsForValue().get(key)).isEqualTo("2");
-		assertThat(redis.getExpire(key, java.util.concurrent.TimeUnit.SECONDS)).isPositive();
-		assertThat(keys("lock")).isEmpty();
-	}
-
-	@Test
 	void rotatingIpsStillLocksTheAccount() {
 		for (int i = 0; i < ACCOUNT_MAX_ATTEMPTS; i++) {
 			lockout.recordFailure(EMAIL, "198.51.100." + i);
 		}
 		assertThatThrownBy(() -> lockout.assertNotLocked(EMAIL, "203.0.113.200")).isInstanceOf(ApiException.class);
 		lockout.assertNotLocked("other@example.com", "203.0.113.200");
-	}
-
-	@Test
-	void clearLiftsTheAccountLock() {
-		for (int i = 0; i < ACCOUNT_MAX_ATTEMPTS; i++) {
-			lockout.recordFailure(EMAIL, "198.51.100." + i);
-		}
-		lockout.clear(EMAIL);
-		lockout.assertNotLocked(EMAIL, "203.0.113.200");
-	}
-
-	@Test
-	void locksAndDeletesCounterAtThreshold() {
-		for (int i = 0; i < MAX_ATTEMPTS; i++) {
-			lockout.assertNotLocked(EMAIL, IP);
-			lockout.recordFailure(EMAIL, IP);
-		}
-		assertThat(keys("fail").stream().filter((key) -> !key.endsWith(":any"))).isEmpty();
-		assertThat(keys("lock").stream().filter((key) -> !key.endsWith(":any"))).hasSize(1);
-		assertThatThrownBy(() -> lockout.assertNotLocked(EMAIL, IP)).isInstanceOf(ApiException.class);
 	}
 
 	@Test

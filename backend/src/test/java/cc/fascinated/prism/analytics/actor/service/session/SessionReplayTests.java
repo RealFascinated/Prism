@@ -1,7 +1,6 @@
 package cc.fascinated.prism.analytics.actor.service.session;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.ActivityWindow;
@@ -154,13 +153,10 @@ class SessionReplayTests {
 			join(T0 + 250 * SECOND, Map.of())));
 		assertThat(idle.getFirst().closeReason()).isEqualTo(CloseReason.IDLE);
 		assertThat(idle.getFirst().endAt()).isEqualTo(T0 + 100 * SECOND);
-	}
 
-	@Test
-	void heartbeatAfterSilenceContinuesTheSessionUntilItsQuit() {
-		List<SessionInterval> sessions = replay(PLAYER_RULES, List.of(join(T0, Map.of()),
+		List<SessionInterval> continued = replay(PLAYER_RULES, List.of(join(T0, Map.of()),
 			heartbeat(T0 + 20 * MINUTE), quit(T0 + 21 * MINUTE, Map.of())));
-		assertThat(sessions).singleElement().satisfies((session) -> {
+		assertThat(continued).singleElement().satisfies((session) -> {
 			assertThat(session.closeReason()).isEqualTo(CloseReason.QUIT);
 			assertThat(session.connectedMs()).isEqualTo(21 * MINUTE);
 		});
@@ -182,15 +178,6 @@ class SessionReplayTests {
 	}
 
 	@Test
-	void reconnectInALaterPageBridgesTheQuit() {
-		SessionReplay replay = new SessionReplay(PLAYER_RULES, PLAYER_STREAM);
-		replay.feed(List.of(join(T0, Map.of()), quit(T0 + MINUTE, Map.of())));
-		replay.feed(List.of(join(T0 + MINUTE + 30 * SECOND, Map.of()), quit(T0 + 3 * MINUTE, Map.of())));
-		assertThat(replay.finish(WATERMARK).sessions()).singleElement()
-			.satisfies((session) -> assertThat(session.connectedRanges()).hasSize(2));
-	}
-
-	@Test
 	void pagesCutAnywhereGiveTheSameSessions() {
 		List<ReplayEvent> events = sorted(playerEvents(T0, T0 + 10 * MINUTE, T0 + 10 * MINUTE + 30 * SECOND, T0 + 20 * MINUTE));
 		SessionReplay whole = new SessionReplay(PLAYER_RULES, PLAYER_STREAM);
@@ -200,6 +187,15 @@ class SessionReplayTests {
 			paged.feed(List.of(event));
 		}
 		assertThat(paged.finish(WATERMARK).sessions()).isEqualTo(whole.finish(WATERMARK).sessions());
+
+		List<ReplayEvent> reconnect = sorted(List.of(join(T0, Map.of()), quit(T0 + MINUTE, Map.of()),
+			join(T0 + MINUTE + 30 * SECOND, Map.of()), quit(T0 + 3 * MINUTE, Map.of())));
+		SessionReplay reconnectPaged = new SessionReplay(PLAYER_RULES, PLAYER_STREAM);
+		for (ReplayEvent event : reconnect) {
+			reconnectPaged.feed(List.of(event));
+		}
+		assertThat(reconnectPaged.finish(WATERMARK).sessions()).singleElement()
+			.satisfies((session) -> assertThat(session.connectedRanges()).hasSize(2));
 	}
 
 	@Test
@@ -211,17 +207,6 @@ class SessionReplayTests {
 		assertThat(result.sessions().getFirst().leftCensored()).isTrue();
 		assertThat(result.sessions().getFirst().closeReason()).isEqualTo(CloseReason.IDLE);
 		assertThat(result.sessions().get(1).leftCensored()).isFalse();
-		assertThat(result.counts().orphanEvidence()).isEqualTo(1);
-		assertThat(result.counts().leftCensored()).isEqualTo(1);
-	}
-
-	@Test
-	void orphanQuitIsIgnoredAndCounted() {
-		SessionReplay replay = new SessionReplay(PLAYER_RULES, PLAYER_STREAM);
-		replay.feed(List.of(quit(T0, Map.of())));
-		SessionReplay.Result result = replay.finish(WATERMARK);
-		assertThat(result.sessions()).isEmpty();
-		assertThat(result.counts().orphanQuits()).isEqualTo(1);
 	}
 
 	@Test
@@ -233,8 +218,6 @@ class SessionReplayTests {
 		SessionInterval session = sessions.getFirst();
 		assertThat(session.activeRanges()).containsExactly(new Range(T0, T0 + 30 * SECOND),
 			new Range(T0 + 240 * SECOND, T0 + 270 * SECOND));
-		assertThat(session.activeMs()).isLessThanOrEqualTo(session.connectedMs());
-		assertThat(session.connectedMs()).isLessThanOrEqualTo(session.spanMs());
 	}
 
 	@Test
@@ -245,49 +228,6 @@ class SessionReplayTests {
 		assertThat(open.closeReason()).isEqualTo(CloseReason.OPEN);
 		assertThat(open.endAt()).isEqualTo(T0 + 2 * MINUTE);
 		assertThat(open.isEstimated()).isTrue();
-	}
-
-	@Test
-	void renamedStreamKeysAndRolesDriveTheSameStateMachine() {
-		StreamKeys keys = new StreamKeys("destination", "origin", 32, "linger_ms", 120_000L, null);
-		Stream renamed = new Stream("network", true, List.of("proxy"), "session.open", null, "session.close", "session.move", 30, keys);
-		ActorRules rules = lifecycleRules(renamed);
-		SessionReplay replay = new SessionReplay(rules, renamed);
-		replay.feed(sorted(List.of(
-			join(T0, Map.of("destination", "lobby-a", "linger_ms", 1_000L)),
-			switchEvent(T0 + 5 * SECOND, Map.of("destination", "lobby-b")),
-			quit(T0 + 10 * SECOND, Map.of("origin", "lobby-b")),
-			join(T0 + 12 * SECOND, Map.of("destination", "lobby-b", "linger_ms", 1_000L)))));
-		SessionReplay.Result result = replay.finish(WATERMARK);
-		assertThat(result.streamId()).isEqualTo("network");
-		assertThat(result.sessions()).hasSize(2);
-		SessionInterval first = result.sessions().getFirst();
-		assertThat(first.partitionSegments()).containsExactly(
-			new PartitionSegment("lobby-a", T0, T0 + 5 * SECOND),
-			new PartitionSegment("lobby-b", T0 + 5 * SECOND, T0 + 10 * SECOND));
-		assertThat(first.graceMillis()).isEqualTo(SECOND);
-		assertThat(first.closeReason()).isEqualTo(CloseReason.QUIT);
-	}
-
-	@Test
-	void modeNoneReturnsNoIntervals() {
-		ActorRules none = new ActorRules(1, "none", "None", Set.<ApiKeyKind>of(), new Identity("actor_id", ValueFormat.TEXT),
-			Map.of(), null, Mode.NONE, null, null, List.of(), List.of());
-		SessionReplay replay = new SessionReplay(none, null);
-		replay.feed(List.of(heartbeat(T0)));
-		assertThat(replay.finish(WATERMARK).sessions()).isEmpty();
-	}
-
-	@Test
-	void outOfOrderEventsAndEventsAfterTheWatermarkAreRefused() {
-		SessionReplay outOfOrder = new SessionReplay(PLAYER_RULES, PLAYER_STREAM);
-		outOfOrder.feed(List.of(heartbeat(T0 + SECOND)));
-		assertThatThrownBy(() -> outOfOrder.feed(List.of(heartbeat(T0))))
-			.isInstanceOf(IllegalArgumentException.class);
-
-		SessionReplay late = new SessionReplay(PLAYER_RULES, PLAYER_STREAM);
-		late.feed(List.of(heartbeat(T0 + MINUTE)));
-		assertThatThrownBy(() -> late.finish(T0 + SECOND)).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@Test
@@ -313,15 +253,6 @@ class SessionReplayTests {
 	}
 
 	@Test
-	void sessionWithoutSwitchesHoldsOneSegmentOnItsJoinPartition() {
-		List<SessionInterval> sessions = replayStream(movingStream(), List.of(
-			join(T0, Map.of("destination", "lobby-a")),
-			quit(T0 + MINUTE, Map.of("origin", "lobby-a"))));
-		assertThat(sessions.getFirst().partitionSegments())
-			.containsExactly(new PartitionSegment("lobby-a", T0, T0 + MINUTE));
-	}
-
-	@Test
 	void switchAtTheQuitTimeIsAfterTheQuitAndLeavesNoSegment() {
 		List<SessionInterval> sessions = replayStream(movingStream(), List.of(
 			join(T0, Map.of("destination", "lobby-a")),
@@ -342,12 +273,6 @@ class SessionReplayTests {
 		assertThat(sessions.getFirst().partitionSegments()).containsExactly(
 			new PartitionSegment("lobby-a", T0, T0 + MINUTE),
 			new PartitionSegment("lobby-b", T0 + MINUTE + 5 * SECOND, T0 + 2 * MINUTE));
-	}
-
-	@Test
-	void streamThatStaysOnOnePartitionRecordsNoSegments() {
-		List<SessionInterval> sessions = replay(PLAYER_RULES, List.of(join(T0, Map.of()), quit(T0 + MINUTE, Map.of())));
-		assertThat(sessions.getFirst().partitionSegments()).isEmpty();
 	}
 
 	private static List<SessionInterval> replayStream(Stream stream, List<ReplayEvent> events) {

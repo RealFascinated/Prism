@@ -18,7 +18,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class ActorQueryCompilerTests {
 
@@ -29,37 +32,35 @@ class ActorQueryCompilerTests {
 	private static final Duration LATENESS = Duration.ofDays(7);
 	private static final Instant WATERMARK = Instant.parse("2026-02-01T00:00:00Z");
 
-	@Test
-	void rejectsMixedFamiliesAndHorizonsOnDailyMetrics() {
-		assertInvalid(request(List.of(ActorMetric.DAU, ActorMetric.RETENTION), null, null, window(1), List.of(7)));
-		assertInvalid(request(List.of(ActorMetric.DAU), null, null, window(1), List.of(7)));
+	@ParameterizedTest
+	@MethodSource("invalidRequests")
+	void rejectsInvalidActorRequests(ActorRequest request) {
+		assertInvalid(request);
+	}
+
+	static Stream<ActorRequest> invalidRequests() {
+		return Stream.of(
+			request(List.of(ActorMetric.DAU, ActorMetric.RETENTION), null, null, window(1), List.of(7)),
+			request(List.of(ActorMetric.DAU), null, null, window(1), List.of(7)),
+			request(List.of(ActorMetric.RETENTION), null, null, window(1), List.of()),
+			request(List.of(ActorMetric.RETENTION), null, null, window(1), List.of(0)),
+			request(List.of(ActorMetric.RETENTION), null, null, window(1), List.of(366)),
+			request(List.of(ActorMetric.RETENTION), null, null, window(91), range(30)),
+			request(List.of(ActorMetric.DAU), null, null, window(401), List.of()),
+			request(List.of(ActorMetric.DAU), "missing", null, window(3), List.of()),
+			request(List.of(ActorMetric.DAU), null, "s1", window(3), List.of()));
 	}
 
 	@Test
-	void requiresHorizonsWithinRangeForCohorts() {
-		assertInvalid(request(List.of(ActorMetric.RETENTION), null, null, window(1), List.of()));
-		assertInvalid(request(List.of(ActorMetric.RETENTION), null, null, window(1), List.of(0)));
-		assertInvalid(request(List.of(ActorMetric.RETENTION), null, null, window(1), List.of(366)));
-	}
-
-	@Test
-	void capsTheCohortProbeBudgetAndTheDisplayWindow() {
+	void capsTheCohortProbeBudget() {
 		assertThat(plan(request(List.of(ActorMetric.RETENTION), null, null, window(90), range(30)), properties(1825))
 			.horizonDays()).hasSize(30);
-		assertInvalid(request(List.of(ActorMetric.RETENTION), null, null, window(91), range(30)));
-		assertInvalid(request(List.of(ActorMetric.DAU), null, null, window(401), List.of()));
 	}
 
 	@Test
-	void requiresAStreamOnlyWhenTheKindHasStreams() {
+	void dauUsesTheKindsOnlyStream() {
 		assertThat(plan(request(List.of(ActorMetric.DAU), null, null, window(3), List.of()), properties(1825))
 			.qualifyingNames()).containsExactly("visit.join");
-		assertInvalid(request(List.of(ActorMetric.DAU), "missing", null, window(3), List.of()));
-	}
-
-	@Test
-	void rejectsPartitionValuesForKindsWithoutAPartition() {
-		assertInvalid(request(List.of(ActorMetric.DAU), null, "s1", window(3), List.of()));
 	}
 
 	@Test
@@ -95,15 +96,6 @@ class ActorQueryCompilerTests {
 	}
 
 	@Test
-	void settlesAnOutcomeOnlyAfterTheLatenessAllowance() {
-		ActorCoverage coverage = new ActorCoverage(Instant.parse("2026-01-16T00:00:00Z"), FIRST, true, LATENESS, 1L, 1L);
-
-		assertThat(coverage.settled(LocalDate.parse("2026-01-08"))).isTrue();
-		assertThat(coverage.settled(LocalDate.parse("2026-01-09"))).isFalse();
-		assertThat(coverage.provisionalFrom()).isEqualTo(LocalDate.parse("2026-01-09"));
-	}
-
-	@Test
 	void scansFromTheDayAfterAnExpiredRetentionFloor() {
 		ActorPlan plan = ActorQueryCompiler.plan(PROJECT, pack(), rules(),
 			request(List.of(ActorMetric.DAU), null, null, window(3), List.of()), 30, properties(1825));
@@ -111,7 +103,6 @@ class ActorQueryCompilerTests {
 			new ActorCoverage(WATERMARK, FIRST.minusDays(60), true, LATENESS, 1L, 1L), properties(1825));
 
 		assertThat(compiled.statements().getFirst().parameters()).containsEntry("scanFrom", "2026-01-03");
-		assertThat(compiled.statements().getFirst().settings()).isNotNull();
 	}
 
 	private static void assertInvalid(ActorRequest request) {

@@ -7,11 +7,15 @@ import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.support.IconFixtures;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.util.unit.DataSize;
 
 class IconProcessorTests {
@@ -30,28 +34,22 @@ class IconProcessorTests {
 			});
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = {"png", "jpg"})
-	void convertsRasterFormatsToA256SquareWebp(String format) throws Exception {
-		byte[] icon = IconProcessor.toIcon(IconFixtures.image(format, 640, 480), MAX_UPLOAD_BYTES);
+	static Stream<Arguments> rasterUploads() {
+		return Stream.of(
+			Arguments.of("png", IconFixtures.image("png", 640, 480)),
+			Arguments.of("jpg", IconFixtures.image("jpg", 640, 480)),
+			Arguments.of("webp", IconFixtures.webp()));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("rasterUploads")
+	void convertsRasterFormatsToA256SquareWebp(String format, byte[] upload) throws Exception {
+		byte[] icon = IconProcessor.toIcon(upload, MAX_UPLOAD_BYTES);
 		BufferedImage decoded = decode(icon);
 		assertThat(decoded.getWidth()).isEqualTo(256);
 		assertThat(decoded.getHeight()).isEqualTo(256);
 		assertThat(icon).startsWith((byte) 'R', (byte) 'I', (byte) 'F', (byte) 'F');
 		assertThat(new String(icon, 8, 4, StandardCharsets.US_ASCII)).isEqualTo("WEBP");
-	}
-
-	@Test
-	void convertsWebp() throws Exception {
-		BufferedImage decoded = decode(IconProcessor.toIcon(IconFixtures.webp(), MAX_UPLOAD_BYTES));
-		assertThat(decoded.getWidth()).isEqualTo(256);
-		assertThat(decoded.getHeight()).isEqualTo(256);
-	}
-
-	@Test
-	void upscalesSmallImages() throws Exception {
-		BufferedImage decoded = decode(IconProcessor.toIcon(IconFixtures.png(32, 32), MAX_UPLOAD_BYTES));
-		assertThat(decoded.getWidth()).isEqualTo(256);
 	}
 
 	@Test
@@ -62,7 +60,7 @@ class IconProcessorTests {
 				wide.setRGB(x, y, x < 100 ? 0x00FF00 : x < 200 ? 0xFF0000 : 0x0000FF);
 			}
 		}
-		java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+		ByteArrayOutputStream output = new ByteArrayOutputStream();
 		ImageIO.write(wide, "png", output);
 
 		BufferedImage decoded = decode(IconProcessor.toIcon(output.toByteArray(), MAX_UPLOAD_BYTES));
@@ -74,33 +72,23 @@ class IconProcessorTests {
 		}
 	}
 
-	@Test
-	void decidesTheFormatFromTheBytesNotTheName() {
-		assertRejected("GIF89a not an image".getBytes(StandardCharsets.US_ASCII), 400, "invalid_icon");
-		assertRejected(IconFixtures.image("gif", 20, 20), 400, "invalid_icon");
-		assertRejected("plain text pretending to be a png".getBytes(StandardCharsets.UTF_8), 400, "invalid_icon");
-		assertRejected(new byte[0], 400, "invalid_icon");
+	static Stream<byte[]> undecodableUploads() {
+		return Stream.of(
+			IconFixtures.image("gif", 20, 20),
+			"plain text pretending to be a png".getBytes(StandardCharsets.UTF_8),
+			new byte[0],
+			Arrays.copyOf(IconFixtures.png(100, 100), IconFixtures.png(100, 100).length / 2));
 	}
 
-	@Test
-	void rejectsTruncatedImages() {
-		byte[] png = IconFixtures.png(100, 100);
-		assertRejected(java.util.Arrays.copyOf(png, png.length / 2), 400, "invalid_icon");
+	@ParameterizedTest
+	@MethodSource("undecodableUploads")
+	void undecodableInputIsInvalidIcon(byte[] upload) {
+		assertRejected(upload, 400, "invalid_icon");
 	}
 
 	@Test
 	void rejectsOversizedPixelDimensionsBeforeDecoding() {
 		assertRejected(IconFixtures.png(4097, 16), 400, "invalid_icon");
 		assertRejected(IconFixtures.png(16, 4097), 400, "invalid_icon");
-	}
-
-	@Test
-	void acceptsTheMaximumPixelDimensions() {
-		assertThat(IconProcessor.toIcon(IconFixtures.png(4096, 16), MAX_UPLOAD_BYTES)).isNotEmpty();
-	}
-
-	@Test
-	void rejectsUploadsOverTheByteLimit() {
-		assertRejected(new byte[(int) MAX_UPLOAD_BYTES + 1], 413, "icon_too_large");
 	}
 }

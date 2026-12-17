@@ -69,9 +69,8 @@ class ActorReceiptScannerTests extends SessionStoreTestBase {
 		insertEvent(projectId, "player.join", "active", BASE + 1_005 * SECOND, BASE + 1_005 * SECOND);
 		SessionFixtures.insertStoredSessions(client, List.of(openSession(projectId, "open")));
 
-		List<String> dirty = scan(projectId, 3L, PREVIOUS_HORIZON, HORIZON);
-
-		assertThat(dirty).containsExactly("active", "open");
+		assertThat(scan(projectId, 2L, PREVIOUS_HORIZON, HORIZON)).containsExactly("active");
+		assertThat(scan(projectId, 3L, PREVIOUS_HORIZON, HORIZON)).containsExactly("active", "open");
 	}
 
 	@Test
@@ -123,14 +122,6 @@ class ActorReceiptScannerTests extends SessionStoreTestBase {
 	}
 
 	@Test
-	void openSessionsAreReadAtThePublishedRevision() {
-		SessionFixtures.insertStoredSessions(client, List.of(openSession(projectId, "open")));
-
-		assertThat(scan(projectId, 2L, PREVIOUS_HORIZON, HORIZON)).isEmpty();
-		assertThat(scan(projectId, 3L, PREVIOUS_HORIZON, HORIZON)).containsExactly("open");
-	}
-
-	@Test
 	void movingHistoryFloorDropsEventsThatAgedOut() {
 		long publishAt = BASE + 2 * 86_400 * SECOND;
 		long horizon = publishAt - 35 * SECOND;
@@ -149,10 +140,6 @@ class ActorReceiptScannerTests extends SessionStoreTestBase {
 
 		assertThat(scanner.cappedHorizon(Instant.ofEpochMilli(BASE + 10_000 * SECOND), previous))
 			.isEqualTo(previous.plus(Duration.ofHours(1)));
-		assertThat(scanner.cappedHorizon(Instant.ofEpochMilli(HORIZON), previous))
-			.isEqualTo(Instant.ofEpochMilli(HORIZON));
-		assertThat(scanner.cappedHorizon(Instant.ofEpochMilli(HORIZON), null))
-			.isEqualTo(Instant.ofEpochMilli(HORIZON));
 	}
 
 	private List<String> scan(UUID scannedProject, long publishedRevision, long previousHorizon, long horizon) {

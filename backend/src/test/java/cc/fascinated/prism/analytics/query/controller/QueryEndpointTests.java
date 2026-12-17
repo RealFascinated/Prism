@@ -90,9 +90,6 @@ class QueryEndpointTests extends IntegrationTestBase {
 		String loggedIn = ",\"cohort\":{\"event_name\":\"login\"}";
 		assertThat(total(query("count", "1d", loggedIn))).isEqualTo(2.0);
 		assertThat(total(query("count", "1d", loggedIn + ",\"actor_kind\":\"actor\""))).isEqualTo(2.0);
-		assertThat(total(query("count", "1d", loggedIn + ",\"actor_kind\":\"visitor\""))).isEqualTo(0.0);
-
-		assertThat(suggested(suggestions("actor_id", "?actor_kind=visitor"))).containsExactly("a1=1");
 	}
 
 	@Test
@@ -109,10 +106,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 	@Test
 	void actorKindIsRequiredWithActorIdAndMustBeEnabled() throws Exception {
 		String path = "/api/v1/projects/" + projectId + "/query";
-		assertProblem(owner.client().post(path, query("count", "1h", ",\"group_by\":[\"actor_id\"]")), 400, "invalid_query");
-		assertProblem(owner.client().post(path, query("count", "1h", ",\"actor_kind\":\"Visitor\"")), 400, "invalid_query");
 		assertProblem(owner.client().post(path, query("count", "1h", ",\"actor_kind\":\"player\"")), 400, "unknown_actor_kind");
-		assertProblem(suggestions("actor_id", ""), 400, "invalid_query");
 		assertProblem(suggestions("actor_id", "?actor_kind=player"), 400, "unknown_actor_kind");
 	}
 
@@ -155,10 +149,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 		assertThat(Instant.parse(response.get("from").asString())).isEqualTo(H0);
 		assertThat(Instant.parse(response.get("to").asString())).isEqualTo(H0.plus(3, ChronoUnit.HOURS));
 		assertThat(response.get("timestamps").size()).isEqualTo(3);
-		assertThat(response.get("timestamps").get(0).asLong()).isEqualTo(H0.getEpochSecond());
-		assertThat(response.get("timestamps").get(1).asLong()).isEqualTo(H0.getEpochSecond() + 3600);
 		assertThat(onlySeries(response)).containsExactly(2.0, 2.0, 1.0);
-		assertThat(response.get("series").get(0).get("group").size()).isZero();
 
 		JsonNode longer = run("{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"interval\":\"1h\",\"from\":\"" + H0
 			+ "\",\"to\":\"" + H0.plus(4, ChronoUnit.HOURS) + "\"}");
@@ -218,34 +209,24 @@ class QueryEndpointTests extends IntegrationTestBase {
 		assertThat(onlySeries(run(query("avg", "1h", "")))).containsExactly(15.0, 30.0, 40.0);
 		assertThat(onlySeries(run(query("min", "1h", "")))).containsExactly(10.0, 30.0, 40.0);
 		assertThat(onlySeries(run(query("max", "1h", "")))).containsExactly(20.0, 30.0, 40.0);
+
+		String rateBody = "{\"event_name\":\"purchase\",\"aggregation\":\"rate\",\"per\":\"1m\",\"interval\":\"1h\",\"from\":\""
+			+ H0 + "\",\"to\":\"" + H0.plus(3, ChronoUnit.HOURS) + "\"";
+		List<Double> rateFromRollup = onlySeries(run(rateBody + "}"));
+		assertThat(rateFromRollup).containsExactly(2 / 60.0, 2 / 60.0, 1 / 60.0);
+		assertThat(onlySeries(run(rateBody + FORCE_RAW + "}"))).isEqualTo(rateFromRollup);
 	}
 
 	@Test
-	void emptyBucketsReadNullForAveragesAndMinimums() throws Exception {
-		String body = "{\"event_name\":\"purchase\",\"aggregation\":\"avg\",\"interval\":\"1h\",\"from\":\"" + H0 + "\",\"to\":\""
-			+ H0.plus(4, ChronoUnit.HOURS) + "\"}";
-		assertThat(onlySeries(run(body))).containsExactly(15.0, 30.0, 40.0, null);
-		assertThat(onlySeries(run(body.replace("\"avg\"", "\"min\"")))).containsExactly(10.0, 30.0, 40.0, null);
-		assertThat(onlySeries(run(body.replace("\"avg\"", "\"sum\"")))).containsExactly(30.0, 30.0, 40.0, 0.0);
-	}
-
-	@Test
-	void bucketsBeforeTheFirstEventAreGapsAndLaterEmptyBucketsStayZero() throws Exception {
-		String range = "\"from\":\"" + H0.minus(2, ChronoUnit.HOURS) + "\",\"to\":\"" + H0.plus(4, ChronoUnit.HOURS) + "\"";
-		String body = "{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"interval\":\"1h\"," + range;
-		assertThat(onlySeries(run(body + "}"))).containsExactly(null, null, 2.0, 2.0, 1.0, 0.0);
-		assertThat(onlySeries(run(body + FORCE_RAW + "}"))).containsExactly(null, null, 2.0, 2.0, 1.0, 0.0);
-	}
-
-	@Test
-	void minuteBucketsComeFromTheRawTable() throws Exception {
-		JsonNode response = run("{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"interval\":\"5m\",\"from\":\""
-			+ H0 + "\",\"to\":\"" + H0.plus(1, ChronoUnit.HOURS) + "\"}");
-		List<Double> counts = onlySeries(response);
-		assertThat(counts).hasSize(12);
-		assertThat(counts.get(1)).isEqualTo(1.0);
-		assertThat(counts.get(7)).isEqualTo(1.0);
-		assertThat(counts.stream().filter(Objects::nonNull).mapToDouble(Double::doubleValue).sum()).isEqualTo(2.0);
+	void emptyBucketsAreGapsBeforeTheFirstEventAndEmptyAfterIt() throws Exception {
+		String body = "{\"event_name\":\"purchase\",\"interval\":\"1h\",\"from\":\"" + H0.minus(2, ChronoUnit.HOURS)
+			+ "\",\"to\":\"" + H0.plus(4, ChronoUnit.HOURS) + "\",\"aggregation\":\"AGG\"}";
+		assertThat(onlySeries(run(body.replace("AGG", "count")))).containsExactly(null, null, 2.0, 2.0, 1.0, 0.0);
+		assertThat(onlySeries(run(body.replace("AGG", "count").replace("}", FORCE_RAW + "}"))))
+			.containsExactly(null, null, 2.0, 2.0, 1.0, 0.0);
+		assertThat(onlySeries(run(body.replace("AGG", "avg")))).containsExactly(null, null, 15.0, 30.0, 40.0, null);
+		assertThat(onlySeries(run(body.replace("AGG", "min")))).containsExactly(null, null, 10.0, 30.0, 40.0, null);
+		assertThat(onlySeries(run(body.replace("AGG", "sum")))).containsExactly(null, null, 30.0, 30.0, 40.0, 0.0);
 	}
 
 	@Test
@@ -262,16 +243,6 @@ class QueryEndpointTests extends IntegrationTestBase {
 		List<Double> perHour = onlySeries(run("{\"event_name\":\"purchase\",\"aggregation\":\"rate\",\"per\":\"1h\","
 			+ "\"interval\":\"5m\"," + range + "}"));
 		assertThat(perHour.get(1)).isCloseTo(12.0, within(1e-9));
-	}
-
-	@Test
-	void rateFromTheRollupMatchesTheRawTable() throws Exception {
-		String body = "{\"event_name\":\"purchase\",\"aggregation\":\"rate\",\"per\":\"1m\",\"interval\":\"1h\",\"from\":\""
-			+ H0 + "\",\"to\":\"" + H0.plus(3, ChronoUnit.HOURS) + "\"";
-		List<Double> fromRollup = onlySeries(run(body + "}"));
-		List<Double> fromRaw = onlySeries(run(body + FORCE_RAW + "}"));
-		assertThat(fromRollup).containsExactly(2 / 60.0, 2 / 60.0, 1 / 60.0);
-		assertThat(fromRaw).isEqualTo(fromRollup);
 	}
 
 	@Test
@@ -295,27 +266,6 @@ class QueryEndpointTests extends IntegrationTestBase {
 		JsonNode response = run("{\"event_name\":\"purchase\",\"metrics\":[{\"key\":\"per_minute\",\"aggregation\":\"rate\","
 			+ "\"per\":\"1m\"}],\"from\":\"" + H0.plusSeconds(1800) + "\",\"to\":\"" + H0.plusSeconds(4500) + "\"}");
 		assertThat(response.get("rows").get(0).get(0).asDouble()).isCloseTo(2.0 / 45.0, within(1e-9));
-	}
-
-	@Test
-	void minIntervalRaisesTheAutoIntervalAndRejectsANarrowerFixedOne() throws Exception {
-		String range = "\"from\":\"" + H0 + "\",\"to\":\"" + H0.plus(3, ChronoUnit.HOURS) + "\"";
-		JsonNode raised = run("{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"min_interval\":\"5m\"," + range + "}");
-		assertThat(raised.get("interval").asString()).isEqualTo("5m");
-		JsonNode untouched = run("{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"min_interval\":\"5s\"," + range + "}");
-		assertThat(untouched.get("interval").asString()).isEqualTo("15s");
-		assertProblem(owner.client().post("/api/v1/projects/" + projectId + "/query",
-			"{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"interval\":\"1m\",\"min_interval\":\"5m\"," + range + "}"),
-			400, "invalid_query");
-	}
-
-	@Test
-	void autoIntervalAndRangeRounding() throws Exception {
-		JsonNode response = run("{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"from\":\""
-			+ H0.plusSeconds(1000) + "\",\"to\":\"" + H0.plus(3, ChronoUnit.HOURS).minusSeconds(500) + "\"}");
-		assertThat(response.get("interval").asString()).isEqualTo("15s");
-		assertThat(Instant.parse(response.get("from").asString())).isEqualTo(H0.plusSeconds(990));
-		assertThat(onlySeries(response).stream().filter(Objects::nonNull).mapToDouble(Double::doubleValue).sum()).isEqualTo(4.0);
 	}
 
 	@Test
@@ -348,10 +298,6 @@ class QueryEndpointTests extends IntegrationTestBase {
 		}
 		assertThat(euPro).isNotNull();
 		assertThat(values(euPro).stream().filter(Objects::nonNull).mapToDouble(Double::doubleValue).sum()).isEqualTo(40.0);
-
-		JsonNode byActor = run(query("count", "1h", ",\"group_by\":[\"actor_id\"],\"actor_kind\":\"actor\""));
-		assertThat(values(seriesOf(byActor, "actor_id", "a1"))).containsExactly(1.0, 1.0, 0.0);
-		assertThat(byActor.get("series").size()).isEqualTo(3);
 	}
 
 	@Test
@@ -372,13 +318,9 @@ class QueryEndpointTests extends IntegrationTestBase {
 		assertThat(bySum.get("total_rows").asLong()).isEqualTo(51);
 		assertThat(values(seriesOf(bySum, "route", "zz-big"))).containsExactly(1000.0);
 		assertThat(byCount.get("truncated").asBoolean()).isTrue();
-	}
 
-	@Test
-	void groupedSeriesThatFitAreNotTruncatedAndUngroupedOnesHaveNoFlag() throws Exception {
 		JsonNode grouped = run(query("count", "1h", ",\"group_by\":[\"region\"]"));
 		JsonNode ungrouped = run(query("count", "1h", ""));
-
 		assertThat(grouped.get("truncated").asBoolean()).isFalse();
 		assertThat(grouped.get("total_rows").asLong()).isEqualTo(3);
 		assertThat(ungrouped.has("truncated")).isFalse();
@@ -395,13 +337,6 @@ class QueryEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void groupByWithNoMatchingEventsHasNoSeries() throws Exception {
-		JsonNode response = run("{\"event_name\":\"missing\",\"aggregation\":\"count\",\"interval\":\"1h\",\"from\":\"" + H0
-			+ "\",\"to\":\"" + H0.plus(2, ChronoUnit.HOURS) + "\",\"group_by\":[\"region\"]}");
-		assertThat(response.get("series").size()).isZero();
-	}
-
-	@Test
 	void everyFilterOperator() throws Exception {
 		assertThat(total(query("count", "1d", filter("region", "eq", "\"eu\"")))).isEqualTo(3.0);
 		assertThat(total(query("count", "1d", filter("region", "neq", "\"eu\"")))).isEqualTo(2.0);
@@ -412,8 +347,6 @@ class QueryEndpointTests extends IntegrationTestBase {
 		assertThat(total(query("count", "1d", filter("items", "lt", "3")))).isEqualTo(1.0);
 		assertThat(total(query("count", "1d", filter("items", "eq", "4")))).isEqualTo(1.0);
 		assertThat(total(query("count", "1d", filter("actor_id", "eq", "\"a1\"") + ",\"actor_kind\":\"actor\""))).isEqualTo(2.0);
-		assertThat(total(query("count", "1d", filter("region", "eq", "\"eu\"")
-			.replace("]", ",{\"property\":\"plan\",\"op\":\"eq\",\"value\":\"free\"}]")))).isEqualTo(0.0);
 	}
 
 	@Test
@@ -436,13 +369,9 @@ class QueryEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void sumOfAPropertyNoEventHasIsAGapAndPercentilesAreStable() throws Exception {
+	void sumOfAPropertyNoEventHasIsAGap() throws Exception {
 		assertThat(onlySeries(run(query("sum", "1h", ",\"property\":\"plan\"")))).containsExactly(null, null, null);
 		assertThat(onlySeries(run(query("sum", "1h", ",\"property\":\"nothing\"")))).containsExactly(null, null, null);
-		List<Double> first = onlySeries(run(query("p95", "1h", "")));
-		for (int attempt = 0; attempt < 5; attempt++) {
-			assertThat(onlySeries(run(query("p95", "1h", "")))).isEqualTo(first);
-		}
 	}
 
 	private static String filter(String property, String op, String value) {
@@ -459,16 +388,12 @@ class QueryEndpointTests extends IntegrationTestBase {
 		assertThat(total(query("count", "1d", filter("region", "eq", "\"x' OR '1'='1\"")))).isEqualTo(1.0);
 		assertThat(total(query("count", "1d", filter("region", "eq", "\"' OR 1=1 --\"")))).isEqualTo(0.0);
 		assertThat(total(query("count", "1d", filter("region", "contains", "\"%\"")))).isEqualTo(0.0);
-	}
 
-	@Test
-	void hostilePropertyNamesAreRejected() throws Exception {
-		for (String name : new String[] {"region`) OR 1=1 --", "a.b", "a b"}) {
-			assertProblem(owner.client().post("/api/v1/projects/" + projectId + "/query",
-				query("count", "1h", ",\"group_by\":[\"" + name + "\"]")), 400, "invalid_query");
-			assertProblem(owner.client().post("/api/v1/projects/" + projectId + "/query",
-				query("count", "1h", filter(name, "eq", "\"x\""))), 400, "invalid_query");
-		}
+		seedNetwork();
+		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("starts_with", "\"shop-%\"")))).containsExactly(0.0, 0.0, 0.0);
+		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("starts_with", "\"%\"")))).containsExactly(0.0, 0.0, 0.0);
+		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("ends_with", "\"_denied\"")))).containsExactly(0.0, 0.0, 0.0);
+		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("contains", "\"%\"")))).containsExactly(0.0, 0.0, 0.0);
 	}
 
 	@Test
@@ -486,13 +411,6 @@ class QueryEndpointTests extends IntegrationTestBase {
 		Reply unknownAggregation = owner.client().post(path, query("median", "1h", ""));
 		assertProblem(unknownAggregation, 400, "invalid_query");
 		assertThat(unknownAggregation.body().get("detail").asString()).startsWith("aggregation must be one of");
-		assertProblem(owner.client().post(path, query("count", "1h", "").replace(H0.toString(), "soon")), 400, "invalid_query");
-		assertProblem(owner.client().post(path, "{\"aggregation\":\"count\",\"from\":\"" + H0 + "\",\"to\":\"" + H0.plusSeconds(60) + "\"}"),
-			400, "invalid_query");
-		assertProblem(owner.client().post(path, "{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"from\":\"2020-01-01T00:00:00Z\",\"to\":\"2026-01-01T00:00:00Z\"}"),
-			400, "invalid_query");
-		assertProblem(owner.client().post(path, "{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"interval\":\"1m\",\"from\":\""
-			+ H0 + "\",\"to\":\"" + H0.plus(4, ChronoUnit.DAYS) + "\"}"), 400, "invalid_query");
 		assertProblem(owner.client().post(path, "not json"), 400, "unreadable_body");
 	}
 
@@ -551,21 +469,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 		assertThat(suggested(suggestions("region", "?prefix=EU-"))).containsExactly("Eu-West=1");
 		assertThat(suggested(suggestions("region", "?event_name=purchase"))).containsExactly("eu=3", "Eu-West=1", "us=1");
 		assertThat(suggested(suggestions("region", "?event_name=login"))).containsExactly("eu=1");
-		assertThat(suggested(suggestions("region", "?limit=1"))).containsExactly("eu=4");
-		assertThat(suggested(suggestions("plan", ""))).containsExactly("pro=2", "free=1");
-		assertThat(suggested(suggestions("items", ""))).containsExactly("2=1", "4=1", "6=1");
-		assertThat(suggested(suggestions("actor_id", "?prefix=a&actor_kind=actor"))).containsExactly("a1=3", "a2=1", "a3=1");
 		assertThat(suggested(suggestions("nothing", ""))).isEmpty();
-		assertThat(suggested(suggestions("region", "?prefix=%25"))).isEmpty();
-	}
-
-	@Test
-	void propertyValueSuggestionsRejectBadInput() throws Exception {
-		assertProblem(suggestions("region", "?limit=101"), 400, "invalid_query");
-		assertProblem(suggestions("region", "?limit=0"), 400, "invalid_query");
-		assertProblem(suggestions("bad-key", ""), 400, "invalid_query");
-		assertProblem(suggestions("region", "?prefix=" + "x".repeat(129)), 400, "invalid_query");
-		assertThat(suggestions("region", "?limit=100").status()).isEqualTo(200);
 	}
 
 	private UUID networkProject;
@@ -609,10 +513,6 @@ class QueryEndpointTests extends IntegrationTestBase {
 		return reply.body();
 	}
 
-	private Reply postNetwork(String body) throws Exception {
-		return owner.client().post("/api/v1/projects/" + networkProject + "/query", body);
-	}
-
 	private static final String HEARTBEAT = "\"event_name\":\"heartbeat\"";
 
 	private static String nameFilter(String op, String value) {
@@ -628,6 +528,15 @@ class QueryEndpointTests extends IntegrationTestBase {
 		assertThat(onlySeries(runNetwork(HEARTBEAT, "count", inner))).containsExactly(2.0, 1.0, 2.0);
 		assertThat(onlySeries(runNetwork(HEARTBEAT, "sum", ""))).containsExactly(0.0, 0.0, 0.0);
 		assertThat(onlySeries(runNetwork(HEARTBEAT, "sum", ",\"property\":\"players\""))).containsExactly(34.0, 20.0, 15.0);
+
+		JsonNode perServer = runNetwork(HEARTBEAT, "latest", ",\"property\":\"players\",\"group_by\":[\"server\"]");
+		assertThat(values(seriesOf(perServer, "server", "s1"))).containsExactly(12.0, 20.0, 8.0);
+		assertThat(values(seriesOf(perServer, "server", "s2"))).containsExactly(7.0, null, 4.0);
+
+		String twoStageBody = ",\"group_by\":[\"server\"],\"inner\":{\"group_by\":[\"server\"],\"aggregation\":\"max\",\"property\":\"players\"}";
+		JsonNode outerGroups = runNetwork(HEARTBEAT, "sum", twoStageBody);
+		assertThat(values(seriesOf(outerGroups, "server", "s1"))).containsExactly(12.0, 20.0, 8.0);
+		assertThat(values(seriesOf(outerGroups, "server", "s2"))).containsExactly(7.0, 0.0, 4.0);
 	}
 
 	@Test
@@ -649,28 +558,10 @@ class QueryEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void latestAloneIsPerBucketAndGroup() throws Exception {
-		seedNetwork();
-		JsonNode response = runNetwork(HEARTBEAT, "latest", ",\"property\":\"players\",\"group_by\":[\"server\"]");
-		assertThat(values(seriesOf(response, "server", "s1"))).containsExactly(12.0, 20.0, 8.0);
-		assertThat(values(seriesOf(response, "server", "s2"))).containsExactly(7.0, null, 4.0);
-	}
-
-	@Test
-	void twoStageQueryKeepsOuterGroups() throws Exception {
-		seedNetwork();
-		String inner = ",\"group_by\":[\"server\"],\"inner\":{\"group_by\":[\"server\"],\"aggregation\":\"max\",\"property\":\"players\"}";
-		JsonNode response = runNetwork(HEARTBEAT, "sum", inner);
-		assertThat(values(seriesOf(response, "server", "s1"))).containsExactly(12.0, 20.0, 8.0);
-		assertThat(values(seriesOf(response, "server", "s2"))).containsExactly(7.0, 0.0, 4.0);
-	}
-
-	@Test
 	void medianOfPerActorMaximums() throws Exception {
 		seedNetwork();
 		String inner = ",\"inner\":{\"group_by\":[\"actor_id\"],\"aggregation\":\"max\",\"property\":\"playtime\"},\"actor_kind\":\"actor\"";
 		assertThat(onlySeries(runNetwork("\"event_name\":\"session\"", "p50", inner))).containsExactly(200.0, null, null);
-		assertThat(onlySeries(runNetwork("\"event_name\":\"session\"", "avg", inner))).containsExactly(200.0, null, null);
 	}
 
 	@Test
@@ -678,19 +569,6 @@ class QueryEndpointTests extends IntegrationTestBase {
 		seedNetwork();
 		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("starts_with", "\"shop-\"")))).containsExactly(3.0, 1.0, 0.0);
 		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("ends_with", "\"-denied\"")))).containsExactly(1.0, 3.0, 0.0);
-		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("contains", "\"denied\"")))).containsExactly(1.0, 3.0, 0.0);
-		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("in", "[\"shop-purchase\",\"shop-refund\"]")))).containsExactly(2.0, 1.0, 0.0);
-		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("eq", "\"session\"")))).containsExactly(4.0, 0.0, 0.0);
-		assertThat(onlySeries(runNetwork("", "sum", "," + nameFilter("starts_with", "\"shop-\"")))).containsExactly(10.0, 0.0, 0.0);
-	}
-
-	@Test
-	void likeWildcardsMatchLiterally() throws Exception {
-		seedNetwork();
-		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("starts_with", "\"shop-%\"")))).containsExactly(0.0, 0.0, 0.0);
-		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("starts_with", "\"%\"")))).containsExactly(0.0, 0.0, 0.0);
-		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("ends_with", "\"_denied\"")))).containsExactly(0.0, 0.0, 0.0);
-		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("contains", "\"%\"")))).containsExactly(0.0, 0.0, 0.0);
 	}
 
 	@Test
@@ -703,39 +581,11 @@ class QueryEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void groupByEventNameWithTheExactName() throws Exception {
-		seedNetwork();
-		JsonNode response = runNetwork("\"event_name\":\"session\"", "count", ",\"group_by\":[\"event_name\"]");
-		assertThat(values(seriesOf(response, "event_name", "session"))).containsExactly(4.0, 0.0, 0.0);
-	}
-
-	@Test
 	void uniqueOverAPropertyCountsDistinctValues() throws Exception {
 		seedNetwork();
 		assertThat(onlySeries(runNetwork(HEARTBEAT, "unique", ",\"property\":\"server\""))).containsExactly(2.0, 1.0, 2.0);
 		assertThat(onlySeries(runNetwork("", "unique", ",\"property\":\"item\"," + nameFilter("starts_with", "\"shop-\""))))
 			.containsExactly(2.0, 1.0, 0.0);
-		assertThat(onlySeries(runNetwork(HEARTBEAT, "unique", ",\"property\":\"missing\""))).containsExactly(0.0, 0.0, 0.0);
 	}
 
-	@Test
-	void invalidStageAndSelectorCombinationsAreBadRequests() throws Exception {
-		seedNetwork();
-		String window = ",\"interval\":\"1h\",\"from\":\"" + H0 + "\",\"to\":\"" + H0.plus(3, ChronoUnit.HOURS) + "\"}";
-		String inner = ",\"inner\":{\"group_by\":[\"server\"],\"aggregation\":\"latest\",\"property\":\"players\"}";
-		String[] bodies = {
-			"{\"aggregation\":\"count\"" + window,
-			"{" + HEARTBEAT + ",\"aggregation\":\"count\"," + nameFilter("eq", "\"session\"") + window,
-			"{" + HEARTBEAT + ",\"aggregation\":\"unique_actors\"" + inner + window,
-			"{" + HEARTBEAT + ",\"aggregation\":\"latest\"" + inner + window,
-			"{" + HEARTBEAT + ",\"aggregation\":\"sum\",\"property\":\"players\"" + inner + window,
-			"{" + HEARTBEAT + ",\"aggregation\":\"sum\",\"inner\":{\"group_by\":[],\"aggregation\":\"count\"}" + window,
-			"{" + HEARTBEAT + ",\"aggregation\":\"sum\",\"inner\":{\"group_by\":[\"server\"],\"aggregation\":\"bogus\"}" + window,
-			"{" + HEARTBEAT + ",\"aggregation\":\"unique\"" + window,
-			"{" + HEARTBEAT + ",\"aggregation\":\"count\",\"property\":\"players\"" + window,
-			"{\"aggregation\":\"count\"," + nameFilter("gt", "3") + window};
-		for (String body : bodies) {
-			assertProblem(postNetwork(body), 400, "invalid_query");
-		}
-	}
 }

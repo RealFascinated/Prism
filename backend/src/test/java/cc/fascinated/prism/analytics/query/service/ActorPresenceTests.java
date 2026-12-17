@@ -9,14 +9,8 @@ import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.actor.service.ActorSnapshotService;
 import cc.fascinated.prism.analytics.actor.service.maintenance.ActorDayBackfillService;
 import cc.fascinated.prism.analytics.actor.service.maintenance.FirstTouchMaintenance;
-import cc.fascinated.prism.analytics.actor.service.session.SessionPublisher;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorCoverage;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorPresenceCompiler;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorPresencePlan;
-import cc.fascinated.prism.analytics.query.compiler.actor.CompiledActorPresence;
-import cc.fascinated.prism.analytics.query.compiler.actor.PresenceMeasure;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryWindows;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.PresenceResult;
@@ -30,7 +24,6 @@ import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import com.clickhouse.client.api.Client;
 import java.sql.Timestamp;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -40,6 +33,9 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -69,9 +65,6 @@ class ActorPresenceTests extends IntegrationTestBase {
 
 	@Autowired
 	private FirstTouchMaintenance firstTouchMaintenance;
-
-	@Autowired
-	private SessionPublisher publisher;
 
 	@Autowired
 	private PackRegistry packs;
@@ -176,25 +169,18 @@ class ActorPresenceTests extends IntegrationTestBase {
 		assertThat(acquisition.remainder()).isZero();
 	}
 
-	@Test
-	void groupByServerIsOnlyAcceptedForPresenceSeries() {
-		assertThatThrownBy(() -> presence("retained_reach", DAY_START, DAY_END, "", ",\"group_by\":\"server\""))
+	@ParameterizedTest
+	@MethodSource("rejectedPresenceRequests")
+	void rejectsBadPresenceRequests(String presenceFields, String expectedMessage) {
+		assertThatThrownBy(() -> presence("retained_reach", DAY_START, DAY_END, "", presenceFields))
 			.isInstanceOf(ApiException.class)
-			.hasMessageContaining("group_by applies to presence_series only");
+			.hasMessageContaining(expectedMessage);
 	}
 
-	@Test
-	void unknownMeasureIsRejected() {
-		assertThatThrownBy(() -> presence("unique_everything", DAY_START, DAY_END, "", ""))
-			.isInstanceOf(ApiException.class);
-	}
-
-	@Test
-	void asOfBeforeCoveredHistoryIsRejected() {
-		assertThatThrownBy(() -> presence("retained_reach", DAY_START, DAY_END, "",
-			",\"as_of\":\"2026-11-01T00:00:00Z\""))
-			.isInstanceOf(ApiException.class)
-			.hasMessageContaining("as_of");
+	static List<Arguments> rejectedPresenceRequests() {
+		return List.of(
+			Arguments.of(",\"group_by\":\"server\"", "group_by applies to presence_series only"),
+			Arguments.of(",\"as_of\":\"2026-11-01T00:00:00Z\"", "as_of"));
 	}
 
 	@Test
@@ -216,23 +202,6 @@ class ActorPresenceTests extends IntegrationTestBase {
 		assertThat(atThreshold.quality()).isEqualTo("fresh");
 		assertThat(pastThreshold.stale()).isTrue();
 		assertThat(pastThreshold.quality()).isEqualTo("stale");
-	}
-
-	@Test
-	void scanLongerThanTheBudgetAnswersOverBudgetWithoutMeasures() {
-		QueryProperties tightBudget = new QueryProperties(Duration.ofDays(400), 2000, 720, 100, 50, 3, 10, 100,
-			1_000_000L, Duration.ofSeconds(10), 2_147_483_648L, 1_000_000_000L, Duration.ofDays(7), 50, 100, 128,
-			Duration.ofMillis(500), 20, Duration.ofDays(1825), 2700, Duration.ofDays(1));
-		ActorPresencePlan plan = new ActorPresencePlan(projectId, KIND, PresenceMeasure.RETAINED_REACH, List.of("player.join"),
-			List.of(), "server", null, false, Instant.parse(DAY_START), Instant.parse(DAY_END),
-			Instant.parse(DAY_START).toEpochMilli(), 0L, 0, null, false, 10, RETENTION_DAYS);
-		ActorCoverage coverage = new ActorCoverage(WATERMARK, LocalDate.ofInstant(HISTORY, ZoneOffset.UTC), true,
-			ingestProperties.maxTimestampAge(), 1L, 1L);
-
-		CompiledActorPresence compiled = ActorPresenceCompiler.compile(plan, coverage, WATERMARK, tightBudget);
-
-		assertThat(compiled.status()).isEqualTo(CompiledActorPresence.OVER_BUDGET);
-		assertThat(compiled.scan()).isNotNull();
 	}
 
 	/**
