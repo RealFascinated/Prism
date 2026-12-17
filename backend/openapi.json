@@ -7471,6 +7471,41 @@
         },
         "required" : [ "gaps", "revision", "status" ]
       },
+      "Group" : {
+        "type" : "object",
+        "properties" : {
+          "label" : {
+            "type" : "string"
+          },
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "PresenceAcquisition" : {
+        "type" : "object",
+        "properties" : {
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "incomplete" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "groups" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Group"
+            }
+          },
+          "remainder" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "PresenceResult" : {
         "type" : "object",
         "properties" : {
@@ -7535,7 +7570,7 @@
             "format" : "int64"
           },
           "acquisition" : {
-            "$ref" : "#/components/schemas/Acquisition"
+            "$ref" : "#/components/schemas/PresenceAcquisition"
           }
         },
         "required" : [ "measure", "status" ]
@@ -7682,21 +7717,21 @@
           "ccu" : {
             "type" : "array",
             "items" : {
-              "type" : "integer",
+              "type" : [ "integer", "null" ],
               "format" : "int64"
             }
           },
           "pcu" : {
             "type" : "array",
             "items" : {
-              "type" : "integer",
+              "type" : [ "integer", "null" ],
               "format" : "int64"
             }
           },
           "peak_at" : {
             "type" : "array",
             "items" : {
-              "type" : "integer",
+              "type" : [ "integer", "null" ],
               "format" : "int64"
             }
           },
@@ -7705,7 +7740,7 @@
             "format" : "int64"
           },
           "peak_time" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           }
         }

@@ -2,6 +2,7 @@ package cc.fascinated.prism.analytics.query.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -63,11 +64,11 @@ public record PresenceResult(
 	public record Series(
 		@JsonProperty("group") Map<String, String> group,
 		@JsonProperty("current") Long current,
-		@JsonProperty("ccu") List<Long> ccu,
-		@JsonProperty("pcu") List<Long> pcu,
-		@JsonProperty("peak_at") List<Long> peakAt,
+		@JsonProperty("ccu") @ArraySchema(schema = @Schema(nullable = true)) List<Long> ccu,
+		@JsonProperty("pcu") @ArraySchema(schema = @Schema(nullable = true)) List<Long> pcu,
+		@JsonProperty("peak_at") @ArraySchema(schema = @Schema(nullable = true)) List<Long> peakAt,
 		@JsonProperty("peak") Long peak,
-		@JsonProperty("peak_time") Long peakTime) {
+		@JsonProperty("peak_time") @Schema(nullable = true) Long peakTime) {
 	}
 
 	/**
@@ -78,6 +79,7 @@ public record PresenceResult(
 	 * @param groups     the largest groups, by count
 	 * @param remainder  actors in the other groups, so the groups and the remainder add up to the total minus incomplete
 	 */
+	@Schema(name = "PresenceAcquisition")
 	public record Acquisition(
 		@JsonProperty("total") long total,
 		@JsonProperty("incomplete") long incomplete,
