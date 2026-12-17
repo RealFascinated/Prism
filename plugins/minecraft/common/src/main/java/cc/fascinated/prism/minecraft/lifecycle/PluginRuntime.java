@@ -44,6 +44,9 @@ public final class PluginRuntime<T extends ConfigRoot> {
 	 */
 	static final Duration CLOSE_DEADLINE = Duration.ofSeconds(15);
 
+	/** How long a link waits for Prism to answer the registration before it reports that Prism did not answer. */
+	static final Duration LINK_TIMEOUT = Duration.ofSeconds(30);
+
 	private static final String SETTING_URL = "prism.url";
 	private static final String SETTING_API_KEY = "prism.api-key";
 	private static final String DISCONNECTED_REASON = "disconnected";
@@ -99,8 +102,19 @@ public final class PluginRuntime<T extends ConfigRoot> {
 	 * the connection so nothing is sent until they are fixed.
 	 */
 	public synchronized void reload() {
+		applyConfig();
+	}
+
+	/**
+	 * Loads the config, switches connections when the URL, key or ID changed, and registers. Shared by reload and link,
+	 * so a link applies the config exactly as a reload does.
+	 *
+	 * @return the registration started, which completes with the answer; its value is null when no registration was
+	 * attempted because the config is invalid, the runtime is disabled or the server ID was deleted
+	 */
+	private synchronized CompletableFuture<ServerRegistrationResult> applyConfig() {
 		if (disabled) {
-			return;
+			return CompletableFuture.completedFuture(null);
 		}
 		ConfigLoad<T> load = PluginConfigEngine.load(platform.rootType(), platform.configStore(), platform.log());
 		configFaults = load.faults();
@@ -109,15 +123,70 @@ public final class PluginRuntime<T extends ConfigRoot> {
 			activeConfig = null;
 			closeDestination();
 			adminNotifier.observe(status());
-			return;
+			return CompletableFuture.completedFuture(null);
 		}
 		if (destination == null || !sameConnection(activeConfig, config)) {
 			closeDestination();
 			destination = platform.destinationFactory().apply(config);
 		}
 		activeConfig = config;
-		register();
+		CompletableFuture<ServerRegistrationResult> registration = register();
 		adminNotifier.observe(status());
+		return registration;
+	}
+
+	/**
+	 * Saves a secret key to the config, then applies the config as a reload does and waits for Prism's answer to the
+	 * registration. The key stays saved when Prism refuses it, so the admin can fix the URL or the key in place. Runs off
+	 * the server's main thread, and the wait is bounded by {@link #LINK_TIMEOUT}.
+	 *
+	 * @param apiKey the secret key, already checked by {@code SecretKeyFormat}
+	 * @return completes with what happened: whether the key was saved, and the problem when Prism did not accept the server
+	 */
+	public CompletableFuture<LinkResult> linkAsync(String apiKey) {
+		CompletableFuture<LinkResult> linked = new CompletableFuture<>();
+		platform.scheduler().runAsync(() -> {
+			try {
+				startLink(apiKey, linked);
+			} catch (RuntimeException failure) {
+				linked.completeExceptionally(failure);
+			}
+		});
+		return linked;
+	}
+
+	private synchronized void startLink(String apiKey, CompletableFuture<LinkResult> linked) {
+		if (disabled) {
+			linked.complete(new LinkResult(false, new PluginFault(PluginFault.Kind.SETUP, null, "Prism is shutting down.")));
+			return;
+		}
+		List<PluginFault> saveFaults = PluginConfigEngine.setSetting(platform.rootType(), platform.configStore(), platform.log(),
+			apiKey, "prism", "api-key");
+		if (!saveFaults.isEmpty()) {
+			linked.complete(new LinkResult(false, saveFaults.get(0)));
+			return;
+		}
+		applyConfig()
+			.orTimeout(LINK_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
+			.handle((result, failure) -> linkOutcome(result, failure))
+			.thenAccept(linked::complete);
+	}
+
+	private synchronized LinkResult linkOutcome(ServerRegistrationResult result, Throwable failure) {
+		if (failure != null) {
+			return new LinkResult(true, new PluginFault(PluginFault.Kind.UNREACHABLE, SETTING_URL,
+				"Prism did not answer in time. Check the URL and the connection, then run the command again."));
+		}
+		if (result instanceof ServerRegistrationResult.Registered) {
+			return new LinkResult(true, null);
+		}
+		if (result instanceof ServerRegistrationResult.Failed) {
+			return new LinkResult(true, registrationFault);
+		}
+		if (serverDeleted()) {
+			return new LinkResult(true, new PluginFault(PluginFault.Kind.SERVER_DELETED, null, SERVER_DELETED_NOTICE));
+		}
+		return new LinkResult(true, configFaults.get(0));
 	}
 
 	/**
@@ -333,9 +402,9 @@ public final class PluginRuntime<T extends ConfigRoot> {
 		adminNotifier.observe(status());
 	}
 
-	private void register() {
+	private CompletableFuture<ServerRegistrationResult> register() {
 		if (serverDeleted()) {
-			return;
+			return CompletableFuture.completedFuture(null);
 		}
 		PrismDestination target = destination;
 		ServerRegistration registration = new ServerRegistration(
@@ -345,7 +414,10 @@ public final class PluginRuntime<T extends ConfigRoot> {
 			platform.pluginVersion(),
 			platform.gameVersion()
 		);
-		target.registerServer(registration).thenAccept((result) -> onRegistration(target, result));
+		return target.registerServer(registration).thenApply((result) -> {
+			onRegistration(target, result);
+			return result;
+		});
 	}
 
 	private synchronized void onRegistration(PrismDestination source, ServerRegistrationResult result) {

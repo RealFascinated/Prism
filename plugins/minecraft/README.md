@@ -134,6 +134,16 @@ Install Floodgate on the entry owner to count Bedrock players. The owner is the 
 
 Coverage limit: a standalone or remote Geyser without Floodgate cannot be told apart from Java from the local server, because its players authenticate as Java accounts. They are reported as `java`. If a bridge lookup fails, the entry is sent without `platform` and the other entry facts are unchanged.
 
+## Link a server
+
+Create a secret key in the project's settings under API keys (it starts with `prism_sk_`; public `prism_pk_` keys are refused). Then run this from the console, or as an admin in game:
+
+```
+/prism link <api_key>
+```
+
+On Velocity, use `/prismv link <api_key>`. Prism saves the key to `config.yml`, applies it without a restart and reports whether Prism accepted the server. If Prism refuses it, the key stays saved and the reply names the problem; fix that (for example the URL in `config.yml`) and run `reload`, or link again. Chat commands can be logged by the server, so use the console to keep the key private.
+
 ## Commands and admin notices
 
 - `/prism status` on Paper (also `/prism info`), or `/prismv status` on Velocity (also `/prismv info`), shows the version, the server name, the connection state, the last success and error, event and metric counts, queued, in-flight and dropped items, tracked players and collector readings, and every current problem.

@@ -1,8 +1,15 @@
 package cc.fascinated.prism.minecraft.command;
 
+import cc.fascinated.prism.client.delivery.ConnectionState;
+import cc.fascinated.prism.minecraft.config.ConfigLoad;
+import cc.fascinated.prism.minecraft.config.PaperConfig;
+import cc.fascinated.prism.minecraft.config.PluginConfigEngine;
 import cc.fascinated.prism.minecraft.support.PluginHarness;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.incendo.cloud.CommandManager;
 import org.incendo.cloud.execution.ExecutionCoordinator;
 import org.incendo.cloud.internal.CommandRegistrationHandler;
@@ -10,8 +17,13 @@ import org.incendo.cloud.suggestion.Suggestion;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 final class PrismCommandsTest {
+
+	private static final String NEW_KEY = "prism_sk_Q7x9Lm2Vb4Kp8Rt1";
 
 	private PluginHarness harness;
 	private CommandManager<PluginHarness.RecordingSender> manager;
@@ -69,10 +81,70 @@ final class PrismCommandsTest {
 		PluginHarness.RecordingSender player = PluginHarness.RecordingSender.player();
 		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
 
-		Assertions.assertEquals(List.of("status", "info"), suggest(player, "prism "));
+		Assertions.assertEquals(List.of("link", "status", "info"), suggest(player, "prism "));
 		Assertions.assertEquals(List.of(), suggest(player, "prism r"));
 		Assertions.assertEquals(List.of("reload"), suggest(admin, "prism r"));
-		Assertions.assertEquals(List.of("status", "info", "reload"), suggest(admin, "prism "));
+		Assertions.assertEquals(List.of("link", "status", "info", "reload"), suggest(admin, "prism "));
+	}
+
+	static Stream<Arguments> linkOutcomes() {
+		return Stream.of(
+			Arguments.of("Linked.", (Consumer<PluginHarness>) (harness) -> { }),
+			Arguments.of("The key was saved, but Prism did not accept this server.",
+				(Consumer<PluginHarness>) (harness) -> harness.failNextRegistrationsWith(ConnectionState.UNAUTHORIZED)),
+			Arguments.of("The key was saved, but Prism did not accept this server.",
+				(Consumer<PluginHarness>) (harness) -> harness.failNextRegistrationsWith(ConnectionState.UNREACHABLE)),
+			Arguments.of("The key was saved, but Prism did not accept this server.",
+				(Consumer<PluginHarness>) (harness) -> harness.failNextRegistrationsWith(ConnectionState.INVALID_URL)),
+			Arguments.of("The key was saved, but Prism did not accept this server.",
+				(Consumer<PluginHarness>) (harness) -> harness.failNextRegistrationsWith(ConnectionState.SERVER_DELETED)),
+			Arguments.of("The key was saved, but Prism did not accept this server.",
+				(Consumer<PluginHarness>) (harness) -> harness.rejectNextRegistrationsWith(ConnectionState.OK))
+		);
+	}
+
+	@Test
+	void testPlayerWithoutAdminPermissionIsDeniedBeforeAnythingIsSaved() {
+		PluginHarness.RecordingSender player = PluginHarness.RecordingSender.player();
+		String configBefore = harness.configFile.currentText();
+
+		execute(player, "prism link " + NEW_KEY);
+
+		Assertions.assertEquals(List.of("You do not have permission to link Prism."), player.replies);
+		Assertions.assertEquals(configBefore, harness.configFile.currentText());
+		Assertions.assertEquals(1, harness.destinations.size());
+	}
+
+	@Test
+	void testPublicKeyIsRefusedWithoutTouchingTheConfig() {
+		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
+		String configBefore = harness.configFile.currentText();
+
+		execute(admin, "prism link prism_pk_Q7x9Lm2Vb4Kp8Rt1");
+
+		Assertions.assertEquals(1, admin.replies.size());
+		Assertions.assertFalse(admin.replies.get(0).contains("prism_pk_Q7x9Lm2Vb4Kp8Rt1"));
+		Assertions.assertEquals(configBefore, harness.configFile.currentText());
+	}
+
+	@ParameterizedTest
+	@MethodSource("linkOutcomes")
+	void testLinkSavesTheKeyAndSecretNeverAppearsInAnyReplyOrLogLine(String expectedReplyPrefix, Consumer<PluginHarness> arrange)
+		throws InterruptedException {
+		arrange.accept(harness);
+		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
+
+		execute(admin, "prism link " + NEW_KEY);
+		harness.scheduler.drainAsync();
+		execute(admin, "prism status");
+
+		Assertions.assertTrue(admin.replies.get(0).startsWith("Chat commands can be logged"), admin.replies::toString);
+		Assertions.assertTrue(admin.replies.stream().anyMatch((line) -> line.startsWith(expectedReplyPrefix)), admin.replies::toString);
+		List<String> everything = new ArrayList<>(admin.replies);
+		everything.addAll(harness.log.all());
+		everything.forEach((line) -> Assertions.assertFalse(line.contains(NEW_KEY), line));
+		ConfigLoad<PaperConfig> saved = PluginConfigEngine.load(PaperConfig.class, harness.configFile, harness.log);
+		Assertions.assertEquals(NEW_KEY, saved.root().prism.apiKey);
 	}
 
 	private void execute(PluginHarness.RecordingSender sender, String input) {

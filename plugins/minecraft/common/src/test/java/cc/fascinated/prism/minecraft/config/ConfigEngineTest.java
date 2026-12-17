@@ -193,6 +193,20 @@ final class ConfigEngineTest {
 		Assertions.assertTrue(load.faults().stream().anyMatch((fault) -> fault.kind() == PluginFault.Kind.PERSISTENCE_FAILED));
 	}
 
+	@Test
+	void testSetSettingWritesTheValueAndKeepsCommentsAndOtherValues() {
+		MemoryStore store = new MemoryStore(paperConfig("Survival", SERVER_ID));
+
+		List<PluginFault> faults = PluginConfigEngine.setSetting(PaperConfig.class, store, new RecordingLog(),
+			"prism_sk_Q7x9Lm2Vb4Kp8Rt1", "prism", "api-key");
+
+		ConfigLoad<PaperConfig> load = PluginConfigEngine.load(PaperConfig.class, store, new RecordingLog());
+		Assertions.assertTrue(faults.isEmpty());
+		Assertions.assertEquals("prism_sk_Q7x9Lm2Vb4Kp8Rt1", load.root().prism.apiKey);
+		Assertions.assertEquals("Survival", load.root().server.name);
+		Assertions.assertTrue(store.text().contains("  # Enter a secret key for your project. Keep it private.\n  api-key: "), store::text);
+	}
+
 	private static boolean isTopLevelKey(String line) {
 		return !line.isEmpty() && !Character.isWhitespace(line.charAt(0)) && line.charAt(0) != '#';
 	}
