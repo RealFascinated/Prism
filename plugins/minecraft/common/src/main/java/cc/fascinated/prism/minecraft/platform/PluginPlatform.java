@@ -22,6 +22,7 @@ import java.util.function.Supplier;
  * @param software the server software name, at most 32 characters
  * @param gameVersion the game version, at most 32 characters, or null when unknown
  * @param pluginVersion the version of this plugin, at most 64 characters
+ * @param commandName the admin command's root word without the slash, such as {@code prism}, as players type it
  */
 public record PluginPlatform(
 	PluginConfigFile configFile,
@@ -32,6 +33,7 @@ public record PluginPlatform(
 	Supplier<PluginActivity> activity,
 	String software,
 	String gameVersion,
-	String pluginVersion
+	String pluginVersion,
+	String commandName
 ) {
 }

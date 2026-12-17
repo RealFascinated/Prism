@@ -29,15 +29,18 @@ public final class PrismCommands {
 	 *
 	 * @param <C> the platform-specific sender type
 	 * @param manager the platform's command manager
+	 * @param commandName the root word players type before the subcommand, without the slash, such as {@code prism}
 	 * @param runtime Prism's current configuration and delivery status
 	 * @param beforeReload refreshes platform settings after permission is checked
 	 */
-	public static <C extends Sender> void register(CommandManager<C> manager, PluginRuntime runtime, Runnable beforeReload) {
+	public static <C extends Sender> void register(
+		CommandManager<C> manager, String commandName, PluginRuntime runtime, Runnable beforeReload
+	) {
 		manager.exceptionController()
-			.registerHandler(InvalidSyntaxException.class, context -> showUsage(manager, context.context().sender()))
-			.registerHandler(ArgumentParseException.class, context -> showUsage(manager, context.context().sender()));
+			.registerHandler(InvalidSyntaxException.class, context -> showUsage(manager, commandName, context.context().sender()))
+			.registerHandler(ArgumentParseException.class, context -> showUsage(manager, commandName, context.context().sender()));
 
-		manager.command(manager.commandBuilder("prism")
+		manager.command(manager.commandBuilder(commandName)
 			.commandDescription(Description.of("Shows Prism's delivery status, or reloads its configuration."))
 			.optional(EnumParser.<C, Action>enumComponent(Action.class)
 				.key(ACTION)
@@ -49,7 +52,7 @@ public final class PrismCommands {
 				C sender = context.sender();
 				Action action = context.getOrDefault(ACTION, null);
 				if (action == null) {
-					showUsage(manager, sender);
+					showUsage(manager, commandName, sender);
 					return;
 				}
 				switch (action) {
@@ -69,9 +72,9 @@ public final class PrismCommands {
 			}));
 	}
 
-	private static <C extends Sender> void showUsage(CommandManager<C> manager, C sender) {
+	private static <C extends Sender> void showUsage(CommandManager<C> manager, String commandName, C sender) {
 		sender.reply(Component.text(manager.testPermission(sender, RELOAD_PERMISSION).allowed()
-			? "Usage: /prism status|reload" : "Usage: /prism status"));
+			? "Usage: /" + commandName + " status|reload" : "Usage: /" + commandName + " status"));
 	}
 
 	public interface Sender {

@@ -3,7 +3,7 @@ package cc.fascinated.prism.minecraft.lifecycle;
 import java.util.Map;
 
 /**
- * Live figures only the adapter can read, shown by {@code /prism status}.
+ * Live figures only the adapter can read, shown by the status command.
  *
  * @param trackedPlayers the players whose visit is open right now
  * @param collectorReadings each collector's name with its last reading as text, in display order

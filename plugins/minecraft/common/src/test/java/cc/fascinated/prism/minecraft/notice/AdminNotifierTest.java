@@ -8,6 +8,8 @@ import cc.fascinated.prism.minecraft.support.PluginHarness;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,7 +31,7 @@ final class AdminNotifierTest {
 	void testConsoleWarnsOnTransitionAndRepeatsAnUnchangedFaultEveryFiveMinutes() {
 		PluginHarness.RecordingLog log = new PluginHarness.RecordingLog();
 		PluginHarness.MutableClock clock = new PluginHarness.MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
-		AdminNotifier notifier = new AdminNotifier(log, clock);
+		AdminNotifier notifier = new AdminNotifier(log, clock, "prism");
 
 		notifier.observe(status(UNREACHABLE));
 		clock.advance(Duration.ofMinutes(1));
@@ -48,7 +50,7 @@ final class AdminNotifierTest {
 	@Test
 	void testRecoveryClearsTheNoticeAndANewFaultWarnsAgain() {
 		PluginHarness.RecordingLog log = new PluginHarness.RecordingLog();
-		AdminNotifier notifier = new AdminNotifier(log, new PluginHarness.MutableClock(Instant.EPOCH));
+		AdminNotifier notifier = new AdminNotifier(log, new PluginHarness.MutableClock(Instant.EPOCH), "prism");
 
 		notifier.observe(status(UNREACHABLE));
 		notifier.observe(status());
@@ -56,6 +58,15 @@ final class AdminNotifierTest {
 		Assertions.assertEquals(List.of("Prism delivery is working again."), log.infos);
 		notifier.observe(status(UNREACHABLE));
 		Assertions.assertEquals(2, log.warnings.size());
+	}
+
+	@Test
+	void testReloadHintNamesTheProxyCommandOnVelocity() {
+		AdminNotifier notifier = new AdminNotifier(new PluginHarness.RecordingLog(), new PluginHarness.MutableClock(Instant.EPOCH), "prismv");
+
+		Component notice = notifier.joinMessage(status(MISSING_KEY)).orElseThrow();
+
+		Assertions.assertEquals("Prism: Fix prism.api-key in config.yml, then run /prismv reload.", PlainTextComponentSerializer.plainText().serialize(notice));
 	}
 
 	@Test
@@ -105,7 +116,7 @@ final class AdminNotifierTest {
 	@Test
 	void testHistoricalFaultAfterRecoveryIsNotAnnouncedAgain() {
 		PluginHarness.RecordingLog log = new PluginHarness.RecordingLog();
-		AdminNotifier notifier = new AdminNotifier(log, new PluginHarness.MutableClock(Instant.EPOCH));
+		AdminNotifier notifier = new AdminNotifier(log, new PluginHarness.MutableClock(Instant.EPOCH), "prism");
 		PluginStatus recovered = new PluginStatus(true, List.of(), Instant.EPOCH, UNREACHABLE, "Survival", "Paper", "0.1.0", null, null, 0, PluginActivity.NONE);
 
 		Assertions.assertTrue(notifier.joinMessage(recovered).isEmpty());

@@ -28,7 +28,7 @@ final class PrismCommandsTest {
 				return sender.hasPermission(permission);
 			}
 		};
-		PrismCommands.register(manager, harness.runtime, () -> {});
+		PrismCommands.register(manager, "prism", harness.runtime, () -> {});
 	}
 
 	@Test

@@ -110,7 +110,8 @@ public final class PluginHarness {
 			() -> PluginActivity.NONE,
 			"Paper",
 			"1.21.11",
-			"0.1.0"
+			"0.1.0",
+			"prism"
 		);
 	}
 

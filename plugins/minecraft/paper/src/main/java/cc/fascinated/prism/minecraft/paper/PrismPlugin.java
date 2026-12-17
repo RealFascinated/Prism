@@ -40,6 +40,8 @@ import org.incendo.cloud.parser.standard.EnumParser;
  */
 public final class PrismPlugin extends JavaPlugin {
 
+	static final String COMMAND_NAME = "prism";
+
 	private ServerTasks tasks;
 	private PluginRuntime runtime;
 	private EntryOwnership entryOwnership;
@@ -64,7 +66,8 @@ public final class PrismPlugin extends JavaPlugin {
 			() -> runtime == null ? PluginActivity.NONE : new PluginActivity(runtime.trackedPlayers(), Map.of()),
 			Bukkit.getName(),
 			Bukkit.getMinecraftVersion(),
-			getPluginMeta().getVersion()
+			getPluginMeta().getVersion(),
+			COMMAND_NAME
 		);
 		runtime = new PluginRuntime(platform);
 		entryOwnership = new EntryOwnership(runtime, configFile, tasks, serverRoot());
@@ -115,7 +118,7 @@ public final class PrismPlugin extends JavaPlugin {
 			.buildOnEnable(this);
 		manager.brigadierManager().registerMapping(new TypeToken<EnumParser<PaperCommandSender, ?>>() {},
 			mapping -> mapping.toConstant(StringArgumentType.greedyString()).cloudSuggestions());
-		PrismCommands.register(manager, runtime, entryOwnership::refresh);
+		PrismCommands.register(manager, COMMAND_NAME, runtime, entryOwnership::refresh);
 	}
 
 	private record PaperCommandSender(CommandSourceStack stack, ServerTasks tasks) implements PrismCommands.Sender {

@@ -13,11 +13,19 @@ import org.incendo.cloud.velocity.VelocityCommandManager;
 
 public final class VelocityCommands {
 
-	public static void register(PluginContainer plugin, ProxyServer proxy, PluginRuntime runtime) {
+	/**
+	 * Registers Prism's admin command on the proxy under the given root word, with the shared subcommands.
+	 *
+	 * @param plugin the plugin container the command belongs to
+	 * @param proxy the proxy the command is registered on
+	 * @param runtime Prism's current configuration and delivery status
+	 * @param commandName the root word without the slash, such as {@code prismv}
+	 */
+	public static void register(PluginContainer plugin, ProxyServer proxy, PluginRuntime runtime, String commandName) {
 		SenderMapper<CommandSource, VelocitySender> senderMapper = SenderMapper.create(VelocitySender::new, VelocitySender::source);
 		VelocityCommandManager<VelocitySender> manager = new VelocityCommandManager<>(
 			plugin, proxy, ExecutionCoordinator.simpleCoordinator(), senderMapper);
-		PrismCommands.register(manager, runtime, () -> {});
+		PrismCommands.register(manager, commandName, runtime, () -> {});
 	}
 
 	private record VelocitySender(CommandSource source) implements PrismCommands.Sender {

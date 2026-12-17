@@ -14,7 +14,7 @@ import java.util.function.ToLongFunction;
 import net.kyori.adventure.text.Component;
 
 /**
- * Turns a {@link PluginStatus} into the lines {@code /prism status} shows. Every platform prints the same lines, so an
+ * Turns a {@link PluginStatus} into the lines the status command shows. Every platform prints the same lines, so an
  * admin reads the same report wherever the plugin runs.
  */
 public final class StatusRenderer {

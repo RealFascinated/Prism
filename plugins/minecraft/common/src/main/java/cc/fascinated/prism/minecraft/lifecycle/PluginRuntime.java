@@ -77,7 +77,7 @@ public final class PluginRuntime {
 	 */
 	public PluginRuntime(PluginPlatform platform) {
 		this.platform = platform;
-		this.adminNotifier = new AdminNotifier(platform.log(), platform.clock());
+		this.adminNotifier = new AdminNotifier(platform.log(), platform.clock(), platform.commandName());
 	}
 
 	/**

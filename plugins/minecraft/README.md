@@ -81,7 +81,7 @@ The `server.id` line is absent from every example. The first start adds a fresh 
 
 ### Cloned configuration
 
-Copying a whole `plugins/prism` folder to a second server copies its `server.id` too. Two installations with one ID write into the same Prism server record, so their events and metrics merge and one of them is rejected at registration. Delete the `server.id` line on the copy (or give it a new server name) and restart or run `/prism reload`: the copy gets a fresh ID. Never keep one ID on two installations.
+Copying a whole `plugins/prism` folder to a second server copies its `server.id` too. Two installations with one ID write into the same Prism server record, so their events and metrics merge and one of them is rejected at registration. Delete the `server.id` line on the copy (or give it a new server name) and restart or run `/prism reload` (`/prismv reload` on Velocity): the copy gets a fresh ID. Never keep one ID on two installations.
 
 ## Bedrock players
 
@@ -97,8 +97,8 @@ Coverage limit: a standalone or remote Geyser without Floodgate cannot be told a
 
 ## Commands and admin notices
 
-- `/prism status` (also `/prism info`) shows the version, the server name, the connection state, the last success and error, event and metric counts, queued, in-flight and dropped items, tracked players and collector readings, and every current problem.
-- `/prism reload` (console or `prism.admin`) reads `config.yml` again. Changing the key or URL opens a new connection and abandons anything still queued on the old one, which is counted in the status.
+- `/prism status` on Paper (also `/prism info`), or `/prismv status` on Velocity (also `/prismv info`), shows the version, the server name, the connection state, the last success and error, event and metric counts, queued, in-flight and dropped items, tracked players and collector readings, and every current problem.
+- `/prism reload` on Paper, or `/prismv reload` on Velocity (console or `prism.admin`), reads `config.yml` again. Changing the key or URL opens a new connection and abandons anything still queued on the old one, which is counted in the status.
 - Admins see the one problem that needs action when they join. The console reports a problem when it appears and again every five minutes while it lasts, and says when delivery recovers.
 
 Commands and notices work even while sending is off, so a broken setting can always be found and fixed in place.

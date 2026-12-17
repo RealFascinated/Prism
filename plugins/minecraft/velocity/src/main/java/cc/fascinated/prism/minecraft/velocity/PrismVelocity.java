@@ -38,6 +38,8 @@ public final class PrismVelocity {
 
 	static final String VERSION = "0.1.0";
 
+	static final String COMMAND_NAME = "prismv";
+
 	private final ProxyServer proxy;
 	private final Logger logger;
 	private final Path dataDirectory;
@@ -63,13 +65,14 @@ public final class PrismVelocity {
 			this::activity,
 			"Velocity",
 			null,
-			VERSION
+			VERSION,
+			COMMAND_NAME
 		);
 		runtime = new PluginRuntime(platform);
 		network = new NetworkListener(runtime, proxy::isShuttingDown, BedrockDetector.create(proxy.getPluginManager()));
 		proxy.getChannelRegistrar().register(NetworkListener.LINK_CHANNEL);
 		proxy.getEventManager().register(this, network);
-		VelocityCommands.register(proxy.getPluginManager().ensurePluginContainer(this), proxy, runtime);
+		VelocityCommands.register(proxy.getPluginManager().ensurePluginContainer(this), proxy, runtime, COMMAND_NAME);
 		runtime.enable();
 	}
 

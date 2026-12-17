@@ -14,7 +14,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 /**
  * Tells admins about the one fault that matters most right now. The console hears about a fault when it appears, then
  * at most once every five minutes while it stays unchanged, and hears that delivery recovered. Admins see the current
- * fault when they join. Past faults never repeat here; {@code /prism status} shows them.
+ * fault when they join. Past faults never repeat here; the status command shows them.
  */
 public final class AdminNotifier {
 
@@ -23,6 +23,7 @@ public final class AdminNotifier {
 
 	private final PluginLog log;
 	private final Clock clock;
+	private final String commandName;
 	private PluginFault warnedFault;
 	private Instant warnedAt;
 
@@ -31,10 +32,12 @@ public final class AdminNotifier {
 	 *
 	 * @param log the server console
 	 * @param clock the time source for the repeat interval
+	 * @param commandName the admin command's root word without the slash, named in the reload hint
 	 */
-	public AdminNotifier(PluginLog log, Clock clock) {
+	public AdminNotifier(PluginLog log, Clock clock, String commandName) {
 		this.log = log;
 		this.clock = clock;
+		this.commandName = commandName;
 	}
 
 	/**
@@ -84,7 +87,7 @@ public final class AdminNotifier {
 		return current == null ? Optional.empty() : Optional.of(notice(current));
 	}
 
-	private static Component notice(PluginFault fault) {
+	private Component notice(PluginFault fault) {
 		return Component.text("Prism: " + actionMessage(fault));
 	}
 
@@ -95,8 +98,8 @@ public final class AdminNotifier {
 	 * @param fault the fault to explain
 	 * @return one sentence for the admin, without secrets
 	 */
-	static String actionMessage(PluginFault fault) {
-		String reload = "then run /prism reload.";
+	String actionMessage(PluginFault fault) {
+		String reload = "then run /" + commandName + " reload.";
 		return switch (fault.kind()) {
 			case MISSING_SETTING, INVALID_SETTING, INVALID_SERVER_ID ->
 				"Fix " + fault.setting() + " in config.yml, " + reload;
