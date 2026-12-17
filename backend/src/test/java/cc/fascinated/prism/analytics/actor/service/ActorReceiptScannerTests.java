@@ -37,7 +37,7 @@ class ActorReceiptScannerTests extends SessionStoreTestBase {
 		List.of(new Stream("backend", false, List.of("backend"), "player.join", "player.heartbeat", "player.quit", null,
 			60, null)), null, List.of(), List.of());
 	private static final ActorBuildProperties PROPERTIES = new ActorBuildProperties(Duration.ofSeconds(30),
-		Duration.ofSeconds(5), Duration.ofSeconds(10), 2, Duration.ofMinutes(5));
+		Duration.ofSeconds(5), Duration.ofSeconds(10), 2, Duration.ofMinutes(5), Duration.ofHours(1));
 
 	private final UUID projectId = UUID.randomUUID();
 	private final UUID otherProjectId = UUID.randomUUID();
@@ -93,6 +93,64 @@ class ActorReceiptScannerTests extends SessionStoreTestBase {
 		List<String> dirty = scanner.scan(projectId, KIND, RULES, 0L, firstRun);
 
 		assertThat(dirty).containsExactly("recent");
+	}
+
+	@Test
+	void rotatingPassReachesOlderReceiptsOneSlotPerPublication() {
+		insertEvent(projectId, "player.join", "older", BASE + 900 * SECOND, BASE + 900 * SECOND);
+
+		assertThat(scan(projectId, 0L, PREVIOUS_HORIZON, HORIZON)).containsExactly("older");
+		assertThat(scan(projectId, 1L, PREVIOUS_HORIZON, HORIZON)).isEmpty();
+	}
+
+	@Test
+	void eventsTimestampedBeforeASevenDayOutageAreStillReplayed() {
+		long outageEventAt = PREVIOUS_HORIZON - 8 * 86_400 * SECOND;
+		insertEvent(projectId, "player.join", "returned", outageEventAt, HORIZON - 5 * SECOND);
+
+		assertThat(scan(projectId, 1L, PREVIOUS_HORIZON, HORIZON)).containsExactly("returned");
+	}
+
+	@Test
+	void actorsSharingATimestampAcrossPageEdgesAreReturnedOnce() {
+		for (String actorId : List.of("a1", "a2", "a3", "a4", "a5")) {
+			insertEvent(projectId, "player.join", actorId, BASE + 1_005 * SECOND, BASE + 1_005 * SECOND);
+		}
+
+		assertThat(scan(projectId, 1L, PREVIOUS_HORIZON, HORIZON)).containsExactly("a1", "a2", "a3", "a4", "a5");
+	}
+
+	@Test
+	void openSessionsAreReadAtThePublishedRevision() {
+		SessionFixtures.insertStoredSessions(client, List.of(openSession(projectId, "open")));
+
+		assertThat(scan(projectId, 2L, PREVIOUS_HORIZON, HORIZON)).isEmpty();
+		assertThat(scan(projectId, 3L, PREVIOUS_HORIZON, HORIZON)).containsExactly("open");
+	}
+
+	@Test
+	void movingHistoryFloorDropsEventsThatAgedOut() {
+		long publishAt = BASE + 2 * 86_400 * SECOND;
+		long horizon = publishAt - 35 * SECOND;
+		insertEvent(projectId, "player.join", "aged", BASE + 1_000 * SECOND, BASE + 1_000 * SECOND);
+		insertEvent(projectId, "player.join", "fresh", BASE + 86_500 * SECOND, BASE + 86_500 * SECOND);
+
+		ScanWindow oneDay = new ScanWindow(Instant.ofEpochMilli(publishAt), Instant.ofEpochMilli(horizon), null, 1);
+		assertThat(scanner.scan(projectId, KIND, RULES, 0L, oneDay)).containsExactly("fresh");
+		ScanWindow tenDays = new ScanWindow(Instant.ofEpochMilli(publishAt), Instant.ofEpochMilli(horizon), null, 10);
+		assertThat(scanner.scan(projectId, KIND, RULES, 0L, tenDays)).containsExactly("aged", "fresh");
+	}
+
+	@Test
+	void oversizedHorizonIsSplitIntoSpansFromThePreviousWatermark() {
+		Instant previous = Instant.ofEpochMilli(PREVIOUS_HORIZON);
+
+		assertThat(scanner.cappedHorizon(Instant.ofEpochMilli(BASE + 10_000 * SECOND), previous))
+			.isEqualTo(previous.plus(Duration.ofHours(1)));
+		assertThat(scanner.cappedHorizon(Instant.ofEpochMilli(HORIZON), previous))
+			.isEqualTo(Instant.ofEpochMilli(HORIZON));
+		assertThat(scanner.cappedHorizon(Instant.ofEpochMilli(HORIZON), null))
+			.isEqualTo(Instant.ofEpochMilli(HORIZON));
 	}
 
 	private List<String> scan(UUID scannedProject, long publishedRevision, long previousHorizon, long horizon) {

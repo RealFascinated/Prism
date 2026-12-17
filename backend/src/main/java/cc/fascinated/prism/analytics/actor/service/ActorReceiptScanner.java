@@ -20,12 +20,18 @@ import org.springframework.stereotype.Component;
  * event that became due since the last watermark, or a session still open or pending at the published revision. A
  * heartbeat alone marks an actor dirty only through an open session, so an idle heartbeat costs no replay. Receipts are
  * read from the previous watermark less two flush windows, so a late asynchronous insert is picked up on the next pass.
+ * A late insert older than that overlap is reached by a rotating pass over one span of older receipts per publication.
  */
 @Component
 public class ActorReceiptScanner {
 
+	/**
+	 * Slots the older-receipt pass rotates through. Each publication re-reads one slot of older receipts, so a late insert
+	 * that missed the overlap is reached within this many publications.
+	 */
+	private static final int ROTATION_SLOTS = 24;
 	private static final String RECEIPT_PREDICATE = "received_at >= fromUnixTimestamp64Milli({receivedFrom:Int64}) "
-		+ "AND received_at < fromUnixTimestamp64Milli({horizon:Int64}) "
+		+ "AND received_at < fromUnixTimestamp64Milli({receivedUntil:Int64}) "
 		+ "AND timestamp >= fromUnixTimestamp64Milli({floor:Int64}) "
 		+ "AND timestamp <= fromUnixTimestamp64Milli({horizon:Int64})";
 	private static final String DUE_PREDICATE = "timestamp > fromUnixTimestamp64Milli({previousHorizon:Int64}) "
@@ -77,12 +83,29 @@ public class ActorReceiptScanner {
 	}
 
 	/**
-	 * Lists the actors a publication must replay, in actor order.
+	 * Caps the watermark one publication advances to, so a backlog is published over several passes. The cap is measured
+	 * from the previous watermark, which every pass moves forward only over receipts it has scanned.
+	 *
+	 * @param target the watermark the flush allowance and safety margin allow
+	 * @param previousHorizon the watermark the kind is at, or {@code null} before the first build (no cap applies)
+	 * @return the watermark to publish to, at most one span past the previous one
+	 */
+	public Instant cappedHorizon(Instant target, Instant previousHorizon) {
+		if (previousHorizon == null) {
+			return target;
+		}
+		Instant limit = previousHorizon.plus(properties.maxHorizonSpan());
+		return target.isAfter(limit) ? limit : target;
+	}
+
+	/**
+	 * Lists the actors a publication must replay, in actor order. A first run, or a run that replays under staged rules,
+	 * carries no previous watermark and therefore reads every retained receipt up to the horizon.
 	 *
 	 * @param projectId the project, from the build job
 	 * @param actorKind the actor kind
 	 * @param rules the kind's rules, which name the heartbeat events
-	 * @param publishedRevision the revision readers pin, which decides the open sessions
+	 * @param publishedRevision the revision readers pin, which decides the open sessions and the rotating slot
 	 * @param window the frozen time frame of the scan
 	 * @return the dirty actor IDs, sorted and without duplicates
 	 */
@@ -91,25 +114,51 @@ public class ActorReceiptScanner {
 		List<String> heartbeats = heartbeatNames(rules);
 		long floor = window.publishAt().minus(Duration.ofDays(window.retentionDays())).toEpochMilli();
 		long horizon = window.horizon().toEpochMilli();
-		long receivedFrom = window.previousHorizon() == null ? 0L
-			: window.previousHorizon().minus(properties.flushWindow().multipliedBy(2)).toEpochMilli();
-
 		TreeSet<String> dirty = new TreeSet<>();
-		Map<String, Object> receiptParameters = scanParameters(projectId, actorKind, heartbeats);
-		receiptParameters.put("receivedFrom", receivedFrom);
-		receiptParameters.put("horizon", horizon);
-		receiptParameters.put("floor", floor);
-		dirty.addAll(collectActors(RECEIPT_PREDICATE, receiptParameters));
 
-		if (window.previousHorizon() != null) {
+		if (window.previousHorizon() == null) {
+			dirty.addAll(collectReceipts(projectId, actorKind, heartbeats, 0L, horizon, floor, horizon));
+		} else {
+			long previous = window.previousHorizon().toEpochMilli();
+			long overlapStart = window.previousHorizon().minus(properties.flushWindow().multipliedBy(2)).toEpochMilli();
+			dirty.addAll(collectReceipts(projectId, actorKind, heartbeats, overlapStart, horizon, floor, horizon));
+
 			Map<String, Object> dueParameters = scanParameters(projectId, actorKind, heartbeats);
-			dueParameters.put("previousHorizon", window.previousHorizon().toEpochMilli());
+			dueParameters.put("previousHorizon", previous);
 			dueParameters.put("horizon", horizon);
 			dueParameters.put("floor", floor);
 			dirty.addAll(collectActors(DUE_PREDICATE, dueParameters));
+
+			long span = properties.maxHorizonSpan().toMillis();
+			long slot = Math.floorMod(publishedRevision, ROTATION_SLOTS);
+			long olderUntil = overlapStart - slot * span;
+			dirty.addAll(collectReceipts(projectId, actorKind, heartbeats, olderUntil - span, olderUntil, floor,
+				horizon));
 		}
 		dirty.addAll(sessionReader.openActorIds(projectId, actorKind, publishedRevision));
 		return List.copyOf(dirty);
+	}
+
+	/**
+	 * Lists the actors with a non-heartbeat receipt in one range of receipt times.
+	 *
+	 * @param projectId the project
+	 * @param actorKind the actor kind
+	 * @param heartbeats the heartbeat names, which do not count as activity
+	 * @param receivedFrom the first receipt time, in epoch milliseconds (inclusive)
+	 * @param receivedUntil the last receipt time, in epoch milliseconds (exclusive)
+	 * @param floor the oldest event time still retained, in epoch milliseconds
+	 * @param horizon the event-time horizon, in epoch milliseconds
+	 * @return the matching actor IDs
+	 */
+	private List<String> collectReceipts(UUID projectId, String actorKind, List<String> heartbeats, long receivedFrom,
+		long receivedUntil, long floor, long horizon) {
+		Map<String, Object> parameters = scanParameters(projectId, actorKind, heartbeats);
+		parameters.put("receivedFrom", receivedFrom);
+		parameters.put("receivedUntil", receivedUntil);
+		parameters.put("floor", floor);
+		parameters.put("horizon", horizon);
+		return collectActors(RECEIPT_PREDICATE, parameters);
 	}
 
 	private Map<String, Object> scanParameters(UUID projectId, String actorKind, List<String> heartbeats) {

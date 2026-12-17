@@ -45,8 +45,8 @@ public class SessionPublisher {
 	/** Rows per ClickHouse insert, which bounds one batch while a publication writes many actors. */
 	private static final int ROWS_PER_INSERT = 5_000;
 	private static final String TABLE = "actor_sessions";
-	private static final String REVISION_TOTALS = "SELECT count() AS row_count, "
-		+ "max(toUnixTimestamp64Milli(ended_at)) AS max_end_ms FROM actor_sessions "
+	private static final String REVISION_TOTALS = "SELECT count() AS row_count, countIf(superseded = 1) AS tombstone_count, "
+		+ "uniqExact(actor_id) AS actor_count, max(toUnixTimestamp64Milli(ended_at)) AS max_end_ms FROM actor_sessions "
 		+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} AND publish_revision = {revision:UInt64}";
 
 	private final ActorKindRepository actorKindRepository;
@@ -117,8 +117,8 @@ public class SessionPublisher {
 		if (row.isFenced()) {
 			return PublicationResult.stopped(PublicationResult.Outcome.FENCED, row.getPublishedRevision());
 		}
-		Instant horizon = publishAt.minus(properties.asyncFlushAllowance()).minus(properties.safetyMargin())
-			.truncatedTo(ChronoUnit.MILLIS);
+		Instant horizon = receiptScanner.cappedHorizon(publishAt.minus(properties.asyncFlushAllowance())
+			.minus(properties.safetyMargin()).truncatedTo(ChronoUnit.MILLIS), row.getReceiptUntil());
 		if (row.getReceiptUntil() != null && !horizon.isAfter(row.getReceiptUntil())) {
 			return PublicationResult.stopped(PublicationResult.Outcome.NOTHING_TO_PUBLISH,
 				row.getPublishedRevision());
@@ -130,13 +130,16 @@ public class SessionPublisher {
 		}
 		ProjectPack pack = packRegistry.require(project.getType());
 		SessionTopology topology = sessionTopologies.require(pack.sessionTopology());
-		ActorRules rules = effectiveRules(row);
+		ActorRules stagedRules = actorKindService.stagedRules(row);
+		ActorRules rules = stagedRules != null ? stagedRules : actorKindService.publishedRules(row);
 		int retentionDays = project.getRetentionDays();
 		Instant floor = publishAt.minus(Duration.ofDays(retentionDays));
 		long newRevision = row.getPublishedRevision() + 1;
 
+		// Staged rules change what every session means, so they replay all retained input rather than only the delta.
+		Instant previousHorizon = stagedRules != null ? null : row.getReceiptUntil();
 		List<String> dirtyActors = receiptScanner.scan(projectId, actorKind, rules, row.getPublishedRevision(),
-			new ActorReceiptScanner.ScanWindow(publishAt, horizon, row.getReceiptUntil(), retentionDays));
+			new ActorReceiptScanner.ScanWindow(publishAt, horizon, previousHorizon, retentionDays));
 
 		StagedWrites staged = new StagedWrites(projectId, actorKind, row.getEpoch());
 		try {
@@ -166,18 +169,6 @@ public class SessionPublisher {
 	}
 
 	/**
-	 * Reads the rules a publication replays under: the staged rules when an edit waits, which the publication activates,
-	 * and the published rules otherwise.
-	 *
-	 * @param row the kind row
-	 * @return the rules to replay
-	 */
-	private ActorRules effectiveRules(ActorKindRow row) {
-		ActorRules staged = actorKindService.stagedRules(row);
-		return staged != null ? staged : actorKindService.publishedRules(row);
-	}
-
-	/**
 	 * Re-reads the guards before a write, so a project deleted, fenced or moved to another epoch during the replay stops
 	 * the publication before it writes more rows.
 	 *
@@ -202,8 +193,9 @@ public class SessionPublisher {
 	}
 
 	/**
-	 * Checks that the staged rows at the new revision are exactly what was written: the same row count and the same
-	 * latest end. A mismatch fails the publication, which leaves the rows invisible for cleanup.
+	 * Checks that the staged rows at the new revision are exactly what was written: the same row count, the same number of
+	 * tombstones, the same actors and the same latest end. A mismatch fails the publication, which leaves the rows
+	 * invisible for cleanup.
 	 *
 	 * @param projectId the project
 	 * @param actorKind the actor kind
@@ -215,8 +207,11 @@ public class SessionPublisher {
 		List<GenericRecord> totals = client.queryAll(REVISION_TOTALS, Map.of("projectId", projectId.toString(),
 			"actorKind", actorKind, "revision", revision));
 		GenericRecord total = totals.getFirst();
-		if (total.getLong("row_count") != staged.rowsWritten
-			|| (staged.rowsWritten > 0 && total.getLong("max_end_ms") != staged.maxEndMillis)) {
+		boolean matches = total.getLong("row_count") == staged.rowsWritten
+			&& total.getLong("tombstone_count") == staged.tombstonesWritten
+			&& total.getLong("actor_count") == staged.actorIds.size()
+			&& (staged.rowsWritten == 0 || total.getLong("max_end_ms") == staged.maxEndMillis);
+		if (!matches) {
 			throw new IllegalStateException("staged session rows at revision " + revision + " do not match what was written");
 		}
 	}
@@ -232,7 +227,9 @@ public class SessionPublisher {
 		private final long epoch;
 		private final List<SessionRow> pending = new ArrayList<>();
 		private final Set<LocalDate> touchedDays = new TreeSet<>();
+		private final Set<String> actorIds = new TreeSet<>();
 		private long rowsWritten;
+		private long tombstonesWritten;
 		private long maxEndMillis = Long.MIN_VALUE;
 		private int batchIndex;
 
@@ -258,6 +255,12 @@ public class SessionPublisher {
 				return;
 			}
 			verifyWritable(projectId, actorKind, epoch);
+			for (SessionRow row : pending) {
+				actorIds.add(row.actorId());
+				if (row.superseded()) {
+					tombstonesWritten++;
+				}
+			}
 			inserter.insertDurably(TABLE, encode(pending), "actor-sessions:" + projectId + ":" + actorKind + ":"
 				+ batchIndex++);
 			rowsWritten += pending.size();

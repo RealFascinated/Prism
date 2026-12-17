@@ -15,6 +15,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param receiptPageSize rows per keyset page while scanning receipts
  * @param readerLifetime the longest a reader may keep one published revision pinned; a superseded version is kept at
  *                       least this long after it was written
+ * @param maxHorizonSpan the most receipt watermark one publication advances over; a longer backlog is published over
+ *                       several passes, and the rotating pass re-reads this span of older receipts per slot
  */
 @ConfigurationProperties("prism.actor-build")
 public record ActorBuildProperties(
@@ -22,5 +24,6 @@ public record ActorBuildProperties(
 	@DefaultValue("5s") Duration safetyMargin,
 	@DefaultValue("10s") Duration flushWindow,
 	@DefaultValue("1000") int receiptPageSize,
-	@DefaultValue("5m") Duration readerLifetime) {
+	@DefaultValue("5m") Duration readerLifetime,
+	@DefaultValue("1h") Duration maxHorizonSpan) {
 }

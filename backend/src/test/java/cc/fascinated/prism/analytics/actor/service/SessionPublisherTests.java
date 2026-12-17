@@ -4,6 +4,7 @@ import static cc.fascinated.prism.support.SessionFixtures.BASE;
 import static cc.fascinated.prism.support.SessionFixtures.KIND;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import cc.fascinated.prism.analytics.actor.config.ActorBuildProperties;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Identity;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
@@ -11,14 +12,19 @@ import cc.fascinated.prism.analytics.actor.model.ActorRules.Stream;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
+import cc.fascinated.prism.analytics.actor.service.SessionInterval.CloseReason;
+import cc.fascinated.prism.analytics.actor.service.SessionInterval.Scope;
 import cc.fascinated.prism.analytics.actor.service.SessionPublisher.PublicationResult;
 import cc.fascinated.prism.analytics.actor.service.SessionPublisher.PublicationResult.Outcome;
+import cc.fascinated.prism.analytics.actor.service.TimeRanges.Range;
 import cc.fascinated.prism.analytics.clickhouse.ClickHouseTimestamps;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
+import cc.fascinated.prism.support.SessionFixtures;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,6 +39,8 @@ import tools.jackson.databind.ObjectMapper;
 class SessionPublisherTests extends IntegrationTestBase {
 
 	private static final long SECOND = 1000L;
+	private static final long HOUR = 3_600 * SECOND;
+	private static final long DAY = 24 * HOUR;
 	/** The build time of the first publication; its watermark is 35 seconds earlier. */
 	private static final long FIRST_PUBLISH_AT = BASE + 3_600 * SECOND;
 	private static final long SECOND_PUBLISH_AT = BASE + 7_200 * SECOND;
@@ -43,6 +51,15 @@ class SessionPublisherTests extends IntegrationTestBase {
 
 	@Autowired
 	private SessionPublisher publisher;
+
+	@Autowired
+	private VersionCleanup versionCleanup;
+
+	@Autowired
+	private SessionReader reader;
+
+	@Autowired
+	private ActorBuildProperties properties;
 
 	@Autowired
 	private PlatformTransactionManager transactionManager;
@@ -135,6 +152,100 @@ class SessionPublisherTests extends IntegrationTestBase {
 		assertThat(advanced).isFalse();
 		assertThat(actorKindRepository.findOfProject(projectId, KIND).orElseThrow().getPublishedRevision())
 			.isEqualTo(1L);
+	}
+
+	@Test
+	void oversizedHorizonIsSplitIntoSeveralPublications() {
+		UUID projectId = projectWithKind();
+		insertEvent(projectId, "player.join", "long", BASE + 100 * SECOND, BASE + 100 * SECOND);
+		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT)).outcome())
+			.isEqualTo(Outcome.PUBLISHED);
+		Instant firstHorizon = receiptUntil(projectId);
+
+		PublicationResult second = publisher.publish(projectId, KIND,
+			Instant.ofEpochMilli(FIRST_PUBLISH_AT + 10 * HOUR));
+
+		assertThat(second.outcome()).isEqualTo(Outcome.PUBLISHED);
+		assertThat(receiptUntil(projectId)).isEqualTo(firstHorizon.plus(properties.maxHorizonSpan()));
+	}
+
+	@Test
+	void aCrashAfterStagedWritesLeavesThemInvisibleUntilCleanupRemovesThem() {
+		UUID projectId = projectWithKind();
+		insertEvent(projectId, "player.join", "crashed", BASE + 100 * SECOND, BASE + 100 * SECOND);
+		insertEvent(projectId, "player.quit", "crashed", BASE + 200 * SECOND, BASE + 200 * SECOND);
+		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT)).outcome())
+			.isEqualTo(Outcome.PUBLISHED);
+		SessionFixtures.insertStoredSessions(client, List.of(new SessionRow(projectId, KIND, "crashed", Scope.ACTOR, "",
+			2L, false, BASE + 100 * SECOND, BASE + 150 * SECOND, BASE + 150 * SECOND,
+			List.of(new Range(BASE + 100 * SECOND, BASE + 150 * SECOND)), List.of(), 0L, CloseReason.QUIT, false, false,
+			false, Map.of(), 365)));
+
+		assertThat(rowCount(projectId, "crashed", 2L)).isEqualTo(1L);
+		assertThat(visible(projectId, 1L)).singleElement()
+			.satisfies((row) -> assertThat(row.endAt()).isEqualTo(BASE + 200 * SECOND));
+
+		versionCleanup.cleanup(projectId, KIND, () -> 1L, Instant.ofEpochMilli(FIRST_PUBLISH_AT));
+		assertThat(rowCount(projectId, "crashed", 2L)).isZero();
+		assertThat(rowCount(projectId, "crashed", 1L)).isEqualTo(1L);
+	}
+
+	@Test
+	void aReaderPinnedToAnOlderRevisionNeverSeesARowOfANewerOne() {
+		UUID projectId = projectWithKind();
+		insertEvent(projectId, "player.join", "pinned", BASE + 100 * SECOND, BASE + 100 * SECOND);
+		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT)).outcome())
+			.isEqualTo(Outcome.PUBLISHED);
+		insertEvent(projectId, "player.quit", "pinned", BASE + 1_100 * SECOND, FIRST_PUBLISH_AT);
+		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(SECOND_PUBLISH_AT)).outcome())
+			.isEqualTo(Outcome.PUBLISHED);
+
+		List<SessionRow> atOne = visible(projectId, 1L);
+		assertThat(atOne).hasSize(1);
+		assertThat(atOne.getFirst().publishRevision()).isEqualTo(1L);
+		assertThat(atOne.getFirst().endAt()).isNotEqualTo(BASE + 1_100 * SECOND);
+
+		List<SessionRow> atTwo = visible(projectId, 2L);
+		assertThat(atTwo).hasSize(1);
+		assertThat(atTwo.getFirst().publishRevision()).isEqualTo(2L);
+		assertThat(atTwo.getFirst().endAt()).isEqualTo(BASE + 1_100 * SECOND);
+	}
+
+	@Test
+	void aLateQuitAcrossMidnightRewritesTheOpenSessionAndItsStartDay() {
+		UUID projectId = projectWithKind();
+		long midnight = Math.ceilDiv(BASE, DAY) * DAY;
+		long joinAt = midnight - 30 * SECOND;
+		long quitAt = midnight + 5 * SECOND;
+		long firstHorizon = midnight + 10 * SECOND;
+		insertEvent(projectId, "player.join", "night", joinAt, joinAt);
+		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(firstHorizon + 35 * SECOND)).outcome())
+			.isEqualTo(Outcome.PUBLISHED);
+		insertEvent(projectId, "player.quit", "night", quitAt, midnight + 60 * SECOND);
+
+		PublicationResult correction = publisher.publish(projectId, KIND, Instant.ofEpochMilli(midnight + 12 * HOUR));
+
+		assertThat(correction.outcome()).isEqualTo(Outcome.PUBLISHED);
+		assertThat(correction.rowsWritten()).isEqualTo(1L);
+		assertThat(correction.touchedDays())
+			.containsExactly(Instant.ofEpochMilli(joinAt).atZone(ZoneOffset.UTC).toLocalDate());
+		assertThat(visible(projectId, 2L)).singleElement()
+			.satisfies((row) -> assertThat(row.endAt()).isEqualTo(quitAt));
+	}
+
+	/**
+	 * Lists the sessions a reader pinned to one revision sees, across a window wide enough for the multi-day tests.
+	 *
+	 * @param projectId the project
+	 * @param revision the pinned revision
+	 * @return the visible versions
+	 */
+	private List<SessionRow> visible(UUID projectId, long revision) {
+		return reader.visibleSessions(projectId, KIND, revision, 0L, BASE + 200_000 * SECOND);
+	}
+
+	private Instant receiptUntil(UUID projectId) {
+		return actorKindRepository.findOfProject(projectId, KIND).orElseThrow().getReceiptUntil();
 	}
 
 	/**
