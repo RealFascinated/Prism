@@ -305,6 +305,51 @@ function PackPagesGroup({
 	)
 }
 
+type OverviewItemProps = {
+	orgSlug: string
+	projectSlug: string
+	projectId: string
+	/** The project root route is the current page. */
+	rootActive: boolean
+	/** The overview route is the current page. */
+	overviewActive: boolean
+}
+
+/**
+ * The Overview entry of the Project group. A project whose pack opens on the Network page keeps its
+ * generic overview on its own route, so Overview links there; every other project keeps the root.
+ */
+function OverviewItem({
+	orgSlug,
+	projectSlug,
+	projectId,
+	rootActive,
+	overviewActive,
+}: OverviewItemProps) {
+	const { data: pack } = useSuspenseQuery(projectPackQuery(projectId))
+	const networkRoot = pack.pages.includes("network")
+	const overviewLink = networkRoot ? (
+		<Link
+			to="/$orgSlug/$projectSlug/overview"
+			params={{ orgSlug, projectSlug }}
+		/>
+	) : (
+		<Link to="/$orgSlug/$projectSlug" params={{ orgSlug, projectSlug }} />
+	)
+	return (
+		<SidebarMenuItem>
+			<SidebarMenuButton
+				isActive={networkRoot ? overviewActive : rootActive}
+				tooltip="Overview"
+				render={overviewLink}
+			>
+				<ActivityIcon />
+				<span>Overview</span>
+			</SidebarMenuButton>
+		</SidebarMenuItem>
+	)
+}
+
 type AppSidebarProps = {
 	displayName: string
 	email: string
@@ -324,6 +369,10 @@ export function AppSidebar({
 	})
 	const onProjectOverview = useMatch({
 		from: "/_app/$orgSlug/$projectSlug/",
+		shouldThrow: false,
+	})
+	const onOverviewRoute = useMatch({
+		from: "/_app/$orgSlug/$projectSlug/overview",
 		shouldThrow: false,
 	})
 	const onMetricList = useMatch({
@@ -368,21 +417,13 @@ export function AppSidebar({
 						<SidebarGroupLabel>Project</SidebarGroupLabel>
 						<SidebarGroupContent>
 							<SidebarMenu>
-								<SidebarMenuItem>
-									<SidebarMenuButton
-										isActive={!!routeProjectSlug && !!onProjectOverview}
-										tooltip="Overview"
-										render={
-											<Link
-												to="/$orgSlug/$projectSlug"
-												params={{ orgSlug, projectSlug }}
-											/>
-										}
-									>
-										<ActivityIcon />
-										<span>Overview</span>
-									</SidebarMenuButton>
-								</SidebarMenuItem>
+								<OverviewItem
+									orgSlug={orgSlug}
+									projectSlug={projectSlug}
+									projectId={project?.id ?? ""}
+									rootActive={!!routeProjectSlug && !!onProjectOverview}
+									overviewActive={!!routeProjectSlug && !!onOverviewRoute}
+								/>
 								<SidebarMenuItem>
 									<SidebarMenuButton
 										isActive={

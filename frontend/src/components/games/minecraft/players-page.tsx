@@ -12,7 +12,10 @@ import {
 	resolveGameRange,
 } from "@/lib/queries/game-page"
 import { isPlayerKindEnabled } from "@/lib/queries/players"
-import { minecraftServersQuery, type MinecraftServer } from "@/lib/queries/servers"
+import {
+	minecraftServersQuery,
+	type MinecraftServer,
+} from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
 import {
 	NewAndReturningCard,
@@ -29,7 +32,7 @@ import { PlayerGeography } from "./player-geography"
 const playersDisabledMessage = "Player tracking is turned off for this project."
 
 /** The server choice that clears the server filter. */
-const allServers = "all"
+export const allServers = "all"
 
 /**
  * The server filter options: every active and archived server, by name. Two servers that share a
@@ -37,7 +40,9 @@ const allServers = "all"
  *
  * @param servers the project's active and archived servers
  */
-function serverOptionsOf(servers: readonly MinecraftServer[]): Record<string, string> {
+export function serverOptionsOf(
+	servers: readonly MinecraftServer[]
+): Record<string, string> {
 	const nameCounts = new Map<string, number>()
 	for (const server of servers) {
 		const name = server.name ?? server.id ?? ""

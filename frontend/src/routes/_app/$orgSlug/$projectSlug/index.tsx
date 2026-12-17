@@ -1,32 +1,52 @@
-import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { StaticDashboardViewer } from "@/components/static-dashboard-viewer"
+import { NetworkPage } from "@/components/games/minecraft/network-page"
 import { ProjectNotFound } from "@/components/project-not-found"
-import { Skeleton } from "@/components/ui/skeleton"
-import { errorMessage } from "@/lib/api-error"
+import { ProjectOverview } from "@/components/project-overview"
+import { projectIsAdmin } from "@/lib/entities"
 import type { DashboardViewSearch } from "@/lib/dashboards"
+import { guardPackPage } from "@/lib/pack-pages"
 import { dashboardSearchSchema } from "@/lib/queries/dashboard-page"
+import {
+	type GamePageSearch,
+	gamePageSearchSchema,
+} from "@/lib/queries/game-page"
 import { overviewDashboardQuery } from "@/lib/queries/dashboards"
+import { projectPackQuery } from "@/lib/queries/packs"
 import { prefetchPageData } from "@/lib/queries/prefetch"
 import { useProject } from "@/lib/use-project"
 
+/**
+ * The project root takes the dashboard view state and the Network page's server filter and
+ * comparison, since the same URL serves either page depending on the project's pack.
+ */
+const projectRootSearchSchema = dashboardSearchSchema.extend(
+	gamePageSearchSchema.pick({ server: true, compare: true }).shape
+)
+
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/")({
-	validateSearch: dashboardSearchSchema,
+	validateSearch: projectRootSearchSchema,
 	staticData: { fullWidth: true },
 	loader: async ({ context }) => {
+		const pack = await context.queryClient.ensureQueryData(
+			projectPackQuery(context.project.id)
+		)
+		if (pack.pages.includes("network")) {
+			await guardPackPage(context.queryClient, context.project.id, "network")
+			return { now: Date.now(), network: true }
+		}
 		await prefetchPageData([
 			context.queryClient.prefetchQuery(
 				overviewDashboardQuery(context.project.id)
 			),
 		])
-		return { now: Date.now() }
+		return { now: Date.now(), network: false }
 	},
 	component: ProjectPage,
 })
 
 function ProjectPage() {
 	const { orgSlug, projectSlug } = Route.useParams()
-	const { now } = Route.useLoaderData()
+	const { now, network } = Route.useLoaderData()
 	const search = Route.useSearch()
 	const navigate = useNavigate({ from: Route.fullPath })
 	const { project } = useProject(orgSlug, projectSlug)
@@ -34,58 +54,33 @@ function ProjectPage() {
 	if (!project) {
 		return <ProjectNotFound />
 	}
+	if (network) {
+		return (
+			<NetworkPage
+				projectId={project.id}
+				now={now}
+				search={search}
+				canEditSettings={projectIsAdmin(project)}
+				onSearchChange={(patch: Partial<GamePageSearch>) =>
+					void navigate({
+						search: (previous) => ({ ...previous, ...patch }),
+						replace: true,
+					})
+				}
+			/>
+		)
+	}
 	return (
-		<OverviewDashboard
+		<ProjectOverview
 			projectId={project.id}
 			now={now}
 			search={search}
-			onSearchChange={(patch) =>
+			onSearchChange={(patch: Partial<DashboardViewSearch>) =>
 				void navigate({
 					search: (previous) => ({ ...previous, ...patch }),
 					replace: true,
 				})
 			}
-		/>
-	)
-}
-
-type OverviewDashboardProps = {
-	projectId: string
-	now: number
-	search: DashboardViewSearch
-	onSearchChange: (patch: Partial<DashboardViewSearch>) => void
-}
-
-function OverviewDashboard({
-	projectId,
-	now,
-	search,
-	onSearchChange,
-}: OverviewDashboardProps) {
-	const overview = useQuery(overviewDashboardQuery(projectId))
-
-	if (overview.isPending) {
-		return <Skeleton className="h-64 w-full" />
-	}
-	if (overview.isError) {
-		return (
-			<button
-				type="button"
-				className="w-fit text-left text-sm text-muted-foreground underline-offset-2 hover:underline"
-				onClick={() => overview.refetch()}
-			>
-				{errorMessage(overview.error)} Retry
-			</button>
-		)
-	}
-	return (
-		<StaticDashboardViewer
-			projectId={projectId}
-			definition={overview.data}
-			scopeKey="overview"
-			now={now}
-			search={search}
-			onSearchChange={onSearchChange}
 		/>
 	)
 }

@@ -1,9 +1,15 @@
-import { Globe, Server, Users } from "lucide-react"
+import { Globe, Network, Server, Users } from "lucide-react"
 import { registerPackPages } from "@/lib/pack-pages"
 
 export { setServerLabels } from "./server-labels"
 
 registerPackPages("minecraft", [
+	{
+		id: "network",
+		label: "Network",
+		icon: Network,
+		to: "/$orgSlug/$projectSlug",
+	},
 	{
 		id: "servers",
 		label: "Servers",

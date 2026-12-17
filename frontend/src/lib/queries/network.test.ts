@@ -1,0 +1,104 @@
+import { describe, expect, test } from "bun:test"
+import { ApiError } from "../api-error"
+import type { GameAnalyticsResponse } from "./game-analytics"
+import {
+	type PresenceRequestOptions,
+	pinOf,
+	presenceRequest,
+	presenceRetry,
+} from "./network"
+
+const now = Date.UTC(2026, 11, 17, 12)
+const serverId = "019b1d12-7947-7aff-8112-3ae88fabc922"
+const pin = {
+	asOf: "2026-12-17T11:00:00.000Z",
+	historyFrom: "2026-10-01T00:00:00.000Z",
+	snapshotRevision: 42,
+}
+
+function options(
+	overrides: Partial<PresenceRequestOptions>
+): PresenceRequestOptions {
+	return {
+		template: {
+			source: "actors",
+			actor_kind: "player",
+			filters: [{ property: "server", op: "eq", value: serverId }],
+		},
+		range: { from: "now-7d", to: "now" },
+		presence: { measure: "retained_reach" },
+		...overrides,
+	}
+}
+
+describe("presenceRequest", () => {
+	test("resolves the range at the query time and carries the server filter", () => {
+		const request = presenceRequest(options({}), new Date(now))
+
+		expect(request.from).toBe("2026-12-10T12:00:00.000Z")
+		expect(request.to).toBe("2026-12-17T12:00:00.000Z")
+		expect(request.filters).toEqual([
+			{ property: "server", op: "eq", value: serverId },
+		])
+	})
+
+	test("pins the instant and the snapshot revision when a pin is given", () => {
+		const request = presenceRequest(options({ pin }), new Date(now))
+
+		expect(request.presence).toEqual({
+			measure: "retained_reach",
+			as_of: pin.asOf,
+			snapshot_revision: pin.snapshotRevision,
+		})
+	})
+
+	test("sends no pin on the answer that establishes it", () => {
+		const request = presenceRequest(
+			options({ presence: { measure: "presence_series" }, interval: "auto" }),
+			new Date(now)
+		)
+
+		expect(request.presence).toEqual({ measure: "presence_series" })
+		expect(request.interval).toBe("auto")
+	})
+})
+
+describe("presenceRetry", () => {
+	test("never retries a moved snapshot, since the same request fails again", () => {
+		const moved = new ApiError(409, "presence_snapshot_moved", "moved")
+
+		expect(presenceRetry(0, moved)).toBe(false)
+	})
+
+	test("retries a transient failure twice", () => {
+		const transient = new ApiError(503, "query_unavailable", "unavailable")
+
+		expect(presenceRetry(0, transient)).toBe(true)
+		expect(presenceRetry(1, transient)).toBe(true)
+		expect(presenceRetry(2, transient)).toBe(false)
+	})
+})
+
+describe("pinOf", () => {
+	test("is absent while the history is still building", () => {
+		const building = {
+			presence: { measure: "presence_series", status: "building" },
+		} as GameAnalyticsResponse
+
+		expect(pinOf(building)).toBeUndefined()
+	})
+
+	test("reads the instant, history start and revision of an answer", () => {
+		const answered = {
+			presence: {
+				measure: "presence_series",
+				status: "ok",
+				as_of: pin.asOf,
+				history_from: pin.historyFrom,
+				snapshot_revision: pin.snapshotRevision,
+			},
+		} as GameAnalyticsResponse
+
+		expect(pinOf(answered)).toEqual(pin)
+	})
+})

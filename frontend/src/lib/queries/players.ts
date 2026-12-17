@@ -67,7 +67,7 @@ type QueryFilter = components["schemas"]["QueryFilter"]
  *
  * @param serverId the server the page is scoped to, or undefined for the network
  */
-function playerScope(serverId: string | undefined): PlayerQueryTemplate {
+export function playerScope(serverId: string | undefined): PlayerQueryTemplate {
 	const filters: QueryFilter[] | undefined =
 		serverId === undefined
 			? undefined
@@ -258,7 +258,8 @@ export function entrantGroups(
 	dimension: string
 ): EntrantGroup[] {
 	const columns = response.columns ?? []
-	const indexOf = (key: string) => columns.findIndex((column) => column.key === key)
+	const indexOf = (key: string) =>
+		columns.findIndex((column) => column.key === key)
 	const groupIndex = indexOf(dimension)
 	const cohortSizeIndex = indexOf(playerMetric.cohortSize)
 	const retentionIndex = indexOf(playerMetric.retention)
@@ -278,7 +279,9 @@ export function entrantGroups(
  * @param groups the groups of an acquisition table
  */
 export function isEntryUnobserved(groups: readonly EntrantGroup[]): boolean {
-	return groups.length > 0 && groups.every((group) => group.group === unknownGroup)
+	return (
+		groups.length > 0 && groups.every((group) => group.group === unknownGroup)
+	)
 }
 
 /**
@@ -303,7 +306,7 @@ export function groupLabelOf(group: string): string {
 export type RetentionFigure =
 	| { state: "value"; value: number }
 	| { state: "pending" }
-	| { state: "unknown" };
+	| { state: "unknown" }
 
 /**
  * The retention of one group. A cohort whose horizon has not passed is pending, and an empty or
@@ -316,7 +319,11 @@ export function retentionFigure(group: {
 	retention: number | null
 	immatureCohorts: number | null
 }): RetentionFigure {
-	if (group.retention !== null && group.cohortSize !== null && group.cohortSize > 0) {
+	if (
+		group.retention !== null &&
+		group.cohortSize !== null &&
+		group.cohortSize > 0
+	) {
 		return { state: "value", value: group.retention }
 	}
 	if (group.immatureCohorts !== null && group.immatureCohorts > 0) {

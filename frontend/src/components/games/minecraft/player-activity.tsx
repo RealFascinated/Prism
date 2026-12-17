@@ -69,7 +69,8 @@ function sectionStateOf(
 	hasData: boolean
 ) {
 	const building = response !== undefined && isBuilding(response)
-	const notice = response === undefined ? undefined : partialHistoryNotice(response)
+	const notice =
+		response === undefined ? undefined : partialHistoryNotice(response)
 	return {
 		pending: !props.ready || query.isPending,
 		error: query.error,
@@ -86,7 +87,11 @@ function sectionStateOf(
  *
  * @param props.items the labels and their formatted values
  */
-function Figures({ items }: { items: { label: string; value: string }[] }) {
+export function Figures({
+	items,
+}: {
+	items: { label: string; value: string }[]
+}) {
 	return (
 		<dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-3 text-sm">
 			{items.map((item) => (
@@ -107,7 +112,7 @@ function Figures({ items }: { items: { label: string; value: string }[] }) {
  * @param decimals the decimals to show
  * @param locale the page locale
  */
-function figure(
+export function figure(
 	value: number | null,
 	format: FormatId,
 	decimals: number,
@@ -122,7 +127,13 @@ function figure(
  * @param props.title the card title
  * @param props.children the card content
  */
-function PlayerCard({ title, children }: { title: string; children: ReactNode }) {
+export function PlayerCard({
+	title,
+	children,
+}: {
+	title: string
+	children: ReactNode
+}) {
 	return (
 		<Card>
 			<CardHeader>
@@ -168,15 +179,30 @@ export function PlayersCard(props: PlayerSectionProps) {
 					items={[
 						{
 							label: "Daily active",
-							value: figure(newest(playerMetric.dau), "number", 0, props.locale),
+							value: figure(
+								newest(playerMetric.dau),
+								"number",
+								0,
+								props.locale
+							),
 						},
 						{
 							label: "Weekly active",
-							value: figure(newest(playerMetric.wau), "number", 0, props.locale),
+							value: figure(
+								newest(playerMetric.wau),
+								"number",
+								0,
+								props.locale
+							),
 						},
 						{
 							label: "Monthly active",
-							value: figure(newest(playerMetric.mau), "number", 0, props.locale),
+							value: figure(
+								newest(playerMetric.mau),
+								"number",
+								0,
+								props.locale
+							),
 						},
 						{
 							label: "Stickiness",
@@ -222,7 +248,12 @@ export function NewAndReturningCard(props: PlayerSectionProps) {
 					items={[
 						{
 							label: "New",
-							value: figure(newest(playerMetric.newActors), "number", 0, props.locale),
+							value: figure(
+								newest(playerMetric.newActors),
+								"number",
+								0,
+								props.locale
+							),
 						},
 						{
 							label: "Returning",
@@ -275,7 +306,12 @@ export function SessionsCard(props: PlayerSectionProps) {
 					items={[
 						{
 							label: "Sessions",
-							value: figure(figures.get(playerMetric.sessions) ?? null, "number", 0, props.locale),
+							value: figure(
+								figures.get(playerMetric.sessions) ?? null,
+								"number",
+								0,
+								props.locale
+							),
 						},
 						{
 							label: "Sessions per player",
@@ -321,14 +357,19 @@ export function PlaytimeCard(props: PlayerSectionProps) {
 	const query = useQuery({
 		...playerQuery(
 			props.projectId,
-			dailyTemplate([playerMetric.connectedMs, playerMetric.activeMs], props.serverId),
+			dailyTemplate(
+				[playerMetric.connectedMs, playerMetric.activeMs],
+				props.serverId
+			),
 			props.range
 		),
 		enabled: props.ready && props.disabledMessage === undefined,
 		refetchInterval: props.refetchInterval,
 	})
 	const response = query.data
-	const connected = response ? seriesValues(response, playerMetric.connectedMs) : []
+	const connected = response
+		? seriesValues(response, playerMetric.connectedMs)
+		: []
 	const active = response ? seriesValues(response, playerMetric.activeMs) : []
 	const activeAvailable = active.some((value) => value !== null)
 	const rows: SummaryRow[] = [
@@ -368,7 +409,11 @@ export function PlaytimeCard(props: PlayerSectionProps) {
  */
 export function RetentionCard(props: PlayerSectionProps) {
 	const query = useQuery({
-		...playerQuery(props.projectId, cohortTemplate(props.serverId), props.range),
+		...playerQuery(
+			props.projectId,
+			cohortTemplate(props.serverId),
+			props.range
+		),
 		enabled: props.ready && props.disabledMessage === undefined,
 		refetchInterval: props.refetchInterval,
 	})
@@ -377,7 +422,9 @@ export function RetentionCard(props: PlayerSectionProps) {
 		? tableFigures(response)
 		: new Map<string, number | null>()
 	const cohortSize = numberOrNull(figures.get(playerMetric.cohortSize) ?? null)
-	const retained = numberOrNull(figures.get(playerMetric.retainedActors) ?? null)
+	const retained = numberOrNull(
+		figures.get(playerMetric.retainedActors) ?? null
+	)
 	const retention = retentionFigure({
 		cohortSize,
 		retention: numberOrNull(figures.get(playerMetric.retention) ?? null),
@@ -480,9 +527,7 @@ export function PlayerActivityChart({
 	return (
 		<div className="flex flex-col gap-3">
 			<CompareToggle compare={compare} onChange={onCompareChange} />
-			<GameQueryState
-				{...sectionStateOf(section, query, response, hasData)}
-			>
+			<GameQueryState {...sectionStateOf(section, query, response, hasData)}>
 				{response && (
 					<div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
 						<TimeSeriesChart
