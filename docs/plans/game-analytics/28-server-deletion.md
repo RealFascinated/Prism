@@ -12,7 +12,7 @@ Follow [00-rules.md](00-rules.md). Read AGENTS.md and `.claude/skills/run-gradle
 
 ## Out of scope
 
-Deleting or rebuilding sessions (`actor_sessions`, including partition rows with `context.server`), `actor_day`, `actor_first_touch`, `events_hourly`, traits or any other actor-level derived data. A project or ingest pause, builder fencing, downtime, restoring a deleted ID and per-actor erasure. Session close (150 s idle) and publication continue during the job.
+Deleting or rebuilding sessions (`actor_sessions`, including partition rows with `context.server`), `actor_day`, `actor_first_touch`, `events_hourly`, traits or any other actor-level derived data. A project or ingest pause, builder fencing, downtime, restoring a deleted ID and per-actor erasure. Session close (quit, next join, or idle after 150 s at a join or the watermark) and publication continue during the job.
 
 ## Context
 

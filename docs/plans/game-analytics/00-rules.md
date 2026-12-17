@@ -54,7 +54,7 @@ There is one session design and no time-gap merge across servers anywhere.
   - Network scope: a proxy session is authoritative. A backend visit becomes its own network session only when its connected range does not intersect a proxy session of the same actor.
   - Server scope: a backend visit is authoritative. A proxy-derived visit counts for a server only when it does not intersect a backend visit of the same actor on that server.
   - Intersection means a positive overlap of connected ranges; touching ends do not overlap. On equal timestamps the authoritative source wins. Network-scope rows of one actor never count the same millisecond twice: a later-starting overlapping row excludes time already covered (ties by start, then server ID).
-- **Orphans**: the builder closes an open session at the actor's next join on the same stream and closes it after the preset idle timeout (150 s, five missed heartbeats) without events. The end is always the last event seen, never "now".
+- **Orphans**: the builder closes an open session at the actor's next join on the same stream. A quit closes it as `quit` at its own time, however long the silence before it; a heartbeat after silence continues it. Only a join or the watermark arriving after the preset idle timeout (150 s, five missed heartbeats) without events closes it as `idle`. The end is always the last event seen, never "now".
 - **Active (non-AFK) time** comes only from backend activity reports. Network-scope active time clips backend activity into the proxy session; proxy-only installs show it as unavailable.
 - **Online now and peak** count distinct actors with an open network-scope session (network) or an open visit on that server (per-server), as of the stated timestamp.
 

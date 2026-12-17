@@ -16,7 +16,7 @@ Units and conventions:
 - `projects` maps names to fixed UUIDs. Every case names its project. An event may name another project to show that it is excluded.
 - `kind` is `web` or `player`. Actor IDs are opaque strings and may repeat across kinds.
 - `received` is the receipt clock in milliseconds. Ingest accepts an event when `received - maxTimestampAgeMs <= at <= received + maxTimestampFutureMs`. An empty actor ID is rejected first.
-- Session `reason` is `quit`, `next_join` (a repeated join closed it), `idle` (150 s without events, closed at the last event seen), `gap` (a web visit followed by a 1800 s gap), or `null` (still open at the watermark).
+- Session `reason` is `quit`, `next_join` (a repeated join closed it), `idle` (a join or the watermark after at least 150 s without events, closed at the last event seen; a quit always closes as `quit` at its own time, and a heartbeat after silence continues the session), `gap` (a web visit followed by a 1800 s gap), or `null` (still open at the watermark).
 - A lifecycle session is one connection that may hold several connected ranges. A quit and the next join on the same partition merge when the gap is at most the grace (60 s by default). `connectedMs` sums the ranges and `spanMs` is `endAt - startAt`.
 - `activeRanges` come from `player.heartbeat` properties `window_ms` and `active_ms`: each report covers `[at - window_ms, at - window_ms + active_ms)`, clipped to the connected ranges.
 - A web visit has no connected or active time, only `spanMs`.

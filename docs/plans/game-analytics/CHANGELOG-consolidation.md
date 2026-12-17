@@ -102,7 +102,7 @@ Working rules (verification, migrations, the dashboard schema bump, user-facing 
   - At network scope, the proxy session is authoritative.
   - At server scope, the backend visit is authoritative.
   - A millisecond is never counted twice per actor (08, 00-rules).
-- **Orphans** close at the actor's next join or after a 150 s idle, ending at the last event seen (08).
+- **Orphans** close at the actor's next join, or as `idle` at the next join or watermark after 150 s without events, ending at the last event seen. A quit closes as `quit` at its own time regardless of silence (08).
 - **Server link:** `prism:link` maps proxy backend names to registered servers (16, 24, 25). The proxy cancels the message when a player sends it.
 - **Tests:**
   - proxy-only

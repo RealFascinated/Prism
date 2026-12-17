@@ -125,7 +125,7 @@ Each item is decided as recommended. The recommendation is the ruling.
 - Versions: Java 25, Paper/Folia 1.21.11, Velocity 3.4, SDK 0.3.0 (0.3.1 for ping in step 36) and plugin 0.1.0.
 - Paper behind a proxy without the Prism proxy plugin stays silent on `network.join`, so join domain, country, platform and client version are unavailable for those players, and the plugin tells the owner to install the proxy plugin. Letting Paper report them only when no proxy is present would be a second reporter for the same fact.
 - Server link: the `prism:link` plugin message from the proxy to backends is approved. It is the only exact way to map a proxy's backend names to registered servers. The proxy cancels the message when a client sends it.
-- Orphan close: 150 s idle timeout (five missed 30 s heartbeats), the same value as the presence stale threshold.
+- Orphan close: 150 s idle timeout (five missed 30 s heartbeats), applied at the next join or the watermark; a quit closes at its own time. Same value as the presence stale threshold.
 - Deleted servers keep the name on the tombstone, so sessions show "Deleted server (name)".
 - Thresholds: drop-off at 10 minutes (the first-session early drop-off moved from 5 to 10 minutes to match), minimum cohort size 20, 5-minute registration and 7 days of allowed lateness for retention.
 - Paper `entry-reporting: auto|on|off`: the override stays for nonstandard proxies that set neither forwarding flag; auto is the default.

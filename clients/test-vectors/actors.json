@@ -710,7 +710,7 @@
 						"connectedMs": 60000,
 						"spanMs": 60000,
 						"closed": true,
-						"reason": "next_join"
+						"reason": "idle"
 					},
 					{
 						"actor": "p1",
