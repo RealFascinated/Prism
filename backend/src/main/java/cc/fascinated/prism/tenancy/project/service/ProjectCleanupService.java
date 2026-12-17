@@ -66,7 +66,7 @@ public class ProjectCleanupService {
 		eventMaintenance.deleteEvents(projectId);
 		long remaining = eventMaintenance.countEvents(projectId);
 		if (remaining > 0) {
-			throw new IllegalStateException("Project " + projectId + " still has " + remaining + " event rows");
+			throw new IllegalStateException("Project " + projectId + " still has " + remaining + " analytics rows");
 		}
 		iconService.deleteObject(projectId);
 		projectRepository.deleteRequestedProject(projectId);

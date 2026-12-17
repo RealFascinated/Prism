@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.actor.service.session;
 
+import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -51,5 +52,10 @@ public class SessionTopologies {
 			throw new IllegalArgumentException("Unknown session topology " + id);
 		}
 		return topology;
+	}
+
+	public SessionTopology forRules(String id, ActorRules rules) {
+		SessionTopology topology = require(id);
+		return topology.supports(rules) ? topology : require("default");
 	}
 }

@@ -154,7 +154,7 @@ public class QueryService {
 			series.add(new QuerySeries(null, group, values));
 		}
 		boolean grouped = !compiled.groupBy().isEmpty();
-		return new QueryResponse(Instant.ofEpochSecond(compiled.fromEpoch()), Instant.ofEpochSecond(compiled.toEpoch()),
+		return new QueryResponse(Instant.ofEpochMilli(compiled.fromMillis()), Instant.ofEpochMilli(compiled.toMillis()),
 			elapsedMs, compiled.interval().wireName(), timestamps, series, null, null, grouped ? totalGroups : null,
 			grouped ? totalGroups > series.size() : null, null, null, null);
 	}
@@ -220,7 +220,7 @@ public class QueryService {
 			}
 		}
 		long groupCount = grouped ? totalGroups : series.size() / metricCount;
-		return new QueryResponse(Instant.ofEpochSecond(compiled.fromEpoch()), Instant.ofEpochSecond(compiled.toEpoch()),
+		return new QueryResponse(Instant.ofEpochMilli(compiled.fromMillis()), Instant.ofEpochMilli(compiled.toMillis()),
 			elapsedMs, compiled.interval().wireName(), timestamps, series, null, null, grouped ? groupCount : null,
 			grouped ? groupCount > series.size() / metricCount : null, null, null, null);
 	}
@@ -256,7 +256,7 @@ public class QueryService {
 				bounds.add(Math.pow(MetricBuckets.GAMMA, firstIndex + column * width - 1));
 			}
 		}
-		return new QueryResponse(Instant.ofEpochSecond(compiled.fromEpoch()), Instant.ofEpochSecond(compiled.toEpoch()),
+		return new QueryResponse(Instant.ofEpochMilli(compiled.fromMillis()), Instant.ofEpochMilli(compiled.toMillis()),
 			elapsedMs, compiled.interval().wireName(), timestamps, null, null, null, null, null, bounds, cells, null);
 	}
 
@@ -293,7 +293,7 @@ public class QueryService {
 				totalRows = row.getLong(QueryColumns.TOTAL_ROWS);
 			}
 		}
-		return new QueryResponse(Instant.ofEpochSecond(compiled.fromEpoch()), Instant.ofEpochSecond(compiled.toEpoch()),
+		return new QueryResponse(Instant.ofEpochMilli(compiled.fromMillis()), Instant.ofEpochMilli(compiled.toMillis()),
 			elapsedMs, null, null, null, columns, tableRows, totalRows, totalRows > tableRows.size(), null, null, null);
 	}
 

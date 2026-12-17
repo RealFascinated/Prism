@@ -16,10 +16,11 @@ import java.time.ZoneOffset;
  * @param historyFromDay the first UTC day the kind's history covers, or {@code null} before the first build
  * @param backfilled     whether every retained month of {@code actor_day} is backfilled
  * @param lateness       how late an event may still arrive, the ingest's maximum timestamp age
- * @param publishedRevision the revision every session and first-touch read is pinned to
+ * @param publishedRevision the revision every session read is pinned to
+ * @param publishedRulesRevision the rules revision every first-touch read is pinned to
  */
 public record ActorCoverage(Instant receiptUntil, LocalDate historyFromDay, boolean backfilled, Duration lateness,
-	long publishedRevision) {
+	long publishedRevision, long publishedRulesRevision) {
 
 	/**
 	 * Gives the last UTC day whose membership is settled at the watermark: the watermark must be at least the lateness

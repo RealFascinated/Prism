@@ -10,7 +10,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -69,7 +68,6 @@ class MetricTableQueryTests {
 	}
 
 	@Test
-	@Disabled("bug: D07")
 	void regressionFractionalTableBoundsCannotSelectAnHourlyRollup() {
 		CompiledQuery compiled = compile("2026-03-01T00:00:00.250Z", "2026-03-01T00:59:59.750Z");
 

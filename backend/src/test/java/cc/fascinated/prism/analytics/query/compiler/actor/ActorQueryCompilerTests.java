@@ -66,7 +66,7 @@ class ActorQueryCompilerTests {
 	void readsNoHistoryWhileTheKindIsBackfilling() {
 		ActorPlan plan = plan(request(List.of(ActorMetric.DAU), null, null, window(3), List.of()), properties(1825));
 		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan,
-			new ActorCoverage(WATERMARK, FIRST.minusDays(10), false, LATENESS, 1L), properties(1825));
+			new ActorCoverage(WATERMARK, FIRST.minusDays(10), false, LATENESS, 1L, 1L), properties(1825));
 
 		assertThat(compiled.building()).isTrue();
 		assertThat(compiled.statements()).isEmpty();
@@ -77,7 +77,7 @@ class ActorQueryCompilerTests {
 		ActorPlan plan = plan(request(List.of(ActorMetric.DAU), null, null, window(3), List.of()), properties(1825));
 		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan,
 			new ActorCoverage(FIRST.minusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC), FIRST.minusDays(10),
-				true, LATENESS, 1L), properties(1825));
+				true, LATENESS, 1L, 1L), properties(1825));
 
 		assertThat(compiled.statements()).isEmpty();
 		assertThat(compiled.building()).isFalse();
@@ -89,14 +89,14 @@ class ActorQueryCompilerTests {
 			properties(30));
 
 		assertThatThrownBy(() -> ActorQueryCompiler.compile(plan,
-			new ActorCoverage(WATERMARK, FIRST.minusDays(60), true, LATENESS, 1L), properties(30)))
+			new ActorCoverage(WATERMARK, FIRST.minusDays(60), true, LATENESS, 1L, 1L), properties(30)))
 			.isInstanceOfSatisfying(ApiException.class,
 				(exception) -> assertThat(exception.getCode()).isEqualTo("invalid_query"));
 	}
 
 	@Test
 	void settlesAnOutcomeOnlyAfterTheLatenessAllowance() {
-		ActorCoverage coverage = new ActorCoverage(Instant.parse("2026-01-16T00:00:00Z"), FIRST, true, LATENESS, 1L);
+		ActorCoverage coverage = new ActorCoverage(Instant.parse("2026-01-16T00:00:00Z"), FIRST, true, LATENESS, 1L, 1L);
 
 		assertThat(coverage.settled(LocalDate.parse("2026-01-08"))).isTrue();
 		assertThat(coverage.settled(LocalDate.parse("2026-01-09"))).isFalse();
@@ -108,7 +108,7 @@ class ActorQueryCompilerTests {
 		ActorPlan plan = ActorQueryCompiler.plan(PROJECT, pack(), rules(),
 			request(List.of(ActorMetric.DAU), null, null, window(3), List.of()), 30, properties(1825));
 		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan,
-			new ActorCoverage(WATERMARK, FIRST.minusDays(60), true, LATENESS, 1L), properties(1825));
+			new ActorCoverage(WATERMARK, FIRST.minusDays(60), true, LATENESS, 1L, 1L), properties(1825));
 
 		assertThat(compiled.statements().getFirst().parameters()).containsEntry("scanFrom", "2026-01-03");
 		assertThat(compiled.statements().getFirst().settings()).isNotNull();

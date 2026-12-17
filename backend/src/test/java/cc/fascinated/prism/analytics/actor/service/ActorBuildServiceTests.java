@@ -38,7 +38,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
@@ -262,7 +261,6 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 	}
 
 	@Test
-	@Disabled("bug: E02")
 	void regressionBuildRetriesAnInstallThatFailedAfterFencing() {
 		UUID projectId = projectWithStagedFirstTouchKind();
 		AtomicBoolean faulted = new AtomicBoolean();
@@ -288,7 +286,6 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 	}
 
 	@Test
-	@Disabled("bug: E08")
 	void regressionBusyBuildCannotDeleteAnotherPublicationStagedRows() throws Exception {
 		UUID projectId = projectWithKind();
 		Instant publishAt = Instant.parse("2026-12-02T12:00:00Z");

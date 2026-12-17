@@ -20,6 +20,8 @@ public class QueryWindows {
 
 	static final long USAGE_DAY_SECONDS = QueryInterval.ONE_DAY.seconds();
 
+	private static final long NANOS_PER_MILLI = 1_000_000L;
+
 	private final QueryProperties queryProperties;
 
 	public QueryWindows(QueryProperties queryProperties) {
@@ -38,8 +40,9 @@ public class QueryWindows {
 		Instant to = parseInstant(request.to(), "to");
 		Duration range = checkRange(from, to);
 		if (table) {
-			long toSeconds = to.getEpochSecond() + (to.getNano() > 0 ? 1 : 0);
-			return new QueryWindow(from.getEpochSecond(), toSeconds, null);
+			// A table range is exact to the millisecond: the end rounds up so a sub-millisecond end keeps its last millisecond.
+			long toMillis = to.toEpochMilli() + (to.getNano() % NANOS_PER_MILLI > 0 ? 1 : 0);
+			return new QueryWindow(from.toEpochMilli(), toMillis, null);
 		}
 		QueryInterval requested = request.interval() == null ? QueryInterval.AUTO
 			: WireNamed.parse(QueryInterval.class, request.interval(), "interval");
@@ -118,7 +121,7 @@ public class QueryWindows {
 		long toSeconds = to.getEpochSecond() + (to.getNano() > 0 ? 1 : 0);
 		long toEpoch = Math.ceilDiv(toSeconds, step) * step;
 		checkBucketCount(fromEpoch, toEpoch, step);
-		return new QueryWindow(fromEpoch, toEpoch, interval);
+		return QueryWindow.ofEpochSeconds(fromEpoch, toEpoch, interval);
 	}
 
 	/**
@@ -149,7 +152,7 @@ public class QueryWindows {
 			toEpoch = fromEpoch + USAGE_DAY_SECONDS;
 		}
 		checkBucketCount(fromEpoch, toEpoch, USAGE_DAY_SECONDS);
-		return new QueryWindow(fromEpoch, toEpoch, QueryInterval.ONE_DAY);
+		return QueryWindow.ofEpochSeconds(fromEpoch, toEpoch, QueryInterval.ONE_DAY);
 	}
 
 	private void checkBucketCount(long fromEpoch, long toEpoch, long step) {

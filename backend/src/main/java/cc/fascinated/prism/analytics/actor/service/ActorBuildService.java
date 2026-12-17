@@ -84,9 +84,11 @@ public class ActorBuildService {
 	}
 
 	/**
-	 * Installs the first-touch bindings of a staged kind when it has rules waiting, then publishes it, then cleans its
-	 * versions up. The install runs first and must succeed: a failure skips the publication, so the staged rules stay
-	 * waiting and the next run retries. A failure is caught here and reported in the result.
+	 * Publishes a kind, then cleans its versions up. The publisher decides under the kind's lock whether the first-touch
+	 * bindings must be installed first (rules waiting, or never published); only then does this build install them, outside
+	 * any lock, and publish again. A build that cannot take the lock is BUSY and touches no shared state. The install must
+	 * succeed: a failure skips the publication, so the staged rules stay waiting and the next run retries. A failure is
+	 * caught here and reported in the result.
 	 *
 	 * @param kind the kind to publish, as read at the start of the batch
 	 * @param publishAt the frozen build time of the batch
@@ -97,11 +99,18 @@ public class ActorBuildService {
 		String kindName = kind.getKind();
 		Duration lag = kind.getReceiptUntil() == null ? null : Duration.between(kind.getReceiptUntil(), publishAt);
 		try {
-			if (kind.getPendingRules() != null) {
+			SessionPublisher.PublicationResult result = sessionPublisher.publish(projectId, kindName, publishAt, false);
+			if (result.outcome() == SessionPublisher.PublicationResult.Outcome.INSTALL_REQUIRED) {
 				firstTouchMaintenance.install(projectId);
+				result = sessionPublisher.publish(projectId, kindName, publishAt, true);
 			}
-			SessionPublisher.PublicationResult result = sessionPublisher.publish(projectId, kindName, publishAt);
-			versionCleanup.cleanup(projectId, kindName, () -> publishedRevision(projectId, kindName), clock.instant());
+			if (result.outcome() != SessionPublisher.PublicationResult.Outcome.BUSY) {
+				transactionTemplate.executeWithoutResult((status) -> {
+					if (actorKindRepository.tryLockPublication(projectId + ":" + kindName)) {
+						versionCleanup.cleanup(projectId, kindName, () -> publishedRevision(projectId, kindName), clock.instant());
+					}
+				});
+			}
 			KindBuild build = new KindBuild(projectId, kindName, result.outcome(), result.publishedRevision(),
 				result.actorsReplayed(), result.rowsWritten(), lag, false);
 			logBuild(build);

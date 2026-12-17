@@ -13,8 +13,9 @@ import java.time.LocalDate;
  * @param firstDay    the first day reported
  * @param lastDay     the last day reported, after future suppression
  * @param receiptUntil the watermark every raw read is bounded by
- * @param publishedRevision the revision every session and first-touch read is pinned to
+ * @param publishedRevision the revision every session read is pinned to
+ * @param publishedRulesRevision the rules revision every first-touch read is pinned to
  */
 public record ActorScan(LocalDate scanFrom, LocalDate relationEnd, LocalDate completeEnd, LocalDate firstDay,
-	LocalDate lastDay, Instant receiptUntil, long publishedRevision) {
+	LocalDate lastDay, Instant receiptUntil, long publishedRevision, long publishedRulesRevision) {
 }

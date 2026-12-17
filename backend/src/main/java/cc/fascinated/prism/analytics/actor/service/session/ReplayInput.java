@@ -171,10 +171,10 @@ public class ReplayInput {
 		List<Lane> lanes = new ArrayList<>();
 		if (rules.mode() == Mode.LIFECYCLE) {
 			for (ActorRules.Stream stream : rules.streams()) {
-				lanes.add(new Lane(new SessionReplay(rules, stream), stream, List.of()));
+				lanes.add(new Lane(new SessionReplay(rules, stream), stream, List.of(), rules.partition()));
 			}
 		} else {
-			lanes.add(new Lane(new SessionReplay(rules, null), null, rules.activity()));
+			lanes.add(new Lane(new SessionReplay(rules, null), null, rules.activity(), null));
 		}
 		return lanes;
 	}
@@ -186,8 +186,9 @@ public class ReplayInput {
 	 * @param replay the replay the lane feeds
 	 * @param stream the lifecycle stream, or {@code null} for an inactivity kind
 	 * @param activity the activity names of an inactivity kind; empty when every event counts
+	 * @param partition the kind's partition property, or {@code null} for an unpartitioned kind
 	 */
-	private record Lane(SessionReplay replay, ActorRules.Stream stream, List<String> activity) {
+	private record Lane(SessionReplay replay, ActorRules.Stream stream, List<String> activity, String partition) {
 
 		/**
 		 * @return the event names the lane reads, or an empty set for a lane that takes every event
@@ -228,10 +229,10 @@ public class ReplayInput {
 		}
 
 		String partitionOf(Map<String, Object> properties) {
-			if (stream == null || stream.keys() == null || stream.keys().partitionTo() == null) {
+			if (partition == null) {
 				return "";
 			}
-			Object value = properties.get(stream.keys().partitionTo());
+			Object value = properties.get(partition);
 			return value == null ? "" : value.toString();
 		}
 	}

@@ -78,7 +78,7 @@ public final class ActorQueryCompiler {
 		List<String> activityStreamIds = activityStreamIds(rules);
 		return new ActorPlan(projectId, rules.kind(), List.copyOf(metrics), qualifyingNames, firstActivityNames,
 			partitionKey, request.partitionValue(), window, horizonDays, retentionDays, acquisitionDimension,
-			acquisitionValue, activityStreamIds, request.streamId());
+			acquisitionValue, activityStreamIds, request.streamId(), rules.mode());
 	}
 
 	/**
@@ -117,10 +117,10 @@ public final class ActorQueryCompiler {
 		boolean daily = plan.family() == ActorFamily.DAILY;
 		LocalDate relationEnd = daily ? lastDay.plusDays(1) : receiptDay.plusDays(1);
 		LocalDate completeEnd = plan.partitionValue() == null
-			? max(scanFrom, min(receiptDay, relationEnd))
+			? max(scanFrom, min(coverage.provisionalFrom(), relationEnd))
 			: scanFrom;
 		ActorScan scan = new ActorScan(scanFrom, relationEnd, completeEnd, plan.window().firstDay(), lastDay,
-			coverage.receiptUntil(), coverage.publishedRevision());
+			coverage.receiptUntil(), coverage.publishedRevision(), coverage.publishedRulesRevision());
 		QuerySettings settings = ClickHouseQuerySettings.guardrails(properties.maxExecutionTime(),
 			properties.maxMemoryUsage(), properties.maxRowsToRead());
 		List<ActorStatement> statements = switch (plan.family()) {

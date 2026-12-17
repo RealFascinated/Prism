@@ -34,7 +34,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.ObjectMapper;
@@ -110,7 +109,6 @@ class ActorQueryServiceTests extends IntegrationTestBase {
 	}
 
 	@Test
-	@Disabled("bug: D01")
 	void regressionFencedKindWithCompletedBackfillWithholdsActorCounts() {
 		insertActivity("actor-one", "player.join", "{}");
 		String request = """
@@ -125,7 +123,6 @@ class ActorQueryServiceTests extends IntegrationTestBase {
 	}
 
 	@Test
-	@Disabled("bug: D04")
 	void regressionLifecycleDaysBeforeRetainedHistoryStayNull() {
 		QueryResponse response = query("""
 			{"aggregation":"connected_ms","interval":"1d","from":"2026-12-01T00:00:00Z","to":"2026-12-03T00:00:00Z"}
@@ -136,7 +133,6 @@ class ActorQueryServiceTests extends IntegrationTestBase {
 	}
 
 	@Test
-	@Disabled("bug: D05")
 	void regressionNullMetricEntryIsAnInvalidQuery() {
 		assertThatThrownBy(() -> query("""
 			{"metrics":[null],"from":"2026-12-05T00:00:00Z","to":"2026-12-06T00:00:00Z"}
@@ -145,7 +141,6 @@ class ActorQueryServiceTests extends IntegrationTestBase {
 	}
 
 	@Test
-	@Disabled("bug: D05")
 	void regressionNullFilterEntryIsAnInvalidQuery() {
 		assertThatThrownBy(() -> query("""
 			{"aggregation":"dau","interval":"1d","filters":[null],"from":"2026-12-05T00:00:00Z","to":"2026-12-06T00:00:00Z"}
@@ -154,7 +149,6 @@ class ActorQueryServiceTests extends IntegrationTestBase {
 	}
 
 	@Test
-	@Disabled("bug: D09")
 	void regressionAcquisitionValueAllHasADistinctSeriesIdentity() {
 		insertEntrant("actor-one", "all");
 		insertEntrant("actor-two", "second.example");
@@ -168,7 +162,6 @@ class ActorQueryServiceTests extends IntegrationTestBase {
 	}
 
 	@Test
-	@Disabled("bug: D10")
 	void regressionFutureCohortWindowKeepsItsColumnsWithoutReportingABuild() {
 		QueryResponse response = query("""
 			{"aggregation":"cohort_size","horizon_days":[1],"acquisition_dimension":"join_host",
@@ -183,7 +176,6 @@ class ActorQueryServiceTests extends IntegrationTestBase {
 	}
 
 	@Test
-	@Disabled("bug: E03")
 	void regressionOrdinarySessionPublicationKeepsTheRulesRevisionFirstTouch() {
 		insertEntrant("actor-one", "first.example");
 		firstTouchMaintenance.install(projectId);

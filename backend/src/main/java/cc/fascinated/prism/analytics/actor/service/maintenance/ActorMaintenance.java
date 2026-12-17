@@ -3,6 +3,7 @@ package cc.fascinated.prism.analytics.actor.service.maintenance;
 import cc.fascinated.prism.analytics.actor.config.ActorBuildProperties;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
+import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
 import cc.fascinated.prism.common.exception.ApiException;
 import com.clickhouse.client.api.Client;
 import java.time.LocalDate;
@@ -34,6 +35,7 @@ public class ActorMaintenance {
 
 	private final ActorKindRepository actorKindRepository;
 	private final ActorBuildProperties properties;
+	private final ClickHouseProperties clickHouseProperties;
 	private final ActorDayBackfillService actorDayBackfillService;
 	private final Client client;
 	private final TransactionTemplate transactionTemplate;
@@ -43,14 +45,17 @@ public class ActorMaintenance {
 	 *
 	 * @param actorKindRepository reads and writes the fence and the staged rules of each kind
 	 * @param properties the flush allowance, which is how long an accepted write may take to reach ClickHouse
+	 * @param clickHouseProperties the ClickHouse async insert buffer, which holds an accepted write up to its busy timeout
 	 * @param actorDayBackfillService rebuilds one month of {@code actor_day} from the raw events
 	 * @param client the default ClickHouse client, which runs the {@code actor_day} deletions
 	 * @param transactionManager runs each fence change in its own short transaction, so the wait is not held open
 	 */
 	public ActorMaintenance(ActorKindRepository actorKindRepository, ActorBuildProperties properties,
-		ActorDayBackfillService actorDayBackfillService, Client client, PlatformTransactionManager transactionManager) {
+		ClickHouseProperties clickHouseProperties, ActorDayBackfillService actorDayBackfillService, Client client,
+		PlatformTransactionManager transactionManager) {
 		this.actorKindRepository = actorKindRepository;
 		this.properties = properties;
+		this.clickHouseProperties = clickHouseProperties;
 		this.actorDayBackfillService = actorDayBackfillService;
 		this.client = client;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
@@ -67,6 +72,16 @@ public class ActorMaintenance {
 			throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "project_maintenance",
 				"Events are paused while this project's data is updated. Retry shortly.");
 		}
+	}
+
+	/**
+	 * Tells whether a project's actor data is fenced by a mutation or an install that has not finished.
+	 *
+	 * @param projectId the project
+	 * @return {@code true} while the project is fenced
+	 */
+	public boolean isFenced(UUID projectId) {
+		return actorKindRepository.existsByProjectIdAndFencedTrue(projectId);
 	}
 
 	/**
@@ -137,9 +152,16 @@ public class ActorMaintenance {
 		}
 	}
 
+	/**
+	 * Waits until every write admitted before the fence has left ClickHouse's async insert buffer. An accepted write can
+	 * sit in that buffer for the full busy timeout, so the wait is never shorter than it, even when the flush allowance is
+	 * configured lower.
+	 */
 	private void drain() {
+		long drainMillis = Math.max(properties.asyncFlushAllowance().toMillis(),
+			clickHouseProperties.asyncInsertBusyTimeout().toMillis());
 		try {
-			Thread.sleep(properties.asyncFlushAllowance().toMillis());
+			Thread.sleep(drainMillis);
 		} catch (InterruptedException exception) {
 			Thread.currentThread().interrupt();
 			throw new IllegalStateException("Interrupted while waiting for ingest to drain", exception);

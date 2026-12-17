@@ -128,7 +128,8 @@ public abstract class IntegrationTestBase {
 		registry.add("prism.storage.secret-key", () -> S3_SECRET_KEY);
 		registry.add("prism.storage.path-style", () -> "true");
 		registry.add("db-scheduler.polling-interval", () -> "1s");
-		registry.add("prism.actor-build.async-flush-allowance", () -> "1s");
+		registry.add("prism.actor-build.async-flush-allowance", () -> "200ms");
+		registry.add("prism.clickhouse.async-insert-busy-timeout", () -> "200ms");
 		registry.add("prism.actor-build.enabled", () -> "false");
 		registry.add("prism.metrics.flush-interval", () -> "1h");
 		registry.add("springdoc.api-docs.enabled", () -> "true");

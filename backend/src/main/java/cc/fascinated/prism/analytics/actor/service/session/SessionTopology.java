@@ -17,6 +17,10 @@ public interface SessionTopology {
 	 */
 	String id();
 
+	default boolean supports(ActorRules rules) {
+		return true;
+	}
+
 	/**
 	 * Builds the published sessions of one actor.
 	 *

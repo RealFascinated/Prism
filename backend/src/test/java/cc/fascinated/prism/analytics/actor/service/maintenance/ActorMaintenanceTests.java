@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.actor.service.maintenance;
 
+import java.time.Duration;
 import static cc.fascinated.prism.support.SessionFixtures.KIND;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -31,7 +32,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -48,7 +48,6 @@ import tools.jackson.databind.ObjectMapper;
 class ActorMaintenanceTests extends IntegrationTestBase {
 
 	@Test
-	@Disabled("bug: E07")
 	void regressionDefaultFenceDrainCoversTheAsyncInsertBuffer() {
 		Binder binder = new Binder(new MapConfigurationPropertySource());
 		ActorBuildProperties actorBuild = binder.bindOrCreate("prism.actor-build", ActorBuildProperties.class);
@@ -58,6 +57,16 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 			.isGreaterThanOrEqualTo(clickHouse.asyncInsertBusyTimeout());
 	}
 
+	@Test
+	void fenceDrainWaitsAtLeastTheAsyncInsertBusyTimeout() {
+		Duration busyTimeout = clickHouseProperties.asyncInsertBusyTimeout();
+
+		long startedAt = System.nanoTime();
+		actorMaintenance.fence(UUID.randomUUID());
+
+		assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isGreaterThanOrEqualTo(busyTimeout);
+	}
+
 	private static final ActorRules RULES = new ActorRules(1, KIND, "Actor", Set.of(),
 		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE,
 		List.of(new Stream("backend", false, List.of("backend"), "player.join", "player.heartbeat", "player.quit", null,
@@ -65,6 +74,9 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 
 	@Autowired
 	private ActorMaintenance actorMaintenance;
+
+	@Autowired
+	private ClickHouseProperties clickHouseProperties;
 
 	@Autowired
 	private ProjectCleanupService projectCleanupService;

@@ -66,4 +66,14 @@ public class ActorKindRow {
 	/** The revision readers pin; advanced by the publish transaction, never by a rebuild. */
 	@Column(name = "published_revision", nullable = false)
 	private long publishedRevision;
+
+	/**
+	 * The rules revision the published sessions were built from. Staging an edit bumps {@code revision} and it stays
+	 * unpublished until the publication applies it, so only a waiting edit puts the published rules one revision behind.
+	 *
+	 * @return the rules revision readers pin for first-touch reads
+	 */
+	public long publishedRulesRevision() {
+		return pendingRules == null ? revision : revision - 1;
+	}
 }

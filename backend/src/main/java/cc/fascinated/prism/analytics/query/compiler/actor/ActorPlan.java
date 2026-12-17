@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.compiler.actor;
 
+import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
 import java.util.List;
 import java.util.UUID;
 
@@ -21,11 +22,12 @@ import java.util.UUID;
  * @param acquisitionValue the one acquisition group selected, or {@code null} for every group
  * @param activityStreamIds the streams whose sessions carry backend activity, so their active time is known
  * @param streamId         the one stream sessions and lifecycle are read from, or {@code null} for every stream
+ * @param sessionMode      whether session duration measures observed extent or connected time
  */
 public record ActorPlan(UUID projectId, String kind, List<ActorMetric> metrics, List<String> qualifyingNames,
 	List<String> firstActivityNames, String partitionKey, String partitionValue, ActorWindow window,
 	List<Integer> horizonDays, int retentionDays, String acquisitionDimension, ActorAcquisitionValue acquisitionValue,
-	List<String> activityStreamIds, String streamId) {
+	List<String> activityStreamIds, String streamId, Mode sessionMode) {
 
 	/**
 	 * @return the shape of the query, which every metric shares

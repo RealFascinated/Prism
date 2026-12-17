@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.time.temporal.ChronoUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -42,7 +43,7 @@ public final class ActorCohortSql {
 	public static ActorStatement statement(ActorPlan plan, ActorScan scan, String entrantRelation,
 		QuerySettings settings) {
 		String horizons = plan.horizonDays().stream().map(String::valueOf).collect(Collectors.joining(", "));
-		long cohortDays = plan.window().dayCount();
+		long cohortDays = ChronoUnit.DAYS.between(scan.firstDay(), scan.lastDay()) + 1;
 		Map<String, Object> parameters = new HashMap<>(ActorSql.parameters(plan, scan));
 		String scope = entrantRelation == null ? "" : " WHERE actor_id IN (" + entrantRelation + ")";
 		List<String> commonTables = new ArrayList<>();
@@ -106,7 +107,7 @@ public final class ActorCohortSql {
 		}
 		return List.of(
 			"acquisition AS (" + ActorAcquisitionSql.relation(plan, scan) + ")",
-			"expected_entry AS (" + ActorAcquisitionSql.entryExpected(plan, scan) + ")",
+			"expected_entry AS (" + ActorAcquisitionSql.entryExpected(plan) + ")",
 			"entrant_states AS (SELECT f.actor_id AS actor_id, f.first_day AS first_day, "
 				+ "multiIf(a.has_state = 1 AND a.present = 1, 'value', a.has_state = 1, 'unknown', "
 				+ "e.expected = 1, 'incomplete', 'unattributed') AS raw_state, "

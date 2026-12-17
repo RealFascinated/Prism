@@ -1,8 +1,8 @@
 package cc.fascinated.prism.analytics.actor.service.maintenance;
 
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
-import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Acquisition;
+import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.clickhouse.maintenance.ProjectEventMaintenance;
@@ -71,8 +71,8 @@ public class FirstTouchMaintenance {
 	 * @param client the default ClickHouse client
 	 */
 	public FirstTouchMaintenance(ActorKindRepository actorKindRepository, ActorMaintenance actorMaintenance,
-		ActorKindService actorKindService, ProjectEventMaintenance eventMaintenance, ProjectRepository projectRepository,
-		PackRegistry packRegistry, Client client) {
+		ActorKindService actorKindService, ProjectEventMaintenance eventMaintenance,
+		ProjectRepository projectRepository, PackRegistry packRegistry, Client client) {
 		this.actorKindRepository = actorKindRepository;
 		this.actorMaintenance = actorMaintenance;
 		this.actorKindService = actorKindService;
@@ -83,9 +83,10 @@ public class FirstTouchMaintenance {
 	}
 
 	/**
-	 * Installs the bindings of every kind of a project at its current rules revision, then fills their first touches from
-	 * the retained events. The project is fenced for the whole install, so no event is written or published against a
-	 * half-installed revision. Safe to repeat.
+	 * Installs the first touches of each kind of a project: the bindings of every kind at its current rules revision, then the first touches filled from the retained
+	 * events. The project is fenced for the whole install, so no event is written or published against a half-installed
+	 * revision. A failure lifts the fence again when this install raised it, so the next build retries the kind instead of
+	 * finding it fenced forever. Safe to repeat. The caller runs it only after the publisher reported that the kind needs it, never from a build that lost the publication lock.
 	 *
 	 * @param projectId the project
 	 * @throws IllegalStateException when the project does not exist, so the caller's task is retried rather than skipped
@@ -98,17 +99,25 @@ public class FirstTouchMaintenance {
 			.filter(ProjectPack.EventDescriptor::firstActivity)
 			.map(ProjectPack.EventDescriptor::name)
 			.findFirst();
+		boolean raisesFence = !actorMaintenance.isFenced(projectId);
 		actorMaintenance.fence(projectId);
-		for (ActorKindRow kind : actorKindRepository.findAllOfProject(projectId)) {
-			ActorRules rules = currentRules(kind);
-			if (firstActivityEvent.isEmpty() || rules.acquisition() == null) {
-				continue;
+		try {
+			for (ActorKindRow kind : actorKindRepository.findAllOfProject(projectId)) {
+				ActorRules rules = currentRules(kind);
+				if (firstActivityEvent.isEmpty() || rules.acquisition() == null) {
+					continue;
+				}
+				for (Acquisition dimension : rules.acquisition()) {
+					installBinding(projectId, kind.getKind(), kind.getRevision(), firstActivityEvent.get(),
+						dimension.key());
+				}
+				backfill(projectId, kind.getKind(), kind.getRevision());
 			}
-			for (Acquisition dimension : rules.acquisition()) {
-				installBinding(projectId, kind.getKind(), kind.getRevision(), firstActivityEvent.get(),
-					dimension.key());
+		} catch (RuntimeException exception) {
+			if (raisesFence) {
+				actorMaintenance.unfence(projectId);
 			}
-			backfill(projectId, kind.getKind(), kind.getRevision());
+			throw exception;
 		}
 		actorMaintenance.unfence(projectId);
 	}

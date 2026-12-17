@@ -22,7 +22,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  */
 @ConfigurationProperties("prism.actor-build")
 public record ActorBuildProperties(
-	@DefaultValue("30s") Duration asyncFlushAllowance,
+	@DefaultValue("60s") Duration asyncFlushAllowance,
 	@DefaultValue("5s") Duration safetyMargin,
 	@DefaultValue("10s") Duration flushWindow,
 	@DefaultValue("1000") int receiptPageSize,

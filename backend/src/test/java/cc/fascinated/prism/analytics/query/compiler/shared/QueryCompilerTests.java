@@ -31,11 +31,13 @@ class QueryCompilerTests {
 	private static final String TO = "2026-03-02T00:00:00Z";
 	private static final long FROM_EPOCH = Instant.parse(FROM).getEpochSecond();
 	private static final long TO_EPOCH = Instant.parse(TO).getEpochSecond();
+	private static final long FROM_MILLIS = Instant.parse(FROM).toEpochMilli();
+	private static final long TO_MILLIS = Instant.parse(TO).toEpochMilli();
 
 	private static final String RAW_SCOPE = "project_id = {projectId:UUID} AND event_name = {eventName:String} "
-		+ "AND timestamp >= toDateTime({from:Int64}, 'UTC') AND timestamp < toDateTime({to:Int64}, 'UTC')";
+		+ "AND timestamp >= fromUnixTimestamp64Milli({from:Int64}) AND timestamp < fromUnixTimestamp64Milli({to:Int64})";
 	private static final String ROLLUP_SCOPE = "project_id = {projectId:UUID} AND event_name = {eventName:String} "
-		+ "AND hour >= toDateTime({from:Int64}, 'UTC') AND hour < toDateTime({to:Int64}, 'UTC')";
+		+ "AND hour >= fromUnixTimestamp64Milli({from:Int64}) AND hour < fromUnixTimestamp64Milli({to:Int64})";
 	private static final String ACTOR = "actor";
 	private static final String ACTOR_KIND_CONDITION = "actor_kind = {actorKind:String}";
 	private static final String HOUR_BUCKET_RAW = "intDiv(toUnixTimestamp(timestamp), 3600) * 3600 AS bucket";
@@ -55,8 +57,8 @@ class QueryCompilerTests {
 		Map<String, Object> parameters = new LinkedHashMap<>();
 		parameters.put("projectId", PROJECT.toString());
 		parameters.put("eventName", "purchase");
-		parameters.put("from", FROM_EPOCH);
-		parameters.put("to", TO_EPOCH);
+		parameters.put("from", FROM_MILLIS);
+		parameters.put("to", TO_MILLIS);
 		return parameters;
 	}
 
@@ -460,7 +462,7 @@ class QueryCompilerTests {
 		QueryRequest request = twoStage("sum", null, new QueryInner(List.of("server"), "latest", "players"));
 		CompiledQuery compiled = compile(request);
 		String scope = "project_id = {projectId:UUID} AND event_name = {eventName:String} "
-			+ "AND timestamp >= toDateTime({from:Int64}, 'UTC') AND timestamp < toDateTime({to:Int64}, 'UTC')";
+			+ "AND timestamp >= fromUnixTimestamp64Milli({from:Int64}) AND timestamp < fromUnixTimestamp64Milli({to:Int64})";
 		assertThat(compiled.sql()).isEqualTo("SELECT bucket, ifNull(sum(inner_metric), 0) AS metric\nFROM (\n"
 			+ "SELECT " + HOUR_BUCKET_RAW + ", toString(properties.`server`) AS inner0, " + LATEST_PLAYERS
 			+ " AS inner_metric\nFROM events\nWHERE " + scope + "\nGROUP BY bucket, inner0\n)\n"
@@ -476,7 +478,7 @@ class QueryCompilerTests {
 		QueryRequest request = withActorKind(
 			twoStage("avg", List.of("region"), new QueryInner(List.of("actor_id", "event_name"), "count", null)), ACTOR);
 		String scope = "project_id = {projectId:UUID} AND event_name = {eventName:String} "
-			+ "AND timestamp >= toDateTime({from:Int64}, 'UTC') AND timestamp < toDateTime({to:Int64}, 'UTC')";
+			+ "AND timestamp >= fromUnixTimestamp64Milli({from:Int64}) AND timestamp < fromUnixTimestamp64Milli({to:Int64})";
 		String region = "toString(properties.`region`)";
 		assertThat(compile(request).sql()).isEqualTo(rankedSql("SELECT bucket, group0, avg(inner_metric) AS metric\nFROM (\nSELECT " + HOUR_BUCKET_RAW + ", " + region
 			+ " AS group0, actor_id AS inner0, event_name AS inner1, count() AS inner_metric\n"
@@ -549,14 +551,14 @@ class QueryCompilerTests {
 		CompiledQuery compiled = compile(byEventName("count", null, new QueryFilter("event_name", "starts_with", "shop-")));
 		assertThat(compiled.sql()).isEqualTo("SELECT intDiv(toUnixTimestamp(hour), 3600) * 3600 AS bucket, "
 			+ "sum(event_count) AS metric\nFROM events_hourly\nWHERE "
-			+ "project_id = {projectId:UUID} AND hour >= toDateTime({from:Int64}, 'UTC') "
-			+ "AND hour < toDateTime({to:Int64}, 'UTC') AND startsWith(event_name, {filter0:String})\n"
+			+ "project_id = {projectId:UUID} AND hour >= fromUnixTimestamp64Milli({from:Int64}) "
+			+ "AND hour < fromUnixTimestamp64Milli({to:Int64}) AND startsWith(event_name, {filter0:String})\n"
 			+ "GROUP BY bucket\nORDER BY bucket");
 		assertThat(compiled.fromRollup()).isTrue();
 		Map<String, Object> expected = new LinkedHashMap<>();
 		expected.put("projectId", PROJECT.toString());
-		expected.put("from", FROM_EPOCH);
-		expected.put("to", TO_EPOCH);
+		expected.put("from", FROM_MILLIS);
+		expected.put("to", TO_MILLIS);
 		expected.put("filter0", "shop-");
 		assertThat(compiled.parameters()).isEqualTo(expected);
 	}
@@ -591,8 +593,8 @@ class QueryCompilerTests {
 	void eventNameCanBeGroupedAndStillScopedByExactName() {
 		CompiledQuery compiled = compile(byEventName("count", List.of("event_name"),
 			new QueryFilter("event_name", "ends_with", "-denied")));
-		String where = "project_id = {projectId:UUID} AND hour >= toDateTime({from:Int64}, 'UTC') "
-			+ "AND hour < toDateTime({to:Int64}, 'UTC') AND endsWith(event_name, {filter0:String})";
+		String where = "project_id = {projectId:UUID} AND hour >= fromUnixTimestamp64Milli({from:Int64}) "
+			+ "AND hour < fromUnixTimestamp64Milli({to:Int64}) AND endsWith(event_name, {filter0:String})";
 		assertThat(compiled.fromRollup()).isTrue();
 		assertThat(compiled.sql()).isEqualTo(rankedSql("SELECT intDiv(toUnixTimestamp(hour), 3600) * 3600 AS bucket, "
 			+ "event_name AS group0, sum(event_count) AS metric\nFROM events_hourly\nWHERE "
@@ -633,9 +635,9 @@ class QueryCompilerTests {
 	}
 
 	private static final String TABLE_SCOPE = "project_id = {projectId:UUID} AND event_name = {eventName:String} "
-		+ "AND timestamp >= toDateTime({from:Int64}, 'UTC') AND timestamp < toDateTime({to:Int64}, 'UTC')";
+		+ "AND timestamp >= fromUnixTimestamp64Milli({from:Int64}) AND timestamp < fromUnixTimestamp64Milli({to:Int64})";
 	private static final String COHORT_WHERE = "project_id = {projectId:UUID} AND event_name = {cohortEventName:String} "
-		+ "AND timestamp >= toDateTime({from:Int64}, 'UTC') AND timestamp < toDateTime({to:Int64}, 'UTC') "
+		+ "AND timestamp >= fromUnixTimestamp64Milli({from:Int64}) AND timestamp < fromUnixTimestamp64Milli({to:Int64}) "
 		+ "AND actor_id != '' AND toString(properties.`milestone_full_history`) = {cohortFilter0:String}";
 
 	@Test
@@ -687,8 +689,8 @@ class QueryCompilerTests {
 		CompiledQuery compiled = compile(
 			table(List.of("action"), List.of(metric("reached", "share_of_cohort", null)), null, null, null, null));
 		assertThat(compiled.sql()).startsWith("WITH (SELECT uniqExactIf(actor_kind, actor_id, actor_id != '') FROM events WHERE "
-			+ "project_id = {projectId:UUID} AND timestamp >= toDateTime({from:Int64}, 'UTC') AND timestamp < "
-			+ "toDateTime({to:Int64}, 'UTC')) AS cohort_size\n");
+			+ "project_id = {projectId:UUID} AND timestamp >= fromUnixTimestamp64Milli({from:Int64}) AND timestamp < "
+			+ "fromUnixTimestamp64Milli({to:Int64})) AS cohort_size\n");
 	}
 
 	@Test

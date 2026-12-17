@@ -35,7 +35,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -248,7 +247,6 @@ class SessionPublisherTests extends IntegrationTestBase {
 	}
 
 	@Test
-	@Disabled("bug: E04")
 	void regressionNetworkSwitchAndQuitCloseTheOriginalNetworkSession() {
 		UUID projectId = minecraftProject();
 		enableKind(projectId, packRegistry.require("minecraft").presets().get("minecraft"));
@@ -276,7 +274,6 @@ class SessionPublisherTests extends IntegrationTestBase {
 	}
 
 	@Test
-	@Disabled("bug: E04")
 	void regressionBackendQuitsMatchTheServerThatReportedTheJoin() {
 		UUID projectId = minecraftProject();
 		enableKind(projectId, packRegistry.require("minecraft").presets().get("minecraft"));
@@ -299,7 +296,6 @@ class SessionPublisherTests extends IntegrationTestBase {
 	}
 
 	@Test
-	@Disabled("bug: E09")
 	void regressionMinecraftPublishesCoverageForTheGenericKindWithEvents() {
 		UUID projectId = minecraftProject();
 		actorKindService.ensureGeneric(projectId);

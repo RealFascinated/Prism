@@ -41,7 +41,7 @@ public final class ActorSql {
 
 	/**
 	 * Builds the exact membership relation: one row per actor and UTC day with a qualifying event, carrying the earliest
-	 * and latest observed epoch millisecond of that day. Complete days come from grouped {@code actor_day}; the rest come
+	 * and latest observed epoch millisecond of that day. Settled days come from grouped {@code actor_day}; the rest come
 	 * from raw events received before the watermark. A partition forces raw events throughout, since {@code actor_day}
 	 * does not carry partition properties.
 	 *
@@ -97,6 +97,7 @@ public final class ActorSql {
 		parameters.put("reportToMs", dayStartMillis(scan.lastDay().plusDays(1)));
 		parameters.put("receiptMs", scan.receiptUntil().toEpochMilli());
 		parameters.put("revision", scan.publishedRevision());
+		parameters.put("rulesRevision", scan.publishedRulesRevision());
 		if (plan.acquisitionDimension() != null) {
 			parameters.put("acquisitionDimension", plan.acquisitionDimension());
 		}

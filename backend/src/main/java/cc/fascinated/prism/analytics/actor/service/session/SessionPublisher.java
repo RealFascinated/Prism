@@ -5,8 +5,10 @@ import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
+import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
 import cc.fascinated.prism.analytics.actor.service.ActorSnapshotService;
 import cc.fascinated.prism.common.time.TimeRanges;
+import cc.fascinated.prism.analytics.actor.service.maintenance.ActorMaintenance;
 import cc.fascinated.prism.analytics.actor.service.maintenance.ActorReceiptScanner;
 import cc.fascinated.prism.analytics.actor.service.maintenance.VersionCleanup;
 import cc.fascinated.prism.analytics.clickhouse.write.ClickHouseInserter;
@@ -69,6 +71,8 @@ public class SessionPublisher {
 	private final PackRegistry packRegistry;
 	private final SessionTopologies sessionTopologies;
 	private final ActorKindService actorKindService;
+	private final ActorActivityNames actorActivityNames;
+	private final ActorMaintenance actorMaintenance;
 	private final ActorReceiptScanner receiptScanner;
 	private final ReplayInput replayInput;
 	private final SessionReader sessionReader;
@@ -88,6 +92,8 @@ public class SessionPublisher {
 	 * @param packRegistry resolves the project's pack, which declares the session topology
 	 * @param sessionTopologies the registered topologies
 	 * @param actorKindService parses the staged rules of the kind
+	 * @param actorActivityNames publishes the activity gate of a staged edit
+	 * @param actorMaintenance rebuilds the actor_day rows after a staged edit is published
 	 * @param receiptScanner finds the dirty actors
 	 * @param replayInput streams each actor's events into replays
 	 * @param sessionReader reads the stored versions an actor's replay is diffed against
@@ -99,7 +105,8 @@ public class SessionPublisher {
 	 */
 	public SessionPublisher(ActorKindRepository actorKindRepository, ActorSnapshotService actorSnapshotService,
 		ProjectRepository projectRepository, PackRegistry packRegistry, SessionTopologies sessionTopologies,
-		ActorKindService actorKindService, ActorReceiptScanner receiptScanner, ReplayInput replayInput,
+		ActorKindService actorKindService, ActorActivityNames actorActivityNames,
+		ActorMaintenance actorMaintenance, ActorReceiptScanner receiptScanner, ReplayInput replayInput,
 		SessionReader sessionReader, ClickHouseInserter inserter, Client client, ClickHouseMutations mutations,
 		ObjectMapper objectMapper, ActorBuildProperties properties, PlatformTransactionManager transactionManager) {
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
@@ -109,6 +116,8 @@ public class SessionPublisher {
 		this.packRegistry = packRegistry;
 		this.sessionTopologies = sessionTopologies;
 		this.actorKindService = actorKindService;
+		this.actorActivityNames = actorActivityNames;
+		this.actorMaintenance = actorMaintenance;
 		this.receiptScanner = receiptScanner;
 		this.replayInput = replayInput;
 		this.sessionReader = sessionReader;
@@ -132,14 +141,53 @@ public class SessionPublisher {
 	 * @throws ApiException 404 {@code actor_kind_not_found} when the project has not enabled the kind
 	 */
 	public PublicationResult publish(UUID projectId, String actorKind, Instant publishAt) {
+		return publish(projectId, actorKind, publishAt, true);
+	}
+
+	/**
+	 * Publishes one kind like {@link #publish(UUID, String, Instant)}, but first checks under the kind's lock whether the
+	 * kind still needs its first-touch bindings installed. When it does and the caller has not installed them, nothing is
+	 * written and {@link PublicationResult.Outcome#INSTALL_REQUIRED} is returned, so the caller installs outside any lock and
+	 * publishes again. A build that cannot take the lock returns {@link PublicationResult.Outcome#BUSY} without ever
+	 * installing, so it fences nothing and cannot invalidate the publication that holds the lock.
+	 *
+	 * @param projectId the project, from the build job
+	 * @param actorKind the actor kind
+	 * @param publishAt the build time, frozen by the caller
+	 * @param firstTouchInstalled whether the caller has installed the first-touch bindings for this attempt
+	 * @return what the publication did; a guard that failed is reported, not thrown
+	 * @throws ApiException 404 {@code actor_kind_not_found} when the project has not enabled the kind
+	 */
+	public PublicationResult publish(UUID projectId, String actorKind, Instant publishAt, boolean firstTouchInstalled) {
 		return transactionTemplate.execute((status) -> {
 			ActorKindRow row = actorKindRepository.findOfProject(projectId, actorKind).orElseThrow(
 				() -> new ApiException(HttpStatus.NOT_FOUND, "actor_kind_not_found", "Actor kind not found"));
 			if (!actorKindRepository.tryLockPublication(projectId + ":" + actorKind)) {
 				return PublicationResult.stopped(PublicationResult.Outcome.BUSY, row.getPublishedRevision());
 			}
+			if (!firstTouchInstalled && (row.getPendingRules() != null || row.getPublishedRevision() == 0)) {
+				return PublicationResult.stopped(PublicationResult.Outcome.INSTALL_REQUIRED, row.getPublishedRevision());
+			}
 			return publishLocked(projectId, actorKind, publishAt);
 		});
+	}
+
+	/**
+	 * Publishes the activity gate of a kind with a staged edit, then rebuilds the {@code actor_day} rows. It runs inside
+	 * the publication lock of that kind, after the busy check, so a rival build never rewrites the gate of a kind being
+	 * published.
+	 *
+	 * @param projectId the project
+	 * @param row the kind being published
+	 * @param project the project, for its retention
+	 */
+	private void publishStagedActivity(UUID projectId, ActorKindRow row, ProjectRow project) {
+		ActorRules staged = actorKindService.stagedRules(row);
+		if (staged == null) {
+			return;
+		}
+		actorActivityNames.publish(projectId, row.getKind(), row.getRevision(), staged);
+		actorMaintenance.reconcileActorDay(projectId, project.getRetentionDays(), LocalDate.now(ZoneOffset.UTC));
 	}
 
 	/**
@@ -156,21 +204,22 @@ public class SessionPublisher {
 		if (row.isFenced()) {
 			return PublicationResult.stopped(PublicationResult.Outcome.FENCED, row.getPublishedRevision());
 		}
+		ProjectRow project = projectRepository.findById(projectId).orElse(null);
+		if (project == null || project.getDeletionRequestedAt() != null) {
+			return PublicationResult.stopped(PublicationResult.Outcome.PROJECT_UNAVAILABLE,
+				row.getPublishedRevision());
+		}
+		publishStagedActivity(projectId, row, project);
 		Instant horizon = receiptScanner.cappedHorizon(publishAt.minus(properties.asyncFlushAllowance())
 			.minus(properties.safetyMargin()).truncatedTo(ChronoUnit.MILLIS), row.getReceiptUntil());
 		if (row.getReceiptUntil() != null && !horizon.isAfter(row.getReceiptUntil())) {
 			return PublicationResult.stopped(PublicationResult.Outcome.NOTHING_TO_PUBLISH,
 				row.getPublishedRevision());
 		}
-		ProjectRow project = projectRepository.findById(projectId).orElse(null);
-		if (project == null || project.getDeletionRequestedAt() != null) {
-			return PublicationResult.stopped(PublicationResult.Outcome.PROJECT_UNAVAILABLE,
-				row.getPublishedRevision());
-		}
 		ProjectPack pack = packRegistry.require(project.getType());
-		SessionTopology topology = sessionTopologies.require(pack.sessionTopology());
 		ActorRules stagedRules = actorKindService.stagedRules(row);
 		ActorRules rules = stagedRules != null ? stagedRules : actorKindService.publishedRules(row);
+		SessionTopology topology = sessionTopologies.forRules(pack.sessionTopology(), rules);
 		int retentionDays = project.getRetentionDays();
 		Instant floor = publishAt.minus(Duration.ofDays(retentionDays));
 		long newRevision = row.getPublishedRevision() + 1;
@@ -399,7 +448,8 @@ public class SessionPublisher {
 			PROJECT_UNAVAILABLE,
 			FENCED,
 			EPOCH_CHANGED,
-			REVISION_CHANGED
+			REVISION_CHANGED,
+			INSTALL_REQUIRED
 		}
 	}
 }

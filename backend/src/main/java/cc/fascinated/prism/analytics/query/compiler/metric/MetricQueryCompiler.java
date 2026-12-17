@@ -59,6 +59,7 @@ public class MetricQueryCompiler {
 		MetricKind.GAUGE, EnumSet.of(Aggregation.LATEST, Aggregation.AVG, Aggregation.MIN, Aggregation.MAX),
 		MetricKind.HISTOGRAM, EnumSet.of(Aggregation.SUM, Aggregation.RATE, Aggregation.AVG, Aggregation.MIN,
 			Aggregation.MAX, Aggregation.P50, Aggregation.P90, Aggregation.P95, Aggregation.P99));
+	private static final long MILLIS_PER_SECOND = 1000L;
 	private static final long FIVE_MINUTES_SECONDS = QueryInterval.FIVE_MINUTES.seconds();
 	private static final long ONE_HOUR_SECONDS = QueryInterval.ONE_HOUR.seconds();
 	private static final long ONE_DAY_SECONDS = QueryInterval.ONE_DAY.seconds();
@@ -151,8 +152,8 @@ public class MetricQueryCompiler {
 		Map<String, Object> parameters = new LinkedHashMap<>();
 		parameters.put("projectId", projectId.toString());
 		parameters.put("metric", metric);
-		parameters.put("from", window.fromEpoch());
-		parameters.put("to", window.toEpoch());
+		parameters.put("from", window.fromMillis());
+		parameters.put("to", window.toMillis());
 		Scope scope = new Scope(parameters, groupBy);
 		for (int index = 0; index < filters.size(); index++) {
 			scope.conditions.add(filterSql.compile(filters.get(index), "filter" + index, parameters,
@@ -168,7 +169,7 @@ public class MetricQueryCompiler {
 			return compileMultiSeries(groupBy, columns, kind, scope, rollup, window, serverSettings);
 		}
 		String sql = seriesSql(aggregation, ratePer, kind, scope, rollup, window);
-		return new CompiledQuery(sql, parameters, window.fromEpoch(), window.toEpoch(), window.interval(), aggregation,
+		return new CompiledQuery(sql, parameters, window.fromMillis(), window.toMillis(), window.interval(), aggregation,
 			groupBy, rollup.rolledUp(), serverSettings, List.of(), List.of(), 0, QuerySource.METRICS, false);
 	}
 
@@ -199,8 +200,8 @@ public class MetricQueryCompiler {
 		Map<String, Object> parameters = new LinkedHashMap<>();
 		parameters.put("projectId", projectId.toString());
 		parameters.put("metric", metric);
-		parameters.put("from", window.fromEpoch());
-		parameters.put("to", window.toEpoch());
+		parameters.put("from", window.fromMillis());
+		parameters.put("to", window.toMillis());
 		parameters.put("valueBuckets", valueBuckets);
 		Scope scope = new Scope(parameters, groupBy);
 		for (int index = 0; index < filters.size(); index++) {
@@ -223,7 +224,7 @@ public class MetricQueryCompiler {
 			+ ", any(" + QueryColumns.INDEX_WIDTH + ") AS " + QueryColumns.RANGE_WIDTH + "\nFROM (\n" + ranged
 			+ "\n)\nGROUP BY " + QueryColumns.BUCKET + ", " + QueryColumns.VALUE_BUCKET + "\nORDER BY "
 			+ QueryColumns.BUCKET + ", " + QueryColumns.VALUE_BUCKET;
-		return new CompiledQuery(sql, parameters, window.fromEpoch(), window.toEpoch(), window.interval(), null, groupBy,
+		return new CompiledQuery(sql, parameters, window.fromMillis(), window.toMillis(), window.interval(), null, groupBy,
 			rollup.rolledUp(), Map.of("prefer_column_name_to_alias", "1", "join_use_nulls", "1"), List.of(), List.of(), 0,
 			QuerySource.METRICS, true);
 	}
@@ -295,7 +296,8 @@ public class MetricQueryCompiler {
 	 */
 	private static Rollup tableSource(QueryWindow window) {
 		for (Rollup rollup : List.of(Rollup.DAILY, Rollup.HOURLY, Rollup.FIVE_MINUTES)) {
-			if (window.fromEpoch() % rollup.seconds == 0 && window.toEpoch() % rollup.seconds == 0) {
+			long rollupMillis = rollup.seconds * MILLIS_PER_SECOND;
+			if (window.fromMillis() % rollupMillis == 0 && window.toMillis() % rollupMillis == 0) {
 				return rollup;
 			}
 		}
@@ -431,7 +433,7 @@ public class MetricQueryCompiler {
 			sql = SeriesRanking.wrapMetrics(sql, groupColumns, columns.size(),
 				first.summedAcrossBuckets(), queryProperties.maxGroups());
 		}
-		return new CompiledQuery(sql, scope.parameters, window.fromEpoch(), window.toEpoch(), window.interval(), null,
+		return new CompiledQuery(sql, scope.parameters, window.fromMillis(), window.toMillis(), window.interval(), null,
 			groupBy, rollup.rolledUp(), serverSettings, columns.stream().map(TableColumns.Column::key).toList(),
 			columns.stream().map(TableColumns.Column::aggregation).toList(), 0, QuerySource.METRICS, false);
 	}
@@ -482,7 +484,7 @@ public class MetricQueryCompiler {
 		String sql = "SELECT " + String.join(", ", outer) + "\nFROM " + source + "\nORDER BY "
 			+ tableColumns.order(request, columns, groupBy) + "\nLIMIT {limit:UInt32}";
 		List<String> metricKeys = columns.stream().map(TableColumns.Column::key).toList();
-		return new CompiledQuery(sql, scope.parameters, window.fromEpoch(), window.toEpoch(), null, null, groupBy,
+		return new CompiledQuery(sql, scope.parameters, window.fromMillis(), window.toMillis(), null, null, groupBy,
 			rollup.rolledUp(), serverSettings, metricKeys, columns.stream().map(TableColumns.Column::aggregation).toList(),
 			limit, QuerySource.METRICS, false);
 	}
@@ -527,8 +529,8 @@ public class MetricQueryCompiler {
 			StringBuilder sql = new StringBuilder("FROM ").append(table);
 			List<String> where = new ArrayList<>();
 			where.add(SERIES_SCOPE);
-			where.add(rollup.timeColumn() + " >= toDateTime({from:Int64}, 'UTC') AND " + rollup.timeColumn()
-				+ " < toDateTime({to:Int64}, 'UTC')");
+			where.add(rollup.timeColumn() + " >= fromUnixTimestamp64Milli({from:Int64}) AND " + rollup.timeColumn()
+				+ " < fromUnixTimestamp64Milli({to:Int64})");
 			String seriesWhere = SERIES_SCOPE + conditions.stream().map((condition) -> " AND " + condition)
 				.reduce("", String::concat);
 			if (groupBy.isEmpty()) {

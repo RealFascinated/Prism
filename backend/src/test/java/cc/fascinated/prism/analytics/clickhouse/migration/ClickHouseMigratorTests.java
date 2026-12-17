@@ -33,7 +33,6 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -239,7 +238,7 @@ class ClickHouseMigratorTests {
 
 	@Test
 	void failsWhenAnotherRunnerKeepsTheLock() {
-		client.execute("CREATE TABLE " + ClickHouseMigrator.LOCK_TABLE + " (id UInt8) ENGINE = Memory").join();
+		createLock("other-run", "now64(3, 'UTC') + toIntervalHour(1)");
 
 		assertThatThrownBy(() -> new ClickHouseMigrator(client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN,
 			Duration.ofSeconds(2), Duration.ofHours(1)).migrate())
@@ -249,9 +248,8 @@ class ClickHouseMigratorTests {
 	}
 
 	@Test
-	void breaksAStaleLock() throws Exception {
-		client.execute("CREATE TABLE " + ClickHouseMigrator.LOCK_TABLE + " (id UInt8) ENGINE = Memory").join();
-		Thread.sleep(2000);
+	void breaksALockWhoseLeaseExpired() throws Exception {
+		createLock("crashed-run", "now64(3, 'UTC') - toIntervalSecond(1)");
 
 		new ClickHouseMigrator(client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN, Duration.ofSeconds(30),
 			Duration.ofSeconds(1)).migrate();
@@ -261,7 +259,6 @@ class ClickHouseMigratorTests {
 	}
 
 	@Test
-	@Disabled("bug: E10")
 	void regressionActiveMigrationCannotLoseItsLockToAStaleTakeover(@TempDir Path directory) throws Exception {
 		Files.writeString(directory.resolve("V1__test.sql"), "CREATE TABLE IF NOT EXISTS test (id UInt8) ENGINE = Memory");
 		String pattern = "file:" + directory + "/V*.sql";
@@ -382,5 +379,10 @@ class ClickHouseMigratorTests {
 	private long lockCount() {
 		return count("SELECT count() FROM system.tables WHERE database = currentDatabase() AND name = '"
 			+ ClickHouseMigrator.LOCK_TABLE + "'");
+	}
+
+	private void createLock(String owner, String leaseExpression) {
+		client.execute("CREATE TABLE " + ClickHouseMigrator.LOCK_TABLE + " ENGINE = Memory AS SELECT '" + owner
+			+ "' AS owner, " + leaseExpression + " AS lease_expires_at").join();
 	}
 }

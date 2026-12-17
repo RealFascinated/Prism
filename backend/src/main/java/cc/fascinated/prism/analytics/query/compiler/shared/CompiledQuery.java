@@ -8,8 +8,8 @@ import java.util.Map;
  *
  * @param sql          parameterised SQL, ClickHouse for the events source and Postgres for usage; every request value is in {@code parameters}
  * @param parameters   query parameters by name
- * @param fromEpoch    start of the first bucket, epoch seconds; the start of the range for a table query
- * @param toEpoch      end of the last bucket (exclusive), epoch seconds; the end of the range for a table query
+ * @param fromMillis   start of the first bucket, epoch milliseconds; the exact start of the range for a table query
+ * @param toMillis     end of the last bucket (exclusive), epoch milliseconds; the exact end of the range for a table query
  * @param interval     the resolved bucket width, never {@link QueryInterval#AUTO}; {@code null} for a table query
  * @param aggregation  the aggregation, which decides how empty buckets read; {@code null} for a table query or a multi-metric time series
  * @param groupBy      the group-by fields in output order; each row carries them as {@code group0}, {@code group1}, ...
@@ -21,10 +21,22 @@ import java.util.Map;
  * @param source       which database the SQL runs on
  * @param distribution whether the query is a distribution over time: rows of time bucket, value column and count
  */
-public record CompiledQuery(String sql, Map<String, Object> parameters, long fromEpoch, long toEpoch,
+public record CompiledQuery(String sql, Map<String, Object> parameters, long fromMillis, long toMillis,
 	QueryInterval interval, Aggregation aggregation, List<String> groupBy, boolean fromRollup,
 	Map<String, String> serverSettings, List<String> metricKeys, List<Aggregation> metricAggregations, int limit, QuerySource source,
 	boolean distribution) {
+
+	/** @return the start in whole epoch seconds, rounded down, which is what bucket arithmetic steps from */
+	public long fromEpoch() {
+		return Math.floorDiv(fromMillis, 1000L);
+	}
+
+	/**
+	 * @return the end in whole epoch seconds, rounded up so a sub-second end still covers its last second
+	 */
+	public long toEpoch() {
+		return Math.ceilDiv(toMillis, 1000L);
+	}
 
 	/** Whether the query is a table query, which answers with one row per group and no buckets. */
 	public boolean table() {

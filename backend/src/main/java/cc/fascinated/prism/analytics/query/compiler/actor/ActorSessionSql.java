@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.compiler.actor;
 
+import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseSql;
 import com.clickhouse.client.api.query.QuerySettings;
 import java.util.Map;
@@ -27,7 +28,8 @@ public final class ActorSessionSql {
 	 * closes included and counted separately), the left-censored starts left out of those counts, and the stream IDs that
 	 * report sessions in the window.
 	 * <p>
-	 * Lengths are the sum of each session's connected offsets. Median of an even count averages the two middle values.
+	 * Lifecycle sessions measure connected time. Inactivity sessions measure the time from their first to last event.
+	 * Median of an even count averages the two middle values.
 	 * A count of zero closed sessions yields null, not zero.
 	 *
 	 * @param plan     the session plan
@@ -37,11 +39,13 @@ public final class ActorSessionSql {
 	 */
 	public static ActorStatement totals(ActorPlan plan, ActorScan scan, QuerySettings settings) {
 		Map<String, Object> parameters = ActorSql.parameters(plan, scan);
+		String length = plan.sessionMode() == Mode.INACTIVITY
+			? "end_ms - start_ms"
+			: "arraySum(r -> toInt64(tupleElement(r, 2)) - toInt64(tupleElement(r, 1)), connected_ranges)";
 		String sql = "WITH " + versions(plan) + ", "
 			+ "sessions AS (SELECT actor_id, stream_id, estimated, incomplete, left_censored, "
 			+ "toUInt8(close_reason NOT IN " + UNCLOSED + ") AS closed, "
-			+ "arraySum(r -> toInt64(tupleElement(r, 2)) - toInt64(tupleElement(r, 1)), connected_ranges) AS length_ms "
-			+ "FROM versions WHERE superseded = 0 AND left_censored = 0 "
+			+ length + " AS length_ms FROM visible_sessions WHERE left_censored = 0 "
 			+ "AND start_ms >= {reportFromMs:Int64} AND start_ms < {reportToMs:Int64}) "
 			+ "SELECT count() AS sessions, uniqExact(actor_id) AS starters, "
 			+ "if(uniqExact(actor_id) = 0, NULL, count() / uniqExact(actor_id)) AS sessions_per_actor, "
@@ -52,7 +56,7 @@ public final class ActorSessionSql {
 			+ "if(countIf(closed = 1) = 0, NULL, "
 			+ "(quantileExactLowIf(0.5)(length_ms, closed = 1) + quantileExactHighIf(0.5)(length_ms, closed = 1)) / 2) "
 			+ "AS median_session_ms, "
-			+ "(SELECT count() FROM versions WHERE superseded = 0 AND left_censored = 1 "
+			+ "(SELECT count() FROM visible_sessions WHERE left_censored = 1 "
 				+ "AND start_ms >= {reportFromMs:Int64} AND start_ms < {reportToMs:Int64}) AS censored_sessions, "
 				+ "groupUniqArray(stream_id) AS sources "
 			+ "FROM sessions";
@@ -74,10 +78,10 @@ public final class ActorSessionSql {
 		String activityStreams = plan.activityStreamIds().isEmpty()
 			? "0"
 			: plan.activityStreamIds().stream().map(ClickHouseSql::literal).collect(Collectors.joining(", "));
-		long dayCount = plan.window().dayCount();
+		long dayCount = java.time.temporal.ChronoUnit.DAYS.between(scan.firstDay(), scan.lastDay()) + 1;
 		String sql = "WITH " + versions(plan) + ", "
-			+ "sessions AS (SELECT actor_id, stream_id, connected_ranges, active_ranges FROM versions "
-			+ "WHERE superseded = 0 AND end_ms > {reportFromMs:Int64}), "
+			+ "sessions AS (SELECT actor_id, stream_id, connected_ranges, active_ranges FROM visible_sessions "
+			+ "WHERE end_ms > {reportFromMs:Int64}), "
 			+ "connected AS (SELECT stream_id, toInt64(tupleElement(r, 1)) AS range_start, "
 			+ "toInt64(tupleElement(r, 2)) AS range_end FROM sessions ARRAY JOIN connected_ranges AS r), "
 			+ "active AS (SELECT toInt64(tupleElement(r, 1)) AS range_start, toInt64(tupleElement(r, 2)) AS range_end "
@@ -114,7 +118,7 @@ public final class ActorSessionSql {
 	 * Builds the newest version of every session of the plan's scope, read at the pinned revision and not earlier than the
 	 * retained start. A version above the pinned revision is not visible, so a publication in flight changes nothing.
 	 *
-	 * @return the CTE body, which yields one row per session key
+	 * @return the CTEs that select the winning version, then filter its stream and remove tombstones
 	 */
 	private static String versions(ActorPlan plan) {
 		String scope = plan.partitionValue() == null ? "'actor'" : "'partition'";
@@ -128,10 +132,11 @@ public final class ActorSessionSql {
 			+ "close_reason, connected_ranges, active_ranges, "
 			+ "toUnixTimestamp64Milli(started_at) AS start_ms, toUnixTimestamp64Milli(ended_at) AS end_ms "
 			+ "FROM actor_sessions WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
-			+ "AND publish_revision <= {revision:UInt64} AND toString(scope) = " + scope + partition + stream
+			+ "AND publish_revision <= {revision:UInt64} AND toString(scope) = " + scope + partition
 			+ " AND started_at >= fromUnixTimestamp64Milli({scanFromMs:Int64}) "
 			+ "AND started_at < fromUnixTimestamp64Milli({reportToMs:Int64}) "
-			+ "ORDER BY publish_revision DESC LIMIT 1 BY actor_id, partition_key, started_at)";
+			+ "ORDER BY publish_revision DESC LIMIT 1 BY actor_id, partition_key, started_at), "
+			+ "visible_sessions AS (SELECT * FROM versions WHERE superseded = 0" + stream + ")";
 	}
 
 	/**

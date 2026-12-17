@@ -28,24 +28,28 @@ public final class ActorAcquisitionSql {
 			+ "tupleElement(state, 2) AS value FROM ("
 			+ "SELECT actor_id, argMinMerge(first_state) AS state FROM actor_first_touch "
 			+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
-			+ "AND dimension = {acquisitionDimension:String} AND revision = {revision:UInt64} AND actor_id != '' "
+			+ "AND dimension = {acquisitionDimension:String} AND revision = {rulesRevision:UInt64} AND actor_id != '' "
 			+ "GROUP BY actor_id "
 			+ "HAVING min(first_at) >= fromUnixTimestamp64Milli({scanFromMs:Int64}) "
 			+ "AND min(first_at) < fromUnixTimestamp64Milli({receiptMs:Int64}))";
 	}
 
 	/**
-	 * Builds the set of actors whose first-activity event is recorded in the published membership. An entrant in this set
+	 * Builds the set of actors with a first-activity event visible at the pinned watermark. An entrant in this set
 	 * whose first touch is missing has an expected state that never arrived, so it is incomplete rather than unattributed.
 	 *
 	 * @param plan the plan, which names the first-activity events
-	 * @param scan the day bounds
 	 * @return a subquery yielding {@code actor_id} and {@code expected}, one row per actor
 	 */
-	static String entryExpected(ActorPlan plan, ActorScan scan) {
-		return "SELECT actor_id, toUInt8(1) AS expected FROM actor_day "
+	static String entryExpected(ActorPlan plan) {
+		if (plan.firstActivityNames().isEmpty()) {
+			return "SELECT '' AS actor_id, toUInt8(1) AS expected WHERE 0";
+		}
+		return "SELECT actor_id, toUInt8(1) AS expected FROM events "
 			+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
-			+ "AND day >= {scanFrom:Date} AND day <= {lastDay:Date} AND actor_id != ''"
+			+ "AND timestamp >= fromUnixTimestamp64Milli({scanFromMs:Int64}) "
+			+ "AND timestamp < fromUnixTimestamp64Milli({reportToMs:Int64}) "
+			+ "AND received_at < fromUnixTimestamp64Milli({receiptMs:Int64}) AND actor_id != ''"
 			+ ActorSql.nameFilter(plan.firstActivityNames(), "event_name")
 			+ " GROUP BY actor_id";
 	}

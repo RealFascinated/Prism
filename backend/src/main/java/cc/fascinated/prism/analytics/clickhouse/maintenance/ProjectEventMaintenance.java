@@ -17,7 +17,9 @@ import org.springframework.stereotype.Component;
 public class ProjectEventMaintenance {
 
 	private static final List<String> TABLES = List.of("events", "events_hourly", "actor_day", "actor_sessions",
-		"actor_touch_bindings", "actor_first_touch");
+		"actor_touch_bindings", "actor_first_touch", "actor_activity_names", "metric_series", "metric_samples",
+		"metric_buckets", "metric_samples_5m", "metric_buckets_5m", "metric_samples_1h", "metric_buckets_1h",
+		"metric_samples_1d", "metric_buckets_1d");
 	private static final List<String> RETENTION_TABLES = List.of("events", "events_hourly", "actor_day",
 		"actor_sessions", "actor_first_touch");
 

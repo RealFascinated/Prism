@@ -46,6 +46,12 @@ public class MinecraftSessionTopology implements SessionTopology {
 	}
 
 	@Override
+	public boolean supports(ActorRules rules) {
+		return rules.mode() == ActorRules.Mode.LIFECYCLE && rules.streams().size() == 2
+			&& rules.streams().stream().filter(ActorRules.Stream::movesPartition).count() == 1;
+	}
+
+	@Override
 	public List<SessionInterval> build(UUID projectId, ActorRules rules, List<SessionReplay.Result> results) {
 		ActorRules.Stream proxyStream = onlyStream(rules, true);
 		ActorRules.Stream backendStream = onlyStream(rules, false);

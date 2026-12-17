@@ -15,7 +15,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
@@ -54,7 +53,6 @@ class TableQueryEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	@Disabled("bug: D07")
 	void regressionEventTableKeepsItsFractionalHalfOpenBounds() throws Exception {
 		long second = Instant.parse("2026-12-01T12:00:00Z").toEpochMilli();
 		for (long offset : List.of(249L, 250L, 749L, 750L)) {

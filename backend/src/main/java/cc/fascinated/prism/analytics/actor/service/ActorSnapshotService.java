@@ -59,6 +59,7 @@ public class ActorSnapshotService {
 		Instant carryInMaxEnd = sessionReader
 			.carryInMaxEnd(projectId, kind, row.getPublishedRevision(), from.toEpochMilli()).orElse(null);
 		return new ActorSnapshot(rules, row.getEpoch(), row.getRevision(), row.getPublishedRevision(),
+			row.publishedRulesRevision(),
 			coverage(row, from, to), carryInMaxEnd);
 	}
 
@@ -84,7 +85,7 @@ public class ActorSnapshotService {
 		boolean built = row.getBuiltAt() != null && row.getReceiptUntil() != null && row.getHistoryFrom() != null;
 		boolean usable = built && !row.isFenced() && !row.getHistoryFrom().isAfter(from)
 			&& !to.isAfter(row.getReceiptUntil());
-		return new SessionCoverage(usable, row.getHistoryFrom(), row.getReceiptUntil(), row.getBuiltAt());
+		return new SessionCoverage(usable, row.isFenced(), row.getHistoryFrom(), row.getReceiptUntil(), row.getBuiltAt());
 	}
 
 	/**
@@ -94,11 +95,13 @@ public class ActorSnapshotService {
 	 * @param epoch the kind's epoch
 	 * @param revision the rules revision the kind is at, which may be ahead of the published one while an edit waits
 	 * @param publishedRevision the revision readers pin for session reads
+	 * @param publishedRulesRevision the rules revision readers pin for first-touch reads
 	 * @param coverage how much of the window the kind's data covers
 	 * @param carryInMaxEnd the latest end among the sessions visible at the pinned revision that began before the window,
 	 *                      or {@code null} when none began before it
 	 */
 	public record ActorSnapshot(ActorRules rules, long epoch, long revision, long publishedRevision,
+		long publishedRulesRevision,
 		SessionCoverage coverage, Instant carryInMaxEnd) {
 	}
 
@@ -106,11 +109,12 @@ public class ActorSnapshotService {
 	 * How the kind's data covers a window.
 	 *
 	 * @param usable whether the window is fully covered by built, unfenced data
+	 * @param fenced whether maintenance has suspended reads of the kind
 	 * @param historyFrom the first instant the kind's history covers, or {@code null} before the first build
 	 * @param receiptUntil the exclusive receipt watermark the data covers up to, or {@code null} before the first build
 	 * @param builtAt when the data was last built, or {@code null} before the first build
 	 */
-	public record SessionCoverage(boolean usable, Instant historyFrom, Instant receiptUntil, Instant builtAt) {
+	public record SessionCoverage(boolean usable, boolean fenced, Instant historyFrom, Instant receiptUntil, Instant builtAt) {
 	}
 
 	/**

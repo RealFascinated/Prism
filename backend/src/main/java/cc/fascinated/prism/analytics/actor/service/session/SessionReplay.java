@@ -116,7 +116,8 @@ public final class SessionReplay {
 		if (rules.mode() == Mode.INACTIVITY) {
 			inactivityTrack.onEvidence(event.at());
 		} else if (rules.mode() == Mode.LIFECYCLE) {
-			lifecycleTracks.computeIfAbsent(event.partitionKey(), (key) -> new LifecycleTrack(stream, key)).apply(event);
+			String partition = stream.movesPartition() ? "" : event.partitionKey();
+			lifecycleTracks.computeIfAbsent(partition, (key) -> new LifecycleTrack(stream, key)).apply(event);
 		}
 	}
 

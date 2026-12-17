@@ -20,7 +20,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
@@ -52,7 +51,6 @@ class ActorKindEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	@Disabled("bug: E05")
 	void regressionFirstBuildInstallsTheNewMinecraftKindsFirstTouches() throws Exception {
 		Account owner = accounts().signUp();
 		UUID projectId = createProject(owner, accounts().createOrg(owner), "minecraft", "minecraft");
@@ -72,7 +70,6 @@ class ActorKindEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	@Disabled("bug: E06")
 	void regressionPublishedActivityEditUpdatesAndBackfillsTheDailyGate() throws Exception {
 		Account owner = accounts().signUp();
 		UUID projectId = createProject(owner, accounts().createOrg(owner), "web", "generic");

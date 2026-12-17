@@ -64,8 +64,8 @@ public class QueryCompiler {
 	private static final Set<Aggregation> OUTER_AGGREGATIONS = EnumSet.of(Aggregation.COUNT, Aggregation.SUM,
 		Aggregation.AVG, Aggregation.MIN, Aggregation.MAX, Aggregation.P50, Aggregation.P90, Aggregation.P95, Aggregation.P99);
 	private static final String COHORT_SIZE = "cohort_size";
-	private static final String ROLLUP_TIME_RANGE = "hour >= toDateTime({from:Int64}, 'UTC') AND hour < toDateTime({to:Int64}, 'UTC')";
-	private static final String TIME_RANGE = "timestamp >= toDateTime({from:Int64}, 'UTC') AND timestamp < toDateTime({to:Int64}, 'UTC')";
+	private static final String ROLLUP_TIME_RANGE = "hour >= fromUnixTimestamp64Milli({from:Int64}) AND hour < fromUnixTimestamp64Milli({to:Int64})";
+	private static final String TIME_RANGE = "timestamp >= fromUnixTimestamp64Milli({from:Int64}) AND timestamp < fromUnixTimestamp64Milli({to:Int64})";
 	private static final String PROJECT_ONLY_FILTER = "project_id = {projectId:UUID}";
 	private static final String PROJECT_FILTER = "project_id = {projectId:UUID} AND event_name = {eventName:String}";
 
@@ -201,8 +201,8 @@ public class QueryCompiler {
 		if (eventName != null) {
 			parameters.put("eventName", eventName);
 		}
-		parameters.put("from", window.fromEpoch());
-		parameters.put("to", window.toEpoch());
+		parameters.put("from", window.fromMillis());
+		parameters.put("to", window.toMillis());
 		List<String> conditions = new ArrayList<>();
 		if (actorKind != null) {
 			parameters.put("actorKind", actorKind);
@@ -229,7 +229,7 @@ public class QueryCompiler {
 		String sql = seriesSql(aggregation, ratePer, request.property(), groupBy, inner, scopeFilter(eventName), conditions,
 			window, fromRollup);
 		Map<String, String> serverSettings = inner == null ? Map.of() : innerRowSettings();
-		return new CompiledQuery(sql, parameters, window.fromEpoch(), window.toEpoch(), window.interval(), aggregation,
+		return new CompiledQuery(sql, parameters, window.fromMillis(), window.toMillis(), window.interval(), aggregation,
 			groupBy, fromRollup, serverSettings, List.of(), List.of(), 0, QuerySource.EVENTS, false);
 	}
 
@@ -278,7 +278,7 @@ public class QueryCompiler {
 				+ ", COALESCE(SUM(" + counters.getFirst().wireName() + "), 0) AS " + QueryColumns.METRIC + "\n" + where
 				+ "\nGROUP BY day\nORDER BY day";
 		}
-		return new CompiledQuery(sql, parameters, window.fromEpoch(), window.toEpoch(),
+		return new CompiledQuery(sql, parameters, window.fromMillis(), window.toMillis(),
 			table ? null : QueryInterval.ONE_DAY, aggregation, List.of(), false, Map.of(), metricKeys, List.of(), 0,
 			QuerySource.USAGE, false);
 	}
@@ -354,7 +354,7 @@ public class QueryCompiler {
 			sql = SeriesRanking.wrapMetrics(sql, groupAliases, metrics.size(),
 				first.summedAcrossBuckets(), queryProperties.maxGroups());
 		}
-		return new CompiledQuery(sql, parameters, window.fromEpoch(), window.toEpoch(), window.interval(), null, groupBy,
+		return new CompiledQuery(sql, parameters, window.fromMillis(), window.toMillis(), window.interval(), null, groupBy,
 			false, Map.of(), metrics.stream().map(TableColumns.Column::key).toList(),
 			metrics.stream().map(TableColumns.Column::aggregation).toList(), 0, QuerySource.EVENTS, false);
 	}
@@ -411,7 +411,7 @@ public class QueryCompiler {
 		}
 		sql.append("\nORDER BY ").append(orderBy).append("\nLIMIT {limit:UInt32}");
 		List<String> metricKeys = metrics.stream().map(TableColumns.Column::key).toList();
-		return new CompiledQuery(sql.toString(), parameters, window.fromEpoch(), window.toEpoch(), null, null, groupBy,
+		return new CompiledQuery(sql.toString(), parameters, window.fromMillis(), window.toMillis(), null, null, groupBy,
 			false, innerRowSettings(), metricKeys, metrics.stream().map(TableColumns.Column::aggregation).toList(), limit,
 			QuerySource.EVENTS, false);
 	}
