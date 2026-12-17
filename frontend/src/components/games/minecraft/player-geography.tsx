@@ -9,7 +9,6 @@ import {
 	groupLabelOf,
 	otherGroup,
 	playerQuery,
-	retentionFigure,
 	unattributedGroup,
 	unknownGroup,
 } from "@/lib/queries/players"
@@ -46,7 +45,7 @@ const dimensionLabels: Record<SourceDimension, string> = {
 
 /**
  * Where the range's new players came from, grouped by country or platform: each group's players
- * as a bar behind its row, and their day 7 return.
+ * as a bar behind its row. Day 7 returns are ranked on the Retention ranking card.
  *
  * @param props.section the page's section props
  */
@@ -71,13 +70,6 @@ export function NewPlayerSources({ section }: { section: PlayerSectionProps }) {
 		return dimension === "platform"
 			? platformName(group)
 			: countryName(group, section.locale)
-	}
-	const returnText = (group: EntrantGroup) => {
-		const retention = retentionFigure(group)
-		if (retention.state === "value") {
-			return figure(retention.value, "percent_unit", 0, section.locale)
-		}
-		return retention.state === "pending" ? "Pending" : "–"
 	}
 	return (
 		<ListPanel
@@ -107,17 +99,12 @@ export function NewPlayerSources({ section }: { section: PlayerSectionProps }) {
 				emptyMessage="No new players in this range."
 			>
 				<BarList
-					header={[dimensionLabels[dimension], "Players", "Day 7"]}
+					header={[dimensionLabels[dimension], "Players"]}
 					rows={groups.map((group) => ({
 						key: group.group,
 						label: labelOf(group.group),
 						weight: group.cohortSize,
-						cells: [
-							group.cohortSize === null
-								? "Pending"
-								: figure(group.cohortSize, "number", 0, section.locale),
-							returnText(group),
-						],
+						cells: [figure(group.cohortSize, "number", 0, section.locale)],
 					}))}
 				/>
 			</GameQueryState>

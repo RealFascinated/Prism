@@ -5,8 +5,15 @@ import type {
 } from "./game-analytics"
 
 import {
+	type ActorDistribution,
+	activityMatrix,
+	bucketRanges,
 	cohortTemplate,
 	dailyTemplate,
+	type DistributionState,
+	distributionMeasure,
+	distributionStateOf,
+	distributionTemplate,
 	entrantGroups,
 	groupLabelOf,
 	isPlayerKindEnabled,
@@ -171,5 +178,72 @@ describe("acquisition groups", () => {
 		)
 		expect(figures.get("sessions")).toBeNull()
 		expect(figures.get("avg_session_ms")).toBe(300000)
+	})
+})
+
+describe("distributions", () => {
+	test("a distribution request carries only the scope and the measure", () => {
+		const request = withInstants(
+			distributionTemplate(distributionMeasure.activityGrid, serverId),
+			absoluteRange,
+			new Date("2026-02-01T00:00:00.000Z")
+		)
+		expect(request.distribution).toEqual({ measure: "activity_grid" })
+		expect(request.filters).toEqual([
+			{ property: "server", op: "eq", value: serverId },
+		])
+		expect(request).not.toHaveProperty("metrics")
+		expect(request).not.toHaveProperty("interval")
+	})
+
+	test("the last bucket is open-ended and every other bucket ends at the next edge", () => {
+		expect(bucketRanges([0, 60_000, 600_000])).toEqual([
+			{ lower: 0, upper: 60_000 },
+			{ lower: 60_000, upper: 600_000 },
+			{ lower: 600_000, upper: null },
+		])
+	})
+
+	test.each<[string, [ActorDistribution, number], DistributionState]>([
+		[
+			"a building answer has no figures to show yet",
+			[{ measure: "early_dropoff", status: "building" }, 10],
+			"processing",
+		],
+		[
+			"an answer with no population is empty, not zero",
+			[{ measure: "early_dropoff", status: "ok" }, 0],
+			"empty",
+		],
+		[
+			"an answer with actors is ready",
+			[{ measure: "early_dropoff", status: "ok" }, 42],
+			"ready",
+		],
+	])("%s", (_name, [distribution, population], expected) => {
+		expect(distributionStateOf(distribution, population)).toBe(expected)
+	})
+
+	test("an activity grid places cells by weekday and hour and reads missing hours as unknown", () => {
+		const matrix = activityMatrix([
+			{ weekday: 7, hour: 23, observed_hours: 4, average_actors: 3.5 },
+			{ weekday: 1, hour: 0, observed_hours: 0 },
+		])
+		expect(matrix).toHaveLength(7)
+		expect(matrix[0]).toHaveLength(24)
+		expect(matrix[0][0]).toEqual({
+			weekday: 1,
+			hour: 0,
+			observedHours: 0,
+			averageActors: null,
+		})
+		expect(matrix[6][23]).toEqual({
+			weekday: 7,
+			hour: 23,
+			observedHours: 4,
+			averageActors: 3.5,
+		})
+		expect(matrix[3][12].observedHours).toBe(0)
+		expect(matrix[3][12].averageActors).toBeNull()
 	})
 })

@@ -350,3 +350,130 @@ export function isPlayerKindEnabled(
 ): boolean {
 	return kinds.some((kind) => kind.kind === playerKind)
 }
+
+/** The session and activity measures of the distribution query, by their wire names. */
+export const distributionMeasure = {
+	firstSession: "first_session_ms_buckets",
+	earlyDropoff: "early_dropoff",
+	secondSessionGap: "second_session_gap_ms",
+	playtime: "playtime_ms_buckets",
+	activityGrid: "activity_grid",
+} as const
+
+export type DistributionMeasure =
+	(typeof distributionMeasure)[keyof typeof distributionMeasure]
+
+/** One answer of a distribution query. */
+export type ActorDistribution = NonNullable<
+	GameAnalyticsResponse["distribution"]
+>
+
+/** One weekday and UTC hour of the activity grid, as the answer gives it. */
+export type ActivityGridCell = NonNullable<ActorDistribution["grid"]>[number]
+
+/** The weekdays of the activity grid, Monday first, ISO numbered from 1. */
+export const weekdayCount = 7
+
+/** The UTC hours of the activity grid. */
+export const hourCount = 24
+
+/**
+ * A distribution query of the page: the measure over the player scope. A distribution takes no
+ * aggregation, metrics or interval, so the template carries only the scope and the measure.
+ *
+ * @param measure the distribution to compute
+ * @param serverId the server the page is scoped to, if any
+ */
+export function distributionTemplate(
+	measure: DistributionMeasure,
+	serverId: string | undefined
+): PlayerQueryTemplate {
+	return { ...playerScope(serverId), distribution: { measure } }
+}
+
+/** The span of one bucket: its lower edge and its upper edge, or null for the open-ended last one. */
+export type BucketRange = { lower: number; upper: number | null }
+
+/**
+ * The span of each bucket, from the ascending lower edges of an answer. The last bucket is open
+ * above, so its upper edge is null.
+ *
+ * @param edges the lower edges in milliseconds, ascending
+ */
+export function bucketRanges(edges: readonly number[]): BucketRange[] {
+	return edges.map((lower, index) => ({
+		lower,
+		upper: index + 1 < edges.length ? edges[index + 1] : null,
+	}))
+}
+
+/**
+ * Whether a distribution can show figures yet. A building or partial answer has no counts, and an
+ * answer with nothing in it has no population to show.
+ *
+ * - `processing`: the kind's history is still being built or no day is settled yet.
+ * - `empty`: the window has no actors for this measure.
+ * - `ready`: there are actors to show.
+ */
+export type DistributionState = "processing" | "empty" | "ready"
+
+/**
+ * The state of a distribution answer.
+ *
+ * @param distribution the answer
+ * @param population the actors the answer describes, or null when the answer gives none
+ */
+export function distributionStateOf(
+	distribution: ActorDistribution,
+	population: number | null
+): DistributionState {
+	if (distribution.status !== "ok") {
+		return "processing"
+	}
+	return population === null || population === 0 ? "empty" : "ready"
+}
+
+/**
+ * The actors in the grid's observed hours, summed over every cell. Zero means no hour of the week
+ * was observed, so the grid has nothing to show.
+ *
+ * @param cells the activity grid cells of an answer
+ */
+export function observedGridHours(cells: readonly ActivityGridCell[]): number {
+	return cells.reduce((total, cell) => total + cell.observed_hours, 0)
+}
+
+/** One cell of the weekday by hour matrix: its mean active actors, null when no hour was observed. */
+export type ActivityMatrixCell = {
+	weekday: number
+	hour: number
+	observedHours: number
+	averageActors: number | null
+}
+
+/**
+ * The activity grid as a weekday by hour matrix, Monday first and hour 0 first. A cell the answer
+ * does not list is unobserved, so it reads as null, never as zero.
+ *
+ * @param cells the activity grid cells of an answer, in any order
+ * @returns one row per weekday, each with one cell per UTC hour
+ */
+export function activityMatrix(
+	cells: readonly ActivityGridCell[]
+): ActivityMatrixCell[][] {
+	const byCell = new Map(
+		cells.map((cell) => [`${cell.weekday}|${cell.hour}`, cell])
+	)
+	return Array.from({ length: weekdayCount }, (_, weekdayIndex) =>
+		Array.from({ length: hourCount }, (_hour, hour) => {
+			const weekday = weekdayIndex + 1
+			const cell = byCell.get(`${weekday}|${hour}`)
+			return {
+				weekday,
+				hour,
+				observedHours: cell?.observed_hours ?? 0,
+				averageActors: numberOrNull(cell?.average_actors ?? null),
+			}
+		})
+	)
+}

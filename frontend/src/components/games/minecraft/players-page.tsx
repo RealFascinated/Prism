@@ -23,6 +23,13 @@ import {
 	PlayerTrends,
 } from "./player-activity"
 import { NewPlayerSources } from "./player-geography"
+import { ActivityGridCard } from "./activity-grid"
+import { RetentionRankingCard } from "./retention-ranking"
+import {
+	FirstSessionCard,
+	PlaytimeCard,
+	SecondSessionCard,
+} from "./session-distribution"
 
 /** The text every section shows when the project does not enable players. */
 
@@ -134,6 +141,15 @@ export function PlayersPage({
 						<NewPlayerSources section={section} />
 						<PlayerEngagement {...section} />
 					</PanelGrid>
+					<PanelGrid columns={2}>
+						<FirstSessionCard section={section} />
+						<SecondSessionCard section={section} />
+					</PanelGrid>
+					<PanelGrid columns={2}>
+						<PlaytimeCard section={section} />
+						<ActivityGridCard section={section} />
+					</PanelGrid>
+					<RetentionRankingCard section={section} />
 				</>
 			)}
 		</PageColumn>
