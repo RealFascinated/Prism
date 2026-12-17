@@ -22,13 +22,13 @@ ClickHouse `ALTER TABLE … DELETE` rewrites only the data parts that contain a 
 
 ```bash
 set -e
-test -z "$(find backend/src/main/resources/db/migration/postgres -name 'V12__*.sql' -print)"
+test -z "$(find backend/src/main/resources/db/migration/postgres -name 'V13__*.sql' -print)"
 test -z "$(find backend/src/main/resources/db/migration/clickhouse -name 'V59__*.sql' -print)"
 ```
 
 ## Tasks
 
-1. Add R/db/migration/postgres/V12__server_deletion.sql altering servers only: deletion_state, deletion_stage, deletion_requested_at, completed_units, total_units, last_error_code, deletion_job_id and deleted_at. Keep name and versions on the tombstone. No lease columns: the job's single execution comes from db-scheduler. Map them in A/catalog/model/ServerRow.java with @Modifying compare-and-set transitions in A/catalog/repository/ServerRepository.java.
+1. Add R/db/migration/postgres/V13__server_deletion.sql altering servers only: deletion_state, deletion_stage, deletion_requested_at, completed_units, total_units, last_error_code, deletion_job_id and deleted_at. Keep name and versions on the tombstone. No lease columns: the job's single execution comes from db-scheduler. Map them in A/catalog/model/ServerRow.java with @Modifying compare-and-set transitions in A/catalog/repository/ServerRepository.java.
 
 2. Extend A/catalog/{controller/ServerController,service/ServerService,dto/ServerResponse}.java and add A/catalog/dto/DeleteServerRequest.java. POST /api/v1/projects/{projectId}/servers/{id}/deletion requires active EDIT_SETTINGS, CSRF, the exact current name and revision. In one transaction mark the server deleting, audit the request and enqueue a durable project-scoped db-scheduler job. Repeated requests return the same job. GET detail reports the stage and progress. No restore and no upsert over a deleting or deleted server.
 
@@ -61,7 +61,7 @@ Step 32 measures and reports: the mutation time, bytes read and rewritten, parts
 ```bash
 set -e
 docker compose -f docker/compose.dev.yml up -d
-test "$(find backend/src/main/resources/db/migration/postgres -name 'V12__*.sql' | wc -l)" -eq 1
+test "$(find backend/src/main/resources/db/migration/postgres -name 'V13__*.sql' | wc -l)" -eq 1
 test "$(find backend/src/main/resources/db/migration/clickhouse -name 'V59__*.sql' | wc -l)" -eq 1
 (cd backend && flock "$TMPDIR/gradle.lock" ./gradlew exportOpenApi > "$TMPDIR/gradle-28-api.log" 2>&1)
 (cd frontend && bun run generate:api)
@@ -78,4 +78,4 @@ tail -n 80 "$TMPDIR/gradle-28-build.log"
 
 ## Hand-off
 
-V12 tombstones outlive the data. V59 adds the server dimension for the mutation. Later server-scoped metadata (vote sites, annotations, alert rules) adds a cleanup stage to ServerDeletionService; nothing actor-level is ever deleted by it.
+V13 tombstones outlive the data. V59 adds the server dimension for the mutation. Later server-scoped metadata (vote sites, annotations, alert rules) adds a cleanup stage to ServerDeletionService; nothing actor-level is ever deleted by it.

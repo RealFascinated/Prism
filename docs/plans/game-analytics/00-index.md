@@ -20,7 +20,7 @@ Every step inherits [00-rules.md](00-rules.md): storage, scope, sessions, report
 
 Steps 35, 36, 37 and 38 all edit the Players page and run in that order: 35 → 36 → 37 → 38.
 
-Step 08 cannot start until the 07b ruling is recorded below. The ruling picks one session builder (JVM replay or native ClickHouse SQL); the other is not shipped.
+The 07b ruling is recorded under "Decided by owner": the JVM replay ships and the native ClickHouse SQL builder is not shipped. Step 08 tasks 1–6 are built as written.
 
 ## Steps
 
@@ -37,7 +37,7 @@ Step 08 cannot start until the 07b ruling is recorded below. The ruling picks on
 | [07 · Read retained actor profiles as of an instant](07-trait-snapshots.md) | Backend | S | 06c |
 | [07b · Spike native ClickHouse sessionisation against the Java replay](07b-session-builder-spike.md) | Spike | M | 02, 05 |
 | [07c · Register the server table and its proxy-backend lookup](07c-server-registry.md) | Backend and Storage | S | 04 |
-| [08 · Replay sessions and publish versioned session rows](08-session-replay.md) | Backend and Storage | L | 02, 04, 05, 07b ruling, 07c |
+| [08 · Replay sessions and publish versioned session rows](08-session-replay.md) | Backend and Storage | L | 02, 04, 05, 07b, 07c |
 | [09 · Materialize bounded first activity dimensions separately](09-first-touch.md) | Storage | L | 06c, 08 |
 | [10 · Scan receipts and publish session versions](10-session-publication.md) | Backend | L | 06c, 08, 09 |
 | [11 · Coordinate builds, retention, reconciliation and deletion](11-scheduler-maintenance.md) | Backend | L | 10 |
@@ -79,16 +79,16 @@ Step 08 cannot start until the 07b ruling is recorded below. The ruling picks on
 
 ## Reserved migration numbers
 
-The checkout heads are Postgres V6, ClickHouse V49 and dashboard schema 19. Postgres numbers are reserved only through V12. Later Postgres numbers are taken at merge time, as the next free number in `backend/src/main/resources/db/migration/postgres`. ClickHouse numbers are fixed in the table below and ascend in step order (05, 08, 09, 28).
+The checkout heads are Postgres V9, ClickHouse V49 and dashboard schema 19. Postgres numbers are reserved only through V13. Later Postgres numbers are taken at merge time, as the next free number in `backend/src/main/resources/db/migration/postgres`. ClickHouse numbers are fixed in the table below and ascend in step order (05, 08, 09, 28).
 
 | Postgres | Step | ClickHouse | Step |
 |---|---|---|---|
 | V7 `projects.type` | 03 | V50 event `actor_kind` | 05 |
 | V8 `actor_kinds` | 04 | V51 `actor_activity_names` | 05 |
-| V9 `servers` (with proxy link) | 07c | V52 `actor_day` | 05 |
-| V10 `actor_kinds.published_revision` | 08 | V53 `actor_day_mv` | 05 |
-| V11 `domains` | 16 | V54 `actor_day_backfill_progress` | 05 |
-| V12 server deletion state | 28 | V55 `actor_sessions` | 08 |
+| V10 `servers` (with proxy link) | 07c | V52 `actor_day` | 05 |
+| V11 `actor_kinds.published_revision` | 08 | V53 `actor_day_mv` | 05 |
+| V12 `domains` | 16 | V54 `actor_day_backfill_progress` | 05 |
+| V13 server deletion state | 28 | V55 `actor_sessions` | 08 |
 | | | V56 `actor_touch_bindings` | 09 |
 | | | V57 `actor_first_touch` | 09 |
 | | | V58 `actor_first_touch_mv` | 09 |
@@ -134,16 +134,16 @@ Each item is decided as recommended. The recommendation is the ruling.
 - Votes: `votes: false` by default, because it needs NuVotifier.
 - Plugin READMEs carry no IP disclosure line.
 - GeoIP is MaxMind GeoLite2 Country on the backend; the admin supplies the MaxMind account id and license key.
+- Session builder (step 07b spike): the JVM per-actor replay ships, and steps 08 tasks 1–6 are built as written. The native ClickHouse SQL builder and its harness are dropped, so no dual path ships. Evidence: parity identical on all 11 vectors; tier S (3 runs) native 43–45 s against replay 11.5–11.8 s wall, 6.4x bytes and about 9x CPU; tier M (1 run, 32.4M events) native about 1783 s against replay about 363 s ClickHouse time. Caveats: M has no repeat runs and no late-event row count; the replay timing includes a TypeScript harness; the JVM version was not measured.
 
 ### Decided in technical audit round 2
 
 - No first-slice split: all steps stay in one release. Step 06 is split into 06a, 06b and 06c, each with its own acceptance check.
-- Session builder: step 07b measures a native ClickHouse SQL builder against the Java replay. The owner rules from its numbers; only one builder ships. The ruling is open: see Open owner decisions, item 2.
+- Session builder: step 07b measures a native ClickHouse SQL builder against the Java replay. The owner rules from its numbers; only one builder ships. The ruling is recorded under Decided by owner.
 - Publication writes only changed session versions, never a re-copy of a day; readers pin one published revision. Deleted-server check: one indexed lookup per batch; a cache only if step 32's ingest gate is missed and the owner approves it (pre-approved).
 - V53 backfill: resumable background units per project and month; migrations only create the progress table. Server deletion: materialized `server_id` (V59), cost measured in step 32.
-- Client IP: sentinel tests wherever the field is handled (00-rules, Geography). Dashboard schema: one bump, 19 → 20, in 06c. Postgres numbers are reserved only through V12.
+- Client IP: sentinel tests wherever the field is handled (00-rules, Geography). Dashboard schema: one bump, 19 → 20, in 06c. Postgres numbers are reserved only through V13.
 
 ### Open owner decisions
 
 1. Budgets: set disk, replay lag, query latency and server-deletion job duration budgets after the step 01 baseline and before step 32 signs off. The step 12 cohort probe cap (2,700) is provisional under this item.
-2. Session builder ruling from step 07b. Record it under "Decided by owner"; step 08 (and so 09 and 10) waits for it.

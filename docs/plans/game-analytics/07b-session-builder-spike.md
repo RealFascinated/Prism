@@ -35,7 +35,7 @@ The session contract (08) is the oracle. The Java replay (SessionReplay, ordered
 - Parity: zero differing rows on all vectors and all tiers, in three runs.
 - Each tier has three runs for both builders, with the spread recorded.
 - A late-event row count is recorded for both builders.
-- The owner's ruling (JVM replay, native SQL, or a stated third option) is recorded in 00-index.md under "Open owner decisions" item 2 and moved to "Decided by owner" when made. Step 08 does not start before it is recorded there; until then 08 (and so 09 and 10) do not start.
+- The owner's ruling is recorded in 00-index.md under "Decided by owner": the JVM replay ships.
 
 ```bash
 set -e
@@ -46,4 +46,4 @@ rg -n 'Parity|late-event|ruling' "$TMPDIR/spike-sessions.md"
 
 ## Hand-off
 
-If the native builder wins, step 08's replay tasks (1–6) become the SQL builder specified here; the session row, versioning and publication tasks in 08 and 10 stay as written. If the JVM replay wins, the SQL builder is deleted with its harness. The shipped result carries no dual path either way.
+Ruled: the JVM replay ships, and step 08 tasks 1–6 are built as written. The native SQL builder and its harness are dropped, not merged. The shipped result carries no dual path.

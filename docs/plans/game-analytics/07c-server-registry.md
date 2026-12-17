@@ -6,7 +6,7 @@ Create the servers registry table and the lookup that maps a proxy's backend nam
 
 ## Prerequisites
 
-Merge [04](04-actor-kinds.md) first. It holds Postgres V8; this step takes V9.
+Merge [04](04-actor-kinds.md) first. It holds Postgres V8, and the checkout already holds V9; this step takes V10.
 
 Follow [00-rules.md](00-rules.md). Read AGENTS.md and `.claude/skills/db-migration/SKILL.md`.
 
@@ -20,14 +20,14 @@ A backend's link to its proxy is the pair (proxy_id, proxy_backend) stored on th
 
 ```bash
 set -e
-test -z "$(find backend/src/main/resources/db/migration/postgres -name 'V9__*.sql' -print)"
+test -z "$(find backend/src/main/resources/db/migration/postgres -name 'V10__*.sql' -print)"
 ```
 
 ## Tasks
 
-1. Create R/db/migration/postgres/V9__servers.sql for servers only. PRIMARY KEY(project_id,id) with project_id uuid REFERENCES projects ON DELETE CASCADE, id uuid supplied by plugin, name text, software text, plugin_version text, game_version text nullable for proxies, first_seen and last_seen timestamptz, archived_at timestamptz nullable and revision bigint default 1. Require non-null core fields and CHECK name length. No actor rows. Add nullable proxy_id uuid and proxy_backend text (1–64 characters, both or neither) with UNIQUE(project_id,proxy_id,proxy_backend). Add a partial index on (project_id, proxy_backend) WHERE proxy_backend IS NOT NULL for the lookup.
+1. Create R/db/migration/postgres/V10__servers.sql for servers only. PRIMARY KEY(project_id,id) with project_id uuid REFERENCES projects ON DELETE CASCADE, id uuid supplied by plugin, name text, software text, plugin_version text, game_version text nullable for proxies, first_seen and last_seen timestamptz, archived_at timestamptz nullable and revision bigint default 1. Require non-null core fields and CHECK name length. No actor rows. Add nullable proxy_id uuid and proxy_backend text (1–64 characters, both or neither) with UNIQUE(project_id,proxy_id,proxy_backend). Add a partial index on (project_id, proxy_backend) WHERE proxy_backend IS NOT NULL for the lookup.
 
-2. Add A/catalog/model/{ServerId,ServerRow}.java with @EmbeddedId and a field for every column of V9. Add A/catalog/repository/ServerRepository.java as a project-qualified JpaRepository with a read method for (project_id, proxy_backend). Step 16 adds the writes.
+2. Add A/catalog/model/{ServerId,ServerRow}.java with @EmbeddedId and a field for every column of V10. Add A/catalog/repository/ServerRepository.java as a project-qualified JpaRepository with a read method for (project_id, proxy_backend). Step 16 adds the writes.
 
 3. Create A/catalog/service/ServerService.java with `Optional<UUID> resolveProxyBackend(UUID projectId, String backendName)`. It returns the server ID when exactly one server of the project has that proxy_backend, and empty otherwise (no match, or an ambiguous match). An empty result means the name stays unattributed: the session builder keeps the backend name as the partition key and attributes no registered server.
 
@@ -38,7 +38,7 @@ test -z "$(find backend/src/main/resources/db/migration/postgres -name 'V9__*.sq
 ```bash
 set -e
 docker compose -f docker/compose.dev.yml up -d
-test "$(find backend/src/main/resources/db/migration/postgres -name 'V9__*.sql' | wc -l)" -eq 1
+test "$(find backend/src/main/resources/db/migration/postgres -name 'V10__*.sql' | wc -l)" -eq 1
 rg -n 'resolveProxyBackend' backend/src/main/java
 (cd backend && flock "$TMPDIR/gradle.lock" ./gradlew test --tests 'cc.fascinated.prism.analytics.catalog.service.ServerProxyResolutionTests' > "$TMPDIR/gradle-07c-test.log" 2>&1)
 (cd backend && flock "$TMPDIR/gradle.lock" ./gradlew build > "$TMPDIR/gradle-07c-build.log" 2>&1)

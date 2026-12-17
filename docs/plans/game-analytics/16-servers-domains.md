@@ -45,7 +45,7 @@ The authoritative acquisition dimension is join_host on network.join. actor_firs
 
 9. Run mcp-sync (rules: MCP changes).
 
-10. Create R/db/migration/postgres/V11__domains.sql for domains only. Use id uuid PK default uuidv7(), project_id uuid NOT NULL referencing projects(id) ON DELETE CASCADE, revision bigint NOT NULL default 1, updated_at timestamptz and host text, display_name text nullable and notes text nullable. Add UNIQUE(project_id,host) and index every foreign key. Use explicit nullability and CHECK constraints for bounded fields.
+10. Create R/db/migration/postgres/V12__domains.sql for domains only. Use id uuid PK default uuidv7(), project_id uuid NOT NULL referencing projects(id) ON DELETE CASCADE, revision bigint NOT NULL default 1, updated_at timestamptz and host text, display_name text nullable and notes text nullable. Add UNIQUE(project_id,host) and index every foreign key. Use explicit nullability and CHECK constraints for bounded fields.
 
 11. Create A/catalog/model/DomainRow.java and A/catalog/repository/DomainRepository.java. Use JpaRepository, project-qualified reads and @Modifying writes guarded by project_id, resource key and expected revision. Reject lost updates with version_conflict. Resolve the project type from ProjectRow on every request.
 

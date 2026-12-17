@@ -6,7 +6,7 @@ Find dirty actors, replay bounded input, write only changed session versions and
 
 ## Prerequisites
 
-Merge [06c](06c-typed-dashboard-schema.md), [08](08-session-replay.md), [09](09-first-touch.md) first. The 07b ruling decides which builder feeds the publisher (08 task 1).
+Merge [06c](06c-typed-dashboard-schema.md), [08](08-session-replay.md), [09](09-first-touch.md) first. The JVM replay (08 task 1) feeds the publisher, per the 07b ruling.
 
 Follow [00-rules.md](00-rules.md). Read AGENTS.md and `.claude/skills/run-gradle/SKILL.md`.
 
@@ -16,7 +16,7 @@ Per-day generation copies, a sliding seven-day rescan, per-actor checkpoints in 
 
 ## Context
 
-A/registry/service/RegistryScanner.java uses received_at_minmax and timestamp day bounds. I/config/IngestProperties.java permits 7d past and 1h future. The scheduler checkpoint is receipt_until on actor_kinds. actor_sessions is versioned by publish_revision (08). actor_kinds owns epoch, revision, pending_rules, receipt_until, built_at, history_from, fenced and published_revision (V9).
+A/registry/service/RegistryScanner.java uses received_at_minmax and timestamp day bounds. I/config/IngestProperties.java permits 7d past and 1h future. The scheduler checkpoint is receipt_until on actor_kinds. actor_sessions is versioned by publish_revision (08). actor_kinds owns epoch, revision, pending_rules, receipt_until, built_at, history_from, fenced and published_revision (V11).
 
 ## Tasks
 
@@ -24,7 +24,7 @@ A/registry/service/RegistryScanner.java uses received_at_minmax and timestamp da
 
 2. Include newly due event times (previous H, H], open and pending sessions read at the published revision, moving retention edges and a bounded rotating pass over older receipts. Replay all retained input on first run, on revision changes and on expansion. Split oversized receipt horizons without advancing past unfinished work.
 
-3. Create A/actor/service/ReplayInput.java for scoped actor streams with receipts < H and event time ≤ H. Seek behind the earliest change to a proven boundary beyond rejoin reach. Replay all partitions through convergence or the retained end. Order by timestamp, terminal, join, evidence, receipt and canonical payload. Carry ties across pages including identical multiplicity. Keep temporary work bounded and delete it on failure. This feeds the 08 builder or the 07b SQL builder, whichever is ruled.
+3. Create A/actor/service/ReplayInput.java for scoped actor streams with receipts < H and event time ≤ H. Seek behind the earliest change to a proven boundary beyond rejoin reach. Replay all partitions through convergence or the retained end. Order by timestamp, terminal, join, evidence, receipt and canonical payload. Carry ties across pages including identical multiplicity. Keep temporary work bounded and delete it on failure. This feeds the 08 replay builder.
 
 4. Create T/analytics/actor/service/ActorReceiptScannerTests.java with real inserts and a fixed clock.
 
