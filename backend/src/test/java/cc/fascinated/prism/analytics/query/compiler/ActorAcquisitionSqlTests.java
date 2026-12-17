@@ -5,11 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
+import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
 import cc.fascinated.prism.analytics.clickhouse.ClickHouseMigrator;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
+import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.ActorVectors;
 import cc.fascinated.prism.support.TestImages;
 import com.clickhouse.client.api.Client;
@@ -17,6 +19,8 @@ import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,6 +36,8 @@ class ActorAcquisitionSqlTests {
 	private static final ClickHouseContainer CLICKHOUSE = new ClickHouseContainer(TestImages.CLICKHOUSE);
 	private static final String KIND = "player";
 	private static final String DIMENSION = "utm_source";
+	/** The partition property of the kind whose visits the partition tests select. */
+	private static final String PARTITION_KEY = "world";
 	private static final int RETENTION_DAYS = 1825;
 	private static final Duration LATENESS = Duration.ofDays(7);
 	private static final LocalDate HISTORY_FROM = LocalDate.parse("2026-05-01");
@@ -68,6 +74,7 @@ class ActorAcquisitionSqlTests {
 			client.execute("DROP TABLE IF EXISTS " + table.getString(1)).join();
 		}
 		new ClickHouseMigrator(client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN).migrate();
+		new ActorActivityNames(client).publish(alpha, KIND, 1, rules());
 	}
 
 	@Test
@@ -147,13 +154,109 @@ class ActorAcquisitionSqlTests {
 		assertThat(sql).contains("FROM actor_first_touch");
 	}
 
+	@Test
+	void winnerReceivedAfterTheWatermarkIsNotReported() {
+		seed(alpha, "late", true, "google", WATERMARK.toEpochMilli() + HOUR);
+
+		assertThat(relation(alpha, scan(DAY_ONE))).isEmpty();
+	}
+
+	@Test
+	void partitionFilterNarrowsEntrantsButNeverChangesTheirValue() {
+		seed(alpha, "a", true, "bing", DAY + HOUR);
+		seed(alpha, "b", true, "reddit", DAY + HOUR);
+		insertJoin("a", DAY + 2 * HOUR, "{\"world\":\"lobby\"}");
+		insertJoin("b", DAY + 2 * HOUR, "{\"world\":\"survival\"}");
+
+		assertThat(entrantsByValue(null)).isEqualTo(Map.of("bing", 1L, "reddit", 1L));
+		assertThat(entrantsByValue("lobby")).as("only the lobby visitor is an entrant, under its actor-wide value")
+			.isEqualTo(Map.of("bing", 1L));
+	}
+
+	@Test
+	void valueGroupsBeyondTheCapFoldIntoOtherWhileMissingGroupsStayVisible() {
+		for (int index = 0; index <= ActorAcquisitionSql.MAX_VALUE_GROUPS; index++) {
+			String actorId = String.format("v%02d", index);
+			seed(alpha, actorId, true, String.format("source-%02d", index), DAY + HOUR);
+			insertJoin(actorId, DAY + 2 * HOUR, "{}");
+		}
+		seed(alpha, "unknown", false, "", DAY + HOUR);
+		insertJoin("unknown", DAY + 2 * HOUR, "{}");
+		ActorPlan plan = plan(alpha, null);
+
+		List<GenericRecord> rows = cohortRows(plan);
+
+		assertThat(rows.stream().filter((row) -> row.getString("group_state").equals("value")).count())
+			.isEqualTo(ActorAcquisitionSql.MAX_VALUE_GROUPS);
+		assertThat(groupRow(rows, "other", "").getLong("entrants")).as("the 51st value folds into other").isEqualTo(1);
+		assertThat(groupRow(rows, "unknown", "").getLong("entrants")).as("a measured absence is never folded")
+			.isEqualTo(1);
+		assertThat(groupRow(rows, "all", "").getLong("entrants")).isEqualTo(ActorAcquisitionSql.MAX_VALUE_GROUPS + 2L);
+	}
+
+	/**
+	 * Runs the grouped cohort statement for 2026-06-01 at D7 and returns the entrants of each value group, with the
+	 * partition the request selects.
+	 *
+	 * @param partitionValue the partition to select, or {@code null} for every partition
+	 * @return the entrant count of each value group that has entrants
+	 */
+	private Map<String, Long> entrantsByValue(String partitionValue) {
+		Map<String, Long> entrants = new HashMap<>();
+		for (GenericRecord row : cohortRows(plan(alpha, partitionValue))) {
+			if (row.getString("group_state").equals("value") && row.getLong("entrants") > 0) {
+				entrants.put(row.getString("group_value"), row.getLong("entrants"));
+			}
+		}
+		return entrants;
+	}
+
+	/**
+	 * Builds the plan of the D7 cohort request on {@link #DAY_ONE}, grouped by {@link #DIMENSION}.
+	 *
+	 * @param projectId      the project
+	 * @param partitionValue the partition to select, or {@code null} for every partition
+	 * @return the plan, over a kind whose partition is {@link #PARTITION_KEY}
+	 */
+	private ActorPlan plan(UUID projectId, String partitionValue) {
+		ActorRequest request = new ActorRequest(List.of(ActorMetric.COHORT_SIZE), null, partitionValue,
+			new ActorWindow(DAY_ONE, DAY_ONE.plusDays(6)), List.of(7), DIMENSION);
+		return ActorQueryCompiler.plan(projectId, pack(), rules(PARTITION_KEY), request, RETENTION_DAYS, properties());
+	}
+
+	/**
+	 * Runs the compiled cohort statement and keeps the rows of the cohort day {@link #DAY_ONE} at D7.
+	 *
+	 * @param plan the cohort plan
+	 * @return the rows of every group of that cohort
+	 */
+	private List<GenericRecord> cohortRows(ActorPlan plan) {
+		ActorCoverage coverage = new ActorCoverage(WATERMARK, HISTORY_FROM, true, LATENESS, 1L);
+		ActorStatement statement = ActorQueryCompiler.compile(plan, coverage, properties()).statements().getFirst();
+		List<GenericRecord> rows = new ArrayList<>();
+		for (GenericRecord row : client.queryAll(statement.sql(), statement.parameters())) {
+			if (row.getString("cohort_day").equals(DAY_ONE.toString()) && row.getLong("horizon") == 7) {
+				rows.add(row);
+			}
+		}
+		return rows;
+	}
+
+	private static GenericRecord groupRow(List<GenericRecord> rows, String groupState, String groupValue) {
+		for (GenericRecord row : rows) {
+			if (row.getString("group_state").equals(groupState) && row.getString("group_value").equals(groupValue)) {
+				return row;
+			}
+		}
+		throw new AssertionError("no " + groupState + " group " + groupValue);
+	}
+
+	private void insertJoin(String actorId, long atMs, String propertiesJson) {
+		ActorFixtures.insertEvent(client, alpha, KIND, "player.join", actorId, atMs, atMs + 1000, propertiesJson);
+	}
+
 	private void seed(UUID projectId, String actorId, boolean present, String value, long atMs) {
-		String digest = "'digest-" + actorId + "-" + atMs + "'";
-		client.execute("INSERT INTO actor_first_touch (project_id, actor_kind, actor_id, dimension, revision, "
-			+ "first_state, first_at, retention_days) SELECT toUUID('" + projectId + "'), '" + KIND + "', '" + actorId
-			+ "', '" + DIMENSION + "', 1, argMinState(tuple(toUInt8(" + (present ? 1 : 0) + "), '" + value
-			+ "'), tuple(fromUnixTimestamp64Milli(" + atMs + "), fromUnixTimestamp64Milli(" + atMs + "), " + digest
-			+ ")), fromUnixTimestamp64Milli(" + atMs + "), " + RETENTION_DAYS).join();
+		ActorFixtures.seedFirstTouch(client, projectId, KIND, DIMENSION, actorId, present, value, atMs);
 	}
 
 	private List<GenericRecord> relation(UUID projectId, ActorScan scan) {
@@ -183,10 +286,14 @@ class ActorAcquisitionSqlTests {
 	}
 
 	private static ActorRules rules() {
+		return rules(null);
+	}
+
+	private static ActorRules rules(String partition) {
 		ActorRules.Stream backend = new ActorRules.Stream("backend", false, List.of("paper"), "player.join",
 			"player.heartbeat", "player.quit", null, 60, null);
 		return new ActorRules(1, KIND, "Player", Set.of(ApiKeyKind.PUBLIC),
-			new ActorRules.Identity("actor_id", ValueFormat.TEXT), Map.of(), null, ActorRules.Mode.NONE,
+			new ActorRules.Identity("actor_id", ValueFormat.TEXT), Map.of(), partition, ActorRules.Mode.NONE,
 			List.of(backend), null, List.of(),
 			List.of(new ActorRules.Acquisition(DIMENSION, ValueFormat.TEXT, 64, null)));
 	}

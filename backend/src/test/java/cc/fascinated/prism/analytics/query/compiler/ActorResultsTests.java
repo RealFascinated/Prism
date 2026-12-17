@@ -112,6 +112,72 @@ class ActorResultsTests {
 		assertThat(result.retention()).isNull();
 	}
 
+	@Test
+	void wholeRangeRetentionIsOneReturnedOfTwoEntrants() {
+		ActorWholeRangeRetention whole = ActorResults.wholeRange(scan("2026-01-01", "2026-01-01", "2026-01-31"), COVERAGE,
+			List.of(cell("2026-01-01", 7, 2, 1)), 7);
+
+		assertThat(whole.cohortSize()).isEqualTo(2);
+		assertThat(whole.retainedActors()).isEqualTo(1);
+		assertThat(whole.retention()).isEqualTo(0.5);
+		assertThat(whole.immatureCohorts()).isZero();
+		assertThat(whole.truncatedCohorts()).isZero();
+	}
+
+	@Test
+	void wholeRangeWeighsEachEntrantEqually() {
+		ActorWholeRangeRetention whole = ActorResults.wholeRange(scan("2026-01-01", "2026-01-01", "2026-01-31"), COVERAGE,
+			List.of(cell("2026-01-01", 7, 1, 1), cell("2026-01-02", 7, 9, 0)), 7);
+
+		assertThat(whole.cohortSize()).isEqualTo(10);
+		assertThat(whole.retainedActors()).isEqualTo(1);
+		assertThat(whole.retention()).as("1 of 10, not the mean of 100% and 0%").isEqualTo(0.1);
+	}
+
+	@Test
+	void wholeRangeLeavesUnsettledCohortsOutAndCountsThem() {
+		ActorWholeRangeRetention whole = ActorResults.wholeRange(scan("2026-01-01", "2026-01-01", "2026-01-31"), COVERAGE,
+			List.of(cell("2026-01-17", 7, 2, 1), cell("2026-01-18", 7, 5, 5)), 7);
+
+		assertThat(whole.cohortSize()).as("the 01-18 cohort's outcome day 01-25 is not settled").isEqualTo(2);
+		assertThat(whole.retainedActors()).isEqualTo(1);
+		assertThat(whole.retention()).isEqualTo(0.5);
+		assertThat(whole.immatureCohorts()).isEqualTo(1);
+	}
+
+	@Test
+	void wholeRangeCountsCohortsBeforeTheScanAsTruncated() {
+		ActorWholeRangeRetention whole = ActorResults.wholeRange(scan("2026-01-05", "2026-01-05", "2026-01-31"), COVERAGE,
+			List.of(cell("2026-01-03", 7, 3, 3), cell("2026-01-05", 7, 2, 1)), 7);
+
+		assertThat(whole.cohortSize()).isEqualTo(2);
+		assertThat(whole.truncatedCohorts()).isEqualTo(1);
+	}
+
+	@Test
+	void wholeRangeWithNoMatureCohortIsNullNotZero() {
+		ActorWholeRangeRetention whole = ActorResults.wholeRange(scan("2026-01-01", "2026-01-01", "2026-01-31"), COVERAGE,
+			List.of(cell("2026-01-20", 7, 3, 1)), 7);
+
+		assertThat(whole.cohortSize()).isNull();
+		assertThat(whole.retainedActors()).isNull();
+		assertThat(whole.retention()).isNull();
+		assertThat(whole.immatureCohorts()).isEqualTo(1);
+	}
+
+	@Test
+	void wholeRangeIgnoresOtherHorizons() {
+		ActorWholeRangeRetention whole = ActorResults.wholeRange(scan("2026-01-01", "2026-01-01", "2026-01-31"), COVERAGE,
+			List.of(cell("2026-01-01", 7, 2, 1), cell("2026-01-01", 14, 5, 5)), 7);
+
+		assertThat(whole.cohortSize()).isEqualTo(2);
+		assertThat(whole.retainedActors()).isEqualTo(1);
+	}
+
+	private static ActorCohortCount cell(String day, int horizon, long entrants, long returned) {
+		return new ActorCohortCount(day(day), horizon, entrants, returned, 0, 0);
+	}
+
 	private static ActorScan scan(String scanFrom, String firstDay, String lastDay) {
 		return new ActorScan(day(scanFrom), day(lastDay).plusDays(1), day(scanFrom), day(firstDay), day(lastDay),
 			WATERMARK, 1L);
