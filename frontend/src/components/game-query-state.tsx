@@ -23,8 +23,8 @@ type GameQueryStateProps = {
 	emptyMessage?: string
 	/** A preset the project has switched off; its section shows this text and nothing else. */
 	disabledMessage?: string
-	/** A metric the installed plugins cannot provide, with the plugin that provides it. */
-	unavailablePlugin?: string
+	/** A metric the installed plugins cannot provide, with the sentence that says how to get it. */
+	unavailableMessage?: string
 	/** Plain-language notes on the data: partial, lagging, truncated, immature or missing observations. */
 	notices?: string[]
 	/** The newest data is older than the stale threshold; the caller decides, the section only shows it. */
@@ -46,7 +46,7 @@ export function GameQueryState({
 	empty,
 	emptyMessage = "No data in this range.",
 	disabledMessage,
-	unavailablePlugin,
+	unavailableMessage,
 	notices = [],
 	stale = false,
 	layout = "block",
@@ -66,8 +66,8 @@ export function GameQueryState({
 	if (disabledMessage) {
 		return message(disabledMessage)
 	}
-	if (unavailablePlugin) {
-		return message(`Needs the ${unavailablePlugin} plugin.`)
+	if (unavailableMessage) {
+		return message(unavailableMessage)
 	}
 	if (error) {
 		return (

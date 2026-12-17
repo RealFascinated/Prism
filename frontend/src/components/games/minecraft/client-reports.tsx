@@ -20,8 +20,8 @@ import {
 import { figure, panelTableClassName, TablePanel } from "./page-kit"
 import type { PlayerSectionProps } from "./player-activity"
 
-/** The plugins that report the client facts: the entry owner, Paper directly or Velocity. */
-const clientPluginName = "Prism Paper or Velocity"
+const clientUnavailableMessage =
+	"Install the Prism plugin on your proxy or server to see client versions and brands."
 
 /**
  * A table of distinct players by one client property, each counted once per value in range.
@@ -84,9 +84,9 @@ function ClientShareCard({
 					void protocols.refetch()
 				}}
 				disabledMessage={section.disabledMessage}
-				unavailablePlugin={
+				unavailableMessage={
 					query.isSuccess && rows.length > 0 && !reported
-						? clientPluginName
+						? clientUnavailableMessage
 						: undefined
 				}
 				empty={rows.length === 0}
