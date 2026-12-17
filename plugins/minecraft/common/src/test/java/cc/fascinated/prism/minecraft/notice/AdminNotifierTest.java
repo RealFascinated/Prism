@@ -64,7 +64,7 @@ final class AdminNotifierTest {
 		harness.runtime.setSetupNotice(new PluginFault(PluginFault.Kind.SETUP, null, "Add the Prism proxy reporter."));
 		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
 
-		harness.runtime.notifyAdminJoin(admin);
+		harness.runtime.notifyAdminJoin(true, admin::reply);
 
 		Assertions.assertEquals(1, admin.replies.size());
 		Assertions.assertEquals("Prism: Fix prism.api-key in config.yml, then run /prism reload.", admin.replies.get(0));
@@ -75,7 +75,7 @@ final class AdminNotifierTest {
 		harness.start(PluginHarness.configText("Survival", PluginHarness.SERVER_ID, ""));
 		PluginHarness.RecordingSender player = PluginHarness.RecordingSender.player();
 
-		harness.runtime.notifyAdminJoin(player);
+		harness.runtime.notifyAdminJoin(false, player::reply);
 
 		Assertions.assertTrue(player.replies.isEmpty());
 	}
@@ -85,7 +85,7 @@ final class AdminNotifierTest {
 		harness.start(PluginHarness.configText("Survival", PluginHarness.SERVER_ID));
 		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
 
-		harness.runtime.notifyAdminJoin(admin);
+		harness.runtime.notifyAdminJoin(true, admin::reply);
 
 		Assertions.assertTrue(admin.replies.isEmpty());
 	}
@@ -96,7 +96,7 @@ final class AdminNotifierTest {
 		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
 
 		harness.runtime.setSetupNotice(new PluginFault(PluginFault.Kind.SETUP, null, "Add the Prism proxy reporter."));
-		harness.runtime.notifyAdminJoin(admin);
+		harness.runtime.notifyAdminJoin(true, admin::reply);
 
 		Assertions.assertEquals(List.of("Prism: Add the Prism proxy reporter."), admin.replies);
 		Assertions.assertTrue(harness.log.warnings.contains("Prism: Add the Prism proxy reporter."));
@@ -119,7 +119,7 @@ final class AdminNotifierTest {
 		harness.start(PluginHarness.configText("Survival", PluginHarness.SERVER_ID));
 		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
 
-		harness.runtime.notifyAdminJoin(admin);
+		harness.runtime.notifyAdminJoin(true, admin::reply);
 
 		Assertions.assertEquals(1, admin.replies.size());
 		Assertions.assertTrue(admin.replies.get(0).startsWith("Prism: Prism refused this server registration."));

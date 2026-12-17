@@ -13,12 +13,6 @@ bukkit {
 	foliaSupported = true
 	load = BukkitPluginDescription.PluginLoadOrder.STARTUP
 	description = "Sends player joins and server status to Prism."
-	commands {
-		register("prism") {
-			description = "Shows Prism's delivery status, or reloads its configuration."
-			usage = "/prism status|reload"
-		}
-	}
 	permissions {
 		register("prism.admin") {
 			description = "Reloads Prism and receives its admin notices."
@@ -37,6 +31,7 @@ val folia = sourceSets.create("folia") {
 }
 
 dependencies {
+	implementation(libs.cloud.paper)
 	implementation(project(":common"))
 	implementation(libs.prism.client)
 	implementation(libs.configurate.yaml)

@@ -14,6 +14,7 @@ import cc.fascinated.prism.client.delivery.DeliveryStats;
 import cc.fascinated.prism.client.lifecycle.ActivitySource;
 import cc.fascinated.prism.client.lifecycle.ActorLifecycle;
 import cc.fascinated.prism.client.lifecycle.LifecycleOptions;
+import cc.fascinated.prism.minecraft.command.PrismCommands;
 import cc.fascinated.prism.minecraft.config.PluginConfig;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
 import cc.fascinated.prism.minecraft.entry.EntryJoin;
@@ -22,7 +23,6 @@ import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.platform.PluginLog;
 import cc.fascinated.prism.minecraft.platform.PluginPlatform;
 import cc.fascinated.prism.minecraft.platform.PluginScheduler;
-import cc.fascinated.prism.minecraft.platform.PluginSender;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -349,7 +349,7 @@ public final class PluginHarness {
 	}
 
 	/** A sender that keeps every reply it receives. */
-	public static final class RecordingSender implements PluginSender {
+	public static final class RecordingSender implements PrismCommands.Sender {
 
 		public final boolean console;
 		public final Set<String> permissions;
@@ -381,7 +381,7 @@ public final class PluginHarness {
 		 * @return the sender
 		 */
 		public static RecordingSender admin() {
-			return new RecordingSender(false, Set.of(PluginSender.ADMIN_PERMISSION));
+			return new RecordingSender(false, Set.of(PrismCommands.ADMIN_PERMISSION));
 		}
 
 		/**
@@ -398,7 +398,6 @@ public final class PluginHarness {
 			return console;
 		}
 
-		@Override
 		public boolean hasPermission(String permission) {
 			return permissions.contains(permission);
 		}

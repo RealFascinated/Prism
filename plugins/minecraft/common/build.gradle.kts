@@ -3,6 +3,7 @@ plugins {
 }
 
 dependencies {
+	implementation(libs.cloud.core)
 	implementation(libs.prism.client)
 	implementation(libs.configurate.yaml)
 	compileOnly(libs.adventure.api)

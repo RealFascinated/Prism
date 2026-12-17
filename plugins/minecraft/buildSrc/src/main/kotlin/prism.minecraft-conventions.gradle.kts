@@ -35,6 +35,8 @@ tasks.named<ShadowJar>("shadowJar") {
 	relocate("com.fasterxml.jackson", "cc.fascinated.prism.minecraft.libs.jackson")
 	relocate("org.openapitools", "cc.fascinated.prism.minecraft.libs.openapitools")
 	relocate("jakarta.annotation", "cc.fascinated.prism.minecraft.libs.jakarta.annotation")
+	relocate("org.incendo.cloud", "cc.fascinated.prism.minecraft.libs.cloud")
+	relocate("org.immutables", "cc.fascinated.prism.minecraft.libs.immutables")
 	relocate("org.spongepowered", "cc.fascinated.prism.minecraft.libs.spongepowered")
 	relocate("org.snakeyaml", "cc.fascinated.prism.minecraft.libs.snakeyaml")
 	relocate("io.leangen.geantyref", "cc.fascinated.prism.minecraft.libs.geantyref")

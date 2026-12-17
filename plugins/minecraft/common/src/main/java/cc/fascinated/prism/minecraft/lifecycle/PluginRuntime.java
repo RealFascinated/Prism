@@ -15,7 +15,6 @@ import cc.fascinated.prism.minecraft.entry.EntryJoin;
 import cc.fascinated.prism.minecraft.entry.EntryReporter;
 import cc.fascinated.prism.minecraft.notice.AdminNotifier;
 import cc.fascinated.prism.minecraft.platform.PluginPlatform;
-import cc.fascinated.prism.minecraft.platform.PluginSender;
 import cc.fascinated.prism.minecraft.status.PluginFault;
 import cc.fascinated.prism.minecraft.status.PluginStatus;
 import java.time.Duration;
@@ -25,6 +24,8 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import net.kyori.adventure.text.Component;
 
 /**
  * Keeps one installation registered with Prism and decides whether its events are exported. Registration runs on
@@ -157,15 +158,15 @@ public final class PluginRuntime {
 	}
 
 	/**
-	 * Sends an admin the one fault that needs action, if any. Nothing is sent to anyone without the admin permission.
+	 * Shows a joining admin the one problem that needs action, if any.
 	 *
-	 * @param sender the player or console that joined
+	 * @param hasAdminPermission whether the joining player holds the admin permission
+	 * @param reply delivers the notice to the player
 	 */
-	public synchronized void notifyAdminJoin(PluginSender sender) {
-		if (!sender.hasPermission(PluginSender.ADMIN_PERMISSION)) {
-			return;
+	public synchronized void notifyAdminJoin(boolean hasAdminPermission, Consumer<Component> reply) {
+		if (hasAdminPermission) {
+			adminNotifier.joinMessage(status()).ifPresent(reply);
 		}
-		adminNotifier.joinMessage(status()).ifPresent(sender::reply);
 	}
 
 	/**

@@ -2,21 +2,33 @@ package cc.fascinated.prism.minecraft.command;
 
 import cc.fascinated.prism.minecraft.support.PluginHarness;
 import java.util.List;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
+import org.incendo.cloud.CommandManager;
+import org.incendo.cloud.exception.ArgumentParseException;
+import org.incendo.cloud.execution.ExecutionCoordinator;
+import org.incendo.cloud.internal.CommandRegistrationHandler;
+import org.incendo.cloud.suggestion.Suggestion;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-final class PrismCommandTest {
+final class PrismCommandsTest {
 
 	private PluginHarness harness;
-	private PrismCommand command;
+	private CommandManager<PluginHarness.RecordingSender> manager;
 
 	@BeforeEach
 	void setUp() {
 		harness = new PluginHarness();
 		harness.start(PluginHarness.configText("Survival", PluginHarness.SERVER_ID));
-		command = new PrismCommand(harness.runtime);
+		manager = new CommandManager<>(ExecutionCoordinator.simpleCoordinator(), CommandRegistrationHandler.nullCommandRegistrationHandler()) {
+			@Override
+			public boolean hasPermission(PluginHarness.RecordingSender sender, String permission) {
+				return sender.hasPermission(permission);
+			}
+		};
+		PrismCommands.register(manager, harness.runtime, () -> {});
 	}
 
 	@Test
@@ -24,8 +36,8 @@ final class PrismCommandTest {
 		PluginHarness.RecordingSender player = PluginHarness.RecordingSender.player();
 		PluginHarness.RecordingSender infoSender = PluginHarness.RecordingSender.player();
 
-		command.execute(player, new String[] {"status"});
-		command.execute(infoSender, new String[] {"info"});
+		execute(player, "prism status");
+		execute(infoSender, "prism info");
 
 		Assertions.assertFalse(player.replies.isEmpty());
 		Assertions.assertEquals(player.replies, infoSender.replies);
@@ -36,7 +48,7 @@ final class PrismCommandTest {
 	void testPlayerCannotReloadAndNothingIsReloaded() throws InterruptedException {
 		PluginHarness.RecordingSender player = PluginHarness.RecordingSender.player();
 
-		command.execute(player, new String[] {"reload"});
+		execute(player, "prism reload");
 		harness.scheduler.drainAsync();
 
 		Assertions.assertEquals(List.of("You do not have permission to reload Prism."), player.replies);
@@ -49,7 +61,7 @@ final class PrismCommandTest {
 		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
 		harness.configFile.replaceText(PluginHarness.configText("Lobby", PluginHarness.SERVER_ID));
 
-		command.execute(admin, new String[] {"reload"});
+		execute(admin, "prism reload");
 		awaitReply(admin, "Players tracked");
 
 		Assertions.assertEquals("Prism configuration reloaded.", admin.replies.get(0));
@@ -61,7 +73,7 @@ final class PrismCommandTest {
 	void testConsoleCanReload() {
 		PluginHarness.RecordingSender console = PluginHarness.RecordingSender.console();
 
-		command.execute(console, new String[] {"reload"});
+		execute(console, "prism reload");
 		awaitReply(console, "Players tracked");
 
 		Assertions.assertEquals("Prism configuration reloaded.", console.replies.get(0));
@@ -71,23 +83,23 @@ final class PrismCommandTest {
 	void testPlayerNeverSeesReloadSuggested() {
 		PluginHarness.RecordingSender player = PluginHarness.RecordingSender.player();
 
-		Assertions.assertEquals(List.of("status", "info"), command.suggest(player, new String[0]));
-		Assertions.assertEquals(List.of(), command.suggest(player, new String[] {"r"}));
+		Assertions.assertEquals(List.of("status", "info"), suggest(player, "prism "));
+		Assertions.assertEquals(List.of(), suggest(player, "prism r"));
 	}
 
 	@Test
 	void testAdminSeesReloadSuggested() {
 		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
 
-		Assertions.assertEquals(List.of("reload"), command.suggest(admin, new String[] {"r"}));
-		Assertions.assertEquals(List.of("status", "info", "reload"), command.suggest(admin, new String[0]));
+		Assertions.assertEquals(List.of("reload"), suggest(admin, "prism r"));
+		Assertions.assertEquals(List.of("status", "info", "reload"), suggest(admin, "prism "));
 	}
 
 	@Test
 	void testNoSuggestionsAfterTheSubcommand() {
 		PluginHarness.RecordingSender console = PluginHarness.RecordingSender.console();
 
-		Assertions.assertEquals(List.of(), command.suggest(console, new String[] {"status", ""}));
+		Assertions.assertEquals(List.of(), suggest(console, "prism status "));
 	}
 
 	@Test
@@ -95,8 +107,9 @@ final class PrismCommandTest {
 		PluginHarness.RecordingSender player = PluginHarness.RecordingSender.player();
 		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
 
-		command.execute(player, new String[] {"nope"});
-		command.execute(admin, new String[0]);
+		CompletionException failure = Assertions.assertThrows(CompletionException.class, () -> execute(player, "prism nope"));
+		Assertions.assertInstanceOf(ArgumentParseException.class, failure.getCause());
+		execute(admin, "prism");
 
 		Assertions.assertEquals(List.of("Usage: /prism status"), player.replies);
 		Assertions.assertEquals(List.of("Usage: /prism status|reload"), admin.replies);
@@ -107,10 +120,18 @@ final class PrismCommandTest {
 		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
 		harness.configFile.replaceText(PluginHarness.configText("Survival", PluginHarness.SERVER_ID, ""));
 
-		command.execute(admin, new String[] {"reload"});
+		execute(admin, "prism reload");
 		awaitReply(admin, "Problem:");
 
 		Assertions.assertTrue(admin.replies.contains("Problem: Enter the secret key for this project. (prism.api-key)"));
+	}
+
+	private void execute(PluginHarness.RecordingSender sender, String input) {
+		manager.commandExecutor().executeCommand(sender, input).join();
+	}
+
+	private List<String> suggest(PluginHarness.RecordingSender sender, String input) {
+		return manager.suggestionFactory().suggestImmediately(sender, input).list().stream().map(Suggestion::suggestion).toList();
 	}
 
 	private static void awaitReply(PluginHarness.RecordingSender sender, String lastLinePrefix) {

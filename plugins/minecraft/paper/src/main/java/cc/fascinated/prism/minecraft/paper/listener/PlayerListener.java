@@ -3,13 +3,13 @@ package cc.fascinated.prism.minecraft.paper.listener;
 import cc.fascinated.prism.client.Actor;
 import cc.fascinated.prism.client.ClientIp;
 import cc.fascinated.prism.client.Point;
+import cc.fascinated.prism.minecraft.command.PrismCommands;
 import cc.fascinated.prism.minecraft.config.PluginSessions;
 import cc.fascinated.prism.minecraft.entry.EntryJoin;
 import cc.fascinated.prism.minecraft.lifecycle.BackendLifecycle;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.paper.entry.EntryOwnership;
 import cc.fascinated.prism.minecraft.paper.entry.ProxyLink;
-import cc.fascinated.prism.minecraft.paper.platform.PaperSender;
 import cc.fascinated.prism.minecraft.paper.scheduler.ServerTasks;
 import java.net.InetSocketAddress;
 import java.util.LinkedHashMap;
@@ -76,7 +76,8 @@ public final class PlayerListener implements Listener {
 			runtime.reportJoin(directEntry(connectionId, player, decision, sessions.rejoinGrace().toMillis()));
 		}
 		reportBackendJoin(player);
-		runtime.notifyAdminJoin(new PaperSender(player, tasks));
+		runtime.notifyAdminJoin(player.hasPermission(PrismCommands.ADMIN_PERMISSION),
+			message -> tasks.runOnSenderThread(player, () -> player.sendMessage(message)));
 	}
 
 	/**

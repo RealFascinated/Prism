@@ -1,7 +1,7 @@
 package cc.fascinated.prism.minecraft.paper;
 
 import cc.fascinated.prism.client.collector.CollectorScheduler;
-import cc.fascinated.prism.minecraft.command.PrismCommand;
+import cc.fascinated.prism.minecraft.command.PrismCommands;
 import cc.fascinated.prism.minecraft.config.PluginConfig;
 import cc.fascinated.prism.minecraft.destination.PrismClientDestination;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
@@ -16,25 +16,29 @@ import cc.fascinated.prism.minecraft.paper.listener.PlayerListener;
 import cc.fascinated.prism.minecraft.paper.listener.WorldListener;
 import cc.fascinated.prism.minecraft.paper.platform.PaperConfigFile;
 import cc.fascinated.prism.minecraft.paper.platform.PaperLog;
-import cc.fascinated.prism.minecraft.paper.platform.PaperSender;
 import cc.fascinated.prism.minecraft.paper.scheduler.ServerTasks;
 import cc.fascinated.prism.minecraft.platform.PluginPlatform;
-import cc.fascinated.prism.minecraft.platform.PluginSender;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import io.leangen.geantyref.TypeToken;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Map;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
-import org.bukkit.command.PluginCommand;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.incendo.cloud.SenderMapper;
+import org.incendo.cloud.execution.ExecutionCoordinator;
+import org.incendo.cloud.paper.PaperCommandManager;
+import org.incendo.cloud.parser.standard.EnumParser;
 
 /**
  * Paper and Folia entry point. It wires the shared runtime to this server: the scheduler, the config file, the
  * {@code /prism} command, the proxy link channel and the join listener.
  */
 public final class PrismPlugin extends JavaPlugin {
-
-	private static final String COMMAND_NAME = "prism";
-	private static final String RELOAD = "reload";
 
 	private ServerTasks tasks;
 	private PluginRuntime runtime;
@@ -101,21 +105,35 @@ public final class PrismPlugin extends JavaPlugin {
 	}
 
 	private void registerCommand() {
-		PluginCommand command = getCommand(COMMAND_NAME);
-		if (command == null) {
-			throw new IllegalStateException("The " + COMMAND_NAME + " command is missing from plugin.yml.");
+		SenderMapper<CommandSourceStack, PaperCommandSender> senderMapper = SenderMapper.create(
+			stack -> new PaperCommandSender(stack, tasks),
+			PaperCommandSender::stack
+		);
+		PaperCommandManager<PaperCommandSender> manager = PaperCommandManager.builder(senderMapper)
+			.executionCoordinator(ExecutionCoordinator.simpleCoordinator())
+			.buildOnEnable(this);
+		manager.brigadierManager().registerMapping(new TypeToken<EnumParser<PaperCommandSender, ?>>() {},
+			mapping -> mapping.toConstant(StringArgumentType.greedyString()).cloudSuggestions());
+		PrismCommands.register(manager, runtime, entryOwnership::refresh);
+	}
+
+	private record PaperCommandSender(CommandSourceStack stack, ServerTasks tasks) implements PrismCommands.Sender {
+
+		@Override
+		public boolean isConsole() {
+			return stack.getSender() instanceof ConsoleCommandSender;
 		}
-		PrismCommand prismCommand = new PrismCommand(runtime);
-		command.setExecutor((sender, bukkitCommand, label, arguments) -> {
-			PaperSender prismSender = new PaperSender(sender, tasks);
-			boolean reloading = arguments.length == 1 && RELOAD.equalsIgnoreCase(arguments[0]);
-			if (reloading && (prismSender.isConsole() || prismSender.hasPermission(PluginSender.ADMIN_PERMISSION))) {
-				entryOwnership.refresh();
-			}
-			prismCommand.execute(prismSender, arguments);
-			return true;
-		});
-		command.setTabCompleter((sender, bukkitCommand, alias, arguments) -> prismCommand.suggest(new PaperSender(sender, tasks), arguments));
+
+		@Override
+		public void reply(Component message) {
+			tasks.runOnSenderThread(stack.getSender(), () -> {
+				if (isConsole()) {
+					stack.getSender().sendMessage(PlainTextComponentSerializer.plainText().serialize(message));
+				} else {
+					stack.getSender().sendMessage(message);
+				}
+			});
+		}
 	}
 
 	/**
