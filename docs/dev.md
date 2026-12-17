@@ -63,10 +63,6 @@ Optional: `CLIENT_IP_HEADER` (default `CF-Connecting-IP`), `S3_PATH_STYLE` (defa
 
 Dev data is kept. Every schema change is a new numbered migration file (Flyway for Postgres, the in-house migrator for ClickHouse); never edit an existing migration and never run `down -v`.
 
-## Example data
-
-`clients/minecraft/examples/minecraft-server/` simulates Minecraft server telemetry (with optional backfill) and ships a matching dashboard; see its README.
-
 ## Design tokens (frontend)
 
 - Radii come from `--radius` in `frontend/src/styles.css`; Tailwind maps `rounded-sm/md/lg` to the derived steps. No other radius classes or px values.

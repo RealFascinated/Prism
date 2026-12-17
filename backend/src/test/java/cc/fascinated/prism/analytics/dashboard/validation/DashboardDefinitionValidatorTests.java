@@ -16,7 +16,6 @@ import cc.fascinated.prism.support.QueryCompilers;
 import cc.fascinated.prism.support.TestProperties;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import java.io.InputStream;
-import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -606,11 +605,9 @@ class DashboardDefinitionValidatorTests {
 	@Test
 	void shippedDashboardsLeaveNoBlankGapsInTheGrid() throws Exception {
 		BuiltinDashboards builtin = new BuiltinDashboards(mapper, clickHouseProperties(""));
-		JsonNode minecraft = mapper.readTree(Path.of("..", "clients", "minecraft", "examples", "minecraft-server", "dashboard.json").toFile()).path("definition");
-
 		JsonNode tiered = new BuiltinDashboards(mapper, clickHouseProperties("prism_tiered")).prismMetrics();
 
-		for (JsonNode definition : List.of(builtin.projectOverview(), builtin.prismMetrics(), tiered, minecraft)) {
+		for (JsonNode definition : List.of(builtin.projectOverview(), builtin.prismMetrics(), tiered)) {
 			int sectionTop = -1;
 			int sectionBottom = 0;
 			int sectionArea = 0;
@@ -629,13 +626,6 @@ class DashboardDefinitionValidatorTests {
 			}
 			assertThat(sectionArea).isEqualTo(24 * (sectionBottom - sectionTop));
 		}
-	}
-
-	@Test
-	void theMinecraftExampleDashboardIsValidAtTheCurrentVersion() throws Exception {
-		JsonNode definition = mapper.readTree(Path.of("..", "clients", "minecraft", "examples", "minecraft-server", "dashboard.json").toFile()).path("definition");
-
-		assertThat(validator.validate(PROJECT, definition).schemaVersion()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
 	}
 
 	@Test
