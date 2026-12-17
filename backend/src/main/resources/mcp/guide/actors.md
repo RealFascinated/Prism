@@ -28,7 +28,7 @@ An `actors` query counts the actors of one kind instead of events. Set `source: 
 A query names metrics of one family only.
 
 - **Daily** (needs `interval`): {{actor_metrics_daily}}. Actors active on each UTC day, and their new and returning counts.
-- **Cohort**: {{actor_metrics_cohort}}. Actors are grouped by the day they were first seen, and `horizon_days` asks how many came back within that many days. `churn` needs `interval`.
+- **Cohort**: {{actor_metrics_cohort}}. Actors are grouped by the day they were first seen, and `horizon_days` asks how many came back within that many days. `churn` needs `interval`. A whole-range `cohort_size` counts every cohort the history covers, even one still maturing; `retained_actors` and `retention` use only cohorts whose horizon has passed, and `immature_cohorts` counts the cohorts left out of them.
 - **Session** (no `interval`, one row): {{actor_metrics_session}}.
 - **Lifecycle** (needs `interval`): {{actor_metrics_lifecycle}}. Connected and active time per day, with online-now and peak counts.
 - **Retention matrix** (query endpoint only, not on dashboards): `aggregation` `retention_curve` with a `cohort_matrix` object (`period` day, week or month; `variant` exact, rolling or survival; `horizon_days`; `minimum_cohort`; optional `split` and `filters`), or `average_return_interval`, which returns the mean gap in milliseconds between an actor's active days.

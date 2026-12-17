@@ -144,10 +144,24 @@ class ActorCohortSqlTests {
 
 		ActorWholeRangeRetention whole = wholeRange("2026-01-01", "2026-01-12", watermark);
 
-		assertThat(whole.cohortSize()).as("2 entrants of 01-01 and 3 of 01-03; the 01-12 cohort is unsettled").isEqualTo(5);
+		assertThat(whole.cohortSize()).as("2 entrants of 01-01, 3 of 01-03 and 1 of the unsettled 01-12 cohort").isEqualTo(6);
 		assertThat(whole.retainedActors()).as("only a1 returns on D7 of a settled cohort").isEqualTo(1);
-		assertThat(whole.retention()).as("1 of 5, not the mean of the daily ratios 0.5 and 0").isEqualTo(0.2);
+		assertThat(whole.retention()).as("1 of the 5 settled entrants, not the mean of the daily ratios 0.5 and 0")
+			.isEqualTo(0.2);
 		assertThat(whole.immatureCohorts()).as("cohort days 01-10 to 01-12 have not settled").isEqualTo(3);
+	}
+
+	@Test
+	void regressionYoungCohortKeepsItsSizeWhileItsRetentionIsPending() {
+		insertPageView("a1", "2026-01-12T09:00:00Z", "{}");
+		insertPageView("a2", "2026-01-12T10:00:00Z", "{}");
+
+		ActorWholeRangeRetention whole = wholeRange("2026-01-12", "2026-01-12", Instant.parse("2026-01-14T00:00:00Z"));
+
+		assertThat(whole.cohortSize()).as("the group size needs no outcome").isEqualTo(2);
+		assertThat(whole.retainedActors()).as("D7 of the 01-12 cohort is not settled").isNull();
+		assertThat(whole.retention()).isNull();
+		assertThat(whole.immatureCohorts()).isEqualTo(1);
 	}
 
 	@Test

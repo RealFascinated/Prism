@@ -77,19 +77,23 @@ public final class ActorResults {
 	}
 
 	/**
-	 * Reports the whole-window retention at one horizon: the summed returned actors over the summed entrants of the cohorts
-	 * whose outcome is settled. Averaging the daily ratios would weight a small cohort like a large one, so the sums are
+	 * Reports the whole-window size and retention at one horizon. The size counts the entrants of every cohort the retained
+	 * history covers, so a young cohort still shows its group size. Retention is the summed returned actors over the summed
+	 * entrants of the cohorts whose outcome is settled: a cohort's outcome is pending until its horizon and the lateness
+	 * allowance have passed. Averaging the daily ratios would weight a small cohort like a large one, so the sums are
 	 * divided instead. Immature and truncated cohorts are counted, not silently dropped.
 	 *
 	 * @param scan     the bound day range; cohorts before its start are outside the retained history
 	 * @param coverage the snapshot's settlement
 	 * @param cells    the cohort grid cells of one group
 	 * @param horizon  the horizon in days to report
-	 * @return the whole-window retention, with null values when no cohort is mature
+	 * @return the whole-window size, and the retention with null values when no cohort is mature
 	 */
 	public static ActorWholeRangeRetention wholeRange(ActorScan scan, ActorCoverage coverage, List<ActorCohortCount> cells,
 		int horizon) {
+		boolean anyCohort = false;
 		long entrants = 0;
+		long matureEntrants = 0;
 		long returned = 0;
 		long immature = 0;
 		long truncated = 0;
@@ -99,16 +103,20 @@ public final class ActorResults {
 			}
 			if (cell.day().isBefore(scan.scanFrom())) {
 				truncated++;
-			} else if (!coverage.settled(cell.day().plusDays(horizon))) {
+				continue;
+			}
+			anyCohort = true;
+			entrants += cell.entrants();
+			if (!coverage.settled(cell.day().plusDays(horizon))) {
 				immature++;
 			} else {
-				entrants += cell.entrants();
+				matureEntrants += cell.entrants();
 				returned += cell.returnedActors();
 			}
 		}
-		boolean mature = entrants > 0;
-		return new ActorWholeRangeRetention(horizon, mature ? entrants : null, mature ? returned : null,
-			mature ? (double) returned / entrants : null, immature, truncated);
+		boolean mature = matureEntrants > 0;
+		return new ActorWholeRangeRetention(horizon, anyCohort ? entrants : null, mature ? returned : null,
+			mature ? (double) returned / matureEntrants : null, immature, truncated);
 	}
 
 	/**

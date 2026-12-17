@@ -122,13 +122,14 @@ class ActorResultsTests {
 	}
 
 	@Test
-	void wholeRangeLeavesUnsettledCohortsOutAndCountsThem() {
+	void wholeRangeLeavesUnsettledCohortsOutOfRetentionButCountsTheirSize() {
 		ActorWholeRangeRetention whole = ActorResults.wholeRange(scan("2026-01-01", "2026-01-01", "2026-01-31"), COVERAGE,
 			List.of(cell("2026-01-17", 7, 2, 1), cell("2026-01-18", 7, 5, 5)), 7);
 
-		assertThat(whole.cohortSize()).as("the 01-18 cohort's outcome day 01-25 is not settled").isEqualTo(2);
+		assertThat(whole.cohortSize()).as("the 01-18 cohort is counted although its outcome day 01-25 is not settled")
+			.isEqualTo(7);
 		assertThat(whole.retainedActors()).isEqualTo(1);
-		assertThat(whole.retention()).isEqualTo(0.5);
+		assertThat(whole.retention()).as("1 of the 2 settled entrants").isEqualTo(0.5);
 		assertThat(whole.immatureCohorts()).isEqualTo(1);
 	}
 
@@ -142,14 +143,23 @@ class ActorResultsTests {
 	}
 
 	@Test
-	void wholeRangeWithNoMatureCohortIsNullNotZero() {
+	void wholeRangeWithNoMatureCohortKeepsTheSizeAndNullsRetention() {
 		ActorWholeRangeRetention whole = ActorResults.wholeRange(scan("2026-01-01", "2026-01-01", "2026-01-31"), COVERAGE,
 			List.of(cell("2026-01-20", 7, 3, 1)), 7);
 
-		assertThat(whole.cohortSize()).isNull();
+		assertThat(whole.cohortSize()).as("the group's size is known before its outcome settles").isEqualTo(3);
 		assertThat(whole.retainedActors()).isNull();
 		assertThat(whole.retention()).isNull();
 		assertThat(whole.immatureCohorts()).isEqualTo(1);
+	}
+
+	@Test
+	void wholeRangeOfOnlyTruncatedCohortsHasNoSize() {
+		ActorWholeRangeRetention whole = ActorResults.wholeRange(scan("2026-01-05", "2026-01-05", "2026-01-31"), COVERAGE,
+			List.of(cell("2026-01-03", 7, 3, 3)), 7);
+
+		assertThat(whole.cohortSize()).as("a size before the retained history is unknown, not zero").isNull();
+		assertThat(whole.truncatedCohorts()).isEqualTo(1);
 	}
 
 	private static ActorCohortCount cell(String day, int horizon, long entrants, long returned) {
