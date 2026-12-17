@@ -26,6 +26,7 @@ import { CountryMapCard } from "./player-country-map"
 import { NewPlayerSources, PingByCountryCard } from "./player-geography"
 import { ClientBrandsCard, ClientVersionsCard } from "./client-reports"
 import { ActivityGridCard } from "./activity-grid"
+import { PlaytimeRankingCard } from "./playtime-ranking"
 import { RetentionRankingCard } from "./retention-ranking"
 import {
 	FirstSessionCard,
@@ -152,6 +153,7 @@ export function PlayersPage({
 						<PlaytimeCard section={section} />
 						<ActivityGridCard section={section} />
 					</PanelGrid>
+					<PlaytimeRankingCard section={section} />
 					<RetentionRankingCard section={section} />
 					<PingByCountryCard section={section} />
 					<ClientVersionsCard section={section} />

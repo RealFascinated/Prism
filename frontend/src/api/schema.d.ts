@@ -1102,6 +1102,26 @@ export interface paths {
 		patch?: never
 		trace?: never
 	}
+	"/api/v1/projects/{projectId}/actors/playtime-ranking": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		/**
+		 * Rank an actor kind by playtime
+		 * @description The actors that started a session in the range, longest connected time first
+		 */
+		get: operations["playtimeRanking"]
+		put?: never
+		post?: never
+		delete?: never
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
 	"/api/v1/projects/{projectId}/actor-presets": {
 		parameters: {
 			query?: never
@@ -2877,6 +2897,22 @@ export interface components {
 			}
 			/** @description The actor's session activity; absent when the actor has no sessions */
 			activity?: components["schemas"]["ActorProfileActivity"]
+		}
+		PlaytimeRankingResponse: {
+			/** @enum {string} */
+			status: "ok" | "building" | "partial"
+			coverage: components["schemas"]["ActorCoverageResponse"]
+			rows?: components["schemas"]["PlaytimeRankingRow"][]
+		}
+		PlaytimeRankingRow: {
+			actor_id: string
+			name?: string
+			/** Format: int64 */
+			sessions: number
+			/** Format: int64 */
+			connected_ms: number
+			/** Format: int64 */
+			active_ms?: number
 		}
 		ActorPresetResponse: {
 			preset?: string
@@ -7476,6 +7512,66 @@ export interface operations {
 			}
 			/** @description Not Found */
 			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Service Unavailable */
+			503: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	playtimeRanking: {
+		parameters: {
+			query: {
+				/** @description Kind of the actors */
+				kind: string
+				/** @description Start of the range, inclusive */
+				from: string
+				/** @description End of the range, exclusive */
+				to: string
+				/** @description Narrow to one server */
+				server_scope?: string
+				/** @description Most rows to return, from 1 to 50 */
+				limit?: number
+			}
+			header?: never
+			path: {
+				projectId: string
+			}
+			cookie?: never
+		}
+		requestBody?: never
+		responses: {
+			/** @description The ranking, with rows once its status is ok */
+			200: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"*/*": components["schemas"]["PlaytimeRankingResponse"]
+				}
+			}
+			/** @description Bad Request */
+			400: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Unauthorized */
+			401: {
 				headers: {
 					[name: string]: unknown
 				}
