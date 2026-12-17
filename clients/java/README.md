@@ -12,7 +12,7 @@ repositories {
 }
 
 dependencies {
-	implementation("cc.fascinated.prism:prism-client:0.3.0")
+	implementation("cc.fascinated.prism:prism-client:0.3.1")
 }
 ```
 
@@ -29,7 +29,7 @@ Maven:
 <dependency>
 	<groupId>cc.fascinated.prism</groupId>
 	<artifactId>prism-client</artifactId>
-	<version>0.3.0</version>
+	<version>0.3.1</version>
 </dependency>
 ```
 
@@ -173,6 +173,10 @@ players.join(player, Map.of("player_name", "Steve")); // a join with a ClientIp 
 players.quit(player, "left");
 ```
 
+`withHeartbeatProperties` adds per-player facts, such as a ping, to each normal heartbeat. Joins and quits never carry
+them, and the lifecycle drops reserved keys (`window_ms`, `active_ms`, `player_name`, `reason`, `rejoin_grace_ms`) and
+invalid values, so a bad reading cannot stop the heartbeat timer.
+
 - The heartbeat runs on its own every 30 seconds by default; the lifecycle reads the activity since the previous heartbeat from its source.
 - `join` returns false when the player is already joined or the queue refused the event; `quit` returns false when the player is not joined.
 - `rejoinGrace` (0 to 5 minutes, default 60 seconds) is sent with each join as `rejoin_grace_ms`.
@@ -189,6 +193,6 @@ counted as dropped. `closeAsync()` does the same without blocking, and returns t
 Releases are immutable, so the client is only published from a tag.
 
 1. Bump `version` in `build.gradle.kts` and commit it.
-2. Push the tag `java-client-v<version>` (for example `java-client-v0.3.0`). The tag must match `version` or the workflow fails.
+2. Push the tag `java-client-v<version>` (for example `java-client-v0.3.1`). The tag must match `version` or the workflow fails.
 
 The `Java client` workflow needs the repository secrets `MAVEN_USERNAME` and `MAVEN_PASSWORD`.

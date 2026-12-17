@@ -1,6 +1,7 @@
 package cc.fascinated.prism.minecraft.entry;
 
 import cc.fascinated.prism.client.ClientIp;
+import java.util.OptionalInt;
 import java.util.UUID;
 
 /**
@@ -16,6 +17,8 @@ import java.util.UUID;
  * @param host the virtual host the player used, not yet normalized, or null when unavailable
  * @param platform {@code java} or {@code bedrock} when the entry owner knows it, or null
  * @param clientAddress the player's address for the country lookup, or null
+ * @param protocolVersion the protocol number the player connected with, or empty when the platform cannot supply it
+ * @param clientBrand the normalized client brand from {@link ClientBrand#normalize}, or null when unknown
  */
 public record EntryJoin(
 	UUID connectionId,
@@ -26,7 +29,9 @@ public record EntryJoin(
 	String toServer,
 	String host,
 	String platform,
-	ClientIp clientAddress
+	ClientIp clientAddress,
+	OptionalInt protocolVersion,
+	String clientBrand
 ) {
 
 	/** Which edge reports the entry. */

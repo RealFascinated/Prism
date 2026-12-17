@@ -17,6 +17,7 @@ com.google.guava:guava:33.3.1-jre=compileClasspath,foliaCompileClasspath,testCom
 com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava=compileClasspath,foliaCompileClasspath,testCompileClasspath,testRuntimeClasspath
 com.google.j2objc:j2objc-annotations:3.0.0=compileClasspath,foliaCompileClasspath,testCompileClasspath,testRuntimeClasspath
 com.mojang:brigadier:1.3.10=compileClasspath,foliaCompileClasspath,testCompileClasspath,testRuntimeClasspath
+com.viaversion:viaversion-api:5.11.0=compileClasspath
 commons-codec:commons-codec:1.16.0=testRuntimeClasspath
 dev.folia:folia-api:1.21.11-R0.1-SNAPSHOT=foliaCompileClasspath
 io.leangen.geantyref:geantyref:1.3.16=compileClasspath,foliaRuntimeClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath

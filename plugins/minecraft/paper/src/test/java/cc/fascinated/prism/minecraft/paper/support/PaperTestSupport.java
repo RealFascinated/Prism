@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 /** Fakes and fixtures shared by the Paper tests. None of them touch Bukkit, so the tests run without a server. */
@@ -66,7 +67,7 @@ public final class PaperTestSupport {
 			configStore,
 			scheduler,
 			destinationFactory,
-			(destination, config) -> new BackendLifecycle(destination, config.sessions()),
+			(destination, config) -> new BackendLifecycle(destination, config.sessions(), (actor) -> Map.of()),
 			log,
 			Clock.fixed(Instant.parse("2026-12-17T00:00:00Z"), ZoneOffset.UTC),
 			() -> PluginActivity.NONE,

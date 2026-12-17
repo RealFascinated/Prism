@@ -116,6 +116,7 @@ final class ConfigEngineTest {
 			"memory", "enabled", "interval",
 			"worlds", "enabled", "interval",
 			"mobs", "enabled", "interval", "max-types",
+			"ping", "enabled",
 			"world-size", "enabled", "interval"
 		), keys);
 	}

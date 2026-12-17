@@ -15,7 +15,7 @@ final class BackendLifecycleTest {
 	@Test
 	void testJoinSendsPlayerJoinWithBackendLayerAndTraits() {
 		PluginHarness.FakeDestination destination = new PluginHarness.FakeDestination(null, null, null);
-		BackendLifecycle lifecycle = new BackendLifecycle(destination, new PaperSessionsSection());
+		BackendLifecycle lifecycle = new BackendLifecycle(destination, new PaperSessionsSection(), (actor) -> Map.of());
 		try {
 			boolean joined = lifecycle.join(PLAYER_ID, "Steve", Map.of("world", "world", "game_version", "1.21.11"), Map.of("world", "world"));
 
@@ -37,7 +37,7 @@ final class BackendLifecycleTest {
 	@Test
 	void testQuitAndQuitAllSendTheReasonAndForgetThePlayer() {
 		PluginHarness.FakeDestination destination = new PluginHarness.FakeDestination(null, null, null);
-		BackendLifecycle lifecycle = new BackendLifecycle(destination, new PaperSessionsSection());
+		BackendLifecycle lifecycle = new BackendLifecycle(destination, new PaperSessionsSection(), (actor) -> Map.of());
 		try {
 			lifecycle.join(PLAYER_ID, "Steve", Map.of("world", "world", "game_version", "1.21.11"), Map.of());
 

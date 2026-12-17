@@ -5,12 +5,15 @@ import cc.fascinated.prism.client.ClientIp;
 import cc.fascinated.prism.client.Point;
 import cc.fascinated.prism.minecraft.command.PrismCommands;
 import cc.fascinated.prism.minecraft.config.PaperConfig;
+import cc.fascinated.prism.minecraft.entry.ClientBrand;
 import cc.fascinated.prism.minecraft.entry.EntryAddress;
 import cc.fascinated.prism.minecraft.entry.EntryJoin;
 import cc.fascinated.prism.minecraft.entry.PlatformDetector;
 import cc.fascinated.prism.minecraft.lifecycle.BackendLifecycle;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.paper.entry.EntryOwnership;
+import cc.fascinated.prism.minecraft.paper.entry.PaperProtocolVersion;
+import cc.fascinated.prism.minecraft.paper.PingCollector;
 import cc.fascinated.prism.minecraft.paper.entry.ProxyLink;
 import cc.fascinated.prism.minecraft.paper.scheduler.ServerTasks;
 import java.net.InetSocketAddress;
@@ -42,6 +45,7 @@ public final class PlayerListener implements Listener {
 	private final ProxyLink proxyLink;
 	private final ServerTasks tasks;
 	private final PlatformDetector platformDetector;
+	private final PingCollector pingCollector;
 
 	/** The entry connection of each joined player, so its record is forgotten when the player quits. */
 	private final Map<UUID, UUID> connectionIds = new ConcurrentHashMap<>();
@@ -54,14 +58,16 @@ public final class PlayerListener implements Listener {
 	 * @param proxyLink sees each join so the proxy notice timer can start
 	 * @param tasks delivers admin notices on the admin's thread
 	 * @param platformDetector classifies entries owned by this server
+	 * @param pingCollector forgets a quitting player's ping so their final heartbeat cannot carry it
 	 */
 	public PlayerListener(PluginRuntime<PaperConfig> runtime, EntryOwnership entryOwnership, ProxyLink proxyLink, ServerTasks tasks,
-		PlatformDetector platformDetector) {
+		PlatformDetector platformDetector, PingCollector pingCollector) {
 		this.runtime = runtime;
 		this.entryOwnership = entryOwnership;
 		this.proxyLink = proxyLink;
 		this.tasks = tasks;
 		this.platformDetector = platformDetector;
+		this.pingCollector = pingCollector;
 	}
 
 	/**
@@ -94,6 +100,7 @@ public final class PlayerListener implements Listener {
 	@EventHandler
 	public void onPlayerQuit(PlayerQuitEvent event) {
 		Player player = event.getPlayer();
+		pingCollector.forget(player.getUniqueId());
 		UUID connectionId = connectionIds.remove(player.getUniqueId());
 		if (connectionId != null) {
 			runtime.connectionClosed(connectionId);
@@ -171,7 +178,9 @@ public final class PlayerListener implements Listener {
 			null,
 			host,
 			platformDetector.detect(playerId),
-			clientAddress
+			clientAddress,
+			PaperProtocolVersion.of(player.getUniqueId()),
+			ClientBrand.normalize(player.getClientBrandName())
 		);
 	}
 }

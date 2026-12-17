@@ -21,6 +21,9 @@ public final class PaperCollectorsSection {
 	@ConfigKey(comment = "Loaded mobs by type.")
 	public MobsSection mobs = new MobsSection();
 
+	@ConfigKey(comment = "Each player's ping, sent with their presence updates.")
+	public PingSection ping = new PingSection();
+
 	@ConfigKey(comment = "World size on disk.")
 	public WorldSizeSection worldSize = new WorldSizeSection();
 }

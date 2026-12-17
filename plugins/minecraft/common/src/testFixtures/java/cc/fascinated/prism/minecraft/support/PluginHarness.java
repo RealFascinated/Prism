@@ -32,6 +32,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -50,6 +51,7 @@ public final class PluginHarness {
 	public static final String API_KEY = "secret-key-value";
 	public static final String PLAYER_NAME = "Prefix_PlayerOne";
 	public static final String CLIENT_ADDRESS = "203.0.113.77";
+	private static final int PROTOCOL_VERSION = 767;
 	private static final String ID_COMMENT = "# Leave this ID alone. Do not copy it to another server. Delete this line to get a new ID.";
 
 	public final List<FakeDestination> destinations = new ArrayList<>();
@@ -107,7 +109,7 @@ public final class PluginHarness {
 				destinations.add(destination);
 				return destination;
 			},
-			(destination, config) -> new BackendLifecycle(destination, config.sessions()),
+			(destination, config) -> new BackendLifecycle(destination, config.sessions(), (actor) -> Map.of()),
 			log,
 			clock,
 			() -> PluginActivity.NONE,
@@ -153,7 +155,9 @@ public final class PluginHarness {
 			"lobby",
 			"Example.com.",
 			"java",
-			clientAddress == null ? null : new ClientIp(clientAddress)
+			clientAddress == null ? null : new ClientIp(clientAddress),
+			OptionalInt.of(PROTOCOL_VERSION),
+			"vanilla"
 		);
 	}
 

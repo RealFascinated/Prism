@@ -48,6 +48,8 @@ public final class PrismPlugin extends JavaPlugin {
 	private EntryOwnership entryOwnership;
 	private ProxyLink proxyLink;
 	private ServerCollectors serverCollectors;
+	private PingCollector pingCollector;
+	private Runnable cancelPingReadings;
 
 	@Override
 	public void onEnable() {
@@ -58,12 +60,13 @@ public final class PrismPlugin extends JavaPlugin {
 		WorldListener worldListener = new WorldListener(worldTally);
 		worldListener.registerLoadedWorlds();
 		serverCollectors = new ServerCollectors(worldTally, ServerCollectors.tickReaderFor(this), () -> runtime == null ? 0 : runtime.trackedPlayers());
+		pingCollector = new PingCollector(() -> runtime != null && runtime.config() != null && runtime.config().collectors.ping.enabled);
 		PluginPlatform<PaperConfig> platform = new PluginPlatform<>(
 			PaperConfig.class,
 			configStore,
 			tasks,
 			(config) -> openDestination(config, log),
-			(destination, config) -> new BackendLifecycle(destination, config.sessions()),
+			(destination, config) -> new BackendLifecycle(destination, config.sessions(), pingCollector::heartbeatProperties),
 			log,
 			Clock.systemUTC(),
 			() -> runtime == null ? PluginActivity.NONE : new PluginActivity(runtime.trackedPlayers(), Map.of()),
@@ -78,7 +81,7 @@ public final class PrismPlugin extends JavaPlugin {
 
 		Bukkit.getMessenger().registerIncomingPluginChannel(this, ProxyLink.CHANNEL, (channel, player, message) -> proxyLink.acceptMessage(message));
 		PlayerListener playerListener = new PlayerListener(runtime, entryOwnership, proxyLink, tasks,
-			BedrockDetector.create(getServer().getPluginManager(), log));
+			BedrockDetector.create(getServer().getPluginManager(), log), pingCollector);
 		getServer().getPluginManager().registerEvents(playerListener, this);
 		getServer().getPluginManager().registerEvents(new ActivityListener(runtime), this);
 		getServer().getPluginManager().registerEvents(worldListener, this);
@@ -87,6 +90,7 @@ public final class PrismPlugin extends JavaPlugin {
 		runtime.enable();
 		entryOwnership.refresh();
 		playerListener.reconcileOnlinePlayers();
+		cancelPingReadings = pingCollector.start(tasks);
 	}
 
 	/**
@@ -106,6 +110,9 @@ public final class PrismPlugin extends JavaPlugin {
 
 	@Override
 	public void onDisable() {
+		if (cancelPingReadings != null) {
+			cancelPingReadings.run();
+		}
 		if (runtime != null) {
 			// Paper closes the plugin classloader once onDisable returns, so the connection must finish closing first.
 			runtime.disable().join();

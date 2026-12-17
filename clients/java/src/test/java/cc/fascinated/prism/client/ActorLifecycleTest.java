@@ -77,6 +77,26 @@ class ActorLifecycleTest {
 	}
 
 	@Test
+	void aHeartbeatPropertySupplierCannotOverrideTimingAndInvalidEntriesAreDropped() {
+		LifecycleOptions options = LifecycleOptions.backend(SERVER).withHeartbeatProperties((actor) -> Map.of(
+			"ping_ms", 42,
+			"window_ms", 999_999L,
+			"bad key", 1
+		));
+		IdleActivitySource source = new IdleActivitySource(Duration.ofSeconds(60), nanos::get);
+		ActorLifecycle lifecycle = lifecycle(options, source);
+		nanos.set(seconds(0));
+		assertTrue(lifecycle.join(PLAYER, JOIN_PROPERTIES));
+		nanos.set(seconds(30));
+		lifecycle.heartbeatRound();
+
+		Point heartbeat = eventsNamed("player.heartbeat").get(0).point();
+		assertEquals(42, heartbeat.properties().get("ping_ms"));
+		assertFalse(heartbeat.properties().containsValue(999_999L));
+		assertFalse(heartbeat.properties().containsKey("bad key"));
+	}
+
+	@Test
 	void aPartialWindowIsClosedOnResume() {
 		IdleActivitySource source = new IdleActivitySource(Duration.ofSeconds(5), nanos::get);
 		ActorLifecycle lifecycle = lifecycle(LifecycleOptions.backend(SERVER), source);
@@ -138,12 +158,12 @@ class ActorLifecycleTest {
 	@Test
 	void theRejoinGraceIsFrozenIntoEachJoinAndMayBeZeroOrFiveMinutes() {
 		ActorLifecycle none = lifecycle(new LifecycleOptions("player.join", "player.heartbeat", "player.quit", SERVER,
-			Duration.ofSeconds(30), Duration.ZERO, false), new IdleActivitySource(Duration.ofSeconds(60), nanos::get));
+			Duration.ofSeconds(30), Duration.ZERO, false, (actor) -> Map.of()), new IdleActivitySource(Duration.ofSeconds(60), nanos::get));
 		assertTrue(none.join(PLAYER, JOIN_PROPERTIES));
 		assertEquals(0L, sent.get(0).point().properties().get("rejoin_grace_ms"));
 
 		ActorLifecycle longest = lifecycle(new LifecycleOptions("player.join", "player.heartbeat", "player.quit", SERVER,
-			Duration.ofSeconds(30), Duration.ofMinutes(5), false), new IdleActivitySource(Duration.ofSeconds(60), nanos::get));
+			Duration.ofSeconds(30), Duration.ofMinutes(5), false, (actor) -> Map.of()), new IdleActivitySource(Duration.ofSeconds(60), nanos::get));
 		assertTrue(longest.join(new Actor("player", "other"), JOIN_PROPERTIES));
 		assertEquals(300_000L, sent.get(1).point().properties().get("rejoin_grace_ms"));
 	}

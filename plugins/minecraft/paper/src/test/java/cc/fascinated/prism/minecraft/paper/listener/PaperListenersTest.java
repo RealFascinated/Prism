@@ -22,6 +22,7 @@ import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
 import cc.fascinated.prism.minecraft.entry.PlatformDetector;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
+import cc.fascinated.prism.minecraft.paper.PingCollector;
 import cc.fascinated.prism.minecraft.paper.entry.EntryOwnership;
 import cc.fascinated.prism.minecraft.paper.entry.ProxyLink;
 import cc.fascinated.prism.minecraft.paper.scheduler.ServerTasks;
@@ -216,7 +217,8 @@ final class PaperListenersTest {
 		ownership.resolve();
 		ProxyLink proxyLink = new ProxyLink(runtime, scheduler, ownership);
 		server.getPluginManager().registerEvents(
-			new PlayerListener(runtime, ownership, proxyLink, ServerTasks.create(plugin), platformDetector), plugin);
+			new PlayerListener(runtime, ownership, proxyLink, ServerTasks.create(plugin), platformDetector,
+				new PingCollector(() -> false)), plugin);
 		server.getPluginManager().registerEvents(new ActivityListener(runtime), plugin);
 		return server.addPlayer(playerName);
 	}

@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -33,7 +34,9 @@ public final class ActorLifecycle implements AutoCloseable {
 	private static final String REASON_KEY = "reason";
 	private static final String SHUTDOWN_REASON = "shutdown";
 	private static final int MAX_REASON_LENGTH = 64;
+	private static final Set<String> RESERVED_HEARTBEAT_KEYS = Set.of(PLAYER_NAME_KEY, REJOIN_GRACE_KEY, WINDOW_KEY, ACTIVE_KEY, REASON_KEY);
 	private static final Pattern REASON_PATTERN = Pattern.compile("(?!\\s*$)[^\\p{Cc}]+");
+	private static final int MAX_HEARTBEAT_PROPERTIES = 8;
 
 	/** The state of one joined actor; every access holds its monitor. */
 	private static final class Session {
@@ -318,11 +321,61 @@ public final class ActorLifecycle implements AutoCloseable {
 	 */
 	private boolean sendHeartbeat(Actor actor, Session session, ActivityWindow window) {
 		Map<String, Object> properties = eventProperties(session);
+		properties.putAll(heartbeatProperties(actor));
 		if (window != null && !options.presenceOnly()) {
 			properties.put(WINDOW_KEY, window.windowMillis());
 			properties.put(ACTIVE_KEY, window.activeMillis());
 		}
 		return eventSink.queue(new Point(options.heartbeatEvent(), null, properties, actor), null);
+	}
+
+	/**
+	 * Reads the extra heartbeat properties of one actor and keeps only the valid ones. A supplier that throws, or an
+	 * entry with a reserved key or an invalid value, is dropped here, so a bad reading never stops the heartbeat timer
+	 * or the heartbeat itself.
+	 *
+	 * @param actor the actor
+	 * @return an immutable map of at most {@value #MAX_HEARTBEAT_PROPERTIES} properties
+	 */
+	private Map<String, Object> heartbeatProperties(Actor actor) {
+		Map<String, Object> supplied;
+		try {
+			supplied = options.heartbeatProperties().apply(actor);
+		} catch (RuntimeException failure) {
+			return Map.of();
+		}
+		if (supplied == null) {
+			return Map.of();
+		}
+		Map<String, Object> kept = new LinkedHashMap<>();
+		for (Map.Entry<String, Object> entry : supplied.entrySet()) {
+			if (kept.size() == MAX_HEARTBEAT_PROPERTIES) {
+				break;
+			}
+			if (entry.getKey() == null || entry.getValue() == null || RESERVED_HEARTBEAT_KEYS.contains(entry.getKey())) {
+				continue;
+			}
+			if (isValidProperty(entry.getKey(), entry.getValue())) {
+				kept.put(entry.getKey(), entry.getValue());
+			}
+		}
+		return Map.copyOf(kept);
+	}
+
+	/**
+	 * Checks one property the same way the event does, so an invalid entry is found before the heartbeat is built.
+	 *
+	 * @param key the property key
+	 * @param value the property value
+	 * @return true when the event accepts the property
+	 */
+	private boolean isValidProperty(String key, Object value) {
+		try {
+			new Point(options.heartbeatEvent(), null, Map.of(key, value), null);
+			return true;
+		} catch (IllegalArgumentException invalid) {
+			return false;
+		}
 	}
 
 	/**

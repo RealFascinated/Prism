@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 /**
  * Reports one backend's players: {@code player.join}, {@code player.heartbeat} and {@code player.quit} with the active
@@ -37,8 +38,10 @@ public final class BackendLifecycle {
 	 *
 	 * @param destination the connection the events go through
 	 * @param sessions the timings and activity rules, frozen for this lifecycle
+	 * @param heartbeatProperties the extra facts of each player's heartbeat, such as ping; see {@link LifecycleOptions#withHeartbeatProperties}
 	 */
-	public BackendLifecycle(PrismDestination destination, PaperSessionsSection sessions) {
+	public BackendLifecycle(PrismDestination destination, PaperSessionsSection sessions,
+		Function<Actor, Map<String, Object>> heartbeatProperties) {
 		this.destination = destination;
 		this.activitySource = new IdleActivitySource(sessions.afkTimeout);
 		LifecycleOptions options = new LifecycleOptions(
@@ -48,7 +51,8 @@ public final class BackendLifecycle {
 			Map.of(LAYER_KEY, LAYER_VALUE),
 			PluginRuntime.HEARTBEAT_INTERVAL,
 			sessions.rejoinGrace,
-			false
+			false,
+			heartbeatProperties
 		);
 		this.lifecycle = destination.lifecycle(options, activitySource);
 	}

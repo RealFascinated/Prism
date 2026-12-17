@@ -6,6 +6,7 @@ import cc.fascinated.prism.minecraft.entry.ProxyLinkMessage;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.proxy.ProxySessions;
 import java.net.InetSocketAddress;
+import java.util.OptionalInt;
 import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
@@ -37,7 +38,8 @@ public final class NetworkListener implements Listener {
 		ProxiedPlayer player = event.getPlayer();
 		InetSocketAddress virtualHost = player.getPendingConnection().getVirtualHost();
 		sessions.onLogin(player, player.getUniqueId(), player.getName(),
-			virtualHost == null ? null : virtualHost.getHostString(), player::getAddress);
+			virtualHost == null ? null : virtualHost.getHostString(), player::getAddress,
+			OptionalInt.of(player.getPendingConnection().getVersion()));
 		runtime.notifyAdminJoin(player.hasPermission(PrismCommands.ADMIN_PERMISSION),
 			(message) -> player.sendMessage(PlainTextComponentSerializer.plainText().serialize(message)));
 	}
@@ -73,7 +75,7 @@ public final class NetworkListener implements Listener {
 		if (!ProxyLinkMessage.validBackendName(backend)) {
 			return;
 		}
-		sessions.onBackendConnected(player, backend, event.getFrom() == null);
+		sessions.onBackendConnected(player, backend, event.getFrom() == null, player.getClientBrand());
 	}
 
 	/**

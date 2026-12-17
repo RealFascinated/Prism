@@ -11,10 +11,12 @@ import com.velocitypowered.api.event.connection.PluginMessageEvent;
 import com.velocitypowered.api.event.connection.PostLoginEvent;
 import com.velocitypowered.api.event.player.KickedFromServerEvent;
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
+import com.velocitypowered.api.network.ProtocolVersion;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
 import java.net.InetSocketAddress;
+import java.util.OptionalInt;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -36,8 +38,21 @@ public final class NetworkListener {
 	public void onPostLogin(PostLoginEvent event) {
 		Player player = event.getPlayer();
 		sessions.onLogin(player, player.getUniqueId(), player.getUsername(),
-			player.getVirtualHost().map(InetSocketAddress::getHostString).orElse(null), player::getRemoteAddress);
+			player.getVirtualHost().map(InetSocketAddress::getHostString).orElse(null), player::getRemoteAddress,
+			protocolVersion(player));
 		runtime.notifyAdminJoin(player.hasPermission(PrismCommands.ADMIN_PERMISSION), player::sendMessage);
+	}
+
+	/**
+	 * Reads the player's protocol number from the connection. An unknown version stays absent rather than becoming a
+	 * placeholder number.
+	 *
+	 * @param player the logged-in player
+	 * @return the protocol number, or empty when Velocity does not know the version
+	 */
+	private static OptionalInt protocolVersion(Player player) {
+		ProtocolVersion version = player.getProtocolVersion();
+		return version.isUnknown() ? OptionalInt.empty() : OptionalInt.of(version.getProtocol());
 	}
 
 	/**
@@ -58,7 +73,7 @@ public final class NetworkListener {
 			return;
 		}
 		sessions.linkMessage(backend).ifPresent((message) -> current.sendPluginMessage(LINK_CHANNEL, message));
-		sessions.onBackendConnected(player, backend, event.getPreviousServer() == null);
+		sessions.onBackendConnected(player, backend, event.getPreviousServer() == null, player.getClientBrand());
 	}
 
 	@Subscribe(priority = Short.MIN_VALUE)

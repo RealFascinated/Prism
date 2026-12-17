@@ -14,6 +14,7 @@ import com.velocitypowered.api.event.connection.PluginMessageEvent;
 import com.velocitypowered.api.event.connection.PostLoginEvent;
 import com.velocitypowered.api.event.player.KickedFromServerEvent;
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
+import com.velocitypowered.api.network.ProtocolVersion;
 import com.velocitypowered.api.plugin.PluginManager;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ServerConnection;
@@ -74,7 +75,7 @@ final class NetworkListenerTest {
 
 		assertEquals(List.of("network.join", "network.switch", "network.quit"), points().stream().map(Point::name).toList());
 		assertEquals(Map.of("layer", "proxy", "player_name", PLAYER_NAME, "to_server", "lobby", "join_host", "example.com",
-			"rejoin_grace_ms", 60_000L, "platform", "bedrock"), points().get(0).properties());
+			"rejoin_grace_ms", 60_000L, "platform", "bedrock", "client_brand", "vanilla", "version", 761), points().get(0).properties());
 		assertEquals(1, classifications.get());
 		assertEquals(Map.of("layer", "proxy", "player_name", PLAYER_NAME, "from_server", "lobby", "to_server", "survival"),
 			points().get(1).properties());
@@ -225,6 +226,8 @@ final class NetworkListenerTest {
 					yield new InetSocketAddress(PEER_ADDRESS, 25565);
 				}
 				case "getCurrentServer" -> current == null ? Optional.empty() : Optional.of(serverConnection);
+				case "getClientBrand" -> "Vanilla";
+				case "getProtocolVersion" -> ProtocolVersion.MINECRAFT_1_19_3;
 				default -> throw new UnsupportedOperationException(method.getName());
 			});
 		}

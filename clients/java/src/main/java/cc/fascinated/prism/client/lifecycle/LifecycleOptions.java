@@ -1,18 +1,21 @@
 package cc.fascinated.prism.client.lifecycle;
 
+import cc.fascinated.prism.client.Actor;
 import cc.fascinated.prism.client.Point;
 
 import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * How one kind of actor is reported: the event names, the context every event carries, how often heartbeats go out,
  * how long a quick reconnect still counts as the same visit, and whether activity is measured.
  *
  * <p>Use {@link #backend} for a server's own players and {@link #network} for a proxy's players, which send presence
- * only and never invent active time.
+ * only and never invent active time. The heartbeat properties add per-actor facts to normal heartbeats only; a join,
+ * a quit and any extra event are never affected.
  *
  * @param joinEvent the event sent when an actor joins
  * @param heartbeatEvent the event sent at every heartbeat
@@ -21,6 +24,8 @@ import java.util.Set;
  * @param heartbeatInterval time between heartbeats, 1 second to 5 minutes
  * @param rejoinGrace how long a quick reconnect joins the previous visit, 0 to 5 minutes; frozen into each join
  * @param presenceOnly true to send presence only, without {@code window_ms} and {@code active_ms}
+ * @param heartbeatProperties the extra properties of one actor's heartbeat, such as a ping; the timing and identity
+ * fields are never overridden, and the lifecycle drops entries that are reserved or invalid
  */
 public record LifecycleOptions(
 	String joinEvent,
@@ -29,7 +34,8 @@ public record LifecycleOptions(
 	Map<String, Object> protectedContext,
 	Duration heartbeatInterval,
 	Duration rejoinGrace,
-	boolean presenceOnly
+	boolean presenceOnly,
+	Function<Actor, Map<String, Object>> heartbeatProperties
 ) {
 
 	private static final Duration MIN_HEARTBEAT_INTERVAL = Duration.ofSeconds(1);
@@ -37,6 +43,7 @@ public record LifecycleOptions(
 	private static final Duration MAX_HEARTBEAT_INTERVAL = Duration.ofMillis(ActivityWindow.MAX_WINDOW_MILLIS);
 	private static final Duration MAX_REJOIN_GRACE = Duration.ofMinutes(5);
 	private static final Set<String> RESERVED_KEYS = Set.of("player_name", "reason", "rejoin_grace_ms", "window_ms", "active_ms");
+	private static final Function<Actor, Map<String, Object>> NO_HEARTBEAT_PROPERTIES = (actor) -> Map.of();
 
 	/**
 	 * Checks the events, the context and the timings.
@@ -48,6 +55,7 @@ public record LifecycleOptions(
 		Objects.requireNonNull(protectedContext, "protectedContext");
 		Objects.requireNonNull(heartbeatInterval, "heartbeatInterval");
 		Objects.requireNonNull(rejoinGrace, "rejoinGrace");
+		Objects.requireNonNull(heartbeatProperties, "heartbeatProperties");
 		new Point(joinEvent, null, protectedContext, null);
 		new Point(heartbeatEvent, null, Map.of(), null);
 		new Point(quitEvent, null, Map.of(), null);
@@ -70,10 +78,20 @@ public record LifecycleOptions(
 	 * activity measured, a 30 second heartbeat and a 60 second rejoin grace.
 	 *
 	 * @param protectedContext properties every event carries, such as {@code server}
-	 * @return the options
+	 * @return the options with no heartbeat properties
 	 */
 	public static LifecycleOptions backend(Map<String, Object> protectedContext) {
-		return new LifecycleOptions("player.join", "player.heartbeat", "player.quit", protectedContext, Duration.ofSeconds(30), Duration.ofSeconds(60), false);
+		return new LifecycleOptions("player.join", "player.heartbeat", "player.quit", protectedContext, Duration.ofSeconds(30), Duration.ofSeconds(60), false, NO_HEARTBEAT_PROPERTIES);
+	}
+
+	/**
+	 * Returns the same options with a different supplier of heartbeat properties.
+	 *
+	 * @param heartbeatProperties the supplier, called once per actor on each normal heartbeat
+	 * @return the new options
+	 */
+	public LifecycleOptions withHeartbeatProperties(Function<Actor, Map<String, Object>> heartbeatProperties) {
+		return new LifecycleOptions(joinEvent, heartbeatEvent, quitEvent, protectedContext, heartbeatInterval, rejoinGrace, presenceOnly, heartbeatProperties);
 	}
 
 	/**
@@ -81,9 +99,9 @@ public record LifecycleOptions(
 	 * only, with a 30 second heartbeat and a 60 second rejoin grace.
 	 *
 	 * @param protectedContext properties every event carries, such as the proxy's {@code server}
-	 * @return the options
+	 * @return the options with no heartbeat properties
 	 */
 	public static LifecycleOptions network(Map<String, Object> protectedContext) {
-		return new LifecycleOptions("network.join", "network.heartbeat", "network.quit", protectedContext, Duration.ofSeconds(30), Duration.ofSeconds(60), true);
+		return new LifecycleOptions("network.join", "network.heartbeat", "network.quit", protectedContext, Duration.ofSeconds(30), Duration.ofSeconds(60), true, NO_HEARTBEAT_PROPERTIES);
 	}
 }

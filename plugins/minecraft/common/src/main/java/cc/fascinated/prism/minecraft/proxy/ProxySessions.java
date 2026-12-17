@@ -1,6 +1,7 @@
 package cc.fascinated.prism.minecraft.proxy;
 
 import cc.fascinated.prism.client.ClientIp;
+import cc.fascinated.prism.minecraft.entry.ClientBrand;
 import cc.fascinated.prism.minecraft.entry.EntryAddress;
 import cc.fascinated.prism.minecraft.entry.EntryHostNormalizer;
 import cc.fascinated.prism.minecraft.entry.EntryJoin;
@@ -11,6 +12,7 @@ import java.net.InetSocketAddress;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -51,11 +53,12 @@ public final class ProxySessions<P> {
 	 * @param rawVirtualHost the host the player connected to, not yet normalized, or null when unknown
 	 * @param peerAddress supplies the player's own connection address; called only when geography is on, so the peer
 	 * address is never read otherwise
+	 * @param protocolVersion the player's protocol number, or empty when the proxy cannot supply it
 	 */
 	public synchronized void onLogin(P player, UUID playerUuid, String playerName, String rawVirtualHost,
-		Supplier<InetSocketAddress> peerAddress) {
+		Supplier<InetSocketAddress> peerAddress, OptionalInt protocolVersion) {
 		ClientIp address = runtime.geoEnabled() ? EntryAddress.numericPeer(peerAddress.get()) : null;
-		connections.putIfAbsent(player, new Connection(playerUuid, playerName, EntryHostNormalizer.normalize(rawVirtualHost), address));
+		connections.putIfAbsent(player, new Connection(playerUuid, playerName, EntryHostNormalizer.normalize(rawVirtualHost), address, protocolVersion));
 	}
 
 	/**
@@ -77,8 +80,9 @@ public final class ProxySessions<P> {
 	 * @param player the proxy's player object
 	 * @param backend the backend the player is now on, already checked with {@link ProxyLinkMessage#validBackendName}
 	 * @param firstConnect whether this is the player's first backend since they joined the proxy
+	 * @param clientBrand the brand the player's client reported, or null when the proxy does not know it yet
 	 */
-	public synchronized void onBackendConnected(P player, String backend, boolean firstConnect) {
+	public synchronized void onBackendConnected(P player, String backend, boolean firstConnect, String clientBrand) {
 		Connection connection = connections.get(player);
 		if (connection == null) {
 			return;
@@ -87,7 +91,7 @@ public final class ProxySessions<P> {
 			if (firstConnect) {
 				connection.backend = backend;
 				onlineCount++;
-				reportEntry(connection, backend);
+				reportEntry(connection, backend, ClientBrand.normalize(clientBrand));
 			}
 			return;
 		}
@@ -134,11 +138,11 @@ public final class ProxySessions<P> {
 		return onlineCount;
 	}
 
-	private void reportEntry(Connection connection, String backend) {
+	private void reportEntry(Connection connection, String backend, String clientBrand) {
 		if (runtime.config() != null) {
 			runtime.reportProxyJoin(new EntryJoin(connection.id, connection.playerUuid, connection.playerName,
 				EntryJoin.Layer.PROXY, runtime.config().sessions().rejoinGrace.toMillis(), backend, connection.host,
-				platformDetector.detect(connection.playerUuid), connection.address));
+				platformDetector.detect(connection.playerUuid), connection.address, connection.protocolVersion, clientBrand));
 		}
 		connection.host = null;
 		connection.address = null;
@@ -161,14 +165,16 @@ public final class ProxySessions<P> {
 		private final String playerName;
 		private String host;
 		private ClientIp address;
+		private final OptionalInt protocolVersion;
 		private String backend;
 		private boolean kicked;
 
-		private Connection(UUID playerUuid, String playerName, String host, ClientIp address) {
+		private Connection(UUID playerUuid, String playerName, String host, ClientIp address, OptionalInt protocolVersion) {
 			this.playerUuid = playerUuid;
 			this.playerName = playerName;
 			this.host = host;
 			this.address = address;
+			this.protocolVersion = protocolVersion;
 		}
 	}
 }

@@ -11,7 +11,7 @@ bukkit {
 	main = "cc.fascinated.prism.minecraft.paper.PrismPlugin"
 	apiVersion = "1.21.11"
 	foliaSupported = true
-	softDepend = listOf("floodgate", "Geyser-Spigot")
+	softDepend = listOf("floodgate", "Geyser-Spigot", "ViaVersion")
 	load = BukkitPluginDescription.PluginLoadOrder.STARTUP
 	description = "Sends player joins and server status to Prism."
 	permissions {
@@ -39,6 +39,7 @@ dependencies {
 	compileOnly(libs.paper.api)
 	compileOnly(libs.floodgate.api)
 	compileOnly(libs.geyser.api)
+	compileOnly(libs.viaversion.api)
 	add(folia.implementationConfigurationName, project(":common"))
 	add(folia.compileOnlyConfigurationName, libs.folia.api)
 	testImplementation(testFixtures(project(":common")))

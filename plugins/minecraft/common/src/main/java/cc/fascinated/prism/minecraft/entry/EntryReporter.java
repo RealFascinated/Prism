@@ -60,6 +60,12 @@ public final class EntryReporter {
 		if (join.platform() != null && PLATFORMS.contains(join.platform())) {
 			properties.put("platform", join.platform());
 		}
+		if (join.protocolVersion().isPresent() && join.protocolVersion().getAsInt() > 0) {
+			properties.put("version", join.protocolVersion().getAsInt());
+		}
+		if (join.clientBrand() != null) {
+			properties.put("client_brand", join.clientBrand());
+		}
 		Point point = new Point(EVENT_NAME, null, properties, new Actor(ACTOR_KIND, join.playerUuid().toString()));
 		return sink.queue(point, geoEnabled ? join.clientAddress() : null);
 	}

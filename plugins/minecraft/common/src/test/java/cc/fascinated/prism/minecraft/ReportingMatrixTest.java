@@ -13,6 +13,7 @@ import cc.fascinated.prism.minecraft.support.PluginHarness;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -42,7 +43,7 @@ class ReportingMatrixTest {
 		try {
 			for (int backend = 0; backend < BACKEND_COUNT; backend++) {
 				PluginHarness.FakeDestination destination = new PluginHarness.FakeDestination(null, null, null);
-				BackendLifecycle lifecycle = new BackendLifecycle(destination, new PaperSessionsSection());
+				BackendLifecycle lifecycle = new BackendLifecycle(destination, new PaperSessionsSection(), (actor) -> Map.of());
 				lifecycles.add(lifecycle);
 				backends.add(destination);
 				assertTrue(lifecycle.join(PLAYER_ID, PLAYER_NAME, Map.of("world", "world", "game_version", "1.21.11"), Map.of()));
@@ -75,11 +76,30 @@ class ReportingMatrixTest {
 	 * @param platform the platform the entry owner detected, or empty when it could not
 	 * @param expectedPlatform the value that must be sent, or empty when none is
 	 */
+	@Test
+	void entryCarriesTheProtocolVersionAndBrandOnlyWhenTheyAreKnown() {
+		PluginHarness.FakeDestination known = new PluginHarness.FakeDestination(null, null, null);
+		PluginHarness.FakeDestination unknown = new PluginHarness.FakeDestination(null, null, null);
+		EntryJoin withVersion = new EntryJoin(CONNECTION_ID, PLAYER_ID, PLAYER_NAME, EntryJoin.Layer.PROXY, 60_000L, "lobby", null,
+			"java", null, OptionalInt.of(767), "vanilla");
+		EntryJoin withoutVersion = new EntryJoin(CONNECTION_ID, PLAYER_ID, PLAYER_NAME, EntryJoin.Layer.PROXY, 60_000L, "lobby", null,
+			"java", null, OptionalInt.empty(), null);
+
+		assertTrue(new EntryReporter().report(known, false, withVersion));
+		assertTrue(new EntryReporter().report(unknown, false, withoutVersion));
+
+		assertEquals(767, known.points.get(0).properties().get("version"));
+		assertEquals("vanilla", known.points.get(0).properties().get("client_brand"));
+		assertFalse(unknown.points.get(0).properties().containsKey("version"));
+		assertFalse(unknown.points.get(0).properties().containsKey("client_brand"));
+	}
+
 	@ParameterizedTest
 	@CsvSource({"java,java", "bedrock,bedrock", "console,"})
 	void entryCarriesOnlyAKnownPlatform(String platform, String expectedPlatform) {
 		PluginHarness.FakeDestination destination = new PluginHarness.FakeDestination(null, null, null);
-		EntryJoin entry = new EntryJoin(CONNECTION_ID, PLAYER_ID, PLAYER_NAME, EntryJoin.Layer.DIRECT, 60_000L, null, null, platform, null);
+		EntryJoin entry = new EntryJoin(CONNECTION_ID, PLAYER_ID, PLAYER_NAME, EntryJoin.Layer.DIRECT, 60_000L, null, null, platform, null,
+			OptionalInt.empty(), null);
 
 		assertTrue(new EntryReporter().report(destination, false, entry));
 
