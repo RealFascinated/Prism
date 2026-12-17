@@ -25,8 +25,10 @@ public class DashboardPrompts {
 			1. list_projects to find the project id. Ask which project to use if it is not clear.
 			2. Discover the data: list_event_names, then list_event_properties for the events you need, and \
 			list_property_values for keys you filter or group by. For metrics use list_metrics, then \
-			list_metric_labels and list_label_values. Use only event names, metrics, property keys and labels \
-			these tools returned. If something the goal needs does not exist, say so instead of inventing it.
+			list_metric_labels and list_label_values. For counts of people or actors (active, new, retained, \
+			sessions) use list_actor_kinds, which gives the kinds and streams an actors query may use. For a Minecraft project, use list_servers for the ids of the servers a server label can take. Use only \
+			event names, metrics, property keys and labels these tools returned, and only the kinds list_actor_kinds \
+			returned. If something the goal needs does not exist, say so instead of inventing it.
 			3. Read the guide: get_dashboard_guide topics overview, workflow, queries and recipes, and others as \
 			needed.
 			4. Write each panel and check it with preview_panel. Fix panels that return no data or problems.

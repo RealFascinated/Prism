@@ -65,6 +65,10 @@ public enum GuideTopic {
 		if (path.contains(".filters") || path.startsWith("variables")) {
 			return FILTERS_AND_VARIABLES;
 		}
+		if (path.contains(".query.actor_kind") || path.contains(".query.stream") || path.contains(".query.horizon_days")
+			|| path.contains(".query.acquisition")) {
+			return ACTORS;
+		}
 		if (path.contains(".query")) {
 			return QUERIES;
 		}

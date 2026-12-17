@@ -105,6 +105,14 @@ class McpReadToolsTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void listActorKindsReturnsTheEnabledKindsWithTheirStreams() throws Exception {
+		ToolResult result = mcp.call(token, "list_actor_kinds", Map.of("project", projectId.toString()));
+
+		assertThat(result.isError()).isFalse();
+		assertThat(result.text()).contains("\"kind\":\"actor\"");
+	}
+
+	@Test
 	void paginationRejectsBadLimitsAndCursors() throws Exception {
 		assertThat(mcp.call(token, "list_event_names", projectId, "limit", 0).isError()).isTrue();
 		ToolResult tooMany = mcp.call(token, "list_event_names", projectId, "limit", 51);
@@ -144,7 +152,8 @@ class McpReadToolsTests extends IntegrationTestBase {
 		assertThat(notAllowed.isError()).isTrue();
 		assertThat(notAllowed.text()).contains("cannot access project");
 
-		for (String tool : List.of("list_dashboards", "validate_dashboard", "preview_panel", "list_property_values")) {
+		for (String tool : List.of("list_dashboards", "validate_dashboard", "preview_panel", "list_property_values",
+			"list_actor_kinds")) {
 			Map<String, Object> arguments = new LinkedHashMap<>();
 			arguments.put("project", foreignProjectId.toString());
 			arguments.put("key", "region");

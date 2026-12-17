@@ -2,7 +2,7 @@
 
 ## Filters
 
-A filter is `{property, op, value}`. `property` is a property key, `actor_id` or `event_name`. A filter on `actor_id` needs the query's `actor_kind`. At most {{max_filters}} filters per query.
+A filter is `{property, op, value}`. `property` is a property key, `actor_id` or `event_name`. A filter on `actor_id` needs the query's `actor_kind`. At most {{max_filters}} filters per query. An `actors` query takes at most one, an `eq` on the kind's partition key (see actors).
 
 Operators: {{filter_operators}}.
 

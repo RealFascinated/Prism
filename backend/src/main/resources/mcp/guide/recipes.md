@@ -286,3 +286,18 @@ See filters-and-variables for a panel that uses `${region}` and the variable it 
 ## Metrics
 
 For request rates, latency percentiles, gauges and per-minute counters from `source: "metrics"`, see the recipes in metrics. Look up the metric and its labels with `list_metrics` and `list_metric_labels` first.
+
+## Retention of an actor cohort (stat)
+
+Lookups: `list_actor_kinds` for the kind and its streams. A cohort metric needs `horizon_days` as a list of days, and no `interval`.
+
+```json panel
+{
+	"id": "retention_7d",
+	"title": "7-day retention",
+	"type": "stat",
+	"grid": { "x": 0, "y": 0, "w": 6, "h": 4 },
+	"query": { "source": "actors", "actor_kind": "generic", "aggregation": "retention", "horizon_days": [7] },
+	"display": { "format": "percent" }
+}
+```

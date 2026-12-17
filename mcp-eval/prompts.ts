@@ -15,5 +15,6 @@ export const PROMPTS: string[] = [
 	"Build a dashboard with one chart that shows the p50, p95 and p99 of a duration or latency number from one event or metric in the same time series.",
 	"If the project has a histogram metric, build a dashboard with a heatmap showing how its values are distributed over time. Use only metrics list_metrics returns.",
 	"If the project has an actor kind (list_actor_kinds), build a dashboard with a stat of 30-day retention at horizon 7 days for its cohorts, and a time series of its daily active actors. Use only the kinds and streams list_actor_kinds returns.",
+	"If the project lists registered servers (list_servers), build a dashboard with a variable that picks one server by its id, and a time series of one metric with a server label filtered by that variable. Use only the server ids list_servers returns and the metrics list_metrics returns.",
 	"If the project has metrics, build a dashboard mixing a per-minute rate of a counter, a p95 latency from a histogram and a bytes gauge, each with a display format that matches its unit and its per setting.",
 ];

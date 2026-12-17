@@ -2,6 +2,13 @@
 
 An `actors` query counts the actors of one kind instead of events. Set `source: "actors"` and `actor_kind` to a kind the project enables; `generic` is always enabled. Panels, `preview_panel` and `validate_dashboard` treat an actor query like any other query.
 
+## Choosing the kind before writing the query
+
+1. Call `list_actor_kinds` with the project id. It lists only the kinds the project enables, each with its `label`, its `streams` (the `id` you may put in `stream`), its partition key, its acquisition dimensions and its `pending` and `receiptUntil` state.
+2. Use only those names. A kind or stream the list does not show is rejected.
+3. Pick the kind the goal is about. Leave out `stream` to count every stream of the kind.
+4. To split a panel by partition, add one `eq` filter on the kind's partition key with one value per panel. A query has at most one filter.
+
 ## Fields
 
 | Field | Use |
@@ -10,7 +17,7 @@ An `actors` query counts the actors of one kind instead of events. Set `source: 
 | `aggregation` or `metrics` | One metric, or several metrics that all belong to one family (below). |
 | `interval` | `1d` or `auto` (UTC days). Daily, lifecycle and churn metrics need it. Session metrics take none and return one row. |
 | `stream` | A stream the kind declares. Session and lifecycle metrics read only that stream. Without it, every stream of the kind counts. |
-| `horizon_days` | Cohort metrics only: integers from 1 to {{actor_horizon_max}}. A cohort query needs at least one. |
+| `horizon_days` | Cohort metrics only: a list of whole numbers from 1 to {{actor_horizon_max}}, for example `[7]`. A cohort metric needs at least one. |
 | `acquisition_dimension` | Cohort metrics only: groups cohorts by a first-touch dimension the kind declares. |
 | `acquisition_value` | Selects one group of `acquisition_dimension`: `{ "present": true, "value": "..." }`, or `{ "present": false }` for actors with no value. Needs `acquisition_dimension`. |
 | `filters` | At most one filter: `eq` on the kind's partition key. |
@@ -20,30 +27,44 @@ An `actors` query counts the actors of one kind instead of events. Set `source: 
 A query names metrics of one family only.
 
 - **Daily** (needs `interval`): {{actor_metrics_daily}}. Actors active on each UTC day, and their new and returning counts.
-- **Cohort**: {{actor_metrics_cohort}}. Actors are grouped by the day they were first seen, and each horizon asks how many came back within that many days. `churn` needs `interval`.
+- **Cohort**: {{actor_metrics_cohort}}. Actors are grouped by the day they were first seen, and `horizon_days` asks how many came back within that many days. `churn` needs `interval`.
 - **Session** (no `interval`, one row): {{actor_metrics_session}}.
 - **Lifecycle** (needs `interval`): {{actor_metrics_lifecycle}}. Connected and active time per day, with online-now and peak counts.
 
 Not available yet: {{actor_metrics_unavailable}}.
 
-## Coverage and building
+## Acquisition groups
+
+Each actor records a first-touch value for every acquisition dimension of its kind, when it is first seen. Use `acquisition_dimension` with a cohort metric to split cohorts by that value.
+
+- An actor with no value for the dimension is its own group. Select it with `{ "present": false }`, and label it "Unattributed" in titles and tables. Never drop that row and never read it as zero.
+- Show each group with `acquisition_value` only when the panel is about that group; otherwise leave it out and the panel covers every group.
+
+## Coverage and maturity
 
 Every answer carries `coverage`. Its `status` is:
 
-- `building`: the kind's history is not complete yet. The query has no values, only coverage. Never read a missing value as zero.
-- `partial`: the window starts before the retained history. The days before it are listed in `gaps`.
+- `building`: the kind's history is not complete yet. The query has no values, only coverage. Never read a missing value as zero, and say the history is still building.
+- `partial`: the window starts before the retained history. The days before it are listed in `gaps`. Only the days after the gaps are complete.
 - `ready`: every day of the window is covered.
 
-Days from `provisional_from` on may still change. Session results also report `estimated_sessions` (closed sessions whose end is estimated), `incomplete_sessions` and `censored_sessions` (sessions that began before the retained history and are left out of the counts).
+Days from `provisional_from` on may still change, so a number for the newest days can move. Session results also report `estimated_sessions` (closed sessions whose end is estimated), `incomplete_sessions` and `censored_sessions` (sessions that began before the retained history and are left out of the counts). Tell the reader which of these applies before quoting a figure.
+
+## Disabled kinds and presets
+
+The pack for a project type may offer presets the project has not enabled. Those are not in `list_actor_kinds`, and a query on one fails with `unknown_actor_kind`. Do not invent a kind or build on a preset that the list does not show. Tell the user the kind is not enabled.
 
 ## Limits and rejections
 
-- A cohort query makes at most {{actor_max_cohort_probes}} probes: window days times horizons. Narrow the window or the horizons when it is over.
+- A cohort query makes at most {{actor_max_cohort_probes}} probes: window days times horizons. Narrow the window when it is over.
 - Not allowed with the actors source: `event_name`, `metric`, `property`, `group_by`, `inner`, `cohort`, `per`, `value_buckets`, `order_by`, `limit`, `min_interval`. Split a query by partition with one panel per partition value.
 - The window may span at most {{max_time_range_days}} days.
 - A kind that the project does not enable is rejected with `unknown_actor_kind`.
+- `horizon_days` outside 1 to {{actor_horizon_max}} is rejected with the path of the field.
 
-## Example
+## Examples
+
+Daily actors:
 
 ```json panel
 {
@@ -52,5 +73,18 @@ Days from `provisional_from` on may still change. Session results also report `e
 	"type": "timeseries",
 	"grid": { "x": 0, "y": 0, "w": 12, "h": 6 },
 	"query": { "source": "actors", "actor_kind": "generic", "aggregation": "dau", "interval": "1d" }
+}
+```
+
+Retention of a cohort at 7 days, over the whole range:
+
+```json panel
+{
+	"id": "retention_7d",
+	"title": "7-day retention",
+	"type": "stat",
+	"grid": { "x": 0, "y": 0, "w": 6, "h": 4 },
+	"query": { "source": "actors", "actor_kind": "generic", "aggregation": "retention", "horizon_days": [7] },
+	"display": { "format": "percent" }
 }
 ```

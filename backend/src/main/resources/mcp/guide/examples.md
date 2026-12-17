@@ -134,3 +134,32 @@ Request rate and p95 latency by route, and the newest memory level, from a count
 	]
 }
 ```
+
+## Actors overview
+
+A dashboard of one actor kind: daily active actors and their 7-day retention. Take the kind from `list_actor_kinds`.
+
+```json dashboard
+{
+	"schema_version": {{schema_version}},
+	"time": { "from": "now-30d", "to": "now" },
+	"refresh": "1m",
+	"panels": [
+		{
+			"id": "daily_actors",
+			"title": "Daily actors",
+			"type": "timeseries",
+			"grid": { "x": 0, "y": 0, "w": 18, "h": 6 },
+			"query": { "source": "actors", "actor_kind": "generic", "aggregation": "dau", "interval": "1d" }
+		},
+		{
+			"id": "retention_7d",
+			"title": "7-day retention",
+			"type": "stat",
+			"grid": { "x": 18, "y": 0, "w": 6, "h": 6 },
+			"query": { "source": "actors", "actor_kind": "generic", "aggregation": "retention", "horizon_days": [7] },
+			"display": { "format": "percent" }
+		}
+	]
+}
+```
