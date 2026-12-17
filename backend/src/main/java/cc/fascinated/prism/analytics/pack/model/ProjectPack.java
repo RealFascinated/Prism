@@ -93,7 +93,8 @@ public record ProjectPack(String type, String label, List<String> pageIds, List<
 	 * A key whose values must name entities the project has registered, such as a server label.
 	 *
 	 * @param key the event property and metric label name
-	 * @param registry the ID of the registry that decides which values are registered
+	 * @param registry the ID of the registry that decides which values are registered; a registry may drop an unregistered
+	 *                 value from its event instead of rejecting the event
 	 */
 	@JsonIgnoreProperties(ignoreUnknown = false)
 	public record ManagedKey(String key, String registry) {

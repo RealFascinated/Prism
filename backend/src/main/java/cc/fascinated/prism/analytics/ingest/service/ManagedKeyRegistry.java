@@ -30,4 +30,14 @@ public interface ManagedKeyRegistry {
 	 * @return the refusal code of each refused value, keyed by the value
 	 */
 	Map<String, RejectionCode> refusals(UUID projectId, Collection<String> values);
+
+	/**
+	 * Whether a refused value is removed from its event and the event is stored anyway, instead of the event being
+	 * rejected. Used where the value is an optional label whose absence must not lose the event's facts.
+	 *
+	 * @return {@code true} to drop refused values, {@code false} to reject the event
+	 */
+	default boolean dropsUnregistered() {
+		return false;
+	}
 }

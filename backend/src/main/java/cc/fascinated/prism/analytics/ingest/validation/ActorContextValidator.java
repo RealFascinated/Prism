@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.ingest.validation;
 
+import cc.fascinated.prism.common.validation.DomainNames;
 import cc.fascinated.prism.common.validation.TextFormats;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.ActivityWindow;
@@ -86,7 +87,8 @@ public class ActorContextValidator {
 
 	/**
 	 * Refuses keys that a pack declares for other events, refuses the keys the event enriches itself, and normalises the
-	 * fields this event declares.
+	 * fields this event declares. A DNS field whose value is not a host name is removed rather than refused: a host is an
+	 * optional label, so a bad one must not lose the event it came with.
 	 */
 	private void checkDeclaredFields(EventDescriptor descriptor, Map<String, Object> context, ActorRules rules,
 		ActorBatchContext batch) {
@@ -110,6 +112,10 @@ public class ActorContextValidator {
 			}
 			if (!(value instanceof String text)) {
 				throw invalidContext(field.key() + " must be a string");
+			}
+			if (field.format() == ValueFormat.DNS && DomainNames.normalize(text).isEmpty()) {
+				context.remove(field.key());
+				continue;
 			}
 			context.put(field.key(), normalizeString(field.format(), field.key(), text, field.values(), rules));
 		}

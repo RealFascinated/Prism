@@ -57,7 +57,7 @@ class PackRegistryTests {
 	@Test
 	void loadsShippedPacks() throws Exception {
 		PackRegistry registry = new PackRegistry(OBJECT_MAPPER, List.of("generic", "minecraft", "synthetic"),
-			SESSION_TOPOLOGY_IDS, Set.of("minecraft_servers"));
+			SESSION_TOPOLOGY_IDS, Set.of("minecraft_servers", "minecraft_join_domains"));
 
 		assertThat(registry.list()).extracting(ProjectPack::type).containsExactly("generic", "minecraft", "synthetic");
 		assertThat(registry.require("generic").presets()).containsOnlyKeys("generic", "web");
@@ -179,7 +179,7 @@ class PackRegistryTests {
 	}
 
 	private static ProjectPack minecraftPack() {
-		return new PackRegistry(OBJECT_MAPPER, List.of("minecraft"), SESSION_TOPOLOGY_IDS, Set.of("minecraft_servers"))
+		return new PackRegistry(OBJECT_MAPPER, List.of("minecraft"), SESSION_TOPOLOGY_IDS, Set.of("minecraft_servers", "minecraft_join_domains"))
 			.require("minecraft");
 	}
 

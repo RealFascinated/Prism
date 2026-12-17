@@ -108,6 +108,8 @@ Send `prism.actor_traits` with the actor's pair and a `trait_revision` (a UUIDv7
 
 The entry owner sends `platform` on `network.join`: `bedrock` when Floodgate, or Geyser when Floodgate is absent, says the player is on Bedrock, otherwise `java`. The owner is the proxy in front of the network, or a Paper server that accepts players directly; backends behind a proxy never send it. Install Floodgate on the entry owner to count Bedrock players. A standalone or remote Geyser without Floodgate reports its players as `java`, because their accounts authenticate as Java. If a lookup fails, the entry has no `platform`.
 
+The entry owner may send `join_host` on `network.join`, the host the player connected to. Prism records it only when the host is on the project's join domain list (Domains settings). Any other host, or none, leaves `join_host` off that event, and the join still counts. Hosts are never added from traffic, so a host must be listed before its joins can appear under Domains or in `list_property_values`.
+
 ## After the first flush
 
 Wait one flush interval, then `list_metrics` to confirm the metric and its kind, `list_metric_labels` to confirm the labels, and build panels from the metrics guide topic.

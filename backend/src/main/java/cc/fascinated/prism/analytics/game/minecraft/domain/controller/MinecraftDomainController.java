@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Domain labels of a Minecraft project. Reads need view access; writes need settings access and a live project.
+ * The join domain list of a Minecraft project. Reads need view access; writes need settings access and a live project.
  */
 @RestController
 @RequestMapping("/api/v1/projects/{projectId}/minecraft/domains")
@@ -40,13 +40,13 @@ public class MinecraftDomainController {
 	}
 
 	/**
-	 * Lists the project's domain labels.
+	 * Lists the project's join domains.
 	 *
 	 * @param currentUser the caller
 	 * @param projectId the project
-	 * @return the labels, in host order
+	 * @return the domains, in host order
 	 */
-	@Operation(summary = "List domain labels")
+	@Operation(summary = "List join domains")
 	@ApiResponse(responseCode = "404")
 	@SessionRequired
 	@GetMapping
@@ -56,14 +56,14 @@ public class MinecraftDomainController {
 	}
 
 	/**
-	 * Reads one domain label.
+	 * Reads one join domain.
 	 *
 	 * @param currentUser the caller
 	 * @param projectId the project
-	 * @param domainId the label's ID
-	 * @return the label
+	 * @param domainId the domain's ID
+	 * @return the domain
 	 */
-	@Operation(summary = "Get a domain label")
+	@Operation(summary = "Get a join domain")
 	@ApiResponse(responseCode = "404")
 	@SessionRequired
 	@GetMapping("/{domainId}")
@@ -73,14 +73,14 @@ public class MinecraftDomainController {
 	}
 
 	/**
-	 * Adds a label for a host.
+	 * Adds a host to the join domain list.
 	 *
 	 * @param currentUser the caller
 	 * @param projectId the project
 	 * @param request the host and label
-	 * @return the new label
+	 * @return the new domain
 	 */
-	@Operation(summary = "Add a domain label")
+	@Operation(summary = "Add a join domain")
 	@ApiResponse(responseCode = "201")
 	@ApiResponse(responseCode = "400")
 	@ApiResponse(responseCode = "409")
@@ -94,15 +94,16 @@ public class MinecraftDomainController {
 	}
 
 	/**
-	 * Changes a label's display name and notes.
+	 * Changes a join domain's host, display name and notes.
 	 *
 	 * @param currentUser the caller
 	 * @param projectId the project
-	 * @param domainId the label's ID
-	 * @param request the revision read and the new name and notes
-	 * @return the label after the change
+	 * @param domainId the domain's ID
+	 * @param request the host, the revision read, and the new name and notes
+	 * @return the domain after the change
 	 */
-	@Operation(summary = "Update a domain label")
+	@Operation(summary = "Update a join domain")
+	@ApiResponse(responseCode = "400")
 	@ApiResponse(responseCode = "404")
 	@ApiResponse(responseCode = "409")
 	@SessionRequired
@@ -114,14 +115,14 @@ public class MinecraftDomainController {
 	}
 
 	/**
-	 * Removes a domain label. The host's counted facts are kept.
+	 * Removes a host from the join domain list. Joins from it are no longer recorded; stored history is kept.
 	 *
 	 * @param currentUser the caller
 	 * @param projectId the project
-	 * @param domainId the label's ID
-	 * @param expectedRevision the revision the label had when it was read
+	 * @param domainId the domain's ID
+	 * @param expectedRevision the revision the domain had when it was read
 	 */
-	@Operation(summary = "Remove a domain label")
+	@Operation(summary = "Remove a join domain")
 	@ApiResponse(responseCode = "204")
 	@ApiResponse(responseCode = "404")
 	@ApiResponse(responseCode = "409")
@@ -131,7 +132,7 @@ public class MinecraftDomainController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void delete(@CurrentUser AuthenticatedUser currentUser, @PathVariable UUID projectId,
 		@PathVariable UUID domainId,
-		@Parameter(description = "The revision the label had when it was read") @RequestParam long expectedRevision) {
+		@Parameter(description = "The revision the domain had when it was read") @RequestParam long expectedRevision) {
 		domainService.delete(currentUser.id(), projectId, domainId, expectedRevision);
 	}
 }

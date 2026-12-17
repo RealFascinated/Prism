@@ -4,6 +4,7 @@ import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.dto.RejectedEvent;
+import cc.fascinated.prism.analytics.ingest.service.ManagedKeyRegistry;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
 import cc.fascinated.prism.common.geo.CountryLookup;
 import cc.fascinated.prism.common.time.Rfc3339;
@@ -20,6 +21,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -75,32 +78,33 @@ public class EventValidator {
 	}
 
 	/**
-	 * Refuses the events whose managed property values are not registered in the project, one registry lookup per managed
-	 * key for the whole batch. The refused events keep their batch index in the rejection.
+	 * Applies the managed keys of the batch. A value the registry refuses is either removed from its event (a registry that
+	 * drops) or refuses the whole event (any other registry). Each key costs one registry lookup for the whole batch.
 	 */
 	private static ValidationResult withoutUnregisteredValues(List<ValidatedEvent> accepted,
 		List<Integer> acceptedIndexes, List<RejectedEvent> rejected, ActorBatchContext batch) {
 		if (batch.managedKeys().isEmpty()) {
 			return new ValidationResult(accepted, rejected);
 		}
+		Map<String, ManagedKeyRegistry> rejecting = new LinkedHashMap<>();
+		Map<String, ManagedKeyRegistry> dropping = new LinkedHashMap<>();
+		batch.managedKeys().forEach((key, registry) ->
+			(registry.dropsUnregistered() ? dropping : rejecting).put(key, registry));
+		List<ValidatedEvent> stored = withoutDroppedValues(accepted, acceptedIndexes, dropping, batch.projectId());
+
 		Map<String, List<ManagedKeyCheck.IndexedValue>> valuesByKey = new LinkedHashMap<>();
-		for (String key : batch.managedKeys().keySet()) {
-			for (int position = 0; position < accepted.size(); position++) {
-				if (accepted.get(position).properties().get(key) instanceof String value) {
-					valuesByKey.computeIfAbsent(key, (ignored) -> new ArrayList<>())
-						.add(new ManagedKeyCheck.IndexedValue(acceptedIndexes.get(position), value));
-				}
-			}
+		for (String key : rejecting.keySet()) {
+			valuesByKey.put(key, indexedValues(stored, acceptedIndexes, key));
 		}
-		Map<Integer, ManagedKeyCheck.Refusal> refused = ManagedKeyCheck.refusedIndexes(batch.projectId(), batch.managedKeys(),
+		Map<Integer, ManagedKeyCheck.Refusal> refused = ManagedKeyCheck.refusedIndexes(batch.projectId(), rejecting,
 			valuesByKey);
-		List<ValidatedEvent> kept = new ArrayList<>(accepted.size());
+		List<ValidatedEvent> kept = new ArrayList<>(stored.size());
 		List<RejectedEvent> refusedEvents = new ArrayList<>(rejected);
-		for (int position = 0; position < accepted.size(); position++) {
+		for (int position = 0; position < stored.size(); position++) {
 			int index = acceptedIndexes.get(position);
 			ManagedKeyCheck.Refusal refusal = refused.get(index);
 			if (refusal == null) {
-				kept.add(accepted.get(position));
+				kept.add(stored.get(position));
 			} else {
 				refusedEvents.add(new RejectedEvent(index, refusal.code().wireName(),
 					ManagedKeyCheck.refusalMessage(refusal)));
@@ -108,6 +112,52 @@ public class EventValidator {
 		}
 		refusedEvents.sort(Comparator.comparingInt(RejectedEvent::index));
 		return new ValidationResult(kept, refusedEvents);
+	}
+
+	/**
+	 * Removes each dropping key's value from the events whose value the registry refuses. The events stay in the batch
+	 * and keep their other properties.
+	 */
+	private static List<ValidatedEvent> withoutDroppedValues(List<ValidatedEvent> accepted,
+		List<Integer> acceptedIndexes, Map<String, ManagedKeyRegistry> dropping, UUID projectId) {
+		List<ValidatedEvent> current = accepted;
+		for (Map.Entry<String, ManagedKeyRegistry> entry : dropping.entrySet()) {
+			String key = entry.getKey();
+			List<ManagedKeyCheck.IndexedValue> values = indexedValues(current, acceptedIndexes, key);
+			if (values.isEmpty()) {
+				continue;
+			}
+			Set<Integer> unlisted = ManagedKeyCheck.refusedIndexes(projectId, Map.of(key, entry.getValue()),
+				Map.of(key, values)).keySet();
+			List<ValidatedEvent> next = new ArrayList<>(current.size());
+			for (int position = 0; position < current.size(); position++) {
+				ValidatedEvent event = current.get(position);
+				if (!unlisted.contains(acceptedIndexes.get(position))) {
+					next.add(event);
+					continue;
+				}
+				Map<String, Object> properties = new LinkedHashMap<>(event.properties());
+				properties.remove(key);
+				next.add(new ValidatedEvent(event.eventName(), event.timestamp(), event.value(), event.actorKind(),
+					event.actorId(), properties));
+			}
+			current = next;
+		}
+		return current;
+	}
+
+	/**
+	 * Collects the string value of a key from each accepted event, tagged with the event's batch index.
+	 */
+	private static List<ManagedKeyCheck.IndexedValue> indexedValues(List<ValidatedEvent> events,
+		List<Integer> acceptedIndexes, String key) {
+		List<ManagedKeyCheck.IndexedValue> values = new ArrayList<>();
+		for (int position = 0; position < events.size(); position++) {
+			if (events.get(position).properties().get(key) instanceof String value) {
+				values.add(new ManagedKeyCheck.IndexedValue(acceptedIndexes.get(position), value));
+			}
+		}
+		return values;
 	}
 
 	private ValidatedEvent validateEvent(JsonNode event, Instant receivedAt, Duration skew, ActorBatchContext batch) {

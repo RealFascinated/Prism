@@ -10,6 +10,8 @@ import cc.fascinated.prism.support.ProjectFixtures;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class MinecraftDomainEndpointTests extends IntegrationTestBase {
 
@@ -41,7 +43,7 @@ class MinecraftDomainEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void createNormalisesTheHostAndRejectsNonHostKeys() throws Exception {
+	void createNormalisesTheHost() throws Exception {
 		Tenant tenant = project("hosts", "minecraft");
 
 		Reply created = create(tenant, "PLAY.Example.COM.", "Main");
@@ -49,11 +51,20 @@ class MinecraftDomainEndpointTests extends IntegrationTestBase {
 		assertThat(created.body().get("host").asString()).isEqualTo("play.example.com");
 		assertThat(created.body().get("display_name").asString()).isEqualTo("Main");
 		assertThat(created.body().get("revision").asLong()).isEqualTo(1L);
+	}
 
-		for (String host : new String[] {"10.0.0.1", "example.com/path", "example.com:25565", "bad_host.example",
-			"exa mple.com"}) {
-			assertProblem(create(tenant, host, null), 400, "invalid_domain");
-		}
+	@ParameterizedTest
+	@ValueSource(strings = {"10.0.0.1", "example.com/path", "example.com:25565", "bad_host.example", "exa mple.com",
+		"-lead.example.com", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com"})
+	void createRefusesValuesThatAreNotHostNames(String host) throws Exception {
+		assertProblem(create(project("bad-" + UUID.randomUUID().toString().substring(0, 8), "minecraft"), host, null),
+			400, "invalid_domain");
+	}
+
+	@Test
+	void createRefusesReservedWordsAndLongLabels() throws Exception {
+		Tenant tenant = project("reserved", "minecraft");
+
 		assertProblem(create(tenant, "unknown", null), 400, "reserved_domain");
 		assertProblem(create(tenant, "unattributed", null), 400, "reserved_domain");
 		assertProblem(create(tenant, "other.example.com", "x".repeat(65)), 400, "validation_failed");
@@ -68,22 +79,44 @@ class MinecraftDomainEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void renameKeepsTheHostAndStaleRevisionsAreRefused() throws Exception {
+	void updateChangesTheHostAndStaleRevisionsAreRefused() throws Exception {
 		Tenant tenant = project("rename", "minecraft");
 		Reply created = create(tenant, "play.example.com", "Old");
 		UUID domainId = UUID.fromString(created.body().get("id").asString());
 		String path = base(tenant) + "/" + domainId;
 
-		Reply renamed = tenant.owner().client().put(path,
-			"{\"expected_revision\":1,\"display_name\":\"Main\",\"notes\":\"Survival\"}");
-		assertThat(renamed.status()).isEqualTo(200);
-		assertThat(renamed.body().get("host").asString()).isEqualTo("play.example.com");
-		assertThat(renamed.body().get("display_name").asString()).isEqualTo("Main");
-		assertThat(renamed.body().get("revision").asLong()).isEqualTo(2L);
+		Reply updated = tenant.owner().client().put(path,
+			"{\"host\":\"play.example.net\",\"expected_revision\":1,\"display_name\":\"Main\",\"notes\":\"Survival\"}");
+		assertThat(updated.status()).isEqualTo(200);
+		assertThat(updated.body().get("host").asString()).isEqualTo("play.example.net");
+		assertThat(updated.body().get("display_name").asString()).isEqualTo("Main");
+		assertThat(updated.body().get("revision").asLong()).isEqualTo(2L);
 
-		assertProblem(tenant.owner().client().put(path, "{\"expected_revision\":1,\"display_name\":\"Late\"}"), 409,
+		assertProblem(tenant.owner().client().put(path,
+			"{\"host\":\"late.example.com\",\"expected_revision\":1,\"display_name\":\"Late\"}"), 409,
 			"version_conflict");
-		assertThat(tenant.owner().client().get(path).body().get("display_name").asString()).isEqualTo("Main");
+		assertThat(tenant.owner().client().get(path).body().get("host").asString()).isEqualTo("play.example.net");
+	}
+
+	@Test
+	void updateToAListedHostConflicts() throws Exception {
+		Tenant tenant = project("rename-clash", "minecraft");
+		create(tenant, "play.example.com", null);
+		UUID otherId = UUID.fromString(create(tenant, "play.example.net", null).body().get("id").asString());
+
+		assertProblem(tenant.owner().client().put(base(tenant) + "/" + otherId,
+			"{\"host\":\"Play.Example.com.\",\"expected_revision\":1}"), 409, "domain_exists");
+	}
+
+	@Test
+	void aProjectCannotListMoreThanOneHundredDomains() throws Exception {
+		Tenant tenant = project("limit", "minecraft");
+		for (int index = 0; index < 100; index++) {
+			assertThat(create(tenant, "host" + index + ".example.com", null).status()).isEqualTo(201);
+		}
+
+		assertProblem(create(tenant, "host100.example.com", null), 409, "domain_limit_reached");
+		assertThat(tenant.owner().client().get(base(tenant)).body()).hasSize(100);
 	}
 
 	@Test

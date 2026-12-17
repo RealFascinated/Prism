@@ -12,13 +12,25 @@ import java.util.List;
 import java.util.UUID;
 import java.time.Instant;
 import java.util.Optional;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
+
+	/**
+	 * Locks a project's row until the transaction ends, so two writers that check a per-project limit run one at a time.
+	 *
+	 * @param projectId the project
+	 * @return the locked project row, empty when it does not exist
+	 */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("SELECT p FROM ProjectRow p WHERE p.id = :projectId")
+	Optional<ProjectRow> findByIdForUpdate(@Param("projectId") UUID projectId);
 
 	/**
 	 * Lists every project of an org by name.

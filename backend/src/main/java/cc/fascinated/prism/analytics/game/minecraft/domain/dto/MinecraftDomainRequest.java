@@ -6,9 +6,9 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 /**
- * Creates a domain label for a host.
+ * Adds a host to the join domain list.
  *
- * @param host the host the label is for, such as {@code play.example.com}
+ * @param host the host to list, such as {@code play.example.com}
  * @param displayName the label shown instead of the host, or empty to show the host
  * @param notes free text about the host, or empty
  */

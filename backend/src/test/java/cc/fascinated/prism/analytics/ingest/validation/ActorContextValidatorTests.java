@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -41,7 +42,7 @@ class ActorContextValidatorTests {
 	private static final IngestProperties PROPERTIES = new IngestProperties(500, 1_048_576, 64, 128, 1024, 128,
 		Duration.ofDays(7), Duration.ofHours(1), 128, 16, 256, Duration.ofHours(1), 512, 1000, 20_000);
 	private static final Set<String> SESSION_TOPOLOGY_IDS = Set.of("default", "minecraft");
-	private static final PackRegistry PACKS = new PackRegistry(MAPPER, List.of("generic", "minecraft"), SESSION_TOPOLOGY_IDS, Set.of("minecraft_servers"));
+	private static final PackRegistry PACKS = new PackRegistry(MAPPER, List.of("generic", "minecraft"), SESSION_TOPOLOGY_IDS, Set.of("minecraft_servers", "minecraft_join_domains"));
 	private static final GeoProperties GEO_OFF = new GeoProperties(false, Path.of("unused"), null, null);
 	private static final EventValidator VALIDATOR = new EventValidator(PROPERTIES,
 		new ActorContextValidator(PROPERTIES),
@@ -69,9 +70,6 @@ class ActorContextValidatorTests {
 			Arguments.of(playerEvent("player.join", "backend", "\"country\":\"DE\""), "invalid_actor_context"),
 			Arguments.of(networkEvent("network.join", "direct", ""), "accepted"),
 			Arguments.of(networkEvent("network.join", "backend", ""), "invalid_actor_context"),
-			Arguments.of(networkEvent("network.join", "proxy", "\"join_host\":\"1.2.3.4\""), "invalid_actor_context"),
-			Arguments.of(networkEvent("network.join", "proxy", "\"join_host\":\"example..com\""), "invalid_actor_context"),
-			Arguments.of(networkEvent("network.join", "proxy", "\"join_host\":\"user@example.com\""), "invalid_actor_context"),
 			Arguments.of(networkEvent("network.join", "proxy", "\"platform\":\"java\""), "accepted"),
 			Arguments.of(networkEvent("network.join", "proxy", "\"platform\":\"xbox\""), "invalid_actor_context"),
 			Arguments.of(networkEvent("network.join", "proxy", "\"country\":\"DE\""), "invalid_actor_context"),
@@ -118,6 +116,20 @@ class ActorContextValidatorTests {
 		assertThat(result.accepted().get(0).properties().get("join_host")).isEqualTo("play.example.com");
 		assertThat(result.accepted().get(0).actorKind()).isEqualTo("player");
 		assertThat(result.accepted().get(0).actorId()).isEqualTo(PLAYER_UUID);
+	}
+
+	/**
+	 * A join host that is not a host name is dropped from the event, and the join is still accepted.
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = {"1.2.3.4", "example..com", "user@example.com"})
+	void dropsAMalformedJoinHostAndStillAcceptsTheJoin(String host) throws Exception {
+		ValidationResult result = VALIDATOR.validate(
+			MAPPER.readTree("[" + networkEvent("network.join", "proxy", "\"join_host\":\"" + host + "\"") + "]"),
+			Instant.now(), Duration.ZERO, minecraftBatch());
+
+		assertThat(result.rejected()).isEmpty();
+		assertThat(result.accepted().get(0).properties()).doesNotContainKey("join_host");
 	}
 
 	@Test

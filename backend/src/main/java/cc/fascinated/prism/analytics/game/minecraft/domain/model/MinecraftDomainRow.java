@@ -11,8 +11,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * A row of {@code minecraft_domains}: the editable label of one join host. The host is the key the join facts are
- * counted under and never changes; renaming the label only changes what is shown.
+ * A row of {@code minecraft_domains}: one host of the project's join domain list, with its display label. Joins from a
+ * listed host are recorded; the host may be changed, which only affects events ingested after the change.
  */
 @Entity
 @Table(name = "minecraft_domains")

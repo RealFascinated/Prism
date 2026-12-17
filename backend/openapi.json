@@ -89,7 +89,7 @@
     "/api/v1/projects/{projectId}/minecraft/domains/{domainId}" : {
       "get" : {
         "tags" : [ "minecraft-domain-controller" ],
-        "summary" : "Get a domain label",
+        "summary" : "Get a join domain",
         "operationId" : "get",
         "parameters" : [ {
           "name" : "projectId",
@@ -133,7 +133,7 @@
       },
       "put" : {
         "tags" : [ "minecraft-domain-controller" ],
-        "summary" : "Update a domain label",
+        "summary" : "Update a join domain",
         "operationId" : "update",
         "parameters" : [ {
           "name" : "projectId",
@@ -170,6 +170,16 @@
           "required" : true
         },
         "responses" : {
+          "400" : {
+            "description" : "Bad Request",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
           "404" : {
             "description" : "Not Found",
             "content" : {
@@ -214,7 +224,7 @@
       },
       "delete" : {
         "tags" : [ "minecraft-domain-controller" ],
-        "summary" : "Remove a domain label",
+        "summary" : "Remove a join domain",
         "operationId" : "delete",
         "parameters" : [ {
           "name" : "projectId",
@@ -235,7 +245,7 @@
         }, {
           "name" : "expectedRevision",
           "in" : "query",
-          "description" : "The revision the label had when it was read",
+          "description" : "The revision the domain had when it was read",
           "required" : true,
           "schema" : {
             "type" : "integer",
@@ -1594,7 +1604,7 @@
     "/api/v1/projects/{projectId}/minecraft/domains" : {
       "get" : {
         "tags" : [ "minecraft-domain-controller" ],
-        "summary" : "List domain labels",
+        "summary" : "List join domains",
         "operationId" : "list",
         "parameters" : [ {
           "name" : "projectId",
@@ -1630,7 +1640,7 @@
       },
       "post" : {
         "tags" : [ "minecraft-domain-controller" ],
-        "summary" : "Add a domain label",
+        "summary" : "Add a join domain",
         "operationId" : "create",
         "parameters" : [ {
           "name" : "projectId",
@@ -6781,6 +6791,12 @@
       "MinecraftDomainUpdateRequest" : {
         "type" : "object",
         "properties" : {
+          "host" : {
+            "type" : "string",
+            "example" : "play.example.com",
+            "maxLength" : 253,
+            "minLength" : 0
+          },
           "expected_revision" : {
             "type" : "integer",
             "format" : "int64",
@@ -6797,7 +6813,7 @@
             "minLength" : 0
           }
         },
-        "required" : [ "expected_revision" ]
+        "required" : [ "expected_revision", "host" ]
       },
       "MinecraftDomainResponse" : {
         "type" : "object",
