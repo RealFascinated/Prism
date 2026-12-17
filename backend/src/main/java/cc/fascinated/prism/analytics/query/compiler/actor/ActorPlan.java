@@ -15,6 +15,7 @@ import java.util.UUID;
  * @param firstActivityNames the pack's first-activity event names, which entries are counted from
  * @param partitionKey     the property key that splits the kind's sessions, or {@code null} when the kind has none
  * @param partitionValue   the one partition the query selects, or {@code null} for every partition
+ * @param partitionNames   the names other than the partition value that the partition's proxied events carry, empty when none
  * @param window           the UTC days reported
  * @param horizonDays      the cohort horizons in days, empty for a daily query
  * @param retentionDays    the project's retention in days
@@ -25,7 +26,7 @@ import java.util.UUID;
  * @param sessionMode      whether session duration measures observed extent or connected time
  */
 public record ActorPlan(UUID projectId, String kind, List<ActorMetric> metrics, List<String> qualifyingNames,
-	List<String> firstActivityNames, String partitionKey, String partitionValue, ActorWindow window,
+	List<String> firstActivityNames, String partitionKey, String partitionValue, List<String> partitionNames, ActorWindow window,
 	List<Integer> horizonDays, int retentionDays, String acquisitionDimension, ActorAcquisitionValue acquisitionValue,
 	List<String> activityStreamIds, String streamId, Mode sessionMode) {
 

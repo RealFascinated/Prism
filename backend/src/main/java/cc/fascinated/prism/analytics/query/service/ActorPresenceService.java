@@ -10,6 +10,7 @@ import cc.fascinated.prism.analytics.query.compiler.actor.ActorCoverage;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorPresenceCompiler;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorPresencePlan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorPresenceRequest;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorPartition;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorPresenceSql;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorScan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
@@ -18,6 +19,7 @@ import cc.fascinated.prism.analytics.query.compiler.actor.PresenceMeasure;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryWindow;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryWindows;
+import cc.fascinated.prism.analytics.query.compiler.shared.ServerScopeResolver;
 import cc.fascinated.prism.analytics.query.compiler.shared.WireNamed;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.PresenceResult;
@@ -75,6 +77,7 @@ public class ActorPresenceService {
 	private final IngestProperties ingestProperties;
 	private final Clock clock;
 	private final QueryWindows queryWindows;
+	private final ServerScopeResolver serverScopeResolver;
 
 	/**
 	 * Creates the service.
@@ -88,10 +91,12 @@ public class ActorPresenceService {
 	 * @param ingestProperties        the lateness allowance of the ingest
 	 * @param clock                   the clock that dates the answer's freshness
 	 * @param queryWindows            resolves the bucket window of a presence series
+	 * @param serverScopeResolver     resolves a {@code server_scope} to its server
 	 */
 	public ActorPresenceService(ActorKindService actorKindService, ActorSnapshotService actorSnapshotService,
 		ActorDayBackfillService actorDayBackfillService, PackRegistry packRegistry, QueryRunner queryRunner,
-		QueryProperties queryProperties, IngestProperties ingestProperties, Clock clock, QueryWindows queryWindows) {
+		QueryProperties queryProperties, IngestProperties ingestProperties, Clock clock, QueryWindows queryWindows,
+		ServerScopeResolver serverScopeResolver) {
 		this.actorKindService = actorKindService;
 		this.actorSnapshotService = actorSnapshotService;
 		this.actorDayBackfillService = actorDayBackfillService;
@@ -101,6 +106,7 @@ public class ActorPresenceService {
 		this.ingestProperties = ingestProperties;
 		this.clock = clock;
 		this.queryWindows = queryWindows;
+		this.serverScopeResolver = serverScopeResolver;
 	}
 
 	/**
@@ -137,9 +143,10 @@ public class ActorPresenceService {
 		}
 
 		ActorSnapshotService.ActorSnapshot snapshot = this.actorSnapshotService.snapshot(projectId, kindName, from, to);
+		ActorPartition partition = ActorPartitions.select(this.serverScopeResolver, projectId, snapshot.rules(), request);
 		ActorPresencePlan plan = ActorPresenceCompiler.plan(projectId, this.packRegistry.require(project.getType()),
 			snapshot.rules(), new ActorPresenceRequest(measure, from, to, GROUP_BY_SERVER.equals(groupBy),
-				ActorQueryService.partitionValue(snapshot.rules(), request.filters()),
+				partition == null ? null : partition.value(),
 				membershipWindow(options.membership(), measure), options.limit(), request.acquisitionDimension(), buckets),
 			project.getRetentionDays(), this.queryProperties);
 

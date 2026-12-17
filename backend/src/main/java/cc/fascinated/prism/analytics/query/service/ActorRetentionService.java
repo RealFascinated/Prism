@@ -9,6 +9,7 @@ import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorCoverage;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorMetric;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorPartition;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorPlan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorRequest;
@@ -21,6 +22,7 @@ import cc.fascinated.prism.analytics.query.compiler.actor.RetentionMatrixSql;
 import cc.fascinated.prism.analytics.query.compiler.actor.RetentionPeriod;
 import cc.fascinated.prism.analytics.query.compiler.actor.RetentionVariant;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
+import cc.fascinated.prism.analytics.query.compiler.shared.ServerScopeResolver;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.ActorCoverageResponse;
 import cc.fascinated.prism.analytics.query.dto.CohortMatrix;
@@ -76,6 +78,7 @@ public class ActorRetentionService {
 	private final QueryProperties queryProperties;
 	private final IngestProperties ingestProperties;
 	private final Clock clock;
+	private final ServerScopeResolver serverScopeResolver;
 
 	/**
 	 * Creates the service.
@@ -88,10 +91,12 @@ public class ActorRetentionService {
 	 * @param queryProperties         the query limits
 	 * @param ingestProperties        the lateness allowance of the ingest, which decides when an outcome is settled
 	 * @param clock                   the clock that dates the backfill's retention
+	 * @param serverScopeResolver     resolves a {@code server_scope} to its server and the names routed to it
 	 */
 	public ActorRetentionService(ActorKindService actorKindService, ActorSnapshotService actorSnapshotService,
 		ActorDayBackfillService actorDayBackfillService, PackRegistry packRegistry, QueryRunner queryRunner,
-		QueryProperties queryProperties, IngestProperties ingestProperties, Clock clock) {
+		QueryProperties queryProperties, IngestProperties ingestProperties, Clock clock,
+		ServerScopeResolver serverScopeResolver) {
 		this.actorKindService = actorKindService;
 		this.actorSnapshotService = actorSnapshotService;
 		this.actorDayBackfillService = actorDayBackfillService;
@@ -100,6 +105,7 @@ public class ActorRetentionService {
 		this.queryProperties = queryProperties;
 		this.ingestProperties = ingestProperties;
 		this.clock = clock;
+		this.serverScopeResolver = serverScopeResolver;
 	}
 
 	/**
@@ -147,8 +153,9 @@ public class ActorRetentionService {
 		if (matrix) {
 			checkCellBudget(spec, window);
 		}
+		ActorPartition partition = ActorPartitions.select(this.serverScopeResolver, projectId, rules, request);
 		ActorPlan plan = ActorQueryCompiler.planActivity(projectId, this.packRegistry.require(project.getType()), rules,
-			new ActorRequest(List.of(ActorMetric.COHORT_SIZE), null, null, window, List.of(1), null, null),
+			new ActorRequest(List.of(ActorMetric.COHORT_SIZE), null, partition, window, List.of(1), null, null),
 			project.getRetentionDays(), this.queryProperties);
 
 		Instant windowStart = UtcDays.startOfDay(window.firstDay());

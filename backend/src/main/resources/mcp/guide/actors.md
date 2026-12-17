@@ -20,7 +20,8 @@ An `actors` query counts the actors of one kind instead of events. Set `source: 
 | `horizon_days` | Cohort metrics only: a list of whole numbers from 1 to {{actor_horizon_max}}, for example `[7]`. A cohort metric needs at least one. |
 | `acquisition_dimension` | Cohort metrics only: groups cohorts by a first-touch dimension the kind declares. |
 | `acquisition_value` | Selects one group of `acquisition_dimension`: `{ "present": true, "value": "..." }`, or `{ "present": false }` for actors with no value. Needs `acquisition_dimension`. |
-| `filters` | At most one filter: `eq` on the kind's partition key. |
+| `filters` | At most one filter: `eq` on the kind's partition key. It matches the partition's own events only, not proxied joins; use `server_scope` for a Minecraft server. |
+| `server_scope` | A Minecraft server ID of the project. Counts that server's players, proxied joins included, as the events source does. Not with `filters`. |
 
 ## Metric families
 

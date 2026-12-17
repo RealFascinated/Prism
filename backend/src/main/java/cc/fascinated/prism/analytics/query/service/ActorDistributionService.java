@@ -14,6 +14,7 @@ import cc.fascinated.prism.analytics.query.compiler.actor.ActorScan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorWindow;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
+import cc.fascinated.prism.analytics.query.compiler.shared.ServerScopeResolver;
 import cc.fascinated.prism.analytics.query.compiler.shared.WireNamed;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.ActivityGridCell;
@@ -50,6 +51,7 @@ public class ActorDistributionService {
 	private final QueryRunner queryRunner;
 	private final QueryProperties queryProperties;
 	private final ActorAnswerCoverageResolver coverageResolver;
+	private final ServerScopeResolver serverScopeResolver;
 
 	/**
 	 * Creates the service.
@@ -59,14 +61,17 @@ public class ActorDistributionService {
 	 * @param queryRunner       runs the compiled statements
 	 * @param queryProperties   the query limits
 	 * @param coverageResolver  pins the actor snapshot and reports the answer's coverage
+	 * @param serverScopeResolver resolves a {@code server_scope} to its server and the names routed to it
 	 */
 	public ActorDistributionService(ActorKindService actorKindService, PackRegistry packRegistry,
-		QueryRunner queryRunner, QueryProperties queryProperties, ActorAnswerCoverageResolver coverageResolver) {
+		QueryRunner queryRunner, QueryProperties queryProperties, ActorAnswerCoverageResolver coverageResolver,
+		ServerScopeResolver serverScopeResolver) {
 		this.actorKindService = actorKindService;
 		this.packRegistry = packRegistry;
 		this.queryRunner = queryRunner;
 		this.queryProperties = queryProperties;
 		this.coverageResolver = coverageResolver;
+		this.serverScopeResolver = serverScopeResolver;
 	}
 
 	/**
@@ -108,7 +113,7 @@ public class ActorDistributionService {
 		}
 		ActorPlan plan = ActorQueryCompiler.plan(projectId, packRegistry.require(project.getType()), rules,
 			new ActorRequest(List.of(ActorMetric.SESSIONS), request.stream(),
-				ActorQueryService.partitionValue(rules, request.filters()), window, List.of(), null, null),
+				ActorPartitions.select(this.serverScopeResolver, projectId, rules, request), window, List.of(), null, null),
 			project.getRetentionDays(), queryProperties);
 
 		ActorAnswerCoverageResolver.ActorAnswerCoverage answer = this.coverageResolver.resolve(projectId, project, kindName,

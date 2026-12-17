@@ -13,6 +13,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class MinecraftServerScopeQueryTests extends IntegrationTestBase {
 
@@ -60,6 +62,21 @@ class MinecraftServerScopeQueryTests extends IntegrationTestBase {
 
 		assertThat(reply.status()).isEqualTo(200);
 		assertThat(reply.body().get("rows").get(0).get(0).asDouble()).isEqualTo(3.0);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"not-a-server-id", "018f3c2a-7b8c-7d4e-9f10-0000000000ff"})
+	void serverScopeRejectsValuesThatAreNotServersOfTheProject(String serverScope) throws Exception {
+		Account owner = accounts().signUp();
+		UUID projectId = minecraftProject(owner);
+		String query = "{\"source\":\"actors\",\"actor_kind\":\"player\","
+			+ "\"metrics\":[{\"key\":\"dau\",\"aggregation\":\"dau\"}],\"interval\":\"1d\","
+			+ "\"from\":\"" + Instant.now().minus(1, ChronoUnit.DAYS) + "\",\"to\":\"" + Instant.now() + "\","
+			+ "\"server_scope\":\"" + serverScope + "\"}";
+		Reply reply = owner.client().post("/api/v1/projects/" + projectId + "/query", query);
+
+		assertThat(reply.status()).isEqualTo(400);
+		assertThat(reply.body().get("code").asString()).isEqualTo("invalid_query");
 	}
 
 	private UUID minecraftProject(Account owner) throws Exception {

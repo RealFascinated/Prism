@@ -60,7 +60,8 @@
 				"type": "object",
 				"properties": {
 					"version": {"type": "integer", "minimum": 1, "maximum": 2147483647},
-					"client_brand": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9._-]+$"}
+					"client_brand": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9._-]+$"},
+					"to_server": {"type": "string", "minLength": 1, "maxLength": 64}
 				}
 			}
 		},

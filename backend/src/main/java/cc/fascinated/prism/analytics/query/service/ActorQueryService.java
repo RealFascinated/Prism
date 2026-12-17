@@ -26,11 +26,11 @@ import cc.fascinated.prism.analytics.query.compiler.actor.CompiledActorQuery;
 import cc.fascinated.prism.analytics.query.compiler.shared.ColumnType;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryWindows;
+import cc.fascinated.prism.analytics.query.compiler.shared.ServerScopeResolver;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.ActorCoverageResponse;
 import cc.fascinated.prism.analytics.query.dto.QueryAcquisitionValue;
 import cc.fascinated.prism.analytics.query.dto.QueryColumn;
-import cc.fascinated.prism.analytics.query.dto.QueryFilter;
 import cc.fascinated.prism.analytics.query.dto.QueryMetric;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
@@ -72,8 +72,6 @@ public class ActorQueryService {
 
 	private static final String ACQUISITION_STATE_KEY = "acquisition_state";
 
-	private static final String PARTITION_OPERATOR = "eq";
-
 	private final ActorKindService actorKindService;
 	private final ActorSnapshotService actorSnapshotService;
 	private final ActorDayBackfillService actorDayBackfillService;
@@ -83,6 +81,7 @@ public class ActorQueryService {
 	private final IngestProperties ingestProperties;
 	private final Clock clock;
 	private final ProjectRepository projectRepository;
+	private final ServerScopeResolver serverScopeResolver;
 
 	/**
 	 * Creates the service.
@@ -96,11 +95,12 @@ public class ActorQueryService {
 	 * @param ingestProperties        the lateness allowance of the ingest, which decides when a day is settled
 	 * @param clock                   the clock that dates the backfill's retention
 	 * @param projectRepository       reads the project's type and retention when a dashboard is saved
+	 * @param serverScopeResolver     resolves a {@code server_scope} to its server and the names routed to it
 	 */
 	public ActorQueryService(ActorKindService actorKindService, ActorSnapshotService actorSnapshotService,
 		ActorDayBackfillService actorDayBackfillService, PackRegistry packRegistry, QueryRunner queryRunner,
 		QueryProperties queryProperties, IngestProperties ingestProperties, Clock clock,
-		ProjectRepository projectRepository) {
+		ProjectRepository projectRepository, ServerScopeResolver serverScopeResolver) {
 		this.actorKindService = actorKindService;
 		this.actorSnapshotService = actorSnapshotService;
 		this.actorDayBackfillService = actorDayBackfillService;
@@ -110,6 +110,7 @@ public class ActorQueryService {
 		this.ingestProperties = ingestProperties;
 		this.clock = clock;
 		this.projectRepository = projectRepository;
+		this.serverScopeResolver = serverScopeResolver;
 	}
 
 	/**
@@ -199,7 +200,7 @@ public class ActorQueryService {
 	private ActorPlan planRequest(UUID projectId, ProjectRow project, ActorRules rules, QueryRequest request,
 		ActorWindow window, List<RequestedMetric> requested) {
 		ActorRequest actorRequest = new ActorRequest(requested.stream().map(RequestedMetric::metric).toList(),
-			request.stream(), partitionValue(rules, request.filters()), window,
+			request.stream(), ActorPartitions.select(this.serverScopeResolver, projectId, rules, request), window,
 			request.horizonDays() == null ? List.of() : request.horizonDays(),
 			request.acquisitionDimension(), acquisitionValue(request.acquisitionValue()));
 		ActorPlan plan = ActorQueryCompiler.plan(projectId, packRegistry.require(project.getType()), rules, actorRequest,
@@ -315,30 +316,6 @@ public class ActorQueryService {
 			}
 		}
 		throw QueryErrors.invalid("unknown actor metric " + wireName);
-	}
-
-	/**
-	 * Reads the partition filter. The only filter an actor query takes is an equality on the kind's partition key.
-	 *
-	 * @return the partition value, or {@code null} when no filter is given
-	 * @throws ApiException 400 {@code invalid_query} for any other filter
-	 */
-	static String partitionValue(ActorRules rules, List<QueryFilter> filters) {
-		if (filters == null || filters.isEmpty()) {
-			return null;
-		}
-		if (filters.size() != 1) {
-			throw QueryErrors.invalid("the actors source takes at most one filter, on the partition");
-		}
-		QueryFilter filter = filters.getFirst();
-		if (filter == null || rules.partition() == null || !rules.partition().equals(filter.property())
-			|| !PARTITION_OPERATOR.equals(filter.op())) {
-			throw QueryErrors.invalid("the actors source filters only on the partition with eq");
-		}
-		if (!(filter.value() instanceof String value)) {
-			throw QueryErrors.invalid("the partition filter value must be a string");
-		}
-		return value;
 	}
 
 	/**

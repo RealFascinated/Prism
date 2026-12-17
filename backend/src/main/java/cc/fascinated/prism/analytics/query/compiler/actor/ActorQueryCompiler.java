@@ -95,12 +95,14 @@ public final class ActorQueryCompiler {
 			&& firstActivityNames.isEmpty()) {
 			throw QueryErrors.invalid("this project type declares no first-activity event, so entries cannot be counted");
 		}
-		String partitionKey = partitionKey(rules, request.partitionValue());
+		String partitionValue = request.partition() == null ? null : request.partition().value();
+		List<String> partitionNames = request.partition() == null ? List.of() : List.copyOf(request.partition().alternateNames());
+		String partitionKey = partitionKey(rules, partitionValue);
 		String acquisitionDimension = acquisitionDimension(rules, family, request.acquisitionDimension());
 		ActorAcquisitionValue acquisitionValue = acquisitionValue(acquisitionDimension, request.acquisitionValue());
 		List<String> activityStreamIds = activityStreamIds(rules);
 		return new ActorPlan(projectId, rules.kind(), List.copyOf(metrics), qualifyingNames, firstActivityNames,
-			partitionKey, request.partitionValue(), window, horizonDays, retentionDays, acquisitionDimension,
+			partitionKey, partitionValue, partitionNames, window, horizonDays, retentionDays, acquisitionDimension,
 			acquisitionValue, activityStreamIds, request.streamId(), rules.mode());
 	}
 

@@ -46,7 +46,7 @@ The time range can be at most {{max_time_range_days}} days and a query can produ
 
 ## Server scope
 
-`server_scope` is the ID of a Minecraft server of the project, valid with `source: "events"` only. It keeps the events that server reported itself, plus the proxied joins a proxy routed to it by the backend name it is linked with. Use it to count one server's players; a `server` filter misses the proxied joins. A backend name shared by two servers counts for neither.
+`server_scope` is the ID of a Minecraft server of the project, valid with `source: "events"` and `source: "actors"`. It keeps the events that server reported itself, plus the proxied joins a proxy routed to it by the backend name it is linked with. Use it to count one server's players; a `server` filter misses the proxied joins. A backend name shared by two servers counts for neither.
 
 ## Two-stage queries (`inner`)
 

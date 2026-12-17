@@ -212,7 +212,7 @@ public final class ActorPresenceSql {
 					.map((day) -> "toDate(" + ClickHouseSql.literal(day) + ")").collect(Collectors.joining(", ")) + ") "
 				+ "AND received_at < fromUnixTimestamp64Milli({receiptMs:Int64})"
 				+ ActorSql.nameFilter(plan.qualifyingNames(), "event_name");
-		return "actor_rows AS (" + ActorSql.membership(plan.qualifyingNames(), null, null, scan) + "), "
+		return "actor_rows AS (" + ActorSql.membership(plan.qualifyingNames(), null, null, List.of(), scan) + "), "
 			+ "full_actors AS (SELECT DISTINCT actor_id FROM actor_rows "
 			+ "WHERE day >= {" + FULL_FROM + ":Date} AND day < {fullTo:Date}), "
 			+ "partial_actors AS (" + partial + "), "

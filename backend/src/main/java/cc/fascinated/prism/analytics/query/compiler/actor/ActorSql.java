@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.query.compiler.actor;
 
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseSql;
+import cc.fascinated.prism.analytics.query.compiler.shared.ServerScope;
 import cc.fascinated.prism.common.time.UtcDays;
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -30,13 +31,45 @@ public final class ActorSql {
 	}
 
 	/**
-	 * Reads a partition property as text. The key is validated by the compiler before it reaches this method.
+	 * Reads an event property as text. The key is validated by the compiler before it reaches this method.
 	 *
 	 * @param key the property key
 	 * @return the SQL expression for the property's text
 	 */
-	static String partitionColumn(String key) {
+	static String propertyText(String key) {
 		return "toString(properties.`" + key + "`)";
+	}
+
+	/**
+	 * Builds the partition condition over raw events: the partition's own events, plus the proxied events a proxy routed to
+	 * one of the partition's alternate names. The two branches are the only OR in the condition.
+	 *
+	 * @param plan the plan, for the partition key, value and alternate names
+	 * @return an {@code AND} filter, or an empty string when the query selects every partition
+	 */
+	static String partitionFilter(ActorPlan plan) {
+		return partitionFilter(plan.partitionKey(), plan.partitionValue(), plan.partitionNames());
+	}
+
+	/**
+	 * Builds the partition condition from its parts; see {@link #partitionFilter(ActorPlan)}.
+	 *
+	 * @param partitionKey   the partition property key
+	 * @param partitionValue the partition value, or {@code null} for every partition
+	 * @param partitionNames the alternate names routed to the partition, empty when there are none
+	 * @return an {@code AND} filter, or an empty string when the query selects every partition
+	 */
+	static String partitionFilter(String partitionKey, String partitionValue, List<String> partitionNames) {
+		if (partitionValue == null) {
+			return "";
+		}
+		String ownEvents = propertyText(partitionKey) + " = {partitionValue:String}";
+		if (partitionNames.isEmpty()) {
+			return " AND " + ownEvents;
+		}
+		String routedEvents = propertyText(ServerScope.SERVER_NAME_PROPERTY) + " IN ("
+			+ partitionNames.stream().map(ClickHouseSql::literal).collect(Collectors.joining(", ")) + ")";
+		return " AND (" + ownEvents + " OR " + routedEvents + ")";
 	}
 
 	/**
@@ -51,7 +84,7 @@ public final class ActorSql {
 	 *         distinct per actor and day
 	 */
 	static String membership(ActorPlan plan, ActorScan scan) {
-		return membership(plan.qualifyingNames(), plan.partitionKey(), plan.partitionValue(), scan);
+		return membership(plan.qualifyingNames(), plan.partitionKey(), plan.partitionValue(), plan.partitionNames(), scan);
 	}
 
 	/**
@@ -61,15 +94,15 @@ public final class ActorSql {
 	 * @param names          the qualifying event names; empty counts every event of the kind
 	 * @param partitionKey   the partition property key, or {@code null} when the partition is not filtered
 	 * @param partitionValue the partition value, or {@code null} for every partition
+	 * @param partitionNames the alternate names routed to the partition, empty when there are none
 	 * @param scan           the day bounds
 	 * @return the subquery
 	 */
-	static String membership(List<String> names, String partitionKey, String partitionValue, ActorScan scan) {
+	static String membership(List<String> names, String partitionKey, String partitionValue,
+		List<String> partitionNames, ActorScan scan) {
 		String nameFilter = nameFilter(names, "event_name");
 		boolean partitioned = partitionValue != null;
-		String partitionFilter = partitioned
-			? " AND " + partitionColumn(partitionKey) + " = {partitionValue:String}"
-			: "";
+		String partitionFilter = partitionFilter(partitionKey, partitionValue, partitionNames);
 		String rawEvents = "SELECT actor_id, toDate(timestamp, 'UTC') AS day, "
 			+ "toUnixTimestamp64Milli(timestamp) AS first_ms, toUnixTimestamp64Milli(timestamp) AS last_ms FROM events "
 			+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} AND actor_id != '' "

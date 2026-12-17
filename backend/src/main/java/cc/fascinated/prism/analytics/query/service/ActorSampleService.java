@@ -14,6 +14,7 @@ import cc.fascinated.prism.analytics.query.compiler.actor.ActorScan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorWindow;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
+import cc.fascinated.prism.analytics.query.compiler.shared.ServerScopeResolver;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.ActorCoverageResponse;
 import cc.fascinated.prism.analytics.query.dto.ActorSample;
@@ -46,14 +47,17 @@ public class ActorSampleService {
 	private final QueryRunner queryRunner;
 	private final QueryProperties queryProperties;
 	private final ActorAnswerCoverageResolver coverageResolver;
+	private final ServerScopeResolver serverScopeResolver;
 
 	public ActorSampleService(ActorKindService actorKindService, PackRegistry packRegistry, QueryRunner queryRunner,
-		QueryProperties queryProperties, ActorAnswerCoverageResolver coverageResolver) {
+		QueryProperties queryProperties, ActorAnswerCoverageResolver coverageResolver,
+		ServerScopeResolver serverScopeResolver) {
 		this.actorKindService = actorKindService;
 		this.packRegistry = packRegistry;
 		this.queryRunner = queryRunner;
 		this.queryProperties = queryProperties;
 		this.coverageResolver = coverageResolver;
+		this.serverScopeResolver = serverScopeResolver;
 	}
 
 	/**
@@ -93,7 +97,8 @@ public class ActorSampleService {
 				+ " days; narrow the window");
 		}
 		ActorPlan plan = ActorQueryCompiler.plan(projectId, pack, rules,
-			new ActorRequest(List.of(ActorMetric.SESSIONS), null, null, window, List.of(), null, null),
+			new ActorRequest(List.of(ActorMetric.SESSIONS), null, ActorPartitions.select(this.serverScopeResolver, projectId,
+				rules, request), window, List.of(), null, null),
 			project.getRetentionDays(), queryProperties);
 
 		ActorAnswerCoverageResolver.ActorAnswerCoverage answer = this.coverageResolver.resolve(projectId, project, kindName,

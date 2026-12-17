@@ -60,12 +60,6 @@ public class QueryCompiler {
 	 */
 	private static final String ACTOR_TUPLE = ACTOR_KIND_FIELD + ", " + ACTOR_FIELD;
 	private static final String ACTOR_KIND_FILTER = ACTOR_KIND_FIELD + " = {actorKind:String}";
-	/** The event property a Minecraft server's own events carry its ID in. */
-	private static final String SERVER_PROPERTY = "server";
-
-	/** The event property a proxy names the backend a player was routed to in. */
-	private static final String SERVER_NAME_PROPERTY = "to_server";
-
 	private static final String INNER_METRIC_COLUMN = "inner_metric";
 	private static final Set<Aggregation> OUTER_AGGREGATIONS = EnumSet.of(Aggregation.COUNT, Aggregation.SUM,
 		Aggregation.AVG, Aggregation.MIN, Aggregation.MAX, Aggregation.P50, Aggregation.P90, Aggregation.P95, Aggregation.P99);
@@ -126,7 +120,7 @@ public class QueryCompiler {
 	 */
 	public CompiledQuery compile(UUID projectId, QuerySource source, QueryRequest request, MetricKind metricKind) {
 		if (request.serverScope() != null && source != QuerySource.EVENTS) {
-			throw invalid("server_scope can only be used with source events");
+			throw invalid("server_scope can only be used with source events or actors");
 		}
 		if (source == QuerySource.USAGE) {
 			return compileUsage(projectId, request);
@@ -755,18 +749,12 @@ public class QueryCompiler {
 	 * @throws ApiException 400 {@code invalid_query} when the ID is not a UUID or not a server of the project
 	 */
 	private String compileServerScope(UUID projectId, String serverScope, Map<String, Object> parameters) {
-		UUID serverId;
-		try {
-			serverId = UUID.fromString(serverScope);
-		} catch (IllegalArgumentException exception) {
-			throw invalid("server_scope must be a server ID");
-		}
-		List<String> alternateNames = serverScopeResolver.alternateNames(projectId, serverId)
-			.orElseThrow(() -> invalid("server_scope must be a server of this project"));
+		ServerScope scope = ServerScope.resolve(serverScopeResolver, projectId, serverScope);
 		List<String> branches = new ArrayList<>();
-		branches.add(compileFilter(new QueryFilter(SERVER_PROPERTY, "eq", serverId.toString()), "serverScope", parameters));
-		if (!alternateNames.isEmpty()) {
-			branches.add(compileFilter(new QueryFilter(SERVER_NAME_PROPERTY, "in", List.copyOf(alternateNames)),
+		branches.add(compileFilter(new QueryFilter(ServerScope.SERVER_PROPERTY, "eq", scope.serverId().toString()),
+			"serverScope", parameters));
+		if (!scope.alternateNames().isEmpty()) {
+			branches.add(compileFilter(new QueryFilter(ServerScope.SERVER_NAME_PROPERTY, "in", scope.alternateNames()),
 				"serverScopeName", parameters));
 		}
 		return "(" + String.join(" OR ", branches) + ")";

@@ -242,8 +242,9 @@ class ActorSessionSqlTests {
 	}
 
 	private GenericRecord runTotals(long revision, String partitionValue, String streamId) {
+		ActorPartition partition = partitionValue == null ? null : new ActorPartition(partitionValue, List.of());
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.SESSIONS, ActorMetric.SESSION_STARTERS,
-			ActorMetric.MEDIAN_SESSION_MS, ActorMetric.AVG_SESSION_MS), streamId, partitionValue,
+			ActorMetric.MEDIAN_SESSION_MS, ActorMetric.AVG_SESSION_MS), streamId, partition,
 			new ActorWindow(DAY_ONE, DAY_ONE), List.of(), null, null);
 		return run(compile(request, revision).getFirst()).getFirst();
 	}

@@ -34,6 +34,7 @@ import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -101,7 +102,7 @@ class ActorPresenceTests extends IntegrationTestBase {
 	void seedPublishedKind() {
 		Clock clock = Clock.fixed(WATERMARK, ZoneOffset.UTC);
 		presence = new ActorPresenceService(actorKinds, snapshots, backfill, packs, runner, queryProperties,
-			ingestProperties, clock, queryWindows);
+			ingestProperties, clock, queryWindows, (resolvedProject, resolvedServer) -> Optional.empty());
 		projectId = ProjectFixtures.seedProject(jdbcTemplate, RETENTION_DAYS, false);
 		jdbcTemplate.update("UPDATE projects SET type = 'minecraft' WHERE id = ?", projectId);
 		ActorRules rules = packs.require("minecraft").presets().get("minecraft");

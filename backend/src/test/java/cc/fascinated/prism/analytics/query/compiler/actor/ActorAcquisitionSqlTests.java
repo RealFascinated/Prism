@@ -181,7 +181,8 @@ class ActorAcquisitionSqlTests {
 	 * @return the plan, over a kind whose partition is {@link #PARTITION_KEY}
 	 */
 	private ActorPlan plan(UUID projectId, String partitionValue) {
-		ActorRequest request = new ActorRequest(List.of(ActorMetric.COHORT_SIZE), null, partitionValue,
+		ActorPartition partition = partitionValue == null ? null : new ActorPartition(partitionValue, List.of());
+		ActorRequest request = new ActorRequest(List.of(ActorMetric.COHORT_SIZE), null, partition,
 			new ActorWindow(DAY_ONE, DAY_ONE.plusDays(6)), List.of(7), DIMENSION, null);
 		return ActorQueryCompiler.plan(projectId, pack(), rules(PARTITION_KEY), request, RETENTION_DAYS, properties());
 	}

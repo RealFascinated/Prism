@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -87,7 +88,8 @@ class ActorSampleTests extends IntegrationTestBase {
 		Clock clock = Clock.fixed(WATERMARK, ZoneOffset.UTC);
 		ActorAnswerCoverageResolver coverage = new ActorAnswerCoverageResolver(snapshots, backfill, ingestProperties,
 			queryProperties, clock);
-		samples = new ActorSampleService(actorKinds, packs, runner, queryProperties, coverage);
+		samples = new ActorSampleService(actorKinds, packs, runner, queryProperties, coverage,
+			(resolvedProject, resolvedServer) -> Optional.empty());
 		projectId = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
 			RETENTION_DAYS, HISTORY, WATERMARK);
 	}

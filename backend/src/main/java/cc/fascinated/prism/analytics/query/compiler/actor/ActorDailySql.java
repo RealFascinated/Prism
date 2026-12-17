@@ -107,7 +107,7 @@ public final class ActorDailySql {
 			+ "AND timestamp < fromUnixTimestamp64Milli({reportToMs:Int64}) "
 			+ "AND received_at < fromUnixTimestamp64Milli({receiptMs:Int64})"
 			+ ActorSql.nameFilter(plan.firstActivityNames(), "event_name")
-			+ partitionFilter(plan)
+			+ ActorSql.partitionFilter(plan)
 			+ " GROUP BY day ORDER BY day";
 	}
 
@@ -123,17 +123,10 @@ public final class ActorDailySql {
 			+ "AND timestamp < fromUnixTimestamp64Milli({reportToMs:Int64}) "
 			+ "AND received_at < fromUnixTimestamp64Milli({receiptMs:Int64})"
 			+ ActorSql.nameFilter(plan.firstActivityNames(), "event_name")
-			+ partitionFilter(plan)
+			+ ActorSql.partitionFilter(plan)
 			+ " GROUP BY actor_id) "
 			+ "WHERE first_day >= {fromDay:Date} AND first_day <= {lastDay:Date} "
 			+ "GROUP BY first_day ORDER BY first_day";
-	}
-
-	private static String partitionFilter(ActorPlan plan) {
-		if (plan.partitionValue() == null) {
-			return "";
-		}
-		return " AND " + ActorSql.partitionColumn(plan.partitionKey()) + " = {partitionValue:String}";
 	}
 
 	private static boolean anyOf(Set<ActorMetric> metrics, ActorMetric... candidates) {

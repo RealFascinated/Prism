@@ -110,6 +110,22 @@ class ActorDailySqlTests {
 	}
 
 	@Test
+	void serverScopeCountsProxiedEventsRoutedToItsBackendName() {
+		LocalDate today = LocalDate.now(ZoneOffset.UTC);
+		insertPartitioned(alpha, "a1", "s1", today.minusDays(2));
+		insertRouted(alpha, "a2", "proxy", "backend-s1", today.minusDays(2));
+		insertRouted(alpha, "a3", "proxy", "backend-s2", today.minusDays(2));
+		Instant watermark = Instant.now().plus(Duration.ofDays(1));
+
+		ActorWindow window = new ActorWindow(today.minusDays(3), today);
+		ActorPartition partition = new ActorPartition("s1", List.of("backend-s1"));
+		Map<String, Map<String, GenericRecord>> rows = run(planPartition(alpha, partition, List.of(ActorMetric.DAU), window),
+			watermark);
+
+		assertThat(value(rows, "membership", today.minusDays(2).toString(), "dau")).isEqualTo(2);
+	}
+
+	@Test
 	void returningActorsAndExtremaComeFromTheSameMembership() {
 		ActorVectors.insertEvents(client, ActorVectors.caseNamed("membership", "daily-and-rolling-distinct"),
 			RETENTION_DAYS);
@@ -212,8 +228,14 @@ class ActorDailySqlTests {
 
 	private static ActorPlan plan(UUID projectId, String partitionValue, List<ActorMetric> metrics,
 		ActorWindow window) {
+		return planPartition(projectId, partitionValue == null ? null : new ActorPartition(partitionValue, List.of()),
+			metrics, window);
+	}
+
+	private static ActorPlan planPartition(UUID projectId, ActorPartition partition, List<ActorMetric> metrics,
+		ActorWindow window) {
 		ActorRules rules = rules();
-		ActorRequest request = new ActorRequest(metrics, null, partitionValue, window, List.of(), null, null);
+		ActorRequest request = new ActorRequest(metrics, null, partition, window, List.of(), null, null);
 		return ActorQueryCompiler.plan(projectId, pack(), rules, request, RETENTION_DAYS, properties());
 	}
 
@@ -253,6 +275,17 @@ class ActorDailySqlTests {
 
 	private void publishActivity(UUID projectId) {
 		new ActorActivityNames(client).publish(projectId, KIND, 1, rules());
+	}
+
+	/**
+	 * Writes one proxy event that names the server that reported it and the backend the player was routed to.
+	 */
+	private void insertRouted(UUID projectId, String actorId, String server, String toServer, LocalDate day) {
+		String timestamp = TIMESTAMP_FORMAT.format(day.atTime(12, 0).atZone(ZoneOffset.UTC).toInstant());
+		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, retention_days, "
+			+ "properties) VALUES ('" + projectId + "', '" + KIND + "', '" + EVENT + "', '" + actorId + "', '"
+			+ timestamp + "', " + RETENTION_DAYS + ", '{\"server\":\"" + server + "\",\"to_server\":\"" + toServer
+			+ "\"}')").join();
 	}
 
 	/**

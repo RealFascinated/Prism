@@ -35,6 +35,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -109,7 +110,7 @@ class RetentionMatrixTests extends IntegrationTestBase {
 	void createRetentionService() {
 		Clock clock = Clock.fixed(WATERMARK, ZoneOffset.UTC);
 		retention = new ActorRetentionService(actorKinds, snapshots, backfill, packs, runner, queryProperties,
-			ingestProperties, clock);
+			ingestProperties, clock, (resolvedProject, resolvedServer) -> Optional.empty());
 		projectId = seedKindProject();
 	}
 
