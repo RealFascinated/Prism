@@ -13,6 +13,9 @@ export const invalidLinkMessage = "This link is invalid or already used."
 
 export const invalidDomainMessage = "Enter a host like play.example.com."
 
+export const invalidVoteSiteMessage =
+	"Use the service name from NuVotifier: letters, numbers, spaces, dots, dashes or underscores."
+
 export function toApiError(error: unknown, response: Response): ApiError {
 	const body = (error ?? {}) as { code?: string; detail?: string }
 	const retryAfter = Number(response.headers.get("Retry-After"))
@@ -119,6 +122,16 @@ export function errorMessage(error: unknown): string {
 				return "You can list up to 100 domains. Remove one first."
 			case "domain_not_found":
 				return "This domain no longer exists."
+			case "vote_site_exists":
+				return "This vote site is already added."
+			case "vote_site_not_found":
+				return "This vote site no longer exists."
+			case "vote_site_limit_reached":
+				return "You can add up to 25 vote sites. Remove one first."
+			case "invalid_vote_site":
+				return invalidVoteSiteMessage
+			case "invalid_reporter":
+				return "Pick a server in this project to receive the votes."
 			default:
 				return error.message
 		}

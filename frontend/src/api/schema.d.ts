@@ -24,6 +24,44 @@ export interface paths {
 		patch?: never
 		trace?: never
 	}
+	"/api/v1/projects/{projectId}/segments/{segmentId}": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		/** Get a segment */
+		get: operations["get"]
+		/** Update a segment */
+		put: operations["update"]
+		post?: never
+		/** Delete a segment */
+		delete: operations["delete"]
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
+	"/api/v1/projects/{projectId}/minecraft/vote-sites/{siteId}": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		/** Get a vote site */
+		get: operations["get_1"]
+		/** Update a vote site */
+		put: operations["update_1"]
+		post?: never
+		/** Remove a vote site */
+		delete: operations["delete_1"]
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
 	"/api/v1/projects/{projectId}/minecraft/domains/{domainId}": {
 		parameters: {
 			query?: never
@@ -32,12 +70,12 @@ export interface paths {
 			cookie?: never
 		}
 		/** Get a join domain */
-		get: operations["get"]
+		get: operations["get_2"]
 		/** Update a join domain */
-		put: operations["update"]
+		put: operations["update_2"]
 		post?: never
 		/** Remove a join domain */
-		delete: operations["delete"]
+		delete: operations["delete_2"]
 		options?: never
 		head?: never
 		patch?: never
@@ -51,7 +89,7 @@ export interface paths {
 			cookie?: never
 		}
 		/** Get the project icon */
-		get: operations["get_1"]
+		get: operations["get_3"]
 		/**
 		 * Set the project icon
 		 * @description PNG, JPEG or WebP, up to 5 MB and 4096 x 4096 pixels. It is cropped to a square and stored as 256 x 256
@@ -73,12 +111,12 @@ export interface paths {
 			cookie?: never
 		}
 		/** Get a dashboard */
-		get: operations["get_2"]
+		get: operations["get_4"]
 		/** Update a dashboard */
-		put: operations["update_1"]
+		put: operations["update_3"]
 		post?: never
 		/** Delete a dashboard */
-		delete: operations["delete_1"]
+		delete: operations["delete_3"]
 		options?: never
 		head?: never
 		patch?: never
@@ -174,6 +212,24 @@ export interface paths {
 		patch?: never
 		trace?: never
 	}
+	"/api/v1/projects/{projectId}/segments": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		/** List segments */
+		get: operations["list"]
+		put?: never
+		/** Create a segment */
+		post: operations["create"]
+		delete?: never
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
 	"/api/v1/projects/{projectId}/query": {
 		parameters: {
 			query?: never
@@ -185,6 +241,24 @@ export interface paths {
 		put?: never
 		/** Query events */
 		post: operations["query"]
+		delete?: never
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
+	"/api/v1/projects/{projectId}/minecraft/vote-sites": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		/** List vote sites */
+		get: operations["list_1"]
+		put?: never
+		/** Add a vote site */
+		post: operations["create_1"]
 		delete?: never
 		options?: never
 		head?: never
@@ -250,10 +324,10 @@ export interface paths {
 			cookie?: never
 		}
 		/** List join domains */
-		get: operations["list"]
+		get: operations["list_2"]
 		put?: never
 		/** Add a join domain */
-		post: operations["create"]
+		post: operations["create_2"]
 		delete?: never
 		options?: never
 		head?: never
@@ -285,7 +359,7 @@ export interface paths {
 			cookie?: never
 		}
 		/** List project members */
-		get: operations["list_1"]
+		get: operations["list_3"]
 		put?: never
 		/**
 		 * Add a project member
@@ -306,10 +380,10 @@ export interface paths {
 			cookie?: never
 		}
 		/** List dashboards */
-		get: operations["list_2"]
+		get: operations["list_4"]
 		put?: never
 		/** Create a dashboard */
-		post: operations["create_1"]
+		post: operations["create_3"]
 		delete?: never
 		options?: never
 		head?: never
@@ -364,10 +438,10 @@ export interface paths {
 			cookie?: never
 		}
 		/** List API keys */
-		get: operations["list_3"]
+		get: operations["list_5"]
 		put?: never
 		/** Create an API key */
-		post: operations["create_2"]
+		post: operations["create_4"]
 		delete?: never
 		options?: never
 		head?: never
@@ -382,10 +456,10 @@ export interface paths {
 			cookie?: never
 		}
 		/** List my organisations */
-		get: operations["list_4"]
+		get: operations["list_6"]
 		put?: never
 		/** Create an organisation */
-		post: operations["create_3"]
+		post: operations["create_5"]
 		delete?: never
 		options?: never
 		head?: never
@@ -400,10 +474,10 @@ export interface paths {
 			cookie?: never
 		}
 		/** List projects */
-		get: operations["list_5"]
+		get: operations["list_7"]
 		put?: never
 		/** Create a project */
-		post: operations["create_4"]
+		post: operations["create_6"]
 		delete?: never
 		options?: never
 		head?: never
@@ -418,10 +492,10 @@ export interface paths {
 			cookie?: never
 		}
 		/** List pending invites */
-		get: operations["list_6"]
+		get: operations["list_8"]
 		put?: never
 		/** Invite someone by email */
-		post: operations["create_5"]
+		post: operations["create_7"]
 		delete?: never
 		options?: never
 		head?: never
@@ -699,18 +773,18 @@ export interface paths {
 			cookie?: never
 		}
 		/** Get a project */
-		get: operations["get_3"]
+		get: operations["get_5"]
 		put?: never
 		post?: never
 		/**
 		 * Delete a project
 		 * @description Deletes the project and all its events. Completes asynchronously
 		 */
-		delete: operations["delete_2"]
+		delete: operations["delete_4"]
 		options?: never
 		head?: never
 		/** Update a project */
-		patch: operations["update_2"]
+		patch: operations["update_4"]
 		trace?: never
 	}
 	"/api/v1/projects/{projectId}/members/{userId}": {
@@ -739,18 +813,18 @@ export interface paths {
 			cookie?: never
 		}
 		/** Get an organisation */
-		get: operations["get_4"]
+		get: operations["get_6"]
 		put?: never
 		post?: never
 		/**
 		 * Delete an organisation
 		 * @description Deletes the organisation, its projects and all their events. Completes asynchronously
 		 */
-		delete: operations["delete_3"]
+		delete: operations["delete_5"]
 		options?: never
 		head?: never
 		/** Update an organisation */
-		patch: operations["update_3"]
+		patch: operations["update_5"]
 		trace?: never
 	}
 	"/api/v1/orgs/{orgId}/members/{userId}": {
@@ -873,7 +947,7 @@ export interface paths {
 			cookie?: never
 		}
 		/** List servers */
-		get: operations["list_7"]
+		get: operations["list_9"]
 		put?: never
 		post?: never
 		delete?: never
@@ -890,7 +964,7 @@ export interface paths {
 			cookie?: never
 		}
 		/** Get a server */
-		get: operations["get_5"]
+		get: operations["get_7"]
 		put?: never
 		post?: never
 		delete?: never
@@ -1056,7 +1130,7 @@ export interface paths {
 			cookie?: never
 		}
 		/** List dashboard revisions */
-		get: operations["list_8"]
+		get: operations["list_10"]
 		put?: never
 		post?: never
 		delete?: never
@@ -1073,7 +1147,7 @@ export interface paths {
 			cookie?: never
 		}
 		/** Get a dashboard revision */
-		get: operations["get_6"]
+		get: operations["get_8"]
 		put?: never
 		post?: never
 		delete?: never
@@ -1224,7 +1298,7 @@ export interface paths {
 			cookie?: never
 		}
 		/** List protocol versions */
-		get: operations["list_9"]
+		get: operations["list_11"]
 		put?: never
 		post?: never
 		delete?: never
@@ -1450,6 +1524,127 @@ export interface components {
 			/** Format: date-time */
 			deleted_at?: string
 		}
+		All: {
+			type: "All"
+		} & (Omit<components["schemas"]["SegmentNode"], "type"> & {
+			nodes?: (
+				| components["schemas"]["All"]
+				| components["schemas"]["Any"]
+				| components["schemas"]["EventCount"]
+				| components["schemas"]["FirstOccurrence"]
+				| components["schemas"]["Not"]
+				| components["schemas"]["PropertyEquals"]
+			)[]
+		})
+		Any: {
+			type: "Any"
+		} & (Omit<components["schemas"]["SegmentNode"], "type"> & {
+			nodes?: (
+				| components["schemas"]["All"]
+				| components["schemas"]["Any"]
+				| components["schemas"]["EventCount"]
+				| components["schemas"]["FirstOccurrence"]
+				| components["schemas"]["Not"]
+				| components["schemas"]["PropertyEquals"]
+			)[]
+		})
+		EventCount: {
+			type: "EventCount"
+		} & (Omit<components["schemas"]["SegmentNode"], "type"> & {
+			event_name?: string
+			/** Format: int32 */
+			min?: number
+			/** Format: int32 */
+			max?: number
+			/** Format: date */
+			from?: string
+			/** Format: date */
+			to?: string
+		})
+		FirstOccurrence: {
+			type: "FirstOccurrence"
+		} & (Omit<components["schemas"]["SegmentNode"], "type"> & {
+			event_name?: string
+			/** Format: date */
+			from?: string
+			/** Format: date */
+			to?: string
+		})
+		Not: {
+			type: "Not"
+		} & (Omit<components["schemas"]["SegmentNode"], "type"> & {
+			node?:
+				| components["schemas"]["All"]
+				| components["schemas"]["Any"]
+				| components["schemas"]["EventCount"]
+				| components["schemas"]["FirstOccurrence"]
+				| components["schemas"]["Not"]
+				| components["schemas"]["PropertyEquals"]
+		})
+		PropertyEquals: {
+			type: "PropertyEquals"
+		} & (Omit<components["schemas"]["SegmentNode"], "type"> & {
+			event_name?: string
+			property?: string
+			value?: string
+			/** Format: date */
+			from?: string
+			/** Format: date */
+			to?: string
+		})
+		SegmentNode: {
+			type: string
+		}
+		SegmentUpdateRequest: {
+			/** Format: int64 */
+			expected_revision: number
+			/** @example Returning players */
+			name: string
+			predicate:
+				| components["schemas"]["All"]
+				| components["schemas"]["Any"]
+				| components["schemas"]["EventCount"]
+				| components["schemas"]["FirstOccurrence"]
+				| components["schemas"]["Not"]
+				| components["schemas"]["PropertyEquals"]
+		}
+		SegmentResponse: {
+			/** Format: uuid */
+			id?: string
+			name?: string
+			/** Format: int64 */
+			revision?: number
+			/** Format: date-time */
+			updated_at?: string
+			predicate?:
+				| components["schemas"]["All"]
+				| components["schemas"]["Any"]
+				| components["schemas"]["EventCount"]
+				| components["schemas"]["FirstOccurrence"]
+				| components["schemas"]["Not"]
+				| components["schemas"]["PropertyEquals"]
+		}
+		MinecraftVoteSiteUpdateRequest: {
+			/** Format: int64 */
+			expected_revision: number
+			name: string
+			/** Format: uuid */
+			reporter_id: string
+			enabled: boolean
+		}
+		MinecraftVoteSiteResponse: {
+			/** Format: uuid */
+			id?: string
+			site?: string
+			name?: string
+			/** Format: uuid */
+			reporter_id?: string
+			enabled?: boolean
+			/** Format: int64 */
+			revision?: number
+			/** Format: date-time */
+			updated_at?: string
+		}
 		MinecraftDomainUpdateRequest: {
 			/** @example play.example.com */
 			host: string
@@ -1669,6 +1864,17 @@ export interface components {
 			displayName?: string
 			/** @enum {string} */
 			role?: "USER" | "ADMIN"
+		}
+		SegmentRequest: {
+			/** @example Returning players */
+			name: string
+			predicate:
+				| components["schemas"]["All"]
+				| components["schemas"]["Any"]
+				| components["schemas"]["EventCount"]
+				| components["schemas"]["FirstOccurrence"]
+				| components["schemas"]["Not"]
+				| components["schemas"]["PropertyEquals"]
 		}
 		ActorDistributionRequest: {
 			/**
@@ -2016,6 +2222,11 @@ export interface components {
 			 * @description Minecraft only. Source `events` or `actors`. Counts the events of this server: those it reported itself and those a proxy reported for a player routed to it by the backend name it is linked with. On `actors` a player counts once per day or session of the server. Must be a server of the project; a backend name shared by two servers counts for neither.
 			 */
 			server_scope?: string
+			/**
+			 * Format: uuid
+			 * @description Source `actors` with a daily or cohort metric only. Counts only the actors that match this saved segment of the project. Not allowed on dashboards.
+			 */
+			segment?: string
 		}
 		ActivityGridCell: {
 			/** Format: int32 */
@@ -2320,6 +2531,14 @@ export interface components {
 			peak?: number
 			/** Format: int64 */
 			peak_time?: number | null
+		}
+		MinecraftVoteSiteRequest: {
+			/** @example example-vote-list */
+			site: string
+			name: string
+			/** Format: uuid */
+			reporter_id: string
+			enabled: boolean
 		}
 		MinecraftServerArchiveRequest: {
 			/** Format: int64 */
@@ -3076,7 +3295,7 @@ export interface operations {
 			header?: never
 			path: {
 				projectId: string
-				domainId: string
+				segmentId: string
 			}
 			cookie?: never
 		}
@@ -3103,6 +3322,328 @@ export interface operations {
 		}
 	}
 	update: {
+		parameters: {
+			query?: never
+			header?: {
+				/** @description Copy of the XSRF-TOKEN cookie */
+				"X-XSRF-TOKEN"?: string
+			}
+			path: {
+				projectId: string
+				segmentId: string
+			}
+			cookie?: never
+		}
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["SegmentUpdateRequest"]
+			}
+		}
+		responses: {
+			/** @description Bad Request */
+			400: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	delete: {
+		parameters: {
+			query: {
+				/** @description The revision the segment had when it was read */
+				expectedRevision: number
+			}
+			header?: {
+				/** @description Copy of the XSRF-TOKEN cookie */
+				"X-XSRF-TOKEN"?: string
+			}
+			path: {
+				projectId: string
+				segmentId: string
+			}
+			cookie?: never
+		}
+		requestBody?: never
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					[name: string]: unknown
+				}
+				content?: never
+			}
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	get_1: {
+		parameters: {
+			query?: never
+			header?: never
+			path: {
+				projectId: string
+				siteId: string
+			}
+			cookie?: never
+		}
+		requestBody?: never
+		responses: {
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	update_1: {
+		parameters: {
+			query?: never
+			header?: {
+				/** @description Copy of the XSRF-TOKEN cookie */
+				"X-XSRF-TOKEN"?: string
+			}
+			path: {
+				projectId: string
+				siteId: string
+			}
+			cookie?: never
+		}
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["MinecraftVoteSiteUpdateRequest"]
+			}
+		}
+		responses: {
+			/** @description Bad Request */
+			400: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	delete_1: {
+		parameters: {
+			query: {
+				/** @description The revision the site had when it was read */
+				expectedRevision: number
+			}
+			header?: {
+				/** @description Copy of the XSRF-TOKEN cookie */
+				"X-XSRF-TOKEN"?: string
+			}
+			path: {
+				projectId: string
+				siteId: string
+			}
+			cookie?: never
+		}
+		requestBody?: never
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					[name: string]: unknown
+				}
+				content?: never
+			}
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	get_2: {
+		parameters: {
+			query?: never
+			header?: never
+			path: {
+				projectId: string
+				domainId: string
+			}
+			cookie?: never
+		}
+		requestBody?: never
+		responses: {
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	update_2: {
 		parameters: {
 			query?: never
 			header?: {
@@ -3168,7 +3709,7 @@ export interface operations {
 			}
 		}
 	}
-	delete: {
+	delete_2: {
 		parameters: {
 			query: {
 				/** @description The revision the domain had when it was read */
@@ -3231,7 +3772,7 @@ export interface operations {
 			}
 		}
 	}
-	get_1: {
+	get_3: {
 		parameters: {
 			query?: never
 			header?: never
@@ -3423,7 +3964,7 @@ export interface operations {
 			}
 		}
 	}
-	get_2: {
+	get_4: {
 		parameters: {
 			query?: never
 			header?: never
@@ -3464,7 +4005,7 @@ export interface operations {
 			}
 		}
 	}
-	update_1: {
+	update_3: {
 		parameters: {
 			query?: never
 			header?: {
@@ -3539,7 +4080,7 @@ export interface operations {
 			}
 		}
 	}
-	delete_1: {
+	delete_3: {
 		parameters: {
 			query?: never
 			header?: {
@@ -3974,6 +4515,102 @@ export interface operations {
 			}
 		}
 	}
+	list: {
+		parameters: {
+			query?: never
+			header?: never
+			path: {
+				projectId: string
+			}
+			cookie?: never
+		}
+		requestBody?: never
+		responses: {
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	create: {
+		parameters: {
+			query?: never
+			header?: {
+				/** @description Copy of the XSRF-TOKEN cookie */
+				"X-XSRF-TOKEN"?: string
+			}
+			path: {
+				projectId: string
+			}
+			cookie?: never
+		}
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["SegmentRequest"]
+			}
+		}
+		responses: {
+			/** @description Created */
+			201: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"*/*": components["schemas"]["SegmentResponse"]
+				}
+			}
+			/** @description Bad Request */
+			400: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
 	query: {
 		parameters: {
 			query?: never
@@ -4039,6 +4676,102 @@ export interface operations {
 			}
 			/** @description Service Unavailable */
 			503: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	list_1: {
+		parameters: {
+			query?: never
+			header?: never
+			path: {
+				projectId: string
+			}
+			cookie?: never
+		}
+		requestBody?: never
+		responses: {
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	create_1: {
+		parameters: {
+			query?: never
+			header?: {
+				/** @description Copy of the XSRF-TOKEN cookie */
+				"X-XSRF-TOKEN"?: string
+			}
+			path: {
+				projectId: string
+			}
+			cookie?: never
+		}
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["MinecraftVoteSiteRequest"]
+			}
+		}
+		responses: {
+			/** @description Created */
+			201: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"*/*": components["schemas"]["MinecraftVoteSiteResponse"]
+				}
+			}
+			/** @description Bad Request */
+			400: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Conflict */
+			409: {
 				headers: {
 					[name: string]: unknown
 				}
@@ -4237,7 +4970,7 @@ export interface operations {
 			}
 		}
 	}
-	list: {
+	list_2: {
 		parameters: {
 			query?: never
 			header?: never
@@ -4268,7 +5001,7 @@ export interface operations {
 			}
 		}
 	}
-	create: {
+	create_2: {
 		parameters: {
 			query?: never
 			header?: {
@@ -4398,7 +5131,7 @@ export interface operations {
 			}
 		}
 	}
-	list_1: {
+	list_3: {
 		parameters: {
 			query?: never
 			header?: never
@@ -4503,7 +5236,7 @@ export interface operations {
 			}
 		}
 	}
-	list_2: {
+	list_4: {
 		parameters: {
 			query?: never
 			header?: never
@@ -4543,7 +5276,7 @@ export interface operations {
 			}
 		}
 	}
-	create_1: {
+	create_3: {
 		parameters: {
 			query?: never
 			header?: {
@@ -4741,7 +5474,7 @@ export interface operations {
 			}
 		}
 	}
-	list_3: {
+	list_5: {
 		parameters: {
 			query?: never
 			header?: never
@@ -4781,7 +5514,7 @@ export interface operations {
 			}
 		}
 	}
-	create_2: {
+	create_4: {
 		parameters: {
 			query?: never
 			header?: {
@@ -4855,7 +5588,7 @@ export interface operations {
 			}
 		}
 	}
-	list_4: {
+	list_6: {
 		parameters: {
 			query?: never
 			header?: never
@@ -4884,7 +5617,7 @@ export interface operations {
 			}
 		}
 	}
-	create_3: {
+	create_5: {
 		parameters: {
 			query?: never
 			header?: {
@@ -4938,7 +5671,7 @@ export interface operations {
 			}
 		}
 	}
-	list_5: {
+	list_7: {
 		parameters: {
 			query?: never
 			header?: never
@@ -4978,7 +5711,7 @@ export interface operations {
 			}
 		}
 	}
-	create_4: {
+	create_6: {
 		parameters: {
 			query?: never
 			header?: {
@@ -5043,7 +5776,7 @@ export interface operations {
 			}
 		}
 	}
-	list_6: {
+	list_8: {
 		parameters: {
 			query?: never
 			header?: never
@@ -5092,7 +5825,7 @@ export interface operations {
 			}
 		}
 	}
-	create_5: {
+	create_7: {
 		parameters: {
 			query?: never
 			header?: {
@@ -6030,7 +6763,7 @@ export interface operations {
 			}
 		}
 	}
-	get_3: {
+	get_5: {
 		parameters: {
 			query?: never
 			header?: never
@@ -6070,7 +6803,7 @@ export interface operations {
 			}
 		}
 	}
-	delete_2: {
+	delete_4: {
 		parameters: {
 			query?: never
 			header?: {
@@ -6129,7 +6862,7 @@ export interface operations {
 			}
 		}
 	}
-	update_2: {
+	update_4: {
 		parameters: {
 			query?: never
 			header?: {
@@ -6320,7 +7053,7 @@ export interface operations {
 			}
 		}
 	}
-	get_4: {
+	get_6: {
 		parameters: {
 			query?: never
 			header?: never
@@ -6360,7 +7093,7 @@ export interface operations {
 			}
 		}
 	}
-	delete_3: {
+	delete_5: {
 		parameters: {
 			query?: never
 			header?: {
@@ -6410,7 +7143,7 @@ export interface operations {
 			}
 		}
 	}
-	update_3: {
+	update_5: {
 		parameters: {
 			query?: never
 			header?: {
@@ -6823,7 +7556,7 @@ export interface operations {
 			}
 		}
 	}
-	list_7: {
+	list_9: {
 		parameters: {
 			query?: {
 				archived?: boolean
@@ -6865,7 +7598,7 @@ export interface operations {
 			}
 		}
 	}
-	get_5: {
+	get_7: {
 		parameters: {
 			query?: never
 			header?: never
@@ -7368,7 +8101,7 @@ export interface operations {
 			}
 		}
 	}
-	list_8: {
+	list_10: {
 		parameters: {
 			query?: {
 				/** @description The nextCursor of the previous page */
@@ -7423,7 +8156,7 @@ export interface operations {
 			}
 		}
 	}
-	get_6: {
+	get_8: {
 		parameters: {
 			query?: never
 			header?: never
@@ -7812,7 +8545,7 @@ export interface operations {
 			}
 		}
 	}
-	list_9: {
+	list_11: {
 		parameters: {
 			query?: never
 			header?: never

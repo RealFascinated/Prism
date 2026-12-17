@@ -1,0 +1,175 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useState } from "react"
+import { ConfirmDialog } from "@/components/confirm-dialog"
+import { FormDialog } from "@/components/form-dialog"
+import { OptionSelect } from "@/components/option-select"
+import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { Switch } from "@/components/ui/switch"
+import {
+	buildVoteSiteRequest,
+	buildVoteSiteUpdateRequest,
+	type ListedVoteSite,
+	type VoteSiteFormErrors,
+	type VoteSiteFormValues,
+	validateVoteSiteForm,
+} from "@/lib/vote-site-form"
+import {
+	createMinecraftVoteSite,
+	deleteMinecraftVoteSite,
+	updateMinecraftVoteSite,
+} from "@/lib/queries/vote-sites"
+
+type VoteSiteDialogProps = {
+	projectId: string
+	/** The site being edited; left out when adding one. */
+	site?: ListedVoteSite
+	/** The active servers a vote can be received by, keyed by server ID. */
+	reporterOptions: Record<string, string>
+	onOpenChange: (open: boolean) => void
+}
+
+/**
+ * Adds a vote site or edits one. The name is checked for its shape when adding, and a reporter is
+ * required; the backend decides the rest and its refusals show in the dialog.
+ *
+ * @param props the project, the site being edited if any, the servers to pick from and the open state setter
+ */
+export function VoteSiteDialog({
+	projectId,
+	site,
+	reporterOptions,
+	onOpenChange,
+}: VoteSiteDialogProps) {
+	const queryClient = useQueryClient()
+	const [serviceName, setServiceName] = useState(site?.site ?? "")
+	const [name, setName] = useState(site?.name ?? "")
+	const [reporterId, setReporterId] = useState(site?.reporter_id ?? "")
+	const [enabled, setEnabled] = useState(site?.enabled ?? true)
+	const [errors, setErrors] = useState<VoteSiteFormErrors>({})
+	const saveMutation = useMutation({
+		mutationFn: (values: VoteSiteFormValues) =>
+			site === undefined
+				? createMinecraftVoteSite(
+						queryClient,
+						projectId,
+						buildVoteSiteRequest(values)
+					)
+				: updateMinecraftVoteSite(
+						queryClient,
+						projectId,
+						site.id,
+						buildVoteSiteUpdateRequest(values, site.revision)
+					),
+		onSuccess: () => onOpenChange(false),
+	})
+
+	const submit = () => {
+		const values: VoteSiteFormValues = {
+			site: serviceName,
+			name,
+			reporterId,
+			enabled,
+		}
+		const formErrors = validateVoteSiteForm(values, site === undefined)
+		setErrors(formErrors)
+		if (formErrors.site === undefined && formErrors.reporter === undefined) {
+			saveMutation.mutate(values)
+		}
+	}
+
+	return (
+		<FormDialog
+			open
+			onOpenChange={onOpenChange}
+			title={site === undefined ? "Add vote site" : "Edit vote site"}
+			onSubmit={submit}
+			error={saveMutation.error}
+			pending={saveMutation.isPending}
+			submitLabel={site === undefined ? "Add vote site" : "Save"}
+			pendingLabel="Saving…"
+		>
+			<Field data-invalid={errors.site !== undefined || undefined}>
+				<FieldLabel htmlFor="vote-site-service">Service name</FieldLabel>
+				<Input
+					id="vote-site-service"
+					autoComplete="off"
+					placeholder="example-vote-list"
+					maxLength={64}
+					disabled={site !== undefined}
+					aria-invalid={errors.site !== undefined}
+					value={serviceName}
+					onChange={(event) => {
+						setServiceName(event.target.value)
+						setErrors((current) => ({ ...current, site: undefined }))
+					}}
+				/>
+				<FieldError>{errors.site}</FieldError>
+			</Field>
+			<Field>
+				<FieldLabel htmlFor="vote-site-name">Name</FieldLabel>
+				<Input
+					id="vote-site-name"
+					maxLength={64}
+					value={name}
+					onChange={(event) => setName(event.target.value)}
+				/>
+			</Field>
+			<Field data-invalid={errors.reporter !== undefined || undefined}>
+				<FieldLabel htmlFor="vote-site-reporter">Reporter</FieldLabel>
+				<OptionSelect
+					id="vote-site-reporter"
+					aria-label="Reporter"
+					value={reporterId}
+					options={reporterOptions}
+					onValueChange={(next) => {
+						setReporterId(next)
+						setErrors((current) => ({ ...current, reporter: undefined }))
+					}}
+				/>
+				<FieldError>{errors.reporter}</FieldError>
+			</Field>
+			<Field orientation="horizontal">
+				<FieldLabel htmlFor="vote-site-enabled">Enabled</FieldLabel>
+				<Switch
+					id="vote-site-enabled"
+					checked={enabled}
+					onCheckedChange={setEnabled}
+				/>
+			</Field>
+		</FormDialog>
+	)
+}
+
+type VoteSiteRemoveDialogProps = {
+	projectId: string
+	site: ListedVoteSite
+	onOpenChange: (open: boolean) => void
+}
+
+/**
+ * Confirms removing a vote site. Votes from its service stop being recorded; the history already
+ * stored stays.
+ *
+ * @param props the project, the site to remove and the open state setter
+ */
+export function VoteSiteRemoveDialog({
+	projectId,
+	site,
+	onOpenChange,
+}: VoteSiteRemoveDialogProps) {
+	const queryClient = useQueryClient()
+	return (
+		<ConfirmDialog
+			open
+			onOpenChange={onOpenChange}
+			title={`Remove ${site.site}?`}
+			description="Votes from this site stop being recorded. History already stored stays."
+			confirmLabel="Remove"
+			destructive
+			onConfirm={() =>
+				deleteMinecraftVoteSite(queryClient, projectId, site.id, site.revision)
+			}
+		/>
+	)
+}
