@@ -1,7 +1,10 @@
 package cc.fascinated.prism.analytics.game.minecraft.server.controller;
 
+import cc.fascinated.prism.analytics.game.minecraft.server.dto.DeleteMinecraftServerRequest;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerArchiveRequest;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerResponse;
+import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerRow;
+import cc.fascinated.prism.analytics.game.minecraft.server.service.MinecraftServerDeletionScheduler;
 import cc.fascinated.prism.analytics.game.minecraft.server.service.MinecraftServerService;
 import cc.fascinated.prism.common.security.AuthenticatedUser;
 import cc.fascinated.prism.common.security.CurrentUser;
@@ -12,26 +15,31 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Servers of a Minecraft project as its members see them. Reads need view access; archiving and restoring need settings
- * access and a live project.
+ * Servers of a Minecraft project as its members see them. Reads need view access; archiving, restoring and deleting need
+ * settings access and a live project.
  */
 @RestController
 @RequestMapping("/api/v1/projects/{projectId}/minecraft/servers")
 public class MinecraftServerController {
 
 	private final MinecraftServerService serverService;
+	private final MinecraftServerDeletionScheduler deletionScheduler;
 
-	public MinecraftServerController(MinecraftServerService serverService) {
+	public MinecraftServerController(MinecraftServerService serverService,
+		MinecraftServerDeletionScheduler deletionScheduler) {
 		this.serverService = serverService;
+		this.deletionScheduler = deletionScheduler;
 	}
 
 	/**
@@ -124,5 +132,32 @@ public class MinecraftServerController {
 	public MinecraftServerResponse restore(@CurrentUser AuthenticatedUser currentUser, @PathVariable UUID projectId,
 		@PathVariable UUID serverId, @Valid @RequestBody MinecraftServerArchiveRequest request) {
 		return serverService.restore(currentUser.id(), projectId, serverId, request.expectedRevision());
+	}
+
+	/**
+	 * Deletes a server's events and server metrics. The server stops accepting data at once and its ID stays refused; the
+	 * removal runs in the background, and reading the server shows its progress.
+	 *
+	 * @param currentUser the caller
+	 * @param projectId the project
+	 * @param serverId the server's ID
+	 * @param request the name and revision read
+	 * @return the server with its deletion progress
+	 */
+	@Operation(summary = "Delete a server's data")
+	@ApiResponse(responseCode = "202", description = "The deletion is queued or running")
+	@ApiResponse(responseCode = "400")
+	@ApiResponse(responseCode = "404")
+	@ApiResponse(responseCode = "409")
+	@SessionRequired
+	@CsrfHeader
+	@PostMapping("/{serverId}/deletion")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	public MinecraftServerResponse requestDeletion(@CurrentUser AuthenticatedUser currentUser,
+		@PathVariable UUID projectId, @PathVariable UUID serverId,
+		@Valid @RequestBody DeleteMinecraftServerRequest request) {
+		MinecraftServerRow deletion = serverService.requestDeletion(currentUser.id(), projectId, serverId, request);
+		deletionScheduler.schedule(projectId, serverId, deletion.getDeletionJobId());
+		return MinecraftServerResponse.of(deletion);
 	}
 }

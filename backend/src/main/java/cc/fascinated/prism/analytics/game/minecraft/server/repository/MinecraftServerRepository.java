@@ -1,5 +1,7 @@
 package cc.fascinated.prism.analytics.game.minecraft.server.repository;
 
+import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerDeletionStage;
+import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerDeletionState;
 import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerId;
 import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerRow;
 import java.time.Instant;
@@ -50,15 +52,16 @@ public interface MinecraftServerRepository extends JpaRepository<MinecraftServer
 	List<UUID> findIdsOfProject(@Param("projectId") UUID projectId);
 
 	/**
-	 * Returns the IDs among the given ones that name an active server of the project, in one lookup.
+	 * Returns the servers among the given IDs that ingest checks, in one lookup. Ingest needs the archive and deletion
+	 * state of each, so an ID that is absent from the result is not a server of the project.
 	 *
 	 * @param projectId the project
 	 * @param serverIds the server IDs to check
-	 * @return the IDs of the active servers, a subset of {@code serverIds}
+	 * @return the matching servers, a subset of the given IDs
 	 */
-	@Query("SELECT s.id.id FROM MinecraftServerRow s WHERE s.id.projectId = :projectId AND s.id.id IN :serverIds "
-		+ "AND s.archivedAt IS NULL")
-	List<UUID> findActiveIds(@Param("projectId") UUID projectId, @Param("serverIds") Collection<UUID> serverIds);
+	@Query("SELECT s FROM MinecraftServerRow s WHERE s.id.projectId = :projectId AND s.id.id IN :serverIds")
+	List<MinecraftServerRow> findIngestStates(@Param("projectId") UUID projectId,
+		@Param("serverIds") Collection<UUID> serverIds);
 
 	/**
 	 * Lists a project's servers in name order, either the active ones or the archived ones.
@@ -91,7 +94,7 @@ public interface MinecraftServerRepository extends JpaRepository<MinecraftServer
 	 * @param proxySoftware the wire names of the proxy software; a known server only updates when its layer matches
 	 *                      the new registration's layer
 	 * @param proxy whether the new registration is a proxy
-	 * @return 1 when the row was written, 0 when the server is archived or changes layer
+	 * @return 1 when the row was written, 0 when the server is archived, deleted or changes layer
 	 */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(value = """
@@ -108,6 +111,7 @@ public interface MinecraftServerRepository extends JpaRepository<MinecraftServer
 			proxy_id = COALESCE(EXCLUDED.proxy_id, minecraft_servers.proxy_id),
 			proxy_backend = COALESCE(EXCLUDED.proxy_backend, minecraft_servers.proxy_backend)
 		WHERE minecraft_servers.archived_at IS NULL
+			AND minecraft_servers.deletion_state = 'ACTIVE'
 			AND (minecraft_servers.software IN (:proxySoftware)) = :proxy
 		""", nativeQuery = true)
 	int register(@Param("projectId") UUID projectId, @Param("serverId") UUID serverId, @Param("name") String name,
@@ -130,6 +134,90 @@ public interface MinecraftServerRepository extends JpaRepository<MinecraftServer
 		+ "AND s.archivedAt IS NULL")
 	int archive(@Param("projectId") UUID projectId, @Param("serverId") UUID serverId,
 		@Param("expectedRevision") long expectedRevision, @Param("now") Instant now);
+
+	/**
+	 * Marks an active server as deleting, only when it is still at the expected revision and name. The row takes the job's
+	 * ID and its first stage, and the revision moves so that readers of the old revision are refused.
+	 *
+	 * @param projectId the project
+	 * @param serverId the server's ID
+	 * @param expectedRevision the revision the caller read
+	 * @param expectedName the name the caller read
+	 * @param jobId the ID of the job that will delete the server
+	 * @param now the time the deletion was requested
+	 * @param firstStage the stage the job starts at
+	 * @param totalUnits the number of units in the first stage
+	 * @return 1 when the server was marked, 0 otherwise
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("UPDATE MinecraftServerRow s SET s.deletionState = :deleting, s.deletionStage = :firstStage, "
+		+ "s.deletionJobId = :jobId, s.deletionRequestedAt = :now, s.completedUnits = 0, s.totalUnits = :totalUnits, "
+		+ "s.revision = s.revision + 1 "
+		+ "WHERE s.id.projectId = :projectId AND s.id.id = :serverId AND s.revision = :expectedRevision "
+		+ "AND s.name = :expectedName AND s.deletionState = :active")
+	int markDeleting(@Param("projectId") UUID projectId, @Param("serverId") UUID serverId,
+		@Param("expectedRevision") long expectedRevision, @Param("expectedName") String expectedName,
+		@Param("jobId") UUID jobId, @Param("now") Instant now, @Param("deleting") MinecraftServerDeletionState deleting,
+		@Param("active") MinecraftServerDeletionState active, @Param("firstStage") MinecraftServerDeletionStage firstStage,
+		@Param("totalUnits") int totalUnits);
+
+	/**
+	 * Stores the job's stage and unit progress. Only the job that owns the deletion can write it, so a stale job cannot
+	 * move a server on.
+	 *
+	 * @param projectId the project
+	 * @param serverId the server's ID
+	 * @param jobId the job that owns the deletion
+	 * @param stage the stage the job is in
+	 * @param completedUnits the units of the stage that are done
+	 * @param totalUnits the units of the stage
+	 * @return 1 when the progress was stored, 0 when the job no longer owns the deletion
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("UPDATE MinecraftServerRow s SET s.deletionStage = :stage, s.completedUnits = :completedUnits, "
+		+ "s.totalUnits = :totalUnits, s.lastErrorCode = NULL "
+		+ "WHERE s.id.projectId = :projectId AND s.id.id = :serverId AND s.deletionJobId = :jobId "
+		+ "AND s.deletionState = :deleting")
+	int saveProgress(@Param("projectId") UUID projectId, @Param("serverId") UUID serverId, @Param("jobId") UUID jobId,
+		@Param("stage") MinecraftServerDeletionStage stage, @Param("completedUnits") int completedUnits,
+		@Param("totalUnits") int totalUnits, @Param("deleting") MinecraftServerDeletionState deleting);
+
+	/**
+	 * Stores the code of the error that stopped the job, so the caller can see why the deletion is waiting.
+	 *
+	 * @param projectId the project
+	 * @param serverId the server's ID
+	 * @param jobId the job that owns the deletion
+	 * @param errorCode the stable code of the error
+	 * @param deleting the state a deletion in progress has
+	 * @return 1 when the code was stored, 0 when the job no longer owns the deletion
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("UPDATE MinecraftServerRow s SET s.lastErrorCode = :errorCode "
+		+ "WHERE s.id.projectId = :projectId AND s.id.id = :serverId AND s.deletionJobId = :jobId "
+		+ "AND s.deletionState = :deleting")
+	int recordDeletionError(@Param("projectId") UUID projectId, @Param("serverId") UUID serverId,
+		@Param("jobId") UUID jobId, @Param("errorCode") String errorCode,
+		@Param("deleting") MinecraftServerDeletionState deleting);
+
+	/**
+	 * Turns a deletion in progress into a tombstone, only for the job that owns it.
+	 *
+	 * @param projectId the project
+	 * @param serverId the server's ID
+	 * @param jobId the job that owns the deletion
+	 * @param now the time the deletion completed
+	 * @param deleted the state of a finished deletion
+	 * @param deleting the state a deletion in progress has
+	 * @return 1 when the server was marked deleted, 0 when the job no longer owns the deletion
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("UPDATE MinecraftServerRow s SET s.deletionState = :deleted, s.deletedAt = :now, s.lastErrorCode = NULL "
+		+ "WHERE s.id.projectId = :projectId AND s.id.id = :serverId AND s.deletionJobId = :jobId "
+		+ "AND s.deletionState = :deleting")
+	int markDeleted(@Param("projectId") UUID projectId, @Param("serverId") UUID serverId, @Param("jobId") UUID jobId,
+		@Param("now") Instant now, @Param("deleted") MinecraftServerDeletionState deleted,
+		@Param("deleting") MinecraftServerDeletionState deleting);
 
 	/**
 	 * Restores an archived server, only when it is still at the expected revision.

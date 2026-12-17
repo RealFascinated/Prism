@@ -25,7 +25,8 @@ public enum RejectionCode {
 	INVALID_HISTOGRAM,
 	TOO_MANY_BUCKETS,
 	UNREGISTERED_MANAGED_VALUE,
-	MANAGED_SERIES_LIMIT;
+	MANAGED_SERIES_LIMIT,
+	SERVER_DELETED;
 
 	public String wireName() {
 		return name().toLowerCase(java.util.Locale.ROOT);

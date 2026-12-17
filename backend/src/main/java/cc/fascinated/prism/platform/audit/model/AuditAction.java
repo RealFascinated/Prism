@@ -41,6 +41,8 @@ public enum AuditAction {
 	METRIC_DATA_DELETED("metric.data_deleted"),
 	MINECRAFT_SERVER_ARCHIVED("minecraft_server.archived"),
 	MINECRAFT_SERVER_RESTORED("minecraft_server.restored"),
+	MINECRAFT_SERVER_DELETION_REQUESTED("minecraft_server.deletion_requested"),
+	MINECRAFT_SERVER_DELETED("minecraft_server.deleted"),
 	MINECRAFT_DOMAIN_CREATED("minecraft_domain.created"),
 	MINECRAFT_DOMAIN_UPDATED("minecraft_domain.updated"),
 	MINECRAFT_DOMAIN_DELETED("minecraft_domain.deleted");

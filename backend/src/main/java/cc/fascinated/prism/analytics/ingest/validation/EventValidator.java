@@ -92,17 +92,18 @@ public class EventValidator {
 				}
 			}
 		}
-		Map<Integer, String> refused = ManagedKeyCheck.refusedIndexes(batch.projectId(), batch.managedKeys(), valuesByKey);
+		Map<Integer, ManagedKeyCheck.Refusal> refused = ManagedKeyCheck.refusedIndexes(batch.projectId(), batch.managedKeys(),
+			valuesByKey);
 		List<ValidatedEvent> kept = new ArrayList<>(accepted.size());
 		List<RejectedEvent> refusedEvents = new ArrayList<>(rejected);
 		for (int position = 0; position < accepted.size(); position++) {
 			int index = acceptedIndexes.get(position);
-			String key = refused.get(index);
-			if (key == null) {
+			ManagedKeyCheck.Refusal refusal = refused.get(index);
+			if (refusal == null) {
 				kept.add(accepted.get(position));
 			} else {
-				refusedEvents.add(new RejectedEvent(index, RejectionCode.UNREGISTERED_MANAGED_VALUE.wireName(),
-					ManagedKeyCheck.refusalMessage(key)));
+				refusedEvents.add(new RejectedEvent(index, refusal.code().wireName(),
+					ManagedKeyCheck.refusalMessage(refusal)));
 			}
 		}
 		refusedEvents.sort(Comparator.comparingInt(RejectedEvent::index));

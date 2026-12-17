@@ -29,17 +29,26 @@ public final class ManagedKeyCheck {
 	}
 
 	/**
-	 * Returns, for each item with an unregistered value, the managed key that refused it. An item refused by an earlier key
-	 * is not checked again.
+	 * Why an item was refused: the managed key whose value was refused and the code the item is rejected with.
+	 *
+	 * @param key the managed key that refused the item
+	 * @param code the rejection code of the item
+	 */
+	public record Refusal(String key, RejectionCode code) {
+	}
+
+	/**
+	 * Returns, for each item with a refused value, the managed key that refused it and why. An item refused by an earlier
+	 * key is not checked again.
 	 *
 	 * @param projectId the project the batch was sent to
 	 * @param registriesByKey the registry of each managed key
 	 * @param valuesByKey the values of each managed key in the batch, keyed like {@code registriesByKey}
-	 * @return the refused items' indexes, each with the key that refused it
+	 * @return the refused items' indexes, each with its refusal
 	 */
-	public static Map<Integer, String> refusedIndexes(UUID projectId, Map<String, ManagedKeyRegistry> registriesByKey,
+	public static Map<Integer, Refusal> refusedIndexes(UUID projectId, Map<String, ManagedKeyRegistry> registriesByKey,
 		Map<String, List<IndexedValue>> valuesByKey) {
-		Map<Integer, String> refused = new HashMap<>();
+		Map<Integer, Refusal> refused = new HashMap<>();
 		for (Map.Entry<String, List<IndexedValue>> entry : valuesByKey.entrySet()) {
 			List<IndexedValue> values = entry.getValue().stream()
 				.filter((value) -> !refused.containsKey(value.index()))
@@ -49,10 +58,11 @@ public final class ManagedKeyCheck {
 			}
 			Set<String> distinct = values.stream().map(IndexedValue::value)
 				.collect(Collectors.toCollection(LinkedHashSet::new));
-			Set<String> unregistered = registriesByKey.get(entry.getKey()).unknownOrArchived(projectId, distinct);
+			Map<String, RejectionCode> refusals = registriesByKey.get(entry.getKey()).refusals(projectId, distinct);
 			for (IndexedValue value : values) {
-				if (unregistered.contains(value.value())) {
-					refused.put(value.index(), entry.getKey());
+				RejectionCode code = refusals.get(value.value());
+				if (code != null) {
+					refused.put(value.index(), new Refusal(entry.getKey(), code));
 				}
 			}
 		}
@@ -60,13 +70,16 @@ public final class ManagedKeyCheck {
 	}
 
 	/**
-	 * Describes why an item was refused for an unregistered managed key value.
+	 * Describes why an item was refused for a managed key value.
 	 *
-	 * @param key the managed key that refused the item
+	 * @param refusal the refusal of the item
 	 * @return the message shown to the caller
 	 */
-	public static String refusalMessage(String key) {
-		return "The " + key + " value is not registered in this project";
+	public static String refusalMessage(Refusal refusal) {
+		if (refusal.code() == RejectionCode.SERVER_DELETED) {
+			return "The " + refusal.key() + " value belongs to a deleted server and no longer accepts data";
+		}
+		return "The " + refusal.key() + " value is not registered in this project";
 	}
 
 	/**
@@ -93,7 +106,7 @@ public final class ManagedKeyCheck {
 				}
 			}
 		}
-		Map<Integer, String> refused = refusedIndexes(projectId, registriesByKey, valuesByKey);
+		Map<Integer, Refusal> refused = refusedIndexes(projectId, registriesByKey, valuesByKey);
 		if (refused.isEmpty()) {
 			return result;
 		}
@@ -102,10 +115,9 @@ public final class ManagedKeyCheck {
 			.toList();
 		List<RejectedMetric> rejected = new ArrayList<>(result.rejected());
 		for (ValidatedMetric point : result.accepted()) {
-			String key = refused.get(point.index());
-			if (key != null) {
-				rejected.add(new RejectedMetric(point.index(), RejectionCode.UNREGISTERED_MANAGED_VALUE.wireName(),
-					refusalMessage(key)));
+			Refusal refusal = refused.get(point.index());
+			if (refusal != null) {
+				rejected.add(new RejectedMetric(point.index(), refusal.code().wireName(), refusalMessage(refusal)));
 			}
 		}
 		rejected.sort(Comparator.comparingInt(RejectedMetric::index));

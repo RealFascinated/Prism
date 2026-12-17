@@ -3,9 +3,12 @@ package cc.fascinated.prism.analytics.game.minecraft.server.service;
 import cc.fascinated.prism.analytics.actor.service.maintenance.PartitionResolver;
 import cc.fascinated.prism.analytics.actor.service.session.SessionReader;
 import cc.fascinated.prism.analytics.game.minecraft.MinecraftProjects;
+import cc.fascinated.prism.analytics.game.minecraft.server.dto.DeleteMinecraftServerRequest;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerRequest;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerRequest.ProxyLink;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerResponse;
+import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerDeletionStage;
+import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerDeletionState;
 import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerId;
 import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerRow;
 import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftSoftware;
@@ -57,7 +60,8 @@ public class MinecraftServerService implements PartitionResolver {
 	private final Clock clock;
 
 	public MinecraftServerService(MinecraftServerRepository serverRepository, ApplicationEventPublisher eventPublisher,
-		AccessService accessService, AuditService auditService, SessionReader sessionReader, Clock clock) {
+		AccessService accessService, AuditService auditService, SessionReader sessionReader,
+		Clock clock) {
 		this.serverRepository = serverRepository;
 		this.eventPublisher = eventPublisher;
 		this.accessService = accessService;
@@ -213,6 +217,7 @@ public class MinecraftServerService implements PartitionResolver {
 			ProjectPermission.EDIT_SETTINGS);
 		MinecraftProjects.require(access.project());
 		MinecraftServerRow current = findServer(projectId, serverId);
+		requireNotDeleted(current);
 		if (current.getArchivedAt() != null) {
 			throw new ApiException(HttpStatus.CONFLICT, "server_archived", "This server is already archived");
 		}
@@ -240,6 +245,7 @@ public class MinecraftServerService implements PartitionResolver {
 			ProjectPermission.EDIT_SETTINGS);
 		MinecraftProjects.require(access.project());
 		MinecraftServerRow current = findServer(projectId, serverId);
+		requireNotDeleted(current);
 		if (current.getArchivedAt() == null) {
 			throw new ApiException(HttpStatus.CONFLICT, "server_not_archived", "This server is not archived");
 		}
@@ -248,6 +254,19 @@ public class MinecraftServerService implements PartitionResolver {
 		}
 		recordServer(AuditAction.MINECRAFT_SERVER_RESTORED, userId, access, serverId, current.getName());
 		return MinecraftServerResponse.of(findServer(projectId, serverId));
+	}
+
+	/**
+	 * Refuses any change to a server whose data is being deleted or has been. A tombstone is never restored or changed.
+	 *
+	 * @param row the stored server
+	 * @throws ApiException 409 {@code server_deleted}
+	 */
+	private static void requireNotDeleted(MinecraftServerRow row) {
+		if (row.getDeletionState() != MinecraftServerDeletionState.ACTIVE) {
+			throw new ApiException(HttpStatus.CONFLICT, "server_deleted",
+				"This server was deleted. Use a new server ID to add it again");
+		}
 	}
 
 	private MinecraftServerRow findServer(UUID projectId, UUID serverId) {
@@ -263,6 +282,7 @@ public class MinecraftServerService implements PartitionResolver {
 	 * @throws ApiException 409 {@code server_archived} or 409 {@code server_layer_conflict}
 	 */
 	private static void requireRegistrable(MinecraftServerRow row, MinecraftSoftware software) {
+		requireNotDeleted(row);
 		if (row.getArchivedAt() != null) {
 			throw new ApiException(HttpStatus.CONFLICT, "server_archived",
 				"This server is archived. Restore it before it registers again");
@@ -290,6 +310,48 @@ public class MinecraftServerService implements PartitionResolver {
 		if (!registeredProxy) {
 			throw invalidLink();
 		}
+	}
+
+	/**
+	 * Deletes a server's raw events, traits, votes and server metrics. The server becomes a tombstone at once, so ingest and
+	 * registration refuse its ID from then on, and the data is removed by a background job that resumes after a restart.
+	 * A request for a server that is already being deleted or was deleted returns it as it is, so repeated requests share
+	 * one job.
+	 *
+	 * @param userId the caller
+	 * @param projectId the project
+	 * @param serverId the server's ID
+	 * @param request the name and revision the caller read
+	 * @return the server with its deletion progress and job ID, so the caller can queue the job
+	 * @throws ApiException 404 {@code server_not_found}, 400 {@code server_name_mismatch}, 409 {@code version_conflict},
+	 *                      409 {@code project_archived}, 403 {@code forbidden}
+	 */
+	@Transactional
+	public MinecraftServerRow requestDeletion(UUID userId, UUID projectId, UUID serverId,
+		DeleteMinecraftServerRequest request) {
+		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
+			ProjectPermission.EDIT_SETTINGS);
+		MinecraftProjects.require(access.project());
+		MinecraftServerRow current = findServer(projectId, serverId);
+		if (current.getDeletionState() != MinecraftServerDeletionState.ACTIVE) {
+			return current;
+		}
+		if (!current.getName().equals(request.name())) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "server_name_mismatch",
+				"The name does not match this server");
+		}
+		UUID jobId = UUID.randomUUID();
+		Instant now = clock.instant();
+		int firstStageUnits = MinecraftServerDeletionService.unitCount(MinecraftServerDeletionStage.DRAINING_INGEST);
+		if (serverRepository.markDeleting(projectId, serverId, request.expectedRevision(), request.name(), jobId, now,
+			MinecraftServerDeletionState.DELETING, MinecraftServerDeletionState.ACTIVE,
+			MinecraftServerDeletionStage.DRAINING_INGEST, firstStageUnits) == 0) {
+			throw versionConflict();
+		}
+		auditService.record(AuditEvent.of(AuditAction.MINECRAFT_SERVER_DELETION_REQUESTED).actor(userId)
+			.org(access.project().getOrgId()).project(projectId)
+			.target(AuditTargetType.MINECRAFT_SERVER, serverId));
+		return findServer(projectId, serverId);
 	}
 
 	private void recordServer(AuditAction action, UUID userId, ProjectAccess access, UUID serverId, String name) {

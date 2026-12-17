@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.game.minecraft.mcp;
 
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerResponse;
+import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerDeletionState;
 import cc.fascinated.prism.analytics.game.minecraft.server.service.MinecraftServerService;
 import cc.fascinated.prism.identity.token.model.AccessTokenScope;
 import cc.fascinated.prism.platform.mcp.support.McpArguments;
@@ -37,12 +38,13 @@ public class ListServersTool {
 	@McpTool(name = "list_servers", description = """
 		Lists the registered servers of a Minecraft project: name, id (a UUID), software and archived. Select a server \
 		by its exact id, for example in a filter on the server label of a metric (see list_metric_labels). Only active \
-		servers are returned, because points for an archived server are refused. A project that is not a Minecraft \
+		servers are returned, because points for an archived or deleted server are refused. A project that is not a Minecraft \
 		project is an error. Returns a JSON array.""")
 	public String listServers(McpTransportContext context,
 		@McpToolParam(description = "Project id from list_projects") String project) {
 		McpCall call = McpArguments.project(context, project);
 		List<ServerEntry> entries = serverService.list(call.userId(), call.projectId(), false).stream()
+			.filter((server) -> server.deletionState() == MinecraftServerDeletionState.ACTIVE)
 			.map(ListServersTool::entry).toList();
 		return McpJson.write(entries);
 	}

@@ -3,6 +3,8 @@ package cc.fascinated.prism.analytics.game.minecraft.server.model;
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
@@ -11,7 +13,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * A row of {@code minecraft_servers}. The proxy link is the proxy's ID and the backend name it uses for this server; both are
- * set together or not at all.
+ * set together or not at all. The deletion columns hold the job's progress and the tombstone.
  */
 @Entity
 @Table(name = "minecraft_servers")
@@ -51,4 +53,30 @@ public class MinecraftServerRow {
 
 	@Column(name = "proxy_backend")
 	private String proxyBackend;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "deletion_state", nullable = false)
+	private MinecraftServerDeletionState deletionState;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "deletion_stage")
+	private MinecraftServerDeletionStage deletionStage;
+
+	@Column(name = "deletion_requested_at")
+	private Instant deletionRequestedAt;
+
+	@Column(name = "completed_units", nullable = false)
+	private int completedUnits;
+
+	@Column(name = "total_units", nullable = false)
+	private int totalUnits;
+
+	@Column(name = "last_error_code")
+	private String lastErrorCode;
+
+	@Column(name = "deletion_job_id")
+	private UUID deletionJobId;
+
+	@Column(name = "deleted_at")
+	private Instant deletedAt;
 }

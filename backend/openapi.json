@@ -1405,6 +1405,109 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/minecraft/servers/{serverId}/deletion" : {
+      "post" : {
+        "tags" : [ "minecraft-server-controller" ],
+        "summary" : "Delete a server's data",
+        "operationId" : "requestDeletion",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "serverId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "X-XSRF-TOKEN",
+          "in" : "header",
+          "description" : "Copy of the XSRF-TOKEN cookie",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeleteMinecraftServerRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "description" : "The deletion is queued or running",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MinecraftServerResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad Request",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not Found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflict",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{projectId}/minecraft/servers/{serverId}/archive" : {
       "post" : {
         "tags" : [ "minecraft-server-controller" ],
@@ -6649,6 +6752,29 @@
           },
           "proxy_backend" : {
             "type" : "string"
+          },
+          "deletion_state" : {
+            "type" : "string",
+            "enum" : [ "ACTIVE", "DELETING", "DELETED" ]
+          },
+          "deletion_stage" : {
+            "type" : "string",
+            "enum" : [ "DRAINING_INGEST", "DELETING_EVENTS", "DELETING_METRICS", "DELETING_SERIES" ]
+          },
+          "completed_units" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "total_units" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "last_error_code" : {
+            "type" : "string"
+          },
+          "deleted_at" : {
+            "type" : "string",
+            "format" : "date-time"
           }
         }
       },
@@ -7755,6 +7881,21 @@
           }
         },
         "required" : [ "expected_revision" ]
+      },
+      "DeleteMinecraftServerRequest" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "expected_revision" : {
+            "type" : "integer",
+            "format" : "int64",
+            "minimum" : 1
+          }
+        },
+        "required" : [ "expected_revision", "name" ]
       },
       "MinecraftDomainRequest" : {
         "type" : "object",

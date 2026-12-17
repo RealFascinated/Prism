@@ -74,6 +74,21 @@ public class ClickHouseInserter {
 		execute(table, body, durableSettings(deduplicationToken));
 	}
 
+	/**
+	 * Flushes every row the async insert buffer has accepted into parts, and returns once that is done. Rows accepted
+	 * before the call are stored and visible when it returns, so a deletion that runs after it cannot miss them.
+	 *
+	 * @throws ApiException 503 {@code ingest_unavailable} when ClickHouse cannot flush the buffer
+	 */
+	public void flushAsyncInserts() {
+		try {
+			client.execute("SYSTEM FLUSH ASYNC INSERT QUEUE").join();
+		} catch (Exception exception) {
+			throw ClickHouseFailures.toApiException(LOGGER, "ClickHouse ingest pool exhausted",
+				"Flushing the async insert buffer failed", INGEST_UNAVAILABLE, INGEST_DETAIL, exception);
+		}
+	}
+
 	private void execute(String table, byte[] body, InsertSettings settings) {
 		Timer.Sample sample = metrics.start();
 		try {

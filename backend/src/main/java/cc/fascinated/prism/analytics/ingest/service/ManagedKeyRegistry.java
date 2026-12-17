@@ -1,7 +1,8 @@
 package cc.fascinated.prism.analytics.ingest.service;
 
+import cc.fascinated.prism.analytics.ingest.validation.RejectionCode;
 import java.util.Collection;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -19,12 +20,14 @@ public interface ManagedKeyRegistry {
 	String id();
 
 	/**
-	 * Returns the values that are not registered in the project. Archived entities count as unregistered, and a value
-	 * that cannot be an entity ID counts as unregistered too. Implementations answer the whole batch with one lookup.
+	 * Returns why each refused value is refused. A value that is absent from the result is registered. Archived entities
+	 * and values that cannot be an entity ID are {@link RejectionCode#UNREGISTERED_MANAGED_VALUE}; an entity that was
+	 * deleted is refused with its own code, so callers can tell the two apart. Implementations answer the whole batch
+	 * with one lookup.
 	 *
 	 * @param projectId the project the values were sent to
 	 * @param values the distinct values to check, never empty
-	 * @return the unregistered values, a subset of {@code values}
+	 * @return the refusal code of each refused value, keyed by the value
 	 */
-	Set<String> unknownOrArchived(UUID projectId, Collection<String> values);
+	Map<String, RejectionCode> refusals(UUID projectId, Collection<String> values);
 }
