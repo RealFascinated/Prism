@@ -11,8 +11,6 @@ import java.util.function.Supplier;
  */
 public final class Histogram {
 
-	private final String name;
-	private final MetricRegistry.Warnings warnings;
 	private long count;
 	private double sum;
 	private double min = Double.POSITIVE_INFINITY;
@@ -20,20 +18,15 @@ public final class Histogram {
 	private long zero;
 	private Map<Integer, Long> buckets = new HashMap<>();
 
-	Histogram(String name, MetricRegistry.Warnings warnings) {
-		this.name = name;
-		this.warnings = warnings;
-	}
-
 	/**
-	 * Records one observation. A non-finite value is ignored with a warning to the error listener.
+	 * Records one observation.
 	 *
 	 * @param value the observed value
+	 * @throws IllegalArgumentException when the value is not a finite number
 	 */
 	public void record(double value) {
 		if (!Double.isFinite(value)) {
-			warnings.warn(PrismError.Reason.INVALID_METRIC, "histogram '" + name + "' ignores a non-finite value", name);
-			return;
+			throw new IllegalArgumentException("histogram value must be a finite number");
 		}
 		synchronized (this) {
 			count++;

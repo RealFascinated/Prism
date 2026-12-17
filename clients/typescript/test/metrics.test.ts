@@ -113,33 +113,24 @@ describe("MetricRegistry", () => {
 		expect(warnings.filter((warning) => warning.reason === "metric_series_overflow")).toHaveLength(1)
 	})
 
-	test("the reserved overflow label is refused with a warning and never sent", () => {
-		const { registry, warnings } = newRegistry()
-		registry.counter("hits", { __overflow__: "true" }).add()
-		registry.counter("hits", { route: "/a" }).add()
-		expect(registry.collect(2_000).map((point) => point.labels)).toEqual([{ route: "/a" }])
-		expect(warnings).toEqual([
-			{
-				reason: "invalid_metric",
-				message: "label '__overflow__' of metric 'hits' is reserved for the server, the series is not recorded",
-			},
-		])
-	})
-
-	test("invalid names and labels are dropped with a warning instead of throwing", () => {
+	test("an invalid name is dropped with a warning and never sent", () => {
 		const { registry, warnings } = newRegistry()
 		registry.counter("1bad name").add()
-		registry.counter("ok", { "": "x", long: "v".repeat(257), good: "yes" }).add()
-		const tooMany: Record<string, string> = {}
-		for (let i = 0; i < 20; i++) {
-			tooMany[`k${i}`] = "v"
-		}
-		registry.gauge("many", tooMany).set(1)
-		const points = registry.collect(2_000)
-		expect(points.map((point) => point.name).sort()).toEqual(["many", "ok"])
-		expect(points.find((point) => point.name === "ok")!.labels).toEqual({ good: "yes" })
-		expect(Object.keys(points.find((point) => point.name === "many")!.labels)).toHaveLength(16)
-		expect(warnings.length).toBeGreaterThanOrEqual(3)
+		expect(registry.collect(2_000)).toEqual([])
+		expect(warnings).toHaveLength(1)
+		expect(warnings[0]!.reason).toBe("invalid_metric")
+	})
+
+	test.each([
+		{ label: "reserved overflow label", labels: { __overflow__: "true" } as never, error: RangeError },
+		{ label: "empty label key", labels: { "": "x" } as never, error: RangeError },
+		{ label: "label value over 256 characters", labels: { long: "v".repeat(257) } as never, error: RangeError },
+		{ label: "non-string label value", labels: { count: 3 } as never, error: TypeError },
+		{ label: "label set over 16 labels", labels: Object.fromEntries(Array.from({ length: 17 }, (_, index) => [`k${index}`, "v"])) as never, error: RangeError },
+	])("a $label throws and records nothing", ({ labels, error }) => {
+		const { registry } = newRegistry()
+		expect(() => registry.counter("hits", labels)).toThrow(error)
+		expect(registry.collect(2_000)).toEqual([])
 	})
 
 	test("a name cannot change kind", () => {
@@ -150,13 +141,18 @@ describe("MetricRegistry", () => {
 		expect(warnings).toHaveLength(1)
 	})
 
-	test("negative and non-finite values are ignored with a warning", () => {
-		const { registry, warnings } = newRegistry()
-		registry.counter("c").add(-1)
-		registry.gauge("g").set(Number.NaN)
-		registry.histogram("h").record(Number.POSITIVE_INFINITY)
+	test.each([
+		{ label: "negative counter amount", record: (registry: MetricRegistry) => registry.counter("c").add(-1), error: RangeError },
+		{ label: "NaN gauge value", record: (registry: MetricRegistry) => registry.gauge("g").set(Number.NaN), error: TypeError },
+		{
+			label: "infinite histogram value",
+			record: (registry: MetricRegistry) => registry.histogram("h").record(Number.POSITIVE_INFINITY),
+			error: TypeError,
+		},
+	])("a $label throws and records nothing", ({ record, error }) => {
+		const { registry } = newRegistry()
+		expect(() => record(registry)).toThrow(error)
 		expect(registry.collect(2_000)).toEqual([])
-		expect(warnings).toHaveLength(3)
 	})
 
 	test("histogram timers record milliseconds", async () => {
@@ -187,7 +183,7 @@ describe("PrismClient metrics", () => {
 			port: 0,
 			async fetch(request) {
 				received.push(await request.json())
-				return Response.json({ accepted: 1, rejected: [] })
+				return Response.json({ accepted: 1, rejected: [], accepted_metrics: 0, overflowed_metrics: 0, rejected_metrics: [] })
 			},
 		})
 		const errors: PrismError[] = []

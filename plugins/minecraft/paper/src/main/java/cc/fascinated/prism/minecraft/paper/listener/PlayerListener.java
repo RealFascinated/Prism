@@ -143,8 +143,7 @@ public final class PlayerListener implements Listener {
 	}
 
 	/**
-	 * Maps a Paper quit reason to the reasons the events accept. Anything Paper reports that is not a kick or a timeout
-	 * counts as a plain disconnect.
+	 * Maps each Paper quit reason to the reason the events accept.
 	 *
 	 * @param reason Paper's reason for the quit
 	 * @return kicked, timed_out, erroneous_state or disconnected
@@ -154,7 +153,7 @@ public final class PlayerListener implements Listener {
 			case KICKED -> "kicked";
 			case TIMED_OUT -> "timed_out";
 			case ERRONEOUS_STATE -> "erroneous_state";
-			default -> "disconnected";
+			case DISCONNECTED -> "disconnected";
 		};
 	}
 

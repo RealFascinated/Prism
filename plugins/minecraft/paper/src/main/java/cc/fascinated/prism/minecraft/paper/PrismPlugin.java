@@ -75,7 +75,7 @@ public final class PrismPlugin extends JavaPlugin {
 
 		Bukkit.getMessenger().registerIncomingPluginChannel(this, ProxyLink.CHANNEL, (channel, player, message) -> proxyLink.acceptMessage(message));
 		PlayerListener playerListener = new PlayerListener(runtime, entryOwnership, proxyLink, tasks,
-			BedrockDetector.create(getServer().getPluginManager()));
+			BedrockDetector.create(getServer().getPluginManager(), log));
 		getServer().getPluginManager().registerEvents(playerListener, this);
 		getServer().getPluginManager().registerEvents(new ActivityListener(runtime), this);
 		getServer().getPluginManager().registerEvents(worldListener, this);

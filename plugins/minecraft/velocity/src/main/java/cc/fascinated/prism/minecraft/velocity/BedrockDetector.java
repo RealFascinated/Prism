@@ -1,6 +1,7 @@
 package cc.fascinated.prism.minecraft.velocity;
 
 import cc.fascinated.prism.minecraft.entry.PlatformDetector;
+import cc.fascinated.prism.minecraft.platform.PluginLog;
 import com.velocitypowered.api.plugin.PluginManager;
 import java.util.UUID;
 import org.geysermc.floodgate.api.FloodgateApi;
@@ -17,14 +18,15 @@ final class BedrockDetector {
 	 * dependencies load.
 	 *
 	 * @param plugins the proxy's plugin manager
+	 * @param log the console, for a bridge lookup that fails
 	 * @return the detector for this proxy's deployment
 	 */
-	static PlatformDetector create(PluginManager plugins) {
+	static PlatformDetector create(PluginManager plugins, PluginLog log) {
 		PlatformDetector.FloodgateLookup floodgate = plugins.getPlugin("floodgate").isPresent()
 			? FloodgateBridge::isFloodgatePlayer : null;
 		PlatformDetector.GeyserLookup geyser = plugins.getPlugin("geyser").isPresent()
 			? GeyserBridge::isBedrockPlayer : null;
-		return PlatformDetector.forDeployment(floodgate, geyser);
+		return PlatformDetector.forDeployment(floodgate, geyser, log);
 	}
 
 	private static final class FloodgateBridge {

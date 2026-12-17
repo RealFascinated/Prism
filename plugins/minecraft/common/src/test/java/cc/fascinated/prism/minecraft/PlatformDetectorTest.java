@@ -2,8 +2,10 @@ package cc.fascinated.prism.minecraft;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cc.fascinated.prism.minecraft.entry.PlatformDetector;
+import cc.fascinated.prism.minecraft.support.PluginHarness;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -19,7 +21,7 @@ final class PlatformDetectorTest {
 		Set<UUID> bedrockPlayers = Set.of(LINKED_PLAYER, UNLINKED_PLAYER);
 		PlatformDetector detector = PlatformDetector.forDeployment(bedrockPlayers::contains, playerId -> {
 			throw new AssertionError("Floodgate owns classification");
-		});
+		}, new PluginHarness.RecordingLog());
 
 		assertEquals("bedrock", detector.detect(LINKED_PLAYER));
 		assertEquals("bedrock", detector.detect(UNLINKED_PLAYER));
@@ -28,29 +30,34 @@ final class PlatformDetectorTest {
 
 	@Test
 	void localGeyserRecognizesBedrockUsingAJavaAccount() {
-		PlatformDetector detector = PlatformDetector.forDeployment(null, LINKED_PLAYER::equals);
+		PlatformDetector detector = PlatformDetector.forDeployment(null, LINKED_PLAYER::equals, new PluginHarness.RecordingLog());
 
 		assertEquals("bedrock", detector.detect(LINKED_PLAYER));
 		assertEquals("java", detector.detect(JAVA_PLAYER));
 	}
 
 	@Test
-	void failedFloodgateLookupDoesNotConsultGeyser() {
+	void failedFloodgateLookupOmitsPlatformAndLogsOnce() {
+		PluginHarness.RecordingLog log = new PluginHarness.RecordingLog();
 		PlatformDetector detector = PlatformDetector.forDeployment(playerId -> {
 			throw new IllegalStateException("Floodgate API unavailable");
 		}, playerId -> {
 			throw new AssertionError("Floodgate owns classification");
-		});
+		}, log);
 
 		assertNull(detector.detect(LINKED_PLAYER));
+		assertNull(detector.detect(JAVA_PLAYER));
+		assertEquals(1, log.warnings.size());
 	}
 
 	@Test
-	void unavailableGeyserApiOmitsPlatform() {
+	void unavailableGeyserApiOmitsPlatformSilently() {
+		PluginHarness.RecordingLog log = new PluginHarness.RecordingLog();
 		PlatformDetector detector = PlatformDetector.forDeployment(null, playerId -> {
 			throw new NoClassDefFoundError("Geyser API unavailable");
-		});
+		}, log);
 
 		assertNull(detector.detect(LINKED_PLAYER));
+		assertTrue(log.warnings.isEmpty());
 	}
 }

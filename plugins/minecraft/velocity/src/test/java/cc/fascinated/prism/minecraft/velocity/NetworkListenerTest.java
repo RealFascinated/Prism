@@ -57,7 +57,7 @@ final class NetworkListenerTest {
 		NetworkListener listener = start(true, PlatformDetector.forDeployment(playerId -> {
 			classifications.incrementAndGet();
 			return PLAYER_UUID.equals(playerId);
-		}, null));
+		}, null, new PluginHarness.RecordingLog()));
 		FakeConnection player = new FakeConnection("Example.COM.");
 		listener.onPostLogin(new PostLoginEvent(player.player));
 		assertTrue(points().isEmpty());
@@ -171,7 +171,7 @@ final class NetworkListenerTest {
 			assertEquals("getPlugin", method.getName());
 			return Optional.empty();
 		});
-		return start(geoEnabled, BedrockDetector.create(plugins));
+		return start(geoEnabled, BedrockDetector.create(plugins, new PluginHarness.RecordingLog()));
 	}
 
 	private NetworkListener start(boolean geoEnabled, PlatformDetector platformDetector) {

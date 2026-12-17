@@ -432,7 +432,7 @@ public final class PluginRuntime {
 			case UNREACHABLE -> new PluginFault(PluginFault.Kind.UNREACHABLE, SETTING_URL, "Prism could not be reached. Check the URL and the connection.");
 			case TEMPORARILY_UNAVAILABLE -> new PluginFault(PluginFault.Kind.TEMPORARILY_UNAVAILABLE, null, "Prism is busy or failing. Registration is retried.");
 			case SERVER_DELETED -> new PluginFault(PluginFault.Kind.SERVER_DELETED, null, SERVER_DELETED_NOTICE);
-			default -> new PluginFault(PluginFault.Kind.REJECTED, null, "Prism refused the server registration. Check that no other server uses this server ID.");
+			case NOT_CONFIGURED, CONNECTING, OK -> new PluginFault(PluginFault.Kind.REJECTED, null, "Prism refused the server registration. Check that no other server uses this server ID.");
 		};
 	}
 }

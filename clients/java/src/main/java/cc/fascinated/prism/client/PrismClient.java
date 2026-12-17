@@ -333,8 +333,8 @@ public final class PrismClient implements AutoCloseable {
 
 	/**
 	 * Returns the counter of this name and labels, created on first use. Calls with the same name
-	 * and labels share one value; its increase is sent every metrics flush interval. A bad name or
-	 * label is dropped with a warning to the error listener instead of throwing.
+	 * and labels share one value; its increase is sent every metrics flush interval. A bad name is
+	 * dropped with a warning to the error listener; bad labels throw.
 	 *
 	 * @param name metric name: letters, digits, {@code _} and {@code .}, not starting with a digit, at most 128 characters
 	 * @param labels up to 16 labels, keys up to 128 and values up to 256 characters; null for none
@@ -1251,7 +1251,7 @@ public final class PrismClient implements AutoCloseable {
 
 		/**
 		 * Labels added to every metric series, counted towards the 16 label limit. A call cannot change their value:
-		 * a different value given for the same key is ignored with a warning. The key {@code __overflow__} is reserved.
+		 * a different value given for the same key makes the metric call throw. The key {@code __overflow__} is reserved.
 		 *
 		 * @param defaultLabels labels in the same format as the labels of a metric; copied, so later changes to the map have no effect
 		 * @throws IllegalArgumentException when a key or value is invalid, a key is reserved or there are more than 16 labels

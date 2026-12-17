@@ -16,7 +16,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -30,7 +29,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -331,29 +329,6 @@ class PrismClientTest {
 		assertEquals(1, errors.size());
 		assertEquals(PrismError.Reason.INVALID_POINT, errors.get(0).reason());
 		assertEquals(1, sentEventCount());
-	}
-
-	@Test
-	void lenientPointTruncatesAndDropsInvalidProperties() {
-		Map<String, Object> properties = new java.util.LinkedHashMap<>();
-		properties.put("long_text", "x".repeat(2000));
-		properties.put("1bad", "v");
-		properties.put("nested", Map.of());
-		properties.put("nan", Double.NaN);
-		properties.put("null_value", null);
-		properties.put("ok", 3);
-		Point point = Point.lenient("lenient", Double.POSITIVE_INFINITY, properties);
-
-		assertNull(point.value());
-		assertEquals(Set.of("long_text", "ok"), point.properties().keySet());
-		assertEquals(1024, ((String) point.properties().get("long_text")).length());
-
-		Map<String, Object> many = new java.util.LinkedHashMap<>();
-		for (int i = 0; i < 100; i++) {
-			many.put("key" + i, i);
-		}
-		assertEquals(64, Point.lenient("many", 1.0, many).properties().size());
-		assertEquals(Map.of(), Point.lenient("none", null, null).properties());
 	}
 
 	@Test

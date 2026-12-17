@@ -201,7 +201,7 @@ public final class DeliveryMonitor implements AutoCloseable {
 	public static boolean isConfigurationFault(ConnectionState state) {
 		return switch (state) {
 			case UNAUTHORIZED, PROJECT_ARCHIVED, INVALID_URL -> true;
-			default -> false;
+			case NOT_CONFIGURED, CONNECTING, OK, UNREACHABLE, TEMPORARILY_UNAVAILABLE, SERVER_DELETED -> false;
 		};
 	}
 }

@@ -29,10 +29,10 @@ export interface RejectedMetric {
 
 export interface IngestResponse {
 	accepted?: number
-	rejected?: RejectedEvent[]
+	rejected: RejectedEvent[]
 	accepted_metrics: number
 	overflowed_metrics: number
-	rejected_metrics?: RejectedMetric[]
+	rejected_metrics: RejectedMetric[]
 }
 
 export type MetricKind = "counter" | "gauge" | "histogram"

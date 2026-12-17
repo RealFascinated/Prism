@@ -109,7 +109,7 @@ final class PaperListenersTest {
 		PlatformDetector detector = PlatformDetector.forDeployment(null, playerId -> {
 			classifiedPlayer.set(playerId);
 			return true;
-		});
+		}, new PaperTestSupport.RecordingLog());
 
 		PlayerMock player = joinPlayer(false, "Prefix_Alex", detector);
 
@@ -127,7 +127,7 @@ final class PaperListenersTest {
 		writeForwardingSettings(true);
 		PlatformDetector detector = PlatformDetector.forDeployment(playerId -> {
 			throw new AssertionError("Velocity owns entry");
-		}, null);
+		}, null, new PaperTestSupport.RecordingLog());
 
 		PlayerMock player = joinPlayer(false, "Prefix_Alex", detector);
 
@@ -195,7 +195,7 @@ final class PaperListenersTest {
 	}
 
 	private PlayerMock joinPlayer(boolean countInput) throws IOException {
-		return joinPlayer(countInput, "Alex", PlatformDetector.forDeployment(null, null));
+		return joinPlayer(countInput, "Alex", PlatformDetector.forDeployment(null, null, new PaperTestSupport.RecordingLog()));
 	}
 
 	private PlayerMock joinPlayer(boolean countInput, String playerName, PlatformDetector platformDetector) throws IOException {

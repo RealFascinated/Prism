@@ -18,7 +18,7 @@ too many properties once the defaults are added); `onError` gets the reason. Poi
 batches every 5 seconds or as soon as 500 are waiting; a batch never exceeds 1 MiB of JSON. Temporary
 failures (network errors, `429`, `5xx`) are retried with backoff, and a retry sends the same batch
 id. A point with an invalid name, value, actor or properties throws a `TypeError` or `RangeError`
-right away, unless `lenient` is on.
+right away.
 
 ## Points
 
@@ -119,7 +119,6 @@ new PrismClient(baseUrl, apiKey, {
 	metricsFlushIntervalMs: 10_000, // ms between metric points
 	maxSeriesPerMetric: 1000, // label sets kept per metric; further ones are dropped
 	defaultProperties: { server: "eu1" }, // added to every point; the point's own keys win
-	lenient: false, // repair point content instead of throwing, see below
 	onError: (error) => console.warn(error.message),
 })
 ```
@@ -130,22 +129,6 @@ new PrismClient(baseUrl, apiKey, {
 
 `defaultProperties` are checked once when the client is created. A point whose own properties plus
 the defaults exceed 64 is not queued.
-
-## Lenient points
-
-For content you do not control, set `lenient: true` or call `lenientPoint(point)` yourself. It never
-throws for `value` or `properties`:
-
-- a string property value over 1024 characters is cut to 1024
-- a non-finite `value` is dropped
-- an invalid `actor` throws; it is never cut or dropped, because that would count the point against
-  another actor
-- `properties` that is not a flat object is dropped
-- a property with an invalid key or a value that is not a string, finite number or boolean is dropped
-- only the first 64 valid properties are kept; with `lenient` surplus default properties are dropped
-  before any of the point's own
-
-A blank or over-long `name` still throws.
 
 ## Metrics
 
@@ -172,9 +155,9 @@ const user = await latency.time(() => loadUser()) // times sync or async work
   it has been set; a histogram sends its observations in buckets (1.02 growth, at most 512 per
   point, values of zero or below are counted separately).
 - Names use letters, digits, `_` and `.`, not starting with a digit, at most 128 characters. At most
-  16 labels, keys up to 128 and values up to 256 characters. Invalid names, labels and values
-  (a negative counter amount, `NaN`) are dropped and reported once to `onError` as `invalid_metric`;
-  nothing throws.
+  16 labels, keys up to 128 and values up to 256 characters. Invalid labels and values (a
+  negative counter amount, `NaN`) throw a `TypeError` or `RangeError` at the call. An invalid metric name
+  is dropped and reported once to `onError` as `invalid_metric`.
 - At most `maxSeriesPerMetric` (default 1000) label sets per metric. Further ones are dropped on the
   client and `onError` gets `metric_series_overflow` once per metric. The label `__overflow__` is
   reserved for the server: a series that uses it is refused with `invalid_metric`.

@@ -10,7 +10,6 @@ import {
 import { type Counter, type Gauge, type Histogram, MetricRegistry } from "./metrics.ts"
 import {
 	copyActor,
-	lenientPoint,
 	mergeProperties,
 	type Point,
 	type PropertyValue,
@@ -43,8 +42,6 @@ export interface PrismClientOptions {
 	maxSeriesPerMetric?: number
 	/** Properties added to every point. A property of the point itself wins. Checked once here. */
 	defaultProperties?: Record<string, PropertyValue>
-	/** Repair points instead of throwing for their content, see `lenientPoint`. Default false. */
-	lenient?: boolean
 	/** Called for every problem that loses points. Default logs a warning. */
 	onError?: (error: PrismError) => void
 }
@@ -119,7 +116,6 @@ export class PrismClient {
 	private readonly metricsTimer: ReturnType<typeof setInterval>
 	private readonly metrics: MetricRegistry
 	private readonly defaultProperties: Record<string, PropertyValue>
-	private readonly lenient: boolean
 	private sentCount = 0
 	private droppedCount = 0
 	private failedCount = 0
@@ -157,7 +153,6 @@ export class PrismClient {
 		this.closeTimeout = positive("closeTimeout", options.closeTimeout ?? 10_000)
 		this.defaultProperties = { ...options.defaultProperties }
 		validateProperties(this.defaultProperties)
-		this.lenient = options.lenient ?? false
 		this.onError =
 			options.onError ?? ((error) => console.warn(`prism: ${error.message} (${error.reason})`))
 
@@ -190,8 +185,6 @@ export class PrismClient {
 	 * Queues a point for sending and returns immediately. The time of the point is taken now.
 	 * Returns false, and tells `onError`, when the point was not queued: the queue is full, the
 	 * client is closed or the point and the default properties together have more than 64
-	 * properties. With the `lenient` option the point is first repaired by `lenientPoint` and
-	 * surplus default properties are dropped instead.
 	 *
 	 * @return true when the point was queued
 	 * @throws TypeError when a field has the wrong type
@@ -203,13 +196,8 @@ export class PrismClient {
 			this.droppedBecause("queued_after_close", `client is closed, point '${pointName}' dropped`, pointName)
 			return false
 		}
-		let checked = point
-		if (this.lenient) {
-			checked = lenientPoint(point)
-		} else {
-			validatePoint(point)
-		}
-		const properties = mergeProperties(this.defaultProperties, checked.properties, this.lenient)
+		validatePoint(point)
+		const properties = mergeProperties(this.defaultProperties, point.properties)
 		if (properties === null) {
 			this.droppedBecause(
 				"too_many_properties",
@@ -222,8 +210,8 @@ export class PrismClient {
 			this.droppedBecause("queue_full", `queue is full, point '${pointName}' dropped`, pointName)
 			return false
 		}
-		const actor = checked.actor === undefined ? undefined : copyActor(checked.actor)
-		this.queue.push({ kind: "event", point: { ...checked, actor, properties }, timestamp: new Date().toISOString() })
+		const actor = point.actor === undefined ? undefined : copyActor(point.actor)
+		this.queue.push({ kind: "event", point: { ...point, actor, properties }, timestamp: new Date().toISOString() })
 		if (this.queue.length >= this.maxBatchSize) {
 			void this.send()
 		}
@@ -234,7 +222,7 @@ export class PrismClient {
 	 * Queues a full snapshot of one actor's traits. The snapshot replaces every trait the server holds for
 	 * that actor, so send every trait the actor has each time: a trait left out is removed. The defaults
 	 * are merged in like for a point, and each call gets its own UUIDv7 `trait_revision`, kept when the
-	 * request is retried. Traits are never repaired, even with `lenient`.
+	 * request is retried.
 	 *
 	 * @return true when the snapshot was queued, false when the client is closed or the queue is full
 	 * @throws TypeError when the actor or a trait has the wrong type
@@ -250,7 +238,7 @@ export class PrismClient {
 		if (Object.hasOwn(traits, TRAIT_REVISION_KEY)) {
 			throw new RangeError(`traits must not contain ${TRAIT_REVISION_KEY}, the client sets it on every snapshot`)
 		}
-		const merged = mergeProperties(this.defaultProperties, traits, false)
+		const merged = mergeProperties(this.defaultProperties, traits)
 		if (merged === null) {
 			throw new RangeError(
 				`traits of '${copiedActor.id}' with the defaults have more than ${MAX_PROPERTIES_PER_EVENT} properties`,
@@ -274,8 +262,11 @@ export class PrismClient {
 
 	/**
 	 * Returns the counter of this name and labels, created on first use. Calls with the same name
-	 * and labels share one value; its increase is sent every metrics flush interval. A bad name or
-	 * label is dropped with a warning to `onError` instead of throwing.
+	 * and labels share one value; its increase is sent every metrics flush interval. A bad name is
+	 * dropped with a warning to `onError`; bad labels throw.
+	 *
+	 * @throws TypeError when the labels are not an object of strings
+	 * @throws RangeError when a label breaks a limit
 	 */
 	counter(name: string, labels?: Record<string, string>): Counter {
 		return this.metrics.counter(name, labels)
@@ -438,15 +429,24 @@ export class PrismClient {
 						AbortSignal.timeout(this.requestTimeout),
 					]),
 				})
-				statusCode = response.status
 				if (response.ok) {
-					const result = await readJson<IngestResponse>(response)
+					const result = parseIngestResponse(await response.text())
+					if (result === undefined) {
+						this.report({
+							reason: "batch_rejected",
+							message: `server answered ${response.status} without an ingest response from ${this.endpoint}: this does not look like a Prism ingest response; check the configured endpoint URL`,
+							statusCode: response.status,
+							pointCount: batch.length,
+						})
+						return
+					}
 					const rejected = this.reportRejected(eventItems, metrics, result)
 					this.sentCount += batch.length - rejected
-					this.acceptedMetricCount += result?.accepted_metrics ?? 0
-					this.overflowedMetricCount += result?.overflowed_metrics ?? 0
+					this.acceptedMetricCount += result.accepted_metrics
+					this.overflowedMetricCount += result.overflowed_metrics
 					return
 				}
+				statusCode = response.status
 				cause = await readFailure(response)
 			} catch (error) {
 				if (this.abortController.signal.aborted) {
@@ -523,9 +523,9 @@ export class PrismClient {
 	private reportRejected(
 		eventItems: QueuedPoint[],
 		metrics: IngestMetric[],
-		response: IngestResponse | undefined,
+		response: IngestResponse,
 	): number {
-		const eventRejections = response?.rejected ?? []
+		const eventRejections = response.rejected
 		for (const rejected of eventRejections) {
 			const name =
 				rejected.index !== undefined ? pointName(eventItems[rejected.index]) : undefined
@@ -537,7 +537,7 @@ export class PrismClient {
 				pointName: name,
 			})
 		}
-		const metricRejections = response?.rejected_metrics ?? []
+		const metricRejections = response.rejected_metrics
 		for (const rejected of metricRejections) {
 			const name = rejected.index !== undefined ? metrics[rejected.index]?.name : undefined
 			this.report({
@@ -618,12 +618,28 @@ function positive(name: string, optionValue: number): number {
 	return optionValue
 }
 
-async function readJson<T>(response: Response): Promise<T | undefined> {
+/**
+ * Parses the body of a 2xx ingest response.
+ *
+ * @return the response, or `undefined` when the body is not JSON or lacks the fields the client reads
+ */
+function parseIngestResponse(text: string): IngestResponse | undefined {
+	let parsed: unknown
 	try {
-		return (await response.json()) as T
+		parsed = JSON.parse(text)
 	} catch {
 		return undefined
 	}
+	if (typeof parsed !== "object" || parsed === null) {
+		return undefined
+	}
+	const candidate = parsed as Partial<IngestResponse>
+	const complete =
+		typeof candidate.accepted_metrics === "number" &&
+		typeof candidate.overflowed_metrics === "number" &&
+		Array.isArray(candidate.rejected) &&
+		Array.isArray(candidate.rejected_metrics)
+	return complete ? (candidate as IngestResponse) : undefined
 }
 
 const MAX_BODY_EXCERPT = 300
@@ -636,11 +652,7 @@ interface FailedResponse {
 
 async function readFailure(response: Response): Promise<FailedResponse> {
 	const contentType = response.headers.get("content-type")
-	let text = ""
-	try {
-		text = await response.text()
-	} catch {
-	}
+	const text = await response.text()
 	let problem: FailedResponse["problem"]
 	try {
 		const parsed: unknown = JSON.parse(text)
@@ -648,6 +660,7 @@ async function readFailure(response: Response): Promise<FailedResponse> {
 			problem = parsed as FailedResponse["problem"]
 		}
 	} catch {
+		// Error pages are often not JSON; describeProblem quotes the body instead.
 	}
 	return { contentType, text, problem }
 }

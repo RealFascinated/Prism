@@ -6,6 +6,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,11 +23,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MetricRegistryTest {
@@ -199,26 +203,32 @@ class MetricRegistryTest {
 	}
 
 	@Test
-	void invalidNamesAndLabelsAreDroppedWithAWarningInsteadOfThrowing() {
+	void aBadNameIsDroppedWithAWarning() {
 		MetricRegistry registry = newRegistry(1000);
 		registry.counter("1bad name", null).add();
-		Map<String, String> labels = new HashMap<>();
-		labels.put("", "x");
-		labels.put("long", "v".repeat(257));
-		labels.put("good", "yes");
-		registry.counter("ok", labels).add();
+		assertTrue(registry.collect(2_000).isEmpty());
+		assertEquals(1, warnings.size());
+	}
+
+	@ParameterizedTest
+	@MethodSource("invalidLabelSets")
+	void invalidLabelsThrowAndRecordNothing(Map<String, String> labels) {
+		MetricRegistry registry = newRegistry(1000);
+		assertThrows(IllegalArgumentException.class, () -> registry.counter("hits", labels));
+		assertTrue(registry.collect(2_000).isEmpty());
+	}
+
+	static Stream<Map<String, String>> invalidLabelSets() {
 		Map<String, String> tooMany = new HashMap<>();
 		for (int i = 0; i < 20; i++) {
 			tooMany.put("k" + i, "v");
 		}
-		registry.gauge("many", tooMany).set(1);
-		List<IngestMetric> points = registry.collect(2_000);
-		assertEquals(2, points.size());
-		IngestMetric ok = points.stream().filter((point) -> point.getName().equals("ok")).findFirst().orElseThrow();
-		assertEquals(Map.of("good", "yes"), ok.getLabels());
-		IngestMetric many = points.stream().filter((point) -> point.getName().equals("many")).findFirst().orElseThrow();
-		assertEquals(16, many.getLabels().size());
-		assertTrue(warnings.size() >= 3);
+		return Stream.of(
+			Map.of("", "x"),
+			Map.of("long", "v".repeat(257)),
+			Map.of("__overflow__", "true"),
+			tooMany
+		);
 	}
 
 	@Test
@@ -231,14 +241,14 @@ class MetricRegistryTest {
 	}
 
 	@Test
-	void negativeAndNonFiniteValuesAreIgnoredWithAWarning() {
+	void invalidValuesThrowAndTheSampleIsIgnoredWithAWarning() {
 		MetricRegistry registry = newRegistry(1000);
-		registry.counter("c", null).add(-1);
-		registry.gauge("g", null).set(Double.NaN);
-		registry.histogram("h", null).record(Double.POSITIVE_INFINITY);
+		assertThrows(IllegalArgumentException.class, () -> registry.counter("c", null).add(-1));
+		assertThrows(IllegalArgumentException.class, () -> registry.gauge("g", null).set(Double.NaN));
+		assertThrows(IllegalArgumentException.class, () -> registry.histogram("h", null).record(Double.POSITIVE_INFINITY));
 		assertFalse(registry.sample("temp", Map.of(), Double.NaN, 2_000));
 		assertTrue(registry.collect(3_000).isEmpty());
-		assertEquals(4, warnings.size());
+		assertEquals(1, warnings.size());
 	}
 
 	@Test
@@ -309,14 +319,6 @@ class MetricRegistryTest {
 		}
 		assertEquals((double) threads * perThread, collectedSum[0]);
 		assertEquals((long) threads * perThread, collectedCounts[0]);
-	}
-
-	@Test
-	void theOverflowKeyIsReservedForTheServer() {
-		MetricRegistry registry = newRegistry(10);
-		registry.counter("hits", Map.of("__overflow__", "true", "route", "/")).add();
-		assertEquals(Map.of("route", "/"), registry.collect(2_000).get(0).getLabels());
-		assertEquals(1, warnings.size());
 	}
 
 	@Test

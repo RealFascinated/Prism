@@ -56,11 +56,12 @@ public final class PrismVelocity {
 
 	@Subscribe
 	public void onInitialize(ProxyInitializeEvent event) {
+		VelocityLog log = new VelocityLog(logger);
 		PluginPlatform platform = new PluginPlatform(
 			configFile(dataDirectory),
 			new VelocityScheduler(proxy.getScheduler(), this),
 			this::openDestination,
-			new VelocityLog(logger),
+			log,
 			Clock.systemUTC(),
 			this::activity,
 			"Velocity",
@@ -69,7 +70,7 @@ public final class PrismVelocity {
 			COMMAND_NAME
 		);
 		runtime = new PluginRuntime(platform);
-		network = new NetworkListener(runtime, proxy::isShuttingDown, BedrockDetector.create(proxy.getPluginManager()));
+		network = new NetworkListener(runtime, proxy::isShuttingDown, BedrockDetector.create(proxy.getPluginManager(), log));
 		proxy.getChannelRegistrar().register(NetworkListener.LINK_CHANNEL);
 		proxy.getEventManager().register(this, network);
 		VelocityCommands.register(proxy.getPluginManager().ensurePluginContainer(this), proxy, runtime, COMMAND_NAME);

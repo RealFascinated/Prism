@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import vectors from "../../test-vectors/actors.json"
-import { Actor, lenientPoint, PrismClient, type PrismClientOptions, type PrismError } from "../src"
+import { Actor, PrismClient, type PrismClientOptions, type PrismError } from "../src"
 
 interface Received {
 	headers: Headers
@@ -13,7 +13,7 @@ const MAX_BODY_BYTES = 1_048_576
 
 let server: ReturnType<typeof Bun.serve> | undefined
 let received: Received[] = []
-let respond: (attempt: number, body: any) => Response = () => Response.json({ accepted: 1, rejected: [] })
+let respond: (attempt: number, body: any) => Response = () => Response.json({ accepted: 1, rejected: [], accepted_metrics: 0, overflowed_metrics: 0, rejected_metrics: [] })
 
 function start(): string {
 	received = []
@@ -43,7 +43,7 @@ function newClient(options: PrismClientOptions = {}) {
 afterEach(async () => {
 	await server?.stop(true)
 	server = undefined
-	respond = () => Response.json({ accepted: 1, rejected: [] })
+	respond = () => Response.json({ accepted: 1, rejected: [], accepted_metrics: 0, overflowed_metrics: 0, rejected_metrics: [] })
 })
 
 describe("PrismClient", () => {
@@ -77,7 +77,7 @@ describe("PrismClient", () => {
 		respond = (attempt) =>
 			attempt < 3
 				? Response.json({ code: "ingest_unavailable" }, { status: 503 })
-				: Response.json({ accepted: 1, rejected: [] })
+				: Response.json({ accepted: 1, rejected: [], accepted_metrics: 0, overflowed_metrics: 0, rejected_metrics: [] })
 		const { client, errors } = newClient()
 		client.queuePoint({ name: "retry_me" })
 		await client.flush()
@@ -153,6 +153,8 @@ describe("PrismClient", () => {
 			Response.json({
 				accepted: 0,
 				rejected: [],
+				accepted_metrics: 0,
+				overflowed_metrics: 0,
 				rejected_metrics: [{ index: 0, code: "invalid_metric", message: "bad name" }],
 			})
 		const { client, errors } = newClient()
@@ -242,39 +244,26 @@ describe("PrismClient", () => {
 		expect(received).toHaveLength(0)
 	})
 
-	test("lenient mode repairs content but still rejects a bad name", async () => {
-		const defaults = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`d${i}`, i]))
-		const { client } = newClient({ flushInterval: 60_000, lenient: true, defaultProperties: defaults })
-		const own = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`k${i}`, i]))
-		expect(
-			client.queuePoint({
-				name: "x",
-				value: Number.NaN,
-				actor: new Actor("actor", "a".repeat(1024)),
-				properties: { ...own, "1bad": "v", long: "v".repeat(2000), nested: {} as never },
-			}),
-		).toBe(true)
-		expect(() => client.queuePoint({ name: " " })).toThrow(TypeError)
-		await client.close()
-		const event = received[0]!.body.events[0]
-		expect(event.value).toBeUndefined()
-		expect(event.actor_id).toHaveLength(1024)
-		expect(Object.keys(event.properties)).toHaveLength(64)
-		expect(event.properties["1bad"]).toBeUndefined()
-		expect(event.properties.long).toHaveLength(1024)
-		expect(event.properties.k29).toBe(29)
-	})
-
-	test.each(["lenient", "strict"] as const)("%s construction rejects an invalid actor instead of repairing it", (mode) => {
+	test("an invalid actor throws at the call site instead of being repaired", () => {
 		const { client } = newClient({ flushInterval: 60_000 })
-		const queue = (point: Parameters<typeof lenientPoint>[0]) => (mode === "lenient" ? lenientPoint(point) : client.queuePoint(point))
 		expect(() => new Actor("Player", "p1")).toThrow(RangeError)
 		expect(() => new Actor("player", "   ")).toThrow(RangeError)
 		expect(() => new Actor("player", "a".repeat(1025))).toThrow(RangeError)
-		expect(() => queue({ name: "x", actor: { kind: "player", id: "a".repeat(1025) } as Actor })).toThrow(RangeError)
-		expect(() => queue({ name: "x", actor: { kind: "player", id: "" } as Actor })).toThrow(RangeError)
-		expect(() => queue({ name: "x", actor: { kind: "Player", id: "a" } as Actor })).toThrow(RangeError)
+		expect(() => client.queuePoint({ name: "x", actor: { kind: "player", id: "a".repeat(1025) } as Actor })).toThrow(RangeError)
+		expect(() => client.queuePoint({ name: "x", actor: { kind: "player", id: "" } as Actor })).toThrow(RangeError)
+		expect(() => client.queuePoint({ name: "x", actor: { kind: "Player", id: "a" } as Actor })).toThrow(RangeError)
 		expect(new Actor("player", "a".repeat(1024)).id).toHaveLength(1024)
+	})
+
+	test("a 2xx answer that is not an ingest response is a failure, not a sent batch", async () => {
+		respond = () => new Response("<html>ok</html>", { status: 200, headers: { "Content-Type": "text/html" } })
+		const { client, errors } = newClient({ flushInterval: 60_000 })
+		client.queuePoint({ name: "page_view" })
+		await client.flush()
+		expect(received).toHaveLength(1)
+		expect(errors.map((error) => error.reason)).toEqual(["batch_rejected"])
+		expect(client.stats()).toMatchObject({ sent: 0, failed: 1 })
+		await client.close()
 	})
 
 	test("an actor is copied when a point is queued, so later edits do not change the sent event", async () => {
@@ -289,7 +278,7 @@ describe("PrismClient", () => {
 
 	test("traits send a full snapshot with one revision kept across retries, and each call gets its own revision", async () => {
 		respond = (attempt) =>
-			attempt === 1 ? Response.json({ code: "ingest_unavailable" }, { status: 503 }) : Response.json({ accepted: 1, rejected: [] })
+			attempt === 1 ? Response.json({ code: "ingest_unavailable" }, { status: 503 }) : Response.json({ accepted: 1, rejected: [], accepted_metrics: 0, overflowed_metrics: 0, rejected_metrics: [] })
 		const { client, errors } = newClient({ flushInterval: 60_000, defaultProperties: { server: "eu1" } })
 		expect(client.traits(new Actor("player", "p1"), { rank: "gold" })).toBe(true)
 		expect(client.traits(new Actor("player", "p1"), {})).toBe(true)
@@ -356,6 +345,9 @@ describe("PrismClient", () => {
 				: Response.json({
 						accepted: 1,
 						rejected: [{ index: 1, code: "timestamp_out_of_window", message: "old" }],
+						accepted_metrics: 0,
+						overflowed_metrics: 0,
+						rejected_metrics: [],
 					})
 		const { client } = newClient({ flushInterval: 60_000, maxQueueSize: 3 })
 		client.queuePoint({ name: "a" })

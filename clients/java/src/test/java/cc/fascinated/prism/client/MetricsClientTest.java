@@ -17,6 +17,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MetricsClientTest {
@@ -125,12 +126,12 @@ class MetricsClientTest {
 	void defaultLabelsGoOnEveryMetricPointAndCannotBeOverridden() {
 		PrismClient client = start(PrismClient.builder().metricsFlushInterval(Duration.ofHours(1))
 			.defaultLabels(Map.of("server", "lobby-1")));
-		client.counter("hits", Map.of("route", "/", "server", "forged")).add();
+		assertThrows(IllegalArgumentException.class, () -> client.counter("hits", Map.of("route", "/", "server", "forged")));
+		client.counter("hits", Map.of("route", "/")).add();
 		client.flush();
 		JsonNode metric = sentMetrics().get(0);
 		assertEquals("lobby-1", metric.get("labels").get("server").asText());
 		assertEquals("/", metric.get("labels").get("route").asText());
-		assertEquals(1, errors.size());
 	}
 
 	@Test

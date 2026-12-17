@@ -72,90 +72,16 @@ function validateName(name: unknown): asserts name is string {
 }
 
 /**
- * Makes a point that always passes `validatePoint`, for content you do not control. Over-long
- * property strings are cut to the limit and everything else invalid in the properties is dropped.
- * The actor is never repaired: an invalid actor throws, because a cut or dropped id would count the
- * point against a different actor. Specifically:
- * - a non-finite `value` is dropped
- * - `properties` that is not a flat object is dropped as a whole
- * - a property with an invalid key or a value that is not a string, finite number or boolean is
- *   dropped; string values over 1024 characters are truncated
- * - properties beyond the first 64 valid ones (in insertion order) are dropped
- *
- * @throws TypeError when the point is not an object, the name is not a string or the actor is malformed
- * @throws RangeError when the name is blank or longer than 128 characters, or the actor breaks its limits
- */
-export function lenientPoint(point: Point): Point {
-	if (typeof point !== "object" || point === null) {
-		throw new TypeError("point must be an object")
-	}
-	validateName(point.name)
-	const result: Point = { name: point.name }
-	if (typeof point.value === "number" && Number.isFinite(point.value)) {
-		result.value = point.value
-	}
-	if (point.actor !== undefined) {
-		result.actor = copyActor(point.actor)
-	}
-	const { properties } = point
-	if (typeof properties === "object" && properties !== null && !Array.isArray(properties)) {
-		const kept: Record<string, PropertyValue> = {}
-		let count = 0
-		for (const [key, propertyValue] of Object.entries(properties)) {
-			if (count >= MAX_PROPERTIES_PER_EVENT) {
-				break
-			}
-			if (key.length > MAX_PROPERTY_KEY_LENGTH || !PROPERTY_KEY_PATTERN.test(key)) {
-				continue
-			}
-			if (typeof propertyValue === "string") {
-				kept[key] = propertyValue.slice(0, MAX_STRING_VALUE_LENGTH)
-			} else if (
-				(typeof propertyValue === "number" && Number.isFinite(propertyValue)) ||
-				typeof propertyValue === "boolean"
-			) {
-				kept[key] = propertyValue
-			} else {
-				continue
-			}
-			count++
-		}
-		result.properties = kept
-	}
-	return result
-}
-
-/**
  * Combines default and point properties; a point key wins over a default key.
  *
- * @param lenient when the result would exceed the limit, drop default entries (never point
- * entries) instead of returning `null`
- * @return the merged properties, or `null` when there are too many and `lenient` is false
+ * @return the merged properties, or `null` when there are more than the limit allows
  */
 export function mergeProperties(
 	defaults: Record<string, PropertyValue>,
 	own: Record<string, PropertyValue> | undefined,
-	lenient: boolean,
 ): Record<string, PropertyValue> | null {
 	const merged = { ...defaults, ...own }
-	if (Object.keys(merged).length <= MAX_PROPERTIES_PER_EVENT) {
-		return merged
-	}
-	if (!lenient) {
-		return null
-	}
-	const trimmed: Record<string, PropertyValue> = { ...own }
-	let room = MAX_PROPERTIES_PER_EVENT - Object.keys(trimmed).length
-	for (const [key, propertyValue] of Object.entries(defaults)) {
-		if (room <= 0) {
-			break
-		}
-		if (!(key in trimmed)) {
-			trimmed[key] = propertyValue
-			room--
-		}
-	}
-	return trimmed
+	return Object.keys(merged).length <= MAX_PROPERTIES_PER_EVENT ? merged : null
 }
 
 /**

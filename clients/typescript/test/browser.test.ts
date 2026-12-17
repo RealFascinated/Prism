@@ -26,6 +26,7 @@ function acceptAll(request: SentRequest): Response {
 		accepted_metrics: 0,
 		overflowed_metrics: 0,
 		rejected: [],
+		rejected_metrics: [],
 	})
 }
 
@@ -281,6 +282,15 @@ describe("browser storage and identity", () => {
 		expect(tab.window.liveListeners()).toBe(0)
 		expect(tab.document.liveListeners()).toBe(0)
 		expect(browser.clock.pending()).toBe(0)
+	})
+
+	test("a stored identifier that is not valid stops the tracker instead of being replaced", async () => {
+		const browser = new SharedBrowser()
+		browser.values.set(IDENTITY_KEY, "")
+		const tab = browser.createTab()
+		await expect(openBrowserTracker(tab.environment, optionsFor("pk_a"))).rejects.toThrow(RangeError)
+		expect(browser.values.get(IDENTITY_KEY)).toBe("")
+		expect(tab.window.liveListeners()).toBe(0)
 	})
 
 	test("racing tabs share one identifier and only one tab sends heartbeats", async () => {

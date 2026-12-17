@@ -10,24 +10,17 @@ public final class Gauge {
 
 	private static final long UNSET = Double.doubleToRawLongBits(Double.NaN);
 
-	private final String name;
-	private final MetricRegistry.Warnings warnings;
 	private final AtomicLong valueBits = new AtomicLong(UNSET);
 
-	Gauge(String name, MetricRegistry.Warnings warnings) {
-		this.name = name;
-		this.warnings = warnings;
-	}
-
 	/**
-	 * Sets the value. A non-finite value is ignored with a warning to the error listener.
+	 * Sets the value.
 	 *
 	 * @param value the current value
+	 * @throws IllegalArgumentException when the value is not a finite number
 	 */
 	public void set(double value) {
 		if (!Double.isFinite(value)) {
-			warnings.warn(PrismError.Reason.INVALID_METRIC, "gauge '" + name + "' ignores a non-finite value", name);
-			return;
+			throw new IllegalArgumentException("gauge value must be a finite number");
 		}
 		valueBits.set(Double.doubleToRawLongBits(value));
 	}

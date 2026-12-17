@@ -18,16 +18,18 @@ export type MetricWarn = (reason: MetricWarningReason, message: string, metricNa
 export class Counter {
 	private total = 0
 
-	constructor(
-		private readonly name: string,
-		private readonly warn: MetricWarn | undefined,
-	) {}
-
-	/** Adds `amount` (default 1). A negative or non-finite amount is ignored with a warning. */
+	/**
+	 * Adds `amount` (default 1).
+	 *
+	 * @throws TypeError when the amount is not a finite number
+	 * @throws RangeError when the amount is negative
+	 */
 	add(amount = 1): void {
-		if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) {
-			this.warn?.("invalid_metric", `counter '${this.name}' ignores a negative or non-finite amount`, this.name)
-			return
+		if (typeof amount !== "number" || !Number.isFinite(amount)) {
+			throw new TypeError("counter amount must be a finite number")
+		}
+		if (amount < 0) {
+			throw new RangeError("counter amount must not be negative")
 		}
 		this.total += amount
 	}
@@ -44,16 +46,14 @@ export class Counter {
 export class Gauge {
 	private current: number | undefined
 
-	constructor(
-		private readonly name: string,
-		private readonly warn: MetricWarn | undefined,
-	) {}
-
-	/** Sets the value. A non-finite value is ignored with a warning. */
+	/**
+	 * Sets the value.
+	 *
+	 * @throws TypeError when the value is not a finite number
+	 */
 	set(value: number): void {
 		if (typeof value !== "number" || !Number.isFinite(value)) {
-			this.warn?.("invalid_metric", `gauge '${this.name}' ignores a non-finite value`, this.name)
-			return
+			throw new TypeError("gauge value must be a finite number")
 		}
 		this.current = value
 	}
@@ -69,16 +69,14 @@ export class Histogram {
 	/** @internal */
 	readonly state = new HistogramState()
 
-	constructor(
-		private readonly name: string,
-		private readonly warn: MetricWarn | undefined,
-	) {}
-
-	/** Records one observation. A non-finite value is ignored with a warning. */
+	/**
+	 * Records one observation.
+	 *
+	 * @throws TypeError when the value is not a finite number
+	 */
 	record(value: number): void {
 		if (typeof value !== "number" || !Number.isFinite(value)) {
-			this.warn?.("invalid_metric", `histogram '${this.name}' ignores a non-finite value`, this.name)
-			return
+			throw new TypeError("histogram value must be a finite number")
 		}
 		this.state.record(value)
 	}
@@ -135,15 +133,15 @@ export class MetricRegistry {
 	}
 
 	counter(name: string, labels?: Record<string, string>): Counter {
-		return this.instrument("counter", name, labels, (metricName, warn) => new Counter(metricName, warn)) as Counter
+		return this.instrument("counter", name, labels, () => new Counter()) as Counter
 	}
 
 	gauge(name: string, labels?: Record<string, string>): Gauge {
-		return this.instrument("gauge", name, labels, (metricName, warn) => new Gauge(metricName, warn)) as Gauge
+		return this.instrument("gauge", name, labels, () => new Gauge()) as Gauge
 	}
 
 	histogram(name: string, labels?: Record<string, string>): Histogram {
-		return this.instrument("histogram", name, labels, (metricName, warn) => new Histogram(metricName, warn)) as Histogram
+		return this.instrument("histogram", name, labels, () => new Histogram()) as Histogram
 	}
 
 	/**
@@ -187,24 +185,20 @@ export class MetricRegistry {
 		kind: MetricKind,
 		name: string,
 		labels: Record<string, string> | undefined,
-		create: (name: string, warn: MetricWarn | undefined) => Instrument,
+		create: () => Instrument,
 	): Instrument {
-		const warn: MetricWarn = (reason, message, metricName) => this.warnOnce(`${reason}:${message}`, reason, message, metricName)
 		if (typeof name !== "string" || name.length > MAX_NAME_LENGTH || !METRIC_NAME_PATTERN.test(name)) {
 			this.warnOnce(`name:${name}`, "invalid_metric", `invalid metric name '${name}': use letters, digits, '_' and '.', not starting with a digit, at most 128 characters`, String(name))
-			return create(String(name), undefined)
+			return create()
 		}
+		const checked = this.checkLabels(labels)
 		let family = this.families.get(name)
 		if (family === undefined) {
 			family = { kind, series: new Map() }
 			this.families.set(name, family)
 		} else if (family.kind !== kind) {
 			this.warnOnce(`kind:${name}:${kind}`, "invalid_metric", `metric '${name}' is already a ${family.kind}, not a ${kind}`, name)
-			return create(name, undefined)
-		}
-		const checked = this.checkLabels(name, labels)
-		if (checked === undefined) {
-			return create(name, undefined)
+			return create()
 		}
 		const key = JSON.stringify(Object.entries(checked).sort(([first], [second]) => (first < second ? -1 : first > second ? 1 : 0)))
 		const existing = family.series.get(key)
@@ -218,51 +212,46 @@ export class MetricRegistry {
 				`metric '${name}' already has ${this.maxSeriesPerMetric} label sets, new ones are dropped and their values are not sent`,
 				name,
 			)
-			return create(name, undefined)
+			return create()
 		}
-		const series = { labels: checked, instrument: create(name, warn) }
+		const series = { labels: checked, instrument: create() }
 		family.series.set(key, series)
 		return series.instrument
 	}
 
 	/**
-	 * Keeps the usable labels of a series. Returns `undefined` when the label set uses the reserved
-	 * overflow key, so the series is refused instead of being recorded under a label the server owns.
+	 * Validates the labels of a series and returns a copy. Labels are part of the series identity, so a bad label
+	 * throws instead of being dropped: the values would otherwise be recorded under a different series.
+	 *
+	 * @throws TypeError when the labels are not an object of strings
+	 * @throws RangeError when a label key or value breaks a limit, or the label set is too large
 	 */
-	private checkLabels(name: string, labels: Record<string, string> | undefined): Record<string, string> | undefined {
+	private checkLabels(labels: Record<string, string> | undefined): Record<string, string> {
 		if (labels === undefined || labels === null) {
 			return {}
 		}
 		if (typeof labels !== "object" || Array.isArray(labels)) {
-			this.warnOnce(`labels:${name}`, "invalid_metric", `labels of metric '${name}' must be an object of strings, ignored`, name)
-			return {}
+			throw new TypeError("metric labels must be an object of strings")
 		}
 		if (Object.hasOwn(labels, OVERFLOW_LABEL_KEY)) {
-			this.warnOnce(
-				`reserved:${name}`,
-				"invalid_metric",
-				`label '${OVERFLOW_LABEL_KEY}' of metric '${name}' is reserved for the server, the series is not recorded`,
-				name,
-			)
-			return undefined
+			throw new RangeError(`label '${OVERFLOW_LABEL_KEY}' is reserved for the server`)
+		}
+		const entries = Object.entries(labels)
+		if (entries.length > MAX_METRIC_LABELS) {
+			throw new RangeError(`a metric can have at most ${MAX_METRIC_LABELS} labels`)
 		}
 		const kept: Record<string, string> = {}
-		let count = 0
-		for (const [key, labelValue] of Object.entries(labels)) {
+		for (const [key, labelValue] of entries) {
 			if (key === "" || key.length > MAX_LABEL_KEY_LENGTH) {
-				this.warnOnce(`label:${name}:${key}`, "invalid_metric", `label key '${key}' of metric '${name}' is empty or longer than ${MAX_LABEL_KEY_LENGTH} characters, dropped`, name)
-				continue
+				throw new RangeError(`label key '${key}' must be 1 to ${MAX_LABEL_KEY_LENGTH} characters`)
 			}
-			if (typeof labelValue !== "string" || labelValue.length > MAX_LABEL_VALUE_LENGTH) {
-				this.warnOnce(`label:${name}:${key}`, "invalid_metric", `label '${key}' of metric '${name}' must be a string of at most ${MAX_LABEL_VALUE_LENGTH} characters, dropped`, name)
-				continue
+			if (typeof labelValue !== "string") {
+				throw new TypeError(`label '${key}' must be a string`)
 			}
-			if (count >= MAX_METRIC_LABELS) {
-				this.warnOnce(`labelcount:${name}`, "invalid_metric", `metric '${name}' has more than ${MAX_METRIC_LABELS} labels, the extra ones are dropped`, name)
-				break
+			if (labelValue.length > MAX_LABEL_VALUE_LENGTH) {
+				throw new RangeError(`label '${key}' must be at most ${MAX_LABEL_VALUE_LENGTH} characters`)
 			}
 			kept[key] = labelValue
-			count++
 		}
 		return kept
 	}

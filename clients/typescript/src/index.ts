@@ -2,5 +2,5 @@ export { PrismClient, type PrismClientOptions, type PrismStats } from "./client.
 export { BrowserTracker, type BrowserTrackerOptions, type PageViewOptions, startBrowser } from "./browser.ts"
 export type { PrismError, PrismErrorReason } from "./error.ts"
 export { Actor } from "./actor.ts"
-export { lenientPoint, type Point, type PropertyValue } from "./point.ts"
+export { type Point, type PropertyValue } from "./point.ts"
 export type { Counter, Gauge, Histogram } from "./metrics.ts"

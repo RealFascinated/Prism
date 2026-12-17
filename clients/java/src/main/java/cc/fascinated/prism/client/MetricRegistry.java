@@ -14,12 +14,13 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
  * Holds every metric series of a client and turns them into one {@link IngestMetric} per series and
- * window. Invalid input never throws: it is dropped and reported once through {@link Warnings}.
+ * window. A bad metric name or sample is dropped and reported once through {@link Warnings}; bad labels throw,
+ * because they decide which series a value belongs to.
  *
  * <p>Latched instruments (counters, gauges, histograms) keep their series for the life of the client. Samples
  * from {@link #sample} are sent once and only count towards the series limits in the window they were taken in.
@@ -85,15 +86,15 @@ final class MetricRegistry {
 	}
 
 	Counter counter(String name, Map<String, String> labels) {
-		return (Counter) instrument(IngestMetric.KindEnum.COUNTER, name, labels, (metricName) -> new Counter(metricName, this::warnOnce));
+		return (Counter) instrument(IngestMetric.KindEnum.COUNTER, name, labels, Counter::new);
 	}
 
 	Gauge gauge(String name, Map<String, String> labels) {
-		return (Gauge) instrument(IngestMetric.KindEnum.GAUGE, name, labels, (metricName) -> new Gauge(metricName, this::warnOnce));
+		return (Gauge) instrument(IngestMetric.KindEnum.GAUGE, name, labels, Gauge::new);
 	}
 
 	Histogram histogram(String name, Map<String, String> labels) {
-		return (Histogram) instrument(IngestMetric.KindEnum.HISTOGRAM, name, labels, (metricName) -> new Histogram(metricName, this::warnOnce));
+		return (Histogram) instrument(IngestMetric.KindEnum.HISTOGRAM, name, labels, Histogram::new);
 	}
 
 	/**
@@ -115,12 +116,12 @@ final class MetricRegistry {
 			warnOnce(PrismError.Reason.INVALID_METRIC, invalidNameMessage(name), String.valueOf(name));
 			return false;
 		}
-		Family family = families.computeIfAbsent(name, (key) -> new Family(IngestMetric.KindEnum.GAUGE));
+		Map<String, String> checked = checkLabels(name, withDefaults(name, labels));
+		Family family = families.computeIfAbsent(name, (familyName) -> new Family(IngestMetric.KindEnum.GAUGE));
 		if (family.kind != IngestMetric.KindEnum.GAUGE) {
 			warnOnce(PrismError.Reason.INVALID_METRIC, "metric '" + name + "' is already a " + family.kind.getValue() + ", not a gauge", name);
 			return false;
 		}
-		Map<String, String> checked = checkLabels(name, withDefaults(name, labels));
 		String key = seriesKey(checked);
 		synchronized (family) {
 			if (!family.sampledKeys.contains(key)) {
@@ -200,18 +201,18 @@ final class MetricRegistry {
 		return new IngestMetric().name(name).kind(kind).labels(labels).start(start).end(end).value(value).histogram(histogram);
 	}
 
-	private Object instrument(IngestMetric.KindEnum kind, String name, Map<String, String> labels, Function<String, Object> create) {
+	private Object instrument(IngestMetric.KindEnum kind, String name, Map<String, String> labels, Supplier<Object> create) {
 		if (!isValidName(name)) {
 			warnOnce(PrismError.Reason.INVALID_METRIC, invalidNameMessage(name), String.valueOf(name));
-			return create.apply(String.valueOf(name));
+			return create.get();
 		}
-		Family family = families.computeIfAbsent(name, (key) -> new Family(kind));
+		Map<String, String> checked = checkLabels(name, withDefaults(name, labels));
+		Family family = families.computeIfAbsent(name, (familyName) -> new Family(kind));
 		if (family.kind != kind) {
 			warnOnce(PrismError.Reason.INVALID_METRIC, "metric '" + name + "' is already a "
 				+ family.kind.getValue() + ", not a " + kind.getValue(), name);
-			return create.apply(name);
+			return create.get();
 		}
-		Map<String, String> checked = checkLabels(name, withDefaults(name, labels));
 		String key = seriesKey(checked);
 		Series existing = family.series.get(key);
 		if (existing != null) {
@@ -225,22 +226,22 @@ final class MetricRegistry {
 			if (family.seriesCount() >= maxSeriesPerMetric) {
 				warnOnce(PrismError.Reason.METRIC_SERIES_OVERFLOW, "metric '" + name + "' has more than " + maxSeriesPerMetric
 					+ " label sets, new ones are merged into {\"__overflow__\":\"true\"}", name);
-				return overflowSeries(family, name, create).instrument();
+				return overflowSeries(family, create).instrument();
 			}
 			if (projectSeriesCount() >= IngestLimits.MAX_SERIES_PER_PROJECT) {
 				warnOnce(PrismError.Reason.METRIC_SERIES_OVERFLOW, "the project has more than " + IngestLimits.MAX_SERIES_PER_PROJECT
 					+ " label sets, new ones are merged into {\"__overflow__\":\"true\"}", name);
-				return overflowSeries(family, name, create).instrument();
+				return overflowSeries(family, create).instrument();
 			}
-			Series series = new Series(checked, create.apply(name));
+			Series series = new Series(checked, create.get());
 			family.series.put(key, series);
 			return series.instrument();
 		}
 	}
 
-	private static Series overflowSeries(Family family, String name, Function<String, Object> create) {
+	private static Series overflowSeries(Family family, Supplier<Object> create) {
 		if (family.overflow == null) {
-			family.overflow = new Series(OVERFLOW_LABELS, create.apply(name));
+			family.overflow = new Series(OVERFLOW_LABELS, create.get());
 		}
 		return family.overflow;
 	}
@@ -254,12 +255,13 @@ final class MetricRegistry {
 	}
 
 	/**
-	 * Adds the default labels to a caller's labels. A caller cannot change a default label: a different value is
-	 * ignored with a warning, the default wins.
+	 * Adds the default labels to a caller's labels. A caller cannot change a default label, so a different value
+	 * for one is refused: the series would otherwise be sent with a label the client does not own.
 	 *
 	 * @param name the metric the labels belong to
 	 * @param labels the caller's labels, or null
 	 * @return the merged labels, defaults first
+	 * @throws IllegalArgumentException when the caller sets a default label to another value
 	 */
 	private Map<String, String> withDefaults(String name, Map<String, String> labels) {
 		if (labels == null || labels.isEmpty()) {
@@ -270,8 +272,8 @@ final class MetricRegistry {
 			String labelKey = label.getKey();
 			if (labelKey != null && defaultLabels.containsKey(labelKey)) {
 				if (!Objects.equals(defaultLabels.get(labelKey), label.getValue())) {
-					warnOnce(PrismError.Reason.INVALID_METRIC, "label '" + labelKey + "' of metric '" + name
-						+ "' is set by the client's default labels and cannot be changed, the given value is ignored", name);
+					throw new IllegalArgumentException("label '" + labelKey + "' of metric '" + name
+						+ "' is set by the client's default labels and cannot be changed");
 				}
 				continue;
 			}
@@ -280,34 +282,35 @@ final class MetricRegistry {
 		return merged;
 	}
 
-	private Map<String, String> checkLabels(String name, Map<String, String> labels) {
-		Map<String, String> kept = new LinkedHashMap<>();
+	/**
+	 * Validates the labels of a series. Labels are part of the series identity, so a bad label throws instead of
+	 * being dropped.
+	 *
+	 * @param name the metric the labels belong to
+	 * @param labels the merged labels, never null
+	 * @return an unmodifiable copy
+	 * @throws IllegalArgumentException when a label key or value breaks a limit, the reserved key is used, or the label set is too large
+	 */
+	private static Map<String, String> checkLabels(String name, Map<String, String> labels) {
+		if (labels.size() > IngestLimits.MAX_METRIC_LABELS) {
+			throw new IllegalArgumentException("metric '" + name + "' can have at most " + IngestLimits.MAX_METRIC_LABELS + " labels");
+		}
 		for (Map.Entry<String, String> label : labels.entrySet()) {
 			String labelKey = label.getKey();
 			String labelValue = label.getValue();
 			if (labelKey == null || labelKey.isEmpty() || labelKey.length() > IngestLimits.MAX_LABEL_KEY_LENGTH) {
-				warnOnce(PrismError.Reason.INVALID_METRIC, "label key '" + labelKey + "' of metric '" + name
-					+ "' is empty or longer than " + IngestLimits.MAX_LABEL_KEY_LENGTH + " characters, dropped", name);
-				continue;
+				throw new IllegalArgumentException("label key '" + labelKey + "' of metric '" + name
+					+ "' must be 1 to " + IngestLimits.MAX_LABEL_KEY_LENGTH + " characters");
 			}
 			if (IngestLimits.OVERFLOW_LABEL_KEY.equals(labelKey)) {
-				warnOnce(PrismError.Reason.INVALID_METRIC, "label '" + labelKey + "' of metric '" + name
-					+ "' is reserved for the server, dropped", name);
-				continue;
+				throw new IllegalArgumentException("label '" + labelKey + "' of metric '" + name + "' is reserved for the server");
 			}
 			if (labelValue == null || labelValue.length() > IngestLimits.MAX_LABEL_VALUE_LENGTH) {
-				warnOnce(PrismError.Reason.INVALID_METRIC, "label '" + labelKey + "' of metric '" + name
-					+ "' must be a string of at most " + IngestLimits.MAX_LABEL_VALUE_LENGTH + " characters, dropped", name);
-				continue;
+				throw new IllegalArgumentException("label '" + labelKey + "' of metric '" + name
+					+ "' must be a string of at most " + IngestLimits.MAX_LABEL_VALUE_LENGTH + " characters");
 			}
-			if (kept.size() >= IngestLimits.MAX_METRIC_LABELS) {
-				warnOnce(PrismError.Reason.INVALID_METRIC, "metric '" + name + "' has more than "
-					+ IngestLimits.MAX_METRIC_LABELS + " labels, the extra ones are dropped", name);
-				break;
-			}
-			kept.put(labelKey, labelValue);
 		}
-		return Map.copyOf(kept);
+		return Map.copyOf(labels);
 	}
 
 	private static boolean isValidName(String name) {

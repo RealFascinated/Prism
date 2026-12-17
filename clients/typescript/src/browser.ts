@@ -225,7 +225,11 @@ export class BrowserTracker {
 		await this.client.close()
 	}
 
-	/** Reads the stored consent and identifier and follows them. Throws when the storage is blocked. */
+	/**
+	 * Reads the stored consent and identifier and follows them.
+	 *
+	 * @throws Error when the storage is blocked or the stored identifier is not valid
+	 */
 	async start(): Promise<void> {
 		this.listen(this.environment.window, "pagehide", this.handlePageHide)
 		this.listen(this.environment.window, "pageshow", this.handlePageShow)
@@ -254,7 +258,8 @@ export class BrowserTracker {
 
 	/**
 	 * Reads the consent and the identifier under the identity lock, so tabs opening together share one
-	 * identifier. A stored identifier that is not valid is replaced.
+	 * identifier. A stored identifier that is not valid throws: replacing it would silently split the
+	 * visitor's history.
 	 *
 	 * @param replaceIdentifier true to make a new identifier even when one is stored
 	 * @return the visitor, or `null` when the visitor has opted out
@@ -266,10 +271,7 @@ export class BrowserTracker {
 		}
 		const stored = storage.getItem(this.identityKey)
 		if (!replaceIdentifier && stored !== null) {
-			const existing = actorOrNull(stored)
-			if (existing !== null) {
-				return existing
-			}
+			return new Actor(ACTOR_KIND, stored)
 		}
 		const identifier = this.environment.createId()
 		storage.setItem(this.identityKey, identifier)
@@ -308,7 +310,8 @@ export class BrowserTracker {
 					this.setActor(actor)
 				}
 			},
-			() => {
+			(error: unknown) => {
+				console.warn("prism: could not read the visitor identifier, tracking stopped", error)
 				if (!this.stopped) {
 					this.setActor(null)
 				}
@@ -465,14 +468,6 @@ function printableUtmSource(source: string): string {
 		throw new RangeError(`utmSource must be printable text of 1 to ${MAX_UTM_SOURCE_LENGTH} characters`)
 	}
 	return source
-}
-
-function actorOrNull(identifier: string): Actor | null {
-	try {
-		return new Actor(ACTOR_KIND, identifier)
-	} catch {
-		return null
-	}
 }
 
 function assertPositive(name: string, value: number): number {

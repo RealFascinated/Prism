@@ -53,31 +53,6 @@ public record Point(String name, Double value, Map<String, Object> properties, A
 	}
 
 	/**
-	 * Creates a point from untrusted or dynamic data without ever throwing for the value or the
-	 * properties. Use the constructors instead when a bad point should be a programmer error.
-	 *
-	 * <p>What is changed so the point fits the limits:
-	 * <ul>
-	 * <li>a value that is not a finite number becomes null;</li>
-	 * <li>property strings longer than 1024 characters are cut to 1024;</li>
-	 * <li>a property is dropped when its key is null, longer than 128 characters or not letters,
-	 * digits and underscores (not starting with a digit), or when its value is null, not a string,
-	 * number or boolean, or a number that is not finite;</li>
-	 * <li>once 64 properties are kept, the remaining ones are dropped, in the iteration order of the map.</li>
-	 * </ul>
-	 *
-	 * @param name what the point is about
-	 * @param value the number attached to the point, or null
-	 * @param properties extra details, or null
-	 * @return the point, without an actor
-	 * @throws IllegalArgumentException when the name is blank or longer than 128 characters, since the point is meaningless without one
-	 */
-	public static Point lenient(String name, Double value, Map<String, Object> properties) {
-		Double finiteValue = value != null && Double.isFinite(value) ? value : null;
-		return new Point(name, finiteValue, lenientProperties(properties), null);
-	}
-
-	/**
 	 * Returns a copy of this point that belongs to the given actor.
 	 *
 	 * @param actor the actor, or null to make the point actorless
@@ -85,40 +60,6 @@ public record Point(String name, Double value, Map<String, Object> properties, A
 	 */
 	public Point withActor(Actor actor) {
 		return new Point(name, value, properties, actor);
-	}
-
-	private static Map<String, Object> lenientProperties(Map<String, Object> properties) {
-		if (properties == null || properties.isEmpty()) {
-			return Map.of();
-		}
-		Map<String, Object> kept = new LinkedHashMap<>();
-		for (Map.Entry<String, Object> entry : properties.entrySet()) {
-			if (kept.size() >= IngestLimits.MAX_PROPERTIES_PER_EVENT) {
-				break;
-			}
-			String key = entry.getKey();
-			Object propertyValue = entry.getValue();
-			if (!isValidKey(key)) {
-				continue;
-			}
-			if (propertyValue instanceof String text) {
-				kept.put(key, truncate(text));
-			} else if (propertyValue instanceof Number number ? Double.isFinite(number.doubleValue()) : propertyValue instanceof Boolean) {
-				kept.put(key, propertyValue);
-			}
-		}
-		return Collections.unmodifiableMap(kept);
-	}
-
-	private static String truncate(String text) {
-		if (text.length() <= IngestLimits.MAX_STRING_VALUE_LENGTH) {
-			return text;
-		}
-		int end = IngestLimits.MAX_STRING_VALUE_LENGTH;
-		if (Character.isHighSurrogate(text.charAt(end - 1))) {
-			end--;
-		}
-		return text.substring(0, end);
 	}
 
 	private static boolean isValidKey(String key) {
