@@ -30,6 +30,7 @@ A query names metrics of one family only.
 - **Cohort**: {{actor_metrics_cohort}}. Actors are grouped by the day they were first seen, and `horizon_days` asks how many came back within that many days. `churn` needs `interval`.
 - **Session** (no `interval`, one row): {{actor_metrics_session}}.
 - **Lifecycle** (needs `interval`): {{actor_metrics_lifecycle}}. Connected and active time per day, with online-now and peak counts.
+- **Retention matrix** (query endpoint only, not on dashboards): `aggregation` `retention_curve` with a `cohort_matrix` object (`period` day, week or month; `variant` exact, rolling or survival; `horizon_days`; `minimum_cohort`; optional `split` and `filters`), or `average_return_interval`, which returns the mean gap in milliseconds between an actor's active days.
 
 Not available yet: {{actor_metrics_unavailable}}.
 

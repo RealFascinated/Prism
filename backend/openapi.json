@@ -6936,6 +6936,9 @@
             "items" : {
               "type" : "string"
             }
+          },
+          "event" : {
+            "type" : "string"
           }
         }
       },
@@ -7032,6 +7035,12 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/Acquisition"
+            }
+          },
+          "splits" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
             }
           }
         }
@@ -7261,6 +7270,61 @@
             "enum" : [ "USER", "ADMIN" ]
           }
         }
+      },
+      "CohortMatrixFilter" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string",
+            "maxLength" : 64
+          },
+          "value" : {
+            "type" : "string",
+            "maxLength" : 256
+          }
+        },
+        "required" : [ "key", "value" ]
+      },
+      "CohortMatrixRequest" : {
+        "type" : "object",
+        "properties" : {
+          "period" : {
+            "type" : "string",
+            "description" : "Cohort period: a UTC day, a Monday-start week or a calendar month.",
+            "enum" : [ "day", "week", "month" ]
+          },
+          "variant" : {
+            "type" : "string",
+            "description" : "`exact` counts actors active on day N. `rolling` counts actors active on any day from N to the horizon. `survival` counts actors active on every day from 0 to N.",
+            "enum" : [ "exact", "rolling", "survival" ]
+          },
+          "horizon_days" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Last offset in days, from 1 to 365.",
+            "maximum" : 365,
+            "minimum" : 1
+          },
+          "minimum_cohort" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Smallest cohort reported. Defaults to 20.",
+            "minimum" : 1
+          },
+          "split" : {
+            "type" : "string",
+            "description" : "Splits the cohorts by a split key the project type allows, or `dropped_off`.",
+            "maxLength" : 64
+          },
+          "filters" : {
+            "type" : "array",
+            "description" : "Cohort filters, one per key. Keys are the allowed split keys and `dropped_off`.",
+            "items" : {
+              "$ref" : "#/components/schemas/CohortMatrixFilter"
+            }
+          }
+        },
+        "required" : [ "horizon_days", "period", "variant" ]
       },
       "QueryAcquisitionValue" : {
         "type" : "object",
@@ -7516,6 +7580,10 @@
           "presence" : {
             "$ref" : "#/components/schemas/QueryPresence",
             "description" : "Source `actors` only: answers presence and reach measures instead of the actor metrics. Not allowed on dashboards."
+          },
+          "cohort_matrix" : {
+            "$ref" : "#/components/schemas/CohortMatrixRequest",
+            "description" : "Source `actors` with aggregation `retention_curve` only: the retention matrix. Not allowed on dashboards."
           }
         },
         "required" : [ "from", "to" ]
@@ -7596,6 +7664,116 @@
           }
         },
         "required" : [ "gaps", "revision", "status" ]
+      },
+      "CohortMatrix" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string",
+            "enum" : [ "ok", "building", "partial" ]
+          },
+          "period" : {
+            "type" : "string"
+          },
+          "variant" : {
+            "type" : "string"
+          },
+          "horizon_days" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "minimum_cohort" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "split" : {
+            "type" : "string"
+          },
+          "history_from" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "rows" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CohortMatrixRow"
+            }
+          },
+          "suppressed_rows" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "curve" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CohortMatrixCell"
+            }
+          },
+          "kpis" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CohortMatrixCell"
+            }
+          }
+        },
+        "required" : [ "curve", "horizon_days", "kpis", "minimum_cohort", "period", "rows", "status", "suppressed_rows", "variant" ]
+      },
+      "CohortMatrixCell" : {
+        "type" : "object",
+        "properties" : {
+          "offset" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "eligible" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "returned" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "lost" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "pending" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "fraction" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "Null when unavailable, never zero for an empty denominator."
+          }
+        },
+        "required" : [ "eligible", "lost", "offset", "pending", "returned" ]
+      },
+      "CohortMatrixRow" : {
+        "type" : "object",
+        "properties" : {
+          "period_start" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "group" : {
+            "type" : "string"
+          },
+          "entrants" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "suppressed" : {
+            "type" : "boolean"
+          },
+          "cells" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CohortMatrixCell"
+            }
+          }
+        },
+        "required" : [ "cells", "group", "period_start", "suppressed" ]
       },
       "Group" : {
         "type" : "object",
@@ -7800,6 +7978,14 @@
           "presence" : {
             "$ref" : "#/components/schemas/PresenceResult",
             "description" : "Presence answers only: the measure's values, with the snapshot they were read from."
+          },
+          "cohort_matrix" : {
+            "$ref" : "#/components/schemas/CohortMatrix",
+            "description" : "Retention matrix answers only."
+          },
+          "return_interval" : {
+            "$ref" : "#/components/schemas/ReturnInterval",
+            "description" : "Average return interval answers only."
           }
         },
         "required" : [ "elapsed_ms", "from", "to" ]
@@ -7826,6 +8012,25 @@
           }
         },
         "required" : [ "group", "values" ]
+      },
+      "ReturnInterval" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string",
+            "enum" : [ "ok", "building", "partial" ]
+          },
+          "average_return_interval_ms" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "Milliseconds. Null when no actor returned."
+          },
+          "returning_actors" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "returning_actors", "status" ]
       },
       "Series" : {
         "type" : "object",

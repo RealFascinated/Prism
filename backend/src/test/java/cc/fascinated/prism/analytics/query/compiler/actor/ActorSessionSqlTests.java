@@ -274,7 +274,7 @@ class ActorSessionSqlTests {
 			"player.heartbeat", "player.quit", null, 60, backendKeys);
 		return new ActorRules(1, KIND, "Player", Set.of(ApiKeyKind.PUBLIC),
 			new ActorRules.Identity("actor_id", ValueFormat.TEXT), Map.of(), "server", ActorRules.Mode.LIFECYCLE,
-			List.of(proxy, backend), null, List.of(), List.of());
+			List.of(proxy, backend), null, List.of(), List.of(), null);
 	}
 
 	private static ProjectPack pack() {
@@ -285,6 +285,6 @@ class ActorSessionSqlTests {
 	private static QueryProperties properties() {
 		return new QueryProperties(Duration.ofDays(400), 2000, 720, 100, 50, 3, 10, 100, 1_000_000L,
 			Duration.ofSeconds(10), 2_147_483_648L, 1_000_000_000L, Duration.ofDays(7), 50, 100, 128,
-			Duration.ofMillis(500), 20, Duration.ofDays(1825), 2700, Duration.ofDays(1825));
+			Duration.ofMillis(500), 20, Duration.ofDays(1825), 2700, Duration.ofDays(1825), 250000L);
 	}
 }

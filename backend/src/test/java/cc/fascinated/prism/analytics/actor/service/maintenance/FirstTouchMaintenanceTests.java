@@ -190,8 +190,8 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 			Mode.LIFECYCLE,
 			List.of(new Stream("backend", false, List.of("backend"), "player.join", "player.heartbeat", "player.quit",
 				null, 60, new StreamKeys("server", null, 64, null, 300_000L, null))), null, List.of(),
-			List.of(new Acquisition("join_host", ValueFormat.DNS, 253, null),
-				new Acquisition("country", ValueFormat.ISO_ALPHA2, 2, null)));
+			List.of(new Acquisition("join_host", ValueFormat.DNS, 253, null, null),
+				new Acquisition("country", ValueFormat.ISO_ALPHA2, 2, null, null)), null);
 	}
 
 	private static long daysAgo(int days) {

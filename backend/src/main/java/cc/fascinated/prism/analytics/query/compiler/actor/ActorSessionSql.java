@@ -120,7 +120,7 @@ public final class ActorSessionSql {
 	 *
 	 * @return the CTEs that select the winning version, then filter its stream and remove tombstones
 	 */
-	private static String versions(ActorPlan plan) {
+	static String versions(ActorPlan plan) {
 		String scope = plan.partitionValue() == null ? "'actor'" : "'partition'";
 		String partition = plan.partitionValue() == null
 			? ""

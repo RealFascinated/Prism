@@ -50,6 +50,8 @@
 	"acquisition": [
 		{"key": "join_host", "format": "DNS", "maxLength": 253},
 		{"key": "country", "format": "ISO_ALPHA2", "maxLength": 2},
-		{"key": "platform", "format": "ENUM", "maxLength": 7, "values": ["java", "bedrock"]}
-	]
+		{"key": "platform", "format": "ENUM", "maxLength": 7, "values": ["java", "bedrock"]},
+		{"key": "server", "format": "UUIDV7", "maxLength": 36, "event": "player.join"}
+	],
+	"splits": ["join_host", "country", "platform", "server"]
 }

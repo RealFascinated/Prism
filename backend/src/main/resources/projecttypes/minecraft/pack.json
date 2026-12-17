@@ -10,14 +10,14 @@
 		"backend": ["player.", "prism.actor_traits"]
 	},
 	"events": [
-		{"name": "player.join", "label": "Player joined", "layers": ["backend"], "firstActivity": false, "fields": [], "enriched": []},
-		{"name": "player.heartbeat", "label": "Player heartbeat", "layers": ["backend"], "firstActivity": false, "fields": [], "enriched": []},
+		{"name": "player.join", "label": "Player joined", "layers": ["backend"], "firstActivity": false, "fields": [{"key": "server", "format": "UUIDV7"}], "enriched": []},
+		{"name": "player.heartbeat", "label": "Player heartbeat", "layers": ["backend"], "firstActivity": false, "fields": [{"key": "server", "format": "UUIDV7"}], "enriched": []},
 		{
 			"name": "player.quit",
 			"label": "Player left",
 			"layers": ["backend"],
 			"firstActivity": false,
-			"fields": [],
+			"fields": [{"key": "server", "format": "UUIDV7"}],
 			"enriched": [],
 			"schema": {
 			"type": "object",
@@ -27,8 +27,8 @@
 			}
 		}
 		},
-		{"name": "player.death", "label": "Player died", "layers": ["backend"], "firstActivity": false, "fields": [], "enriched": []},
-		{"name": "prism.actor_traits", "label": "Player traits", "layers": ["backend"], "firstActivity": false, "fields": [], "enriched": []},
+		{"name": "player.death", "label": "Player died", "layers": ["backend"], "firstActivity": false, "fields": [{"key": "server", "format": "UUIDV7"}], "enriched": []},
+		{"name": "prism.actor_traits", "label": "Player traits", "layers": ["backend"], "firstActivity": false, "fields": [{"key": "server", "format": "UUIDV7"}], "enriched": []},
 		{
 			"name": "network.join",
 			"label": "Network joined",
@@ -37,19 +37,20 @@
 			"fields": [
 				{"key": "join_host", "format": "DNS"},
 				{"key": "country", "format": "ISO_ALPHA2"},
-				{"key": "platform", "format": "ENUM", "values": ["java", "bedrock"]}
+				{"key": "platform", "format": "ENUM", "values": ["java", "bedrock"]},
+				{"key": "server", "format": "UUIDV7"}
 			],
 			"enriched": ["country"],
 			"transient": ["client_ip"]
 		},
-		{"name": "network.heartbeat", "label": "Network heartbeat", "layers": ["proxy"], "firstActivity": false, "fields": [], "enriched": []},
-		{"name": "network.switch", "label": "Network switch", "layers": ["proxy"], "firstActivity": false, "fields": [], "enriched": []},
+		{"name": "network.heartbeat", "label": "Network heartbeat", "layers": ["proxy"], "firstActivity": false, "fields": [{"key": "server", "format": "UUIDV7"}], "enriched": []},
+		{"name": "network.switch", "label": "Network switch", "layers": ["proxy"], "firstActivity": false, "fields": [{"key": "server", "format": "UUIDV7"}], "enriched": []},
 		{
 			"name": "network.quit",
 			"label": "Network left",
 			"layers": ["proxy"],
 			"firstActivity": false,
-			"fields": [],
+			"fields": [{"key": "server", "format": "UUIDV7"}],
 			"enriched": [],
 			"schema": {
 			"type": "object",

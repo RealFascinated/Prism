@@ -60,10 +60,10 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 	private static final List<Stream> STREAMS = List.of(new Stream("backend", false, List.of("backend"), "player.join",
 		"player.heartbeat", "player.quit", null, 60, new StreamKeys("server", null, 64, null, 300_000L, null)));
 	private static final ActorRules RULES = new ActorRules(1, KIND, "Actor", Set.of(),
-		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE, STREAMS, null, List.of(), List.of());
+		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE, STREAMS, null, List.of(), List.of(), null);
 	private static final ActorRules RULES_WITH_ACQUISITION = new ActorRules(2, KIND, "Actor", Set.of(),
 		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE, STREAMS, null, List.of(),
-		List.of(new Acquisition("join_host", ValueFormat.DNS, 253, null)));
+		List.of(new Acquisition("join_host", ValueFormat.DNS, 253, null, null)), null);
 
 	@Autowired
 	private ActorBuildService buildService;

@@ -196,7 +196,7 @@ class ActorDayBackfillTests {
 	private void publishActivity(UUID projectId, String kind, String... activity) {
 		ActorRules rules = new ActorRules(1, kind, "Label", Set.of(ApiKeyKind.PUBLIC),
 			new ActorRules.Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.NONE, List.of(), null,
-			List.of(activity), List.of());
+			List.of(activity), List.of(), null);
 		new ActorActivityNames(client).publish(projectId, kind, 1, rules);
 	}
 

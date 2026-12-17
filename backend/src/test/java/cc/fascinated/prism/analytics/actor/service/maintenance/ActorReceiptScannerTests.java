@@ -37,7 +37,7 @@ class ActorReceiptScannerTests extends SessionStoreTestBase {
 	private static final ActorRules RULES = new ActorRules(1, KIND, "Actor", Set.of(),
 		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE,
 		List.of(new Stream("backend", false, List.of("backend"), "player.join", "player.heartbeat", "player.quit", null,
-			60, null)), null, List.of(), List.of());
+			60, null)), null, List.of(), List.of(), null);
 	private static final ActorBuildProperties PROPERTIES = new ActorBuildProperties(Duration.ofSeconds(30),
 		Duration.ofSeconds(5), Duration.ofSeconds(10), 2, Duration.ofMinutes(5), Duration.ofHours(1), true);
 

@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.compiler.actor;
 
+import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseSql;
 import java.util.List;
 
 /**
@@ -41,7 +42,7 @@ public final class ActorAcquisitionSql {
 			+ "tupleElement(state, 2) AS value FROM ("
 			+ "SELECT actor_id, argMinMerge(first_state) AS state FROM actor_first_touch "
 			+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
-			+ "AND dimension = {acquisitionDimension:String} AND revision = {rulesRevision:UInt64} AND actor_id != '' "
+			+ "AND dimension = " + ClickHouseSql.literal(dimension) + " AND revision = {rulesRevision:UInt64} AND actor_id != '' "
 			+ "GROUP BY actor_id "
 			+ "HAVING min(first_at) >= fromUnixTimestamp64Milli({scanFromMs:Int64}) "
 			+ "AND min(first_at) < fromUnixTimestamp64Milli({receiptMs:Int64}))";

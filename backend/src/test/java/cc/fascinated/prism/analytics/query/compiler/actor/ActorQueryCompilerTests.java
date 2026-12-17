@@ -131,7 +131,7 @@ class ActorQueryCompilerTests {
 	private static ActorRules rules() {
 		return new ActorRules(1, KIND, "Visitor", Set.of(ApiKeyKind.PUBLIC),
 			new ActorRules.Identity("actor_id", ValueFormat.TEXT), Map.of(), null, ActorRules.Mode.NONE, List.of(),
-			null, List.of("visit.join"), List.of());
+			null, List.of("visit.join"), List.of(), null);
 	}
 
 	private static ProjectPack pack() {
@@ -142,6 +142,6 @@ class ActorQueryCompilerTests {
 	private static QueryProperties properties(int maxRetainedLookbackDays) {
 		return new QueryProperties(Duration.ofDays(400), 2000, 720, 100, 50, 3, 10, 100, 1_000_000L,
 			Duration.ofSeconds(10), 2_147_483_648L, 1_000_000_000L, Duration.ofDays(7), 50, 100, 128,
-			Duration.ofMillis(500), 20, Duration.ofDays(maxRetainedLookbackDays), 2700, Duration.ofDays(1825));
+			Duration.ofMillis(500), 20, Duration.ofDays(maxRetainedLookbackDays), 2700, Duration.ofDays(1825), 250000L);
 	}
 }

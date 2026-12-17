@@ -34,6 +34,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param maxCohortProbes          most join probes a cohort request may make: cohort days times horizon values
  * @param retainedScanBudget       longest span of retained history one presence query may scan; a longer scan answers
  *                                 {@code over_budget} instead of running
+ * @param maxRetentionCells        most grid cells a retention matrix may cover: periods times offsets times split groups
  */
 @ConfigurationProperties("prism.query")
 public record QueryProperties(
@@ -57,5 +58,6 @@ public record QueryProperties(
 	@DefaultValue("20") int slowMaxPerInterval,
 	@DefaultValue("1825d") Duration maxRetainedLookback,
 	@DefaultValue("2700") int maxCohortProbes,
-	@DefaultValue("1825d") Duration retainedScanBudget) {
+	@DefaultValue("1825d") Duration retainedScanBudget,
+	@DefaultValue("250000") long maxRetentionCells) {
 }

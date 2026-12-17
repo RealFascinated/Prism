@@ -20,8 +20,9 @@ import org.springframework.stereotype.Service;
 
 /**
  * Installs the first-touch bindings of a project's kinds and fills {@code actor_first_touch} from the retained events.
- * The bindings are the pack's first-activity event crossed with the kind's acquisition keys, one row per pair at the
- * kind's rules revision. A project-type pack without a first-activity event installs none.
+ * The bindings are the acquisition dimensions' events crossed with the kind's acquisition keys: a dimension names its
+ * event, or the pack's first-activity event when it names none. One row per pair at the kind's rules revision. A
+ * project-type pack without a first-activity event installs none for dimensions that name none.
  * <p>
  * Writes run under the project's fence from {@link ActorMaintenance}, so ingest and publication wait for them. Every
  * write is merge-safe: a first touch is an {@code argMin} over the same events, so a repeated fill yields the same state.
@@ -104,12 +105,15 @@ public class FirstTouchMaintenance {
 		try {
 			for (ActorKindRow kind : actorKindRepository.findAllOfProject(projectId)) {
 				ActorRules rules = currentRules(kind);
-				if (firstActivityEvent.isEmpty() || rules.acquisition() == null) {
+				if (rules.acquisition() == null) {
 					continue;
 				}
 				for (Acquisition dimension : rules.acquisition()) {
-					installBinding(projectId, kind.getKind(), kind.getRevision(), firstActivityEvent.get(),
-						dimension.key());
+					String eventName = dimension.event() != null ? dimension.event() : firstActivityEvent.orElse(null);
+					if (eventName == null) {
+						continue;
+					}
+					installBinding(projectId, kind.getKind(), kind.getRevision(), eventName, dimension.key());
 				}
 				backfill(projectId, kind.getKind(), kind.getRevision());
 			}

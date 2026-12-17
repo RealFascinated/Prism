@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Checks one actor preset against the event catalogue of its pack. A preset may only name events the pack declares, in
@@ -37,7 +38,7 @@ public final class ActorRulesValidator {
 	private static final long MAX_STREAM_MILLIS = 86_400_000L;
 	private static final int MAX_INACTIVITY_SECONDS = 86400;
 	private static final Set<ValueFormat> SCALAR_FORMATS = Set.of(ValueFormat.DNS, ValueFormat.PRINTABLE,
-		ValueFormat.ISO_ALPHA2, ValueFormat.ENUM, ValueFormat.TEXT);
+		ValueFormat.ISO_ALPHA2, ValueFormat.ENUM, ValueFormat.TEXT, ValueFormat.UUIDV7);
 
 	/**
 	 * Validates a preset and throws on the first problem.
@@ -65,6 +66,7 @@ public final class ActorRulesValidator {
 		validateMode(rules);
 		validateActivity(rules, eventsByName);
 		validateAcquisition(rules, eventsByName);
+		validateSplits(rules);
 	}
 
 	private static void validateIdentity(ActorRules rules) {
@@ -231,19 +233,46 @@ public final class ActorRulesValidator {
 			}
 			EnumValues.validate("acquisition " + dimension.key(), dimension.format(), dimension.values(),
 				dimension.maxLength());
+			if (dimension.event() != null && !eventsByName.containsKey(dimension.event())) {
+				throw reject("acquisition " + dimension.key() + " names event " + dimension.event() + " which the pack does not declare");
+			}
 			if (!declaresField(dimension, eventsByName)) {
-				throw reject("acquisition " + dimension.key() + " is not declared as a field of any event with the same"
-					+ " format and values");
+				throw reject("acquisition " + dimension.key() + " is not declared as a field of "
+					+ (dimension.event() == null ? "any event" : dimension.event()) + " with the same format and values");
 			}
 		}
 	}
 
 	/**
-	 * Whether some event of the pack declares the dimension's key with the same format and, for ENUM, the same values.
-	 * The event's own declaration is what ingest checks, so the two must agree.
+	 * Checks the split allowlist: each entry is a declared acquisition dimension, listed once.
+	 *
+	 * @throws IllegalArgumentException when an entry is blank, repeated or not a declared acquisition dimension
+	 */
+	private static void validateSplits(ActorRules rules) {
+		if (rules.splits() == null) {
+			return;
+		}
+		Set<String> declared = rules.acquisition().stream().map(Acquisition::key).collect(Collectors.toSet());
+		Set<String> seen = new HashSet<>();
+		for (String split : rules.splits()) {
+			if (!seen.add(split)) {
+				throw reject("splits lists " + split + " twice");
+			}
+			if (!declared.contains(split)) {
+				throw reject("splits names " + split + " which is not a declared acquisition dimension");
+			}
+		}
+	}
+
+	/**
+	 * Whether the dimension's event (or, without one, some event) of the pack declares the dimension's key with the same
+	 * format and, for ENUM, the same values. The event's own declaration is what ingest checks, so the two must agree.
 	 */
 	private static boolean declaresField(Acquisition dimension, Map<String, EventDescriptor> eventsByName) {
 		for (EventDescriptor event : eventsByName.values()) {
+			if (dimension.event() != null && !dimension.event().equals(event.name())) {
+				continue;
+			}
 			for (EventField field : event.fields()) {
 				if (field.key().equals(dimension.key()) && field.format() == dimension.format()
 					&& sameValues(field, dimension)) {

@@ -44,7 +44,7 @@ class SessionReplayTests {
 		"player.quit", null, 60, new StreamKeys("server", null, 64, null, 300_000L, ACTIVITY));
 	private static final ActorRules PLAYER_RULES = lifecycleRules(PLAYER_STREAM);
 	private static final ActorRules WEB_RULES = new ActorRules(1, "web", "Web", Set.<ApiKeyKind>of(),
-		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.INACTIVITY, null, 1800, List.of(), List.of());
+		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.INACTIVITY, null, 1800, List.of(), List.of(), null);
 
 	/** The vector file pins every session case; each one runs through the replay and the generic topology. */
 	@Test
@@ -342,7 +342,7 @@ class SessionReplayTests {
 
 	private static ActorRules lifecycleRules(Stream stream) {
 		return new ActorRules(1, "player", "Player", Set.<ApiKeyKind>of(), new Identity("actor_id", ValueFormat.TEXT),
-			Map.of(), "server", Mode.LIFECYCLE, List.of(stream), null, List.of(), List.of());
+			Map.of(), "server", Mode.LIFECYCLE, List.of(stream), null, List.of(), List.of(), null);
 	}
 
 	private static ReplayEvent toReplayEvent(JsonNode vectorEvent, boolean web) {

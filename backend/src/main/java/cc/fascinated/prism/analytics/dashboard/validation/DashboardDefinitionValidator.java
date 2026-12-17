@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.dashboard.validation;
 
+import cc.fascinated.prism.analytics.query.service.ActorRetentionService;
 import cc.fascinated.prism.analytics.query.compiler.shared.Aggregation;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.validation.PropertyKeys;
@@ -307,7 +308,7 @@ public class DashboardDefinitionValidator {
 	}
 
 	/**
-	 * Rejects the actor-only query fields on any source but {@code actors}, and the presence block on every panel: presence
+	 * Rejects the actor-only query fields on any source but {@code actors}, and the presence and retention matrix blocks on every panel: these
 	 * answers are read through the query endpoint only.
 	 *
 	 * @param query a panel query
@@ -318,6 +319,15 @@ public class DashboardDefinitionValidator {
 	private static void checkActorOnlyFields(JsonNode query, String prefix) {
 		if (query.has("presence")) {
 			throw invalid(prefix + ".query.presence: presence answers are not available on dashboards");
+		}
+		if (query.has("cohort_matrix")) {
+			throw invalid(prefix + ".query.cohort_matrix: retention matrices are not available on dashboards");
+		}
+		String aggregation = query.path("aggregation").asString();
+		boolean retentionAggregation = ActorRetentionService.RETENTION_CURVE.equals(aggregation)
+			|| ActorRetentionService.AVERAGE_RETURN_INTERVAL.equals(aggregation);
+		if (retentionAggregation && ACTORS_SOURCE.equals(query.path("source").asString())) {
+			throw invalid(prefix + ".query.aggregation: " + aggregation + " is not available on dashboards");
 		}
 		if (ACTORS_SOURCE.equals(query.path("source").asString())) {
 			return;

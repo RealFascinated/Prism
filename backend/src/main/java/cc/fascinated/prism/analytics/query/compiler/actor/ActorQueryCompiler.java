@@ -46,6 +46,30 @@ public final class ActorQueryCompiler {
 	 */
 	public static ActorPlan plan(UUID projectId, ProjectPack pack, ActorRules rules, ActorRequest request,
 		int retentionDays, QueryProperties properties) {
+		return plan(projectId, pack, rules, request, retentionDays, properties, qualifyingNames(rules, request.streamId()));
+	}
+
+	/**
+	 * Plans a retention matrix. An actor counts as active on the kind's declared activity events whichever stream
+	 * reported them, because a matrix never splits by stream. {@link #plan} instead requires the kind's stream join and
+	 * heartbeat events to be activity, which a retention matrix does not need.
+	 *
+	 * @param projectId      the authorized project, from the session
+	 * @param pack           the project's type pack, which declares the first-activity events
+	 * @param rules          the kind's published rules
+	 * @param request        the matrix query, which names no stream
+	 * @param retentionDays  the project's retention in days
+	 * @param properties     the query limits
+	 * @return the plan
+	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code invalid_query} when the request breaks a limit
+	 */
+	public static ActorPlan planActivity(UUID projectId, ProjectPack pack, ActorRules rules, ActorRequest request,
+		int retentionDays, QueryProperties properties) {
+		return plan(projectId, pack, rules, request, retentionDays, properties, activityNames(rules));
+	}
+
+	private static ActorPlan plan(UUID projectId, ProjectPack pack, ActorRules rules, ActorRequest request,
+		int retentionDays, QueryProperties properties, List<String> qualifyingNames) {
 		List<ActorMetric> metrics = request.metrics();
 		if (metrics == null || metrics.isEmpty()) {
 			throw QueryErrors.invalid("metrics must name at least one metric");
@@ -63,7 +87,6 @@ public final class ActorQueryCompiler {
 			throw QueryErrors.invalid("the window may span at most " + maxWindowDays + " days");
 		}
 		List<Integer> horizonDays = horizons(family, request.horizonDays(), window, properties.maxCohortProbes());
-		List<String> qualifyingNames = qualifyingNames(rules, request.streamId());
 		List<String> firstActivityNames = pack.events().stream()
 			.filter(ProjectPack.EventDescriptor::firstActivity)
 			.map(ProjectPack.EventDescriptor::name)
@@ -163,6 +186,13 @@ public final class ActorQueryCompiler {
 	}
 
 	/**
+	 * The kind's declared activity events. A kind that declares none counts every event.
+	 */
+	private static List<String> activityNames(ActorRules rules) {
+		return rules.activity() == null ? List.of() : List.copyOf(rules.activity());
+	}
+
+	/**
 	 * Resolves the event names that make an actor active. A stream counts its join and heartbeat events, which the kind's
 	 * activity must count; a kind without streams counts its activity names, and an empty activity list counts every event.
 	 */
@@ -172,7 +202,7 @@ public final class ActorQueryCompiler {
 			if (streamId != null) {
 				throw QueryErrors.invalid("this actor kind has no streams");
 			}
-			return rules.activity() == null ? List.of() : List.copyOf(rules.activity());
+			return activityNames(rules);
 		}
 		List<ActorRules.Stream> selected = rules.streams().stream()
 			.filter((candidate) -> streamId == null || candidate.id().equals(streamId))

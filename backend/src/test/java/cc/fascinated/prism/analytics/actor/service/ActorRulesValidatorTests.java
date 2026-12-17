@@ -41,7 +41,7 @@ class ActorRulesValidatorTests {
 
 	private static Stream<Arguments> invalidRules() {
 		Map<String, EventDescriptor> platformEvents = eventsWith(new EventField("platform", ValueFormat.ENUM, PLATFORMS));
-		Acquisition joinHost = new Acquisition("join_host", ValueFormat.DNS, 253, PLATFORMS);
+		Acquisition joinHost = new Acquisition("join_host", ValueFormat.DNS, 253, PLATFORMS, null);
 		return Stream.of(
 			Arguments.of(presetWith(Map.of(), platform(null, 7)), platformEvents, "needs a values list"),
 			Arguments.of(presetWith(Map.of(), platform(List.of(), 7)), platformEvents, "needs a values list"),
@@ -61,7 +61,7 @@ class ActorRulesValidatorTests {
 	}
 
 	private static Acquisition platform(List<String> values, int maxLength) {
-		return new Acquisition("platform", ValueFormat.ENUM, maxLength, values);
+		return new Acquisition("platform", ValueFormat.ENUM, maxLength, values, null);
 	}
 
 	private static Map<String, EventDescriptor> eventsWith(EventField... fields) {
@@ -72,6 +72,6 @@ class ActorRulesValidatorTests {
 	private static ActorRules presetWith(Map<String, ValueFormat> required, Acquisition... acquisition) {
 		return new ActorRules(1, "player", "Player", Set.of(ApiKeyKind.SECRET),
 			new Identity("player_uuid", ValueFormat.CANONICAL_UUID), required, null, Mode.NONE, List.of(), null,
-			List.of(), List.of(acquisition));
+			List.of(), List.of(acquisition), null);
 	}
 }

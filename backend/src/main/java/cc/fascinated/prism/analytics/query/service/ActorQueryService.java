@@ -233,6 +233,7 @@ public class ActorQueryService {
 		unsupported.put("order_by", request.orderBy() != null);
 		unsupported.put("limit", request.limit() != null);
 		unsupported.put("min_interval", request.minInterval() != null);
+		unsupported.put("cohort_matrix", request.cohortMatrix() != null);
 		for (Map.Entry<String, Boolean> entry : unsupported.entrySet()) {
 			if (entry.getValue()) {
 				throw QueryErrors.invalid(entry.getKey() + " is not available with the actors source");
@@ -255,7 +256,7 @@ public class ActorQueryService {
 	 * Builds the reported window. The start is the UTC day of {@code from}; the end is the UTC day of the last instant
 	 * before {@code to}, so a window ending at midnight does not report the next day.
 	 */
-	private static ActorWindow window(QueryRequest request) {
+	static ActorWindow window(QueryRequest request) {
 		Instant from = QueryWindows.parseInstant(request.from(), "from");
 		Instant to = QueryWindows.parseInstant(request.to(), "to");
 		if (!to.isAfter(from)) {
@@ -401,7 +402,7 @@ public class ActorQueryService {
 		Instant to = UtcDays.startOfDay(window.lastDay().plusDays(1));
 		if (plan.family() == ActorFamily.COHORT) {
 			return new QueryResponse(from, to, 0, null, null, null,
-				cohortTableColumns(plan.acquisitionDimension(), requested, false), List.of(), 0L, false, null, null, coverage, null);
+				cohortTableColumns(plan.acquisitionDimension(), requested, false), List.of(), 0L, false, null, null, coverage, null, null, null);
 		}
 		List<QueryColumn> columns = new ArrayList<>();
 		List<Object> nulls = new ArrayList<>();
@@ -410,7 +411,7 @@ public class ActorQueryService {
 			nulls.add(null);
 		}
 		return new QueryResponse(from, to, 0, null, null, null, columns, List.of(nulls), 1L, false, null, null,
-			coverage, null);
+			coverage, null, null, null);
 	}
 
 	/**
@@ -512,7 +513,7 @@ public class ActorQueryService {
 		return new QueryResponse(UtcDays.startOfDay(window.firstDay()),
 			UtcDays.startOfDay(window.lastDay().plusDays(1)), elapsedMs, null, null, null,
 			columns, rows, (long) rows.size(), false, null, null,
-			coverageResponse(raw, coverage, compiled.scan(), window, null, null, null), null);
+			coverageResponse(raw, coverage, compiled.scan(), window, null, null, null), null, null, null);
 	}
 
 	/**
@@ -537,7 +538,7 @@ public class ActorQueryService {
 		return new QueryResponse(UtcDays.startOfDay(window.firstDay()),
 			UtcDays.startOfDay(window.lastDay().plusDays(1)), elapsedMs, null, null, null,
 			columns, List.of(cells), 1L, false, null, null,
-			coverageResponse(raw, coverage, compiled.scan(), window, estimated, incomplete, censored), null);
+			coverageResponse(raw, coverage, compiled.scan(), window, estimated, incomplete, censored), null, null, null);
 	}
 
 	/**
@@ -727,7 +728,7 @@ public class ActorQueryService {
 		return compiled.coverage();
 	}
 
-	private static ActorCoverageResponse coverageResponse(ActorSnapshotService.SessionCoverage raw, ActorCoverage coverage,
+	static ActorCoverageResponse coverageResponse(ActorSnapshotService.SessionCoverage raw, ActorCoverage coverage,
 		long revision, String status, List<ActorCoverageResponse.ActorCoverageGap> gaps, Long estimated, Long incomplete,
 		Long censored) {
 		return new ActorCoverageResponse(raw.historyFrom(), raw.receiptUntil(), raw.builtAt(),
@@ -739,7 +740,7 @@ public class ActorQueryService {
 	 * Builds coverage for a window with a scan. Unavailable days make the coverage partial and expired days are listed
 	 * as gaps.
 	 */
-	private static ActorCoverageResponse coverageResponse(ActorSnapshotService.SessionCoverage raw, ActorCoverage coverage,
+	static ActorCoverageResponse coverageResponse(ActorSnapshotService.SessionCoverage raw, ActorCoverage coverage,
 		ActorScan scan, ActorWindow window, Long estimated, Long incomplete, Long censored) {
 		List<ActorCoverageResponse.ActorCoverageGap> gaps = new ArrayList<>();
 		if (window.firstDay().isBefore(scan.scanFrom())) {
@@ -790,7 +791,7 @@ public class ActorQueryService {
 		ActorCoverageResponse coverage) {
 		return new QueryResponse(UtcDays.startOfDay(window.firstDay()),
 			UtcDays.startOfDay(window.lastDay().plusDays(1)), elapsedMs, DAY_INTERVAL,
-			dayTimestamps(window), series, null, null, null, null, null, null, coverage, null);
+			dayTimestamps(window), series, null, null, null, null, null, null, coverage, null, null, null);
 	}
 
 	/**

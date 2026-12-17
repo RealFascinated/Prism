@@ -217,7 +217,7 @@ class ActorContextValidatorTests {
 			stream.graceSeconds(), keys)).toList();
 		return new ActorRules(rules.version(), rules.kind(), rules.label(), rules.keyKinds(), rules.identity(),
 			rules.required(), rules.partition(), rules.mode(), streams, rules.inactivitySeconds(), rules.activity(),
-			rules.acquisition());
+			rules.acquisition(), null);
 	}
 
 	private static Map<String, ActorRules> rulesByKind(ProjectPack pack) {

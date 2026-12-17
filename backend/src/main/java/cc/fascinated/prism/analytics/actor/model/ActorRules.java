@@ -23,11 +23,13 @@ import java.util.Set;
  * @param inactivitySeconds the idle gap that ends a session, used by {@link Mode#INACTIVITY}
  * @param activity the event names that count as activity; empty means every event counts
  * @param acquisition the first-touch dimensions, at most four
+ * @param splits the acquisition dimensions a retention matrix may split or filter cohorts by; each must be declared in
+ *               {@code acquisition}, and {@code null} or empty allows none
  */
 @JsonIgnoreProperties(ignoreUnknown = false)
 public record ActorRules(int version, String kind, String label, Set<ApiKeyKind> keyKinds, Identity identity,
 	Map<String, ValueFormat> required, String partition, Mode mode, List<Stream> streams, Integer inactivitySeconds,
-	List<String> activity, List<Acquisition> acquisition) {
+	List<String> activity, List<Acquisition> acquisition, List<String> splits) {
 
 	/**
 	 * How an actor's sessions are bounded.
@@ -99,8 +101,9 @@ public record ActorRules(int version, String kind, String label, Set<ApiKeyKind>
 	 * @param format the scalar format of the value
 	 * @param maxLength the longest accepted value in characters
 	 * @param values the accepted values, exact match, present only with {@link ValueFormat#ENUM}
+	 * @param event the event whose first occurrence sets the value, or {@code null} for the pack's first-activity event
 	 */
 	@JsonIgnoreProperties(ignoreUnknown = false)
-	public record Acquisition(String key, ValueFormat format, int maxLength, List<String> values) {
+	public record Acquisition(String key, ValueFormat format, int maxLength, List<String> values, String event) {
 	}
 }

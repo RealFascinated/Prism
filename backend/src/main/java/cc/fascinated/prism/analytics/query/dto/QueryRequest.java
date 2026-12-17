@@ -38,6 +38,7 @@ import java.util.List;
  * @param acquisitionDimension source {@code actors} only: the first-touch dimension cohorts are grouped by
  * @param acquisitionValue source {@code actors} only: the one acquisition group to select
  * @param presence    source {@code actors} only: presence options, which replace the metrics
+ * @param cohortMatrix source {@code actors} with aggregation {@code retention_curve} only: the retention matrix to compute
  */
 public record QueryRequest(
 	@JsonProperty("event_name") @Schema(description = "Exactly one of this and an `event_name` filter. Not allowed with source `metrics`.") String eventName,
@@ -65,5 +66,6 @@ public record QueryRequest(
 	@JsonProperty("horizon_days") @Schema(description = "Source `actors` only: cohort horizons in days, 1 to 365. Cohort metrics need at least one.") List<Integer> horizonDays,
 	@JsonProperty("acquisition_dimension") @Schema(description = "Source `actors` only: groups cohorts by this first-touch dimension of the kind.") String acquisitionDimension,
 	@JsonProperty("acquisition_value") @Schema(description = "Source `actors` only: restricts the cohorts to one acquisition group. Needs `acquisition_dimension`.") QueryAcquisitionValue acquisitionValue,
-	@JsonProperty("presence") @Schema(description = "Source `actors` only: answers presence and reach measures instead of the actor metrics. Not allowed on dashboards.") QueryPresence presence) {
+	@JsonProperty("presence") @Schema(description = "Source `actors` only: answers presence and reach measures instead of the actor metrics. Not allowed on dashboards.") QueryPresence presence,
+	@JsonProperty("cohort_matrix") @Schema(description = "Source `actors` with aggregation `retention_curve` only: the retention matrix. Not allowed on dashboards.") CohortMatrixRequest cohortMatrix) {
 }

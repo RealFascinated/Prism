@@ -25,6 +25,8 @@ import java.util.List;
  * @param truncated   table: whether {@code limit} cut rows off; grouped time series: whether groups were left out
  * @param coverage    {@code actors} source only: what the actor data behind the answer covers
  * @param presence    presence answers only: the measure's values
+ * @param cohortMatrix retention matrix answers only: the matrix
+ * @param returnInterval average return interval answers only: the interval
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record QueryResponse(
@@ -41,7 +43,9 @@ public record QueryResponse(
 	@JsonProperty("value_bounds") @Schema(description = "Distribution only: the edges of the value columns, ascending. Column `i` covers values above `value_bounds[i]` up to `value_bounds[i+1]`. Empty when there were no observations.") List<Double> valueBounds,
 	@JsonProperty("cells") @Schema(description = "Distribution only: the non-empty cells as `[time index, value column, observations]`, where the time index points into `timestamps`.") List<List<Long>> cells,
 	@JsonProperty("coverage") @Schema(description = "`actors` source only: what the actor data behind the answer covers. Null values mean unavailable, never zero.") ActorCoverageResponse coverage,
-	@JsonProperty("presence") @Schema(description = "Presence answers only: the measure's values, with the snapshot they were read from.") PresenceResult presence) {
+	@JsonProperty("presence") @Schema(description = "Presence answers only: the measure's values, with the snapshot they were read from.") PresenceResult presence,
+	@JsonProperty("cohort_matrix") @Schema(description = "Retention matrix answers only.") CohortMatrix cohortMatrix,
+	@JsonProperty("return_interval") @Schema(description = "Average return interval answers only.") ReturnInterval returnInterval) {
 
 	/**
 	 * Builds the response of a presence query, which carries its values in {@code presence} and no series or table.
@@ -54,6 +58,6 @@ public record QueryResponse(
 	 */
 	public static QueryResponse ofPresence(Instant from, Instant to, long elapsedMs, PresenceResult presence) {
 		return new QueryResponse(from, to, elapsedMs, null, null, null, null, null, null, null, null, null, null,
-			presence);
+			presence, null, null);
 	}
 }

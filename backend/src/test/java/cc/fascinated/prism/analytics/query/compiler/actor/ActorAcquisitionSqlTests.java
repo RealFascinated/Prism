@@ -253,7 +253,7 @@ class ActorAcquisitionSqlTests {
 		return new ActorRules(1, KIND, "Player", Set.of(ApiKeyKind.PUBLIC),
 			new ActorRules.Identity("actor_id", ValueFormat.TEXT), Map.of(), partition, ActorRules.Mode.NONE,
 			List.of(backend), null, List.of(),
-			List.of(new ActorRules.Acquisition(DIMENSION, ValueFormat.TEXT, 64, null)));
+			List.of(new ActorRules.Acquisition(DIMENSION, ValueFormat.TEXT, 64, null, null)), null);
 	}
 
 	private static ProjectPack pack() {
@@ -264,6 +264,6 @@ class ActorAcquisitionSqlTests {
 	private static QueryProperties properties() {
 		return new QueryProperties(Duration.ofDays(400), 2000, 720, 100, 50, 3, 10, 100, 1_000_000L,
 			Duration.ofSeconds(10), 2_147_483_648L, 1_000_000_000L, Duration.ofDays(7), 50, 100, 128,
-			Duration.ofMillis(500), 20, Duration.ofDays(1825), 2700, Duration.ofDays(1825));
+			Duration.ofMillis(500), 20, Duration.ofDays(1825), 2700, Duration.ofDays(1825), 250000L);
 	}
 }
