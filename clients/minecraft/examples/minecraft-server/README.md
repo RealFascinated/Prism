@@ -4,7 +4,7 @@ Simulates the telemetry of one or more Minecraft servers and sends it to Prism w
 
 ## Run the simulator
 
-Build the client once (`cd ../../clients/typescript && bun install && bun run build`), then:
+Build the client once (`cd ../../../typescript && bun install && bun run build`), then:
 
 ```sh
 bun install

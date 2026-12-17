@@ -5,7 +5,7 @@
 	"scripts": {
 		"seed": "bun seed/seed.ts",
 		"bench": "bun runner/bench.ts",
-		"test": "bun test runner",
+		"test": "bun test runner games",
 		"baseline": "bun runner/baseline.ts",
 		"compare": "bun runner/compare.ts"
 	},

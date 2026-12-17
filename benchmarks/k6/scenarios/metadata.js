@@ -12,7 +12,7 @@ const ENDPOINTS = {
 	properties: (projectId) => `/api/v1/projects/${projectId}/properties?limit=200`,
 	properties_for_event: (projectId) => `/api/v1/projects/${projectId}/properties?event_name=page_view`,
 	values_low_cardinality: (projectId) => `/api/v1/projects/${projectId}/properties/country/values?limit=50`,
-	values_prefix: (projectId) => `/api/v1/projects/${projectId}/properties/player_name/values?prefix=player-1&limit=20`,
+	values_prefix: (projectId) => `/api/v1/projects/${projectId}/properties/account_name/values?prefix=account-1&limit=20`,
 	event_names: (projectId) => `/api/v1/projects/${projectId}/event-names`,
 	event_names_prefix: (projectId) => `/api/v1/projects/${projectId}/event-names?prefix=pa`,
 	overview_dashboard: (projectId) => `/api/v1/projects/${projectId}/overview-dashboard`,

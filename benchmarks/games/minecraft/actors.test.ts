@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { generateLifecycleFixture, generateWebFixture, type FixtureEvent } from "../seed/actors.ts";
+import { generateLifecycleFixture, generateWebFixture, type FixtureEvent } from "./actors.ts";
 
-const VECTOR_PATH = resolve(import.meta.dir, "../../clients/test-vectors/actors.json");
+const VECTOR_PATH = resolve(import.meta.dir, "../../../clients/test-vectors/actors.json");
 const DAY_MS = 86_400_000;
 const MINUTE_MS = 60_000;
 const MAX_ENUMERATED_MS = 5_000_000;

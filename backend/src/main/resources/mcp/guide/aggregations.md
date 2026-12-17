@@ -25,10 +25,10 @@ All names: {{aggregation_names}}.
 | Question | Aggregation |
 |---|---|
 | How many times did it happen? | `count` |
-| How many different players or users? | `unique_actors` |
+| how many different actors or users? | `unique_actors` |
 | Total of an amount | `sum` with `property` |
 | Typical or average value | `avg`, or `p50` with `property` |
 | Slow tail | `p95` or `p99` with `property`, or of a histogram metric |
 | Requests per second from a counter metric | `rate` with `per: "1s"`, shown as `requests_per_second` |
-| Current level (a gauge such as players online) | `latest` or `max` with `property` |
+| Current level (a gauge such as active sessions) | `latest` or `max` with `property` |
 | Distinct countries, plans, versions | `unique` with `property` |

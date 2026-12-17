@@ -128,7 +128,7 @@ place([
 	})),
 ])
 row("Tables")
-place(["region", "country", "version", "platform", "server_id"].map((property) => ({
+place(["region", "country", "version", "platform", "node_id"].map((property) => ({
 	title: `Top ${property}`,
 	type: "table",
 	w: 12,

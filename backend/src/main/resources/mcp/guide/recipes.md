@@ -2,22 +2,22 @@
 
 Each recipe starts with the lookups to make, then gives a complete panel. Replace the event and property names with the ones the project really has, then run `preview_panel`.
 
-## Players online over time
+## Active sessions over time
 
 Lookups: `list_event_names` for the event that reports the count, then `list_event_properties` with that `eventName` and pick a `number` property.
 
 ```json panel
 {
-	"id": "players_online",
-	"title": "Players online",
+	"id": "active_sessions",
+	"title": "Active sessions",
 	"type": "timeseries",
 	"grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
-	"query": { "event_name": "server_status", "aggregation": "max", "property": "players_online", "interval": "auto" },
-	"display": { "format": "number", "decimals": 0, "series_name": "Players" }
+	"query": { "event_name": "session_heartbeat", "aggregation": "max", "property": "active_sessions", "interval": "auto" },
+	"display": { "format": "number", "decimals": 0, "series_name": "Sessions" }
 }
 ```
 
-Use `max` or `latest` for a gauge; `sum` would add up repeated reports. `series_name` sets the line's name in the legend and tooltip. Add `"group_by": ["server"]` for a line per server (drop `series_name`; the lines are named by their groups).
+Use `max` or `latest` for a gauge; `sum` would add up repeated reports. `series_name` sets the line's name in the legend and tooltip. Add `"group_by": ["region"]` for a line per region (drop `series_name`; the lines are named by their groups).
 
 ## Latency percentiles in one chart
 
@@ -95,27 +95,27 @@ Lookups: a `string` property with a small number of values (check with `list_pro
 
 A pie needs exactly one `group_by` and exactly one metric. The metric covers the whole time range, so it can be any aggregation.
 
-## Unique players per property value (pie)
+## Unique actors per property value (pie)
 
-Lookups: the event that marks a player (`list_event_names`) and a `string` property to split by (`list_event_properties`).
+Lookups: the event that marks an actor (`list_event_names`) and a `string` property to split by (`list_event_properties`).
 
 ```json panel
 {
-	"id": "players_by_version",
-	"title": "Players by version",
+	"id": "actors_by_version",
+	"title": "Actors by version",
 	"type": "pie",
 	"grid": { "x": 0, "y": 0, "w": 8, "h": 8 },
 	"query": {
-		"event_name": "player_join",
+		"event_name": "user_signup",
 		"group_by": ["version"],
-		"metrics": [{ "key": "players", "aggregation": "unique_actors" }],
+		"metrics": [{ "key": "actors", "aggregation": "unique_actors" }],
 		"limit": 10
 	},
 	"display": { "legend": "right", "show_values": "both" }
 }
 ```
 
-A player who joined in many hours is counted once per version. The slices are not additive when a player has more than one value, so `Other` (see `max_slices`) can count a player more than once.
+An actor who appears in many hours is counted once per version. The slices are not additive when an actor has more than one value, so `Other` (see `max_slices`) can count an actor more than once.
 
 ## Conversion: share of a cohort that did something
 
@@ -223,19 +223,19 @@ Lookups: `list_event_properties` for a `number` property.
 
 Thresholds are checked in order and the first match wins, so list the strictest first.
 
-## Unique players over the whole range (stat)
+## Unique actors over the whole range (stat)
 
 A series cannot count distinct actors across the whole range, so use the table form with one metric:
 
 ```json panel
 {
-	"id": "players_total",
-	"title": "Players",
+	"id": "actors_total",
+	"title": "Actors",
 	"type": "stat",
 	"grid": { "x": 0, "y": 0, "w": 6, "h": 4 },
 	"query": {
 		"filters": [{ "property": "event_name", "op": "neq", "value": "" }],
-		"metrics": [{ "key": "players", "aggregation": "unique_actors" }]
+		"metrics": [{ "key": "actors", "aggregation": "unique_actors" }]
 	},
 	"display": { "format": "number" }
 }
@@ -243,19 +243,19 @@ A series cannot count distinct actors across the whole range, so use the table f
 
 ## Total across groups of a per-group snapshot
 
-For an event sent every few minutes per group (for example `server_world_storage_bytes` with a `world` property), summing the samples adds every sample in a bucket. Use `inner` to take the latest value of each group first, then `sum` those. Do not put `group_by` on the outer query: that gives one series per group.
+For an event sent every few minutes per group (for example `storage_sample` with a `bucket` property), summing the samples adds every sample in a bucket. Use `inner` to take the latest value of each group first, then `sum` those. Do not put `group_by` on the outer query: that gives one series per group.
 
 ```json panel
 {
 	"id": "storage_total",
-	"title": "Storage across worlds",
+	"title": "Storage across buckets",
 	"type": "timeseries",
 	"grid": { "x": 0, "y": 0, "w": 12, "h": 6 },
 	"query": {
-		"event_name": "server_world_storage_bytes",
+		"event_name": "storage_sample",
 		"aggregation": "sum",
 		"interval": "1h",
-		"inner": { "group_by": ["world"], "aggregation": "latest" }
+		"inner": { "group_by": ["bucket"], "aggregation": "latest" }
 	},
 	"display": { "format": "bytes" }
 }
@@ -270,10 +270,10 @@ For the current total as a stat, use the same query with `display.reduce` `last`
 	"type": "stat",
 	"grid": { "x": 12, "y": 0, "w": 6, "h": 4 },
 	"query": {
-		"event_name": "server_world_storage_bytes",
+		"event_name": "storage_sample",
 		"aggregation": "sum",
 		"interval": "1h",
-		"inner": { "group_by": ["world"], "aggregation": "latest" }
+		"inner": { "group_by": ["bucket"], "aggregation": "latest" }
 	},
 	"display": { "reduce": "last", "format": "bytes" }
 }

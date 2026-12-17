@@ -38,7 +38,7 @@ export const GROUP_BY = {
 	}),
 	count_by_country: (window) => ({ event_name: EVENT, aggregation: "count", group_by: ["country"], ...window }),
 	count_by_version: (window) => ({ event_name: EVENT, aggregation: "count", group_by: ["version"], ...window }),
-	count_by_server: (window) => ({ event_name: EVENT, aggregation: "count", group_by: ["server_id"], ...window }),
+	count_by_node: (window) => ({ event_name: EVENT, aggregation: "count", group_by: ["node_id"], ...window }),
 };
 
 export const AGGREGATIONS = {
@@ -71,7 +71,7 @@ export const TABLES = {
 	}),
 	top10_server: (window) => ({
 		event_name: "api_request",
-		group_by: ["server_id"],
+		group_by: ["node_id"],
 		metrics: TABLE_METRICS,
 		order_by: { by: "events", direction: "desc" },
 		limit: 10,
@@ -79,7 +79,7 @@ export const TABLES = {
 	}),
 	first_last_seen_by_server: (window) => ({
 		event_name: EVENT,
-		group_by: ["server_id"],
+		group_by: ["node_id"],
 		metrics: [
 			{ key: "first", aggregation: "first_seen" },
 			{ key: "last", aggregation: "last_seen" },
@@ -112,11 +112,11 @@ export const FILTERED = {
 		filters: [{ property: "duration_ms", op: "gt", value: 1500 }],
 		...window,
 	}),
-	filter_player_contains: (window) => ({
+	filter_account_contains: (window) => ({
 		event_name: EVENT,
 		aggregation: "count",
 		interval: "auto",
-		filters: [{ property: "player_name", op: "starts_with", value: "player-12" }],
+		filters: [{ property: "account_name", op: "starts_with", value: "account-12" }],
 		...window,
 	}),
 	filter_multi: (window) => ({

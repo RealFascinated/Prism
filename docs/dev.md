@@ -65,7 +65,7 @@ Dev data is kept. Every schema change is a new numbered migration file (Flyway f
 
 ## Example data
 
-`examples/minecraft-server/` simulates Minecraft server telemetry (with optional backfill) and ships a matching dashboard; see its README.
+`clients/minecraft/examples/minecraft-server/` simulates Minecraft server telemetry (with optional backfill) and ships a matching dashboard; see its README.
 
 ## Design tokens (frontend)
 

@@ -1,8 +1,8 @@
 /**
  * Generates `{count}` events inside ClickHouse. Every random column hashes the row number with `{salt}` plus a
  * column-specific offset, so a load is reproducible per salt. Skews: event names (exponent 2.2), actors (3) and
- * players (2) are power-law, so a few values dominate like in real traffic. `properties` mixes low cardinality (env,
- * region), mid (server_id) and high (player_name, request_id); `coupon` is sparse and dropped when null.
+ * accounts (2) are power-law, so a few values dominate like in real traffic. `properties` mixes low cardinality (env,
+ * region), mid (node_id) and high (account_name, request_id); `coupon` is sparse and dropped when null.
  */
 export const INSERT_SYNTHETIC_EVENTS = `
 INSERT INTO events (project_id, event_name, timestamp, value, actor_kind, actor_id, retention_days, properties)
@@ -20,15 +20,15 @@ SELECT
 		{platforms:Array(String)}[1 + toUInt8(floor(u_platform * length({platforms:Array(String)})))],
 		concat('1.', toString(toUInt8(floor(sqrt(u_version) * 20))), '.0'),
 		{countries:Array(String)}[1 + toUInt8(floor(pow(u_country, 2) * length({countries:Array(String)})))],
-		concat('srv-', toString(toUInt16(floor(pow(u_server, 1.3) * 500)))),
-		concat('player_', toString(toUInt64(floor(pow(u_player, 2) * {playerCount:UInt64})))),
+		concat('node-', toString(toUInt16(floor(pow(u_server, 1.3) * 500)))),
+		concat('account_', toString(toUInt64(floor(pow(u_account, 2) * {accountCount:UInt64})))),
 		lower(hex(cityHash64(n, {salt:UInt64} + 13))),
 		toUInt8(floor(u_level * 100)),
 		toUInt32(-log(1 - u_duration) * 250),
 		u_success < 0.97,
 		if(u_coupon < 0.1, concat('SAVE', toString(toUInt8(floor(u_coupon_code * 20)))), NULL)
-	), 'Tuple(env String, region String, platform String, version String, country String, server_id String,
-		player_name String, request_id String, level UInt8, duration_ms UInt32, success Bool, coupon Nullable(String))'
+	), 'Tuple(env String, region String, platform String, version String, country String, node_id String,
+		account_name String, request_id String, level UInt8, duration_ms UInt32, success Bool, coupon Nullable(String))'
 	) AS String) AS JSON(max_dynamic_paths = 256, max_dynamic_types = 8))
 FROM (
 	SELECT
@@ -44,7 +44,7 @@ FROM (
 		cityHash64(n, {salt:UInt64} + 9) / 18446744073709551616. AS u_version,
 		cityHash64(n, {salt:UInt64} + 10) / 18446744073709551616. AS u_country,
 		cityHash64(n, {salt:UInt64} + 11) / 18446744073709551616. AS u_server,
-		cityHash64(n, {salt:UInt64} + 12) / 18446744073709551616. AS u_player,
+		cityHash64(n, {salt:UInt64} + 12) / 18446744073709551616. AS u_account,
 		cityHash64(n, {salt:UInt64} + 14) / 18446744073709551616. AS u_level,
 		cityHash64(n, {salt:UInt64} + 15) / 18446744073709551616. AS u_duration,
 		cityHash64(n, {salt:UInt64} + 16) / 18446744073709551616. AS u_success,

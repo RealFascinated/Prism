@@ -7,86 +7,86 @@ A complete dashboard for one project. Names are examples: use the events and pro
 	"schema_version": {{schema_version}},
 	"time": { "from": "now-24h", "to": "now" },
 	"refresh": "1m",
-	"variables": [{ "name": "server", "label": "Server", "property": "server" }],
+	"variables": [{ "name": "region", "label": "Region", "property": "region" }],
 	"panels": [
 		{ "id": "overview", "title": "Overview", "type": "row", "grid": { "x": 0, "y": 0, "w": 24, "h": 1 } },
 		{
-			"id": "players_now",
-			"title": "Players online",
+			"id": "active_now",
+			"title": "Active sessions",
 			"type": "stat",
 			"grid": { "x": 0, "y": 1, "w": 6, "h": 4 },
 			"query": {
-				"event_name": "server_status",
+				"event_name": "session_heartbeat",
 				"aggregation": "latest",
-				"property": "players_online",
-				"filters": [{ "property": "server", "op": "eq", "value": "${server}" }],
+				"property": "active_sessions",
+				"filters": [{ "property": "region", "op": "eq", "value": "${region}" }],
 				"interval": "auto"
 			},
 			"display": { "format": "number" }
 		},
 		{
-			"id": "joins",
-			"title": "Joins",
+			"id": "signups",
+			"title": "Sign-ups",
 			"type": "stat",
 			"grid": { "x": 6, "y": 1, "w": 6, "h": 4 },
-			"query": { "event_name": "player_join", "aggregation": "count", "interval": "auto" },
+			"query": { "event_name": "user_signup", "aggregation": "count", "interval": "auto" },
 			"display": { "reduce": "sum", "format": "number" }
 		},
 		{
-			"id": "unique_players",
-			"title": "Unique players",
+			"id": "unique_actors",
+			"title": "Unique actors",
 			"type": "stat",
 			"grid": { "x": 12, "y": 1, "w": 6, "h": 4 },
 			"query": {
-				"event_name": "player_join",
-				"metrics": [{ "key": "players", "aggregation": "unique_actors" }]
+				"event_name": "user_signup",
+				"metrics": [{ "key": "actors", "aggregation": "unique_actors" }]
 			},
 			"display": { "format": "number" }
 		},
 		{
-			"id": "tps",
-			"title": "Ticks per second",
+			"id": "response_time",
+			"title": "Average response time (ms)",
 			"type": "stat",
 			"grid": { "x": 18, "y": 1, "w": 6, "h": 4 },
-			"query": { "event_name": "server_status", "metrics": [{ "key": "tps", "aggregation": "avg", "property": "tps" }] },
+			"query": { "event_name": "request", "metrics": [{ "key": "response_ms", "aggregation": "avg", "property": "response_ms" }] },
 			"display": {
-				"decimals": 1,
-				"thresholds": [{ "op": "lt", "value": 15, "color": "red" }, { "op": "lt", "value": 19, "color": "yellow" }, { "op": "gte", "value": 19, "color": "green" }]
+				"decimals": 0,
+				"thresholds": [{ "op": "gte", "value": 500, "color": "red" }, { "op": "gte", "value": 200, "color": "yellow" }, { "op": "lt", "value": 200, "color": "green" }]
 			}
 		},
 		{
-			"id": "players_over_time",
-			"title": "Players over time",
+			"id": "active_over_time",
+			"title": "Active sessions over time",
 			"type": "timeseries",
 			"grid": { "x": 0, "y": 5, "w": 16, "h": 8 },
-			"query": { "event_name": "server_status", "aggregation": "max", "property": "players_online", "group_by": ["server"], "interval": "auto" },
+			"query": { "event_name": "session_heartbeat", "aggregation": "max", "property": "active_sessions", "group_by": ["region"], "interval": "auto" },
 			"display": { "y_axis": { "min": 0 } }
 		},
 		{
-			"id": "joins_by_platform",
-			"title": "Joins by platform",
+			"id": "signups_by_platform",
+			"title": "Sign-ups by platform",
 			"type": "pie",
 			"grid": { "x": 16, "y": 5, "w": 8, "h": 8 },
-			"query": { "event_name": "player_join", "group_by": ["platform"], "metrics": [{ "key": "joins", "aggregation": "count" }] },
+			"query": { "event_name": "user_signup", "group_by": ["platform"], "metrics": [{ "key": "signups", "aggregation": "count" }] },
 			"display": { "legend": "right", "show_values": "percent" }
 		},
 		{ "id": "details", "title": "Details", "type": "row", "collapsed": false, "grid": { "x": 0, "y": 13, "w": 24, "h": 1 } },
 		{
-			"id": "top_worlds",
-			"title": "Busiest worlds",
+			"id": "top_regions",
+			"title": "Busiest regions",
 			"type": "table",
 			"grid": { "x": 0, "y": 14, "w": 24, "h": 8 },
 			"query": {
-				"event_name": "player_join",
-				"group_by": ["world"],
+				"event_name": "user_signup",
+				"group_by": ["region"],
 				"metrics": [
-					{ "key": "joins", "aggregation": "count" },
-					{ "key": "players", "aggregation": "unique_actors" }
+					{ "key": "signups", "aggregation": "count" },
+					{ "key": "actors", "aggregation": "unique_actors" }
 				],
-				"order_by": { "by": "joins", "direction": "desc" },
+				"order_by": { "by": "signups", "direction": "desc" },
 				"limit": 10
 			},
-			"display": { "columns": { "world": { "label": "World" }, "joins": { "label": "Joins" }, "players": { "label": "Players" } } }
+			"display": { "columns": { "region": { "label": "Region" }, "signups": { "label": "Sign-ups" }, "actors": { "label": "Actors" } } }
 		}
 	]
 }
@@ -97,7 +97,7 @@ How it is built:
 - A row names each section, and panels sit below it from `y + 1`.
 - The top row of stats is four panels of width 6, filling all {{grid_columns}} columns.
 - Charts take 16 and 8 columns so the row is full.
-- `${server}` in the first stat needs the `server` variable.
+- `${region}` in the first stat needs the `region` variable.
 
 ## A service dashboard from metrics
 

@@ -26,7 +26,7 @@ export async function loadEvents(projectId: string, retentionDays: number, total
 				count: Math.min(CHUNK_ROWS, totalRows - offset),
 				spanDays: SPAN_DAYS,
 				actorCount: Math.max(1000, Math.floor(totalRows / 10)),
-				playerCount: Math.max(5000, Math.floor(totalRows / 5)),
+				accountCount: Math.max(5000, Math.floor(totalRows / 5)),
 				eventNames: EVENT_NAMES,
 				environments: ENVIRONMENTS,
 				regions: REGIONS,

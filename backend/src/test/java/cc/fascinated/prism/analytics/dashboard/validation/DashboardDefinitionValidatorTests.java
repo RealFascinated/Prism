@@ -582,7 +582,7 @@ class DashboardDefinitionValidatorTests {
 	@Test
 	void shippedDashboardsLeaveNoBlankGapsInTheGrid() throws Exception {
 		BuiltinDashboards builtin = new BuiltinDashboards(mapper, clickHouseProperties(""));
-		JsonNode minecraft = mapper.readTree(Path.of("..", "examples", "minecraft-server", "dashboard.json").toFile()).path("definition");
+		JsonNode minecraft = mapper.readTree(Path.of("..", "clients", "minecraft", "examples", "minecraft-server", "dashboard.json").toFile()).path("definition");
 
 		JsonNode tiered = new BuiltinDashboards(mapper, clickHouseProperties("prism_tiered")).prismMetrics();
 
@@ -609,7 +609,7 @@ class DashboardDefinitionValidatorTests {
 
 	@Test
 	void theMinecraftExampleDashboardIsValidAtTheCurrentVersion() throws Exception {
-		JsonNode definition = mapper.readTree(Path.of("..", "examples", "minecraft-server", "dashboard.json").toFile()).path("definition");
+		JsonNode definition = mapper.readTree(Path.of("..", "clients", "minecraft", "examples", "minecraft-server", "dashboard.json").toFile()).path("definition");
 
 		assertThat(validator.validate(PROJECT, definition).schemaVersion()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
 	}

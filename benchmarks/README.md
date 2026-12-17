@@ -46,7 +46,7 @@ The seeder is typed Bun/TypeScript in `seed/` (`bun install` once in `benchmarks
 - 30 event names with a power-law frequency, every third name has no value
 - timestamps uniform over the last 30 days, `received_at` is the load time
 - `actor_id` power-law over `rows/10` actors, 3% empty
-- JSON properties: `env`(3), `region`(8), `platform`(5), `version`(20), `country`(30), `server_id`(500), `player_name`(`rows/5`, high), `request_id`(unique), plus numbers `level`, `duration_ms`, boolean `success` and a sparse `coupon`
+- JSON properties: `env`(3), `region`(8), `platform`(5), `version`(20), `country`(30), `node_id`(500), `account_name`(`rows/5`, high), `request_id`(unique), plus numbers `level`, `duration_ms`, boolean `success` and a sparse `coupon`
 
 The event and property registry is filled by the backend's scheduled refresh (every 5 minutes); `seed.sh` waits until both lists are non-empty for every project.
 

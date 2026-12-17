@@ -1,6 +1,6 @@
 /** The dashboard requests the eval gives the model, each against whatever data the project really has. */
 export const PROMPTS: string[] = [
-	"Build a dashboard with a time series of players online over time.",
+	"Build a dashboard with a time series of active sessions over time.",
 	"Build a dashboard with a table of the top 5 events by count.",
 	"Build a dashboard with a pie chart showing each event's share of all events.",
 	"Build a dashboard with a stat panel for p95 latency, colored by thresholds (green when good, red when slow). Use a numeric property that looks like a duration.",
