@@ -8,6 +8,7 @@ import cc.fascinated.prism.minecraft.PrismClientDestination;
 import cc.fascinated.prism.minecraft.PrismCommand;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.Map;
 import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -37,7 +38,7 @@ public final class PrismPlugin extends JavaPlugin {
 			(config) -> PrismClientDestination.open(config, (error) -> log.warn("Prism connection problem: " + error.reason())),
 			log,
 			Clock.systemUTC(),
-			() -> PluginActivity.NONE,
+			() -> runtime == null ? PluginActivity.NONE : new PluginActivity(runtime.trackedPlayers(), Map.of()),
 			Bukkit.getName(),
 			Bukkit.getMinecraftVersion(),
 			getPluginMeta().getVersion()
@@ -48,6 +49,7 @@ public final class PrismPlugin extends JavaPlugin {
 
 		Bukkit.getMessenger().registerIncomingPluginChannel(this, ProxyLink.CHANNEL, (channel, player, message) -> proxyLink.acceptMessage(message));
 		getServer().getPluginManager().registerEvents(new PlayerListener(runtime, entryOwnership, proxyLink, tasks), this);
+		getServer().getPluginManager().registerEvents(new ActivityListener(runtime), this);
 		registerCommand();
 
 		runtime.enable();

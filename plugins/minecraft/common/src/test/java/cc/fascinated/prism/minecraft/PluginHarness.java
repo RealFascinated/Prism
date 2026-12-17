@@ -1,5 +1,6 @@
 package cc.fascinated.prism.minecraft;
 
+import cc.fascinated.prism.client.Actor;
 import cc.fascinated.prism.client.ClientIp;
 import cc.fascinated.prism.client.Point;
 import cc.fascinated.prism.client.PrismError;
@@ -10,6 +11,9 @@ import cc.fascinated.prism.client.delivery.ConnectionState;
 import cc.fascinated.prism.client.delivery.DeliveryCounts;
 import cc.fascinated.prism.client.delivery.DeliveryError;
 import cc.fascinated.prism.client.delivery.DeliveryStats;
+import cc.fascinated.prism.client.lifecycle.ActivitySource;
+import cc.fascinated.prism.client.lifecycle.ActorLifecycle;
+import cc.fascinated.prism.client.lifecycle.LifecycleOptions;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,6 +21,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -178,6 +183,7 @@ final class PluginHarness {
 		final PluginConfig config;
 		final List<ServerRegistration> registrations = new ArrayList<>();
 		final List<Point> points = new ArrayList<>();
+		final List<Point> traitPoints = new ArrayList<>();
 		final List<ClientIp> clientIps = new ArrayList<>();
 		Function<ServerRegistration, ServerRegistrationResult> responder;
 		Instant lastSuccessAt;
@@ -242,6 +248,16 @@ final class PluginHarness {
 			closed = true;
 			dropped += abandonOnClose;
 			return CompletableFuture.completedFuture(null);
+		}
+
+		@Override
+		public ActorLifecycle lifecycle(LifecycleOptions options, ActivitySource activitySource) {
+			return new ActorLifecycle((point, clientIp) -> points.add(point), options, activitySource, System::nanoTime);
+		}
+
+		@Override
+		public boolean traits(Actor actor, Map<String, Object> traits) {
+			return traitPoints.add(new Point("prism.actor_traits", null, traits, actor));
 		}
 	}
 

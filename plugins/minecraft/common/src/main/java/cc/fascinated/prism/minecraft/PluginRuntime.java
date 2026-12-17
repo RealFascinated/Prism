@@ -1,5 +1,6 @@
 package cc.fascinated.prism.minecraft;
 
+import cc.fascinated.prism.client.Point;
 import cc.fascinated.prism.client.ServerRegistration;
 import cc.fascinated.prism.client.ServerRegistrationResult;
 import cc.fascinated.prism.client.delivery.ConnectionHealth;
@@ -31,6 +32,7 @@ public final class PluginRuntime {
 
 	private static final String SETTING_URL = "prism.url";
 	private static final String SETTING_API_KEY = "prism.api-key";
+	private static final String DISCONNECTED_REASON = "disconnected";
 
 	private final PluginPlatform platform;
 	private final AdminNotifier adminNotifier;
@@ -45,6 +47,7 @@ public final class PluginRuntime {
 	private PluginFault setupNotice;
 	private PluginConfig activeConfig;
 	private PrismDestination destination;
+	private BackendLifecycle backendLifecycle;
 	private Instant lastRegisteredAt;
 	private PluginFault registrationFault;
 	private PluginFault lastFault;
@@ -115,12 +118,16 @@ public final class PluginRuntime {
 	}
 
 	/**
-	 * Stops the timer and closes the connection.
+	 * Stops the timer and closes the connection. Players still joined are quit first with the reason {@code disconnected},
+	 * because the server is stopping.
 	 */
 	public synchronized void disable() {
 		if (cancelTimer != null) {
 			cancelTimer.run();
 			cancelTimer = null;
+		}
+		if (backendLifecycle != null) {
+			backendLifecycle.quitAll(DISCONNECTED_REASON);
 		}
 		activeConfig = null;
 		closeDestination();
@@ -193,6 +200,54 @@ public final class PluginRuntime {
 	}
 
 	/**
+	 * Returns the sessions settings the server currently runs with.
+	 *
+	 * @return the settings, or null while no valid configuration is open
+	 */
+	public synchronized PluginSessions sessions() {
+		return activeConfig == null ? null : activeConfig.sessions();
+	}
+
+	/**
+	 * Returns the backend player lifecycle of the open connection, creating it on first use. Its events are sent even
+	 * while registration fails, so a quit always follows its join.
+	 *
+	 * @return the lifecycle, or null while no valid configuration is open
+	 */
+	public synchronized BackendLifecycle backendLifecycle() {
+		if (destination == null) {
+			return null;
+		}
+		if (backendLifecycle == null) {
+			backendLifecycle = new BackendLifecycle(destination, activeConfig.sessions());
+		}
+		return backendLifecycle;
+	}
+
+	/**
+	 * Queues a backend point that is not part of a player lifecycle, such as {@code player.death}. Dropped while exports
+	 * are off.
+	 *
+	 * @param point the point to record
+	 * @return true when the point was queued
+	 */
+	public synchronized boolean reportBackendPoint(Point point) {
+		if (!exportsEnabled()) {
+			return false;
+		}
+		return destination.queuePoint(point);
+	}
+
+	/**
+	 * Returns how many players are joined on this server right now.
+	 *
+	 * @return the joined player count, zero while no lifecycle is open
+	 */
+	public synchronized int trackedPlayers() {
+		return backendLifecycle == null ? 0 : backendLifecycle.joinedCount();
+	}
+
+	/**
 	 * Forgets a closed connection so its entry-reporting record does not grow without limit.
 	 *
 	 * @param connectionId the connection that closed
@@ -201,7 +256,12 @@ public final class PluginRuntime {
 		entryReporter.forgetConnection(connectionId);
 	}
 
-	private boolean exportsEnabled() {
+	/**
+	 * Whether registration succeeded and the last one did not fail, so events are exported.
+	 *
+	 * @return true while exports are on
+	 */
+	public synchronized boolean exportsEnabled() {
 		return destination != null && lastRegisteredAt != null && registrationFault == null;
 	}
 
@@ -240,6 +300,10 @@ public final class PluginRuntime {
 	}
 
 	private void closeDestination() {
+		if (backendLifecycle != null) {
+			backendLifecycle.close();
+			backendLifecycle = null;
+		}
 		if (destination != null) {
 			retire(destination);
 			destination = null;

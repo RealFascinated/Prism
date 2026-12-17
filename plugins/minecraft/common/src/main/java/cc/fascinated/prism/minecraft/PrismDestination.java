@@ -1,11 +1,16 @@
 package cc.fascinated.prism.minecraft;
 
+import cc.fascinated.prism.client.Actor;
 import cc.fascinated.prism.client.ClientIp;
 import cc.fascinated.prism.client.Point;
 import cc.fascinated.prism.client.ServerRegistration;
 import cc.fascinated.prism.client.ServerRegistrationResult;
 import cc.fascinated.prism.client.delivery.ConnectionHealth;
 import cc.fascinated.prism.client.delivery.DeliveryStats;
+import cc.fascinated.prism.client.lifecycle.ActivitySource;
+import cc.fascinated.prism.client.lifecycle.ActorLifecycle;
+import cc.fascinated.prism.client.lifecycle.LifecycleOptions;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -59,4 +64,22 @@ public interface PrismDestination {
 	 * @return completed when the client has stopped
 	 */
 	CompletableFuture<Void> closeAsync();
+
+	/**
+	 * Opens the lifecycle that reports one kind of player on this connection: joins, heartbeats and quits.
+	 *
+	 * @param options the event names, protected context and timings
+	 * @param activitySource measures each player's active time
+	 * @return the lifecycle, already running its heartbeats
+	 */
+	ActorLifecycle lifecycle(LifecycleOptions options, ActivitySource activitySource);
+
+	/**
+	 * Queues a full trait snapshot of one actor.
+	 *
+	 * @param actor the actor the snapshot describes
+	 * @param traits the complete flat snapshot
+	 * @return true when the snapshot was queued
+	 */
+	boolean traits(Actor actor, Map<String, Object> traits);
 }

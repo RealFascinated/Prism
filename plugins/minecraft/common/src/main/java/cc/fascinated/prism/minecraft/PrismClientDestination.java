@@ -1,5 +1,6 @@
 package cc.fascinated.prism.minecraft;
 
+import cc.fascinated.prism.client.Actor;
 import cc.fascinated.prism.client.ClientIp;
 import cc.fascinated.prism.client.Point;
 import cc.fascinated.prism.client.PrismClient;
@@ -8,6 +9,9 @@ import cc.fascinated.prism.client.ServerRegistration;
 import cc.fascinated.prism.client.ServerRegistrationResult;
 import cc.fascinated.prism.client.delivery.ConnectionHealth;
 import cc.fascinated.prism.client.delivery.DeliveryStats;
+import cc.fascinated.prism.client.lifecycle.ActivitySource;
+import cc.fascinated.prism.client.lifecycle.ActorLifecycle;
+import cc.fascinated.prism.client.lifecycle.LifecycleOptions;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -69,5 +73,15 @@ public final class PrismClientDestination implements PrismDestination {
 	@Override
 	public CompletableFuture<Void> closeAsync() {
 		return client.closeAsync();
+	}
+
+	@Override
+	public ActorLifecycle lifecycle(LifecycleOptions options, ActivitySource activitySource) {
+		return client.lifecycle(options, activitySource);
+	}
+
+	@Override
+	public boolean traits(Actor actor, Map<String, Object> traits) {
+		return client.traits(actor, traits);
 	}
 }

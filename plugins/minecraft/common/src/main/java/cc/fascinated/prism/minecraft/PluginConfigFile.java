@@ -1,6 +1,7 @@
 package cc.fascinated.prism.minecraft;
 
 import java.io.IOException;
+import java.util.Set;
 
 /**
  * Where a plugin keeps its config.yml. Each platform supplies the file, the packaged defaults and an atomic replace,
@@ -31,4 +32,14 @@ public interface PluginConfigFile {
 	 * @throws IOException when the packaged resource cannot be read
 	 */
 	String defaultText() throws IOException;
+
+	/**
+	 * Lists the setting paths this platform accepts beyond the shared ones. Velocity has none, so the {@code sessions}
+	 * settings are unknown there.
+	 *
+	 * @return the extra dotted paths, empty when the platform adds none
+	 */
+	default Set<String> platformPaths() {
+		return Set.of();
+	}
 }

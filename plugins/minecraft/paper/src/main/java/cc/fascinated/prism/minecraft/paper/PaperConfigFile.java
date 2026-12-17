@@ -1,12 +1,14 @@
 package cc.fascinated.prism.minecraft.paper;
 
 import cc.fascinated.prism.minecraft.PluginConfigFile;
+import cc.fascinated.prism.minecraft.PluginSessions;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Set;
 
 /** The plugin's {@code config.yml} in its data folder, with the packaged defaults from the jar. */
 final class PaperConfigFile implements PluginConfigFile {
@@ -49,6 +51,11 @@ final class PaperConfigFile implements PluginConfigFile {
 		} finally {
 			Files.deleteIfExists(temporary);
 		}
+	}
+
+	@Override
+	public Set<String> platformPaths() {
+		return PluginSessions.PATHS;
 	}
 
 	@Override

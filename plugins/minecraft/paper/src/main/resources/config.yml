@@ -16,3 +16,13 @@ geo:
 # off: never send them. Use behind any proxy, or when another plugin already reports joins.
 # With auto, if Paper's settings cannot be read, joins are not sent and /prism status says how to fix it.
 entry-reporting: "auto"
+# Player activity and reconnects. Changes take effect after a restart.
+sessions:
+  # Stop counting active time after 10s to 30m without movement.
+  afk-timeout: 1m
+  # Count controls and interactions while standing still.
+  count-input: false
+  # Count a reconnect to this server within 0s to 5m as the same visit. Time offline is excluded.
+  rejoin-grace: 1m
+  # Report presence every 10s to 30s.
+  heartbeat: 30s

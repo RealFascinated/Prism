@@ -4,10 +4,12 @@ import cc.fascinated.prism.client.ServerIdentity;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -22,15 +24,16 @@ public final class PluginConfigLoader {
 	private static final String GEO_PATH = "geo.enabled";
 	private static final String ENTRY_REPORTING_PATH = "entry-reporting";
 
-	private static final Set<String> KNOWN_PATHS = Set.of(URL_PATH, API_KEY_PATH, NAME_PATH, PluginConfigDocument.ID_PATH, GEO_PATH, ENTRY_REPORTING_PATH);
+	private static final Set<String> SHARED_PATHS = Set.of(URL_PATH, API_KEY_PATH, NAME_PATH, PluginConfigDocument.ID_PATH, GEO_PATH, ENTRY_REPORTING_PATH);
 	private static final Pattern SERVER_ID_PATTERN = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
+	private static final Pattern DURATION_PATTERN = Pattern.compile("([0-9]{1,6})([sm])");
 	private static final int MAX_SERVER_NAME_CODE_POINTS = 64;
 
 	/**
 	 * Loads the configuration, creating the file from the packaged defaults on first start and adding a server ID when
 	 * the line is absent. Problems are returned, never thrown, so the caller can show them to the admin.
 	 *
-	 * @param configFile the platform's config file
+	 * @param configFile the platform's config file, which also says which platform-only settings it accepts
 	 * @return the usable settings, or the faults that keep delivery off
 	 */
 	public static PluginConfigLoad load(PluginConfigFile configFile) {
@@ -51,9 +54,10 @@ public final class PluginConfigLoader {
 			return failure(PluginFault.Kind.INVALID_SETTING, null, "The config file is not valid: " + parseFailure.getMessage() + ".");
 		}
 
+		Set<String> platformPaths = configFile.platformPaths();
 		List<PluginFault> faults = new ArrayList<>();
 		for (String path : document.paths()) {
-			if (!KNOWN_PATHS.contains(path)) {
+			if (!SHARED_PATHS.contains(path) && !platformPaths.contains(path)) {
 				faults.add(new PluginFault(PluginFault.Kind.INVALID_SETTING, path, "This option is not known. Remove it."));
 			}
 		}
@@ -61,8 +65,9 @@ public final class PluginConfigLoader {
 		String prismUrl = validatePrismUrl(document.value(URL_PATH), faults);
 		String apiKey = validateApiKey(document.value(API_KEY_PATH), faults);
 		String serverName = validateServerName(document.value(NAME_PATH), faults);
-		boolean geoEnabled = parseGeoEnabled(document.value(GEO_PATH), faults);
+		boolean geoEnabled = parseBoolean(GEO_PATH, document.value(GEO_PATH), true, faults);
 		PluginConfig.EntryReporting entryReporting = parseEntryReporting(document.value(ENTRY_REPORTING_PATH), faults);
+		PluginSessions sessions = parseSessions(document, faults);
 
 		boolean idAbsent = !document.has(PluginConfigDocument.ID_PATH);
 		ServerIdentity identity = idAbsent ? ServerIdentity.generate() : parseServerId(document.value(PluginConfigDocument.ID_PATH), faults);
@@ -79,7 +84,7 @@ public final class PluginConfigLoader {
 		if (!faults.isEmpty() || identity == null) {
 			return new PluginConfigLoad(null, List.copyOf(faults));
 		}
-		return new PluginConfigLoad(new PluginConfig(prismUrl, apiKey, serverName, identity, geoEnabled, entryReporting), List.of());
+		return new PluginConfigLoad(new PluginConfig(prismUrl, apiKey, serverName, identity, geoEnabled, entryReporting, sessions), List.of());
 	}
 
 	private static PluginConfigLoad failure(PluginFault.Kind kind, String setting, String detail) {
@@ -140,15 +145,71 @@ public final class PluginConfigLoader {
 		return name;
 	}
 
-	private static boolean parseGeoEnabled(String rawValue, List<PluginFault> faults) {
+	private static boolean parseBoolean(String path, String rawValue, boolean fallback, List<PluginFault> faults) {
 		if (rawValue == null) {
-			return true;
+			return fallback;
 		}
 		if (!"true".equals(rawValue) && !"false".equals(rawValue)) {
-			faults.add(new PluginFault(PluginFault.Kind.INVALID_SETTING, GEO_PATH, "Use true or false."));
-			return true;
+			faults.add(new PluginFault(PluginFault.Kind.INVALID_SETTING, path, "Use true or false."));
+			return fallback;
 		}
 		return Boolean.parseBoolean(rawValue);
+	}
+
+	private static PluginSessions parseSessions(PluginConfigDocument document, List<PluginFault> faults) {
+		PluginSessions defaults = PluginSessions.DEFAULT;
+		Duration afkTimeout = parseDuration(PluginSessions.AFK_TIMEOUT_PATH, document.value(PluginSessions.AFK_TIMEOUT_PATH),
+			PluginSessions.AFK_TIMEOUT_MIN, PluginSessions.AFK_TIMEOUT_MAX, defaults.afkTimeout(), faults);
+		boolean countInput = parseBoolean(PluginSessions.COUNT_INPUT_PATH, document.value(PluginSessions.COUNT_INPUT_PATH), defaults.countInput(), faults);
+		Duration rejoinGrace = parseDuration(PluginSessions.REJOIN_GRACE_PATH, document.value(PluginSessions.REJOIN_GRACE_PATH),
+			Duration.ZERO, PluginSessions.REJOIN_GRACE_MAX, defaults.rejoinGrace(), faults);
+		Duration heartbeat = parseDuration(PluginSessions.HEARTBEAT_PATH, document.value(PluginSessions.HEARTBEAT_PATH),
+			PluginSessions.HEARTBEAT_MIN, PluginSessions.HEARTBEAT_MAX, defaults.heartbeat(), faults);
+		return new PluginSessions(afkTimeout, countInput, rejoinGrace, heartbeat);
+	}
+
+	/**
+	 * Parses a duration written as whole seconds or minutes, such as {@code 10s} or {@code 1m}, and checks its range.
+	 *
+	 * @param path the setting's path, used for its fault
+	 * @param rawValue the text of the setting, or null when the line is absent
+	 * @param minimum the shortest accepted duration
+	 * @param maximum the longest accepted duration
+	 * @param fallback the value used when the line is absent or invalid
+	 * @param faults receives a fault when the text is malformed or out of range
+	 * @return the parsed duration, or the fallback
+	 */
+	private static Duration parseDuration(String path, String rawValue, Duration minimum, Duration maximum, Duration fallback, List<PluginFault> faults) {
+		if (rawValue == null) {
+			return fallback;
+		}
+		Matcher matcher = DURATION_PATTERN.matcher(rawValue.strip());
+		if (!matcher.matches()) {
+			faults.add(outOfRange(path, minimum, maximum));
+			return fallback;
+		}
+		long amount = Long.parseLong(matcher.group(1));
+		Duration duration = "m".equals(matcher.group(2)) ? Duration.ofMinutes(amount) : Duration.ofSeconds(amount);
+		if (duration.compareTo(minimum) < 0 || duration.compareTo(maximum) > 0) {
+			faults.add(outOfRange(path, minimum, maximum));
+			return fallback;
+		}
+		return duration;
+	}
+
+	private static PluginFault outOfRange(String path, Duration minimum, Duration maximum) {
+		return new PluginFault(PluginFault.Kind.INVALID_SETTING, path, "Use a time from " + describe(minimum) + " to " + describe(maximum) + ", such as 1m.");
+	}
+
+	/**
+	 * Writes a duration the way the config does: whole minutes as {@code 30m}, anything else as seconds.
+	 *
+	 * @param duration the duration to describe
+	 * @return the short text
+	 */
+	private static String describe(Duration duration) {
+		long seconds = duration.toSeconds();
+		return seconds % 60 == 0 && seconds > 0 ? (seconds / 60) + "m" : seconds + "s";
 	}
 
 	private static PluginConfig.EntryReporting parseEntryReporting(String rawValue, List<PluginFault> faults) {
