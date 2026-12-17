@@ -217,12 +217,13 @@ public final class PluginHarness {
 
 		public static ServerRegistrationResult failed(ServerRegistration registration) {
 			return new ServerRegistrationResult.Failed(registration.identity(),
-				new DeliveryError(PrismError.Reason.RETRIES_EXHAUSTED, 0, "no answer", Instant.now()));
+				new DeliveryError(PrismError.Reason.RETRIES_EXHAUSTED, 0, "no answer", Instant.now()), null, null);
 		}
 
 		public static ServerRegistrationResult rejected(ServerRegistration registration) {
 			return new ServerRegistrationResult.Failed(registration.identity(),
-				new DeliveryError(PrismError.Reason.REGISTRATION_REJECTED, 409, "conflict", Instant.now()));
+				new DeliveryError(PrismError.Reason.REGISTRATION_REJECTED, 409, "conflict", Instant.now()),
+				"version_conflict", "The server changed since it was read.");
 		}
 
 		@Override

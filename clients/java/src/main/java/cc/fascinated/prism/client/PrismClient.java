@@ -990,7 +990,7 @@ public final class PrismClient implements AutoCloseable {
 			DeliveryError error = deliveryErrorOf(new PrismError(PrismError.Reason.REGISTRATION_REJECTED,
 				"could not reach " + registrationUrl + ": " + cause.getClass().getSimpleName(), 0, 0, cause));
 			monitor.recordFault(ConnectionState.UNREACHABLE, error);
-			return new ServerRegistrationResult.Failed(identity, error);
+			return new ServerRegistrationResult.Failed(identity, error, null, null);
 		}
 		int statusCode = response.statusCode();
 		String contentType = response.headers().firstValue("Content-Type").orElse(null);
@@ -1009,7 +1009,20 @@ public final class PrismClient implements AutoCloseable {
 		} else {
 			monitor.recordFault(state, error);
 		}
-		return new ServerRegistrationResult.Failed(identity, error);
+		return new ServerRegistrationResult.Failed(identity, error,
+			cappedProblemField(response.body(), "code"), cappedProblemField(response.body(), "detail"));
+	}
+
+	/**
+	 * Reads a problem+json text field of a reply and cleans it like every other message the client reports.
+	 *
+	 * @param responseBody the reply body, or null
+	 * @param field the field name
+	 * @return the sanitized text, or null when the reply has no such text field
+	 */
+	private String cappedProblemField(String responseBody, String field) {
+		String value = problemField(responseBody, field);
+		return value == null ? null : sanitize(value);
 	}
 
 	private static String contentTypeOf(ApiException exception) {

@@ -355,8 +355,8 @@ public final class PluginRuntime<T extends ConfigRoot> {
 		if (result instanceof ServerRegistrationResult.Registered registered) {
 			lastRegisteredAt = registered.registeredAt();
 			registrationFault = null;
-		} else {
-			PluginFault fault = faultFor(source.health().state());
+		} else if (result instanceof ServerRegistrationResult.Failed failed) {
+			PluginFault fault = faultFor(source.health().state(), failed);
 			registrationFault = fault;
 			lastFault = fault;
 		}
@@ -425,7 +425,15 @@ public final class PluginRuntime<T extends ConfigRoot> {
 			&& previous.server().id.equals(next.server().id);
 	}
 
-	private static PluginFault faultFor(ConnectionState state) {
+	/**
+	 * Maps a refused registration to its fault. A connection state that names a cause (key, URL, outage, deleted ID)
+	 * wins; otherwise the backend's problem code decides the message.
+	 *
+	 * @param state the connection state after the refusal
+	 * @param failed the refused registration
+	 * @return the fault to report
+	 */
+	private static PluginFault faultFor(ConnectionState state, ServerRegistrationResult.Failed failed) {
 		return switch (state) {
 			case UNAUTHORIZED -> new PluginFault(PluginFault.Kind.UNAUTHORIZED, SETTING_API_KEY, "Prism refused the secret key. Check the secret key.");
 			case PROJECT_ARCHIVED -> new PluginFault(PluginFault.Kind.PROJECT_ARCHIVED, null, "The project is archived, so it accepts no data.");
@@ -433,7 +441,8 @@ public final class PluginRuntime<T extends ConfigRoot> {
 			case UNREACHABLE -> new PluginFault(PluginFault.Kind.UNREACHABLE, SETTING_URL, "Prism could not be reached. Check the URL and the connection.");
 			case TEMPORARILY_UNAVAILABLE -> new PluginFault(PluginFault.Kind.TEMPORARILY_UNAVAILABLE, null, "Prism is busy or failing. Registration is retried.");
 			case SERVER_DELETED -> new PluginFault(PluginFault.Kind.SERVER_DELETED, null, SERVER_DELETED_NOTICE);
-			case NOT_CONFIGURED, CONNECTING, OK -> new PluginFault(PluginFault.Kind.REJECTED, null, "Prism refused the server registration. Check that no other server uses this server ID.");
+			case NOT_CONFIGURED, CONNECTING, OK -> RegistrationFaults.refusal(failed.problemCode(), failed.problemDetail(), failed.error().message());
 		};
 	}
 }
+

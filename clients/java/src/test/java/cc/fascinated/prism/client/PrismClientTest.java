@@ -385,6 +385,7 @@ class PrismClientTest {
 		ServerRegistrationResult result = client.registerServer(registration).get(5, TimeUnit.SECONDS);
 
 		assertInstanceOf(ServerRegistrationResult.Failed.class, result);
+		assertEquals("invalid_key", ((ServerRegistrationResult.Failed) result).problemCode());
 		assertEquals(ConnectionState.UNAUTHORIZED, client.health().state());
 		assertEquals(0, client.stats().dropped());
 	}

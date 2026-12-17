@@ -109,8 +109,7 @@ public final class AdminNotifier {
 			case UNREACHABLE -> "Prism could not be reached. Check prism.url and the connection, " + reload;
 			case PROJECT_ARCHIVED -> "The Prism project is archived and accepts no data. Restore it in Prism to resume exports.";
 			case TEMPORARILY_UNAVAILABLE -> "Prism is busy or failing. Exports resume on their own, no action is needed.";
-			case REJECTED -> "Prism refused this server registration. Check that no other server uses this server ID.";
-			case SETUP, SERVER_DELETED -> fault.detail();
+			case SETUP, SERVER_DELETED, REJECTED -> fault.detail();
 		};
 	}
 }

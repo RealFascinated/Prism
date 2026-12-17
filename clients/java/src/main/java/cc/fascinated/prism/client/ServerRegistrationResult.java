@@ -20,7 +20,11 @@ public sealed interface ServerRegistrationResult permits ServerRegistrationResul
 	 *
 	 * @param identity the installation that was not registered
 	 * @param error the problem, without credentials
+	 * @param problemCode the stable problem {@code code} the server replied with, sanitized and length-capped, or null
+	 *                    when the reply had none
+	 * @param problemDetail the problem {@code detail} the server replied with, sanitized and length-capped, or null
+	 *                      when the reply had none
 	 */
-	record Failed(ServerIdentity identity, DeliveryError error) implements ServerRegistrationResult {
+	record Failed(ServerIdentity identity, DeliveryError error, String problemCode, String problemDetail) implements ServerRegistrationResult {
 	}
 }
