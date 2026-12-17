@@ -7,7 +7,7 @@ import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseConfiguration;
 import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseFailures;
 import cc.fascinated.prism.support.Await;
-import cc.fascinated.prism.support.TestImages;
+import cc.fascinated.prism.support.SharedClickHouse;
 import cc.fascinated.prism.support.TestProperties;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.QuerySettings;
@@ -20,7 +20,7 @@ import org.testcontainers.clickhouse.ClickHouseContainer;
 
 class ClickHousePoolTests {
 
-	private static final ClickHouseContainer CLICKHOUSE = new ClickHouseContainer(TestImages.CLICKHOUSE);
+	private static ClickHouseContainer clickHouse;
 	private static final String HOLDER_QUERY_ID = "clickhouse-pool-holder";
 	private static Client client;
 
@@ -32,9 +32,9 @@ class ClickHousePoolTests {
 
 	@BeforeAll
 	static void startContainer() {
-		CLICKHOUSE.start();
-		ClickHouseProperties properties = TestProperties.clickHouse(CLICKHOUSE.getHttpUrl(), CLICKHOUSE.getUsername(),
-			CLICKHOUSE.getPassword(), CLICKHOUSE.getDatabaseName(), 1, 1, Duration.ofMillis(300), "");
+		clickHouse = SharedClickHouse.plain();
+		ClickHouseProperties properties = TestProperties.clickHouse(clickHouse.getHttpUrl(), clickHouse.getUsername(),
+			clickHouse.getPassword(), clickHouse.getDatabaseName(), 1, 1, Duration.ofMillis(300), "");
 		client = ClickHouseConfiguration.build(properties, 1);
 		observer = ClickHouseConfiguration.build(properties, 2);
 	}
@@ -43,7 +43,6 @@ class ClickHousePoolTests {
 	static void stopContainer() {
 		observer.close();
 		client.close();
-		CLICKHOUSE.stop();
 	}
 
 	@Test

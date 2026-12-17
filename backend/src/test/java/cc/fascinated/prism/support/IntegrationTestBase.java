@@ -14,6 +14,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.clickhouse.ClickHouseContainer;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -41,8 +42,7 @@ public abstract class IntegrationTestBase {
 	@ServiceConnection
 	protected static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(TestImages.POSTGRES);
 
-	protected static final ClickHouseContainer CLICKHOUSE =
-		new ClickHouseContainer(TestImages.CLICKHOUSE);
+	protected static final ClickHouseContainer CLICKHOUSE = SharedClickHouse.plainUnstarted();
 
 	protected static final GenericContainer<?> DRAGONFLY = new GenericContainer<>(TestImages.DRAGONFLY)
 		.withExposedPorts(6379).withCommand("dragonfly", "--requirepass=prism")
@@ -62,12 +62,8 @@ public abstract class IntegrationTestBase {
 		.waitingFor(Wait.forHttp("/readyz").forPort(8025));
 
 	static {
-		MAILPIT.start();
-		S3.start();
+		Startables.deepStart(MAILPIT, S3, POSTGRES, CLICKHOUSE, DRAGONFLY).join();
 		createBucket();
-		POSTGRES.start();
-		CLICKHOUSE.start();
-		DRAGONFLY.start();
 	}
 
 	/**
@@ -139,6 +135,8 @@ public abstract class IntegrationTestBase {
 		registry.add("spring.mail.password", () -> "");
 		registry.add("prism.public-base-url", () -> "http://localhost:3000");
 		registry.add("prism.auth.cookie-secure", () -> "false");
+		registry.add("prism.auth.password.memory-kib", () -> "8");
+		registry.add("prism.auth.password.iterations", () -> "1");
 		registry.add("prism.client-ip.trusted-proxies", () -> "127.0.0.1/32,::1/128");
 		registry.add("prism.mail.from", () -> "prism@localhost");
 		registry.add("prism.mail.retry-backoff", () -> "1s");

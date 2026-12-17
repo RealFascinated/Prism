@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseConfiguration;
 import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
-import cc.fascinated.prism.support.TestImages;
+import cc.fascinated.prism.support.SharedClickHouse;
 import cc.fascinated.prism.support.TestProperties;
 import com.clickhouse.client.api.Client;
 import java.time.Duration;
@@ -16,27 +16,26 @@ import org.testcontainers.clickhouse.ClickHouseContainer;
 
 class ClickHouseDatabaseBootstrapTests {
 
-	private static final ClickHouseContainer CLICKHOUSE = new ClickHouseContainer(TestImages.CLICKHOUSE);
+	private static ClickHouseContainer clickHouse;
 	private static Client admin;
 
 	@BeforeAll
 	static void startContainer() {
-		CLICKHOUSE.start();
+		clickHouse = SharedClickHouse.plain();
 		admin = new Client.Builder()
-			.addEndpoint(CLICKHOUSE.getHttpUrl())
-			.setUsername(CLICKHOUSE.getUsername())
-			.setPassword(CLICKHOUSE.getPassword())
+			.addEndpoint(clickHouse.getHttpUrl())
+			.setUsername(clickHouse.getUsername())
+			.setPassword(clickHouse.getPassword())
 			.build();
 	}
 
 	@AfterAll
 	static void stopContainer() {
 		admin.close();
-		CLICKHOUSE.stop();
 	}
 
 	private static ClickHouseProperties properties(String database) {
-		return TestProperties.clickHouse(CLICKHOUSE.getHttpUrl(), CLICKHOUSE.getUsername(), CLICKHOUSE.getPassword(),
+		return TestProperties.clickHouse(clickHouse.getHttpUrl(), clickHouse.getUsername(), clickHouse.getPassword(),
 			database, 4, 4, Duration.ofSeconds(1), "");
 	}
 

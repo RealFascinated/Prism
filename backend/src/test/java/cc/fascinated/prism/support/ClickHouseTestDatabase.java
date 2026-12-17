@@ -14,18 +14,14 @@ import org.testcontainers.clickhouse.ClickHouseContainer;
 public final class ClickHouseTestDatabase implements AutoCloseable {
 
 	private static final String MIGRATION_BOOKKEEPING_TABLE = "schema_migrations";
-	private static final ClickHouseContainer SERVER = new ClickHouseContainer(TestImages.CLICKHOUSE);
-
-	static {
-		SERVER.start();
-	}
-
 	private static ClickHouseTestDatabase shared;
 
+	private final ClickHouseContainer server;
 	private final String database;
 	private final Client client;
 
-	private ClickHouseTestDatabase(String database, Client client) {
+	private ClickHouseTestDatabase(ClickHouseContainer server, String database, Client client) {
+		this.server = server;
 		this.database = database;
 		this.client = client;
 	}
@@ -49,22 +45,49 @@ public final class ClickHouseTestDatabase implements AutoCloseable {
 	 * @return the migrated database; close it when the test is done
 	 */
 	public static ClickHouseTestDatabase migrated() {
-		String database = "test_" + UUID.randomUUID().toString().replace("-", "");
-		try (Client admin = clientFor(SERVER.getDatabaseName())) {
-			admin.execute("CREATE DATABASE " + database).join();
-		}
-		Client client = clientFor(database);
-		new ClickHouseMigrator(client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN).migrate();
-		return new ClickHouseTestDatabase(database, client);
+		return migrated(SharedClickHouse.plain());
 	}
 
-	private static Client clientFor(String database) {
+	/**
+	 * Creates a new database on the given server and applies every bundled migration to it.
+	 *
+	 * @param server the running server to create the database on
+	 * @return the migrated database; close it when the test is done
+	 */
+	public static ClickHouseTestDatabase migrated(ClickHouseContainer server) {
+		ClickHouseTestDatabase created = empty(server);
+		new ClickHouseMigrator(created.client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN).migrate();
+		return created;
+	}
+
+	/**
+	 * Creates a new database with no tables on the given server.
+	 *
+	 * @param server the running server to create the database on
+	 * @return the empty database; close it when the test is done
+	 */
+	public static ClickHouseTestDatabase empty(ClickHouseContainer server) {
+		String database = "test_" + UUID.randomUUID().toString().replace("-", "");
+		try (Client admin = clientFor(server, server.getDatabaseName())) {
+			admin.execute("CREATE DATABASE " + database).join();
+		}
+		return new ClickHouseTestDatabase(server, database, clientFor(server, database));
+	}
+
+	private static Client clientFor(ClickHouseContainer server, String database) {
 		return new Client.Builder()
-			.addEndpoint(SERVER.getHttpUrl())
-			.setUsername(SERVER.getUsername())
-			.setPassword(SERVER.getPassword())
+			.addEndpoint(server.getHttpUrl())
+			.setUsername(server.getUsername())
+			.setPassword(server.getPassword())
 			.setDefaultDatabase(database)
 			.build();
+	}
+
+	/**
+	 * The name of this database on its server.
+	 */
+	public String name() {
+		return database;
 	}
 
 	/**
@@ -87,7 +110,7 @@ public final class ClickHouseTestDatabase implements AutoCloseable {
 
 	@Override
 	public void close() {
-		try (Client admin = clientFor(SERVER.getDatabaseName())) {
+		try (Client admin = clientFor(server, server.getDatabaseName())) {
 			admin.execute("DROP DATABASE IF EXISTS " + database + " SYNC").join();
 		}
 		client.close();

@@ -13,7 +13,9 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +47,7 @@ class MetricCleanupEndpointTests extends IntegrationTestBase {
 	private UUID otherProjectId;
 	private Instant oldTime;
 	private Instant recent;
+	private final Map<String, List<String>> pendingRows = new LinkedHashMap<>();
 
 	@BeforeEach
 	void seed() throws Exception {
@@ -71,6 +74,7 @@ class MetricCleanupEndpointTests extends IntegrationTestBase {
 			series(project, "fresh", 4, "{}", recent);
 			samples(project, "fresh", 4, recent, 1);
 		}
+		insertPendingRows();
 		Reply dashboard = owner.client().post("/api/v1/projects/" + projectId + "/dashboards",
 			DashboardFixtures.body("Used", DashboardFixtures.definition("[{\"id\":\"p1\",\"title\":\"Used\",\"type\":\"stat\","
 				+ "\"grid\":{\"x\":0,\"y\":0,\"w\":6,\"h\":4},\"query\":{\"source\":\"metrics\",\"metric\":\"old_used\","
@@ -82,24 +86,33 @@ class MetricCleanupEndpointTests extends IntegrationTestBase {
 		clickHouse.execute(sql).get(30, TimeUnit.SECONDS).close();
 	}
 
-	private void series(UUID project, String metric, long fingerprint, String labels, Instant lastSeen)
-		throws Exception {
-		execute("INSERT INTO metric_series (project_id, metric, fingerprint, kind, labels, first_seen, last_seen) VALUES ('"
-			+ project + "', '" + metric + "', " + fingerprint + ", 'counter', " + labels + ", '"
-			+ CLICKHOUSE_TIME.format(lastSeen.minus(1, ChronoUnit.HOURS)) + "', '" + CLICKHOUSE_TIME.format(lastSeen) + "')");
+	private void series(UUID project, String metric, long fingerprint, String labels, Instant lastSeen) {
+		pendingRows.computeIfAbsent("metric_series (project_id, metric, fingerprint, kind, labels, first_seen, last_seen)",
+			(table) -> new ArrayList<>()).add("('" + project + "', '" + metric + "', " + fingerprint + ", 'counter', "
+			+ labels + ", '" + CLICKHOUSE_TIME.format(lastSeen.minus(1, ChronoUnit.HOURS)) + "', '"
+			+ CLICKHOUSE_TIME.format(lastSeen) + "')");
 	}
 
-	private void samples(UUID project, String metric, long fingerprint, Instant at, int count) throws Exception {
+	private void samples(UUID project, String metric, long fingerprint, Instant at, int count) {
 		for (int index = 0; index < count; index++) {
-			execute("INSERT INTO metric_samples (project_id, metric, fingerprint, timestamp, duration_ms, value, count, "
-				+ "zero_count, min, max) VALUES ('" + project + "', '" + metric + "', " + fingerprint + ", '"
-				+ CLICKHOUSE_TIME.format(at.plusSeconds(index * 3600L)) + "', 10000, 1, 1, 0, 1, 1)");
+			pendingRows.computeIfAbsent("metric_samples (project_id, metric, fingerprint, timestamp, duration_ms, value, "
+				+ "count, zero_count, min, max)", (table) -> new ArrayList<>()).add("('" + project + "', '" + metric
+				+ "', " + fingerprint + ", '" + CLICKHOUSE_TIME.format(at.plusSeconds(index * 3600L))
+				+ "', 10000, 1, 1, 0, 1, 1)");
 		}
 	}
 
-	private void buckets(UUID project, String metric, long fingerprint, Instant at) throws Exception {
-		execute("INSERT INTO metric_buckets (project_id, metric, fingerprint, timestamp, idx, count) VALUES ('"
-			+ project + "', '" + metric + "', " + fingerprint + ", '" + CLICKHOUSE_TIME.format(at) + "', 5, 2)");
+	private void buckets(UUID project, String metric, long fingerprint, Instant at) {
+		pendingRows.computeIfAbsent("metric_buckets (project_id, metric, fingerprint, timestamp, idx, count)",
+			(table) -> new ArrayList<>()).add("('" + project + "', '" + metric + "', " + fingerprint + ", '"
+			+ CLICKHOUSE_TIME.format(at) + "', 5, 2)");
+	}
+
+	private void insertPendingRows() throws Exception {
+		for (Map.Entry<String, List<String>> table : pendingRows.entrySet()) {
+			execute("INSERT INTO " + table.getKey() + " VALUES " + String.join(", ", table.getValue()));
+		}
+		pendingRows.clear();
 	}
 
 	private long count(String table, UUID project, String metric) {

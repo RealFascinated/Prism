@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -47,21 +48,32 @@ class ActorDayBackfillTests {
 	private static ClickHouseTestDatabase database;
 
 	private static Client client;
+	private static String actorDayViewDefinition;
 
 	private final UUID projectA = UUID.randomUUID();
 	private final UUID projectB = UUID.randomUUID();
 	private ActorDayBackfillService backfill;
 
-	@BeforeEach
-	void migrateFreshSchema() {
-		database = ClickHouseTestDatabase.migrated();
+	@BeforeAll
+	static void useSharedDatabase() {
+		database = ClickHouseTestDatabase.shared();
 		client = database.client();
+		actorDayViewDefinition = client.queryAll("SHOW CREATE TABLE actor_day_mv").get(0).getString(1);
+	}
+
+	@BeforeEach
+	void clearData() {
+		database.clear();
 		backfill = new ActorDayBackfillService(client);
 	}
 
+	/**
+	 * Some tests drop the materialized view to backfill without it, so it is put back for the tests that follow.
+	 */
 	@AfterEach
-	void dropDatabase() {
-		database.close();
+	void restoreActorDayView() {
+		client.execute("DROP VIEW IF EXISTS actor_day_mv").join();
+		client.execute(actorDayViewDefinition).join();
 	}
 
 	@Test
