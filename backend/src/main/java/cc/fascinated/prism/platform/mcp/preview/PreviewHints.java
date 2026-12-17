@@ -4,7 +4,7 @@ import cc.fascinated.prism.analytics.metrics.dto.MetricLabelsResponse;
 import cc.fascinated.prism.analytics.metrics.dto.MetricLabelKey;
 import cc.fascinated.prism.analytics.metrics.dto.MetricResponse;
 import cc.fascinated.prism.analytics.metrics.service.MetricCatalogService;
-import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
+import cc.fascinated.prism.analytics.query.compiler.shared.QueryCompiler;
 import cc.fascinated.prism.analytics.registry.config.RegistryProperties;
 import cc.fascinated.prism.analytics.registry.dto.EventNameResponse;
 import cc.fascinated.prism.analytics.registry.dto.PropertyResponse;

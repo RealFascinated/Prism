@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.config;
 
+import cc.fascinated.prism.analytics.query.compiler.shared.QueryInterval;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;

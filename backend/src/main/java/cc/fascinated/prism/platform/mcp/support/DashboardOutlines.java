@@ -2,8 +2,8 @@ package cc.fascinated.prism.platform.mcp.support;
 
 import cc.fascinated.prism.analytics.dashboard.dto.DashboardResponse;
 import cc.fascinated.prism.analytics.dashboard.layout.DashboardPanels;
-import cc.fascinated.prism.analytics.query.compiler.Aggregation;
-import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
+import cc.fascinated.prism.analytics.query.compiler.shared.Aggregation;
+import cc.fascinated.prism.analytics.query.compiler.shared.QueryCompiler;
 import cc.fascinated.prism.platform.mcp.dto.McpDashboardOutline;
 import cc.fascinated.prism.platform.mcp.dto.McpPanelOutline;
 import cc.fascinated.prism.platform.mcp.dto.McpVariable;

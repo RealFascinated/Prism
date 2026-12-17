@@ -1,5 +1,6 @@
 package cc.fascinated.prism.tenancy.project.repository;
 
+import cc.fascinated.prism.identity.user.UserRow;
 import cc.fascinated.prism.tenancy.project.dto.ProjectMemberResponse;
 import cc.fascinated.prism.tenancy.project.model.ProjectMemberId;
 import cc.fascinated.prism.tenancy.project.model.ProjectMemberRow;

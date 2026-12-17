@@ -28,7 +28,6 @@ class TableQueryEndpointTests extends IntegrationTestBase {
 		+ "{\"property\":\"lifetime_sessions\",\"op\":\"eq\",\"value\":1},"
 		+ "{\"property\":\"server_type\",\"op\":\"eq\",\"value\":\"SURVIVAL\"}]}";
 
-
 	private Account owner;
 	private UUID projectId;
 

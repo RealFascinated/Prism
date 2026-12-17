@@ -1,7 +1,7 @@
 package cc.fascinated.prism.analytics.game.minecraft.server.service;
 
-import cc.fascinated.prism.analytics.actor.service.PartitionResolver;
-import cc.fascinated.prism.analytics.actor.service.SessionReader;
+import cc.fascinated.prism.analytics.actor.service.maintenance.PartitionResolver;
+import cc.fascinated.prism.analytics.actor.service.session.SessionReader;
 import cc.fascinated.prism.analytics.game.minecraft.MinecraftProjects;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerRequest;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerRequest.ProxyLink;

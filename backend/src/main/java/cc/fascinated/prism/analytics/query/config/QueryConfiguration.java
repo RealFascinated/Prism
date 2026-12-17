@@ -1,7 +1,9 @@
 package cc.fascinated.prism.analytics.query.config;
 
-import cc.fascinated.prism.analytics.query.compiler.ActorMetric;
-import cc.fascinated.prism.analytics.query.compiler.Aggregation;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorMetric;
+import cc.fascinated.prism.analytics.query.compiler.shared.Aggregation;
+import cc.fascinated.prism.analytics.query.dto.QueryMetric;
+import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import io.swagger.v3.oas.models.media.Schema;
 import java.util.Arrays;
 import java.util.List;

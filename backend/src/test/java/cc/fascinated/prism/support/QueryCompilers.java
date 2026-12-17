@@ -1,13 +1,13 @@
 package cc.fascinated.prism.support;
 
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
-import cc.fascinated.prism.analytics.query.compiler.CompiledQuery;
-import cc.fascinated.prism.analytics.query.compiler.FilterSql;
-import cc.fascinated.prism.analytics.query.compiler.MetricQueryCompiler;
-import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
-import cc.fascinated.prism.analytics.query.compiler.QuerySource;
-import cc.fascinated.prism.analytics.query.compiler.QueryWindows;
-import cc.fascinated.prism.analytics.query.compiler.TableColumns;
+import cc.fascinated.prism.analytics.query.compiler.shared.CompiledQuery;
+import cc.fascinated.prism.analytics.query.compiler.shared.FilterSql;
+import cc.fascinated.prism.analytics.query.compiler.metric.MetricQueryCompiler;
+import cc.fascinated.prism.analytics.query.compiler.shared.QueryCompiler;
+import cc.fascinated.prism.analytics.query.compiler.shared.QuerySource;
+import cc.fascinated.prism.analytics.query.compiler.shared.QueryWindows;
+import cc.fascinated.prism.analytics.query.compiler.shared.TableColumns;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import java.util.UUID;

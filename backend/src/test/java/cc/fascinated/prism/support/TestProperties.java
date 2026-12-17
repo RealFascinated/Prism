@@ -1,6 +1,6 @@
 package cc.fascinated.prism.support;
 
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseProperties;
+import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.platform.monitoring.MonitoringProperties;

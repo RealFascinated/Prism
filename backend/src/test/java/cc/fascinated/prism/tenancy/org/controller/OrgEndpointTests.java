@@ -2,6 +2,7 @@ package cc.fascinated.prism.tenancy.org.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import cc.fascinated.prism.common.validation.Slug;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;

@@ -1,31 +1,31 @@
 package cc.fascinated.prism.analytics.query.service;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
-import cc.fascinated.prism.analytics.actor.service.ActorDayBackfillService;
+import cc.fascinated.prism.analytics.actor.service.maintenance.ActorDayBackfillService;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.actor.service.ActorSnapshotService;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
-import cc.fascinated.prism.analytics.query.compiler.ActorAcquisitionValue;
-import cc.fascinated.prism.analytics.query.compiler.ActorCohortCount;
-import cc.fascinated.prism.analytics.query.compiler.ActorCohortResult;
-import cc.fascinated.prism.analytics.query.compiler.ActorCoverage;
-import cc.fascinated.prism.analytics.query.compiler.ActorDailyCounts;
-import cc.fascinated.prism.analytics.query.compiler.ActorDayResult;
-import cc.fascinated.prism.analytics.query.compiler.ActorFamily;
-import cc.fascinated.prism.analytics.query.compiler.ActorMetric;
-import cc.fascinated.prism.analytics.query.compiler.ActorPlan;
-import cc.fascinated.prism.analytics.query.compiler.ActorQueryCompiler;
-import cc.fascinated.prism.analytics.query.compiler.ActorRequest;
-import cc.fascinated.prism.analytics.query.compiler.ActorResults;
-import cc.fascinated.prism.analytics.query.compiler.ActorScan;
-import cc.fascinated.prism.analytics.query.compiler.ActorStatement;
-import cc.fascinated.prism.analytics.query.compiler.ActorWholeRangeRetention;
-import cc.fascinated.prism.analytics.query.compiler.ActorWindow;
-import cc.fascinated.prism.analytics.query.compiler.CompiledActorQuery;
-import cc.fascinated.prism.analytics.query.compiler.ColumnType;
-import cc.fascinated.prism.analytics.query.compiler.QueryErrors;
-import cc.fascinated.prism.analytics.query.compiler.QueryWindows;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorAcquisitionValue;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorCohortCount;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorCohortResult;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorCoverage;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorDailyCounts;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorDayResult;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorFamily;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorMetric;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorPlan;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorRequest;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorResults;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorScan;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorWholeRangeRetention;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorWindow;
+import cc.fascinated.prism.analytics.query.compiler.actor.CompiledActorQuery;
+import cc.fascinated.prism.analytics.query.compiler.shared.ColumnType;
+import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
+import cc.fascinated.prism.analytics.query.compiler.shared.QueryWindows;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.ActorCoverageResponse;
 import cc.fascinated.prism.analytics.query.dto.QueryAcquisitionValue;
@@ -36,6 +36,7 @@ import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
 import cc.fascinated.prism.analytics.query.dto.QuerySeries;
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.common.time.UtcDays;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import java.time.Clock;
@@ -128,8 +129,8 @@ public class ActorQueryService {
 		}
 		ActorWindow window = window(request);
 		List<RequestedMetric> requested = requestedMetrics(request);
-		Instant windowStart = window.firstDay().atStartOfDay(ZoneOffset.UTC).toInstant();
-		Instant windowEnd = window.lastDay().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+		Instant windowStart = UtcDays.startOfDay(window.firstDay());
+		Instant windowEnd = UtcDays.startOfDay(window.lastDay().plusDays(1));
 		ActorSnapshotService.ActorSnapshot snapshot = actorSnapshotService.snapshot(projectId, kindName, windowStart,
 			windowEnd);
 		ActorPlan plan = planRequest(projectId, project, snapshot.rules(), request, window, requested);
@@ -368,8 +369,8 @@ public class ActorQueryService {
 	 */
 	private QueryResponse unavailable(ActorWindow window, QueryRequest request, ActorPlan plan,
 		ActorSnapshotService.SessionCoverage raw, long revision, ActorCoverage coverage, List<RequestedMetric> requested) {
-		Instant from = window.firstDay().atStartOfDay(ZoneOffset.UTC).toInstant();
-		Instant to = window.lastDay().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+		Instant from = UtcDays.startOfDay(window.firstDay());
+		Instant to = UtcDays.startOfDay(window.lastDay().plusDays(1));
 		ActorCoverageResponse coverageResponse = coverageResponse(raw, coverage, revision, "building", List.of(), null, null, null);
 		if (plan.family() == ActorFamily.DAILY || plan.family() == ActorFamily.LIFECYCLE
 			|| (plan.family() == ActorFamily.COHORT && request.interval() != null)) {
@@ -490,8 +491,8 @@ public class ActorQueryService {
 				rows.add(row);
 			}
 		}
-		return new QueryResponse(window.firstDay().atStartOfDay(ZoneOffset.UTC).toInstant(),
-			window.lastDay().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant(), elapsedMs, null, null, null,
+		return new QueryResponse(UtcDays.startOfDay(window.firstDay()),
+			UtcDays.startOfDay(window.lastDay().plusDays(1)), elapsedMs, null, null, null,
 			columns, rows, (long) rows.size(), false, null, null,
 			coverageResponse(raw, coverage, compiled.scan(), window, null, null, null));
 	}
@@ -515,8 +516,8 @@ public class ActorQueryService {
 			: row.getLong("estimated_closed_sessions");
 		Long incomplete = row == null || !row.hasValue("incomplete_sessions") ? null : row.getLong("incomplete_sessions");
 		Long censored = row == null || !row.hasValue("censored_sessions") ? null : row.getLong("censored_sessions");
-		return new QueryResponse(window.firstDay().atStartOfDay(ZoneOffset.UTC).toInstant(),
-			window.lastDay().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant(), elapsedMs, null, null, null,
+		return new QueryResponse(UtcDays.startOfDay(window.firstDay()),
+			UtcDays.startOfDay(window.lastDay().plusDays(1)), elapsedMs, null, null, null,
 			columns, List.of(cells), 1L, false, null, null,
 			coverageResponse(raw, coverage, compiled.scan(), window, estimated, incomplete, censored));
 	}
@@ -714,7 +715,7 @@ public class ActorQueryService {
 	private static List<Long> dayTimestamps(ActorWindow window) {
 		List<Long> timestamps = new ArrayList<>();
 		for (LocalDate day : days(window)) {
-			timestamps.add(day.atStartOfDay(ZoneOffset.UTC).toEpochSecond());
+			timestamps.add(UtcDays.startOfDay(day).getEpochSecond());
 		}
 		return timestamps;
 	}
@@ -736,8 +737,8 @@ public class ActorQueryService {
 	 */
 	private static QueryResponse seriesResponse(ActorWindow window, long elapsedMs, List<QuerySeries> series,
 		ActorCoverageResponse coverage) {
-		return new QueryResponse(window.firstDay().atStartOfDay(ZoneOffset.UTC).toInstant(),
-			window.lastDay().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant(), elapsedMs, DAY_INTERVAL,
+		return new QueryResponse(UtcDays.startOfDay(window.firstDay()),
+			UtcDays.startOfDay(window.lastDay().plusDays(1)), elapsedMs, DAY_INTERVAL,
 			dayTimestamps(window), series, null, null, null, null, null, null, coverage);
 	}
 

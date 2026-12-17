@@ -3,10 +3,10 @@ package cc.fascinated.prism.platform.monitoring;
 import static cc.fascinated.prism.platform.monitoring.StatsPoints.collect;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseMigrator;
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseProperties;
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseMetrics;
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseStoragePolicyApplier;
+import cc.fascinated.prism.analytics.clickhouse.migration.ClickHouseMigrator;
+import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
+import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseMetrics;
+import cc.fascinated.prism.analytics.clickhouse.migration.ClickHouseStoragePolicyApplier;
 import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;

@@ -1,7 +1,7 @@
 package cc.fascinated.prism.analytics.ingest.clickhouse;
 
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseInserter;
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseTimestamps;
+import cc.fascinated.prism.analytics.clickhouse.write.ClickHouseInserter;
+import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseTimestamps;
 import cc.fascinated.prism.analytics.ingest.model.MetricSeries;
 import cc.fascinated.prism.analytics.ingest.model.ResolvedMetrics;
 import cc.fascinated.prism.analytics.ingest.model.ResolvedMetrics.ResolvedPoint;

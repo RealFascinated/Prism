@@ -3,7 +3,7 @@ package cc.fascinated.prism.analytics.actor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseMigrator;
+import cc.fascinated.prism.analytics.clickhouse.migration.ClickHouseMigrator;
 import cc.fascinated.prism.support.TestImages;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;

@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.query.dto;
 
-import cc.fascinated.prism.analytics.query.compiler.SortDirection;
+import cc.fascinated.prism.analytics.query.compiler.shared.SortDirection;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 

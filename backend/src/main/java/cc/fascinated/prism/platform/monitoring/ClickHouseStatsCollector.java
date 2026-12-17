@@ -1,7 +1,7 @@
 package cc.fascinated.prism.platform.monitoring;
 
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseProperties;
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseQuerySettings;
+import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
+import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;
 import com.clickhouse.client.api.query.GenericRecord;

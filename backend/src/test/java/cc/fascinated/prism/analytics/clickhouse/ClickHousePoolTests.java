@@ -3,6 +3,9 @@ package cc.fascinated.prism.analytics.clickhouse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseConfiguration;
+import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
+import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseFailures;
 import cc.fascinated.prism.support.Await;
 import cc.fascinated.prism.support.TestImages;
 import cc.fascinated.prism.support.TestProperties;

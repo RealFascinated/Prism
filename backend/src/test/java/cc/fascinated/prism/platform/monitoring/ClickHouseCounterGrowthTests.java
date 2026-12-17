@@ -7,7 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseProperties;
+import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
 import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;

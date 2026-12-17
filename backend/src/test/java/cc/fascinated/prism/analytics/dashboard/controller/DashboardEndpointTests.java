@@ -21,7 +21,6 @@ class DashboardEndpointTests extends IntegrationTestBase {
 	private static final String PANELS = "[" + PANEL + "]";
 	private static final String DEFINITION = DashboardFixtures.definition(VARIABLES, PANELS);
 
-
 	private Account owner;
 	private Account editor;
 	private Account viewer;

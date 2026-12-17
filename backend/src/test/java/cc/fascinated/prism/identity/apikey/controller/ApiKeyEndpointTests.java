@@ -16,7 +16,6 @@ import org.junit.jupiter.api.Test;
 
 class ApiKeyEndpointTests extends IntegrationTestBase {
 
-
 	private Account owner;
 	private UUID orgId;
 	private UUID projectId;

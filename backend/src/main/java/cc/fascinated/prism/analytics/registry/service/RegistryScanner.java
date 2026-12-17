@@ -1,7 +1,7 @@
 package cc.fascinated.prism.analytics.registry.service;
 
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseConfiguration;
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseQuerySettings;
+import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseConfiguration;
+import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.registry.config.RegistryProperties;
 import com.clickhouse.client.api.Client;

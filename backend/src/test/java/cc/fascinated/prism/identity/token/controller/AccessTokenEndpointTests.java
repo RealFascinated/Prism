@@ -14,7 +14,6 @@ class AccessTokenEndpointTests extends IntegrationTestBase {
 
 	private static final String PATH = "/api/v1/user/access-tokens";
 
-
 	private Account owner;
 
 	@BeforeEach

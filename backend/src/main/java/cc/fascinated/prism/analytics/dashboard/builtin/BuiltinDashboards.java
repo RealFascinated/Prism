@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.dashboard.builtin;
 
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseProperties;
+import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
 import cc.fascinated.prism.analytics.dashboard.canonical.DashboardCanonicaliser;
 import java.io.IOException;
 import java.io.InputStream;

@@ -38,7 +38,6 @@ class QueryEndpointTests extends IntegrationTestBase {
 	 */
 	private static final Instant H0 = Instant.now().truncatedTo(ChronoUnit.DAYS).minus(1, ChronoUnit.DAYS).plus(12, ChronoUnit.HOURS);
 
-
 	private Account owner;
 	private UUID orgId;
 	private UUID projectId;

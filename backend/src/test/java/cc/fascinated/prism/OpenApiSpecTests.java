@@ -2,6 +2,10 @@ package cc.fascinated.prism;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import cc.fascinated.prism.analytics.ingest.dto.IngestRequest;
+import cc.fascinated.prism.analytics.ingest.dto.IngestResponse;
+import cc.fascinated.prism.analytics.ingest.dto.RejectedEvent;
+import cc.fascinated.prism.analytics.ingest.dto.RejectedMetric;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import java.net.URI;
 import java.net.http.HttpClient;

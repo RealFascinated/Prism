@@ -2,6 +2,7 @@ package cc.fascinated.prism.platform.mcp.support;
 
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.identity.token.model.AccessTokenPrincipal;
+import cc.fascinated.prism.platform.mcp.auth.McpAuthFilter;
 import io.modelcontextprotocol.common.McpTransportContext;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;

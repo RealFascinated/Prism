@@ -1,16 +1,16 @@
 package cc.fascinated.prism.analytics.game.minecraft.session;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
-import cc.fascinated.prism.analytics.actor.service.ActorScopeSessionTopology;
-import cc.fascinated.prism.analytics.actor.service.PartitionResolver;
-import cc.fascinated.prism.analytics.actor.service.SessionInterval;
-import cc.fascinated.prism.analytics.actor.service.SessionInterval.CloseReason;
-import cc.fascinated.prism.analytics.actor.service.SessionInterval.PartitionSegment;
-import cc.fascinated.prism.analytics.actor.service.SessionInterval.Scope;
-import cc.fascinated.prism.analytics.actor.service.SessionReplay;
-import cc.fascinated.prism.analytics.actor.service.SessionTopology;
-import cc.fascinated.prism.analytics.actor.service.TimeRanges;
-import cc.fascinated.prism.analytics.actor.service.TimeRanges.Range;
+import cc.fascinated.prism.analytics.actor.service.session.ActorScopeSessionTopology;
+import cc.fascinated.prism.analytics.actor.service.maintenance.PartitionResolver;
+import cc.fascinated.prism.analytics.actor.service.session.SessionInterval;
+import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.CloseReason;
+import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.PartitionSegment;
+import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope;
+import cc.fascinated.prism.analytics.actor.service.session.SessionReplay;
+import cc.fascinated.prism.analytics.actor.service.session.SessionTopology;
+import cc.fascinated.prism.common.time.TimeRanges;
+import cc.fascinated.prism.common.time.TimeRanges.Range;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;

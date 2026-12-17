@@ -8,6 +8,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.analytics.actor.service.ActorSnapshotService.ActorSnapshot;
+import cc.fascinated.prism.analytics.actor.service.session.SessionDiff;
+import cc.fascinated.prism.analytics.actor.service.session.SessionInterval;
+import cc.fascinated.prism.analytics.actor.service.session.SessionReader;
+import cc.fascinated.prism.analytics.actor.service.session.SessionRow;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;

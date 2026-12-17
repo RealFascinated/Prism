@@ -10,7 +10,7 @@ import cc.fascinated.prism.common.time.Rfc3339;
 import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
-import cc.fascinated.prism.analytics.actor.service.ActorMaintenance;
+import cc.fascinated.prism.analytics.actor.service.maintenance.ActorMaintenance;
 import cc.fascinated.prism.analytics.ingest.clickhouse.EventWriter;
 import cc.fascinated.prism.analytics.ingest.clickhouse.MetricWriter;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;

@@ -2,6 +2,7 @@ package cc.fascinated.prism.analytics.dashboard.repository;
 
 import cc.fascinated.prism.analytics.dashboard.dto.DashboardSummaryResponse;
 import cc.fascinated.prism.analytics.dashboard.model.DashboardRow;
+import cc.fascinated.prism.analytics.dashboard.model.DashboardStarRow;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;

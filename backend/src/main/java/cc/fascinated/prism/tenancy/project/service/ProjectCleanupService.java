@@ -1,8 +1,8 @@
 package cc.fascinated.prism.tenancy.project.service;
 
-import cc.fascinated.prism.analytics.actor.service.ActorMaintenance;
-import cc.fascinated.prism.analytics.actor.service.FirstTouchMaintenance;
-import cc.fascinated.prism.analytics.clickhouse.ProjectEventMaintenance;
+import cc.fascinated.prism.analytics.actor.service.maintenance.ActorMaintenance;
+import cc.fascinated.prism.analytics.actor.service.maintenance.FirstTouchMaintenance;
+import cc.fascinated.prism.analytics.clickhouse.maintenance.ProjectEventMaintenance;
 import cc.fascinated.prism.tenancy.project.icon.ProjectIconService;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import java.time.Clock;

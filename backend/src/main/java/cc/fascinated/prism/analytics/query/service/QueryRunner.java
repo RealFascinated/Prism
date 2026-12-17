@@ -1,12 +1,12 @@
 package cc.fascinated.prism.analytics.query.service;
 
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseFailures;
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseMetrics;
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseQuerySettings;
+import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseFailures;
+import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseMetrics;
+import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.platform.monitoring.SlowQueryRecorder;
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseConfiguration;
-import cc.fascinated.prism.analytics.query.compiler.ActorStatement;
+import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseConfiguration;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import com.clickhouse.client.api.Client;
 import org.springframework.beans.factory.annotation.Qualifier;

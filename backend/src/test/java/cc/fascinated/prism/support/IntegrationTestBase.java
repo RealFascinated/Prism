@@ -1,6 +1,6 @@
 package cc.fascinated.prism.support;
 
-import cc.fascinated.prism.analytics.clickhouse.SynchronousClickHouseInserterConfiguration;
+import cc.fascinated.prism.analytics.clickhouse.write.SynchronousClickHouseInserterConfiguration;
 import java.net.URI;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

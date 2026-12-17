@@ -3,10 +3,10 @@ package cc.fascinated.prism.analytics.game.minecraft.server.controller;
 import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.analytics.actor.service.SessionInterval.CloseReason;
-import cc.fascinated.prism.analytics.actor.service.SessionInterval.Scope;
-import cc.fascinated.prism.analytics.actor.service.SessionRow;
-import cc.fascinated.prism.analytics.actor.service.TimeRanges.Range;
+import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.CloseReason;
+import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope;
+import cc.fascinated.prism.analytics.actor.service.session.SessionRow;
+import cc.fascinated.prism.common.time.TimeRanges.Range;
 import cc.fascinated.prism.analytics.game.minecraft.MinecraftProjects;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient;

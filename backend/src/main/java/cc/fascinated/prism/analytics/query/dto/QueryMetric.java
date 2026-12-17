@@ -1,7 +1,7 @@
 package cc.fascinated.prism.analytics.query.dto;
 
-import cc.fascinated.prism.analytics.query.compiler.Aggregation;
-import cc.fascinated.prism.analytics.query.compiler.RatePer;
+import cc.fascinated.prism.analytics.query.compiler.shared.Aggregation;
+import cc.fascinated.prism.analytics.query.compiler.shared.RatePer;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 

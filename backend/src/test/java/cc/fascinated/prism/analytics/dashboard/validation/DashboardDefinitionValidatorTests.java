@@ -8,7 +8,7 @@ import static org.mockito.Mockito.doThrow;
 
 import cc.fascinated.prism.analytics.query.service.ActorQueryService;
 import cc.fascinated.prism.common.exception.ApiException;
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseProperties;
+import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
 import cc.fascinated.prism.analytics.dashboard.builtin.BuiltinDashboards;
 import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
 import cc.fascinated.prism.support.DashboardFixtures;

@@ -1,9 +1,9 @@
 package cc.fascinated.prism.analytics.query.dto;
 
-import cc.fascinated.prism.analytics.query.compiler.Aggregation;
-import cc.fascinated.prism.analytics.query.compiler.QueryInterval;
-import cc.fascinated.prism.analytics.query.compiler.QuerySource;
-import cc.fascinated.prism.analytics.query.compiler.RatePer;
+import cc.fascinated.prism.analytics.query.compiler.shared.Aggregation;
+import cc.fascinated.prism.analytics.query.compiler.shared.QueryInterval;
+import cc.fascinated.prism.analytics.query.compiler.shared.QuerySource;
+import cc.fascinated.prism.analytics.query.compiler.shared.RatePer;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;

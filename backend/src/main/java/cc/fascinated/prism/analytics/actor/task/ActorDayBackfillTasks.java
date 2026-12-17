@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.actor.task;
 
-import cc.fascinated.prism.analytics.actor.service.ActorDayBackfillService;
+import cc.fascinated.prism.analytics.actor.service.maintenance.ActorDayBackfillService;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import com.github.kagkarlsson.scheduler.task.helper.RecurringTask;
 import com.github.kagkarlsson.scheduler.task.helper.Tasks;

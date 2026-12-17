@@ -1,7 +1,7 @@
 package cc.fascinated.prism.analytics.metrics.service;
 
-import cc.fascinated.prism.analytics.clickhouse.MetricDataFilter;
-import cc.fascinated.prism.analytics.clickhouse.MetricDataMaintenance;
+import cc.fascinated.prism.analytics.clickhouse.maintenance.MetricDataFilter;
+import cc.fascinated.prism.analytics.clickhouse.maintenance.MetricDataMaintenance;
 import cc.fascinated.prism.analytics.dashboard.service.DashboardMetricReferences;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.metrics.dto.DeleteMetricsRequest;

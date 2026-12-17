@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.pack.config;
 
-import cc.fascinated.prism.analytics.actor.service.SessionTopologies;
+import cc.fascinated.prism.analytics.actor.service.session.SessionTopologies;
 import cc.fascinated.prism.analytics.ingest.service.ManagedKeyRegistries;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import tools.jackson.databind.ObjectMapper;

@@ -19,7 +19,6 @@ class InviteEndpointTests extends IntegrationTestBase {
 
 	private static final String PASSWORD = "a-brand-new-passphrase";
 
-
 	@BeforeEach
 	void resetState() {
 		accounts().reset();

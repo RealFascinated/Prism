@@ -1,7 +1,7 @@
 package cc.fascinated.prism.analytics.dashboard.migration;
 
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
-import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
+import cc.fascinated.prism.analytics.query.compiler.shared.QueryCompiler;
 import cc.fascinated.prism.common.validation.VariableReferences;
 import java.util.HashSet;
 import java.util.Set;

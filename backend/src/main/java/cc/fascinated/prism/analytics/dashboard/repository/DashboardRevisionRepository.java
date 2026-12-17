@@ -2,6 +2,7 @@ package cc.fascinated.prism.analytics.dashboard.repository;
 
 import cc.fascinated.prism.analytics.dashboard.dto.DashboardRevisionSummaryResponse;
 import cc.fascinated.prism.analytics.dashboard.model.DashboardRevisionRow;
+import cc.fascinated.prism.identity.user.UserRow;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;

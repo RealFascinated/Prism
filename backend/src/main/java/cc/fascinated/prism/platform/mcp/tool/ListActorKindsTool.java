@@ -1,7 +1,7 @@
 package cc.fascinated.prism.platform.mcp.tool;
 
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
-import cc.fascinated.prism.analytics.query.compiler.ActorMetric;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorMetric;
 import cc.fascinated.prism.identity.token.model.AccessTokenScope;
 import cc.fascinated.prism.platform.mcp.dto.McpActorKinds;
 import cc.fascinated.prism.platform.mcp.support.McpArguments;

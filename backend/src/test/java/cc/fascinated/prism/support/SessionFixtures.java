@@ -1,12 +1,12 @@
 package cc.fascinated.prism.support;
 
-import cc.fascinated.prism.analytics.actor.service.SessionDiff;
-import cc.fascinated.prism.analytics.actor.service.SessionInterval;
-import cc.fascinated.prism.analytics.actor.service.SessionInterval.CloseReason;
-import cc.fascinated.prism.analytics.actor.service.SessionInterval.Scope;
-import cc.fascinated.prism.analytics.actor.service.SessionRow;
-import cc.fascinated.prism.analytics.actor.service.TimeRanges.Range;
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseTimestamps;
+import cc.fascinated.prism.analytics.actor.service.session.SessionDiff;
+import cc.fascinated.prism.analytics.actor.service.session.SessionInterval;
+import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.CloseReason;
+import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope;
+import cc.fascinated.prism.analytics.actor.service.session.SessionRow;
+import cc.fascinated.prism.common.time.TimeRanges.Range;
+import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseTimestamps;
 import com.clickhouse.client.api.Client;
 import java.time.Instant;
 import java.util.List;

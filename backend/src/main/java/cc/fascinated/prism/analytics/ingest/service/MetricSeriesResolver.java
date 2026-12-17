@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.ingest.service;
 
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseFailures;
+import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseFailures;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.dto.RejectedMetric;
 import cc.fascinated.prism.analytics.ingest.model.MetricSeries;

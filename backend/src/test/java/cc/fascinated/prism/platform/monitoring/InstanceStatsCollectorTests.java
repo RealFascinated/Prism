@@ -5,8 +5,8 @@ import static cc.fascinated.prism.platform.monitoring.StatsPoints.names;
 import static cc.fascinated.prism.platform.monitoring.StatsPoints.value;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseInserter;
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseProperties;
+import cc.fascinated.prism.analytics.clickhouse.write.ClickHouseInserter;
+import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
 import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;

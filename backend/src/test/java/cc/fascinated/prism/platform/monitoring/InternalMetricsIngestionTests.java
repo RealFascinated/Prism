@@ -12,7 +12,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseMetrics;
+import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseMetrics;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.dto.RejectedEvent;
 import cc.fascinated.prism.analytics.ingest.dto.RejectedMetric;

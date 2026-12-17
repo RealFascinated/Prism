@@ -3,6 +3,7 @@ package cc.fascinated.prism.analytics.actor.service;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
+import cc.fascinated.prism.analytics.actor.service.session.SessionReader;
 import cc.fascinated.prism.common.exception.ApiException;
 import java.time.Instant;
 import java.util.UUID;

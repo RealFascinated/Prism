@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.dashboard.validation;
 
-import cc.fascinated.prism.analytics.query.compiler.Aggregation;
+import cc.fascinated.prism.analytics.query.compiler.shared.Aggregation;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.validation.PropertyKeys;
 import cc.fascinated.prism.common.validation.VariableReferences;
@@ -9,7 +9,7 @@ import cc.fascinated.prism.analytics.dashboard.layout.DashboardPanels;
 import cc.fascinated.prism.analytics.dashboard.layout.LayoutSizes;
 import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
-import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
+import cc.fascinated.prism.analytics.query.compiler.shared.QueryCompiler;
 import cc.fascinated.prism.analytics.query.service.ActorQueryService;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;

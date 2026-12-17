@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.ingest.dto;
 
+import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;

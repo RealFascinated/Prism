@@ -3,7 +3,7 @@ package cc.fascinated.prism.platform.monitoring;
 import static cc.fascinated.prism.platform.monitoring.StatsPoints.collect;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.analytics.clickhouse.ClickHouseProperties;
+import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
 import cc.fascinated.prism.analytics.dashboard.builtin.BuiltinDashboards;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;
 import cc.fascinated.prism.support.IntegrationTestBase;
