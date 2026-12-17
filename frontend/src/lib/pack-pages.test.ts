@@ -14,7 +14,7 @@ const testPage: PackPage = {
 	id: "overview",
 	label: "Overview",
 	icon: ListIcon,
-	component: () => null,
+	to: "/$orgSlug/$projectSlug/players",
 }
 
 registerPackPages("test-game", [testPage])

@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query"
 import { notFound } from "@tanstack/react-router"
 import type { LucideIcon } from "lucide-react"
-import type { ComponentType } from "react"
+import type { FileRoutesByTo } from "@/routeTree.gen"
 import type { GamePageSearch } from "./queries/game-page"
 import { projectPackQuery } from "./queries/packs"
 
@@ -16,12 +16,16 @@ export type PackPageProps = {
 	canEditSettings: boolean
 }
 
+/** A dedicated project route a curated page is served from, such as the servers page. */
+export type PackPageRoute = keyof FileRoutesByTo
+
 /** A page a game folder registers for one project type. */
 export type PackPage = {
 	id: string
 	label: string
 	icon: LucideIcon
-	component: ComponentType<PackPageProps>
+	/** The route that renders the page; the sidebar links to it. */
+	to: PackPageRoute
 }
 
 /** Registered pages by project type, then page ID: a page ID only means something within its type. */
@@ -49,10 +53,10 @@ export function findPackPage(
 }
 
 /**
- * Resolves a page route. The page is reachable only when the project's pack lists its ID and a
- * game folder registered a component for it; anything else is not found.
+ * Resolves a dedicated page route. The page is reachable only when the project's pack lists its
+ * ID and a game folder registered it; anything else is not found.
  *
- * @throws notFound when the pack does not list the page or no component is registered for it
+ * @throws notFound when the pack does not list the page or no page is registered for it
  */
 export async function guardPackPage(
 	queryClient: QueryClient,

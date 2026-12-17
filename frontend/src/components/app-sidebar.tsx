@@ -2,6 +2,7 @@ import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
 import {
 	Link,
 	useMatch,
+	useMatchRoute,
 	useNavigate,
 	useParams,
 	useRouterState,
@@ -262,7 +263,7 @@ function PackPagesGroup({
 	projectId,
 }: PackPagesGroupProps) {
 	const { data: pack } = useSuspenseQuery(projectPackQuery(projectId))
-	const { pageId } = useParams({ strict: false })
+	const matchRoute = useMatchRoute()
 	const pages = pack.pages.flatMap((id) => {
 		const page = findPackPage(pack.type, id)
 		return page ? [page] : []
@@ -281,13 +282,15 @@ function PackPagesGroup({
 						return (
 							<SidebarMenuItem key={page.id}>
 								<SidebarMenuButton
-									isActive={page.id === pageId}
+									isActive={
+										!!matchRoute({
+											to: page.to,
+											params: { orgSlug, projectSlug },
+										})
+									}
 									tooltip={page.label}
 									render={
-										<Link
-											to="/$orgSlug/$projectSlug/pages/$pageId"
-											params={{ orgSlug, projectSlug, pageId: page.id }}
-										/>
+										<Link to={page.to} params={{ orgSlug, projectSlug }} />
 									}
 								>
 									<Icon />

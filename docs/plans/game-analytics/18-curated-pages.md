@@ -28,7 +28,7 @@ Only network.join carries join_host. A missing value on the first entry is perma
 
 ## Tasks
 
-1. Register servers, players and domains in R/projecttypes/minecraft/pack.json, the only page registry, with sidebar labels Servers, Players and Domains. Register their components in F/components/games/minecraft/index.ts. Add guarded F/routes/_app/$orgSlug/$projectSlug/{servers/index,players,domains}.tsx with guardPackPage, VIEW checks and validateSearch: gamePageSearchSchema. Each page renders GamePageToolbar and titles only. Keep generic navigation unchanged.
+1. Register servers, players and domains in R/projecttypes/minecraft/pack.json, the only page registry, with sidebar labels Servers, Players and Domains. Register their sidebar entries and dedicated route paths in F/components/games/minecraft/index.ts. Add guarded F/routes/_app/$orgSlug/$projectSlug/{servers/index,players,domains}.tsx with guardPackPage, VIEW checks and validateSearch: gamePageSearchSchema. Each page renders GamePageToolbar and titles only. Keep generic navigation unchanged.
 
 2. Create the Servers page in F/components/games/minecraft/{servers-page,server-comparison}.tsx and F/lib/queries/server-analytics.ts. Per-server scope throughout. Table rows: registered servers and unlinked proxy backends, with name, software, game and plugin version and reporting status. Mark a server stale after two missed registration periods (10 minutes). Offer archive and restore to administrators, never edit identity, and resolve names through the label registry (F/lib/dimension-labels.ts). Filter chips: software and status with counts. Row click opens the drawer; its action opens server detail.
 
