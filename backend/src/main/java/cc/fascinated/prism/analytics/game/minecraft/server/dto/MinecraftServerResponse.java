@@ -3,6 +3,7 @@ package cc.fascinated.prism.analytics.game.minecraft.server.dto;
 import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerDeletionStage;
 import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerDeletionState;
 import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerRow;
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 import java.util.UUID;
@@ -33,19 +34,19 @@ public record MinecraftServerResponse(
 	String name,
 	String software,
 	@JsonProperty("plugin_version") String pluginVersion,
-	@JsonProperty("game_version") String gameVersion,
+	@OptionalProperty @JsonProperty("game_version") String gameVersion,
 	@JsonProperty("first_seen") Instant firstSeen,
 	@JsonProperty("last_seen") Instant lastSeen,
-	@JsonProperty("archived_at") Instant archivedAt,
+	@OptionalProperty @JsonProperty("archived_at") Instant archivedAt,
 	long revision,
-	@JsonProperty("proxy_id") UUID proxyId,
-	@JsonProperty("proxy_backend") String proxyBackend,
+	@OptionalProperty @JsonProperty("proxy_id") UUID proxyId,
+	@OptionalProperty @JsonProperty("proxy_backend") String proxyBackend,
 	@JsonProperty("deletion_state") MinecraftServerDeletionState deletionState,
-	@JsonProperty("deletion_stage") MinecraftServerDeletionStage deletionStage,
+	@OptionalProperty @JsonProperty("deletion_stage") MinecraftServerDeletionStage deletionStage,
 	@JsonProperty("completed_units") int completedUnits,
 	@JsonProperty("total_units") int totalUnits,
-	@JsonProperty("last_error_code") String lastErrorCode,
-	@JsonProperty("deleted_at") Instant deletedAt) {
+	@OptionalProperty @JsonProperty("last_error_code") String lastErrorCode,
+	@OptionalProperty @JsonProperty("deleted_at") Instant deletedAt) {
 
 	/**
 	 * Maps a stored server to its response.

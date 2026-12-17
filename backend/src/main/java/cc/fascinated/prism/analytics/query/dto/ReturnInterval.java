@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -13,6 +14,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 public record ReturnInterval(
 	@JsonProperty("status") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"ok", "building", "partial"}) String status,
-	@JsonProperty("average_return_interval_ms") @Schema(description = "Milliseconds. Null when no actor returned.") Double averageReturnIntervalMs,
+	@OptionalProperty @JsonProperty("average_return_interval_ms") @Schema(description = "Milliseconds. Null when no actor returned.") Double averageReturnIntervalMs,
 	@JsonProperty("returning_actors") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long returningActors) {
 }

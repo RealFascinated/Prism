@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.game.minecraft.vote.dto;
 
 import cc.fascinated.prism.analytics.game.minecraft.vote.model.MinecraftVoteSiteRow;
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 import java.util.UUID;
@@ -16,7 +17,7 @@ import java.util.UUID;
  * @param revision the revision to send back when changing or removing the site
  * @param updatedAt when the site last changed
  */
-public record MinecraftVoteSiteResponse(UUID id, String site, String name, @JsonProperty("reporter_id") UUID reporterId,
+public record MinecraftVoteSiteResponse(UUID id, String site, String name, @OptionalProperty @JsonProperty("reporter_id") UUID reporterId,
 	boolean enabled, long revision, @JsonProperty("updated_at") Instant updatedAt) {
 
 	/**

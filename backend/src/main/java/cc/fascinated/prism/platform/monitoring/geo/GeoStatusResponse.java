@@ -1,5 +1,6 @@
 package cc.fascinated.prism.platform.monitoring.geo;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import cc.fascinated.prism.common.geo.GeoAvailability;
 import java.time.Instant;
 
@@ -13,6 +14,6 @@ import java.time.Instant;
  * @param lastRefresh when the database was last refreshed on this instance, or {@code null}
  * @param lastError   sanitized reason the last refresh failed, or {@code null}
  */
-public record GeoStatusResponse(boolean enabled, GeoAvailability availability, String edition, Instant buildDate,
-	Instant lastRefresh, String lastError) {
+public record GeoStatusResponse(boolean enabled, GeoAvailability availability, @OptionalProperty String edition, @OptionalProperty Instant buildDate,
+	@OptionalProperty Instant lastRefresh, @OptionalProperty String lastError) {
 }

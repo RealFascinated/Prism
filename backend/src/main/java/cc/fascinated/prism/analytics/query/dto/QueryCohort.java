@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
@@ -13,5 +14,5 @@ import java.util.List;
  */
 public record QueryCohort(
 	@JsonProperty("event_name") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String eventName,
-	@JsonProperty("filters") List<QueryFilter> filters) {
+	@OptionalProperty @JsonProperty("filters") List<QueryFilter> filters) {
 }

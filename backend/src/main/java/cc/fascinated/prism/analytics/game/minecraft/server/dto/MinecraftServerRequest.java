@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.game.minecraft.server.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -22,8 +23,8 @@ public record MinecraftServerRequest(
 	@NotBlank @Size(max = 64) @Schema(example = "lobby-1") String name,
 	@NotBlank @Size(max = 32) @Schema(example = "paper") String software,
 	@JsonProperty("plugin_version") @NotBlank @Size(max = 64) String pluginVersion,
-	@JsonProperty("game_version") @Size(max = 32) String gameVersion,
-	@Valid ProxyLink proxy) {
+	@OptionalProperty @JsonProperty("game_version") @Size(max = 32) String gameVersion,
+	@OptionalProperty @Valid ProxyLink proxy) {
 
 	/**
 	 * The proxy a backend is linked to and the name that proxy uses for the backend.

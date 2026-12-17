@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.query.dto;
 
 import cc.fascinated.prism.analytics.query.compiler.actor.PresenceMeasure;
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -17,10 +18,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record QueryPresence(
 	@JsonProperty("measure") @Schema(implementation = PresenceMeasure.class, requiredMode = Schema.RequiredMode.REQUIRED,
 		description = "The measure to answer.") String measure,
-	@JsonProperty("as_of") @Schema(format = "date-time",
+	@OptionalProperty @JsonProperty("as_of") @Schema(format = "date-time",
 		description = "Answer as of this instant. It must fall inside the covered history and no later than the latest covered instant.") String asOf,
-	@JsonProperty("snapshot_revision") @Schema(description = "The `snapshot_revision` of an earlier presence answer. If the data has changed since, the request fails with `presence_snapshot_moved`; reload every panel of the page.") Long snapshotRevision,
-	@JsonProperty("group_by") @Schema(description = "`server` returns one `presence_series` per server. Not allowed with a partition filter.") String groupBy,
-	@JsonProperty("membership") @Schema(description = "`retained` (default) counts every retained actor of the scope. `window` counts only actors active in the requested range, for `acquisition_breakdown`.") String membership,
-	@JsonProperty("limit") @Schema(description = "`acquisition_breakdown` only: how many groups to list, 1 to the group limit. Defaults to 10.") Integer limit) {
+	@OptionalProperty @JsonProperty("snapshot_revision") @Schema(description = "The `snapshot_revision` of an earlier presence answer. If the data has changed since, the request fails with `presence_snapshot_moved`; reload every panel of the page.") Long snapshotRevision,
+	@OptionalProperty @JsonProperty("group_by") @Schema(description = "`server` returns one `presence_series` per server. Not allowed with a partition filter.") String groupBy,
+	@OptionalProperty @JsonProperty("membership") @Schema(description = "`retained` (default) counts every retained actor of the scope. `window` counts only actors active in the requested range, for `acquisition_breakdown`.") String membership,
+	@OptionalProperty @JsonProperty("limit") @Schema(description = "`acquisition_breakdown` only: how many groups to list, 1 to the group limit. Defaults to 10.") Integer limit) {
 }

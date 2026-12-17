@@ -1,5 +1,6 @@
 package cc.fascinated.prism.platform.audit.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import java.time.Instant;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
@@ -21,7 +22,7 @@ import tools.jackson.databind.JsonNode;
  * @param userAgent the client's {@code User-Agent} header
  * @param createdAt when it happened
  */
-public record AuditEventResponse(UUID id, String action, UUID actorUserId, String actorName, String actorEmail,
-	UUID orgId, UUID projectId, String targetType, String targetId, JsonNode detail, String ip, String userAgent,
+public record AuditEventResponse(UUID id, String action, @OptionalProperty UUID actorUserId, @OptionalProperty String actorName, String actorEmail,
+	@OptionalProperty UUID orgId, @OptionalProperty UUID projectId, String targetType, String targetId, JsonNode detail, String ip, String userAgent,
 	Instant createdAt) {
 }

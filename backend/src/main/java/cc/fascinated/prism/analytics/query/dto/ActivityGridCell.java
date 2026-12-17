@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -15,5 +16,5 @@ public record ActivityGridCell(
 	@JsonProperty("weekday") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1", maximum = "7") int weekday,
 	@JsonProperty("hour") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0", maximum = "23") int hour,
 	@JsonProperty("observed_hours") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long observedHours,
-	@JsonProperty("average_actors") @Schema(description = "Null when no hour of the cell was observed.") Double averageActors) {
+	@OptionalProperty @JsonProperty("average_actors") @Schema(description = "Null when no hour of the cell was observed.") Double averageActors) {
 }

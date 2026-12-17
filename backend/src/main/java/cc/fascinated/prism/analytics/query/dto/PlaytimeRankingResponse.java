@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -17,5 +18,5 @@ import java.util.List;
 public record PlaytimeRankingResponse(
 	@JsonProperty("status") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"ok", "building", "partial"}) String status,
 	@JsonProperty("coverage") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ActorCoverageResponse coverage,
-	@JsonProperty("rows") List<PlaytimeRankingRow> rows) {
+	@OptionalProperty @JsonProperty("rows") List<PlaytimeRankingRow> rows) {
 }

@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -18,8 +19,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record PlaytimeRankingRow(
 	@JsonProperty("actor_id") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String actorId,
-	@JsonProperty("name") String name,
+	@OptionalProperty @JsonProperty("name") String name,
 	@JsonProperty("sessions") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long sessions,
 	@JsonProperty("connected_ms") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long connectedMs,
-	@JsonProperty("active_ms") Long activeMs) {
+	@OptionalProperty @JsonProperty("active_ms") Long activeMs) {
 }

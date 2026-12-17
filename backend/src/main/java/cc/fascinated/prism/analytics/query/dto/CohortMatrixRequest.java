@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
@@ -21,7 +22,7 @@ public record CohortMatrixRequest(
 		description = "`exact` counts actors active on day N. `rolling` counts actors active on any day from N to the horizon. `survival` counts actors active on every day from 0 to N.") String variant,
 	@JsonProperty("horizon_days") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1", maximum = "365",
 		description = "Last offset in days, from 1 to 365.") Integer horizonDays,
-	@JsonProperty("minimum_cohort") @Schema(minimum = "1", description = "Smallest cohort reported. Defaults to 20.") Integer minimumCohort,
-	@JsonProperty("split") @Schema(maxLength = 64, description = "Splits the cohorts by a split key the project type allows, or `dropped_off`.") String split,
-	@JsonProperty("filters") @Schema(description = "Cohort filters, one per key. Keys are the allowed split keys and `dropped_off`.") List<CohortMatrixFilter> filters) {
+	@OptionalProperty @JsonProperty("minimum_cohort") @Schema(minimum = "1", description = "Smallest cohort reported. Defaults to 20.") Integer minimumCohort,
+	@OptionalProperty @JsonProperty("split") @Schema(maxLength = 64, description = "Splits the cohorts by a split key the project type allows, or `dropped_off`.") String split,
+	@OptionalProperty @JsonProperty("filters") @Schema(description = "Cohort filters, one per key. Keys are the allowed split keys and `dropped_off`.") List<CohortMatrixFilter> filters) {
 }

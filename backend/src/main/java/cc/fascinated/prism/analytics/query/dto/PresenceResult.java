@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -35,20 +36,20 @@ import java.util.Map;
 public record PresenceResult(
 	@JsonProperty("measure") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String measure,
 	@JsonProperty("status") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String status,
-	@JsonProperty("quality") String quality,
-	@JsonProperty("as_of") Instant asOf,
-	@JsonProperty("built_at") Instant builtAt,
-	@JsonProperty("history_from") Instant historyFrom,
-	@JsonProperty("receipt_until") Instant receiptUntil,
-	@JsonProperty("snapshot_revision") Long snapshotRevision,
-	@JsonProperty("stale") Boolean stale,
-	@JsonProperty("retained_reach") Long retainedReach,
-	@JsonProperty("first_observed_count") Long firstObservedCount,
-	@JsonProperty("timestamps") List<Long> timestamps,
-	@JsonProperty("series") List<Series> series,
-	@JsonProperty("truncated") Boolean truncated,
-	@JsonProperty("total_groups") Long totalGroups,
-	@JsonProperty("acquisition") Acquisition acquisition) {
+	@OptionalProperty @JsonProperty("quality") String quality,
+	@OptionalProperty @JsonProperty("as_of") Instant asOf,
+	@OptionalProperty @JsonProperty("built_at") Instant builtAt,
+	@OptionalProperty @JsonProperty("history_from") Instant historyFrom,
+	@OptionalProperty @JsonProperty("receipt_until") Instant receiptUntil,
+	@OptionalProperty @JsonProperty("snapshot_revision") Long snapshotRevision,
+	@OptionalProperty @JsonProperty("stale") Boolean stale,
+	@OptionalProperty @JsonProperty("retained_reach") Long retainedReach,
+	@OptionalProperty @JsonProperty("first_observed_count") Long firstObservedCount,
+	@OptionalProperty @JsonProperty("timestamps") List<Long> timestamps,
+	@OptionalProperty @JsonProperty("series") List<Series> series,
+	@OptionalProperty @JsonProperty("truncated") Boolean truncated,
+	@OptionalProperty @JsonProperty("total_groups") Long totalGroups,
+	@OptionalProperty @JsonProperty("acquisition") Acquisition acquisition) {
 
 	/**
 	 * One presence series. {@code ccu} and {@code pcu} have one entry per bucket; an uncovered bucket is null.
@@ -62,13 +63,13 @@ public record PresenceResult(
 	 * @param peakTime earliest epoch millisecond at which {@code peak} was reached; null for a zero peak
 	 */
 	public record Series(
-		@JsonProperty("group") Map<String, String> group,
+		@OptionalProperty @JsonProperty("group") Map<String, String> group,
 		@JsonProperty("current") Long current,
 		@JsonProperty("ccu") @ArraySchema(schema = @Schema(nullable = true)) List<Long> ccu,
 		@JsonProperty("pcu") @ArraySchema(schema = @Schema(nullable = true)) List<Long> pcu,
-		@JsonProperty("peak_at") @ArraySchema(schema = @Schema(nullable = true)) List<Long> peakAt,
+		@OptionalProperty @JsonProperty("peak_at") @ArraySchema(schema = @Schema(nullable = true)) List<Long> peakAt,
 		@JsonProperty("peak") Long peak,
-		@JsonProperty("peak_time") @Schema(nullable = true) Long peakTime) {
+		@OptionalProperty @JsonProperty("peak_time") @Schema(nullable = true) Long peakTime) {
 	}
 
 	/**
@@ -95,7 +96,7 @@ public record PresenceResult(
 	 * @param count actors in the group
 	 */
 	public record Group(
-		@JsonProperty("label") String label,
+		@OptionalProperty @JsonProperty("label") String label,
 		@JsonProperty("count") long count) {
 	}
 }

@@ -7603,7 +7603,8 @@
             "type" : "string",
             "format" : "date-time"
           }
-        }
+        },
+        "required" : [ "completed_units", "deletion_state", "first_seen", "id", "last_seen", "name", "plugin_version", "revision", "software", "total_units" ]
       },
       "All" : {
         "allOf" : [ {
@@ -7632,7 +7633,8 @@
               "minItems" : 1
             }
           }
-        } ]
+        } ],
+        "required" : [ "nodes" ]
       },
       "Any" : {
         "allOf" : [ {
@@ -7661,7 +7663,8 @@
               "minItems" : 1
             }
           }
-        } ]
+        } ],
+        "required" : [ "nodes" ]
       },
       "EventCount" : {
         "allOf" : [ {
@@ -7689,7 +7692,8 @@
               "format" : "date"
             }
           }
-        } ]
+        } ],
+        "required" : [ "event_name" ]
       },
       "FirstOccurrence" : {
         "allOf" : [ {
@@ -7709,7 +7713,8 @@
               "format" : "date"
             }
           }
-        } ]
+        } ],
+        "required" : [ "event_name" ]
       },
       "Not" : {
         "allOf" : [ {
@@ -7733,7 +7738,8 @@
               } ]
             }
           }
-        } ]
+        } ],
+        "required" : [ "node" ]
       },
       "PropertyEquals" : {
         "allOf" : [ {
@@ -7759,7 +7765,8 @@
               "format" : "date"
             }
           }
-        } ]
+        } ],
+        "required" : [ "event_name", "property", "value" ]
       },
       "SegmentNode" : {
         "discriminator" : {
@@ -7836,7 +7843,8 @@
               "$ref" : "#/components/schemas/PropertyEquals"
             } ]
           }
-        }
+        },
+        "required" : [ "id", "name", "predicate", "revision", "updated_at" ]
       },
       "MinecraftVoteSiteUpdateRequest" : {
         "type" : "object",
@@ -7889,7 +7897,8 @@
             "type" : "string",
             "format" : "date-time"
           }
-        }
+        },
+        "required" : [ "enabled", "id", "name", "revision", "site", "updated_at" ]
       },
       "MinecraftDomainUpdateRequest" : {
         "type" : "object",
@@ -7942,7 +7951,8 @@
             "type" : "string",
             "format" : "date-time"
           }
-        }
+        },
+        "required" : [ "host", "id", "revision", "updated_at" ]
       },
       "ProjectResponse" : {
         "type" : "object",
@@ -7985,7 +7995,8 @@
             "format" : "date-time",
             "description" : "When the icon was last set; empty when the project has no icon"
           }
-        }
+        },
+        "required" : [ "archivedAt", "createdAt", "id", "name", "orgId", "retentionDays", "role", "slug", "type" ]
       },
       "UpdateDashboardRequest" : {
         "type" : "object",
@@ -8034,7 +8045,8 @@
             "type" : "string",
             "format" : "date-time"
           }
-        }
+        },
+        "required" : [ "createdAt", "definition", "id", "name", "starred", "updatedAt", "version" ]
       },
       "Acquisition" : {
         "type" : "object",
@@ -8059,7 +8071,8 @@
           "event" : {
             "type" : "string"
           }
-        }
+        },
+        "required" : [ "event", "format", "key", "maxLength", "values" ]
       },
       "ActivityWindow" : {
         "type" : "object",
@@ -8074,7 +8087,8 @@
             "type" : "integer",
             "format" : "int64"
           }
-        }
+        },
+        "required" : [ "activeKey", "maxWindowMillis", "windowKey" ]
       },
       "ActorKindRequest" : {
         "type" : "object",
@@ -8162,7 +8176,8 @@
               "type" : "string"
             }
           }
-        }
+        },
+        "required" : [ "acquisition", "activity", "identity", "inactivitySeconds", "keyKinds", "kind", "label", "mode", "partition", "required", "splits", "streams", "version" ]
       },
       "Identity" : {
         "type" : "object",
@@ -8174,7 +8189,8 @@
             "type" : "string",
             "enum" : [ "CANONICAL_UUID", "UUIDV7", "DNS", "PRINTABLE", "ISO_ALPHA2", "ENUM", "TEXT" ]
           }
-        }
+        },
+        "required" : [ "field", "format" ]
       },
       "Stream" : {
         "type" : "object",
@@ -8210,7 +8226,8 @@
           "keys" : {
             "$ref" : "#/components/schemas/StreamKeys"
           }
-        }
+        },
+        "required" : [ "graceSeconds", "heartbeat", "id", "join", "keys", "layers", "movesPartition", "quit", "switchEvent" ]
       },
       "StreamKeys" : {
         "type" : "object",
@@ -8235,7 +8252,8 @@
           "activity" : {
             "$ref" : "#/components/schemas/ActivityWindow"
           }
-        }
+        },
+        "required" : [ "activity", "grace", "maxGraceMillis", "maxNameLength", "partitionFrom", "partitionTo" ]
       },
       "ActorKindResponse" : {
         "type" : "object",
@@ -8262,7 +8280,8 @@
           "rules" : {
             "$ref" : "#/components/schemas/ActorRules"
           }
-        }
+        },
+        "required" : [ "kind", "label", "pending", "revision", "rules" ]
       },
       "CreateAccessTokenRequest" : {
         "type" : "object",
@@ -8335,7 +8354,8 @@
             "type" : "string",
             "format" : "date-time"
           }
-        }
+        },
+        "required" : [ "createdAt", "id", "name", "scopes", "tokenPrefix" ]
       },
       "CreatedAccessTokenResponse" : {
         "type" : "object",
@@ -8347,7 +8367,8 @@
           "accessToken" : {
             "$ref" : "#/components/schemas/AccessTokenResponse"
           }
-        }
+        },
+        "required" : [ "accessToken", "token" ]
       },
       "SetupRequest" : {
         "type" : "object",
@@ -8388,7 +8409,8 @@
             "type" : "string",
             "enum" : [ "USER", "ADMIN" ]
           }
-        }
+        },
+        "required" : [ "displayName", "email", "id", "role" ]
       },
       "SegmentRequest" : {
         "type" : "object",
@@ -9022,7 +9044,7 @@
             }
           }
         },
-        "required" : [ "groups", "status" ]
+        "required" : [ "acquisition_dimension", "event_name", "groups", "property", "status" ]
       },
       "ActorSampleGroup" : {
         "type" : "object",
@@ -9047,7 +9069,8 @@
             "type" : "number",
             "format" : "double"
           }
-        }
+        },
+        "required" : [ "actors", "p50", "p95", "samples" ]
       },
       "CohortMatrix" : {
         "type" : "object",
@@ -9100,7 +9123,7 @@
             }
           }
         },
-        "required" : [ "curve", "horizon_days", "kpis", "minimum_cohort", "period", "rows", "status", "suppressed_rows", "variant" ]
+        "required" : [ "curve", "history_from", "horizon_days", "kpis", "minimum_cohort", "period", "rows", "status", "suppressed_rows", "variant" ]
       },
       "CohortMatrixCell" : {
         "type" : "object",
@@ -9210,7 +9233,8 @@
             "type" : "integer",
             "format" : "int64"
           }
-        }
+        },
+        "required" : [ "groups", "incomplete", "remainder", "total" ]
       },
       "PresenceResult" : {
         "type" : "object",
@@ -9514,7 +9538,8 @@
             "type" : [ "integer", "null" ],
             "format" : "int64"
           }
-        }
+        },
+        "required" : [ "ccu", "current", "pcu", "peak" ]
       },
       "MinecraftVoteSiteRequest" : {
         "type" : "object",
@@ -9624,7 +9649,8 @@
             "format" : "int64",
             "description" : "Points that would be deleted"
           }
-        }
+        },
+        "required" : [ "points" ]
       },
       "AddProjectMemberRequest" : {
         "type" : "object",
@@ -9661,7 +9687,8 @@
             "type" : "string",
             "format" : "date-time"
           }
-        }
+        },
+        "required" : [ "addedAt", "displayName", "email", "role", "userId" ]
       },
       "CreateDashboardRequest" : {
         "type" : "object",
@@ -9740,7 +9767,8 @@
             "type" : "string",
             "format" : "date-time"
           }
-        }
+        },
+        "required" : [ "allowedOrigins", "createdAt", "id", "keyPrefix", "kind", "lastUsedAt", "name", "revokedAt" ]
       },
       "CreatedApiKeyResponse" : {
         "type" : "object",
@@ -9752,7 +9780,8 @@
           "apiKey" : {
             "$ref" : "#/components/schemas/ApiKeyResponse"
           }
-        }
+        },
+        "required" : [ "apiKey", "key" ]
       },
       "CreateOrgRequest" : {
         "type" : "object",
@@ -9792,7 +9821,8 @@
             "type" : "string",
             "format" : "date-time"
           }
-        }
+        },
+        "required" : [ "createdAt", "id", "name", "role", "slug" ]
       },
       "CreateProjectRequest" : {
         "type" : "object",
@@ -9895,7 +9925,8 @@
           "expired" : {
             "type" : "boolean"
           }
-        }
+        },
+        "required" : [ "createdAt", "email", "expired", "expiresAt", "id", "invitedByName", "orgRole", "projectGrants" ]
       },
       "ProjectGrantResponse" : {
         "type" : "object",
@@ -9911,7 +9942,8 @@
             "type" : "string",
             "enum" : [ "VIEWER", "EDITOR", "ADMIN" ]
           }
-        }
+        },
+        "required" : [ "projectId", "projectName", "role" ]
       },
       "IngestEvent" : {
         "type" : "object",
@@ -10083,7 +10115,7 @@
             }
           }
         },
-        "required" : [ "accepted_metrics", "overflowed_metrics", "rejected_metrics" ]
+        "required" : [ "accepted", "accepted_metrics", "overflowed_metrics", "rejected", "rejected_metrics" ]
       },
       "RejectedEvent" : {
         "type" : "object",
@@ -10098,7 +10130,8 @@
           "message" : {
             "type" : "string"
           }
-        }
+        },
+        "required" : [ "code", "index", "message" ]
       },
       "RejectedMetric" : {
         "type" : "object",
@@ -10113,7 +10146,8 @@
           "message" : {
             "type" : "string"
           }
-        }
+        },
+        "required" : [ "code", "index", "message" ]
       },
       "TokenRequest" : {
         "type" : "object",
@@ -10181,7 +10215,8 @@
             "type" : "string",
             "description" : "Send with the code to /auth/login/2fa within 5 minutes"
           }
-        }
+        },
+        "required" : [ "challengeToken", "twoFactorRequired" ]
       },
       "TwoFactorLoginRequest" : {
         "type" : "object",
@@ -10239,7 +10274,8 @@
           "user" : {
             "$ref" : "#/components/schemas/UserResponse"
           }
-        }
+        },
+        "required" : [ "orgId", "user" ]
       },
       "TwoFactorSetupResponse" : {
         "type" : "object",
@@ -10250,7 +10286,8 @@
           "otpauthUri" : {
             "type" : "string"
           }
-        }
+        },
+        "required" : [ "otpauthUri", "secret" ]
       },
       "RegenerateRecoveryCodesRequest" : {
         "type" : "object",
@@ -10277,7 +10314,8 @@
               "type" : "string"
             }
           }
-        }
+        },
+        "required" : [ "recoveryCodes" ]
       },
       "EnableTwoFactorRequest" : {
         "type" : "object",
@@ -10394,7 +10432,8 @@
             "type" : "string",
             "format" : "date-time"
           }
-        }
+        },
+        "required" : [ "displayName", "email", "joinedAt", "role", "userId" ]
       },
       "SetupStatusResponse" : {
         "type" : "object",
@@ -10402,7 +10441,8 @@
           "setupRequired" : {
             "type" : "boolean"
           }
-        }
+        },
+        "required" : [ "setupRequired" ]
       },
       "PropertyResponse" : {
         "type" : "object",
@@ -10428,7 +10468,8 @@
             "type" : "string",
             "format" : "date-time"
           }
-        }
+        },
+        "required" : [ "eventName", "firstSeen", "key", "lastSeen", "types" ]
       },
       "PropertyValue" : {
         "type" : "object",
@@ -10473,7 +10514,8 @@
           "firstActivity" : {
             "type" : "boolean"
           }
-        }
+        },
+        "required" : [ "firstActivity", "label", "layers", "name" ]
       },
       "PackMetricResponse" : {
         "type" : "object",
@@ -10490,7 +10532,8 @@
               "type" : "string"
             }
           }
-        }
+        },
+        "required" : [ "label", "labels", "name" ]
       },
       "PresetResponse" : {
         "type" : "object",
@@ -10504,7 +10547,8 @@
           "label" : {
             "type" : "string"
           }
-        }
+        },
+        "required" : [ "id", "kind", "label" ]
       },
       "ProjectPackResponse" : {
         "type" : "object",
@@ -10539,7 +10583,8 @@
               "$ref" : "#/components/schemas/PackMetricResponse"
             }
           }
-        }
+        },
+        "required" : [ "events", "label", "metrics", "pages", "presets", "type" ]
       },
       "MetricResponse" : {
         "type" : "object",
@@ -10568,7 +10613,8 @@
             "type" : "string",
             "format" : "date-time"
           }
-        }
+        },
+        "required" : [ "firstSeen", "kind", "lastSeen", "name", "overflowing", "seriesCount" ]
       },
       "MetricSeriesResponse" : {
         "type" : "object",
@@ -10590,7 +10636,8 @@
             "type" : "string",
             "format" : "date-time"
           }
-        }
+        },
+        "required" : [ "firstSeen", "kind", "labels", "lastSeen" ]
       },
       "MetricLabelKey" : {
         "type" : "object",
@@ -10606,7 +10653,8 @@
             "type" : "integer",
             "format" : "int64"
           }
-        }
+        },
+        "required" : [ "key", "seriesCount", "valueCount" ]
       },
       "MetricLabelsResponse" : {
         "type" : "object",
@@ -10634,7 +10682,8 @@
               "$ref" : "#/components/schemas/MetricLabelKey"
             }
           }
-        }
+        },
+        "required" : [ "keys", "kind", "metric", "overflowing", "seriesCount" ]
       },
       "MetricLabelValue" : {
         "type" : "object",
@@ -10646,7 +10695,8 @@
             "type" : "integer",
             "format" : "int64"
           }
-        }
+        },
+        "required" : [ "seriesCount", "value" ]
       },
       "UnusedMetricResponse" : {
         "type" : "object",
@@ -10667,7 +10717,8 @@
             "format" : "int64",
             "description" : "Points still stored for the metric"
           }
-        }
+        },
+        "required" : [ "kind", "lastSeen", "name", "points" ]
       },
       "MetricCardinalityEntry" : {
         "type" : "object",
@@ -10688,7 +10739,8 @@
             "format" : "date-time",
             "description" : "When the overflow series was first written; absent when the metric has not overflowed"
           }
-        }
+        },
+        "required" : [ "kind", "name", "seriesCount" ]
       },
       "MetricCardinalityResponse" : {
         "type" : "object",
@@ -10722,7 +10774,8 @@
               "$ref" : "#/components/schemas/MetricCardinalityEntry"
             }
           }
-        }
+        },
+        "required" : [ "maxSeriesPerMetric", "maxSeriesPerProject", "metricCount", "overflowingMetrics", "projectSeries", "top" ]
       },
       "EventNameResponse" : {
         "type" : "object",
@@ -10738,7 +10791,8 @@
             "type" : "string",
             "format" : "date-time"
           }
-        }
+        },
+        "required" : [ "firstSeen", "lastSeen", "name" ]
       },
       "DashboardSummaryResponse" : {
         "type" : "object",
@@ -10762,7 +10816,8 @@
             "type" : "string",
             "format" : "date-time"
           }
-        }
+        },
+        "required" : [ "id", "name", "starred", "updatedAt", "version" ]
       },
       "DashboardRevisionPage" : {
         "type" : "object",
@@ -10778,7 +10833,8 @@
             "type" : "string",
             "description" : "Pass as cursor to get the next page; null on the last page"
           }
-        }
+        },
+        "required" : [ "revisions" ]
       },
       "DashboardRevisionSummaryResponse" : {
         "type" : "object",
@@ -10816,7 +10872,8 @@
             "type" : "string",
             "description" : "The access token name when the revision was saved through MCP; null for a save from the app"
           }
-        }
+        },
+        "required" : [ "createdAt", "name", "number" ]
       },
       "DashboardRevisionResponse" : {
         "type" : "object",
@@ -10855,7 +10912,8 @@
             "type" : "string",
             "description" : "The access token name when the revision was saved through MCP; null for a save from the app"
           }
-        }
+        },
+        "required" : [ "createdAt", "definition", "name", "number" ]
       },
       "ActorProfileActivity" : {
         "type" : "object",
@@ -10971,7 +11029,8 @@
           "rules" : {
             "$ref" : "#/components/schemas/ActorRules"
           }
-        }
+        },
+        "required" : [ "kind", "label", "preset", "rules" ]
       },
       "ProjectTypeResponse" : {
         "type" : "object",
@@ -10982,7 +11041,8 @@
           "label" : {
             "type" : "string"
           }
-        }
+        },
+        "required" : [ "label", "type" ]
       },
       "AuditEventPage" : {
         "type" : "object",
@@ -10996,7 +11056,8 @@
           "nextCursor" : {
             "type" : "string"
           }
-        }
+        },
+        "required" : [ "events" ]
       },
       "AuditEventResponse" : {
         "type" : "object",
@@ -11045,7 +11106,8 @@
             "type" : "string",
             "format" : "date-time"
           }
-        }
+        },
+        "required" : [ "action", "actorEmail", "createdAt", "detail", "id", "ip", "targetId", "targetType", "userAgent" ]
       },
       "JsonNode" : { },
       "MinecraftProtocolVersionResponse" : {
@@ -11081,7 +11143,8 @@
             "type" : "boolean",
             "description" : "True when the address already has an account, so the invitee signs in instead of choosing a password"
           }
-        }
+        },
+        "required" : [ "email", "hasAccount", "invitedByName", "orgName", "orgRole" ]
       },
       "TwoFactorStatusResponse" : {
         "type" : "object",
@@ -11093,7 +11156,8 @@
             "type" : "integer",
             "format" : "int64"
           }
-        }
+        },
+        "required" : [ "enabled", "recoveryCodesRemaining" ]
       },
       "MetricsLocationResponse" : {
         "type" : "object",
@@ -11106,7 +11170,8 @@
             "type" : "string"
           },
           "definition" : { }
-        }
+        },
+        "required" : [ "definition", "projectId", "projectSlug" ]
       },
       "GeoStatusResponse" : {
         "type" : "object",
@@ -11132,7 +11197,8 @@
           "lastError" : {
             "type" : "string"
           }
-        }
+        },
+        "required" : [ "availability", "enabled" ]
       },
       "DeleteMetricsRequest" : {
         "type" : "object",

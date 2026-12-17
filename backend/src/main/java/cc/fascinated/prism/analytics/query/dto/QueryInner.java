@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.query.dto;
 
 import cc.fascinated.prism.analytics.query.compiler.shared.Aggregation;
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
@@ -16,5 +17,5 @@ import java.util.List;
 public record QueryInner(
 	@JsonProperty("group_by") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> groupBy,
 	@JsonProperty("aggregation") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, implementation = Aggregation.class) String aggregation,
-	@JsonProperty("property") String property) {
+	@OptionalProperty @JsonProperty("property") String property) {
 }

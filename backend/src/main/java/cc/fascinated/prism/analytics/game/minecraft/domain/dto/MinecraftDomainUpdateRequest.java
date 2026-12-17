@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.game.minecraft.domain.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Min;
@@ -18,6 +19,6 @@ import jakarta.validation.constraints.Size;
 public record MinecraftDomainUpdateRequest(
 	@Schema(example = "play.example.com") @NotBlank @Size(max = 253) String host,
 	@JsonProperty("expected_revision") @NotNull @Min(1) Long expectedRevision,
-	@JsonProperty("display_name") @Size(max = 64) String displayName,
-	@Size(max = 2000) String notes) {
+	@OptionalProperty @JsonProperty("display_name") @Size(max = 64) String displayName,
+	@OptionalProperty @Size(max = 2000) String notes) {
 }

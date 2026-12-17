@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.query.dto;
 
 import cc.fascinated.prism.analytics.query.compiler.shared.SortDirection;
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -12,5 +13,5 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 public record QueryOrder(
 	@JsonProperty("by") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String by,
-	@JsonProperty("direction") @Schema(implementation = SortDirection.class, description = "Defaults to `desc`.") String direction) {
+	@OptionalProperty @JsonProperty("direction") @Schema(implementation = SortDirection.class, description = "Defaults to `desc`.") String direction) {
 }

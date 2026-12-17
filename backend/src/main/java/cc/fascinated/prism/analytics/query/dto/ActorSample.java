@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
@@ -30,7 +31,7 @@ public record ActorSample(
 	 * @param p95     the 95th percentile of the sampled values
 	 */
 	public record ActorSampleGroup(
-		@JsonProperty("value") @Schema(description = "The acquisition value. Null for the Unknown group, where the dimension has no value.") String value,
+		@OptionalProperty @JsonProperty("value") @Schema(description = "The acquisition value. Null for the Unknown group, where the dimension has no value.") String value,
 		@JsonProperty("actors") long actors,
 		@JsonProperty("samples") long samples,
 		@JsonProperty("p50") double p50,

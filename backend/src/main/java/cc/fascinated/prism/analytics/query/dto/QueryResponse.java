@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.query.dto;
 
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryInterval;
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -36,22 +37,22 @@ public record QueryResponse(
 	@JsonProperty("from") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant from,
 	@JsonProperty("to") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant to,
 	@JsonProperty("elapsed_ms") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Milliseconds the database took to answer.") long elapsedMs,
-	@JsonProperty("interval") @Schema(implementation = QueryInterval.class, description = "Time series only.") String interval,
-	@JsonProperty("timestamps") @Schema(description = "Time series only: start of every bucket, epoch seconds.") List<Long> timestamps,
-	@JsonProperty("series") @Schema(description = "Time series only. With `metrics`, one series per metric key and group.") List<QuerySeries> series,
-	@JsonProperty("columns") @Schema(description = "Table only: the group columns, then the metrics.") List<QueryColumn> columns,
-	@JsonProperty("rows") @Schema(description = "Table only: one array per row, one entry per column. Group entries are strings, metric entries are numbers or null.") List<List<Object>> rows,
-	@JsonProperty("total_rows") @Schema(description = "Table: rows before `limit`. Grouped time series: number of groups before the cap.") Long totalRows,
-	@JsonProperty("truncated") @Schema(description = "Table: whether `limit` cut rows off. Grouped time series: whether groups were left out.") Boolean truncated,
-	@JsonProperty("value_bounds") @Schema(description = "Distribution only: the edges of the value columns, ascending. Column `i` covers values above `value_bounds[i]` up to `value_bounds[i+1]`. Empty when there were no observations.") List<Double> valueBounds,
-	@JsonProperty("cells") @Schema(description = "Distribution only: the non-empty cells as `[time index, value column, observations]`, where the time index points into `timestamps`.") List<List<Long>> cells,
-	@JsonProperty("coverage") @Schema(description = "`actors` source only: what the actor data behind the answer covers. Null values mean unavailable, never zero.") ActorCoverageResponse coverage,
-	@JsonProperty("presence") @Schema(description = "Presence answers only: the measure's values, with the snapshot they were read from.") PresenceResult presence,
-	@JsonProperty("cohort_matrix") @Schema(description = "Retention matrix answers only.") CohortMatrix cohortMatrix,
-	@JsonProperty("return_interval") @Schema(description = "Average return interval answers only.") ReturnInterval returnInterval,
-	@JsonProperty("distribution") @Schema(description = "Session distribution answers only.") ActorDistribution distribution,
-	@JsonProperty("sample") @Schema(description = "Numeric sample answers only.") ActorSample sample,
-	@JsonProperty("segment_comparison") @Schema(description = "Segment comparison answers only.") SegmentComparison segmentComparison) {
+	@OptionalProperty @JsonProperty("interval") @Schema(implementation = QueryInterval.class, description = "Time series only.") String interval,
+	@OptionalProperty @JsonProperty("timestamps") @Schema(description = "Time series only: start of every bucket, epoch seconds.") List<Long> timestamps,
+	@OptionalProperty @JsonProperty("series") @Schema(description = "Time series only. With `metrics`, one series per metric key and group.") List<QuerySeries> series,
+	@OptionalProperty @JsonProperty("columns") @Schema(description = "Table only: the group columns, then the metrics.") List<QueryColumn> columns,
+	@OptionalProperty @JsonProperty("rows") @Schema(description = "Table only: one array per row, one entry per column. Group entries are strings, metric entries are numbers or null.") List<List<Object>> rows,
+	@OptionalProperty @JsonProperty("total_rows") @Schema(description = "Table: rows before `limit`. Grouped time series: number of groups before the cap.") Long totalRows,
+	@OptionalProperty @JsonProperty("truncated") @Schema(description = "Table: whether `limit` cut rows off. Grouped time series: whether groups were left out.") Boolean truncated,
+	@OptionalProperty @JsonProperty("value_bounds") @Schema(description = "Distribution only: the edges of the value columns, ascending. Column `i` covers values above `value_bounds[i]` up to `value_bounds[i+1]`. Empty when there were no observations.") List<Double> valueBounds,
+	@OptionalProperty @JsonProperty("cells") @Schema(description = "Distribution only: the non-empty cells as `[time index, value column, observations]`, where the time index points into `timestamps`.") List<List<Long>> cells,
+	@OptionalProperty @JsonProperty("coverage") @Schema(description = "`actors` source only: what the actor data behind the answer covers. Null values mean unavailable, never zero.") ActorCoverageResponse coverage,
+	@OptionalProperty @JsonProperty("presence") @Schema(description = "Presence answers only: the measure's values, with the snapshot they were read from.") PresenceResult presence,
+	@OptionalProperty @JsonProperty("cohort_matrix") @Schema(description = "Retention matrix answers only.") CohortMatrix cohortMatrix,
+	@OptionalProperty @JsonProperty("return_interval") @Schema(description = "Average return interval answers only.") ReturnInterval returnInterval,
+	@OptionalProperty @JsonProperty("distribution") @Schema(description = "Session distribution answers only.") ActorDistribution distribution,
+	@OptionalProperty @JsonProperty("sample") @Schema(description = "Numeric sample answers only.") ActorSample sample,
+	@OptionalProperty @JsonProperty("segment_comparison") @Schema(description = "Segment comparison answers only.") SegmentComparison segmentComparison) {
 
 	/**
 	 * Builds the response of a presence query, which carries its values in {@code presence} and no series or table.

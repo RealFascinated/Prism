@@ -1,5 +1,6 @@
 package cc.fascinated.prism.tenancy.project.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import cc.fascinated.prism.identity.user.UserRole;
 import cc.fascinated.prism.tenancy.org.model.OrgRole;
 import cc.fascinated.prism.tenancy.project.model.ProjectRole;
@@ -14,6 +15,6 @@ import cc.fascinated.prism.tenancy.project.model.ProjectRow;
  * @param systemOrg whether the project's org is the instance-owned one
  * @param userRole the caller's instance-level role, {@code null} when the caller does not exist
  */
-public record ProjectAccessLookup(ProjectRow project, OrgRole orgRole, ProjectRole projectRole, boolean systemOrg,
-	UserRole userRole) {
+public record ProjectAccessLookup(ProjectRow project, @OptionalProperty OrgRole orgRole, @OptionalProperty ProjectRole projectRole, boolean systemOrg,
+	@OptionalProperty UserRole userRole) {
 }

@@ -171,9 +171,9 @@ public class PanelPreviewer {
 		return switch (reduce) {
 			case "first" -> present.getFirst();
 			case "sum" -> present.stream().mapToDouble(Double::doubleValue).sum();
-			case "avg" -> present.stream().mapToDouble(Double::doubleValue).average().orElse(0);
-			case "min" -> present.stream().mapToDouble(Double::doubleValue).min().orElse(0);
-			case "max" -> present.stream().mapToDouble(Double::doubleValue).max().orElse(0);
+			case "avg" -> present.stream().mapToDouble(Double::doubleValue).average().orElseThrow();
+			case "min" -> present.stream().mapToDouble(Double::doubleValue).min().orElseThrow();
+			case "max" -> present.stream().mapToDouble(Double::doubleValue).max().orElseThrow();
 			case "last" -> present.getLast();
 			default -> throw new IllegalStateException("No stat reduce named " + reduce);
 		};

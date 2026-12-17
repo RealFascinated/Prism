@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.compiler.actor;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
@@ -57,8 +58,8 @@ public sealed interface SegmentNode permits SegmentNode.All, SegmentNode.Any, Se
 	 * @param from the first UTC day counted
 	 * @param to the last UTC day counted
 	 */
-	record EventCount(@JsonProperty("event_name") String eventName, Integer min, Integer max, LocalDate from,
-		LocalDate to) implements SegmentNode {
+	record EventCount(@JsonProperty("event_name") String eventName, @OptionalProperty Integer min, @OptionalProperty Integer max, @OptionalProperty LocalDate from,
+		@OptionalProperty LocalDate to) implements SegmentNode {
 	}
 
 	/**
@@ -68,7 +69,7 @@ public sealed interface SegmentNode permits SegmentNode.All, SegmentNode.Any, Se
 	 * @param from the first UTC day counted
 	 * @param to the last UTC day counted
 	 */
-	record FirstOccurrence(@JsonProperty("event_name") String eventName, LocalDate from, LocalDate to)
+	record FirstOccurrence(@JsonProperty("event_name") String eventName, @OptionalProperty LocalDate from, @OptionalProperty LocalDate to)
 		implements SegmentNode {
 	}
 
@@ -81,7 +82,7 @@ public sealed interface SegmentNode permits SegmentNode.All, SegmentNode.Any, Se
 	 * @param from the first UTC day counted
 	 * @param to the last UTC day counted
 	 */
-	record PropertyEquals(@JsonProperty("event_name") String eventName, String property, String value, LocalDate from,
-		LocalDate to) implements SegmentNode {
+	record PropertyEquals(@JsonProperty("event_name") String eventName, String property, String value, @OptionalProperty LocalDate from,
+		@OptionalProperty LocalDate to) implements SegmentNode {
 	}
 }

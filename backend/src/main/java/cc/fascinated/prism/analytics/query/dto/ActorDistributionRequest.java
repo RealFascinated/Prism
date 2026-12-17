@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -15,5 +16,5 @@ public record ActorDistributionRequest(
 		allowableValues = {"first_session_ms_buckets", "early_dropoff", "second_session_gap_ms", "playtime_ms_buckets", "activity_grid", "event_count_per_actor_buckets", "event_streak_days_buckets"},
 		description = "`first_session_ms_buckets` buckets each actor's first session by its connected length. `early_dropoff` counts first sessions shorter than ten minutes. `second_session_gap_ms` buckets the gap from a first session's end to the next session, over a seven-day follow-up. `playtime_ms_buckets` buckets each actor's connected time in the window. `activity_grid` counts active actors per weekday and UTC hour. `event_count_per_actor_buckets` buckets how many times each actor sent `event_name` in the window (1, 2, 3-5, 6-10, 11-30, 31+). `event_streak_days_buckets` buckets each actor's longest run of consecutive UTC days with `event_name` in the window (1, 2-3, 4-7, 8-14, 15-30, 31+).")
 	String measure,
-	@JsonProperty("event_name") @Schema(maxLength = 128, description = "Required by `event_count_per_actor_buckets` and `event_streak_days_buckets`, not allowed otherwise. The event to count.") String eventName) {
+	@OptionalProperty @JsonProperty("event_name") @Schema(maxLength = 128, description = "Required by `event_count_per_actor_buckets` and `event_streak_days_buckets`, not allowed otherwise. The event to count.") String eventName) {
 }

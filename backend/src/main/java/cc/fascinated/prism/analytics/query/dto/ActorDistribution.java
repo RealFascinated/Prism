@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -26,14 +27,14 @@ import java.util.List;
 public record ActorDistribution(
 	@JsonProperty("measure") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String measure,
 	@JsonProperty("status") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"ok", "building", "partial"}) String status,
-	@JsonProperty("edges") @Schema(description = "Ascending lower edges in milliseconds. The last bucket is open-ended.") List<Long> edges,
-	@JsonProperty("counts") @Schema(description = "Actors per bucket, aligned with `edges`.") List<Long> counts,
-	@JsonProperty("eligible") Long eligible,
-	@JsonProperty("censored") Long censored,
-	@JsonProperty("estimated") Long estimated,
-	@JsonProperty("pending") Long pending,
-	@JsonProperty("no_second") Long noSecond,
-	@JsonProperty("dropped") Long dropped,
-	@JsonProperty("early_dropoff_rate") Double earlyDropoffRate,
-	@JsonProperty("grid") List<ActivityGridCell> grid) {
+	@OptionalProperty @JsonProperty("edges") @Schema(description = "Ascending lower edges in milliseconds. The last bucket is open-ended.") List<Long> edges,
+	@OptionalProperty @JsonProperty("counts") @Schema(description = "Actors per bucket, aligned with `edges`.") List<Long> counts,
+	@OptionalProperty @JsonProperty("eligible") Long eligible,
+	@OptionalProperty @JsonProperty("censored") Long censored,
+	@OptionalProperty @JsonProperty("estimated") Long estimated,
+	@OptionalProperty @JsonProperty("pending") Long pending,
+	@OptionalProperty @JsonProperty("no_second") Long noSecond,
+	@OptionalProperty @JsonProperty("dropped") Long dropped,
+	@OptionalProperty @JsonProperty("early_dropoff_rate") Double earlyDropoffRate,
+	@OptionalProperty @JsonProperty("grid") List<ActivityGridCell> grid) {
 }

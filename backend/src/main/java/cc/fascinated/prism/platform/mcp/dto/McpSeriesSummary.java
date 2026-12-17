@@ -1,5 +1,6 @@
 package cc.fascinated.prism.platform.mcp.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.Map;
 
@@ -9,6 +10,6 @@ import java.util.Map;
  * @param metric the metric key the series plots; only present when the query has {@code metrics}
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record McpSeriesSummary(String metric, Map<String, String> group, int points, Double min, Double max, Double avg,
-	Double last) {
+public record McpSeriesSummary(@OptionalProperty String metric, @OptionalProperty Map<String, String> group, int points, @OptionalProperty Double min, @OptionalProperty Double max, @OptionalProperty Double avg,
+	@OptionalProperty Double last) {
 }

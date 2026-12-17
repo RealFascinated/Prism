@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -26,17 +27,17 @@ import java.util.List;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ActorCoverageResponse(
-	@JsonProperty("history_from") @Schema(description = "First instant of the retained history, null before the first build.") Instant historyFrom,
-	@JsonProperty("receipt_until") @Schema(description = "Exclusive watermark the results cover up to, null before the first build.") Instant receiptUntil,
-	@JsonProperty("built_at") @Schema(description = "When the data was last built, null before the first build.") Instant builtAt,
-	@JsonProperty("settled_through") @Schema(description = "Last UTC day whose values are final.") LocalDate settledThrough,
-	@JsonProperty("provisional_from") @Schema(description = "First UTC day whose values may still change.") LocalDate provisionalFrom,
+	@OptionalProperty @JsonProperty("history_from") @Schema(description = "First instant of the retained history, null before the first build.") Instant historyFrom,
+	@OptionalProperty @JsonProperty("receipt_until") @Schema(description = "Exclusive watermark the results cover up to, null before the first build.") Instant receiptUntil,
+	@OptionalProperty @JsonProperty("built_at") @Schema(description = "When the data was last built, null before the first build.") Instant builtAt,
+	@OptionalProperty @JsonProperty("settled_through") @Schema(description = "Last UTC day whose values are final.") LocalDate settledThrough,
+	@OptionalProperty @JsonProperty("provisional_from") @Schema(description = "First UTC day whose values may still change.") LocalDate provisionalFrom,
 	@JsonProperty("revision") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Published revision the results were read at.") long revision,
 	@JsonProperty("status") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"building", "partial", "ready"}, description = "`building` while the history is incomplete, `partial` when the window starts before the retained history, otherwise `ready`.") String status,
 	@JsonProperty("gaps") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Window days before the retained history.") List<ActorCoverageGap> gaps,
-	@JsonProperty("estimated_sessions") @Schema(description = "Closed sessions whose end is estimated. Session metrics only.") Long estimatedSessions,
-	@JsonProperty("incomplete_sessions") @Schema(description = "Sessions still missing data. Session metrics only.") Long incompleteSessions,
-	@JsonProperty("censored_sessions") @Schema(description = "Sessions that began before the retained history, so their start is unknown and they are left out of the counts. Session metrics only.") Long censoredSessions) {
+	@OptionalProperty @JsonProperty("estimated_sessions") @Schema(description = "Closed sessions whose end is estimated. Session metrics only.") Long estimatedSessions,
+	@OptionalProperty @JsonProperty("incomplete_sessions") @Schema(description = "Sessions still missing data. Session metrics only.") Long incompleteSessions,
+	@OptionalProperty @JsonProperty("censored_sessions") @Schema(description = "Sessions that began before the retained history, so their start is unknown and they are left out of the counts. Session metrics only.") Long censoredSessions) {
 
 	/**
 	 * A run of window days before the retained history.

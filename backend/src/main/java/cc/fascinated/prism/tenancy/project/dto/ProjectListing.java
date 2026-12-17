@@ -1,5 +1,6 @@
 package cc.fascinated.prism.tenancy.project.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import cc.fascinated.prism.identity.user.UserRole;
 import cc.fascinated.prism.tenancy.org.model.OrgRole;
 import cc.fascinated.prism.tenancy.project.model.ProjectRole;
@@ -15,6 +16,6 @@ import cc.fascinated.prism.tenancy.project.model.ProjectRow;
  * @param systemOrg whether the org is the instance-owned one
  * @param userRole the user's instance-level role
  */
-public record ProjectListing(ProjectRow project, String orgName, OrgRole orgRole, ProjectRole projectRole,
+public record ProjectListing(ProjectRow project, String orgName, @OptionalProperty OrgRole orgRole, @OptionalProperty ProjectRole projectRole,
 	boolean systemOrg, UserRole userRole) {
 }

@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -19,5 +20,5 @@ public record CohortMatrixCell(
 	@JsonProperty("returned") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long returned,
 	@JsonProperty("lost") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long lost,
 	@JsonProperty("pending") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long pending,
-	@JsonProperty("fraction") @Schema(description = "Null when unavailable, never zero for an empty denominator.") Double fraction) {
+	@OptionalProperty @JsonProperty("fraction") @Schema(description = "Null when unavailable, never zero for an empty denominator.") Double fraction) {
 }

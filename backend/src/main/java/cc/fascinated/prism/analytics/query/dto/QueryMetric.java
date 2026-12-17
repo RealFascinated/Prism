@@ -2,6 +2,7 @@ package cc.fascinated.prism.analytics.query.dto;
 
 import cc.fascinated.prism.analytics.query.compiler.shared.Aggregation;
 import cc.fascinated.prism.analytics.query.compiler.shared.RatePer;
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -16,6 +17,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record QueryMetric(
 	@JsonProperty("key") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String key,
 	@JsonProperty("aggregation") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, implementation = Aggregation.class) String aggregation,
-	@JsonProperty("property") String property,
-	@JsonProperty("per") @Schema(implementation = RatePer.class) String per) {
+	@OptionalProperty @JsonProperty("property") String property,
+	@OptionalProperty @JsonProperty("per") @Schema(implementation = RatePer.class) String per) {
 }

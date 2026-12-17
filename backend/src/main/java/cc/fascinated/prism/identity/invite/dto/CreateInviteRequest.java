@@ -1,5 +1,6 @@
 package cc.fascinated.prism.identity.invite.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import cc.fascinated.prism.identity.invite.model.InviteRole;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -11,5 +12,5 @@ import java.util.List;
 public record CreateInviteRequest(
 	@NotBlank @Email @Size(max = 254) String email,
 	@NotNull InviteRole orgRole,
-	@Size(max = 50) List<@Valid @NotNull ProjectGrantRequest> projectGrants) {
+	@OptionalProperty @Size(max = 50) List<@Valid @NotNull ProjectGrantRequest> projectGrants) {
 }

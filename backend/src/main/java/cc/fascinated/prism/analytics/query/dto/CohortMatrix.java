@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
@@ -26,7 +27,7 @@ public record CohortMatrix(
 	@JsonProperty("variant") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String variant,
 	@JsonProperty("horizon_days") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int horizonDays,
 	@JsonProperty("minimum_cohort") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int minimumCohort,
-	@JsonProperty("split") String split,
+	@OptionalProperty @JsonProperty("split") String split,
 	@JsonProperty("history_from") @Schema(format = "date") LocalDate historyFrom,
 	@JsonProperty("rows") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<CohortMatrixRow> rows,
 	@JsonProperty("suppressed_rows") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long suppressedRows,

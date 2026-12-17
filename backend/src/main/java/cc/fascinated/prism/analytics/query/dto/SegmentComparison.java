@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
@@ -34,9 +35,9 @@ public record SegmentComparison(
 	public record Group(
 		@JsonProperty("group") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"matched", "unmatched"}) String group,
 		@JsonProperty("size") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long size,
-		@JsonProperty("returned") Long returned,
-		@JsonProperty("return_rate") Double returnRate,
-		@JsonProperty("mean_connected_ms") Double meanConnectedMs,
+		@OptionalProperty @JsonProperty("returned") Long returned,
+		@OptionalProperty @JsonProperty("return_rate") Double returnRate,
+		@OptionalProperty @JsonProperty("mean_connected_ms") Double meanConnectedMs,
 		@JsonProperty("status") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"ok", "suppressed"}) String status) {
 	}
 }

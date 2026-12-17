@@ -1,5 +1,6 @@
 package cc.fascinated.prism.platform.mcp.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import java.util.List;
 
 /**
@@ -13,6 +14,6 @@ import java.util.List;
  * @param outline the dashboard after the save
  * @param warnings things worth a look that did not stop the save, such as a panel that returned no data
  */
-public record McpWriteResult(boolean dryRun, int version, int revision, String path, McpDashboardOutline outline,
+public record McpWriteResult(boolean dryRun, int version, int revision, @OptionalProperty String path, McpDashboardOutline outline,
 	List<String> warnings) {
 }

@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.dto;
 
+import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
@@ -17,7 +18,7 @@ import java.util.List;
 public record CohortMatrixRow(
 	@JsonProperty("period_start") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, format = "date") LocalDate periodStart,
 	@JsonProperty("group") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String group,
-	@JsonProperty("entrants") Long entrants,
+	@OptionalProperty @JsonProperty("entrants") Long entrants,
 	@JsonProperty("suppressed") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean suppressed,
 	@JsonProperty("cells") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<CohortMatrixCell> cells) {
 }
