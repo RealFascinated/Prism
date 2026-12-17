@@ -9,6 +9,8 @@ import java.util.Set;
  */
 public interface PluginConfigFile {
 
+	String ENTRY_REPORTING_PATH = "entry-reporting";
+
 	/**
 	 * Reads the current file.
 	 *
@@ -34,8 +36,7 @@ public interface PluginConfigFile {
 	String defaultText() throws IOException;
 
 	/**
-	 * Lists the setting paths this platform accepts beyond the shared ones. Velocity has none, so the {@code sessions}
-	 * settings are unknown there.
+	 * Lists the setting paths this platform accepts beyond the shared ones.
 	 *
 	 * @return the extra dotted paths, empty when the platform adds none
 	 */

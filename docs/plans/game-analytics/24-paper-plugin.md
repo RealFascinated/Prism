@@ -57,13 +57,21 @@ Append to the Paper/Folia config.yml without replacing the installation ID or op
 # Turn off a reading to stop sending it. Choose intervals from 5s to 5m unless noted.
 collectors:
   # Players on this server.
-  online: { enabled: true, interval: 10s }
+  online:
+    enabled: true
+    interval: 10s
   # Server tick performance or sampled regional tick performance on Folia.
-  ticks: { enabled: true, interval: 15s }
+  ticks:
+    enabled: true
+    interval: 15s
   # Memory used by the server.
-  memory: { enabled: true, interval: 15s }
+  memory:
+    enabled: true
+    interval: 15s
   # Loaded chunks and entities in each world.
-  worlds: { enabled: true, interval: 30s }
+  worlds:
+    enabled: true
+    interval: 30s
   # Loaded mobs by type.
   mobs:
     enabled: true
@@ -71,7 +79,9 @@ collectors:
     # Show 1 to 256 types. The rest appear as Other.
     max-types: 64
   # World size on disk. Choose 5m to 60m.
-  world-size: { enabled: true, interval: 30m }
+  world-size:
+    enabled: true
+    interval: 30m
 ```
 
 ## Tasks

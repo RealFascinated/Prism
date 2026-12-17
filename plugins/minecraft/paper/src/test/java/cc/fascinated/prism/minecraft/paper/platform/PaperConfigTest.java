@@ -46,7 +46,10 @@ final class PaperConfigTest {
 	@Test
 	void testWorldSizeIntervalBelowFiveMinutesIsRejected(@TempDir Path directory) throws IOException {
 		PaperConfigFile defaults = new PaperConfigFile(directory.resolve("unused.yml"));
-		String text = defaults.defaultText().replace("world-size: { enabled: true, interval: 30m }", "world-size: { enabled: true, interval: 1m }");
+		String text = defaults.defaultText().replace(
+			"world-size:\n    enabled: true\n    interval: 30m",
+			"world-size:\n    enabled: true\n    interval: 1m"
+		);
 		Path file = directory.resolve("config.yml");
 		Files.writeString(file, text);
 

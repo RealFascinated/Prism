@@ -5,6 +5,7 @@ import cc.fascinated.prism.client.ClientIp;
 import cc.fascinated.prism.client.Point;
 import cc.fascinated.prism.minecraft.command.PrismCommands;
 import cc.fascinated.prism.minecraft.config.PluginSessions;
+import cc.fascinated.prism.minecraft.entry.EntryAddress;
 import cc.fascinated.prism.minecraft.entry.EntryJoin;
 import cc.fascinated.prism.minecraft.lifecycle.BackendLifecycle;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
@@ -155,7 +156,7 @@ public final class PlayerListener implements Listener {
 	private static EntryJoin directEntry(UUID connectionId, Player player, EntryOwnership.Decision decision, long rejoinGraceMillis) {
 		InetSocketAddress virtualHost = player.getVirtualHost();
 		String host = virtualHost == null ? null : virtualHost.getHostString();
-		ClientIp clientAddress = decision.countryInput() ? peerAddress(player) : null;
+		ClientIp clientAddress = decision.countryInput() ? EntryAddress.numericPeer(player.getAddress()) : null;
 		return new EntryJoin(
 			connectionId,
 			player.getUniqueId(),
@@ -167,21 +168,5 @@ public final class PlayerListener implements Listener {
 			null,
 			clientAddress
 		);
-	}
-
-	/**
-	 * Returns the player's own connection address without its IPv6 zone, which the country lookup does not take.
-	 *
-	 * @param player the joining player
-	 * @return the address, or null when the connection has none
-	 */
-	private static ClientIp peerAddress(Player player) {
-		InetSocketAddress address = player.getAddress();
-		if (address == null || address.getAddress() == null) {
-			return null;
-		}
-		String literal = address.getAddress().getHostAddress();
-		int zoneStart = literal.indexOf('%');
-		return new ClientIp(zoneStart < 0 ? literal : literal.substring(0, zoneStart));
 	}
 }

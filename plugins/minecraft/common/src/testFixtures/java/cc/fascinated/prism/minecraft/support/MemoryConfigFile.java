@@ -3,6 +3,7 @@ package cc.fascinated.prism.minecraft.support;
 import cc.fascinated.prism.minecraft.config.PluginConfigFile;
 import cc.fascinated.prism.minecraft.config.PluginSessions;
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.Set;
 
 /** An in-memory config file that can be told to refuse writes. */
@@ -21,7 +22,7 @@ public final class MemoryConfigFile implements PluginConfigFile {
 	 * @param defaultText the packaged defaults
 	 */
 	public MemoryConfigFile(String text, String defaultText) {
-		this(text, defaultText, PluginSessions.PATHS);
+		this(text, defaultText, paperPaths());
 	}
 
 	/**
@@ -59,6 +60,12 @@ public final class MemoryConfigFile implements PluginConfigFile {
 	@Override
 	public Set<String> platformPaths() {
 		return platformPaths;
+	}
+
+	private static Set<String> paperPaths() {
+		Set<String> paths = new HashSet<>(PluginSessions.PATHS);
+		paths.add(ENTRY_REPORTING_PATH);
+		return Set.copyOf(paths);
 	}
 
 	public String currentText() {

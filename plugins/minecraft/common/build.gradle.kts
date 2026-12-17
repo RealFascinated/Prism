@@ -1,5 +1,6 @@
 plugins {
 	id("prism.minecraft-conventions")
+	`java-test-fixtures`
 }
 
 dependencies {
@@ -8,6 +9,9 @@ dependencies {
 	implementation(libs.configurate.yaml)
 	compileOnly(libs.adventure.api)
 	compileOnly(libs.adventure.plain)
+	testFixturesApi(libs.prism.client)
+	testFixturesApi(libs.adventure.api)
+	testFixturesImplementation(libs.adventure.plain)
 	testImplementation(libs.adventure.plain)
 	testImplementation(platform(libs.junit.bom))
 	testImplementation(libs.junit.jupiter)

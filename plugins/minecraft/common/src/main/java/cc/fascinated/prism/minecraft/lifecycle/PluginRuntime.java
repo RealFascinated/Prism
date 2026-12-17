@@ -61,6 +61,8 @@ public final class PluginRuntime {
 	private PluginConfig activeConfig;
 	private PrismDestination destination;
 	private BackendLifecycle backendLifecycle;
+	private ProxyLifecycle proxyLifecycle;
+	private boolean disabled;
 	private Instant lastRegisteredAt;
 	private PluginFault registrationFault;
 	private PluginFault lastFault;
@@ -81,6 +83,7 @@ public final class PluginRuntime {
 	 * Starts the registration timer, which is started at most once, and loads the configuration.
 	 */
 	public synchronized void enable() {
+		disabled = false;
 		if (cancelTimer == null) {
 			cancelTimer = platform.scheduler().scheduleRepeating(REGISTRATION_INTERVAL, this::onTimer);
 		}
@@ -93,6 +96,9 @@ public final class PluginRuntime {
 	 * the connection so nothing is sent until they are fixed.
 	 */
 	public synchronized void reload() {
+		if (disabled) {
+			return;
+		}
 		PluginConfigLoad load = PluginConfigLoader.load(platform.configFile());
 		configFaults = load.faults();
 		PluginConfig config = load.config();
@@ -131,10 +137,13 @@ public final class PluginRuntime {
 	}
 
 	/**
-	 * Stops the timer and closes the connection. Players still joined are quit first with the reason {@code disconnected},
-	 * because the server is stopping.
+	 * Stops the timer and closes the connection. Players still joined are quit first with the reason for the platform's
+	 * shutdown.
+	 *
+	 * @return completes when the current destination finishes closing
 	 */
-	public synchronized void disable() {
+	public synchronized CompletableFuture<Void> disable() {
+		disabled = true;
 		if (cancelTimer != null) {
 			cancelTimer.run();
 			cancelTimer = null;
@@ -142,8 +151,12 @@ public final class PluginRuntime {
 		if (backendLifecycle != null) {
 			backendLifecycle.quitAll(DISCONNECTED_REASON);
 		}
+		if (proxyLifecycle != null) {
+			proxyLifecycle.shutdown();
+			proxyLifecycle = null;
+		}
 		activeConfig = null;
-		closeDestination();
+		return closeDestination();
 	}
 
 	/**
@@ -210,6 +223,37 @@ public final class PluginRuntime {
 			return false;
 		}
 		return entryReporter.report(destination, activeConfig.geoEnabled(), join);
+	}
+
+	public synchronized boolean geoEnabled() {
+		return activeConfig != null && activeConfig.geoEnabled();
+	}
+
+	public synchronized UUID serverId() {
+		return activeConfig == null ? null : activeConfig.identity().id();
+	}
+
+	public synchronized void reportProxyJoin(EntryJoin join) {
+		if (!exportsEnabled()) {
+			return;
+		}
+		if (proxyLifecycle == null) {
+			proxyLifecycle = new ProxyLifecycle(destination, activeConfig.sessions());
+		}
+		proxyLifecycle.join(entryReporter, activeConfig.geoEnabled(), join);
+	}
+
+	public synchronized void reportProxySwitch(UUID playerUuid, UUID connectionId, String playerName, String fromServer, String toServer) {
+		if (proxyLifecycle != null) {
+			proxyLifecycle.switchServer(playerUuid, connectionId, playerName, fromServer, toServer);
+		}
+	}
+
+	public synchronized void reportProxyQuit(UUID playerUuid, UUID connectionId, String reason) {
+		if (proxyLifecycle != null) {
+			proxyLifecycle.quit(playerUuid, connectionId, reason);
+		}
+		entryReporter.forgetConnection(connectionId);
 	}
 
 	/**
@@ -312,17 +356,20 @@ public final class PluginRuntime {
 		adminNotifier.observe(status());
 	}
 
-	private void closeDestination() {
+	private CompletableFuture<Void> closeDestination() {
+		if (proxyLifecycle != null) {
+			proxyLifecycle.close();
+			proxyLifecycle = null;
+		}
 		if (backendLifecycle != null) {
 			backendLifecycle.close();
 			backendLifecycle = null;
 		}
-		if (destination != null) {
-			retire(destination);
-			destination = null;
-		}
+		PrismDestination retired = destination;
+		destination = null;
 		lastRegisteredAt = null;
 		registrationFault = null;
+		return retired == null ? CompletableFuture.completedFuture(null) : retire(retired);
 	}
 
 	/**
@@ -330,12 +377,16 @@ public final class PluginRuntime {
 	 * queued when it closes are counted as abandoned; the count is read from the connection's own drop counter.
 	 *
 	 * @param retired the connection to close
+	 * @return completes when the destination closes or the close deadline expires
 	 */
-	private void retire(PrismDestination retired) {
+	private CompletableFuture<Void> retire(PrismDestination retired) {
 		long droppedBefore = retired.deliveryStats().dropped().total();
-		retired.closeAsync()
+		return retired.closeAsync()
 			.orTimeout(CLOSE_DEADLINE.toMillis(), TimeUnit.MILLISECONDS)
-			.whenComplete((ignored, failure) -> onRetired(retired, droppedBefore, failure));
+			.handle((ignored, failure) -> {
+				onRetired(retired, droppedBefore, failure);
+				return null;
+			});
 	}
 
 	private synchronized void onRetired(PrismDestination retired, long droppedBefore, Throwable failure) {

@@ -32,7 +32,7 @@ Place a Paper server jar in `test-server/paper/` and start it there with `java -
 
 ## Configuration
 
-Both jars ship a `config.yml` with the same keys. Paper also reads `entry-reporting`; Velocity always reports joins itself.
+Both jars ship a `config.yml` with Prism, server, geography, session and collector settings. Velocity reports network joins and proxy online counts. Its config accepts rejoin grace, heartbeat and online collection settings. Paper also accepts activity and server performance settings, and uses `entry-reporting` to control direct joins.
 
 Example: one Velocity proxy in front of two independent Paper backends, all in one Prism project. Each installation has its own `server.name` and generates its own `server.id` on first start:
 

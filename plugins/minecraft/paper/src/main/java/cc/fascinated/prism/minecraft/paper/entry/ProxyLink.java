@@ -1,13 +1,10 @@
 package cc.fascinated.prism.minecraft.paper.entry;
 
+import cc.fascinated.prism.minecraft.entry.ProxyLinkMessage;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.platform.PluginScheduler;
 import cc.fascinated.prism.minecraft.status.PluginFault;
-import java.io.ByteArrayInputStream;
-import java.io.DataInputStream;
-import java.io.IOException;
 import java.time.Duration;
-import java.util.UUID;
 
 /**
  * Listens for the proxy's {@code prism:link} message, which names the proxy and this server's backend name. Only a proxy
@@ -18,12 +15,11 @@ import java.util.UUID;
 public final class ProxyLink {
 
 	/** The plugin message channel the proxy sends its link on. */
-	public static final String CHANNEL = "prism:link";
+	public static final String CHANNEL = ProxyLinkMessage.CHANNEL;
 
 	/** How long after the first player join a forwarding proxy may stay silent before admins are told. */
 	public static final Duration NOTICE_DELAY = Duration.ofSeconds(10);
 
-	private static final int MAX_BACKEND_NAME_LENGTH = 64;
 	private static final String VELOCITY_NOTICE = "This server is behind a proxy without the Prism Velocity plugin. Install it on the proxy to count network sessions exactly. Until then each server visit counts as a session.";
 	private static final String BUNGEECORD_NOTICE = "This server is behind a proxy without the Prism BungeeCord plugin. Install it on the proxy to count network sessions exactly. Until then each server visit counts as a session.";
 
@@ -33,7 +29,7 @@ public final class ProxyLink {
 	private boolean firstJoinSeen;
 	private boolean noticeShown;
 	private Runnable stopNoticeTimer;
-	private Link link;
+	private ProxyLinkMessage link;
 	private long ignoredMessages;
 
 	/**
@@ -73,7 +69,7 @@ public final class ProxyLink {
 	 */
 	public synchronized void acceptMessage(byte[] message) {
 		EntryOwnership.Decision current = entryOwnership.decision();
-		Link parsed = parse(message);
+		ProxyLinkMessage parsed = ProxyLinkMessage.decode(message);
 		if (parsed == null || current == null || !current.trustsLinks()) {
 			ignoredMessages++;
 			return;
@@ -126,43 +122,5 @@ public final class ProxyLink {
 
 	private static String noticeText(EntryOwnership.Forwarding forwarding) {
 		return forwarding == EntryOwnership.Forwarding.BUNGEECORD_LEGACY ? BUNGEECORD_NOTICE : VELOCITY_NOTICE;
-	}
-
-	/**
-	 * Decodes the body: the proxy's server ID, then this server's backend name, both as UTF strings, with no trailing bytes.
-	 *
-	 * @param message the raw message body
-	 * @return the link, or null when the body is malformed
-	 */
-	private static Link parse(byte[] message) {
-		try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(message))) {
-			String proxyServerId = input.readUTF();
-			String backendName = input.readUTF();
-			if (input.available() != 0) {
-				return null;
-			}
-			UUID parsedProxyId = UUID.fromString(proxyServerId);
-			if (!parsedProxyId.toString().equals(proxyServerId) || !isValidBackendName(backendName)) {
-				return null;
-			}
-			return new Link(parsedProxyId, backendName);
-		} catch (IOException | IllegalArgumentException malformed) {
-			return null;
-		}
-	}
-
-	private static boolean isValidBackendName(String backendName) {
-		return !backendName.isBlank()
-			&& backendName.codePointCount(0, backendName.length()) <= MAX_BACKEND_NAME_LENGTH
-			&& backendName.codePoints().noneMatch(Character::isISOControl);
-	}
-
-	/**
-	 * A trusted link: the proxy's server ID and this server's backend name as the proxy knows it.
-	 *
-	 * @param proxyServerId the proxy's server ID
-	 * @param backendName the name the proxy routes this server under
-	 */
-	private record Link(UUID proxyServerId, String backendName) {
 	}
 }

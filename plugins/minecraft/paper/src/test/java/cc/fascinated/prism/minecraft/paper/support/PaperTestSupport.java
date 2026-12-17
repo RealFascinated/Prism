@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 
 /** Fakes and fixtures shared by the Paper tests. None of them touch Bukkit, so the tests run without a server. */
@@ -150,6 +151,11 @@ public final class PaperTestSupport {
 
 		public MemoryConfigFile(String text) {
 			this.text = text;
+		}
+
+		@Override
+		public Set<String> platformPaths() {
+			return Set.of(ENTRY_REPORTING_PATH);
 		}
 
 		@Override

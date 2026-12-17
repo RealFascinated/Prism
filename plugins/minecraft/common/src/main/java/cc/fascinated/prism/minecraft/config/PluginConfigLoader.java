@@ -1,5 +1,7 @@
 package cc.fascinated.prism.minecraft.config;
 
+import static cc.fascinated.prism.minecraft.config.PluginConfigFile.ENTRY_REPORTING_PATH;
+
 import cc.fascinated.prism.client.ServerIdentity;
 import cc.fascinated.prism.minecraft.status.PluginFault;
 import java.io.IOException;
@@ -23,9 +25,8 @@ public final class PluginConfigLoader {
 	private static final String API_KEY_PATH = "prism.api-key";
 	private static final String NAME_PATH = "server.name";
 	private static final String GEO_PATH = "geo.enabled";
-	private static final String ENTRY_REPORTING_PATH = "entry-reporting";
 
-	private static final Set<String> SHARED_PATHS = Set.of(URL_PATH, API_KEY_PATH, NAME_PATH, PluginConfigDocument.ID_PATH, GEO_PATH, ENTRY_REPORTING_PATH);
+	private static final Set<String> SHARED_PATHS = Set.of(URL_PATH, API_KEY_PATH, NAME_PATH, PluginConfigDocument.ID_PATH, GEO_PATH);
 	private static final Pattern SERVER_ID_PATTERN = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
 	private static final Pattern DURATION_PATTERN = Pattern.compile("([0-9]{1,6})([sm])");
 	private static final int MAX_SERVER_NAME_CODE_POINTS = 64;
@@ -67,7 +68,7 @@ public final class PluginConfigLoader {
 		String apiKey = validateApiKey(document.value(API_KEY_PATH), faults);
 		String serverName = validateServerName(document.value(NAME_PATH), faults);
 		boolean geoEnabled = parseBoolean(GEO_PATH, document.value(GEO_PATH), true, faults);
-		PluginConfig.EntryReporting entryReporting = parseEntryReporting(document.value(ENTRY_REPORTING_PATH), faults);
+		PluginConfig.EntryReporting entryReporting = parseEntryReporting(platformPaths.contains(ENTRY_REPORTING_PATH) ? document.value(ENTRY_REPORTING_PATH) : null, faults);
 		PluginSessions sessions = parseSessions(document, faults);
 		PluginCollectors collectors = parseCollectors(document, faults);
 

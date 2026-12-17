@@ -2,6 +2,8 @@ package cc.fascinated.prism.minecraft.entry;
 
 import cc.fascinated.prism.client.Actor;
 import cc.fascinated.prism.client.Point;
+import cc.fascinated.prism.client.lifecycle.ActorLifecycle;
+import cc.fascinated.prism.client.lifecycle.EventSink;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -32,6 +34,15 @@ public final class EntryReporter {
 	 * @return true when the entry was queued, false when the connection was already reported or the queue refused it
 	 */
 	public boolean report(PrismDestination destination, boolean geoEnabled, EntryJoin join) {
+		return report(geoEnabled, join, (point, address) -> address == null
+			? destination.queuePoint(point) : destination.queuePointWithClientIp(point, address));
+	}
+
+	public boolean report(ActorLifecycle lifecycle, boolean geoEnabled, EntryJoin join) {
+		return report(geoEnabled, join, (point, address) -> lifecycle.join(point.actor(), point.properties(), address));
+	}
+
+	private boolean report(boolean geoEnabled, EntryJoin join, EventSink sink) {
 		if (!reportedConnections.add(join.connectionId())) {
 			return false;
 		}
@@ -50,10 +61,7 @@ public final class EntryReporter {
 			properties.put("platform", join.platform());
 		}
 		Point point = new Point(EVENT_NAME, null, properties, new Actor(ACTOR_KIND, join.playerUuid().toString()));
-		if (geoEnabled && join.clientAddress() != null) {
-			return destination.queuePointWithClientIp(point, join.clientAddress());
-		}
-		return destination.queuePoint(point);
+		return sink.queue(point, geoEnabled ? join.clientAddress() : null);
 	}
 
 	/**
