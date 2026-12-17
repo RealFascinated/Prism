@@ -30,6 +30,7 @@ import {
 import { formatDateTime } from "@/lib/format"
 import { formatValue } from "@/lib/formats"
 import { narrowRows } from "@/lib/game-values"
+import { isPresenceStale } from "@/lib/network-stats"
 import type { GameAnalyticsResponse } from "@/lib/queries/game-analytics"
 import type { PackPageProps } from "@/lib/pack-pages"
 import {
@@ -37,11 +38,18 @@ import {
 	resolveGameRange,
 } from "@/lib/queries/game-page"
 import {
+	networkSeriesOptions,
+	pinOf,
+	presenceQuery,
+} from "@/lib/queries/network"
+import { playerScope } from "@/lib/queries/players"
+import {
 	buildServerRows,
 	buildUnlinkedRows,
 	countOptions,
 	isTelemetryTruncated,
 	latestByServer,
+	proxyLinkText,
 	resolveAt,
 	type ServerMetric,
 	type ServerRow,
@@ -83,7 +91,8 @@ export function ServersPage({
 	search,
 	onSearchChange,
 	canEditSettings,
-}: PackPageProps) {
+	onOpenServer,
+}: PackPageProps & { onOpenServer: (serverId: string) => void }) {
 	const locale = useLocale()
 	const queryClient = useQueryClient()
 	const range = resolveGameRange(search, now)
@@ -123,6 +132,40 @@ export function ServersPage({
 			refetchInterval: refreshInterval,
 		})),
 	})
+	const networkOnlineQuery = useQuery({
+		...presenceQuery(projectId, networkSeriesOptions(undefined, range)),
+		refetchInterval: refreshInterval,
+	})
+	const onlinePin =
+		networkOnlineQuery.data === undefined
+			? undefined
+			: pinOf(networkOnlineQuery.data)
+	// The per-server counts read the network answer's pin, so every row and the network row share one instant.
+	const serverOnlineQuery = useQuery({
+		...presenceQuery(projectId, {
+			template: playerScope(undefined),
+			range,
+			presence: { measure: "presence_series", group_by: "server" },
+			interval: "auto",
+			pin: onlinePin,
+		}),
+		enabled: onlinePin !== undefined,
+		refetchInterval: refreshInterval,
+	})
+	const networkOnline = networkOnlineQuery.data?.presence?.series?.[0]
+	const onlineByServer = new Map<
+		string,
+		{ current: number | null; values: (number | null)[] }
+	>()
+	for (const series of serverOnlineQuery.data?.presence?.series ?? []) {
+		const serverId = series.group?.server
+		if (serverId !== undefined) {
+			onlineByServer.set(serverId, {
+				current: series.current ?? null,
+				values: series.ccu ?? [],
+			})
+		}
+	}
 	const previousRange = shiftTimeRange(range, "back", new Date(now))
 	const previousQueries = useQueries({
 		queries: telemetryMetrics.map((metric) => ({
@@ -141,6 +184,9 @@ export function ServersPage({
 		now,
 		...[...latestQueries, ...seriesQueries].map((query) => query.dataUpdatedAt)
 	)
+	const onlineStale =
+		onlinePin !== undefined &&
+		isPresenceStale(Date.parse(onlinePin.asOf), clock)
 	const telemetry: ServerTelemetry = { latest: {}, series: {} }
 	telemetryMetrics.forEach((metric, index) => {
 		const latest = latestQueries[index].data
@@ -180,10 +226,12 @@ export function ServersPage({
 	})
 
 	const serverQueries = [activeServers, archivedServers, unlinkedQuery]
+	const onlineQueries = [networkOnlineQuery, serverOnlineQuery]
 	const anyFetching = [
 		...serverQueries,
 		...latestQueries,
 		...seriesQueries,
+		...onlineQueries,
 	].some((query) => query.isFetching)
 	const refreshAll = () => {
 		for (const query of [
@@ -191,6 +239,7 @@ export function ServersPage({
 			...latestQueries,
 			...seriesQueries,
 			...previousQueries,
+			...onlineQueries,
 		]) {
 			void query.refetch()
 		}
@@ -212,6 +261,7 @@ export function ServersPage({
 		(query) => query.data !== undefined && isTelemetryTruncated(query.data)
 	)
 	const notices = [
+		...(onlineStale ? ["Online counts are stale."] : []),
 		...(truncated
 			? [
 					"Some servers are not shown: the range has more servers than the query returns.",
@@ -323,6 +373,8 @@ export function ServersPage({
 									<TableHead>Status</TableHead>
 									<TableHead>Proxy</TableHead>
 									<TableHead>Last seen</TableHead>
+									<TableHead className="text-right">Online now</TableHead>
+									<TableHead>Online</TableHead>
 									<TableHead className="text-right">TPS</TableHead>
 									<TableHead className="text-right">MSPT</TableHead>
 									<TableHead>Trend</TableHead>
@@ -330,6 +382,26 @@ export function ServersPage({
 								</TableRow>
 							</TableHeader>
 							<TableBody>
+								<TableRow>
+									<TableCell className="font-medium">Network</TableCell>
+									<TableCell />
+									<TableCell />
+									<TableCell />
+									<TableCell />
+									<TableCell className="text-right tabular-nums">
+										{figure(networkOnline?.current ?? null, locale, 0)}
+									</TableCell>
+									<TableCell>
+										<Sparkline
+											values={networkOnline?.ccu ?? []}
+											label="Network players online over the range"
+										/>
+									</TableCell>
+									<TableCell />
+									<TableCell />
+									<TableCell />
+									{canEditSettings && <TableCell />}
+								</TableRow>
 								{visibleRows.map((row) => (
 									<TableRow
 										key={row.id}
@@ -346,11 +418,28 @@ export function ServersPage({
 											{row.server ? softwareLabel(row.software) : "–"}
 										</TableCell>
 										<TableCell>{serverStatusLabels[row.status]}</TableCell>
-										<TableCell>{proxyCellText(row)}</TableCell>
+										<TableCell>{proxyLinkText(row.proxyLink)}</TableCell>
 										<TableCell className="whitespace-nowrap">
 											{row.server?.last_seen
 												? formatDateTime(row.server.last_seen, locale)
 												: "–"}
+										</TableCell>
+										<TableCell className="text-right tabular-nums">
+											{row.server
+												? figure(
+														onlineByServer.get(row.id)?.current ?? null,
+														locale,
+														0
+													)
+												: "–"}
+										</TableCell>
+										<TableCell>
+											{row.server && (
+												<Sparkline
+													values={onlineByServer.get(row.id)?.values ?? []}
+													label={`${labelOf(row).name} players online over the range`}
+												/>
+											)}
 										</TableCell>
 										<TableCell className="text-right tabular-nums">
 											{row.server ? tickCellText(row, locale) : "–"}
@@ -416,10 +505,10 @@ export function ServersPage({
 				title={openRow ? labelOf(openRow).name : ""}
 				details={openRow ? detailsOf(openRow, locale) : []}
 				action={
-					openRow?.server && openRow.id !== search.server
+					openRow?.server
 						? {
-								label: "Show only this server",
-								onSelect: () => onSearchChange({ server: openRow.id }),
+								label: "Open server",
+								onSelect: () => onOpenServer(openRow.id),
 							}
 						: undefined
 				}
@@ -489,20 +578,6 @@ function bucketSecondsOf(timestamps: readonly number[]): number {
 }
 
 /**
- * The proxy column of a row: the proxy it is linked to and the name that proxy gives the backend.
- *
- * @param row the server's row
- */
-function proxyCellText(row: ServerRow): string {
-	if (row.proxyLink === null) {
-		return "–"
-	}
-	return row.proxyLink.backendName === null
-		? row.proxyLink.proxyName
-		: `${row.proxyLink.proxyName} (${row.proxyLink.backendName})`
-}
-
-/**
  * The drawer's facts for one row. Unknown figures read as a dash, never zero.
  *
  * @param row the server's row
@@ -520,7 +595,7 @@ function detailsOf(row: ServerRow, locale: string): RowDetail[] {
 		{ label: "Server ID", value: row.id },
 		{ label: "Software", value: softwareLabel(row.software) },
 		{ label: "Status", value: serverStatusLabels[row.status] },
-		{ label: "Proxy", value: proxyCellText(row) },
+		{ label: "Proxy", value: proxyLinkText(row.proxyLink) },
 		{ label: "Game version", value: server.game_version ?? "–" },
 		{ label: "Plugin version", value: server.plugin_version ?? "–" },
 		{

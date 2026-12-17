@@ -12,6 +12,7 @@ import {
 } from "@/lib/queries/network"
 import { minecraftDomainsQuery } from "@/lib/queries/domains"
 import { playerScope } from "@/lib/queries/players"
+import type { TimeRange } from "@/lib/time-range"
 
 /** The first-touch dimensions the acquisition cards break the retained players down by. */
 export type AcquisitionDimension = "platform" | "country" | "join_host"
@@ -63,6 +64,9 @@ type AcquisitionCardProps = {
 	projectId: string
 	serverId: string | undefined
 	pin: PresencePin
+	/** The range the membership is read over; `window` counts the actors active in it. */
+	range: TimeRange
+	membership: "retained" | "window"
 	dimension: AcquisitionDimension
 	title: string
 	refetchInterval: number | false
@@ -71,19 +75,19 @@ type AcquisitionCardProps = {
 }
 
 /**
- * One acquisition card: the retained players grouped by their first-touch value. Shares are taken
- * against the whole retained population, so the rows never add up to a re-normalised top N.
+ * One acquisition card: the players of the membership grouped by their first-touch value. Shares are
+ * taken against the whole scoped population, so the rows never add up to a re-normalised top N.
  *
- * @param props the card's dimension, pin and label mapping
+ * @param props the card's dimension, membership, range, pin and label mapping
  */
-function AcquisitionCard(props: AcquisitionCardProps) {
+export function AcquisitionCard(props: AcquisitionCardProps) {
 	const query = useQuery({
 		...presenceQuery(props.projectId, {
 			template: playerScope(props.serverId),
-			range: { from: props.pin.historyFrom, to: props.pin.asOf },
+			range: props.range,
 			presence: {
 				measure: "acquisition_breakdown",
-				membership: "retained",
+				membership: props.membership,
 				limit: 10,
 			},
 			acquisitionDimension: props.dimension,
@@ -168,6 +172,8 @@ export function NetworkRankings(props: NetworkRankingsProps) {
 		projectId: props.projectId,
 		serverId: props.serverId,
 		pin: props.pin,
+		range: { from: props.pin.historyFrom, to: props.pin.asOf },
+		membership: "retained" as const,
 		refetchInterval: props.refetchInterval,
 		locale: props.locale,
 	}

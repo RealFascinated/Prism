@@ -21,6 +21,7 @@ export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/servers/")({
 function ServersRoute() {
 	const { now } = Route.useLoaderData()
 	const search = Route.useSearch()
+	const { orgSlug, projectSlug } = Route.useParams()
 	const { project } = Route.useRouteContext()
 	const navigate = useNavigate({ from: Route.fullPath })
 	return (
@@ -29,6 +30,12 @@ function ServersRoute() {
 			now={now}
 			search={search}
 			canEditSettings={projectIsAdmin(project)}
+			onOpenServer={(serverId: string) =>
+				void navigate({
+					to: "/$orgSlug/$projectSlug/servers/$serverId",
+					params: { orgSlug, projectSlug, serverId },
+				})
+			}
 			onSearchChange={(patch: Partial<GamePageSearch>) =>
 				void navigate({
 					search: (previous) => ({ ...previous, ...patch }),

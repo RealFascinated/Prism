@@ -1,0 +1,49 @@
+import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router"
+import { z } from "zod"
+import { ServerDetail } from "@/components/games/minecraft/server-detail"
+import { pageTitle } from "@/lib/page-title"
+import { guardPackPage } from "@/lib/pack-pages"
+import {
+	type GamePageSearch,
+	gamePageSearchSchema,
+} from "@/lib/queries/game-page"
+
+/** The server IDs are UUIDs; any other path segment is not a server of this project. */
+const serverIdSchema = z.uuid()
+
+export const Route = createFileRoute(
+	"/_app/$orgSlug/$projectSlug/servers/$serverId"
+)({
+	validateSearch: gamePageSearchSchema,
+	head: () => ({ meta: [{ title: pageTitle("Server") }] }),
+	loader: async ({ context, params }) => {
+		if (!serverIdSchema.safeParse(params.serverId).success) {
+			throw notFound()
+		}
+		await guardPackPage(context.queryClient, context.project.id, "servers")
+		return { now: Date.now() }
+	},
+	component: ServerDetailRoute,
+})
+
+function ServerDetailRoute() {
+	const { now } = Route.useLoaderData()
+	const search = Route.useSearch()
+	const { serverId } = Route.useParams()
+	const { project } = Route.useRouteContext()
+	const navigate = useNavigate({ from: Route.fullPath })
+	return (
+		<ServerDetail
+			projectId={project.id}
+			now={now}
+			search={search}
+			serverId={serverId}
+			onSearchChange={(patch: Partial<GamePageSearch>) =>
+				void navigate({
+					search: (previous) => ({ ...previous, ...patch }),
+					replace: true,
+				})
+			}
+		/>
+	)
+}

@@ -238,7 +238,7 @@ export type ServerTelemetry = {
  * @param server the registered server
  * @param servers the project's active and archived servers, to find the proxy's name
  */
-function proxyLinkOf(
+export function proxyLinkOf(
 	server: MinecraftServer,
 	servers: readonly MinecraftServer[]
 ): ProxyLink | null {
@@ -376,4 +376,192 @@ export function countOptions<TValue extends string>(
 		label: labelOf(value),
 		count,
 	}))
+}
+
+/** The gauges and counters the server detail page reads, by their pack names. */
+export const serverGauge = {
+	online: "minecraft.online",
+	proxyOnline: "minecraft.proxy_online",
+	heapUsedBytes: "minecraft.heap_used_bytes",
+	loadedChunks: "minecraft.loaded_chunks",
+	entities: "minecraft.entities",
+	worldChunks: "minecraft.world_chunks",
+	worldEntities: "minecraft.world_entities",
+	worldSizeBytes: "minecraft.world_size_bytes",
+	mobs: "minecraft.mobs",
+} as const
+
+/** The event the proxy sends on every heartbeat; only a Prism proxy plugin reports it. */
+export const proxyHeartbeatEvent = "network.heartbeat"
+
+/** How a metric is reduced over the range: its last value, its mean, or its highest. */
+export type ServerAggregation = "latest" | "avg" | "max"
+
+/** A query without its range: the page resolves the range when the query runs. */
+export type ServerQueryTemplate = Omit<GameAnalyticsRequest, "from" | "to">
+
+/**
+ * The gauge query of one server. The server filter is part of every gauge read, so a server's
+ * figures never include another server's values.
+ *
+ * @param serverId the server the page is scoped to
+ * @param metric the metric name from the pack
+ * @param aggregation the reduction over the range
+ * @param groupBy label keys to split the answer by, such as `world`; empty for one value
+ */
+export function serverGaugeTemplate(
+	serverId: string,
+	metric: string,
+	aggregation: ServerAggregation,
+	groupBy: readonly string[]
+): ServerQueryTemplate {
+	return {
+		source: "metrics",
+		metric,
+		aggregation,
+		filters: [{ property: "server", op: "eq", value: serverId }],
+		...(groupBy.length === 0 ? {} : { group_by: [...groupBy] }),
+	}
+}
+
+/**
+ * The event count of one server, split by the given event properties. The server is the reporting
+ * plugin's ID, so the filter keeps only that server's visits.
+ *
+ * @param serverId the server the page is scoped to
+ * @param eventName the event name from the pack
+ * @param groupBy event properties to split the count by; empty for one total
+ */
+export function serverEventTemplate(
+	serverId: string,
+	eventName: string,
+	groupBy: readonly string[]
+): ServerQueryTemplate {
+	return {
+		source: "events",
+		event_name: eventName,
+		aggregation: "count",
+		filters: [{ property: "server", op: "eq", value: serverId }],
+		...(groupBy.length === 0 ? {} : { group_by: [...groupBy] }),
+	}
+}
+
+/**
+ * The query of a template over a range. The key holds the project, the template and the range text,
+ * so a project, server or range change never serves another's results.
+ *
+ * @param projectId the project from the route
+ * @param template the request without its range
+ * @param range the page range, relative or absolute
+ */
+export function serverAnalyticsQuery(
+	projectId: string,
+	template: ServerQueryTemplate,
+	range: TimeRange
+) {
+	return queryOptions({
+		queryKey: queryKeys.gameAnalytics(projectId, {
+			view: "server",
+			template,
+			range,
+		}),
+		queryFn: ({ signal }) => {
+			const instants = resolveAt(range, new Date())
+			return fetchGameAnalytics(
+				projectId,
+				{
+					...template,
+					from: instants.from.toISOString(),
+					to: instants.to.toISOString(),
+				},
+				signal
+			)
+		},
+	})
+}
+
+/**
+ * The rows of a table answer as their group keys and value. The value is the last cell of each row,
+ * so a row with a missing or non-finite value reads as null, never zero.
+ *
+ * @param response a table answer
+ */
+export function tableRows(
+	response: GameAnalyticsResponse
+): { keys: unknown[]; value: number | null }[] {
+	return (response.rows ?? []).map((row) => ({
+		keys: row.slice(0, -1),
+		value: finiteOrNull(row[row.length - 1]),
+	}))
+}
+
+/**
+ * The value of a whole-range table with no group keys, or null when the answer has no row.
+ *
+ * @param response a table answer without `group_by`
+ */
+export function singleValue(response: GameAnalyticsResponse): number | null {
+	return tableRows(response)[0]?.value ?? null
+}
+
+/**
+ * The per-server reports of a proxy-free window: whether the range's sessions come only from backend
+ * plugins and more than one server reported. Proxy sessions are authoritative network-wide, so any
+ * proxy heartbeat in the range hides the notice, and an unknown count hides it too.
+ *
+ * @param proxyHeartbeatCount heartbeats the proxy sent in the range, or null while unknown
+ * @param reportingCount backend servers that reported in the range, or null while unknown
+ */
+export function showsVisitNotice(
+	proxyHeartbeatCount: number | null,
+	reportingCount: number | null
+): boolean {
+	return (
+		proxyHeartbeatCount === 0 && reportingCount !== null && reportingCount > 1
+	)
+}
+
+/**
+ * The number of servers that reported a positive value in a per-server table, such as the highest
+ * online count of each server over the range.
+ *
+ * @param response a table answer grouped by server
+ */
+export function reportingServerCount(response: GameAnalyticsResponse): number {
+	return tableRows(response).filter((row) => (row.value ?? 0) > 0).length
+}
+
+/**
+ * The online gauge a server's own telemetry reads: a proxy reports its proxy count, a backend its
+ * player count.
+ *
+ * @param software the software the server registered with
+ */
+export function onlineGaugeOf(software: string | undefined): string {
+	return software === "velocity" ? serverGauge.proxyOnline : serverGauge.online
+}
+
+/**
+ * Whether a server's own telemetry exists at all: only the Paper plugin (Paper or Folia) reports
+ * backend gauges, so a proxy or any other software shows them as unavailable.
+ *
+ * @param software the software the server registered with
+ */
+export function hasBackendTelemetry(software: string | undefined): boolean {
+	return tickMetricOf(software) !== undefined
+}
+
+/**
+ * The proxy column text of a server: its proxy, with the name the proxy knows the backend by when it
+ * differs, or a dash when the server is not linked to a proxy.
+ *
+ * @param link the server's proxy link, or null when it has none
+ */
+export function proxyLinkText(link: ProxyLink | null): string {
+	if (link === null) {
+		return "–"
+	}
+	return link.backendName === null
+		? link.proxyName
+		: `${link.proxyName} (${link.backendName})`
 }

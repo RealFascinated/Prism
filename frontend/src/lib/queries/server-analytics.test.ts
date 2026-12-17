@@ -4,12 +4,19 @@ import {
 	buildServerRows,
 	buildUnlinkedRows,
 	countOptions,
+	hasBackendTelemetry,
 	latestByServer,
+	onlineGaugeOf,
+	reportingServerCount,
 	scopeRowsToServer,
+	serverEventTemplate,
+	serverGauge,
+	serverGaugeTemplate,
 	serverMetric,
 	serverStaleMilliseconds,
 	serverStatus,
 	seriesByServer,
+	showsVisitNotice,
 } from "./server-analytics"
 import type { MinecraftServer } from "./servers"
 
@@ -279,5 +286,70 @@ describe("buildUnlinkedRows", () => {
 				(status) => status
 			)
 		).toContainEqual({ value: "unlinked", label: "unlinked", count: 1 })
+	})
+})
+
+describe("server detail queries", () => {
+	test("every gauge and event read is filtered to the one server, and only gauges split by a label", () => {
+		const gauge = serverGaugeTemplate(
+			paperId,
+			serverGauge.worldChunks,
+			"latest",
+			["world"]
+		)
+		expect(gauge.filters).toEqual([
+			{ property: "server", op: "eq", value: paperId },
+		])
+		expect(gauge.group_by).toEqual(["world"])
+		const total = serverGaugeTemplate(
+			paperId,
+			serverGauge.loadedChunks,
+			"avg",
+			[]
+		)
+		expect(total.group_by).toBeUndefined()
+		const death = serverEventTemplate(paperId, "player.death", [
+			"world",
+			"death_cause",
+		])
+		expect(death.filters).toEqual([
+			{ property: "server", op: "eq", value: paperId },
+		])
+		expect(death.group_by).toEqual(["world", "death_cause"])
+	})
+
+	test("a proxy reads its own count and no backend telemetry; Paper and Folia have backend telemetry", () => {
+		expect(onlineGaugeOf("velocity")).toBe(serverGauge.proxyOnline)
+		expect(onlineGaugeOf("paper")).toBe(serverGauge.online)
+		expect(hasBackendTelemetry("velocity")).toBe(false)
+		expect(hasBackendTelemetry(undefined)).toBe(false)
+		expect(hasBackendTelemetry("folia")).toBe(true)
+	})
+})
+
+describe("visit notice", () => {
+	test("shows only when no proxy heartbeat exists and more than one server reported", () => {
+		expect(showsVisitNotice(0, 2)).toBe(true)
+	})
+
+	test.each<[string, number | null, number | null]>([
+		["a proxy heartbeat exists in the range", 3, 2],
+		["one server reported", 0, 1],
+		["the heartbeat count is still loading", null, 2],
+		["the reporting count is still loading", 0, null],
+	])("is hidden when %s", (_name, heartbeats, reporting) => {
+		expect(showsVisitNotice(heartbeats, reporting)).toBe(false)
+	})
+
+	test("counts only servers with a positive value, never a null or zero reading", () => {
+		const response = {
+			rows: [
+				[paperId, 4],
+				[foliaId, 0],
+				[proxyId, null],
+				[archivedId, 1],
+			],
+		} as unknown as GameAnalyticsResponse
+		expect(reportingServerCount(response)).toBe(2)
 	})
 })
