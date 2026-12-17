@@ -16,9 +16,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Runs the actor build for a batch of kinds. Each kind is published by {@link SessionPublisher} and then has its old
- * versions cleaned up by {@link VersionCleanup}. A kind that fails is logged and skipped, so one broken kind never
- * holds up the others in the same run.
+ * Runs the actor build for a batch of kinds. A kind with a staged rules change first has its first-touch bindings
+ * installed by {@link FirstTouchMaintenance}, so the new revision is never activated against missing bindings. Each kind
+ * is then published by {@link SessionPublisher} and has its old versions cleaned up by {@link VersionCleanup}. A kind
+ * that fails is logged and skipped, so one broken kind never holds up the others in the same run; a kind whose install
+ * failed stays staged and is retried by the next run.
  */
 @Service
 public class ActorBuildService {
@@ -30,6 +32,7 @@ public class ActorBuildService {
 
 	private final ActorKindRepository actorKindRepository;
 	private final SessionPublisher sessionPublisher;
+	private final FirstTouchMaintenance firstTouchMaintenance;
 	private final VersionCleanup versionCleanup;
 	private final Clock clock;
 	private final TransactionTemplate transactionTemplate;
@@ -39,14 +42,17 @@ public class ActorBuildService {
 	 *
 	 * @param actorKindRepository lists the kinds due for a build and reads their published revision
 	 * @param sessionPublisher publishes one kind's session versions
+	 * @param firstTouchMaintenance installs the first-touch bindings of a kind before its staged rules are activated
 	 * @param versionCleanup removes the versions a publication left behind
 	 * @param clock the build time source
 	 * @param transactionManager records the attempts of a run in one short transaction, before any publication
 	 */
 	public ActorBuildService(ActorKindRepository actorKindRepository, SessionPublisher sessionPublisher,
-		VersionCleanup versionCleanup, Clock clock, PlatformTransactionManager transactionManager) {
+		FirstTouchMaintenance firstTouchMaintenance, VersionCleanup versionCleanup, Clock clock,
+		PlatformTransactionManager transactionManager) {
 		this.actorKindRepository = actorKindRepository;
 		this.sessionPublisher = sessionPublisher;
+		this.firstTouchMaintenance = firstTouchMaintenance;
 		this.versionCleanup = versionCleanup;
 		this.clock = clock;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
@@ -75,7 +81,9 @@ public class ActorBuildService {
 	}
 
 	/**
-	 * Publishes one kind, then cleans its versions up. A failure is caught here and reported in the result.
+	 * Installs the first-touch bindings of a staged kind when it has rules waiting, then publishes it, then cleans its
+	 * versions up. The install runs first and must succeed: a failure skips the publication, so the staged rules stay
+	 * waiting and the next run retries. A failure is caught here and reported in the result.
 	 *
 	 * @param kind the kind to publish, as read at the start of the batch
 	 * @param publishAt the frozen build time of the batch
@@ -86,6 +94,9 @@ public class ActorBuildService {
 		String kindName = kind.getKind();
 		Duration lag = kind.getReceiptUntil() == null ? null : Duration.between(kind.getReceiptUntil(), publishAt);
 		try {
+			if (kind.getPendingRules() != null) {
+				firstTouchMaintenance.install(projectId);
+			}
 			SessionPublisher.PublicationResult result = sessionPublisher.publish(projectId, kindName, publishAt);
 			versionCleanup.cleanup(projectId, kindName, () -> publishedRevision(projectId, kindName), clock.instant());
 			KindBuild build = new KindBuild(projectId, kindName, result.outcome(), result.publishedRevision(),

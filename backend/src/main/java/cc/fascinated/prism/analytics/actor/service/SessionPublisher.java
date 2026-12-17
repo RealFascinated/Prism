@@ -5,6 +5,7 @@ import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
 import cc.fascinated.prism.analytics.clickhouse.ClickHouseInserter;
+import cc.fascinated.prism.analytics.clickhouse.ClickHouseMutations;
 import cc.fascinated.prism.analytics.clickhouse.ClickHouseTimestamps;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
@@ -29,6 +30,8 @@ import java.util.TreeSet;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Publishes one actor kind's session versions. The publication freezes a receipt watermark, replays every dirty actor,
@@ -36,8 +39,8 @@ import org.springframework.stereotype.Service;
  * stay invisible to readers until {@link ActorSnapshotService#advancePublication} moves the published revision, which is
  * the commit. A publication that loses a guard leaves its rows invisible for {@link VersionCleanup} to remove.
  * <p>
- * The caller is the kind's single-execution build job, which is what keeps two publications of one kind from running
- * at once.
+ * A publication holds a non-blocking advisory lock on its kind for its whole transaction, so a second publication of the
+ * same kind returns {@link PublicationResult.Outcome#BUSY} at once instead of waiting or racing the first.
  */
 @Service
 public class SessionPublisher {
@@ -45,6 +48,12 @@ public class SessionPublisher {
 	/** Rows per ClickHouse insert, which bounds one batch while a publication writes many actors. */
 	private static final int ROWS_PER_INSERT = 5_000;
 	private static final String TABLE = "actor_sessions";
+	/**
+	 * Removes the versions a failed attempt left above the published revision. Only a publication that wins the
+	 * compare-and-set advances the revision, so every row above it belongs to an attempt that did not publish.
+	 */
+	private static final String DELETE_ORPHANS = "ALTER TABLE actor_sessions DELETE WHERE project_id = {projectId:UUID} "
+		+ "AND actor_kind = {actorKind:String} AND publish_revision > {revision:UInt64}";
 	private static final String REVISION_TOTALS = "SELECT count() AS row_count, countIf(superseded = 1) AS tombstone_count, "
 		+ "uniqExact(actor_id) AS actor_count, max(toUnixTimestamp64Milli(ended_at)) AS max_end_ms FROM actor_sessions "
 		+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} AND publish_revision = {revision:UInt64}";
@@ -60,8 +69,10 @@ public class SessionPublisher {
 	private final SessionReader sessionReader;
 	private final ClickHouseInserter inserter;
 	private final Client client;
+	private final ClickHouseMutations mutations;
 	private final ObjectMapper objectMapper;
 	private final ActorBuildProperties properties;
+	private final TransactionTemplate transactionTemplate;
 
 	/**
 	 * Creates the publisher.
@@ -77,14 +88,16 @@ public class SessionPublisher {
 	 * @param sessionReader reads the stored versions an actor's replay is diffed against
 	 * @param inserter writes the staged versions durably
 	 * @param client the default ClickHouse client, for the staged-write verification
+	 * @param mutations removes the orphaned versions of failed attempts before a new one stages
 	 * @param objectMapper encodes the rows for the inserter
 	 * @param properties the build timing
 	 */
 	public SessionPublisher(ActorKindRepository actorKindRepository, ActorSnapshotService actorSnapshotService,
 		ProjectRepository projectRepository, PackRegistry packRegistry, SessionTopologies sessionTopologies,
 		ActorKindService actorKindService, ActorReceiptScanner receiptScanner, ReplayInput replayInput,
-		SessionReader sessionReader, ClickHouseInserter inserter, Client client, ObjectMapper objectMapper,
-		ActorBuildProperties properties) {
+		SessionReader sessionReader, ClickHouseInserter inserter, Client client, ClickHouseMutations mutations,
+		ObjectMapper objectMapper, ActorBuildProperties properties, PlatformTransactionManager transactionManager) {
+		this.transactionTemplate = new TransactionTemplate(transactionManager);
 		this.actorKindRepository = actorKindRepository;
 		this.actorSnapshotService = actorSnapshotService;
 		this.projectRepository = projectRepository;
@@ -96,14 +109,16 @@ public class SessionPublisher {
 		this.sessionReader = sessionReader;
 		this.inserter = inserter;
 		this.client = client;
+		this.mutations = mutations;
 		this.objectMapper = objectMapper;
 		this.properties = properties;
 	}
 
 	/**
-	 * Publishes one kind. The receipt watermark is the build time less the flush allowance and the safety margin, so
-	 * the publication never reads an event whose insert may still be in flight. A kind whose watermark would not move
-	 * publishes nothing.
+	 * Publishes one kind under the kind's publication lock. A rival publication of the same kind is not waited for: it
+	 * returns {@link PublicationResult.Outcome#BUSY} with nothing written. The receipt watermark is the build time less the
+	 * flush allowance and the safety margin, so the publication never reads an event whose insert may still be in flight.
+	 * A kind whose watermark would not move publishes nothing.
 	 *
 	 * @param projectId the project, from the build job
 	 * @param actorKind the actor kind
@@ -112,6 +127,25 @@ public class SessionPublisher {
 	 * @throws ApiException 404 {@code actor_kind_not_found} when the project has not enabled the kind
 	 */
 	public PublicationResult publish(UUID projectId, String actorKind, Instant publishAt) {
+		return transactionTemplate.execute((status) -> {
+			ActorKindRow row = actorKindRepository.findOfProject(projectId, actorKind).orElseThrow(
+				() -> new ApiException(HttpStatus.NOT_FOUND, "actor_kind_not_found", "Actor kind not found"));
+			if (!actorKindRepository.tryLockPublication(projectId + ":" + actorKind)) {
+				return PublicationResult.stopped(PublicationResult.Outcome.BUSY, row.getPublishedRevision());
+			}
+			return publishLocked(projectId, actorKind, publishAt);
+		});
+	}
+
+	/**
+	 * Runs one publication while its kind's lock is held by the surrounding transaction.
+	 *
+	 * @param projectId the project
+	 * @param actorKind the actor kind
+	 * @param publishAt the build time of the publication
+	 * @return what the publication did
+	 */
+	private PublicationResult publishLocked(UUID projectId, String actorKind, Instant publishAt) {
 		ActorKindRow row = actorKindRepository.findOfProject(projectId, actorKind).orElseThrow(
 			() -> new ApiException(HttpStatus.NOT_FOUND, "actor_kind_not_found", "Actor kind not found"));
 		if (row.isFenced()) {
@@ -135,6 +169,9 @@ public class SessionPublisher {
 		int retentionDays = project.getRetentionDays();
 		Instant floor = publishAt.minus(Duration.ofDays(retentionDays));
 		long newRevision = row.getPublishedRevision() + 1;
+		// Orphans would be counted by the staged-write verification and read as this attempt's own rows.
+		mutations.run(DELETE_ORPHANS, Map.of("projectId", projectId.toString(), "actorKind", actorKind,
+			"revision", row.getPublishedRevision()));
 
 		// Staged rules change what every session means, so they replay all retained input rather than only the delta.
 		Instant previousHorizon = stagedRules != null ? null : row.getReceiptUntil();
@@ -352,6 +389,7 @@ public class SessionPublisher {
 		public enum Outcome {
 			PUBLISHED,
 			NOTHING_TO_PUBLISH,
+			BUSY,
 			PROJECT_UNAVAILABLE,
 			FENCED,
 			EPOCH_CHANGED,

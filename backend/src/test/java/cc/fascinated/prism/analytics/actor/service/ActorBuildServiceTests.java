@@ -2,9 +2,12 @@ package cc.fascinated.prism.analytics.actor.service;
 
 import static cc.fascinated.prism.support.SessionFixtures.KIND;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
+import cc.fascinated.prism.analytics.actor.model.ActorRules.Acquisition;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Identity;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Stream;
@@ -12,31 +15,49 @@ import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
 import cc.fascinated.prism.analytics.actor.service.ActorBuildService.KindBuild;
+import cc.fascinated.prism.analytics.clickhouse.ClickHouseTimestamps;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
+import com.clickhouse.client.api.Client;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Tests the scheduled build of actor kinds: which kinds a batch picks, how many it takes and that a kind with no data
- * still gets built. Rows use the real clock, so nothing here depends on a fixed date.
+ * Tests the scheduled build of actor kinds: which kinds a batch picks, how many it takes, that a kind with no data still
+ * gets built, that a staged kind installs its bindings before it activates, and that a failed publication is retried
+ * without leaving a visible revision behind. Rows use the real clock, so nothing here depends on a fixed date.
  */
 class ActorBuildServiceTests extends IntegrationTestBase {
 
 	private static final int ALL_KINDS = 1_000;
+	private static final String JOIN_EVENT = "player.join";
+	private static final List<Stream> STREAMS = List.of(new Stream("backend", false, List.of("backend"), "player.join",
+		"player.heartbeat", "player.quit", null, 60, new StreamKeys("server", null, 64, null, 300_000L, null)));
 	private static final ActorRules RULES = new ActorRules(1, KIND, "Actor", Set.of(),
-		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE,
-		List.of(new Stream("backend", false, List.of("backend"), "player.join", "player.heartbeat", "player.quit", null,
-			60, new StreamKeys("server", null, 64, null, 300_000L, null))), null, List.of(), List.of());
+		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE, STREAMS, null, List.of(), List.of());
+	private static final ActorRules RULES_WITH_ACQUISITION = new ActorRules(2, KIND, "Actor", Set.of(),
+		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE, STREAMS, null, List.of(),
+		List.of(new Acquisition("join_host", ValueFormat.DNS, 253, null)));
 
 	@Autowired
 	private ActorBuildService buildService;
@@ -52,6 +73,15 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private Client client;
+
+	@MockitoSpyBean
+	private FirstTouchMaintenance firstTouchMaintenance;
+
+	@MockitoSpyBean
+	private ActorSnapshotService actorSnapshotService;
 
 	@Test
 	void aKindWithNoEventsIsBuiltByTheNextBatch() {
@@ -99,19 +129,219 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 	}
 
 	/**
-	 * Creates a project with one enabled actor kind and no events.
+	 * A kind with a staged rules change gets its first-touch bindings installed by the batch, and only then is the staged
+	 * revision published and the staged rules cleared.
+	 */
+	@Test
+	void aStagedKindInstallsItsBindingsBeforeItPublishes() {
+		UUID projectId = projectWithStagedFirstTouchKind();
+
+		List<KindBuild> builds = buildService.runBatch(ALL_KINDS);
+
+		assertThat(builds).filteredOn((build) -> build.projectId().equals(projectId)).singleElement()
+			.satisfies((build) -> assertThat(build.failed()).isFalse());
+		assertThat(kind(projectId).getPendingRules()).isNull();
+		assertThat(kind(projectId).getPublishedRevision()).isEqualTo(1L);
+		assertThat(bindingRows(projectId)).isPositive();
+	}
+
+	/**
+	 * A failed install skips the publication, so the staged rules stay waiting, and the next run installs and publishes.
+	 */
+	@Test
+	void aFailedInstallLeavesTheStagedKindUnpublishedUntilTheNextRun() {
+		UUID projectId = projectWithStagedFirstTouchKind();
+		AtomicBoolean faulted = new AtomicBoolean();
+		doAnswer((invocation) -> {
+			if (invocation.<UUID>getArgument(0).equals(projectId) && faulted.compareAndSet(false, true)) {
+				throw new IllegalStateException("injected install failure");
+			}
+			return invocation.callRealMethod();
+		}).when(firstTouchMaintenance).install(any(UUID.class));
+
+		List<KindBuild> failedRun = buildService.runBatch(ALL_KINDS);
+
+		assertThat(failedRun).filteredOn((build) -> build.projectId().equals(projectId)).singleElement()
+			.satisfies((build) -> assertThat(build.failed()).isTrue());
+		assertThat(kind(projectId).getPendingRules()).isNotNull();
+		assertThat(kind(projectId).getPublishedRevision()).isZero();
+
+		List<KindBuild> retryRun = buildService.runBatch(ALL_KINDS);
+
+		assertThat(retryRun).filteredOn((build) -> build.projectId().equals(projectId)).singleElement()
+			.satisfies((build) -> assertThat(build.failed()).isFalse());
+		assertThat(kind(projectId).getPendingRules()).isNull();
+		assertThat(kind(projectId).getPublishedRevision()).isEqualTo(1L);
+	}
+
+	/**
+	 * A fault after a publication has written its versions but before it advances the published revision leaves the
+	 * previous revision visible, and the next run publishes cleanly.
+	 */
+	@Test
+	void aFaultAfterTheWritesLeavesThePublishedRevisionAndRetriesCleanly() {
+		UUID projectId = projectWithKind();
+		insertEvent(projectId, "a-player", daysAgo(2));
+		AtomicBoolean faulted = new AtomicBoolean();
+		doAnswer((invocation) -> {
+			ActorSnapshotService.Advance advance = invocation.getArgument(0);
+			if (advance.projectId().equals(projectId) && faulted.compareAndSet(false, true)) {
+				throw new IllegalStateException("injected publish fault");
+			}
+			return invocation.callRealMethod();
+		}).when(actorSnapshotService).advancePublication(any());
+
+		List<KindBuild> failedRun = buildService.runBatch(ALL_KINDS);
+
+		assertThat(failedRun).filteredOn((build) -> build.projectId().equals(projectId)).singleElement()
+			.satisfies((build) -> assertThat(build.failed()).isTrue());
+		assertThat(kind(projectId).getPublishedRevision()).isZero();
+		assertThat(sessionRows(projectId, 1L)).isPositive();
+
+		List<KindBuild> retryRun = buildService.runBatch(ALL_KINDS);
+
+		assertThat(retryRun).filteredOn((build) -> build.projectId().equals(projectId)).singleElement()
+			.satisfies((build) -> assertThat(build.failed()).isFalse());
+		assertThat(kind(projectId).getPublishedRevision()).isEqualTo(1L);
+	}
+
+	/**
+	 * Two batches that run at the same time: exactly one publication wins, the other is skipped without failing, and the
+	 * rows at the published revision have no duplicates.
+	 */
+	@Test
+	void concurrentBatchesPublishARevisionOnlyOnce() throws Exception {
+		UUID projectId = projectWithKind();
+		insertEvent(projectId, "a-player", daysAgo(2));
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		CountDownLatch start = new CountDownLatch(1);
+		try {
+			List<Future<List<KindBuild>>> runs = new ArrayList<>();
+			for (int run = 0; run < 2; run++) {
+				Callable<List<KindBuild>> batch = () -> {
+					start.await();
+					return buildService.runBatch(ALL_KINDS);
+				};
+				runs.add(executor.submit(batch));
+			}
+			start.countDown();
+
+			long publications = 0;
+			for (Future<List<KindBuild>> run : runs) {
+				for (KindBuild build : run.get(2, TimeUnit.MINUTES)) {
+					if (build.projectId().equals(projectId)) {
+						assertThat(build.failed()).isFalse();
+						if (build.outcome() == SessionPublisher.PublicationResult.Outcome.PUBLISHED) {
+							publications++;
+						}
+					}
+				}
+			}
+
+			assertThat(publications).isEqualTo(1L);
+			assertThat(kind(projectId).getPublishedRevision()).isEqualTo(1L);
+			assertThat(duplicateSessionRows(projectId, 1L)).isZero();
+		} finally {
+			executor.shutdownNow();
+		}
+	}
+
+	/**
+	 * Creates a generic project with one enabled actor kind and no events.
 	 *
 	 * @return the project
 	 */
 	private UUID projectWithKind() {
 		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 365, false);
-		String rules = objectMapper.writeValueAsString(RULES);
-		new TransactionTemplate(transactionManager).executeWithoutResult(
-			(status) -> actorKindRepository.insertIfAbsent(projectId, KIND, rules));
+		enableKind(projectId, RULES);
 		return projectId;
+	}
+
+	/**
+	 * Creates a Minecraft project whose kind has its first-touch rules staged, so the next build must install bindings.
+	 *
+	 * @return the project
+	 */
+	private UUID projectWithStagedFirstTouchKind() {
+		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 365, false);
+		jdbcTemplate.update("UPDATE projects SET type = 'minecraft' WHERE id = ?", projectId);
+		enableKind(projectId, RULES);
+		long revision = kind(projectId).getRevision();
+		String staged = objectMapper.writeValueAsString(RULES_WITH_ACQUISITION);
+		new TransactionTemplate(transactionManager).executeWithoutResult((status) -> {
+			if (actorKindRepository.stagePendingRules(projectId, KIND, revision, staged) != 1) {
+				throw new IllegalStateException("Test kind was not staged");
+			}
+		});
+		return projectId;
+	}
+
+	/**
+	 * Enables the test kind of a project with the given rules and no events.
+	 *
+	 * @param projectId the project
+	 * @param rules the rules to enable the kind with
+	 */
+	private void enableKind(UUID projectId, ActorRules rules) {
+		String json = objectMapper.writeValueAsString(rules);
+		new TransactionTemplate(transactionManager).executeWithoutResult(
+			(status) -> actorKindRepository.insertIfAbsent(projectId, KIND, json));
 	}
 
 	private ActorKindRow kind(UUID projectId) {
 		return actorKindRepository.findOfProject(projectId, KIND).orElseThrow();
+	}
+
+	private static long daysAgo(int days) {
+		return Instant.now().minus(days, ChronoUnit.DAYS).toEpochMilli();
+	}
+
+	/**
+	 * Inserts one join event of the test kind for a single actor, under the project's 365 day retention.
+	 *
+	 * @param projectId the project
+	 * @param actorId the actor
+	 * @param timestampMillis the event time
+	 */
+	private void insertEvent(UUID projectId, String actorId, long timestampMillis) {
+		String timestamp = ClickHouseTimestamps.FORMATTER.format(Instant.ofEpochMilli(timestampMillis));
+		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, received_at, "
+			+ "retention_days, properties) VALUES ('" + projectId + "', '" + KIND + "', '" + JOIN_EVENT + "', '"
+			+ actorId + "', '" + timestamp + "', '" + timestamp + "', 365, '{\"server\":\"s1\"}')").join();
+	}
+
+	private long bindingRows(UUID projectId) {
+		return client.queryAll("SELECT count() AS row_count FROM actor_touch_bindings "
+			+ "WHERE project_id = {projectId:UUID}", Map.of("projectId", projectId.toString())).getFirst()
+			.getLong("row_count");
+	}
+
+	/**
+	 * Counts the session versions at one revision that repeat another version of the same session.
+	 *
+	 * @param projectId the project
+	 * @param revision the publication revision
+	 * @return how many versions are duplicates of another at the revision
+	 */
+	private long duplicateSessionRows(UUID projectId, long revision) {
+		return client.queryAll("SELECT count() - uniqExact(actor_id, scope, partition_key, started_at) AS duplicate_count "
+			+ "FROM actor_sessions WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
+			+ "AND publish_revision = {revision:UInt64}",
+			Map.of("projectId", projectId.toString(), "actorKind", KIND, "revision", revision)).getFirst()
+			.getLong("duplicate_count");
+	}
+
+	/**
+	 * Counts the session versions a publication wrote at one revision, whether or not they are visible yet.
+	 *
+	 * @param projectId the project
+	 * @param revision the publication revision
+	 * @return the number of versions written at the revision
+	 */
+	private long sessionRows(UUID projectId, long revision) {
+		return client.queryAll("SELECT count() AS row_count FROM actor_sessions WHERE project_id = {projectId:UUID} "
+			+ "AND actor_kind = {actorKind:String} AND publish_revision = {revision:UInt64}",
+			Map.of("projectId", projectId.toString(), "actorKind", KIND, "revision", revision)).getFirst()
+			.getLong("row_count");
 	}
 }
