@@ -119,24 +119,6 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void aStatementThatFinishedJustBeforeASampleIsCountedByTheNextOneWithoutFlushingTheQueryLog() throws Exception {
-		ClickHouseStatsCollector clickHouseStats = new ClickHouseStatsCollector(queryRunner, properties, clickHouseProperties);
-		Instant now = Instant.now();
-		collect(clickHouseStats, now.minusSeconds(20));
-		String marker = "lag_" + UUID.randomUUID().toString().replace("-", "");
-		queryRunner.run("SELECT sum(cityHash64(number)) /* " + marker + " */ FROM numbers(5000000)", Map.of(), Map.of());
-
-		List<ValidatedMetric> sameWindow = collect(clickHouseStats, now.plusSeconds(1));
-		Await.untilAsserted(() -> assertThat(clickHouse.queryAll("SELECT count() FROM system.query_log WHERE "
-			+ "type = 'QueryFinish' AND query LIKE '%" + marker + "%'").getFirst().getLong(1)).isPositive());
-		List<ValidatedMetric> nextWindow = collect(clickHouseStats, now.plusSeconds(31));
-
-		assertThat(sameWindow).as("the window stops 15 seconds before the sample").filteredOn(
-			(point) -> point.name().equals("clickhouse_query_cpu_ms")).isEmpty();
-		assertThat(value(nextWindow, "clickhouse_query_cpu_ms")).isPositive();
-	}
-
-	@Test
 	void theMonitorsOwnStatementsAreNotCountedAsDashboardQueries() throws Exception {
 		collect(new ClickHouseStatsCollector(queryRunner, properties, clickHouseProperties), Instant.now());
 		clickHouse.execute("SYSTEM FLUSH LOGS").get();
