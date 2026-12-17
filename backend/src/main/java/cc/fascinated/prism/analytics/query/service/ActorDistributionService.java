@@ -2,12 +2,8 @@ package cc.fascinated.prism.analytics.query.service;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
-import cc.fascinated.prism.analytics.actor.service.ActorSnapshotService;
-import cc.fascinated.prism.analytics.actor.service.maintenance.ActorDayBackfillService;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
-import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorCoverage;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorDistributionMeasure;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorDistributionSql;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorMetric;
@@ -17,7 +13,6 @@ import cc.fascinated.prism.analytics.query.compiler.actor.ActorRequest;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorScan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorWindow;
-import cc.fascinated.prism.analytics.query.compiler.actor.CompiledActorQuery;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
 import cc.fascinated.prism.analytics.query.compiler.shared.WireNamed;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
@@ -29,10 +24,6 @@ import cc.fascinated.prism.analytics.query.dto.QueryResponse;
 import cc.fascinated.prism.common.time.UtcDays;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
 import com.clickhouse.client.api.query.QuerySettings;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -55,37 +46,27 @@ public class ActorDistributionService {
 	private static final int HOURS = 24;
 
 	private final ActorKindService actorKindService;
-	private final ActorSnapshotService actorSnapshotService;
-	private final ActorDayBackfillService actorDayBackfillService;
 	private final PackRegistry packRegistry;
 	private final QueryRunner queryRunner;
 	private final QueryProperties queryProperties;
-	private final IngestProperties ingestProperties;
-	private final Clock clock;
+	private final ActorAnswerCoverageResolver coverageResolver;
 
 	/**
 	 * Creates the service.
 	 *
-	 * @param actorKindService        reads the enabled kinds and their rules
-	 * @param actorSnapshotService    pins the kind's snapshot for one query
-	 * @param actorDayBackfillService reports whether the retained history is complete
-	 * @param packRegistry            supplies the project type's packs
-	 * @param queryRunner             runs the compiled statements
-	 * @param queryProperties         the query limits
-	 * @param ingestProperties        the lateness allowance of the ingest, which decides when a day is settled
-	 * @param clock                   the clock that dates the backfill's retention
+	 * @param actorKindService  reads the enabled kinds and their rules
+	 * @param packRegistry      supplies the project type's packs
+	 * @param queryRunner       runs the compiled statements
+	 * @param queryProperties   the query limits
+	 * @param coverageResolver  pins the actor snapshot and reports the answer's coverage
 	 */
-	public ActorDistributionService(ActorKindService actorKindService, ActorSnapshotService actorSnapshotService,
-		ActorDayBackfillService actorDayBackfillService, PackRegistry packRegistry, QueryRunner queryRunner,
-		QueryProperties queryProperties, IngestProperties ingestProperties, Clock clock) {
+	public ActorDistributionService(ActorKindService actorKindService, PackRegistry packRegistry,
+		QueryRunner queryRunner, QueryProperties queryProperties, ActorAnswerCoverageResolver coverageResolver) {
 		this.actorKindService = actorKindService;
-		this.actorSnapshotService = actorSnapshotService;
-		this.actorDayBackfillService = actorDayBackfillService;
 		this.packRegistry = packRegistry;
 		this.queryRunner = queryRunner;
 		this.queryProperties = queryProperties;
-		this.ingestProperties = ingestProperties;
-		this.clock = clock;
+		this.coverageResolver = coverageResolver;
 	}
 
 	/**
@@ -130,38 +111,17 @@ public class ActorDistributionService {
 				ActorQueryService.partitionValue(rules, request.filters()), window, List.of(), null, null),
 			project.getRetentionDays(), queryProperties);
 
-		Instant windowStart = UtcDays.startOfDay(window.firstDay());
-		Instant windowEnd = UtcDays.startOfDay(window.lastDay().plusDays(1));
-		ActorSnapshotService.ActorSnapshot snapshot = actorSnapshotService.snapshot(projectId, kindName, windowStart,
-			windowEnd);
-		ActorSnapshotService.SessionCoverage raw = snapshot.coverage();
-		if (raw.builtAt() == null || raw.receiptUntil() == null || raw.historyFrom() == null) {
-			ActorCoverageResponse coverage = ActorQueryService.coverageResponse(raw, null, snapshot.publishedRevision(),
-				"building", List.of(), null, null, null);
-			return response(window, startedAt, coverage, emptyDistribution(measure, "building"));
+		ActorAnswerCoverageResolver.ActorAnswerCoverage answer = this.coverageResolver.resolve(projectId, project, kindName,
+			window, plan);
+		if (!answer.ready()) {
+			return response(window, startedAt, answer.response(), emptyDistribution(measure, answer.status()));
 		}
-		LocalDate today = LocalDate.ofInstant(this.clock.instant(), ZoneOffset.UTC);
-		boolean backfilled = !raw.fenced()
-			&& this.actorDayBackfillService.isBackfilled(projectId, kindName, project.getRetentionDays(), today);
-		LocalDate historyFrom = LocalDate.ofInstant(raw.historyFrom(), ZoneOffset.UTC);
-		ActorCoverage coverage = new ActorCoverage(raw.receiptUntil(), historyFrom, backfilled,
-			this.ingestProperties.maxTimestampAge(), snapshot.publishedRevision(), snapshot.publishedRulesRevision());
-		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan, coverage, this.queryProperties);
-		if (compiled.building() || compiled.scan() == null) {
-			String status = compiled.building() ? "building" : "partial";
-			ActorCoverageResponse coverageResponse = ActorQueryService.coverageResponse(raw, coverage,
-				snapshot.publishedRevision(), status, List.of(), null, null, null);
-			return response(window, startedAt, coverageResponse, emptyDistribution(measure, status));
-		}
-
-		ActorScan scan = compiled.scan();
-		ActorCoverageResponse coverageResponse = ActorQueryService.coverageResponse(raw, coverage, scan, window, null, null,
-			null);
+		ActorScan scan = answer.scan();
 		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties.maxExecutionTime(),
 			this.queryProperties.maxMemoryUsage(), this.queryProperties.maxRowsToRead());
-		ActorStatement statement = ActorDistributionSql.statement(measure, plan, scan, coverage, settings);
+		ActorStatement statement = ActorDistributionSql.statement(measure, plan, scan, answer.coverage(), settings);
 		List<QueryRow> rows = this.queryRunner.run(statement).stream().<QueryRow>map(ClickHouseRow::new).toList();
-		return response(window, startedAt, coverageResponse, shape(measure, rows));
+		return response(window, startedAt, answer.response(), shape(measure, rows));
 	}
 
 	/**
@@ -234,7 +194,7 @@ public class ActorDistributionService {
 		ActorDistribution distribution) {
 		long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
 		return new QueryResponse(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
-			elapsedMs, null, null, null, null, null, null, null, null, null, coverage, null, null, null, distribution);
+			elapsedMs, null, null, null, null, null, null, null, null, null, coverage, null, null, null, distribution, null);
 	}
 
 	/**

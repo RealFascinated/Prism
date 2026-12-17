@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
-import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.actor.service.ActorSnapshotService;
@@ -19,16 +18,13 @@ import cc.fascinated.prism.analytics.query.dto.ActorDistribution;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.support.ActorKindFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
-import cc.fascinated.prism.support.ProjectFixtures;
 import cc.fascinated.prism.support.SessionFixtures;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import com.clickhouse.client.api.Client;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
@@ -91,9 +87,11 @@ class ActorDistributionTests extends IntegrationTestBase {
 	@BeforeEach
 	void createDistributionService() {
 		Clock clock = Clock.fixed(WATERMARK, ZoneOffset.UTC);
-		distributions = new ActorDistributionService(actorKinds, snapshots, backfill, packs, runner, queryProperties,
-			ingestProperties, clock);
-		projectId = seedKindProject();
+		ActorAnswerCoverageResolver coverage = new ActorAnswerCoverageResolver(snapshots, backfill, ingestProperties,
+			queryProperties, clock);
+		distributions = new ActorDistributionService(actorKinds, packs, runner, queryProperties, coverage);
+		projectId = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
+			RETENTION_DAYS, HISTORY, WATERMARK);
 	}
 
 	@Test
@@ -101,7 +99,7 @@ class ActorDistributionTests extends IntegrationTestBase {
 		publishFirstSession(projectId, "just-under", MONDAY_NOON, TEN_MINUTES_MILLIS - 1);
 		publishFirstSession(projectId, "exactly-ten", MONDAY_NOON, TEN_MINUTES_MILLIS);
 		publishFirstSession(projectId, "long", MONDAY_NOON, 1_800_000L);
-		backfillActivityMonths(projectId);
+		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
 
 		ActorDistribution answer = distribution(projectId, "early_dropoff", WINDOW_FROM, WINDOW_TO);
 
@@ -116,7 +114,7 @@ class ActorDistributionTests extends IntegrationTestBase {
 		publishFirstSession(projectId, "inside", MONDAY_NOON, 1_800_000L);
 		publishFirstSession(projectId, "at-start", Instant.parse(WINDOW_FROM), 1_800_000L);
 		publishFirstSession(projectId, "at-end", Instant.parse(WINDOW_TO), 1_800_000L);
-		backfillActivityMonths(projectId);
+		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
 
 		ActorDistribution answer = distribution(projectId, "first_session_ms_buckets", WINDOW_FROM, WINDOW_TO);
 
@@ -128,7 +126,7 @@ class ActorDistributionTests extends IntegrationTestBase {
 	void activityGridCountsTheActorsActiveInEachWeekdayHour() {
 		publishFirstSession(projectId, "actor-one", MONDAY_NOON, 3_600_000L);
 		publishFirstSession(projectId, "actor-two", MONDAY_NOON, 3_600_000L);
-		backfillActivityMonths(projectId);
+		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
 
 		ActorDistribution answer = distribution(projectId, "activity_grid", WINDOW_FROM, WINDOW_TO);
 
@@ -142,12 +140,13 @@ class ActorDistributionTests extends IntegrationTestBase {
 	@Test
 	void anotherProjectsSessionsDoNotChangeTheDistribution() {
 		publishFirstSession(projectId, "inside", MONDAY_NOON, TEN_MINUTES_MILLIS - 1);
-		backfillActivityMonths(projectId);
+		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
 		ActorDistribution before = distribution(projectId, "early_dropoff", WINDOW_FROM, WINDOW_TO);
 
-		UUID otherProject = seedKindProject();
+		UUID otherProject = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
+			RETENTION_DAYS, HISTORY, WATERMARK);
 		publishFirstSession(otherProject, "other", MONDAY_NOON, TEN_MINUTES_MILLIS - 1);
-		backfillActivityMonths(otherProject);
+		ActorKindFixtures.backfillActivityMonths(backfill, otherProject, KIND, RETENTION_DAYS, WATERMARK);
 
 		ActorDistribution after = distribution(projectId, "early_dropoff", WINDOW_FROM, WINDOW_TO);
 		assertThat(after.eligible()).isEqualTo(before.eligible()).isEqualTo(1L);
@@ -172,23 +171,6 @@ class ActorDistributionTests extends IntegrationTestBase {
 		return distributions.query(project, projects.findById(project).orElseThrow(), request);
 	}
 
-	/**
-	 * Creates a project with the kind enabled and its rules published, so the distribution answers can read it.
-	 *
-	 * @return the new project's id
-	 */
-	private UUID seedKindProject() {
-		UUID project = ProjectFixtures.seedProject(jdbcTemplate, RETENTION_DAYS, false);
-		jdbcTemplate.update("UPDATE projects SET type = 'minecraft' WHERE id = ?", project);
-		ActorRules rules = packs.require("minecraft").presets().get("minecraft");
-		jdbcTemplate.update("""
-			INSERT INTO actor_kinds (project_id, kind, rules, published_revision, history_from, receipt_until, built_at)
-			VALUES (?, ?, CAST(? AS jsonb), 1, ?, ?, ?)
-			""", project, KIND, mapper.writeValueAsString(rules), Timestamp.from(HISTORY),
-			Timestamp.from(WATERMARK), Timestamp.from(WATERMARK));
-		activityNames.publish(project, KIND, 1, rules);
-		return project;
-	}
 
 	/**
 	 * Stores the actor's first session as published at revision 1, starting at the given instant and closed after the
@@ -203,12 +185,4 @@ class ActorDistributionTests extends IntegrationTestBase {
 		SessionFixtures.insertStoredSessions(client, SessionDiff.diff(target, List.of(visit), List.of()));
 	}
 
-	private void backfillActivityMonths(UUID project) {
-		LocalDate today = LocalDate.ofInstant(WATERMARK, ZoneOffset.UTC);
-		YearMonth lastMonth = YearMonth.from(today);
-		for (YearMonth month = YearMonth.from(today.minusDays(RETENTION_DAYS)); !month.isAfter(lastMonth);
-			month = month.plusMonths(1)) {
-			backfill.backfillUnit(project, KIND, month, today);
-		}
-	}
 }

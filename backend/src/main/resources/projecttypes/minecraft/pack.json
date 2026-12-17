@@ -12,7 +12,20 @@
 	},
 	"events": [
 		{"name": "player.join", "label": "Player joined", "layers": ["backend"], "firstActivity": false, "fields": [{"key": "server", "format": "UUIDV7"}], "enriched": []},
-		{"name": "player.heartbeat", "label": "Player heartbeat", "layers": ["backend"], "firstActivity": false, "fields": [{"key": "server", "format": "UUIDV7"}], "enriched": []},
+		{
+			"name": "player.heartbeat",
+			"label": "Player heartbeat",
+			"layers": ["backend"],
+			"firstActivity": false,
+			"fields": [{"key": "server", "format": "UUIDV7"}],
+			"enriched": [],
+			"schema": {
+				"type": "object",
+				"properties": {
+					"ping_ms": {"type": "integer", "minimum": 0, "maximum": 60000}
+				}
+			}
+		},
 		{
 			"name": "player.quit",
 			"label": "Player left",
@@ -42,7 +55,14 @@
 				{"key": "server", "format": "UUIDV7"}
 			],
 			"enriched": ["country"],
-			"transient": ["client_ip"]
+			"transient": ["client_ip"],
+			"schema": {
+				"type": "object",
+				"properties": {
+					"version": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+					"client_brand": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9._-]+$"}
+				}
+			}
 		},
 		{"name": "network.heartbeat", "label": "Network heartbeat", "layers": ["proxy"], "firstActivity": false, "fields": [{"key": "server", "format": "UUIDV7"}], "enriched": []},
 		{"name": "network.switch", "label": "Network switch", "layers": ["proxy"], "firstActivity": false, "fields": [{"key": "server", "format": "UUIDV7"}], "enriched": []},

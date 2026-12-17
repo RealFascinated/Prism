@@ -107,6 +107,19 @@ class DashboardDefinitionValidatorTests {
 			+ ",\"display\":{\"reduce\":\"" + reduce + "\"}}";
 	}
 
+	@ParameterizedTest
+	@MethodSource("apiOnlyActorAnswers")
+	void rejectsApiOnlyActorAnswersOnDashboards(String rejectedField, String queryJson) throws Exception {
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), queryJson)), "panels[0].query",
+			"'" + rejectedField + "'");
+	}
+
+	static Stream<Arguments> apiOnlyActorAnswers() {
+		return Stream.of(
+			Arguments.of("distribution", "{\"source\":\"actors\",\"actor_kind\":\"generic\",\"distribution\":{\"measure\":\"early_dropoff\"}}"),
+			Arguments.of("sample", "{\"source\":\"actors\",\"actor_kind\":\"generic\",\"sample\":{\"event_name\":\"purchase\",\"property\":\"amount\",\"acquisition_dimension\":\"country\"}}"));
+	}
+
 	private static String thresholdStat(String thresholds) {
 		return "{\"id\":\"p0\",\"title\":\"Orders\",\"type\":\"stat\",\"grid\":" + grid(0, 0, 12, 8) + ",\"query\":"
 			+ PURCHASES + ",\"display\":{\"thresholds\":" + thresholds + "}}";

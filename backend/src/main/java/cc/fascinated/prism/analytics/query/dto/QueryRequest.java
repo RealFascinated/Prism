@@ -40,6 +40,7 @@ import java.util.List;
  * @param presence    source {@code actors} only: presence options, which replace the metrics
  * @param cohortMatrix source {@code actors} with aggregation {@code retention_curve} only: the retention matrix to compute
  * @param distribution source {@code actors} with no aggregation only: the distribution to compute
+ * @param sample      source {@code actors} with no aggregation only: the numeric sample to compute; not allowed on dashboards
  */
 public record QueryRequest(
 	@JsonProperty("event_name") @Schema(description = "Exactly one of this and an `event_name` filter. Not allowed with source `metrics`.") String eventName,
@@ -69,5 +70,6 @@ public record QueryRequest(
 	@JsonProperty("acquisition_value") @Schema(description = "Source `actors` only: restricts the cohorts to one acquisition group. Needs `acquisition_dimension`.") QueryAcquisitionValue acquisitionValue,
 	@JsonProperty("presence") @Schema(description = "Source `actors` only: answers presence and reach measures instead of the actor metrics. Not allowed on dashboards.") QueryPresence presence,
 	@JsonProperty("cohort_matrix") @Schema(description = "Source `actors` with aggregation `retention_curve` only: the retention matrix. Not allowed on dashboards.") CohortMatrixRequest cohortMatrix,
-	@JsonProperty("distribution") @Schema(description = "Source `actors` with no aggregation only: the session distribution to compute. Not allowed on dashboards.") ActorDistributionRequest distribution) {
+	@JsonProperty("distribution") @Schema(description = "Source `actors` with no aggregation only: the session distribution to compute. Not allowed on dashboards.") ActorDistributionRequest distribution,
+	@JsonProperty("sample") @Schema(description = "Source `actors` with no aggregation only: a numeric event property sampled per acquisition group. Not allowed on dashboards.") ActorSampleRequest sample) {
 }

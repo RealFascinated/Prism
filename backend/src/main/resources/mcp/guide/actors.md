@@ -49,6 +49,16 @@ Counts are actors. `pending` are starts whose outcome is not known yet, `censore
 The window may span at most {{actor_max_distribution_days}} days.
 
 
+## Numeric samples
+
+Query endpoint only, not on dashboards, and not an MCP tool option. Set `source: "actors"`, `actor_kind`, the window, and a `sample` object `{ "event_name": "...", "property": "...", "acquisition_dimension": "..." }` with no `aggregation`, `metrics`, `interval`, `group_by`, `filters` or other actor field. The answer is in `sample`.
+
+- `event_name` and `property` name an event of the project type and one of its numeric properties.
+- `acquisition_dimension` is a first-touch dimension the kind declares. Each group is one value of it.
+- Each group has `value` (null for the Unknown group, where the actor has no value), `actors` (distinct actors), `samples` (values counted) and the median `p50` and 95th percentile `p95` of the values.
+
+The window may span at most {{actor_max_distribution_days}} days. A sample the data cannot give yet has `status` `building` or `partial` and no groups.
+
 ## Acquisition groups
 
 Each actor records a first-touch value for every acquisition dimension of its kind, when it is first seen. Use `acquisition_dimension` with a cohort metric to split cohorts by that value.
