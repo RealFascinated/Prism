@@ -4,7 +4,8 @@ import cc.fascinated.prism.client.ClientIp;
 import cc.fascinated.prism.client.Point;
 import cc.fascinated.prism.client.ServerRegistration;
 import cc.fascinated.prism.client.ServerRegistrationResult;
-import cc.fascinated.prism.client.delivery.ConnectionState;
+import cc.fascinated.prism.client.delivery.ConnectionHealth;
+import cc.fascinated.prism.client.delivery.DeliveryStats;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -43,7 +44,14 @@ public interface PrismDestination {
 	 *
 	 * @return the connection state, never null
 	 */
-	ConnectionState connectionState();
+	ConnectionHealth health();
+
+	/**
+	 * Returns the delivery figures of this connection.
+	 *
+	 * @return an immutable snapshot, never null
+	 */
+	DeliveryStats deliveryStats();
 
 	/**
 	 * Sends what is queued and stops the client.

@@ -1,0 +1,423 @@
+package cc.fascinated.prism.minecraft;
+
+import cc.fascinated.prism.client.ClientIp;
+import cc.fascinated.prism.client.Point;
+import cc.fascinated.prism.client.PrismError;
+import cc.fascinated.prism.client.ServerRegistration;
+import cc.fascinated.prism.client.ServerRegistrationResult;
+import cc.fascinated.prism.client.delivery.ConnectionHealth;
+import cc.fascinated.prism.client.delivery.ConnectionState;
+import cc.fascinated.prism.client.delivery.DeliveryCounts;
+import cc.fascinated.prism.client.delivery.DeliveryError;
+import cc.fascinated.prism.client.delivery.DeliveryStats;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Function;
+
+/**
+ * Shared fakes for the runtime, command and notifier tests: a runtime wired to in-memory pieces, with every
+ * connection it opens recorded.
+ */
+final class PluginHarness {
+
+	static final String SERVER_ID = "0190f2a4-7c1e-7d2a-8b3c-4d5e6f708192";
+	static final String API_KEY = "secret-key-value";
+	static final String PLAYER_NAME = "Prefix_PlayerOne";
+	static final String CLIENT_ADDRESS = "203.0.113.77";
+	private static final String ID_COMMENT = "# Leave this ID alone. Do not copy it to another server. Delete this line to get a new ID.";
+
+	final List<FakeDestination> destinations = new ArrayList<>();
+	final ManualScheduler scheduler = new ManualScheduler();
+	final RecordingLog log = new RecordingLog();
+	final MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
+	ConnectionState nextState = ConnectionState.OK;
+	Function<ServerRegistration, ServerRegistrationResult> nextResponder = FakeDestination::accepted;
+	MemoryConfigFile configFile;
+	PluginRuntime runtime;
+
+	/**
+	 * Writes the config file with the given text and enables a new runtime on it.
+	 *
+	 * @param text the config.yml content
+	 */
+	void start(String text) {
+		configFile = new MemoryConfigFile(text, text);
+		runtime = new PluginRuntime(platform());
+		runtime.enable();
+	}
+
+	/**
+	 * Makes the next connections refuse registration with the given state.
+	 *
+	 * @param state the state the connection reports
+	 */
+	void failNextRegistrationsWith(ConnectionState state) {
+		nextState = state;
+		nextResponder = FakeDestination::failed;
+	}
+
+	/**
+	 * Makes the next connections be rejected by Prism with the given state.
+	 *
+	 * @param state the state the connection reports
+	 */
+	void rejectNextRegistrationsWith(ConnectionState state) {
+		nextState = state;
+		nextResponder = FakeDestination::rejected;
+	}
+
+	/**
+	 * Returns the platform pieces wired to this harness.
+	 *
+	 * @return the platform
+	 */
+	PluginPlatform platform() {
+		return new PluginPlatform(
+			configFile,
+			scheduler,
+			(config) -> {
+				FakeDestination destination = new FakeDestination(config, nextState, nextResponder);
+				destinations.add(destination);
+				return destination;
+			},
+			log,
+			clock,
+			() -> PluginActivity.NONE,
+			"Paper",
+			"1.21.11",
+			"0.1.0"
+		);
+	}
+
+	/**
+	 * Returns the connection opened most recently.
+	 *
+	 * @return the last destination
+	 */
+	FakeDestination last() {
+		return destinations.get(destinations.size() - 1);
+	}
+
+	/**
+	 * Returns the connections that are still open.
+	 *
+	 * @return the destinations that were not closed
+	 */
+	List<FakeDestination> open() {
+		return destinations.stream().filter((destination) -> !destination.closed).toList();
+	}
+
+	/**
+	 * Builds an accepted proxy join for one player.
+	 *
+	 * @param connectionId the connection to report
+	 * @param clientAddress the player's address, or null when none is sent
+	 * @return the join
+	 */
+	static EntryJoin proxyJoin(UUID connectionId, String clientAddress) {
+		return new EntryJoin(
+			connectionId,
+			UUID.fromString("3f1c2b4a-1234-7abc-8def-0123456789ab"),
+			PLAYER_NAME,
+			EntryJoin.Layer.PROXY,
+			60_000L,
+			"lobby",
+			"Example.com.",
+			"java",
+			clientAddress == null ? null : new ClientIp(clientAddress)
+		);
+	}
+
+	/**
+	 * Returns a valid config.yml with the test key.
+	 *
+	 * @param serverName the name shown in Prism
+	 * @param serverId the installation's ID
+	 * @return the file content
+	 */
+	static String configText(String serverName, String serverId) {
+		return configText(serverName, serverId, API_KEY);
+	}
+
+	/**
+	 * Returns a config.yml with the given key.
+	 *
+	 * @param serverName the name shown in Prism
+	 * @param serverId the installation's ID
+	 * @param apiKey the secret key, written as is
+	 * @return the file content
+	 */
+	static String configText(String serverName, String serverId, String apiKey) {
+		return """
+			prism:
+			  url: "https://analytics.example.com/api"
+			  api-key: "%s"
+			server:
+			  name: "%s"
+			  %s
+			  id: "%s"
+			geo:
+			  enabled: true
+			""".formatted(apiKey, serverName, ID_COMMENT, serverId);
+	}
+
+	/**
+	 * A connection that records what it was asked to do. Its close outcome and abandoned count are set by tests.
+	 */
+	static final class FakeDestination implements PrismDestination {
+
+		final PluginConfig config;
+		final List<ServerRegistration> registrations = new ArrayList<>();
+		final List<Point> points = new ArrayList<>();
+		final List<ClientIp> clientIps = new ArrayList<>();
+		Function<ServerRegistration, ServerRegistrationResult> responder;
+		Instant lastSuccessAt;
+		long abandonOnClose;
+		boolean closed;
+		private final ConnectionState state;
+		private long dropped;
+
+		FakeDestination(PluginConfig config, ConnectionState state, Function<ServerRegistration, ServerRegistrationResult> responder) {
+			this.config = config;
+			this.state = state;
+			this.responder = responder;
+		}
+
+		static ServerRegistrationResult accepted(ServerRegistration registration) {
+			return new ServerRegistrationResult.Registered(registration.identity(), Instant.parse("2026-01-01T00:00:00Z"));
+		}
+
+		static ServerRegistrationResult failed(ServerRegistration registration) {
+			return new ServerRegistrationResult.Failed(registration.identity(),
+				new DeliveryError(PrismError.Reason.RETRIES_EXHAUSTED, 0, "no answer", Instant.now()));
+		}
+
+		static ServerRegistrationResult rejected(ServerRegistration registration) {
+			return new ServerRegistrationResult.Failed(registration.identity(),
+				new DeliveryError(PrismError.Reason.REGISTRATION_REJECTED, 409, "conflict", Instant.now()));
+		}
+
+		@Override
+		public CompletableFuture<ServerRegistrationResult> registerServer(ServerRegistration registration) {
+			registrations.add(registration);
+			return CompletableFuture.completedFuture(responder.apply(registration));
+		}
+
+		@Override
+		public boolean queuePoint(Point point) {
+			points.add(point);
+			return true;
+		}
+
+		@Override
+		public boolean queuePointWithClientIp(Point point, ClientIp clientIp) {
+			points.add(point);
+			clientIps.add(clientIp);
+			return true;
+		}
+
+		@Override
+		public ConnectionHealth health() {
+			return new ConnectionHealth(state, null, lastSuccessAt, null, null);
+		}
+
+		@Override
+		public DeliveryStats deliveryStats() {
+			DeliveryCounts none = new DeliveryCounts(0, 0);
+			return new DeliveryStats(none, none, none, none, none, none, new DeliveryCounts(dropped, 0), 0,
+				lastSuccessAt, null, null, "v1");
+		}
+
+		@Override
+		public CompletableFuture<Void> closeAsync() {
+			closed = true;
+			dropped += abandonOnClose;
+			return CompletableFuture.completedFuture(null);
+		}
+	}
+
+	/**
+	 * A scheduler whose timer is fired by hand. Background tasks run on their own threads, and {@link #drainAsync()}
+	 * waits for them.
+	 */
+	static final class ManualScheduler implements PluginScheduler {
+
+		final List<Runnable> tasks = new ArrayList<>();
+		final List<Thread> asyncThreads = new CopyOnWriteArrayList<>();
+		Duration interval;
+		int scheduleCount;
+		boolean cancelled;
+
+		@Override
+		public Runnable scheduleRepeating(Duration interval, Runnable task) {
+			scheduleCount++;
+			this.interval = interval;
+			tasks.add(task);
+			return () -> cancelled = true;
+		}
+
+		@Override
+		public void runAsync(Runnable task) {
+			Thread thread = new Thread(task);
+			asyncThreads.add(thread);
+			thread.start();
+		}
+
+		/**
+		 * Runs every scheduled task once, as one interval passing would.
+		 */
+		void fire() {
+			for (Runnable task : List.copyOf(tasks)) {
+				task.run();
+			}
+		}
+
+		/**
+		 * Waits until every background task started so far has finished.
+		 *
+		 * @throws InterruptedException when the waiting thread is interrupted
+		 */
+		void drainAsync() throws InterruptedException {
+			for (Thread thread : List.copyOf(asyncThreads)) {
+				thread.join();
+			}
+		}
+	}
+
+	/** A console that keeps every line. */
+	static final class RecordingLog implements PluginLog {
+
+		final List<String> infos = new CopyOnWriteArrayList<>();
+		final List<String> warnings = new CopyOnWriteArrayList<>();
+
+		@Override
+		public void info(String message) {
+			infos.add(message);
+		}
+
+		@Override
+		public void warn(String message) {
+			warnings.add(message);
+		}
+
+		/**
+		 * Returns every line written, informational or warning.
+		 *
+		 * @return all lines in write order
+		 */
+		List<String> all() {
+			List<String> lines = new ArrayList<>(infos);
+			lines.addAll(warnings);
+			return lines;
+		}
+	}
+
+	/** A sender that keeps every reply it receives. */
+	static final class RecordingSender implements PluginSender {
+
+		final boolean console;
+		final Set<String> permissions;
+		final List<String> replies = new CopyOnWriteArrayList<>();
+
+		/**
+		 * Creates a sender.
+		 *
+		 * @param console whether this sender is the console
+		 * @param permissions the permissions this sender holds
+		 */
+		RecordingSender(boolean console, Set<String> permissions) {
+			this.console = console;
+			this.permissions = permissions;
+		}
+
+		/**
+		 * Creates a player with no permissions.
+		 *
+		 * @return the sender
+		 */
+		static RecordingSender player() {
+			return new RecordingSender(false, Set.of());
+		}
+
+		/**
+		 * Creates a player holding the admin permission.
+		 *
+		 * @return the sender
+		 */
+		static RecordingSender admin() {
+			return new RecordingSender(false, Set.of(PluginSender.ADMIN_PERMISSION));
+		}
+
+		/**
+		 * Creates the server console.
+		 *
+		 * @return the sender
+		 */
+		static RecordingSender console() {
+			return new RecordingSender(true, Set.of());
+		}
+
+		@Override
+		public boolean isConsole() {
+			return console;
+		}
+
+		@Override
+		public boolean hasPermission(String permission) {
+			return permissions.contains(permission);
+		}
+
+		@Override
+		public void reply(String message) {
+			replies.add(message);
+		}
+	}
+
+	/** A clock that moves only when a test advances it. */
+	static final class MutableClock extends Clock {
+
+		private Instant now;
+
+		/**
+		 * Creates the clock.
+		 *
+		 * @param start the time it starts at
+		 */
+		MutableClock(Instant start) {
+			this.now = start;
+		}
+
+		/**
+		 * Moves the clock forward.
+		 *
+		 * @param amount how far to move
+		 */
+		void advance(Duration amount) {
+			now = now.plus(amount);
+		}
+
+		@Override
+		public ZoneId getZone() {
+			return ZoneOffset.UTC;
+		}
+
+		@Override
+		public Clock withZone(ZoneId zone) {
+			return this;
+		}
+
+		@Override
+		public Instant instant() {
+			return now;
+		}
+	}
+}

@@ -2,12 +2,16 @@ package cc.fascinated.prism.minecraft;
 
 import cc.fascinated.prism.client.ServerRegistration;
 import cc.fascinated.prism.client.ServerRegistrationResult;
+import cc.fascinated.prism.client.delivery.ConnectionHealth;
 import cc.fascinated.prism.client.delivery.ConnectionState;
+import cc.fascinated.prism.client.delivery.DeliveryStats;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Keeps one installation registered with Prism and decides whether its events are exported. Registration runs on
@@ -16,21 +20,35 @@ import java.util.UUID;
  */
 public final class PluginRuntime {
 
-	/** How often a running server registers again. */
+	/** How often a running server registers again and repeats an unchanged admin notice. */
 	static final Duration REGISTRATION_INTERVAL = Duration.ofMinutes(5);
+
+	/**
+	 * How long a closing connection may keep sending queued items. The client's own close timeout is shorter, so this
+	 * only fires when the client itself is stuck.
+	 */
+	static final Duration CLOSE_DEADLINE = Duration.ofSeconds(15);
 
 	private static final String SETTING_URL = "prism.url";
 	private static final String SETTING_API_KEY = "prism.api-key";
 
 	private final PluginPlatform platform;
+	private final AdminNotifier adminNotifier;
+
+	/**
+	 * Kept for the runtime's whole life, not per connection: an entry is reported once per player connection even across
+	 * a reload to a new destination, so no entry is ever sent a second time.
+	 */
 	private final EntryReporter entryReporter = new EntryReporter();
 
 	private List<PluginFault> configFaults = List.of();
+	private PluginFault setupNotice;
 	private PluginConfig activeConfig;
 	private PrismDestination destination;
 	private Instant lastRegisteredAt;
 	private PluginFault registrationFault;
 	private PluginFault lastFault;
+	private long abandonedItems;
 	private Runnable cancelTimer;
 
 	/**
@@ -40,10 +58,11 @@ public final class PluginRuntime {
 	 */
 	public PluginRuntime(PluginPlatform platform) {
 		this.platform = platform;
+		this.adminNotifier = new AdminNotifier(platform.log(), platform.clock());
 	}
 
 	/**
-	 * Starts the registration timer and loads the configuration.
+	 * Starts the registration timer, which is started at most once, and loads the configuration.
 	 */
 	public synchronized void enable() {
 		if (cancelTimer == null) {
@@ -64,6 +83,7 @@ public final class PluginRuntime {
 		if (config == null) {
 			activeConfig = null;
 			closeDestination();
+			adminNotifier.observe(status());
 			return;
 		}
 		if (destination == null || !sameConnection(activeConfig, config)) {
@@ -72,6 +92,26 @@ public final class PluginRuntime {
 		}
 		activeConfig = config;
 		register();
+		adminNotifier.observe(status());
+	}
+
+	/**
+	 * Reloads the configuration off the server's main thread. The returned future completes with the status after the
+	 * reload, so the caller can reply to the sender with it.
+	 *
+	 * @return the status after the reload, completed on the background thread
+	 */
+	public CompletableFuture<PluginStatus> reloadAsync() {
+		CompletableFuture<PluginStatus> reloaded = new CompletableFuture<>();
+		platform.scheduler().runAsync(() -> {
+			try {
+				reload();
+				reloaded.complete(status());
+			} catch (RuntimeException failure) {
+				reloaded.completeExceptionally(failure);
+			}
+		});
+		return reloaded;
 	}
 
 	/**
@@ -87,16 +127,56 @@ public final class PluginRuntime {
 	}
 
 	/**
+	 * Shows a problem an adapter found in its own setup, such as a missing proxy reporter. It joins the configuration
+	 * faults in the status and admin notices, and is cleared with {@code null}.
+	 *
+	 * @param notice the problem, or null to clear it
+	 */
+	public synchronized void setSetupNotice(PluginFault notice) {
+		setupNotice = notice;
+		adminNotifier.observe(status());
+	}
+
+	/**
+	 * Sends an admin the one fault that needs action, if any. Nothing is sent to anyone without the admin permission.
+	 *
+	 * @param sender the player or console that joined
+	 */
+	public synchronized void notifyAdminJoin(PluginSender sender) {
+		if (!sender.hasPermission(PluginSender.ADMIN_PERMISSION)) {
+			return;
+		}
+		adminNotifier.joinMessage(status()).ifPresent(sender::reply);
+	}
+
+	/**
 	 * Returns what the admin should see about delivery right now.
 	 *
 	 * @return the current status
 	 */
 	public synchronized PluginStatus status() {
 		List<PluginFault> faults = new ArrayList<>(configFaults);
+		if (setupNotice != null) {
+			faults.add(setupNotice);
+		}
 		if (registrationFault != null) {
 			faults.add(registrationFault);
 		}
-		return new PluginStatus(exportsEnabled(), List.copyOf(faults), lastRegisteredAt, lastFault);
+		ConnectionHealth health = destination == null ? null : destination.health();
+		DeliveryStats delivery = destination == null ? null : destination.deliveryStats();
+		return new PluginStatus(
+			exportsEnabled(),
+			List.copyOf(faults),
+			lastRegisteredAt,
+			lastFault,
+			activeConfig == null ? null : activeConfig.serverName(),
+			platform.software(),
+			platform.pluginVersion(),
+			health,
+			delivery,
+			abandonedItems,
+			platform.activity().get()
+		);
 	}
 
 	/**
@@ -125,12 +205,11 @@ public final class PluginRuntime {
 		return destination != null && lastRegisteredAt != null && registrationFault == null;
 	}
 
-	private void onTimer() {
-		synchronized (this) {
-			if (activeConfig != null) {
-				register();
-			}
+	private synchronized void onTimer() {
+		if (activeConfig != null) {
+			register();
 		}
+		adminNotifier.observe(status());
 	}
 
 	private void register() {
@@ -150,28 +229,48 @@ public final class PluginRuntime {
 			return;
 		}
 		if (result instanceof ServerRegistrationResult.Registered registered) {
-			if (registrationFault != null) {
-				platform.log().info("Prism registration restored.");
-			}
 			lastRegisteredAt = registered.registeredAt();
 			registrationFault = null;
-			return;
+		} else {
+			PluginFault fault = faultFor(source.health().state());
+			registrationFault = fault;
+			lastFault = fault;
 		}
-		PluginFault fault = faultFor(source.connectionState());
-		if (!fault.equals(registrationFault)) {
-			platform.log().warn("Prism registration failed: " + fault.detail());
-		}
-		registrationFault = fault;
-		lastFault = fault;
+		adminNotifier.observe(status());
 	}
 
 	private void closeDestination() {
 		if (destination != null) {
-			destination.closeAsync();
+			retire(destination);
 			destination = null;
 		}
 		lastRegisteredAt = null;
 		registrationFault = null;
+	}
+
+	/**
+	 * Closes a connection in the background, so the server thread never waits for its queue to drain. Items still
+	 * queued when it closes are counted as abandoned; the count is read from the connection's own drop counter.
+	 *
+	 * @param retired the connection to close
+	 */
+	private void retire(PrismDestination retired) {
+		long droppedBefore = retired.deliveryStats().dropped().total();
+		retired.closeAsync()
+			.orTimeout(CLOSE_DEADLINE.toMillis(), TimeUnit.MILLISECONDS)
+			.whenComplete((ignored, failure) -> onRetired(retired, droppedBefore, failure));
+	}
+
+	private synchronized void onRetired(PrismDestination retired, long droppedBefore, Throwable failure) {
+		if (failure != null) {
+			platform.log().warn("A Prism connection did not finish sending within " + CLOSE_DEADLINE.toSeconds() + " seconds and was abandoned.");
+			return;
+		}
+		long abandoned = retired.deliveryStats().dropped().total() - droppedBefore;
+		if (abandoned > 0) {
+			abandonedItems += abandoned;
+			platform.log().info(abandoned + " queued items were not sent when the Prism connection changed.");
+		}
 	}
 
 	private static boolean sameConnection(PluginConfig previous, PluginConfig next) {

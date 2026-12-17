@@ -2,7 +2,9 @@ package cc.fascinated.prism.minecraft;
 
 import java.time.Duration;
 
-/** The platform's timer. Adapters implement it on their own scheduler, so the shared code never touches a thread API. */
+/**
+ * The platform's threads. Adapters implement it on their own schedulers, so the shared code never touches a thread API.
+ */
 public interface PluginScheduler {
 
 	/**
@@ -13,4 +15,11 @@ public interface PluginScheduler {
 	 * @return the action that stops the repetition
 	 */
 	Runnable scheduleRepeating(Duration interval, Runnable task);
+
+	/**
+	 * Runs a task off the server's main thread, for file reads, validation and closing connections that may wait.
+	 *
+	 * @param task what to run; it must not touch server state
+	 */
+	void runAsync(Runnable task);
 }

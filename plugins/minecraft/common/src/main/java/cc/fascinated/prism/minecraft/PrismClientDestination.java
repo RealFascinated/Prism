@@ -6,7 +6,8 @@ import cc.fascinated.prism.client.PrismClient;
 import cc.fascinated.prism.client.PrismError;
 import cc.fascinated.prism.client.ServerRegistration;
 import cc.fascinated.prism.client.ServerRegistrationResult;
-import cc.fascinated.prism.client.delivery.ConnectionState;
+import cc.fascinated.prism.client.delivery.ConnectionHealth;
+import cc.fascinated.prism.client.delivery.DeliveryStats;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -56,8 +57,13 @@ public final class PrismClientDestination implements PrismDestination {
 	}
 
 	@Override
-	public ConnectionState connectionState() {
-		return client.health().state();
+	public ConnectionHealth health() {
+		return client.health();
+	}
+
+	@Override
+	public DeliveryStats deliveryStats() {
+		return client.deliveryStats();
 	}
 
 	@Override

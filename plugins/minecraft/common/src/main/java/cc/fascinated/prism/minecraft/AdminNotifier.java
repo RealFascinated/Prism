@@ -1,0 +1,104 @@
+package cc.fascinated.prism.minecraft;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Tells admins about the one fault that matters most right now. The console hears about a fault when it appears, then
+ * at most once every five minutes while it stays unchanged, and hears that delivery recovered. Admins see the current
+ * fault when they join. Past faults never repeat here; {@code /prism status} shows them.
+ */
+public final class AdminNotifier {
+
+	/** How long an unchanged fault stays quiet on the console before it is repeated. */
+	static final Duration REPEAT_INTERVAL = Duration.ofMinutes(5);
+
+	private final PluginLog log;
+	private final Clock clock;
+	private PluginFault warnedFault;
+	private Instant warnedAt;
+
+	/**
+	 * Creates the notifier.
+	 *
+	 * @param log the server console
+	 * @param clock the time source for the repeat interval
+	 */
+	public AdminNotifier(PluginLog log, Clock clock) {
+		this.log = log;
+		this.clock = clock;
+	}
+
+	/**
+	 * Returns the fault that matters most right now: the first one in the status, which lists setup problems before
+	 * registration problems.
+	 *
+	 * @param status the current status
+	 * @return the fault to act on, or null when nothing needs attention
+	 */
+	static PluginFault currentFault(PluginStatus status) {
+		return status.faults().isEmpty() ? null : status.faults().get(0);
+	}
+
+	/**
+	 * Writes the console line for a status change, a repeat or a recovery.
+	 *
+	 * @param status the status after the change
+	 */
+	public synchronized void observe(PluginStatus status) {
+		PluginFault current = currentFault(status);
+		if (current == null) {
+			if (warnedFault != null) {
+				log.info("Prism delivery is working again.");
+			}
+			warnedFault = null;
+			warnedAt = null;
+			return;
+		}
+		Instant now = clock.instant();
+		boolean changed = !current.equals(warnedFault);
+		boolean repeatDue = warnedAt != null && !now.isBefore(warnedAt.plus(REPEAT_INTERVAL));
+		if (changed || repeatDue) {
+			log.warn("Prism: " + actionMessage(current));
+			warnedFault = current;
+			warnedAt = now;
+		}
+	}
+
+	/**
+	 * Returns the line an admin sees on joining, or nothing when delivery is healthy.
+	 *
+	 * @param status the current status
+	 * @return the notice, empty when there is no current fault
+	 */
+	public Optional<String> joinMessage(PluginStatus status) {
+		PluginFault current = currentFault(status);
+		return current == null ? Optional.empty() : Optional.of("Prism: " + actionMessage(current));
+	}
+
+	/**
+	 * Says what the admin should do about a fault. Names the setting when one is involved, and says when no action is
+	 * needed.
+	 *
+	 * @param fault the fault to explain
+	 * @return one sentence for the admin, without secrets
+	 */
+	static String actionMessage(PluginFault fault) {
+		String reload = "then run /prism reload.";
+		return switch (fault.kind()) {
+			case MISSING_SETTING, INVALID_SETTING, INVALID_SERVER_ID ->
+				"Fix " + fault.setting() + " in config.yml, " + reload;
+			case PERSISTENCE_FAILED -> "The server ID could not be saved. Make config.yml writable, " + reload;
+			case UNAUTHORIZED -> "Prism refused the secret key. Check prism.api-key in config.yml, " + reload;
+			case INVALID_URL -> "prism.url does not lead to a Prism API. Check it, " + reload;
+			case UNREACHABLE -> "Prism could not be reached. Check prism.url and the connection, " + reload;
+			case PROJECT_ARCHIVED -> "The Prism project is archived and accepts no data. Restore it in Prism to resume exports.";
+			case TEMPORARILY_UNAVAILABLE -> "Prism is busy or failing. Exports resume on their own, no action is needed.";
+			case REJECTED -> "Prism refused this server registration. Check that no other server uses this server ID.";
+			case SETUP -> fault.detail();
+		};
+	}
+}

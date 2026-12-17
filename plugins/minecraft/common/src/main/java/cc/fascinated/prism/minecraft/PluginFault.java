@@ -20,6 +20,8 @@ public record PluginFault(Kind kind, String setting, String detail) {
 		INVALID_URL,
 		UNREACHABLE,
 		TEMPORARILY_UNAVAILABLE,
-		REJECTED
+		REJECTED,
+		/** A problem an adapter found in its own setup, such as a missing proxy reporter. */
+		SETUP
 	}
 }
