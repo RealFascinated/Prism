@@ -2,6 +2,9 @@ package cc.fascinated.prism.platform.mcp.guide;
 
 import cc.fascinated.prism.analytics.dashboard.layout.LayoutSizes;
 import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
+import cc.fascinated.prism.analytics.query.compiler.ActorFamily;
+import cc.fascinated.prism.analytics.query.compiler.ActorMetric;
+import cc.fascinated.prism.analytics.query.compiler.ActorQueryCompiler;
 import cc.fascinated.prism.analytics.query.compiler.Aggregation;
 import cc.fascinated.prism.analytics.query.compiler.FilterOperator;
 import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
@@ -25,11 +28,6 @@ import tools.jackson.databind.JsonNode;
 final class GuidePlaceholders {
 
 	/**
-	 * Query sources the schema declares but dashboards do not accept yet, left out of the guide until they are.
-	 */
-	private static final String[] UNAVAILABLE_SOURCES = {"actors"};
-
-	/**
 	 * Builds every placeholder value.
 	 *
 	 * @param schema the dashboard JSON Schema
@@ -50,7 +48,7 @@ final class GuidePlaceholders {
 		values.put("color_scale_options", schemaList(schema, "/$defs/display/properties/color_scale/enum"));
 		values.put("show_values_options", schemaList(schema, "/$defs/display/properties/show_values/enum"));
 		values.put("value_format_options", schemaList(schema, "/$defs/display/properties/value_format/enum"));
-		values.put("query_sources", schemaList(schema, "/$defs/query/properties/source/enum", UNAVAILABLE_SOURCES));
+		values.put("query_sources", schemaList(schema, "/$defs/query/properties/source/enum"));
 		values.put("max_variables", schema.at("/properties/variables/maxItems").asString());
 		values.put("max_metrics", schema.at("/$defs/query/properties/metrics/maxItems").asString());
 		values.put("max_thresholds", schema.at("/$defs/thresholds/maxItems").asString());
@@ -62,6 +60,16 @@ final class GuidePlaceholders {
 		values.put("intervals", list(QueryInterval.values(), QueryInterval::wireName));
 		values.put("sort_directions", list(SortDirection.values(), SortDirection::wireName));
 		values.put("usage_properties", list(UsageMetric.values(), UsageMetric::wireName));
+		values.put("actor_metrics_daily", actorMetrics(ActorFamily.DAILY));
+		values.put("actor_metrics_cohort", actorMetrics(ActorFamily.COHORT));
+		values.put("actor_metrics_session", actorMetrics(ActorFamily.SESSION));
+		values.put("actor_metrics_lifecycle", actorMetrics(ActorFamily.LIFECYCLE));
+		values.put("actor_horizon_max", String.valueOf(ActorQueryCompiler.MAX_HORIZON_DAYS));
+		values.put("actor_max_cohort_probes", String.valueOf(queryProperties.maxCohortProbes()));
+		values.put("actor_metrics_unavailable", Arrays.stream(ActorMetric.values())
+			.filter((metric) -> !metric.available())
+			.map((metric) -> "`" + metric.wireName() + "`")
+			.collect(Collectors.joining(", ")));
 		values.put("max_group_by", String.valueOf(queryProperties.maxGroupBy()));
 		values.put("max_filters", String.valueOf(queryProperties.maxFilters()));
 		values.put("max_in_values", String.valueOf(queryProperties.maxInValues()));
@@ -70,6 +78,16 @@ final class GuidePlaceholders {
 		values.put("max_buckets", String.valueOf(queryProperties.maxBuckets()));
 		values.put("max_time_range_days", String.valueOf(queryProperties.maxTimeRange().toDays()));
 		return values;
+	}
+
+	/**
+	 * @return the metrics of one actor query shape that the query path computes, as code spans
+	 */
+	private static String actorMetrics(ActorFamily family) {
+		return Arrays.stream(ActorMetric.values())
+			.filter((metric) -> metric.family() == family && metric.available())
+			.map((metric) -> "`" + metric.wireName() + "`")
+			.collect(Collectors.joining(", "));
 	}
 
 	private static String schemaList(JsonNode schema, String pointer, String... excluded) {

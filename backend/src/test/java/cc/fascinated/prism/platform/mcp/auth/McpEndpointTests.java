@@ -93,7 +93,7 @@ class McpEndpointTests extends IntegrationTestBase {
 			"list_event_names", "list_event_properties", "list_property_values", "list_dashboards", "get_dashboard",
 			"list_revisions", "get_revision", "get_dashboard_schema", "get_dashboard_guide", "validate_dashboard",
 			"preview_panel", "list_metrics", "list_metric_labels", "list_label_values", "list_metric_series",
-			"get_metric_cardinality");
+			"get_metric_cardinality", "list_actor_kinds");
 	}
 
 	@Test

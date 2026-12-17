@@ -23,7 +23,8 @@ public final class ActorSessionSql {
 
 	/**
 	 * Builds the session totals: counts of uncensored starts, exact distinct starters, closed-session lengths (estimated
-	 * closes included and counted separately) and the stream IDs that report sessions in the window.
+	 * closes included and counted separately), the left-censored starts left out of those counts, and the stream IDs that
+	 * report sessions in the window.
 	 * <p>
 	 * Lengths are the sum of each session's connected offsets. Median of an even count averages the two middle values.
 	 * A count of zero closed sessions yields null, not zero.
@@ -50,7 +51,9 @@ public final class ActorSessionSql {
 			+ "if(countIf(closed = 1) = 0, NULL, "
 			+ "(quantileExactLowIf(0.5)(length_ms, closed = 1) + quantileExactHighIf(0.5)(length_ms, closed = 1)) / 2) "
 			+ "AS median_session_ms, "
-			+ "groupUniqArray(stream_id) AS sources "
+			+ "(SELECT count() FROM versions WHERE superseded = 0 AND left_censored = 1 "
+				+ "AND start_ms >= {reportFromMs:Int64} AND start_ms < {reportToMs:Int64}) AS censored_sessions, "
+				+ "groupUniqArray(stream_id) AS sources "
 			+ "FROM sessions";
 		return new ActorStatement("session_totals", sql, Map.copyOf(parameters), settings);
 	}
@@ -117,11 +120,14 @@ public final class ActorSessionSql {
 		String partition = plan.partitionValue() == null
 			? ""
 			: " AND partition_key = {partitionValue:String}";
+		String stream = plan.streamId() == null
+			? ""
+			: " AND stream_id = {streamId:String}";
 		return "versions AS (SELECT actor_id, stream_id, superseded, estimated, incomplete, left_censored, "
 			+ "close_reason, connected_ranges, active_ranges, "
 			+ "toUnixTimestamp64Milli(started_at) AS start_ms, toUnixTimestamp64Milli(ended_at) AS end_ms "
 			+ "FROM actor_sessions WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
-			+ "AND publish_revision <= {revision:UInt64} AND toString(scope) = " + scope + partition
+			+ "AND publish_revision <= {revision:UInt64} AND toString(scope) = " + scope + partition + stream
 			+ " AND started_at >= fromUnixTimestamp64Milli({scanFromMs:Int64}) "
 			+ "AND started_at < fromUnixTimestamp64Milli({reportToMs:Int64}) "
 			+ "ORDER BY publish_revision DESC LIMIT 1 BY actor_id, partition_key, started_at)";

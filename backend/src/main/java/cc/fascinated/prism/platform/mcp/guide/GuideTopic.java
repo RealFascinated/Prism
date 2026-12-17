@@ -16,6 +16,7 @@ public enum GuideTopic {
 	AGGREGATIONS("aggregations", "Every aggregation and which ones take a property."),
 	FILTERS_AND_VARIABLES("filters-and-variables", "Filter operators, variables and time ranges."),
 	DISPLAY_AND_FORMATS("display-and-formats", "Formats, thresholds, colors, axes and labels."),
+	ACTORS("actors", "Actor queries: kinds, metric families, streams, cohorts, sessions and coverage."),
 	RECIPES("recipes", "Complete panels for common goals, with the lookups to make first."),
 	PITFALLS("pitfalls", "Mistakes that cost the most time and how to avoid them."),
 	METRICS("metrics", "Counters, gauges and histograms: kinds, aggregations per kind, labels, cardinality, recipes."),

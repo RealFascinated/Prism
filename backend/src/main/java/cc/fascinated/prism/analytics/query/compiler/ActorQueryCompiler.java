@@ -25,7 +25,7 @@ import java.util.stream.Collectors;
 public final class ActorQueryCompiler {
 
 	/** Longest cohort horizon accepted, in days. */
-	static final int MAX_HORIZON_DAYS = 365;
+	public static final int MAX_HORIZON_DAYS = 365;
 
 	/** Property keys are interpolated into SQL, so they are limited to plain identifiers. */
 	private static final Pattern KEY_PATTERN = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,63}");
@@ -77,7 +77,7 @@ public final class ActorQueryCompiler {
 		List<String> activityStreamIds = activityStreamIds(rules);
 		return new ActorPlan(projectId, rules.kind(), List.copyOf(metrics), qualifyingNames, firstActivityNames,
 			partitionKey, request.partitionValue(), window, horizonDays, retentionDays, acquisitionDimension,
-			acquisitionValue, activityStreamIds);
+			acquisitionValue, activityStreamIds, request.streamId());
 	}
 
 	/**

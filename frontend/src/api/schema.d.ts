@@ -1669,6 +1669,11 @@ export interface components {
 			 * @description Sessions still missing data. Session metrics only.
 			 */
 			incomplete_sessions?: number
+			/**
+			 * Format: int64
+			 * @description Sessions that began before the retained history, so their start is unknown and they are left out of the counts. Session metrics only.
+			 */
+			censored_sessions?: number
 		}
 		QueryColumn: {
 			key: string

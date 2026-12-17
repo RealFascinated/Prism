@@ -62,6 +62,11 @@ public class PreviewHints {
 		if ("metrics".equals(query.path("source").asString())) {
 			return forEmptyMetric(userId, projectId, query, from, to);
 		}
+		if ("actors".equals(query.path("source").asString())) {
+			return List.of("The actors source answers from the kind's built history. Check coverage.status in the result: "
+				+ "`building` means the history is not complete, so there are no values yet; read the `actors` guide topic "
+				+ "for the family, stream and interval each metric needs.");
+		}
 		List<String> hints = new ArrayList<>();
 		String eventName = DashboardOutlines.event(query);
 		if (eventName == null) {

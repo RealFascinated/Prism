@@ -115,6 +115,9 @@ final class ActorSql {
 		if (plan.partitionValue() != null) {
 			parameters.put("partitionValue", plan.partitionValue());
 		}
+		if (plan.streamId() != null) {
+			parameters.put("streamId", plan.streamId());
+		}
 		return Map.copyOf(parameters);
 	}
 

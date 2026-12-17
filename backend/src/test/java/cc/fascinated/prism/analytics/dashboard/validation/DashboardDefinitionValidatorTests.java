@@ -2,7 +2,11 @@ package cc.fascinated.prism.analytics.dashboard.validation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 
+import cc.fascinated.prism.analytics.query.service.ActorQueryService;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.analytics.clickhouse.ClickHouseProperties;
 import cc.fascinated.prism.analytics.dashboard.builtin.BuiltinDashboards;
@@ -19,7 +23,9 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpStatus;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -30,8 +36,10 @@ class DashboardDefinitionValidatorTests {
 
 	private final JsonMapper mapper = JsonMapper.builder().build();
 	private final QueryProperties queryProperties = TestProperties.query();
+	private final ActorQueryService actorQueryService = Mockito.mock(ActorQueryService.class);
 	private final DashboardDefinitionValidator validator = new DashboardDefinitionValidator(
-		QueryCompilers.create(queryProperties, TestProperties.ingest()), TestProperties.ingest(), queryProperties, mapper,
+		QueryCompilers.create(queryProperties, TestProperties.ingest()), actorQueryService,
+		TestProperties.ingest(), queryProperties, mapper,
 		Clock.fixed(Instant.parse("2026-03-01T12:00:00Z"), ZoneOffset.UTC));
 
 	private static String panel(String id, String grid, String query) {
@@ -78,6 +86,22 @@ class DashboardDefinitionValidatorTests {
 		assertThat(validated.schemaVersion()).isEqualTo(DashboardMigrator.CURRENT_VERSION);
 		assertThat(validated.definition().toString()).isEqualTo(validated.json());
 		assertThat(mapper.readTree(validated.json()).path("panels")).hasSize(2);
+	}
+
+	@Test
+	void refusesAnActorsPanelThatThePlanRejects() throws Exception {
+		doThrow(new ApiException(HttpStatus.BAD_REQUEST, "invalid_query", "cohort metrics need at least one horizon_days value"))
+			.when(actorQueryService).checkDefinition(eq(PROJECT), any());
+		String actorsPanel = "{\"source\":\"actors\",\"actor_kind\":\"generic\",\"aggregation\":\"retention\",\"interval\":\"1d\"}";
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), actorsPanel)), "panels[0].query", "horizon_days");
+	}
+
+	@Test
+	void acceptsAnActorsPanelAtTheCurrentVersion() throws Exception {
+		String actorsPanel = "{\"source\":\"actors\",\"actor_kind\":\"generic\",\"aggregation\":\"dau\",\"interval\":\"1d\"}";
+		ValidatedDefinition validated = validator.validate(PROJECT,
+			mapper.readTree(document(null, panel("p1", grid(0, 0, 12, 8), actorsPanel))));
+		assertThat(validated.schemaVersion()).isEqualTo(20);
 	}
 
 	private String metricsPanel(String querySuffix) {

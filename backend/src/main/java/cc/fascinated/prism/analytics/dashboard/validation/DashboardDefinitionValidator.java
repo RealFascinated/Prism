@@ -10,6 +10,7 @@ import cc.fascinated.prism.analytics.dashboard.layout.LayoutSizes;
 import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.query.compiler.QueryCompiler;
+import cc.fascinated.prism.analytics.query.service.ActorQueryService;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import com.networknt.schema.Error;
@@ -70,15 +71,17 @@ public class DashboardDefinitionValidator {
 	private static final String ROW_GRID_W_POINTER = "/properties/panels/items/then/properties/grid/properties/w";
 
 	private final QueryCompiler queryCompiler;
+	private final ActorQueryService actorQueryService;
 	private final IngestProperties ingestProperties;
 	private final JsonMapper jsonMapper;
 	private final Clock clock;
 	private final JsonNode schemaDocument;
 	private final Schema schema;
 
-	public DashboardDefinitionValidator(QueryCompiler queryCompiler, IngestProperties ingestProperties,
-		QueryProperties queryProperties, JsonMapper jsonMapper, Clock clock) {
+	public DashboardDefinitionValidator(QueryCompiler queryCompiler, ActorQueryService actorQueryService,
+		IngestProperties ingestProperties, QueryProperties queryProperties, JsonMapper jsonMapper, Clock clock) {
 		this.queryCompiler = queryCompiler;
+		this.actorQueryService = actorQueryService;
 		this.ingestProperties = ingestProperties;
 		this.jsonMapper = jsonMapper;
 		this.clock = clock;
@@ -288,8 +291,7 @@ public class DashboardDefinitionValidator {
 			checkActorOnlyFields(query, prefix);
 			checkVariableKinds(query, actorVariableKinds, prefix);
 			if (ACTORS_SOURCE.equals(query.path("source").asString())) {
-				// An actors query is checked against its kind's published rules when it runs, which needs I/O this probe
-				// must not do; the schema has already checked its shape.
+				checkActorQuery(projectId, probeRequest(query, variableNames, prefix), prefix);
 				return;
 			}
 			try {
@@ -500,8 +502,27 @@ public class DashboardDefinitionValidator {
 	}
 
 	/**
+	 * Runs the actor plan checks of a panel query, so a kind or combination the plan refuses is caught at save time. The
+	 * checks read the kind's rules and never ClickHouse.
+	 *
+	 * @param projectId the project the dashboard belongs to
+	 * @param request   the probe request of the panel
+	 * @param prefix    the path of the panel, for the error message
+	 * @throws ApiException 400 {@code invalid_dashboard} naming the panel when the plan refuses the query
+	 */
+	private void checkActorQuery(UUID projectId, QueryRequest request, String prefix) {
+		try {
+			actorQueryService.checkDefinition(projectId, request);
+		} catch (ApiException exception) {
+			throw invalid(prefix + ".query: " + exception.getMessage());
+		}
+	}
+
+	/**
 	 * Turns a panel query into a request the compiler accepts: a short time range stands in for the one the viewer
 	 * picks, and each filter variable stands in for a value of the shape its operator needs.
+	 *
+	 * @throws ApiException 400 {@code invalid_dashboard} when the query does not map onto a request
 	 */
 	private QueryRequest probeRequest(JsonNode query, Set<String> variableNames, String prefix) {
 		ObjectNode probe = (ObjectNode) query.deepCopy();

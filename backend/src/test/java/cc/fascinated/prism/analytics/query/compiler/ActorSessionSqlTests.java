@@ -103,6 +103,19 @@ class ActorSessionSqlTests {
 		assertThat(totals.getLong("closed_sessions")).as("the pending session has no closed length").isEqualTo(1);
 		assertThat(totals.getDouble("median_session_ms")).isEqualTo(4.0);
 		assertThat(totals.getLong("incomplete_sessions")).isEqualTo(1);
+		assertThat(totals.getLong("censored_sessions")).as("the censored start is reported apart").isEqualTo(1);
+	}
+
+	@Test
+	void streamSelectorCountsOnlyThatStreamsSessions() {
+		SessionFixtures.insertStoredSessions(client, List.of(
+			session("a", "proxy", Scope.ACTOR, "", 1, DAY + HOUR, DAY + 2 * HOUR, CloseReason.QUIT, false, List.of()),
+			session("b", "backend", Scope.ACTOR, "", 1, DAY + HOUR, DAY + 2 * HOUR, CloseReason.QUIT, false, List.of())));
+
+		GenericRecord backend = runTotals(1, null, "backend");
+
+		assertThat(backend.getLong("sessions")).isEqualTo(1);
+		assertThat(backend.getStringArray("sources")).containsExactly("backend");
 	}
 
 	@Test
@@ -230,8 +243,12 @@ class ActorSessionSqlTests {
 	}
 
 	private GenericRecord runTotals(long revision, String partitionValue) {
+		return runTotals(revision, partitionValue, null);
+	}
+
+	private GenericRecord runTotals(long revision, String partitionValue, String streamId) {
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.SESSIONS, ActorMetric.SESSION_STARTERS,
-			ActorMetric.MEDIAN_SESSION_MS, ActorMetric.AVG_SESSION_MS), null, partitionValue,
+			ActorMetric.MEDIAN_SESSION_MS, ActorMetric.AVG_SESSION_MS), streamId, partitionValue,
 			new ActorWindow(DAY_ONE, DAY_ONE), List.of(), null, null);
 		return run(compile(request, revision).getFirst()).getFirst();
 	}

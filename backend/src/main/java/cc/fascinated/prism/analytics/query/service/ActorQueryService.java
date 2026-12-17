@@ -37,6 +37,7 @@ import cc.fascinated.prism.analytics.query.dto.QueryResponse;
 import cc.fascinated.prism.analytics.query.dto.QuerySeries;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
+import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -70,9 +71,6 @@ public class ActorQueryService {
 
 	private static final String PARTITION_OPERATOR = "eq";
 
-	/** Metrics the actor query can name but this step does not compute yet. */
-	private static final List<ActorMetric> UNAVAILABLE_METRICS = List.of(ActorMetric.FIRST_SEEN, ActorMetric.LAST_SEEN);
-
 	private final ActorKindService actorKindService;
 	private final ActorSnapshotService actorSnapshotService;
 	private final ActorDayBackfillService actorDayBackfillService;
@@ -81,6 +79,7 @@ public class ActorQueryService {
 	private final QueryProperties queryProperties;
 	private final IngestProperties ingestProperties;
 	private final Clock clock;
+	private final ProjectRepository projectRepository;
 
 	/**
 	 * Creates the service.
@@ -93,10 +92,12 @@ public class ActorQueryService {
 	 * @param queryProperties         the query limits
 	 * @param ingestProperties        the lateness allowance of the ingest, which decides when a day is settled
 	 * @param clock                   the clock that dates the backfill's retention
+	 * @param projectRepository       reads the project's type and retention when a dashboard is saved
 	 */
 	public ActorQueryService(ActorKindService actorKindService, ActorSnapshotService actorSnapshotService,
 		ActorDayBackfillService actorDayBackfillService, PackRegistry packRegistry, QueryRunner queryRunner,
-		QueryProperties queryProperties, IngestProperties ingestProperties, Clock clock) {
+		QueryProperties queryProperties, IngestProperties ingestProperties, Clock clock,
+		ProjectRepository projectRepository) {
 		this.actorKindService = actorKindService;
 		this.actorSnapshotService = actorSnapshotService;
 		this.actorDayBackfillService = actorDayBackfillService;
@@ -105,6 +106,7 @@ public class ActorQueryService {
 		this.queryProperties = queryProperties;
 		this.ingestProperties = ingestProperties;
 		this.clock = clock;
+		this.projectRepository = projectRepository;
 	}
 
 	/**
@@ -122,7 +124,7 @@ public class ActorQueryService {
 		String kindName = requireActorKind(request);
 		rejectUnsupportedFields(request);
 		if (!actorKindService.resolve(projectId, List.of(kindName)).containsKey(kindName)) {
-			throw new ApiException(HttpStatus.BAD_REQUEST, "unknown_actor_kind", "actor_kind is not enabled for this project");
+			throw unknownActorKind();
 		}
 		ActorWindow window = window(request);
 		List<RequestedMetric> requested = requestedMetrics(request);
@@ -130,13 +132,7 @@ public class ActorQueryService {
 		Instant windowEnd = window.lastDay().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
 		ActorSnapshotService.ActorSnapshot snapshot = actorSnapshotService.snapshot(projectId, kindName, windowStart,
 			windowEnd);
-		String partitionValue = partitionValue(snapshot.rules(), request.filters());
-		ActorRequest actorRequest = new ActorRequest(requested.stream().map(RequestedMetric::metric).toList(),
-			request.stream(), partitionValue, window, request.horizonDays() == null ? List.of() : request.horizonDays(),
-			request.acquisitionDimension(), acquisitionValue(request.acquisitionValue()));
-		ActorPlan plan = ActorQueryCompiler.plan(projectId, packRegistry.require(project.getType()), snapshot.rules(),
-			actorRequest, project.getRetentionDays(), queryProperties);
-		validateInterval(plan, request.interval());
+		ActorPlan plan = planRequest(projectId, project, snapshot.rules(), request, window, requested);
 
 		ActorSnapshotService.SessionCoverage raw = snapshot.coverage();
 		if (raw.receiptUntil() == null || raw.historyFrom() == null) {
@@ -164,6 +160,51 @@ public class ActorQueryService {
 			case SESSION -> sessionResponse(compiled, rowsByStatement, requested, elapsedMs, window, raw);
 			case LIFECYCLE -> lifecycleResponse(compiled, rowsByStatement, requested, elapsedMs, window, raw);
 		};
+	}
+
+	/**
+	 * Checks a panel query at save time: its kind, metrics, window and every combination the plan refuses. It reads the
+	 * kind's published rules and the project, never ClickHouse, so a dashboard is validated without running its query.
+	 *
+	 * @param projectId the project the dashboard belongs to, from the access check
+	 * @param request   the panel query, with the time range the validator probes
+	 * @throws ApiException 400 {@code invalid_query} or {@code unknown_actor_kind} for what a run would also refuse
+	 */
+	public void checkDefinition(UUID projectId, QueryRequest request) {
+		String kindName = requireActorKind(request);
+		rejectUnsupportedFields(request);
+		ActorRules rules = actorKindService.resolve(projectId, List.of(kindName)).get(kindName);
+		if (rules == null) {
+			throw unknownActorKind();
+		}
+		ProjectRow project = projectRepository.findById(projectId)
+			.orElseThrow(() -> new IllegalStateException("project " + projectId + " does not exist"));
+		planRequest(projectId, project, rules, request, window(request), requestedMetrics(request));
+	}
+
+	/**
+	 * Builds the plan of a request against one kind's rules. Everything it checks is decided by the request and the rules,
+	 * so the save-time check and the run share this path.
+	 *
+	 * @throws ApiException 400 {@code invalid_query} for a request the plan refuses
+	 */
+	private ActorPlan planRequest(UUID projectId, ProjectRow project, ActorRules rules, QueryRequest request,
+		ActorWindow window, List<RequestedMetric> requested) {
+		ActorRequest actorRequest = new ActorRequest(requested.stream().map(RequestedMetric::metric).toList(),
+			request.stream(), partitionValue(rules, request.filters()), window,
+			request.horizonDays() == null ? List.of() : request.horizonDays(),
+			request.acquisitionDimension(), acquisitionValue(request.acquisitionValue()));
+		ActorPlan plan = ActorQueryCompiler.plan(projectId, packRegistry.require(project.getType()), rules, actorRequest,
+			project.getRetentionDays(), queryProperties);
+		validateInterval(plan, request.interval());
+		return plan;
+	}
+
+	/**
+	 * @return the error for an actor kind the project does not enable
+	 */
+	private static ApiException unknownActorKind() {
+		return new ApiException(HttpStatus.BAD_REQUEST, "unknown_actor_kind", "actor_kind is not enabled for this project");
 	}
 
 	/**
@@ -253,7 +294,7 @@ public class ActorQueryService {
 	private static ActorMetric actorMetric(String wireName) {
 		for (ActorMetric candidate : ActorMetric.values()) {
 			if (candidate.wireName().equals(wireName)) {
-				if (UNAVAILABLE_METRICS.contains(candidate)) {
+				if (!candidate.available()) {
 					throw QueryErrors.invalid(wireName + " is not available with the actors source yet");
 				}
 				return candidate;
@@ -329,7 +370,7 @@ public class ActorQueryService {
 		ActorSnapshotService.SessionCoverage raw, long revision, ActorCoverage coverage, List<RequestedMetric> requested) {
 		Instant from = window.firstDay().atStartOfDay(ZoneOffset.UTC).toInstant();
 		Instant to = window.lastDay().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
-		ActorCoverageResponse coverageResponse = coverageResponse(raw, coverage, revision, "building", List.of(), null, null);
+		ActorCoverageResponse coverageResponse = coverageResponse(raw, coverage, revision, "building", List.of(), null, null, null);
 		if (plan.family() == ActorFamily.DAILY || plan.family() == ActorFamily.LIFECYCLE
 			|| (plan.family() == ActorFamily.COHORT && request.interval() != null)) {
 			return new QueryResponse(from, to, 0, DAY_INTERVAL, dayTimestamps(window), nullSeries(requested, window),
@@ -372,7 +413,7 @@ public class ActorQueryService {
 			}
 			series.add(new QuerySeries(metric.key(), Map.of(), values));
 		}
-		return seriesResponse(window, elapsedMs, series, coverageResponse(raw, coverage, compiled.scan(), window, null, null));
+		return seriesResponse(window, elapsedMs, series, coverageResponse(raw, coverage, compiled.scan(), window, null, null, null));
 	}
 
 	/**
@@ -414,7 +455,7 @@ public class ActorQueryService {
 					series.add(new QuerySeries(metric.key(), group, values));
 				}
 			}
-			return seriesResponse(window, elapsedMs, series, coverageResponse(raw, coverage, compiled.scan(), window, null, null));
+			return seriesResponse(window, elapsedMs, series, coverageResponse(raw, coverage, compiled.scan(), window, null, null, null));
 		}
 		List<QueryColumn> columns = new ArrayList<>();
 		if (dimension != null) {
@@ -452,7 +493,7 @@ public class ActorQueryService {
 		return new QueryResponse(window.firstDay().atStartOfDay(ZoneOffset.UTC).toInstant(),
 			window.lastDay().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant(), elapsedMs, null, null, null,
 			columns, rows, (long) rows.size(), false, null, null,
-			coverageResponse(raw, coverage, compiled.scan(), window, null, null));
+			coverageResponse(raw, coverage, compiled.scan(), window, null, null, null));
 	}
 
 	/**
@@ -473,10 +514,11 @@ public class ActorQueryService {
 		Long estimated = row == null || !row.hasValue("estimated_closed_sessions") ? null
 			: row.getLong("estimated_closed_sessions");
 		Long incomplete = row == null || !row.hasValue("incomplete_sessions") ? null : row.getLong("incomplete_sessions");
+		Long censored = row == null || !row.hasValue("censored_sessions") ? null : row.getLong("censored_sessions");
 		return new QueryResponse(window.firstDay().atStartOfDay(ZoneOffset.UTC).toInstant(),
 			window.lastDay().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant(), elapsedMs, null, null, null,
 			columns, List.of(cells), 1L, false, null, null,
-			coverageResponse(raw, coverage, compiled.scan(), window, estimated, incomplete));
+			coverageResponse(raw, coverage, compiled.scan(), window, estimated, incomplete, censored));
 	}
 
 	/**
@@ -501,7 +543,7 @@ public class ActorQueryService {
 			}
 			series.add(new QuerySeries(metric.key(), Map.of(), Arrays.asList(values)));
 		}
-		return seriesResponse(window, elapsedMs, series, coverageResponse(raw, coverage, compiled.scan(), window, null, null));
+		return seriesResponse(window, elapsedMs, series, coverageResponse(raw, coverage, compiled.scan(), window, null, null, null));
 	}
 
 	/**
@@ -629,10 +671,11 @@ public class ActorQueryService {
 	}
 
 	private static ActorCoverageResponse coverageResponse(ActorSnapshotService.SessionCoverage raw, ActorCoverage coverage,
-		long revision, String status, List<ActorCoverageResponse.ActorCoverageGap> gaps, Long estimated, Long incomplete) {
+		long revision, String status, List<ActorCoverageResponse.ActorCoverageGap> gaps, Long estimated, Long incomplete,
+		Long censored) {
 		return new ActorCoverageResponse(raw.historyFrom(), raw.receiptUntil(), raw.builtAt(),
 			coverage == null ? null : coverage.settledThrough(), coverage == null ? null : coverage.provisionalFrom(),
-			revision, status, gaps, estimated, incomplete);
+			revision, status, gaps, estimated, incomplete, censored);
 	}
 
 	/**
@@ -640,7 +683,7 @@ public class ActorQueryService {
 	 * the window days before that history are listed as gaps.
 	 */
 	private static ActorCoverageResponse coverageResponse(ActorSnapshotService.SessionCoverage raw, ActorCoverage coverage,
-		ActorScan scan, ActorWindow window, Long estimated, Long incomplete) {
+		ActorScan scan, ActorWindow window, Long estimated, Long incomplete, Long censored) {
 		List<ActorCoverageResponse.ActorCoverageGap> gaps = new ArrayList<>();
 		if (scan != null && window.firstDay().isBefore(scan.scanFrom())) {
 			LocalDate gapEnd = scan.scanFrom().isBefore(window.lastDay().plusDays(1))
@@ -651,7 +694,7 @@ public class ActorQueryService {
 		String status = gaps.isEmpty() ? "ready" : "partial";
 		return new ActorCoverageResponse(raw.historyFrom(), raw.receiptUntil(), raw.builtAt(),
 			coverage == null ? null : coverage.settledThrough(), coverage == null ? null : coverage.provisionalFrom(),
-			coverage == null ? 0 : coverage.publishedRevision(), status, gaps, estimated, incomplete);
+			coverage == null ? 0 : coverage.publishedRevision(), status, gaps, estimated, incomplete, censored);
 	}
 
 	/**

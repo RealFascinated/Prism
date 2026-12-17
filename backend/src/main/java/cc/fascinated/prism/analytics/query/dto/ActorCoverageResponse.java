@@ -22,6 +22,7 @@ import java.util.List;
  * @param gaps             the days of the window before the retained history, as half-open ranges
  * @param estimatedSessions closed sessions whose end is estimated; session metrics only
  * @param incompleteSessions sessions still missing data; session metrics only
+ * @param censoredSessions sessions that began before the retained history and are left out of session counts; session metrics only
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ActorCoverageResponse(
@@ -34,7 +35,8 @@ public record ActorCoverageResponse(
 	@JsonProperty("status") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"building", "partial", "ready"}, description = "`building` while the history is incomplete, `partial` when the window starts before the retained history, otherwise `ready`.") String status,
 	@JsonProperty("gaps") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Window days before the retained history.") List<ActorCoverageGap> gaps,
 	@JsonProperty("estimated_sessions") @Schema(description = "Closed sessions whose end is estimated. Session metrics only.") Long estimatedSessions,
-	@JsonProperty("incomplete_sessions") @Schema(description = "Sessions still missing data. Session metrics only.") Long incompleteSessions) {
+	@JsonProperty("incomplete_sessions") @Schema(description = "Sessions still missing data. Session metrics only.") Long incompleteSessions,
+	@JsonProperty("censored_sessions") @Schema(description = "Sessions that began before the retained history, so their start is unknown and they are left out of the counts. Session metrics only.") Long censoredSessions) {
 
 	/**
 	 * A run of window days before the retained history.

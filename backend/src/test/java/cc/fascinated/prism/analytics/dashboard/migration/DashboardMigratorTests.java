@@ -39,6 +39,11 @@ class DashboardMigratorTests {
 	}
 
 	@Test
+	void currentVersionIsTwentyForTheActorsSource() {
+		assertThat(DashboardMigrator.CURRENT_VERSION).isEqualTo(20);
+	}
+
+	@Test
 	void unitBecomesTheClosestFormat() {
 		ObjectNode document = versionOne("{\"a\":{\"unit\":\"%\"},\"b\":{\"unit\":\"ms\",\"scale\":1},"
 			+ "\"c\":{\"unit\":\"bytes\",\"label\":\"Size\"}}");

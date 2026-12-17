@@ -8,6 +8,7 @@ import cc.fascinated.prism.analytics.dashboard.validation.DashboardDefinitionVal
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.query.compiler.Aggregation;
 import cc.fascinated.prism.analytics.query.compiler.FilterOperator;
+import cc.fascinated.prism.analytics.query.service.ActorQueryService;
 import cc.fascinated.prism.support.QueryCompilers;
 import cc.fascinated.prism.support.TestProperties;
 import cc.fascinated.prism.analytics.query.compiler.QueryInterval;
@@ -29,6 +30,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
@@ -53,7 +55,8 @@ class DashboardGuideTests {
 	private final QueryProperties queryProperties = TestProperties.query();
 	private final IngestProperties ingestProperties = TestProperties.ingest();
 	private final DashboardDefinitionValidator validator = new DashboardDefinitionValidator(
-		QueryCompilers.create(queryProperties, ingestProperties), ingestProperties, queryProperties, mapper,
+		QueryCompilers.create(queryProperties, ingestProperties), Mockito.mock(ActorQueryService.class), ingestProperties,
+		queryProperties, mapper,
 		Clock.fixed(Instant.parse("2026-03-01T12:00:00Z"), ZoneOffset.UTC));
 	private final DashboardGuide guide = new DashboardGuide(validator, queryProperties);
 

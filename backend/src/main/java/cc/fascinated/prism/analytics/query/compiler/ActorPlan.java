@@ -20,11 +20,12 @@ import java.util.UUID;
  * @param acquisitionDimension the first-touch dimension cohorts are grouped by, or {@code null}
  * @param acquisitionValue the one acquisition group selected, or {@code null} for every group
  * @param activityStreamIds the streams whose sessions carry backend activity, so their active time is known
+ * @param streamId         the one stream sessions and lifecycle are read from, or {@code null} for every stream
  */
 public record ActorPlan(UUID projectId, String kind, List<ActorMetric> metrics, List<String> qualifyingNames,
 	List<String> firstActivityNames, String partitionKey, String partitionValue, ActorWindow window,
 	List<Integer> horizonDays, int retentionDays, String acquisitionDimension, ActorAcquisitionValue acquisitionValue,
-	List<String> activityStreamIds) {
+	List<String> activityStreamIds, String streamId) {
 
 	/**
 	 * @return the shape of the query, which every metric shares

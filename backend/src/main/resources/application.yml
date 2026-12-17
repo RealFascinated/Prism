@@ -52,7 +52,7 @@ spring:
         instructions: >-
           Prism is self-hosted event analytics. You act as the user who owns the access token, limited to the token's
           scopes and projects. Work in this order: list_projects to get project ids, then discover what the project
-          really contains (event names and properties, or metrics and labels) before using any of it. Read the dashboard guide
+          really contains (event names and properties, metrics and labels, or actor kinds and their streams) before using any of it. Read the dashboard guide
           (get_dashboard_guide) before building or changing a dashboard. Check each panel with preview_panel before
           saving it. Every write tool accepts dryRun=true: run it first, inspect the result, then repeat without
           dryRun. Never invent event names, metrics or property keys: use only what the discovery tools returned, and say so

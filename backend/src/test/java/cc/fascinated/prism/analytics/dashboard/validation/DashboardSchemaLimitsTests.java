@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import cc.fascinated.prism.analytics.dashboard.layout.LayoutSizes;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
+import cc.fascinated.prism.analytics.query.service.ActorQueryService;
 import cc.fascinated.prism.support.QueryCompilers;
 import cc.fascinated.prism.support.TestProperties;
 import java.io.InputStream;
@@ -13,6 +14,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.core.io.ClassPathResource;
@@ -35,8 +37,8 @@ class DashboardSchemaLimitsTests {
 	}
 
 	private DashboardDefinitionValidator validator(QueryProperties queryProperties, IngestProperties ingestProperties) {
-		return new DashboardDefinitionValidator(QueryCompilers.create(queryProperties, ingestProperties), ingestProperties,
-			queryProperties, mapper, Clock.fixed(Instant.parse("2026-03-01T12:00:00Z"), ZoneOffset.UTC));
+		return new DashboardDefinitionValidator(QueryCompilers.create(queryProperties, ingestProperties),
+			Mockito.mock(ActorQueryService.class), ingestProperties, queryProperties, mapper, Clock.fixed(Instant.parse("2026-03-01T12:00:00Z"), ZoneOffset.UTC));
 	}
 
 	@Test
