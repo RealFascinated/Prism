@@ -38,9 +38,8 @@ describe("retentionTemplate", () => {
 		const template = retentionTemplate(search)
 
 		expect(template.cohort_matrix?.split).toBe("join_host")
-		expect(template.filters).toEqual([
-			{ property: "server", op: "eq", value: serverId },
-		])
+		expect(template.server_scope).toBe(serverId)
+		expect(template).not.toHaveProperty("filters")
 	})
 })
 

@@ -22,6 +22,7 @@ import {
 	type PlayerSectionProps,
 	PlayerTrends,
 } from "./player-activity"
+import { CountryMapCard } from "./player-country-map"
 import { NewPlayerSources, PingByCountryCard } from "./player-geography"
 import { ClientBrandsCard, ClientVersionsCard } from "./client-reports"
 import { ActivityGridCard } from "./activity-grid"
@@ -138,6 +139,7 @@ export function PlayersPage({
 						previousRange={previousRange}
 						compare={compare}
 					/>
+					<CountryMapCard section={section} />
 					<PanelGrid columns={2}>
 						<NewPlayerSources section={section} />
 						<PlayerEngagement {...section} />

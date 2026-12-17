@@ -1,8 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type {
-	GameAnalyticsRequest,
-	GameAnalyticsResponse,
-} from "./game-analytics"
+import type { GameAnalyticsResponse } from "./game-analytics"
 
 import {
 	type ActorDistribution,
@@ -33,7 +30,6 @@ import {
 	withInstants,
 } from "./players"
 
-type RequestFilter = NonNullable<GameAnalyticsRequest["filters"]>[number]
 
 const absoluteRange = {
 	from: "2026-01-01T00:00:00.000Z",
@@ -78,21 +74,25 @@ describe("time scope", () => {
 	})
 })
 
-describe("server filter", () => {
-	test("the network has no filter, and a server narrows every template to its players", () => {
+describe("server scope", () => {
+	test("the network has no scope, and a server scopes every template to its players", () => {
 		expect(dailyTemplate([playerMetric.dau], undefined)).not.toHaveProperty(
+			"server_scope"
+		)
+		expect(cohortTemplate(undefined)).not.toHaveProperty("server_scope")
+
+		expect(dailyTemplate([playerMetric.dau], serverId)).toMatchObject({
+			server_scope: serverId,
+		})
+		expect(
+			sessionTemplate([playerMetric.sessions], serverId)
+		).toMatchObject({ server_scope: serverId })
+		expect(cohortTemplate(serverId, "country")).toMatchObject({
+			server_scope: serverId,
+		})
+		expect(dailyTemplate([playerMetric.dau], serverId)).not.toHaveProperty(
 			"filters"
 		)
-		expect(cohortTemplate(undefined)).not.toHaveProperty("filters")
-
-		const filters: RequestFilter[] = [
-			{ property: "server", op: "eq", value: serverId },
-		]
-		expect(dailyTemplate([playerMetric.dau], serverId).filters).toEqual(filters)
-		expect(sessionTemplate([playerMetric.sessions], serverId).filters).toEqual(
-			filters
-		)
-		expect(cohortTemplate(serverId, "country").filters).toEqual(filters)
 	})
 })
 
@@ -196,9 +196,8 @@ describe("distributions", () => {
 			new Date("2026-02-01T00:00:00.000Z")
 		)
 		expect(request.distribution).toEqual({ measure: "activity_grid" })
-		expect(request.filters).toEqual([
-			{ property: "server", op: "eq", value: serverId },
-		])
+		expect(request.server_scope).toBe(serverId)
+		expect(request).not.toHaveProperty("filters")
 		expect(request).not.toHaveProperty("metrics")
 		expect(request).not.toHaveProperty("interval")
 	})

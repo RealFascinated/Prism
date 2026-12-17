@@ -14,9 +14,6 @@ import { resolveAt } from "./server-analytics"
 /** The actor kind a player is stored as. */
 export const playerKind = "player"
 
-/** The partition key of the player kind: the server a visit belongs to. */
-const serverPartitionKey = "server"
-
 /** The horizon of the retention card: how many players came back by day 7 after their first entry. */
 export const retentionHorizonDays = 7
 
@@ -61,34 +58,18 @@ export const otherGroup = "other"
  */
 export type PlayerQueryTemplate = Omit<GameAnalyticsRequest, "from" | "to">
 
-type QueryFilter = components["schemas"]["QueryFilter"]
-
 /**
- * The player scope: the kind and, when the page is scoped to one server, the filter that keeps
- * only that server's players. Without a server the whole network counts, every stream included.
+ * The player scope: the kind and, when the page is scoped to one server, that server's players, the same
+ * players the events source counts for it (proxied joins included). Without a server the whole network counts.
  *
  * @param serverId the server the page is scoped to, or undefined for the network
  */
 export function playerScope(serverId: string | undefined): PlayerQueryTemplate {
-	const filters = serverFilters(serverId)
 	return {
 		source: "actors",
 		actor_kind: playerKind,
-		...(filters === undefined ? {} : { filters }),
+		...(serverId === undefined ? {} : { server_scope: serverId }),
 	}
-}
-
-/**
- * The filter that keeps one server's rows, or undefined for the whole network.
- *
- * @param serverId the server the page is scoped to, or undefined for the network
- */
-function serverFilters(
-	serverId: string | undefined
-): QueryFilter[] | undefined {
-	return serverId === undefined
-		? undefined
-		: [{ property: serverPartitionKey, op: "eq", value: serverId }]
 }
 
 /**
@@ -292,6 +273,29 @@ export function entrantGroups(
 			retention: numberOrNull(row[retentionIndex]),
 			immatureCohorts: numberOrNull(row[immatureIndex]),
 		}))
+}
+
+/** The groups that describe a missing value; they always sort after the named groups. */
+export const missingGroups: ReadonlySet<string> = new Set([
+	unknownGroup,
+	unattributedGroup,
+	otherGroup,
+])
+
+/**
+ * The groups in display order: the largest cohort first, with missing values last.
+ *
+ * @param groups the groups of an acquisition answer
+ */
+export function orderedGroups(groups: readonly EntrantGroup[]): EntrantGroup[] {
+	return [...groups].sort((first, second) => {
+		const firstMissing = missingGroups.has(first.group) ? 1 : 0
+		const secondMissing = missingGroups.has(second.group) ? 1 : 0
+		if (firstMissing !== secondMissing) {
+			return firstMissing - secondMissing
+		}
+		return (second.cohortSize ?? 0) - (first.cohortSize ?? 0)
+	})
 }
 
 /**
