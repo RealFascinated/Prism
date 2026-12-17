@@ -10,8 +10,8 @@ The build produces one shadow jar per server platform: `paper/build/libs/` and `
 
 ## Modules
 
-- `common` holds everything both platforms share: configuration, validation, commands, status, notices and the entry reporter. It depends on `prism-client` and Configurate (`configurate-yaml`, which parses `config.yml`) only. It must not import any Paper, Folia or Velocity class, and `IsolationTest` enforces this.
-- `paper` holds the Paper entry point and the Folia-only source set (`src/folia`). Thin adapters own calls into the Paper API and scheduling.
+- `common` holds everything both platforms share, split into sub-packages under `cc.fascinated.prism.minecraft`: `config` (config.yml model, loading and server id), `platform` (ports the platform adapters implement: log, scheduler, sender), `entry` (join handling and host normalization), `lifecycle` (runtime, activity and backend lifecycle), `command`, `status`, `notice` (admin notices), `destination` (delivery to prism-client) and `support` (test fixtures, test sources only). It depends on `prism-client` and Configurate (`configurate-yaml`, which parses `config.yml`) only. It must not import any Paper, Folia or Velocity class, and `IsolationTest` enforces this.
+- `paper` holds the Paper entry point (`PrismPlugin`, at `cc.fascinated.prism.minecraft.paper`) and the Folia-only source set (`src/folia`). Its sub-packages are `listener` (Bukkit event listeners), `entry` (proxy link and entry ownership), `platform` (adapters over the Paper API), `scheduler` (`ServerTasks`, plus `FoliaTasks` in the Folia source set) and `collector` (server readings, plus `FoliaTicks` in the Folia source set). Folia classes are loaded by name through `Class.forName`, so their names are strings in `ServerTasks` and `ServerCollectors`; `FoliaIsolationTest` checks that no Paper class links to them.
 - `velocity` holds the Velocity `@Plugin` entry point and the adapters that call the Velocity API.
 
 Each platform jar contains `common` and the private dependencies (`prism-client`, Jackson and Configurate), relocated under `cc.fascinated.prism.minecraft.libs`. The server APIs are compile-only and never shipped.

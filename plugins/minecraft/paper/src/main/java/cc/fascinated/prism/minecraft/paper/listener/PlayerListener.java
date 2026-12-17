@@ -1,0 +1,186 @@
+package cc.fascinated.prism.minecraft.paper.listener;
+
+import cc.fascinated.prism.client.Actor;
+import cc.fascinated.prism.client.ClientIp;
+import cc.fascinated.prism.client.Point;
+import cc.fascinated.prism.minecraft.config.PluginSessions;
+import cc.fascinated.prism.minecraft.entry.EntryJoin;
+import cc.fascinated.prism.minecraft.lifecycle.BackendLifecycle;
+import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
+import cc.fascinated.prism.minecraft.paper.entry.EntryOwnership;
+import cc.fascinated.prism.minecraft.paper.entry.ProxyLink;
+import cc.fascinated.prism.minecraft.paper.platform.PaperSender;
+import cc.fascinated.prism.minecraft.paper.scheduler.ServerTasks;
+import java.net.InetSocketAddress;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+
+/**
+ * Reports this server's player joins, quits and deaths, and the direct entry of a join that arrives without a proxy.
+ * Each join and quit goes through the backend lifecycle, which measures the player's active time. A direct entry is
+ * reported only when this server sends entries itself; joins behind a proxy are reported by the proxy.
+ */
+public final class PlayerListener implements Listener {
+
+	private static final String ACTOR_KIND = "player";
+	private static final String LAYER_KEY = "layer";
+	private static final String LAYER_VALUE = "backend";
+
+	private final PluginRuntime runtime;
+	private final EntryOwnership entryOwnership;
+	private final ProxyLink proxyLink;
+	private final ServerTasks tasks;
+
+	/** The entry-reporting connection of each joined player, so its record is forgotten when the player quits. */
+	private final Map<UUID, UUID> connectionIds = new ConcurrentHashMap<>();
+
+	/**
+	 * Creates the listener.
+	 *
+	 * @param runtime queues entries, backend lifecycle events and admin notices
+	 * @param entryOwnership supplies whether this server reports entries
+	 * @param proxyLink sees each join so the proxy notice timer can start
+	 * @param tasks delivers admin notices on the admin's thread
+	 */
+	public PlayerListener(PluginRuntime runtime, EntryOwnership entryOwnership, ProxyLink proxyLink, ServerTasks tasks) {
+		this.runtime = runtime;
+		this.entryOwnership = entryOwnership;
+		this.proxyLink = proxyLink;
+		this.tasks = tasks;
+	}
+
+	/**
+	 * Handles an accepted join: reports the direct entry and the backend join, starts the proxy notice timer and shows
+	 * admins the notice.
+	 *
+	 * @param event the join
+	 */
+	@EventHandler
+	public void onPlayerJoin(PlayerJoinEvent event) {
+		Player player = event.getPlayer();
+		proxyLink.onPlayerJoin();
+		EntryOwnership.Decision decision = entryOwnership.decision();
+		PluginSessions sessions = runtime.sessions();
+		if (decision != null && decision.reportsDirectEntries() && sessions != null) {
+			UUID connectionId = UUID.randomUUID();
+			connectionIds.put(player.getUniqueId(), connectionId);
+			runtime.reportJoin(directEntry(connectionId, player, decision, sessions.rejoinGrace().toMillis()));
+		}
+		reportBackendJoin(player);
+		runtime.notifyAdminJoin(new PaperSender(player, tasks));
+	}
+
+	/**
+	 * Sends {@code player.quit} with the reason the server gave, and forgets the player's entry connection.
+	 *
+	 * @param event the quit
+	 */
+	@EventHandler
+	public void onPlayerQuit(PlayerQuitEvent event) {
+		Player player = event.getPlayer();
+		UUID connectionId = connectionIds.remove(player.getUniqueId());
+		if (connectionId != null) {
+			runtime.connectionClosed(connectionId);
+		}
+		BackendLifecycle lifecycle = runtime.backendLifecycle();
+		if (lifecycle != null) {
+			lifecycle.quit(player.getUniqueId(), quitReason(event.getReason()));
+		}
+	}
+
+	/**
+	 * Sends {@code player.death} with the world and the damage type, such as {@code minecraft:arrow}.
+	 *
+	 * @param event the death
+	 */
+	@EventHandler
+	public void onPlayerDeath(PlayerDeathEvent event) {
+		Player player = event.getPlayer();
+		Map<String, Object> properties = new LinkedHashMap<>();
+		properties.put(LAYER_KEY, LAYER_VALUE);
+		properties.put("player_name", player.getName());
+		properties.put("world", player.getWorld().getName());
+		properties.put("damage_type", event.getDamageSource().getDamageType().getKey().toString());
+		runtime.reportBackendPoint(new Point("player.death", null, properties, new Actor(ACTOR_KIND, player.getUniqueId().toString())));
+	}
+
+	/**
+	 * Tracks the players already online when this plugin enables, so their quits are reported. Only the backend join is
+	 * sent for them: the entry happened before this plugin started, so none is invented.
+	 */
+	public void reconcileOnlinePlayers() {
+		for (Player player : Bukkit.getOnlinePlayers()) {
+			reportBackendJoin(player);
+		}
+	}
+
+	private void reportBackendJoin(Player player) {
+		BackendLifecycle lifecycle = runtime.backendLifecycle();
+		if (lifecycle == null) {
+			return;
+		}
+		Map<String, Object> facts = Map.of(
+			"world", player.getWorld().getName(),
+			"game_version", Bukkit.getMinecraftVersion()
+		);
+		lifecycle.join(player.getUniqueId(), player.getName(), facts, facts);
+	}
+
+	/**
+	 * Maps a Paper quit reason to the reasons the events accept. Anything Paper reports that is not a kick or a timeout
+	 * counts as a plain disconnect.
+	 *
+	 * @param reason Paper's reason for the quit
+	 * @return kicked, timed_out, erroneous_state or disconnected
+	 */
+	private static String quitReason(PlayerQuitEvent.QuitReason reason) {
+		return switch (reason) {
+			case KICKED -> "kicked";
+			case TIMED_OUT -> "timed_out";
+			case ERRONEOUS_STATE -> "erroneous_state";
+			default -> "disconnected";
+		};
+	}
+
+	private static EntryJoin directEntry(UUID connectionId, Player player, EntryOwnership.Decision decision, long rejoinGraceMillis) {
+		InetSocketAddress virtualHost = player.getVirtualHost();
+		String host = virtualHost == null ? null : virtualHost.getHostString();
+		ClientIp clientAddress = decision.countryInput() ? peerAddress(player) : null;
+		return new EntryJoin(
+			connectionId,
+			player.getUniqueId(),
+			player.getName(),
+			EntryJoin.Layer.DIRECT,
+			rejoinGraceMillis,
+			null,
+			host,
+			null,
+			clientAddress
+		);
+	}
+
+	/**
+	 * Returns the player's own connection address without its IPv6 zone, which the country lookup does not take.
+	 *
+	 * @param player the joining player
+	 * @return the address, or null when the connection has none
+	 */
+	private static ClientIp peerAddress(Player player) {
+		InetSocketAddress address = player.getAddress();
+		if (address == null || address.getAddress() == null) {
+			return null;
+		}
+		String literal = address.getAddress().getHostAddress();
+		int zoneStart = literal.indexOf('%');
+		return new ClientIp(zoneStart < 0 ? literal : literal.substring(0, zoneStart));
+	}
+}

@@ -1,5 +1,6 @@
 package cc.fascinated.prism.minecraft.paper;
 
+import cc.fascinated.prism.minecraft.paper.scheduler.ServerTasks;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -15,7 +16,7 @@ import org.junit.jupiter.api.Test;
  */
 final class FoliaIsolationTest {
 
-	private static final String FOLIA_TICKS_REFERENCE = "cc/fascinated/prism/minecraft/paper/FoliaTicks";
+	private static final String FOLIA_TICKS_REFERENCE = "cc/fascinated/prism/minecraft/paper/collector/FoliaTicks";
 
 	@Test
 	void testPaperClassesNeverReferenceFoliaTicks() throws IOException, java.net.URISyntaxException {
