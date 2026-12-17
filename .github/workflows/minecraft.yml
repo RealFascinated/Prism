@@ -39,12 +39,12 @@ jobs:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build both plugins from a clean root
+      - name: Build every plugin from a clean root
         run: ./gradlew clean build
       - name: Check jar contents
         run: |
           set -euo pipefail
-          for jar in paper/build/libs/paper-*-all.jar velocity/build/libs/velocity-*-all.jar; do
+          for jar in paper/build/libs/paper-*-all.jar velocity/build/libs/velocity-*-all.jar bungeecord/build/libs/bungeecord-*-all.jar; do
             listing="$(unzip -Z1 "$jar")"
             # Shaded libraries must sit under the plugin's private package, never at their original names.
             if grep -Eq '^(com/fasterxml/jackson|org/openapitools|org/incendo/cloud|org/spongepowered|org/snakeyaml)/' <<<"$listing"; then
@@ -52,12 +52,12 @@ jobs:
               exit 1
             fi
             # Server and proxy APIs are compile-only and must never be shipped.
-            if grep -Eq '^(org/bukkit|io/papermc|com/velocitypowered|net/minecraft)/' <<<"$listing"; then
+            if grep -Eq '^(org/bukkit|io/papermc|com/velocitypowered|net/minecraft|net/md_5)/' <<<"$listing"; then
               echo "$jar contains a server API class" >&2
               exit 1
             fi
             # The platform descriptor and the shaded client's service registrations must survive the merge.
-            if ! grep -Eq '^(plugin\.yml|velocity-plugin\.json)$' <<<"$listing"; then
+            if ! grep -Eq '^(plugin\.yml|velocity-plugin\.json|bungee\.yml)$' <<<"$listing"; then
               echo "$jar has no platform plugin descriptor" >&2
               exit 1
             fi
@@ -81,13 +81,18 @@ jobs:
           name: minecraft-velocity-${{ steps.jars.outputs.version }}
           path: plugins/minecraft/velocity/build/libs/velocity-*-all.jar
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minecraft-bungeecord-${{ steps.jars.outputs.version }}
+          path: plugins/minecraft/bungeecord/build/libs/bungeecord-*-all.jar
+          if-no-files-found: error
 
   smoke:
     needs: build
     strategy:
       fail-fast: false
       matrix:
-        platform: [paper, folia, velocity]
+        platform: [paper, folia, velocity, bungeecord]
     runs-on: ubuntu-latest
     env:
       PRISM_URL: ${{ vars.PRISM_SMOKE_URL }}

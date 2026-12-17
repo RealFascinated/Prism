@@ -19,4 +19,4 @@ rootProject.name = "prism-minecraft"
 
 includeBuild("../../clients/java")
 
-include("common", "paper", "velocity")
+include("common", "paper", "velocity", "bungeecord")

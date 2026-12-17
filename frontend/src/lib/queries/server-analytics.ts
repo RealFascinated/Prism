@@ -341,6 +341,19 @@ const softwareLabels: Record<string, string> = {
 	paper: "Paper",
 	folia: "Folia",
 	velocity: "Velocity",
+	bungeecord: "BungeeCord",
+}
+
+/** The software values that are proxies; a proxy has no ticks and reports network joins. */
+const proxySoftware = new Set(["velocity", "bungeecord"])
+
+/**
+ * Whether a software value is a proxy.
+ *
+ * @param software the software the server registered with
+ */
+function isProxySoftware(software: string | undefined): boolean {
+	return software !== undefined && proxySoftware.has(software)
 }
 
 /**
@@ -565,7 +578,7 @@ export function reportingServerCount(response: GameAnalyticsResponse): number {
  * @param software the software the server registered with
  */
 export function onlineGaugeOf(software: string | undefined): string {
-	return software === "velocity" ? serverGauge.proxyOnline : serverGauge.online
+	return isProxySoftware(software) ? serverGauge.proxyOnline : serverGauge.online
 }
 
 /**

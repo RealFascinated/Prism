@@ -13,7 +13,8 @@ public enum MinecraftSoftware {
 
 	PAPER(false),
 	FOLIA(false),
-	VELOCITY(true);
+	VELOCITY(true),
+	BUNGEECORD(true);
 
 	private final boolean proxy;
 

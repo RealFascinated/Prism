@@ -156,7 +156,7 @@ public class MinecraftServerService implements PartitionResolver {
 	@Transactional
 	public MinecraftServerResponse register(UUID projectId, UUID serverId, MinecraftServerRequest request) {
 		MinecraftSoftware software = MinecraftSoftware.fromWireName(request.software()).orElseThrow(
-			() -> invalidRegistration("Software must be paper, folia or velocity"));
+			() -> invalidRegistration("Software must be paper, folia, velocity or bungeecord"));
 		if (!TextFormats.isUsableText(request.name())) {
 			throw invalidRegistration("Name must be printable text");
 		}

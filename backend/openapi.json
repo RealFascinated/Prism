@@ -7287,6 +7287,17 @@
           }
         }
       },
+      "ActorDistributionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "measure" : {
+            "type" : "string",
+            "description" : "`first_session_ms_buckets` buckets each actor's first session by its connected length. `early_dropoff` counts first sessions shorter than ten minutes. `second_session_gap_ms` buckets the gap from a first session's end to the next session, over a seven-day follow-up. `playtime_ms_buckets` buckets each actor's connected time in the window. `activity_grid` counts active actors per weekday and UTC hour.",
+            "enum" : [ "first_session_ms_buckets", "early_dropoff", "second_session_gap_ms", "playtime_ms_buckets", "activity_grid" ]
+          }
+        },
+        "required" : [ "measure" ]
+      },
       "CohortMatrixFilter" : {
         "type" : "object",
         "properties" : {
@@ -7600,9 +7611,40 @@
           "cohort_matrix" : {
             "$ref" : "#/components/schemas/CohortMatrixRequest",
             "description" : "Source `actors` with aggregation `retention_curve` only: the retention matrix. Not allowed on dashboards."
+          },
+          "distribution" : {
+            "$ref" : "#/components/schemas/ActorDistributionRequest",
+            "description" : "Source `actors` with no aggregation only: the session distribution to compute. Not allowed on dashboards."
           }
         },
         "required" : [ "from", "to" ]
+      },
+      "ActivityGridCell" : {
+        "type" : "object",
+        "properties" : {
+          "weekday" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 7,
+            "minimum" : 1
+          },
+          "hour" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 23,
+            "minimum" : 0
+          },
+          "observed_hours" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "average_actors" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "Null when no hour of the cell was observed."
+          }
+        },
+        "required" : [ "hour", "observed_hours", "weekday" ]
       },
       "ActorCoverageGap" : {
         "type" : "object",
@@ -7680,6 +7722,69 @@
           }
         },
         "required" : [ "gaps", "revision", "status" ]
+      },
+      "ActorDistribution" : {
+        "type" : "object",
+        "properties" : {
+          "measure" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "ok", "building", "partial" ]
+          },
+          "edges" : {
+            "type" : "array",
+            "description" : "Ascending lower edges in milliseconds. The last bucket is open-ended.",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "counts" : {
+            "type" : "array",
+            "description" : "Actors per bucket, aligned with `edges`.",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "eligible" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "censored" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "estimated" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "pending" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "no_second" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "dropped" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "early_dropoff_rate" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "grid" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ActivityGridCell"
+            }
+          }
+        },
+        "required" : [ "measure", "status" ]
       },
       "CohortMatrix" : {
         "type" : "object",
@@ -8002,6 +8107,10 @@
           "return_interval" : {
             "$ref" : "#/components/schemas/ReturnInterval",
             "description" : "Average return interval answers only."
+          },
+          "distribution" : {
+            "$ref" : "#/components/schemas/ActorDistribution",
+            "description" : "Session distribution answers only."
           }
         },
         "required" : [ "elapsed_ms", "from", "to" ]

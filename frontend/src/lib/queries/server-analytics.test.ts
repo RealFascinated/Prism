@@ -332,8 +332,10 @@ describe("server detail queries", () => {
 
 	test("a proxy reads its own count and no backend telemetry; Paper and Folia have backend telemetry", () => {
 		expect(onlineGaugeOf("velocity")).toBe(serverGauge.proxyOnline)
+		expect(onlineGaugeOf("bungeecord")).toBe(serverGauge.proxyOnline)
 		expect(onlineGaugeOf("paper")).toBe(serverGauge.online)
 		expect(hasBackendTelemetry("velocity")).toBe(false)
+		expect(hasBackendTelemetry("bungeecord")).toBe(false)
 		expect(hasBackendTelemetry(undefined)).toBe(false)
 		expect(hasBackendTelemetry("folia")).toBe(true)
 	})

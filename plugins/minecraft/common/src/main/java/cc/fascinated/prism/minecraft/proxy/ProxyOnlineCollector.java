@@ -1,4 +1,4 @@
-package cc.fascinated.prism.minecraft.velocity.collector;
+package cc.fascinated.prism.minecraft.proxy;
 
 import cc.fascinated.prism.client.collector.Collector;
 import cc.fascinated.prism.client.collector.MetricSink;

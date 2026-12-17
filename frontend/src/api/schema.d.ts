@@ -1633,6 +1633,18 @@ export interface components {
 			/** @enum {string} */
 			role?: "USER" | "ADMIN"
 		}
+		ActorDistributionRequest: {
+			/**
+			 * @description `first_session_ms_buckets` buckets each actor's first session by its connected length. `early_dropoff` counts first sessions shorter than ten minutes. `second_session_gap_ms` buckets the gap from a first session's end to the next session, over a seven-day follow-up. `playtime_ms_buckets` buckets each actor's connected time in the window. `activity_grid` counts active actors per weekday and UTC hour.
+			 * @enum {string}
+			 */
+			measure:
+				| "first_session_ms_buckets"
+				| "early_dropoff"
+				| "second_session_gap_ms"
+				| "playtime_ms_buckets"
+				| "activity_grid"
+		}
 		CohortMatrixFilter: {
 			key: string
 			value: string
@@ -1950,6 +1962,21 @@ export interface components {
 			presence?: components["schemas"]["QueryPresence"]
 			/** @description Source `actors` with aggregation `retention_curve` only: the retention matrix. Not allowed on dashboards. */
 			cohort_matrix?: components["schemas"]["CohortMatrixRequest"]
+			/** @description Source `actors` with no aggregation only: the session distribution to compute. Not allowed on dashboards. */
+			distribution?: components["schemas"]["ActorDistributionRequest"]
+		}
+		ActivityGridCell: {
+			/** Format: int32 */
+			weekday: number
+			/** Format: int32 */
+			hour: number
+			/** Format: int64 */
+			observed_hours: number
+			/**
+			 * Format: double
+			 * @description Null when no hour of the cell was observed.
+			 */
+			average_actors?: number
 		}
 		ActorCoverageGap: {
 			/** Format: date */
@@ -2010,6 +2037,30 @@ export interface components {
 			 * @description Sessions that began before the retained history, so their start is unknown and they are left out of the counts. Session metrics only.
 			 */
 			censored_sessions?: number
+		}
+		ActorDistribution: {
+			measure: string
+			/** @enum {string} */
+			status: "ok" | "building" | "partial"
+			/** @description Ascending lower edges in milliseconds. The last bucket is open-ended. */
+			edges?: number[]
+			/** @description Actors per bucket, aligned with `edges`. */
+			counts?: number[]
+			/** Format: int64 */
+			eligible?: number
+			/** Format: int64 */
+			censored?: number
+			/** Format: int64 */
+			estimated?: number
+			/** Format: int64 */
+			pending?: number
+			/** Format: int64 */
+			no_second?: number
+			/** Format: int64 */
+			dropped?: number
+			/** Format: double */
+			early_dropoff_rate?: number
+			grid?: components["schemas"]["ActivityGridCell"][]
 		}
 		CohortMatrix: {
 			/** @enum {string} */
@@ -2161,6 +2212,8 @@ export interface components {
 			cohort_matrix?: components["schemas"]["CohortMatrix"]
 			/** @description Average return interval answers only. */
 			return_interval?: components["schemas"]["ReturnInterval"]
+			/** @description Session distribution answers only. */
+			distribution?: components["schemas"]["ActorDistribution"]
 		}
 		QuerySeries: {
 			/** @description Key of the metric this series plots. Only with `metrics`. */

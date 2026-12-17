@@ -1,28 +1,35 @@
 # Prism Minecraft plugins
 
-One Gradle build for the Paper/Folia and Velocity plugins. Run every task from this directory:
+One Gradle build for the Paper/Folia, Velocity and BungeeCord plugins. Run every task from this directory:
 
 ```bash
 ./gradlew build
 ```
 
-The build produces one shadow jar per server platform: `paper/build/libs/paper-<version>-all.jar` (Paper and Folia) and `velocity/build/libs/velocity-<version>-all.jar`.
+The build produces one shadow jar per server platform: `paper/build/libs/paper-<version>-all.jar` (Paper and Folia) `velocity/build/libs/velocity-<version>-all.jar` and `bungeecord/build/libs/bungeecord-<version>-all.jar`.
+
+## Artifacts and fixtures
+
+The three jars are the plugin: `paper` (Paper and Folia), `velocity` and `bungeecord` (BungeeCord and Waterfall). Both bundle this repository's Java client, so a server only needs the jar for its platform.
+
+The expected results the plugin's events must produce are deterministic and checked in two places: `clients/test-vectors/actors.json` pins the actor rules (sessions, topology, membership, retention, wire windows), and `benchmarks/games/minecraft/actors.ts` holds the small page fixtures (direct, proxy-only, combined, web, D7 and late-event) whose figures are written by hand in `PAGE_FIXTURES`. `benchmarks/runner/game-pages.test.ts` recomputes those figures from the events, and `bun test runner` in `benchmarks/` runs it.
 
 ## Smoke test
 
-`scripts/smoke.sh` boots real servers with the built jars and checks the plugin against a Prism backend. It needs the two jars from `./gradlew build` and a project API key:
+`scripts/smoke.sh` boots real servers with the built jars and checks the plugin against a Prism backend. It needs the jars from `./gradlew build` and a project API key:
 
 ```bash
 PRISM_API_KEY=<secret project key> PRISM_URL=https://prism.example.com/api bash scripts/smoke.sh
 ```
 
-`PRISM_URL` defaults to `http://localhost:8080/api`. `SMOKE_PLATFORMS` limits the run to a subset of `paper folia velocity`. The script downloads the pinned runtimes (Paper 1.21.11 build 133, Folia 1.21.11 build 14, Velocity 3.4.0 build 566) from the PaperMC fill API into `$TMPDIR/prism-smoke/cache`, checks each SHA-256, accepts the EULA in its own run directory and starts each server offline. For each platform it checks that the plugin loads without Floodgate or Geyser, writes its config sections, reports Healthy through `/prism status` (`/prismv status` on Velocity), applies `reload`, shows a last error for an unreachable backend and a rejected key, recovers after the key is restored, keeps the key out of the server log, shows no plugin errors or tick-lag warnings, and exits cleanly on `stop` (`shutdown` on Velocity). It does not connect a player, so the join, region transfer, deleted-server and admin join notice paths are not covered by it; the unit tests in `common`, `paper` and `velocity` cover those.
+`PRISM_URL` defaults to `http://localhost:8080/api`. `SMOKE_PLATFORMS` limits the run to a subset of `paper folia velocity bungeecord`. The script downloads the pinned runtimes (Paper 1.21.11 build 133, Folia 1.21.11 build 14, Velocity 3.4.0 build 566, Waterfall 1.21 build 615) from the PaperMC fill API into `$TMPDIR/prism-smoke/cache`, checks each SHA-256, accepts the EULA in its own run directory and starts each server offline. For each platform it checks that the plugin loads without Floodgate or Geyser, writes its config sections, reports Healthy through `/prism status` (`/prismv status` on Velocity, `/prismb status` on BungeeCord), applies `reload`, shows a last error for an unreachable backend and a rejected key, recovers after the key is restored, keeps the key out of the server log, shows no plugin errors or tick-lag warnings, and exits cleanly on `stop` (`shutdown` on Velocity, `end` on BungeeCord). It does not connect a player, so the join, region transfer, deleted-server and admin join notice paths are not covered by it; the unit tests in `common`, `paper` and `velocity` cover those.
 
 ## Modules
 
-- `common` holds everything both platforms share, split into sub-packages under `cc.fascinated.prism.minecraft`: `config` (config.yml model, loading and server id), `platform` (ports the platform adapters implement: log, scheduler, sender), `entry` (join handling and host normalization), `lifecycle` (runtime, activity and backend lifecycle), `command`, `status`, `notice` (admin notices), `destination` (delivery to prism-client) and `support` (test fixtures, test sources only). It depends on `prism-client` and Configurate (`configurate-yaml`, which parses `config.yml`) only. It must not import any Paper, Folia or Velocity class.
+- `common` holds everything the platforms share, split into sub-packages under `cc.fascinated.prism.minecraft`: `config` (config.yml model, loading and server id), `platform` (ports the platform adapters implement: log, scheduler, sender), `entry` (join handling and host normalization), `proxy` (player session tracking and online count for Velocity and BungeeCord), `lifecycle` (runtime, activity and backend lifecycle), `command`, `status`, `notice` (admin notices), `destination` (delivery to prism-client) and `support` (test fixtures, test sources only). It depends on `prism-client` and Configurate (`configurate-yaml`, which parses `config.yml`) only. It must not import any Paper, Folia or Velocity class.
 - `paper` holds the Paper entry point (`PrismPlugin`, at `cc.fascinated.prism.minecraft.paper`) and the Folia-only source set (`src/folia`). Its sub-packages are `listener` (Bukkit event listeners), `entry` (proxy link and entry ownership), `platform` (adapters over the Paper API), `scheduler` (`ServerTasks`, plus `FoliaTasks` in the Folia source set) and `collector` (server readings, plus `FoliaTicks` in the Folia source set). Folia classes are loaded by name through `Class.forName`, so their names are strings in `ServerTasks` and `ServerCollectors`; `FoliaIsolationTest` checks that no Paper class links to them.
 - `velocity` holds the Velocity `@Plugin` entry point and the adapters that call the Velocity API.
+- `bungeecord` holds the BungeeCord and Waterfall `Plugin` entry point (`PrismBungee`), its `bungee.yml` descriptor, the event listener, the command and scheduler adapters, and the Bedrock bridge detector. It has no `config.yml` of its own: the config file is written from `BungeeConfig` in `common` on first start.
 
 Each platform jar contains `common` and the private dependencies (`prism-client`, Jackson and Configurate), relocated under `cc.fascinated.prism.minecraft.libs`. The server APIs are compile-only and never shipped.
 
@@ -44,7 +51,7 @@ Place a Paper server jar in `test-server/paper/` and start it there with `java -
 
 On first start, Prism writes `config.yml` into the plugin's data folder (`plugins/prism/` on Paper, the plugin's data directory on Velocity). Every setting is written with a comment that says what it does and the values it accepts. Enter your project key and a server name before first use. Update `prism.url` if you run your own Prism instance. Keys you remove are added back on the next start, and keys you no longer use are removed with a log line.
 
-Velocity reports network joins and proxy online counts. Its config accepts rejoin grace and online collection settings. Paper also accepts activity and server performance settings. Paper reports network joins automatically when both proxy forwarding flags are disabled. If a flag cannot be read and neither confirms forwarding, `/prism status` and the admin notice explain which settings to check.
+Velocity and BungeeCord report network joins and proxy online counts. Both proxies accept the same keys. Its config accepts rejoin grace and online collection settings. Paper also accepts activity and server performance settings. Paper reports network joins automatically when both proxy forwarding flags are disabled. If a flag cannot be read and neither confirms forwarding, `/prism status` and the admin notice explain which settings to check.
 
 This is the `config.yml` Paper writes on first start. Velocity writes the same file with only the keys it uses (`prism`, `server`, `geo`, `sessions.rejoin-grace` and `collectors.online`):
 
@@ -127,7 +134,7 @@ Copying a whole `plugins/prism` folder to a second server copies its `server.id`
 The server that reports a player's entry sends `platform` on `network.join`: `bedrock` when a Bedrock bridge says the player is on Bedrock, otherwise `java`. The player's runtime UUID stays the actor ID, so accounts are never linked. The bridge is chosen once at startup from the plugins installed on the entry owner:
 
 - Floodgate installed: Floodgate decides.
-- Floodgate absent and Geyser installed locally (`Geyser-Spigot` on Paper, `geyser` on Velocity): Geyser decides.
+- Floodgate absent and Geyser installed locally (`Geyser-Spigot` on Paper, `geyser` on Velocity, `Geyser-BungeeCord` on BungeeCord): Geyser decides.
 - Neither installed: every player is `java`.
 
 Install Floodgate on the entry owner to count Bedrock players. The owner is the proxy in front of the network, or a Paper server that accepts players directly. Backends behind a proxy never classify, because the proxy sends their entries.
@@ -142,12 +149,12 @@ Create a secret key in the project's settings under API keys (it starts with `pr
 /prism link <api_key>
 ```
 
-On Velocity, use `/prismv link <api_key>`. Prism saves the key to `config.yml`, applies it without a restart and reports whether Prism accepted the server. If Prism refuses it, the key stays saved and the reply names the problem; fix that (for example the URL in `config.yml`) and run `reload`, or link again. Chat commands can be logged by the server, so use the console to keep the key private.
+On Velocity, use `/prismv link <api_key>`. On BungeeCord, use `/prismb link <api_key>`. Prism saves the key to `config.yml`, applies it without a restart and reports whether Prism accepted the server. If Prism refuses it, the key stays saved and the reply names the problem; fix that (for example the URL in `config.yml`) and run `reload`, or link again. Chat commands can be logged by the server, so use the console to keep the key private.
 
 ## Commands and admin notices
 
 - `/prism status` on Paper (also `/prism info`), or `/prismv status` on Velocity (also `/prismv info`), shows the version, the server name, the connection state, the last success and error, event and metric counts, queued, in-flight and dropped items, tracked players and collector readings, and every current problem.
-- `/prism reload` on Paper, or `/prismv reload` on Velocity (console or `prism.admin`), reads `config.yml` again. Changing the key or URL opens a new connection and abandons anything still queued on the old one, which is counted in the status.
+- `/prism reload` on Paper, `/prismv reload` on Velocity or `/prismb reload` on BungeeCord (console or `prism.admin`), reads `config.yml` again. Changing the key or URL opens a new connection and abandons anything still queued on the old one, which is counted in the status.
 - Admins see the one problem that needs action when they join. The console reports a problem when it appears and again every five minutes while it lasts, and says when delivery recovers.
 
 Commands and notices work even while sending is off, so a broken setting can always be found and fixed in place.

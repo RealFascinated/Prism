@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Boots pinned Paper, Folia and Velocity servers with this build's plugin jar and checks the plugin's runtime behaviour
-# against a Prism backend. Each platform runs in its own directory under $TMPDIR; the server jars are cached there.
+# Boots pinned Paper, Folia, Velocity and Waterfall servers with this build's plugin jars and checks the plugin's runtime
+# behaviour against a Prism backend. Each platform runs in its own directory under $TMPDIR; the server jars are cached there.
 #
 # Environment:
 #   PRISM_API_KEY  secret project key the plugins register with (required)
 #   PRISM_URL      Prism API base URL (default http://localhost:8080/api)
-#   SMOKE_PLATFORMS  space-separated subset of "paper folia velocity" (default: all three)
+#   SMOKE_PLATFORMS  space-separated subset of "paper folia velocity bungeecord" (default: all four)
 #
 # Exits non-zero when any check fails. Checks that need a real player are listed in plugins/minecraft/README.md.
 set -uo pipefail
@@ -16,7 +16,7 @@ readonly CACHE_DIRECTORY="$WORK_ROOT/cache"
 readonly RUN_ROOT="$WORK_ROOT/run"
 readonly PRISM_URL="${PRISM_URL:-http://localhost:8080/api}"
 readonly PRISM_API_KEY="${PRISM_API_KEY:-}"
-readonly SMOKE_PLATFORMS="${SMOKE_PLATFORMS:-paper folia velocity}"
+readonly SMOKE_PLATFORMS="${SMOKE_PLATFORMS:-paper folia velocity bungeecord}"
 readonly UNREACHABLE_URL="http://127.0.0.1:9/api"
 readonly INVALID_KEY="smoke-invalid-key"
 
@@ -30,6 +30,9 @@ readonly FOLIA_SHA256="f52c408490a0225611e67907a3ca19f7e6da2c6bc899e715d5f46844e
 readonly VELOCITY_VERSION="3.4.0"
 readonly VELOCITY_BUILD="566"
 readonly VELOCITY_SHA256="fb599cbda6a6d01decce5e281f71f51cae7cacffcfafca32a09601f407b0583e"
+readonly WATERFALL_VERSION="1.21"
+readonly WATERFALL_BUILD="615"
+readonly WATERFALL_SHA256="5eda8bfd0691e5088701f87020c68964299586df0faba289a634122d282d598c"
 
 readonly READY_TIMEOUT_SECONDS=240
 readonly STATUS_TIMEOUT_SECONDS=120
@@ -239,6 +242,14 @@ run_platform() {
 		STATUS_COMMAND="prismv status"
 		RELOAD_COMMAND="prismv reload"
 		;;
+	bungeecord)
+		data_folder="Prism"
+		start_command=(java -Xms256M -Xmx512M -jar server.jar)
+		stop_command="end"
+		ready_pattern="Listening on"
+		STATUS_COMMAND="prismb status"
+		RELOAD_COMMAND="prismb reload"
+		;;
 	esac
 
 	local config="$directory/plugins/$data_folder/config.yml"
@@ -293,18 +304,20 @@ main() {
 	fi
 	mkdir -p "$CACHE_DIRECTORY" "$RUN_ROOT"
 
-	local paper_plugin_jar velocity_plugin_jar
+	local paper_plugin_jar velocity_plugin_jar bungeecord_plugin_jar
 	paper_plugin_jar="$(plugin_jar paper)"
 	velocity_plugin_jar="$(plugin_jar velocity)"
-	if [[ ! -f "$paper_plugin_jar" || ! -f "$velocity_plugin_jar" ]]; then
+	bungeecord_plugin_jar="$(plugin_jar bungeecord)"
+	if [[ ! -f "$paper_plugin_jar" || ! -f "$velocity_plugin_jar" || ! -f "$bungeecord_plugin_jar" ]]; then
 		echo "Build the plugin jars first: cd plugins/minecraft && flock \"\$TMPDIR/gradle-plugins.lock\" ./gradlew build" >&2
 		exit 2
 	fi
 
-	local paper_jar folia_jar velocity_jar
+	local paper_jar folia_jar velocity_jar waterfall_jar
 	paper_jar="$(fetch_runtime paper paper "$PAPER_VERSION" "$PAPER_BUILD" "$PAPER_SHA256")" || exit 2
 	folia_jar="$(fetch_runtime folia folia "$FOLIA_VERSION" "$FOLIA_BUILD" "$FOLIA_SHA256")" || exit 2
 	velocity_jar="$(fetch_runtime velocity velocity "$VELOCITY_VERSION" "$VELOCITY_BUILD" "$VELOCITY_SHA256")" || exit 2
+	waterfall_jar="$(fetch_runtime waterfall waterfall "$WATERFALL_VERSION" "$WATERFALL_BUILD" "$WATERFALL_SHA256")" || exit 2
 
 	local platform
 	for platform in $SMOKE_PLATFORMS; do
@@ -312,6 +325,7 @@ main() {
 		paper) run_platform paper "$paper_jar" "$paper_plugin_jar" 25565 ;;
 		folia) run_platform folia "$folia_jar" "$paper_plugin_jar" 25566 ;;
 		velocity) run_platform velocity "$velocity_jar" "$velocity_plugin_jar" 25577 ;;
+		bungeecord) run_platform bungeecord "$waterfall_jar" "$bungeecord_plugin_jar" 25577 ;;
 		*)
 			echo "unknown platform: $platform" >&2
 			exit 2

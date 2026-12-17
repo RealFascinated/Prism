@@ -17,7 +17,7 @@ public final class VelocityConfig implements ConfigRoot {
 	public SessionsSection sessions = new SessionsSection();
 
 	@ConfigKey(comment = "Turn off a reading to stop sending it. Choose intervals from 5s to 5m unless noted.")
-	public VelocityCollectorsSection collectors = new VelocityCollectorsSection();
+	public ProxyCollectorsSection collectors = new ProxyCollectorsSection();
 
 	@Override
 	public PrismSection prism() {

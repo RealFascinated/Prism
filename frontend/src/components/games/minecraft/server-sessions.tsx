@@ -36,7 +36,7 @@ import {
 } from "./page-kit"
 
 export const visitNotice =
-	"Install the Prism Velocity plugin to count network sessions."
+	"Install the Prism proxy plugin (Velocity or BungeeCord) to count network sessions."
 
 export type ServerSessionsProps = {
 	projectId: string

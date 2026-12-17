@@ -13,7 +13,7 @@ import java.util.UUID;
  * body: the project comes from the key.
  *
  * @param name the name shown on pages, 1 to 64 printable characters
- * @param software the server software: {@code paper}, {@code folia} or {@code velocity}
+ * @param software the server software: {@code paper}, {@code folia}, {@code velocity} or {@code bungeecord}
  * @param pluginVersion the version of the Prism plugin running on the server
  * @param gameVersion the game version the server runs, required for backends
  * @param proxy the proxy this backend is reached through, or empty

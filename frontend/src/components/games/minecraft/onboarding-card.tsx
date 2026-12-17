@@ -9,6 +9,7 @@ import { useMinecraftOnboarding } from "@/lib/queries/minecraft-onboarding"
 const releasesUrl = "https://github.com/RealFascinated/Prism/releases"
 const linkCommand = "/prism link <api_key>"
 const velocityLinkCommand = "/prismv link <api_key>"
+const bungeecordLinkCommand = "/prismb link <api_key>"
 
 /**
  * One numbered step of the setup card: its text, and an optional snippet with a copy button.
@@ -60,8 +61,8 @@ export function OnboardingCard({ connected }: { connected: boolean }) {
 				<h2 className="text-[15px] font-semibold">Connect your first server</h2>
 				<ol className="flex flex-col gap-4">
 					<Step number={1}>
-						Download the Prism jar for your platform (Paper or Folia, or
-						Velocity) from the{" "}
+						Download the Prism jar for your platform (Paper or Folia, Velocity, or
+						BungeeCord) from the{" "}
 						<a
 							className="underline underline-offset-4"
 							href={releasesUrl}
@@ -86,7 +87,9 @@ export function OnboardingCard({ connected }: { connected: boolean }) {
 					<Step number={3} snippet={linkCommand}>
 						On a Paper or Folia server console, run the command with your key.
 						On Velocity, use{" "}
-						<code className="font-mono text-xs">{velocityLinkCommand}</code>.
+						<code className="font-mono text-xs">{velocityLinkCommand}</code>. On
+						BungeeCord, use{" "}
+						<code className="font-mono text-xs">{bungeecordLinkCommand}</code>.
 					</Step>
 					<Step number={4}>
 						<span className="flex items-center gap-2">

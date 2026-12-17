@@ -8,7 +8,7 @@ import cc.fascinated.prism.minecraft.lifecycle.PluginActivity;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.platform.PluginLog;
 import cc.fascinated.prism.minecraft.platform.PluginPlatform;
-import cc.fascinated.prism.minecraft.velocity.collector.ProxyOnlineCollector;
+import cc.fascinated.prism.minecraft.proxy.ProxyOnlineCollector;
 import cc.fascinated.prism.minecraft.velocity.command.VelocityCommands;
 import cc.fascinated.prism.minecraft.velocity.listener.NetworkListener;
 import cc.fascinated.prism.minecraft.velocity.platform.VelocityScheduler;
