@@ -162,6 +162,16 @@ public class ActorKindService {
 	}
 
 	/**
+	 * Reads the rules an edit staged and that wait for their rebuild, so the rebuild replays under them.
+	 *
+	 * @param row the kind row
+	 * @return the staged rules, or {@code null} when no edit waits
+	 */
+	public ActorRules stagedRules(ActorKindRow row) {
+		return row.getPendingRules() == null ? null : readRules(row.getPendingRules());
+	}
+
+	/**
 	 * Enables a kind, or stages a new revision of one that is enabled. An expected revision of 0 creates the kind; any
 	 * other value must equal the kind's current revision and the kind must have no edit waiting.
 	 *

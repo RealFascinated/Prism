@@ -53,6 +53,9 @@ public class SessionReader {
 		+ "AND started_at < fromUnixTimestamp64Milli({to:Int64})";
 	private static final String CARRY_IN_FILTER = " AND publish_revision <= {revision:UInt64} "
 		+ "AND started_at < fromUnixTimestamp64Milli({from:Int64})";
+	private static final String REVISION_FILTER = " AND publish_revision <= {revision:UInt64}";
+	private static final String OPEN_ACTORS = "SELECT DISTINCT actor_id FROM (" + newestVersions(REVISION_FILTER) + ") "
+		+ "WHERE superseded_flag = 0 AND close_reason IN ('open', 'pending') ORDER BY actor_id";
 	private static final String ACTOR_FILTER = " AND actor_id = {actorId:String}";
 
 	private static final String VISIBLE_SESSIONS = "SELECT * FROM (" + newestVersions(VISIBLE_FILTER) + ") "
@@ -125,6 +128,21 @@ public class SessionReader {
 		return client.queryAll(NEWEST_OF_ACTOR, Map.of("projectId", projectId.toString(), "actorKind", actorKind,
 				"actorId", actorId)).stream()
 			.map((record) -> toRow(record, projectId, actorKind)).toList();
+	}
+
+	/**
+	 * Lists the actors that have a session still open or pending at a pinned revision. Their sessions can close as the
+	 * receipt watermark moves, so every publication re-replays them.
+	 *
+	 * @param projectId the project, from the authenticated session
+	 * @param actorKind the actor kind
+	 * @param pinnedRevision the published revision the caller pinned
+	 * @return the actor IDs, ordered
+	 */
+	public List<String> openActorIds(UUID projectId, String actorKind, long pinnedRevision) {
+		return client.queryAll(OPEN_ACTORS, Map.of("projectId", projectId.toString(), "actorKind", actorKind,
+				"revision", pinnedRevision)).stream()
+			.map((record) -> record.getString("actor_id")).toList();
 	}
 
 	private SessionRow toRow(GenericRecord record, UUID projectId, String actorKind) {

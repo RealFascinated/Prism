@@ -3,6 +3,7 @@ package cc.fascinated.prism.analytics.actor.repository;
 import cc.fascinated.prism.analytics.actor.model.ActorBackfillTarget;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -87,4 +88,36 @@ public interface ActorKindRepository extends JpaRepository<ActorKindRow, UUID> {
 		+ "AND k.pendingRules IS NULL")
 	int stagePendingRules(@Param("projectId") UUID projectId, @Param("kind") String kind,
 		@Param("expectedRevision") long expectedRevision, @Param("rules") String rules);
+
+	/**
+	 * Advances a kind to a newly published revision. It applies only when the epoch, the rules revision and the published
+	 * revision the caller read are still current, the receipt watermark is still the one it started from, and the kind is
+	 * not fenced. An edit waiting for its rebuild is activated in the same statement. Coverage starts at the first history
+	 * floor and never moves back.
+	 *
+	 * @param projectId the project
+	 * @param kind the kind name
+	 * @param epoch the epoch the caller read
+	 * @param revision the rules revision the caller read
+	 * @param expectedPublishedRevision the published revision the caller read
+	 * @param expectedReceiptUntil the receipt watermark the caller read, or {@code null} before the first build
+	 * @param publishedRevision the revision the publication wrote
+	 * @param receiptUntil the new receipt watermark
+	 * @param builtAt the build time the publication froze
+	 * @param historyFrom the first instant the kind's history covers, used only when none is recorded yet
+	 * @return 1 when the kind advanced, 0 when any guard failed and nothing changed
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(value = "UPDATE actor_kinds SET published_revision = :publishedRevision, receipt_until = :receiptUntil, "
+		+ "built_at = :builtAt, history_from = COALESCE(history_from, CAST(:historyFrom AS timestamptz)), "
+		+ "rules = COALESCE(pending_rules, rules), pending_rules = NULL "
+		+ "WHERE project_id = :projectId AND kind = :kind AND epoch = :epoch AND revision = :revision "
+		+ "AND published_revision = :expectedPublishedRevision AND fenced = FALSE "
+		+ "AND receipt_until IS NOT DISTINCT FROM CAST(:expectedReceiptUntil AS timestamptz)", nativeQuery = true)
+	int advancePublication(@Param("projectId") UUID projectId, @Param("kind") String kind,
+		@Param("epoch") long epoch, @Param("revision") long revision,
+		@Param("expectedPublishedRevision") long expectedPublishedRevision,
+		@Param("expectedReceiptUntil") Instant expectedReceiptUntil, @Param("publishedRevision") long publishedRevision,
+		@Param("receiptUntil") Instant receiptUntil, @Param("builtAt") Instant builtAt,
+		@Param("historyFrom") Instant historyFrom);
 }

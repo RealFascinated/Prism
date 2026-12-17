@@ -62,6 +62,20 @@ public class ActorSnapshotService {
 	}
 
 	/**
+	 * Makes a publication visible: advances the published revision and the coverage of the kind in one transaction. The
+	 * guards are the ones the publication read, so a concurrent edit, fence, epoch change or other publication loses.
+	 *
+	 * @param advance the guards the publication read and the values it writes
+	 * @return {@code true} when the kind advanced, {@code false} when a guard failed and nothing changed
+	 */
+	@Transactional
+	public boolean advancePublication(Advance advance) {
+		return actorKindRepository.advancePublication(advance.projectId(), advance.kind(), advance.epoch(),
+			advance.revision(), advance.previousPublishedRevision(), advance.previousReceiptUntil(),
+			advance.publishedRevision(), advance.receiptUntil(), advance.builtAt(), advance.historyFrom()) == 1;
+	}
+
+	/**
 	 * Decides whether the kind's data covers a window. A kind that is unbuilt or fenced has no usable results, and a
 	 * window reaching past the receipt watermark is not covered.
 	 */
@@ -96,5 +110,24 @@ public class ActorSnapshotService {
 	 * @param builtAt when the data was last built, or {@code null} before the first build
 	 */
 	public record SessionCoverage(boolean usable, Instant historyFrom, Instant receiptUntil, Instant builtAt) {
+	}
+
+	/**
+	 * The guards a publication read and the values it writes.
+	 *
+	 * @param projectId the project
+	 * @param kind the actor kind
+	 * @param epoch the epoch the publication read
+	 * @param revision the rules revision the publication read
+	 * @param previousPublishedRevision the published revision the publication read
+	 * @param previousReceiptUntil the receipt watermark the publication read, or {@code null} before the first build
+	 * @param publishedRevision the revision the publication wrote
+	 * @param receiptUntil the new receipt watermark
+	 * @param builtAt the build time the publication froze
+	 * @param historyFrom the first instant the kind's history covers, recorded only when none is recorded yet
+	 */
+	public record Advance(UUID projectId, String kind, long epoch, long revision, long previousPublishedRevision,
+		Instant previousReceiptUntil, long publishedRevision, Instant receiptUntil, Instant builtAt,
+		Instant historyFrom) {
 	}
 }
