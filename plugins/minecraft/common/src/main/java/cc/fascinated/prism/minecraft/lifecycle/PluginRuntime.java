@@ -47,6 +47,8 @@ public final class PluginRuntime {
 	private static final String SETTING_URL = "prism.url";
 	private static final String SETTING_API_KEY = "prism.api-key";
 	private static final String DISCONNECTED_REASON = "disconnected";
+	private static final String SERVER_DELETED_NOTICE =
+		"This server was deleted in Prism. Remove its server ID line from the config to add it again as a new server.";
 
 	private final PluginPlatform platform;
 	private final AdminNotifier adminNotifier;
@@ -331,6 +333,9 @@ public final class PluginRuntime {
 	}
 
 	private void register() {
+		if (serverDeleted()) {
+			return;
+		}
 		PrismDestination target = destination;
 		ServerRegistration registration = new ServerRegistration(
 			activeConfig.identity(),
@@ -355,6 +360,16 @@ public final class PluginRuntime {
 			lastFault = fault;
 		}
 		adminNotifier.observe(status());
+	}
+
+	/**
+	 * Whether Prism deleted this server ID. A deleted ID is never registered again by this plugin, so it stays out of
+	 * every timer and reload until the admin removes the ID line.
+	 *
+	 * @return true while the open connection reports the deleted state
+	 */
+	private boolean serverDeleted() {
+		return destination != null && destination.health().state() == ConnectionState.SERVER_DELETED;
 	}
 
 	private CompletableFuture<Void> closeDestination() {
@@ -416,6 +431,7 @@ public final class PluginRuntime {
 			case INVALID_URL -> new PluginFault(PluginFault.Kind.INVALID_URL, SETTING_URL, "The Prism API address does not lead to a Prism API. Check the URL.");
 			case UNREACHABLE -> new PluginFault(PluginFault.Kind.UNREACHABLE, SETTING_URL, "Prism could not be reached. Check the URL and the connection.");
 			case TEMPORARILY_UNAVAILABLE -> new PluginFault(PluginFault.Kind.TEMPORARILY_UNAVAILABLE, null, "Prism is busy or failing. Registration is retried.");
+			case SERVER_DELETED -> new PluginFault(PluginFault.Kind.SERVER_DELETED, null, SERVER_DELETED_NOTICE);
 			default -> new PluginFault(PluginFault.Kind.REJECTED, null, "Prism refused the server registration. Check that no other server uses this server ID.");
 		};
 	}

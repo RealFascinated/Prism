@@ -243,7 +243,8 @@ public final class PluginHarness {
 
 		@Override
 		public ConnectionHealth health() {
-			return new ConnectionHealth(state, null, lastSuccessAt, null, null);
+			ConnectionState reported = registrations.isEmpty() ? ConnectionState.CONNECTING : state;
+			return new ConnectionHealth(reported, null, lastSuccessAt, null, null);
 		}
 
 		@Override

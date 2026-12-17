@@ -1,5 +1,6 @@
 package cc.fascinated.prism.minecraft.status;
 
+import cc.fascinated.prism.client.delivery.ConnectionState;
 import cc.fascinated.prism.minecraft.support.PluginHarness;
 import java.time.Instant;
 import java.util.List;
@@ -27,6 +28,14 @@ final class StatusRendererTest {
 
 		Assertions.assertTrue(lines().contains("State: Healthy"));
 		Assertions.assertTrue(lines().contains("Last success: 2026-01-01T00:00:05Z"));
+	}
+
+	@Test
+	void testDeletedServerShowsTheStateAndHowToAddItAgain() {
+		harness.rejectNextRegistrationsWith(ConnectionState.SERVER_DELETED);
+		harness.start(PluginHarness.configText("Survival", PluginHarness.SERVER_ID));
+
+		Assertions.assertTrue(lines().contains("Problem: This server was deleted in Prism. Remove its server ID line from the config to add it again as a new server."));
 	}
 
 	private List<String> lines() {

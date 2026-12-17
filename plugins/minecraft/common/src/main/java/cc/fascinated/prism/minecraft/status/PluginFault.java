@@ -21,6 +21,8 @@ public record PluginFault(Kind kind, String setting, String detail) {
 		UNREACHABLE,
 		TEMPORARILY_UNAVAILABLE,
 		REJECTED,
+		/** The server ID was deleted in Prism. The plugin stops registering and sending until the admin gives the server a new ID. */
+		SERVER_DELETED,
 		/** A problem an adapter found in its own setup, such as a missing proxy reporter. */
 		SETUP
 	}

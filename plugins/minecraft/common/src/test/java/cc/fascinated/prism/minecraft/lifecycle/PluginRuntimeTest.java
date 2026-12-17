@@ -127,6 +127,17 @@ final class PluginRuntimeTest {
 	}
 
 	@Test
+	void testDeletedServerIsNeverRegisteredAgainWithItsId() {
+		harness.rejectNextRegistrationsWith(ConnectionState.SERVER_DELETED);
+		harness.start(PluginHarness.configText("Survival", SERVER_ID));
+		harness.scheduler.fire();
+		harness.runtime.reload();
+
+		Assertions.assertEquals(1, harness.destinations.get(0).registrations.size());
+		Assertions.assertFalse(harness.runtime.status().exportsEnabled());
+	}
+
+	@Test
 	void testInvalidSettingsQuiesceAndValidSettingsResume() {
 		harness.start(PluginHarness.configText("Survival", SERVER_ID));
 

@@ -79,6 +79,8 @@ public final class PrismClient implements AutoCloseable {
 	private static final String API_VERSION = "v1";
 	/** Bytes reserved for the request fields other than the items. */
 	private static final long ENVELOPE_BYTES = 512L;
+	/** The problem code the server sends when it deleted this server ID; the reply status is not part of the contract. */
+	private static final String SERVER_DELETED_CODE = "server_deleted";
 	private static final String NOT_PRISM_HINT = " - this does not look like a Prism response; check the configured endpoint URL";
 	private static final ObjectMapper PROBLEM_MAPPER = new ObjectMapper();
 	private static final int MAX_BODY_EXCERPT = 300;
@@ -186,7 +188,8 @@ public final class PrismClient implements AutoCloseable {
 	 *
 	 * <p>When the point is not queued the reason goes to the error listener: {@link PrismError.Reason#QUEUE_FULL},
 	 * {@link PrismError.Reason#CLOSED} after {@link #close()}, or {@link PrismError.Reason#INVALID_POINT}
-	 * when the point is null or has more than 64 properties once the defaults are added.
+	 * when the point is null or has more than 64 properties once the defaults are added. Once the server deleted its ID
+	 * ({@link ConnectionState#SERVER_DELETED}) points are refused without a report, since the deletion was reported once.
 	 *
 	 * @param point the point to record
 	 * @return true when the point was queued, false when it was dropped
@@ -231,6 +234,10 @@ public final class PrismClient implements AutoCloseable {
 			refuse(PrismError.Reason.CLOSED, "client is closed, point '" + point.name() + "' dropped", false);
 			return false;
 		}
+		if (serverDeleted()) {
+			dropWhileDeleted(false);
+			return false;
+		}
 		Map<String, Object> properties = mergeDefaults(point.properties());
 		if (properties.size() > IngestLimits.MAX_PROPERTIES_PER_EVENT) {
 			refuse(PrismError.Reason.INVALID_POINT,
@@ -255,6 +262,10 @@ public final class PrismClient implements AutoCloseable {
 		Objects.requireNonNull(actor, "actor");
 		if (closed) {
 			refuse(PrismError.Reason.CLOSED, "client is closed, traits of '" + actor.id() + "' dropped", false);
+			return false;
+		}
+		if (serverDeleted()) {
+			dropWhileDeleted(false);
 			return false;
 		}
 		Map<String, Object> copied;
@@ -570,6 +581,10 @@ public final class PrismClient implements AutoCloseable {
 
 	private void collectMetrics() {
 		for (IngestMetric metric : metrics.collect(System.currentTimeMillis())) {
+			if (serverDeleted()) {
+				dropWhileDeleted(true);
+				continue;
+			}
 			QueuedItem item = new QueuedItem(null, Map.of(), null, null, metric);
 			if (!offer(item)) {
 				refuse(PrismError.Reason.QUEUE_FULL, "queue is full, metric '" + metric.getName() + "' dropped", true);
@@ -721,7 +736,11 @@ public final class PrismClient implements AutoCloseable {
 		countBatch(inFlight, batch, 1);
 		countBatch(queued, batch, -1);
 		try {
-			deliver(batch);
+			if (serverDeleted()) {
+				dropped.add(batch.events().size(), batch.metrics().size());
+			} else {
+				deliver(batch);
+			}
 		} finally {
 			countBatch(inFlight, batch, -1);
 			settledCount.addAndGet(batch.size());
@@ -749,6 +768,10 @@ public final class PrismClient implements AutoCloseable {
 				int statusCode = exception.getCode();
 				String responseBody = exception.getResponseBody();
 				ConnectionState state = classify(statusCode, responseBody);
+				if (state == ConnectionState.SERVER_DELETED) {
+					enterServerDeleted(batch, statusCode, exception);
+					return;
+				}
 				if (state == null) {
 					monitor.recordReply();
 					failBatch(batch, new PrismError(PrismError.Reason.BATCH_REJECTED,
@@ -783,6 +806,12 @@ public final class PrismClient implements AutoCloseable {
 	private void acceptBatch(Batch batch, IngestResponse response) {
 		List<RejectedEvent> rejectedEvents = response.getRejected() == null ? List.of() : response.getRejected();
 		List<RejectedMetric> rejectedMetrics = response.getRejectedMetrics() == null ? List.of() : response.getRejectedMetrics();
+		boolean deletedInReply = rejectedEvents.stream().anyMatch((rejected) -> SERVER_DELETED_CODE.equals(rejected.getCode()))
+			|| rejectedMetrics.stream().anyMatch((rejected) -> SERVER_DELETED_CODE.equals(rejected.getCode()));
+		if (deletedInReply) {
+			enterServerDeleted(batch, 0, null);
+			return;
+		}
 		sent.add(batch.events().size() - rejectedEvents.size(), batch.metrics().size() - rejectedMetrics.size());
 		failed.add(rejectedEvents.size(), rejectedMetrics.size());
 		Integer overflowedMetrics = response.getOverflowedMetrics();
@@ -802,6 +831,40 @@ public final class PrismClient implements AutoCloseable {
 			report(new PrismError(PrismError.Reason.POINT_REJECTED,
 				"metric '" + name + "' rejected: " + rejected.getCode() + ": " + rejected.getMessage(), 0, 1, null));
 		}
+	}
+
+	/**
+	 * Moves the client to the terminal deleted state, drops the batch that revealed it and reports it once. Points queued
+	 * later are dropped without a report of their own, see {@link #dropWhileDeleted(boolean)}.
+	 *
+	 * @param batch the batch the server refused
+	 * @param statusCode HTTP status of the reply, or 0 when the deletion came inside a successful reply
+	 * @param cause the exception behind the reply, or null
+	 */
+	private void enterServerDeleted(Batch batch, int statusCode, Throwable cause) {
+		PrismError error = new PrismError(PrismError.Reason.SERVER_DELETED,
+			"the server was deleted in Prism, so its ID accepts no data; no more points are sent", statusCode, batch.size(), cause);
+		monitor.recordServerDeleted(deliveryErrorOf(error));
+		failBatch(batch, error);
+	}
+
+	/**
+	 * Tells whether the server deleted this server ID. Checked before queuing and before each batch goes out.
+	 *
+	 * @return true once the monitor holds the deleted state
+	 */
+	private boolean serverDeleted() {
+		return DeliveryMonitor.isTerminal(monitor.health().state());
+	}
+
+	/**
+	 * Counts a point or metric refused because the server deleted its ID. Not reported again: the deletion itself was
+	 * reported once when it was seen, and a report per point would repeat that warning for every point.
+	 *
+	 * @param metric whether the dropped item is a metric
+	 */
+	private void dropWhileDeleted(boolean metric) {
+		dropped.add(metric ? 0 : 1, metric ? 1 : 0);
 	}
 
 	private void failBatch(Batch batch, PrismError error) {
@@ -882,6 +945,9 @@ public final class PrismClient implements AutoCloseable {
 		if (statusCode == 0) {
 			return ConnectionState.UNREACHABLE;
 		}
+		if (SERVER_DELETED_CODE.equals(problemField(responseBody, "code"))) {
+			return ConnectionState.SERVER_DELETED;
+		}
 		if (statusCode == 401) {
 			return ConnectionState.UNAUTHORIZED;
 		}
@@ -938,6 +1004,8 @@ public final class PrismClient implements AutoCloseable {
 		ConnectionState state = classify(statusCode, response.body());
 		if (state == null) {
 			monitor.recordReply();
+		} else if (state == ConnectionState.SERVER_DELETED) {
+			monitor.recordServerDeleted(error);
 		} else {
 			monitor.recordFault(state, error);
 		}

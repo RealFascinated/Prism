@@ -415,6 +415,36 @@ class PrismClientTest {
 	}
 
 	@Test
+	void serverDeletedReplyEndsDeliveryWithoutRetry() {
+		scriptedStatuses.add(410);
+		errorBody = "{\"code\":\"server_deleted\"}";
+		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
+		client.queuePoint(new Point("first"));
+		client.flush();
+
+		assertEquals(ConnectionState.SERVER_DELETED, client.health().state());
+		assertEquals(1, requests.size());
+		assertFalse(client.queuePoint(new Point("later")));
+		client.flush();
+		assertEquals(1, requests.size());
+		assertEquals(2, client.stats().dropped(), "the refused batch and the later point are both lost");
+	}
+
+	@Test
+	void serverDeletedCodeInsideAnAcceptedReplyEndsDelivery() {
+		responseBody = "{\"accepted\":0,\"rejected\":[{\"index\":0,\"code\":\"server_deleted\",\"message\":\"gone\"}]}";
+		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
+		client.queuePoint(new Point("first"));
+		client.flush();
+
+		assertEquals(ConnectionState.SERVER_DELETED, client.health().state());
+		assertEquals(1, requests.size());
+		assertFalse(client.queuePoint(new Point("later")));
+		client.flush();
+		assertEquals(1, requests.size());
+	}
+
+	@Test
 	void requestsNeverExceedTheItemAndByteLimits() throws Exception {
 		String largeValue = "x".repeat(1024);
 		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));

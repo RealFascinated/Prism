@@ -15,6 +15,8 @@ import java.util.concurrent.RejectedExecutionException;
  * wait 60 seconds before the next real batch is tried as a probe; the wait doubles to 5 minutes while the fault repeats.
  * A transient fault (unreachable, temporarily unavailable) waits 30 seconds and doubles the same way. Any reply that
  * is not a fault clears the fault and resets both waits; the history of the last success and error is kept.
+ *
+ * <p>A deleted server ({@link ConnectionState#SERVER_DELETED}) is terminal: it has no wait and nothing clears it.
  */
 public final class DeliveryMonitor implements AutoCloseable {
 
@@ -63,6 +65,9 @@ public final class DeliveryMonitor implements AutoCloseable {
 
 	/** Records a batch the server accepted: the connection works and the history of successes is updated. */
 	public synchronized void recordAccepted() {
+		if (isTerminal(health.state())) {
+			return;
+		}
 		Instant now = clock.instant();
 		resetWaits();
 		update(ConnectionState.OK, now, health.lastError(), null, now);
@@ -73,8 +78,21 @@ public final class DeliveryMonitor implements AutoCloseable {
 	 * key, so the fault is cleared; the success history is not changed.
 	 */
 	public synchronized void recordReply() {
+		if (isTerminal(health.state())) {
+			return;
+		}
 		resetWaits();
 		update(ConnectionState.OK, health.lastSuccessAt(), health.lastError(), null, clock.instant());
+	}
+
+	/**
+	 * Records that the server deleted this server ID. The state is terminal: it has no retry deadline and later replies
+	 * do not clear it, so the client stops sending with this ID.
+	 *
+	 * @param error the problem behind the state
+	 */
+	public synchronized void recordServerDeleted(DeliveryError error) {
+		update(ConnectionState.SERVER_DELETED, health.lastSuccessAt(), error, null, clock.instant());
 	}
 
 	/**
@@ -87,6 +105,9 @@ public final class DeliveryMonitor implements AutoCloseable {
 	public synchronized void recordFault(ConnectionState state, DeliveryError error) {
 		if (!isFault(state)) {
 			throw new IllegalArgumentException("state " + state + " is not a connection fault");
+		}
+		if (isTerminal(health.state())) {
+			return;
 		}
 		Instant now = clock.instant();
 		Duration wait;
@@ -156,8 +177,19 @@ public final class DeliveryMonitor implements AutoCloseable {
 	public static boolean isFault(ConnectionState state) {
 		return switch (state) {
 			case UNAUTHORIZED, PROJECT_ARCHIVED, INVALID_URL, UNREACHABLE, TEMPORARILY_UNAVAILABLE -> true;
-			case NOT_CONFIGURED, CONNECTING, OK -> false;
+			case NOT_CONFIGURED, CONNECTING, OK, SERVER_DELETED -> false;
 		};
+	}
+
+	/**
+	 * Tells whether a state ends the connection for good: nothing is retried, registered or sent with this server ID
+	 * again, and only a new client with a new ID resumes delivery.
+	 *
+	 * @param state the state to check
+	 * @return true for {@link ConnectionState#SERVER_DELETED}
+	 */
+	public static boolean isTerminal(ConnectionState state) {
+		return state == ConnectionState.SERVER_DELETED;
 	}
 
 	/**

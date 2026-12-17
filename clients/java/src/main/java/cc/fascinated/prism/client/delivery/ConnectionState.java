@@ -17,5 +17,10 @@ public enum ConnectionState {
 	/** The endpoint answered as if the address does not exist. */
 	INVALID_URL,
 	/** The server is busy or failing; the client keeps retrying. */
-	TEMPORARILY_UNAVAILABLE
+	TEMPORARILY_UNAVAILABLE,
+	/**
+	 * The server was deleted in Prism, so its ID is refused for good. Terminal: nothing is retried, registered or sent
+	 * again with this ID, and queued points are dropped.
+	 */
+	SERVER_DELETED
 }

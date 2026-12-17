@@ -102,6 +102,7 @@ Send `prism.actor_traits` with the actor's pair and a `trait_revision` (a UUIDv7
 - Send `PUT /api/v1/servers/{id}/registration` with the project's secret key as a bearer token. `{id}` is a UUIDv7 that stays the same for the server's life.
 - The body has `name`, `software` (`paper`, `folia` or `velocity`), `plugin_version`, and `game_version` for backends. A backend that sits behind a proxy also sends `proxy`: `{"id": "<proxy server id>", "backend": "<name in the proxy config>"}`.
 - Register at startup, after a reload, after a name change, and about every five minutes. A registration of an archived server is refused until it is restored. `list_servers` returns the active servers of a Minecraft project with their ids, for filters and variables on the server label.
+- A deleted server's registration and events are refused with the code `server_deleted`, and its id is never accepted again. The Minecraft plugin then stops registering and sending with that id and shows the deletion in its status. To add the server again as a new server, remove its `server.id` line from the plugin config and reload; the plugin generates a new id.
 
 ### Bedrock players
 

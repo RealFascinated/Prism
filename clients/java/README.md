@@ -75,10 +75,14 @@ Keep the `ServerIdentity` for the life of the server so later registrations upda
 ## Health
 
 `health()` reports the connection state (`OK`, `UNAUTHORIZED`, `PROJECT_ARCHIVED`,
-`UNREACHABLE`, `TEMPORARILY_UNAVAILABLE`, ...), when the state last changed, the last success and error, and
+`UNREACHABLE`, `TEMPORARILY_UNAVAILABLE`, `SERVER_DELETED`, ...), when the state last changed, the last success and error, and
 when the next attempt is due. Configuration problems wait 60 seconds before the next attempt, doubling up to
 5 minutes; transient problems wait 30 seconds, doubling up to 5 minutes. Pass `healthListener` on the builder
-to be told when the state changes. `deliveryStats()` gives per-kind counts (events and metrics) for enqueued,
+to be told when the state changes.
+
+`SERVER_DELETED` means Prism deleted the server ID. It is final: nothing is retried, registered or sent with that
+ID again, queued points are dropped and new points are refused. Continue with a new `ServerIdentity`, which gives a
+new server in Prism. `deliveryStats()` gives per-kind counts (events and metrics) for enqueued,
 queued, in flight, sent, failed, retried and dropped points.
 
 ## Metrics

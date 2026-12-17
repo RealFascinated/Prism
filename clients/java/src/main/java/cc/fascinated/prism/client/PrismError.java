@@ -24,6 +24,8 @@ public record PrismError(Reason reason, String message, int statusCode, int poin
 		POINT_REJECTED,
 		/** The server refused a server registration. */
 		REGISTRATION_REJECTED,
+		/** The server was deleted in Prism: its ID is refused for good, so queued points are dropped and nothing more is sent. */
+		SERVER_DELETED,
 		/** The client was closed, so the point was not queued or could not be sent. */
 		CLOSED,
 		/** The point was not queued because it is missing or has too many properties after the default properties are added. */
