@@ -1,8 +1,10 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
 import { ProjectNotFound } from "@/components/project-not-found"
+import { setServerLabels } from "@/components/games/minecraft"
 import { findBySlug } from "@/lib/project-lookup"
 import { dashboardsQuery } from "@/lib/queries/dashboards"
 import { projectsQuery } from "@/lib/queries/orgs"
+import { minecraftServersQuery } from "@/lib/queries/servers"
 
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug")({
 	beforeLoad: async ({ context, params }) => {
@@ -15,7 +17,22 @@ export const Route = createFileRoute("/_app/$orgSlug/$projectSlug")({
 		}
 		return { project }
 	},
-	loader: ({ context }) =>
-		context.queryClient.ensureQueryData(dashboardsQuery(context.project.id)),
+	loader: async ({ context }) => {
+		const dashboards = context.queryClient.ensureQueryData(
+			dashboardsQuery(context.project.id)
+		)
+		if (context.project.type === "minecraft") {
+			const [activeServers, archivedServers] = await Promise.all([
+				context.queryClient.ensureQueryData(
+					minecraftServersQuery(context.project.id, false)
+				),
+				context.queryClient.ensureQueryData(
+					minecraftServersQuery(context.project.id, true)
+				),
+			])
+			setServerLabels([...activeServers, ...archivedServers])
+		}
+		return dashboards
+	},
 	notFoundComponent: ProjectNotFound,
 })

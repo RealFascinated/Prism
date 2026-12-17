@@ -30,7 +30,9 @@ import org.springframework.stereotype.Service;
 /**
  * Decides which series each point of a batch is stored under and enforces the series limits. A point whose series
  * does not exist yet creates it, unless its metric or its project is at the limit; then the point is merged into the
- * {@code __overflow__=true} series of its metric, so totals stay right and the number of series stays bounded.
+ * {@code __overflow__=true} series of its metric, so totals stay right and the number of series stays bounded. A point
+ * carrying a managed label is refused instead, because folding it into the overflow series would lose which entity it
+ * belonged to.
  */
 @Service
 public class MetricSeriesResolver {
@@ -61,11 +63,12 @@ public class MetricSeriesResolver {
 	 *
 	 * @param projectId the project the points belong to
 	 * @param points    validated points, may be empty
+	 * @param managedLabelKeys the label keys whose values name registered entities; a point carrying one is refused over the limit
 	 * @return the points with their series
 	 * @throws ApiException 503 {@code ingest_unavailable} when ClickHouse cannot answer, 503 {@code server_busy}
 	 *                      when every ingest connection is in use
 	 */
-	public ResolvedMetrics resolve(UUID projectId, List<ValidatedMetric> points) {
+	public ResolvedMetrics resolve(UUID projectId, List<ValidatedMetric> points, Set<String> managedLabelKeys) {
 		if (points.isEmpty()) {
 			return new ResolvedMetrics(List.of(), List.of(), 0, List.of());
 		}
@@ -110,6 +113,11 @@ public class MetricSeriesResolver {
 				createdByMetric.merge(point.name(), 1, Integer::sum);
 				createdInProject++;
 				resolved.add(new ResolvedPoint(point, entry.fingerprint()));
+				continue;
+			}
+			if (carriesManagedLabel(point, managedLabelKeys)) {
+				rejected.add(new RejectedMetric(point.index(), RejectionCode.MANAGED_SERIES_LIMIT.wireName(),
+					"The series limit of this metric or project is reached"));
 				continue;
 			}
 			TreeMap<String, String> overflowLabels = new TreeMap<>(Map.of(OVERFLOW_LABEL, "true"));
@@ -182,6 +190,10 @@ public class MetricSeriesResolver {
 			throw ClickHouseFailures.toApiException(LOGGER, "ClickHouse ingest pool exhausted",
 				"ClickHouse series lookup failed", INGEST_UNAVAILABLE, INGEST_DETAIL, exception);
 		}
+	}
+
+	private static boolean carriesManagedLabel(ValidatedMetric point, Set<String> managedLabelKeys) {
+		return point.labels().keySet().stream().anyMatch(managedLabelKeys::contains);
 	}
 
 	private record Fingerprinted(ValidatedMetric point, long fingerprint) {

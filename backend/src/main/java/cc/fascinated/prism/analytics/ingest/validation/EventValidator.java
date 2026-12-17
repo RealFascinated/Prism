@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,15 +61,52 @@ public class EventValidator {
 	 */
 	public ValidationResult validate(JsonNode events, Instant receivedAt, Duration skew, ActorBatchContext batch) {
 		List<ValidatedEvent> accepted = new ArrayList<>(events.size());
+		List<Integer> acceptedIndexes = new ArrayList<>(events.size());
 		List<RejectedEvent> rejected = new ArrayList<>();
 		for (int index = 0; index < events.size(); index++) {
 			try {
 				accepted.add(validateEvent(events.get(index), receivedAt, skew, batch));
+				acceptedIndexes.add(index);
 			} catch (EventRejection rejection) {
 				rejected.add(new RejectedEvent(index, rejection.getCode().wireName(), rejection.getMessage()));
 			}
 		}
-		return new ValidationResult(accepted, rejected);
+		return withoutUnregisteredValues(accepted, acceptedIndexes, rejected, batch);
+	}
+
+	/**
+	 * Refuses the events whose managed property values are not registered in the project, one registry lookup per managed
+	 * key for the whole batch. The refused events keep their batch index in the rejection.
+	 */
+	private static ValidationResult withoutUnregisteredValues(List<ValidatedEvent> accepted,
+		List<Integer> acceptedIndexes, List<RejectedEvent> rejected, ActorBatchContext batch) {
+		if (batch.managedKeys().isEmpty()) {
+			return new ValidationResult(accepted, rejected);
+		}
+		Map<String, List<ManagedKeyCheck.IndexedValue>> valuesByKey = new LinkedHashMap<>();
+		for (String key : batch.managedKeys().keySet()) {
+			for (int position = 0; position < accepted.size(); position++) {
+				if (accepted.get(position).properties().get(key) instanceof String value) {
+					valuesByKey.computeIfAbsent(key, (ignored) -> new ArrayList<>())
+						.add(new ManagedKeyCheck.IndexedValue(acceptedIndexes.get(position), value));
+				}
+			}
+		}
+		Map<Integer, String> refused = ManagedKeyCheck.refusedIndexes(batch.projectId(), batch.managedKeys(), valuesByKey);
+		List<ValidatedEvent> kept = new ArrayList<>(accepted.size());
+		List<RejectedEvent> refusedEvents = new ArrayList<>(rejected);
+		for (int position = 0; position < accepted.size(); position++) {
+			int index = acceptedIndexes.get(position);
+			String key = refused.get(index);
+			if (key == null) {
+				kept.add(accepted.get(position));
+			} else {
+				refusedEvents.add(new RejectedEvent(index, RejectionCode.UNREGISTERED_MANAGED_VALUE.wireName(),
+					ManagedKeyCheck.refusalMessage(key)));
+			}
+		}
+		refusedEvents.sort(Comparator.comparingInt(RejectedEvent::index));
+		return new ValidationResult(kept, refusedEvents);
 	}
 
 	private ValidatedEvent validateEvent(JsonNode event, Instant receivedAt, Duration skew, ActorBatchContext batch) {

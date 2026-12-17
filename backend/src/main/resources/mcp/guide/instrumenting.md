@@ -63,6 +63,12 @@ An event that belongs to an actor sends `actor_kind` and `actor_id` together, or
 
 Send `prism.actor_traits` with the actor's pair and a `trait_revision` (a UUIDv7). Each snapshot replaces the whole profile, it is not a patch: send every trait the actor has on each snapshot, and a trait left out of the newest snapshot is gone from the profile. The profile is the newest retained snapshot by event time, then by revision. Partition keys of the kind are not traits and are left out of the profile.
 
+## Registering a Minecraft server
+
+- Send `PUT /api/v1/servers/{id}/registration` with the project's secret key as a bearer token. `{id}` is a UUIDv7 that stays the same for the server's life.
+- The body has `name`, `software` (`paper`, `folia` or `velocity`), `plugin_version`, and `game_version` for backends. A backend that sits behind a proxy also sends `proxy`: `{"id": "<proxy server id>", "backend": "<name in the proxy config>"}`.
+- Register at startup, after a reload, after a name change, and about every five minutes. A registration of an archived server is refused until it is restored.
+
 ## After the first flush
 
 Wait one flush interval, then `list_metrics` to confirm the metric and its kind, `list_metric_labels` to confirm the labels, and build panels from the metrics guide topic.

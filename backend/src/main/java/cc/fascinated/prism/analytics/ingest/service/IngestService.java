@@ -4,6 +4,7 @@ import cc.fascinated.prism.identity.apikey.model.ApiKeyPrincipal;
 import cc.fascinated.prism.identity.apikey.service.ApiKeyAuthenticator;
 import cc.fascinated.prism.identity.apikey.service.ApiKeyGenerator;
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.common.web.BearerTokens;
 import cc.fascinated.prism.common.security.HashUtils;
 import cc.fascinated.prism.common.time.Rfc3339;
 import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
@@ -18,6 +19,7 @@ import cc.fascinated.prism.analytics.ingest.dto.IngestResponse;
 import cc.fascinated.prism.analytics.ingest.dto.RejectedMetric;
 import cc.fascinated.prism.analytics.ingest.model.ResolvedMetrics;
 import cc.fascinated.prism.analytics.ingest.validation.ActorBatchContext;
+import cc.fascinated.prism.analytics.ingest.validation.ManagedKeyCheck;
 import cc.fascinated.prism.analytics.ingest.validation.EventValidator;
 import cc.fascinated.prism.analytics.ingest.validation.MetricValidationResult;
 import cc.fascinated.prism.analytics.ingest.validation.MetricValidator;
@@ -26,6 +28,7 @@ import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
 import cc.fascinated.prism.analytics.ingest.validation.ValidationResult;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
+import cc.fascinated.prism.analytics.pack.model.ProjectPack.ManagedKey;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.usage.service.UsageCounters;
 import java.time.Clock;
@@ -35,6 +38,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -70,6 +74,7 @@ public class IngestService {
 	private final EventWriter eventWriter;
 	private final MetricValidator metricValidator;
 	private final MetricSeriesResolver metricSeriesResolver;
+	private final ManagedKeyRegistries managedKeyRegistries;
 	private final MetricWriter metricWriter;
 	private final IngestProperties properties;
 	private final UsageCounters usageCounters;
@@ -80,7 +85,8 @@ public class IngestService {
 		ActorKindService actorKindService, ActorMaintenance actorMaintenance, PackRegistry packRegistry,
 		EventWriter eventWriter, MetricValidator metricValidator, MetricSeriesResolver metricSeriesResolver,
 		MetricWriter metricWriter, IngestProperties properties,
-		UsageCounters usageCounters, IngestMetrics ingestMetrics, Clock clock) {
+		UsageCounters usageCounters, IngestMetrics ingestMetrics, ManagedKeyRegistries managedKeyRegistries, Clock clock) {
+		this.managedKeyRegistries = managedKeyRegistries;
 		this.jsonMapper = jsonMapper;
 		this.authenticator = authenticator;
 		this.eventValidator = eventValidator;
@@ -114,7 +120,7 @@ public class IngestService {
 			}
 			return null;
 		}
-		return authenticate(bearerToken(authorization), false, origin);
+		return authenticate(BearerTokens.of(authorization), false, origin);
 	}
 
 	/**
@@ -203,8 +209,11 @@ public class IngestService {
 			return new IngestResponse(result.accepted().size(), result.rejected(), 0, 0, List.of());
 		}
 
-		MetricValidationResult metricResult = metricValidator.validate(metrics, receivedAt, skew);
-		ResolvedMetrics resolved = metricSeriesResolver.resolve(principal.projectId(), metricResult.accepted());
+		Map<String, ManagedKeyRegistry> managedKeys = managedKeysOf(packRegistry.require(principal.projectType()));
+		MetricValidationResult metricResult = ManagedKeyCheck.withoutUnregisteredMetrics(principal.projectId(),
+			managedKeys, metricValidator.validate(metrics, receivedAt, skew));
+		ResolvedMetrics resolved = metricSeriesResolver.resolve(principal.projectId(), metricResult.accepted(),
+			managedKeys.keySet());
 		if (!resolved.points().isEmpty()) {
 			metricWriter.write(principal.projectId(), receivedAt, resolved, token);
 		}
@@ -239,7 +248,22 @@ public class IngestService {
 		ProjectPack pack = packRegistry.require(principal.projectType());
 		Map<String, EventDescriptor> eventsByName = pack.events().stream()
 			.collect(Collectors.toMap(EventDescriptor::name, Function.identity()));
-		return new ActorBatchContext(principal.kind(), rulesByKind, eventsByName, pack.propertySchemas(), browserAddress);
+		return new ActorBatchContext(principal.kind(), rulesByKind, eventsByName, pack.propertySchemas(), browserAddress,
+			principal.projectId(), managedKeysOf(pack));
+	}
+
+	/**
+	 * Resolves the registry of each managed key a pack declares, so the batch can check the values against them.
+	 *
+	 * @param pack the project's pack
+	 * @return the registry of each managed key, keyed by key
+	 */
+	private Map<String, ManagedKeyRegistry> managedKeysOf(ProjectPack pack) {
+		Map<String, ManagedKeyRegistry> managedKeys = new LinkedHashMap<>();
+		for (ManagedKey managed : pack.managedKeys()) {
+			managedKeys.put(managed.key(), managedKeyRegistries.require(managed.registry()));
+		}
+		return managedKeys;
 	}
 
 	/**
@@ -265,7 +289,7 @@ public class IngestService {
 		if (!events.isEmpty()) {
 			eventWriter.write(projectId, retentionDays, receivedAt, events, token);
 		}
-		ResolvedMetrics resolved = metricSeriesResolver.resolve(projectId, metrics);
+		ResolvedMetrics resolved = metricSeriesResolver.resolve(projectId, metrics, Set.of());
 		if (!resolved.points().isEmpty()) {
 			metricWriter.write(projectId, receivedAt, resolved, token);
 		}
@@ -305,14 +329,6 @@ public class IngestService {
 
 	private static ApiException invalidKey() {
 		return new ApiException(HttpStatus.UNAUTHORIZED, "invalid_key", "The API key is not valid for this request");
-	}
-
-	private static String bearerToken(String authorization) {
-		if (authorization == null || authorization.length() < 7
-			|| !authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
-			return null;
-		}
-		return authorization.substring(7).trim();
 	}
 
 	private static UUID parseBatchId(JsonNode node) {

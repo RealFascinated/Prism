@@ -1,11 +1,13 @@
 package cc.fascinated.prism.analytics.ingest.validation;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
+import cc.fascinated.prism.analytics.ingest.service.ManagedKeyRegistry;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import com.networknt.schema.Schema;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * What the event validator needs to know about one batch, resolved once before any event is checked.
@@ -16,7 +18,10 @@ import java.util.Optional;
  * @param propertySchemas the compiled property schema of each catalogued event that declares one
  * @param browserAddress the address of the browser that sent the batch, present only for an authenticated PUBLIC key
  *                       whose request carried a trusted forwarded address
+ * @param projectId the project the batch was sent to
+ * @param managedKeys the registry of each event property whose values must name registered entities
  */
 public record ActorBatchContext(ApiKeyKind keyKind, Map<String, ActorRules> rulesByKind,
-	Map<String, EventDescriptor> eventsByName, Map<String, Schema> propertySchemas, Optional<String> browserAddress) {
+	Map<String, EventDescriptor> eventsByName, Map<String, Schema> propertySchemas, Optional<String> browserAddress,
+	UUID projectId, Map<String, ManagedKeyRegistry> managedKeys) {
 }

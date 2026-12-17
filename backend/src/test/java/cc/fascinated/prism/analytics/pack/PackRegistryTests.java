@@ -52,7 +52,7 @@ class PackRegistryTests {
 
 	@Test
 	void loadsListedTypesWithTheirPresets() {
-		PackRegistry registry = new PackRegistry(objectMapper, List.of("generic", "minecraft"), SESSION_TOPOLOGY_IDS);
+		PackRegistry registry = new PackRegistry(objectMapper, List.of("generic", "minecraft"), SESSION_TOPOLOGY_IDS, Set.of("minecraft_servers"));
 
 		assertThat(registry.list()).extracting(ProjectPack::type).containsExactly("generic", "minecraft");
 		assertThat(registry.require("generic").presets()).containsOnlyKeys("generic", "web");
@@ -71,7 +71,7 @@ class PackRegistryTests {
 
 	@Test
 	void unknownTypeIsRejectedWithoutDefault() {
-		PackRegistry registry = new PackRegistry(objectMapper, List.of("generic", "minecraft"), SESSION_TOPOLOGY_IDS);
+		PackRegistry registry = new PackRegistry(objectMapper, List.of("generic", "minecraft"), SESSION_TOPOLOGY_IDS, Set.of("minecraft_servers"));
 
 		assertThatThrownBy(() -> registry.require("nope")).isInstanceOf(ApiException.class);
 		assertThatThrownBy(() -> registry.require(null)).isInstanceOf(ApiException.class);
@@ -79,7 +79,7 @@ class PackRegistryTests {
 
 	@Test
 	void syntheticThirdPackLoadsWithoutCodeChanges() {
-		PackRegistry registry = new PackRegistry(objectMapper, List.of("generic", "minecraft", "synthetic"), SESSION_TOPOLOGY_IDS);
+		PackRegistry registry = new PackRegistry(objectMapper, List.of("generic", "minecraft", "synthetic"), SESSION_TOPOLOGY_IDS, Set.of("minecraft_servers"));
 
 		ProjectPack synthetic = registry.require("synthetic");
 		assertThat(synthetic.label()).isEqualTo("Synthetic");
@@ -159,7 +159,7 @@ class PackRegistryTests {
 		List<EventDescriptor> duplicated = new ArrayList<>(minecraft.events());
 		duplicated.add(minecraft.events().get(0));
 		ProjectPack pack = new ProjectPack(minecraft.type(), minecraft.label(), minecraft.pageIds(), minecraft.pages(),
-			minecraft.presets(), minecraft.layerNames(), duplicated, minecraft.metrics(), minecraft.propertySchemas(), minecraft.sessionTopology());
+			minecraft.presets(), minecraft.layerNames(), duplicated, minecraft.metrics(), minecraft.propertySchemas(), minecraft.sessionTopology(), List.of());
 
 		assertThatThrownBy(() -> PackValidator.validate(pack)).hasMessageContaining("declared twice");
 	}
@@ -181,7 +181,7 @@ class PackRegistryTests {
 		ProjectPack minecraft = minecraftPack();
 		ProjectPack badPageId = new ProjectPack(minecraft.type(), minecraft.label(), List.of("Server Detail"),
 			List.of(), minecraft.presets(), minecraft.layerNames(), minecraft.events(), minecraft.metrics(),
-			minecraft.propertySchemas(), minecraft.sessionTopology());
+			minecraft.propertySchemas(), minecraft.sessionTopology(), List.of());
 
 		assertThatThrownBy(() -> PackValidator.validate(badPageId)).hasMessageContaining("page id");
 	}
@@ -194,7 +194,7 @@ class PackRegistryTests {
 		List<EventDescriptor> events = new ArrayList<>(minecraft.events());
 		events.add(new EventDescriptor("kiosk.tap", "Tap", List.of("kiosk"), false, List.of(), List.of(), List.of(), null));
 		ProjectPack pack = new ProjectPack(minecraft.type(), minecraft.label(), minecraft.pageIds(), minecraft.pages(),
-			minecraft.presets(), layerNames, events, minecraft.metrics(), minecraft.propertySchemas(), minecraft.sessionTopology());
+			minecraft.presets(), layerNames, events, minecraft.metrics(), minecraft.propertySchemas(), minecraft.sessionTopology(), List.of());
 
 		PackValidator.validate(pack);
 	}
@@ -207,7 +207,7 @@ class PackRegistryTests {
 			List.of(), null));
 		ProjectPack wrongLayer = new ProjectPack(minecraft.type(), minecraft.label(), minecraft.pageIds(),
 			minecraft.pages(), minecraft.presets(), minecraft.layerNames(), mislayered, minecraft.metrics(),
-			minecraft.propertySchemas(), minecraft.sessionTopology());
+			minecraft.propertySchemas(), minecraft.sessionTopology(), List.of());
 
 		assertThatThrownBy(() -> PackValidator.validate(wrongLayer)).hasMessageContaining("may not report");
 
@@ -216,7 +216,7 @@ class PackRegistryTests {
 			List.of(), null));
 		ProjectPack ghostLayer = new ProjectPack(minecraft.type(), minecraft.label(), minecraft.pageIds(),
 			minecraft.pages(), minecraft.presets(), minecraft.layerNames(), unknownLayer, minecraft.metrics(),
-			minecraft.propertySchemas(), minecraft.sessionTopology());
+			minecraft.propertySchemas(), minecraft.sessionTopology(), List.of());
 		assertThatThrownBy(() -> PackValidator.validate(ghostLayer)).hasMessageContaining("may not report");
 	}
 
@@ -234,7 +234,7 @@ class PackRegistryTests {
 			: event).toList();
 		ProjectPack duplicated = new ProjectPack(minecraft.type(), minecraft.label(), minecraft.pageIds(),
 			minecraft.pages(), minecraft.presets(), minecraft.layerNames(), events, minecraft.metrics(),
-			minecraft.propertySchemas(), minecraft.sessionTopology());
+			minecraft.propertySchemas(), minecraft.sessionTopology(), List.of());
 		assertThatThrownBy(() -> PackValidator.validate(duplicated)).hasMessageContaining("enriched key country");
 	}
 
@@ -269,21 +269,21 @@ class PackRegistryTests {
 				event.enriched(), List.of(),event.schema())
 			: event).toList();
 		return new ProjectPack(pack.type(), pack.label(), pack.pageIds(), pack.pages(), pack.presets(),
-			pack.layerNames(), events, pack.metrics(), pack.propertySchemas(), pack.sessionTopology());
+			pack.layerNames(), events, pack.metrics(), pack.propertySchemas(), pack.sessionTopology(), List.of());
 	}
 
 	private ProjectPack minecraftPack() {
-		return new PackRegistry(objectMapper, List.of("minecraft"), SESSION_TOPOLOGY_IDS).require("minecraft");
+		return new PackRegistry(objectMapper, List.of("minecraft"), SESSION_TOPOLOGY_IDS, Set.of("minecraft_servers")).require("minecraft");
 	}
 
 	private ProjectPack withPreset(ProjectPack pack, String presetJson) throws Exception {
 		ActorRules rules = objectMapper.readValue(presetJson, ActorRules.class);
 		return new ProjectPack(pack.type(), pack.label(), pack.pageIds(), pack.pages(), Map.of("minecraft", rules),
-			pack.layerNames(), pack.events(), pack.metrics(), pack.propertySchemas(), pack.sessionTopology());
+			pack.layerNames(), pack.events(), pack.metrics(), pack.propertySchemas(), pack.sessionTopology(), List.of());
 	}
 
 	private ProjectPack withPages(ProjectPack pack, List<String> pages) {
 		return new ProjectPack(pack.type(), pack.label(), pack.pageIds(), pages, pack.presets(), pack.layerNames(),
-			pack.events(), pack.metrics(), pack.propertySchemas(), pack.sessionTopology());
+			pack.events(), pack.metrics(), pack.propertySchemas(), pack.sessionTopology(), List.of());
 	}
 }

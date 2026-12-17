@@ -1,23 +1,63 @@
 package cc.fascinated.prism.analytics.game.minecraft.server.service;
 
 import cc.fascinated.prism.analytics.actor.service.PartitionResolver;
+import cc.fascinated.prism.analytics.game.minecraft.MinecraftProjects;
+import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerRequest;
+import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerRequest.ProxyLink;
+import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerResponse;
+import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerId;
+import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerRow;
+import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftSoftware;
 import cc.fascinated.prism.analytics.game.minecraft.server.repository.MinecraftServerRepository;
+import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.common.persistence.ConstraintViolations;
+import cc.fascinated.prism.common.validation.TextFormats;
+import cc.fascinated.prism.identity.access.service.AccessService;
+import cc.fascinated.prism.identity.access.service.ProjectAccess;
+import cc.fascinated.prism.identity.access.service.ProjectPermission;
+import cc.fascinated.prism.platform.audit.model.AuditAction;
+import cc.fascinated.prism.platform.audit.model.AuditDetailKey;
+import cc.fascinated.prism.platform.audit.model.AuditEvent;
+import cc.fascinated.prism.platform.audit.model.AuditTargetType;
+import cc.fascinated.prism.platform.audit.service.AuditService;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Resolves the names a proxy uses for its backends to registered Minecraft servers. It is the only server lookup, and
- * the generic session core reaches it through {@link PartitionResolver}.
+ * Registers Minecraft servers and resolves the names a proxy uses for its backends to them. It is the only server lookup,
+ * and the generic session core reaches it through {@link PartitionResolver}.
  */
 @Service
 public class MinecraftServerService implements PartitionResolver {
 
-	private final MinecraftServerRepository serverRepository;
+	/** The most servers a single list returns. */
+	public static final int MAX_LISTED_SERVERS = 500;
 
-	public MinecraftServerService(MinecraftServerRepository serverRepository) {
+	private static final String PROXY_LINK_CONSTRAINT = "minecraft_servers_project_id_proxy_id_proxy_backend_key";
+
+	private final MinecraftServerRepository serverRepository;
+	private final ApplicationEventPublisher eventPublisher;
+	private final AccessService accessService;
+	private final AuditService auditService;
+	private final Clock clock;
+
+	public MinecraftServerService(MinecraftServerRepository serverRepository, ApplicationEventPublisher eventPublisher,
+		AccessService accessService, AuditService auditService, Clock clock) {
 		this.serverRepository = serverRepository;
+		this.eventPublisher = eventPublisher;
+		this.accessService = accessService;
+		this.auditService = auditService;
+		this.clock = clock;
 	}
 
 	/**
@@ -36,5 +76,211 @@ public class MinecraftServerService implements PartitionResolver {
 	@Override
 	public Optional<UUID> resolvePartition(UUID projectId, String partitionName) {
 		return resolveProxyBackend(projectId, partitionName);
+	}
+
+	/**
+	 * Lists a project's active servers, or its archived ones, in name order. Readable while the project is archived.
+	 *
+	 * @param userId the caller
+	 * @param projectId the project
+	 * @param archived whether to list the archived servers
+	 * @return the servers, at most {@link #MAX_LISTED_SERVERS}
+	 * @throws ApiException 404 {@code project_not_found}, 404 {@code minecraft_not_enabled}
+	 */
+	@Transactional(readOnly = true)
+	public List<MinecraftServerResponse> list(UUID userId, UUID projectId, boolean archived) {
+		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW);
+		MinecraftProjects.require(access.project());
+		return serverRepository.listOfProject(projectId, archived, PageRequest.of(0, MAX_LISTED_SERVERS)).stream()
+			.map(MinecraftServerResponse::of).toList();
+	}
+
+	/**
+	 * Reads one server, archived or not.
+	 *
+	 * @param userId the caller
+	 * @param projectId the project
+	 * @param serverId the server's ID
+	 * @return the server
+	 * @throws ApiException 404 {@code server_not_found}, 404 {@code minecraft_not_enabled}
+	 */
+	@Transactional(readOnly = true)
+	public MinecraftServerResponse get(UUID userId, UUID projectId, UUID serverId) {
+		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW);
+		MinecraftProjects.require(access.project());
+		return MinecraftServerResponse.of(findServer(projectId, serverId));
+	}
+
+	/**
+	 * Registers a server, or refreshes its registration. Called by the server's plugin at startup, after a reload, after
+	 * a name change and periodically; never per event. A backend may name the proxy it is reached through; a new or moved
+	 * link republishes the player kind so its sessions rebuild.
+	 *
+	 * @param projectId the project the key belongs to
+	 * @param serverId the server's stable UUIDv7
+	 * @param request the registration
+	 * @return the server after the write
+	 * @throws ApiException 400 {@code invalid_registration} for a value that is not allowed, 400
+	 *                      {@code invalid_server_link} when the proxy is not a registered proxy of the project, 409
+	 *                      {@code server_archived}, 409 {@code server_layer_conflict} when the ID belongs to a server
+	 *                      of the other kind, 409 {@code proxy_link_taken} when another backend uses the same proxy name
+	 */
+	@Transactional
+	public MinecraftServerResponse register(UUID projectId, UUID serverId, MinecraftServerRequest request) {
+		MinecraftSoftware software = MinecraftSoftware.fromWireName(request.software()).orElseThrow(
+			() -> invalidRegistration("Software must be paper, folia or velocity"));
+		if (!TextFormats.isUsableText(request.name())) {
+			throw invalidRegistration("Name must be printable text");
+		}
+		if (!software.isProxy() && (request.gameVersion() == null || request.gameVersion().isBlank())) {
+			throw invalidRegistration("Backends must send game_version");
+		}
+		ProxyLink link = request.proxy();
+		if (link != null) {
+			if (software.isProxy() || !TextFormats.isUsableText(link.backend())) {
+				throw invalidLink();
+			}
+			requireRegisteredProxy(projectId, link.id());
+		}
+		MinecraftServerId id = new MinecraftServerId(projectId, serverId);
+		Optional<MinecraftServerRow> existing = serverRepository.findById(id);
+		existing.ifPresent((row) -> requireRegistrable(row, software));
+
+		Instant now = clock.instant();
+		boolean linkChanged = link != null && existing.map((row) -> !Objects.equals(row.getProxyId(), link.id())
+			|| !Objects.equals(row.getProxyBackend(), link.backend())).orElse(true);
+		int written;
+		try {
+			written = serverRepository.register(projectId, serverId, request.name(), software.wireName(),
+				request.pluginVersion(), request.gameVersion(), now, link == null ? null : link.id(),
+				link == null ? null : link.backend(), MinecraftSoftware.proxyWireNames(), software.isProxy());
+		} catch (DataIntegrityViolationException exception) {
+			throw ConstraintViolations.conflictOrSelf(exception, PROXY_LINK_CONSTRAINT, "proxy_link_taken",
+				"Another backend already uses this proxy name");
+		}
+		if (written == 0) {
+			requireRegistrable(findServer(projectId, serverId), software);
+			throw versionConflict();
+		}
+		if (linkChanged) {
+			eventPublisher.publishEvent(new ProxyLinksChanged(projectId));
+		}
+		return MinecraftServerResponse.of(findServer(projectId, serverId));
+	}
+
+	/**
+	 * Archives a server. Its name and facts stay, but it leaves the active list and stops accepting registrations.
+	 *
+	 * @param userId the caller
+	 * @param projectId the project
+	 * @param serverId the server's ID
+	 * @param expectedRevision the revision the caller read
+	 * @return the archived server
+	 * @throws ApiException 404 {@code server_not_found}, 409 {@code server_archived} when already archived, 409
+	 *                      {@code version_conflict}, 409 {@code project_archived}, 403 {@code forbidden}
+	 */
+	@Transactional
+	public MinecraftServerResponse archive(UUID userId, UUID projectId, UUID serverId, long expectedRevision) {
+		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
+			ProjectPermission.EDIT_SETTINGS);
+		MinecraftProjects.require(access.project());
+		MinecraftServerRow current = findServer(projectId, serverId);
+		if (current.getArchivedAt() != null) {
+			throw new ApiException(HttpStatus.CONFLICT, "server_archived", "This server is already archived");
+		}
+		if (serverRepository.archive(projectId, serverId, expectedRevision, clock.instant()) == 0) {
+			throw versionConflict();
+		}
+		recordServer(AuditAction.MINECRAFT_SERVER_ARCHIVED, userId, access, serverId, current.getName());
+		return MinecraftServerResponse.of(findServer(projectId, serverId));
+	}
+
+	/**
+	 * Restores an archived server so it accepts registrations and appears in the active list again.
+	 *
+	 * @param userId the caller
+	 * @param projectId the project
+	 * @param serverId the server's ID
+	 * @param expectedRevision the revision the caller read
+	 * @return the restored server
+	 * @throws ApiException 404 {@code server_not_found}, 409 {@code server_not_archived}, 409 {@code version_conflict},
+	 *                      409 {@code project_archived}, 403 {@code forbidden}
+	 */
+	@Transactional
+	public MinecraftServerResponse restore(UUID userId, UUID projectId, UUID serverId, long expectedRevision) {
+		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
+			ProjectPermission.EDIT_SETTINGS);
+		MinecraftProjects.require(access.project());
+		MinecraftServerRow current = findServer(projectId, serverId);
+		if (current.getArchivedAt() == null) {
+			throw new ApiException(HttpStatus.CONFLICT, "server_not_archived", "This server is not archived");
+		}
+		if (serverRepository.restore(projectId, serverId, expectedRevision) == 0) {
+			throw versionConflict();
+		}
+		recordServer(AuditAction.MINECRAFT_SERVER_RESTORED, userId, access, serverId, current.getName());
+		return MinecraftServerResponse.of(findServer(projectId, serverId));
+	}
+
+	private MinecraftServerRow findServer(UUID projectId, UUID serverId) {
+		return serverRepository.findById(new MinecraftServerId(projectId, serverId)).orElseThrow(
+			() -> new ApiException(HttpStatus.NOT_FOUND, "server_not_found", "Server not found"));
+	}
+
+	/**
+	 * Refuses a registration of a server that is archived or belongs to the other kind of server.
+	 *
+	 * @param row the stored server
+	 * @param software the software the registration declares
+	 * @throws ApiException 409 {@code server_archived} or 409 {@code server_layer_conflict}
+	 */
+	private static void requireRegistrable(MinecraftServerRow row, MinecraftSoftware software) {
+		if (row.getArchivedAt() != null) {
+			throw new ApiException(HttpStatus.CONFLICT, "server_archived",
+				"This server is archived. Restore it before it registers again");
+		}
+		boolean storedAsProxy = MinecraftSoftware.fromWireName(row.getSoftware())
+			.map(MinecraftSoftware::isProxy).orElse(false);
+		if (storedAsProxy != software.isProxy()) {
+			throw new ApiException(HttpStatus.CONFLICT, "server_layer_conflict",
+				"This server ID belongs to a server of another kind. Use a new server ID");
+		}
+	}
+
+	/**
+	 * Requires the linked proxy to be an active proxy of the same project.
+	 *
+	 * @param projectId the project
+	 * @param proxyId the proxy's server ID from the link
+	 * @throws ApiException 400 {@code invalid_server_link}
+	 */
+	private void requireRegisteredProxy(UUID projectId, UUID proxyId) {
+		boolean registeredProxy = serverRepository.findById(new MinecraftServerId(projectId, proxyId))
+			.filter((row) -> row.getArchivedAt() == null)
+			.flatMap((row) -> MinecraftSoftware.fromWireName(row.getSoftware()))
+			.map(MinecraftSoftware::isProxy).orElse(false);
+		if (!registeredProxy) {
+			throw invalidLink();
+		}
+	}
+
+	private void recordServer(AuditAction action, UUID userId, ProjectAccess access, UUID serverId, String name) {
+		auditService.record(AuditEvent.of(action).actor(userId).org(access.project().getOrgId())
+			.project(access.project().getId()).target(AuditTargetType.MINECRAFT_SERVER, serverId)
+			.detail(AuditDetailKey.NAME, name));
+	}
+
+	private static ApiException invalidRegistration(String detail) {
+		return new ApiException(HttpStatus.BAD_REQUEST, "invalid_registration", detail);
+	}
+
+	private static ApiException invalidLink() {
+		return new ApiException(HttpStatus.BAD_REQUEST, "invalid_server_link",
+			"The proxy must be an active proxy of this project");
+	}
+
+	private static ApiException versionConflict() {
+		return new ApiException(HttpStatus.CONFLICT, "version_conflict",
+			"The server changed since it was read. Reload it and try again");
 	}
 }

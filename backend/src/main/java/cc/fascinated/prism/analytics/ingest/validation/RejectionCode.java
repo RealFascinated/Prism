@@ -23,7 +23,9 @@ public enum RejectionCode {
 	TOO_MANY_LABELS,
 	INVALID_WINDOW,
 	INVALID_HISTOGRAM,
-	TOO_MANY_BUCKETS;
+	TOO_MANY_BUCKETS,
+	UNREGISTERED_MANAGED_VALUE,
+	MANAGED_SERIES_LIMIT;
 
 	public String wireName() {
 		return name().toLowerCase(java.util.Locale.ROOT);

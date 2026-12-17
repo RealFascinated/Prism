@@ -12,7 +12,9 @@ public enum AuditTargetType {
 	API_KEY("api_key"),
 	ACCESS_TOKEN("access_token"),
 	DASHBOARD("dashboard"),
-	METRIC("metric");
+	METRIC("metric"),
+	MINECRAFT_SERVER("minecraft_server"),
+	MINECRAFT_DOMAIN("minecraft_domain");
 
 	private final String value;
 

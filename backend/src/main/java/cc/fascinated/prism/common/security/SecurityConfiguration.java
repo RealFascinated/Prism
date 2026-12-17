@@ -47,6 +47,8 @@ public class SecurityConfiguration {
 		http.authorizeHttpRequests((requests) -> requests
 			.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
 			.requestMatchers(ApiPaths.INGEST, ApiPaths.API_DOCS).permitAll()
+			// The registration route authenticates its secret key itself, so it needs no session.
+			.requestMatchers(ApiPaths.SERVER_REGISTRATION).permitAll()
 			// The MCP filter authenticates bearer tokens itself, so the session chain must not require a session here.
 			.requestMatchers(ApiPaths.MCP, ApiPaths.MCP + "/**").permitAll()
 			.requestMatchers("/api/v1/setup/status", "/api/v1/setup", "/api/v1/auth/login",
@@ -65,7 +67,8 @@ public class SecurityConfiguration {
 		// is decided per origin from the PUBLIC keys' allowlists.
 		http.csrf((csrf) -> csrf.csrfTokenRepository(csrfTokenRepository)
 			.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
-			.ignoringRequestMatchers(ApiPaths.INGEST, ApiPaths.MCP, ApiPaths.MCP + "/**"));
+			.ignoringRequestMatchers(ApiPaths.INGEST, ApiPaths.SERVER_REGISTRATION, ApiPaths.MCP,
+				ApiPaths.MCP + "/**"));
 		http.addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class);
 		http.addFilterBefore(new AbsoluteSessionTimeoutFilter(authProperties.absoluteSessionTimeout(), clock),
 			SecurityContextHolderFilter.class);

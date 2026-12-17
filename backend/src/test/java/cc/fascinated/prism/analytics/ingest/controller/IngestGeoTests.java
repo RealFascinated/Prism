@@ -3,6 +3,8 @@ package cc.fascinated.prism.analytics.ingest.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
+import cc.fascinated.prism.support.BrowserClient;
+import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IngestClient;
 import cc.fascinated.prism.support.IngestClient.Response;
 import cc.fascinated.prism.support.IntegrationTestBase;
@@ -24,6 +26,9 @@ import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.json.JsonMapper;
 
 class IngestGeoTests extends IntegrationTestBase {
+
+	/** A registered Minecraft server, so events that name it pass the managed-key check. */
+	private static final String SERVER_ID = "018f3c2a-7b8c-7d4e-9f10-0123456789ab";
 
 	/** A documentation-range address that the synthetic database maps to AU. The sentinel must never be stored. */
 	private static final String SENTINEL_ADDRESS = "203.0.113.77";
@@ -70,6 +75,12 @@ class IngestGeoTests extends IntegrationTestBase {
 		var rules = packRegistry.require("minecraft").presets().get("minecraft");
 		jdbcTemplate.update("INSERT INTO actor_kinds (project_id, kind, rules) VALUES (?, ?, CAST(? AS jsonb))",
 			seeded.projectId(), rules.kind(), jsonMapper.writeValueAsString(rules));
+		String secretKey = ProjectFixtures.apiKey(jdbcTemplate, seeded.projectId(), null, "SECRET", false,
+			new String[0]).key();
+		Reply registered = new BrowserClient(port).withHeader("Authorization", "Bearer " + secretKey)
+			.put("/api/v1/servers/" + SERVER_ID + "/registration",
+				"{\"name\":\"lobby\",\"software\":\"paper\",\"plugin_version\":\"1.0.0\",\"game_version\":\"1.21.4\"}");
+		assertThat(registered.status()).as(String.valueOf(registered.body())).isEqualTo(200);
 		return seeded;
 	}
 

@@ -57,10 +57,26 @@ public final class PackValidator {
 	 * @param sessionTopologyIds the topology ids the server registers
 	 * @throws IllegalArgumentException when the pack breaks a rule, with the rule in the message
 	 */
-	public static void validate(ProjectPack pack, Set<String> sessionTopologyIds) {
+	public static void validate(ProjectPack pack, Set<String> sessionTopologyIds, Set<String> managedKeyRegistryIds) {
 		validate(pack);
 		if (!sessionTopologyIds.contains(pack.sessionTopology())) {
 			throw reject("session topology " + pack.sessionTopology() + " is not registered");
+		}
+		validateManagedKeys(pack, managedKeyRegistryIds);
+	}
+
+	private static void validateManagedKeys(ProjectPack pack, Set<String> managedKeyRegistryIds) {
+		Set<String> seen = new HashSet<>();
+		for (ProjectPack.ManagedKey managed : pack.managedKeys()) {
+			if (managed.key() == null || managed.key().isBlank()) {
+				throw reject("a managed key has no name");
+			}
+			if (!seen.add(managed.key())) {
+				throw reject("managed key " + managed.key() + " is listed twice");
+			}
+			if (!managedKeyRegistryIds.contains(managed.registry())) {
+				throw reject("managed key " + managed.key() + " names an unknown registry " + managed.registry());
+			}
 		}
 	}
 

@@ -1,11 +1,13 @@
 package cc.fascinated.prism.analytics.ingest.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
+import cc.fascinated.prism.analytics.ingest.dto.RejectedMetric;
 import cc.fascinated.prism.analytics.ingest.model.MetricSeries;
 import cc.fascinated.prism.analytics.ingest.model.ResolvedMetrics;
 import cc.fascinated.prism.analytics.ingest.validation.MetricFingerprints;
@@ -20,6 +22,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -49,7 +52,7 @@ class MetricSeriesResolverTests {
 	}
 
 	private ResolvedMetrics resolveAndStore(ValidatedMetric... points) {
-		ResolvedMetrics resolved = resolver.resolve(PROJECT_ID, List.of(points));
+		ResolvedMetrics resolved = resolver.resolve(PROJECT_ID, List.of(points), Set.of());
 		table.store(resolved.series());
 		return resolved;
 	}
@@ -141,6 +144,19 @@ class MetricSeriesResolverTests {
 	}
 
 	/** Answers the existing-series lookup and the count lookup from an in-memory set of series. */
+	@Test
+	void managedLabelPointsOverTheLimitAreRefusedInsteadOfFoldingIntoTheOverflowSeries() {
+		resolveAndStore(counter(0, "m", "a"), counter(1, "m", "b"), counter(2, "m", "c"));
+
+		ResolvedMetrics response = resolver.resolve(PROJECT_ID, List.of(counter(0, "m", "d"), counter(1, "m", "a")),
+			Set.of("id"));
+
+		assertThat(response.overflowed()).isZero();
+		assertThat(response.rejected()).extracting(RejectedMetric::index, RejectedMetric::code)
+			.containsExactly(tuple(0, "managed_series_limit"));
+		assertThat(response.points()).extracting((point) -> point.metric().index()).containsExactly(1);
+	}
+
 	private static final class FakeSeriesTable {
 
 		private static final Instant NOW = Instant.now();

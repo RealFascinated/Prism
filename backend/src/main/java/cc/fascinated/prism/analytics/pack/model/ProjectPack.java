@@ -25,10 +25,19 @@ import tools.jackson.databind.JsonNode;
  * @param metrics the metric catalogue
  * @param propertySchemas the compiled JSON Schema of each event that declares one, keyed by event name
  * @param sessionTopology the id of the session topology that publishes the type's actor sessions
+ * @param managedKeys the event properties and metric labels whose values must name registered entities
  */
 public record ProjectPack(String type, String label, List<String> pageIds, List<String> pages,
 	Map<String, ActorRules> presets, Map<String, List<String>> layerNames, List<EventDescriptor> events,
-	List<MetricDescriptor> metrics, Map<String, Schema> propertySchemas, String sessionTopology) {
+	List<MetricDescriptor> metrics, Map<String, Schema> propertySchemas, String sessionTopology,
+	List<ManagedKey> managedKeys) {
+
+	/**
+	 * Treats a manifest without a {@code managedKeys} list as declaring none.
+	 */
+	public ProjectPack {
+		managedKeys = managedKeys == null ? List.of() : managedKeys;
+	}
 
 	/**
 	 * An event the pack describes.
@@ -76,5 +85,15 @@ public record ProjectPack(String type, String label, List<String> pageIds, List<
 	 */
 	@JsonIgnoreProperties(ignoreUnknown = false)
 	public record MetricDescriptor(String name, String label, List<String> labels) {
+	}
+
+	/**
+	 * A key whose values must name entities the project has registered, such as a server label.
+	 *
+	 * @param key the event property and metric label name
+	 * @param registry the ID of the registry that decides which values are registered
+	 */
+	@JsonIgnoreProperties(ignoreUnknown = false)
+	public record ManagedKey(String key, String registry) {
 	}
 }

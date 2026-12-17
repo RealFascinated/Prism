@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.pack.config;
 
 import cc.fascinated.prism.analytics.actor.service.SessionTopologies;
+import cc.fascinated.prism.analytics.ingest.service.ManagedKeyRegistries;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.context.annotation.Bean;
@@ -10,7 +11,9 @@ import org.springframework.context.annotation.Configuration;
 public class PackConfiguration {
 
 	@Bean
-	PackRegistry packRegistry(ObjectMapper objectMapper, SessionTopologies sessionTopologies) {
-		return new PackRegistry(objectMapper, PackRegistry.builtInTypes(), sessionTopologies.ids());
+	PackRegistry packRegistry(ObjectMapper objectMapper, SessionTopologies sessionTopologies,
+		ManagedKeyRegistries managedKeyRegistries) {
+		return new PackRegistry(objectMapper, PackRegistry.builtInTypes(), sessionTopologies.ids(),
+			managedKeyRegistries.ids());
 	}
 }

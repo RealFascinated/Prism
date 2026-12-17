@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
 import cc.fascinated.prism.support.AccountFixtures.Account;
+import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.EventFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
@@ -148,6 +149,12 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 		Reply enabled = owner.client().put("/api/v1/projects/" + minecraftProjectId + "/actor-kinds/player",
 			"{\"expectedRevision\":0,\"preset\":\"minecraft\"}");
 		assertThat(enabled.status()).as(String.valueOf(enabled.body())).isEqualTo(200);
+		String serverKey = ProjectFixtures.apiKey(jdbcTemplate, minecraftProjectId, null, "SECRET", false,
+			new String[0]).key();
+		Reply registered = new BrowserClient(port).withHeader("Authorization", "Bearer " + serverKey)
+			.put("/api/v1/servers/" + SERVER_UUID + "/registration",
+				"{\"name\":\"lobby\",\"software\":\"paper\",\"plugin_version\":\"1.0.0\",\"game_version\":\"1.21.4\"}");
+		assertThat(registered.status()).as(String.valueOf(registered.body())).isEqualTo(200);
 		ingest(minecraftProjectId, "{\"event_name\":\"prism.actor_traits\",\"timestamp\":\"" + now.minus(1, ChronoUnit.HOURS)
 			+ "\",\"actor_kind\":\"player\",\"actor_id\":\"" + PLAYER_UUID + "\",\"properties\":{\"layer\":\"backend\","
 			+ "\"trait_revision\":\"" + OLDER_REVISION + "\",\"player_uuid\":\"" + PLAYER_UUID

@@ -206,6 +206,20 @@ public class ActorKindService {
 		return toResponse(findKind(projectId, kind));
 	}
 
+	/**
+	 * Republishes a kind's current rules at a new revision, so its sessions rebuild through the scheduler. Used when game
+	 * data the kind's sessions read changes, such as a server link. A kind with an edit already waiting needs nothing more:
+	 * that edit publishes a new revision too.
+	 *
+	 * @param projectId the project
+	 * @param kind the kind to republish; a kind the project has not enabled is left alone
+	 */
+	@Transactional
+	public void republish(UUID projectId, String kind) {
+		actorKindRepository.findOfProject(projectId, kind).ifPresent((row) ->
+			actorKindRepository.stagePendingRules(projectId, kind, row.getRevision(), row.getRules()));
+	}
+
 	private void createKind(UUID projectId, String kind, ActorRules requested, ProjectPack pack) {
 		pack.presets().values().stream().filter((preset) -> kind.equals(preset.kind())).findFirst()
 			.ifPresent((preset) -> requireKeepsRequirements(preset, requested));

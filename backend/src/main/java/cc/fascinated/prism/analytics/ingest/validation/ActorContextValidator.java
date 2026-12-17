@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.ingest.validation;
 
+import cc.fascinated.prism.common.validation.TextFormats;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.ActivityWindow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Acquisition;
@@ -275,7 +276,7 @@ public class ActorContextValidator {
 
 	private static boolean isBoundedName(Object name, int maxLength) {
 		return name instanceof String text && text.length() <= maxLength && !text.isEmpty()
-			&& ActorValueFormats.isText(text);
+			&& TextFormats.isUsableText(text);
 	}
 
 	private static EventRejection invalidContext(String message) {

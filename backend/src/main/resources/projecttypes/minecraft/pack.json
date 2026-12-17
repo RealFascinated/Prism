@@ -74,5 +74,6 @@
 		{"name": "minecraft.mobs", "label": "Mobs", "labels": ["server", "type"]},
 		{"name": "minecraft.world_size_bytes", "label": "World size", "labels": ["server", "world"]}
 	],
-	"sessionTopology": "minecraft"
+	"sessionTopology": "minecraft",
+	"managedKeys": [{"key": "server", "registry": "minecraft_servers"}]
 }

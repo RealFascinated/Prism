@@ -4,6 +4,7 @@ import {
 	defaultStatReduction,
 	type PanelDisplay,
 } from "./dashboards"
+import { dimensionLabelText, resolveDimensionLabel } from "./dimension-labels"
 import { type FormatId, formatValue } from "./formats"
 
 export function humanize(text: string) {
@@ -14,14 +15,29 @@ export function humanize(text: string) {
 /** What a group shows as when its value is empty: the events have no such property. */
 const missingGroupLabel = "(none)"
 
-/** A raw group value as shown: a chosen label wins, then the value format. An empty value reads "(none)". */
+/**
+ * A raw group value as shown: a chosen label wins, then the registered label of its dimension, then the value format.
+ * An empty value reads "(none)".
+ *
+ * @param raw the group value as stored (a UUID for registered dimensions)
+ * @param display the panel display holding the chosen labels
+ * @param dimensionKey the group field the value belongs to; omitted when the value has no dimension
+ */
 export function formatGroupValue(
 	raw: string,
-	display: PanelDisplay | undefined
+	display: PanelDisplay | undefined,
+	dimensionKey?: string
 ) {
 	const label = display?.value_labels?.[raw]
 	if (label !== undefined) {
 		return label
+	}
+	const dimensionLabel =
+		dimensionKey === undefined
+			? undefined
+			: resolveDimensionLabel(dimensionKey, raw)
+	if (dimensionLabel !== undefined) {
+		return dimensionLabelText(dimensionLabel)
 	}
 	if (raw === "") {
 		return missingGroupLabel
@@ -43,8 +59,8 @@ export function seriesName(
 	fallback: string = defaultSeriesName,
 	metricKey?: string
 ) {
-	const values = Object.values(group ?? {}).map((value) =>
-		formatGroupValue(value, display)
+	const values = Object.entries(group ?? {}).map(([key, value]) =>
+		formatGroupValue(value, display, key)
 	)
 	if (metricKey !== undefined) {
 		return [...values, columnLabel(metricKey, display)].join(", ")

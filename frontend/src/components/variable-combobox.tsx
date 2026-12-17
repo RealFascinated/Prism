@@ -9,6 +9,7 @@ import {
 	ComboboxList,
 } from "@/components/ui/combobox"
 import { usePropertyValueSuggestions } from "@/lib/registry"
+import { formatGroupValue } from "@/lib/display"
 
 type VariableComboboxProps = {
 	projectId: string
@@ -16,6 +17,8 @@ type VariableComboboxProps = {
 	property: string
 	/** The kind `actor_id` values belong to; without it no actor ids are suggested. */
 	actorKind?: string
+	/** Names the values through their registered dimension; the value stored and filtered on stays the raw one. */
+	dimensionKey?: string
 	value: string
 	onValueChange: (value: string) => void
 }
@@ -26,6 +29,7 @@ export function VariableCombobox({
 	label,
 	property,
 	actorKind,
+	dimensionKey,
 	value,
 	onValueChange,
 }: VariableComboboxProps) {
@@ -80,7 +84,7 @@ export function VariableCombobox({
 				<ComboboxList>
 					{(item: string) => (
 						<ComboboxItem key={item} value={item}>
-							{item}
+							{formatGroupValue(item, undefined, dimensionKey)}
 						</ComboboxItem>
 					)}
 				</ComboboxList>

@@ -38,7 +38,12 @@ public enum AuditAction {
 	DASHBOARD_DELETED("dashboard.deleted"),
 	DASHBOARD_RESTORED("dashboard.restored"),
 	METRIC_DELETED("metric.deleted"),
-	METRIC_DATA_DELETED("metric.data_deleted");
+	METRIC_DATA_DELETED("metric.data_deleted"),
+	MINECRAFT_SERVER_ARCHIVED("minecraft_server.archived"),
+	MINECRAFT_SERVER_RESTORED("minecraft_server.restored"),
+	MINECRAFT_DOMAIN_CREATED("minecraft_domain.created"),
+	MINECRAFT_DOMAIN_UPDATED("minecraft_domain.updated"),
+	MINECRAFT_DOMAIN_DELETED("minecraft_domain.deleted");
 
 	private final String value;
 

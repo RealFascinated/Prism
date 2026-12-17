@@ -133,6 +133,7 @@ export function StaticDashboardViewer({
 						label={variable.label ?? variable.name}
 						property={variable.property}
 						actorKind={variable.actor_kind}
+						dimensionKey={variable.property}
 						value={variableValues[variable.name]}
 						onValueChange={(next) =>
 							onSearchChange({ vars: { ...chosen, [variable.name]: next } })

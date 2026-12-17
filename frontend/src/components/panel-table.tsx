@@ -137,7 +137,11 @@ export function PanelTable({ data, display, onRenameColumn }: PanelTableProps) {
 											key={column.key}
 											className={cn(index === 0 && stickyFirstColumn)}
 										>
-											{formatGroupValue(String(value ?? ""), display)}
+											{formatGroupValue(
+												String(value ?? ""),
+												display,
+												column.key
+											)}
 										</TableCell>
 									)
 								})}

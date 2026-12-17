@@ -86,6 +86,10 @@ Standard Spring variables also work, for example `SERVER_PORT` (the image health
 - ClickHouse migrations run at application startup under a lock (the table `schema_migrations_lock`): instances that start together take turns. If a crash leaves the lock behind, the next start breaks it after 5 minutes.
 - The first visit to the web app shows the setup screen that creates the initial admin.
 
+### Cloning a Minecraft server
+
+- A server's ID is stored in its plugin config as `server.id`. Delete that line from a copy before the copy starts. Otherwise both servers register as one server, and their history is merged.
+
 ### Resetting a user's 2FA
 
 A user who lost both their authenticator and their recovery codes can only be rescued from the host. Run the API image once with the email as a startup property; the process resets the account and exits (0 on success, 1 when no account has that email):

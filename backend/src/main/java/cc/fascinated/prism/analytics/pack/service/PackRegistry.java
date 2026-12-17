@@ -35,6 +35,7 @@ public class PackRegistry {
 
 	private final Map<String, ProjectPack> packsByType = new LinkedHashMap<>();
 	private final Set<String> sessionTopologyIds;
+	private final Set<String> managedKeyRegistryIds;
 
 	/**
 	 * Loads and validates every listed type.
@@ -42,10 +43,13 @@ public class PackRegistry {
 	 * @param objectMapper reads the JSON files, rejecting unknown fields
 	 * @param types the type slugs to load, each a folder under {@code projecttypes/}
 	 * @param sessionTopologyIds the topology ids a pack may declare
+	 * @param managedKeyRegistryIds the registry ids a pack may name for a managed key
 	 * @throws IllegalStateException when a pack cannot be read or breaks a validation rule
 	 */
-	public PackRegistry(ObjectMapper objectMapper, List<String> types, Set<String> sessionTopologyIds) {
+	public PackRegistry(ObjectMapper objectMapper, List<String> types, Set<String> sessionTopologyIds,
+		Set<String> managedKeyRegistryIds) {
 		this.sessionTopologyIds = Set.copyOf(sessionTopologyIds);
+		this.managedKeyRegistryIds = Set.copyOf(managedKeyRegistryIds);
 		ObjectMapper strictMapper = objectMapper.rebuild().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
 			.build();
 		for (String type : types) {
@@ -126,8 +130,8 @@ public class PackRegistry {
 		try {
 			ProjectPack pack = new ProjectPack(manifest.type(), manifest.label(), manifest.pageIds(), manifest.pages(),
 				presets, manifest.layerNames(), manifest.events(), manifest.metrics(),
-				EventPropertySchemas.compile(manifest.events()), manifest.sessionTopology());
-			PackValidator.validate(pack, sessionTopologyIds);
+				EventPropertySchemas.compile(manifest.events()), manifest.sessionTopology(), manifest.managedKeys());
+			PackValidator.validate(pack, sessionTopologyIds, managedKeyRegistryIds);
 			return pack;
 		} catch (IllegalArgumentException exception) {
 			throw new IllegalStateException("Project type " + type + " is invalid: " + exception.getMessage(),
