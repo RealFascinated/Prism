@@ -37,7 +37,7 @@
 			"fields": [
 				{"key": "join_host", "format": "DNS"},
 				{"key": "country", "format": "ISO_ALPHA2"},
-				{"key": "platform", "format": "PLATFORM"}
+				{"key": "platform", "format": "ENUM", "values": ["java", "bedrock"]}
 			],
 			"enriched": ["country"]
 		},

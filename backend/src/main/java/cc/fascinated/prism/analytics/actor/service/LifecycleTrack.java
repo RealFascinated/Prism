@@ -9,7 +9,6 @@ import cc.fascinated.prism.analytics.actor.service.TimeRanges.Range;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 
 /**
  * The lifecycle state of one partition on one stream. A join opens a connection and a quit closes it into a pending
@@ -17,10 +16,6 @@ import java.util.TreeMap;
  * watermark after the idle timeout closes it, at its last event.
  */
 final class LifecycleTrack {
-
-	static final String FIRST_PARTITION = "first_partition";
-	static final String LAST_PARTITION = "last_partition";
-	static final String SWITCH_COUNT = "switches";
 
 	private final ActorRules.Stream stream;
 	private final String partitionKey;
@@ -112,10 +107,6 @@ final class LifecycleTrack {
 		session.segmentStart = event.at();
 		session.lastEventAt = event.at();
 		String partition = keyValue(event, stream.keys().partitionTo());
-		if (partition != null) {
-			session.attributes.putIfAbsent(FIRST_PARTITION, partition);
-			session.attributes.put(LAST_PARTITION, partition);
-		}
 		openPartitionSegment(session, event.at(), partition);
 		open = session;
 	}
@@ -130,10 +121,6 @@ final class LifecycleTrack {
 		session.connectedRanges.add(new Range(session.segmentStart, event.at()));
 		session.quitAt = event.at();
 		session.endAt = event.at();
-		String partition = keyValue(event, stream.keys().partitionFrom());
-		if (partition != null) {
-			session.attributes.put(LAST_PARTITION, partition);
-		}
 		closePartitionSegment(session, event.at());
 		pending = session;
 	}
@@ -154,9 +141,6 @@ final class LifecycleTrack {
 		if (event.role() == Role.MOVE) {
 			open.switchCount++;
 			String partition = keyValue(event, stream.keys().partitionTo());
-			if (partition != null) {
-				open.attributes.put(LAST_PARTITION, partition);
-			}
 			closePartitionSegment(open, event.at());
 			openPartitionSegment(open, event.at(), partition);
 		}
@@ -231,13 +215,9 @@ final class LifecycleTrack {
 
 	private SessionInterval toInterval(Session session) {
 		List<Range> connected = TimeRanges.normalize(session.connectedRanges);
-		Map<String, String> attributes = new TreeMap<>(session.attributes);
-		if (session.switchCount > 0) {
-			attributes.put(SWITCH_COUNT, String.valueOf(session.switchCount));
-		}
 		return new SessionInterval(stream.id(), Scope.PARTITION, partitionKey, session.startAt, session.endAt, connected,
 			TimeRanges.intersect(session.activeRanges, connected), session.closeReason, session.leftCensored,
-			session.graceMillis, attributes, session.partitionSegments);
+			session.graceMillis, Map.of(), session.partitionSegments);
 	}
 
 	private static Number number(ReplayEvent event, String key) {
@@ -272,7 +252,6 @@ final class LifecycleTrack {
 		private final boolean leftCensored;
 		private final List<Range> connectedRanges = new ArrayList<>();
 		private final List<Range> activeRanges = new ArrayList<>();
-		private final Map<String, String> attributes = new TreeMap<>();
 		private final List<PartitionSegment> partitionSegments = new ArrayList<>();
 		private String segmentPartition;
 		private long partitionSegmentStart;

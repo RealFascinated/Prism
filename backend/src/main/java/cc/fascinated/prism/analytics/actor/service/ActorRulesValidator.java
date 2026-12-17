@@ -7,6 +7,7 @@ import cc.fascinated.prism.analytics.actor.model.ActorRules.Acquisition;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Stream;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
+import cc.fascinated.prism.analytics.actor.model.EnumValues;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventField;
@@ -36,7 +37,7 @@ public final class ActorRulesValidator {
 	private static final long MAX_STREAM_MILLIS = 86_400_000L;
 	private static final int MAX_INACTIVITY_SECONDS = 86400;
 	private static final Set<ValueFormat> SCALAR_FORMATS = Set.of(ValueFormat.DNS, ValueFormat.PRINTABLE,
-		ValueFormat.ISO_ALPHA2, ValueFormat.PLATFORM, ValueFormat.TEXT);
+		ValueFormat.ISO_ALPHA2, ValueFormat.ENUM, ValueFormat.TEXT);
 
 	/**
 	 * Validates a preset and throws on the first problem.
@@ -88,6 +89,9 @@ public final class ActorRulesValidator {
 			}
 			if (entry.getKey().equals(rules.identity().field())) {
 				throw reject("required key " + entry.getKey() + " duplicates the identity field");
+			}
+			if (entry.getValue() == ValueFormat.ENUM) {
+				throw reject("required key " + entry.getKey() + " cannot use ENUM; declare it as an acquisition or event field");
 			}
 		}
 		if (rules.partition() != null && !rules.required().containsKey(rules.partition())) {
@@ -225,21 +229,36 @@ public final class ActorRulesValidator {
 				throw reject("acquisition " + dimension.key() + " maxLength must be between 1 and "
 					+ MAX_ACQUISITION_LENGTH);
 			}
+			EnumValues.validate("acquisition " + dimension.key(), dimension.format(), dimension.values(),
+				dimension.maxLength());
 			if (!declaresField(dimension, eventsByName)) {
-				throw reject("acquisition " + dimension.key() + " is not declared as a field of any event");
+				throw reject("acquisition " + dimension.key() + " is not declared as a field of any event with the same"
+					+ " format and values");
 			}
 		}
 	}
 
+	/**
+	 * Whether some event of the pack declares the dimension's key with the same format and, for ENUM, the same values.
+	 * The event's own declaration is what ingest checks, so the two must agree.
+	 */
 	private static boolean declaresField(Acquisition dimension, Map<String, EventDescriptor> eventsByName) {
 		for (EventDescriptor event : eventsByName.values()) {
 			for (EventField field : event.fields()) {
-				if (field.key().equals(dimension.key()) && field.format() == dimension.format()) {
+				if (field.key().equals(dimension.key()) && field.format() == dimension.format()
+					&& sameValues(field, dimension)) {
 					return true;
 				}
 			}
 		}
 		return false;
+	}
+
+	private static boolean sameValues(EventField field, Acquisition dimension) {
+		if (field.format() != ValueFormat.ENUM) {
+			return true;
+		}
+		return Set.copyOf(field.values()).equals(Set.copyOf(dimension.values()));
 	}
 
 	/**

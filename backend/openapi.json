@@ -5881,11 +5881,17 @@
           },
           "format" : {
             "type" : "string",
-            "enum" : [ "CANONICAL_UUID", "UUIDV7", "DNS", "PRINTABLE", "ISO_ALPHA2", "PLATFORM", "TEXT" ]
+            "enum" : [ "CANONICAL_UUID", "UUIDV7", "DNS", "PRINTABLE", "ISO_ALPHA2", "ENUM", "TEXT" ]
           },
           "maxLength" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "values" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
           }
         }
       },
@@ -5952,7 +5958,7 @@
             "type" : "object",
             "additionalProperties" : {
               "type" : "string",
-              "enum" : [ "CANONICAL_UUID", "UUIDV7", "DNS", "PRINTABLE", "ISO_ALPHA2", "PLATFORM", "TEXT" ]
+              "enum" : [ "CANONICAL_UUID", "UUIDV7", "DNS", "PRINTABLE", "ISO_ALPHA2", "ENUM", "TEXT" ]
             }
           },
           "partition" : {
@@ -5994,7 +6000,7 @@
           },
           "format" : {
             "type" : "string",
-            "enum" : [ "CANONICAL_UUID", "UUIDV7", "DNS", "PRINTABLE", "ISO_ALPHA2", "PLATFORM", "TEXT" ]
+            "enum" : [ "CANONICAL_UUID", "UUIDV7", "DNS", "PRINTABLE", "ISO_ALPHA2", "ENUM", "TEXT" ]
           }
         }
       },

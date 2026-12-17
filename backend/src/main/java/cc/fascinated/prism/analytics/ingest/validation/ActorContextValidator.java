@@ -110,7 +110,7 @@ public class ActorContextValidator {
 			if (!(value instanceof String text)) {
 				throw invalidContext(field.key() + " must be a string");
 			}
-			context.put(field.key(), normalizeString(field.format(), field.key(), text, rules));
+			context.put(field.key(), normalizeString(field.format(), field.key(), text, field.values(), rules));
 		}
 	}
 
@@ -139,7 +139,7 @@ public class ActorContextValidator {
 	private void checkIdentity(ActorRules rules, String actorId, Map<String, Object> context) {
 		Identity identity = rules.identity();
 		if ("actor_id".equals(identity.field())) {
-			normalizeString(identity.format(), "actor_id", actorId, rules);
+			normalizeString(identity.format(), "actor_id", actorId, List.of(), rules);
 			return;
 		}
 		requireString(identity.field(), identity.format(), context, rules);
@@ -233,7 +233,7 @@ public class ActorContextValidator {
 
 	private static void checkTraitRevision(Map<String, Object> context) {
 		Object revision = context.get(TRAIT_REVISION_KEY);
-		if (!(revision instanceof String text) || ActorValueFormats.normalize(ValueFormat.UUIDV7, text, 36).isEmpty()) {
+		if (!(revision instanceof String text) || ActorValueFormats.normalize(ValueFormat.UUIDV7, text, 36, List.of()).isEmpty()) {
 			throw invalidContext(TRAIT_REVISION_KEY + " must be a UUIDv7");
 		}
 	}
@@ -243,14 +243,26 @@ public class ActorContextValidator {
 		if (!(value instanceof String text)) {
 			throw invalidContext(key + " is required");
 		}
-		context.put(key, normalizeString(format, key, text, rules));
+		context.put(key, normalizeString(format, key, text, List.of(), rules));
 	}
 
-	private String normalizeString(ValueFormat format, String key, String value, ActorRules rules) {
+	/**
+	 * Normalises a client value against its declared format, refusing one that does not have it.
+	 *
+	 * @param format the declared format
+	 * @param key the property key, named in the rejection
+	 * @param value the raw value
+	 * @param values the accepted values of an ENUM format; empty for every other format
+	 * @param rules the preset that declares an acquisition length for the key, or {@code null}
+	 * @return the normalised value
+	 */
+	private String normalizeString(ValueFormat format, String key, String value, List<String> values,
+		ActorRules rules) {
 		int maxLength = acquisitionLength(rules, key).orElse(properties.maxStringLength());
-		return ActorValueFormats.normalize(format, value, maxLength)
-			.orElseThrow(() -> invalidContext(key + " is not a valid " + format.name().toLowerCase(Locale.ROOT)
-				+ " value"));
+		return ActorValueFormats.normalize(format, value, maxLength, values)
+			.orElseThrow(() -> invalidContext(format == ValueFormat.ENUM
+				? key + " must be one of " + String.join(", ", values)
+				: key + " is not a valid " + format.name().toLowerCase(Locale.ROOT) + " value"));
 	}
 
 	private static Optional<Integer> acquisitionLength(ActorRules rules, String key) {

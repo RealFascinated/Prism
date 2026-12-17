@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.pack.service;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
+import cc.fascinated.prism.analytics.actor.model.EnumValues;
 import cc.fascinated.prism.analytics.actor.service.ActorRulesValidator;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
@@ -149,6 +150,7 @@ public final class PackValidator {
 			if (field.format() == null) {
 				throw reject("field " + field.key() + " needs a format");
 			}
+			EnumValues.validate("field " + field.key(), field.format(), field.values(), null);
 			if (!seen.add(field.key())) {
 				throw reject("field " + field.key() + " is declared twice on one event");
 			}

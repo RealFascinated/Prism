@@ -51,9 +51,10 @@ public record ProjectPack(String type, String label, List<String> pageIds, List<
 	 *
 	 * @param key the property key
 	 * @param format the format of the value
+	 * @param values the accepted values, exact match, present only with {@link ValueFormat#ENUM}
 	 */
 	@JsonIgnoreProperties(ignoreUnknown = false)
-	public record EventField(String key, ValueFormat format) {
+	public record EventField(String key, ValueFormat format, List<String> values) {
 	}
 
 	/**

@@ -98,8 +98,9 @@ public record ActorRules(int version, String kind, String label, Set<ApiKeyKind>
 	 * @param key the property key
 	 * @param format the scalar format of the value
 	 * @param maxLength the longest accepted value in characters
+	 * @param values the accepted values, exact match, present only with {@link ValueFormat#ENUM}
 	 */
 	@JsonIgnoreProperties(ignoreUnknown = false)
-	public record Acquisition(String key, ValueFormat format, int maxLength) {
+	public record Acquisition(String key, ValueFormat format, int maxLength, List<String> values) {
 	}
 }

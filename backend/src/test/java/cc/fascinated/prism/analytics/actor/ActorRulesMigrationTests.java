@@ -35,7 +35,7 @@ class ActorRulesMigrationTests extends IntegrationTestBase {
 		      "rejoinGrace":"rejoin_grace_ms","maxRejoinGraceMillis":300000,"activityWindow":null}}],
 		 "inactivitySeconds":null,"activity":["player.join","player.heartbeat"],
 		 "acquisition":[{"key":"join_host","format":"DNS","maxLength":253},
-		   {"key":"country","format":"ISO_ALPHA2","maxLength":2},{"key":"platform","format":"PLATFORM","maxLength":7}]}""";
+		   {"key":"country","format":"ISO_ALPHA2","maxLength":2},{"key":"platform","format":"ENUM","maxLength":7,"values":["java","bedrock"]}]}""";
 
 	@Autowired
 	private PackRegistry packRegistry;

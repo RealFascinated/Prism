@@ -261,8 +261,9 @@ class SessionReplayTests {
 		assertThat(result.streamId()).isEqualTo("network");
 		assertThat(result.sessions()).hasSize(2);
 		SessionInterval first = result.sessions().getFirst();
-		assertThat(first.attributes()).containsEntry("first_partition", "lobby-a")
-			.containsEntry("last_partition", "lobby-b").containsEntry("switches", "1");
+		assertThat(first.partitionSegments()).containsExactly(
+			new PartitionSegment("lobby-a", T0, T0 + 5 * SECOND),
+			new PartitionSegment("lobby-b", T0 + 5 * SECOND, T0 + 10 * SECOND));
 		assertThat(first.graceMillis()).isEqualTo(SECOND);
 		assertThat(first.closeReason()).isEqualTo(CloseReason.QUIT);
 	}
@@ -327,7 +328,6 @@ class SessionReplayTests {
 			quit(T0 + MINUTE, Map.of("origin", "lobby-a"))));
 		assertThat(sessions.getFirst().partitionSegments())
 			.containsExactly(new PartitionSegment("lobby-a", T0, T0 + MINUTE));
-		assertThat(sessions.getFirst().attributes()).doesNotContainKey("switches");
 	}
 
 	@Test

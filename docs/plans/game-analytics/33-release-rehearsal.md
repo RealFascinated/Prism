@@ -16,7 +16,7 @@ A production deployment, publishing, reset, old-wire support or proceeding with 
 
 ## Context
 
-Existing Postgres V11, ClickHouse V55 and dashboard schema 20 advance to Postgres V15 (the 07e rules rewrite at V12 and the table rename at V13 included), and to ClickHouse V58 (V59 stays unused) for this release. SDK 0.3.0 requires explicit pairs. Existing stored IDs remain generic. Plugin artifacts are separate.
+Existing Postgres V11, ClickHouse V55 and dashboard schema 20 advance to Postgres V16 (the 07e rules rewrite at V12, the table rename at V13 and the ENUM format rewrite at V14 included), and to ClickHouse V58 (V59 stays unused) for this release. SDK 0.3.0 requires explicit pairs. Existing stored IDs remain generic. Plugin artifacts are separate.
 
 ## Tasks
 

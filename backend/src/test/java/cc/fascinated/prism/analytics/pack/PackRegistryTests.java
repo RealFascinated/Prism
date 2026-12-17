@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
+import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
+import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventField;
 import cc.fascinated.prism.analytics.pack.service.EventPropertySchemas;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.pack.service.PackValidator;
@@ -245,6 +247,29 @@ class PackRegistryTests {
 		List<EventDescriptor> badKeyword = List.of(new EventDescriptor("probe.ping", "Ping", List.of("backend"), false,
 			List.of(), List.of(), objectMapper.readTree("{\"type\": 5}")));
 		assertThatThrownBy(() -> EventPropertySchemas.compile(badKeyword)).hasMessageContaining("probe.ping");
+	}
+
+	@Test
+	void rejectsEnumEventFieldsWithBadValues() {
+		ProjectPack minecraft = minecraftPack();
+		assertThatThrownBy(() -> PackValidator.validate(withNetworkJoinFields(minecraft,
+			List.of(new EventField("platform", ValueFormat.ENUM, null)))))
+			.isInstanceOf(IllegalArgumentException.class).hasMessageContaining("needs a values list");
+		assertThatThrownBy(() -> PackValidator.validate(withNetworkJoinFields(minecraft,
+			List.of(new EventField("platform", ValueFormat.ENUM, List.of("java", "java"))))))
+			.isInstanceOf(IllegalArgumentException.class).hasMessageContaining("lists value java twice");
+		assertThatThrownBy(() -> PackValidator.validate(withNetworkJoinFields(minecraft,
+			List.of(new EventField("platform", ValueFormat.TEXT, List.of("java"))))))
+			.isInstanceOf(IllegalArgumentException.class).hasMessageContaining("only allowed with format ENUM");
+	}
+
+	private ProjectPack withNetworkJoinFields(ProjectPack pack, List<EventField> fields) {
+		List<EventDescriptor> events = pack.events().stream().map((event) -> event.name().equals("network.join")
+			? new EventDescriptor(event.name(), event.label(), event.layers(), event.firstActivity(), fields,
+				event.enriched(), event.schema())
+			: event).toList();
+		return new ProjectPack(pack.type(), pack.label(), pack.pageIds(), pack.pages(), pack.presets(),
+			pack.layerNames(), events, pack.metrics(), pack.propertySchemas(), pack.sessionTopology());
 	}
 
 	private ProjectPack minecraftPack() {

@@ -1244,10 +1244,11 @@ export interface components {
 				| "DNS"
 				| "PRINTABLE"
 				| "ISO_ALPHA2"
-				| "PLATFORM"
+				| "ENUM"
 				| "TEXT"
 			/** Format: int32 */
 			maxLength?: number
+			values?: string[]
 		}
 		ActivityWindow: {
 			activeKey?: string
@@ -1280,7 +1281,7 @@ export interface components {
 					| "DNS"
 					| "PRINTABLE"
 					| "ISO_ALPHA2"
-					| "PLATFORM"
+					| "ENUM"
 					| "TEXT"
 			}
 			partition?: string
@@ -1301,7 +1302,7 @@ export interface components {
 				| "DNS"
 				| "PRINTABLE"
 				| "ISO_ALPHA2"
-				| "PLATFORM"
+				| "ENUM"
 				| "TEXT"
 		}
 		Stream: {
