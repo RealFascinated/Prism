@@ -9,7 +9,7 @@ Every step inherits [00-rules.md](00-rules.md): storage, scope, sessions, report
 ```text
 01 ← —             02 ← 01            03 ← 01            04 ← 03            05 ← 02,04         06a ← 04,05
 06b ← 04,05        06c ← 06a,06b      07 ← 06c           07b ← 02,05        07c ← 04   07d ← 07c   07e ← 07d           08 ← 02,04,05,07b  08b ← 07d,08  09 ← 06c,08
-10 ← 06c,08,08b,09     11 ← 10            12 ← 11            13 ← 12            14 ← 03,06a,09     15 ← 13,14
+10 ← 06c,08,08b,09     11 ← 09,10         12 ← 11            13 ← 12            14 ← 03,06a,09     15 ← 13,14
 16 ← 06c,07d,08,09     17 ← 03,15         18 ← 14,16,17      19 ← 14,15,16      20 ← 14,16         21 ← 20
 22 ← 14            23 ← 21            24 ← 23            25 ← 23,24         26 ← 07d,13,14,15,16   27 ← 18,24,25,26
 28 ← 16,19,27      29 ← 28            30 ← 15,22,29      31 ← 30            32 ← 31            33 ← 07,32
@@ -19,8 +19,6 @@ Every step inherits [00-rules.md](00-rules.md): storage, scope, sessions, report
 ```
 
 Steps 35, 36, 37 and 38 all edit the Players page and run in that order: 35 → 36 → 37 → 38.
-
-The 07b ruling is recorded under "Decided by owner": the JVM replay ships and the native ClickHouse SQL builder is not shipped. Step 08 tasks 1–6 (generic replay and default topology) and step 08b (Minecraft topology) are built as written.
 
 ## Steps
 
@@ -41,9 +39,9 @@ The 07b ruling is recorded under "Decided by owner": the JVM replay ships and th
 | [07e · Generic core cleanup](07e-generic-core-cleanup.md) | Backend | S | 07d |
 | [08 · Replay sessions and publish versioned session rows](08-session-replay.md) | Backend and Storage | L | 02, 04, 05, 07b |
 | [08b · Minecraft session topology](08b-minecraft-session-topology.md) | Backend | M | 07d, 08 |
-| [09 · Materialize bounded first activity dimensions separately](09-first-touch.md) | Storage | L | 06c, 08 |
+| [09 · Materialize bounded first activity dimensions separately](09-first-touch.md) (tables shipped; repair in 11) | Storage | L | 06c, 08 |
 | [10 · Scan receipts and publish session versions](10-session-publication.md) | Backend | L | 06c, 08, 08b, 09 |
-| [11 · Coordinate builds, retention, reconciliation and deletion](11-scheduler-maintenance.md) | Backend | L | 10 |
+| [11 · Coordinate builds, retention, reconciliation and deletion](11-scheduler-maintenance.md) | Backend | L | 09, 10 |
 | [12 · Compile daily actor facts and cohorts](12-daily-cohort-compiler.md) | Query | L | 11 |
 | [13 · Compile sessions and acquisition](13-session-acquisition-compiler.md) | Query | L | 12 |
 | [14 · Resolve the country from the join IP](14-geography.md) | Platform and Ingest | L | 03, 06a, 09 |
@@ -156,3 +154,4 @@ Each item is decided as recommended. The recommendation is the ruling.
 ### Open owner decisions
 
 1. Budgets: set disk, replay lag, query latency and server-deletion job duration budgets after the step 01 baseline and before step 32 signs off. The step 12 cohort probe cap (2,700) is provisional under this item.
+2. Web first touch: the generic pack marks web `page_view` `firstActivity` false, yet step 09 binds `utm_source` and `country` to it. Decide whether `page_view` becomes the first-activity event before step 11 installs that binding.
