@@ -254,6 +254,19 @@ class DashboardMigratorTests {
 	}
 
 	@Test
+	void theCurrentVersionIsTwentyAndAnActorsPanelIsLeftAlone() {
+		assertThat(DashboardMigrator.CURRENT_VERSION).isEqualTo(20);
+		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":20,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
+			+ "\"panels\":[{\"id\":\"a\",\"type\":\"stat\",\"query\":{\"source\":\"actors\",\"aggregation\":\"dau\","
+			+ "\"actor_kind\":\"generic\",\"interval\":\"1d\"}}]}");
+		String before = document.toString();
+
+		migrator.migrate(document, DashboardMigrator.CURRENT_VERSION);
+
+		assertThat(document.toString()).isEqualTo(before);
+	}
+
+	@Test
 	void aCurrentDocumentIsLeftAlone() {
 		ObjectNode document = versionOne("{\"a\":{\"unit\":\"%\"}}");
 		String before = document.toString();

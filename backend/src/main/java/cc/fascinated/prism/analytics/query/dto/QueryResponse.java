@@ -23,6 +23,7 @@ import java.util.List;
  * @param valueBounds distribution only: the edges of the value columns, ascending; column {@code i} covers {@code (valueBounds[i], valueBounds[i+1]]}
  * @param cells       distribution only: the non-empty cells as {@code [time index, value column, observations]}, ordered by time then column
  * @param truncated   table: whether {@code limit} cut rows off; grouped time series: whether groups were left out
+ * @param coverage    {@code actors} source only: what the actor data behind the answer covers
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record QueryResponse(
@@ -37,5 +38,6 @@ public record QueryResponse(
 	@JsonProperty("total_rows") @Schema(description = "Table: rows before `limit`. Grouped time series: number of groups before the cap.") Long totalRows,
 	@JsonProperty("truncated") @Schema(description = "Table: whether `limit` cut rows off. Grouped time series: whether groups were left out.") Boolean truncated,
 	@JsonProperty("value_bounds") @Schema(description = "Distribution only: the edges of the value columns, ascending. Column `i` covers values above `value_bounds[i]` up to `value_bounds[i+1]`. Empty when there were no observations.") List<Double> valueBounds,
-	@JsonProperty("cells") @Schema(description = "Distribution only: the non-empty cells as `[time index, value column, observations]`, where the time index points into `timestamps`.") List<List<Long>> cells) {
+	@JsonProperty("cells") @Schema(description = "Distribution only: the non-empty cells as `[time index, value column, observations]`, where the time index points into `timestamps`.") List<List<Long>> cells,
+	@JsonProperty("coverage") @Schema(description = "`actors` source only: what the actor data behind the answer covers. Null values mean unavailable, never zero.") ActorCoverageResponse coverage) {
 }

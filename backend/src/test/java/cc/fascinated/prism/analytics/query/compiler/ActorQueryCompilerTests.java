@@ -126,7 +126,7 @@ class ActorQueryCompilerTests {
 
 	private static ActorRequest request(List<ActorMetric> metrics, String streamId, String partitionValue,
 		ActorWindow window, List<Integer> horizons) {
-		return new ActorRequest(metrics, streamId, partitionValue, window, horizons, null);
+		return new ActorRequest(metrics, streamId, partitionValue, window, horizons, null, null);
 	}
 
 	private static ActorWindow window(int days) {

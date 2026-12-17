@@ -33,6 +33,10 @@ import java.util.List;
  * @param valueBuckets how many columns the value range of a histogram metric is split into; makes the query a distribution over time
  * @param actorKind   the kind of the actors that {@code actor_id} names; required wherever {@code actor_id} is used, and
  *                    limits the events read to that kind
+ * @param stream      source {@code actors} only: the stream whose join and heartbeat events make an actor active
+ * @param horizonDays source {@code actors} only: cohort horizons in days, from 1 to 365
+ * @param acquisitionDimension source {@code actors} only: the first-touch dimension cohorts are grouped by
+ * @param acquisitionValue source {@code actors} only: the one acquisition group to select
  */
 public record QueryRequest(
 	@JsonProperty("event_name") @Schema(description = "Exactly one of this and an `event_name` filter. Not allowed with source `metrics`.") String eventName,
@@ -55,5 +59,9 @@ public record QueryRequest(
 	@JsonProperty("per") @Schema(implementation = RatePer.class, description = "Required with `rate`, not allowed otherwise. With `metrics` each metric has its own.") String per,
 	@JsonProperty("min_interval") @Schema(implementation = QueryInterval.class, description = "Narrowest bucket width. Not `auto`. Not allowed with a `metrics` table.") String minInterval,
 	@JsonProperty("value_buckets") @Schema(description = "Source `metrics` with a histogram metric only: splits the observed value range into this many columns and returns how many observations fell in each column for each time bucket, instead of a reduced number. Replaces `aggregation`; not allowed with `group_by`, `metrics`, `per`, `order_by` or `limit`.") Integer valueBuckets,
-	@JsonProperty("actor_kind") @Schema(maxLength = 32, pattern = "^[a-z][a-z0-9_]{0,31}$", description = "Kind of the actors that `actor_id` names, one the project has enabled. Required wherever `actor_id` is used in `group_by`, `property`, `filters`, `inner` or `cohort`; limits the events read to that kind. Not allowed with `usage` or `metrics`.") String actorKind) {
+	@JsonProperty("actor_kind") @Schema(maxLength = 32, pattern = "^[a-z][a-z0-9_]{0,31}$", description = "Kind of the actors that `actor_id` names, one the project has enabled. Required wherever `actor_id` is used in `group_by`, `property`, `filters`, `inner` or `cohort`; limits the events read to that kind. Not allowed with `usage` or `metrics`.") String actorKind,
+	@JsonProperty("stream") @Schema(description = "Source `actors` only: the stream whose join and heartbeat events make an actor active. Must be a stream the kind declares.") String stream,
+	@JsonProperty("horizon_days") @Schema(description = "Source `actors` only: cohort horizons in days, 1 to 365. Cohort metrics need at least one.") List<Integer> horizonDays,
+	@JsonProperty("acquisition_dimension") @Schema(description = "Source `actors` only: groups cohorts by this first-touch dimension of the kind.") String acquisitionDimension,
+	@JsonProperty("acquisition_value") @Schema(description = "Source `actors` only: restricts the cohorts to one acquisition group. Needs `acquisition_dimension`.") QueryAcquisitionValue acquisitionValue) {
 }

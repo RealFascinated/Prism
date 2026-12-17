@@ -118,6 +118,9 @@ public class QueryCompiler {
 		if (source == QuerySource.METRICS) {
 			return metricCompiler.compile(projectId, request, metricKind);
 		}
+		if (source == QuerySource.ACTORS) {
+			throw invalid("actors queries are answered from actor snapshots, not the event compiler");
+		}
 		if (request.metric() != null) {
 			throw invalid("metric can only be used with source metrics; use event_name for events");
 		}

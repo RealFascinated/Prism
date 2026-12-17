@@ -109,6 +109,9 @@ final class ActorSql {
 		if (plan.acquisitionDimension() != null) {
 			parameters.put("acquisitionDimension", plan.acquisitionDimension());
 		}
+		if (plan.acquisitionValue() != null && plan.acquisitionValue().present()) {
+			parameters.put("acquisitionValue", plan.acquisitionValue().value());
+		}
 		if (plan.partitionValue() != null) {
 			parameters.put("partitionValue", plan.partitionValue());
 		}

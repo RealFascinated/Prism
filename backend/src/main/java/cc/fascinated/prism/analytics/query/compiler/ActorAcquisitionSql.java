@@ -49,4 +49,22 @@ final class ActorAcquisitionSql {
 			+ ActorSql.nameFilter(plan.firstActivityNames(), "event_name")
 			+ " GROUP BY actor_id";
 	}
+
+	/**
+	 * Builds the entrant relation of one acquisition group: the actors whose first touch holds the selected value, or the
+	 * actors with no value for the dimension. The value is bound as a parameter, never interpolated.
+	 *
+	 * @param plan the plan, whose acquisition value names the group
+	 * @param scan the day bounds and the pinned revision
+	 * @return a subquery yielding one {@code actor_id} per selected actor
+	 */
+	static String selectorRelation(ActorPlan plan, ActorScan scan) {
+		ActorAcquisitionValue selected = plan.acquisitionValue();
+		if (selected.present()) {
+			return "SELECT actor_id FROM (" + relation(plan, scan) + ") "
+				+ "WHERE present = 1 AND value = {acquisitionValue:String}";
+		}
+		return "SELECT actor_id FROM membership_rows WHERE actor_id NOT IN (SELECT actor_id FROM ("
+			+ relation(plan, scan) + ") WHERE present = 1)";
+	}
 }

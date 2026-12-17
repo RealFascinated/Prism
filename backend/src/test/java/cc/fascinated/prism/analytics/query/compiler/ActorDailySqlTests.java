@@ -241,7 +241,7 @@ class ActorDailySqlTests {
 	private static ActorPlan plan(UUID projectId, String partitionValue, List<ActorMetric> metrics,
 		ActorWindow window) {
 		ActorRules rules = rules();
-		ActorRequest request = new ActorRequest(metrics, null, partitionValue, window, List.of(), null);
+		ActorRequest request = new ActorRequest(metrics, null, partitionValue, window, List.of(), null, null);
 		return ActorQueryCompiler.plan(projectId, pack(), rules, request, RETENTION_DAYS, properties());
 	}
 

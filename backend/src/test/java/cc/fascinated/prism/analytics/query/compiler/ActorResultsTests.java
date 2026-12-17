@@ -75,9 +75,9 @@ class ActorResultsTests {
 
 	@Test
 	void sevenDayOutcomeNeedsTheWholeOutcomeDayAndLatenessToPass() {
-		ActorCohortCount sevenDaysOld = new ActorCohortCount(day("2026-01-01"), 7, 2, 1, 2, 1);
-		ActorCohortCount outcomeOnLatenessEdge = new ActorCohortCount(day("2026-01-17"), 7, 2, 1, 2, 1);
-		ActorCohortCount outcomePastEdge = new ActorCohortCount(day("2026-01-18"), 7, 2, 1, 2, 1);
+		ActorCohortCount sevenDaysOld = new ActorCohortCount(day("2026-01-01"), 7, "all", "", 2, 1, 2, 1);
+		ActorCohortCount outcomeOnLatenessEdge = new ActorCohortCount(day("2026-01-17"), 7, "all", "", 2, 1, 2, 1);
+		ActorCohortCount outcomePastEdge = new ActorCohortCount(day("2026-01-18"), 7, "all", "", 2, 1, 2, 1);
 		List<ActorCohortResult> results = ActorResults.cohorts(scan("2025-12-01", "2026-01-01", "2026-01-18"),
 			COVERAGE, List.of(sevenDaysOld, outcomeOnLatenessEdge, outcomePastEdge));
 
@@ -89,8 +89,8 @@ class ActorResultsTests {
 
 	@Test
 	void unsettledOutcomesAndZeroDenominatorsAreNullNotZero() {
-		ActorCohortCount pending = new ActorCohortCount(day("2026-01-20"), 7, 2, 1, 2, 1);
-		ActorCohortCount empty = new ActorCohortCount(day("2026-01-03"), 7, 0, 0, 0, 0);
+		ActorCohortCount pending = new ActorCohortCount(day("2026-01-20"), 7, "all", "", 2, 1, 2, 1);
+		ActorCohortCount empty = new ActorCohortCount(day("2026-01-03"), 7, "all", "", 0, 0, 0, 0);
 		List<ActorCohortResult> results = ActorResults.cohorts(scan("2025-12-01", "2026-01-03", "2026-01-20"),
 			COVERAGE, List.of(pending, empty));
 
@@ -104,7 +104,7 @@ class ActorResultsTests {
 
 	@Test
 	void cohortsBeforeTheRetainedHistoryAreUnavailable() {
-		ActorCohortCount cell = new ActorCohortCount(day("2026-01-03"), 7, 0, 0, 0, 0);
+		ActorCohortCount cell = new ActorCohortCount(day("2026-01-03"), 7, "all", "", 0, 0, 0, 0);
 		ActorCohortResult result = ActorResults.cohorts(scan("2026-01-05", "2026-01-03", "2026-01-03"), COVERAGE,
 			List.of(cell)).getFirst();
 
@@ -175,7 +175,7 @@ class ActorResultsTests {
 	}
 
 	private static ActorCohortCount cell(String day, int horizon, long entrants, long returned) {
-		return new ActorCohortCount(day(day), horizon, entrants, returned, 0, 0);
+		return new ActorCohortCount(day(day), horizon, "all", "", entrants, returned, 0, 0);
 	}
 
 	private static ActorScan scan(String scanFrom, String firstDay, String lastDay) {

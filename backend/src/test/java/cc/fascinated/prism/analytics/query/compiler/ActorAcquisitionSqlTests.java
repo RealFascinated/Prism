@@ -88,7 +88,7 @@ class ActorAcquisitionSqlTests {
 	@Test
 	void dimensionOnANonCohortMetricIsRejected() {
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.SESSIONS), null, null,
-			new ActorWindow(DAY_ONE, DAY_ONE), List.of(), DIMENSION);
+			new ActorWindow(DAY_ONE, DAY_ONE), List.of(), DIMENSION, null);
 
 		assertThatThrownBy(() -> ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, properties()))
 			.isInstanceOf(ApiException.class);
@@ -220,7 +220,7 @@ class ActorAcquisitionSqlTests {
 	 */
 	private ActorPlan plan(UUID projectId, String partitionValue) {
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.COHORT_SIZE), null, partitionValue,
-			new ActorWindow(DAY_ONE, DAY_ONE.plusDays(6)), List.of(7), DIMENSION);
+			new ActorWindow(DAY_ONE, DAY_ONE.plusDays(6)), List.of(7), DIMENSION, null);
 		return ActorQueryCompiler.plan(projectId, pack(), rules(PARTITION_KEY), request, RETENTION_DAYS, properties());
 	}
 
@@ -282,7 +282,7 @@ class ActorAcquisitionSqlTests {
 
 	private static ActorRequest cohortRequest(String dimension) {
 		return new ActorRequest(List.of(ActorMetric.COHORT_SIZE), null, null,
-			new ActorWindow(DAY_ONE, DAY_ONE.plusDays(6)), List.of(7), dimension);
+			new ActorWindow(DAY_ONE, DAY_ONE.plusDays(6)), List.of(7), dimension, null);
 	}
 
 	private static ActorRules rules() {

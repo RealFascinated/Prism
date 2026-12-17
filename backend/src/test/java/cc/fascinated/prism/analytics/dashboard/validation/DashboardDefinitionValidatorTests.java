@@ -197,10 +197,10 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	@Test
-	void rejectsTheActorsSourceUntilItsCompilerExists() throws Exception {
-		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8),
-			"{\"source\":\"actors\",\"aggregation\":\"count\",\"actor_kind\":\"generic\",\"horizon_days\":7}")),
-			"panels[0].query.source", "not available");
+	void acceptsAnActorsPanelAndRejectsActorFieldsOnOtherSources() throws Exception {
+		JsonNode actorsDefinition = mapper.readTree(document(null, panel("p1", grid(0, 0, 12, 8),
+			"{\"source\":\"actors\",\"aggregation\":\"dau\",\"actor_kind\":\"generic\",\"interval\":\"1d\"}")));
+		validator.validate(PROJECT, actorsDefinition);
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8),
 			"{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"horizon_days\":7}")),
 			"panels[0].query.horizon_days", "only the actors source");

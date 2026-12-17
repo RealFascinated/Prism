@@ -285,8 +285,13 @@ public class DashboardDefinitionValidator {
 		attempt(sink, () -> checkHeatmap(query, type, prefix));
 		attempt(sink, () -> checkStatReduce(query, panel.path("display"), type, prefix));
 		attempt(sink, () -> {
-			checkActorsSourceUnavailable(query, prefix);
+			checkActorOnlyFields(query, prefix);
 			checkVariableKinds(query, actorVariableKinds, prefix);
+			if (ACTORS_SOURCE.equals(query.path("source").asString())) {
+				// An actors query is checked against its kind's published rules when it runs, which needs I/O this probe
+				// must not do; the schema has already checked its shape.
+				return;
+			}
 			try {
 				queryCompiler.compile(projectId, probeRequest(query, variableNames, prefix));
 			} catch (ApiException exception) {
@@ -300,20 +305,19 @@ public class DashboardDefinitionValidator {
 	}
 
 	/**
-	 * Rejects the {@code actors} source and its fields until the actors compiler exists. The schema describes the shape
-	 * now so the next step adds no version bump, but no dashboard may run an actors query before then.
+	 * Rejects the actor-only query fields on any source but {@code actors}.
 	 *
 	 * @param query a panel query
 	 * @param prefix the panel's place in the document, for the message
-	 * @throws ApiException 400 {@code invalid_dashboard} when the query uses the actors source or one of its fields
+	 * @throws ApiException 400 {@code invalid_dashboard} when a field of the actors source is used on another source
 	 */
-	private static void checkActorsSourceUnavailable(JsonNode query, String prefix) {
+	private static void checkActorOnlyFields(JsonNode query, String prefix) {
 		if (ACTORS_SOURCE.equals(query.path("source").asString())) {
-			throw invalid(prefix + ".query.source: the actors source is not available in dashboards yet");
+			return;
 		}
 		for (String field : ACTORS_ONLY_FIELDS) {
 			if (query.has(field)) {
-				throw invalid(prefix + ".query." + field + ": only the actors source has this field, and it is not available in dashboards yet");
+				throw invalid(prefix + ".query." + field + ": only the actors source has this field");
 			}
 		}
 	}

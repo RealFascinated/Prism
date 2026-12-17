@@ -15,6 +15,6 @@ import java.time.LocalDate;
  * @param receiptUntil the watermark every raw read is bounded by
  * @param publishedRevision the revision every session and first-touch read is pinned to
  */
-record ActorScan(LocalDate scanFrom, LocalDate relationEnd, LocalDate completeEnd, LocalDate firstDay,
+public record ActorScan(LocalDate scanFrom, LocalDate relationEnd, LocalDate completeEnd, LocalDate firstDay,
 	LocalDate lastDay, Instant receiptUntil, long publishedRevision) {
 }

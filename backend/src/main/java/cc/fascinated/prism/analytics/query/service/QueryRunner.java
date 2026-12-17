@@ -6,6 +6,7 @@ import cc.fascinated.prism.analytics.clickhouse.ClickHouseQuerySettings;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.platform.monitoring.SlowQueryRecorder;
 import cc.fascinated.prism.analytics.clickhouse.ClickHouseConfiguration;
+import cc.fascinated.prism.analytics.query.compiler.ActorStatement;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import com.clickhouse.client.api.Client;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -59,6 +60,30 @@ public class QueryRunner {
 		QuerySettings settings = ClickHouseQuerySettings.guardrails(properties.maxExecutionTime(),
 			properties.maxMemoryUsage(), properties.maxRowsToRead());
 		extraSettings.forEach(settings::serverSetting);
+		return execute(sql, parameters, settings);
+	}
+
+	/**
+	 * Runs one compiled actor statement under the guardrails it was compiled with.
+	 *
+	 * @param statement the statement, whose parameters are bound and never spliced into its text
+	 * @return every row the statement returned
+	 * @throws ApiException 503 {@code query_unavailable} when ClickHouse fails or a limit is hit, 503
+	 *                      {@code server_busy} when every query connection is in use
+	 */
+	public List<GenericRecord> run(ActorStatement statement) {
+		return execute(statement.sql(), statement.parameters(), statement.settings());
+	}
+
+	/**
+	 * Sends one statement with the given settings and records its timing.
+	 *
+	 * @param sql        the statement text
+	 * @param parameters its query parameters
+	 * @param settings   the guardrails and server settings the read runs under
+	 * @return every row the statement returned
+	 */
+	private List<GenericRecord> execute(String sql, Map<String, Object> parameters, QuerySettings settings) {
 		Timer.Sample sample = metrics.start();
 		long startedAtNanos = System.nanoTime();
 		try {

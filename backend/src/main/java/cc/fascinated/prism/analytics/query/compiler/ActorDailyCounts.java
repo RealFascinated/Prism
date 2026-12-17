@@ -15,7 +15,7 @@ import java.util.Map;
  * @param entriesTotal    first-activity events on the day
  * @param newEntries      actors whose first first-activity event is on the day
  */
-record ActorDailyCounts(Map<LocalDate, Long> dau, Map<LocalDate, Long> wau, Map<LocalDate, Long> mau,
+public record ActorDailyCounts(Map<LocalDate, Long> dau, Map<LocalDate, Long> wau, Map<LocalDate, Long> mau,
 	Map<LocalDate, Long> newActors, Map<LocalDate, Long> returningActors, Map<LocalDate, Long> entriesTotal,
 	Map<LocalDate, Long> newEntries) {
 }

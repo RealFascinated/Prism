@@ -232,14 +232,14 @@ class ActorSessionSqlTests {
 	private GenericRecord runTotals(long revision, String partitionValue) {
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.SESSIONS, ActorMetric.SESSION_STARTERS,
 			ActorMetric.MEDIAN_SESSION_MS, ActorMetric.AVG_SESSION_MS), null, partitionValue,
-			new ActorWindow(DAY_ONE, DAY_ONE), List.of(), null);
+			new ActorWindow(DAY_ONE, DAY_ONE), List.of(), null, null);
 		return run(compile(request, revision).getFirst()).getFirst();
 	}
 
 	private List<GenericRecord> runLifecycle(long revision, long dayCount) {
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.CONNECTED_MS, ActorMetric.ACTIVE_MS,
 			ActorMetric.CCU, ActorMetric.PCU), null, null,
-			new ActorWindow(DAY_ONE, DAY_ONE.plusDays(dayCount - 1)), List.of(), null);
+			new ActorWindow(DAY_ONE, DAY_ONE.plusDays(dayCount - 1)), List.of(), null, null);
 		return run(compile(request, revision).getFirst());
 	}
 

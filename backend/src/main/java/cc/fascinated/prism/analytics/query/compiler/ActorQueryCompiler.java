@@ -73,10 +73,11 @@ public final class ActorQueryCompiler {
 		}
 		String partitionKey = partitionKey(rules, request.partitionValue());
 		String acquisitionDimension = acquisitionDimension(rules, family, request.acquisitionDimension());
+		ActorAcquisitionValue acquisitionValue = acquisitionValue(acquisitionDimension, request.acquisitionValue());
 		List<String> activityStreamIds = activityStreamIds(rules);
 		return new ActorPlan(projectId, rules.kind(), List.copyOf(metrics), qualifyingNames, firstActivityNames,
 			partitionKey, request.partitionValue(), window, horizonDays, retentionDays, acquisitionDimension,
-			activityStreamIds);
+			acquisitionValue, activityStreamIds);
 	}
 
 	/**
@@ -95,13 +96,13 @@ public final class ActorQueryCompiler {
 	 */
 	public static CompiledActorQuery compile(ActorPlan plan, ActorCoverage coverage, QueryProperties properties) {
 		if (!coverage.backfilled()) {
-			return new CompiledActorQuery(List.of(), true);
+			return new CompiledActorQuery(List.of(), true, null, coverage);
 		}
 		// Session and lifecycle reads pin one published revision, so they never see a half-written publication.
 		LocalDate receiptDay = LocalDate.ofInstant(coverage.receiptUntil(), ZoneOffset.UTC);
 		LocalDate lastDay = min(plan.window().lastDay(), receiptDay);
 		if (plan.window().firstDay().isAfter(lastDay)) {
-			return new CompiledActorQuery(List.of(), false);
+			return new CompiledActorQuery(List.of(), false, null, coverage);
 		}
 		LocalDate retentionFloor = receiptDay.minusDays(plan.retentionDays());
 		LocalDate historyFrom = coverage.historyFromDay();
@@ -123,11 +124,12 @@ public final class ActorQueryCompiler {
 			properties.maxMemoryUsage(), properties.maxRowsToRead());
 		List<ActorStatement> statements = switch (plan.family()) {
 			case DAILY -> ActorDailySql.statements(plan, scan, settings);
-			case COHORT -> List.of(ActorCohortSql.statement(plan, scan, null, settings));
+			case COHORT -> List.of(ActorCohortSql.statement(plan, scan,
+				plan.acquisitionValue() == null ? null : ActorAcquisitionSql.selectorRelation(plan, scan), settings));
 			case SESSION -> List.of(ActorSessionSql.totals(plan, scan, settings));
 			case LIFECYCLE -> List.of(ActorSessionSql.lifecycle(plan, scan, settings));
 		};
-		return new CompiledActorQuery(statements, false);
+		return new CompiledActorQuery(statements, false, scan, coverage);
 	}
 
 	/**
@@ -211,6 +213,27 @@ public final class ActorQueryCompiler {
 			throw QueryErrors.invalid("acquisition_dimension must name a declared acquisition dimension of this actor kind");
 		}
 		return dimension;
+	}
+
+	/**
+	 * Validates the selected acquisition group: it needs the dimension it belongs to, and a present group names a value.
+	 *
+	 * @return the selected group, or {@code null} when every group is selected
+	 */
+	private static ActorAcquisitionValue acquisitionValue(String dimension, ActorAcquisitionValue value) {
+		if (value == null) {
+			return null;
+		}
+		if (dimension == null) {
+			throw QueryErrors.invalid("acquisition_value needs acquisition_dimension");
+		}
+		if (value.present() && (value.value() == null || value.value().isBlank())) {
+			throw QueryErrors.invalid("acquisition_value.value must not be blank when present is true");
+		}
+		if (!value.present() && value.value() != null) {
+			throw QueryErrors.invalid("acquisition_value.value must be left out when present is false");
+		}
+		return value;
 	}
 
 	/**

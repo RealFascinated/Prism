@@ -12,7 +12,8 @@ import java.util.List;
  * @param window      the UTC days to report
  * @param horizonDays the cohort horizons in days, empty for a daily query
  * @param acquisitionDimension the first-touch dimension cohorts are grouped by, or {@code null} for no grouping
+ * @param acquisitionValue the one acquisition group to select, or {@code null} for every group
  */
 public record ActorRequest(List<ActorMetric> metrics, String streamId, String partitionValue, ActorWindow window,
-	List<Integer> horizonDays, String acquisitionDimension) {
+	List<Integer> horizonDays, String acquisitionDimension, ActorAcquisitionValue acquisitionValue) {
 }

@@ -133,7 +133,7 @@ class ActorCohortSqlTests {
 		ActorVectors.insertEvents(client, caseNode, RETENTION_DAYS);
 		Instant watermark = Instant.ofEpochMilli(caseNode.get("expected").get(1).get("watermark").asLong());
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.COHORT_SIZE, ActorMetric.CHURN), null, null,
-			new ActorWindow(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-01")), List.of(HORIZON), null);
+			new ActorWindow(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-01")), List.of(HORIZON), null, null);
 		ActorPlan plan = ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, properties());
 		LocalDate receiptDay = LocalDate.parse("2026-01-16");
 		ActorScan scan = new ActorScan(HISTORY_FROM, receiptDay.plusDays(1), receiptDay,
@@ -243,7 +243,7 @@ class ActorCohortSqlTests {
 	 */
 	private List<GenericRecord> acquisitionRows(Instant watermark) {
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.COHORT_SIZE, ActorMetric.RETAINED_ACTORS), null,
-			null, new ActorWindow(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-01")), List.of(HORIZON), UTM);
+			null, new ActorWindow(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-01")), List.of(HORIZON), UTM, null);
 		List<GenericRecord> rows = new ArrayList<>();
 		for (GenericRecord row : cohortRows(request, watermark)) {
 			if (row.getString("cohort_day").equals("2026-01-01") && row.getLong("horizon") == HORIZON) {
@@ -285,12 +285,12 @@ class ActorCohortSqlTests {
 	 */
 	private ActorWholeRangeRetention wholeRange(String firstDay, String lastDay, Instant watermark) {
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.COHORT_SIZE, ActorMetric.RETAINED_ACTORS), null,
-			null, new ActorWindow(LocalDate.parse(firstDay), LocalDate.parse(lastDay)), List.of(HORIZON), null);
+			null, new ActorWindow(LocalDate.parse(firstDay), LocalDate.parse(lastDay)), List.of(HORIZON), null, null);
 		List<ActorCohortCount> cells = new ArrayList<>();
 		for (GenericRecord row : cohortRows(request, watermark)) {
 			if (row.getString("group_state").equals("all")) {
 				cells.add(new ActorCohortCount(LocalDate.parse(row.getString("cohort_day")),
-					(int) row.getLong("horizon"), row.getLong("entrants"), row.getLong("returned_actors"),
+					(int) row.getLong("horizon"), "all", "", row.getLong("entrants"), row.getLong("returned_actors"),
 					row.getLong("baseline"), row.getLong("churned")));
 			}
 		}
@@ -321,7 +321,7 @@ class ActorCohortSqlTests {
 		ActorCoverage coverage = new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS, 1L);
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.COHORT_SIZE, ActorMetric.RETAINED_ACTORS,
 			ActorMetric.RETENTION, ActorMetric.CHURN), null, null,
-			new ActorWindow(LocalDate.parse(cohortDay), LocalDate.parse(cohortDay)), List.of(HORIZON), null);
+			new ActorWindow(LocalDate.parse(cohortDay), LocalDate.parse(cohortDay)), List.of(HORIZON), null, null);
 		ActorPlan plan = ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, properties());
 		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan, coverage, properties());
 		assertThat(compiled.statements()).hasSize(1);

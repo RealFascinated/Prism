@@ -4,7 +4,8 @@ public enum QuerySource implements WireNamed {
 
 	EVENTS("events"),
 	USAGE("usage"),
-	METRICS("metrics");
+	METRICS("metrics"),
+	ACTORS("actors");
 
 	private final String wireName;
 

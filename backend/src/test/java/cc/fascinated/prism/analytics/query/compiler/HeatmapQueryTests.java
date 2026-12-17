@@ -31,7 +31,7 @@ class HeatmapQueryTests {
 	private static QueryRequest request(String metric, String interval, Integer valueBuckets, String aggregation,
 		List<String> groupBy, List<QueryFilter> filters, String from, String to) {
 		return new QueryRequest(null, metric, aggregation, null, groupBy, filters, interval, from, to, null, null, null,
-			null, null, "metrics", null, null, valueBuckets, null);
+			null, null, "metrics", null, null, valueBuckets, null, null, null, null, null);
 	}
 
 	private CompiledQuery compile(String interval, Integer valueBuckets) {
@@ -91,7 +91,7 @@ class HeatmapQueryTests {
 			request("http.latency", "1h", 20, null, List.of("route"), null, FROM, TO), MetricKind.HISTOGRAM))
 			.isInstanceOf(ApiException.class).hasMessageContaining("group_by");
 		QueryRequest withMetrics = new QueryRequest(null, "http.latency", null, null, null, null, "1h", FROM, TO, null,
-			List.of(new QueryMetric("p", "p95", null, null)), null, null, null, "metrics", null, null, 20, null);
+			List.of(new QueryMetric("p", "p95", null, null)), null, null, null, "metrics", null, null, 20, null, null, null, null, null);
 		assertThatThrownBy(() -> compiler.compile(PROJECT, QuerySource.METRICS, withMetrics, MetricKind.HISTOGRAM))
 			.isInstanceOf(ApiException.class).hasMessageContaining("metrics");
 	}
@@ -108,11 +108,11 @@ class HeatmapQueryTests {
 	@Test
 	void otherSourcesRejectValueBuckets() {
 		QueryRequest events = new QueryRequest("purchase", null, "count", null, null, null, "1h", FROM, TO, null, null,
-			null, null, null, null, null, null, 20, null);
+			null, null, null, null, null, null, 20, null, null, null, null, null);
 		assertThatThrownBy(() -> compiler.compile(PROJECT, events)).isInstanceOf(ApiException.class)
 			.hasMessageContaining("value_buckets can only be used with source metrics");
 		QueryRequest usage = new QueryRequest(null, null, "sum", "events", null, null, "1d", FROM, TO, null, null, null,
-			null, null, "usage", null, null, 20, null);
+			null, null, "usage", null, null, 20, null, null, null, null, null);
 		assertThatThrownBy(() -> compiler.compile(PROJECT, usage)).isInstanceOf(ApiException.class)
 			.hasMessageContaining("value_buckets cannot be used with source usage");
 	}

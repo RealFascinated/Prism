@@ -12,13 +12,16 @@ import java.util.Map;
  * outcome day is not settled at the watermark, or a ratio's denominator is zero. An observed zero stays zero. Days
  * not yet settled are returned with {@code provisional} set, since late events may still change them.
  */
-final class ActorResults {
+public final class ActorResults {
 
 	/** Length of the weekly rolling window, in days. */
 	private static final int WEEK_DAYS = 7;
 
 	/** Length of the monthly rolling window, in days. */
 	private static final int MONTH_DAYS = 30;
+
+	/** The group that holds every resolved entrant; churn is only reported for it. */
+	private static final String ALL_GROUP = "all";
 
 	/**
 	 * Builds one result per UTC day from {@code scan.firstDay()} through {@code scan.lastDay()}.
@@ -28,7 +31,7 @@ final class ActorResults {
 	 * @param counts   the daily statements' counts; a {@code null} map leaves its values null
 	 * @return the daily results, ascending by day
 	 */
-	static List<ActorDayResult> daily(ActorScan scan, ActorCoverage coverage, ActorDailyCounts counts) {
+	public static List<ActorDayResult> daily(ActorScan scan, ActorCoverage coverage, ActorDailyCounts counts) {
 		List<ActorDayResult> results = new ArrayList<>();
 		for (LocalDate day = scan.firstDay(); !day.isAfter(scan.lastDay()); day = day.plusDays(1)) {
 			boolean observed = !day.isBefore(scan.scanFrom());
@@ -54,7 +57,7 @@ final class ActorResults {
 	 * @param cells    the grid cells the cohort statement returned
 	 * @return the cohort results, in the order of {@code cells}
 	 */
-	static List<ActorCohortResult> cohorts(ActorScan scan, ActorCoverage coverage, List<ActorCohortCount> cells) {
+	public static List<ActorCohortResult> cohorts(ActorScan scan, ActorCoverage coverage, List<ActorCohortCount> cells) {
 		List<ActorCohortResult> results = new ArrayList<>();
 		for (ActorCohortCount cell : cells) {
 			LocalDate day = cell.day();
@@ -63,11 +66,12 @@ final class ActorResults {
 			Long cohortSize = observed ? cell.entrants() : null;
 			Long retained = observed && outcomeSettled ? cell.returnedActors() : null;
 			Double retention = retained == null || cell.entrants() == 0 ? null : (double) retained / cell.entrants();
-			Double churn = observed && outcomeSettled && cell.baseline() > 0
+			boolean allGroup = ALL_GROUP.equals(cell.groupState());
+			Double churn = allGroup && observed && outcomeSettled && cell.baseline() > 0
 				? (double) cell.churned() / cell.baseline()
 				: null;
-			results.add(new ActorCohortResult(day, cell.horizon(), cohortSize, retained, retention, churn,
-				!coverage.settled(day)));
+			results.add(new ActorCohortResult(day, cell.horizon(), cell.groupState(), cell.groupValue(), cohortSize,
+				retained, retention, churn, !coverage.settled(day)));
 		}
 		return results;
 	}
@@ -83,7 +87,7 @@ final class ActorResults {
 	 * @param horizon  the horizon in days to report
 	 * @return the whole-window retention, with null values when no cohort is mature
 	 */
-	static ActorWholeRangeRetention wholeRange(ActorScan scan, ActorCoverage coverage, List<ActorCohortCount> cells,
+	public static ActorWholeRangeRetention wholeRange(ActorScan scan, ActorCoverage coverage, List<ActorCohortCount> cells,
 		int horizon) {
 		long entrants = 0;
 		long returned = 0;

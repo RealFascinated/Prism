@@ -1405,6 +1405,12 @@ export interface components {
 			/** @enum {string} */
 			role?: "USER" | "ADMIN"
 		}
+		QueryAcquisitionValue: {
+			/** @description False selects the actors with no value for the dimension. */
+			present: boolean
+			/** @description The first-touch value to select. Required when `present` is true. */
+			value?: string
+		}
 		QueryCohort: {
 			event_name: string
 			filters?: components["schemas"]["QueryFilter"][]
@@ -1563,7 +1569,7 @@ export interface components {
 			 * @description Defaults to `events`. `metrics` reads a counter, gauge or histogram named by `metric`: `aggregation` is `sum`, `rate`, `avg`, `min`, `max`, `latest`, `p50`, `p90`, `p95` or `p99` (which ones depend on the metric kind), `filters` and `group_by` name label keys, and `inner`, `cohort`, `property` and `event_name` are not allowed. `usage` reads the daily ingest counters: `aggregation` is `sum`, `property` or each metric's `property` is `events`, `raw_bytes`, `batches` or `rejected_events`, the interval is `1d` or `auto`, and `event_name`, `filters`, `group_by`, `inner`, `cohort`, `order_by` and `limit` are not allowed.
 			 * @enum {string}
 			 */
-			source?: "events" | "usage" | "metrics"
+			source?: "events" | "usage" | "metrics" | "actors"
 			/**
 			 * @description Required with `rate`, not allowed otherwise. With `metrics` each metric has its own.
 			 * @enum {string}
@@ -1600,6 +1606,69 @@ export interface components {
 			value_buckets?: number
 			/** @description Kind of the actors that `actor_id` names, one the project has enabled. Required wherever `actor_id` is used in `group_by`, `property`, `filters`, `inner` or `cohort`; limits the events read to that kind. Not allowed with `usage` or `metrics`. */
 			actor_kind?: string
+			/** @description Source `actors` only: the stream whose join and heartbeat events make an actor active. Must be a stream the kind declares. */
+			stream?: string
+			/** @description Source `actors` only: cohort horizons in days, 1 to 365. Cohort metrics need at least one. */
+			horizon_days?: number[]
+			/** @description Source `actors` only: groups cohorts by this first-touch dimension of the kind. */
+			acquisition_dimension?: string
+			/** @description Source `actors` only: restricts the cohorts to one acquisition group. Needs `acquisition_dimension`. */
+			acquisition_value?: components["schemas"]["QueryAcquisitionValue"]
+		}
+		ActorCoverageGap: {
+			/** Format: date */
+			from: string
+			/** Format: date */
+			to: string
+		}
+		ActorCoverageResponse: {
+			/**
+			 * Format: date-time
+			 * @description First instant of the retained history, null before the first build.
+			 */
+			history_from?: string
+			/**
+			 * Format: date-time
+			 * @description Exclusive watermark the results cover up to, null before the first build.
+			 */
+			receipt_until?: string
+			/**
+			 * Format: date-time
+			 * @description When the data was last built, null before the first build.
+			 */
+			built_at?: string
+			/**
+			 * Format: date
+			 * @description Last UTC day whose values are final.
+			 */
+			settled_through?: string
+			/**
+			 * Format: date
+			 * @description First UTC day whose values may still change.
+			 */
+			provisional_from?: string
+			/**
+			 * Format: int64
+			 * @description Published revision the results were read at.
+			 */
+			revision: number
+			/**
+			 * @description `building` while the history is incomplete, `partial` when the window starts before the retained history, otherwise `ready`.
+			 * @enum {string}
+			 */
+			status: "building" | "partial" | "ready"
+			/** @description Window days before the retained history. */
+			gaps: components["schemas"]["ActorCoverageGap"][]
+			/**
+			 * Format: int64
+			 * @description Closed sessions whose end is estimated. Session metrics only.
+			 */
+			estimated_sessions?: number
+			/**
+			 * Format: int64
+			 * @description Sessions still missing data. Session metrics only.
+			 */
+			incomplete_sessions?: number
 		}
 		QueryColumn: {
 			key: string
@@ -1659,6 +1728,8 @@ export interface components {
 			value_bounds?: number[]
 			/** @description Distribution only: the non-empty cells as `[time index, value column, observations]`, where the time index points into `timestamps`. */
 			cells?: number[][]
+			/** @description `actors` source only: what the actor data behind the answer covers. Null values mean unavailable, never zero. */
+			coverage?: components["schemas"]["ActorCoverageResponse"]
 		}
 		QuerySeries: {
 			/** @description Key of the metric this series plots. Only with `metrics`. */

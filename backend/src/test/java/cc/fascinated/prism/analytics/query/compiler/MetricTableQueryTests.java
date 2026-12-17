@@ -25,7 +25,7 @@ class MetricTableQueryTests {
 
 	private CompiledQuery compile(String from, String to) {
 		QueryRequest request = new QueryRequest(null, "http.requests", null, null, null, null, null, from, to, null,
-			List.of(new QueryMetric("total", "sum", null, null)), null, null, null, "metrics", null, null, null, null);
+			List.of(new QueryMetric("total", "sum", null, null)), null, null, null, "metrics", null, null, null, null, null, null, null, null);
 		return QueryCompilers.compile(compiler, PROJECT, request);
 	}
 
@@ -70,7 +70,7 @@ class MetricTableQueryTests {
 	private CompiledQuery compileSeries(List<String> groupBy, QueryMetric... metrics) {
 		QueryRequest request = new QueryRequest(null, "http.latency", null, null, groupBy, null, "1h",
 			"2026-03-01T00:00:00Z", "2026-03-02T00:00:00Z", null, List.of(metrics), null, null, null, "metrics", null,
-			null, null, null);
+			null, null, null, null, null, null, null);
 		return QueryCompilers.compile(compiler, PROJECT, request);
 	}
 
@@ -110,7 +110,7 @@ class MetricTableQueryTests {
 
 	private CompiledQuery compileRateSeries(String interval) {
 		QueryRequest request = new QueryRequest(null, "http.requests", "rate", null, null, null, interval,
-			"2026-03-01T00:00:00Z", "2026-03-01T06:00:00Z", null, null, null, null, null, "metrics", "1s", null, null, null);
+			"2026-03-01T00:00:00Z", "2026-03-01T06:00:00Z", null, null, null, null, null, "metrics", "1s", null, null, null, null, null, null, null);
 		return QueryCompilers.compile(compiler, PROJECT, request);
 	}
 
@@ -128,7 +128,7 @@ class MetricTableQueryTests {
 	void aTableRateDividesByTheSecondsThePointsCoverToo() {
 		QueryRequest request = new QueryRequest(null, "http.requests", null, null, null, null, null,
 			"2026-03-01T00:00:30Z", "2026-03-02T00:00:00Z", null, List.of(new QueryMetric("rate", "rate", null, "1m")),
-			null, null, null, "metrics", null, null, null, null);
+			null, null, null, "metrics", null, null, null, null, null, null, null, null);
 
 		assertThat(QueryCompilers.compile(compiler, PROJECT, request).sql())
 			.contains("(sum(value) * 60 / greatest(0.001, sum(duration_ms) / 1000 / greatest(1, uniqExact(fingerprint))))")
