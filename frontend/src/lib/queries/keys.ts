@@ -90,6 +90,8 @@ export const queryKeys = {
 		["projects", projectId, "overview-dashboard"] as const,
 	dashboardPanels: (projectId: string, scopeKey: string) =>
 		["projects", projectId, "panels", scopeKey] as const,
+	gameAnalytics: (projectId: string, request: unknown) =>
+		["projects", projectId, "game-analytics", request] as const,
 	panel: (
 		projectId: string,
 		scopeKey: string,

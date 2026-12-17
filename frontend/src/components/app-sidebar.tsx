@@ -30,6 +30,8 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { CreateDashboardDialog } from "@/components/create-dashboard-dialog"
 import { projectCanEditDashboards } from "@/lib/entities"
+import { findPackPage } from "@/lib/pack-pages"
+import { projectPackQuery } from "@/lib/queries/packs"
 import { useSelectedProject } from "@/lib/selected-project"
 import { ProjectSwitcher } from "@/components/project-switcher"
 import {
@@ -247,6 +249,59 @@ function DashboardsGroup({
 	)
 }
 
+type PackPagesGroupProps = {
+	orgSlug: string
+	projectSlug: string
+	projectId: string
+}
+
+/** The curated pages the project's pack lists, in the order the pack gives them. */
+function PackPagesGroup({
+	orgSlug,
+	projectSlug,
+	projectId,
+}: PackPagesGroupProps) {
+	const { data: pack } = useSuspenseQuery(projectPackQuery(projectId))
+	const { pageId } = useParams({ strict: false })
+	const pages = pack.pages.flatMap((id) => {
+		const page = findPackPage(pack.type, id)
+		return page ? [page] : []
+	})
+
+	if (pages.length === 0) {
+		return null
+	}
+	return (
+		<SidebarGroup>
+			<SidebarGroupLabel>Pages</SidebarGroupLabel>
+			<SidebarGroupContent>
+				<SidebarMenu>
+					{pages.map((page) => {
+						const Icon = page.icon
+						return (
+							<SidebarMenuItem key={page.id}>
+								<SidebarMenuButton
+									isActive={page.id === pageId}
+									tooltip={page.label}
+									render={
+										<Link
+											to="/$orgSlug/$projectSlug/pages/$pageId"
+											params={{ orgSlug, projectSlug, pageId: page.id }}
+										/>
+									}
+								>
+									<Icon />
+									<span>{page.label}</span>
+								</SidebarMenuButton>
+							</SidebarMenuItem>
+						)
+					})}
+				</SidebarMenu>
+			</SidebarGroupContent>
+		</SidebarGroup>
+	)
+}
+
 type AppSidebarProps = {
 	displayName: string
 	email: string
@@ -360,6 +415,13 @@ export function AppSidebar({
 							</SidebarMenu>
 						</SidebarGroupContent>
 					</SidebarGroup>
+				)}
+				{orgSlug && projectSlug && project?.id && (
+					<PackPagesGroup
+						orgSlug={orgSlug}
+						projectSlug={projectSlug}
+						projectId={project.id}
+					/>
 				)}
 				{orgSlug && projectSlug && project?.id && (
 					<DashboardsGroup

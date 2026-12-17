@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router"
 import { ProjectNotFound } from "@/components/project-not-found"
 import { setServerLabels } from "@/components/games/minecraft"
 import { findBySlug } from "@/lib/project-lookup"
+import { projectPackQuery } from "@/lib/queries/packs"
 import { dashboardsQuery } from "@/lib/queries/dashboards"
 import { projectsQuery } from "@/lib/queries/orgs"
 import { minecraftServersQuery } from "@/lib/queries/servers"
@@ -18,6 +19,9 @@ export const Route = createFileRoute("/_app/$orgSlug/$projectSlug")({
 		return { project }
 	},
 	loader: async ({ context }) => {
+		await context.queryClient.ensureQueryData(
+			projectPackQuery(context.project.id)
+		)
 		const dashboards = context.queryClient.ensureQueryData(
 			dashboardsQuery(context.project.id)
 		)
