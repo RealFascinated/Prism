@@ -68,7 +68,7 @@ public final class PluginConfigLoader {
 		ServerIdentity identity = idAbsent ? ServerIdentity.generate() : parseServerId(document.value(PluginConfigDocument.ID_PATH), faults);
 
 		if ((firstStart || idAbsent) && identity != null) {
-			String updatedText = idAbsent ? document.withServerId(identity.id()) : text;
+			String updatedText = idAbsent ? PluginConfigServerIdLine.insert(text, identity.id()) : text;
 			try {
 				configFile.writeText(updatedText);
 			} catch (IOException writeFailure) {

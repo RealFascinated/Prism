@@ -1,79 +1,47 @@
 package cc.fascinated.prism.minecraft;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
-import java.util.regex.Pattern;
+import org.spongepowered.configurate.ConfigurateException;
+import org.spongepowered.configurate.ConfigurationNode;
+import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
 /**
- * The text of a config.yml, read and changed line by line. Only the flat two-level layout the plugins ship is
- * understood. Writing the server ID only inserts lines, so every existing comment and line keeps its place.
+ * The settings of a config.yml, parsed by Configurate. Every leaf is flattened to a dotted path, so the loader checks
+ * each setting by name and finds an unknown option at any depth. Values are kept as text because the loader parses
+ * each setting itself.
  */
 final class PluginConfigDocument {
 
-	/** The comment kept above the server ID, so the owner knows not to copy the ID to another server. */
-	static final String ID_COMMENT = "# Leave this ID alone. Do not copy it to another server. Delete this line to get a new ID.";
-
 	static final String ID_PATH = "server.id";
 
-	private static final String SERVER_SECTION = "server";
-	private static final Pattern SETTING_KEY = Pattern.compile("[A-Za-z0-9_-]+");
-	private static final Pattern SERVER_HEADER = Pattern.compile("server:\\s*(#.*)?");
-
-	private final List<String> lines;
 	private final Map<String, String> values;
 
-	private PluginConfigDocument(List<String> lines, Map<String, String> values) {
-		this.lines = lines;
+	private PluginConfigDocument(Map<String, String> values) {
 		this.values = values;
 	}
 
 	/**
-	 * Reads the settings of a config.yml. Error messages name only line numbers, because the text may hold the secret key.
+	 * Parses the YAML text of a config.yml. The error message never repeats the text, because the file holds the
+	 * secret key.
 	 *
 	 * @param text the whole file
 	 * @return the parsed document
-	 * @throws IllegalArgumentException when a line is not a setting in the layout the plugins ship
+	 * @throws IllegalArgumentException when the text is not valid YAML
 	 */
 	static PluginConfigDocument parse(String text) {
-		List<String> lines = List.of(text.split("\n", -1));
-		Map<String, String> values = new LinkedHashMap<>();
-		String section = null;
-		for (int index = 0; index < lines.size(); index++) {
-			String line = lines.get(index);
-			int lineNumber = index + 1;
-			String trimmed = line.strip();
-			if (trimmed.isEmpty() || trimmed.startsWith("#")) {
-				continue;
-			}
-			int indent = leadingSpaces(line, lineNumber);
-			int colon = line.indexOf(':', indent);
-			if (colon < 0 || !SETTING_KEY.matcher(line.substring(indent, colon)).matches()) {
-				throw new IllegalArgumentException("line " + lineNumber + " is not a setting");
-			}
-			String key = line.substring(indent, colon);
-			String value = parseValue(line.substring(colon + 1), lineNumber);
-			String path;
-			if (indent == 0) {
-				if (value.isEmpty()) {
-					section = key;
-					continue;
-				}
-				section = null;
-				path = key;
-			} else if (indent == 2 && section != null) {
-				path = section + "." + key;
-			} else {
-				throw new IllegalArgumentException("line " + lineNumber + " is indented where no section allows it");
-			}
-			if (values.putIfAbsent(path, value) != null) {
-				throw new IllegalArgumentException("line " + lineNumber + " repeats a setting");
-			}
+		ConfigurationNode root;
+		try {
+			root = YamlConfigurationLoader.builder().buildAndLoadString(text);
+		} catch (ConfigurateException readFailure) {
+			throw new IllegalArgumentException("the YAML syntax is broken", readFailure);
 		}
-		return new PluginConfigDocument(lines, values);
+		Map<String, String> values = new LinkedHashMap<>();
+		for (Map.Entry<Object, ? extends ConfigurationNode> child : root.childrenMap().entrySet()) {
+			collectLeaves(String.valueOf(child.getKey()), child.getValue(), values);
+		}
+		return new PluginConfigDocument(values);
 	}
 
 	/**
@@ -105,92 +73,14 @@ final class PluginConfigDocument {
 		return values.keySet();
 	}
 
-	/**
-	 * Returns the file with a server ID line added to the server section. The new line goes after the section's last
-	 * content, under the ID comment unless it is already there. Every other line is kept as it was. A missing server
-	 * section is appended at the end.
-	 *
-	 * @param id the server ID to write
-	 * @return the updated file text
-	 * @throws IllegalStateException when the file already has a server ID line
-	 */
-	String withServerId(UUID id) {
-		if (has(ID_PATH)) {
-			throw new IllegalStateException("the config file already has a server ID line");
-		}
-		String idLine = "  id: \"" + id + "\"";
-		List<String> updated = new ArrayList<>(lines);
-		int header = -1;
-		for (int index = 0; index < updated.size(); index++) {
-			if (SERVER_HEADER.matcher(updated.get(index)).matches()) {
-				header = index;
-				break;
+	private static void collectLeaves(String path, ConfigurationNode node, Map<String, String> values) {
+		if (node.isMap()) {
+			for (Map.Entry<Object, ? extends ConfigurationNode> child : node.childrenMap().entrySet()) {
+				collectLeaves(path + "." + child.getKey(), child.getValue(), values);
 			}
+			return;
 		}
-		if (header < 0) {
-			while (!updated.isEmpty() && updated.getLast().isEmpty()) {
-				updated.removeLast();
-			}
-			updated.add(SERVER_SECTION + ":");
-			updated.add("  " + ID_COMMENT);
-			updated.add(idLine);
-			updated.add("");
-			return String.join("\n", updated);
-		}
-
-		int sectionEnd = header + 1;
-		while (sectionEnd < updated.size() && (updated.get(sectionEnd).isBlank() || updated.get(sectionEnd).startsWith(" "))) {
-			sectionEnd++;
-		}
-		int insertAfter = header;
-		boolean hasComment = false;
-		for (int index = header + 1; index < sectionEnd; index++) {
-			String sectionLine = updated.get(index);
-			if (!sectionLine.isBlank()) {
-				insertAfter = index;
-			}
-			if (sectionLine.strip().equals(ID_COMMENT)) {
-				hasComment = true;
-			}
-		}
-		List<String> additions = new ArrayList<>();
-		if (!hasComment) {
-			additions.add("  " + ID_COMMENT);
-		}
-		additions.add(idLine);
-		updated.addAll(insertAfter + 1, additions);
-		return String.join("\n", updated);
-	}
-
-	private static int leadingSpaces(String line, int lineNumber) {
-		int indent = 0;
-		while (indent < line.length() && line.charAt(indent) == ' ') {
-			indent++;
-		}
-		if (indent < line.length() && line.charAt(indent) == '\t') {
-			throw new IllegalArgumentException("line " + lineNumber + " is indented with a tab");
-		}
-		return indent;
-	}
-
-	private static String parseValue(String rawValue, int lineNumber) {
-		String value = rawValue.strip();
-		if (value.isEmpty() || value.startsWith("#")) {
-			return "";
-		}
-		char first = value.charAt(0);
-		if (first == '"' || first == '\'') {
-			int closing = value.indexOf(first, 1);
-			if (closing < 0) {
-				throw new IllegalArgumentException("line " + lineNumber + " has an unterminated quote");
-			}
-			String rest = value.substring(closing + 1).strip();
-			if (!rest.isEmpty() && !rest.startsWith("#")) {
-				throw new IllegalArgumentException("line " + lineNumber + " has text after a quoted value");
-			}
-			return value.substring(1, closing);
-		}
-		int commentStart = value.indexOf(" #");
-		return (commentStart < 0 ? value : value.substring(0, commentStart)).strip();
+		Object raw = node.raw();
+		values.put(path, raw == null ? "" : raw.toString());
 	}
 }

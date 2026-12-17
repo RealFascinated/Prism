@@ -4,12 +4,14 @@ paper = "1.21.11-R0.1-SNAPSHOT"
 velocity = "3.4.0"
 shadow = "9.6.1"
 junit = "5.13.4"
+configurate = "4.2.0"
 
 [libraries]
 prism-client = { module = "cc.fascinated.prism:prism-client", version.ref = "prism-client" }
 paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper" }
 velocity-api = { module = "com.velocitypowered:velocity-api", version.ref = "velocity" }
 shadow-gradle-plugin = { module = "com.gradleup.shadow:shadow-gradle-plugin", version.ref = "shadow" }
+configurate-yaml = { module = "org.spongepowered:configurate-yaml", version.ref = "configurate" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }

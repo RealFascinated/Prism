@@ -35,6 +35,11 @@ tasks.named<ShadowJar>("shadowJar") {
 	relocate("com.fasterxml.jackson", "cc.fascinated.prism.minecraft.libs.jackson")
 	relocate("org.openapitools", "cc.fascinated.prism.minecraft.libs.openapitools")
 	relocate("jakarta.annotation", "cc.fascinated.prism.minecraft.libs.jakarta.annotation")
+	relocate("org.spongepowered", "cc.fascinated.prism.minecraft.libs.spongepowered")
+	relocate("org.snakeyaml", "cc.fascinated.prism.minecraft.libs.snakeyaml")
+	relocate("io.leangen.geantyref", "cc.fascinated.prism.minecraft.libs.geantyref")
+	relocate("net.kyori", "cc.fascinated.prism.minecraft.libs.kyori")
+	relocate("com.google.errorprone", "cc.fascinated.prism.minecraft.libs.errorprone")
 	mergeServiceFiles()
 	dependencies {
 		exclude(dependency("io.papermc.paper:.*"))

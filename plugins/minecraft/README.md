@@ -10,11 +10,11 @@ The build produces one shadow jar per server platform: `paper/build/libs/` and `
 
 ## Modules
 
-- `common` holds everything both platforms share: configuration, validation, commands, status, notices and the entry reporter. It depends on `prism-client` only. It must not import any Paper, Folia or Velocity class, and `IsolationTest` enforces this.
+- `common` holds everything both platforms share: configuration, validation, commands, status, notices and the entry reporter. It depends on `prism-client` and Configurate (`configurate-yaml`, which parses `config.yml`) only. It must not import any Paper, Folia or Velocity class, and `IsolationTest` enforces this.
 - `paper` holds the Paper entry point and the Folia-only source set (`src/folia`). Thin adapters own calls into the Paper API and scheduling.
 - `velocity` holds the Velocity `@Plugin` entry point and the adapters that call the Velocity API.
 
-Each platform jar contains `common` and the private dependencies (`prism-client` and Jackson), relocated under `cc.fascinated.prism.minecraft.libs`. The server APIs are compile-only and never shipped.
+Each platform jar contains `common` and the private dependencies (`prism-client`, Jackson and Configurate), relocated under `cc.fascinated.prism.minecraft.libs`. The server APIs are compile-only and never shipped.
 
 The composite build includes `../../clients/java`, so `prism-client` always comes from this repository's Java client.
 
