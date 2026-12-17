@@ -179,3 +179,191 @@ function assignBatches(events: FixtureEvent[], project: string, kind: FixtureKin
 	}
 	return assigned;
 }
+
+export const PAGE_PROJECT = "alpha";
+export const PAGE_LOBBY_SERVER = "0190d7c2-6b1e-7a3f-8c00-000000000001";
+export const PAGE_SURVIVAL_SERVER = "0190d7c2-6b1e-7a3f-8c00-000000000002";
+export const PAGE_PROXY_SERVER = "0190d7c2-6b1e-7a3f-8c00-0000000000f0";
+export const PAGE_START_MS = Date.parse("2026-01-01T00:00:00Z");
+export const DAY_MS = 24 * 60 * MINUTE_MS;
+export const HOUR_MS = 60 * MINUTE_MS;
+export const WEB_GAP_MS = 30 * MINUTE_MS;
+
+/**
+ * What a page fixture must yield, written by hand from its events. Only the figures a page card shows are listed.
+ */
+export interface PageExpectation {
+	/** Distinct player actors across the whole fixture. */
+	players?: number;
+	/** Players with an event on each UTC day, keyed by day number from the fixture start. */
+	dauByDay?: Record<number, number>;
+	/** Web visits, split where two events of one actor are 30 minutes apart or more. */
+	webVisits?: number;
+	/** Players whose first event falls on day 0, and how many of them have an event on day 7. */
+	d7?: { entrants: number; returned: number };
+	/** Backend players per server partition, the figure a server-scoped page card shows. */
+	playersByServer?: Record<string, number>;
+}
+
+export interface PageFixture {
+	name: string;
+	events: FixtureEvent[];
+	expected: PageExpectation;
+}
+
+/**
+ * Builds one page fixture event. Player events carry their server as partition and as the `server` property, the
+ * way the Paper and Velocity plugins send them; web events have neither.
+ *
+ * @param kind the actor kind
+ * @param actor the opaque actor ID
+ * @param name the event name, `network.*` for the proxy stream and `player.*` for the backend stream
+ * @param at event time in epoch milliseconds
+ * @param received receipt time in epoch milliseconds
+ * @param server the reporting server, or undefined for web events
+ * @param properties extra properties of the event
+ * @returns the fixture event
+ */
+function pageEvent(
+	kind: FixtureKind,
+	actor: string,
+	name: string,
+	at: number,
+	received: number,
+	server?: string,
+	properties: Record<string, string> = {},
+): FixtureEvent {
+	return {
+		project: PAGE_PROJECT,
+		kind,
+		actor,
+		name,
+		at,
+		received,
+		...(server === undefined ? {} : { partition: server }),
+		properties: server === undefined ? properties : { server, ...properties },
+		batch: "",
+	};
+}
+
+/**
+ * A backend-only player: one join and one quit on the lobby, ten minutes apart.
+ */
+const directFixture: PageFixture = {
+	name: "direct",
+	events: [
+		pageEvent("player", "direct-1", "player.join", PAGE_START_MS, PAGE_START_MS + 500, PAGE_LOBBY_SERVER),
+		pageEvent("player", "direct-1", "player.quit", PAGE_START_MS + 10 * MINUTE_MS, PAGE_START_MS + 10 * MINUTE_MS + 500,
+			PAGE_LOBBY_SERVER, { reason: "disconnect" }),
+	],
+	expected: { players: 1, dauByDay: { 0: 1 } },
+};
+
+/**
+ * A proxy-only player: the proxy reports a join to the lobby, a switch to survival after five minutes and a quit
+ * after twenty minutes. The backends send nothing.
+ */
+const proxyOnlyFixture: PageFixture = {
+	name: "proxy-only",
+	events: [
+		pageEvent("player", "proxy-1", "network.join", PAGE_START_MS, PAGE_START_MS + 500, PAGE_PROXY_SERVER,
+			{ to_server: "lobby" }),
+		pageEvent("player", "proxy-1", "network.switch", PAGE_START_MS + 5 * MINUTE_MS,
+			PAGE_START_MS + 5 * MINUTE_MS + 500, PAGE_PROXY_SERVER, { from_server: "lobby", to_server: "survival" }),
+		pageEvent("player", "proxy-1", "network.quit", PAGE_START_MS + 20 * MINUTE_MS,
+			PAGE_START_MS + 20 * MINUTE_MS + 500, PAGE_PROXY_SERVER, { from_server: "survival", reason: "disconnect" }),
+	],
+	expected: { players: 1, dauByDay: { 0: 1 } },
+};
+
+/**
+ * A proxied player whose backend reports the same visits as the proxy, plus a backend-only player on survival.
+ * Both streams name the same actor kind, so the player counts once.
+ */
+const combinedFixture: PageFixture = {
+	name: "combined",
+	events: [
+		pageEvent("player", "both-1", "network.join", PAGE_START_MS, PAGE_START_MS + 500, PAGE_PROXY_SERVER,
+			{ to_server: "lobby" }),
+		pageEvent("player", "both-1", "player.join", PAGE_START_MS, PAGE_START_MS + 500, PAGE_LOBBY_SERVER),
+		pageEvent("player", "both-1", "network.switch", PAGE_START_MS + 10 * MINUTE_MS,
+			PAGE_START_MS + 10 * MINUTE_MS + 500, PAGE_PROXY_SERVER, { from_server: "lobby", to_server: "survival" }),
+		pageEvent("player", "both-1", "player.quit", PAGE_START_MS + 10 * MINUTE_MS, PAGE_START_MS + 10 * MINUTE_MS + 500,
+			PAGE_LOBBY_SERVER, { reason: "disconnect" }),
+		pageEvent("player", "both-1", "player.join", PAGE_START_MS + 10 * MINUTE_MS, PAGE_START_MS + 10 * MINUTE_MS + 500,
+			PAGE_SURVIVAL_SERVER),
+		pageEvent("player", "both-1", "network.quit", PAGE_START_MS + 20 * MINUTE_MS,
+			PAGE_START_MS + 20 * MINUTE_MS + 500, PAGE_PROXY_SERVER, { from_server: "survival", reason: "disconnect" }),
+		pageEvent("player", "both-1", "player.quit", PAGE_START_MS + 20 * MINUTE_MS, PAGE_START_MS + 20 * MINUTE_MS + 500,
+			PAGE_SURVIVAL_SERVER, { reason: "disconnect" }),
+		pageEvent("player", "backend-2", "player.join", PAGE_START_MS + HOUR_MS, PAGE_START_MS + HOUR_MS + 500,
+			PAGE_SURVIVAL_SERVER),
+		pageEvent("player", "backend-2", "player.quit", PAGE_START_MS + HOUR_MS + 10 * MINUTE_MS,
+			PAGE_START_MS + HOUR_MS + 10 * MINUTE_MS + 500, PAGE_SURVIVAL_SERVER, { reason: "disconnect" }),
+	],
+	expected: {
+		players: 2,
+		dauByDay: { 0: 2 },
+		playersByServer: { [PAGE_LOBBY_SERVER]: 1, [PAGE_SURVIVAL_SERVER]: 2 },
+	},
+};
+
+/**
+ * Two web visitors: the first returns after 10 minutes (same visit) and again after two hours (a new visit); the
+ * second visits once.
+ */
+const webFixture: PageFixture = {
+	name: "web",
+	events: [
+		pageEvent("web", "visitor-1", "page_view", PAGE_START_MS, PAGE_START_MS + 500),
+		pageEvent("web", "visitor-1", "page_view", PAGE_START_MS + 10 * MINUTE_MS, PAGE_START_MS + 10 * MINUTE_MS + 500),
+		pageEvent("web", "visitor-1", "page_view", PAGE_START_MS + 2 * HOUR_MS, PAGE_START_MS + 2 * HOUR_MS + 500),
+		pageEvent("web", "visitor-2", "page_view", PAGE_START_MS + HOUR_MS, PAGE_START_MS + HOUR_MS + 500),
+	],
+	expected: { webVisits: 3 },
+};
+
+/**
+ * Two players join on day 0. One returns on day 7 and the other never does, so day 7 gives 1 of 2.
+ */
+const d7Fixture: PageFixture = {
+	name: "d7",
+	events: [
+		pageEvent("player", "d7-stayed", "player.join", PAGE_START_MS, PAGE_START_MS + 500, PAGE_LOBBY_SERVER),
+		pageEvent("player", "d7-stayed", "player.quit", PAGE_START_MS + 10 * MINUTE_MS, PAGE_START_MS + 10 * MINUTE_MS + 500,
+			PAGE_LOBBY_SERVER, { reason: "disconnect" }),
+		pageEvent("player", "d7-returned", "player.join", PAGE_START_MS + HOUR_MS, PAGE_START_MS + HOUR_MS + 500,
+			PAGE_LOBBY_SERVER),
+		pageEvent("player", "d7-returned", "player.quit", PAGE_START_MS + HOUR_MS + 10 * MINUTE_MS,
+			PAGE_START_MS + HOUR_MS + 10 * MINUTE_MS + 500, PAGE_LOBBY_SERVER, { reason: "disconnect" }),
+		pageEvent("player", "d7-returned", "player.join", PAGE_START_MS + 7 * DAY_MS + HOUR_MS,
+			PAGE_START_MS + 7 * DAY_MS + HOUR_MS + 500, PAGE_LOBBY_SERVER),
+		pageEvent("player", "d7-returned", "player.quit", PAGE_START_MS + 7 * DAY_MS + HOUR_MS + 10 * MINUTE_MS,
+			PAGE_START_MS + 7 * DAY_MS + HOUR_MS + 10 * MINUTE_MS + 500, PAGE_LOBBY_SERVER, { reason: "disconnect" }),
+	],
+	expected: { players: 2, d7: { entrants: 2, returned: 1 } },
+};
+
+/**
+ * A player whose join arrives two hours late: it counts on the day it happened, not the day it was received.
+ */
+const lateFixture: PageFixture = {
+	name: "late",
+	events: [
+		pageEvent("player", "late-on-time", "player.join", PAGE_START_MS, PAGE_START_MS + 500, PAGE_LOBBY_SERVER),
+		pageEvent("player", "late-on-time", "player.quit", PAGE_START_MS + 10 * MINUTE_MS,
+			PAGE_START_MS + 10 * MINUTE_MS + 500, PAGE_LOBBY_SERVER, { reason: "disconnect" }),
+		pageEvent("player", "late-arrival", "player.join", PAGE_START_MS + DAY_MS + 5 * MINUTE_MS,
+			PAGE_START_MS + DAY_MS + 2 * HOUR_MS, PAGE_LOBBY_SERVER),
+	],
+	expected: { players: 2, dauByDay: { 0: 1, 1: 1 } },
+};
+
+export const PAGE_FIXTURES: readonly PageFixture[] = [
+	directFixture,
+	proxyOnlyFixture,
+	combinedFixture,
+	webFixture,
+	d7Fixture,
+	lateFixture,
+];
