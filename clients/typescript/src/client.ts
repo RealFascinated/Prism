@@ -1,7 +1,15 @@
+import { Actor } from "./actor.ts"
 import type { PrismError, PrismErrorReason } from "./error.ts"
-import { MAX_EVENTS_PER_BATCH } from "./limits.ts"
+import {
+	MAX_BATCH_BYTES,
+	MAX_EVENTS_PER_BATCH,
+	MAX_PROPERTIES_PER_EVENT,
+	TRAIT_REVISION_KEY,
+	TRAITS_EVENT_NAME,
+} from "./limits.ts"
 import { type Counter, type Gauge, type Histogram, MetricRegistry } from "./metrics.ts"
 import {
+	copyActor,
 	lenientPoint,
 	mergeProperties,
 	type Point,
@@ -9,6 +17,7 @@ import {
 	validatePoint,
 	validateProperties,
 } from "./point.ts"
+import { uuidv7 } from "./uuid.ts"
 import type { IngestEvent, IngestMetric, IngestRequest, IngestResponse } from "./wire.ts"
 
 export interface PrismClientOptions {
@@ -30,7 +39,7 @@ export interface PrismClientOptions {
 	closeTimeout?: number
 	/** How often aggregated metrics are turned into points, in milliseconds. Default 10000. */
 	metricsFlushIntervalMs?: number
-	/** Label sets per metric; further ones are merged into `{"__overflow__":"true"}`. Default 1000. */
+	/** Label sets kept per metric; further ones are dropped and reported to `onError`. Default 1000. */
 	maxSeriesPerMetric?: number
 	/** Properties added to every point. A property of the point itself wins. Checked once here. */
 	defaultProperties?: Record<string, PropertyValue>
@@ -52,6 +61,10 @@ export interface PrismStats {
 	readonly failed: number
 	/** Batches that needed at least one retry. */
 	readonly retriedBatches: number
+	/** Metric points the server accepted. */
+	readonly acceptedMetrics: number
+	/** Accepted metric points the server merged into the overflow series of their metric. */
+	readonly overflowedMetrics: number
 	/** Time of the last reported error as milliseconds since the epoch, if there was one. */
 	readonly lastErrorAt?: number
 }
@@ -68,8 +81,10 @@ const NOT_QUEUED_REASONS = new Set<PrismErrorReason>([
 
 const KEEPALIVE_BODY_LIMIT = 60_000
 
-/** The generic actor kind every project enables; points with an actor id are sent under it until kinds are chosen per point. */
-const GENERIC_ACTOR_KIND = "actor"
+/** Room kept for the batch id, send time and keys of a request; the rest of the body holds the items. */
+const REQUEST_ENVELOPE_BYTES = 1024
+
+const ITEM_BYTES_BUDGET = MAX_BATCH_BYTES - REQUEST_ENVELOPE_BYTES
 
 /**
  * Records points to a Prism server in the background.
@@ -108,6 +123,8 @@ export class PrismClient {
 	private droppedCount = 0
 	private failedCount = 0
 	private retriedBatchCount = 0
+	private acceptedMetricCount = 0
+	private overflowedMetricCount = 0
 	private lastErrorAt: number | undefined
 	private sending: Promise<void> = Promise.resolve()
 	private closed = false
@@ -204,7 +221,50 @@ export class PrismClient {
 			this.droppedBecause("queue_full", `queue is full, point '${pointName}' dropped`, pointName)
 			return false
 		}
-		this.queue.push({ kind: "event", point: { ...checked, properties }, timestamp: new Date().toISOString() })
+		const actor = checked.actor === undefined ? undefined : copyActor(checked.actor)
+		this.queue.push({ kind: "event", point: { ...checked, actor, properties }, timestamp: new Date().toISOString() })
+		if (this.queue.length >= this.maxBatchSize) {
+			void this.send()
+		}
+		return true
+	}
+
+	/**
+	 * Queues a full snapshot of one actor's traits. The snapshot replaces every trait the server holds for
+	 * that actor, so send every trait the actor has each time: a trait left out is removed. The defaults
+	 * are merged in like for a point, and each call gets its own UUIDv7 `trait_revision`, kept when the
+	 * request is retried. Traits are never repaired, even with `lenient`.
+	 *
+	 * @return true when the snapshot was queued, false when the client is closed or the queue is full
+	 * @throws TypeError when the actor or a trait has the wrong type
+	 * @throws RangeError when the actor or a trait breaks the ingest limits, `trait_revision` is given, or the snapshot has too many properties
+	 */
+	traits(actor: Actor, traits: Record<string, PropertyValue>): boolean {
+		const copiedActor = copyActor(actor)
+		if (this.closed) {
+			this.droppedBecause("queued_after_close", `client is closed, traits of '${copiedActor.id}' dropped`, undefined)
+			return false
+		}
+		validateProperties(traits)
+		if (Object.hasOwn(traits, TRAIT_REVISION_KEY)) {
+			throw new RangeError(`traits must not contain ${TRAIT_REVISION_KEY}, the client sets it on every snapshot`)
+		}
+		const merged = mergeProperties(this.defaultProperties, traits, false)
+		if (merged === null) {
+			throw new RangeError(
+				`traits of '${copiedActor.id}' with the defaults have more than ${MAX_PROPERTIES_PER_EVENT} properties`,
+			)
+		}
+		const snapshot = { ...merged, [TRAIT_REVISION_KEY]: uuidv7() }
+		if (this.queue.length >= this.maxQueueSize) {
+			this.droppedBecause("queue_full", `queue is full, traits of '${copiedActor.id}' dropped`, undefined)
+			return false
+		}
+		this.queue.push({
+			kind: "event",
+			point: { name: TRAITS_EVENT_NAME, actor: copiedActor, properties: snapshot },
+			timestamp: new Date().toISOString(),
+		})
 		if (this.queue.length >= this.maxBatchSize) {
 			void this.send()
 		}
@@ -238,6 +298,8 @@ export class PrismClient {
 			dropped: this.droppedCount,
 			failed: this.failedCount,
 			retriedBatches: this.retriedBatchCount,
+			acceptedMetrics: this.acceptedMetricCount,
+			overflowedMetrics: this.overflowedMetricCount,
 			lastErrorAt: this.lastErrorAt,
 		})
 	}
@@ -307,13 +369,32 @@ export class PrismClient {
 
 	private async sendQueued(): Promise<void> {
 		while (this.queue.length > 0 && !this.abortController.signal.aborted) {
-			await this.sendBatch(this.queue.splice(0, this.maxBatchSize))
+			await this.sendBatch(this.takeBatch())
 		}
+	}
+
+	/**
+	 * Removes the next items from the queue for one request: at most `maxBatchSize` items together, and
+	 * few enough that the encoded body stays within `MAX_BATCH_BYTES`. The first item is always taken, so
+	 * an item that is too large on its own is still sent and the server answers for it.
+	 */
+	private takeBatch(): QueuedPoint[] {
+		const batch: QueuedPoint[] = []
+		let bytes = 0
+		while (this.queue.length > 0 && batch.length < this.maxBatchSize) {
+			const itemBytes = new TextEncoder().encode(JSON.stringify(toWire(this.queue[0]!))).length
+			if (batch.length > 0 && bytes + itemBytes > ITEM_BYTES_BUDGET) {
+				break
+			}
+			bytes += itemBytes
+			batch.push(this.queue.shift()!)
+		}
+		return batch
 	}
 
 	private async sendBatch(batch: QueuedPoint[]): Promise<void> {
 		const eventItems = batch.filter((item) => item.kind === "event")
-		const events = eventItems.map(toEvent)
+		const events = batch.flatMap((item) => (item.kind === "event" ? [toEvent(item)] : []))
 		const metrics = batch.flatMap((item) => (item.kind === "metric" ? [item.metric] : []))
 		const batchId = crypto.randomUUID()
 		for (let attempt = 0; ; attempt++) {
@@ -341,8 +422,11 @@ export class PrismClient {
 				})
 				statusCode = response.status
 				if (response.ok) {
-					const rejected = this.reportRejected(eventItems, metrics, await readJson<IngestResponse>(response))
+					const result = await readJson<IngestResponse>(response)
+					const rejected = this.reportRejected(eventItems, metrics, result)
 					this.sentCount += batch.length - rejected
+					this.acceptedMetricCount += result?.accepted_metrics ?? 0
+					this.overflowedMetricCount += result?.overflowed_metrics ?? 0
 					return
 				}
 				cause = await readFailure(response)
@@ -474,18 +558,19 @@ function pointName(item: QueuedPoint | undefined): string | undefined {
 	return item?.kind === "event" ? item.point.name : undefined
 }
 
-function toEvent(item: QueuedPoint): IngestEvent {
-	if (item.kind !== "event") {
-		throw new TypeError("only event points can become events")
-	}
+function toWire(item: QueuedPoint): IngestEvent | IngestMetric {
+	return item.kind === "metric" ? item.metric : toEvent(item)
+}
+
+function toEvent(item: { point: Point; timestamp: string }): IngestEvent {
 	const { point, timestamp } = item
 	const properties = point.properties
 	return {
 		event_name: point.name,
 		timestamp,
 		value: point.value,
-		actor_kind: point.actorId === undefined ? undefined : GENERIC_ACTOR_KIND,
-		actor_id: point.actorId,
+		actor_kind: point.actor?.kind,
+		actor_id: point.actor?.id,
 		properties: properties !== undefined && Object.keys(properties).length > 0 ? properties : undefined,
 	}
 }

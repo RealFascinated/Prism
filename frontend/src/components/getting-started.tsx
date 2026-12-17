@@ -68,17 +68,22 @@ function typeScriptSnippets(url: string): Array<Snippet> {
 	return [
 		{
 			label: "Install",
-			code: `bun add prism-analytics-client
+			code: `bun add prism-analytics-client@0.3.0
 # or
-npm i prism-analytics-client`,
+npm i prism-analytics-client@0.3.0`,
 		},
 		{
 			label: "Send an event",
-			code: `import { PrismClient } from "prism-analytics-client"
+			code: `import { Actor, PrismClient } from "prism-analytics-client"
 
 const prism = new PrismClient("${url}", "YOUR_API_KEY")
-prism.queuePoint({ name: "page_view", value: 1, properties: { plan: "pro" } })
+const user = new Actor("actor", "user-42")
+prism.queuePoint({ name: "page_view", value: 1, actor: user, properties: { plan: "pro" } })
 await prism.close()`,
+		},
+		{
+			label: "Actor traits",
+			code: `prism.traits(new Actor("actor", "user-42"), { plan: "pro", region: "eu" })`,
 		},
 		{
 			label: "Metrics",

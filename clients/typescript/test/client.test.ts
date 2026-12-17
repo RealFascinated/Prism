@@ -1,10 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { lenientPoint, PrismClient, type PrismClientOptions, type PrismError } from "../src"
+import vectors from "../../test-vectors/actors.json"
+import { Actor, lenientPoint, PrismClient, type PrismClientOptions, type PrismError } from "../src"
 
 interface Received {
 	headers: Headers
 	body: any
+	bytes: number
 }
+
+const UUID_V7_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+const MAX_BODY_BYTES = 1_048_576
 
 let server: ReturnType<typeof Bun.serve> | undefined
 let received: Received[] = []
@@ -15,8 +20,9 @@ function start(): string {
 	server = Bun.serve({
 		port: 0,
 		async fetch(request) {
-			const body = await request.json()
-			received.push({ headers: request.headers, body })
+			const text = await request.text()
+			const body = JSON.parse(text)
+			received.push({ headers: request.headers, body, bytes: new TextEncoder().encode(text).length })
 			return respond(received.length, body)
 		},
 	})
@@ -43,7 +49,7 @@ afterEach(async () => {
 describe("PrismClient", () => {
 	test("sends a Bearer header and a snake_case body", async () => {
 		const { client } = newClient()
-		client.queuePoint({ name: "page_view", value: 1.5, actorId: "u1", properties: { plan: "pro" } })
+		client.queuePoint({ name: "page_view", value: 1.5, actor: new Actor("actor", "u1"), properties: { plan: "pro" } })
 		await client.close()
 		expect(received).toHaveLength(1)
 		expect(received[0]!.headers.get("authorization")).toBe("Bearer secret-key")
@@ -316,7 +322,7 @@ describe("PrismClient", () => {
 			client.queuePoint({
 				name: "x",
 				value: Number.NaN,
-				actorId: "a".repeat(2000),
+				actor: new Actor("actor", "a".repeat(1024)),
 				properties: { ...own, "1bad": "v", long: "v".repeat(2000), nested: {} as never },
 			}),
 		).toBe(true)
@@ -329,6 +335,129 @@ describe("PrismClient", () => {
 		expect(event.properties["1bad"]).toBeUndefined()
 		expect(event.properties.long).toHaveLength(1024)
 		expect(event.properties.k29).toBe(29)
+	})
+
+	test("lenient construction rejects an invalid actor instead of repairing it", () => {
+		expect(() => lenientPoint({ name: "x", actor: { kind: "player", id: "a".repeat(1025) } as Actor })).toThrow(RangeError)
+		expect(() => lenientPoint({ name: "x", actor: { kind: "player", id: "" } as Actor })).toThrow(RangeError)
+		expect(() => lenientPoint({ name: "x", actor: { kind: "Player", id: "a" } as Actor })).toThrow(RangeError)
+		expect(() => lenientPoint({ name: "x", actor: "p1" as unknown as Actor })).toThrow(TypeError)
+		expect(lenientPoint({ name: "x", actor: new Actor("player", "a".repeat(1024)) }).actor?.id).toHaveLength(1024)
+	})
+
+	test("an actor is frozen and a queued point keeps the actor it had", async () => {
+		const actor = new Actor("player", "p1")
+		expect(Object.isFrozen(actor)).toBe(true)
+		expect(() => {
+			;(actor as { id: string }).id = "other"
+		}).toThrow(TypeError)
+		const { client } = newClient({ flushInterval: 60_000 })
+		const plain = { kind: "player", id: "p2" } as Actor
+		client.queuePoint({ name: "x", actor: plain })
+		;(plain as { id: string }).id = "changed"
+		await client.close()
+		expect(received[0]!.body.events[0].actor_kind).toBe("player")
+		expect(received[0]!.body.events[0].actor_id).toBe("p2")
+	})
+
+	test("rejects an invalid actor on a strict client", () => {
+		const { client } = newClient({ flushInterval: 60_000 })
+		expect(() => new Actor("Player", "p1")).toThrow(RangeError)
+		expect(() => new Actor("player", "   ")).toThrow(RangeError)
+		expect(() => new Actor("player", "a".repeat(1025))).toThrow(RangeError)
+		expect(() => client.queuePoint({ name: "x", actor: { kind: "player", id: "a".repeat(1025) } as Actor })).toThrow(RangeError)
+		expect(new Actor("player", "a".repeat(1024)).id).toHaveLength(1024)
+	})
+
+	test("traits send a full snapshot with one revision kept across retries", async () => {
+		respond = (attempt) =>
+			attempt === 1 ? Response.json({ code: "ingest_unavailable" }, { status: 503 }) : Response.json({ accepted: 1, rejected: [] })
+		const { client, errors } = newClient({ flushInterval: 60_000, defaultProperties: { server: "eu1" } })
+		expect(client.traits(new Actor("player", "p1"), { rank: "gold" })).toBe(true)
+		await client.close()
+		expect(errors).toHaveLength(0)
+		expect(received).toHaveLength(2)
+		expect(new Set(received.map((request) => request.body.batch_id)).size).toBe(1)
+		const [first, second] = received.map((request) => request.body.events[0])
+		expect(first.event_name).toBe("prism.actor_traits")
+		expect(first.actor_kind).toBe("player")
+		expect(first.actor_id).toBe("p1")
+		expect(first.properties).toEqual({ server: "eu1", rank: "gold", trait_revision: expect.stringMatching(UUID_V7_PATTERN) })
+		expect(second.properties.trait_revision).toBe(first.properties.trait_revision)
+	})
+
+	test("each traits call gets its own revision and an empty snapshot is allowed", async () => {
+		const { client } = newClient({ flushInterval: 60_000 })
+		client.traits(new Actor("player", "p1"), { rank: "gold" })
+		client.traits(new Actor("player", "p1"), {})
+		await client.close()
+		const [first, second] = received[0]!.body.events
+		expect(first.properties.trait_revision).not.toBe(second.properties.trait_revision)
+		expect(second.properties).toEqual({ trait_revision: expect.stringMatching(UUID_V7_PATTERN) })
+	})
+
+	test("traits reject the reserved revision key and invalid values, even when lenient", () => {
+		const { client } = newClient({ flushInterval: 60_000, lenient: true })
+		const actor = new Actor("player", "p1")
+		expect(() => client.traits(actor, { trait_revision: "mine" })).toThrow(RangeError)
+		expect(() => client.traits(actor, { "1bad": "v" })).toThrow(RangeError)
+		expect(() => client.traits(actor, { key: {} as never })).toThrow(TypeError)
+		expect(() => client.traits({ kind: "player", id: "" } as Actor, { rank: "gold" })).toThrow(RangeError)
+	})
+
+	test("a request body stays within 1 MiB and large batches are split", async () => {
+		const { client } = newClient({ flushInterval: 60_000 })
+		const properties = Object.fromEntries(Array.from({ length: 20 }, (_, index) => [`k${index}`, "v".repeat(1024)]))
+		for (let index = 0; index < 100; index++) {
+			client.queuePoint({ name: "big", properties })
+		}
+		await client.close()
+		expect(received.length).toBeGreaterThan(1)
+		expect(received.every((request) => request.bytes <= MAX_BODY_BYTES)).toBe(true)
+		expect(received.reduce((total, request) => total + request.body.events.length, 0)).toBe(100)
+	})
+
+	test("a mixed batch counts accepted points and reports each rejected one by name", async () => {
+		const wireCase = vectors.wireRejections[0]!
+		expect(() => new Actor(wireCase.kind, "")).toThrow(RangeError)
+		const sendable = wireCase.events.filter((event) => event.actor !== "")
+		const expectedRejections: { index: number; code: string }[] = []
+		const { client, errors } = newClient({ flushInterval: 60_000 })
+		sendable.forEach((event, index) => {
+			client.queuePoint({ name: event.name, actor: new Actor(wireCase.kind, event.actor) })
+			if (event.expected !== "accepted") {
+				expectedRejections.push({ index, code: event.expected })
+			}
+		})
+		respond = () =>
+			Response.json({
+				accepted: sendable.length - expectedRejections.length,
+				rejected: expectedRejections.map(({ index, code }) => ({ index, code, message: "outside the window" })),
+				accepted_metrics: 0,
+				overflowed_metrics: 0,
+				rejected_metrics: [],
+			})
+		await client.flush()
+		expect(client.stats()).toMatchObject({ sent: wireCase.expected.accepted, failed: expectedRejections.length })
+		expect(errors.map((error) => error.reason)).toEqual(["point_rejected", "point_rejected"])
+		expect(errors.map((error) => error.pointName)).toEqual(["page_view", "page_view"])
+		expect(errors.map((error) => error.message)).toEqual([
+			"point 'page_view' rejected: timestamp_out_of_window: outside the window",
+			"point 'page_view' rejected: timestamp_out_of_window: outside the window",
+		])
+		await client.close()
+	})
+
+	test("stats count the metric points the server accepted and overflowed", async () => {
+		respond = () =>
+			Response.json({ accepted: 0, rejected: [], accepted_metrics: 4, overflowed_metrics: 1, rejected_metrics: [] })
+		const { client } = newClient({ flushInterval: 60_000, metricsFlushIntervalMs: 60_000 })
+		for (const route of ["a", "b", "c", "d"]) {
+			client.counter("hits", { route }).add()
+		}
+		await client.flush()
+		expect(client.stats()).toMatchObject({ acceptedMetrics: 4, overflowedMetrics: 1 })
+		await client.close()
 	})
 
 	test("lenientPoint drops what it documents", () => {

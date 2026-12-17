@@ -37,8 +37,8 @@ const intervalMilliseconds = config.intervalSeconds * 1000
 while (!stopping) {
 	const now = new Date()
 	for (const simulation of simulations) {
-		for (const { name, value, properties, actorId } of simulation.step(now)) {
-			client.queuePoint({ name, value, properties, actorId })
+		for (const { name, value, properties, actor } of simulation.step(now)) {
+			client.queuePoint({ name, value, properties, actor })
 		}
 	}
 	await new Promise<void>((resolve) => {

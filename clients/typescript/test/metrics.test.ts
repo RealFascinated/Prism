@@ -103,15 +103,27 @@ describe("MetricRegistry", () => {
 		expect(points[0]!.value).toBe(5)
 	})
 
-	test("label sets beyond the cap are folded into the overflow series with one warning", () => {
+	test("label sets beyond the cap are dropped locally with one warning and no overflow series", () => {
 		const { registry, warnings } = newRegistry(2)
 		for (const user of ["a", "b", "c", "d"]) {
 			registry.counter("hits", { user }).add()
 		}
 		const points = registry.collect(2_000)
-		expect(points.map((point) => point.labels)).toEqual([{ user: "a" }, { user: "b" }, { __overflow__: "true" }])
-		expect(points[2]!.value).toBe(2)
+		expect(points.map((point) => point.labels)).toEqual([{ user: "a" }, { user: "b" }])
 		expect(warnings.filter((warning) => warning.reason === "metric_series_overflow")).toHaveLength(1)
+	})
+
+	test("the reserved overflow label is refused with a warning and never sent", () => {
+		const { registry, warnings } = newRegistry()
+		registry.counter("hits", { __overflow__: "true" }).add()
+		registry.counter("hits", { route: "/a" }).add()
+		expect(registry.collect(2_000).map((point) => point.labels)).toEqual([{ route: "/a" }])
+		expect(warnings).toEqual([
+			{
+				reason: "invalid_metric",
+				message: "label '__overflow__' of metric 'hits' is reserved for the server, the series is not recorded",
+			},
+		])
 	})
 
 	test("invalid names and labels are dropped with a warning instead of throwing", () => {

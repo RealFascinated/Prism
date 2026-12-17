@@ -19,6 +19,16 @@ stop()
 
 Set `metricsFlushIntervalMs` and `maxSeriesPerMetric` in the client options. Call `await prism.close()` before the process exits so the last window is sent.
 
+Points and traits of an actor in TypeScript:
+
+```ts
+import { Actor } from "prism-analytics-client"
+
+const player = new Actor("player", playerUuid)
+prism.queuePoint({ name: "player.join", actor: player })
+prism.traits(player, { rank: "gold", region: "eu" })
+```
+
 ## Java
 
 ```java
@@ -41,7 +51,7 @@ Labels that every series of the service needs, such as the server's id, go in `d
 
 A value read on a timer, such as the used heap, is published by a collector: `prismClient.collectors().register("heap", new HeapCollector("jvm.heap_used_bytes"), CollectorOptions.defaults())`. Each round reads the value on a worker thread, with a timeout, and sends one gauge per successful round. Write your own collector by implementing `Collector<T>` and publishing gauges to the `MetricSink`.
 
-An event for an actor is sent with `withActor(new Actor(kind, id))` on the point, and a trait snapshot with `traits(actor, traits)`.
+An event for an actor is sent with `withActor(new Actor(kind, id))` on the point (`actor: new Actor(kind, id)` in TypeScript), and a trait snapshot with `traits(actor, traits)` in both clients.
 
 Players of a server are reported with a lifecycle: `prismClient.lifecycle(LifecycleOptions.backend(Map.of("server", serverId)), activitySource)`. Call `join(actor, Map.of("player_name", name))` when a player joins, `quit(actor, reason)` when they leave, and close the lifecycle on shutdown. The lifecycle sends heartbeats itself. `IdleActivitySource.markActive(actor)` on every player input gives it the active time; a proxy's players use `LifecycleOptions.network(...)`, which sends presence only.
 
@@ -55,7 +65,7 @@ Players of a server are reported with a lifecycle: `prismClient.lifecycle(Lifecy
 
 - Use `snake_case` names with the unit last: `http_requests`, `http_latency_ms`, `memory_bytes`. Names use letters, digits, `_` and `.`, not starting with a digit, at most 128 characters. Pick one style and keep it, so dashboards and queries stay predictable.
 - Label by values with a small fixed set: a route template (`/users/:id`, not `/users/42`), a status class or code, a region, a job name. At most 16 labels per point.
-- Never label by ids, user names, full urls, query strings, error messages or timestamps. Each new value is a new series, and past the series cap new combinations are folded into `__overflow__` and can no longer be told apart. If you need a per-user number, send an event instead.
+- Never label by ids, user names, full urls, query strings, error messages or timestamps. Each new value is a new series, and past the series cap new combinations can no longer be told apart: the Java client folds them into `__overflow__`, the TypeScript client drops them and reports `metric_series_overflow`. The label `__overflow__` is reserved for the server. If you need a per-user number, send an event instead.
 - The cap is `maxSeriesPerMetric` in the client (default 1000) and a per-metric and per-project limit in Prism. `get_metric_cardinality` shows how close a project is.
 
 ## Actors
@@ -70,7 +80,7 @@ An event that belongs to an actor sends `actor_kind` and `actor_id` together, or
 
 ### Trait snapshots
 
-Send `prism.actor_traits` with the actor's pair and a `trait_revision` (a UUIDv7). Each snapshot replaces the whole profile, it is not a patch: send every trait the actor has on each snapshot, and a trait left out of the newest snapshot is gone from the profile. The profile is the newest retained snapshot by event time, then by revision. Partition keys of the kind are not traits and are left out of the profile.
+Send `prism.actor_traits` with the actor's pair and a `trait_revision` (a UUIDv7). Both clients add the revision for you, so use `traits(actor, traits)` rather than building the event by hand. Each snapshot replaces the whole profile, it is not a patch: send every trait the actor has on each snapshot, and a trait left out of the newest snapshot is gone from the profile. The profile is the newest retained snapshot by event time, then by revision. Partition keys of the kind are not traits and are left out of the profile.
 
 ## Registering a Minecraft server
 

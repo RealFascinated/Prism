@@ -1,4 +1,4 @@
-import type { Point } from "prism-analytics-client"
+import { Actor, type Point } from "prism-analytics-client"
 
 type Emit = (name: string, value: number | undefined, properties: Point["properties"], actorId?: string) => void
 
@@ -125,7 +125,8 @@ export class ServerSimulation {
 		const points: TimedPoint[] = []
 		const server = this.serverName
 		const emit: Emit = (name, value, properties, actorId) => {
-			points.push({ name, value, properties: { server, ...properties }, actorId, timestamp: time })
+			const actor = actorId === undefined ? undefined : new Actor("actor", actorId)
+			points.push({ name, value, properties: { server, ...properties }, actor, timestamp: time })
 		}
 
 		this.movePlayers(time, emit)

@@ -30,6 +30,8 @@ export interface RejectedMetric {
 export interface IngestResponse {
 	accepted?: number
 	rejected?: RejectedEvent[]
+	accepted_metrics: number
+	overflowed_metrics: number
 	rejected_metrics?: RejectedMetric[]
 }
 

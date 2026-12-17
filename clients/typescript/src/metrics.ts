@@ -6,7 +6,7 @@ import {
 	MAX_NAME_LENGTH,
 	MAX_METRIC_WINDOW_MS,
 	METRIC_NAME_PATTERN,
-	OVERFLOW_LABELS,
+	OVERFLOW_LABEL_KEY,
 } from "./limits.ts"
 import type { IngestMetric, MetricKind } from "./wire.ts"
 
@@ -116,7 +116,6 @@ type Instrument = Counter | Gauge | Histogram
 interface Family {
 	kind: MetricKind
 	series: Map<string, { labels: Record<string, string>; instrument: Instrument }>
-	overflow?: { labels: Record<string, string>; instrument: Instrument }
 }
 
 const MAX_REMEMBERED_WARNINGS = 200
@@ -157,11 +156,7 @@ export class MetricRegistry {
 		this.windowStart = windowEnd
 		const points: IngestMetric[] = []
 		for (const [name, family] of this.families) {
-			const all = [...family.series.values()]
-			if (family.overflow !== undefined) {
-				all.push(family.overflow)
-			}
-			for (const { labels, instrument } of all) {
+			for (const { labels, instrument } of family.series.values()) {
 				const base = { name, kind: family.kind, labels, start, end: windowEnd }
 				if (instrument instanceof Counter) {
 					const value = instrument.take()
@@ -208,6 +203,9 @@ export class MetricRegistry {
 			return create(name, undefined)
 		}
 		const checked = this.checkLabels(name, labels)
+		if (checked === undefined) {
+			return create(name, undefined)
+		}
 		const key = JSON.stringify(Object.entries(checked).sort(([first], [second]) => (first < second ? -1 : first > second ? 1 : 0)))
 		const existing = family.series.get(key)
 		if (existing !== undefined) {
@@ -217,24 +215,36 @@ export class MetricRegistry {
 			this.warnOnce(
 				`overflow:${name}`,
 				"metric_series_overflow",
-				`metric '${name}' has more than ${this.maxSeriesPerMetric} label sets, new ones are merged into {"__overflow__":"true"}`,
+				`metric '${name}' already has ${this.maxSeriesPerMetric} label sets, new ones are dropped and their values are not sent`,
 				name,
 			)
-			family.overflow ??= { labels: { ...OVERFLOW_LABELS }, instrument: create(name, warn) }
-			return family.overflow.instrument
+			return create(name, undefined)
 		}
 		const series = { labels: checked, instrument: create(name, warn) }
 		family.series.set(key, series)
 		return series.instrument
 	}
 
-	private checkLabels(name: string, labels: Record<string, string> | undefined): Record<string, string> {
+	/**
+	 * Keeps the usable labels of a series. Returns `undefined` when the label set uses the reserved
+	 * overflow key, so the series is refused instead of being recorded under a label the server owns.
+	 */
+	private checkLabels(name: string, labels: Record<string, string> | undefined): Record<string, string> | undefined {
 		if (labels === undefined || labels === null) {
 			return {}
 		}
 		if (typeof labels !== "object" || Array.isArray(labels)) {
 			this.warnOnce(`labels:${name}`, "invalid_metric", `labels of metric '${name}' must be an object of strings, ignored`, name)
 			return {}
+		}
+		if (Object.hasOwn(labels, OVERFLOW_LABEL_KEY)) {
+			this.warnOnce(
+				`reserved:${name}`,
+				"invalid_metric",
+				`label '${OVERFLOW_LABEL_KEY}' of metric '${name}' is reserved for the server, the series is not recorded`,
+				name,
+			)
+			return undefined
 		}
 		const kept: Record<string, string> = {}
 		let count = 0

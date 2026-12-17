@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
 import openapi from "../../../backend/openapi.json"
-import type { IngestEvent, IngestRequest } from "../src/wire.ts"
+import type { IngestEvent, IngestRequest, IngestResponse } from "../src/wire.ts"
 
-const { IngestRequest, IngestEvent } = openapi.components.schemas
+const { IngestRequest, IngestEvent, IngestResponse: IngestResponseSchema } = openapi.components.schemas
 
 // Compile-time list of every wire field; the mapped type fails the typecheck when the type and this list drift.
 const requestFields: Record<keyof IngestRequest, true> = { batch_id: true, sent_at: true, events: true, metrics: true }
@@ -27,4 +27,15 @@ test("IngestRequest fields match the OpenAPI schema", () => {
 
 test("IngestEvent fields match the OpenAPI schema", () => {
 	expect(Object.keys(eventFields).sort()).toEqual(Object.keys(IngestEvent.properties).sort())
+})
+
+test("IngestResponse fields match the OpenAPI schema", () => {
+	const responseFields: Record<keyof IngestResponse, true> = {
+		accepted: true,
+		rejected: true,
+		accepted_metrics: true,
+		overflowed_metrics: true,
+		rejected_metrics: true,
+	}
+	expect(Object.keys(responseFields).sort()).toEqual(Object.keys(IngestResponseSchema.properties).sort())
 })

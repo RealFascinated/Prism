@@ -1,3 +1,4 @@
+import { Actor } from "./actor.ts"
 import {
 	MAX_NAME_LENGTH,
 	MAX_PROPERTIES_PER_EVENT,
@@ -19,8 +20,8 @@ export interface Point {
 	name: string
 	value?: number
 	properties?: Record<string, PropertyValue>
-	/** Id of the user, device or service behind the point. */
-	actorId?: string
+	/** The actor the point belongs to; leave it out for an unattributed point. */
+	actor?: Actor
 }
 
 /**
@@ -38,17 +39,27 @@ export function validatePoint(point: Point): void {
 	if (point.value !== undefined && !Number.isFinite(point.value)) {
 		throw new TypeError("value must be a finite number")
 	}
-	if (point.actorId !== undefined) {
-		if (typeof point.actorId !== "string") {
-			throw new TypeError("actorId must be a string")
-		}
-		if (point.actorId.length > MAX_STRING_VALUE_LENGTH) {
-			throw new RangeError(`actorId must be at most ${MAX_STRING_VALUE_LENGTH} characters`)
-		}
+	if (point.actor !== undefined) {
+		copyActor(point.actor)
 	}
 	if (point.properties !== undefined) {
 		validateProperties(point.properties)
 	}
+}
+
+/**
+ * Checks an actor and returns an independent frozen copy, so a later change to the caller's object
+ * cannot change which actor a queued point belongs to.
+ *
+ * @throws TypeError when the value is not an actor-shaped object or a part has the wrong type
+ * @throws RangeError when the kind or the id breaks the rules of `Actor`
+ */
+export function copyActor(actor: unknown): Actor {
+	if (typeof actor !== "object" || actor === null) {
+		throw new TypeError("actor must be an Actor")
+	}
+	const { kind, id } = actor as Actor
+	return new Actor(kind, id)
 }
 
 function validateName(name: unknown): asserts name is string {
@@ -62,16 +73,17 @@ function validateName(name: unknown): asserts name is string {
 
 /**
  * Makes a point that always passes `validatePoint`, for content you do not control. Over-long
- * strings are cut to the limit; everything else that is invalid is dropped. Specifically:
- * - a string `actorId` over 1024 characters is truncated; a non-string `actorId` is dropped
+ * property strings are cut to the limit and everything else invalid in the properties is dropped.
+ * The actor is never repaired: an invalid actor throws, because a cut or dropped id would count the
+ * point against a different actor. Specifically:
  * - a non-finite `value` is dropped
  * - `properties` that is not a flat object is dropped as a whole
  * - a property with an invalid key or a value that is not a string, finite number or boolean is
  *   dropped; string values over 1024 characters are truncated
  * - properties beyond the first 64 valid ones (in insertion order) are dropped
  *
- * @throws TypeError when the point is not an object or the name is not a string
- * @throws RangeError when the name is blank or longer than 128 characters
+ * @throws TypeError when the point is not an object, the name is not a string or the actor is malformed
+ * @throws RangeError when the name is blank or longer than 128 characters, or the actor breaks its limits
  */
 export function lenientPoint(point: Point): Point {
 	if (typeof point !== "object" || point === null) {
@@ -82,8 +94,8 @@ export function lenientPoint(point: Point): Point {
 	if (typeof point.value === "number" && Number.isFinite(point.value)) {
 		result.value = point.value
 	}
-	if (typeof point.actorId === "string") {
-		result.actorId = point.actorId.slice(0, MAX_STRING_VALUE_LENGTH)
+	if (point.actor !== undefined) {
+		result.actor = copyActor(point.actor)
 	}
 	const { properties } = point
 	if (typeof properties === "object" && properties !== null && !Array.isArray(properties)) {
