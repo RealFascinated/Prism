@@ -37,11 +37,27 @@ public final class ActorPartitions {
 			if (filtered) {
 				throw QueryErrors.invalid("server_scope cannot be combined with a filter on the actors source");
 			}
-			ServerScope scope = ServerScope.resolve(resolver, projectId, request.serverScope());
-			return new ActorPartition(scope.serverId().toString(), scope.alternateNames());
+			return selectServer(resolver, projectId, request.serverScope());
 		}
 		String value = partitionValue(rules, request.filters());
 		return value == null ? null : new ActorPartition(value, List.of());
+	}
+
+	/**
+	 * Reads the partition a {@code server_scope} selects, for a read that takes the server as its only narrowing.
+	 *
+	 * @param resolver    resolves the server and the names routed to it
+	 * @param projectId   the project the request runs in
+	 * @param serverScope the server's id, or {@code null} for every partition
+	 * @return the server's partition, or {@code null} when no server is given
+	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code invalid_query} when the id names no server of the project
+	 */
+	public static ActorPartition selectServer(ServerScopeResolver resolver, UUID projectId, String serverScope) {
+		if (serverScope == null) {
+			return null;
+		}
+		ServerScope scope = ServerScope.resolve(resolver, projectId, serverScope);
+		return new ActorPartition(scope.serverId().toString(), scope.alternateNames());
 	}
 
 	/**

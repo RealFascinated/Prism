@@ -3,6 +3,7 @@ package cc.fascinated.prism.analytics.query.compiler.actor;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseSql;
 import com.clickhouse.client.api.query.QuerySettings;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -89,6 +90,33 @@ public final class ActorSessionSql {
 			+ "if(countIf(stream_id IN (" + activityStreamLiterals(plan) + ")) = 0, NULL, sum(active_length)) AS active_ms "
 			+ "FROM sessions";
 		return new ActorStatement("session_activity", sql, Map.copyOf(parameters), settings);
+	}
+
+	/**
+	 * Builds the playtime ranking of the plan's scope: one row per actor that started a session in the window, with its
+	 * session count, connected milliseconds and active milliseconds. Left-censored sessions are left out, as the totals leave
+	 * them out. An actor's active time is null when none of its sessions comes from a stream that reports backend activity.
+	 * Rows are ordered by connected time, longest first, then by actor id, so ties keep a stable order.
+	 *
+	 * @param plan     the plan, which carries the scope and the window
+	 * @param scan     the day bounds and pinned revision
+	 * @param limit    the most rows to return
+	 * @param settings the read guardrails
+	 * @return the statement, with at most {@code limit} rows
+	 */
+	public static ActorStatement ranking(ActorPlan plan, ActorScan scan, int limit, QuerySettings settings) {
+		Map<String, Object> parameters = new HashMap<>(ActorSql.parameters(plan, scan));
+		parameters.put("limit", limit);
+		String sql = "WITH " + versions(plan) + ", "
+			+ "sessions AS (SELECT actor_id, stream_id, "
+			+ "arraySum(r -> toInt64(tupleElement(r, 2)) - toInt64(tupleElement(r, 1)), connected_ranges) AS connected_length, "
+			+ "arraySum(r -> toInt64(tupleElement(r, 2)) - toInt64(tupleElement(r, 1)), active_ranges) AS active_length "
+			+ "FROM visible_sessions WHERE left_censored = 0 "
+			+ "AND start_ms >= {reportFromMs:Int64} AND start_ms < {reportToMs:Int64}) "
+			+ "SELECT actor_id, count() AS sessions, sum(connected_length) AS connected_ms, "
+			+ "if(countIf(stream_id IN (" + activityStreamLiterals(plan) + ")) = 0, NULL, sum(active_length)) AS active_ms "
+			+ "FROM sessions GROUP BY actor_id ORDER BY connected_ms DESC, actor_id ASC LIMIT {limit:UInt64}";
+		return new ActorStatement("playtime_ranking", sql, Map.copyOf(parameters), settings);
 	}
 
 	/**

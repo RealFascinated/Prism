@@ -256,12 +256,24 @@ public class ActorQueryService {
 	}
 
 	/**
-	 * Builds the reported window. The start is the UTC day of {@code from}; the end is the UTC day of the last instant
-	 * before {@code to}, so a window ending at midnight does not report the next day.
+	 * Builds the reported window of a request.
+	 *
+	 * @throws ApiException 400 {@code invalid_query} when {@code to} is not after {@code from}
 	 */
 	static ActorWindow window(QueryRequest request) {
-		Instant from = QueryWindows.parseInstant(request.from(), "from");
-		Instant to = QueryWindows.parseInstant(request.to(), "to");
+		return windowOf(QueryWindows.parseInstant(request.from(), "from"), QueryWindows.parseInstant(request.to(), "to"));
+	}
+
+	/**
+	 * Builds the reported window between two instants. The start is the UTC day of {@code from}; the end is the UTC day of
+	 * the last instant before {@code to}, so a window ending at midnight does not report the next day.
+	 *
+	 * @param from the inclusive start of the range
+	 * @param to   the exclusive end of the range
+	 * @return the UTC days the range covers
+	 * @throws ApiException 400 {@code invalid_query} when {@code to} is not after {@code from}
+	 */
+	static ActorWindow windowOf(Instant from, Instant to) {
 		if (!to.isAfter(from)) {
 			throw QueryErrors.invalid("to must be after from");
 		}

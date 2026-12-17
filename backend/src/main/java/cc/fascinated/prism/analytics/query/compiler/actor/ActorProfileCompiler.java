@@ -5,6 +5,7 @@ import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.common.exception.ApiException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -76,6 +77,35 @@ public class ActorProfileCompiler {
 		parameters.put("projectId", projectId.toString());
 		parameters.put("actorKind", kind);
 		parameters.put("actorId", actorId);
+		parameters.put("eventName", ActorRulesValidator.RESERVED_TRAITS_EVENT);
+		parameters.put("asOfMillis", asOf.toEpochMilli());
+		return new CompiledActorProfile(sql, parameters);
+	}
+
+	/**
+	 * Builds the lookup of the newest retained snapshot of many actors at once, one row per actor that has one. The
+	 * snapshot is chosen the same way {@link #compile} chooses it, so a batch and a single lookup always agree.
+	 *
+	 * @param projectId the project the snapshots must belong to
+	 * @param kind      the actor kind, which the snapshots must carry
+	 * @param actorIds  the actors' ids within the kind, compared exactly
+	 * @param asOf      the latest event time that counts, already capped at the current time by the caller
+	 * @return the SQL with one row per actor holding {@link #TRAITS_COLUMN} and the actor's id as {@code actor_id}
+	 */
+	public CompiledActorProfile compileLatestTraits(UUID projectId, String kind, List<String> actorIds, Instant asOf) {
+		String sql = "SELECT actor_id, argMax(toString(properties), " + SNAPSHOT_ORDER + ") AS " + TRAITS_COLUMN + "\n"
+			+ "FROM events\n"
+			+ "WHERE project_id = {projectId:UUID}\n"
+			+ "  AND actor_kind = {actorKind:String}\n"
+			+ "  AND actor_id IN {actorIds:Array(String)}\n"
+			+ "  AND event_name = {eventName:String}\n"
+			+ "  AND timestamp <= fromUnixTimestamp64Milli({asOfMillis:Int64})\n"
+			+ "  AND timestamp + toIntervalDay(retention_days) > now64(3)\n"
+			+ "GROUP BY actor_id";
+		Map<String, Object> parameters = new LinkedHashMap<>();
+		parameters.put("projectId", projectId.toString());
+		parameters.put("actorKind", kind);
+		parameters.put("actorIds", actorIds);
 		parameters.put("eventName", ActorRulesValidator.RESERVED_TRAITS_EVENT);
 		parameters.put("asOfMillis", asOf.toEpochMilli());
 		return new CompiledActorProfile(sql, parameters);

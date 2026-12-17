@@ -41,6 +41,7 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 	private static final String PLAYER_UUID = "123e4567-e89b-42d3-a456-426614174000";
 	private static final String SERVER_UUID = "018f3c2a-7b8c-7d4e-9f10-0123456789ab";
 	private static final String QUIET_UUID = "223e4567-e89b-42d3-a456-426614174000";
+	private static final String NETWORK_ONLY_UUID = "323e4567-e89b-42d3-a456-426614174000";
 	private static final long ONE_HOUR_MILLIS = 3_600_000L;
 	private static final long TWENTY_MINUTES_MILLIS = 1_200_000L;
 
@@ -189,6 +190,66 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 
 		assertThat(profile(minecraftProjectId, "player", QUIET_UUID, null).get("activity")).isNull();
 		assertProblem(profileReply(otherProjectId, "player", PLAYER_UUID, null), 404, "actor_profile_not_found");
+	}
+
+	@Test
+	void thePlaytimeRankingOrdersByConnectedTimeLimitsAndNarrowsToAServer() throws Exception {
+		UUID minecraftProjectId = createMinecraftProject("ranking");
+		UUID otherProjectId = createMinecraftProject("other-ranking");
+		registerServer(minecraftProjectId, SERVER_UUID);
+		ingest(minecraftProjectId, playerTrait(PLAYER_UUID, now.minus(1, ChronoUnit.HOURS)),
+			playerTrait(QUIET_UUID, now.minus(1, ChronoUnit.HOURS)));
+		buildActivityCoverage(minecraftProjectId);
+		Instant backendStart = now.minus(5, ChronoUnit.HOURS);
+		Instant networkStart = now.minus(2, ChronoUnit.HOURS);
+		List<Range> backendActive = List.of(new Range(backendStart.plus(30, ChronoUnit.MINUTES).toEpochMilli(),
+			backendStart.plus(50, ChronoUnit.MINUTES).toEpochMilli()));
+		SessionFixtures.insertStoredSessions(client, List.of(
+			session(minecraftProjectId, PLAYER_UUID, "backend", Scope.ACTOR, "", backendStart,
+				backendStart.plus(1, ChronoUnit.HOURS), backendActive),
+			session(minecraftProjectId, PLAYER_UUID, "network", Scope.ACTOR, "", networkStart,
+				networkStart.plus(1, ChronoUnit.HOURS), List.of()),
+			session(minecraftProjectId, PLAYER_UUID, "backend", Scope.PARTITION, SERVER_UUID, backendStart,
+				backendStart.plus(1, ChronoUnit.HOURS), backendActive),
+			session(minecraftProjectId, NETWORK_ONLY_UUID, "network", Scope.ACTOR, "", now.minus(4, ChronoUnit.HOURS),
+				now.minus(1, ChronoUnit.HOURS), List.of()),
+			session(otherProjectId, PLAYER_UUID, "backend", Scope.ACTOR, "", now.minus(5, ChronoUnit.HOURS),
+				now.minus(10, ChronoUnit.MINUTES), backendActive)));
+
+		JsonNode ranking = ranking(minecraftProjectId, "");
+		assertThat(ranking.get("status").asString()).isEqualTo("ok");
+		assertThat(ranking.get("rows").size()).isEqualTo(2);
+		JsonNode first = ranking.get("rows").get(0);
+		assertThat(first.get("actor_id").asString()).isEqualTo(NETWORK_ONLY_UUID);
+		assertThat(first.get("connected_ms").asLong()).isEqualTo(3 * ONE_HOUR_MILLIS);
+		assertThat(first.get("active_ms")).isNull();
+		assertThat(first.get("name")).isNull();
+		JsonNode second = ranking.get("rows").get(1);
+		assertThat(second.get("actor_id").asString()).isEqualTo(PLAYER_UUID);
+		assertThat(second.get("sessions").asLong()).isEqualTo(2L);
+		assertThat(second.get("connected_ms").asLong()).isEqualTo(2 * ONE_HOUR_MILLIS);
+		assertThat(second.get("active_ms").asLong()).isEqualTo(TWENTY_MINUTES_MILLIS);
+		assertThat(second.get("name").asString()).isEqualTo("Steve");
+
+		assertThat(ranking(minecraftProjectId, "&limit=1").get("rows").get(0).get("actor_id").asString())
+			.isEqualTo(NETWORK_ONLY_UUID);
+		assertProblem(rankingReply(minecraftProjectId, "&limit=51"), 400, "invalid_query");
+
+		JsonNode scoped = ranking(minecraftProjectId, "&server_scope=" + SERVER_UUID);
+		assertThat(scoped.get("rows").size()).isEqualTo(1);
+		assertThat(scoped.get("rows").get(0).get("actor_id").asString()).isEqualTo(PLAYER_UUID);
+		assertThat(scoped.get("rows").get(0).get("connected_ms").asLong()).isEqualTo(ONE_HOUR_MILLIS);
+	}
+
+	private JsonNode ranking(UUID targetProjectId, String extraQuery) throws Exception {
+		Reply reply = rankingReply(targetProjectId, extraQuery);
+		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
+		return reply.body();
+	}
+
+	private Reply rankingReply(UUID targetProjectId, String extraQuery) throws Exception {
+		String range = "kind=player&from=" + now.minus(6, ChronoUnit.HOURS) + "&to=" + now;
+		return owner.client().get("/api/v1/projects/" + targetProjectId + "/actors/playtime-ranking?" + range + extraQuery);
 	}
 
 	private UUID createMinecraftProject(String slug) throws Exception {
