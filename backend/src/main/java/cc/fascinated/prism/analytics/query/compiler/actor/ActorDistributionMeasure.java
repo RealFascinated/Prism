@@ -13,7 +13,9 @@ public enum ActorDistributionMeasure implements WireNamed {
 	EARLY_DROPOFF("early_dropoff"),
 	SECOND_SESSION_GAP_MS("second_session_gap_ms"),
 	PLAYTIME_MS_BUCKETS("playtime_ms_buckets"),
-	ACTIVITY_GRID("activity_grid");
+	ACTIVITY_GRID("activity_grid"),
+	EVENT_COUNT_PER_ACTOR_BUCKETS("event_count_per_actor_buckets"),
+	EVENT_STREAK_DAYS_BUCKETS("event_streak_days_buckets");
 
 	private final String wireName;
 
@@ -38,7 +40,16 @@ public enum ActorDistributionMeasure implements WireNamed {
 			case SECOND_SESSION_GAP_MS -> List.of(0L, 300_000L, 1_800_000L, 3_600_000L, 21_600_000L, 86_400_000L);
 			case PLAYTIME_MS_BUCKETS -> List.of(0L, 300_000L, 900_000L, 1_800_000L, 3_600_000L, 7_200_000L, 14_400_000L,
 				28_800_000L);
+			case EVENT_COUNT_PER_ACTOR_BUCKETS -> List.of(1L, 2L, 3L, 6L, 11L, 31L);
+			case EVENT_STREAK_DAYS_BUCKETS -> List.of(1L, 2L, 4L, 8L, 15L, 31L);
 			case EARLY_DROPOFF, ACTIVITY_GRID -> List.of();
 		};
+	}
+
+	/**
+	 * @return whether the measure counts one named event, so the request must name it
+	 */
+	public boolean perEvent() {
+		return this == EVENT_COUNT_PER_ACTOR_BUCKETS || this == EVENT_STREAK_DAYS_BUCKETS;
 	}
 }

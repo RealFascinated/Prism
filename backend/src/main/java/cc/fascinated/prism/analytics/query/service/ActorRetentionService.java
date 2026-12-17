@@ -61,8 +61,11 @@ public class ActorRetentionService {
 	/** The aggregation that answers the mean time between an actor's returns, in milliseconds. */
 	public static final String AVERAGE_RETURN_INTERVAL = "average_return_interval";
 
-	/** The smallest cohort reported when the request leaves {@code minimum_cohort} out. */
-	private static final int DEFAULT_MINIMUM_COHORT = 20;
+	/**
+	 * The smallest cohort reported when the request leaves {@code minimum_cohort} out. Segment comparisons use the same
+	 * floor, so a group below it never shows a rate or a mean.
+	 */
+	public static final int DEFAULT_MINIMUM_COHORT = 20;
 
 	/** The states a {@code dropped_off} filter may name. */
 	private static final Set<String> DROPPED_STATES = Set.of("dropped", "stayed", "unknown");
@@ -234,7 +237,7 @@ public class ActorRetentionService {
 		CohortMatrix cohortMatrix, ReturnInterval returnInterval) {
 		long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
 		return new QueryResponse(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
-			elapsedMs, null, null, null, null, null, null, null, null, null, coverage, null, cohortMatrix, returnInterval, null, null);
+			elapsedMs, null, null, null, null, null, null, null, null, null, coverage, null, cohortMatrix, returnInterval, null, null, null);
 	}
 
 	/**

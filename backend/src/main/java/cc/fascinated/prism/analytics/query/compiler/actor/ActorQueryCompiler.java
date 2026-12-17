@@ -25,6 +25,9 @@ import java.util.stream.Collectors;
  */
 public final class ActorQueryCompiler {
 
+	/** Longest event name a request may count, in characters. */
+	public static final int MAX_EVENT_NAME_LENGTH = 128;
+
 	/** Longest cohort horizon accepted, in days. */
 	public static final int MAX_HORIZON_DAYS = 365;
 
@@ -221,6 +224,21 @@ public final class ActorQueryCompiler {
 				+ " cohort days times horizons; narrow the window or the horizons");
 		}
 		return horizons;
+	}
+
+	/**
+	 * Checks the name of one event a request counts: it must be present and no longer than the event name column allows.
+	 *
+	 * @param field     the request field the name came from, for the message
+	 * @param eventName the event name
+	 * @return the name
+	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code invalid_query} when the name is missing or too long
+	 */
+	public static String requireEventName(String field, String eventName) {
+		if (eventName == null || eventName.isBlank() || eventName.length() > MAX_EVENT_NAME_LENGTH) {
+			throw QueryErrors.invalid(field + " must be from 1 to " + MAX_EVENT_NAME_LENGTH + " characters");
+		}
+		return eventName;
 	}
 
 	/**

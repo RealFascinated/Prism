@@ -1878,7 +1878,7 @@ export interface components {
 		}
 		ActorDistributionRequest: {
 			/**
-			 * @description `first_session_ms_buckets` buckets each actor's first session by its connected length. `early_dropoff` counts first sessions shorter than ten minutes. `second_session_gap_ms` buckets the gap from a first session's end to the next session, over a seven-day follow-up. `playtime_ms_buckets` buckets each actor's connected time in the window. `activity_grid` counts active actors per weekday and UTC hour.
+			 * @description `first_session_ms_buckets` buckets each actor's first session by its connected length. `early_dropoff` counts first sessions shorter than ten minutes. `second_session_gap_ms` buckets the gap from a first session's end to the next session, over a seven-day follow-up. `playtime_ms_buckets` buckets each actor's connected time in the window. `activity_grid` counts active actors per weekday and UTC hour. `event_count_per_actor_buckets` buckets how many times each actor sent `event_name` in the window (1, 2, 3-5, 6-10, 11-30, 31+). `event_streak_days_buckets` buckets each actor's longest run of consecutive UTC days with `event_name` in the window (1, 2-3, 4-7, 8-14, 15-30, 31+).
 			 * @enum {string}
 			 */
 			measure:
@@ -1887,6 +1887,10 @@ export interface components {
 				| "second_session_gap_ms"
 				| "playtime_ms_buckets"
 				| "activity_grid"
+				| "event_count_per_actor_buckets"
+				| "event_streak_days_buckets"
+			/** @description Required by `event_count_per_actor_buckets` and `event_streak_days_buckets`, not allowed otherwise. The event to count. */
+			event_name?: string
 		}
 		ActorSampleRequest: {
 			/** @description The event whose property is sampled. */
@@ -2227,6 +2231,27 @@ export interface components {
 			 * @description Source `actors` with a daily or cohort metric only. Counts only the actors that match this saved segment of the project. Not allowed on dashboards.
 			 */
 			segment?: string
+			/** @description Source `actors` with no metric, aggregation or distribution only. Splits the baseline actors of one day by a split event on that day, and reads each group's return on the seventh day after and connected time over days one to seven. Not allowed on dashboards. */
+			segment_comparison?: components["schemas"]["SegmentComparisonRequest"]
+		}
+		SegmentComparisonEvent: {
+			/** @description The event name. */
+			event_name: string
+			/** @description Optional property key the event must carry. Give `value` with it, and not otherwise. */
+			property?: string
+			/** @description Optional value the property must equal. Give `property` with it, and not otherwise. */
+			value?: string
+		}
+		SegmentComparisonRequest: {
+			/**
+			 * Format: date
+			 * @description The UTC day the baseline is taken from. Returns are read on the seventh day after it, and connected time on days one to seven.
+			 */
+			baseline_day: string
+			/** @description The event that puts an actor in the baseline on the baseline day. */
+			baseline: components["schemas"]["SegmentComparisonEvent"]
+			/** @description The event that puts a baseline actor in the matched group on the baseline day. */
+			split: components["schemas"]["SegmentComparisonEvent"]
 		}
 		ActivityGridCell: {
 			/** Format: int32 */
@@ -2389,9 +2414,18 @@ export interface components {
 			cells: components["schemas"]["CohortMatrixCell"][]
 		}
 		Group: {
-			label?: string
+			/** @enum {string} */
+			group: "matched" | "unmatched"
 			/** Format: int64 */
-			count?: number
+			size: number
+			/** Format: int64 */
+			returned?: number
+			/** Format: double */
+			return_rate?: number
+			/** Format: double */
+			mean_connected_ms?: number
+			/** @enum {string} */
+			status: "ok" | "suppressed"
 		}
 		PresenceAcquisition: {
 			/** Format: int64 */
@@ -2498,6 +2532,8 @@ export interface components {
 			distribution?: components["schemas"]["ActorDistribution"]
 			/** @description Numeric sample answers only. */
 			sample?: components["schemas"]["ActorSample"]
+			/** @description Segment comparison answers only. */
+			segment_comparison?: components["schemas"]["SegmentComparison"]
 		}
 		QuerySeries: {
 			/** @description Key of the metric this series plots. Only with `metrics`. */
@@ -2517,6 +2553,15 @@ export interface components {
 			average_return_interval_ms?: number
 			/** Format: int64 */
 			returning_actors: number
+		}
+		SegmentComparison: {
+			/** @enum {string} */
+			status: "ok" | "building" | "partial" | "immature"
+			baseline_day: string
+			outcome_day: string
+			/** Format: int32 */
+			minimum_sample: number
+			groups: components["schemas"]["Group"][]
 		}
 		Series: {
 			group?: {

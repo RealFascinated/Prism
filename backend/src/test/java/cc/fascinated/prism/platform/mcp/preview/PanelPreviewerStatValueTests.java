@@ -20,7 +20,7 @@ class PanelPreviewerStatValueTests {
 
 	private static QueryResponse hourly(Double... values) {
 		return new QueryResponse(Instant.EPOCH, RANGE_END, 1, "hour", List.of(0L, 3600L, 7200L),
-			List.of(new QuerySeries(null, Map.of(), List.of(values))), null, null, null, null, null, null, null, null, null, null, null, null);
+			List.of(new QuerySeries(null, Map.of(), List.of(values))), null, null, null, null, null, null, null, null, null, null, null, null, null);
 	}
 
 	static Stream<Arguments> lastValues() {

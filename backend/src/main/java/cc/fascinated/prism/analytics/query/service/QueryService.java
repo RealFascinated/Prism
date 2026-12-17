@@ -52,6 +52,7 @@ public class QueryService {
 	private final ActorRetentionService actorRetentionService;
 	private final ActorDistributionService actorDistributionService;
 	private final ActorSampleService actorSampleService;
+	private final SegmentComparisonService segmentComparisonService;
 	private final UsageQueryRunner usageQueryRunner;
 	private final MetricKindLookup metricKindLookup;
 	private final Clock clock;
@@ -60,7 +61,8 @@ public class QueryService {
 		QueryProperties properties, QueryRunner queryRunner, ActorQueryService actorQueryService,
 		ActorPresenceService actorPresenceService, ActorRetentionService actorRetentionService,
 		ActorDistributionService actorDistributionService, ActorSampleService actorSampleService,
-		UsageQueryRunner usageQueryRunner, MetricKindLookup metricKindLookup, Clock clock) {
+		SegmentComparisonService segmentComparisonService, UsageQueryRunner usageQueryRunner,
+		MetricKindLookup metricKindLookup, Clock clock) {
 		this.accessService = accessService;
 		this.actorKindService = actorKindService;
 		this.compiler = compiler;
@@ -71,6 +73,7 @@ public class QueryService {
 		this.actorRetentionService = actorRetentionService;
 		this.actorDistributionService = actorDistributionService;
 		this.actorSampleService = actorSampleService;
+		this.segmentComparisonService = segmentComparisonService;
 		this.usageQueryRunner = usageQueryRunner;
 		this.metricKindLookup = metricKindLookup;
 		this.clock = clock;
@@ -118,7 +121,13 @@ public class QueryService {
 			|| ActorSampleService.handles(request) || ActorRetentionService.handles(request))) {
 			throw QueryErrors.invalid("segment is available with daily and cohort actor metrics only");
 		}
+		if (request.segmentComparison() != null && source != QuerySource.ACTORS) {
+			throw QueryErrors.invalid("segment_comparison is available with the actors source only");
+		}
 		if (source == QuerySource.ACTORS) {
+			if (SegmentComparisonService.handles(request)) {
+				return segmentComparisonService.query(authorisedProjectId, project, request);
+			}
 			if (request.presence() != null) {
 				return actorPresenceService.query(authorisedProjectId, project, request);
 			}
@@ -203,7 +212,7 @@ public class QueryService {
 		boolean grouped = !compiled.groupBy().isEmpty();
 		return new QueryResponse(Instant.ofEpochMilli(compiled.fromMillis()), Instant.ofEpochMilli(compiled.toMillis()),
 			elapsedMs, compiled.interval().wireName(), timestamps, series, null, null, grouped ? totalGroups : null,
-			grouped ? totalGroups > series.size() : null, null, null, null, null, null, null, null, null);
+			grouped ? totalGroups > series.size() : null, null, null, null, null, null, null, null, null, null);
 	}
 
 	/**
@@ -269,7 +278,7 @@ public class QueryService {
 		long groupCount = grouped ? totalGroups : series.size() / metricCount;
 		return new QueryResponse(Instant.ofEpochMilli(compiled.fromMillis()), Instant.ofEpochMilli(compiled.toMillis()),
 			elapsedMs, compiled.interval().wireName(), timestamps, series, null, null, grouped ? groupCount : null,
-			grouped ? groupCount > series.size() / metricCount : null, null, null, null, null, null, null, null, null);
+			grouped ? groupCount > series.size() / metricCount : null, null, null, null, null, null, null, null, null, null);
 	}
 
 	/**
@@ -304,7 +313,7 @@ public class QueryService {
 			}
 		}
 		return new QueryResponse(Instant.ofEpochMilli(compiled.fromMillis()), Instant.ofEpochMilli(compiled.toMillis()),
-			elapsedMs, compiled.interval().wireName(), timestamps, null, null, null, null, null, bounds, cells, null, null, null, null, null, null);
+			elapsedMs, compiled.interval().wireName(), timestamps, null, null, null, null, null, bounds, cells, null, null, null, null, null, null, null);
 	}
 
 	private static double[][] emptyMetrics(CompiledQuery compiled, int bucketCount) {
@@ -341,7 +350,7 @@ public class QueryService {
 			}
 		}
 		return new QueryResponse(Instant.ofEpochMilli(compiled.fromMillis()), Instant.ofEpochMilli(compiled.toMillis()),
-			elapsedMs, null, null, null, columns, tableRows, totalRows, totalRows > tableRows.size(), null, null, null, null, null, null, null, null);
+			elapsedMs, null, null, null, columns, tableRows, totalRows, totalRows > tableRows.size(), null, null, null, null, null, null, null, null, null);
 	}
 
 	/**

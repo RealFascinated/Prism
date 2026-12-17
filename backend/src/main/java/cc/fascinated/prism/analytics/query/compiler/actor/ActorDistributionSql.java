@@ -51,15 +51,16 @@ public final class ActorDistributionSql {
 	 * Builds the statement of one distribution for a bound plan. The statement returns one row for the duration measures
 	 * and one row per weekday and hour for the activity grid.
 	 *
-	 * @param measure  the distribution to compute
-	 * @param plan     the plan, which carries the kind, stream and partition
-	 * @param scan     the day bounds and the pinned revision
-	 * @param coverage the snapshot coverage, which gives the first day of retained history
-	 * @param settings the read guardrails
+	 * @param measure   the distribution to compute
+	 * @param eventName the event an event measure counts; {@code null} for the session measures
+	 * @param plan      the plan, which carries the kind, stream and partition
+	 * @param scan      the day bounds and the pinned revision
+	 * @param coverage  the snapshot coverage, which gives the first day of retained history
+	 * @param settings  the read guardrails
 	 * @return the statement
 	 */
-	public static ActorStatement statement(ActorDistributionMeasure measure, ActorPlan plan, ActorScan scan,
-		ActorCoverage coverage, QuerySettings settings) {
+	public static ActorStatement statement(ActorDistributionMeasure measure, String eventName, ActorPlan plan,
+		ActorScan scan, ActorCoverage coverage, QuerySettings settings) {
 		Map<String, Object> parameters = new HashMap<>(ActorSql.parameters(plan, scan));
 		parameters.put("followToMs", ActorSql.dayStartMillis(scan.lastDay().plusDays(1)) + FOLLOW_UP_DAYS * DAY_MILLIS);
 		parameters.put("historyFromMs", ActorSql.dayStartMillis(coverage.historyFromDay()));
@@ -70,6 +71,8 @@ public final class ActorDistributionSql {
 			case SECOND_SESSION_GAP_MS -> secondSessionGap(versions, measure.edges());
 			case PLAYTIME_MS_BUCKETS -> playtimeBuckets(versions, measure.edges());
 			case ACTIVITY_GRID -> activityGrid(versions, scan);
+			case EVENT_COUNT_PER_ACTOR_BUCKETS -> eventCountBuckets(plan, eventName, measure.edges());
+			case EVENT_STREAK_DAYS_BUCKETS -> eventStreakBuckets(plan, eventName, measure.edges());
 		};
 		return new ActorStatement("distribution_" + measure.wireName(), sql, Map.copyOf(parameters), settings);
 	}
@@ -155,6 +158,40 @@ public final class ActorDistributionSql {
 			+ "AS hour_of_day, count() AS observed_hours, sum(s.actors) AS active_actor_hours "
 			+ "FROM observed_slots AS o LEFT JOIN slot_actors AS s ON s.hour_index = o.hour_index "
 			+ "GROUP BY weekday_index, hour_of_day";
+	}
+
+	/**
+	 * @return the buckets of events per actor, with the actors that sent the event in the window as the eligible count
+	 */
+	private static String eventCountBuckets(ActorPlan plan, String eventName, List<Long> edges) {
+		return "WITH per_actor AS (SELECT actor_id, count() AS event_count FROM (" + eventRows(plan, eventName) + ") "
+			+ "GROUP BY actor_id) SELECT count() AS eligible" + bucketColumns(edges, "", "event_count")
+			+ " FROM per_actor";
+	}
+
+	/**
+	 * @return the buckets of each actor's longest run of consecutive UTC days with the event, with the actors that sent the
+	 *         event in the window as the eligible count. A run is cut by a day without the event and cannot leave the window.
+	 */
+	private static String eventStreakBuckets(ActorPlan plan, String eventName, List<Long> edges) {
+		return "WITH event_days AS (SELECT DISTINCT actor_id, day FROM (" + eventRows(plan, eventName) + ")), "
+			+ "runs AS (SELECT actor_id, count() AS run_days FROM (SELECT actor_id, toInt64(day) - "
+			+ "row_number() OVER (PARTITION BY actor_id ORDER BY day) AS run_key FROM event_days) "
+			+ "GROUP BY actor_id, run_key), "
+			+ "streaks AS (SELECT actor_id, max(run_days) AS streak_days FROM runs GROUP BY actor_id) "
+			+ "SELECT count() AS eligible" + bucketColumns(edges, "", "streak_days") + " FROM streaks";
+	}
+
+	/**
+	 * @return one row per event of the name in the window, with its actor and UTC day, for the actor kind and partition
+	 */
+	private static String eventRows(ActorPlan plan, String eventName) {
+		return "SELECT actor_id, toDate(timestamp, 'UTC') AS day FROM events "
+			+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} AND actor_id != '' "
+			+ "AND timestamp >= fromUnixTimestamp64Milli({reportFromMs:Int64}) "
+			+ "AND timestamp < fromUnixTimestamp64Milli({reportToMs:Int64}) "
+			+ "AND received_at < fromUnixTimestamp64Milli({receiptMs:Int64})"
+			+ ActorSql.nameFilter(List.of(eventName), "event_name") + ActorSql.partitionFilter(plan);
 	}
 
 	/**

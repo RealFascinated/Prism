@@ -18,6 +18,7 @@ import cc.fascinated.prism.analytics.query.dto.ActorDistribution;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.ActorKindFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.SessionFixtures;
@@ -35,8 +36,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Covers the session distributions against real ClickHouse: the early drop-off boundary, the half-open window, the
- * activity grid's hour and the window budget.
+ * Covers the session distributions and the event distributions against real ClickHouse: the early drop-off boundary, the
+ * half-open window, the activity grid's hour, the window budget, per-actor event counts and streaks.
  */
 class ActorDistributionTests extends IntegrationTestBase {
 
@@ -160,6 +161,65 @@ class ActorDistributionTests extends IntegrationTestBase {
 		assertThatThrownBy(() -> query(projectId, "early_dropoff", "2026-01-01T00:00:00Z", "2026-12-01T00:00:00Z"))
 			.isInstanceOfSatisfying(ApiException.class,
 				exception -> assertThat(exception.getCode()).isEqualTo("invalid_query"));
+	}
+
+	@Test
+	void eventCountBucketsTotalTheActorsThatSentTheEvent() {
+		insertVote(projectId, "twice-same-day", "2026-10-05T09:00:00Z");
+		insertVote(projectId, "twice-same-day", "2026-10-05T18:00:00Z");
+		insertVote(projectId, "once", "2026-10-06T09:00:00Z");
+		insertVote(projectId, "three-days", "2026-10-01T09:00:00Z");
+		insertVote(projectId, "three-days", "2026-10-02T09:00:00Z");
+		insertVote(projectId, "three-days", "2026-10-09T09:00:00Z");
+		UUID otherProject = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
+			RETENTION_DAYS, HISTORY, WATERMARK);
+		insertVote(otherProject, "once", "2026-10-06T09:00:00Z");
+		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
+
+		ActorDistribution answer = eventDistribution(projectId, "event_count_per_actor_buckets", "player.vote");
+
+		assertThat(answer.eligible()).isEqualTo(3L);
+		assertThat(answer.counts()).containsExactly(1L, 1L, 1L, 0L, 0L, 0L);
+	}
+
+	@Test
+	void eventStreakBucketsBreakTheRunOnAMissedDay() {
+		insertVote(projectId, "broken-streak", "2026-10-01T09:00:00Z");
+		insertVote(projectId, "broken-streak", "2026-10-02T09:00:00Z");
+		insertVote(projectId, "broken-streak", "2026-10-03T09:00:00Z");
+		insertVote(projectId, "broken-streak", "2026-10-05T09:00:00Z");
+		insertVote(projectId, "single-gap", "2026-10-01T09:00:00Z");
+		insertVote(projectId, "single-gap", "2026-10-03T09:00:00Z");
+		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
+
+		ActorDistribution answer = eventDistribution(projectId, "event_streak_days_buckets", "player.vote");
+
+		assertThat(answer.eligible()).isEqualTo(2L);
+		assertThat(answer.counts()).containsExactly(1L, 1L, 0L, 0L, 0L, 0L);
+	}
+
+	@Test
+	void eventNameIsRequiredByEventMeasuresAndRejectedByOthers() {
+		assertThatThrownBy(() -> eventDistribution(projectId, "event_streak_days_buckets", null))
+			.isInstanceOfSatisfying(ApiException.class,
+				exception -> assertThat(exception.getCode()).isEqualTo("invalid_query"));
+		assertThatThrownBy(() -> eventDistribution(projectId, "early_dropoff", "player.vote"))
+			.isInstanceOfSatisfying(ApiException.class,
+				exception -> assertThat(exception.getCode()).isEqualTo("invalid_query"));
+	}
+
+	private ActorDistribution eventDistribution(UUID project, String measure, String eventName) {
+		String eventField = eventName == null ? "" : ",\"event_name\":\"" + eventName + "\"";
+		String json = "{\"source\":\"actors\",\"actor_kind\":\"" + KIND + "\",\"from\":\"" + WINDOW_FROM
+			+ "\",\"to\":\"" + WINDOW_TO + "\",\"distribution\":{\"measure\":\"" + measure + "\"" + eventField + "}}";
+		QueryRequest request = mapper.readValue(json, QueryRequest.class);
+		return distributions.query(project, projects.findById(project).orElseThrow(), request).distribution();
+	}
+
+	private void insertVote(UUID project, String actorId, String at) {
+		long timestamp = Instant.parse(at).toEpochMilli();
+		ActorFixtures.insertEvent(client, project, KIND, "player.vote", actorId, timestamp, timestamp + 1_000L,
+			"{\"site\":\"main\"}");
 	}
 
 	private ActorDistribution distribution(UUID project, String measure, String from, String to) {

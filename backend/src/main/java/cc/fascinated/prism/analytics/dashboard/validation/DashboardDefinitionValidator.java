@@ -326,6 +326,9 @@ public class DashboardDefinitionValidator {
 		if (query.has("distribution")) {
 			throw invalid(prefix + ".query.distribution: session distributions are not available on dashboards");
 		}
+		if (query.has("segment_comparison")) {
+			throw invalid(prefix + ".query.segment_comparison: segment comparisons are not available on dashboards");
+		}
 		String aggregation = query.path("aggregation").asString();
 		boolean retentionAggregation = ActorRetentionService.RETENTION_CURVE.equals(aggregation)
 			|| ActorRetentionService.AVERAGE_RETURN_INTERVAL.equals(aggregation);

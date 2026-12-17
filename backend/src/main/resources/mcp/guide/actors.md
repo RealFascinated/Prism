@@ -44,6 +44,8 @@ Query endpoint only, not on dashboards. Set `source: "actors"`, `actor_kind`, th
 - `second_session_gap_ms`: from the end of each first session to the next session, bucketed the same way, over a seven-day follow-up. `no_second` counts mature first sessions with no second session in that week.
 - `playtime_ms_buckets`: each actor's connected time in the window, summed over its sessions and bucketed.
 - `activity_grid`: one cell per ISO weekday (`weekday`, Monday 1 to Sunday 7) and UTC `hour`. `average_actors` is the mean distinct actors active in that hour over `observed_hours`; a cell with no observed hour has a null average.
+- `event_count_per_actor_buckets`: each actor's count of one event in the window, bucketed as `edges` `[1, 2, 3, 6, 11, 31]`. Set `event_name` in the `distribution` object (required for this measure and the streak measure, rejected by the others).
+- `event_streak_days_buckets`: each actor's longest run of consecutive UTC days with the event in the window, bucketed as `edges` `[1, 2, 4, 8, 15, 31]`. Set `event_name` in the `distribution` object.
 
 Counts are actors. `pending` are starts whose outcome is not known yet, `censored` are first sessions that began before the retained history and are left out, and `estimated` are first sessions whose end is estimated. Each may move until its follow-up has settled. A count the data cannot give yet is `null` with `status` `building` or `partial`, never zero. Report a null as unknown.
 
@@ -66,6 +68,14 @@ Each actor records a first-touch value for every acquisition dimension of its ki
 
 - An actor with no value for the dimension is its own group. Select it with `{ "present": false }`, and label it "Unattributed" in titles and tables. Never drop that row and never read it as zero.
 - Show each group with `acquisition_value` only when the panel is about that group; otherwise leave it out and the panel covers every group.
+
+## Segment comparison
+
+Query endpoint only, not on dashboards. Set `source: "actors"`, `actor_kind`, and a `segment_comparison` object `{ "baseline_day": "YYYY-MM-DD", "baseline": {...}, "split": {...} }` with no other actor field. Each event object is `{ "event_name": "...", "property": "...", "value": "..." }`; `property` and `value` are optional and go together. The baseline event is what the actors did on `baseline_day` (UTC). The split event sorts them into `matched` (sent the split event that day) and `unmatched`.
+
+- Each group has `size` (actors in the baseline), `returned` (actors active on the outcome day, seven days after `baseline_day`), `return_rate` (`returned` over `size`), and `mean_connected_ms` (mean connected time over the seven days from the day after `baseline_day` through the outcome day).
+- A group under 20 actors is `suppressed`: its counts and rates are null.
+- An outcome day still in progress gives `status` `immature` with no groups. A sample the data cannot give yet has `status` `building` or `partial`.
 
 ## Segments
 
@@ -111,6 +121,7 @@ The pack for a project type may offer presets the project has not enabled. Those
 - A kind that the project does not enable is rejected with `unknown_actor_kind`.
 - `horizon_days` outside 1 to {{actor_horizon_max}} is rejected with the path of the field.
 - `segment` is rejected on dashboards and on session, lifecycle, presence, distribution, sample and retention queries.
+- `segment_comparison` is rejected on dashboards and on every other actor query shape; `event_name` on a distribution is rejected unless its measure is an event measure.
 
 ## Examples
 

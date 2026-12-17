@@ -8422,8 +8422,13 @@
         "properties" : {
           "measure" : {
             "type" : "string",
-            "description" : "`first_session_ms_buckets` buckets each actor's first session by its connected length. `early_dropoff` counts first sessions shorter than ten minutes. `second_session_gap_ms` buckets the gap from a first session's end to the next session, over a seven-day follow-up. `playtime_ms_buckets` buckets each actor's connected time in the window. `activity_grid` counts active actors per weekday and UTC hour.",
-            "enum" : [ "first_session_ms_buckets", "early_dropoff", "second_session_gap_ms", "playtime_ms_buckets", "activity_grid" ]
+            "description" : "`first_session_ms_buckets` buckets each actor's first session by its connected length. `early_dropoff` counts first sessions shorter than ten minutes. `second_session_gap_ms` buckets the gap from a first session's end to the next session, over a seven-day follow-up. `playtime_ms_buckets` buckets each actor's connected time in the window. `activity_grid` counts active actors per weekday and UTC hour. `event_count_per_actor_buckets` buckets how many times each actor sent `event_name` in the window (1, 2, 3-5, 6-10, 11-30, 31+). `event_streak_days_buckets` buckets each actor's longest run of consecutive UTC days with `event_name` in the window (1, 2-3, 4-7, 8-14, 15-30, 31+).",
+            "enum" : [ "first_session_ms_buckets", "early_dropoff", "second_session_gap_ms", "playtime_ms_buckets", "activity_grid", "event_count_per_actor_buckets", "event_streak_days_buckets" ]
+          },
+          "event_name" : {
+            "type" : "string",
+            "description" : "Required by `event_count_per_actor_buckets` and `event_streak_days_buckets`, not allowed otherwise. The event to count.",
+            "maxLength" : 128
           }
         },
         "required" : [ "measure" ]
@@ -8780,9 +8785,53 @@
             "type" : "string",
             "format" : "uuid",
             "description" : "Source `actors` with a daily or cohort metric only. Counts only the actors that match this saved segment of the project. Not allowed on dashboards."
+          },
+          "segment_comparison" : {
+            "$ref" : "#/components/schemas/SegmentComparisonRequest",
+            "description" : "Source `actors` with no metric, aggregation or distribution only. Splits the baseline actors of one day by a split event on that day, and reads each group's return on the seventh day after and connected time over days one to seven. Not allowed on dashboards."
           }
         },
         "required" : [ "from", "to" ]
+      },
+      "SegmentComparisonEvent" : {
+        "type" : "object",
+        "properties" : {
+          "event_name" : {
+            "type" : "string",
+            "description" : "The event name.",
+            "maxLength" : 128
+          },
+          "property" : {
+            "type" : "string",
+            "description" : "Optional property key the event must carry. Give `value` with it, and not otherwise.",
+            "maxLength" : 64
+          },
+          "value" : {
+            "type" : "string",
+            "description" : "Optional value the property must equal. Give `property` with it, and not otherwise.",
+            "maxLength" : 256
+          }
+        },
+        "required" : [ "event_name" ]
+      },
+      "SegmentComparisonRequest" : {
+        "type" : "object",
+        "properties" : {
+          "baseline_day" : {
+            "type" : "string",
+            "format" : "date",
+            "description" : "The UTC day the baseline is taken from. Returns are read on the seventh day after it, and connected time on days one to seven."
+          },
+          "baseline" : {
+            "$ref" : "#/components/schemas/SegmentComparisonEvent",
+            "description" : "The event that puts an actor in the baseline on the baseline day."
+          },
+          "split" : {
+            "$ref" : "#/components/schemas/SegmentComparisonEvent",
+            "description" : "The event that puts a baseline actor in the matched group on the baseline day."
+          }
+        },
+        "required" : [ "baseline", "baseline_day", "split" ]
       },
       "ActivityGridCell" : {
         "type" : "object",
@@ -9113,14 +9162,32 @@
       "Group" : {
         "type" : "object",
         "properties" : {
-          "label" : {
-            "type" : "string"
+          "group" : {
+            "type" : "string",
+            "enum" : [ "matched", "unmatched" ]
           },
-          "count" : {
+          "size" : {
             "type" : "integer",
             "format" : "int64"
+          },
+          "returned" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "return_rate" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "mean_connected_ms" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "ok", "suppressed" ]
           }
-        }
+        },
+        "required" : [ "group", "size", "status" ]
       },
       "PresenceAcquisition" : {
         "type" : "object",
@@ -9329,6 +9396,10 @@
           "sample" : {
             "$ref" : "#/components/schemas/ActorSample",
             "description" : "Numeric sample answers only."
+          },
+          "segment_comparison" : {
+            "$ref" : "#/components/schemas/SegmentComparison",
+            "description" : "Segment comparison answers only."
           }
         },
         "required" : [ "elapsed_ms", "from", "to" ]
@@ -9374,6 +9445,32 @@
           }
         },
         "required" : [ "returning_actors", "status" ]
+      },
+      "SegmentComparison" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string",
+            "enum" : [ "ok", "building", "partial", "immature" ]
+          },
+          "baseline_day" : {
+            "type" : "string"
+          },
+          "outcome_day" : {
+            "type" : "string"
+          },
+          "minimum_sample" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "groups" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Group"
+            }
+          }
+        },
+        "required" : [ "baseline_day", "groups", "minimum_sample", "outcome_day", "status" ]
       },
       "Series" : {
         "type" : "object",

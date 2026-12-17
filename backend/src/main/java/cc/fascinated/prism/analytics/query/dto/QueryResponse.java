@@ -29,6 +29,7 @@ import java.util.List;
  * @param returnInterval average return interval answers only: the interval
  * @param distribution session distribution answers only: the buckets or grid, with the counts behind them
  * @param sample       numeric sample answers only: the groups with their counts and percentiles
+ * @param segmentComparison segment comparison answers only: the groups with their returns and mean connected time
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record QueryResponse(
@@ -49,7 +50,8 @@ public record QueryResponse(
 	@JsonProperty("cohort_matrix") @Schema(description = "Retention matrix answers only.") CohortMatrix cohortMatrix,
 	@JsonProperty("return_interval") @Schema(description = "Average return interval answers only.") ReturnInterval returnInterval,
 	@JsonProperty("distribution") @Schema(description = "Session distribution answers only.") ActorDistribution distribution,
-	@JsonProperty("sample") @Schema(description = "Numeric sample answers only.") ActorSample sample) {
+	@JsonProperty("sample") @Schema(description = "Numeric sample answers only.") ActorSample sample,
+	@JsonProperty("segment_comparison") @Schema(description = "Segment comparison answers only.") SegmentComparison segmentComparison) {
 
 	/**
 	 * Builds the response of a presence query, which carries its values in {@code presence} and no series or table.
@@ -62,6 +64,6 @@ public record QueryResponse(
 	 */
 	public static QueryResponse ofPresence(Instant from, Instant to, long elapsedMs, PresenceResult presence) {
 		return new QueryResponse(from, to, elapsedMs, null, null, null, null, null, null, null, null, null, null,
-			presence, null, null, null, null);
+			presence, null, null, null, null, null);
 	}
 }

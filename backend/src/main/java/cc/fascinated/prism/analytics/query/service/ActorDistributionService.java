@@ -102,6 +102,7 @@ public class ActorDistributionService {
 		rejectUnsupportedFields(request);
 		ActorDistributionMeasure measure = WireNamed.parse(ActorDistributionMeasure.class,
 			request.distribution().measure(), "distribution.measure");
+		String eventName = eventName(measure, request.distribution().eventName());
 		ActorRules rules = actorKindService.resolve(projectId, List.of(kindName)).get(kindName);
 		if (rules == null) {
 			throw ActorQueryService.unknownActorKind();
@@ -124,9 +125,30 @@ public class ActorDistributionService {
 		ActorScan scan = answer.scan();
 		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties.maxExecutionTime(),
 			this.queryProperties.maxMemoryUsage(), this.queryProperties.maxRowsToRead());
-		ActorStatement statement = ActorDistributionSql.statement(measure, plan, scan, answer.coverage(), settings);
+		ActorStatement statement = ActorDistributionSql.statement(measure, eventName, plan, scan, answer.coverage(),
+			settings);
 		List<QueryRow> rows = this.queryRunner.run(statement).stream().<QueryRow>map(ClickHouseRow::new).toList();
 		return response(window, startedAt, answer.response(), shape(measure, rows));
+	}
+
+	/**
+	 * Reads the event a measure counts. The event measures need one and the session measures take none.
+	 *
+	 * @param measure   the distribution the request asks for
+	 * @param eventName the event the request names, or {@code null}
+	 * @return the event name for an event measure, {@code null} otherwise
+	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code invalid_query} when the event is missing for an
+	 *                      event measure, or given to a measure that counts no event
+	 */
+	private static String eventName(ActorDistributionMeasure measure, String eventName) {
+		if (!measure.perEvent()) {
+			if (eventName != null) {
+				throw QueryErrors.invalid("distribution.event_name applies to event_count_per_actor_buckets and "
+					+ "event_streak_days_buckets only");
+			}
+			return null;
+		}
+		return ActorQueryCompiler.requireEventName("distribution.event_name", eventName);
 	}
 
 	/**
@@ -199,7 +221,7 @@ public class ActorDistributionService {
 		ActorDistribution distribution) {
 		long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
 		return new QueryResponse(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
-			elapsedMs, null, null, null, null, null, null, null, null, null, coverage, null, null, null, distribution, null);
+			elapsedMs, null, null, null, null, null, null, null, null, null, coverage, null, null, null, distribution, null, null);
 	}
 
 	/**
@@ -208,7 +230,7 @@ public class ActorDistributionService {
 	 *
 	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code invalid_query} naming the first field not accepted
 	 */
-	private static void rejectUnsupportedFields(QueryRequest request) {
+	static void rejectUnsupportedFields(QueryRequest request) {
 		Map<String, Boolean> unsupported = new LinkedHashMap<>();
 		unsupported.put("aggregation", request.aggregation() != null);
 		unsupported.put("metric", request.metric() != null);
