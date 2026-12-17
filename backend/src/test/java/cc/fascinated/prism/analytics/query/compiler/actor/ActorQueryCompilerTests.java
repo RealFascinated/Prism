@@ -136,7 +136,7 @@ class ActorQueryCompilerTests {
 
 	private static ProjectPack pack() {
 		return new ProjectPack("web", "Web", List.of(), List.of(), Map.of(), Map.of(), List.of(), List.of(),
-			Map.of(), null, List.of());
+			Map.of(), null, List.of(), List.of());
 	}
 
 	private static QueryProperties properties(int maxRetainedLookbackDays) {

@@ -26,17 +26,19 @@ import tools.jackson.databind.JsonNode;
  * @param propertySchemas the compiled JSON Schema of each event that declares one, keyed by event name
  * @param sessionTopology the id of the session topology that publishes the type's actor sessions
  * @param managedKeys the event properties and metric labels whose values must name registered entities
+ * @param defaultPresets the preset IDs every new project of the type enables at creation, in the order listed
  */
 public record ProjectPack(String type, String label, List<String> pageIds, List<String> pages,
 	Map<String, ActorRules> presets, Map<String, List<String>> layerNames, List<EventDescriptor> events,
 	List<MetricDescriptor> metrics, Map<String, Schema> propertySchemas, String sessionTopology,
-	List<ManagedKey> managedKeys) {
+	List<ManagedKey> managedKeys, List<String> defaultPresets) {
 
 	/**
-	 * Treats a manifest without a {@code managedKeys} list as declaring none.
+	 * Treats a manifest without a {@code managedKeys} or {@code defaultPresets} list as declaring none.
 	 */
 	public ProjectPack {
 		managedKeys = managedKeys == null ? List.of() : managedKeys;
+		defaultPresets = defaultPresets == null ? List.of() : defaultPresets;
 	}
 
 	/**

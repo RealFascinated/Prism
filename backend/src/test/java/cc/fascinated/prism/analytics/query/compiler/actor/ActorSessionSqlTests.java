@@ -279,7 +279,7 @@ class ActorSessionSqlTests {
 
 	private static ProjectPack pack() {
 		return new ProjectPack("test", "Test", List.of(), List.of(), Map.of(), Map.of(), List.of(), List.of(),
-			Map.of(), null, List.of());
+			Map.of(), null, List.of(), List.of());
 	}
 
 	private static QueryProperties properties() {

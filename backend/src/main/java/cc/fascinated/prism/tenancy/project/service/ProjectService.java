@@ -1,6 +1,7 @@
 package cc.fascinated.prism.tenancy.project.service;
 
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
+import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.OrgPermission;
@@ -74,11 +75,11 @@ public class ProjectService {
 	public ProjectResponse createProject(UUID userId, UUID orgId, String name, String slug, Integer retentionDays,
 		String type) {
 		accessService.requireOrgPermission(userId, orgId, OrgPermission.MANAGE_PROJECTS);
-		String projectType = type == null ? PackRegistry.DEFAULT_TYPE : packRegistry.require(type).type();
-		ProjectRow project = new ProjectRow(orgId, slug, name.strip(), projectType,
+		ProjectPack pack = packRegistry.require(type == null ? PackRegistry.DEFAULT_TYPE : type);
+		ProjectRow project = new ProjectRow(orgId, slug, name.strip(), pack.type(),
 			retentionDays == null ? ProjectRetention.DEFAULT_DAYS : retentionDays, clock.instant());
 		saveOrThrowSlugTaken(project);
-		actorKindService.ensureGeneric(project.getId());
+		actorKindService.enableDefaults(project.getId(), pack);
 		auditService.record(AuditEvent.of(AuditAction.PROJECT_CREATED).actor(userId).org(orgId)
 			.project(project.getId()).target(AuditTargetType.PROJECT, project.getId())
 			.detail(AuditDetailKey.NAME, project.getName()).detail(AuditDetailKey.SLUG, project.getSlug()));

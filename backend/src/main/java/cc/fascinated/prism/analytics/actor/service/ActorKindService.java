@@ -89,9 +89,27 @@ public class ActorKindService {
 	 */
 	@Transactional
 	public void ensureGeneric(UUID projectId) {
-		ActorRules generic = packRegistry.require(PackRegistry.DEFAULT_TYPE).presets().get(GENERIC_PRESET_ID);
-		if (actorKindRepository.insertIfAbsent(projectId, generic.kind(), writeRules(generic)) == 1) {
-			actorActivityNames.publish(projectId, generic.kind(), FIRST_REVISION, generic);
+		enablePreset(projectId, packRegistry.require(PackRegistry.DEFAULT_TYPE).presets().get(GENERIC_PRESET_ID));
+	}
+
+	/**
+	 * Enables the kinds a new project starts with: the generic kind, then the presets its type enables by default. Runs in
+	 * the transaction that creates the project, so the project never exists without the kinds its pages query.
+	 *
+	 * @param projectId the new project
+	 * @param pack the type the project was created with
+	 */
+	@Transactional
+	public void enableDefaults(UUID projectId, ProjectPack pack) {
+		ensureGeneric(projectId);
+		for (String presetId : pack.defaultPresets()) {
+			enablePreset(projectId, pack.presets().get(presetId));
+		}
+	}
+
+	private void enablePreset(UUID projectId, ActorRules preset) {
+		if (actorKindRepository.insertIfAbsent(projectId, preset.kind(), writeRules(preset)) == 1) {
+			actorActivityNames.publish(projectId, preset.kind(), FIRST_REVISION, preset);
 		}
 	}
 

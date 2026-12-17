@@ -56,8 +56,6 @@ class ActorKindEndpointTests extends IntegrationTestBase {
 	void regressionFirstBuildInstallsTheNewMinecraftKindsFirstTouches() throws Exception {
 		Account owner = accounts().signUp();
 		UUID projectId = createProject(owner, accounts().createOrg(owner), "minecraft", "minecraft");
-		assertThat(owner.client().put(kindPath(projectId, "player"), enablePreset("minecraft", 0)).status())
-			.isEqualTo(200);
 		long timestamp = Instant.parse("2026-12-05T12:00:00Z").toEpochMilli();
 		ActorFixtures.insertEvent(client, projectId, "player", "network.join", "first-player", timestamp,
 			timestamp, "{\"join_host\":\"first.example\"}");
@@ -103,6 +101,10 @@ class ActorKindEndpointTests extends IntegrationTestBase {
 		return kindsPath(projectId) + "/" + kind;
 	}
 
+	private static String queryPath(UUID projectId) {
+		return "/api/v1/projects/" + projectId + "/query";
+	}
+
 	private static String presetsPath(UUID projectId) {
 		return "/api/v1/projects/" + projectId + "/actor-presets";
 	}
@@ -144,13 +146,29 @@ class ActorKindEndpointTests extends IntegrationTestBase {
 		UUID minecraft = createProject(owner, orgId, "minecraft", "minecraft");
 
 		for (UUID projectId : List.of(generic, minecraft)) {
-			Reply listing = owner.client().get(kindsPath(projectId));
-			JsonNode kind = onlyKind(listing);
-			assertThat(kind.get("kind").asString()).isEqualTo("actor");
-			assertThat(kind.get("revision").asLong()).isEqualTo(1);
+			assertThat(kindNamed(owner.client().get(kindsPath(projectId)), "actor").get("revision").asLong())
+				.isEqualTo(1);
 		}
 		JsonNode genericPreset = owner.client().get(presetsPath(generic)).body().get(0).get("rules");
 		assertThat(onlyKind(owner.client().get(kindsPath(generic))).get("rules")).isEqualTo(genericPreset);
+	}
+
+	@Test
+	void regressionNewMinecraftProjectAnswersPresenceAndRetentionBeforeAnyEvent() throws Exception {
+		Account owner = accounts().signUp();
+		UUID projectId = createProject(owner, accounts().createOrg(owner), "minecraft", "minecraft");
+		String window = "\"from\":\"2026-12-01T00:00:00Z\",\"to\":\"2026-12-08T00:00:00Z\"";
+
+		Reply presence = owner.client().post(queryPath(projectId), "{\"source\":\"actors\",\"actor_kind\":\"player\","
+			+ window + ",\"presence\":{\"measure\":\"retained_reach\"}}");
+		assertThat(presence.status()).isEqualTo(200);
+		assertThat(presence.body().get("presence").get("status").asString()).isEqualTo("building");
+
+		Reply retention = owner.client().post(queryPath(projectId), "{\"source\":\"actors\",\"actor_kind\":\"player\","
+			+ window + ",\"aggregation\":\"retention_curve\",\"cohort_matrix\":{\"period\":\"day\","
+			+ "\"variant\":\"exact\",\"horizon_days\":7}}");
+		assertThat(retention.status()).isEqualTo(200);
+		assertThat(retention.body().get("cohort_matrix").get("status").asString()).isEqualTo("building");
 	}
 
 	@Test

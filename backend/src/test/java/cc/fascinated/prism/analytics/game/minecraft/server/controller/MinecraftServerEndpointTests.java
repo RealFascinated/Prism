@@ -163,9 +163,6 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 		MinecraftProject project = minecraftProject("moved");
 		assertThat(register(project.key(), VELOCITY_ID, proxyBody("proxy")).status()).isEqualTo(200);
 		assertThat(register(project.key(), SECOND_VELOCITY_ID, proxyBody("proxy-2")).status()).isEqualTo(200);
-		Reply enabled = project.owner().client().put("/api/v1/projects/" + project.projectId() + "/actor-kinds/player",
-			"{\"expectedRevision\":0,\"preset\":\"minecraft\"}");
-		assertThat(enabled.status()).isEqualTo(200);
 
 		assertThat(register(project.key(), PAPER_ID, backendBody("lobby", VELOCITY_ID, "lobby-1")).status())
 			.isEqualTo(200);

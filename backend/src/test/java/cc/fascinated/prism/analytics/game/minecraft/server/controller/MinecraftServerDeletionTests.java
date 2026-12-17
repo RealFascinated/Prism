@@ -9,7 +9,6 @@ import static org.mockito.Mockito.doThrow;
 
 import cc.fascinated.prism.analytics.clickhouse.maintenance.MetricDataMaintenance;
 import cc.fascinated.prism.analytics.game.minecraft.server.service.MinecraftServerDeletionService;
-import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.game.minecraft.server.task.MinecraftServerDeletionTasks;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient;
@@ -29,7 +28,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import tools.jackson.databind.json.JsonMapper;
 
 class MinecraftServerDeletionTests extends IntegrationTestBase {
 
@@ -43,10 +41,6 @@ class MinecraftServerDeletionTests extends IntegrationTestBase {
 	private SchedulerClient schedulerClient;
 	@Autowired
 	private MinecraftServerDeletionService deletionService;
-	@Autowired
-	private PackRegistry packRegistry;
-	@Autowired
-	private JsonMapper jsonMapper;
 	@MockitoSpyBean
 	private MetricDataMaintenance metricMaintenance;
 
@@ -65,9 +59,6 @@ class MinecraftServerDeletionTests extends IntegrationTestBase {
 			"{\"name\":\"Network\",\"slug\":\"" + slug + "\",\"type\":\"minecraft\"}");
 		assertThat(created.status()).isEqualTo(201);
 		UUID projectId = UUID.fromString(created.body().get("id").asString());
-		var rules = packRegistry.require("minecraft").presets().get("minecraft");
-		jdbcTemplate.update("INSERT INTO actor_kinds (project_id, kind, rules) VALUES (?, ?, CAST(? AS jsonb))",
-			projectId, rules.kind(), jsonMapper.writeValueAsString(rules));
 		String key = ProjectFixtures.apiKey(jdbcTemplate, projectId, null, "SECRET", false, new String[0]).key();
 		return new MinecraftProject(owner, projectId, key);
 	}

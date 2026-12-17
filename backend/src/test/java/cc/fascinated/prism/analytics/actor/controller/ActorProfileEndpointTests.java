@@ -125,9 +125,6 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 			"{\"name\":\"Mc\",\"slug\":\"minecraft\",\"type\":\"minecraft\"}");
 		assertThat(created.status()).isEqualTo(201);
 		UUID minecraftProjectId = UUID.fromString(created.body().get("id").asString());
-		Reply enabled = owner.client().put("/api/v1/projects/" + minecraftProjectId + "/actor-kinds/player",
-			"{\"expectedRevision\":0,\"preset\":\"minecraft\"}");
-		assertThat(enabled.status()).as(String.valueOf(enabled.body())).isEqualTo(200);
 		String serverKey = ProjectFixtures.apiKey(jdbcTemplate, minecraftProjectId, null, "SECRET", false,
 			new String[0]).key();
 		Reply registered = new BrowserClient(port).withHeader("Authorization", "Bearer " + serverKey)

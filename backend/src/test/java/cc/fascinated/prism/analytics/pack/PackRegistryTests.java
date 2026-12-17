@@ -122,7 +122,7 @@ class PackRegistryTests {
 			rejected(() -> PackValidator.validate(withPages(minecraft, List.of("nope"))), "not registered by the pack"),
 			rejected(() -> PackValidator.validate(new ProjectPack(minecraft.type(), minecraft.label(), List.of("Server Detail"),
 				List.of(), minecraft.presets(), minecraft.layerNames(), minecraft.events(), minecraft.metrics(),
-				minecraft.propertySchemas(), minecraft.sessionTopology(), List.of())), "page id"),
+				minecraft.propertySchemas(), minecraft.sessionTopology(), List.of(), List.of())), "page id"),
 			rejected(() -> PackValidator.validate(withEvents(minecraft, duplicated)), "declared twice"),
 			rejected(() -> PackValidator.validate(withEvents(minecraft, mislayered)), "may not report"),
 			rejected(() -> PackValidator.validate(withEvents(minecraft, unknownLayer)), "may not report"),
@@ -165,7 +165,7 @@ class PackRegistryTests {
 
 	private static ProjectPack withEvents(ProjectPack pack, List<EventDescriptor> events) {
 		return new ProjectPack(pack.type(), pack.label(), pack.pageIds(), pack.pages(), pack.presets(), pack.layerNames(),
-			events, pack.metrics(), pack.propertySchemas(), pack.sessionTopology(), List.of());
+			events, pack.metrics(), pack.propertySchemas(), pack.sessionTopology(), List.of(), List.of());
 	}
 
 	private static ProjectPack withNetworkJoin(ProjectPack pack, UnaryOperator<EventDescriptor> change) {
@@ -186,11 +186,11 @@ class PackRegistryTests {
 	private static ProjectPack withPreset(ProjectPack pack, String presetJson) throws Exception {
 		ActorRules rules = OBJECT_MAPPER.readValue(presetJson, ActorRules.class);
 		return new ProjectPack(pack.type(), pack.label(), pack.pageIds(), pack.pages(), Map.of("minecraft", rules),
-			pack.layerNames(), pack.events(), pack.metrics(), pack.propertySchemas(), pack.sessionTopology(), List.of());
+			pack.layerNames(), pack.events(), pack.metrics(), pack.propertySchemas(), pack.sessionTopology(), List.of(), List.of());
 	}
 
 	private static ProjectPack withPages(ProjectPack pack, List<String> pages) {
 		return new ProjectPack(pack.type(), pack.label(), pack.pageIds(), pages, pack.presets(), pack.layerNames(),
-			pack.events(), pack.metrics(), pack.propertySchemas(), pack.sessionTopology(), List.of());
+			pack.events(), pack.metrics(), pack.propertySchemas(), pack.sessionTopology(), List.of(), List.of());
 	}
 }

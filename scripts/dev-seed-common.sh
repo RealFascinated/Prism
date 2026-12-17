@@ -44,11 +44,9 @@ seed_project_create() {
 	call POST "/orgs/$org_id/projects" "$(jq -n --arg n "$name" --arg s "$slug" '{name:$n,slug:$s,retentionDays:365,type:"minecraft"}')" | jq -r .id
 }
 
-# seed_project_key <project id>: enables the player kind from the minecraft preset and prints a new SECRET key.
-# Projects start with only the generic actor kind; the player kind comes from the preset.
+# seed_project_key <project id>: prints a new SECRET key. The project type enables its actor kinds at creation.
 seed_project_key() {
 	local project_id="$1"
-	call PUT "/projects/$project_id/actor-kinds/player" '{"expectedRevision":0,"preset":"minecraft"}' >/dev/null
 	call POST "/projects/$project_id/api-keys" '{"name":"Minecraft seed","kind":"SECRET"}' | jq -r .key
 }
 

@@ -234,6 +234,11 @@ public final class PackValidator {
 		for (EventDescriptor event : pack.events()) {
 			eventsByName.put(event.name(), event);
 		}
+		for (String defaultPreset : pack.defaultPresets()) {
+			if (!pack.presets().containsKey(defaultPreset)) {
+				throw reject("default preset " + defaultPreset + " is not one of the presets");
+			}
+		}
 		Set<String> seenKinds = new HashSet<>();
 		for (Map.Entry<String, ActorRules> preset : pack.presets().entrySet()) {
 			ActorRules rules = preset.getValue();

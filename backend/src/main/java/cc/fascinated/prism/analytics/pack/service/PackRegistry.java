@@ -130,7 +130,8 @@ public class PackRegistry {
 		try {
 			ProjectPack pack = new ProjectPack(manifest.type(), manifest.label(), manifest.pageIds(), manifest.pages(),
 				presets, manifest.layerNames(), manifest.events(), manifest.metrics(),
-				EventPropertySchemas.compile(manifest.events()), manifest.sessionTopology(), manifest.managedKeys());
+				EventPropertySchemas.compile(manifest.events()), manifest.sessionTopology(), manifest.managedKeys(),
+				manifest.defaultPresets());
 			PackValidator.validate(pack, sessionTopologyIds, managedKeyRegistryIds);
 			return pack;
 		} catch (IllegalArgumentException exception) {
