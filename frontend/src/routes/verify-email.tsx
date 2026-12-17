@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { skipToken, useQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { AuthCard } from "@/components/auth-card"
 import { AuthLink } from "@/components/auth-link"
@@ -20,16 +20,18 @@ function VerifyEmailPage() {
 	const { token } = Route.useSearch()
 	const verification = useQuery({
 		queryKey: ["verify-email", token],
-		queryFn: async () => {
-			const { error, response } = await api.POST("/api/v1/auth/verify-email", {
-				body: { token: token ?? "" },
-			})
-			if (!response.ok) {
-				throw toApiError(error, response)
-			}
-			return true
-		},
-		enabled: !!token,
+		// Without a token there is nothing to verify, so no request is sent and the invalid-link state shows.
+		queryFn: token
+			? async () => {
+					const { error, response } = await api.POST("/api/v1/auth/verify-email", {
+						body: { token },
+					})
+					if (!response.ok) {
+						throw toApiError(error, response)
+					}
+					return true
+				}
+			: skipToken,
 		retry: false,
 		staleTime: Infinity,
 		gcTime: Infinity,

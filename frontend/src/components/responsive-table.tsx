@@ -25,13 +25,17 @@ type ResponsiveTableProps<TRow> = {
 	rows: TRow[]
 	columns: ResponsiveColumn<TRow>[]
 	rowKey: (row: TRow) => string
-	/** `DropdownMenuItem`s for one row. Shown as a "⋮" menu in the last column and on each card. */
-	actions?: (row: TRow) => ReactNode
-	/** Accessible name of the row menu button. */
-	actionsLabel?: (row: TRow) => string
 	/** Extra content shown under a row once the user expands it. Adds a chevron toggle to every row and card. */
 	detail?: (row: TRow) => ReactNode
-}
+} & (
+	| { actions?: undefined; actionsLabel?: undefined }
+	| {
+			/** `DropdownMenuItem`s for one row. Shown as a "⋮" menu in the last column and on each card. */
+			actions: (row: TRow) => ReactNode
+			/** Accessible name of the row menu button; required with `actions` so the button is always labelled. */
+			actionsLabel: (row: TRow) => string
+	  }
+)
 
 /**
  * Tabular data that is a table from `md` up and a stack of cards below it: the primary column is the card
@@ -88,7 +92,7 @@ export function ResponsiveTable<TRow>({
 							variant="ghost"
 							size="icon"
 							className="max-md:size-10"
-							aria-label={actionsLabel?.(row) ?? "TRow actions"}
+							aria-label={actionsLabel(row)}
 						/>
 					}
 				>

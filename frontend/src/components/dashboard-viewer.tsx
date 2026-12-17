@@ -313,7 +313,13 @@ function Controls({
 		setAddOpen(false)
 		const names = await queryClient
 			.fetchQuery(eventNamesQuery(projectId))
-			.catch(() => [])
+			.catch((error: unknown) => {
+				toast.error(errorMessage(error))
+				return null
+			})
+		if (names === null) {
+			return
+		}
 		setEditPanelId(draft.addPanel(type, names[0]?.name))
 	}
 

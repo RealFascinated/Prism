@@ -38,6 +38,15 @@ function parseTags(selector: string): Record<string, string> {
 	return tags;
 }
 
+/** Returns a k6 metric the row needs; a missing one fails the run rather than reporting a fake 0. */
+function requireMetric(metrics: Record<string, K6Metric>, name: string, selector: string): K6Metric {
+	const metric = metrics[name];
+	if (!metric) {
+		throw new Error(`k6 summary for {${selector}} has no ${name} metric`);
+	}
+	return metric;
+}
+
 /** The identity of a row inside a scenario: its scenario and its other tags in a stable order. */
 export function rowKey(row: Pick<Row, "scenario" | "tags">): string {
 	const tags = Object.entries(row.tags).sort(([left], [right]) => left.localeCompare(right));
@@ -62,11 +71,12 @@ export function extractRows(summary: K6Summary, windowSeconds: number): Row[] {
 	const rows: Row[] = [];
 	for (const [selector, metrics] of bySelector) {
 		const tags = parseTags(selector);
-		const requests = metrics.http_reqs?.values.count ?? 0;
-		if (!tags.scenario || requests === 0 || !metrics.http_req_duration) {
+		const requestsMetric = metrics.http_reqs;
+		if (!tags.scenario || !requestsMetric || requestsMetric.values.count === 0 || !metrics.http_req_duration) {
 			continue;
 		}
 		const { scenario, ...otherTags } = tags;
+		const requests = requestsMetric.values.count;
 		const duration = metrics.http_req_duration.values;
 		const row: Row = {
 			scenario,
@@ -76,10 +86,10 @@ export function extractRows(summary: K6Summary, windowSeconds: number): Row[] {
 			p50: duration.med,
 			p95: duration["p(95)"],
 			p99: duration["p(99)"],
-			errorRate: metrics.http_req_failed?.values.rate ?? 0,
+			errorRate: requireMetric(metrics, "http_req_failed", selector).values.rate,
 		};
 		if (metrics.events_sent) {
-			const rejected = metrics.events_rejected?.values.count ?? 0;
+			const rejected = requireMetric(metrics, "events_rejected", selector).values.count;
 			row.eventsPerSecond = metrics.events_sent.values.count / windowSeconds;
 			row.rejectedEventsPerSecond = rejected / windowSeconds;
 		}

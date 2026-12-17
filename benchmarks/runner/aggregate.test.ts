@@ -52,6 +52,12 @@ describe("extractRows", () => {
 		expect(extractRows(summaryFor("scenario:c1,query:x", 0, 1, 0), 10)).toHaveLength(0);
 		expect(extractRows(summaryFor("expected_response:true", 10, 1, 0), 10)).toHaveLength(0);
 	});
+
+	test("throws instead of reporting 0 when a row lacks http_req_failed", () => {
+		const summary = summaryFor("scenario:b100,step:eps500", 300, 12, 0);
+		delete summary.metrics["http_req_failed{scenario:b100,step:eps500}"];
+		expect(() => extractRows(summary, 10)).toThrow("has no http_req_failed metric");
+	});
 });
 
 describe("aggregateRuns", () => {
