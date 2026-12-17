@@ -37,7 +37,13 @@ User user = latency.timeResult(() -> loadUser());
 
 Set `metricsFlushInterval` on the builder, and call `close()` on shutdown.
 
+Labels that every series of the service needs, such as the server's id, go in `defaultLabels(Map)` on the builder. A call cannot change their value.
+
+A value read on a timer, such as the used heap, is published by a collector: `prismClient.collectors().register("heap", new HeapCollector("jvm.heap_used_bytes"), CollectorOptions.defaults())`. Each round reads the value on a worker thread, with a timeout, and sends one gauge per successful round. Write your own collector by implementing `Collector<T>` and publishing gauges to the `MetricSink`.
+
 An event for an actor is sent with `withActor(new Actor(kind, id))` on the point, and a trait snapshot with `traits(actor, traits)`.
+
+Players of a server are reported with a lifecycle: `prismClient.lifecycle(LifecycleOptions.backend(Map.of("server", serverId)), activitySource)`. Call `join(actor, Map.of("player_name", name))` when a player joins, `quit(actor, reason)` when they leave, and close the lifecycle on shutdown. The lifecycle sends heartbeats itself. `IdleActivitySource.markActive(actor)` on every player input gives it the active time; a proxy's players use `LifecycleOptions.network(...)`, which sends presence only.
 
 ## Which kind
 

@@ -16,6 +16,8 @@ final class IngestLimits {
 	static final int MAX_LABEL_VALUE_LENGTH = 256;
 	static final int MAX_HISTOGRAM_BUCKETS = 512;
 	static final long MAX_METRIC_WINDOW_MILLIS = 3_600_000L;
+	static final int MAX_SERIES_PER_PROJECT = 20_000;
+	static final String OVERFLOW_LABEL_KEY = "__overflow__";
 
 	static final int MAX_SERVER_NAME_LENGTH = 64;
 	static final int MAX_SERVER_SOFTWARE_LENGTH = 32;

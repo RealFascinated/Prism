@@ -114,6 +114,66 @@ User user = latency.timeResult(() -> loadUser());
 - At most `maxSeriesPerMetric` (default 1000) label sets per metric. Further ones are merged into
   the labels `{"__overflow__": "true"}` and the error listener gets `METRIC_SERIES_OVERFLOW` once per metric.
 - Metric points use the same queue, batches, retries and `maxQueueSize` as events.
+- Series limits also count the label sets of collector gauges in each window: at most 20000 per project. Excess
+  label sets are dropped and reported to the error listener as `METRIC_SERIES_OVERFLOW`.
+
+## Default labels
+
+`defaultLabels` on the builder adds labels to every metric series, for example the server an instance runs on.
+A call cannot change their value: a different value given for the same key is ignored with a warning. The key
+`__overflow__` is reserved for the server and rejected on the builder and on calls. At most 16 labels per series,
+counting the default ones.
+
+```java
+PrismClient prismClient = PrismClient.builder()
+	.baseUrl("https://prism.example.com/api")
+	.apiKey("api key")
+	.defaultLabels(Map.of("server", serverId))
+	.build();
+```
+
+## Collectors
+
+A collector reads a value that is not cheap to read on the caller's thread, such as the JVM heap, and publishes it as
+gauges. `collectors()` runs it on a timer: each round reads the snapshot on a worker thread, and a round still in
+flight skips its next ticks. A round that exceeds its timeout is reported as failed, and its snapshot is discarded
+when it arrives late. A failing collector does not affect the others.
+
+```java
+prismClient.collectors().register("heap", new HeapCollector("jvm.heap_used_bytes"),
+	new CollectorOptions(true, Duration.ofSeconds(10), Duration.ofSeconds(5), 100));
+
+for (CollectorStatus status : prismClient.collectors().statuses()) {
+	// name, enabled, lastSuccessAt, lastFailureAt and a short lastFailure
+}
+```
+
+Each successful round publishes its gauges once, with the time of the measurement. A gauge from a collector is not
+repeated when the next window has nothing new. `CollectorOptions` takes an interval and a timeout of 1 millisecond to
+1 hour, and a series cap of 1 to 1000 gauges per round.
+
+## Player lifecycle
+
+`lifecycle` reports one kind of actor, for example the players of a server. `LifecycleOptions.backend` sends
+`player.join`, `player.heartbeat` and `player.quit` with activity; `LifecycleOptions.network` sends the
+`network.*` events of a proxy's players, presence only. Every event carries `player_name` and the protected context
+(for example `server`), which a call cannot override.
+
+```java
+ActivitySource activity = new IdleActivitySource(Duration.ofSeconds(60));
+ActorLifecycle players = prismClient.lifecycle(LifecycleOptions.backend(Map.of("server", serverId)), activity);
+
+Actor player = new Actor("player", playerUuid);
+players.join(player, Map.of("player_name", "Steve")); // a join with a ClientIp is for network joins only
+((IdleActivitySource) activity).markActive(player);   // on every player input
+players.quit(player, "left");
+```
+
+- The heartbeat runs on its own every 30 seconds by default; the lifecycle reads the activity since the previous heartbeat from its source.
+- `join` returns false when the player is already joined or the queue refused the event; `quit` returns false when the player is not joined.
+- `rejoinGrace` (0 to 5 minutes, default 60 seconds) is sent with each join as `rejoin_grace_ms`.
+- Calling `close()` on the lifecycle, or `close()` on the client, quits every joined player with the reason `shutdown`.
+- Active time is windowed at 5 minutes: longer stretches send several windows.
 
 ## Closing
 

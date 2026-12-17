@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -44,7 +45,11 @@ class MetricRegistryTest {
 	private final List<Warning> warnings = new CopyOnWriteArrayList<>();
 
 	private MetricRegistry newRegistry(int maxSeriesPerMetric) {
-		return new MetricRegistry(maxSeriesPerMetric, (reason, message, metricName) -> warnings.add(new Warning(reason, message)), 1_000);
+		return newRegistry(maxSeriesPerMetric, Map.of());
+	}
+
+	private MetricRegistry newRegistry(int maxSeriesPerMetric, Map<String, String> defaultLabels) {
+		return new MetricRegistry(maxSeriesPerMetric, defaultLabels, (reason, message, metricName) -> warnings.add(new Warning(reason, message)), 1_000);
 	}
 
 	private static JsonNode vectors() throws Exception {
@@ -319,5 +324,51 @@ class MetricRegistryTest {
 		}
 		assertEquals((double) threads * perThread, collectedSum[0]);
 		assertEquals((long) threads * perThread, collectedCounts[0]);
+	}
+
+	@Test
+	void defaultLabelsAreAddedAndCannotBeChanged() {
+		MetricRegistry registry = newRegistry(10, Map.of("server", "lobby-1"));
+		registry.counter("hits", Map.of("server", "other", "route", "/")).add();
+		List<IngestMetric> points = registry.collect(2_000);
+		assertEquals(Map.of("server", "lobby-1", "route", "/"), points.get(0).getLabels());
+		assertEquals(List.of(PrismError.Reason.INVALID_METRIC), warnings.stream().map(Warning::reason).toList());
+	}
+
+	@Test
+	void theOverflowKeyIsReservedForTheServer() {
+		MetricRegistry registry = newRegistry(10);
+		registry.counter("hits", Map.of("__overflow__", "true", "route", "/")).add();
+		assertEquals(Map.of("route", "/"), registry.collect(2_000).get(0).getLabels());
+		assertEquals(1, warnings.size());
+	}
+
+	@Test
+	void aSampleIsSentOnceWithItsOwnWindow() {
+		MetricRegistry registry = newRegistry(10);
+		assertTrue(registry.sample("heap", Map.of(), 42.0, 2_000));
+		List<IngestMetric> first = registry.collect(3_000);
+		assertEquals(1, first.size());
+		assertEquals(42.0, first.get(0).getValue().doubleValue());
+		assertTrue(first.get(0).getEnd() > first.get(0).getStart());
+		assertTrue(registry.collect(4_000).isEmpty());
+	}
+
+	@Test
+	void samplesCountTowardsTheSeriesLimitOnlyWithinTheirWindow() {
+		MetricRegistry registry = newRegistry(1);
+		assertTrue(registry.sample("temp", Map.of("a", "1"), 1.0, 2_000));
+		assertFalse(registry.sample("temp", Map.of("a", "2"), 2.0, 2_000));
+		assertEquals(PrismError.Reason.METRIC_SERIES_OVERFLOW, warnings.get(0).reason());
+		registry.collect(3_000);
+		assertTrue(registry.sample("temp", Map.of("a", "2"), 2.0, 4_000));
+	}
+
+	@Test
+	void aNonFiniteSampleIsDroppedWithAWarning() {
+		MetricRegistry registry = newRegistry(10);
+		assertFalse(registry.sample("temp", Map.of(), Double.NaN, 2_000));
+		assertEquals(1, warnings.size());
+		assertTrue(registry.collect(3_000).isEmpty());
 	}
 }

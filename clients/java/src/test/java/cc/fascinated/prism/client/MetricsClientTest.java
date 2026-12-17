@@ -17,6 +17,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MetricsClientTest {
@@ -136,5 +137,44 @@ class MetricsClientTest {
 		assertEquals(List.of(PrismError.Reason.INVALID_METRIC, PrismError.Reason.METRIC_SERIES_OVERFLOW),
 			errors.stream().map(PrismError::reason).toList());
 		assertEquals(0, client.stats().dropped());
+	}
+
+	@Test
+	void defaultLabelsGoOnEveryMetricPointAndCannotBeOverridden() {
+		PrismClient client = start(PrismClient.builder().metricsFlushInterval(Duration.ofHours(1))
+			.defaultLabels(Map.of("server", "lobby-1")));
+		client.counter("hits", Map.of("route", "/", "server", "forged")).add();
+		client.flush();
+		JsonNode metric = sentMetrics().get(0);
+		assertEquals("lobby-1", metric.get("labels").get("server").asText());
+		assertEquals("/", metric.get("labels").get("route").asText());
+		assertEquals(1, errors.size());
+	}
+
+	@Test
+	void defaultLabelsRejectTheReservedKeyAndTooManyLabels() {
+		assertThrows(IllegalArgumentException.class, () -> PrismClient.builder().defaultLabels(Map.of("__overflow__", "true")));
+		Map<String, String> seventeen = new java.util.HashMap<>();
+		for (int index = 0; index < 17; index++) {
+			seventeen.put("label" + index, "v");
+		}
+		assertThrows(IllegalArgumentException.class, () -> PrismClient.builder().defaultLabels(seventeen));
+	}
+
+	@Test
+	void aCollectorGaugeIsSentOnceNotOnEveryFlush() throws Exception {
+		PrismClient client = start(PrismClient.builder().metricsFlushInterval(Duration.ofHours(1)));
+		client.collectors().register("heap", new cc.fascinated.prism.client.collector.HeapCollector("jvm.heap_used_bytes"),
+			new cc.fascinated.prism.client.collector.CollectorOptions(true, Duration.ofHours(1), Duration.ofSeconds(5), 10));
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+		while (client.collectors().statuses().get(0).lastSuccessAt() == null && System.nanoTime() < deadline) {
+			Thread.sleep(10);
+		}
+		client.flush();
+		client.flush();
+		List<JsonNode> heap = sentMetrics().stream().filter((metric) -> metric.get("name").asText().equals("jvm.heap_used_bytes")).toList();
+		assertEquals(1, heap.size());
+		assertEquals("gauge", heap.get(0).get("kind").asText());
+		assertTrue(heap.get(0).get("end").asLong() > heap.get(0).get("start").asLong());
 	}
 }

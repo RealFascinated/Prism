@@ -4,29 +4,38 @@ import cc.fascinated.prism.client.generated.model.IngestHistogram;
 import cc.fascinated.prism.client.generated.model.IngestMetric;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Queue;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
  * Holds every metric series of a client and turns them into one {@link IngestMetric} per series and
  * window. Invalid input never throws: it is dropped and reported once through {@link Warnings}.
+ *
+ * <p>Latched instruments (counters, gauges, histograms) keep their series for the life of the client. Samples
+ * from {@link #sample} are sent once and only count towards the series limits in the window they were taken in.
  */
 final class MetricRegistry {
 
 	private static final Pattern NAME_PATTERN = Pattern.compile("[A-Za-z_][A-Za-z0-9_.]*");
 	private static final int MAX_REMEMBERED_WARNINGS = 200;
-	private static final Map<String, String> OVERFLOW_LABELS = Map.of("__overflow__", "true");
+	private static final Map<String, String> OVERFLOW_LABELS = Map.of(IngestLimits.OVERFLOW_LABEL_KEY, "true");
 
 	/** Receives the warnings of the registry. */
 	@FunctionalInterface
 	interface Warnings {
 
 		/**
+		 * @param reason the kind of problem
 		 * @param message human readable detail
 		 * @param metricName the metric the warning is about
 		 */
@@ -40,21 +49,37 @@ final class MetricRegistry {
 
 		private final IngestMetric.KindEnum kind;
 		private final Map<String, Series> series = new ConcurrentHashMap<>();
+		/** Label sets sampled in the current window; guarded by this family. */
+		private final Set<String> sampledKeys = new HashSet<>();
+		private volatile int sampledCount;
 		private volatile Series overflow;
 
 		private Family(IngestMetric.KindEnum kind) {
 			this.kind = kind;
 		}
+
+		private int seriesCount() {
+			return series.size() + sampledCount;
+		}
 	}
 
 	private final Map<String, Family> families = new ConcurrentHashMap<>();
 	private final Set<String> warned = ConcurrentHashMap.newKeySet();
+	private final Queue<IngestMetric> samples = new ConcurrentLinkedQueue<>();
+	private final Map<String, String> defaultLabels;
 	private final int maxSeriesPerMetric;
 	private final Warnings warnings;
-	private long windowStart;
+	private volatile long windowStart;
 
-	MetricRegistry(int maxSeriesPerMetric, Warnings warnings, long nowMillis) {
+	/**
+	 * @param maxSeriesPerMetric label sets kept per metric before new ones overflow
+	 * @param defaultLabels labels added to every series; a call cannot change their values
+	 * @param warnings receives the problems found
+	 * @param nowMillis the start of the first window in epoch milliseconds
+	 */
+	MetricRegistry(int maxSeriesPerMetric, Map<String, String> defaultLabels, Warnings warnings, long nowMillis) {
 		this.maxSeriesPerMetric = maxSeriesPerMetric;
+		this.defaultLabels = Map.copyOf(defaultLabels);
 		this.warnings = warnings;
 		this.windowStart = nowMillis;
 	}
@@ -72,8 +97,59 @@ final class MetricRegistry {
 	}
 
 	/**
-	 * Returns one point per series that has something to report since the previous call and resets
-	 * counters and histograms. The window never exceeds one hour.
+	 * Records one gauge measurement that is sent with the next window and never repeated. The window of the sample
+	 * runs from the previous window to now, and is never longer than an hour.
+	 *
+	 * @param name metric name, see {@link PrismClient#counter(String, Map)}
+	 * @param labels label set; the default labels are added to it
+	 * @param value the measured value; a non-finite value is dropped with a warning
+	 * @param nowMillis the time of the measurement in epoch milliseconds
+	 * @return true when the sample was accepted, false when it was dropped
+	 */
+	boolean sample(String name, Map<String, String> labels, double value, long nowMillis) {
+		if (!Double.isFinite(value)) {
+			warnOnce(PrismError.Reason.INVALID_METRIC, "sample of metric '" + name + "' is not a finite number, dropped", String.valueOf(name));
+			return false;
+		}
+		if (!isValidName(name)) {
+			warnOnce(PrismError.Reason.INVALID_METRIC, invalidNameMessage(name), String.valueOf(name));
+			return false;
+		}
+		Family family = families.computeIfAbsent(name, (key) -> new Family(IngestMetric.KindEnum.GAUGE));
+		if (family.kind != IngestMetric.KindEnum.GAUGE) {
+			warnOnce(PrismError.Reason.INVALID_METRIC, "metric '" + name + "' is already a " + family.kind.getValue() + ", not a gauge", name);
+			return false;
+		}
+		Map<String, String> checked = checkLabels(name, withDefaults(name, labels));
+		String key = seriesKey(checked);
+		synchronized (family) {
+			if (!family.sampledKeys.contains(key)) {
+				if (family.seriesCount() >= maxSeriesPerMetric) {
+					warnOnce(PrismError.Reason.METRIC_SERIES_OVERFLOW, "metric '" + name + "' has more than " + maxSeriesPerMetric
+						+ " label sets, the sample was dropped", name);
+					return false;
+				}
+				if (projectSeriesCount() >= IngestLimits.MAX_SERIES_PER_PROJECT) {
+					warnOnce(PrismError.Reason.METRIC_SERIES_OVERFLOW, "the project has more than " + IngestLimits.MAX_SERIES_PER_PROJECT
+						+ " label sets, the sample of metric '" + name + "' was dropped", name);
+					return false;
+				}
+				family.sampledKeys.add(key);
+				family.sampledCount = family.sampledKeys.size();
+			}
+		}
+		long end = nowMillis;
+		long start = Math.max(windowStart, end - IngestLimits.MAX_METRIC_WINDOW_MILLIS);
+		if (start >= end) {
+			start = end - 1;
+		}
+		samples.add(newMetric(name, IngestMetric.KindEnum.GAUGE, checked, start, end, value, null));
+		return true;
+	}
+
+	/**
+	 * Returns the points that have something to report since the previous call, samples included, and resets
+	 * counters, histograms and the sample label sets of the window. The window never exceeds one hour.
 	 *
 	 * @param endMillis the end of the window in epoch milliseconds
 	 * @return the points, possibly empty
@@ -83,6 +159,10 @@ final class MetricRegistry {
 		long end = Math.max(endMillis, start + 1);
 		windowStart = end;
 		List<IngestMetric> points = new ArrayList<>();
+		IngestMetric sample;
+		while ((sample = samples.poll()) != null) {
+			points.add(sample);
+		}
 		for (Map.Entry<String, Family> entry : families.entrySet()) {
 			Family family = entry.getValue();
 			List<Series> all = new ArrayList<>(family.series.values());
@@ -108,6 +188,10 @@ final class MetricRegistry {
 					points.add(point);
 				}
 			}
+			synchronized (family) {
+				family.sampledKeys.clear();
+				family.sampledCount = 0;
+			}
 		}
 		return points;
 	}
@@ -116,10 +200,9 @@ final class MetricRegistry {
 		return new IngestMetric().name(name).kind(kind).labels(labels).start(start).end(end).value(value).histogram(histogram);
 	}
 
-	private Object instrument(IngestMetric.KindEnum kind, String name, Map<String, String> labels, java.util.function.Function<String, Object> create) {
-		if (name == null || name.length() > IngestLimits.MAX_NAME_LENGTH || !NAME_PATTERN.matcher(name).matches()) {
-			warnOnce(PrismError.Reason.INVALID_METRIC, "invalid metric name '" + name
-				+ "': use letters, digits, '_' and '.', not starting with a digit, at most " + IngestLimits.MAX_NAME_LENGTH + " characters", String.valueOf(name));
+	private Object instrument(IngestMetric.KindEnum kind, String name, Map<String, String> labels, Function<String, Object> create) {
+		if (!isValidName(name)) {
+			warnOnce(PrismError.Reason.INVALID_METRIC, invalidNameMessage(name), String.valueOf(name));
 			return create.apply(String.valueOf(name));
 		}
 		Family family = families.computeIfAbsent(name, (key) -> new Family(kind));
@@ -128,7 +211,7 @@ final class MetricRegistry {
 				+ family.kind.getValue() + ", not a " + kind.getValue(), name);
 			return create.apply(name);
 		}
-		Map<String, String> checked = checkLabels(name, labels);
+		Map<String, String> checked = checkLabels(name, withDefaults(name, labels));
 		String key = seriesKey(checked);
 		Series existing = family.series.get(key);
 		if (existing != null) {
@@ -139,13 +222,15 @@ final class MetricRegistry {
 			if (existing != null) {
 				return existing.instrument();
 			}
-			if (family.series.size() >= maxSeriesPerMetric) {
+			if (family.seriesCount() >= maxSeriesPerMetric) {
 				warnOnce(PrismError.Reason.METRIC_SERIES_OVERFLOW, "metric '" + name + "' has more than " + maxSeriesPerMetric
 					+ " label sets, new ones are merged into {\"__overflow__\":\"true\"}", name);
-				if (family.overflow == null) {
-					family.overflow = new Series(OVERFLOW_LABELS, create.apply(name));
-				}
-				return family.overflow.instrument();
+				return overflowSeries(family, name, create).instrument();
+			}
+			if (projectSeriesCount() >= IngestLimits.MAX_SERIES_PER_PROJECT) {
+				warnOnce(PrismError.Reason.METRIC_SERIES_OVERFLOW, "the project has more than " + IngestLimits.MAX_SERIES_PER_PROJECT
+					+ " label sets, new ones are merged into {\"__overflow__\":\"true\"}", name);
+				return overflowSeries(family, name, create).instrument();
 			}
 			Series series = new Series(checked, create.apply(name));
 			family.series.put(key, series);
@@ -153,17 +238,61 @@ final class MetricRegistry {
 		}
 	}
 
+	private static Series overflowSeries(Family family, String name, Function<String, Object> create) {
+		if (family.overflow == null) {
+			family.overflow = new Series(OVERFLOW_LABELS, create.apply(name));
+		}
+		return family.overflow;
+	}
+
+	private int projectSeriesCount() {
+		int total = 0;
+		for (Family family : families.values()) {
+			total += family.seriesCount();
+		}
+		return total;
+	}
+
+	/**
+	 * Adds the default labels to a caller's labels. A caller cannot change a default label: a different value is
+	 * ignored with a warning, the default wins.
+	 *
+	 * @param name the metric the labels belong to
+	 * @param labels the caller's labels, or null
+	 * @return the merged labels, defaults first
+	 */
+	private Map<String, String> withDefaults(String name, Map<String, String> labels) {
+		if (labels == null || labels.isEmpty()) {
+			return defaultLabels;
+		}
+		Map<String, String> merged = new LinkedHashMap<>(defaultLabels);
+		for (Map.Entry<String, String> label : labels.entrySet()) {
+			String labelKey = label.getKey();
+			if (labelKey != null && defaultLabels.containsKey(labelKey)) {
+				if (!Objects.equals(defaultLabels.get(labelKey), label.getValue())) {
+					warnOnce(PrismError.Reason.INVALID_METRIC, "label '" + labelKey + "' of metric '" + name
+						+ "' is set by the client's default labels and cannot be changed, the given value is ignored", name);
+				}
+				continue;
+			}
+			merged.put(labelKey, label.getValue());
+		}
+		return merged;
+	}
+
 	private Map<String, String> checkLabels(String name, Map<String, String> labels) {
 		Map<String, String> kept = new LinkedHashMap<>();
-		if (labels == null) {
-			return kept;
-		}
 		for (Map.Entry<String, String> label : labels.entrySet()) {
 			String labelKey = label.getKey();
 			String labelValue = label.getValue();
 			if (labelKey == null || labelKey.isEmpty() || labelKey.length() > IngestLimits.MAX_LABEL_KEY_LENGTH) {
 				warnOnce(PrismError.Reason.INVALID_METRIC, "label key '" + labelKey + "' of metric '" + name
 					+ "' is empty or longer than " + IngestLimits.MAX_LABEL_KEY_LENGTH + " characters, dropped", name);
+				continue;
+			}
+			if (IngestLimits.OVERFLOW_LABEL_KEY.equals(labelKey)) {
+				warnOnce(PrismError.Reason.INVALID_METRIC, "label '" + labelKey + "' of metric '" + name
+					+ "' is reserved for the server, dropped", name);
 				continue;
 			}
 			if (labelValue == null || labelValue.length() > IngestLimits.MAX_LABEL_VALUE_LENGTH) {
@@ -179,6 +308,15 @@ final class MetricRegistry {
 			kept.put(labelKey, labelValue);
 		}
 		return Map.copyOf(kept);
+	}
+
+	private static boolean isValidName(String name) {
+		return name != null && name.length() <= IngestLimits.MAX_NAME_LENGTH && NAME_PATTERN.matcher(name).matches();
+	}
+
+	private static String invalidNameMessage(String name) {
+		return "invalid metric name '" + name + "': use letters, digits, '_' and '.', not starting with a digit, at most "
+			+ IngestLimits.MAX_NAME_LENGTH + " characters";
 	}
 
 	private static String seriesKey(Map<String, String> labels) {

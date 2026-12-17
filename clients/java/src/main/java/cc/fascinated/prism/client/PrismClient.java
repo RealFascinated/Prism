@@ -6,6 +6,7 @@ import cc.fascinated.prism.client.delivery.ConnectionState;
 import cc.fascinated.prism.client.delivery.DeliveryError;
 import cc.fascinated.prism.client.delivery.DeliveryMonitor;
 import cc.fascinated.prism.client.delivery.DeliveryStats;
+import cc.fascinated.prism.client.collector.CollectorScheduler;
 import cc.fascinated.prism.client.generated.ApiClient;
 import cc.fascinated.prism.client.generated.ApiException;
 import cc.fascinated.prism.client.generated.api.IngestControllerApi;
@@ -15,6 +16,9 @@ import cc.fascinated.prism.client.generated.model.IngestRequest;
 import cc.fascinated.prism.client.generated.model.IngestResponse;
 import cc.fascinated.prism.client.generated.model.RejectedEvent;
 import cc.fascinated.prism.client.generated.model.RejectedMetric;
+import cc.fascinated.prism.client.lifecycle.ActivitySource;
+import cc.fascinated.prism.client.lifecycle.ActorLifecycle;
+import cc.fascinated.prism.client.lifecycle.LifecycleOptions;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -38,6 +42,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -112,6 +117,8 @@ public final class PrismClient implements AutoCloseable {
 	private final Thread worker;
 	private final DeliveryMonitor monitor;
 	private final MetricRegistry metrics;
+	private final CollectorScheduler collectors;
+	private final List<ActorLifecycle> lifecycles = new CopyOnWriteArrayList<>();
 	private final ScheduledExecutorService metricsScheduler;
 	private boolean flushRequested;
 	private boolean stopping;
@@ -151,8 +158,9 @@ public final class PrismClient implements AutoCloseable {
 		this.defaultProperties = builder.defaultProperties;
 		this.queue = new LinkedBlockingQueue<>(builder.maxQueueSize);
 		this.monitor = new DeliveryMonitor(Clock.systemUTC(), builder.healthListener);
-		this.metrics = new MetricRegistry(builder.maxSeriesPerMetric, (reason, message, metricName) ->
+		this.metrics = new MetricRegistry(builder.maxSeriesPerMetric, builder.defaultLabels, (reason, message, metricName) ->
 			report(new PrismError(reason, message, 0, 0, null)), System.currentTimeMillis());
+		this.collectors = new CollectorScheduler((name, labels, value) -> metrics.sample(name, labels, value, System.currentTimeMillis()));
 		this.worker = Thread.ofPlatform().daemon().name("prism-client").start(this::runWorker);
 		this.metricsScheduler = Executors.newSingleThreadScheduledExecutor(
 			(task) -> Thread.ofPlatform().daemon().name("prism-client-metrics").unstarted(task));
@@ -274,6 +282,42 @@ public final class PrismClient implements AutoCloseable {
 		}
 		Point snapshot = new Point(TRAITS_EVENT_NAME, null, Map.of(), actor);
 		return enqueue(new QueuedItem(snapshot, withRevision, OffsetDateTime.now(), null, null),"traits of '" + actor.id() + "'");
+	}
+
+	/**
+	 * Creates the lifecycle of one kind of actor, for example players on a server. The lifecycle sends the join,
+	 * heartbeats and quit of each actor through this client, and reads the actor's activity from the source.
+	 * {@link #close()} quits every actor the lifecycles still hold before the client stops.
+	 *
+	 * @param options event names, the protected context, the heartbeat interval, the rejoin grace and presence-only mode
+	 * @param activitySource where active time comes from; may be null only when the options are presence-only
+	 * @return the lifecycle, already running its heartbeats
+	 */
+	public ActorLifecycle lifecycle(LifecycleOptions options, ActivitySource activitySource) {
+		ActorLifecycle lifecycle = new ActorLifecycle(this::queueLifecycleEvent, options, activitySource, System::nanoTime);
+		lifecycles.add(lifecycle);
+		return lifecycle;
+	}
+
+	/**
+	 * Returns the scheduler that runs collectors: each round collects a snapshot in the background and publishes its
+	 * gauges once, as fresh measurements. The scheduler is stopped by {@link #close()}.
+	 *
+	 * @return the scheduler of this client
+	 */
+	public CollectorScheduler collectors() {
+		return collectors;
+	}
+
+	/**
+	 * Queues a lifecycle event, with the address when the join carries one. Refusals are reported like other points.
+	 *
+	 * @param point the event
+	 * @param clientIp the player's address, or null
+	 * @return true when the event was queued
+	 */
+	private boolean queueLifecycleEvent(Point point, ClientIp clientIp) {
+		return clientIp == null ? queuePoint(point) : queueWithClientIp(point, clientIp);
 	}
 
 	/**
@@ -432,6 +476,10 @@ public final class PrismClient implements AutoCloseable {
 		if (closeFuture != null) {
 			return closeFuture;
 		}
+		for (ActorLifecycle lifecycle : lifecycles) {
+			lifecycle.close();
+		}
+		collectors.close();
 		closed = true;
 		metricsScheduler.shutdownNow();
 		collectMetrics();
@@ -1002,6 +1050,7 @@ public final class PrismClient implements AutoCloseable {
 		private Duration metricsFlushInterval = Duration.ofSeconds(10);
 		private int maxSeriesPerMetric = 1000;
 		private Map<String, Object> defaultProperties = Map.of();
+		private Map<String, String> defaultLabels = Map.of();
 		private Consumer<PrismError> errorListener = (error) ->
 			LOGGER.log(System.Logger.Level.WARNING, "prism: {0} ({1})", error.message(), error.reason());
 		private ConnectionHealthListener healthListener = (health) -> { };
@@ -1129,6 +1178,37 @@ public final class PrismClient implements AutoCloseable {
 		 */
 		public Builder defaultProperties(Map<String, Object> defaultProperties) {
 			this.defaultProperties = Point.copyProperties(Objects.requireNonNull(defaultProperties, "defaultProperties"));
+			return this;
+		}
+
+		/**
+		 * Labels added to every metric series, counted towards the 16 label limit. A call cannot change their value:
+		 * a different value given for the same key is ignored with a warning. The key {@code __overflow__} is reserved.
+		 *
+		 * @param defaultLabels labels in the same format as the labels of a metric; copied, so later changes to the map have no effect
+		 * @throws IllegalArgumentException when a key or value is invalid, a key is reserved or there are more than 16 labels
+		 */
+		public Builder defaultLabels(Map<String, String> defaultLabels) {
+			Objects.requireNonNull(defaultLabels, "defaultLabels");
+			if (defaultLabels.size() > IngestLimits.MAX_METRIC_LABELS) {
+				throw new IllegalArgumentException("defaultLabels can have at most " + IngestLimits.MAX_METRIC_LABELS + " labels");
+			}
+			Map<String, String> copy = new LinkedHashMap<>();
+			for (Map.Entry<String, String> label : defaultLabels.entrySet()) {
+				String key = label.getKey();
+				String value = label.getValue();
+				if (key == null || key.isEmpty() || key.length() > IngestLimits.MAX_LABEL_KEY_LENGTH) {
+					throw new IllegalArgumentException("default label keys must be 1 to " + IngestLimits.MAX_LABEL_KEY_LENGTH + " characters");
+				}
+				if (IngestLimits.OVERFLOW_LABEL_KEY.equals(key)) {
+					throw new IllegalArgumentException("default label '" + key + "' is reserved");
+				}
+				if (value == null || value.length() > IngestLimits.MAX_LABEL_VALUE_LENGTH) {
+					throw new IllegalArgumentException("default label '" + key + "' must be a string of at most " + IngestLimits.MAX_LABEL_VALUE_LENGTH + " characters");
+				}
+				copy.put(key, value);
+			}
+			this.defaultLabels = Map.copyOf(copy);
 			return this;
 		}
 
