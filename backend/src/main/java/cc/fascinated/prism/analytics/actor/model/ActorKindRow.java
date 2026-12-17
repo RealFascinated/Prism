@@ -58,4 +58,8 @@ public class ActorKindRow {
 
 	@Column(nullable = false)
 	private boolean fenced;
+
+	/** The revision readers pin; advanced by the publish transaction, never by a rebuild. */
+	@Column(name = "published_revision", nullable = false)
+	private long publishedRevision;
 }
