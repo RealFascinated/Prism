@@ -1,5 +1,11 @@
 package cc.fascinated.prism.client;
 
+import cc.fascinated.prism.client.delivery.ConnectionHealth;
+import cc.fascinated.prism.client.delivery.ConnectionHealthListener;
+import cc.fascinated.prism.client.delivery.ConnectionState;
+import cc.fascinated.prism.client.delivery.DeliveryError;
+import cc.fascinated.prism.client.delivery.DeliveryMonitor;
+import cc.fascinated.prism.client.delivery.DeliveryStats;
 import cc.fascinated.prism.client.generated.ApiClient;
 import cc.fascinated.prism.client.generated.ApiException;
 import cc.fascinated.prism.client.generated.api.IngestControllerApi;
@@ -9,26 +15,36 @@ import cc.fascinated.prism.client.generated.model.IngestRequest;
 import cc.fascinated.prism.client.generated.model.IngestResponse;
 import cc.fascinated.prism.client.generated.model.RejectedEvent;
 import cc.fascinated.prism.client.generated.model.RejectedMetric;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
-
+import java.net.URI;
+import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse;
+import java.net.http.HttpResponse.BodyHandlers;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
@@ -37,12 +53,12 @@ import java.util.function.Consumer;
  * Records points to a Prism server in the background.
  *
  * <p>{@link #queuePoint(Point)} returns immediately, never throws and is safe to call from any thread. A single
- * daemon thread sends the queued points in batches, every flush interval or as soon as a full batch
- * is waiting, and retries temporary failures. Problems that lose points are reported to the error
- * listener instead of being thrown.
+ * daemon thread sends the queued points in batches, every flush interval or as soon as a full batch is waiting, and
+ * retries temporary failures. Problems that lose points are reported to the error listener instead of being thrown.
+ * The connection state and the time of the next attempt are available from {@link #health()}.
  *
  * <pre>{@code
- * try (PrismClient prismClient = new PrismClient("https://prism.example.com", "api key")) {
+ * try (PrismClient prismClient = new PrismClient("https://prism.example.com/api", "api key")) {
  *     prismClient.queuePoint(new Point("name", 1.5, Map.of("property1", "value1")));
  * }
  * }</pre>
@@ -51,15 +67,24 @@ import java.util.function.Consumer;
  */
 public final class PrismClient implements AutoCloseable {
 
-	/** The generic actor kind every project enables; points with an actor id are sent under it. */
-	private static final String GENERIC_ACTOR_KIND = "actor";
-	private static final String NOT_PRISM_HINT = " - this does not look like a Prism ingest response; check the configured endpoint URL";
+	/** The event that replaces a player's traits in one snapshot. */
+	static final String TRAITS_EVENT_NAME = "prism.actor_traits";
+	/** The property the client owns on every traits snapshot. */
+	static final String TRAIT_REVISION_KEY = "trait_revision";
+	private static final String API_VERSION = "v1";
+	/** Bytes reserved for the request fields other than the items. */
+	private static final long ENVELOPE_BYTES = 512L;
+	private static final String NOT_PRISM_HINT = " - this does not look like a Prism response; check the configured endpoint URL";
 	private static final ObjectMapper PROBLEM_MAPPER = new ObjectMapper();
 	private static final int MAX_BODY_EXCERPT = 300;
+	private static final int MAX_MESSAGE_LENGTH = 512;
 	private static final System.Logger LOGGER = System.getLogger(PrismClient.class.getName());
 
+	private final ApiClient apiClient;
 	private final IngestControllerApi ingestApi;
+	private final String apiKey;
 	private final String ingestUrl;
+	private final Duration requestTimeout;
 	private final Duration flushInterval;
 	private final int maxBatchSize;
 	private final int maxRetries;
@@ -68,23 +93,32 @@ public final class PrismClient implements AutoCloseable {
 	private final Duration closeTimeout;
 	private final Consumer<PrismError> errorListener;
 	private final Map<String, Object> defaultProperties;
-	private final LinkedBlockingQueue<QueuedPoint> queue;
-	private final AtomicLong enqueuedCount = new AtomicLong();
-	private final AtomicLong processedCount = new AtomicLong();
-	private final AtomicLong sentCount = new AtomicLong();
-	private final AtomicLong droppedCount = new AtomicLong();
+	private final LinkedBlockingQueue<QueuedItem> queue;
+	/** Items taken from the queue that did not fit the last batch; only the worker thread adds and takes them, so they go first. */
+	private final Deque<QueuedItem> carried = new ConcurrentLinkedDeque<>();
+	private final DeliveryCounter enqueued = new DeliveryCounter();
+	private final DeliveryCounter queued = new DeliveryCounter();
+	private final DeliveryCounter inFlight = new DeliveryCounter();
+	private final DeliveryCounter sent = new DeliveryCounter();
+	private final DeliveryCounter failed = new DeliveryCounter();
+	private final DeliveryCounter retries = new DeliveryCounter();
+	private final DeliveryCounter dropped = new DeliveryCounter();
+	private final AtomicLong settledCount = new AtomicLong();
 	private final AtomicLong failedBatchCount = new AtomicLong();
-	private final AtomicLong retryCount = new AtomicLong();
-	private final AtomicReference<Instant> lastErrorAt = new AtomicReference<>();
+	private final AtomicLong serverOverflowCount = new AtomicLong();
 	private final ReentrantLock lock = new ReentrantLock();
 	private final Condition workerWakeup = lock.newCondition();
 	private final Condition progress = lock.newCondition();
 	private final Thread worker;
+	private final DeliveryMonitor monitor;
 	private final MetricRegistry metrics;
 	private final ScheduledExecutorService metricsScheduler;
 	private boolean flushRequested;
 	private boolean stopping;
 	private volatile boolean closed;
+	private CompletableFuture<Void> closeFuture;
+	/** The fault deadline for which the one probe at saturation was already spent; read and written by the worker thread only. */
+	private Instant saturationProbeFor;
 
 	/**
 	 * Creates a client with the default options.
@@ -98,14 +132,15 @@ public final class PrismClient implements AutoCloseable {
 
 	private PrismClient(Builder builder) {
 		String baseUrl = Objects.requireNonNull(builder.baseUrl, "baseUrl");
-		String apiKey = Objects.requireNonNull(builder.apiKey, "apiKey");
-		ApiClient apiClient = new ApiClient();
+		this.apiKey = Objects.requireNonNull(builder.apiKey, "apiKey");
+		this.apiClient = new ApiClient();
 		apiClient.updateBaseUri(baseUrl);
 		apiClient.setReadTimeout(builder.requestTimeout);
 		apiClient.setConnectTimeout(builder.requestTimeout);
 		apiClient.setRequestInterceptor((request) -> request.header("Authorization", "Bearer " + apiKey));
 		this.ingestApi = new IngestControllerApi(apiClient);
 		this.ingestUrl = apiClient.getBaseUri() + "/v1/ingest";
+		this.requestTimeout = builder.requestTimeout;
 		this.flushInterval = builder.flushInterval;
 		this.maxBatchSize = builder.maxBatchSize;
 		this.maxRetries = builder.maxRetries;
@@ -115,6 +150,7 @@ public final class PrismClient implements AutoCloseable {
 		this.errorListener = builder.errorListener;
 		this.defaultProperties = builder.defaultProperties;
 		this.queue = new LinkedBlockingQueue<>(builder.maxQueueSize);
+		this.monitor = new DeliveryMonitor(Clock.systemUTC(), builder.healthListener);
 		this.metrics = new MetricRegistry(builder.maxSeriesPerMetric, (reason, message, metricName) ->
 			report(new PrismError(reason, message, 0, 0, null)), System.currentTimeMillis());
 		this.worker = Thread.ofPlatform().daemon().name("prism-client").start(this::runWorker);
@@ -148,35 +184,96 @@ public final class PrismClient implements AutoCloseable {
 	 * @return true when the point was queued, false when it was dropped
 	 */
 	public boolean queuePoint(Point point) {
+		return queueEvent(point, null);
+	}
+
+	/**
+	 * Queues a point together with the player's address, for a {@code network.join} event that the server reads the
+	 * country from. Behaves like {@link #queuePoint(Point)} otherwise, and the address travels in the same queue and batch.
+	 *
+	 * <p>Only the event body carries the address. It is never added to the properties, and it never appears in the
+	 * reasons reported to the error listener or in {@code toString} output. The server accepts it only on events it
+	 * declares as taking an address, and only with a SECRET key.
+	 *
+	 * @param point the point to record
+	 * @param clientIp the player's address
+	 * @return true when the point was queued, false when it was dropped
+	 */
+	public boolean queueWithClientIp(Point point, ClientIp clientIp) {
+		if (clientIp == null) {
+			refuse(PrismError.Reason.INVALID_POINT, "client address is null", false);
+			return false;
+		}
+		return queueEvent(point, clientIp);
+	}
+
+	/**
+	 * Checks a point and puts it in the queue, with the address when one is given.
+	 *
+	 * @param point the point to record
+	 * @param clientIp the player's address, or null when the point has none
+	 * @return true when the point was queued, false when it was dropped
+	 */
+	private boolean queueEvent(Point point, ClientIp clientIp) {
 		if (point == null) {
-			report(new PrismError(PrismError.Reason.INVALID_POINT, "point is null", 0, 1, null));
+			refuse(PrismError.Reason.INVALID_POINT, "point is null", false);
 			return false;
 		}
 		if (closed) {
-			report(new PrismError(PrismError.Reason.CLOSED, "client is closed, point '" + point.name() + "' dropped", 0, 1, null));
+			refuse(PrismError.Reason.CLOSED, "client is closed, point '" + point.name() + "' dropped", false);
 			return false;
 		}
 		Map<String, Object> properties = mergeDefaults(point.properties());
 		if (properties.size() > IngestLimits.MAX_PROPERTIES_PER_EVENT) {
-			report(new PrismError(PrismError.Reason.INVALID_POINT,
+			refuse(PrismError.Reason.INVALID_POINT,
 				"point '" + point.name() + "' has " + properties.size() + " properties with the defaults, the limit is "
-					+ IngestLimits.MAX_PROPERTIES_PER_EVENT, 0, 1, null));
+					+ IngestLimits.MAX_PROPERTIES_PER_EVENT, false);
 			return false;
 		}
-		if (!queue.offer(new QueuedPoint(point, properties, OffsetDateTime.now(), null))) {
-			report(new PrismError(PrismError.Reason.QUEUE_FULL, "queue is full, point '" + point.name() + "' dropped", 0, 1, null));
+		return enqueue(new QueuedItem(point, properties, OffsetDateTime.now(), clientIp, null), "point '" + point.name() + "'");
+	}
+
+	/**
+	 * Queues a full snapshot of one actor's traits, which replaces every trait the server holds for that actor. Send every
+	 * trait the actor has each time, because a trait left out of the newest snapshot is removed. Each call gets its own
+	 * UUIDv7 {@code trait_revision}, kept when the request is retried.
+	 *
+	 * @param actor the actor the traits describe
+	 * @param traits the actor's current traits; values follow the rules of {@link Point}, and the key
+	 * {@code trait_revision} is reserved
+	 * @return true when the snapshot was queued, false when it was refused
+	 */
+	public boolean traits(Actor actor, Map<String, Object> traits) {
+		Objects.requireNonNull(actor, "actor");
+		if (closed) {
+			refuse(PrismError.Reason.CLOSED, "client is closed, traits of '" + actor.id() + "' dropped", false);
 			return false;
 		}
-		enqueuedCount.incrementAndGet();
-		if (queue.size() >= maxBatchSize) {
-			lock.lock();
-			try {
-				workerWakeup.signalAll();
-			} finally {
-				lock.unlock();
-			}
+		Map<String, Object> copied;
+		try {
+			copied = Point.copyProperties(traits);
+		} catch (IllegalArgumentException invalid) {
+			refuse(PrismError.Reason.INVALID_POINT, "traits of '" + actor.id() + "' are invalid: " + invalid.getMessage(), false);
+			return false;
 		}
-		return true;
+		if (copied.containsKey(TRAIT_REVISION_KEY)) {
+			refuse(PrismError.Reason.INVALID_POINT, "traits of '" + actor.id() + "' must not contain " + TRAIT_REVISION_KEY, false);
+			return false;
+		}
+		Map<String, Object> merged = mergeDefaults(copied);
+		if (merged.containsKey(TRAIT_REVISION_KEY)) {
+			refuse(PrismError.Reason.INVALID_POINT, "default properties must not contain " + TRAIT_REVISION_KEY, false);
+			return false;
+		}
+		Map<String, Object> withRevision = new LinkedHashMap<>(merged);
+		withRevision.put(TRAIT_REVISION_KEY, UuidV7.generate().toString());
+		if (withRevision.size() > IngestLimits.MAX_PROPERTIES_PER_EVENT) {
+			refuse(PrismError.Reason.INVALID_POINT, "traits of '" + actor.id() + "' have " + withRevision.size()
+				+ " properties with the defaults, the limit is " + IngestLimits.MAX_PROPERTIES_PER_EVENT, false);
+			return false;
+		}
+		Point snapshot = new Point(TRAITS_EVENT_NAME, null, Map.of(), actor);
+		return enqueue(new QueuedItem(snapshot, withRevision, OffsetDateTime.now(), null, null),"traits of '" + actor.id() + "'");
 	}
 
 	/**
@@ -247,13 +344,171 @@ public final class PrismClient implements AutoCloseable {
 	}
 
 	/**
-	 * Returns what the client has done so far.
+	 * Returns a summary of what the client has done so far. {@link #deliveryStats()} has the same figures per events and
+	 * metric points.
 	 *
 	 * @return an immutable snapshot of the counters
 	 */
 	public PrismStats stats() {
-		return new PrismStats(enqueuedCount.get(), sentCount.get(), droppedCount.get(), failedBatchCount.get(),
-			retryCount.get(), queue.size(), lastErrorAt.get());
+		DeliveryStats delivery = deliveryStats();
+		return new PrismStats(delivery.enqueued().total(), delivery.sent().total(), delivery.dropped().total() + delivery.failed().total(),
+			failedBatchCount.get(), delivery.retries().total(), queueDepth(), delivery.lastErrorAt());
+	}
+
+	/**
+	 * Returns the delivery figures, counted separately for events and metric points.
+	 *
+	 * @return an immutable snapshot
+	 */
+	public DeliveryStats deliveryStats() {
+		ConnectionHealth health = monitor.health();
+		DeliveryError lastError = health.lastError();
+		return new DeliveryStats(enqueued.snapshot(), queued.snapshot(), inFlight.snapshot(), sent.snapshot(),
+			failed.snapshot(), retries.snapshot(), dropped.snapshot(), serverOverflowCount.get(),
+			health.lastSuccessAt(), lastError == null ? null : lastError.occurredAt(), lastError, API_VERSION);
+	}
+
+	/**
+	 * Returns the connection state, the history of the last success and error, and when the next attempt is due.
+	 *
+	 * @return an immutable snapshot
+	 */
+	public ConnectionHealth health() {
+		return monitor.health();
+	}
+
+	/**
+	 * Registers a server with Prism in the background. One request is made and not retried; the caller registers again
+	 * at startup, after a reload, after a name change and about every five minutes. The result also updates
+	 * {@link #health()}, and a registration is never counted as analytics.
+	 *
+	 * @param registration the server's identity and details
+	 * @return the outcome, completed when the server answered or the request failed; never completes exceptionally
+	 */
+	public CompletableFuture<ServerRegistrationResult> registerServer(ServerRegistration registration) {
+		Objects.requireNonNull(registration, "registration");
+		ServerIdentity identity = registration.identity();
+		String registrationUrl = apiClient.getBaseUri() + "/v1/servers/" + identity.id() + "/registration";
+		HttpRequest request = HttpRequest.newBuilder(URI.create(registrationUrl))
+			.timeout(requestTimeout)
+			.header("Authorization", "Bearer " + apiKey)
+			.header("Content-Type", "application/json")
+			.header("Accept", "application/json")
+			.PUT(BodyPublishers.ofString(registrationBody(registration)))
+			.build();
+		return apiClient.getHttpClient().sendAsync(request, BodyHandlers.ofString())
+			.handle((response, failure) -> registrationOutcome(identity, registrationUrl, response, failure));
+	}
+
+	/**
+	 * Sends everything queued so far, together with the metrics aggregated since the last flush,
+	 * and waits until it is done, including retries and any wait for the server to recover. Points queued while waiting are not waited for.
+	 */
+	public void flush() {
+		collectMetrics();
+		long target = enqueued.snapshot().total();
+		lock.lock();
+		try {
+			flushRequested = true;
+			workerWakeup.signalAll();
+			while (settledCount.get() < target && worker.isAlive()) {
+				progress.await(100, TimeUnit.MILLISECONDS);
+			}
+		} catch (InterruptedException interruptedException) {
+			Thread.currentThread().interrupt();
+		} finally {
+			lock.unlock();
+		}
+	}
+
+	/**
+	 * Stops accepting points, then sends what is queued, waiting at most the close timeout. Points still queued
+	 * after that are abandoned and counted as dropped. The returned future completes once the background thread has
+	 * stopped. Calling it again returns the same future.
+	 *
+	 * @return the future that completes when the client has stopped
+	 */
+	public synchronized CompletableFuture<Void> closeAsync() {
+		if (closeFuture != null) {
+			return closeFuture;
+		}
+		closed = true;
+		metricsScheduler.shutdownNow();
+		collectMetrics();
+		lock.lock();
+		try {
+			stopping = true;
+			workerWakeup.signalAll();
+		} finally {
+			lock.unlock();
+		}
+		CompletableFuture<Void> finished = new CompletableFuture<>();
+		Thread.ofPlatform().daemon().name("prism-client-close").start(() -> {
+			try {
+				awaitShutdown();
+			} finally {
+				finished.complete(null);
+			}
+		});
+		closeFuture = finished;
+		return finished;
+	}
+
+	/**
+	 * Same as {@link #closeAsync()}, but waits for it.
+	 */
+	@Override
+	public void close() {
+		closeAsync().join();
+	}
+
+	private void awaitShutdown() {
+		try {
+			worker.join(Math.max(1L, closeTimeout.toMillis()));
+			if (worker.isAlive()) {
+				worker.interrupt();
+				worker.join(Duration.ofSeconds(1));
+			}
+		} catch (InterruptedException interruptedException) {
+			worker.interrupt();
+			Thread.currentThread().interrupt();
+		}
+		abandonQueuedPoints();
+		monitor.close();
+	}
+
+	private boolean enqueue(QueuedItem item, String description) {
+		if (!offer(item)) {
+			refuse(PrismError.Reason.QUEUE_FULL, "queue is full, " + description + " dropped", item.isMetric());
+			return false;
+		}
+		if (queue.size() >= maxBatchSize) {
+			lock.lock();
+			try {
+				workerWakeup.signalAll();
+			} finally {
+				lock.unlock();
+			}
+		}
+		return true;
+	}
+
+	private boolean offer(QueuedItem item) {
+		if (!queue.offer(item)) {
+			return false;
+		}
+		countItem(enqueued, item, 1);
+		countItem(queued, item, 1);
+		return true;
+	}
+
+	private void refuse(PrismError.Reason reason, String message, boolean metric) {
+		dropped.add(metric ? 0 : 1, metric ? 1 : 0);
+		report(new PrismError(reason, message, 0, 1, null));
+	}
+
+	private static void countItem(DeliveryCounter counter, QueuedItem item, long count) {
+		counter.add(item.isMetric() ? 0 : count, item.isMetric() ? count : 0);
 	}
 
 	private Map<String, Object> mergeDefaults(Map<String, Object> pointProperties) {
@@ -267,10 +522,9 @@ public final class PrismClient implements AutoCloseable {
 
 	private void collectMetrics() {
 		for (IngestMetric metric : metrics.collect(System.currentTimeMillis())) {
-			if (queue.offer(new QueuedPoint(null, Map.of(), null, metric))) {
-				enqueuedCount.incrementAndGet();
-			} else {
-				report(new PrismError(PrismError.Reason.QUEUE_FULL, "queue is full, metric '" + metric.getName() + "' dropped", 0, 1, null));
+			QueuedItem item = new QueuedItem(null, Map.of(), null, null, metric);
+			if (!offer(item)) {
+				refuse(PrismError.Reason.QUEUE_FULL, "queue is full, metric '" + metric.getName() + "' dropped", true);
 			}
 		}
 	}
@@ -285,201 +539,232 @@ public final class PrismClient implements AutoCloseable {
 		}
 	}
 
-	/**
-	 * Sends everything queued so far, together with the metrics aggregated since the last flush,
-	 * and waits until it is done, including retries. Points queued while waiting are not waited for.
-	 */
-	public void flush() {
-		collectMetrics();
-		long target = enqueuedCount.get();
-		lock.lock();
-		try {
-			flushRequested = true;
-			workerWakeup.signalAll();
-			while (processedCount.get() < target && worker.isAlive()) {
-				progress.await(100, TimeUnit.MILLISECONDS);
-			}
-		} catch (InterruptedException interruptedException) {
-			Thread.currentThread().interrupt();
-		} finally {
-			lock.unlock();
-		}
+	private int queueDepth() {
+		return queue.size() + carried.size();
 	}
 
-	/**
-	 * Sends what is queued, waiting at most the configured close timeout, then stops the background
-	 * thread. Points that could not be sent in time are reported to the error listener. Calling it
-	 * again does nothing.
-	 */
-	@Override
-	public void close() {
-		if (closed) {
-			return;
-		}
-		closed = true;
-		metricsScheduler.shutdownNow();
-		collectMetrics();
-		lock.lock();
-		try {
-			stopping = true;
-			workerWakeup.signalAll();
-		} finally {
-			lock.unlock();
-		}
-		try {
-			worker.join(closeTimeout);
-			if (worker.isAlive()) {
-				worker.interrupt();
-				worker.join(Duration.ofSeconds(1));
-			}
-		} catch (InterruptedException interruptedException) {
-			worker.interrupt();
-			Thread.currentThread().interrupt();
-		}
-		abandonQueuedPoints();
+	private int pendingCount() {
+		return queueDepth();
 	}
 
 	private void runWorker() {
-		long deadline = System.nanoTime() + flushInterval.toNanos();
+		long flushDeadlineNanos = System.nanoTime() + flushInterval.toNanos();
 		try {
-			while (!Thread.currentThread().isInterrupted()) {
-				lock.lock();
-				try {
-					while (!stopping && !flushRequested && queue.size() < maxBatchSize) {
-						long remaining = deadline - System.nanoTime();
-						if (remaining <= 0) {
-							break;
-						}
-						workerWakeup.awaitNanos(remaining);
-					}
-				} finally {
-					lock.unlock();
-				}
-				List<QueuedPoint> batch = new ArrayList<>(maxBatchSize);
-				queue.drainTo(batch, maxBatchSize);
+			while (true) {
+				awaitDue(flushDeadlineNanos);
+				Batch batch = takeBatch();
 				if (!batch.isEmpty()) {
-					try {
-						sendBatch(batch);
-					} finally {
-						processedCount.addAndGet(batch.size());
-					}
+					sendBatch(batch);
 				}
 				lock.lock();
 				try {
-					if (queue.isEmpty()) {
+					if (pendingCount() == 0) {
 						flushRequested = false;
-						if (stopping) {
-							return;
-						}
 					}
 					progress.signalAll();
+					if (stopping && pendingCount() == 0) {
+						return;
+					}
 				} finally {
 					lock.unlock();
 				}
-				deadline = System.nanoTime() + flushInterval.toNanos();
+				flushDeadlineNanos = System.nanoTime() + flushInterval.toNanos();
 			}
 		} catch (InterruptedException interruptedException) {
 			Thread.currentThread().interrupt();
 		}
 	}
 
-	private void sendBatch(List<QueuedPoint> batch) {
-		List<IngestEvent> events = new ArrayList<>(batch.size());
-		List<QueuedPoint> eventItems = new ArrayList<>(batch.size());
-		List<IngestMetric> metricPoints = new ArrayList<>();
-		for (QueuedPoint queued : batch) {
-			if (queued.metric() != null) {
-				metricPoints.add(queued.metric());
-				continue;
+	/**
+	 * Waits until a batch should go out. While the monitor holds a fault deadline the wait runs to that deadline,
+	 * except for one probe when the queue is full: that probe goes out at once, and no other one before the deadline.
+	 *
+	 * @param flushDeadlineNanos the {@link System#nanoTime()} at which a partial batch is due
+	 * @throws InterruptedException when the worker is interrupted while waiting
+	 */
+	private void awaitDue(long flushDeadlineNanos) throws InterruptedException {
+		lock.lock();
+		try {
+			while (!stopping) {
+				int pending = pendingCount();
+				long nowNanos = System.nanoTime();
+				Instant nextAttemptAt = monitor.nextAttemptAt();
+				boolean faultWait = pending > 0 && nextAttemptAt != null && Instant.now().isBefore(nextAttemptAt);
+				if (faultWait && queue.remainingCapacity() == 0 && !nextAttemptAt.equals(saturationProbeFor)) {
+					saturationProbeFor = nextAttemptAt;
+					faultWait = false;
+				}
+				if (faultWait) {
+					workerWakeup.awaitNanos(Duration.between(Instant.now(), nextAttemptAt).toNanos());
+					continue;
+				}
+				boolean due = pending > 0 && (flushRequested || pending >= maxBatchSize || nowNanos >= flushDeadlineNanos);
+				boolean intervalElapsed = nowNanos >= flushDeadlineNanos;
+				if (due || intervalElapsed) {
+					return;
+				}
+				workerWakeup.awaitNanos(flushDeadlineNanos - nowNanos);
 			}
-			eventItems.add(queued);
-			Point point = queued.point();
-			events.add(new IngestEvent()
-				.eventName(point.name())
-				.timestamp(queued.timestamp())
-				.value(point.value())
-				.actorKind(point.actorId() == null ? null : GENERIC_ACTOR_KIND)
-				.actorId(point.actorId())
-				.properties(queued.properties().isEmpty() ? null : queued.properties()));
-		}
-		IngestRequest request = new IngestRequest().batchId(UUID.randomUUID()).events(events).metrics(metricPoints.isEmpty() ? null : metricPoints);
-		for (int attempt = 0; ; attempt++) {
-			request.sentAt(OffsetDateTime.now());
-			try {
-				IngestResponse response = ingestApi.ingest(request);
-				int rejectedCount = response == null ? 0 : sizeOf(response.getRejected()) + sizeOf(response.getRejectedMetrics());
-				sentCount.addAndGet(Math.max(0, batch.size() - rejectedCount));
-				reportRejected(eventItems, metricPoints, response);
-				return;
-			} catch (ApiException exception) {
-				if (exception.getCause() instanceof InterruptedException) {
-					failedBatchCount.incrementAndGet();
-					report(new PrismError(PrismError.Reason.CLOSED, "interrupted while sending", 0, batch.size(), exception));
-					return;
-				}
-				int statusCode = exception.getCode();
-				if (!isRetryable(statusCode)) {
-					failedBatchCount.incrementAndGet();
-					report(new PrismError(PrismError.Reason.BATCH_REJECTED, "server rejected the batch with status " + statusCode + " from " + ingestUrl + describeProblem(exception), statusCode, batch.size(), exception));
-					return;
-				}
-				if (attempt >= maxRetries) {
-					failedBatchCount.incrementAndGet();
-					report(new PrismError(PrismError.Reason.RETRIES_EXHAUSTED, "gave up after " + (attempt + 1) + " attempts", statusCode, batch.size(), exception));
-					return;
-				}
-				retryCount.incrementAndGet();
-				if (!sleepBeforeRetry(attempt)) {
-					failedBatchCount.incrementAndGet();
-					report(new PrismError(PrismError.Reason.CLOSED, "interrupted while waiting to retry", statusCode, batch.size(), exception));
-					return;
-				}
-			}
+		} finally {
+			lock.unlock();
 		}
 	}
 
 	/**
-	 * Describes a failed response so the reported error says why the server refused the batch: the problem+json
-	 * {@code code} and {@code detail} when the body has them, otherwise the response content type and the start of the
-	 * body, so a reply from a proxy or firewall is still identifiable. A reply without a problem+json {@code code} gets
-	 * a hint that the configured endpoint URL is probably wrong.
+	 * Takes the next batch: carried items first, then the queue, stopping before the item limit or the request byte limit.
 	 *
-	 * @param exception the failed call
-	 * @return text to append to the status and URL, starting with {@code ": "} or {@code " ("}
+	 * @return the batch, possibly empty
 	 */
-	private static String describeProblem(ApiException exception) {
-		StringBuilder description = new StringBuilder();
-		String responseBody = exception.getResponseBody();
-		if (responseBody != null && !responseBody.isBlank()) {
-			try {
-				JsonNode problem = PROBLEM_MAPPER.readTree(responseBody);
-				for (String field : List.of("code", "detail")) {
-					JsonNode value = problem == null ? null : problem.get(field);
-					if (value != null && value.isTextual() && !value.asText().isEmpty()) {
-						description.append(": ").append(value.asText());
-					}
-				}
-			} catch (IOException ioException) {
+	private Batch takeBatch() {
+		List<IngestEvent> events = new ArrayList<>();
+		List<IngestMetric> metricPoints = new ArrayList<>();
+		long requestBytes = ENVELOPE_BYTES;
+		int taken = 0;
+		while (taken < maxBatchSize) {
+			QueuedItem next = carried.pollFirst();
+			if (next == null) {
+				next = queue.poll();
+			}
+			if (next == null) {
+				break;
+			}
+			Object wire = next.isMetric() ? next.metric() : toEvent(next);
+			long wireBytes = encodedBytes(wire);
+			if (taken > 0 && requestBytes + wireBytes > IngestLimits.MAX_REQUEST_BYTES) {
+				carried.addFirst(next);
+				break;
+			}
+			requestBytes += wireBytes;
+			taken++;
+			if (next.isMetric()) {
+				metricPoints.add(next.metric());
+			} else {
+				events.add((IngestEvent) wire);
 			}
 		}
-		if (!description.isEmpty()) {
-			return description.toString();
-		}
-		String contentType = exception.getResponseHeaders() == null ? null
-			: exception.getResponseHeaders().firstValue("Content-Type").orElse(null);
-		description.append(" (content type: ").append(contentType == null ? "none" : contentType).append(")");
-		if (responseBody == null || responseBody.isBlank()) {
-			description.append(": empty body");
-		} else {
-			String trimmed = responseBody.strip();
-			description.append(": ").append(trimmed.length() > MAX_BODY_EXCERPT
-				? trimmed.substring(0, MAX_BODY_EXCERPT) + "..." : trimmed);
-		}
-		return description.append(NOT_PRISM_HINT).toString();
+		return new Batch(events, metricPoints);
 	}
 
-	private static boolean isRetryable(int statusCode) {
-		return statusCode == 0 || statusCode == 429 || statusCode >= 500;
+	private static IngestEvent toEvent(QueuedItem queued) {
+		Point point = queued.point();
+		IngestEvent event = new IngestEvent()
+			.eventName(point.name())
+			.timestamp(queued.timestamp())
+			.value(point.value())
+			.properties(queued.properties().isEmpty() ? null : queued.properties());
+		if (queued.clientIp() != null) {
+			event.clientIp(queued.clientIp().reveal());
+		}
+		if (point.actor() != null) {
+			event.actorKind(point.actor().kind()).actorId(point.actor().id());
+		}
+		return event;
+	}
+
+	private long encodedBytes(Object wire) {
+		try {
+			return apiClient.getObjectMapper().writeValueAsBytes(wire).length + 1L;
+		} catch (JsonProcessingException exception) {
+			throw new IllegalStateException("a queued point cannot be encoded", exception);
+		}
+	}
+
+	private void sendBatch(Batch batch) {
+		countBatch(inFlight, batch, 1);
+		countBatch(queued, batch, -1);
+		try {
+			deliver(batch);
+		} finally {
+			countBatch(inFlight, batch, -1);
+			settledCount.addAndGet(batch.size());
+		}
+	}
+
+	private static void countBatch(DeliveryCounter counter, Batch batch, long sign) {
+		counter.add(sign * batch.events().size(), sign * batch.metrics().size());
+	}
+
+	private void deliver(Batch batch) {
+		IngestRequest request = new IngestRequest().batchId(UUID.randomUUID())
+			.events(batch.events().isEmpty() ? null : batch.events())
+			.metrics(batch.metrics().isEmpty() ? null : batch.metrics());
+		for (int attempt = 0; ; attempt++) {
+			request.sentAt(OffsetDateTime.now());
+			try {
+				acceptBatch(batch, ingestApi.ingest(request));
+				return;
+			} catch (ApiException exception) {
+				if (exception.getCause() instanceof InterruptedException) {
+					abandonBatch(batch, exception);
+					return;
+				}
+				int statusCode = exception.getCode();
+				String responseBody = exception.getResponseBody();
+				ConnectionState state = classify(statusCode, responseBody);
+				if (state == null) {
+					monitor.recordReply();
+					failBatch(batch, new PrismError(PrismError.Reason.BATCH_REJECTED,
+						"server rejected the batch with status " + statusCode + " from " + ingestUrl
+							+ describeReply(responseBody, contentTypeOf(exception)), statusCode, batch.size(), exception));
+					return;
+				}
+				if (DeliveryMonitor.isConfigurationFault(state)) {
+					PrismError error = new PrismError(PrismError.Reason.BATCH_REJECTED,
+						"server rejected the batch with status " + statusCode + " from " + ingestUrl
+							+ describeReply(responseBody, contentTypeOf(exception)), statusCode, batch.size(), exception);
+					monitor.recordFault(state, deliveryErrorOf(error));
+					failBatch(batch, error);
+					return;
+				}
+				PrismError transientError = new PrismError(PrismError.Reason.RETRIES_EXHAUSTED,
+					"gave up after " + (attempt + 1) + " attempts", statusCode, batch.size(), exception);
+				monitor.recordFault(state, deliveryErrorOf(transientError));
+				if (attempt >= maxRetries) {
+					failBatch(batch, transientError);
+					return;
+				}
+				countBatch(retries, batch, 1);
+				if (!sleepBeforeRetry(attempt)) {
+					abandonBatch(batch, exception);
+					return;
+				}
+			}
+		}
+	}
+
+	private void acceptBatch(Batch batch, IngestResponse response) {
+		List<RejectedEvent> rejectedEvents = response.getRejected() == null ? List.of() : response.getRejected();
+		List<RejectedMetric> rejectedMetrics = response.getRejectedMetrics() == null ? List.of() : response.getRejectedMetrics();
+		sent.add(batch.events().size() - rejectedEvents.size(), batch.metrics().size() - rejectedMetrics.size());
+		failed.add(rejectedEvents.size(), rejectedMetrics.size());
+		Integer overflowedMetrics = response.getOverflowedMetrics();
+		if (overflowedMetrics != null) {
+			serverOverflowCount.addAndGet(overflowedMetrics);
+		}
+		monitor.recordAccepted();
+		for (RejectedEvent rejected : rejectedEvents) {
+			int index = rejected.getIndex() == null ? -1 : rejected.getIndex();
+			String name = index >= 0 && index < batch.events().size() ? batch.events().get(index).getEventName() : "unknown";
+			report(new PrismError(PrismError.Reason.POINT_REJECTED,
+				"point '" + name + "' rejected: " + rejected.getCode() + ": " + rejected.getMessage(), 0, 1, null));
+		}
+		for (RejectedMetric rejected : rejectedMetrics) {
+			int index = rejected.getIndex() == null ? -1 : rejected.getIndex();
+			String name = index >= 0 && index < batch.metrics().size() ? batch.metrics().get(index).getName() : "unknown";
+			report(new PrismError(PrismError.Reason.POINT_REJECTED,
+				"metric '" + name + "' rejected: " + rejected.getCode() + ": " + rejected.getMessage(), 0, 1, null));
+		}
+	}
+
+	private void failBatch(Batch batch, PrismError error) {
+		failed.add(batch.events().size(), batch.metrics().size());
+		failedBatchCount.incrementAndGet();
+		report(error);
+	}
+
+	private void abandonBatch(Batch batch, ApiException exception) {
+		dropped.add(batch.events().size(), batch.metrics().size());
+		report(new PrismError(PrismError.Reason.CLOSED, "interrupted while sending or waiting to retry", 0, batch.size(), exception));
 	}
 
 	private boolean sleepBeforeRetry(int attempt) {
@@ -494,52 +779,211 @@ public final class PrismClient implements AutoCloseable {
 		}
 	}
 
-	private static int sizeOf(List<?> items) {
-		return items == null ? 0 : items.size();
-	}
-
-	private void reportRejected(List<QueuedPoint> eventItems, List<IngestMetric> metricItems, IngestResponse response) {
-		if (response == null) {
+	private void abandonQueuedPoints() {
+		List<QueuedItem> abandoned = new ArrayList<>();
+		QueuedItem item;
+		while ((item = carried.pollFirst()) != null) {
+			abandoned.add(item);
+		}
+		queue.drainTo(abandoned);
+		if (abandoned.isEmpty()) {
 			return;
 		}
-		if (response.getRejected() != null) {
-			for (RejectedEvent rejected : response.getRejected()) {
-				Integer index = rejected.getIndex();
-				String name = index != null && index >= 0 && index < eventItems.size() ? eventItems.get(index).point().name() : "unknown";
-				report(new PrismError(PrismError.Reason.POINT_REJECTED,
-					"point '" + name + "' rejected: " + rejected.getCode() + ": " + rejected.getMessage(), 0, 1, null));
-			}
-		}
-		if (response.getRejectedMetrics() != null) {
-			for (RejectedMetric rejected : response.getRejectedMetrics()) {
-				Integer index = rejected.getIndex();
-				String name = index != null && index >= 0 && index < metricItems.size() ? metricItems.get(index).getName() : "unknown";
-				report(new PrismError(PrismError.Reason.POINT_REJECTED,
-					"metric '" + name + "' rejected: " + rejected.getCode() + ": " + rejected.getMessage(), 0, 1, null));
-			}
-		}
-	}
-
-	private void abandonQueuedPoints() {
-		List<QueuedPoint> abandoned = new ArrayList<>();
-		queue.drainTo(abandoned);
-		if (!abandoned.isEmpty()) {
-			processedCount.addAndGet(abandoned.size());
-			report(new PrismError(PrismError.Reason.CLOSED, "client closed before the points could be sent", 0, abandoned.size(), null));
-		}
+		long events = abandoned.stream().filter((queuedItem) -> !queuedItem.isMetric()).count();
+		long metricPoints = abandoned.size() - events;
+		dropped.add(events, metricPoints);
+		queued.add(-events, -metricPoints);
+		settledCount.addAndGet(abandoned.size());
+		report(new PrismError(PrismError.Reason.CLOSED, "client closed before the points could be sent", 0, abandoned.size(), null));
 	}
 
 	private void report(PrismError error) {
-		droppedCount.addAndGet(error.pointCount());
-		lastErrorAt.set(Instant.now());
+		PrismError safe = new PrismError(error.reason(), sanitize(error.message()), error.statusCode(), error.pointCount(), error.cause());
+		monitor.recordError(deliveryErrorOf(safe));
 		try {
-			errorListener.accept(error);
+			errorListener.accept(safe);
 		} catch (RuntimeException listenerFailure) {
 			LOGGER.log(System.Logger.Level.WARNING, "prism error listener failed", listenerFailure);
 		}
 	}
 
-	private record QueuedPoint(Point point, Map<String, Object> properties, OffsetDateTime timestamp, IngestMetric metric) {
+	private DeliveryError deliveryErrorOf(PrismError error) {
+		return new DeliveryError(error.reason(), error.statusCode(), sanitize(error.message()), Instant.now());
+	}
+
+	/**
+	 * Removes the API key from a message and caps its length, so an error never carries the credential.
+	 *
+	 * @param message the message to clean
+	 * @return the cleaned message
+	 */
+	private String sanitize(String message) {
+		String cleaned = message == null ? "" : message.replace(apiKey, "[redacted]");
+		return cleaned.length() > MAX_MESSAGE_LENGTH ? cleaned.substring(0, MAX_MESSAGE_LENGTH) : cleaned;
+	}
+
+	/**
+	 * Maps a reply to the connection state it means. Connection faults are waited out; any other reply means the server
+	 * answered, so the connection works.
+	 *
+	 * @param statusCode HTTP status, or 0 when no reply arrived
+	 * @param responseBody the reply body, or null
+	 * @return the fault state, or null for a reply that is not a fault
+	 */
+	private static ConnectionState classify(int statusCode, String responseBody) {
+		if (statusCode == 0) {
+			return ConnectionState.UNREACHABLE;
+		}
+		if (statusCode == 401) {
+			return ConnectionState.UNAUTHORIZED;
+		}
+		if (statusCode == 403) {
+			return "project_archived".equals(problemField(responseBody, "code")) ? ConnectionState.PROJECT_ARCHIVED : ConnectionState.UNAUTHORIZED;
+		}
+		if (statusCode == 404) {
+			return ConnectionState.INVALID_URL;
+		}
+		if (statusCode == 429 || statusCode >= 500) {
+			return ConnectionState.TEMPORARILY_UNAVAILABLE;
+		}
+		return null;
+	}
+
+	/**
+	 * Builds the registration body. Only the fields the server takes are sent, and an absent game version is left out.
+	 *
+	 * @param registration the registration
+	 * @return the JSON body
+	 */
+	private String registrationBody(ServerRegistration registration) {
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("name", registration.name());
+		body.put("software", registration.software());
+		body.put("plugin_version", registration.pluginVersion());
+		if (registration.gameVersion() != null) {
+			body.put("game_version", registration.gameVersion());
+		}
+		try {
+			return apiClient.getObjectMapper().writeValueAsString(body);
+		} catch (JsonProcessingException exception) {
+			throw new IllegalStateException("a server registration cannot be encoded", exception);
+		}
+	}
+
+	private ServerRegistrationResult registrationOutcome(ServerIdentity identity, String registrationUrl, HttpResponse<String> response, Throwable failure) {
+		if (failure != null) {
+			Throwable cause = failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
+			DeliveryError error = deliveryErrorOf(new PrismError(PrismError.Reason.REGISTRATION_REJECTED,
+				"could not reach " + registrationUrl + ": " + cause.getClass().getSimpleName(), 0, 0, cause));
+			monitor.recordFault(ConnectionState.UNREACHABLE, error);
+			return new ServerRegistrationResult.Failed(identity, error);
+		}
+		int statusCode = response.statusCode();
+		String contentType = response.headers().firstValue("Content-Type").orElse(null);
+		if (statusCode / 100 == 2) {
+			monitor.recordReply();
+			return new ServerRegistrationResult.Registered(identity, Instant.now());
+		}
+		DeliveryError error = deliveryErrorOf(new PrismError(PrismError.Reason.REGISTRATION_REJECTED,
+			"server refused the registration with status " + statusCode + " from " + registrationUrl + describeReply(response.body(), contentType),
+			statusCode, 0, null));
+		ConnectionState state = classify(statusCode, response.body());
+		if (state == null) {
+			monitor.recordReply();
+		} else {
+			monitor.recordFault(state, error);
+		}
+		return new ServerRegistrationResult.Failed(identity, error);
+	}
+
+	private static String contentTypeOf(ApiException exception) {
+		return exception.getResponseHeaders() == null ? null : exception.getResponseHeaders().firstValue("Content-Type").orElse(null);
+	}
+
+	/**
+	 * Describes a reply so a failure says why the server refused: the problem+json {@code code} and {@code detail} when the body has
+	 * them, otherwise the content type and the start of the body, so a reply from a proxy or firewall is still identifiable. A reply
+	 * without a problem+json {@code code} gets a hint that the configured endpoint URL is probably wrong.
+	 *
+	 * @param responseBody the reply body, or null
+	 * @param contentType the content type of the reply, or null
+	 * @return text to append to the status and URL, starting with {@code ": "} or {@code " ("}
+	 */
+	private static String describeReply(String responseBody, String contentType) {
+		StringBuilder description = new StringBuilder();
+		if (responseBody != null && !responseBody.isBlank()) {
+			for (String field : List.of("code", "detail")) {
+				String value = problemField(responseBody, field);
+				if (value != null && !value.isEmpty()) {
+					description.append(": ").append(value);
+				}
+			}
+		}
+		if (!description.isEmpty()) {
+			return description.toString();
+		}
+		description.append(" (content type: ").append(contentType == null ? "none" : contentType).append(")");
+		if (responseBody == null || responseBody.isBlank()) {
+			description.append(": empty body");
+		} else {
+			String trimmed = responseBody.strip();
+			description.append(": ").append(trimmed.length() > MAX_BODY_EXCERPT ? trimmed.substring(0, MAX_BODY_EXCERPT) + "..." : trimmed);
+		}
+		return description.append(NOT_PRISM_HINT).toString();
+	}
+
+	/**
+	 * Reads one text field of a JSON body.
+	 *
+	 * @param responseBody the body, or null
+	 * @param field the field name
+	 * @return the text, or null when the body is not JSON or the field is missing or not text
+	 */
+	private static String problemField(String responseBody, String field) {
+		if (responseBody == null || responseBody.isBlank()) {
+			return null;
+		}
+		try {
+			JsonNode problem = PROBLEM_MAPPER.readTree(responseBody);
+			JsonNode value = problem == null ? null : problem.get(field);
+			return value != null && value.isTextual() ? value.asText() : null;
+		} catch (IOException notJson) {
+			return null;
+		}
+	}
+
+	/**
+	 * A batch ready to send: events and metric points, in the order they were queued.
+	 *
+	 * @param events the events
+	 * @param metrics the metric points
+	 */
+	private record Batch(List<IngestEvent> events, List<IngestMetric> metrics) {
+
+		int size() {
+			return events.size() + metrics.size();
+		}
+
+		boolean isEmpty() {
+			return size() == 0;
+		}
+	}
+
+	/**
+	 * One item waiting in the queue: a point with its merged properties, time and optional player address, or an
+	 * aggregated metric point. The address is kept only here, and is dropped with the item once it has been sent or refused.
+	 *
+	 * @param point the point, or null for a metric
+	 * @param properties the point's properties with the defaults merged in
+	 * @param timestamp when the point was queued, or null for a metric
+	 * @param clientIp the player's address, or null when the point has none
+	 * @param metric the metric point, or null for an event
+	 */
+	private record QueuedItem(Point point, Map<String, Object> properties, OffsetDateTime timestamp, ClientIp clientIp, IngestMetric metric) {
+
+		boolean isMetric() {
+			return metric != null;
+		}
 	}
 
 	/** Builds {@link PrismClient} instances with custom options. */
@@ -560,6 +1004,7 @@ public final class PrismClient implements AutoCloseable {
 		private Map<String, Object> defaultProperties = Map.of();
 		private Consumer<PrismError> errorListener = (error) ->
 			LOGGER.log(System.Logger.Level.WARNING, "prism: {0} ({1})", error.message(), error.reason());
+		private ConnectionHealthListener healthListener = (health) -> { };
 
 		private Builder() {
 		}
@@ -621,7 +1066,7 @@ public final class PrismClient implements AutoCloseable {
 		}
 
 		/**
-		 * @param maxRetries how often a failed batch is retried; default 5
+		 * @param maxRetries how often a batch is retried after a temporary failure; default 5
 		 * @throws IllegalArgumentException when the value is negative
 		 */
 		public Builder maxRetries(int maxRetries) {
@@ -692,6 +1137,14 @@ public final class PrismClient implements AutoCloseable {
 		 */
 		public Builder errorListener(Consumer<PrismError> errorListener) {
 			this.errorListener = Objects.requireNonNull(errorListener, "errorListener");
+			return this;
+		}
+
+		/**
+		 * @param healthListener called on every change of the connection state, on a thread of its own; the default does nothing
+		 */
+		public Builder healthListener(ConnectionHealthListener healthListener) {
+			this.healthListener = Objects.requireNonNull(healthListener, "healthListener");
 			return this;
 		}
 

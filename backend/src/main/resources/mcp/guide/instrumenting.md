@@ -37,6 +37,8 @@ User user = latency.timeResult(() -> loadUser());
 
 Set `metricsFlushInterval` on the builder, and call `close()` on shutdown.
 
+An event for an actor is sent with `withActor(new Actor(kind, id))` on the point, and a trait snapshot with `traits(actor, traits)`.
+
 ## Which kind
 
 - Count things that happen with a counter: requests, errors, jobs done. Add the amount, never a running total; a negative amount is dropped.
@@ -58,6 +60,7 @@ An event that belongs to an actor sends `actor_kind` and `actor_id` together, or
 - Each kind's rules name the properties an event of that kind must carry, with their formats. An event that misses one is rejected with `invalid_actor_context`.
 - A kind names the events that count as its activity. Other events of the kind are context only.
 - Leave both fields out for an unattributed event. `null` is rejected.
+- A player's address for a `network.join` event goes with `queueWithClientIp(point, new ClientIp(address))` and is sent by a SECRET key only. The server reads it once for the country and never stores or returns it. Other events do not take an address.
 
 ### Trait snapshots
 

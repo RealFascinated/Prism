@@ -46,7 +46,9 @@ class OpenApiSpecTests extends IntegrationTestBase {
 		assertThat(propertyNames(schemas.get("IngestRequest")))
 			.containsExactlyInAnyOrder("batch_id", "sent_at", "api_key", "events", "metrics");
 		assertThat(propertyNames(schemas.get("IngestEvent")))
-			.containsExactlyInAnyOrder("event_name", "timestamp", "value", "actor_kind", "actor_id", "properties");
+			.containsExactlyInAnyOrder("event_name", "timestamp", "value", "actor_kind", "actor_id", "properties", "client_ip");
+		assertThat(schemas.get("IngestEvent").get("properties").get("client_ip").get("writeOnly").asBoolean())
+			.as("client_ip is request-only and must never appear in a response schema").isTrue();
 		assertThat(schemas.get("IngestEvent").get("properties").get("actor_kind").get("example").asString())
 			.isEqualTo("actor");
 		assertThat(propertyNames(schemas.get("IngestMetric")))

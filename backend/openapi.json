@@ -7942,6 +7942,11 @@
             "type" : "object",
             "additionalProperties" : { },
             "description" : "Flat object of string, number or boolean values. Keys: letters, digits, underscores; no leading digit."
+          },
+          "client_ip" : {
+            "type" : "string",
+            "description" : "Player address, for a transient network.join from a SECRET key only. Write-only: never stored or returned.",
+            "writeOnly" : true
           }
         },
         "required" : [ "event_name" ]

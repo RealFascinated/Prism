@@ -6,6 +6,7 @@ on:
       - clients/java/**
       - backend/openapi.json
       - .github/workflows/java-client.yml
+      - frontend/src/components/getting-started.tsx
   push:
     branches:
       - master
@@ -15,6 +16,7 @@ on:
       - clients/java/**
       - backend/openapi.json
       - .github/workflows/java-client.yml
+      - frontend/src/components/getting-started.tsx
 
 permissions:
   contents: read
@@ -60,6 +62,15 @@ jobs:
           tag_version="${TAG_NAME#java-client-v}"
           if [ "$project_version" != "$tag_version" ]; then
             echo "Tag version ($tag_version) does not match build.gradle.kts version ($project_version)" >&2
+            exit 1
+          fi
+      - name: Check install snippets use this version
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          tag_version="${TAG_NAME#java-client-v}"
+          if ! grep -q "prism-client:${tag_version}\"" ../../frontend/src/components/getting-started.tsx; then
+            echo "frontend getting-started snippet does not install prism-client ${tag_version}" >&2
             exit 1
           fi
       - run: ./gradlew build

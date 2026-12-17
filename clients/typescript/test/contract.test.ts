@@ -15,6 +15,7 @@ const eventFields: Record<keyof IngestEvent, true> = {
 	actor_kind: true,
 	actor_id: true,
 	properties: true,
+	client_ip: true,
 }
 
 test("IngestRequest fields match the OpenAPI schema", () => {

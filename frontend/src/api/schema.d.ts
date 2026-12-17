@@ -2135,6 +2135,8 @@ export interface components {
 			properties?: {
 				[key: string]: unknown
 			}
+			/** @description Player address, for a transient network.join from a SECRET key only. Write-only: never stored or returned. */
+			client_ip?: string
 		}
 		IngestHistogram: {
 			/** Format: int64 */

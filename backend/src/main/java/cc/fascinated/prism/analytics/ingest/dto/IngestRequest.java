@@ -42,7 +42,8 @@ public record IngestRequest(
 		@JsonProperty("actor_id") String actorId,
 		@Schema(description = "Flat object of string, number or boolean values. Keys: letters, digits, underscores; no leading digit.")
 		java.util.Map<String, Object> properties,
-		@Schema(hidden = true) @JsonProperty(value = "client_ip", access = JsonProperty.Access.WRITE_ONLY) String clientIp) {
+		@Schema(accessMode = Schema.AccessMode.WRITE_ONLY, description = "Player address, for a transient network.join from a SECRET key only. Write-only: never stored or returned.")
+		@JsonProperty(value = "client_ip", access = JsonProperty.Access.WRITE_ONLY) String clientIp) {
 	}
 
 	/**

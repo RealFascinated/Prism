@@ -5,6 +5,7 @@ export interface IngestEvent {
 	actor_kind?: string
 	actor_id?: string
 	properties?: Record<string, string | number | boolean>
+	client_ip?: string
 }
 
 export interface IngestRequest {

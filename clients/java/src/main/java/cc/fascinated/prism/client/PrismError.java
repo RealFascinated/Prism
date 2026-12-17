@@ -22,6 +22,8 @@ public record PrismError(Reason reason, String message, int statusCode, int poin
 		RETRIES_EXHAUSTED,
 		/** The server accepted the batch but rejected this single point. */
 		POINT_REJECTED,
+		/** The server refused a server registration. */
+		REGISTRATION_REJECTED,
 		/** The client was closed, so the point was not queued or could not be sent. */
 		CLOSED,
 		/** The point was not queued because it is missing or has too many properties after the default properties are added. */

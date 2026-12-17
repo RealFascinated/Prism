@@ -16,9 +16,9 @@ import java.util.regex.Pattern;
  * @param value optional number attached to the point, or null
  * @param properties extra details; keys use letters, digits and underscores and do not start with a
  * digit, values are strings (up to 1024 characters), finite numbers or booleans; at most 64 entries
- * @param actorId optional id of the user, device or service behind the point, or null
+ * @param actor optional actor the point belongs to, or null; sent as a complete pair or not at all
  */
-public record Point(String name, Double value, Map<String, Object> properties, String actorId) {
+public record Point(String name, Double value, Map<String, Object> properties, Actor actor) {
 
 	private static final Pattern PROPERTY_KEY = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
@@ -69,7 +69,7 @@ public record Point(String name, Double value, Map<String, Object> properties, S
 	 * @param name what the point is about
 	 * @param value the number attached to the point, or null
 	 * @param properties extra details, or null
-	 * @return the point
+	 * @return the point, without an actor
 	 * @throws IllegalArgumentException when the name is blank or longer than 128 characters, since the point is meaningless without one
 	 */
 	public static Point lenient(String name, Double value, Map<String, Object> properties) {
@@ -77,8 +77,14 @@ public record Point(String name, Double value, Map<String, Object> properties, S
 		return new Point(name, finiteValue, lenientProperties(properties), null);
 	}
 
-	public Point withActorId(String actorId) {
-		return new Point(name, value, properties, actorId);
+	/**
+	 * Returns a copy of this point that belongs to the given actor.
+	 *
+	 * @param actor the actor, or null to make the point actorless
+	 * @return the new point
+	 */
+	public Point withActor(Actor actor) {
+		return new Point(name, value, properties, actor);
 	}
 
 	private static Map<String, Object> lenientProperties(Map<String, Object> properties) {
@@ -119,6 +125,13 @@ public record Point(String name, Double value, Map<String, Object> properties, S
 		return key != null && key.length() <= IngestLimits.MAX_PROPERTY_KEY_LENGTH && PROPERTY_KEY.matcher(key).matches();
 	}
 
+	/**
+	 * Validates and copies properties, so later changes to the caller's map have no effect.
+	 *
+	 * @param properties the properties, or null for none
+	 * @return an unmodifiable copy
+	 * @throws IllegalArgumentException when a key or value is invalid or there are more than 64 entries
+	 */
 	static Map<String, Object> copyProperties(Map<String, Object> properties) {
 		if (properties == null || properties.isEmpty()) {
 			return Map.of();

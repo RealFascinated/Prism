@@ -12,7 +12,7 @@ repositories {
 }
 
 dependencies {
-	implementation("cc.fascinated.prism:prism-client:0.2.1")
+	implementation("cc.fascinated.prism:prism-client:0.3.0")
 }
 ```
 
@@ -29,7 +29,7 @@ Maven:
 <dependency>
 	<groupId>cc.fascinated.prism</groupId>
 	<artifactId>prism-client</artifactId>
-	<version>0.2.1</version>
+	<version>0.3.0</version>
 </dependency>
 ```
 
@@ -40,6 +40,46 @@ try (PrismClient prismClient = new PrismClient("https://prism.example.com/api", 
 	prismClient.queuePoint(new Point("name", 1.5, Map.of("property1", "value1")));
 }
 ```
+
+## Actors
+
+An event can belong to one actor, given as a kind (`player`, `server`, ...) and an id within that kind.
+Both are sent together or not at all; the kind must be enabled for the project.
+
+```java
+prismClient.queuePoint(new Point("kill", 1.0, Map.of("weapon", "bow")).withActor(new Actor("player", playerUuid)));
+```
+
+`Actor` rejects an invalid kind (lowercase letter first, then lowercase letters, digits and `_`, at most 32
+characters) and an id that is blank or longer than 1024 characters.
+
+Traits describe an actor. `traits` sends a full snapshot that replaces every trait the server holds for that
+actor, so send every trait the actor has each time:
+
+```java
+prismClient.traits(new Actor("player", playerUuid), Map.of("rank", "gold", "region", "eu"));
+```
+
+## Server registration
+
+`registerServer` tells Prism about this server's name, software and plugin version. It is a single request
+without retries, and its future completes with `Registered` or `Failed`; it never throws.
+
+```java
+ServerIdentity identity = ServerIdentity.generate(); // store it and reuse it on every start
+prismClient.registerServer(new ServerRegistration(identity, "lobby-1", "paper", "1.0.0", "1.21"));
+```
+
+Keep the `ServerIdentity` for the life of the server so later registrations update the same server.
+
+## Health
+
+`health()` reports the connection state (`OK`, `UNAUTHORIZED`, `PROJECT_ARCHIVED`,
+`UNREACHABLE`, `TEMPORARILY_UNAVAILABLE`, ...), when the state last changed, the last success and error, and
+when the next attempt is due. Configuration problems wait 60 seconds before the next attempt, doubling up to
+5 minutes; transient problems wait 30 seconds, doubling up to 5 minutes. Pass `healthListener` on the builder
+to be told when the state changes. `deliveryStats()` gives per-kind counts (events and metrics) for enqueued,
+queued, in flight, sent, failed, retried and dropped points.
 
 ## Metrics
 
@@ -75,11 +115,16 @@ User user = latency.timeResult(() -> loadUser());
   the labels `{"__overflow__": "true"}` and the error listener gets `METRIC_SERIES_OVERFLOW` once per metric.
 - Metric points use the same queue, batches, retries and `maxQueueSize` as events.
 
+## Closing
+
+`close()` stops accepting points, sends what is queued and waits at most `closeTimeout`; anything left is
+counted as dropped. `closeAsync()` does the same without blocking, and returns the same future on every call.
+
 ## Publishing
 
 Releases are immutable, so the client is only published from a tag.
 
 1. Bump `version` in `build.gradle.kts` and commit it.
-2. Push the tag `java-client-v<version>` (for example `java-client-v0.2.0`). The tag must match `version` or the workflow fails.
+2. Push the tag `java-client-v<version>` (for example `java-client-v0.3.0`). The tag must match `version` or the workflow fails.
 
 The `Java client` workflow needs the repository secrets `MAVEN_USERNAME` and `MAVEN_PASSWORD`.
