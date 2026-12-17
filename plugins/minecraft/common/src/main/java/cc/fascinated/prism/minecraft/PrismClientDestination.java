@@ -1,0 +1,67 @@
+package cc.fascinated.prism.minecraft;
+
+import cc.fascinated.prism.client.ClientIp;
+import cc.fascinated.prism.client.Point;
+import cc.fascinated.prism.client.PrismClient;
+import cc.fascinated.prism.client.PrismError;
+import cc.fascinated.prism.client.ServerRegistration;
+import cc.fascinated.prism.client.ServerRegistrationResult;
+import cc.fascinated.prism.client.delivery.ConnectionState;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+
+/** The production {@link PrismDestination}, backed by the shared Java client. */
+public final class PrismClientDestination implements PrismDestination {
+
+	private final PrismClient client;
+
+	private PrismClientDestination(PrismClient client) {
+		this.client = client;
+	}
+
+	/**
+	 * Opens a client for one configuration. The server ID is added to every event property and metric label as
+	 * {@code server}, which pins all data of this installation to its ID.
+	 *
+	 * @param config the validated settings
+	 * @param errorListener receives problems the client could not resolve by itself
+	 * @return the destination
+	 */
+	public static PrismClientDestination open(PluginConfig config, Consumer<PrismError> errorListener) {
+		String serverId = config.identity().id().toString();
+		PrismClient client = PrismClient.builder()
+			.baseUrl(config.prismUrl())
+			.apiKey(config.apiKey())
+			.defaultProperties(Map.of("server", serverId))
+			.defaultLabels(Map.of("server", serverId))
+			.errorListener(errorListener)
+			.build();
+		return new PrismClientDestination(client);
+	}
+
+	@Override
+	public CompletableFuture<ServerRegistrationResult> registerServer(ServerRegistration registration) {
+		return client.registerServer(registration);
+	}
+
+	@Override
+	public boolean queuePoint(Point point) {
+		return client.queuePoint(point);
+	}
+
+	@Override
+	public boolean queuePointWithClientIp(Point point, ClientIp clientIp) {
+		return client.queueWithClientIp(point, clientIp);
+	}
+
+	@Override
+	public ConnectionState connectionState() {
+		return client.health().state();
+	}
+
+	@Override
+	public CompletableFuture<Void> closeAsync() {
+		return client.closeAsync();
+	}
+}

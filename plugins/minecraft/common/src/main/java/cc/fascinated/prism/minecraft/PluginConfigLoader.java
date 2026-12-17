@@ -1,0 +1,176 @@
+package cc.fascinated.prism.minecraft;
+
+import cc.fascinated.prism.client.ServerIdentity;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+/**
+ * Reads and validates config.yml. On first start, or when the server ID line is missing, it writes the file with a
+ * new UUIDv7 before any delivery can start, so a server never runs without a saved ID.
+ */
+public final class PluginConfigLoader {
+
+	private static final String URL_PATH = "prism.url";
+	private static final String API_KEY_PATH = "prism.api-key";
+	private static final String NAME_PATH = "server.name";
+	private static final String GEO_PATH = "geo.enabled";
+	private static final String ENTRY_REPORTING_PATH = "entry-reporting";
+
+	private static final Set<String> KNOWN_PATHS = Set.of(URL_PATH, API_KEY_PATH, NAME_PATH, PluginConfigDocument.ID_PATH, GEO_PATH, ENTRY_REPORTING_PATH);
+	private static final Pattern SERVER_ID_PATTERN = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
+	private static final int MAX_SERVER_NAME_CODE_POINTS = 64;
+
+	/**
+	 * Loads the configuration, creating the file from the packaged defaults on first start and adding a server ID when
+	 * the line is absent. Problems are returned, never thrown, so the caller can show them to the admin.
+	 *
+	 * @param configFile the platform's config file
+	 * @return the usable settings, or the faults that keep delivery off
+	 */
+	public static PluginConfigLoad load(PluginConfigFile configFile) {
+		String storedText;
+		String text;
+		try {
+			storedText = configFile.readText();
+			text = storedText != null ? storedText : configFile.defaultText();
+		} catch (IOException readFailure) {
+			return failure(PluginFault.Kind.PERSISTENCE_FAILED, null, "The config file cannot be read.");
+		}
+		boolean firstStart = storedText == null;
+
+		PluginConfigDocument document;
+		try {
+			document = PluginConfigDocument.parse(text);
+		} catch (IllegalArgumentException parseFailure) {
+			return failure(PluginFault.Kind.INVALID_SETTING, null, "The config file is not valid: " + parseFailure.getMessage() + ".");
+		}
+
+		List<PluginFault> faults = new ArrayList<>();
+		for (String path : document.paths()) {
+			if (!KNOWN_PATHS.contains(path)) {
+				faults.add(new PluginFault(PluginFault.Kind.INVALID_SETTING, path, "This option is not known. Remove it."));
+			}
+		}
+
+		String prismUrl = validatePrismUrl(document.value(URL_PATH), faults);
+		String apiKey = validateApiKey(document.value(API_KEY_PATH), faults);
+		String serverName = validateServerName(document.value(NAME_PATH), faults);
+		boolean geoEnabled = parseGeoEnabled(document.value(GEO_PATH), faults);
+		PluginConfig.EntryReporting entryReporting = parseEntryReporting(document.value(ENTRY_REPORTING_PATH), faults);
+
+		boolean idAbsent = !document.has(PluginConfigDocument.ID_PATH);
+		ServerIdentity identity = idAbsent ? ServerIdentity.generate() : parseServerId(document.value(PluginConfigDocument.ID_PATH), faults);
+
+		if ((firstStart || idAbsent) && identity != null) {
+			String updatedText = idAbsent ? document.withServerId(identity.id()) : text;
+			try {
+				configFile.writeText(updatedText);
+			} catch (IOException writeFailure) {
+				faults.add(new PluginFault(PluginFault.Kind.PERSISTENCE_FAILED, PluginConfigDocument.ID_PATH, "The server ID could not be saved to the config file. Check that the file is writable."));
+			}
+		}
+
+		if (!faults.isEmpty() || identity == null) {
+			return new PluginConfigLoad(null, List.copyOf(faults));
+		}
+		return new PluginConfigLoad(new PluginConfig(prismUrl, apiKey, serverName, identity, geoEnabled, entryReporting), List.of());
+	}
+
+	private static PluginConfigLoad failure(PluginFault.Kind kind, String setting, String detail) {
+		return new PluginConfigLoad(null, List.of(new PluginFault(kind, setting, detail)));
+	}
+
+	private static String validatePrismUrl(String rawUrl, List<PluginFault> faults) {
+		if (rawUrl == null || rawUrl.isBlank()) {
+			faults.add(new PluginFault(PluginFault.Kind.MISSING_SETTING, URL_PATH, "Enter the Prism API address, for example https://analytics.example.com/api."));
+			return null;
+		}
+		String url = rawUrl.strip();
+		URI uri;
+		try {
+			uri = new URI(url);
+		} catch (URISyntaxException syntaxFailure) {
+			faults.add(new PluginFault(PluginFault.Kind.INVALID_SETTING, URL_PATH, "The Prism API address is not a valid URL."));
+			return null;
+		}
+		String scheme = uri.getScheme();
+		boolean httpScheme = "https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme);
+		boolean usable = uri.isAbsolute() && httpScheme && uri.getHost() != null
+			&& uri.getRawUserInfo() == null && uri.getRawQuery() == null && uri.getRawFragment() == null;
+		if (!usable) {
+			faults.add(new PluginFault(PluginFault.Kind.INVALID_SETTING, URL_PATH, "The Prism API address must be an absolute http or https address with no user name, query or fragment."));
+			return null;
+		}
+		return stripTrailingSlashes(url);
+	}
+
+	private static String stripTrailingSlashes(String url) {
+		int end = url.length();
+		while (end > 0 && url.charAt(end - 1) == '/') {
+			end--;
+		}
+		return url.substring(0, end);
+	}
+
+	private static String validateApiKey(String rawKey, List<PluginFault> faults) {
+		if (rawKey == null || rawKey.isBlank()) {
+			faults.add(new PluginFault(PluginFault.Kind.MISSING_SETTING, API_KEY_PATH, "Enter the secret key for this project."));
+			return null;
+		}
+		return rawKey.strip();
+	}
+
+	private static String validateServerName(String rawName, List<PluginFault> faults) {
+		if (rawName == null || rawName.isBlank()) {
+			faults.add(new PluginFault(PluginFault.Kind.MISSING_SETTING, NAME_PATH, "Enter a name to show in Prism."));
+			return null;
+		}
+		String name = rawName.strip();
+		boolean printable = name.codePoints().noneMatch(Character::isISOControl);
+		if (!printable || name.codePointCount(0, name.length()) > MAX_SERVER_NAME_CODE_POINTS) {
+			faults.add(new PluginFault(PluginFault.Kind.INVALID_SETTING, NAME_PATH, "Use 1 to 64 printable characters for the server name."));
+			return null;
+		}
+		return name;
+	}
+
+	private static boolean parseGeoEnabled(String rawValue, List<PluginFault> faults) {
+		if (rawValue == null) {
+			return true;
+		}
+		if (!"true".equals(rawValue) && !"false".equals(rawValue)) {
+			faults.add(new PluginFault(PluginFault.Kind.INVALID_SETTING, GEO_PATH, "Use true or false."));
+			return true;
+		}
+		return Boolean.parseBoolean(rawValue);
+	}
+
+	private static PluginConfig.EntryReporting parseEntryReporting(String rawValue, List<PluginFault> faults) {
+		if (rawValue == null) {
+			return PluginConfig.EntryReporting.AUTO;
+		}
+		return switch (rawValue) {
+			case "auto" -> PluginConfig.EntryReporting.AUTO;
+			case "on" -> PluginConfig.EntryReporting.ON;
+			case "off" -> PluginConfig.EntryReporting.OFF;
+			default -> {
+				faults.add(new PluginFault(PluginFault.Kind.INVALID_SETTING, ENTRY_REPORTING_PATH, "Use auto, on or off."));
+				yield PluginConfig.EntryReporting.AUTO;
+			}
+		};
+	}
+
+	private static ServerIdentity parseServerId(String rawId, List<PluginFault> faults) {
+		if (rawId == null || !SERVER_ID_PATTERN.matcher(rawId).matches()) {
+			faults.add(new PluginFault(PluginFault.Kind.INVALID_SERVER_ID, PluginConfigDocument.ID_PATH, "The server ID is malformed. Delete its line to get a new ID."));
+			return null;
+		}
+		return new ServerIdentity(UUID.fromString(rawId));
+	}
+}
