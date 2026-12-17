@@ -3,8 +3,11 @@ package cc.fascinated.prism.platform.mcp.tool;
 import static cc.fascinated.prism.support.McpTestClient.failure;
 import static cc.fascinated.prism.support.McpTestClient.ok;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 
 import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
+import cc.fascinated.prism.platform.mcp.preview.PanelPreviewer;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.DashboardFixtures;
@@ -21,6 +24,7 @@ import java.util.Random;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -41,6 +45,8 @@ class McpWriteToolsTests extends IntegrationTestBase {
 		+ "\"query\":{\"event_name\":\"purchase\",\"aggregation\":\"count\"}}]");
 
 	private McpTestClient mcp;
+	@MockitoSpyBean
+	private PanelPreviewer previewer;
 	private Account owner;
 	private Account viewer;
 	private UUID orgId;
@@ -106,6 +112,18 @@ class McpWriteToolsTests extends IntegrationTestBase {
 
 	private int count(String sql, Object... arguments) {
 		return jdbcTemplate.queryForObject(sql, Integer.class, arguments);
+	}
+
+	@Test
+	void regressionAWriteStaysSavedWhenAPanelCheckFailsUnexpectedly() throws Exception {
+		doThrow(new IllegalStateException("preview broke")).when(previewer).preview(any(), any(), any(), any(), any());
+
+		JsonNode result = edit(op("add_panel", "panel", panel("Refunds", "timeseries", "refund_that_never_happened"),
+			"after", "orders"));
+
+		assertThat(result.get("version").asInt()).isEqualTo(2);
+		assertThat(result.get("warnings").size()).isEqualTo(1);
+		assertThat(panelOf("refunds")).isNotNull();
 	}
 
 	@Test

@@ -1,6 +1,8 @@
 package cc.fascinated.prism.platform.mail;
 
 import jakarta.mail.internet.AddressException;
+import cc.fascinated.prism.common.security.EncryptionKeys;
+import cc.fascinated.prism.common.security.SecretMask;
 import jakarta.mail.internet.InternetAddress;
 import java.time.Duration;
 import java.util.Base64;
@@ -20,8 +22,6 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties("prism.mail")
 public record OutgoingMailProperties(String from, @DefaultValue("30s") Duration retryBackoff, String encryptionKey) {
 
-	private static final int KEY_BYTES = 32;
-
 	public OutgoingMailProperties {
 		if (from == null || from.isBlank()) {
 			throw new IllegalArgumentException("prism.mail.from must be set");
@@ -31,15 +31,7 @@ public record OutgoingMailProperties(String from, @DefaultValue("30s") Duration 
 		} catch (AddressException exception) {
 			throw new IllegalArgumentException("prism.mail.from is not a valid email address", exception);
 		}
-		byte[] key;
-		try {
-			key = Base64.getDecoder().decode(encryptionKey == null ? "" : encryptionKey.strip());
-		} catch (IllegalArgumentException exception) {
-			throw new IllegalArgumentException("prism.mail.encryption-key must be Base64", exception);
-		}
-		if (key.length != KEY_BYTES) {
-			throw new IllegalArgumentException("prism.mail.encryption-key must decode to 32 bytes");
-		}
+		EncryptionKeys.requireAes256("prism.mail.encryption-key", encryptionKey);
 	}
 
 	/**
@@ -48,6 +40,17 @@ public record OutgoingMailProperties(String from, @DefaultValue("30s") Duration 
 	 * @return the raw 32 key bytes
 	 */
 	public byte[] keyBytes() {
-		return Base64.getDecoder().decode(encryptionKey.strip());
+		return EncryptionKeys.requireAes256("prism.mail.encryption-key", encryptionKey);
+	}
+
+	/**
+	 * Hides the key, so a logged or printed settings object never exposes it.
+	 *
+	 * @return the settings with the key replaced by a marker
+	 */
+	@Override
+	public String toString() {
+		return "OutgoingMailProperties[from=" + from + ", retryBackoff=" + retryBackoff + ", encryptionKey="
+			+ SecretMask.describe(encryptionKey) + "]";
 	}
 }

@@ -33,6 +33,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -48,6 +50,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class McpDashboardWriter {
 
+	private static final Logger LOGGER = LoggerFactory.getLogger(McpDashboardWriter.class);
 	static final int MAX_CHECKED_PANELS = 10;
 	private static final String OPERATION_HINT = "Operations run in order and the batch stops at the first one that "
 		+ "fails. " + McpProblems.hint(GuideTopic.WORKFLOW);
@@ -282,7 +285,8 @@ public class McpDashboardWriter {
 	/**
 	 * Runs the panels a write touched (all of them when {@code panelIds} is {@code null}) over the dashboard's own time
 	 * range, so a panel that shows nothing is reported while the model can still fix it. Only a few panels are run per
-	 * write to keep it quick.
+	 * write to keep it quick. This runs after the save has committed, so an unexpected failure of one panel is logged
+	 * and reported as a warning instead of failing the write.
 	 */
 	private List<String> warnings(McpCall call, JsonNode definition, Collection<String> panelIds) {
 		List<String> warnings = new ArrayList<>();
@@ -314,6 +318,9 @@ public class McpDashboardWriter {
 				}
 			} catch (ApiException failure) {
 				warnings.add("Panel " + id + " could not be checked for data: " + failure.getMessage());
+			} catch (RuntimeException failure) {
+				LOGGER.warn("Panel {} of project {} could not be checked after a save", id, call.projectId(), failure);
+				warnings.add("Panel " + id + " could not be checked for data");
 			}
 		}
 		if (selected > MAX_CHECKED_PANELS) {

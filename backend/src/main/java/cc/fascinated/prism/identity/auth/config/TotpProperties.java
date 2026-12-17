@@ -1,7 +1,8 @@
 package cc.fascinated.prism.identity.auth.config;
 
+import cc.fascinated.prism.common.security.EncryptionKeys;
+import cc.fascinated.prism.common.security.SecretMask;
 import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -14,21 +15,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties("prism.totp")
 public record TotpProperties(String encryptionKey, String encryptionKeyId) {
 
-	private static final int KEY_BYTES = 32;
-
 	public TotpProperties {
 		if (encryptionKeyId == null || encryptionKeyId.isBlank() || encryptionKeyId.getBytes(StandardCharsets.UTF_8).length > 255) {
 			throw new IllegalArgumentException("prism.totp.encryption-key-id must be 1 to 255 bytes");
 		}
-		byte[] key;
-		try {
-			key = Base64.getDecoder().decode(encryptionKey == null ? "" : encryptionKey.strip());
-		} catch (IllegalArgumentException exception) {
-			throw new IllegalArgumentException("prism.totp.encryption-key must be Base64", exception);
-		}
-		if (key.length != KEY_BYTES) {
-			throw new IllegalArgumentException("prism.totp.encryption-key must decode to 32 bytes");
-		}
+		EncryptionKeys.requireAes256("prism.totp.encryption-key", encryptionKey);
 	}
 
 	/**
@@ -37,6 +28,17 @@ public record TotpProperties(String encryptionKey, String encryptionKeyId) {
 	 * @return the raw 32 key bytes
 	 */
 	public byte[] keyBytes() {
-		return Base64.getDecoder().decode(encryptionKey.strip());
+		return EncryptionKeys.requireAes256("prism.totp.encryption-key", encryptionKey);
+	}
+
+	/**
+	 * Hides the key, so a logged or printed settings object never exposes it.
+	 *
+	 * @return the settings with the key replaced by a marker
+	 */
+	@Override
+	public String toString() {
+		return "TotpProperties[encryptionKey=" + SecretMask.describe(encryptionKey) + ", encryptionKeyId="
+			+ encryptionKeyId + "]";
 	}
 }

@@ -1,5 +1,6 @@
 package cc.fascinated.prism.common.geo;
 
+import cc.fascinated.prism.common.security.SecretMask;
 import java.nio.file.Path;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -26,7 +27,7 @@ public record GeoProperties(@DefaultValue("true") boolean enabled,
 	@Override
 	public String toString() {
 		return "GeoProperties[enabled=" + enabled + ", directory=" + directory + ", accountId=" + accountId
-			+ ", licenseKey=" + (hasLicenseKey() ? "<set>" : "<missing>") + "]";
+			+ ", licenseKey=" + SecretMask.describe(licenseKey) + "]";
 	}
 
 	/**

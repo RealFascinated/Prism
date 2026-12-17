@@ -98,8 +98,7 @@ public class UsageCounters {
 	}
 
 	private ProjectCounters countersOf(UUID projectId) {
-		ProjectCounters counters = countersByProject.get(projectId);
-		return counters != null ? counters : countersByProject.computeIfAbsent(projectId, (id) -> new ProjectCounters());
+		return countersByProject.computeIfAbsent(projectId, (id) -> new ProjectCounters());
 	}
 
 	private static final class ProjectCounters {

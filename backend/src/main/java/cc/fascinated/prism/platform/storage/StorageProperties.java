@@ -1,5 +1,6 @@
 package cc.fascinated.prism.platform.storage;
 
+import cc.fascinated.prism.common.security.SecretMask;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
@@ -16,4 +17,15 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties("prism.storage")
 public record StorageProperties(String endpoint, String region, String bucket, String accessKey, String secretKey,
 	@DefaultValue("false") boolean pathStyle) {
+
+	/**
+	 * Hides the secret key, so a logged or printed settings object never exposes it.
+	 *
+	 * @return the settings with the secret key replaced by a marker
+	 */
+	@Override
+	public String toString() {
+		return "StorageProperties[endpoint=" + endpoint + ", region=" + region + ", bucket=" + bucket + ", accessKey="
+			+ accessKey + ", secretKey=" + SecretMask.describe(secretKey) + ", pathStyle=" + pathStyle + "]";
+	}
 }
