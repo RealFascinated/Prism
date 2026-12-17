@@ -12,6 +12,8 @@ export type PackPageProps = {
 	now: number
 	search: GamePageSearch
 	onSearchChange: (patch: Partial<GamePageSearch>) => void
+	/** The user administers the project, so may change its settings (archive and restore servers). */
+	canEditSettings: boolean
 }
 
 /** A page a game folder registers for one project type. */

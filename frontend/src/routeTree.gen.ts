@@ -26,11 +26,14 @@ import { Route as AppOrgSlugProjectSlugRouteRouteImport } from './routes/_app/$o
 import { Route as AppOrgSlugSettingsRouteImport } from './routes/_app/$orgSlug/settings'
 import { Route as AppAdminMetricsRouteImport } from './routes/_app/admin/metrics'
 import { Route as AppOrgSlugProjectSlugIndexRouteImport } from './routes/_app/$orgSlug/$projectSlug/index'
+import { Route as AppOrgSlugProjectSlugDomainsRouteImport } from './routes/_app/$orgSlug/$projectSlug/domains'
+import { Route as AppOrgSlugProjectSlugPlayersRouteImport } from './routes/_app/$orgSlug/$projectSlug/players'
 import { Route as AppOrgSlugProjectSlugSettingsRouteImport } from './routes/_app/$orgSlug/$projectSlug/settings'
 import { Route as AppOrgSlugProjectSlugDashboardsDashboardIdRouteImport } from './routes/_app/$orgSlug/$projectSlug/dashboards/$dashboardId'
 import { Route as AppOrgSlugProjectSlugMetricsIndexRouteImport } from './routes/_app/$orgSlug/$projectSlug/metrics/index'
 import { Route as AppOrgSlugProjectSlugMetricsMetricRouteImport } from './routes/_app/$orgSlug/$projectSlug/metrics/$metric'
 import { Route as AppOrgSlugProjectSlugPagesPageIdRouteImport } from './routes/_app/$orgSlug/$projectSlug/pages/$pageId'
+import { Route as AppOrgSlugProjectSlugServersIndexRouteImport } from './routes/_app/$orgSlug/$projectSlug/servers/index'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -118,6 +121,18 @@ const AppOrgSlugProjectSlugIndexRoute =
     path: '/',
     getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
   } as any)
+const AppOrgSlugProjectSlugDomainsRoute =
+  AppOrgSlugProjectSlugDomainsRouteImport.update({
+    id: '/domains',
+    path: '/domains',
+    getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
+  } as any)
+const AppOrgSlugProjectSlugPlayersRoute =
+  AppOrgSlugProjectSlugPlayersRouteImport.update({
+    id: '/players',
+    path: '/players',
+    getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
+  } as any)
 const AppOrgSlugProjectSlugSettingsRoute =
   AppOrgSlugProjectSlugSettingsRouteImport.update({
     id: '/settings',
@@ -148,6 +163,12 @@ const AppOrgSlugProjectSlugPagesPageIdRoute =
     path: '/pages/$pageId',
     getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
   } as any)
+const AppOrgSlugProjectSlugServersIndexRoute =
+  AppOrgSlugProjectSlugServersIndexRouteImport.update({
+    id: '/servers/',
+    path: '/servers/',
+    getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -165,12 +186,15 @@ export interface FileRoutesByFullPath {
   '/$orgSlug/settings': typeof AppOrgSlugSettingsRoute
   '/admin/metrics': typeof AppAdminMetricsRoute
   '/$orgSlug/': typeof AppOrgSlugIndexRoute
+  '/$orgSlug/$projectSlug/domains': typeof AppOrgSlugProjectSlugDomainsRoute
+  '/$orgSlug/$projectSlug/players': typeof AppOrgSlugProjectSlugPlayersRoute
   '/$orgSlug/$projectSlug/settings': typeof AppOrgSlugProjectSlugSettingsRoute
   '/$orgSlug/$projectSlug/': typeof AppOrgSlugProjectSlugIndexRoute
   '/$orgSlug/$projectSlug/dashboards/$dashboardId': typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
   '/$orgSlug/$projectSlug/metrics/$metric': typeof AppOrgSlugProjectSlugMetricsMetricRoute
   '/$orgSlug/$projectSlug/pages/$pageId': typeof AppOrgSlugProjectSlugPagesPageIdRoute
   '/$orgSlug/$projectSlug/metrics/': typeof AppOrgSlugProjectSlugMetricsIndexRoute
+  '/$orgSlug/$projectSlug/servers/': typeof AppOrgSlugProjectSlugServersIndexRoute
 }
 export interface FileRoutesByTo {
   '/accept-invite': typeof AcceptInviteRoute
@@ -186,12 +210,15 @@ export interface FileRoutesByTo {
   '/$orgSlug/settings': typeof AppOrgSlugSettingsRoute
   '/admin/metrics': typeof AppAdminMetricsRoute
   '/$orgSlug': typeof AppOrgSlugIndexRoute
+  '/$orgSlug/$projectSlug/domains': typeof AppOrgSlugProjectSlugDomainsRoute
+  '/$orgSlug/$projectSlug/players': typeof AppOrgSlugProjectSlugPlayersRoute
   '/$orgSlug/$projectSlug/settings': typeof AppOrgSlugProjectSlugSettingsRoute
   '/$orgSlug/$projectSlug': typeof AppOrgSlugProjectSlugIndexRoute
   '/$orgSlug/$projectSlug/dashboards/$dashboardId': typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
   '/$orgSlug/$projectSlug/metrics/$metric': typeof AppOrgSlugProjectSlugMetricsMetricRoute
   '/$orgSlug/$projectSlug/pages/$pageId': typeof AppOrgSlugProjectSlugPagesPageIdRoute
   '/$orgSlug/$projectSlug/metrics': typeof AppOrgSlugProjectSlugMetricsIndexRoute
+  '/$orgSlug/$projectSlug/servers': typeof AppOrgSlugProjectSlugServersIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -211,12 +238,15 @@ export interface FileRoutesById {
   '/_app/$orgSlug/settings': typeof AppOrgSlugSettingsRoute
   '/_app/admin/metrics': typeof AppAdminMetricsRoute
   '/_app/$orgSlug/': typeof AppOrgSlugIndexRoute
+  '/_app/$orgSlug/$projectSlug/domains': typeof AppOrgSlugProjectSlugDomainsRoute
+  '/_app/$orgSlug/$projectSlug/players': typeof AppOrgSlugProjectSlugPlayersRoute
   '/_app/$orgSlug/$projectSlug/settings': typeof AppOrgSlugProjectSlugSettingsRoute
   '/_app/$orgSlug/$projectSlug/': typeof AppOrgSlugProjectSlugIndexRoute
   '/_app/$orgSlug/$projectSlug/dashboards/$dashboardId': typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
   '/_app/$orgSlug/$projectSlug/metrics/$metric': typeof AppOrgSlugProjectSlugMetricsMetricRoute
   '/_app/$orgSlug/$projectSlug/pages/$pageId': typeof AppOrgSlugProjectSlugPagesPageIdRoute
   '/_app/$orgSlug/$projectSlug/metrics/': typeof AppOrgSlugProjectSlugMetricsIndexRoute
+  '/_app/$orgSlug/$projectSlug/servers/': typeof AppOrgSlugProjectSlugServersIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -236,12 +266,15 @@ export interface FileRouteTypes {
     | '/$orgSlug/settings'
     | '/admin/metrics'
     | '/$orgSlug/'
+    | '/$orgSlug/$projectSlug/domains'
+    | '/$orgSlug/$projectSlug/players'
     | '/$orgSlug/$projectSlug/settings'
     | '/$orgSlug/$projectSlug/'
     | '/$orgSlug/$projectSlug/dashboards/$dashboardId'
     | '/$orgSlug/$projectSlug/metrics/$metric'
     | '/$orgSlug/$projectSlug/pages/$pageId'
     | '/$orgSlug/$projectSlug/metrics/'
+    | '/$orgSlug/$projectSlug/servers/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/accept-invite'
@@ -257,12 +290,15 @@ export interface FileRouteTypes {
     | '/$orgSlug/settings'
     | '/admin/metrics'
     | '/$orgSlug'
+    | '/$orgSlug/$projectSlug/domains'
+    | '/$orgSlug/$projectSlug/players'
     | '/$orgSlug/$projectSlug/settings'
     | '/$orgSlug/$projectSlug'
     | '/$orgSlug/$projectSlug/dashboards/$dashboardId'
     | '/$orgSlug/$projectSlug/metrics/$metric'
     | '/$orgSlug/$projectSlug/pages/$pageId'
     | '/$orgSlug/$projectSlug/metrics'
+    | '/$orgSlug/$projectSlug/servers'
   id:
     | '__root__'
     | '/_app'
@@ -281,12 +317,15 @@ export interface FileRouteTypes {
     | '/_app/$orgSlug/settings'
     | '/_app/admin/metrics'
     | '/_app/$orgSlug/'
+    | '/_app/$orgSlug/$projectSlug/domains'
+    | '/_app/$orgSlug/$projectSlug/players'
     | '/_app/$orgSlug/$projectSlug/settings'
     | '/_app/$orgSlug/$projectSlug/'
     | '/_app/$orgSlug/$projectSlug/dashboards/$dashboardId'
     | '/_app/$orgSlug/$projectSlug/metrics/$metric'
     | '/_app/$orgSlug/$projectSlug/pages/$pageId'
     | '/_app/$orgSlug/$projectSlug/metrics/'
+    | '/_app/$orgSlug/$projectSlug/servers/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -420,6 +459,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOrgSlugProjectSlugIndexRouteImport
       parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
     }
+    '/_app/$orgSlug/$projectSlug/domains': {
+      id: '/_app/$orgSlug/$projectSlug/domains'
+      path: '/domains'
+      fullPath: '/$orgSlug/$projectSlug/domains'
+      preLoaderRoute: typeof AppOrgSlugProjectSlugDomainsRouteImport
+      parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
+    }
+    '/_app/$orgSlug/$projectSlug/players': {
+      id: '/_app/$orgSlug/$projectSlug/players'
+      path: '/players'
+      fullPath: '/$orgSlug/$projectSlug/players'
+      preLoaderRoute: typeof AppOrgSlugProjectSlugPlayersRouteImport
+      parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
+    }
     '/_app/$orgSlug/$projectSlug/settings': {
       id: '/_app/$orgSlug/$projectSlug/settings'
       path: '/settings'
@@ -455,20 +508,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOrgSlugProjectSlugPagesPageIdRouteImport
       parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
     }
+    '/_app/$orgSlug/$projectSlug/servers/': {
+      id: '/_app/$orgSlug/$projectSlug/servers/'
+      path: '/servers'
+      fullPath: '/$orgSlug/$projectSlug/servers/'
+      preLoaderRoute: typeof AppOrgSlugProjectSlugServersIndexRouteImport
+      parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
+    }
   }
 }
 
 interface AppOrgSlugProjectSlugRouteRouteChildren {
+  AppOrgSlugProjectSlugDomainsRoute: typeof AppOrgSlugProjectSlugDomainsRoute
+  AppOrgSlugProjectSlugPlayersRoute: typeof AppOrgSlugProjectSlugPlayersRoute
   AppOrgSlugProjectSlugSettingsRoute: typeof AppOrgSlugProjectSlugSettingsRoute
   AppOrgSlugProjectSlugIndexRoute: typeof AppOrgSlugProjectSlugIndexRoute
   AppOrgSlugProjectSlugDashboardsDashboardIdRoute: typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
   AppOrgSlugProjectSlugMetricsMetricRoute: typeof AppOrgSlugProjectSlugMetricsMetricRoute
   AppOrgSlugProjectSlugPagesPageIdRoute: typeof AppOrgSlugProjectSlugPagesPageIdRoute
   AppOrgSlugProjectSlugMetricsIndexRoute: typeof AppOrgSlugProjectSlugMetricsIndexRoute
+  AppOrgSlugProjectSlugServersIndexRoute: typeof AppOrgSlugProjectSlugServersIndexRoute
 }
 
 const AppOrgSlugProjectSlugRouteRouteChildren: AppOrgSlugProjectSlugRouteRouteChildren =
   {
+    AppOrgSlugProjectSlugDomainsRoute: AppOrgSlugProjectSlugDomainsRoute,
+    AppOrgSlugProjectSlugPlayersRoute: AppOrgSlugProjectSlugPlayersRoute,
     AppOrgSlugProjectSlugSettingsRoute: AppOrgSlugProjectSlugSettingsRoute,
     AppOrgSlugProjectSlugIndexRoute: AppOrgSlugProjectSlugIndexRoute,
     AppOrgSlugProjectSlugDashboardsDashboardIdRoute:
@@ -479,6 +544,8 @@ const AppOrgSlugProjectSlugRouteRouteChildren: AppOrgSlugProjectSlugRouteRouteCh
       AppOrgSlugProjectSlugPagesPageIdRoute,
     AppOrgSlugProjectSlugMetricsIndexRoute:
       AppOrgSlugProjectSlugMetricsIndexRoute,
+    AppOrgSlugProjectSlugServersIndexRoute:
+      AppOrgSlugProjectSlugServersIndexRoute,
   }
 
 const AppOrgSlugProjectSlugRouteRouteWithChildren =
