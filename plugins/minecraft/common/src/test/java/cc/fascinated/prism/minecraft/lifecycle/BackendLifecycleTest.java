@@ -29,6 +29,7 @@ final class BackendLifecycleTest {
 			Assertions.assertEquals("1.21.11", join.properties().get("game_version"));
 			Assertions.assertEquals(PLAYER_ID.toString(), join.actor().id());
 			Assertions.assertEquals(1, destination.traitPoints.size());
+			Assertions.assertEquals("Steve", destination.traitPoints.get(0).properties().get("player_name"));
 		} finally {
 			lifecycle.close();
 		}

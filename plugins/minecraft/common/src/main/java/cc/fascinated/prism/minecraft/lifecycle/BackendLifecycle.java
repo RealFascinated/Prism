@@ -75,7 +75,9 @@ public final class BackendLifecycle {
 			return false;
 		}
 		joinedPlayers.add(playerUuid);
-		destination.traits(actor, traits);
+		Map<String, Object> snapshot = new LinkedHashMap<>(traits);
+		snapshot.put(PLAYER_NAME_KEY, playerName);
+		destination.traits(actor, snapshot);
 		return true;
 	}
 
