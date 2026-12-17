@@ -266,7 +266,7 @@ public class ActorPresenceService {
 		Boolean truncated = null;
 		Long totalGroups = null;
 		List<String> keep = null;
-		List<String> names = List.of("");
+		List<String> names = List.of(plan.partitionValue() == null ? "" : plan.partitionValue());
 		if (plan.byServer()) {
 			List<QueryRow> ranking = run(ActorPresenceSql.seriesRanking(plan, scan, settings));
 			int keepCount = Math.min(ranking.size(), this.queryProperties.maxGroups());

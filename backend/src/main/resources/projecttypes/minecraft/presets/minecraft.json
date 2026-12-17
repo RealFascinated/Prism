@@ -46,7 +46,7 @@
 		}
 	],
 	"inactivitySeconds": null,
-	"activity": ["player.join", "player.heartbeat"],
+	"activity": ["player.join", "player.heartbeat", "network.join", "network.heartbeat"],
 	"acquisition": [
 		{"key": "join_host", "format": "DNS", "maxLength": 253},
 		{"key": "country", "format": "ISO_ALPHA2", "maxLength": 2},

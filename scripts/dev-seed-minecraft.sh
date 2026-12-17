@@ -16,66 +16,24 @@ PROJECT_NAME="Minecraft Network"
 PROJECT_SLUG="minecraft-network"
 COOKIES="$(mktemp)"
 SEED_BATCHES="$(mktemp)"
-INGEST_RESPONSE="$(mktemp)"
-trap 'rm -f "$COOKIES" "$SEED_BATCHES" "$INGEST_RESPONSE"' EXIT
+trap 'rm -f "$COOKIES" "$SEED_BATCHES"' EXIT
+# shellcheck source=scripts/dev-seed-common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/dev-seed-common.sh"
 
-# call <method> <path> [json-body]: session-authenticated request with the XSRF header the API expects.
-call() {
-	local method="$1" path="$2" body="${3:-}"
-	local xsrf
-	xsrf=$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$COOKIES" 2>/dev/null | tail -1)
-	local args=(-sS --fail-with-body -X "$method" -b "$COOKIES" -c "$COOKIES" -H 'content-type: application/json' -H "X-XSRF-TOKEN: $xsrf" "$API$path")
-	if [[ -n "$body" ]]; then
-		args+=(-d "$body")
-	fi
-	curl "${args[@]}"
-}
-
-echo "Logging in as $EMAIL"
-curl -sS -f -c "$COOKIES" "$API/setup/status" >/dev/null
-call POST /auth/login "$(jq -n --arg e "$EMAIL" --arg p "$PASSWORD" '{email:$e,password:$p}')" >/dev/null
-
+seed_login
 echo "Creating org and minecraft project"
-ORG_ID=$(call GET /orgs | jq -r --arg s "$ORG_SLUG" '.[] | select(.slug == $s) | .id')
-if [[ -z "$ORG_ID" ]]; then
-	ORG_ID=$(call POST /orgs "$(jq -n --arg n "$ORG_NAME" --arg s "$ORG_SLUG" '{name:$n,slug:$s}')" | jq -r .id)
-fi
-EXISTING_PROJECT_ID=$(call GET "/orgs/$ORG_ID/projects" | jq -r --arg s "$PROJECT_SLUG" '.[] | select(.slug == $s) | .id')
-if [[ -n "$EXISTING_PROJECT_ID" ]]; then
-	echo "Project $PROJECT_SLUG already exists in $ORG_SLUG: the seed runs once per project and re-running would double count." >&2
-	echo "To seed again, archive and delete project $EXISTING_PROJECT_ID, then re-run." >&2
-	exit 1
-fi
-PROJECT_ID=$(call POST "/orgs/$ORG_ID/projects" "$(jq -n --arg n "$PROJECT_NAME" --arg s "$PROJECT_SLUG" '{name:$n,slug:$s,retentionDays:365,type:"minecraft"}')" | jq -r .id)
-
-# Projects start with only the generic actor kind; the player kind comes from the minecraft preset.
-call PUT "/projects/$PROJECT_ID/actor-kinds/player" '{"expectedRevision":0,"preset":"minecraft"}' >/dev/null
-KEY=$(call POST "/projects/$PROJECT_ID/api-keys" '{"name":"Minecraft seed","kind":"SECRET"}' | jq -r .key)
-
+ORG_ID=$(seed_org_id "$ORG_NAME" "$ORG_SLUG")
+PROJECT_ID=$(seed_project_create "$ORG_ID" "$PROJECT_NAME" "$PROJECT_SLUG")
+KEY=$(seed_project_key "$PROJECT_ID")
 
 # Server IDs must be UUIDv7; the generator prints the two IDs, one per line.
-mapfile -t SERVER_IDS < <(python3 -c '
-import secrets, time, uuid
-for _ in range(2):
-    unix_millis = time.time_ns() // 1_000_000
-    random_a = secrets.randbits(12)
-    random_b = secrets.randbits(62)
-    value = (unix_millis << 80) | (0x7 << 76) | (random_a << 64) | (0b10 << 62) | random_b
-    print(uuid.UUID(int=value))
-    time.sleep(0.002)
-')
+mapfile -t SERVER_IDS < <(seed_server_ids 2)
 LOBBY_ID="${SERVER_IDS[0]}"
 SURVIVAL_ID="${SERVER_IDS[1]}"
 
 echo "Registering servers lobby-1 and survival-1"
-register_server() {
-	local server_id="$1" name="$2"
-	curl -sS --fail-with-body -X PUT "$API/servers/$server_id/registration" \
-		-H "authorization: Bearer $KEY" -H 'content-type: application/json' \
-		-d "$(jq -n --arg n "$name" '{name:$n,software:"paper",plugin_version:"dev-seed",game_version:"1.21.8"}')" >/dev/null
-}
-register_server "$LOBBY_ID" lobby-1
-register_server "$SURVIVAL_ID" survival-1
+seed_register_server "$KEY" "$LOBBY_ID" "$(jq -n '{name:"lobby-1",software:"paper",plugin_version:"dev-seed",game_version:"1.21.8"}')"
+seed_register_server "$KEY" "$SURVIVAL_ID" "$(jq -n '{name:"survival-1",software:"paper",plugin_version:"dev-seed",game_version:"1.21.8"}')"
 
 # Each line of the generator output is one ingest batch (events or gauges); a batch is rejected only if the API says so.
 echo "Generating and ingesting three days of sessions and gauges"
@@ -190,39 +148,7 @@ emit("metrics", metrics)
 print(f"{len(sessions)} sessions, {len(events)} events, {len(metrics)} gauge points", file=sys.stderr)
 PY
 
-batch_count=0
-rejected_total=0
-# post_batch <batch>: prints the ingest response. Enabling the player kind starts a backfill that pauses ingest for
-# the project (503 project_maintenance), so that one answer is retried for up to five minutes.
-post_batch() {
-	local batch="$1" attempt status
-	for attempt in $(seq 1 60); do
-		status=$(printf '%s' "$batch" | curl -sS -o "$INGEST_RESPONSE" -w '%{http_code}' -X POST "$API/ingest" -H "authorization: Bearer $KEY" -H 'content-type: application/json' --data-binary @-)
-		if [[ "$status" == "503" ]] && jq -e '.code == "project_maintenance"' "$INGEST_RESPONSE" >/dev/null; then
-			sleep 5
-			continue
-		fi
-		if [[ "$status" != 2* ]]; then
-			echo "ingest failed after $batch_count batches: HTTP $status $(cat "$INGEST_RESPONSE")" >&2
-			exit 1
-		fi
-		cat "$INGEST_RESPONSE"
-		return 0
-	done
-	echo "project stayed under maintenance for five minutes" >&2
-	exit 1
-}
-
-while IFS= read -r batch; do
-	response=$(post_batch "$batch")
-	rejected=$(jq '(.rejected // []) + (.rejected_metrics // []) | length' <<<"$response")
-	if [[ "$rejected" != "0" ]]; then
-		echo "  batch rejected items: $(jq -c '(.rejected // []) + (.rejected_metrics // [])' <<<"$response" | head -c 400)" >&2
-		rejected_total=$((rejected_total + rejected))
-	fi
-	batch_count=$((batch_count + 1))
-done <"$SEED_BATCHES"
-echo "Ingested $batch_count batches, $rejected_total rejected items"
+seed_ingest "$KEY" "$SEED_BATCHES"
 
 cat <<EOF
 Seeded minecraft project "$PROJECT_NAME" (slug $PROJECT_SLUG) in org "$ORG_NAME" (slug $ORG_SLUG).

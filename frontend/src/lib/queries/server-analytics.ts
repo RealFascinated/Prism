@@ -56,7 +56,7 @@ export type ServerRow = {
 
 /**
  * The gauge a server's tick rate comes from. Folia has no global TPS, only the lowest region TPS;
- * a proxy reports no ticks at all, so its telemetry is unavailable without the Paper plugin.
+ * a proxy has no ticks or worlds, so it has no backend telemetry at all.
  *
  * @param software the software the server registered with
  */
@@ -92,8 +92,9 @@ export function serverTelemetryRequest(
 		from: instants.from.toISOString(),
 		to: instants.to.toISOString(),
 	}
+	// A table (one row per server) needs `metrics`; a bare `aggregation` without `interval` returns a series instead.
 	return shape === "latest"
-		? { ...scope, aggregation: "latest" }
+		? { ...scope, metrics: [{ key: "value", aggregation: "latest" }] }
 		: { ...scope, aggregation: "avg", interval: "auto" }
 }
 
@@ -407,7 +408,8 @@ export type ServerAggregation = "latest" | "avg" | "max"
 export type ServerQueryTemplate = Omit<GameAnalyticsRequest, "from" | "to">
 
 /**
- * The gauge query of one server. The server filter is part of every gauge read, so a server's
+ * The gauge table of one server: one row per group, so its value reads as a table rather than a
+ * series. The server filter is part of every gauge read, so a server's
  * figures never include another server's values.
  *
  * @param serverId the server the page is scoped to
@@ -424,9 +426,28 @@ export function serverGaugeTemplate(
 	return {
 		source: "metrics",
 		metric,
-		aggregation,
+		metrics: [{ key: "value", aggregation }],
 		filters: [{ property: "server", op: "eq", value: serverId }],
 		...(groupBy.length === 0 ? {} : { group_by: [...groupBy] }),
+	}
+}
+
+/**
+ * The gauge of one server as an average per bucket over the range, for its chart.
+ *
+ * @param serverId the server the page is scoped to
+ * @param metric the metric name from the pack
+ */
+export function serverGaugeSeriesTemplate(
+	serverId: string,
+	metric: string
+): ServerQueryTemplate {
+	return {
+		source: "metrics",
+		metric,
+		aggregation: "avg",
+		interval: "auto",
+		filters: [{ property: "server", op: "eq", value: serverId }],
 	}
 }
 
@@ -446,7 +467,7 @@ export function serverEventTemplate(
 	return {
 		source: "events",
 		event_name: eventName,
-		aggregation: "count",
+		metrics: [{ key: "value", aggregation: "count" }],
 		filters: [{ property: "server", op: "eq", value: serverId }],
 		...(groupBy.length === 0 ? {} : { group_by: [...groupBy] }),
 	}

@@ -15,6 +15,7 @@ import {
 	serverMetric,
 	serverStaleMilliseconds,
 	serverStatus,
+	serverTelemetryRequest,
 	seriesByServer,
 	showsVisitNotice,
 } from "./server-analytics"
@@ -41,6 +42,17 @@ function server(
 const emptyTelemetry = { latest: {}, series: {} }
 
 describe("answer readers", () => {
+	test("regression: the latest-value request asks for a table, not a series of buckets", () => {
+		const request = serverTelemetryRequest(
+			serverMetric.tps,
+			{ from: new Date("2026-12-10T00:00:00Z"), to: new Date("2026-12-17T00:00:00Z") },
+			"latest"
+		)
+
+		expect(request.interval).toBeUndefined()
+		expect(request.metrics).toEqual([{ key: "value", aggregation: "latest" }])
+	})
+
 	const latestResponse = {
 		from: "2026-12-10T00:00:00Z",
 		to: "2026-12-17T00:00:00Z",

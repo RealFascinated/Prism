@@ -9,6 +9,8 @@ import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.actor.service.ActorSnapshotService;
 import cc.fascinated.prism.analytics.actor.service.maintenance.ActorDayBackfillService;
 import cc.fascinated.prism.analytics.actor.service.maintenance.FirstTouchMaintenance;
+import cc.fascinated.prism.analytics.actor.service.session.SessionInterval;
+import cc.fascinated.prism.analytics.actor.service.session.SessionRow;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryWindows;
@@ -17,9 +19,11 @@ import cc.fascinated.prism.analytics.query.dto.PresenceResult;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.common.time.TimeRanges.Range;
 import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
+import cc.fascinated.prism.support.SessionFixtures;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import com.clickhouse.client.api.Client;
 import java.sql.Timestamp;
@@ -153,6 +157,18 @@ class ActorPresenceTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void regressionServerFilteredSeriesReportsThatServersPeak() {
+		long start = ACTIVITY.toEpochMilli();
+		insertServerSession("server-one", start, start + 3_600_000L);
+
+		PresenceResult result = presence("presence_series", DAY_START, DAY_END, "\"interval\":\"1h\","
+			+ "\"filters\":[{\"property\":\"server\",\"op\":\"eq\",\"value\":\"server-one\"}],", "");
+
+		assertThat(result.series()).hasSize(1);
+		assertThat(result.series().getFirst().peak()).isEqualTo(1L);
+	}
+
+	@Test
 	void acquisitionBreakdownGroupsActorsByTheirFirstTouchValue() {
 		insertEntrant("actor-one", "first.example");
 		insertEntrant("actor-two", "second.example");
@@ -222,6 +238,13 @@ class ActorPresenceTests extends IntegrationTestBase {
 		ObjectNode body = (ObjectNode) mapper.readTree(json);
 		QueryRequest request = mapper.treeToValue(body, QueryRequest.class);
 		return presence.query(projectId, projects.findById(projectId).orElseThrow(), request);
+	}
+
+	private void insertServerSession(String serverId, long startMillis, long endMillis) {
+		SessionRow row = new SessionRow(projectId, KIND, "actor-one", "backend", SessionInterval.Scope.PARTITION,
+			serverId, 1L, false, startMillis, endMillis, endMillis, List.of(new Range(startMillis, endMillis)), List.of(),
+			0L, SessionInterval.CloseReason.QUIT, false, false, false, Map.of(), RETENTION_DAYS);
+		SessionFixtures.insertStoredSessions(client, List.of(row));
 	}
 
 	private void insertEntrant(String actorId, String host) {
