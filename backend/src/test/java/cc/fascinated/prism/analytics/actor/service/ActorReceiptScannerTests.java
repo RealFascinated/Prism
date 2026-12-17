@@ -37,7 +37,7 @@ class ActorReceiptScannerTests extends SessionStoreTestBase {
 		List.of(new Stream("backend", false, List.of("backend"), "player.join", "player.heartbeat", "player.quit", null,
 			60, null)), null, List.of(), List.of());
 	private static final ActorBuildProperties PROPERTIES = new ActorBuildProperties(Duration.ofSeconds(30),
-		Duration.ofSeconds(5), Duration.ofSeconds(10), 2, Duration.ofMinutes(5), Duration.ofHours(1));
+		Duration.ofSeconds(5), Duration.ofSeconds(10), 2, Duration.ofMinutes(5), Duration.ofHours(1), true);
 
 	private final UUID projectId = UUID.randomUUID();
 	private final UUID otherProjectId = UUID.randomUUID();
