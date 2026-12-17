@@ -3,6 +3,7 @@ package cc.fascinated.prism.analytics.pack.model;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.networknt.schema.Schema;
 import java.util.List;
 import java.util.Map;
@@ -39,11 +40,20 @@ public record ProjectPack(String type, String label, List<String> pageIds, List<
 	 *                      per pack is
 	 * @param fields the optional fields the event may carry
 	 * @param enriched the keys Prism fills in on this event itself, which a client may never send
+	 * @param transientFields the top-level SECRET fields the event may carry only to be read at ingest and never stored
 	 * @param schema a JSON Schema (draft 2020-12) the event's properties must satisfy, or {@code null} for none
 	 */
 	@JsonIgnoreProperties(ignoreUnknown = false)
 	public record EventDescriptor(String name, String label, List<String> layers, boolean firstActivity,
-		List<EventField> fields, List<String> enriched, JsonNode schema) {
+		List<EventField> fields, List<String> enriched, @JsonProperty("transient") List<String> transientFields,
+		JsonNode schema) {
+
+		/**
+		 * Treats a manifest without a {@code transient} list as declaring none.
+		 */
+		public EventDescriptor {
+			transientFields = transientFields == null ? List.of() : transientFields;
+		}
 	}
 
 	/**

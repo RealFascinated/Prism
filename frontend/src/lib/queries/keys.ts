@@ -16,6 +16,7 @@ export const queryKeys = {
 	orgAuditEvents: (orgId: string, filters: unknown) =>
 		["orgs", orgId, "audit-events", filters] as const,
 	adminMetrics: () => ["admin", "metrics"] as const,
+	adminGeo: () => ["admin", "geo"] as const,
 	project: (projectId: string) => ["projects", projectId] as const,
 	actorPresets: (projectId: string) =>
 		["projects", projectId, "actor-presets"] as const,

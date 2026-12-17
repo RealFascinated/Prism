@@ -5489,6 +5489,46 @@
         }
       }
     },
+    "/api/v1/admin/geo" : {
+      "get" : {
+        "tags" : [ "geo-status-controller" ],
+        "summary" : "Get the geography status",
+        "description" : "Administrators only",
+        "operationId" : "status_2",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GeoStatusResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/user/access-tokens/{tokenId}" : {
       "delete" : {
         "tags" : [ "access-token-controller" ],
@@ -7938,6 +7978,32 @@
             "type" : "string"
           },
           "definition" : { }
+        }
+      },
+      "GeoStatusResponse" : {
+        "type" : "object",
+        "properties" : {
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "availability" : {
+            "type" : "string",
+            "enum" : [ "disabled", "license key missing", "not downloaded", "available", "expired" ]
+          },
+          "edition" : {
+            "type" : "string"
+          },
+          "buildDate" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastRefresh" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastError" : {
+            "type" : "string"
+          }
         }
       },
       "DeleteMetricsRequest" : {

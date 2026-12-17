@@ -30,6 +30,7 @@ public record IngestRequest(
 	 * @param actorKind  kind of the actor, one the project has enabled; sent with {@code actorId}
 	 * @param actorId    the actor's identifier within its kind, at most 1024 characters, case-sensitive
 	 * @param properties optional flat object of string, number and boolean values
+	 * @param clientIp   the player's address on a network.join from a SECRET key; read at ingest, never stored or returned
 	 */
 	public record IngestEvent(
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) @JsonProperty("event_name") String eventName,
@@ -40,7 +41,8 @@ public record IngestRequest(
 		@Schema(example = "7f3c2a1e-9b4d-4c8a-8e5f-1a2b3c4d5e6f", maxLength = 1024)
 		@JsonProperty("actor_id") String actorId,
 		@Schema(description = "Flat object of string, number or boolean values. Keys: letters, digits, underscores; no leading digit.")
-		java.util.Map<String, Object> properties) {
+		java.util.Map<String, Object> properties,
+		@Schema(hidden = true) @JsonProperty(value = "client_ip", access = JsonProperty.Access.WRITE_ONLY) String clientIp) {
 	}
 
 	/**

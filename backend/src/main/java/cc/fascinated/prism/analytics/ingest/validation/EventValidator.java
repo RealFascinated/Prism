@@ -2,10 +2,14 @@ package cc.fascinated.prism.analytics.ingest.validation;
 
 import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
-import cc.fascinated.prism.common.time.Rfc3339;
-import cc.fascinated.prism.common.validation.PropertyKeys;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.dto.RejectedEvent;
+import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
+import cc.fascinated.prism.common.geo.CountryLookup;
+import cc.fascinated.prism.common.time.Rfc3339;
+import cc.fascinated.prism.common.validation.PropertyKeys;
+import cc.fascinated.prism.common.web.IpLiterals;
+import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -14,6 +18,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -21,16 +26,27 @@ import tools.jackson.databind.JsonNode;
  * Validates and normalises the events of a batch before they reach ClickHouse. ClickHouse only parses rows at flush
  * time, so a single malformed row would fail the whole insert and make the SDK retry a poisoned batch forever;
  * every row that survives this class is guaranteed to insert.
+ * <p>
+ * Country is the one value resolved here: an address is looked up in memory and only the country is kept, so no address
+ * reaches a {@link ValidatedEvent}.
  */
 @Component
 public class EventValidator {
 
+	/** The top-level event field that carries a transient entry address, read at ingest and never stored. */
+	static final String CLIENT_IP_FIELD = "client_ip";
+	/** The property that carries the country, filled in by Prism on events whose pack enriches it. */
+	static final String COUNTRY_KEY = "country";
+
 	private final IngestProperties properties;
 	private final ActorContextValidator actorContextValidator;
+	private final CountryLookup countryLookup;
 
-	public EventValidator(IngestProperties properties, ActorContextValidator actorContextValidator) {
+	public EventValidator(IngestProperties properties, ActorContextValidator actorContextValidator,
+		CountryLookup countryLookup) {
 		this.properties = properties;
 		this.actorContextValidator = actorContextValidator;
+		this.countryLookup = countryLookup;
 	}
 
 	/**
@@ -65,16 +81,84 @@ public class EventValidator {
 		String eventName = validateEventName(event.get("event_name"));
 		Instant timestamp = validateTimestamp(event.get("timestamp"), receivedAt, skew);
 		Double value = validateValue(event.get("value"));
+		EventDescriptor descriptor = batch.eventsByName().get(eventName);
+		int propertyLimit = properties.maxPropertiesPerEvent() - (descriptor == null ? 0 : descriptor.enriched().size());
+		Map<String, Object> eventProperties = validateProperties(event.get("properties"), propertyLimit);
+		Optional<String> transientAddress = validateClientIp(event.get(CLIENT_IP_FIELD), eventName, descriptor,
+			eventProperties, batch);
 		ActorPair pair = validateActorPair(event, batch);
-		Map<String, Object> eventProperties = validateProperties(event.get("properties"));
+		Map<String, Object> normalized = pair == null
+			? actorContextValidator.validate(eventName, eventProperties, null, null, batch)
+			: actorContextValidator.validate(eventName, eventProperties, pair.rules(), pair.id(), batch);
+		countryOf(descriptor, transientAddress, batch).ifPresent((country) -> normalized.put(COUNTRY_KEY, country));
 		if (pair == null) {
-			Map<String, Object> normalized = actorContextValidator.validate(eventName, eventProperties, null, null,
-				batch);
 			return new ValidatedEvent(eventName, timestamp, value, ActorKindNames.UNATTRIBUTED, "", normalized);
 		}
-		Map<String, Object> normalized = actorContextValidator.validate(eventName, eventProperties, pair.rules(),
-			pair.id(), batch);
 		return new ValidatedEvent(eventName, timestamp, value, pair.kind(), pair.id(), normalized);
+	}
+
+	/**
+	 * Reads the transient entry address of an event. Only a SECRET key may send it, only on an event whose pack declares it
+	 * transient, and only with a layer the event declares. The address is checked as a strict literal and then used by the
+	 * caller for a lookup only; no rejection repeats it.
+	 *
+	 * @param node the top-level {@code client_ip} field, or {@code null} when absent
+	 * @param eventName the event name, already validated
+	 * @param descriptor the pack's description of the event, or {@code null} for an event the pack does not describe
+	 * @param eventProperties the event's properties, already validated
+	 * @param batch the key kind and pack of the batch
+	 * @return the literal address, or empty when the field is absent or null
+	 */
+	private static Optional<String> validateClientIp(JsonNode node, String eventName, EventDescriptor descriptor,
+		Map<String, Object> eventProperties, ActorBatchContext batch) {
+		if (node == null || node.isNull()) {
+			return Optional.empty();
+		}
+		if (batch.keyKind() != ApiKeyKind.SECRET) {
+			throw new EventRejection(RejectionCode.INVALID_ACTOR_CONTEXT, "client_ip is only accepted with a SECRET key");
+		}
+		if (descriptor == null || !descriptor.transientFields().contains(CLIENT_IP_FIELD)) {
+			throw new EventRejection(RejectionCode.INVALID_ACTOR_CONTEXT, "client_ip is not accepted on " + eventName);
+		}
+		if (eventProperties.containsKey(CLIENT_IP_FIELD)) {
+			throw new EventRejection(RejectionCode.INVALID_ACTOR_CONTEXT,
+				"client_ip must be sent as its own field, not inside properties");
+		}
+		if (!(eventProperties.get(ActorContextValidator.LAYER_KEY) instanceof String layer)
+			|| !descriptor.layers().contains(layer)) {
+			throw new EventRejection(RejectionCode.INVALID_ACTOR_CONTEXT, "client_ip needs a layer that " + eventName
+				+ " declares");
+		}
+		if (!node.isString()) {
+			throw new EventRejection(RejectionCode.INVALID_ACTOR_CONTEXT, "client_ip must be an IPv4 or IPv6 address");
+		}
+		Optional<String> literal = IpLiterals.parse(node.stringValue());
+		if (literal.isEmpty()) {
+			throw new EventRejection(RejectionCode.INVALID_ACTOR_CONTEXT, "client_ip must be an IPv4 or IPv6 address");
+		}
+		return literal;
+	}
+
+	/**
+	 * Resolves the country of an event whose pack enriches it. The transient address of an entry event wins; otherwise the
+	 * browser address of a PUBLIC key's batch is used, so only page views from a browser get one.
+	 *
+	 * @param descriptor the pack's description of the event, or {@code null}
+	 * @param transientAddress the entry address the event carried, or empty
+	 * @param batch the batch, which carries the browser address when the request came from a browser
+	 * @return the uppercase country code, or empty when none applies or none is known
+	 */
+	private Optional<String> countryOf(EventDescriptor descriptor, Optional<String> transientAddress, ActorBatchContext batch) {
+		if (descriptor == null || !descriptor.enriched().contains(COUNTRY_KEY)) {
+			return Optional.empty();
+		}
+		if (transientAddress.isPresent()) {
+			return countryLookup.lookup(transientAddress.get());
+		}
+		if (descriptor.transientFields().isEmpty()) {
+			return batch.browserAddress().flatMap(countryLookup::lookup);
+		}
+		return Optional.empty();
 	}
 
 	/**
@@ -178,16 +262,22 @@ public class EventValidator {
 		return node.doubleValue();
 	}
 
-	private Map<String, Object> validateProperties(JsonNode node) {
+	/**
+	 * Reads the properties of an event, refusing more than the limit the event may store.
+	 *
+	 * @param node the {@code properties} field, or {@code null}
+	 * @param limit the most properties the client may send, which is the stored bound less the keys Prism adds
+	 * @return the properties in their sent order
+	 */
+	private Map<String, Object> validateProperties(JsonNode node, int limit) {
 		if (node == null || node.isNull()) {
-			return Map.of();
+			return new LinkedHashMap<>();
 		}
 		if (!node.isObject()) {
 			throw new EventRejection(RejectionCode.INVALID_PROPERTY_VALUE, "properties must be a flat object");
 		}
-		if (node.size() > properties.maxPropertiesPerEvent()) {
-			throw new EventRejection(RejectionCode.TOO_MANY_PROPERTIES,
-				"more than " + properties.maxPropertiesPerEvent() + " properties");
+		if (node.size() > limit) {
+			throw new EventRejection(RejectionCode.TOO_MANY_PROPERTIES, "more than " + limit + " properties");
 		}
 		Map<String, Object> result = new LinkedHashMap<>();
 		for (Map.Entry<String, JsonNode> entry : node.properties()) {

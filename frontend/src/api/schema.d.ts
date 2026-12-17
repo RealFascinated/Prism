@@ -1111,6 +1111,26 @@ export interface paths {
 		patch?: never
 		trace?: never
 	}
+	"/api/v1/admin/geo": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		/**
+		 * Get the geography status
+		 * @description Administrators only
+		 */
+		get: operations["status_2"]
+		put?: never
+		post?: never
+		delete?: never
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
 	"/api/v1/user/access-tokens/{tokenId}": {
 		parameters: {
 			query?: never
@@ -2228,6 +2248,22 @@ export interface components {
 			projectId?: string
 			projectSlug?: string
 			definition?: unknown
+		}
+		GeoStatusResponse: {
+			enabled?: boolean
+			/** @enum {string} */
+			availability?:
+				| "disabled"
+				| "license key missing"
+				| "not downloaded"
+				| "available"
+				| "expired"
+			edition?: string
+			/** Format: date-time */
+			buildDate?: string
+			/** Format: date-time */
+			lastRefresh?: string
+			lastError?: string
 		}
 		DeleteMetricsRequest: {
 			names: string[]
@@ -6492,6 +6528,44 @@ export interface operations {
 			}
 			/** @description Not Found */
 			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	status_2: {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		requestBody?: never
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"*/*": components["schemas"]["GeoStatusResponse"]
+				}
+			}
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Forbidden */
+			403: {
 				headers: {
 					[name: string]: unknown
 				}

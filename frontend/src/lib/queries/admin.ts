@@ -9,3 +9,8 @@ export const adminMetricsQuery = queryOptions({
 	queryFn: async () =>
 		toMetricsLocation(requireData(await api.GET("/api/v1/admin/metrics"))),
 })
+
+export const adminGeoStatusQuery = queryOptions({
+	queryKey: queryKeys.adminGeo(),
+	queryFn: async () => requireData(await api.GET("/api/v1/admin/geo")),
+})

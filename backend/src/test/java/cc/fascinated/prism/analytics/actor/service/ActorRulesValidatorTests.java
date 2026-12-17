@@ -84,7 +84,7 @@ class ActorRulesValidatorTests {
 
 	private static Map<String, EventDescriptor> eventsWith(EventField... fields) {
 		return Map.of("network.join", new EventDescriptor("network.join", "Network joined", List.of("proxy"), true,
-			List.of(fields), List.of(), null));
+			List.of(fields), List.of(), List.of(), null));
 	}
 
 	private static ActorRules presetWith(Map<String, ValueFormat> required, Acquisition... acquisition) {

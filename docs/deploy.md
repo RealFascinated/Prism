@@ -100,6 +100,21 @@ On Coolify, run the same command in the API container's terminal (`java -jar pri
 
 Project icons are encoded to WebP with a `cwebp` binary that the library extracts into `java.io.tmpdir` and executes. The image already points `java.io.tmpdir` at `/tmp/prism`, owned by the non-root `prism` user. If you mount a volume or change the tmpfs settings, keep that directory writable and not mounted `noexec`, otherwise icon uploads fail.
 
+### Geography
+
+Prism resolves a country from an event's IP address with MaxMind's GeoLite2 Country database. Set the account id and licence key as secrets on the API service:
+
+- `GEO_ACCOUNT_ID`: the MaxMind account id.
+- `GEO_LICENSE_KEY`: the MaxMind licence key.
+
+The API downloads the database on start and then every 7 days, and skips the download when the published checksum has not changed. The database is not bundled with the image. Without a licence key nothing is downloaded and no country is resolved; the admin metrics page shows the reason.
+
+The database lives in `PRISM_GEO_DIRECTORY` (default `/var/lib/prism/geo`). Mount a persistent volume there, owned by the `prism` user, so a restart does not wait for a new download. When several API instances share the volume, the first one to refresh writes the file and the others pick it up within 5 minutes. Set `PRISM_GEO_ENABLED=false` to turn geography off entirely.
+
+For local development, point `PRISM_GEO_DIRECTORY` at a host folder, for example `./docker/geo`, and mount it into the API container.
+
+This product includes GeoLite2 data created by MaxMind.
+
 ### Routing `/api`
 
 The web hostname serves both services. In Coolify, give the API service the domain with a path prefix, for example `https://prism.fascinated.cc/api`, and keep the web service on `https://prism.fascinated.cc`. Traefik picks the longest matching rule, so `/api/...` reaches the API and everything else reaches the web app. Do not strip the prefix: the API's routes already start with `/api` (`/api/v1/...`).

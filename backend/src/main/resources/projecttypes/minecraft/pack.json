@@ -39,7 +39,8 @@
 				{"key": "country", "format": "ISO_ALPHA2"},
 				{"key": "platform", "format": "ENUM", "values": ["java", "bedrock"]}
 			],
-			"enriched": ["country"]
+			"enriched": ["country"],
+			"transient": ["client_ip"]
 		},
 		{"name": "network.heartbeat", "label": "Network heartbeat", "layers": ["proxy"], "firstActivity": false, "fields": [], "enriched": []},
 		{"name": "network.switch", "label": "Network switch", "layers": ["proxy"], "firstActivity": false, "fields": [], "enriched": []},

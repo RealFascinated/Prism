@@ -346,7 +346,7 @@ class ActorCohortSqlTests {
 
 	private static ProjectPack pack() {
 		ProjectPack.EventDescriptor pageView = new ProjectPack.EventDescriptor(EVENT, "Page view", List.of("web"), true,
-			List.of(), List.of(), null);
+			List.of(), List.of(), List.of(), null);
 		return new ProjectPack("web", "Web", List.of(), List.of(), Map.of(), Map.of(), List.of(pageView), List.of(),
 			Map.of(), null);
 	}

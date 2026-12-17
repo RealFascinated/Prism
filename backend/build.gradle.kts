@@ -49,6 +49,8 @@ dependencies {
 	implementation("com.twelvemonkeys.imageio:imageio-webp:3.15.3")
 	implementation("net.coobird:thumbnailator:0.4.21")
 	implementation("com.sksamuel.scrimage:scrimage-webp:4.3.2")
+	implementation("com.maxmind.geoip2:geoip2:5.3.0")
+	implementation("org.apache.commons:commons-compress:1.28.0")
 
 	testImplementation("org.springframework.boot:spring-boot-starter-test")
 	testImplementation("org.springframework.boot:spring-boot-testcontainers")

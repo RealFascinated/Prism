@@ -65,4 +65,27 @@ class ClientIpResolverTests {
 	void trustsHeaderFromIpv6Proxy() {
 		assertThat(resolve(resolver, "2001:db8:ffff::1", "203.0.113.7")).isEqualTo("203.0.113.7");
 	}
+
+	@Test
+	void forwardedResolutionIsEmptyWithoutHeader() {
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		request.setRemoteAddr("10.0.0.5");
+		assertThat(resolver.resolveForwarded(request)).isEmpty();
+	}
+
+	@Test
+	void forwardedResolutionIsEmptyForUntrustedPeer() {
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		request.setRemoteAddr("198.51.100.9");
+		request.addHeader(HEADER, "203.0.113.7");
+		assertThat(resolver.resolveForwarded(request)).isEmpty();
+	}
+
+	@Test
+	void forwardedResolutionReturnsHeaderFromTrustedPeer() {
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		request.setRemoteAddr("10.0.0.5");
+		request.addHeader(HEADER, "203.0.113.7");
+		assertThat(resolver.resolveForwarded(request)).contains("203.0.113.7");
+	}
 }

@@ -11,8 +11,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.service.IngestService;
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.common.web.ClientIpProperties;
+import cc.fascinated.prism.common.web.ClientIpResolver;
 import cc.fascinated.prism.common.exception.ProblemExceptionHandler;
 import cc.fascinated.prism.common.web.ApiPaths;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,7 +35,8 @@ class IngestContentNegotiationTests {
 		IngestProperties properties = mock(IngestProperties.class);
 		when(ingestService.authenticateHeader(any(), any()))
 			.thenThrow(new ApiException(HttpStatus.UNAUTHORIZED, "invalid_key", "The API key is not valid for this request"));
-		mockMvc = MockMvcBuilders.standaloneSetup(new IngestController(ingestService, properties))
+		mockMvc = MockMvcBuilders.standaloneSetup(new IngestController(ingestService, properties,
+			new ClientIpResolver(new ClientIpProperties("CF-Connecting-IP", List.of()))))
 			.setControllerAdvice(new ProblemExceptionHandler()).build();
 	}
 

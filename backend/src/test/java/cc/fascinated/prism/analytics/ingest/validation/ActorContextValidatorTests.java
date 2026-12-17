@@ -11,11 +11,17 @@ import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
 import cc.fascinated.prism.analytics.pack.service.EventPropertySchemas;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
+import cc.fascinated.prism.common.geo.CountryDatabase;
+import cc.fascinated.prism.common.geo.CountryLookup;
+import cc.fascinated.prism.common.geo.GeoProperties;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
+import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -33,8 +39,10 @@ class ActorContextValidatorTests {
 		Duration.ofDays(7), Duration.ofHours(1), 128, 16, 256, Duration.ofHours(1), 512, 1000, 20_000);
 	private static final Set<String> SESSION_TOPOLOGY_IDS = Set.of("default", "minecraft");
 	private static final PackRegistry PACKS = new PackRegistry(MAPPER, List.of("generic", "minecraft"), SESSION_TOPOLOGY_IDS);
+	private static final GeoProperties GEO_OFF = new GeoProperties(false, Path.of("unused"), null, null);
 	private static final EventValidator VALIDATOR = new EventValidator(PROPERTIES,
-		new ActorContextValidator(PROPERTIES));
+		new ActorContextValidator(PROPERTIES),
+		new CountryLookup(GEO_OFF, new CountryDatabase(GEO_OFF, Clock.systemUTC())));
 	private static final String PLAYER_UUID = "123e4567-e89b-42d3-a456-426614174000";
 	private static final String SERVER_UUID = "018f3c2a-7b8c-7d4e-9f10-0123456789ab";
 	private static final String TRAIT_REVISION = "018f3c2a-7b8c-7d4e-9f10-0123456789cd";
@@ -130,7 +138,7 @@ class ActorContextValidatorTests {
 		ActorRules rules = withStreamKeys(rulesByKind(minecraft).get("player"), new StreamKeys("target", null, 8,
 			"grace_ms", 1000, new ActivityWindow("active_ms", "window_ms", 300_000)));
 		ActorBatchContext batch = new ActorBatchContext(ApiKeyKind.SECRET, Map.of("player", rules),
-			eventsByName(minecraft), minecraft.propertySchemas());
+			eventsByName(minecraft), minecraft.propertySchemas(), Optional.empty());
 
 		assertThat(outcome(playerEvent("player.join", "backend", "\"target\":\"lobby\",\"grace_ms\":1000"), batch))
 			.isEqualTo("accepted");
@@ -308,7 +316,7 @@ class ActorContextValidatorTests {
 
 	private static ActorBatchContext batchOf(ProjectPack pack) {
 		return new ActorBatchContext(ApiKeyKind.SECRET, rulesByKind(pack), eventsByName(pack),
-			pack.propertySchemas());
+			pack.propertySchemas(), Optional.empty());
 	}
 
 	/**
@@ -323,7 +331,7 @@ class ActorContextValidatorTests {
 	private static ProjectPack withEventSchema(ProjectPack pack, String eventName, String schemaJson) throws Exception {
 		List<EventDescriptor> events = pack.events().stream().map((event) -> event.name().equals(eventName)
 			? new EventDescriptor(event.name(), event.label(), event.layers(), event.firstActivity(), event.fields(),
-				event.enriched(), MAPPER.readTree(schemaJson))
+				event.enriched(), List.of(), MAPPER.readTree(schemaJson))
 			: event).toList();
 		return new ProjectPack(pack.type(), pack.label(), pack.pageIds(), pack.pages(), pack.presets(),
 			pack.layerNames(), events, pack.metrics(), EventPropertySchemas.compile(events), pack.sessionTopology());

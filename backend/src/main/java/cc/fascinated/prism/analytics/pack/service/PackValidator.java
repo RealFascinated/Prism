@@ -112,6 +112,7 @@ public final class PackValidator {
 			}
 			validateFields(event.fields());
 			validateEnriched(event);
+			validateTransient(event);
 		}
 		if (firstActivityCount > 1) {
 			throw reject("a pack has at most one firstActivity event");
@@ -168,6 +169,25 @@ public final class PackValidator {
 			}
 			if (!seen.add(key)) {
 				throw reject("enriched key " + key + " is listed twice on " + event.name());
+			}
+		}
+	}
+
+	/**
+	 * Checks the transient fields of an event: valid keys, each named once, and none of them also enriched or sent as a
+	 * property, since a transient field never reaches the stored properties.
+	 */
+	private static void validateTransient(EventDescriptor event) {
+		Set<String> seen = new HashSet<>();
+		for (String key : event.transientFields()) {
+			if (!PropertyKeys.isValid(key, ActorRulesValidator.MAX_KEY_LENGTH)) {
+				throw reject("transient key " + key + " is not a valid property key");
+			}
+			if (!seen.add(key)) {
+				throw reject("transient key " + key + " is listed twice on " + event.name());
+			}
+			if (event.enriched().contains(key) || event.fields().stream().anyMatch((field) -> field.key().equals(key))) {
+				throw reject("transient key " + key + " on " + event.name() + " is also a stored property");
 			}
 		}
 	}

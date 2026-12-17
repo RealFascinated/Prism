@@ -37,6 +37,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -131,25 +132,28 @@ public class IngestService {
 	/**
 	 * Processes one authenticated batch.
 	 *
-	 * @param principal the caller, from {@link #authenticateHeader} or {@link #authenticateBody}
-	 * @param body      the request body as read off the wire
+	 * @param principal      the caller, from {@link #authenticateHeader} or {@link #authenticateBody}
+	 * @param body           the request body as read off the wire
+	 * @param browserAddress the browser's address from a trusted forwarding header, used only for country on events that
+	 *                       enrich it; empty for SECRET keys and for requests without a trusted address
 	 * @return accepted counts and the rejected events and metric points
 	 * @throws ApiException for every request-level failure of the ingest contract, including a body that could not be
 	 *         read
 	 */
-	public IngestResponse ingest(ApiKeyPrincipal principal, IngestBody body) {
+	public IngestResponse ingest(ApiKeyPrincipal principal, IngestBody body, Optional<String> browserAddress) {
 		Instant receivedAt = clock.instant();
 		usageCounters.recordBatch(principal.projectId(), body.bytes().length);
 		ingestMetrics.recordBatch(body.bytes().length);
 		try {
-			return process(principal, body, receivedAt);
+			return process(principal, body, receivedAt, browserAddress);
 		} catch (ApiException exception) {
 			ingestMetrics.recordBatchRejected(exception.getCode());
 			throw exception;
 		}
 	}
 
-	private IngestResponse process(ApiKeyPrincipal principal, IngestBody body, Instant receivedAt) {
+	private IngestResponse process(ApiKeyPrincipal principal, IngestBody body, Instant receivedAt,
+		Optional<String> browserAddress) {
 		if (body.failure() != null) {
 			throw body.failure();
 		}
@@ -189,7 +193,7 @@ public class IngestService {
 		String token = deduplicationToken(principal.projectId(), batchId);
 		ValidationResult result = events == null || events.isNull()
 			? new ValidationResult(List.of(), List.of())
-			: eventValidator.validate(events, receivedAt, skew, actorBatch(principal, events));
+			: eventValidator.validate(events, receivedAt, skew, actorBatch(principal, events, browserAddress));
 		if (!result.accepted().isEmpty()) {
 			eventWriter.write(principal.projectId(), principal.retentionDays(), receivedAt, result.accepted(), token);
 		}
@@ -217,11 +221,12 @@ public class IngestService {
 	 * Resolves what the batch's events need from the project: the published rules of every well-formed actor kind they
 	 * name, in one lookup, and the event catalogue of the project's pack.
 	 *
-	 * @param principal the authenticated key, which carries the project and its type
-	 * @param events    the {@code events} array of the request
+	 * @param principal      the authenticated key, which carries the project and its type
+	 * @param events         the {@code events} array of the request
+	 * @param browserAddress the browser address the request carried, or empty
 	 * @return the batch context for the event validator
 	 */
-	private ActorBatchContext actorBatch(ApiKeyPrincipal principal, JsonNode events) {
+	private ActorBatchContext actorBatch(ApiKeyPrincipal principal, JsonNode events, Optional<String> browserAddress) {
 		Set<String> kinds = new HashSet<>();
 		for (JsonNode event : events) {
 			JsonNode kind = event.isObject() ? event.get("actor_kind") : null;
@@ -234,7 +239,7 @@ public class IngestService {
 		ProjectPack pack = packRegistry.require(principal.projectType());
 		Map<String, EventDescriptor> eventsByName = pack.events().stream()
 			.collect(Collectors.toMap(EventDescriptor::name, Function.identity()));
-		return new ActorBatchContext(principal.kind(), rulesByKind, eventsByName, pack.propertySchemas());
+		return new ActorBatchContext(principal.kind(), rulesByKind, eventsByName, pack.propertySchemas(), browserAddress);
 	}
 
 	/**

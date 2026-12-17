@@ -1,10 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { EmptyState } from "@/components/empty-state"
+import { GeoStatusPanel } from "@/components/geo-status-panel"
 import { StaticDashboardViewer } from "@/components/static-dashboard-viewer"
 import { ApiError } from "@/lib/api-error"
 import { parseDashboardDefinition } from "@/lib/dashboard-definition"
 import { pageTitle } from "@/lib/page-title"
-import { adminMetricsQuery } from "@/lib/queries/admin"
+import { adminGeoStatusQuery, adminMetricsQuery } from "@/lib/queries/admin"
 import { dashboardSearchSchema } from "@/lib/queries/dashboard-page"
 
 export const Route = createFileRoute("/_app/admin/metrics")({
@@ -20,7 +21,9 @@ export const Route = createFileRoute("/_app/admin/metrics")({
 				}
 				throw error
 			})
+		const geo = await context.queryClient.ensureQueryData(adminGeoStatusQuery)
 		return {
+			geo,
 			metrics: metrics
 				? {
 						projectId: metrics.projectId,
@@ -34,26 +37,34 @@ export const Route = createFileRoute("/_app/admin/metrics")({
 })
 
 function MetricsPage() {
-	const { metrics, now } = Route.useLoaderData()
+	const { geo, metrics, now } = Route.useLoaderData()
 	const search = Route.useSearch()
 	const navigate = useNavigate({ from: Route.fullPath })
 
 	if (!metrics) {
-		return <EmptyState title="Metrics are turned off." />
+		return (
+			<div className="space-y-6">
+				<GeoStatusPanel status={geo} />
+				<EmptyState title="Metrics are turned off." />
+			</div>
+		)
 	}
 	return (
-		<StaticDashboardViewer
-			projectId={metrics.projectId}
-			definition={metrics.definition}
-			scopeKey="admin-metrics"
-			now={now}
-			search={search}
-			onSearchChange={(patch) =>
-				void navigate({
-					search: (previous) => ({ ...previous, ...patch }),
-					replace: true,
-				})
-			}
-		/>
+		<div className="space-y-6">
+			<GeoStatusPanel status={geo} />
+			<StaticDashboardViewer
+				projectId={metrics.projectId}
+				definition={metrics.definition}
+				scopeKey="admin-metrics"
+				now={now}
+				search={search}
+				onSearchChange={(patch) =>
+					void navigate({
+						search: (previous) => ({ ...previous, ...patch }),
+						replace: true,
+					})
+				}
+			/>
+		</div>
 	)
 }

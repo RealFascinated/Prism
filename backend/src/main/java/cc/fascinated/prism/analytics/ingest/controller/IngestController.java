@@ -2,6 +2,8 @@ package cc.fascinated.prism.analytics.ingest.controller;
 
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.web.ApiPaths;
+import cc.fascinated.prism.common.web.ClientIpResolver;
+import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyPrincipal;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.dto.IngestBody;
@@ -19,6 +21,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Optional;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipException;
 import org.slf4j.Logger;
@@ -38,10 +41,13 @@ public class IngestController {
 
 	private final IngestService ingestService;
 	private final IngestProperties properties;
+	private final ClientIpResolver clientIpResolver;
 
-	public IngestController(IngestService ingestService, IngestProperties properties) {
+	public IngestController(IngestService ingestService, IngestProperties properties,
+		ClientIpResolver clientIpResolver) {
 		this.ingestService = ingestService;
 		this.properties = properties;
+		this.clientIpResolver = clientIpResolver;
 	}
 
 	/**
@@ -74,7 +80,9 @@ public class IngestController {
 		if (principal == null) {
 			principal = ingestService.authenticateBody(body.bytes(), origin);
 		}
-		return ingestService.ingest(principal, body);
+		Optional<String> browserAddress = principal.kind() == ApiKeyKind.PUBLIC
+			? clientIpResolver.resolveForwarded(request) : Optional.empty();
+		return ingestService.ingest(principal, body, browserAddress);
 	}
 
 	/**

@@ -192,7 +192,7 @@ class PackRegistryTests {
 		Map<String, List<String>> layerNames = new LinkedHashMap<>(minecraft.layerNames());
 		layerNames.put("kiosk", List.of("kiosk."));
 		List<EventDescriptor> events = new ArrayList<>(minecraft.events());
-		events.add(new EventDescriptor("kiosk.tap", "Tap", List.of("kiosk"), false, List.of(), List.of(), null));
+		events.add(new EventDescriptor("kiosk.tap", "Tap", List.of("kiosk"), false, List.of(), List.of(), List.of(), null));
 		ProjectPack pack = new ProjectPack(minecraft.type(), minecraft.label(), minecraft.pageIds(), minecraft.pages(),
 			minecraft.presets(), layerNames, events, minecraft.metrics(), minecraft.propertySchemas(), minecraft.sessionTopology());
 
@@ -204,7 +204,7 @@ class PackRegistryTests {
 		ProjectPack minecraft = minecraftPack();
 		List<EventDescriptor> mislayered = new ArrayList<>(minecraft.events());
 		mislayered.add(new EventDescriptor("network.bogus", "Bogus", List.of("backend"), false, List.of(), List.of(),
-			null));
+			List.of(), null));
 		ProjectPack wrongLayer = new ProjectPack(minecraft.type(), minecraft.label(), minecraft.pageIds(),
 			minecraft.pages(), minecraft.presets(), minecraft.layerNames(), mislayered, minecraft.metrics(),
 			minecraft.propertySchemas(), minecraft.sessionTopology());
@@ -213,7 +213,7 @@ class PackRegistryTests {
 
 		List<EventDescriptor> unknownLayer = new ArrayList<>(minecraft.events());
 		unknownLayer.add(new EventDescriptor("network.ghost", "Ghost", List.of("ghost"), false, List.of(), List.of(),
-			null));
+			List.of(), null));
 		ProjectPack ghostLayer = new ProjectPack(minecraft.type(), minecraft.label(), minecraft.pageIds(),
 			minecraft.pages(), minecraft.presets(), minecraft.layerNames(), unknownLayer, minecraft.metrics(),
 			minecraft.propertySchemas(), minecraft.sessionTopology());
@@ -230,7 +230,7 @@ class PackRegistryTests {
 
 		List<EventDescriptor> events = minecraft.events().stream().map((event) -> event.name().equals("network.join")
 			? new EventDescriptor(event.name(), event.label(), event.layers(), event.firstActivity(), event.fields(),
-				List.of("country", "country"), event.schema())
+				List.of("country", "country"), List.of(),event.schema())
 			: event).toList();
 		ProjectPack duplicated = new ProjectPack(minecraft.type(), minecraft.label(), minecraft.pageIds(),
 			minecraft.pages(), minecraft.presets(), minecraft.layerNames(), events, minecraft.metrics(),
@@ -241,11 +241,11 @@ class PackRegistryTests {
 	@Test
 	void rejectsMalformedPropertySchemasAtLoad() throws Exception {
 		List<EventDescriptor> notAnObject = List.of(new EventDescriptor("probe.ping", "Ping", List.of("backend"), false,
-			List.of(), List.of(), objectMapper.readTree("[]")));
+			List.of(), List.of(), List.of(),objectMapper.readTree("[]")));
 		assertThatThrownBy(() -> EventPropertySchemas.compile(notAnObject)).hasMessageContaining("JSON object");
 
 		List<EventDescriptor> badKeyword = List.of(new EventDescriptor("probe.ping", "Ping", List.of("backend"), false,
-			List.of(), List.of(), objectMapper.readTree("{\"type\": 5}")));
+			List.of(), List.of(), List.of(),objectMapper.readTree("{\"type\": 5}")));
 		assertThatThrownBy(() -> EventPropertySchemas.compile(badKeyword)).hasMessageContaining("probe.ping");
 	}
 
@@ -266,7 +266,7 @@ class PackRegistryTests {
 	private ProjectPack withNetworkJoinFields(ProjectPack pack, List<EventField> fields) {
 		List<EventDescriptor> events = pack.events().stream().map((event) -> event.name().equals("network.join")
 			? new EventDescriptor(event.name(), event.label(), event.layers(), event.firstActivity(), fields,
-				event.enriched(), event.schema())
+				event.enriched(), List.of(),event.schema())
 			: event).toList();
 		return new ProjectPack(pack.type(), pack.label(), pack.pageIds(), pack.pages(), pack.presets(),
 			pack.layerNames(), events, pack.metrics(), pack.propertySchemas(), pack.sessionTopology());
