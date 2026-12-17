@@ -6,6 +6,7 @@ import {
 	type GameAnalyticsResponse,
 } from "./game-analytics"
 import { queryKeys } from "./keys"
+import { isDeletedServer } from "./server-deletion"
 import type { MinecraftServer } from "./servers"
 
 /** Two missed registrations, five minutes apart, make a server stale. */
@@ -24,7 +25,8 @@ export type ServerMetric = (typeof serverMetric)[keyof typeof serverMetric]
 export type ServerTelemetryShape = "latest" | "series"
 
 /** `unlinked` is a proxy backend the proxy reports that no registered server is linked to. */
-export type ServerStatus = "reporting" | "stale" | "archived" | "unlinked"
+export type ServerStatus =
+	"reporting" | "stale" | "archived" | "deleted" | "unlinked"
 
 /** The proxy a registered server is linked to, and the name the proxy knows that backend by. */
 export type ProxyLink = {
@@ -210,6 +212,9 @@ export function serverStatus(
 	server: MinecraftServer,
 	nowMilliseconds: number
 ): ServerStatus {
+	if (isDeletedServer(server)) {
+		return "deleted"
+	}
 	if (server.archived_at) {
 		return "archived"
 	}
@@ -351,6 +356,7 @@ export const serverStatusLabels: Record<ServerStatus, string> = {
 	reporting: "Reporting",
 	stale: "Stale",
 	archived: "Archived",
+	deleted: "Deleted",
 	unlinked: "Unlinked",
 }
 

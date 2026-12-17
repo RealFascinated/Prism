@@ -53,3 +53,19 @@ describe("minecraft server labels", () => {
 		)
 	})
 })
+
+describe("deleted minecraft servers", () => {
+	test("a tombstoned server is named as a deleted server, while it keeps its name", () => {
+		setServerLabels([
+			{
+				id: lobbyId,
+				name: "lobby",
+				software: "paper",
+				deletion_state: "DELETED",
+			},
+		])
+		expect(resolveDimensionLabel("server", lobbyId)?.name).toBe(
+			"Deleted server (lobby)"
+		)
+	})
+})

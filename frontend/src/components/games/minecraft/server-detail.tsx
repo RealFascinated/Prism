@@ -30,6 +30,7 @@ import { shiftTimeRange } from "@/lib/time-range"
 import { OnlineChartCard } from "./online-histogram"
 import { OnlineNowCard, presenceStateProps } from "./network-stats"
 import { Figures, PlayerCard } from "./player-activity"
+import { ServerDangerZone } from "./server-danger-zone"
 import { ServerHealth } from "./server-health"
 import { ServerSessions } from "./server-sessions"
 import { ServerWorlds } from "./server-worlds"
@@ -37,23 +38,24 @@ import { ServerWorlds } from "./server-worlds"
 /** The props of the server detail page: the page's shared props and the server the route names. */
 export type ServerDetailProps = Pick<
 	PackPageProps,
-	"projectId" | "now" | "search" | "onSearchChange"
+	"projectId" | "now" | "search" | "onSearchChange" | "canEditSettings"
 > & {
 	serverId: string
 }
 
 /**
  * The server detail page: one registered server's registration, online count and peak, health,
- * worlds and mobs, and visits. Every figure is read for this server only. The bottom of the page is
- * kept empty for the server deletion workflow.
+ * worlds and mobs, and visits. Every figure is read for this server only. The bottom of the page holds
+ * the server's data deletion.
  *
- * @param props the project, the page range and URL state, and the server the route names
+ * @param props the project, the page range and URL state, the viewer's settings access, and the server the route names
  */
 export function ServerDetail({
 	projectId,
 	now,
 	search,
 	onSearchChange,
+	canEditSettings,
 	serverId,
 }: ServerDetailProps) {
 	const locale = useLocale()
@@ -195,7 +197,13 @@ export function ServerDetail({
 					)}
 				</>
 			)}
-			<section aria-label="Server deletion" data-region="server-deletion" />
+			{server !== undefined && (
+				<ServerDangerZone
+					projectId={projectId}
+					server={server}
+					canEditSettings={canEditSettings}
+				/>
+			)}
 		</div>
 	)
 }

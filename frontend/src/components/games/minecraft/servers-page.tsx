@@ -4,7 +4,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query"
-import { useMemo, useState } from "react"
+import { Fragment, useMemo, useState } from "react"
 import { FilterChips } from "@/components/filter-chips"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
 import { GameQueryState } from "@/components/game-query-state"
@@ -205,12 +205,16 @@ export function ServersPage({
 	const labelOf = (row: ServerRow): DimensionLabel =>
 		resolveDimensionLabel("server", row.id) ?? { name: row.name }
 	const rowsInScope = scopeRowsToServer(rows, search.server)
-	const visibleRows = narrowRows(
-		narrowRows(rowsInScope, (row) => row.software, softwareChoice),
-		(row) => row.status,
-		statusChoice
+	const visibleRows = deletedLast(
+		narrowRows(
+			narrowRows(rowsInScope, (row) => row.software, softwareChoice),
+			(row) => row.status,
+			statusChoice
+		)
 	)
 	const openRow = rows.find((row) => row.id === openServerId)
+	// The Deleted group's header row spans every column of the table.
+	const columnCount = canEditSettings ? 11 : 10
 	const registeredInScope = rowsInScope.filter(
 		(row) => row.server !== undefined
 	)
@@ -402,87 +406,101 @@ export function ServersPage({
 									<TableCell />
 									{canEditSettings && <TableCell />}
 								</TableRow>
-								{visibleRows.map((row) => (
-									<TableRow
-										key={row.id}
-										className="cursor-pointer"
-										onClick={() => setOpenServerId(row.id)}
-									>
-										<TableCell>
-											<span className="font-medium">{labelOf(row).name}</span>
-											<span className="ml-2 text-xs text-muted-foreground">
-												{row.id.slice(-8)}
-											</span>
-										</TableCell>
-										<TableCell>
-											{row.server ? softwareLabel(row.software) : "–"}
-										</TableCell>
-										<TableCell>{serverStatusLabels[row.status]}</TableCell>
-										<TableCell>{proxyLinkText(row.proxyLink)}</TableCell>
-										<TableCell className="whitespace-nowrap">
-											{row.server?.last_seen
-												? formatDateTime(row.server.last_seen, locale)
-												: "–"}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{row.server
-												? figure(
-														onlineByServer.get(row.id)?.current ?? null,
-														locale,
-														0
-													)
-												: "–"}
-										</TableCell>
-										<TableCell>
-											{row.server && (
-												<Sparkline
-													values={onlineByServer.get(row.id)?.values ?? []}
-													label={`${labelOf(row).name} players online over the range`}
-												/>
+								{visibleRows.map((row, index) => (
+									<Fragment key={row.id}>
+										{row.status === "deleted" &&
+											visibleRows[index - 1]?.status !== "deleted" && (
+												<TableRow>
+													<TableCell
+														colSpan={columnCount}
+														className="text-muted-foreground"
+													>
+														Deleted
+													</TableCell>
+												</TableRow>
 											)}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{row.server ? tickCellText(row, locale) : "–"}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{row.server === undefined
-												? "–"
-												: row.tickMetric === undefined
-													? "Needs the Paper plugin"
-													: figure(row.msptValue, locale, 2)}
-										</TableCell>
-										<TableCell>
-											{row.tickMetric !== undefined && (
-												<Sparkline
-													values={row.tickSeries}
-													label={`${labelOf(row).name} tick rate over the range`}
-												/>
-											)}
-										</TableCell>
-										{canEditSettings && (
+										<TableRow
+											className="cursor-pointer"
+											onClick={() => setOpenServerId(row.id)}
+										>
+											<TableCell>
+												<span className="font-medium">{labelOf(row).name}</span>
+												<span className="ml-2 text-xs text-muted-foreground">
+													{row.id.slice(-8)}
+												</span>
+											</TableCell>
+											<TableCell>
+												{row.server ? softwareLabel(row.software) : "–"}
+											</TableCell>
+											<TableCell>{serverStatusLabels[row.status]}</TableCell>
+											<TableCell>{proxyLinkText(row.proxyLink)}</TableCell>
+											<TableCell className="whitespace-nowrap">
+												{row.server?.last_seen
+													? formatDateTime(row.server.last_seen, locale)
+													: "–"}
+											</TableCell>
+											<TableCell className="text-right tabular-nums">
+												{row.server
+													? figure(
+															onlineByServer.get(row.id)?.current ?? null,
+															locale,
+															0
+														)
+													: "–"}
+											</TableCell>
 											<TableCell>
 												{row.server && (
-													<Button
-														variant="outline"
-														size="sm"
-														disabled={archiveMutation.isPending}
-														onClick={(event) => {
-															// The row opens its drawer; the button only changes archive state.
-															event.stopPropagation()
-															if (row.server) {
-																archiveMutation.mutate({
-																	server: row.server,
-																	archived: row.status !== "archived",
-																})
-															}
-														}}
-													>
-														{row.status === "archived" ? "Restore" : "Archive"}
-													</Button>
+													<Sparkline
+														values={onlineByServer.get(row.id)?.values ?? []}
+														label={`${labelOf(row).name} players online over the range`}
+													/>
 												)}
 											</TableCell>
-										)}
-									</TableRow>
+											<TableCell className="text-right tabular-nums">
+												{row.server ? tickCellText(row, locale) : "–"}
+											</TableCell>
+											<TableCell className="text-right tabular-nums">
+												{row.server === undefined
+													? "–"
+													: row.tickMetric === undefined
+														? "Needs the Paper plugin"
+														: figure(row.msptValue, locale, 2)}
+											</TableCell>
+											<TableCell>
+												{row.tickMetric !== undefined && (
+													<Sparkline
+														values={row.tickSeries}
+														label={`${labelOf(row).name} tick rate over the range`}
+													/>
+												)}
+											</TableCell>
+											{canEditSettings && (
+												<TableCell>
+													{row.server && row.status !== "deleted" && (
+														<Button
+															variant="outline"
+															size="sm"
+															disabled={archiveMutation.isPending}
+															onClick={(event) => {
+																// The row opens its drawer; the button only changes archive state.
+																event.stopPropagation()
+																if (row.server) {
+																	archiveMutation.mutate({
+																		server: row.server,
+																		archived: row.status !== "archived",
+																	})
+																}
+															}}
+														>
+															{row.status === "archived"
+																? "Restore"
+																: "Archive"}
+														</Button>
+													)}
+												</TableCell>
+											)}
+										</TableRow>
+									</Fragment>
 								))}
 							</TableBody>
 						</Table>
@@ -505,7 +523,7 @@ export function ServersPage({
 				title={openRow ? labelOf(openRow).name : ""}
 				details={openRow ? detailsOf(openRow, locale) : []}
 				action={
-					openRow?.server
+					openRow?.server && openRow.status !== "deleted"
 						? {
 								label: "Open server",
 								onSelect: () => onOpenServer(openRow.id),
@@ -515,6 +533,19 @@ export function ServersPage({
 			/>
 		</div>
 	)
+}
+
+/**
+ * The rows with deleted servers after every other row, so the Deleted group sits at the end of the list.
+ * The order within each group is kept.
+ *
+ * @param rows the rows to order
+ */
+function deletedLast(rows: readonly ServerRow[]): ServerRow[] {
+	return [
+		...rows.filter((row) => row.status !== "deleted"),
+		...rows.filter((row) => row.status === "deleted"),
+	]
 }
 
 /**

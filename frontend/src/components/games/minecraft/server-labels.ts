@@ -2,6 +2,10 @@ import {
 	type DimensionLabel,
 	registerDimensionLabelResolver,
 } from "@/lib/dimension-labels"
+import {
+	deletedServerName,
+	isDeletedServer,
+} from "@/lib/queries/server-deletion"
 import type { MinecraftServer } from "@/lib/queries/servers"
 
 const serverDimension = "server"
@@ -32,6 +36,9 @@ function serverLabel(value: string): DimensionLabel {
 		return { name: "Unknown server", detail: shortId(value), unresolved: true }
 	}
 	const detail = [server.software, shortId(value)].filter(Boolean).join(" · ")
+	if (isDeletedServer(server)) {
+		return { name: deletedServerName(server.name ?? shortId(value)), detail }
+	}
 	return {
 		name: server.name ?? shortId(value),
 		detail,

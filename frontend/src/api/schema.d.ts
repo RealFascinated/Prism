@@ -208,6 +208,23 @@ export interface paths {
 		patch?: never
 		trace?: never
 	}
+	"/api/v1/projects/{projectId}/minecraft/servers/{serverId}/deletion": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		get?: never
+		put?: never
+		/** Delete a server's data */
+		post: operations["requestDeletion"]
+		delete?: never
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
 	"/api/v1/projects/{projectId}/minecraft/servers/{serverId}/archive": {
 		parameters: {
 			query?: never
@@ -1380,6 +1397,21 @@ export interface components {
 			/** Format: uuid */
 			proxy_id?: string
 			proxy_backend?: string
+			/** @enum {string} */
+			deletion_state?: "ACTIVE" | "DELETING" | "DELETED"
+			/** @enum {string} */
+			deletion_stage?:
+				| "DRAINING_INGEST"
+				| "DELETING_EVENTS"
+				| "DELETING_METRICS"
+				| "DELETING_SERIES"
+			/** Format: int32 */
+			completed_units?: number
+			/** Format: int32 */
+			total_units?: number
+			last_error_code?: string
+			/** Format: date-time */
+			deleted_at?: string
 		}
 		MinecraftDomainUpdateRequest: {
 			/** Format: int64 */
@@ -2067,6 +2099,11 @@ export interface components {
 			peak_time?: number | null
 		}
 		MinecraftServerArchiveRequest: {
+			/** Format: int64 */
+			expected_revision: number
+		}
+		DeleteMinecraftServerRequest: {
+			name: string
 			/** Format: int64 */
 			expected_revision: number
 		}
@@ -3743,6 +3780,81 @@ export interface operations {
 			}
 		}
 		responses: {
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	requestDeletion: {
+		parameters: {
+			query?: never
+			header?: {
+				/** @description Copy of the XSRF-TOKEN cookie */
+				"X-XSRF-TOKEN"?: string
+			}
+			path: {
+				projectId: string
+				serverId: string
+			}
+			cookie?: never
+		}
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["DeleteMinecraftServerRequest"]
+			}
+		}
+		responses: {
+			/** @description The deletion is queued or running */
+			202: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"*/*": components["schemas"]["MinecraftServerResponse"]
+				}
+			}
+			/** @description Bad Request */
+			400: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
 			/** @description Unauthorized */
 			401: {
 				headers: {

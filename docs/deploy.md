@@ -90,6 +90,13 @@ Standard Spring variables also work, for example `SERVER_PORT` (the image health
 
 - A server's ID is stored in its plugin config as `server.id`. Delete that line from a copy before the copy starts. Otherwise both servers register as one server, and their history is merged.
 
+### Deleting a Minecraft server's data
+
+- An administrator can delete a server's data from its page. Its events and server metrics are removed; nothing else is.
+- Player counts, sessions, profiles, retention and first-entry details stay. Breakdowns show the server as `Deleted server (name)`.
+- The server's ID is blocked for good: its plugin stops sending and shows that the server was deleted. To add the server again, remove its `server.id` line and reload, and it registers as a new server.
+- The deletion runs in the background while other servers keep sending. It resumes after a restart and can be retried if it stops.
+
 ### Resetting a user's 2FA
 
 A user who lost both their authenticator and their recovery codes can only be rescued from the host. Run the API image once with the email as a startup property; the process resets the account and exits (0 on success, 1 when no account has that email):

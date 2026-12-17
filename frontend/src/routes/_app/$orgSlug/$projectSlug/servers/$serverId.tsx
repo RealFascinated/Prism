@@ -1,6 +1,7 @@
 import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router"
 import { z } from "zod"
 import { ServerDetail } from "@/components/games/minecraft/server-detail"
+import { projectIsAdmin } from "@/lib/entities"
 import { pageTitle } from "@/lib/page-title"
 import { guardPackPage } from "@/lib/pack-pages"
 import {
@@ -37,6 +38,7 @@ function ServerDetailRoute() {
 			projectId={project.id}
 			now={now}
 			search={search}
+			canEditSettings={projectIsAdmin(project)}
 			serverId={serverId}
 			onSearchChange={(patch: Partial<GamePageSearch>) =>
 				void navigate({
