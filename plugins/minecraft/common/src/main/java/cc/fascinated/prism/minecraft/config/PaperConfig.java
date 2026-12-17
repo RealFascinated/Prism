@@ -1,0 +1,21 @@
+package cc.fascinated.prism.minecraft.config;
+
+/** The config root of a Paper server, the file a Paper plugin's {@code config.yml} is synced against. */
+@ConfigSection
+public final class PaperConfig {
+
+	@ConfigKey
+	public PrismSection prism = new PrismSection();
+
+	@ConfigKey
+	public ServerSection server = new ServerSection();
+
+	@ConfigKey
+	public GeoSection geo = new GeoSection();
+
+	@ConfigKey(comment = "Player activity and reconnects. Changes take effect after a restart.")
+	public PaperSessionsSection sessions = new PaperSessionsSection();
+
+	@ConfigKey(comment = "Turn off a reading to stop sending it. Choose intervals from 5s to 5m unless noted.")
+	public PaperCollectorsSection collectors = new PaperCollectorsSection();
+}
