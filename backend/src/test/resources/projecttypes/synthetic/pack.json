@@ -19,5 +19,6 @@
 	],
 	"metrics": [
 		{"name": "probe.latency_ms", "label": "Latency", "labels": ["region"]}
-	]
+	],
+	"sessionTopology": "default"
 }

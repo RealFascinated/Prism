@@ -72,5 +72,6 @@
 		{"name": "minecraft.world_entities", "label": "World entities", "labels": ["server", "world"]},
 		{"name": "minecraft.mobs", "label": "Mobs", "labels": ["server", "type"]},
 		{"name": "minecraft.world_size_bytes", "label": "World size", "labels": ["server", "world"]}
-	]
+	],
+	"sessionTopology": "minecraft"
 }

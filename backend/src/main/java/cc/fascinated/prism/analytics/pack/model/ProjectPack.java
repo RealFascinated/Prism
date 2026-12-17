@@ -23,10 +23,11 @@ import tools.jackson.databind.JsonNode;
  * @param events the event catalogue
  * @param metrics the metric catalogue
  * @param propertySchemas the compiled JSON Schema of each event that declares one, keyed by event name
+ * @param sessionTopology the id of the session topology that publishes the type's actor sessions
  */
 public record ProjectPack(String type, String label, List<String> pageIds, List<String> pages,
 	Map<String, ActorRules> presets, Map<String, List<String>> layerNames, List<EventDescriptor> events,
-	List<MetricDescriptor> metrics, Map<String, Schema> propertySchemas) {
+	List<MetricDescriptor> metrics, Map<String, Schema> propertySchemas, String sessionTopology) {
 
 	/**
 	 * An event the pack describes.

@@ -15,9 +15,10 @@ import java.util.Map;
  * @param layerNames the event names each reporting layer may send, keyed by layer slug
  * @param events the event catalogue
  * @param metrics the metric catalogue
+ * @param sessionTopology the id of the session topology the type declares
  */
 @JsonIgnoreProperties(ignoreUnknown = false)
 public record PackManifest(String type, String label, List<String> pageIds, List<String> pages, List<String> presets,
 	Map<String, List<String>> layerNames, List<ProjectPack.EventDescriptor> events,
-	List<ProjectPack.MetricDescriptor> metrics) {
+	List<ProjectPack.MetricDescriptor> metrics, String sessionTopology) {
 }

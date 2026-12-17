@@ -22,5 +22,6 @@
 		{"name": "web.interaction", "label": "Interaction", "layers": ["web"], "firstActivity": false, "fields": [], "enriched": []},
 		{"name": "web.heartbeat", "label": "Heartbeat", "layers": ["web"], "firstActivity": false, "fields": [], "enriched": []}
 	],
-	"metrics": []
+	"metrics": [],
+	"sessionTopology": "default"
 }

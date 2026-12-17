@@ -49,6 +49,20 @@ public final class PackValidator {
 		validatePresets(pack);
 	}
 
+	/**
+	 * Validates a whole pack against the session topologies the server offers.
+	 *
+	 * @param pack the pack to check
+	 * @param sessionTopologyIds the topology ids the server registers
+	 * @throws IllegalArgumentException when the pack breaks a rule, with the rule in the message
+	 */
+	public static void validate(ProjectPack pack, Set<String> sessionTopologyIds) {
+		validate(pack);
+		if (!sessionTopologyIds.contains(pack.sessionTopology())) {
+			throw reject("session topology " + pack.sessionTopology() + " is not registered");
+		}
+	}
+
 	private static void validatePageIds(List<String> pageIds) {
 		Set<String> seen = new HashSet<>();
 		for (String pageId : pageIds) {

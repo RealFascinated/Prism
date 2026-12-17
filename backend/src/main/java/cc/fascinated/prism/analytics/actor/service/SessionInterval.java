@@ -20,10 +20,30 @@ import java.util.Map;
  * @param leftCensored whether the session began without its join, so coverage before it is unknown
  * @param graceMillis the rejoin grace frozen at the session's last join, or 0 when the kind has none
  * @param attributes the partition and switch data the stream declares, under generic names
+ * @param partitionSegments for a stream that moves partitions, the stretches of the session on each partition, in
+ *                          order; empty otherwise
  */
 public record SessionInterval(String streamId, Scope scope, String partitionKey, long startAt, long endAt,
 	List<Range> connectedRanges, List<Range> activeRanges, CloseReason closeReason, boolean leftCensored,
-	long graceMillis, Map<String, String> attributes) {
+	long graceMillis, Map<String, String> attributes, List<PartitionSegment> partitionSegments) {
+
+	/**
+	 * One stretch of a session on one partition. The first stretch starts at the join, each switch closes one stretch
+	 * and opens the next at the switch time, and the last stretch ends at the session end. A stretch can be empty when a
+	 * switch and the quit share a millisecond.
+	 *
+	 * @param partitionKey the partition the stretch belongs to
+	 * @param startAt the first millisecond of the stretch
+	 * @param endAt the end of the stretch, at or after {@code startAt}
+	 */
+	public record PartitionSegment(String partitionKey, long startAt, long endAt) {
+
+		public PartitionSegment {
+			if (endAt < startAt) {
+				throw new IllegalArgumentException("segment end " + endAt + " is before its start " + startAt);
+			}
+		}
+	}
 
 	/**
 	 * The level a session counts at.
@@ -70,6 +90,7 @@ public record SessionInterval(String streamId, Scope scope, String partitionKey,
 		connectedRanges = List.copyOf(connectedRanges);
 		activeRanges = List.copyOf(activeRanges);
 		attributes = Map.copyOf(attributes);
+		partitionSegments = List.copyOf(partitionSegments);
 	}
 
 	/**

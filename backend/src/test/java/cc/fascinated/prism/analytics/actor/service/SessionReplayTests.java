@@ -12,6 +12,7 @@ import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.service.ReplayEvent.Role;
 import cc.fascinated.prism.analytics.actor.service.SessionInterval.CloseReason;
+import cc.fascinated.prism.analytics.actor.service.SessionInterval.PartitionSegment;
 import cc.fascinated.prism.analytics.actor.service.TimeRanges.Range;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import java.nio.file.Files;
@@ -293,6 +294,70 @@ class SessionReplayTests {
 		assertThat(covered).containsExactly(new Range(0, 20));
 		assertThat(TimeRanges.subtract(List.of(new Range(15, 30)), covered)).containsExactly(new Range(20, 30));
 		assertThat(TimeRanges.intersect(List.of(new Range(0, 5)), List.of(new Range(5, 9)))).isEmpty();
+	}
+
+	@Test
+	void partitionSegmentsFollowEverySwitchOfAStreamThatMovesPartitions() {
+		List<SessionInterval> sessions = replayStream(movingStream(), List.of(
+			join(T0, Map.of("destination", "lobby-a")),
+			switchEvent(T0 + MINUTE, Map.of("destination", "lobby-b")),
+			switchEvent(T0 + 2 * MINUTE, Map.of("destination", "lobby-c")),
+			quit(T0 + 3 * MINUTE, Map.of("origin", "lobby-c"))));
+		assertThat(sessions).hasSize(1);
+		assertThat(sessions.getFirst().partitionSegments()).containsExactly(
+			new PartitionSegment("lobby-a", T0, T0 + MINUTE),
+			new PartitionSegment("lobby-b", T0 + MINUTE, T0 + 2 * MINUTE),
+			new PartitionSegment("lobby-c", T0 + 2 * MINUTE, T0 + 3 * MINUTE));
+	}
+
+	@Test
+	void sessionWithoutSwitchesHoldsOneSegmentOnItsJoinPartition() {
+		List<SessionInterval> sessions = replayStream(movingStream(), List.of(
+			join(T0, Map.of("destination", "lobby-a")),
+			quit(T0 + MINUTE, Map.of("origin", "lobby-a"))));
+		assertThat(sessions.getFirst().partitionSegments())
+			.containsExactly(new PartitionSegment("lobby-a", T0, T0 + MINUTE));
+	}
+
+	@Test
+	void switchAtTheQuitTimeIsAfterTheQuitAndLeavesNoSegment() {
+		List<SessionInterval> sessions = replayStream(movingStream(), List.of(
+			join(T0, Map.of("destination", "lobby-a")),
+			switchEvent(T0 + MINUTE, Map.of("destination", "lobby-b")),
+			quit(T0 + MINUTE, Map.of("origin", "lobby-a"))));
+		assertThat(sessions.getFirst().partitionSegments())
+			.containsExactly(new PartitionSegment("lobby-a", T0, T0 + MINUTE));
+		assertThat(sessions.getFirst().attributes()).doesNotContainKey("switches");
+	}
+
+	@Test
+	void rejoinWithinGraceContinuesTheSegmentTimelineOnTheNewPartition() {
+		List<SessionInterval> sessions = replayStream(movingStream(), List.of(
+			join(T0, Map.of("destination", "lobby-a")),
+			quit(T0 + MINUTE, Map.of("origin", "lobby-a")),
+			join(T0 + MINUTE + 5 * SECOND, Map.of("destination", "lobby-b")),
+			quit(T0 + 2 * MINUTE, Map.of("origin", "lobby-b"))));
+		assertThat(sessions).hasSize(1);
+		assertThat(sessions.getFirst().partitionSegments()).containsExactly(
+			new PartitionSegment("lobby-a", T0, T0 + MINUTE),
+			new PartitionSegment("lobby-b", T0 + MINUTE + 5 * SECOND, T0 + 2 * MINUTE));
+	}
+
+	@Test
+	void streamThatStaysOnOnePartitionRecordsNoSegments() {
+		List<SessionInterval> sessions = replay(PLAYER_RULES, List.of(join(T0, Map.of()), quit(T0 + MINUTE, Map.of())));
+		assertThat(sessions.getFirst().partitionSegments()).isEmpty();
+	}
+
+	private static List<SessionInterval> replayStream(Stream stream, List<ReplayEvent> events) {
+		SessionReplay replay = new SessionReplay(lifecycleRules(stream), stream);
+		replay.feed(sorted(events));
+		return replay.finish(WATERMARK).sessions();
+	}
+
+	private static Stream movingStream() {
+		return new Stream("network", true, List.of("proxy"), "session.open", null, "session.close", "session.move", 60,
+			new StreamKeys("destination", "origin", 64, null, 300_000L, null));
 	}
 
 	private static List<SessionInterval> replay(ActorRules rules, List<ReplayEvent> events) {

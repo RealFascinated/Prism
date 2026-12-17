@@ -7,13 +7,20 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.stereotype.Component;
 
 /**
  * The generic topology for kinds with one stream or with web visits: every session counts at actor scope only. Sessions
  * of different partitions may overlap, so each session keeps only the connected time no earlier-starting session already
  * covers, and an actor's connected time is never counted twice.
  */
+@Component
 public final class ActorScopeSessionTopology implements SessionTopology {
+
+	@Override
+	public String id() {
+		return "default";
+	}
 
 	@Override
 	public List<SessionInterval> build(UUID projectId, ActorRules rules, List<SessionReplay.Result> results) {
@@ -47,6 +54,6 @@ public final class ActorScopeSessionTopology implements SessionTopology {
 	private static SessionInterval withScope(SessionInterval source, long startAt, long endAt, List<Range> connected,
 		List<Range> active) {
 		return new SessionInterval(source.streamId(), Scope.ACTOR, "", startAt, endAt, connected, active,
-			source.closeReason(), source.leftCensored(), source.graceMillis(), source.attributes());
+			source.closeReason(), source.leftCensored(), source.graceMillis(), source.attributes(), List.of());
 	}
 }

@@ -89,10 +89,10 @@ class SessionDiffTests extends SessionStoreTestBase {
 	void partitionSessionsAreKeyedByPartitionAsWellAsStart() {
 		SessionInterval atPartitionOne = new SessionInterval("join", Scope.PARTITION, "p1", BASE, BASE + 60_000,
 			List.of(new Range(BASE, BASE + 60_000)), List.of(), SessionInterval.CloseReason.QUIT, false,
-			0L, Map.of());
+			0L, Map.of(), List.of());
 		SessionInterval atPartitionTwo = new SessionInterval("join", Scope.PARTITION, "p2", BASE, BASE + 60_000,
 			List.of(new Range(BASE, BASE + 60_000)), List.of(), SessionInterval.CloseReason.QUIT, false,
-			0L, Map.of());
+			0L, Map.of(), List.of());
 
 		List<SessionRow> writes = SessionDiff.diff(target(projectId, "a1", 1),
 			List.of(atPartitionOne, atPartitionTwo), List.of());

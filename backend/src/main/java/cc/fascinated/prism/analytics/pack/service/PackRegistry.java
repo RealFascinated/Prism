@@ -13,6 +13,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.core.io.ClassPathResource;
@@ -33,15 +34,18 @@ public class PackRegistry {
 	private static final Pattern TYPE_FROM_LOCATION = Pattern.compile("projecttypes/([^/]+)/pack\\.json$");
 
 	private final Map<String, ProjectPack> packsByType = new LinkedHashMap<>();
+	private final Set<String> sessionTopologyIds;
 
 	/**
 	 * Loads and validates every listed type.
 	 *
 	 * @param objectMapper reads the JSON files, rejecting unknown fields
 	 * @param types the type slugs to load, each a folder under {@code projecttypes/}
+	 * @param sessionTopologyIds the topology ids a pack may declare
 	 * @throws IllegalStateException when a pack cannot be read or breaks a validation rule
 	 */
-	public PackRegistry(ObjectMapper objectMapper, List<String> types) {
+	public PackRegistry(ObjectMapper objectMapper, List<String> types, Set<String> sessionTopologyIds) {
+		this.sessionTopologyIds = Set.copyOf(sessionTopologyIds);
 		ObjectMapper strictMapper = objectMapper.rebuild().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
 			.build();
 		for (String type : types) {
@@ -109,7 +113,7 @@ public class PackRegistry {
 		return List.copyOf(packsByType.values());
 	}
 
-	private static ProjectPack load(ObjectMapper objectMapper, String type) {
+	private ProjectPack load(ObjectMapper objectMapper, String type) {
 		PackManifest manifest = read(objectMapper, "projecttypes/" + type + "/pack.json", PackManifest.class);
 		if (!type.equals(manifest.type())) {
 			throw new IllegalStateException("Project type folder " + type + " declares " + manifest.type());
@@ -122,8 +126,8 @@ public class PackRegistry {
 		try {
 			ProjectPack pack = new ProjectPack(manifest.type(), manifest.label(), manifest.pageIds(), manifest.pages(),
 				presets, manifest.layerNames(), manifest.events(), manifest.metrics(),
-				EventPropertySchemas.compile(manifest.events()));
-			PackValidator.validate(pack);
+				EventPropertySchemas.compile(manifest.events()), manifest.sessionTopology());
+			PackValidator.validate(pack, sessionTopologyIds);
 			return pack;
 		} catch (IllegalArgumentException exception) {
 			throw new IllegalStateException("Project type " + type + " is invalid: " + exception.getMessage(),

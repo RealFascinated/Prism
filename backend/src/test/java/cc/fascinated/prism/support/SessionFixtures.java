@@ -37,7 +37,7 @@ public final class SessionFixtures {
 	public static SessionInterval quitSession(long startOffset, long endOffset) {
 		return new SessionInterval("join", Scope.ACTOR, "", BASE + startOffset, BASE + endOffset,
 			List.of(new Range(BASE + startOffset, BASE + endOffset)), List.of(), CloseReason.QUIT, false, 0L,
-			Map.of("label", "main"));
+			Map.of("label", "main"), List.of());
 	}
 
 	/**

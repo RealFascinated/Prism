@@ -61,7 +61,7 @@ final class InactivityTrack {
 
 	private static SessionInterval toInterval(Visit visit) {
 		return new SessionInterval(null, Scope.ACTOR, "", visit.startAt, visit.lastEventAt, List.of(), List.of(),
-			visit.closeReason, false, 0L, Map.of());
+			visit.closeReason, false, 0L, Map.of(), List.of());
 	}
 
 	/**

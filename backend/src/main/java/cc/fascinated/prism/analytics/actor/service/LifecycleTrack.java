@@ -3,6 +3,7 @@ package cc.fascinated.prism.analytics.actor.service;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.service.ReplayEvent.Role;
 import cc.fascinated.prism.analytics.actor.service.SessionInterval.CloseReason;
+import cc.fascinated.prism.analytics.actor.service.SessionInterval.PartitionSegment;
 import cc.fascinated.prism.analytics.actor.service.SessionInterval.Scope;
 import cc.fascinated.prism.analytics.actor.service.TimeRanges.Range;
 import java.util.ArrayList;
@@ -115,6 +116,7 @@ final class LifecycleTrack {
 			session.attributes.putIfAbsent(FIRST_PARTITION, partition);
 			session.attributes.put(LAST_PARTITION, partition);
 		}
+		openPartitionSegment(session, event.at(), partition);
 		open = session;
 	}
 
@@ -132,6 +134,7 @@ final class LifecycleTrack {
 		if (partition != null) {
 			session.attributes.put(LAST_PARTITION, partition);
 		}
+		closePartitionSegment(session, event.at());
 		pending = session;
 	}
 
@@ -145,6 +148,7 @@ final class LifecycleTrack {
 			open.graceMillis = defaultGraceMillis();
 			open.segmentStart = event.at();
 			open.lastEventAt = event.at();
+			openPartitionSegment(open, event.at(), null);
 		}
 		open.lastEventAt = event.at();
 		if (event.role() == Role.SWITCH) {
@@ -153,6 +157,8 @@ final class LifecycleTrack {
 			if (partition != null) {
 				open.attributes.put(LAST_PARTITION, partition);
 			}
+			closePartitionSegment(open, event.at());
+			openPartitionSegment(open, event.at(), partition);
 		}
 		if (event.role() == Role.HEARTBEAT) {
 			recordActivity(event, open);
@@ -161,10 +167,31 @@ final class LifecycleTrack {
 
 	private void closeOpen(long endAt, CloseReason reason) {
 		open.connectedRanges.add(new Range(open.segmentStart, endAt));
+		closePartitionSegment(open, endAt);
 		open.endAt = endAt;
 		open.closeReason = reason;
 		finalized.add(open);
 		open = null;
+	}
+
+	/**
+	 * Starts the stretch of a session on a partition. A missing partition keeps the one the session was last on, and an
+	 * unknown one is the empty string; only a stream that moves partitions records stretches.
+	 */
+	private void openPartitionSegment(Session session, long at, String partition) {
+		if (!stream.movesPartition()) {
+			return;
+		}
+		String fallback = session.segmentPartition == null ? "" : session.segmentPartition;
+		session.segmentPartition = partition == null ? fallback : partition;
+		session.partitionSegmentStart = at;
+	}
+
+	private void closePartitionSegment(Session session, long at) {
+		if (!stream.movesPartition()) {
+			return;
+		}
+		session.partitionSegments.add(new PartitionSegment(session.segmentPartition, session.partitionSegmentStart, at));
 	}
 
 	private void recordActivity(ReplayEvent event, Session session) {
@@ -210,7 +237,7 @@ final class LifecycleTrack {
 		}
 		return new SessionInterval(stream.id(), Scope.PARTITION, partitionKey, session.startAt, session.endAt, connected,
 			TimeRanges.intersect(session.activeRanges, connected), session.closeReason, session.leftCensored,
-			session.graceMillis, attributes);
+			session.graceMillis, attributes, session.partitionSegments);
 	}
 
 	private static Number number(ReplayEvent event, String key) {
@@ -246,6 +273,9 @@ final class LifecycleTrack {
 		private final List<Range> connectedRanges = new ArrayList<>();
 		private final List<Range> activeRanges = new ArrayList<>();
 		private final Map<String, String> attributes = new TreeMap<>();
+		private final List<PartitionSegment> partitionSegments = new ArrayList<>();
+		private String segmentPartition;
+		private long partitionSegmentStart;
 		private long segmentStart;
 		private long lastEventAt;
 		private long quitAt;

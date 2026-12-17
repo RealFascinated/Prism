@@ -11,6 +11,13 @@ import java.util.UUID;
 public interface SessionTopology {
 
 	/**
+	 * The id a project pack declares to select this topology.
+	 *
+	 * @return the topology id, unique across the application
+	 */
+	String id();
+
+	/**
 	 * Builds the published sessions of one actor.
 	 *
 	 * @param projectId the project the actor belongs to, for lookups the topology needs

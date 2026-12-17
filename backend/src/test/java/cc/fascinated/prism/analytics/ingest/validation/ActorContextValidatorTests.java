@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -30,7 +31,8 @@ class ActorContextValidatorTests {
 	private static final JsonMapper MAPPER = JsonMapper.builder().build();
 	private static final IngestProperties PROPERTIES = new IngestProperties(500, 1_048_576, 64, 128, 1024, 128,
 		Duration.ofDays(7), Duration.ofHours(1), 128, 16, 256, Duration.ofHours(1), 512, 1000, 20_000);
-	private static final PackRegistry PACKS = new PackRegistry(MAPPER, List.of("generic", "minecraft"));
+	private static final Set<String> SESSION_TOPOLOGY_IDS = Set.of("default", "minecraft");
+	private static final PackRegistry PACKS = new PackRegistry(MAPPER, List.of("generic", "minecraft"), SESSION_TOPOLOGY_IDS);
 	private static final EventValidator VALIDATOR = new EventValidator(PROPERTIES,
 		new ActorContextValidator(PROPERTIES));
 	private static final String PLAYER_UUID = "123e4567-e89b-42d3-a456-426614174000";
@@ -324,7 +326,7 @@ class ActorContextValidatorTests {
 				event.enriched(), MAPPER.readTree(schemaJson))
 			: event).toList();
 		return new ProjectPack(pack.type(), pack.label(), pack.pageIds(), pack.pages(), pack.presets(),
-			pack.layerNames(), events, pack.metrics(), EventPropertySchemas.compile(events));
+			pack.layerNames(), events, pack.metrics(), EventPropertySchemas.compile(events), pack.sessionTopology());
 	}
 
 	/**
