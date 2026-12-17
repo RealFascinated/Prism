@@ -1,11 +1,13 @@
 import {
 	type DimensionLabel,
 	registerDimensionLabelResolver,
+	resolveDimensionLabel,
 } from "@/lib/dimension-labels"
 import {
 	deletedServerName,
 	isDeletedServer,
 } from "@/lib/queries/server-deletion"
+import type { ServerRow } from "@/lib/queries/server-analytics"
 import type { MinecraftServer } from "@/lib/queries/servers"
 
 const serverDimension = "server"
@@ -53,6 +55,19 @@ function serverLabel(value: string): DimensionLabel {
 		detail,
 		note: server.archived_at ? "Archived" : undefined,
 	}
+}
+
+/**
+ * The label of one Servers page row. An unlinked proxy backend has no registered server, so the server resolver
+ * cannot name it; the backend name the proxy reported is the only name it has.
+ *
+ * @param row the row to label
+ */
+export function serverRowLabel(row: ServerRow): DimensionLabel {
+	if (row.server === undefined) {
+		return { name: row.name }
+	}
+	return resolveDimensionLabel(serverDimension, row.id) ?? { name: row.name }
 }
 
 registerDimensionLabelResolver(serverDimension, serverLabel)

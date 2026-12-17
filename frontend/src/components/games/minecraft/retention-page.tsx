@@ -431,18 +431,22 @@ function returnFigure(
 		return { label, value: "–", pending }
 	}
 	const state = classifyCohortCell(kpi, retentionMinimumCohort)
+	const isOpen = state === "pending" || state === "immature"
 	const value =
 		state === "value" || state === "zero"
 			? formatValue(kpi.fraction ?? 0, "percent_unit", 1, locale)
-			: state === "pending" || state === "immature"
+			: isOpen
 				? "Pending"
 				: "–"
+	const returned = formatValue(kpi.returned, "number", 0, locale)
 	return {
 		label,
 		value,
 		detail:
 			value === "–"
 				? undefined
-				: `${formatValue(kpi.returned, "number", 0, locale)} returned`,
+				: isOpen
+					? `${returned} returned so far`
+					: `${returned} returned`,
 	}
 }

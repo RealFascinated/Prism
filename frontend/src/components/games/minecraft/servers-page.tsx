@@ -21,10 +21,6 @@ import {
 	TableRow,
 } from "@/components/ui/table"
 import { errorMessage } from "@/lib/api-error"
-import {
-	resolveDimensionLabel,
-	type DimensionLabel,
-} from "@/lib/dimension-labels"
 import { narrowRows } from "@/lib/game-values"
 import {
 	bucketSecondsOf,
@@ -69,7 +65,7 @@ import {
 } from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
 import { ServerComparison, type ComparisonSeries } from "./server-comparison"
-import { setServerLabels } from "./server-labels"
+import { serverRowLabel, setServerLabels } from "./server-labels"
 import {
 	figure,
 	PageColumn,
@@ -217,12 +213,10 @@ export function ServersPage({
 		...buildServerRows(servers, clock, telemetry),
 		...buildUnlinkedRows(unlinkedQuery.data ?? []),
 	]
-	const labelOf = (row: ServerRow): DimensionLabel =>
-		resolveDimensionLabel("server", row.id) ?? { name: row.name }
 	const rowsInScope = scopeRowsToServer(rows, search.server)
 	const nameCounts = new Map<string, number>()
 	for (const row of rows) {
-		const name = labelOf(row).name
+		const name = serverRowLabel(row).name
 		nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1)
 	}
 	const visibleRows = deletedLast(
@@ -274,7 +268,7 @@ export function ServersPage({
 	const chartRows = rowsInScope.filter((row) => row.tickMetric !== undefined)
 	const bucketCount = comparisonTimestamps.length
 	const tickSeries: ComparisonSeries[] = chartRows.map((row) => ({
-		name: labelOf(row).name,
+		name: serverRowLabel(row).name,
 		values: row.tickSeries,
 		previousValues: alignedValues(
 			previousQueries[
@@ -286,7 +280,7 @@ export function ServersPage({
 	}))
 	const msptIndex = telemetryMetrics.indexOf(serverMetric.mspt)
 	const msptSeries: ComparisonSeries[] = chartRows.map((row) => ({
-		name: labelOf(row).name,
+		name: serverRowLabel(row).name,
 		values: alignedValues(seriesQueries[msptIndex]?.data, row.id, bucketCount),
 		previousValues: alignedValues(
 			previousQueries[msptIndex]?.data,
@@ -316,7 +310,7 @@ export function ServersPage({
 		const row = rows.find((candidate) => candidate.id === serverId)
 		return [
 			{
-				name: row === undefined ? serverId : labelOf(row).name,
+				name: row === undefined ? serverId : serverRowLabel(row).name,
 				values: series.ccu ?? [],
 				previousValues: Array.from(
 					{ length: onlineTimestamps.length },
@@ -415,7 +409,7 @@ export function ServersPage({
 								No data since <Timestamp value={onlinePin.asOf} />
 							</>
 						) : busiest === undefined ? undefined : (
-							labelOf(busiest.row).name
+							serverRowLabel(busiest.row).name
 						),
 						warn: onlineStale,
 					},
@@ -424,13 +418,13 @@ export function ServersPage({
 						pending: latestQueries.some((query) => query.isPending),
 						value: figure(lowest?.tick ?? null, "number", 1, locale),
 						detail:
-							lowestRow === undefined ? undefined : labelOf(lowestRow).name,
+							lowestRow === undefined ? undefined : serverRowLabel(lowestRow).name,
 					},
 					{
 						label: "Highest MSPT",
 						pending: latestQueries.some((query) => query.isPending),
 						value: figure(slowest?.msptValue ?? null, "number", 1, locale),
-						detail: slowest === undefined ? undefined : labelOf(slowest).name,
+						detail: slowest === undefined ? undefined : serverRowLabel(slowest).name,
 					},
 				]}
 				title="Players online by server"
@@ -570,10 +564,10 @@ export function ServersPage({
 										}}
 									>
 										<TableCell>
-											<div className="font-medium">{labelOf(row).name}</div>
-											{(nameCounts.get(labelOf(row).name) ?? 0) > 1 && (
+											<div className="font-medium">{serverRowLabel(row).name}</div>
+											{(nameCounts.get(serverRowLabel(row).name) ?? 0) > 1 && (
 												<div className="text-xs text-muted-foreground">
-													{row.id.slice(-8)}
+													{row.server ? row.id.slice(-8) : "Unlinked"}
 												</div>
 											)}
 										</TableCell>
