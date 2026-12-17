@@ -74,6 +74,6 @@ class ActorSessionsMigrationTests {
 			+ "publish_revision, superseded, started_at, ended_at, written_at, connected_ranges, active_ranges, "
 			+ "active_ms, close_reason, left_censored, estimated, incomplete, context, retention_days) VALUES "
 			+ "('00000000-0000-0000-0000-000000000003', 'player', 'p1', 'partition', 'server-a', 7, 0, '" + startedAt
-			+ "', '" + endedAt + "', now64(3), [(1767225600000, 1767226200000)], [], 0, 'quit', 0, 0, 0, '{}', 30)");
+			+ "', '" + endedAt + "', now64(3), [(1767225600000, 1767226200000)], [], 0, 'quit', 0, 0, 0, '{}', 36500)");
 	}
 }
