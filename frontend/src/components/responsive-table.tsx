@@ -101,7 +101,7 @@ export function ResponsiveTable<TRow>({
 
 	return (
 		<>
-			<div className="hidden overflow-hidden rounded-lg border bg-card md:block">
+			<div className="hidden overflow-hidden rounded-xl border bg-card md:block">
 				<Table>
 					<TableHeader>
 						<TableRow>
@@ -160,7 +160,7 @@ export function ResponsiveTable<TRow>({
 				{rows.map((row) => (
 					<li
 						key={rowKey(row)}
-						className="flex flex-col gap-2 rounded-lg border bg-card p-3"
+						className="flex flex-col gap-2 rounded-xl border bg-card p-3"
 					>
 						<div className="flex items-start justify-between gap-2">
 							<div className="min-w-0 flex-1 font-medium break-words">

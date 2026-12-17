@@ -7,7 +7,7 @@ import {
 import { useState } from "react"
 import { toast } from "sonner"
 import type { components } from "@/api/schema"
-import { FormMessage } from "@/components/form-message"
+import { FormDialog } from "@/components/form-dialog"
 import { useLocale } from "@/components/locale-provider"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { EmptyState } from "@/components/empty-state"
@@ -16,15 +16,7 @@ import { SettingsList, SettingsSection } from "@/components/settings-section"
 import { SettingsRow } from "@/components/settings-row"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldLabel } from "@/components/ui/field"
 import {
 	Select,
 	SelectContent,
@@ -232,75 +224,60 @@ function AddMemberDialog({
 	})
 
 	return (
-		<Dialog
+		<FormDialog
 			open={open}
-			onOpenChange={(next) => {
-				if (!next) {
-					setUserId(undefined)
-					mutation.reset()
-				}
-				onOpenChange(next)
+			onOpenChange={onOpenChange}
+			onClose={() => {
+				setUserId(undefined)
+				mutation.reset()
 			}}
+			title="Add member"
+			description="Choose someone from your organisation."
+			onSubmit={() => mutation.mutate()}
+			error={mutation.error ?? orgMembers.error}
+			pending={mutation.isPending}
+			submitLabel="Add member"
+			pendingLabel="Adding…"
+			submitDisabled={!userId}
 		>
-			<DialogContent>
-				<DialogHeader>
-					<DialogTitle>Add member</DialogTitle>
-					<DialogDescription>
-						Choose someone from your organisation.
-					</DialogDescription>
-				</DialogHeader>
-				<FieldGroup>
-					<Field>
-						<FieldLabel htmlFor="member-user">Person</FieldLabel>
-						<Select
-							items={candidates}
-							value={userId ?? null}
-							onValueChange={(next) => setUserId(next ?? undefined)}
-						>
-							<SelectTrigger id="member-user" className="w-full">
-								<SelectValue
-									placeholder={
-										orgMembers.isPending ? "Loading…" : "Select a person"
-									}
-								/>
-							</SelectTrigger>
-							<SelectContent>
-								{candidates.map((candidate) => (
-									<SelectItem key={candidate.value} value={candidate.value}>
-										{candidate.label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-						{orgMembers.data && candidates.length === 0 && (
-							<p className="text-xs text-muted-foreground">
-								Everyone in the organisation is already a member.
-							</p>
-						)}
-					</Field>
-					<Field>
-						<FieldLabel htmlFor="member-role">Role</FieldLabel>
-						<RoleSelect
-							id="member-role"
-							value={role}
-							roles={projectRoles}
-							onChange={setRole}
+			<Field>
+				<FieldLabel htmlFor="member-user">Person</FieldLabel>
+				<Select
+					items={candidates}
+					value={userId ?? null}
+					onValueChange={(next) => setUserId(next ?? undefined)}
+				>
+					<SelectTrigger id="member-user" className="w-full">
+						<SelectValue
+							placeholder={
+								orgMembers.isPending ? "Loading…" : "Select a person"
+							}
 						/>
-						<p className="text-xs text-muted-foreground">{roleHelp[role]}</p>
-					</Field>
-					{(mutation.error || orgMembers.error) && (
-						<FormMessage message={errorMessage(mutation.error ?? orgMembers.error)} />
-					)}
-				</FieldGroup>
-				<DialogFooter>
-					<Button
-						disabled={!userId || mutation.isPending}
-						onClick={() => mutation.mutate()}
-					>
-						{mutation.isPending ? "Adding…" : "Add member"}
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+					</SelectTrigger>
+					<SelectContent>
+						{candidates.map((candidate) => (
+							<SelectItem key={candidate.value} value={candidate.value}>
+								{candidate.label}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+				{orgMembers.data && candidates.length === 0 && (
+					<p className="text-xs text-muted-foreground">
+						Everyone in the organisation is already a member.
+					</p>
+				)}
+			</Field>
+			<Field>
+				<FieldLabel htmlFor="member-role">Role</FieldLabel>
+				<RoleSelect
+					id="member-role"
+					value={role}
+					roles={projectRoles}
+					onChange={setRole}
+				/>
+				<p className="text-xs text-muted-foreground">{roleHelp[role]}</p>
+			</Field>
+		</FormDialog>
 	)
 }

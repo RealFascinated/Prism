@@ -34,7 +34,7 @@ export function SettingsSection({
 
 export function SettingsList({ children }: { children: ReactNode }) {
 	return (
-		<ul className="divide-y overflow-hidden rounded-lg border bg-card">
+		<ul className="divide-y overflow-hidden rounded-xl border bg-card">
 			{children}
 		</ul>
 	)

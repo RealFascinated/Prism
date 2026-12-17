@@ -1,12 +1,28 @@
 import { useEffect, useRef } from "react"
 import { cn } from "cn"
+import {
+	buildLegendOption,
+	chartGridInset,
+	legendHeight,
+	readToken,
+	rgba,
+	seriesPalette,
+} from "@/lib/chart-theme"
 import { formatValue } from "@/lib/formats"
+import { tooltipHtml } from "@/lib/tooltip-rows"
 import { useLazyChart } from "@/lib/use-lazy-chart"
 
 /** One line of the return curve: the retained share at each offset, null where nothing is settled. */
 export type CurveLine = {
 	name: string
 	values: (number | null)[]
+}
+
+type CurveTooltipParam = {
+	name: string
+	seriesName: string
+	seriesIndex: number
+	value: unknown
 }
 
 type RetentionCurveProps = {
@@ -46,47 +62,103 @@ export function RetentionCurve({
 					{ length: latest.horizon + 1 },
 					(_, offset) => `Day ${offset}`
 				)
+				const foreground = rgba(readToken("--foreground"))
+				const muted = rgba(readToken("--muted-foreground"))
+				const border = readToken("--border")
+				const card = rgba(readToken("--card"))
+				const palette = seriesPalette(latest.lines.length).map((color) =>
+					rgba(color)
+				)
+				const showLegend = latest.lines.length > 1
+				const percent = (value: number) =>
+					formatValue(value, "percent_unit", 1, latest.locale)
 				instance.setOption(
 					{
+						color: palette,
+						backgroundColor: "transparent",
+						textStyle: { color: muted, fontFamily: "inherit", fontSize: 12 },
 						animation: false,
 						grid: {
-							left: 8,
-							right: 16,
-							top: latest.lines.length > 1 ? 32 : 16,
-							bottom: 24,
-							containLabel: true,
+							left: chartGridInset,
+							right: chartGridInset,
+							top: showLegend ? legendHeight : chartGridInset,
+							bottom: chartGridInset,
+							outerBoundsMode: "same",
+							outerBoundsContain: "axisLabel",
 						},
-						legend: {
-							show: latest.lines.length > 1,
-							top: 0,
-						},
+						legend: buildLegendOption(showLegend, "top"),
 						tooltip: {
 							trigger: "axis",
-							valueFormatter: (value: unknown) =>
-								typeof value === "number"
-									? formatValue(value, "percent_unit", 1, latest.locale)
-									: "–",
+							padding: 0,
+							backgroundColor: "transparent",
+							borderWidth: 0,
+							extraCssText: "box-shadow: none;",
+							axisPointer: {
+								type: "line",
+								lineStyle: { color: rgba(border, 0.9), width: 1 },
+							},
+							formatter: (params: CurveTooltipParam | CurveTooltipParam[]) => {
+								const points = Array.isArray(params) ? params : [params]
+								const rows = points.flatMap((point) =>
+									typeof point.value === "number"
+										? [
+												{
+													name: point.seriesName,
+													color: palette[point.seriesIndex],
+													value: point.value,
+													seriesIndex: point.seriesIndex,
+												},
+											]
+										: []
+								)
+								return rows.length === 0
+									? ""
+									: tooltipHtml(points[0]?.name, rows, undefined, percent, {
+											foreground,
+											muted,
+											border: rgba(border),
+											card,
+										})
+							},
 						},
 						xAxis: {
 							type: "category",
 							data: offsets,
 							boundaryGap: false,
+							axisLine: { show: false },
+							axisTick: { show: false },
+							axisLabel: { color: muted, hideOverlap: true, margin: 10 },
+							splitLine: {
+								show: true,
+								lineStyle: { color: rgba(border, 0.35) },
+							},
 						},
 						yAxis: {
 							type: "value",
 							min: 0,
 							max: 1,
+							axisLine: { show: false },
+							axisTick: { show: false },
 							axisLabel: {
+								color: muted,
+								margin: 8,
 								formatter: (value: number) =>
 									formatValue(value, "percent_unit", 0, latest.locale),
 							},
+							splitLine: { lineStyle: { color: rgba(border, 0.6) } },
 						},
-						series: latest.lines.map((line) => ({
+						series: latest.lines.map((line, index) => ({
 							name: line.name,
 							type: "line",
 							data: line.values,
 							showSymbol: false,
 							connectNulls: false,
+							lineStyle: { width: 2 },
+							areaStyle:
+								latest.lines.length === 1
+									? { color: rgba(seriesPalette(1)[0], 0.12) }
+									: undefined,
+							z: latest.lines.length - index,
 						})),
 					},
 					{ notMerge: true, lazyUpdate: true }
@@ -109,7 +181,10 @@ export function RetentionCurve({
 		<div
 			role="img"
 			aria-label="Return curve by day after first entry"
-			className={cn("relative h-72 min-h-0 w-full overflow-hidden", className)}
+			className={cn(
+				"relative h-full min-h-0 w-full overflow-hidden",
+				className
+			)}
 		>
 			<div ref={containerRef} className="absolute inset-0 touch-pan-y" />
 		</div>

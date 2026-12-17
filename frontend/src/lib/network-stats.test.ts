@@ -90,11 +90,11 @@ describe("acquisitionRows", () => {
 
 describe("bucketSecondsOf", () => {
 	test("reads the bucket width from the first two bucket starts", () => {
-		expect(bucketSecondsOf([0, 300_000, 600_000], 0, 900_000)).toBe(300)
+		expect(bucketSecondsOf([0, 300, 600], 0, 900)).toBe(300)
 	})
 
 	test("uses the whole range when there is only one bucket", () => {
-		expect(bucketSecondsOf([0], 0, 3_600_000)).toBe(3600)
+		expect(bucketSecondsOf([0], 0, 3600)).toBe(3600)
 	})
 })
 

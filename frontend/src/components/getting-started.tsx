@@ -121,7 +121,7 @@ export function GettingStarted({ orgSlug, projectSlug }: GettingStartedProps) {
 	]
 
 	return (
-		<section className="flex flex-col gap-4 rounded-lg border bg-card p-5">
+		<section className="flex flex-col gap-4 rounded-xl border bg-card p-5">
 			<div className="flex flex-wrap items-start justify-between gap-3">
 				<div className="flex flex-col gap-0.5">
 					<h2 className="text-[15px] font-semibold">Send your first event</h2>

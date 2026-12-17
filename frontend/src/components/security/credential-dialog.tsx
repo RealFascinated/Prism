@@ -1,18 +1,9 @@
 import { useMutation } from "@tanstack/react-query"
 import { useState } from "react"
-import { FormMessage } from "@/components/form-message"
+import { FormDialog } from "@/components/form-dialog"
 import { Button } from "@/components/ui/button"
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { errorMessage } from "@/lib/api-error"
 import { normalizeTwoFactorCode } from "@/lib/two-factor"
 
 type SecondFactor = { code: string } | { recoveryCode: string }
@@ -68,110 +59,80 @@ export function CredentialDialog({
 		(useRecovery ? !!recoveryCode.trim() : code.length === 6)
 
 	return (
-		<Dialog
+		<FormDialog
 			open={open}
-			onOpenChange={(next) => {
-				if (!next) {
-					reset()
-					mutation.reset()
-				}
-				onOpenChange(next)
+			onOpenChange={onOpenChange}
+			onClose={() => {
+				reset()
+				mutation.reset()
 			}}
+			title={title}
+			description={description}
+			onSubmit={() => {
+				if (ready) {
+					mutation.mutate()
+				}
+			}}
+			error={mutation.error}
+			pending={mutation.isPending}
+			submitLabel={submitLabel}
+			pendingLabel="Working…"
+			submitDisabled={!ready}
+			destructive={destructive}
 		>
-			<DialogContent>
-				<DialogHeader>
-					<DialogTitle>{title}</DialogTitle>
-					<DialogDescription>{description}</DialogDescription>
-				</DialogHeader>
-				<form
-					noValidate
-					onSubmit={(event) => {
-						event.preventDefault()
-						if (ready) {
-							mutation.mutate()
+			<Field>
+				<FieldLabel htmlFor="credential-password">Password</FieldLabel>
+				<Input
+					id="credential-password"
+					type="password"
+					autoFocus
+					autoComplete="current-password"
+					value={password}
+					onChange={(event) => setPassword(event.target.value)}
+				/>
+			</Field>
+			{useRecovery ? (
+				<Field>
+					<FieldLabel htmlFor="credential-recovery">Recovery code</FieldLabel>
+					<Input
+						id="credential-recovery"
+						autoComplete="off"
+						autoCapitalize="none"
+						spellCheck={false}
+						value={recoveryCode}
+						onChange={(event) => setRecoveryCode(event.target.value)}
+					/>
+				</Field>
+			) : (
+				<Field>
+					<FieldLabel htmlFor="credential-code">Code</FieldLabel>
+					<Input
+						id="credential-code"
+						inputMode="numeric"
+						autoComplete="one-time-code"
+						placeholder="123456"
+						value={code}
+						onChange={(event) =>
+							setCode(normalizeTwoFactorCode(event.target.value))
 						}
+					/>
+				</Field>
+			)}
+			{allowRecoveryCode && (
+				<Button
+					type="button"
+					variant="ghost"
+					size="sm"
+					className="self-start"
+					onClick={() => {
+						setUseRecovery(!useRecovery)
+						setCode("")
+						setRecoveryCode("")
 					}}
 				>
-					<FieldGroup>
-						<Field>
-							<FieldLabel htmlFor="credential-password">Password</FieldLabel>
-							<Input
-								id="credential-password"
-								type="password"
-								autoFocus
-								autoComplete="current-password"
-								value={password}
-								onChange={(event) => setPassword(event.target.value)}
-							/>
-						</Field>
-						{useRecovery ? (
-							<Field>
-								<FieldLabel htmlFor="credential-recovery">
-									Recovery code
-								</FieldLabel>
-								<Input
-									id="credential-recovery"
-									autoComplete="off"
-									autoCapitalize="none"
-									spellCheck={false}
-									value={recoveryCode}
-									onChange={(event) => setRecoveryCode(event.target.value)}
-								/>
-							</Field>
-						) : (
-							<Field>
-								<FieldLabel htmlFor="credential-code">Code</FieldLabel>
-								<Input
-									id="credential-code"
-									inputMode="numeric"
-									autoComplete="one-time-code"
-									placeholder="123456"
-									value={code}
-									onChange={(event) =>
-										setCode(normalizeTwoFactorCode(event.target.value))
-									}
-								/>
-							</Field>
-						)}
-						{allowRecoveryCode && (
-							<Button
-								type="button"
-								variant="ghost"
-								size="sm"
-								className="self-start"
-								onClick={() => {
-									setUseRecovery(!useRecovery)
-									setCode("")
-									setRecoveryCode("")
-								}}
-							>
-								{useRecovery
-									? "Use an authenticator code"
-									: "Use a recovery code"}
-							</Button>
-						)}
-						{mutation.error && (
-							<FormMessage message={errorMessage(mutation.error)} />
-						)}
-						<DialogFooter>
-							<Button
-								type="button"
-								variant="outline"
-								onClick={() => onOpenChange(false)}
-							>
-								Cancel
-							</Button>
-							<Button
-								type="submit"
-								variant={destructive ? "destructive" : "default"}
-								disabled={mutation.isPending || !ready}
-							>
-								{mutation.isPending ? "Working…" : submitLabel}
-							</Button>
-						</DialogFooter>
-					</FieldGroup>
-				</form>
-			</DialogContent>
-		</Dialog>
+					{useRecovery ? "Use an authenticator code" : "Use a recovery code"}
+				</Button>
+			)}
+		</FormDialog>
 	)
 }

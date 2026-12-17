@@ -6,6 +6,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog"
 import { FormMessage } from "@/components/form-message"
 import { useLocale } from "@/components/locale-provider"
 import { OptionSelect } from "@/components/option-select"
+import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -152,7 +153,7 @@ export function DeleteMetricData({
 	}
 
 	return (
-		<div className="flex flex-col gap-4 rounded-lg border bg-card p-4">
+		<Card className="px-4">
 			{metrics.isError && <FormMessage message={errorMessage(metrics.error)} />}
 			<div className="grid gap-4 sm:grid-cols-2">
 				<div className="flex flex-col gap-1.5">
@@ -267,6 +268,6 @@ export function DeleteMetricData({
 				destructive
 				onConfirm={deleteData}
 			/>
-		</div>
+		</Card>
 	)
 }

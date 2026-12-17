@@ -1,17 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { Button } from "@/components/ui/button"
-import {
-	Dialog,
-	DialogContent,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog"
+import { FormDialog } from "@/components/form-dialog"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { errorMessage } from "@/lib/api-error"
 import {
 	createMinecraftDomain,
 	type MinecraftDomain,
@@ -60,55 +52,34 @@ export function DomainLabelDialog({
 	})
 
 	return (
-		<Dialog open onOpenChange={onOpenChange}>
-			<DialogContent>
-				<DialogHeader>
-					<DialogTitle>Label for {host}</DialogTitle>
-				</DialogHeader>
-				<form
-					className="flex flex-col gap-4"
-					onSubmit={(event) => {
-						event.preventDefault()
-						saveMutation.mutate()
-					}}
-				>
-					<div className="flex flex-col gap-2">
-						<Label htmlFor="domain-display-name">Name</Label>
-						<Input
-							id="domain-display-name"
-							maxLength={64}
-							value={displayName}
-							onChange={(event) => setDisplayName(event.target.value)}
-						/>
-					</div>
-					<div className="flex flex-col gap-2">
-						<Label htmlFor="domain-notes">Notes</Label>
-						<Textarea
-							id="domain-notes"
-							maxLength={2000}
-							value={notes}
-							onChange={(event) => setNotes(event.target.value)}
-						/>
-					</div>
-					{saveMutation.error && (
-						<p role="alert" className="text-sm text-destructive">
-							{errorMessage(saveMutation.error)}
-						</p>
-					)}
-					<DialogFooter>
-						<Button
-							type="button"
-							variant="outline"
-							onClick={() => onOpenChange(false)}
-						>
-							Cancel
-						</Button>
-						<Button type="submit" disabled={saveMutation.isPending}>
-							Save
-						</Button>
-					</DialogFooter>
-				</form>
-			</DialogContent>
-		</Dialog>
+		<FormDialog
+			open
+			onOpenChange={onOpenChange}
+			title={`Label for ${host}`}
+			onSubmit={() => saveMutation.mutate()}
+			error={saveMutation.error}
+			pending={saveMutation.isPending}
+			submitLabel="Save"
+			pendingLabel="Saving…"
+		>
+			<Field>
+				<FieldLabel htmlFor="domain-display-name">Name</FieldLabel>
+				<Input
+					id="domain-display-name"
+					maxLength={64}
+					value={displayName}
+					onChange={(event) => setDisplayName(event.target.value)}
+				/>
+			</Field>
+			<Field>
+				<FieldLabel htmlFor="domain-notes">Notes</FieldLabel>
+				<Textarea
+					id="domain-notes"
+					maxLength={2000}
+					value={notes}
+					onChange={(event) => setNotes(event.target.value)}
+				/>
+			</Field>
+		</FormDialog>
 	)
 }

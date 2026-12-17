@@ -1,21 +1,12 @@
 import { useQuery } from "@tanstack/react-query"
+import { useState } from "react"
 import { GameQueryState } from "@/components/game-query-state"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/components/ui/table"
-import { formatValue } from "@/lib/formats"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
 	cohortTemplate,
 	type EntrantGroup,
 	entrantGroups,
 	groupLabelOf,
-	isEntryUnobserved,
 	otherGroup,
 	playerQuery,
 	retentionFigure,
@@ -23,38 +14,11 @@ import {
 	unknownGroup,
 } from "@/lib/queries/players"
 import type { PlayerSectionProps } from "./player-activity"
-
-/** Labels of the platform values the acquisition answer reports. */
-const platformLabels: Record<string, string> = {
-	java: "Java",
-	bedrock: "Bedrock",
-}
+import { countryName, platformName } from "@/lib/game-values"
+import { BarList, figure, ListPanel } from "./page-kit"
 
 /** The groups that describe a missing value; they always sort after the named groups. */
 const missingGroups = new Set([unknownGroup, unattributedGroup, otherGroup])
-
-/**
- * The name of a country code, in the page locale. A code the browser cannot name shows as sent.
- *
- * @param code the ISO 3166 alpha-2 code of the country
- * @param locale the page locale
- */
-export function countryName(code: string, locale: string): string {
-	try {
-		return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code
-	} catch {
-		return code
-	}
-}
-
-/**
- * The label of a platform group: its name, or the group label for a missing value.
- *
- * @param group the group as the answer names it
- */
-export function platformLabel(group: string): string {
-	return platformLabels[group] ?? groupLabelOf(group)
-}
 
 /**
  * The groups in display order: the largest cohort first, with missing values last.
@@ -72,30 +36,22 @@ function orderedGroups(groups: readonly EntrantGroup[]): EntrantGroup[] {
 	})
 }
 
+/** The first-touch dimensions the panel can group new players by. */
+type SourceDimension = "country" | "platform"
+
+const dimensionLabels: Record<SourceDimension, string> = {
+	country: "Country",
+	platform: "Platform",
+}
+
 /**
- * One entrant card: the players who first entered in the range, grouped by an acquisition
- * dimension, with their day 7 return. Without the entry reporter every group is unknown, so the
- * card names the plugin that provides the value instead.
+ * Where the range's new players came from, grouped by country or platform: each group's players
+ * as a bar behind its row, and their day 7 return.
  *
  * @param props.section the page's section props
- * @param props.dimension the first-touch dimension the groups come from
- * @param props.title the card title
- * @param props.groupName the header of the first column
- * @param props.labelOf the text of a group row
  */
-function EntrantCard({
-	section,
-	dimension,
-	title,
-	groupName,
-	labelOf,
-}: {
-	section: PlayerSectionProps
-	dimension: string
-	title: string
-	groupName: string
-	labelOf: (group: string) => string
-}) {
+export function NewPlayerSources({ section }: { section: PlayerSectionProps }) {
+	const [dimension, setDimension] = useState<SourceDimension>("country")
 	const query = useQuery({
 		...playerQuery(
 			section.projectId,
@@ -105,94 +61,66 @@ function EntrantCard({
 		enabled: section.ready && section.disabledMessage === undefined,
 		refetchInterval: section.refetchInterval,
 	})
-	const response = query.data
-	const groups = response ? entrantGroups(response, dimension) : []
-	const unobserved = isEntryUnobserved(groups)
+	const groups = query.data
+		? orderedGroups(entrantGroups(query.data, dimension))
+		: []
+	const labelOf = (group: string) => {
+		if (missingGroups.has(group)) {
+			return groupLabelOf(group)
+		}
+		return dimension === "platform"
+			? platformName(group)
+			: countryName(group, section.locale)
+	}
+	const returnText = (group: EntrantGroup) => {
+		const retention = retentionFigure(group)
+		if (retention.state === "value") {
+			return figure(retention.value, "percent_unit", 0, section.locale)
+		}
+		return retention.state === "pending" ? "Pending" : "–"
+	}
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle>{title}</CardTitle>
-			</CardHeader>
-			<CardContent>
-				<GameQueryState
-					pending={!section.ready || query.isPending}
-					error={query.error}
-					onRetry={() => void query.refetch()}
-					disabledMessage={section.disabledMessage}
-					unavailablePlugin={unobserved ? "Velocity" : undefined}
-					empty={groups.length === 0}
+		<ListPanel
+			title="New players by"
+			className="h-full"
+			action={
+				<Tabs
+					value={dimension}
+					onValueChange={(next) => setDimension(next as SourceDimension)}
 				>
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>{groupName}</TableHead>
-								<TableHead className="text-right">Players</TableHead>
-								<TableHead className="text-right">Back by day 7</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{orderedGroups(groups).map((group) => {
-								const retention = retentionFigure(group)
-								return (
-									<TableRow key={group.group}>
-										<TableCell>{labelOf(group.group)}</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{group.cohortSize === null
-												? "–"
-												: formatValue(group.cohortSize, "number", 0, section.locale)}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{retention.state === "value"
-												? formatValue(retention.value, "percent_unit", 1, section.locale)
-												: retention.state === "pending"
-													? "Pending"
-													: "–"}
-										</TableCell>
-									</TableRow>
-								)
-							})}
-						</TableBody>
-					</Table>
-				</GameQueryState>
-			</CardContent>
-		</Card>
-	)
-}
-
-/**
- * The geography and platform cards of the Players page: where entrants came from and the device
- * they joined on, each with its day 7 return.
- *
- * @param props.section the page's section props
- */
-export function PlayerGeography({ section }: { section: PlayerSectionProps }) {
-	return (
-		<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-			<EntrantCard
-				section={section}
-				dimension="country"
-				title="Countries"
-				groupName="Country"
-				labelOf={(group) =>
-					missingGroups.has(group)
-						? groupLabelOf(group)
-						: countryName(group, section.locale)
-				}
-			/>
-			<EntrantCard
-				section={section}
-				dimension="continent"
-				title="Continents"
-				groupName="Continent"
-				labelOf={groupLabelOf}
-			/>
-			<EntrantCard
-				section={section}
-				dimension="platform"
-				title="Platform"
-				groupName="Platform"
-				labelOf={platformLabel}
-			/>
-		</div>
+					<TabsList>
+						{Object.entries(dimensionLabels).map(([value, label]) => (
+							<TabsTrigger key={value} value={value}>
+								{label}
+							</TabsTrigger>
+						))}
+					</TabsList>
+				</Tabs>
+			}
+		>
+			<GameQueryState
+				pending={!section.ready || query.isPending}
+				error={query.error}
+				onRetry={() => void query.refetch()}
+				disabledMessage={section.disabledMessage}
+				empty={groups.length === 0}
+				emptyMessage="No new players in this range."
+			>
+				<BarList
+					header={[dimensionLabels[dimension], "Players", "Day 7"]}
+					rows={groups.map((group) => ({
+						key: group.group,
+						label: labelOf(group.group),
+						weight: group.cohortSize,
+						cells: [
+							group.cohortSize === null
+								? "Pending"
+								: figure(group.cohortSize, "number", 0, section.locale),
+							returnText(group),
+						],
+					}))}
+				/>
+			</GameQueryState>
+		</ListPanel>
 	)
 }

@@ -1,8 +1,15 @@
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { errorMessage } from "@/lib/api-error"
+import { gameQueryErrorMessage } from "@/lib/game-query-error"
 import { cn } from "cn"
+
+/**
+ * How a section sits in its card. `chart` fills a fixed-height plot area and centres its messages,
+ * so charts in one row keep equal heights in every state; `table` keeps the table flush with the
+ * card edges and pads only the messages; `block` pads nothing.
+ */
+export type GameQueryLayout = "block" | "chart" | "table"
 
 type GameQueryStateProps = {
 	/** The section's first load is running. */
@@ -22,6 +29,7 @@ type GameQueryStateProps = {
 	notices?: string[]
 	/** The newest data is older than the stale threshold; the caller decides, the section only shows it. */
 	stale?: boolean
+	layout?: GameQueryLayout
 	children: ReactNode
 	className?: string
 }
@@ -41,60 +49,106 @@ export function GameQueryState({
 	unavailablePlugin,
 	notices = [],
 	stale = false,
+	layout = "block",
 	children,
 	className,
 }: GameQueryStateProps) {
+	const frame = cn(
+		layout === "chart" && "flex h-full min-h-0 flex-col",
+		layout === "table" && "flex flex-col",
+		className
+	)
+	const message = (text: string) => (
+		<div className={frame}>
+			<StateText layout={layout}>{text}</StateText>
+		</div>
+	)
 	if (disabledMessage) {
-		return <SectionText className={className}>{disabledMessage}</SectionText>
+		return message(disabledMessage)
 	}
 	if (unavailablePlugin) {
-		return (
-			<SectionText className={className}>
-				Needs the {unavailablePlugin} plugin.
-			</SectionText>
-		)
+		return message(`Needs the ${unavailablePlugin} plugin.`)
 	}
 	if (error) {
 		return (
-			<div className={cn("flex flex-col items-start gap-2", className)}>
-				<p className="text-sm text-muted-foreground">{errorMessage(error)}</p>
-				<Button variant="outline" size="sm" onClick={onRetry}>
-					Retry
-				</Button>
+			<div className={frame}>
+				<div
+					className={cn(
+						"flex flex-col items-start gap-2",
+						layout === "chart" && "flex-1 items-center justify-center",
+						layout === "table" && "p-4"
+					)}
+				>
+					<p className="text-sm text-muted-foreground">
+						{gameQueryErrorMessage(error)}
+					</p>
+					<Button variant="outline" size="sm" onClick={onRetry}>
+						Retry
+					</Button>
+				</div>
 			</div>
 		)
 	}
 	if (pending) {
-		return <Skeleton className={cn("h-48 w-full", className)} />
+		return (
+			<div className={frame}>
+				<Skeleton
+					className={cn(
+						"w-full",
+						layout === "chart" ? "flex-1" : "h-32",
+						layout === "table" && "m-4 w-auto"
+					)}
+				/>
+			</div>
+		)
 	}
 	if (empty) {
-		return <SectionText className={className}>{emptyMessage}</SectionText>
+		return message(emptyMessage)
 	}
+	const notes = [
+		...(stale ? ["The newest data is older than expected."] : []),
+		...notices,
+	]
 	return (
-		<div className={cn("flex flex-col gap-2", className)}>
-			{stale && (
-				<p className="text-sm text-destructive">
-					The newest data is older than expected.
-				</p>
+		<div className={cn("flex flex-col gap-2", frame)}>
+			{notes.length > 0 && (
+				<div
+					className={cn(
+						"flex flex-col gap-0.5 text-xs text-muted-foreground",
+						layout === "table" && "px-4 pt-3",
+						stale && "[&>p:first-child]:text-destructive"
+					)}
+				>
+					{notes.map((note) => (
+						<p key={note}>{note}</p>
+					))}
+				</div>
 			)}
-			{notices.map((notice) => (
-				<p key={notice} className="text-sm text-muted-foreground">
-					{notice}
-				</p>
-			))}
-			{children}
+			{layout === "chart" ? (
+				<div className="min-h-0 flex-1">{children}</div>
+			) : (
+				children
+			)}
 		</div>
 	)
 }
 
-function SectionText({
-	className,
+function StateText({
+	layout,
 	children,
 }: {
-	className?: string
+	layout: GameQueryLayout
 	children: ReactNode
 }) {
 	return (
-		<p className={cn("text-sm text-muted-foreground", className)}>{children}</p>
+		<p
+			className={cn(
+				"text-sm text-muted-foreground",
+				layout === "chart" && "flex flex-1 items-center justify-center",
+				layout === "table" && "p-4"
+			)}
+		>
+			{children}
+		</p>
 	)
 }

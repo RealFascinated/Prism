@@ -2,7 +2,6 @@ import type { UseInfiniteQueryResult } from "@tanstack/react-query"
 import { Fragment } from "react"
 import { FormMessage } from "@/components/form-message"
 import { EmptyState } from "@/components/empty-state"
-import { useLocale } from "@/components/locale-provider"
 import { ResponsiveTable } from "@/components/responsive-table"
 import { Button } from "@/components/ui/button"
 import { errorMessage } from "@/lib/api-error"
@@ -11,8 +10,8 @@ import {
 	auditDetailEntries,
 	describeAuditEvent,
 } from "@/lib/audit"
-import { formatDateTime } from "@/lib/format"
 import type { ResponsiveColumn } from "@/lib/responsive-table"
+import { Timestamp } from "@/components/timestamp"
 
 type AuditLogTableProps = {
 	events: Pick<
@@ -26,14 +25,14 @@ type AuditLogTableProps = {
 	>
 }
 
-function columns(locale: string): ResponsiveColumn<AuditEvent>[] {
+function columns(): ResponsiveColumn<AuditEvent>[] {
 	return [
 		{
 			key: "when",
 			header: "When",
 			className: "whitespace-nowrap num",
 			cell: (event) =>
-				event.createdAt ? formatDateTime(event.createdAt, locale) : "",
+				event.createdAt ? <Timestamp value={event.createdAt} /> : "",
 		},
 		{
 			key: "actor",
@@ -72,7 +71,6 @@ function columns(locale: string): ResponsiveColumn<AuditEvent>[] {
 
 /** The pages of audit events loaded so far, with the empty, error and load-more states. */
 export function AuditLogTable({ events }: AuditLogTableProps) {
-	const locale = useLocale()
 	const rows = events.data?.pages.flatMap((page) => page.events ?? []) ?? []
 
 	return (
@@ -88,7 +86,7 @@ export function AuditLogTable({ events }: AuditLogTableProps) {
 				<ResponsiveTable
 					rows={rows}
 					rowKey={(event) => event.id ?? ""}
-					columns={columns(locale)}
+					columns={columns()}
 					detail={(event) => <AuditDetail event={event} />}
 				/>
 			)}

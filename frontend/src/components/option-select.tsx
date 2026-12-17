@@ -13,6 +13,8 @@ type OptionSelectProps<T extends string> = {
 	id?: string
 	"aria-label"?: string
 	className?: string
+	disabled?: boolean
+	size?: "sm" | "default"
 }
 
 export function OptionSelect<T extends string>({
@@ -22,10 +24,21 @@ export function OptionSelect<T extends string>({
 	id,
 	"aria-label": ariaLabel,
 	className,
+	disabled,
+	size,
 }: OptionSelectProps<T>) {
 	return (
-		<Select value={value} onValueChange={(next) => next && onValueChange(next)}>
-			<SelectTrigger id={id} aria-label={ariaLabel} className={className}>
+		<Select
+			value={value}
+			disabled={disabled}
+			onValueChange={(next) => next && onValueChange(next)}
+		>
+			<SelectTrigger
+				id={id}
+				size={size}
+				aria-label={ariaLabel}
+				className={className}
+			>
 				<SelectValue>{(chosen: T) => options[chosen]}</SelectValue>
 			</SelectTrigger>
 			<SelectContent>

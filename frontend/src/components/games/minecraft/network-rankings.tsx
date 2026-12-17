@@ -1,9 +1,14 @@
 import { useQuery } from "@tanstack/react-query"
 import { GameQueryState } from "@/components/game-query-state"
 import { presenceStateProps } from "./network-stats"
-import { PlayerCard, figure } from "./player-activity"
+import { BarList, ListPanel, PanelGrid, figure } from "./page-kit"
 import { formatValue } from "@/lib/formats"
-import { unattributedLabel, unknownLabel } from "@/lib/game-values"
+import {
+	countryName,
+	platformName,
+	unattributedLabel,
+	unknownLabel,
+} from "@/lib/game-values"
 import { acquisitionRows, type ShareRow } from "@/lib/network-stats"
 import {
 	acquisitionOf,
@@ -19,31 +24,6 @@ export type AcquisitionDimension = "platform" | "country" | "join_host"
 
 /** The label of the remainder row: the players in groups the card does not list. */
 const otherLabel = "Other"
-
-/**
- * The display text of a platform value. The backend sends `java` or `bedrock`; a missing value
- * keeps its own unknown row.
- *
- * @param value the platform value or one of the unattributed or unknown rows
- */
-export function platformLabel(value: string): string {
-	const names: Record<string, string> = { java: "Java", bedrock: "Bedrock" }
-	return names[value] ?? value
-}
-
-/**
- * The display text of a country code, in the page's locale. A value that is not a two-letter code
- * is an unknown row and keeps its label.
- *
- * @param code the ISO 3166 alpha-2 code or an unknown row label
- * @param locale the page locale
- */
-export function countryLabel(code: string, locale: string): string {
-	if (!/^[A-Z]{2}$/.test(code)) {
-		return code
-	}
-	return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code
-}
 
 /**
  * The display text of a join host: the admin's display name when the domain has one, else the raw
@@ -71,7 +51,15 @@ type AcquisitionCardProps = {
 	title: string
 	refetchInterval: number | false
 	locale: string
-	labelOf: (value: string) => string
+	/** Names a value; platforms and countries are named without it. */
+	labelOf?: (value: string) => string
+}
+
+/** The title of each dimension's label column. */
+const columnTitles: Record<AcquisitionDimension, string> = {
+	platform: "Platform",
+	country: "Country",
+	join_host: "Domain",
 }
 
 /**
@@ -101,45 +89,38 @@ export function AcquisitionCard(props: AcquisitionCardProps) {
 	const rows: ShareRow[] =
 		acquisition === undefined ? [] : acquisitionRows(acquisition, otherLabel)
 	const state = presenceStateProps(query, response, rows.length > 0)
-	const notices = [
-		...state.notices,
-		...((acquisition?.incomplete ?? 0) > 0
-			? ["Some first entries are still arriving."]
-			: []),
-	]
+	const labelOf = (value: string) => {
+		if (props.labelOf) {
+			return props.labelOf(value)
+		}
+		return props.dimension === "country"
+			? countryName(value, props.locale)
+			: platformName(value)
+	}
 	return (
-		<PlayerCard title={props.title}>
-			<GameQueryState {...state} notices={notices}>
-				<ul className="flex flex-col gap-3">
-					{rows.map((row) => (
-						<li key={row.label} className="flex flex-col gap-1">
-							<div className="flex items-baseline justify-between gap-3 text-sm">
-								<span className="truncate">
-									{row.label === otherLabel ||
-									row.label === unattributedLabel ||
-									row.label === unknownLabel
-										? row.label
-										: props.labelOf(row.label)}
-								</span>
-								<span className="text-muted-foreground tabular-nums">
-									{figure(row.count, "number", 0, props.locale)}
-									{" · "}
-									{row.share === null
-										? "–"
-										: formatValue(row.share, "percent_unit", 1, props.locale)}
-								</span>
-							</div>
-							<div className="h-1.5 w-full rounded bg-muted">
-								<div
-									className="h-full rounded bg-chart-1"
-									style={{ width: `${Math.min(100, (row.share ?? 0) * 100)}%` }}
-								/>
-							</div>
-						</li>
-					))}
-				</ul>
+		<ListPanel title={props.title} className="h-full">
+			<GameQueryState {...state}>
+				<BarList
+					header={[columnTitles[props.dimension], "Players", "Share"]}
+					rows={rows.map((row) => ({
+						key: row.label,
+						label:
+							row.label === otherLabel ||
+							row.label === unattributedLabel ||
+							row.label === unknownLabel
+								? row.label
+								: labelOf(row.label),
+						weight: row.count,
+						cells: [
+							figure(row.count, "number", 0, props.locale),
+							row.share === null
+								? "–"
+								: formatValue(row.share, "percent_unit", 1, props.locale),
+						],
+					}))}
+				/>
 			</GameQueryState>
-		</PlayerCard>
+		</ListPanel>
 	)
 }
 
@@ -178,25 +159,15 @@ export function NetworkRankings(props: NetworkRankingsProps) {
 		locale: props.locale,
 	}
 	return (
-		<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-			<AcquisitionCard
-				{...shared}
-				dimension="platform"
-				title="Platform (all time)"
-				labelOf={platformLabel}
-			/>
-			<AcquisitionCard
-				{...shared}
-				dimension="country"
-				title="Countries (all time)"
-				labelOf={(code) => countryLabel(code, props.locale)}
-			/>
+		<PanelGrid columns={3}>
+			<AcquisitionCard {...shared} dimension="platform" title="Platform" />
+			<AcquisitionCard {...shared} dimension="country" title="Countries" />
 			<AcquisitionCard
 				{...shared}
 				dimension="join_host"
-				title="Domains (all time)"
+				title="Join domains"
 				labelOf={(host) => domainLabel(host, displayNames)}
 			/>
-		</div>
+		</PanelGrid>
 	)
 }

@@ -16,13 +16,18 @@ export const Route = createFileRoute(
 	"/_app/$orgSlug/$projectSlug/servers/$serverId"
 )({
 	validateSearch: gamePageSearchSchema,
+	staticData: { fullWidth: true },
 	head: () => ({ meta: [{ title: pageTitle("Server") }] }),
 	loader: async ({ context, params }) => {
 		if (!serverIdSchema.safeParse(params.serverId).success) {
 			throw notFound()
 		}
-		await guardPackPage(context.queryClient, context.project.id, "servers")
-		return { now: Date.now() }
+		const packPage = await guardPackPage(
+			context.queryClient,
+			context.project.id,
+			"servers"
+		)
+		return { now: Date.now(), packPage: packPage.label }
 	},
 	component: ServerDetailRoute,
 })

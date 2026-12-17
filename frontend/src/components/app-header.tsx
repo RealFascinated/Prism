@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { Link, useMatch, useParams } from "@tanstack/react-router"
+import { Link, useMatch, useMatches, useParams } from "@tanstack/react-router"
 import { Fragment, type ReactElement } from "react"
 import {
 	Breadcrumb,
@@ -47,6 +47,16 @@ export function AppHeader() {
 		shouldThrow: false,
 	})
 	const onSettings = !!onProjectSettings || !!onOrgSettings
+	const packPageLabel = useMatches({
+		select: (matches) =>
+			matches
+				.map(
+					(match) =>
+						(match.loaderData as { packPage?: string } | undefined)?.packPage
+				)
+				.filter((label) => label !== undefined)
+				.at(-1),
+	})
 	const onAdminMetrics = useMatch({
 		from: "/_app/admin/metrics",
 		shouldThrow: false,
@@ -109,7 +119,7 @@ export function AppHeader() {
 		} else {
 			crumbs.push({
 				key: "page",
-				label: onSettings ? "Settings" : "Overview",
+				label: onSettings ? "Settings" : (packPageLabel ?? "Overview"),
 			})
 		}
 	} else if (orgSlug) {

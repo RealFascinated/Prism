@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { FormMessage } from "@/components/form-message"
-import { Hint } from "@/components/hint"
+import { OptionSelect } from "@/components/option-select"
+import { FormDialog } from "@/components/form-dialog"
 import {
 	useMutation,
 	useQueryClient,
@@ -11,7 +11,6 @@ import { Controller, useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { z } from "zod"
 import type { components } from "@/api/schema"
-import { useLocale } from "@/components/locale-provider"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { SecretRevealDialog } from "@/components/secret-reveal-dialog"
 import { EmptyState } from "@/components/empty-state"
@@ -20,45 +19,29 @@ import { SettingsRow } from "@/components/settings-row"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog"
-import {
 	Field,
 	FieldDescription,
 	FieldError,
-	FieldGroup,
 	FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { api } from "@/lib/api"
 import { requireOk } from "@/lib/api-request"
-import { errorMessage, toApiError } from "@/lib/api-error"
-import { formatDate, formatDateTime } from "@/lib/format"
+import { toApiError } from "@/lib/api-error"
 import { apiKeysQuery } from "@/lib/queries/settings"
 import { queryKeys } from "@/lib/queries/keys"
+import { Timestamp } from "@/components/timestamp"
 
 type ApiKey = components["schemas"]["ApiKeyResponse"]
 
 const originPattern = /^https?:\/\/[a-z0-9.-]+(:[0-9]{1,5})?$/
 const maxOrigins = 20
 
-const kindOptions = [
-	{ value: "SECRET", label: "Secret (servers)" },
-	{ value: "PUBLIC", label: "Public (browsers)" },
-]
+const kindOptions = {
+	SECRET: "Secret (servers)",
+	PUBLIC: "Public (browsers)",
+}
 
 const schema = z
 	.object({
@@ -200,7 +183,6 @@ type ApiKeyRowProps = {
 }
 
 function ApiKeyRow({ apiKey, canRevoke, onRevoke }: ApiKeyRowProps) {
-	const locale = useLocale()
 	const revoked = !!apiKey.revokedAt
 	return (
 		<SettingsRow>
@@ -228,15 +210,15 @@ function ApiKeyRow({ apiKey, canRevoke, onRevoke }: ApiKeyRowProps) {
 				)}
 			</div>
 			<div className="flex flex-col gap-0.5 text-xs text-muted-foreground sm:text-right">
-				<Hint
-					content={apiKey.createdAt && formatDateTime(apiKey.createdAt, locale)}
-				>
-					<span>Created {formatDate(apiKey.createdAt, locale)}</span>
-				</Hint>
+				{apiKey.createdAt && (
+					<span>
+						Created <Timestamp value={apiKey.createdAt} />
+					</span>
+				)}
 				{apiKey.lastUsedAt ? (
-					<Hint content={formatDateTime(apiKey.lastUsedAt, locale)}>
-						<span>Last used {formatDate(apiKey.lastUsedAt, locale)}</span>
-					</Hint>
+					<span>
+						Last used <Timestamp value={apiKey.lastUsedAt} />
+					</span>
 				) : (
 					<span>Never used</span>
 				)}
@@ -301,92 +283,65 @@ function CreateKeyDialog({
 	})
 
 	return (
-		<Dialog
+		<FormDialog
 			open={open}
-			onOpenChange={(next) => {
-				if (!next) {
-					form.reset()
-					mutation.reset()
-				}
-				onOpenChange(next)
+			onOpenChange={onOpenChange}
+			onClose={() => {
+				form.reset()
+				mutation.reset()
 			}}
+			title="Create API key"
+			description="Use a secret key on servers. Use a public key in browsers."
+			onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
+			error={mutation.error}
+			pending={mutation.isPending}
+			submitLabel="Create key"
+			pendingLabel="Creating…"
 		>
-			<DialogContent>
-				<DialogHeader>
-					<DialogTitle>Create API key</DialogTitle>
-					<DialogDescription>
-						Use a secret key on servers. Use a public key in browsers.
-					</DialogDescription>
-				</DialogHeader>
-				<form
-					noValidate
-					onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
-				>
-					<FieldGroup>
-						<Field data-invalid={!!errors.name}>
-							<FieldLabel htmlFor="key-name">Name</FieldLabel>
-							<Input
-								id="key-name"
-								autoComplete="off"
-								placeholder="Production backend"
-								aria-invalid={!!errors.name}
-								{...form.register("name")}
-							/>
-							<FieldError errors={[errors.name]} />
-						</Field>
-						<Field>
-							<FieldLabel htmlFor="key-kind">Type</FieldLabel>
-							<Controller
-								control={form.control}
-								name="kind"
-								render={({ field }) => (
-									<Select
-										items={kindOptions}
-										value={field.value}
-										onValueChange={(next) => next && field.onChange(next)}
-									>
-										<SelectTrigger id="key-kind" className="w-full">
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											{kindOptions.map((option) => (
-												<SelectItem key={option.value} value={option.value}>
-													{option.label}
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
-								)}
-							/>
-						</Field>
-						{kind === "PUBLIC" && (
-							<Field data-invalid={!!errors.origins}>
-								<FieldLabel htmlFor="key-origins">Allowed origins</FieldLabel>
-								<Textarea
-									id="key-origins"
-									rows={3}
-									placeholder="https://example.com"
-									aria-invalid={!!errors.origins}
-									{...form.register("origins")}
-								/>
-								<FieldDescription>
-									One per line, like https://example.com. No paths. Up to{" "}
-									{maxOrigins}.
-								</FieldDescription>
-								<FieldError errors={[errors.origins]} />
-							</Field>
-						)}
-						{mutation.error && (
-							<FormMessage message={errorMessage(mutation.error)} />
-						)}
-					</FieldGroup>
-					<DialogFooter className="mt-4">
-						<Button type="submit" disabled={mutation.isPending}>
-							{mutation.isPending ? "Creating…" : "Create key"}
-						</Button>
-					</DialogFooter>
-				</form>
-			</DialogContent>
-		</Dialog>
+			<Field data-invalid={!!errors.name}>
+				<FieldLabel htmlFor="key-name">Name</FieldLabel>
+				<Input
+					id="key-name"
+					autoComplete="off"
+					placeholder="Production backend"
+					aria-invalid={!!errors.name}
+					{...form.register("name")}
+				/>
+				<FieldError errors={[errors.name]} />
+			</Field>
+			<Field>
+				<FieldLabel htmlFor="key-kind">Type</FieldLabel>
+				<Controller
+					control={form.control}
+					name="kind"
+					render={({ field }) => (
+						<OptionSelect
+							id="key-kind"
+							className="w-full"
+							value={field.value}
+							options={kindOptions}
+							onValueChange={field.onChange}
+						/>
+					)}
+				/>
+			</Field>
+			{kind === "PUBLIC" && (
+				<Field data-invalid={!!errors.origins}>
+					<FieldLabel htmlFor="key-origins">Allowed origins</FieldLabel>
+					<Textarea
+						id="key-origins"
+						rows={3}
+						placeholder="https://example.com"
+						aria-invalid={!!errors.origins}
+						{...form.register("origins")}
+					/>
+					<FieldDescription>
+						One per line, like https://example.com. No paths. Up to {maxOrigins}
+						.
+					</FieldDescription>
+					<FieldError errors={[errors.origins]} />
+				</Field>
+			)}
+		</FormDialog>
 	)
 }

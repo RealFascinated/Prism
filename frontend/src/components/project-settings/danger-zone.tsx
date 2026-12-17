@@ -3,7 +3,8 @@ import { useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
 import { toast } from "sonner"
 import { ConfirmDialog } from "@/components/confirm-dialog"
-import { SettingsSection } from "@/components/settings-section"
+import { SettingsActionRow } from "@/components/settings-row"
+import { SettingsList, SettingsSection } from "@/components/settings-section"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { requireOk } from "@/lib/api-request"
@@ -31,18 +32,15 @@ export function DangerZone({
 
 	return (
 		<SettingsSection title="Danger zone">
-			<div className="flex flex-col divide-y overflow-hidden rounded-lg border bg-card">
-				<div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-					<div className="flex max-w-xl flex-col gap-0.5">
-						<span className="font-medium">
-							{archived ? "Unarchive project" : "Archive project"}
-						</span>
-						<span className="text-muted-foreground">
-							{archived
-								? "Start accepting events again and allow changes."
-								: "Stop accepting events and make the project read-only. You can unarchive it later."}
-						</span>
-					</div>
+			<SettingsList>
+				<SettingsActionRow
+					title={archived ? "Unarchive project" : "Archive project"}
+					description={
+						archived
+							? "Start accepting events again and allow changes."
+							: "Stop accepting events and make the project read-only. You can unarchive it later."
+					}
+				>
 					<Button
 						variant="outline"
 						disabled={!canEdit}
@@ -50,16 +48,15 @@ export function DangerZone({
 					>
 						{archived ? "Unarchive" : "Archive"}
 					</Button>
-				</div>
-				<div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-					<div className="flex max-w-xl flex-col gap-0.5">
-						<span className="font-medium">Delete project</span>
-						<span className="text-muted-foreground">
-							{archived
-								? "Permanently delete the project and all its events."
-								: "Archive the project first to delete it."}
-						</span>
-					</div>
+				</SettingsActionRow>
+				<SettingsActionRow
+					title="Delete project"
+					description={
+						archived
+							? "Permanently delete the project and all its events."
+							: "Archive the project first to delete it."
+					}
+				>
 					<Button
 						variant="destructive"
 						disabled={!canEdit || !archived}
@@ -67,8 +64,8 @@ export function DangerZone({
 					>
 						Delete
 					</Button>
-				</div>
-			</div>
+				</SettingsActionRow>
+			</SettingsList>
 			<ConfirmDialog
 				open={archiveOpen}
 				onOpenChange={setArchiveOpen}

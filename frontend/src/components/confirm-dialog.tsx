@@ -1,18 +1,8 @@
 import { useMutation } from "@tanstack/react-query"
 import { useId, useState, type ReactNode } from "react"
-import { FormMessage } from "@/components/form-message"
-import { Button } from "@/components/ui/button"
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog"
+import { FormDialog } from "@/components/form-dialog"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { errorMessage } from "@/lib/api-error"
 
 type ConfirmDialogProps = {
 	open: boolean
@@ -45,53 +35,36 @@ export function ConfirmDialog({
 	})
 
 	return (
-		<Dialog
+		<FormDialog
 			open={open}
-			onOpenChange={(next) => {
-				if (!next) {
-					setTyped("")
-					mutation.reset()
-				}
-				onOpenChange(next)
+			onOpenChange={onOpenChange}
+			onClose={() => {
+				setTyped("")
+				mutation.reset()
 			}}
+			title={title}
+			description={description}
+			onSubmit={() => mutation.mutate()}
+			error={mutation.error}
+			pending={mutation.isPending}
+			submitLabel={confirmLabel}
+			pendingLabel="Working…"
+			submitDisabled={!!confirmText && typed !== confirmText}
+			destructive={destructive}
 		>
-			<DialogContent>
-				<DialogHeader>
-					<DialogTitle>{title}</DialogTitle>
-					<DialogDescription>{description}</DialogDescription>
-				</DialogHeader>
-				{confirmText && (
-					<div className="flex flex-col gap-1.5">
-						<Label htmlFor={confirmInputId}>
-							Type <span className="font-semibold">{confirmText}</span> to
-							confirm
-						</Label>
-						<Input
-							id={confirmInputId}
-							autoComplete="off"
-							value={typed}
-							onChange={(event) => setTyped(event.target.value)}
-						/>
-					</div>
-				)}
-				{mutation.error && (
-					<FormMessage message={errorMessage(mutation.error)} />
-				)}
-				<DialogFooter>
-					<Button variant="outline" onClick={() => onOpenChange(false)}>
-						Cancel
-					</Button>
-					<Button
-						variant={destructive ? "destructive" : "default"}
-						disabled={
-							mutation.isPending || (!!confirmText && typed !== confirmText)
-						}
-						onClick={() => mutation.mutate()}
-					>
-						{mutation.isPending ? "Working…" : confirmLabel}
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+			{confirmText && (
+				<Field>
+					<FieldLabel htmlFor={confirmInputId}>
+						Type <span className="font-semibold">{confirmText}</span> to confirm
+					</FieldLabel>
+					<Input
+						id={confirmInputId}
+						autoComplete="off"
+						value={typed}
+						onChange={(event) => setTyped(event.target.value)}
+					/>
+				</Field>
+			)}
+		</FormDialog>
 	)
 }

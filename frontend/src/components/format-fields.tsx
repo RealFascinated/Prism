@@ -119,9 +119,7 @@ function FormatPreview({ format, decimals }: FormatPreviewProps) {
 		(Number.isInteger(digits) && digits >= 0 && digits <= maxDecimals)
 	return (
 		<span className="text-xs text-muted-foreground num">
-			{valid
-				? `${sample} → ${formatValue(sample, id, digits, locale)}`
-				: ""}
+			{valid ? `${sample} → ${formatValue(sample, id, digits, locale)}` : ""}
 		</span>
 	)
 }

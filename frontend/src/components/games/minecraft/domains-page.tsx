@@ -1,12 +1,9 @@
 import { useQuery } from "@tanstack/react-query"
 import { useMemo, useState } from "react"
-import { CompareToggle } from "@/components/compare-toggle"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
 import { GameQueryState } from "@/components/game-query-state"
 import { useLocale } from "@/components/locale-provider"
-import { PageHeader } from "@/components/page-header"
-import { type RowDetail, RowDrawer } from "@/components/row-drawer"
-import { type SummaryRow, SummaryTable } from "@/components/summary-table"
+import { OptionSelect } from "@/components/option-select"
 import { TimeSeriesChart } from "@/components/time-series-chart"
 import { Button } from "@/components/ui/button"
 import {
@@ -18,7 +15,7 @@ import {
 	TableRow,
 } from "@/components/ui/table"
 import { formatValue } from "@/lib/formats"
-import { summarizeSeries, unattributedLabel } from "@/lib/game-values"
+import { unattributedLabel } from "@/lib/game-values"
 import type { PackPageProps } from "@/lib/pack-pages"
 import {
 	type DomainRow,
@@ -43,8 +40,17 @@ import {
 	minecraftDomainsQuery,
 } from "@/lib/queries/domains"
 import { resolveAt } from "@/lib/queries/server-analytics"
+import { minecraftServersQuery } from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
 import { DomainLabelDialog } from "./domain-label-dialog"
+import {
+	ChartPanel,
+	PageColumn,
+	panelTableClassName,
+	TablePanel,
+	processingMessage,
+} from "./page-kit"
+import { allServers, serverOptionsOf } from "./players-page"
 
 /** The name a row shows, and the detail beside it: the raw host when the domain has a name. */
 type DomainName = {
@@ -120,7 +126,6 @@ export function DomainsPage({
 		key: "newPlayers",
 		direction: "desc",
 	})
-	const [openLabel, setOpenLabel] = useState<string | null>(null)
 	const [labelHost, setLabelHost] = useState<string | null>(null)
 
 	const trendQuery = useQuery({
@@ -136,6 +141,12 @@ export function DomainsPage({
 		enabled: compare && previousRange !== null,
 	})
 	const domainsQuery = useQuery(minecraftDomainsQuery(projectId))
+	const activeServers = useQuery(minecraftServersQuery(projectId, false))
+	const archivedServers = useQuery(minecraftServersQuery(projectId, true))
+	const serverOptions = serverOptionsOf([
+		...(activeServers.data ?? []),
+		...(archivedServers.data ?? []),
+	])
 	const domainsByHost = useMemo(
 		() =>
 			new Map(
@@ -167,7 +178,6 @@ export function DomainsPage({
 		sort.key,
 		sort.direction
 	)
-	const openRow = rows.find((row) => row.label === openLabel)
 
 	const nameOfLine = (line: DomainTrendLine) =>
 		domainNameOf(line.label, line.kind, domainsByHost.get(line.label))
@@ -180,10 +190,6 @@ export function DomainsPage({
 			(_, bucket) => previous?.values[bucket] ?? null
 		)
 	}
-	const summaryRows: SummaryRow[] = lines.map((line) => ({
-		label: nameText(nameOfLine(line)),
-		summary: summarizeSeries(line.values, previousValuesOf(line)),
-	}))
 	const chartLines = lines.flatMap((line) => {
 		const name = nameText(nameOfLine(line))
 		const current = { name, values: [...line.values] }
@@ -195,14 +201,6 @@ export function DomainsPage({
 			: [current]
 	})
 
-	const notices = [
-		...(rows.some((row) => row.immature > 0)
-			? ["Players who entered in the last seven days are pending day 7."]
-			: []),
-		...(rows.some((row) => row.kind === "incomplete")
-			? ["Some entries are still arriving, so their counts may rise."]
-			: []),
-	]
 	const instants = resolveAt(range, new Date(now))
 
 	const refreshAll = () => {
@@ -246,26 +244,24 @@ export function DomainsPage({
 			? formatValue(row.retention, "percent_unit", 1, locale)
 			: "–"
 	}
-	const detailsOf = (row: DomainRow): RowDetail[] => {
-		const domain = domainsByHost.get(row.label)
-		return [
-			{
-				label: "Host",
-				value: row.kind === "domain" ? row.label : nameOfRow(row).name,
-			},
-			{ label: "Name", value: domain?.display_name || "–" },
-			{ label: "Notes", value: domain?.notes || "–" },
-			{ label: "New players", value: figure(row.newPlayers) },
-			{ label: "Eligible", value: figure(row.eligible) },
-			{ label: "Returned on day 7", value: figure(row.returned) },
-			{ label: "Day 7 return", value: retentionText(row) },
-		]
-	}
+	const labelColumn = canEditSettings
 
 	return (
-		<div className="flex flex-col gap-4">
-			<PageHeader title="Domains" />
+		<PageColumn>
 			<GamePageToolbar
+				title="Domains"
+				filters={
+					<OptionSelect
+						id="domains-server"
+						aria-label="Server"
+						value={search.server ?? allServers}
+						options={serverOptions}
+						onValueChange={(next) =>
+							onSearchChange({ server: next === allServers ? undefined : next })
+						}
+					/>
+				}
+				comparable
 				search={search}
 				now={now}
 				loading={anyFetching}
@@ -273,147 +269,117 @@ export function DomainsPage({
 				onSearchChange={onSearchChange}
 			/>
 
-			{search.server !== undefined && (
-				<div className="flex flex-wrap items-center gap-2">
-					<Button
-						variant="ghost"
-						size="sm"
-						onClick={() => onSearchChange({ server: undefined })}
-					>
-						Show all servers
-					</Button>
-				</div>
-			)}
-
-			<section className="flex flex-col gap-3">
-				<h2 className="text-base font-semibold">New players by domain</h2>
-				<CompareToggle
-					compare={compare}
-					onChange={(next) => onSearchChange({ compare: next })}
-				/>
+			<ChartPanel title="New players by domain" size="main">
 				<GameQueryState
+					layout="chart"
 					pending={trendQuery.isPending && !building}
 					error={trendQuery.error}
 					onRetry={() => void trendQuery.refetch()}
 					empty={building || lines.length === 0}
-					emptyMessage="No players entered through a domain in this range."
-				>
-					<div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-						<TimeSeriesChart
-							className="h-72 w-full"
-							timestamps={[...timestamps]}
-							bucketSeconds={86400}
-							from={Math.floor(instants.from.getTime() / 1000)}
-							to={Math.floor(instants.to.getTime() / 1000)}
-							series={chartLines}
-							legend="bottom"
-							format={{ id: "number", decimals: 0 }}
-							locale={locale}
-						/>
-						<div className="overflow-x-auto">
-							<SummaryTable
-								label="Domain"
-								rows={summaryRows}
-								formatValue={(value) => formatValue(value, "number", 0, locale)}
-							/>
-						</div>
-					</div>
-				</GameQueryState>
-			</section>
-
-			<section className="flex flex-col gap-3">
-				<h2 className="text-base font-semibold">Domains</h2>
-				{building ? (
-					<p className="text-sm text-muted-foreground">
-						Building. Domain counts appear once the history is built.
-					</p>
-				) : (
-					<GameQueryState
-						pending={tableQuery.isPending}
-						error={tableQuery.error}
-						onRetry={() => void tableQuery.refetch()}
-						empty={rows.length === 0}
-						emptyMessage="No players entered through a domain in this range."
-						notices={notices}
-					>
-						<div className="overflow-x-auto">
-							<Table>
-								<TableHeader>
-									<TableRow>
-										<TableHead>{sortHeader("name", "Domain")}</TableHead>
-										<TableHead className="text-right">
-											{sortHeader("newPlayers", "New players")}
-										</TableHead>
-										<TableHead className="text-right">
-											{sortHeader("eligible", "Eligible")}
-										</TableHead>
-										<TableHead className="text-right">
-											{sortHeader("returned", "Returned")}
-										</TableHead>
-										<TableHead className="text-right">
-											{sortHeader("retention", "Day 7 return")}
-										</TableHead>
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{sortedRows.map((row) => {
-										const name = nameOfRow(row)
-										return (
-											<TableRow
-												key={row.label}
-												className="cursor-pointer"
-												onClick={() => setOpenLabel(row.label)}
-											>
-												<TableCell>
-													<span className="font-medium">{name.name}</span>
-													{name.detail && (
-														<span className="ml-2 text-xs text-muted-foreground">
-															{name.detail}
-														</span>
-													)}
-												</TableCell>
-												<TableCell className="text-right tabular-nums">
-													{figure(row.newPlayers)}
-												</TableCell>
-												<TableCell className="text-right tabular-nums">
-													{figure(row.eligible)}
-												</TableCell>
-												<TableCell className="text-right tabular-nums">
-													{figure(row.returned)}
-												</TableCell>
-												<TableCell className="text-right tabular-nums">
-													{retentionText(row)}
-												</TableCell>
-											</TableRow>
-										)
-									})}
-								</TableBody>
-							</Table>
-						</div>
-					</GameQueryState>
-				)}
-			</section>
-
-			<RowDrawer
-				open={openRow !== undefined}
-				onOpenChange={(open) => {
-					if (!open) {
-						setOpenLabel(null)
+					emptyMessage={
+						building
+							? processingMessage
+							: "No players joined through a domain in this range."
 					}
-				}}
-				title={openRow ? nameOfRow(openRow).name : ""}
-				details={openRow ? detailsOf(openRow) : []}
-				action={
-					openRow && openRow.kind === "domain" && canEditSettings
-						? {
-								label: domainsByHost.has(openRow.label)
-									? "Edit label"
-									: "Add label",
-								onSelect: () => setLabelHost(openRow.label),
-							}
-						: undefined
-				}
-			/>
+				>
+					<TimeSeriesChart
+						className="h-full w-full"
+						timestamps={[...timestamps]}
+						bucketSeconds={86400}
+						from={Math.floor(instants.from.getTime() / 1000)}
+						to={Math.floor(instants.to.getTime() / 1000)}
+						series={chartLines}
+						areaFill="flat"
+						legend="top"
+						format={{ id: "number", decimals: 0 }}
+						locale={locale}
+					/>
+				</GameQueryState>
+			</ChartPanel>
+
+			<TablePanel title="Domains">
+				<GameQueryState
+					layout="table"
+					pending={tableQuery.isPending && !building}
+					error={tableQuery.error}
+					onRetry={() => void tableQuery.refetch()}
+					empty={building || rows.length === 0}
+					emptyMessage={
+						building
+							? processingMessage
+							: "No players joined through a domain in this range."
+					}
+				>
+					<Table className={panelTableClassName}>
+						<TableHeader>
+							<TableRow>
+								<TableHead>{sortHeader("name", "Domain")}</TableHead>
+								<TableHead className="text-right">
+									{sortHeader("newPlayers", "New players")}
+								</TableHead>
+								<TableHead className="text-right">
+									{sortHeader("eligible", "Eligible")}
+								</TableHead>
+								<TableHead className="text-right">
+									{sortHeader("returned", "Returned")}
+								</TableHead>
+								<TableHead className="text-right">
+									{sortHeader("retention", "Day 7 return")}
+								</TableHead>
+								{labelColumn && (
+									<TableHead>
+										<span className="sr-only">Label</span>
+									</TableHead>
+								)}
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{sortedRows.map((row) => {
+								const name = nameOfRow(row)
+								return (
+									<TableRow key={row.label}>
+										<TableCell>
+											<span className="font-medium">{name.name}</span>
+											{name.detail && (
+												<span className="ml-2 text-xs text-muted-foreground">
+													{name.detail}
+												</span>
+											)}
+										</TableCell>
+										<TableCell className="text-right tabular-nums">
+											{figure(row.newPlayers)}
+										</TableCell>
+										<TableCell className="text-right tabular-nums">
+											{figure(row.eligible)}
+										</TableCell>
+										<TableCell className="text-right tabular-nums">
+											{figure(row.returned)}
+										</TableCell>
+										<TableCell className="text-right tabular-nums">
+											{retentionText(row)}
+										</TableCell>
+										{labelColumn && (
+											<TableCell className="w-0 text-right">
+												{row.kind === "domain" && (
+													<Button
+														variant="ghost"
+														size="sm"
+														onClick={() => setLabelHost(row.label)}
+													>
+														{domainsByHost.has(row.label)
+															? "Edit label"
+															: "Add label"}
+													</Button>
+												)}
+											</TableCell>
+										)}
+									</TableRow>
+								)
+							})}
+						</TableBody>
+					</Table>
+				</GameQueryState>
+			</TablePanel>
 
 			{labelHost !== null && (
 				<DomainLabelDialog
@@ -428,6 +394,6 @@ export function DomainsPage({
 					}}
 				/>
 			)}
-		</div>
+		</PageColumn>
 	)
 }

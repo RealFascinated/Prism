@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test"
-import type { GameAnalyticsRequest, GameAnalyticsResponse } from "./game-analytics"
+import type {
+	GameAnalyticsRequest,
+	GameAnalyticsResponse,
+} from "./game-analytics"
 
 import {
 	cohortTemplate,
 	dailyTemplate,
 	entrantGroups,
 	groupLabelOf,
-	isEntryUnobserved,
 	isPlayerKindEnabled,
 	numberOrNull,
 	playerMetric,
@@ -136,6 +138,7 @@ describe("acquisition groups", () => {
 	const countryAnswer = answerWith("ready", {
 		columns: [
 			{ key: "country", type: "group" },
+			{ key: "acquisition_state", type: "group" },
 			{ key: "horizon", type: "group" },
 			{ key: "cohort_size", type: "metric" },
 			{ key: "retained_actors", type: "metric" },
@@ -143,28 +146,17 @@ describe("acquisition groups", () => {
 			{ key: "immature_cohorts", type: "metric" },
 		],
 		rows: [
-			["DE", 7, 106, 32, 0.3, 0],
-			["unknown", 7, 12, 1, null, 0],
+			["all", "all", 7, 118, 33, 0.28, 0],
+			["DE", "value", 7, 106, 32, 0.3, 0],
+			["unknown", "unknown", 7, 12, 1, null, 0],
 		],
 	})
 
-	test("unknown is its own row, labelled Unknown", () => {
+	test("regression: the total row is not a group, unknown is its own row", () => {
 		const groups = entrantGroups(countryAnswer, "country")
 		expect(groups.map((group) => group.group)).toEqual(["DE", "unknown"])
 		expect(groupLabelOf("unknown")).toBe("Unknown")
 		expect(groupLabelOf("unattributed")).toBe("Unattributed")
-	})
-
-	test("a missing entry reporter is detected when every entrant is unknown", () => {
-		expect(isEntryUnobserved(entrantGroups(countryAnswer, "country"))).toBe(
-			false
-		)
-		expect(
-			isEntryUnobserved([
-				{ group: "unknown", cohortSize: 9, retention: null, immatureCohorts: 0 },
-			])
-		).toBe(true)
-		expect(isEntryUnobserved([])).toBe(false)
 	})
 
 	test("a whole-range table reads each figure as its column names it", () => {

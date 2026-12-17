@@ -3,9 +3,7 @@ import { FilterChips } from "@/components/filter-chips"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
 import { useLocale } from "@/components/locale-provider"
 import { OptionSelect } from "@/components/option-select"
-import { PageHeader } from "@/components/page-header"
 import { GameQueryState } from "@/components/game-query-state"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
 	type CohortMatrixCell,
 	type CohortMatrixRow,
@@ -16,10 +14,8 @@ import {
 	returnIntervalDays,
 	returnKpi,
 	rowsOfGroup,
-	startsBeforeHistory,
 	weightedCurve,
 } from "@/lib/cohort-table"
-import { formatDate } from "@/lib/format"
 import { formatValue } from "@/lib/formats"
 import { actorKindsQuery } from "@/lib/queries/actors"
 import {
@@ -36,7 +32,6 @@ import {
 	playerQuery,
 	tableFigures,
 } from "@/lib/queries/players"
-import { resolveAt } from "@/lib/queries/server-analytics"
 import {
 	activeGroupFilter,
 	type CohortSplit,
@@ -52,10 +47,18 @@ import {
 } from "@/lib/queries/servers"
 import { CohortTable } from "./cohort-table"
 import { type CurveLine, RetentionCurve } from "./retention-curve"
+import {
+	FigureBar,
+	ChartPanel,
+	PageColumn,
+	type StatItem,
+	TablePanel,
+	playersDisabledMessage,
+	processingMessage,
+} from "./page-kit"
 import { allServers, serverOptionsOf } from "./players-page"
 
 /** The text every section shows when the project does not enable players. */
-const playersDisabledMessage = "Player tracking is turned off for this project."
 
 /** The split choice that turns splitting off. */
 const noSplit = "none"
@@ -184,7 +187,6 @@ export function RetentionPage({
 			!row.suppressed &&
 			(groupFilter === undefined || row.group === groupFilter)
 	)
-	const hiddenCohorts = allRows.filter((row) => row.suppressed).length
 	const chips = groupSummaries(allRows).map((summary) => ({
 		value: summary.group,
 		label: groupLabel(summary.group),
@@ -208,12 +210,6 @@ export function RetentionPage({
 		}
 	}
 
-	const outsideHistory =
-		matrix !== undefined &&
-		startsBeforeHistory(
-			matrix.history_from,
-			resolveAt(range, new Date(now)).from.toISOString()
-		)
 	const matrixSection = {
 		pending: kinds.isPending || matrixQuery.isPending || enteredQuery.isPending,
 		error: kinds.error ?? matrixQuery.error ?? enteredQuery.error,
@@ -225,13 +221,6 @@ export function RetentionPage({
 		disabledMessage: playersOff ? playersDisabledMessage : undefined,
 		empty: pageState !== "ready" || reportedRows.length === 0,
 		emptyMessage: emptyMessageOf(pageState),
-		notices: noticesOf({
-			status: matrix?.status,
-			outsideHistory,
-			historyFrom: matrix?.history_from,
-			hiddenCohorts,
-			locale,
-		}),
 	}
 	const intervalSection = {
 		pending: kinds.isPending || intervalQuery.isPending,
@@ -249,20 +238,89 @@ export function RetentionPage({
 		intervalDays === null
 	const kpis = kpiOffsets.map((offset) => returnKpi(reportedRows, offset))
 
+	const figures: (StatItem & { id: string })[] = [
+		...kpiOffsets.map((offset, index) => ({
+			id: `day-${offset}`,
+			...returnFigure(
+				offset,
+				kpis[index],
+				search.horizon,
+				matrixSection.pending,
+				locale
+			),
+		})),
+		{
+			id: "interval",
+			label: "Average return interval",
+			value: intervalEmpty
+				? "–"
+				: `${formatValue(intervalDays, "number", 1, locale)} days`,
+			detail: intervalEmpty
+				? undefined
+				: `${formatValue(interval.returning_actors, "number", 0, locale)} returning players`,
+			pending: intervalSection.pending,
+		},
+	]
+
 	return (
-		<div className="flex flex-col gap-4">
-			<PageHeader title="Retention">
-				<OptionSelect
-					id="retention-server"
-					aria-label="Server"
-					value={search.server ?? allServers}
-					options={serverNames}
-					onValueChange={(next) =>
-						onSearchChange({ server: next === allServers ? undefined : next })
-					}
-				/>
-			</PageHeader>
+		<PageColumn>
 			<GamePageToolbar
+				title="Retention"
+				filters={
+					<>
+						<OptionSelect
+							id="retention-server"
+							aria-label="Server"
+							value={search.server ?? allServers}
+							options={serverNames}
+							onValueChange={(next) =>
+								onSearchChange({
+									server: next === allServers ? undefined : next,
+								})
+							}
+						/>
+						<OptionSelect
+							id="retention-period"
+							aria-label="Cohort period"
+							value={search.period}
+							options={periodLabels}
+							onValueChange={(next) => onSearchChange({ period: next })}
+						/>
+						<OptionSelect
+							id="retention-variant"
+							aria-label="Retention variant"
+							value={search.variant}
+							options={variantLabels}
+							onValueChange={(next) => onSearchChange({ variant: next })}
+						/>
+						<OptionSelect
+							id="retention-horizon"
+							aria-label="Horizon"
+							value={String(search.horizon)}
+							options={Object.fromEntries(
+								retentionHorizonChoices.map((days) => [
+									String(days),
+									`${days} days`,
+								])
+							)}
+							onValueChange={(next) =>
+								onSearchChange({ horizon: Number(next) })
+							}
+						/>
+						<OptionSelect
+							id="retention-split"
+							aria-label="Split"
+							value={search.split ?? noSplit}
+							options={splitLabels}
+							onValueChange={(next) =>
+								onSearchChange({
+									split: next === noSplit ? undefined : next,
+									filter: undefined,
+								})
+							}
+						/>
+					</>
+				}
 				search={search}
 				now={now}
 				loading={loading}
@@ -271,144 +329,36 @@ export function RetentionPage({
 				}
 				onSearchChange={onSearchChange}
 			/>
-			<div className="flex flex-wrap gap-2">
-				<OptionSelect
-					id="retention-period"
-					aria-label="Cohort period"
-					value={search.period}
-					options={periodLabels}
-					onValueChange={(next) => onSearchChange({ period: next })}
-				/>
-				<OptionSelect
-					id="retention-variant"
-					aria-label="Retention variant"
-					value={search.variant}
-					options={variantLabels}
-					onValueChange={(next) => onSearchChange({ variant: next })}
-				/>
-				<OptionSelect
-					id="retention-horizon"
-					aria-label="Horizon"
-					value={String(search.horizon)}
-					options={Object.fromEntries(
-						retentionHorizonChoices.map((days) => [
-							String(days),
-							`${days} days`,
-						])
-					)}
-					onValueChange={(next) => onSearchChange({ horizon: Number(next) })}
-				/>
-				<OptionSelect
-					id="retention-split"
-					aria-label="Split"
-					value={search.split ?? noSplit}
-					options={splitLabels}
-					onValueChange={(next) =>
-						onSearchChange({
-							split: next === noSplit ? undefined : next,
-							filter: undefined,
-						})
+			<ChartPanel size="main" figures={<FigureBar items={figures} />}>
+				<GameQueryState {...matrixSection} layout="chart">
+					<RetentionCurve
+						horizon={search.horizon}
+						lines={curveLines}
+						locale={locale}
+					/>
+				</GameQueryState>
+			</ChartPanel>
+			{!matrixSection.empty && (
+				<TablePanel
+					title="Cohorts"
+					action={
+						search.split !== undefined && (
+							<FilterChips
+								label="Cohort filter"
+								options={chips}
+								selected={groupFilter === undefined ? [] : [groupFilter]}
+								onChange={(next) =>
+									onSearchChange({
+										filter: next.find((value) => value !== groupFilter),
+									})
+								}
+							/>
+						)
 					}
-				/>
-			</div>
-			<div className="grid gap-4 md:grid-cols-3">
-				{kpiOffsets.map((offset, index) => (
-					<Card key={offset}>
-						<CardHeader>
-							<CardTitle>Day {offset} return</CardTitle>
-						</CardHeader>
-						<CardContent>
-							<GameQueryState {...matrixSection} empty={matrixSection.empty}>
-								<ReturnKpi
-									day={offset}
-									kpi={kpis[index]}
-									horizon={search.horizon}
-									minimumCohort={retentionMinimumCohort}
-									locale={locale}
-								/>
-							</GameQueryState>
-						</CardContent>
-					</Card>
-				))}
-			</div>
-			<div className="grid gap-4 md:grid-cols-[1fr_2fr]">
-				<Card>
-					<CardHeader>
-						<CardTitle>Average return interval</CardTitle>
-					</CardHeader>
-					<CardContent>
-						<GameQueryState
-							{...intervalSection}
-							empty={intervalEmpty}
-							emptyMessage={
-								interval?.status === "building"
-									? "History is still building."
-									: "No player returned in this range."
-							}
-						>
-							<p className="text-2xl font-semibold tabular-nums">
-								{formatValue(intervalDays ?? 0, "number", 1, locale)} days
-							</p>
-							<p className="text-sm text-muted-foreground">
-								Returning players{" "}
-								{formatValue(
-									interval?.returning_actors ?? 0,
-									"number",
-									0,
-									locale
-								)}
-							</p>
-						</GameQueryState>
-					</CardContent>
-				</Card>
-				<Card>
-					<CardHeader>
-						<CardTitle>How this is counted</CardTitle>
-					</CardHeader>
-					<CardContent className="flex flex-col gap-1 text-sm text-muted-foreground">
-						<p>Day 0 is the first day a player is seen.</p>
-						<p>A return is any activity on day N.</p>
-						<p>Cohorts under {retentionMinimumCohort} players are hidden.</p>
-						<p>Open windows show Pending.</p>
-						<p>
-							Rates are weighted by players, so a larger cohort counts for more.
-						</p>
-					</CardContent>
-				</Card>
-			</div>
-			<Card>
-				<CardHeader>
-					<CardTitle>Return curve</CardTitle>
-				</CardHeader>
-				<CardContent>
-					<GameQueryState {...matrixSection}>
-						<RetentionCurve
-							horizon={search.horizon}
-							lines={curveLines}
-							locale={locale}
-						/>
-					</GameQueryState>
-				</CardContent>
-			</Card>
-			<Card>
-				<CardHeader>
-					<CardTitle>Cohorts</CardTitle>
-				</CardHeader>
-				<CardContent className="flex flex-col gap-3">
-					{search.split !== undefined && (
-						<FilterChips
-							label="Cohort filter"
-							options={chips}
-							selected={groupFilter === undefined ? [] : [groupFilter]}
-							onChange={(next) =>
-								onSearchChange({
-									filter: next.find((value) => value !== groupFilter),
-								})
-							}
-						/>
-					)}
-					<GameQueryState {...matrixSection}>
+				>
+					<GameQueryState {...matrixSection} layout="table">
 						<CohortTable
+							className="rounded-none border-0 border-t"
 							rows={reportedRows}
 							period={search.period}
 							horizon={search.horizon}
@@ -418,9 +368,9 @@ export function RetentionPage({
 							locale={locale}
 						/>
 					</GameQueryState>
-				</CardContent>
-			</Card>
-		</div>
+				</TablePanel>
+			)}
+		</PageColumn>
 	)
 }
 
@@ -434,11 +384,11 @@ function emptyMessageOf(
 ): string | undefined {
 	switch (state) {
 		case "building":
-			return "History is still building."
+			return processingMessage
 		case "no-entrants":
-			return "No players entered in this range."
+			return "No new players in this range."
 		case "insufficient-sample":
-			return `No cohort has ${retentionMinimumCohort} players in this range.`
+			return "Not enough new players in this range yet."
 		case "ready":
 			return undefined
 	}
@@ -458,84 +408,41 @@ function curveValues(rows: readonly CohortMatrixRow[], horizon: number) {
 }
 
 /**
- * The notes a matrix adds above its figures: partial history, a range before the retained history
- * and the cohorts hidden for being too small.
+ * One return figure: the rate, or Pending or a dash when it has none, and how many returned.
  *
- * @param notice.status the matrix's coverage status
- * @param notice.outsideHistory whether the range starts before the retained history
- * @param notice.historyFrom the first retained day, as YYYY-MM-DD
- * @param notice.hiddenCohorts how many cohorts are under the minimum
- * @param notice.locale the locale dates are formatted in
+ * @param day the day offset the figure reports
+ * @param kpi the counts at that offset
+ * @param horizon the page's horizon, in days
+ * @param pending whether the matrix is still loading
+ * @param locale the locale the figure is formatted in
  */
-function noticesOf(notice: {
-	status: string | undefined
-	outsideHistory: boolean
-	historyFrom: string | undefined
-	hiddenCohorts: number
+function returnFigure(
+	day: number,
+	kpi: CohortMatrixCell | undefined,
+	horizon: number,
+	pending: boolean,
 	locale: string
-}): string[] {
-	const notices: string[] = []
-	if (notice.status === "partial") {
-		notices.push("Days before the retained history are not counted.")
-	}
-	if (notice.outsideHistory && notice.historyFrom !== undefined) {
-		notices.push(
-			`Retained history starts ${formatDate(notice.historyFrom, notice.locale)}. Earlier cohorts are not counted.`
-		)
-	}
-	if (notice.hiddenCohorts > 0) {
-		notices.push(
-			`${notice.hiddenCohorts} ${notice.hiddenCohorts === 1 ? "cohort" : "cohorts"} under ${retentionMinimumCohort} players hidden.`
-		)
-	}
-	return notices
-}
-
-/**
- * One return KPI: the rate, or Pending or a dash when it has none, and the counts behind it.
- *
- * @param props.day the day offset the KPI reports
- * @param props.kpi the KPI's counts at that offset
- * @param props.horizon the page's horizon, in days
- * @param props.minimumCohort the smallest cohort a rate is shown for
- * @param props.locale the locale the rate is formatted in
- */
-function ReturnKpi({
-	day,
-	kpi,
-	horizon,
-	minimumCohort,
-	locale,
-}: {
-	day: number
-	kpi: CohortMatrixCell | undefined
-	horizon: number
-	minimumCohort: number
-	locale: string
-}) {
+): StatItem {
+	const label = `Day ${day} return`
 	if (day > horizon) {
-		return (
-			<p className="text-sm text-muted-foreground">
-				Needs a horizon of {day} days.
-			</p>
-		)
+		return { label, value: "–", detail: `Needs a ${day} day horizon` }
 	}
-	if (kpi === undefined) {
-		return <p className="text-2xl font-semibold">–</p>
+	if (pending || kpi === undefined) {
+		return { label, value: "–", pending }
 	}
-	const state = classifyCohortCell(kpi, minimumCohort)
-	const rateText =
+	const state = classifyCohortCell(kpi, retentionMinimumCohort)
+	const value =
 		state === "value" || state === "zero"
 			? formatValue(kpi.fraction ?? 0, "percent_unit", 1, locale)
 			: state === "pending" || state === "immature"
 				? "Pending"
 				: "–"
-	return (
-		<>
-			<p className="text-2xl font-semibold tabular-nums">{rateText}</p>
-			<p className="text-sm text-muted-foreground tabular-nums">
-				Returned {kpi.returned} · Lost {kpi.lost} · Pending {kpi.pending}
-			</p>
-		</>
-	)
+	return {
+		label,
+		value,
+		detail:
+			value === "–"
+				? undefined
+				: `${formatValue(kpi.returned, "number", 0, locale)} returned`,
+	}
 }

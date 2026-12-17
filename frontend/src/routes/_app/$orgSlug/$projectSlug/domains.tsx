@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { DomainsPage } from "@/components/games/minecraft/domains-page"
+import { MinecraftOnboardingGate } from "@/components/games/minecraft/onboarding-card"
 import { projectIsAdmin } from "@/lib/entities"
 import { pageTitle } from "@/lib/page-title"
 import { guardPackPage } from "@/lib/pack-pages"
@@ -10,10 +11,15 @@ import {
 
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/domains")({
 	validateSearch: gamePageSearchSchema,
+	staticData: { fullWidth: true },
 	head: () => ({ meta: [{ title: pageTitle("Domains") }] }),
 	loader: async ({ context }) => {
-		await guardPackPage(context.queryClient, context.project.id, "domains")
-		return { now: Date.now() }
+		const packPage = await guardPackPage(
+			context.queryClient,
+			context.project.id,
+			"domains"
+		)
+		return { now: Date.now(), packPage: packPage.label }
 	},
 	component: DomainsRoute,
 })
@@ -24,17 +30,19 @@ function DomainsRoute() {
 	const { project } = Route.useRouteContext()
 	const navigate = useNavigate({ from: Route.fullPath })
 	return (
-		<DomainsPage
-			projectId={project.id}
-			now={now}
-			search={search}
-			canEditSettings={projectIsAdmin(project)}
-			onSearchChange={(patch: Partial<GamePageSearch>) =>
-				void navigate({
-					search: (previous) => ({ ...previous, ...patch }),
-					replace: true,
-				})
-			}
-		/>
+		<MinecraftOnboardingGate projectId={project.id}>
+			<DomainsPage
+				projectId={project.id}
+				now={now}
+				search={search}
+				canEditSettings={projectIsAdmin(project)}
+				onSearchChange={(patch: Partial<GamePageSearch>) =>
+					void navigate({
+						search: (previous) => ({ ...previous, ...patch }),
+						replace: true,
+					})
+				}
+			/>
+		</MinecraftOnboardingGate>
 	)
 }

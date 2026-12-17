@@ -32,7 +32,11 @@ import {
 import { CreateDashboardDialog } from "@/components/create-dashboard-dialog"
 import { projectCanEditDashboards } from "@/lib/entities"
 import { findPackPage } from "@/lib/pack-pages"
-import { projectPackQuery } from "@/lib/queries/packs"
+import {
+	projectPackQuery,
+	projectTypeLabel,
+	projectTypesQuery,
+} from "@/lib/queries/packs"
 import { useSelectedProject } from "@/lib/selected-project"
 import { ProjectSwitcher } from "@/components/project-switcher"
 import {
@@ -256,13 +260,14 @@ type PackPagesGroupProps = {
 	projectId: string
 }
 
-/** The curated pages the project's pack lists, in the order the pack gives them. */
+/** The curated pages the project's pack lists, in the order the pack gives them, under the pack's name. */
 function PackPagesGroup({
 	orgSlug,
 	projectSlug,
 	projectId,
 }: PackPagesGroupProps) {
 	const { data: pack } = useSuspenseQuery(projectPackQuery(projectId))
+	const { data: projectTypes } = useSuspenseQuery(projectTypesQuery)
 	const matchRoute = useMatchRoute()
 	const pages = pack.pages.flatMap((id) => {
 		const page = findPackPage(pack.type, id)
@@ -274,7 +279,9 @@ function PackPagesGroup({
 	}
 	return (
 		<SidebarGroup>
-			<SidebarGroupLabel>Pages</SidebarGroupLabel>
+			<SidebarGroupLabel>
+				{projectTypeLabel(projectTypes, pack.type)}
+			</SidebarGroupLabel>
 			<SidebarGroupContent>
 				<SidebarMenu>
 					{pages.map((page) => {

@@ -1,29 +1,31 @@
 import { useQuery } from "@tanstack/react-query"
-import type { ReactNode } from "react"
-import { CompareToggle } from "@/components/compare-toggle"
+import { useState } from "react"
 import { GameQueryState } from "@/components/game-query-state"
-import { SummaryTable, type SummaryRow } from "@/components/summary-table"
 import { TimeSeriesChart } from "@/components/time-series-chart"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { type FormatId, formatValue } from "@/lib/formats"
-import { summarizeSeries } from "@/lib/game-values"
+import type { FormatId } from "@/lib/formats"
 import type { GameAnalyticsResponse } from "@/lib/queries/game-analytics"
 import {
-	cohortTemplate,
 	dailyBucketSeconds,
 	dailyTemplate,
 	isBuilding,
-	numberOrNull,
-	partialHistoryNotice,
 	playerMetric,
 	playerQuery,
-	retentionFigure,
 	type PlayerMetric,
+	type PlayerQueryTemplate,
 	seriesValues,
 	sessionTemplate,
 	tableFigures,
 } from "@/lib/queries/players"
+import { formatChange } from "@/lib/stat"
 import type { TimeRange } from "@/lib/time-range"
+import {
+	ChartPanel,
+	Facts,
+	FigureBar,
+	figure,
+	ListPanel,
+	processingMessage,
+} from "./page-kit"
 
 /** What every section of the Players page receives from the page. */
 export type PlayerSectionProps = {
@@ -40,244 +42,270 @@ export type PlayerSectionProps = {
 	locale: string
 }
 
-/** The daily metrics of the main chart and the New and returning card. */
+/** The daily player counts; they answer in one query shape. */
 const activityMetrics = [
 	playerMetric.dau,
 	playerMetric.newActors,
 	playerMetric.returningActors,
+	playerMetric.wau,
+	playerMetric.mau,
 ] as const
 
-type SectionQuery = {
-	isPending: boolean
-	error: unknown
-	refetch: () => unknown
-}
+/** The daily playtime figures; a separate query shape from the counts. */
+const playtimeMetrics = [
+	playerMetric.connectedMs,
+	playerMetric.activeMs,
+] as const
 
 /**
- * The state props a section passes to its GameQueryState: loading, error with retry, the disabled
- * kind, a building history, and the partial-history notice.
- *
- * @param props the page's section props
- * @param query the section's query
- * @param response the section's answer, once it has loaded
- * @param hasData whether the answer holds at least one figure
+ * One tab of the trends panel. A count of distinct players per day cannot be summed over days
+ * (one player counts on every day they play), so it reads as a daily average; new players and
+ * playtime add up, so they read as a total.
  */
-function sectionStateOf(
-	props: PlayerSectionProps,
-	query: SectionQuery,
-	response: GameAnalyticsResponse | undefined,
-	hasData: boolean
-) {
-	const building = response !== undefined && isBuilding(response)
-	const notice =
-		response === undefined ? undefined : partialHistoryNotice(response)
-	return {
-		pending: !props.ready || query.isPending,
-		error: query.error,
-		onRetry: () => void query.refetch(),
-		disabledMessage: props.disabledMessage,
-		empty: building || !hasData,
-		emptyMessage: building ? "History is still building." : undefined,
-		notices: notice === undefined ? [] : [notice],
+type Trend = {
+	id: string
+	label: string
+	metric: PlayerMetric
+	source: "activity" | "playtime"
+	reduce: "average" | "total"
+	format: FormatId
+}
+
+const trends: readonly Trend[] = [
+	{
+		id: "active",
+		label: "Daily active",
+		metric: playerMetric.dau,
+		source: "activity",
+		reduce: "average",
+		format: "number",
+	},
+	{
+		id: "new",
+		label: "New players",
+		metric: playerMetric.newActors,
+		source: "activity",
+		reduce: "total",
+		format: "number",
+	},
+	{
+		id: "returning",
+		label: "Returning",
+		metric: playerMetric.returningActors,
+		source: "activity",
+		reduce: "average",
+		format: "number",
+	},
+	{
+		id: "playtime",
+		label: "Playtime",
+		metric: playerMetric.connectedMs,
+		source: "playtime",
+		reduce: "total",
+		format: "duration_ms",
+	},
+]
+
+/**
+ * The range figure of a daily series: its average or its total over the known days.
+ *
+ * @param values one point per day, null when unknown
+ * @param reduce how the days combine
+ */
+function reduceSeries(
+	values: readonly (number | null)[],
+	reduce: Trend["reduce"]
+): number | null {
+	const known = values.filter((value): value is number => value !== null)
+	if (known.length === 0) {
+		return null
 	}
+	const total = known.reduce((sum, value) => sum + value, 0)
+	return reduce === "total" ? total : total / known.length
 }
 
 /**
- * The figure list of a section: a label and its formatted value. Unknown figures show as a dash.
+ * The values of one metric in a daily answer, empty until it loads.
  *
- * @param props.items the labels and their formatted values
+ * @param response the daily answer, if loaded
+ * @param metric the metric to read
  */
-export function Figures({
-	items,
-}: {
-	items: { label: string; value: string }[]
-}) {
-	return (
-		<dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-3 text-sm">
-			{items.map((item) => (
-				<div key={item.label} className="contents">
-					<dt className="text-muted-foreground">{item.label}</dt>
-					<dd className="text-right font-medium tabular-nums">{item.value}</dd>
-				</div>
-			))}
-		</dl>
-	)
+function valuesOf(
+	response: GameAnalyticsResponse | undefined,
+	metric: PlayerMetric
+): (number | null)[] {
+	return response ? seriesValues(response, metric) : []
 }
 
 /**
- * Formats a figure, or a dash when it is unknown.
+ * A daily player query of the page, and the same query over the previous period while comparing.
  *
- * @param value the figure, or null when unknown
- * @param format the format the figure uses
- * @param decimals the decimals to show
- * @param locale the page locale
+ * @param section the page's section props
+ * @param template the query without its range
+ * @param previousRange the range before the page range, or null when it has none
+ * @param compare whether the previous period is shown
  */
-export function figure(
-	value: number | null,
-	format: FormatId,
-	decimals: number,
-	locale: string
-): string {
-	return value === null ? "–" : formatValue(value, format, decimals, locale)
-}
-
-/**
- * A titled card of the Players page.
- *
- * @param props.title the card title
- * @param props.children the card content
- */
-export function PlayerCard({
-	title,
-	children,
-}: {
-	title: string
-	children: ReactNode
-}) {
-	return (
-		<Card>
-			<CardHeader>
-				<CardTitle>{title}</CardTitle>
-			</CardHeader>
-			<CardContent>{children}</CardContent>
-		</Card>
-	)
-}
-
-/**
- * The Players card: daily, weekly and monthly active players and stickiness, each at the newest
- * day of the range.
- *
- * @param props the page's section props
- */
-export function PlayersCard(props: PlayerSectionProps) {
-	const query = useQuery({
-		...playerQuery(
-			props.projectId,
-			dailyTemplate(
-				[
-					playerMetric.dau,
-					playerMetric.wau,
-					playerMetric.mau,
-					playerMetric.stickiness,
-				],
-				props.serverId
-			),
-			props.range
-		),
-		enabled: props.ready && props.disabledMessage === undefined,
-		refetchInterval: props.refetchInterval,
+function useDailyQueries(
+	section: PlayerSectionProps,
+	template: PlayerQueryTemplate,
+	previousRange: TimeRange | null,
+	compare: boolean
+) {
+	const enabled = section.ready && section.disabledMessage === undefined
+	const current = useQuery({
+		...playerQuery(section.projectId, template, section.range),
+		enabled,
+		refetchInterval: section.refetchInterval,
 	})
-	const response = query.data
-	const newest = (metric: PlayerMetric) =>
-		summarizeSeries(response ? seriesValues(response, metric) : []).now
-	const hasData = newest(playerMetric.dau) !== null
+	const previous = useQuery({
+		...playerQuery(section.projectId, template, previousRange ?? section.range),
+		enabled: enabled && compare && previousRange !== null,
+	})
+	return { current, previous }
+}
+
+/**
+ * The page's lead panel: one tab per headline figure over the range, and the selected figure per
+ * day under them. While comparing, each tab shows its change against the previous period and the
+ * chart overlays it.
+ *
+ * @param props.section the page's section props
+ * @param props.previousRange the range before the page range, or null when it has none
+ * @param props.compare whether the previous period is shown
+ */
+export function PlayerTrends({
+	section,
+	previousRange,
+	compare,
+}: {
+	section: PlayerSectionProps
+	previousRange: TimeRange | null
+	compare: boolean
+}) {
+	const [selectedId, setSelectedId] = useState(trends[0].id)
+	const queries = {
+		activity: useDailyQueries(
+			section,
+			dailyTemplate(activityMetrics, section.serverId),
+			previousRange,
+			compare
+		),
+		playtime: useDailyQueries(
+			section,
+			dailyTemplate(playtimeMetrics, section.serverId),
+			previousRange,
+			compare
+		),
+	}
+	const selected = trends.find((trend) => trend.id === selectedId) ?? trends[0]
+	const selectedQuery = queries[selected.source].current
+	const response = selectedQuery.data
+	const values = valuesOf(response, selected.metric)
+	const building = response !== undefined && isBuilding(response)
+	const series = [
+		{ name: selected.label, values },
+		...(compare
+			? [
+					{
+						name: `${selected.label} (previous period)`,
+						values: valuesOf(
+							queries[selected.source].previous.data,
+							selected.metric
+						),
+					},
+				]
+			: []),
+	]
+
+	const figures = trends.map((trend) => {
+		const query = queries[trend.source]
+		const current = reduceSeries(
+			valuesOf(query.current.data, trend.metric),
+			trend.reduce
+		)
+		const previous = reduceSeries(
+			valuesOf(query.previous.data, trend.metric),
+			trend.reduce
+		)
+		const change = compare ? formatChange(current, previous) : null
+		return {
+			id: trend.id,
+			label: trend.label,
+			value: figure(
+				current,
+				trend.format,
+				trend.reduce === "average" ? 1 : 0,
+				section.locale
+			),
+			detail:
+				change !== null
+					? `${change} vs previous period`
+					: trend.reduce === "average"
+						? "Per day"
+						: "In this range",
+			pending:
+				section.disabledMessage === undefined &&
+				(!section.ready || query.current.isPending),
+		}
+	})
+
 	return (
-		<PlayerCard title="Players">
-			<GameQueryState {...sectionStateOf(props, query, response, hasData)}>
-				<Figures
-					items={[
-						{
-							label: "Daily active",
-							value: figure(
-								newest(playerMetric.dau),
-								"number",
-								0,
-								props.locale
-							),
-						},
-						{
-							label: "Weekly active",
-							value: figure(
-								newest(playerMetric.wau),
-								"number",
-								0,
-								props.locale
-							),
-						},
-						{
-							label: "Monthly active",
-							value: figure(
-								newest(playerMetric.mau),
-								"number",
-								0,
-								props.locale
-							),
-						},
-						{
-							label: "Stickiness",
-							value: figure(
-								newest(playerMetric.stickiness),
-								"percent_unit",
-								1,
-								props.locale
-							),
-						},
-					]}
+		<ChartPanel
+			size="main"
+			figures={
+				<FigureBar
+					items={figures}
+					selectedId={selected.id}
+					onSelect={setSelectedId}
 				/>
+			}
+		>
+			<GameQueryState
+				layout="chart"
+				pending={!section.ready || selectedQuery.isPending}
+				error={selectedQuery.error}
+				onRetry={() => void selectedQuery.refetch()}
+				disabledMessage={section.disabledMessage}
+				empty={building || !values.some((value) => value !== null)}
+				emptyMessage={building ? processingMessage : undefined}
+			>
+				{response && (
+					<TimeSeriesChart
+						className="h-full w-full"
+						timestamps={[...(response.timestamps ?? [])]}
+						bucketSeconds={dailyBucketSeconds}
+						from={Date.parse(response.from) / 1000}
+						to={Date.parse(response.to) / 1000}
+						series={series}
+						areaFill="flat"
+						legend={compare ? "top" : "hidden"}
+						format={{ id: selected.format, decimals: 0 }}
+						locale={section.locale}
+					/>
+				)}
 			</GameQueryState>
-		</PlayerCard>
+		</ChartPanel>
 	)
 }
 
 /**
- * The New and returning card: the newest day's new and returning players.
+ * How engaged the players are: active players over the last week and month at the newest day,
+ * and the range's sessions and their length.
  *
  * @param props the page's section props
  */
-export function NewAndReturningCard(props: PlayerSectionProps) {
-	const query = useQuery({
+export function PlayerEngagement(props: PlayerSectionProps) {
+	const enabled = props.ready && props.disabledMessage === undefined
+	const daily = useQuery({
 		...playerQuery(
 			props.projectId,
 			dailyTemplate(activityMetrics, props.serverId),
 			props.range
 		),
-		enabled: props.ready && props.disabledMessage === undefined,
+		enabled,
 		refetchInterval: props.refetchInterval,
 	})
-	const response = query.data
-	const newest = (metric: PlayerMetric) =>
-		summarizeSeries(response ? seriesValues(response, metric) : []).now
-	const hasData =
-		newest(playerMetric.newActors) !== null ||
-		newest(playerMetric.returningActors) !== null
-	return (
-		<PlayerCard title="New and returning">
-			<GameQueryState {...sectionStateOf(props, query, response, hasData)}>
-				<Figures
-					items={[
-						{
-							label: "New",
-							value: figure(
-								newest(playerMetric.newActors),
-								"number",
-								0,
-								props.locale
-							),
-						},
-						{
-							label: "Returning",
-							value: figure(
-								newest(playerMetric.returningActors),
-								"number",
-								0,
-								props.locale
-							),
-						},
-					]}
-				/>
-			</GameQueryState>
-		</PlayerCard>
-	)
-}
-
-/**
- * The Sessions card: the range's session count, sessions per player and session length.
- *
- * @param props the page's section props
- */
-export function SessionsCard(props: PlayerSectionProps) {
-	const query = useQuery({
+	const sessions = useQuery({
 		...playerQuery(
 			props.projectId,
 			sessionTemplate(
@@ -291,268 +319,72 @@ export function SessionsCard(props: PlayerSectionProps) {
 			),
 			props.range
 		),
-		enabled: props.ready && props.disabledMessage === undefined,
+		enabled,
 		refetchInterval: props.refetchInterval,
 	})
-	const response = query.data
-	const figures = response
-		? tableFigures(response)
+	const newest = (metric: PlayerMetric) =>
+		valuesOf(daily.data, metric)
+			.filter((value) => value !== null)
+			.at(-1) ?? null
+	const sessionFigures = sessions.data
+		? tableFigures(sessions.data)
 		: new Map<string, number | null>()
-	const hasData = [...figures.values()].some((value) => value !== null)
-	return (
-		<PlayerCard title="Sessions">
-			<GameQueryState {...sectionStateOf(props, query, response, hasData)}>
-				<Figures
-					items={[
-						{
-							label: "Sessions",
-							value: figure(
-								figures.get(playerMetric.sessions) ?? null,
-								"number",
-								0,
-								props.locale
-							),
-						},
-						{
-							label: "Sessions per player",
-							value: figure(
-								figures.get(playerMetric.sessionsPerActor) ?? null,
-								"number",
-								2,
-								props.locale
-							),
-						},
-						{
-							label: "Average length",
-							value: figure(
-								figures.get(playerMetric.avgSessionMs) ?? null,
-								"duration_ms",
-								0,
-								props.locale
-							),
-						},
-						{
-							label: "Median length",
-							value: figure(
-								figures.get(playerMetric.medianSessionMs) ?? null,
-								"duration_ms",
-								0,
-								props.locale
-							),
-						},
-					]}
-				/>
-			</GameQueryState>
-		</PlayerCard>
-	)
-}
+	const session = (metric: PlayerMetric) => sessionFigures.get(metric) ?? null
+	const { locale } = props
+	const items = [
+		{
+			label: "Monthly active",
+			value: figure(newest(playerMetric.mau), "number", 0, locale),
+		},
+		{
+			label: "Weekly active",
+			value: figure(newest(playerMetric.wau), "number", 0, locale),
+		},
 
-/**
- * The Playtime card: connected time per day and, when the Paper plugin reports activity, active
- * time. Without that activity active time is unavailable and the card says which plugin provides it.
- *
- * @param props the page's section props
- */
-export function PlaytimeCard(props: PlayerSectionProps) {
-	const query = useQuery({
-		...playerQuery(
-			props.projectId,
-			dailyTemplate(
-				[playerMetric.connectedMs, playerMetric.activeMs],
-				props.serverId
+		{
+			label: "Sessions",
+			value: figure(session(playerMetric.sessions), "number", 0, locale),
+		},
+		{
+			label: "Sessions per player",
+			value: figure(
+				session(playerMetric.sessionsPerActor),
+				"number",
+				1,
+				locale
 			),
-			props.range
-		),
-		enabled: props.ready && props.disabledMessage === undefined,
-		refetchInterval: props.refetchInterval,
-	})
-	const response = query.data
-	const connected = response
-		? seriesValues(response, playerMetric.connectedMs)
-		: []
-	const active = response ? seriesValues(response, playerMetric.activeMs) : []
-	const activeAvailable = active.some((value) => value !== null)
-	const rows: SummaryRow[] = [
-		{ label: "Connected", summary: summarizeSeries(connected) },
+		},
+		{
+			label: "Average session",
+			value: figure(
+				session(playerMetric.avgSessionMs),
+				"duration_ms",
+				0,
+				locale
+			),
+		},
+		{
+			label: "Median session",
+			value: figure(
+				session(playerMetric.medianSessionMs),
+				"duration_ms",
+				0,
+				locale
+			),
+		},
 	]
-	if (activeAvailable) {
-		rows.push({ label: "Active", summary: summarizeSeries(active) })
-	}
-	const hasData = connected.some((value) => value !== null)
+	const failed = [daily, sessions].find((query) => query.error)
 	return (
-		<PlayerCard title="Playtime">
-			<GameQueryState {...sectionStateOf(props, query, response, hasData)}>
-				<div className="flex flex-col gap-3">
-					<SummaryTable
-						label="Playtime"
-						rows={rows}
-						formatValue={(value) =>
-							formatValue(value, "duration_ms", 0, props.locale)
-						}
-					/>
-					{!activeAvailable && (
-						<p className="text-sm text-muted-foreground">
-							Active time needs the Paper plugin.
-						</p>
-					)}
-				</div>
-			</GameQueryState>
-		</PlayerCard>
-	)
-}
-
-/**
- * The Day 7 retention card: players first seen in the range and how many came back by day 7. A
- * cohort whose day 7 has not passed is pending, never 0%.
- *
- * @param props the page's section props
- */
-export function RetentionCard(props: PlayerSectionProps) {
-	const query = useQuery({
-		...playerQuery(
-			props.projectId,
-			cohortTemplate(props.serverId),
-			props.range
-		),
-		enabled: props.ready && props.disabledMessage === undefined,
-		refetchInterval: props.refetchInterval,
-	})
-	const response = query.data
-	const figures = response
-		? tableFigures(response)
-		: new Map<string, number | null>()
-	const cohortSize = numberOrNull(figures.get(playerMetric.cohortSize) ?? null)
-	const retained = numberOrNull(
-		figures.get(playerMetric.retainedActors) ?? null
-	)
-	const retention = retentionFigure({
-		cohortSize,
-		retention: numberOrNull(figures.get(playerMetric.retention) ?? null),
-		immatureCohorts: numberOrNull(figures.get("immature_cohorts") ?? null),
-	})
-	const retentionText =
-		retention.state === "value"
-			? formatValue(retention.value, "percent_unit", 1, props.locale)
-			: retention.state === "pending"
-				? "Pending"
-				: "–"
-	return (
-		<PlayerCard title="Day 7 retention">
+		<ListPanel title="Engagement" className="h-full">
 			<GameQueryState
-				{...sectionStateOf(props, query, response, cohortSize !== null)}
+				pending={!props.ready || daily.isPending || sessions.isPending}
+				error={failed?.error ?? null}
+				onRetry={() => void failed?.refetch()}
+				disabledMessage={props.disabledMessage}
+				empty={false}
 			>
-				<Figures
-					items={[
-						{
-							label: "Players first seen",
-							value: figure(cohortSize, "number", 0, props.locale),
-						},
-						{
-							label: "Back by day 7",
-							value: figure(retained, "number", 0, props.locale),
-						},
-						{ label: "Day 7 retention", value: retentionText },
-					]}
-				/>
+				<Facts items={items} />
 			</GameQueryState>
-		</PlayerCard>
-	)
-}
-
-/**
- * The page's main chart: active, new and returning players per day, with the Compare toggle that
- * overlays the previous period and the summary table beside it.
- *
- * @param props.section the page's section props
- * @param props.previousRange the range before the page range, or null when it has none
- * @param props.compare whether the previous period overlays the chart
- * @param props.onCompareChange writes the Compare choice to the URL
- */
-export function PlayerActivityChart({
-	section,
-	previousRange,
-	compare,
-	onCompareChange,
-}: {
-	section: PlayerSectionProps
-	previousRange: TimeRange | null
-	compare: boolean
-	onCompareChange: (compare: boolean) => void
-}) {
-	const template = dailyTemplate(activityMetrics, section.serverId)
-	const query = useQuery({
-		...playerQuery(section.projectId, template, section.range),
-		enabled: section.ready && section.disabledMessage === undefined,
-		refetchInterval: section.refetchInterval,
-	})
-	const previousQuery = useQuery({
-		...playerQuery(section.projectId, template, previousRange ?? section.range),
-		enabled:
-			section.ready &&
-			section.disabledMessage === undefined &&
-			compare &&
-			previousRange !== null,
-	})
-	const response = query.data
-	const previousResponse = previousQuery.data
-	const lines = [
-		{ name: "Active players", metric: playerMetric.dau },
-		{ name: "New", metric: playerMetric.newActors },
-		{ name: "Returning", metric: playerMetric.returningActors },
-	].map((line) => ({
-		name: line.name,
-		values: response ? seriesValues(response, line.metric) : [],
-		previousValues: previousResponse
-			? seriesValues(previousResponse, line.metric)
-			: [],
-	}))
-	const hasData = lines.some((line) =>
-		line.values.some((value) => value !== null)
-	)
-	const chartSeries = lines.flatMap((line) =>
-		compare
-			? [
-					{ name: line.name, values: line.values },
-					{
-						name: `${line.name} (previous period)`,
-						values: line.previousValues,
-					},
-				]
-			: [{ name: line.name, values: line.values }]
-	)
-	const summaryRows: SummaryRow[] = lines.map((line) => ({
-		label: line.name,
-		summary: summarizeSeries(line.values, line.previousValues),
-	}))
-	return (
-		<div className="flex flex-col gap-3">
-			<CompareToggle compare={compare} onChange={onCompareChange} />
-			<GameQueryState {...sectionStateOf(section, query, response, hasData)}>
-				{response && (
-					<div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-						<TimeSeriesChart
-							className="h-72 w-full"
-							timestamps={[...(response.timestamps ?? [])]}
-							bucketSeconds={dailyBucketSeconds}
-							from={Date.parse(response.from) / 1000}
-							to={Date.parse(response.to) / 1000}
-							series={chartSeries}
-							legend="bottom"
-							format={{ id: "number", decimals: 0 }}
-							locale={section.locale}
-						/>
-						<div className="overflow-x-auto">
-							<SummaryTable
-								label="Players"
-								rows={summaryRows}
-								formatValue={(value) =>
-									formatValue(value, "number", 0, section.locale)
-								}
-							/>
-						</div>
-					</div>
-				)}
-			</GameQueryState>
-		</div>
+		</ListPanel>
 	)
 }

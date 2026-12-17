@@ -82,3 +82,51 @@ export function formatTooltipTime(
 		...(bucketNeedsSeconds(bucketSeconds) && { second: "2-digit" }),
 	}).format(milliseconds)
 }
+
+/** Times newer than this read as relative ("5 minutes ago"); older ones show their date. */
+const relativeWindowMs = 30 * 86_400_000
+
+/** Relative units from the largest down, with their length in milliseconds. */
+const relativeUnits: readonly [Intl.RelativeTimeFormatUnit, number][] = [
+	["week", 7 * 86_400_000],
+	["day", 86_400_000],
+	["hour", 3_600_000],
+	["minute", 60_000],
+	["second", 1000],
+]
+
+const relativeFormats = new Map<string, Intl.RelativeTimeFormat>()
+
+/**
+ * An instant as people read a recent time: relative to now within the last 30 days, in the
+ * largest unit that fits ("3 hours ago", "yesterday"), and as a date and time beyond that.
+ *
+ * @param value the instant, as ISO-8601 or epoch milliseconds
+ * @param now the current time in epoch milliseconds
+ */
+export function formatRelativeTime(
+	value: string | number,
+	now: number,
+	locale: string
+): string {
+	const instant = new Date(value).getTime()
+	const elapsed = instant - now
+	if (Math.abs(elapsed) >= relativeWindowMs) {
+		return formatRangeBound(
+			new Date(instant),
+			locale,
+			new Date(instant).getUTCFullYear() !== new Date(now).getUTCFullYear()
+		)
+	}
+	let format = relativeFormats.get(locale)
+	if (!format) {
+		format = new Intl.RelativeTimeFormat(locale, { numeric: "auto" })
+		relativeFormats.set(locale, format)
+	}
+	for (const [unit, length] of relativeUnits) {
+		if (Math.abs(elapsed) >= length) {
+			return format.format(Math.trunc(elapsed / length), unit)
+		}
+	}
+	return format.format(0, "second")
+}

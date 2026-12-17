@@ -3,8 +3,6 @@ import { useEffect } from "react"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
 import { useLocale } from "@/components/locale-provider"
 import { OptionSelect } from "@/components/option-select"
-import { PageHeader } from "@/components/page-header"
-import { Card, CardContent } from "@/components/ui/card"
 import type { PackPageProps } from "@/lib/pack-pages"
 import {
 	gameRefreshIntervalMs,
@@ -19,21 +17,29 @@ import {
 } from "@/lib/queries/network"
 import { minecraftServersQuery } from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
+import type { GameAnalyticsResponse } from "@/lib/queries/game-analytics"
 import { GameQueryState } from "@/components/game-query-state"
 import { allServers, serverOptionsOf } from "./players-page"
 import { NetworkRankings } from "./network-rankings"
-import { NetworkServers } from "./network-servers"
-import { OnlineChartCard } from "./online-histogram"
+import { OnlineChartCard, type OnlineChartProps } from "./online-histogram"
 import {
+	type NetworkSectionProps,
+	onlineNowStat,
+	peakOnlineStat,
 	presenceStateProps,
-	NewPlayersCard,
-	OnlineNowCard,
-	PlayersTotalCard,
+	useNewPlayersStat,
+	usePlayersTotalStat,
 } from "./network-stats"
+import {
+	ChartPanel,
+	PageColumn,
+	SectionHeading,
+	type StatItem,
+} from "./page-kit"
 
 /**
  * The Network page: the project's landing page for Minecraft. It shows the network's players and
- * online counts, then the acquisition and per-server breakdowns. The first answer, the online
+ * online counts, then where players come from. Per-server detail lives on the Servers page. The first answer, the online
  * series, pins the instant and the snapshot, and every other card reads that same pin, so the
  * page never mixes two instants. A moved snapshot re-reads the pin and the cards follow it.
  *
@@ -85,21 +91,22 @@ export function NetworkPage({
 
 	const gameAnalyticsKey = ["projects", projectId, "game-analytics"] as const
 	const loading = useIsFetching({ queryKey: gameAnalyticsKey }) > 0
-	const compareChange = (next: boolean) => onSearchChange({ compare: next })
 	return (
-		<div className="flex flex-col gap-4">
-			<PageHeader title="Network">
-				<OptionSelect
-					id="network-server"
-					aria-label="Server"
-					value={serverId ?? allServers}
-					options={serverOptionsOf(servers)}
-					onValueChange={(next) =>
-						onSearchChange({ server: next === allServers ? undefined : next })
-					}
-				/>
-			</PageHeader>
+		<PageColumn>
 			<GamePageToolbar
+				title="Network"
+				filters={
+					<OptionSelect
+						id="network-server"
+						aria-label="Server"
+						value={serverId ?? allServers}
+						options={serverOptionsOf(servers)}
+						onValueChange={(next) =>
+							onSearchChange({ server: next === allServers ? undefined : next })
+						}
+					/>
+				}
+				comparable
 				search={search}
 				now={now}
 				loading={loading}
@@ -109,58 +116,39 @@ export function NetworkPage({
 				onSearchChange={onSearchChange}
 			/>
 			{pin === undefined ? (
-				<Card>
-					<CardContent>
-						<GameQueryState
-							{...presenceStateProps(seriesQuery, seriesQuery.data, false)}
-						>
-							<span />
-						</GameQueryState>
-					</CardContent>
-				</Card>
+				<ChartPanel size="main">
+					<GameQueryState
+						{...presenceStateProps(seriesQuery, seriesQuery.data, false)}
+						layout="chart"
+					>
+						<span />
+					</GameQueryState>
+				</ChartPanel>
 			) : (
 				<>
-					<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-						<PlayersTotalCard
-							projectId={projectId}
-							serverId={serverId}
-							pin={pin}
-							now={now}
-							refetchInterval={refetchInterval}
-							locale={locale}
-						/>
-						<NewPlayersCard
-							projectId={projectId}
-							serverId={serverId}
-							pin={pin}
-							now={now}
-							refetchInterval={refetchInterval}
-							locale={locale}
-						/>
-						<OnlineNowCard
-							projectId={projectId}
-							serverId={serverId}
-							pin={pin}
-							now={now}
-							refetchInterval={refetchInterval}
-							locale={locale}
-							answer={seriesQuery.data}
-							query={seriesQuery}
-						/>
-					</div>
-					<OnlineChartCard
-						projectId={projectId}
-						serverId={serverId}
-						pin={pin}
-						answer={seriesQuery.data}
-						query={seriesQuery}
-						range={range}
-						previousRange={previousRange}
-						compare={compare}
-						onCompareChange={compareChange}
-						refetchInterval={refetchInterval}
-						locale={locale}
+					<NetworkLead
+						section={{
+							projectId,
+							serverId,
+							pin,
+							now,
+							refetchInterval,
+							locale,
+						}}
+						chart={{
+							projectId,
+							serverId,
+							pin,
+							answer: seriesQuery.data,
+							query: seriesQuery,
+							range,
+							previousRange,
+							compare,
+							refetchInterval,
+							locale,
+						}}
 					/>
+					<SectionHeading title="Where players come from" />
 					<NetworkRankings
 						projectId={projectId}
 						serverId={serverId}
@@ -168,17 +156,47 @@ export function NetworkPage({
 						refetchInterval={refetchInterval}
 						locale={locale}
 					/>
-					<NetworkServers
-						projectId={projectId}
-						pin={pin}
-						range={range}
-						serverId={serverId}
-						onSelectServer={(selected) => onSearchChange({ server: selected })}
-						refetchInterval={refetchInterval}
-						locale={locale}
-					/>
 				</>
 			)}
-		</div>
+		</PageColumn>
 	)
+}
+
+/**
+ * The lead panel: the headline figures over the Players online chart.
+ *
+ * @param props.section the pin and filters every figure shares
+ * @param props.chart the chart's props
+ */
+function NetworkLead({
+	section,
+	chart,
+}: {
+	section: NetworkSectionProps
+	chart: Omit<OnlineChartProps, "figures">
+}) {
+	const figures = useNetworkFigures(section, chart.answer, chart.query)
+	return <OnlineChartCard {...chart} figures={figures} />
+}
+
+/**
+ * The page's headline figures, all read at the page's pin.
+ *
+ * @param section the pin and filters every figure shares
+ * @param answer the page's presence series, which holds the current and peak counts
+ * @param query the state of that series
+ */
+function useNetworkFigures(
+	section: NetworkSectionProps,
+	answer: GameAnalyticsResponse | undefined,
+	query: { isPending: boolean; error: unknown; refetch: () => unknown }
+): StatItem[] {
+	const total = usePlayersTotalStat(section)
+	const newPlayers = useNewPlayersStat(section)
+	return [
+		onlineNowStat(section, answer, query),
+		peakOnlineStat(answer, query, section.locale),
+		total,
+		newPlayers,
+	]
 }

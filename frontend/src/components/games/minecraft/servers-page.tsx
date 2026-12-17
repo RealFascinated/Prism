@@ -1,17 +1,16 @@
+import { Timestamp } from "@/components/timestamp"
 import {
 	useMutation,
 	useQueries,
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query"
+import { cn } from "cn"
 import { Fragment, useMemo, useState } from "react"
 import { FilterChips } from "@/components/filter-chips"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
 import { GameQueryState } from "@/components/game-query-state"
 import { useLocale } from "@/components/locale-provider"
-import { PageHeader } from "@/components/page-header"
-import { type RowDetail, RowDrawer } from "@/components/row-drawer"
-import { Sparkline } from "@/components/sparkline"
 import { Button } from "@/components/ui/button"
 import {
 	Table,
@@ -23,14 +22,15 @@ import {
 } from "@/components/ui/table"
 import { errorMessage } from "@/lib/api-error"
 import {
-	dimensionLabelText,
 	resolveDimensionLabel,
 	type DimensionLabel,
 } from "@/lib/dimension-labels"
-import { formatDateTime } from "@/lib/format"
-import { formatValue } from "@/lib/formats"
 import { narrowRows } from "@/lib/game-values"
-import { isPresenceStale } from "@/lib/network-stats"
+import {
+	bucketSecondsOf,
+	isPresenceStale,
+	lowestTick,
+} from "@/lib/network-stats"
 import type { GameAnalyticsResponse } from "@/lib/queries/game-analytics"
 import type { PackPageProps } from "@/lib/pack-pages"
 import {
@@ -70,6 +70,13 @@ import {
 import { shiftTimeRange } from "@/lib/time-range"
 import { ServerComparison, type ComparisonSeries } from "./server-comparison"
 import { setServerLabels } from "./server-labels"
+import {
+	figure,
+	PageColumn,
+	PanelGrid,
+	TablePanel,
+	panelTableClassName,
+} from "./page-kit"
 
 /** The gauges the page reads, in the order their queries are issued. */
 const telemetryMetrics: ServerMetric[] = [
@@ -100,7 +107,6 @@ export function ServersPage({
 	const compare = search.compare === true
 	const [softwareChoice, setSoftwareChoice] = useState<string[]>([])
 	const [statusChoice, setStatusChoice] = useState<string[]>([])
-	const [openServerId, setOpenServerId] = useState<string | null>(null)
 
 	const activeServers = useQuery(minecraftServersQuery(projectId, false))
 	const archivedServers = useQuery(minecraftServersQuery(projectId, true))
@@ -152,7 +158,6 @@ export function ServersPage({
 		enabled: onlinePin !== undefined,
 		refetchInterval: refreshInterval,
 	})
-	const networkOnline = networkOnlineQuery.data?.presence?.series?.[0]
 	const onlineByServer = new Map<
 		string,
 		{ current: number | null; values: (number | null)[] }
@@ -177,6 +182,16 @@ export function ServersPage({
 			),
 			enabled: compare && previousRange !== null,
 		})),
+	})
+	const previousOnlineQuery = useQuery({
+		...presenceQuery(projectId, {
+			template: playerScope(undefined),
+			range: previousRange ?? range,
+			presence: { measure: "presence_series", group_by: "server" },
+			interval: "auto",
+			pin: onlinePin,
+		}),
+		enabled: compare && previousRange !== null && onlinePin !== undefined,
 	})
 
 	// The status clock moves with the newest answer, so a refresh re-reads "stale" too.
@@ -205,6 +220,11 @@ export function ServersPage({
 	const labelOf = (row: ServerRow): DimensionLabel =>
 		resolveDimensionLabel("server", row.id) ?? { name: row.name }
 	const rowsInScope = scopeRowsToServer(rows, search.server)
+	const nameCounts = new Map<string, number>()
+	for (const row of rows) {
+		const name = labelOf(row).name
+		nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1)
+	}
 	const visibleRows = deletedLast(
 		narrowRows(
 			narrowRows(rowsInScope, (row) => row.software, softwareChoice),
@@ -212,9 +232,8 @@ export function ServersPage({
 			statusChoice
 		)
 	)
-	const openRow = rows.find((row) => row.id === openServerId)
 	// The Deleted group's header row spans every column of the table.
-	const columnCount = canEditSettings ? 11 : 10
+	const columnCount = canEditSettings ? 9 : 8
 	const registeredInScope = rowsInScope.filter(
 		(row) => row.server !== undefined
 	)
@@ -244,6 +263,7 @@ export function ServersPage({
 			...seriesQueries,
 			...previousQueries,
 			...onlineQueries,
+			previousOnlineQuery,
 		]) {
 			void query.refetch()
 		}
@@ -252,30 +272,73 @@ export function ServersPage({
 	const comparisonTimestamps =
 		seriesQueries.find((query) => query.data)?.data?.timestamps ?? []
 	const chartRows = rowsInScope.filter((row) => row.tickMetric !== undefined)
-	const comparisonSeries: ComparisonSeries[] = chartRows.map((row) => ({
-		name: dimensionLabelText(labelOf(row)),
+	const bucketCount = comparisonTimestamps.length
+	const tickSeries: ComparisonSeries[] = chartRows.map((row) => ({
+		name: labelOf(row).name,
 		values: row.tickSeries,
-		previousValues: previousValuesOf(
-			row,
-			previousQueries,
-			comparisonTimestamps.length
+		previousValues: alignedValues(
+			previousQueries[
+				telemetryMetrics.indexOf(row.tickMetric ?? serverMetric.tps)
+			]?.data,
+			row.id,
+			bucketCount
 		),
 	}))
+	const msptIndex = telemetryMetrics.indexOf(serverMetric.mspt)
+	const msptSeries: ComparisonSeries[] = chartRows.map((row) => ({
+		name: labelOf(row).name,
+		values: alignedValues(seriesQueries[msptIndex]?.data, row.id, bucketCount),
+		previousValues: alignedValues(
+			previousQueries[msptIndex]?.data,
+			row.id,
+			bucketCount
+		),
+	}))
+	const onlineTimestamps = (
+		serverOnlineQuery.data?.presence?.timestamps ?? []
+	).map((milliseconds) => milliseconds / 1000)
+	const previousOnline = new Map(
+		(previousOnlineQuery.data?.presence?.series ?? []).map((series) => [
+			series.group?.server,
+			series.ccu ?? [],
+		])
+	)
+	const onlineSeries: ComparisonSeries[] = (
+		serverOnlineQuery.data?.presence?.series ?? []
+	).flatMap((series) => {
+		const serverId = series.group?.server
+		if (
+			serverId === undefined ||
+			!rowsInScope.some((row) => row.id === serverId)
+		) {
+			return []
+		}
+		const row = rows.find((candidate) => candidate.id === serverId)
+		return [
+			{
+				name: row === undefined ? serverId : labelOf(row).name,
+				values: series.ccu ?? [],
+				previousValues: Array.from(
+					{ length: onlineTimestamps.length },
+					(_, bucket) => previousOnline.get(serverId)?.[bucket] ?? null
+				),
+			},
+		]
+	})
 	const truncated = [...latestQueries, ...seriesQueries].some(
 		(query) => query.data !== undefined && isTelemetryTruncated(query.data)
 	)
-	const notices = [
-		...(onlineStale ? ["Online counts are stale."] : []),
-		...(truncated
-			? [
-					"Some servers are not shown: the range has more servers than the query returns.",
-				]
-			: []),
-		...(rowsInScope.some((row) => row.software === "folia")
-			? ["Folia servers show their lowest region TPS, not a global TPS."]
-			: []),
-	]
+	const tickNotices = [...(truncated ? ["Some servers are not shown."] : [])]
 	const instants = resolveAt(range, new Date(clock))
+	const chartFrom = Math.floor(instants.from.getTime() / 1000)
+	const chartTo = Math.floor(instants.to.getTime() / 1000)
+	const telemetryState = (index: number) => ({
+		pending: seriesQueries[index].isPending,
+		error: seriesQueries[index].error,
+		onRetry: () => void seriesQueries[index].refetch(),
+	})
+	// A proxy has no ticks, so the tick charts show only while a backend server is in scope.
+	const showsTicks = activeServers.isPending || chartRows.length > 0
 
 	const softwareOptions = countOptions(
 		registeredInScope,
@@ -287,75 +350,177 @@ export function ServersPage({
 		(row) => row.status,
 		(status) => serverStatusLabels[status]
 	)
+	const lowest = lowestTick(
+		chartRows.map((row) => ({
+			serverId: row.id,
+			current: null,
+			peak: null,
+			tick: row.tickValue,
+		}))
+	)
+	const lowestRow = rows.find((row) => row.id === lowest?.serverId)
+	const counted = registeredInScope.filter(
+		(row) => row.status === "reporting" || row.status === "stale"
+	)
+	const onlineState = {
+		pending: networkOnlineQuery.isPending || serverOnlineQuery.isPending,
+		failed:
+			networkOnlineQuery.error !== null || serverOnlineQuery.error !== null,
+	}
+	const busiest = rowsInScope
+		.map((row) => ({
+			row,
+			online: onlineByServer.get(row.id)?.current ?? null,
+		}))
+		.filter((entry) => entry.online !== null)
+		.sort((first, second) => (second.online ?? 0) - (first.online ?? 0))
+		.at(0)
+	const slowest = chartRows
+		.filter((row) => row.msptValue !== null)
+		.sort((first, second) => (second.msptValue ?? 0) - (first.msptValue ?? 0))
+		.at(0)
 
 	return (
-		<div className="flex flex-col gap-4">
-			<PageHeader title="Servers" />
+		<PageColumn>
 			<GamePageToolbar
+				title="Servers"
+				comparable
 				search={search}
 				now={clock}
 				loading={anyFetching}
 				onRefresh={refreshAll}
 				onSearchChange={onSearchChange}
 			/>
-
-			<section className="flex flex-col gap-3">
-				<h2 className="text-base font-semibold">Server comparison</h2>
-				<ServerComparison
-					series={comparisonSeries}
-					timestamps={comparisonTimestamps}
-					bucketSeconds={bucketSecondsOf(comparisonTimestamps)}
-					from={Math.floor(instants.from.getTime() / 1000)}
-					to={Math.floor(instants.to.getTime() / 1000)}
-					compare={compare}
-					onCompareChange={(next) => onSearchChange({ compare: next })}
-					locale={locale}
-					pending={seriesQueries.some((query) => query.isPending)}
-					error={seriesQueries.find((query) => query.error)?.error}
-					onRetry={() =>
-						seriesQueries.forEach((query) => {
-							if (query.error) {
-								void query.refetch()
-							}
-						})
-					}
-					notices={notices}
-					unavailablePlugin={
-						registeredInScope.length > 0 && chartRows.length === 0
-							? "Paper"
-							: undefined
-					}
-				/>
-			</section>
-
-			<section className="flex flex-col gap-3">
-				<div className="flex flex-wrap items-center justify-between gap-2">
-					<h2 className="text-base font-semibold">Servers</h2>
-					{search.server !== undefined && (
-						<Button
-							variant="ghost"
-							size="sm"
-							onClick={() => onSearchChange({ server: undefined })}
-						>
-							Show all servers
-						</Button>
-					)}
-				</div>
-				<div className="flex flex-col gap-2">
-					<FilterChips
-						label="Software"
-						options={softwareOptions}
-						selected={softwareChoice}
-						onChange={setSoftwareChoice}
+			<ServerComparison
+				figures={[
+					{
+						label: "Servers reporting",
+						pending: activeServers.isPending,
+						value: figure(
+							counted.filter((row) => row.status === "reporting").length,
+							"number",
+							0,
+							locale
+						),
+						detail: `of ${figure(counted.length, "number", 0, locale)}`,
+					},
+					{
+						label: "Most online",
+						pending: onlineState.pending,
+						value: onlineState.failed
+							? "–"
+							: figure(busiest?.online ?? null, "number", 0, locale),
+						detail: onlineStale ? (
+							<>
+								No data since <Timestamp value={onlinePin.asOf} />
+							</>
+						) : busiest === undefined ? undefined : (
+							labelOf(busiest.row).name
+						),
+						warn: onlineStale,
+					},
+					{
+						label: "Lowest TPS",
+						pending: latestQueries.some((query) => query.isPending),
+						value: figure(lowest?.tick ?? null, "number", 1, locale),
+						detail:
+							lowestRow === undefined ? undefined : labelOf(lowestRow).name,
+					},
+					{
+						label: "Highest MSPT",
+						pending: latestQueries.some((query) => query.isPending),
+						value: figure(slowest?.msptValue ?? null, "number", 1, locale),
+						detail: slowest === undefined ? undefined : labelOf(slowest).name,
+					},
+				]}
+				title="Players online by server"
+				size="main"
+				series={onlineSeries}
+				timestamps={onlineTimestamps}
+				bucketSeconds={bucketSecondsOf(onlineTimestamps, chartFrom, chartTo)}
+				from={chartFrom}
+				to={chartTo}
+				compare={compare}
+				decimals={0}
+				locale={locale}
+				pending={serverOnlineQuery.isPending}
+				error={serverOnlineQuery.error ?? networkOnlineQuery.error}
+				onRetry={() => void serverOnlineQuery.refetch()}
+				emptyMessage="No players online in this range."
+			/>
+			{showsTicks && (
+				<PanelGrid columns={2}>
+					<ServerComparison
+						title="TPS"
+						series={tickSeries}
+						timestamps={comparisonTimestamps}
+						bucketSeconds={bucketSecondsOf(
+							comparisonTimestamps,
+							chartFrom,
+							chartTo
+						)}
+						from={chartFrom}
+						to={chartTo}
+						compare={compare}
+						decimals={1}
+						locale={locale}
+						{...telemetryState(
+							telemetryMetrics.indexOf(
+								chartRows[0]?.tickMetric ?? serverMetric.tps
+							)
+						)}
+						emptyMessage="No TPS data in this range."
+						notices={tickNotices}
 					/>
-					<FilterChips
-						label="Status"
-						options={statusOptions}
-						selected={statusChoice}
-						onChange={setStatusChoice}
+					<ServerComparison
+						title="MSPT"
+						series={msptSeries}
+						timestamps={comparisonTimestamps}
+						bucketSeconds={bucketSecondsOf(
+							comparisonTimestamps,
+							chartFrom,
+							chartTo
+						)}
+						from={chartFrom}
+						to={chartTo}
+						compare={compare}
+						decimals={1}
+						locale={locale}
+						{...telemetryState(msptIndex)}
+						emptyMessage="No MSPT data in this range."
 					/>
-				</div>
+				</PanelGrid>
+			)}
+			<TablePanel
+				title="Servers"
+				action={
+					<div className="flex flex-wrap items-center gap-1.5">
+						<FilterChips
+							label="Software"
+							options={softwareOptions}
+							selected={softwareChoice}
+							onChange={setSoftwareChoice}
+						/>
+						<FilterChips
+							label="Status"
+							options={statusOptions}
+							selected={statusChoice}
+							onChange={setStatusChoice}
+						/>
+						{search.server !== undefined && (
+							<Button
+								variant="ghost"
+								size="sm"
+								onClick={() => onSearchChange({ server: undefined })}
+							>
+								Show all servers
+							</Button>
+						)}
+					</div>
+				}
+			>
 				<GameQueryState
+					layout="table"
 					pending={serverQueries.some((query) => query.isPending)}
 					error={serverQueries.find((query) => query.error)?.error}
 					onRetry={() =>
@@ -368,171 +533,126 @@ export function ServersPage({
 					empty={servers.length === 0 && rows.length === 0}
 					emptyMessage="No servers have registered with this project yet."
 				>
-					<div className="overflow-x-auto">
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>Server</TableHead>
-									<TableHead>Software</TableHead>
-									<TableHead>Status</TableHead>
-									<TableHead>Proxy</TableHead>
-									<TableHead>Last seen</TableHead>
-									<TableHead className="text-right">Online now</TableHead>
-									<TableHead>Online</TableHead>
-									<TableHead className="text-right">TPS</TableHead>
-									<TableHead className="text-right">MSPT</TableHead>
-									<TableHead>Trend</TableHead>
-									{canEditSettings && <TableHead />}
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								<TableRow>
-									<TableCell className="font-medium">Network</TableCell>
-									<TableCell />
-									<TableCell />
-									<TableCell />
-									<TableCell />
-									<TableCell className="text-right tabular-nums">
-										{figure(networkOnline?.current ?? null, locale, 0)}
-									</TableCell>
-									<TableCell>
-										<Sparkline
-											values={networkOnline?.ccu ?? []}
-											label="Network players online over the range"
-										/>
-									</TableCell>
-									<TableCell />
-									<TableCell />
-									<TableCell />
-									{canEditSettings && <TableCell />}
-								</TableRow>
-								{visibleRows.map((row, index) => (
-									<Fragment key={row.id}>
-										{row.status === "deleted" &&
-											visibleRows[index - 1]?.status !== "deleted" && (
-												<TableRow>
-													<TableCell
-														colSpan={columnCount}
-														className="text-muted-foreground"
-													>
-														Deleted
-													</TableCell>
-												</TableRow>
-											)}
-										<TableRow
-											className="cursor-pointer"
-											onClick={() => setOpenServerId(row.id)}
-										>
-											<TableCell>
-												<span className="font-medium">{labelOf(row).name}</span>
-												<span className="ml-2 text-xs text-muted-foreground">
-													{row.id.slice(-8)}
-												</span>
-											</TableCell>
-											<TableCell>
-												{row.server ? softwareLabel(row.software) : "–"}
-											</TableCell>
-											<TableCell>{serverStatusLabels[row.status]}</TableCell>
-											<TableCell>{proxyLinkText(row.proxyLink)}</TableCell>
-											<TableCell className="whitespace-nowrap">
-												{row.server?.last_seen
-													? formatDateTime(row.server.last_seen, locale)
-													: "–"}
-											</TableCell>
-											<TableCell className="text-right tabular-nums">
-												{row.server
-													? figure(
-															onlineByServer.get(row.id)?.current ?? null,
-															locale,
-															0
-														)
-													: "–"}
-											</TableCell>
-											<TableCell>
-												{row.server && (
-													<Sparkline
-														values={onlineByServer.get(row.id)?.values ?? []}
-														label={`${labelOf(row).name} players online over the range`}
-													/>
-												)}
-											</TableCell>
-											<TableCell className="text-right tabular-nums">
-												{row.server ? tickCellText(row, locale) : "–"}
-											</TableCell>
-											<TableCell className="text-right tabular-nums">
-												{row.server === undefined
-													? "–"
-													: row.tickMetric === undefined
-														? "Needs the Paper plugin"
-														: figure(row.msptValue, locale, 2)}
-											</TableCell>
-											<TableCell>
-												{row.tickMetric !== undefined && (
-													<Sparkline
-														values={row.tickSeries}
-														label={`${labelOf(row).name} tick rate over the range`}
-													/>
-												)}
-											</TableCell>
-											{canEditSettings && (
-												<TableCell>
-													{row.server && row.status !== "deleted" && (
-														<Button
-															variant="outline"
-															size="sm"
-															disabled={archiveMutation.isPending}
-															onClick={(event) => {
-																// The row opens its drawer; the button only changes archive state.
-																event.stopPropagation()
-																if (row.server) {
-																	archiveMutation.mutate({
-																		server: row.server,
-																		archived: row.status !== "archived",
-																	})
-																}
-															}}
-														>
-															{row.status === "archived"
-																? "Restore"
-																: "Archive"}
-														</Button>
-													)}
+					<Table className={panelTableClassName}>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Server</TableHead>
+								<TableHead>Software</TableHead>
+								<TableHead>Status</TableHead>
+								<TableHead>Proxy</TableHead>
+								<TableHead>Last seen</TableHead>
+								<TableHead className="text-right">Online now</TableHead>
+								<TableHead className="text-right">TPS</TableHead>
+								<TableHead className="text-right">MSPT</TableHead>
+								{canEditSettings && <TableHead />}
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{visibleRows.map((row, index) => (
+								<Fragment key={row.id}>
+									{row.status === "deleted" &&
+										visibleRows[index - 1]?.status !== "deleted" && (
+											<TableRow>
+												<TableCell
+													colSpan={columnCount}
+													className="text-xs font-medium text-muted-foreground"
+												>
+													Deleted
 												</TableCell>
+											</TableRow>
+										)}
+									<TableRow
+										className={cn(opensOf(row) && "cursor-pointer")}
+										onClick={() => {
+											if (opensOf(row)) {
+												onOpenServer(row.id)
+											}
+										}}
+									>
+										<TableCell>
+											<div className="font-medium">{labelOf(row).name}</div>
+											{(nameCounts.get(labelOf(row).name) ?? 0) > 1 && (
+												<div className="text-xs text-muted-foreground">
+													{row.id.slice(-8)}
+												</div>
 											)}
-										</TableRow>
-									</Fragment>
-								))}
-							</TableBody>
-						</Table>
-					</div>
+										</TableCell>
+										<TableCell>
+											{row.server ? softwareLabel(row.software) : "–"}
+										</TableCell>
+										<TableCell>{serverStatusLabels[row.status]}</TableCell>
+										<TableCell>{proxyLinkText(row.proxyLink)}</TableCell>
+										<TableCell className="whitespace-nowrap">
+											{row.server?.last_seen ? (
+												<Timestamp value={row.server.last_seen} />
+											) : (
+												"–"
+											)}
+										</TableCell>
+										<TableCell className="text-right tabular-nums">
+											{row.server
+												? figure(
+														onlineByServer.get(row.id)?.current ?? null,
+														"number",
+														0,
+														locale
+													)
+												: "–"}
+										</TableCell>
+										<TableCell className="text-right tabular-nums">
+											{row.server ? tickCellText(row, locale) : "–"}
+										</TableCell>
+										<TableCell className="text-right tabular-nums">
+											{row.server === undefined || row.tickMetric === undefined
+												? "–"
+												: figure(row.msptValue, "number", 1, locale)}
+										</TableCell>
+										{canEditSettings && (
+											<TableCell className="w-0 text-right">
+												{row.server && row.status !== "deleted" && (
+													<Button
+														variant="outline"
+														size="sm"
+														disabled={archiveMutation.isPending}
+														onClick={(event) => {
+															// The row opens its drawer; the button only changes archive state.
+															event.stopPropagation()
+															if (row.server) {
+																archiveMutation.mutate({
+																	server: row.server,
+																	archived: row.status !== "archived",
+																})
+															}
+														}}
+													>
+														{row.status === "archived" ? "Restore" : "Archive"}
+													</Button>
+												)}
+											</TableCell>
+										)}
+									</TableRow>
+								</Fragment>
+							))}
+						</TableBody>
+					</Table>
 					{archiveMutation.error && (
-						<p role="alert" className="text-sm text-destructive">
+						<p role="alert" className="px-4 py-3 text-sm text-destructive">
 							{errorMessage(archiveMutation.error)}
 						</p>
 					)}
 				</GameQueryState>
-			</section>
-
-			<RowDrawer
-				open={openRow !== undefined}
-				onOpenChange={(open) => {
-					if (!open) {
-						setOpenServerId(null)
-					}
-				}}
-				title={openRow ? labelOf(openRow).name : ""}
-				details={openRow ? detailsOf(openRow, locale) : []}
-				action={
-					openRow?.server && openRow.status !== "deleted"
-						? {
-								label: "Open server",
-								onSelect: () => onOpenServer(openRow.id),
-							}
-						: undefined
-				}
-			/>
-		</div>
+			</TablePanel>
+		</PageColumn>
 	)
+}
+
+/**
+ * Whether a row opens its server's page: a registered server that has not been deleted.
+ *
+ * @param row the server's row
+ */
+function opensOf(row: ServerRow): boolean {
+	return row.server !== undefined && row.status !== "deleted"
 }
 
 /**
@@ -549,112 +669,34 @@ function deletedLast(rows: readonly ServerRow[]): ServerRow[] {
 }
 
 /**
- * The tick figure of a row: its value for the software's gauge, or the plugin that provides it.
+ * The tick figure of a row: its value for the software's gauge, or a dash for a proxy, which has no ticks.
  *
  * @param row the server's row
  * @param locale the locale numbers are formatted in
  */
 function tickCellText(row: ServerRow, locale: string): string {
 	if (row.tickMetric === undefined) {
-		return "Needs the Paper plugin"
+		return "–"
 	}
-	return figure(row.tickValue, locale, 1)
+	return figure(row.tickValue, "number", 1, locale)
 }
 
 /**
- * A figure in the number format, or a dash when the value is unknown.
+ * One server's values from a telemetry series, padded or cut to the current bucket count so they
+ * line up by position. Empty buckets when the answer has not loaded.
  *
- * @param value the figure, null when unknown
- * @param locale the locale numbers are formatted in
- * @param decimals digits after the point
- */
-function figure(
-	value: number | null,
-	locale: string,
-	decimals: number
-): string {
-	return value === null ? "–" : formatValue(value, "number", decimals, locale)
-}
-
-/**
- * The previous period's values of one row, padded or cut to the current bucket count so they overlay
- * the current line by position. Empty when the previous period has not loaded.
- *
- * @param row the server's row
- * @param previousQueries the previous-period series, one per gauge in telemetry order
+ * @param response the telemetry series answer, if it has loaded
+ * @param serverId the server to read
  * @param bucketCount the number of buckets in the current period
  */
-function previousValuesOf(
-	row: ServerRow,
-	previousQueries: readonly { data: GameAnalyticsResponse | undefined }[],
+function alignedValues(
+	response: GameAnalyticsResponse | undefined,
+	serverId: string,
 	bucketCount: number
 ): (number | null)[] {
-	const index = telemetryMetrics.indexOf(row.tickMetric ?? serverMetric.tps)
-	const response = previousQueries[index]?.data
-	const values = response ? (seriesByServer(response).get(row.id) ?? []) : []
+	const values = response ? (seriesByServer(response).get(serverId) ?? []) : []
 	return Array.from(
 		{ length: bucketCount },
 		(_, bucket) => values[bucket] ?? null
 	)
-}
-
-/**
- * The bucket width of a series, read from the spacing of its timestamps. Falls back to a minute
- * when the series has fewer than two buckets.
- *
- * @param timestamps bucket starts in epoch seconds
- */
-function bucketSecondsOf(timestamps: readonly number[]): number {
-	return timestamps.length > 1 ? timestamps[1] - timestamps[0] : 60
-}
-
-/**
- * The drawer's facts for one row. Unknown figures read as a dash, never zero.
- *
- * @param row the server's row
- * @param locale the locale dates are formatted in
- */
-function detailsOf(row: ServerRow, locale: string): RowDetail[] {
-	const server = row.server
-	if (server === undefined) {
-		return [
-			{ label: "Backend name", value: row.name },
-			{ label: "Status", value: serverStatusLabels[row.status] },
-		]
-	}
-	return [
-		{ label: "Server ID", value: row.id },
-		{ label: "Software", value: softwareLabel(row.software) },
-		{ label: "Status", value: serverStatusLabels[row.status] },
-		{ label: "Proxy", value: proxyLinkText(row.proxyLink) },
-		{ label: "Game version", value: server.game_version ?? "–" },
-		{ label: "Plugin version", value: server.plugin_version ?? "–" },
-		{
-			label: "First seen",
-			value: server.first_seen
-				? formatDateTime(server.first_seen, locale)
-				: "–",
-		},
-		{
-			label: "Last seen",
-			value: server.last_seen ? formatDateTime(server.last_seen, locale) : "–",
-		},
-		{
-			label:
-				row.tickMetric === serverMetric.regionTpsMin
-					? "Lowest region TPS"
-					: "TPS",
-			value:
-				row.tickMetric === undefined
-					? "Needs the Paper plugin"
-					: figure(row.tickValue, locale, 1),
-		},
-		{
-			label: "MSPT",
-			value:
-				row.tickMetric === undefined
-					? "Needs the Paper plugin"
-					: figure(row.msptValue, locale, 2),
-		},
-	]
 }

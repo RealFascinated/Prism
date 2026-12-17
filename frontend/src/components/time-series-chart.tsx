@@ -64,6 +64,8 @@ type TimeSeriesChartProps = {
 	/** Format of axis labels and tooltip values; without one the axis is abbreviated (1.2K) and tooltips show plain numbers. */
 	format?: ValueFormat
 	locale: string
+	/** How a single line series fills the area below it; dashboards keep the gradient. */
+	areaFill?: "gradient" | "flat"
 }
 
 type Pointer = { x: number; y: number }
@@ -94,6 +96,7 @@ function buildOption(
 		smooth = false,
 		format,
 		locale,
+		areaFill = "gradient",
 	}: TimeSeriesChartProps,
 	legendPlacement: "top" | "bottom" | "right" | undefined,
 	showXLabels: boolean,
@@ -288,6 +291,8 @@ function buildOption(
 			scale: type === "line",
 			min: yAxis?.min ?? (type === "line" ? undefined : 0),
 			max: yAxis?.max,
+			// Whole-number formats never label fractional ticks, so a flat zero line has no 0,0,1,1 axis.
+			minInterval: format?.decimals === 0 ? 1 : undefined,
 			axisLine: { show: false },
 			axisTick: { show: false },
 			axisLabel: {
@@ -313,21 +318,23 @@ function buildOption(
 					color: rgba(color),
 					...(type === "bar" && !stacked ? { borderRadius: [2, 2, 0, 0] } : {}),
 				},
-				areaStyle: filled
-					? {
-							color: {
-								type: "linear",
-								x: 0,
-								y: 0,
-								x2: 0,
-								y2: 1,
-								colorStops: [
-									{ offset: 0, color: rgba(color, 0.22) },
-									{ offset: 1, color: rgba(color, 0) },
-								],
+				areaStyle: !filled
+					? undefined
+					: areaFill === "flat"
+						? { color: rgba(color, 0.12) }
+						: {
+								color: {
+									type: "linear",
+									x: 0,
+									y: 0,
+									x2: 0,
+									y2: 1,
+									colorStops: [
+										{ offset: 0, color: rgba(color, 0.22) },
+										{ offset: 1, color: rgba(color, 0) },
+									],
+								},
 							},
-						}
-					: undefined,
 				barWidth: type === "bar" ? barWidth : undefined,
 				emphasis: { focus: "none" },
 				blur: {
@@ -420,12 +427,8 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 				const showXLabels = height >= axisLabelsMinHeight
 				layout = `${legendPlacement}:${showXLabels}`
 				instance.setOption(
-					buildOption(
-						latest,
-						legendPlacement,
-						showXLabels,
-						instance,
-						() => (pointer.active ? pointer : undefined)
+					buildOption(latest, legendPlacement, showXLabels, instance, () =>
+						pointer.active ? pointer : undefined
 					),
 					{ notMerge: true, lazyUpdate: true }
 				)
@@ -459,6 +462,7 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 			props.format?.id,
 			props.format?.decimals,
 			props.locale,
+			props.areaFill,
 		]
 	)
 

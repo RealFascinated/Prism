@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { isStale, narrowRows, ratioOf, summarizeSeries } from "./game-values"
+import { isStale, narrowRows, ratioOf } from "./game-values"
 
 describe("ratioOf", () => {
 	test.each([
@@ -20,32 +20,6 @@ describe("isStale", () => {
 		expect(isStale(newest, now, 300_000)).toBe(true)
 		expect(isStale(newest, now, 900_000)).toBe(false)
 		expect(isStale(null, now, 1)).toBe(false)
-	})
-})
-
-describe("summarizeSeries", () => {
-	test("leaves unknown points out of peak, low and median, and is all null without known points", () => {
-		const summary = summarizeSeries([4, null, 2, 6])
-		expect(summary.peak).toBe(6)
-		expect(summary.low).toBe(2)
-		expect(summary.median).toBe(4)
-		expect(summarizeSeries([null, null])).toEqual({
-			now: null,
-			peak: null,
-			low: null,
-			median: null,
-			change: null,
-		})
-	})
-
-	test("shows an unknown newest point as null, not zero", () => {
-		expect(summarizeSeries([3, 5, null]).now).toBeNull()
-		expect(summarizeSeries([3, 5]).now).toBe(5)
-	})
-
-	test("compares the average with the previous period, and has no change without one", () => {
-		expect(summarizeSeries([10, 10], [5, 5]).change).toBe("+100.0%")
-		expect(summarizeSeries([10, 10]).change).toBeNull()
 	})
 })
 

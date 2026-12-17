@@ -96,9 +96,7 @@ export function IconField({ project, canEdit }: IconFieldProps) {
 					}}
 				/>
 			</div>
-			{problem && (
-				<FormMessage message={problem} />
-			)}
+			{problem && <FormMessage message={problem} />}
 		</div>
 	)
 }

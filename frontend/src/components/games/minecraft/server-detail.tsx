@@ -1,10 +1,8 @@
+import { Timestamp } from "@/components/timestamp"
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
 import { GameQueryState } from "@/components/game-query-state"
 import { useLocale } from "@/components/locale-provider"
-import { PageHeader } from "@/components/page-header"
-import { Card, CardContent } from "@/components/ui/card"
-import { formatDateTime } from "@/lib/format"
 import type { PackPageProps } from "@/lib/pack-pages"
 import {
 	gameRefreshIntervalMs,
@@ -16,6 +14,7 @@ import {
 	presenceQuery,
 } from "@/lib/queries/network"
 import {
+	hasBackendTelemetry,
 	proxyLinkOf,
 	proxyLinkText,
 	serverStatus,
@@ -27,12 +26,27 @@ import {
 	type MinecraftServer,
 } from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
+import { playerMetric, tableFigures } from "@/lib/queries/players"
+import type { GameAnalyticsResponse } from "@/lib/queries/game-analytics"
 import { OnlineChartCard } from "./online-histogram"
-import { OnlineNowCard, presenceStateProps } from "./network-stats"
-import { Figures, PlayerCard } from "./player-activity"
+import {
+	onlineNowStat,
+	peakOnlineStat,
+	presenceStateProps,
+} from "./network-stats"
+import {
+	Facts,
+	ListPanel,
+	ChartPanel,
+	PageColumn,
+	PanelGrid,
+	SectionHeading,
+	type StatItem,
+	figure,
+} from "./page-kit"
 import { ServerDangerZone } from "./server-danger-zone"
 import { ServerHealth } from "./server-health"
-import { ServerSessions } from "./server-sessions"
+import { ServerSessions, serverVisitsQuery } from "./server-sessions"
 import { ServerWorlds } from "./server-worlds"
 
 /** The props of the server detail page: the page's shared props and the server the route names. */
@@ -44,9 +58,9 @@ export type ServerDetailProps = Pick<
 }
 
 /**
- * The server detail page: one registered server's registration, online count and peak, health,
- * worlds and mobs, and visits. Every figure is read for this server only. The bottom of the page holds
- * the server's data deletion.
+ * The server detail page: one registered server's players online, health, visits, worlds and
+ * registration. Every figure is read for this server only. The bottom of the page holds the
+ * server's data deletion.
  *
  * @param props the project, the page range and URL state, the viewer's settings access, and the server the route names
  */
@@ -66,10 +80,11 @@ export function ServerDetail({
 	const compare = search.compare === true
 	const activeServers = useQuery(minecraftServersQuery(projectId, false))
 	const archivedServers = useQuery(minecraftServersQuery(projectId, true))
-	const server = [
+	const allServers = [
 		...(activeServers.data ?? []),
 		...(archivedServers.data ?? []),
-	].find((candidate) => candidate.id === serverId)
+	]
+	const server = allServers.find((candidate) => candidate.id === serverId)
 
 	const seriesOptions = networkSeriesOptions(serverId, range)
 	const seriesQuery = useQuery({
@@ -78,16 +93,30 @@ export function ServerDetail({
 	})
 	const pin =
 		seriesQuery.data === undefined ? undefined : pinOf(seriesQuery.data)
+	const visits = useQuery({
+		...serverVisitsQuery(projectId, serverId, range),
+		refetchInterval,
+	})
 
 	const gameAnalyticsKey = ["projects", projectId, "game-analytics"] as const
 	const loading = useIsFetching({ queryKey: gameAnalyticsKey }) > 0
 	const listsPending = activeServers.isPending || archivedServers.isPending
 	const listError = activeServers.error ?? archivedServers.error
+	// A proxy has no ticks, heap readings or worlds, so those sections are left out for it.
+	const backend = hasBackendTelemetry(server?.software)
+	const section = {
+		projectId,
+		serverId,
+		range,
+		refetchInterval,
+		locale,
+	}
 
 	return (
-		<div className="flex flex-col gap-4">
-			<PageHeader title={server?.name ?? ""} />
+		<PageColumn>
 			<GamePageToolbar
+				title={server?.name ?? "Server"}
+				comparable
 				search={search}
 				now={now}
 				loading={loading}
@@ -96,9 +125,9 @@ export function ServerDetail({
 				}
 				onSearchChange={onSearchChange}
 			/>
-			{server === undefined ? (
-				<Card>
-					<CardContent>
+			{server === undefined || pin === undefined ? (
+				<ChartPanel size="main">
+					{server === undefined ? (
 						<GameQueryState
 							pending={listsPending}
 							error={listError}
@@ -108,93 +137,58 @@ export function ServerDetail({
 							}}
 							empty={!listsPending && !listError}
 							emptyMessage="This server is not registered with this project."
+							layout="chart"
 						>
 							<span />
 						</GameQueryState>
-					</CardContent>
-				</Card>
+					) : (
+						<GameQueryState
+							{...presenceStateProps(seriesQuery, seriesQuery.data, false)}
+							layout="chart"
+						>
+							<span />
+						</GameQueryState>
+					)}
+				</ChartPanel>
 			) : (
 				<>
-					<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+					<OnlineChartCard
+						figures={[
+							onlineNowStat(
+								{ ...section, pin, now },
+								seriesQuery.data,
+								seriesQuery
+							),
+							peakOnlineStat(seriesQuery.data, seriesQuery, locale),
+							...visitStats(visits, locale),
+						]}
+						projectId={projectId}
+						serverId={serverId}
+						pin={pin}
+						answer={seriesQuery.data}
+						query={seriesQuery}
+						range={range}
+						previousRange={previousRange}
+						compare={compare}
+						refetchInterval={refetchInterval}
+						locale={locale}
+					/>
+					{backend && (
+						<>
+							<SectionHeading title="Performance" />
+							<ServerHealth {...section} server={server} />
+						</>
+					)}
+					<ServerSessions {...section} pin={pin} />
+					{backend && <ServerWorlds {...section} server={server} />}
+					<SectionHeading title="Server" />
+					<PanelGrid columns={2}>
 						<RegistrationCard
 							server={server}
-							proxy={proxyLinkText(
-								proxyLinkOf(server, [
-									...(activeServers.data ?? []),
-									...(archivedServers.data ?? []),
-								])
-							)}
+							proxy={proxyLinkText(proxyLinkOf(server, allServers))}
 							now={now}
-							locale={locale}
 						/>
-						{pin === undefined ? (
-							<Card>
-								<CardContent>
-									<GameQueryState
-										{...presenceStateProps(
-											seriesQuery,
-											seriesQuery.data,
-											false
-										)}
-									>
-										<span />
-									</GameQueryState>
-								</CardContent>
-							</Card>
-						) : (
-							<OnlineNowCard
-								projectId={projectId}
-								serverId={serverId}
-								pin={pin}
-								now={now}
-								refetchInterval={refetchInterval}
-								locale={locale}
-								answer={seriesQuery.data}
-								query={seriesQuery}
-							/>
-						)}
-					</div>
-					{pin !== undefined && (
-						<OnlineChartCard
-							projectId={projectId}
-							serverId={serverId}
-							pin={pin}
-							answer={seriesQuery.data}
-							query={seriesQuery}
-							range={range}
-							previousRange={previousRange}
-							compare={compare}
-							onCompareChange={(next) => onSearchChange({ compare: next })}
-							refetchInterval={refetchInterval}
-							locale={locale}
-						/>
-					)}
-					<ServerHealth
-						projectId={projectId}
-						server={server}
-						serverId={serverId}
-						range={range}
-						refetchInterval={refetchInterval}
-						locale={locale}
-					/>
-					<ServerWorlds
-						projectId={projectId}
-						server={server}
-						serverId={serverId}
-						range={range}
-						refetchInterval={refetchInterval}
-						locale={locale}
-					/>
-					{pin !== undefined && (
-						<ServerSessions
-							projectId={projectId}
-							serverId={serverId}
-							range={range}
-							pin={pin}
-							refetchInterval={refetchInterval}
-							locale={locale}
-						/>
-					)}
+					</PanelGrid>
 				</>
 			)}
 			{server !== undefined && (
@@ -204,54 +198,96 @@ export function ServerDetail({
 					canEditSettings={canEditSettings}
 				/>
 			)}
-		</div>
+		</PageColumn>
 	)
 }
 
 /**
- * The registration facts of a server: its software, versions, when it was first and last seen, and
- * whether it is archived or has stopped reporting. A stale registration is named, never hidden.
+ * The visit figures of the strip: visits with visits per player, and the average visit length
+ * with its median.
+ *
+ * @param query the server's visits query
+ * @param locale the page locale
+ */
+function visitStats(
+	query: {
+		data: GameAnalyticsResponse | undefined
+		isPending: boolean
+		error: unknown
+	},
+	locale: string
+): StatItem[] {
+	const figures = query.data
+		? tableFigures(query.data)
+		: new Map<string, number | null>()
+	const valueOf = (metric: string) => figures.get(metric) ?? null
+	const failed = query.error !== null && query.error !== undefined
+	const perPlayer = valueOf(playerMetric.sessionsPerActor)
+	const median = valueOf(playerMetric.medianSessionMs)
+	return [
+		{
+			label: "Visits",
+			pending: query.isPending,
+			value: figure(valueOf(playerMetric.sessions), "number", 0, locale),
+			detail: failed
+				? "Could not load."
+				: perPlayer === null
+					? undefined
+					: `${figure(perPlayer, "number", 1, locale)} per player`,
+			warn: failed,
+		},
+		{
+			label: "Average visit",
+			pending: query.isPending,
+			value: figure(
+				valueOf(playerMetric.avgSessionMs),
+				"duration_ms",
+				0,
+				locale
+			),
+			detail:
+				median === null
+					? undefined
+					: `Median ${figure(median, "duration_ms", 0, locale)}`,
+		},
+	]
+}
+
+/**
+ * The registration facts of a server: its status, software, versions, when it was first and last
+ * seen, and its proxy. A stale registration is named, never hidden.
  *
  * @param props.server the registered server
  * @param props.proxy the proxy column text of the server
  * @param props.now the time the status is read at, epoch milliseconds
- * @param props.locale the locale dates are formatted in
  */
 function RegistrationCard({
 	server,
 	proxy,
 	now,
-	locale,
 }: {
 	server: MinecraftServer
 	proxy: string
 	now: number
-	locale: string
 }) {
-	const status = serverStatus(server, now)
+	const dateOf = (value: string | undefined) =>
+		value ? <Timestamp value={value} /> : "–"
 	return (
-		<PlayerCard title="Server">
-			<Figures
+		<ListPanel title="Details" className="h-full">
+			<Facts
 				items={[
-					{ label: "Status", value: serverStatusLabels[status] },
+					{
+						label: "Status",
+						value: serverStatusLabels[serverStatus(server, now)],
+					},
 					{ label: "Software", value: softwareLabel(server.software ?? "") },
 					{ label: "Game version", value: server.game_version ?? "–" },
 					{ label: "Plugin version", value: server.plugin_version ?? "–" },
-					{
-						label: "First seen",
-						value: server.first_seen
-							? formatDateTime(server.first_seen, locale)
-							: "–",
-					},
-					{
-						label: "Last seen",
-						value: server.last_seen
-							? formatDateTime(server.last_seen, locale)
-							: "–",
-					},
+					{ label: "First seen", value: dateOf(server.first_seen) },
+					{ label: "Last seen", value: dateOf(server.last_seen) },
 					{ label: "Proxy", value: proxy },
 				]}
 			/>
-		</PlayerCard>
+		</ListPanel>
 	)
 }

@@ -13,7 +13,6 @@ import {
 	playerMetric,
 	playerQuery,
 	sessionTemplate,
-	tableFigures,
 } from "@/lib/queries/players"
 import type { PresencePin } from "@/lib/queries/network"
 import {
@@ -27,17 +26,18 @@ import {
 	tableRows,
 } from "@/lib/queries/server-analytics"
 import type { TimeRange } from "@/lib/time-range"
-import { figure, Figures, PlayerCard } from "./player-activity"
+import { AcquisitionCard } from "./network-rankings"
 import {
-	AcquisitionCard,
-	countryLabel,
-	platformLabel,
-} from "./network-rankings"
+	PanelGrid,
+	SectionHeading,
+	TablePanel,
+	figure,
+	panelTableClassName,
+} from "./page-kit"
 
 export const visitNotice =
-	"Sessions are counted per server visit. Install the Prism Velocity plugin to count network sessions."
+	"Install the Prism Velocity plugin to count network sessions."
 
-/** The props of the sessions card: the server, its range and the pin of the page's snapshot. */
 export type ServerSessionsProps = {
 	projectId: string
 	serverId: string
@@ -47,20 +47,33 @@ export type ServerSessionsProps = {
 	locale: string
 }
 
-/** The session metrics the server's visits are counted with. */
+/** The session metrics the server's visits are counted with; they share one query shape. */
 const visitMetrics = [
 	playerMetric.sessions,
 	playerMetric.sessionsPerActor,
 	playerMetric.avgSessionMs,
 	playerMetric.medianSessionMs,
-	playerMetric.connectedMs,
-	playerMetric.activeMs,
 ]
 
 /**
- * The server's visits: counts, length, joins and quits by reason, deaths by world and cause, and the
- * platform and country of the players who were active on the server in the range. Sessions are the
- * server's visits, so the visit notice explains them when no proxy reports network sessions.
+ * The visit figures of one server over the range: visits, visits per player and their length.
+ *
+ * @param projectId the project from the route
+ * @param serverId the server the page is scoped to
+ * @param range the page range
+ */
+export function serverVisitsQuery(
+	projectId: string,
+	serverId: string,
+	range: TimeRange
+) {
+	return playerQuery(projectId, sessionTemplate(visitMetrics, serverId), range)
+}
+
+/**
+ * The server's visits section: who visited (platform and country of the players active on the
+ * server in the range), how visits ended, and deaths by world and cause. Without a proxy the
+ * sessions are the server's visits, and the section says so.
  *
  * @param props the server, its range and the page's snapshot pin
  */
@@ -71,7 +84,7 @@ export function ServerSessions(props: ServerSessionsProps) {
 			{
 				source: "events",
 				event_name: proxyHeartbeatEvent,
-				aggregation: "count",
+				metrics: [{ key: "value", aggregation: "count" }],
 			},
 			props.range
 		),
@@ -83,24 +96,15 @@ export function ServerSessions(props: ServerSessionsProps) {
 			{
 				source: "metrics",
 				metric: serverGauge.online,
-				aggregation: "max",
+				metrics: [{ key: "value", aggregation: "max" }],
 				group_by: ["server"],
 			},
 			props.range
 		),
 		refetchInterval: props.refetchInterval,
 	})
-	const visits = useQuery({
-		...playerQuery(
-			props.projectId,
-			sessionTemplate(visitMetrics, props.serverId),
-			props.range
-		),
-		refetchInterval: props.refetchInterval,
-	})
 	const events = useQueries({
 		queries: [
-			{ eventName: "player.join", groupBy: [] },
 			{ eventName: "player.quit", groupBy: ["reason"] },
 			{ eventName: "player.death", groupBy: ["world", "death_cause"] },
 		].map((event) => ({
@@ -112,10 +116,7 @@ export function ServerSessions(props: ServerSessionsProps) {
 			refetchInterval: props.refetchInterval,
 		})),
 	})
-	const [joins, quits, deaths] = events
-	const figures = visits.data
-		? tableFigures(visits.data)
-		: new Map<string, number | null>()
+	const [quits, deaths] = events
 	const showNotice =
 		heartbeats.data !== undefined &&
 		reporting.data !== undefined &&
@@ -123,181 +124,118 @@ export function ServerSessions(props: ServerSessionsProps) {
 			singleValue(heartbeats.data),
 			reportingServerCount(reporting.data)
 		)
-	const visitError = visits.error ?? events.find((query) => query.error)?.error
-	const hasVisits = [...figures.values()].some((value) => value !== null)
+	const acquisition = {
+		projectId: props.projectId,
+		serverId: props.serverId,
+		pin: props.pin,
+		range: props.range,
+		membership: "window" as const,
+		refetchInterval: props.refetchInterval,
+		locale: props.locale,
+	}
 	return (
-		<PlayerCard title="Sessions">
-			<GameQueryState
-				pending={visits.isPending}
-				error={visitError}
-				onRetry={() => {
-					void visits.refetch()
-					events.forEach((query) => void query.refetch())
-				}}
-				empty={!hasVisits}
-				notices={showNotice ? [visitNotice] : []}
-			>
-				<div className="flex flex-col gap-6">
-					<Figures
-						items={[
-							{
-								label: "Visits",
-								value: figure(
-									figures.get(playerMetric.sessions) ?? null,
-									"number",
-									0,
-									props.locale
-								),
-							},
-							{
-								label: "Visits per player",
-								value: figure(
-									figures.get(playerMetric.sessionsPerActor) ?? null,
-									"number",
-									2,
-									props.locale
-								),
-							},
-							{
-								label: "Average length",
-								value: figure(
-									figures.get(playerMetric.avgSessionMs) ?? null,
-									"duration_ms",
-									0,
-									props.locale
-								),
-							},
-							{
-								label: "Median length",
-								value: figure(
-									figures.get(playerMetric.medianSessionMs) ?? null,
-									"duration_ms",
-									0,
-									props.locale
-								),
-							},
-							{
-								label: "Connected",
-								value: figure(
-									figures.get(playerMetric.connectedMs) ?? null,
-									"duration_ms",
-									0,
-									props.locale
-								),
-							},
-							{
-								label: "Active",
-								value: figure(
-									figures.get(playerMetric.activeMs) ?? null,
-									"duration_ms",
-									0,
-									props.locale
-								),
-							},
-							{
-								label: "Joins",
-								value: figure(
-									joins.data ? singleValue(joins.data) : null,
-									"number",
-									0,
-									props.locale
-								),
-							},
-						]}
-					/>
-					<div className="grid gap-6 xl:grid-cols-2">
-						<CountTable
-							title="Quits by reason"
-							columns={["Reason"]}
-							response={quits.data}
-							locale={props.locale}
-						/>
-						<CountTable
-							title="Deaths by world and cause"
-							columns={["World", "Cause"]}
-							response={deaths.data}
-							locale={props.locale}
-						/>
-					</div>
-					<div className="grid gap-6 xl:grid-cols-2">
-						<AcquisitionCard
-							projectId={props.projectId}
-							serverId={props.serverId}
-							pin={props.pin}
-							range={props.range}
-							membership="window"
-							dimension="platform"
-							title="Platform"
-							refetchInterval={props.refetchInterval}
-							locale={props.locale}
-							labelOf={platformLabel}
-						/>
-						<AcquisitionCard
-							projectId={props.projectId}
-							serverId={props.serverId}
-							pin={props.pin}
-							range={props.range}
-							membership="window"
-							dimension="country"
-							title="Country"
-							refetchInterval={props.refetchInterval}
-							locale={props.locale}
-							labelOf={(code) => countryLabel(code, props.locale)}
-						/>
-					</div>
-				</div>
-			</GameQueryState>
-		</PlayerCard>
+		<>
+			<div className="flex flex-wrap items-baseline justify-between gap-x-4">
+				<SectionHeading title="Visits" />
+				{showNotice && (
+					<p className="text-xs text-muted-foreground">{visitNotice}</p>
+				)}
+			</div>
+			<PanelGrid columns={2}>
+				<AcquisitionCard
+					{...acquisition}
+					dimension="platform"
+					title="Platform"
+				/>
+				<AcquisitionCard
+					{...acquisition}
+					dimension="country"
+					title="Countries"
+				/>
+				<CountTable
+					title="Quits by reason"
+					columns={["Reason"]}
+					query={quits}
+					emptyMessage="No quits in this range."
+					locale={props.locale}
+				/>
+				<CountTable
+					title="Deaths"
+					columns={["World", "Cause"]}
+					query={deaths}
+					emptyMessage="No deaths in this range."
+					locale={props.locale}
+				/>
+			</PanelGrid>
+		</>
 	)
 }
 
 /**
- * A table of event counts split by their property values, one column per property and a count.
+ * A table of event counts split by their property values, one column per property and a count,
+ * the largest first.
  *
  * @param props.title the table's heading
  * @param props.columns the property headings, in the order the answer's group keys hold them
- * @param props.response the grouped count answer, if it has loaded
+ * @param props.query the grouped count query
  * @param props.locale the locale counts are formatted in
  */
 function CountTable({
 	title,
 	columns,
-	response,
+	query,
+	emptyMessage,
 	locale,
 }: {
 	title: string
 	columns: string[]
-	response: GameAnalyticsResponse | undefined
+	query: {
+		data: GameAnalyticsResponse | undefined
+		isPending: boolean
+		error: unknown
+		refetch: () => unknown
+	}
+	emptyMessage: string
 	locale: string
 }) {
-	const rows = response ? tableRows(response) : []
+	const rows = [...(query.data ? tableRows(query.data) : [])].sort(
+		(left, right) => (right.value ?? 0) - (left.value ?? 0)
+	)
 	return (
-		<div className="flex flex-col gap-2">
-			<h3 className="text-sm font-medium">{title}</h3>
-			<Table>
-				<TableHeader>
-					<TableRow>
-						{columns.map((column) => (
-							<TableHead key={column}>{column}</TableHead>
-						))}
-						<TableHead className="text-right">Count</TableHead>
-					</TableRow>
-				</TableHeader>
-				<TableBody>
-					{rows.map((row) => (
-						<TableRow key={row.keys.map(String).join("|")}>
-							{columns.map((column, index) => (
-								<TableCell key={column}>
-									{String(row.keys[index] ?? "")}
-								</TableCell>
+		<TablePanel title={title} className="h-full">
+			<GameQueryState
+				layout="table"
+				pending={query.isPending}
+				error={query.error}
+				onRetry={() => void query.refetch()}
+				empty={rows.length === 0}
+				emptyMessage={emptyMessage}
+			>
+				<Table className={panelTableClassName}>
+					<TableHeader>
+						<TableRow>
+							{columns.map((column) => (
+								<TableHead key={column}>{column}</TableHead>
 							))}
-							<TableCell className="text-right tabular-nums">
-								{figure(row.value, "number", 0, locale)}
-							</TableCell>
+							<TableHead className="text-right">Count</TableHead>
 						</TableRow>
-					))}
-				</TableBody>
-			</Table>
-		</div>
+					</TableHeader>
+					<TableBody>
+						{rows.map((row) => (
+							<TableRow key={row.keys.map(String).join("|")}>
+								{columns.map((column, index) => (
+									<TableCell key={column}>
+										{String(row.keys[index] ?? "")}
+									</TableCell>
+								))}
+								<TableCell className="text-right tabular-nums">
+									{figure(row.value, "number", 0, locale)}
+								</TableCell>
+							</TableRow>
+						))}
+					</TableBody>
+				</Table>
+			</GameQueryState>
+		</TablePanel>
 	)
 }

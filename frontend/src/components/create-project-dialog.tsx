@@ -1,17 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { useId, useState } from "react"
+import { OptionSelect } from "@/components/option-select"
 import { CreateNamedDialog } from "@/components/create-named-dialog"
 import { FormMessage } from "@/components/form-message"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select"
 import { api } from "@/lib/api"
 import { toApiError, errorMessage } from "@/lib/api-error"
 import { defaultProjectType, projectTypesQuery } from "@/lib/queries/packs"
@@ -46,11 +40,6 @@ export function CreateProjectDialog({
 		}
 	}
 
-	const typeItems = (projectTypes.data ?? []).map((projectType) => ({
-		value: projectType.type,
-		label: projectType.label,
-	}))
-
 	return (
 		<CreateNamedDialog
 			open={open}
@@ -75,23 +64,19 @@ export function CreateProjectDialog({
 				) : (
 					<Field>
 						<FieldLabel htmlFor={typeFieldId}>Type</FieldLabel>
-						<Select
-							items={typeItems}
+						<OptionSelect
+							id={typeFieldId}
+							className="w-full"
 							value={type}
 							disabled={!projectTypes.data}
-							onValueChange={(next) => next && setType(next)}
-						>
-							<SelectTrigger id={typeFieldId} className="w-full">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								{typeItems.map((item) => (
-									<SelectItem key={item.value} value={item.value}>
-										{item.label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
+							options={Object.fromEntries(
+								(projectTypes.data ?? []).map((projectType) => [
+									projectType.type,
+									projectType.label,
+								])
+							)}
+							onValueChange={setType}
+						/>
 					</Field>
 				)
 			}

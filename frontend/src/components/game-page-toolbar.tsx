@@ -1,3 +1,6 @@
+import type { ReactNode } from "react"
+import { CompareToggle } from "@/components/compare-toggle"
+import { PageTitle } from "@/components/page-header"
 import { PageToolbar } from "@/components/page-toolbar"
 import { RefreshControl } from "@/components/refresh-control"
 import { TimeRangePicker } from "@/components/time-range-picker"
@@ -5,6 +8,9 @@ import { refreshChoicesFor } from "@/lib/dashboards"
 import { type GamePageSearch, resolveGameRange } from "@/lib/queries/game-page"
 
 type GamePageToolbarProps = {
+	title: string
+	/** Page filters, such as the server select, shown before the time control. */
+	filters?: ReactNode
 	search: GamePageSearch
 	/** Epoch milliseconds the page resolved its range at. */
 	now: number
@@ -12,22 +18,35 @@ type GamePageToolbarProps = {
 	loading: boolean
 	onRefresh: () => void
 	onSearchChange: (patch: Partial<GamePageSearch>) => void
+	/** Shows the Compare to previous period switch, for pages whose charts overlay it. */
+	comparable?: boolean
 }
 
 /**
- * The one time control of a curated page: the range picker and the refresh control, in the
- * same toolbar the static dashboards use. Changes are written to the URL.
+ * The header of a curated page: its title on the left and, on the right, its filters, the compare
+ * switch and the one time control with refresh. It sticks under the app header, and every choice is
+ * written to the URL.
  */
 export function GamePageToolbar({
+	title,
+	filters,
 	search,
 	now,
 	loading,
 	onRefresh,
 	onSearchChange,
+	comparable = false,
 }: GamePageToolbarProps) {
 	const refresh = search.refresh ?? "off"
 	return (
-		<PageToolbar>
+		<PageToolbar start={<PageTitle>{title}</PageTitle>}>
+			{filters}
+			{comparable && (
+				<CompareToggle
+					compare={search.compare === true}
+					onChange={(next) => onSearchChange({ compare: next })}
+				/>
+			)}
 			<TimeRangePicker
 				range={resolveGameRange(search, now)}
 				onChange={(next) => onSearchChange(next)}

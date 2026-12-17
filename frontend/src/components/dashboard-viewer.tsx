@@ -46,6 +46,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { TimeRangePicker } from "@/components/time-range-picker"
 import { VariableCombobox } from "@/components/variable-combobox"
+import { useRowCollapse } from "@/lib/use-row-collapse"
 import { dashboardQuery } from "@/lib/queries/dashboards"
 import { eventNamesQuery } from "@/lib/queries/events"
 import { queryKeys } from "@/lib/queries/keys"
@@ -57,11 +58,7 @@ import {
 	useDashboardDraft,
 } from "@/lib/dashboard-draft"
 import { settingsErrors } from "@/lib/dashboard-settings"
-import {
-	displayPanels,
-	effectiveCollapsedRows,
-	groupIntoSections,
-} from "@/lib/dashboard-rows"
+import { effectiveCollapsedRows } from "@/lib/dashboard-rows"
 import {
 	type DashboardDefinition,
 	type DashboardPanel as PanelDefinition,
@@ -161,7 +158,6 @@ function Controls({
 	const [editPanelId, setEditPanelId] = useState<string | null>(null)
 	const [deleteId, setDeleteId] = useState<string | null>(null)
 	const [deleteRowId, setDeleteRowId] = useState<string | null>(null)
-	const [toggledRows, setToggledRows] = useState<ReadonlySet<string>>(new Set())
 	const [discardOpen, setDiscardOpen] = useState(false)
 	const [conflictOpen, setConflictOpen] = useState(false)
 	const [saveFailure, setSaveFailure] = useState<{
@@ -191,43 +187,15 @@ function Controls({
 	const chosen = search.vars ?? {}
 
 	const panels = current.panels
-	const sections = useMemo(() => groupIntoSections(panels), [panels])
-	const memberCounts = useMemo(
-		() =>
-			new Map(
-				sections.rows.map((section) => [section.row.id, section.panels.length])
-			),
-		[sections]
-	)
-	const collapsedRows = useMemo(
-		() =>
-			new Set(
-				sections.rows
-					.filter(
-						(section) =>
-							section.row.collapsed !==
-							(!editing && toggledRows.has(section.row.id))
-					)
-					.map((section) => section.row.id)
-			),
-		[sections, editing, toggledRows]
-	)
-	const gridPanels = useMemo(
-		() => displayPanels(panels, collapsedRows),
-		[panels, collapsedRows]
-	)
+	const {
+		toggledRows,
+		memberCounts,
+		collapsedRows,
+		gridPanels,
+		toggleRow,
+		resetToggledRows,
+	} = useRowCollapse(panels, editing)
 	const layoutLocked = editing && gridPanels.length !== panels.length
-	const toggleRow = useCallback(
-		(id: string) =>
-			setToggledRows((previous) => {
-				const next = new Set(previous)
-				if (!next.delete(id)) {
-					next.add(id)
-				}
-				return next
-			}),
-		[]
-	)
 
 	const saveError =
 		editing && saveFailure?.panels === draft.panels ? saveFailure : null
@@ -288,7 +256,7 @@ function Controls({
 			void queryClient.invalidateQueries({
 				queryKey: queryKeys.dashboardRevisions(projectId, dashboardId),
 			})
-			setToggledRows(new Set())
+			resetToggledRows()
 			leaveEditing()
 			toast.success("Dashboard saved.")
 		},

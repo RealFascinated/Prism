@@ -2,8 +2,6 @@ import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
 import { useLocale } from "@/components/locale-provider"
 import { OptionSelect } from "@/components/option-select"
-import { PageHeader } from "@/components/page-header"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { errorMessage } from "@/lib/api-error"
 import type { PackPageProps } from "@/lib/pack-pages"
 import { actorKindsQuery } from "@/lib/queries/actors"
@@ -17,19 +15,16 @@ import {
 	type MinecraftServer,
 } from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
+import { EmptyState } from "@/components/empty-state"
+import { PageColumn, PanelGrid, playersDisabledMessage } from "./page-kit"
 import {
-	NewAndReturningCard,
-	PlayerActivityChart,
+	PlayerEngagement,
 	type PlayerSectionProps,
-	PlaytimeCard,
-	PlayersCard,
-	RetentionCard,
-	SessionsCard,
+	PlayerTrends,
 } from "./player-activity"
-import { PlayerGeography } from "./player-geography"
+import { NewPlayerSources } from "./player-geography"
 
 /** The text every section shows when the project does not enable players. */
-const playersDisabledMessage = "Player tracking is turned off for this project."
 
 /** The server choice that clears the server filter. */
 export const allServers = "all"
@@ -62,8 +57,7 @@ export function serverOptionsOf(
 
 /**
  * The Players page: the network's players by default, narrowed to one server by the server filter.
- * Every card reads its own answer, so a failed card retries alone, and each card states when its
- * history is still building or its day 7 has not passed.
+ * Every block reads its own answer, so a failed block retries alone.
  *
  * @param props the project, the page range and URL state from the route
  */
@@ -99,20 +93,23 @@ export function PlayersPage({
 	const loading = useIsFetching({ queryKey: gameAnalyticsKey }) > 0
 	const serverOptions = serverOptionsOf(servers)
 	const compare = search.compare === true
+
 	return (
-		<div className="flex flex-col gap-4">
-			<PageHeader title="Players">
-				<OptionSelect
-					id="players-server"
-					aria-label="Server"
-					value={search.server ?? allServers}
-					options={serverOptions}
-					onValueChange={(next) =>
-						onSearchChange({ server: next === allServers ? undefined : next })
-					}
-				/>
-			</PageHeader>
+		<PageColumn>
 			<GamePageToolbar
+				title="Players"
+				filters={
+					<OptionSelect
+						id="players-server"
+						aria-label="Server"
+						value={search.server ?? allServers}
+						options={serverOptions}
+						onValueChange={(next) =>
+							onSearchChange({ server: next === allServers ? undefined : next })
+						}
+					/>
+				}
+				comparable
 				search={search}
 				now={now}
 				loading={loading}
@@ -124,27 +121,21 @@ export function PlayersPage({
 			{kinds.isError && (
 				<p className="text-sm text-destructive">{errorMessage(kinds.error)}</p>
 			)}
-			<Card>
-				<CardHeader>
-					<CardTitle>Activity</CardTitle>
-				</CardHeader>
-				<CardContent>
-					<PlayerActivityChart
+			{playersOff ? (
+				<EmptyState title={playersDisabledMessage} />
+			) : (
+				<>
+					<PlayerTrends
 						section={section}
 						previousRange={previousRange}
 						compare={compare}
-						onCompareChange={(next) => onSearchChange({ compare: next })}
 					/>
-				</CardContent>
-			</Card>
-			<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-				<PlayersCard {...section} />
-				<NewAndReturningCard {...section} />
-				<SessionsCard {...section} />
-				<PlaytimeCard {...section} />
-				<RetentionCard {...section} />
-			</div>
-			<PlayerGeography section={section} />
-		</div>
+					<PanelGrid columns={2}>
+						<NewPlayerSources section={section} />
+						<PlayerEngagement {...section} />
+					</PanelGrid>
+				</>
+			)}
+		</PageColumn>
 	)
 }

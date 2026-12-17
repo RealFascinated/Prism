@@ -247,8 +247,15 @@ export type EntrantGroup = {
 	immatureCohorts: number | null
 }
 
+/** The group column that says whether a row is a value, a missing value or the total. */
+const acquisitionStateKey = "acquisition_state"
+
+/** The acquisition state of the total row, which sums every resolved entrant. */
+const totalGroupState = "all"
+
 /**
- * The groups of an acquisition cohort table, one per row, in the order the answer gives them.
+ * The groups of an acquisition cohort table, one per row, in the order the answer gives them. The
+ * total row is left out: it is the sum of the groups, not a group.
  *
  * @param response a cohort table answer grouped by an acquisition dimension
  * @param dimension the grouping dimension, which names the group column
@@ -264,24 +271,15 @@ export function entrantGroups(
 	const cohortSizeIndex = indexOf(playerMetric.cohortSize)
 	const retentionIndex = indexOf(playerMetric.retention)
 	const immatureIndex = indexOf("immature_cohorts")
-	return (response.rows ?? []).map((row) => ({
-		group: String(row[groupIndex] ?? ""),
-		cohortSize: numberOrNull(row[cohortSizeIndex]),
-		retention: numberOrNull(row[retentionIndex]),
-		immatureCohorts: numberOrNull(row[immatureIndex]),
-	}))
-}
-
-/**
- * Whether every entrant lands in the unknown group. The entry reporter that records the value is
- * then missing, so the card names the plugin instead of showing an unknown row as the whole answer.
- *
- * @param groups the groups of an acquisition table
- */
-export function isEntryUnobserved(groups: readonly EntrantGroup[]): boolean {
-	return (
-		groups.length > 0 && groups.every((group) => group.group === unknownGroup)
-	)
+	const stateIndex = indexOf(acquisitionStateKey)
+	return (response.rows ?? [])
+		.filter((row) => stateIndex < 0 || row[stateIndex] !== totalGroupState)
+		.map((row) => ({
+			group: String(row[groupIndex] ?? ""),
+			cohortSize: numberOrNull(row[cohortSizeIndex]),
+			retention: numberOrNull(row[retentionIndex]),
+			immatureCohorts: numberOrNull(row[immatureIndex]),
+		}))
 }
 
 /**
@@ -339,20 +337,6 @@ export function retentionFigure(group: {
  */
 export function isBuilding(response: GameAnalyticsResponse): boolean {
 	return response.coverage?.status === "building"
-}
-
-/**
- * The note a partial history adds to a section: the days before the retained history are not
- * counted.
- *
- * @param response any answer of the page
- */
-export function partialHistoryNotice(
-	response: GameAnalyticsResponse
-): string | undefined {
-	return response.coverage?.status === "partial"
-		? "Days before the retained history are not counted."
-		: undefined
 }
 
 /**

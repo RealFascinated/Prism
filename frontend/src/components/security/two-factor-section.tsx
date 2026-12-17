@@ -6,6 +6,7 @@ import { CredentialDialog } from "@/components/security/credential-dialog"
 import { EnableTwoFactorDialog } from "@/components/security/enable-two-factor-dialog"
 import { RecoveryCodesDialog } from "@/components/security/recovery-codes-dialog"
 import { SettingsSection } from "@/components/settings-section"
+import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
@@ -58,7 +59,7 @@ export function TwoFactorSection() {
 			}
 		>
 			{status.enabled ? (
-				<div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+				<Card className="gap-3 px-4">
 					<p>
 						{status.recoveryCodesRemaining} recovery code
 						{status.recoveryCodesRemaining === 1 ? "" : "s"} left.
@@ -71,9 +72,9 @@ export function TwoFactorSection() {
 							Disable
 						</Button>
 					</div>
-				</div>
+				</Card>
 			) : (
-				<div className="flex flex-col items-start gap-3 rounded-lg border bg-card p-4">
+				<Card className="items-start gap-3 px-4">
 					<Button
 						disabled={startSetup.isPending}
 						onClick={() => startSetup.mutate()}
@@ -83,7 +84,7 @@ export function TwoFactorSection() {
 					{startSetup.error && (
 						<FormMessage message={errorMessage(startSetup.error)} />
 					)}
-				</div>
+				</Card>
 			)}
 
 			<EnableTwoFactorDialog

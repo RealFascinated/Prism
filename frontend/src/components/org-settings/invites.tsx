@@ -7,24 +7,16 @@ import {
 import { useState } from "react"
 import { toast } from "sonner"
 import type { components } from "@/api/schema"
+import { FormDialog } from "@/components/form-dialog"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { EmptyState } from "@/components/empty-state"
-import { FormMessage } from "@/components/form-message"
 import { useLocale } from "@/components/locale-provider"
 import { RoleSelect, roleLabel } from "@/components/role-select"
 import { SettingsList, SettingsSection } from "@/components/settings-section"
 import { SettingsRow } from "@/components/settings-row"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { api } from "@/lib/api"
@@ -205,109 +197,83 @@ function InviteMemberDialog({
 		})
 
 	return (
-		<Dialog
+		<FormDialog
 			open={open}
-			onOpenChange={(next) => {
-				if (!next) {
-					reset()
-					invite.reset()
-				}
-				onOpenChange(next)
+			onOpenChange={onOpenChange}
+			onClose={() => {
+				reset()
+				invite.reset()
 			}}
+			title="Invite member"
+			description="We'll email them a link to join."
+			onSubmit={() => invite.mutate()}
+			error={invite.error ?? projects.error}
+			pending={invite.isPending}
+			submitLabel="Send invite"
+			pendingLabel="Sending…"
+			submitDisabled={!email.trim()}
 		>
-			<DialogContent>
-				<DialogHeader>
-					<DialogTitle>Invite member</DialogTitle>
-					<DialogDescription>
-						We'll email them a link to join.
-					</DialogDescription>
-				</DialogHeader>
-				<form
-					id="invite-member-form"
-					onSubmit={(event) => {
-						event.preventDefault()
-						invite.mutate()
-					}}
-				>
-					<FieldGroup>
-						<Field>
-							<FieldLabel htmlFor="invite-email">Email</FieldLabel>
-							<Input
-								id="invite-email"
-								type="email"
-								autoComplete="off"
-								required
-								maxLength={254}
-								value={email}
-								onChange={(event) => setEmail(event.target.value)}
-							/>
-						</Field>
-						<Field>
-							<FieldLabel htmlFor="invite-role">Role</FieldLabel>
-							<RoleSelect
-								id="invite-role"
-								value={orgRole}
-								roles={inviteRoles}
-								onChange={setOrgRole}
-							/>
-						</Field>
-						{orgRole === "MEMBER" && (
-							<Field>
-								<FieldLabel>Project access</FieldLabel>
-								{projects.data?.length === 0 && (
-									<p className="text-xs text-muted-foreground">
-										This organisation has no projects yet.
-									</p>
-								)}
-								<ul className="flex max-h-56 flex-col divide-y overflow-y-auto rounded-lg border">
-									{(projects.data ?? []).map((project) => {
-										const role = access[project.id]
-										return (
-											<li
-												key={project.id}
-												className="flex items-center gap-3 px-3 py-2 max-md:min-h-11"
-											>
-												<Switch
-													aria-label={`Access to ${project.name}`}
-													checked={role !== undefined}
-													onCheckedChange={(checked) =>
-														toggleProject(project.id, checked)
-													}
-												/>
-												<span className="min-w-0 flex-1 truncate">
-													{project.name}
-												</span>
-												{role && (
-													<RoleSelect
-														aria-label={`Role in ${project.name}`}
-														value={role}
-														roles={projectRoles}
-														onChange={(next) =>
-															setProjectRole(project.id, next)
-														}
-													/>
-												)}
-											</li>
-										)
-									})}
-								</ul>
-							</Field>
-						)}
-						{(invite.error || projects.error) && (
-							<FormMessage message={errorMessage(invite.error ?? projects.error)} />
-						)}
-					</FieldGroup>
-				</form>
-				<DialogFooter>
-					<Button
-						type="submit"
-						form="invite-member-form"
-						disabled={!email.trim() || invite.isPending}
-					>
-						{invite.isPending ? "Sending…" : "Send invite"}
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+			<Field>
+				<FieldLabel htmlFor="invite-email">Email</FieldLabel>
+				<Input
+					id="invite-email"
+					type="email"
+					autoComplete="off"
+					required
+					maxLength={254}
+					value={email}
+					onChange={(event) => setEmail(event.target.value)}
+				/>
+			</Field>
+			<Field>
+				<FieldLabel htmlFor="invite-role">Role</FieldLabel>
+				<RoleSelect
+					id="invite-role"
+					value={orgRole}
+					roles={inviteRoles}
+					onChange={setOrgRole}
+				/>
+			</Field>
+			{orgRole === "MEMBER" && (
+				<Field>
+					<FieldLabel>Project access</FieldLabel>
+					{projects.data?.length === 0 && (
+						<p className="text-xs text-muted-foreground">
+							This organisation has no projects yet.
+						</p>
+					)}
+					<ul className="flex max-h-56 flex-col divide-y overflow-y-auto rounded-lg border">
+						{(projects.data ?? []).map((project) => {
+							const role = access[project.id]
+							return (
+								<li
+									key={project.id}
+									className="flex items-center gap-3 px-3 py-2 max-md:min-h-11"
+								>
+									<Switch
+										aria-label={`Access to ${project.name}`}
+										checked={role !== undefined}
+										onCheckedChange={(checked) =>
+											toggleProject(project.id, checked)
+										}
+									/>
+									<span className="min-w-0 flex-1 truncate">
+										{project.name}
+									</span>
+									{role && (
+										<RoleSelect
+											aria-label={`Role in ${project.name}`}
+											value={role}
+											roles={projectRoles}
+											onChange={(next) => setProjectRole(project.id, next)}
+										/>
+									)}
+								</li>
+							)
+						})}
+					</ul>
+				</Field>
+			)}
+		</FormDialog>
 	)
 }

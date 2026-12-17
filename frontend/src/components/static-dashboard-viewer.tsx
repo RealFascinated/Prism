@@ -1,5 +1,5 @@
 import { useIsFetching, useQueryClient } from "@tanstack/react-query"
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useMemo } from "react"
 import { DashboardGrid } from "@/components/dashboard-grid"
 import { DashboardPanel } from "@/components/dashboard-panel"
 import { DashboardRow } from "@/components/dashboard-row"
@@ -17,11 +17,7 @@ import {
 	type DashboardViewSearch,
 } from "@/lib/dashboards"
 import { resolveDashboardView } from "@/lib/dashboard-variables"
-import {
-	displayPanels,
-	effectiveCollapsedRows,
-	groupIntoSections,
-} from "@/lib/dashboard-rows"
+import { useRowCollapse } from "@/lib/use-row-collapse"
 import { queryKeys } from "@/lib/queries/keys"
 
 const ignoreLayout = () => {}
@@ -53,7 +49,6 @@ export function StaticDashboardViewer({
 	const queryClient = useQueryClient()
 	const panelsKey = queryKeys.dashboardPanels(projectId, scopeKey)
 	const loadingPanels = useIsFetching({ queryKey: panelsKey })
-	const [toggledRows, setToggledRows] = useState<ReadonlySet<string>>(new Set())
 
 	const { timeRange, refresh, variableValues } = useMemo(
 		() => resolveDashboardView(definition, search, new Date(now)),
@@ -64,32 +59,9 @@ export function StaticDashboardViewer({
 	const chosen = search.vars ?? {}
 
 	const panels = definition.panels
-	const sections = useMemo(() => groupIntoSections(panels), [panels])
-	const memberCounts = useMemo(
-		() =>
-			new Map(
-				sections.rows.map((section) => [section.row.id, section.panels.length])
-			),
-		[sections]
-	)
-	const collapsedRows = useMemo(
-		() => effectiveCollapsedRows(panels, toggledRows),
-		[panels, toggledRows]
-	)
-	const gridPanels = useMemo(
-		() => displayPanels(panels, collapsedRows),
-		[panels, collapsedRows]
-	)
-	const toggleRow = useCallback(
-		(id: string) =>
-			setToggledRows((previous) => {
-				const next = new Set(previous)
-				if (!next.delete(id)) {
-					next.add(id)
-				}
-				return next
-			}),
-		[]
+	const { memberCounts, collapsedRows, gridPanels, toggleRow } = useRowCollapse(
+		panels,
+		false
 	)
 	const refreshMs = refreshIntervalMs(refresh)
 	const renderPanel = useCallback(

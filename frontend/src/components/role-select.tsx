@@ -1,10 +1,4 @@
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select"
+import { OptionSelect } from "@/components/option-select"
 
 type RoleSelectProps<T extends string> = {
 	id?: string
@@ -35,29 +29,20 @@ export function RoleSelect<T extends string>({
 	onChange,
 	...props
 }: RoleSelectProps<T>) {
-	const items = roles.map((role) => ({ value: role, label: roleLabel(role) }))
 	return (
-		<Select
-			items={items}
+		<OptionSelect
+			id={id}
+			size="sm"
+			className="w-28"
+			aria-label={props["aria-label"]}
 			value={value}
 			disabled={disabled}
-			onValueChange={(next) => next && onChange(next)}
-		>
-			<SelectTrigger
-				id={id}
-				size="sm"
-				className="w-28"
-				aria-label={props["aria-label"]}
-			>
-				<SelectValue />
-			</SelectTrigger>
-			<SelectContent>
-				{items.map((item) => (
-					<SelectItem key={item.value} value={item.value}>
-						{item.label}
-					</SelectItem>
-				))}
-			</SelectContent>
-		</Select>
+			options={
+				Object.fromEntries(
+					roles.map((role) => [role, roleLabel(role)])
+				) as Record<T, string>
+			}
+			onValueChange={onChange}
+		/>
 	)
 }

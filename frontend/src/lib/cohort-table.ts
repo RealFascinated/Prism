@@ -242,20 +242,6 @@ export function cohortPeriodEnd(
 }
 
 /**
- * Whether the retained history starts after the range's first day, so the range asks for cohorts
- * that were never retained.
- *
- * @param historyFrom the first retained day, as YYYY-MM-DD, or undefined before the first build
- * @param rangeFrom the range start, as an ISO-8601 instant
- */
-export function startsBeforeHistory(
-	historyFrom: string | undefined,
-	rangeFrom: string
-): boolean {
-	return historyFrom !== undefined && rangeFrom.slice(0, 10) < historyFrom
-}
-
-/**
  * The average return interval in days, from the milliseconds the query returns.
  *
  * @param milliseconds the mean gap between an actor's returns, or null when no actor returned

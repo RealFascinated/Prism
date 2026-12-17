@@ -8,34 +8,19 @@ import { getRouteApi } from "@tanstack/react-router"
 import { useState } from "react"
 import { toast } from "sonner"
 import type { components } from "@/api/schema"
+import { OptionSelect } from "@/components/option-select"
+import { FormDialog } from "@/components/form-dialog"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { CopyButton } from "@/components/copy-button"
 import { EmptyState } from "@/components/empty-state"
-import { FormMessage } from "@/components/form-message"
-import { Hint } from "@/components/hint"
 import { useLocale } from "@/components/locale-provider"
 import { SecretRevealDialog } from "@/components/secret-reveal-dialog"
 import { SettingsList, SettingsSection } from "@/components/settings-section"
 import { SettingsRow } from "@/components/settings-row"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import {
 	displayScopes,
@@ -47,12 +32,12 @@ import {
 	type ExpiryValue,
 } from "@/lib/access-tokens"
 import { api } from "@/lib/api"
-import { errorMessage } from "@/lib/api-error"
 import { requireData, requireOk } from "@/lib/api-request"
-import { formatDate, formatDateTime } from "@/lib/format"
+import { formatDate } from "@/lib/format"
 import { queryKeys } from "@/lib/queries/keys"
 import { orgsQuery, projectsQuery } from "@/lib/queries/orgs"
 import { accessTokensQuery } from "@/lib/queries/settings"
+import { Timestamp } from "@/components/timestamp"
 
 type AccessToken = components["schemas"]["AccessTokenResponse"]
 type CreatedToken = { token: string }
@@ -165,13 +150,17 @@ function AccessTokenRow({
 						: "Never expires"}
 				</span>
 				{token.lastUsedAt ? (
-					<Hint content={formatDateTime(token.lastUsedAt, locale)}>
-						<span>Last used {formatDate(token.lastUsedAt, locale)}</span>
-					</Hint>
+					<span>
+						Last used <Timestamp value={token.lastUsedAt} />
+					</span>
 				) : (
 					<span>Never used</span>
 				)}
-				<span>Created {formatDate(token.createdAt, locale)}</span>
+				{token.createdAt && (
+					<span>
+						Created <Timestamp value={token.createdAt} />
+					</span>
+				)}
 			</div>
 			<Button variant="outline" size="sm" onClick={onRevoke}>
 				Revoke
@@ -275,121 +264,92 @@ function CreateTokenDialog({
 	})
 
 	return (
-		<Dialog
+		<FormDialog
 			open={open}
-			onOpenChange={(next) => {
-				if (!next) {
-					reset()
-					create.reset()
-				}
-				onOpenChange(next)
+			onOpenChange={onOpenChange}
+			onClose={() => {
+				reset()
+				create.reset()
 			}}
+			title="Create access token"
+			description="Choose what the token can do and how long it lasts."
+			onSubmit={() => create.mutate()}
+			error={create.error}
+			pending={create.isPending}
+			submitLabel="Create token"
+			pendingLabel="Creating…"
+			submitDisabled={name.trim() === "" || scopes.length === 0}
 		>
-			<DialogContent>
-				<DialogHeader>
-					<DialogTitle>Create access token</DialogTitle>
-					<DialogDescription>
-						Choose what the token can do and how long it lasts.
-					</DialogDescription>
-				</DialogHeader>
-				<form
-					onSubmit={(event) => {
-						event.preventDefault()
-						create.mutate()
-					}}
-				>
-					<FieldGroup>
-						<Field>
-							<FieldLabel htmlFor="token-name">Name</FieldLabel>
-							<Input
-								id="token-name"
-								autoComplete="off"
-								required
-								maxLength={100}
-								placeholder="Claude Code"
-								value={name}
-								onChange={(event) => setName(event.target.value)}
-							/>
-						</Field>
-						<Field>
-							<FieldLabel>Access</FieldLabel>
-							<label className="flex items-center gap-3 max-md:min-h-10">
-								<Switch
-									checked={read || write}
-									disabled={write}
-									onCheckedChange={setRead}
-								/>
-								<span>Read dashboards</span>
-							</label>
-							<label className="flex items-center gap-3 max-md:min-h-10">
-								<Switch checked={write} onCheckedChange={setWrite} />
-								<span>Write dashboards (includes read)</span>
-							</label>
-						</Field>
-						<Field>
-							<FieldLabel>Projects</FieldLabel>
-							<p className="text-xs text-muted-foreground">
-								Leave all off to allow every project.
-							</p>
-							{projects.length > 0 && (
-								<ul className="max-h-40 divide-y overflow-y-auto rounded-md border">
-									{projects.map((project) => (
-										<li key={project.id}>
-											<label className="flex items-center gap-3 px-3 py-2 max-md:min-h-11">
-												<Switch
-													checked={projectIds.includes(project.id)}
-													onCheckedChange={(checked) =>
-														setProjectIds((current) =>
-															checked
-																? [...current, project.id]
-																: current.filter((id) => id !== project.id)
-														)
-													}
-												/>
-												<span className="min-w-0 flex-1 truncate">
-													{project.label}
-												</span>
-											</label>
-										</li>
-									))}
-								</ul>
-							)}
-						</Field>
-						<Field>
-							<FieldLabel htmlFor="token-expiry">Expires</FieldLabel>
-							<Select
-								items={expiryOptions}
-								value={expiry}
-								onValueChange={(next) => next && setExpiry(next)}
-							>
-								<SelectTrigger id="token-expiry" className="w-full">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{expiryOptions.map((option) => (
-										<SelectItem key={option.value} value={option.value}>
-											{option.label}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</Field>
-						{create.error && (
-							<FormMessage message={errorMessage(create.error)} />
-						)}
-					</FieldGroup>
-					<DialogFooter className="mt-4">
-						<Button
-							type="submit"
-							disabled={
-								create.isPending || name.trim() === "" || scopes.length === 0
-							}
-						>
-							{create.isPending ? "Creating…" : "Create token"}
-						</Button>
-					</DialogFooter>
-				</form>
-			</DialogContent>
-		</Dialog>
+			<Field>
+				<FieldLabel htmlFor="token-name">Name</FieldLabel>
+				<Input
+					id="token-name"
+					autoComplete="off"
+					required
+					maxLength={100}
+					placeholder="Claude Code"
+					value={name}
+					onChange={(event) => setName(event.target.value)}
+				/>
+			</Field>
+			<Field>
+				<FieldLabel>Access</FieldLabel>
+				<label className="flex items-center gap-3 max-md:min-h-10">
+					<Switch
+						checked={read || write}
+						disabled={write}
+						onCheckedChange={setRead}
+					/>
+					<span>Read dashboards</span>
+				</label>
+				<label className="flex items-center gap-3 max-md:min-h-10">
+					<Switch checked={write} onCheckedChange={setWrite} />
+					<span>Write dashboards (includes read)</span>
+				</label>
+			</Field>
+			<Field>
+				<FieldLabel>Projects</FieldLabel>
+				<p className="text-xs text-muted-foreground">
+					Leave all off to allow every project.
+				</p>
+				{projects.length > 0 && (
+					<ul className="max-h-40 divide-y overflow-y-auto rounded-md border">
+						{projects.map((project) => (
+							<li key={project.id}>
+								<label className="flex items-center gap-3 px-3 py-2 max-md:min-h-11">
+									<Switch
+										checked={projectIds.includes(project.id)}
+										onCheckedChange={(checked) =>
+											setProjectIds((current) =>
+												checked
+													? [...current, project.id]
+													: current.filter((id) => id !== project.id)
+											)
+										}
+									/>
+									<span className="min-w-0 flex-1 truncate">
+										{project.label}
+									</span>
+								</label>
+							</li>
+						))}
+					</ul>
+				)}
+			</Field>
+			<Field>
+				<FieldLabel htmlFor="token-expiry">Expires</FieldLabel>
+				<OptionSelect
+					id="token-expiry"
+					className="w-full"
+					value={expiry}
+					options={
+						Object.fromEntries(
+							expiryOptions.map((option) => [option.value, option.label])
+						) as Record<ExpiryValue, string>
+					}
+					onValueChange={setExpiry}
+				/>
+			</Field>
+		</FormDialog>
 	)
 }

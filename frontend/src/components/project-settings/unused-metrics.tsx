@@ -19,9 +19,9 @@ import {
 import { api } from "@/lib/api"
 import { errorMessage } from "@/lib/api-error"
 import { requireOk } from "@/lib/api-request"
-import { formatDate } from "@/lib/format"
 import { queryKeys } from "@/lib/queries/keys"
 import { unusedMetricsQuery } from "@/lib/queries/settings"
+import { Timestamp } from "@/components/timestamp"
 
 type UnusedMetricsProps = {
 	projectId: string
@@ -101,7 +101,7 @@ export function UnusedMetrics({ projectId, canEdit }: UnusedMetricsProps) {
 				<EmptyState title="No unused metrics" />
 			)}
 			{rows.length > 0 && (
-				<div className="overflow-hidden rounded-lg border bg-card">
+				<div className="overflow-hidden rounded-xl border bg-card">
 					<Table>
 						<TableHeader>
 							<TableRow>
@@ -122,7 +122,7 @@ export function UnusedMetrics({ projectId, canEdit }: UnusedMetricsProps) {
 									>
 										<TableCell className="font-mono">{name}</TableCell>
 										<TableCell className="text-muted-foreground">
-											{formatDate(row.lastSeen, locale)}
+											{row.lastSeen ? <Timestamp value={row.lastSeen} /> : "–"}
 										</TableCell>
 										<TableCell className="text-right tabular-nums">
 											{(row.points ?? 0).toLocaleString(locale)}

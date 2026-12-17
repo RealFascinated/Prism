@@ -35,13 +35,15 @@ type CohortTableProps = {
 /** The text and the screen-reader note of one cell, so a state never looks like a number. */
 type CellContent = {
 	text: string
+	/** The rate from 0 to 1 that shades the cell, when it has one. */
+	shade?: number
 	/** What a screen reader announces with the text, for cells that have no rate. */
 	note?: string
 }
 
 /**
- * The text of one cell. A rate shows as a percentage, a measured zero as 0%, an open window as
- * Pending, and anything without a rate as a dash that says why.
+ * The text of one cell. A rate shows as a percentage, a measured zero as 0%, an open window stays
+ * blank, and anything without a rate is a dash that says why.
  *
  * @param cell the cell's counts
  * @param minimumCohort the smallest number of eligible players a rate needs
@@ -57,10 +59,11 @@ function cellContentOf(
 		case "zero":
 			return {
 				text: formatValue(cell.fraction ?? 0, "percent_unit", 0, locale),
+				shade: cell.fraction ?? 0,
 			}
 		case "pending":
 		case "immature":
-			return { text: "Pending" }
+			return { text: "", note: "Pending" }
 		case "insufficient":
 			return { text: "–", note: "Too few players" }
 		case "empty":
@@ -87,8 +90,21 @@ function periodLabelOf(
 	return `${formatDate(periodStart, locale)} – ${formatDate(cohortPeriodEnd(periodStart, period), locale)}`
 }
 
+/** The day columns a cohort table shows, up to the horizon: the days people compare. */
+const keyOffsets = [1, 2, 3, 7, 14, 30, 60, 90]
+
 /**
- * The cohort table: one row per acquisition period and group, one column per day offset. It is a
+ * The day columns for a horizon: the key days within it, and the horizon itself.
+ *
+ * @param horizon the last day offset
+ */
+function shownOffsets(horizon: number): number[] {
+	const offsets = keyOffsets.filter((offset) => offset < horizon)
+	return [...offsets, horizon]
+}
+
+/**
+ * The cohort table: one row per acquisition period and group, one column per key day. It is a
  * real table with a scroll region that takes keyboard focus, so it works on small screens and
  * from the keyboard. The first column stays in view while the days scroll.
  *
@@ -104,14 +120,14 @@ export function CohortTable({
 	locale,
 	className,
 }: CohortTableProps) {
-	const offsets = Array.from({ length: horizon + 1 }, (_, offset) => offset)
+	const offsets = shownOffsets(horizon)
 	return (
 		<div
 			role="region"
 			aria-label="Cohort table"
 			tabIndex={0}
 			className={cn(
-				"max-h-[70vh] overflow-auto rounded-md border focus-visible:outline-2 focus-visible:outline-ring",
+				"max-h-[70vh] overflow-auto focus-visible:outline-2 focus-visible:outline-ring",
 				className
 			)}
 		>
@@ -162,6 +178,13 @@ export function CohortTable({
 									<TableCell
 										key={offset}
 										className="text-right whitespace-nowrap tabular-nums"
+										style={
+											content.shade === undefined
+												? undefined
+												: {
+														backgroundColor: `color-mix(in oklab, var(--chart-1) ${Math.round(content.shade * 45)}%, transparent)`,
+													}
+										}
 									>
 										{content.text}
 										{content.note !== undefined && (

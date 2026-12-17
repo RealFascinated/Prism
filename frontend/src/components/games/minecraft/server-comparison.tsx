@@ -1,9 +1,6 @@
-import { CompareToggle } from "@/components/compare-toggle"
 import { GameQueryState } from "@/components/game-query-state"
-import { SummaryTable, type SummaryRow } from "@/components/summary-table"
 import { TimeSeriesChart } from "@/components/time-series-chart"
-import { formatValue } from "@/lib/formats"
-import { summarizeSeries } from "@/lib/game-values"
+import { ChartPanel, FigureBar, type StatItem } from "./page-kit"
 
 /** One server's line over the page range, with the previous period aligned bucket by bucket. */
 export type ComparisonSeries = {
@@ -13,6 +10,10 @@ export type ComparisonSeries = {
 }
 
 type ServerComparisonProps = {
+	title: string
+	size?: "main" | "default"
+	/** The page's headline figures, shown across the top of the panel. */
+	figures?: StatItem[]
 	series: readonly ComparisonSeries[]
 	/** Bucket starts in epoch seconds, shared by every series. */
 	timestamps: readonly number[]
@@ -22,46 +23,43 @@ type ServerComparisonProps = {
 	from: number
 	to: number
 	compare: boolean
-	onCompareChange: (compare: boolean) => void
+	decimals: number
 	locale: string
-	/** The section's first load is running. */
+	/** The chart's first load is running. */
 	pending: boolean
 	error: unknown
 	onRetry: () => void
-	/** Plain-language notes: left-out servers, Folia's lowest region TPS. */
-	notices: string[]
-	/** The installed plugins cannot provide any of these series. */
-	unavailablePlugin?: string
+	emptyMessage: string
+	notices?: string[]
 }
 
 /**
- * The page's main chart of tick rate per server, the Compare toggle and the summary table beside
- * it. Each server keeps its own line; figures are never combined across servers.
+ * A chart with one line per server, and each server's previous period when comparing. Figures are
+ * never combined across servers.
  *
- * @param props the series, the range they cover and the section state
+ * @param props the series, the range they cover and the chart state
  */
 export function ServerComparison({
+	title,
+	size,
+	figures,
 	series,
 	timestamps,
 	bucketSeconds,
 	from,
 	to,
 	compare,
-	onCompareChange,
+	decimals,
 	locale,
 	pending,
 	error,
 	onRetry,
+	emptyMessage,
 	notices,
-	unavailablePlugin,
 }: ServerComparisonProps) {
 	const hasPoints = series.some((line) =>
 		line.values.some((value) => value !== null)
 	)
-	const summaryRows: SummaryRow[] = series.map((line) => ({
-		label: line.name,
-		summary: summarizeSeries(line.values, line.previousValues),
-	}))
 	const chartLines = series.flatMap((line) => {
 		const current = { name: line.name, values: [...line.values] }
 		if (!compare) {
@@ -76,38 +74,35 @@ export function ServerComparison({
 		]
 	})
 	return (
-		<div className="flex flex-col gap-3">
-			<CompareToggle compare={compare} onChange={onCompareChange} />
+		<ChartPanel
+			title={title}
+			size={size}
+			figures={
+				figures === undefined ? undefined : <FigureBar items={figures} />
+			}
+		>
 			<GameQueryState
+				layout="chart"
 				pending={pending}
 				error={error}
 				onRetry={onRetry}
 				empty={!hasPoints || timestamps.length === 0}
-				emptyMessage="No tick data for these servers in this range."
-				unavailablePlugin={unavailablePlugin}
+				emptyMessage={emptyMessage}
 				notices={notices}
 			>
-				<div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-					<TimeSeriesChart
-						className="h-72 w-full"
-						timestamps={[...timestamps]}
-						bucketSeconds={bucketSeconds}
-						from={from}
-						to={to}
-						series={chartLines}
-						legend="bottom"
-						format={{ id: "number", decimals: 1 }}
-						locale={locale}
-					/>
-					<div className="overflow-x-auto">
-						<SummaryTable
-							label="Server"
-							rows={summaryRows}
-							formatValue={(value) => formatValue(value, "number", 1, locale)}
-						/>
-					</div>
-				</div>
+				<TimeSeriesChart
+					className="h-full w-full"
+					areaFill="flat"
+					timestamps={[...timestamps]}
+					bucketSeconds={bucketSeconds}
+					from={from}
+					to={to}
+					series={chartLines}
+					legend="top"
+					format={{ id: "number", decimals }}
+					locale={locale}
+				/>
 			</GameQueryState>
-		</div>
+		</ChartPanel>
 	)
 }

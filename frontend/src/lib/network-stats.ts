@@ -123,22 +123,22 @@ export function acquisitionRows(
 }
 
 /**
- * The bucket width of a presence series, in seconds. A range with a single bucket has no bucket
- * spacing to read, so its width is the whole range.
+ * The bucket width of a series, read from the spacing of its bucket starts. A range with a single
+ * bucket has no spacing to read, so its width is the whole range.
  *
- * @param timestampsMilliseconds bucket starts, epoch milliseconds, oldest first
- * @param fromMilliseconds the range start, epoch milliseconds
- * @param toMilliseconds the range end, epoch milliseconds
+ * @param timestamps bucket starts, epoch seconds, oldest first
+ * @param from the range start, epoch seconds
+ * @param to the range end, epoch seconds
  */
 export function bucketSecondsOf(
-	timestampsMilliseconds: readonly number[],
-	fromMilliseconds: number,
-	toMilliseconds: number
+	timestamps: readonly number[],
+	from: number,
+	to: number
 ): number {
-	if (timestampsMilliseconds.length >= 2) {
-		return (timestampsMilliseconds[1] - timestampsMilliseconds[0]) / 1000
+	if (timestamps.length >= 2) {
+		return timestamps[1] - timestamps[0]
 	}
-	return (toMilliseconds - fromMilliseconds) / 1000
+	return to - from
 }
 
 /** A server's figures for the Servers table. Unknown figures are null, never zero. */

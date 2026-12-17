@@ -1,15 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
+import { ConfirmDialog } from "@/components/confirm-dialog"
+import { FormMessage } from "@/components/form-message"
+import { SettingsActionRow } from "@/components/settings-row"
+import { SectionHeading } from "./page-kit"
+import { SettingsList } from "@/components/settings-section"
 import { Button } from "@/components/ui/button"
-import {
-	Dialog,
-	DialogContent,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { errorMessage } from "@/lib/api-error"
 import {
 	canRetryDeletion,
@@ -46,7 +42,6 @@ export function ServerDangerZone({
 }: ServerDangerZoneProps) {
 	const queryClient = useQueryClient()
 	const [dialogOpen, setDialogOpen] = useState(false)
-	const [typedName, setTypedName] = useState("")
 	const serverName = server.name ?? ""
 	const serverId = server.id ?? ""
 	const deletionState = server.deletion_state ?? "ACTIVE"
@@ -70,10 +65,6 @@ export function ServerDangerZone({
 	const deletion = useMutation({
 		mutationFn: (name: string) =>
 			requestMinecraftServerDeletion(queryClient, projectId, server, name),
-		onSuccess: () => {
-			setDialogOpen(false)
-			setTypedName("")
-		},
 	})
 
 	if (deletionState === "ACTIVE" && !canEditSettings) {
@@ -91,17 +82,22 @@ export function ServerDangerZone({
 		>
 			{deletionState === "ACTIVE" && (
 				<>
-					<h2 className="text-base font-semibold">Delete server data</h2>
-					<div>
-						<Button variant="destructive" onClick={() => setDialogOpen(true)}>
-							Delete server data
-						</Button>
-					</div>
+					<SectionHeading title="Danger zone" />
+					<SettingsList>
+						<SettingsActionRow
+							title="Delete server data"
+							description="Delete this server's events and metrics. Player history stays."
+						>
+							<Button variant="destructive" onClick={() => setDialogOpen(true)}>
+								Delete
+							</Button>
+						</SettingsActionRow>
+					</SettingsList>
 				</>
 			)}
 			{deletionState === "DELETING" && (
 				<>
-					<h2 className="text-base font-semibold">Deleting server data</h2>
+					<SectionHeading title="Deleting server data" />
 					<ol className="flex flex-col gap-1 text-sm">
 						{stages.map((stageState) => (
 							<li
@@ -153,75 +149,33 @@ export function ServerDangerZone({
 				</>
 			)}
 			{deletionState === "DELETED" && (
-				<h2 className="text-base font-semibold">Server data deleted</h2>
+				<SectionHeading title="Server data deleted" />
 			)}
-			{deletion.error && (
-				<p role="alert" className="text-sm text-destructive">
-					{errorMessage(deletion.error)}
-				</p>
-			)}
+			{deletion.error && <FormMessage message={errorMessage(deletion.error)} />}
 
-			<Dialog
+			<ConfirmDialog
 				open={dialogOpen}
-				onOpenChange={(open) => {
-					setDialogOpen(open)
-					if (!open) {
-						setTypedName("")
-					}
-				}}
-			>
-				<DialogContent>
-					<DialogHeader>
-						<DialogTitle>Delete server data</DialogTitle>
-					</DialogHeader>
-					<form
-						className="flex flex-col gap-4"
-						onSubmit={(event) => {
-							event.preventDefault()
-							deletion.mutate(typedName)
-						}}
-					>
-						<div className="flex flex-col gap-2 text-sm">
-							<p>This server's events and server metrics will be deleted.</p>
-							<p>
-								Player counts, sessions, profiles, retention and first-entry
-								details stay available under {deletedServerName(serverName)}.
-							</p>
-						</div>
-						<div className="flex flex-col gap-2">
-							<Label htmlFor="server-delete-name">
-								Type {serverName} to confirm
-							</Label>
-							<Input
-								id="server-delete-name"
-								autoComplete="off"
-								value={typedName}
-								onChange={(event) => setTypedName(event.target.value)}
-							/>
-						</div>
-						<DialogFooter>
-							<Button
-								type="button"
-								variant="outline"
-								onClick={() => setDialogOpen(false)}
-							>
-								Cancel
-							</Button>
-							<Button
-								type="submit"
-								variant="destructive"
-								disabled={
-									serverName === "" ||
-									typedName !== serverName ||
-									deletion.isPending
-								}
-							>
-								Delete server data
-							</Button>
-						</DialogFooter>
-					</form>
-				</DialogContent>
-			</Dialog>
+				onOpenChange={setDialogOpen}
+				title="Delete server data"
+				description={
+					<>
+						This server's events and server metrics will be deleted. Player
+						counts, sessions, profiles, retention and first-entry details stay
+						available under {deletedServerName(serverName)}.
+					</>
+				}
+				confirmText={serverName}
+				confirmLabel="Delete server data"
+				destructive
+				onConfirm={() =>
+					requestMinecraftServerDeletion(
+						queryClient,
+						projectId,
+						server,
+						serverName
+					)
+				}
+			/>
 		</section>
 	)
 }

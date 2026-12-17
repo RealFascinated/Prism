@@ -8,8 +8,8 @@ import { ResponsiveTable } from "@/components/responsive-table"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { errorMessage } from "@/lib/api-error"
-import { formatDateTime } from "@/lib/format"
 import { metricCardinalityQuery, metricsQuery } from "@/lib/queries/metrics"
+import { Timestamp } from "@/components/timestamp"
 
 type MetricListProps = {
 	orgSlug: string
@@ -89,9 +89,11 @@ export function MetricList({
 							header: "Last seen",
 							className: "text-muted-foreground",
 							cell: (metric) =>
-								metric.lastSeen
-									? formatDateTime(metric.lastSeen, locale)
-									: "Never",
+								metric.lastSeen ? (
+									<Timestamp value={metric.lastSeen} />
+								) : (
+									"Never"
+								),
 						},
 					]}
 				/>

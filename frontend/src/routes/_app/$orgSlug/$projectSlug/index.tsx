@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { NetworkPage } from "@/components/games/minecraft/network-page"
+import { MinecraftOnboardingGate } from "@/components/games/minecraft/onboarding-card"
 import { ProjectNotFound } from "@/components/project-not-found"
 import { ProjectOverview } from "@/components/project-overview"
 import { projectIsAdmin } from "@/lib/entities"
@@ -31,8 +32,12 @@ export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/")({
 			projectPackQuery(context.project.id)
 		)
 		if (pack.pages.includes("network")) {
-			await guardPackPage(context.queryClient, context.project.id, "network")
-			return { now: Date.now(), network: true }
+			const packPage = await guardPackPage(
+				context.queryClient,
+				context.project.id,
+				"network"
+			)
+			return { now: Date.now(), packPage: packPage.label, network: true }
 		}
 		await prefetchPageData([
 			context.queryClient.prefetchQuery(
@@ -56,18 +61,20 @@ function ProjectPage() {
 	}
 	if (network) {
 		return (
-			<NetworkPage
-				projectId={project.id}
-				now={now}
-				search={search}
-				canEditSettings={projectIsAdmin(project)}
-				onSearchChange={(patch: Partial<GamePageSearch>) =>
-					void navigate({
-						search: (previous) => ({ ...previous, ...patch }),
-						replace: true,
-					})
-				}
-			/>
+			<MinecraftOnboardingGate projectId={project.id}>
+				<NetworkPage
+					projectId={project.id}
+					now={now}
+					search={search}
+					canEditSettings={projectIsAdmin(project)}
+					onSearchChange={(patch: Partial<GamePageSearch>) =>
+						void navigate({
+							search: (previous) => ({ ...previous, ...patch }),
+							replace: true,
+						})
+					}
+				/>
+			</MinecraftOnboardingGate>
 		)
 	}
 	return (

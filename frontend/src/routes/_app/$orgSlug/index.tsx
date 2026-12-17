@@ -35,7 +35,7 @@ function OrgPage() {
 				</EmptyState>
 			)}
 			{projects.length > 0 && (
-				<ul className="divide-y overflow-hidden rounded-lg border bg-card">
+				<ul className="divide-y overflow-hidden rounded-xl border bg-card">
 					{projects.map((project) => (
 						<li key={project.id}>
 							<Link

@@ -8,7 +8,6 @@ import { useState } from "react"
 import { FormMessage } from "@/components/form-message"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { EmptyState } from "@/components/empty-state"
-import { useLocale } from "@/components/locale-provider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -21,7 +20,6 @@ import {
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { ResponsiveTable } from "@/components/responsive-table"
 import { errorMessage } from "@/lib/api-error"
-import { formatDateTime } from "@/lib/format"
 import { queryKeys } from "@/lib/queries/keys"
 import {
 	dashboardRevisionQuery,
@@ -29,6 +27,7 @@ import {
 	restoreDashboardRevision,
 } from "@/lib/queries/revisions"
 import { formatDefinition, revisionAuthor } from "@/lib/revisions"
+import { Timestamp } from "@/components/timestamp"
 
 type DashboardRevisionsProps = {
 	projectId: string
@@ -50,7 +49,6 @@ export function DashboardRevisions({
 	canRestore,
 	onRestored,
 }: DashboardRevisionsProps) {
-	const locale = useLocale()
 	const queryClient = useQueryClient()
 	const revisions = useInfiniteQuery(
 		dashboardRevisionsQuery(projectId, dashboardId)
@@ -109,9 +107,11 @@ export function DashboardRevisions({
 							header: "Saved",
 							className: "whitespace-nowrap num",
 							cell: (revision) =>
-								revision.createdAt
-									? formatDateTime(revision.createdAt, locale)
-									: "",
+								revision.createdAt ? (
+									<Timestamp value={revision.createdAt} />
+								) : (
+									""
+								),
 						},
 						{
 							key: "author",

@@ -11,3 +11,29 @@ export function SettingsRow({ children }: { children: ReactNode }) {
 		</li>
 	)
 }
+
+/**
+ * A settings row for one action: its name and what it does on the left, the button on the right.
+ * Danger zones are lists of these.
+ *
+ * @param props.children the action's button
+ */
+export function SettingsActionRow({
+	title,
+	description,
+	children,
+}: {
+	title: string
+	description: ReactNode
+	children: ReactNode
+}) {
+	return (
+		<SettingsRow>
+			<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+				<span className="font-medium">{title}</span>
+				<span className="max-w-xl text-muted-foreground">{description}</span>
+			</div>
+			{children}
+		</SettingsRow>
+	)
+}

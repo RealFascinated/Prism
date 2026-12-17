@@ -1,43 +1,28 @@
 import { useQueries } from "@tanstack/react-query"
 import { GameQueryState } from "@/components/game-query-state"
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/components/ui/table"
+import { TimeSeriesChart } from "@/components/time-series-chart"
 import type { FormatId } from "@/lib/formats"
+import type { GameAnalyticsResponse } from "@/lib/queries/game-analytics"
 import {
-	hasBackendTelemetry,
-	onlineGaugeOf,
 	serverAnalyticsQuery,
 	serverGauge,
-	serverGaugeTemplate,
+	serverGaugeSeriesTemplate,
 	serverMetric,
-	singleValue,
 	tickMetricOf,
-	type ServerAggregation,
 } from "@/lib/queries/server-analytics"
 import type { MinecraftServer } from "@/lib/queries/servers"
 import type { TimeRange } from "@/lib/time-range"
-import { figure, PlayerCard } from "./player-activity"
+import { bucketSecondsOf } from "@/lib/network-stats"
+import { ChartPanel, PanelGrid } from "./page-kit"
 
-/** The aggregations of each health row, in column order. */
-const healthAggregations: ServerAggregation[] = ["latest", "avg", "max"]
-
-/** One row of the health table: a gauge the server's software may or may not report. */
-type HealthRow = {
-	label: string
-	metric: string
+/** One health chart: the gauges it draws, which only the Paper plugin reports. */
+type HealthChart = {
+	title: string
+	lines: { name: string; metric: string }[]
 	format: FormatId
 	decimals: number
-	/** Whether only the Paper plugin reports this gauge, so the row is unavailable without it. */
-	needsPaper: boolean
 }
 
-/** The props of the server health card. */
 export type ServerHealthProps = {
 	projectId: string
 	server: MinecraftServer
@@ -48,141 +33,124 @@ export type ServerHealthProps = {
 }
 
 /**
- * The rows of the health table for a server. Folia's tick gauge is its lowest region TPS, since it has
- * no global TPS.
+ * The health charts of a server. Folia's tick gauge is its lowest region TPS, since it has no
+ * global TPS.
  *
  * @param software the software the server registered with
  */
-export function healthRowsOf(software: string | undefined): HealthRow[] {
+export function healthChartsOf(software: string | undefined): HealthChart[] {
 	return [
 		{
-			label: "Players reported",
-			metric: onlineGaugeOf(software),
-			format: "number",
-			decimals: 0,
-			needsPaper: false,
-		},
-		{
-			label: software === "folia" ? "Lowest region TPS" : "TPS",
-			metric: tickMetricOf(software) ?? serverMetric.tps,
+			title: software === "folia" ? "Lowest region TPS" : "TPS",
+			lines: [
+				{ name: "TPS", metric: tickMetricOf(software) ?? serverMetric.tps },
+			],
 			format: "number",
 			decimals: 1,
-			needsPaper: true,
 		},
 		{
-			label: "Milliseconds per tick",
-			metric: serverMetric.mspt,
+			title: "MSPT",
+			lines: [{ name: "MSPT", metric: serverMetric.mspt }],
 			format: "number",
 			decimals: 1,
-			needsPaper: true,
 		},
 		{
-			label: "Heap used",
-			metric: serverGauge.heapUsedBytes,
+			title: "Heap used",
+			lines: [{ name: "Heap used", metric: serverGauge.heapUsedBytes }],
 			format: "bytes",
 			decimals: 1,
-			needsPaper: true,
 		},
 		{
-			label: "Loaded chunks",
-			metric: serverGauge.loadedChunks,
+			title: "Chunks and entities",
+			lines: [
+				{ name: "Loaded chunks", metric: serverGauge.loadedChunks },
+				{ name: "Entities", metric: serverGauge.entities },
+			],
 			format: "number",
 			decimals: 0,
-			needsPaper: true,
-		},
-		{
-			label: "Entities",
-			metric: serverGauge.entities,
-			format: "number",
-			decimals: 0,
-			needsPaper: true,
 		},
 	]
 }
 
 /**
- * The server's health table: its latest, average and highest reading of each gauge over the range.
- * A gauge the software cannot report reads as unavailable, never as zero.
+ * The values of a single-series answer, or none when the answer has not loaded.
+ *
+ * @param response the gauge's series answer
+ */
+function valuesOf(
+	response: GameAnalyticsResponse | undefined
+): (number | null)[] {
+	return (response?.series?.[0]?.values ?? []).map((value) =>
+		typeof value === "number" && Number.isFinite(value) ? value : null
+	)
+}
+
+/**
+ * The server's health charts over the page range: tick rate, tick time, heap and the loaded world.
+ * Only backend servers report these; the page leaves them out for a proxy.
  *
  * @param props the server, its range and refresh interval
  */
 export function ServerHealth(props: ServerHealthProps) {
-	const rows = healthRowsOf(props.server.software)
-	const backend = hasBackendTelemetry(props.server.software)
-	const available = (row: HealthRow) => !row.needsPaper || backend
+	const charts = healthChartsOf(props.server.software)
+	const metrics = charts.flatMap((chart) =>
+		chart.lines.map((line) => line.metric)
+	)
 	const queries = useQueries({
-		queries: rows.flatMap((row) =>
-			healthAggregations.map((aggregation) => ({
-				...serverAnalyticsQuery(
-					props.projectId,
-					serverGaugeTemplate(props.serverId, row.metric, aggregation, []),
-					props.range
-				),
-				enabled: available(row),
-				refetchInterval: props.refetchInterval,
-			}))
-		),
+		queries: metrics.map((metric) => ({
+			...serverAnalyticsQuery(
+				props.projectId,
+				serverGaugeSeriesTemplate(props.serverId, metric),
+				props.range
+			),
+			refetchInterval: props.refetchInterval,
+		})),
 	})
-	const error = queries.find((query) => query.error)?.error
-	const pending = queries.some(
-		(query) => query.isPending && query.fetchStatus !== "idle"
-	)
-	const anyValue = queries.some(
-		(query) => query.data !== undefined && singleValue(query.data) !== null
-	)
+	const queryOf = (metric: string) => queries[metrics.indexOf(metric)]
 	return (
-		<PlayerCard title="Server health">
-			<GameQueryState
-				pending={pending}
-				error={error}
-				onRetry={() => queries.forEach((query) => void query.refetch())}
-				empty={!anyValue}
-				notices={[]}
-			>
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Gauge</TableHead>
-							<TableHead className="text-right">Latest</TableHead>
-							<TableHead className="text-right">Average</TableHead>
-							<TableHead className="text-right">Peak</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{rows.map((row, rowIndex) => (
-							<TableRow key={row.metric}>
-								<TableCell>{row.label}</TableCell>
-								{available(row) ? (
-									healthAggregations.map((aggregation, column) => {
-										const query =
-											queries[rowIndex * healthAggregations.length + column]
-										return (
-											<TableCell
-												key={aggregation}
-												className="text-right tabular-nums"
-											>
-												{figure(
-													query.data ? singleValue(query.data) : null,
-													row.format,
-													row.decimals,
-													props.locale
-												)}
-											</TableCell>
-										)
-									})
-								) : (
-									<TableCell
-										colSpan={3}
-										className="text-right text-muted-foreground"
-									>
-										Needs the Paper plugin
-									</TableCell>
-								)}
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
-			</GameQueryState>
-		</PlayerCard>
+		<PanelGrid columns={2}>
+			{charts.map((chart) => {
+				const chartQueries = chart.lines.map((line) => queryOf(line.metric))
+				const timestamps =
+					chartQueries.find((query) => query.data)?.data?.timestamps ?? []
+				const series = chart.lines.map((line) => ({
+					name: line.name,
+					values: valuesOf(queryOf(line.metric).data),
+				}))
+				const from = Date.parse(chartQueries[0].data?.from ?? "") / 1000
+				const to = Date.parse(chartQueries[0].data?.to ?? "") / 1000
+				return (
+					<ChartPanel key={chart.title} title={chart.title}>
+						<GameQueryState
+							layout="chart"
+							pending={chartQueries.some((query) => query.isPending)}
+							error={chartQueries.find((query) => query.error)?.error}
+							onRetry={() =>
+								chartQueries.forEach((query) => void query.refetch())
+							}
+							empty={
+								!series.some((line) =>
+									line.values.some((value) => value !== null)
+								)
+							}
+							emptyMessage="No data in this range."
+						>
+							<TimeSeriesChart
+								className="h-full w-full"
+								areaFill="flat"
+								timestamps={timestamps}
+								bucketSeconds={bucketSecondsOf(timestamps, from, to)}
+								from={from}
+								to={to}
+								series={series}
+								legend={series.length > 1 ? "top" : "hidden"}
+								format={{ id: chart.format, decimals: chart.decimals }}
+								locale={props.locale}
+							/>
+						</GameQueryState>
+					</ChartPanel>
+				)
+			})}
+		</PanelGrid>
 	)
 }
