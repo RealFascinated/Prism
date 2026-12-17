@@ -2,7 +2,7 @@ package cc.fascinated.prism.minecraft.velocity.listener;
 
 import cc.fascinated.prism.client.ClientIp;
 import cc.fascinated.prism.minecraft.command.PrismCommands;
-import cc.fascinated.prism.minecraft.config.PluginSessions;
+import cc.fascinated.prism.minecraft.config.ConfigRoot;
 import cc.fascinated.prism.minecraft.entry.EntryAddress;
 import cc.fascinated.prism.minecraft.entry.EntryHostNormalizer;
 import cc.fascinated.prism.minecraft.entry.EntryJoin;
@@ -28,13 +28,13 @@ public final class NetworkListener {
 
 	public static final MinecraftChannelIdentifier LINK_CHANNEL = MinecraftChannelIdentifier.from(ProxyLinkMessage.CHANNEL);
 
-	private final PluginRuntime runtime;
+	private final PluginRuntime<?> runtime;
 	private final BooleanSupplier shuttingDown;
 	private final PlatformDetector platformDetector;
 	private final Map<Player, Connection> connections = new IdentityHashMap<>();
 	private volatile int onlineCount;
 
-	public NetworkListener(PluginRuntime runtime, BooleanSupplier shuttingDown, PlatformDetector platformDetector) {
+	public NetworkListener(PluginRuntime<?> runtime, BooleanSupplier shuttingDown, PlatformDetector platformDetector) {
 		this.runtime = runtime;
 		this.shuttingDown = shuttingDown;
 		this.platformDetector = platformDetector;
@@ -118,10 +118,10 @@ public final class NetworkListener {
 	}
 
 	private void reportEntry(Connection connection, String backend) {
-		PluginSessions sessions = runtime.sessions();
-		if (sessions != null) {
+		ConfigRoot config = runtime.config();
+		if (config != null) {
 			runtime.reportProxyJoin(new EntryJoin(connection.id, connection.playerUuid, connection.playerName,
-				EntryJoin.Layer.PROXY, sessions.rejoinGrace().toMillis(), backend, connection.host,
+				EntryJoin.Layer.PROXY, config.sessions().rejoinGrace.toMillis(), backend, connection.host,
 				platformDetector.detect(connection.playerUuid), connection.address));
 		}
 		connection.host = null;

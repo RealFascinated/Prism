@@ -13,7 +13,7 @@ import cc.fascinated.prism.client.delivery.DeliveryStats;
 import cc.fascinated.prism.client.lifecycle.ActivitySource;
 import cc.fascinated.prism.client.lifecycle.ActorLifecycle;
 import cc.fascinated.prism.client.lifecycle.LifecycleOptions;
-import cc.fascinated.prism.minecraft.config.PluginConfig;
+import cc.fascinated.prism.minecraft.config.ConfigRoot;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -35,11 +35,11 @@ public final class PrismClientDestination implements PrismDestination {
 	 * @param errorListener receives problems the client could not resolve by itself
 	 * @return the destination
 	 */
-	public static PrismClientDestination open(PluginConfig config, Consumer<PrismError> errorListener) {
-		String serverId = config.identity().id().toString();
+	public static PrismClientDestination open(ConfigRoot config, Consumer<PrismError> errorListener) {
+		String serverId = config.server().id;
 		PrismClient client = PrismClient.builder()
-			.baseUrl(config.prismUrl())
-			.apiKey(config.apiKey())
+			.baseUrl(config.prism().url)
+			.apiKey(config.prism().apiKey)
 			.defaultProperties(Map.of("server", serverId))
 			.defaultLabels(Map.of("server", serverId))
 			.errorListener(errorListener)

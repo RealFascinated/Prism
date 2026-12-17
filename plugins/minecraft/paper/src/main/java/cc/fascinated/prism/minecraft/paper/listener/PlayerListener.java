@@ -4,7 +4,7 @@ import cc.fascinated.prism.client.Actor;
 import cc.fascinated.prism.client.ClientIp;
 import cc.fascinated.prism.client.Point;
 import cc.fascinated.prism.minecraft.command.PrismCommands;
-import cc.fascinated.prism.minecraft.config.PluginSessions;
+import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.entry.EntryAddress;
 import cc.fascinated.prism.minecraft.entry.EntryJoin;
 import cc.fascinated.prism.minecraft.entry.PlatformDetector;
@@ -37,7 +37,7 @@ public final class PlayerListener implements Listener {
 	private static final String LAYER_KEY = "layer";
 	private static final String LAYER_VALUE = "backend";
 
-	private final PluginRuntime runtime;
+	private final PluginRuntime<PaperConfig> runtime;
 	private final EntryOwnership entryOwnership;
 	private final ProxyLink proxyLink;
 	private final ServerTasks tasks;
@@ -55,7 +55,7 @@ public final class PlayerListener implements Listener {
 	 * @param tasks delivers admin notices on the admin's thread
 	 * @param platformDetector classifies entries owned by this server
 	 */
-	public PlayerListener(PluginRuntime runtime, EntryOwnership entryOwnership, ProxyLink proxyLink, ServerTasks tasks,
+	public PlayerListener(PluginRuntime<PaperConfig> runtime, EntryOwnership entryOwnership, ProxyLink proxyLink, ServerTasks tasks,
 		PlatformDetector platformDetector) {
 		this.runtime = runtime;
 		this.entryOwnership = entryOwnership;
@@ -75,11 +75,11 @@ public final class PlayerListener implements Listener {
 		Player player = event.getPlayer();
 		proxyLink.onPlayerJoin();
 		EntryOwnership.Decision decision = entryOwnership.decision();
-		PluginSessions sessions = runtime.sessions();
-		if (decision != null && decision.reportsDirectEntries() && sessions != null) {
+		PaperConfig config = runtime.config();
+		if (decision != null && decision.reportsDirectEntries() && config != null) {
 			UUID connectionId = UUID.randomUUID();
 			connectionIds.put(player.getUniqueId(), connectionId);
-			runtime.reportJoin(directEntry(connectionId, player, decision, sessions.rejoinGrace().toMillis()));
+			runtime.reportJoin(directEntry(connectionId, player, decision, config.sessions.rejoinGrace.toMillis()));
 		}
 		reportBackendJoin(player);
 		runtime.notifyAdminJoin(player.hasPermission(PrismCommands.ADMIN_PERMISSION),

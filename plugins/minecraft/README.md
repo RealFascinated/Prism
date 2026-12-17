@@ -32,52 +32,81 @@ Place a Paper server jar in `test-server/paper/` and start it there with `java -
 
 ## Configuration
 
-Both jars ship a `config.yml` with Prism, server, geography, session and collector settings. Enter your project key and a server name before first use. Update `prism.url` if you run your own Prism instance.
+On first start, Prism writes `config.yml` into the plugin's data folder (`plugins/prism/` on Paper, the plugin's data directory on Velocity). Every setting is written with a comment that says what it does and the values it accepts. Enter your project key and a server name before first use. Update `prism.url` if you run your own Prism instance. Keys you remove are added back on the next start, and keys you no longer use are removed with a log line.
 
 Velocity reports network joins and proxy online counts. Its config accepts rejoin grace and online collection settings. Paper also accepts activity and server performance settings. Paper reports network joins automatically when both proxy forwarding flags are disabled. If a flag cannot be read and neither confirms forwarding, `/prism status` and the admin notice explain which settings to check.
 
-Example: one Velocity proxy in front of two independent Paper backends, all in one Prism project. Each installation has its own `server.name` and generates its own `server.id` on first start:
+This is the `config.yml` Paper writes on first start. Velocity writes the same file with only the keys it uses (`prism`, `server`, `geo`, `sessions.rejoin-grace` and `collectors.online`):
 
 ```yaml
-# velocity/plugins/prism/config.yml (proxy)
 prism:
-  url: "https://prism.fascinated.cc/api"
-  api-key: "<project secret key>"
+  # Enter your Prism API address, for example https://prism.fascinated.cc/api.
+  url: https://prism.fascinated.cc/api
+  # Enter a secret key for your project. Keep it private.
+  api-key: ''
 
 server:
-  name: "Proxy"
+  # Choose a name to show in Prism. You can rename this server at any time.
+  name: ''
+  # Leave this ID alone. Do not copy it to another server. Delete this line to get a new ID.
+  id: 01a28514-ead4-744a-9805-5aec00502cd8
 
 geo:
+  # Estimate each player's country on entry. Set to false to turn this off.
   enabled: true
+
+# Player activity and reconnects. Changes take effect after a restart.
+sessions:
+  # Count a reconnect to this server within 0s to 5m as the same visit. Time offline is excluded.
+  rejoin-grace: 1m
+  # Stop counting active time after 10s to 30m without movement.
+  afk-timeout: 1m
+  # Count controls and interactions while standing still.
+  count-input: false
+
+# Turn off a reading to stop sending it. Choose intervals from 5s to 5m unless noted.
+collectors:
+  # Players on this server.
+  online:
+    # Set to false to stop sending this reading.
+    enabled: true
+    # How often this reading is sent.
+    interval: 10s
+  # Server tick performance, or sampled regional tick performance on Folia.
+  ticks:
+    # Set to false to stop sending this reading.
+    enabled: true
+    # How often this reading is sent.
+    interval: 15s
+  # Memory used by the server.
+  memory:
+    # Set to false to stop sending this reading.
+    enabled: true
+    # How often this reading is sent.
+    interval: 15s
+  # Loaded chunks and entities in each world.
+  worlds:
+    # Set to false to stop sending this reading.
+    enabled: true
+    # How often this reading is sent.
+    interval: 30s
+  # Loaded mobs by type.
+  mobs:
+    # Set to false to stop sending this reading.
+    enabled: true
+    # How often this reading is sent.
+    interval: 30s
+    # Show 1 to 256 types. The rest appear as other.
+    max-types: 64
+  # World size on disk.
+  world-size:
+    # Set to false to stop sending this reading.
+    enabled: true
+    # How often this reading is sent. Choose 5m to 60m.
+    interval: 30m
 ```
 
-```yaml
-# paper/plugins/prism/config.yml (backend "survival")
-prism:
-  url: "https://prism.fascinated.cc/api"
-  api-key: "<project secret key>"
-
-server:
-  name: "Survival"
-
-geo:
-  enabled: true
-```
-
-```yaml
-# paper/plugins/prism/config.yml (backend "skyblock", a second installation)
-prism:
-  url: "https://prism.fascinated.cc/api"
-  api-key: "<project secret key>"
-
-server:
-  name: "Skyblock"
-
-geo:
-  enabled: true
-```
-
-The `server.id` line is absent from every example. The first start adds a fresh ID under the comment, so no ID is ever copied between installations.
+The `server.id` line is written on first start and is unique to that installation. Never copy it to another server; delete the line and restart to get a new ID.
 
 ### Cloned configuration
 

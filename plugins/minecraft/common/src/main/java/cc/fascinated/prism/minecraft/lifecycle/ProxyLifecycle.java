@@ -5,10 +5,10 @@ import cc.fascinated.prism.client.ClientIp;
 import cc.fascinated.prism.client.Point;
 import cc.fascinated.prism.client.lifecycle.ActorLifecycle;
 import cc.fascinated.prism.client.lifecycle.LifecycleOptions;
-import cc.fascinated.prism.minecraft.config.PluginSessions;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
 import cc.fascinated.prism.minecraft.entry.EntryJoin;
 import cc.fascinated.prism.minecraft.entry.EntryReporter;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -27,10 +27,10 @@ final class ProxyLifecycle {
 	private final ActorLifecycle lifecycle;
 	private final Map<Actor, Visit> visits = new HashMap<>();
 
-	ProxyLifecycle(PrismDestination destination, PluginSessions sessions) {
+	ProxyLifecycle(PrismDestination destination, Duration rejoinGrace) {
 		this.destination = destination;
 		LifecycleOptions options = new LifecycleOptions(
-			"network.join", "network.heartbeat", QUIT, CONTEXT, PluginRuntime.HEARTBEAT_INTERVAL, sessions.rejoinGrace(), true);
+			"network.join", "network.heartbeat", QUIT, CONTEXT, PluginRuntime.HEARTBEAT_INTERVAL, rejoinGrace, true);
 		lifecycle = new ActorLifecycle(this::queueLifecyclePoint, options, null, System::nanoTime);
 	}
 

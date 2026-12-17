@@ -17,12 +17,13 @@ import cc.fascinated.prism.client.lifecycle.ActivitySource;
 import cc.fascinated.prism.client.lifecycle.ActivityWindow;
 import cc.fascinated.prism.client.lifecycle.ActorLifecycle;
 import cc.fascinated.prism.client.lifecycle.LifecycleOptions;
+import cc.fascinated.prism.minecraft.config.DiskConfigStore;
+import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
 import cc.fascinated.prism.minecraft.entry.PlatformDetector;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.paper.entry.EntryOwnership;
 import cc.fascinated.prism.minecraft.paper.entry.ProxyLink;
-import cc.fascinated.prism.minecraft.paper.platform.PaperConfigFile;
 import cc.fascinated.prism.minecraft.paper.scheduler.ServerTasks;
 import cc.fascinated.prism.minecraft.paper.support.PaperTestSupport;
 import java.io.IOException;
@@ -62,7 +63,7 @@ final class PaperListenersTest {
 	Path serverRoot;
 
 	private ServerMock server;
-	private PluginRuntime runtime;
+	private PluginRuntime<PaperConfig> runtime;
 	private RecordingDestination destination;
 
 	@BeforeEach
@@ -200,18 +201,18 @@ final class PaperListenersTest {
 
 	private PlayerMock joinPlayer(boolean countInput, String playerName, PlatformDetector platformDetector) throws IOException {
 		PluginMock plugin = MockBukkit.createMockPlugin();
-		PaperConfigFile config = new PaperConfigFile(serverRoot.resolve("config.yml"));
-		config.writeText(
+		Path configFile = serverRoot.resolve("config.yml");
+		Files.writeString(configFile,
 			PaperTestSupport.configText(false) + """
 				sessions:
 				  count-input: %s
 				""".formatted(countInput)
 		);
 		PaperTestSupport.FakeScheduler scheduler = new PaperTestSupport.FakeScheduler();
-		runtime = PaperTestSupport.runtime(scheduler, new PaperTestSupport.RecordingLog(), config, (settings) -> destination);
+		runtime = PaperTestSupport.runtime(scheduler, new PaperTestSupport.RecordingLog(), new DiskConfigStore(configFile), (config) -> destination);
 		runtime.enable();
 		assertTrue(runtime.status().exportsEnabled(), () -> runtime.status().faults().toString());
-		EntryOwnership ownership = new EntryOwnership(runtime, config, scheduler, serverRoot);
+		EntryOwnership ownership = new EntryOwnership(runtime, scheduler, serverRoot);
 		ownership.resolve();
 		ProxyLink proxyLink = new ProxyLink(runtime, scheduler, ownership);
 		server.getPluginManager().registerEvents(

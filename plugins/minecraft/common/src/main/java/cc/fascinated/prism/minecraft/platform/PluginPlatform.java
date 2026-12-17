@@ -1,21 +1,25 @@
 package cc.fascinated.prism.minecraft.platform;
 
-import cc.fascinated.prism.client.delivery.ConnectionHealth;
-import cc.fascinated.prism.minecraft.config.PluginConfig;
-import cc.fascinated.prism.minecraft.config.PluginConfigFile;
+import cc.fascinated.prism.minecraft.config.ConfigRoot;
+import cc.fascinated.prism.minecraft.config.ConfigStore;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
+import cc.fascinated.prism.minecraft.lifecycle.BackendLifecycle;
 import cc.fascinated.prism.minecraft.lifecycle.PluginActivity;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import java.time.Clock;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
  * The platform pieces a runtime needs. Each adapter builds one at startup and hands it to {@link PluginRuntime}.
  *
- * @param configFile the platform's config.yml
+ * @param rootType the platform's config root class, which declares every key the config file may hold
+ * @param configStore where the platform's config file lives
  * @param scheduler the platform's timers and background threads
  * @param destinationFactory opens a Prism connection for a validated configuration
+ * @param backendLifecycleFactory builds the per-player lifecycle of an open connection, or null on a platform that
+ * reports no backend players
  * @param log the server console
  * @param clock the time source for console repeat intervals
  * @param activity reads the live figures the adapter tracks, called when the status is shown
@@ -23,11 +27,14 @@ import java.util.function.Supplier;
  * @param gameVersion the game version, at most 32 characters, or null when unknown
  * @param pluginVersion the version of this plugin, at most 64 characters
  * @param commandName the admin command's root word without the slash, such as {@code prism}, as players type it
+ * @param <T> the platform's config root type
  */
-public record PluginPlatform(
-	PluginConfigFile configFile,
+public record PluginPlatform<T extends ConfigRoot>(
+	Class<T> rootType,
+	ConfigStore configStore,
 	PluginScheduler scheduler,
-	Function<PluginConfig, PrismDestination> destinationFactory,
+	Function<T, PrismDestination> destinationFactory,
+	BiFunction<PrismDestination, T, BackendLifecycle> backendLifecycleFactory,
 	PluginLog log,
 	Clock clock,
 	Supplier<PluginActivity> activity,

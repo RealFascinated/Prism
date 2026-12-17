@@ -1,8 +1,6 @@
 package cc.fascinated.prism.minecraft.paper.entry;
 
-import cc.fascinated.prism.minecraft.config.PluginConfigFile;
-import cc.fascinated.prism.minecraft.config.PluginConfigLoad;
-import cc.fascinated.prism.minecraft.config.PluginConfigLoader;
+import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.platform.PluginScheduler;
 import cc.fascinated.prism.minecraft.status.PluginFault;
@@ -26,8 +24,7 @@ public final class EntryOwnership {
 	private static final String PAPER_GLOBAL_FILE = "config/paper-global.yml";
 	private static final String SPIGOT_FILE = "spigot.yml";
 
-	private final PluginRuntime runtime;
-	private final PluginConfigFile configFile;
+	private final PluginRuntime<PaperConfig> runtime;
 	private final PluginScheduler scheduler;
 	private final Path serverRoot;
 	private volatile Decision decision;
@@ -36,14 +33,13 @@ public final class EntryOwnership {
 	/**
 	 * Creates the resolver. Nothing is read until {@link #refresh()}.
 	 *
-	 * @param runtime receives the setup guidance shown to admins
-	 * @param configFile the plugin's config file, read for the geography setting and to check that setup is complete
+	 * @param runtime supplies the active config, whose geography setting and validity matter here, and receives the setup
+	 * guidance shown to admins
 	 * @param scheduler runs the file reads off the server thread
 	 * @param serverRoot the server's root folder, which holds {@code config/} and {@code spigot.yml}
 	 */
-	public EntryOwnership(PluginRuntime runtime, PluginConfigFile configFile, PluginScheduler scheduler, Path serverRoot) {
+	public EntryOwnership(PluginRuntime<PaperConfig> runtime, PluginScheduler scheduler, Path serverRoot) {
 		this.runtime = runtime;
-		this.configFile = configFile;
 		this.scheduler = scheduler;
 		this.serverRoot = serverRoot;
 	}
@@ -71,12 +67,12 @@ public final class EntryOwnership {
 	 * refresh that has no guidance to show.
 	 */
 	public synchronized void resolve() {
-		PluginConfigLoad load = PluginConfigLoader.load(configFile);
+		PaperConfig config = runtime.config();
 		Decision resolved;
-		if (load.config() == null) {
+		if (config == null) {
 			resolved = Decision.DISABLED;
 		} else {
-			resolved = decide(readFlags(serverRoot), load.config().geoEnabled());
+			resolved = decide(readFlags(serverRoot), config.geo.enabled);
 		}
 		decision = resolved;
 		if (resolved.guidance() != null || shownGuidance != null) {

@@ -2,7 +2,7 @@ package cc.fascinated.prism.minecraft.config;
 
 /** The config root of a Velocity proxy. It shares its sections with {@link PaperConfig} where the keys match. */
 @ConfigSection
-public final class VelocityConfig {
+public final class VelocityConfig implements ConfigRoot {
 
 	@ConfigKey
 	public PrismSection prism = new PrismSection();
@@ -18,4 +18,24 @@ public final class VelocityConfig {
 
 	@ConfigKey(comment = "Turn off a reading to stop sending it. Choose intervals from 5s to 5m unless noted.")
 	public VelocityCollectorsSection collectors = new VelocityCollectorsSection();
+
+	@Override
+	public PrismSection prism() {
+		return prism;
+	}
+
+	@Override
+	public ServerSection server() {
+		return server;
+	}
+
+	@Override
+	public GeoSection geo() {
+		return geo;
+	}
+
+	@Override
+	public SessionsSection sessions() {
+		return sessions;
+	}
 }

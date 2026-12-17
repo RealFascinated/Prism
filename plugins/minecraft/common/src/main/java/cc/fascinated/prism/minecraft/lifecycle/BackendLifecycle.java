@@ -4,7 +4,7 @@ import cc.fascinated.prism.client.Actor;
 import cc.fascinated.prism.client.lifecycle.ActorLifecycle;
 import cc.fascinated.prism.client.lifecycle.IdleActivitySource;
 import cc.fascinated.prism.client.lifecycle.LifecycleOptions;
-import cc.fascinated.prism.minecraft.config.PluginSessions;
+import cc.fascinated.prism.minecraft.config.PaperSessionsSection;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -28,7 +28,6 @@ public final class BackendLifecycle {
 	private static final String QUIT_EVENT = "player.quit";
 
 	private final PrismDestination destination;
-	private final PluginSessions sessions;
 	private final IdleActivitySource activitySource;
 	private final ActorLifecycle lifecycle;
 	private final Set<UUID> joinedPlayers = ConcurrentHashMap.newKeySet();
@@ -39,29 +38,19 @@ public final class BackendLifecycle {
 	 * @param destination the connection the events go through
 	 * @param sessions the timings and activity rules, frozen for this lifecycle
 	 */
-	public BackendLifecycle(PrismDestination destination, PluginSessions sessions) {
+	public BackendLifecycle(PrismDestination destination, PaperSessionsSection sessions) {
 		this.destination = destination;
-		this.sessions = sessions;
-		this.activitySource = new IdleActivitySource(sessions.afkTimeout());
+		this.activitySource = new IdleActivitySource(sessions.afkTimeout);
 		LifecycleOptions options = new LifecycleOptions(
 			JOIN_EVENT,
 			HEARTBEAT_EVENT,
 			QUIT_EVENT,
 			Map.of(LAYER_KEY, LAYER_VALUE),
 			PluginRuntime.HEARTBEAT_INTERVAL,
-			sessions.rejoinGrace(),
+			sessions.rejoinGrace,
 			false
 		);
 		this.lifecycle = destination.lifecycle(options, activitySource);
-	}
-
-	/**
-	 * Returns the settings this lifecycle was opened with.
-	 *
-	 * @return the sessions settings
-	 */
-	public PluginSessions sessions() {
-		return sessions;
 	}
 
 	/**

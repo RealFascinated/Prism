@@ -1,5 +1,6 @@
 package cc.fascinated.prism.minecraft.paper.entry;
 
+import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.entry.ProxyLinkMessage;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.platform.PluginScheduler;
@@ -23,7 +24,7 @@ public final class ProxyLink {
 	private static final String VELOCITY_NOTICE = "This server is behind a proxy without the Prism Velocity plugin. Install it on the proxy to count network sessions exactly. Until then each server visit counts as a session.";
 	private static final String BUNGEECORD_NOTICE = "This server is behind a proxy without the Prism BungeeCord plugin. Install it on the proxy to count network sessions exactly. Until then each server visit counts as a session.";
 
-	private final PluginRuntime runtime;
+	private final PluginRuntime<PaperConfig> runtime;
 	private final PluginScheduler scheduler;
 	private final EntryOwnership entryOwnership;
 	private boolean firstJoinSeen;
@@ -39,7 +40,7 @@ public final class ProxyLink {
 	 * @param scheduler runs the one-shot notice timer
 	 * @param entryOwnership supplies the forwarding decision
 	 */
-	public ProxyLink(PluginRuntime runtime, PluginScheduler scheduler, EntryOwnership entryOwnership) {
+	public ProxyLink(PluginRuntime<PaperConfig> runtime, PluginScheduler scheduler, EntryOwnership entryOwnership) {
 		this.runtime = runtime;
 		this.scheduler = scheduler;
 		this.entryOwnership = entryOwnership;

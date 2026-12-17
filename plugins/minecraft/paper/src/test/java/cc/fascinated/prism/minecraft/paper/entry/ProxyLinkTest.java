@@ -4,8 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.paper.support.PaperTestSupport;
+import cc.fascinated.prism.minecraft.support.MemoryConfigStore;
 import cc.fascinated.prism.minecraft.status.PluginFault;
 import cc.fascinated.prism.minecraft.status.PluginStatus;
 import java.io.IOException;
@@ -112,7 +114,7 @@ class ProxyLinkTest {
 	private final class Fixture {
 
 		final PaperTestSupport.FakeScheduler scheduler = new PaperTestSupport.FakeScheduler();
-		final PluginRuntime runtime;
+		final PluginRuntime<PaperConfig> runtime;
 		final ProxyLink link;
 
 		/**
@@ -131,9 +133,10 @@ class ProxyLinkTest {
 			} catch (IOException writeFailure) {
 				throw new IllegalStateException(writeFailure);
 			}
-			PaperTestSupport.MemoryConfigFile configFile = new PaperTestSupport.MemoryConfigFile(PaperTestSupport.configText(true));
-			this.runtime = PaperTestSupport.runtime(scheduler, new PaperTestSupport.RecordingLog(), configFile);
-			EntryOwnership ownership = new EntryOwnership(runtime, configFile, scheduler, serverRoot);
+			MemoryConfigStore configStore = new MemoryConfigStore(PaperTestSupport.configText(true));
+			this.runtime = PaperTestSupport.runtime(scheduler, new PaperTestSupport.RecordingLog(), configStore);
+			runtime.reload();
+			EntryOwnership ownership = new EntryOwnership(runtime, scheduler, serverRoot);
 			ownership.resolve();
 			this.link = new ProxyLink(runtime, scheduler, ownership);
 		}

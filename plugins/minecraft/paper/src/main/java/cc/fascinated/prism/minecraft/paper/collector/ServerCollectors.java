@@ -4,7 +4,7 @@ import cc.fascinated.prism.client.collector.Collector;
 import cc.fascinated.prism.client.collector.CollectorOptions;
 import cc.fascinated.prism.client.collector.CollectorScheduler;
 import cc.fascinated.prism.client.collector.HeapCollector;
-import cc.fascinated.prism.minecraft.config.PluginCollectors;
+import cc.fascinated.prism.minecraft.config.PaperCollectorsSection;
 import cc.fascinated.prism.minecraft.paper.scheduler.ServerTasks;
 import java.time.Duration;
 import java.util.function.IntSupplier;
@@ -67,14 +67,14 @@ public final class ServerCollectors {
 	 * @param scheduler the connection's collector scheduler
 	 * @param settings the collector settings from config.yml
 	 */
-	public void install(CollectorScheduler scheduler, PluginCollectors settings) {
-		register(scheduler, "online", new OnlineCollector(onlinePlayers), settings.online().enabled(), settings.online().interval(), READ_TIMEOUT, 1);
-		register(scheduler, "ticks", new TickCollector(tickReader), settings.ticks().enabled(), settings.ticks().interval(), READ_TIMEOUT, 2);
-		register(scheduler, "memory", new HeapCollector(HEAP_USED), settings.memory().enabled(), settings.memory().interval(), READ_TIMEOUT, 1);
-		register(scheduler, "worlds", new WorldCollector(tally), settings.worlds().enabled(), settings.worlds().interval(), READ_TIMEOUT, WORLD_SERIES_CAP);
-		register(scheduler, "mobs", new MobCollector(tally, settings.mobs().maxTypes()), settings.mobs().enabled(), settings.mobs().interval(),
-			READ_TIMEOUT, 2 * settings.mobs().maxTypes() + 2);
-		register(scheduler, "world-size", new WorldSizeCollector(tally), settings.worldSize().enabled(), settings.worldSize().interval(),
+	public void install(CollectorScheduler scheduler, PaperCollectorsSection settings) {
+		register(scheduler, "online", new OnlineCollector(onlinePlayers), settings.online.enabled, settings.online.interval, READ_TIMEOUT, 1);
+		register(scheduler, "ticks", new TickCollector(tickReader), settings.ticks.enabled, settings.ticks.interval, READ_TIMEOUT, 2);
+		register(scheduler, "memory", new HeapCollector(HEAP_USED), settings.memory.enabled, settings.memory.interval, READ_TIMEOUT, 1);
+		register(scheduler, "worlds", new WorldCollector(tally), settings.worlds.enabled, settings.worlds.interval, READ_TIMEOUT, WORLD_SERIES_CAP);
+		register(scheduler, "mobs", new MobCollector(tally, settings.mobs.maxTypes), settings.mobs.enabled, settings.mobs.interval,
+			READ_TIMEOUT, 2 * settings.mobs.maxTypes + 2);
+		register(scheduler, "world-size", new WorldSizeCollector(tally), settings.worldSize.enabled, settings.worldSize.interval,
 			WORLD_SIZE_TIMEOUT, WorldCollector.MAX_WORLDS);
 	}
 

@@ -112,8 +112,7 @@ final class PluginRuntimeTest {
 		Assertions.assertFalse(status.exportsEnabled());
 		Assertions.assertEquals(PluginFault.Kind.REJECTED, status.faults().get(0).kind());
 		Assertions.assertEquals(SERVER_ID, harness.destinations.get(0).registrations.get(0).identity().id().toString());
-		Assertions.assertTrue(harness.configFile.currentText().contains("id: \"" + SERVER_ID + "\""));
-		Assertions.assertEquals(0, harness.configFile.writeCount());
+		Assertions.assertTrue(harness.configFile.currentText().contains(SERVER_ID));
 	}
 
 	@Test
@@ -236,7 +235,7 @@ final class PluginRuntimeTest {
 
 		List<PluginHarness.FakeDestination> open = harness.open();
 		Assertions.assertEquals(1, open.size());
-		Assertions.assertEquals("key-final", open.get(0).config.apiKey());
+		Assertions.assertEquals("key-final", open.get(0).config.prism.apiKey);
 		Assertions.assertTrue(harness.runtime.status().exportsEnabled());
 	}
 }

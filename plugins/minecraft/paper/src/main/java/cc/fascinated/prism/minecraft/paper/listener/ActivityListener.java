@@ -1,6 +1,6 @@
 package cc.fascinated.prism.minecraft.paper.listener;
 
-import cc.fascinated.prism.minecraft.config.PluginSessions;
+import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.lifecycle.BackendLifecycle;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import org.bukkit.Location;
@@ -20,14 +20,14 @@ import org.bukkit.event.player.PlayerTeleportEvent;
  */
 public final class ActivityListener implements Listener {
 
-	private final PluginRuntime runtime;
+	private final PluginRuntime<PaperConfig> runtime;
 
 	/**
 	 * Creates the listener.
 	 *
 	 * @param runtime supplies the backend lifecycle and the sessions settings
 	 */
-	public ActivityListener(PluginRuntime runtime) {
+	public ActivityListener(PluginRuntime<PaperConfig> runtime) {
 		this.runtime = runtime;
 	}
 
@@ -80,8 +80,8 @@ public final class ActivityListener implements Listener {
 	}
 
 	private void markActiveWhenCountingInput(Player player) {
-		PluginSessions sessions = runtime.sessions();
-		if (sessions != null && sessions.countInput()) {
+		PaperConfig config = runtime.config();
+		if (config != null && config.sessions.countInput) {
 			markActive(player);
 		}
 	}

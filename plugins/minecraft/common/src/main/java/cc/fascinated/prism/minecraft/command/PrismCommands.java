@@ -34,7 +34,7 @@ public final class PrismCommands {
 	 * @param beforeReload refreshes platform settings after permission is checked
 	 */
 	public static <C extends Sender> void register(
-		CommandManager<C> manager, String commandName, PluginRuntime runtime, Runnable beforeReload
+		CommandManager<C> manager, String commandName, PluginRuntime<?> runtime, Runnable beforeReload
 	) {
 		manager.exceptionController()
 			.registerHandler(InvalidSyntaxException.class, context -> showUsage(manager, commandName, context.context().sender()))

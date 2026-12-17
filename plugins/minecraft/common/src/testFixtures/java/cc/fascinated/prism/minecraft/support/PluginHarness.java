@@ -15,9 +15,10 @@ import cc.fascinated.prism.client.lifecycle.ActivitySource;
 import cc.fascinated.prism.client.lifecycle.ActorLifecycle;
 import cc.fascinated.prism.client.lifecycle.LifecycleOptions;
 import cc.fascinated.prism.minecraft.command.PrismCommands;
-import cc.fascinated.prism.minecraft.config.PluginConfig;
+import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
 import cc.fascinated.prism.minecraft.entry.EntryJoin;
+import cc.fascinated.prism.minecraft.lifecycle.BackendLifecycle;
 import cc.fascinated.prism.minecraft.lifecycle.PluginActivity;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.platform.PluginLog;
@@ -57,8 +58,8 @@ public final class PluginHarness {
 	public final MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
 	public ConnectionState nextState = ConnectionState.OK;
 	public Function<ServerRegistration, ServerRegistrationResult> nextResponder = FakeDestination::accepted;
-	public MemoryConfigFile configFile;
-	public PluginRuntime runtime;
+	public MemoryConfigStore configFile;
+	public PluginRuntime<PaperConfig> runtime;
 
 	/**
 	 * Writes the config file with the given text and enables a new runtime on it.
@@ -66,8 +67,8 @@ public final class PluginHarness {
 	 * @param text the config.yml content
 	 */
 	public void start(String text) {
-		configFile = new MemoryConfigFile(text, text);
-		runtime = new PluginRuntime(platform());
+		configFile = new MemoryConfigStore(text);
+		runtime = new PluginRuntime<>(platform());
 		runtime.enable();
 	}
 
@@ -92,12 +93,13 @@ public final class PluginHarness {
 	}
 
 	/**
-	 * Returns the platform pieces wired to this harness.
+	 * Returns the platform pieces wired to this harness. It runs the Paper root, which declares every shared key.
 	 *
 	 * @return the platform
 	 */
-	public PluginPlatform platform() {
-		return new PluginPlatform(
+	public PluginPlatform<PaperConfig> platform() {
+		return new PluginPlatform<>(
+			PaperConfig.class,
 			configFile,
 			scheduler,
 			(config) -> {
@@ -105,6 +107,7 @@ public final class PluginHarness {
 				destinations.add(destination);
 				return destination;
 			},
+			(destination, config) -> new BackendLifecycle(destination, config.sessions()),
 			log,
 			clock,
 			() -> PluginActivity.NONE,
@@ -192,7 +195,7 @@ public final class PluginHarness {
 	 */
 	public static final class FakeDestination implements PrismDestination {
 
-		public final PluginConfig config;
+		public final PaperConfig config;
 		public final List<ServerRegistration> registrations = new ArrayList<>();
 		public final List<Point> points = new ArrayList<>();
 		public final List<Point> traitPoints = new ArrayList<>();
@@ -202,7 +205,7 @@ public final class PluginHarness {
 		public boolean closed;
 		private final ConnectionState state;
 
-		public FakeDestination(PluginConfig config, ConnectionState state, Function<ServerRegistration, ServerRegistrationResult> responder) {
+		public FakeDestination(PaperConfig config, ConnectionState state, Function<ServerRegistration, ServerRegistrationResult> responder) {
 			this.config = config;
 			this.state = state;
 			this.responder = responder;

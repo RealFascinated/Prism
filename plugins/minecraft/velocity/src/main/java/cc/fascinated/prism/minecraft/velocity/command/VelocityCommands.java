@@ -21,7 +21,7 @@ public final class VelocityCommands {
 	 * @param runtime Prism's current configuration and delivery status
 	 * @param commandName the root word without the slash, such as {@code prismv}
 	 */
-	public static void register(PluginContainer plugin, ProxyServer proxy, PluginRuntime runtime, String commandName) {
+	public static void register(PluginContainer plugin, ProxyServer proxy, PluginRuntime<?> runtime, String commandName) {
 		SenderMapper<CommandSource, VelocitySender> senderMapper = SenderMapper.create(VelocitySender::new, VelocitySender::source);
 		VelocityCommandManager<VelocitySender> manager = new VelocityCommandManager<>(
 			plugin, proxy, ExecutionCoordinator.simpleCoordinator(), senderMapper);

@@ -1,7 +1,7 @@
 package cc.fascinated.prism.minecraft.lifecycle;
 
 import cc.fascinated.prism.client.Point;
-import cc.fascinated.prism.minecraft.config.PluginSessions;
+import cc.fascinated.prism.minecraft.config.PaperSessionsSection;
 import cc.fascinated.prism.minecraft.support.PluginHarness;
 import java.util.Map;
 import java.util.UUID;
@@ -15,7 +15,7 @@ final class BackendLifecycleTest {
 	@Test
 	void testJoinSendsPlayerJoinWithBackendLayerAndTraits() {
 		PluginHarness.FakeDestination destination = new PluginHarness.FakeDestination(null, null, null);
-		BackendLifecycle lifecycle = new BackendLifecycle(destination, PluginSessions.DEFAULT);
+		BackendLifecycle lifecycle = new BackendLifecycle(destination, new PaperSessionsSection());
 		try {
 			boolean joined = lifecycle.join(PLAYER_ID, "Steve", Map.of("world", "world", "game_version", "1.21.11"), Map.of("world", "world"));
 
@@ -37,7 +37,7 @@ final class BackendLifecycleTest {
 	@Test
 	void testQuitAndQuitAllSendTheReasonAndForgetThePlayer() {
 		PluginHarness.FakeDestination destination = new PluginHarness.FakeDestination(null, null, null);
-		BackendLifecycle lifecycle = new BackendLifecycle(destination, PluginSessions.DEFAULT);
+		BackendLifecycle lifecycle = new BackendLifecycle(destination, new PaperSessionsSection());
 		try {
 			lifecycle.join(PLAYER_ID, "Steve", Map.of("world", "world", "game_version", "1.21.11"), Map.of());
 

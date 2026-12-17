@@ -1,10 +1,8 @@
 package cc.fascinated.prism.minecraft.velocity;
 
 import cc.fascinated.prism.client.collector.CollectorOptions;
-import cc.fascinated.prism.minecraft.config.DiskPluginConfigFile;
-import cc.fascinated.prism.minecraft.config.PluginCollectors;
-import cc.fascinated.prism.minecraft.config.PluginConfig;
-import cc.fascinated.prism.minecraft.config.PluginSessions;
+import cc.fascinated.prism.minecraft.config.DiskConfigStore;
+import cc.fascinated.prism.minecraft.config.VelocityConfig;
 import cc.fascinated.prism.minecraft.destination.PrismClientDestination;
 import cc.fascinated.prism.minecraft.lifecycle.PluginActivity;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
@@ -27,7 +25,6 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
-import java.util.Set;
 import org.slf4j.Logger;
 
 @Plugin(id = "prism", name = "Prism", version = PrismVelocity.VERSION, dependencies = {
@@ -43,7 +40,7 @@ public final class PrismVelocity {
 	private final ProxyServer proxy;
 	private final Logger logger;
 	private final Path dataDirectory;
-	private PluginRuntime runtime;
+	private PluginRuntime<VelocityConfig> runtime;
 	private NetworkListener network;
 	private volatile ProxyOnlineCollector online;
 
@@ -57,10 +54,12 @@ public final class PrismVelocity {
 	@Subscribe
 	public void onInitialize(ProxyInitializeEvent event) {
 		VelocityLog log = new VelocityLog(logger);
-		PluginPlatform platform = new PluginPlatform(
-			configFile(dataDirectory),
+		PluginPlatform<VelocityConfig> platform = new PluginPlatform<>(
+			VelocityConfig.class,
+			new DiskConfigStore(dataDirectory.resolve("config.yml")),
 			new VelocityScheduler(proxy.getScheduler(), this),
 			this::openDestination,
+			null,
 			log,
 			Clock.systemUTC(),
 			this::activity,
@@ -69,7 +68,7 @@ public final class PrismVelocity {
 			VERSION,
 			COMMAND_NAME
 		);
-		runtime = new PluginRuntime(platform);
+		runtime = new PluginRuntime<>(platform);
 		network = new NetworkListener(runtime, proxy::isShuttingDown, BedrockDetector.create(proxy.getPluginManager(), log));
 		proxy.getChannelRegistrar().register(NetworkListener.LINK_CHANNEL);
 		proxy.getEventManager().register(this, network);
@@ -86,22 +85,13 @@ public final class PrismVelocity {
 		return EventTask.resumeWhenComplete(runtime.disable());
 	}
 
-	static DiskPluginConfigFile configFile(Path dataDirectory) {
-		return new DiskPluginConfigFile(dataDirectory.resolve("config.yml"), PrismVelocity.class, Set.of(
-			PluginSessions.REJOIN_GRACE_PATH,
-			PluginCollectors.ONLINE_PATH + ".enabled",
-			PluginCollectors.ONLINE_PATH + ".interval"
-		));
-	}
-
-	private PrismClientDestination openDestination(PluginConfig config) {
+	private PrismClientDestination openDestination(VelocityConfig config) {
 		PrismClientDestination destination = PrismClientDestination.open(config,
 			error -> logger.warn("Prism connection problem: {}", error.reason()));
-		PluginCollectors.Reading settings = config.collectors().online();
 		ProxyOnlineCollector collector = new ProxyOnlineCollector(network::onlineCount, runtime::exportsEnabled);
 		online = collector;
 		destination.collectors().register("online", collector,
-			new CollectorOptions(settings.enabled(), settings.interval(), Duration.ofSeconds(2), 1));
+			new CollectorOptions(config.collectors.online.enabled, config.collectors.online.interval, Duration.ofSeconds(2), 1));
 		return destination;
 	}
 

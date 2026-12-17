@@ -6,10 +6,10 @@ import cc.fascinated.prism.client.ServerRegistrationResult;
 import cc.fascinated.prism.client.delivery.ConnectionHealth;
 import cc.fascinated.prism.client.delivery.ConnectionState;
 import cc.fascinated.prism.client.delivery.DeliveryStats;
-import cc.fascinated.prism.minecraft.config.PluginConfig;
-import cc.fascinated.prism.minecraft.config.PluginConfigLoad;
-import cc.fascinated.prism.minecraft.config.PluginConfigLoader;
-import cc.fascinated.prism.minecraft.config.PluginSessions;
+import cc.fascinated.prism.client.ServerIdentity;
+import cc.fascinated.prism.minecraft.config.ConfigLoad;
+import cc.fascinated.prism.minecraft.config.ConfigRoot;
+import cc.fascinated.prism.minecraft.config.PluginConfigEngine;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
 import cc.fascinated.prism.minecraft.entry.EntryJoin;
 import cc.fascinated.prism.minecraft.entry.EntryReporter;
@@ -32,7 +32,7 @@ import net.kyori.adventure.text.Component;
  * enable, on reload (which covers a rename) and every five minutes, so a corrected key or a restored project resumes
  * exports without a restart. Exports stay off until a registration succeeds and while the last one failed.
  */
-public final class PluginRuntime {
+public final class PluginRuntime<T extends ConfigRoot> {
 
 	/** How often a running server registers again and repeats an unchanged admin notice. */
 	static final Duration REGISTRATION_INTERVAL = Duration.ofMinutes(5);
@@ -50,7 +50,7 @@ public final class PluginRuntime {
 	private static final String SERVER_DELETED_NOTICE =
 		"This server was deleted in Prism. Remove its server ID line from the config to add it again as a new server.";
 
-	private final PluginPlatform platform;
+	private final PluginPlatform<T> platform;
 	private final AdminNotifier adminNotifier;
 
 	/**
@@ -61,7 +61,7 @@ public final class PluginRuntime {
 
 	private List<PluginFault> configFaults = List.of();
 	private PluginFault setupNotice;
-	private PluginConfig activeConfig;
+	private T activeConfig;
 	private PrismDestination destination;
 	private BackendLifecycle backendLifecycle;
 	private ProxyLifecycle proxyLifecycle;
@@ -77,7 +77,7 @@ public final class PluginRuntime {
 	 *
 	 * @param platform the platform pieces supplied by the adapter
 	 */
-	public PluginRuntime(PluginPlatform platform) {
+	public PluginRuntime(PluginPlatform<T> platform) {
 		this.platform = platform;
 		this.adminNotifier = new AdminNotifier(platform.log(), platform.clock(), platform.commandName());
 	}
@@ -102,9 +102,9 @@ public final class PluginRuntime {
 		if (disabled) {
 			return;
 		}
-		PluginConfigLoad load = PluginConfigLoader.load(platform.configFile());
+		ConfigLoad<T> load = PluginConfigEngine.load(platform.rootType(), platform.configStore(), platform.log());
 		configFaults = load.faults();
-		PluginConfig config = load.config();
+		T config = load.root();
 		if (config == null) {
 			activeConfig = null;
 			closeDestination();
@@ -205,7 +205,7 @@ public final class PluginRuntime {
 			List.copyOf(faults),
 			lastRegisteredAt,
 			lastFault,
-			activeConfig == null ? null : activeConfig.serverName(),
+			activeConfig == null ? null : activeConfig.server().name,
 			platform.software(),
 			platform.pluginVersion(),
 			health,
@@ -225,15 +225,15 @@ public final class PluginRuntime {
 		if (!exportsEnabled()) {
 			return false;
 		}
-		return entryReporter.report(destination, activeConfig.geoEnabled(), join);
+		return entryReporter.report(destination, activeConfig.geo().enabled, join);
 	}
 
 	public synchronized boolean geoEnabled() {
-		return activeConfig != null && activeConfig.geoEnabled();
+		return activeConfig != null && activeConfig.geo().enabled;
 	}
 
 	public synchronized UUID serverId() {
-		return activeConfig == null ? null : activeConfig.identity().id();
+		return activeConfig == null ? null : UUID.fromString(activeConfig.server().id);
 	}
 
 	public synchronized void reportProxyJoin(EntryJoin join) {
@@ -241,9 +241,9 @@ public final class PluginRuntime {
 			return;
 		}
 		if (proxyLifecycle == null) {
-			proxyLifecycle = new ProxyLifecycle(destination, activeConfig.sessions());
+			proxyLifecycle = new ProxyLifecycle(destination, activeConfig.sessions().rejoinGrace);
 		}
-		proxyLifecycle.join(entryReporter, activeConfig.geoEnabled(), join);
+		proxyLifecycle.join(entryReporter, activeConfig.geo().enabled, join);
 	}
 
 	public synchronized void reportProxySwitch(UUID playerUuid, UUID connectionId, String playerName, String fromServer, String toServer) {
@@ -260,29 +260,30 @@ public final class PluginRuntime {
 	}
 
 	/**
-	 * Returns the sessions settings the server currently runs with.
+	 * Returns the config the server runs with, typed by the platform's root.
 	 *
-	 * @return the settings, or null while no valid configuration is open
+	 * @return the validated config, or null while no valid configuration is open
 	 */
-	public synchronized PluginSessions sessions() {
-		return activeConfig == null ? null : activeConfig.sessions();
+	public synchronized T config() {
+		return activeConfig;
 	}
 
 	/**
 	 * Returns the backend player lifecycle of the open connection, creating it on first use. Its events are sent even
 	 * while registration fails, so a quit always follows its join.
 	 *
-	 * @return the lifecycle, or null while no valid configuration is open
+	 * @return the lifecycle, or null while no valid configuration is open or the platform has no backend lifecycle
 	 */
 	public synchronized BackendLifecycle backendLifecycle() {
-		if (destination == null) {
+		if (destination == null || platform.backendLifecycleFactory() == null) {
 			return null;
 		}
 		if (backendLifecycle == null) {
-			backendLifecycle = new BackendLifecycle(destination, activeConfig.sessions());
+			backendLifecycle = platform.backendLifecycleFactory().apply(destination, activeConfig);
 		}
 		return backendLifecycle;
 	}
+
 
 	/**
 	 * Queues a backend point that is not part of a player lifecycle, such as {@code player.death}. Dropped while exports
@@ -338,8 +339,8 @@ public final class PluginRuntime {
 		}
 		PrismDestination target = destination;
 		ServerRegistration registration = new ServerRegistration(
-			activeConfig.identity(),
-			activeConfig.serverName(),
+			new ServerIdentity(UUID.fromString(activeConfig.server().id)),
+			activeConfig.server().name,
 			platform.software(),
 			platform.pluginVersion(),
 			platform.gameVersion()
@@ -417,11 +418,11 @@ public final class PluginRuntime {
 		}
 	}
 
-	private static boolean sameConnection(PluginConfig previous, PluginConfig next) {
+	private static boolean sameConnection(ConfigRoot previous, ConfigRoot next) {
 		return previous != null
-			&& previous.prismUrl().equals(next.prismUrl())
-			&& previous.apiKey().equals(next.apiKey())
-			&& previous.identity().equals(next.identity());
+			&& previous.prism().url.equals(next.prism().url)
+			&& previous.prism().apiKey.equals(next.prism().apiKey)
+			&& previous.server().id.equals(next.server().id);
 	}
 
 	private static PluginFault faultFor(ConnectionState state) {

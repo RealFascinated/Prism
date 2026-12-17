@@ -6,12 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.paper.entry.EntryOwnership.Decision;
 import cc.fascinated.prism.minecraft.paper.entry.EntryOwnership.FlagState;
 import cc.fascinated.prism.minecraft.paper.entry.EntryOwnership.Forwarding;
 import cc.fascinated.prism.minecraft.paper.entry.EntryOwnership.ForwardingFlags;
 import cc.fascinated.prism.minecraft.paper.support.PaperTestSupport;
+import cc.fascinated.prism.minecraft.support.MemoryConfigStore;
 import cc.fascinated.prism.minecraft.status.PluginFault;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -90,9 +92,10 @@ class EntryOwnershipTest {
 	@Test
 	void resolveReadsTheConfigAndShowsGuidanceWhenAutoCannotDecide() {
 		PaperTestSupport.FakeScheduler scheduler = new PaperTestSupport.FakeScheduler();
-		PaperTestSupport.MemoryConfigFile configFile = new PaperTestSupport.MemoryConfigFile(PaperTestSupport.configText(true));
-		PluginRuntime runtime = PaperTestSupport.runtime(scheduler, new PaperTestSupport.RecordingLog(), configFile);
-		EntryOwnership ownership = new EntryOwnership(runtime, configFile, scheduler, serverRoot);
+		MemoryConfigStore configStore = new MemoryConfigStore(PaperTestSupport.configText(true));
+		PluginRuntime<PaperConfig> runtime = PaperTestSupport.runtime(scheduler, new PaperTestSupport.RecordingLog(), configStore);
+		runtime.reload();
+		EntryOwnership ownership = new EntryOwnership(runtime, scheduler, serverRoot);
 
 		ownership.refresh();
 
@@ -108,9 +111,10 @@ class EntryOwnershipTest {
 	@Test
 	void resolveDisablesEntriesWhenTheConfigIsUnusable() {
 		PaperTestSupport.FakeScheduler scheduler = new PaperTestSupport.FakeScheduler();
-		PaperTestSupport.MemoryConfigFile configFile = new PaperTestSupport.MemoryConfigFile("prism:\n  url: \"https://analytics.example.com/api\"\n");
-		PluginRuntime runtime = PaperTestSupport.runtime(scheduler, new PaperTestSupport.RecordingLog(), configFile);
-		EntryOwnership ownership = new EntryOwnership(runtime, configFile, scheduler, serverRoot);
+		MemoryConfigStore configStore = new MemoryConfigStore("prism:\n  url: \"https://analytics.example.com/api\"\n");
+		PluginRuntime<PaperConfig> runtime = PaperTestSupport.runtime(scheduler, new PaperTestSupport.RecordingLog(), configStore);
+		runtime.reload();
+		EntryOwnership ownership = new EntryOwnership(runtime, scheduler, serverRoot);
 
 		ownership.refresh();
 

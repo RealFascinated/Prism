@@ -1,13 +1,16 @@
 package cc.fascinated.prism.minecraft.paper.support;
 
-import cc.fascinated.prism.minecraft.config.PluginConfig;
-import cc.fascinated.prism.minecraft.config.PluginConfigFile;
+import cc.fascinated.prism.client.delivery.ConnectionState;
+import cc.fascinated.prism.minecraft.config.ConfigStore;
+import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
+import cc.fascinated.prism.minecraft.lifecycle.BackendLifecycle;
 import cc.fascinated.prism.minecraft.lifecycle.PluginActivity;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.platform.PluginLog;
 import cc.fascinated.prism.minecraft.platform.PluginPlatform;
 import cc.fascinated.prism.minecraft.platform.PluginScheduler;
+import cc.fascinated.prism.minecraft.support.PluginHarness;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -43,27 +46,27 @@ public final class PaperTestSupport {
 	}
 
 	/**
-	 * Creates a runtime whose platform pieces are all fakes.
+	 * Creates a runtime whose destination is a fake connection that accepts every registration.
 	 *
 	 * @param scheduler the fake scheduler
 	 * @param log the fake console
-	 * @param configFile the fake config file
+	 * @param configStore the config file the runtime loads
 	 * @return a runtime that has not been enabled
 	 */
-	public static PluginRuntime runtime(FakeScheduler scheduler, RecordingLog log, MemoryConfigFile configFile) {
-		return runtime(scheduler, log, configFile, (config) -> {
-			throw new IllegalStateException("No destination is opened in these tests.");
-		});
+	public static PluginRuntime<PaperConfig> runtime(FakeScheduler scheduler, RecordingLog log, ConfigStore configStore) {
+		return runtime(scheduler, log, configStore, (config) -> new PluginHarness.FakeDestination(
+			config, ConnectionState.OK, PluginHarness.FakeDestination::accepted));
 	}
 
-	public static PluginRuntime runtime(
-		FakeScheduler scheduler, RecordingLog log, PluginConfigFile configFile,
-		Function<PluginConfig, PrismDestination> destinationFactory
+	public static PluginRuntime<PaperConfig> runtime(
+		FakeScheduler scheduler, RecordingLog log, ConfigStore configStore, Function<PaperConfig, PrismDestination> destinationFactory
 	) {
-		return new PluginRuntime(new PluginPlatform(
-			configFile,
+		return new PluginRuntime<>(new PluginPlatform<>(
+			PaperConfig.class,
+			configStore,
 			scheduler,
 			destinationFactory,
+			(destination, config) -> new BackendLifecycle(destination, config.sessions()),
 			log,
 			Clock.fixed(Instant.parse("2026-12-17T00:00:00Z"), ZoneOffset.UTC),
 			() -> PluginActivity.NONE,
@@ -133,31 +136,6 @@ public final class PaperTestSupport {
 				this.interval = interval;
 				this.task = task;
 			}
-		}
-	}
-
-	/** An in-memory config.yml. */
-	public static final class MemoryConfigFile implements PluginConfigFile {
-
-		private String text;
-
-		public MemoryConfigFile(String text) {
-			this.text = text;
-		}
-
-		@Override
-		public String readText() {
-			return text;
-		}
-
-		@Override
-		public void writeText(String newText) {
-			this.text = newText;
-		}
-
-		@Override
-		public String defaultText() {
-			return text;
 		}
 	}
 

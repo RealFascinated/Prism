@@ -2,9 +2,11 @@ package cc.fascinated.prism.minecraft.paper;
 
 import cc.fascinated.prism.client.collector.CollectorScheduler;
 import cc.fascinated.prism.minecraft.command.PrismCommands;
-import cc.fascinated.prism.minecraft.config.PluginConfig;
+import cc.fascinated.prism.minecraft.config.DiskConfigStore;
+import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.destination.PrismClientDestination;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
+import cc.fascinated.prism.minecraft.lifecycle.BackendLifecycle;
 import cc.fascinated.prism.minecraft.lifecycle.PluginActivity;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.paper.collector.ServerCollectors;
@@ -14,7 +16,6 @@ import cc.fascinated.prism.minecraft.paper.entry.ProxyLink;
 import cc.fascinated.prism.minecraft.paper.listener.ActivityListener;
 import cc.fascinated.prism.minecraft.paper.listener.PlayerListener;
 import cc.fascinated.prism.minecraft.paper.listener.WorldListener;
-import cc.fascinated.prism.minecraft.paper.platform.PaperConfigFile;
 import cc.fascinated.prism.minecraft.paper.platform.PaperLog;
 import cc.fascinated.prism.minecraft.paper.scheduler.ServerTasks;
 import cc.fascinated.prism.minecraft.platform.PluginPlatform;
@@ -43,7 +44,7 @@ public final class PrismPlugin extends JavaPlugin {
 	static final String COMMAND_NAME = "prism";
 
 	private ServerTasks tasks;
-	private PluginRuntime runtime;
+	private PluginRuntime<PaperConfig> runtime;
 	private EntryOwnership entryOwnership;
 	private ProxyLink proxyLink;
 	private ServerCollectors serverCollectors;
@@ -51,16 +52,18 @@ public final class PrismPlugin extends JavaPlugin {
 	@Override
 	public void onEnable() {
 		tasks = ServerTasks.create(this);
-		PaperConfigFile configFile = new PaperConfigFile(getDataFolder().toPath().resolve("config.yml"));
+		DiskConfigStore configStore = new DiskConfigStore(getDataFolder().toPath().resolve("config.yml"));
 		PaperLog log = new PaperLog(getLogger());
 		WorldTally worldTally = new WorldTally();
 		WorldListener worldListener = new WorldListener(worldTally);
 		worldListener.registerLoadedWorlds();
 		serverCollectors = new ServerCollectors(worldTally, ServerCollectors.tickReaderFor(this), () -> runtime == null ? 0 : runtime.trackedPlayers());
-		PluginPlatform platform = new PluginPlatform(
-			configFile,
+		PluginPlatform<PaperConfig> platform = new PluginPlatform<>(
+			PaperConfig.class,
+			configStore,
 			tasks,
 			(config) -> openDestination(config, log),
+			(destination, config) -> new BackendLifecycle(destination, config.sessions()),
 			log,
 			Clock.systemUTC(),
 			() -> runtime == null ? PluginActivity.NONE : new PluginActivity(runtime.trackedPlayers(), Map.of()),
@@ -69,8 +72,8 @@ public final class PrismPlugin extends JavaPlugin {
 			getPluginMeta().getVersion(),
 			COMMAND_NAME
 		);
-		runtime = new PluginRuntime(platform);
-		entryOwnership = new EntryOwnership(runtime, configFile, tasks, serverRoot());
+		runtime = new PluginRuntime<>(platform);
+		entryOwnership = new EntryOwnership(runtime, tasks, serverRoot());
 		proxyLink = new ProxyLink(runtime, tasks, entryOwnership);
 
 		Bukkit.getMessenger().registerIncomingPluginChannel(this, ProxyLink.CHANNEL, (channel, player, message) -> proxyLink.acceptMessage(message));
@@ -94,10 +97,10 @@ public final class PrismPlugin extends JavaPlugin {
 	 * @param log receives connection problems
 	 * @return the connection
 	 */
-	private PrismDestination openDestination(PluginConfig config, PaperLog log) {
+	private PrismDestination openDestination(PaperConfig config, PaperLog log) {
 		PrismClientDestination destination = PrismClientDestination.open(config, (error) -> log.warn("Prism connection problem: " + error.reason()));
 		CollectorScheduler collectors = destination.collectors();
-		serverCollectors.install(collectors, config.collectors());
+		serverCollectors.install(collectors, config.collectors);
 		return destination;
 	}
 
