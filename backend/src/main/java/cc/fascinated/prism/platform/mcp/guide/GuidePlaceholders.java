@@ -66,6 +66,7 @@ final class GuidePlaceholders {
 		values.put("actor_metrics_lifecycle", actorMetrics(ActorFamily.LIFECYCLE));
 		values.put("actor_horizon_max", String.valueOf(ActorQueryCompiler.MAX_HORIZON_DAYS));
 		values.put("actor_max_cohort_probes", String.valueOf(queryProperties.maxCohortProbes()));
+		values.put("actor_max_distribution_days", String.valueOf(queryProperties.maxDistributionDays()));
 		values.put("actor_metrics_unavailable", Arrays.stream(ActorMetric.values())
 			.filter((metric) -> !metric.available())
 			.map((metric) -> "`" + metric.wireName() + "`")

@@ -121,6 +121,18 @@ public final class ActorSessionSql {
 	 * @return the CTEs that select the winning version, then filter its stream and remove tombstones
 	 */
 	static String versions(ActorPlan plan) {
+		return versions(plan, "reportToMs");
+	}
+
+	/**
+	 * Builds the same versions as {@link #versions(ActorPlan)}, but reads sessions that start before the named parameter,
+	 * so a query can look past its reported window for follow-up sessions.
+	 *
+	 * @param plan           the plan, which carries the scope and stream
+	 * @param untilParameter the name of the Int64 parameter holding the exclusive end of the start times, in epoch milliseconds
+	 * @return the CTEs that select the winning version, then filter its stream and remove tombstones
+	 */
+	static String versions(ActorPlan plan, String untilParameter) {
 		String scope = plan.partitionValue() == null ? "'actor'" : "'partition'";
 		String partition = plan.partitionValue() == null
 			? ""
@@ -134,7 +146,7 @@ public final class ActorSessionSql {
 			+ "FROM actor_sessions WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
 			+ "AND publish_revision <= {revision:UInt64} AND toString(scope) = " + scope + partition
 			+ " AND started_at >= fromUnixTimestamp64Milli({scanFromMs:Int64}) "
-			+ "AND started_at < fromUnixTimestamp64Milli({reportToMs:Int64}) "
+			+ "AND started_at < fromUnixTimestamp64Milli({" + untilParameter + ":Int64}) "
 			+ "ORDER BY publish_revision DESC LIMIT 1 BY actor_id, partition_key, started_at), "
 			+ "visible_sessions AS (SELECT * FROM versions WHERE superseded = 0" + stream + ")";
 	}

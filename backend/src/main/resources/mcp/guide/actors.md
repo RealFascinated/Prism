@@ -34,6 +34,21 @@ A query names metrics of one family only.
 
 Not available yet: {{actor_metrics_unavailable}}.
 
+## Session distributions
+
+Query endpoint only, not on dashboards. Set `source: "actors"`, `actor_kind`, the window, and a `distribution` object `{ "measure": "..." }` with no `aggregation`, `metrics` or `interval`. The answer is in `distribution`, and every answer carries `coverage` as usual.
+
+- `first_session_ms_buckets`: each actor's first session in the window, bucketed by its connected length in milliseconds. `edges` gives the bucket lower bounds and `counts` the actors per bucket.
+- `early_dropoff`: first sessions shorter than ten minutes. `dropped` is that count, `eligible` the first sessions counted, `early_dropoff_rate` the ratio of the two.
+- `second_session_gap_ms`: from the end of each first session to the next session, bucketed the same way, over a seven-day follow-up. `no_second` counts mature first sessions with no second session in that week.
+- `playtime_ms_buckets`: each actor's connected time in the window, summed over its sessions and bucketed.
+- `activity_grid`: one cell per ISO weekday (`weekday`, Monday 1 to Sunday 7) and UTC `hour`. `average_actors` is the mean distinct actors active in that hour over `observed_hours`; a cell with no observed hour has a null average.
+
+Counts are actors. `pending` are starts whose outcome is not known yet, `censored` are first sessions that began before the retained history and are left out, and `estimated` are first sessions whose end is estimated. Each may move until its follow-up has settled. A count the data cannot give yet is `null` with `status` `building` or `partial`, never zero. Report a null as unknown.
+
+The window may span at most {{actor_max_distribution_days}} days.
+
+
 ## Acquisition groups
 
 Each actor records a first-touch value for every acquisition dimension of its kind, when it is first seen. Use `acquisition_dimension` with a cohort metric to split cohorts by that value.

@@ -27,6 +27,7 @@ import java.util.List;
  * @param presence    presence answers only: the measure's values
  * @param cohortMatrix retention matrix answers only: the matrix
  * @param returnInterval average return interval answers only: the interval
+ * @param distribution session distribution answers only: the buckets or grid, with the counts behind them
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record QueryResponse(
@@ -45,7 +46,8 @@ public record QueryResponse(
 	@JsonProperty("coverage") @Schema(description = "`actors` source only: what the actor data behind the answer covers. Null values mean unavailable, never zero.") ActorCoverageResponse coverage,
 	@JsonProperty("presence") @Schema(description = "Presence answers only: the measure's values, with the snapshot they were read from.") PresenceResult presence,
 	@JsonProperty("cohort_matrix") @Schema(description = "Retention matrix answers only.") CohortMatrix cohortMatrix,
-	@JsonProperty("return_interval") @Schema(description = "Average return interval answers only.") ReturnInterval returnInterval) {
+	@JsonProperty("return_interval") @Schema(description = "Average return interval answers only.") ReturnInterval returnInterval,
+	@JsonProperty("distribution") @Schema(description = "Session distribution answers only.") ActorDistribution distribution) {
 
 	/**
 	 * Builds the response of a presence query, which carries its values in {@code presence} and no series or table.
@@ -58,6 +60,6 @@ public record QueryResponse(
 	 */
 	public static QueryResponse ofPresence(Instant from, Instant to, long elapsedMs, PresenceResult presence) {
 		return new QueryResponse(from, to, elapsedMs, null, null, null, null, null, null, null, null, null, null,
-			presence, null, null);
+			presence, null, null, null);
 	}
 }

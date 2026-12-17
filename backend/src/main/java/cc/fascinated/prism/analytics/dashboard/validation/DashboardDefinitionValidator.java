@@ -323,6 +323,9 @@ public class DashboardDefinitionValidator {
 		if (query.has("cohort_matrix")) {
 			throw invalid(prefix + ".query.cohort_matrix: retention matrices are not available on dashboards");
 		}
+		if (query.has("distribution")) {
+			throw invalid(prefix + ".query.distribution: session distributions are not available on dashboards");
+		}
 		String aggregation = query.path("aggregation").asString();
 		boolean retentionAggregation = ActorRetentionService.RETENTION_CURVE.equals(aggregation)
 			|| ActorRetentionService.AVERAGE_RETURN_INTERVAL.equals(aggregation);

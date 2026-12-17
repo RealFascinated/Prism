@@ -49,7 +49,8 @@ public class QueryService {
 	private final QueryRunner queryRunner;
 	private final ActorQueryService actorQueryService;
 	private final ActorPresenceService actorPresenceService;
-		private final ActorRetentionService actorRetentionService;
+	private final ActorRetentionService actorRetentionService;
+	private final ActorDistributionService actorDistributionService;
 	private final UsageQueryRunner usageQueryRunner;
 	private final MetricKindLookup metricKindLookup;
 	private final Clock clock;
@@ -57,7 +58,8 @@ public class QueryService {
 	public QueryService(AccessService accessService, ActorKindService actorKindService, QueryCompiler compiler,
 		QueryProperties properties, QueryRunner queryRunner, ActorQueryService actorQueryService,
 		ActorPresenceService actorPresenceService, ActorRetentionService actorRetentionService,
-			UsageQueryRunner usageQueryRunner, MetricKindLookup metricKindLookup, Clock clock) {
+		ActorDistributionService actorDistributionService, UsageQueryRunner usageQueryRunner,
+		MetricKindLookup metricKindLookup, Clock clock) {
 		this.accessService = accessService;
 		this.actorKindService = actorKindService;
 		this.compiler = compiler;
@@ -66,6 +68,7 @@ public class QueryService {
 		this.actorQueryService = actorQueryService;
 		this.actorPresenceService = actorPresenceService;
 		this.actorRetentionService = actorRetentionService;
+		this.actorDistributionService = actorDistributionService;
 		this.usageQueryRunner = usageQueryRunner;
 		this.metricKindLookup = metricKindLookup;
 		this.clock = clock;
@@ -94,9 +97,18 @@ public class QueryService {
 		if (request.cohortMatrix() != null && source != QuerySource.ACTORS) {
 			throw QueryErrors.invalid("cohort_matrix is available with the actors source only");
 		}
+		if (request.distribution() != null && source != QuerySource.ACTORS) {
+			throw QueryErrors.invalid("distribution is available with the actors source only");
+		}
+		if (request.distribution() != null && request.cohortMatrix() != null) {
+			throw QueryErrors.invalid("distribution cannot be combined with cohort_matrix");
+		}
 		if (source == QuerySource.ACTORS) {
 			if (request.presence() != null) {
 				return actorPresenceService.query(authorisedProjectId, project, request);
+			}
+			if (ActorDistributionService.handles(request)) {
+				return actorDistributionService.query(authorisedProjectId, project, request);
 			}
 			return ActorRetentionService.handles(request)
 				? actorRetentionService.query(authorisedProjectId, project, request)
@@ -173,7 +185,7 @@ public class QueryService {
 		boolean grouped = !compiled.groupBy().isEmpty();
 		return new QueryResponse(Instant.ofEpochMilli(compiled.fromMillis()), Instant.ofEpochMilli(compiled.toMillis()),
 			elapsedMs, compiled.interval().wireName(), timestamps, series, null, null, grouped ? totalGroups : null,
-			grouped ? totalGroups > series.size() : null, null, null, null, null, null, null);
+			grouped ? totalGroups > series.size() : null, null, null, null, null, null, null, null);
 	}
 
 	/**
@@ -239,7 +251,7 @@ public class QueryService {
 		long groupCount = grouped ? totalGroups : series.size() / metricCount;
 		return new QueryResponse(Instant.ofEpochMilli(compiled.fromMillis()), Instant.ofEpochMilli(compiled.toMillis()),
 			elapsedMs, compiled.interval().wireName(), timestamps, series, null, null, grouped ? groupCount : null,
-			grouped ? groupCount > series.size() / metricCount : null, null, null, null, null, null, null);
+			grouped ? groupCount > series.size() / metricCount : null, null, null, null, null, null, null, null);
 	}
 
 	/**
@@ -274,7 +286,7 @@ public class QueryService {
 			}
 		}
 		return new QueryResponse(Instant.ofEpochMilli(compiled.fromMillis()), Instant.ofEpochMilli(compiled.toMillis()),
-			elapsedMs, compiled.interval().wireName(), timestamps, null, null, null, null, null, bounds, cells, null, null, null, null);
+			elapsedMs, compiled.interval().wireName(), timestamps, null, null, null, null, null, bounds, cells, null, null, null, null, null);
 	}
 
 	private static double[][] emptyMetrics(CompiledQuery compiled, int bucketCount) {
@@ -311,7 +323,7 @@ public class QueryService {
 			}
 		}
 		return new QueryResponse(Instant.ofEpochMilli(compiled.fromMillis()), Instant.ofEpochMilli(compiled.toMillis()),
-			elapsedMs, null, null, null, columns, tableRows, totalRows, totalRows > tableRows.size(), null, null, null, null, null, null);
+			elapsedMs, null, null, null, columns, tableRows, totalRows, totalRows > tableRows.size(), null, null, null, null, null, null, null);
 	}
 
 	/**
