@@ -7,6 +7,7 @@ import cc.fascinated.prism.minecraft.command.PrismCommands;
 import cc.fascinated.prism.minecraft.config.PluginSessions;
 import cc.fascinated.prism.minecraft.entry.EntryAddress;
 import cc.fascinated.prism.minecraft.entry.EntryJoin;
+import cc.fascinated.prism.minecraft.entry.PlatformDetector;
 import cc.fascinated.prism.minecraft.lifecycle.BackendLifecycle;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.paper.entry.EntryOwnership;
@@ -40,6 +41,7 @@ public final class PlayerListener implements Listener {
 	private final EntryOwnership entryOwnership;
 	private final ProxyLink proxyLink;
 	private final ServerTasks tasks;
+	private final PlatformDetector platformDetector;
 
 	/** The entry connection of each joined player, so its record is forgotten when the player quits. */
 	private final Map<UUID, UUID> connectionIds = new ConcurrentHashMap<>();
@@ -51,12 +53,15 @@ public final class PlayerListener implements Listener {
 	 * @param entryOwnership supplies whether this server reports entries
 	 * @param proxyLink sees each join so the proxy notice timer can start
 	 * @param tasks delivers admin notices on the admin's thread
+	 * @param platformDetector classifies entries owned by this server
 	 */
-	public PlayerListener(PluginRuntime runtime, EntryOwnership entryOwnership, ProxyLink proxyLink, ServerTasks tasks) {
+	public PlayerListener(PluginRuntime runtime, EntryOwnership entryOwnership, ProxyLink proxyLink, ServerTasks tasks,
+		PlatformDetector platformDetector) {
 		this.runtime = runtime;
 		this.entryOwnership = entryOwnership;
 		this.proxyLink = proxyLink;
 		this.tasks = tasks;
+		this.platformDetector = platformDetector;
 	}
 
 	/**
@@ -153,19 +158,20 @@ public final class PlayerListener implements Listener {
 		};
 	}
 
-	private static EntryJoin directEntry(UUID connectionId, Player player, EntryOwnership.Decision decision, long rejoinGraceMillis) {
+	private EntryJoin directEntry(UUID connectionId, Player player, EntryOwnership.Decision decision, long rejoinGraceMillis) {
 		InetSocketAddress virtualHost = player.getVirtualHost();
 		String host = virtualHost == null ? null : virtualHost.getHostString();
 		ClientIp clientAddress = decision.countryInput() ? EntryAddress.numericPeer(player.getAddress()) : null;
+		UUID playerId = player.getUniqueId();
 		return new EntryJoin(
 			connectionId,
-			player.getUniqueId(),
+			playerId,
 			player.getName(),
 			EntryJoin.Layer.DIRECT,
 			rejoinGraceMillis,
 			null,
 			host,
-			null,
+			platformDetector.detect(playerId),
 			clientAddress
 		);
 	}

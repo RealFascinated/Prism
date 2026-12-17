@@ -103,6 +103,10 @@ Send `prism.actor_traits` with the actor's pair and a `trait_revision` (a UUIDv7
 - The body has `name`, `software` (`paper`, `folia` or `velocity`), `plugin_version`, and `game_version` for backends. A backend that sits behind a proxy also sends `proxy`: `{"id": "<proxy server id>", "backend": "<name in the proxy config>"}`.
 - Register at startup, after a reload, after a name change, and about every five minutes. A registration of an archived server is refused until it is restored. `list_servers` returns the active servers of a Minecraft project with their ids, for filters and variables on the server label.
 
+### Bedrock players
+
+The entry owner sends `platform` on `network.join`: `bedrock` when Floodgate, or Geyser when Floodgate is absent, says the player is on Bedrock, otherwise `java`. The owner is the proxy in front of the network, or a Paper server that accepts players directly; backends behind a proxy never send it. Install Floodgate on the entry owner to count Bedrock players. A standalone or remote Geyser without Floodgate reports its players as `java`, because their accounts authenticate as Java. If a lookup fails, the entry has no `platform`.
+
 ## After the first flush
 
 Wait one flush interval, then `list_metrics` to confirm the metric and its kind, `list_metric_labels` to confirm the labels, and build panels from the metrics guide topic.

@@ -9,6 +9,7 @@ import cc.fascinated.prism.client.Point;
 import cc.fascinated.prism.minecraft.config.DiskPluginConfigFile;
 import cc.fascinated.prism.minecraft.config.PluginConfigLoad;
 import cc.fascinated.prism.minecraft.config.PluginConfigLoader;
+import cc.fascinated.prism.minecraft.entry.PlatformDetector;
 import cc.fascinated.prism.minecraft.entry.ProxyLinkMessage;
 import cc.fascinated.prism.minecraft.status.PluginFault;
 import cc.fascinated.prism.minecraft.support.PluginHarness;
@@ -18,6 +19,7 @@ import com.velocitypowered.api.event.connection.PluginMessageEvent;
 import com.velocitypowered.api.event.connection.PostLoginEvent;
 import com.velocitypowered.api.event.player.KickedFromServerEvent;
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
+import com.velocitypowered.api.plugin.PluginManager;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
@@ -35,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.kyori.adventure.text.Component;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -58,11 +61,16 @@ final class NetworkListenerTest {
 
 	@Test
 	void reportsOneJoinSwitchAndQuitAndLinksEachBackend() throws IOException {
-		NetworkListener listener = start(true);
+		AtomicInteger classifications = new AtomicInteger();
+		NetworkListener listener = start(true, PlatformDetector.forDeployment(playerId -> {
+			classifications.incrementAndGet();
+			return PLAYER_UUID.equals(playerId);
+		}, null));
 		FakeConnection player = new FakeConnection("Example.COM.");
 		listener.onPostLogin(new PostLoginEvent(player.player));
 		assertTrue(points().isEmpty());
 		assertEquals(0, listener.onlineCount());
+		assertEquals(0, classifications.get());
 
 		player.connect(listener, "lobby");
 		harness.runtime.reload();
@@ -74,7 +82,8 @@ final class NetworkListenerTest {
 
 		assertEquals(List.of("network.join", "network.switch", "network.quit"), points().stream().map(Point::name).toList());
 		assertEquals(Map.of("layer", "proxy", "player_name", PLAYER_NAME, "to_server", "lobby", "join_host", "example.com",
-			"rejoin_grace_ms", 60_000L), points().get(0).properties());
+			"rejoin_grace_ms", 60_000L, "platform", "bedrock"), points().get(0).properties());
+		assertEquals(1, classifications.get());
 		assertEquals(Map.of("layer", "proxy", "player_name", PLAYER_NAME, "from_server", "lobby", "to_server", "survival"),
 			points().get(1).properties());
 		assertEquals(Map.of("layer", "proxy", "player_name", PLAYER_NAME, "from_server", "survival", "reason", "disconnected"),
@@ -85,6 +94,22 @@ final class NetworkListenerTest {
 		assertEquals(3, player.links.size());
 		assertLink(player.links.getFirst(), "lobby");
 		assertLink(player.links.getLast(), "survival");
+	}
+
+	@Test
+	void unavailableLookupStillReportsTheAcceptedEntry() {
+		NetworkListener listener = start(false, PlatformDetector.forDeployment(null, playerId -> {
+			throw new IllegalStateException("Geyser API unavailable");
+		}));
+		FakeConnection player = new FakeConnection(null);
+		listener.onPostLogin(new PostLoginEvent(player.player));
+		player.connect(listener, "lobby");
+
+		Point entry = points().getFirst();
+		assertEquals("network.join", entry.name());
+		assertEquals(PLAYER_UUID.toString(), entry.actor().id());
+		assertEquals(PLAYER_NAME, entry.properties().get("player_name"));
+		assertFalse(entry.properties().containsKey("platform"));
 	}
 
 	@Test
@@ -102,6 +127,7 @@ final class NetworkListenerTest {
 
 		assertEquals(List.of("network.join", "network.quit", "network.join"), points().stream().map(Point::name).toList());
 		assertEquals(points().getFirst().actor(), points().getLast().actor());
+		assertEquals("java", points().getFirst().properties().get("platform"));
 		assertEquals(60_000L, points().getFirst().properties().get("rejoin_grace_ms"));
 		assertEquals(60_000L, points().getLast().properties().get("rejoin_grace_ms"));
 		assertEquals(1, listener.onlineCount());
@@ -234,9 +260,17 @@ final class NetworkListenerTest {
 	}
 
 	private NetworkListener start(boolean geoEnabled) {
+		PluginManager plugins = fake(PluginManager.class, (proxy, method, arguments) -> {
+			assertEquals("getPlugin", method.getName());
+			return Optional.empty();
+		});
+		return start(geoEnabled, BedrockDetector.create(plugins));
+	}
+
+	private NetworkListener start(boolean geoEnabled, PlatformDetector platformDetector) {
 		String text = PluginHarness.configText("Proxy", PluginHarness.SERVER_ID);
 		harness.start(text.replace("enabled: true", "enabled: " + geoEnabled));
-		return new NetworkListener(harness.runtime, () -> shuttingDown);
+		return new NetworkListener(harness.runtime, () -> shuttingDown, platformDetector);
 	}
 
 	private List<Point> points() {

@@ -2,6 +2,7 @@ pluginManagement {
 	repositories {
 		gradlePluginPortal()
 		maven("https://repo.papermc.io/repository/maven-public/")
+		maven("https://repo.opencollab.dev/main/")
 	}
 }
 
@@ -10,6 +11,7 @@ dependencyResolutionManagement {
 	repositories {
 		mavenCentral()
 		maven("https://repo.papermc.io/repository/maven-public/")
+		maven("https://repo.opencollab.dev/main/")
 	}
 }
 

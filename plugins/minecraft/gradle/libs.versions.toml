@@ -3,6 +3,8 @@ prism-client = "0.3.0"
 paper = "1.21.11-R0.1-SNAPSHOT"
 folia = "1.21.11-R0.1-SNAPSHOT"
 velocity = "3.4.0"
+floodgate = "2.2.5-SNAPSHOT"
+geyser = "2.9.4-SNAPSHOT"
 shadow = "9.6.1"
 plugin-yml = "0.9.0"
 junit = "6.1.3"
@@ -23,6 +25,8 @@ prism-client = { module = "cc.fascinated.prism:prism-client", version.ref = "pri
 paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper" }
 folia-api = { module = "dev.folia:folia-api", version.ref = "folia" }
 velocity-api = { module = "com.velocitypowered:velocity-api", version.ref = "velocity" }
+floodgate-api = { module = "org.geysermc.floodgate:api", version.ref = "floodgate" }
+geyser-api = { module = "org.geysermc.geyser:api", version.ref = "geyser" }
 shadow-gradle-plugin = { module = "com.gradleup.shadow:shadow-gradle-plugin", version.ref = "shadow" }
 configurate-yaml = { module = "org.spongepowered:configurate-yaml", version.ref = "configurate" }
 mockbukkit = { module = "org.mockbukkit.mockbukkit:mockbukkit-v1.21", version.ref = "mockbukkit" }

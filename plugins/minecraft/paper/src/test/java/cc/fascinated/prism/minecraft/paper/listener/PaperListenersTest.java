@@ -1,6 +1,7 @@
 package cc.fascinated.prism.minecraft.paper.listener;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cc.fascinated.prism.client.Actor;
@@ -17,6 +18,7 @@ import cc.fascinated.prism.client.lifecycle.ActivityWindow;
 import cc.fascinated.prism.client.lifecycle.ActorLifecycle;
 import cc.fascinated.prism.client.lifecycle.LifecycleOptions;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
+import cc.fascinated.prism.minecraft.entry.PlatformDetector;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.paper.entry.EntryOwnership;
 import cc.fascinated.prism.minecraft.paper.entry.ProxyLink;
@@ -24,13 +26,16 @@ import cc.fascinated.prism.minecraft.paper.platform.PaperConfigFile;
 import cc.fascinated.prism.minecraft.paper.scheduler.ServerTasks;
 import cc.fascinated.prism.minecraft.paper.support.PaperTestSupport;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -98,6 +103,40 @@ final class PaperListenersTest {
 	}
 
 	@Test
+	void directEntryClassifiesTheRuntimeIdAndKeepsTheExactPlayerName() throws IOException {
+		writeForwardingSettings(false);
+		AtomicReference<UUID> classifiedPlayer = new AtomicReference<>();
+		PlatformDetector detector = PlatformDetector.forDeployment(null, playerId -> {
+			classifiedPlayer.set(playerId);
+			return true;
+		});
+
+		PlayerMock player = joinPlayer(false, "Prefix_Alex", detector);
+
+		Point entry = event("network.join");
+		assertEquals("direct", entry.properties().get("layer"));
+		assertEquals("bedrock", entry.properties().get("platform"));
+		assertEquals("Prefix_Alex", entry.properties().get("player_name"));
+		assertEquals(actor(player), entry.actor());
+		assertEquals(player.getUniqueId(), classifiedPlayer.get());
+		assertFalse(event("player.join").properties().containsKey("platform"));
+	}
+
+	@Test
+	void forwardedPlayerJoinsWithoutClassifyingPlatform() throws IOException {
+		writeForwardingSettings(true);
+		PlatformDetector detector = PlatformDetector.forDeployment(playerId -> {
+			throw new AssertionError("Velocity owns entry");
+		}, null);
+
+		PlayerMock player = joinPlayer(false, "Prefix_Alex", detector);
+
+		assertEquals(actor(player), event("player.join").actor());
+		assertFalse(event("player.join").properties().containsKey("platform"));
+		assertTrue(destination.points.stream().noneMatch(point -> point.name().equals("network.join")));
+	}
+
+	@Test
 	void deathReportsTheDamageTypeAndWorld() throws IOException {
 		PlayerMock player = joinPlayer(false);
 
@@ -154,7 +193,18 @@ final class PaperListenersTest {
 		assertEquals(countInput, activeMillis(player) > 0);
 	}
 
+	private void writeForwardingSettings(boolean velocityEnabled) throws IOException {
+		Files.createDirectories(serverRoot.resolve("config"));
+		Files.writeString(serverRoot.resolve("config/paper-global.yml"),
+			"proxies:\n  velocity:\n    enabled: " + velocityEnabled + "\n");
+		Files.writeString(serverRoot.resolve("spigot.yml"), "settings:\n  bungeecord: false\n");
+	}
+
 	private PlayerMock joinPlayer(boolean countInput) throws IOException {
+		return joinPlayer(countInput, "Alex", PlatformDetector.forDeployment(null, null));
+	}
+
+	private PlayerMock joinPlayer(boolean countInput, String playerName, PlatformDetector platformDetector) throws IOException {
 		PluginMock plugin = MockBukkit.createMockPlugin();
 		PaperConfigFile config = new PaperConfigFile(serverRoot.resolve("config.yml"));
 		config.writeText(
@@ -170,9 +220,10 @@ final class PaperListenersTest {
 		EntryOwnership ownership = new EntryOwnership(runtime, config, scheduler, serverRoot);
 		ownership.resolve();
 		ProxyLink proxyLink = new ProxyLink(runtime, scheduler, ownership);
-		server.getPluginManager().registerEvents(new PlayerListener(runtime, ownership, proxyLink, ServerTasks.create(plugin)), plugin);
+		server.getPluginManager().registerEvents(
+			new PlayerListener(runtime, ownership, proxyLink, ServerTasks.create(plugin), platformDetector), plugin);
 		server.getPluginManager().registerEvents(new ActivityListener(runtime), plugin);
-		return server.addPlayer("Alex");
+		return server.addPlayer(playerName);
 	}
 
 	private Point event(String name) {

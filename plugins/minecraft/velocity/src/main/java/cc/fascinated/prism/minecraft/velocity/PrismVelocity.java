@@ -19,6 +19,7 @@ import com.velocitypowered.api.event.EventTask;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
+import com.velocitypowered.api.plugin.Dependency;
 import com.velocitypowered.api.plugin.Plugin;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
 import com.velocitypowered.api.proxy.ProxyServer;
@@ -29,7 +30,10 @@ import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
 
-@Plugin(id = "prism", name = "Prism", version = PrismVelocity.VERSION)
+@Plugin(id = "prism", name = "Prism", version = PrismVelocity.VERSION, dependencies = {
+	@Dependency(id = "floodgate", optional = true),
+	@Dependency(id = "geyser", optional = true)
+})
 public final class PrismVelocity {
 
 	static final String VERSION = "0.1.0";
@@ -62,7 +66,7 @@ public final class PrismVelocity {
 			VERSION
 		);
 		runtime = new PluginRuntime(platform);
-		network = new NetworkListener(runtime, proxy::isShuttingDown);
+		network = new NetworkListener(runtime, proxy::isShuttingDown, BedrockDetector.create(proxy.getPluginManager()));
 		proxy.getChannelRegistrar().register(NetworkListener.LINK_CHANNEL);
 		proxy.getEventManager().register(this, network);
 		VelocityCommands.register(proxy.getPluginManager().ensurePluginContainer(this), proxy, runtime);

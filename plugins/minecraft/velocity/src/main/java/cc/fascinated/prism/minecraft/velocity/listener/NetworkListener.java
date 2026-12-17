@@ -6,6 +6,7 @@ import cc.fascinated.prism.minecraft.config.PluginSessions;
 import cc.fascinated.prism.minecraft.entry.EntryAddress;
 import cc.fascinated.prism.minecraft.entry.EntryHostNormalizer;
 import cc.fascinated.prism.minecraft.entry.EntryJoin;
+import cc.fascinated.prism.minecraft.entry.PlatformDetector;
 import cc.fascinated.prism.minecraft.entry.ProxyLinkMessage;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import com.velocitypowered.api.event.Subscribe;
@@ -29,12 +30,14 @@ public final class NetworkListener {
 
 	private final PluginRuntime runtime;
 	private final BooleanSupplier shuttingDown;
+	private final PlatformDetector platformDetector;
 	private final Map<Player, Connection> connections = new IdentityHashMap<>();
 	private volatile int onlineCount;
 
-	public NetworkListener(PluginRuntime runtime, BooleanSupplier shuttingDown) {
+	public NetworkListener(PluginRuntime runtime, BooleanSupplier shuttingDown, PlatformDetector platformDetector) {
 		this.runtime = runtime;
 		this.shuttingDown = shuttingDown;
+		this.platformDetector = platformDetector;
 	}
 
 	@Subscribe
@@ -118,7 +121,8 @@ public final class NetworkListener {
 		PluginSessions sessions = runtime.sessions();
 		if (sessions != null) {
 			runtime.reportProxyJoin(new EntryJoin(connection.id, connection.playerUuid, connection.playerName,
-				EntryJoin.Layer.PROXY, sessions.rejoinGrace().toMillis(), backend, connection.host, null, connection.address));
+				EntryJoin.Layer.PROXY, sessions.rejoinGrace().toMillis(), backend, connection.host,
+				platformDetector.detect(connection.playerUuid), connection.address));
 		}
 		connection.host = null;
 		connection.address = null;

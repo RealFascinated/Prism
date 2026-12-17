@@ -7,6 +7,8 @@ dependencies {
 	implementation(libs.prism.client)
 	implementation(libs.cloud.velocity)
 	compileOnly(libs.velocity.api)
+	compileOnly(libs.floodgate.api)
+	compileOnly(libs.geyser.api)
 	annotationProcessor(libs.velocity.api)
 	testImplementation(testFixtures(project(":common")))
 	testImplementation(libs.velocity.api)

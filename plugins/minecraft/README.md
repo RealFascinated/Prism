@@ -83,6 +83,18 @@ The `server.id` line is absent from every example. The first start adds a fresh 
 
 Copying a whole `plugins/prism` folder to a second server copies its `server.id` too. Two installations with one ID write into the same Prism server record, so their events and metrics merge and one of them is rejected at registration. Delete the `server.id` line on the copy (or give it a new server name) and restart or run `/prism reload`: the copy gets a fresh ID. Never keep one ID on two installations.
 
+## Bedrock players
+
+The server that reports a player's entry sends `platform` on `network.join`: `bedrock` when a Bedrock bridge says the player is on Bedrock, otherwise `java`. The player's runtime UUID stays the actor ID, so accounts are never linked. The bridge is chosen once at startup from the plugins installed on the entry owner:
+
+- Floodgate installed: Floodgate decides.
+- Floodgate absent and Geyser installed locally (`Geyser-Spigot` on Paper, `geyser` on Velocity): Geyser decides.
+- Neither installed: every player is `java`.
+
+Install Floodgate on the entry owner to count Bedrock players. The owner is the proxy in front of the network, or a Paper server that accepts players directly. Backends behind a proxy never classify, because the proxy sends their entries.
+
+Coverage limit: a standalone or remote Geyser without Floodgate cannot be told apart from Java from the local server, because its players authenticate as Java accounts. They are reported as `java`. If a bridge lookup fails, the entry is sent without `platform` and the other entry facts are unchanged.
+
 ## Commands and admin notices
 
 - `/prism status` (also `/prism info`) shows the version, the server name, the connection state, the last success and error, event and metric counts, queued, in-flight and dropped items, tracked players and collector readings, and every current problem.
