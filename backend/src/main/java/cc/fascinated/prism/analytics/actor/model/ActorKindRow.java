@@ -50,6 +50,10 @@ public class ActorKindRow {
 	@Column(name = "built_at")
 	private Instant builtAt;
 
+	/** When the build last attempted the kind, published or not; {@code null} before the first attempt. */
+	@Column(name = "last_attempted_at")
+	private Instant lastAttemptedAt;
+
 	@Column(name = "history_from")
 	private Instant historyFrom;
 

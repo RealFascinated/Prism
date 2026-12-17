@@ -12,6 +12,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Runs the actor build for a batch of kinds. Each kind is published by {@link SessionPublisher} and then has its old
@@ -30,6 +32,7 @@ public class ActorBuildService {
 	private final SessionPublisher sessionPublisher;
 	private final VersionCleanup versionCleanup;
 	private final Clock clock;
+	private final TransactionTemplate transactionTemplate;
 
 	/**
 	 * Creates the service.
@@ -38,13 +41,15 @@ public class ActorBuildService {
 	 * @param sessionPublisher publishes one kind's session versions
 	 * @param versionCleanup removes the versions a publication left behind
 	 * @param clock the build time source
+	 * @param transactionManager records the attempts of a run in one short transaction, before any publication
 	 */
 	public ActorBuildService(ActorKindRepository actorKindRepository, SessionPublisher sessionPublisher,
-		VersionCleanup versionCleanup, Clock clock) {
+		VersionCleanup versionCleanup, Clock clock, PlatformTransactionManager transactionManager) {
 		this.actorKindRepository = actorKindRepository;
 		this.sessionPublisher = sessionPublisher;
 		this.versionCleanup = versionCleanup;
 		this.clock = clock;
+		this.transactionTemplate = new TransactionTemplate(transactionManager);
 	}
 
 	/**
@@ -57,6 +62,11 @@ public class ActorBuildService {
 	public List<KindBuild> runBatch(int kindLimit) {
 		Instant publishAt = clock.instant();
 		List<ActorKindRow> candidates = actorKindRepository.findBuildCandidates(PageRequest.of(0, kindLimit));
+		transactionTemplate.executeWithoutResult((status) -> {
+			for (ActorKindRow candidate : candidates) {
+				actorKindRepository.markAttempted(candidate.getProjectId(), candidate.getKind(), publishAt);
+			}
+		});
 		List<KindBuild> builds = new ArrayList<>(candidates.size());
 		for (ActorKindRow candidate : candidates) {
 			builds.add(buildKind(candidate, publishAt));

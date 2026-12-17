@@ -22,13 +22,13 @@ ClickHouse `ALTER TABLE … DELETE` rewrites only the data parts that contain a 
 
 ```bash
 set -e
-test -z "$(find backend/src/main/resources/db/migration/postgres -name 'V16__*.sql' -print)"
+test -z "$(find backend/src/main/resources/db/migration/postgres -name 'V17__*.sql' -print)"
 test -z "$(find backend/src/main/resources/db/migration/clickhouse -name 'V59__*.sql' -print)"
 ```
 
 ## Tasks
 
-1. Add R/db/migration/postgres/V16__minecraft_server_deletion.sql altering minecraft_servers only: deletion_state, deletion_stage, deletion_requested_at, completed_units, total_units, last_error_code, deletion_job_id and deleted_at. Keep name and versions on the tombstone. No lease columns: the job's single execution comes from db-scheduler. Map them in A/game/minecraft/server/model/MinecraftServerRow.java with @Modifying compare-and-set transitions in A/game/minecraft/server/repository/MinecraftServerRepository.java.
+1. Add R/db/migration/postgres/V17__minecraft_server_deletion.sql altering minecraft_servers only: deletion_state, deletion_stage, deletion_requested_at, completed_units, total_units, last_error_code, deletion_job_id and deleted_at. Keep name and versions on the tombstone. No lease columns: the job's single execution comes from db-scheduler. Map them in A/game/minecraft/server/model/MinecraftServerRow.java with @Modifying compare-and-set transitions in A/game/minecraft/server/repository/MinecraftServerRepository.java.
 
 2. Extend A/game/minecraft/server/{controller/MinecraftServerController,service/MinecraftServerService,dto/MinecraftServerResponse}.java and add A/game/minecraft/server/dto/DeleteMinecraftServerRequest.java. POST /api/v1/projects/{projectId}/minecraft/servers/{id}/deletion requires active EDIT_SETTINGS, CSRF, the exact current name and revision. In one transaction mark the server deleting, audit the request and enqueue a durable project-scoped db-scheduler job. Repeated requests return the same job. GET detail reports the stage and progress. No restore and no upsert over a deleting or deleted server.
 
@@ -61,7 +61,7 @@ Step 32 measures and reports: the mutation time, bytes read and rewritten, parts
 ```bash
 set -e
 docker compose -f docker/compose.dev.yml up -d
-test "$(find backend/src/main/resources/db/migration/postgres -name 'V16__*.sql' | wc -l)" -eq 1
+test "$(find backend/src/main/resources/db/migration/postgres -name 'V17__*.sql' | wc -l)" -eq 1
 test "$(find backend/src/main/resources/db/migration/clickhouse -name 'V59__*.sql' | wc -l)" -eq 0
 (cd backend && flock "$TMPDIR/gradle.lock" ./gradlew exportOpenApi > "$TMPDIR/gradle-28-api.log" 2>&1)
 (cd frontend && bun run generate:api)
@@ -78,4 +78,4 @@ tail -n 80 "$TMPDIR/gradle-28-build.log"
 
 ## Hand-off
 
-V16 tombstones outlive the data. No ClickHouse migration is added: V59 stays unused (owner ruling 2026-12-17). Later server-scoped metadata (vote sites, annotations, alert rules) adds a cleanup stage to MinecraftServerDeletionService; nothing actor-level is ever deleted by it.
+V17 tombstones outlive the data. No ClickHouse migration is added: V59 stays unused (owner ruling 2026-12-17). Later server-scoped metadata (vote sites, annotations, alert rules) adds a cleanup stage to MinecraftServerDeletionService; nothing actor-level is ever deleted by it.

@@ -143,6 +143,49 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 	}
 
 	/**
+	 * A retry of a retention change that already completed changes nothing: the same rows remain and the fence is lifted.
+	 */
+	@Test
+	void aRepeatedRetentionChangeLeavesTheSameRows() {
+		UUID projectId = projectWithKind(365);
+		insertEvent(projectId, "player.join", "old", daysAgo(10), 365);
+		insertEvent(projectId, "player.join", "recent", daysAgo(1), 365);
+		jdbcTemplate.update("UPDATE projects SET retention_days = 5 WHERE id = ?", projectId);
+		projectCleanupService.applyRetention(projectId);
+		String afterFirstRun = actorDayDigest(projectId) + eventCount(projectId, "recent");
+
+		projectCleanupService.applyRetention(projectId);
+
+		assertThat(actorDayDigest(projectId) + eventCount(projectId, "recent")).isEqualTo(afterFirstRun);
+		assertThat(kind(projectId).isFenced()).isFalse();
+	}
+
+	/**
+	 * Deleting a project removes its events, first-touch states and bindings of every revision, and the project row
+	 * goes only after the counts are verified.
+	 */
+	@Test
+	void deletionRemovesEveryRelationOfTheProject() {
+		UUID projectId = projectWithKind(365);
+		client.execute("INSERT INTO actor_touch_bindings (project_id, actor_kind, revision, event_name, dimension) "
+			+ "VALUES ('" + projectId + "', '" + KIND + "', 1, 'network.join', 'country'), ('" + projectId + "', '"
+			+ KIND + "', 2, 'network.join', 'country')").join();
+		insertEvent(projectId, "network.join", "a1", daysAgo(3), 365);
+		assertThat(firstTouchRows(projectId)).isPositive();
+		jdbcTemplate.update("UPDATE projects SET deletion_requested_at = now() WHERE id = ?", projectId);
+
+		projectCleanupService.deleteProject(projectId);
+
+		assertThat(eventCount(projectId, "a1")).isZero();
+		assertThat(firstTouchRows(projectId)).isZero();
+		assertThat(client.queryAll("SELECT count() AS row_count FROM actor_touch_bindings "
+			+ "WHERE project_id = {projectId:UUID}", Map.of("projectId", projectId.toString())).getFirst()
+			.getLong("row_count")).isZero();
+		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM projects WHERE id = ?", Integer.class, projectId))
+			.isZero();
+	}
+
+	/**
 	 * Creates a project with one enabled actor kind and the given retention.
 	 *
 	 * @param retentionDays the project's retention in days
@@ -169,6 +212,12 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 		return client.queryAll("SELECT count() AS row_count FROM events WHERE project_id = {projectId:UUID} "
 			+ "AND actor_id = {actorId:String}", Map.of("projectId", projectId.toString(), "actorId", actorId))
 			.getFirst().getLong("row_count");
+	}
+
+	private long firstTouchRows(UUID projectId) {
+		return client.queryAll("SELECT count() AS row_count FROM actor_first_touch "
+			+ "WHERE project_id = {projectId:UUID}", Map.of("projectId", projectId.toString())).getFirst()
+			.getLong("row_count");
 	}
 
 	private long actorDayRows(UUID projectId) {

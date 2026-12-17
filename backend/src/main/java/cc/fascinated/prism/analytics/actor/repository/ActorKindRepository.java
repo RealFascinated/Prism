@@ -41,14 +41,29 @@ public interface ActorKindRepository extends JpaRepository<ActorKindRow, UUID> {
 
 	/**
 	 * Lists the kinds a build run should publish next. Only kinds of projects not marked for deletion and not fenced are
-	 * listed. Kinds never built come first, then the least recently built, so every kind gets its turn.
+	 * listed. The least recently attempted kinds come first, so a quiet kind that publishes nothing still gives way to the
+	 * others; the least recently built breaks ties.
 	 *
 	 * @param page the first page of candidates, sized to the most kinds one run publishes
 	 * @return the candidate kinds, in the order they should be built
 	 */
 	@Query("SELECT k FROM ActorKindRow k, ProjectRow p WHERE p.id = k.projectId AND p.deletionRequestedAt IS NULL "
-		+ "AND k.fenced = FALSE ORDER BY k.builtAt ASC NULLS FIRST, k.projectId, k.kind")
+		+ "AND k.fenced = FALSE ORDER BY k.lastAttemptedAt ASC NULLS FIRST, k.builtAt ASC NULLS FIRST, k.projectId, k.kind")
 	List<ActorKindRow> findBuildCandidates(Pageable page);
+
+	/**
+	 * Records that the build attempted a kind, so the next run considers the others first. Called for every candidate of
+	 * a run before any of them is published.
+	 *
+	 * @param projectId the project
+	 * @param kind the kind name
+	 * @param attemptedAt the time of the attempt
+	 * @return the number of kinds updated, 1 when the kind exists
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("UPDATE ActorKindRow k SET k.lastAttemptedAt = :attemptedAt WHERE k.projectId = :projectId AND k.kind = :kind")
+	int markAttempted(@Param("projectId") UUID projectId, @Param("kind") String kind,
+		@Param("attemptedAt") Instant attemptedAt);
 
 	/**
 	 * Reads one kind of a project.

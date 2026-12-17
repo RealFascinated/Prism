@@ -17,9 +17,9 @@ import org.springframework.stereotype.Component;
 public class ProjectEventMaintenance {
 
 	private static final List<String> TABLES = List.of("events", "events_hourly", "actor_day", "actor_sessions",
-		"actor_touch_bindings");
+		"actor_touch_bindings", "actor_first_touch");
 	private static final List<String> RETENTION_TABLES = List.of("events", "events_hourly", "actor_day",
-		"actor_sessions");
+		"actor_sessions", "actor_first_touch");
 
 	private final Client client;
 	private final ClickHouseMutations mutations;
@@ -76,6 +76,23 @@ public class ProjectEventMaintenance {
 		mutations.run("ALTER TABLE events_hourly DELETE WHERE project_id = {projectId:UUID} "
 			+ "AND hour < fromUnixTimestamp64Milli({nowMillis:Int64}) - toIntervalDay(least(retention_days, "
 			+ "{retentionDays:UInt16}))", parameters);
+		mutations.run("ALTER TABLE actor_first_touch DELETE WHERE project_id = {projectId:UUID} "
+			+ "AND first_at < fromUnixTimestamp64Milli({nowMillis:Int64}) - toIntervalDay(least(retention_days, "
+			+ "{retentionDays:UInt16}))", parameters);
+	}
+
+	/**
+	 * Tells whether any stored event of a project keeps longer than a retention, which is how a shrink is recognised: the
+	 * events carry the retention they were written under, and a retention change rewrites them last.
+	 *
+	 * @param projectId the project
+	 * @param retentionDays the retention to compare against, in days
+	 * @return {@code true} when an event is stored under a longer retention
+	 */
+	public boolean hasRetentionAbove(UUID projectId, int retentionDays) {
+		return !client.queryAll("SELECT 1 FROM events WHERE project_id = {projectId:UUID} "
+			+ "AND retention_days > {retentionDays:UInt16} LIMIT 1",
+			Map.of("projectId", projectId.toString(), "retentionDays", retentionDays)).isEmpty();
 	}
 
 	/**

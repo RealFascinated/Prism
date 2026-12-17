@@ -128,6 +128,7 @@ public abstract class IntegrationTestBase {
 		registry.add("prism.storage.secret-key", () -> S3_SECRET_KEY);
 		registry.add("prism.storage.path-style", () -> "true");
 		registry.add("db-scheduler.polling-interval", () -> "1s");
+		registry.add("prism.actor-build.async-flush-allowance", () -> "1s");
 		registry.add("prism.metrics.flush-interval", () -> "1h");
 		registry.add("springdoc.api-docs.enabled", () -> "true");
 		registry.add("spring.mail.host", MAILPIT::getHost);

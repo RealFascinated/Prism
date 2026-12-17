@@ -1,6 +1,7 @@
 package cc.fascinated.prism.tenancy.project.service;
 
 import cc.fascinated.prism.analytics.actor.service.ActorMaintenance;
+import cc.fascinated.prism.analytics.actor.service.FirstTouchMaintenance;
 import cc.fascinated.prism.analytics.clickhouse.ProjectEventMaintenance;
 import cc.fascinated.prism.tenancy.project.icon.ProjectIconService;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
@@ -25,6 +26,7 @@ public class ProjectCleanupService {
 	private final ProjectEventMaintenance eventMaintenance;
 	private final ProjectIconService iconService;
 	private final ActorMaintenance actorMaintenance;
+	private final FirstTouchMaintenance firstTouchMaintenance;
 	private final Clock clock;
 
 	/**
@@ -34,14 +36,17 @@ public class ProjectCleanupService {
 	 * @param eventMaintenance deletes and rewrites the project's stored rows
 	 * @param iconService removes the project's icon object
 	 * @param actorMaintenance fences the project's actor data around a mutation and reconciles its derived rows
+	 * @param firstTouchMaintenance repairs the project's first touches after a retention change
 	 * @param clock the time retention is measured from
 	 */
 	public ProjectCleanupService(ProjectRepository projectRepository, ProjectEventMaintenance eventMaintenance,
-		ProjectIconService iconService, ActorMaintenance actorMaintenance, Clock clock) {
+		ProjectIconService iconService, ActorMaintenance actorMaintenance, FirstTouchMaintenance firstTouchMaintenance,
+		Clock clock) {
 		this.projectRepository = projectRepository;
 		this.eventMaintenance = eventMaintenance;
 		this.iconService = iconService;
 		this.actorMaintenance = actorMaintenance;
+		this.firstTouchMaintenance = firstTouchMaintenance;
 		this.clock = clock;
 	}
 
@@ -81,6 +86,7 @@ public class ProjectCleanupService {
 			actorMaintenance.fence(projectId);
 			long nowMillis = clock.millis();
 			eventMaintenance.removeExpired(projectId, retentionDays, nowMillis);
+			firstTouchMaintenance.reconcileRetention(projectId, retentionDays);
 			eventMaintenance.updateRetention(projectId, retentionDays);
 			actorMaintenance.reconcileActorDay(projectId, retentionDays,
 				LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC));
