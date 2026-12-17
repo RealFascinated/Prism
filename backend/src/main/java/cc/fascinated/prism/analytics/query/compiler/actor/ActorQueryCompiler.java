@@ -103,7 +103,7 @@ public final class ActorQueryCompiler {
 		List<String> activityStreamIds = activityStreamIds(rules);
 		return new ActorPlan(projectId, rules.kind(), List.copyOf(metrics), qualifyingNames, firstActivityNames,
 			partitionKey, partitionValue, partitionNames, window, horizonDays, retentionDays, acquisitionDimension,
-			acquisitionValue, activityStreamIds, request.streamId(), rules.mode(), null);
+			acquisitionValue, activityStreamIds, request.streamId(), rules.mode(), null, null);
 	}
 
 	/**
@@ -120,7 +120,26 @@ public final class ActorQueryCompiler {
 	public static ActorPlan planProfileActivity(UUID projectId, ActorRules rules, String actorId, ActorWindow window,
 		int retentionDays) {
 		return new ActorPlan(projectId, rules.kind(), List.of(ActorMetric.SESSIONS), List.of(), List.of(), null, null,
-			List.of(), window, List.of(), retentionDays, null, null, activityStreamIds(rules), null, rules.mode(), actorId);
+			List.of(), window, List.of(), retentionDays, null, null, activityStreamIds(rules), null, rules.mode(), actorId, null);
+	}
+
+	/**
+	 * Limits a daily or cohort plan to the actors a segment predicate matches. Other shapes read sessions and lifecycle
+	 * that the predicate does not cover, so they refuse it rather than ignore it.
+	 *
+	 * @param plan      the validated plan
+	 * @param condition the predicate compiled by {@link SegmentCompiler#condition}
+	 * @return the plan with the segment applied
+	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code invalid_query} for a session or lifecycle plan
+	 */
+	public static ActorPlan withSegment(ActorPlan plan, String condition) {
+		if (plan.family() != ActorFamily.DAILY && plan.family() != ActorFamily.COHORT) {
+			throw QueryErrors.invalid("segment applies to daily and cohort actor metrics only");
+		}
+		return new ActorPlan(plan.projectId(), plan.kind(), plan.metrics(), plan.qualifyingNames(),
+			plan.firstActivityNames(), plan.partitionKey(), plan.partitionValue(), plan.partitionNames(), plan.window(),
+			plan.horizonDays(), plan.retentionDays(), plan.acquisitionDimension(), plan.acquisitionValue(),
+			plan.activityStreamIds(), plan.streamId(), plan.sessionMode(), plan.actorId(), condition);
 	}
 
 	/**

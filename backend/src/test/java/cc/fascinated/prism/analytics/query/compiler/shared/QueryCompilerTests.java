@@ -40,7 +40,7 @@ class QueryCompilerTests {
 
 	private static QueryRequest request(String aggregation, String property, List<String> groupBy,
 		List<QueryFilter> filters, String interval) {
-		return new QueryRequest("purchase", null, aggregation, property, groupBy, filters, interval, FROM, TO, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+		return new QueryRequest("purchase", null, aggregation, property, groupBy, filters, interval, FROM, TO, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 	}
 
 	private static QueryRequest simple(String aggregation, String interval) {
@@ -61,28 +61,28 @@ class QueryCompilerTests {
 
 	@Test
 	void rejectsBadRateAndMinIntervalCombinations() {
-		assertInvalid(new QueryRequest("purchase", null, "rate", null, null, null, "5m", FROM, TO, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null),
+		assertInvalid(new QueryRequest("purchase", null, "rate", null, null, null, "5m", FROM, TO, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null),
 			"per is required");
-		assertInvalid(new QueryRequest("purchase", null, "count", null, null, null, "5m", FROM, TO, null, null, null, null, null, null, "1m", null, null, null, null, null, null, null, null, null, null, null, null),
+		assertInvalid(new QueryRequest("purchase", null, "count", null, null, null, "5m", FROM, TO, null, null, null, null, null, null, "1m", null, null, null, null, null, null, null, null, null, null, null, null, null),
 			"per can only be used with rate");
-		assertInvalid(new QueryRequest("purchase", null, "count", null, null, null, "1m", FROM, TO, null, null, null, null, null, null, null, "5m", null, null, null, null, null, null, null, null, null, null, null),
+		assertInvalid(new QueryRequest("purchase", null, "count", null, null, null, "1m", FROM, TO, null, null, null, null, null, null, null, "5m", null, null, null, null, null, null, null, null, null, null, null, null),
 			"shorter than min_interval");
 	}
 
 	@Test
 	void minIntervalRaisesTheAutoInterval() {
 		QueryRequest raised = new QueryRequest("purchase", null, "count", null, null, null, "auto", FROM, TO, null, null, null, null, null,
-			null, null, "1h", null, null, null, null, null, null, null, null, null, null, null);
+			null, null, "1h", null, null, null, null, null, null, null, null, null, null, null, null);
 		assertThat(compile(raised).interval()).isEqualTo(QueryInterval.ONE_HOUR);
 		QueryRequest unchanged = new QueryRequest("purchase", null, "count", null, null, null, "auto", FROM, TO, null, null, null, null, null,
-			null, null, "1s", null, null, null, null, null, null, null, null, null, null, null);
+			null, null, "1s", null, null, null, null, null, null, null, null, null, null, null, null);
 		assertThat(compile(unchanged).interval()).isEqualTo(compile(simple("count", "auto")).interval());
 	}
 
 	@Test
 	void rangeIsRoundedOutwardToWholeBuckets() {
 		QueryRequest request = new QueryRequest("purchase", null, "count", null, null, null, "1h", "2026-03-01T10:20:30Z",
-			"2026-03-01T12:00:01Z", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+			"2026-03-01T12:00:01Z", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 		CompiledQuery compiled = compile(request);
 		assertThat(compiled.fromEpoch()).isEqualTo(Instant.parse("2026-03-01T10:00:00Z").getEpochSecond());
 		assertThat(compiled.toEpoch()).isEqualTo(Instant.parse("2026-03-01T13:00:00Z").getEpochSecond());
@@ -102,10 +102,10 @@ class QueryCompilerTests {
 			{"2026-03-01T00:00:00Z", "2027-03-01T00:00:00Z", "12h"}};
 		for (String[] testCase : cases) {
 			CompiledQuery compiled = compile(new QueryRequest("purchase", null, "count", null, null, null, "auto",
-				testCase[0], testCase[1], null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null));
+				testCase[0], testCase[1], null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null));
 			assertThat(compiled.interval().wireName()).isEqualTo(testCase[2]);
 		}
-		assertThat(compile(new QueryRequest("purchase", null, "count", null, null, null, null, FROM, TO, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null)).interval())
+		assertThat(compile(new QueryRequest("purchase", null, "count", null, null, null, null, FROM, TO, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null)).interval())
 			.isEqualTo(QueryInterval.TWO_MINUTES);
 	}
 
@@ -134,7 +134,7 @@ class QueryCompilerTests {
 			.containsEntry("filter2", hostile);
 
 		QueryRequest hostileEvent = new QueryRequest("x'; DROP TABLE events; --", null, "count", null, null, null, "1h",
-			FROM, TO, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+			FROM, TO, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 		CompiledQuery compiledEvent = compile(hostileEvent);
 		assertThat(compiledEvent.sql()).doesNotContain("DROP");
 		assertThat(compiledEvent.parameters()).containsEntry("eventName", "x'; DROP TABLE events; --");
@@ -157,8 +157,8 @@ class QueryCompilerTests {
 		assertInvalid(simple("median", "1h"), "aggregation must be one of");
 		assertInvalid(simple("count", "7h"), "interval must be one of");
 		assertInvalid(simple(null, "1h"), "aggregation");
-		assertInvalid(new QueryRequest("purchase", null, "count", null, null, null, "1h", TO, FROM, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "from must be before to");
-		assertInvalid(new QueryRequest("purchase", null, "count", null, null, null, "1h", FROM, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "to is required");
+		assertInvalid(new QueryRequest("purchase", null, "count", null, null, null, "1h", TO, FROM, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "from must be before to");
+		assertInvalid(new QueryRequest("purchase", null, "count", null, null, null, "1h", FROM, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "to is required");
 		assertInvalid(request("count", null, null, List.of(new QueryFilter("a", "in", List.of())), "1h"), "in needs a list");
 		assertInvalid(request("count", null, null, List.of(new QueryFilter("a", "gt", "x")), "1h"), "gt and lt need a number");
 		assertInvalid(request("count", null, null, List.of(new QueryFilter("a", "eq", "x".repeat(1025))), "1h"), "at most 1024");
@@ -167,19 +167,19 @@ class QueryCompilerTests {
 	@Test
 	void capsBoundTheRangeAndTheNumberOfPoints() {
 		assertInvalid(new QueryRequest("purchase", null, "count", null, null, null, "1d", "2025-01-01T00:00:00Z",
-			"2026-03-01T00:00:00Z", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "at most 400 days");
+			"2026-03-01T00:00:00Z", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "at most 400 days");
 		assertInvalid(new QueryRequest("purchase", null, "count", null, null, null, "1m", "2026-03-01T00:00:00Z",
-			"2026-03-03T00:00:00Z", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "more than 2000 points");
+			"2026-03-03T00:00:00Z", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "more than 2000 points");
 		assertThat(compile(new QueryRequest("purchase", null, "count", null, null, null, "1h", "2026-03-01T00:00:00Z",
-			"2026-05-01T00:00:00Z", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null)).interval()).isEqualTo(QueryInterval.ONE_HOUR);
+			"2026-05-01T00:00:00Z", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null)).interval()).isEqualTo(QueryInterval.ONE_HOUR);
 	}
 
 	private static QueryRequest twoStage(String outerAggregation, List<String> outerGroupBy, QueryInner inner) {
-		return new QueryRequest("heartbeat", null, outerAggregation, null, outerGroupBy, null, "1h", FROM, TO, inner, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+		return new QueryRequest("heartbeat", null, outerAggregation, null, outerGroupBy, null, "1h", FROM, TO, inner, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 	}
 
 	private static QueryRequest byEventName(String aggregation, List<String> groupBy, QueryFilter... filters) {
-		return new QueryRequest(null, null, aggregation, null, groupBy, List.of(filters), "1h", FROM, TO, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+		return new QueryRequest(null, null, aggregation, null, groupBy, List.of(filters), "1h", FROM, TO, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 	}
 
 	/** Copies a request and binds it to one actor kind. */
@@ -187,14 +187,14 @@ class QueryCompilerTests {
 		return new QueryRequest(request.eventName(), request.metric(), request.aggregation(), request.property(),
 			request.groupBy(), request.filters(), request.interval(), request.from(), request.to(), request.inner(),
 			request.metrics(), request.orderBy(), request.limit(), request.cohort(), request.source(), request.per(),
-			request.minInterval(), request.valueBuckets(), actorKind, null, null, null, null, null, null, null, null, null);
+			request.minInterval(), request.valueBuckets(), actorKind, null, null, null, null, null, null, null, null, null, null);
 	}
 
 	@Test
 	void twoStageQueryRejectsInvalidCombinations() {
 		QueryInner valid = new QueryInner(List.of("server"), "latest", "players");
 		assertInvalid(twoStage("unique_actors", null, valid), "with inner, aggregation must be one of");
-		assertInvalid(new QueryRequest("heartbeat", null, "sum", "players", null, null, "1h", FROM, TO, valid, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "property belongs in inner");
+		assertInvalid(new QueryRequest("heartbeat", null, "sum", "players", null, null, "1h", FROM, TO, valid, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "property belongs in inner");
 		assertInvalid(twoStage("sum", null, new QueryInner(List.of(), "latest", "players")), "inner.group_by needs");
 		assertInvalid(twoStage("sum", null, new QueryInner(List.of("a"), "median", null)), "inner.aggregation must be one of");
 	}
@@ -227,16 +227,16 @@ class QueryCompilerTests {
 	@Test
 	void exactlyOneEventSelectorIsRequired() {
 		QueryFilter byName = new QueryFilter("event_name", "eq", "a");
-		assertInvalid(new QueryRequest("purchase", null, "count", null, null, List.of(byName), "1h", FROM, TO, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "not both");
+		assertInvalid(new QueryRequest("purchase", null, "count", null, null, List.of(byName), "1h", FROM, TO, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "not both");
 		assertInvalid(new QueryRequest(null, null, "count", null, null, List.of(new QueryFilter("region", "eq", "a")), "1h",
-			FROM, TO, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "event_name or a filter");
+			FROM, TO, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "event_name or a filter");
 		assertInvalid(byEventName("count", null, new QueryFilter("event_name", "gt", 3)), "do not apply to event_name");
 	}
 
 	private static QueryRequest table(List<String> groupBy, List<QueryMetric> metrics, QueryOrder order, Integer limit,
 		QueryCohort cohort, List<QueryFilter> filters) {
 		return new QueryRequest("first-action", null, null, null, groupBy, filters, null, FROM, TO, null, metrics, order, limit,
-			cohort, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+			cohort, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 	}
 
 	private static QueryMetric metric(String key, String aggregation, String property) {
@@ -253,7 +253,7 @@ class QueryCompilerTests {
 		assertInvalid(twoStage("sum", null, new QueryInner(List.of("actor_id"), "count", null)), message);
 		assertInvalid(twoStage("sum", null, new QueryInner(List.of("region"), "max", "actor_id")), message);
 		assertInvalid(new QueryRequest("purchase", null, "count", null, null, null, "1h", FROM, TO, null, null, null, null,
-			cohortOnActor, null, null, null, null, null, null, null, null, null, null, null, null, null, null), message);
+			cohortOnActor, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), message);
 		assertInvalid(table(List.of("actor_id"), List.of(metric("n", "count", null)), null, null, null, null), message);
 		assertInvalid(table(List.of(), List.of(metric("n", "latest", "actor_id")), null, null, null, null), message);
 	}
@@ -274,7 +274,7 @@ class QueryCompilerTests {
 
 	static Stream<Arguments> badActorKinds() {
 		QueryRequest metricQuery = new QueryRequest(null, "http.requests", "sum", null, null, null, null, FROM, TO, null, null,
-			null, null, null, "metrics", null, null, null, ACTOR, null, null, null, null, null, null, null, null, null);
+			null, null, null, "metrics", null, null, null, ACTOR, null, null, null, null, null, null, null, null, null, null);
 		return Stream.of(
 			Arguments.of(withActorKind(usage("sum", "events", null), ACTOR), "actor_kind cannot be used with source usage"),
 			Arguments.of(metricQuery, "actor_kind cannot be used with source metrics"),
@@ -295,7 +295,7 @@ class QueryCompilerTests {
 	@Test
 	void rejectsBadTableQueries() {
 		List<QueryMetric> one = List.of(metric("players", "unique_actors", null));
-		assertInvalid(new QueryRequest("e", null, "count", null, null, null, null, FROM, TO, null, one, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null),
+		assertInvalid(new QueryRequest("e", null, "count", null, null, null, null, FROM, TO, null, one, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null),
 			"cannot be used with metrics");
 		assertInvalid(table(null, List.of(), null, null, null, null), "metrics needs 1 to 8");
 		List<QueryMetric> nine = new ArrayList<>();
@@ -333,13 +333,13 @@ class QueryCompilerTests {
 
 	private static QueryRequest usage(String aggregation, String property, String interval) {
 		return new QueryRequest(null, null, aggregation, property, null, null, interval, FROM, TO, null, null, null, null, null,
-			"usage", null, null, null, null, null, null, null, null, null, null, null, null, null);
+			"usage", null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 	}
 
 	@Test
 	void aUsageRangeCoversTheDaysThatStartInsideItAndAcceptsADayInterval() {
 		CompiledQuery compiled = compile(new QueryRequest(null, null, "sum", "events", null, null, "1d",
-			"2026-03-01T10:20:30Z", "2026-03-03T00:00:01Z", null, null, null, null, null, "usage", null, null, null, null, null, null, null, null, null, null, null, null, null));
+			"2026-03-01T10:20:30Z", "2026-03-03T00:00:01Z", null, null, null, null, null, "usage", null, null, null, null, null, null, null, null, null, null, null, null, null, null));
 
 		assertThat(compiled.fromEpoch()).isEqualTo(Instant.parse("2026-03-02T00:00:00Z").getEpochSecond());
 		assertThat(compiled.toEpoch()).isEqualTo(Instant.parse("2026-03-04T00:00:00Z").getEpochSecond());
@@ -355,31 +355,31 @@ class QueryCompilerTests {
 		assertInvalid(usage("sum", null, null), "property");
 		assertInvalid(usage(null, "events", null), "aggregation or metrics");
 		assertInvalid(new QueryRequest(null, null, "sum", "events", List.of("actor_id"), null, null, FROM, TO, null, null, null,
-			null, null, "usage", null, null, null, null, null, null, null, null, null, null, null, null, null), "group_by cannot be used");
+			null, null, "usage", null, null, null, null, null, null, null, null, null, null, null, null, null, null), "group_by cannot be used");
 		assertInvalid(new QueryRequest(null, null, "sum", "events", null, List.of(new QueryFilter("a", "eq", "b")), null, FROM, TO,
-			null, null, null, null, null, "usage", null, null, null, null, null, null, null, null, null, null, null, null, null), "filters cannot be used");
+			null, null, null, null, null, "usage", null, null, null, null, null, null, null, null, null, null, null, null, null, null), "filters cannot be used");
 	}
 
 	@Test
 	void compilesFirstAndLastSeenAsEpochMilliseconds() {
 		List<QueryMetric> metrics = List.of(metric("first", "first_seen", null), metric("last", "last_seen", null));
 		CompiledQuery compiled = compile(new QueryRequest("purchase", null, null, null, null, null, null, FROM, TO, null, metrics,
-			null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null));
+			null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null));
 
 		assertThat(compiled.sql()).contains("if(count() = 0, NULL, toUnixTimestamp64Milli(min(timestamp))) AS m0",
 			"if(count() = 0, NULL, toUnixTimestamp64Milli(max(timestamp))) AS m1");
 		assertInvalid(new QueryRequest("purchase", null, null, null, null, null, null, FROM, TO, null,
-			List.of(metric("first", "first_seen", "amount")), null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "property");
+			List.of(metric("first", "first_seen", "amount")), null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "property");
 	}
 
 	@Test
 	void multiSeriesRejectsWhatOnlyATableOrASingleMetricUses() {
 		QueryMetric total = new QueryMetric("total", "count", null, null);
 		assertInvalid(new QueryRequest("purchase", null, null, null, null, null, "1h", FROM, TO, null, List.of(total),
-			new QueryOrder("total", "desc"), null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "order_by and limit");
+			new QueryOrder("total", "desc"), null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "order_by and limit");
 		assertInvalid(new QueryRequest("purchase", null, null, null, null, null, "1h", FROM, TO, null, List.of(total), null,
-			5, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "order_by and limit");
+			5, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "order_by and limit");
 		assertInvalid(new QueryRequest("purchase", null, "count", null, null, null, "1h", FROM, TO, null, List.of(total),
-			null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "aggregation and property cannot be used with metrics");
+			null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "aggregation and property cannot be used with metrics");
 	}
 }

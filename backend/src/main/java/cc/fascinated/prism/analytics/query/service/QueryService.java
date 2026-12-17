@@ -111,6 +111,13 @@ public class QueryService {
 		if (request.sample() != null && (request.distribution() != null || request.cohortMatrix() != null)) {
 			throw QueryErrors.invalid("sample cannot be combined with distribution or cohort_matrix");
 		}
+		if (request.segment() != null && source != QuerySource.ACTORS) {
+			throw QueryErrors.invalid("segment is available with the actors source only");
+		}
+		if (request.segment() != null && (request.presence() != null || ActorDistributionService.handles(request)
+			|| ActorSampleService.handles(request) || ActorRetentionService.handles(request))) {
+			throw QueryErrors.invalid("segment is available with daily and cohort actor metrics only");
+		}
 		if (source == QuerySource.ACTORS) {
 			if (request.presence() != null) {
 				return actorPresenceService.query(authorisedProjectId, project, request);

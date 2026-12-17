@@ -67,7 +67,28 @@ Each actor records a first-touch value for every acquisition dimension of its ki
 - An actor with no value for the dimension is its own group. Select it with `{ "present": false }`, and label it "Unattributed" in titles and tables. Never drop that row and never read it as zero.
 - Show each group with `acquisition_value` only when the panel is about that group; otherwise leave it out and the panel covers every group.
 
-## Coverage and maturity
+## Segments
+
+Query endpoint only, not on dashboards. A saved segment is a named predicate over the project's actors. Set `segment` to its ID on a daily or cohort actor query, and the query counts only the actors that match it. A segment is for actors only and is not a dashboard filter.
+
+A predicate is a tree. A leaf counts events of one `event_name` in a date range (`from` and `to`, inclusive UTC days). A `not`, `all` or `any` node combines other nodes. The leaves are:
+
+- `event_count`: the actor has between `min` and `max` events in the range (`max` is optional).
+- `first_occurrence`: the actor's first event of that name ever falls in the range.
+- `property_equals`: the actor has an event of that name in the range whose `property` equals `value`.
+
+```json
+{
+	"type": "all",
+	"nodes": [
+		{ "type": "event_count", "event_name": "player.death", "min": 1, "from": "2026-12-05", "to": "2026-12-05" },
+		{ "type": "not", "node": { "type": "first_occurrence", "event_name": "player.join", "from": "2026-12-05", "to": "2026-12-05" } }
+	]
+}
+```
+
+A `not` counts the actors of the query that the inner node does not match, so actors with no events at all are included. Event names must be names the project has recorded.
+
 
 Every answer carries `coverage`. Its `status` is:
 
@@ -89,6 +110,7 @@ The pack for a project type may offer presets the project has not enabled. Those
 - The window may span at most {{max_time_range_days}} days.
 - A kind that the project does not enable is rejected with `unknown_actor_kind`.
 - `horizon_days` outside 1 to {{actor_horizon_max}} is rejected with the path of the field.
+- `segment` is rejected on dashboards and on session, lifecycle, presence, distribution, sample and retention queries.
 
 ## Examples
 

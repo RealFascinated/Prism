@@ -43,6 +43,7 @@ import java.util.List;
  * @param sample      source {@code actors} with no aggregation only: the numeric sample to compute; not allowed on dashboards
  * @param serverScope source {@code events} or {@code actors}: the Minecraft server whose events or players to count,
  *                    including the proxied joins that name it by its backend name
+ * @param segment    source {@code actors} with a daily or cohort metric only: the saved segment whose actors to count; not allowed on dashboards
  */
 public record QueryRequest(
 	@JsonProperty("event_name") @Schema(description = "Exactly one of this and an `event_name` filter. Not allowed with source `metrics`.") String eventName,
@@ -74,5 +75,6 @@ public record QueryRequest(
 	@JsonProperty("cohort_matrix") @Schema(description = "Source `actors` with aggregation `retention_curve` only: the retention matrix. Not allowed on dashboards.") CohortMatrixRequest cohortMatrix,
 	@JsonProperty("distribution") @Schema(description = "Source `actors` with no aggregation only: the session distribution to compute. Not allowed on dashboards.") ActorDistributionRequest distribution,
 	@JsonProperty("sample") @Schema(description = "Source `actors` with no aggregation only: a numeric event property sampled per acquisition group. Not allowed on dashboards.") ActorSampleRequest sample,
-	@JsonProperty("server_scope") @Schema(format = "uuid", description = "Minecraft only. Source `events` or `actors`. Counts the events of this server: those it reported itself and those a proxy reported for a player routed to it by the backend name it is linked with. On `actors` a player counts once per day or session of the server. Must be a server of the project; a backend name shared by two servers counts for neither.") String serverScope) {
+	@JsonProperty("server_scope") @Schema(format = "uuid", description = "Minecraft only. Source `events` or `actors`. Counts the events of this server: those it reported itself and those a proxy reported for a player routed to it by the backend name it is linked with. On `actors` a player counts once per day or session of the server. Must be a server of the project; a backend name shared by two servers counts for neither.") String serverScope,
+	@JsonProperty("segment") @Schema(format = "uuid", description = "Source `actors` with a daily or cohort metric only. Counts only the actors that match this saved segment of the project. Not allowed on dashboards.") String segment) {
 }

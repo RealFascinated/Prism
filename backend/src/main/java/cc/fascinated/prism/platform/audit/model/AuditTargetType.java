@@ -14,7 +14,8 @@ public enum AuditTargetType {
 	DASHBOARD("dashboard"),
 	METRIC("metric"),
 	MINECRAFT_SERVER("minecraft_server"),
-	MINECRAFT_DOMAIN("minecraft_domain");
+	MINECRAFT_DOMAIN("minecraft_domain"),
+	SEGMENT("segment");
 
 	private final String value;
 

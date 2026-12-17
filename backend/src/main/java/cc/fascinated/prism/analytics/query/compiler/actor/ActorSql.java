@@ -84,7 +84,8 @@ public final class ActorSql {
 	 *         distinct per actor and day
 	 */
 	static String membership(ActorPlan plan, ActorScan scan) {
-		return membership(plan.qualifyingNames(), plan.partitionKey(), plan.partitionValue(), plan.partitionNames(), scan);
+		return membership(plan.qualifyingNames(), plan.partitionKey(), plan.partitionValue(), plan.partitionNames(),
+			plan.segmentCondition(), scan);
 	}
 
 	/**
@@ -95,11 +96,12 @@ public final class ActorSql {
 	 * @param partitionKey   the partition property key, or {@code null} when the partition is not filtered
 	 * @param partitionValue the partition value, or {@code null} for every partition
 	 * @param partitionNames the alternate names routed to the partition, empty when there are none
+	 * @param segmentCondition the segment predicate over {@code actor_id}, or {@code null} to keep every actor
 	 * @param scan           the day bounds
 	 * @return the subquery
 	 */
 	static String membership(List<String> names, String partitionKey, String partitionValue,
-		List<String> partitionNames, ActorScan scan) {
+		List<String> partitionNames, String segmentCondition, ActorScan scan) {
 		String nameFilter = nameFilter(names, "event_name");
 		boolean partitioned = partitionValue != null;
 		String partitionFilter = partitionFilter(partitionKey, partitionValue, partitionNames);
@@ -117,8 +119,9 @@ public final class ActorSql {
 				+ "AND day >= {scanFrom:Date} AND day < {completeEnd:Date} AND actor_id != ''" + nameFilter;
 			rows = completeDays + " UNION ALL " + rawEvents;
 		}
+		String segmentFilter = segmentCondition == null ? "" : " WHERE " + segmentCondition;
 		return "SELECT actor_id, day, min(first_ms) AS observed_first_ms, max(last_ms) AS observed_last_ms "
-			+ "FROM (" + rows + ") GROUP BY actor_id, day";
+			+ "FROM (" + rows + ")" + segmentFilter + " GROUP BY actor_id, day";
 	}
 
 	/**

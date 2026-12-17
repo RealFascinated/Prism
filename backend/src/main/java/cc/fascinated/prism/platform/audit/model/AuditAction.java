@@ -45,7 +45,11 @@ public enum AuditAction {
 	MINECRAFT_SERVER_DELETED("minecraft_server.deleted"),
 	MINECRAFT_DOMAIN_CREATED("minecraft_domain.created"),
 	MINECRAFT_DOMAIN_UPDATED("minecraft_domain.updated"),
-	MINECRAFT_DOMAIN_DELETED("minecraft_domain.deleted");
+	MINECRAFT_DOMAIN_DELETED("minecraft_domain.deleted"),
+
+	SEGMENT_CREATED("segment.created"),
+	SEGMENT_UPDATED("segment.updated"),
+	SEGMENT_DELETED("segment.deleted");
 
 	private final String value;
 

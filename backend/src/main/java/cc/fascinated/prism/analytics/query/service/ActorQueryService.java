@@ -5,6 +5,7 @@ import cc.fascinated.prism.analytics.actor.service.maintenance.ActorDayBackfillS
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.actor.service.ActorSnapshotService;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
+import cc.fascinated.prism.analytics.metadata.service.SegmentService;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorAcquisitionValue;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorCohortCount;
@@ -23,6 +24,7 @@ import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorWholeRangeRetention;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorWindow;
 import cc.fascinated.prism.analytics.query.compiler.actor.CompiledActorQuery;
+import cc.fascinated.prism.analytics.query.compiler.actor.SegmentCompiler;
 import cc.fascinated.prism.analytics.query.compiler.shared.ColumnType;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryWindows;
@@ -82,6 +84,7 @@ public class ActorQueryService {
 	private final Clock clock;
 	private final ProjectRepository projectRepository;
 	private final ServerScopeResolver serverScopeResolver;
+	private final SegmentService segmentService;
 
 	/**
 	 * Creates the service.
@@ -96,11 +99,12 @@ public class ActorQueryService {
 	 * @param clock                   the clock that dates the backfill's retention
 	 * @param projectRepository       reads the project's type and retention when a dashboard is saved
 	 * @param serverScopeResolver     resolves a {@code server_scope} to its server and the names routed to it
+	 * @param segmentService         reads the predicate of a {@code segment} the query counts
 	 */
 	public ActorQueryService(ActorKindService actorKindService, ActorSnapshotService actorSnapshotService,
 		ActorDayBackfillService actorDayBackfillService, PackRegistry packRegistry, QueryRunner queryRunner,
 		QueryProperties queryProperties, IngestProperties ingestProperties, Clock clock,
-		ProjectRepository projectRepository, ServerScopeResolver serverScopeResolver) {
+		ProjectRepository projectRepository, ServerScopeResolver serverScopeResolver, SegmentService segmentService) {
 		this.actorKindService = actorKindService;
 		this.actorSnapshotService = actorSnapshotService;
 		this.actorDayBackfillService = actorDayBackfillService;
@@ -111,6 +115,7 @@ public class ActorQueryService {
 		this.clock = clock;
 		this.projectRepository = projectRepository;
 		this.serverScopeResolver = serverScopeResolver;
+		this.segmentService = segmentService;
 	}
 
 	/**
@@ -137,6 +142,9 @@ public class ActorQueryService {
 		ActorSnapshotService.ActorSnapshot snapshot = actorSnapshotService.snapshot(projectId, kindName, windowStart,
 			windowEnd);
 		ActorPlan plan = planRequest(projectId, project, snapshot.rules(), request, window, requested);
+		if (request.segment() != null) {
+			plan = ActorQueryCompiler.withSegment(plan, segmentCondition(projectId, request.segment()));
+		}
 
 		ActorSnapshotService.SessionCoverage raw = snapshot.coverage();
 		if (raw.builtAt() == null || raw.receiptUntil() == null || raw.historyFrom() == null) {
@@ -182,6 +190,9 @@ public class ActorQueryService {
 	public void checkDefinition(UUID projectId, QueryRequest request) {
 		String kindName = requireActorKind(request);
 		rejectUnsupportedFields(request);
+		if (request.segment() != null) {
+			throw QueryErrors.invalid("segment is not available on dashboards");
+		}
 		ActorRules rules = actorKindService.resolve(projectId, List.of(kindName)).get(kindName);
 		if (rules == null) {
 			throw unknownActorKind();
@@ -207,6 +218,25 @@ public class ActorQueryService {
 			project.getRetentionDays(), queryProperties);
 		validateInterval(plan, request.interval());
 		return plan;
+	}
+
+	/**
+	 * Compiles the predicate of a segment the query counts, read from the project's saved segments.
+	 *
+	 * @param projectId the project the query runs in
+	 * @param segment the segment's ID as the request sends it
+	 * @return the predicate as a ClickHouse condition over the membership rows
+	 * @throws ApiException 400 {@code invalid_query} when the value is not an ID or names no segment of the project
+	 */
+	private String segmentCondition(UUID projectId, String segment) {
+		UUID segmentId;
+		try {
+			segmentId = UUID.fromString(segment);
+		} catch (IllegalArgumentException exception) {
+			throw QueryErrors.invalid("segment must be a segment ID");
+		}
+		return SegmentCompiler.condition(segmentService.findPredicate(projectId, segmentId)
+			.orElseThrow(() -> QueryErrors.invalid("segment must be a segment of this project")));
 	}
 
 	/**
