@@ -4,17 +4,30 @@ import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
+import cc.fascinated.prism.analytics.actor.service.maintenance.ActorDayBackfillService;
+import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.CloseReason;
+import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope;
+import cc.fascinated.prism.analytics.actor.service.session.SessionRow;
+import cc.fascinated.prism.common.time.TimeRanges;
+import cc.fascinated.prism.common.time.TimeRanges.Range;
 import cc.fascinated.prism.support.AccountFixtures.Account;
+import cc.fascinated.prism.support.ActorKindFixtures;
 import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.EventFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
+import cc.fascinated.prism.support.SessionFixtures;
+import com.clickhouse.client.api.Client;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -27,6 +40,15 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 	private static final String NEWER_REVISION = "018f3c2a-7b8c-7d4e-9f10-000000000002";
 	private static final String PLAYER_UUID = "123e4567-e89b-42d3-a456-426614174000";
 	private static final String SERVER_UUID = "018f3c2a-7b8c-7d4e-9f10-0123456789ab";
+	private static final String QUIET_UUID = "223e4567-e89b-42d3-a456-426614174000";
+	private static final long ONE_HOUR_MILLIS = 3_600_000L;
+	private static final long TWENTY_MINUTES_MILLIS = 1_200_000L;
+
+	@Autowired
+	private ActorDayBackfillService backfill;
+
+	@Autowired
+	private Client client;
 
 	private Account owner;
 	private UUID orgId;
@@ -121,24 +143,113 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void thePartitionKeyAndRevisionAreLeftOutOfTheTraits() throws Exception {
-		Reply created = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
-			"{\"name\":\"Mc\",\"slug\":\"minecraft\",\"type\":\"minecraft\"}");
-		assertThat(created.status()).isEqualTo(201);
-		UUID minecraftProjectId = UUID.fromString(created.body().get("id").asString());
-		String serverKey = ProjectFixtures.apiKey(jdbcTemplate, minecraftProjectId, null, "SECRET", false,
-			new String[0]).key();
-		Reply registered = new BrowserClient(port).withHeader("Authorization", "Bearer " + serverKey)
-			.put("/api/v1/servers/" + SERVER_UUID + "/registration",
-				"{\"name\":\"lobby\",\"software\":\"paper\",\"plugin_version\":\"1.0.0\",\"game_version\":\"1.21.4\"}");
-		assertThat(registered.status()).as(String.valueOf(registered.body())).isEqualTo(200);
-		ingest(minecraftProjectId, "{\"event_name\":\"prism.actor_traits\",\"timestamp\":\"" + now.minus(1, ChronoUnit.HOURS)
-			+ "\",\"actor_kind\":\"player\",\"actor_id\":\"" + PLAYER_UUID + "\",\"properties\":{\"layer\":\"backend\","
-			+ "\"trait_revision\":\"" + OLDER_REVISION + "\",\"player_uuid\":\"" + PLAYER_UUID
-			+ "\",\"player_name\":\"Steve\",\"server\":\"" + SERVER_UUID + "\",\"rank\":\"vip\"}}");
+		UUID minecraftProjectId = createMinecraftProject("minecraft");
+		registerServer(minecraftProjectId, SERVER_UUID);
+		ingest(minecraftProjectId, playerTrait(PLAYER_UUID, now.minus(1, ChronoUnit.HOURS)));
 
 		JsonNode traits = profile(minecraftProjectId, "player", PLAYER_UUID, null).get("traits");
 		assertThat(traits.propertyNames()).containsExactlyInAnyOrder("player_uuid", "player_name", "rank");
 		assertThat(traits.get("rank").asString()).isEqualTo("vip");
+	}
+
+	@Test
+	void theActivityIsReadFromTheActorsSessionsAndAbsentWithoutThem() throws Exception {
+		UUID minecraftProjectId = createMinecraftProject("activity");
+		UUID otherProjectId = createMinecraftProject("other-activity");
+		registerServer(minecraftProjectId, SERVER_UUID);
+		ingest(minecraftProjectId, playerTrait(PLAYER_UUID, now.minus(1, ChronoUnit.HOURS)),
+			playerTrait(QUIET_UUID, now.minus(1, ChronoUnit.HOURS)));
+		assertThat(profile(minecraftProjectId, "player", PLAYER_UUID, null).get("activity").get("status").asString())
+			.isEqualTo("building");
+
+		buildActivityCoverage(minecraftProjectId);
+		Instant backendStart = now.minus(5, ChronoUnit.HOURS);
+		Instant networkStart = now.minus(2, ChronoUnit.HOURS);
+		List<Range> backendActive = List.of(new Range(backendStart.plus(30, ChronoUnit.MINUTES).toEpochMilli(),
+			backendStart.plus(50, ChronoUnit.MINUTES).toEpochMilli()));
+		SessionFixtures.insertStoredSessions(client, List.of(
+			session(minecraftProjectId, PLAYER_UUID, "backend", Scope.ACTOR, "", backendStart,
+				backendStart.plus(1, ChronoUnit.HOURS), backendActive),
+			session(minecraftProjectId, PLAYER_UUID, "network", Scope.ACTOR, "", networkStart,
+				networkStart.plus(1, ChronoUnit.HOURS), List.of()),
+			session(minecraftProjectId, PLAYER_UUID, "backend", Scope.PARTITION, SERVER_UUID, backendStart,
+				backendStart.plus(1, ChronoUnit.HOURS), backendActive),
+			session(otherProjectId, PLAYER_UUID, "backend", Scope.ACTOR, "", now.minus(3, ChronoUnit.HOURS),
+				now.minus(2, ChronoUnit.HOURS), List.of())));
+
+		JsonNode activity = profile(minecraftProjectId, "player", PLAYER_UUID, null).get("activity");
+		assertThat(activity.get("status").asString()).isEqualTo("ok");
+		assertThat(activity.get("sessions").asLong()).isEqualTo(2L);
+		assertThat(activity.get("connected_ms").asLong()).isEqualTo(2 * ONE_HOUR_MILLIS);
+		assertThat(activity.get("active_ms").asLong()).isEqualTo(TWENTY_MINUTES_MILLIS);
+		assertThat(Instant.parse(activity.get("first_seen").asString()))
+			.isCloseTo(backendStart, within(1, ChronoUnit.SECONDS));
+		assertThat(Instant.parse(activity.get("last_seen").asString()))
+			.isCloseTo(networkStart.plus(1, ChronoUnit.HOURS), within(1, ChronoUnit.SECONDS));
+
+		assertThat(profile(minecraftProjectId, "player", QUIET_UUID, null).get("activity")).isNull();
+		assertProblem(profileReply(otherProjectId, "player", PLAYER_UUID, null), 404, "actor_profile_not_found");
+	}
+
+	private UUID createMinecraftProject(String slug) throws Exception {
+		Reply created = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
+			"{\"name\":\"" + slug + "\",\"slug\":\"" + slug + "\",\"type\":\"minecraft\"}");
+		assertThat(created.status()).isEqualTo(201);
+		return UUID.fromString(created.body().get("id").asString());
+	}
+
+	private void registerServer(UUID minecraftProjectId, String serverId) throws Exception {
+		String serverKey = ProjectFixtures.apiKey(jdbcTemplate, minecraftProjectId, null, "SECRET", false,
+			new String[0]).key();
+		Reply registered = new BrowserClient(port).withHeader("Authorization", "Bearer " + serverKey)
+			.put("/api/v1/servers/" + serverId + "/registration",
+				"{\"name\":\"lobby\",\"software\":\"paper\",\"plugin_version\":\"1.0.0\",\"game_version\":\"1.21.4\"}");
+		assertThat(registered.status()).as(String.valueOf(registered.body())).isEqualTo(200);
+	}
+
+	private static String playerTrait(String playerId, Instant timestamp) {
+		return "{\"event_name\":\"prism.actor_traits\",\"timestamp\":\"" + timestamp
+			+ "\",\"actor_kind\":\"player\",\"actor_id\":\"" + playerId + "\",\"properties\":{\"layer\":\"backend\","
+			+ "\"trait_revision\":\"" + OLDER_REVISION + "\",\"player_uuid\":\"" + playerId
+			+ "\",\"player_name\":\"Steve\",\"server\":\"" + SERVER_UUID + "\",\"rank\":\"vip\"}}";
+	}
+
+	/**
+	 * Marks the player kind's snapshot complete at the current time with its retained history backfilled, so the activity
+	 * can be read.
+	 *
+	 * @param minecraftProjectId the project whose player kind is built
+	 */
+	private void buildActivityCoverage(UUID minecraftProjectId) {
+		int retentionDays = jdbcTemplate.queryForObject("SELECT retention_days FROM projects WHERE id = ?", Integer.class,
+			minecraftProjectId);
+		Timestamp watermark = Timestamp.from(now);
+		jdbcTemplate.update("UPDATE actor_kinds SET published_revision = 1, history_from = ?, receipt_until = ?, built_at = ? "
+			+ "WHERE project_id = ? AND kind = 'player'", Timestamp.from(now.minus(retentionDays, ChronoUnit.DAYS)),
+			watermark, watermark, minecraftProjectId);
+		ActorKindFixtures.backfillActivityMonths(backfill, minecraftProjectId, "player", retentionDays, now);
+	}
+
+	/**
+	 * Builds one stored session version of a player at revision one, connected for its whole length and closed by a quit.
+	 *
+	 * @param projectId   the project the session belongs to
+	 * @param playerId    the player
+	 * @param streamId    the stream the session came from
+	 * @param scope       the scope the session counts at
+	 * @param partitionKey the partition, or the empty string at actor scope
+	 * @param start       the session start
+	 * @param end         the session end
+	 * @param activeRanges the ranges the player was active within the session
+	 * @return the stored version
+	 */
+	private static SessionRow session(UUID projectId, String playerId, String streamId, Scope scope, String partitionKey,
+		Instant start, Instant end, List<Range> activeRanges) {
+		List<Range> connectedRanges = List.of(new Range(start.toEpochMilli(), end.toEpochMilli()));
+		return new SessionRow(projectId, "player", playerId, streamId, scope, partitionKey, 1L, false,
+			start.toEpochMilli(), end.toEpochMilli(), end.toEpochMilli(), connectedRanges, activeRanges,
+			TimeRanges.totalLength(activeRanges), CloseReason.QUIT, false, false, false, Map.of(),
+			SessionFixtures.RETENTION_DAYS);
 	}
 
 	private void enableVisitorKind() throws Exception {

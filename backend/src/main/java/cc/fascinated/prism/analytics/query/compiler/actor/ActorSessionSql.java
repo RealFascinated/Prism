@@ -64,6 +64,44 @@ public final class ActorSessionSql {
 	}
 
 	/**
+	 * Builds the activity of one actor at actor scope: the sessions the window starts, their first start and last end, and
+	 * their connected and active milliseconds. Left-censored sessions are left out, as the totals leave them out. Active
+	 * time is null when no session comes from a stream that reports backend activity, since the value is then unknown
+	 * rather than zero. With no sessions every value is null.
+	 *
+	 * @param plan     the session plan, which names the actor
+	 * @param scan     the day bounds and pinned revision
+	 * @param settings the read guardrails
+	 * @return the statement, with one row
+	 */
+	public static ActorStatement activity(ActorPlan plan, ActorScan scan, QuerySettings settings) {
+		Map<String, Object> parameters = ActorSql.parameters(plan, scan);
+		String sql = "WITH " + versions(plan) + ", "
+			+ "sessions AS (SELECT stream_id, start_ms, end_ms, "
+			+ "arraySum(r -> toInt64(tupleElement(r, 2)) - toInt64(tupleElement(r, 1)), connected_ranges) AS connected_length, "
+			+ "arraySum(r -> toInt64(tupleElement(r, 2)) - toInt64(tupleElement(r, 1)), active_ranges) AS active_length "
+			+ "FROM visible_sessions WHERE left_censored = 0 "
+			+ "AND start_ms >= {reportFromMs:Int64} AND start_ms < {reportToMs:Int64}) "
+			+ "SELECT count() AS sessions, "
+			+ "if(count() = 0, NULL, min(start_ms)) AS first_seen_ms, "
+			+ "if(count() = 0, NULL, max(end_ms)) AS last_seen_ms, "
+			+ "if(count() = 0, NULL, sum(connected_length)) AS connected_ms, "
+			+ "if(countIf(stream_id IN (" + activityStreamLiterals(plan) + ")) = 0, NULL, sum(active_length)) AS active_ms "
+			+ "FROM sessions";
+		return new ActorStatement("session_activity", sql, Map.copyOf(parameters), settings);
+	}
+
+	/**
+	 * @return the streams that report backend activity as SQL literals, or {@code 0} when there are none so the list is
+	 *         never empty
+	 */
+	private static String activityStreamLiterals(ActorPlan plan) {
+		return plan.activityStreamIds().isEmpty()
+			? "0"
+			: plan.activityStreamIds().stream().map(ClickHouseSql::literal).collect(Collectors.joining(", "));
+	}
+
+	/**
 	 * Builds the per-day lifecycle series over the plan's window. Connected and active milliseconds are clipped to each day.
 	 * Active time is null for a day with no session from a stream that reports backend activity, since the value is then
 	 * unknown rather than zero. Online now samples the level at each day's start; peak is the highest level inside the day.
@@ -75,9 +113,7 @@ public final class ActorSessionSql {
 	 */
 	public static ActorStatement lifecycle(ActorPlan plan, ActorScan scan, QuerySettings settings) {
 		Map<String, Object> parameters = ActorSql.parameters(plan, scan);
-		String activityStreams = plan.activityStreamIds().isEmpty()
-			? "0"
-			: plan.activityStreamIds().stream().map(ClickHouseSql::literal).collect(Collectors.joining(", "));
+		String activityStreams = activityStreamLiterals(plan);
 		long dayCount = java.time.temporal.ChronoUnit.DAYS.between(scan.firstDay(), scan.lastDay()) + 1;
 		String sql = "WITH " + versions(plan) + ", "
 			+ "sessions AS (SELECT actor_id, stream_id, connected_ranges, active_ranges FROM visible_sessions "
@@ -140,10 +176,13 @@ public final class ActorSessionSql {
 		String stream = plan.streamId() == null
 			? ""
 			: " AND stream_id = {streamId:String}";
+		String actor = plan.actorId() == null
+			? ""
+			: " AND actor_id = {actorId:String}";
 		return "versions AS (SELECT actor_id, stream_id, superseded, estimated, incomplete, left_censored, "
 			+ "close_reason, connected_ranges, active_ranges, "
 			+ "toUnixTimestamp64Milli(started_at) AS start_ms, toUnixTimestamp64Milli(ended_at) AS end_ms "
-			+ "FROM actor_sessions WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
+			+ "FROM actor_sessions WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String}" + actor + " "
 			+ "AND publish_revision <= {revision:UInt64} AND toString(scope) = " + scope + partition
 			+ " AND started_at >= fromUnixTimestamp64Milli({scanFromMs:Int64}) "
 			+ "AND started_at < fromUnixTimestamp64Milli({" + untilParameter + ":Int64}) "

@@ -26,7 +26,7 @@ public class ActorProfileController {
 		this.actorProfileService = actorProfileService;
 	}
 
-	@Operation(summary = "Get an actor's profile", description = "The newest retained trait snapshot of the actor, read as of a time")
+	@Operation(summary = "Get an actor's profile", description = "The newest retained trait snapshot of the actor, read as of a time, with the actor's session activity")
 	@SessionRequired
 	@ApiResponse(responseCode = "200", description = "The traits of the snapshot")
 	@ApiResponse(responseCode = "400")

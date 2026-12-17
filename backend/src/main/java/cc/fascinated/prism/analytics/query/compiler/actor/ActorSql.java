@@ -157,6 +157,9 @@ public final class ActorSql {
 		if (plan.streamId() != null) {
 			parameters.put("streamId", plan.streamId());
 		}
+		if (plan.actorId() != null) {
+			parameters.put("actorId", plan.actorId());
+		}
 		return Map.copyOf(parameters);
 	}
 

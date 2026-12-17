@@ -24,11 +24,12 @@ import java.util.UUID;
  * @param activityStreamIds the streams whose sessions carry backend activity, so their active time is known
  * @param streamId         the one stream sessions and lifecycle are read from, or {@code null} for every stream
  * @param sessionMode      whether session duration measures observed extent or connected time
+ * @param actorId          the one actor the sessions are read for, or {@code null} for every actor
  */
 public record ActorPlan(UUID projectId, String kind, List<ActorMetric> metrics, List<String> qualifyingNames,
 	List<String> firstActivityNames, String partitionKey, String partitionValue, List<String> partitionNames, ActorWindow window,
 	List<Integer> horizonDays, int retentionDays, String acquisitionDimension, ActorAcquisitionValue acquisitionValue,
-	List<String> activityStreamIds, String streamId, Mode sessionMode) {
+	List<String> activityStreamIds, String streamId, Mode sessionMode, String actorId) {
 
 	/**
 	 * @return the shape of the query, which every metric shares

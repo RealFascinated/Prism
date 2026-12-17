@@ -103,7 +103,24 @@ public final class ActorQueryCompiler {
 		List<String> activityStreamIds = activityStreamIds(rules);
 		return new ActorPlan(projectId, rules.kind(), List.copyOf(metrics), qualifyingNames, firstActivityNames,
 			partitionKey, partitionValue, partitionNames, window, horizonDays, retentionDays, acquisitionDimension,
-			acquisitionValue, activityStreamIds, request.streamId(), rules.mode());
+			acquisitionValue, activityStreamIds, request.streamId(), rules.mode(), null);
+	}
+
+	/**
+	 * Plans the activity of one actor: its sessions at actor scope over the window, with no stream, partition or metric
+	 * choice. The caller pins the window to the retained history of the actor and the as-of day.
+	 *
+	 * @param projectId     the authorized project, from the session
+	 * @param rules         the kind's published rules
+	 * @param actorId       the actor, compared exactly
+	 * @param window        the UTC days the sessions may start on
+	 * @param retentionDays the project's retention in days
+	 * @return the plan, whose family is {@link ActorFamily#SESSION}
+	 */
+	public static ActorPlan planProfileActivity(UUID projectId, ActorRules rules, String actorId, ActorWindow window,
+		int retentionDays) {
+		return new ActorPlan(projectId, rules.kind(), List.of(ActorMetric.SESSIONS), List.of(), List.of(), null, null,
+			List.of(), window, List.of(), retentionDays, null, null, activityStreamIds(rules), null, rules.mode(), actorId);
 	}
 
 	/**

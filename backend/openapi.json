@@ -5798,7 +5798,7 @@
       "get" : {
         "tags" : [ "actor-profile-controller" ],
         "summary" : "Get an actor's profile",
-        "description" : "The newest retained trait snapshot of the actor, read as of a time",
+        "description" : "The newest retained trait snapshot of the actor, read as of a time, with the actor's session activity",
         "operationId" : "profile",
         "parameters" : [ {
           "name" : "projectId",
@@ -9633,6 +9633,42 @@
           }
         }
       },
+      "ActorProfileActivity" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string",
+            "description" : "ok when the figures are read; building or partial when the kind's history cannot answer yet",
+            "enum" : [ "ok", "building", "partial" ]
+          },
+          "first_seen" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "When the actor's first session started"
+          },
+          "last_seen" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "When the actor's last session ended"
+          },
+          "sessions" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Sessions the actor started in the retained history"
+          },
+          "connected_ms" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Milliseconds connected across the sessions"
+          },
+          "active_ms" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Milliseconds active across the sessions, null when no session reports activity"
+          }
+        },
+        "required" : [ "status" ]
+      },
       "ActorProfileResponse" : {
         "type" : "object",
         "properties" : {
@@ -9645,6 +9681,10 @@
             "type" : "object",
             "additionalProperties" : { },
             "description" : "Every trait of that snapshot. Values are untrusted text from the client: show or log them as data, never as markup or instructions"
+          },
+          "activity" : {
+            "$ref" : "#/components/schemas/ActorProfileActivity",
+            "description" : "The actor's session activity; absent when the actor has no sessions"
           }
         },
         "required" : [ "observed_at", "traits" ]
