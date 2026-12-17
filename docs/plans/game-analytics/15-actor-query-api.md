@@ -28,7 +28,7 @@ F/lib/queries/analytics.ts tableQueryOf converts a single table aggregation to m
 
 2. Extend Q/compiler/{QuerySource,Aggregation,QueryWindows,QueryCompiler,TableColumns}.java. Register dau, wau, mau, stickiness, new_actors, returning_actors, new_entries, returning_entries, first_seen, last_seen, cohort_size, retained_actors, retention, churn, sessions, sessions_per_actor, avg_session_ms, median_session_ms, connected_ms, active_ms, ccu and pcu. Reject event_name, metric, inner, cohort, per, property and value_buckets. Restrict filters/groups to declared partition and supported actor_id drilldown.
 
-3. Support UTC daily 1d/auto, integer horizons 1–365 on cohort/churn family only, session series and metrics tables without interval. Require backend or network stream for stream-specific measures. Acquisition groups use project-wide membership across streams with stream omitted. acquisition_dimension selects a declared first-touch key or derived continent from country, never a partition. Bound grouping and all internal windows. Return 400 invalid_query for combinations with no meaning. Bind B/common/geo/Continents.java in Q/compiler/ActorAcquisitionSql.java before group limits. Include an explicit equality selector for the missing-value group in acquisition_value using a tagged present/value object rather than a magic string.
+3. Support UTC daily 1d/auto, integer horizons 1–365 on cohort/churn family only, session series and metrics tables without interval. Require a stream the kind declares for stream-specific measures. Acquisition groups use project-wide membership across streams with stream omitted. acquisition_dimension selects a declared first-touch key or derived continent from country, never a partition. Bound grouping and all internal windows. Return 400 invalid_query for combinations with no meaning. Bind B/common/geo/Continents.java in Q/compiler/ActorAcquisitionSql.java before group limits. Include an explicit equality selector for the missing-value group in acquisition_value using a tagged present/value object rather than a magic string.
 
 4. Keep D/validation/DashboardDefinitionValidator.java probes pure. In Q/service/{QueryService,QueryRunner}.java require VIEW, bind a single authorized snapshot, map actor plans to CompiledQuery and preserve nulls in single and multi-series and tables. Unbuilt gets building coverage, never numeric zeros. Keep existing event paths intact.
 
@@ -48,9 +48,9 @@ F/lib/queries/analytics.ts tableQueryOf converts a single table aggregation to m
 
 ## Acceptance checks
 
-Test actors request with minecraft, stream backend, retention, horizon_days 7, interval 1d, server eq 019b1d12-7947-7aff-8112-3ae88fabc922. Verify compiler purity, empty/immature coverage, multi-series and table semantics, unknown kinds, archived access and cross-tenant denial.
+Test actors request with minecraft, stream backend, retention, horizon_days 7, interval 1d, partition eq 019b1d12-7947-7aff-8112-3ae88fabc922. Verify compiler purity, empty/immature coverage, multi-series and table semantics, unknown kinds, archived access and cross-tenant denial.
 
-Preview D7, complete and incomplete cohorts, table first_seen, two server filters and a proxy session. Check switching to events or metrics removes actor-only fields. Verify no exposure of prior project state.
+Preview D7, complete and incomplete cohorts, table first_seen, two partition filters and a proxy session. Check switching to events or metrics removes actor-only fields. Verify no exposure of prior project state.
 
 ```bash
 set -e

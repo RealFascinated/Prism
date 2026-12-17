@@ -266,3 +266,13 @@ These mirror "Owner decisions before release" in 00-index.md. The decided items 
 - Frontend query files are unchanged; Minecraft components stay under `F/components/games/minecraft/`.
 
 
+
+## 2026-12-17 · Generic core cleanup and events column ruling
+
+- Owner ruling: the generic core names no game value. Streams are free slugs the pack declares, each with a `movesPartition` flag. The Minecraft pack declares `backend` (`movesPartition: false`) and `network` (`movesPartition: true`) (03, 08, 08b).
+- Renames, history only: stream keys `toServer` → `partitionTo`, `fromServer` → `partitionFrom`, `rejoinGrace` → `grace`, `activityWindow` → `activity`; session attributes `first_server` / `last_server` → `first_partition` / `last_partition`; fixed stream names `BACKEND` / `NETWORK` → slugs `backend` / `network`; pack flag `entry` → `firstActivity`; the fixed page list `KNOWN_PAGE_IDS` → pages each pack registers, scanned from `projecttypes/*` by `BUILT_IN_TYPES` (07e).
+- Pack events declare `transient` and `enriched` fields and free layer strings (03, 14).
+- Query `stream` is a free slug validated against the kind's declared streams (06c, 12, 13, 15). The generic compiler's server filter and dimension are named `partition` (12, 13, 15, 26).
+- Step 07e (`07e-generic-core-cleanup.md`, S, after 07d) records the cleanup code and its one-way rules rewrite migration. The migration takes the next free Postgres number at merge.
+- Events column: step 28 no longer adds ClickHouse V59 `events.server_id` or its bloom index. Server deletion is a project-scoped mutation on `properties.server`. Step 32 measures it, and only then may anything be added. V59 is unused (00-index, 28, 33).
+- 00-index heads corrected: Postgres V11, ClickHouse V55, dashboard schema 20.

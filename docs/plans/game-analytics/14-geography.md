@@ -36,7 +36,7 @@ I/controller/IngestController.java authenticates header or body before IngestSer
 
 6. Apply the API workflow (rules: API changes).
 
-7. Add optional write-only client_ip on I/dto/IngestRequest.java IngestEvent, exclusively SECRET and accepted only on events whose pack-declared entry binding allows it (Minecraft: the network.join entry with layer direct or proxy). Jackson reads it as WRITE_ONLY and springdoc hides it, so it never appears in responses or examples. Reject PUBLIC, wrong event, property aliases, caller country on managed entry events and malformed input as indexed invalid_actor_context without echo. Keep generic custom country properties outside these managed contracts. Update T/OpenApiSpecTests.java.
+7. Add optional write-only client_ip on I/dto/IngestRequest.java IngestEvent, exclusively SECRET and accepted only on events whose pack declares it `transient` (Minecraft: network.join with layer direct or proxy). Jackson reads it as WRITE_ONLY and springdoc hides it, so it never appears in responses or examples. Reject PUBLIC, wrong event, property aliases, caller country on managed events and malformed input as indexed invalid_actor_context without echo. Keep generic custom country properties outside these managed contracts. Update T/OpenApiSpecTests.java.
 
 8. Extract strict numeric IPv4 and IPv6 parsing into B/common/web/IpLiterals.java shared with ClientIpResolver. Reject hostnames, ports, zones and ambiguous forms without DNS. I/validation/ActorContextValidator.java resolves in memory once, inserts only country when known, and discards the address before ValidatedEvent. Keep the 64-property bound including enrichment. No raw address on any writer or durable queue. Only the explicit client_ip field supplies a player address. A SECRET request's own peer address is never used as a player's.
 
@@ -75,4 +75,4 @@ tail -n 80 "$TMPDIR/gradle-14-build.log"
 
 CountryLookup resolves only a country. Continents supplies the sole static mapping. The backend needs one volume and one MaxMind account id and license key.
 
-client_ip is a transient SECRET field that only the pack's declared entry events accept (Minecraft: network.join). country is an ordinary managed JSON property on network.join and web page_view. No SDK browser field is required.
+client_ip is a transient SECRET field that only events declaring it `transient` in the pack accept (Minecraft: network.join). country is an ordinary managed JSON property on network.join and web page_view. No SDK browser field is required.

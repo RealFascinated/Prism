@@ -16,7 +16,7 @@ A production deployment, publishing, reset, old-wire support or proceeding with 
 
 ## Context
 
-Existing Postgres V9, ClickHouse V49 and dashboard schema 19 advance to Postgres V14, ClickHouse V59 and schema 20 for this release. SDK 0.3.0 requires explicit pairs. Existing stored IDs remain generic. Plugin artifacts are separate.
+Existing Postgres V11, ClickHouse V55 and dashboard schema 20 advance to Postgres V14 plus the step 07e rules rewrite (next free number at merge), and to ClickHouse V58 (V59 stays unused) for this release. SDK 0.3.0 requires explicit pairs. Existing stored IDs remain generic. Plugin artifacts are separate.
 
 ## Tasks
 

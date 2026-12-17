@@ -95,4 +95,4 @@ tail -n 80 "$TMPDIR/gradle-25-build.log"
 
 Velocity is the sole reporter of network sessions, switches, proxy-derived visits, proxy online and proxied entry dimensions, and sends the server link to backends.
 
-platform is a bounded entry property and declared split dimension. It never forms part of the identity key.
+platform is a bounded firstActivity property and declared split dimension. It never forms part of the identity key.

@@ -20,7 +20,7 @@ Existing dashboards are v19. The `actors` source is additive and optional, so it
 
 ## Tasks
 
-1. Add `actor_kind` to event query and actor-ID variable schema properties in R/dashboard/definition.schema.json. In the same change add the optional `actors` source shape (source actors; fields actor_kind, stream, horizon_days, acquisition_dimension, acquisition_value) with no defaults. Dashboard validation rejects `actors` panels until step 15 merges, so no actors query runs before its compiler exists.
+1. Add `actor_kind` to event query and actor-ID variable schema properties in R/dashboard/definition.schema.json. In the same change add the optional `actors` source shape (source actors; fields actor_kind, stream, horizon_days, acquisition_dimension, acquisition_value) with no defaults. `stream` is a free slug that must match a stream the kind's pack declares. Dashboard validation rejects `actors` panels until step 15 merges, so no actors query runs before its compiler exists.
 
 2. Add D/migration/TypedEventMigration.java (fromVersion 19). It walks each query, including inner, metrics and cohort filters, and actor_id variables. It sets kind generic only where an actor_id is compared by a field path or bound by an actor-ID variable. Strings that are merely equal to an actor_id, and unscoped unique_actors, are left unchanged. Update D/validation/DashboardDefinitionValidator.java to enforce variable and query kind agreement.
 

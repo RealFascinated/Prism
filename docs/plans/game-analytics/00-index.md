@@ -2,13 +2,13 @@
 
 Build typed actor analytics once, then curate private views by project type. Minecraft ships first with Paper, Folia and Velocity. Generic projects keep their normal landing page and navigation. Custom dashboards and MCP use the same structured compiler.
 
-Every step inherits [00-rules.md](00-rules.md): storage, scope, sessions, reporters, geography, curated-page rules and the shared commands live there and nowhere else. Each linked file is an independent work order; start it only after its listed merges, including their transitive prerequisites. S means one contained change, M one feature with integration tests, L one focused cross-layer contract or state machine. Steps 01–33 form one coordinated release, including the letter-suffixed steps (06a–06c, 07b, 07c, 07d, 08b). Steps 34–46 are later, with 46 a decision only. Steps 01, 07b, 32 and 33 are separate pass-or-stop gates.
+Every step inherits [00-rules.md](00-rules.md): storage, scope, sessions, reporters, geography, curated-page rules and the shared commands live there and nowhere else. Each linked file is an independent work order; start it only after its listed merges, including their transitive prerequisites. S means one contained change, M one feature with integration tests, L one focused cross-layer contract or state machine. Steps 01–33 form one coordinated release, including the letter-suffixed steps (06a–06c, 07b, 07c, 07d, 07e, 08b). Steps 34–46 are later, with 46 a decision only. Steps 01, 07b, 32 and 33 are separate pass-or-stop gates.
 
 ## Dependency graph
 
 ```text
 01 ← —             02 ← 01            03 ← 01            04 ← 03            05 ← 02,04         06a ← 04,05
-06b ← 04,05        06c ← 06a,06b      07 ← 06c           07b ← 02,05        07c ← 04   07d ← 07c           08 ← 02,04,05,07b  08b ← 07d,08  09 ← 06c,08
+06b ← 04,05        06c ← 06a,06b      07 ← 06c           07b ← 02,05        07c ← 04   07d ← 07c   07e ← 07d           08 ← 02,04,05,07b  08b ← 07d,08  09 ← 06c,08
 10 ← 06c,08,08b,09     11 ← 10            12 ← 11            13 ← 12            14 ← 03,06a,09     15 ← 13,14
 16 ← 06c,07d,08,09     17 ← 03,15         18 ← 14,16,17      19 ← 14,15,16      20 ← 14,16         21 ← 20
 22 ← 14            23 ← 21            24 ← 23            25 ← 23,24         26 ← 07d,13,14,15,16   27 ← 18,24,25,26
@@ -38,6 +38,7 @@ The 07b ruling is recorded under "Decided by owner": the JVM replay ships and th
 | [07b · Spike native ClickHouse sessionisation against the Java replay](07b-session-builder-spike.md) | Spike | M | 02, 05 |
 | [07c · Register the server table and its proxy-backend lookup](07c-server-registry.md) | Backend and Storage | S | 04 |
 | [07d · Move the server registry into the Minecraft package](07d-minecraft-server-package.md) | Backend and Storage | S | 07c |
+| [07e · Generic core cleanup](07e-generic-core-cleanup.md) | Backend | S | 07d |
 | [08 · Replay sessions and publish versioned session rows](08-session-replay.md) | Backend and Storage | L | 02, 04, 05, 07b |
 | [08b · Minecraft session topology](08b-minecraft-session-topology.md) | Backend | M | 07d, 08 |
 | [09 · Materialize bounded first activity dimensions separately](09-first-touch.md) | Storage | L | 06c, 08 |
@@ -81,7 +82,7 @@ The 07b ruling is recorded under "Decided by owner": the JVM replay ships and th
 
 ## Reserved migration numbers
 
-The checkout heads are Postgres V9, ClickHouse V49 and dashboard schema 19. Postgres numbers are reserved only through V14. Later Postgres numbers are taken at merge time, as the next free number in `backend/src/main/resources/db/migration/postgres`. ClickHouse numbers are fixed in the table below and ascend in step order (05, 08, 09, 28).
+The checkout heads are Postgres V11, ClickHouse V55 and dashboard schema 20. Postgres numbers are reserved only through V14. Later Postgres numbers are taken at merge time, as the next free number in `backend/src/main/resources/db/migration/postgres`. ClickHouse numbers are fixed in the table below and ascend in step order (05, 08, 09). The 07e rules rewrite takes the next free Postgres number at merge.
 
 | Postgres | Step | ClickHouse | Step |
 |---|---|---|---|
@@ -92,9 +93,10 @@ The checkout heads are Postgres V9, ClickHouse V49 and dashboard schema 19. Post
 | V12 rename `servers` to `minecraft_servers` | 07d | V54 `actor_day_backfill_progress` | 05 |
 | V13 `minecraft_domains` | 16 | V55 `actor_sessions` | 08 |
 | V14 minecraft server deletion state | 28 | V56 `actor_touch_bindings` | 09 |
+| next free at merge: stored rules rewrite | 07e | | |
 | | | V57 `actor_first_touch` | 09 |
 | | | V58 `actor_first_touch_mv` | 09 |
-| | | V59 events `server_id` | 28 |
+| | | V59 unused (28 adds no events column) | 28 |
 
 Dashboard schema: v20 in step 06c (typed event queries and the additive `actors` shape). Step 15 adds the execution of that shape without a bump. Curated pages need no bump.
 
@@ -105,7 +107,7 @@ Dashboard schema: v20 in step 06c (typed event queries and the additive `actors`
 - The servers registry stores a plugin-generated UUIDv7 and the editable `server.name`. The UUID is the event property, metric label and session partition; pages show the name. A backend links to its proxy through the `prism:link` plugin message so proxy-derived and backend visits land on one server.
 - Sessions follow rules "Sessions and visits": network sessions come only from a proxy reporter, a switch is never a new session, backend-only installs count each server visit as a session, and precedence is per visit. This replaces both the spec's "no cross-server grace" and the earlier proposal of a cross-server time-gap merge, which is removed everywhere.
 - Player-facing metrics are network-wide by default with an optional server filter; server-performance metrics are per-server and never summed or averaged.
-- Country is resolved on the backend from the transient SECRET `client_ip` field, which the pack allows only on its declared entry events (Minecraft: `network.join`), with one database (MaxMind GeoLite2 Country, MMDB, needs an admin-set license key). Geography is on by default (opt-out). The IP is never stored or logged. Pages carry no provider credit.
+- Country is resolved on the backend from the transient SECRET `client_ip` field, which the pack allows only on events that declare it `transient` (Minecraft: `network.join`), with one database (MaxMind GeoLite2 Country, MMDB, needs an admin-set license key). Geography is on by default (opt-out). The IP is never stored or logged. Pages carry no provider credit.
 - Bedrock players (Geyser/Floodgate) keep their runtime UUID as a same-kind actor with a `platform` property; accounts are never linked.
 - Server deletion removes only the server's raw events and server metrics, online and resumable, behind a tombstone (step 28). Sessions, `actor_day`, `actor_first_touch`, traits and `events_hourly` stay; there is no pause, fence or rebuild.
 - Votes use NuVotifier behind a provider interface with the config boolean `votes`. Revenue and Tebex are only the step 46 placeholder.
@@ -143,8 +145,13 @@ Each item is decided as recommended. The recommendation is the ruling.
 - No first-slice split: all steps stay in one release. Step 06 is split into 06a, 06b and 06c, each with its own acceptance check.
 - Session builder: step 07b measures a native ClickHouse SQL builder against the Java replay. The owner rules from its numbers; only one builder ships. The ruling is recorded under Decided by owner.
 - Publication writes only changed session versions, never a re-copy of a day; readers pin one published revision. Deleted-server check: one indexed lookup per batch; a cache only if step 32's ingest gate is missed and the owner approves it (pre-approved).
-- V53 backfill: resumable background units per project and month; migrations only create the progress table. Server deletion: materialized `server_id` (V59), cost measured in step 32.
+- V53 backfill: resumable background units per project and month; migrations only create the progress table. Server deletion: a project-scoped mutation on `properties.server` with no events column (V59 stays unused); step 32 measures it, and only then may anything be added.
 - Client IP: sentinel tests wherever the field is handled (00-rules, Geography). Dashboard schema: one bump, 19 → 20, in 06c. Postgres numbers are reserved only through V14.
+
+### Decided 2026-12-17
+
+- Generic core cleanup (step 07e): streams are free pack-declared slugs with a per-stream `movesPartition` flag; pack events declare `transient` and `enriched` fields and `firstActivity`; each pack registers its own pages. The query `stream` is a free slug validated against the kind's streams, and the generic compiler names its filter and dimension `partition`. A one-way Postgres migration rewrites the stored rule keys.
+- Events column: step 28 adds no `server_id` column or index (V59 is unused). Server deletion is a project-scoped mutation on the native JSON subcolumn `properties.server`. Step 32 measures it, and only then may anything be added.
 
 ### Open owner decisions
 
