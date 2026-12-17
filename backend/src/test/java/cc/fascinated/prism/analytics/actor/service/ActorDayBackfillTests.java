@@ -1,5 +1,8 @@
 package cc.fascinated.prism.analytics.actor.service;
 
+import static cc.fascinated.prism.support.SessionFixtures.KIND;
+import static cc.fascinated.prism.support.SessionFixtures.quitSession;
+import static cc.fascinated.prism.support.SessionFixtures.target;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.actor.model.ActorBackfillTarget;
@@ -11,6 +14,7 @@ import cc.fascinated.prism.analytics.clickhouse.ClickHouseMutations;
 import cc.fascinated.prism.analytics.clickhouse.ProjectEventMaintenance;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import cc.fascinated.prism.support.EventFixtures;
+import cc.fascinated.prism.support.SessionFixtures;
 import cc.fascinated.prism.support.TestImages;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
@@ -29,6 +33,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.clickhouse.ClickHouseContainer;
+import tools.jackson.databind.ObjectMapper;
 
 class ActorDayBackfillTests {
 
@@ -183,6 +188,23 @@ class ActorDayBackfillTests {
 
 		assertThat(countActorDay(projectA, "1")).isZero();
 		assertThat(countActorDay(projectB, "1")).isEqualTo(1);
+		assertThat(maintenance.countEvents(projectA)).isZero();
+	}
+
+	@Test
+	void deletingAProjectRemovesOnlyItsSessionRows() {
+		SessionFixtures.insertStoredSessions(client, SessionDiff.diff(target(projectA, "a1", 1),
+			List.of(quitSession(0, 60_000)), List.of()));
+		SessionFixtures.insertStoredSessions(client, SessionDiff.diff(target(projectB, "b1", 1),
+			List.of(quitSession(0, 60_000)), List.of()));
+		SessionReader sessions = new SessionReader(client, new ObjectMapper());
+		ProjectEventMaintenance maintenance = new ProjectEventMaintenance(client, new ClickHouseMutations(client));
+		assertThat(maintenance.countEvents(projectA)).isEqualTo(1);
+
+		maintenance.deleteEvents(projectA);
+
+		assertThat(sessions.newestVersionsOfActor(projectA, KIND, "a1")).isEmpty();
+		assertThat(sessions.newestVersionsOfActor(projectB, KIND, "b1")).hasSize(1);
 		assertThat(maintenance.countEvents(projectA)).isZero();
 	}
 

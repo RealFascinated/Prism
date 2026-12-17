@@ -9,14 +9,15 @@ import org.springframework.stereotype.Component;
 
 /**
  * Bulk changes to one project's stored events, always on {@code events} and the tables derived from it: the rollup
- * {@code events_hourly} and the per-actor {@code actor_day}. Every statement is a synchronous mutation
- * ({@code mutations_sync = 2}), so it has finished when the call returns, and takes the project id as a query
- * parameter.
+ * {@code events_hourly}, the per-actor {@code actor_day} and the versioned {@code actor_sessions}. Every statement is a
+ * synchronous mutation ({@code mutations_sync = 2}), so it has finished when the call returns, and takes the project id
+ * as a query parameter.
  */
 @Component
 public class ProjectEventMaintenance {
 
-	private static final List<String> TABLES = List.of("events", "events_hourly", "actor_day");
+	private static final List<String> TABLES = List.of("events", "events_hourly", "actor_day", "actor_sessions");
+
 
 	private final Client client;
 	private final ClickHouseMutations mutations;
@@ -27,7 +28,7 @@ public class ProjectEventMaintenance {
 	}
 
 	/**
-	 * Deletes every event and rollup row of a project. Safe to repeat.
+	 * Deletes every event, rollup and session row of a project. Safe to repeat.
 	 *
 	 * @param projectId the project
 	 */

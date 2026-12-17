@@ -151,6 +151,17 @@ public class ActorKindService {
 	}
 
 	/**
+	 * Parses the published rules of a kind row the caller already loaded, so a read that also pins the row's revision
+	 * uses the same rules text.
+	 *
+	 * @param row the kind row
+	 * @return the published rules
+	 */
+	public ActorRules publishedRules(ActorKindRow row) {
+		return readRules(row.getRules());
+	}
+
+	/**
 	 * Enables a kind, or stages a new revision of one that is enabled. An expected revision of 0 creates the kind; any
 	 * other value must equal the kind's current revision and the kind must have no edit waiting.
 	 *

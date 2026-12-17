@@ -1,0 +1,105 @@
+package cc.fascinated.prism.support;
+
+import cc.fascinated.prism.analytics.actor.service.SessionDiff;
+import cc.fascinated.prism.analytics.actor.service.SessionInterval;
+import cc.fascinated.prism.analytics.actor.service.SessionInterval.CloseReason;
+import cc.fascinated.prism.analytics.actor.service.SessionInterval.Scope;
+import cc.fascinated.prism.analytics.actor.service.SessionRow;
+import cc.fascinated.prism.analytics.actor.service.TimeRanges.Range;
+import cc.fascinated.prism.analytics.clickhouse.ClickHouseTimestamps;
+import com.clickhouse.client.api.Client;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+/**
+ * Builds session intervals and writes {@code actor_sessions} versions straight into ClickHouse, so a test can place a
+ * stored version at any revision and time without running a publication. Times are fixed offsets from {@link #BASE},
+ * so no test depends on the current date.
+ */
+public final class SessionFixtures {
+
+	/** A fixed instant (2027-01-15) that every test timestamp is relative to. */
+	public static final long BASE = 1_800_000_000_000L;
+	public static final String KIND = "actor";
+	/** Long enough that no TTL can expire a test row, whatever the wall clock says. */
+	public static final int RETENTION_DAYS = 3650;
+
+	/**
+	 * Builds an actor-scope session connected for one range, closed by a quit.
+	 *
+	 * @param startOffset the first millisecond, relative to {@link #BASE}
+	 * @param endOffset the end, relative to {@link #BASE}
+	 * @return the session
+	 */
+	public static SessionInterval quitSession(long startOffset, long endOffset) {
+		return new SessionInterval("join", Scope.ACTOR, "", BASE + startOffset, BASE + endOffset,
+			List.of(new Range(BASE + startOffset, BASE + endOffset)), List.of(), CloseReason.QUIT, false, 0L,
+			Map.of("label", "main"));
+	}
+
+	/**
+	 * The publication target of one actor of the test kind at a revision.
+	 *
+	 * @param projectId the project
+	 * @param actorId the actor
+	 * @param revision the revision the versions are written at
+	 * @return the target
+	 */
+	public static SessionDiff.Target target(UUID projectId, String actorId, long revision) {
+		return new SessionDiff.Target(projectId, KIND, actorId, revision, RETENTION_DAYS, BASE + revision);
+	}
+
+	/**
+	 * Inserts session versions exactly as given, including tombstones and any revision. Nothing is inserted for an empty
+	 * list.
+	 *
+	 * @param client the ClickHouse client
+	 * @param rows the versions to store
+	 */
+	public static void insertStoredSessions(Client client, List<SessionRow> rows) {
+		if (rows.isEmpty()) {
+			return;
+		}
+		String values = rows.stream().map(SessionFixtures::valueTuple).collect(Collectors.joining(", "));
+		client.execute("INSERT INTO actor_sessions (project_id, actor_kind, actor_id, scope, partition_key, "
+			+ "publish_revision, superseded, started_at, ended_at, written_at, connected_ranges, active_ranges, "
+			+ "active_ms, close_reason, left_censored, estimated, incomplete, context, retention_days) VALUES " + values)
+			.join();
+	}
+
+	private static String valueTuple(SessionRow row) {
+		return "(" + String.join(", ", quote(row.projectId().toString()), quote(row.actorKind()), quote(row.actorId()),
+			quote(row.scope().wireValue()), quote(row.partitionKey()), Long.toString(row.publishRevision()),
+			flag(row.superseded()), timestamp(row.startAt()),
+			timestamp(row.endAt()), timestamp(row.writtenAt()),
+			ranges(row.connectedRanges()), ranges(row.activeRanges()), Long.toString(row.activeMs()),
+			quote(row.closeReason().wireValue()), flag(row.leftCensored()), flag(row.estimated()),
+			flag(row.incomplete()), "CAST(" + quote(contextJson(row.context())) + " AS JSON)",
+			Integer.toString(row.retentionDays())) + ")";
+	}
+
+	private static String timestamp(long epochMillis) {
+		return quote(ClickHouseTimestamps.FORMATTER.format(Instant.ofEpochMilli(epochMillis)));
+	}
+
+	private static String ranges(List<Range> ranges) {
+		return ranges.stream().map((range) -> "(" + range.start() + "," + range.end() + ")")
+			.collect(Collectors.joining(",", "[", "]"));
+	}
+
+	private static String contextJson(Map<String, String> context) {
+		return context.entrySet().stream().map((entry) -> "\"" + entry.getKey() + "\":\"" + entry.getValue() + "\"")
+			.collect(Collectors.joining(",", "{", "}"));
+	}
+
+	private static String flag(boolean value) {
+		return value ? "1" : "0";
+	}
+
+	private static String quote(String value) {
+		return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'";
+	}
+}
