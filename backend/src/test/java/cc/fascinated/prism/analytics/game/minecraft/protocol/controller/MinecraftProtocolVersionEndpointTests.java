@@ -5,11 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class MinecraftProtocolVersionEndpointTests extends IntegrationTestBase {
+
+	private static final String PATH = "/api/v1/minecraft/protocol-versions";
 
 	@BeforeEach
 	void resetState() {
@@ -18,14 +19,9 @@ class MinecraftProtocolVersionEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void listsNamedVersionsNewestFirstWithRangeAndExactLabels() throws Exception {
-		Account owner = accounts().signUp();
-		UUID orgId = accounts().createOrg(owner);
-		Reply created = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
-			"{\"name\":\"Network\",\"slug\":\"protocol-versions\",\"type\":\"minecraft\"}");
-		assertThat(created.status()).isEqualTo(201);
-		String path = "/api/v1/projects/" + created.body().get("id").asString() + "/minecraft/protocol-versions";
+		Account user = accounts().signUp();
 
-		Reply listed = owner.client().get(path);
+		Reply listed = user.client().get(PATH);
 
 		assertThat(listed.status()).isEqualTo(200);
 		assertThat(listed.body().size()).isGreaterThan(1);
@@ -37,6 +33,11 @@ class MinecraftProtocolVersionEndpointTests extends IntegrationTestBase {
 			assertThat(listed.body().get(index - 1).get("protocol").asInt())
 				.isGreaterThan(listed.body().get(index).get("protocol").asInt());
 		}
+	}
+
+	@Test
+	void rejectsAnonymousCaller() throws Exception {
+		assertThat(anonymous().get(PATH).status()).isEqualTo(401);
 	}
 
 	private static String labelOf(tools.jackson.databind.JsonNode versions, int protocol) {

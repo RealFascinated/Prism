@@ -5059,57 +5059,6 @@
         }
       }
     },
-    "/api/v1/projects/{projectId}/minecraft/protocol-versions" : {
-      "get" : {
-        "tags" : [ "minecraft-protocol-version-controller" ],
-        "summary" : "List protocol versions",
-        "operationId" : "list_8",
-        "parameters" : [ {
-          "name" : "projectId",
-          "in" : "path",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "description" : "The named versions, newest protocol first",
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/MinecraftProtocolVersionResponse"
-                  }
-                }
-              }
-            }
-          },
-          "404" : {
-            "description" : "Not Found",
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ProblemDetail"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "Unauthorized",
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ProblemDetail"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/projects/{projectId}/metrics" : {
       "get" : {
         "tags" : [ "metric-catalog-controller" ],
@@ -5702,7 +5651,7 @@
       "get" : {
         "tags" : [ "dashboard-revision-controller" ],
         "summary" : "List dashboard revisions",
-        "operationId" : "list_9",
+        "operationId" : "list_8",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -6239,6 +6188,38 @@
               "application/problem+json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/minecraft/protocol-versions" : {
+      "get" : {
+        "tags" : [ "minecraft-protocol-version-controller" ],
+        "summary" : "List protocol versions",
+        "operationId" : "list_9",
+        "responses" : {
+          "200" : {
+            "description" : "The named versions, newest protocol first",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MinecraftProtocolVersionResponse"
+                  }
                 }
               }
             }
@@ -9331,19 +9312,6 @@
           }
         }
       },
-      "MinecraftProtocolVersionResponse" : {
-        "type" : "object",
-        "properties" : {
-          "protocol" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "label" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "label", "protocol" ]
-      },
       "MetricResponse" : {
         "type" : "object",
         "properties" : {
@@ -9768,6 +9736,19 @@
         }
       },
       "JsonNode" : { },
+      "MinecraftProtocolVersionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "protocol" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "label" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "label", "protocol" ]
+      },
       "InvitePreviewResponse" : {
         "type" : "object",
         "properties" : {
