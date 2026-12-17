@@ -2,6 +2,7 @@ package cc.fascinated.prism.analytics.game.minecraft.server.service;
 
 import cc.fascinated.prism.analytics.actor.service.maintenance.PartitionResolver;
 import cc.fascinated.prism.analytics.game.minecraft.MinecraftProjects;
+import cc.fascinated.prism.analytics.query.compiler.shared.ServerScopeResolver;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.DeleteMinecraftServerRequest;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerRequest;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerRequest.ProxyLink;
@@ -43,7 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
  * and the generic session core reaches it through {@link PartitionResolver}.
  */
 @Service
-public class MinecraftServerService implements PartitionResolver {
+public class MinecraftServerService implements PartitionResolver, ServerScopeResolver {
 
 	/** The most servers a single list returns. */
 	public static final int MAX_LISTED_SERVERS = 500;
@@ -84,6 +85,26 @@ public class MinecraftServerService implements PartitionResolver {
 	@Override
 	public Optional<UUID> resolvePartition(UUID projectId, String partitionName) {
 		return resolveProxyBackend(projectId, partitionName);
+	}
+
+	/**
+	 * Lists the proxy backend name a server's events can carry besides its own ID: the name its proxy routes players to
+	 * it by. The name counts only while it resolves to this server, so a name shared with another server counts for neither.
+	 *
+	 * @param projectId the project the query runs in
+	 * @param serverId the server the query is scoped to
+	 * @return the name, empty when the server has no link or the name is ambiguous; empty optional when the server is not
+	 *         registered in the project
+	 */
+	@Override
+	@Transactional(readOnly = true)
+	public Optional<List<String>> alternateNames(UUID projectId, UUID serverId) {
+		return serverRepository.findById(new MinecraftServerId(projectId, serverId)).map((row) -> {
+			String backendName = row.getProxyBackend();
+			boolean resolvesHere = backendName != null
+				&& resolveProxyBackend(projectId, backendName).equals(Optional.of(serverId));
+			return resolvesHere ? List.of(backendName) : List.of();
+		});
 	}
 
 	/**

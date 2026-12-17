@@ -1991,6 +1991,11 @@ export interface components {
 			distribution?: components["schemas"]["ActorDistributionRequest"]
 			/** @description Source `actors` with no aggregation only: a numeric event property sampled per acquisition group. Not allowed on dashboards. */
 			sample?: components["schemas"]["ActorSampleRequest"]
+			/**
+			 * Format: uuid
+			 * @description Minecraft only. Source `events` only. Counts the events of this server: those it reported itself and those a proxy reported for a player routed to it by the backend name it is linked with. Must be a server of the project; a backend name shared by two servers counts for neither.
+			 */
+			server_scope?: string
 		}
 		ActivityGridCell: {
 			/** Format: int32 */

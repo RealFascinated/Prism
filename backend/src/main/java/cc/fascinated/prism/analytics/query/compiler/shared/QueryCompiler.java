@@ -60,6 +60,12 @@ public class QueryCompiler {
 	 */
 	private static final String ACTOR_TUPLE = ACTOR_KIND_FIELD + ", " + ACTOR_FIELD;
 	private static final String ACTOR_KIND_FILTER = ACTOR_KIND_FIELD + " = {actorKind:String}";
+	/** The event property a Minecraft server's own events carry its ID in. */
+	private static final String SERVER_PROPERTY = "server";
+
+	/** The event property a proxy names the backend a player was routed to in. */
+	private static final String SERVER_NAME_PROPERTY = "to_server";
+
 	private static final String INNER_METRIC_COLUMN = "inner_metric";
 	private static final Set<Aggregation> OUTER_AGGREGATIONS = EnumSet.of(Aggregation.COUNT, Aggregation.SUM,
 		Aggregation.AVG, Aggregation.MIN, Aggregation.MAX, Aggregation.P50, Aggregation.P90, Aggregation.P95, Aggregation.P99);
@@ -75,19 +81,22 @@ public class QueryCompiler {
 	private final FilterSql filterSql;
 	private final TableColumns tableColumns;
 	private final MetricQueryCompiler metricCompiler;
+	private final ServerScopeResolver serverScopeResolver;
 
 	public static List<String> outerAggregationNames() {
 		return OUTER_AGGREGATIONS.stream().map(Aggregation::wireName).toList();
 	}
 
 	public QueryCompiler(QueryProperties queryProperties, IngestProperties ingestProperties, QueryWindows windows,
-		FilterSql filterSql, TableColumns tableColumns, MetricQueryCompiler metricCompiler) {
+		FilterSql filterSql, TableColumns tableColumns, MetricQueryCompiler metricCompiler,
+		ServerScopeResolver serverScopeResolver) {
 		this.queryProperties = queryProperties;
 		this.ingestProperties = ingestProperties;
 		this.windows = windows;
 		this.filterSql = filterSql;
 		this.tableColumns = tableColumns;
 		this.metricCompiler = metricCompiler;
+		this.serverScopeResolver = serverScopeResolver;
 	}
 
 	/**
@@ -116,6 +125,9 @@ public class QueryCompiler {
 	 *                      {@code aggregation_not_supported_for_kind} when a metric's kind cannot be reduced that way
 	 */
 	public CompiledQuery compile(UUID projectId, QuerySource source, QueryRequest request, MetricKind metricKind) {
+		if (request.serverScope() != null && source != QuerySource.EVENTS) {
+			throw invalid("server_scope can only be used with source events");
+		}
 		if (source == QuerySource.USAGE) {
 			return compileUsage(projectId, request);
 		}
@@ -211,6 +223,9 @@ public class QueryCompiler {
 		for (int index = 0; index < filters.size(); index++) {
 			conditions.add(compileFilter(filters.get(index), "filter" + index, parameters));
 		}
+		if (request.serverScope() != null) {
+			conditions.add(compileServerScope(projectId, request.serverScope(), parameters));
+		}
 		String cohortWhere = cohort == null ? null : compileCohortWhere(cohort, cohortFilters, actorKind, parameters);
 		if (cohortWhere != null) {
 			conditions.add("(" + ACTOR_TUPLE + ") IN (SELECT " + ACTOR_TUPLE + " FROM events WHERE " + cohortWhere
@@ -224,8 +239,8 @@ public class QueryCompiler {
 		if (series) {
 			return compileMultiSeries(groupBy, metrics, scopeFilter(eventName), conditions, window, parameters);
 		}
-		boolean fromRollup = answerableFromRollup(aggregation, inner, request.property(), groupBy, filters, cohort, actorKind,
-			window);
+		boolean fromRollup = request.serverScope() == null && answerableFromRollup(aggregation, inner, request.property(),
+			groupBy, filters, cohort, actorKind, window);
 		String sql = seriesSql(aggregation, ratePer, request.property(), groupBy, inner, scopeFilter(eventName), conditions,
 			window, fromRollup);
 		Map<String, String> serverSettings = inner == null ? Map.of() : innerRowSettings();
@@ -727,6 +742,34 @@ public class QueryCompiler {
 	private String compileFilter(QueryFilter filter, String name, Map<String, Object> parameters) {
 		return filterSql.compile(filter, name, parameters, (field) -> textExpression(field, "property"),
 			this::numericFieldExpression);
+	}
+
+	/**
+	 * Compiles the server scope: the events that carry the server's ID, OR the events whose {@code to_server} names one
+	 * of the server's alternate names. The two branches are the only OR in a query and stay inside this one condition.
+	 *
+	 * @param projectId   the project the query runs in
+	 * @param serverScope the server ID from the request
+	 * @param parameters  receives the parameters of both branches
+	 * @return the parenthesised condition
+	 * @throws ApiException 400 {@code invalid_query} when the ID is not a UUID or not a server of the project
+	 */
+	private String compileServerScope(UUID projectId, String serverScope, Map<String, Object> parameters) {
+		UUID serverId;
+		try {
+			serverId = UUID.fromString(serverScope);
+		} catch (IllegalArgumentException exception) {
+			throw invalid("server_scope must be a server ID");
+		}
+		List<String> alternateNames = serverScopeResolver.alternateNames(projectId, serverId)
+			.orElseThrow(() -> invalid("server_scope must be a server of this project"));
+		List<String> branches = new ArrayList<>();
+		branches.add(compileFilter(new QueryFilter(SERVER_PROPERTY, "eq", serverId.toString()), "serverScope", parameters));
+		if (!alternateNames.isEmpty()) {
+			branches.add(compileFilter(new QueryFilter(SERVER_NAME_PROPERTY, "in", List.copyOf(alternateNames)),
+				"serverScopeName", parameters));
+		}
+		return "(" + String.join(" OR ", branches) + ")";
 	}
 
 	/**

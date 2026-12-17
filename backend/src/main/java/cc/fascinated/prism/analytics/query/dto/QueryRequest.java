@@ -41,6 +41,8 @@ import java.util.List;
  * @param cohortMatrix source {@code actors} with aggregation {@code retention_curve} only: the retention matrix to compute
  * @param distribution source {@code actors} with no aggregation only: the distribution to compute
  * @param sample      source {@code actors} with no aggregation only: the numeric sample to compute; not allowed on dashboards
+ * @param serverScope source {@code events} only: the Minecraft server whose events to count, including the proxied
+ *                    joins that name it by its backend name
  */
 public record QueryRequest(
 	@JsonProperty("event_name") @Schema(description = "Exactly one of this and an `event_name` filter. Not allowed with source `metrics`.") String eventName,
@@ -71,5 +73,6 @@ public record QueryRequest(
 	@JsonProperty("presence") @Schema(description = "Source `actors` only: answers presence and reach measures instead of the actor metrics. Not allowed on dashboards.") QueryPresence presence,
 	@JsonProperty("cohort_matrix") @Schema(description = "Source `actors` with aggregation `retention_curve` only: the retention matrix. Not allowed on dashboards.") CohortMatrixRequest cohortMatrix,
 	@JsonProperty("distribution") @Schema(description = "Source `actors` with no aggregation only: the session distribution to compute. Not allowed on dashboards.") ActorDistributionRequest distribution,
-	@JsonProperty("sample") @Schema(description = "Source `actors` with no aggregation only: a numeric event property sampled per acquisition group. Not allowed on dashboards.") ActorSampleRequest sample) {
+	@JsonProperty("sample") @Schema(description = "Source `actors` with no aggregation only: a numeric event property sampled per acquisition group. Not allowed on dashboards.") ActorSampleRequest sample,
+	@JsonProperty("server_scope") @Schema(format = "uuid", description = "Minecraft only. Source `events` only. Counts the events of this server: those it reported itself and those a proxy reported for a player routed to it by the backend name it is linked with. Must be a server of the project; a backend name shared by two servers counts for neither.") String serverScope) {
 }

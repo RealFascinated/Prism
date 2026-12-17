@@ -10,6 +10,7 @@ import cc.fascinated.prism.analytics.query.compiler.shared.QueryWindows;
 import cc.fascinated.prism.analytics.query.compiler.shared.TableColumns;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -28,7 +29,8 @@ public final class QueryCompilers {
 		FilterSql filterSql = new FilterSql(queryProperties, ingestProperties);
 		TableColumns tableColumns = new TableColumns(queryProperties);
 		return new QueryCompiler(queryProperties, ingestProperties, windows, filterSql, tableColumns,
-			new MetricQueryCompiler(queryProperties, ingestProperties, windows, filterSql, tableColumns));
+			new MetricQueryCompiler(queryProperties, ingestProperties, windows, filterSql, tableColumns),
+			(projectId, serverId) -> Optional.empty());
 	}
 
 	/**

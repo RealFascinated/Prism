@@ -526,13 +526,12 @@ export function clientTemplate(
 	serverId: string | undefined,
 	property: string
 ): PlayerQueryTemplate {
-	const filters = serverFilters(serverId)
 	return {
 		source: "events",
 		event_name: joinEvent,
 		metrics: [{ key: clientPlayersKey, aggregation: "unique_actors" }],
 		group_by: [property],
-		...(filters === undefined ? {} : { filters }),
+		...(serverId === undefined ? {} : { server_scope: serverId }),
 	}
 }
 

@@ -9,6 +9,7 @@ import {
 	activityMatrix,
 	bucketRanges,
 	clientShareRows,
+	clientTemplate,
 	cohortTemplate,
 	dailyTemplate,
 	type DistributionState,
@@ -288,6 +289,19 @@ describe("client versions", () => {
 		expect(rows.map((row) => row.value)).toEqual(["vanilla", "fabric", null])
 		expect(rows[2]?.players).toBe(15)
 		expect(rows.reduce((sum, row) => sum + row.share, 0)).toBeCloseTo(1)
+	})
+})
+
+describe("client query scope", () => {
+	test("the network reads every join, and a server asks the server scope instead of a filter", () => {
+		expect(clientTemplate(undefined, "platform")).not.toHaveProperty(
+			"server_scope"
+		)
+		expect(clientTemplate(undefined, "platform")).not.toHaveProperty("filters")
+
+		const scoped = clientTemplate(serverId, "platform")
+		expect(scoped).toMatchObject({ server_scope: serverId })
+		expect(scoped).not.toHaveProperty("filters")
 	})
 })
 
