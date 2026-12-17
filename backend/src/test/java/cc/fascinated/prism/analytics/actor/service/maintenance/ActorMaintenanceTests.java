@@ -4,15 +4,17 @@ import static cc.fascinated.prism.support.SessionFixtures.KIND;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import cc.fascinated.prism.analytics.actor.config.ActorBuildProperties;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
-import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Identity;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Stream;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
+import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
 import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
+import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseTimestamps;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.support.IntegrationTestBase;
@@ -29,8 +31,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -41,6 +46,17 @@ import tools.jackson.databind.ObjectMapper;
  * never at fixed dates, and the retention values stay within the 1825-day limit, so nothing depends on when it runs.
  */
 class ActorMaintenanceTests extends IntegrationTestBase {
+
+	@Test
+	@Disabled("bug: E07")
+	void regressionDefaultFenceDrainCoversTheAsyncInsertBuffer() {
+		Binder binder = new Binder(new MapConfigurationPropertySource());
+		ActorBuildProperties actorBuild = binder.bindOrCreate("prism.actor-build", ActorBuildProperties.class);
+		ClickHouseProperties clickHouse = binder.bindOrCreate("prism.clickhouse", ClickHouseProperties.class);
+
+		assertThat(actorBuild.asyncFlushAllowance()).as("the maintenance drain must cover accepted async writes")
+			.isGreaterThanOrEqualTo(clickHouse.asyncInsertBusyTimeout());
+	}
 
 	private static final ActorRules RULES = new ActorRules(1, KIND, "Actor", Set.of(),
 		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE,

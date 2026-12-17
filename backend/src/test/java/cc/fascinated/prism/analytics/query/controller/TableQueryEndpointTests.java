@@ -4,15 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
 import cc.fascinated.prism.support.AccountFixtures.Account;
+import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.EventFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
+import com.clickhouse.client.api.Client;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -27,6 +32,9 @@ class TableQueryEndpointTests extends IntegrationTestBase {
 	private static final String COHORT = "\"cohort\":{\"event_name\":\"player-quit\",\"filters\":["
 		+ "{\"property\":\"lifetime_sessions\",\"op\":\"eq\",\"value\":1},"
 		+ "{\"property\":\"server_type\",\"op\":\"eq\",\"value\":\"SURVIVAL\"}]}";
+
+	@Autowired
+	private Client clickHouse;
 
 	private Account owner;
 	private UUID projectId;
@@ -43,6 +51,23 @@ class TableQueryEndpointTests extends IntegrationTestBase {
 			first("a7", "dig", 180000),
 			quit("a1", 1, "SURVIVAL"), quit("a2", 1, "SURVIVAL"), quit("a3", 1, "SURVIVAL"), quit("a4", 1, "CREATIVE"),
 			quit("a5", 2, "SURVIVAL"), quit("a6", 1, "SURVIVAL"), quit("a7", 1, "SURVIVAL"));
+	}
+
+	@Test
+	@Disabled("bug: D07")
+	void regressionEventTableKeepsItsFractionalHalfOpenBounds() throws Exception {
+		long second = Instant.parse("2026-12-01T12:00:00Z").toEpochMilli();
+		for (long offset : List.of(249L, 250L, 749L, 750L)) {
+			long timestamp = second + offset;
+			ActorFixtures.insertEvent(clickHouse, projectId, "actor", "fractional_bounds", "a1", timestamp, timestamp, "{}");
+		}
+		Reply reply = owner.client().post("/api/v1/projects/" + projectId + "/query", """
+			{"event_name":"fractional_bounds","metrics":[{"key":"events","aggregation":"count"}],
+			"from":"2026-12-01T12:00:00.250Z","to":"2026-12-01T12:00:00.750Z"}
+			""");
+
+		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
+		assertThat(reply.body().get("rows").get(0).get(0).asDouble()).isEqualTo(2);
 	}
 
 	private static String first(String actor, String action, int playtime) {

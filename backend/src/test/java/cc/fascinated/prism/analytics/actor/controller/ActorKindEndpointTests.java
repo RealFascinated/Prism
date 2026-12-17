@@ -3,19 +3,26 @@ package cc.fascinated.prism.analytics.actor.controller;
 import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import cc.fascinated.prism.analytics.actor.service.ActorBuildService;
 import cc.fascinated.prism.support.AccountFixtures.Account;
+import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
+import com.clickhouse.client.api.Client;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 
 class ActorKindEndpointTests extends IntegrationTestBase {
@@ -33,9 +40,60 @@ class ActorKindEndpointTests extends IntegrationTestBase {
 	private static final String VISITOR_OTHER_IDENTITY_RULES = VISITOR_ACTIVITY_ONLY_RULES.replace("visitor_id",
 		"vid");
 
+	@Autowired
+	private ActorBuildService buildService;
+
+	@Autowired
+	private Client client;
+
 	@BeforeEach
 	void resetState() {
 		accounts().reset();
+	}
+
+	@Test
+	@Disabled("bug: E05")
+	void regressionFirstBuildInstallsTheNewMinecraftKindsFirstTouches() throws Exception {
+		Account owner = accounts().signUp();
+		UUID projectId = createProject(owner, accounts().createOrg(owner), "minecraft", "minecraft");
+		assertThat(owner.client().put(kindPath(projectId, "player"), enablePreset("minecraft", 0)).status())
+			.isEqualTo(200);
+		long timestamp = Instant.parse("2026-12-05T12:00:00Z").toEpochMilli();
+		ActorFixtures.insertEvent(client, projectId, "player", "network.join", "first-player", timestamp,
+			timestamp, "{\"join_host\":\"first.example\"}");
+
+		assertThat(buildService.runBatch(ActorBuildService.KINDS_PER_RUN))
+			.filteredOn((result) -> result.projectId().equals(projectId) && result.kind().equals("player"))
+			.singleElement().satisfies((result) -> assertThat(result.publishedRevision()).isEqualTo(1));
+		assertThat(client.queryAll("""
+			SELECT count() AS touches FROM actor_first_touch
+			WHERE project_id = {projectId:UUID} AND actor_kind = 'player' AND dimension = 'join_host'
+			""", Map.of("projectId", projectId.toString())).getFirst().getLong("touches")).isPositive();
+	}
+
+	@Test
+	@Disabled("bug: E06")
+	void regressionPublishedActivityEditUpdatesAndBackfillsTheDailyGate() throws Exception {
+		Account owner = accounts().signUp();
+		UUID projectId = createProject(owner, accounts().createOrg(owner), "web", "generic");
+		String path = kindPath(projectId, "reader");
+		assertThat(owner.client().put(path, putRules(READER_RULES, 0)).status()).isEqualTo(200);
+		long timestamp = Instant.parse("2026-12-05T12:00:00Z").toEpochMilli();
+		ActorFixtures.insertEvent(client, projectId, "reader", "web.interaction", "before-edit", timestamp, timestamp, "{}");
+		String changed = READER_RULES.replace("[\"page_view\"]", "[\"page_view\",\"web.interaction\"]");
+		assertThat(owner.client().put(path, putRules(changed, 1)).status()).isEqualTo(200);
+
+		assertThat(buildService.runBatch(ActorBuildService.KINDS_PER_RUN))
+			.filteredOn((result) -> result.projectId().equals(projectId) && result.kind().equals("reader"))
+			.singleElement().satisfies((result) -> assertThat(result.publishedRevision()).isEqualTo(1));
+		ActorFixtures.insertEvent(client, projectId, "reader", "web.interaction", "after-edit", timestamp + 1000,
+			timestamp + 1000, "{}");
+
+		assertThat(client.queryAll("""
+			SELECT DISTINCT actor_id FROM actor_day
+			WHERE project_id = {projectId:UUID} AND actor_kind = 'reader' AND event_name = 'web.interaction'
+			""", Map.of("projectId", projectId.toString())))
+			.extracting((row) -> row.getString("actor_id")).containsExactlyInAnyOrder("before-edit", "after-edit");
 	}
 
 	private static String kindsPath(UUID projectId) {

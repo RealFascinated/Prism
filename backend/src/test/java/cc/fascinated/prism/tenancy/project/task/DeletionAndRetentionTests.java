@@ -10,10 +10,13 @@ import cc.fascinated.prism.support.IconFixtures;
 import cc.fascinated.prism.support.IngestClient;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
+import cc.fascinated.prism.tenancy.project.service.ProjectCleanupService;
 import com.clickhouse.client.api.Client;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -23,6 +26,9 @@ class DeletionAndRetentionTests extends IntegrationTestBase {
 	private Client clickHouse;
 	@Autowired
 	private ObjectStorage objectStorage;
+
+	@Autowired
+	private ProjectCleanupService projectCleanup;
 
 	private Account owner;
 
@@ -106,6 +112,32 @@ class DeletionAndRetentionTests extends IntegrationTestBase {
 		assertThat(count("events", survivor)).isEqualTo(2);
 		assertThat(count("events_hourly", survivor)).isPositive();
 		assertThat(owner.client().get("/api/v1/projects/" + survivor).status()).isEqualTo(200);
+	}
+
+	@Test
+	@Disabled("bug: E01")
+	void regressionProjectDeletionRemovesMetricSeriesSamplesBucketsAndRollups() throws Exception {
+		UUID orgId = accounts().createOrg(owner);
+		UUID projectId = ProjectFixtures.createProject(owner, orgId, "Web", "metrics", 90);
+		String point = "SELECT {id:UUID}, 'latency', 1, ";
+		String timestamp = "toDateTime64('2026-12-01 12:00:00', 3, 'UTC')";
+		Map<String, Object> parameters = Map.of("id", projectId.toString());
+		clickHouse.execute("INSERT INTO metric_series " + point + "'histogram', map(), " + timestamp + ", "
+			+ timestamp, parameters).join();
+		clickHouse.execute("INSERT INTO metric_samples " + point + timestamp + ", 1000, 2, 1, 0, 2, 2",
+			parameters).join();
+		clickHouse.execute("INSERT INTO metric_buckets " + point + timestamp + ", 36, 1", parameters).join();
+
+		List<String> tables = List.of("metric_series", "metric_samples", "metric_buckets", "metric_samples_5m",
+			"metric_buckets_5m", "metric_samples_1h", "metric_buckets_1h", "metric_samples_1d", "metric_buckets_1d");
+		assertThat(tables).allSatisfy((table) -> assertThat(count(table, projectId)).as(table).isPositive());
+		jdbcTemplate.update("UPDATE projects SET deletion_requested_at = TIMESTAMPTZ '2026-12-02 00:00:00+00' "
+			+ "WHERE id = ?", projectId);
+
+		projectCleanup.deleteProject(projectId);
+
+		assertThat(projectRowExists(projectId)).isFalse();
+		assertThat(tables).allSatisfy((table) -> assertThat(count(table, projectId)).as(table).isZero());
 	}
 
 	@Test

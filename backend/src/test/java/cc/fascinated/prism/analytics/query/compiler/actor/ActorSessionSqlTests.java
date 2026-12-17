@@ -1,16 +1,21 @@
 package cc.fascinated.prism.analytics.query.compiler.actor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
+import cc.fascinated.prism.analytics.actor.service.session.ReplayEvent;
+import cc.fascinated.prism.analytics.actor.service.session.SessionDiff;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.CloseReason;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope;
+import cc.fascinated.prism.analytics.actor.service.session.SessionReplay;
 import cc.fascinated.prism.analytics.actor.service.session.SessionRow;
-import cc.fascinated.prism.common.time.TimeRanges.Range;
 import cc.fascinated.prism.analytics.clickhouse.migration.ClickHouseMigrator;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
+import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
+import cc.fascinated.prism.common.time.TimeRanges.Range;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import cc.fascinated.prism.support.ActorVectors;
 import cc.fascinated.prism.support.SessionFixtures;
@@ -27,8 +32,10 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.clickhouse.ClickHouseContainer;
+import tools.jackson.databind.ObjectMapper;
 
 class ActorSessionSqlTests {
 
@@ -229,6 +236,59 @@ class ActorSessionSqlTests {
 		GenericRecord totals = runTotals(1, null);
 
 		assertThat(totals.getStringArray("sources")).containsExactlyInAnyOrder("proxy", "backend");
+	}
+
+	@Test
+	@Disabled("bug: D03")
+	void regressionStreamFilterUsesTheNewestVisibleVersion() {
+		SessionRow backend = session("a", "backend", Scope.ACTOR, "", 1, DAY + HOUR, DAY + 2 * HOUR,
+			CloseReason.QUIT, false, List.of());
+		SessionRow proxy = session("a", "proxy", Scope.ACTOR, "", 2, DAY + HOUR, DAY + 2 * HOUR,
+			CloseReason.QUIT, false, List.of());
+		SessionFixtures.insertStoredSessions(client, List.of(backend, proxy));
+
+		assertThat(runTotals(1, null, "backend").getLong("sessions")).isEqualTo(1);
+		assertThat(runTotals(2, null, "proxy").getLong("sessions")).isEqualTo(1);
+		ActorRequest lifecycle = new ActorRequest(List.of(ActorMetric.CONNECTED_MS), "backend", null,
+			new ActorWindow(DAY_ONE, DAY_ONE), List.of(), null, null);
+		GenericRecord lifecycleRow = run(compile(lifecycle, 2).getFirst()).getFirst();
+
+		assertSoftly((assertions) -> {
+			assertions.assertThat(runTotals(2, null, "backend").getLong("sessions"))
+				.as("starts for the replaced stream").isZero();
+			assertions.assertThat(lifecycleRow.getLong("connected_ms"))
+				.as("connected time for the replaced stream").isZero();
+		});
+	}
+
+	@Test
+	@Disabled("bug: D08")
+	void regressionClosedWebVisitDurationSpansItsEvidence() {
+		ObjectMapper mapper = new ObjectMapper();
+		ProjectPack genericPack = new PackRegistry(mapper, List.of("generic"), Set.of("default"), Set.of()).require("generic");
+		ActorRules visitor = genericPack.presets().get("web");
+		long firstAt = DAY + HOUR;
+		long lastAt = firstAt + 5 * MINUTE;
+		SessionReplay replay = new SessionReplay(visitor, null);
+		replay.feed(List.of(
+			new ReplayEvent(firstAt, firstAt, ReplayEvent.Role.HEARTBEAT, "", Map.of()),
+			new ReplayEvent(lastAt, lastAt, ReplayEvent.Role.HEARTBEAT, "", Map.of())));
+		SessionDiff.Target target = new SessionDiff.Target(alpha, visitor.kind(), "visitor", 1, RETENTION_DAYS, lastAt);
+		SessionFixtures.insertStoredSessions(client,
+			SessionDiff.diff(target, replay.finish(WATERMARK.toEpochMilli()).sessions(), List.of()));
+
+		ActorRequest request = new ActorRequest(List.of(ActorMetric.AVG_SESSION_MS, ActorMetric.MEDIAN_SESSION_MS),
+			null, null, new ActorWindow(DAY_ONE, DAY_ONE), List.of(), null, null);
+		ActorPlan plan = ActorQueryCompiler.plan(alpha, genericPack, visitor, request, RETENTION_DAYS, properties());
+		ActorCoverage coverage = new ActorCoverage(WATERMARK, HISTORY_FROM, true, LATENESS, 1);
+		GenericRecord totals = run(ActorQueryCompiler.compile(plan, coverage, properties()).statements().getFirst())
+			.getFirst();
+
+		assertThat(totals.getLong("sessions")).isEqualTo(1);
+		assertSoftly((assertions) -> {
+			assertions.assertThat(totals.getDouble("avg_session_ms")).isEqualTo(5.0 * MINUTE);
+			assertions.assertThat(totals.getDouble("median_session_ms")).isEqualTo(5.0 * MINUTE);
+		});
 	}
 
 	private SessionRow session(String actorId, String streamId, Scope scope, String partitionKey, long revision,

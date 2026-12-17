@@ -9,6 +9,7 @@ import cc.fascinated.prism.analytics.clickhouse.migration.ClickHouseMigrator;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
+import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.ActorVectors;
 import cc.fascinated.prism.support.TestImages;
 import com.clickhouse.client.api.Client;
@@ -26,6 +27,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.clickhouse.ClickHouseContainer;
 import tools.jackson.databind.JsonNode;
@@ -191,6 +193,23 @@ class ActorDailySqlTests {
 
 		assertThat(value(rows, "membership", "2026-01-30", "dau")).isEqualTo(1);
 		assertThat(value(rows, "membership", "2026-01-30", "mau")).isEqualTo(1);
+	}
+
+	@Test
+	@Disabled("bug: D02")
+	void regressionCompleteDayMembershipHonorsThePinnedReceiptWatermark() {
+		Instant watermark = Instant.parse("2026-01-03T12:00:00Z");
+		Instant eventAt = Instant.parse("2026-01-02T12:00:00Z");
+		publishActivity(alpha);
+		ActorFixtures.insertEvent(client, alpha, KIND, EVENT, "visible", eventAt.toEpochMilli(),
+			eventAt.plusSeconds(1).toEpochMilli(), "{}");
+		ActorFixtures.insertEvent(client, alpha, KIND, EVENT, "late", eventAt.toEpochMilli(),
+			watermark.plusSeconds(1).toEpochMilli(), "{}");
+
+		ActorPlan plan = plan(alpha, null, List.of(ActorMetric.DAU), window("2026-01-02", "2026-01-02"));
+		Map<String, Map<String, GenericRecord>> rows = run(plan, watermark);
+
+		assertThat(value(rows, "membership", "2026-01-02", "dau")).isEqualTo(1);
 	}
 
 	private void assertVectorMembership(Map<String, Map<String, GenericRecord>> rows, String day, long dau,

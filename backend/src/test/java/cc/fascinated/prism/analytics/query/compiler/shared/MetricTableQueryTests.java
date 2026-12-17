@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -65,6 +66,14 @@ class MetricTableQueryTests {
 		assertThat(compiled.sql()).contains("FROM metric_samples_1h\n");
 		assertThat(compiled.fromEpoch()).isEqualTo(epoch("2025-01-10T10:00:00Z"));
 		assertThat(compiled.toEpoch()).isEqualTo(epoch("2025-01-12T12:00:00Z"));
+	}
+
+	@Test
+	@Disabled("bug: D07")
+	void regressionFractionalTableBoundsCannotSelectAnHourlyRollup() {
+		CompiledQuery compiled = compile("2026-03-01T00:00:00.250Z", "2026-03-01T00:59:59.750Z");
+
+		assertThat(compiled.sql()).contains("FROM metric_samples\n");
 	}
 
 	private CompiledQuery compileSeries(List<String> groupBy, QueryMetric... metrics) {

@@ -2,6 +2,11 @@ package cc.fascinated.prism.analytics.clickhouse.migration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 import cc.fascinated.prism.support.EventFixtures;
 import cc.fascinated.prism.support.TestImages;
@@ -18,14 +23,17 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -250,6 +258,67 @@ class ClickHouseMigratorTests {
 
 		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(BUNDLED_MIGRATION_COUNT);
 		assertThat(lockCount()).isZero();
+	}
+
+	@Test
+	@Disabled("bug: E10")
+	void regressionActiveMigrationCannotLoseItsLockToAStaleTakeover(@TempDir Path directory) throws Exception {
+		Files.writeString(directory.resolve("V1__test.sql"), "CREATE TABLE IF NOT EXISTS test (id UInt8) ENGINE = Memory");
+		String pattern = "file:" + directory + "/V*.sql";
+		CountDownLatch ownerEntered = new CountDownLatch(1);
+		CountDownLatch releaseOwner = new CountDownLatch(1);
+		CountDownLatch successorReady = new CountDownLatch(1);
+		CountDownLatch releaseSuccessor = new CountDownLatch(1);
+		AtomicBoolean successorEntered = new AtomicBoolean();
+		Client ownerClient = pauseBeforeBookkeeping(ownerEntered, releaseOwner, new AtomicBoolean());
+		Client successorClient = pauseBeforeBookkeeping(successorReady, releaseSuccessor, successorEntered);
+		ClickHouseMigrator owner = new ClickHouseMigrator(ownerClient, pattern);
+		ClickHouseMigrator contender = new ClickHouseMigrator(successorClient, pattern, Duration.ZERO, Duration.ZERO);
+
+		try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+			try {
+				Future<?> ownerRun = executor.submit(owner::migrate);
+				assertThat(ownerEntered.await(15, TimeUnit.SECONDS)).isTrue();
+				assertThat(lockCount()).isEqualTo(1);
+
+				Future<?> successorRun = executor.submit(() -> {
+					try {
+						contender.migrate();
+					} catch (IllegalStateException exception) {
+						assertThat(exception).hasMessageContaining("migration lock");
+					} finally {
+						successorReady.countDown();
+					}
+				});
+				assertThat(successorReady.await(15, TimeUnit.SECONDS)).isTrue();
+				releaseOwner.countDown();
+				ownerRun.get(15, TimeUnit.SECONDS);
+
+				assertSoftly((assertions) -> {
+					assertions.assertThat(successorEntered).as("a second runner entered while the owner was active").isFalse();
+					if (successorEntered.get()) {
+						assertions.assertThat(lockCount()).as("the old owner dropped the successor's active lock")
+							.isEqualTo(1);
+					}
+				});
+				releaseSuccessor.countDown();
+				successorRun.get(15, TimeUnit.SECONDS);
+			} finally {
+				releaseOwner.countDown();
+				releaseSuccessor.countDown();
+			}
+		}
+	}
+
+	private Client pauseBeforeBookkeeping(CountDownLatch entered, CountDownLatch release, AtomicBoolean applying) {
+		Client pausingClient = mock(Client.class, delegatesTo(client));
+		doAnswer((invocation) -> {
+			applying.set(true);
+			entered.countDown();
+			assertThat(release.await(30, TimeUnit.SECONDS)).isTrue();
+			return client.execute(invocation.<String>getArgument(0));
+		}).when(pausingClient).execute(startsWith("CREATE TABLE IF NOT EXISTS schema_migrations"));
+		return pausingClient;
 	}
 
 	@Test

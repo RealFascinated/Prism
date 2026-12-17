@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.query.compiler.actor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
@@ -26,6 +27,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.clickhouse.ClickHouseContainer;
 import tools.jackson.databind.JsonNode;
@@ -221,6 +223,31 @@ class ActorCohortSqlTests {
 			.as("a3 has a first page view but no first touch yet").isEqualTo(1);
 		assertThat(groupRow(rows, "all", "").getLong("entrants")).as("the incomplete entrant is not counted in all")
 			.isEqualTo(2);
+	}
+
+	@Test
+	@Disabled("bug: D06")
+	void regressionFutureCohortDaysStayOutsideTheGridAndImmatureCount() {
+		LocalDate watermarkDay = LocalDate.parse("2026-01-03");
+		Instant watermark = Instant.parse("2026-01-03T12:00:00Z");
+		ActorRequest request = new ActorRequest(List.of(ActorMetric.COHORT_SIZE), null, null,
+			new ActorWindow(watermarkDay, watermarkDay.plusDays(2)), List.of(HORIZON), null, null);
+		ActorPlan plan = ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, properties());
+		ActorCoverage coverage = new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS, 1);
+		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan, coverage, properties());
+		ActorStatement statement = compiled.statements().getFirst();
+		List<ActorCohortCount> cells = client.queryAll(statement.sql(), statement.parameters()).stream()
+			.map((row) -> new ActorCohortCount(LocalDate.parse(row.getString("cohort_day")), HORIZON,
+				"all", "", row.getLong("entrants"), row.getLong("returned_actors"), row.getLong("baseline"),
+				row.getLong("churned")))
+			.toList();
+		ActorWholeRangeRetention whole = ActorResults.wholeRange(compiled.scan(), coverage, cells, HORIZON);
+
+		assertThat(compiled.scan().lastDay()).isEqualTo(watermarkDay);
+		assertSoftly((assertions) -> {
+			assertions.assertThat(cells).extracting(ActorCohortCount::day).containsExactly(watermarkDay);
+			assertions.assertThat(whole.immatureCohorts()).isEqualTo(1);
+		});
 	}
 
 	/**

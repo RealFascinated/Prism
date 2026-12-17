@@ -6,22 +6,25 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
-import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Acquisition;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Identity;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Stream;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
+import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
 import cc.fascinated.prism.analytics.actor.service.ActorBuildService.KindBuild;
 import cc.fascinated.prism.analytics.actor.service.maintenance.FirstTouchMaintenance;
+import cc.fascinated.prism.analytics.actor.service.maintenance.VersionCleanup;
 import cc.fascinated.prism.analytics.actor.service.session.SessionPublisher;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseTimestamps;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
 import com.clickhouse.client.api.Client;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +38,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
@@ -47,7 +51,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Tests the scheduled build of actor kinds: which kinds a batch picks, how many it takes, that a kind with no data still
  * gets built, that a staged kind installs its bindings before it activates, and that a failed publication is retried
- * without leaving a visible revision behind. Rows use the real clock, so nothing here depends on a fixed date.
+ * without leaving a visible revision behind.
  */
 class ActorBuildServiceTests extends IntegrationTestBase {
 
@@ -78,6 +82,15 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 
 	@Autowired
 	private Client client;
+
+	@Autowired
+	private SessionPublisher sessionPublisher;
+
+	@Autowired
+	private VersionCleanup versionCleanup;
+
+	@MockitoSpyBean
+	private ActorKindService actorKindService;
 
 	@MockitoSpyBean
 	private FirstTouchMaintenance firstTouchMaintenance;
@@ -246,6 +259,71 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 		} finally {
 			executor.shutdownNow();
 		}
+	}
+
+	@Test
+	@Disabled("bug: E02")
+	void regressionBuildRetriesAnInstallThatFailedAfterFencing() {
+		UUID projectId = projectWithStagedFirstTouchKind();
+		AtomicBoolean faulted = new AtomicBoolean();
+		doAnswer((invocation) -> {
+			ActorKindRow row = invocation.getArgument(0);
+			if (row.getProjectId().equals(projectId) && faulted.compareAndSet(false, true)) {
+				assertThat(kind(projectId).isFenced()).isTrue();
+				throw new IllegalStateException("injected first-touch failure after fencing");
+			}
+			return invocation.callRealMethod();
+		}).when(actorKindService).stagedRules(any(ActorKindRow.class));
+
+		ActorBuildService build = buildAt(Instant.parse("2026-12-02T12:00:00Z"));
+		assertThat(build.runBatch(ALL_KINDS)).filteredOn((result) -> result.projectId().equals(projectId))
+			.singleElement().satisfies((result) -> assertThat(result.failed()).isTrue());
+		assertThat(faulted).isTrue();
+		assertThat(kind(projectId).getPendingRules()).isNotNull();
+
+		assertThat(build.runBatch(ALL_KINDS)).filteredOn((result) -> result.projectId().equals(projectId))
+			.singleElement().satisfies((result) -> assertThat(result.failed()).isFalse());
+		assertThat(kind(projectId).isFenced()).isFalse();
+		assertThat(kind(projectId).getPendingRules()).isNull();
+	}
+
+	@Test
+	@Disabled("bug: E08")
+	void regressionBusyBuildCannotDeleteAnotherPublicationStagedRows() throws Exception {
+		UUID projectId = projectWithKind();
+		Instant publishAt = Instant.parse("2026-12-02T12:00:00Z");
+		insertEvent(projectId, "a-player", publishAt.minusSeconds(60).toEpochMilli());
+		CountDownLatch staged = new CountDownLatch(1);
+		CountDownLatch finish = new CountDownLatch(1);
+		doAnswer((invocation) -> {
+			ActorSnapshotService.Advance advance = invocation.getArgument(0);
+			if (advance.projectId().equals(projectId)) {
+				staged.countDown();
+				assertThat(finish.await(30, TimeUnit.SECONDS)).isTrue();
+			}
+			return invocation.callRealMethod();
+		}).when(actorSnapshotService).advancePublication(any());
+
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			Future<SessionPublisher.PublicationResult> winner =
+				executor.submit(() -> sessionPublisher.publish(projectId, KIND, publishAt));
+			try {
+				assertThat(staged.await(30, TimeUnit.SECONDS)).isTrue();
+				assertThat(sessionRows(projectId, 1)).isEqualTo(1);
+				assertThat(buildAt(publishAt).runBatch(ALL_KINDS))
+					.filteredOn((result) -> result.projectId().equals(projectId)).singleElement()
+					.satisfies((result) -> assertThat(result.outcome()).isEqualTo(SessionPublisher.PublicationResult.Outcome.BUSY));
+			} finally {
+				finish.countDown();
+			}
+			assertThat(winner.get(30, TimeUnit.SECONDS).outcome()).isEqualTo(SessionPublisher.PublicationResult.Outcome.PUBLISHED);
+			assertThat(sessionRows(projectId, kind(projectId).getPublishedRevision())).isEqualTo(1);
+		}
+	}
+
+	private ActorBuildService buildAt(Instant instant) {
+		return new ActorBuildService(actorKindRepository, sessionPublisher, firstTouchMaintenance, versionCleanup,
+			Clock.fixed(instant, ZoneOffset.UTC), transactionManager);
 	}
 
 	/**
