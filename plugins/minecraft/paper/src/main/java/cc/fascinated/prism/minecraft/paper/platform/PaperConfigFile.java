@@ -16,7 +16,6 @@ public final class PaperConfigFile implements PluginConfigFile {
 	public PaperConfigFile(Path file) {
 		Set<String> paths = new HashSet<>(PluginSessions.PATHS);
 		paths.addAll(PluginCollectors.PATHS);
-		paths.add(ENTRY_REPORTING_PATH);
 		delegate = new DiskPluginConfigFile(file, PaperConfigFile.class, Set.copyOf(paths));
 	}
 

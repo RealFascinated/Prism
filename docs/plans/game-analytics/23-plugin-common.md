@@ -26,15 +26,17 @@ Both packaged files start with these settings. The generator inserts the random 
 
 ```yaml
 prism:
-  # Enter your Prism API address, for example https://analytics.example.com/api.
-  url: ""
+  # Enter your Prism API address, for example https://prism.fascinated.cc/api.
+  url: "https://prism.fascinated.cc/api"
   # Enter a secret key for your project. Keep it private.
   api-key: ""
+
 server:
   # Choose a name to show in Prism. You can rename this server at any time.
   name: ""
   # Leave this ID alone. Do not copy it to another server. Delete this line to get a new ID.
   id: "<generated on first start>"
+
 geo:
   # Estimate each player's country on entry. Set to false to turn this off.
   enabled: true
@@ -50,7 +52,7 @@ geo:
 
 4. Create C/{PluginRuntime,PluginConfig,PrismCommand,StatusRenderer,AdminNotifier,EntryReporter}.java. Read defaults from each jar’s config.yml on first start. Validate unknown options, absolute HTTP(S) prism.url ending in API base without userinfo, query or fragment, strip trailing slash, require prism.api-key and server.name (1–64 printable characters). On first start or absent server.id, generate a random UUIDv7 using J/ServerIdentity.java and persist atomically before enabling delivery. Reject malformed existing IDs or failed writes. Name edits preserve history. Lock server to that UUID in all event properties, metric labels and lifecycle partitions. Use PrismClient.registerServer on enable, reload, rename and a 5-minute timer. On rejection suspend exports and show the current fault. Keep the registration timer running on recoverable faults so a corrected registration can resume exports. An ID is unique per installation in the project, including proxies.
 
-5. Create plugins/minecraft/paper/src/main/resources/config.yml and plugins/minecraft/velocity/src/main/resources/config.yml with blank prism.url, prism.api-key and required server.name. Generate server.id on first write. Comment “Leave this ID alone. Do not copy it to another server. Delete this line to get a new ID.” Comment for server.name “Choose a name to show in Prism. You can rename this server at any time.” Comment only what owners set, ranges and effect. Example URL https://analytics.example.com/api. Both put enabled: true under geo with comment “Estimate each player’s country on entry. Set to false to turn this off.” No other geo field. Paper entry-reporting: auto accepts auto, on, off. Velocity owns entry unconditionally. In plugins/minecraft/README.md give one example with a unique proxy and two independent backend installations in one project. Do not include a reusable ID in example config.
+5. Create plugins/minecraft/paper/src/main/resources/config.yml and plugins/minecraft/velocity/src/main/resources/config.yml with prism.url set to https://prism.fascinated.cc/api and blank prism.api-key and server.name. Generate server.id on first write. Comment “Leave this ID alone. Do not copy it to another server. Delete this line to get a new ID.” Comment for server.name “Choose a name to show in Prism. You can rename this server at any time.” Comment only what owners set, ranges and effect. Both put enabled: true under geo with comment “Estimate each player’s country on entry. Set to false to turn this off.” No other geo field. Paper reports direct entries according to its proxy forwarding settings. Velocity always owns proxy entries. In plugins/minecraft/README.md give one example with a unique proxy and two independent backend installations in one project. Do not include a reusable ID in example config.
 
 6. Implement /prism status and info as synonyms and reload for console or prism.admin. Check execution and suggestions. Render version, API v1, server, current state, last success/error or Never, event and metric delivery counts, queued/in-flight/dropped, tracked players and per-collector last reading. Show Waiting for first send until proven healthy. Show server.name, software and registration status. Warn admins about missing name, invalid generated ID, failed persistence or archived registration. Explain the cloned-config risk in plugins/minecraft/README.md.
 
@@ -64,7 +66,7 @@ geo:
 
 Build from a clean checkout with the composite dependency, verify dependency graphs and that a missing platform cannot load the other’s classes.
 
-Test blank first start, malformed duration/URL, disabled mode, reload races, old key isolation, no duplicate listeners, denied suggestions, historical fault after recovery and admin-only messages. Test missing-line regeneration, invalid present ID, cloned configuration, rename with uninterrupted history and registration retries.
+Test first start with the default URL and missing key and name, malformed duration/URL, disabled mode, reload races, old key isolation, no duplicate listeners, denied suggestions, historical fault after recovery and admin-only messages. Test missing-line regeneration, invalid present ID, cloned configuration, rename with uninterrupted history and registration retries.
 
 ```bash
 set -e
@@ -73,7 +75,7 @@ docker compose -f docker/compose.dev.yml up -d
 (cd plugins/minecraft && flock "$TMPDIR/gradle.lock" ./gradlew build > "$TMPDIR/gradle-23-plugin.log" 2>&1)
 rg -n 'includeBuild|shadowJar|velocity-api' plugins/minecraft -g '*.kts'
 (cd plugins/minecraft && flock "$TMPDIR/gradle.lock" ./gradlew build --write-locks > "$TMPDIR/gradle-23-locks.log" 2>&1)
-rg -n 'entry-reporting|geo:|prism.admin' plugins/minecraft
+rg -n 'prism.fascinated.cc/api|geo:|prism.admin' plugins/minecraft
 (cd backend && flock "$TMPDIR/gradle.lock" ./gradlew build > "$TMPDIR/gradle-23-build.log" 2>&1)
 tail -n 80 "$TMPDIR/gradle-23-build.log"
 ```

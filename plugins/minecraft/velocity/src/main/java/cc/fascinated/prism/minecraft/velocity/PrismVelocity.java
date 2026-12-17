@@ -81,7 +81,6 @@ public final class PrismVelocity {
 	static DiskPluginConfigFile configFile(Path dataDirectory) {
 		return new DiskPluginConfigFile(dataDirectory.resolve("config.yml"), PrismVelocity.class, Set.of(
 			PluginSessions.REJOIN_GRACE_PATH,
-			PluginSessions.HEARTBEAT_PATH,
 			PluginCollectors.ONLINE_PATH + ".enabled",
 			PluginCollectors.ONLINE_PATH + ".interval"
 		));

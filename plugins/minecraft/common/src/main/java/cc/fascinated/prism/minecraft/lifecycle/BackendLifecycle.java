@@ -48,7 +48,7 @@ public final class BackendLifecycle {
 			HEARTBEAT_EVENT,
 			QUIT_EVENT,
 			Map.of(LAYER_KEY, LAYER_VALUE),
-			sessions.heartbeat(),
+			PluginRuntime.HEARTBEAT_INTERVAL,
 			sessions.rejoinGrace(),
 			false
 		);

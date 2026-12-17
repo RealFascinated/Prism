@@ -9,8 +9,6 @@ import java.util.Set;
  */
 public interface PluginConfigFile {
 
-	String ENTRY_REPORTING_PATH = "entry-reporting";
-
 	/**
 	 * Reads the current file.
 	 *

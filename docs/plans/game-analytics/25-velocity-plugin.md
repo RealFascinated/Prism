@@ -24,26 +24,31 @@ Use these Velocity settings in config.yml. The generator inserts the random ID b
 
 ```yaml
 prism:
-  # Enter your Prism API address, for example https://analytics.example.com/api.
-  url: ""
+  # Enter your Prism API address, for example https://prism.fascinated.cc/api.
+  url: "https://prism.fascinated.cc/api"
   # Enter a secret key for your project. Keep it private.
   api-key: ""
+
 server:
   # Choose a name to show in Prism. You can rename this server at any time.
   name: ""
   # Leave this ID alone. Do not copy it to another server. Delete this line to get a new ID.
   id: "<generated on first start>"
+
 geo:
   # Estimate each player's country on entry. Set to false to turn this off.
   enabled: true
+
 sessions:
   # Count a reconnect within 0s to 5m as the same session. Time offline is excluded.
   rejoin-grace: 1m
-  # Report presence every 10s to 30s.
-  heartbeat: 30s
+
 collectors:
-  # Report how many players are connected to this proxy.
-  online: { enabled: true, interval: 10s }
+  online:
+    # Report how many players are connected to this proxy.
+    enabled: true
+    # Report the player count every 5s to 5m.
+    interval: 10s
 ```
 
 [Floodgate UUIDs and prefixes](https://geysermc.org/wiki/floodgate/faq/) describe unlinked XUID-derived UUIDs. [Linked accounts](https://geysermc.org/wiki/floodgate/linking/) may use a Java identity. [Offline mode](https://geysermc.org/wiki/floodgate/issues/) can disagree with global linking. [Geyser alone](https://geysermc.org/wiki/geyser/setup/) can authenticate a Java account. Stability is limited to what the server presents.
@@ -52,11 +57,11 @@ collectors:
 
 1. Create V/{PrismVelocity,NetworkListener,VelocityCommands,ProxyOnlineCollector}.java. Provide the Velocity plugin annotation, initialize shared C/PluginRuntime.java at proxy startup, permission-gate commands and suggestions, route notices on admin login, cancel tasks and close asynchronously at shutdown.
 
-2. Complete plugins/minecraft/velocity/src/main/resources/config.yml with prism.url, prism.api-key, generated UUIDv7 server.id and required server.name, geo.enabled true, sessions.rejoin-grace 1m (0–5m), sessions.heartbeat 30s and collectors.online enabled at 10s. Use only short user-facing comments that describe each setting and its range.
+2. Complete plugins/minecraft/velocity/src/main/resources/config.yml with prism.url, prism.api-key, generated UUIDv7 server.id and required server.name, geo.enabled true, sessions.rejoin-grace 1m (0–5m) and collectors.online enabled at 10s. Use only short user-facing comments that describe each setting and its range.
 
 3. On successful PostLoginEvent capture the runtime UUID, exact username, getVirtualHost().map(address → address.getHostString()) and only when geo is enabled the player’s numeric peer address as transient client_ip. Normalize host without DNS and omit unavailable or malformed values. On the first ServerPostConnectEvent with a null previous server, use C/EntryReporter.java through ActorLifecycle to enqueue exactly one network.join with layer proxy, to_server set to the backend name and rejoin_grace_ms frozen. A login that never reaches a backend sends nothing. No raw host, forwarding data, address properties or repeated join on reload.
 
-4. Emit network.heartbeat via presence-only lifecycle, network.switch on ServerPostConnectEvent with a previous server (bounded from_server and to_server backend names), and network.quit once on DisconnectEvent for connections that sent network.join, with from_server and a bounded reason (disconnected, kicked, proxy_shutdown, conflicting_login). These events alone give exact network sessions and per-server visits; nothing on a switch starts a session.
+4. Emit network.heartbeat via the presence-only lifecycle using the shared 30-second interval. Send network.switch on ServerPostConnectEvent with a previous server (bounded from_server and to_server backend names), and network.quit once on DisconnectEvent for connections that sent network.join, with from_server and a bounded reason (disconnected, kicked, proxy_shutdown, conflicting_login). These events alone give exact network sessions and per-server visits; nothing on a switch starts a session.
 
 5. Send a prism:link plugin message (proxy server ID, backend name) to the backend on each ServerPostConnectEvent so a Paper server can link itself (steps 16 and 24). Cancel PluginMessageEvent on prism:link when the source is a player so clients cannot forge a link. Use minecraft.proxy_online with locked server from tracked accepted connections. No backend gauges or active windows. Add plugins/minecraft/velocity/src/test/java/cc/fascinated/prism/minecraft/velocity/NetworkListenerTest.java.
 

@@ -1,20 +1,22 @@
 prism:
-  # Enter your Prism API address, for example https://analytics.example.com/api.
-  url: ""
+  # Enter your Prism API address, for example https://prism.fascinated.cc/api.
+  url: "https://prism.fascinated.cc/api"
   # Enter a secret key for your project. Keep it private.
   api-key: ""
+
 server:
   # Choose a name to show in Prism. You can rename this server at any time.
   name: ""
   # Leave this ID alone. Do not copy it to another server. Delete this line to get a new ID.
+
 geo:
   # Estimate each player's country on entry. Set to false to turn this off.
   enabled: true
+
 sessions:
   # Count a reconnect within 0s to 5m as the same session. Time offline is excluded.
   rejoin-grace: 1m
-  # Report presence every 10s to 30s.
-  heartbeat: 30s
+
 collectors:
   online:
     # Report how many players are connected to this proxy.

@@ -1,7 +1,5 @@
 package cc.fascinated.prism.minecraft.config;
 
-import static cc.fascinated.prism.minecraft.config.PluginConfigFile.ENTRY_REPORTING_PATH;
-
 import cc.fascinated.prism.client.ServerIdentity;
 import cc.fascinated.prism.minecraft.status.PluginFault;
 import java.io.IOException;
@@ -68,7 +66,6 @@ public final class PluginConfigLoader {
 		String apiKey = validateApiKey(document.value(API_KEY_PATH), faults);
 		String serverName = validateServerName(document.value(NAME_PATH), faults);
 		boolean geoEnabled = parseBoolean(GEO_PATH, document.value(GEO_PATH), true, faults);
-		PluginConfig.EntryReporting entryReporting = parseEntryReporting(platformPaths.contains(ENTRY_REPORTING_PATH) ? document.value(ENTRY_REPORTING_PATH) : null, faults);
 		PluginSessions sessions = parseSessions(document, faults);
 		PluginCollectors collectors = parseCollectors(document, faults);
 
@@ -87,7 +84,7 @@ public final class PluginConfigLoader {
 		if (!faults.isEmpty() || identity == null) {
 			return new PluginConfigLoad(null, List.copyOf(faults));
 		}
-		return new PluginConfigLoad(new PluginConfig(prismUrl, apiKey, serverName, identity, geoEnabled, entryReporting, sessions, collectors), List.of());
+		return new PluginConfigLoad(new PluginConfig(prismUrl, apiKey, serverName, identity, geoEnabled, sessions, collectors), List.of());
 	}
 
 	private static PluginConfigLoad failure(PluginFault.Kind kind, String setting, String detail) {
@@ -96,7 +93,7 @@ public final class PluginConfigLoader {
 
 	private static String validatePrismUrl(String rawUrl, List<PluginFault> faults) {
 		if (rawUrl == null || rawUrl.isBlank()) {
-			faults.add(new PluginFault(PluginFault.Kind.MISSING_SETTING, URL_PATH, "Enter the Prism API address, for example https://analytics.example.com/api."));
+			faults.add(new PluginFault(PluginFault.Kind.MISSING_SETTING, URL_PATH, "Enter the Prism API address, for example https://prism.fascinated.cc/api."));
 			return null;
 		}
 		String url = rawUrl.strip();
@@ -166,9 +163,7 @@ public final class PluginConfigLoader {
 		boolean countInput = parseBoolean(PluginSessions.COUNT_INPUT_PATH, document.value(PluginSessions.COUNT_INPUT_PATH), defaults.countInput(), faults);
 		Duration rejoinGrace = parseDuration(PluginSessions.REJOIN_GRACE_PATH, document.value(PluginSessions.REJOIN_GRACE_PATH),
 			Duration.ZERO, PluginSessions.REJOIN_GRACE_MAX, defaults.rejoinGrace(), faults);
-		Duration heartbeat = parseDuration(PluginSessions.HEARTBEAT_PATH, document.value(PluginSessions.HEARTBEAT_PATH),
-			PluginSessions.HEARTBEAT_MIN, PluginSessions.HEARTBEAT_MAX, defaults.heartbeat(), faults);
-		return new PluginSessions(afkTimeout, countInput, rejoinGrace, heartbeat);
+		return new PluginSessions(afkTimeout, countInput, rejoinGrace);
 	}
 
 	/**
@@ -265,21 +260,6 @@ public final class PluginConfigLoader {
 	private static String describe(Duration duration) {
 		long seconds = duration.toSeconds();
 		return seconds % 60 == 0 && seconds > 0 ? (seconds / 60) + "m" : seconds + "s";
-	}
-
-	private static PluginConfig.EntryReporting parseEntryReporting(String rawValue, List<PluginFault> faults) {
-		if (rawValue == null) {
-			return PluginConfig.EntryReporting.AUTO;
-		}
-		return switch (rawValue) {
-			case "auto" -> PluginConfig.EntryReporting.AUTO;
-			case "on" -> PluginConfig.EntryReporting.ON;
-			case "off" -> PluginConfig.EntryReporting.OFF;
-			default -> {
-				faults.add(new PluginFault(PluginFault.Kind.INVALID_SETTING, ENTRY_REPORTING_PATH, "Use auto, on or off."));
-				yield PluginConfig.EntryReporting.AUTO;
-			}
-		};
 	}
 
 	private static ServerIdentity parseServerId(String rawId, List<PluginFault> faults) {

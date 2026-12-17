@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Assertions;
@@ -21,7 +22,7 @@ final class PluginConfigLoaderTest {
 	private static final Pattern ID_LINE = Pattern.compile("\\s*id: \"([^\"]*)\"");
 
 	@Test
-	void testBlankFirstStartWritesIdAndKeepsPackagedComments() throws Exception {
+	void testUnconfiguredFirstStartWritesIdAndKeepsPackagedComments() throws Exception {
 		String packagedText = readPackaged("paper");
 		MemoryConfigFile configFile = new MemoryConfigFile(null, packagedText);
 
@@ -29,9 +30,7 @@ final class PluginConfigLoaderTest {
 
 		Assertions.assertNull(load.config());
 		Assertions.assertEquals(1, configFile.writeCount());
-		List<PluginFault.Kind> kinds = load.faults().stream().map(PluginFault::kind).toList();
-		Assertions.assertTrue(kinds.contains(PluginFault.Kind.MISSING_SETTING));
-		Assertions.assertFalse(kinds.contains(PluginFault.Kind.INVALID_SERVER_ID));
+		assertPackagedSetup(load, configFile.currentText());
 
 		List<String> writtenLines = List.of(configFile.currentText().split("\n"));
 		List<String> packagedLines = List.of(packagedText.split("\n"));
@@ -42,14 +41,19 @@ final class PluginConfigLoaderTest {
 	}
 
 	@Test
-	void testPackagedVelocityDefaultsRegenerateId() throws Exception {
-		MemoryConfigFile configFile = new MemoryConfigFile(null, readPackaged("velocity"));
+	void testPackagedVelocityDefaultsGenerateId() throws Exception {
+		MemoryConfigFile configFile = new MemoryConfigFile(null, readPackaged("velocity"), Set.of(
+			PluginSessions.REJOIN_GRACE_PATH,
+			PluginCollectors.ONLINE_PATH + ".enabled",
+			PluginCollectors.ONLINE_PATH + ".interval"
+		));
 
 		PluginConfigLoad load = PluginConfigLoader.load(configFile);
 
 		Assertions.assertNull(load.config());
 		Assertions.assertEquals(1, configFile.writeCount());
 		Assertions.assertNotNull(idValue(configFile.currentText()));
+		assertPackagedSetup(load, configFile.currentText());
 	}
 
 	@Test
@@ -63,22 +67,35 @@ final class PluginConfigLoaderTest {
 		Assertions.assertEquals(7, load.config().identity().id().version());
 		Assertions.assertEquals(load.config().identity().id().toString(), idValue(configFile.currentText()));
 		Assertions.assertTrue(load.config().geoEnabled());
-		Assertions.assertEquals(PluginConfig.EntryReporting.AUTO, load.config().entryReporting());
 	}
 
 	@Test
-	void testMissingIdLineIsRegeneratedUnderItsComment() {
-		MemoryConfigFile configFile = new MemoryConfigFile(configTextWithoutId("Survival"), configTextWithoutId("Survival"));
+	void testIdIsInsertedBeforeTheSectionSeparator() {
+		String text = configTextWithoutId("Survival").replace("\nserver:", "\n\nserver:").replace("\ngeo:", "\n\ngeo:");
+		MemoryConfigFile configFile = new MemoryConfigFile(text, text);
+
+		PluginConfigLoad load = PluginConfigLoader.load(configFile);
+
+		Assertions.assertNotNull(load.config());
+		String idLine = "  id: \"" + load.config().identity().id() + "\"";
+		Assertions.assertEquals(text.replace(ID_COMMENT, ID_COMMENT + "\n" + idLine), configFile.currentText());
+	}
+
+	@Test
+	void testRemovedIdLineIsRegeneratedUnderItsComment() {
+		String text = configText("Survival", SERVER_ID).replace("\ngeo:", "\n\ngeo:");
+		MemoryConfigFile configFile = new MemoryConfigFile(text, text);
+		Assertions.assertEquals(SERVER_ID, PluginConfigLoader.load(configFile).config().identity().id().toString());
+		configFile.replaceText(text.replace("  id: \"" + SERVER_ID + "\"\n", ""));
 
 		PluginConfigLoad load = PluginConfigLoader.load(configFile);
 
 		Assertions.assertNotNull(load.config());
 		Assertions.assertEquals(1, configFile.writeCount());
-		List<String> writtenLines = List.of(configFile.currentText().split("\n"));
-		Assertions.assertEquals(1, writtenLines.stream().filter(("  " + ID_COMMENT)::equals).count());
-		int commentIndex = writtenLines.indexOf("  " + ID_COMMENT);
-		Assertions.assertTrue(ID_LINE.matcher(writtenLines.get(commentIndex + 1)).matches());
-		Assertions.assertEquals(load.config().identity().id().toString(), idValue(configFile.currentText()));
+		Assertions.assertEquals(7, load.config().identity().id().version());
+		String newId = load.config().identity().id().toString();
+		Assertions.assertNotEquals(SERVER_ID, newId);
+		Assertions.assertEquals(text.replace(SERVER_ID, newId), configFile.currentText());
 	}
 
 	@Test
@@ -176,6 +193,12 @@ final class PluginConfigLoaderTest {
 		PluginConfig config = PluginConfigLoader.load(new MemoryConfigFile(text, text)).config();
 
 		Assertions.assertFalse(config.toString().contains("secret-key-value"));
+	}
+
+	private static void assertPackagedSetup(PluginConfigLoad load, String text) {
+		Assertions.assertEquals("https://prism.fascinated.cc/api", PluginConfigDocument.parse(text).value("prism.url"));
+		Assertions.assertEquals(List.of("prism.api-key", "server.name"), load.faults().stream().map(PluginFault::setting).toList());
+		Assertions.assertTrue(load.faults().stream().allMatch((fault) -> fault.kind() == PluginFault.Kind.MISSING_SETTING));
 	}
 
 	private static String readPackaged(String platform) throws Exception {

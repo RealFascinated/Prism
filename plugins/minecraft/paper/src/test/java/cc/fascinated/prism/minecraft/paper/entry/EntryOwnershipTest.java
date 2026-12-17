@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import cc.fascinated.prism.minecraft.config.PluginConfig;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.paper.entry.EntryOwnership.Decision;
 import cc.fascinated.prism.minecraft.paper.entry.EntryOwnership.FlagState;
@@ -18,21 +17,20 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import net.kyori.adventure.text.Component;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class EntryOwnershipTest {
 
-	private static final PluginConfig.EntryReporting AUTO = PluginConfig.EntryReporting.AUTO;
-	private static final PluginConfig.EntryReporting ON = PluginConfig.EntryReporting.ON;
-	private static final PluginConfig.EntryReporting OFF = PluginConfig.EntryReporting.OFF;
-
 	@TempDir
 	Path serverRoot;
 
 	@Test
-	void modernVelocityForwardingStopsAutoEntriesAndTrustsLinks() {
-		Decision decision = EntryOwnership.decide(new ForwardingFlags(FlagState.ENABLED, FlagState.DISABLED), AUTO, true);
+	void modernVelocityForwardingStopsDirectEntriesAndTrustsLinks() {
+		Decision decision = EntryOwnership.decide(new ForwardingFlags(FlagState.ENABLED, FlagState.DISABLED), true);
 
 		assertFalse(decision.reportsDirectEntries());
 		assertFalse(decision.countryInput());
@@ -42,8 +40,8 @@ class EntryOwnershipTest {
 	}
 
 	@Test
-	void legacyBungeecordForwardingStopsAutoEntriesButNeverTrustsLinks() {
-		Decision decision = EntryOwnership.decide(new ForwardingFlags(FlagState.DISABLED, FlagState.ENABLED), AUTO, true);
+	void legacyBungeecordForwardingStopsDirectEntriesButNeverTrustsLinks() {
+		Decision decision = EntryOwnership.decide(new ForwardingFlags(FlagState.DISABLED, FlagState.ENABLED), true);
 
 		assertFalse(decision.reportsDirectEntries());
 		assertEquals(Forwarding.BUNGEECORD_LEGACY, decision.forwarding());
@@ -51,8 +49,8 @@ class EntryOwnershipTest {
 	}
 
 	@Test
-	void directServerAutoReportsEntriesWithCountryInput() {
-		Decision decision = EntryOwnership.decide(new ForwardingFlags(FlagState.DISABLED, FlagState.DISABLED), AUTO, true);
+	void directServerReportsEntriesWithCountryInput() {
+		Decision decision = EntryOwnership.decide(new ForwardingFlags(FlagState.DISABLED, FlagState.DISABLED), true);
 
 		assertTrue(decision.reportsDirectEntries());
 		assertTrue(decision.countryInput());
@@ -61,7 +59,7 @@ class EntryOwnershipTest {
 
 	@Test
 	void disabledGeographyKeepsEntriesWithoutCountryInput() {
-		Decision decision = EntryOwnership.decide(new ForwardingFlags(FlagState.DISABLED, FlagState.DISABLED), AUTO, false);
+		Decision decision = EntryOwnership.decide(new ForwardingFlags(FlagState.DISABLED, FlagState.DISABLED), false);
 
 		assertTrue(decision.reportsDirectEntries());
 		assertFalse(decision.countryInput());
@@ -69,47 +67,17 @@ class EntryOwnershipTest {
 
 	@Test
 	void unreadableFlagLeavesAutoUnresolvedWithGuidance() {
-		Decision decision = EntryOwnership.decide(new ForwardingFlags(FlagState.UNKNOWN, FlagState.DISABLED), AUTO, true);
+		Decision decision = EntryOwnership.decide(new ForwardingFlags(FlagState.UNKNOWN, FlagState.DISABLED), true);
 
 		assertFalse(decision.reportsDirectEntries());
 		assertEquals(Forwarding.NONE, decision.forwarding());
-		assertSetupGuidance(decision.guidance(), "entry-reporting");
-	}
-
-	@Test
-	void onAcceptsAnUnreadableFlagAsDirect() {
-		Decision decision = EntryOwnership.decide(new ForwardingFlags(FlagState.UNKNOWN, FlagState.UNKNOWN), ON, true);
-
-		assertTrue(decision.reportsDirectEntries());
-		assertTrue(decision.countryInput());
-		assertNull(decision.guidance());
-	}
-
-	@Test
-	void onRejectsKnownForwardingWithGuidance() {
-		Decision decision = EntryOwnership.decide(new ForwardingFlags(FlagState.ENABLED, FlagState.DISABLED), ON, true);
-
-		assertFalse(decision.reportsDirectEntries());
-		assertEquals(Forwarding.VELOCITY_MODERN, decision.forwarding());
-		assertSetupGuidance(decision.guidance(), "entry-reporting");
-	}
-
-	@Test
-	void offDisablesEntriesEvenWhenForwardingIsDetected() {
-		Decision decision = EntryOwnership.decide(new ForwardingFlags(FlagState.ENABLED, FlagState.DISABLED), OFF, true);
-
-		assertFalse(decision.reportsDirectEntries());
-		assertFalse(decision.countryInput());
-		assertEquals(Forwarding.VELOCITY_MODERN, decision.forwarding());
-		assertNull(decision.guidance());
-	}
-
-	@Test
-	void offDisablesEntriesOnDirectServerWithoutGuidance() {
-		Decision decision = EntryOwnership.decide(new ForwardingFlags(FlagState.DISABLED, FlagState.DISABLED), OFF, true);
-
-		assertFalse(decision.reportsDirectEntries());
-		assertNull(decision.guidance());
+		PluginFault guidance = decision.guidance();
+		assertNotNull(guidance);
+		assertEquals(PluginFault.Kind.SETUP, guidance.kind());
+		assertNull(guidance.setting());
+		assertTrue(guidance.detail().contains("proxies.velocity.enabled in config/paper-global.yml"));
+		assertTrue(guidance.detail().contains("settings.bungeecord in spigot.yml"));
+		assertTrue(guidance.detail().contains("/prism reload"));
 	}
 
 	@Test
@@ -146,15 +114,19 @@ class EntryOwnershipTest {
 	@Test
 	void resolveReadsTheConfigAndShowsGuidanceWhenAutoCannotDecide() {
 		PaperTestSupport.FakeScheduler scheduler = new PaperTestSupport.FakeScheduler();
-		PaperTestSupport.MemoryConfigFile configFile = new PaperTestSupport.MemoryConfigFile(PaperTestSupport.configText("auto", true));
+		PaperTestSupport.MemoryConfigFile configFile = new PaperTestSupport.MemoryConfigFile(PaperTestSupport.configText(true));
 		PluginRuntime runtime = PaperTestSupport.runtime(scheduler, new PaperTestSupport.RecordingLog(), configFile);
 		EntryOwnership ownership = new EntryOwnership(runtime, configFile, scheduler, serverRoot);
 
 		ownership.refresh();
 
 		assertFalse(ownership.decision().reportsDirectEntries());
-		assertNotNull(ownership.decision().guidance());
-		assertEquals(1, runtime.status().faults().size());
+		PluginFault guidance = ownership.decision().guidance();
+		assertNotNull(guidance);
+		assertEquals(List.of(guidance), runtime.status().faults());
+		List<Component> messages = new ArrayList<>();
+		runtime.notifyAdminJoin(true, messages::add);
+		assertEquals(List.of(Component.text("Prism: " + guidance.detail())), messages);
 	}
 
 	@Test
@@ -167,12 +139,6 @@ class EntryOwnershipTest {
 		ownership.refresh();
 
 		assertEquals(Decision.DISABLED, ownership.decision());
-	}
-
-	private static void assertSetupGuidance(PluginFault guidance, String setting) {
-		assertNotNull(guidance);
-		assertEquals(PluginFault.Kind.SETUP, guidance.kind());
-		assertEquals(setting, guidance.setting());
 	}
 
 	private static void writeFile(Path file, String text) throws IOException {

@@ -175,7 +175,7 @@ class ProxyLinkTest {
 			} catch (IOException writeFailure) {
 				throw new IllegalStateException(writeFailure);
 			}
-			PaperTestSupport.MemoryConfigFile configFile = new PaperTestSupport.MemoryConfigFile(PaperTestSupport.configText("auto", true));
+			PaperTestSupport.MemoryConfigFile configFile = new PaperTestSupport.MemoryConfigFile(PaperTestSupport.configText(true));
 			this.runtime = PaperTestSupport.runtime(scheduler, new PaperTestSupport.RecordingLog(), configFile);
 			EntryOwnership ownership = new EntryOwnership(runtime, configFile, scheduler, serverRoot);
 			ownership.resolve();

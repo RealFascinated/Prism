@@ -1,21 +1,18 @@
 prism:
-  # Enter your Prism API address, for example https://analytics.example.com/api.
-  url: ""
+  # Enter your Prism API address, for example https://prism.fascinated.cc/api.
+  url: "https://prism.fascinated.cc/api"
   # Enter a secret key for your project. Keep it private.
   api-key: ""
+
 server:
   # Choose a name to show in Prism. You can rename this server at any time.
   name: ""
   # Leave this ID alone. Do not copy it to another server. Delete this line to get a new ID.
+
 geo:
   # Estimate each player's country on entry. Set to false to turn this off.
   enabled: true
-# Send player joins from this server to Prism.
-# auto: send them unless this server sits behind a proxy that forwards players. Paper reads that from its own settings.
-# on: always send them. Use only when players connect to this server directly.
-# off: never send them. Use behind any proxy, or when another plugin already reports joins.
-# With auto, if Paper's settings cannot be read, joins are not sent and /prism status says how to fix it.
-entry-reporting: "auto"
+
 # Player activity and reconnects. Changes take effect after a restart.
 sessions:
   # Stop counting active time after 10s to 30m without movement.
@@ -24,8 +21,7 @@ sessions:
   count-input: false
   # Count a reconnect to this server within 0s to 5m as the same visit. Time offline is excluded.
   rejoin-grace: 1m
-  # Report presence every 10s to 30s.
-  heartbeat: 30s
+
 # Turn off a reading to stop sending it. Choose intervals from 5s to 5m unless noted.
 collectors:
   # Players on this server.

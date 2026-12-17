@@ -32,17 +32,21 @@ Place a Paper server jar in `test-server/paper/` and start it there with `java -
 
 ## Configuration
 
-Both jars ship a `config.yml` with Prism, server, geography, session and collector settings. Velocity reports network joins and proxy online counts. Its config accepts rejoin grace, heartbeat and online collection settings. Paper also accepts activity and server performance settings, and uses `entry-reporting` to control direct joins.
+Both jars ship a `config.yml` with Prism, server, geography, session and collector settings. Enter your project key and a server name before first use. Update `prism.url` if you run your own Prism instance.
+
+Velocity reports network joins and proxy online counts. Its config accepts rejoin grace and online collection settings. Paper also accepts activity and server performance settings. Paper reports network joins automatically when both proxy forwarding flags are disabled. If a flag cannot be read and neither confirms forwarding, `/prism status` and the admin notice explain which settings to check.
 
 Example: one Velocity proxy in front of two independent Paper backends, all in one Prism project. Each installation has its own `server.name` and generates its own `server.id` on first start:
 
 ```yaml
 # velocity/plugins/prism/config.yml (proxy)
 prism:
-  url: "https://analytics.example.com/api"
+  url: "https://prism.fascinated.cc/api"
   api-key: "<project secret key>"
+
 server:
   name: "Proxy"
+
 geo:
   enabled: true
 ```
@@ -50,25 +54,27 @@ geo:
 ```yaml
 # paper/plugins/prism/config.yml (backend "survival")
 prism:
-  url: "https://analytics.example.com/api"
+  url: "https://prism.fascinated.cc/api"
   api-key: "<project secret key>"
+
 server:
   name: "Survival"
+
 geo:
   enabled: true
-entry-reporting: auto
 ```
 
 ```yaml
 # paper/plugins/prism/config.yml (backend "skyblock", a second installation)
 prism:
-  url: "https://analytics.example.com/api"
+  url: "https://prism.fascinated.cc/api"
   api-key: "<project secret key>"
+
 server:
   name: "Skyblock"
+
 geo:
   enabled: true
-entry-reporting: auto
 ```
 
 The `server.id` line is absent from every example. The first start adds a fresh ID under the comment, so no ID is ever copied between installations.

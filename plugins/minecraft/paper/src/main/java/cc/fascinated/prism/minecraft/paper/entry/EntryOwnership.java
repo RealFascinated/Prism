@@ -1,6 +1,5 @@
 package cc.fascinated.prism.minecraft.paper.entry;
 
-import cc.fascinated.prism.minecraft.config.PluginConfig;
 import cc.fascinated.prism.minecraft.config.PluginConfigFile;
 import cc.fascinated.prism.minecraft.config.PluginConfigLoad;
 import cc.fascinated.prism.minecraft.config.PluginConfigLoader;
@@ -26,7 +25,6 @@ public final class EntryOwnership {
 
 	private static final String PAPER_GLOBAL_FILE = "config/paper-global.yml";
 	private static final String SPIGOT_FILE = "spigot.yml";
-	private static final String ENTRY_REPORTING_SETTING = "entry-reporting";
 
 	private final PluginRuntime runtime;
 	private final PluginConfigFile configFile;
@@ -39,7 +37,7 @@ public final class EntryOwnership {
 	 * Creates the resolver. Nothing is read until {@link #refresh()}.
 	 *
 	 * @param runtime receives the setup guidance shown to admins
-	 * @param configFile the plugin's config file, read for the entry-reporting mode
+	 * @param configFile the plugin's config file, read for the geography setting and to check that setup is complete
 	 * @param scheduler runs the file reads off the server thread
 	 * @param serverRoot the server's root folder, which holds {@code config/} and {@code spigot.yml}
 	 */
@@ -61,7 +59,7 @@ public final class EntryOwnership {
 	}
 
 	/**
-	 * Resolves the decision again in the background, for example after a reload changes the entry-reporting mode.
+	 * Rechecks the forwarding flags and geography setting in the background after a reload.
 	 */
 	public void refresh() {
 		scheduler.runAsync(this::resolve);
@@ -78,7 +76,7 @@ public final class EntryOwnership {
 		if (load.config() == null) {
 			resolved = Decision.DISABLED;
 		} else {
-			resolved = decide(readFlags(serverRoot), load.config().entryReporting(), load.config().geoEnabled());
+			resolved = decide(readFlags(serverRoot), load.config().geoEnabled());
 		}
 		decision = resolved;
 		if (resolved.guidance() != null || shownGuidance != null) {
@@ -88,25 +86,19 @@ public final class EntryOwnership {
 	}
 
 	/**
-	 * Applies the entry-reporting mode to what Paper's settings say. {@code on} and {@code off} override detection; a
-	 * forwarded server never reports under {@code auto}, and a server whose settings cannot be read reports nothing under
-	 * {@code auto} until the owner chooses.
+	 * Allows direct entries only when both forwarding flags are disabled. An unreadable flag leaves ownership unresolved
+	 * when neither flag confirms forwarding.
 	 *
 	 * @param flags the forwarding flags read from Paper's settings
-	 * @param mode the entry-reporting mode from config.yml
 	 * @param geoEnabled whether the country lookup is on
 	 * @return what this server should do with player joins
 	 */
-	public static Decision decide(ForwardingFlags flags, PluginConfig.EntryReporting mode, boolean geoEnabled) {
+	public static Decision decide(ForwardingFlags flags, boolean geoEnabled) {
 		Forwarding forwarding = flags.forwarding();
-		if (mode == PluginConfig.EntryReporting.OFF) {
+		if (forwarding != Forwarding.NONE) {
 			return new Decision(false, false, forwarding, null);
 		}
-		if (forwarding != Forwarding.NONE) {
-			PluginFault guidance = mode == PluginConfig.EntryReporting.ON ? forwardedWithOn() : null;
-			return new Decision(false, false, forwarding, guidance);
-		}
-		if (mode == PluginConfig.EntryReporting.AUTO && flags.unresolved()) {
+		if (flags.unresolved()) {
 			return new Decision(false, false, Forwarding.NONE, unresolvedGuidance());
 		}
 		return new Decision(true, geoEnabled, Forwarding.NONE, null);
@@ -146,13 +138,9 @@ public final class EntryOwnership {
 	}
 
 	private static PluginFault unresolvedGuidance() {
-		return new PluginFault(PluginFault.Kind.SETUP, ENTRY_REPORTING_SETTING,
-			"Prism could not read this server's proxy settings, so player joins are not sent. Set entry-reporting to on for a server players connect to directly, or to off behind a proxy, then run /prism reload.");
-	}
-
-	private static PluginFault forwardedWithOn() {
-		return new PluginFault(PluginFault.Kind.SETUP, ENTRY_REPORTING_SETTING,
-			"entry-reporting is on, but this server sits behind a proxy that forwards players, so player joins are not sent. Set entry-reporting to auto or off, then run /prism reload.");
+		return new PluginFault(PluginFault.Kind.SETUP, null,
+			"Prism could not read the proxy settings and paused network join reports. Check that proxies.velocity.enabled in config/paper-global.yml "
+				+ "and settings.bungeecord in spigot.yml are set to true or false for your setup, then run /prism reload.");
 	}
 
 	/**

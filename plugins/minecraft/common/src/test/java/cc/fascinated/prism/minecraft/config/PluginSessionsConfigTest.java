@@ -21,7 +21,6 @@ final class PluginSessionsConfigTest {
 		  id: "%s"
 		geo:
 		  enabled: true
-		entry-reporting: "auto"
 		""".formatted(SERVER_ID);
 
 	@Test
@@ -32,7 +31,6 @@ final class PluginSessionsConfigTest {
 		Assertions.assertEquals(Duration.ofMinutes(1), load.config().sessions().afkTimeout());
 		Assertions.assertFalse(load.config().sessions().countInput());
 		Assertions.assertEquals(Duration.ofMinutes(1), load.config().sessions().rejoinGrace());
-		Assertions.assertEquals(Duration.ofSeconds(30), load.config().sessions().heartbeat());
 	}
 
 	@Test
@@ -42,7 +40,6 @@ final class PluginSessionsConfigTest {
 			  afk-timeout: 30m
 			  count-input: true
 			  rejoin-grace: 0s
-			  heartbeat: 10s
 			""";
 
 		PluginConfigLoad load = PluginConfigLoader.load(new MemoryConfigFile(text, text));
@@ -52,7 +49,6 @@ final class PluginSessionsConfigTest {
 		Assertions.assertEquals(Duration.ofMinutes(30), sessions.afkTimeout());
 		Assertions.assertTrue(sessions.countInput());
 		Assertions.assertEquals(Duration.ZERO, sessions.rejoinGrace());
-		Assertions.assertEquals(Duration.ofSeconds(10), sessions.heartbeat());
 	}
 
 	@ParameterizedTest
@@ -67,12 +63,6 @@ final class PluginSessionsConfigTest {
 		assertRejected("sessions.rejoin-grace", "rejoin-grace: " + value);
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = {"9s", "31s", "1m"})
-	void testHeartbeatOutsideItsRangeIsRejected(String value) {
-		assertRejected("sessions.heartbeat", "heartbeat: " + value);
-	}
-
 	@Test
 	void testCountInputMustBeABoolean() {
 		assertRejected("sessions.count-input", "count-input: maybe");
@@ -82,13 +72,13 @@ final class PluginSessionsConfigTest {
 	void testPlatformWithoutSessionsRejectsTheSettings() {
 		String text = BASE_TEXT + """
 			sessions:
-			  heartbeat: 30s
+			  rejoin-grace: 1m
 			""";
 
 		PluginConfigLoad load = PluginConfigLoader.load(new MemoryConfigFile(text, text, Set.of()));
 
 		Assertions.assertNull(load.config());
-		Assertions.assertTrue(load.faults().stream().anyMatch((fault) -> "sessions.heartbeat".equals(fault.setting())
+		Assertions.assertTrue(load.faults().stream().anyMatch((fault) -> "sessions.rejoin-grace".equals(fault.setting())
 			&& fault.kind() == PluginFault.Kind.INVALID_SETTING));
 	}
 

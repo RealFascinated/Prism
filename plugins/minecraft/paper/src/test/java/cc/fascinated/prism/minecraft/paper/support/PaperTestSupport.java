@@ -17,7 +17,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.function.Function;
 
 /** Fakes and fixtures shared by the Paper tests. None of them touch Bukkit, so the tests run without a server. */
@@ -34,21 +33,13 @@ public final class PaperTestSupport {
 		  id: "0195f0a4-0000-7000-8000-000000000001"
 		geo:
 		  enabled: %s
-		entry-reporting: "%s"
 		""";
 
 	private PaperTestSupport() {
 	}
 
-	/**
-	 * Builds a valid config.yml with the given entry-reporting mode and geography switch.
-	 *
-	 * @param entryReporting the mode written to the file: auto, on or off
-	 * @param geoEnabled the value written to geo.enabled
-	 * @return the config text
-	 */
-	public static String configText(String entryReporting, boolean geoEnabled) {
-		return CONFIG_TEMPLATE.formatted(geoEnabled, entryReporting);
+	public static String configText(boolean geoEnabled) {
+		return CONFIG_TEMPLATE.formatted(geoEnabled);
 	}
 
 	/**
@@ -151,11 +142,6 @@ public final class PaperTestSupport {
 
 		public MemoryConfigFile(String text) {
 			this.text = text;
-		}
-
-		@Override
-		public Set<String> platformPaths() {
-			return Set.of(ENTRY_REPORTING_PATH);
 		}
 
 		@Override

@@ -87,6 +87,7 @@ final class PaperListenersTest {
 		assertEquals(player.getName(), join.properties().get("player_name"));
 		assertEquals(player.getWorld().getName(), join.properties().get("world"));
 		assertEquals(server.getMinecraftVersion(), join.properties().get("game_version"));
+		assertTrue(destination.points.stream().noneMatch((point) -> "network.join".equals(point.name())));
 
 		assertTrue(player.disconnect());
 
@@ -157,7 +158,7 @@ final class PaperListenersTest {
 		PluginMock plugin = MockBukkit.createMockPlugin();
 		PaperConfigFile config = new PaperConfigFile(serverRoot.resolve("config.yml"));
 		config.writeText(
-			PaperTestSupport.configText("off", false) + """
+			PaperTestSupport.configText(false) + """
 				sessions:
 				  count-input: %s
 				""".formatted(countInput)

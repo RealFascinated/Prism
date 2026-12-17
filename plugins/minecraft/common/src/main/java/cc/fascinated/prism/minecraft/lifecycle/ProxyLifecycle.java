@@ -30,7 +30,7 @@ final class ProxyLifecycle {
 	ProxyLifecycle(PrismDestination destination, PluginSessions sessions) {
 		this.destination = destination;
 		LifecycleOptions options = new LifecycleOptions(
-			"network.join", "network.heartbeat", QUIT, CONTEXT, sessions.heartbeat(), sessions.rejoinGrace(), true);
+			"network.join", "network.heartbeat", QUIT, CONTEXT, PluginRuntime.HEARTBEAT_INTERVAL, sessions.rejoinGrace(), true);
 		lifecycle = new ActorLifecycle(this::queueLifecyclePoint, options, null, System::nanoTime);
 	}
 

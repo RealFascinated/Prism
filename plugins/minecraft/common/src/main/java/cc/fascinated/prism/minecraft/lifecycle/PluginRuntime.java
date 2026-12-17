@@ -36,6 +36,7 @@ public final class PluginRuntime {
 
 	/** How often a running server registers again and repeats an unchanged admin notice. */
 	static final Duration REGISTRATION_INTERVAL = Duration.ofMinutes(5);
+	static final Duration HEARTBEAT_INTERVAL = Duration.ofSeconds(30);
 
 	/**
 	 * How long a closing connection may keep sending queued items. The client's own close timeout is shorter, so this
@@ -305,7 +306,7 @@ public final class PluginRuntime {
 	}
 
 	/**
-	 * Forgets a closed connection so its entry-reporting record does not grow without limit.
+	 * Forgets a closed connection so its entry record does not grow without limit.
 	 *
 	 * @param connectionId the connection that closed
 	 */

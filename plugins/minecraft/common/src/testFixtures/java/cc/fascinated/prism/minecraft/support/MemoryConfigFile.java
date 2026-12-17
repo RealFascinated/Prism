@@ -1,5 +1,6 @@
 package cc.fascinated.prism.minecraft.support;
 
+import cc.fascinated.prism.minecraft.config.PluginCollectors;
 import cc.fascinated.prism.minecraft.config.PluginConfigFile;
 import cc.fascinated.prism.minecraft.config.PluginSessions;
 import java.io.IOException;
@@ -64,7 +65,7 @@ public final class MemoryConfigFile implements PluginConfigFile {
 
 	private static Set<String> paperPaths() {
 		Set<String> paths = new HashSet<>(PluginSessions.PATHS);
-		paths.add(ENTRY_REPORTING_PATH);
+		paths.addAll(PluginCollectors.PATHS);
 		return Set.copyOf(paths);
 	}
 

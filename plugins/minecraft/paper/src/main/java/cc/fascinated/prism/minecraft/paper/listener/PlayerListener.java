@@ -41,7 +41,7 @@ public final class PlayerListener implements Listener {
 	private final ProxyLink proxyLink;
 	private final ServerTasks tasks;
 
-	/** The entry-reporting connection of each joined player, so its record is forgotten when the player quits. */
+	/** The entry connection of each joined player, so its record is forgotten when the player quits. */
 	private final Map<UUID, UUID> connectionIds = new ConcurrentHashMap<>();
 
 	/**

@@ -10,6 +10,7 @@ import cc.fascinated.prism.minecraft.config.DiskPluginConfigFile;
 import cc.fascinated.prism.minecraft.config.PluginConfigLoad;
 import cc.fascinated.prism.minecraft.config.PluginConfigLoader;
 import cc.fascinated.prism.minecraft.entry.ProxyLinkMessage;
+import cc.fascinated.prism.minecraft.status.PluginFault;
 import cc.fascinated.prism.minecraft.support.PluginHarness;
 import cc.fascinated.prism.minecraft.velocity.listener.NetworkListener;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
@@ -214,21 +215,22 @@ final class NetworkListenerTest {
 	void writesConfigWithGeneratedIdAndRejectsPaperOnlySettings(@TempDir Path dataDirectory) throws IOException {
 		DiskPluginConfigFile file = PrismVelocity.configFile(dataDirectory);
 		PluginConfigLoad firstStart = PluginConfigLoader.load(file);
-		assertEquals(3, firstStart.faults().size());
+		assertEquals(List.of("prism.api-key", "server.name"), firstStart.faults().stream().map(PluginFault::setting).toList());
+		assertTrue(firstStart.faults().stream().allMatch((fault) -> fault.kind() == PluginFault.Kind.MISSING_SETTING));
 		String text = file.readText();
 		assertTrue(text.contains("Leave this ID alone."));
 		assertTrue(text.contains("Report the player count every 5s to 5m."));
-		String configured = text.replace("url: \"\"", "url: \"https://analytics.example.com/api\"")
-			.replace("api-key: \"\"", "api-key: \"secret\"")
+		String configured = text.replace("api-key: \"\"", "api-key: \"secret\"")
 			.replace("name: \"\"", "name: \"Proxy\"");
 		file.writeText(configured);
 		PluginConfigLoad load = PluginConfigLoader.load(file);
 		assertNotNull(load.config(), load.faults().toString());
+		assertEquals("https://prism.fascinated.cc/api", load.config().prismUrl());
 		assertEquals(7, load.config().identity().id().version());
 		assertEquals(Duration.ofSeconds(10), load.config().collectors().online().interval());
 
-		file.writeText(configured + "entry-reporting: auto\n");
-		assertEquals("entry-reporting", PluginConfigLoader.load(file).faults().getFirst().setting());
+		file.writeText(configured.replace("sessions:\n", "sessions:\n  afk-timeout: 1m\n"));
+		assertEquals("sessions.afk-timeout", PluginConfigLoader.load(file).faults().getFirst().setting());
 	}
 
 	private NetworkListener start(boolean geoEnabled) {
