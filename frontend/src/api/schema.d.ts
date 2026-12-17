@@ -1941,6 +1941,20 @@ export interface components {
 			 */
 			censored_sessions?: number
 		}
+		Group: {
+			label?: string
+			/** Format: int64 */
+			count?: number
+		}
+		PresenceAcquisition: {
+			/** Format: int64 */
+			total?: number
+			/** Format: int64 */
+			incomplete?: number
+			groups?: components["schemas"]["Group"][]
+			/** Format: int64 */
+			remainder?: number
+		}
 		PresenceResult: {
 			measure: string
 			status: string
@@ -1965,7 +1979,7 @@ export interface components {
 			truncated?: boolean
 			/** Format: int64 */
 			total_groups?: number
-			acquisition?: components["schemas"]["Acquisition"]
+			acquisition?: components["schemas"]["PresenceAcquisition"]
 		}
 		QueryColumn: {
 			key: string
@@ -2044,13 +2058,13 @@ export interface components {
 			}
 			/** Format: int64 */
 			current?: number
-			ccu?: number[]
-			pcu?: number[]
-			peak_at?: number[]
+			ccu?: (number | null)[]
+			pcu?: (number | null)[]
+			peak_at?: (number | null)[]
 			/** Format: int64 */
 			peak?: number
 			/** Format: int64 */
-			peak_time?: number
+			peak_time?: number | null
 		}
 		MinecraftServerArchiveRequest: {
 			/** Format: int64 */

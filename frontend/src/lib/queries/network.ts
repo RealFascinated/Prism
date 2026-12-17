@@ -14,16 +14,7 @@ import { resolveAt } from "./server-analytics"
 export type PresenceOptions = components["schemas"]["QueryPresence"]
 export type PresenceResult = components["schemas"]["PresenceResult"]
 export type PresenceSeries = components["schemas"]["Series"]
-/**
- * The grouped counts of an acquisition breakdown. The generated `PresenceResult.acquisition` type
- * points at an unrelated schema of the same name, so the shape is declared here.
- */
-export type PresenceAcquisition = {
-	total: number
-	incomplete: number
-	groups: { label: string; count: number }[]
-	remainder: number
-}
+export type PresenceAcquisition = components["schemas"]["PresenceAcquisition"]
 
 /**
  * The snapshot the page's first presence answer read. Every other presence answer on the page
@@ -162,22 +153,6 @@ export function presenceQuery(
 }
 
 /**
- * Whether a value has the keys of an acquisition breakdown.
- *
- * @param value a field of a presence answer
- */
-function isAcquisitionBreakdown(value: unknown): value is PresenceAcquisition {
-	return (
-		typeof value === "object" &&
-		value !== null &&
-		"total" in value &&
-		"incomplete" in value &&
-		"groups" in value &&
-		"remainder" in value
-	)
-}
-
-/**
  * The acquisition breakdown of an answer, or undefined when the answer carries none.
  *
  * @param response an `acquisition_breakdown` answer
@@ -185,8 +160,7 @@ function isAcquisitionBreakdown(value: unknown): value is PresenceAcquisition {
 export function acquisitionOf(
 	response: GameAnalyticsResponse
 ): PresenceAcquisition | undefined {
-	const acquisition: unknown = response.presence?.acquisition
-	return isAcquisitionBreakdown(acquisition) ? acquisition : undefined
+	return response.presence?.acquisition
 }
 
 /**

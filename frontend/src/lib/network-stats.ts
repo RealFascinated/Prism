@@ -1,3 +1,4 @@
+import type { PresenceAcquisition } from "./queries/network"
 import type { TimeRange } from "./time-range"
 
 /** How old a presence answer may be before the page calls it stale. */
@@ -99,25 +100,23 @@ export type ShareRow = {
  * @param otherLabel the label of the remainder row
  */
 export function acquisitionRows(
-	acquisition: {
-		total: number
-		groups: readonly { label: string; count: number }[]
-		remainder: number
-	},
+	acquisition: PresenceAcquisition,
 	otherLabel: string
 ): ShareRow[] {
+	const total = acquisition.total ?? 0
+	const remainder = acquisition.remainder ?? 0
 	const shareOf = (count: number): number | null =>
-		acquisition.total > 0 ? count / acquisition.total : null
-	const rows: ShareRow[] = acquisition.groups.map((group) => ({
-		label: group.label,
-		count: group.count,
-		share: shareOf(group.count),
+		total > 0 ? count / total : null
+	const rows: ShareRow[] = (acquisition.groups ?? []).map((group) => ({
+		label: group.label ?? "",
+		count: group.count ?? 0,
+		share: shareOf(group.count ?? 0),
 	}))
-	if (acquisition.remainder > 0) {
+	if (remainder > 0) {
 		rows.push({
 			label: otherLabel,
-			count: acquisition.remainder,
-			share: shareOf(acquisition.remainder),
+			count: remainder,
+			share: shareOf(remainder),
 		})
 	}
 	return rows

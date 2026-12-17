@@ -57,10 +57,8 @@ export function OnlineChartCard(props: OnlineChartProps) {
 	const presence = props.answer?.presence
 	const series = presence?.series?.[0]
 	const timestamps = presence?.timestamps ?? []
-	// The backend leaves a bucket null when it is not covered; the generated type omits that.
-	const ccu: (number | null)[] = series?.ccu ?? []
-	const previousCcu: (number | null)[] =
-		previous.data?.presence?.series?.[0]?.ccu ?? []
+	const ccu = series?.ccu ?? []
+	const previousCcu = previous.data?.presence?.series?.[0]?.ccu ?? []
 	const overlay =
 		props.compare && previousCcu.length === ccu.length ? previousCcu : undefined
 	const incomplete = ccu.some((value) => value === null)
