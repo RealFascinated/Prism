@@ -27,6 +27,7 @@ final class PrismCommandsTest {
 
 	private PluginHarness harness;
 	private CommandManager<PluginHarness.RecordingSender> manager;
+	private volatile String reloadedServerName;
 
 	@BeforeEach
 	void setUp() {
@@ -38,19 +39,16 @@ final class PrismCommandsTest {
 				return sender.hasPermission(permission);
 			}
 		};
-		PrismCommands.register(manager, "prism", harness.runtime, () -> {});
+		PrismCommands.register(manager, "prism", harness.runtime, () -> reloadedServerName = harness.runtime.config().server.name);
 	}
 
 	@Test
-	void testStatusAndInfoAreSynonymsForEveryone() {
+	void testStatusIsAnsweredForEveryone() {
 		PluginHarness.RecordingSender player = PluginHarness.RecordingSender.player();
-		PluginHarness.RecordingSender infoSender = PluginHarness.RecordingSender.player();
 
 		execute(player, "prism status");
-		execute(infoSender, "prism info");
 
 		Assertions.assertFalse(player.replies.isEmpty());
-		Assertions.assertEquals(player.replies, infoSender.replies);
 	}
 
 	@Test
@@ -77,14 +75,37 @@ final class PrismCommandsTest {
 	}
 
 	@Test
+	void regressionAfterReloadHookSeesTheReloadedConfig() {
+		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
+		harness.configFile.replaceText(PluginHarness.configText("Lobby", PluginHarness.SERVER_ID));
+
+		execute(admin, "prism reload");
+		awaitReply(admin, "Players tracked");
+
+		Assertions.assertEquals("Lobby", reloadedServerName);
+	}
+
+	@Test
+	void regressionFailedReloadRepliesWithAnError() {
+		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
+		harness.openFailure = new IllegalStateException("connection could not be built");
+		harness.configFile.replaceText(PluginHarness.configText("Survival", PluginHarness.SERVER_ID, "rotated-key-value"));
+
+		execute(admin, "prism reload");
+		awaitReply(admin, "Prism could not reload");
+
+		Assertions.assertEquals(List.of("Prism could not reload its configuration. Check the server log."), admin.replies);
+	}
+
+	@Test
 	void testSuggestionsFollowPermission() {
 		PluginHarness.RecordingSender player = PluginHarness.RecordingSender.player();
 		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
 
-		Assertions.assertEquals(List.of("link", "status", "info"), suggest(player, "prism "));
+		Assertions.assertEquals(List.of("link", "status"), suggest(player, "prism "));
 		Assertions.assertEquals(List.of(), suggest(player, "prism r"));
 		Assertions.assertEquals(List.of("reload"), suggest(admin, "prism r"));
-		Assertions.assertEquals(List.of("link", "status", "info", "reload"), suggest(admin, "prism "));
+		Assertions.assertEquals(List.of("link", "status", "reload"), suggest(admin, "prism "));
 	}
 
 	static Stream<Arguments> linkOutcomes() {

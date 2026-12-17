@@ -153,7 +153,7 @@ On Velocity, use `/prismv link <api_key>`. On BungeeCord, use `/prismb link <api
 
 ## Commands and admin notices
 
-- `/prism status` on Paper (also `/prism info`), or `/prismv status` on Velocity (also `/prismv info`), shows the version, the server name, the connection state, the last success and error, event and metric counts, queued, in-flight and dropped items, tracked players and collector readings, and every current problem.
+- `/prism status` on Paper, or `/prismv status` on Velocity, shows the version, the server name, the connection state, the last success and error, event and metric counts, queued, in-flight and dropped items, tracked players and collector readings, and every current problem.
 - `/prism reload` on Paper, `/prismv reload` on Velocity or `/prismb reload` on BungeeCord (console or `prism.admin`), reads `config.yml` again. Changing the key or URL opens a new connection and abandons anything still queued on the old one, which is counted in the status.
 - Admins see the one problem that needs action when they join. The console reports a problem when it appears and again every five minutes while it lasts, and says when delivery recovers.
 

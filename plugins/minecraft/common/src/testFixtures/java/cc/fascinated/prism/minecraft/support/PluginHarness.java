@@ -62,6 +62,8 @@ public final class PluginHarness {
 	public Function<ServerRegistration, ServerRegistrationResult> nextResponder = FakeDestination::accepted;
 	public MemoryConfigStore configFile;
 	public PluginRuntime<PaperConfig> runtime;
+	/** When set, opening a connection throws this, so a reload that has to open one fails. */
+	public RuntimeException openFailure;
 
 	/**
 	 * Writes the config file with the given text and enables a new runtime on it.
@@ -105,6 +107,9 @@ public final class PluginHarness {
 			configFile,
 			scheduler,
 			(config) -> {
+				if (openFailure != null) {
+					throw openFailure;
+				}
 				FakeDestination destination = new FakeDestination(config, nextState, nextResponder);
 				destinations.add(destination);
 				return destination;

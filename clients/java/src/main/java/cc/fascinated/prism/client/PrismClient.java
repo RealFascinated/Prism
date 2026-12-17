@@ -32,7 +32,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.LinkedHashMap;
@@ -85,6 +84,10 @@ public final class PrismClient implements AutoCloseable {
 	private static final ObjectMapper PROBLEM_MAPPER = new ObjectMapper();
 	private static final int MAX_BODY_EXCERPT = 300;
 	private static final int MAX_MESSAGE_LENGTH = 512;
+	private static final int HTTP_UNAUTHORIZED = 401;
+	private static final int HTTP_FORBIDDEN = 403;
+	private static final int HTTP_NOT_FOUND = 404;
+	private static final int HTTP_TOO_MANY_REQUESTS = 429;
 	private static final System.Logger LOGGER = System.getLogger(PrismClient.class.getName());
 
 	private final ApiClient apiClient;
@@ -606,10 +609,6 @@ public final class PrismClient implements AutoCloseable {
 		return queue.size() + carried.size();
 	}
 
-	private int pendingCount() {
-		return queueDepth();
-	}
-
 	private void runWorker() {
 		long flushDeadlineNanos = System.nanoTime() + flushInterval.toNanos();
 		try {
@@ -621,11 +620,11 @@ public final class PrismClient implements AutoCloseable {
 				}
 				lock.lock();
 				try {
-					if (pendingCount() == 0) {
+					if (queueDepth() == 0) {
 						flushRequested = false;
 					}
 					progress.signalAll();
-					if (stopping && pendingCount() == 0) {
+					if (stopping && queueDepth() == 0) {
 						return;
 					}
 				} finally {
@@ -649,7 +648,7 @@ public final class PrismClient implements AutoCloseable {
 		lock.lock();
 		try {
 			while (!stopping) {
-				int pending = pendingCount();
+				int pending = queueDepth();
 				long nowNanos = System.nanoTime();
 				Instant nextAttemptAt = monitor.nextAttemptAt();
 				boolean faultWait = pending > 0 && nextAttemptAt != null && Instant.now().isBefore(nextAttemptAt);
@@ -879,8 +878,12 @@ public final class PrismClient implements AutoCloseable {
 	}
 
 	private boolean sleepBeforeRetry(int attempt) {
-		long cappedMillis = Math.min(maxBackoff.toMillis(), initialBackoff.toMillis() << Math.min(attempt, 20));
-		long jitteredMillis = cappedMillis / 2 + ThreadLocalRandom.current().nextLong(cappedMillis / 2 + 1);
+		long maxMillis = maxBackoff.toMillis();
+		long delayMillis = Math.min(initialBackoff.toMillis(), maxMillis);
+		for (int doubling = 0; doubling < attempt && delayMillis < maxMillis; doubling++) {
+			delayMillis = delayMillis > maxMillis / 2 ? maxMillis : delayMillis * 2;
+		}
+		long jitteredMillis = delayMillis / 2 + ThreadLocalRandom.current().nextLong(delayMillis / 2 + 1);
 		try {
 			Thread.sleep(jitteredMillis);
 			return true;
@@ -948,16 +951,16 @@ public final class PrismClient implements AutoCloseable {
 		if (SERVER_DELETED_CODE.equals(problemField(responseBody, "code"))) {
 			return ConnectionState.SERVER_DELETED;
 		}
-		if (statusCode == 401) {
+		if (statusCode == HTTP_UNAUTHORIZED) {
 			return ConnectionState.UNAUTHORIZED;
 		}
-		if (statusCode == 403) {
+		if (statusCode == HTTP_FORBIDDEN) {
 			return "project_archived".equals(problemField(responseBody, "code")) ? ConnectionState.PROJECT_ARCHIVED : ConnectionState.UNAUTHORIZED;
 		}
-		if (statusCode == 404) {
+		if (statusCode == HTTP_NOT_FOUND) {
 			return ConnectionState.INVALID_URL;
 		}
-		if (statusCode == 429 || statusCode >= 500) {
+		if (statusCode == HTTP_TOO_MANY_REQUESTS || statusCode >= 500) {
 			return ConnectionState.TEMPORARILY_UNAVAILABLE;
 		}
 		return null;
@@ -1141,25 +1144,43 @@ public final class PrismClient implements AutoCloseable {
 
 		/**
 		 * @param baseUrl API base URL, for example {@code https://prism.example.com/api}
+		 * @throws IllegalArgumentException when the URL is not an absolute http or https URL
 		 */
 		public Builder baseUrl(String baseUrl) {
+			Objects.requireNonNull(baseUrl, "baseUrl");
+			URI uri;
+			try {
+				uri = URI.create(baseUrl);
+			} catch (IllegalArgumentException exception) {
+				throw new IllegalArgumentException("baseUrl must be an absolute http or https URL", exception);
+			}
+			String scheme = uri.getScheme();
+			if (!uri.isAbsolute() || uri.getHost() == null || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
+				throw new IllegalArgumentException("baseUrl must be an absolute http or https URL");
+			}
 			this.baseUrl = baseUrl;
 			return this;
 		}
 
 		/**
 		 * @param apiKey project API key
+		 * @throws IllegalArgumentException when the key is blank
 		 */
 		public Builder apiKey(String apiKey) {
+			Objects.requireNonNull(apiKey, "apiKey");
+			if (apiKey.isBlank()) {
+				throw new IllegalArgumentException("apiKey must not be blank");
+			}
 			this.apiKey = apiKey;
 			return this;
 		}
 
 		/**
 		 * @param flushInterval how long points wait before they are sent; default 5 seconds
+		 * @throws IllegalArgumentException when the interval is not longer than zero
 		 */
 		public Builder flushInterval(Duration flushInterval) {
-			this.flushInterval = Objects.requireNonNull(flushInterval, "flushInterval");
+			this.flushInterval = requirePositive(flushInterval, "flushInterval");
 			return this;
 		}
 
@@ -1189,9 +1210,10 @@ public final class PrismClient implements AutoCloseable {
 
 		/**
 		 * @param requestTimeout connect and response timeout of one request; default 10 seconds
+		 * @throws IllegalArgumentException when the timeout is not longer than zero
 		 */
 		public Builder requestTimeout(Duration requestTimeout) {
-			this.requestTimeout = Objects.requireNonNull(requestTimeout, "requestTimeout");
+			this.requestTimeout = requirePositive(requestTimeout, "requestTimeout");
 			return this;
 		}
 
@@ -1210,19 +1232,45 @@ public final class PrismClient implements AutoCloseable {
 		/**
 		 * @param initialBackoff wait before the first retry, doubled on every retry; default 500 milliseconds
 		 * @param maxBackoff longest wait between retries; default 30 seconds
+		 * @throws IllegalArgumentException when the initial backoff is negative or the maximum is shorter than the initial backoff
 		 */
 		public Builder backoff(Duration initialBackoff, Duration maxBackoff) {
-			this.initialBackoff = Objects.requireNonNull(initialBackoff, "initialBackoff");
-			this.maxBackoff = Objects.requireNonNull(maxBackoff, "maxBackoff");
+			Objects.requireNonNull(initialBackoff, "initialBackoff");
+			Objects.requireNonNull(maxBackoff, "maxBackoff");
+			if (initialBackoff.isNegative()) {
+				throw new IllegalArgumentException("initialBackoff must not be negative");
+			}
+			if (maxBackoff.compareTo(initialBackoff) < 0) {
+				throw new IllegalArgumentException("maxBackoff must not be shorter than initialBackoff");
+			}
+			this.initialBackoff = initialBackoff;
+			this.maxBackoff = maxBackoff;
 			return this;
 		}
 
 		/**
 		 * @param closeTimeout longest time {@link PrismClient#close()} waits for queued points; default 10 seconds
+		 * @throws IllegalArgumentException when the timeout is not longer than zero
 		 */
 		public Builder closeTimeout(Duration closeTimeout) {
-			this.closeTimeout = Objects.requireNonNull(closeTimeout, "closeTimeout");
+			this.closeTimeout = requirePositive(closeTimeout, "closeTimeout");
 			return this;
+		}
+
+		/**
+		 * Rejects a null duration and one that is not longer than zero, since such a timeout or interval would spin the worker.
+		 *
+		 * @param duration the duration to check
+		 * @param name the setting name used in the message
+		 * @return the duration
+		 * @throws IllegalArgumentException when the duration is not longer than zero
+		 */
+		private static Duration requirePositive(Duration duration, String name) {
+			Objects.requireNonNull(duration, name);
+			if (duration.isNegative() || duration.isZero()) {
+				throw new IllegalArgumentException(name + " must be longer than zero");
+			}
+			return duration;
 		}
 
 		/**
@@ -1311,7 +1359,7 @@ public final class PrismClient implements AutoCloseable {
 
 		/**
 		 * @return the configured client, already running
-		 * @throws NullPointerException when the base URL or API key is missing
+		 * @throws NullPointerException when the base URL or API key was never set
 		 */
 		public PrismClient build() {
 			return new PrismClient(this);

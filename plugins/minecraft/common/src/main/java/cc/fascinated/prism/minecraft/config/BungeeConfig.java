@@ -38,4 +38,9 @@ public final class BungeeConfig implements ConfigRoot {
 	public SessionsSection sessions() {
 		return sessions;
 	}
+
+	@Override
+	public ProxyCollectorsSection collectors() {
+		return collectors;
+	}
 }

@@ -38,4 +38,9 @@ public final class VelocityConfig implements ConfigRoot {
 	public SessionsSection sessions() {
 		return sessions;
 	}
+
+	@Override
+	public ProxyCollectorsSection collectors() {
+		return collectors;
+	}
 }

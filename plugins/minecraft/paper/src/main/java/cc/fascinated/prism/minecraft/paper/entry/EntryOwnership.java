@@ -55,16 +55,17 @@ public final class EntryOwnership {
 	}
 
 	/**
-	 * Rechecks the forwarding flags and geography setting in the background after a reload.
+	 * Rechecks the forwarding flags and geography setting in the background. Call it after the reload has applied the new
+	 * config, since the check reads the active config.
 	 */
 	public void refresh() {
 		scheduler.runAsync(this::resolve);
 	}
 
 	/**
-	 * Reads the config and Paper's settings, then publishes the decision and its guidance. Runs off the server thread.
-	 * The guidance replaces an earlier one only when it changes, so a proxy notice set by {@link ProxyLink} survives a
-	 * refresh that has no guidance to show.
+	 * Reads the config and Paper's settings, then publishes the decision and its guidance. Enable calls it on the server
+	 * thread before any join is handled; {@link #refresh()} calls it in the background. The guidance replaces an earlier
+	 * one only when it changes, so a proxy notice set by {@link ProxyLink} survives a refresh that has no guidance to show.
 	 */
 	public synchronized void resolve() {
 		PaperConfig config = runtime.config();

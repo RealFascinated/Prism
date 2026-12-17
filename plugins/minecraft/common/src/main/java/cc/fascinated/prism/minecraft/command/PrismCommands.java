@@ -36,10 +36,10 @@ public final class PrismCommands {
 	 * @param manager the platform's command manager
 	 * @param commandName the root word players type before the subcommand, without the slash, such as {@code prism}
 	 * @param runtime Prism's current configuration and delivery status
-	 * @param beforeReload refreshes platform settings after permission is checked
+	 * @param afterReload refreshes platform settings once a reload has applied the new config; runs on the reload's background thread
 	 */
 	public static <C extends Sender> void register(
-		CommandManager<C> manager, String commandName, PluginRuntime<?> runtime, Runnable beforeReload
+		CommandManager<C> manager, String commandName, PluginRuntime<?> runtime, Runnable afterReload
 	) {
 		manager.exceptionController()
 			.registerHandler(InvalidSyntaxException.class, context -> showUsage(manager, commandName, context.context().sender()))
@@ -61,17 +61,22 @@ public final class PrismCommands {
 					return;
 				}
 				switch (action) {
-					case STATUS, INFO -> StatusRenderer.render(runtime.status()).forEach(sender::reply);
+					case STATUS -> StatusRenderer.render(runtime.status()).forEach(sender::reply);
 					case RELOAD -> {
 						if (!manager.testPermission(sender, ADMIN_ACTION_PERMISSION).allowed()) {
 							sender.reply(Component.text("You do not have permission to reload Prism."));
 							return;
 						}
-						beforeReload.run();
-						runtime.reloadAsync().thenAccept(status -> {
-							sender.reply(Component.text("Prism configuration reloaded."));
-							StatusRenderer.render(status).forEach(sender::reply);
-						});
+						runtime.reloadAsync()
+							.thenAccept((status) -> {
+								afterReload.run();
+								sender.reply(Component.text("Prism configuration reloaded."));
+								StatusRenderer.render(status).forEach(sender::reply);
+							})
+							.exceptionally((failure) -> {
+								sender.reply(Component.text("Prism could not reload its configuration. Check the server log."));
+								return null;
+							});
 					}
 				}
 			}));
@@ -151,7 +156,6 @@ public final class PrismCommands {
 
 	private enum Action {
 		STATUS,
-		INFO,
 		RELOAD
 	}
 }

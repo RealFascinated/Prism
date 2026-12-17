@@ -13,4 +13,12 @@ public interface ConfigRoot {
 	GeoSection geo();
 
 	SessionsSection sessions();
+
+	/**
+	 * The collector settings of this platform. The collectors are registered on a connection when it opens, so a change
+	 * to them only takes effect on a new connection; the runtime compares them with {@code equals}.
+	 *
+	 * @return the platform's collectors section
+	 */
+	Object collectors();
 }

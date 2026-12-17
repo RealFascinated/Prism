@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -97,9 +98,9 @@ public final class PluginRuntime<T extends ConfigRoot> {
 	}
 
 	/**
-	 * Loads the configuration again and registers. A changed URL, key or ID opens a new connection and closes the old
-	 * one; any other change, such as a new name, keeps the connection and only registers again. Invalid settings close
-	 * the connection so nothing is sent until they are fixed.
+	 * Loads the configuration again and registers. A changed URL, key, ID or collector setting opens a new connection and
+	 * closes the old one; any other change, such as a new name, keeps the connection and only registers again. Invalid
+	 * settings close the connection so nothing is sent until they are fixed.
 	 */
 	public synchronized void reload() {
 		applyConfig();
@@ -163,7 +164,7 @@ public final class PluginRuntime<T extends ConfigRoot> {
 		List<PluginFault> saveFaults = PluginConfigEngine.setSetting(platform.rootType(), platform.configStore(), platform.log(),
 			apiKey, "prism", "api-key");
 		if (!saveFaults.isEmpty()) {
-			linked.complete(new LinkResult(false, saveFaults.get(0)));
+			linked.complete(new LinkResult(false, saveFaults.getFirst()));
 			return;
 		}
 		applyConfig()
@@ -186,7 +187,7 @@ public final class PluginRuntime<T extends ConfigRoot> {
 		if (serverDeleted()) {
 			return new LinkResult(true, new PluginFault(PluginFault.Kind.SERVER_DELETED, null, SERVER_DELETED_NOTICE));
 		}
-		return new LinkResult(true, configFaults.get(0));
+		return new LinkResult(true, configFaults.getFirst());
 	}
 
 	/**
@@ -285,7 +286,8 @@ public final class PluginRuntime<T extends ConfigRoot> {
 	}
 
 	/**
-	 * Queues an accepted player entry. Dropped while exports are off.
+	 * Queues an accepted player entry. Dropped while exports are off, which includes every join before the first
+	 * registration succeeds: joins are not buffered until then.
 	 *
 	 * @param join the accepted connection
 	 * @return true when the entry was queued
@@ -356,7 +358,7 @@ public final class PluginRuntime<T extends ConfigRoot> {
 
 	/**
 	 * Queues a backend point that is not part of a player lifecycle, such as {@code player.death}. Dropped while exports
-	 * are off.
+	 * are off, including before the first registration succeeds.
 	 *
 	 * @param point the point to record
 	 * @return true when the point was queued
@@ -494,7 +496,8 @@ public final class PluginRuntime<T extends ConfigRoot> {
 		return previous != null
 			&& previous.prism().url.equals(next.prism().url)
 			&& previous.prism().apiKey.equals(next.prism().apiKey)
-			&& previous.server().id.equals(next.server().id);
+			&& previous.server().id.equals(next.server().id)
+			&& Objects.equals(previous.collectors(), next.collectors());
 	}
 
 	/**

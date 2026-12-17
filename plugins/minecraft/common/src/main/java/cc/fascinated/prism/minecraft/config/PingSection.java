@@ -7,4 +7,13 @@ public final class PingSection {
 	@ConfigKey(comment = "Include each player’s ping in presence updates.")
 	public boolean enabled = false;
 
+	@Override
+	public boolean equals(Object other) {
+		return other instanceof PingSection otherPing && enabled == otherPing.enabled;
+	}
+
+	@Override
+	public int hashCode() {
+		return Boolean.hashCode(enabled);
+	}
 }

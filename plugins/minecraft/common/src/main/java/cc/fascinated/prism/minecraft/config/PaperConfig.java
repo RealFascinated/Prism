@@ -38,4 +38,9 @@ public final class PaperConfig implements ConfigRoot {
 	public PaperSessionsSection sessions() {
 		return sessions;
 	}
+
+	@Override
+	public PaperCollectorsSection collectors() {
+		return collectors;
+	}
 }

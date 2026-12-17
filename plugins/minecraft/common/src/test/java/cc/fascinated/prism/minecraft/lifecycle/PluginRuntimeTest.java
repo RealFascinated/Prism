@@ -65,6 +65,18 @@ final class PluginRuntimeTest {
 	}
 
 	@Test
+	void regressionChangedCollectorSettingRebuildsTheConnection() {
+		harness.start(PluginHarness.configText("Survival", SERVER_ID));
+
+		harness.configFile.replaceText(PluginHarness.configText("Survival", SERVER_ID) + "collectors:\n  online:\n    enabled: false\n");
+		harness.runtime.reload();
+
+		Assertions.assertEquals(2, harness.destinations.size());
+		Assertions.assertTrue(harness.destinations.get(0).closed);
+		Assertions.assertFalse(harness.last().config.collectors.online.enabled);
+	}
+
+	@Test
 	void testChangedKeyOpensNewConnectionAndClosesOld() {
 		harness.start(PluginHarness.configText("Survival", SERVER_ID));
 

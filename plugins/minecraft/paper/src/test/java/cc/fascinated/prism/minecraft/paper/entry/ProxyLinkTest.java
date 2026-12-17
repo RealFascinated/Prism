@@ -97,6 +97,18 @@ class ProxyLinkTest {
 	}
 
 	@Test
+	void regressionJoinBeforeTheFirstDecisionDoesNotLoseTheProxyNotice() {
+		Fixture fixture = new Fixture(VELOCITY_ENABLED, null, false);
+
+		fixture.link.onPlayerJoin();
+		assertTrue(fixture.scheduler.repeating.isEmpty());
+
+		fixture.ownership.resolve();
+		fixture.link.onPlayerJoin();
+		assertEquals(1, fixture.scheduler.repeating.size());
+	}
+
+	@Test
 	void directServerJoinsStartNoTimer() {
 		Fixture fixture = new Fixture(null, null);
 
@@ -115,15 +127,28 @@ class ProxyLinkTest {
 
 		final PaperTestSupport.FakeScheduler scheduler = new PaperTestSupport.FakeScheduler();
 		final PluginRuntime<PaperConfig> runtime;
+		final EntryOwnership ownership;
 		final ProxyLink link;
 
 		/**
-		 * Writes whichever settings are given; an absent one is written as false, so the server reads as direct.
+		 * Writes whichever settings are given and resolves the ownership from them; an absent one is written as false, so
+		 * the server reads as direct.
 		 *
 		 * @param paperGlobalText the content of config/paper-global.yml, or null for a direct default
 		 * @param spigotText the content of spigot.yml, or null for a direct default
 		 */
 		Fixture(String paperGlobalText, String spigotText) {
+			this(paperGlobalText, spigotText, true);
+		}
+
+		/**
+		 * Writes whichever settings are given and optionally resolves the ownership, so a test can join before the first decision.
+		 *
+		 * @param paperGlobalText the content of config/paper-global.yml, or null for a direct default
+		 * @param spigotText the content of spigot.yml, or null for a direct default
+		 * @param resolveNow whether the ownership is resolved before the fixture is returned
+		 */
+		Fixture(String paperGlobalText, String spigotText, boolean resolveNow) {
 			try {
 				Files.createDirectories(serverRoot.resolve("config"));
 				Files.writeString(serverRoot.resolve("config").resolve("paper-global.yml"),
@@ -136,8 +161,10 @@ class ProxyLinkTest {
 			MemoryConfigStore configStore = new MemoryConfigStore(PaperTestSupport.configText(true));
 			this.runtime = PaperTestSupport.runtime(scheduler, new PaperTestSupport.RecordingLog(), configStore);
 			runtime.reload();
-			EntryOwnership ownership = new EntryOwnership(runtime, scheduler, serverRoot);
-			ownership.resolve();
+			this.ownership = new EntryOwnership(runtime, scheduler, serverRoot);
+			if (resolveNow) {
+				ownership.resolve();
+			}
 			this.link = new ProxyLink(runtime, scheduler, ownership);
 		}
 	}

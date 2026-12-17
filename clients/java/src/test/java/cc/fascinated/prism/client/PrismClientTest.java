@@ -23,6 +23,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -495,5 +496,30 @@ class PrismClientTest {
 		assertFalse(client.health().toString().contains("198.51.100.4"));
 		assertFalse(client.deliveryStats().toString().contains(address));
 		assertFalse(client.health().toString().contains(address));
+	}
+
+	@ParameterizedTest
+	@MethodSource("invalidBuilderSettings")
+	void regressionRejectsInvalidBuilderSettings(String settingName, UnaryOperator<PrismClient.Builder> applySetting) {
+		PrismClient.Builder builder = PrismClient.builder().baseUrl("http://127.0.0.1:1").apiKey("secret-key");
+
+		IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> applySetting.apply(builder));
+		assertTrue(exception.getMessage().contains(settingName), exception.getMessage());
+	}
+
+	static Stream<Arguments> invalidBuilderSettings() {
+		return Stream.of(
+			Arguments.of("flushInterval", (UnaryOperator<PrismClient.Builder>) (builder) -> builder.flushInterval(Duration.ZERO)),
+			Arguments.of("requestTimeout", (UnaryOperator<PrismClient.Builder>) (builder) -> builder.requestTimeout(Duration.ofSeconds(-1))),
+			Arguments.of("closeTimeout", (UnaryOperator<PrismClient.Builder>) (builder) -> builder.closeTimeout(Duration.ZERO)),
+			Arguments.of("initialBackoff", (UnaryOperator<PrismClient.Builder>) (builder) ->
+				builder.backoff(Duration.ofMillis(-1), Duration.ofSeconds(1))),
+			Arguments.of("maxBackoff", (UnaryOperator<PrismClient.Builder>) (builder) ->
+				builder.backoff(Duration.ofSeconds(2), Duration.ofSeconds(1))),
+			Arguments.of("apiKey", (UnaryOperator<PrismClient.Builder>) (builder) -> builder.apiKey("")),
+			Arguments.of("apiKey", (UnaryOperator<PrismClient.Builder>) (builder) -> builder.apiKey("   ")),
+			Arguments.of("baseUrl", (UnaryOperator<PrismClient.Builder>) (builder) -> builder.baseUrl("ftp://prism.example.com")),
+			Arguments.of("baseUrl", (UnaryOperator<PrismClient.Builder>) (builder) -> builder.baseUrl("prism.example.com/api")),
+			Arguments.of("baseUrl", (UnaryOperator<PrismClient.Builder>) (builder) -> builder.baseUrl("not a url")));
 	}
 }

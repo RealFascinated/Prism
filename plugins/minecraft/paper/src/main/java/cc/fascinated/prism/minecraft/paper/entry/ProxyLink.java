@@ -47,16 +47,20 @@ public final class ProxyLink {
 	}
 
 	/**
-	 * Starts the notice timer on the first player join since start, when a forwarding proxy is detected and no link has
-	 * arrived yet. Later joins do not start it again.
+	 * Starts the notice timer on the first player join that comes once the entry decision exists, when a forwarding proxy
+	 * is detected and no link has arrived yet. A join before the decision does not count as the first join, so the notice
+	 * is never lost to that race. Later joins do not start it again.
 	 */
 	public synchronized void onPlayerJoin() {
 		if (firstJoinSeen) {
 			return;
 		}
-		firstJoinSeen = true;
 		EntryOwnership.Decision current = entryOwnership.decision();
-		if (current == null || current.forwarding() == EntryOwnership.Forwarding.NONE || current.guidance() != null || link != null) {
+		if (current == null) {
+			return;
+		}
+		firstJoinSeen = true;
+		if (current.forwarding() == EntryOwnership.Forwarding.NONE || current.guidance() != null || link != null) {
 			return;
 		}
 		stopNoticeTimer = scheduler.scheduleRepeating(NOTICE_DELAY, this::onNoticeDue);

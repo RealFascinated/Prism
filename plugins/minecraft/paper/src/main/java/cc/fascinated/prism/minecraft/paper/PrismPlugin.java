@@ -79,6 +79,10 @@ public final class PrismPlugin extends JavaPlugin {
 		entryOwnership = new EntryOwnership(runtime, tasks, serverRoot());
 		proxyLink = new ProxyLink(runtime, tasks, entryOwnership);
 
+		runtime.enable();
+		// Decided before the listeners are registered, so no join is handled while the decision is still missing.
+		entryOwnership.resolve();
+
 		Bukkit.getMessenger().registerIncomingPluginChannel(this, ProxyLink.CHANNEL, (channel, player, message) -> proxyLink.acceptMessage(message));
 		PlayerListener playerListener = new PlayerListener(runtime, entryOwnership, proxyLink, tasks,
 			BedrockDetector.create(getServer().getPluginManager(), log), pingCollector);
@@ -87,8 +91,6 @@ public final class PrismPlugin extends JavaPlugin {
 		getServer().getPluginManager().registerEvents(worldListener, this);
 		registerCommand();
 
-		runtime.enable();
-		entryOwnership.refresh();
 		playerListener.reconcileOnlinePlayers();
 		cancelPingReadings = pingCollector.start(tasks);
 	}
