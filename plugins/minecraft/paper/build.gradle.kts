@@ -15,9 +15,14 @@ val folia = sourceSets.create("folia") {
 
 dependencies {
 	implementation(project(":common"))
+	implementation(libs.prism.client)
+	implementation(libs.configurate.yaml)
 	compileOnly(libs.paper.api)
 	add(folia.implementationConfigurationName, project(":common"))
 	add(folia.compileOnlyConfigurationName, libs.paper.api)
+	testImplementation(platform(libs.junit.bom))
+	testImplementation(libs.junit.jupiter)
+	testRuntimeOnly(libs.junit.platform.launcher)
 }
 
 tasks.named<ShadowJar>("shadowJar") {

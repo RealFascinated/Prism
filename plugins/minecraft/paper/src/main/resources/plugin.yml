@@ -1,0 +1,15 @@
+name: Prism
+version: 0.1.0
+main: cc.fascinated.prism.minecraft.paper.PrismPlugin
+api-version: '1.21.11'
+folia-supported: true
+load: STARTUP
+description: Sends player joins and server status to Prism.
+commands:
+  prism:
+    description: Shows Prism's delivery status, or reloads its configuration.
+    usage: /prism status|reload
+permissions:
+  prism.admin:
+    description: Reloads Prism and receives its admin notices.
+    default: op

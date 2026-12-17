@@ -10,5 +10,9 @@ server:
 geo:
   # Estimate each player's country on entry. Set to false to turn this off.
   enabled: true
-# Report player joins from this server. auto reports only when no proxy reports them, on always reports, off never reports.
-entry-reporting: auto
+# Send player joins from this server to Prism.
+# auto: send them unless this server sits behind a proxy that forwards players. Paper reads that from its own settings.
+# on: always send them. Use only when players connect to this server directly.
+# off: never send them. Use behind any proxy, or when another plugin already reports joins.
+# With auto, if Paper's settings cannot be read, joins are not sent and /prism status says how to fix it.
+entry-reporting: "auto"
