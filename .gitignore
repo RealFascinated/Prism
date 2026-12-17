@@ -24,3 +24,7 @@ dist/
 
 # Planning notes (kept local)
 /plans/
+
+# Local Minecraft test servers (Paper/Velocity runtime data)
+/plugins/minecraft/run/
+/plugins/minecraft/test-server/

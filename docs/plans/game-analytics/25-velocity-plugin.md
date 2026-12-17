@@ -52,21 +52,21 @@ collectors:
 
 1. Create V/{PrismVelocity,NetworkListener,VelocityCommands,ProxyOnlineCollector}.java. Provide the Velocity plugin annotation, initialize shared C/PluginRuntime.java at proxy startup, permission-gate commands and suggestions, route notices on admin login, cancel tasks and close asynchronously at shutdown.
 
-2. Complete clients/minecraft/velocity/src/main/resources/config.yml with prism.url, prism.api-key, generated UUIDv7 server.id and required server.name, geo.enabled true, sessions.rejoin-grace 1m (0–5m), sessions.heartbeat 30s and collectors.online enabled at 10s. Use only short user-facing comments that describe each setting and its range.
+2. Complete plugins/minecraft/velocity/src/main/resources/config.yml with prism.url, prism.api-key, generated UUIDv7 server.id and required server.name, geo.enabled true, sessions.rejoin-grace 1m (0–5m), sessions.heartbeat 30s and collectors.online enabled at 10s. Use only short user-facing comments that describe each setting and its range.
 
 3. On successful PostLoginEvent capture the runtime UUID, exact username, getVirtualHost().map(address → address.getHostString()) and only when geo is enabled the player’s numeric peer address as transient client_ip. Normalize host without DNS and omit unavailable or malformed values. On the first ServerPostConnectEvent with a null previous server, use C/EntryReporter.java through ActorLifecycle to enqueue exactly one network.join with layer proxy, to_server set to the backend name and rejoin_grace_ms frozen. A login that never reaches a backend sends nothing. No raw host, forwarding data, address properties or repeated join on reload.
 
 4. Emit network.heartbeat via presence-only lifecycle, network.switch on ServerPostConnectEvent with a previous server (bounded from_server and to_server backend names), and network.quit once on DisconnectEvent for connections that sent network.join, with from_server and a bounded reason (disconnected, kicked, proxy_shutdown, conflicting_login). These events alone give exact network sessions and per-server visits; nothing on a switch starts a session.
 
-5. Send a prism:link plugin message (proxy server ID, backend name) to the backend on each ServerPostConnectEvent so a Paper server can link itself (steps 16 and 24). Cancel PluginMessageEvent on prism:link when the source is a player so clients cannot forge a link. Use minecraft.proxy_online with locked server from tracked accepted connections. No backend gauges or active windows. Add clients/minecraft/velocity/src/test/java/cc/fascinated/prism/minecraft/velocity/NetworkListenerTest.java.
+5. Send a prism:link plugin message (proxy server ID, backend name) to the backend on each ServerPostConnectEvent so a Paper server can link itself (steps 16 and 24). Cancel PluginMessageEvent on prism:link when the source is a player so clients cannot forge a link. Use minecraft.proxy_online with locked server from tracked accepted connections. No backend gauges or active windows. Add plugins/minecraft/velocity/src/test/java/cc/fascinated/prism/minecraft/velocity/NetworkListenerTest.java.
 
-6. Create C/PlatformDetector.java and thin L/BedrockDetector.java and V/BedrockDetector.java adapters. Add compile-only optional dependencies in clients/minecraft/{paper,velocity}/build.gradle.kts, soft dependencies in clients/minecraft/paper/src/main/resources/plugin.yml and optional plugin dependencies in V/PrismVelocity.java. Isolate classes so neither bridge is required on a Java-only installation.
+6. Create C/PlatformDetector.java and thin L/BedrockDetector.java and V/BedrockDetector.java adapters. Add compile-only optional dependencies in plugins/minecraft/{paper,velocity}/build.gradle.kts, soft dependencies in plugins/minecraft/paper/src/main/resources/plugin.yml and optional plugin dependencies in V/PrismVelocity.java. Isolate classes so neither bridge is required on a Java-only installation.
 
 7. At accepted entry only, bind the installed authentication mode. Use [FloodgateApi.isFloodgatePlayer(UUID)](https://geysermc.org/wiki/floodgate/api/) for Floodgate-managed authentication, [GeyserApi.isBedrockPlayer(UUID)](https://geysermc.org/wiki/geyser/api/) for local Geyser without Floodgate. Determine the integration once from deployment mode. No negative-result chaining or heuristic. Java-only installations report java. Omit unavailable detection for a remote bridge and disclose coverage.
 
-8. Keep minecraft actor_id equal to the exact runtime UUID on both adapters. Preserve prefixes and case in player_name. Offline-derived UUIDs may change with name or authentication. Never cross-link. Only the entry owner sends platform java or bedrock on network.join. Forwarded backends never classify. Update clients/minecraft/README.md and R/mcp/guide/instrumenting.md with forwarding and installation requirements.
+8. Keep minecraft actor_id equal to the exact runtime UUID on both adapters. Preserve prefixes and case in player_name. Offline-derived UUIDs may change with name or authentication. Never cross-link. Only the entry owner sends platform java or bedrock on network.join. Forwarded backends never classify. Update plugins/minecraft/README.md and R/mcp/guide/instrumenting.md with forwarding and installation requirements.
 
-9. Add clients/minecraft/common/src/test/java/cc/fascinated/prism/minecraft/PlatformDetectorTest.java and extend adapter tests using fixture providers for linked, unlinked, Java-authenticated Geyser, no bridge and unavailable remote detection.
+9. Add plugins/minecraft/common/src/test/java/cc/fascinated/prism/minecraft/PlatformDetectorTest.java and extend adapter tests using fixture providers for linked, unlinked, Java-authenticated Geyser, no bridge and unavailable remote detection.
 
 10. Run mcp-sync (rules: MCP changes).
 
@@ -81,11 +81,11 @@ Two different runtime UUIDs with similar names stay distinct. A shared runtime U
 ```bash
 set -e
 docker compose -f docker/compose.dev.yml up -d
-(cd clients/minecraft && flock "$TMPDIR/gradle.lock" ./gradlew build > "$TMPDIR/gradle-25-plugin.log" 2>&1)
-(cd clients/minecraft && flock "$TMPDIR/gradle.lock" ./gradlew :velocity:test --tests 'cc.fascinated.prism.minecraft.velocity.NetworkListenerTest' > "$TMPDIR/gradle-25-velocity.log" 2>&1)
-rg -n 'getVirtualHost|network.switch|proxy_online' clients/minecraft/velocity
+(cd plugins/minecraft && flock "$TMPDIR/gradle.lock" ./gradlew build > "$TMPDIR/gradle-25-plugin.log" 2>&1)
+(cd plugins/minecraft && flock "$TMPDIR/gradle.lock" ./gradlew :velocity:test --tests 'cc.fascinated.prism.minecraft.velocity.NetworkListenerTest' > "$TMPDIR/gradle-25-velocity.log" 2>&1)
+rg -n 'getVirtualHost|network.switch|proxy_online' plugins/minecraft/velocity
 (cd backend && flock "$TMPDIR/gradle.lock" ./gradlew test --tests 'cc.fascinated.prism.platform.mcp.*' > "$TMPDIR/gradle-25-mcp.log" 2>&1)
-rg -n 'isBedrockPlayer|isFloodgatePlayer' clients/minecraft
+rg -n 'isBedrockPlayer|isFloodgatePlayer' plugins/minecraft
 (cd mcp-eval && bun install && bunx tsc --noEmit && bun eval.ts --url http://localhost:8080 --project "$DEV_PROJECT_ID")
 (cd backend && flock "$TMPDIR/gradle.lock" ./gradlew build > "$TMPDIR/gradle-25-build.log" 2>&1)
 tail -n 80 "$TMPDIR/gradle-25-build.log"

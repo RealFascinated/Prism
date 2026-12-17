@@ -38,10 +38,10 @@ docker compose -f docker/compose.dev.yml up -d
 (cd backend && flock "$TMPDIR/gradle.lock" ./gradlew test --tests 'cc.fascinated.prism.platform.mcp.*' > "$TMPDIR/gradle-33-mcp.log" 2>&1)
 (cd clients/java && flock "$TMPDIR/gradle.lock" ./gradlew build > "$TMPDIR/gradle-33-client.log" 2>&1)
 (cd clients/typescript && bun test && bun run typecheck && bun run build)
-(cd clients/minecraft && flock "$TMPDIR/gradle.lock" ./gradlew clean build > "$TMPDIR/gradle-33-plugin.log" 2>&1)
+(cd plugins/minecraft && flock "$TMPDIR/gradle.lock" ./gradlew clean build > "$TMPDIR/gradle-33-plugin.log" 2>&1)
 (cd frontend && bun run typecheck && bun run lint && bun test src && bun run build)
 rg -n 'actor_first_touch|actor_sessions' backend/src/main/resources/db/migration
-bash clients/minecraft/scripts/smoke.sh
+bash plugins/minecraft/scripts/smoke.sh
 (cd mcp-eval && bun install && bunx tsc --noEmit && bun eval.ts --url http://localhost:8080 --project "$DEV_PROJECT_ID")
 (cd backend && flock "$TMPDIR/gradle.lock" ./gradlew build > "$TMPDIR/gradle-33-build.log" 2>&1)
 tail -n 80 "$TMPDIR/gradle-33-build.log"

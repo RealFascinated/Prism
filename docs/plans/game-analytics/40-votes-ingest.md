@@ -45,13 +45,13 @@ ls backend/src/main/resources/db/migration/postgres | sort -V | tail -n 1
 
 8. Run mcp-sync (rules: MCP changes).
 
-9. Create C/{VoteSource,VoteObservation}.java with a normalized site, exact voting username and observed timestamp. Isolate L/NuVotifierSource.java behind optional compile-only dependency in clients/minecraft/paper/build.gradle.kts and softdepend Votifier in clients/minecraft/paper/src/main/resources/plugin.yml. Verify the installed implementation is NuVotifier. Only enable tested runtime combinations.
+9. Create C/{VoteSource,VoteObservation}.java with a normalized site, exact voting username and observed timestamp. Isolate L/NuVotifierSource.java behind optional compile-only dependency in plugins/minecraft/paper/build.gradle.kts and softdepend Votifier in plugins/minecraft/paper/src/main/resources/plugin.yml. Verify the installed implementation is NuVotifier. Only enable tested runtime combinations.
 
-10. Use one top-level votes: false in clients/minecraft/paper/src/main/resources/config.yml with comment “Turn on to record votes received on this server.” Update C/{PluginConfig,StatusRenderer}.java. Disabled is quiet. If enabled without a compatible plugin show “Votes idle · No vote plugin detected” and keep core reporting healthy.
+10. Use one top-level votes: false in plugins/minecraft/paper/src/main/resources/config.yml with comment “Turn on to record votes received on this server.” Update C/{PluginConfig,StatusRenderer}.java. Disabled is quiet. If enabled without a compatible plugin show “Votes idle · No vote plugin detected” and keep core reporting healthy.
 
 11. Copy only site via getServiceName() and exact username via getUsername() from com.vexsoftware.votifier.model.VotifierEvent.getVote(). Never serialize the vote or use getAddress(). On the correct scheduler resolve exact online names to the runtime UUID. For offline names use [Server.getOfflinePlayerIfCached](https://jd.papermc.io/paper/1.21.11/org/bukkit/Server.html) and require an exact unambiguous known name. Preserve Bedrock prefixes. Skip unresolved, mismatched or ambiguous names and count skipped votes. No network lookup or fabricated offline UUID.
 
-12. Send player.vote with site, server UUID, layer backend, player_name and typed minecraft actor at observed receipt. Use normal batch replay protection. Document that duplicate upstream callbacks lack a unique vote ID. Create clients/minecraft/paper/src/test/java/cc/fascinated/prism/minecraft/paper/NuVotifierSourceTest.java.
+12. Send player.vote with site, server UUID, layer backend, player_name and typed minecraft actor at observed receipt. Use normal batch replay protection. Document that duplicate upstream callbacks lack a unique vote ID. Create plugins/minecraft/paper/src/test/java/cc/fascinated/prism/minecraft/paper/NuVotifierSourceTest.java.
 
 ## Acceptance checks
 
@@ -69,8 +69,8 @@ test "$(find backend/src/main/resources/db/migration/postgres -name '*__vote_sit
 (cd frontend && bun run typecheck && bun run lint && bun test src && bun run build)
 rg -n 'vote_sites|VoteSiteRepository' backend/src/main
 (cd mcp-eval && bun install && bunx tsc --noEmit && bun eval.ts --url http://localhost:8080 --project "$DEV_PROJECT_ID")
-(cd clients/minecraft && flock "$TMPDIR/gradle.lock" ./gradlew clean build > "$TMPDIR/gradle-40-plugin.log" 2>&1)
-rg -n 'VoteSource|votes:|VotifierEvent' clients/minecraft
+(cd plugins/minecraft && flock "$TMPDIR/gradle.lock" ./gradlew clean build > "$TMPDIR/gradle-40-plugin.log" 2>&1)
+rg -n 'VoteSource|votes:|VotifierEvent' plugins/minecraft
 (cd backend && flock "$TMPDIR/gradle.lock" ./gradlew build > "$TMPDIR/gradle-40-build.log" 2>&1)
 tail -n 80 "$TMPDIR/gradle-40-build.log"
 ```

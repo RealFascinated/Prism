@@ -84,7 +84,7 @@ Working rules (verification, migrations, the dashboard schema bump, user-facing 
   - No subtitles and no "updated/ago" text.
   - A stale warning appears only when data is stale (states mockup: "Data is stale. Last measured 16 Dec, 23:52 UTC.").
 - **f. Owner ruling on open decisions.** Ten of the eleven open decisions were decided as recommended: versions, the silent Paper-behind-proxy rule, `prism:link`, the 150 s orphan close, the tombstone name, the thresholds, `entry-reporting`, the web `page_view` country from the public request IP, `server_series_limit` and `votes: false`. The plugin READMEs carry no IP disclosure line, so step text asking for one was removed (23, 24, 25, 33). Only Budgets stays open, to be set after step 01 and before step 32 signs off.
-- **g. Minecraft build layout.** The plugin is one Gradle multi-module build rooted at `clients/minecraft` (step 23), built with `./gradlew build`; shared config lives in its version catalog and convention plugin, and steps 28, 29, 33, 40 and 45 no longer run per-module shadow builds.
+- **g. Minecraft build layout.** The plugin is one Gradle multi-module build rooted at `plugins/minecraft` (step 23), built with `./gradlew build`; shared config lives in its version catalog and convention plugin, and steps 28, 29, 33, 40 and 45 no longer run per-module shadow builds.
 
 ## Topology and network sessions (orchestrator messages 1–2)
 
@@ -148,7 +148,7 @@ Working rules (verification, migrations, the dashboard schema bump, user-facing 
 
 ## Per-game layout (owner-approved)
 
-Game code is split by game: frontend under `F/components/games/<game>/` (every Minecraft page, component and server label moved there; shared components reach game labels through the registry in `F/lib/dimension-labels.ts`), plugins under `clients/minecraft/{common,paper,velocity}`, and project types as data packs under `R/projecttypes/<type>/`, so only the pack loader is generic Java-free of game names (rule added to 00-rules.md).
+Game code is split by game: frontend under `F/components/games/<game>/` (every Minecraft page, component and server label moved there; shared components reach game labels through the registry in `F/lib/dimension-labels.ts`), plugins under `plugins/minecraft/{common,paper,velocity}`, and project types as data packs under `R/projecttypes/<type>/`, so only the pack loader is generic Java-free of game names (rule added to 00-rules.md).
 
 ## Open owner decisions
 
@@ -166,7 +166,7 @@ These mirror "Owner decisions before release" in 00-index.md. The decided items 
 - **Paths:** these are introduced by tasks and do not exist yet:
   - `F/components/games/minecraft/`
   - `F/components/games/minecraft/server-labels.ts`
-  - `clients/minecraft/{common,paper,velocity}`
+  - `plugins/minecraft/{common,paper,velocity}`
   - `L/NuVotifierSource.java`
   - `Q/dto/CohortMatrix.java`
   - `Q/dto/PresenceResult.java`
@@ -182,7 +182,7 @@ These mirror "Owner decisions before release" in 00-index.md. The decided items 
 - Generic components resolve labels through the registry in `F/lib/dimension-labels.ts`; the Minecraft folder registers its server resolver (16, 18, 28).
 - The generic compiler takes qualifying events, streams and the entry event from pack rules; `new_joins`/`returning_joins` became `new_entries`/`returning_entries` (12).
 - `pack.json` is the only page registry; `F/lib/pack-pages.ts` lists no page IDs and each game folder registers its components (17, 18, 27, 34, 41, 46).
-- Generic Java client, ingest and TypeScript wire use the SECRET-only `client_ip`, bound by the pack, instead of `player_ip` and `EntryContext`; the Minecraft entry builder stays in `clients/minecraft/common` (00-rules, 00-index, 14, 20, 23, 24, 25, 45).
+- Generic Java client, ingest and TypeScript wire use the SECRET-only `client_ip`, bound by the pack, instead of `player_ip` and `EntryContext`; the Minecraft entry builder stays in `plugins/minecraft/common` (00-rules, 00-index, 14, 20, 23, 24, 25, 45).
 - Versions: steps 01–33 use 0.3.0; step 36 releases Java 0.3.1 and bumps the plugin's client dependency with it; the TypeScript client stays 0.3.0 (00-rules, 36).
 - Dependencies: 42 depends on 33 instead of 40 (no longer blocking 43); steps 35 → 36 → 37 → 38 edit the Players page in that order, stated in the 00-index graph and table (00-index, 36, 37, 38, 42).
 - Retention: `client_version` is optional until step 36 and shown as unavailable before it (34).

@@ -5,7 +5,7 @@ Each step file plus this file is a complete work order. A step never repeats the
 ## Working rules
 
 - Read AGENTS.md and the skills a step names. Do not commit. Use tabs, braces, full names and only meaningful Javadoc or TSDoc. Check `common` helpers before writing one.
-- The Minecraft plugin is one Gradle multi-module build rooted at `clients/minecraft` (step 23 creates it, with `settings.gradle.kts`, the version catalog and a convention plugin). Build all modules with `./gradlew build` from that directory; it produces the paper and velocity shadow jars. No step adds a per-module build command or repeats shared build config.
+- The Minecraft plugin is one Gradle multi-module build rooted at `plugins/minecraft` (step 23 creates it, with `settings.gradle.kts`, the version catalog and a convention plugin). Build all modules with `./gradlew build` from that directory; it produces the paper and velocity shadow jars. No step adds a per-module build command or repeats shared build config.
 - One implementation. No fallbacks, compatibility paths, dual reads or writes, feature modes, caching, rate limits, session IDs, actor linking or aliasing, public dashboards or per-actor erasure. Exception: step 28 may add a small deleted-server cache only when step 32 reports the ingest gate missed and the owner approves it.
 - Bind the authorized project (from the session or API key, never the request body) and the actor kind in every analytics scan and subquery.
 - Shared code takes dimensions as data. Only a game folder (`F/components/games/<game>/`, `clients/<game>/`) or a project-type pack (`R/projecttypes/<type>/`) may name game-specific values such as `join_host` or `java|bedrock`; the session builder, first-touch, retention compiler, geography and the `actors` query source stay generic. Stream slugs, layers and event flags (`firstActivity`, `transient`, `enriched`) are free values the pack declares; the core validates them against the pack and never hard-codes one.
@@ -25,8 +25,8 @@ Paths are relative to the repository root. Braces expand filenames. Files and sy
 | `Q` | `A/query` | `F` | `frontend/src` |
 | `D` | `A/dashboard` | `J` | `clients/java/src/main/java/cc/fascinated/prism/client` |
 | `I` | `A/ingest` | `U` | `clients/typescript/src` |
-| `M` | `B/platform/mcp` | `K` | `clients/minecraft` (new) |
-| `P` | `B/tenancy/project` | `C`, `L`, `V` | `clients/minecraft/{common,paper,velocity}/src/main/java/cc/fascinated/prism/minecraft/{,paper,velocity}` |
+| `M` | `B/platform/mcp` | `K` | `plugins/minecraft` (new) |
+| `P` | `B/tenancy/project` | `C`, `L`, `V` | `plugins/minecraft/{common,paper,velocity}/src/main/java/cc/fascinated/prism/minecraft/{,paper,velocity}` |
 
 ## Storage
 

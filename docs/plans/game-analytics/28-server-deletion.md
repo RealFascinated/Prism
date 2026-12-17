@@ -68,9 +68,9 @@ test "$(find backend/src/main/resources/db/migration/clickhouse -name 'V59__*.sq
 (cd backend && flock "$TMPDIR/gradle.lock" ./gradlew test --tests 'cc.fascinated.prism.analytics.game.minecraft.server.*' > "$TMPDIR/gradle-28-test.log" 2>&1)
 (cd backend && flock "$TMPDIR/gradle.lock" ./gradlew test --tests 'cc.fascinated.prism.platform.mcp.*' > "$TMPDIR/gradle-28-mcp.log" 2>&1)
 (cd clients/java && flock "$TMPDIR/gradle.lock" ./gradlew build > "$TMPDIR/gradle-28-client.log" 2>&1)
-(cd clients/minecraft && flock "$TMPDIR/gradle.lock" ./gradlew clean build > "$TMPDIR/gradle-28-plugin.log" 2>&1)
+(cd plugins/minecraft && flock "$TMPDIR/gradle.lock" ./gradlew clean build > "$TMPDIR/gradle-28-plugin.log" 2>&1)
 (cd frontend && bun run typecheck && bun run lint && bun test src && bun run build)
-rg -n 'server_deleted|ServerDeletion|properties.server' backend/src/main clients/minecraft clients/java/src
+rg -n 'server_deleted|ServerDeletion|properties.server' backend/src/main plugins/minecraft clients/java/src
 (cd mcp-eval && bun install && bunx tsc --noEmit && bun eval.ts --url http://localhost:8080 --project "$DEV_PROJECT_ID")
 (cd backend && flock "$TMPDIR/gradle.lock" ./gradlew build > "$TMPDIR/gradle-28-build.log" 2>&1)
 tail -n 80 "$TMPDIR/gradle-28-build.log"

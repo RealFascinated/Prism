@@ -1,0 +1,82 @@
+# Prism Minecraft plugins
+
+One Gradle build for the Paper/Folia and Velocity plugins. Run every task from this directory:
+
+```bash
+./gradlew build
+```
+
+The build produces one shadow jar per server platform: `paper/build/libs/` and `velocity/build/libs/`.
+
+## Modules
+
+- `common` holds everything both platforms share: configuration, validation, commands, status, notices and the entry reporter. It depends on `prism-client` only. It must not import any Paper, Folia or Velocity class, and `IsolationTest` enforces this.
+- `paper` holds the Paper entry point and the Folia-only source set (`src/folia`). Thin adapters own calls into the Paper API and scheduling.
+- `velocity` holds the Velocity `@Plugin` entry point and the adapters that call the Velocity API.
+
+Each platform jar contains `common` and the private dependencies (`prism-client` and Jackson), relocated under `cc.fascinated.prism.minecraft.libs`. The server APIs are compile-only and never shipped.
+
+The composite build includes `../../clients/java`, so `prism-client` always comes from this repository's Java client.
+
+## Local test server
+
+Run a Paper or Velocity server by hand against the built jars. The `test-server/` directory is git-ignored (see the repository `.gitignore`):
+
+```bash
+./gradlew build
+mkdir -p test-server/paper/plugins
+cp paper/build/libs/paper-0.1.0-all.jar test-server/paper/plugins/
+```
+
+Place a Paper server jar in `test-server/paper/` and start it there with `java -jar paper.jar nogui`. Velocity works the same way with `test-server/velocity/plugins/` and `velocity-0.1.0-all.jar`. Delete a server's `logs/` and world folders to reset it.
+
+## Configuration
+
+Both jars ship a `config.yml` with the same keys. Paper also reads `entry-reporting`; Velocity always reports joins itself.
+
+Example: one Velocity proxy in front of two independent Paper backends, all in one Prism project. Each installation has its own `server.name` and generates its own `server.id` on first start:
+
+```yaml
+# velocity/plugins/prism/config.yml (proxy)
+prism:
+  url: "https://analytics.example.com/api"
+  api-key: "<project secret key>"
+server:
+  name: "Proxy"
+geo:
+  enabled: true
+```
+
+```yaml
+# paper/plugins/prism/config.yml (backend "survival")
+prism:
+  url: "https://analytics.example.com/api"
+  api-key: "<project secret key>"
+server:
+  name: "Survival"
+geo:
+  enabled: true
+entry-reporting: auto
+```
+
+```yaml
+# paper/plugins/prism/config.yml (backend "skyblock", a second installation)
+prism:
+  url: "https://analytics.example.com/api"
+  api-key: "<project secret key>"
+server:
+  name: "Skyblock"
+geo:
+  enabled: true
+entry-reporting: auto
+```
+
+The `server.id` line is absent from every example. The first start adds a fresh ID under the comment, so no ID is ever copied between installations.
+
+## Dependency locks
+
+Each module keeps a `gradle.lockfile`. Refresh them after changing a dependency with:
+
+```bash
+./gradlew build --write-locks
+```

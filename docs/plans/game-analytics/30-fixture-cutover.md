@@ -16,15 +16,15 @@ Removing examples/metrics, editing prior migrations, copying the simulator into 
 
 ## Context
 
-examples/minecraft-server contains a simulation, backfill, scripts/create-dashboard.ts and dashboard.json. T/analytics/dashboard/validation/DashboardDefinitionValidatorTests.java refers to the example. Server, Players and Domains are handmade routes.
+Server, Players and Domains are handmade routes.
 
 ## Tasks
 
 1. Extend benchmarks/seed/actors.ts with small deterministic direct, proxy-only, combined, web, D7 and late-event fixtures matching clients/test-vectors/actors.json. Create benchmarks/runner/game-pages.test.ts for the supported structured query shapes and hand-check expectations.
 
-2. Move the existing example-specific assertions in T/analytics/dashboard/validation/DashboardDefinitionValidatorTests.java to genuine shared definition fixtures and keep overview, starter, admin and storage-fragment validation. Add T/analytics/query/controller/GameAnalyticsQueryTests.java for every page query against empty and populated projects. Preserve current version and panel validation coverage.
+2. Keep overview, starter, admin and storage-fragment validation in T/analytics/dashboard/validation/DashboardDefinitionValidatorTests.java. Add T/analytics/query/controller/GameAnalyticsQueryTests.java for every page query against empty and populated projects. Preserve current version and panel validation coverage.
 
-3. Remove examples/minecraft-server in the implementation merge only after replacement tests pass. Update docs/dev.md, clients/minecraft/README.md, F/components/getting-started.tsx and R/mcp/guide/instrumenting.md to point to the two jars and deterministic fixtures. Confirm the metrics example still builds against the client API.
+3. Update plugins/minecraft/README.md, F/components/getting-started.tsx and R/mcp/guide/instrumenting.md to point to the two jars and deterministic fixtures. Confirm the metrics example still builds against the client API.
 
 4. Run mcp-sync (rules: MCP changes).
 
@@ -39,8 +39,6 @@ docker compose -f docker/compose.dev.yml up -d
 (cd frontend && bun run typecheck && bun run lint && bun test src && bun run build)
 (cd benchmarks && bun install && bun test runner)
 rg -n 'actors.json|minecraft' benchmarks/seed/actors.ts docs/dev.md
-test ! -e examples/minecraft-server
-! rg -n 'examples/minecraft-server' backend/src docs/dev.md frontend/src
 (cd mcp-eval && bun install && bunx tsc --noEmit && bun eval.ts --url http://localhost:8080 --project "$DEV_PROJECT_ID")
 (cd backend && flock "$TMPDIR/gradle.lock" ./gradlew build > "$TMPDIR/gradle-30-build.log" 2>&1)
 tail -n 80 "$TMPDIR/gradle-30-build.log"

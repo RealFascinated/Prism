@@ -30,7 +30,7 @@ Web preset uses page_view, web.interaction and web.heartbeat with a 30-minute in
 
 3. Keep one bounded queue, newest-drop at capacity, combined 500 items and UTF-8 limit 1 MiB. Refresh sent_at while keeping batch UUID and event timestamps on retries. Retry only transport, 429 and 5xx with capped jitter. U/metrics.ts must reject reserved labels and report local excess without generating __overflow__.
 
-4. Update clients/typescript/{package.json,bun.lock,README.md} for 0.3.0, clients/typescript/test/{client,contract,metrics}.test.ts against clients/test-vectors/actors.json, and .github/workflows/typescript-client.yml release checks. Update examples/minecraft-server/src/{backfill,index,simulation}.ts together to keep the temporary producer typed until retirement.
+4. Update clients/typescript/{package.json,bun.lock,README.md} for 0.3.0, clients/typescript/test/{client,contract,metrics}.test.ts against clients/test-vectors/actors.json, and .github/workflows/typescript-client.yml release checks.
 
 5. Run mcp-sync (rules: MCP changes).
 

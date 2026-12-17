@@ -111,7 +111,7 @@ Dashboard schema: v20 in step 06c (typed event queries and the additive `actors`
 - Server deletion removes only the server's raw events and server metrics, online and resumable, behind a tombstone (step 28). Sessions, `actor_day`, `actor_first_touch`, traits and `events_hourly` stay; there is no pause, fence or rebuild.
 - Votes use NuVotifier behind a provider interface with the config boolean `votes`. Revenue and Tebex are only the step 46 placeholder.
 - Removed from the plan: advancements, command-usage events, playtime per world and plain-language insights (one "ideas for later" line in the rules).
-- Plugin commands are `/prism status|info|reload` plus admin join notices. Modules are common, paper (with Folia) and velocity in one Gradle build rooted at `clients/minecraft` (created by step 23, built with `./gradlew build`); BungeeCord is step 45.
+- Plugin commands are `/prism status|info|reload` plus admin join notices. Modules are common, paper (with Folia) and velocity in one Gradle build rooted at `plugins/minecraft` (created by step 23, built with `./gradlew build`); BungeeCord is step 45.
 
 ## Storage boundary
 
