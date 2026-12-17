@@ -29,6 +29,21 @@ prism.queuePoint({ name: "player.join", actor: player })
 prism.traits(player, { rank: "gold", region: "eu" })
 ```
 
+### Web visits in the browser
+
+`startBrowser` from the TypeScript client tracks a website visitor in the current tab. Use a PUBLIC key whose allowed origins include the site, and call it once per page:
+
+```ts
+const tracker = await startBrowser({ baseUrl, apiKey: webKey, namespace: "shop" })
+tracker.pageView(location.pathname, { utmSource })
+```
+
+- A page view carries the visible path only. The query string and fragment are cut before anything is stored, and `utmSource` is sent only when the page passes it.
+- A visit open in several tabs counts once: only the visible tab that is not idle sends heartbeats. Idle is set by the `idleMs` option, and the next user interaction resumes the heartbeats.
+- Tracking needs localStorage, Web Locks and secure-origin `crypto.randomUUID`. Without them `startBrowser` rejects and tracks nothing.
+- `optOut()` stops tracking in every open tab of the site and drops queued points; `optIn()` starts again with a new identifier. Call `stop()` when the page no longer tracks.
+- Lifecycle and consent details are in the client's README.
+
 ## Java
 
 ```java

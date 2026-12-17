@@ -114,6 +114,7 @@ export class PrismClient {
 	private readonly onError: (error: PrismError) => void
 	private readonly queue: QueuedPoint[] = []
 	private readonly abortController = new AbortController()
+	private discardController = new AbortController()
 	private readonly timer: ReturnType<typeof setInterval>
 	private readonly metricsTimer: ReturnType<typeof setInterval>
 	private readonly metrics: MetricRegistry
@@ -313,6 +314,21 @@ export class PrismClient {
 		return this.send()
 	}
 
+	/**
+	 * Drops everything queued and cancels the requests in flight, including their retries. Used when
+	 * the people behind the points withdraw consent, so nothing is reported to `onError`: the drop is
+	 * intended. The client stays usable for new points afterwards.
+	 *
+	 * @return how many queued items were dropped before they were sent
+	 */
+	discardQueued(): number {
+		const discarded = this.queue.splice(0).length
+		const cancelled = this.discardController
+		this.discardController = new AbortController()
+		cancelled.abort()
+		return discarded
+	}
+
 	private send(): Promise<void> {
 		this.sending = this.sending.then(() => this.sendQueued())
 		return this.sending
@@ -397,6 +413,7 @@ export class PrismClient {
 		const events = batch.flatMap((item) => (item.kind === "event" ? [toEvent(item)] : []))
 		const metrics = batch.flatMap((item) => (item.kind === "metric" ? [item.metric] : []))
 		const batchId = crypto.randomUUID()
+		const discardSignal = this.discardController.signal
 		for (let attempt = 0; ; attempt++) {
 			const body = JSON.stringify({
 				batch_id: batchId,
@@ -414,9 +431,10 @@ export class PrismClient {
 						Authorization: `Bearer ${this.apiKey}`,
 					},
 					body,
-					keepalive: this.leavingPage && body.length <= KEEPALIVE_BODY_LIMIT,
+					keepalive: this.leavingPage && encodedByteLength(body) <= KEEPALIVE_BODY_LIMIT,
 					signal: AbortSignal.any([
 						this.abortController.signal,
+						discardSignal,
 						AbortSignal.timeout(this.requestTimeout),
 					]),
 				})
@@ -433,6 +451,9 @@ export class PrismClient {
 			} catch (error) {
 				if (this.abortController.signal.aborted) {
 					this.reportClosed(batch.length)
+					return
+				}
+				if (discardSignal.aborted) {
 					return
 				}
 				cause = error
@@ -460,8 +481,11 @@ export class PrismClient {
 			if (attempt === 0) {
 				this.retriedBatchCount++
 			}
-			if (!(await this.sleepBeforeRetry(attempt))) {
-				this.reportClosed(batch.length)
+			const cancelSignal = AbortSignal.any([this.abortController.signal, discardSignal])
+			if (!(await this.sleepBeforeRetry(attempt, cancelSignal))) {
+				if (!discardSignal.aborted) {
+					this.reportClosed(batch.length)
+				}
 				return
 			}
 		}
@@ -471,12 +495,16 @@ export class PrismClient {
 		this.report({ reason, message, statusCode: 0, pointCount: 1, pointName })
 	}
 
-	private sleepBeforeRetry(attempt: number): Promise<boolean> {
+	/**
+	 * Waits the jittered backoff for an attempt.
+	 *
+	 * @return false when `cancelSignal` fired first
+	 */
+	private sleepBeforeRetry(attempt: number, cancelSignal: AbortSignal): Promise<boolean> {
 		const capped = Math.min(this.maxBackoff, this.initialBackoff * 2 ** Math.min(attempt, 20))
 		const jittered = capped / 2 + Math.random() * (capped / 2)
-		const signal = this.abortController.signal
 		return new Promise((resolve) => {
-			if (signal.aborted) {
+			if (cancelSignal.aborted) {
 				resolve(false)
 				return
 			}
@@ -485,10 +513,10 @@ export class PrismClient {
 				resolve(false)
 			}
 			const timeout = setTimeout(() => {
-				signal.removeEventListener("abort", onAbort)
+				cancelSignal.removeEventListener("abort", onAbort)
 				resolve(true)
 			}, jittered)
-			signal.addEventListener("abort", onAbort, { once: true })
+			cancelSignal.addEventListener("abort", onAbort, { once: true })
 		})
 	}
 
@@ -573,6 +601,10 @@ function toEvent(item: { point: Point; timestamp: string }): IngestEvent {
 		actor_id: point.actor?.id,
 		properties: properties !== undefined && Object.keys(properties).length > 0 ? properties : undefined,
 	}
+}
+
+function encodedByteLength(text: string): number {
+	return new TextEncoder().encode(text).length
 }
 
 function isRetryable(statusCode: number): boolean {

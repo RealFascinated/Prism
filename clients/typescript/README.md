@@ -55,6 +55,55 @@ reserved. Returns `false` when the client is closed or the queue is full.
 prism.traits(player, { rank: "gold", region: "eu" })
 ```
 
+## Browser tracking
+
+`startBrowser` tracks a visitor of a website in the current tab. Use a PUBLIC project key whose
+allowed origins include the site. Nothing is sent until it is called.
+
+```ts
+import { startBrowser } from "prism-analytics-client"
+
+const tracker = await startBrowser({
+	baseUrl: "https://prism.example.com/api",
+	apiKey: "pk_...",
+	namespace: "shop", // one per project on the same site
+})
+tracker.pageView(location.pathname, { utmSource: "newsletter" })
+```
+
+Options: `heartbeatMs` (default 15000), `idleMs` (default 60000), `flushInterval` and `onError`.
+
+Lifecycle:
+
+- The promise rejects, and tracks nothing, when the page cannot keep the visitor's identifier:
+  localStorage is blocked, Web Locks are missing, `crypto.randomUUID` is missing (it needs a secure
+  origin) or the code runs outside a browser.
+- The identifier is a random UUID in localStorage under the namespace. Tabs of the same site share it.
+- Only one visible tab sends heartbeats (`web.heartbeat`), so a visit open in several tabs counts
+  once. When that tab is hidden, another visible tab takes the heartbeat over.
+- Heartbeats pause after `idleMs` without a user interaction (a pointer, key, scroll or wheel event
+  from the user). The next such interaction sends `web.interaction` and resumes them.
+- When the page is hidden, queued points are sent with keepalive, which the browser allows only for
+  small bodies; larger ones are sent normally.
+- A page restored from the back/forward cache resumes heartbeats and reads the consent again.
+- `stop()` ends tracking in this tab: it removes the listeners and timers, releases the heartbeat,
+  sends what is queued and closes the client. Calling it again does nothing. Call it when a
+  single-page app unmounts the page.
+
+What a tracker sends: `page_view` with the path only (the query string and fragment are cut before
+anything is stored), and `utmSource` only when you pass it: printable text of at most 128
+characters. Plus `web.heartbeat` and `web.interaction`, and `track(point)` and `traits(snapshot)` for
+the visitor. The browser never sends a full URL, query string, fragment or IP address.
+
+Consent:
+
+- `optOut()` stores the opt-out for the site, removes the identifier, cancels requests in flight and
+  drops queued points. Every open tab of the site stops too. A tracker started after an opt-out stays
+  opted out and creates no identifier.
+- `optIn()` creates a new identifier and keeps none from before, so the new visits cannot be linked
+  to the old ones.
+- A started tracker tracks until `optOut()` is called. Start it only once your consent rules allow.
+
 ## Options
 
 ```ts
