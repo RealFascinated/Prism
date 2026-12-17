@@ -97,7 +97,7 @@ class VersionCleanupTests extends SessionStoreTestBase {
 	 */
 	private static SessionRow version(UUID project, String actorId, long revision, boolean superseded, long startAt,
 		long writtenAt) {
-		return new SessionRow(project, KIND, actorId, Scope.ACTOR, "", revision, superseded, startAt, startAt + SECOND,
+		return new SessionRow(project, KIND, actorId, "", Scope.ACTOR, "", revision, superseded, startAt, startAt + SECOND,
 			writtenAt, List.of(new Range(startAt, startAt + SECOND)), List.of(), 0L, CloseReason.QUIT, false, false,
 			false, Map.of(), RETENTION_DAYS);
 	}

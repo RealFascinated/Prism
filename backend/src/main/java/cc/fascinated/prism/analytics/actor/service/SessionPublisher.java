@@ -318,6 +318,7 @@ public class SessionPublisher {
 		json.put("project_id", row.projectId().toString());
 		json.put("actor_kind", row.actorKind());
 		json.put("actor_id", row.actorId());
+		json.put("stream_id", row.streamId());
 		json.put("scope", row.scope().wireValue());
 		json.put("partition_key", row.partitionKey());
 		json.put("publish_revision", row.publishRevision());

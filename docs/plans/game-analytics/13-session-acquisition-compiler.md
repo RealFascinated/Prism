@@ -60,3 +60,5 @@ tail -n 80 "$TMPDIR/gradle-13-build.log"
 ActorSessionSql supports grouped actor_id totals and normal intervals. It reads exactly one pinned published_revision for the whole request.
 
 ActorAcquisitionSql supplies a revision-scoped relation keyed by typed ID.
+
+Session source persistence: V59 (`actor_sessions.stream_id`, `LowCardinality(String)`, default `''`) stores the stream that wrote each session. SessionPublisher, SessionRow, SessionReader and SessionDiff carry it, and a changed stream republishes. Rows written before V59 read as `''` (unknown source) until their kind is rebuilt. Deployments rebuild by staging a rules revision for each kind, which republishes its sessions with the stream set. The stream ID is not stored in `context` JSON.

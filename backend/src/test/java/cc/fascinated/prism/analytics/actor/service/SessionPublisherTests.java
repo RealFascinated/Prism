@@ -176,7 +176,7 @@ class SessionPublisherTests extends IntegrationTestBase {
 		insertEvent(projectId, "player.quit", "crashed", BASE + 200 * SECOND, BASE + 200 * SECOND);
 		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT)).outcome())
 			.isEqualTo(Outcome.PUBLISHED);
-		SessionFixtures.insertStoredSessions(client, List.of(new SessionRow(projectId, KIND, "crashed", Scope.ACTOR, "",
+		SessionFixtures.insertStoredSessions(client, List.of(new SessionRow(projectId, KIND, "crashed", "", Scope.ACTOR, "",
 			2L, false, BASE + 100 * SECOND, BASE + 150 * SECOND, BASE + 150 * SECOND,
 			List.of(new Range(BASE + 100 * SECOND, BASE + 150 * SECOND)), List.of(), 0L, CloseReason.QUIT, false, false,
 			false, Map.of(), 365)));

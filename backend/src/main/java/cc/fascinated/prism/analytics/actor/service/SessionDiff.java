@@ -88,6 +88,7 @@ public final class SessionDiff {
 	 */
 	private static boolean matches(Target target, SessionRow stored, SessionInterval interval) {
 		return stored.endAt() == interval.endAt()
+			&& stored.streamId().equals(streamIdOf(interval))
 			&& stored.connectedRanges().equals(interval.connectedRanges())
 			&& stored.activeRanges().equals(interval.activeRanges())
 			&& stored.closeReason() == interval.closeReason()
@@ -96,9 +97,16 @@ public final class SessionDiff {
 			&& stored.retentionDays() == target.retentionDays();
 	}
 
+	/**
+	 * @return the stream the session came from, or the empty string for an inactivity visit, which has no stream
+	 */
+	private static String streamIdOf(SessionInterval interval) {
+		return interval.streamId() == null ? "" : interval.streamId();
+	}
+
 	private static SessionRow version(Target target, SessionInterval interval) {
-		return new SessionRow(target.projectId(), target.actorKind(), target.actorId(), interval.scope(),
-			interval.partitionKey(), target.revision(), false, interval.startAt(), interval.endAt(), target.writtenAt(),
+		return new SessionRow(target.projectId(), target.actorKind(), target.actorId(), streamIdOf(interval),
+			interval.scope(), interval.partitionKey(), target.revision(), false, interval.startAt(), interval.endAt(), target.writtenAt(),
 			interval.connectedRanges(), interval.activeRanges(), interval.activeMs(), interval.closeReason(),
 			interval.leftCensored(), interval.isEstimated(), interval.isIncomplete(), interval.attributes(),
 			target.retentionDays());

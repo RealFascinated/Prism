@@ -73,6 +73,41 @@ final class ActorResults {
 	}
 
 	/**
+	 * Reports the whole-window retention at one horizon: the summed returned actors over the summed entrants of the cohorts
+	 * whose outcome is settled. Averaging the daily ratios would weight a small cohort like a large one, so the sums are
+	 * divided instead. Immature and truncated cohorts are counted, not silently dropped.
+	 *
+	 * @param scan     the bound day range; cohorts before its start are outside the retained history
+	 * @param coverage the snapshot's settlement
+	 * @param cells    the cohort grid cells of one group
+	 * @param horizon  the horizon in days to report
+	 * @return the whole-window retention, with null values when no cohort is mature
+	 */
+	static ActorWholeRangeRetention wholeRange(ActorScan scan, ActorCoverage coverage, List<ActorCohortCount> cells,
+		int horizon) {
+		long entrants = 0;
+		long returned = 0;
+		long immature = 0;
+		long truncated = 0;
+		for (ActorCohortCount cell : cells) {
+			if (cell.horizon() != horizon) {
+				continue;
+			}
+			if (cell.day().isBefore(scan.scanFrom())) {
+				truncated++;
+			} else if (!coverage.settled(cell.day().plusDays(horizon))) {
+				immature++;
+			} else {
+				entrants += cell.entrants();
+				returned += cell.returnedActors();
+			}
+		}
+		boolean mature = entrants > 0;
+		return new ActorWholeRangeRetention(horizon, mature ? entrants : null, mature ? returned : null,
+			mature ? (double) returned / entrants : null, immature, truncated);
+	}
+
+	/**
 	 * Tells whether a rolling window ending on {@code day} holds every active day it should. Days before the retained
 	 * history start are missing, unless the history starts at the scan's start: then nothing exists before it.
 	 */

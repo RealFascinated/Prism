@@ -115,8 +115,8 @@ class ActorCohortSqlTests {
 	@Test
 	void settledThroughFollowsTheLatenessAllowance() {
 		Instant settledWatermark = Instant.parse("2026-01-16T00:00:00Z");
-		ActorCoverage settled = new ActorCoverage(settledWatermark, HISTORY_FROM, true, LATENESS);
-		ActorCoverage justBefore = new ActorCoverage(settledWatermark.minusMillis(1), HISTORY_FROM, true, LATENESS);
+		ActorCoverage settled = new ActorCoverage(settledWatermark, HISTORY_FROM, true, LATENESS, 1L);
+		ActorCoverage justBefore = new ActorCoverage(settledWatermark.minusMillis(1), HISTORY_FROM, true, LATENESS, 1L);
 
 		assertThat(settled.settledThrough()).isEqualTo(LocalDate.parse("2026-01-08"));
 		assertThat(justBefore.settledThrough()).isEqualTo(LocalDate.parse("2026-01-07"));
@@ -128,11 +128,11 @@ class ActorCohortSqlTests {
 		ActorVectors.insertEvents(client, caseNode, RETENTION_DAYS);
 		Instant watermark = Instant.ofEpochMilli(caseNode.get("expected").get(1).get("watermark").asLong());
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.COHORT_SIZE, ActorMetric.CHURN), null, null,
-			new ActorWindow(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-01")), List.of(HORIZON));
+			new ActorWindow(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-01")), List.of(HORIZON), null);
 		ActorPlan plan = ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, properties());
 		LocalDate receiptDay = LocalDate.parse("2026-01-16");
 		ActorScan scan = new ActorScan(HISTORY_FROM, receiptDay.plusDays(1), receiptDay,
-			LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-01"), watermark);
+			LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-01"), watermark, 1L);
 		ActorStatement statement = ActorCohortSql.statement(plan, scan, "SELECT 'a2'", null);
 
 		GenericRecord row = null;
@@ -150,10 +150,10 @@ class ActorCohortSqlTests {
 	}
 
 	private GenericRecord cohortRow(Instant watermark, String cohortDay) {
-		ActorCoverage coverage = new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS);
+		ActorCoverage coverage = new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS, 1L);
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.COHORT_SIZE, ActorMetric.RETAINED_ACTORS,
 			ActorMetric.RETENTION, ActorMetric.CHURN), null, null,
-			new ActorWindow(LocalDate.parse(cohortDay), LocalDate.parse(cohortDay)), List.of(HORIZON));
+			new ActorWindow(LocalDate.parse(cohortDay), LocalDate.parse(cohortDay)), List.of(HORIZON), null);
 		ActorPlan plan = ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, properties());
 		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan, coverage, properties());
 		assertThat(compiled.statements()).hasSize(1);
@@ -167,7 +167,7 @@ class ActorCohortSqlTests {
 	}
 
 	private boolean settled(Instant watermark) {
-		return new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS).settled(LocalDate.parse("2026-01-08"));
+		return new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS, 1L).settled(LocalDate.parse("2026-01-08"));
 	}
 
 	private static ActorRules rules() {

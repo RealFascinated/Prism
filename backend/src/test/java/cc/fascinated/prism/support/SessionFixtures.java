@@ -64,14 +64,14 @@ public final class SessionFixtures {
 			return;
 		}
 		String values = rows.stream().map(SessionFixtures::valueTuple).collect(Collectors.joining(", "));
-		client.execute("INSERT INTO actor_sessions (project_id, actor_kind, actor_id, scope, partition_key, "
+		client.execute("INSERT INTO actor_sessions (project_id, actor_kind, actor_id, stream_id, scope, partition_key, "
 			+ "publish_revision, superseded, started_at, ended_at, written_at, connected_ranges, active_ranges, "
 			+ "active_ms, close_reason, left_censored, estimated, incomplete, context, retention_days) VALUES " + values)
 			.join();
 	}
 
 	private static String valueTuple(SessionRow row) {
-		return "(" + String.join(", ", quote(row.projectId().toString()), quote(row.actorKind()), quote(row.actorId()),
+		return "(" + String.join(", ", quote(row.projectId().toString()), quote(row.actorKind()), quote(row.actorId()), quote(row.streamId()),
 			quote(row.scope().wireValue()), quote(row.partitionKey()), Long.toString(row.publishRevision()),
 			flag(row.superseded()), timestamp(row.startAt()),
 			timestamp(row.endAt()), timestamp(row.writtenAt()),

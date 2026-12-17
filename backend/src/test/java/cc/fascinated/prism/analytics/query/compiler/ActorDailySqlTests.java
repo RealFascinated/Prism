@@ -165,7 +165,7 @@ class ActorDailySqlTests {
 			column(rows, "first_days", "new_actors"), column(rows, "returning_days", "returning_actors"),
 			column(rows, "entries_total", "entries"), column(rows, "entry_first_days", "new_entries"));
 		ActorScan scan = new ActorScan(HISTORY_FROM, LocalDate.parse("2026-01-10"), HISTORY_FROM,
-			LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-09"), WATERMARK_FAR_AHEAD);
+			LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-09"), WATERMARK_FAR_AHEAD, 1L);
 		Map<LocalDate, ActorDayResult> results = new HashMap<>();
 		for (ActorDayResult result : ActorResults.daily(scan, coverage(WATERMARK_FAR_AHEAD), counts)) {
 			results.put(result.day(), result);
@@ -201,7 +201,7 @@ class ActorDailySqlTests {
 	}
 
 	private static ActorCoverage coverage(Instant watermark) {
-		return new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS);
+		return new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS, 1L);
 	}
 
 	/**
@@ -241,7 +241,7 @@ class ActorDailySqlTests {
 	private static ActorPlan plan(UUID projectId, String partitionValue, List<ActorMetric> metrics,
 		ActorWindow window) {
 		ActorRules rules = rules();
-		ActorRequest request = new ActorRequest(metrics, null, partitionValue, window, List.of());
+		ActorRequest request = new ActorRequest(metrics, null, partitionValue, window, List.of(), null);
 		return ActorQueryCompiler.plan(projectId, pack(), rules, request, RETENTION_DAYS, properties());
 	}
 

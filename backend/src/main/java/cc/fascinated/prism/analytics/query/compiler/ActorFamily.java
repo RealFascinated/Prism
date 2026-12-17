@@ -5,5 +5,9 @@ package cc.fascinated.prism.analytics.query.compiler;
  */
 public enum ActorFamily {
 	DAILY,
-	COHORT
+	COHORT,
+	/** Session totals over a window: counts, starters and closed-session lengths. */
+	SESSION,
+	/** Per-day lifecycle series: connected and active time, online now and peak. */
+	LIFECYCLE
 }

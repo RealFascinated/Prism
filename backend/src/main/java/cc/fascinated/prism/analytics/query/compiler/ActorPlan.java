@@ -17,10 +17,13 @@ import java.util.UUID;
  * @param window           the UTC days reported
  * @param horizonDays      the cohort horizons in days, empty for a daily query
  * @param retentionDays    the project's retention in days
+ * @param acquisitionDimension the first-touch dimension cohorts are grouped by, or {@code null}
+ * @param activityStreamIds the streams whose sessions carry backend activity, so their active time is known
  */
 public record ActorPlan(UUID projectId, String kind, List<ActorMetric> metrics, List<String> qualifyingNames,
 	List<String> firstActivityNames, String partitionKey, String partitionValue, ActorWindow window,
-	List<Integer> horizonDays, int retentionDays) {
+	List<Integer> horizonDays, int retentionDays, String acquisitionDimension,
+	List<String> activityStreamIds) {
 
 	/**
 	 * @return the shape of the query, which every metric shares

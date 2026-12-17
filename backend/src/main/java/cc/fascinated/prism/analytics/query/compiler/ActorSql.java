@@ -105,6 +105,10 @@ final class ActorSql {
 		parameters.put("reportFromMs", dayStartMillis(scan.firstDay()));
 		parameters.put("reportToMs", dayStartMillis(scan.lastDay().plusDays(1)));
 		parameters.put("receiptMs", scan.receiptUntil().toEpochMilli());
+		parameters.put("revision", scan.publishedRevision());
+		if (plan.acquisitionDimension() != null) {
+			parameters.put("acquisitionDimension", plan.acquisitionDimension());
+		}
 		if (plan.partitionValue() != null) {
 			parameters.put("partitionValue", plan.partitionValue());
 		}

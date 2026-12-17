@@ -14,6 +14,7 @@ import java.util.UUID;
  * @param projectId the project the session belongs to
  * @param actorKind the actor kind the session belongs to
  * @param actorId the actor the session belongs to
+ * @param streamId the lifecycle stream the session came from, or the empty string when unknown or not a stream
  * @param scope whether the session counts for the whole actor or for one partition
  * @param partitionKey the partition, or the empty string at actor scope
  * @param publishRevision the revision that wrote this version
@@ -31,7 +32,7 @@ import java.util.UUID;
  * @param context the attributes the stream declares
  * @param retentionDays the retention the version was written under
  */
-public record SessionRow(UUID projectId, String actorKind, String actorId, Scope scope, String partitionKey,
+public record SessionRow(UUID projectId, String actorKind, String actorId, String streamId, Scope scope, String partitionKey,
 	long publishRevision, boolean superseded, long startAt, long endAt, long writtenAt, List<Range> connectedRanges,
 	List<Range> activeRanges, long activeMs, CloseReason closeReason, boolean leftCensored, boolean estimated,
 	boolean incomplete, Map<String, String> context, int retentionDays) {
@@ -62,7 +63,7 @@ public record SessionRow(UUID projectId, String actorKind, String actorId, Scope
 	 * @return the tombstone
 	 */
 	public SessionRow tombstone(long revision, long writtenAt) {
-		return new SessionRow(projectId, actorKind, actorId, scope, partitionKey, revision, true, startAt, endAt,
+		return new SessionRow(projectId, actorKind, actorId, streamId, scope, partitionKey, revision, true, startAt, endAt,
 			writtenAt, connectedRanges, activeRanges, activeMs, closeReason, leftCensored, estimated, incomplete,
 			context, retentionDays);
 	}

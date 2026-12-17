@@ -19,7 +19,16 @@ public enum ActorMetric implements WireNamed {
 	COHORT_SIZE("cohort_size", ActorFamily.COHORT),
 	RETAINED_ACTORS("retained_actors", ActorFamily.COHORT),
 	RETENTION("retention", ActorFamily.COHORT),
-	CHURN("churn", ActorFamily.COHORT);
+	CHURN("churn", ActorFamily.COHORT),
+	SESSIONS("sessions", ActorFamily.SESSION),
+	SESSION_STARTERS("starters", ActorFamily.SESSION),
+	SESSIONS_PER_ACTOR("sessions_per_actor", ActorFamily.SESSION),
+	AVG_SESSION_MS("avg_session_ms", ActorFamily.SESSION),
+	MEDIAN_SESSION_MS("median_session_ms", ActorFamily.SESSION),
+	CONNECTED_MS("connected_ms", ActorFamily.LIFECYCLE),
+	ACTIVE_MS("active_ms", ActorFamily.LIFECYCLE),
+	CCU("ccu", ActorFamily.LIFECYCLE),
+	PCU("pcu", ActorFamily.LIFECYCLE);
 
 	private final String wireName;
 	private final ActorFamily family;

@@ -30,7 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 public class SessionReader {
 
 	/** The columns of a version, with the JSON-encoded ranges and attributes the reader decodes. */
-	private static final String VERSION_COLUMNS = "project_id, actor_kind, actor_id, toString(scope) AS scope_name, "
+	private static final String VERSION_COLUMNS = "project_id, actor_kind, actor_id, stream_id, toString(scope) AS scope_name, "
 		+ "partition_key, publish_revision, toUInt64(superseded) AS superseded_flag, "
 		+ "toUnixTimestamp64Milli(started_at) AS started_ms, toUnixTimestamp64Milli(ended_at) AS ended_ms, "
 		+ "toUnixTimestamp64Milli(written_at) AS written_ms, "
@@ -146,7 +146,7 @@ public class SessionReader {
 	}
 
 	private SessionRow toRow(GenericRecord record, UUID projectId, String actorKind) {
-		return new SessionRow(projectId, actorKind, record.getString("actor_id"),
+		return new SessionRow(projectId, actorKind, record.getString("actor_id"), record.getString("stream_id"),
 			Scope.valueOf(record.getString("scope_name").toUpperCase(Locale.ROOT)), record.getString("partition_key"),
 			record.getLong("publish_revision"), record.getLong("superseded_flag") == 1,
 			record.getLong("started_ms"), record.getLong("ended_ms"), record.getLong("written_ms"),

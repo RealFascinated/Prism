@@ -160,7 +160,7 @@ class ActorReceiptScannerTests extends SessionStoreTestBase {
 	}
 
 	private static SessionRow openSession(UUID project, String actorId) {
-		return new SessionRow(project, KIND, actorId, Scope.ACTOR, "", 3L, false, BASE + 1_000 * SECOND,
+		return new SessionRow(project, KIND, actorId, "", Scope.ACTOR, "", 3L, false, BASE + 1_000 * SECOND,
 			BASE + 1_000 * SECOND, BASE + 1_000 * SECOND, List.of(new Range(BASE + 1_000 * SECOND, BASE + 1_000 * SECOND)),
 			List.of(), 0L, CloseReason.OPEN, false, false, false, Map.of(), RETENTION_DAYS);
 	}

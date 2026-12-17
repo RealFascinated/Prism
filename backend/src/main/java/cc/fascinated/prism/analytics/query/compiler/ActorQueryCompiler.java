@@ -72,8 +72,11 @@ public final class ActorQueryCompiler {
 			throw QueryErrors.invalid("this project type declares no first-activity event, so entries cannot be counted");
 		}
 		String partitionKey = partitionKey(rules, request.partitionValue());
+		String acquisitionDimension = acquisitionDimension(rules, family, request.acquisitionDimension());
+		List<String> activityStreamIds = activityStreamIds(rules);
 		return new ActorPlan(projectId, rules.kind(), List.copyOf(metrics), qualifyingNames, firstActivityNames,
-			partitionKey, request.partitionValue(), window, horizonDays, retentionDays);
+			partitionKey, request.partitionValue(), window, horizonDays, retentionDays, acquisitionDimension,
+			activityStreamIds);
 	}
 
 	/**
@@ -94,6 +97,7 @@ public final class ActorQueryCompiler {
 		if (!coverage.backfilled()) {
 			return new CompiledActorQuery(List.of(), true);
 		}
+		// Session and lifecycle reads pin one published revision, so they never see a half-written publication.
 		LocalDate receiptDay = LocalDate.ofInstant(coverage.receiptUntil(), ZoneOffset.UTC);
 		LocalDate lastDay = min(plan.window().lastDay(), receiptDay);
 		if (plan.window().firstDay().isAfter(lastDay)) {
@@ -114,12 +118,15 @@ public final class ActorQueryCompiler {
 			? max(scanFrom, min(receiptDay, relationEnd))
 			: scanFrom;
 		ActorScan scan = new ActorScan(scanFrom, relationEnd, completeEnd, plan.window().firstDay(), lastDay,
-			coverage.receiptUntil());
+			coverage.receiptUntil(), coverage.publishedRevision());
 		QuerySettings settings = ClickHouseQuerySettings.guardrails(properties.maxExecutionTime(),
 			properties.maxMemoryUsage(), properties.maxRowsToRead());
-		List<ActorStatement> statements = daily
-			? ActorDailySql.statements(plan, scan, settings)
-			: List.of(ActorCohortSql.statement(plan, scan, null, settings));
+		List<ActorStatement> statements = switch (plan.family()) {
+			case DAILY -> ActorDailySql.statements(plan, scan, settings);
+			case COHORT -> List.of(ActorCohortSql.statement(plan, scan, null, settings));
+			case SESSION -> List.of(ActorSessionSql.totals(plan, scan, settings));
+			case LIFECYCLE -> List.of(ActorSessionSql.lifecycle(plan, scan, settings));
+		};
 		return new CompiledActorQuery(statements, false);
 	}
 
@@ -131,7 +138,7 @@ public final class ActorQueryCompiler {
 	private static List<Integer> horizons(ActorFamily family, List<Integer> requested, ActorWindow window,
 		int maxCohortProbes) {
 		boolean hasHorizons = requested != null && !requested.isEmpty();
-		if (family == ActorFamily.DAILY) {
+		if (family != ActorFamily.COHORT) {
 			if (hasHorizons) {
 				throw QueryErrors.invalid("horizon_days applies to cohort metrics only");
 			}
@@ -164,22 +171,59 @@ public final class ActorQueryCompiler {
 			}
 			return rules.activity() == null ? List.of() : List.copyOf(rules.activity());
 		}
-		if (streamId == null) {
-			throw QueryErrors.invalid("select a stream: " + rules.streams().stream()
-				.map(ActorRules.Stream::id).collect(Collectors.joining(", ")));
+		List<ActorRules.Stream> selected = rules.streams().stream()
+			.filter((candidate) -> streamId == null || candidate.id().equals(streamId))
+			.toList();
+		if (selected.isEmpty()) {
+			throw QueryErrors.invalid("unknown stream " + streamId);
 		}
-		ActorRules.Stream stream = rules.streams().stream()
-			.filter((candidate) -> candidate.id().equals(streamId))
-			.findFirst()
-			.orElseThrow(() -> QueryErrors.invalid("unknown stream " + streamId));
-		List<String> names = new ArrayList<>(List.of(stream.join(), stream.heartbeat()));
+		// Without a stream, an actor is active on any of the kind's streams, so a backend player and a proxied
+		// player both count, whichever layer reported them.
+		List<String> names = new ArrayList<>();
+		for (ActorRules.Stream stream : selected) {
+			names.add(stream.join());
+			names.add(stream.heartbeat());
+		}
 		boolean countedAsActivity = rules.activity() == null || rules.activity().isEmpty()
 			|| rules.activity().containsAll(names);
 		if (!countedAsActivity) {
-			throw new IllegalStateException("stream " + streamId + " of kind " + rules.kind()
-				+ " names events its activity does not count");
+			throw new IllegalStateException("streams of kind " + rules.kind() + " name events its activity does not count");
 		}
-		return List.copyOf(names);
+		return names.stream().distinct().toList();
+	}
+
+	/**
+	 * Validates the acquisition dimension: only cohort queries group by one, and it must be a first-touch dimension the
+	 * kind's rules declare, so a caller cannot name an arbitrary property.
+	 *
+	 * @return the dimension, or {@code null} when the query is not grouped
+	 */
+	private static String acquisitionDimension(ActorRules rules, ActorFamily family, String dimension) {
+		if (dimension == null) {
+			return null;
+		}
+		if (family != ActorFamily.COHORT) {
+			throw QueryErrors.invalid("acquisition_dimension applies to cohort metrics only");
+		}
+		boolean declared = rules.acquisition() != null && rules.acquisition().stream()
+			.anyMatch((candidate) -> candidate.key().equals(dimension));
+		if (!declared) {
+			throw QueryErrors.invalid("acquisition_dimension must name a declared acquisition dimension of this actor kind");
+		}
+		return dimension;
+	}
+
+	/**
+	 * @return the streams whose sessions carry backend activity; active time is only known for these
+	 */
+	private static List<String> activityStreamIds(ActorRules rules) {
+		if (rules.streams() == null) {
+			return List.of();
+		}
+		return rules.streams().stream()
+			.filter((stream) -> stream.keys() != null && stream.keys().activity() != null)
+			.map(ActorRules.Stream::id)
+			.toList();
 	}
 
 	/**

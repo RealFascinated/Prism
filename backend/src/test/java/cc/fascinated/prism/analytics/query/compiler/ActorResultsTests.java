@@ -15,7 +15,7 @@ class ActorResultsTests {
 	private static final Duration LATENESS = Duration.ofDays(7);
 	/** Settles every day up to 2026-01-24, since the watermark's day less lateness is 2026-01-25. */
 	private static final Instant WATERMARK = Instant.parse("2026-02-01T00:00:00Z");
-	private static final ActorCoverage COVERAGE = new ActorCoverage(WATERMARK, HISTORY_FROM, true, LATENESS);
+	private static final ActorCoverage COVERAGE = new ActorCoverage(WATERMARK, HISTORY_FROM, true, LATENESS, 1L);
 
 	@Test
 	void stickinessIsNullOnZeroMonthAndZeroDayIsAnObservedZero() {
@@ -114,7 +114,7 @@ class ActorResultsTests {
 
 	private static ActorScan scan(String scanFrom, String firstDay, String lastDay) {
 		return new ActorScan(day(scanFrom), day(lastDay).plusDays(1), day(scanFrom), day(firstDay), day(lastDay),
-			WATERMARK);
+			WATERMARK, 1L);
 	}
 
 	private static ActorDailyCounts counts(Map<LocalDate, Long> dau, Map<LocalDate, Long> wau, Map<LocalDate, Long> mau) {
