@@ -1,11 +1,25 @@
 import { api } from "./api"
 import { requireData, requireOk } from "./api-request"
+import type { Aggregation } from "./aggregations"
+import type { ActorMeasure } from "./actor-measures"
 import type { FormatId } from "./formats"
 import type { Threshold } from "./thresholds"
 import type { components } from "@/api/schema"
 import layoutSizes from "./layout-sizes.json"
 
-type QueryRequest = components["schemas"]["QueryRequest"]
+/**
+ * The query endpoint's request with the aggregation names widened to the actor measures, which the generated schema
+ * does not list. Everything else is the schema as is.
+ */
+type QueryRequest = Omit<
+	components["schemas"]["QueryRequest"],
+	"aggregation" | "metrics"
+> & {
+	aggregation?: Aggregation | ActorMeasure
+	metrics?: (Omit<components["schemas"]["QueryMetric"], "aggregation"> & {
+		aggregation: Aggregation | ActorMeasure
+	})[]
+}
 export type DashboardSummary = components["schemas"]["DashboardSummaryResponse"]
 
 export const panelTypes = [

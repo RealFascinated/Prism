@@ -343,6 +343,13 @@ const PanelBody = memo(function PanelContent({
 		[display]
 	)
 
+	if (response.coverage?.status === "building") {
+		return (
+			<p className="m-auto text-sm text-muted-foreground">
+				Results appear once the actor history is built.
+			</p>
+		)
+	}
 	if (panel.type === "table") {
 		const data = toTableData(response, aggregation)
 		if (data.rows.length === 0) {
@@ -363,6 +370,7 @@ const PanelBody = memo(function PanelContent({
 							? `${rowSummary} · Showing first ${rowCount} of ${data.totalRows} rows`
 							: rowSummary
 					}
+					coverage={response.coverage}
 					elapsedMs={elapsedMs}
 					updatedAt={updatedAt}
 				/>
@@ -392,6 +400,7 @@ const PanelBody = memo(function PanelContent({
 					/>
 				</div>
 				<PanelFooter
+					coverage={response.coverage}
 					summary={[
 						`${slices.length} ${slices.length === 1 ? "slice" : "slices"}`,
 						hiddenRows > 0 ? `${hiddenRows} not shown` : null,
@@ -426,6 +435,7 @@ const PanelBody = memo(function PanelContent({
 				</div>
 				<PanelFooter
 					summary={`${heatmap.timestamps.length} time ${heatmap.timestamps.length === 1 ? "bucket" : "buckets"} · ${columns} value ${columns === 1 ? "range" : "ranges"}`}
+					coverage={response.coverage}
 					elapsedMs={elapsedMs}
 					updatedAt={updatedAt}
 				/>
@@ -468,6 +478,7 @@ const PanelBody = memo(function PanelContent({
 						? `Showing ${series.length} of ${response.total_rows} series, the highest first`
 						: `${series.length} series`
 				}
+				coverage={response.coverage}
 				elapsedMs={elapsedMs}
 				updatedAt={updatedAt}
 			/>
@@ -554,7 +565,11 @@ const StatPanel = memo(function StatContent({
 					)}
 				</div>
 			</div>
-			<PanelFooter elapsedMs={elapsedMs} updatedAt={updatedAt} />
+			<PanelFooter
+				coverage={response.coverage}
+				elapsedMs={elapsedMs}
+				updatedAt={updatedAt}
+			/>
 		</>
 	)
 })

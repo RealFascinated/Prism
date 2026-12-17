@@ -1,7 +1,9 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { PlusIcon, XIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { Controller, useForm, useWatch } from "react-hook-form"
+import { ActorFields } from "@/components/actor-fields"
 import { DashboardPanel } from "@/components/dashboard-panel"
 import { SeriesNameField } from "@/components/series-name-field"
 import { AxisFields } from "@/components/axis-fields"
@@ -55,11 +57,21 @@ import {
 	timeSeriesAggregationLabels,
 } from "@/lib/aggregations"
 import {
+	actorIntervals,
+	actorMeasureFormats,
+	actorMeasureLabels,
+	defaultActorMeasure,
+	isActorMeasure,
+	singleActorFamily,
+} from "@/lib/actor-measures"
+import { actorKindsQuery } from "@/lib/queries/actors"
+import {
 	defaultMetricAggregation,
 	metricAggregationLabels,
 	parseMetricKind,
 } from "@/lib/metrics"
 import {
+	defaultFormatChoice,
 	formToPanelChanges,
 	intervalLabels,
 	isChart,
@@ -70,6 +82,7 @@ import {
 	formReadsActorId,
 	type PanelFormValues,
 	panelFormSchema,
+	panelSources,
 	panelToForm,
 	reconcileAggregations,
 	switchSource,
@@ -152,6 +165,16 @@ function PanelEditorForm({
 	}, [settled, panel])
 
 	const aggregation = values.aggregation ?? "count"
+	const isActors = values.source === "actors"
+	const actorKinds = useQuery(actorKindsQuery(projectId))
+	const chosenActorKind = actorKinds.data?.find(
+		(kind) => kind.kind === values.actorKind
+	)
+	const sourceChoices = (
+		actorKinds.data?.length || isActors
+			? panelSources
+			: panelSources.filter((source) => source !== "actors")
+	) as PanelFormValues["source"][]
 	const allowedReductions = useMemo(
 		() =>
 			Object.fromEntries(
@@ -205,10 +228,25 @@ function PanelEditorForm({
 		(values.filters?.length ?? 0) + (values.cohortFilters?.length ?? 0)
 	const eventName = values.eventName?.trim() || undefined
 	const readsActorId = formReadsActorId(values as PanelFormValues)
+	const actorFamily = isActors
+		? singleActorFamily(
+				values.type === "table" ||
+					(values.type === "timeseries" && !!values.multiSeries)
+					? (values.metrics ?? []).map((column) => column.aggregation)
+					: [values.aggregation]
+			)
+		: undefined
 	const setActorKind = form.setValue
 	useDefaultActorKind(projectId, values.actorKind ?? "", (kind) =>
 		setActorKind("actorKind", kind)
 	)
+	const aggregationMenu: Record<string, string> = isMetrics
+		? metricAggregationLabels(metricKind)
+		: isActors
+			? actorMeasureLabels
+			: values.type === "stat" || values.type === "pie"
+				? singleValueAggregationLabels
+				: timeSeriesAggregationLabels
 	const previewPanel = useMemo(() => ({ ...preview, id: "preview" }), [preview])
 
 	return (
@@ -276,7 +314,8 @@ function PanelEditorForm({
 						<Field>
 							<FieldLabel>Source</FieldLabel>
 							<SourcePicker
-								value={isMetrics ? "metrics" : "events"}
+								value={values.source ?? "events"}
+								sources={sourceChoices}
 								onValueChange={(next) =>
 									form.reset({
 										...form.getValues(),
@@ -319,7 +358,7 @@ function PanelEditorForm({
 							<FieldError errors={[errors.metric]} />
 						</Field>
 					)}
-					{!isMetrics && (
+					{!isMetrics && !isActors && (
 						<Field data-invalid={!!errors.eventName}>
 							<FieldLabel htmlFor="panel-event">Event</FieldLabel>
 							<Controller
@@ -384,14 +423,20 @@ function PanelEditorForm({
 							aggregationOptions={
 								isMetrics
 									? metricAggregationLabels(metricKind)
-									: isMulti
-										? timeSeriesAggregationLabels
-										: aggregationLabels
+									: isActors
+										? actorMeasureLabels
+										: isMulti
+											? timeSeriesAggregationLabels
+											: aggregationLabels
 							}
 							newColumnAggregation={
-								isMetrics ? defaultMetricAggregation(metricKind) : "count"
+								isMetrics
+									? defaultMetricAggregation(metricKind)
+									: isActors
+										? defaultActorMeasure
+										: "count"
 							}
-							columnsReadProperty={!isMetrics}
+							columnsReadProperty={!isMetrics && !isActors}
 							noun={isMulti ? "Series" : "Column"}
 							tableOptions={isTable}
 						/>
@@ -406,14 +451,20 @@ function PanelEditorForm({
 										<OptionSelect
 											id="panel-aggregation"
 											value={field.value}
-											onValueChange={field.onChange}
-											options={
-												isMetrics
-													? metricAggregationLabels(metricKind)
-													: values.type === "stat" || isPie
-														? singleValueAggregationLabels
-														: timeSeriesAggregationLabels
-											}
+											onValueChange={(next) => {
+												field.onChange(next)
+												const format = isActorMeasure(next)
+													? actorMeasureFormats[next]
+													: undefined
+												if (
+													isActors &&
+													format &&
+													values.format === defaultFormatChoice
+												) {
+													form.setValue("format", format)
+												}
+											}}
+											options={aggregationMenu}
 											className="w-full"
 										/>
 									)}
@@ -561,7 +612,7 @@ function PanelEditorForm({
 							<FieldError errors={[errors.limit]} />
 						</Field>
 					)}
-					{readsActorId && (
+					{(readsActorId || isActors) && (
 						<Field data-invalid={!!errors.actorKind}>
 							<FieldLabel htmlFor="panel-actor-kind">Actor kind</FieldLabel>
 							<Controller
@@ -609,7 +660,7 @@ function PanelEditorForm({
 							]}
 						/>
 					</Field>
-					{!isMetrics && (
+					{!isMetrics && !isActors && (
 						<Field data-invalid={!!errors.cohortEvent}>
 							<FieldLabel htmlFor="panel-cohort-event">Cohort</FieldLabel>
 							<Controller
@@ -646,6 +697,16 @@ function PanelEditorForm({
 							)}
 						</Field>
 					)}
+					{isActors && (
+						<ActorFields
+							control={form.control}
+							errors={errors}
+							kind={chosenActorKind}
+							family={actorFamily}
+							acquisitionGroup={values.acquisitionGroup ?? "all"}
+							acquisitionDimension={values.acquisitionDimension ?? ""}
+						/>
+					)}
 					{!isTable && !isPie && (
 						<Field>
 							<FieldLabel htmlFor="panel-interval">Interval</FieldLabel>
@@ -657,14 +718,23 @@ function PanelEditorForm({
 										id="panel-interval"
 										value={field.value}
 										onValueChange={field.onChange}
-										options={intervalLabels}
+										options={
+											isActors
+												? (Object.fromEntries(
+														actorIntervals.map((interval) => [
+															interval,
+															intervalLabels[interval],
+														])
+													) as Record<string, string>)
+												: intervalLabels
+										}
 										className="w-full"
 									/>
 								)}
 							/>
 						</Field>
 					)}
-					{!isTable && !isPie && (
+					{!isTable && !isPie && !isActors && (
 						<Field data-invalid={!!errors.minInterval}>
 							<FieldLabel htmlFor="panel-min-interval">Min interval</FieldLabel>
 							<Controller

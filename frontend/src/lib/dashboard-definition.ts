@@ -21,11 +21,53 @@ const panelBase = {
 	grid: placement,
 }
 
+/**
+ * The query fields the dashboard schema declares for a panel. `from` and `to` are left out: the time range supplies
+ * them, so a stored panel that sets them is not a dashboard query.
+ */
+const dashboardQueryFields = new Set([
+	"source",
+	"event_name",
+	"metric",
+	"aggregation",
+	"property",
+	"group_by",
+	"filters",
+	"interval",
+	"min_interval",
+	"per",
+	"value_buckets",
+	"metrics",
+	"inner",
+	"order_by",
+	"limit",
+	"cohort",
+	"actor_kind",
+	"stream",
+	"horizon_days",
+	"acquisition_dimension",
+	"acquisition_value",
+])
+
+const panelQuery = z
+	.looseObject({ source: z.enum(["events", "usage", "metrics", "actors"]) })
+	.superRefine((query, context) => {
+		for (const field of Object.keys(query)) {
+			if (!dashboardQueryFields.has(field)) {
+				context.addIssue({
+					code: "custom",
+					path: [field],
+					message: `Unknown query field ${field}`,
+				})
+			}
+		}
+	})
+
 const panel = z.discriminatedUnion("type", [
 	z.looseObject({
 		...panelBase,
 		type: z.enum(panelTypes),
-		query: z.looseObject({ source: z.enum(["events", "usage", "metrics"]) }),
+		query: panelQuery,
 		display: z.looseObject({ format: z.string() }),
 	}),
 	z.looseObject({

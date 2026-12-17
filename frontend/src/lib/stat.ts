@@ -95,6 +95,13 @@ export function statValue(
 		reduce === "last"
 			? finishedValues(response, rangeEndSeconds)
 			: (response.series ?? []).map((entry) => entry.values)
+	if (
+		response.coverage !== undefined &&
+		(reduce === "sum" || reduce === "avg") &&
+		series.some((values) => values.includes(null))
+	) {
+		return null
+	}
 	let present = toPresent(series.flat())
 	if (present.length === 0 && reduce === "last") {
 		present = toPresent(

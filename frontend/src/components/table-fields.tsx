@@ -18,12 +18,9 @@ import {
 	FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { acceptsProperty, requiresProperty } from "@/lib/aggregations"
 import {
-	type Aggregation,
-	acceptsProperty,
-	requiresProperty,
-} from "@/lib/aggregations"
-import {
+	type Measure,
 	maxMetrics,
 	maxRowLimit,
 	metricKeyFor,
@@ -41,9 +38,9 @@ type TableFieldsProps = {
 	projectId: string
 	eventName: string | undefined
 	/** The aggregations a column can use, by label. */
-	aggregationOptions: Record<Aggregation, string>
+	aggregationOptions: Record<string, string>
 	/** The aggregation a new column starts with. */
-	newColumnAggregation: Aggregation
+	newColumnAggregation: Measure
 	/** Whether a column can read an event property; metric columns cannot. */
 	columnsReadProperty: boolean
 	/** What the entries are called: the table's columns or a time series' series. */

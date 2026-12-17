@@ -2,9 +2,12 @@ import { useLocale } from "@/components/locale-provider"
 import { Hint } from "@/components/hint"
 import { formatClockTime, formatDateTime } from "@/lib/format"
 import { footerVisibleClass } from "@/lib/dashboards"
+import { actorCoverageNotes, type ActorCoverage } from "@/lib/actor-coverage"
 
 type PanelFooterProps = {
 	summary?: string
+	/** The coverage of an actors result; its notes follow the summary. */
+	coverage?: ActorCoverage
 	elapsedMs: number
 	/** Epoch milliseconds of the last successful fetch. */
 	updatedAt: number
@@ -13,16 +16,20 @@ type PanelFooterProps = {
 /** Fixed-height line under every data panel; the show/hide rule lives in `lib/dashboards.ts`. */
 export function PanelFooter({
 	summary,
+	coverage,
 	elapsedMs,
 	updatedAt,
 }: PanelFooterProps) {
 	const locale = useLocale()
+	const summaryText = [summary, ...actorCoverageNotes(coverage)]
+		.filter(Boolean)
+		.join(" · ")
 	return (
 		<div
 			className={`hidden h-4 shrink-0 items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums ${footerVisibleClass}`}
 		>
 			<span className="truncate @max-[239px]:hidden">
-				{summary && `${summary} · `}
+				{summaryText && `${summaryText} · `}
 				{Math.round(elapsedMs)} ms
 			</span>
 			<Hint content={`Updated ${formatDateTime(updatedAt, locale)}`}>

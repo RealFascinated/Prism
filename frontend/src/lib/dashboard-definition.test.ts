@@ -2,10 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { ApiError } from "./api-error"
 import { parseDashboardDefinition } from "./dashboard-definition"
 import { effectiveCollapsedRows } from "./dashboard-rows"
-import {
-	DASHBOARD_SCHEMA_VERSION,
-	starterDefinition,
-} from "./dashboards"
+import { DASHBOARD_SCHEMA_VERSION, starterDefinition } from "./dashboards"
 import { dataPanel, rowPanel } from "./test-support"
 
 describe("parseDashboardDefinition", () => {
@@ -123,6 +120,40 @@ describe("parseDashboardDefinition", () => {
 			panels: Record<string, unknown>[]
 		}
 		raw.panels[0].type = "gauge"
+		expect(() => parseDashboardDefinition(raw)).toThrow(ApiError)
+	})
+})
+
+describe("parseDashboardDefinition actors panels", () => {
+	test("accepts an actors panel with its actor fields", () => {
+		const raw = structuredClone(starterDefinition)
+		const panel = raw.panels[0]
+		if (panel.type === "row") {
+			throw new Error("the starter starts with a data panel")
+		}
+		panel.query = {
+			source: "actors",
+			actor_kind: "player",
+			aggregation: "retention",
+			stream: "backend",
+			horizon_days: [7],
+			acquisition_dimension: "channel",
+			acquisition_value: { present: false },
+		}
+		const parsed = parseDashboardDefinition(raw)
+		const query =
+			parsed.panels[0].type === "row" ? undefined : parsed.panels[0].query
+		expect(query?.horizon_days).toEqual([7])
+		expect(query?.acquisition_value).toEqual({ present: false })
+	})
+
+	test("rejects a query field the dashboard schema does not declare", () => {
+		const raw = structuredClone(starterDefinition)
+		const panel = raw.panels[0]
+		if (panel.type === "row") {
+			throw new Error("the starter starts with a data panel")
+		}
+		panel.query = { ...panel.query, from: "now-1h" } as typeof panel.query
 		expect(() => parseDashboardDefinition(raw)).toThrow(ApiError)
 	})
 })

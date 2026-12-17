@@ -19,13 +19,21 @@ export const singleValueKey = "value"
 /**
  * Collapses one series to a single number. Counts and sums add up; min, max
  * and latest keep their meaning; other aggregations average the buckets.
+ * An actor response with an unavailable bucket has no total or average, since
+ * the missing days would be left out of it without a trace.
  */
 function reduceValues(
 	aggregation: string | undefined,
-	values: (number | null)[]
+	values: (number | null)[],
+	hasCoverage: boolean
 ): number | null {
 	const present = values.filter((value): value is number => value !== null)
 	if (present.length === 0) {
+		return null
+	}
+	const keepsPresentOnly =
+		aggregation === "min" || aggregation === "max" || aggregation === "latest"
+	if (hasCoverage && !keepsPresentOnly && present.length < values.length) {
 		return null
 	}
 	switch (aggregation) {
@@ -69,7 +77,7 @@ export function toTableData(
 	const rows = series
 		.map((entry) => [
 			...groupKeys.map((key) => entry.group[key] ?? ""),
-			reduceValues(aggregation, entry.values),
+			reduceValues(aggregation, entry.values, response.coverage !== undefined),
 		])
 		.sort(
 			(first, second) =>

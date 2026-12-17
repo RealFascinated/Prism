@@ -1,30 +1,33 @@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import {
-	type PanelSource,
-	panelSourceLabels,
-	panelSources,
-} from "@/lib/panel-form"
+import { type PanelSource, panelSourceLabels } from "@/lib/panel-form"
 
 type SourcePickerProps = {
 	value: PanelSource
+	/** The sources to offer; the actors source is left out until the project has an enabled kind. */
+	sources: readonly PanelSource[]
 	onValueChange: (source: PanelSource) => void
 }
 
-export function SourcePicker({ value, onValueChange }: SourcePickerProps) {
+/** Picks where a panel's numbers come from; every choice is a toggle with the same width. */
+export function SourcePicker({
+	value,
+	sources,
+	onValueChange,
+}: SourcePickerProps) {
 	return (
 		<ToggleGroup
 			variant="outline"
 			aria-label="Data source"
-			className="grid w-full grid-cols-2"
+			className="grid w-full grid-cols-3"
 			value={[value]}
 			onValueChange={(next) => {
-				const chosen = panelSources.find((source) => source === next[0])
+				const chosen = sources.find((source) => source === next[0])
 				if (chosen) {
 					onValueChange(chosen)
 				}
 			}}
 		>
-			{panelSources.map((source) => (
+			{sources.map((source) => (
 				<ToggleGroupItem
 					key={source}
 					value={source}

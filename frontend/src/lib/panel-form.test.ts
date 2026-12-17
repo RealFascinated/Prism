@@ -47,6 +47,11 @@ const baseValues = (): PanelFormValues => ({
 	cohortEvent: "",
 	cohortFilters: [],
 	actorKind: "",
+	stream: "",
+	horizonDays: "",
+	acquisitionDimension: "",
+	acquisitionGroup: "all",
+	acquisitionValue: "",
 	thresholds: [],
 	reduce: "last",
 	format: "default",
@@ -1330,3 +1335,171 @@ describe("reconcileAggregations", () => {
 		).toBeNull()
 	})
 })
+
+describe("actors panels", () => {
+	const actorPanel = (
+		query: DataPanel["query"],
+		type: DataPanel["type"] = "timeseries"
+	): DataPanel => ({
+		...basePanel(query),
+		type,
+	})
+
+	const cohortPanel: DataPanel = actorPanel(
+		{
+			source: "actors",
+			actor_kind: "player",
+			aggregation: "retention",
+			stream: "backend",
+			horizon_days: [7],
+			acquisition_dimension: "channel",
+			acquisition_value: { present: true, value: "ads" },
+			interval: "1d",
+		},
+		"stat"
+	)
+
+	test("opens an existing actors panel with its actor fields", () => {
+		const values = panelToForm(cohortPanel)
+		expect(values.source).toBe("actors")
+		expect(values.actorKind).toBe("player")
+		expect(values.aggregation).toBe("retention")
+		expect(values.stream).toBe("backend")
+		expect(values.horizonDays).toBe("7")
+		expect(values.acquisitionDimension).toBe("channel")
+		expect(values.acquisitionGroup).toBe("value")
+		expect(values.acquisitionValue).toBe("ads")
+	})
+
+	test("saving unchanged values keeps the actor fields and drops the event filter", () => {
+		const changes = formToPanelChanges(
+			panelToForm(cohortPanel),
+			cohortPanel.query
+		)
+		expect(changes.query).toEqual({
+			...cohortPanel.query,
+		})
+		expect(changes.query.filters).toBeUndefined()
+	})
+
+	test("reopening saved values gives the same form", () => {
+		const first = panelToForm(cohortPanel)
+		const saved: DataPanel = {
+			...cohortPanel,
+			...formToPanelChanges(first, cohortPanel.query),
+		}
+		expect(panelToForm(saved)).toEqual(first)
+	})
+
+	test("cancelling leaves the stored panel alone", () => {
+		const edited = { ...panelToForm(cohortPanel), horizonDays: "30" }
+		formToPanelChanges(edited, cohortPanel.query)
+		expect(cohortPanel.query.horizon_days).toEqual([7])
+	})
+
+	test("saves an acquisition group with no value as an explicit present=false", () => {
+		const values = {
+			...panelToForm(cohortPanel),
+			acquisitionGroup: "none" as const,
+			acquisitionValue: "",
+		}
+		expect(
+			formToPanelChanges(values, cohortPanel.query).query.acquisition_value
+		).toEqual({ present: false })
+	})
+
+	test("requires a horizon for cohort measures and rejects one for others", () => {
+		const missing = { ...panelToForm(cohortPanel), horizonDays: "" }
+		expect(panelFormSchema.safeParse(missing).success).toBe(false)
+		const daily = {
+			...panelToForm(cohortPanel),
+			aggregation: "dau" as const,
+			horizonDays: "7",
+		}
+		const result = panelFormSchema.safeParse(daily)
+		expect(result.success).toBe(false)
+		expect(
+			result.error?.issues.some((issue) => issue.path[0] === "horizonDays")
+		).toBe(true)
+	})
+
+	test("rejects a horizon outside 1 to 365", () => {
+		for (const horizonDays of ["0", "366", "2.5"]) {
+			const values = { ...panelToForm(cohortPanel), horizonDays }
+			expect(panelFormSchema.safeParse(values).success).toBe(false)
+		}
+	})
+
+	test("rejects measures from two families in one table", () => {
+		const values = {
+			...panelToForm(cohortPanel),
+			type: "table" as const,
+			metrics: [newMetric("dau", []), newMetric("retention", ["dau"])],
+		}
+		const result = panelFormSchema.safeParse(values)
+		expect(result.success).toBe(false)
+	})
+
+	test("rejects an event name, a cohort and a non-actor measure", () => {
+		const values = panelToForm(cohortPanel)
+		expect(
+			panelFormSchema.safeParse({ ...values, eventName: "signup" }).success
+		).toBe(false)
+		expect(
+			panelFormSchema.safeParse({ ...values, cohortEvent: "signup" }).success
+		).toBe(false)
+		expect(
+			panelFormSchema.safeParse({ ...values, aggregation: "sum" }).success
+		).toBe(false)
+	})
+
+	test("rejects an acquisition group without a dimension and actor series not daily", () => {
+		const values = panelToForm(cohortPanel)
+		expect(
+			panelFormSchema.safeParse({ ...values, acquisitionDimension: "" }).success
+		).toBe(false)
+		expect(
+			panelFormSchema.safeParse({ ...values, interval: "1h" }).success
+		).toBe(false)
+	})
+
+	test("switching to events removes the actor-only fields", () => {
+		const values = panelToForm(cohortPanel)
+		const switched = {
+			...values,
+			...switchSource(values, "events"),
+		}
+		const changes = formToPanelChanges(switched, cohortPanel.query)
+		expect(changes.query.stream).toBeUndefined()
+		expect(changes.query.horizon_days).toBeUndefined()
+		expect(changes.query.acquisition_dimension).toBeUndefined()
+		expect(changes.query.acquisition_value).toBeUndefined()
+		expect(changes.query.source).toBe("events")
+	})
+
+	test("switching to actors starts from the default measure", () => {
+		const values = panelToForm(newPanelFromEvents())
+		const switched = { ...values, ...switchSource(values, "actors") }
+		expect(switched.aggregation).toBe("dau")
+		expect(switched.stream).toBe("")
+	})
+
+	test("a daily measure drops the horizon when a cohort measure is replaced", () => {
+		const values = {
+			...panelToForm(cohortPanel),
+			aggregation: "dau" as const,
+			horizonDays: "",
+		}
+		const changes = formToPanelChanges(values, cohortPanel.query)
+		expect(changes.query.horizon_days).toBeUndefined()
+		expect(changes.query.acquisition_dimension).toBeUndefined()
+	})
+})
+
+/** A blank events panel, the starting point of a switch to actors. */
+function newPanelFromEvents(): DataPanel {
+	return {
+		...newPanel("timeseries", "signup"),
+		grid: { x: 0, y: 0, w: 12, h: 8 },
+	}
+}

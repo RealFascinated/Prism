@@ -249,3 +249,22 @@ describe("finishedBucketCount", () => {
 		expect(finishedBucketCount([0], 100)).toBe(1)
 	})
 })
+
+describe("statValue with actor coverage", () => {
+	const coverage = { revision: 1, status: "partial" as const, gaps: [] }
+	const actorResponse = (values: (number | null)[]) =>
+		({ ...(response(values) as object), coverage }) as never
+
+	test("a sum or average with an unavailable bucket is unavailable", () => {
+		expect(statValue(actorResponse([null, 2, 3]), "sum")).toBeNull()
+		expect(statValue(actorResponse([null, 2, 3]), "avg")).toBeNull()
+	})
+
+	test("the last value is still the last available one", () => {
+		expect(statValue(actorResponse([null, 2, 3]), "last")).toBe(3)
+	})
+
+	test("without coverage a sum skips empty buckets as before", () => {
+		expect(statValue(response([null, 2, 3]), "sum")).toBe(5)
+	})
+})

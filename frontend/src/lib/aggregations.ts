@@ -1,3 +1,5 @@
+import { isAdditiveActorMeasure } from "./actor-measures"
+
 /** Every aggregation the query layer accepts; mirrors the backend's aggregation enum. */
 export const aggregations = [
 	"count",
@@ -147,7 +149,9 @@ function capabilityOf(
 
 /** Whether buckets of this aggregation add up to the whole range; unknown aggregations do not. */
 export function isAdditive(aggregation: string | undefined): boolean {
-	return capabilityOf(aggregation)?.additive ?? false
+	return (
+		capabilityOf(aggregation)?.additive ?? isAdditiveActorMeasure(aggregation)
+	)
 }
 
 /** Whether only a table column can offer this aggregation; unknown aggregations do not. */
@@ -155,9 +159,9 @@ export function isTableOnly(aggregation: string | undefined): boolean {
 	return capabilityOf(aggregation)?.tableOnly ?? false
 }
 
-/** Whether this aggregation reads a property instead of the event value. */
-export function acceptsProperty(aggregation: Aggregation): boolean {
-	return aggregationCapabilities[aggregation].acceptsProperty
+/** Whether this aggregation reads a property instead of the event value; actor measures never do. */
+export function acceptsProperty(aggregation: string | undefined): boolean {
+	return capabilityOf(aggregation)?.acceptsProperty ?? false
 }
 
 /** Whether a metrics query accepts this aggregation as the reduction of a metric's series. */
@@ -199,6 +203,6 @@ export const timeSeriesAggregationLabels = Object.fromEntries(
 	)
 ) as Record<Aggregation, string>
 
-export function requiresProperty(aggregation: Aggregation) {
+export function requiresProperty(aggregation: string | undefined) {
 	return aggregation === "unique"
 }

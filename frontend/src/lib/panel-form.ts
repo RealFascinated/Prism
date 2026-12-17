@@ -8,6 +8,17 @@ import {
 	requiresProperty,
 } from "./aggregations"
 import {
+	type ActorMeasure,
+	actorIntervals,
+	actorMeasureIds,
+	actorMeasureLabels,
+	defaultActorMeasure,
+	isActorMeasure,
+	maxHorizonDays,
+	minHorizonDays,
+	singleActorFamily,
+} from "./actor-measures"
+import {
 	allEventsFilter,
 	type ColumnDisplay,
 	colorScales,
@@ -65,13 +76,36 @@ export const maxValueBuckets = 100
 export const defaultValueBuckets = 40
 
 /** Where a panel's numbers come from. */
-export const panelSources = ["events", "metrics"] as const
+export const panelSources = ["events", "metrics", "actors"] as const
 export type PanelSource = (typeof panelSources)[number]
 
 export const panelSourceLabels: Record<PanelSource, string> = {
 	events: "Events",
 	metrics: "Metrics",
+	actors: "Actors",
 }
+
+/** Every name an aggregation field may hold: the event and metric aggregations plus the actor measures. */
+export type Measure = Aggregation | ActorMeasure
+const measureIds = [...aggregations, ...actorMeasureIds] as [
+	Measure,
+	...Measure[],
+]
+
+/** The label of an event, metric or actor measure. */
+export function measureLabel(measure: Measure): string {
+	return isActorMeasure(measure)
+		? actorMeasureLabels[measure]
+		: aggregationLabels[measure]
+}
+
+/**
+ * Choice in the acquisition group field: every actor, the actors without a value for the dimension, or the actors
+ * whose value is typed in `acquisitionValue`. Kept apart from the saved `acquisition_value` object, which needs a
+ * present flag.
+ */
+export const acquisitionGroups = ["all", "none", "value"] as const
+export type AcquisitionGroup = (typeof acquisitionGroups)[number]
 
 const metricNamePattern = /^[A-Za-z_][A-Za-z0-9_.]*$/
 
@@ -254,7 +288,7 @@ const decimalsMessage = `Use a whole number from 0 to ${maxDecimals}.`
 const metricSchema = z.object({
 	key: z.string(),
 	label: z.string().trim().max(64, "Use at most 64 characters."),
-	aggregation: z.enum(aggregations),
+	aggregation: z.enum(measureIds),
 	property: z.string().trim(),
 	per: z.enum(ratePers),
 	format: formatChoiceSchema,
@@ -320,9 +354,14 @@ export const panelFormSchema = z
 		metric: z.string().trim(),
 		eventName: z.string().trim().max(128, "Use at most 128 characters."),
 		actorKind: z.string(),
-		aggregation: z.enum(aggregations),
+		aggregation: z.enum(measureIds),
 		property: z.string().trim(),
 		per: z.enum(ratePers),
+		stream: z.string().trim(),
+		horizonDays: z.string().trim(),
+		acquisitionDimension: z.string().trim(),
+		acquisitionGroup: z.enum(acquisitionGroups),
+		acquisitionValue: z.string().trim(),
 		groupBy: z
 			.array(fieldSchema)
 			.max(maxGroupBy, `Group by at most ${maxGroupBy} properties.`),
@@ -386,6 +425,9 @@ export const panelFormSchema = z
 		const isMetrics = values.source === "metrics"
 		if (isMetrics) {
 			validateMetricSource(values, context)
+		}
+		if (values.source === "actors") {
+			validateActorSource(values, context)
 		}
 		if (usesColumns(values)) {
 			const keys = validateColumns(values, context)
@@ -527,7 +569,7 @@ function validateMetricSource(
 	values: PanelFormValues,
 	context: z.RefinementCtx
 ) {
-	const supported = metricAggregationsFor(undefined)
+	const supported: readonly Measure[] = metricAggregationsFor(undefined)
 	if (values.metric === "") {
 		context.addIssue({
 			code: "custom",
@@ -561,6 +603,87 @@ function validateMetricSource(
 			path: ["aggregation"],
 			message: "Choose an aggregation that metrics support.",
 		})
+	}
+}
+
+/** The measures a panel reads: each column's, or the single aggregation's. */
+function measuresOf(values: PanelFormValues): Measure[] {
+	return usesColumns(values)
+		? values.metrics.map((column) => column.aggregation)
+		: [values.aggregation]
+}
+
+/**
+ * The rules an `actors` panel follows that the backend also enforces: one actor kind, measures of one family, a
+ * horizon only for cohort measures, an acquisition group only for cohort measures, and daily buckets only.
+ */
+function validateActorSource(
+	values: PanelFormValues,
+	context: z.RefinementCtx
+) {
+	const issue = (path: (string | number)[], message: string) =>
+		context.addIssue({ code: "custom", path, message })
+	if (values.actorKind === "") {
+		issue(["actorKind"], "Choose the actor kind.")
+	}
+	if (values.eventName !== "") {
+		issue(["eventName"], "Actor panels do not use events.")
+	}
+	if (values.cohortEvent !== "") {
+		issue(["cohortEvent"], "Actor panels do not use cohorts.")
+	}
+	const measures = measuresOf(values)
+	measures.forEach((measure, index) => {
+		if (!isActorMeasure(measure)) {
+			issue(
+				usesColumns(values)
+					? ["metrics", index, "aggregation"]
+					: ["aggregation"],
+				"Choose a measure that actors support."
+			)
+		}
+	})
+	if (measures.every(isActorMeasure) && measures.length > 0) {
+		if (singleActorFamily(measures) === undefined) {
+			issue(
+				usesColumns(values) ? ["metrics"] : ["aggregation"],
+				"Choose measures from one family: daily, cohort, session or lifecycle."
+			)
+		}
+	}
+	const family = singleActorFamily(measures)
+	if (family === "cohort") {
+		const horizon = Number(values.horizonDays)
+		if (
+			!Number.isInteger(horizon) ||
+			horizon < minHorizonDays ||
+			horizon > maxHorizonDays
+		) {
+			issue(
+				["horizonDays"],
+				`Enter a whole number of days from ${minHorizonDays} to ${maxHorizonDays}.`
+			)
+		}
+	} else if (values.horizonDays !== "") {
+		issue(["horizonDays"], "Horizons apply to cohort measures only.")
+	}
+	if (family !== "cohort" && values.acquisitionDimension !== "") {
+		issue(
+			["acquisitionDimension"],
+			"Acquisition applies to cohort measures only."
+		)
+	}
+	if (values.acquisitionDimension === "" && values.acquisitionGroup !== "all") {
+		issue(["acquisitionDimension"], "Choose the acquisition dimension.")
+	}
+	if (values.acquisitionGroup === "value" && values.acquisitionValue === "") {
+		issue(["acquisitionValue"], "Enter the acquisition value.")
+	}
+	if (
+		values.interval !== "auto" &&
+		!(actorIntervals as readonly string[]).includes(values.interval)
+	) {
+		issue(["interval"], "Actor series are daily: choose Automatic or 1 day.")
 	}
 }
 
@@ -778,10 +901,10 @@ export function metricKeyFor(label: string, taken: readonly string[]) {
 
 /** A new column named after its aggregation, with a key no other column or group uses. */
 export function newMetric(
-	aggregation: Aggregation,
+	aggregation: Measure,
 	taken: readonly string[]
 ): MetricFormValues {
-	const label = aggregationLabels[aggregation]
+	const label = measureLabel(aggregation)
 	return {
 		key: metricKeyFor(label, taken),
 		label,
@@ -809,9 +932,9 @@ export function reconcileAggregations(
 	if (values.source !== "metrics") {
 		return null
 	}
-	const allowed = metricAggregationsFor(kind)
+	const allowed: readonly Measure[] = metricAggregationsFor(kind)
 	const fallback = defaultMetricAggregation(kind)
-	const fit = (aggregation: Aggregation) =>
+	const fit = (aggregation: Measure) =>
 		allowed.includes(aggregation) ? aggregation : fallback
 	const aggregation = fit(values.aggregation)
 	const metrics = values.metrics.map((column) => ({
@@ -848,9 +971,18 @@ export function switchSource(
 	| "cohortFilters"
 	| "metrics"
 	| "orderBy"
+	| "stream"
+	| "horizonDays"
+	| "acquisitionDimension"
+	| "acquisitionGroup"
+	| "acquisitionValue"
 > {
-	const aggregation: Aggregation =
-		source === "metrics" ? defaultMetricAggregation(undefined) : "count"
+	const aggregation: Measure =
+		source === "metrics"
+			? defaultMetricAggregation(undefined)
+			: source === "actors"
+				? defaultActorMeasure
+				: "count"
 	return {
 		source,
 		metric: "",
@@ -868,6 +1000,11 @@ export function switchSource(
 			property: "",
 		})),
 		orderBy: "",
+		stream: "",
+		horizonDays: "",
+		acquisitionDimension: "",
+		acquisitionGroup: "all",
+		acquisitionValue: "",
 	}
 }
 
@@ -959,6 +1096,21 @@ function metricsToForm(
 	})
 }
 
+/** The editor source a stored query source opens as; usage panels open as events. */
+function sourceOf(source: PanelQuery["source"]): PanelSource {
+	return source === "metrics" || source === "actors" ? source : "events"
+}
+
+/** The acquisition choice a stored `acquisition_value` opens as; no value means every group. */
+function acquisitionGroupOf(
+	value: PanelQuery["acquisition_value"]
+): AcquisitionGroup {
+	if (value === undefined) {
+		return "all"
+	}
+	return value.present ? "value" : "none"
+}
+
 /** Turns a stored panel into form values; an "all events" panel gets an empty event name. */
 export function panelToForm(panel: DataPanel): PanelFormValues {
 	const { query, display } = panel
@@ -969,7 +1121,15 @@ export function panelToForm(panel: DataPanel): PanelFormValues {
 		title: panel.title,
 		description: panel.description ?? "",
 		type: panel.type,
-		source: query.source === "metrics" ? "metrics" : "events",
+		source: sourceOf(query.source),
+		stream: query.stream ?? "",
+		horizonDays:
+			query.horizon_days?.[0] === undefined
+				? ""
+				: String(query.horizon_days[0]),
+		acquisitionDimension: query.acquisition_dimension ?? "",
+		acquisitionGroup: acquisitionGroupOf(query.acquisition_value),
+		acquisitionValue: query.acquisition_value?.value ?? "",
 		metric: query.metric ?? "",
 		eventName: query.event_name ?? "",
 		actorKind: query.actor_kind ?? "",
@@ -982,6 +1142,7 @@ export function panelToForm(panel: DataPanel): PanelFormValues {
 				(filter) =>
 					query.event_name ||
 					query.source === "metrics" ||
+					query.source === "actors" ||
 					!isAllEventsFilter(filter)
 			)
 			.map(filterToText),
@@ -1064,6 +1225,10 @@ const editorOwnedQueryFields = [
 	"limit",
 	"cohort",
 	"actor_kind",
+	"stream",
+	"horizon_days",
+	"acquisition_dimension",
+	"acquisition_value",
 ]
 
 /** Panel types drawn as a chart with a value axis. */
@@ -1157,9 +1322,17 @@ export function formToPanelChanges(
 	const isPie = values.type === "pie"
 	const isHeatmap = values.type === "heatmap"
 	const isMetrics = values.source === "metrics"
+	const isActors = values.source === "actors"
 	const isUsage = !isMetrics && existing?.source === "usage"
 	const isMulti = isMultiSeries(values) && !isUsage
-	const leavesMetrics = !isMetrics && existing?.source === "metrics"
+	const replacesSource =
+		isMetrics ||
+		isActors ||
+		existing?.source === "metrics" ||
+		existing?.source === "actors"
+	const actorFamily = isActors
+		? singleActorFamily(measuresOf(values))
+		: undefined
 	const keepsMetrics =
 		values.type === "stat" &&
 		(existing?.metrics !== undefined ||
@@ -1173,16 +1346,18 @@ export function formToPanelChanges(
 		Object.entries(existing ?? {}).filter(
 			([field]) =>
 				!editorOwnedQueryFields.includes(field) &&
-				!(field === "source" && leavesMetrics)
+				!(field === "source" && replacesSource)
 		)
 	)
 	if (isMetrics) {
 		query.source = "metrics"
 		query.metric = values.metric
-	} else if (leavesMetrics) {
+	} else if (isActors) {
+		query.source = "actors"
+	} else if (replacesSource) {
 		query.source = "events"
 	}
-	const readsProperty = !isMetrics
+	const readsProperty = !isMetrics && !isActors
 	if (isHeatmap) {
 		query.value_buckets = Number(values.valueBuckets)
 		query.interval = values.interval
@@ -1232,7 +1407,7 @@ export function formToPanelChanges(
 			query.min_interval = values.minInterval
 		}
 	}
-	if (!isMetrics && values.eventName !== "") {
+	if (!isMetrics && !isActors && values.eventName !== "") {
 		query.event_name = values.eventName
 	}
 	if (
@@ -1247,7 +1422,7 @@ export function formToPanelChanges(
 		query.group_by = values.groupBy
 	}
 	const allFilters =
-		choosesEvents || isUsage || isMetrics
+		choosesEvents || isUsage || isMetrics || isActors
 			? filters
 			: [allEventsFilter, ...filters]
 	if (allFilters.length > 0) {
@@ -1261,7 +1436,7 @@ export function formToPanelChanges(
 			query.limit = Number(values.limit)
 		}
 	}
-	if (!isMetrics && values.cohortEvent !== "") {
+	if (!isMetrics && !isActors && values.cohortEvent !== "") {
 		query.cohort = {
 			event_name: values.cohortEvent,
 			...(values.cohortFilters.length > 0
@@ -1269,7 +1444,26 @@ export function formToPanelChanges(
 				: {}),
 		}
 	}
-	if (!isMetrics && queryReadsActorId(query)) {
+	if (isActors) {
+		query.actor_kind = values.actorKind
+		if (values.stream !== "") {
+			query.stream = values.stream
+		}
+		if (actorFamily === "cohort" && values.horizonDays !== "") {
+			query.horizon_days = [Number(values.horizonDays)]
+		}
+		if (actorFamily === "cohort" && values.acquisitionDimension !== "") {
+			query.acquisition_dimension = values.acquisitionDimension
+			if (values.acquisitionGroup === "none") {
+				query.acquisition_value = { present: false }
+			} else if (values.acquisitionGroup === "value") {
+				query.acquisition_value = {
+					present: true,
+					value: values.acquisitionValue,
+				}
+			}
+		}
+	} else if (!isMetrics && queryReadsActorId(query)) {
 		query.actor_kind = values.actorKind
 	}
 	return {
