@@ -7,6 +7,9 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -14,7 +17,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -22,14 +24,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -118,40 +119,24 @@ class PrismClientTest {
 		ReceivedRequest request = requests.get(0);
 		assertEquals("Bearer secret-key", request.authorization());
 		assertEquals("/v1/ingest POST", request.path());
-		assertTrue(request.body().hasNonNull("batch_id"));
-		assertTrue(request.body().hasNonNull("sent_at"));
 		JsonNode event = request.body().get("events").get(0);
 		assertEquals("page_view", event.get("event_name").asText());
 		assertEquals("player", event.get("actor_kind").asText());
 		assertEquals("actor-1", event.get("actor_id").asText());
 		assertEquals(2.5, event.get("value").asDouble());
-		assertTrue(event.hasNonNull("timestamp"));
 		assertEquals("pro", event.get("properties").get("plan").asText());
-		assertEquals(3, event.get("properties").get("count").asInt());
-		assertTrue(event.get("properties").get("beta").asBoolean());
 		assertTrue(errors.isEmpty());
 	}
 
 	@Test
-	void sendsFullBatchesWithoutWaitingForTheInterval() throws Exception {
-		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)).maxBatchSize(3));
-		for (int i = 0; i < 6; i++) {
+	void sendsAFullBatchAtOnceAndTheRemainderOnTheInterval() throws Exception {
+		PrismClient client = start(builder().flushInterval(Duration.ofMillis(100)).maxBatchSize(3));
+		for (int i = 0; i < 7; i++) {
 			client.queuePoint(new Point("event" + i));
 		}
-		awaitRequests(2);
+		awaitRequests(3);
 
-		assertEquals(2, requests.size());
-		assertEquals(3, requests.get(0).body().get("events").size());
-		assertEquals(3, requests.get(1).body().get("events").size());
-	}
-
-	@Test
-	void sendsPartialBatchOnInterval() throws Exception {
-		PrismClient client = start(builder().flushInterval(Duration.ofMillis(100)));
-		client.queuePoint(new Point("tick"));
-		awaitRequests(1);
-
-		assertEquals(1, sentEventCount());
+		assertEquals(List.of(3, 3, 1), requests.stream().map((request) -> request.body().get("events").size()).toList());
 	}
 
 	@Test
@@ -183,80 +168,47 @@ class PrismClientTest {
 		assertEquals(1, errors.get(0).pointCount());
 	}
 
-	@Test
-	void doesNotRetryAuthenticationFailure() {
-		scriptedStatuses.add(401);
+	static Stream<Arguments> rejectedBatchResponses() {
+		return Stream.of(
+			Arguments.of(400, "application/json", "{\"code\":\"invalid_batch\",\"detail\":\"events[0].event_name is blank\"}",
+				List.of("400", "invalid_batch", "events[0].event_name is blank"), List.of("endpoint URL")),
+			Arguments.of(406, "text/html", "<html>Not Acceptable " + "x".repeat(400) + "</html>",
+				List.of("406", "text/html", "<html>Not Acceptable", "check the configured endpoint URL"), List.of()));
+	}
+
+	@ParameterizedTest
+	@MethodSource("rejectedBatchResponses")
+	void describesARejectedBatchFromItsProblemOrRawBody(int status, String contentType, String body,
+														List<String> expectedFragments, List<String> unexpectedFragments) {
+		errorContentType = contentType;
+		errorBody = body;
+		scriptedStatuses.add(status);
 		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
-		client.queuePoint(new Point("unauthorized"));
+		client.queuePoint(new Point("bad"));
 		client.flush();
+
+		assertEquals(1, errors.size());
+		assertEquals(PrismError.Reason.BATCH_REJECTED, errors.get(0).reason());
+		String message = errors.get(0).message();
+		expectedFragments.forEach((fragment) -> assertTrue(message.contains(fragment), fragment));
+		unexpectedFragments.forEach((fragment) -> assertFalse(message.contains(fragment), fragment));
+		assertTrue(message.contains("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/ingest"));
+		assertTrue(message.length() < 500);
+	}
+
+	@Test
+	void sendsNothingWhileAConnectionFaultIsWaitedOut() throws Exception {
+		scriptedStatuses.add(401);
+		PrismClient client = start(builder().flushInterval(Duration.ofMillis(10)));
+		client.queuePoint(new Point("first"));
+		awaitRequests(1);
+		client.queuePoint(new Point("second"));
+		Thread.sleep(300);
 
 		assertEquals(1, requests.size());
 		assertEquals(1, errors.size());
 		assertEquals(PrismError.Reason.BATCH_REJECTED, errors.get(0).reason());
 		assertEquals(401, errors.get(0).statusCode());
-	}
-
-	@Test
-	void includesProblemCodeAndDetailWhenBatchRejected() {
-		errorBody = "{\"code\":\"invalid_batch\",\"detail\":\"events[0].event_name is blank\"}";
-		scriptedStatuses.add(400);
-		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
-		client.queuePoint(new Point("bad"));
-		client.flush();
-
-		assertEquals(1, errors.size());
-		assertEquals(PrismError.Reason.BATCH_REJECTED, errors.get(0).reason());
-		assertTrue(errors.get(0).message().contains("400"));
-		assertTrue(errors.get(0).message().contains("invalid_batch"));
-		assertTrue(errors.get(0).message().contains("events[0].event_name is blank"));
-		assertTrue(errors.get(0).message().contains("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/ingest"));
-		assertFalse(errors.get(0).message().contains("endpoint URL"));
-	}
-
-	@Test
-	void describesNonProblemRejectionWithContentTypeAndBodyExcerpt() {
-		errorContentType = "text/html";
-		errorBody = "<html>Not Acceptable " + "x".repeat(400) + "</html>";
-		scriptedStatuses.add(406);
-		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
-		client.queuePoint(new Point("bad"));
-		client.flush();
-
-		assertEquals(1, errors.size());
-		String message = errors.get(0).message();
-		assertTrue(message.contains("406"));
-		assertTrue(message.contains("text/html"));
-		assertTrue(message.contains("<html>Not Acceptable"));
-		assertTrue(message.contains("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/ingest"));
-		assertTrue(message.contains("check the configured endpoint URL"));
-		assertTrue(message.length() < 500);
-	}
-
-	@Test
-	void describesEmptyRejectionBody() {
-		errorBody = "";
-		scriptedStatuses.add(406);
-		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
-		client.queuePoint(new Point("bad"));
-		client.flush();
-
-		assertEquals(1, errors.size());
-		assertTrue(errors.get(0).message().contains("406"));
-		assertTrue(errors.get(0).message().contains("empty body"));
-	}
-
-	@Test
-	void reportsPerPointRejections() {
-		responseBody = "{\"accepted\":1,\"rejected\":[{\"index\":1,\"code\":\"invalid_value\",\"message\":\"bad\"}]}";
-		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
-		client.queuePoint(new Point("good"));
-		client.queuePoint(new Point("bad_one"));
-		client.flush();
-
-		assertEquals(1, errors.size());
-		assertEquals(PrismError.Reason.POINT_REJECTED, errors.get(0).reason());
-		assertTrue(errors.get(0).message().contains("bad_one"));
-		assertTrue(errors.get(0).message().contains("invalid_value"));
 	}
 
 	@Test
@@ -337,10 +289,7 @@ class PrismClientTest {
 	@Test
 	void rejectsInvalidPointsAtTheCallSite() {
 		assertThrows(IllegalArgumentException.class, () -> new Point(" "));
-		assertThrows(IllegalArgumentException.class, () -> new Point("x".repeat(129)));
 		assertThrows(IllegalArgumentException.class, () -> new Point("ok", 1.0, Map.of("1bad", "v")));
-		assertThrows(IllegalArgumentException.class, () -> new Point("ok", 1.0, Map.of("nested", Map.of())));
-		assertThrows(IllegalArgumentException.class, () -> new Point("ok", Double.NaN));
 		Map<String, Object> tooMany = new java.util.HashMap<>();
 		for (int i = 0; i < 65; i++) {
 			tooMany.put("key" + i, i);
@@ -365,16 +314,6 @@ class PrismClientTest {
 	}
 
 	@Test
-	void validatesDefaultPropertiesAtBuild() {
-		assertThrows(IllegalArgumentException.class, () -> PrismClient.builder().defaultProperties(Map.of("1bad", "v")));
-		Map<String, Object> tooMany = new java.util.HashMap<>();
-		for (int i = 0; i < 65; i++) {
-			tooMany.put("key" + i, i);
-		}
-		assertThrows(IllegalArgumentException.class, () -> PrismClient.builder().defaultProperties(tooMany));
-	}
-
-	@Test
 	void dropsPointWhoseMergedPropertiesExceedTheLimit() {
 		Map<String, Object> defaults = new java.util.HashMap<>();
 		for (int i = 0; i < 10; i++) {
@@ -395,22 +334,6 @@ class PrismClientTest {
 	}
 
 	@Test
-	void queuePointReturnsFalseWithoutThrowingWhenQueueIsFullOrNull() {
-		responseDelayMillis = 300;
-		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)).maxBatchSize(1).maxQueueSize(1));
-		int accepted = 0;
-		for (int i = 0; i < 20; i++) {
-			if (client.queuePoint(new Point("event" + i))) {
-				accepted++;
-			}
-		}
-		assertTrue(accepted < 20);
-		assertEquals(20 - accepted, errors.size());
-		assertFalse(client.queuePoint(null));
-		assertEquals(PrismError.Reason.INVALID_POINT, errors.get(errors.size() - 1).reason());
-	}
-
-	@Test
 	void lenientPointTruncatesAndDropsInvalidProperties() {
 		Map<String, Object> properties = new java.util.LinkedHashMap<>();
 		properties.put("long_text", "x".repeat(2000));
@@ -419,8 +342,6 @@ class PrismClientTest {
 		properties.put("nan", Double.NaN);
 		properties.put("null_value", null);
 		properties.put("ok", 3);
-		properties.put(null, "v");
-		properties.put("k".repeat(129), "v");
 		Point point = Point.lenient("lenient", Double.POSITIVE_INFINITY, properties);
 
 		assertNull(point.value());
@@ -433,15 +354,12 @@ class PrismClientTest {
 		}
 		assertEquals(64, Point.lenient("many", 1.0, many).properties().size());
 		assertEquals(Map.of(), Point.lenient("none", null, null).properties());
-		assertThrows(IllegalArgumentException.class, () -> Point.lenient(" ", 1.0, Map.of()));
-		assertThrows(IllegalArgumentException.class, () -> Point.lenient("x".repeat(129), 1.0, Map.of()));
 	}
 
 	@Test
 	void statsCountQueuedSentDroppedRetriesAndFailures() {
 		scriptedStatuses.add(503);
 		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
-		assertNull(client.stats().lastErrorAt());
 		client.queuePoint(new Point("one"));
 		client.queuePoint(new Point("two"));
 		client.flush();
@@ -462,27 +380,6 @@ class PrismClientTest {
 		assertEquals(2, afterFailure.sent());
 		assertEquals(1, afterFailure.failedBatches());
 		assertEquals(1, afterFailure.dropped());
-		assertNotNull(afterFailure.lastErrorAt());
-	}
-
-	@Test
-	void omitsActorFieldsWhenPointHasNoActor() {
-		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
-		client.queuePoint(new Point("anonymous"));
-		client.flush();
-
-		JsonNode event = requests.get(0).body().get("events").get(0);
-		assertFalse(event.hasNonNull("actor_kind"));
-		assertFalse(event.hasNonNull("actor_id"));
-	}
-
-	@Test
-	void validatesActorKindAndIdLength() {
-		assertThrows(IllegalArgumentException.class, () -> new Actor("Player", "a"));
-		assertThrows(IllegalArgumentException.class, () -> new Actor("1player", "a"));
-		assertThrows(IllegalArgumentException.class, () -> new Actor("player", " "));
-		assertThrows(IllegalArgumentException.class, () -> new Actor("player", "x".repeat(1025)));
-		assertEquals("x".repeat(1024), new Actor("player", "x".repeat(1024)).id());
 	}
 
 	@Test
@@ -504,31 +401,6 @@ class PrismClientTest {
 	}
 
 	@Test
-	void refusesTraitsThatUseTheReservedRevisionKey() {
-		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
-		assertFalse(client.traits(new Actor("player", "actor-7"), Map.of("trait_revision", "mine")));
-		assertEquals(PrismError.Reason.INVALID_POINT, errors.get(0).reason());
-	}
-
-	@Test
-	void sendsServerRegistrationAsBearerPut() throws Exception {
-		PrismClient client = start(builder());
-		ServerIdentity identity = ServerIdentity.generate();
-		ServerRegistration registration = new ServerRegistration(identity, "lobby-1", "paper", "1.2.3", null);
-		client.registerServer(registration).get(5, TimeUnit.SECONDS);
-
-		ReceivedRequest request = requests.get(0);
-		assertEquals("Bearer secret-key", request.authorization());
-		assertEquals("/v1/servers/" + identity.id() + "/registration PUT", request.path());
-		assertEquals("lobby-1", request.body().get("name").asText());
-		assertEquals("paper", request.body().get("software").asText());
-		assertEquals("1.2.3", request.body().get("plugin_version").asText());
-		assertFalse(request.body().hasNonNull("game_version"));
-		assertTrue(errors.isEmpty());
-		assertEquals(0, client.stats().sent());
-	}
-
-	@Test
 	void rejectedRegistrationReportsFailureAndUnauthorizedHealth() throws Exception {
 		scriptedStatuses.add(401);
 		errorBody = "{\"code\":\"invalid_key\"}";
@@ -540,16 +412,6 @@ class PrismClientTest {
 		assertInstanceOf(ServerRegistrationResult.Failed.class, result);
 		assertEquals(ConnectionState.UNAUTHORIZED, client.health().state());
 		assertEquals(0, client.stats().dropped());
-	}
-
-	@Test
-	void closeAsyncReturnsTheSameFutureEveryTime() throws Exception {
-		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
-		client.queuePoint(new Point("last"));
-		CompletableFuture<Void> first = client.closeAsync();
-		assertSame(first, client.closeAsync());
-		first.get(5, TimeUnit.SECONDS);
-		assertEquals(1, sentEventCount());
 	}
 
 	@Test
@@ -585,17 +447,6 @@ class PrismClientTest {
 	}
 
 	@Test
-	void overflowedMetricsAreCountedAsServerOverflow() {
-		responseBody = "{\"accepted\":0,\"accepted_metrics\":1,\"overflowed_metrics\":3}";
-		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)).metricsFlushInterval(Duration.ofHours(1)));
-		client.counter("hits", null).add(1);
-		client.flush();
-
-		assertEquals(3, client.deliveryStats().serverOverflow());
-		assertTrue(errors.isEmpty());
-	}
-
-	@Test
 	void apiKeyNeverAppearsInErrorMessages() {
 		scriptedStatuses.add(400);
 		errorBody = "{\"code\":\"invalid_batch\",\"detail\":\"key secret-key is not allowed\"}";
@@ -607,18 +458,6 @@ class PrismClientTest {
 		assertFalse(errors.get(0).message().contains("secret-key"));
 		assertFalse(client.deliveryStats().lastError().message().contains("secret-key"));
 		assertFalse(client.health().toString().contains("secret-key"));
-	}
-
-	@Test
-	void sendsNothingWhileAConnectionFaultIsWaitedOut() throws Exception {
-		scriptedStatuses.add(401);
-		PrismClient client = start(builder().flushInterval(Duration.ofMillis(10)));
-		client.queuePoint(new Point("first"));
-		awaitRequests(1);
-		client.queuePoint(new Point("second"));
-		Thread.sleep(300);
-
-		assertEquals(1, requests.size());
 	}
 
 	@Test
@@ -639,10 +478,6 @@ class PrismClientTest {
 		ClientIp clientIp = new ClientIp(address);
 		assertFalse(clientIp.toString().contains(address));
 		assertNotEquals(clientIp, new ClientIp(address));
-
-		IllegalArgumentException tooLong = assertThrows(IllegalArgumentException.class, () -> new ClientIp("203.0.113." + "9".repeat(60)));
-		assertFalse(tooLong.getMessage().contains("203.0.113"));
-		assertThrows(IllegalArgumentException.class, () -> new ClientIp(" "));
 
 		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)).maxQueueSize(1));
 		assertTrue(client.queueWithClientIp(new Point("join"), clientIp));

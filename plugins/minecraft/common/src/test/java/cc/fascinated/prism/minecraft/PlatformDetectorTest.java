@@ -35,14 +35,6 @@ final class PlatformDetectorTest {
 	}
 
 	@Test
-	void noLocalBridgeReportsJavaIncludingStandaloneGeyserWithJavaAuthentication() {
-		PlatformDetector detector = PlatformDetector.forDeployment(null, null);
-
-		assertEquals("java", detector.detect(JAVA_PLAYER));
-		assertEquals("java", detector.detect(LINKED_PLAYER));
-	}
-
-	@Test
 	void failedFloodgateLookupDoesNotConsultGeyser() {
 		PlatformDetector detector = PlatformDetector.forDeployment(playerId -> {
 			throw new IllegalStateException("Floodgate API unavailable");

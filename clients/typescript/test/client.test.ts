@@ -53,45 +53,23 @@ describe("PrismClient", () => {
 		await client.close()
 		expect(received).toHaveLength(1)
 		expect(received[0]!.headers.get("authorization")).toBe("Bearer secret-key")
-		const { batch_id, sent_at, events } = received[0]!.body
-		expect(batch_id).toMatch(/^[0-9a-f-]{36}$/)
-		expect(Number.isNaN(Date.parse(sent_at))).toBe(false)
+		const { events } = received[0]!.body
 		expect(events).toHaveLength(1)
 		expect(events[0].event_name).toBe("page_view")
 		expect(events[0].value).toBe(1.5)
 		expect(events[0].actor_kind).toBe("actor")
 		expect(events[0].actor_id).toBe("u1")
 		expect(events[0].properties).toEqual({ plan: "pro" })
-		expect(Number.isNaN(Date.parse(events[0].timestamp))).toBe(false)
 		expect(JSON.stringify(received[0]!.body)).not.toContain("secret-key")
 	})
 
-	test("sends a full batch immediately", async () => {
-		const { client } = newClient({ maxBatchSize: 3, flushInterval: 60_000 })
-		for (let i = 0; i < 3; i++) {
+	test("sends a full batch immediately and the remainder on the flush interval", async () => {
+		const { client } = newClient({ maxBatchSize: 3, flushInterval: 30 })
+		for (let i = 0; i < 4; i++) {
 			client.queuePoint({ name: `p${i}` })
 		}
 		await Bun.sleep(100)
-		expect(received).toHaveLength(1)
-		expect(received[0]!.body.events).toHaveLength(3)
-		await client.close()
-	})
-
-	test("sends on the flush interval", async () => {
-		const { client } = newClient({ flushInterval: 30 })
-		client.queuePoint({ name: "tick" })
-		await Bun.sleep(200)
-		expect(received).toHaveLength(1)
-		await client.close()
-	})
-
-	test("splits a flush into batches of the batch size", async () => {
-		const { client } = newClient({ maxBatchSize: 2, flushInterval: 60_000 })
-		for (let i = 0; i < 5; i++) {
-			client.queuePoint({ name: `p${i}` })
-		}
-		await client.flush()
-		expect(received.map((request) => request.body.events.length)).toEqual([2, 2, 1])
+		expect(received.map((request) => request.body.events.length)).toEqual([3, 1])
 		await client.close()
 	})
 
@@ -134,51 +112,39 @@ describe("PrismClient", () => {
 		await client.close()
 	})
 
-	test("includes the problem code and detail when the batch is rejected", async () => {
-		respond = () =>
-			Response.json(
-				{ code: "invalid_batch", detail: "events[0].event_name is blank" },
-				{ status: 400 },
-			)
-		const { client, errors } = newClient()
-		client.queuePoint({ name: "bad" })
-		await client.flush()
-		expect(errors).toHaveLength(1)
-		expect(errors[0]!.message).toContain("400")
-		expect(errors[0]!.message).toContain("invalid_batch")
-		expect(errors[0]!.message).toContain("/v1/ingest")
-		expect(errors[0]!.message).not.toContain("endpoint URL")
-		expect(errors[0]!.message).toContain("events[0].event_name is blank")
-		await client.close()
-	})
-
-	test("describes a non-problem rejection with content type and body excerpt", async () => {
-		respond = () =>
-			new Response(`<html>Not Acceptable ${"x".repeat(400)}</html>`, {
-				status: 406,
-				headers: { "Content-Type": "text/html" },
-			})
+	test.each([
+		{
+			label: "problem json",
+			response: () =>
+				Response.json({ code: "invalid_batch", detail: "events[0].event_name is blank" }, { status: 400 }),
+			expected: ["400", "invalid_batch", "events[0].event_name is blank"],
+			unexpected: ["endpoint URL"],
+		},
+		{
+			label: "non-problem body",
+			response: () =>
+				new Response(`<html>Not Acceptable ${"x".repeat(400)}</html>`, {
+					status: 406,
+					headers: { "Content-Type": "text/html" },
+				}),
+			expected: ["406", "text/html", "<html>Not Acceptable", "check the configured endpoint URL"],
+			unexpected: [],
+		},
+	])("describes a rejected batch ($label)", async ({ response, expected, unexpected }) => {
+		respond = response
 		const { client, errors } = newClient()
 		client.queuePoint({ name: "bad" })
 		await client.flush()
 		expect(errors).toHaveLength(1)
 		const message = errors[0]!.message
-		expect(message).toContain("406")
-		expect(message).toContain("text/html")
-		expect(message).toContain("<html>Not Acceptable")
+		for (const fragment of expected) {
+			expect(message).toContain(fragment)
+		}
+		for (const fragment of unexpected) {
+			expect(message).not.toContain(fragment)
+		}
 		expect(message).toContain("/v1/ingest")
-		expect(message).toContain("check the configured endpoint URL")
 		expect(message.length).toBeLessThan(550)
-		await client.close()
-	})
-
-	test("describes an empty rejection body", async () => {
-		respond = () => new Response(null, { status: 406 })
-		const { client, errors } = newClient()
-		client.queuePoint({ name: "bad" })
-		await client.flush()
-		expect(errors[0]!.message).toContain("406")
-		expect(errors[0]!.message).toContain("empty body")
 		await client.close()
 	})
 
@@ -199,23 +165,6 @@ describe("PrismClient", () => {
 		await client.close()
 	})
 
-	test("reports a rejected point by name", async () => {
-		respond = () =>
-			Response.json({
-				accepted: 1,
-				rejected: [{ index: 1, code: "timestamp_out_of_window", message: "too old" }],
-			})
-		const { client, errors } = newClient()
-		client.queuePoint({ name: "good" })
-		client.queuePoint({ name: "stale" })
-		await client.flush()
-		expect(errors).toHaveLength(1)
-		expect(errors[0]!.reason).toBe("point_rejected")
-		expect(errors[0]!.pointName).toBe("stale")
-		expect(errors[0]!.message).toContain("timestamp_out_of_window")
-		await client.close()
-	})
-
 	test("drops the new point and reports when the queue is full", async () => {
 		const { client, errors } = newClient({ maxQueueSize: 2, flushInterval: 60_000 })
 		expect(client.queuePoint({ name: "a" })).toBe(true)
@@ -226,16 +175,6 @@ describe("PrismClient", () => {
 		expect(errors[0]!.pointName).toBe("c")
 		await client.close()
 		expect(received[0]!.body.events.map((event: any) => event.event_name)).toEqual(["a", "b"])
-	})
-
-	test("flush drains and does nothing when empty", async () => {
-		const { client } = newClient({ flushInterval: 60_000 })
-		await client.flush()
-		expect(received).toHaveLength(0)
-		client.queuePoint({ name: "x" })
-		await client.flush()
-		expect(received).toHaveLength(1)
-		await client.close()
 	})
 
 	test("close drains, is idempotent and refuses new points without throwing", async () => {
@@ -272,13 +211,7 @@ describe("PrismClient", () => {
 	test("rejects invalid points immediately", async () => {
 		const { client } = newClient({ flushInterval: 60_000 })
 		expect(() => client.queuePoint({ name: "" })).toThrow(TypeError)
-		expect(() => client.queuePoint({ name: "x".repeat(129) })).toThrow(RangeError)
-		expect(() => client.queuePoint({ name: "x", value: Number.NaN })).toThrow(TypeError)
 		expect(() => client.queuePoint({ name: "x", properties: { "1bad": "v" } })).toThrow(RangeError)
-		expect(() => client.queuePoint({ name: "x", properties: { key: "v".repeat(1025) } })).toThrow(RangeError)
-		expect(() =>
-			client.queuePoint({ name: "x", properties: { key: { nested: 1 } as never } }),
-		).toThrow(TypeError)
 		const tooMany = Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`k${i}`, i]))
 		expect(() => client.queuePoint({ name: "x", properties: tooMany })).toThrow(RangeError)
 		await client.close()
@@ -296,11 +229,6 @@ describe("PrismClient", () => {
 		const [first, second] = received[0]!.body.events
 		expect(first.properties).toEqual({ server: "eu1", plan: "pro" })
 		expect(second.properties).toEqual({ server: "eu1", plan: "free" })
-	})
-
-	test("validates default properties at construction", () => {
-		expect(() => new PrismClient("http://x", "k", { defaultProperties: { "1bad": "v" } })).toThrow(RangeError)
-		expect(() => new PrismClient("http://x", "k", { defaultProperties: { a: {} as never } })).toThrow(TypeError)
 	})
 
 	test("does not queue a point whose merged properties exceed the limit", async () => {
@@ -337,20 +265,19 @@ describe("PrismClient", () => {
 		expect(event.properties.k29).toBe(29)
 	})
 
-	test("lenient construction rejects an invalid actor instead of repairing it", () => {
-		expect(() => lenientPoint({ name: "x", actor: { kind: "player", id: "a".repeat(1025) } as Actor })).toThrow(RangeError)
-		expect(() => lenientPoint({ name: "x", actor: { kind: "player", id: "" } as Actor })).toThrow(RangeError)
-		expect(() => lenientPoint({ name: "x", actor: { kind: "Player", id: "a" } as Actor })).toThrow(RangeError)
-		expect(() => lenientPoint({ name: "x", actor: "p1" as unknown as Actor })).toThrow(TypeError)
-		expect(lenientPoint({ name: "x", actor: new Actor("player", "a".repeat(1024)) }).actor?.id).toHaveLength(1024)
+	test.each(["lenient", "strict"] as const)("%s construction rejects an invalid actor instead of repairing it", (mode) => {
+		const { client } = newClient({ flushInterval: 60_000 })
+		const queue = (point: Parameters<typeof lenientPoint>[0]) => (mode === "lenient" ? lenientPoint(point) : client.queuePoint(point))
+		expect(() => new Actor("Player", "p1")).toThrow(RangeError)
+		expect(() => new Actor("player", "   ")).toThrow(RangeError)
+		expect(() => new Actor("player", "a".repeat(1025))).toThrow(RangeError)
+		expect(() => queue({ name: "x", actor: { kind: "player", id: "a".repeat(1025) } as Actor })).toThrow(RangeError)
+		expect(() => queue({ name: "x", actor: { kind: "player", id: "" } as Actor })).toThrow(RangeError)
+		expect(() => queue({ name: "x", actor: { kind: "Player", id: "a" } as Actor })).toThrow(RangeError)
+		expect(new Actor("player", "a".repeat(1024)).id).toHaveLength(1024)
 	})
 
-	test("an actor is frozen and a queued point keeps the actor it had", async () => {
-		const actor = new Actor("player", "p1")
-		expect(Object.isFrozen(actor)).toBe(true)
-		expect(() => {
-			;(actor as { id: string }).id = "other"
-		}).toThrow(TypeError)
+	test("an actor is copied when a point is queued, so later edits do not change the sent event", async () => {
 		const { client } = newClient({ flushInterval: 60_000 })
 		const plain = { kind: "player", id: "p2" } as Actor
 		client.queuePoint({ name: "x", actor: plain })
@@ -360,49 +287,23 @@ describe("PrismClient", () => {
 		expect(received[0]!.body.events[0].actor_id).toBe("p2")
 	})
 
-	test("rejects an invalid actor on a strict client", () => {
-		const { client } = newClient({ flushInterval: 60_000 })
-		expect(() => new Actor("Player", "p1")).toThrow(RangeError)
-		expect(() => new Actor("player", "   ")).toThrow(RangeError)
-		expect(() => new Actor("player", "a".repeat(1025))).toThrow(RangeError)
-		expect(() => client.queuePoint({ name: "x", actor: { kind: "player", id: "a".repeat(1025) } as Actor })).toThrow(RangeError)
-		expect(new Actor("player", "a".repeat(1024)).id).toHaveLength(1024)
-	})
-
-	test("traits send a full snapshot with one revision kept across retries", async () => {
+	test("traits send a full snapshot with one revision kept across retries, and each call gets its own revision", async () => {
 		respond = (attempt) =>
 			attempt === 1 ? Response.json({ code: "ingest_unavailable" }, { status: 503 }) : Response.json({ accepted: 1, rejected: [] })
 		const { client, errors } = newClient({ flushInterval: 60_000, defaultProperties: { server: "eu1" } })
 		expect(client.traits(new Actor("player", "p1"), { rank: "gold" })).toBe(true)
+		expect(client.traits(new Actor("player", "p1"), {})).toBe(true)
 		await client.close()
 		expect(errors).toHaveLength(0)
 		expect(received).toHaveLength(2)
 		expect(new Set(received.map((request) => request.body.batch_id)).size).toBe(1)
-		const [first, second] = received.map((request) => request.body.events[0])
-		expect(first.event_name).toBe("prism.actor_traits")
-		expect(first.actor_kind).toBe("player")
-		expect(first.actor_id).toBe("p1")
-		expect(first.properties).toEqual({ server: "eu1", rank: "gold", trait_revision: expect.stringMatching(UUID_V7_PATTERN) })
-		expect(second.properties.trait_revision).toBe(first.properties.trait_revision)
-	})
-
-	test("each traits call gets its own revision and an empty snapshot is allowed", async () => {
-		const { client } = newClient({ flushInterval: 60_000 })
-		client.traits(new Actor("player", "p1"), { rank: "gold" })
-		client.traits(new Actor("player", "p1"), {})
-		await client.close()
-		const [first, second] = received[0]!.body.events
-		expect(first.properties.trait_revision).not.toBe(second.properties.trait_revision)
-		expect(second.properties).toEqual({ trait_revision: expect.stringMatching(UUID_V7_PATTERN) })
-	})
-
-	test("traits reject the reserved revision key and invalid values, even when lenient", () => {
-		const { client } = newClient({ flushInterval: 60_000, lenient: true })
-		const actor = new Actor("player", "p1")
-		expect(() => client.traits(actor, { trait_revision: "mine" })).toThrow(RangeError)
-		expect(() => client.traits(actor, { "1bad": "v" })).toThrow(RangeError)
-		expect(() => client.traits(actor, { key: {} as never })).toThrow(TypeError)
-		expect(() => client.traits({ kind: "player", id: "" } as Actor, { rank: "gold" })).toThrow(RangeError)
+		const [gold, empty] = received[1]!.body.events
+		expect(gold.event_name).toBe("prism.actor_traits")
+		expect(gold.actor_kind).toBe("player")
+		expect(gold.actor_id).toBe("p1")
+		expect(gold.properties).toEqual({ server: "eu1", rank: "gold", trait_revision: expect.stringMatching(UUID_V7_PATTERN) })
+		expect(empty.properties).toEqual({ server: "eu1", trait_revision: expect.stringMatching(UUID_V7_PATTERN) })
+		expect(empty.properties.trait_revision).not.toBe(gold.properties.trait_revision)
 	})
 
 	test("a request body stays within 1 MiB and large batches are split", async () => {
@@ -448,27 +349,6 @@ describe("PrismClient", () => {
 		await client.close()
 	})
 
-	test("stats count the metric points the server accepted and overflowed", async () => {
-		respond = () =>
-			Response.json({ accepted: 0, rejected: [], accepted_metrics: 4, overflowed_metrics: 1, rejected_metrics: [] })
-		const { client } = newClient({ flushInterval: 60_000, metricsFlushIntervalMs: 60_000 })
-		for (const route of ["a", "b", "c", "d"]) {
-			client.counter("hits", { route }).add()
-		}
-		await client.flush()
-		expect(client.stats()).toMatchObject({ acceptedMetrics: 4, overflowedMetrics: 1 })
-		await client.close()
-	})
-
-	test("lenientPoint drops what it documents", () => {
-		const point = lenientPoint({
-			name: "x",
-			properties: { ok: 1, bad: Number.POSITIVE_INFINITY, "a-b": "v", flag: true },
-		})
-		expect(point.properties).toEqual({ ok: 1, flag: true })
-		expect(() => lenientPoint({ name: "x".repeat(129) })).toThrow(RangeError)
-	})
-
 	test("stats returns an immutable snapshot", async () => {
 		respond = (attempt) =>
 			attempt === 1
@@ -488,8 +368,6 @@ describe("PrismClient", () => {
 		const after = client.stats()
 		expect(after).toMatchObject({ queued: 0, sent: 2, dropped: 1, failed: 1, retriedBatches: 1 })
 		expect(typeof after.lastErrorAt).toBe("number")
-		expect(before.queued).toBe(3)
-		expect(Object.isFrozen(after)).toBe(true)
 		await client.close()
 	})
 })

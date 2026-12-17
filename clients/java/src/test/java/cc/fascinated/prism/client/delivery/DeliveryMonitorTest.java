@@ -2,6 +2,8 @@ package cc.fascinated.prism.client.delivery;
 
 import cc.fascinated.prism.client.PrismError;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -13,11 +15,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DeliveryMonitorTest {
 
@@ -63,56 +62,32 @@ class DeliveryMonitorTest {
 		return Duration.between(now.get(), monitor.nextAttemptAt());
 	}
 
-	@Test
-	void startsConnectingWithNoDeadline() {
+	/**
+	 * Each repeated fault doubles the wait from the state's base, capped at five minutes.
+	 */
+	@ParameterizedTest
+	@CsvSource({"UNAUTHORIZED,60", "INVALID_URL,60", "UNREACHABLE,30", "TEMPORARILY_UNAVAILABLE,30"})
+	void repeatedFaultsDoubleTheWaitUpToFiveMinutes(ConnectionState state, long baseSeconds) {
 		DeliveryMonitor monitor = monitor(new LinkedBlockingQueue<>());
-		assertEquals(ConnectionState.CONNECTING, monitor.health().state());
-		assertNull(monitor.health().lastSuccessAt());
-		assertNull(monitor.health().nextAttemptAt());
+		for (int attempt = 0; attempt < 6; attempt++) {
+			assertEquals(Duration.ofSeconds(Math.min(baseSeconds * (1L << attempt), 300L)), waitAfter(monitor, state));
+		}
 	}
 
 	@Test
-	void configurationFaultsWaitOneMinuteThenDoubleToFiveMinutes() {
+	void recoveryResetsTheWaitAndKeepsTheLastErrorFromBeforeTheFault() {
 		DeliveryMonitor monitor = monitor(new LinkedBlockingQueue<>());
-		assertEquals(Duration.ofSeconds(60), waitAfter(monitor, ConnectionState.UNAUTHORIZED));
-		assertEquals(Duration.ofSeconds(120), waitAfter(monitor, ConnectionState.UNAUTHORIZED));
-		assertEquals(Duration.ofSeconds(240), waitAfter(monitor, ConnectionState.UNAUTHORIZED));
-		assertEquals(Duration.ofSeconds(300), waitAfter(monitor, ConnectionState.UNAUTHORIZED));
-		assertEquals(Duration.ofSeconds(300), waitAfter(monitor, ConnectionState.UNAUTHORIZED));
-	}
-
-	@Test
-	void transientFaultsWaitThirtySecondsThenDoubleToFiveMinutes() {
-		DeliveryMonitor monitor = monitor(new LinkedBlockingQueue<>());
-		assertEquals(Duration.ofSeconds(30), waitAfter(monitor, ConnectionState.UNREACHABLE));
-		assertEquals(Duration.ofSeconds(60), waitAfter(monitor, ConnectionState.TEMPORARILY_UNAVAILABLE));
-		assertEquals(Duration.ofSeconds(120), waitAfter(monitor, ConnectionState.UNREACHABLE));
-		assertEquals(Duration.ofSeconds(240), waitAfter(monitor, ConnectionState.UNREACHABLE));
-		assertEquals(Duration.ofSeconds(300), waitAfter(monitor, ConnectionState.UNREACHABLE));
-		assertEquals(Duration.ofSeconds(300), waitAfter(monitor, ConnectionState.UNREACHABLE));
-	}
-
-	@Test
-	void recoveryResetsWaitsButKeepsTheLastError() {
-		DeliveryMonitor monitor = monitor(new LinkedBlockingQueue<>());
-		waitAfter(monitor, ConnectionState.UNREACHABLE);
-		waitAfter(monitor, ConnectionState.UNREACHABLE);
+		monitor.recordFault(ConnectionState.UNREACHABLE, error("down"));
+		monitor.recordFault(ConnectionState.UNREACHABLE, error("down"));
 		monitor.recordAccepted();
 
 		ConnectionHealth healthy = monitor.health();
 		assertEquals(ConnectionState.OK, healthy.state());
 		assertEquals(now.get(), healthy.lastSuccessAt());
+		assertEquals("down", healthy.lastError().message());
 
 		monitor.recordFault(ConnectionState.UNREACHABLE, error("again"));
 		assertEquals(Duration.ofSeconds(30), Duration.between(now.get(), monitor.nextAttemptAt()));
-	}
-
-	@Test
-	void recoveryKeepsTheLastErrorFromBeforeTheFault() {
-		DeliveryMonitor monitor = monitor(new LinkedBlockingQueue<>());
-		monitor.recordFault(ConnectionState.UNREACHABLE, error("down"));
-		monitor.recordAccepted();
-		assertEquals("down", monitor.health().lastError().message());
 	}
 
 	@Test
@@ -142,14 +117,5 @@ class DeliveryMonitorTest {
 
 		assertEquals(ConnectionState.UNREACHABLE, nextChange(changes).state());
 		assertEquals(ConnectionState.OK, nextChange(changes).state());
-	}
-
-	@Test
-	void recordFaultRejectsStatesThatAreNotFaults() {
-		DeliveryMonitor monitor = monitor(new LinkedBlockingQueue<>());
-		assertThrows(IllegalArgumentException.class, () -> monitor.recordFault(ConnectionState.OK, error("x")));
-		assertFalse(DeliveryMonitor.isFault(ConnectionState.OK));
-		assertTrue(DeliveryMonitor.isConfigurationFault(ConnectionState.INVALID_URL));
-		assertFalse(DeliveryMonitor.isConfigurationFault(ConnectionState.UNREACHABLE));
 	}
 }

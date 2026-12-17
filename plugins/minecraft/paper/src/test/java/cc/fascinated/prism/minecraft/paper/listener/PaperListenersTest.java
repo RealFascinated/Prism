@@ -162,24 +162,18 @@ final class PaperListenersTest {
 	}
 
 	@Test
-	void teleportingDoesNotCountAsActivity() throws IOException {
+	void testNonMovementDoesNotCountAsActivity() throws IOException {
 		PlayerMock player = joinPlayer(true);
 
 		assertTrue(player.teleport(player.getLocation().add(8, 0, 0), TeleportCause.PLUGIN));
-
 		assertEquals(0, activeMillis(player));
-	}
 
-	@Test
-	void turningWithoutMovingDoesNotCountAsActivity() throws IOException {
-		PlayerMock player = joinPlayer(true);
 		Location turned = player.getLocation();
 		turned.setYaw(turned.getYaw() + 90);
-
 		new PlayerSimulation(player).simulatePlayerMove(turned);
-
 		assertEquals(0, activeMillis(player));
 	}
+
 
 	@ParameterizedTest
 	@ValueSource(booleans = {false, true})

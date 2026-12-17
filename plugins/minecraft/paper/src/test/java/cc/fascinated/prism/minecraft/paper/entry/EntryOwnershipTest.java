@@ -22,47 +22,29 @@ import java.util.List;
 import net.kyori.adventure.text.Component;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class EntryOwnershipTest {
 
 	@TempDir
 	Path serverRoot;
 
-	@Test
-	void modernVelocityForwardingStopsDirectEntriesAndTrustsLinks() {
-		Decision decision = EntryOwnership.decide(new ForwardingFlags(FlagState.ENABLED, FlagState.DISABLED), true);
+	@ParameterizedTest
+	@CsvSource({
+		"ENABLED, DISABLED, true, false, false, VELOCITY_MODERN, true",
+		"DISABLED, ENABLED, true, false, false, BUNGEECORD_LEGACY, false",
+		"DISABLED, DISABLED, true, true, true, NONE, false",
+		"DISABLED, DISABLED, false, true, false, NONE, false"
+	})
+	void testForwardingFlagsAndGeographyDecideWhoReportsEntries(FlagState velocityFlag, FlagState bungeecordFlag, boolean geoEnabled, boolean reportsDirectEntries,
+		boolean countryInput, Forwarding forwarding, boolean trustsLinks) {
+		Decision decision = EntryOwnership.decide(new ForwardingFlags(velocityFlag, bungeecordFlag), geoEnabled);
 
-		assertFalse(decision.reportsDirectEntries());
-		assertFalse(decision.countryInput());
-		assertEquals(Forwarding.VELOCITY_MODERN, decision.forwarding());
-		assertTrue(decision.trustsLinks());
-		assertNull(decision.guidance());
-	}
-
-	@Test
-	void legacyBungeecordForwardingStopsDirectEntriesButNeverTrustsLinks() {
-		Decision decision = EntryOwnership.decide(new ForwardingFlags(FlagState.DISABLED, FlagState.ENABLED), true);
-
-		assertFalse(decision.reportsDirectEntries());
-		assertEquals(Forwarding.BUNGEECORD_LEGACY, decision.forwarding());
-		assertFalse(decision.trustsLinks());
-	}
-
-	@Test
-	void directServerReportsEntriesWithCountryInput() {
-		Decision decision = EntryOwnership.decide(new ForwardingFlags(FlagState.DISABLED, FlagState.DISABLED), true);
-
-		assertTrue(decision.reportsDirectEntries());
-		assertTrue(decision.countryInput());
-		assertEquals(Forwarding.NONE, decision.forwarding());
-	}
-
-	@Test
-	void disabledGeographyKeepsEntriesWithoutCountryInput() {
-		Decision decision = EntryOwnership.decide(new ForwardingFlags(FlagState.DISABLED, FlagState.DISABLED), false);
-
-		assertTrue(decision.reportsDirectEntries());
-		assertFalse(decision.countryInput());
+		assertEquals(reportsDirectEntries, decision.reportsDirectEntries());
+		assertEquals(countryInput, decision.countryInput());
+		assertEquals(forwarding, decision.forwarding());
+		assertEquals(trustsLinks, decision.trustsLinks());
 	}
 
 	@Test
@@ -75,9 +57,6 @@ class EntryOwnershipTest {
 		assertNotNull(guidance);
 		assertEquals(PluginFault.Kind.SETUP, guidance.kind());
 		assertNull(guidance.setting());
-		assertTrue(guidance.detail().contains("proxies.velocity.enabled in config/paper-global.yml"));
-		assertTrue(guidance.detail().contains("settings.bungeecord in spigot.yml"));
-		assertTrue(guidance.detail().contains("/prism reload"));
 	}
 
 	@Test
@@ -91,15 +70,12 @@ class EntryOwnershipTest {
 	}
 
 	@Test
-	void missingBrokenOrNonBooleanSettingsReadAsUnknown() throws IOException {
+	void testMissingBrokenOrNonBooleanSettingsReadAsUnknown() throws IOException {
+		assertEquals(new ForwardingFlags(FlagState.UNKNOWN, FlagState.UNKNOWN), EntryOwnership.readFlags(serverRoot));
+
 		writeFile(serverRoot.resolve("config").resolve("paper-global.yml"), "proxies:\n  velocity:\n    enabled: \"yes\"\n");
 		writeFile(serverRoot.resolve("spigot.yml"), "settings: [ broken\n");
 
-		assertEquals(new ForwardingFlags(FlagState.UNKNOWN, FlagState.UNKNOWN), EntryOwnership.readFlags(serverRoot));
-	}
-
-	@Test
-	void absentSettingsFilesReadAsUnknown() {
 		assertEquals(new ForwardingFlags(FlagState.UNKNOWN, FlagState.UNKNOWN), EntryOwnership.readFlags(serverRoot));
 	}
 

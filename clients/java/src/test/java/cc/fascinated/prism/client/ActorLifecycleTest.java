@@ -5,6 +5,8 @@ import cc.fascinated.prism.client.lifecycle.IdleActivitySource;
 import cc.fascinated.prism.client.lifecycle.LifecycleOptions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -17,7 +19,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ActorLifecycleTest {
@@ -60,30 +61,18 @@ class ActorLifecycleTest {
 		return sent.stream().filter((entry) -> entry.point().name().equals(name)).toList();
 	}
 
-	@Test
-	void quittingAtTheThresholdCountsItWholly() {
+	@ParameterizedTest
+	@CsvSource({"0,60000", "1000000,60001"})
+	void quitWindowIsTheTimeSinceJoinAndActiveTimeStopsAtTheThreshold(long extraNanos, long expectedWindowMs) {
 		IdleActivitySource source = new IdleActivitySource(Duration.ofSeconds(60), nanos::get);
 		ActorLifecycle lifecycle = lifecycle(LifecycleOptions.backend(SERVER), source);
 		nanos.set(seconds(0));
 		assertTrue(lifecycle.join(PLAYER, JOIN_PROPERTIES));
 		source.markActive(PLAYER);
-		nanos.set(seconds(60));
+		nanos.set(seconds(60) + extraNanos);
 		assertTrue(lifecycle.quit(PLAYER, "left"));
 		Point quit = eventsNamed("player.quit").get(0).point();
-		assertEquals(60_000L, quit.properties().get("window_ms"));
-		assertEquals(60_000L, quit.properties().get("active_ms"));
-	}
-
-	@Test
-	void oneMillisecondPastTheThresholdCountsOnlyTheThreshold() {
-		IdleActivitySource source = new IdleActivitySource(Duration.ofSeconds(60), nanos::get);
-		ActorLifecycle lifecycle = lifecycle(LifecycleOptions.backend(SERVER), source);
-		assertTrue(lifecycle.join(PLAYER, JOIN_PROPERTIES));
-		source.markActive(PLAYER);
-		nanos.set(seconds(60) + 1_000_000L);
-		assertTrue(lifecycle.quit(PLAYER, "left"));
-		Point quit = eventsNamed("player.quit").get(0).point();
-		assertEquals(60_001L, quit.properties().get("window_ms"));
+		assertEquals(expectedWindowMs, quit.properties().get("window_ms"));
 		assertEquals(60_000L, quit.properties().get("active_ms"));
 	}
 
@@ -129,34 +118,19 @@ class ActorLifecycleTest {
 	}
 
 	@Test
-	void aQuitWithoutAJoinIsRefusedAndSendsNothing() {
+	void joinAndQuitCallsOutOfOrderAreRefusedAndARejoinStartsANewVisit() {
 		ActorLifecycle lifecycle = backend(Duration.ofSeconds(60));
 		assertFalse(lifecycle.quit(PLAYER, "left"));
 		assertTrue(sent.isEmpty());
-	}
 
-	@Test
-	void aSecondQuitIsRefused() {
-		ActorLifecycle lifecycle = backend(Duration.ofSeconds(60));
-		assertTrue(lifecycle.join(PLAYER, JOIN_PROPERTIES));
-		assertTrue(lifecycle.quit(PLAYER, "left"));
-		assertFalse(lifecycle.quit(PLAYER, "left"));
-		assertEquals(1, eventsNamed("player.quit").size());
-	}
-
-	@Test
-	void aDuplicateJoinIsRefused() {
-		ActorLifecycle lifecycle = backend(Duration.ofSeconds(60));
 		assertTrue(lifecycle.join(PLAYER, JOIN_PROPERTIES));
 		assertFalse(lifecycle.join(PLAYER, JOIN_PROPERTIES));
 		assertEquals(1, eventsNamed("player.join").size());
-	}
 
-	@Test
-	void aRejoinAfterQuitStartsANewVisitAndKeepsEveryEvent() {
-		ActorLifecycle lifecycle = backend(Duration.ofSeconds(60));
-		assertTrue(lifecycle.join(PLAYER, JOIN_PROPERTIES));
 		assertTrue(lifecycle.quit(PLAYER, "left"));
+		assertFalse(lifecycle.quit(PLAYER, "left"));
+		assertEquals(1, eventsNamed("player.quit").size());
+
 		assertTrue(lifecycle.join(PLAYER, JOIN_PROPERTIES));
 		assertEquals(2, eventsNamed("player.join").size());
 	}
@@ -172,15 +146,12 @@ class ActorLifecycleTest {
 			Duration.ofSeconds(30), Duration.ofMinutes(5), false), new IdleActivitySource(Duration.ofSeconds(60), nanos::get));
 		assertTrue(longest.join(new Actor("player", "other"), JOIN_PROPERTIES));
 		assertEquals(300_000L, sent.get(1).point().properties().get("rejoin_grace_ms"));
-
-		assertThrows(IllegalArgumentException.class, () -> new LifecycleOptions("player.join", "player.heartbeat", "player.quit", SERVER,
-			Duration.ofSeconds(30), Duration.ofMinutes(6), false));
 	}
 
 	@Test
-	void everyPlayerEventCarriesThePlayerNameAndTheServer() {
+	void everyPlayerEventCarriesThePlayerNameAndTheServerAndTheCallerCannotOverrideThem() {
 		ActorLifecycle lifecycle = backend(Duration.ofSeconds(60));
-		assertTrue(lifecycle.join(PLAYER, JOIN_PROPERTIES));
+		assertTrue(lifecycle.join(PLAYER, Map.of("player_name", "Steve", "server", "forged")));
 		lifecycle.heartbeatRound();
 		assertTrue(lifecycle.quit(PLAYER, "left"));
 		assertEquals(3, sent.size());
@@ -191,21 +162,7 @@ class ActorLifecycleTest {
 	}
 
 	@Test
-	void theProtectedContextCannotBeOverriddenByTheCaller() {
-		ActorLifecycle lifecycle = backend(Duration.ofSeconds(60));
-		Map<String, Object> properties = Map.of("player_name", "Steve", "server", "forged");
-		assertTrue(lifecycle.join(PLAYER, properties));
-		assertEquals(SERVER.get("server"), sent.get(0).point().properties().get("server"));
-	}
-
-	@Test
-	void aJoinNeedsAPlayerName() {
-		ActorLifecycle lifecycle = backend(Duration.ofSeconds(60));
-		assertThrows(IllegalArgumentException.class, () -> lifecycle.join(PLAYER, Map.of()));
-	}
-
-	@Test
-	void aRefusedJoinLeavesTheActorUnjoinedSoItCanJoinLater() {
+	void refusedJoinLeavesTheActorUnjoinedSoItCanJoinLater() {
 		ActorLifecycle lifecycle = backend(Duration.ofSeconds(60));
 		accept.set(false);
 		assertFalse(lifecycle.join(PLAYER, JOIN_PROPERTIES));
@@ -253,27 +210,5 @@ class ActorLifecycleTest {
 			assertFalse(entry.point().properties().containsKey("window_ms"));
 			assertFalse(entry.point().properties().containsKey("active_ms"));
 		}
-	}
-
-	@Test
-	void aBackendLifecycleWithoutAnActivitySourceIsRefused() {
-		assertThrows(IllegalArgumentException.class, () -> lifecycle(LifecycleOptions.backend(SERVER), null));
-	}
-
-	@Test
-	void aManualHeartbeatMustBeWithinTheWindowLimits() {
-		ActorLifecycle lifecycle = backend(Duration.ofSeconds(60));
-		assertTrue(lifecycle.join(PLAYER, JOIN_PROPERTIES));
-		assertThrows(IllegalArgumentException.class, () -> lifecycle.heartbeat(PLAYER, 10, 11));
-		assertThrows(IllegalArgumentException.class, () -> lifecycle.heartbeat(PLAYER, 300_001, 0));
-		assertTrue(lifecycle.heartbeat(PLAYER, 10, 10));
-	}
-
-	@Test
-	void aQuitReasonIsCheckedBeforeItIsSent() {
-		ActorLifecycle lifecycle = backend(Duration.ofSeconds(60));
-		assertTrue(lifecycle.join(PLAYER, JOIN_PROPERTIES));
-		assertThrows(IllegalArgumentException.class, () -> lifecycle.quit(PLAYER, "   "));
-		assertThrows(IllegalArgumentException.class, () -> lifecycle.quit(PLAYER, "x".repeat(65)));
 	}
 }

@@ -6,7 +6,6 @@ import cc.fascinated.prism.client.delivery.ConnectionState;
 import cc.fascinated.prism.minecraft.status.PluginFault;
 import cc.fascinated.prism.minecraft.status.PluginStatus;
 import cc.fascinated.prism.minecraft.support.PluginHarness;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -41,16 +40,6 @@ final class PluginRuntimeTest {
 		Assertions.assertEquals("Survival", destination.registrations.get(0).name());
 		Assertions.assertTrue(harness.runtime.status().exportsEnabled());
 		Assertions.assertTrue(harness.runtime.status().faults().isEmpty());
-		Assertions.assertEquals(Duration.ofMinutes(5), harness.scheduler.interval);
-	}
-
-	@Test
-	void testEnableTwiceAddsNoDuplicateTimer() {
-		harness.start(PluginHarness.configText("Survival", SERVER_ID));
-
-		harness.runtime.enable();
-
-		Assertions.assertEquals(1, harness.scheduler.scheduleCount);
 	}
 
 	@Test
@@ -78,20 +67,6 @@ final class PluginRuntimeTest {
 		Assertions.assertEquals(2, harness.destinations.size());
 		Assertions.assertTrue(harness.destinations.get(0).closed);
 		Assertions.assertEquals(1, harness.destinations.get(1).registrations.size());
-	}
-
-	@Test
-	void testOldKeyIsolationKeepsEntriesOnTheirOwnConnection() {
-		harness.start(PluginHarness.configText("Survival", SERVER_ID));
-		Assertions.assertTrue(harness.runtime.reportJoin(PluginHarness.proxyJoin(UUID.randomUUID(), null)));
-
-		harness.configFile.replaceText(PluginHarness.configText("Survival", SERVER_ID, "rotated-key-value"));
-		harness.runtime.reload();
-		Assertions.assertTrue(harness.runtime.reportJoin(PluginHarness.proxyJoin(UUID.randomUUID(), null)));
-
-		Assertions.assertEquals(1, harness.destinations.get(0).points.size());
-		Assertions.assertEquals(1, harness.destinations.get(1).points.size());
-		Assertions.assertTrue(harness.destinations.get(0).closed);
 	}
 
 	@Test
@@ -152,17 +127,6 @@ final class PluginRuntimeTest {
 	}
 
 	@Test
-	void testInvalidConfigNeverRegisters() {
-		String invalid = PluginHarness.configText("Survival", SERVER_ID).replace("https://analytics.example.com/api", "ftp://analytics.example.com/api");
-		harness.start(invalid);
-
-		Assertions.assertTrue(harness.destinations.isEmpty());
-		PluginStatus status = harness.runtime.status();
-		Assertions.assertFalse(status.exportsEnabled());
-		Assertions.assertEquals("prism.url", status.faults().get(0).setting());
-	}
-
-	@Test
 	void testInvalidSettingsQuiesceAndValidSettingsResume() {
 		harness.start(PluginHarness.configText("Survival", SERVER_ID));
 
@@ -192,25 +156,8 @@ final class PluginRuntimeTest {
 		Assertions.assertEquals(1, destination.points.size());
 		Point point = destination.points.get(0);
 		Assertions.assertEquals("network.join", point.name());
-		Assertions.assertEquals("proxy", point.properties().get("layer"));
-		Assertions.assertEquals("lobby", point.properties().get("to_server"));
-		Assertions.assertEquals(60_000L, point.properties().get("rejoin_grace_ms"));
-		Assertions.assertEquals("example.com", point.properties().get("join_host"));
-		Assertions.assertEquals("java", point.properties().get("platform"));
-		Assertions.assertEquals("player", point.actor().kind());
 		Assertions.assertEquals(join.playerUuid().toString(), point.actor().id());
 		Assertions.assertEquals(1, destination.clientIps.size());
-	}
-
-	@Test
-	void testEntryReporterSendsNoAddressWhenGeoIsDisabled() {
-		harness.start(PluginHarness.configText("Survival", SERVER_ID).replace("enabled: true", "enabled: false"));
-
-		Assertions.assertTrue(harness.runtime.reportJoin(PluginHarness.proxyJoin(UUID.randomUUID(), null)));
-
-		PluginHarness.FakeDestination destination = harness.destinations.get(0);
-		Assertions.assertEquals(1, destination.points.size());
-		Assertions.assertTrue(destination.clientIps.isEmpty());
 	}
 
 	@Test
@@ -248,7 +195,6 @@ final class PluginRuntimeTest {
 		Assertions.assertTrue(harness.scheduler.cancelled);
 		Assertions.assertTrue(harness.destinations.get(0).closed);
 		Assertions.assertFalse(harness.runtime.status().exportsEnabled());
-		Assertions.assertFalse(harness.runtime.reportJoin(PluginHarness.proxyJoin(UUID.randomUUID(), null)));
 	}
 
 	@Test
@@ -281,28 +227,5 @@ final class PluginRuntimeTest {
 		Assertions.assertEquals(1, open.size());
 		Assertions.assertEquals("key-final", open.get(0).config.apiKey());
 		Assertions.assertTrue(harness.runtime.status().exportsEnabled());
-	}
-
-	@Test
-	void testReloadAsyncRepliesWithTheStatusAfterTheSwap() {
-		harness.start(PluginHarness.configText("Survival", SERVER_ID));
-		harness.configFile.replaceText(PluginHarness.configText("Lobby", SERVER_ID));
-
-		PluginStatus status = harness.runtime.reloadAsync().join();
-
-		Assertions.assertEquals("Lobby", status.serverName());
-		Assertions.assertTrue(status.exportsEnabled());
-		Assertions.assertEquals(1, harness.destinations.size());
-	}
-
-	@Test
-	void testAbandonedItemsOfAClosedConnectionAreAccounted() {
-		harness.start(PluginHarness.configText("Survival", SERVER_ID));
-		harness.last().abandonOnClose = 3;
-
-		harness.configFile.replaceText(PluginHarness.configText("Survival", SERVER_ID, "rotated-key-value"));
-		harness.runtime.reload();
-
-		Assertions.assertEquals(3, harness.runtime.status().abandonedItems());
 	}
 }

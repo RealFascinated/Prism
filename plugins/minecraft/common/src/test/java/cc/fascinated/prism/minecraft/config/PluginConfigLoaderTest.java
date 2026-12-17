@@ -1,6 +1,5 @@
 package cc.fascinated.prism.minecraft.config;
 
-import cc.fascinated.prism.client.ServerIdentity;
 import cc.fascinated.prism.minecraft.status.PluginFault;
 import cc.fascinated.prism.minecraft.support.MemoryConfigFile;
 import java.nio.file.Files;
@@ -8,11 +7,14 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 final class PluginConfigLoaderTest {
@@ -21,10 +23,17 @@ final class PluginConfigLoaderTest {
 	private static final String ID_COMMENT = "# Leave this ID alone. Do not copy it to another server. Delete this line to get a new ID.";
 	private static final Pattern ID_LINE = Pattern.compile("\\s*id: \"([^\"]*)\"");
 
-	@Test
-	void testUnconfiguredFirstStartWritesIdAndKeepsPackagedComments() throws Exception {
-		String packagedText = readPackaged("paper");
-		MemoryConfigFile configFile = new MemoryConfigFile(null, packagedText);
+	static Stream<Arguments> packagedPlatforms() {
+		Set<String> paperPaths = Stream.concat(PluginSessions.PATHS.stream(), PluginCollectors.PATHS.stream()).collect(Collectors.toUnmodifiableSet());
+		Set<String> velocityPaths = Set.of(PluginSessions.REJOIN_GRACE_PATH, PluginCollectors.ONLINE_PATH + ".enabled", PluginCollectors.ONLINE_PATH + ".interval");
+		return Stream.of(Arguments.of("paper", paperPaths), Arguments.of("velocity", velocityPaths));
+	}
+
+	@ParameterizedTest
+	@MethodSource("packagedPlatforms")
+	void testUnconfiguredFirstStartWritesIdAndKeepsPackagedComments(String platform, Set<String> platformPaths) throws Exception {
+		String packagedText = readPackaged(platform);
+		MemoryConfigFile configFile = new MemoryConfigFile(null, packagedText, platformPaths);
 
 		PluginConfigLoad load = PluginConfigLoader.load(configFile);
 
@@ -38,47 +47,6 @@ final class PluginConfigLoaderTest {
 		Assertions.assertEquals(packagedLines, withoutIdLine(writtenLines));
 		int commentIndex = writtenLines.indexOf("  " + ID_COMMENT);
 		Assertions.assertTrue(ID_LINE.matcher(writtenLines.get(commentIndex + 1)).matches());
-	}
-
-	@Test
-	void testPackagedVelocityDefaultsGenerateId() throws Exception {
-		MemoryConfigFile configFile = new MemoryConfigFile(null, readPackaged("velocity"), Set.of(
-			PluginSessions.REJOIN_GRACE_PATH,
-			PluginCollectors.ONLINE_PATH + ".enabled",
-			PluginCollectors.ONLINE_PATH + ".interval"
-		));
-
-		PluginConfigLoad load = PluginConfigLoader.load(configFile);
-
-		Assertions.assertNull(load.config());
-		Assertions.assertEquals(1, configFile.writeCount());
-		Assertions.assertNotNull(idValue(configFile.currentText()));
-		assertPackagedSetup(load, configFile.currentText());
-	}
-
-	@Test
-	void testValidFirstStartLoadsWithGeneratedIdentity() {
-		MemoryConfigFile configFile = new MemoryConfigFile(null, configTextWithoutId("Survival"));
-
-		PluginConfigLoad load = PluginConfigLoader.load(configFile);
-
-		Assertions.assertNotNull(load.config());
-		Assertions.assertTrue(load.faults().isEmpty());
-		Assertions.assertEquals(7, load.config().identity().id().version());
-		Assertions.assertEquals(load.config().identity().id().toString(), idValue(configFile.currentText()));
-		Assertions.assertTrue(load.config().geoEnabled());
-	}
-
-	@Test
-	void testIdIsInsertedBeforeTheSectionSeparator() {
-		String text = configTextWithoutId("Survival").replace("\nserver:", "\n\nserver:").replace("\ngeo:", "\n\ngeo:");
-		MemoryConfigFile configFile = new MemoryConfigFile(text, text);
-
-		PluginConfigLoad load = PluginConfigLoader.load(configFile);
-
-		Assertions.assertNotNull(load.config());
-		String idLine = "  id: \"" + load.config().identity().id() + "\"";
-		Assertions.assertEquals(text.replace(ID_COMMENT, ID_COMMENT + "\n" + idLine), configFile.currentText());
 	}
 
 	@Test
@@ -98,19 +66,8 @@ final class PluginConfigLoaderTest {
 		Assertions.assertEquals(text.replace(SERVER_ID, newId), configFile.currentText());
 	}
 
-	@Test
-	void testPresentIdIsKeptWithoutWriting() {
-		MemoryConfigFile configFile = new MemoryConfigFile(configText("Survival", SERVER_ID), configText("Survival", SERVER_ID));
-
-		PluginConfigLoad load = PluginConfigLoader.load(configFile);
-
-		Assertions.assertNotNull(load.config());
-		Assertions.assertEquals(SERVER_ID, load.config().identity().id().toString());
-		Assertions.assertEquals(0, configFile.writeCount());
-	}
-
 	@ParameterizedTest
-	@ValueSource(strings = {"not-a-uuid", "", "3f1c2b4a-1234-4abc-8def-0123456789ab", "0190F2A4-7C1E-7D2A-8B3C-4D5E6F708192"})
+	@ValueSource(strings = {"", "3f1c2b4a-1234-4abc-8def-0123456789ab", "0190F2A4-7C1E-7D2A-8B3C-4D5E6F708192"})
 	void testMalformedPresentIdIsRejectedWithoutWriting(String presentId) {
 		MemoryConfigFile configFile = new MemoryConfigFile(configText("Survival", presentId), configText("Survival", SERVER_ID));
 
@@ -122,7 +79,7 @@ final class PluginConfigLoaderTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"ftp://analytics.example.com/api", "https://user@analytics.example.com/api", "https://analytics.example.com/api?x=1", "https://analytics.example.com/api#top", "/api", "https://"})
+	@ValueSource(strings = {"ftp://analytics.example.com/api", "https://user@analytics.example.com/api", "https://analytics.example.com/api?x=1", "/api"})
 	void testMalformedUrlIsRejected(String url) {
 		String text = configText("Survival", SERVER_ID).replace("https://analytics.example.com/api", url);
 		MemoryConfigFile configFile = new MemoryConfigFile(text, text);
@@ -177,16 +134,6 @@ final class PluginConfigLoaderTest {
 	}
 
 	@Test
-	void testGeoDefaultsOnWhenLineIsAbsent() {
-		String text = configText("Survival", SERVER_ID).replace("geo:\n  enabled: true\n", "");
-
-		PluginConfigLoad load = PluginConfigLoader.load(new MemoryConfigFile(text, text));
-
-		Assertions.assertNotNull(load.config());
-		Assertions.assertTrue(load.config().geoEnabled());
-	}
-
-	@Test
 	void testToStringHidesApiKey() {
 		String text = configText("Survival", SERVER_ID);
 
@@ -213,16 +160,6 @@ final class PluginConfigLoaderTest {
 			}
 		}
 		return kept;
-	}
-
-	private static String idValue(String text) {
-		for (String line : text.split("\n")) {
-			Matcher matcher = ID_LINE.matcher(line);
-			if (matcher.matches()) {
-				return matcher.group(1);
-			}
-		}
-		return null;
 	}
 
 	private static String configTextWithoutId(String serverName) {

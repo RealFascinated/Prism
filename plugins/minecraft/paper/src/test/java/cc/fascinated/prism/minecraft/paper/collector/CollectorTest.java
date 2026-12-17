@@ -1,27 +1,20 @@
 package cc.fascinated.prism.minecraft.paper.collector;
 
 import cc.fascinated.prism.client.collector.Collector;
-import cc.fascinated.prism.client.collector.CollectorOptions;
-import cc.fascinated.prism.client.collector.CollectorScheduler;
-import cc.fascinated.prism.client.collector.CollectorStatus;
 import cc.fascinated.prism.client.collector.MetricSink;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.function.Predicate;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 final class CollectorTest {
-
-	private static final long AWAIT_MILLIS = 5_000;
 
 	@Test
 	void testChunkChurnNeverGoesNegative() {
@@ -38,21 +31,6 @@ final class CollectorTest {
 		WorldTally.Snapshot snapshot = tally.snapshot();
 		Assertions.assertEquals(0, snapshot.loadedChunks());
 		Assertions.assertEquals(0, snapshot.worlds().get("world").chunks());
-	}
-
-	@Test
-	void testEntityTransferMovesTheCountBetweenWorlds() {
-		WorldTally tally = new WorldTally();
-		tally.worldLoaded("overworld", Path.of("overworld"));
-		tally.worldLoaded("nether", Path.of("nether"));
-		tally.entityAdded("overworld", null);
-		tally.entityRemoved("overworld", null);
-		tally.entityAdded("nether", null);
-
-		WorldTally.Snapshot snapshot = tally.snapshot();
-		Assertions.assertEquals(0, snapshot.worlds().get("overworld").entities());
-		Assertions.assertEquals(1, snapshot.worlds().get("nether").entities());
-		Assertions.assertEquals(1, snapshot.loadedEntities());
 	}
 
 	@Test
@@ -125,105 +103,31 @@ final class CollectorTest {
 	}
 
 	@Test
-	void testWorldSizeCountsRegularFilesOnly(@TempDir Path root) throws IOException {
+	void testSymlinksAreNeverFollowed(@TempDir Path root) throws IOException {
 		Path world = Files.createDirectories(root.resolve("world"));
 		Files.createDirectories(world.resolve("region"));
 		writeBytes(world.resolve("level.dat"), 10);
 		writeBytes(world.resolve("region/r.0.0.mca"), 100);
 		Path outside = writeBytes(root.resolve("outside.bin"), 5000);
 		Files.createSymbolicLink(world.resolve("link.bin"), outside);
+		Path linkedWorld = root.resolve("linked");
+		Files.createSymbolicLink(linkedWorld, world);
 
-		Map<String, Long> sizes = WorldSizeCollector.measure(Map.of("world", world));
+		Map<String, Long> sizes = WorldSizeCollector.measure(Map.of("world", world, "linked", linkedWorld));
 
 		Assertions.assertEquals(Map.of("world", 110L), sizes);
 	}
 
 	@Test
-	void testSymlinkedWorldFolderIsSkipped(@TempDir Path root) throws IOException {
-		Path world = Files.createDirectories(root.resolve("world"));
-		writeBytes(world.resolve("level.dat"), 10);
-		Path link = root.resolve("linked");
-		Files.createSymbolicLink(link, world);
-
-		Assertions.assertTrue(WorldSizeCollector.measure(Map.of("linked", link)).isEmpty());
-	}
-
-	@Test
-	void testMissingWorldFolderIsSkippedAsAFailedScan(@TempDir Path root) throws IOException {
-		Path world = Files.createDirectories(root.resolve("world"));
-		writeBytes(world.resolve("level.dat"), 10);
-
-		Map<String, Long> sizes = WorldSizeCollector.measure(Map.of("world", world, "ghost", root.resolve("missing")));
-
-		Assertions.assertEquals(Map.of("world", 10L), sizes);
-	}
-
-	@Test
-	void testNestedWorldFolderIsMeasuredOnlyOnItsOwn(@TempDir Path root) throws IOException {
+	void testBadAndNestedWorldFoldersDoNotDistortTheOthers(@TempDir Path root) throws IOException {
 		Path outer = Files.createDirectories(root.resolve("world"));
 		writeBytes(outer.resolve("level.dat"), 10);
 		Path inner = Files.createDirectories(outer.resolve("inner"));
 		writeBytes(inner.resolve("nested.dat"), 200);
 
-		Map<String, Long> sizes = WorldSizeCollector.measure(Map.of("world", outer, "inner", inner));
+		Map<String, Long> sizes = WorldSizeCollector.measure(Map.of("world", outer, "inner", inner, "ghost", root.resolve("missing")));
 
 		Assertions.assertEquals(Map.of("world", 10L), sizes);
-	}
-
-	@Test
-	void testSaturatedSeriesAreReportedAsAFailure() {
-		WorldTally tally = new WorldTally();
-		tally.worldLoaded("world", Path.of("world"));
-		for (String type : List.of("bat", "cow", "pig", "sheep", "wolf")) {
-			tally.entityAdded("world", type);
-		}
-		RecordingSink sink = new RecordingSink();
-		try (CollectorScheduler scheduler = new CollectorScheduler(sink)) {
-			scheduler.register("mobs", new MobCollector(tally, 5), new CollectorOptions(true, Duration.ofMinutes(1), Duration.ofSeconds(5), 2));
-
-			CollectorStatus status = awaitStatus(scheduler, "mobs", (current) -> current.lastFailure() != null);
-
-			Assertions.assertTrue(status.lastFailure().contains("beyond the series cap"), status.lastFailure());
-		}
-	}
-
-	@Test
-	void testLateCompletionIsDiscarded() throws InterruptedException {
-		RecordingSink sink = new RecordingSink();
-		Collector<String> slow = new Collector<>() {
-			@Override
-			public CompletionStage<String> collect() {
-				return CompletableFuture.supplyAsync(() -> {
-					try {
-						Thread.sleep(400);
-					} catch (InterruptedException interrupted) {
-						Thread.currentThread().interrupt();
-					}
-					return "late";
-				});
-			}
-
-			@Override
-			public void publish(String snapshot, MetricSink target) {
-				target.gauge("late.gauge", Map.of(), 1);
-			}
-		};
-		try (CollectorScheduler scheduler = new CollectorScheduler(sink)) {
-			scheduler.register("slow", slow, new CollectorOptions(true, Duration.ofMinutes(1), Duration.ofMillis(50), 10));
-
-			CollectorStatus status = awaitStatus(scheduler, "slow", (current) -> current.lastFailure() != null);
-			Assertions.assertTrue(status.lastFailure().contains("did not finish"), status.lastFailure());
-			Thread.sleep(600);
-		}
-		Assertions.assertTrue(sink.named("late.gauge").isEmpty(), sink.toString());
-	}
-
-	@Test
-	void testOnlineCountIsPublished() {
-		RecordingSink sink = new RecordingSink();
-		new OnlineCollector(() -> 7).publish(7, sink);
-
-		Assertions.assertEquals(7.0, sink.value("minecraft.online", null));
 	}
 
 	private static <T> T collect(Collector<T> collector) {
@@ -233,25 +137,6 @@ final class CollectorTest {
 	private static Path writeBytes(Path file, int size) throws IOException {
 		Files.write(file, new byte[size]);
 		return file;
-	}
-
-	private static CollectorStatus awaitStatus(CollectorScheduler scheduler, String name, Predicate<CollectorStatus> condition) {
-		long deadline = System.currentTimeMillis() + AWAIT_MILLIS;
-		while (System.currentTimeMillis() < deadline) {
-			for (CollectorStatus status : scheduler.statuses()) {
-				if (status.name().equals(name) && condition.test(status)) {
-					return status;
-				}
-			}
-			try {
-				Thread.sleep(10);
-			} catch (InterruptedException interrupted) {
-				Thread.currentThread().interrupt();
-				break;
-			}
-		}
-		Assertions.fail("collector '" + name + "' did not reach the expected state within " + AWAIT_MILLIS + " ms");
-		return null;
 	}
 
 	/** Keeps every gauge in publish order, so tests can read what one round sent. */

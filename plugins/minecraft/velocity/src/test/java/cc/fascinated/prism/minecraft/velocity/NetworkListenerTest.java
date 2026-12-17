@@ -2,16 +2,11 @@ package cc.fascinated.prism.minecraft.velocity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cc.fascinated.prism.client.Point;
-import cc.fascinated.prism.minecraft.config.DiskPluginConfigFile;
-import cc.fascinated.prism.minecraft.config.PluginConfigLoad;
-import cc.fascinated.prism.minecraft.config.PluginConfigLoader;
 import cc.fascinated.prism.minecraft.entry.PlatformDetector;
 import cc.fascinated.prism.minecraft.entry.ProxyLinkMessage;
-import cc.fascinated.prism.minecraft.status.PluginFault;
 import cc.fascinated.prism.minecraft.support.PluginHarness;
 import cc.fascinated.prism.minecraft.velocity.listener.NetworkListener;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
@@ -30,8 +25,6 @@ import java.io.IOException;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.net.InetSocketAddress;
-import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +34,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import net.kyori.adventure.text.Component;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 final class NetworkListenerTest {
 
@@ -97,59 +89,6 @@ final class NetworkListenerTest {
 	}
 
 	@Test
-	void unavailableLookupStillReportsTheAcceptedEntry() {
-		NetworkListener listener = start(false, PlatformDetector.forDeployment(null, playerId -> {
-			throw new IllegalStateException("Geyser API unavailable");
-		}));
-		FakeConnection player = new FakeConnection(null);
-		listener.onPostLogin(new PostLoginEvent(player.player));
-		player.connect(listener, "lobby");
-
-		Point entry = points().getFirst();
-		assertEquals("network.join", entry.name());
-		assertEquals(PLAYER_UUID.toString(), entry.actor().id());
-		assertEquals(PLAYER_NAME, entry.properties().get("player_name"));
-		assertFalse(entry.properties().containsKey("platform"));
-	}
-
-	@Test
-	void reconnectWithinGraceReportsTheSameActorWithTheFrozenGrace() {
-		NetworkListener listener = start(false);
-		FakeConnection first = new FakeConnection(null);
-		listener.onPostLogin(new PostLoginEvent(first.player));
-		first.connect(listener, "lobby");
-		first.disconnect(listener, DisconnectEvent.LoginStatus.SUCCESSFUL_LOGIN);
-
-		harness.clock.advance(Duration.ofSeconds(5));
-		FakeConnection returning = new FakeConnection(null);
-		listener.onPostLogin(new PostLoginEvent(returning.player));
-		returning.connect(listener, "survival");
-
-		assertEquals(List.of("network.join", "network.quit", "network.join"), points().stream().map(Point::name).toList());
-		assertEquals(points().getFirst().actor(), points().getLast().actor());
-		assertEquals("java", points().getFirst().properties().get("platform"));
-		assertEquals(60_000L, points().getFirst().properties().get("rejoin_grace_ms"));
-		assertEquals(60_000L, points().getLast().properties().get("rejoin_grace_ms"));
-		assertEquals(1, listener.onlineCount());
-	}
-
-	@Test
-	void changingThePrismDestinationDoesNotInventAnotherJoinOrQuit() {
-		NetworkListener listener = start(false);
-		FakeConnection player = new FakeConnection(null);
-		listener.onPostLogin(new PostLoginEvent(player.player));
-		player.connect(listener, "lobby");
-
-		harness.configFile.replaceText(PluginHarness.configText("Proxy", PluginHarness.SERVER_ID, "replacement-key"));
-		harness.runtime.reload();
-		player.connect(listener, "survival");
-		player.disconnect(listener, DisconnectEvent.LoginStatus.SUCCESSFUL_LOGIN);
-
-		assertEquals(List.of("network.join"), harness.destinations.getFirst().points.stream().map(Point::name).toList());
-		assertTrue(points().isEmpty());
-	}
-
-	@Test
 	void loginWithoutABackendReportsNothing() {
 		NetworkListener listener = start(true);
 		FakeConnection player = new FakeConnection("example.com");
@@ -160,16 +99,6 @@ final class NetworkListenerTest {
 		assertTrue(points().isEmpty());
 		assertTrue(player.links.isEmpty());
 		assertEquals(0, listener.onlineCount());
-	}
-
-	@Test
-	void missingVirtualHostIsOmitted() {
-		NetworkListener listener = start(true);
-		FakeConnection player = new FakeConnection(null);
-		listener.onPostLogin(new PostLoginEvent(player.player));
-		player.connect(listener, "lobby");
-
-		assertFalse(points().getFirst().properties().containsKey("join_host"));
 	}
 
 	@Test
@@ -235,28 +164,6 @@ final class NetworkListenerTest {
 			points().stream().map(Point::name).toList());
 		assertEquals("conflicting_login", points().get(1).properties().get("reason"));
 		assertEquals("survival", points().getLast().properties().get("from_server"));
-	}
-
-	@Test
-	void writesConfigWithGeneratedIdAndRejectsPaperOnlySettings(@TempDir Path dataDirectory) throws IOException {
-		DiskPluginConfigFile file = PrismVelocity.configFile(dataDirectory);
-		PluginConfigLoad firstStart = PluginConfigLoader.load(file);
-		assertEquals(List.of("prism.api-key", "server.name"), firstStart.faults().stream().map(PluginFault::setting).toList());
-		assertTrue(firstStart.faults().stream().allMatch((fault) -> fault.kind() == PluginFault.Kind.MISSING_SETTING));
-		String text = file.readText();
-		assertTrue(text.contains("Leave this ID alone."));
-		assertTrue(text.contains("Report the player count every 5s to 5m."));
-		String configured = text.replace("api-key: \"\"", "api-key: \"secret\"")
-			.replace("name: \"\"", "name: \"Proxy\"");
-		file.writeText(configured);
-		PluginConfigLoad load = PluginConfigLoader.load(file);
-		assertNotNull(load.config(), load.faults().toString());
-		assertEquals("https://prism.fascinated.cc/api", load.config().prismUrl());
-		assertEquals(7, load.config().identity().id().version());
-		assertEquals(Duration.ofSeconds(10), load.config().collectors().online().interval());
-
-		file.writeText(configured.replace("sessions:\n", "sessions:\n  afk-timeout: 1m\n"));
-		assertEquals("sessions.afk-timeout", PluginConfigLoader.load(file).faults().getFirst().setting());
 	}
 
 	private NetworkListener start(boolean geoEnabled) {

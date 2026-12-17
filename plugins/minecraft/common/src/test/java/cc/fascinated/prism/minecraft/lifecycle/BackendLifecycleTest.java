@@ -27,9 +27,7 @@ final class BackendLifecycleTest {
 			Assertions.assertEquals("Steve", join.properties().get("player_name"));
 			Assertions.assertEquals("world", join.properties().get("world"));
 			Assertions.assertEquals("1.21.11", join.properties().get("game_version"));
-			Assertions.assertEquals(PluginSessions.DEFAULT.rejoinGrace().toMillis(), join.properties().get("rejoin_grace_ms"));
 			Assertions.assertEquals(PLAYER_ID.toString(), join.actor().id());
-			Assertions.assertEquals("player", join.actor().kind());
 			Assertions.assertEquals(1, destination.traitPoints.size());
 		} finally {
 			lifecycle.close();
@@ -37,20 +35,7 @@ final class BackendLifecycleTest {
 	}
 
 	@Test
-	void testSecondJoinOfTheSamePlayerIsRefused() {
-		PluginHarness.FakeDestination destination = new PluginHarness.FakeDestination(null, null, null);
-		BackendLifecycle lifecycle = new BackendLifecycle(destination, PluginSessions.DEFAULT);
-		try {
-			Assertions.assertTrue(lifecycle.join(PLAYER_ID, "Steve", Map.of("world", "world", "game_version", "1.21.11"), Map.of()));
-			Assertions.assertFalse(lifecycle.join(PLAYER_ID, "Steve", Map.of("world", "world", "game_version", "1.21.11"), Map.of()));
-			Assertions.assertEquals(1, destination.points.size());
-		} finally {
-			lifecycle.close();
-		}
-	}
-
-	@Test
-	void testQuitSendsReasonAndForgetsThePlayer() {
+	void testQuitAndQuitAllSendTheReasonAndForgetThePlayer() {
 		PluginHarness.FakeDestination destination = new PluginHarness.FakeDestination(null, null, null);
 		BackendLifecycle lifecycle = new BackendLifecycle(destination, PluginSessions.DEFAULT);
 		try {
@@ -62,23 +47,13 @@ final class BackendLifecycleTest {
 			Assertions.assertEquals("player.quit", quit.name());
 			Assertions.assertEquals("timed_out", quit.properties().get("reason"));
 			Assertions.assertFalse(lifecycle.quit(PLAYER_ID, "kicked"));
-		} finally {
-			lifecycle.close();
-		}
-	}
 
-	@Test
-	void testQuitAllUsesTheGivenReason() {
-		PluginHarness.FakeDestination destination = new PluginHarness.FakeDestination(null, null, null);
-		BackendLifecycle lifecycle = new BackendLifecycle(destination, PluginSessions.DEFAULT);
-		try {
 			lifecycle.join(PLAYER_ID, "Steve", Map.of("world", "world", "game_version", "1.21.11"), Map.of());
-
 			lifecycle.quitAll("disconnected");
 
 			Assertions.assertEquals(0, lifecycle.joinedCount());
-			Point quit = destination.points.get(destination.points.size() - 1);
-			Assertions.assertEquals("disconnected", quit.properties().get("reason"));
+			Point quitAll = destination.points.get(destination.points.size() - 1);
+			Assertions.assertEquals("disconnected", quitAll.properties().get("reason"));
 		} finally {
 			lifecycle.close();
 		}

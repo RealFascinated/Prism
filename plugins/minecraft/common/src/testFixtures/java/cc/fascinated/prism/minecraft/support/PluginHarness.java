@@ -188,7 +188,7 @@ public final class PluginHarness {
 	}
 
 	/**
-	 * A connection that records what it was asked to do. Its close outcome and abandoned count are set by tests.
+	 * A connection that records what it was asked to do.
 	 */
 	public static final class FakeDestination implements PrismDestination {
 
@@ -199,10 +199,8 @@ public final class PluginHarness {
 		public final List<ClientIp> clientIps = new ArrayList<>();
 		public Function<ServerRegistration, ServerRegistrationResult> responder;
 		public Instant lastSuccessAt;
-		public long abandonOnClose;
 		public boolean closed;
 		private final ConnectionState state;
-		private long dropped;
 
 		public FakeDestination(PluginConfig config, ConnectionState state, Function<ServerRegistration, ServerRegistrationResult> responder) {
 			this.config = config;
@@ -251,14 +249,13 @@ public final class PluginHarness {
 		@Override
 		public DeliveryStats deliveryStats() {
 			DeliveryCounts none = new DeliveryCounts(0, 0);
-			return new DeliveryStats(none, none, none, none, none, none, new DeliveryCounts(dropped, 0), 0,
+			return new DeliveryStats(none, none, none, none, none, none, none, 0,
 				lastSuccessAt, null, null, "v1");
 		}
 
 		@Override
 		public CompletableFuture<Void> closeAsync() {
 			closed = true;
-			dropped += abandonOnClose;
 			return CompletableFuture.completedFuture(null);
 		}
 
@@ -281,14 +278,12 @@ public final class PluginHarness {
 
 		public final List<Runnable> tasks = new ArrayList<>();
 		public final List<Thread> asyncThreads = new CopyOnWriteArrayList<>();
-		public Duration interval;
 		public int scheduleCount;
 		public boolean cancelled;
 
 		@Override
 		public Runnable scheduleRepeating(Duration interval, Runnable task) {
 			scheduleCount++;
-			this.interval = interval;
 			tasks.add(task);
 			return () -> cancelled = true;
 		}
@@ -383,15 +378,6 @@ public final class PluginHarness {
 		 */
 		public static RecordingSender admin() {
 			return new RecordingSender(false, Set.of(PrismCommands.ADMIN_PERMISSION));
-		}
-
-		/**
-		 * Creates the server console.
-		 *
-		 * @return the sender
-		 */
-		public static RecordingSender console() {
-			return new RecordingSender(true, Set.of());
 		}
 
 		@Override

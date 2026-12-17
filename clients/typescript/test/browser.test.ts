@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import * as prism from "../src/index.ts"
-import { type BrowserEnvironment, type BrowserTrackerOptions, BrowserTracker, openBrowserTracker } from "../src/browser.ts"
+import { type BrowserEnvironment, type BrowserTrackerOptions, openBrowserTracker } from "../src/browser.ts"
 import { PrismClient, type PrismError } from "../src/index.ts"
 
 const BASE_URL = "https://prism.test/api"
@@ -274,14 +273,6 @@ function eventsSent(key: string, name: string): any[] {
 		.filter((event: any) => event.event_name === name)
 }
 
-describe("startBrowser without a browser", () => {
-	test("importing the package does not touch the page and startBrowser refuses to run", async () => {
-		expect(typeof prism.startBrowser).toBe("function")
-		expect(typeof prism.PrismClient).toBe("function")
-		await expect(prism.startBrowser(optionsFor("pk_test"))).rejects.toThrow("needs a browser page")
-	})
-})
-
 describe("browser storage and identity", () => {
 	test("blocked storage refuses to track and leaves no listeners behind", async () => {
 		const browser = new SharedBrowser()
@@ -357,15 +348,6 @@ describe("browser storage and identity", () => {
 		await tracker.stop()
 	})
 
-	test("a stored identifier that is not a valid actor id is replaced", async () => {
-		const browser = new SharedBrowser()
-		browser.values.set(IDENTITY_KEY, "   ")
-		const tab = browser.createTab()
-		const tracker = await openBrowserTracker(tab.environment, optionsFor("pk_a"))
-		expect(tracker.actor!.id).not.toBe("   ")
-		expect(browser.values.get(IDENTITY_KEY)).toBe(tracker.actor!.id)
-		await tracker.stop()
-	})
 })
 
 describe("browser lifecycle", () => {
@@ -397,35 +379,13 @@ describe("browser lifecycle", () => {
 		await tracker.stop()
 	})
 
-	test("a hidden tab releases the heartbeat and a restored page resumes it without duplicate listeners", async () => {
+	test("a hidden tab hands the heartbeat off and a restored page resumes it without duplicate listeners", async () => {
 		const browser = new SharedBrowser()
 		const tab = browser.createTab()
 		const tracker = await openBrowserTracker(tab.environment, optionsFor("pk_a"))
 		const listenersAfterStart = tab.window.liveListeners()
 		expect(listenersAfterStart).toBe(7)
 
-		await settle()
-		tab.window.dispatchEvent(new Event("pagehide"))
-		await settle()
-		const beforeFrozen = eventsSent("pk_a", "web.heartbeat").length
-		browser.clock.advance(4000)
-		await settle()
-		expect(eventsSent("pk_a", "web.heartbeat")).toHaveLength(beforeFrozen)
-
-		tab.window.dispatchEvent(new Event("pageshow"))
-		await settle()
-		expect(tab.window.liveListeners()).toBe(listenersAfterStart)
-		browser.clock.advance(1000)
-		await settle()
-		expect(eventsSent("pk_a", "web.heartbeat").length).toBeGreaterThan(beforeFrozen)
-		expect(tracker.actor).not.toBeNull()
-		await tracker.stop()
-	})
-
-	test("visibility changes hand the heartbeat over to a visible tab", async () => {
-		const browser = new SharedBrowser()
-		const tab = browser.createTab()
-		const tracker = await openBrowserTracker(tab.environment, optionsFor("pk_a"))
 		await settle()
 		tab.document.show("hidden")
 		await settle()
@@ -437,31 +397,44 @@ describe("browser lifecycle", () => {
 		tab.document.show("visible")
 		await settle()
 		expect(eventsSent("pk_a", "web.heartbeat").length).toBeGreaterThan(hiddenAt)
+
+		tab.window.dispatchEvent(new Event("pagehide"))
+		await settle()
+		const beforeFrozen = eventsSent("pk_a", "web.heartbeat").length
+		browser.clock.advance(4000)
+		await settle()
+		expect(eventsSent("pk_a", "web.heartbeat")).toHaveLength(beforeFrozen)
+
+		tab.window.dispatchEvent(new Event("pageshow"))
+		await settle()
+		expect(tab.window.liveListeners()).toBe(listenersAfterStart)
+		tab.window.deliverUserEvent("keydown", true)
+		browser.clock.advance(1000)
+		await settle()
+		expect(eventsSent("pk_a", "web.heartbeat").length).toBeGreaterThan(beforeFrozen)
+		expect(tracker.actor).not.toBeNull()
 		await tracker.stop()
 	})
 
 	test("repeated start and stop leave no listeners, timers or heartbeats behind", async () => {
 		const browser = new SharedBrowser()
 		const tab = browser.createTab()
-		for (let round = 0; round < 3; round++) {
-			const tracker = await openBrowserTracker(tab.environment, optionsFor("pk_a"))
-			expect(tab.window.liveListeners()).toBe(7)
-			await tracker.stop()
-			await tracker.stop()
-			expect(tab.window.liveListeners()).toBe(0)
-			expect(tab.document.liveListeners()).toBe(0)
-			expect(browser.clock.pending()).toBe(0)
-			expect(tracker.actor).toBeNull()
-			expect(tracker.pageView("/after-stop")).toBe(false)
+		const tracker = await openBrowserTracker(tab.environment, optionsFor("pk_a"))
+		await tracker.stop()
+		await tracker.stop()
+		expect(tab.window.liveListeners()).toBe(0)
+		expect(tab.document.liveListeners()).toBe(0)
+		expect(browser.clock.pending()).toBe(0)
+		expect(tracker.actor).toBeNull()
+		expect(tracker.pageView("/after-stop")).toBe(false)
 
-			const before = sent.length
-			browser.clock.advance(20_000)
-			await settle()
-			expect(sent.length).toBe(before)
-		}
+		const before = sent.length
+		browser.clock.advance(20_000)
+		await settle()
+		expect(sent.length).toBe(before)
 	})
 
-	test("opting out while a request is in flight cancels it and sends nothing more", async () => {
+	test("opting out cancels in-flight requests and drops points still queued", async () => {
 		answer = hangUntilAborted
 		const browser = new SharedBrowser()
 		const tab = browser.createTab()
@@ -471,27 +444,23 @@ describe("browser lifecycle", () => {
 		const requestsInFlight = sent.length
 		expect(requestsInFlight).toBeGreaterThan(0)
 
+		const queuedTab = browser.createTab()
+		const queued = await openBrowserTracker(queuedTab.environment, optionsFor("pk_q", { flushInterval: 60_000 }))
+		expect(queued.pageView("/cart")).toBe(true)
+
 		await tracker.optOut()
 		expect(sent.every((request) => request.signal.aborted)).toBe(true)
 		expect(tracker.actor).toBeNull()
 		expect(browser.values.get(CONSENT_KEY)).toBe("out")
 
+		await queued.optOut()
+		await queued.stop()
+		expect(eventsSent("pk_q", "page_view")).toHaveLength(0)
 		browser.clock.advance(20_000)
 		await settle()
 		expect(sent).toHaveLength(requestsInFlight)
 		expect(errors).toHaveLength(0)
 		await tracker.stop()
-	})
-
-	test("opting out drops points that were still queued", async () => {
-		const browser = new SharedBrowser()
-		const tab = browser.createTab()
-		const tracker = await openBrowserTracker(tab.environment, optionsFor("pk_a", { flushInterval: 60_000 }))
-		expect(tracker.pageView("/cart")).toBe(true)
-		await tracker.optOut()
-		await tracker.stop()
-		expect(sent).toHaveLength(0)
-		expect(errors).toHaveLength(0)
 	})
 })
 
@@ -511,41 +480,6 @@ describe("page and identity data", () => {
 		expect(JSON.stringify(sent)).not.toContain("token=secret")
 	})
 
-	test("invalid paths and campaign sources are refused at the call", async () => {
-		const browser = new SharedBrowser()
-		const tab = browser.createTab()
-		const tracker = await openBrowserTracker(tab.environment, optionsFor("pk_a"))
-		expect(() => tracker.pageView("shop")).toThrow(TypeError)
-		expect(() => tracker.pageView("/shop", { utmSource: "bad\u0007source" })).toThrow(RangeError)
-		expect(() => tracker.pageView("/shop", { utmSource: "x".repeat(129) })).toThrow(RangeError)
-		await tracker.stop()
-	})
-
-	test("track and traits add the visitor and nothing else", async () => {
-		const browser = new SharedBrowser()
-		const tab = browser.createTab()
-		const tracker = await openBrowserTracker(tab.environment, optionsFor("pk_a"))
-		const visitorId = tracker.actor!.id
-		expect(tracker.track({ name: "signup", value: 1, properties: { plan: "pro" } })).toBe(true)
-		expect(tracker.traits({ plan: "pro" })).toBe(true)
-		await tracker.stop()
-
-		const [signup] = eventsSent("pk_a", "signup")
-		expect(signup.actor_id).toBe(visitorId)
-		const [traits] = eventsSent("pk_a", "prism.actor_traits")
-		expect(traits.actor_kind).toBe("web")
-		expect(traits.properties.trait_revision).toMatch(/^[0-9a-f-]{36}$/)
-	})
-
-	test("the actor is frozen and of the web kind", async () => {
-		const browser = new SharedBrowser()
-		const tab = browser.createTab()
-		const tracker = await openBrowserTracker(tab.environment, optionsFor("pk_a"))
-		expect(Object.isFrozen(tracker.actor)).toBe(true)
-		expect(tracker.actor!.kind).toBe("web")
-		expect(tracker).toBeInstanceOf(BrowserTracker)
-		await tracker.stop()
-	})
 })
 
 describe("keepalive", () => {

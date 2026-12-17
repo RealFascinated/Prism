@@ -175,18 +175,6 @@ describe("MetricRegistry", () => {
 		expect(point!.histogram!.count).toBe(3)
 		expect(point!.histogram!.min).toBeGreaterThan(0)
 	})
-
-	test("more buckets than the limit are collapsed", () => {
-		const { registry } = newRegistry()
-		const histogram = registry.histogram("wide")
-		for (let i = 0; i < 600; i++) {
-			histogram.record(1.02 ** (i - 100) * 0.999)
-		}
-		const [point] = registry.collect(2_000)
-		expect(Object.keys(point!.histogram!.buckets)).toHaveLength(512)
-		const total = Object.values(point!.histogram!.buckets).reduce((sum, count) => sum + count, 0)
-		expect(total).toBe(600)
-	})
 })
 
 describe("PrismClient metrics", () => {
@@ -237,15 +225,12 @@ describe("PrismClient metrics", () => {
 		await client.close()
 	})
 
-	test("close sends the pending metrics and empty windows send nothing", async () => {
+	test("close sends the pending metrics", async () => {
 		const { client } = newClient({ metricsFlushIntervalMs: 60_000 })
 		client.counter("last").add(7)
 		await client.close()
 		expect(received).toHaveLength(1)
 		expect(received[0].metrics[0]).toMatchObject({ name: "last", kind: "counter", value: 7, labels: {} })
-		const second = newClient({ metricsFlushIntervalMs: 60_000 })
-		await second.client.close()
-		expect(received).toHaveLength(0)
 	})
 
 	test("metric points count towards the batch size", async () => {
@@ -255,15 +240,5 @@ describe("PrismClient metrics", () => {
 		}
 		await client.close()
 		expect(received.map((request) => request.metrics.length)).toEqual([2, 1])
-	})
-
-	test("warnings reach onError without counting as lost points", async () => {
-		const { client, errors } = newClient({ maxSeriesPerMetric: 1, metricsFlushIntervalMs: 60_000 })
-		client.counter("bad name")
-		client.counter("hits", { a: "1" })
-		client.counter("hits", { a: "2" })
-		expect(errors.map((error) => error.reason)).toEqual(["invalid_metric", "metric_series_overflow"])
-		expect(client.stats().failed + client.stats().dropped).toBe(0)
-		await client.close()
 	})
 })

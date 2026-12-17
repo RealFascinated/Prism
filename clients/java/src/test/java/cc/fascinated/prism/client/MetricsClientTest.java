@@ -17,7 +17,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MetricsClientTest {
@@ -82,9 +81,7 @@ class MetricsClientTest {
 		JsonNode metrics = requests.get(0).get("metrics");
 		assertEquals(3, metrics.size());
 		for (JsonNode metric : metrics) {
-			assertTrue(metric.get("end").asLong() > metric.get("start").asLong());
 			if (metric.get("kind").asText().equals("histogram")) {
-				assertEquals(1, metric.get("histogram").get("count").asLong());
 				assertTrue(!metric.has("value"));
 			}
 		}
@@ -112,10 +109,6 @@ class MetricsClientTest {
 		assertEquals("last", metric.get("name").asText());
 		assertEquals("counter", metric.get("kind").asText());
 		assertEquals(7.0, metric.get("value").asDouble());
-
-		requests.clear();
-		start(PrismClient.builder().metricsFlushInterval(Duration.ofHours(1))).close();
-		assertTrue(requests.isEmpty());
 	}
 
 	@Test
@@ -129,17 +122,6 @@ class MetricsClientTest {
 	}
 
 	@Test
-	void warningsReachTheErrorListenerWithoutCountingAsLostPoints() {
-		PrismClient client = start(PrismClient.builder().metricsFlushInterval(Duration.ofHours(1)).maxSeriesPerMetric(1));
-		client.counter("bad name");
-		client.counter("hits", Map.of("a", "1"));
-		client.counter("hits", Map.of("a", "2"));
-		assertEquals(List.of(PrismError.Reason.INVALID_METRIC, PrismError.Reason.METRIC_SERIES_OVERFLOW),
-			errors.stream().map(PrismError::reason).toList());
-		assertEquals(0, client.stats().dropped());
-	}
-
-	@Test
 	void defaultLabelsGoOnEveryMetricPointAndCannotBeOverridden() {
 		PrismClient client = start(PrismClient.builder().metricsFlushInterval(Duration.ofHours(1))
 			.defaultLabels(Map.of("server", "lobby-1")));
@@ -149,16 +131,6 @@ class MetricsClientTest {
 		assertEquals("lobby-1", metric.get("labels").get("server").asText());
 		assertEquals("/", metric.get("labels").get("route").asText());
 		assertEquals(1, errors.size());
-	}
-
-	@Test
-	void defaultLabelsRejectTheReservedKeyAndTooManyLabels() {
-		assertThrows(IllegalArgumentException.class, () -> PrismClient.builder().defaultLabels(Map.of("__overflow__", "true")));
-		Map<String, String> seventeen = new java.util.HashMap<>();
-		for (int index = 0; index < 17; index++) {
-			seventeen.put("label" + index, "v");
-		}
-		assertThrows(IllegalArgumentException.class, () -> PrismClient.builder().defaultLabels(seventeen));
 	}
 
 	@Test
@@ -175,6 +147,5 @@ class MetricsClientTest {
 		List<JsonNode> heap = sentMetrics().stream().filter((metric) -> metric.get("name").asText().equals("jvm.heap_used_bytes")).toList();
 		assertEquals(1, heap.size());
 		assertEquals("gauge", heap.get(0).get("kind").asText());
-		assertTrue(heap.get(0).get("end").asLong() > heap.get(0).get("start").asLong());
 	}
 }

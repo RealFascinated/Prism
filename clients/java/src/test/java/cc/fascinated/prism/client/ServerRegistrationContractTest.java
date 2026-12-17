@@ -31,6 +31,7 @@ class ServerRegistrationContractTest {
 	private final AtomicReference<String> receivedMethod = new AtomicReference<>();
 	private final AtomicReference<String> receivedPath = new AtomicReference<>();
 	private final AtomicReference<JsonNode> receivedBody = new AtomicReference<>();
+	private final AtomicReference<String> receivedAuthorization = new AtomicReference<>();
 	private final List<PrismClient> clients = new ArrayList<>();
 	private HttpServer server;
 
@@ -40,6 +41,7 @@ class ServerRegistrationContractTest {
 		server.createContext("/", (exchange) -> {
 			receivedMethod.set(exchange.getRequestMethod());
 			receivedPath.set(exchange.getRequestURI().getPath());
+			receivedAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
 			receivedBody.set(objectMapper.readTree(exchange.getRequestBody().readAllBytes()));
 			exchange.sendResponseHeaders(204, -1);
 			exchange.close();
@@ -76,6 +78,7 @@ class ServerRegistrationContractTest {
 
 		assertEquals("PUT", receivedMethod.get());
 		assertEquals(specPath.replace("{serverId}", identity.id().toString()), receivedPath.get());
+		assertEquals("Bearer secret-key", receivedAuthorization.get());
 		JsonNode body = receivedBody.get();
 		Set<String> sentFields = fieldNames(body);
 		assertTrue(properties.containsAll(sentFields), "fields not in the spec: " + sentFields);

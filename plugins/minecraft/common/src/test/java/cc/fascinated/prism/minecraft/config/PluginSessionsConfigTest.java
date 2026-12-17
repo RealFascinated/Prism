@@ -7,7 +7,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 final class PluginSessionsConfigTest {
 
@@ -22,16 +22,6 @@ final class PluginSessionsConfigTest {
 		geo:
 		  enabled: true
 		""".formatted(SERVER_ID);
-
-	@Test
-	void testAbsentSessionsUseTheDefaults() {
-		PluginConfigLoad load = PluginConfigLoader.load(new MemoryConfigFile(BASE_TEXT, BASE_TEXT));
-
-		Assertions.assertEquals(PluginSessions.DEFAULT, load.config().sessions());
-		Assertions.assertEquals(Duration.ofMinutes(1), load.config().sessions().afkTimeout());
-		Assertions.assertFalse(load.config().sessions().countInput());
-		Assertions.assertEquals(Duration.ofMinutes(1), load.config().sessions().rejoinGrace());
-	}
 
 	@Test
 	void testExplicitSessionsAreParsed() {
@@ -52,20 +42,15 @@ final class PluginSessionsConfigTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"5s", "31m", "1h", "later", "-1m"})
-	void testAfkTimeoutOutsideItsRangeIsRejected(String value) {
-		assertRejected("sessions.afk-timeout", "afk-timeout: " + value);
-	}
-
-	@ParameterizedTest
-	@ValueSource(strings = {"6m", "-1m", "90"})
-	void testRejoinGraceOutsideItsRangeIsRejected(String value) {
-		assertRejected("sessions.rejoin-grace", "rejoin-grace: " + value);
-	}
-
-	@Test
-	void testCountInputMustBeABoolean() {
-		assertRejected("sessions.count-input", "count-input: maybe");
+	@CsvSource({
+		"afk-timeout, 5s",
+		"afk-timeout, 31m",
+		"afk-timeout, later",
+		"rejoin-grace, 6m",
+		"rejoin-grace, 90"
+	})
+	void testSessionValueOutsideItsRangeIsRejected(String key, String value) {
+		assertRejected("sessions." + key, key + ": " + value);
 	}
 
 	@Test

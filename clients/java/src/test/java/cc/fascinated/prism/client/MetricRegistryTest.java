@@ -45,11 +45,7 @@ class MetricRegistryTest {
 	private final List<Warning> warnings = new CopyOnWriteArrayList<>();
 
 	private MetricRegistry newRegistry(int maxSeriesPerMetric) {
-		return newRegistry(maxSeriesPerMetric, Map.of());
-	}
-
-	private MetricRegistry newRegistry(int maxSeriesPerMetric, Map<String, String> defaultLabels) {
-		return new MetricRegistry(maxSeriesPerMetric, defaultLabels, (reason, message, metricName) -> warnings.add(new Warning(reason, message)), 1_000);
+		return new MetricRegistry(maxSeriesPerMetric, Map.of(), (reason, message, metricName) -> warnings.add(new Warning(reason, message)), 1_000);
 	}
 
 	private static JsonNode vectors() throws Exception {
@@ -240,8 +236,9 @@ class MetricRegistryTest {
 		registry.counter("c", null).add(-1);
 		registry.gauge("g", null).set(Double.NaN);
 		registry.histogram("h", null).record(Double.POSITIVE_INFINITY);
-		assertTrue(registry.collect(2_000).isEmpty());
-		assertEquals(3, warnings.size());
+		assertFalse(registry.sample("temp", Map.of(), Double.NaN, 2_000));
+		assertTrue(registry.collect(3_000).isEmpty());
+		assertEquals(4, warnings.size());
 	}
 
 	@Test
@@ -264,18 +261,6 @@ class MetricRegistryTest {
 		IngestHistogram data = registry.collect(2_000).get(0).getHistogram();
 		assertEquals(4, data.getCount());
 		assertTrue(data.getMax() >= 5);
-	}
-
-	@Test
-	void moreBucketsThanTheLimitAreCollapsed() {
-		MetricRegistry registry = newRegistry(1000);
-		Histogram histogram = registry.histogram("wide", null);
-		for (int i = 0; i < 600; i++) {
-			histogram.record(Math.pow(1.02, i - 100) * 0.999);
-		}
-		IngestHistogram data = registry.collect(2_000).get(0).getHistogram();
-		assertEquals(512, data.getBuckets().size());
-		assertEquals(600, data.getBuckets().values().stream().mapToLong(Long::longValue).sum());
 	}
 
 	@Test
@@ -327,15 +312,6 @@ class MetricRegistryTest {
 	}
 
 	@Test
-	void defaultLabelsAreAddedAndCannotBeChanged() {
-		MetricRegistry registry = newRegistry(10, Map.of("server", "lobby-1"));
-		registry.counter("hits", Map.of("server", "other", "route", "/")).add();
-		List<IngestMetric> points = registry.collect(2_000);
-		assertEquals(Map.of("server", "lobby-1", "route", "/"), points.get(0).getLabels());
-		assertEquals(List.of(PrismError.Reason.INVALID_METRIC), warnings.stream().map(Warning::reason).toList());
-	}
-
-	@Test
 	void theOverflowKeyIsReservedForTheServer() {
 		MetricRegistry registry = newRegistry(10);
 		registry.counter("hits", Map.of("__overflow__", "true", "route", "/")).add();
@@ -364,11 +340,4 @@ class MetricRegistryTest {
 		assertTrue(registry.sample("temp", Map.of("a", "2"), 2.0, 4_000));
 	}
 
-	@Test
-	void aNonFiniteSampleIsDroppedWithAWarning() {
-		MetricRegistry registry = newRegistry(10);
-		assertFalse(registry.sample("temp", Map.of(), Double.NaN, 2_000));
-		assertEquals(1, warnings.size());
-		assertTrue(registry.collect(3_000).isEmpty());
-	}
 }

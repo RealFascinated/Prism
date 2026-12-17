@@ -17,25 +17,23 @@ const eventFields: Record<keyof IngestEvent, true> = {
 	properties: true,
 	client_ip: true,
 }
+const responseFields: Record<keyof IngestResponse, true> = {
+	accepted: true,
+	rejected: true,
+	accepted_metrics: true,
+	overflowed_metrics: true,
+	rejected_metrics: true,
+}
 
-test("IngestRequest fields match the OpenAPI schema", () => {
-	// api_key is for PUBLIC keys in the body; this client always uses the Authorization header.
-	const specFields = Object.keys(IngestRequest.properties).filter((field) => field !== "api_key")
-	const ownFields = Object.keys(requestFields).filter((field) => !notInSpecYet.has(field) || field in IngestRequest.properties)
-	expect(ownFields.sort()).toEqual(specFields.sort())
-})
-
-test("IngestEvent fields match the OpenAPI schema", () => {
-	expect(Object.keys(eventFields).sort()).toEqual(Object.keys(IngestEvent.properties).sort())
-})
-
-test("IngestResponse fields match the OpenAPI schema", () => {
-	const responseFields: Record<keyof IngestResponse, true> = {
-		accepted: true,
-		rejected: true,
-		accepted_metrics: true,
-		overflowed_metrics: true,
-		rejected_metrics: true,
-	}
-	expect(Object.keys(responseFields).sort()).toEqual(Object.keys(IngestResponseSchema.properties).sort())
+test.each([
+	[
+		"IngestRequest",
+		// api_key is for PUBLIC keys in the body; this client always uses the Authorization header.
+		Object.keys(requestFields).filter((field) => !notInSpecYet.has(field) || field in IngestRequest.properties),
+		Object.keys(IngestRequest.properties).filter((field) => field !== "api_key"),
+	],
+	["IngestEvent", Object.keys(eventFields), Object.keys(IngestEvent.properties)],
+	["IngestResponse", Object.keys(responseFields), Object.keys(IngestResponseSchema.properties)],
+] as [string, string[], string[]][])("%s fields match the OpenAPI schema", (_name, ownFields, specFields) => {
+	expect([...ownFields].sort()).toEqual([...specFields].sort())
 })

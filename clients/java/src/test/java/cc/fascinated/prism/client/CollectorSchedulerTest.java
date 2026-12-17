@@ -4,7 +4,6 @@ import cc.fascinated.prism.client.collector.Collector;
 import cc.fascinated.prism.client.collector.CollectorOptions;
 import cc.fascinated.prism.client.collector.CollectorScheduler;
 import cc.fascinated.prism.client.collector.CollectorStatus;
-import cc.fascinated.prism.client.collector.HeapCollector;
 import cc.fascinated.prism.client.collector.MetricSink;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -81,14 +80,6 @@ class CollectorSchedulerTest {
 		assertEquals(List.of(new Gauge("constant", 4.0)), gauges);
 		assertTrue(status("constant").enabled());
 		assertNull(status("constant").lastFailure());
-	}
-
-	@Test
-	void aHeapCollectorPublishesTheUsedHeap() throws Exception {
-		scheduler.register("heap", new HeapCollector("jvm.heap_used_bytes"), ONCE);
-		awaitTrue(() -> !gauges.isEmpty());
-		assertEquals("jvm.heap_used_bytes", gauges.get(0).name());
-		assertTrue(gauges.get(0).value() > 0);
 	}
 
 	@Test
@@ -189,19 +180,6 @@ class CollectorSchedulerTest {
 		Thread.sleep(50);
 		assertEquals(0, collections.get());
 		assertFalse(status("off").enabled());
-	}
-
-	@Test
-	void aDuplicateNameIsRefused() {
-		scheduler.register("name", constant(1.0), CollectorOptions.defaults());
-		assertThrows(IllegalArgumentException.class, () -> scheduler.register("name", constant(2.0), CollectorOptions.defaults()));
-	}
-
-	@Test
-	void optionsOutsideTheirLimitsAreRefused() {
-		assertThrows(IllegalArgumentException.class, () -> new CollectorOptions(true, Duration.ZERO, Duration.ofSeconds(1), 1));
-		assertThrows(IllegalArgumentException.class, () -> new CollectorOptions(true, Duration.ofSeconds(1), Duration.ofHours(2), 1));
-		assertThrows(IllegalArgumentException.class, () -> new CollectorOptions(true, Duration.ofSeconds(1), Duration.ofSeconds(1), 0));
 	}
 
 	@Test

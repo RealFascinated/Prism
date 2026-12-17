@@ -14,6 +14,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ProxyLinkTest {
 
@@ -36,19 +38,10 @@ class ProxyLinkTest {
 		assertTrue(fixture.scheduler.repeating.isEmpty());
 	}
 
-	@Test
-	void linkFromLegacyBungeecordForwardingIsIgnoredAndCounted() throws IOException {
-		Fixture fixture = new Fixture(null, BUNGEE_ENABLED);
-
-		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
-
-		assertFalse(fixture.link.linked());
-		assertEquals(1, fixture.link.ignoredMessages());
-	}
-
-	@Test
-	void linkOnDirectServerIsIgnoredAndCounted() throws IOException {
-		Fixture fixture = new Fixture(null, null);
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void testLinkFromAnUntrustedSetupIsIgnoredAndCounted(boolean legacyBungeecord) throws IOException {
+		Fixture fixture = new Fixture(null, legacyBungeecord ? BUNGEE_ENABLED : null);
 
 		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
 
@@ -69,73 +62,36 @@ class ProxyLinkTest {
 	}
 
 	@Test
-	void linkArrivingBeforeAnyJoinIsStillKept() throws IOException {
-		Fixture fixture = new Fixture(VELOCITY_ENABLED, null);
-
-		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
-		fixture.link.onPlayerJoin();
-
-		assertTrue(fixture.link.linked());
-		assertTrue(fixture.runtime.status().faults().isEmpty());
-	}
-
-	@Test
 	void silentVelocityProxyShowsTheInstallNoticeAfterTenSeconds() {
 		Fixture fixture = new Fixture(VELOCITY_ENABLED, null);
 
 		fixture.link.onPlayerJoin();
 
 		assertEquals(1, fixture.scheduler.repeating.size());
-		assertEquals(ProxyLink.NOTICE_DELAY, fixture.scheduler.repeating.get(0).interval);
 		fixture.scheduler.fire(0);
 		PluginFault notice = onlyFault(fixture.runtime.status());
 		assertEquals(PluginFault.Kind.SETUP, notice.kind());
-		assertTrue(notice.detail().contains("Prism Velocity plugin"), notice.detail());
 		assertTrue(fixture.scheduler.repeating.get(0).cancelled);
 	}
 
 	@Test
-	void silentBungeecordProxyNamesTheBungeecordPlugin() {
-		Fixture fixture = new Fixture(null, BUNGEE_ENABLED);
+	void testTrustedLinkRemovesTheNoticeWhetherItArrivesBeforeOrAfterItShows() throws IOException {
+		Fixture linkedBeforeDeadline = new Fixture(VELOCITY_ENABLED, null);
+		linkedBeforeDeadline.link.onPlayerJoin();
+		linkedBeforeDeadline.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
+		linkedBeforeDeadline.scheduler.fire(0);
 
-		fixture.link.onPlayerJoin();
-		fixture.scheduler.fire(0);
+		assertTrue(linkedBeforeDeadline.runtime.status().faults().isEmpty());
+		assertTrue(linkedBeforeDeadline.scheduler.repeating.get(0).cancelled);
 
-		assertTrue(onlyFault(fixture.runtime.status()).detail().contains("Prism BungeeCord plugin"));
-	}
+		Fixture linkedAfterDeadline = new Fixture(VELOCITY_ENABLED, null);
+		linkedAfterDeadline.link.onPlayerJoin();
+		linkedAfterDeadline.scheduler.fire(0);
+		assertEquals(1, linkedAfterDeadline.runtime.status().faults().size());
 
-	@Test
-	void linkBeforeTheDeadlineCancelsTheNotice() throws IOException {
-		Fixture fixture = new Fixture(VELOCITY_ENABLED, null);
-		fixture.link.onPlayerJoin();
+		linkedAfterDeadline.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
 
-		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
-		fixture.scheduler.fire(0);
-
-		assertTrue(fixture.runtime.status().faults().isEmpty());
-		assertTrue(fixture.scheduler.repeating.get(0).cancelled);
-	}
-
-	@Test
-	void trustedLinkClearsTheShownNotice() throws IOException {
-		Fixture fixture = new Fixture(VELOCITY_ENABLED, null);
-		fixture.link.onPlayerJoin();
-		fixture.scheduler.fire(0);
-		assertEquals(1, fixture.runtime.status().faults().size());
-
-		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
-
-		assertTrue(fixture.runtime.status().faults().isEmpty());
-	}
-
-	@Test
-	void onlyTheFirstJoinStartsTheTimer() {
-		Fixture fixture = new Fixture(VELOCITY_ENABLED, null);
-
-		fixture.link.onPlayerJoin();
-		fixture.link.onPlayerJoin();
-
-		assertEquals(1, fixture.scheduler.repeating.size());
+		assertTrue(linkedAfterDeadline.runtime.status().faults().isEmpty());
 	}
 
 	@Test

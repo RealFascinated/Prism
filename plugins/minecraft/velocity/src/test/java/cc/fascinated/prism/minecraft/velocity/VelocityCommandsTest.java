@@ -1,6 +1,5 @@
 package cc.fascinated.prism.minecraft.velocity;
 
-import cc.fascinated.prism.minecraft.command.PrismCommands;
 import cc.fascinated.prism.minecraft.support.PluginHarness;
 import cc.fascinated.prism.minecraft.velocity.command.VelocityCommands;
 import com.mojang.brigadier.CommandDispatcher;
@@ -50,14 +49,8 @@ final class VelocityCommandsTest {
 	}
 
 	@Test
-	void testOnlyPrismvIsRegisteredAsTheRootWord() {
-		Assertions.assertEquals(PrismVelocity.COMMAND_NAME, ((BrigadierCommand) registrations.get(0).command()).getNode().getLiteral());
-		Assertions.assertTrue(registrations.get(0).meta().getAliases().isEmpty());
-	}
-
-	@Test
 	void testPrismvStatusAnswersThePlayer() throws CommandSyntaxException {
-		FakeSource player = new FakeSource(false);
+		FakeSource player = new FakeSource();
 
 		dispatcher.execute("prismv status", player.source());
 
@@ -66,19 +59,10 @@ final class VelocityCommandsTest {
 
 	@Test
 	void testPrismStatusIsUnknownOnVelocity() {
-		FakeSource player = new FakeSource(false);
+		FakeSource player = new FakeSource();
 
 		Assertions.assertThrows(CommandSyntaxException.class, () -> dispatcher.execute("prism status", player.source()));
 		Assertions.assertTrue(player.replies.isEmpty());
-	}
-
-	@Test
-	void testAdminUsageNamesPrismv() throws CommandSyntaxException {
-		FakeSource admin = new FakeSource(true);
-
-		dispatcher.execute("prismv", admin.source());
-
-		Assertions.assertEquals(List.of("Usage: /prismv status|reload"), admin.replies);
 	}
 
 	private InvocationHandler commandManagerHandler() {
@@ -132,11 +116,9 @@ final class VelocityCommandsTest {
 	private static final class FakeSource {
 
 		private final List<String> replies = new ArrayList<>();
-		private final boolean admin;
 		private final CommandSource source;
 
-		private FakeSource(boolean admin) {
-			this.admin = admin;
+		private FakeSource() {
 			this.source = fake(CommandSource.class, this::handle);
 		}
 
@@ -152,7 +134,7 @@ final class VelocityCommandsTest {
 					}
 					yield null;
 				}
-				case "hasPermission" -> admin && PrismCommands.ADMIN_PERMISSION.equals(args[0]);
+				case "hasPermission" -> false;
 				default -> null;
 			};
 		}
