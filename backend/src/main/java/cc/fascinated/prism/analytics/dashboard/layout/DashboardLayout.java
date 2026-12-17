@@ -35,9 +35,9 @@ public final class DashboardLayout {
 
 	/**
 	 * Adds a data panel. Without a {@code grid} the panel gets the default size of its type and goes to the first free
-	 * slot of the grid (below the last row, so it joins that section), or, when {@code after} is given, directly below that panel (below the header for a row) with
-	 * everything under it moving down. With a {@code grid} the panel keeps that position and size, raised to the
-	 * minimum, and anything it lands on is pushed down.
+	 * slot of the grid (below the last row, so it joins that section), or, when {@code after} is given, directly below
+	 * that panel (below the header for a row) with everything under it moving down. With a {@code grid} the panel keeps
+	 * that position and size, and anything it lands on is pushed down; a grid that does not fit is rejected.
 	 *
 	 * @param panels the current panels
 	 * @param newPanel the panel to add, with a unique {@code id} and a data panel {@code type}
@@ -67,6 +67,8 @@ public final class DashboardLayout {
 				setGrid(panel, left, top, width, height);
 				insertAt = list.indexOf(target) + 1;
 			}
+		} else {
+			validate(panel);
 		}
 		list.add(insertAt, panel);
 		return finish(list, id(panel));
@@ -92,7 +94,7 @@ public final class DashboardLayout {
 			moveRowBlock(list, panel, targetY);
 			return finish(list, null);
 		}
-		setGrid(panel, x, targetY, w(panel), h(panel));
+		setGrid(panel, Math.clamp(x, 0, COLUMNS - w(panel)), targetY, w(panel), h(panel));
 		return finish(list, id);
 	}
 
@@ -161,13 +163,12 @@ public final class DashboardLayout {
 	}
 
 	/**
-	 * Brings arbitrary panels into a valid, vertically packed layout: sizes raised to the minimum, panels pulled inside
-	 * the columns, overlaps resolved downwards and free space above panels closed. A layout that already satisfies
-	 * this is returned unchanged.
+	 * Packs a layout that is already valid: overlaps are resolved downwards and free space above panels is closed. A
+	 * panel whose grid does not fit is rejected, not moved (see {@code validate}).
 	 *
 	 * @param panels the panels to pack
 	 * @return the packed panels, in the same order
-	 * @throws ApiException 400 {@code invalid_dashboard} when a panel has an unknown type
+	 * @throws ApiException 400 {@code invalid_dashboard} when a panel's grid does not fit the columns or its minimum size
 	 */
 	public static ArrayNode compact(ArrayNode panels) {
 		return finish(packed(panels), null);
@@ -177,14 +178,13 @@ public final class DashboardLayout {
 		List<ObjectNode> list = new ArrayList<>();
 		for (JsonNode panel : panels) {
 			ObjectNode copy = ((ObjectNode) panel).deepCopy();
-			normalize(copy);
+			validate(copy);
 			list.add(copy);
 		}
 		return list;
 	}
 
 	private static ArrayNode finish(List<ObjectNode> list, String priorityId) {
-		list.forEach(DashboardLayout::normalize);
 		verticalCompact(list, priorityId);
 		return toArray(list);
 	}
@@ -196,23 +196,42 @@ public final class DashboardLayout {
 	}
 
 	/**
-	 * Forces a panel to a legal size and position: a row is one full-width line, a data panel is at least its minimum
-	 * size, at most the grid wide and fully inside the columns. A missing size defaults to the type's default.
+	 * Checks a panel's grid against the layout and rejects it when it does not fit, rather than moving it into place: a
+	 * row is one full-width line at the left edge, a data panel is at least its minimum size, at most the grid wide and
+	 * fully inside the columns. The error names the panel, so the caller can fix the value.
+	 *
+	 * @param panel the panel to check
+	 * @throws ApiException 400 {@code invalid_dashboard} when a grid value is missing, not an integer or outside those bounds
 	 */
-	private static void normalize(ObjectNode panel) {
-		JsonNode grid = panel.path("grid");
-		int top = Math.max(0, grid.path("y").asInt(0));
+	private static void validate(ObjectNode panel) {
+		if (!hasIntegerGrid(panel)) {
+			throw invalid("Panel " + id(panel) + " needs integer grid values x, y, w and h");
+		}
+		if (y(panel) < 0) {
+			throw invalid("Panel " + id(panel) + " starts above the top of the grid");
+		}
 		if (isRow(panel)) {
-			setGrid(panel, 0, top, COLUMNS, ROW_HEIGHT);
+			if (x(panel) != 0 || w(panel) != COLUMNS || h(panel) != ROW_HEIGHT) {
+				throw invalid("Row " + id(panel) + " must span all " + COLUMNS + " columns and be one unit high");
+			}
 			return;
 		}
 		LayoutSizes.PanelSizes sizes = LayoutSizes.of(typeOf(panel))
 			.orElseThrow(() -> invalid("Panel " + id(panel) + " has the unknown type " + typeOf(panel)));
-		int width = Math.clamp(grid.path("w").asInt(sizes.defaultSize().w()), sizes.minSize().w(), COLUMNS);
-		int height = Math.max(sizes.minSize().h(), grid.path("h").asInt(sizes.defaultSize().h()));
-		int left = Math.clamp(grid.path("x").asInt(0), 0, COLUMNS - width);
-		setGrid(panel, left, top, width, height);
+		boolean fits = w(panel) >= sizes.minSize().w() && w(panel) <= COLUMNS && h(panel) >= sizes.minSize().h()
+			&& x(panel) >= 0 && x(panel) + w(panel) <= COLUMNS;
+		if (!fits) {
+			throw invalid("Panel " + id(panel) + " must be at least " + sizes.minSize().w() + " by "
+				+ sizes.minSize().h() + " and stay within " + COLUMNS + " columns");
+		}
 	}
+
+	private static boolean hasIntegerGrid(ObjectNode panel) {
+		JsonNode grid = panel.path("grid");
+		return grid.isObject() && grid.path("x").isIntegralNumber() && grid.path("y").isIntegralNumber()
+			&& grid.path("w").isIntegralNumber() && grid.path("h").isIntegralNumber();
+	}
+
 
 	/**
 	 * Vertical compaction as the editor's grid does it: items in reading order, each moved up until it touches another

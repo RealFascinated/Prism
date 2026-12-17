@@ -11,18 +11,32 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>
  * Stat panels used to guess it from the query: the outer aggregation, or the inner one when a {@code sum} was fed by
  * an inner aggregation. The step applies the same rule once: {@code count} and {@code sum} become {@code sum},
- * {@code latest} becomes {@code last}, {@code min} and {@code max} stay, and every other aggregation becomes
- * {@code avg}. A panel that already has a {@code reduce} keeps it.
+ * {@code latest} becomes {@code last}, {@code min} and {@code max} stay, and the averaging, unique, percentile and
+ * seen-time aggregations become {@code avg}. The table is fixed here rather than read from {@code Aggregation}, so a
+ * later change to that enum cannot change what this step does to stored documents. An aggregation not in the table
+ * fails the migration rather than being guessed. A panel that already has a {@code reduce} keeps it.
  */
 @Component
 public class StatReduceMigration implements DashboardMigration {
 
-	private static final Map<String, String> REDUCE_OF_AGGREGATION = Map.of(
-		"count", "sum",
-		"sum", "sum",
-		"latest", "last",
-		"min", "min",
-		"max", "max");
+	private static final Map<String, String> REDUCE_OF_AGGREGATION = Map.ofEntries(
+		Map.entry("count", "sum"),
+		Map.entry("sum", "sum"),
+		Map.entry("latest", "last"),
+		Map.entry("min", "min"),
+		Map.entry("max", "max"),
+		Map.entry("avg", "avg"),
+		Map.entry("rate", "avg"),
+		Map.entry("unique", "avg"),
+		Map.entry("unique_actors", "avg"),
+		Map.entry("earliest", "avg"),
+		Map.entry("p50", "avg"),
+		Map.entry("p90", "avg"),
+		Map.entry("p95", "avg"),
+		Map.entry("p99", "avg"),
+		Map.entry("first_seen", "avg"),
+		Map.entry("last_seen", "avg"),
+		Map.entry("share_of_cohort", "avg"));
 
 	@Override
 	public int fromVersion() {
@@ -49,6 +63,11 @@ public class StatReduceMigration implements DashboardMigration {
 		if ("sum".equals(aggregation) && inner.has("aggregation")) {
 			aggregation = inner.path("aggregation").asString();
 		}
-		display.put("reduce", REDUCE_OF_AGGREGATION.getOrDefault(aggregation, "avg"));
+		String reduce = REDUCE_OF_AGGREGATION.get(aggregation);
+		if (reduce == null) {
+			throw new IllegalStateException("Stat panel " + panel.path("id").asString() + " has the aggregation '"
+				+ aggregation + "', which cannot be migrated to a reduce");
+		}
+		display.put("reduce", reduce);
 	}
 }

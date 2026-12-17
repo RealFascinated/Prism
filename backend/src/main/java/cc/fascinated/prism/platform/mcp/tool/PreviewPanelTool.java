@@ -7,6 +7,7 @@ import cc.fascinated.prism.platform.mcp.support.McpCall;
 import cc.fascinated.prism.platform.mcp.support.McpJson;
 import cc.fascinated.prism.platform.mcp.support.RequiresScope;
 import io.modelcontextprotocol.common.McpTransportContext;
+import java.util.HashMap;
 import java.util.Map;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
@@ -15,6 +16,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Component
 public class PreviewPanelTool {
+
+	/** The range the tool description promises when the caller leaves time out. */
+	private static final String DEFAULT_FROM = "now-24h";
+	private static final String DEFAULT_TO = "now";
 
 	private final PanelPreviewer previewer;
 	private final JsonMapper jsonMapper;
@@ -43,7 +48,11 @@ public class PreviewPanelTool {
 			+ "time. Default is the last 24 hours", required = false) Map<String, String> time,
 		@McpToolParam(description = "Values for ${name} filter values, as {\"name\": value}", required = false) Map<String, Object> variables) {
 		McpCall call = McpArguments.project(context, project);
+		Map<String, String> range = new HashMap<>(Map.of("from", DEFAULT_FROM, "to", DEFAULT_TO));
+		if (time != null) {
+			range.putAll(time);
+		}
 		return McpJson.write(previewer.preview(call.userId(), call.projectId(), jsonMapper.valueToTree(panel),
-			time == null ? Map.of() : time, variables == null ? Map.of() : variables));
+			range, variables == null ? Map.of() : variables));
 	}
 }

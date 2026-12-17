@@ -106,19 +106,26 @@ class DashboardLayoutPropertyTests {
 	}
 
 	private static ObjectNode explicitPanel(Random random, String id) {
-		return panel(id, TYPES.get(random.nextInt(TYPES.size())), random.nextInt(30), random.nextInt(40), random.nextInt(30), random.nextInt(12));
+		String type = TYPES.get(random.nextInt(TYPES.size()));
+		LayoutSizes.PanelSizes sizes = LayoutSizes.of(type).orElseThrow();
+		int width = sizes.minSize().w() + random.nextInt(LayoutSizes.GRID_COLUMNS - sizes.minSize().w() + 1);
+		int height = sizes.minSize().h() + random.nextInt(8);
+		int left = random.nextInt(LayoutSizes.GRID_COLUMNS - width + 1);
+		return panel(id, type, left, random.nextInt(40), width, height);
 	}
 
-	/** Moves every panel to a random position and size, so compaction has to repair arbitrary input. */
+	/**
+	 * Moves every data panel to a random position inside the columns, keeping its size, so compaction has to repair
+	 * overlaps and gaps in arbitrary input. Rows keep their full-width grid.
+	 */
 	private static ArrayNode scramble(Random random, ArrayNode panels) {
 		ArrayNode scrambled = LayoutAssertions.MAPPER.createArrayNode();
 		for (JsonNode node : panels) {
 			ObjectNode copy = ((ObjectNode) node).deepCopy();
 			ObjectNode grid = (ObjectNode) copy.get("grid");
-			grid.put("x", random.nextInt(30));
+			boolean row = "row".equals(copy.path("type").asString());
+			grid.put("x", row ? 0 : random.nextInt(LayoutSizes.GRID_COLUMNS - grid.get("w").asInt() + 1));
 			grid.put("y", random.nextInt(40));
-			grid.put("w", random.nextInt(30));
-			grid.put("h", random.nextInt(12));
 			scrambled.add(copy);
 		}
 		return scrambled;

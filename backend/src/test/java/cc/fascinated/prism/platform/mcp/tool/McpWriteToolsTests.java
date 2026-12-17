@@ -390,8 +390,9 @@ class McpWriteToolsTests extends IntegrationTestBase {
 						"purchase");
 					panel.put("id", id);
 					if (random.nextBoolean()) {
-						panel.put("grid", Map.of("x", random.nextInt(30), "y", random.nextInt(40), "w",
-							1 + random.nextInt(30), "h", 1 + random.nextInt(12)));
+						int width = 6 + random.nextInt(19);
+						panel.put("grid", Map.of("x", random.nextInt(25 - width), "y", random.nextInt(40), "w",
+							width, "h", 4 + random.nextInt(9)));
 					}
 					operations.add(op("add_panel", "panel", panel, "after", random.nextBoolean() ? target : null));
 					ids.add(id);

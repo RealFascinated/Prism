@@ -1,5 +1,6 @@
 package cc.fascinated.prism.platform.mcp.preview;
 
+import cc.fascinated.prism.analytics.dashboard.canonical.DashboardCanonicaliser;
 import cc.fascinated.prism.analytics.dashboard.layout.DashboardPanels;
 import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
 import cc.fascinated.prism.analytics.dashboard.validation.DashboardDefinitionValidator;
@@ -42,10 +43,7 @@ public class PanelPreviewer {
 	static final int MAX_SERIES = 10;
 	static final int MAX_ROWS = 20;
 
-	private static final String DEFAULT_REDUCE = "last";
 	private static final Set<String> ZERO_FILLED = Set.of("count", "sum", "unique_actors", "unique");
-	private static final String DEFAULT_FROM = "now-24h";
-	private static final String DEFAULT_TO = "now";
 
 	private final AccessService accessService;
 	private final DashboardDefinitionValidator validator;
@@ -70,31 +68,36 @@ public class PanelPreviewer {
 	 * @param userId the caller
 	 * @param projectId the project to query
 	 * @param panel the panel as it would appear in a dashboard; id, title and grid may be left out
-	 * @param time the {@code from} and {@code to} of the range; either may be left out
+	 * @param time the {@code from} and {@code to} of the range, both required
 	 * @param variables values for the {@code ${name}} filter values of the panel; a variable left out or empty drops
 	 * its filter, as in the viewer
 	 * @return the summary, or only the problems when the panel is not valid
 	 * @throws ApiException 404 or 403 from the access check, 400 {@code invalid_panel} for a row or a non-object,
-	 * 400 {@code invalid_time}, 503 {@code query_unavailable} when the database cannot answer
+	 * 400 {@code invalid_time} for a missing or bad end of the range, 503 {@code query_unavailable} when the database
+	 * cannot answer
 	 */
 	public McpPanelPreview preview(UUID userId, UUID projectId, JsonNode panel, Map<String, String> time,
 		Map<String, Object> variables) {
 		accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW);
-		ObjectNode prepared = prepare(panel, variables);
+		String fromText = requireTime(time, "from");
+		String toText = requireTime(time, "to");
+		ObjectNode definition = wrap(prepare(panel, variables), fromText, toText);
 		List<McpProblem> problems = McpProblems
-			.describe(validator.collectProblems(projectId, wrap(prepared)));
+			.describe(validator.collectProblems(projectId, definition));
 		if (!problems.isEmpty()) {
 			return new McpPanelPreview(null, null, null, null, null, null, null, null, null, null, null, null, null,
 				null, null, problems, null);
 		}
+		DashboardCanonicaliser.fill(definition);
+		ObjectNode canonical = (ObjectNode) definition.path("panels").path(0);
 		Instant now = clock.instant();
-		Instant from = RelativeTimes.resolve(time.getOrDefault("from", DEFAULT_FROM), now);
-		Instant to = RelativeTimes.resolve(time.getOrDefault("to", DEFAULT_TO), now);
-		ObjectNode query = (ObjectNode) prepared.path("query");
+		Instant from = RelativeTimes.resolve(fromText, now);
+		Instant to = RelativeTimes.resolve(toText, now);
+		ObjectNode query = (ObjectNode) canonical.path("query");
 		query.put("from", from.toString());
 		query.put("to", to.toString());
-		boolean stat = DashboardPanels.STAT.equals(prepared.path("type").asString());
-		String reduce = prepared.path("display").path("reduce").asString(DEFAULT_REDUCE);
+		boolean stat = DashboardPanels.STAT.equals(canonical.path("type").asString());
+		String reduce = canonical.path("display").path("reduce").asString();
 		if (stat && !query.has("metrics") && "sum".equals(reduce)) {
 			toWholeRange(query);
 		}
@@ -171,8 +174,25 @@ public class PanelPreviewer {
 			case "avg" -> present.stream().mapToDouble(Double::doubleValue).average().orElse(0);
 			case "min" -> present.stream().mapToDouble(Double::doubleValue).min().orElse(0);
 			case "max" -> present.stream().mapToDouble(Double::doubleValue).max().orElse(0);
-			default -> present.getLast();
+			case "last" -> present.getLast();
+			default -> throw new IllegalStateException("No stat reduce named " + reduce);
 		};
+	}
+
+	/**
+	 * Reads one end of the requested range.
+	 *
+	 * @param time the range as the caller sent it
+	 * @param end {@code from} or {@code to}
+	 * @return the time text for that end
+	 * @throws ApiException 400 {@code invalid_time} when the end is missing
+	 */
+	private static String requireTime(Map<String, String> time, String end) {
+		String text = time.get(end);
+		if (text == null) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_time", "time." + end + " is required");
+		}
+		return text;
 	}
 
 	/**
@@ -274,10 +294,10 @@ public class PanelPreviewer {
 		}
 	}
 
-	private ObjectNode wrap(ObjectNode panel) {
+	private ObjectNode wrap(ObjectNode panel, String from, String to) {
 		ObjectNode definition = jsonMapper.createObjectNode();
 		definition.put("schema_version", DashboardMigrator.CURRENT_VERSION);
-		definition.putObject("time").put("from", DEFAULT_FROM).put("to", DEFAULT_TO);
+		definition.putObject("time").put("from", from).put("to", to);
 		ArrayNode panels = definition.putArray("panels");
 		panels.add(panel);
 		return definition;

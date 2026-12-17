@@ -112,8 +112,22 @@ public class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
 			case NoResourceFoundException ignored -> "not_found";
 			case NoHandlerFoundException ignored -> "not_found";
 			case HandlerMethodValidationException ignored -> "validation_failed";
-			default -> status.value() == 404 ? "not_found" : "bad_request";
+			default -> defaultCode(status);
 		};
+	}
+
+	/**
+	 * Picks the code for a Spring exception this class does not name, from its status alone: a server error is
+	 * {@code internal_error}, a 404 is {@code not_found} and any other client error is {@code bad_request}.
+	 *
+	 * @param status the status Spring resolved for the exception
+	 * @return the code for that status
+	 */
+	private static String defaultCode(HttpStatusCode status) {
+		if (status.is5xxServerError()) {
+			return "internal_error";
+		}
+		return status.value() == 404 ? "not_found" : "bad_request";
 	}
 
 	private ResponseEntity<Object> withCode(Exception exception, ProblemDetail body, HttpHeaders headers, HttpStatusCode status,

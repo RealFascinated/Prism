@@ -276,7 +276,7 @@ public class McpDashboardWriter {
 		}
 		return orgRepository.findById(access.project().getOrgId())
 			.map((org) -> "/" + org.getSlug() + "/" + access.project().getSlug() + "/dashboards/" + dashboardId)
-			.orElse(null);
+			.orElseThrow(() -> new IllegalStateException("Project " + access.project().getId() + " has no org"));
 	}
 
 	/**
@@ -309,8 +309,7 @@ public class McpDashboardWriter {
 			try {
 				McpPanelPreview preview = previewer.preview(call.userId(), call.projectId(), panel, time, variables);
 				if (Boolean.TRUE.equals(preview.empty())) {
-					warnings.add("Panel " + id + " returned no data for " + time.getOrDefault("from", "now-24h")
-						+ " to " + time.getOrDefault("to", "now")
+					warnings.add("Panel " + id + " returned no data for " + time.get("from") + " to " + time.get("to")
 						+ (preview.hints() == null ? "" : ". " + String.join(" ", preview.hints())));
 				}
 			} catch (ApiException failure) {

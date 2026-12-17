@@ -34,7 +34,8 @@ public final class RelativeTimes {
 				case "m" -> Duration.ofMinutes(1);
 				case "h" -> Duration.ofHours(1);
 				case "d" -> Duration.ofDays(1);
-				default -> Duration.ofDays(7);
+				case "w" -> Duration.ofDays(7);
+			default -> throw new IllegalStateException("unit not covered by the time pattern: " + relative.group(2));
 			};
 			return now.minus(unit.multipliedBy(amount));
 		}

@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.actor.service.session;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.ActivityWindow;
@@ -250,6 +251,14 @@ class SessionReplayTests {
 			new PartitionSegment("lobby-a", T0, T0 + MINUTE),
 			new PartitionSegment("lobby-b", T0 + MINUTE, T0 + 2 * MINUTE),
 			new PartitionSegment("lobby-c", T0 + 2 * MINUTE, T0 + 3 * MINUTE));
+	}
+
+	@Test
+	void switchWithoutADestinationFailsInsteadOfKeepingTheOldPartition() {
+		assertThatThrownBy(() -> replayStream(movingStream(), List.of(
+			join(T0, Map.of("destination", "lobby-a")),
+			switchEvent(T0 + MINUTE, Map.of()))))
+			.isInstanceOf(IllegalStateException.class);
 	}
 
 	@Test

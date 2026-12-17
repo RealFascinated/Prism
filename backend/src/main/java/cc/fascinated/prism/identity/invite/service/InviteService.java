@@ -314,7 +314,10 @@ public class InviteService {
 	}
 
 	private void sendMail(InviteRow invite, String token, UUID inviterId) {
-		String inviter = userService.findDisplayNames(List.of(inviterId)).getOrDefault(inviterId, "Someone");
+		String inviter = userService.findDisplayNames(List.of(inviterId)).get(inviterId);
+		if (inviter == null) {
+			throw new IllegalStateException("Inviter " + inviterId + " has no display name");
+		}
 		mailer.send(invite.getEmail(), MailTemplate.INVITE, Map.of("inviter", inviter,
 			"org", findOrg(invite.getOrgId()).getName(), "link", publicUrl.link("/accept-invite", "token", token),
 			"expiresIn", Durations.describe(properties.lifetime())));

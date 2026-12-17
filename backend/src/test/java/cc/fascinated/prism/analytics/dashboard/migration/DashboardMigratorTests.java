@@ -82,6 +82,13 @@ class DashboardMigratorTests {
 			+ "\"panels\":" + panels + "}");
 	}
 
+	@Test
+	void statPanelWithAnUnknownAggregationFailsTheMigrationInsteadOfGuessingAReduce() {
+		ObjectNode document = versionTwo("[{\"id\":\"a\",\"type\":\"stat\",\"query\":{\"aggregation\":\"mystery\"}}]");
+
+		assertThatThrownBy(() -> migrator.migrate(document, 2)).isInstanceOf(IllegalStateException.class);
+	}
+
 	private String reduceOf(ObjectNode document, int index) {
 		return document.path("panels").get(index).path("display").path("reduce").asString();
 	}

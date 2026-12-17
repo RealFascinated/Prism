@@ -75,11 +75,12 @@ public class FilterSql {
 				return (operator == FilterOperator.STARTS_WITH ? "startsWith(" : "endsWith(") + expression + ", {" + name
 					+ ":String})";
 			}
-			default -> {
-				String expression = textExpression.apply(filter.property());
-				parameters.put(name, scalarText(filter.value()));
-				return expression + (operator == FilterOperator.EQ ? " = " : " != ") + "{" + name + ":String}";
-			}
+				case EQ, NEQ -> {
+					String expression = textExpression.apply(filter.property());
+					parameters.put(name, scalarText(filter.value()));
+					return expression + (operator == FilterOperator.EQ ? " = " : " != ") + "{" + name + ":String}";
+				}
+				default -> throw new IllegalStateException("No SQL for filter operator " + operator);
 		}
 	}
 

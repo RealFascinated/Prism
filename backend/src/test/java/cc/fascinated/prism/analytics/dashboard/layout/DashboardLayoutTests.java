@@ -41,7 +41,9 @@ class DashboardLayoutTests {
 				"missing"),
 			Arguments.of((ThrowingCallable) () -> DashboardLayout.place(start, panelWithoutGrid("", "stat"), null), ""),
 			Arguments.of((ThrowingCallable) () -> DashboardLayout.move(panels(), "x", 0, 0), ""),
-			Arguments.of((ThrowingCallable) () -> DashboardLayout.compact(panels(panel("a", "gauge", 0, 0, 6, 4))), ""));
+			Arguments.of((ThrowingCallable) () -> DashboardLayout.compact(panels(panel("a", "gauge", 0, 0, 6, 4))), ""),
+			Arguments.of((ThrowingCallable) () -> DashboardLayout.place(start, panel("n", "stat", 20, 0, 6, 4), null), ""),
+			Arguments.of((ThrowingCallable) () -> DashboardLayout.compact(panels(panel("a", "stat", 0, 0, 30, 4))), ""));
 	}
 
 	@Test
@@ -151,12 +153,12 @@ class DashboardLayoutTests {
 	}
 
 	@Test
-	void compactRepairsOverlapsSizesAndColumns() {
-		ArrayNode start = panels(panel("a", "timeseries", 0, 0, 12, 8), panel("b", "timeseries", 6, 2, 30, 1),
-			panel("c", "stat", 23, 0, 1, 1));
+	void compactResolvesOverlapsByPushingDownwards() {
+		ArrayNode start = panels(panel("a", "timeseries", 0, 0, 12, 8), panel("b", "timeseries", 6, 2, 12, 8),
+			panel("c", "stat", 18, 0, 6, 4));
 		ArrayNode packed = DashboardLayout.compact(start);
-		assertThat(grid(packed, "b")).containsExactly(0, 8, 24, 4);
-		assertThat(grid(packed, "c")).containsExactly(21, 0, 3, 3);
+		assertThat(grid(packed, "b")).containsExactly(6, 8, 12, 8);
+		assertThat(grid(packed, "c")).containsExactly(18, 0, 6, 4);
 		assertGuarantees(packed);
 	}
 }

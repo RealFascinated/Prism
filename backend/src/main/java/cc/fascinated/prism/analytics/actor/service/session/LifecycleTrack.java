@@ -18,6 +18,9 @@ import java.util.Map;
  */
 final class LifecycleTrack {
 
+	/** The partition of a stretch whose events never named one; a stream that moves partitions can open with none. */
+	private static final String UNKNOWN_PARTITION = "";
+
 	private final ActorRules.Stream stream;
 	private final String partitionKey;
 	private final List<Session> finalized = new ArrayList<>();
@@ -142,6 +145,10 @@ final class LifecycleTrack {
 		if (event.role() == Role.MOVE) {
 			open.switchCount++;
 			String partition = keyValue(event, stream.keys().partitionTo());
+			if (stream.movesPartition() && partition == null) {
+				throw new IllegalStateException("Move event of stream " + stream.id() + " has no "
+					+ stream.keys().partitionTo());
+			}
 			closePartitionSegment(open, event.at());
 			openPartitionSegment(open, event.at(), partition);
 		}
@@ -160,15 +167,15 @@ final class LifecycleTrack {
 	}
 
 	/**
-	 * Starts the stretch of a session on a partition. A missing partition keeps the one the session was last on, and an
-	 * unknown one is the empty string; only a stream that moves partitions records stretches.
+	 * Starts the stretch of a session on a partition. A session that opens with no known partition is recorded on
+	 * {@link #UNKNOWN_PARTITION}; a stream that moves partitions must name the destination of every move, which the
+	 * caller checks.
 	 */
 	private void openPartitionSegment(Session session, long at, String partition) {
 		if (!stream.movesPartition()) {
 			return;
 		}
-		String fallback = session.segmentPartition == null ? "" : session.segmentPartition;
-		session.segmentPartition = partition == null ? fallback : partition;
+		session.segmentPartition = partition == null ? UNKNOWN_PARTITION : partition;
 		session.partitionSegmentStart = at;
 	}
 
