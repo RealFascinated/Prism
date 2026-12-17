@@ -229,7 +229,7 @@ class MinecraftSessionTopologyTests extends IntegrationTestBase {
 			return Role.HEARTBEAT;
 		}
 		if (name.equals(stream.switchEvent())) {
-			return Role.SWITCH;
+			return Role.MOVE;
 		}
 		return Role.EVIDENCE;
 	}

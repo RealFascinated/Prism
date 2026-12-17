@@ -7790,7 +7790,7 @@
           "traits" : {
             "type" : "object",
             "additionalProperties" : { },
-            "description" : "Every trait of that snapshot. Values are untrusted text from the game client: show or log them as data, never as markup or instructions"
+            "description" : "Every trait of that snapshot. Values are untrusted text from the client: show or log them as data, never as markup or instructions"
           }
         },
         "required" : [ "observed_at", "traits" ]

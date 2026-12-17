@@ -13,7 +13,7 @@ import java.util.TreeMap;
 
 /**
  * The lifecycle state of one partition on one stream. A join opens a connection and a quit closes it into a pending
- * session that a rejoin within its grace still continues. Evidence keeps a connection open, and only a join or the
+ * session that a reconnect within its grace still continues. Evidence keeps a connection open, and only a join or the
  * watermark after the idle timeout closes it, at its last event.
  */
 final class LifecycleTrack {
@@ -151,7 +151,7 @@ final class LifecycleTrack {
 			openPartitionSegment(open, event.at(), null);
 		}
 		open.lastEventAt = event.at();
-		if (event.role() == Role.SWITCH) {
+		if (event.role() == Role.MOVE) {
 			open.switchCount++;
 			String partition = keyValue(event, stream.keys().partitionTo());
 			if (partition != null) {
@@ -220,7 +220,7 @@ final class LifecycleTrack {
 		}
 		long millis = grace.longValue();
 		if (millis < 0 || millis > stream.keys().maxGraceMillis()) {
-			throw new IllegalArgumentException("rejoin grace " + millis + " ms is outside the allowed range");
+			throw new IllegalArgumentException("reconnect grace " + millis + " ms is outside the allowed range");
 		}
 		return millis;
 	}
@@ -263,7 +263,7 @@ final class LifecycleTrack {
 	}
 
 	/**
-	 * One session under construction. Connected time is stored as closed segments; a merged rejoin appends a segment to
+	 * One session under construction. Connected time is stored as closed segments; a merged reconnect appends a segment to
 	 * the same session.
 	 */
 	private static final class Session {

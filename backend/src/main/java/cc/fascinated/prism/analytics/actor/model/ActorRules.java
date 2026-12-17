@@ -48,17 +48,17 @@ public record ActorRules(int version, String kind, String label, Set<ApiKeyKind>
 
 	/**
 	 * A lifecycle stream. A join opens a session, a quit closes it, and heartbeats keep it open. The grace is how long
-	 * after a quit a rejoin on the same stream still continues the session.
+	 * after a quit a reconnect on the same stream still continues the session.
 	 *
 	 * @param id the stream's slug, unique within its preset
-	 * @param movesPartition whether the stream's events may move a session to another partition with the switch event
+	 * @param movesPartition whether the stream's events may move a session to another partition with the move event
 	 * @param layers the reporting layers whose events the stream reads; an event must come from one of them
 	 * @param join the event that opens a session
 	 * @param heartbeat the event that keeps a session open
 	 * @param quit the event that closes a session
 	 * @param switchEvent the event that moves a session to another partition, or {@code null}; only with
 	 *                    {@code movesPartition}
-	 * @param graceSeconds the rejoin grace in seconds
+	 * @param graceSeconds the reconnect grace in seconds
 	 * @param keys the property keys the stream reads from its events
 	 */
 	@JsonIgnoreProperties(ignoreUnknown = false)
@@ -72,8 +72,8 @@ public record ActorRules(int version, String kind, String label, Set<ApiKeyKind>
 	 * @param partitionTo the key that names the partition a session joins or moves to
 	 * @param partitionFrom the key that names the partition a session leaves or moves from
 	 * @param maxNameLength the longest partition name in characters
-	 * @param grace the key that carries the rejoin grace frozen into an entry event, in milliseconds
-	 * @param maxGraceMillis the longest rejoin grace an event may carry, in milliseconds
+	 * @param grace the key that carries the reconnect grace frozen into an entry event, in milliseconds
+	 * @param maxGraceMillis the longest reconnect grace an event may carry, in milliseconds
 	 * @param activity the keys of a backend activity report, or {@code null} when the stream has none
 	 */
 	@JsonIgnoreProperties(ignoreUnknown = false)

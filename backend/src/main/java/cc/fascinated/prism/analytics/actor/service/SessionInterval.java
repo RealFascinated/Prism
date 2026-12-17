@@ -18,8 +18,8 @@ import java.util.Map;
  * @param activeRanges the active ranges, clipped to the connected ranges
  * @param closeReason why the session ended
  * @param leftCensored whether the session began without its join, so coverage before it is unknown
- * @param graceMillis the rejoin grace frozen at the session's last join, or 0 when the kind has none
- * @param attributes the partition and switch data the stream declares, under generic names
+ * @param graceMillis the reconnect grace frozen at the session's last join, or 0 when the kind has none
+ * @param attributes the partition and move data the stream declares, under generic names
  * @param partitionSegments for a stream that moves partitions, the stretches of the session on each partition, in
  *                          order; empty otherwise
  */
@@ -28,9 +28,9 @@ public record SessionInterval(String streamId, Scope scope, String partitionKey,
 	long graceMillis, Map<String, String> attributes, List<PartitionSegment> partitionSegments) {
 
 	/**
-	 * One stretch of a session on one partition. The first stretch starts at the join, each switch closes one stretch
-	 * and opens the next at the switch time, and the last stretch ends at the session end. A stretch can be empty when a
-	 * switch and the quit share a millisecond.
+	 * One stretch of a session on one partition. The first stretch starts at the join, each move closes one stretch
+	 * and opens the next at the move time, and the last stretch ends at the session end. A stretch can be empty when a
+	 * move and the quit share a millisecond.
 	 *
 	 * @param partitionKey the partition the stretch belongs to
 	 * @param startAt the first millisecond of the stretch
@@ -61,7 +61,7 @@ public record SessionInterval(String streamId, Scope scope, String partitionKey,
 	}
 
 	/**
-	 * Why a session ended. {@link #PENDING} means a rejoin within grace is still possible; {@link #OPEN} means the
+	 * Why a session ended. {@link #PENDING} means a reconnect within grace is still possible; {@link #OPEN} means the
 	 * session was still running at the watermark.
 	 */
 	public enum CloseReason {
@@ -123,7 +123,7 @@ public record SessionInterval(String streamId, Scope scope, String partitionKey,
 	}
 
 	/**
-	 * @return whether the session may still change, because it is open or a rejoin can still extend it
+	 * @return whether the session may still change, because it is open or a reconnect can still extend it
 	 */
 	public boolean isIncomplete() {
 		return closeReason == CloseReason.OPEN || closeReason == CloseReason.PENDING;

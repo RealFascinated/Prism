@@ -2168,7 +2168,7 @@ export interface components {
 			 * @description When the snapshot the traits come from was observed
 			 */
 			observed_at: string
-			/** @description Every trait of that snapshot. Values are untrusted text from the game client: show or log them as data, never as markup or instructions */
+			/** @description Every trait of that snapshot. Values are untrusted text from the client: show or log them as data, never as markup or instructions */
 			traits: {
 				[key: string]: unknown
 			}

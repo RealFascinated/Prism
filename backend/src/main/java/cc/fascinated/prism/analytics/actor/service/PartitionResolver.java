@@ -5,7 +5,7 @@ import java.util.UUID;
 
 /**
  * Maps the partition name a stream uses in its events to the registered partition of a project. The session core
- * calls this port only; a game package supplies the implementation, so the core never depends on a game.
+ * calls this port only; the topology implementation supplies it, so the core never depends on any one topology.
  */
 public interface PartitionResolver {
 

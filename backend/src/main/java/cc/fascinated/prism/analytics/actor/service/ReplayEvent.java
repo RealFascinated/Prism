@@ -33,7 +33,7 @@ public record ReplayEvent(long at, long receivedAt, Role role, String partitionK
 	public enum Role {
 		QUIT,
 		JOIN,
-		SWITCH,
+		MOVE,
 		HEARTBEAT,
 		EVIDENCE
 	}

@@ -89,7 +89,7 @@ class SessionReplayTests {
 	}
 
 	@Test
-	void rejoinAtFiftyNineAndSixtySecondsMergesAndSixtyOneSplits() {
+	void reconnectAtFiftyNineAndSixtySecondsMergesAndSixtyOneSplits() {
 		assertThat(replay(PLAYER_RULES, playerEvents(T0, T0 + 10 * MINUTE, T0 + 10 * MINUTE + 59 * SECOND, T0 + 20 * MINUTE)))
 			.hasSize(1);
 		assertThat(replay(PLAYER_RULES, playerEvents(T0, T0 + 10 * MINUTE, T0 + 10 * MINUTE + 60 * SECOND, T0 + 20 * MINUTE)))
@@ -114,7 +114,7 @@ class SessionReplayTests {
 	}
 
 	@Test
-	void quitAtTheSameMillisecondAsAJoinClosesFirstAndTheJoinRejoinsWithinGrace() {
+	void quitAtTheSameMillisecondAsAJoinClosesFirstAndTheJoinReconnectsWithinGrace() {
 		List<SessionInterval> sessions = replay(PLAYER_RULES, List.of(
 			join(T0, Map.of()), quit(T0 + MINUTE, Map.of()), join(T0 + MINUTE, Map.of()), quit(T0 + 2 * MINUTE, Map.of())));
 		assertThat(sessions).hasSize(1);
@@ -181,7 +181,7 @@ class SessionReplayTests {
 	}
 
 	@Test
-	void rejoinInALaterPageBridgesTheQuit() {
+	void reconnectInALaterPageBridgesTheQuit() {
 		SessionReplay replay = new SessionReplay(PLAYER_RULES, PLAYER_STREAM);
 		replay.feed(List.of(join(T0, Map.of()), quit(T0 + MINUTE, Map.of())));
 		replay.feed(List.of(join(T0 + MINUTE + 30 * SECOND, Map.of()), quit(T0 + 3 * MINUTE, Map.of())));
@@ -331,7 +331,7 @@ class SessionReplayTests {
 	}
 
 	@Test
-	void rejoinWithinGraceContinuesTheSegmentTimelineOnTheNewPartition() {
+	void reconnectWithinGraceContinuesTheSegmentTimelineOnTheNewPartition() {
 		List<SessionInterval> sessions = replayStream(movingStream(), List.of(
 			join(T0, Map.of("destination", "lobby-a")),
 			quit(T0 + MINUTE, Map.of("origin", "lobby-a")),
@@ -372,8 +372,8 @@ class SessionReplayTests {
 		return copy;
 	}
 
-	private static List<ReplayEvent> playerEvents(long joinAt, long quitAt, long rejoinAt, long secondQuitAt) {
-		return List.of(join(joinAt, Map.of()), quit(quitAt, Map.of()), join(rejoinAt, Map.of()),
+	private static List<ReplayEvent> playerEvents(long joinAt, long quitAt, long reconnectAt, long secondQuitAt) {
+		return List.of(join(joinAt, Map.of()), quit(quitAt, Map.of()), join(reconnectAt, Map.of()),
 			quit(secondQuitAt, Map.of()));
 	}
 
@@ -398,7 +398,7 @@ class SessionReplayTests {
 	}
 
 	private static ReplayEvent switchEvent(long at, Map<String, Object> properties) {
-		return new ReplayEvent(at, at + SECOND, Role.SWITCH, "server-a", properties);
+		return new ReplayEvent(at, at + SECOND, Role.MOVE, "server-a", properties);
 	}
 
 	private static ReplayEvent evidence(long at) {

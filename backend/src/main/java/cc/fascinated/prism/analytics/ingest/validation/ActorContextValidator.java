@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Applies what a pack and an actor kind declare to one event: the catalogue's fields and layers, the kind's identity
  * and required context, the stream keys and bounds of lifecycle events, the event's property schema and the reserved
- * trait snapshot. Every name and bound comes from the pack or preset, so a new game or kind needs no change here.
+ * trait snapshot. Every name and bound comes from the pack or preset, so a new kind needs no change here.
  * <p>
  * Events that the catalogue does not describe are only checked against the kind they name, so custom events keep
  * working in every project.
@@ -152,7 +152,7 @@ public class ActorContextValidator {
 	}
 
 	/**
-	 * Checks the stream keys of every lifecycle stream the event belongs to: the partition names, the rejoin grace of a
+	 * Checks the stream keys of every lifecycle stream the event belongs to: the partition names, the reconnect grace of a
 	 * join and the activity window of a heartbeat or quit.
 	 */
 	private static void checkStreams(String eventName, ActorRules rules, Map<String, Object> context) {

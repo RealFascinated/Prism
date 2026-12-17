@@ -14,7 +14,7 @@ import java.util.TreeMap;
  * Replays one actor's events on one stream into sessions. Lifecycle kinds run one state machine per partition; inactivity
  * kinds split their evidence into visits at gaps. The replay is incremental: {@link #feed} takes events in
  * {@link ReplayEvent#ORDER} in any number of pages, and {@link #finish} closes the state at the watermark. Every name,
- * key and bound comes from the rules and stream, so the core knows no game.
+ * key and bound comes from the rules and stream, so the core stays generic.
  */
 public final class SessionReplay {
 
