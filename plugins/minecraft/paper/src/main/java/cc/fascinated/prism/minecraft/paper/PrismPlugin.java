@@ -18,7 +18,11 @@ import cc.fascinated.prism.minecraft.paper.listener.PlayerListener;
 import cc.fascinated.prism.minecraft.paper.listener.WorldListener;
 import cc.fascinated.prism.minecraft.paper.platform.PaperLog;
 import cc.fascinated.prism.minecraft.paper.scheduler.ServerTasks;
+import cc.fascinated.prism.minecraft.paper.vote.NuVotifierVotes;
+import cc.fascinated.prism.minecraft.paper.vote.VotePlayers;
 import cc.fascinated.prism.minecraft.platform.PluginPlatform;
+import cc.fascinated.prism.minecraft.vote.VoteRecorder;
+import cc.fascinated.prism.minecraft.vote.VoteTally;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import io.leangen.geantyref.TypeToken;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
@@ -50,12 +54,15 @@ public final class PrismPlugin extends JavaPlugin {
 	private ServerCollectors serverCollectors;
 	private PingCollector pingCollector;
 	private Runnable cancelPingReadings;
+	private VoteRecorder voteRecorder;
+	private boolean votesInstalled;
 
 	@Override
 	public void onEnable() {
 		tasks = ServerTasks.create(this);
 		DiskConfigStore configStore = new DiskConfigStore(getDataFolder().toPath().resolve("config.yml"));
 		PaperLog log = new PaperLog(getLogger());
+		voteRecorder = new VoteRecorder(VotePlayers::resolve, (point) -> runtime.reportBackendPoint(point));
 		WorldTally worldTally = new WorldTally();
 		WorldListener worldListener = new WorldListener(worldTally);
 		worldListener.registerLoadedWorlds();
@@ -69,7 +76,7 @@ public final class PrismPlugin extends JavaPlugin {
 			(destination, config) -> new BackendLifecycle(destination, config.sessions(), pingCollector::heartbeatProperties),
 			log,
 			Clock.systemUTC(),
-			() -> runtime == null ? PluginActivity.NONE : new PluginActivity(runtime.trackedPlayers(), Map.of()),
+			() -> runtime == null ? PluginActivity.NONE : new PluginActivity(runtime.trackedPlayers(), Map.of(), voteTally()),
 			Bukkit.getName(),
 			Bukkit.getMinecraftVersion(),
 			getPluginMeta().getVersion(),
@@ -89,6 +96,12 @@ public final class PrismPlugin extends JavaPlugin {
 		getServer().getPluginManager().registerEvents(playerListener, this);
 		getServer().getPluginManager().registerEvents(new ActivityListener(runtime), this);
 		getServer().getPluginManager().registerEvents(worldListener, this);
+		if (getServer().getPluginManager().getPlugin(NuVotifierVotes.PLUGIN_NAME) != null) {
+			getServer().getPluginManager().registerEvents(new NuVotifierVotes(voteRecorder, tasks), this);
+			votesInstalled = true;
+		} else {
+			log.info("Vote tracking is idle because no vote plugin is installed.");
+		}
 		registerCommand();
 
 		playerListener.reconcileOnlinePlayers();
@@ -151,6 +164,15 @@ public final class PrismPlugin extends JavaPlugin {
 				}
 			});
 		}
+	}
+
+	/**
+	 * Returns the vote counts for the status command.
+	 *
+	 * @return the counts, or {@link VoteTally#NOT_INSTALLED} when no vote plugin is installed
+	 */
+	private VoteTally voteTally() {
+		return votesInstalled ? voteRecorder.tally() : VoteTally.NOT_INSTALLED;
 	}
 
 	/**

@@ -17,6 +17,7 @@ cloud-bungee = "2.0.1"
 configurate = "4.2.0"
 adventure = "4.26.1"
 viaversion = "5.11.0"
+nuvotifier = "2.7.2"
 
 [libraries]
 cloud-core = { module = "org.incendo:cloud-core", version.ref = "cloud-core" }
@@ -33,6 +34,8 @@ bungeecord-api = { module = "net.md-5:bungeecord-api", version.ref = "bungeecord
 floodgate-api = { module = "org.geysermc.floodgate:api", version.ref = "floodgate" }
 geyser-api = { module = "org.geysermc.geyser:api", version.ref = "geyser" }
 viaversion-api = { module = "com.viaversion:viaversion-api", version.ref = "viaversion" }
+nuvotifier-api = { module = "com.github.NuVotifier.NuVotifier:nuvotifier-api", version.ref = "nuvotifier" }
+nuvotifier-bukkit = { module = "com.github.NuVotifier.NuVotifier:nuvotifier-bukkit", version.ref = "nuvotifier" }
 shadow-gradle-plugin = { module = "com.gradleup.shadow:shadow-gradle-plugin", version.ref = "shadow" }
 configurate-yaml = { module = "org.spongepowered:configurate-yaml", version.ref = "configurate" }
 mockbukkit = { module = "org.mockbukkit.mockbukkit:mockbukkit-v1.21", version.ref = "mockbukkit" }

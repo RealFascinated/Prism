@@ -44,4 +44,9 @@ public final class FoliaTasks implements ServerTasks.Backend {
 		}
 		task.run();
 	}
+
+	@Override
+	public void runOnServerThread(Runnable task) {
+		Bukkit.getGlobalRegionScheduler().execute(plugin, task);
+	}
 }

@@ -141,6 +141,14 @@ Install Floodgate on the entry owner to count Bedrock players. The owner is the 
 
 Coverage limit: a standalone or remote Geyser without Floodgate cannot be told apart from Java from the local server, because its players authenticate as Java accounts. They are reported as `java`. If a bridge lookup fails, the entry is sent without `platform` and the other entry facts are unchanged.
 
+## Votes
+
+Paper and Folia record votes that [NuVotifier](https://github.com/NuVotifier/NuVotifier) receives. Install NuVotifier (its plugin name is `Votifier`) on the Paper server that should record them; there is no Prism setting for it. Without it, vote tracking stays idle and `/prism status` says so. Velocity and BungeeCord do not record votes.
+
+Each vote becomes a `player.vote` event for the player it names, tagged with the vote site's name. Create the vote site in Prism and set this server as its reporter, or Prism discards the votes. Only the site name and the voting player's name are read; the voter's address is never read or sent.
+
+A vote is matched only to a player who is online or already cached by this server, and the name must match exactly, including letter case. Other votes are skipped and counted in `/prism status`. Prism does not deduplicate votes, because NuVotifier gives no unique vote ID: a vote site that repeats a callback is recorded again.
+
 ## Link a server
 
 Create a secret key in the project's settings under API keys (it starts with `prism_sk_`; public `prism_pk_` keys are refused). Then run this from the console, or as an admin in game:
@@ -153,7 +161,7 @@ On Velocity, use `/prismv link <api_key>`. On BungeeCord, use `/prismb link <api
 
 ## Commands and admin notices
 
-- `/prism status` on Paper, or `/prismv status` on Velocity, shows the version, the server name, the connection state, the last success and error, event and metric counts, queued, in-flight and dropped items, tracked players and collector readings, and every current problem.
+- `/prism status` on Paper, or `/prismv status` on Velocity, shows the version, the server name, the connection state, the last success and error, event and metric counts, queued, in-flight and dropped items, tracked players, vote counts, collector readings, and every current problem.
 - `/prism reload` on Paper, `/prismv reload` on Velocity or `/prismb reload` on BungeeCord (console or `prism.admin`), reads `config.yml` again. Changing the key or URL opens a new connection and abandons anything still queued on the old one, which is counted in the status.
 - Admins see the one problem that needs action when they join. The console reports a problem when it appears and again every five minutes while it lasts, and says when delivery recovers.
 

@@ -17,6 +17,11 @@ dependencyResolutionManagement {
 				includeGroup("com.viaversion")
 			}
 		}
+		maven("https://jitpack.io") {
+			content {
+				includeGroupByRegex("com\\.github\\.NuVotifier.*")
+			}
+		}
 	}
 }
 

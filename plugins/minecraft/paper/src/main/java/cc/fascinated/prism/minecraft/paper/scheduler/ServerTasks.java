@@ -60,6 +60,15 @@ public final class ServerTasks implements PluginScheduler {
 	}
 
 	/**
+	 * Runs a task on the server's main thread, for Bukkit calls that are not safe on the thread that fired an event.
+	 *
+	 * @param task the work to run
+	 */
+	public void runOnServerThread(Runnable task) {
+		backend.runOnServerThread(task);
+	}
+
+	/**
 	 * Converts an interval to whole server ticks, never less than one.
 	 *
 	 * @param interval the interval to convert
@@ -119,6 +128,13 @@ public final class ServerTasks implements PluginScheduler {
 		 * @param task what to run
 		 */
 		void runOnSenderThread(CommandSender sender, Runnable task);
+
+		/**
+		 * Runs a task on the server's main thread, for Bukkit calls that are not safe on the thread that fired an event.
+		 *
+		 * @param task what to run
+		 */
+		void runOnServerThread(Runnable task);
 	}
 
 	/** Paper's backend, on the Bukkit scheduler. */
@@ -149,6 +165,11 @@ public final class ServerTasks implements PluginScheduler {
 				return;
 			}
 			task.run();
+		}
+
+		@Override
+		public void runOnServerThread(Runnable task) {
+			Bukkit.getScheduler().runTask(plugin, task);
 		}
 	}
 }

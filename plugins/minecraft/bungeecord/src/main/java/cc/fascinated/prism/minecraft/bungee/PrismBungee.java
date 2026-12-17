@@ -84,7 +84,7 @@ public final class PrismBungee extends Plugin {
 	private PluginActivity activity() {
 		ProxyOnlineCollector collector = online;
 		return new PluginActivity(network.onlineCount(),
-			runtime.serverId() == null || collector == null ? Map.of() : collector.readings());
+			runtime.serverId() == null || collector == null ? Map.of() : collector.readings(), null);
 	}
 
 	private record BungeeLog(Logger logger) implements PluginLog {

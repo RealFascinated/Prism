@@ -5,6 +5,7 @@ import cc.fascinated.prism.client.delivery.DeliveryCounts;
 import cc.fascinated.prism.client.delivery.DeliveryError;
 import cc.fascinated.prism.client.delivery.DeliveryStats;
 import cc.fascinated.prism.minecraft.lifecycle.PluginActivity;
+import cc.fascinated.prism.minecraft.vote.VoteTally;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,6 +50,9 @@ public final class StatusRenderer {
 		for (Map.Entry<String, String> reading : activity.collectorReadings().entrySet()) {
 			lines.add(Component.text("Collector " + reading.getKey() + ": " + reading.getValue()));
 		}
+		if (activity.votes() != null) {
+			lines.add(Component.text(voteLabel(activity.votes())));
+		}
 		for (PluginFault fault : status.faults()) {
 			lines.add(Component.text("Problem: " + fault.detail() + (fault.setting() == null ? "" : " (" + fault.setting() + ")")));
 		}
@@ -86,6 +90,15 @@ public final class StatusRenderer {
 
 	private static String registrationLabel(Instant registeredAt) {
 		return registeredAt == null ? "Not registered yet" : "Registered at " + registeredAt;
+	}
+
+	private static String voteLabel(VoteTally votes) {
+		if (!votes.sourceInstalled()) {
+			return "Votes: idle, no vote plugin detected";
+		}
+		return "Votes: received " + votes.received() + ", recorded " + votes.recorded()
+			+ ", skipped " + (votes.skippedUnknownPlayer() + votes.skippedInvalidSite())
+			+ " (unknown player " + votes.skippedUnknownPlayer() + ", invalid site " + votes.skippedInvalidSite() + ")";
 	}
 
 	private static String countLine(String label, ToLongFunction<DeliveryCounts> pick, DeliveryStats delivery) {

@@ -98,7 +98,7 @@ public final class PrismVelocity {
 	private PluginActivity activity() {
 		ProxyOnlineCollector collector = online;
 		return new PluginActivity(network.onlineCount(),
-			runtime.serverId() == null || collector == null ? Map.of() : collector.readings());
+			runtime.serverId() == null || collector == null ? Map.of() : collector.readings(), null);
 	}
 
 	private record VelocityLog(Logger logger) implements PluginLog {
