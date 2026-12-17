@@ -157,7 +157,7 @@ public class MinecraftServerController {
 		@PathVariable UUID projectId, @PathVariable UUID serverId,
 		@Valid @RequestBody DeleteMinecraftServerRequest request) {
 		MinecraftServerRow deletion = serverService.requestDeletion(currentUser.id(), projectId, serverId, request);
-		deletionScheduler.schedule(projectId, serverId, deletion.getDeletionJobId());
+		deletionScheduler.schedule(projectId, serverId, deletion.getDeletionJobId(), deletion.getDeletionRequestedAt());
 		return MinecraftServerResponse.of(deletion);
 	}
 }

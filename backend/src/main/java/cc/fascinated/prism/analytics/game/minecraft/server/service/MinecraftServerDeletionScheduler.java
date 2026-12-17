@@ -2,7 +2,7 @@ package cc.fascinated.prism.analytics.game.minecraft.server.service;
 
 import cc.fascinated.prism.analytics.game.minecraft.server.task.MinecraftServerDeletionTasks;
 import com.github.kagkarlsson.scheduler.SchedulerClient;
-import java.time.Clock;
+import java.time.Instant;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -14,23 +14,24 @@ import org.springframework.stereotype.Component;
 public class MinecraftServerDeletionScheduler {
 
 	private final SchedulerClient schedulerClient;
-	private final Clock clock;
 
-	public MinecraftServerDeletionScheduler(SchedulerClient schedulerClient, Clock clock) {
+	public MinecraftServerDeletionScheduler(SchedulerClient schedulerClient) {
 		this.schedulerClient = schedulerClient;
-		this.clock = clock;
 	}
 
 	/**
-	 * Queues the job for a deletion. A job already queued under the same ID is kept, so a repeated request can safely
-	 * queue it again if the first attempt failed after the request committed.
+	 * Queues the job for a deletion, due when the ingest drain window closes: the job has nothing to do before then, so
+	 * a run that starts earlier would only wait and reschedule itself. A job already queued under the same ID is kept, so
+	 * a repeated request can safely queue it again if the first attempt failed after the request committed.
 	 *
 	 * @param projectId the project the server belongs to
 	 * @param serverId the server being deleted
 	 * @param jobId the deletion's job ID
+	 * @param requestedAt the time the deletion was requested
 	 */
-	public void schedule(UUID projectId, UUID serverId, UUID jobId) {
+	public void schedule(UUID projectId, UUID serverId, UUID jobId, Instant requestedAt) {
+		Instant drainedAt = requestedAt.plus(MinecraftServerDeletionService.INGEST_DRAIN_WINDOW);
 		schedulerClient.scheduleIfNotExists(MinecraftServerDeletionTasks.DELETE_SERVER.instance(jobId.toString())
-			.data(new MinecraftServerDeletionTasks.Job(projectId, serverId)).build(), clock.instant());
+			.data(new MinecraftServerDeletionTasks.Job(projectId, serverId)).build(), drainedAt);
 	}
 }

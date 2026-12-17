@@ -252,8 +252,17 @@ public class ClickHouseMigrator {
 		if (shape.getLong("leased") == 0) {
 			return new LockState("", true);
 		}
-		List<GenericRecord> holders = client.queryAll("SELECT owner, toUInt32(" + LEASE_COLUMN + " < now64(3, 'UTC')) "
-			+ "AS expired FROM " + table + " ORDER BY " + LEASE_COLUMN + " DESC LIMIT 1");
+		List<GenericRecord> holders;
+		try {
+			holders = client.queryAll("SELECT owner, toUInt32(" + LEASE_COLUMN + " < now64(3, 'UTC')) "
+				+ "AS expired FROM " + table + " ORDER BY " + LEASE_COLUMN + " DESC LIMIT 1");
+		} catch (RuntimeException exception) {
+			// The owner released the lock between the check above and this read, so the table is gone and nothing holds it.
+			if (isUnknownTable(exception)) {
+				return null;
+			}
+			throw exception;
+		}
 		if (holders.isEmpty()) {
 			return new LockState("", true);
 		}

@@ -190,6 +190,24 @@ class ClickHouseMigratorTests {
 	}
 
 	@Test
+	void regressionLockReleasedWhileBeingReadIsNotAnError() throws Exception {
+		createLock("finishing-run", "now64(3, 'UTC') + toIntervalSecond(60)");
+		AtomicBoolean released = new AtomicBoolean();
+		Client releasingClient = mock(Client.class, delegatesTo(client));
+		doAnswer((invocation) -> {
+			if (released.compareAndSet(false, true)) {
+				client.execute("DROP TABLE " + ClickHouseMigrator.LOCK_TABLE).join();
+			}
+			return client.queryAll(invocation.<String>getArgument(0));
+		}).when(releasingClient).queryAll(startsWith("SELECT owner"));
+
+		new ClickHouseMigrator(releasingClient, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN).migrate();
+
+		assertThat(count("SELECT count() FROM schema_migrations")).isEqualTo(BUNDLED_MIGRATION_COUNT);
+		assertThat(lockCount()).isZero();
+	}
+
+	@Test
 	void concurrentRunnersApplyEachMigrationOnce() throws Exception {
 		ExecutorService executor = Executors.newFixedThreadPool(3);
 		try {
