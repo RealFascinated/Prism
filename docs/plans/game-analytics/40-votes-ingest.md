@@ -62,7 +62,7 @@ Check async dispatch, forwarded notifications, prefixed names, offline cached, u
 ```bash
 set -e
 docker compose -f docker/compose.dev.yml up -d
-test "$(find backend/src/main/resources/db/migration/postgres -name '*__vote_sites.sql' | wc -l)" -eq 1
+test "$(find backend/src/main/resources/db/migration/postgres -name '*__minecraft_vote_sites.sql' | wc -l)" -eq 1
 (cd backend && flock "$TMPDIR/gradle.lock" ./gradlew exportOpenApi > "$TMPDIR/gradle-40-api.log" 2>&1)
 (cd frontend && bun run generate:api)
 (cd backend && flock "$TMPDIR/gradle.lock" ./gradlew test --tests 'cc.fascinated.prism.platform.mcp.*' > "$TMPDIR/gradle-40-mcp.log" 2>&1)

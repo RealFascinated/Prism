@@ -15,6 +15,7 @@ public enum AuditTargetType {
 	METRIC("metric"),
 	MINECRAFT_SERVER("minecraft_server"),
 	MINECRAFT_DOMAIN("minecraft_domain"),
+	MINECRAFT_VOTE_SITE("minecraft_vote_site"),
 	SEGMENT("segment");
 
 	private final String value;

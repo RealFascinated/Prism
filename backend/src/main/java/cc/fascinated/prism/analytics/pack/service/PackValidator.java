@@ -77,6 +77,9 @@ public final class PackValidator {
 			if (!managedKeyRegistryIds.contains(managed.registry())) {
 				throw reject("managed key " + managed.key() + " names an unknown registry " + managed.registry());
 			}
+			if (managed.owner() != null && managed.owner().isBlank()) {
+				throw reject("managed key " + managed.key() + " has a blank owner property");
+			}
 		}
 	}
 

@@ -20,8 +20,9 @@ import java.util.UUID;
  *                       whose request carried a trusted forwarded address
  * @param projectId the project the batch was sent to
  * @param managedKeys the registry of each event property whose values must name registered entities
+ * @param managedKeyOwners the event property that must name each managed key's owner, for the keys that declare one
  */
 public record ActorBatchContext(ApiKeyKind keyKind, Map<String, ActorRules> rulesByKind,
 	Map<String, EventDescriptor> eventsByName, Map<String, Schema> propertySchemas, Optional<String> browserAddress,
-	UUID projectId, Map<String, ManagedKeyRegistry> managedKeys) {
+	UUID projectId, Map<String, ManagedKeyRegistry> managedKeys, Map<String, String> managedKeyOwners) {
 }

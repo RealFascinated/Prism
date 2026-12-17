@@ -110,6 +110,10 @@ The entry owner sends `platform` on `network.join`: `bedrock` when Floodgate, or
 
 The entry owner may send `join_host` on `network.join`, the host the player connected to. Prism records it only when the host is on the project's join domain list (Domains settings). Any other host, or none, leaves `join_host` off that event, and the join still counts. Hosts are never added from traffic, so a host must be listed before its joins can appear under Domains or in `list_property_values`.
 
+### Votes
+
+A vote list's vote is sent as `player.vote` on the backend layer with `site` (the name the list reports) and `server` (the reporting server). Prism accepts it only when the site is listed, enabled and reported by that server in the project's Vote sites settings. Any other vote is refused: `unregistered_managed_value` for an unknown or disabled site, `managed_value_owner_mismatch` for a server that is not the site's reporter. Votes never count as joins or activity.
+
 ## After the first flush
 
 Wait one flush interval, then `list_metrics` to confirm the metric and its kind, `list_metric_labels` to confirm the labels, and build panels from the metrics guide topic.

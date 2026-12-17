@@ -249,7 +249,7 @@ public class IngestService {
 		Map<String, EventDescriptor> eventsByName = pack.events().stream()
 			.collect(Collectors.toMap(EventDescriptor::name, Function.identity()));
 		return new ActorBatchContext(principal.kind(), rulesByKind, eventsByName, pack.propertySchemas(), browserAddress,
-			principal.projectId(), managedKeysOf(pack));
+			principal.projectId(), managedKeysOf(pack), managedKeyOwnersOf(pack));
 	}
 
 	/**
@@ -264,6 +264,22 @@ public class IngestService {
 			managedKeys.put(managed.key(), managedKeyRegistries.require(managed.registry()));
 		}
 		return managedKeys;
+	}
+
+	/**
+	 * Resolves the event property that must name the owner of each managed key that declares one.
+	 *
+	 * @param pack the project's pack
+	 * @return the owner property of each owned managed key, keyed by key
+	 */
+	private static Map<String, String> managedKeyOwnersOf(ProjectPack pack) {
+		Map<String, String> owners = new LinkedHashMap<>();
+		for (ManagedKey managed : pack.managedKeys()) {
+			if (managed.owner() != null) {
+				owners.put(managed.key(), managed.owner());
+			}
+		}
+		return owners;
 	}
 
 	/**

@@ -42,6 +42,21 @@
 		}
 		},
 		{"name": "player.death", "label": "Player died", "layers": ["backend"], "firstActivity": false, "fields": [{"key": "server", "format": "UUIDV7"}], "enriched": []},
+		{
+			"name": "player.vote",
+			"label": "Player voted",
+			"layers": ["backend"],
+			"firstActivity": false,
+			"fields": [{"key": "server", "format": "UUIDV7"}, {"key": "site", "format": "TEXT"}],
+			"enriched": [],
+			"schema": {
+				"type": "object",
+				"required": ["site"],
+				"properties": {
+					"site": {"type": "string", "minLength": 1, "maxLength": 64}
+				}
+			}
+		},
 		{"name": "prism.actor_traits", "label": "Player traits", "layers": ["backend"], "firstActivity": false, "fields": [{"key": "server", "format": "UUIDV7"}], "enriched": []},
 		{
 			"name": "network.join",
@@ -98,5 +113,5 @@
 		{"name": "minecraft.world_size_bytes", "label": "World size", "labels": ["server", "world"]}
 	],
 	"sessionTopology": "minecraft",
-	"managedKeys": [{"key": "server", "registry": "minecraft_servers"}, {"key": "join_host", "registry": "minecraft_join_domains"}]
+	"managedKeys": [{"key": "server", "registry": "minecraft_servers"}, {"key": "join_host", "registry": "minecraft_join_domains"}, {"key": "site", "registry": "minecraft_vote_sites", "owner": "server"}]
 }

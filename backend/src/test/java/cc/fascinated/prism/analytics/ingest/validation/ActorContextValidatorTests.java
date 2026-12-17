@@ -42,7 +42,7 @@ class ActorContextValidatorTests {
 	private static final IngestProperties PROPERTIES = new IngestProperties(500, 1_048_576, 64, 128, 1024, 128,
 		Duration.ofDays(7), Duration.ofHours(1), 128, 16, 256, Duration.ofHours(1), 512, 1000, 20_000);
 	private static final Set<String> SESSION_TOPOLOGY_IDS = Set.of("default", "minecraft");
-	private static final PackRegistry PACKS = new PackRegistry(MAPPER, List.of("generic", "minecraft"), SESSION_TOPOLOGY_IDS, Set.of("minecraft_servers", "minecraft_join_domains"));
+	private static final PackRegistry PACKS = new PackRegistry(MAPPER, List.of("generic", "minecraft"), SESSION_TOPOLOGY_IDS, Set.of("minecraft_servers", "minecraft_join_domains", "minecraft_vote_sites"));
 	private static final GeoProperties GEO_OFF = new GeoProperties(false, Path.of("unused"), null, null);
 	private static final EventValidator VALIDATOR = new EventValidator(PROPERTIES,
 		new ActorContextValidator(PROPERTIES),
@@ -92,7 +92,7 @@ class ActorContextValidatorTests {
 		ActorRules rules = withStreamKeys(rulesByKind(minecraft).get("player"), new StreamKeys("target", null, 8,
 			"grace_ms", 1000, new ActivityWindow("active_ms", "window_ms", 300_000)));
 		ActorBatchContext batch = new ActorBatchContext(ApiKeyKind.SECRET, Map.of("player", rules),
-			eventsByName(minecraft), minecraft.propertySchemas(), Optional.empty(), UUID.randomUUID(), Map.of());
+			eventsByName(minecraft), minecraft.propertySchemas(), Optional.empty(), UUID.randomUUID(), Map.of(), Map.of());
 
 		assertThat(outcome(playerEvent("player.join", "backend", "\"target\":\"lobby\",\"grace_ms\":1000"), batch))
 			.isEqualTo("accepted");
@@ -213,7 +213,7 @@ class ActorContextValidatorTests {
 
 	private static ActorBatchContext batchOf(ProjectPack pack) {
 		return new ActorBatchContext(ApiKeyKind.SECRET, rulesByKind(pack), eventsByName(pack),
-			pack.propertySchemas(), Optional.empty(), UUID.randomUUID(), Map.of());
+			pack.propertySchemas(), Optional.empty(), UUID.randomUUID(), Map.of(), Map.of());
 	}
 
 	/**

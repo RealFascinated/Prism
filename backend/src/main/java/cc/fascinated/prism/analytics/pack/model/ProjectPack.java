@@ -95,8 +95,10 @@ public record ProjectPack(String type, String label, List<String> pageIds, List<
 	 * @param key the event property and metric label name
 	 * @param registry the ID of the registry that decides which values are registered; a registry may drop an unregistered
 	 *                 value from its event instead of rejecting the event
+	 * @param owner the event property that must hold the ID of the entity's owner, such as the server that reports a vote
+	 *              site, or {@code null} when the value has no owner to check
 	 */
 	@JsonIgnoreProperties(ignoreUnknown = false)
-	public record ManagedKey(String key, String registry) {
+	public record ManagedKey(String key, String registry, String owner) {
 	}
 }

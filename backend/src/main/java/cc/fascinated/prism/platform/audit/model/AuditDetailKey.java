@@ -22,7 +22,8 @@ public enum AuditDetailKey {
 	FROM("from"),
 	TO("to"),
 	LABELS("labels"),
-	HOST("host");
+	HOST("host"),
+	SITE("site");
 
 	private final String value;
 

@@ -32,6 +32,18 @@ public interface ManagedKeyRegistry {
 	Map<String, RejectionCode> refusals(UUID projectId, Collection<String> values);
 
 	/**
+	 * Returns the owner of each registered value that has one. A pack names an owner property on a managed key to require
+	 * that the event carrying the value comes from its owner; registries whose entities have no owner keep the default.
+	 *
+	 * @param projectId the project the values were sent to
+	 * @param values the distinct registered values to look up, never empty
+	 * @return the owner ID of each value that has one, keyed by the value
+	 */
+	default Map<String, UUID> ownersOf(UUID projectId, Collection<String> values) {
+		return Map.of();
+	}
+
+	/**
 	 * Whether a refused value is removed from its event and the event is stored anyway, instead of the event being
 	 * rejected. Used where the value is an optional label whose absence must not lose the event's facts.
 	 *

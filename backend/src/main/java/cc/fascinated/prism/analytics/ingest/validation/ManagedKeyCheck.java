@@ -70,6 +70,50 @@ public final class ManagedKeyCheck {
 	}
 
 	/**
+	 * A value of an owned managed key, with the owner the event named for it.
+	 *
+	 * @param index the item's index in the batch
+	 * @param value the value of the managed key
+	 * @param owner the owner the item names, or {@code null} when it names none
+	 */
+	public record OwnedValue(int index, String value, String owner) {
+	}
+
+	/**
+	 * Refuses the items whose event names an owner other than the one the registry records for their value. An item
+	 * already refused is not checked again, and a value the registry records no owner for is left to its refusal.
+	 *
+	 * @param projectId the project the batch was sent to
+	 * @param registriesByKey the registry of each owned managed key
+	 * @param valuesByKey the values of each owned managed key in the batch, keyed like {@code registriesByKey}
+	 * @param refused the items already refused, which are kept as they are
+	 * @return {@code refused} with the owner mismatches added
+	 */
+	public static Map<Integer, Refusal> refusedOwnerMismatches(UUID projectId,
+		Map<String, ManagedKeyRegistry> registriesByKey, Map<String, List<OwnedValue>> valuesByKey,
+		Map<Integer, Refusal> refused) {
+		Map<Integer, Refusal> all = new HashMap<>(refused);
+		for (Map.Entry<String, List<OwnedValue>> entry : valuesByKey.entrySet()) {
+			List<OwnedValue> values = entry.getValue().stream()
+				.filter((value) -> !all.containsKey(value.index()))
+				.toList();
+			if (values.isEmpty()) {
+				continue;
+			}
+			Set<String> distinct = values.stream().map(OwnedValue::value)
+				.collect(Collectors.toCollection(LinkedHashSet::new));
+			Map<String, UUID> owners = registriesByKey.get(entry.getKey()).ownersOf(projectId, distinct);
+			for (OwnedValue value : values) {
+				UUID owner = owners.get(value.value());
+				if (owner != null && !owner.toString().equals(value.owner())) {
+					all.put(value.index(), new Refusal(entry.getKey(), RejectionCode.MANAGED_VALUE_OWNER_MISMATCH));
+				}
+			}
+		}
+		return all;
+	}
+
+	/**
 	 * Describes why an item was refused for a managed key value.
 	 *
 	 * @param refusal the refusal of the item
@@ -78,6 +122,9 @@ public final class ManagedKeyCheck {
 	public static String refusalMessage(Refusal refusal) {
 		if (refusal.code() == RejectionCode.SERVER_DELETED) {
 			return "The " + refusal.key() + " value belongs to a deleted server and no longer accepts data";
+		}
+		if (refusal.code() == RejectionCode.MANAGED_VALUE_OWNER_MISMATCH) {
+			return "The " + refusal.key() + " value is reported by another server in this project";
 		}
 		return "The " + refusal.key() + " value is not registered in this project";
 	}

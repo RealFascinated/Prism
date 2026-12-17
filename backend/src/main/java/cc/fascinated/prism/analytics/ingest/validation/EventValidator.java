@@ -98,6 +98,16 @@ public class EventValidator {
 		}
 		Map<Integer, ManagedKeyCheck.Refusal> refused = ManagedKeyCheck.refusedIndexes(batch.projectId(), rejecting,
 			valuesByKey);
+		Map<String, ManagedKeyRegistry> owned = new LinkedHashMap<>();
+		Map<String, List<ManagedKeyCheck.OwnedValue>> ownedValuesByKey = new LinkedHashMap<>();
+		for (Map.Entry<String, String> ownerKey : batch.managedKeyOwners().entrySet()) {
+			if (rejecting.containsKey(ownerKey.getKey())) {
+				owned.put(ownerKey.getKey(), rejecting.get(ownerKey.getKey()));
+				ownedValuesByKey.put(ownerKey.getKey(), ownedValues(stored, acceptedIndexes, ownerKey.getKey(),
+					ownerKey.getValue()));
+			}
+		}
+		refused = ManagedKeyCheck.refusedOwnerMismatches(batch.projectId(), owned, ownedValuesByKey, refused);
 		List<ValidatedEvent> kept = new ArrayList<>(stored.size());
 		List<RejectedEvent> refusedEvents = new ArrayList<>(rejected);
 		for (int position = 0; position < stored.size(); position++) {
@@ -155,6 +165,23 @@ public class EventValidator {
 		for (int position = 0; position < events.size(); position++) {
 			if (events.get(position).properties().get(key) instanceof String value) {
 				values.add(new ManagedKeyCheck.IndexedValue(acceptedIndexes.get(position), value));
+			}
+		}
+		return values;
+	}
+
+	/**
+	 * Collects the string value of an owned key from each accepted event, with the owner the event names in its owner
+	 * property.
+	 */
+	private static List<ManagedKeyCheck.OwnedValue> ownedValues(List<ValidatedEvent> events,
+		List<Integer> acceptedIndexes, String key, String ownerKey) {
+		List<ManagedKeyCheck.OwnedValue> values = new ArrayList<>();
+		for (int position = 0; position < events.size(); position++) {
+			ValidatedEvent event = events.get(position);
+			if (event.properties().get(key) instanceof String value) {
+				String owner = event.properties().get(ownerKey) instanceof String text ? text : null;
+				values.add(new ManagedKeyCheck.OwnedValue(acceptedIndexes.get(position), value, owner));
 			}
 		}
 		return values;

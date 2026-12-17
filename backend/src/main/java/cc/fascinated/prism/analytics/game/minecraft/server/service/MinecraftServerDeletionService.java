@@ -4,6 +4,7 @@ import cc.fascinated.prism.analytics.clickhouse.maintenance.MetricDataMaintenanc
 import cc.fascinated.prism.analytics.clickhouse.write.ClickHouseInserter;
 import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerDeletionStage;
 import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerRow;
+import cc.fascinated.prism.analytics.game.minecraft.vote.service.MinecraftVoteSiteService;
 import cc.fascinated.prism.common.exception.ApiException;
 import java.time.Clock;
 import java.time.Duration;
@@ -37,15 +38,17 @@ public class MinecraftServerDeletionService {
 	private final MinecraftServerDeletionStore store;
 	private final MinecraftServerEventMaintenance eventMaintenance;
 	private final MetricDataMaintenance metricMaintenance;
+	private final MinecraftVoteSiteService voteSiteService;
 	private final ClickHouseInserter inserter;
 	private final Clock clock;
 
 	public MinecraftServerDeletionService(MinecraftServerDeletionStore store,
 		MinecraftServerEventMaintenance eventMaintenance, MetricDataMaintenance metricMaintenance,
-		ClickHouseInserter inserter, Clock clock) {
+		MinecraftVoteSiteService voteSiteService, ClickHouseInserter inserter, Clock clock) {
 		this.store = store;
 		this.eventMaintenance = eventMaintenance;
 		this.metricMaintenance = metricMaintenance;
+		this.voteSiteService = voteSiteService;
 		this.inserter = inserter;
 		this.clock = clock;
 	}
@@ -111,7 +114,13 @@ public class MinecraftServerDeletionService {
 				}
 				inserter.flushAsyncInserts();
 			}
-			case DELETING_EVENTS -> eventMaintenance.deleteEvents(projectId, serverId);
+			case DELETING_EVENTS -> {
+				if (index == 0) {
+					eventMaintenance.deleteEvents(projectId, serverId);
+				} else {
+					voteSiteService.deleteOfReporter(projectId, serverId);
+				}
+			}
 			case DELETING_METRICS -> {
 				List<String> pointTables = MetricDataMaintenance.pointTables();
 				if (index < pointTables.size()) {
@@ -141,7 +150,8 @@ public class MinecraftServerDeletionService {
 	 */
 	static int unitCount(MinecraftServerDeletionStage stage) {
 		return switch (stage) {
-			case DRAINING_INGEST, DELETING_EVENTS -> 1;
+			case DRAINING_INGEST -> 1;
+			case DELETING_EVENTS -> 2;
 			case DELETING_METRICS -> MetricDataMaintenance.pointTables().size() + 1;
 			case DELETING_SERIES -> 2;
 		};

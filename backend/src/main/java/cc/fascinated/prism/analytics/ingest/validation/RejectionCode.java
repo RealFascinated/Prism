@@ -26,7 +26,8 @@ public enum RejectionCode {
 	TOO_MANY_BUCKETS,
 	UNREGISTERED_MANAGED_VALUE,
 	MANAGED_SERIES_LIMIT,
-	SERVER_DELETED;
+	SERVER_DELETED,
+	MANAGED_VALUE_OWNER_MISMATCH;
 
 	public String wireName() {
 		return name().toLowerCase(java.util.Locale.ROOT);

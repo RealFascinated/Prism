@@ -306,11 +306,231 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/minecraft/vote-sites/{siteId}" : {
+      "get" : {
+        "tags" : [ "minecraft-vote-site-controller" ],
+        "summary" : "Get a vote site",
+        "operationId" : "get_1",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "siteId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "404" : {
+            "description" : "Not Found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put" : {
+        "tags" : [ "minecraft-vote-site-controller" ],
+        "summary" : "Update a vote site",
+        "operationId" : "update_1",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "siteId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "X-XSRF-TOKEN",
+          "in" : "header",
+          "description" : "Copy of the XSRF-TOKEN cookie",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MinecraftVoteSiteUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "400" : {
+            "description" : "Bad Request",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not Found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflict",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "minecraft-vote-site-controller" ],
+        "summary" : "Remove a vote site",
+        "operationId" : "delete_1",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "siteId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "expectedRevision",
+          "in" : "query",
+          "description" : "The revision the site had when it was read",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "X-XSRF-TOKEN",
+          "in" : "header",
+          "description" : "Copy of the XSRF-TOKEN cookie",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "404" : {
+            "description" : "Not Found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflict",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{projectId}/minecraft/domains/{domainId}" : {
       "get" : {
         "tags" : [ "minecraft-domain-controller" ],
         "summary" : "Get a join domain",
-        "operationId" : "get_1",
+        "operationId" : "get_2",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -354,7 +574,7 @@
       "put" : {
         "tags" : [ "minecraft-domain-controller" ],
         "summary" : "Update a join domain",
-        "operationId" : "update_1",
+        "operationId" : "update_2",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -445,7 +665,7 @@
       "delete" : {
         "tags" : [ "minecraft-domain-controller" ],
         "summary" : "Remove a join domain",
-        "operationId" : "delete_1",
+        "operationId" : "delete_2",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -530,7 +750,7 @@
       "get" : {
         "tags" : [ "project-icon-controller" ],
         "summary" : "Get the project icon",
-        "operationId" : "get_2",
+        "operationId" : "get_3",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -758,7 +978,7 @@
       "get" : {
         "tags" : [ "dashboard-controller" ],
         "summary" : "Get a dashboard",
-        "operationId" : "get_3",
+        "operationId" : "get_4",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -812,7 +1032,7 @@
       "put" : {
         "tags" : [ "dashboard-controller" ],
         "summary" : "Update a dashboard",
-        "operationId" : "update_2",
+        "operationId" : "update_3",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -913,7 +1133,7 @@
       "delete" : {
         "tags" : [ "dashboard-controller" ],
         "summary" : "Delete a dashboard",
-        "operationId" : "delete_2",
+        "operationId" : "delete_3",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -1673,6 +1893,127 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/minecraft/vote-sites" : {
+      "get" : {
+        "tags" : [ "minecraft-vote-site-controller" ],
+        "summary" : "List vote sites",
+        "operationId" : "list_1",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "404" : {
+            "description" : "Not Found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "minecraft-vote-site-controller" ],
+        "summary" : "Add a vote site",
+        "operationId" : "create_1",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "X-XSRF-TOKEN",
+          "in" : "header",
+          "description" : "Copy of the XSRF-TOKEN cookie",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MinecraftVoteSiteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MinecraftVoteSiteResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad Request",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflict",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{projectId}/minecraft/servers/{serverId}/restore" : {
       "post" : {
         "tags" : [ "minecraft-server-controller" ],
@@ -1946,7 +2287,7 @@
       "get" : {
         "tags" : [ "minecraft-domain-controller" ],
         "summary" : "List join domains",
-        "operationId" : "list_1",
+        "operationId" : "list_2",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -1982,7 +2323,7 @@
       "post" : {
         "tags" : [ "minecraft-domain-controller" ],
         "summary" : "Add a join domain",
-        "operationId" : "create_1",
+        "operationId" : "create_2",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -2152,7 +2493,7 @@
       "get" : {
         "tags" : [ "project-member-controller" ],
         "summary" : "List project members",
-        "operationId" : "list_2",
+        "operationId" : "list_3",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -2287,7 +2628,7 @@
       "get" : {
         "tags" : [ "dashboard-controller" ],
         "summary" : "List dashboards",
-        "operationId" : "list_3",
+        "operationId" : "list_4",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -2336,7 +2677,7 @@
       "post" : {
         "tags" : [ "dashboard-controller" ],
         "summary" : "Create a dashboard",
-        "operationId" : "create_2",
+        "operationId" : "create_3",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -2599,7 +2940,7 @@
       "get" : {
         "tags" : [ "api-key-controller" ],
         "summary" : "List API keys",
-        "operationId" : "list_4",
+        "operationId" : "list_5",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -2648,7 +2989,7 @@
       "post" : {
         "tags" : [ "api-key-controller" ],
         "summary" : "Create an API key",
-        "operationId" : "create_3",
+        "operationId" : "create_4",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -2743,7 +3084,7 @@
       "get" : {
         "tags" : [ "org-controller" ],
         "summary" : "List my organisations",
-        "operationId" : "list_5",
+        "operationId" : "list_6",
         "responses" : {
           "200" : {
             "description" : "Organisations you belong to, with your role",
@@ -2773,7 +3114,7 @@
       "post" : {
         "tags" : [ "org-controller" ],
         "summary" : "Create an organisation",
-        "operationId" : "create_4",
+        "operationId" : "create_5",
         "parameters" : [ {
           "name" : "X-XSRF-TOKEN",
           "in" : "header",
@@ -2840,7 +3181,7 @@
       "get" : {
         "tags" : [ "project-controller" ],
         "summary" : "List projects",
-        "operationId" : "list_6",
+        "operationId" : "list_7",
         "parameters" : [ {
           "name" : "orgId",
           "in" : "path",
@@ -2889,7 +3230,7 @@
       "post" : {
         "tags" : [ "project-controller" ],
         "summary" : "Create a project",
-        "operationId" : "create_5",
+        "operationId" : "create_6",
         "parameters" : [ {
           "name" : "orgId",
           "in" : "path",
@@ -2974,7 +3315,7 @@
       "get" : {
         "tags" : [ "invite-controller" ],
         "summary" : "List pending invites",
-        "operationId" : "list_7",
+        "operationId" : "list_8",
         "parameters" : [ {
           "name" : "orgId",
           "in" : "path",
@@ -3033,7 +3374,7 @@
       "post" : {
         "tags" : [ "invite-controller" ],
         "summary" : "Invite someone by email",
-        "operationId" : "create_6",
+        "operationId" : "create_7",
         "parameters" : [ {
           "name" : "orgId",
           "in" : "path",
@@ -4214,7 +4555,7 @@
       "get" : {
         "tags" : [ "project-controller" ],
         "summary" : "Get a project",
-        "operationId" : "get_4",
+        "operationId" : "get_5",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -4261,7 +4602,7 @@
         "tags" : [ "project-controller" ],
         "summary" : "Delete a project",
         "description" : "Deletes the project and all its events. Completes asynchronously",
-        "operationId" : "delete_3",
+        "operationId" : "delete_4",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -4327,7 +4668,7 @@
       "patch" : {
         "tags" : [ "project-controller" ],
         "summary" : "Update a project",
-        "operationId" : "update_3",
+        "operationId" : "update_4",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -4579,7 +4920,7 @@
       "get" : {
         "tags" : [ "org-controller" ],
         "summary" : "Get an organisation",
-        "operationId" : "get_5",
+        "operationId" : "get_6",
         "parameters" : [ {
           "name" : "orgId",
           "in" : "path",
@@ -4626,7 +4967,7 @@
         "tags" : [ "org-controller" ],
         "summary" : "Delete an organisation",
         "description" : "Deletes the organisation, its projects and all their events. Completes asynchronously",
-        "operationId" : "delete_4",
+        "operationId" : "delete_5",
         "parameters" : [ {
           "name" : "orgId",
           "in" : "path",
@@ -4682,7 +5023,7 @@
       "patch" : {
         "tags" : [ "org-controller" ],
         "summary" : "Update an organisation",
-        "operationId" : "update_4",
+        "operationId" : "update_5",
         "parameters" : [ {
           "name" : "orgId",
           "in" : "path",
@@ -5238,7 +5579,7 @@
       "get" : {
         "tags" : [ "minecraft-server-controller" ],
         "summary" : "List servers",
-        "operationId" : "list_8",
+        "operationId" : "list_9",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -5297,7 +5638,7 @@
       "get" : {
         "tags" : [ "minecraft-server-controller" ],
         "summary" : "Get a server",
-        "operationId" : "get_6",
+        "operationId" : "get_7",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -5992,7 +6333,7 @@
       "get" : {
         "tags" : [ "dashboard-revision-controller" ],
         "summary" : "List dashboard revisions",
-        "operationId" : "list_9",
+        "operationId" : "list_10",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -6075,7 +6416,7 @@
       "get" : {
         "tags" : [ "dashboard-revision-controller" ],
         "summary" : "Get a dashboard revision",
-        "operationId" : "get_7",
+        "operationId" : "get_8",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -6653,7 +6994,7 @@
       "get" : {
         "tags" : [ "minecraft-protocol-version-controller" ],
         "summary" : "List protocol versions",
-        "operationId" : "list_10",
+        "operationId" : "list_11",
         "responses" : {
           "200" : {
             "description" : "The named versions, newest protocol first",
@@ -7494,6 +7835,59 @@
             }, {
               "$ref" : "#/components/schemas/PropertyEquals"
             } ]
+          }
+        }
+      },
+      "MinecraftVoteSiteUpdateRequest" : {
+        "type" : "object",
+        "properties" : {
+          "expected_revision" : {
+            "type" : "integer",
+            "format" : "int64",
+            "minimum" : 1
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 64,
+            "minLength" : 0
+          },
+          "reporter_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "enabled", "expected_revision", "name", "reporter_id" ]
+      },
+      "MinecraftVoteSiteResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "site" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "reporter_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "revision" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "updated_at" : {
+            "type" : "string",
+            "format" : "date-time"
           }
         }
       },
@@ -9024,6 +9418,30 @@
             "format" : "int64"
           }
         }
+      },
+      "MinecraftVoteSiteRequest" : {
+        "type" : "object",
+        "properties" : {
+          "site" : {
+            "type" : "string",
+            "example" : "example-vote-list",
+            "maxLength" : 64,
+            "minLength" : 0
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 64,
+            "minLength" : 0
+          },
+          "reporter_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "enabled", "name", "reporter_id", "site" ]
       },
       "MinecraftServerArchiveRequest" : {
         "type" : "object",

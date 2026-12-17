@@ -46,6 +46,9 @@ public enum AuditAction {
 	MINECRAFT_DOMAIN_CREATED("minecraft_domain.created"),
 	MINECRAFT_DOMAIN_UPDATED("minecraft_domain.updated"),
 	MINECRAFT_DOMAIN_DELETED("minecraft_domain.deleted"),
+	MINECRAFT_VOTE_SITE_CREATED("minecraft_vote_site.created"),
+	MINECRAFT_VOTE_SITE_UPDATED("minecraft_vote_site.updated"),
+	MINECRAFT_VOTE_SITE_DELETED("minecraft_vote_site.deleted"),
 
 	SEGMENT_CREATED("segment.created"),
 	SEGMENT_UPDATED("segment.updated"),
