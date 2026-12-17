@@ -1091,7 +1091,7 @@ export interface paths {
 		}
 		/**
 		 * Get an actor's profile
-		 * @description The newest retained trait snapshot of the actor, read as of a time
+		 * @description The newest retained trait snapshot of the actor, read as of a time, with the actor's session activity
 		 */
 		get: operations["profile"]
 		put?: never
@@ -2833,6 +2833,38 @@ export interface components {
 			/** @description The access token name when the revision was saved through MCP; null for a save from the app */
 			source?: string
 		}
+		ActorProfileActivity: {
+			/**
+			 * @description ok when the figures are read; building or partial when the kind's history cannot answer yet
+			 * @enum {string}
+			 */
+			status: "ok" | "building" | "partial"
+			/**
+			 * Format: date-time
+			 * @description When the actor's first session started
+			 */
+			first_seen?: string
+			/**
+			 * Format: date-time
+			 * @description When the actor's last session ended
+			 */
+			last_seen?: string
+			/**
+			 * Format: int64
+			 * @description Sessions the actor started in the retained history
+			 */
+			sessions?: number
+			/**
+			 * Format: int64
+			 * @description Milliseconds connected across the sessions
+			 */
+			connected_ms?: number
+			/**
+			 * Format: int64
+			 * @description Milliseconds active across the sessions, null when no session reports activity
+			 */
+			active_ms?: number
+		}
 		ActorProfileResponse: {
 			/**
 			 * Format: date-time
@@ -2843,6 +2875,8 @@ export interface components {
 			traits: {
 				[key: string]: unknown
 			}
+			/** @description The actor's session activity; absent when the actor has no sessions */
+			activity?: components["schemas"]["ActorProfileActivity"]
 		}
 		ActorPresetResponse: {
 			preset?: string

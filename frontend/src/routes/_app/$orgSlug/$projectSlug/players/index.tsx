@@ -9,7 +9,7 @@ import {
 	gamePageSearchSchema,
 } from "@/lib/queries/game-page"
 
-export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/players")({
+export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/players/")({
 	validateSearch: gamePageSearchSchema,
 	staticData: { fullWidth: true },
 	head: () => ({ meta: [{ title: pageTitle("Players") }] }),

@@ -28,12 +28,13 @@ import { Route as AppAdminMetricsRouteImport } from './routes/_app/admin/metrics
 import { Route as AppOrgSlugProjectSlugIndexRouteImport } from './routes/_app/$orgSlug/$projectSlug/index'
 import { Route as AppOrgSlugProjectSlugDomainsRouteImport } from './routes/_app/$orgSlug/$projectSlug/domains'
 import { Route as AppOrgSlugProjectSlugOverviewRouteImport } from './routes/_app/$orgSlug/$projectSlug/overview'
-import { Route as AppOrgSlugProjectSlugPlayersRouteImport } from './routes/_app/$orgSlug/$projectSlug/players'
 import { Route as AppOrgSlugProjectSlugRetentionRouteImport } from './routes/_app/$orgSlug/$projectSlug/retention'
 import { Route as AppOrgSlugProjectSlugSettingsRouteImport } from './routes/_app/$orgSlug/$projectSlug/settings'
 import { Route as AppOrgSlugProjectSlugDashboardsDashboardIdRouteImport } from './routes/_app/$orgSlug/$projectSlug/dashboards/$dashboardId'
 import { Route as AppOrgSlugProjectSlugMetricsIndexRouteImport } from './routes/_app/$orgSlug/$projectSlug/metrics/index'
 import { Route as AppOrgSlugProjectSlugMetricsMetricRouteImport } from './routes/_app/$orgSlug/$projectSlug/metrics/$metric'
+import { Route as AppOrgSlugProjectSlugPlayersIndexRouteImport } from './routes/_app/$orgSlug/$projectSlug/players/index'
+import { Route as AppOrgSlugProjectSlugPlayersActorIdRouteImport } from './routes/_app/$orgSlug/$projectSlug/players/$actorId'
 import { Route as AppOrgSlugProjectSlugServersIndexRouteImport } from './routes/_app/$orgSlug/$projectSlug/servers/index'
 import { Route as AppOrgSlugProjectSlugServersServerIdRouteImport } from './routes/_app/$orgSlug/$projectSlug/servers/$serverId'
 
@@ -135,12 +136,6 @@ const AppOrgSlugProjectSlugOverviewRoute =
     path: '/overview',
     getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
   } as any)
-const AppOrgSlugProjectSlugPlayersRoute =
-  AppOrgSlugProjectSlugPlayersRouteImport.update({
-    id: '/players',
-    path: '/players',
-    getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
-  } as any)
 const AppOrgSlugProjectSlugRetentionRoute =
   AppOrgSlugProjectSlugRetentionRouteImport.update({
     id: '/retention',
@@ -169,6 +164,18 @@ const AppOrgSlugProjectSlugMetricsMetricRoute =
   AppOrgSlugProjectSlugMetricsMetricRouteImport.update({
     id: '/metrics/$metric',
     path: '/metrics/$metric',
+    getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
+  } as any)
+const AppOrgSlugProjectSlugPlayersIndexRoute =
+  AppOrgSlugProjectSlugPlayersIndexRouteImport.update({
+    id: '/players/',
+    path: '/players/',
+    getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
+  } as any)
+const AppOrgSlugProjectSlugPlayersActorIdRoute =
+  AppOrgSlugProjectSlugPlayersActorIdRouteImport.update({
+    id: '/players/$actorId',
+    path: '/players/$actorId',
     getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
   } as any)
 const AppOrgSlugProjectSlugServersIndexRoute =
@@ -202,14 +209,15 @@ export interface FileRoutesByFullPath {
   '/$orgSlug/': typeof AppOrgSlugIndexRoute
   '/$orgSlug/$projectSlug/domains': typeof AppOrgSlugProjectSlugDomainsRoute
   '/$orgSlug/$projectSlug/overview': typeof AppOrgSlugProjectSlugOverviewRoute
-  '/$orgSlug/$projectSlug/players': typeof AppOrgSlugProjectSlugPlayersRoute
   '/$orgSlug/$projectSlug/retention': typeof AppOrgSlugProjectSlugRetentionRoute
   '/$orgSlug/$projectSlug/settings': typeof AppOrgSlugProjectSlugSettingsRoute
   '/$orgSlug/$projectSlug/': typeof AppOrgSlugProjectSlugIndexRoute
   '/$orgSlug/$projectSlug/dashboards/$dashboardId': typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
   '/$orgSlug/$projectSlug/metrics/$metric': typeof AppOrgSlugProjectSlugMetricsMetricRoute
+  '/$orgSlug/$projectSlug/players/$actorId': typeof AppOrgSlugProjectSlugPlayersActorIdRoute
   '/$orgSlug/$projectSlug/servers/$serverId': typeof AppOrgSlugProjectSlugServersServerIdRoute
   '/$orgSlug/$projectSlug/metrics/': typeof AppOrgSlugProjectSlugMetricsIndexRoute
+  '/$orgSlug/$projectSlug/players/': typeof AppOrgSlugProjectSlugPlayersIndexRoute
   '/$orgSlug/$projectSlug/servers/': typeof AppOrgSlugProjectSlugServersIndexRoute
 }
 export interface FileRoutesByTo {
@@ -228,14 +236,15 @@ export interface FileRoutesByTo {
   '/$orgSlug': typeof AppOrgSlugIndexRoute
   '/$orgSlug/$projectSlug/domains': typeof AppOrgSlugProjectSlugDomainsRoute
   '/$orgSlug/$projectSlug/overview': typeof AppOrgSlugProjectSlugOverviewRoute
-  '/$orgSlug/$projectSlug/players': typeof AppOrgSlugProjectSlugPlayersRoute
   '/$orgSlug/$projectSlug/retention': typeof AppOrgSlugProjectSlugRetentionRoute
   '/$orgSlug/$projectSlug/settings': typeof AppOrgSlugProjectSlugSettingsRoute
   '/$orgSlug/$projectSlug': typeof AppOrgSlugProjectSlugIndexRoute
   '/$orgSlug/$projectSlug/dashboards/$dashboardId': typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
   '/$orgSlug/$projectSlug/metrics/$metric': typeof AppOrgSlugProjectSlugMetricsMetricRoute
+  '/$orgSlug/$projectSlug/players/$actorId': typeof AppOrgSlugProjectSlugPlayersActorIdRoute
   '/$orgSlug/$projectSlug/servers/$serverId': typeof AppOrgSlugProjectSlugServersServerIdRoute
   '/$orgSlug/$projectSlug/metrics': typeof AppOrgSlugProjectSlugMetricsIndexRoute
+  '/$orgSlug/$projectSlug/players': typeof AppOrgSlugProjectSlugPlayersIndexRoute
   '/$orgSlug/$projectSlug/servers': typeof AppOrgSlugProjectSlugServersIndexRoute
 }
 export interface FileRoutesById {
@@ -258,14 +267,15 @@ export interface FileRoutesById {
   '/_app/$orgSlug/': typeof AppOrgSlugIndexRoute
   '/_app/$orgSlug/$projectSlug/domains': typeof AppOrgSlugProjectSlugDomainsRoute
   '/_app/$orgSlug/$projectSlug/overview': typeof AppOrgSlugProjectSlugOverviewRoute
-  '/_app/$orgSlug/$projectSlug/players': typeof AppOrgSlugProjectSlugPlayersRoute
   '/_app/$orgSlug/$projectSlug/retention': typeof AppOrgSlugProjectSlugRetentionRoute
   '/_app/$orgSlug/$projectSlug/settings': typeof AppOrgSlugProjectSlugSettingsRoute
   '/_app/$orgSlug/$projectSlug/': typeof AppOrgSlugProjectSlugIndexRoute
   '/_app/$orgSlug/$projectSlug/dashboards/$dashboardId': typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
   '/_app/$orgSlug/$projectSlug/metrics/$metric': typeof AppOrgSlugProjectSlugMetricsMetricRoute
+  '/_app/$orgSlug/$projectSlug/players/$actorId': typeof AppOrgSlugProjectSlugPlayersActorIdRoute
   '/_app/$orgSlug/$projectSlug/servers/$serverId': typeof AppOrgSlugProjectSlugServersServerIdRoute
   '/_app/$orgSlug/$projectSlug/metrics/': typeof AppOrgSlugProjectSlugMetricsIndexRoute
+  '/_app/$orgSlug/$projectSlug/players/': typeof AppOrgSlugProjectSlugPlayersIndexRoute
   '/_app/$orgSlug/$projectSlug/servers/': typeof AppOrgSlugProjectSlugServersIndexRoute
 }
 export interface FileRouteTypes {
@@ -288,14 +298,15 @@ export interface FileRouteTypes {
     | '/$orgSlug/'
     | '/$orgSlug/$projectSlug/domains'
     | '/$orgSlug/$projectSlug/overview'
-    | '/$orgSlug/$projectSlug/players'
     | '/$orgSlug/$projectSlug/retention'
     | '/$orgSlug/$projectSlug/settings'
     | '/$orgSlug/$projectSlug/'
     | '/$orgSlug/$projectSlug/dashboards/$dashboardId'
     | '/$orgSlug/$projectSlug/metrics/$metric'
+    | '/$orgSlug/$projectSlug/players/$actorId'
     | '/$orgSlug/$projectSlug/servers/$serverId'
     | '/$orgSlug/$projectSlug/metrics/'
+    | '/$orgSlug/$projectSlug/players/'
     | '/$orgSlug/$projectSlug/servers/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -314,14 +325,15 @@ export interface FileRouteTypes {
     | '/$orgSlug'
     | '/$orgSlug/$projectSlug/domains'
     | '/$orgSlug/$projectSlug/overview'
-    | '/$orgSlug/$projectSlug/players'
     | '/$orgSlug/$projectSlug/retention'
     | '/$orgSlug/$projectSlug/settings'
     | '/$orgSlug/$projectSlug'
     | '/$orgSlug/$projectSlug/dashboards/$dashboardId'
     | '/$orgSlug/$projectSlug/metrics/$metric'
+    | '/$orgSlug/$projectSlug/players/$actorId'
     | '/$orgSlug/$projectSlug/servers/$serverId'
     | '/$orgSlug/$projectSlug/metrics'
+    | '/$orgSlug/$projectSlug/players'
     | '/$orgSlug/$projectSlug/servers'
   id:
     | '__root__'
@@ -343,14 +355,15 @@ export interface FileRouteTypes {
     | '/_app/$orgSlug/'
     | '/_app/$orgSlug/$projectSlug/domains'
     | '/_app/$orgSlug/$projectSlug/overview'
-    | '/_app/$orgSlug/$projectSlug/players'
     | '/_app/$orgSlug/$projectSlug/retention'
     | '/_app/$orgSlug/$projectSlug/settings'
     | '/_app/$orgSlug/$projectSlug/'
     | '/_app/$orgSlug/$projectSlug/dashboards/$dashboardId'
     | '/_app/$orgSlug/$projectSlug/metrics/$metric'
+    | '/_app/$orgSlug/$projectSlug/players/$actorId'
     | '/_app/$orgSlug/$projectSlug/servers/$serverId'
     | '/_app/$orgSlug/$projectSlug/metrics/'
+    | '/_app/$orgSlug/$projectSlug/players/'
     | '/_app/$orgSlug/$projectSlug/servers/'
   fileRoutesById: FileRoutesById
 }
@@ -499,13 +512,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOrgSlugProjectSlugOverviewRouteImport
       parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
     }
-    '/_app/$orgSlug/$projectSlug/players': {
-      id: '/_app/$orgSlug/$projectSlug/players'
-      path: '/players'
-      fullPath: '/$orgSlug/$projectSlug/players'
-      preLoaderRoute: typeof AppOrgSlugProjectSlugPlayersRouteImport
-      parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
-    }
     '/_app/$orgSlug/$projectSlug/retention': {
       id: '/_app/$orgSlug/$projectSlug/retention'
       path: '/retention'
@@ -541,6 +547,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOrgSlugProjectSlugMetricsMetricRouteImport
       parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
     }
+    '/_app/$orgSlug/$projectSlug/players/': {
+      id: '/_app/$orgSlug/$projectSlug/players/'
+      path: '/players'
+      fullPath: '/$orgSlug/$projectSlug/players/'
+      preLoaderRoute: typeof AppOrgSlugProjectSlugPlayersIndexRouteImport
+      parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
+    }
+    '/_app/$orgSlug/$projectSlug/players/$actorId': {
+      id: '/_app/$orgSlug/$projectSlug/players/$actorId'
+      path: '/players/$actorId'
+      fullPath: '/$orgSlug/$projectSlug/players/$actorId'
+      preLoaderRoute: typeof AppOrgSlugProjectSlugPlayersActorIdRouteImport
+      parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
+    }
     '/_app/$orgSlug/$projectSlug/servers/': {
       id: '/_app/$orgSlug/$projectSlug/servers/'
       path: '/servers'
@@ -561,14 +581,15 @@ declare module '@tanstack/react-router' {
 interface AppOrgSlugProjectSlugRouteRouteChildren {
   AppOrgSlugProjectSlugDomainsRoute: typeof AppOrgSlugProjectSlugDomainsRoute
   AppOrgSlugProjectSlugOverviewRoute: typeof AppOrgSlugProjectSlugOverviewRoute
-  AppOrgSlugProjectSlugPlayersRoute: typeof AppOrgSlugProjectSlugPlayersRoute
   AppOrgSlugProjectSlugRetentionRoute: typeof AppOrgSlugProjectSlugRetentionRoute
   AppOrgSlugProjectSlugSettingsRoute: typeof AppOrgSlugProjectSlugSettingsRoute
   AppOrgSlugProjectSlugIndexRoute: typeof AppOrgSlugProjectSlugIndexRoute
   AppOrgSlugProjectSlugDashboardsDashboardIdRoute: typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
   AppOrgSlugProjectSlugMetricsMetricRoute: typeof AppOrgSlugProjectSlugMetricsMetricRoute
+  AppOrgSlugProjectSlugPlayersActorIdRoute: typeof AppOrgSlugProjectSlugPlayersActorIdRoute
   AppOrgSlugProjectSlugServersServerIdRoute: typeof AppOrgSlugProjectSlugServersServerIdRoute
   AppOrgSlugProjectSlugMetricsIndexRoute: typeof AppOrgSlugProjectSlugMetricsIndexRoute
+  AppOrgSlugProjectSlugPlayersIndexRoute: typeof AppOrgSlugProjectSlugPlayersIndexRoute
   AppOrgSlugProjectSlugServersIndexRoute: typeof AppOrgSlugProjectSlugServersIndexRoute
 }
 
@@ -576,7 +597,6 @@ const AppOrgSlugProjectSlugRouteRouteChildren: AppOrgSlugProjectSlugRouteRouteCh
   {
     AppOrgSlugProjectSlugDomainsRoute: AppOrgSlugProjectSlugDomainsRoute,
     AppOrgSlugProjectSlugOverviewRoute: AppOrgSlugProjectSlugOverviewRoute,
-    AppOrgSlugProjectSlugPlayersRoute: AppOrgSlugProjectSlugPlayersRoute,
     AppOrgSlugProjectSlugRetentionRoute: AppOrgSlugProjectSlugRetentionRoute,
     AppOrgSlugProjectSlugSettingsRoute: AppOrgSlugProjectSlugSettingsRoute,
     AppOrgSlugProjectSlugIndexRoute: AppOrgSlugProjectSlugIndexRoute,
@@ -584,10 +604,14 @@ const AppOrgSlugProjectSlugRouteRouteChildren: AppOrgSlugProjectSlugRouteRouteCh
       AppOrgSlugProjectSlugDashboardsDashboardIdRoute,
     AppOrgSlugProjectSlugMetricsMetricRoute:
       AppOrgSlugProjectSlugMetricsMetricRoute,
+    AppOrgSlugProjectSlugPlayersActorIdRoute:
+      AppOrgSlugProjectSlugPlayersActorIdRoute,
     AppOrgSlugProjectSlugServersServerIdRoute:
       AppOrgSlugProjectSlugServersServerIdRoute,
     AppOrgSlugProjectSlugMetricsIndexRoute:
       AppOrgSlugProjectSlugMetricsIndexRoute,
+    AppOrgSlugProjectSlugPlayersIndexRoute:
+      AppOrgSlugProjectSlugPlayersIndexRoute,
     AppOrgSlugProjectSlugServersIndexRoute:
       AppOrgSlugProjectSlugServersIndexRoute,
   }
