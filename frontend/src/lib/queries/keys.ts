@@ -29,6 +29,7 @@ export const queryKeys = {
 	projectPack: (projectId: string) => ["projects", projectId, "pack"] as const,
 	minecraftServers: (projectId: string, archived: boolean) =>
 		["projects", projectId, "minecraft", "servers", archived] as const,
+	minecraftProtocolVersions: () => ["minecraft", "protocol-versions"] as const,
 	minecraftUnlinkedProxyBackends: (projectId: string) =>
 		["projects", projectId, "minecraft", "servers", "unlinked"] as const,
 	minecraftDomains: (projectId: string) =>

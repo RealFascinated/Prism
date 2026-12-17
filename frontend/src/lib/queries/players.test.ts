@@ -8,6 +8,7 @@ import {
 	type ActorDistribution,
 	activityMatrix,
 	bucketRanges,
+	clientShareRows,
 	cohortTemplate,
 	dailyTemplate,
 	type DistributionState,
@@ -18,7 +19,12 @@ import {
 	groupLabelOf,
 	isPlayerKindEnabled,
 	numberOrNull,
+	pingFigureOf,
+	pingRowsOf,
+	pingSampleFloor,
+	pingStateOf,
 	playerMetric,
+	protocolLabelOf,
 	retentionFigure,
 	seriesValues,
 	sessionTemplate,
@@ -245,5 +251,79 @@ describe("distributions", () => {
 		})
 		expect(matrix[3][12].observedHours).toBe(0)
 		expect(matrix[3][12].averageActors).toBeNull()
+	})
+})
+
+describe("client versions", () => {
+	const versions = [
+		{ protocol: 774, label: "1.21.11" },
+		{ protocol: 767, label: "1.21.1" },
+	]
+
+	test.each([
+		["774", "1.21.11"],
+		["767", "1.21.1"],
+		["999", "999"],
+	])("protocol %s reads as %s, never a guessed release", (value, label) => {
+		expect(protocolLabelOf(value, versions)).toBe(label)
+	})
+
+	test("clientShareRows counts each value once, Unknown last, shares summing to one", () => {
+		const answer: GameAnalyticsResponse = {
+			from: absoluteRange.from,
+			to: absoluteRange.to,
+			elapsed_ms: 1,
+			columns: [
+				{ key: "client_brand", type: "group" },
+				{ key: "players", type: "metric" },
+			],
+			rows: [
+				[null, 12],
+				["fabric", 30],
+				["vanilla", 70],
+				["", 3],
+			],
+		}
+		const rows = clientShareRows(answer, "client_brand")
+		expect(rows.map((row) => row.value)).toEqual(["vanilla", "fabric", null])
+		expect(rows[2]?.players).toBe(15)
+		expect(rows.reduce((sum, row) => sum + row.share, 0)).toBeCloseTo(1)
+	})
+})
+
+describe("ping sample", () => {
+	test.each([
+		["building", 0, "processing"],
+		["partial", 0, "processing"],
+		["ok", 0, "empty"],
+		["partial", 2, "ready"],
+		["ok", 2, "ready"],
+	] as const)("status %s with %i groups is %s", (status, groupCount, state) => {
+		const groups = Array.from({ length: groupCount }, () => ({ samples: 40 }))
+		expect(pingStateOf({ status, groups })).toBe(state)
+	})
+
+	test("a thin group is too few, a group without samples is unknown, never 0 ms", () => {
+		expect(
+			pingFigureOf({ samples: pingSampleFloor - 1, p50: 20, p95: 50 })
+		).toEqual({
+			state: "too_few",
+		})
+		expect(pingFigureOf({ p50: 20, p95: 50 })).toEqual({ state: "unknown" })
+		expect(
+			pingFigureOf({ samples: pingSampleFloor, p50: 20, p95: 50 })
+		).toEqual({
+			state: "value",
+			median: 20,
+			p95: 50,
+		})
+	})
+
+	test("the Unknown country is the last row whatever its size", () => {
+		const rows = pingRowsOf([
+			{ actors: 900, samples: 900, p50: 10, p95: 20 },
+			{ value: "DE", actors: 5, samples: 50, p50: 37, p95: 90 },
+		])
+		expect(rows.map((row) => row.value)).toEqual(["DE", null])
 	})
 })

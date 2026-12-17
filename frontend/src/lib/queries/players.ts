@@ -6,6 +6,8 @@ import {
 	type GameAnalyticsRequest,
 	type GameAnalyticsResponse,
 } from "./game-analytics"
+import { api } from "../api"
+import { requireData } from "../api-request"
 import { queryKeys } from "./keys"
 import { resolveAt } from "./server-analytics"
 
@@ -68,15 +70,25 @@ type QueryFilter = components["schemas"]["QueryFilter"]
  * @param serverId the server the page is scoped to, or undefined for the network
  */
 export function playerScope(serverId: string | undefined): PlayerQueryTemplate {
-	const filters: QueryFilter[] | undefined =
-		serverId === undefined
-			? undefined
-			: [{ property: serverPartitionKey, op: "eq", value: serverId }]
+	const filters = serverFilters(serverId)
 	return {
 		source: "actors",
 		actor_kind: playerKind,
 		...(filters === undefined ? {} : { filters }),
 	}
+}
+
+/**
+ * The filter that keeps one server's rows, or undefined for the whole network.
+ *
+ * @param serverId the server the page is scoped to, or undefined for the network
+ */
+function serverFilters(
+	serverId: string | undefined
+): QueryFilter[] | undefined {
+	return serverId === undefined
+		? undefined
+		: [{ property: serverPartitionKey, op: "eq", value: serverId }]
 }
 
 /**
@@ -476,4 +488,241 @@ export function activityMatrix(
 			}
 		})
 	)
+}
+
+/** The join event: each visit's entry, where the entry owner reports the client facts. */
+export const joinEvent = "network.join"
+
+/** The join property holding the protocol number of the client. Absent when unknown. */
+export const clientVersionProperty = "version"
+
+/** The join property holding the lowercase client brand. Absent when unknown. */
+export const clientBrandProperty = "client_brand"
+
+/** The heartbeat event that carries the sampled ping, and the numeric property it samples. */
+export const pingEvent = "player.heartbeat"
+export const pingProperty = "ping_ms"
+
+/** The acquisition dimension the ping sample groups players by. */
+export const pingDimension = "country"
+
+/**
+ * The fewest ping samples a group needs before its percentiles are shown. A thinner group reads
+ * as too few to trust, not as a figure.
+ */
+export const pingSampleFloor = 20
+
+/** The metric key the client tables read their distinct player counts under. */
+const clientPlayersKey = "players"
+
+/**
+ * The events query that counts the distinct players of each value of a join property over the
+ * range, narrowed to one server when the page is scoped to it.
+ *
+ * @param serverId the server the page is scoped to, or undefined for the network
+ * @param property the join property to group by
+ */
+export function clientTemplate(
+	serverId: string | undefined,
+	property: string
+): PlayerQueryTemplate {
+	const filters = serverFilters(serverId)
+	return {
+		source: "events",
+		event_name: joinEvent,
+		metrics: [{ key: clientPlayersKey, aggregation: "unique_actors" }],
+		group_by: [property],
+		...(filters === undefined ? {} : { filters }),
+	}
+}
+
+/**
+ * The ping sample of the player scope: the sampled ping per acquisition group, read as p50 and p95.
+ *
+ * @param serverId the server the page is scoped to, if any
+ */
+export function pingTemplate(
+	serverId: string | undefined
+): PlayerQueryTemplate {
+	return {
+		...playerScope(serverId),
+		sample: {
+			event_name: pingEvent,
+			property: pingProperty,
+			acquisition_dimension: pingDimension,
+		},
+	}
+}
+
+/** A protocol version the backend names: its protocol number and its release label. */
+export type ProtocolVersion =
+	components["schemas"]["MinecraftProtocolVersionResponse"]
+
+/** The static protocol version list changes only with a server release, so it is kept for a day. */
+const protocolVersionsStaleMs = 24 * 60 * 60 * 1000
+
+/**
+ * The protocol versions the backend knows, newest first. The list is the same for every project.
+ */
+export function protocolVersionsQuery() {
+	return queryOptions({
+		queryKey: queryKeys.minecraftProtocolVersions(),
+		staleTime: protocolVersionsStaleMs,
+		queryFn: async () =>
+			requireData(await api.GET("/api/v1/minecraft/protocol-versions")),
+	})
+}
+
+/** One row of a client table: a value the entry owner reported, or null for the Unknown bucket. */
+export type ClientShareRow = {
+	value: string | null
+	players: number
+	share: number
+}
+
+/**
+ * The rows of a client table: distinct players per reported value, largest first, with the
+ * Unknown bucket (no value reported) last. A share is of every counted player, so the shares sum
+ * to one. A player who reported two values in range counts under both.
+ *
+ * @param response a join answer grouped by one client property
+ * @param property the grouped property, which names the value column
+ */
+export function clientShareRows(
+	response: GameAnalyticsResponse,
+	property: string
+): ClientShareRow[] {
+	const columns = response.columns ?? []
+	const valueIndex = columns.findIndex((column) => column.key === property)
+	const playersIndex = columns.findIndex(
+		(column) => column.key === clientPlayersKey
+	)
+	const playersByValue = new Map<string | null, number>()
+	for (const row of response.rows ?? []) {
+		const players = numberOrNull(row[playersIndex])
+		if (players === null) {
+			continue
+		}
+		const raw = row[valueIndex]
+		const value =
+			raw === null || raw === undefined || raw === "" ? null : String(raw)
+		playersByValue.set(value, (playersByValue.get(value) ?? 0) + players)
+	}
+	const counted = [...playersByValue].map(([value, players]) => ({
+		value,
+		players,
+	}))
+	const total = counted.reduce((sum, row) => sum + row.players, 0)
+	return counted
+		.sort((first, second) => {
+			if (first.value === null || second.value === null) {
+				return Number(first.value === null) - Number(second.value === null)
+			}
+			return (
+				second.players - first.players ||
+				first.value.localeCompare(second.value, undefined, { numeric: true })
+			)
+		})
+		.map((row) => ({
+			value: row.value,
+			players: row.players,
+			share: total === 0 ? 0 : row.players / total,
+		}))
+}
+
+/**
+ * The label of a reported protocol number: its release name when the list has it, otherwise the
+ * number itself. A number is never guessed to a release.
+ *
+ * @param value the reported protocol number, as the answer gives it
+ * @param versions the protocol versions the backend knows
+ */
+export function protocolLabelOf(
+	value: string,
+	versions: readonly ProtocolVersion[]
+): string {
+	const protocol = Number(value)
+	return (
+		versions.find((version) => version.protocol === protocol)?.label ?? value
+	)
+}
+
+/** The sample answer of a ping query, and one acquisition group of it. */
+type ActorSample = components["schemas"]["ActorSample"]
+type ActorSampleGroup = components["schemas"]["ActorSampleGroup"]
+
+/** The state of a ping sample: still building, nothing to show, or groups to show. */
+export type PingState = "processing" | "empty" | "ready"
+
+/**
+ * The state of a ping sample. A building answer, or a partial one with no groups yet, is still
+ * processing; a complete answer with no groups has no ping to show.
+ *
+ * @param sample the sample answer
+ */
+export function pingStateOf(sample: ActorSample): PingState {
+	if (sample.status === "building") {
+		return "processing"
+	}
+	if (sample.groups.length === 0) {
+		return sample.status === "partial" ? "processing" : "empty"
+	}
+	return "ready"
+}
+
+/** What a ping group shows: its median and 95th percentile, too few samples, or unknown. */
+export type PingFigure =
+	| { state: "value"; median: number; p95: number }
+	| { state: "too_few" }
+	| { state: "unknown" }
+
+/**
+ * The ping figures of one group. A group under the sample floor is too few; a group whose
+ * percentiles the answer leaves out is unknown. Neither is shown as 0 ms.
+ *
+ * @param group one acquisition group of a sample answer
+ */
+export function pingFigureOf(group: ActorSampleGroup): PingFigure {
+	const samples = numberOrNull(group.samples)
+	const median = numberOrNull(group.p50)
+	const p95 = numberOrNull(group.p95)
+	if (samples === null) {
+		return { state: "unknown" }
+	}
+	if (samples < pingSampleFloor) {
+		return { state: "too_few" }
+	}
+	if (median === null || p95 === null) {
+		return { state: "unknown" }
+	}
+	return { state: "value", median, p95 }
+}
+
+/** One row of the ping table: its group, its players, its samples and its figure. */
+export type PingRow = {
+	value: string | null
+	actors: number
+	samples: number
+	figure: PingFigure
+}
+
+/**
+ * The ping rows, largest group first, with the Unknown group (null value) last.
+ *
+ * @param groups the groups of a sample answer
+ */
+export function pingRowsOf(groups: readonly ActorSampleGroup[]): PingRow[] {
+	return groups
+		.map((group) => ({
+			value: group.value ?? null,
+			actors: group.actors ?? 0,
+			samples: group.samples ?? 0,
+			figure: pingFigureOf(group),
+		}))
+		.sort((first, second) => {
+			if (first.value === null || second.value === null) {
+				return Number(first.value === null) - Number(second.value === null)
+			}
+			return second.actors - first.actors
+		})
 }

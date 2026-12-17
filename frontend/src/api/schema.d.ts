@@ -1196,6 +1196,23 @@ export interface paths {
 		patch?: never
 		trace?: never
 	}
+	"/api/v1/minecraft/protocol-versions": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		/** List protocol versions */
+		get: operations["list_9"]
+		put?: never
+		post?: never
+		delete?: never
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
 	"/api/v1/dashboard-schema": {
 		parameters: {
 			query?: never
@@ -1645,6 +1662,14 @@ export interface components {
 				| "playtime_ms_buckets"
 				| "activity_grid"
 		}
+		ActorSampleRequest: {
+			/** @description The event whose property is sampled. */
+			event_name: string
+			/** @description A numeric property of the event. */
+			property: string
+			/** @description The first-touch dimension of the kind to group the sample by. */
+			acquisition_dimension: string
+		}
 		CohortMatrixFilter: {
 			key: string
 			value: string
@@ -1964,6 +1989,8 @@ export interface components {
 			cohort_matrix?: components["schemas"]["CohortMatrixRequest"]
 			/** @description Source `actors` with no aggregation only: the session distribution to compute. Not allowed on dashboards. */
 			distribution?: components["schemas"]["ActorDistributionRequest"]
+			/** @description Source `actors` with no aggregation only: a numeric event property sampled per acquisition group. Not allowed on dashboards. */
+			sample?: components["schemas"]["ActorSampleRequest"]
 		}
 		ActivityGridCell: {
 			/** Format: int32 */
@@ -2061,6 +2088,25 @@ export interface components {
 			/** Format: double */
 			early_dropoff_rate?: number
 			grid?: components["schemas"]["ActivityGridCell"][]
+		}
+		ActorSample: {
+			status: string
+			event_name?: string
+			property?: string
+			acquisition_dimension?: string
+			groups: components["schemas"]["ActorSampleGroup"][]
+		}
+		ActorSampleGroup: {
+			/** @description The acquisition value. Null for the Unknown group, where the dimension has no value. */
+			value?: string
+			/** Format: int64 */
+			actors?: number
+			/** Format: int64 */
+			samples?: number
+			/** Format: double */
+			p50?: number
+			/** Format: double */
+			p95?: number
 		}
 		CohortMatrix: {
 			/** @enum {string} */
@@ -2214,6 +2260,8 @@ export interface components {
 			return_interval?: components["schemas"]["ReturnInterval"]
 			/** @description Session distribution answers only. */
 			distribution?: components["schemas"]["ActorDistribution"]
+			/** @description Numeric sample answers only. */
+			sample?: components["schemas"]["ActorSample"]
 		}
 		QuerySeries: {
 			/** @description Key of the metric this series plots. Only with `metrics`. */
@@ -2826,6 +2874,11 @@ export interface components {
 			createdAt?: string
 		}
 		JsonNode: unknown
+		MinecraftProtocolVersionResponse: {
+			/** Format: int32 */
+			protocol: number
+			label: string
+		}
 		InvitePreviewResponse: {
 			orgName?: string
 			invitedByName?: string | null
@@ -7615,6 +7668,35 @@ export interface operations {
 			}
 			/** @description Not Found */
 			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	list_9: {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		requestBody?: never
+		responses: {
+			/** @description The named versions, newest protocol first */
+			200: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"*/*": components["schemas"]["MinecraftProtocolVersionResponse"][]
+				}
+			}
+			/** @description Unauthorized */
+			401: {
 				headers: {
 					[name: string]: unknown
 				}

@@ -22,7 +22,8 @@ import {
 	type PlayerSectionProps,
 	PlayerTrends,
 } from "./player-activity"
-import { NewPlayerSources } from "./player-geography"
+import { NewPlayerSources, PingByCountryCard } from "./player-geography"
+import { ClientBrandsCard, ClientVersionsCard } from "./client-reports"
 import { ActivityGridCard } from "./activity-grid"
 import { RetentionRankingCard } from "./retention-ranking"
 import {
@@ -150,6 +151,9 @@ export function PlayersPage({
 						<ActivityGridCard section={section} />
 					</PanelGrid>
 					<RetentionRankingCard section={section} />
+					<PingByCountryCard section={section} />
+					<ClientVersionsCard section={section} />
+					<ClientBrandsCard section={section} />
 				</>
 			)}
 		</PageColumn>
