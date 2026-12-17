@@ -27,14 +27,16 @@ export async function createMinecraftDomain(
 	projectId: string,
 	body: MinecraftDomainRequest
 ) {
-	const created = requireData(
-		await api.POST("/api/v1/projects/{projectId}/minecraft/domains", {
-			params: { path: { projectId } },
-			body,
-		})
-	)
-	await invalidateMinecraftDomains(queryClient, projectId)
-	return created
+	try {
+		return requireData(
+			await api.POST("/api/v1/projects/{projectId}/minecraft/domains", {
+				params: { path: { projectId } },
+				body,
+			})
+		)
+	} finally {
+		await invalidateMinecraftDomains(queryClient, projectId)
+	}
 }
 
 export async function updateMinecraftDomain(
@@ -43,14 +45,19 @@ export async function updateMinecraftDomain(
 	domainId: string,
 	body: MinecraftDomainUpdateRequest
 ) {
-	const updated = requireData(
-		await api.PUT("/api/v1/projects/{projectId}/minecraft/domains/{domainId}", {
-			params: { path: { projectId, domainId } },
-			body,
-		})
-	)
-	await invalidateMinecraftDomains(queryClient, projectId)
-	return updated
+	try {
+		return requireData(
+			await api.PUT(
+				"/api/v1/projects/{projectId}/minecraft/domains/{domainId}",
+				{
+					params: { path: { projectId, domainId } },
+					body,
+				}
+			)
+		)
+	} finally {
+		await invalidateMinecraftDomains(queryClient, projectId)
+	}
 }
 
 export async function deleteMinecraftDomain(
@@ -59,18 +66,21 @@ export async function deleteMinecraftDomain(
 	domainId: string,
 	expectedRevision: number
 ) {
-	requireOk(
-		await api.DELETE(
-			"/api/v1/projects/{projectId}/minecraft/domains/{domainId}",
-			{
-				params: {
-					path: { projectId, domainId },
-					query: { expectedRevision },
-				},
-			}
+	try {
+		requireOk(
+			await api.DELETE(
+				"/api/v1/projects/{projectId}/minecraft/domains/{domainId}",
+				{
+					params: {
+						path: { projectId, domainId },
+						query: { expectedRevision },
+					},
+				}
+			)
 		)
-	)
-	await invalidateMinecraftDomains(queryClient, projectId)
+	} finally {
+		await invalidateMinecraftDomains(queryClient, projectId)
+	}
 }
 
 async function invalidateMinecraftDomains(

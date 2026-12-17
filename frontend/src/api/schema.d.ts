@@ -31,12 +31,12 @@ export interface paths {
 			path?: never
 			cookie?: never
 		}
-		/** Get a domain label */
+		/** Get a join domain */
 		get: operations["get"]
-		/** Update a domain label */
+		/** Update a join domain */
 		put: operations["update"]
 		post?: never
-		/** Remove a domain label */
+		/** Remove a join domain */
 		delete: operations["delete"]
 		options?: never
 		head?: never
@@ -249,10 +249,10 @@ export interface paths {
 			path?: never
 			cookie?: never
 		}
-		/** List domain labels */
+		/** List join domains */
 		get: operations["list"]
 		put?: never
-		/** Add a domain label */
+		/** Add a join domain */
 		post: operations["create"]
 		delete?: never
 		options?: never
@@ -1414,6 +1414,8 @@ export interface components {
 			deleted_at?: string
 		}
 		MinecraftDomainUpdateRequest: {
+			/** @example play.example.com */
+			host: string
 			/** Format: int64 */
 			expected_revision: number
 			display_name?: string
@@ -2938,6 +2940,15 @@ export interface operations {
 			}
 		}
 		responses: {
+			/** @description Bad Request */
+			400: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
 			/** @description Unauthorized */
 			401: {
 				headers: {
@@ -2979,7 +2990,7 @@ export interface operations {
 	delete: {
 		parameters: {
 			query: {
-				/** @description The revision the label had when it was read */
+				/** @description The revision the domain had when it was read */
 				expectedRevision: number
 			}
 			header?: {

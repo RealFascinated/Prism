@@ -14,6 +14,11 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table"
+import {
+	isListedDomain,
+	type ListedDomain,
+	withListedDomains,
+} from "@/lib/domain-form"
 import { formatValue } from "@/lib/formats"
 import { unattributedLabel } from "@/lib/game-values"
 import type { PackPageProps } from "@/lib/pack-pages"
@@ -42,7 +47,7 @@ import {
 import { resolveAt } from "@/lib/queries/server-analytics"
 import { minecraftServersQuery } from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
-import { DomainLabelDialog } from "./domain-label-dialog"
+import { DomainDialog, DomainRemoveDialog } from "./domain-dialog"
 import {
 	ChartPanel,
 	PageColumn,
@@ -63,6 +68,10 @@ type DomainSort = {
 	key: DomainSortKey
 	direction: "asc" | "desc"
 }
+
+/** The dialog open on the page: adding a domain for a host, or editing a listed domain. */
+type DomainDialogTarget =
+	{ kind: "add"; host: string } | { kind: "edit"; domainId: string }
 
 /** Unfilled group names, shown in place of a host. */
 const reservedNames: Partial<Record<DomainRowKind, string>> = {
@@ -104,11 +113,13 @@ function nameText(name: DomainName): string {
 }
 
 /**
- * The Domains page: new players per join domain over the range, and each domain's day 7 return.
- * Figures are network-wide, narrowed to one server when the URL names it. Unknown figures show as a
- * dash, and a domain whose day 7 has not settled shows as pending.
+ * The Domains page: the listed join domains with their new players and each domain's day 7 return,
+ * plus the chart over the range. Only listed domains are recorded on joins; hosts with older history
+ * that are not listed show as "Not listed" and can be added. Figures are network-wide, narrowed to one
+ * server when the URL names it. Unknown figures show as a dash, and a domain whose day 7 has not
+ * settled shows as pending.
  *
- * @param props the project, the page range and URL state from the route
+ * @param props the project, the page range, URL state from the route and the viewer's settings access
  */
 export function DomainsPage({
 	projectId,
@@ -126,7 +137,10 @@ export function DomainsPage({
 		key: "newPlayers",
 		direction: "desc",
 	})
-	const [labelHost, setLabelHost] = useState<string | null>(null)
+	const [dialogTarget, setDialogTarget] = useState<DomainDialogTarget | null>(
+		null
+	)
+	const [removingId, setRemovingId] = useState<string | null>(null)
 
 	const trendQuery = useQuery({
 		...domainTrendQuery(projectId, range, search.server),
@@ -166,10 +180,27 @@ export function DomainsPage({
 		? domainTrendLines(previousQuery.data)
 		: []
 	const timestamps = trendQuery.data?.timestamps ?? []
+	const listedDomains: ListedDomain[] = (domainsQuery.data ?? []).filter(
+		isListedDomain
+	)
+	const listedByHost = new Map(
+		listedDomains.map((domain) => [domain.host, domain] as const)
+	)
+	const hasNoDomains = domainsQuery.isSuccess && listedDomains.length === 0
 	const rows =
 		tableQuery.data && !building
-			? domainRowsOf(tableQuery.data, newPlayersByLabel(lines))
+			? withListedDomains(
+					domainRowsOf(tableQuery.data, newPlayersByLabel(lines)),
+					listedDomains
+				)
 			: []
+	const editedDomain =
+		dialogTarget?.kind === "edit"
+			? listedDomains.find((domain) => domain.id === dialogTarget.domainId)
+			: undefined
+	const removingDomain = listedDomains.find(
+		(domain) => domain.id === removingId
+	)
 	const nameOfRow = (row: DomainRow) =>
 		domainNameOf(row.label, row.kind, domainsByHost.get(row.label))
 	const sortedRows = sortDomainRows(
@@ -244,7 +275,6 @@ export function DomainsPage({
 			? formatValue(row.retention, "percent_unit", 1, locale)
 			: "–"
 	}
-	const labelColumn = canEditSettings
 
 	return (
 		<PageColumn>
@@ -269,35 +299,54 @@ export function DomainsPage({
 				onSearchChange={onSearchChange}
 			/>
 
-			<ChartPanel title="New players by domain" size="main">
-				<GameQueryState
-					layout="chart"
-					pending={trendQuery.isPending && !building}
-					error={trendQuery.error}
-					onRetry={() => void trendQuery.refetch()}
-					empty={building || lines.length === 0}
-					emptyMessage={
-						building
-							? processingMessage
-							: "No players joined through a domain in this range."
-					}
-				>
-					<TimeSeriesChart
-						className="h-full w-full"
-						timestamps={[...timestamps]}
-						bucketSeconds={86400}
-						from={Math.floor(instants.from.getTime() / 1000)}
-						to={Math.floor(instants.to.getTime() / 1000)}
-						series={chartLines}
-						areaFill="flat"
-						legend="top"
-						format={{ id: "number", decimals: 0 }}
-						locale={locale}
-					/>
-				</GameQueryState>
-			</ChartPanel>
+			{hasNoDomains ? (
+				<DomainsEmptyPanel
+					canEditSettings={canEditSettings}
+					onAdd={() => setDialogTarget({ kind: "add", host: "" })}
+				/>
+			) : (
+				<ChartPanel title="New players by domain" size="main">
+					<GameQueryState
+						layout="chart"
+						pending={trendQuery.isPending && !building}
+						error={trendQuery.error}
+						onRetry={() => void trendQuery.refetch()}
+						empty={building || lines.length === 0}
+						emptyMessage={
+							building
+								? processingMessage
+								: "No players joined through a domain in this range."
+						}
+					>
+						<TimeSeriesChart
+							className="h-full w-full"
+							timestamps={[...timestamps]}
+							bucketSeconds={86400}
+							from={Math.floor(instants.from.getTime() / 1000)}
+							to={Math.floor(instants.to.getTime() / 1000)}
+							series={chartLines}
+							areaFill="flat"
+							legend="top"
+							format={{ id: "number", decimals: 0 }}
+							locale={locale}
+						/>
+					</GameQueryState>
+				</ChartPanel>
+			)}
 
-			<TablePanel title="Domains">
+			<TablePanel
+				title="Domains"
+				action={
+					canEditSettings && !hasNoDomains ? (
+						<Button
+							size="sm"
+							onClick={() => setDialogTarget({ kind: "add", host: "" })}
+						>
+							Add domain
+						</Button>
+					) : undefined
+				}
+			>
 				<GameQueryState
 					layout="table"
 					pending={tableQuery.isPending && !building}
@@ -326,9 +375,9 @@ export function DomainsPage({
 								<TableHead className="text-right">
 									{sortHeader("retention", "Day 7 return")}
 								</TableHead>
-								{labelColumn && (
+								{canEditSettings && (
 									<TableHead>
-										<span className="sr-only">Label</span>
+										<span className="sr-only">Actions</span>
 									</TableHead>
 								)}
 							</TableRow>
@@ -336,6 +385,11 @@ export function DomainsPage({
 						<TableBody>
 							{sortedRows.map((row) => {
 								const name = nameOfRow(row)
+								const listed =
+									row.kind === "domain"
+										? listedByHost.get(row.label)
+										: undefined
+								const unlisted = row.kind === "domain" && listed === undefined
 								return (
 									<TableRow key={row.label}>
 										<TableCell>
@@ -343,6 +397,11 @@ export function DomainsPage({
 											{name.detail && (
 												<span className="ml-2 text-xs text-muted-foreground">
 													{name.detail}
+												</span>
+											)}
+											{unlisted && (
+												<span className="ml-2 text-xs text-muted-foreground">
+													Not listed
 												</span>
 											)}
 										</TableCell>
@@ -358,17 +417,40 @@ export function DomainsPage({
 										<TableCell className="text-right tabular-nums">
 											{retentionText(row)}
 										</TableCell>
-										{labelColumn && (
-											<TableCell className="w-0 text-right">
-												{row.kind === "domain" && (
+										{canEditSettings && (
+											<TableCell className="w-0 text-right whitespace-nowrap">
+												{listed !== undefined && (
+													<>
+														<Button
+															variant="ghost"
+															size="sm"
+															onClick={() =>
+																setDialogTarget({
+																	kind: "edit",
+																	domainId: listed.id,
+																})
+															}
+														>
+															Edit
+														</Button>
+														<Button
+															variant="ghost"
+															size="sm"
+															onClick={() => setRemovingId(listed.id)}
+														>
+															Remove
+														</Button>
+													</>
+												)}
+												{unlisted && (
 													<Button
 														variant="ghost"
 														size="sm"
-														onClick={() => setLabelHost(row.label)}
+														onClick={() =>
+															setDialogTarget({ kind: "add", host: row.label })
+														}
 													>
-														{domainsByHost.has(row.label)
-															? "Edit label"
-															: "Add label"}
+														Add
 													</Button>
 												)}
 											</TableCell>
@@ -381,19 +463,68 @@ export function DomainsPage({
 				</GameQueryState>
 			</TablePanel>
 
-			{labelHost !== null && (
-				<DomainLabelDialog
-					key={labelHost}
+			{dialogTarget?.kind === "add" && (
+				<DomainDialog
+					key={`add-${dialogTarget.host}`}
 					projectId={projectId}
-					host={labelHost}
-					domain={domainsByHost.get(labelHost)}
+					initialHost={dialogTarget.host}
 					onOpenChange={(open) => {
 						if (!open) {
-							setLabelHost(null)
+							setDialogTarget(null)
+						}
+					}}
+				/>
+			)}
+			{editedDomain !== undefined && (
+				<DomainDialog
+					key={editedDomain.id}
+					projectId={projectId}
+					domain={editedDomain}
+					onOpenChange={(open) => {
+						if (!open) {
+							setDialogTarget(null)
+						}
+					}}
+				/>
+			)}
+			{removingDomain !== undefined && (
+				<DomainRemoveDialog
+					key={removingDomain.id}
+					projectId={projectId}
+					domain={removingDomain}
+					onOpenChange={(open) => {
+						if (!open) {
+							setRemovingId(null)
 						}
 					}}
 				/>
 			)}
 		</PageColumn>
+	)
+}
+
+/**
+ * The chart area of a project with no join domains: a prompt to list the first one. Viewers who
+ * cannot change settings see the prompt without the button.
+ *
+ * @param props.canEditSettings whether the viewer may add a domain
+ * @param props.onAdd opens the add dialog
+ */
+function DomainsEmptyPanel({
+	canEditSettings,
+	onAdd,
+}: {
+	canEditSettings: boolean
+	onAdd: () => void
+}) {
+	return (
+		<ChartPanel size="main">
+			<div className="flex h-full flex-col items-center justify-center gap-4 text-center">
+				<p className="text-muted-foreground">
+					Add the domains players join through
+				</p>
+				{canEditSettings && <Button onClick={onAdd}>Add domain</Button>}
+			</div>
+		</ChartPanel>
 	)
 }

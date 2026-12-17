@@ -11,6 +11,8 @@ export class ApiError extends Error {
 
 export const invalidLinkMessage = "This link is invalid or already used."
 
+export const invalidDomainMessage = "Enter a host like play.example.com."
+
 export function toApiError(error: unknown, response: Response): ApiError {
 	const body = (error ?? {}) as { code?: string; detail?: string }
 	const retryAfter = Number(response.headers.get("Retry-After"))
@@ -107,6 +109,16 @@ export function errorMessage(error: unknown): string {
 				return "Public keys need at least one origin like https://example.com. Secret keys cannot have origins."
 			case "invalid_audit_query":
 				return "Those filters aren't valid. Adjust them and try again."
+			case "invalid_domain":
+				return invalidDomainMessage
+			case "reserved_domain":
+				return "This host is reserved and can't be listed."
+			case "domain_exists":
+				return "This host is already listed."
+			case "domain_limit_reached":
+				return "You can list up to 100 domains. Remove one first."
+			case "domain_not_found":
+				return "This domain no longer exists."
 			default:
 				return error.message
 		}
