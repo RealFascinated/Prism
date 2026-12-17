@@ -8,7 +8,6 @@ import cc.fascinated.prism.analytics.actor.model.ActorRules.ActivityWindow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Identity;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Stream;
-import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamId;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.service.ReplayEvent.Role;
@@ -39,7 +38,7 @@ class SessionReplayTests {
 	private static final long SECOND = 1000L;
 	private static final long MINUTE = 60 * SECOND;
 	private static final ActivityWindow ACTIVITY = new ActivityWindow("active_ms", "window_ms", 3_600_000L);
-	private static final Stream PLAYER_STREAM = new Stream(StreamId.BACKEND, "player.join", "player.heartbeat",
+	private static final Stream PLAYER_STREAM = new Stream("backend", false, List.of("backend"), "player.join", "player.heartbeat",
 		"player.quit", null, 60, new StreamKeys("server", null, 64, null, 300_000L, ACTIVITY));
 	private static final ActorRules PLAYER_RULES = lifecycleRules(PLAYER_STREAM);
 	private static final ActorRules WEB_RULES = new ActorRules(1, "web", "Web", Set.<ApiKeyKind>of(),
@@ -249,7 +248,7 @@ class SessionReplayTests {
 	@Test
 	void renamedStreamKeysAndRolesDriveTheSameStateMachine() {
 		StreamKeys keys = new StreamKeys("destination", "origin", 32, "linger_ms", 120_000L, null);
-		Stream renamed = new Stream(StreamId.NETWORK, "session.open", null, "session.close", "session.move", 30, keys);
+		Stream renamed = new Stream("network", true, List.of("proxy"), "session.open", null, "session.close", "session.move", 30, keys);
 		ActorRules rules = lifecycleRules(renamed);
 		SessionReplay replay = new SessionReplay(rules, renamed);
 		replay.feed(sorted(List.of(
@@ -258,11 +257,11 @@ class SessionReplayTests {
 			quit(T0 + 10 * SECOND, Map.of("origin", "lobby-b")),
 			join(T0 + 12 * SECOND, Map.of("destination", "lobby-b", "linger_ms", 1_000L)))));
 		SessionReplay.Result result = replay.finish(WATERMARK);
-		assertThat(result.streamId()).isEqualTo(StreamId.NETWORK);
+		assertThat(result.streamId()).isEqualTo("network");
 		assertThat(result.sessions()).hasSize(2);
 		SessionInterval first = result.sessions().getFirst();
-		assertThat(first.attributes()).containsEntry("first_server", "lobby-a")
-			.containsEntry("last_server", "lobby-b").containsEntry("switches", "1");
+		assertThat(first.attributes()).containsEntry("first_partition", "lobby-a")
+			.containsEntry("last_partition", "lobby-b").containsEntry("switches", "1");
 		assertThat(first.graceMillis()).isEqualTo(SECOND);
 		assertThat(first.closeReason()).isEqualTo(CloseReason.QUIT);
 	}

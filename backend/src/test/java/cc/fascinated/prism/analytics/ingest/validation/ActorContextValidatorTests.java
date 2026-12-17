@@ -30,7 +30,7 @@ class ActorContextValidatorTests {
 	private static final JsonMapper MAPPER = JsonMapper.builder().build();
 	private static final IngestProperties PROPERTIES = new IngestProperties(500, 1_048_576, 64, 128, 1024, 128,
 		Duration.ofDays(7), Duration.ofHours(1), 128, 16, 256, Duration.ofHours(1), 512, 1000, 20_000);
-	private static final PackRegistry PACKS = new PackRegistry(MAPPER, PackRegistry.BUILT_IN_TYPES);
+	private static final PackRegistry PACKS = new PackRegistry(MAPPER, List.of("generic", "minecraft"));
 	private static final EventValidator VALIDATOR = new EventValidator(PROPERTIES,
 		new ActorContextValidator(PROPERTIES));
 	private static final String PLAYER_UUID = "123e4567-e89b-42d3-a456-426614174000";
@@ -192,7 +192,7 @@ class ActorContextValidatorTests {
 	}
 
 	@Test
-	void reservesCountryForServerEnrichment() throws Exception {
+	void reservesCountryForPackEnrichment() throws Exception {
 		ActorBatchContext batch = minecraftBatch();
 		assertThat(outcome(networkEvent("network.join", "proxy", "\"country\":\"DE\""), batch))
 			.isEqualTo("invalid_actor_context");
@@ -320,11 +320,11 @@ class ActorContextValidatorTests {
 	 */
 	private static ProjectPack withEventSchema(ProjectPack pack, String eventName, String schemaJson) throws Exception {
 		List<EventDescriptor> events = pack.events().stream().map((event) -> event.name().equals(eventName)
-			? new EventDescriptor(event.name(), event.label(), event.layers(), event.entry(), event.fields(),
-				MAPPER.readTree(schemaJson))
+			? new EventDescriptor(event.name(), event.label(), event.layers(), event.firstActivity(), event.fields(),
+				event.enriched(), MAPPER.readTree(schemaJson))
 			: event).toList();
-		return new ProjectPack(pack.type(), pack.label(), pack.pages(), pack.presets(), pack.layerNames(), events,
-			pack.metrics(), EventPropertySchemas.compile(events));
+		return new ProjectPack(pack.type(), pack.label(), pack.pageIds(), pack.pages(), pack.presets(),
+			pack.layerNames(), events, pack.metrics(), EventPropertySchemas.compile(events));
 	}
 
 	/**
@@ -335,8 +335,9 @@ class ActorContextValidatorTests {
 	 * @return the preset with the new keys
 	 */
 	private static ActorRules withStreamKeys(ActorRules rules, StreamKeys keys) {
-		List<Stream> streams = rules.streams().stream().map((stream) -> new Stream(stream.id(), stream.join(),
-			stream.heartbeat(), stream.quit(), stream.switchEvent(), stream.graceSeconds(), keys)).toList();
+		List<Stream> streams = rules.streams().stream().map((stream) -> new Stream(stream.id(), stream.movesPartition(),
+			stream.layers(), stream.join(), stream.heartbeat(), stream.quit(), stream.switchEvent(),
+			stream.graceSeconds(), keys)).toList();
 		return new ActorRules(rules.version(), rules.kind(), rules.label(), rules.keyKinds(), rules.identity(),
 			rules.required(), rules.partition(), rules.mode(), streams, rules.inactivitySeconds(), rules.activity(),
 			rules.acquisition());

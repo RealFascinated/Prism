@@ -2,7 +2,6 @@ package cc.fascinated.prism.analytics.actor.service;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
-import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamId;
 import cc.fascinated.prism.analytics.actor.service.SessionInterval.CloseReason;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -147,6 +146,6 @@ public final class SessionReplay {
 	 * @param sessions the sessions, ordered by start and then partition
 	 * @param counts the counts of the run
 	 */
-	public record Result(StreamId streamId, List<SessionInterval> sessions, Counts counts) {
+	public record Result(String streamId, List<SessionInterval> sessions, Counts counts) {
 	}
 }

@@ -1305,8 +1305,9 @@ export interface components {
 				| "TEXT"
 		}
 		Stream: {
-			/** @enum {string} */
-			id?: "BACKEND" | "NETWORK"
+			id?: string
+			movesPartition?: boolean
+			layers?: string[]
 			join?: string
 			heartbeat?: string
 			quit?: string
@@ -1316,14 +1317,14 @@ export interface components {
 			keys?: components["schemas"]["StreamKeys"]
 		}
 		StreamKeys: {
-			toServer?: string
-			fromServer?: string
+			partitionTo?: string
+			partitionFrom?: string
 			/** Format: int32 */
 			maxNameLength?: number
-			rejoinGrace?: string
+			grace?: string
 			/** Format: int64 */
-			maxRejoinGraceMillis?: number
-			activityWindow?: components["schemas"]["ActivityWindow"]
+			maxGraceMillis?: number
+			activity?: components["schemas"]["ActivityWindow"]
 		}
 		ActorKindResponse: {
 			kind?: string
@@ -1785,7 +1786,7 @@ export interface components {
 			timestamp?: string
 			/** Format: double */
 			value?: number
-			/** @example player */
+			/** @example actor */
 			actor_kind?: string
 			/** @example 7f3c2a1e-9b4d-4c8a-8e5f-1a2b3c4d5e6f */
 			actor_id?: string
@@ -1971,8 +1972,8 @@ export interface components {
 		PackEventResponse: {
 			name?: string
 			label?: string
-			layers?: ("PROXY" | "DIRECT" | "BACKEND" | "WEB")[]
-			entry?: boolean
+			layers?: string[]
+			firstActivity?: boolean
 		}
 		PackMetricResponse: {
 			name?: string

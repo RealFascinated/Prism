@@ -13,7 +13,8 @@ public record ProjectPackResponse(String type, String label, List<String> pages,
 					preset.getValue().label()))
 				.toList(),
 			pack.events().stream()
-				.map((event) -> new PackEventResponse(event.name(), event.label(), event.layers(), event.entry())).toList(),
+				.map((event) -> new PackEventResponse(event.name(), event.label(), event.layers(),
+					event.firstActivity())).toList(),
 			pack.metrics().stream()
 				.map((metric) -> new PackMetricResponse(metric.name(), metric.label(), metric.labels())).toList());
 	}
@@ -28,7 +29,7 @@ public record ProjectPackResponse(String type, String label, List<String> pages,
 	public record PresetResponse(String id, String kind, String label) {
 	}
 
-	public record PackEventResponse(String name, String label, List<ProjectPack.EventLayer> layers, boolean entry) {
+	public record PackEventResponse(String name, String label, List<String> layers, boolean firstActivity) {
 	}
 
 	public record PackMetricResponse(String name, String label, List<String> labels) {

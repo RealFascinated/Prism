@@ -1,6 +1,6 @@
 # Examples
 
-A complete dashboard for a game server. Names are examples: use the events and properties the project really has.
+A complete dashboard for one project. Names are examples: use the events and properties the project really has.
 
 ```json dashboard
 {

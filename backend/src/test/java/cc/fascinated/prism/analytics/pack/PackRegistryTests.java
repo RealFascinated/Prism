@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
-import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventLayer;
 import cc.fascinated.prism.analytics.pack.service.EventPropertySchemas;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.pack.service.PackValidator;
@@ -15,6 +14,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -26,20 +26,28 @@ class PackRegistryTests {
 		 "identity": {"field": "player_uuid", "format": "CANONICAL_UUID"},
 		 "required": {"player_name": "TEXT", "server": "UUIDV7"}, "partition": "server",
 		 "mode": "LIFECYCLE",
-		 "streams": [{"id": "BACKEND", "join": "player.join", "heartbeat": "player.heartbeat",
+		 "streams": [{"id": "backend", "movesPartition": false, "layers": ["backend"],
+		   "join": "player.join", "heartbeat": "player.heartbeat",
 		   "quit": "player.quit", "switchEvent": null, "graceSeconds": 60,
-		   "keys": {"toServer": "to_server", "fromServer": "from_server", "maxNameLength": 64,
-		     "rejoinGrace": "rejoin_grace_ms", "maxRejoinGraceMillis": 300000,
-		     "activityWindow": {"activeKey": "active_ms", "windowKey": "window_ms", "maxWindowMillis": 300000}}}],
+		   "keys": {"partitionTo": "to_server", "partitionFrom": "from_server", "maxNameLength": 64,
+		     "grace": "rejoin_grace_ms", "maxGraceMillis": 300000,
+		     "activity": {"activeKey": "active_ms", "windowKey": "window_ms", "maxWindowMillis": 300000}}}],
 		 "inactivitySeconds": null, "activity": ["player.join", "player.heartbeat"],
 		 "acquisition": [{"key": "join_host", "format": "DNS", "maxLength": 253}]}""";
+
+	private static final String VALID_NETWORK_STREAM = """
+		{"id": "network", "movesPartition": true, "layers": ["proxy", "direct"],
+		 "join": "network.join", "heartbeat": "network.heartbeat",
+		 "quit": "network.quit", "switchEvent": "network.switch", "graceSeconds": 60,
+		 "keys": {"partitionTo": "to_server", "partitionFrom": "from_server", "maxNameLength": 64,
+		   "grace": "rejoin_grace_ms", "maxGraceMillis": 300000, "activity": null}}""";
 
 	private final ObjectMapper objectMapper = JsonMapper.builder()
 		.enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 
 	@Test
-	void loadsBuiltInTypesWithTheirPresets() {
-		PackRegistry registry = new PackRegistry(objectMapper, PackRegistry.BUILT_IN_TYPES);
+	void loadsListedTypesWithTheirPresets() {
+		PackRegistry registry = new PackRegistry(objectMapper, List.of("generic", "minecraft"));
 
 		assertThat(registry.list()).extracting(ProjectPack::type).containsExactly("generic", "minecraft");
 		assertThat(registry.require("generic").presets()).containsOnlyKeys("generic", "web");
@@ -49,8 +57,16 @@ class PackRegistryTests {
 	}
 
 	@Test
+	void discoversBuiltInTypesFromTheClasspathInAlphabeticalOrder() {
+		List<String> types = PackRegistry.builtInTypes();
+
+		assertThat(types).contains("generic", "minecraft");
+		assertThat(types).isSorted();
+	}
+
+	@Test
 	void unknownTypeIsRejectedWithoutDefault() {
-		PackRegistry registry = new PackRegistry(objectMapper, PackRegistry.BUILT_IN_TYPES);
+		PackRegistry registry = new PackRegistry(objectMapper, List.of("generic", "minecraft"));
 
 		assertThatThrownBy(() -> registry.require("nope")).isInstanceOf(ApiException.class);
 		assertThatThrownBy(() -> registry.require(null)).isInstanceOf(ApiException.class);
@@ -64,6 +80,7 @@ class PackRegistryTests {
 		assertThat(synthetic.label()).isEqualTo("Synthetic");
 		assertThat(synthetic.presets().get("synthetic").kind()).isEqualTo("probe");
 		assertThat(synthetic.events()).extracting(EventDescriptor::name).containsExactly("probe.ping");
+		assertThat(synthetic.layerNames()).containsOnlyKeys("backend");
 	}
 
 	@Test
@@ -83,9 +100,12 @@ class PackRegistryTests {
 			{"\"switchEvent\": null", "\"switchEvent\": \"player.join\""},
 			{"\"keys\": {", "\"keys\": null, \"unused\": {"},
 			{"\"maxNameLength\": 64", "\"maxNameLength\": 0"},
-			{"\"maxRejoinGraceMillis\": 300000", "\"maxRejoinGraceMillis\": -1"},
-			{"\"toServer\": \"to_server\"", "\"toServer\": \"not a key\""},
+			{"\"maxGraceMillis\": 300000", "\"maxGraceMillis\": -1"},
+			{"\"partitionTo\": \"to_server\"", "\"partitionTo\": \"not a key\""},
 			{"\"maxWindowMillis\": 300000", "\"maxWindowMillis\": 86400001"},
+			{"\"layers\": [\"backend\"]", "\"layers\": [\"proxy\"]"},
+			{"\"layers\": [\"backend\"]", "\"layers\": []"},
+			{"\"id\": \"backend\"", "\"id\": \"Backend Lane\""},
 		};
 		for (String[] replacement : replacements) {
 			String preset = VALID_MINECRAFT_PRESET.replace(replacement[0], replacement[1]);
@@ -97,41 +117,130 @@ class PackRegistryTests {
 	}
 
 	@Test
+	void acceptsStreamNamesAndFlagsDeclaredByThePack() throws Exception {
+		ProjectPack minecraft = minecraftPack();
+		String renamedStream = VALID_MINECRAFT_PRESET.replace("\"id\": \"backend\"", "\"id\": \"lane_one\"");
+		PackValidator.validate(withPreset(minecraft, renamedStream));
+
+		String twoStreams = VALID_MINECRAFT_PRESET.replace("}],\n \"inactivitySeconds\"",
+			"},\n" + VALID_NETWORK_STREAM + "],\n \"inactivitySeconds\"");
+		assertThat(twoStreams).isNotEqualTo(VALID_MINECRAFT_PRESET);
+		PackValidator.validate(withPreset(minecraft, twoStreams));
+	}
+
+	@Test
+	void rejectsSwitchEventOnAStreamThatDoesNotMovePartitions() throws Exception {
+		ProjectPack minecraft = minecraftPack();
+		String network = VALID_NETWORK_STREAM.replace("\"movesPartition\": true", "\"movesPartition\": false");
+		String preset = VALID_MINECRAFT_PRESET.replace("}],\n \"inactivitySeconds\"", "},\n" + network + "],\n \"inactivitySeconds\"");
+
+		assertThatThrownBy(() -> PackValidator.validate(withPreset(minecraft, preset)))
+			.hasMessageContaining("movesPartition");
+	}
+
+	@Test
+	void rejectsStreamEventsFromLayersTheStreamDoesNotRead() throws Exception {
+		ProjectPack minecraft = minecraftPack();
+		String networkOnBackend = VALID_NETWORK_STREAM.replace("\"layers\": [\"proxy\", \"direct\"]", "\"layers\": [\"backend\"]");
+		String preset = VALID_MINECRAFT_PRESET.replace("}],\n \"inactivitySeconds\"", "},\n" + networkOnBackend + "],\n \"inactivitySeconds\"");
+
+		assertThatThrownBy(() -> PackValidator.validate(withPreset(minecraft, preset)))
+			.hasMessageContaining("is not reported by the layer of the network stream");
+	}
+
+	@Test
 	void rejectsDuplicateCatalogueEntries() throws Exception {
 		ProjectPack minecraft = minecraftPack();
 		List<EventDescriptor> duplicated = new ArrayList<>(minecraft.events());
 		duplicated.add(minecraft.events().get(0));
-		ProjectPack pack = new ProjectPack(minecraft.type(), minecraft.label(), minecraft.pages(), minecraft.presets(),
-			minecraft.layerNames(), duplicated, minecraft.metrics(), minecraft.propertySchemas());
+		ProjectPack pack = new ProjectPack(minecraft.type(), minecraft.label(), minecraft.pageIds(), minecraft.pages(),
+			minecraft.presets(), minecraft.layerNames(), duplicated, minecraft.metrics(), minecraft.propertySchemas());
 
 		assertThatThrownBy(() -> PackValidator.validate(pack)).hasMessageContaining("declared twice");
 	}
 
 	@Test
-	void rejectsUnknownPageAndLayerEventPair() throws Exception {
+	void acceptsPagesTheTypeRegistersAndRejectsOthers() throws Exception {
 		ProjectPack minecraft = minecraftPack();
-		ProjectPack unknownPage = new ProjectPack(minecraft.type(), minecraft.label(), List.of("nope"),
-			minecraft.presets(), minecraft.layerNames(), minecraft.events(), minecraft.metrics(),
-			minecraft.propertySchemas());
-		assertThatThrownBy(() -> PackValidator.validate(unknownPage)).hasMessageContaining("not a known page");
+		assertThat(minecraft.pageIds()).contains("server-detail", "network");
 
-		List<EventDescriptor> mislayered = new ArrayList<>(minecraft.events());
-		mislayered.add(new EventDescriptor("network.bogus", "Bogus", List.of(EventLayer.BACKEND), false, List.of(),
-			null));
-		ProjectPack wrongLayer = new ProjectPack(minecraft.type(), minecraft.label(), minecraft.pages(),
-			minecraft.presets(), minecraft.layerNames(), mislayered, minecraft.metrics(),
+		ProjectPack registeredPage = withPages(minecraft, List.of("server-detail"));
+		PackValidator.validate(registeredPage);
+
+		ProjectPack unknownPage = withPages(minecraft, List.of("nope"));
+		assertThatThrownBy(() -> PackValidator.validate(unknownPage)).hasMessageContaining("not registered by the pack");
+	}
+
+	@Test
+	void rejectsPageIdsThatAreNotLowerCaseSlugs() throws Exception {
+		ProjectPack minecraft = minecraftPack();
+		ProjectPack badPageId = new ProjectPack(minecraft.type(), minecraft.label(), List.of("Server Detail"),
+			List.of(), minecraft.presets(), minecraft.layerNames(), minecraft.events(), minecraft.metrics(),
 			minecraft.propertySchemas());
+
+		assertThatThrownBy(() -> PackValidator.validate(badPageId)).hasMessageContaining("page id");
+	}
+
+	@Test
+	void acceptsFreeLayerNamesDeclaredByThePack() throws Exception {
+		ProjectPack minecraft = minecraftPack();
+		Map<String, List<String>> layerNames = new LinkedHashMap<>(minecraft.layerNames());
+		layerNames.put("kiosk", List.of("kiosk."));
+		List<EventDescriptor> events = new ArrayList<>(minecraft.events());
+		events.add(new EventDescriptor("kiosk.tap", "Tap", List.of("kiosk"), false, List.of(), List.of(), null));
+		ProjectPack pack = new ProjectPack(minecraft.type(), minecraft.label(), minecraft.pageIds(), minecraft.pages(),
+			minecraft.presets(), layerNames, events, minecraft.metrics(), minecraft.propertySchemas());
+
+		PackValidator.validate(pack);
+	}
+
+	@Test
+	void rejectsEventsFromLayersThePackDoesNotDeclare() throws Exception {
+		ProjectPack minecraft = minecraftPack();
+		List<EventDescriptor> mislayered = new ArrayList<>(minecraft.events());
+		mislayered.add(new EventDescriptor("network.bogus", "Bogus", List.of("backend"), false, List.of(), List.of(),
+			null));
+		ProjectPack wrongLayer = new ProjectPack(minecraft.type(), minecraft.label(), minecraft.pageIds(),
+			minecraft.pages(), minecraft.presets(), minecraft.layerNames(), mislayered, minecraft.metrics(),
+			minecraft.propertySchemas());
+
 		assertThatThrownBy(() -> PackValidator.validate(wrongLayer)).hasMessageContaining("may not report");
+
+		List<EventDescriptor> unknownLayer = new ArrayList<>(minecraft.events());
+		unknownLayer.add(new EventDescriptor("network.ghost", "Ghost", List.of("ghost"), false, List.of(), List.of(),
+			null));
+		ProjectPack ghostLayer = new ProjectPack(minecraft.type(), minecraft.label(), minecraft.pageIds(),
+			minecraft.pages(), minecraft.presets(), minecraft.layerNames(), unknownLayer, minecraft.metrics(),
+			minecraft.propertySchemas());
+		assertThatThrownBy(() -> PackValidator.validate(ghostLayer)).hasMessageContaining("may not report");
+	}
+
+	@Test
+	void readsEnrichedKeysFromEachEventInThePack() throws Exception {
+		ProjectPack minecraft = minecraftPack();
+		EventDescriptor networkJoin = minecraft.events().stream()
+			.filter((event) -> event.name().equals("network.join")).findFirst().orElseThrow();
+		assertThat(networkJoin.enriched()).containsExactly("country");
+		assertThat(networkJoin.firstActivity()).isTrue();
+
+		List<EventDescriptor> events = minecraft.events().stream().map((event) -> event.name().equals("network.join")
+			? new EventDescriptor(event.name(), event.label(), event.layers(), event.firstActivity(), event.fields(),
+				List.of("country", "country"), event.schema())
+			: event).toList();
+		ProjectPack duplicated = new ProjectPack(minecraft.type(), minecraft.label(), minecraft.pageIds(),
+			minecraft.pages(), minecraft.presets(), minecraft.layerNames(), events, minecraft.metrics(),
+			minecraft.propertySchemas());
+		assertThatThrownBy(() -> PackValidator.validate(duplicated)).hasMessageContaining("enriched key country");
 	}
 
 	@Test
 	void rejectsMalformedPropertySchemasAtLoad() throws Exception {
-		List<EventDescriptor> notAnObject = List.of(new EventDescriptor("probe.ping", "Ping",
-			List.of(EventLayer.BACKEND), false, List.of(), objectMapper.readTree("[]")));
+		List<EventDescriptor> notAnObject = List.of(new EventDescriptor("probe.ping", "Ping", List.of("backend"), false,
+			List.of(), List.of(), objectMapper.readTree("[]")));
 		assertThatThrownBy(() -> EventPropertySchemas.compile(notAnObject)).hasMessageContaining("JSON object");
 
-		List<EventDescriptor> badKeyword = List.of(new EventDescriptor("probe.ping", "Ping",
-			List.of(EventLayer.BACKEND), false, List.of(), objectMapper.readTree("{\"type\": 5}")));
+		List<EventDescriptor> badKeyword = List.of(new EventDescriptor("probe.ping", "Ping", List.of("backend"), false,
+			List.of(), List.of(), objectMapper.readTree("{\"type\": 5}")));
 		assertThatThrownBy(() -> EventPropertySchemas.compile(badKeyword)).hasMessageContaining("probe.ping");
 	}
 
@@ -141,7 +250,12 @@ class PackRegistryTests {
 
 	private ProjectPack withPreset(ProjectPack pack, String presetJson) throws Exception {
 		ActorRules rules = objectMapper.readValue(presetJson, ActorRules.class);
-		return new ProjectPack(pack.type(), pack.label(), pack.pages(), Map.of("minecraft", rules),
+		return new ProjectPack(pack.type(), pack.label(), pack.pageIds(), pack.pages(), Map.of("minecraft", rules),
 			pack.layerNames(), pack.events(), pack.metrics(), pack.propertySchemas());
+	}
+
+	private ProjectPack withPages(ProjectPack pack, List<String> pages) {
+		return new ProjectPack(pack.type(), pack.label(), pack.pageIds(), pages, pack.presets(), pack.layerNames(),
+			pack.events(), pack.metrics(), pack.propertySchemas());
 	}
 }

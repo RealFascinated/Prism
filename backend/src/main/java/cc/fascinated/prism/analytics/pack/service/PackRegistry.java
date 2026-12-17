@@ -8,10 +8,16 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -23,8 +29,8 @@ public class PackRegistry {
 	/** The type given to a project created without one. */
 	public static final String DEFAULT_TYPE = "generic";
 
-	/** The types shipped with the server. */
-	public static final List<String> BUILT_IN_TYPES = List.of("generic", "minecraft");
+	private static final String TYPES_LOCATION = "classpath*:projecttypes/*/pack.json";
+	private static final Pattern TYPE_FROM_LOCATION = Pattern.compile("projecttypes/([^/]+)/pack\\.json$");
 
 	private final Map<String, ProjectPack> packsByType = new LinkedHashMap<>();
 
@@ -43,6 +49,38 @@ public class PackRegistry {
 				throw new IllegalStateException("Project type " + type + " is listed twice");
 			}
 			packsByType.put(type, load(strictMapper, type));
+		}
+	}
+
+	/**
+	 * Finds the project types shipped on the classpath by their {@code pack.json} folders, so adding a folder adds a
+	 * type with no code change.
+	 *
+	 * @return the type slugs in alphabetical order
+	 * @throws IllegalStateException when the classpath cannot be scanned
+	 */
+	public static List<String> builtInTypes() {
+		Resource[] packFiles;
+		try {
+			packFiles = new PathMatchingResourcePatternResolver().getResources(TYPES_LOCATION);
+		} catch (IOException exception) {
+			throw new IllegalStateException("Cannot scan the built-in project types", exception);
+		}
+		return Arrays.stream(packFiles)
+			.map(PackRegistry::typeOf)
+			.sorted(Comparator.naturalOrder())
+			.toList();
+	}
+
+	private static String typeOf(Resource packFile) {
+		try {
+			Matcher matcher = TYPE_FROM_LOCATION.matcher(packFile.getURL().toString());
+			if (!matcher.find()) {
+				throw new IllegalStateException("Cannot read the project type of " + packFile);
+			}
+			return matcher.group(1);
+		} catch (IOException exception) {
+			throw new IllegalStateException("Cannot read the project type of " + packFile, exception);
 		}
 	}
 
@@ -82,8 +120,8 @@ public class PackRegistry {
 				ActorRules.class));
 		}
 		try {
-			ProjectPack pack = new ProjectPack(manifest.type(), manifest.label(), manifest.pages(), presets,
-				manifest.layerNames(), manifest.events(), manifest.metrics(),
+			ProjectPack pack = new ProjectPack(manifest.type(), manifest.label(), manifest.pageIds(), manifest.pages(),
+				presets, manifest.layerNames(), manifest.events(), manifest.metrics(),
 				EventPropertySchemas.compile(manifest.events()));
 			PackValidator.validate(pack);
 			return pack;

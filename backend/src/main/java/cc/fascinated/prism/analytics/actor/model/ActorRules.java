@@ -19,7 +19,7 @@ import java.util.Set;
  * @param required the context keys every activity event carries, with their formats
  * @param partition the single context key that splits an actor's sessions, or {@code null}
  * @param mode how sessions are bounded
- * @param streams the lifecycle streams, one per stream ID, used by {@link Mode#LIFECYCLE}
+ * @param streams the lifecycle streams, one per stream slug, used by {@link Mode#LIFECYCLE}
  * @param inactivitySeconds the idle gap that ends a session, used by {@link Mode#INACTIVITY}
  * @param activity the event names that count as activity; empty means every event counts
  * @param acquisition the first-touch dimensions, at most four
@@ -39,14 +39,6 @@ public record ActorRules(int version, String kind, String label, Set<ApiKeyKind>
 	}
 
 	/**
-	 * The lifecycle stream an event belongs to.
-	 */
-	public enum StreamId {
-		BACKEND,
-		NETWORK
-	}
-
-	/**
 	 * @param field the property that holds the actor's identity
 	 * @param format the format the identity must have
 	 */
@@ -58,32 +50,35 @@ public record ActorRules(int version, String kind, String label, Set<ApiKeyKind>
 	 * A lifecycle stream. A join opens a session, a quit closes it, and heartbeats keep it open. The grace is how long
 	 * after a quit a rejoin on the same stream still continues the session.
 	 *
-	 * @param id the stream this lifecycle belongs to
+	 * @param id the stream's slug, unique within its preset
+	 * @param movesPartition whether the stream's events may move a session to another partition with the switch event
+	 * @param layers the reporting layers whose events the stream reads; an event must come from one of them
 	 * @param join the event that opens a session
 	 * @param heartbeat the event that keeps a session open
 	 * @param quit the event that closes a session
-	 * @param switchEvent the event that moves a network session to another server, or {@code null}
+	 * @param switchEvent the event that moves a session to another partition, or {@code null}; only with
+	 *                    {@code movesPartition}
 	 * @param graceSeconds the rejoin grace in seconds
 	 * @param keys the property keys the stream reads from its events
 	 */
 	@JsonIgnoreProperties(ignoreUnknown = false)
-	public record Stream(StreamId id, String join, String heartbeat, String quit, String switchEvent,
-		int graceSeconds, StreamKeys keys) {
+	public record Stream(String id, boolean movesPartition, List<String> layers, String join, String heartbeat,
+		String quit, String switchEvent, int graceSeconds, StreamKeys keys) {
 	}
 
 	/**
 	 * The property keys a lifecycle stream reads from its events. A {@code null} key is not read.
 	 *
-	 * @param toServer the key that names the server a player joins or moves to
-	 * @param fromServer the key that names the server a player leaves or moves from
-	 * @param maxNameLength the longest server name in characters
-	 * @param rejoinGrace the key that carries the rejoin grace frozen into an entry event, in milliseconds
-	 * @param maxRejoinGraceMillis the longest rejoin grace an event may carry, in milliseconds
-	 * @param activityWindow the keys of a backend activity report, or {@code null} when the stream has none
+	 * @param partitionTo the key that names the partition a session joins or moves to
+	 * @param partitionFrom the key that names the partition a session leaves or moves from
+	 * @param maxNameLength the longest partition name in characters
+	 * @param grace the key that carries the rejoin grace frozen into an entry event, in milliseconds
+	 * @param maxGraceMillis the longest rejoin grace an event may carry, in milliseconds
+	 * @param activity the keys of a backend activity report, or {@code null} when the stream has none
 	 */
 	@JsonIgnoreProperties(ignoreUnknown = false)
-	public record StreamKeys(String toServer, String fromServer, int maxNameLength, String rejoinGrace,
-		long maxRejoinGraceMillis, ActivityWindow activityWindow) {
+	public record StreamKeys(String partitionTo, String partitionFrom, int maxNameLength, String grace,
+		long maxGraceMillis, ActivityWindow activity) {
 	}
 
 	/**

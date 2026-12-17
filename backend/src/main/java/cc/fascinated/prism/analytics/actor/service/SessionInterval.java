@@ -1,6 +1,5 @@
 package cc.fascinated.prism.analytics.actor.service;
 
-import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.service.TimeRanges.Range;
 import java.util.List;
 import java.util.Locale;
@@ -20,9 +19,9 @@ import java.util.Map;
  * @param closeReason why the session ended
  * @param leftCensored whether the session began without its join, so coverage before it is unknown
  * @param graceMillis the rejoin grace frozen at the session's last join, or 0 when the kind has none
- * @param attributes the server and switch data the stream declares, under generic names
+ * @param attributes the partition and switch data the stream declares, under generic names
  */
-public record SessionInterval(ActorRules.StreamId streamId, Scope scope, String partitionKey, long startAt, long endAt,
+public record SessionInterval(String streamId, Scope scope, String partitionKey, long startAt, long endAt,
 	List<Range> connectedRanges, List<Range> activeRanges, CloseReason closeReason, boolean leftCensored,
 	long graceMillis, Map<String, String> attributes) {
 

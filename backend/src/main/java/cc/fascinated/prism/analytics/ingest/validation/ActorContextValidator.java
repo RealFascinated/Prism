@@ -12,7 +12,6 @@ import cc.fascinated.prism.analytics.actor.service.ActorRulesValidator;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventField;
-import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventLayer;
 import com.networknt.schema.Error;
 import com.networknt.schema.Schema;
 import java.util.Comparator;
@@ -36,9 +35,6 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Component
 public class ActorContextValidator {
-
-	/** The key Prism fills in from the client address; clients may not send it on any catalogued event. */
-	static final String ENRICHED_KEY = "country";
 
 	public static final String LAYER_KEY = "layer";
 	public static final String TRAIT_REVISION_KEY = "trait_revision";
@@ -88,8 +84,8 @@ public class ActorContextValidator {
 	}
 
 	/**
-	 * Refuses keys that a pack declares for other events and normalises the fields this event declares. The reserved
-	 * key is refused even where the pack declares it, because Prism fills it in itself.
+	 * Refuses keys that a pack declares for other events, refuses the keys the event enriches itself, and normalises the
+	 * fields this event declares.
 	 */
 	private void checkDeclaredFields(EventDescriptor descriptor, Map<String, Object> context, ActorRules rules,
 		ActorBatchContext batch) {
@@ -101,13 +97,15 @@ public class ActorContextValidator {
 				throw invalidContext("Property " + key + " is not accepted on " + descriptor.name());
 			}
 		}
+		for (String key : descriptor.enriched()) {
+			if (context.get(key) != null) {
+				throw invalidContext(key + " is set by Prism and cannot be sent");
+			}
+		}
 		for (EventField field : descriptor.fields()) {
 			Object value = context.get(field.key());
 			if (value == null) {
 				continue;
-			}
-			if (ENRICHED_KEY.equals(field.key())) {
-				throw invalidContext(ENRICHED_KEY + " is set by Prism and cannot be sent");
 			}
 			if (!(value instanceof String text)) {
 				throw invalidContext(field.key() + " must be a string");
@@ -127,8 +125,7 @@ public class ActorContextValidator {
 			}
 			return;
 		}
-		Set<String> allowed = descriptor.layers().stream().map(EventLayer::name)
-			.map((name) -> name.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+		Set<String> allowed = Set.copyOf(descriptor.layers());
 		if (!(layer instanceof String text) || !allowed.contains(text)) {
 			throw invalidContext("layer must be " + String.join(" or ", allowed.stream().sorted().toList())
 				+ " on " + descriptor.name());
@@ -155,26 +152,26 @@ public class ActorContextValidator {
 	}
 
 	/**
-	 * Checks the stream keys of every lifecycle stream the event belongs to: the server names, the rejoin grace of an
-	 * entry event and the activity window of a backend report.
+	 * Checks the stream keys of every lifecycle stream the event belongs to: the partition names, the rejoin grace of a
+	 * join and the activity window of a heartbeat or quit.
 	 */
 	private static void checkStreams(String eventName, ActorRules rules, Map<String, Object> context) {
 		for (Stream stream : rules.streams()) {
 			StreamKeys keys = stream.keys();
 			if (eventName.equals(stream.join())) {
-				checkRejoinGrace(keys, context);
-				checkOptionalName(keys.toServer(), keys.maxNameLength(), context);
+				checkGrace(keys, context);
+				checkOptionalName(keys.partitionTo(), keys.maxNameLength(), context);
 			}
 			if (eventName.equals(stream.switchEvent())) {
-				checkOptionalName(keys.toServer(), keys.maxNameLength(), context);
-				checkOptionalName(keys.fromServer(), keys.maxNameLength(), context);
+				checkOptionalName(keys.partitionTo(), keys.maxNameLength(), context);
+				checkOptionalName(keys.partitionFrom(), keys.maxNameLength(), context);
 			}
 			if (eventName.equals(stream.quit())) {
-				checkOptionalName(keys.fromServer(), keys.maxNameLength(), context);
+				checkOptionalName(keys.partitionFrom(), keys.maxNameLength(), context);
 			}
 			boolean reportsActivity = eventName.equals(stream.heartbeat()) || eventName.equals(stream.quit());
-			if (reportsActivity && keys.activityWindow() != null) {
-				checkActivityWindow(keys.activityWindow(), context);
+			if (reportsActivity && keys.activity() != null) {
+				checkActivityWindow(keys.activity(), context);
 			}
 		}
 	}
@@ -196,17 +193,16 @@ public class ActorContextValidator {
 		}
 	}
 
-	private static void checkRejoinGrace(StreamKeys keys, Map<String, Object> context) {
-		if (keys.rejoinGrace() == null) {
+	private static void checkGrace(StreamKeys keys, Map<String, Object> context) {
+		if (keys.grace() == null) {
 			return;
 		}
-		Object grace = context.get(keys.rejoinGrace());
+		Object grace = context.get(keys.grace());
 		if (grace == null) {
 			return;
 		}
-		if (!(grace instanceof Long millis) || millis < 0 || millis > keys.maxRejoinGraceMillis()) {
-			throw invalidContext(keys.rejoinGrace() + " must be a whole number from 0 to "
-				+ keys.maxRejoinGraceMillis());
+		if (!(grace instanceof Long millis) || millis < 0 || millis > keys.maxGraceMillis()) {
+			throw invalidContext(keys.grace() + " must be a whole number from 0 to " + keys.maxGraceMillis());
 		}
 	}
 

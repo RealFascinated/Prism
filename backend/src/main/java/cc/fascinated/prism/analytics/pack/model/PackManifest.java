@@ -9,14 +9,15 @@ import java.util.Map;
  *
  * @param type the project type slug
  * @param label the display name of the type
+ * @param pageIds the curated page IDs the type registers
  * @param pages the curated page IDs the type enables
  * @param presets the preset IDs, each read from {@code presets/<id>.json}
- * @param layerNames the event names each reporting layer may send
+ * @param layerNames the event names each reporting layer may send, keyed by layer slug
  * @param events the event catalogue
  * @param metrics the metric catalogue
  */
 @JsonIgnoreProperties(ignoreUnknown = false)
-public record PackManifest(String type, String label, List<String> pages, List<String> presets,
-	Map<ProjectPack.EventLayer, List<String>> layerNames, List<ProjectPack.EventDescriptor> events,
+public record PackManifest(String type, String label, List<String> pageIds, List<String> pages, List<String> presets,
+	Map<String, List<String>> layerNames, List<ProjectPack.EventDescriptor> events,
 	List<ProjectPack.MetricDescriptor> metrics) {
 }

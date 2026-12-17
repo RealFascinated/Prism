@@ -6002,8 +6002,16 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
-            "enum" : [ "BACKEND", "NETWORK" ]
+            "type" : "string"
+          },
+          "movesPartition" : {
+            "type" : "boolean"
+          },
+          "layers" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
           },
           "join" : {
             "type" : "string"
@@ -6029,24 +6037,24 @@
       "StreamKeys" : {
         "type" : "object",
         "properties" : {
-          "toServer" : {
+          "partitionTo" : {
             "type" : "string"
           },
-          "fromServer" : {
+          "partitionFrom" : {
             "type" : "string"
           },
           "maxNameLength" : {
             "type" : "integer",
             "format" : "int32"
           },
-          "rejoinGrace" : {
+          "grace" : {
             "type" : "string"
           },
-          "maxRejoinGraceMillis" : {
+          "maxGraceMillis" : {
             "type" : "integer",
             "format" : "int64"
           },
-          "activityWindow" : {
+          "activity" : {
             "$ref" : "#/components/schemas/ActivityWindow"
           }
         }
@@ -6848,7 +6856,7 @@
           },
           "actor_kind" : {
             "type" : "string",
-            "example" : "player",
+            "example" : "actor",
             "maxLength" : 32,
             "pattern" : "^[a-z][a-z0-9_]{0,31}$"
           },
@@ -7381,11 +7389,10 @@
           "layers" : {
             "type" : "array",
             "items" : {
-              "type" : "string",
-              "enum" : [ "PROXY", "DIRECT", "BACKEND", "WEB" ]
+              "type" : "string"
             }
           },
-          "entry" : {
+          "firstActivity" : {
             "type" : "boolean"
           }
         }

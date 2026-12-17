@@ -10,6 +10,6 @@ public class PackConfiguration {
 
 	@Bean
 	PackRegistry packRegistry(ObjectMapper objectMapper) {
-		return new PackRegistry(objectMapper, PackRegistry.BUILT_IN_TYPES);
+		return new PackRegistry(objectMapper, PackRegistry.builtInTypes());
 	}
 }

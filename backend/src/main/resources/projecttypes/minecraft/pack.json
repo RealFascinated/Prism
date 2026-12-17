@@ -1,22 +1,24 @@
 {
 	"type": "minecraft",
 	"label": "Minecraft",
+	"pageIds": ["network", "players", "domains", "retention", "servers", "server-detail", "votes"],
 	"pages": [],
 	"presets": ["minecraft"],
 	"layerNames": {
-		"PROXY": ["network.", "minecraft.proxy_online"],
-		"DIRECT": ["network."],
-		"BACKEND": ["player.", "prism.actor_traits"]
+		"proxy": ["network.", "minecraft.proxy_online"],
+		"direct": ["network."],
+		"backend": ["player.", "prism.actor_traits"]
 	},
 	"events": [
-		{"name": "player.join", "label": "Player joined", "layers": ["BACKEND"], "entry": false, "fields": []},
-		{"name": "player.heartbeat", "label": "Player heartbeat", "layers": ["BACKEND"], "entry": false, "fields": []},
+		{"name": "player.join", "label": "Player joined", "layers": ["backend"], "firstActivity": false, "fields": [], "enriched": []},
+		{"name": "player.heartbeat", "label": "Player heartbeat", "layers": ["backend"], "firstActivity": false, "fields": [], "enriched": []},
 		{
 			"name": "player.quit",
 			"label": "Player left",
-			"layers": ["BACKEND"],
-			"entry": false,
+			"layers": ["backend"],
+			"firstActivity": false,
 			"fields": [],
+			"enriched": [],
 			"schema": {
 			"type": "object",
 			"required": ["reason"],
@@ -25,27 +27,29 @@
 			}
 		}
 		},
-		{"name": "player.death", "label": "Player died", "layers": ["BACKEND"], "entry": false, "fields": []},
-		{"name": "prism.actor_traits", "label": "Player traits", "layers": ["BACKEND"], "entry": false, "fields": []},
+		{"name": "player.death", "label": "Player died", "layers": ["backend"], "firstActivity": false, "fields": [], "enriched": []},
+		{"name": "prism.actor_traits", "label": "Player traits", "layers": ["backend"], "firstActivity": false, "fields": [], "enriched": []},
 		{
 			"name": "network.join",
 			"label": "Network joined",
-			"layers": ["PROXY", "DIRECT"],
-			"entry": true,
+			"layers": ["proxy", "direct"],
+			"firstActivity": true,
 			"fields": [
 				{"key": "join_host", "format": "DNS"},
 				{"key": "country", "format": "ISO_ALPHA2"},
 				{"key": "platform", "format": "PLATFORM"}
-			]
+			],
+			"enriched": ["country"]
 		},
-		{"name": "network.heartbeat", "label": "Network heartbeat", "layers": ["PROXY"], "entry": false, "fields": []},
-		{"name": "network.switch", "label": "Network switch", "layers": ["PROXY"], "entry": false, "fields": []},
+		{"name": "network.heartbeat", "label": "Network heartbeat", "layers": ["proxy"], "firstActivity": false, "fields": [], "enriched": []},
+		{"name": "network.switch", "label": "Network switch", "layers": ["proxy"], "firstActivity": false, "fields": [], "enriched": []},
 		{
 			"name": "network.quit",
 			"label": "Network left",
-			"layers": ["PROXY"],
-			"entry": false,
+			"layers": ["proxy"],
+			"firstActivity": false,
 			"fields": [],
+			"enriched": [],
 			"schema": {
 			"type": "object",
 			"required": ["reason"],
@@ -54,7 +58,7 @@
 			}
 		}
 		},
-		{"name": "minecraft.proxy_online", "label": "Proxy online", "layers": ["PROXY"], "entry": false, "fields": []}
+		{"name": "minecraft.proxy_online", "label": "Proxy online", "layers": ["proxy"], "firstActivity": false, "fields": [], "enriched": []}
 	],
 	"metrics": [
 		{"name": "minecraft.online", "label": "Online players", "labels": ["server"]},

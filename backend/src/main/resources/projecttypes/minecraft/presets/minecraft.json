@@ -9,35 +9,39 @@
 	"mode": "LIFECYCLE",
 	"streams": [
 		{
-			"id": "BACKEND",
+			"id": "backend",
+			"movesPartition": false,
+			"layers": ["backend"],
 			"join": "player.join",
 			"heartbeat": "player.heartbeat",
 			"quit": "player.quit",
 			"switchEvent": null,
 			"graceSeconds": 60,
 			"keys": {
-				"toServer": "to_server",
-				"fromServer": "from_server",
+				"partitionTo": "to_server",
+				"partitionFrom": "from_server",
 				"maxNameLength": 64,
-				"rejoinGrace": "rejoin_grace_ms",
-				"maxRejoinGraceMillis": 300000,
-				"activityWindow": {"activeKey": "active_ms", "windowKey": "window_ms", "maxWindowMillis": 300000}
+				"grace": "rejoin_grace_ms",
+				"maxGraceMillis": 300000,
+				"activity": {"activeKey": "active_ms", "windowKey": "window_ms", "maxWindowMillis": 300000}
 			}
 		},
 		{
-			"id": "NETWORK",
+			"id": "network",
+			"movesPartition": true,
+			"layers": ["proxy", "direct"],
 			"join": "network.join",
 			"heartbeat": "network.heartbeat",
 			"quit": "network.quit",
 			"switchEvent": "network.switch",
 			"graceSeconds": 60,
 			"keys": {
-				"toServer": "to_server",
-				"fromServer": "from_server",
+				"partitionTo": "to_server",
+				"partitionFrom": "from_server",
 				"maxNameLength": 64,
-				"rejoinGrace": "rejoin_grace_ms",
-				"maxRejoinGraceMillis": 300000,
-				"activityWindow": null
+				"grace": "rejoin_grace_ms",
+				"maxGraceMillis": 300000,
+				"activity": null
 			}
 		}
 	],

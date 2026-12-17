@@ -6,15 +6,14 @@ import cc.fascinated.prism.analytics.actor.model.ActorRules.ActivityWindow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Acquisition;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Stream;
-import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamId;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventField;
-import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventLayer;
+import cc.fascinated.prism.common.validation.Identifier;
 import cc.fascinated.prism.common.validation.PropertyKeys;
-import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -51,7 +50,7 @@ public final class ActorRulesValidator {
 			throw reject("version must be 1");
 		}
 		if (!ActorKindNames.isWellFormed(rules.kind())) {
-			throw reject("kind must match [a-z][a-z0-9_]{0,31}");
+			throw reject("kind must match " + Identifier.PATTERN);
 		}
 		requireLabel(rules.label());
 		if (rules.keyKinds() == null || rules.keyKinds().isEmpty()) {
@@ -135,32 +134,45 @@ public final class ActorRulesValidator {
 				throw reject("activity lists " + eventName + " twice");
 			}
 		}
-		Set<StreamId> seenStreams = EnumSet.noneOf(StreamId.class);
 		if (rules.streams() == null) {
 			return;
 		}
+		Set<String> seenStreams = new HashSet<>();
 		for (Stream stream : rules.streams()) {
 			validateStream(stream, eventsByName, seenStreams);
 		}
 	}
 
 	private static void validateStream(Stream stream, Map<String, EventDescriptor> eventsByName,
-		Set<StreamId> seenStreams) {
-		if (stream.id() == null || !seenStreams.add(stream.id())) {
-			throw reject("each stream needs a unique id");
+		Set<String> seenStreams) {
+		if (!Identifier.isWellFormed(stream.id()) || !seenStreams.add(stream.id())) {
+			throw reject("each stream needs a unique id matching " + Identifier.PATTERN);
 		}
+		validateStreamLayers(stream, eventsByName);
 		if (stream.graceSeconds() < 1 || stream.graceSeconds() > MAX_GRACE_SECONDS) {
 			throw reject("graceSeconds must be between 1 and " + MAX_GRACE_SECONDS);
 		}
 		validateStreamKeys(stream.keys());
-		requireStreamEvent(stream.id(), stream.join(), eventsByName);
-		requireStreamEvent(stream.id(), stream.heartbeat(), eventsByName);
-		requireStreamEvent(stream.id(), stream.quit(), eventsByName);
+		requireStreamEvent(stream, stream.join(), eventsByName);
+		requireStreamEvent(stream, stream.heartbeat(), eventsByName);
+		requireStreamEvent(stream, stream.quit(), eventsByName);
 		if (stream.switchEvent() != null) {
-			if (stream.id() != StreamId.NETWORK) {
-				throw reject("only the NETWORK stream may name a switchEvent");
+			if (!stream.movesPartition()) {
+				throw reject("only a stream with movesPartition may name a switchEvent");
 			}
-			requireStreamEvent(stream.id(), stream.switchEvent(), eventsByName);
+			requireStreamEvent(stream, stream.switchEvent(), eventsByName);
+		}
+	}
+
+	private static void validateStreamLayers(Stream stream, Map<String, EventDescriptor> eventsByName) {
+		if (stream.layers() == null || stream.layers().isEmpty()) {
+			throw reject("stream " + stream.id() + " needs at least one layer");
+		}
+		Set<String> seen = new HashSet<>();
+		for (String layer : stream.layers()) {
+			if (!Identifier.isWellFormed(layer) || !seen.add(layer)) {
+				throw reject("stream " + stream.id() + " lists layer " + layer + " invalidly");
+			}
 		}
 	}
 
@@ -168,23 +180,23 @@ public final class ActorRulesValidator {
 		if (keys == null) {
 			throw reject("keys is required on each stream");
 		}
-		if (keys.toServer() != null) {
-			requireKey(keys.toServer(), "toServer key");
+		if (keys.partitionTo() != null) {
+			requireKey(keys.partitionTo(), "partitionTo key");
 		}
-		if (keys.fromServer() != null) {
-			requireKey(keys.fromServer(), "fromServer key");
+		if (keys.partitionFrom() != null) {
+			requireKey(keys.partitionFrom(), "partitionFrom key");
 		}
 		if (keys.maxNameLength() < 1 || keys.maxNameLength() > MAX_STREAM_NAME_LENGTH) {
 			throw reject("maxNameLength must be between 1 and " + MAX_STREAM_NAME_LENGTH);
 		}
-		if (keys.rejoinGrace() != null) {
-			requireKey(keys.rejoinGrace(), "rejoinGrace key");
+		if (keys.grace() != null) {
+			requireKey(keys.grace(), "grace key");
 		}
-		if (keys.maxRejoinGraceMillis() < 0 || keys.maxRejoinGraceMillis() > MAX_STREAM_MILLIS) {
-			throw reject("maxRejoinGraceMillis must be between 0 and " + MAX_STREAM_MILLIS);
+		if (keys.maxGraceMillis() < 0 || keys.maxGraceMillis() > MAX_STREAM_MILLIS) {
+			throw reject("maxGraceMillis must be between 0 and " + MAX_STREAM_MILLIS);
 		}
-		if (keys.activityWindow() != null) {
-			validateActivityWindow(keys.activityWindow());
+		if (keys.activity() != null) {
+			validateActivityWindow(keys.activity());
 		}
 	}
 
@@ -230,15 +242,15 @@ public final class ActorRulesValidator {
 		return false;
 	}
 
-	private static void requireStreamEvent(StreamId streamId, String eventName,
-		Map<String, EventDescriptor> eventsByName) {
+	/**
+	 * Requires the event to come from one of the stream's layers, so a stream reads only the reporters it is built for.
+	 */
+	private static void requireStreamEvent(Stream stream, String eventName, Map<String, EventDescriptor> eventsByName) {
 		EventDescriptor event = requireDeclaredEvent(eventName, eventsByName);
-		boolean layerMatches = switch (streamId) {
-			case BACKEND -> event.layers().contains(EventLayer.BACKEND);
-			case NETWORK -> event.layers().contains(EventLayer.PROXY) || event.layers().contains(EventLayer.DIRECT);
-		};
+		List<String> eventLayers = event.layers();
+		boolean layerMatches = stream.layers().stream().anyMatch(eventLayers::contains);
 		if (!layerMatches) {
-			throw reject(eventName + " is not reported by the layer of the " + streamId + " stream");
+			throw reject(eventName + " is not reported by the layer of the " + stream.id() + " stream");
 		}
 	}
 

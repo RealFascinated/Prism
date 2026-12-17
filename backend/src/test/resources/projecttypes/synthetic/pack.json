@@ -1,18 +1,20 @@
 {
 	"type": "synthetic",
 	"label": "Synthetic",
+	"pageIds": [],
 	"pages": [],
 	"presets": ["synthetic"],
 	"layerNames": {
-		"BACKEND": ["probe."]
+		"backend": ["probe."]
 	},
 	"events": [
 		{
 			"name": "probe.ping",
 			"label": "Ping",
-			"layers": ["BACKEND"],
-			"entry": false,
-			"fields": [{"key": "region", "format": "TEXT"}]
+			"layers": ["backend"],
+			"firstActivity": false,
+			"fields": [{"key": "region", "format": "TEXT"}],
+			"enriched": []
 		}
 	],
 	"metrics": [

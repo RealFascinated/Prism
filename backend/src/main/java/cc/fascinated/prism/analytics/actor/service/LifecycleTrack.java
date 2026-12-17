@@ -17,8 +17,8 @@ import java.util.TreeMap;
  */
 final class LifecycleTrack {
 
-	static final String FIRST_SERVER = "first_server";
-	static final String LAST_SERVER = "last_server";
+	static final String FIRST_PARTITION = "first_partition";
+	static final String LAST_PARTITION = "last_partition";
 	static final String SWITCH_COUNT = "switches";
 
 	private final ActorRules.Stream stream;
@@ -110,10 +110,10 @@ final class LifecycleTrack {
 		session.graceMillis = grace;
 		session.segmentStart = event.at();
 		session.lastEventAt = event.at();
-		String server = keyValue(event, stream.keys().toServer());
-		if (server != null) {
-			session.attributes.putIfAbsent(FIRST_SERVER, server);
-			session.attributes.put(LAST_SERVER, server);
+		String partition = keyValue(event, stream.keys().partitionTo());
+		if (partition != null) {
+			session.attributes.putIfAbsent(FIRST_PARTITION, partition);
+			session.attributes.put(LAST_PARTITION, partition);
 		}
 		open = session;
 	}
@@ -128,9 +128,9 @@ final class LifecycleTrack {
 		session.connectedRanges.add(new Range(session.segmentStart, event.at()));
 		session.quitAt = event.at();
 		session.endAt = event.at();
-		String server = keyValue(event, stream.keys().fromServer());
-		if (server != null) {
-			session.attributes.put(LAST_SERVER, server);
+		String partition = keyValue(event, stream.keys().partitionFrom());
+		if (partition != null) {
+			session.attributes.put(LAST_PARTITION, partition);
 		}
 		pending = session;
 	}
@@ -149,9 +149,9 @@ final class LifecycleTrack {
 		open.lastEventAt = event.at();
 		if (event.role() == Role.SWITCH) {
 			open.switchCount++;
-			String server = keyValue(event, stream.keys().toServer());
-			if (server != null) {
-				open.attributes.put(LAST_SERVER, server);
+			String partition = keyValue(event, stream.keys().partitionTo());
+			if (partition != null) {
+				open.attributes.put(LAST_PARTITION, partition);
 			}
 		}
 		if (event.role() == Role.HEARTBEAT) {
@@ -168,7 +168,7 @@ final class LifecycleTrack {
 	}
 
 	private void recordActivity(ReplayEvent event, Session session) {
-		ActorRules.ActivityWindow window = stream.keys().activityWindow();
+		ActorRules.ActivityWindow window = stream.keys().activity();
 		if (window == null) {
 			return;
 		}
@@ -187,12 +187,12 @@ final class LifecycleTrack {
 	}
 
 	private long graceMillis(ReplayEvent event) {
-		Number grace = number(event, stream.keys().rejoinGrace());
+		Number grace = number(event, stream.keys().grace());
 		if (grace == null) {
 			return defaultGraceMillis();
 		}
 		long millis = grace.longValue();
-		if (millis < 0 || millis > stream.keys().maxRejoinGraceMillis()) {
+		if (millis < 0 || millis > stream.keys().maxGraceMillis()) {
 			throw new IllegalArgumentException("rejoin grace " + millis + " ms is outside the allowed range");
 		}
 		return millis;

@@ -15,40 +15,34 @@ import tools.jackson.databind.JsonNode;
  *
  * @param type the project type slug, equal to the folder name
  * @param label the display name of the type
+ * @param pageIds the curated page IDs the type registers, which {@code pages} must draw from
  * @param pages the curated page IDs the type enables
  * @param presets the actor presets by preset ID, in the order the manifest lists them
- * @param layerNames the event names each reporting layer may send, as exact names or prefixes ending in a dot
+ * @param layerNames the event names each reporting layer may send, as exact names or prefixes ending in a dot, keyed by
+ *                   layer slug
  * @param events the event catalogue
  * @param metrics the metric catalogue
  * @param propertySchemas the compiled JSON Schema of each event that declares one, keyed by event name
  */
-public record ProjectPack(String type, String label, List<String> pages, Map<String, ActorRules> presets,
-	Map<EventLayer, List<String>> layerNames, List<EventDescriptor> events, List<MetricDescriptor> metrics,
-	Map<String, Schema> propertySchemas) {
-
-	/**
-	 * The layer that reported an event.
-	 */
-	public enum EventLayer {
-		PROXY,
-		DIRECT,
-		BACKEND,
-		WEB
-	}
+public record ProjectPack(String type, String label, List<String> pageIds, List<String> pages,
+	Map<String, ActorRules> presets, Map<String, List<String>> layerNames, List<EventDescriptor> events,
+	List<MetricDescriptor> metrics, Map<String, Schema> propertySchemas) {
 
 	/**
 	 * An event the pack describes.
 	 *
 	 * @param name the event name
 	 * @param label the display name
-	 * @param layers the layers that may send the event
-	 * @param entry whether the event is the player's entry into the network; at most one event per pack is
+	 * @param layers the layer slugs that may send the event
+	 * @param firstActivity whether the event is the first thing an actor is seen doing in the project; at most one event
+	 *                      per pack is
 	 * @param fields the optional fields the event may carry
+	 * @param enriched the keys Prism fills in on this event itself, which a client may never send
 	 * @param schema a JSON Schema (draft 2020-12) the event's properties must satisfy, or {@code null} for none
 	 */
 	@JsonIgnoreProperties(ignoreUnknown = false)
-	public record EventDescriptor(String name, String label, List<EventLayer> layers, boolean entry,
-		List<EventField> fields, JsonNode schema) {
+	public record EventDescriptor(String name, String label, List<String> layers, boolean firstActivity,
+		List<EventField> fields, List<String> enriched, JsonNode schema) {
 	}
 
 	/**

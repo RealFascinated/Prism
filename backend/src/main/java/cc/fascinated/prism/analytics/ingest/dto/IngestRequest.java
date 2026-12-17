@@ -35,7 +35,7 @@ public record IngestRequest(
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) @JsonProperty("event_name") String eventName,
 		@Schema(format = "date-time") String timestamp,
 		Double value,
-		@Schema(example = "player", maxLength = 32, pattern = "^[a-z][a-z0-9_]{0,31}$")
+		@Schema(example = "actor", maxLength = 32, pattern = "^[a-z][a-z0-9_]{0,31}$")
 		@JsonProperty("actor_kind") String actorKind,
 		@Schema(example = "7f3c2a1e-9b4d-4c8a-8e5f-1a2b3c4d5e6f", maxLength = 1024)
 		@JsonProperty("actor_id") String actorId,

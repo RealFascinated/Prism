@@ -1,24 +1,26 @@
 {
 	"type": "generic",
 	"label": "Generic",
+	"pageIds": [],
 	"pages": [],
 	"presets": ["generic", "web"],
 	"layerNames": {
-		"WEB": ["page_view", "web."]
+		"web": ["page_view", "web."]
 	},
 	"events": [
 		{
 			"name": "page_view",
 			"label": "Page view",
-			"layers": ["WEB"],
-			"entry": false,
+			"layers": ["web"],
+			"firstActivity": false,
 			"fields": [
 				{"key": "utm_source", "format": "PRINTABLE"},
 				{"key": "country", "format": "ISO_ALPHA2"}
-			]
+			],
+			"enriched": ["country"]
 		},
-		{"name": "web.interaction", "label": "Interaction", "layers": ["WEB"], "entry": false, "fields": []},
-		{"name": "web.heartbeat", "label": "Heartbeat", "layers": ["WEB"], "entry": false, "fields": []}
+		{"name": "web.interaction", "label": "Interaction", "layers": ["web"], "firstActivity": false, "fields": [], "enriched": []},
+		{"name": "web.heartbeat", "label": "Heartbeat", "layers": ["web"], "firstActivity": false, "fields": [], "enriched": []}
 	],
 	"metrics": []
 }

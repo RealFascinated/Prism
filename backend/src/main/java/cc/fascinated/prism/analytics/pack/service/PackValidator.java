@@ -5,8 +5,8 @@ import cc.fascinated.prism.analytics.actor.service.ActorRulesValidator;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventField;
-import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventLayer;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.MetricDescriptor;
+import cc.fascinated.prism.common.validation.Identifier;
 import cc.fascinated.prism.common.validation.MetricNames;
 import cc.fascinated.prism.common.validation.PropertyKeys;
 import cc.fascinated.prism.common.validation.Slug;
@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Checks a project pack before the registry serves it. Every reference a pack makes (pages, layers, events, presets,
@@ -25,8 +26,7 @@ public final class PackValidator {
 
 	private static final int MAX_LABEL_LENGTH = 64;
 	private static final int MAX_NAME_LENGTH = 128;
-	private static final Set<String> KNOWN_PAGE_IDS = Set.of("network", "players", "domains", "retention", "servers",
-		"server-detail", "votes");
+	private static final Pattern PAGE_ID_PATTERN = Pattern.compile("[a-z][a-z0-9_-]{0,63}");
 
 	/**
 	 * Validates a whole pack and throws on the first problem.
@@ -41,17 +41,31 @@ public final class PackValidator {
 		if (pack.label() == null || pack.label().isBlank() || pack.label().length() > MAX_LABEL_LENGTH) {
 			throw reject("label must be 1 to " + MAX_LABEL_LENGTH + " characters");
 		}
-		validatePages(pack.pages());
+		validatePageIds(pack.pageIds());
+		validatePages(pack.pageIds(), pack.pages());
+		validateLayerNames(pack.layerNames());
 		validateEvents(pack);
 		validateMetrics(pack.metrics());
 		validatePresets(pack);
 	}
 
-	private static void validatePages(List<String> pages) {
+	private static void validatePageIds(List<String> pageIds) {
+		Set<String> seen = new HashSet<>();
+		for (String pageId : pageIds) {
+			if (pageId == null || !PAGE_ID_PATTERN.matcher(pageId).matches()) {
+				throw reject("page id " + pageId + " must be lower-case letters, digits, underscores or hyphens");
+			}
+			if (!seen.add(pageId)) {
+				throw reject("page id " + pageId + " is registered twice");
+			}
+		}
+	}
+
+	private static void validatePages(List<String> pageIds, List<String> pages) {
 		Set<String> seen = new HashSet<>();
 		for (String page : pages) {
-			if (!KNOWN_PAGE_IDS.contains(page)) {
-				throw reject("page " + page + " is not a known page");
+			if (!pageIds.contains(page)) {
+				throw reject("page " + page + " is not registered by the pack");
 			}
 			if (!seen.add(page)) {
 				throw reject("page " + page + " is listed twice");
@@ -59,9 +73,17 @@ public final class PackValidator {
 		}
 	}
 
+	private static void validateLayerNames(Map<String, List<String>> layerNames) {
+		for (String layer : layerNames.keySet()) {
+			if (!Identifier.isWellFormed(layer)) {
+				throw reject("layer " + layer + " must match " + Identifier.PATTERN);
+			}
+		}
+	}
+
 	private static void validateEvents(ProjectPack pack) {
 		Set<String> seenNames = new HashSet<>();
-		int entryCount = 0;
+		int firstActivityCount = 0;
 		for (EventDescriptor event : pack.events()) {
 			if (!MetricNames.isValid(event.name(), MAX_NAME_LENGTH)) {
 				throw reject("event name " + event.name() + " is not valid");
@@ -70,22 +92,23 @@ public final class PackValidator {
 				throw reject("event " + event.name() + " is declared twice");
 			}
 			validateLayers(event, pack.layerNames());
-			if (event.entry()) {
-				entryCount++;
+			if (event.firstActivity()) {
+				firstActivityCount++;
 			}
 			validateFields(event.fields());
+			validateEnriched(event);
 		}
-		if (entryCount > 1) {
-			throw reject("a pack has at most one entry event");
+		if (firstActivityCount > 1) {
+			throw reject("a pack has at most one firstActivity event");
 		}
 	}
 
-	private static void validateLayers(EventDescriptor event, Map<EventLayer, List<String>> layerNames) {
+	private static void validateLayers(EventDescriptor event, Map<String, List<String>> layerNames) {
 		if (event.layers() == null || event.layers().isEmpty()) {
 			throw reject("event " + event.name() + " needs at least one layer");
 		}
-		Set<EventLayer> seen = new HashSet<>();
-		for (EventLayer layer : event.layers()) {
+		Set<String> seen = new HashSet<>();
+		for (String layer : event.layers()) {
 			if (!seen.add(layer)) {
 				throw reject("event " + event.name() + " lists layer " + layer + " twice");
 			}
@@ -114,6 +137,21 @@ public final class PackValidator {
 			}
 			if (!seen.add(field.key())) {
 				throw reject("field " + field.key() + " is declared twice on one event");
+			}
+		}
+	}
+
+	private static void validateEnriched(EventDescriptor event) {
+		if (event.enriched() == null) {
+			throw reject("event " + event.name() + " needs an enriched list; use an empty list when none");
+		}
+		Set<String> seen = new HashSet<>();
+		for (String key : event.enriched()) {
+			if (!PropertyKeys.isValid(key, ActorRulesValidator.MAX_KEY_LENGTH)) {
+				throw reject("enriched key " + key + " is not a valid property key");
+			}
+			if (!seen.add(key)) {
+				throw reject("enriched key " + key + " is listed twice on " + event.name());
 			}
 		}
 	}
