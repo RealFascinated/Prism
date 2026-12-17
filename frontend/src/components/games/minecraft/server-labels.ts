@@ -10,6 +10,12 @@ import type { MinecraftServer } from "@/lib/queries/servers"
 
 const serverDimension = "server"
 
+/**
+ * The partition key of visits whose proxy backend name resolves to no server. Must match the backend's
+ * `MinecraftSessionTopology.UNKNOWN_SERVER_PARTITION`; it is not a UUID, so it is never looked up as one.
+ */
+const unknownServerKey = "unknown-server"
+
 let serversById = new Map<string, MinecraftServer>()
 
 /**
@@ -31,6 +37,9 @@ function shortId(id: string) {
 }
 
 function serverLabel(value: string): DimensionLabel {
+	if (value === unknownServerKey) {
+		return { name: "Unknown server", unresolved: true }
+	}
 	const server = serversById.get(value)
 	if (!server) {
 		return { name: "Unknown server", detail: shortId(value), unresolved: true }

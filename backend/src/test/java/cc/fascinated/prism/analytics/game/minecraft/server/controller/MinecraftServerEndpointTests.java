@@ -3,12 +3,9 @@ package cc.fascinated.prism.analytics.game.minecraft.server.controller;
 import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.CloseReason;
-import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope;
-import cc.fascinated.prism.analytics.actor.service.session.SessionRow;
-import cc.fascinated.prism.common.time.TimeRanges.Range;
 import cc.fascinated.prism.analytics.game.minecraft.MinecraftProjects;
 import cc.fascinated.prism.support.AccountFixtures.Account;
+import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IngestClient;
@@ -79,21 +76,15 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 	}
 
 	/**
-	 * Stores one version of a player partition session, as publication would, so the unlinked list has names to read.
+	 * Stores one proxy routing event of a player, so the unlinked list has a backend name to read.
 	 *
 	 * @param projectId the project
-	 * @param partitionKey the partition key: a server ID or an unresolved proxy backend name
-	 * @param revision the publish revision of the version
-	 * @param superseded whether the version is a tombstone
+	 * @param backendName the backend name the proxy routed the player to
 	 */
-	private void storePlayerPartition(UUID projectId, String partitionKey, long revision, boolean superseded) {
-		long start = SessionFixtures.BASE;
-		SessionFixtures.insertStoredSessions(clickHouse, List.of(new SessionRow(projectId, MinecraftProjects.PLAYER_KIND,
-			"player-1", "network", Scope.PARTITION, partitionKey, revision, superseded, start, start + 60_000,
-			start + 60_000, List.of(new Range(start, start + 60_000)), List.of(), 0L, CloseReason.QUIT, false, false,
-			false, Map.of(), SessionFixtures.RETENTION_DAYS)));
+	private void storeProxyRoute(UUID projectId, String backendName) {
+		ActorFixtures.insertEvent(clickHouse, projectId, MinecraftProjects.PLAYER_KIND, "network.join", "player-1",
+			SessionFixtures.BASE, SessionFixtures.BASE, "{\"to_server\":\"" + backendName + "\"}");
 	}
-
 	@Test
 	void registrationCreatesOneRowAndKeepsFirstSeenAcrossRepeats() throws Exception {
 		MinecraftProject project = minecraftProject("net");
@@ -249,7 +240,7 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void unlinkedBackendNamesAreListedFromTheirPlayerSessions() throws Exception {
+	void unlinkedBackendNamesAreListedFromTheProxyEvents() throws Exception {
 		MinecraftProject project = minecraftProject("unlinked");
 		String base = "/api/v1/projects/" + project.projectId() + "/minecraft/servers";
 		register(project.key(), VELOCITY_ID, proxyBody("proxy"));
@@ -257,12 +248,9 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 		register(project.key(), PAPER_ID, backendBody("lobby", VELOCITY_ID, "lobby-1"));
 		register(project.key(), SECOND_PAPER_ID, backendBody("survival", SECOND_VELOCITY_ID, "lobby-1"));
 		register(project.key(), THIRD_PAPER_ID, backendBody("skyblock", VELOCITY_ID, "lobby-4"));
-		storePlayerPartition(project.projectId(), "lobby-1", 1, false);
-		storePlayerPartition(project.projectId(), "lobby-2", 1, false);
-		storePlayerPartition(project.projectId(), "lobby-3", 1, false);
-		storePlayerPartition(project.projectId(), "lobby-3", 2, true);
-		storePlayerPartition(project.projectId(), "lobby-4", 1, false);
-		storePlayerPartition(project.projectId(), PAPER_ID, 1, false);
+		storeProxyRoute(project.projectId(), "lobby-1");
+		storeProxyRoute(project.projectId(), "lobby-2");
+		storeProxyRoute(project.projectId(), "lobby-4");
 
 		Reply unlinked = project.owner().client().get(base + "/unlinked");
 		assertThat(unlinked.status()).isEqualTo(200);

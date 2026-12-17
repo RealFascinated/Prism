@@ -108,7 +108,7 @@ class MinecraftSessionTopologyTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void unresolvedAndAmbiguousProxyNamesStayUnattributedWithTheNameAsKey() {
+	void unresolvedAndAmbiguousProxyNamesStayUnattributedWithTheUnknownServerKey() {
 		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 90, false);
 		insertServer(projectId, "lobby-a", "lobby");
 		insertServer(projectId, "lobby-b", "lobby");
@@ -124,8 +124,9 @@ class MinecraftSessionTopologyTests extends IntegrationTestBase {
 		assertThat(output.networkRows()).containsExactly(
 			new Row("p3", "", PROXY, T0, T0 + 10 * MINUTE, 10 * MINUTE, "quit"));
 		assertThat(output.visitRows()).containsExactlyInAnyOrder(
-			new Row("p3", "lobby", PROXY, T0, T0 + 5 * MINUTE, 5 * MINUTE, null),
-			new Row("p3", "limbo", PROXY, T0 + 5 * MINUTE, T0 + 10 * MINUTE, 5 * MINUTE, null),
+			new Row("p3", MinecraftSessionTopology.UNKNOWN_SERVER_PARTITION, PROXY, T0, T0 + 5 * MINUTE, 5 * MINUTE, null),
+			new Row("p3", MinecraftSessionTopology.UNKNOWN_SERVER_PARTITION, PROXY, T0 + 5 * MINUTE, T0 + 10 * MINUTE,
+				5 * MINUTE, null),
 			new Row("p3", "lobby-c", BACKEND, T0, T0 + 10 * MINUTE, 10 * MINUTE, null));
 	}
 

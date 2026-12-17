@@ -18,6 +18,7 @@ import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope
 import cc.fascinated.prism.analytics.actor.service.session.SessionPublisher.PublicationResult.Outcome;
 import cc.fascinated.prism.analytics.actor.service.session.SessionPublisher.PublicationResult;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseTimestamps;
+import cc.fascinated.prism.analytics.game.minecraft.session.MinecraftSessionTopology;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.common.time.TimeRanges.Range;
 import cc.fascinated.prism.support.ActorFixtures;
@@ -203,7 +204,8 @@ class SessionPublisherTests extends IntegrationTestBase {
 			assertThat(row.closeReason()).isEqualTo(CloseReason.QUIT);
 		});
 		assertThat(rows).filteredOn((row) -> row.scope() == Scope.PARTITION).extracting(SessionRow::partitionKey)
-			.containsExactlyInAnyOrder("lobby", "survival");
+			.containsOnly(MinecraftSessionTopology.UNKNOWN_SERVER_PARTITION);
+		assertThat(rows).filteredOn((row) -> row.scope() == Scope.PARTITION).hasSize(2);
 	}
 
 	@Test

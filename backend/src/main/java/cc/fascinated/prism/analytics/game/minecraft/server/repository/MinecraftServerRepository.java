@@ -43,15 +43,6 @@ public interface MinecraftServerRepository extends JpaRepository<MinecraftServer
 	List<String> findResolvableProxyBackends(@Param("projectId") UUID projectId);
 
 	/**
-	 * Lists the IDs of every server of the project, archived ones included.
-	 *
-	 * @param projectId the project
-	 * @return the server IDs
-	 */
-	@Query("SELECT s.id.id FROM MinecraftServerRow s WHERE s.id.projectId = :projectId")
-	List<UUID> findIdsOfProject(@Param("projectId") UUID projectId);
-
-	/**
 	 * Returns the servers among the given IDs that ingest checks, in one lookup. Ingest needs the archive and deletion
 	 * state of each, so an ID that is absent from the result is not a server of the project.
 	 *

@@ -29,6 +29,12 @@ public class MinecraftSessionTopology implements SessionTopology {
 
 	private static final String ID = "minecraft";
 
+	/**
+	 * The partition key of a proxy visit whose backend name resolves to no server or to two. The frontend names it
+	 * "Unknown server", so it must match the key the server labels resolve.
+	 */
+	public static final String UNKNOWN_SERVER_PARTITION = "unknown-server";
+
 	private final PartitionResolver partitionResolver;
 
 	/**
@@ -90,8 +96,14 @@ public class MinecraftSessionTopology implements SessionTopology {
 
 	/**
 	 * Splits each proxy session at its switches into per-server visits. A visit is dropped where a backend visit of the
-	 * same actor on the same registered server overlaps it; an unresolved or ambiguous name is never dropped and keeps the
-	 * name as its partition key.
+	 * same actor on the same registered server overlaps it. A name that resolves to no server, or to two, is never dropped
+	 * and is keyed by {@link #UNKNOWN_SERVER_PARTITION}, so the raw name does not leak into the partition keys.
+	 *
+	 * @param projectId the project the sessions belong to
+	 * @param proxyStream the stream that moves partitions
+	 * @param proxySessions the proxy's network sessions of the actor
+	 * @param backendVisits the backend's visits of the actor, used to drop duplicates
+	 * @return the proxy visits, one per segment that has connected time
 	 */
 	private List<SessionInterval> proxyVisits(UUID projectId, ActorRules.Stream proxyStream,
 		List<SessionInterval> proxySessions, List<SessionInterval> backendVisits) {
@@ -106,7 +118,7 @@ public class MinecraftSessionTopology implements SessionTopology {
 					continue;
 				}
 				Optional<UUID> serverId = partitionResolver.resolvePartition(projectId, segment.partitionKey());
-				String partitionKey = serverId.map(UUID::toString).orElse(segment.partitionKey());
+				String partitionKey = serverId.map(UUID::toString).orElse(UNKNOWN_SERVER_PARTITION);
 				if (serverId.isPresent() && backendVisitOverlaps(backendVisits, partitionKey, connected)) {
 					continue;
 				}

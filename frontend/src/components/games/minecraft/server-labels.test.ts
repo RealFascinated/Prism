@@ -40,6 +40,17 @@ describe("minecraft server labels", () => {
 		expect(formatGroupValue(lobbyId, undefined, "region")).toBe(lobbyId)
 	})
 
+	test("the unknown-server key is named Unknown server with no short ID", () => {
+		setServerLabels([])
+		expect(resolveDimensionLabel("server", "unknown-server")).toEqual({
+			name: "Unknown server",
+			unresolved: true,
+		})
+		expect(formatGroupValue("unknown-server", undefined, "server")).toBe(
+			"Unknown server"
+		)
+	})
+
 	test("tells same-named servers apart by software and short ID", () => {
 		setServerLabels([
 			{ id: lobbyId, name: "lobby", software: "paper" },

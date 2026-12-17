@@ -1,7 +1,6 @@
 package cc.fascinated.prism.analytics.game.minecraft.server.service;
 
 import cc.fascinated.prism.analytics.actor.service.maintenance.PartitionResolver;
-import cc.fascinated.prism.analytics.actor.service.session.SessionReader;
 import cc.fascinated.prism.analytics.game.minecraft.MinecraftProjects;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.DeleteMinecraftServerRequest;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerRequest;
@@ -32,7 +31,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
@@ -56,17 +54,17 @@ public class MinecraftServerService implements PartitionResolver {
 	private final ApplicationEventPublisher eventPublisher;
 	private final AccessService accessService;
 	private final AuditService auditService;
-	private final SessionReader sessionReader;
+	private final ProxyBackendNameReader proxyBackendNameReader;
 	private final Clock clock;
 
 	public MinecraftServerService(MinecraftServerRepository serverRepository, ApplicationEventPublisher eventPublisher,
-		AccessService accessService, AuditService auditService, SessionReader sessionReader,
-		Clock clock) {
+		AccessService accessService, AuditService auditService,
+		ProxyBackendNameReader proxyBackendNameReader, Clock clock) {
 		this.serverRepository = serverRepository;
 		this.eventPublisher = eventPublisher;
 		this.accessService = accessService;
 		this.auditService = auditService;
-		this.sessionReader = sessionReader;
+		this.proxyBackendNameReader = proxyBackendNameReader;
 		this.clock = clock;
 	}
 
@@ -107,8 +105,8 @@ public class MinecraftServerService implements PartitionResolver {
 
 	/**
 	 * Lists the proxy backend names players were routed to that resolve to no registered server: a name no server links to,
-	 * or one that two servers share. Each name is read from the stored player sessions, so it appears after the next
-	 * publication of the player kind.
+	 * or one that two servers share. Each name is read from the proxy's player events, so it appears as soon as the events
+	 * are stored.
 	 *
 	 * @param userId the caller
 	 * @param projectId the project
@@ -120,10 +118,8 @@ public class MinecraftServerService implements PartitionResolver {
 		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW);
 		MinecraftProjects.require(access.project());
 		Set<String> resolvableNames = new HashSet<>(serverRepository.findResolvableProxyBackends(projectId));
-		Set<String> registeredIds = serverRepository.findIdsOfProject(projectId).stream().map(UUID::toString)
-			.collect(Collectors.toSet());
-		return sessionReader.livePartitionKeys(projectId, MinecraftProjects.PLAYER_KIND).stream()
-			.filter((partitionKey) -> !resolvableNames.contains(partitionKey) && !registeredIds.contains(partitionKey))
+		return proxyBackendNameReader.namesOf(projectId, MinecraftProjects.PLAYER_KIND).stream()
+			.filter((backendName) -> !resolvableNames.contains(backendName))
 			.toList();
 	}
 
