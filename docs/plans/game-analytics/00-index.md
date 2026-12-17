@@ -82,7 +82,7 @@ The 07b ruling is recorded under "Decided by owner": the JVM replay ships and th
 
 ## Reserved migration numbers
 
-The checkout heads are Postgres V11, ClickHouse V55 and dashboard schema 20. Postgres numbers are reserved only through V14. Later Postgres numbers are taken at merge time, as the next free number in `backend/src/main/resources/db/migration/postgres`. ClickHouse numbers are fixed in the table below and ascend in step order (05, 08, 09). The 07e rules rewrite takes the next free Postgres number at merge.
+The checkout heads are Postgres V13, ClickHouse V55 and dashboard schema 20. Postgres numbers are reserved only through V15. Later Postgres numbers are taken at merge time, as the next free number in `backend/src/main/resources/db/migration/postgres`. ClickHouse numbers are fixed in the table below and ascend in step order (05, 08, 09). The 07e rules rewrite is V12 and is already in the checkout.
 
 | Postgres | Step | ClickHouse | Step |
 |---|---|---|---|
@@ -90,10 +90,10 @@ The checkout heads are Postgres V11, ClickHouse V55 and dashboard schema 20. Pos
 | V8 `actor_kinds` | 04 | V51 `actor_activity_names` | 05 |
 | V10 `servers` (with proxy link) | 07c | V52 `actor_day` | 05 |
 | V11 `actor_kinds.published_revision` | 08 | V53 `actor_day_mv` | 05 |
-| V12 rename `servers` to `minecraft_servers` | 07d | V54 `actor_day_backfill_progress` | 05 |
-| V13 `minecraft_domains` | 16 | V55 `actor_sessions` | 08 |
-| V14 minecraft server deletion state | 28 | V56 `actor_touch_bindings` | 09 |
-| next free at merge: stored rules rewrite | 07e | | |
+| V12 `actor_kinds` stored rules rewrite (done) | 07e | V54 `actor_day_backfill_progress` | 05 |
+| V13 rename `servers` to `minecraft_servers` | 07d | V55 `actor_sessions` | 08 |
+| V14 `minecraft_domains` | 16 | V56 `actor_touch_bindings` | 09 |
+| V15 minecraft server deletion state | 28 | | |
 | | | V57 `actor_first_touch` | 09 |
 | | | V58 `actor_first_touch_mv` | 09 |
 | | | V59 unused (28 adds no events column) | 28 |
@@ -146,7 +146,7 @@ Each item is decided as recommended. The recommendation is the ruling.
 - Session builder: step 07b measures a native ClickHouse SQL builder against the Java replay. The owner rules from its numbers; only one builder ships. The ruling is recorded under Decided by owner.
 - Publication writes only changed session versions, never a re-copy of a day; readers pin one published revision. Deleted-server check: one indexed lookup per batch; a cache only if step 32's ingest gate is missed and the owner approves it (pre-approved).
 - V53 backfill: resumable background units per project and month; migrations only create the progress table. Server deletion: a project-scoped mutation on `properties.server` with no events column (V59 stays unused); step 32 measures it, and only then may anything be added.
-- Client IP: sentinel tests wherever the field is handled (00-rules, Geography). Dashboard schema: one bump, 19 → 20, in 06c. Postgres numbers are reserved only through V14.
+- Client IP: sentinel tests wherever the field is handled (00-rules, Geography). Dashboard schema: one bump, 19 → 20, in 06c. Postgres numbers are reserved only through V15.
 
 ### Decided 2026-12-17
 

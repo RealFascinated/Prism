@@ -1,4 +1,4 @@
-package cc.fascinated.prism.analytics.catalog.model;
+package cc.fascinated.prism.analytics.game.minecraft.server.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
@@ -10,17 +10,17 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * A row of {@code servers}. The proxy link is the proxy's ID and the backend name it uses for this server; both are
+ * A row of {@code minecraft_servers}. The proxy link is the proxy's ID and the backend name it uses for this server; both are
  * set together or not at all.
  */
 @Entity
-@Table(name = "servers")
+@Table(name = "minecraft_servers")
 @Getter
 @NoArgsConstructor
-public class ServerRow {
+public class MinecraftServerRow {
 
 	@EmbeddedId
-	private ServerId id;
+	private MinecraftServerId id;
 
 	@Column(name = "name", nullable = false)
 	private String name;

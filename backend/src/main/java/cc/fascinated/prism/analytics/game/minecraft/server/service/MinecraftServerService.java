@@ -1,20 +1,22 @@
-package cc.fascinated.prism.analytics.catalog.service;
+package cc.fascinated.prism.analytics.game.minecraft.server.service;
 
-import cc.fascinated.prism.analytics.catalog.repository.ServerRepository;
+import cc.fascinated.prism.analytics.actor.service.PartitionResolver;
+import cc.fascinated.prism.analytics.game.minecraft.server.repository.MinecraftServerRepository;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 /**
- * Resolves the names a proxy uses for its backends to registered servers.
+ * Resolves the names a proxy uses for its backends to registered Minecraft servers. It is the only server lookup, and
+ * the generic session core reaches it through {@link PartitionResolver}.
  */
 @Service
-public class ServerService {
+public class MinecraftServerService implements PartitionResolver {
 
-	private final ServerRepository serverRepository;
+	private final MinecraftServerRepository serverRepository;
 
-	public ServerService(ServerRepository serverRepository) {
+	public MinecraftServerService(MinecraftServerRepository serverRepository) {
 		this.serverRepository = serverRepository;
 	}
 
@@ -29,5 +31,10 @@ public class ServerService {
 	public Optional<UUID> resolveProxyBackend(UUID projectId, String backendName) {
 		List<UUID> serverIds = serverRepository.findIdsByProxyBackend(projectId, backendName);
 		return serverIds.size() == 1 ? Optional.of(serverIds.getFirst()) : Optional.empty();
+	}
+
+	@Override
+	public Optional<UUID> resolvePartition(UUID projectId, String partitionName) {
+		return resolveProxyBackend(projectId, partitionName);
 	}
 }

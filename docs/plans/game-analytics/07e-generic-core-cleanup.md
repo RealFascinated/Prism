@@ -12,7 +12,7 @@ Follow [00-rules.md](00-rules.md). Read AGENTS.md and `.claude/skills/db-migrati
 
 ## Status
 
-The code changes are already in the checkout from the generic-core cleanup commit. The Postgres rules rewrite migration is not numbered yet: take the next free Postgres number at merge (see [00-index](00-index.md)). Do not reuse a number from the reserved table.
+The code changes are already in the checkout from the generic-core cleanup commit. The Postgres rules rewrite migration is V12 (`actor_rules_neutral_names`) and is already in the checkout (see [00-index](00-index.md)).
 
 ## Out of scope
 

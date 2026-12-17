@@ -1,6 +1,6 @@
 # 07c · Register the server table and its proxy-backend lookup
 
-> Moved: step [07d](07d-minecraft-server-package.md) moved this code to `cc.fascinated.prism.analytics.game.minecraft.server` (`A/game/minecraft/server`), renamed the table to `minecraft_servers` (V12) and added the `PartitionResolver` port. The names below are the original design, kept as history.
+> Moved: step [07d](07d-minecraft-server-package.md) moved this code to `cc.fascinated.prism.analytics.game.minecraft.server` (`A/game/minecraft/server`), renamed the table to `minecraft_servers` (V13) and added the `PartitionResolver` port. The names below are the original design, kept as history.
 
 ## Purpose
 

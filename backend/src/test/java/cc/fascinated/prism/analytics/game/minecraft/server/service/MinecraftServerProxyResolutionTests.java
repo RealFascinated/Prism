@@ -1,4 +1,4 @@
-package cc.fascinated.prism.analytics.catalog.service;
+package cc.fascinated.prism.analytics.game.minecraft.server.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -10,10 +10,10 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-class ServerProxyResolutionTests extends IntegrationTestBase {
+class MinecraftServerProxyResolutionTests extends IntegrationTestBase {
 
 	@Autowired
-	private ServerService serverService;
+	private MinecraftServerService serverService;
 
 	@Test
 	void linkedBackendNameResolvesToItsServer() {
@@ -65,7 +65,7 @@ class ServerProxyResolutionTests extends IntegrationTestBase {
 	 */
 	private UUID insertServer(UUID projectId, String name, UUID proxyId, String proxyBackend, Instant archivedAt) {
 		UUID serverId = UUID.randomUUID();
-		jdbcTemplate.update("INSERT INTO servers (project_id, id, name, software, plugin_version, game_version, "
+		jdbcTemplate.update("INSERT INTO minecraft_servers (project_id, id, name, software, plugin_version, game_version, "
 				+ "first_seen, last_seen, archived_at, proxy_id, proxy_backend) "
 				+ "VALUES (?, ?, ?, 'paper', '1.0.0', '1.21.4', now(), now(), ?, ?, ?)",
 			projectId, serverId, name, archivedAt == null ? null : Timestamp.from(archivedAt), proxyId, proxyBackend);

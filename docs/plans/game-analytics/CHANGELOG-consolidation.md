@@ -276,3 +276,8 @@ These mirror "Owner decisions before release" in 00-index.md. The decided items 
 - Step 07e (`07e-generic-core-cleanup.md`, S, after 07d) records the cleanup code and its one-way rules rewrite migration. The migration takes the next free Postgres number at merge.
 - Events column: step 28 no longer adds ClickHouse V59 `events.server_id` or its bloom index. Server deletion is a project-scoped mutation on `properties.server`. Step 32 measures it, and only then may anything be added. V59 is unused (00-index, 28, 33).
 - 00-index heads corrected: Postgres V11, ClickHouse V55, dashboard schema 20.
+
+
+## 2026-12-17 · Postgres renumbering for 07d
+
+- 07d ships the `servers` rename as V13, not V12: V12 is `actor_rules_neutral_names` (the 07e rules rewrite, already in the checkout). Domains move to V14 (16) and server deletion to V15 (28). Postgres numbers are reserved through V15; ClickHouse numbers are unchanged.

@@ -6,7 +6,7 @@ Move the server registry code from [07c](07c-server-registry.md) out of the gene
 
 ## Prerequisites
 
-Merge [07c](07c-server-registry.md) first. It holds Postgres V10 `servers`. This step adds V12; V11 is step 08's `actor_publication`.
+Merge [07c](07c-server-registry.md) first. It holds Postgres V10 `servers`. This step adds V13. V11 is step 08's `actor_publication`, and V12 is the 07e rules rewrite already in the checkout.
 
 Follow [00-rules.md](00-rules.md), including Per-game storage. Read AGENTS.md and `.claude/skills/db-migration/SKILL.md`.
 
@@ -20,7 +20,7 @@ Game data lives in game-owned tables and game Java under `A/game/minecraft/`. Th
 
 ```bash
 set -e
-test -z "$(find backend/src/main/resources/db/migration/postgres -name 'V12__*.sql' -print)"
+test -z "$(find backend/src/main/resources/db/migration/postgres -name 'V13__*.sql' -print)"
 ```
 
 ## Tasks
@@ -31,14 +31,14 @@ test -z "$(find backend/src/main/resources/db/migration/postgres -name 'V12__*.s
 
 3. Create `A/actor/service/PartitionResolver.java`: an interface with `Optional<UUID> resolvePartition(UUID projectId, String partitionName)`. It returns the registered partition ID for a stream-local partition name, or empty when there is no match or the match is ambiguous. `MinecraftServerService` implements it; `resolvePartition` returns the result of `resolveProxyBackend`, so the matching query exists once.
 
-4. Create `R/db/migration/postgres/V12__rename_minecraft_servers.sql`. It runs `ALTER TABLE servers RENAME TO minecraft_servers`, renames each V10 constraint (`servers_pkey`, `servers_project_id_fkey`, `servers_name_check`, `servers_revision_check`, `servers_proxy_link_check`, `servers_proxy_backend_check`, `servers_project_id_proxy_id_proxy_backend_key`) to the `minecraft_servers_` prefix, and renames `servers_project_id_proxy_backend_idx` to `minecraft_servers_project_id_proxy_backend_idx`. Confirm the default names with `\d servers` on the dev stack before writing the file. Never edit V10.
+4. Create `R/db/migration/postgres/V13__rename_minecraft_servers.sql`. It runs `ALTER TABLE servers RENAME TO minecraft_servers`, renames each V10 constraint (`servers_pkey`, `servers_project_id_fkey`, `servers_name_check`, `servers_revision_check`, `servers_proxy_link_check`, `servers_proxy_backend_check`, `servers_project_id_proxy_id_proxy_backend_key`) to the `minecraft_servers_` prefix, and renames `servers_project_id_proxy_backend_idx` to `minecraft_servers_project_id_proxy_backend_idx`. Confirm the default names with `\d servers` on the dev stack before writing the file. Never edit V10.
 
 ## Acceptance checks
 
 ```bash
 set -e
 docker compose -f docker/compose.dev.yml up -d
-test "$(find backend/src/main/resources/db/migration/postgres -name 'V12__*.sql' | wc -l)" -eq 1
+test "$(find backend/src/main/resources/db/migration/postgres -name 'V13__*.sql' | wc -l)" -eq 1
 rg -n 'resolveProxyBackend|PartitionResolver' backend/src/main/java
 ! rg -q 'analytics\.catalog' backend/src/main/java
 (cd backend && flock "$TMPDIR/gradle.lock" ./gradlew test --tests 'cc.fascinated.prism.analytics.game.minecraft.server.*' > "$TMPDIR/gradle-07d-test.log" 2>&1)
