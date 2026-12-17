@@ -38,7 +38,7 @@ tasks.named<ShadowJar>("shadowJar") {
 	relocate("org.spongepowered", "cc.fascinated.prism.minecraft.libs.spongepowered")
 	relocate("org.snakeyaml", "cc.fascinated.prism.minecraft.libs.snakeyaml")
 	relocate("io.leangen.geantyref", "cc.fascinated.prism.minecraft.libs.geantyref")
-	relocate("net.kyori", "cc.fascinated.prism.minecraft.libs.kyori")
+	relocate("net.kyori.option", "cc.fascinated.prism.minecraft.libs.kyori.option")
 	relocate("com.google.errorprone", "cc.fascinated.prism.minecraft.libs.errorprone")
 	mergeServiceFiles()
 	dependencies {

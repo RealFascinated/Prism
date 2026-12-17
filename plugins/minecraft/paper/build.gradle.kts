@@ -1,7 +1,30 @@
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
+import net.minecrell.pluginyml.bukkit.BukkitPluginDescription
 
 plugins {
 	id("prism.minecraft-conventions")
+	alias(libs.plugins.bukkit.plugin.yml)
+}
+
+bukkit {
+	name = "Prism"
+	main = "cc.fascinated.prism.minecraft.paper.PrismPlugin"
+	apiVersion = "1.21.11"
+	foliaSupported = true
+	load = BukkitPluginDescription.PluginLoadOrder.STARTUP
+	description = "Sends player joins and server status to Prism."
+	commands {
+		register("prism") {
+			description = "Shows Prism's delivery status, or reloads its configuration."
+			usage = "/prism status|reload"
+		}
+	}
+	permissions {
+		register("prism.admin") {
+			description = "Reloads Prism and receives its admin notices."
+			default = BukkitPluginDescription.Permission.Default.OP
+		}
+	}
 }
 
 /**
@@ -20,6 +43,8 @@ dependencies {
 	compileOnly(libs.paper.api)
 	add(folia.implementationConfigurationName, project(":common"))
 	add(folia.compileOnlyConfigurationName, libs.folia.api)
+	testImplementation(libs.paper.api)
+	testImplementation(libs.mockbukkit)
 	testImplementation(platform(libs.junit.bom))
 	testImplementation(libs.junit.jupiter)
 	testRuntimeOnly(libs.junit.platform.launcher)

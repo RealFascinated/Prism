@@ -1,8 +1,10 @@
 package cc.fascinated.prism.minecraft.platform;
 
+import net.kyori.adventure.text.Component;
+
 /**
  * Whoever runs a command or receives an admin notice: the console, a player or an operator. Adapters implement it and
- * deliver {@link #reply(String)} on the sender's own thread.
+ * deliver {@link #reply(Component)} on the sender's own thread.
  */
 public interface PluginSender {
 
@@ -29,5 +31,5 @@ public interface PluginSender {
 	 *
 	 * @param message the line, without secrets or personal data
 	 */
-	void reply(String message);
+	void reply(Component message);
 }

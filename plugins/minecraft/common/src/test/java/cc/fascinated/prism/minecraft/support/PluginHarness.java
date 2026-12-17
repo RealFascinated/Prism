@@ -36,6 +36,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
 /**
  * Shared fakes for the runtime, command and notifier tests: a runtime wired to in-memory pieces, with every
@@ -402,8 +404,8 @@ public final class PluginHarness {
 		}
 
 		@Override
-		public void reply(String message) {
-			replies.add(message);
+		public void reply(Component message) {
+			replies.add(PlainTextComponentSerializer.plainText().serialize(message));
 		}
 	}
 

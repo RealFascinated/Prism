@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
+import net.kyori.adventure.text.Component;
 
 /**
  * The {@code /prism} command: {@code status} and {@code info} show the report to anyone; {@code reload} needs the
@@ -44,17 +45,17 @@ public final class PrismCommand {
 		}
 		if (RELOAD.equals(subcommand)) {
 			if (!canReload(sender)) {
-				sender.reply("You do not have permission to reload Prism.");
+				sender.reply(Component.text("You do not have permission to reload Prism."));
 				return;
 			}
 			CompletableFuture<PluginStatus> reloaded = runtime.reloadAsync();
 			reloaded.thenAccept((status) -> {
-				sender.reply("Prism configuration reloaded.");
+				sender.reply(Component.text("Prism configuration reloaded."));
 				replyAll(sender, StatusRenderer.render(status));
 			});
 			return;
 		}
-		sender.reply(canReload(sender) ? "Usage: /prism status|reload" : "Usage: /prism status");
+		sender.reply(Component.text(canReload(sender) ? "Usage: /prism status|reload" : "Usage: /prism status"));
 	}
 
 	/**
@@ -81,8 +82,8 @@ public final class PrismCommand {
 		return sender.isConsole() || sender.hasPermission(PluginSender.ADMIN_PERMISSION);
 	}
 
-	private static void replyAll(PluginSender sender, List<String> lines) {
-		for (String line : lines) {
+	private static void replyAll(PluginSender sender, List<Component> lines) {
+		for (Component line : lines) {
 			sender.reply(line);
 		}
 	}

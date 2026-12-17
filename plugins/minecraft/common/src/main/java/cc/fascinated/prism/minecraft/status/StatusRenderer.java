@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.ToLongFunction;
+import net.kyori.adventure.text.Component;
 
 /**
  * Turns a {@link PluginStatus} into the lines {@code /prism status} shows. Every platform prints the same lines, so an
@@ -27,29 +28,29 @@ public final class StatusRenderer {
 	 * @param status the status to describe
 	 * @return one line per fact, in the order an admin reads them
 	 */
-	public static List<String> render(PluginStatus status) {
-		List<String> lines = new ArrayList<>();
-		lines.add("Prism " + status.pluginVersion() + " on " + status.software() + ", " + apiLabel(status.delivery()));
-		lines.add("Server: " + serverLabel(status));
-		lines.add("State: " + stateLabel(status));
-		lines.add("Last success: " + successLabel(status.health()));
-		lines.add("Last error: " + errorLabel(status.health(), status.lastFault()));
-		lines.add("Registration: " + registrationLabel(status.lastRegisteredAt()));
+	public static List<Component> render(PluginStatus status) {
+		List<Component> lines = new ArrayList<>();
+		lines.add(Component.text("Prism " + status.pluginVersion() + " on " + status.software() + ", " + apiLabel(status.delivery())));
+		lines.add(Component.text("Server: " + serverLabel(status)));
+		lines.add(Component.text("State: " + stateLabel(status)));
+		lines.add(Component.text("Last success: " + successLabel(status.health())));
+		lines.add(Component.text("Last error: " + errorLabel(status.health(), status.lastFault())));
+		lines.add(Component.text("Registration: " + registrationLabel(status.lastRegisteredAt())));
 		if (status.delivery() != null) {
 			DeliveryStats delivery = status.delivery();
-			lines.add(countLine("Events", DeliveryCounts::events, delivery));
-			lines.add(countLine("Metrics", DeliveryCounts::metrics, delivery));
+			lines.add(Component.text(countLine("Events", DeliveryCounts::events, delivery)));
+			lines.add(Component.text(countLine("Metrics", DeliveryCounts::metrics, delivery)));
 		}
 		if (status.abandonedItems() > 0) {
-			lines.add("Abandoned on reload: " + status.abandonedItems());
+			lines.add(Component.text("Abandoned on reload: " + status.abandonedItems()));
 		}
 		PluginActivity activity = status.activity();
-		lines.add("Players tracked: " + activity.trackedPlayers());
+		lines.add(Component.text("Players tracked: " + activity.trackedPlayers()));
 		for (Map.Entry<String, String> reading : activity.collectorReadings().entrySet()) {
-			lines.add("Collector " + reading.getKey() + ": " + reading.getValue());
+			lines.add(Component.text("Collector " + reading.getKey() + ": " + reading.getValue()));
 		}
 		for (PluginFault fault : status.faults()) {
-			lines.add("Problem: " + fault.detail() + (fault.setting() == null ? "" : " (" + fault.setting() + ")"));
+			lines.add(Component.text("Problem: " + fault.detail() + (fault.setting() == null ? "" : " (" + fault.setting() + ")")));
 		}
 		return List.copyOf(lines);
 	}

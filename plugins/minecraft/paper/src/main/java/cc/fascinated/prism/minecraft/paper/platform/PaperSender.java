@@ -2,6 +2,8 @@ package cc.fascinated.prism.minecraft.paper.platform;
 
 import cc.fascinated.prism.minecraft.paper.scheduler.ServerTasks;
 import cc.fascinated.prism.minecraft.platform.PluginSender;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
 
@@ -33,7 +35,13 @@ public final class PaperSender implements PluginSender {
 	}
 
 	@Override
-	public void reply(String message) {
-		tasks.runOnSenderThread(sender, () -> sender.sendMessage(message));
+	public void reply(Component message) {
+		tasks.runOnSenderThread(sender, () -> {
+			if (isConsole()) {
+				sender.sendMessage(PlainTextComponentSerializer.plainText().serialize(message));
+			} else {
+				sender.sendMessage(message);
+			}
+		});
 	}
 }

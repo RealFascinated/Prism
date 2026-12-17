@@ -8,6 +8,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
 /**
  * Tells admins about the one fault that matters most right now. The console hears about a fault when it appears, then
@@ -65,7 +67,7 @@ public final class AdminNotifier {
 		boolean changed = !current.equals(warnedFault);
 		boolean repeatDue = warnedAt != null && !now.isBefore(warnedAt.plus(REPEAT_INTERVAL));
 		if (changed || repeatDue) {
-			log.warn("Prism: " + actionMessage(current));
+			log.warn(PlainTextComponentSerializer.plainText().serialize(notice(current)));
 			warnedFault = current;
 			warnedAt = now;
 		}
@@ -77,9 +79,13 @@ public final class AdminNotifier {
 	 * @param status the current status
 	 * @return the notice, empty when there is no current fault
 	 */
-	public Optional<String> joinMessage(PluginStatus status) {
+	public Optional<Component> joinMessage(PluginStatus status) {
 		PluginFault current = currentFault(status);
-		return current == null ? Optional.empty() : Optional.of("Prism: " + actionMessage(current));
+		return current == null ? Optional.empty() : Optional.of(notice(current));
+	}
+
+	private static Component notice(PluginFault fault) {
+		return Component.text("Prism: " + actionMessage(fault));
 	}
 
 	/**

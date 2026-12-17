@@ -4,6 +4,7 @@ import cc.fascinated.prism.client.delivery.ConnectionState;
 import cc.fascinated.prism.minecraft.support.PluginHarness;
 import java.time.Instant;
 import java.util.List;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -64,6 +65,8 @@ final class StatusRendererTest {
 	}
 
 	private List<String> lines() {
-		return StatusRenderer.render(harness.runtime.status());
+		return StatusRenderer.render(harness.runtime.status()).stream()
+			.map(PlainTextComponentSerializer.plainText()::serialize)
+			.toList();
 	}
 }

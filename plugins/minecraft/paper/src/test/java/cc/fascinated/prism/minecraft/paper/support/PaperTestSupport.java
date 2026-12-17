@@ -1,6 +1,8 @@
 package cc.fascinated.prism.minecraft.paper.support;
 
+import cc.fascinated.prism.minecraft.config.PluginConfig;
 import cc.fascinated.prism.minecraft.config.PluginConfigFile;
+import cc.fascinated.prism.minecraft.destination.PrismDestination;
 import cc.fascinated.prism.minecraft.lifecycle.PluginActivity;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.platform.PluginLog;
@@ -15,6 +17,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 /** Fakes and fixtures shared by the Paper tests. None of them touch Bukkit, so the tests run without a server. */
 public final class PaperTestSupport {
@@ -56,12 +59,19 @@ public final class PaperTestSupport {
 	 * @return a runtime that has not been enabled
 	 */
 	public static PluginRuntime runtime(FakeScheduler scheduler, RecordingLog log, MemoryConfigFile configFile) {
+		return runtime(scheduler, log, configFile, (config) -> {
+			throw new IllegalStateException("No destination is opened in these tests.");
+		});
+	}
+
+	public static PluginRuntime runtime(
+		FakeScheduler scheduler, RecordingLog log, PluginConfigFile configFile,
+		Function<PluginConfig, PrismDestination> destinationFactory
+	) {
 		return new PluginRuntime(new PluginPlatform(
 			configFile,
 			scheduler,
-			(config) -> {
-				throw new IllegalStateException("No destination is opened in these tests.");
-			},
+			destinationFactory,
 			log,
 			Clock.fixed(Instant.parse("2026-12-17T00:00:00Z"), ZoneOffset.UTC),
 			() -> PluginActivity.NONE,
