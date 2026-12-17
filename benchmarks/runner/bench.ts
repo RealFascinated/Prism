@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { extractRows, type K6Summary, type Row } from "./aggregate.ts";
 import { parametersFor, parseArguments, USAGE, type BenchArguments } from "./arguments.ts";
 import { API_URL, K6_BINARY, RESULTS_DIRECTORY, SEED_FILE } from "./config.ts";
+import { collectClickhouseStats, type ClickhouseStats } from "./clickhouse-stats.ts";
 import { startRecording, stopRecording } from "./jfr.ts";
 import { runK6 } from "./k6.ts";
 import { buildManifest, type RunManifest } from "./manifest.ts";
@@ -38,6 +39,7 @@ async function assertReady(): Promise<SeedFile> {
 interface RunResult {
 	rows: Row[];
 	stats: ServerStats;
+	clickhouse: ClickhouseStats;
 	manifest: RunManifest;
 	ok: boolean;
 }
@@ -59,18 +61,21 @@ async function executeRun(
 	if (given.profile) {
 		await startRecording();
 	}
+	const windowStart = new Date();
 	sampler.start();
 	manifest.k6ExitCode = await runK6(definition.script, parameters, summaryFile, resolve(directory, "k6.log"));
 	const stats = await sampler.stop();
+	const clickhouse = await collectClickhouseStats({ start: windowStart, end: new Date() });
 	manifest.finishedAt = new Date().toISOString();
 	if (given.profile) {
 		await stopRecording(resolve(directory, "profile.jfr"));
 	}
 	writeFileSync(resolve(directory, "manifest.json"), JSON.stringify(manifest, null, 2));
 	writeFileSync(resolve(directory, "server-stats.json"), JSON.stringify(stats, null, 2));
+	writeFileSync(resolve(directory, "clickhouse-stats.json"), JSON.stringify(clickhouse, null, 2));
 	const ok = manifest.k6ExitCode === 0 && existsSync(summaryFile);
 	const rows = ok ? extractRows(JSON.parse(readFileSync(summaryFile, "utf8")) as K6Summary, windowSeconds(definition, parameters)) : [];
-	return { rows, stats, manifest, ok };
+	return { rows, stats, clickhouse, manifest, ok };
 }
 
 async function main(): Promise<void> {

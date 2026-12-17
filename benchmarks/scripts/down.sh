@@ -11,19 +11,7 @@ for argument in "$@"; do
 	esac
 done
 
-if bench_backend_running; then
-	backend_pid="$(cat "$BENCH_PID_FILE")"
-	kill "$backend_pid"
-	for _ in $(seq 1 60); do
-		kill -0 "$backend_pid" 2>/dev/null || break
-		sleep 1
-	done
-	if kill -0 "$backend_pid" 2>/dev/null; then
-		echo "backend did not stop in 60s, killing" >&2
-		kill -9 "$backend_pid"
-	fi
-fi
-rm -f "$BENCH_PID_FILE"
+bench_stop_backend
 
 if [ "$wipe" = true ]; then
 	echo "wiping the prism-bench volumes (bench data only)"

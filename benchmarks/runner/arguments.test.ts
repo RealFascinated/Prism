@@ -17,7 +17,7 @@ describe("--quick", () => {
 	test("uses the quick window lengths and ramp, and explicit flags still win", () => {
 		const given = parseArguments(["mixed", "--quick"]);
 		const parameters = parametersFor(definition("mixed"), "medium", given);
-		expect(parameters.durationSeconds).toBe(90);
+		expect(parameters.durationSeconds).toBe(60);
 		expect(parameters.rampSeconds).toBe(2);
 		expect(windowSeconds(definition("ingest-batch"), parametersFor(definition("ingest-batch"), "large", given))).toBe(12);
 		const overridden = parseArguments(["mixed", "--quick", "--duration", "30", "--runs", "2"]);

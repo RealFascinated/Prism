@@ -4,8 +4,11 @@ import { ladderScenario, ladderSeconds, stepTagSets } from "../lib/ladder.js";
 import { SUMMARY_TREND_STATS, writeSummary } from "../lib/summary.js";
 import { HTTP_METRICS, track } from "../lib/thresholds.js";
 
-/** Sweeps batch sizes with the SECRET key. 1000 is over the 500-event limit on purpose: it measures the refusal path. */
-const BATCH_SIZES = String(param("BENCH_BATCH_SIZES", "1,10,100,500,1000", "1,100")).split(",").map(Number);
+/**
+ * Sweeps batch sizes with the SECRET key. 1000 is left out of the default ladder: it is over the 500-event limit and
+ * only measures the refusal path, so run it on its own with `--set BENCH_BATCH_SIZES=1000`.
+ */
+const BATCH_SIZES = String(param("BENCH_BATCH_SIZES", "1,10,100,500", "1,100")).split(",").map(Number);
 const GAP_SECONDS = param("BENCH_GAP_SECONDS", 10, 2);
 
 const scenarios = {};

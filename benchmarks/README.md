@@ -22,7 +22,17 @@ benchmarks/scripts/seed.sh --medium 5M --large 50M --reset
 benchmarks/scripts/seed.sh --huge   # 100M rows into the large project (long and large on disk)
 benchmarks/scripts/down.sh          # stop jar and containers, data is kept
 benchmarks/scripts/down.sh --wipe   # also deletes the prism-bench volumes (bench data only)
+benchmarks/scripts/seed.sh --restore-seed   # restore the "seeded" snapshot, or seed and save it when none matches
+benchmarks/scripts/check.sh --label <build> # the standard quick check: restore, query quick, ingest quick
+benchmarks/scripts/snapshot.sh save <name>  # archive the prism-bench Postgres and ClickHouse volumes
+benchmarks/scripts/snapshot.sh restore <name>
 ```
+
+### Snapshots
+
+`snapshot.sh` stops the backend, Postgres and ClickHouse, archives their named volumes (`prism-bench_postgres-data`, `prism-bench_clickhouse-data`) with a throwaway container of each service's own image, and starts the stack again. Snapshots live in `$BENCH_DIR/snapshots/<name>/` with the `seed.json` that matches them. Only these two bench volumes are read or replaced; the dev stack is never addressed.
+
+`seed.sh --restore-seed` is the way to get back to a seeded state. With a `seeded` snapshot made from the same sizes it restores that snapshot in about a minute instead of loading the events again; without one it seeds from scratch (`--reset` is implied) and saves the result as `seeded`. Pass different sizes and it reseeds and replaces the snapshot.
 
 Scratch files live in `/mnt/data/liam/claude/temp/bench/` (override with `BENCH_DIR`): `backend.log`, `gc.log`, `backend.pid`, the copied `prism.jar` and `seed.json`.
 
@@ -70,21 +80,23 @@ bun run baseline -- results results/<dir>...      # merge result directories int
 bun test runner                                   # aggregation and merge tests
 ```
 
-Scenarios: `ingest-batch`, `ingest-public`, `ingest-mixed-invalid`, `query-timeseries`, `query-group-by`, `query-aggregations`, `query-table`, `query-filters`, `metadata`, `dashboards-crud`, `orgs-crud`, `auth`, `mixed`. Suites: `ingest`, `query`, `crud`, `all`.
+Scenarios: `ingest-batch`, `ingest-public`, `ingest-mixed-invalid`, `query-timeseries`, `query-group-by`, `query-aggregations`, `query-table`, `query-filters`, `metadata`, `dashboards-crud`, `orgs-crud`, `auth`, `mixed`. Suites: `ingest`, `query`, `crud`, `others` (metadata, CRUD, auth, mixed), `quick` and `all`.
 
-#### Quick comparison profile
+#### Quick check
 
-`bun run bench -- quick --quick --label <build>` runs a shortened suite meant for comparing two builds on the same machine and data (about 9 minutes per build; absolute capacity needs the full runs above). `--quick` sets one run per scenario, a 5 s cooldown, the large project only (`--size` is ignored), 10 s windows and steps with a 2 s ramp, `mixed` for 90 s, an ingest ladder of 10k/20k/40k/80k events/s at batch sizes 10 (the failure case), 100 and 500, and query concurrency 8 and 32 over all shapes and ranges. `--label` is stored in every run manifest. Compare two quick runs with `bun run compare -- results/<baseline directory> results/<after directory>`: each argument is a directory holding the timestamped result directories of one build; it writes `after.md`, `after.json`, `compare.md` and `compare.json` into `results/`.
+`benchmarks/scripts/check.sh --label <build>` is the standard check for one build. It starts the stack, restores the `seeded` snapshot (see above), then runs `query --quick` (the five query scenarios, large project only) and `ingest --quick` (ingest-batch, ingest-public, ingest-mixed-invalid). Queries run first so they measure the seeded data; the ingest run adds rows afterwards and the next check restores again. `--all-groups` also runs `others --quick` (metadata, dashboards-crud, orgs-crud, auth, mixed). Wrap it in `flock "$TMPDIR/bench.lock"` when other agents may use the bench stack. Its wall time is the restore plus the runs; the first check also pays for the seed.
 
-Options: `--runs`, `--cooldown <s>` (pause between runs, default 30), `--size small|medium|large|all` (query scenarios only), `--vus`, `--rate`, `--duration <s>`, `--step-seconds <s>`, `--set BENCH_NAME=VALUE` (any variable below), `--smoke`, `--quick`, `--label`, `--profile`. Run `bun run bench` without a target for the usage text.
+`--quick` on its own (`bun run bench -- quick --quick --label <build>`) runs the whole quick suite, including the other groups. It sets one run per scenario, a 5 s cooldown, the large project only (`--size` is ignored), 10 s windows and steps with a 2 s ramp, `mixed` for 60 s, an ingest ladder of 10k/20k/40k/80k events/s at batch sizes 10 (the failure case), 100 and 500, and query concurrency 8 and 32 over all shapes and ranges. `--label` is stored in every run manifest. Compare two runs with `bun run compare -- results/<baseline directory> results/<after directory>`: each argument is a directory holding the timestamped result directories of one build; it writes `after.md`, `after.json`, `compare.md` and `compare.json` into `results/`.
 
-Only the `query-*` scenarios iterate `--size`. Every other scenario runs once on a fixed project: the ingest ladders on `large`, `metadata`, the CRUD scenarios, `auth` and `mixed` on `medium`. Ingest adds millions of rows to its project, so re-run `seed.sh --reset` before measuring queries.
+Only the `query-*` scenarios iterate `--size`. Every other scenario runs once on a fixed project: the ingest ladders on `large`, `metadata`, the CRUD scenarios, `auth` and `mixed` on `medium`. Ingest adds millions of rows to its project, so restore the seeded snapshot (`seed.sh --restore-seed`) before measuring queries again.
+
+The full profile's ingest-batch sweep is batch sizes 1, 10, 100 and 500. The 1000 batch (over the 500-event limit, so it measures the refusal path) is not in the default sweep; run it with `bun run bench -- ingest-batch --set BENCH_BATCH_SIZES=1000`.
 
 ### Scenarios
 
 | Scenario | What it does |
 | --- | --- |
-| `ingest-batch` | SECRET key. For each batch size (1, 10, 100, 500, 1000) a `ramping-arrival-rate` scenario climbs a ladder of target events/s (2k to 160k, 30 s per step). Every step is tagged, so each has its own p50/p95/p99, error rate and throughput. The report's saturation table lists the highest step with p99 < 500 ms, errors < 0.1% and at least 95% of the target reached. 1000 is above the 500-event batch limit on purpose: it measures the refusal path and never sustains. |
+| `ingest-batch` | SECRET key. For each batch size (1, 10, 100, 500; see above for 1000) a `ramping-arrival-rate` scenario climbs a ladder of target events/s (2k to 160k, 30 s per step). Every step is tagged, so each has its own p50/p95/p99, error rate and throughput. The report's saturation table lists the highest step with p99 < 500 ms, errors < 0.1% and at least 95% of the target reached. |
 | `ingest-public` | The same ladder with a PUBLIC key and its allowed `Origin` header, batch size 10 (`BENCH_BATCH_SIZE`). |
 | `ingest-mixed-invalid` | The ladder with 5% invalid events (`BENCH_INVALID_RATIO`), batch size 100. Rejected events come back inside a 200 and show as `rejected/s`. |
 | `query-*` | Each query shape crossed with 1h/24h/7d/30d ranges, at fixed concurrency 1, 8 and 32 run one after the other (`constant-vus`, `--duration` per level). Session cookie from a `setup()` login. Shapes are in `k6/lib/queries.js`. |
@@ -92,7 +104,7 @@ Only the `query-*` scenarios iterate `--size`. Every other scenario runs once on
 | `dashboards-crud` | Create, list, get, update twice, revisions list, restore, delete. The definition is taken from the overview endpoint, so it matches the current schema version. |
 | `orgs-crud` | Org, project, API key and invite create/read/update/delete cycles. Adding project members needs a second user, so members are exercised as list calls and the invite create/delete pair. |
 | `auth` | Three phases: logins (Argon2-bound; 503 `server_busy` answers are counted in `auth_server_busy` and not as errors), `/auth/me` at a fixed rate, login+logout cycles. |
-| `mixed` | Fixed total request rate (`--rate`, default 200/s) for `--duration` (default 600 s): 80% ingest batches, 15% queries, 5% light reads (me, orgs, dashboards, event names). |
+| `mixed` | Fixed total request rate (`--rate`, default 200/s) for `--duration` (default 600 s, 60 s in quick): 80% ingest batches, 15% queries, 5% light reads (me, orgs, dashboards, event names). |
 
 ### k6 variables
 
@@ -114,7 +126,17 @@ A script can be run directly: `BENCH_SEED_FILE=... BENCH_SUMMARY_FILE=out.json b
 - `manifest.json`: git sha (and whether `backend/` has uncommitted changes), scenario, parameters, JVM flags read from the running process, event count of the project, CPU/memory/kernel/k6/bun versions, k6 exit code
 - `server-stats.json`: 1 s samples of the backend process (CPU %, RSS, threads from `/proc`), ClickHouse (`system.metrics`, `system.processes`) and Postgres (`pg_stat_activity` connection counts), the GC cycle count from the GC log, and any sampling errors
 - `k6.log`: k6 console output
+- `clickhouse-stats.json`: what ClickHouse did inside the run's window (see below)
 - `profile.jfr` with `--profile`: dumped through `jcmd JFR.start/dump/stop` (settings `profile`); open it with JDK Mission Control or `jfr print --events jdk.ExecutionSample`
+
+`clickhouse-stats.json` is read after the run, once `SYSTEM FLUSH ASYNC INSERT QUEUE` and `SYSTEM FLUSH LOGS` have run, from the bench database's logs and parts, all filtered to the run's window:
+
+- `queries.<kind>` (Select, Insert, ...) from `system.query_log`: query count, failed count, p50/p95 and sum of `query_duration_ms`, `read_rows`, `read_bytes`, `result_rows`, peak `memory_usage`, CPU seconds (`UserTimeMicroseconds` + `SystemTimeMicroseconds`) and `OSReadBytes`. Only the backend's statements are counted: the runner's `SYSTEM` commands and any statement on `system.*` are left out. ClickHouse does not tag queries per scenario here, so the figures are per run and per scenario, not per query shape.
+- `asyncInserts` from `system.asynchronous_insert_log`: flush count, inserted rows, and the mean lag from acknowledgement to flush, in ms. Rows are selected by acknowledgement time.
+- `parts` from `system.part_log`: parts created, merges, merged rows and merged bytes (bytes the merges read).
+- `tables`: parts, rows and bytes on disk per table of the bench database after the run (`system.parts`).
+
+`report.md` lists the median and min-max range of each figure across the runs of a scenario, under "ClickHouse figure"; `report.json` holds the same names under `clickhouse`. Runs whose collection failed are noted under sampling errors and left out of the medians. `compare` does not diff these figures yet.
 
 The report aggregates each row (scenario and tags) across runs as median with min-max, for req/s, events/s, p50/p95/p99 and error rate, plus the peak CPU, RSS, ClickHouse and Postgres figures per run. A run whose k6 process exits non-zero is excluded from the aggregate and counted as failed.
 

@@ -1,5 +1,6 @@
 import { aggregateRuns, findSaturation, spread, type AggregatedRow, type Row, type Saturation, type Spread } from "./aggregate.ts";
 import { SATURATION_MAX_ERROR_RATE, SATURATION_MIN_ACHIEVED, SATURATION_P99_MS } from "./config.ts";
+import { aggregateClickhouse, type ClickhouseStats } from "./clickhouse-stats.ts";
 import type { RunManifest } from "./manifest.ts";
 import type { ServerStats } from "./server-stats.ts";
 
@@ -12,6 +13,8 @@ export interface ScenarioReport {
 	saturation: Saturation[];
 	server: Record<string, Spread>;
 	gcCycles?: Spread;
+	/** ClickHouse figures of the runs' windows, flat names from `flattenClickhouseStats`. */
+	clickhouse: Record<string, Spread>;
 	samplingErrors: string[];
 }
 
@@ -43,12 +46,17 @@ export function aggregateServerStats(runs: ServerStats[]): Pick<ScenarioReport, 
 export interface RunOutcome {
 	rows: Row[];
 	stats: ServerStats;
+	/** Absent for result directories written before ClickHouse stats existed. */
+	clickhouse?: ClickhouseStats;
 	ok: boolean;
 }
 
 /** Aggregates the runs of one scenario and size; failed runs are counted but excluded from the figures. */
 export function buildScenarioReport(scenario: string, size: string, outcomes: RunOutcome[]): ScenarioReport {
 	const rows = aggregateRuns(outcomes.filter((outcome) => outcome.ok).map((outcome) => outcome.rows));
+	const server = aggregateServerStats(outcomes.map((outcome) => outcome.stats));
+	const clickhouseRuns = outcomes.flatMap((outcome) => (outcome.clickhouse ? [outcome.clickhouse] : []));
+	const clickhouseErrors = clickhouseRuns.flatMap((run) => run.errors);
 	return {
 		scenario,
 		size,
@@ -56,8 +64,28 @@ export function buildScenarioReport(scenario: string, size: string, outcomes: Ru
 		failedRuns: outcomes.filter((outcome) => !outcome.ok).length,
 		rows,
 		saturation: findSaturation(rows),
-		...aggregateServerStats(outcomes.map((outcome) => outcome.stats)),
+		...server,
+		clickhouse: aggregateClickhouse(clickhouseRuns),
+		samplingErrors: [...new Set([...server.samplingErrors, ...clickhouseErrors])],
 	};
+}
+
+/** The ClickHouse figures a scenario report shows, in the order of the table. */
+const CLICKHOUSE_FIGURE_ORDER = ["queries.Select", "queries.Insert", "asyncInserts", "parts", "tables"];
+
+function clickhouseLines(report: ScenarioReport): string[] {
+	const names = Object.keys(report.clickhouse).sort((left, right) => {
+		const rank = (name: string): number => CLICKHOUSE_FIGURE_ORDER.findIndex((prefix) => name.startsWith(prefix));
+		return rank(left) - rank(right) || left.localeCompare(right);
+	});
+	if (names.length === 0) {
+		return [];
+	}
+	const lines = ["| ClickHouse figure | median (min-max) |", "| --- | ---: |"];
+	for (const name of names) {
+		lines.push(`| ${name} | ${withRange(report.clickhouse[name])} |`);
+	}
+	return ["", ...lines, ""];
 }
 
 function number(value: number, digits = 1): string {
@@ -143,7 +171,7 @@ export function renderMarkdown(report: Report): string {
 	for (const scenario of report.scenarios) {
 		const failed = scenario.failedRuns > 0 ? `, ${scenario.failedRuns} failed` : "";
 		lines.push(`## ${scenario.scenario} (${scenario.size}, ${scenario.runs} runs${failed})`, "");
-		lines.push(...saturationLines(scenario.saturation), ...serverLines(scenario));
+		lines.push(...saturationLines(scenario.saturation), ...serverLines(scenario), ...clickhouseLines(scenario));
 		const withEvents = scenario.rows.some((row) => row.eventsPerSecond !== undefined);
 		const groups = [...new Set(scenario.rows.map((row) => row.scenario))];
 		for (const group of groups) {

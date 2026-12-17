@@ -46,9 +46,7 @@ docker compose -f docker/compose.dev.yml up -d
 (cd benchmarks && bun install && bun test runner)
 rg -n 'query-actors|quick' benchmarks/runner/scenarios.ts
 (cd benchmarks && scripts/down.sh && scripts/up.sh)
-(cd benchmarks && for repeat in 1 2 3; do scripts/seed.sh --reset && bun run bench -- quick --quick --label actors || exit 1; done)
-(cd benchmarks && scripts/seed.sh --reset && bun run bench -- ingest --quick --runs 3 --label actors && scripts/seed.sh --reset && bun run bench -- query --quick --runs 3 --label actors)
-(cd benchmarks && scripts/seed.sh --reset && bun runner/actor-parity.ts && bun run bench -- query-actors --quick --runs 3 --label actors)
+(cd benchmarks && scripts/seed.sh --restore-seed && bun runner/actor-parity.ts && bun run bench -- query-actors --quick --runs 3 --label actors && bun run bench -- query --quick --runs 3 --label actors && bun run bench -- ingest --quick --runs 3 --label actors)
 (cd benchmarks && bun runner/server-deletion.ts)
 (cd benchmarks && bun run compare -- "results/$BEFORE" "results/$AFTER" && scripts/down.sh)
 (cd backend && flock "$TMPDIR/gradle.lock" ./gradlew build > "$TMPDIR/gradle-32-build.log" 2>&1)

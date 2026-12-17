@@ -21,8 +21,8 @@ export const RAMP_SECONDS = { normal: 1, smoke: 1, quick: 2 };
 
 /**
  * The `--quick` profile: one run per scenario, a 5 s cooldown, the large project only, short windows, a four-step
- * ingest ladder over batch sizes 10, 100 and 500, and query concurrency 8 and 32. It trades precision for a suite
- * that takes about ten minutes, so use it to compare two builds on the same machine, not for absolute capacity.
+ * ingest ladder over batch sizes 10, 100 and 500, query concurrency 8 and 32 and a 60 s mixed run. It trades precision
+ * for a suite that takes about ten minutes, so use it to compare two builds on the same machine, not for absolute capacity.
  */
 export const QUICK = {
 	runs: 1,
@@ -62,7 +62,7 @@ const LADDER = (name: string, description: string): ScenarioDefinition => ({
 });
 
 export const SCENARIOS: ScenarioDefinition[] = [
-	LADDER("ingest-batch", "SECRET key, batch sizes 1/10/100/500/1000, stepped arrival rate to find saturation"),
+	LADDER("ingest-batch", "SECRET key, batch sizes 1/10/100/500, stepped arrival rate to find saturation"),
 	LADDER("ingest-public", "PUBLIC key with Origin header, stepped arrival rate"),
 	LADDER("ingest-mixed-invalid", "5% invalid events, stepped arrival rate"),
 	WINDOWED("query-timeseries", "count time series, auto/1h/1d intervals, at concurrency 1/8/32", 60, 4, 10),
@@ -74,11 +74,13 @@ export const SCENARIOS: ScenarioDefinition[] = [
 	WINDOWED("dashboards-crud", "dashboard create/read/update/revisions/restore/delete cycles", 60, 10, 10, "medium"),
 	WINDOWED("orgs-crud", "org, project, API key and invite cycles", 60, 10, 10, "medium"),
 	WINDOWED("auth", "login (Argon2), /auth/me lookups, login+logout cycles", 30, 5, 10, "medium"),
-	WINDOWED("mixed", "80% ingest, 15% dashboard queries, 5% light reads", 600, 10, 90, "medium"),
+	WINDOWED("mixed", "80% ingest, 15% dashboard queries, 5% light reads", 600, 10, 60, "medium"),
 ];
 
 export const SUITES: Record<string, string[]> = {
 	ingest: ["ingest-batch", "ingest-public", "ingest-mixed-invalid"],
+	/** Everything the standard quick check leaves out unless `--all-groups` is given. */
+	others: ["metadata", "dashboards-crud", "orgs-crud", "auth", "mixed"],
 	query: ["query-timeseries", "query-group-by", "query-aggregations", "query-table", "query-filters"],
 	crud: ["dashboards-crud", "orgs-crud"],
 	all: SCENARIOS.map((scenario) => scenario.name),

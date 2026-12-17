@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { extractRows, type K6Summary } from "./aggregate.ts";
+import type { ClickhouseStats } from "./clickhouse-stats.ts";
 import type { RunManifest } from "./manifest.ts";
 import { buildScenarioReport, renderMarkdown, type Report, type RunOutcome, type ScenarioReport } from "./report.ts";
 import { SCENARIOS, windowSeconds } from "./scenarios.ts";
@@ -26,9 +27,11 @@ export function loadScenarioReport(scenario: string, size: string, sizeDirectory
 		const summaryFile = resolve(directory, "summary.json");
 		const ok = manifest.k6ExitCode === 0 && existsSync(summaryFile);
 		lastManifest = manifest;
+		const clickhouseFile = resolve(directory, "clickhouse-stats.json");
 		return {
 			ok,
 			stats: readJson<ServerStats>(resolve(directory, "server-stats.json")),
+			clickhouse: existsSync(clickhouseFile) ? readJson<ClickhouseStats>(clickhouseFile) : undefined,
 			rows: ok ? extractRows(readJson<K6Summary>(summaryFile), windowSeconds(definition, manifest.parameters)) : [],
 		};
 	});
