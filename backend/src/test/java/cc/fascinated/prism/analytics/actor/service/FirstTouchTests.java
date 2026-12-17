@@ -138,13 +138,13 @@ class FirstTouchTests {
 	}
 
 	/**
-	 * A winner whose retention has already ended is never visible: the table's TTL drops it on insert and again on a
-	 * forced TTL pass, so no expired first touch is ever read.
+	 * A winner whose retention has already ended is never visible once the TTL has been applied. ClickHouse applies TTL
+	 * only when parts merge, so the check runs after a forced TTL pass rather than before it: before the pass, a
+	 * background merge may or may not have removed the row, and asserting either state would be timing-dependent.
 	 */
 	@Test
 	void expiredWinnerIsNeverVisible() {
 		insertEvents(row(projectA, "a7", "2000-01-01 00:00:00.000", "{\"join_host\":\"old.example\"}", KIND, 1));
-		assertThat(touches(projectA, "a7")).isEmpty();
 
 		new ClickHouseMutations(client).run("ALTER TABLE actor_first_touch MATERIALIZE TTL", Map.of());
 
