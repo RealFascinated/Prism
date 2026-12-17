@@ -32,7 +32,11 @@ import tools.jackson.databind.JsonNode;
  */
 class QueryEndpointTests extends IntegrationTestBase {
 
-	private static final Instant H0 = Instant.now().truncatedTo(ChronoUnit.HOURS).minus(5, ChronoUnit.HOURS);
+	/**
+	 * Start of the seeded window: noon of yesterday in UTC. The window spans three hours, so it never crosses a UTC
+	 * midnight and a one-day interval always yields a single bucket, whatever time of day the test runs.
+	 */
+	private static final Instant H0 = Instant.now().truncatedTo(ChronoUnit.DAYS).minus(1, ChronoUnit.DAYS).plus(12, ChronoUnit.HOURS);
 
 
 	private Account owner;
