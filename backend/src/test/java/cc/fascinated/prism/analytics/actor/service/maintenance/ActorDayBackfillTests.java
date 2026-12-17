@@ -12,15 +12,13 @@ import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
 import cc.fascinated.prism.analytics.actor.service.session.SessionDiff;
 import cc.fascinated.prism.analytics.actor.service.session.SessionReader;
-import cc.fascinated.prism.analytics.clickhouse.migration.ClickHouseMigrator;
 import cc.fascinated.prism.analytics.clickhouse.maintenance.ClickHouseMutations;
 import cc.fascinated.prism.analytics.clickhouse.maintenance.ProjectEventMaintenance;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import cc.fascinated.prism.support.EventFixtures;
 import cc.fascinated.prism.support.SessionFixtures;
-import cc.fascinated.prism.support.TestImages;
+import cc.fascinated.prism.support.ClickHouseTestDatabase;
 import com.clickhouse.client.api.Client;
-import com.clickhouse.client.api.query.GenericRecord;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
@@ -31,16 +29,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.clickhouse.ClickHouseContainer;
 import tools.jackson.databind.ObjectMapper;
 
 class ActorDayBackfillTests {
 
-	private static final ClickHouseContainer CLICKHOUSE = new ClickHouseContainer(TestImages.CLICKHOUSE);
 	private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 	private static final String ACTIVE_NAMES = "SELECT project_id, actor_kind, event_name FROM actor_activity_names "
 		+ "GROUP BY project_id, actor_kind, event_name HAVING argMax(active, revision) = 1";
@@ -49,36 +44,24 @@ class ActorDayBackfillTests {
 	private static final LocalDate TODAY = LocalDate.now(ZoneOffset.UTC);
 	private static final LocalDateTime NOW = LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.HOURS);
 
+	private static ClickHouseTestDatabase database;
+
 	private static Client client;
 
 	private final UUID projectA = UUID.randomUUID();
 	private final UUID projectB = UUID.randomUUID();
 	private ActorDayBackfillService backfill;
 
-	@BeforeAll
-	static void startContainer() {
-		CLICKHOUSE.start();
-		client = new Client.Builder()
-			.addEndpoint(CLICKHOUSE.getHttpUrl())
-			.setUsername(CLICKHOUSE.getUsername())
-			.setPassword(CLICKHOUSE.getPassword())
-			.setDefaultDatabase(CLICKHOUSE.getDatabaseName())
-			.build();
-	}
-
-	@AfterAll
-	static void stopContainer() {
-		client.close();
-		CLICKHOUSE.stop();
-	}
-
 	@BeforeEach
 	void migrateFreshSchema() {
-		for (GenericRecord table : client.queryAll("SELECT name FROM system.tables WHERE database = currentDatabase()")) {
-			client.execute("DROP TABLE IF EXISTS " + table.getString(1)).join();
-		}
-		new ClickHouseMigrator(client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN).migrate();
+		database = ClickHouseTestDatabase.migrated();
+		client = database.client();
 		backfill = new ActorDayBackfillService(client);
+	}
+
+	@AfterEach
+	void dropDatabase() {
+		database.close();
 	}
 
 	@Test

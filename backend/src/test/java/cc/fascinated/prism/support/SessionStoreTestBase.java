@@ -4,14 +4,10 @@ import cc.fascinated.prism.analytics.actor.service.session.SessionDiff;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval;
 import cc.fascinated.prism.analytics.actor.service.session.SessionReader;
 import cc.fascinated.prism.analytics.actor.service.session.SessionRow;
-import cc.fascinated.prism.analytics.clickhouse.migration.ClickHouseMigrator;
 import com.clickhouse.client.api.Client;
-import com.clickhouse.client.api.query.GenericRecord;
 import java.util.List;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.testcontainers.clickhouse.ClickHouseContainer;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -20,33 +16,21 @@ import tools.jackson.databind.ObjectMapper;
  */
 public abstract class SessionStoreTestBase {
 
-	private static final ClickHouseContainer CLICKHOUSE = new ClickHouseContainer(TestImages.CLICKHOUSE);
+	protected static ClickHouseTestDatabase database;
+
 	protected static Client client;
 	protected SessionReader reader;
 
 	@BeforeAll
 	protected static void startContainer() {
-		CLICKHOUSE.start();
-		client = new Client.Builder()
-			.addEndpoint(CLICKHOUSE.getHttpUrl())
-			.setUsername(CLICKHOUSE.getUsername())
-			.setPassword(CLICKHOUSE.getPassword())
-			.setDefaultDatabase(CLICKHOUSE.getDatabaseName())
-			.build();
-	}
-
-	@AfterAll
-	protected static void stopContainer() {
-		client.close();
-		CLICKHOUSE.stop();
+		database = ClickHouseTestDatabase.shared();
+		database.clear();
+		client = database.client();
 	}
 
 	@BeforeEach
 	protected void migrateFreshSchema() {
-		for (GenericRecord table : client.queryAll("SELECT name FROM system.tables WHERE database = currentDatabase()")) {
-			client.execute("DROP TABLE IF EXISTS " + table.getString(1)).join();
-		}
-		new ClickHouseMigrator(client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN).migrate();
+		database.clear();
 		reader = new SessionReader(client, new ObjectMapper());
 	}
 

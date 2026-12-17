@@ -5,13 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
-import cc.fascinated.prism.analytics.clickhouse.migration.ClickHouseMigrator;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.ActorVectors;
-import cc.fascinated.prism.support.TestImages;
+import cc.fascinated.prism.support.ClickHouseTestDatabase;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Duration;
@@ -24,17 +23,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.clickhouse.ClickHouseContainer;
 import tools.jackson.databind.JsonNode;
 
 class ActorDailySqlTests {
 
-	private static final ClickHouseContainer CLICKHOUSE = new ClickHouseContainer(TestImages.CLICKHOUSE);
 	private static final String KIND = "web";
 	private static final String EVENT = "page_view";
 	private static final int RETENTION_DAYS = 1825;
@@ -44,33 +39,22 @@ class ActorDailySqlTests {
 	private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 		.withZone(ZoneOffset.UTC);
 
+	private static ClickHouseTestDatabase database;
+
 	private static Client client;
 	private final UUID alpha = ActorVectors.project("alpha");
 	private final UUID beta = ActorVectors.project("beta");
 
 	@BeforeAll
 	static void startContainer() {
-		CLICKHOUSE.start();
-		client = new Client.Builder()
-			.addEndpoint(CLICKHOUSE.getHttpUrl())
-			.setUsername(CLICKHOUSE.getUsername())
-			.setPassword(CLICKHOUSE.getPassword())
-			.setDefaultDatabase(CLICKHOUSE.getDatabaseName())
-			.build();
-	}
-
-	@AfterAll
-	static void stopContainer() {
-		client.close();
-		CLICKHOUSE.stop();
+		database = ClickHouseTestDatabase.shared();
+		database.clear();
+		client = database.client();
 	}
 
 	@BeforeEach
 	void migrateFreshSchema() {
-		for (GenericRecord table : client.queryAll("SELECT name FROM system.tables WHERE database = currentDatabase()")) {
-			client.execute("DROP TABLE IF EXISTS " + table.getString(1)).join();
-		}
-		new ClickHouseMigrator(client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN).migrate();
+		database.clear();
 		publishActivity(alpha);
 		publishActivity(beta);
 	}
@@ -167,7 +151,7 @@ class ActorDailySqlTests {
 			column(rows, "first_days", "new_actors"), column(rows, "returning_days", "returning_actors"),
 			column(rows, "entries_total", "entries"), column(rows, "entry_first_days", "new_entries"));
 		ActorScan scan = new ActorScan(HISTORY_FROM, LocalDate.parse("2026-01-10"), HISTORY_FROM,
-			LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-09"), WATERMARK_FAR_AHEAD, 1L);
+			LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-09"), WATERMARK_FAR_AHEAD, 1L, 1L);
 		Map<LocalDate, ActorDayResult> results = new HashMap<>();
 		for (ActorDayResult result : ActorResults.daily(scan, coverage(WATERMARK_FAR_AHEAD), counts)) {
 			results.put(result.day(), result);
@@ -196,7 +180,6 @@ class ActorDailySqlTests {
 	}
 
 	@Test
-	@Disabled("bug: D02")
 	void regressionCompleteDayMembershipHonorsThePinnedReceiptWatermark() {
 		Instant watermark = Instant.parse("2026-01-03T12:00:00Z");
 		Instant eventAt = Instant.parse("2026-01-02T12:00:00Z");
@@ -220,7 +203,7 @@ class ActorDailySqlTests {
 	}
 
 	private static ActorCoverage coverage(Instant watermark) {
-		return new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS, 1L);
+		return new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS, 1L, 1L);
 	}
 
 	/**

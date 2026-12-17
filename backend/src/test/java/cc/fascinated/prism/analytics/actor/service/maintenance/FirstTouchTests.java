@@ -2,10 +2,9 @@ package cc.fascinated.prism.analytics.actor.service.maintenance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.analytics.clickhouse.migration.ClickHouseMigrator;
 import cc.fascinated.prism.analytics.clickhouse.maintenance.ClickHouseMutations;
 import cc.fascinated.prism.tenancy.project.model.ProjectRetention;
-import cc.fascinated.prism.support.TestImages;
+import cc.fascinated.prism.support.ClickHouseTestDatabase;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.time.LocalDateTime;
@@ -16,15 +15,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.clickhouse.ClickHouseContainer;
 
 class FirstTouchTests {
 
-	private static final ClickHouseContainer CLICKHOUSE = new ClickHouseContainer(TestImages.CLICKHOUSE);
 	private static final String KIND = "player";
 	private static final String TRIGGER = "network.join";
 	private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
@@ -35,6 +31,8 @@ class FirstTouchTests {
 	private static final String RECEIVED = TIMESTAMP_FORMAT.format(NOW.minusDays(3));
 	private static final int RETENTION_DAYS = ProjectRetention.MAX_DAYS;
 
+	private static ClickHouseTestDatabase database;
+
 	private static Client client;
 
 	private final UUID projectA = UUID.randomUUID();
@@ -42,27 +40,14 @@ class FirstTouchTests {
 
 	@BeforeAll
 	static void startContainer() {
-		CLICKHOUSE.start();
-		client = new Client.Builder()
-			.addEndpoint(CLICKHOUSE.getHttpUrl())
-			.setUsername(CLICKHOUSE.getUsername())
-			.setPassword(CLICKHOUSE.getPassword())
-			.setDefaultDatabase(CLICKHOUSE.getDatabaseName())
-			.build();
-	}
-
-	@AfterAll
-	static void stopContainer() {
-		client.close();
-		CLICKHOUSE.stop();
+		database = ClickHouseTestDatabase.shared();
+		database.clear();
+		client = database.client();
 	}
 
 	@BeforeEach
 	void migrateFreshSchema() {
-		for (GenericRecord table : client.queryAll("SELECT name FROM system.tables WHERE database = currentDatabase()")) {
-			client.execute("DROP TABLE IF EXISTS " + table.getString(1)).join();
-		}
-		new ClickHouseMigrator(client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN).migrate();
+		database.clear();
 		bind(projectA, 1, "join_host", "country", "platform");
 	}
 

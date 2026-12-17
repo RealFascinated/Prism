@@ -77,6 +77,8 @@ tasks.withType<JavaCompile>().configureEach {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	// Each fork is its own JVM with its own Testcontainers set and Spring context cache, so forks never share state.
+	maxParallelForks = 4
 }
 
 // Regenerates the committed openapi.json from the running application (booted against Testcontainers).

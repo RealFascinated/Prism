@@ -6,13 +6,12 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
-import cc.fascinated.prism.analytics.clickhouse.migration.ClickHouseMigrator;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.ActorVectors;
-import cc.fascinated.prism.support.TestImages;
+import cc.fascinated.prism.support.ClickHouseTestDatabase;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Duration;
@@ -24,17 +23,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.clickhouse.ClickHouseContainer;
 import tools.jackson.databind.JsonNode;
 
 class ActorCohortSqlTests {
 
-	private static final ClickHouseContainer CLICKHOUSE = new ClickHouseContainer(TestImages.CLICKHOUSE);
 	private static final String KIND = "web";
 	private static final String EVENT = "page_view";
 	/** The acquisition dimension the web entrants are grouped by. */
@@ -44,32 +39,21 @@ class ActorCohortSqlTests {
 	private static final LocalDate HISTORY_FROM = LocalDate.parse("2025-12-01");
 	private static final int HORIZON = 7;
 
+	private static ClickHouseTestDatabase database;
+
 	private static Client client;
 	private final UUID alpha = ActorVectors.project("alpha");
 
 	@BeforeAll
 	static void startContainer() {
-		CLICKHOUSE.start();
-		client = new Client.Builder()
-			.addEndpoint(CLICKHOUSE.getHttpUrl())
-			.setUsername(CLICKHOUSE.getUsername())
-			.setPassword(CLICKHOUSE.getPassword())
-			.setDefaultDatabase(CLICKHOUSE.getDatabaseName())
-			.build();
-	}
-
-	@AfterAll
-	static void stopContainer() {
-		client.close();
-		CLICKHOUSE.stop();
+		database = ClickHouseTestDatabase.shared();
+		database.clear();
+		client = database.client();
 	}
 
 	@BeforeEach
 	void migrateFreshSchema() {
-		for (GenericRecord table : client.queryAll("SELECT name FROM system.tables WHERE database = currentDatabase()")) {
-			client.execute("DROP TABLE IF EXISTS " + table.getString(1)).join();
-		}
-		new ClickHouseMigrator(client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN).migrate();
+		database.clear();
 		new ActorActivityNames(client).publish(alpha, KIND, 1, rules());
 		new ActorActivityNames(client).publish(ActorVectors.project("beta"), KIND, 1, rules());
 	}
@@ -122,8 +106,8 @@ class ActorCohortSqlTests {
 	@Test
 	void settledThroughFollowsTheLatenessAllowance() {
 		Instant settledWatermark = Instant.parse("2026-01-16T00:00:00Z");
-		ActorCoverage settled = new ActorCoverage(settledWatermark, HISTORY_FROM, true, LATENESS, 1L);
-		ActorCoverage justBefore = new ActorCoverage(settledWatermark.minusMillis(1), HISTORY_FROM, true, LATENESS, 1L);
+		ActorCoverage settled = new ActorCoverage(settledWatermark, HISTORY_FROM, true, LATENESS, 1L, 1L);
+		ActorCoverage justBefore = new ActorCoverage(settledWatermark.minusMillis(1), HISTORY_FROM, true, LATENESS, 1L, 1L);
 
 		assertThat(settled.settledThrough()).isEqualTo(LocalDate.parse("2026-01-08"));
 		assertThat(justBefore.settledThrough()).isEqualTo(LocalDate.parse("2026-01-07"));
@@ -139,7 +123,7 @@ class ActorCohortSqlTests {
 		ActorPlan plan = ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, properties());
 		LocalDate receiptDay = LocalDate.parse("2026-01-16");
 		ActorScan scan = new ActorScan(HISTORY_FROM, receiptDay.plusDays(1), receiptDay,
-			LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-01"), watermark, 1L);
+			LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-01"), watermark, 1L, 1L);
 		ActorStatement statement = ActorCohortSql.statement(plan, scan, "SELECT 'a2'", null);
 
 		GenericRecord row = null;
@@ -226,14 +210,13 @@ class ActorCohortSqlTests {
 	}
 
 	@Test
-	@Disabled("bug: D06")
 	void regressionFutureCohortDaysStayOutsideTheGridAndImmatureCount() {
 		LocalDate watermarkDay = LocalDate.parse("2026-01-03");
 		Instant watermark = Instant.parse("2026-01-03T12:00:00Z");
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.COHORT_SIZE), null, null,
 			new ActorWindow(watermarkDay, watermarkDay.plusDays(2)), List.of(HORIZON), null, null);
 		ActorPlan plan = ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, properties());
-		ActorCoverage coverage = new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS, 1);
+		ActorCoverage coverage = new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS, 1, 1);
 		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan, coverage, properties());
 		ActorStatement statement = compiled.statements().getFirst();
 		List<ActorCohortCount> cells = client.queryAll(statement.sql(), statement.parameters()).stream()
@@ -321,7 +304,7 @@ class ActorCohortSqlTests {
 					row.getLong("baseline"), row.getLong("churned")));
 			}
 		}
-		ActorCoverage coverage = new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS, 1L);
+		ActorCoverage coverage = new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS, 1L, 1L);
 		return ActorResults.wholeRange(scanFor(request, watermark), coverage, cells, HORIZON);
 	}
 
@@ -341,11 +324,11 @@ class ActorCohortSqlTests {
 	private static ActorScan scanFor(ActorRequest request, Instant watermark) {
 		LocalDate receiptDay = LocalDate.ofInstant(watermark, ZoneOffset.UTC);
 		return new ActorScan(HISTORY_FROM, receiptDay.plusDays(1), receiptDay, request.window().firstDay(),
-			request.window().lastDay(), watermark, 1L);
+			request.window().lastDay(), watermark, 1L, 1L);
 	}
 
 	private GenericRecord cohortRow(Instant watermark, String cohortDay) {
-		ActorCoverage coverage = new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS, 1L);
+		ActorCoverage coverage = new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS, 1L, 1L);
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.COHORT_SIZE, ActorMetric.RETAINED_ACTORS,
 			ActorMetric.RETENTION, ActorMetric.CHURN), null, null,
 			new ActorWindow(LocalDate.parse(cohortDay), LocalDate.parse(cohortDay)), List.of(HORIZON), null, null);
@@ -362,7 +345,7 @@ class ActorCohortSqlTests {
 	}
 
 	private boolean settled(Instant watermark) {
-		return new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS, 1L).settled(LocalDate.parse("2026-01-08"));
+		return new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS, 1L, 1L).settled(LocalDate.parse("2026-01-08"));
 	}
 
 	private static ActorRules rules() {

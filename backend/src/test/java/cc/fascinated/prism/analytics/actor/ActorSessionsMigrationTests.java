@@ -3,15 +3,12 @@ package cc.fascinated.prism.analytics.actor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import cc.fascinated.prism.analytics.clickhouse.migration.ClickHouseMigrator;
-import cc.fascinated.prism.support.TestImages;
+import cc.fascinated.prism.support.ClickHouseTestDatabase;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.util.concurrent.CompletableFuture;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.clickhouse.ClickHouseContainer;
 
 /**
  * Checks the V55 migration of {@code actor_sessions}: a plain MergeTree that keeps every version until cleanup, and a
@@ -19,25 +16,15 @@ import org.testcontainers.clickhouse.ClickHouseContainer;
  */
 class ActorSessionsMigrationTests {
 
-	private static final ClickHouseContainer CLICKHOUSE = new ClickHouseContainer(TestImages.CLICKHOUSE);
+	private static ClickHouseTestDatabase database;
+
 	private static Client client;
 
 	@BeforeAll
 	static void migrate() {
-		CLICKHOUSE.start();
-		client = new Client.Builder()
-			.addEndpoint(CLICKHOUSE.getHttpUrl())
-			.setUsername(CLICKHOUSE.getUsername())
-			.setPassword(CLICKHOUSE.getPassword())
-			.setDefaultDatabase(CLICKHOUSE.getDatabaseName())
-			.build();
-		new ClickHouseMigrator(client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN).migrate();
-	}
-
-	@AfterAll
-	static void stopContainer() {
-		client.close();
-		CLICKHOUSE.stop();
+		database = ClickHouseTestDatabase.shared();
+		database.clear();
+		client = database.client();
 	}
 
 	@Test

@@ -11,7 +11,6 @@ import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Close
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope;
 import cc.fascinated.prism.analytics.actor.service.session.SessionReplay;
 import cc.fascinated.prism.analytics.actor.service.session.SessionRow;
-import cc.fascinated.prism.analytics.clickhouse.migration.ClickHouseMigrator;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
@@ -19,7 +18,7 @@ import cc.fascinated.prism.common.time.TimeRanges.Range;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import cc.fascinated.prism.support.ActorVectors;
 import cc.fascinated.prism.support.SessionFixtures;
-import cc.fascinated.prism.support.TestImages;
+import cc.fascinated.prism.support.ClickHouseTestDatabase;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Duration;
@@ -29,17 +28,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.clickhouse.ClickHouseContainer;
 import tools.jackson.databind.ObjectMapper;
 
 class ActorSessionSqlTests {
 
-	private static final ClickHouseContainer CLICKHOUSE = new ClickHouseContainer(TestImages.CLICKHOUSE);
 	private static final String KIND = "player";
 	/** Long enough that no TTL expires a test row; the fixed dates below sit well inside it. */
 	private static final int RETENTION_DAYS = 1825;
@@ -52,32 +47,21 @@ class ActorSessionSqlTests {
 	private static final long MINUTE = 60_000L;
 	private static final Instant WATERMARK = Instant.parse("2026-06-10T00:00:00Z");
 
+	private static ClickHouseTestDatabase database;
+
 	private static Client client;
 	private final UUID alpha = ActorVectors.project("alpha");
 
 	@BeforeAll
 	static void startContainer() {
-		CLICKHOUSE.start();
-		client = new Client.Builder()
-			.addEndpoint(CLICKHOUSE.getHttpUrl())
-			.setUsername(CLICKHOUSE.getUsername())
-			.setPassword(CLICKHOUSE.getPassword())
-			.setDefaultDatabase(CLICKHOUSE.getDatabaseName())
-			.build();
-	}
-
-	@AfterAll
-	static void stopContainer() {
-		client.close();
-		CLICKHOUSE.stop();
+		database = ClickHouseTestDatabase.shared();
+		database.clear();
+		client = database.client();
 	}
 
 	@BeforeEach
 	void migrateFreshSchema() {
-		for (GenericRecord table : client.queryAll("SELECT name FROM system.tables WHERE database = currentDatabase()")) {
-			client.execute("DROP TABLE IF EXISTS " + table.getString(1)).join();
-		}
-		new ClickHouseMigrator(client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN).migrate();
+		database.clear();
 	}
 
 	@Test
@@ -239,7 +223,6 @@ class ActorSessionSqlTests {
 	}
 
 	@Test
-	@Disabled("bug: D03")
 	void regressionStreamFilterUsesTheNewestVisibleVersion() {
 		SessionRow backend = session("a", "backend", Scope.ACTOR, "", 1, DAY + HOUR, DAY + 2 * HOUR,
 			CloseReason.QUIT, false, List.of());
@@ -262,7 +245,6 @@ class ActorSessionSqlTests {
 	}
 
 	@Test
-	@Disabled("bug: D08")
 	void regressionClosedWebVisitDurationSpansItsEvidence() {
 		ObjectMapper mapper = new ObjectMapper();
 		ProjectPack genericPack = new PackRegistry(mapper, List.of("generic"), Set.of("default"), Set.of()).require("generic");
@@ -280,7 +262,7 @@ class ActorSessionSqlTests {
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.AVG_SESSION_MS, ActorMetric.MEDIAN_SESSION_MS),
 			null, null, new ActorWindow(DAY_ONE, DAY_ONE), List.of(), null, null);
 		ActorPlan plan = ActorQueryCompiler.plan(alpha, genericPack, visitor, request, RETENTION_DAYS, properties());
-		ActorCoverage coverage = new ActorCoverage(WATERMARK, HISTORY_FROM, true, LATENESS, 1);
+		ActorCoverage coverage = new ActorCoverage(WATERMARK, HISTORY_FROM, true, LATENESS, 1, 1);
 		GenericRecord totals = run(ActorQueryCompiler.compile(plan, coverage, properties()).statements().getFirst())
 			.getFirst();
 
@@ -322,7 +304,7 @@ class ActorSessionSqlTests {
 
 	private List<ActorStatement> compile(ActorRequest request, long revision) {
 		ActorPlan plan = ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, properties());
-		ActorCoverage coverage = new ActorCoverage(WATERMARK, HISTORY_FROM, true, LATENESS, revision);
+		ActorCoverage coverage = new ActorCoverage(WATERMARK, HISTORY_FROM, true, LATENESS, revision, revision);
 		return ActorQueryCompiler.compile(plan, coverage, properties()).statements();
 	}
 

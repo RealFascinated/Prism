@@ -6,14 +6,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
-import cc.fascinated.prism.analytics.clickhouse.migration.ClickHouseMigrator;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.ActorVectors;
-import cc.fascinated.prism.support.TestImages;
+import cc.fascinated.prism.support.ClickHouseTestDatabase;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Duration;
@@ -25,15 +24,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.clickhouse.ClickHouseContainer;
 
 class ActorAcquisitionSqlTests {
 
-	private static final ClickHouseContainer CLICKHOUSE = new ClickHouseContainer(TestImages.CLICKHOUSE);
 	private static final String KIND = "player";
 	private static final String DIMENSION = "utm_source";
 	/** The partition property of the kind whose visits the partition tests select. */
@@ -47,33 +43,22 @@ class ActorAcquisitionSqlTests {
 	private static final long HOUR = 3_600_000L;
 	private static final Instant WATERMARK = Instant.parse("2026-06-10T00:00:00Z");
 
+	private static ClickHouseTestDatabase database;
+
 	private static Client client;
 	private final UUID alpha = ActorVectors.project("alpha");
 	private final UUID beta = ActorVectors.project("beta");
 
 	@BeforeAll
 	static void startContainer() {
-		CLICKHOUSE.start();
-		client = new Client.Builder()
-			.addEndpoint(CLICKHOUSE.getHttpUrl())
-			.setUsername(CLICKHOUSE.getUsername())
-			.setPassword(CLICKHOUSE.getPassword())
-			.setDefaultDatabase(CLICKHOUSE.getDatabaseName())
-			.build();
-	}
-
-	@AfterAll
-	static void stopContainer() {
-		client.close();
-		CLICKHOUSE.stop();
+		database = ClickHouseTestDatabase.shared();
+		database.clear();
+		client = database.client();
 	}
 
 	@BeforeEach
 	void migrateFreshSchema() {
-		for (GenericRecord table : client.queryAll("SELECT name FROM system.tables WHERE database = currentDatabase()")) {
-			client.execute("DROP TABLE IF EXISTS " + table.getString(1)).join();
-		}
-		new ClickHouseMigrator(client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN).migrate();
+		database.clear();
 		new ActorActivityNames(client).publish(alpha, KIND, 1, rules());
 	}
 
@@ -146,7 +131,7 @@ class ActorAcquisitionSqlTests {
 	@Test
 	void valueGroupsAreCappedInTheCohortStatement() {
 		ActorPlan plan = plan();
-		ActorCoverage coverage = new ActorCoverage(WATERMARK, HISTORY_FROM, true, LATENESS, 1L);
+		ActorCoverage coverage = new ActorCoverage(WATERMARK, HISTORY_FROM, true, LATENESS, 1L, 1L);
 
 		String sql = ActorQueryCompiler.compile(plan, coverage, properties()).statements().getFirst().sql();
 
@@ -276,7 +261,7 @@ class ActorAcquisitionSqlTests {
 	 * @return the rows of every group of that cohort
 	 */
 	private List<GenericRecord> cohortRows(ActorPlan plan) {
-		ActorCoverage coverage = new ActorCoverage(WATERMARK, HISTORY_FROM, true, LATENESS, 1L);
+		ActorCoverage coverage = new ActorCoverage(WATERMARK, HISTORY_FROM, true, LATENESS, 1L, 1L);
 		ActorStatement statement = ActorQueryCompiler.compile(plan, coverage, properties()).statements().getFirst();
 		List<GenericRecord> rows = new ArrayList<>();
 		for (GenericRecord row : client.queryAll(statement.sql(), statement.parameters())) {
@@ -322,7 +307,7 @@ class ActorAcquisitionSqlTests {
 
 	private static ActorScan scan(LocalDate scanFrom) {
 		return new ActorScan(scanFrom, LocalDate.parse("2026-06-10"), LocalDate.parse("2026-06-10"), DAY_ONE,
-			DAY_ONE.plusDays(6), WATERMARK, 1L);
+			DAY_ONE.plusDays(6), WATERMARK, 1L, 1L);
 	}
 
 	private static ActorRequest cohortRequest(String dimension) {
