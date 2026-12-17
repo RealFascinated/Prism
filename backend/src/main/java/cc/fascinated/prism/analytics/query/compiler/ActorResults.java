@@ -1,0 +1,97 @@
+package cc.fascinated.prism.analytics.query.compiler;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Turns the raw statement rows into the reported values, and decides where a value must be null rather than zero.
+ * <p>
+ * A value is null when it cannot be known: the day or the rolling window starts before the retained history, the
+ * outcome day is not settled at the watermark, or a ratio's denominator is zero. An observed zero stays zero. Days
+ * not yet settled are returned with {@code provisional} set, since late events may still change them.
+ */
+final class ActorResults {
+
+	/** Length of the weekly rolling window, in days. */
+	private static final int WEEK_DAYS = 7;
+
+	/** Length of the monthly rolling window, in days. */
+	private static final int MONTH_DAYS = 30;
+
+	/**
+	 * Builds one result per UTC day from {@code scan.firstDay()} through {@code scan.lastDay()}.
+	 *
+	 * @param scan     the bound day range, whose start is the first day of retained history
+	 * @param coverage the snapshot's settlement and history start
+	 * @param counts   the daily statements' counts; a {@code null} map leaves its values null
+	 * @return the daily results, ascending by day
+	 */
+	static List<ActorDayResult> daily(ActorScan scan, ActorCoverage coverage, ActorDailyCounts counts) {
+		List<ActorDayResult> results = new ArrayList<>();
+		for (LocalDate day = scan.firstDay(); !day.isAfter(scan.lastDay()); day = day.plusDays(1)) {
+			boolean observed = !day.isBefore(scan.scanFrom());
+			Long dau = count(counts.dau(), day, observed);
+			Long wau = count(counts.wau(), day, rollingComplete(day, WEEK_DAYS, scan, coverage));
+			Long mau = count(counts.mau(), day, rollingComplete(day, MONTH_DAYS, scan, coverage));
+			Double stickiness = dau == null || mau == null || mau == 0 ? null : (double) dau / mau;
+			Long entries = count(counts.entriesTotal(), day, observed);
+			Long newEntries = count(counts.newEntries(), day, observed);
+			Long returningEntries = entries == null || newEntries == null ? null : entries - newEntries;
+			results.add(new ActorDayResult(day, dau, wau, mau, stickiness,
+				count(counts.newActors(), day, observed), count(counts.returningActors(), day, observed),
+				newEntries, returningEntries, !coverage.settled(day)));
+		}
+		return results;
+	}
+
+	/**
+	 * Builds one result per cohort grid cell.
+	 *
+	 * @param scan     the bound day range; cohort days before its start are outside the retained history
+	 * @param coverage the snapshot's settlement; an outcome is only reported once its day is settled
+	 * @param cells    the grid cells the cohort statement returned
+	 * @return the cohort results, in the order of {@code cells}
+	 */
+	static List<ActorCohortResult> cohorts(ActorScan scan, ActorCoverage coverage, List<ActorCohortCount> cells) {
+		List<ActorCohortResult> results = new ArrayList<>();
+		for (ActorCohortCount cell : cells) {
+			LocalDate day = cell.day();
+			boolean observed = !day.isBefore(scan.scanFrom());
+			boolean outcomeSettled = coverage.settled(day.plusDays(cell.horizon()));
+			Long cohortSize = observed ? cell.entrants() : null;
+			Long retained = observed && outcomeSettled ? cell.returnedActors() : null;
+			Double retention = retained == null || cell.entrants() == 0 ? null : (double) retained / cell.entrants();
+			Double churn = observed && outcomeSettled && cell.baseline() > 0
+				? (double) cell.churned() / cell.baseline()
+				: null;
+			results.add(new ActorCohortResult(day, cell.horizon(), cohortSize, retained, retention, churn,
+				!coverage.settled(day)));
+		}
+		return results;
+	}
+
+	/**
+	 * Tells whether a rolling window ending on {@code day} holds every active day it should. Days before the retained
+	 * history start are missing, unless the history starts at the scan's start: then nothing exists before it.
+	 */
+	private static boolean rollingComplete(LocalDate day, int windowDays, ActorScan scan, ActorCoverage coverage) {
+		if (day.isBefore(scan.scanFrom())) {
+			return false;
+		}
+		LocalDate windowStart = day.minusDays(windowDays - 1L);
+		return !windowStart.isBefore(scan.scanFrom()) || scan.scanFrom().equals(coverage.historyFromDay());
+	}
+
+	/**
+	 * @return the day's count, {@code null} when the statement was not run or the day is unavailable, otherwise the
+	 *         count with a missing day read as an observed zero
+	 */
+	private static Long count(Map<LocalDate, Long> counts, LocalDate day, boolean available) {
+		if (counts == null || !available) {
+			return null;
+		}
+		return counts.getOrDefault(day, 0L);
+	}
+}

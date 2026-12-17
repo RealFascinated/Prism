@@ -1,7 +1,6 @@
 package cc.fascinated.prism.analytics.query.compiler;
 
-import java.time.LocalDate;
-import java.util.List;
+import com.clickhouse.client.api.query.QuerySettings;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -17,16 +16,25 @@ public final class ActorCohortSql {
 
 	/**
 	 * Builds the cohort statement for a cohort plan.
+	 * <p>
+	 * An entrant relation narrows the actors before anything is counted, so cohorts, returns and churn all describe the
+	 * same scoped population. The caller builds it for the authorized project and kind; it must select one typed
+	 * {@code actor_id} column.
 	 *
-	 * @param plan the cohort plan
-	 * @param scan the day bounds; cohorts run over {@code firstDay}..{@code lastDay}, outcomes are read up to the watermark
+	 * @param plan             the cohort plan
+	 * @param scan             the day bounds; cohorts run over {@code firstDay}..{@code lastDay}, outcomes are read up to
+	 *                         the watermark
+	 * @param entrantRelation  a subquery selecting the scoped {@code actor_id}s, or {@code null} for every actor
+	 * @param settings         the read guardrails the statement runs under
 	 * @return the statement, with one row per cohort day and horizon
 	 */
-	static ActorStatement statement(ActorPlan plan, ActorScan scan) {
+	static ActorStatement statement(ActorPlan plan, ActorScan scan, String entrantRelation, QuerySettings settings) {
 		String horizons = plan.horizonDays().stream().map(String::valueOf).collect(Collectors.joining(", "));
 		long cohortDays = plan.window().dayCount();
 		Map<String, Object> parameters = ActorSql.parameters(plan, scan);
-		String sql = "WITH actor_rows AS (" + ActorSql.membership(plan, scan) + "), "
+		String scope = entrantRelation == null ? "" : " WHERE actor_id IN (" + entrantRelation + ")";
+		String sql = "WITH membership_rows AS (" + ActorSql.membership(plan, scan) + "), "
+			+ "actor_rows AS (SELECT actor_id, day FROM membership_rows" + scope + "), "
 			+ "spans AS (SELECT actor_id, day, leadInFrame(day, 1, " + NO_LATER_DAY + ") "
 			+ "OVER (PARTITION BY actor_id ORDER BY day ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS next_day "
 			+ "FROM actor_rows), "
@@ -49,6 +57,6 @@ public final class ActorCohortSql {
 			+ "LEFT JOIN returned AS r ON r.cohort_day = grid.cohort_day AND r.horizon = grid.horizon "
 			+ "LEFT JOIN churn AS c ON c.cohort_day = grid.cohort_day AND c.horizon = grid.horizon "
 			+ "ORDER BY cohort_day, horizon";
-		return new ActorStatement("cohorts", sql, parameters);
+		return new ActorStatement("cohorts", sql, parameters, settings);
 	}
 }

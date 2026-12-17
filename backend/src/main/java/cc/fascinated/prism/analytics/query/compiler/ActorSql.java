@@ -49,13 +49,15 @@ final class ActorSql {
 	}
 
 	/**
-	 * Builds the exact membership relation: one row per actor and UTC day with a qualifying event. Complete days come
-	 * from grouped {@code actor_day}; the rest come from raw events received before the watermark. A partition forces
-	 * raw events throughout, since {@code actor_day} does not carry partition properties.
+	 * Builds the exact membership relation: one row per actor and UTC day with a qualifying event, carrying the earliest
+	 * and latest observed epoch millisecond of that day. Complete days come from grouped {@code actor_day}; the rest come
+	 * from raw events received before the watermark. A partition forces raw events throughout, since {@code actor_day}
+	 * does not carry partition properties.
 	 *
 	 * @param plan  the plan, for the kind, names and partition
 	 * @param scan  the day bounds
-	 * @return a subquery yielding {@code actor_id} and {@code day}, distinct per actor and day
+	 * @return a subquery yielding {@code actor_id}, {@code day}, {@code observed_first_ms} and {@code observed_last_ms},
+	 *         distinct per actor and day
 	 */
 	static String membership(ActorPlan plan, ActorScan scan) {
 		String names = nameFilter(plan.qualifyingNames(), "event_name");
@@ -63,19 +65,22 @@ final class ActorSql {
 		String partitionFilter = partitioned
 			? " AND " + partitionColumn(plan.partitionKey()) + " = {partitionValue:String}"
 			: "";
-		String rawEvents = "SELECT actor_id, toDate(timestamp, 'UTC') AS day FROM events "
+		String rawEvents = "SELECT actor_id, toDate(timestamp, 'UTC') AS day, "
+			+ "toUnixTimestamp64Milli(timestamp) AS first_ms, toUnixTimestamp64Milli(timestamp) AS last_ms FROM events "
 			+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} AND actor_id != '' "
 			+ "AND timestamp >= fromUnixTimestamp64Milli({completeEndMs:Int64}) "
 			+ "AND timestamp < fromUnixTimestamp64Milli({relationEndMs:Int64}) "
 			+ "AND received_at < fromUnixTimestamp64Milli({receiptMs:Int64})" + names + partitionFilter;
 		String rows = rawEvents;
 		if (!partitioned) {
-			String completeDays = "SELECT actor_id, day FROM actor_day "
+			String completeDays = "SELECT actor_id, day, toUnixTimestamp64Milli(first_at) AS first_ms, "
+				+ "toUnixTimestamp64Milli(last_at) AS last_ms FROM actor_day "
 				+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
 				+ "AND day >= {scanFrom:Date} AND day < {completeEnd:Date} AND actor_id != ''" + names;
 			rows = completeDays + " UNION ALL " + rawEvents;
 		}
-		return "SELECT actor_id, day FROM (" + rows + ") GROUP BY actor_id, day";
+		return "SELECT actor_id, day, min(first_ms) AS observed_first_ms, max(last_ms) AS observed_last_ms "
+			+ "FROM (" + rows + ") GROUP BY actor_id, day";
 	}
 
 	/**

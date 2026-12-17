@@ -122,6 +122,33 @@ class ActorCohortSqlTests {
 		assertThat(justBefore.settledThrough()).isEqualTo(LocalDate.parse("2026-01-07"));
 	}
 
+	@Test
+	void scopedEntrantsNarrowCohortsReturnsAndChurnTogether() {
+		JsonNode caseNode = ActorVectors.caseNamed("cohorts", "d7-two-starters-one-return");
+		ActorVectors.insertEvents(client, caseNode, RETENTION_DAYS);
+		Instant watermark = Instant.ofEpochMilli(caseNode.get("expected").get(1).get("watermark").asLong());
+		ActorRequest request = new ActorRequest(List.of(ActorMetric.COHORT_SIZE, ActorMetric.CHURN), null, null,
+			new ActorWindow(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-01")), List.of(HORIZON));
+		ActorPlan plan = ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, properties());
+		LocalDate receiptDay = LocalDate.parse("2026-01-16");
+		ActorScan scan = new ActorScan(HISTORY_FROM, receiptDay.plusDays(1), receiptDay,
+			LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-01"), watermark);
+		ActorStatement statement = ActorCohortSql.statement(plan, scan, "SELECT 'a2'", null);
+
+		GenericRecord row = null;
+		for (GenericRecord record : client.queryAll(statement.sql(), statement.parameters())) {
+			if (record.getString("cohort_day").equals("2026-01-01")) {
+				row = record;
+			}
+		}
+
+		assertThat(row).isNotNull();
+		assertThat(row.getLong("entrants")).as("only the scoped actor is an entrant").isEqualTo(1);
+		assertThat(row.getLong("returned_actors")).isZero();
+		assertThat(row.getLong("baseline")).as("the baseline is scoped too").isEqualTo(1);
+		assertThat(row.getLong("churned")).isEqualTo(1);
+	}
+
 	private GenericRecord cohortRow(Instant watermark, String cohortDay) {
 		ActorCoverage coverage = new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS);
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.COHORT_SIZE, ActorMetric.RETAINED_ACTORS,

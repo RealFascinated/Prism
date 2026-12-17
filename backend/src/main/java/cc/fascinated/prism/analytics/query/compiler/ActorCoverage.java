@@ -39,14 +39,9 @@ public record ActorCoverage(Instant receiptUntil, LocalDate historyFromDay, bool
 	}
 
 	/**
-	 * Tells whether a rolling window ending on a day lies entirely inside the retained history, so its count is not
-	 * missing its earliest days.
-	 *
-	 * @param day        the last day of the rolling window
-	 * @param windowDays the window length in days
-	 * @return {@code true} when the window starts on or after the first day of history
+	 * @return the first day whose outcome is not yet settled at the watermark; days from here on are provisional
 	 */
-	public boolean hasFullWindow(LocalDate day, int windowDays) {
-		return !day.minusDays(windowDays - 1L).isBefore(this.historyFromDay);
+	public LocalDate provisionalFrom() {
+		return this.settledThrough().plusDays(1);
 	}
 }

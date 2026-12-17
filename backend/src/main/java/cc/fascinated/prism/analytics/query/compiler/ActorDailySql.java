@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.compiler;
 
+import com.clickhouse.client.api.query.QuerySettings;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -7,8 +8,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Builds the daily statements: rolling distinct membership, first observations and entries. Each statement returns one
- * row per UTC day in the window; the caller joins them by day and derives stickiness and returning counts.
+ * Builds the daily statements: rolling distinct membership, first observations, returning actors, entries and per-actor
+ * extrema. Each statement returns one row per UTC day in the window, or per actor for the extrema; the caller joins
+ * the day rows and {@link ActorResults} derives stickiness, returning entries and the nulls.
  */
 public final class ActorDailySql {
 
@@ -18,24 +20,30 @@ public final class ActorDailySql {
 	/**
 	 * Builds the statements a daily plan needs, and only those its metrics read.
 	 *
-	 * @param plan the daily plan
-	 * @param scan the day bounds bound to the snapshot
+	 * @param plan     the daily plan
+	 * @param scan     the day bounds bound to the snapshot
+	 * @param settings the read guardrails every statement runs under
 	 * @return the statements, named by the rows they return
 	 */
-	static List<ActorStatement> statements(ActorPlan plan, ActorScan scan) {
+	static List<ActorStatement> statements(ActorPlan plan, ActorScan scan, QuerySettings settings) {
 		Set<ActorMetric> metrics = EnumSet.copyOf(plan.metrics());
 		Map<String, Object> parameters = ActorSql.parameters(plan, scan);
 		List<ActorStatement> statements = new ArrayList<>();
-		if (anyOf(metrics, ActorMetric.DAU, ActorMetric.WAU, ActorMetric.MAU, ActorMetric.STICKINESS,
-			ActorMetric.RETURNING_ACTORS)) {
-			statements.add(new ActorStatement("membership", membershipSql(plan, scan), parameters));
+		if (anyOf(metrics, ActorMetric.DAU, ActorMetric.WAU, ActorMetric.MAU, ActorMetric.STICKINESS)) {
+			statements.add(new ActorStatement("membership", membershipSql(plan, scan), parameters, settings));
 		}
-		if (anyOf(metrics, ActorMetric.NEW_ACTORS, ActorMetric.RETURNING_ACTORS)) {
-			statements.add(new ActorStatement("first_days", firstDaysSql(plan, scan), parameters));
+		if (metrics.contains(ActorMetric.NEW_ACTORS)) {
+			statements.add(new ActorStatement("first_days", firstDaysSql(plan, scan), parameters, settings));
+		}
+		if (metrics.contains(ActorMetric.RETURNING_ACTORS)) {
+			statements.add(new ActorStatement("returning_days", returningDaysSql(plan, scan), parameters, settings));
 		}
 		if (anyOf(metrics, ActorMetric.NEW_ENTRIES, ActorMetric.RETURNING_ENTRIES)) {
-			statements.add(new ActorStatement("entries_total", entriesTotalSql(plan), parameters));
-			statements.add(new ActorStatement("entry_first_days", entryFirstDaysSql(plan), parameters));
+			statements.add(new ActorStatement("entries_total", entriesTotalSql(plan), parameters, settings));
+			statements.add(new ActorStatement("entry_first_days", entryFirstDaysSql(plan), parameters, settings));
+		}
+		if (anyOf(metrics, ActorMetric.FIRST_SEEN, ActorMetric.LAST_SEEN)) {
+			statements.add(new ActorStatement("actor_extrema", extremaSql(plan, scan), parameters, settings));
 		}
 		return List.copyOf(statements);
 	}
@@ -65,6 +73,30 @@ public final class ActorDailySql {
 			+ "(SELECT actor_id, min(day) AS first_day FROM actor_rows GROUP BY actor_id) "
 			+ "WHERE first_day >= {fromDay:Date} AND first_day <= {lastDay:Date} "
 			+ "GROUP BY first_day ORDER BY first_day";
+	}
+
+	/**
+	 * Active actors per day whose first retained qualifying day is earlier than that day. Each (actor, day) row is
+	 * distinct, so the count is distinct actors.
+	 */
+	private static String returningDaysSql(ActorPlan plan, ActorScan scan) {
+		return "WITH actor_rows AS (" + ActorSql.membership(plan, scan) + "), "
+			+ "firsts AS (SELECT actor_id, min(day) AS first_day FROM actor_rows GROUP BY actor_id) "
+			+ "SELECT r.day AS day, count() AS returning_actors FROM actor_rows AS r "
+			+ "INNER JOIN firsts AS f ON r.actor_id = f.actor_id "
+			+ "WHERE r.day > f.first_day AND r.day >= {fromDay:Date} AND r.day <= {lastDay:Date} "
+			+ "GROUP BY r.day ORDER BY r.day";
+	}
+
+	/**
+	 * The earliest and latest observed epoch millisecond of every actor active inside the window, read through the
+	 * range end. One row per actor.
+	 */
+	private static String extremaSql(ActorPlan plan, ActorScan scan) {
+		return "WITH actor_rows AS (" + ActorSql.membership(plan, scan) + ") "
+			+ "SELECT actor_id, min(observed_first_ms) AS first_seen_ms, max(observed_last_ms) AS last_seen_ms "
+			+ "FROM actor_rows GROUP BY actor_id "
+			+ "HAVING countIf(day >= {fromDay:Date} AND day <= {lastDay:Date}) > 0";
 	}
 
 	/** Every first-activity event in the window, per UTC day. */

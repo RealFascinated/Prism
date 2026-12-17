@@ -14,6 +14,8 @@ public enum ActorMetric implements WireNamed {
 	RETURNING_ACTORS("returning_actors", ActorFamily.DAILY),
 	NEW_ENTRIES("new_entries", ActorFamily.DAILY),
 	RETURNING_ENTRIES("returning_entries", ActorFamily.DAILY),
+	FIRST_SEEN("first_seen", ActorFamily.DAILY),
+	LAST_SEEN("last_seen", ActorFamily.DAILY),
 	COHORT_SIZE("cohort_size", ActorFamily.COHORT),
 	RETAINED_ACTORS("retained_actors", ActorFamily.COHORT),
 	RETENTION("retention", ActorFamily.COHORT),

@@ -1,8 +1,10 @@
 package cc.fascinated.prism.analytics.query.compiler;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
+import cc.fascinated.prism.analytics.clickhouse.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
+import com.clickhouse.client.api.query.QuerySettings;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -98,7 +100,10 @@ public final class ActorQueryCompiler {
 			return new CompiledActorQuery(List.of(), false);
 		}
 		LocalDate retentionFloor = receiptDay.minusDays(plan.retentionDays());
-		LocalDate scanFrom = max(coverage.historyFromDay(), retentionFloor);
+		LocalDate historyFrom = coverage.historyFromDay();
+		// A floor on or after the first history day cuts through that history, so the floor day is partial and is
+		// dropped: retained history starts the day after it.
+		LocalDate scanFrom = retentionFloor.isBefore(historyFrom) ? historyFrom : retentionFloor.plusDays(1);
 		long lookbackDays = ChronoUnit.DAYS.between(scanFrom, plan.window().firstDay());
 		if (lookbackDays > properties.maxRetainedLookback().toDays()) {
 			throw QueryErrors.invalid("the window reaches back further than the query may scan");
@@ -110,9 +115,11 @@ public final class ActorQueryCompiler {
 			: scanFrom;
 		ActorScan scan = new ActorScan(scanFrom, relationEnd, completeEnd, plan.window().firstDay(), lastDay,
 			coverage.receiptUntil());
+		QuerySettings settings = ClickHouseQuerySettings.guardrails(properties.maxExecutionTime(),
+			properties.maxMemoryUsage(), properties.maxRowsToRead());
 		List<ActorStatement> statements = daily
-			? ActorDailySql.statements(plan, scan)
-			: List.of(ActorCohortSql.statement(plan, scan));
+			? ActorDailySql.statements(plan, scan, settings)
+			: List.of(ActorCohortSql.statement(plan, scan, null, settings));
 		return new CompiledActorQuery(statements, false);
 	}
 

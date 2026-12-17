@@ -100,8 +100,18 @@ class ActorQueryCompilerTests {
 
 		assertThat(coverage.settled(LocalDate.parse("2026-01-08"))).isTrue();
 		assertThat(coverage.settled(LocalDate.parse("2026-01-09"))).isFalse();
-		assertThat(coverage.hasFullWindow(LocalDate.parse("2026-01-30"), 30)).isTrue();
-		assertThat(coverage.hasFullWindow(LocalDate.parse("2026-01-29"), 30)).isFalse();
+		assertThat(coverage.provisionalFrom()).isEqualTo(LocalDate.parse("2026-01-09"));
+	}
+
+	@Test
+	void scansFromTheDayAfterAnExpiredRetentionFloor() {
+		ActorPlan plan = ActorQueryCompiler.plan(PROJECT, pack(), rules(),
+			request(List.of(ActorMetric.DAU), null, null, window(3), List.of()), 30, properties(1825));
+		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan,
+			new ActorCoverage(WATERMARK, FIRST.minusDays(60), true, LATENESS), properties(1825));
+
+		assertThat(compiled.statements().getFirst().parameters()).containsEntry("scanFrom", "2026-01-03");
+		assertThat(compiled.statements().getFirst().settings()).isNotNull();
 	}
 
 	private static void assertInvalid(ActorRequest request) {

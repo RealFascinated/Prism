@@ -6,7 +6,8 @@ import java.time.LocalDate;
 /**
  * Which rows a bound query reads and reports.
  *
- * @param scanFrom    the first day read: the later of the first backfilled day and the retained floor
+ * @param scanFrom    the first day read: the first history day, or the day after the retention floor when retention
+ *                     has cut into history (the floor day is partial and dropped)
  * @param relationEnd the day after the last day read, exclusive
  * @param completeEnd the first day read from raw events; days before it come from {@code actor_day}
  * @param firstDay    the first day reported
