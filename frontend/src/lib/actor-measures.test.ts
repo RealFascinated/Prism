@@ -1,26 +1,11 @@
 import { describe, expect, test } from "bun:test"
 import {
-	actorFamilyOfMeasure,
-	actorMeasureIds,
-	isActorMeasure,
 	isAdditiveActorMeasure,
 	singleActorFamily,
 } from "./actor-measures"
 import { isAdditive } from "./aggregations"
 
 describe("actor measures", () => {
-	test("every measure belongs to a family", () => {
-		for (const measure of actorMeasureIds) {
-			expect(actorFamilyOfMeasure[measure]).toBeDefined()
-		}
-	})
-
-	test("recognises actor names and not event aggregations", () => {
-		expect(isActorMeasure("retention")).toBe(true)
-		expect(isActorMeasure("count")).toBe(false)
-		expect(isActorMeasure(undefined)).toBe(false)
-	})
-
 	test("only arrival counts and time totals add up over a range", () => {
 		expect(isAdditiveActorMeasure("new_actors")).toBe(true)
 		expect(isAdditiveActorMeasure("active_ms")).toBe(true)

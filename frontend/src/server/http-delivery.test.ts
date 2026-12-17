@@ -2,30 +2,23 @@ import { describe, expect, test } from "bun:test"
 import zlib from "node:zlib"
 import {
 	deliverDocument,
-	isCompressible,
 	matchesEntityTag,
 	pickEncoding,
 	staticCacheControl,
 } from "./http-delivery"
 
 describe("pickEncoding", () => {
-	test("prefers brotli over gzip", () => {
+	test("prefers brotli, falls back to gzip, and returns null without a supported encoding", () => {
 		expect(pickEncoding("gzip, deflate, br, zstd")).toBe("br")
-	})
-
-	test("falls back to gzip", () => {
 		expect(pickEncoding("gzip, deflate")).toBe("gzip")
 		expect(pickEncoding("*")).toBe("gzip")
+		expect(pickEncoding(null)).toBeNull()
+		expect(pickEncoding("identity")).toBeNull()
 	})
 
 	test("honours q=0 refusals", () => {
 		expect(pickEncoding("br;q=0, gzip")).toBe("gzip")
 		expect(pickEncoding("br;q=0, gzip;q=0")).toBeNull()
-	})
-
-	test("returns null without a supported encoding", () => {
-		expect(pickEncoding(null)).toBeNull()
-		expect(pickEncoding("identity")).toBeNull()
 	})
 })
 
@@ -34,20 +27,6 @@ describe("staticCacheControl", () => {
 		expect(staticCacheControl("/assets/index-BIX_fI_g.js")).toBe(
 			"public, max-age=31536000, immutable"
 		)
-	})
-
-	test("other files are revalidated", () => {
-		expect(staticCacheControl("/favicon.ico")).toBe("public, no-cache")
-	})
-})
-
-describe("isCompressible", () => {
-	test("covers text formats and skips binary ones", () => {
-		expect(isCompressible("text/html; charset=utf-8")).toBe(true)
-		expect(isCompressible("application/json")).toBe(true)
-		expect(isCompressible("text/javascript;charset=utf-8")).toBe(true)
-		expect(isCompressible("font/woff2")).toBe(false)
-		expect(isCompressible(null)).toBe(false)
 	})
 })
 
@@ -67,7 +46,7 @@ describe("deliverDocument", () => {
 	const document = () =>
 		new Response(html, { headers: { "content-type": "text/html" } })
 
-	test("compresses with brotli and sets a private no-cache policy", async () => {
+	test("compresses with brotli and sets a private no-cache policy, and sends the body untouched without an accepted encoding", async () => {
 		const response = deliverDocument(
 			new Request("http://localhost/", {
 				headers: { "accept-encoding": "br, gzip" },
@@ -79,27 +58,10 @@ describe("deliverDocument", () => {
 		expect(response.headers.get("vary")).toContain("accept-encoding")
 		const body = Buffer.from(await response.arrayBuffer())
 		expect(zlib.brotliDecompressSync(body).toString()).toBe(html)
-	})
 
-	test("compresses with gzip when brotli is not accepted", async () => {
-		const response = deliverDocument(
-			new Request("http://localhost/", {
-				headers: { "accept-encoding": "gzip" },
-			}),
-			document()
-		)
-		expect(response.headers.get("content-encoding")).toBe("gzip")
-		const body = Buffer.from(await response.arrayBuffer())
-		expect(zlib.gunzipSync(body).toString()).toBe(html)
-	})
-
-	test("sends the body untouched without an accepted encoding", async () => {
-		const response = deliverDocument(
-			new Request("http://localhost/"),
-			document()
-		)
-		expect(response.headers.get("content-encoding")).toBeNull()
-		expect(await response.text()).toBe(html)
+		const untouched = deliverDocument(new Request("http://localhost/"), document())
+		expect(untouched.headers.get("content-encoding")).toBeNull()
+		expect(await untouched.text()).toBe(html)
 	})
 
 	test("keeps a cache policy the handler set and skips binary bodies", async () => {

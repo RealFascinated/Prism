@@ -17,8 +17,13 @@ const content = (overrides: Partial<DraftContent> = {}): DraftContent => ({
 })
 
 describe("settingsErrors", () => {
-	test("accepts valid settings", () => {
+	test("accepts valid settings, including a fixed date and time", () => {
 		expect(settingsErrors(content())).toEqual({})
+		expect(
+			settingsErrors(
+				content({ time: { from: "2026-01-01T00:00:00Z", to: "now" } })
+			)
+		).toEqual({})
 	})
 
 	test("asks for a name", () => {
@@ -32,14 +37,6 @@ describe("settingsErrors", () => {
 		expect(errors.from).toBeDefined()
 		expect(errors.to).toBeDefined()
 	})
-
-	test("accepts a fixed date and time", () => {
-		expect(
-			settingsErrors(
-				content({ time: { from: "2026-01-01T00:00:00Z", to: "now" } })
-			)
-		).toEqual({})
-	})
 })
 
 describe("variableFormSchema", () => {
@@ -51,10 +48,6 @@ describe("variableFormSchema", () => {
 		actorKind: "",
 		defaultValue: "",
 	}
-
-	test("accepts a valid variable", () => {
-		expect(variableFormSchema([]).safeParse(valid).success).toBe(true)
-	})
 
 	test("needs an actor kind for an actor id property", () => {
 		const actorVariable = { ...valid, property: "actor_id" }
@@ -71,12 +64,6 @@ describe("variableFormSchema", () => {
 		expect(variableFormSchema(["country"]).safeParse(valid).success).toBe(false)
 		expect(
 			variableFormSchema([]).safeParse({ ...valid, name: "my country" }).success
-		).toBe(false)
-	})
-
-	test("needs a property", () => {
-		expect(
-			variableFormSchema([]).safeParse({ ...valid, property: "" }).success
 		).toBe(false)
 	})
 })

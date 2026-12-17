@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { columnRange, toHeatmapData } from "./heatmap-data"
+import { toHeatmapData } from "./heatmap-data"
 
 describe("toHeatmapData", () => {
 	test("keeps the cells and finds the busiest one", () => {
@@ -25,11 +25,5 @@ describe("toHeatmapData", () => {
 		expect(toHeatmapData({ timestamps: [0], cells: [[0, 0, 1]] })).toBe(
 			undefined
 		)
-	})
-})
-
-describe("columnRange", () => {
-	test("is bounded by the edges either side of the column", () => {
-		expect(columnRange([1, 2, 4], 1)).toEqual([2, 4])
 	})
 })

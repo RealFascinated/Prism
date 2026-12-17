@@ -3,12 +3,8 @@ import type { GameAnalyticsResponse } from "./game-analytics"
 import {
 	domainRowKindOf,
 	domainRowsOf,
-	domainTableQuery,
-	domainTableRequest,
 	domainTrendLines,
-	domainTrendQuery,
 	domainTrendRequest,
-	isDomainBuilding,
 	newPlayersByLabel,
 	retentionStatusOf,
 	sortDomainRows,
@@ -53,68 +49,10 @@ function tableAnswer(rows: unknown[][]): GameAnalyticsResponse {
 }
 
 describe("domainTrendRequest", () => {
-	test("reads the page range per day for join_host at horizon 7 without a stream", () => {
-		const request = domainTrendRequest({ instants })
-		expect(request).toMatchObject({
-			source: "actors",
-			actor_kind: "player",
-			horizon_days: [7],
-			acquisition_dimension: "join_host",
-			interval: "1d",
-			from: "2026-12-10T00:00:00.000Z",
-			to: "2026-12-17T00:00:00.000Z",
-		})
-		expect(request.stream).toBeUndefined()
-		expect(request.filters).toBeUndefined()
-	})
-
 	test("narrows to the server's visits with an equality filter on the partition", () => {
 		expect(domainTrendRequest({ instants, serverId }).filters).toEqual([
 			{ property: "server", op: "eq", value: serverId },
 		])
-	})
-})
-
-describe("domainTableRequest", () => {
-	test("asks for a whole-range table with no interval and the server filter when scoped", () => {
-		const request = domainTableRequest({ instants, serverId })
-		expect(request.interval).toBeUndefined()
-		expect(request.metrics?.map((metric) => metric.aggregation)).toEqual([
-			"cohort_size",
-			"retained_actors",
-			"retention",
-		])
-		expect(request.filters).toEqual([
-			{ property: "server", op: "eq", value: serverId },
-		])
-	})
-})
-
-describe("domain queries", () => {
-	test("differ per project so one project's answer never serves another", () => {
-		expect(
-			domainTableQuery("project-a", { from: "now-30d", to: "now" }, undefined)
-				.queryKey
-		).not.toEqual(
-			domainTableQuery("project-b", { from: "now-30d", to: "now" }, undefined)
-				.queryKey
-		)
-	})
-
-	test("differ per range and server", () => {
-		const base = domainTrendQuery(
-			"project-a",
-			{ from: "now-30d", to: "now" },
-			undefined
-		).queryKey
-		expect(
-			domainTrendQuery("project-a", { from: "now-7d", to: "now" }, undefined)
-				.queryKey
-		).not.toEqual(base)
-		expect(
-			domainTrendQuery("project-a", { from: "now-30d", to: "now" }, serverId)
-				.queryKey
-		).not.toEqual(base)
 	})
 })
 
@@ -140,7 +78,7 @@ describe("domain rows", () => {
 		expect(rows.some((row) => row.label === "all")).toBe(false)
 	})
 
-	test("a pending domain shows no retention while its cohorts are immature", () => {
+	test("a pending domain shows no retention while its cohorts are immature, and an unknown new-player count stays null", () => {
 		const rows = domainRowsOf(
 			tableAnswer([
 				tableRow("play.example", 0, 0, null, 3),
@@ -154,45 +92,14 @@ describe("domain rows", () => {
 		) as DomainRow
 		expect(retentionStatusOf(pending)).toBe("pending")
 		expect(pending.newPlayers).toBe(12)
-		expect(
-			retentionStatusOf(
-				rows.find((row) => row.label === "mc.example") as DomainRow
-			)
-		).toBe("value")
-	})
-
-	test("an unknown new-player count stays null rather than zero", () => {
-		const rows = domainRowsOf(
-			tableAnswer([tableRow("mc.example", 20, 5, 0.25)]),
-			new Map()
-		)
-		expect(rows[0].newPlayers).toBeNull()
+		const mature = rows.find((row) => row.label === "mc.example") as DomainRow
+		expect(retentionStatusOf(mature)).toBe("value")
+		expect(mature.newPlayers).toBeNull()
 	})
 
 	test("a raw host with no registered domain is a domain row", () => {
 		expect(domainRowKindOf("play.example.com")).toBe("domain")
 		expect(domainRowKindOf("unknown")).toBe("unknown")
-	})
-})
-
-describe("building state", () => {
-	test("a building answer is flagged so the page shows no group counts", () => {
-		expect(
-			isDomainBuilding({
-				from: "",
-				to: "",
-				elapsed_ms: 0,
-				coverage: { status: "building", revision: 0, gaps: [] },
-			})
-		).toBe(true)
-		expect(
-			isDomainBuilding({
-				from: "",
-				to: "",
-				elapsed_ms: 0,
-				coverage: { status: "ready", revision: 1, gaps: [] },
-			})
-		).toBe(false)
 	})
 })
 

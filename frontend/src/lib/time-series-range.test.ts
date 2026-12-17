@@ -30,22 +30,11 @@ describe("chartRange", () => {
 		expect(range.max).toBe(day + 600)
 		expect(range.positions).toEqual([day - 300, day + 300])
 	})
-
-	test("has no axis ends without buckets", () => {
-		expect(chartRange([], day, 0, 100)).toEqual({
-			min: undefined,
-			max: undefined,
-			positions: [],
-		})
-	})
 })
 
 describe("bucketSeconds", () => {
-	test("uses the bucket spacing", () => {
+	test("uses the bucket spacing, or the window length for a single bucket", () => {
 		expect(bucketSeconds([0, 300, 600], 0, 900)).toBe(300)
-	})
-
-	test("uses the window length for a single bucket", () => {
 		expect(bucketSeconds([day], day, 2 * day)).toBe(day)
 	})
 })

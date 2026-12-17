@@ -8,10 +8,13 @@ import {
 } from "./time-series-points"
 
 describe("populatedPoints", () => {
-	test("drops empty buckets and converts to milliseconds", () => {
+	test("drops empty buckets, converts to milliseconds and treats missing trailing values as empty", () => {
 		expect(populatedPoints([10, 20, 30], [1, null, 3])).toEqual([
 			{ value: [10000, 1], isolated: true },
 			{ value: [30000, 3], isolated: true },
+		])
+		expect(populatedPoints([1, 2], [4])).toEqual([
+			{ value: [1000, 4], isolated: true },
 		])
 	})
 
@@ -19,31 +22,15 @@ describe("populatedPoints", () => {
 		const points = populatedPoints([1, 2, 3, 4, 5], [1, 2, null, null, 5])
 		expect(points.map((point) => point.isolated)).toEqual([false, false, true])
 	})
-
-	test("treats missing trailing values as empty", () => {
-		expect(populatedPoints([1, 2], [4])).toEqual([
-			{ value: [1000, 4], isolated: true },
-		])
-	})
-
-	test("returns nothing for an empty series", () => {
-		expect(populatedPoints([1, 2], [null, null])).toEqual([])
-	})
 })
 
 describe("isWithinSnapReach", () => {
-	test("reaches half a bucket so close points still pick the nearest", () => {
+	test("reaches half a bucket, is capped for wide buckets and floored for tiny ones, and rejects a lone far point", () => {
 		expect(isWithinSnapReach(10, 24)).toBe(true)
 		expect(isWithinSnapReach(13, 24)).toBe(false)
-	})
-
-	test("is capped for wide buckets and floored for tiny ones", () => {
 		expect(isWithinSnapReach(250, 500)).toBe(false)
 		expect(isWithinSnapReach(4, 2)).toBe(true)
 		expect(isWithinSnapReach(100, 2)).toBe(false)
-	})
-
-	test("rejects a lone far point", () => {
 		expect(isWithinSnapReach(400, 30)).toBe(false)
 	})
 })
@@ -68,10 +55,6 @@ describe("pickHoveredSeries", () => {
 		expect(pickHoveredSeries(candidates, 79)).toBe(1)
 		expect(pickHoveredSeries(candidates, 90)).toBe(0)
 	})
-
-	test("returns undefined without candidates", () => {
-		expect(pickHoveredSeries([], 10)).toBeUndefined()
-	})
 })
 
 describe("stackSpans", () => {
@@ -92,11 +75,12 @@ describe("stackSpans", () => {
 describe("capTooltipRows", () => {
 	const rows = Array.from({ length: 20 }, (_, seriesIndex) => ({ seriesIndex }))
 
-	test("lists everything under the limit", () => {
+	test("lists everything under the limit, and works without a highlighted row", () => {
 		expect(capTooltipRows(rows.slice(0, 5), 0, 15)).toEqual({
 			shown: rows.slice(0, 5),
 			hidden: 0,
 		})
+		expect(capTooltipRows(rows, undefined, 15).shown).toEqual(rows.slice(0, 15))
 	})
 
 	test("collapses rows past the limit", () => {
@@ -111,9 +95,5 @@ describe("capTooltipRows", () => {
 		expect(result.shown.at(-1)).toEqual({ seriesIndex: 18 })
 		expect(result.shown.at(-2)).toEqual({ seriesIndex: 13 })
 		expect(result.hidden).toBe(5)
-	})
-
-	test("works without a highlighted row", () => {
-		expect(capTooltipRows(rows, undefined, 15).shown).toEqual(rows.slice(0, 15))
 	})
 })

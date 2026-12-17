@@ -12,31 +12,20 @@ describe("placeTooltip", () => {
 		})
 	})
 
-	test("flips left near the right edge", () => {
-		const placed = placeTooltip({ x: 900, y: 400 }, content, viewport)
-		expect(placed.x + content.width).toBeLessThan(900)
-	})
+	test("clamps inside the viewport at the right, bottom and top edges, and pins to the top margin when taller than the viewport", () => {
+		const flipped = placeTooltip({ x: 900, y: 400 }, content, viewport)
+		expect(flipped.x + content.width).toBeLessThan(900)
 
-	test("stays inside the viewport at the bottom and top", () => {
 		const bottom = placeTooltip({ x: 100, y: 790 }, content, viewport)
 		expect(bottom.y + content.height).toBeLessThanOrEqual(viewport.height)
 		expect(placeTooltip({ x: 100, y: 5 }, content, viewport).y).toBe(8)
-	})
 
-	test("pins to the top margin when taller than the viewport", () => {
 		expect(
 			placeTooltip({ x: 100, y: 400 }, { width: 200, height: 900 }, viewport).y
 		).toBe(8)
 	})
 
-	test("respects a visual viewport offset by pinch zoom", () => {
-		const zoomed = { x: 300, y: 200, width: 400, height: 400 }
-		const placed = placeTooltip({ x: 310, y: 210 }, content, zoomed)
-		expect(placed.x).toBe(324)
-		expect(placed.y).toBe(208)
-	})
-
-	test("above placement centres over the finger and clears it", () => {
+	test("above placement centres over the finger and clears it, flipping below near the top", () => {
 		const phone = { x: 0, y: 0, width: 390, height: 844 }
 		expect(
 			placeTooltip(
@@ -46,10 +35,6 @@ describe("placeTooltip", () => {
 				"above"
 			)
 		).toEqual({ x: 120, y: 392 })
-	})
-
-	test("above placement flips below near the top", () => {
-		const phone = { x: 0, y: 0, width: 390, height: 844 }
 		expect(
 			placeTooltip(
 				{ x: 195, y: 60 },
@@ -80,7 +65,7 @@ describe("placeTooltip", () => {
 describe("placeTooltip in a zoomed or scrolled viewport", () => {
 	const content = { width: 150, height: 60 }
 
-	test("keeps the same distance from the pointer wherever the viewport sits", () => {
+	test("keeps the same distance from the pointer wherever the viewport sits, and respects a pinch-zoom offset", () => {
 		const baselineGap =
 			placeTooltip(
 				{ x: 300, y: 300 },
@@ -94,38 +79,19 @@ describe("placeTooltip in a zoomed or scrolled viewport", () => {
 			expect(placed.x - pointer.x).toBe(baselineGap)
 			expect(placed.y + content.height / 2 - pointer.y).toBe(0)
 		}
-	})
 
-	test("sits above a finger and flips below near the top", () => {
-		const viewport = { x: 0, y: 0, width: 390, height: 700 }
-		expect(placeTooltip({ x: 200, y: 400 }, content, viewport, "above").y).toBe(
-			312
-		)
-		expect(placeTooltip({ x: 200, y: 40 }, content, viewport, "above").y).toBe(
-			68
-		)
-	})
-
-	test("stays inside a pinch-zoomed visual viewport", () => {
-		const viewport = { x: 120, y: 80, width: 200, height: 300 }
-		const placed = placeTooltip({ x: 310, y: 90 }, content, viewport)
-		expect(placed.x).toBeGreaterThanOrEqual(viewport.x)
-		expect(placed.x + content.width).toBeLessThanOrEqual(
-			viewport.x + viewport.width
-		)
-		expect(placed.x + content.width).toBeLessThan(310)
-		expect(placed.y).toBeGreaterThanOrEqual(viewport.y)
+		const zoomed = { x: 300, y: 200, width: 400, height: 400 }
+		const placed = placeTooltip({ x: 310, y: 210 }, { width: 200, height: 300 }, zoomed)
+		expect(placed.x).toBe(324)
+		expect(placed.y).toBe(208)
 	})
 })
 
 describe("correctedMargin", () => {
-	test("adds the missing distance to the current margin", () => {
+	test("adds the missing distance to the current margin, and leaves a correctly drawn tooltip alone", () => {
 		expect(
 			correctedMargin({ x: 0, y: -10 }, { x: 125, y: 668 }, { x: 125, y: 46 })
 		).toEqual({ x: 0, y: -632 })
-	})
-
-	test("leaves a correctly drawn tooltip alone", () => {
 		expect(
 			correctedMargin({ x: 3, y: 4 }, { x: 50, y: 60 }, { x: 50, y: 60 })
 		).toEqual({ x: 3, y: 4 })

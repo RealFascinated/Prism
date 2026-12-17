@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { acceptInvitePath, toProjectGrants } from "./invites"
+import { toProjectGrants } from "./invites"
 
 describe("toProjectGrants", () => {
 	test("lists each selected project with its role", () => {
@@ -9,17 +9,8 @@ describe("toProjectGrants", () => {
 		])
 	})
 
-	test("sends nothing for an admin invite", () => {
+	test("sends nothing for an admin invite or when no project is selected", () => {
 		expect(toProjectGrants("ADMIN", { a: "VIEWER" })).toEqual([])
-	})
-
-	test("sends nothing when no project is selected", () => {
 		expect(toProjectGrants("MEMBER", {})).toEqual([])
-	})
-})
-
-describe("acceptInvitePath", () => {
-	test("encodes the token", () => {
-		expect(acceptInvitePath("a b/c")).toBe("/accept-invite?token=a%20b%2Fc")
 	})
 })

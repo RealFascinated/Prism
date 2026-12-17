@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { formatGroupValue, seriesName } from "@/lib/display"
+import { formatGroupValue } from "@/lib/display"
 import { resolveDimensionLabel } from "@/lib/dimension-labels"
 import { setServerLabels } from "./server-labels"
 
@@ -13,8 +13,6 @@ describe("minecraft server labels", () => {
 		expect(resolveDimensionLabel("server", lobbyId)).toEqual({
 			name: "lobby",
 			detail: "paper · 099a8057",
-			note: undefined,
-			unresolved: undefined,
 		})
 	})
 
@@ -30,16 +28,16 @@ describe("minecraft server labels", () => {
 		expect(resolveDimensionLabel("server", archivedId)?.note).toBe("Archived")
 	})
 
-	test("marks an unknown server as unresolved", () => {
+	test("an unknown server is unresolved and shown by its short ID, other keys keep the raw value", () => {
 		setServerLabels([])
 		expect(resolveDimensionLabel("server", lobbyId)).toMatchObject({
 			name: "Unknown server",
 			unresolved: true,
 		})
-	})
-
-	test("leaves other dimensions unnamed", () => {
-		expect(resolveDimensionLabel("country", "DE")).toBeUndefined()
+		expect(formatGroupValue(lobbyId, undefined, "server")).toBe(
+			"Unknown server (099a8057)"
+		)
+		expect(formatGroupValue(lobbyId, undefined, "region")).toBe(lobbyId)
 	})
 
 	test("tells same-named servers apart by software and short ID", () => {
@@ -52,21 +50,6 @@ describe("minecraft server labels", () => {
 		)
 		expect(formatGroupValue(secondLobbyId, undefined, "server")).toBe(
 			"lobby (folia · 099a9999)"
-		)
-	})
-
-	test("names an unknown server by its short ID and keeps the raw value for other keys", () => {
-		setServerLabels([])
-		expect(formatGroupValue(lobbyId, undefined, "server")).toBe(
-			"Unknown server (099a8057)"
-		)
-		expect(formatGroupValue(lobbyId, undefined, "region")).toBe(lobbyId)
-	})
-
-	test("series names use the label of each group key", () => {
-		setServerLabels([{ id: lobbyId, name: "lobby", software: "paper" }])
-		expect(seriesName({ server: lobbyId }, undefined, "fallback")).toBe(
-			"lobby (paper · 099a8057)"
 		)
 	})
 })

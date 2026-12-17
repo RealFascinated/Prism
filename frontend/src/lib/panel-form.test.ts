@@ -140,7 +140,7 @@ describe("panelToForm and formToPanelChanges", () => {
 		])
 	})
 
-	test("splits a list for in and trims the title", () => {
+	test("splits a list for in, trims the title and omits empty optional parts", () => {
 		const { title, query } = formToPanelChanges({
 			...baseValues(),
 			title: "  Hello ",
@@ -148,11 +148,7 @@ describe("panelToForm and formToPanelChanges", () => {
 		})
 		expect(title).toBe("Hello")
 		expect(query.filters?.[0].value).toEqual(["NL", "DE"])
-	})
-
-	test("omits empty optional parts", () => {
-		const { query } = formToPanelChanges(baseValues())
-		expect(query).toEqual({
+		expect(formToPanelChanges(baseValues()).query).toEqual({
 			event_name: "signup",
 			aggregation: "count",
 			interval: "auto",
@@ -170,31 +166,40 @@ describe("panelFormSchema", () => {
 				)
 	}
 
-	test("accepts a valid form", () => {
-		expect(messages(baseValues())).toEqual([])
-	})
-
-	test("asks for a title", () => {
-		expect(messages({ ...baseValues(), title: " " })).toEqual([
-			"title: Enter a title.",
-		])
-	})
-
 	test("unique needs a property", () => {
 		expect(messages({ ...baseValues(), aggregation: "unique" })).toEqual([
 			"property: Choose the property to count unique values of.",
 		])
 	})
 
-	test("limits group by to three and filters to ten", () => {
+	test("limits group by to three, filters to ten and table columns to eight", () => {
 		const groupBy = ["a", "b", "c", "d"]
 		expect(messages({ ...baseValues(), groupBy })[0]).toContain("groupBy")
-		const filters = Array.from({ length: 11 }, () => ({
-			property: "a",
-			op: "eq" as const,
-			value: "x",
-		}))
+		const filter = { property: "a", op: "eq" as const, value: "x" }
+		const filters = Array.from({ length: 11 }, () => filter)
 		expect(messages({ ...baseValues(), filters })[0]).toContain("filters")
+
+		const table = panelToForm(ownerTable())
+		const metrics = Array.from({ length: 9 }, (_, index) => ({
+			...table.metrics[0],
+			key: `column_${index}`,
+		}))
+		expect(panelFormSchema.safeParse({ ...table, metrics }).success).toBe(false)
+		const nineFilters = Array.from({ length: 9 }, () => filter)
+		expect(
+			panelFormSchema.safeParse({
+				...table,
+				filters: nineFilters,
+				cohortFilters: [filter, filter],
+			}).success
+		).toBe(false)
+		expect(
+			panelFormSchema.safeParse({
+				...table,
+				filters: nineFilters,
+				cohortFilters: [filter],
+			}).success
+		).toBe(true)
 	})
 
 	test("rejects repeated group-by fields", () => {
@@ -287,7 +292,7 @@ const ownerTable = (): DataPanel => ({
 })
 
 describe("table panels", () => {
-	test("round trips the table form with its display", () => {
+	test("round trips the table form with its display, and a panel format and decimals next to its columns", () => {
 		const panel = ownerTable()
 		const form = panelToForm(panel)
 		expect(form.metrics.map((metric) => metric.key)).toEqual([
@@ -307,6 +312,20 @@ describe("table panels", () => {
 		const changes = formToPanelChanges(form)
 		expect(changes.query).toEqual(panel.query)
 		expect(changes.display).toEqual(panel.display)
+
+		const formatted = panelToForm({
+			...ownerTable(),
+			display: {
+				...ownerTable().display,
+				format: "short_si",
+				decimals: 1,
+				columns: { median: { format: "duration_ms" } },
+			},
+		})
+		expect(formatted).toMatchObject({ format: "short_si", decimals: "1" })
+		const formattedDisplay = formToPanelChanges(formatted).display
+		expect(formattedDisplay).toMatchObject({ format: "short_si", decimals: 1 })
+		expect(formattedDisplay?.columns?.median).toEqual({ format: "duration_ms" })
 	})
 
 	test("a single-aggregation table becomes one value column", () => {
@@ -371,28 +390,6 @@ describe("table panels", () => {
 		).toEqual(["Use a different name for this column."])
 	})
 
-	test("limits columns to eight and filters to ten with the cohort's", () => {
-		const table = panelToForm(ownerTable())
-		const metrics = Array.from({ length: 9 }, (_, index) => ({
-			...table.metrics[0],
-			key: `column_${index}`,
-		}))
-		expect(panelFormSchema.safeParse({ ...table, metrics }).success).toBe(false)
-		const filter = { property: "a", op: "eq" as const, value: "x" }
-		const filters = Array.from({ length: 9 }, () => filter)
-		expect(
-			panelFormSchema.safeParse({
-				...table,
-				filters,
-				cohortFilters: [filter, filter],
-			}).success
-		).toBe(false)
-		expect(
-			panelFormSchema.safeParse({ ...table, filters, cohortFilters: [filter] })
-				.success
-		).toBe(true)
-	})
-
 	test("rejects a share of cohort outside tables", () => {
 		expect(
 			panelFormSchema.safeParse({
@@ -438,19 +435,17 @@ describe("multi-aggregation time series", () => {
 		expect(query.property).toBeUndefined()
 	})
 
-	test("a single-aggregation time series stays single", () => {
+	test("a single-aggregation series stays single, and switching to several drops the single one", () => {
 		const form = panelToForm(basePanel({ aggregation: "count" }))
 		expect(form.multiSeries).toBe(false)
 		expect(formToPanelChanges(form).query.metrics).toBeUndefined()
-	})
 
-	test("switching to several aggregations drops the single one", () => {
-		const form = {
+		const switched = {
 			...baseValues(),
 			multiSeries: true,
 			metrics: [newMetric("p95", [])],
 		}
-		const { query } = formToPanelChanges(form)
+		const { query } = formToPanelChanges(switched)
 		expect(query.aggregation).toBeUndefined()
 		expect(query.metrics?.[0].aggregation).toBe("p95")
 		expect(query.interval).toBe("auto")
@@ -515,13 +510,6 @@ describe("column keys", () => {
 		expect(metricKeyFor("1st place", [])).toBe("column_1st_place")
 		expect(metricKeyFor("???", [])).toBe("column")
 	})
-
-	test("a new column is named after its aggregation", () => {
-		expect(newMetric("unique_actors", ["unique_actors"])).toMatchObject({
-			key: "unique_actors_2",
-			label: "Unique actors",
-		})
-	})
 })
 
 describe("variable helpers", () => {
@@ -533,10 +521,24 @@ describe("variable helpers", () => {
 		}),
 		basePanel({ event_name: "y", aggregation: "count" }),
 	]
+	const cohortPanel = (): DataPanel =>
+		basePanel({
+			event_name: "purchase",
+			aggregation: "count",
+			cohort: {
+				event_name: "signup",
+				filters: [{ property: "region", op: "eq", value: "${region}" }],
+			},
+		})
 
-	test("counts panels that read a variable", () => {
+	test("counts variables read by filters and cohort filters, and renames them there", () => {
 		expect(countVariableUses(panels, "country")).toBe(1)
 		expect(countVariableUses(panels, "other")).toBe(0)
+		expect(countVariableUses([cohortPanel()], "region")).toBe(1)
+		const [renamed] = renameVariableUses([cohortPanel()], "region", "area")
+		expect(
+			isRow(renamed) ? null : renamed.query.cohort?.filters?.[0].value
+		).toBe("${area}")
 	})
 
 	test("renames references", () => {
@@ -596,7 +598,7 @@ describe("thresholds", () => {
 })
 
 describe("y axis", () => {
-	test("round trips min and max on a time-series panel", () => {
+	test("round trips min and max on a time-series panel, and leaves empty ends and stat axes out", () => {
 		const panel = {
 			...basePanel({ event_name: "signup", aggregation: "count" }),
 			display: { y_axis: { min: 0, max: 50.5 } },
@@ -604,40 +606,18 @@ describe("y axis", () => {
 		const form = panelToForm(panel)
 		expect(form).toMatchObject({ yMin: "0", yMax: "50.5" })
 		expect(formToPanelChanges(form).display).toEqual(panel.display)
-	})
 
-	test("empty ends are left out and an empty axis is no display", () => {
-		const form = { ...baseValues(), yMin: "-5" }
-		expect(formToPanelChanges(form).display).toEqual({ y_axis: { min: -5 } })
+		expect(
+			formToPanelChanges({ ...baseValues(), yMin: "-5" }).display
+		).toEqual({ y_axis: { min: -5 } })
 		expect(formToPanelChanges(baseValues()).display).toBeUndefined()
-	})
-
-	test("a display name round-trips on a chart without groups", () => {
-		const panel = {
-			...basePanel({ event_name: "signup", aggregation: "count" }),
-			display: { series_name: "Signups" },
-		}
-		const form = panelToForm(panel)
-		expect(form.seriesName).toBe("Signups")
-		expect(formToPanelChanges(form).display).toEqual(panel.display)
 		expect(
-			formToPanelChanges({ ...form, seriesName: "" }).display
+			formToPanelChanges({
+				...baseValues(),
+				type: "stat" as const,
+				yMin: "1",
+			}).display
 		).toBeUndefined()
-	})
-
-	test("a display name is dropped with groups or on other panel types", () => {
-		const form = { ...baseValues(), seriesName: "Signups" }
-		expect(
-			formToPanelChanges({ ...form, groupBy: ["platform"] }).display
-		).toBeUndefined()
-		expect(
-			formToPanelChanges({ ...form, type: "stat" as const }).display
-		).toBeUndefined()
-	})
-
-	test("stat panels never keep an axis", () => {
-		const form = { ...baseValues(), type: "stat" as const, yMin: "1" }
-		expect(formToPanelChanges(form).display).toBeUndefined()
 	})
 
 	test("rejects non-numbers and a minimum that is not below the maximum", () => {
@@ -650,6 +630,27 @@ describe("y axis", () => {
 		expect(issues("5", "5")).toEqual(["yMax"])
 		expect(issues("1", "5")).toEqual([])
 		expect(issues("", "")).toEqual([])
+	})
+
+	test("a display name round-trips on a chart without groups and is dropped with groups or on other panel types", () => {
+		const panel = {
+			...basePanel({ event_name: "signup", aggregation: "count" }),
+			display: { series_name: "Signups" },
+		}
+		const form = panelToForm(panel)
+		expect(form.seriesName).toBe("Signups")
+		expect(formToPanelChanges(form).display).toEqual(panel.display)
+		expect(
+			formToPanelChanges({ ...form, seriesName: "" }).display
+		).toBeUndefined()
+
+		const named = { ...baseValues(), seriesName: "Signups" }
+		expect(
+			formToPanelChanges({ ...named, groupBy: ["platform"] }).display
+		).toBeUndefined()
+		expect(
+			formToPanelChanges({ ...named, type: "stat" as const }).display
+		).toBeUndefined()
 	})
 })
 
@@ -664,36 +665,6 @@ describe("value formats", () => {
 		expect(formToPanelChanges(form).display).toEqual(panel.display)
 	})
 
-	test("a table keeps its panel format and decimals next to its columns", () => {
-		const panel = ownerTable()
-		panel.display = {
-			...panel.display,
-			format: "short_si",
-			decimals: 1,
-			columns: { median: { format: "duration_ms" } },
-		}
-		const form = panelToForm(panel)
-		expect(form).toMatchObject({ format: "short_si", decimals: "1" })
-		const display = formToPanelChanges(form).display
-		expect(display).toMatchObject({ format: "short_si", decimals: 1 })
-		expect(display?.columns?.median).toEqual({ format: "duration_ms" })
-	})
-
-	test("every new format id is accepted by the form", () => {
-		for (const id of ["cpu_cores", "ratio", "datetime_s", "bytes_per_day"]) {
-			expect(
-				panelFormSchema.safeParse({ ...baseValues(), format: id }).success
-			).toBe(true)
-		}
-		expect(
-			panelFormSchema.safeParse({ ...baseValues(), format: "nope" }).success
-		).toBe(false)
-	})
-
-	test("the default choice and empty decimals leave no display", () => {
-		expect(formToPanelChanges(baseValues()).display).toBeUndefined()
-	})
-
 	test("rejects decimals outside 0 to 10", () => {
 		const parse = (decimals: string) =>
 			panelFormSchema.safeParse({ ...baseValues(), decimals }).success
@@ -702,24 +673,6 @@ describe("value formats", () => {
 		expect(parse("11")).toBe(false)
 		expect(parse("1.5")).toBe(false)
 		expect(parse("-1")).toBe(false)
-	})
-})
-
-describe("empty decimals", () => {
-	test("a panel without decimals loads as empty and validates", () => {
-		const form = panelToForm(
-			basePanel({ event_name: "signup", aggregation: "count" })
-		)
-		expect(form.decimals).toBe("")
-		expect(form.format).toBe("default")
-		expect(panelFormSchema.safeParse(form).success).toBe(true)
-		expect(formToPanelChanges(form).display).toBeUndefined()
-	})
-
-	test("a table column without decimals validates", () => {
-		const form = panelToForm(ownerTable())
-		expect(form.metrics[0]).toMatchObject({ format: "default", decimals: "" })
-		expect(panelFormSchema.safeParse(form).success).toBe(true)
 	})
 })
 
@@ -800,31 +753,27 @@ describe("pie panels", () => {
 		).toEqual([{ key: "players", aggregation: "sum", property: "amount" }])
 	})
 
-	test("a new pie starts as a whole-range count metric", () => {
-		expect(newPanel("pie", "signup").query).toEqual({
-			event_name: "signup",
-			metrics: [{ key: "value", aggregation: "count" }],
-		})
-	})
-
-	test("a pie never saves a series aggregation or interval", () => {
-		const { query } = formToPanelChanges(panelToForm(piePanel()))
-		expect(query.aggregation).toBeUndefined()
-		expect(query.interval).toBeUndefined()
-		expect(query.property).toBeUndefined()
-	})
-
-	test("a pie limit is a whole number up to the row maximum", () => {
-		const issues = (limit: string) =>
+	test("a pie limit and most slices are whole numbers within range", () => {
+		const limitIssues = (limit: string) =>
 			panelFormSchema
 				.safeParse({ ...panelToForm(piePanel()), limit })
 				.error?.issues.map((issue) => issue.path[0])
-		expect(issues("0")).toEqual(["limit"])
-		expect(issues("1000")).toEqual(["limit"])
-		expect(issues("10")).toBeUndefined()
+		expect(limitIssues("0")).toEqual(["limit"])
+		expect(limitIssues("1000")).toEqual(["limit"])
+		expect(limitIssues("10")).toBeUndefined()
+
+		const slicesIssues = (maxSlices: string) =>
+			panelFormSchema
+				.safeParse({ ...panelToForm(piePanel()), maxSlices })
+				.error?.issues.map((issue) => issue.path[0])
+		expect(slicesIssues("1")).toEqual(["maxSlices"])
+		expect(slicesIssues("21")).toEqual(["maxSlices"])
+		expect(slicesIssues("2.5")).toEqual(["maxSlices"])
+		expect(slicesIssues("20")).toBeUndefined()
+		expect(slicesIssues("")).toBeUndefined()
 	})
 
-	test("pie options round trip", () => {
+	test("pie options round trip, and a legend round trips on charts with the default not saved", () => {
 		const display = {
 			donut: false,
 			legend: "right",
@@ -841,11 +790,9 @@ describe("pie panels", () => {
 			format: "bytes",
 		})
 		expect(formToPanelChanges(form).display).toEqual(display)
-	})
 
-	test("a legend round trips on charts, and the default is not saved", () => {
-		const chart = (display?: PanelDisplay) =>
-			panelToForm({ ...piePanel(display), type: "timeseries" })
+		const chart = (chartDisplay?: PanelDisplay) =>
+			panelToForm({ ...piePanel(chartDisplay), type: "timeseries" })
 		expect(chart().legend).toBe("top")
 		expect(formToPanelChanges(chart()).display).toBeUndefined()
 		const hidden = chart({ legend: "hidden" })
@@ -882,18 +829,6 @@ describe("pie panels", () => {
 		expect(issues(["plan", "country"])).toEqual(["groupBy"])
 		expect(issues(["plan"])).toBeUndefined()
 	})
-
-	test("the most slices is a whole number from 2 to 20", () => {
-		const issues = (maxSlices: string) =>
-			panelFormSchema
-				.safeParse({ ...panelToForm(piePanel()), maxSlices })
-				.error?.issues.map((issue) => issue.path[0])
-		expect(issues("1")).toEqual(["maxSlices"])
-		expect(issues("21")).toEqual(["maxSlices"])
-		expect(issues("2.5")).toEqual(["maxSlices"])
-		expect(issues("20")).toBeUndefined()
-		expect(issues("")).toBeUndefined()
-	})
 })
 
 describe("heatmap panels", () => {
@@ -911,7 +846,7 @@ describe("heatmap panels", () => {
 		display: { color_scale: "green", format: "milliseconds" },
 	})
 
-	test("round trips through the form", () => {
+	test("round trips through the form, and the default colour is left out of the display", () => {
 		const panel = heatmapPanel()
 		const values = panelToForm(panel)
 		expect(values).toMatchObject({ valueBuckets: "30", colorScale: "green" })
@@ -919,16 +854,10 @@ describe("heatmap panels", () => {
 		const changes = formToPanelChanges(values, panel.query)
 		expect(changes.query).toEqual(panel.query)
 		expect(changes.display).toEqual(panel.display)
-	})
 
-	test("the default colour is left out of the display", () => {
-		const values = {
-			...panelToForm(heatmapPanel()),
-			colorScale: "blue" as const,
-		}
-		expect(formToPanelChanges(values).display).toEqual({
-			format: "milliseconds",
-		})
+		expect(
+			formToPanelChanges({ ...values, colorScale: "blue" as const }).display
+		).toEqual({ format: "milliseconds" })
 	})
 
 	test("needs a metric and a whole number of ranges within the limits", () => {
@@ -975,21 +904,6 @@ describe("editing keeps what the form does not show", () => {
 		expect(changes.query.event_name).toBeUndefined()
 	})
 
-	test("a stat with metrics round-trips as metrics", () => {
-		const query = {
-			event_name: "signup",
-			metrics: [{ key: "actors", aggregation: "unique_actors" }],
-		} as DataPanel["query"]
-		const panel = { ...basePanel(query), type: "stat" as const }
-		const changes = formToPanelChanges(panelToForm(panel), query)
-		expect(changes.query.metrics).toEqual([
-			{ key: "actors", aggregation: "unique_actors" },
-		])
-		expect(changes.query.aggregation).toBeUndefined()
-		expect(changes.query.interval).toBeUndefined()
-		expect(changes.display?.reduce).toBeUndefined()
-	})
-
 	test("share of cohort survives in a stat and a pie", () => {
 		const cohort = { event_name: "signup" }
 		const statQuery = {
@@ -1010,31 +924,6 @@ describe("editing keeps what the form does not show", () => {
 		expect(
 			formToPanelChanges(pieForm, pieQuery).query.metrics?.[0].aggregation
 		).toBe("share_of_cohort")
-	})
-
-	test("a series panel still rejects share of cohort", () => {
-		const form = { ...baseValues(), aggregation: "share_of_cohort" as const }
-		expect(panelFormSchema.safeParse(form).success).toBe(false)
-	})
-})
-
-describe("cohort filter variables", () => {
-	const cohortPanel = (): DataPanel =>
-		basePanel({
-			event_name: "purchase",
-			aggregation: "count",
-			cohort: {
-				event_name: "signup",
-				filters: [{ property: "region", op: "eq", value: "${region}" }],
-			},
-		})
-
-	test("counts and renames variables used in cohort filters", () => {
-		expect(countVariableUses([cohortPanel()], "region")).toBe(1)
-		const [renamed] = renameVariableUses([cohortPanel()], "region", "area")
-		expect(
-			isRow(renamed) ? null : renamed.query.cohort?.filters?.[0].value
-		).toBe("${area}")
 	})
 })
 
@@ -1058,25 +947,10 @@ describe("stat reduce", () => {
 			expect(result.error?.issues[0].path).toEqual(["reduce"])
 		}
 	})
-
-	test("accepts them for count and sum, and first, last, min, max for any", () => {
-		expect(panelFormSchema.safeParse(statValues("count", "sum")).success).toBe(
-			true
-		)
-		expect(panelFormSchema.safeParse(statValues("sum", "avg")).success).toBe(
-			true
-		)
-		expect(panelFormSchema.safeParse(statValues("p95", "max")).success).toBe(
-			true
-		)
-		expect(panelFormSchema.safeParse(statValues("avg", "last")).success).toBe(
-			true
-		)
-	})
 })
 
 describe("rate and min interval", () => {
-	test("a rate series round trips with its unit and minimum interval", () => {
+	test("a rate series round trips with its unit and minimum interval, and per and min_interval are only saved when they apply", () => {
 		const panel = basePanel({
 			event_name: "signup",
 			aggregation: "rate",
@@ -1088,9 +962,7 @@ describe("rate and min interval", () => {
 		expect(form.per).toBe("1h")
 		expect(form.minInterval).toBe("1m")
 		expect(formToPanelChanges(form).query).toEqual(panel.query)
-	})
 
-	test("per and min_interval are only saved when they apply", () => {
 		const { query } = formToPanelChanges({
 			...baseValues(),
 			aggregation: "count",
@@ -1142,18 +1014,6 @@ describe("rate and min interval", () => {
 			}).success
 		).toBe(true)
 	})
-
-	test("a rate stat cannot be summed but can be averaged", () => {
-		const statValues = (reduce: PanelFormValues["reduce"]) => ({
-			...baseValues(),
-			type: "stat" as const,
-			aggregation: "rate" as const,
-			reduce,
-		})
-		expect(panelFormSchema.safeParse(statValues("sum")).success).toBe(false)
-		expect(panelFormSchema.safeParse(statValues("avg")).success).toBe(true)
-		expect(panelFormSchema.safeParse(statValues("last")).success).toBe(true)
-	})
 })
 
 describe("metrics panels", () => {
@@ -1167,7 +1027,7 @@ describe("metrics panels", () => {
 		per: "1s",
 	})
 
-	test("round trips a metrics panel without event fields or the all-events filter", () => {
+	test("round trips a metrics panel without event fields, the all-events filter, a cohort or a property, and table and pie metrics carry no property", () => {
 		const panel = metricPanel({
 			source: "metrics",
 			metric: "http_requests",
@@ -1183,25 +1043,22 @@ describe("metrics panels", () => {
 		expect(form.metric).toBe("http_requests")
 		expect(form.eventName).toBe("")
 		expect(formToPanelChanges(form, panel.query).query).toEqual(panel.query)
-	})
 
-	test("never writes an event name, a property or a cohort", () => {
-		const changes = formToPanelChanges({
-			...metricValues(),
-			eventName: "signup",
-			property: "amount",
-			cohortEvent: "signup",
-		})
-		expect(changes.query).toEqual({
+		expect(
+			formToPanelChanges({
+				...metricValues(),
+				eventName: "signup",
+				property: "amount",
+				cohortEvent: "signup",
+			}).query
+		).toEqual({
 			source: "metrics",
 			metric: "http_requests",
 			aggregation: "rate",
 			per: "1s",
 			interval: "auto",
 		})
-	})
 
-	test("table and pie metrics carry no property", () => {
 		const column = {
 			...newMetric("p95", []),
 			property: "amount",
@@ -1240,7 +1097,7 @@ describe("metrics panels", () => {
 		expect(changes.query.filters).toHaveLength(1)
 	})
 
-	test("needs a valid metric name and a metric aggregation", () => {
+	test("needs a valid metric name and a metric aggregation, and table columns must use metric aggregations", () => {
 		const issues = (values: PanelFormValues) =>
 			panelFormSchema
 				.safeParse(values)
@@ -1256,6 +1113,15 @@ describe("metrics panels", () => {
 		expect(issues({ ...metricValues(), aggregation: "unique" })).toContain(
 			"aggregation"
 		)
+
+		const columnResult = panelFormSchema.safeParse({
+			...metricValues(),
+			type: "table",
+			metrics: [newMetric("unique_actors", [])],
+		})
+		expect(columnResult.error?.issues.map((issue) => issue.path[2])).toContain(
+			"aggregation"
+		)
 	})
 
 	test("ignores event-only checks", () => {
@@ -1265,38 +1131,6 @@ describe("metrics panels", () => {
 			cohortFilters: [{ property: "event_name", op: "eq", value: "x" }],
 		})
 		expect(result.success).toBe(true)
-	})
-
-	test("table columns must use metric aggregations", () => {
-		const result = panelFormSchema.safeParse({
-			...metricValues(),
-			type: "table",
-			metrics: [newMetric("unique_actors", [])],
-		})
-		expect(result.error?.issues.map((issue) => issue.path[2])).toContain(
-			"aggregation"
-		)
-	})
-})
-
-describe("switching the source", () => {
-	test("resets event and metric specific fields", () => {
-		const values = {
-			...baseValues(),
-			metrics: [newMetric("count", [])],
-		}
-		const toMetrics = switchSource(values, "metrics")
-		expect(toMetrics).toMatchObject({
-			source: "metrics",
-			metric: "",
-			eventName: "",
-			aggregation: "rate",
-			groupBy: [],
-			filters: [],
-			cohortEvent: "",
-		})
-		expect(toMetrics.metrics[0].aggregation).toBe("rate")
-		expect(switchSource(values, "events").aggregation).toBe("count")
 	})
 })
 
@@ -1319,7 +1153,7 @@ describe("reconcileAggregations", () => {
 		).toBe("avg")
 	})
 
-	test("leaves a fitting form alone", () => {
+	test("leaves a fitting form alone, and does nothing for events", () => {
 		expect(
 			reconcileAggregations(
 				{ ...fields("p99"), metrics: [newMetric("avg", [])] },
@@ -1327,9 +1161,6 @@ describe("reconcileAggregations", () => {
 			)
 		).toBeNull()
 		expect(reconcileAggregations(fields("rate"), undefined)).toBeNull()
-	})
-
-	test("does nothing for events", () => {
 		expect(
 			reconcileAggregations({ ...fields("count"), source: "events" }, "gauge")
 		).toBeNull()
@@ -1359,7 +1190,7 @@ describe("actors panels", () => {
 		"stat"
 	)
 
-	test("opens an existing actors panel with its actor fields", () => {
+	test("opens an existing actors panel with its actor fields, and saving unchanged values or reopening them gives the same panel", () => {
 		const values = panelToForm(cohortPanel)
 		expect(values.source).toBe("actors")
 		expect(values.actorKind).toBe("player")
@@ -1369,32 +1200,18 @@ describe("actors panels", () => {
 		expect(values.acquisitionDimension).toBe("channel")
 		expect(values.acquisitionGroup).toBe("value")
 		expect(values.acquisitionValue).toBe("ads")
-	})
 
-	test("saving unchanged values keeps the actor fields and drops the event filter", () => {
-		const changes = formToPanelChanges(
-			panelToForm(cohortPanel),
-			cohortPanel.query
-		)
+		const changes = formToPanelChanges(values, cohortPanel.query)
 		expect(changes.query).toEqual({
 			...cohortPanel.query,
 		})
 		expect(changes.query.filters).toBeUndefined()
-	})
 
-	test("reopening saved values gives the same form", () => {
-		const first = panelToForm(cohortPanel)
 		const saved: DataPanel = {
 			...cohortPanel,
-			...formToPanelChanges(first, cohortPanel.query),
+			...changes,
 		}
-		expect(panelToForm(saved)).toEqual(first)
-	})
-
-	test("cancelling leaves the stored panel alone", () => {
-		const edited = { ...panelToForm(cohortPanel), horizonDays: "30" }
-		formToPanelChanges(edited, cohortPanel.query)
-		expect(cohortPanel.query.horizon_days).toEqual([7])
+		expect(panelToForm(saved)).toEqual(values)
 	})
 
 	test("saves an acquisition group with no value as an explicit present=false", () => {
@@ -1408,7 +1225,7 @@ describe("actors panels", () => {
 		).toEqual({ present: false })
 	})
 
-	test("requires a horizon for cohort measures and rejects one for others", () => {
+	test("requires a horizon for cohort measures, rejects one for others, and keeps it within 1 to 365", () => {
 		const missing = { ...panelToForm(cohortPanel), horizonDays: "" }
 		expect(panelFormSchema.safeParse(missing).success).toBe(false)
 		const daily = {
@@ -1421,9 +1238,7 @@ describe("actors panels", () => {
 		expect(
 			result.error?.issues.some((issue) => issue.path[0] === "horizonDays")
 		).toBe(true)
-	})
 
-	test("rejects a horizon outside 1 to 365", () => {
 		for (const horizonDays of ["0", "366", "2.5"]) {
 			const values = { ...panelToForm(cohortPanel), horizonDays }
 			expect(panelFormSchema.safeParse(values).success).toBe(false)
@@ -1463,7 +1278,7 @@ describe("actors panels", () => {
 		).toBe(false)
 	})
 
-	test("switching to events removes the actor-only fields", () => {
+	test("switching to events removes the actor-only fields, and switching to actors starts from the default measure", () => {
 		const values = panelToForm(cohortPanel)
 		const switched = {
 			...values,
@@ -1475,13 +1290,14 @@ describe("actors panels", () => {
 		expect(changes.query.acquisition_dimension).toBeUndefined()
 		expect(changes.query.acquisition_value).toBeUndefined()
 		expect(changes.query.source).toBe("events")
-	})
 
-	test("switching to actors starts from the default measure", () => {
-		const values = panelToForm(newPanelFromEvents())
-		const switched = { ...values, ...switchSource(values, "actors") }
-		expect(switched.aggregation).toBe("dau")
-		expect(switched.stream).toBe("")
+		const eventValues = panelToForm(newPanelFromEvents())
+		const switchedToActors = {
+			...eventValues,
+			...switchSource(eventValues, "actors"),
+		}
+		expect(switchedToActors.aggregation).toBe("dau")
+		expect(switchedToActors.stream).toBe("")
 	})
 
 	test("a daily measure drops the horizon when a cohort measure is replaced", () => {

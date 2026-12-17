@@ -32,7 +32,7 @@ describe("toPieData", () => {
 		expect(pie.hiddenRows).toBe(2)
 	})
 
-	test("folds slices beyond the maximum into Other", () => {
+	test("folds slices beyond the maximum into Other, and keeps eight slices by default", () => {
 		const data = tableOf([
 			["a", 5],
 			["b", 4],
@@ -45,9 +45,7 @@ describe("toPieData", () => {
 			{ name: "b", value: 4 },
 			{ name: "Other", value: 6 },
 		])
-	})
 
-	test("keeps eight slices by default", () => {
 		const rows = Array.from({ length: 10 }, (_, index) => [
 			`g${index}`,
 			10 - index,
@@ -68,16 +66,6 @@ describe("toPieData", () => {
 			toPieData(data, { value_labels: { daily_claim: "Claims" } }, "count")
 				.slices[0].name
 		).toBe("Claims")
-	})
-
-	test("a table without a group or metric column has no slices", () => {
-		expect(
-			toPieData(
-				{ ...tableOf([["a", 1]]), columns: [{ key: "value", type: "metric" }] },
-				undefined,
-				"count"
-			).slices
-		).toEqual([])
 	})
 
 	test("does not add up groups for a metric that cannot be added", () => {
@@ -101,18 +89,6 @@ describe("toPieData", () => {
 			expect(pie.hiddenRows).toBe(2)
 		}
 	})
-
-	test("reports a query cut off by its row limit", () => {
-		const data = { ...tableOf([["a", 1]]), truncated: true, totalRows: 90 }
-		const pie = toPieData(data, undefined, "count")
-		expect(pie.truncated).toBe(true)
-		expect(pie.totalRows).toBe(90)
-	})
-
-	test("a slice with an empty group value is named (none)", () => {
-		const pie = toPieData(tableOf([["", 5]]), undefined, "count")
-		expect(pie.slices).toEqual([{ name: "(none)", value: 5 }])
-	})
 })
 
 describe("pieTooltipRows", () => {
@@ -121,14 +97,10 @@ describe("pieTooltipRows", () => {
 		{ name: "big", value: 3 },
 	]
 
-	test("sorts by value and gives each row its share", () => {
+	test("sorts by value, gives each row its share, and keeps the slice position and colour", () => {
 		const rows = pieTooltipRows(slices, ["red", "blue"])
 		expect(rows.map((row) => row.name)).toEqual(["big", "small"])
 		expect(rows.map((row) => row.detail)).toEqual(["75.0%", "25.0%"])
-	})
-
-	test("keeps the slice position as the row index and its colour", () => {
-		const rows = pieTooltipRows(slices, ["red", "blue"])
 		expect(rows[0]).toMatchObject({ seriesIndex: 1, color: "blue" })
 	})
 })

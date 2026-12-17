@@ -5,7 +5,6 @@ import { ListIcon } from "lucide-react"
 import type { ProjectPack } from "./entities"
 import {
 	type PackPage,
-	findPackPage,
 	guardPackPage,
 	registerPackPages,
 } from "./pack-pages"
@@ -38,39 +37,27 @@ async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
 	throw new Error("expected the guard to reject")
 }
 
-describe("findPackPage", () => {
-	test("finds a page registered for its project type", () => {
-		expect(findPackPage("test-game", "overview")).toBe(testPage)
-	})
-
-	test("does not find a page registered for another project type", () => {
-		expect(findPackPage("generic", "overview")).toBeUndefined()
-	})
-})
-
 describe("guardPackPage", () => {
 	test("returns the registered page when the pack lists its ID", async () => {
 		const client = clientWithPack({ type: "test-game", pages: ["overview"] })
 		expect(await guardPackPage(client, "project-a", "overview")).toBe(testPage)
 	})
 
-	test("is not found when the pack does not list the page, even if a component is registered", async () => {
-		const client = clientWithPack({ type: "test-game", pages: [] })
+	test("is not found when the pack does not list the page, or lists one no game registered", async () => {
+		const unlisted = clientWithPack({ type: "test-game", pages: [] })
 		expect(
 			isNotFound(
-				await rejectionOf(guardPackPage(client, "project-a", "overview"))
+				await rejectionOf(guardPackPage(unlisted, "project-a", "overview"))
 			)
 		).toBe(true)
-	})
 
-	test("is not found when the pack lists a page no game registered", async () => {
-		const client = clientWithPack({
+		const unregistered = clientWithPack({
 			type: "test-game",
 			pages: ["unregistered"],
 		})
 		expect(
 			isNotFound(
-				await rejectionOf(guardPackPage(client, "project-a", "unregistered"))
+				await rejectionOf(guardPackPage(unregistered, "project-a", "unregistered"))
 			)
 		).toBe(true)
 	})

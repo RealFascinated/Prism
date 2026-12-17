@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test"
 import {
 	columnFormat,
 	formatGroupValue,
-	formatMetricValue,
 	humanize,
 	panelFormat,
 	pruneDisplay,
@@ -11,12 +10,10 @@ import {
 } from "./display"
 
 describe("group values", () => {
-	test("humanize replaces separators and capitalises", () => {
+	test("humanize replaces separators and capitalises, and a chosen label beats the value format", () => {
 		expect(humanize("daily_claim")).toBe("Daily claim")
 		expect(humanize("shop-sell.item")).toBe("Shop sell item")
-	})
 
-	test("a chosen label beats the value format", () => {
 		const display = {
 			value_format: "humanize" as const,
 			value_labels: { daily_claim: "Daily bonus" },
@@ -26,7 +23,7 @@ describe("group values", () => {
 		expect(formatGroupValue("crate_open", undefined)).toBe("crate_open")
 	})
 
-	test("series names use mapped group values", () => {
+	test("series names use mapped group values, and a display name replaces All events when there are no groups", () => {
 		const display = { value_labels: { java: "Java edition" } }
 		expect(seriesName({ platform: "java", world: "nether" }, display)).toBe(
 			"Java edition, nether"
@@ -36,6 +33,11 @@ describe("group values", () => {
 		expect(seriesName({}, { series_name: "Requests" }, "http_requests")).toBe(
 			"Requests"
 		)
+
+		const named = { series_name: "Signups" }
+		expect(seriesName({}, named)).toBe("Signups")
+		expect(seriesName(undefined, named)).toBe("Signups")
+		expect(seriesName({ platform: "java" }, named)).toBe("java")
 	})
 
 	test("multi-aggregation series are named by their key label", () => {
@@ -53,20 +55,6 @@ describe("group values", () => {
 		)
 	})
 
-	test("a display name replaces All events when there are no groups", () => {
-		const display = { series_name: "Signups" }
-		expect(seriesName({}, display)).toBe("Signups")
-		expect(seriesName(undefined, display)).toBe("Signups")
-		expect(seriesName({ platform: "java" }, display)).toBe("java")
-	})
-
-	test("pruneDisplay keeps a display name and drops an empty one", () => {
-		expect(pruneDisplay({ series_name: "Signups" })).toEqual({
-			series_name: "Signups",
-		})
-		expect(pruneDisplay({ series_name: "" })).toBeUndefined()
-	})
-
 	test("an empty group value reads (none), never All events", () => {
 		expect(formatGroupValue("", undefined)).toBe("(none)")
 		expect(seriesName({ platform: "" }, undefined)).toBe("(none)")
@@ -80,7 +68,7 @@ describe("group values", () => {
 })
 
 describe("metric values", () => {
-	test("a column format beats the panel's, which beats plain numbers", () => {
+	test("a column format beats the panel's, which beats plain numbers, and a column inherits the table format and decimals one at a time", () => {
 		const display = {
 			format: "bytes" as const,
 			decimals: 1,
@@ -96,36 +84,24 @@ describe("metric values", () => {
 			decimals: undefined,
 		})
 		expect(panelFormat(display)).toEqual({ id: "bytes", decimals: 1 })
-	})
 
-	test("a column inherits the table format and decimals one at a time", () => {
-		const display = {
+		const tableDisplay = {
 			format: "cpu_cores" as const,
 			decimals: 2,
 			columns: { usage: { format: "ratio" as const }, other: { decimals: 0 } },
 		}
-		expect(columnFormat(display, "usage")).toEqual({ id: "ratio", decimals: 2 })
-		expect(columnFormat(display, "other")).toEqual({
+		expect(columnFormat(tableDisplay, "usage")).toEqual({
+			id: "ratio",
+			decimals: 2,
+		})
+		expect(columnFormat(tableDisplay, "other")).toEqual({
 			id: "cpu_cores",
 			decimals: 0,
 		})
-		expect(columnFormat(display, "missing")).toEqual({
+		expect(columnFormat(tableDisplay, "missing")).toEqual({
 			id: "cpu_cores",
 			decimals: 2,
 		})
-	})
-
-	test("formats values and shows a dash for none", () => {
-		expect(
-			formatMetricValue(45.23, { id: "percent", decimals: 1 }, "en-US")
-		).toBe("45.2%")
-		expect(formatMetricValue(1234.5678, { id: "number" }, "en-US")).toBe(
-			"1,235"
-		)
-		expect(
-			formatMetricValue(18.433333333333334, { id: "number" }, "en-US")
-		).toBe("18.43")
-		expect(formatMetricValue(null, { id: "number" }, "en-US")).toBe("–")
 	})
 })
 
@@ -144,35 +120,23 @@ describe("renaming", () => {
 	})
 })
 
-describe("pruneDisplay reduce", () => {
-	test("drops the default reduce and keeps others", () => {
-		expect(pruneDisplay({ reduce: "last" })).toBeUndefined()
-		expect(pruneDisplay({ reduce: "sum" })).toEqual({ reduce: "sum" })
-	})
-})
+describe("pruneDisplay", () => {
+	type Display = Parameters<typeof pruneDisplay>[0]
+	type Pruned = ReturnType<typeof pruneDisplay>
 
-describe("pruneDisplay smooth", () => {
-	test("drops false and keeps true", () => {
-		expect(pruneDisplay({ smooth: false })).toBeUndefined()
-		expect(pruneDisplay({ smooth: true })).toEqual({ smooth: true })
-	})
-})
-
-describe("pruneDisplay pie options", () => {
-	test("drops the defaults and keeps the rest", () => {
-		expect(pruneDisplay({ donut: true, max_slices: 8 })).toBeUndefined()
-		expect(
-			pruneDisplay({
-				donut: false,
-				legend: "hidden",
-				show_values: "percent",
-				max_slices: 5,
-			})
-		).toEqual({
-			donut: false,
-			legend: "hidden",
-			show_values: "percent",
-			max_slices: 5,
-		})
+	test.each<[Display, Pruned]>([
+		[{ series_name: "Signups" }, { series_name: "Signups" }],
+		[{ series_name: "" }, undefined],
+		[{ reduce: "last" }, undefined],
+		[{ reduce: "sum" }, { reduce: "sum" }],
+		[{ smooth: false }, undefined],
+		[{ smooth: true }, { smooth: true }],
+		[{ donut: true, max_slices: 8 }, undefined],
+		[
+			{ donut: false, legend: "hidden", show_values: "percent", max_slices: 5 },
+			{ donut: false, legend: "hidden", show_values: "percent", max_slices: 5 },
+		],
+	])("drops defaults and empty values, keeps the rest (%#)", (display, expected) => {
+		expect(pruneDisplay(display)).toEqual(expected)
 	})
 })

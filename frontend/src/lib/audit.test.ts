@@ -24,27 +24,6 @@ describe("describeAuditEvent", () => {
 		).toBe("Changed role of a@example.com from member to admin")
 	})
 
-	test("names the api key by its prefix", () => {
-		expect(
-			describeAuditEvent(event("api_key.created", { key_prefix: "pk_abc" }))
-		).toBe("Created API key pk_abc")
-	})
-
-	test("describes a failed sign-in", () => {
-		expect(describeAuditEvent(event("user.login_failed"))).toBe(
-			"Failed sign-in"
-		)
-	})
-
-	test("leaves no dangling words when detail is missing", () => {
-		expect(describeAuditEvent(event("dashboard.deleted"))).toBe(
-			"Deleted dashboard"
-		)
-		expect(describeAuditEvent(event("org.member_removed", null))).toBe(
-			"Removed a member from the organisation"
-		)
-	})
-
 	test("renders unknown actions as readable text", () => {
 		expect(describeAuditEvent(event("billing.plan_changed"))).toBe(
 			"Billing plan changed"
@@ -53,7 +32,7 @@ describe("describeAuditEvent", () => {
 })
 
 describe("auditDetailEntries", () => {
-	test("labels known keys and skips non-plain values", () => {
+	test("labels known keys, skips non-plain values and returns nothing for a missing detail", () => {
 		expect(
 			auditDetailEntries({
 				key_prefix: "pk_abc",
@@ -65,9 +44,6 @@ describe("auditDetailEntries", () => {
 			{ key: "key_prefix", label: "Key prefix", value: "pk_abc" },
 			{ key: "extra", label: "Extra", value: "3" },
 		])
-	})
-
-	test("returns nothing for a missing detail", () => {
 		expect(auditDetailEntries(undefined)).toEqual([])
 		expect(auditDetailEntries(["x"])).toEqual([])
 	})

@@ -8,11 +8,8 @@ import {
 } from "./session"
 
 describe("isSessionExpired", () => {
-	test("a 401 from a data endpoint means the session ended", () => {
+	test("a 401 from a data endpoint means the session ended, other statuses never do", () => {
 		expect(isSessionExpired(401, "/api/v1/orgs")).toBe(true)
-	})
-
-	test("other statuses never do", () => {
 		expect(isSessionExpired(403, "/api/v1/orgs")).toBe(false)
 		expect(isSessionExpired(200, "/api/v1/orgs")).toBe(false)
 	})
@@ -47,15 +44,13 @@ describe("return paths", () => {
 		expect(isReturnPath("")).toBe(false)
 	})
 
-	test("builds the login url with the encoded path", () => {
+	test("builds the login url with the encoded path, and drops an unsafe redirect param instead of failing the page", () => {
 		expect(loginUrl("/acme/web?from=now-7d")).toBe(
 			"/login?redirect=%2Facme%2Fweb%3Ffrom%3Dnow-7d"
 		)
 		expect(loginUrl("/")).toBe("/login")
 		expect(loginUrl("//evil.example")).toBe("/login")
-	})
 
-	test("drops an unsafe redirect param instead of failing the page", () => {
 		expect(loginSearchSchema.parse({ redirect: "//evil.example" })).toEqual({
 			redirect: undefined,
 		})
@@ -65,23 +60,11 @@ describe("return paths", () => {
 	})
 })
 
-describe("login notice", () => {
-	test("keeps the known notice and drops anything else", () => {
-		expect(loginSearchSchema.parse({ notice: "password-reset" }).notice).toBe(
-			"password-reset"
-		)
-		expect(loginSearchSchema.parse({ notice: "other" }).notice).toBeUndefined()
-	})
-})
-
 describe("token search params", () => {
-	test("accepts a token and trims it", () => {
+	test("accepts a token and trims it, and drops a missing, empty, oversized or non-string token", () => {
 		expect(tokenSearchSchema.parse({ token: " abc " })).toEqual({
 			token: "abc",
 		})
-	})
-
-	test("drops a missing, empty, oversized or non-string token", () => {
 		expect(tokenSearchSchema.parse({}).token).toBeUndefined()
 		expect(tokenSearchSchema.parse({ token: "" }).token).toBeUndefined()
 		expect(

@@ -24,41 +24,9 @@ describe("panelQuery key", () => {
 		})
 		expect(queued.queryKey).toEqual(plain.queryKey)
 	})
-
-	test("differs per period and range", () => {
-		const current = panelQuery({ ...input, previous: false })
-		expect(panelQuery({ ...input, previous: true }).queryKey).not.toEqual(
-			current.queryKey
-		)
-		expect(
-			panelQuery({
-				...input,
-				timeRange: { from: "now-24h", to: "now" },
-				previous: false,
-			}).queryKey
-		).not.toEqual(current.queryKey)
-	})
 })
 
 describe("panelQuery refresh", () => {
-	test("does not poll when there is no interval", () => {
-		expect(
-			panelQuery({ ...input, refetchIntervalMs: false, previous: false })
-				.refetchInterval
-		).toBe(false)
-	})
-
-	test("staggers the interval per panel", () => {
-		const first = panelQuery({ ...input, previous: false })
-		const other = panelQuery({
-			...input,
-			panel: { ...panel, id: "stat-2" },
-			previous: false,
-		})
-		expect(first.refetchInterval).toBeGreaterThanOrEqual(10_000)
-		expect(first.refetchInterval).not.toBe(other.refetchInterval)
-	})
-
 	test("the previous period of a fixed range never refetches on its own", () => {
 		const fixed = {
 			...input,

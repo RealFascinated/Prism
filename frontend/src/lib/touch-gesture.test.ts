@@ -7,18 +7,14 @@ import {
 } from "./touch-gesture"
 
 describe("classifyTouchMove", () => {
-	it("stays pending below the slop", () => {
-		expect(classifyTouchMove(2, 3)).toBe("pending")
-	})
-
-	it("treats mostly horizontal movement as a scrub", () => {
-		expect(classifyTouchMove(touchSlop + 4, 3)).toBe("scrub")
-		expect(classifyTouchMove(-30, 10)).toBe("scrub")
-	})
-
-	it("treats mostly vertical movement as a scroll", () => {
-		expect(classifyTouchMove(2, 20)).toBe("scroll")
-		expect(classifyTouchMove(10, -10)).toBe("scroll")
+	it.each([
+		[2, 3, "pending"],
+		[touchSlop + 4, 3, "scrub"],
+		[-30, 10, "scrub"],
+		[2, 20, "scroll"],
+		[10, -10, "scroll"],
+	] as const)("classifies a move of (%i, %i) as %s", (deltaX, deltaY, expected) => {
+		expect(classifyTouchMove(deltaX, deltaY)).toBe(expected)
 	})
 })
 

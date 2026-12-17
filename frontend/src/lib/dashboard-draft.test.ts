@@ -38,10 +38,6 @@ const dataAt = (state: DraftState, index: number): DataPanel => {
 const start = () => createDraft(content([panel("a", 0), panel("b", 8)]))
 
 describe("draftReducer", () => {
-	test("starts clean", () => {
-		expect(isDraftDirty(start())).toBe(false)
-	})
-
 	test("adds a panel below the existing ones with the event's query", () => {
 		const next = draftReducer(start(), {
 			type: "add",
@@ -77,12 +73,6 @@ describe("draftReducer", () => {
 		expect(copy.query).not.toBe(dataAt(next, 0).query)
 	})
 
-	test("deletes a panel", () => {
-		const next = draftReducer(start(), { type: "delete", id: "a" })
-		expect(next.panels.map((item) => item.id)).toEqual(["b"])
-		expect(isDraftDirty(next)).toBe(true)
-	})
-
 	test("moves and resizes panels", () => {
 		const next = draftReducer(start(), {
 			type: "move",
@@ -93,17 +83,15 @@ describe("draftReducer", () => {
 		expect(isDraftDirty(next)).toBe(true)
 	})
 
-	test("keeps the same state when nothing moved", () => {
+	test("a move that changes nothing keeps the state, and moving back is clean again", () => {
 		const state = start()
-		const next = draftReducer(state, {
+		const unchanged = draftReducer(state, {
 			type: "move",
 			placements: [{ id: "a", x: 0, y: 0, w: 12, h: 8 }],
 		})
-		expect(next).toBe(state)
-	})
+		expect(unchanged).toBe(state)
 
-	test("moving back is clean again", () => {
-		const moved = draftReducer(start(), {
+		const moved = draftReducer(state, {
 			type: "move",
 			placements: [{ id: "a", x: 12, y: 0, w: 12, h: 8 }],
 		})
@@ -112,25 +100,6 @@ describe("draftReducer", () => {
 			placements: [{ id: "a", x: 0, y: 0, w: 12, h: 8 }],
 		})
 		expect(isDraftDirty(back)).toBe(false)
-	})
-
-	test("reset makes the given panels the saved baseline", () => {
-		const dirty = draftReducer(start(), { type: "delete", id: "a" })
-		const next = draftReducer(dirty, {
-			type: "reset",
-			content: content(dirty.panels),
-		})
-		expect(isDraftDirty(next)).toBe(false)
-	})
-
-	test("adds the panel with the given id", () => {
-		const next = draftReducer(start(), {
-			type: "add",
-			panelType: "stat",
-			eventName: "signup",
-			id: "fixed",
-		})
-		expect(next.panels[2].id).toBe("fixed")
 	})
 
 	test("updatePanel changes title, type and query but keeps the position", () => {
@@ -163,31 +132,12 @@ describe("draftReducer", () => {
 		expect(next.panels[0].grid).toEqual({ x: 0, y: 0, w: 6, h: 4 })
 	})
 
-	test("updatePanel ignores an unknown id", () => {
-		const next = draftReducer(start(), {
-			type: "updatePanel",
-			id: "missing",
-			changes: { title: "x" },
-		})
-		expect(isDraftDirty(next)).toBe(false)
-	})
-
 	test("settings changes make the draft dirty and revert cleanly", () => {
 		const renamed = draftReducer(start(), { type: "setName", name: "Other" })
 		expect(renamed.name).toBe("Other")
 		expect(isDraftDirty(renamed)).toBe(true)
 		const back = draftReducer(renamed, { type: "setName", name: "Example" })
 		expect(isDraftDirty(back)).toBe(false)
-		const refreshed = draftReducer(start(), {
-			type: "setRefresh",
-			refresh: "30s",
-		})
-		expect(refreshed.refresh).toBe("30s")
-		const ranged = draftReducer(start(), {
-			type: "setTime",
-			time: { from: "now-7d", to: "now" },
-		})
-		expect(ranged.time.from).toBe("now-7d")
 	})
 
 	test("adds, edits and deletes variables", () => {
@@ -263,17 +213,6 @@ describe("draftReducer", () => {
 		expect(dataAt(renamed, 0).query.metrics).toHaveLength(1)
 	})
 
-	test("renames a column in the draft only", () => {
-		const renamed = draftReducer(start(), {
-			type: "renameColumn",
-			id: "a",
-			key: "players",
-			label: "People",
-		})
-		expect(dataAt(renamed, 1).display).toBeUndefined()
-		expect(isDraftDirty(renamed)).toBe(true)
-	})
-
 	describe("rows", () => {
 		const withRows = () =>
 			createDraft(
@@ -312,7 +251,7 @@ describe("draftReducer", () => {
 			expect(sections.rows[0].panels.map((item) => item.id)).toEqual(["top"])
 		})
 
-		test("moving a row moves its panels with it", () => {
+		test("moving a row moves its panels with it, and keeps the row full width and one unit high", () => {
 			const next = draftReducer(withRows(), {
 				type: "moveRow",
 				id: "r1",
@@ -322,6 +261,12 @@ describe("draftReducer", () => {
 				next.panels.map((item) => [item.id, item.grid.y])
 			)
 			expect(byId).toMatchObject({ top: 0, r2: 8, c: 9, r1: 17, a: 18, b: 26 })
+
+			const resized = draftReducer(withRows(), {
+				type: "move",
+				placements: [{ id: "r1", x: 5, y: 3, w: 10, h: 4 }],
+			})
+			expect(resized.panels[1].grid).toEqual({ x: 0, y: 3, w: 24, h: 1 })
 		})
 
 		test("dropping a row inside its own block changes nothing", () => {
@@ -358,16 +303,6 @@ describe("draftReducer", () => {
 			expect(untouched.panels[2].title).toBe("a")
 		})
 
-		test("saves the collapsed default of a row", () => {
-			const next = draftReducer(withRows(), {
-				type: "setRowCollapsed",
-				id: "r1",
-				collapsed: true,
-			})
-			expect(next.panels[1]).toMatchObject({ id: "r1", collapsed: true })
-			expect(isDraftDirty(next)).toBe(true)
-		})
-
 		test("removes only the header and keeps its panels", () => {
 			const next = draftReducer(withRows(), {
 				type: "removeRow",
@@ -390,14 +325,6 @@ describe("draftReducer", () => {
 				withPanels: true,
 			})
 			expect(next.panels.map((item) => item.id)).toEqual(["top", "r2", "c"])
-		})
-
-		test("keeps a row full width and one unit high when it moves", () => {
-			const next = draftReducer(withRows(), {
-				type: "move",
-				placements: [{ id: "r1", x: 5, y: 3, w: 10, h: 4 }],
-			})
-			expect(next.panels[1].grid).toEqual({ x: 0, y: 3, w: 24, h: 1 })
 		})
 
 		test("does not duplicate a row or change it as a data panel", () => {

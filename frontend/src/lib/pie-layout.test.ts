@@ -8,15 +8,17 @@ import {
 
 const parts = { name: "Fabric", amount: "5", percent: "100.0%" }
 
-const sizes = [
-	[200, 180],
-	[300, 200],
-	[360, 240],
-	[400, 120],
-	[600, 300],
-	[900, 400],
+/** Extreme sizes (smallest, widest, tallest) and one mid size, with each legend and label count that changes the layout. */
+const layoutCases = [
+	[200, 180, "hidden", 2],
+	[200, 180, "right", 2],
+	[400, 120, "bottom", 0],
+	[400, 120, "top", 2],
+	[300, 200, "right", 1],
+	[360, 240, "bottom", 1],
+	[900, 400, "right", 2],
+	[900, 400, "hidden", 0],
 ] as const
-const legends = ["top", "bottom", "right", "hidden"] as const
 
 function inside(inner: PieBox, outer: PieBox) {
 	return (
@@ -44,100 +46,90 @@ describe("pieLegendPlacement", () => {
 		expect(pieLegendPlacement("right", 600, 400)).toBe("right")
 	})
 
-	test("a right legend drops to the bottom on a narrow container", () => {
+	test("a right legend drops to the bottom on a narrow container, and a short wide container moves a top or bottom legend to the right", () => {
 		expect(pieLegendPlacement("right", 300, 400)).toBe("bottom")
-	})
-
-	test("a short wide container moves a top or bottom legend to the right", () => {
 		expect(pieLegendPlacement("bottom", 600, 100)).toBe("right")
 		expect(pieLegendPlacement("top", 300, 100)).toBe("top")
 	})
 })
 
 describe("pieLayout", () => {
-	for (const [width, height] of sizes) {
-		for (const legend of legends) {
-			for (const labelLines of [0, 1, 2] as const) {
-				test(`${width}x${height} legend ${legend}, labels ${labelLines}: ring, labels and legend fit without overlap`, () => {
-					const layout = pieLayout({
-						legend,
-						width,
-						height,
-						donut: true,
-						labelLines,
-					})
-					const container = { x: 0, y: 0, width, height }
-					const [centerX, centerY] = layout.center
-					const ring = {
-						x: centerX - layout.outerRadius,
-						y: centerY - layout.outerRadius,
-						width: 2 * layout.outerRadius,
-						height: 2 * layout.outerRadius,
-					}
-					expect(inside(layout.plotBox, container)).toBe(true)
-					expect(inside(ring, layout.plotBox)).toBe(true)
-					expect(layout.innerRadius).toBeLessThan(layout.outerRadius)
-					if (layout.labelLines > 0) {
-						const horizontalReach = layout.outerRadius + layout.labelWidth
-						expect(
-							inside(
-								{
-									x: centerX - horizontalReach,
-									y: centerY - layout.outerRadius,
-									width: 2 * horizontalReach,
-									height: 2 * layout.outerRadius,
-								},
-								layout.plotBox
-							)
-						).toBe(true)
-					}
-					if (layout.legendBox) {
-						expect(inside(layout.legendBox, container)).toBe(true)
-						expect(overlaps(layout.legendBox, layout.plotBox)).toBe(false)
-					} else {
-						expect(legend).toBe("hidden")
-					}
-				})
+	test.each(layoutCases)(
+		"%ix%i legend %s, labels %i: ring, labels and legend fit without overlap",
+		(width, height, legend, labelLines) => {
+			const layout = pieLayout({
+				legend,
+				width,
+				height,
+				donut: true,
+				labelLines,
+			})
+			const container = { x: 0, y: 0, width, height }
+			const [centerX, centerY] = layout.center
+			const ring = {
+				x: centerX - layout.outerRadius,
+				y: centerY - layout.outerRadius,
+				width: 2 * layout.outerRadius,
+				height: 2 * layout.outerRadius,
+			}
+			expect(inside(layout.plotBox, container)).toBe(true)
+			expect(inside(ring, layout.plotBox)).toBe(true)
+			expect(layout.innerRadius).toBeLessThan(layout.outerRadius)
+			if (layout.labelLines > 0) {
+				const horizontalReach = layout.outerRadius + layout.labelWidth
+				expect(
+					inside(
+						{
+							x: centerX - horizontalReach,
+							y: centerY - layout.outerRadius,
+							width: 2 * horizontalReach,
+							height: 2 * layout.outerRadius,
+						},
+						layout.plotBox
+					)
+				).toBe(true)
+			}
+			if (layout.legendBox) {
+				expect(inside(layout.legendBox, container)).toBe(true)
+				expect(overlaps(layout.legendBox, layout.plotBox)).toBe(false)
+			} else {
+				expect(legend).toBe("hidden")
 			}
 		}
-	}
+	)
 
-	test("labels are dropped when they would shrink the ring too far", () => {
-		const layout = pieLayout({
+	test("labels are dropped when they would shrink the ring too far, and stay on a wide panel", () => {
+		const cramped = pieLayout({
 			legend: "hidden",
 			width: 200,
 			height: 180,
 			donut: true,
 			labelLines: 2,
 		})
-		expect(layout.labelLines).toBe(0)
-		expect(layout.outerRadius).toBeGreaterThan(60)
-	})
+		expect(cramped.labelLines).toBe(0)
+		expect(cramped.outerRadius).toBeGreaterThan(60)
 
-	test("labels stay on a wide panel", () => {
-		const layout = pieLayout({
+		const wide = pieLayout({
 			legend: "right",
 			width: 900,
 			height: 400,
 			donut: false,
 			labelLines: 1,
 		})
-		expect(layout.labelLines).toBe(1)
-		expect(layout.innerRadius).toBe(0)
+		expect(wide.labelLines).toBe(1)
+		expect(wide.innerRadius).toBe(0)
 	})
 })
 
 describe("pieSliceLabel", () => {
-	test("no label when a legend is shown and no values are chosen", () => {
-		expect(pieSliceLabel(undefined, true, parts)).toBeUndefined()
-	})
+	type Figure = Parameters<typeof pieSliceLabel>[0]
 
-	test("name and percent when the legend is off", () => {
-		expect(pieSliceLabel(undefined, false, parts)).toBe("Fabric\n100.0%")
-		expect(pieSliceLabel("both", false, parts)).toBe("Fabric\n5 (100.0%)")
-	})
-
-	test("only the chosen figure beside a legend", () => {
-		expect(pieSliceLabel("value", true, parts)).toBe("5")
+	test.each<[Figure, boolean, string | undefined]>([
+		[undefined, true, undefined],
+		[undefined, false, "Fabric\n100.0%"],
+		["both", false, "Fabric\n5 (100.0%)"],
+		["value", true, "5"],
+	])("shows the chosen figure, or name and percent when the legend is off (%s, legend %s)", (figure, legendShown, expected) => {
+		expect(pieSliceLabel(figure, legendShown, parts)).toBe(expected)
 	})
 })

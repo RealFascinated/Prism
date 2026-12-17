@@ -12,18 +12,16 @@ const column = (
 })
 
 describe("cardLayout", () => {
-	test("uses the first column as the title by default", () => {
+	test("uses the first column as the title by default, or the column marked primary", () => {
 		const columns = [column("name"), column("kind")]
 		const layout = cardLayout(columns)
 		expect(layout.title).toBe(columns[0])
 		expect(layout.fields).toEqual([columns[1]])
-	})
 
-	test("prefers the column marked primary", () => {
-		const columns = [column("kind"), column("name", { primary: true })]
-		const layout = cardLayout(columns)
-		expect(layout.title).toBe(columns[1])
-		expect(layout.fields).toEqual([columns[0]])
+		const primary = [column("kind"), column("name", { primary: true })]
+		const primaryLayout = cardLayout(primary)
+		expect(primaryLayout.title).toBe(primary[1])
+		expect(primaryLayout.fields).toEqual([primary[0]])
 	})
 
 	test("drops table-only columns from the card", () => {

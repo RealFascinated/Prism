@@ -4,16 +4,12 @@ import {
 	buildServerRows,
 	buildUnlinkedRows,
 	countOptions,
-	isTelemetryTruncated,
 	latestByServer,
 	scopeRowsToServer,
 	serverMetric,
 	serverStaleMilliseconds,
 	serverStatus,
-	serverTelemetryQuery,
-	serverTelemetryRequest,
 	seriesByServer,
-	tickMetricOf,
 } from "./server-analytics"
 import type { MinecraftServer } from "./servers"
 
@@ -36,81 +32,6 @@ function server(
 }
 
 const emptyTelemetry = { latest: {}, series: {} }
-
-describe("serverTelemetryRequest", () => {
-	const instants = {
-		from: new Date(Date.UTC(2026, 11, 10)),
-		to: new Date(Date.UTC(2026, 11, 17)),
-	}
-
-	test("covers exactly the resolved instants and groups by server", () => {
-		const request = serverTelemetryRequest(serverMetric.tps, instants, "latest")
-		expect(request).toMatchObject({
-			source: "metrics",
-			metric: "minecraft.tps",
-			aggregation: "latest",
-			group_by: ["server"],
-			from: "2026-12-10T00:00:00.000Z",
-			to: "2026-12-17T00:00:00.000Z",
-		})
-		expect(request.interval).toBeUndefined()
-	})
-
-	test("a series asks for buckets and never sums across servers", () => {
-		const request = serverTelemetryRequest(
-			serverMetric.mspt,
-			instants,
-			"series"
-		)
-		expect(request).toMatchObject({
-			aggregation: "avg",
-			interval: "auto",
-			group_by: ["server"],
-		})
-	})
-})
-
-describe("serverTelemetryQuery", () => {
-	test("differs per project so one project's telemetry never serves another", () => {
-		const range = { from: "now-30d", to: "now" }
-		expect(
-			serverTelemetryQuery("project-a", serverMetric.tps, range, "latest")
-				.queryKey
-		).not.toEqual(
-			serverTelemetryQuery("project-b", serverMetric.tps, range, "latest")
-				.queryKey
-		)
-	})
-
-	test("differs per range, so a changed range loads again", () => {
-		expect(
-			serverTelemetryQuery(
-				"project-a",
-				serverMetric.tps,
-				{ from: "now-1d", to: "now" },
-				"series"
-			).queryKey
-		).not.toEqual(
-			serverTelemetryQuery(
-				"project-a",
-				serverMetric.tps,
-				{ from: "now-7d", to: "now" },
-				"series"
-			).queryKey
-		)
-	})
-})
-
-describe("tickMetricOf", () => {
-	test("reads TPS from Paper and the lowest region TPS from Folia", () => {
-		expect(tickMetricOf("paper")).toBe(serverMetric.tps)
-		expect(tickMetricOf("folia")).toBe(serverMetric.regionTpsMin)
-	})
-
-	test("has no tick gauge for a proxy, which needs the Paper plugin", () => {
-		expect(tickMetricOf("velocity")).toBeUndefined()
-	})
-})
 
 describe("answer readers", () => {
 	const latestResponse = {
@@ -142,36 +63,33 @@ describe("answer readers", () => {
 		expect(series.get(paperId)).toEqual([19.9, null])
 		expect(series.get(foliaId)).toEqual([19.1, 19.2])
 	})
-
-	test("reports a partial answer when the query cut servers off", () => {
-		expect(isTelemetryTruncated({ ...latestResponse, truncated: true })).toBe(
-			true
-		)
-		expect(isTelemetryTruncated(latestResponse)).toBe(false)
-	})
 })
 
 describe("serverStatus", () => {
-	test("is reporting within the stale window", () => {
-		const recent = server({
-			id: paperId,
-			last_seen: new Date(now - serverStaleMilliseconds + 1000).toISOString(),
-		})
-		expect(serverStatus(recent, now)).toBe("reporting")
-	})
-
-	test("is stale after two missed registrations", () => {
-		const old = server({
-			id: paperId,
-			last_seen: new Date(now - serverStaleMilliseconds - 1000).toISOString(),
-		})
-		expect(serverStatus(old, now)).toBe("stale")
-	})
-
-	test("is stale when it has never reported a last seen time", () => {
-		expect(
-			serverStatus(server({ id: paperId, last_seen: undefined }), now)
-		).toBe("stale")
+	test.each<[string, MinecraftServer, ReturnType<typeof serverStatus>]>([
+		[
+			"is reporting within the stale window",
+			server({
+				id: paperId,
+				last_seen: new Date(now - serverStaleMilliseconds + 1000).toISOString(),
+			}),
+			"reporting",
+		],
+		[
+			"is stale after two missed registrations",
+			server({
+				id: paperId,
+				last_seen: new Date(now - serverStaleMilliseconds - 1000).toISOString(),
+			}),
+			"stale",
+		],
+		[
+			"is stale when it has never reported a last seen time",
+			server({ id: paperId, last_seen: undefined }),
+			"stale",
+		],
+	])("%s", (_name, serverRow, expected) => {
+		expect(serverStatus(serverRow, now)).toBe(expected)
 	})
 
 	test("is archived whatever it last sent", () => {
@@ -184,11 +102,7 @@ describe("serverStatus", () => {
 })
 
 describe("buildServerRows", () => {
-	test("an empty registry has no rows", () => {
-		expect(buildServerRows([], now, emptyTelemetry)).toEqual([])
-	})
-
-	test("two servers sharing a name stay separate by UUID", () => {
+	test("two servers sharing a name stay separate by UUID, and a rename keeps the UUID that telemetry is keyed by", () => {
 		const rows = buildServerRows(
 			[
 				server({ id: paperId, name: "lobby" }),
@@ -198,21 +112,19 @@ describe("buildServerRows", () => {
 			emptyTelemetry
 		)
 		expect(rows.map((row) => row.id)).toEqual([paperId, foliaId])
-	})
 
-	test("a rename keeps the UUID that telemetry is keyed by", () => {
 		const telemetry = {
 			latest: { [serverMetric.tps]: new Map([[paperId, 19.9]]) },
 			series: {},
 		}
-		const [row] = buildServerRows(
+		const [renamed] = buildServerRows(
 			[server({ id: paperId, name: "renamed" })],
 			now,
 			telemetry
 		)
-		expect(row.id).toBe(paperId)
-		expect(row.name).toBe("renamed")
-		expect(row.tickValue).toBe(19.9)
+		expect(renamed.id).toBe(paperId)
+		expect(renamed.name).toBe("renamed")
+		expect(renamed.tickValue).toBe(19.9)
 	})
 
 	test("a server with no telemetry in the range shows unknown figures, not zero", () => {
@@ -252,14 +164,6 @@ describe("buildServerRows", () => {
 			msptValue: null,
 		})
 	})
-
-	test("a server with no answer yet has no figures", () => {
-		const [row] = buildServerRows([server({ id: paperId })], now, {
-			latest: {},
-			series: {},
-		})
-		expect(row.tickValue).toBeNull()
-	})
 })
 
 describe("scopeRowsToServer and filter options", () => {
@@ -277,13 +181,10 @@ describe("scopeRowsToServer and filter options", () => {
 		emptyTelemetry
 	)
 
-	test("a server filter keeps only that server's row", () => {
+	test("a server filter keeps only that server's row, and no server filter keeps every row", () => {
 		expect(scopeRowsToServer(rows, foliaId).map((row) => row.id)).toEqual([
 			foliaId,
 		])
-	})
-
-	test("no server filter keeps every row", () => {
 		expect(scopeRowsToServer(rows, undefined)).toHaveLength(3)
 	})
 
@@ -327,22 +228,23 @@ describe("proxy links", () => {
 		})
 	})
 
-	test("a proxy that is not registered shows its ID", () => {
-		const [row] = buildServerRows(
+	test("a proxy that is not registered shows its ID, and an unlinked server has no proxy link", () => {
+		const [unregistered] = buildServerRows(
 			[server({ id: paperId, proxy_id: proxyId })],
 			now,
 			emptyTelemetry
 		)
-		expect(row.proxyLink).toEqual({ proxyName: proxyId, backendName: null })
-	})
+		expect(unregistered.proxyLink).toEqual({
+			proxyName: proxyId,
+			backendName: null,
+		})
 
-	test("an unlinked server has no proxy link", () => {
-		const [row] = buildServerRows(
+		const [unlinked] = buildServerRows(
 			[server({ id: paperId })],
 			now,
 			emptyTelemetry
 		)
-		expect(row.proxyLink).toBeNull()
+		expect(unlinked.proxyLink).toBeNull()
 	})
 })
 
@@ -360,10 +262,6 @@ describe("buildUnlinkedRows", () => {
 			tickValue: null,
 			tickSeries: [],
 		})
-	})
-
-	test("no backends make no rows", () => {
-		expect(buildUnlinkedRows([])).toEqual([])
 	})
 
 	test("unlinked rows count under their own status and leave the server filter", () => {

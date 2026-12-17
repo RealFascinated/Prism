@@ -8,10 +8,15 @@ const tps: Threshold[] = [
 ]
 
 describe("thresholdColor", () => {
-	test("the first matching rule wins", () => {
+	test("the first matching rule wins, and no match, no value or no rules means the default colour", () => {
 		expect(thresholdColor(10, tps)).toBe("red")
 		expect(thresholdColor(17, tps)).toBe("yellow")
 		expect(thresholdColor(19, tps)).toBe("green")
+		expect(
+			thresholdColor(25, [{ op: "gt", value: 50, color: "red" }])
+		).toBeUndefined()
+		expect(thresholdColor(null, tps)).toBeUndefined()
+		expect(thresholdColor(1, undefined)).toBeUndefined()
 	})
 
 	test("every operator compares as named", () => {
@@ -24,13 +29,5 @@ describe("thresholdColor", () => {
 		expect(thresholdColor(6, rule("eq"))).toBeUndefined()
 		expect(thresholdColor(5, rule("gte"))).toBe("blue")
 		expect(thresholdColor(5, rule("gt"))).toBeUndefined()
-	})
-
-	test("no match, no value or no rules means the default colour", () => {
-		expect(
-			thresholdColor(25, [{ op: "gt", value: 50, color: "red" }])
-		).toBeUndefined()
-		expect(thresholdColor(null, tps)).toBeUndefined()
-		expect(thresholdColor(1, undefined)).toBeUndefined()
 	})
 })

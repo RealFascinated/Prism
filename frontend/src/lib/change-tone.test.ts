@@ -16,16 +16,15 @@ describe("changeTone", () => {
 		expect(changeTone(99.99, 100)).toBe("neutral")
 	})
 
-	test("is neutral without a usable previous value", () => {
-		expect(changeTone(10, null)).toBe("neutral")
-		expect(changeTone(null, 10)).toBe("neutral")
-		expect(changeTone(10, 0)).toBe("neutral")
-	})
-
-	test("is neutral for infinite or NaN values", () => {
-		expect(changeTone(Number.POSITIVE_INFINITY, 10)).toBe("neutral")
-		expect(changeTone(10, Number.NEGATIVE_INFINITY)).toBe("neutral")
-		expect(changeTone(Number.NaN, 10)).toBe("neutral")
-		expect(changeTone(10, Number.NaN)).toBe("neutral")
+	test.each([
+		[10, null],
+		[null, 10],
+		[10, 0],
+		[Number.POSITIVE_INFINITY, 10],
+		[10, Number.NEGATIVE_INFINITY],
+		[Number.NaN, 10],
+		[10, Number.NaN],
+	])("is neutral without a usable value (%p, %p)", (current, previous) => {
+		expect(changeTone(current, previous)).toBe("neutral")
 	})
 })

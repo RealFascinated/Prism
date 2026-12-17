@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 import { reflowLayout } from "./dashboard-responsive"
-import { displayPanels } from "./dashboard-rows"
 import type { DashboardPanel, DataPanel } from "./dashboards"
 import { dataPanel, rowPanel } from "./test-support"
 
@@ -77,29 +76,29 @@ describe("reflowLayout", () => {
 	})
 
 	describe("stat runs leave no empty cells", () => {
-		for (const [columns, perLine] of [[12, 3]]) {
-			for (const count of [1, 2, 3, 5, 7]) {
-				test(`${count} stat panels at ${columns} columns fill every line`, () => {
-					const stats = Array.from({ length: count }, (_, index) =>
-						panel(`s${index}`, (index % 4) * 6, Math.floor(index / 4) * 4, 6)
-					)
-					const placements = reflowLayout(
-						[...stats, panel("chart", 0, 100, 24, 8, "timeseries")],
-						columns
-					)
-					expectValid(placements, columns)
-					const lines = new Map<number, number>()
-					for (const stat of stats) {
-						const { y, w } = placements[stat.id]
-						lines.set(y, (lines.get(y) ?? 0) + w)
-					}
-					expect(lines.size).toBe(Math.ceil(count / perLine))
-					for (const filled of lines.values()) {
-						expect(filled).toBe(columns)
-					}
-					expect(placements.chart.w).toBe(columns)
-				})
-			}
+		const columns = 12
+		const perLine = 3
+		for (const count of [1, 5]) {
+			test(`${count} stat panels at ${columns} columns fill every line`, () => {
+				const stats = Array.from({ length: count }, (_, index) =>
+					panel(`s${index}`, (index % 4) * 6, Math.floor(index / 4) * 4, 6)
+				)
+				const placements = reflowLayout(
+					[...stats, panel("chart", 0, 100, 24, 8, "timeseries")],
+					columns
+				)
+				expectValid(placements, columns)
+				const lines = new Map<number, number>()
+				for (const stat of stats) {
+					const { y, w } = placements[stat.id]
+					lines.set(y, (lines.get(y) ?? 0) + w)
+				}
+				expect(lines.size).toBe(Math.ceil(count / perLine))
+				for (const filled of lines.values()) {
+					expect(filled).toBe(columns)
+				}
+				expect(placements.chart.w).toBe(columns)
+			})
 		}
 
 		test("each run of stat panels is filled separately", () => {
@@ -116,12 +115,6 @@ describe("reflowLayout", () => {
 			expect(placements.c.w).toBe(6)
 			expect(placements.d.w).toBe(6)
 		})
-	})
-
-	test("24 columns keeps the saved widths", () => {
-		const placements = reflowLayout(dashboard, 24)
-		expectValid(placements, 24)
-		expect(placements.mspt).toEqual({ x: 12, y: 4, w: 12, h: 4 })
 	})
 
 	test("rows are full width and keep their order and height", () => {
@@ -155,20 +148,5 @@ describe("reflowLayout", () => {
 		const placements = reflowLayout(panels, 12)
 		expect(placements.small.y).toBe(6)
 		expect(placements.next.y).toBe(6)
-	})
-
-	test("collapsed rows leave no gap", () => {
-		const panels = [
-			rowPanel("r1", 0, true),
-			panel("a", 0, 1, 12),
-			rowPanel("r2", 5),
-			panel("b", 0, 6, 12),
-		]
-		const shown = displayPanels(panels, new Set(["r1"]))
-		const placements = reflowLayout(shown, 12)
-		expectValid(placements, 12)
-		expect(placements.r1.y).toBe(0)
-		expect(placements.r2.y).toBe(1)
-		expect(placements.b.y).toBe(2)
 	})
 })

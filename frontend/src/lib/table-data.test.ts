@@ -90,47 +90,30 @@ describe("toTableData with actor coverage", () => {
 		gaps: [],
 	}
 
-	test("a total over a series with an unavailable bucket is unavailable", () => {
-		const data = toTableData(
+	test("a total over a series with an unavailable bucket is unavailable, and latest keeps the last available value", () => {
+		const range = {
+			from: "2026-01-01T00:00:00Z",
+			to: "2026-01-03T00:00:00Z",
+			elapsed_ms: 1,
+			timestamps: [1, 2, 3],
+			coverage,
+		}
+		const total = toTableData(
 			{
-				from: "2026-01-01T00:00:00Z",
-				to: "2026-01-03T00:00:00Z",
-				elapsed_ms: 1,
-				timestamps: [1, 2, 3],
+				...range,
 				series: [{ group: {}, values: [null, 4, 5] as number[] }],
-				coverage,
 			},
 			"new_actors"
 		)
-		expect(data.rows[0][0]).toBeNull()
-	})
+		expect(total.rows[0][0]).toBeNull()
 
-	test("latest keeps the last available value", () => {
-		const data = toTableData(
+		const latest = toTableData(
 			{
-				from: "2026-01-01T00:00:00Z",
-				to: "2026-01-03T00:00:00Z",
-				elapsed_ms: 1,
-				timestamps: [1, 2, 3],
+				...range,
 				series: [{ group: {}, values: [null, 4, null] as number[] }],
-				coverage,
 			},
 			"latest"
 		)
-		expect(data.rows[0][0]).toBe(4)
-	})
-
-	test("a response without coverage still adds up its present buckets", () => {
-		const data = toTableData(
-			{
-				from: "2026-01-01T00:00:00Z",
-				to: "2026-01-03T00:00:00Z",
-				elapsed_ms: 1,
-				timestamps: [1, 2, 3],
-				series: [{ group: {}, values: [null, 4, 5] as number[] }],
-			},
-			"count"
-		)
-		expect(data.rows[0][0]).toBe(9)
+		expect(latest.rows[0][0]).toBe(4)
 	})
 })

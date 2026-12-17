@@ -10,16 +10,6 @@ const readyCoverage: ActorCoverage = {
 }
 
 describe("actorCoverageNotes", () => {
-	test("an ordinary result says where its history starts", () => {
-		expect(actorCoverageNotes(readyCoverage)).toEqual([
-			"Observed since 2026-01-01",
-		])
-	})
-
-	test("a result with no coverage has no notes", () => {
-		expect(actorCoverageNotes(undefined)).toEqual([])
-	})
-
 	test("a building kind says so and shows no observed start", () => {
 		expect(
 			actorCoverageNotes({

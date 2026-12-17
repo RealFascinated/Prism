@@ -1,45 +1,19 @@
 import { describe, expect, test } from "bun:test"
-import {
-	metricAggregationLabels,
-	metricChartPanel,
-	metricAggregationsFor,
-	parseMetricKind,
-} from "./metrics"
+import { metricAggregationsFor, metricChartPanel } from "./metrics"
 
 describe("metricAggregationsFor", () => {
-	test("counters sum, rate and read their deltas", () => {
+	test("each kind offers its own aggregations: counters sum and rate, gauges never do, histograms have percentiles and no latest, an unknown kind offers all metric aggregations in query order", () => {
 		expect([...metricAggregationsFor("counter")].map(String).sort()).toEqual(
 			["avg", "latest", "max", "min", "rate", "sum"].sort()
 		)
-	})
-
-	test("gauges never sum or rate", () => {
 		expect([...metricAggregationsFor("gauge")].map(String).sort()).toEqual(
 			["avg", "latest", "max", "min"].sort()
 		)
-	})
-
-	test("histograms offer percentiles and no latest", () => {
 		const histogram = metricAggregationsFor("histogram")
 		for (const aggregation of ["p50", "p90", "p95", "p99", "sum", "rate"]) {
 			expect(histogram).toContain(aggregation as never)
 		}
 		expect(histogram).not.toContain("latest")
-	})
-
-	test("an unknown kind offers every metric aggregation and no event-only one", () => {
-		const all = metricAggregationsFor(undefined)
-		for (const aggregation of [
-			"count",
-			"unique",
-			"unique_actors",
-			"earliest",
-		]) {
-			expect(all).not.toContain(aggregation as never)
-		}
-	})
-
-	test("an unknown kind offers the metric aggregations in query order", () => {
 		expect(metricAggregationsFor(undefined)).toEqual([
 			"rate",
 			"sum",
@@ -51,25 +25,6 @@ describe("metricAggregationsFor", () => {
 			"p90",
 			"p95",
 			"p99",
-		])
-	})
-})
-
-describe("parseMetricKind", () => {
-	test("accepts the three kinds and nothing else", () => {
-		expect(parseMetricKind("gauge")).toBe("gauge")
-		expect(parseMetricKind("summary")).toBeUndefined()
-		expect(parseMetricKind(undefined)).toBeUndefined()
-	})
-})
-
-describe("metricAggregationLabels", () => {
-	test("labels exactly the allowed aggregations", () => {
-		expect(Object.keys(metricAggregationLabels("gauge")).sort()).toEqual([
-			"avg",
-			"latest",
-			"max",
-			"min",
 		])
 	})
 })

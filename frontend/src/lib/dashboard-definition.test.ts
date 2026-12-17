@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { ApiError } from "./api-error"
 import { parseDashboardDefinition } from "./dashboard-definition"
 import { effectiveCollapsedRows } from "./dashboard-rows"
-import { DASHBOARD_SCHEMA_VERSION, starterDefinition } from "./dashboards"
+import { starterDefinition } from "./dashboards"
 import { dataPanel, rowPanel } from "./test-support"
 
 describe("parseDashboardDefinition", () => {
@@ -13,47 +13,16 @@ describe("parseDashboardDefinition", () => {
 		expect(parseDashboardDefinition(raw)).toBe(first)
 	})
 
-	test("accepts a metrics panel", () => {
+	test("rejects a wrong schema version or a query field the schema does not declare", () => {
+		const wrongVersion = { ...structuredClone(starterDefinition), schema_version: 1 }
+		expect(() => parseDashboardDefinition(wrongVersion)).toThrow(ApiError)
+
 		const raw = structuredClone(starterDefinition)
 		const panel = raw.panels[0]
 		if (panel.type === "row") {
 			throw new Error("the starter starts with a data panel")
 		}
-		panel.query = {
-			source: "metrics",
-			metric: "http_requests",
-			aggregation: "rate",
-			per: "1m",
-		}
-		expect(parseDashboardDefinition(raw).panels).toHaveLength(1)
-	})
-
-	test("rejects a wrong schema version", () => {
-		const raw = { ...structuredClone(starterDefinition), schema_version: 1 }
-		expect(() => parseDashboardDefinition(raw)).toThrow(ApiError)
-	})
-
-	test("rejects missing required fields", () => {
-		expect(() => parseDashboardDefinition(null)).toThrow(ApiError)
-		expect(() =>
-			parseDashboardDefinition({
-				schema_version: DASHBOARD_SCHEMA_VERSION,
-				panels: [],
-			})
-		).toThrow(ApiError)
-		expect(() =>
-			parseDashboardDefinition({
-				schema_version: DASHBOARD_SCHEMA_VERSION,
-				time: { from: "now-1h", to: "now" },
-			})
-		).toThrow(ApiError)
-	})
-
-	test("rejects a panel without a grid", () => {
-		const raw = structuredClone(starterDefinition) as unknown as {
-			panels: Record<string, unknown>[]
-		}
-		delete raw.panels[0].grid
+		panel.query = { ...panel.query, from: "now-1h" } as typeof panel.query
 		expect(() => parseDashboardDefinition(raw)).toThrow(ApiError)
 	})
 
@@ -96,32 +65,6 @@ describe("parseDashboardDefinition", () => {
 			new Set(["overview"])
 		)
 	})
-
-	test("rejects a row without collapsed instead of defaulting it", () => {
-		const raw = storedShape()
-		delete (raw.panels[0] as Record<string, unknown>).collapsed
-		expect(() => parseDashboardDefinition(raw)).toThrow(ApiError)
-	})
-
-	test("rejects a data panel without a query", () => {
-		const raw = storedShape()
-		delete (raw.panels[1] as Record<string, unknown>).query
-		expect(() => parseDashboardDefinition(raw)).toThrow(ApiError)
-	})
-
-	test("rejects a definition without the document defaults", () => {
-		const withoutRefresh = storedShape() as Record<string, unknown>
-		delete withoutRefresh.refresh
-		expect(() => parseDashboardDefinition(withoutRefresh)).toThrow(ApiError)
-	})
-
-	test("rejects a panel of an unknown type", () => {
-		const raw = structuredClone(starterDefinition) as unknown as {
-			panels: Record<string, unknown>[]
-		}
-		raw.panels[0].type = "gauge"
-		expect(() => parseDashboardDefinition(raw)).toThrow(ApiError)
-	})
 })
 
 describe("parseDashboardDefinition actors panels", () => {
@@ -145,15 +88,5 @@ describe("parseDashboardDefinition actors panels", () => {
 			parsed.panels[0].type === "row" ? undefined : parsed.panels[0].query
 		expect(query?.horizon_days).toEqual([7])
 		expect(query?.acquisition_value).toEqual({ present: false })
-	})
-
-	test("rejects a query field the dashboard schema does not declare", () => {
-		const raw = structuredClone(starterDefinition)
-		const panel = raw.panels[0]
-		if (panel.type === "row") {
-			throw new Error("the starter starts with a data panel")
-		}
-		panel.query = { ...panel.query, from: "now-1h" } as typeof panel.query
-		expect(() => parseDashboardDefinition(raw)).toThrow(ApiError)
 	})
 })

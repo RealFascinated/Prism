@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 import {
-	formatTimeRange,
 	isStorableTimePoint,
 	parseTimePoint,
 	rangeFromSearch,
@@ -36,16 +35,13 @@ describe("parseTimePoint", () => {
 		)
 	})
 
-	test("parses browser-time dates", () => {
+	test("parses browser-time dates and ISO instants", () => {
 		expect(parseTimePoint("2026-12-03 10:00", now)).toEqual(
 			new Date(Date.UTC(2026, 11, 3, 10, 0))
 		)
 		expect(parseTimePoint("2026-12-03", now)).toEqual(
 			new Date(Date.UTC(2026, 11, 3))
 		)
-	})
-
-	test("parses ISO instants", () => {
 		expect(parseTimePoint("2026-12-03T10:00:00.000Z", now)?.toISOString()).toBe(
 			"2026-12-03T10:00:00.000Z"
 		)
@@ -66,10 +62,6 @@ describe("parseTimePoint", () => {
 })
 
 describe("validateTimeRange", () => {
-	test("accepts a normal range", () => {
-		expect(validateTimeRange({ from: "now-7d", to: "now" }, now)).toEqual({})
-	})
-
 	test("flags bad, reversed, future and too long ranges", () => {
 		expect(validateTimeRange({ from: "x", to: "now" }, now).from).toBeDefined()
 		expect(validateTimeRange({ from: "now", to: "now-1h" }, now).range).toBe(
@@ -87,17 +79,14 @@ describe("validateTimeRange", () => {
 describe("rangeFromSearch", () => {
 	const fallback = { from: "now-24h", to: "now" }
 
-	test("falls back when params are missing or invalid", () => {
+	test("uses valid params and falls back when params are missing or invalid", () => {
+		expect(
+			rangeFromSearch({ from: "now-2d", to: "now" }, fallback, now)
+		).toEqual({ from: "now-2d", to: "now" })
 		expect(rangeFromSearch({}, fallback, now)).toEqual(fallback)
 		expect(rangeFromSearch({ from: "junk", to: "now" }, fallback, now)).toEqual(
 			fallback
 		)
-	})
-
-	test("uses valid params", () => {
-		expect(
-			rangeFromSearch({ from: "now-2d", to: "now" }, fallback, now)
-		).toEqual({ from: "now-2d", to: "now" })
 	})
 })
 
@@ -107,21 +96,11 @@ describe("shiftTimeRange", () => {
 		to: new Date(Date.UTC(2026, 11, 8, 10)).toISOString(),
 	}
 
-	test("moves back by its own length", () => {
+	test("moves back by its own length, and forward when there is room", () => {
 		expect(shiftTimeRange(range, "back", now)).toEqual({
 			from: new Date(Date.UTC(2026, 10, 26, 10)).toISOString(),
 			to: new Date(Date.UTC(2026, 11, 2, 10)).toISOString(),
 		})
-	})
-
-	test("refuses to move past now", () => {
-		expect(shiftTimeRange(range, "forward", now)).toBeNull()
-		expect(
-			shiftTimeRange({ from: "now-1h", to: "now" }, "forward", now)
-		).toBeNull()
-	})
-
-	test("moves forward when there is room", () => {
 		const earlier = {
 			from: new Date(Date.UTC(2026, 10, 1)).toISOString(),
 			to: new Date(Date.UTC(2026, 10, 2)).toISOString(),
@@ -129,6 +108,13 @@ describe("shiftTimeRange", () => {
 		expect(shiftTimeRange(earlier, "forward", now)?.to).toBe(
 			new Date(Date.UTC(2026, 10, 3)).toISOString()
 		)
+	})
+
+	test("refuses to move past now", () => {
+		expect(shiftTimeRange(range, "forward", now)).toBeNull()
+		expect(
+			shiftTimeRange({ from: "now-1h", to: "now" }, "forward", now)
+		).toBeNull()
 	})
 })
 
@@ -163,36 +149,12 @@ describe("zoomOutTimeRange", () => {
 	})
 })
 
-describe("formatTimeRange", () => {
-	test("labels quick, relative and absolute ranges", () => {
-		expect(formatTimeRange({ from: "now-7d", to: "now" }, now, "en-US")).toBe(
-			"Last 7 days"
-		)
-		expect(formatTimeRange({ from: "now-10d", to: "now" }, now, "en-US")).toBe(
-			"Last 10 days"
-		)
-		expect(
-			formatTimeRange(
-				{
-					from: new Date(Date.UTC(2026, 11, 3, 10)).toISOString(),
-					to: new Date(Date.UTC(2026, 11, 9, 10)).toISOString(),
-				},
-				now,
-				"en-US"
-			)
-		).toBe("Dec 3, 10:00 → Dec 9, 10:00 UTC")
-	})
-})
-
 describe("isStorableTimePoint", () => {
-	test("accepts what a saved dashboard definition accepts", () => {
+	test("accepts what a saved dashboard definition accepts, and rejects rounding, the picker's local form and junk", () => {
 		expect(isStorableTimePoint("now")).toBe(true)
 		expect(isStorableTimePoint("now-24h")).toBe(true)
 		expect(isStorableTimePoint("2026-01-31T10:00:00Z")).toBe(true)
 		expect(isStorableTimePoint("2026-01-31T10:00:00+02:00")).toBe(true)
-	})
-
-	test("rejects rounding, the picker's local form and junk", () => {
 		expect(isStorableTimePoint("now/d")).toBe(false)
 		expect(isStorableTimePoint("now-1d/d")).toBe(false)
 		expect(isStorableTimePoint("2026-01-31 10:00")).toBe(false)

@@ -114,28 +114,21 @@ describe("createScheduler", () => {
 	})
 })
 
-describe("panelPriority", () => {
-	test("orders top to bottom, then left to right", () => {
+describe("panelPriority and staggeredInterval", () => {
+	test("orders panels top to bottom then left to right, puts known off-screen panels last, and staggers intervals within the spread", () => {
 		expect(panelPriority({ x: 12, y: 0 }, true)).toBeGreaterThan(
 			panelPriority({ x: 0, y: 0 }, true)
 		)
 		expect(panelPriority({ x: 0, y: 1 }, true)).toBeGreaterThan(
 			panelPriority({ x: 23, y: 0 }, true)
 		)
-	})
-
-	test("puts known off-screen panels after every visible or unknown one", () => {
 		expect(panelPriority({ x: 0, y: 500 }, undefined)).toBeLessThan(
 			panelPriority({ x: 0, y: 0 }, false)
 		)
 		expect(panelPriority({ x: 0, y: 500 }, true)).toBeLessThan(
 			panelPriority({ x: 0, y: 0 }, false)
 		)
-	})
-})
 
-describe("staggeredInterval", () => {
-	test("is stable per panel and stays within the spread", () => {
 		const first = staggeredInterval(10_000, "panel-a")
 		expect(staggeredInterval(10_000, "panel-a")).toBe(first)
 		for (const id of ["a", "b", "c", "panel-9", "01a2616c-9dd7"]) {
@@ -143,18 +136,12 @@ describe("staggeredInterval", () => {
 			expect(value).toBeGreaterThanOrEqual(10_000)
 			expect(value).toBeLessThan(11_000)
 		}
-	})
-
-	test("spreads panels sharing an interval", () => {
-		const values = new Set(
+		const spread = new Set(
 			Array.from({ length: 20 }, (_, index) =>
 				staggeredInterval(30_000, `panel-${index}`)
 			)
 		)
-		expect(values.size).toBeGreaterThan(10)
-	})
-
-	test("keeps short intervals close to what was asked", () => {
+		expect(spread.size).toBeGreaterThan(10)
 		expect(staggeredInterval(1000, "x")).toBeLessThan(1100)
 	})
 })

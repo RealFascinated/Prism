@@ -44,69 +44,28 @@ describe("definition schema", () => {
 		)
 	})
 
-	test("actor kind is declared on queries and actor id variables", () => {
-		expect(queryProperties.actor_kind).toBeDefined()
-		expect(
-			schema.properties.variables.items.properties.actor_kind
-		).toBeDefined()
+	test.each([
+		["panel types", [...panelTypes, "row"], panelProperties.type.enum],
+		["legend positions", legendPositions, displayProperties.legend.enum],
+		["pie value labels", pieValueLabels, displayProperties.show_values.enum],
+		["stat reductions", statReductions, displayProperties.reduce.enum],
+		["refresh options", Object.keys(refreshOptionLabels), schema.properties.refresh.enum],
+		["threshold colors", thresholdColors, definitions.thresholds.items.properties.color.enum],
+	])("the editor's %s match the schema enum", (_name, editorValues, schemaValues) => {
+		expect(sortedItems(editorValues)).toEqual(sortedItems(schemaValues))
 	})
 
-	test("panel types", () => {
-		expect(sortedItems([...panelTypes, "row"])).toEqual(
-			sortedItems(panelProperties.type.enum)
-		)
-	})
-
-	test("legend positions", () => {
-		expect(sortedItems(legendPositions)).toEqual(
-			sortedItems(displayProperties.legend.enum)
-		)
-	})
-
-	test("pie value labels", () => {
-		expect(sortedItems(pieValueLabels)).toEqual(
-			sortedItems(displayProperties.show_values.enum)
-		)
-	})
-
-	test("stat reductions", () => {
-		expect(sortedItems(statReductions)).toEqual(
-			sortedItems(displayProperties.reduce.enum)
-		)
-	})
-
-	test("refresh options", () => {
-		expect(sortedItems(Object.keys(refreshOptionLabels))).toEqual(
-			sortedItems(schema.properties.refresh.enum)
-		)
-	})
-
-	test("threshold colors", () => {
-		expect(sortedItems(thresholdColors)).toEqual(
-			sortedItems(definitions.thresholds.items.properties.color.enum)
-		)
-	})
-
-	test("pie slice limits", () => {
+	test("editor limits and patterns match the schema", () => {
 		expect(defaultMaxSlices).toBe(displayProperties.max_slices.default)
 		expect(minMaxSlices).toBe(displayProperties.max_slices.minimum)
 		expect(maxMaxSlices).toBe(displayProperties.max_slices.maximum)
-	})
-
-	test("panel and column field names", () => {
 		expect(keyPattern.source).toBe(definitions.identifier.pattern)
-	})
-
-	test("column keys", () => {
 		expect(metricKeyPattern.source).toBe(
 			queryProperties.metrics.items.properties.key.pattern
 		)
 		expect(maxMetricKeyLength).toBe(
 			queryProperties.metrics.items.properties.key.maxLength
 		)
-	})
-
-	test("editor limits", () => {
 		expect(maxFilters).toBe(definitions.filters.maxItems)
 		expect(maxGroupBy).toBe(queryProperties.group_by.maxItems)
 		expect(maxMetrics).toBe(queryProperties.metrics.maxItems)

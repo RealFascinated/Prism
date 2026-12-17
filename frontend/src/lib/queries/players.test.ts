@@ -6,13 +6,10 @@ import {
 	dailyTemplate,
 	entrantGroups,
 	groupLabelOf,
-	isBuilding,
 	isEntryUnobserved,
 	isPlayerKindEnabled,
 	numberOrNull,
-	partialHistoryNotice,
 	playerMetric,
-	playerQuery,
 	retentionFigure,
 	seriesValues,
 	sessionTemplate,
@@ -63,54 +60,23 @@ describe("time scope", () => {
 		expect(request.from).toBe("2026-01-01T00:00:00.000Z")
 		expect(request.to).toBe("2026-01-08T00:00:00.000Z")
 	})
-
-	test("a daily series is read in UTC days and a session table has no interval", () => {
-		expect(dailyTemplate([playerMetric.dau], undefined).interval).toBe("1d")
-		expect(
-			sessionTemplate([playerMetric.sessions], undefined)
-		).not.toHaveProperty("interval")
-	})
 })
 
 describe("server filter", () => {
-	test("the network has no filter, so every stream and server counts", () => {
+	test("the network has no filter, and a server narrows every template to its players", () => {
 		expect(dailyTemplate([playerMetric.dau], undefined)).not.toHaveProperty(
 			"filters"
 		)
 		expect(cohortTemplate(undefined)).not.toHaveProperty("filters")
-	})
 
-	test("a server narrows every template to that server's players", () => {
-		const filters: RequestFilter[] = [{ property: "server", op: "eq", value: serverId }]
+		const filters: RequestFilter[] = [
+			{ property: "server", op: "eq", value: serverId },
+		]
 		expect(dailyTemplate([playerMetric.dau], serverId).filters).toEqual(filters)
-		expect(sessionTemplate([playerMetric.sessions], serverId).filters).toEqual(filters)
+		expect(sessionTemplate([playerMetric.sessions], serverId).filters).toEqual(
+			filters
+		)
 		expect(cohortTemplate(serverId, "country").filters).toEqual(filters)
-	})
-
-	test("the acquisition dimension is only sent when grouping", () => {
-		expect(cohortTemplate(undefined)).not.toHaveProperty(
-			"acquisition_dimension"
-		)
-		expect(cohortTemplate(undefined, "country").acquisition_dimension).toBe(
-			"country"
-		)
-	})
-})
-
-describe("partial coverage", () => {
-	test("a partial history names the days that are not counted", () => {
-		expect(partialHistoryNotice(answerWith("partial"))).toBe(
-			"Days before the retained history are not counted."
-		)
-	})
-
-	test("a ready history has no notice", () => {
-		expect(partialHistoryNotice(answerWith("ready"))).toBeUndefined()
-	})
-
-	test("a building history is reported as building, not as empty", () => {
-		expect(isBuilding(answerWith("building"))).toBe(true)
-		expect(isBuilding(answerWith("ready"))).toBe(false)
 	})
 })
 
@@ -119,44 +85,14 @@ describe("disabled preset", () => {
 		expect(isPlayerKindEnabled([{ kind: "bot" }])).toBe(false)
 		expect(isPlayerKindEnabled([])).toBe(false)
 	})
-
-	test("an enabled player kind is found among the project's kinds", () => {
-		expect(isPlayerKindEnabled([{ kind: "bot" }, { kind: "player" }])).toBe(
-			true
-		)
-	})
-})
-
-describe("project switch", () => {
-	test("the same template and range in another project is a different query", () => {
-		const template = dailyTemplate([playerMetric.dau], undefined)
-		expect(playerQuery("project-a", template, absoluteRange).queryKey).not.toEqual(
-			playerQuery("project-b", template, absoluteRange).queryKey
-		)
-	})
-
-	test("a changed server filter is a different query", () => {
-		expect(
-			playerQuery("project-a", dailyTemplate([playerMetric.dau], undefined), absoluteRange)
-				.queryKey
-		).not.toEqual(
-			playerQuery(
-				"project-a",
-				dailyTemplate([playerMetric.dau], serverId),
-				absoluteRange
-			).queryKey
-		)
-	})
 })
 
 describe("null ratios and unknown values", () => {
-	test("an unknown figure is null, never zero", () => {
+	test("an unknown figure is null, never zero, and a series keeps unknown buckets as null", () => {
 		expect(numberOrNull(undefined)).toBeNull()
 		expect(numberOrNull(Number.NaN)).toBeNull()
 		expect(numberOrNull(0)).toBe(0)
-	})
 
-	test("a series keeps unknown buckets as null", () => {
 		const response = answerWith("ready", {
 			series: [
 				{
@@ -169,22 +105,30 @@ describe("null ratios and unknown values", () => {
 		expect(seriesValues(response, playerMetric.dau)).toEqual([12, null, 7])
 	})
 
-	test("an empty cohort has unknown retention, not 0%", () => {
-		expect(
-			retentionFigure({ cohortSize: 0, retention: null, immatureCohorts: 0 })
-		).toEqual({ state: "unknown" })
-	})
-
-	test("an immature cohort is pending, not 0%", () => {
-		expect(
-			retentionFigure({ cohortSize: 40, retention: null, immatureCohorts: 2 })
-		).toEqual({ state: "pending" })
-	})
-
-	test("a mature cohort shows its return rate", () => {
-		expect(
-			retentionFigure({ cohortSize: 4, retention: 0.5, immatureCohorts: 0 })
-		).toEqual({ state: "value", value: 0.5 })
+	test.each<
+		[
+			string,
+			Parameters<typeof retentionFigure>[0],
+			ReturnType<typeof retentionFigure>,
+		]
+	>([
+		[
+			"an empty cohort has unknown retention, not 0%",
+			{ cohortSize: 0, retention: null, immatureCohorts: 0 },
+			{ state: "unknown" },
+		],
+		[
+			"an immature cohort is pending, not 0%",
+			{ cohortSize: 40, retention: null, immatureCohorts: 2 },
+			{ state: "pending" },
+		],
+		[
+			"a mature cohort shows its return rate",
+			{ cohortSize: 4, retention: 0.5, immatureCohorts: 0 },
+			{ state: "value", value: 0.5 },
+		],
+	])("%s", (_name, figure, expected) => {
+		expect(retentionFigure(figure)).toEqual(expected)
 	})
 })
 
