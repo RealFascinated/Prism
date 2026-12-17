@@ -1493,6 +1493,7 @@ export interface components {
 			/** Format: int32 */
 			maxLength?: number
 			values?: string[]
+			event?: string
 		}
 		ActivityWindow: {
 			activeKey?: string
@@ -1536,6 +1537,7 @@ export interface components {
 			inactivitySeconds?: number
 			activity?: string[]
 			acquisition?: components["schemas"]["Acquisition"][]
+			splits?: string[]
 		}
 		Identity: {
 			field?: string
@@ -1628,6 +1630,36 @@ export interface components {
 			displayName?: string
 			/** @enum {string} */
 			role?: "USER" | "ADMIN"
+		}
+		CohortMatrixFilter: {
+			key: string
+			value: string
+		}
+		CohortMatrixRequest: {
+			/**
+			 * @description Cohort period: a UTC day, a Monday-start week or a calendar month.
+			 * @enum {string}
+			 */
+			period: "day" | "week" | "month"
+			/**
+			 * @description `exact` counts actors active on day N. `rolling` counts actors active on any day from N to the horizon. `survival` counts actors active on every day from 0 to N.
+			 * @enum {string}
+			 */
+			variant: "exact" | "rolling" | "survival"
+			/**
+			 * Format: int32
+			 * @description Last offset in days, from 1 to 365.
+			 */
+			horizon_days: number
+			/**
+			 * Format: int32
+			 * @description Smallest cohort reported. Defaults to 20.
+			 */
+			minimum_cohort?: number
+			/** @description Splits the cohorts by a split key the project type allows, or `dropped_off`. */
+			split?: string
+			/** @description Cohort filters, one per key. Keys are the allowed split keys and `dropped_off`. */
+			filters?: components["schemas"]["CohortMatrixFilter"][]
 		}
 		QueryAcquisitionValue: {
 			/** @description False selects the actors with no value for the dimension. */
@@ -1809,6 +1841,8 @@ export interface components {
 				| "active_ms"
 				| "ccu"
 				| "pcu"
+				| "retention_curve"
+				| "average_return_interval"
 			/** @description Property to aggregate instead of the event value. For sum, avg, min, max, latest, earliest, unique and percentiles. Not allowed with `inner`. */
 			property?: string
 			/** @description Properties, `actor_id` or `event_name`, to split the result by. */
@@ -1912,6 +1946,8 @@ export interface components {
 			acquisition_value?: components["schemas"]["QueryAcquisitionValue"]
 			/** @description Source `actors` only: answers presence and reach measures instead of the actor metrics. Not allowed on dashboards. */
 			presence?: components["schemas"]["QueryPresence"]
+			/** @description Source `actors` with aggregation `retention_curve` only: the retention matrix. Not allowed on dashboards. */
+			cohort_matrix?: components["schemas"]["CohortMatrixRequest"]
 		}
 		ActorCoverageGap: {
 			/** Format: date */
@@ -1972,6 +2008,50 @@ export interface components {
 			 * @description Sessions that began before the retained history, so their start is unknown and they are left out of the counts. Session metrics only.
 			 */
 			censored_sessions?: number
+		}
+		CohortMatrix: {
+			/** @enum {string} */
+			status: "ok" | "building" | "partial"
+			period: string
+			variant: string
+			/** Format: int32 */
+			horizon_days: number
+			/** Format: int32 */
+			minimum_cohort: number
+			split?: string
+			/** Format: date */
+			history_from?: string
+			rows: components["schemas"]["CohortMatrixRow"][]
+			/** Format: int64 */
+			suppressed_rows: number
+			curve: components["schemas"]["CohortMatrixCell"][]
+			kpis: components["schemas"]["CohortMatrixCell"][]
+		}
+		CohortMatrixCell: {
+			/** Format: int32 */
+			offset: number
+			/** Format: int64 */
+			eligible: number
+			/** Format: int64 */
+			returned: number
+			/** Format: int64 */
+			lost: number
+			/** Format: int64 */
+			pending: number
+			/**
+			 * Format: double
+			 * @description Null when unavailable, never zero for an empty denominator.
+			 */
+			fraction?: number
+		}
+		CohortMatrixRow: {
+			/** Format: date */
+			period_start: string
+			group: string
+			/** Format: int64 */
+			entrants?: number
+			suppressed: boolean
+			cells: components["schemas"]["CohortMatrixCell"][]
 		}
 		Group: {
 			label?: string
@@ -2075,6 +2155,10 @@ export interface components {
 			coverage?: components["schemas"]["ActorCoverageResponse"]
 			/** @description Presence answers only: the measure's values, with the snapshot they were read from. */
 			presence?: components["schemas"]["PresenceResult"]
+			/** @description Retention matrix answers only. */
+			cohort_matrix?: components["schemas"]["CohortMatrix"]
+			/** @description Average return interval answers only. */
+			return_interval?: components["schemas"]["ReturnInterval"]
 		}
 		QuerySeries: {
 			/** @description Key of the metric this series plots. Only with `metrics`. */
@@ -2083,6 +2167,17 @@ export interface components {
 				[key: string]: string
 			}
 			values: number[]
+		}
+		ReturnInterval: {
+			/** @enum {string} */
+			status: "ok" | "building" | "partial"
+			/**
+			 * Format: double
+			 * @description Milliseconds. Null when no actor returned.
+			 */
+			average_return_interval_ms?: number
+			/** Format: int64 */
+			returning_actors: number
 		}
 		Series: {
 			group?: {

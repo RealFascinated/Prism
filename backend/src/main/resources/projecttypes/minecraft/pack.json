@@ -2,7 +2,7 @@
 	"type": "minecraft",
 	"label": "Minecraft",
 	"pageIds": ["network", "players", "domains", "retention", "servers", "server-detail", "votes"],
-	"pages": ["network", "servers", "players", "domains"],
+	"pages": ["network", "servers", "players", "domains", "retention"],
 	"presets": ["minecraft"],
 	"layerNames": {
 		"proxy": ["network.", "minecraft.proxy_online"],

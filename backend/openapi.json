@@ -7473,7 +7473,7 @@
           "aggregation" : {
             "type" : "string",
             "description" : "How each bucket is reduced. Required unless `metrics` is used, which replaces it.",
-            "enum" : [ "count", "rate", "sum", "avg", "min", "max", "unique_actors", "unique", "latest", "earliest", "p50", "p90", "p95", "p99", "first_seen", "last_seen", "share_of_cohort", "dau", "wau", "mau", "stickiness", "new_actors", "returning_actors", "new_entries", "returning_entries", "cohort_size", "retained_actors", "retention", "churn", "sessions", "starters", "sessions_per_actor", "avg_session_ms", "median_session_ms", "connected_ms", "active_ms", "ccu", "pcu" ]
+            "enum" : [ "count", "rate", "sum", "avg", "min", "max", "unique_actors", "unique", "latest", "earliest", "p50", "p90", "p95", "p99", "first_seen", "last_seen", "share_of_cohort", "dau", "wau", "mau", "stickiness", "new_actors", "returning_actors", "new_entries", "returning_entries", "cohort_size", "retained_actors", "retention", "churn", "sessions", "starters", "sessions_per_actor", "avg_session_ms", "median_session_ms", "connected_ms", "active_ms", "ccu", "pcu", "retention_curve", "average_return_interval" ]
           },
           "property" : {
             "type" : "string",
