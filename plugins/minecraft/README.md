@@ -6,7 +6,17 @@ One Gradle build for the Paper/Folia and Velocity plugins. Run every task from t
 ./gradlew build
 ```
 
-The build produces one shadow jar per server platform: `paper/build/libs/` and `velocity/build/libs/`.
+The build produces one shadow jar per server platform: `paper/build/libs/paper-<version>-all.jar` (Paper and Folia) and `velocity/build/libs/velocity-<version>-all.jar`.
+
+## Smoke test
+
+`scripts/smoke.sh` boots real servers with the built jars and checks the plugin against a Prism backend. It needs the two jars from `./gradlew build` and a project API key:
+
+```bash
+PRISM_API_KEY=<secret project key> PRISM_URL=https://prism.example.com/api bash scripts/smoke.sh
+```
+
+`PRISM_URL` defaults to `http://localhost:8080/api`. `SMOKE_PLATFORMS` limits the run to a subset of `paper folia velocity`. The script downloads the pinned runtimes (Paper 1.21.11 build 133, Folia 1.21.11 build 14, Velocity 3.4.0 build 566) from the PaperMC fill API into `$TMPDIR/prism-smoke/cache`, checks each SHA-256, accepts the EULA in its own run directory and starts each server offline. For each platform it checks that the plugin loads without Floodgate or Geyser, writes its config sections, reports Healthy through `/prism status` (`/prismv status` on Velocity), applies `reload`, shows a last error for an unreachable backend and a rejected key, recovers after the key is restored, keeps the key out of the server log, shows no plugin errors or tick-lag warnings, and exits cleanly on `stop` (`shutdown` on Velocity). It does not connect a player, so the join, region transfer, deleted-server and admin join notice paths are not covered by it; the unit tests in `common`, `paper` and `velocity` cover those.
 
 ## Modules
 

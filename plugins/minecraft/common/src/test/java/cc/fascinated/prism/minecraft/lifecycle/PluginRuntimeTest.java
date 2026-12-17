@@ -43,6 +43,13 @@ final class PluginRuntimeTest {
 	}
 
 	@Test
+	void regressionRegistrationSendsTheSoftwareNameProvenBackendAccepts() {
+		harness.start(PluginHarness.configText("Survival", SERVER_ID));
+
+		Assertions.assertEquals("paper", harness.destinations.get(0).registrations.get(0).software());
+	}
+
+	@Test
 	void testRenameKeepsIdentityAndConnection() {
 		harness.start(PluginHarness.configText("Survival", SERVER_ID));
 

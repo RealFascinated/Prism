@@ -1,0 +1,141 @@
+name: Minecraft plugins
+
+on:
+  pull_request:
+    paths:
+      - plugins/minecraft/**
+      - clients/java/**
+      - backend/openapi.json
+      - .github/workflows/minecraft.yml
+  push:
+    branches:
+      - master
+    tags:
+      - minecraft-v*
+    paths:
+      - plugins/minecraft/**
+      - clients/java/**
+      - backend/openapi.json
+      - .github/workflows/minecraft.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: minecraft-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: plugins/minecraft
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build both plugins from a clean root
+        run: ./gradlew clean build
+      - name: Check jar contents
+        run: |
+          set -euo pipefail
+          for jar in paper/build/libs/paper-*-all.jar velocity/build/libs/velocity-*-all.jar; do
+            listing="$(unzip -Z1 "$jar")"
+            # Shaded libraries must sit under the plugin's private package, never at their original names.
+            if grep -Eq '^(com/fasterxml/jackson|org/openapitools|org/incendo/cloud|org/spongepowered|org/snakeyaml)/' <<<"$listing"; then
+              echo "$jar contains a library outside cc/fascinated/prism/minecraft/libs" >&2
+              exit 1
+            fi
+            # Server and proxy APIs are compile-only and must never be shipped.
+            if grep -Eq '^(org/bukkit|io/papermc|com/velocitypowered|net/minecraft)/' <<<"$listing"; then
+              echo "$jar contains a server API class" >&2
+              exit 1
+            fi
+            # The platform descriptor and the shaded client's service registrations must survive the merge.
+            if ! grep -Eq '^(plugin\.yml|velocity-plugin\.json)$' <<<"$listing"; then
+              echo "$jar has no platform plugin descriptor" >&2
+              exit 1
+            fi
+            if grep -q 'META-INF/services/' <<<"$listing"; then
+              unzip -p "$jar" 'META-INF/services/*' >/dev/null
+            fi
+          done
+      - name: Collect versioned jars
+        id: jars
+        run: |
+          set -euo pipefail
+          version="$(./gradlew -q :paper:properties --property version | sed -n 's/^version: //p')"
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minecraft-paper-${{ steps.jars.outputs.version }}
+          path: plugins/minecraft/paper/build/libs/paper-*-all.jar
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minecraft-velocity-${{ steps.jars.outputs.version }}
+          path: plugins/minecraft/velocity/build/libs/velocity-*-all.jar
+          if-no-files-found: error
+
+  smoke:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [paper, folia, velocity]
+    runs-on: ubuntu-latest
+    env:
+      PRISM_URL: ${{ vars.PRISM_SMOKE_URL }}
+      PRISM_API_KEY: ${{ secrets.PRISM_SMOKE_API_KEY }}
+      SMOKE_PLATFORMS: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Download the built jars
+        uses: actions/download-artifact@v4
+        with:
+          pattern: minecraft-${{ matrix.platform == 'folia' && 'paper' || matrix.platform }}-*
+          path: plugins/minecraft/${{ matrix.platform == 'folia' && 'paper' || matrix.platform }}/build/libs
+          merge-multiple: true
+      - name: Boot the pinned server and check the plugin
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: bash scripts/smoke.sh
+
+  release:
+    needs: [build, smoke]
+    if: ${{ startsWith(github.ref, 'refs/tags/minecraft-v') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check tag matches the plugin version
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          tag_version="${TAG_NAME#minecraft-v}"
+          project_version="$(cd plugins/minecraft && ./gradlew -q :paper:properties --property version | sed -n 's/^version: //p')"
+          if [ "$project_version" != "$tag_version" ]; then
+            echo "Tag version ($tag_version) does not match the plugin version ($project_version)" >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: minecraft-*
+          path: release-jars
+          merge-multiple: true
+      - name: Publish the GitHub release with both jars
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: gh release create "$TAG_NAME" release-jars/*.jar --title "$TAG_NAME" --generate-notes

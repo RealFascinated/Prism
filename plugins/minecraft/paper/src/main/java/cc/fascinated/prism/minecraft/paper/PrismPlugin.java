@@ -107,7 +107,8 @@ public final class PrismPlugin extends JavaPlugin {
 	@Override
 	public void onDisable() {
 		if (runtime != null) {
-			runtime.disable();
+			// Paper closes the plugin classloader once onDisable returns, so the connection must finish closing first.
+			runtime.disable().join();
 		}
 	}
 

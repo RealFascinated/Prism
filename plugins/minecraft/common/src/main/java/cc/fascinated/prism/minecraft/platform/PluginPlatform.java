@@ -7,6 +7,7 @@ import cc.fascinated.prism.minecraft.lifecycle.BackendLifecycle;
 import cc.fascinated.prism.minecraft.lifecycle.PluginActivity;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import java.time.Clock;
+import java.util.Locale;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -43,4 +44,12 @@ public record PluginPlatform<T extends ConfigRoot>(
 	String pluginVersion,
 	String commandName
 ) {
+
+	/**
+	 * Lowercases the software name: Prism accepts only {@code paper}, {@code folia} or {@code velocity}, while the
+	 * platforms report names such as {@code Paper} and {@code Velocity}.
+	 */
+	public PluginPlatform {
+		software = software.toLowerCase(Locale.ROOT);
+	}
 }

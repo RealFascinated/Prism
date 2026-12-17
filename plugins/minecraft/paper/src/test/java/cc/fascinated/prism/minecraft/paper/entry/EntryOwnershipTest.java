@@ -37,7 +37,8 @@ class EntryOwnershipTest {
 		"ENABLED, DISABLED, true, false, false, VELOCITY_MODERN, true",
 		"DISABLED, ENABLED, true, false, false, BUNGEECORD_LEGACY, false",
 		"DISABLED, DISABLED, true, true, true, NONE, false",
-		"DISABLED, DISABLED, false, true, false, NONE, false"
+		"DISABLED, DISABLED, false, true, false, NONE, false",
+		"ENABLED, ENABLED, true, false, false, VELOCITY_MODERN, true"
 	})
 	void testForwardingFlagsAndGeographyDecideWhoReportsEntries(FlagState velocityFlag, FlagState bungeecordFlag, boolean geoEnabled, boolean reportsDirectEntries,
 		boolean countryInput, Forwarding forwarding, boolean trustsLinks) {
