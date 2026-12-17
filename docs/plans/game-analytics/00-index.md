@@ -2,16 +2,16 @@
 
 Build typed actor analytics once, then curate private views by project type. Minecraft ships first with Paper, Folia and Velocity. Generic projects keep their normal landing page and navigation. Custom dashboards and MCP use the same structured compiler.
 
-Every step inherits [00-rules.md](00-rules.md): storage, scope, sessions, reporters, geography, curated-page rules and the shared commands live there and nowhere else. Each linked file is an independent work order; start it only after its listed merges, including their transitive prerequisites. S means one contained change, M one feature with integration tests, L one focused cross-layer contract or state machine. Steps 01–33 form one coordinated release, including the letter-suffixed steps (06a–06c, 07b, 07c). Steps 34–46 are later, with 46 a decision only. Steps 01, 07b, 32 and 33 are separate pass-or-stop gates.
+Every step inherits [00-rules.md](00-rules.md): storage, scope, sessions, reporters, geography, curated-page rules and the shared commands live there and nowhere else. Each linked file is an independent work order; start it only after its listed merges, including their transitive prerequisites. S means one contained change, M one feature with integration tests, L one focused cross-layer contract or state machine. Steps 01–33 form one coordinated release, including the letter-suffixed steps (06a–06c, 07b, 07c, 07d, 08b). Steps 34–46 are later, with 46 a decision only. Steps 01, 07b, 32 and 33 are separate pass-or-stop gates.
 
 ## Dependency graph
 
 ```text
 01 ← —             02 ← 01            03 ← 01            04 ← 03            05 ← 02,04         06a ← 04,05
-06b ← 04,05        06c ← 06a,06b      07 ← 06c           07b ← 02,05        07c ← 04           08 ← 02,04,05,07b,07c  09 ← 06c,08
-10 ← 06c,08,09     11 ← 10            12 ← 11            13 ← 12            14 ← 03,06a,09     15 ← 13,14
-16 ← 06c,07c,08,09     17 ← 03,15         18 ← 14,16,17      19 ← 14,15,16      20 ← 14,16         21 ← 20
-22 ← 14            23 ← 21            24 ← 23            25 ← 23,24         26 ← 07c,13,14,15,16   27 ← 18,24,25,26
+06b ← 04,05        06c ← 06a,06b      07 ← 06c           07b ← 02,05        07c ← 04   07d ← 07c           08 ← 02,04,05,07b  08b ← 07d,08  09 ← 06c,08
+10 ← 06c,08,08b,09     11 ← 10            12 ← 11            13 ← 12            14 ← 03,06a,09     15 ← 13,14
+16 ← 06c,07d,08,09     17 ← 03,15         18 ← 14,16,17      19 ← 14,15,16      20 ← 14,16         21 ← 20
+22 ← 14            23 ← 21            24 ← 23            25 ← 23,24         26 ← 07d,13,14,15,16   27 ← 18,24,25,26
 28 ← 16,19,27      29 ← 28            30 ← 15,22,29      31 ← 30            32 ← 31            33 ← 07,32
 34 ← 33            35 ← 33,34         36 ← 33,35         37 ← 33,36         38 ← 33,37         39 ← 33
 40 ← 39            41 ← 34,35,40      42 ← 33            43 ← 42            44 ← 38,43         45 ← 33
@@ -20,7 +20,7 @@ Every step inherits [00-rules.md](00-rules.md): storage, scope, sessions, report
 
 Steps 35, 36, 37 and 38 all edit the Players page and run in that order: 35 → 36 → 37 → 38.
 
-The 07b ruling is recorded under "Decided by owner": the JVM replay ships and the native ClickHouse SQL builder is not shipped. Step 08 tasks 1–6 are built as written.
+The 07b ruling is recorded under "Decided by owner": the JVM replay ships and the native ClickHouse SQL builder is not shipped. Step 08 tasks 1–6 (generic replay and default topology) and step 08b (Minecraft topology) are built as written.
 
 ## Steps
 
@@ -37,15 +37,17 @@ The 07b ruling is recorded under "Decided by owner": the JVM replay ships and th
 | [07 · Read retained actor profiles as of an instant](07-trait-snapshots.md) | Backend | S | 06c |
 | [07b · Spike native ClickHouse sessionisation against the Java replay](07b-session-builder-spike.md) | Spike | M | 02, 05 |
 | [07c · Register the server table and its proxy-backend lookup](07c-server-registry.md) | Backend and Storage | S | 04 |
-| [08 · Replay sessions and publish versioned session rows](08-session-replay.md) | Backend and Storage | L | 02, 04, 05, 07b, 07c |
+| [07d · Move the server registry into the Minecraft package](07d-minecraft-server-package.md) | Backend and Storage | S | 07c |
+| [08 · Replay sessions and publish versioned session rows](08-session-replay.md) | Backend and Storage | L | 02, 04, 05, 07b |
+| [08b · Minecraft session topology](08b-minecraft-session-topology.md) | Backend | M | 07d, 08 |
 | [09 · Materialize bounded first activity dimensions separately](09-first-touch.md) | Storage | L | 06c, 08 |
-| [10 · Scan receipts and publish session versions](10-session-publication.md) | Backend | L | 06c, 08, 09 |
+| [10 · Scan receipts and publish session versions](10-session-publication.md) | Backend | L | 06c, 08, 08b, 09 |
 | [11 · Coordinate builds, retention, reconciliation and deletion](11-scheduler-maintenance.md) | Backend | L | 10 |
 | [12 · Compile daily actor facts and cohorts](12-daily-cohort-compiler.md) | Query | L | 11 |
 | [13 · Compile sessions and acquisition](13-session-acquisition-compiler.md) | Query | L | 12 |
 | [14 · Resolve the country from the join IP](14-geography.md) | Platform and Ingest | L | 03, 06a, 09 |
 | [15 · Expose actor queries to dashboards and the editor](15-actor-query-api.md) | Query and Frontend | L | 13, 14 |
-| [16 · Register servers and join domains](16-servers-domains.md) | Backend | L | 06c, 07c, 08, 09 |
+| [16 · Register servers and join domains](16-servers-domains.md) | Backend | L | 06c, 07d, 08, 09 |
 | [17 · Build typed query helpers and pack-driven page navigation](17-page-foundation.md) | Frontend | M | 03, 15 |
 | [18 · Build the Servers, Players and Domains pages](18-curated-pages.md) | Full stack | L | 14, 16, 17 |
 | [19 · Complete scoped actor discovery and dashboard authoring in MCP](19-mcp-discovery.md) | MCP | M | 14, 15, 16 |
@@ -55,7 +57,7 @@ The 07b ruling is recorded under "Decided by owner": the JVM replay ships and th
 | [23 · Minecraft plugin modules and shared core](23-plugin-common.md) | Plugin | L | 21 |
 | [24 · Paper plugin: player events and server telemetry](24-paper-plugin.md) | Plugin | L | 23 |
 | [25 · Velocity plugin: network sessions, visits and Bedrock](25-velocity-plugin.md) | Plugin | L | 23, 24 |
-| [26 · Compile distinct reach, current presence and timestamped peaks](26-presence-queries.md) | Query | M | 07c, 13, 14, 15, 16 |
+| [26 · Compile distinct reach, current presence and timestamped peaks](26-presence-queries.md) | Query | M | 07d, 13, 14, 15, 16 |
 | [27 · Network page and server detail](27-network-server-pages.md) | Full stack | L | 18, 24, 25, 26 |
 | [28 · Delete a server's events and metrics online](28-server-deletion.md) | Storage and API | L | 16, 19, 27 |
 | [29 · Verify both plugin jars and the reporting matrix](29-plugin-smoke.md) | Plugin QA | L | 28 |
@@ -79,7 +81,7 @@ The 07b ruling is recorded under "Decided by owner": the JVM replay ships and th
 
 ## Reserved migration numbers
 
-The checkout heads are Postgres V9, ClickHouse V49 and dashboard schema 19. Postgres numbers are reserved only through V13. Later Postgres numbers are taken at merge time, as the next free number in `backend/src/main/resources/db/migration/postgres`. ClickHouse numbers are fixed in the table below and ascend in step order (05, 08, 09, 28).
+The checkout heads are Postgres V9, ClickHouse V49 and dashboard schema 19. Postgres numbers are reserved only through V14. Later Postgres numbers are taken at merge time, as the next free number in `backend/src/main/resources/db/migration/postgres`. ClickHouse numbers are fixed in the table below and ascend in step order (05, 08, 09, 28).
 
 | Postgres | Step | ClickHouse | Step |
 |---|---|---|---|
@@ -87,9 +89,9 @@ The checkout heads are Postgres V9, ClickHouse V49 and dashboard schema 19. Post
 | V8 `actor_kinds` | 04 | V51 `actor_activity_names` | 05 |
 | V10 `servers` (with proxy link) | 07c | V52 `actor_day` | 05 |
 | V11 `actor_kinds.published_revision` | 08 | V53 `actor_day_mv` | 05 |
-| V12 `domains` | 16 | V54 `actor_day_backfill_progress` | 05 |
-| V13 server deletion state | 28 | V55 `actor_sessions` | 08 |
-| | | V56 `actor_touch_bindings` | 09 |
+| V12 rename `servers` to `minecraft_servers` | 07d | V54 `actor_day_backfill_progress` | 05 |
+| V13 `minecraft_domains` | 16 | V55 `actor_sessions` | 08 |
+| V14 minecraft server deletion state | 28 | V56 `actor_touch_bindings` | 09 |
 | | | V57 `actor_first_touch` | 09 |
 | | | V58 `actor_first_touch_mv` | 09 |
 | | | V59 events `server_id` | 28 |
@@ -98,7 +100,7 @@ Dashboard schema: v20 in step 06c (typed event queries and the additive `actors`
 
 ## Corrections to the initial spec
 
-- Project `type` lives in Postgres (`projects.type`, default `'generic'`, one type per project). Type selects validated declarative packs and page IDs; enabling a preset copies rules. Adding a pack never adds game tables.
+- Project `type` lives in Postgres (`projects.type`, default `'generic'`, one type per project). Type selects validated declarative packs and page IDs; enabling a preset copies rules. Adding a pack never adds tables; a game's own tables follow Per-game storage in 00-rules.
 - Network, Players, Domains, Retention, Servers, Server detail and Votes are dedicated handmade pages on the structured query API and compiler. No dashboard template catalogue, no page-only panel types, no per-page SQL; missing shapes extend the compiler generically. Network leads Minecraft navigation and Overview stays reachable.
 - The servers registry stores a plugin-generated UUIDv7 and the editable `server.name`. The UUID is the event property, metric label and session partition; pages show the name. A backend links to its proxy through the `prism:link` plugin message so proxy-derived and backend visits land on one server.
 - Sessions follow rules "Sessions and visits": network sessions come only from a proxy reporter, a switch is never a new session, backend-only installs count each server visit as a session, and precedence is per visit. This replaces both the spec's "no cross-server grace" and the earlier proposal of a cross-server time-gap merge, which is removed everywhere.
@@ -114,7 +116,7 @@ Dashboard schema: v20 in step 06c (typed event queries and the additive `actors`
 
 ClickHouse owns all measured data filtered, grouped or counted across actors: flat native JSON on events, complete trait snapshots, generic `actor_day` and `actor_sessions`, and first-touch values only in `actor_first_touch` (`argMinMerge` by project, kind, revision, actor and dimension). Only `network.join` supplies acquisition values; a missing host is Unattributed and a missing country Unknown. Session rows are versioned by `publish_revision`; readers pin one published revision and never see a partially published one.
 
-Postgres owns project type, actor rules, progress, the published revision, servers and their links, domains, segments, vote sites, annotations, alerts, notes, tags and watchlists. Never write per-actor ingest rows there.
+Postgres owns project type, actor rules, progress, the published revision, Minecraft servers and their links (`minecraft_servers`), Minecraft domains (`minecraft_domains`), segments, Minecraft vote sites (`minecraft_vote_sites`), annotations, alerts, notes, tags and watchlists. Never write per-actor ingest rows there.
 
 ## Owner decisions before release
 
@@ -142,7 +144,7 @@ Each item is decided as recommended. The recommendation is the ruling.
 - Session builder: step 07b measures a native ClickHouse SQL builder against the Java replay. The owner rules from its numbers; only one builder ships. The ruling is recorded under Decided by owner.
 - Publication writes only changed session versions, never a re-copy of a day; readers pin one published revision. Deleted-server check: one indexed lookup per batch; a cache only if step 32's ingest gate is missed and the owner approves it (pre-approved).
 - V53 backfill: resumable background units per project and month; migrations only create the progress table. Server deletion: materialized `server_id` (V59), cost measured in step 32.
-- Client IP: sentinel tests wherever the field is handled (00-rules, Geography). Dashboard schema: one bump, 19 → 20, in 06c. Postgres numbers are reserved only through V13.
+- Client IP: sentinel tests wherever the field is handled (00-rules, Geography). Dashboard schema: one bump, 19 → 20, in 06c. Postgres numbers are reserved only through V14.
 
 ### Open owner decisions
 

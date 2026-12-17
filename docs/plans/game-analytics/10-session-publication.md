@@ -6,7 +6,7 @@ Find dirty actors, replay bounded input, write only changed session versions and
 
 ## Prerequisites
 
-Merge [06c](06c-typed-dashboard-schema.md), [08](08-session-replay.md), [09](09-first-touch.md) first. The JVM replay (08 task 1) feeds the publisher, per the 07b ruling.
+Merge [06c](06c-typed-dashboard-schema.md), [08](08-session-replay.md), [08b](08b-minecraft-session-topology.md), [09](09-first-touch.md) first. The JVM replay (08 task 1) feeds the publisher, per the 07b ruling.
 
 Follow [00-rules.md](00-rules.md). Read AGENTS.md and `.claude/skills/run-gradle/SKILL.md`.
 

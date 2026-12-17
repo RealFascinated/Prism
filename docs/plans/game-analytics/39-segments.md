@@ -27,15 +27,15 @@ ls backend/src/main/resources/db/migration/postgres | sort -V | tail -n 1
 
 1. Create R/db/migration/postgres/V<next>__saved_segments.sql for saved_segments only, where <next> is the next free Postgres number at merge (00-index). Use id uuid PK default uuidv7(), project_id uuid NOT NULL referencing projects(id) ON DELETE CASCADE, revision bigint NOT NULL default 1, updated_at timestamptz and name text, kind text and predicate jsonb. Add UNIQUE(project_id,name) and index every foreign key. Use explicit nullability and CHECK constraints for bounded fields.
 
-2. Create A/catalog/model/SegmentRow.java and A/catalog/repository/SegmentRepository.java. Use JpaRepository, project-qualified reads and @Modifying writes guarded by project_id, resource key and expected revision. Reject lost updates with version_conflict. Resolve the project type from ProjectRow on every request.
+2. Create A/metadata/model/SegmentRow.java and A/metadata/repository/SegmentRepository.java. Use JpaRepository, project-qualified reads and @Modifying writes guarded by project_id, resource key and expected revision. Reject lost updates with version_conflict. Resolve the project type from ProjectRow on every request.
 
-3. Create A/catalog/{controller/SegmentController,service/SegmentService,dto/SegmentRequest,dto/SegmentResponse}.java for /api/v1/projects/{projectId}/segments. Add bounded VIEW list and detail, active EDIT_SETTINGS create, update and removal with CSRF. Reject cross-project IDs. Audit via B/platform/audit/service/AuditService.java. Add F/lib/queries/segments.ts and entries to F/lib/queries/keys.ts with project-qualified invalidation.
+3. Create A/metadata/{controller/SegmentController,service/SegmentService,dto/SegmentRequest,dto/SegmentResponse}.java for /api/v1/projects/{projectId}/segments. Add bounded VIEW list and detail, active EDIT_SETTINGS create, update and removal with CSRF. Reject cross-project IDs. Audit via B/platform/audit/service/AuditService.java. Add F/lib/queries/segments.ts and entries to F/lib/queries/keys.ts with project-qualified invalidation.
 
 4. Create Q/compiler/SegmentCompiler.java for a bounded typed AST of event counts, first-day event occurrence, date ranges, declared scalar equality and presence/absence. Validate with Q/config/QueryProperties.java. Reject arbitrary expressions. Store no member IDs. Scope every inner set by project and kind.
 
 5. Extend Q/dto/QueryRequest.java and Q/service/QueryService.java with an API-only segment membership predicate for actor counts. Resolve the authorized revision and bind predicates into ClickHouse. Explicitly disallow this shape in dashboard validation. Document endpoint-only limits in R/mcp/guide/actors.md.
 
-6. Create T/analytics/catalog/controller/SegmentEndpointTests.java covering migration startup, validation, archived reads, owner permissions, forged project, two tenants with the same key, conflicts and cascade.
+6. Create T/analytics/metadata/controller/SegmentEndpointTests.java covering migration startup, validation, archived reads, owner permissions, forged project, two tenants with the same key, conflicts and cascade.
 
 7. Apply the API workflow (rules: API changes).
 

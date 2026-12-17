@@ -20,7 +20,7 @@ Raw property reconstruction, dropping missing hosts and server-specific attribut
 
 ## Context
 
-A/catalog/controller/ServerController.java lists project servers by immutable UUIDv7 with name, software, versions, first_seen, last_seen and archive state. Use name for display and UUID for filters. Machine registration refreshes every five minutes.
+A/game/minecraft/server/controller/MinecraftServerController.java lists project servers by immutable UUIDv7 with name, software, versions, first_seen, last_seen and archive state. Use name for display and UUID for filters. Machine registration refreshes every five minutes.
 
 GET pack supplies page IDs. GET actor-kinds supplies readiness. network.join belongs to the entry owner. platform is java or bedrock when known. player.* describes backend activity. Country and continent use acquisition_dimension. Raw event properties are ordinary JSON.
 

@@ -6,7 +6,7 @@ Compile distinct reach, current presence and timestamped peaks.
 
 ## Prerequisites
 
-Merge [07c](07c-server-registry.md), [13](13-session-acquisition-compiler.md), [14](14-geography.md), [15](15-actor-query-api.md), [16](16-servers-domains.md) first.
+Merge [07d](07d-minecraft-server-package.md), [13](13-session-acquisition-compiler.md), [14](14-geography.md), [15](15-actor-query-api.md), [16](16-servers-domains.md) first.
 
 Follow [00-rules.md](00-rules.md). Read AGENTS.md and `.claude/skills/run-gradle/SKILL.md`, `.claude/skills/api-endpoint/SKILL.md`, `.claude/skills/mcp-sync/SKILL.md`.
 
@@ -24,7 +24,7 @@ ActorSessionSql receives published connected ranges for each declared stream at 
 
 2. Implement retained_reach with exact distinct typed IDs over qualifying activity from history_from through H. Use complete daily membership plus raw boundary slices including the partial oldest day. first_observed_count uses the minimum retained qualifying timestamp before applying the requested half-open range. Count both declared streams once per actor. On partition selection use matching partition facts for all history. Do not truncate to query start. Bound total work through QueryProperties and return explicit over-budget status. Bound retained requests by the explicitly configured retained-scan budget, sized to project retention up to 1825 days, while preserving the ordinary 400-day display window in Q/config/QueryProperties.java. Reject unbounded scans.
 
-3. Implement presence_series with one source for every topology. Network reads actor-scope rows only and counts distinct actors. A selected server reads that server's partition rows, including proxy-derived visits resolved through ServerService.resolveProxyBackend (07c). A group_by server option returns one series per server for per-server rows; never add them into a network figure. Coalesce overlapping and adjacent ranges, clip carry-ins and combine equal-time deltas. Return CCU per bucket start, PCU per bucket and earliest exact peak_at epoch ms per bucket, plus peak and earliest timestamp over the exact selected range. No invented peak time for zero.
+3. Implement presence_series with one source for every topology. Network reads actor-scope rows only and counts distinct actors. A selected server reads that server's partition rows, including proxy-derived visits resolved through the `PartitionResolver` port (07d). A group_by server option returns one series per server for per-server rows; never add them into a network figure. Coalesce overlapping and adjacent ranges, clip carry-ins and combine equal-time deltas. Return CCU per bucket start, PCU per bucket and earliest exact peak_at epoch ms per bucket, plus peak and earliest timestamp over the exact selected range. No invented peak time for zero.
 
 4. Return current count at the last covered millisecond immediately before H, independent of selected chart end, with as_of, built_at, quality and history_from. Null uncovered buckets. Use coverage bounds and stale flag based on receipt lag. Never count pending disconnected gaps. Enforce max groups, rows, memory and span. Flag stale when now−H exceeds 150 seconds. Include a test at the exact freshness boundary.
 

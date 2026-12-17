@@ -2,17 +2,17 @@
 
 ## Purpose
 
-Implement the session contract (ordered replay, precedence and range union) and the versioned session store that publication writes. The JVM replay fills it, per the 07b ruling.
+Implement the generic session contract (ordered replay, range union and the default topology) and the versioned session store that publication writes. The JVM replay fills it, per the 07b ruling. The Minecraft topology is [08b](08b-minecraft-session-topology.md).
 
 ## Prerequisites
 
-Merge [02](02-reference-vectors.md), [04](04-actor-kinds.md), [05](05-event-storage.md), [07b](07b-session-builder-spike.md) and [07c](07c-server-registry.md) first. The 07b ruling (the JVM replay ships) is recorded in 00-index.md.
+Merge [02](02-reference-vectors.md), [04](04-actor-kinds.md), [05](05-event-storage.md) and [07b](07b-session-builder-spike.md) first. The 07b ruling (the JVM replay ships) is recorded in 00-index.md.
 
 Follow [00-rules.md](00-rules.md). Read AGENTS.md and `.claude/skills/run-gradle/SKILL.md`, `.claude/skills/db-migration/SKILL.md`.
 
 ## Out of scope
 
-Session IDs, per-query sessionization, actors inferred from names, acquisition columns, per-actor Postgres rows, public mutation endpoints, publishing incomplete revisions, and any per-day generation or pointer table.
+Session IDs, per-query sessionization, actors inferred from names, acquisition columns, per-actor Postgres rows, public mutation endpoints, publishing incomplete revisions, any per-day generation or pointer table, and the Minecraft topology (08b).
 
 ## Context
 
@@ -36,9 +36,9 @@ test -z "$(find backend/src/main/resources/db/migration/clickhouse -name 'V55__*
 
 4. Freeze rejoin_grace_ms at each join (60000 default, 0–300000). Merge a quit and the next join on the same stream and partition at or below the preceding grace, preserving actual disjoint connected ranges. Mark pending while a rejoin remains possible. Never merge across servers by time gap. Activity reports represent [timestamp−window_ms, timestamp−window_ms+active_ms). Clip to connection, union overlap and adjacency, never infer missing activity.
 
-5. Proxy stream: network.join (initial server), network.switch (from_server, to_server) and network.quit (last server, reason) form one network session per connection, with switches never splitting it; emit it at actor scope. Split the same session into proxy-derived visits at each switch and emit them at partition scope keyed by the proxy's backend name. Proxy heartbeats extend presence only, never backend activity.
+5. Add A/actor/service/{SessionTopology,DefaultSessionTopology}.java. `SessionTopology` takes the per-stream replay results of one actor, the pack rules and the project, and returns `List<SessionInterval>`. `DefaultSessionTopology` emits each stream's intervals at the scope its rules declare and applies the range union of task 4 to actor-scope rows, so no millisecond counts twice per actor. Stream-specific topologies live outside this package (08b).
 
-6. Backend stream: player.join/quit visits at partition scope keyed by the server ID. Apply precedence per visit: a backend visit is also emitted at actor scope only when it intersects no proxy session of the actor; a proxy-derived visit is emitted only when it intersects no backend visit of the actor on the server it resolves to. Resolve proxy backend names with ServerService.resolveProxyBackend(projectId, backendName) from [07c](07c-server-registry.md). A name that resolves to no server, or to more than one, stays unattributed: its visits keep the backend name as their partition key and no registered server. Replay tests seed registered servers through ServerRepository. Actor-scope rows of one actor never count the same millisecond twice (later start excludes covered time, ties by server ID). Clip backend active ranges into covering proxy sessions. Emit only actor scope for unpartitioned kinds. Record the stream in context JSON.
+6. Select the topology by the pack's declared `sessionTopology` id through a registry in A/actor/service. The generic id is `default`; `minecraft` is registered by 08b. PackValidator (03) rejects an unknown id.
 
 7. Add R/db/migration/postgres/V11__actor_publication.sql: ALTER TABLE actor_kinds ADD COLUMN published_revision BIGINT NOT NULL DEFAULT 0. It is the only Postgres pointer. The publish transaction (10) advances it. No per-day table exists.
 
@@ -54,9 +54,11 @@ test -z "$(find backend/src/main/resources/db/migration/clickhouse -name 'V55__*
 
 Named tests, each in isolated containers:
 - `cc.fascinated.prism.analytics.actor.service.SessionReplayTests` (the JVM builder, ruled in 07b): 59/60/61 s, exactly 30 min, same-ms order, late bridges, midnight idle, zero length, missing quit, split pages and late join repair. Active ≤ connected ≤ elapsed.
-- The topologies, each asserting network sessions, per-server visits and distinct players: proxy only (join, switch and back, quit = one network session and three visits; rejoin inside grace is one session, beyond it two); backend only (lobby to survival is two visits and two network sessions; overlapping visits count each millisecond once); both (proxy authoritative at network scope; equal timestamps resolve to the authoritative source); proxy added or removed mid-history; proxy crash or orphan (closes at the next join or 150 s after the last event).
+- `cc.fascinated.prism.analytics.actor.service.DefaultSessionTopologyTests`: a generic pack emits each stream at its declared scope; actor-scope rows never count a millisecond twice per actor.
 - `cc.fascinated.prism.analytics.actor.service.SessionDiffTests`: an unchanged replay writes zero rows; a changed session writes one new version; a vanished session writes one tombstone.
 - `cc.fascinated.prism.analytics.actor.service.ActorSnapshotTests`: a reader pinned to revision N never sees a version above N, superseded rows stay hidden, and another project's rows are untouched.
+
+The Minecraft topology tests are in step 08b.
 
 ```bash
 set -e
@@ -71,4 +73,4 @@ tail -n 80 "$TMPDIR/gradle-08-build.log"
 
 ## Hand-off
 
-The builder streams ReplayEvent into SessionInterval rows. SessionDiff turns them into versioned rows. ActorSnapshotService.snapshot pins one published_revision and coverage for the whole query. Writes at a new revision are invisible until 10 advances the pointer.
+The builder streams ReplayEvent into SessionInterval rows through the selected SessionTopology. SessionDiff turns them into versioned rows. ActorSnapshotService.snapshot pins one published_revision and coverage for the whole query. Writes at a new revision are invisible until 10 advances the pointer.

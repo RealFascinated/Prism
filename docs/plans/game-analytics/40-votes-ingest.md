@@ -29,17 +29,17 @@ ls backend/src/main/resources/db/migration/postgres | sort -V | tail -n 1
 
 ## Tasks
 
-1. Create R/db/migration/postgres/V<next>__vote_sites.sql for vote_sites only, where <next> is the next free Postgres number at merge (00-index). Use id uuid PK default uuidv7(), project_id uuid NOT NULL referencing projects(id) ON DELETE CASCADE, revision bigint NOT NULL default 1, updated_at timestamptz and site text, name text, enabled boolean and reporter_id uuid. Add UNIQUE(project_id,site) and composite FK (project_id,reporter_id) to servers(project_id,id) and index every foreign key. Use explicit nullability and CHECK constraints for bounded fields.
+1. Create R/db/migration/postgres/V<next>__minecraft_vote_sites.sql for minecraft_vote_sites only, where <next> is the next free Postgres number at merge (00-index). Use id uuid PK default uuidv7(), project_id uuid NOT NULL referencing projects(id) ON DELETE CASCADE, revision bigint NOT NULL default 1, updated_at timestamptz and site text, name text, enabled boolean and reporter_id uuid. Add UNIQUE(project_id,site) and composite FK (project_id,reporter_id) to servers(project_id,id) and index every foreign key. Use explicit nullability and CHECK constraints for bounded fields.
 
-2. Create A/catalog/model/VoteSiteRow.java and A/catalog/repository/VoteSiteRepository.java. Use JpaRepository, project-qualified reads and @Modifying writes guarded by project_id, resource key and expected revision. Reject lost updates with version_conflict. Resolve the project type from ProjectRow on every request.
+2. Create A/game/minecraft/vote/model/MinecraftVoteSiteRow.java and A/game/minecraft/vote/repository/MinecraftVoteSiteRepository.java. Use JpaRepository, project-qualified reads and @Modifying writes guarded by project_id, resource key and expected revision. Reject lost updates with version_conflict. Resolve the project type from ProjectRow on every request.
 
-3. Create A/catalog/{controller/VoteSiteController,service/VoteSiteService,dto/VoteSiteRequest,dto/VoteSiteResponse}.java for /api/v1/projects/{projectId}/vote-sites. Add bounded VIEW list and detail, active EDIT_SETTINGS create, update and removal with CSRF. Reject cross-project IDs. Audit via B/platform/audit/service/AuditService.java. Add F/lib/queries/vote-sites.ts and entries to F/lib/queries/keys.ts with project-qualified invalidation.
+3. Create A/game/minecraft/vote/{controller/MinecraftVoteSiteController,service/MinecraftVoteSiteService,dto/MinecraftVoteSiteRequest,dto/MinecraftVoteSiteResponse}.java for /api/v1/projects/{projectId}/minecraft/vote-sites. Add bounded VIEW list and detail, active EDIT_SETTINGS create, update and removal with CSRF. Reject cross-project IDs. Audit via B/platform/audit/service/AuditService.java. Add F/lib/queries/vote-sites.ts and entries to F/lib/queries/keys.ts with project-qualified invalidation.
 
-4. Validate canonical site names, bounded display text and one active reporter within this project. Extend A/catalog/service/ServerDeletionService.java to remove linked settings. Add F/components/games/minecraft/vote-sites.tsx under F/routes/_app/$orgSlug/$projectSlug/settings.tsx for editing reporter, enabled status and name.
+4. Validate canonical site names, bounded display text and one active reporter within this project. Extend A/game/minecraft/server/service/MinecraftServerDeletionService.java to remove linked settings. Add F/components/games/minecraft/vote-sites.tsx under F/routes/_app/$orgSlug/$projectSlug/settings.tsx for editing reporter, enabled status and name.
 
 5. Update R/projecttypes/minecraft/pack.json and R/projecttypes/minecraft/presets/minecraft.json with player.vote and site. I/validation/ActorContextValidator.java validates declared sites and reporter using one project-scoped batch lookup. Votes never qualify as joins or activity. Update R/mcp/guide/instrumenting.md. Activate on existing projects via the staged rules revision and replay workflow.
 
-6. Create T/analytics/catalog/controller/VoteSiteEndpointTests.java covering migration startup, validation, archived reads, owner permissions, forged project, two tenants with the same key, conflicts and cascade.
+6. Create T/analytics/game/minecraft/vote/controller/MinecraftVoteSiteEndpointTests.java covering migration startup, validation, archived reads, owner permissions, forged project, two tenants with the same key, conflicts and cascade.
 
 7. Apply the API workflow (rules: API changes).
 

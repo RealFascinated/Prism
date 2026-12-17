@@ -1,5 +1,7 @@
 # 07c · Register the server table and its proxy-backend lookup
 
+> Moved: step [07d](07d-minecraft-server-package.md) moved this code to `cc.fascinated.prism.analytics.game.minecraft.server` (`A/game/minecraft/server`), renamed the table to `minecraft_servers` (V12) and added the `PartitionResolver` port. The names below are the original design, kept as history.
+
 ## Purpose
 
 Create the servers registry table and the lookup that maps a proxy's backend name to the registered server UUID. The session builder (08) and presence queries (26) call this lookup directly. Registration writes, endpoints and domains stay in 16.

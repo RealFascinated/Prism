@@ -20,7 +20,7 @@ Dashboard documents, game-specific APIs, interpolated SQL, inferred global Folia
 
 F/routes/_app/$orgSlug/$projectSlug/index.tsx currently prefetches overviewDashboardQuery and renders StaticDashboardViewer. The Minecraft landing view is a dedicated page. gameAnalyticsQuery(projectId,request) posts API-only presence measures using one actor snapshot per response.
 
-A/catalog/controller/ServerController.java lists project servers by immutable UUIDv7 with name, software, versions, first_seen, last_seen and archive state. Use name for display and UUID for filters. Machine registration refreshes every five minutes.
+A/game/minecraft/server/controller/MinecraftServerController.java lists project servers by immutable UUIDv7 with name, software, versions, first_seen, last_seen and archive state. Use name for display and UUID for filters. Machine registration refreshes every five minutes.
 
 ## Tasks
 

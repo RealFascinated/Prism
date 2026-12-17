@@ -31,35 +31,35 @@ Watchlists hold only deliberate manual choices. No analytical query should scan 
 
 1. Create R/db/migration/postgres/V<next>__actor_notes.sql for actor_notes only, where <next> is the next free Postgres number at merge (00-index). Use id uuid PK default uuidv7(), project_id uuid NOT NULL referencing projects(id) ON DELETE CASCADE, revision bigint NOT NULL default 1, updated_at timestamptz and kind text, actor_id text, author_id uuid nullable referencing users(id) ON DELETE SET NULL and body text. Add an index on (project_id,kind,actor_id) and FK (project_id,kind) to actor_kinds(project_id,kind) and index every foreign key. Use explicit nullability and CHECK constraints for bounded fields.
 
-2. Create A/catalog/model/ActorNoteRow.java and A/catalog/repository/ActorNoteRepository.java. Use JpaRepository, project-qualified reads and @Modifying writes guarded by project_id, resource key and expected revision. Reject lost updates with version_conflict. Resolve the project type from ProjectRow on every request.
+2. Create A/metadata/model/ActorNoteRow.java and A/metadata/repository/ActorNoteRepository.java. Use JpaRepository, project-qualified reads and @Modifying writes guarded by project_id, resource key and expected revision. Reject lost updates with version_conflict. Resolve the project type from ProjectRow on every request.
 
-3. Create A/catalog/{controller/ActorNoteController,service/ActorNoteService,dto/ActorNoteRequest,dto/ActorNoteResponse}.java for /api/v1/projects/{projectId}/actor-notes. Add bounded VIEW list and detail, active EDIT_SETTINGS create, update and removal with CSRF. Reject cross-project IDs. Audit via B/platform/audit/service/AuditService.java. Add F/lib/queries/actor-notes.ts and entries to F/lib/queries/keys.ts with project-qualified invalidation.
+3. Create A/metadata/{controller/ActorNoteController,service/ActorNoteService,dto/ActorNoteRequest,dto/ActorNoteResponse}.java for /api/v1/projects/{projectId}/actor-notes. Add bounded VIEW list and detail, active EDIT_SETTINGS create, update and removal with CSRF. Reject cross-project IDs. Audit via B/platform/audit/service/AuditService.java. Add F/lib/queries/actor-notes.ts and entries to F/lib/queries/keys.ts with project-qualified invalidation.
 
 4. Bind kind and exact ID in the scoped API. Limit body size, escape output and audit changes without note text. Add a paginated section to F/components/games/minecraft/actor-profile.tsx. Retain author attribution and block nonmember writes.
 
-5. Create T/analytics/catalog/controller/ActorNoteEndpointTests.java covering migration startup, validation, archived reads, owner permissions, forged project, two tenants with the same key, conflicts and cascade.
+5. Create T/analytics/metadata/controller/ActorNoteEndpointTests.java covering migration startup, validation, archived reads, owner permissions, forged project, two tenants with the same key, conflicts and cascade.
 
 6. Apply the API workflow (rules: API changes).
 
 7. Create R/db/migration/postgres/V<next>__actor_tags.sql for actor_tags only, where <next> is the next free number after task 1's file. Use id uuid PK default uuidv7(), project_id uuid NOT NULL referencing projects(id) ON DELETE CASCADE, revision bigint NOT NULL default 1, updated_at timestamptz and kind text, actor_id text and tag text. Add UNIQUE(project_id,kind,actor_id,tag) and FK (project_id,kind) to actor_kinds(project_id,kind) and index every foreign key. Use explicit nullability and CHECK constraints for bounded fields.
 
-8. Create A/catalog/model/ActorTagRow.java and A/catalog/repository/ActorTagRepository.java. Use JpaRepository, project-qualified reads and @Modifying writes guarded by project_id, resource key and expected revision. Reject lost updates with version_conflict. Resolve the project type from ProjectRow on every request.
+8. Create A/metadata/model/ActorTagRow.java and A/metadata/repository/ActorTagRepository.java. Use JpaRepository, project-qualified reads and @Modifying writes guarded by project_id, resource key and expected revision. Reject lost updates with version_conflict. Resolve the project type from ProjectRow on every request.
 
-9. Create A/catalog/{controller/ActorTagController,service/ActorTagService,dto/ActorTagRequest,dto/ActorTagResponse}.java for /api/v1/projects/{projectId}/actor-tags. Add bounded VIEW list and detail, active EDIT_SETTINGS create, update and removal with CSRF. Reject cross-project IDs. Audit via B/platform/audit/service/AuditService.java. Add F/lib/queries/actor-tags.ts and entries to F/lib/queries/keys.ts with project-qualified invalidation.
+9. Create A/metadata/{controller/ActorTagController,service/ActorTagService,dto/ActorTagRequest,dto/ActorTagResponse}.java for /api/v1/projects/{projectId}/actor-tags. Add bounded VIEW list and detail, active EDIT_SETTINGS create, update and removal with CSRF. Reject cross-project IDs. Audit via B/platform/audit/service/AuditService.java. Add F/lib/queries/actor-tags.ts and entries to F/lib/queries/keys.ts with project-qualified invalidation.
 
 10. Enforce 32 printable characters and a small transactional per-profile bound. Render editor and read-only chips in F/components/games/minecraft/actor-profile.tsx. Never feed tag rows into an aggregate or populate them on ingest.
 
-11. Create T/analytics/catalog/controller/ActorTagEndpointTests.java covering migration startup, validation, archived reads, owner permissions, forged project, two tenants with the same key, conflicts and cascade.
+11. Create T/analytics/metadata/controller/ActorTagEndpointTests.java covering migration startup, validation, archived reads, owner permissions, forged project, two tenants with the same key, conflicts and cascade.
 
 12. Create R/db/migration/postgres/V<next>__watchlist_entries.sql for watchlist_entries only, where <next> is the next free number after task 7's file. Use id uuid PK default uuidv7(), project_id uuid NOT NULL referencing projects(id) ON DELETE CASCADE, revision bigint NOT NULL default 1, updated_at timestamptz and owner_id uuid referencing users(id) ON DELETE CASCADE, kind text, actor_id text and list_name text. Add UNIQUE(project_id,owner_id,list_name,kind,actor_id) and FK (project_id,kind) to actor_kinds(project_id,kind) and index every foreign key. Use explicit nullability and CHECK constraints for bounded fields.
 
-13. Create A/catalog/model/WatchlistEntryRow.java and A/catalog/repository/WatchlistEntryRepository.java. Use JpaRepository, project-qualified reads and @Modifying writes guarded by project_id, resource key and expected revision. Reject lost updates with version_conflict. Resolve the project type from ProjectRow on every request.
+13. Create A/metadata/model/WatchlistEntryRow.java and A/metadata/repository/WatchlistEntryRepository.java. Use JpaRepository, project-qualified reads and @Modifying writes guarded by project_id, resource key and expected revision. Reject lost updates with version_conflict. Resolve the project type from ProjectRow on every request.
 
-14. Create A/catalog/{controller/WatchlistEntryController,service/WatchlistEntryService,dto/WatchlistEntryRequest,dto/WatchlistEntryResponse}.java for /api/v1/projects/{projectId}/watchlists. Add bounded VIEW list and detail, active EDIT_SETTINGS create, update and removal with CSRF. Reject cross-project IDs. Audit via B/platform/audit/service/AuditService.java. Add F/lib/queries/watchlists.ts and entries to F/lib/queries/keys.ts with project-qualified invalidation.
+14. Create A/metadata/{controller/WatchlistEntryController,service/WatchlistEntryService,dto/WatchlistEntryRequest,dto/WatchlistEntryResponse}.java for /api/v1/projects/{projectId}/watchlists. Add bounded VIEW list and detail, active EDIT_SETTINGS create, update and removal with CSRF. Reject cross-project IDs. Audit via B/platform/audit/service/AuditService.java. Add F/lib/queries/watchlists.ts and entries to F/lib/queries/keys.ts with project-qualified invalidation.
 
 15. Further restrict every operation to the authenticated owner with current project access. Reject owner overrides. Remove entries on membership loss. Add F/components/games/minecraft/profile-watchlist.tsx to F/components/games/minecraft/actor-profile.tsx and test one user cannot see another user’s list.
 
-16. Create T/analytics/catalog/controller/WatchlistEntryEndpointTests.java covering migration startup, validation, archived reads, owner permissions, forged project, two tenants with the same key, conflicts and cascade.
+16. Create T/analytics/metadata/controller/WatchlistEntryEndpointTests.java covering migration startup, validation, archived reads, owner permissions, forged project, two tenants with the same key, conflicts and cascade.
 
 ## Acceptance checks
 

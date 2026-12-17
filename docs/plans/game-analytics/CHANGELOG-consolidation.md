@@ -255,4 +255,14 @@ These mirror "Owner decisions before release" in 00-index.md. The decided items 
 - 07b is unchanged: its throwaway harness keeps 08 tasks 1–6 and task 9 numbering, so its references still match.
 - 28 task 3 points at step 16 task 7, the renumbered batch lookup.
 
+## 2026-12-17 · Per-game storage ruling
+
+- Owner ruling: game data lives in game-owned tables and game Java packages. The generic core never sees a server row and talks to games through interfaces (`PartitionResolver`, `SessionTopology`). New rule "Per-game storage" in 00-rules.
+- Postgres `servers` (V10, committed) is renamed to `minecraft_servers` by a new V12 (07d). V10 is not edited. V11 stays with step 08 (`actor_publication`), domains move to V13 (`minecraft_domains`, 16) and server deletion to V14 (28). Postgres numbers are reserved through V14; ClickHouse numbers are unchanged.
+- New step 07d (`07d-minecraft-server-package.md`, S, after 07c) moves the server registry code to `cc.fascinated.prism.analytics.game.minecraft.server` (`A/game/minecraft/server`) and adds the `PartitionResolver` port in `A/actor/service`, which `MinecraftServerService` implements. 07c stays as history with a moved banner.
+- Step 08 keeps the generic replay, the `SessionTopology` interface, the default topology and selection by pack id. Its Minecraft topology (old tasks 5–6 and the topology tests) moves to new step 08b (`08b-minecraft-session-topology.md`) in `A/game/minecraft/session`.
+- Domains move to `A/game/minecraft/domain` (table `minecraft_domains`, endpoints under `/minecraft/domains`). Vote sites move to `A/game/minecraft/vote` (table `minecraft_vote_sites`, endpoints under `/minecraft/vote-sites`). Segments, annotations, alerts, notes, tags and watchlists are generic and move to `A/metadata` (package `analytics.metadata`). Server deletion cleanup for annotations, alerts and vote sites runs in `MinecraftServerDeletionService`.
+- 16, 26, 27, 28, 33, 39–44 use the new names, paths and migration numbers. The machine registration route `/api/v1/servers/{id}/registration` is unchanged (plugin protocol); the project-scoped server routes move under `/minecraft/servers`.
+- Frontend query files are unchanged; Minecraft components stay under `F/components/games/minecraft/`.
+
 

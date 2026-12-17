@@ -31,15 +31,15 @@ F/lib/queries/annotations.ts exposes scoped manual markers. Ordinary event count
 
 1. Create R/db/migration/postgres/V<next>__annotations.sql for annotations only, where <next> is the next free Postgres number at merge (00-index). Use id uuid PK default uuidv7(), project_id uuid NOT NULL referencing projects(id) ON DELETE CASCADE, revision bigint NOT NULL default 1, updated_at timestamptz and occurred_at timestamptz, category text, label text and server_id uuid nullable. Add an index on (project_id,occurred_at) and scoped FK (project_id,server_id) to servers and index every foreign key. Use explicit nullability and CHECK constraints for bounded fields.
 
-2. Create A/catalog/model/AnnotationRow.java and A/catalog/repository/AnnotationRepository.java. Use JpaRepository, project-qualified reads and @Modifying writes guarded by project_id, resource key and expected revision. Reject lost updates with version_conflict. Resolve the project type from ProjectRow on every request.
+2. Create A/metadata/model/AnnotationRow.java and A/metadata/repository/AnnotationRepository.java. Use JpaRepository, project-qualified reads and @Modifying writes guarded by project_id, resource key and expected revision. Reject lost updates with version_conflict. Resolve the project type from ProjectRow on every request.
 
-3. Create A/catalog/{controller/AnnotationController,service/AnnotationService,dto/AnnotationRequest,dto/AnnotationResponse}.java for /api/v1/projects/{projectId}/annotations. Add bounded VIEW list and detail, active EDIT_SETTINGS create, update and removal with CSRF. Reject cross-project IDs. Audit via B/platform/audit/service/AuditService.java. Add F/lib/queries/annotations.ts and entries to F/lib/queries/keys.ts with project-qualified invalidation.
+3. Create A/metadata/{controller/AnnotationController,service/AnnotationService,dto/AnnotationRequest,dto/AnnotationResponse}.java for /api/v1/projects/{projectId}/annotations. Add bounded VIEW list and detail, active EDIT_SETTINGS create, update and removal with CSRF. Reject cross-project IDs. Audit via B/platform/audit/service/AuditService.java. Add F/lib/queries/annotations.ts and entries to F/lib/queries/keys.ts with project-qualified invalidation.
 
-4. Bound the time range, number of markers and printable labels. Restrict category using declarative configuration. Validate server ownership and delete associated manual markers in A/catalog/service/ServerDeletionService.java.
+4. Bound the time range, number of markers and printable labels. Restrict category using declarative configuration. Validate server ownership and delete associated manual markers in A/game/minecraft/server/service/MinecraftServerDeletionService.java through AnnotationService.
 
 5. Use bounded VIEW range reads, audit mutations and give active settings editors creation controls in F/components/games/minecraft/server-detail.tsx. Never infer incident cause from correlation.
 
-6. Create T/analytics/catalog/controller/AnnotationEndpointTests.java covering migration startup, validation, archived reads, owner permissions, forged project, two tenants with the same key, conflicts and cascade.
+6. Create T/analytics/metadata/controller/AnnotationEndpointTests.java covering migration startup, validation, archived reads, owner permissions, forged project, two tenants with the same key, conflicts and cascade.
 
 7. Apply the API workflow (rules: API changes).
 
