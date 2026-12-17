@@ -24,6 +24,7 @@ import java.util.List;
  * @param cells       distribution only: the non-empty cells as {@code [time index, value column, observations]}, ordered by time then column
  * @param truncated   table: whether {@code limit} cut rows off; grouped time series: whether groups were left out
  * @param coverage    {@code actors} source only: what the actor data behind the answer covers
+ * @param presence    presence answers only: the measure's values
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record QueryResponse(
@@ -39,5 +40,20 @@ public record QueryResponse(
 	@JsonProperty("truncated") @Schema(description = "Table: whether `limit` cut rows off. Grouped time series: whether groups were left out.") Boolean truncated,
 	@JsonProperty("value_bounds") @Schema(description = "Distribution only: the edges of the value columns, ascending. Column `i` covers values above `value_bounds[i]` up to `value_bounds[i+1]`. Empty when there were no observations.") List<Double> valueBounds,
 	@JsonProperty("cells") @Schema(description = "Distribution only: the non-empty cells as `[time index, value column, observations]`, where the time index points into `timestamps`.") List<List<Long>> cells,
-	@JsonProperty("coverage") @Schema(description = "`actors` source only: what the actor data behind the answer covers. Null values mean unavailable, never zero.") ActorCoverageResponse coverage) {
+	@JsonProperty("coverage") @Schema(description = "`actors` source only: what the actor data behind the answer covers. Null values mean unavailable, never zero.") ActorCoverageResponse coverage,
+	@JsonProperty("presence") @Schema(description = "Presence answers only: the measure's values, with the snapshot they were read from.") PresenceResult presence) {
+
+	/**
+	 * Builds the response of a presence query, which carries its values in {@code presence} and no series or table.
+	 *
+	 * @param from      start of the requested range
+	 * @param to        end of the requested range
+	 * @param elapsedMs how long the database took to answer
+	 * @param presence  the presence answer
+	 * @return the response
+	 */
+	public static QueryResponse ofPresence(Instant from, Instant to, long elapsedMs, PresenceResult presence) {
+		return new QueryResponse(from, to, elapsedMs, null, null, null, null, null, null, null, null, null, null,
+			presence);
+	}
 }

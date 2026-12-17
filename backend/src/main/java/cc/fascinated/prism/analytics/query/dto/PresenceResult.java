@@ -1,0 +1,99 @@
+package cc.fascinated.prism.analytics.query.dto;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The answer to a presence query. Unavailable values are null, never zero: a building or over-budget answer carries
+ * its status and the snapshot it would have read, and no measure.
+ *
+ * @param measure               the measure answered
+ * @param status                {@code ok}, {@code building} while the history is incomplete, or {@code over_budget} when the
+ *                              retained scan is larger than the configured budget
+ * @param quality               {@code fresh}, {@code stale} when the answer is older than 150 seconds, or {@code partial}
+ *                              when the window starts before the retained history
+ * @param asOf                  the instant the answer is current at
+ * @param builtAt               when the data was last built
+ * @param historyFrom           the first instant the retained history covers
+ * @param receiptUntil         the latest instant the snapshot covers
+ * @param snapshotRevision     the revision the answer read; pass it back as {@code snapshot_revision} on related requests
+ * @param stale                whether {@code as_of} is more than 150 seconds behind now
+ * @param retainedReach        {@code retained_reach}: distinct actors active in the range
+ * @param firstObservedCount   {@code first_observed_count}: actors whose first retained observation falls in the range
+ * @param timestamps           {@code presence_series}: start of every bucket, epoch milliseconds
+ * @param series               {@code presence_series}: one entry per server with {@code group_by}, otherwise one entry
+ * @param truncated            {@code presence_series}: whether servers were left out
+ * @param totalGroups          {@code presence_series}: how many servers there were before the cap
+ * @param acquisition          {@code acquisition_breakdown}: the grouped counts
+ */
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public record PresenceResult(
+	@JsonProperty("measure") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String measure,
+	@JsonProperty("status") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String status,
+	@JsonProperty("quality") String quality,
+	@JsonProperty("as_of") Instant asOf,
+	@JsonProperty("built_at") Instant builtAt,
+	@JsonProperty("history_from") Instant historyFrom,
+	@JsonProperty("receipt_until") Instant receiptUntil,
+	@JsonProperty("snapshot_revision") Long snapshotRevision,
+	@JsonProperty("stale") Boolean stale,
+	@JsonProperty("retained_reach") Long retainedReach,
+	@JsonProperty("first_observed_count") Long firstObservedCount,
+	@JsonProperty("timestamps") List<Long> timestamps,
+	@JsonProperty("series") List<Series> series,
+	@JsonProperty("truncated") Boolean truncated,
+	@JsonProperty("total_groups") Long totalGroups,
+	@JsonProperty("acquisition") Acquisition acquisition) {
+
+	/**
+	 * One presence series. {@code ccu} and {@code pcu} have one entry per bucket; an uncovered bucket is null.
+	 *
+	 * @param group    the server of a {@code group_by} series, or null for the network
+	 * @param current  actors present at the last covered millisecond before {@code as_of}
+	 * @param ccu      actors present at the start of each bucket
+	 * @param pcu      the highest number of actors present at once inside each bucket
+	 * @param peakAt   earliest epoch millisecond at which each bucket's peak was reached; null for a zero peak
+	 * @param peak     highest number present inside the requested range
+	 * @param peakTime earliest epoch millisecond at which {@code peak} was reached; null for a zero peak
+	 */
+	public record Series(
+		@JsonProperty("group") Map<String, String> group,
+		@JsonProperty("current") Long current,
+		@JsonProperty("ccu") List<Long> ccu,
+		@JsonProperty("pcu") List<Long> pcu,
+		@JsonProperty("peak_at") List<Long> peakAt,
+		@JsonProperty("peak") Long peak,
+		@JsonProperty("peak_time") Long peakTime) {
+	}
+
+	/**
+	 * The grouped counts of an acquisition breakdown.
+	 *
+	 * @param total      actors in the scoped set, including the incomplete ones
+	 * @param incomplete actors with an entry whose first-touch state has not arrived yet
+	 * @param groups     the largest groups, by count
+	 * @param remainder  actors in the other groups, so the groups and the remainder add up to the total minus incomplete
+	 */
+	public record Acquisition(
+		@JsonProperty("total") long total,
+		@JsonProperty("incomplete") long incomplete,
+		@JsonProperty("groups") List<Group> groups,
+		@JsonProperty("remainder") long remainder) {
+	}
+
+	/**
+	 * One acquisition group.
+	 *
+	 * @param label the first-touch value, or {@code Unattributed} (join domain) or {@code Unknown} (other dimensions)
+	 *              when no entry was observed
+	 * @param count actors in the group
+	 */
+	public record Group(
+		@JsonProperty("label") String label,
+		@JsonProperty("count") long count) {
+	}
+}

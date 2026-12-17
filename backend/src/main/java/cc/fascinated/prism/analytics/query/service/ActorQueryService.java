@@ -211,7 +211,7 @@ public class ActorQueryService {
 	/**
 	 * @return the error for an actor kind the project does not enable
 	 */
-	private static ApiException unknownActorKind() {
+	static ApiException unknownActorKind() {
 		return new ApiException(HttpStatus.BAD_REQUEST, "unknown_actor_kind", "actor_kind is not enabled for this project");
 	}
 
@@ -220,7 +220,7 @@ public class ActorQueryService {
 	 *
 	 * @throws ApiException 400 {@code invalid_query} naming the first field the actors source does not accept
 	 */
-	private static void rejectUnsupportedFields(QueryRequest request) {
+	static void rejectUnsupportedFields(QueryRequest request) {
 		Map<String, Boolean> unsupported = new LinkedHashMap<>();
 		unsupported.put("event_name", request.eventName() != null);
 		unsupported.put("metric", request.metric() != null);
@@ -244,7 +244,7 @@ public class ActorQueryService {
 	 * @return the kind the request names
 	 * @throws ApiException 400 {@code invalid_query} when no kind is given
 	 */
-	private static String requireActorKind(QueryRequest request) {
+	static String requireActorKind(QueryRequest request) {
 		if (request.actorKind() == null) {
 			throw QueryErrors.invalid("actor_kind is required with the actors source");
 		}
@@ -320,7 +320,7 @@ public class ActorQueryService {
 	 * @return the partition value, or {@code null} when no filter is given
 	 * @throws ApiException 400 {@code invalid_query} for any other filter
 	 */
-	private static String partitionValue(ActorRules rules, List<QueryFilter> filters) {
+	static String partitionValue(ActorRules rules, List<QueryFilter> filters) {
 		if (filters == null || filters.isEmpty()) {
 			return null;
 		}
@@ -401,7 +401,7 @@ public class ActorQueryService {
 		Instant to = UtcDays.startOfDay(window.lastDay().plusDays(1));
 		if (plan.family() == ActorFamily.COHORT) {
 			return new QueryResponse(from, to, 0, null, null, null,
-				cohortTableColumns(plan.acquisitionDimension(), requested, false), List.of(), 0L, false, null, null, coverage);
+				cohortTableColumns(plan.acquisitionDimension(), requested, false), List.of(), 0L, false, null, null, coverage, null);
 		}
 		List<QueryColumn> columns = new ArrayList<>();
 		List<Object> nulls = new ArrayList<>();
@@ -410,7 +410,7 @@ public class ActorQueryService {
 			nulls.add(null);
 		}
 		return new QueryResponse(from, to, 0, null, null, null, columns, List.of(nulls), 1L, false, null, null,
-			coverage);
+			coverage, null);
 	}
 
 	/**
@@ -512,7 +512,7 @@ public class ActorQueryService {
 		return new QueryResponse(UtcDays.startOfDay(window.firstDay()),
 			UtcDays.startOfDay(window.lastDay().plusDays(1)), elapsedMs, null, null, null,
 			columns, rows, (long) rows.size(), false, null, null,
-			coverageResponse(raw, coverage, compiled.scan(), window, null, null, null));
+			coverageResponse(raw, coverage, compiled.scan(), window, null, null, null), null);
 	}
 
 	/**
@@ -537,7 +537,7 @@ public class ActorQueryService {
 		return new QueryResponse(UtcDays.startOfDay(window.firstDay()),
 			UtcDays.startOfDay(window.lastDay().plusDays(1)), elapsedMs, null, null, null,
 			columns, List.of(cells), 1L, false, null, null,
-			coverageResponse(raw, coverage, compiled.scan(), window, estimated, incomplete, censored));
+			coverageResponse(raw, coverage, compiled.scan(), window, estimated, incomplete, censored), null);
 	}
 
 	/**
@@ -790,7 +790,7 @@ public class ActorQueryService {
 		ActorCoverageResponse coverage) {
 		return new QueryResponse(UtcDays.startOfDay(window.firstDay()),
 			UtcDays.startOfDay(window.lastDay().plusDays(1)), elapsedMs, DAY_INTERVAL,
-			dayTimestamps(window), series, null, null, null, null, null, null, coverage);
+			dayTimestamps(window), series, null, null, null, null, null, null, coverage, null);
 	}
 
 	/**

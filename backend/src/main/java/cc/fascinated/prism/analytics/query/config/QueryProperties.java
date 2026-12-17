@@ -32,6 +32,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param maxRetainedLookback      longest history an actor query may scan back for first observations, which can reach
  *                                 past its display window up to the project's retention
  * @param maxCohortProbes          most join probes a cohort request may make: cohort days times horizon values
+ * @param retainedScanBudget       longest span of retained history one presence query may scan; a longer scan answers
+ *                                 {@code over_budget} instead of running
  */
 @ConfigurationProperties("prism.query")
 public record QueryProperties(
@@ -54,5 +56,6 @@ public record QueryProperties(
 	@DefaultValue("500ms") Duration slowThreshold,
 	@DefaultValue("20") int slowMaxPerInterval,
 	@DefaultValue("1825d") Duration maxRetainedLookback,
-	@DefaultValue("2700") int maxCohortProbes) {
+	@DefaultValue("2700") int maxCohortProbes,
+	@DefaultValue("1825d") Duration retainedScanBudget) {
 }

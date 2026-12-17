@@ -58,6 +58,7 @@ The pack for a project type may offer presets the project has not enabled. Those
 
 - A cohort query makes at most {{actor_max_cohort_probes}} probes: window days times horizons. Narrow the window when it is over.
 - Not allowed with the actors source: `event_name`, `metric`, `property`, `group_by`, `inner`, `cohort`, `per`, `value_buckets`, `order_by`, `limit`, `min_interval`. Split a query by partition with one panel per partition value.
+- Presence answers (`presence` block: reach, first observations, concurrent-count series, acquisition breakdown) come from the query endpoint only. A dashboard panel or this server's tools reject a `presence` field.
 - The window may span at most {{max_time_range_days}} days.
 - A kind that the project does not enable is rejected with `unknown_actor_kind`.
 - `horizon_days` outside 1 to {{actor_horizon_max}} is rejected with the path of the field.

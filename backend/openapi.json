@@ -7235,6 +7235,40 @@
         },
         "required" : [ "by" ]
       },
+      "QueryPresence" : {
+        "type" : "object",
+        "properties" : {
+          "measure" : {
+            "type" : "string",
+            "description" : "The measure to answer.",
+            "enum" : [ "retained_reach", "first_observed_count", "presence_series", "acquisition_breakdown" ]
+          },
+          "as_of" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "Answer as of this instant. It must fall inside the covered history and no later than the latest covered instant."
+          },
+          "snapshot_revision" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The `snapshot_revision` of an earlier presence answer. If the data has changed since, the request fails with `presence_snapshot_moved`; reload every panel of the page."
+          },
+          "group_by" : {
+            "type" : "string",
+            "description" : "`server` returns one `presence_series` per server. Not allowed with a partition filter."
+          },
+          "membership" : {
+            "type" : "string",
+            "description" : "`retained` (default) counts every retained actor of the scope. `window` counts only actors active in the requested range, for `acquisition_breakdown`."
+          },
+          "limit" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "`acquisition_breakdown` only: how many groups to list, 1 to the group limit. Defaults to 10."
+          }
+        },
+        "required" : [ "measure" ]
+      },
       "QueryRequest" : {
         "type" : "object",
         "properties" : {
@@ -7352,6 +7386,10 @@
           "acquisition_value" : {
             "$ref" : "#/components/schemas/QueryAcquisitionValue",
             "description" : "Source `actors` only: restricts the cohorts to one acquisition group. Needs `acquisition_dimension`."
+          },
+          "presence" : {
+            "$ref" : "#/components/schemas/QueryPresence",
+            "description" : "Source `actors` only: answers presence and reach measures instead of the actor metrics. Not allowed on dashboards."
           }
         },
         "required" : [ "from", "to" ]
@@ -7432,6 +7470,75 @@
           }
         },
         "required" : [ "gaps", "revision", "status" ]
+      },
+      "PresenceResult" : {
+        "type" : "object",
+        "properties" : {
+          "measure" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "quality" : {
+            "type" : "string"
+          },
+          "as_of" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "built_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "history_from" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "receipt_until" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "snapshot_revision" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "stale" : {
+            "type" : "boolean"
+          },
+          "retained_reach" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "first_observed_count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "timestamps" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "series" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Series"
+            }
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "total_groups" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "acquisition" : {
+            "$ref" : "#/components/schemas/Acquisition"
+          }
+        },
+        "required" : [ "measure", "status" ]
       },
       "QueryColumn" : {
         "type" : "object",
@@ -7528,6 +7635,10 @@
           "coverage" : {
             "$ref" : "#/components/schemas/ActorCoverageResponse",
             "description" : "`actors` source only: what the actor data behind the answer covers. Null values mean unavailable, never zero."
+          },
+          "presence" : {
+            "$ref" : "#/components/schemas/PresenceResult",
+            "description" : "Presence answers only: the measure's values, with the snapshot they were read from."
           }
         },
         "required" : [ "elapsed_ms", "from", "to" ]
@@ -7554,6 +7665,50 @@
           }
         },
         "required" : [ "group", "values" ]
+      },
+      "Series" : {
+        "type" : "object",
+        "properties" : {
+          "group" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          },
+          "current" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "ccu" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "pcu" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "peak_at" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "peak" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "peak_time" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
       },
       "MinecraftServerArchiveRequest" : {
         "type" : "object",

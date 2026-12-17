@@ -1,5 +1,7 @@
 package cc.fascinated.prism.analytics.query.compiler.actor;
 
+import java.util.List;
+
 /**
  * SQL for acquisition: the network first touch of each actor, read from {@code actor_first_touch} at the pinned revision.
  * The value comes only from that table, never from events or from application memory, so a cohort's group is always the
@@ -24,6 +26,17 @@ public final class ActorAcquisitionSql {
 	 * @return a subquery yielding {@code actor_id}, {@code has_state}, {@code present} and {@code value}, one row per actor
 	 */
 	static String relation(ActorPlan plan, ActorScan scan) {
+		return relation(plan.acquisitionDimension(), scan);
+	}
+
+	/**
+	 * Builds the first-touch relation for a named dimension. See {@link #relation(ActorPlan, ActorScan)}.
+	 *
+	 * @param dimension the first-touch dimension
+	 * @param scan      the day bounds and the pinned revision
+	 * @return the subquery
+	 */
+	static String relation(String dimension, ActorScan scan) {
 		return "SELECT actor_id, toUInt8(1) AS has_state, tupleElement(state, 1) AS present, "
 			+ "tupleElement(state, 2) AS value FROM ("
 			+ "SELECT actor_id, argMinMerge(first_state) AS state FROM actor_first_touch "
@@ -42,7 +55,17 @@ public final class ActorAcquisitionSql {
 	 * @return a subquery yielding {@code actor_id} and {@code expected}, one row per actor
 	 */
 	static String entryExpected(ActorPlan plan) {
-		if (plan.firstActivityNames().isEmpty()) {
+		return entryExpected(plan.firstActivityNames());
+	}
+
+	/**
+	 * Builds the entrant set for the given first-activity event names. See {@link #entryExpected(ActorPlan)}.
+	 *
+	 * @param firstActivityNames the pack's first-activity event names
+	 * @return the subquery
+	 */
+	static String entryExpected(List<String> firstActivityNames) {
+		if (firstActivityNames.isEmpty()) {
 			return "SELECT '' AS actor_id, toUInt8(1) AS expected WHERE 0";
 		}
 		return "SELECT actor_id, toUInt8(1) AS expected FROM events "
@@ -50,7 +73,7 @@ public final class ActorAcquisitionSql {
 			+ "AND timestamp >= fromUnixTimestamp64Milli({scanFromMs:Int64}) "
 			+ "AND timestamp < fromUnixTimestamp64Milli({reportToMs:Int64}) "
 			+ "AND received_at < fromUnixTimestamp64Milli({receiptMs:Int64}) AND actor_id != ''"
-			+ ActorSql.nameFilter(plan.firstActivityNames(), "event_name")
+			+ ActorSql.nameFilter(firstActivityNames, "event_name")
 			+ " GROUP BY actor_id";
 	}
 

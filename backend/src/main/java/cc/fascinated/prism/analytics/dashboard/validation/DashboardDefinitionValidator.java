@@ -307,13 +307,18 @@ public class DashboardDefinitionValidator {
 	}
 
 	/**
-	 * Rejects the actor-only query fields on any source but {@code actors}.
+	 * Rejects the actor-only query fields on any source but {@code actors}, and the presence block on every panel: presence
+	 * answers are read through the query endpoint only.
 	 *
 	 * @param query a panel query
 	 * @param prefix the panel's place in the document, for the message
-	 * @throws ApiException 400 {@code invalid_dashboard} when a field of the actors source is used on another source
+	 * @throws ApiException 400 {@code invalid_dashboard} when a field of the actors source is used on another source, or
+	 *                       when a panel asks for a presence answer
 	 */
 	private static void checkActorOnlyFields(JsonNode query, String prefix) {
+		if (query.has("presence")) {
+			throw invalid(prefix + ".query.presence: presence answers are not available on dashboards");
+		}
 		if (ACTORS_SOURCE.equals(query.path("source").asString())) {
 			return;
 		}

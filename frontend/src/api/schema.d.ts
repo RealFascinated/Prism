@@ -1699,6 +1699,36 @@ export interface components {
 			 */
 			direction?: "asc" | "desc"
 		}
+		QueryPresence: {
+			/**
+			 * @description The measure to answer.
+			 * @enum {string}
+			 */
+			measure:
+				| "retained_reach"
+				| "first_observed_count"
+				| "presence_series"
+				| "acquisition_breakdown"
+			/**
+			 * Format: date-time
+			 * @description Answer as of this instant. It must fall inside the covered history and no later than the latest covered instant.
+			 */
+			as_of?: string
+			/**
+			 * Format: int64
+			 * @description The `snapshot_revision` of an earlier presence answer. If the data has changed since, the request fails with `presence_snapshot_moved`; reload every panel of the page.
+			 */
+			snapshot_revision?: number
+			/** @description `server` returns one `presence_series` per server. Not allowed with a partition filter. */
+			group_by?: string
+			/** @description `retained` (default) counts every retained actor of the scope. `window` counts only actors active in the requested range, for `acquisition_breakdown`. */
+			membership?: string
+			/**
+			 * Format: int32
+			 * @description `acquisition_breakdown` only: how many groups to list, 1 to the group limit. Defaults to 10.
+			 */
+			limit?: number
+		}
 		QueryRequest: {
 			/** @description Exactly one of this and an `event_name` filter. Not allowed with source `metrics`. */
 			event_name?: string
@@ -1848,6 +1878,8 @@ export interface components {
 			acquisition_dimension?: string
 			/** @description Source `actors` only: restricts the cohorts to one acquisition group. Needs `acquisition_dimension`. */
 			acquisition_value?: components["schemas"]["QueryAcquisitionValue"]
+			/** @description Source `actors` only: answers presence and reach measures instead of the actor metrics. Not allowed on dashboards. */
+			presence?: components["schemas"]["QueryPresence"]
 		}
 		ActorCoverageGap: {
 			/** Format: date */
@@ -1909,6 +1941,32 @@ export interface components {
 			 */
 			censored_sessions?: number
 		}
+		PresenceResult: {
+			measure: string
+			status: string
+			quality?: string
+			/** Format: date-time */
+			as_of?: string
+			/** Format: date-time */
+			built_at?: string
+			/** Format: date-time */
+			history_from?: string
+			/** Format: date-time */
+			receipt_until?: string
+			/** Format: int64 */
+			snapshot_revision?: number
+			stale?: boolean
+			/** Format: int64 */
+			retained_reach?: number
+			/** Format: int64 */
+			first_observed_count?: number
+			timestamps?: number[]
+			series?: components["schemas"]["Series"][]
+			truncated?: boolean
+			/** Format: int64 */
+			total_groups?: number
+			acquisition?: components["schemas"]["Acquisition"]
+		}
 		QueryColumn: {
 			key: string
 			/** @enum {string} */
@@ -1969,6 +2027,8 @@ export interface components {
 			cells?: number[][]
 			/** @description `actors` source only: what the actor data behind the answer covers. Null values mean unavailable, never zero. */
 			coverage?: components["schemas"]["ActorCoverageResponse"]
+			/** @description Presence answers only: the measure's values, with the snapshot they were read from. */
+			presence?: components["schemas"]["PresenceResult"]
 		}
 		QuerySeries: {
 			/** @description Key of the metric this series plots. Only with `metrics`. */
@@ -1977,6 +2037,20 @@ export interface components {
 				[key: string]: string
 			}
 			values: number[]
+		}
+		Series: {
+			group?: {
+				[key: string]: string
+			}
+			/** Format: int64 */
+			current?: number
+			ccu?: number[]
+			pcu?: number[]
+			peak_at?: number[]
+			/** Format: int64 */
+			peak?: number
+			/** Format: int64 */
+			peak_time?: number
 		}
 		MinecraftServerArchiveRequest: {
 			/** Format: int64 */
