@@ -28,6 +28,9 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param maxSuggestionPrefixLength longest accepted suggestion prefix in characters
  * @param slowThreshold            a query that takes longer than this is recorded in Prism's own metrics
  * @param slowMaxPerInterval       most slow queries recorded per metrics publish interval; the rest are only counted
+ * @param maxRetainedLookback      longest history an actor query may scan back for first observations, which can reach
+ *                                 past its display window up to the project's retention
+ * @param maxCohortProbes          most join probes a cohort request may make: cohort days times horizon values
  */
 @ConfigurationProperties("prism.query")
 public record QueryProperties(
@@ -48,5 +51,7 @@ public record QueryProperties(
 	@DefaultValue("100") int suggestionMaxLimit,
 	@DefaultValue("128") int maxSuggestionPrefixLength,
 	@DefaultValue("500ms") Duration slowThreshold,
-	@DefaultValue("20") int slowMaxPerInterval) {
+	@DefaultValue("20") int slowMaxPerInterval,
+	@DefaultValue("1825d") Duration maxRetainedLookback,
+	@DefaultValue("2700") int maxCohortProbes) {
 }

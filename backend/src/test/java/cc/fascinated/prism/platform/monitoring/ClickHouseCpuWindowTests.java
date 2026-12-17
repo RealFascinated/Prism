@@ -54,7 +54,7 @@ class ClickHouseCpuWindowTests {
 			Duration.ofSeconds(30), Duration.ofSeconds(1), Duration.ofSeconds(60), "");
 		QueryProperties queryProperties = new QueryProperties(Duration.ofDays(400), 2000, 720, 100, 50, 3, 10, 100,
 			1_000_000L, Duration.ofSeconds(10), 2_147_483_648L, 1_000_000_000L, Duration.ofDays(7), 50, 100, 128,
-			Duration.ofMillis(500), 20);
+			Duration.ofMillis(500), 20, Duration.ofDays(1825), 2700);
 		monitoringProperties = new MonitoringProperties(Duration.ofSeconds(30), Duration.ofMinutes(5),
 			new MonitoringProperties.Internal(true, 30));
 		SimpleMeterRegistry registry = new SimpleMeterRegistry();

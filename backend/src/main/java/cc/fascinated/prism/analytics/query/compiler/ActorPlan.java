@@ -1,0 +1,31 @@
+package cc.fascinated.prism.analytics.query.compiler;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * A validated, immutable actor query. It says what to count and over which days, but nothing about the pinned snapshot:
+ * {@link ActorQueryCompiler#compile} binds the project's coverage later.
+ *
+ * @param projectId        the authorized project, from the session
+ * @param kind             the actor kind
+ * @param metrics          the metrics requested, all of one family
+ * @param qualifyingNames  the event names that make an actor active; empty counts every event of the kind
+ * @param firstActivityNames the pack's first-activity event names, which entries are counted from
+ * @param partitionKey     the property key that splits the kind's sessions, or {@code null} when the kind has none
+ * @param partitionValue   the one partition the query selects, or {@code null} for every partition
+ * @param window           the UTC days reported
+ * @param horizonDays      the cohort horizons in days, empty for a daily query
+ * @param retentionDays    the project's retention in days
+ */
+public record ActorPlan(UUID projectId, String kind, List<ActorMetric> metrics, List<String> qualifyingNames,
+	List<String> firstActivityNames, String partitionKey, String partitionValue, ActorWindow window,
+	List<Integer> horizonDays, int retentionDays) {
+
+	/**
+	 * @return the shape of the query, which every metric shares
+	 */
+	public ActorFamily family() {
+		return this.metrics.getFirst().family();
+	}
+}
