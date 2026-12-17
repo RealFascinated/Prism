@@ -68,6 +68,7 @@ public final class PluginConfigLoader {
 		boolean geoEnabled = parseBoolean(GEO_PATH, document.value(GEO_PATH), true, faults);
 		PluginConfig.EntryReporting entryReporting = parseEntryReporting(document.value(ENTRY_REPORTING_PATH), faults);
 		PluginSessions sessions = parseSessions(document, faults);
+		PluginCollectors collectors = parseCollectors(document, faults);
 
 		boolean idAbsent = !document.has(PluginConfigDocument.ID_PATH);
 		ServerIdentity identity = idAbsent ? ServerIdentity.generate() : parseServerId(document.value(PluginConfigDocument.ID_PATH), faults);
@@ -84,7 +85,7 @@ public final class PluginConfigLoader {
 		if (!faults.isEmpty() || identity == null) {
 			return new PluginConfigLoad(null, List.copyOf(faults));
 		}
-		return new PluginConfigLoad(new PluginConfig(prismUrl, apiKey, serverName, identity, geoEnabled, entryReporting, sessions), List.of());
+		return new PluginConfigLoad(new PluginConfig(prismUrl, apiKey, serverName, identity, geoEnabled, entryReporting, sessions, collectors), List.of());
 	}
 
 	private static PluginConfigLoad failure(PluginFault.Kind kind, String setting, String detail) {
@@ -166,6 +167,58 @@ public final class PluginConfigLoader {
 		Duration heartbeat = parseDuration(PluginSessions.HEARTBEAT_PATH, document.value(PluginSessions.HEARTBEAT_PATH),
 			PluginSessions.HEARTBEAT_MIN, PluginSessions.HEARTBEAT_MAX, defaults.heartbeat(), faults);
 		return new PluginSessions(afkTimeout, countInput, rejoinGrace, heartbeat);
+	}
+
+	/**
+	 * Reads the {@code collectors} block. Each reading has its own range; the world size is read far less often than the
+	 * rest, so its range is wider.
+	 *
+	 * @param document the parsed file
+	 * @param faults receives a fault for each setting that is malformed or out of range
+	 * @return the collector settings, with the defaults for every absent line
+	 */
+	private static PluginCollectors parseCollectors(PluginConfigDocument document, List<PluginFault> faults) {
+		PluginCollectors defaults = PluginCollectors.DEFAULT;
+		PluginCollectors.Reading online = parseReading(PluginCollectors.ONLINE_PATH, document, defaults.online(), PluginCollectors.INTERVAL_MIN, PluginCollectors.INTERVAL_MAX, faults);
+		PluginCollectors.Reading ticks = parseReading(PluginCollectors.TICKS_PATH, document, defaults.ticks(), PluginCollectors.INTERVAL_MIN, PluginCollectors.INTERVAL_MAX, faults);
+		PluginCollectors.Reading memory = parseReading(PluginCollectors.MEMORY_PATH, document, defaults.memory(), PluginCollectors.INTERVAL_MIN, PluginCollectors.INTERVAL_MAX, faults);
+		PluginCollectors.Reading worlds = parseReading(PluginCollectors.WORLDS_PATH, document, defaults.worlds(), PluginCollectors.INTERVAL_MIN, PluginCollectors.INTERVAL_MAX, faults);
+		PluginCollectors.Mobs mobs = parseMobs(document, defaults.mobs(), faults);
+		PluginCollectors.Reading worldSize = parseReading(PluginCollectors.WORLD_SIZE_PATH, document, defaults.worldSize(),
+			PluginCollectors.WORLD_SIZE_INTERVAL_MIN, PluginCollectors.WORLD_SIZE_INTERVAL_MAX, faults);
+		return new PluginCollectors(online, ticks, memory, worlds, mobs, worldSize);
+	}
+
+	private static PluginCollectors.Reading parseReading(String basePath, PluginConfigDocument document, PluginCollectors.Reading fallback,
+		Duration minimum, Duration maximum, List<PluginFault> faults) {
+		boolean enabled = parseBoolean(basePath + ".enabled", document.value(basePath + ".enabled"), fallback.enabled(), faults);
+		Duration interval = parseDuration(basePath + ".interval", document.value(basePath + ".interval"), minimum, maximum, fallback.interval(), faults);
+		return new PluginCollectors.Reading(enabled, interval);
+	}
+
+	private static PluginCollectors.Mobs parseMobs(PluginConfigDocument document, PluginCollectors.Mobs fallback, List<PluginFault> faults) {
+		boolean enabled = parseBoolean(PluginCollectors.MOBS_PATH + ".enabled", document.value(PluginCollectors.MOBS_PATH + ".enabled"), fallback.enabled(), faults);
+		Duration interval = parseDuration(PluginCollectors.MOBS_PATH + ".interval", document.value(PluginCollectors.MOBS_PATH + ".interval"),
+			PluginCollectors.INTERVAL_MIN, PluginCollectors.INTERVAL_MAX, fallback.interval(), faults);
+		int maxTypes = parseMaxTypes(document.value(PluginCollectors.MAX_TYPES_PATH), fallback.maxTypes(), faults);
+		return new PluginCollectors.Mobs(enabled, interval, maxTypes);
+	}
+
+	private static int parseMaxTypes(String rawValue, int fallback, List<PluginFault> faults) {
+		if (rawValue == null) {
+			return fallback;
+		}
+		try {
+			int maxTypes = Integer.parseInt(rawValue.strip());
+			if (maxTypes >= PluginCollectors.MAX_TYPES_MIN && maxTypes <= PluginCollectors.MAX_TYPES_MAX) {
+				return maxTypes;
+			}
+		} catch (NumberFormatException notANumber) {
+			// Reported below with the same message as an out-of-range value.
+		}
+		faults.add(new PluginFault(PluginFault.Kind.INVALID_SETTING, PluginCollectors.MAX_TYPES_PATH,
+			"Use a number from " + PluginCollectors.MAX_TYPES_MIN + " to " + PluginCollectors.MAX_TYPES_MAX + "."));
+		return fallback;
 	}
 
 	/**

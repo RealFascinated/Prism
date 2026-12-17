@@ -1,11 +1,14 @@
 package cc.fascinated.prism.minecraft.paper;
 
+import cc.fascinated.prism.client.collector.CollectorScheduler;
 import cc.fascinated.prism.minecraft.PluginActivity;
+import cc.fascinated.prism.minecraft.PluginConfig;
 import cc.fascinated.prism.minecraft.PluginPlatform;
 import cc.fascinated.prism.minecraft.PluginRuntime;
 import cc.fascinated.prism.minecraft.PluginSender;
 import cc.fascinated.prism.minecraft.PrismClientDestination;
 import cc.fascinated.prism.minecraft.PrismCommand;
+import cc.fascinated.prism.minecraft.PrismDestination;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Map;
@@ -26,16 +29,21 @@ public final class PrismPlugin extends JavaPlugin {
 	private PluginRuntime runtime;
 	private EntryOwnership entryOwnership;
 	private ProxyLink proxyLink;
+	private ServerCollectors serverCollectors;
 
 	@Override
 	public void onEnable() {
 		tasks = ServerTasks.create(this);
 		PaperConfigFile configFile = new PaperConfigFile(getDataFolder().toPath().resolve("config.yml"));
 		PaperLog log = new PaperLog(getLogger());
+		WorldTally worldTally = new WorldTally();
+		WorldListener worldListener = new WorldListener(worldTally);
+		worldListener.registerLoadedWorlds();
+		serverCollectors = new ServerCollectors(worldTally, ServerCollectors.tickReaderFor(this), () -> runtime == null ? 0 : runtime.trackedPlayers());
 		PluginPlatform platform = new PluginPlatform(
 			configFile,
 			tasks,
-			(config) -> PrismClientDestination.open(config, (error) -> log.warn("Prism connection problem: " + error.reason())),
+			(config) -> openDestination(config, log),
 			log,
 			Clock.systemUTC(),
 			() -> runtime == null ? PluginActivity.NONE : new PluginActivity(runtime.trackedPlayers(), Map.of()),
@@ -48,12 +56,30 @@ public final class PrismPlugin extends JavaPlugin {
 		proxyLink = new ProxyLink(runtime, tasks, entryOwnership);
 
 		Bukkit.getMessenger().registerIncomingPluginChannel(this, ProxyLink.CHANNEL, (channel, player, message) -> proxyLink.acceptMessage(message));
-		getServer().getPluginManager().registerEvents(new PlayerListener(runtime, entryOwnership, proxyLink, tasks), this);
+		PlayerListener playerListener = new PlayerListener(runtime, entryOwnership, proxyLink, tasks);
+		getServer().getPluginManager().registerEvents(playerListener, this);
 		getServer().getPluginManager().registerEvents(new ActivityListener(runtime), this);
+		getServer().getPluginManager().registerEvents(worldListener, this);
 		registerCommand();
 
 		runtime.enable();
 		entryOwnership.refresh();
+		playerListener.reconcileOnlinePlayers();
+	}
+
+	/**
+	 * Opens the Prism connection for a configuration and registers the server readings on it. The readings belong to the
+	 * connection's scheduler, so a replacement connection registers them again.
+	 *
+	 * @param config the validated settings
+	 * @param log receives connection problems
+	 * @return the connection
+	 */
+	private PrismDestination openDestination(PluginConfig config, PaperLog log) {
+		PrismClientDestination destination = PrismClientDestination.open(config, (error) -> log.warn("Prism connection problem: " + error.reason()));
+		CollectorScheduler collectors = destination.collectors();
+		serverCollectors.install(collectors, config.collectors());
+		return destination;
 	}
 
 	@Override

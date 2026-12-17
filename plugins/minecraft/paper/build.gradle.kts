@@ -19,7 +19,7 @@ dependencies {
 	implementation(libs.configurate.yaml)
 	compileOnly(libs.paper.api)
 	add(folia.implementationConfigurationName, project(":common"))
-	add(folia.compileOnlyConfigurationName, libs.paper.api)
+	add(folia.compileOnlyConfigurationName, libs.folia.api)
 	testImplementation(platform(libs.junit.bom))
 	testImplementation(libs.junit.jupiter)
 	testRuntimeOnly(libs.junit.platform.launcher)

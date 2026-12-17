@@ -69,7 +69,12 @@ public final class ServerTasks implements PluginScheduler {
 		return Math.max(1L, interval.toMillis() / MILLISECONDS_PER_TICK);
 	}
 
-	private static boolean isFolia() {
+	/**
+	 * Whether the running server is Folia, detected by its own class.
+	 *
+	 * @return true on Folia
+	 */
+	static boolean isFolia() {
 		try {
 			Class.forName(FOLIA_MARKER, false, ServerTasks.class.getClassLoader());
 			return true;

@@ -109,9 +109,19 @@ final class PlayerListener implements Listener {
 		runtime.reportBackendPoint(new Point("player.death", null, properties, new Actor(ACTOR_KIND, player.getUniqueId().toString())));
 	}
 
+	/**
+	 * Tracks the players already online when this plugin enables, so their quits are reported. Only the backend join is
+	 * sent for them: the entry happened before this plugin started, so none is invented.
+	 */
+	void reconcileOnlinePlayers() {
+		for (Player player : Bukkit.getOnlinePlayers()) {
+			reportBackendJoin(player);
+		}
+	}
+
 	private void reportBackendJoin(Player player) {
 		BackendLifecycle lifecycle = runtime.backendLifecycle();
-		if (lifecycle == null || !runtime.exportsEnabled()) {
+		if (lifecycle == null) {
 			return;
 		}
 		Map<String, Object> facts = Map.of(

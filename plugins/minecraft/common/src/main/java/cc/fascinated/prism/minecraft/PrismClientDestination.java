@@ -7,6 +7,7 @@ import cc.fascinated.prism.client.PrismClient;
 import cc.fascinated.prism.client.PrismError;
 import cc.fascinated.prism.client.ServerRegistration;
 import cc.fascinated.prism.client.ServerRegistrationResult;
+import cc.fascinated.prism.client.collector.CollectorScheduler;
 import cc.fascinated.prism.client.delivery.ConnectionHealth;
 import cc.fascinated.prism.client.delivery.DeliveryStats;
 import cc.fascinated.prism.client.lifecycle.ActivitySource;
@@ -43,6 +44,16 @@ public final class PrismClientDestination implements PrismDestination {
 			.errorListener(errorListener)
 			.build();
 		return new PrismClientDestination(client);
+	}
+
+	/**
+	 * Returns the collector scheduler of this connection. Its collectors stop when the connection closes, so a
+	 * replacement connection needs its collectors registered again.
+	 *
+	 * @return the scheduler
+	 */
+	public CollectorScheduler collectors() {
+		return client.collectors();
 	}
 
 	@Override

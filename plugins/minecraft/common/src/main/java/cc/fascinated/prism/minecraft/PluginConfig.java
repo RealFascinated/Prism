@@ -13,6 +13,7 @@ import cc.fascinated.prism.client.ServerIdentity;
  * @param geoEnabled whether each player's country is estimated on entry
  * @param entryReporting when a Paper server reports entries itself
  * @param sessions how player activity and reconnects are counted; the defaults on platforms that do not accept them
+ * @param collectors which server readings are sent and how often; the defaults on platforms that do not accept them
  */
 public record PluginConfig(
 	String prismUrl,
@@ -21,7 +22,8 @@ public record PluginConfig(
 	ServerIdentity identity,
 	boolean geoEnabled,
 	EntryReporting entryReporting,
-	PluginSessions sessions
+	PluginSessions sessions,
+	PluginCollectors collectors
 ) {
 
 	/** When a Paper server reports player entries itself. Velocity always reports them. */
