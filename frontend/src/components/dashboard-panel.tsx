@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { FitText } from "@/components/fit-text"
 import { Hint } from "@/components/hint"
-import { memo, useEffect, useMemo, useRef } from "react"
+import { memo, useMemo } from "react"
 import {
 	CopyIcon,
 	EllipsisVerticalIcon,
@@ -36,6 +36,7 @@ import { formatMetricValue, panelFormat, seriesName } from "@/lib/display"
 import { changeTone, changeToneClass } from "@/lib/change-tone"
 import { thresholdClass } from "@/lib/thresholds"
 import { panelQuery } from "@/lib/queries/analytics"
+import type { TimeAnchor } from "@/lib/time-anchor"
 import { toPieData } from "@/lib/pie-data"
 import { toHeatmapData } from "@/lib/heatmap-data"
 import {
@@ -61,7 +62,8 @@ type DashboardPanelProps = {
 	panel: PanelDefinition
 	timeRange: TimeRange
 	variableValues: Record<string, string>
-	refetchIntervalMs: number | false
+	/** Resolves the range's relative times, so every panel of a dashboard shows the same range. */
+	anchor?: TimeAnchor
 	invalid?: boolean
 	/** Handlers take the panel id so one stable object serves every panel. */
 	editor?: {
@@ -168,24 +170,18 @@ const PanelHeader = memo(function PanelTitleBar({
 	)
 })
 
-/** Each panel runs its own query, so a slow or failing panel never affects the others. */
+/** Each panel has its own query state, so a slow or failing panel never affects the others; the requests are batched. */
 export const DashboardPanel = memo(function PanelCard({
 	projectId,
 	scopeKey,
 	panel,
 	timeRange,
 	variableValues,
-	refetchIntervalMs,
+	anchor,
 	invalid,
 	editor,
 }: DashboardPanelProps) {
-	const autoRefresh = refetchIntervalMs !== false
-	const { elementRef, visibleRef, visible } = usePanelVisibility(autoRefresh)
-	const queueing = useMemo(
-		() => ({ isVisible: () => visibleRef.current }),
-		[visibleRef]
-	)
-	const activeIntervalMs = visible === false ? false : refetchIntervalMs
+	const { elementRef, visible } = usePanelVisibility()
 	const result = useQuery(
 		panelQuery({
 			projectId,
@@ -193,24 +189,10 @@ export const DashboardPanel = memo(function PanelCard({
 			panel,
 			variableValues,
 			timeRange,
-			refetchIntervalMs: activeIntervalMs,
-			queueing,
+			anchor,
+			enabled: visible === true,
 		})
 	)
-
-	const latest = useRef(result)
-	latest.current = result
-	const wasHidden = useRef(false)
-	useEffect(() => {
-		if (visible === false) {
-			wasHidden.current = true
-		} else if (visible && wasHidden.current && refetchIntervalMs !== false) {
-			wasHidden.current = false
-			if (Date.now() - latest.current.dataUpdatedAt >= refetchIntervalMs) {
-				void latest.current.refetch()
-			}
-		}
-	}, [visible, refetchIntervalMs])
 
 	const response = result.data?.data
 	const updating = result.isPlaceholderData

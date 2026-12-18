@@ -3,12 +3,12 @@ import { notFound } from "@tanstack/react-router"
 import { z } from "zod"
 import { ApiError } from "@/lib/api-error"
 import { parseDashboardDefinition } from "@/lib/dashboard-definition"
-import { savedCollapsedRows, visibleDataPanels } from "@/lib/dashboard-rows"
-import { refreshIntervalMs } from "@/lib/dashboards"
+import { firstScreenDataPanels, savedCollapsedRows } from "@/lib/dashboard-rows"
 import { resolveDashboardView } from "@/lib/dashboard-variables"
 import { panelQuery } from "@/lib/queries/analytics"
 import { dashboardQuery } from "@/lib/queries/dashboards"
 import { prefetchPageData } from "@/lib/queries/prefetch"
+import { createTimeAnchor } from "@/lib/time-anchor"
 import { timeRangeSearchSchema } from "@/lib/time-range"
 
 export const dashboardSearchSchema = timeRangeSearchSchema.extend({
@@ -19,7 +19,7 @@ export const dashboardSearchSchema = timeRangeSearchSchema.extend({
 type DashboardSearch = z.infer<typeof dashboardSearchSchema>
 
 /**
- * Loads a dashboard and warms the data of its visible panels, so every route that shows a
+ * Loads a dashboard and warms the data of the panels on its first screen, so every route that shows a
  * `DashboardViewer` renders the same way.
  *
  * @throws notFound when the dashboard does not exist
@@ -40,7 +40,7 @@ export async function loadDashboardPage(
 		})
 	const definition = parseDashboardDefinition(dashboard.definition)
 	const now = Date.now()
-	const { timeRange, refresh, variableValues } = resolveDashboardView(
+	const { timeRange, variableValues } = resolveDashboardView(
 		definition,
 		deps,
 		new Date(now)
@@ -50,10 +50,10 @@ export async function loadDashboardPage(
 		scopeKey: dashboardId,
 		variableValues,
 		timeRange,
-		refetchIntervalMs: refreshIntervalMs(refresh),
+		anchor: createTimeAnchor(now),
 	}
 	await prefetchPageData(
-		visibleDataPanels(
+		firstScreenDataPanels(
 			definition.panels,
 			savedCollapsedRows(definition.panels)
 		).map((panel) =>

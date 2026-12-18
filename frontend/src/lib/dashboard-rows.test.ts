@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
 	displayPanels,
+	firstScreenDataPanels,
 	groupIntoSections,
 	rowGuideSpans,
 	visibleDataPanels,
@@ -139,5 +140,22 @@ describe("rowGuideSpans", () => {
 		expect(
 			rowGuideSpans(shown, placementOf(shown)).map((span) => span.rowId)
 		).toEqual(["r2"])
+	})
+})
+
+describe("firstScreenDataPanels", () => {
+	test("keeps the panels that start above the fold, after collapsed rows give their space back", () => {
+		const panels = [
+			panel("top", 0, 0),
+			rowPanel("r1", 4),
+			panel("hidden", 0, 5, 20),
+			rowPanel("r2", 25),
+			panel("moved", 0, 26),
+			panel("deep", 0, 60),
+		]
+		expect(ids(firstScreenDataPanels(panels, new Set(["r1"])))).toEqual([
+			"top",
+			"moved",
+		])
 	})
 })

@@ -135,7 +135,6 @@ export function MetricDetail({
 								panel={panel}
 								timeRange={timeRange}
 								variableValues={{}}
-								refetchIntervalMs={false}
 							/>
 						</div>
 					</div>

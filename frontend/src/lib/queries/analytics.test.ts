@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { dataPanel } from "../test-support"
+import { createTimeAnchor } from "../time-anchor"
 import { panelQuery } from "./analytics"
 
 const panel = dataPanel("stat-1", { x: 0, y: 0, w: 6, h: 4 })
@@ -10,18 +11,17 @@ const input = {
 	panel,
 	variableValues: {},
 	timeRange: { from: "now-7d", to: "now" },
-	refetchIntervalMs: 10_000 as number | false,
 }
 
 describe("panelQuery key", () => {
-	test("ignores refresh, queueing and visibility, so they never split the cache", () => {
+	test("ignores the anchor and whether it is enabled, so they never split the cache", () => {
 		const plain = panelQuery(input)
-		const queued = panelQuery({
+		const deferred = panelQuery({
 			...input,
-			refetchIntervalMs: false,
-			queueing: { isVisible: () => false },
+			anchor: createTimeAnchor(0),
+			enabled: false,
 		})
-		expect(queued.queryKey).toEqual(plain.queryKey)
+		expect(deferred.queryKey).toEqual(plain.queryKey)
 	})
 })
 

@@ -1,18 +1,13 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query"
-import { api } from "../api"
-import { requireData } from "../api-request"
 import { type DataPanel } from "../dashboards"
 import { substituteVariables } from "../dashboard-variables"
 import { defaultStatReduction } from "../dashboards"
 import { showsComparison } from "../stat"
 import { singleValueKey } from "../table-data"
-import {
-	panelPriority,
-	panelScheduler,
-	staggeredInterval,
-} from "../panel-scheduler"
+import type { TimeAnchor } from "../time-anchor"
 import { resolveTimeRange, type TimeRange } from "../time-range"
 import { queryKeys } from "./keys"
+import { batchedQuery } from "./query-batch"
 import type { components } from "@/api/schema"
 
 /** A panel query result with the end of the requested range, epoch seconds. */
@@ -87,26 +82,22 @@ function comparable(panel: DataPanel, query: DataPanel["query"]): boolean {
 	)
 }
 
-/** Lets the browser run a panel's query behind the others, visible panels first; leave it out to run at once (server loaders). */
-export type PanelQueueing = {
-	isVisible: () => boolean | undefined
-}
-
 type PanelQueryInput = {
 	projectId: string
 	scopeKey: string
 	panel: DataPanel
 	variableValues: Record<string, string>
 	timeRange: TimeRange
-	refetchIntervalMs: number | false
-	queueing?: PanelQueueing
+	/** Resolves relative ranges; without one each fetch uses the time it runs at. */
+	anchor?: TimeAnchor
+	enabled?: boolean
 }
 
 /**
- * One dashboard panel's query. A stat that shows a change also asks for the period before the range, which the same
- * response carries. The previous result stays as placeholder data while a
- * new range, variable or refresh key loads, so panels never fall back to a skeleton. The key holds the substituted query and the raw
- * `from`/`to` text, so server and client share the cache entry for relative ranges.
+ * One dashboard panel's query, sent in a batch with the other panels asking at the same time. A stat that shows a
+ * change also asks for the period before the range, which the same response carries. The previous result stays as
+ * placeholder data while a new range or variable loads, so panels never fall back to a skeleton. The key holds the
+ * substituted query and the raw `from`/`to` text, so server and client share the cache entry for relative ranges.
  */
 export function panelQuery({
 	projectId,
@@ -114,8 +105,8 @@ export function panelQuery({
 	panel,
 	variableValues,
 	timeRange,
-	refetchIntervalMs,
-	queueing,
+	anchor,
+	enabled = true,
 }: PanelQueryInput) {
 	const substituted = substituteVariables(panel.query, variableValues)
 	const query =
@@ -125,32 +116,6 @@ export function panelQuery({
 	const body = comparable(panel, query)
 		? { ...query, previous_period: true }
 		: query
-	const fetchPanel = async (
-		signal: AbortSignal | undefined
-	): Promise<PanelResult> => {
-		const resolved = resolveTimeRange(timeRange, new Date())
-		if (!resolved) {
-			throw new Error("Invalid time range")
-		}
-		const fromMs = wholeSecondsMs(resolved.from.getTime())
-		const toMs = wholeSecondsMs(resolved.to.getTime())
-		const data = requireData(
-			await api.POST("/api/v1/projects/{projectId}/query", {
-				params: { path: { projectId } },
-				body: {
-					...body,
-					from: new Date(fromMs).toISOString(),
-					to: new Date(toMs).toISOString(),
-				},
-				signal,
-			})
-		)
-		return {
-			data,
-			rangeStartSeconds: fromMs / 1000,
-			rangeEndSeconds: toMs / 1000,
-		}
-	}
 	return queryOptions({
 		queryKey: queryKeys.panel(
 			projectId,
@@ -160,24 +125,33 @@ export function panelQuery({
 			timeRange.from,
 			timeRange.to
 		),
+		enabled,
 		placeholderData: keepPreviousData,
-		refetchInterval:
-			refetchIntervalMs === false
-				? false
-				: staggeredInterval(refetchIntervalMs, panel.id),
-		refetchIntervalInBackground: false,
-		refetchOnWindowFocus: queueing
-			? () => queueing.isVisible() !== false
-			: true,
-		queryFn: ({ signal }): Promise<PanelResult> =>
-			queueing
-				? panelScheduler.run(
-						{
-							signal,
-							priority: () => panelPriority(panel.grid, queueing.isVisible()),
-						},
-						fetchPanel
-					)
-				: fetchPanel(signal),
+		queryFn: async ({ client, signal }): Promise<PanelResult> => {
+			const resolved = resolveTimeRange(
+				timeRange,
+				new Date(anchor?.now() ?? Date.now())
+			)
+			if (!resolved) {
+				throw new Error("Invalid time range")
+			}
+			const fromMs = wholeSecondsMs(resolved.from.getTime())
+			const toMs = wholeSecondsMs(resolved.to.getTime())
+			const data = await batchedQuery(
+				client,
+				projectId,
+				{
+					...body,
+					from: new Date(fromMs).toISOString(),
+					to: new Date(toMs).toISOString(),
+				},
+				signal
+			)
+			return {
+				data,
+				rangeStartSeconds: fromMs / 1000,
+				rangeEndSeconds: toMs / 1000,
+			}
+		},
 	})
 }

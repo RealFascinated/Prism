@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from "react"
 const listeners = new WeakMap<Element, (visible: boolean) => void>()
 let observer: IntersectionObserver | undefined
 
+/** How far outside the viewport a panel counts as near it, so it has loaded by the time it scrolls in. */
+const approachMargin = "300px"
+
 function sharedObserver(): IntersectionObserver {
 	observer ??= new IntersectionObserver(
 		(entries) => {
@@ -10,43 +13,36 @@ function sharedObserver(): IntersectionObserver {
 				listeners.get(entry.target)?.(entry.isIntersecting)
 			}
 		},
-		{ rootMargin: "100px" }
+		{ rootMargin: approachMargin }
 	)
 	return observer
 }
 
 /**
- * Tells a panel whether it is on screen. Every panel shares one observer, and the answer is kept in a ref so
- * reading it from a query never re-renders the panel; pass `trackState` to also get it as state.
+ * Tells a panel whether it is on screen or about to be, so it queries only then. Every panel shares one observer.
+ * Without `IntersectionObserver` (tests) every panel counts as visible.
  *
- * @returns `elementRef` for the panel's root element, `visibleRef` (undefined until the first report), and
- * `visible`, which only changes when `trackState` is set
+ * @returns `elementRef` for the panel's root element, and `visible`, which is undefined until the observer's first
+ * report
  */
-export function usePanelVisibility(trackState: boolean) {
+export function usePanelVisibility() {
 	const elementRef = useRef<HTMLElement>(null)
-	const visibleRef = useRef<boolean | undefined>(undefined)
-	const [visible, setVisible] = useState<boolean | undefined>(undefined)
+	const [visible, setVisible] = useState<boolean | undefined>(
+		typeof IntersectionObserver === "undefined" ? true : undefined
+	)
 
 	useEffect(() => {
 		const element = elementRef.current
 		if (!element || typeof IntersectionObserver === "undefined") {
 			return
 		}
-		listeners.set(element, (next) => {
-			visibleRef.current = next
-			if (trackState) {
-				setVisible(next)
-			}
-		})
-		if (trackState) {
-			setVisible(visibleRef.current)
-		}
+		listeners.set(element, setVisible)
 		sharedObserver().observe(element)
 		return () => {
 			sharedObserver().unobserve(element)
 			listeners.delete(element)
 		}
-	}, [trackState])
+	}, [])
 
-	return { elementRef, visibleRef, visible }
+	return { elementRef, visible }
 }

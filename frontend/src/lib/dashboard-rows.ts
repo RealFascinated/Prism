@@ -162,6 +162,19 @@ export function visibleDataPanels(
 	return displayPanels(panels, collapsedRowIds).filter((panel) => !isRow(panel))
 }
 
+/** Grid rows that fit above the fold of a typical desktop window (2rem rows with a 1rem gap, 48px each). */
+const firstScreenRows = 20
+
+/** The panels shown without scrolling, the only ones worth loading before the page is interactive. */
+export function firstScreenDataPanels(
+	panels: DashboardPanel[],
+	collapsedRowIds: ReadonlySet<string>
+): DataPanel[] {
+	return visibleDataPanels(panels, collapsedRowIds).filter(
+		(panel) => panel.grid.y < firstScreenRows
+	)
+}
+
 /**
  * Moves a row together with its member panels so the row lands at `targetY`,
  * a position measured in the layout as it was before the move. Dropping the

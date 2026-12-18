@@ -46,6 +46,8 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { TimeRangePicker } from "@/components/time-range-picker"
 import { VariableCombobox } from "@/components/variable-combobox"
+import { useDashboardRefresh } from "@/hooks/use-dashboard-refresh"
+import { useTimeAnchor } from "@/hooks/use-time-anchor"
 import { useRowCollapse } from "@/lib/use-row-collapse"
 import { dashboardQuery } from "@/lib/queries/dashboards"
 import { eventNamesQuery } from "@/lib/queries/events"
@@ -181,6 +183,13 @@ function Controls({
 		[current.time, current.refresh, current.variables, search, now]
 	)
 	const { timeRange, refresh, variableValues } = view
+	const anchor = useTimeAnchor(now, [
+		timeRange.from,
+		timeRange.to,
+		JSON.stringify(variableValues),
+	])
+	const refreshMs = refreshIntervalMs(refresh)
+	const refreshPanels = useDashboardRefresh(panelsKey, refreshMs, anchor)
 	const refreshChoices = refreshChoicesFor(refresh)
 	const variables = current.variables
 	const settingsInvalid = Object.keys(settingsErrors(draft.content)).length > 0
@@ -358,7 +367,6 @@ function Controls({
 			editing ? setRowCollapsed(id, !collapsed) : toggleRow(id),
 		[editing, setRowCollapsed, toggleRow]
 	)
-	const refreshMs = refreshIntervalMs(refresh)
 	const invalidPanelId = saveError?.panelId
 	const renderPanel = useCallback(
 		(panel: PanelDefinition) =>
@@ -377,7 +385,7 @@ function Controls({
 					panel={panel}
 					timeRange={timeRange}
 					variableValues={variableValues}
-					refetchIntervalMs={refreshMs}
+					anchor={anchor}
 					editor={panelEditor}
 					invalid={invalidPanelId === panel.id}
 				/>
@@ -391,7 +399,7 @@ function Controls({
 			dashboardId,
 			timeRange,
 			variableValues,
-			refreshMs,
+			anchor,
 			panelEditor,
 			invalidPanelId,
 		]
@@ -429,6 +437,7 @@ function Controls({
 				/>
 				<PanelsRefreshControl
 					panelsKey={panelsKey}
+					onRefresh={refreshPanels}
 					interval={refresh}
 					choices={refreshChoices}
 					onIntervalChange={(next) =>
@@ -666,6 +675,7 @@ function Controls({
 
 type PanelsRefreshControlProps = {
 	panelsKey: readonly unknown[]
+	onRefresh: () => void
 	interval: string
 	choices: string[]
 	onIntervalChange: (interval: string) => void
@@ -674,20 +684,18 @@ type PanelsRefreshControlProps = {
 /** Owns the fetching count, so the dashboard does not re-render each time a panel starts or finishes loading. */
 function PanelsRefreshControl({
 	panelsKey,
+	onRefresh,
 	interval,
 	choices,
 	onIntervalChange,
 }: PanelsRefreshControlProps) {
-	const queryClient = useQueryClient()
 	const loadingPanels = useIsFetching({ queryKey: panelsKey })
 	return (
 		<RefreshControl
 			interval={interval}
 			choices={choices}
 			loading={loadingPanels > 0}
-			onRefresh={() =>
-				void queryClient.invalidateQueries({ queryKey: panelsKey })
-			}
+			onRefresh={onRefresh}
 			onIntervalChange={onIntervalChange}
 		/>
 	)

@@ -1,4 +1,4 @@
-import { useIsFetching, useQueryClient } from "@tanstack/react-query"
+import { useIsFetching } from "@tanstack/react-query"
 import { useCallback, useMemo } from "react"
 import { DashboardGrid } from "@/components/dashboard-grid"
 import { DashboardPanel } from "@/components/dashboard-panel"
@@ -17,6 +17,8 @@ import {
 	type DashboardViewSearch,
 } from "@/lib/dashboards"
 import { resolveDashboardView } from "@/lib/dashboard-variables"
+import { useDashboardRefresh } from "@/hooks/use-dashboard-refresh"
+import { useTimeAnchor } from "@/hooks/use-time-anchor"
 import { useRowCollapse } from "@/lib/use-row-collapse"
 import { queryKeys } from "@/lib/queries/keys"
 
@@ -46,13 +48,22 @@ export function StaticDashboardViewer({
 	search,
 	onSearchChange,
 }: StaticDashboardViewerProps) {
-	const queryClient = useQueryClient()
 	const panelsKey = queryKeys.dashboardPanels(projectId, scopeKey)
 	const loadingPanels = useIsFetching({ queryKey: panelsKey })
 
 	const { timeRange, refresh, variableValues } = useMemo(
 		() => resolveDashboardView(definition, search, new Date(now)),
 		[definition, search, now]
+	)
+	const anchor = useTimeAnchor(now, [
+		timeRange.from,
+		timeRange.to,
+		JSON.stringify(variableValues),
+	])
+	const refreshPanels = useDashboardRefresh(
+		panelsKey,
+		refreshIntervalMs(refresh),
+		anchor
 	)
 	const refreshChoices = refreshChoicesFor(refresh)
 	const variables = definition.variables ?? []
@@ -63,7 +74,6 @@ export function StaticDashboardViewer({
 		panels,
 		false
 	)
-	const refreshMs = refreshIntervalMs(refresh)
 	const renderPanel = useCallback(
 		(panel: DashboardPanelDefinition) =>
 			isRow(panel) ? (
@@ -80,7 +90,7 @@ export function StaticDashboardViewer({
 					panel={panel}
 					timeRange={timeRange}
 					variableValues={variableValues}
-					refetchIntervalMs={refreshMs}
+					anchor={anchor}
 				/>
 			),
 		[
@@ -91,7 +101,7 @@ export function StaticDashboardViewer({
 			scopeKey,
 			timeRange,
 			variableValues,
-			refreshMs,
+			anchor,
 		]
 	)
 
@@ -121,9 +131,7 @@ export function StaticDashboardViewer({
 					interval={refresh}
 					choices={refreshChoices}
 					loading={loadingPanels > 0}
-					onRefresh={() =>
-						void queryClient.invalidateQueries({ queryKey: panelsKey })
-					}
+					onRefresh={refreshPanels}
 					onIntervalChange={(next) => onSearchChange({ refresh: next })}
 				/>
 			</PageToolbar>

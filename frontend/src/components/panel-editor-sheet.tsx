@@ -840,7 +840,6 @@ function PanelEditorForm({
 							panel={previewPanel}
 							timeRange={timeRange}
 							variableValues={variableValues}
-							refetchIntervalMs={false}
 						/>
 					</div>
 					{previewStale && (

@@ -247,6 +247,26 @@ export interface paths {
 		patch?: never
 		trace?: never
 	}
+	"/api/v1/projects/{projectId}/query/batch": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		get?: never
+		put?: never
+		/**
+		 * Query events in batch
+		 * @description Runs up to the batch limit of queries; a query that fails is reported in its own slot
+		 */
+		post: operations["queryBatch"]
+		delete?: never
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
 	"/api/v1/projects/{projectId}/minecraft/vote-sites": {
 		parameters: {
 			query?: never
@@ -2600,6 +2620,25 @@ export interface components {
 			/** Format: int64 */
 			peak_time?: number | null
 		}
+		BatchQueryRequest: {
+			/** @description The queries to run, answered in the same order. Identical queries run once. */
+			queries: components["schemas"]["QueryRequest"][]
+		}
+		BatchQueryError: {
+			/** Format: int32 */
+			status: number
+			code: string
+			detail: string
+		}
+		BatchQueryResponse: {
+			results: components["schemas"]["BatchQueryResult"][]
+		}
+		BatchQueryResult: {
+			/** @description Set when the query succeeded. */
+			response?: components["schemas"]["QueryResponse"]
+			/** @description Set when the query failed. */
+			error?: components["schemas"]["BatchQueryError"]
+		}
 		MinecraftVoteSiteRequest: {
 			/** @example example-vote-list */
 			site: string
@@ -4744,6 +4783,71 @@ export interface operations {
 			}
 			/** @description Service Unavailable */
 			503: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	queryBatch: {
+		parameters: {
+			query?: never
+			header?: {
+				/** @description Copy of the XSRF-TOKEN cookie */
+				"X-XSRF-TOKEN"?: string
+			}
+			path: {
+				projectId: string
+			}
+			cookie?: never
+		}
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["BatchQueryRequest"]
+			}
+		}
+		responses: {
+			/** @description One result per query, in request order */
+			200: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"*/*": components["schemas"]["BatchQueryResponse"]
+				}
+			}
+			/** @description Bad Request */
+			400: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
 				headers: {
 					[name: string]: unknown
 				}
