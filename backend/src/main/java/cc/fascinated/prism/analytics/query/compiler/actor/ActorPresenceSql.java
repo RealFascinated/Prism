@@ -36,103 +36,79 @@ public final class ActorPresenceSql {
 	public static ActorStatement reach(ActorPresencePlan plan, ActorScan scan, QuerySettings settings) {
 		String sql;
 		if (plan.partitionScope()) {
-			sql = "WITH " + sessionRanges(plan, scan, null) + " "
-				+ "SELECT (SELECT uniqExactIf(actor_id, range_start < {toMs:Int64} AND range_end > {fromMs:Int64}) FROM ranges) "
-				+ "AS reach, (SELECT countIf(first_ms >= {fromMs:Int64} AND first_ms < {toMs:Int64}) "
-				+ "FROM (SELECT actor_id, min(range_start) AS first_ms FROM ranges GROUP BY actor_id)) AS first_observed";
+			sql = "WITH " + sessionRanges(plan, false) + " "
+				+ "SELECT toInt64(countIf(in_window = 1)) AS reach, "
+				+ "toInt64(countIf(first_ms >= {fromMs:Int64} AND first_ms < {toMs:Int64})) AS first_observed "
+				+ "FROM (SELECT actor_id, min(range_start) AS first_ms, "
+				+ "max(toUInt8(range_start < {toMs:Int64} AND range_end > {fromMs:Int64})) AS in_window "
+				+ "FROM ranges GROUP BY actor_id)";
 		} else {
-			sql = "WITH " + networkMembers(plan, scan) + ", "
-				+ "firsts AS (SELECT actor_id, min(observed_first_ms) AS first_ms FROM actor_rows GROUP BY actor_id) "
-				+ "SELECT (SELECT uniqExact(actor_id) FROM reached) AS reach, "
-				+ "(SELECT countIf(first_ms >= {fromMs:Int64} AND first_ms < {toMs:Int64}) FROM firsts) AS first_observed";
+			sql = "WITH " + networkActivity(plan, scan) + " "
+				+ "SELECT toInt64(countIf(reached = 1)) AS reach, "
+				+ "toInt64(countIf(member = 1 AND first_ms >= {fromMs:Int64} AND first_ms < {toMs:Int64})) "
+				+ "AS first_observed FROM activity";
 		}
-		return new ActorStatement("reach", sql, parameters(plan, scan), settings);
+		return new ActorStatement("reach", sql, parameters(plan, scan, 0), settings);
 	}
 
 	/**
-	 * Ranks the series by their highest level over the retained range, so a grouped query keeps the busiest servers.
+	 * Builds the whole presence series in one pass over the sessions: the level at each bucket start, the highest level
+	 * inside the bucket with the earliest instant that reached it, the exact peak over the selected range, and the count
+	 * present at the last covered millisecond before the as-of instant. The range starts with the level at its first
+	 * millisecond, so a presence that began earlier still counts, and ends at the selected end or the as-of instant,
+	 * whichever is first. The current count does not depend on the selected end, so a chart that ends earlier still reports
+	 * the current count.
+	 * <p>
+	 * A grouped series ranks the servers by their highest level over the retained range and keeps the first
+	 * {@code maxGroups}. A single series reads only the sessions that can still cover the first bucket.
 	 *
-	 * @param plan     the presence plan
-	 * @param scan     the day bounds and snapshot
-	 * @param settings the read guardrails
-	 * @return the statement, with one row per series, highest peak first
+	 * @param plan      the presence plan
+	 * @param scan      the day bounds and snapshot
+	 * @param maxGroups how many servers a grouped series keeps
+	 * @param settings  the read guardrails
+	 * @return the statement, with one row per series and bucket and one row per series with {@code bucket} -1. Bucket rows
+	 *         fill {@code ccu}, {@code pcu} and {@code peak_at}; the series row fills {@code peak}, {@code peak_time} and
+	 *         {@code current_count}. A grouped series adds {@code series_rank}, from 1, and {@code total_groups}
 	 */
-	public static ActorStatement seriesRanking(ActorPresencePlan plan, ActorScan scan, QuerySettings settings) {
-		String sql = "WITH " + levels(plan, scan, null) + " "
-			+ "SELECT series, max(level) AS peak FROM levels GROUP BY series ORDER BY peak DESC, series";
-		return new ActorStatement("series_ranking", sql, parameters(plan, scan), settings);
-	}
-
-	/**
-	 * Builds the per-bucket series: the level at each bucket start and the highest level inside the bucket with the
-	 * earliest instant that reached it. Buckets are the plan's aligned window.
-	 *
-	 * @param plan     the presence plan
-	 * @param scan     the day bounds and snapshot
-	 * @param keep     the series to keep, or {@code null} for every series of the scope
-	 * @param settings the read guardrails
-	 * @return the statement, with one row per series and bucket: {@code series}, {@code bucket}, {@code ccu}, {@code pcu},
-	 *         {@code peak_at}
-	 */
-	public static ActorStatement seriesBuckets(ActorPresencePlan plan, ActorScan scan, List<String> keep,
-		QuerySettings settings) {
-		String sql = "WITH " + levels(plan, scan, keep) + ", "
-			+ "grid AS (SELECT s.series AS series, toInt64(n.number) AS bucket, "
-			+ "{bucketFromMs:Int64} + toInt64(n.number) * {bucketWidthMs:Int64} AS ts "
-			+ "FROM (SELECT DISTINCT series FROM points) AS s CROSS JOIN numbers(" + plan.bucketCount() + ") AS n), "
-			+ "ccu AS (SELECT g.series AS series, g.bucket AS bucket, g.ts AS ts, ifNull(l.level, 0) AS level "
-			+ "FROM grid AS g ASOF LEFT JOIN levels AS l ON g.series = l.series AND g.ts >= l.ts), "
-			+ "cand AS (SELECT series, bucket, ts, level FROM ccu UNION ALL "
-			+ "SELECT series, intDiv(ts - {bucketFromMs:Int64}, {bucketWidthMs:Int64}) AS bucket, ts, level FROM levels "
-			+ "WHERE ts >= {bucketFromMs:Int64} AND ts < {windowEndMs:Int64}), "
-			+ "buckets AS (SELECT series, bucket, max(level) AS pcu, minIf(ts, level = bucket_max) AS peak_at "
-			+ "FROM (SELECT series, bucket, ts, level, max(level) OVER (PARTITION BY series, bucket) AS bucket_max FROM cand) "
-			+ "GROUP BY series, bucket) "
-			+ "SELECT c.series AS series, c.bucket AS bucket, c.level AS ccu, b.pcu AS pcu, b.peak_at AS peak_at "
-			+ "FROM ccu AS c INNER JOIN buckets AS b ON c.series = b.series AND c.bucket = b.bucket";
-		return new ActorStatement("series_buckets", sql, parameters(plan, scan), settings);
-	}
-
-	/**
-	 * Builds the exact peak over the selected range. The range starts with the level at its first millisecond, so a
-	 * presence that began earlier still counts, and ends at the selected end or the as-of instant, whichever is first.
-	 *
-	 * @param plan     the presence plan
-	 * @param scan     the day bounds and snapshot
-	 * @param keep     the series to keep, or {@code null} for every series of the scope
-	 * @param settings the read guardrails
-	 * @return the statement, with one row per series: {@code series}, {@code peak}, {@code peak_at}
-	 */
-	public static ActorStatement seriesExact(ActorPresencePlan plan, ActorScan scan, List<String> keep,
-		QuerySettings settings) {
-		String sql = "WITH " + levels(plan, scan, keep) + ", "
-			+ "exact_carry AS (SELECT g.series AS series, g.ts AS ts, ifNull(l.level, 0) AS level "
-			+ "FROM (SELECT series, toInt64({fromMs:Int64}) AS ts FROM (SELECT DISTINCT series FROM points)) AS g "
-			+ "ASOF LEFT JOIN levels AS l ON g.series = l.series AND g.ts >= l.ts), "
-			+ "exact_cand AS (SELECT series, ts, level FROM exact_carry UNION ALL "
-			+ "SELECT series, ts, level FROM levels WHERE ts >= {fromMs:Int64} AND ts < {toEffMs:Int64}), "
-			+ "exact AS (SELECT series, max(level) AS peak, minIf(ts, level = exact_max) AS peak_at "
-			+ "FROM (SELECT series, ts, level, max(level) OVER (PARTITION BY series) AS exact_max FROM exact_cand) "
-			+ "GROUP BY series) "
-			+ "SELECT series, peak, peak_at FROM exact";
-		return new ActorStatement("series_exact", sql, parameters(plan, scan), settings);
-	}
-
-	/**
-	 * Builds the count present at the last covered millisecond before the as-of instant. It does not depend on the
-	 * selected end, so a chart that ends earlier still reports the current count.
-	 *
-	 * @param plan     the presence plan
-	 * @param scan     the day bounds and snapshot
-	 * @param keep     the series to keep, or {@code null} for every series of the scope
-	 * @param settings the read guardrails
-	 * @return the statement, with one row per series: {@code series}, {@code current_count}
-	 */
-	public static ActorStatement seriesCurrent(ActorPresencePlan plan, ActorScan scan, List<String> keep,
-		QuerySettings settings) {
-		String sql = "WITH " + levels(plan, scan, keep) + " "
-			+ "SELECT series, sum(net) AS current_count FROM points WHERE ts < {horizonMs:Int64} GROUP BY series";
-		return new ActorStatement("series_current", sql, parameters(plan, scan), settings);
+	public static ActorStatement series(ActorPresencePlan plan, ActorScan scan, int maxGroups, QuerySettings settings) {
+		boolean ranked = plan.byServer();
+		String first = "row_number() OVER (PARTITION BY series ORDER BY ts ASC) AS position, "
+			+ "leadInFrame(ts, 1, toInt64(" + Long.MAX_VALUE + ")) OVER (PARTITION BY series ORDER BY ts ASC "
+			+ "ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS next_ts";
+		String peak = ranked ? ", max(level) OVER (PARTITION BY series) AS series_peak" : "";
+		String sql = "WITH " + sessionRanges(plan, !ranked) + ", "
+			+ "bounds AS (SELECT series, actor_id, ts, delta FROM ranges "
+			+ "ARRAY JOIN [range_start, range_end] AS ts, [toInt8(1), toInt8(-1)] AS delta), "
+			+ "steps AS (SELECT series, ts, multiIf(delta = 1 AND covered = 1, 1, delta = -1 AND covered = 0, -1, 0) AS net "
+			+ "FROM (SELECT series, ts, delta, sum(delta) OVER (PARTITION BY series, actor_id ORDER BY ts ASC, delta DESC "
+			+ "ROWS UNBOUNDED PRECEDING) AS covered FROM bounds)), "
+			+ "points AS (SELECT series, ts, sum(net) AS net_change FROM steps WHERE net != 0 GROUP BY series, ts), "
+			+ "running AS (SELECT series, ts, sum(net_change) OVER (PARTITION BY series ORDER BY ts ASC "
+			+ "ROWS UNBOUNDED PRECEDING) AS level FROM points), "
+			+ "levels AS (SELECT series, ts, level, " + first + peak + " FROM running), "
+			+ "candidates AS (SELECT series, " + (ranked ? "series_peak, " : "")
+			+ "tupleElement(candidate, 1) AS bucket, tupleElement(candidate, 2) AS candidate_ts, "
+			+ "tupleElement(candidate, 3) AS candidate_level, tupleElement(candidate, 4) AS is_carry, "
+			+ "tupleElement(candidate, 5) AS in_exact, tupleElement(candidate, 6) AS is_current "
+			+ "FROM levels ARRAY JOIN " + candidates(plan) + " AS candidate), "
+			+ "summary AS (SELECT series, " + (ranked ? "max(series_peak) AS series_peak, " : "")
+			+ "if(grouping(bucket) = 1, toInt64(-1), bucket) AS bucket_index, "
+			+ "maxIf(candidate_level, is_carry = 1) AS ccu, "
+			+ "maxIf(candidate_level, bucket >= 0) AS pcu, "
+			+ "argMaxIf(candidate_ts, tuple(candidate_level, -candidate_ts), bucket >= 0) AS peak_at, "
+			+ "maxIf(candidate_level, in_exact = 1) AS peak, "
+			+ "argMaxIf(candidate_ts, tuple(candidate_level, -candidate_ts), in_exact = 1) AS peak_time, "
+			+ "maxIf(candidate_level, is_current = 1) AS current_count "
+			+ "FROM candidates GROUP BY GROUPING SETS ((series, bucket), (series)) "
+			+ "HAVING grouping(bucket) = 1 OR bucket >= 0) ";
+		if (ranked) {
+			sql += "SELECT series, bucket_index AS bucket, ccu, pcu, peak_at, peak, peak_time, current_count, series_rank, "
+				+ "total_groups FROM (SELECT *, toInt64(dense_rank() OVER (ORDER BY series_peak DESC, series ASC)) AS series_rank, "
+				+ "toInt64(uniqExact(series) OVER ()) AS total_groups FROM summary) WHERE series_rank <= {maxGroups:Int64}";
+		} else {
+			sql += "SELECT series, bucket_index AS bucket, ccu, pcu, peak_at, peak, peak_time, current_count FROM summary";
+		}
+		return new ActorStatement("series", sql, parameters(plan, scan, maxGroups), settings);
 	}
 
 	/**
@@ -146,9 +122,9 @@ public final class ActorPresenceSql {
 	 */
 	public static ActorStatement acquisitionGroups(ActorPresencePlan plan, ActorScan scan, QuerySettings settings) {
 		String sql = "WITH " + acquisitionMembers(plan, scan) + " "
-			+ "SELECT kind, label, count() AS n FROM (" + acquisitionRows(plan, scan) + ") "
+			+ "SELECT kind, label, toInt64(count()) AS n FROM (" + acquisitionRows(plan, scan) + ") "
 			+ "WHERE kind != 'incomplete' GROUP BY kind, label ORDER BY n DESC, label ASC LIMIT " + plan.limit();
-		return new ActorStatement("acquisition_groups", sql, parameters(plan, scan), settings);
+		return new ActorStatement("acquisition_groups", sql, parameters(plan, scan, 0), settings);
 	}
 
 	/**
@@ -161,8 +137,9 @@ public final class ActorPresenceSql {
 	 */
 	public static ActorStatement acquisitionTotals(ActorPresencePlan plan, ActorScan scan, QuerySettings settings) {
 		String sql = "WITH " + acquisitionMembers(plan, scan) + " "
-			+ "SELECT count() AS total, countIf(kind = 'incomplete') AS incomplete FROM (" + acquisitionRows(plan, scan) + ")";
-		return new ActorStatement("acquisition_totals", sql, parameters(plan, scan), settings);
+			+ "SELECT toInt64(count()) AS total, toInt64(countIf(kind = 'incomplete')) AS incomplete FROM ("
+			+ acquisitionRows(plan, scan) + ")";
+		return new ActorStatement("acquisition_totals", sql, parameters(plan, scan, 0), settings);
 	}
 
 	/**
@@ -174,10 +151,12 @@ public final class ActorPresenceSql {
 			String members = plan.windowMembership()
 				? "SELECT DISTINCT actor_id FROM ranges WHERE range_start < {toMs:Int64} AND range_end > {fromMs:Int64}"
 				: "SELECT DISTINCT actor_id FROM ranges";
-			return sessionRanges(plan, scan, null) + ", members AS (" + members + ")";
+			return sessionRanges(plan, false) + ", members AS (" + members + ")";
 		}
-		String members = plan.windowMembership() ? "SELECT actor_id FROM reached" : "SELECT DISTINCT actor_id FROM actor_rows";
-		return networkMembers(plan, scan) + ", members AS (" + members + ")";
+		String members = plan.windowMembership()
+			? "SELECT actor_id FROM activity WHERE reached = 1"
+			: "SELECT actor_id FROM activity WHERE member = 1";
+		return networkActivity(plan, scan) + ", members AS (" + members + ")";
 	}
 
 	/**
@@ -197,74 +176,97 @@ public final class ActorPresenceSql {
 	}
 
 	/**
-	 * Builds the network's retained actor rows and the sets of actors active in the requested range. Whole UTC days come
-	 * from the complete membership; the partial first and last days come from raw events inside the exact range.
+	 * Builds one row per network actor from a single read of {@code actor_day} and {@code events}: its earliest observed
+	 * instant, whether it has a retained observation ({@code member}) and whether it was active in the requested range
+	 * ({@code reached}). Whole UTC days come from the complete membership, read as {@link ActorSql#membership} reads it; the
+	 * partial first and last days come from raw events inside the exact range. Both sets of events are one scan, told apart
+	 * by flags.
 	 */
-	private static String networkMembers(ActorPresencePlan plan, ActorScan scan) {
+	private static String networkActivity(ActorPresencePlan plan, ActorScan scan) {
+		String nameFilter = ActorSql.nameFilter(plan.qualifyingNames(), "event_name");
 		List<String> partialDays = partialDays(plan);
-		String partial = partialDays.isEmpty()
-			? "SELECT '' AS actor_id WHERE 0"
-			: "SELECT DISTINCT actor_id FROM events WHERE project_id = {projectId:UUID} "
-				+ "AND actor_kind = {actorKind:String} AND actor_id != '' "
-				+ "AND timestamp >= fromUnixTimestamp64Milli({fromMs:Int64}) "
-				+ "AND timestamp < fromUnixTimestamp64Milli({toMs:Int64}) "
-				+ "AND toDate(timestamp, 'UTC') IN (" + partialDays.stream()
-					.map((day) -> "toDate(" + ClickHouseSql.literal(day) + ")").collect(Collectors.joining(", ")) + ") "
-				+ "AND received_at < fromUnixTimestamp64Milli({receiptMs:Int64})"
-				+ ActorSql.nameFilter(plan.qualifyingNames(), "event_name");
-		return "actor_rows AS (" + ActorSql.membership(plan.qualifyingNames(), null, null, List.of(), null, scan) + "), "
-			+ "full_actors AS (SELECT DISTINCT actor_id FROM actor_rows "
-			+ "WHERE day >= {" + FULL_FROM + ":Date} AND day < {fullTo:Date}), "
-			+ "partial_actors AS (" + partial + "), "
-			+ "reached AS (SELECT actor_id FROM full_actors UNION DISTINCT SELECT actor_id FROM partial_actors)";
+		String fullDay = "day >= {" + FULL_FROM + ":Date} AND day < {fullTo:Date}";
+		String memberRange = "timestamp >= fromUnixTimestamp64Milli({completeEndMs:Int64}) "
+			+ "AND timestamp < fromUnixTimestamp64Milli({relationEndMs:Int64})";
+		String partialRange = "timestamp >= fromUnixTimestamp64Milli({fromMs:Int64}) "
+			+ "AND timestamp < fromUnixTimestamp64Milli({toMs:Int64}) AND toDate(timestamp, 'UTC') IN ("
+			+ partialDays.stream().map((day) -> "toDate(" + ClickHouseSql.literal(day) + ")").collect(Collectors.joining(", "))
+			+ ")";
+		String eventRange = partialDays.isEmpty() ? memberRange : "(" + memberRange + ") OR (" + partialRange + ")";
+		String partialFlag = partialDays.isEmpty() ? "toUInt8(0)" : "toUInt8(" + partialRange + ")";
+		return "activity AS (SELECT actor_id, minIf(seen_ms, is_member = 1) AS first_ms, max(is_member) AS member, "
+			+ "max(greatest(full, partial)) AS reached FROM ("
+			+ "SELECT actor_id, toUnixTimestamp64Milli(first_at) AS seen_ms, toUInt8(1) AS is_member, "
+			+ "toUInt8(" + fullDay + ") AS full, toUInt8(0) AS partial FROM actor_day "
+			+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
+			+ "AND day >= {scanFrom:Date} AND day < {completeEnd:Date} AND actor_id != ''" + nameFilter + " "
+			+ "UNION ALL SELECT actor_id, toUnixTimestamp64Milli(timestamp) AS seen_ms, "
+			+ "toUInt8(" + memberRange + ") AS is_member, "
+			+ "toUInt8((" + memberRange + ") AND toDate(timestamp, 'UTC') >= {" + FULL_FROM
+			+ ":Date} AND toDate(timestamp, 'UTC') < {fullTo:Date}) AS full, " + partialFlag + " AS partial FROM events "
+			+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} AND actor_id != '' "
+			+ "AND (" + eventRange + ") AND received_at < fromUnixTimestamp64Milli({receiptMs:Int64})" + nameFilter
+			+ ") GROUP BY actor_id)";
 	}
 
 	/**
 	 * Builds the connected ranges of the scope: the newest visible version of every session, clipped to the as-of instant.
 	 * A network reads actor rows; a partition reads its own rows, filtered to one partition when one is selected.
 	 *
-	 * @param keep the series to keep, or {@code null} for every series
+	 * @param windowOnly whether to drop ranges that ended before the first bucket, which no level inside the window can see
+	 * @return the CTEs {@code winners} and {@code ranges}, the latter with {@code actor_id}, {@code series},
+	 *         {@code range_start} and {@code range_end}
 	 */
-	private static String sessionRanges(ActorPresencePlan plan, ActorScan scan, List<String> keep) {
-		String scope = plan.partitionScope() ? "'partition'" : "'actor'";
+	private static String sessionRanges(ActorPresencePlan plan, boolean windowOnly) {
+		String scope = plan.partitionScope() ? "partition" : "actor";
 		String partitionFilter = plan.partitionValue() == null ? "" : " AND partition_key = {partitionValue:String}";
-		String seriesFilter = keep == null ? "" : " AND partition_key IN (" + literals(keep) + ")";
 		String series = plan.partitionScope() ? "partition_key" : "''";
-		return "versions AS (SELECT actor_id, partition_key, superseded, connected_ranges FROM actor_sessions "
-			+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
-			+ "AND publish_revision <= {revision:UInt64} AND toString(scope) = " + scope + partitionFilter + " "
-			+ "AND started_at >= fromUnixTimestamp64Milli({scanFromMs:Int64}) "
-			+ "AND started_at < fromUnixTimestamp64Milli({horizonMs:Int64}) "
-			+ "ORDER BY publish_revision DESC LIMIT 1 BY actor_id, partition_key, started_at), "
-			+ "visible AS (SELECT * FROM versions WHERE superseded = 0), "
+		String floor = windowOnly ? " AND least(toInt64(tupleElement(r, 2)), {horizonMs:Int64}) > {windowFloorMs:Int64}" : "";
+		return ActorSessionVersions.visible("winners", scope, partitionFilter, "horizonMs", List.of("connected_ranges")) + ", "
 			+ "ranges AS (SELECT actor_id, " + series + " AS series, toInt64(tupleElement(r, 1)) AS range_start, "
 			+ "least(toInt64(tupleElement(r, 2)), {horizonMs:Int64}) AS range_end "
-			+ "FROM visible ARRAY JOIN connected_ranges AS r "
+			+ "FROM winners ARRAY JOIN connected_ranges AS r "
 			+ "WHERE toInt64(tupleElement(r, 1)) < {horizonMs:Int64} "
-			+ "AND toInt64(tupleElement(r, 2)) > toInt64(tupleElement(r, 1))" + seriesFilter + ")";
+			+ "AND toInt64(tupleElement(r, 2)) > toInt64(tupleElement(r, 1))" + floor + ")";
 	}
 
 	/**
-	 * Builds the level of every series at every change. Ranges of one actor are merged first, so overlapping or adjacent
-	 * ranges never count twice; a range that ends where another starts cancels in the same delta.
+	 * Expands every level change into the candidates the answer needs, so the levels are read once. A candidate is a tuple of
+	 * the bucket (-1 outside the buckets), the instant, the level, and three flags: it is the level carried to a bucket start,
+	 * it lies in the exact range, and it is the level at the last covered millisecond.
+	 * <p>
+	 * A level holds from its instant to the next change, so it is carried to every bucket start in that span; the first
+	 * change also carries level 0 back to the buckets before it and to the start of the exact range.
 	 */
-	private static String levels(ActorPresencePlan plan, ActorScan scan, List<String> keep) {
-		return sessionRanges(plan, scan, keep) + ", "
-			+ "ordered AS (SELECT series, actor_id, range_start, range_end, "
-			+ "count() OVER (PARTITION BY series, actor_id ORDER BY range_start, range_end "
-			+ "ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS prior_count, "
-			+ "max(range_end) OVER (PARTITION BY series, actor_id ORDER BY range_start, range_end "
-			+ "ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS prior_end FROM ranges), "
-			+ "runs AS (SELECT series, actor_id, range_start, range_end, "
-			+ "sum(if(prior_count = 0 OR range_start > prior_end, 1, 0)) OVER (PARTITION BY series, actor_id "
-			+ "ORDER BY range_start, range_end ROWS UNBOUNDED PRECEDING) AS run_id FROM ordered), "
-			+ "merged AS (SELECT series, min(range_start) AS merged_start, max(range_end) AS merged_end "
-			+ "FROM runs GROUP BY series, actor_id, run_id), "
-			+ "points AS (SELECT series, ts, sum(net) AS net FROM ("
-			+ "SELECT series, merged_start AS ts, toInt64(1) AS net FROM merged "
-			+ "UNION ALL SELECT series, merged_end AS ts, toInt64(-1) AS net FROM merged) GROUP BY series, ts), "
-			+ "levels AS (SELECT series, ts, sum(net) OVER (PARTITION BY series ORDER BY ts "
-			+ "ROWS UNBOUNDED PRECEDING) AS level FROM points)";
+	private static String candidates(ActorPresencePlan plan) {
+		String origin = "{bucketFromMs:Int64}";
+		String width = "{bucketWidthMs:Int64}";
+		String empty = "[]";
+		String inBuckets = "ts >= " + origin + " AND ts < {windowEndMs:Int64}";
+		String inExact = "ts >= {fromMs:Int64} AND ts < {toEffMs:Int64}";
+		String isCurrent = "ts < {horizonMs:Int64} AND next_ts >= {horizonMs:Int64}";
+		String change = "if(" + inBuckets + " OR " + inExact + " OR " + isCurrent + ", [(if(" + inBuckets + ", intDiv(ts - " + origin
+			+ ", " + width + "), toInt64(-1)), ts, level, toUInt8(0), toUInt8(" + inExact + "), toUInt8(" + isCurrent + "))], "
+			+ empty + ")";
+		String carry = "arrayMap(bucket -> (toInt64(bucket), " + origin + " + toInt64(bucket) * " + width
+			+ ", level, toUInt8(1), toUInt8(0), toUInt8(0)), range(" + bucketIndex("ts", plan, 0) + ", "
+			+ bucketIndex("least(next_ts, {windowEndMs:Int64})", plan, plan.bucketCount()) + "))";
+		String before = "if(position = 1, arrayMap(bucket -> (toInt64(bucket), " + origin + " + toInt64(bucket) * " + width
+			+ ", toInt64(0), toUInt8(1), toUInt8(0), toUInt8(0)), range(toUInt64(0), "
+			+ bucketIndex("ts", plan, plan.bucketCount()) + ")), " + empty + ")";
+		String exactStart = "if(position = 1 AND {fromMs:Int64} < ts, [(toInt64(-1), {fromMs:Int64}, toInt64(0), toUInt8(0), "
+			+ "toUInt8(1), toUInt8(0))], if(ts <= {fromMs:Int64} AND {fromMs:Int64} < next_ts, [(toInt64(-1), {fromMs:Int64}, "
+			+ "level, toUInt8(0), toUInt8(1), toUInt8(0))], " + empty + "))";
+		return "arrayConcat(" + change + ", " + carry + ", " + before + ", " + exactStart + ")";
+	}
+
+	/**
+	 * @return the index of the first bucket that starts at or after the instant, as an unsigned value within {@code 0} and
+	 *         {@code limit}; with a limit of 0 only the lower clamp applies
+	 */
+	private static String bucketIndex(String instant, ActorPresencePlan plan, int limit) {
+		String index = "intDiv(" + instant + " - {bucketFromMs:Int64} + {bucketWidthMs:Int64} - 1, {bucketWidthMs:Int64})";
+		return limit == 0 ? "toUInt64(greatest(0, " + index + "))" : "toUInt64(greatest(0, least(" + limit + ", " + index + ")))";
 	}
 
 	/**
@@ -273,7 +275,7 @@ public final class ActorPresenceSql {
 	 *
 	 * @return the parameters, unmodifiable
 	 */
-	static Map<String, Object> parameters(ActorPresencePlan plan, ActorScan scan) {
+	static Map<String, Object> parameters(ActorPresencePlan plan, ActorScan scan, int maxGroups) {
 		Map<String, Object> parameters = new HashMap<>();
 		long horizonMillis = scan.receiptUntil().toEpochMilli();
 		long fromMillis = plan.from().toEpochMilli();
@@ -300,6 +302,8 @@ public final class ActorPresenceSql {
 		parameters.put("bucketFromMs", plan.bucketFromMillis());
 		parameters.put("bucketWidthMs", plan.bucketWidthMillis());
 		parameters.put("windowEndMs", bucketEnd);
+		parameters.put("windowFloorMs", Math.min(plan.bucketFromMillis(), horizonMillis - 1));
+		parameters.put("maxGroups", maxGroups);
 		parameters.put(FULL_FROM, fullFrom.toString());
 		parameters.put("fullTo", toDay.toString());
 		if (plan.partitionValue() != null) {
@@ -327,9 +331,5 @@ public final class ActorPresenceSql {
 			days.add(toDay.toString());
 		}
 		return List.copyOf(days);
-	}
-
-	private static String literals(List<String> values) {
-		return values.stream().map(ClickHouseSql::literal).collect(Collectors.joining(", "));
 	}
 }

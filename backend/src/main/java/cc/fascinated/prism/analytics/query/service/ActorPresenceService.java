@@ -37,6 +37,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -265,44 +266,37 @@ public class ActorPresenceService {
 	}
 
 	/**
-	 * Answers the presence series. Every bucket is read from the level sweep. With {@code group_by server} the servers
-	 * are ranked by their peak and only the first {@code maxGroups} are returned; the rest are counted, not summed.
+	 * Answers the presence series from one statement whose rows are bucket rows and, at bucket {@code -1}, one summary row
+	 * per series. With {@code group_by server} the servers are ranked by their peak and only the first {@code maxGroups} are
+	 * returned; the rest are counted, not summed.
 	 */
 	private PresenceResult series(ActorPresencePlan plan, ActorScan scan, QuerySettings settings, Frame frame) {
-		Boolean truncated = null;
-		Long totalGroups = null;
-		List<String> keep = null;
-		List<String> names = List.of(plan.partitionValue() == null ? "" : plan.partitionValue());
-		if (plan.byServer()) {
-			List<ClickHouseRow> ranking = this.queryRunner.run(ActorPresenceSql.seriesRanking(plan, scan, settings));
-			int keepCount = Math.min(ranking.size(), this.queryProperties.maxGroups());
-			keep = ranking.subList(0, keepCount).stream().map((row) -> row.getString("series")).toList();
-			names = keep;
-			truncated = ranking.size() > keepCount;
-			totalGroups = (long) ranking.size();
+		QueryResult<ClickHouseRow> rows = this.queryRunner.run(ActorPresenceSql.series(plan, scan,
+			this.queryProperties.maxGroups(), settings));
+		Map<String, Map<Long, QueryRow>> buckets = new HashMap<>();
+		Map<String, QueryRow> summaryBySeries = new HashMap<>();
+		BucketColumns bucketColumns = new BucketColumns(rows.column("ccu"), rows.column("pcu"), rows.column("peak_at"));
+		int seriesColumn = rows.column("series");
+		int bucketColumn = rows.column("bucket");
+		for (QueryRow row : rows) {
+			String name = row.getString(seriesColumn);
+			long bucket = row.getLong(bucketColumn);
+			if (bucket < 0) {
+				summaryBySeries.put(name, row);
+			} else {
+				buckets.computeIfAbsent(name, (key) -> new HashMap<>()).put(bucket, row);
+			}
 		}
 
-		Map<String, Map<Long, QueryRow>> buckets = new HashMap<>();
-		Map<String, QueryRow> exactBySeries = new HashMap<>();
-		Map<String, QueryRow> currentBySeries = new HashMap<>();
-		BucketColumns bucketColumns = null;
-		if (keep == null || !keep.isEmpty()) {
-			QueryResult<ClickHouseRow> bucketRows = this.queryRunner.run(ActorPresenceSql.seriesBuckets(plan, scan, keep,
-				settings));
-			int seriesColumn = bucketRows.column("series");
-			int bucketColumn = bucketRows.column("bucket");
-			bucketColumns = new BucketColumns(bucketRows.column("ccu"), bucketRows.column("pcu"),
-				bucketRows.column("peak_at"));
-			for (QueryRow row : bucketRows) {
-				buckets.computeIfAbsent(row.getString(seriesColumn), (key) -> new HashMap<>())
-					.put(row.getLong(bucketColumn), row);
-			}
-			for (QueryRow row : this.queryRunner.run(ActorPresenceSql.seriesExact(plan, scan, keep, settings))) {
-				exactBySeries.put(row.getString("series"), row);
-			}
-			for (QueryRow row : this.queryRunner.run(ActorPresenceSql.seriesCurrent(plan, scan, keep, settings))) {
-				currentBySeries.put(row.getString("series"), row);
-			}
+		Boolean truncated = null;
+		Long totalGroups = null;
+		List<String> names = List.of(plan.partitionValue() == null ? "" : plan.partitionValue());
+		if (plan.byServer()) {
+			names = summaryBySeries.entrySet().stream()
+				.sorted(Comparator.comparingLong((entry) -> entry.getValue().getLong("series_rank")))
+				.map(Map.Entry::getKey).toList();
+			totalGroups = names.isEmpty() ? 0L : summaryBySeries.values().iterator().next().getLong("total_groups");
+			truncated = totalGroups > names.size();
 		}
 
 		List<Long> timestamps = new ArrayList<>(plan.bucketCount());
@@ -312,7 +306,7 @@ public class ActorPresenceService {
 		List<Series> series = new ArrayList<>(names.size());
 		for (String name : names) {
 			series.add(seriesOf(plan, frame, name, timestamps, buckets.getOrDefault(name, Map.of()), bucketColumns,
-				exactBySeries.get(name), currentBySeries.get(name)));
+				summaryBySeries.get(name)));
 		}
 		return frame.result(null, null, timestamps, series, truncated, totalGroups, null);
 	}
@@ -326,13 +320,12 @@ public class ActorPresenceService {
 	 * @param name          the series name
 	 * @param timestamps    the bucket starts
 	 * @param rows          the series' bucket rows by bucket position
-	 * @param bucketColumns the positions of the bucket rows' values; {@code null} only when no bucket row was read
-	 * @param exact         the series' exact peak row, or {@code null}
-	 * @param current       the series' current count row, or {@code null}
+	 * @param bucketColumns the positions of the bucket rows' values
+	 * @param summary       the series' summary row with its exact peak and current count, or {@code null}
 	 * @return the series
 	 */
 	private static Series seriesOf(ActorPresencePlan plan, Frame frame, String name, List<Long> timestamps,
-		Map<Long, QueryRow> rows, BucketColumns bucketColumns, QueryRow exact, QueryRow current) {
+		Map<Long, QueryRow> rows, BucketColumns bucketColumns, QueryRow summary) {
 		long historyFromMillis = frame.raw().historyFrom().toEpochMilli();
 		long asOfMillis = frame.asOf().toEpochMilli();
 		List<Long> ccu = new ArrayList<>(timestamps.size());
@@ -356,10 +349,10 @@ public class ActorPresenceService {
 				peakAt.add(row.getLong(bucketColumns.pcu()) == 0 ? null : row.getLong(bucketColumns.peakAt()));
 			}
 		}
-		long peak = exact == null ? 0L : exact.getLong("peak");
-		Long peakTime = peak == 0 || exact == null ? null : exact.getLong("peak_at");
+		long peak = summary == null ? 0L : summary.getLong("peak");
+		Long peakTime = peak == 0 || summary == null ? null : summary.getLong("peak_time");
 		Map<String, String> group = plan.byServer() ? Map.of("server", name) : null;
-		return new Series(group, current == null ? 0L : current.getLong("current_count"), ccu, pcu, peakAt, peak, peakTime);
+		return new Series(group, summary == null ? 0L : summary.getLong("current_count"), ccu, pcu, peakAt, peak, peakTime);
 	}
 
 	/**

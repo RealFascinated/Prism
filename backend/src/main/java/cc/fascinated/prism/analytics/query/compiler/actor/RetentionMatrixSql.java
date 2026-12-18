@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
  * Builds the retention matrix and the average return interval statements.
@@ -95,27 +94,28 @@ public final class RetentionMatrixSql {
 		List<String> tables = new ArrayList<>();
 		tables.add("membership_rows AS (" + ActorSql.membership(plan, scan) + ")");
 		tables.add("actor_days AS (SELECT actor_id, min(day) AS first_day, groupArray(day) AS days "
-			+ "FROM membership_rows GROUP BY actor_id)");
+			+ "FROM membership_rows GROUP BY actor_id HAVING " + cohortRange(spec, periodStarts) + ")");
 		for (int keyIndex = 0; keyIndex < acquisitionKeys.size(); keyIndex++) {
 			tables.add("acq_" + keyIndex + " AS (" + ActorAcquisitionSql.relation(acquisitionKeys.get(keyIndex), scan) + ")");
 		}
 		if (sessionsNeeded) {
-			tables.add(ActorSessionSql.versions(plan));
-			tables.add("session_first AS (SELECT actor_id, count() AS session_count, "
-				+ "argMin(toUInt8(close_reason NOT IN ('open', 'pending')), start_ms) AS first_closed, "
-				+ "argMin(end_ms - start_ms, start_ms) AS first_length_ms "
-				+ "FROM visible_sessions WHERE left_censored = 0 GROUP BY actor_id)");
+			String partitionFilter = plan.partitionValue() == null ? "" : " AND partition_key = {partitionValue:String}";
+			tables.add(ActorSessionVersions.visible("visible_sessions", plan.partitionValue() == null ? "actor" : "partition",
+				partitionFilter, "reportToMs", List.of("ended_at", "close_reason", "left_censored")));
+			tables.add("session_first AS (SELECT actor_id, toInt64(count()) AS session_count, "
+				+ "argMin(toUInt8(close_reason NOT IN ('open', 'pending')), started_at) AS first_closed, "
+				+ "argMin(toUnixTimestamp64Milli(ended_at) - toUnixTimestamp64Milli(started_at), started_at) "
+				+ "AS first_length_ms FROM visible_sessions WHERE left_censored = 0 GROUP BY actor_id)");
 		}
-		tables.add(cohortBase(spec, acquisitionKeys, sessionsNeeded, periodStarts, filterConditions));
+		tables.add(cohortBase(spec, acquisitionKeys, sessionsNeeded, filterConditions));
 		tables.addAll(groupTables(spec, acquisitionKeys));
 		tables.addAll(outcomeTables(spec, scan, latenessMillis));
 
 		String sql = "WITH " + String.join(", ", tables) + " "
-			+ "SELECT period_start, group_state, group_value, day_offset, count() AS entrants, "
-			+ "sum(returned_flag) AS returned_actors, sum(lost_flag) AS lost_actors, sum(pending_flag) AS pending_actors "
-			+ "FROM cells ARRAY JOIN returned AS returned_flag, lost AS lost_flag, pending AS pending_flag, "
+			+ "SELECT period_start, group_state, group_value, toInt64(day_offset) AS day_offset, entrants, "
+			+ "toInt64(returned_flag) AS returned_actors, lost_flag AS lost_actors, pending_flag AS pending_actors "
+			+ "FROM totals ARRAY JOIN returned AS returned_flag, lost AS lost_flag, pending AS pending_flag, "
 			+ "range(" + (spec.horizonDays() + 1) + ") AS day_offset "
-			+ "GROUP BY period_start, group_state, group_value, day_offset "
 			+ "ORDER BY period_start, group_state, group_value, day_offset";
 		return new ActorStatement("retention_matrix", sql, Map.copyOf(parameters), settings);
 	}
@@ -133,7 +133,7 @@ public final class RetentionMatrixSql {
 	 */
 	public static ActorStatement returnInterval(ActorPlan plan, ActorScan scan, QuerySettings settings) {
 		String sql = "WITH membership_rows AS (" + ActorSql.membership(plan, scan) + ") "
-			+ "SELECT count() AS returning_actors, if(count() = 0, NULL, avg(mean_gap_days)) AS mean_gap_days FROM ("
+			+ "SELECT toInt64(count()) AS returning_actors, if(count() = 0, NULL, avg(mean_gap_days)) AS mean_gap_days FROM ("
 			+ "SELECT actor_id, arrayAvg(arraySlice(arrayDifference(arraySort(groupArray(toInt64(day)))), 2)) "
 			+ "AS mean_gap_days FROM membership_rows WHERE day >= {fromDay:Date} AND day <= {lastDay:Date} "
 			+ "GROUP BY actor_id HAVING uniqExact(day) >= 2)";
@@ -145,7 +145,7 @@ public final class RetentionMatrixSql {
 	 * first-session state its split and filters read.
 	 */
 	private static String cohortBase(RetentionMatrixSpec spec, List<String> acquisitionKeys, boolean sessionsNeeded,
-		List<LocalDate> periodStarts, List<String> filterConditions) {
+		List<String> filterConditions) {
 		List<String> columns = new ArrayList<>();
 		columns.add("a.actor_id AS actor_id");
 		columns.add("a.first_day AS first_day");
@@ -163,10 +163,9 @@ public final class RetentionMatrixSql {
 			joins += " LEFT JOIN session_first AS sf ON sf.actor_id = a.actor_id";
 		}
 		List<String> where = new ArrayList<>();
-		where.add("has(" + periodList(periodStarts) + ", " + periodExpression(spec) + ")");
 		where.addAll(filterConditions);
-		return "cohort_base AS (SELECT " + String.join(", ", columns) + " FROM actor_days AS a" + joins
-			+ " WHERE " + String.join(" AND ", where) + ")";
+		String filter = where.isEmpty() ? "" : " WHERE " + String.join(" AND ", where);
+		return "cohort_base AS (SELECT " + String.join(", ", columns) + " FROM actor_days AS a" + joins + filter + ")";
 	}
 
 	/**
@@ -211,16 +210,15 @@ public final class RetentionMatrixSql {
 		String present = "present_" + keyIndex;
 		String value = "value_" + keyIndex;
 		return List.of(
-			"top_values AS (SELECT " + value + " AS top_value, toUInt8(1) AS is_top FROM cohort_base "
-				+ "WHERE " + hasState + " = 1 AND " + present + " = 1 "
-				+ "GROUP BY " + value + " HAVING count() >= " + spec.minimumCohort() + " "
-				+ "ORDER BY count() DESC, " + value + " LIMIT " + MAX_VALUE_GROUPS + ")",
-			"grouped AS (SELECT b.actor_id AS actor_id, b.first_day AS first_day, b.days AS days, "
-				+ "b.period_start AS period_start, "
-				+ "multiIf(b." + hasState + " = 0, 'unknown', b." + present + " = 0, 'none', t.is_top = 1, 'value', 'other') "
-				+ "AS group_state, "
-				+ "if(b." + hasState + " = 1 AND b." + present + " = 1 AND t.is_top = 1, b." + value + ", '') AS group_value "
-				+ "FROM cohort_base AS b LEFT JOIN top_values AS t ON t.top_value = b." + value + ")");
+			"valued AS (SELECT *, dense_rank() OVER (ORDER BY candidate_value IS NULL, value_count DESC, candidate_value ASC) "
+				+ "AS value_rank FROM (SELECT *, count() OVER (PARTITION BY candidate_value) AS value_count FROM ("
+				+ "SELECT *, if(" + hasState + " = 1 AND " + present + " = 1, " + value + ", NULL) AS candidate_value "
+				+ "FROM cohort_base)))",
+			"grouped AS (SELECT actor_id, first_day, days, period_start, "
+				+ "multiIf(" + hasState + " = 0, 'unknown', " + present + " = 0, 'none', is_top = 1, 'value', 'other') "
+				+ "AS group_state, if(" + hasState + " = 1 AND " + present + " = 1 AND is_top = 1, " + value
+				+ ", '') AS group_value FROM (SELECT *, toUInt8(candidate_value IS NOT NULL AND value_count >= "
+				+ spec.minimumCohort() + " AND value_rank <= " + MAX_VALUE_GROUPS + ") AS is_top FROM valued))");
 	}
 
 	/**
@@ -230,42 +228,50 @@ public final class RetentionMatrixSql {
 	 * {@code exact} and {@code survival} settle at their own offset. {@code rolling} needs every day through the horizon, so
 	 * it settles at the horizon. Each step is its own table so no lambda is nested inside another.
 	 *
-	 * @return the tables {@code offset_rows}, {@code presence_rows}, {@code settled_rows} and {@code cells}
+	 * @return the tables {@code offset_rows}, {@code per_day}, {@code cells} and {@code totals}, the last with one row per period and group
 	 */
 	private static List<String> outcomeTables(RetentionMatrixSpec spec, ActorScan scan, long latenessMillis) {
 		int horizon = spec.horizonDays();
 		String range = "range(" + (horizon + 1) + ")";
 		String settleOffset = spec.variant() == RetentionVariant.ROLLING ? "toInt64(" + horizon + ")" : "toInt64(k)";
 		String returned = switch (spec.variant()) {
-			case EXACT -> "presence";
+			case EXACT -> "arrayMap(k -> toUInt8(has(offsets, k)), " + range + ")";
 			case ROLLING -> "arrayMap(k -> toUInt8(k <= last_offset), " + range + ")";
-			case SURVIVAL -> "arrayMap(k -> toUInt8(k < if(first_gap = 0, " + (horizon + 1) + ", first_gap - 1)), "
-				+ range + ")";
+			case SURVIVAL -> "arrayMap(k -> toUInt8(k < if(first_gap = 0, " + (horizon + 1) + ", first_gap - 1)), " + range + ")";
 		};
+		String settled = "toUInt8((toInt64(first_day) + " + settleOffset + " + 1) * " + DAY_MILLIS + " + " + latenessMillis
+			+ " <= {receiptMs:Int64})";
 		return List.of(
 			"offset_rows AS (SELECT period_start, group_state, group_value, first_day, "
 				+ "arrayFilter(x -> x <= " + horizon + ", arrayMap(d -> toUInt64(dateDiff('day', first_day, d)), days)) "
-				+ "AS offsets FROM grouped)",
-			"presence_rows AS (SELECT period_start, group_state, group_value, first_day, offsets, "
-				+ "arrayMap(k -> toUInt8(has(offsets, k)), " + range + ") AS presence, "
-				+ "arrayMax(offsets) AS last_offset FROM offset_rows)",
-			"settled_rows AS (SELECT period_start, group_state, group_value, presence, last_offset, "
-				+ "arrayFirstIndex(x -> x = 0, presence) AS first_gap, "
-				+ "arrayMap(k -> toUInt8((toInt64(first_day) + " + settleOffset + " + 1) * " + DAY_MILLIS + " + "
-				+ latenessMillis + " <= {receiptMs:Int64}), " + range + ") AS settled FROM presence_rows)",
-			"cells AS (SELECT period_start, group_state, group_value, settled, returned, "
-				+ "arrayMap((r, s) -> toUInt8(r = 0 AND s = 1), returned, settled) AS lost, "
-				+ "arrayMap((r, s) -> toUInt8(r = 0 AND s = 0), returned, settled) AS pending "
-				+ "FROM (SELECT period_start, group_state, group_value, settled, " + returned + " AS returned "
-				+ "FROM settled_rows))");
+				+ "AS offsets, arrayMax(offsets) AS last_offset, "
+				+ "arrayFirstIndex(k -> NOT has(offsets, k), " + range + ") AS first_gap FROM grouped)",
+			"per_day AS (SELECT period_start, group_state, group_value, first_day, count() AS entrants, "
+				+ "sumForEach(" + returned + ") AS returned FROM offset_rows "
+				+ "GROUP BY period_start, group_state, group_value, first_day)",
+			"cells AS (SELECT period_start, group_state, group_value, entrants, returned, "
+				+ "arrayMap((returned_count, k) -> if(" + settled + " = 1, toInt64(entrants) - toInt64(returned_count), "
+				+ "toInt64(0)), returned, " + range + ") AS lost, "
+				+ "arrayMap((returned_count, k) -> if(" + settled + " = 1, toInt64(0), toInt64(entrants) "
+				+ "- toInt64(returned_count)), returned, " + range + ") AS pending FROM per_day)",
+			"totals AS (SELECT period_start, group_state, group_value, toInt64(sum(entrants)) AS entrants, "
+				+ "sumForEach(returned) AS returned, sumForEach(lost) AS lost, sumForEach(pending) AS pending FROM cells "
+				+ "GROUP BY period_start, group_state, group_value)");
 	}
 
 	/**
-	 * @return the literal array of the period starts, as ClickHouse {@code Date} values
+	 * @return the predicate on an actor's first retained day that keeps the actors whose first day falls in a reported
+	 *         period; the periods are consecutive, so the first and the end of the last bound them all
 	 */
-	private static String periodList(List<LocalDate> periodStarts) {
-		return "[" + periodStarts.stream()
-			.map((day) -> "toDate(" + ClickHouseSql.literal(day.toString()) + ")")
-			.collect(Collectors.joining(", ")) + "]";
+	private static String cohortRange(RetentionMatrixSpec spec, List<LocalDate> periodStarts) {
+		LocalDate first = periodStarts.getFirst();
+		LocalDate last = periodStarts.getLast();
+		LocalDate end = switch (spec.period()) {
+			case DAY -> last.plusDays(1);
+			case WEEK -> last.plusWeeks(1);
+			case MONTH -> last.plusMonths(1);
+		};
+		return "min(day) >= toDate(" + ClickHouseSql.literal(first.toString()) + ") AND min(day) < toDate("
+			+ ClickHouseSql.literal(end.toString()) + ")";
 	}
 }
