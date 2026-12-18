@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test"
 import type { GameAnalyticsResponse } from "./game-analytics"
 import {
+	domainRetentionText,
 	domainRowKindOf,
 	domainRowsOf,
 	domainTrendLines,
 	domainTrendRequest,
 	newPlayersByLabel,
-	retentionStatusOf,
 	sortDomainRows,
 	type DomainRow,
 } from "./domain-analytics"
@@ -78,11 +78,12 @@ describe("domain rows", () => {
 		expect(rows.some((row) => row.label === "all")).toBe(false)
 	})
 
-	test("a pending domain shows no retention while its cohorts are immature, and an unknown new-player count stays null", () => {
+	test("an immature domain shows a dash, a settled zero return shows 0% and an unknown new-player count stays null", () => {
 		const rows = domainRowsOf(
 			tableAnswer([
 				tableRow("play.example", 0, 0, null, 3),
 				tableRow("mc.example", 20, 5, 0.25),
+				tableRow("zero.example", 10, 0, 0),
 			]),
 			new Map([["play.example", 12]])
 		)
@@ -90,11 +91,14 @@ describe("domain rows", () => {
 		const pending = rows.find(
 			(row) => row.label === "play.example"
 		) as DomainRow
-		expect(retentionStatusOf(pending)).toBe("pending")
+		expect(pending.retention).toBeNull()
+		expect(domainRetentionText(pending, "en")).toBe("–")
 		expect(pending.newPlayers).toBe(12)
 		const mature = rows.find((row) => row.label === "mc.example") as DomainRow
-		expect(retentionStatusOf(mature)).toBe("value")
+		expect(mature.retention).toBe(0.25)
 		expect(mature.newPlayers).toBeNull()
+		const zero = rows.find((row) => row.label === "zero.example") as DomainRow
+		expect(domainRetentionText(zero, "en")).toBe("0.0%")
 	})
 
 	test("a raw host with no registered domain is a domain row", () => {

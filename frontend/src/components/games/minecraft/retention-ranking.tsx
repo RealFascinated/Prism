@@ -83,7 +83,9 @@ export function RetentionRankingCard({
 	})
 	const displayNames = new Map(
 		(domains.data ?? []).flatMap((domain): [string, string][] =>
-			domain.display_name === undefined ? [] : [[domain.host, domain.display_name]]
+			domain.display_name === undefined
+				? []
+				: [[domain.host, domain.display_name]]
 		)
 	)
 	const rows = query.data
@@ -145,9 +147,7 @@ export function RetentionRankingCard({
 							const figureText =
 								row.figure.state === "value"
 									? figure(row.figure.value, "percent_unit", 1, section.locale)
-									: row.figure.state === "pending"
-										? "Pending"
-										: "–"
+									: "–"
 							return (
 								<TableRow key={row.group.group}>
 									<TableCell className="text-muted-foreground tabular-nums">

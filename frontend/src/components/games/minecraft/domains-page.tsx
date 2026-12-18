@@ -14,6 +14,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table"
+import { Hint } from "@/components/hint"
 import { withListedDomains } from "@/lib/domain-form"
 import { formatValue } from "@/lib/formats"
 import { unattributedLabel } from "@/lib/game-values"
@@ -23,13 +24,13 @@ import {
 	type DomainRowKind,
 	type DomainSortKey,
 	type DomainTrendLine,
+	domainRetentionText,
 	domainRowsOf,
 	domainTableQuery,
 	domainTrendLines,
 	domainTrendQuery,
 	isDomainBuilding,
 	newPlayersByLabel,
-	retentionStatusOf,
 	sortDomainRows,
 } from "@/lib/queries/domain-analytics"
 import {
@@ -112,8 +113,7 @@ function nameText(name: DomainName): string {
  * The Domains page: the listed join domains with their new players and each domain's day 7 return,
  * plus the chart over the range. Only listed domains are recorded on joins; hosts with older history
  * that are not listed show as "Not listed" and can be added. Figures are network-wide, narrowed to one
- * server when the URL names it. Unknown figures show as a dash, and a domain whose day 7 has not
- * settled shows as pending.
+ * server when the URL names it. Unknown figures and unsettled day 7 returns show as a dash.
  *
  * @param props the project, the page range, URL state from the route and the viewer's settings access
  */
@@ -260,15 +260,6 @@ export function DomainsPage({
 
 	const figure = (value: number | null) =>
 		value === null ? "–" : formatValue(value, "number", 0, locale)
-	const retentionText = (row: DomainRow) => {
-		const status = retentionStatusOf(row)
-		if (status === "pending") {
-			return "Pending"
-		}
-		return status === "value" && row.retention !== null
-			? formatValue(row.retention, "percent_unit", 1, locale)
-			: "–"
-	}
 
 	return (
 		<PageColumn>
@@ -361,12 +352,6 @@ export function DomainsPage({
 									{sortHeader("newPlayers", "New players")}
 								</TableHead>
 								<TableHead className="text-right">
-									{sortHeader("eligible", "Eligible")}
-								</TableHead>
-								<TableHead className="text-right">
-									{sortHeader("returned", "Returned")}
-								</TableHead>
-								<TableHead className="text-right">
 									{sortHeader("retention", "Day 7 return")}
 								</TableHead>
 								{canEditSettings && (
@@ -403,13 +388,15 @@ export function DomainsPage({
 											{figure(row.newPlayers)}
 										</TableCell>
 										<TableCell className="text-right tabular-nums">
-											{figure(row.eligible)}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{figure(row.returned)}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{retentionText(row)}
+											{row.retention === null ? (
+												<span>{domainRetentionText(row, locale)}</span>
+											) : (
+												<Hint
+													content={`${figure(row.returned)} of ${figure(row.eligible)} returned`}
+												>
+													<span>{domainRetentionText(row, locale)}</span>
+												</Hint>
+											)}
 										</TableCell>
 										{canEditSettings && (
 											<TableCell className="w-0 text-right whitespace-nowrap">

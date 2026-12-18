@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query"
+import { formatValue } from "../formats"
 import type { TimeRange } from "../time-range"
 import {
 	fetchGameAnalytics,
@@ -334,23 +335,23 @@ function ratioOf(
 }
 
 /**
- * Where a domain's retention stands. A domain with immature cohorts and no settled figure is pending;
- * one with no entrants at all has nothing to show.
+ * The day 7 return cell text: the percentage when the cohorts are settled, or a dash while they are
+ * immature or nobody is eligible.
  *
  * @param row the domain's table row
+ * @param locale the locale the percentage is formatted in
  */
-export function retentionStatusOf(
-	row: DomainRow
-): "value" | "pending" | "none" {
-	if (row.retention !== null) {
-		return "value"
-	}
-	return row.immature > 0 ? "pending" : "none"
+export function domainRetentionText(
+	row: Pick<DomainRow, "retention">,
+	locale: string
+): string {
+	return row.retention === null
+		? "–"
+		: formatValue(row.retention, "percent_unit", 1, locale)
 }
 
 /** The columns of the sortable table. */
-export type DomainSortKey =
-	"name" | "newPlayers" | "eligible" | "returned" | "retention"
+export type DomainSortKey = "name" | "newPlayers" | "retention"
 
 /**
  * The rows in table order. A null figure sorts after every value in either direction, so unknown
