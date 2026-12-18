@@ -5,7 +5,6 @@ import cc.fascinated.prism.analytics.metrics.model.MetricKindRow;
 import cc.fascinated.prism.analytics.metrics.repository.MetricKindRepository;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -21,17 +20,6 @@ public class MetricKindRegistry {
 
 	public MetricKindRegistry(MetricKindRepository repository) {
 		this.repository = repository;
-	}
-
-	/**
-	 * Finds the kind of a metric.
-	 *
-	 * @param projectId the authorised project
-	 * @param metric    the metric name
-	 * @return the kind, or {@code null} when the project has no series of that name
-	 */
-	public MetricKind find(UUID projectId, String metric) {
-		return kindsOf(projectId, List.of(metric)).get(metric);
 	}
 
 	/**
@@ -57,7 +45,14 @@ public class MetricKindRegistry {
 		repository.forget(projectId, metrics);
 	}
 
-	private Map<String, MetricKind> kindsOf(UUID projectId, Collection<String> metrics) {
+	/**
+	 * Reads the kinds of several metrics in one statement.
+	 *
+	 * @param projectId the authorised project
+	 * @param metrics   the metric names
+	 * @return the kind of each name the project has series of; the others are absent
+	 */
+	public Map<String, MetricKind> kindsOf(UUID projectId, Collection<String> metrics) {
 		Map<String, MetricKind> kinds = new HashMap<>();
 		for (MetricKindRow row : repository.findAllOf(projectId, metrics)) {
 			kinds.put(row.getId().metric(), MetricKind.fromWireName(row.getKind()));

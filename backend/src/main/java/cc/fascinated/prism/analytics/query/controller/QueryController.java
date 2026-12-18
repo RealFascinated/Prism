@@ -4,9 +4,12 @@ import cc.fascinated.prism.common.security.AuthenticatedUser;
 import cc.fascinated.prism.common.security.CurrentUser;
 import cc.fascinated.prism.common.web.CsrfHeader;
 import cc.fascinated.prism.common.web.SessionRequired;
+import cc.fascinated.prism.analytics.query.dto.BatchQueryRequest;
+import cc.fascinated.prism.analytics.query.dto.BatchQueryResponse;
 import cc.fascinated.prism.analytics.query.dto.PropertyValuesResponse;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
+import cc.fascinated.prism.analytics.query.service.QueryBatchService;
 import cc.fascinated.prism.analytics.query.service.QueryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -25,9 +28,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class QueryController {
 
 	private final QueryService queryService;
+	private final QueryBatchService queryBatchService;
 
-	public QueryController(QueryService queryService) {
+	public QueryController(QueryService queryService, QueryBatchService queryBatchService) {
 		this.queryService = queryService;
+		this.queryBatchService = queryBatchService;
 	}
 
 	@Operation(summary = "Query events")
@@ -41,6 +46,18 @@ public class QueryController {
 	public QueryResponse query(@CurrentUser AuthenticatedUser currentUser, @PathVariable UUID projectId,
 		@RequestBody QueryRequest request) {
 		return queryService.query(currentUser.id(), projectId, request);
+	}
+
+	@Operation(summary = "Query events in batch", description = "Runs up to the batch limit of queries; a query that fails is reported in its own slot")
+	@SessionRequired
+	@CsrfHeader
+	@ApiResponse(responseCode = "200", description = "One result per query, in request order")
+	@ApiResponse(responseCode = "400")
+	@ApiResponse(responseCode = "404")
+	@PostMapping("/query/batch")
+	public BatchQueryResponse queryBatch(@CurrentUser AuthenticatedUser currentUser, @PathVariable UUID projectId,
+		@RequestBody BatchQueryRequest request) {
+		return queryBatchService.query(currentUser.id(), projectId, request);
 	}
 
 	@Operation(summary = "Suggest property values", description = "Values seen in the last 7 days, most frequent first")

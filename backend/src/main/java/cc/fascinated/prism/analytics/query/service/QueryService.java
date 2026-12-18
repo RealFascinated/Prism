@@ -30,9 +30,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -95,7 +98,58 @@ public class QueryService {
 	 * {@code query_unavailable} when the database cannot answer it
 	 */
 	public QueryResponse query(UUID userId, UUID projectId, QueryRequest request) {
-		ProjectRow project = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW).project();
+		ProjectRow project = authorise(userId, projectId);
+		return run(project, request, lookupsFor(project.getId(), List.of(request)));
+	}
+
+	/**
+	 * Checks that the caller may view the project. Every query of the project runs against the project this returns.
+	 *
+	 * @param userId    the caller
+	 * @param projectId the project from the request path
+	 * @return the authorised project
+	 * @throws ApiException 404 or 403 from the access check
+	 */
+	public ProjectRow authorise(UUID userId, UUID projectId) {
+		return accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW).project();
+	}
+
+	/**
+	 * Reads what the queries need to know about the project in one round trip per kind of fact: the kind of every
+	 * metric they name and which of their actor kinds the project enables. A batch shares one result across its items.
+	 *
+	 * @param projectId the authorised project
+	 * @param requests  the queries about to run
+	 * @return the facts, to hand to {@link #run}
+	 */
+	public QueryLookups lookupsFor(UUID projectId, Collection<QueryRequest> requests) {
+		Set<String> metrics = new HashSet<>();
+		Set<String> actorKinds = new HashSet<>();
+		for (QueryRequest request : requests) {
+			if (QuerySource.METRICS.wireName().equals(request.source())) {
+				if (request.metric() != null) {
+					metrics.add(request.metric());
+				}
+			} else if (!QuerySource.ACTORS.wireName().equals(request.source()) && request.actorKind() != null) {
+				actorKinds.add(request.actorKind());
+			}
+		}
+		Map<String, MetricKind> metricKinds = metrics.isEmpty() ? Map.of() : metricKindRegistry.kindsOf(projectId, metrics);
+		Set<String> enabledActorKinds = actorKinds.isEmpty() ? Set.of()
+			: Set.copyOf(actorKindService.resolve(projectId, actorKinds).keySet());
+		return new QueryLookups(metricKinds, enabledActorKinds);
+	}
+
+	/**
+	 * Runs one query of an already authorised project.
+	 *
+	 * @param project the project the caller was authorised for
+	 * @param request the query
+	 * @param lookups the facts {@link #lookupsFor} read for this query
+	 * @return the same answer {@link #query} gives
+	 * @throws ApiException as {@link #query}, except for the access failures
+	 */
+	public QueryResponse run(ProjectRow project, QueryRequest request, QueryLookups lookups) {
 		UUID authorisedProjectId = project.getId();
 		QuerySource source = QuerySource.of(request.source());
 		if (request.presence() != null && source != QuerySource.ACTORS) {
@@ -145,9 +199,9 @@ public class QueryService {
 				: actorQueryService.query(authorisedProjectId, project, request);
 		}
 		MetricKind metricKind = source == QuerySource.METRICS && request.metric() != null
-			? metricKindRegistry.find(authorisedProjectId, request.metric()) : null;
+			? lookups.metricKinds().get(request.metric()) : null;
 		CompiledQuery compiled = compiler.compile(authorisedProjectId, source, request, metricKind);
-		requireEnabledActorKind(authorisedProjectId, request.actorKind());
+		lookups.requireEnabledActorKind(request.actorKind());
 		long startedAt = System.nanoTime();
 		QueryResult<? extends QueryRow> rows = compiled.source() == QuerySource.USAGE
 			? usageQueryRunner.run(compiled.sql(), compiled.parameters())

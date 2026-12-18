@@ -1893,6 +1893,92 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/query/batch" : {
+      "post" : {
+        "tags" : [ "query-controller" ],
+        "summary" : "Query events in batch",
+        "description" : "Runs up to the batch limit of queries; a query that fails is reported in its own slot",
+        "operationId" : "queryBatch",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "X-XSRF-TOKEN",
+          "in" : "header",
+          "description" : "Copy of the XSRF-TOKEN cookie",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BatchQueryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "One result per query, in request order",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BatchQueryResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad Request",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not Found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{projectId}/minecraft/vote-sites" : {
       "get" : {
         "tags" : [ "minecraft-vote-site-controller" ],
@@ -9602,6 +9688,60 @@
           }
         },
         "required" : [ "ccu", "current", "pcu", "peak" ]
+      },
+      "BatchQueryRequest" : {
+        "type" : "object",
+        "properties" : {
+          "queries" : {
+            "type" : "array",
+            "description" : "The queries to run, answered in the same order. Identical queries run once.",
+            "items" : {
+              "$ref" : "#/components/schemas/QueryRequest"
+            }
+          }
+        },
+        "required" : [ "queries" ]
+      },
+      "BatchQueryError" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "detail" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "detail", "status" ]
+      },
+      "BatchQueryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "results" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BatchQueryResult"
+            }
+          }
+        },
+        "required" : [ "results" ]
+      },
+      "BatchQueryResult" : {
+        "type" : "object",
+        "properties" : {
+          "response" : {
+            "$ref" : "#/components/schemas/QueryResponse",
+            "description" : "Set when the query succeeded."
+          },
+          "error" : {
+            "$ref" : "#/components/schemas/BatchQueryError",
+            "description" : "Set when the query failed."
+          }
+        }
       },
       "MinecraftVoteSiteRequest" : {
         "type" : "object",
