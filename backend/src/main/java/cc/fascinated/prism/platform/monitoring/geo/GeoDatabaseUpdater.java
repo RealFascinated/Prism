@@ -73,7 +73,11 @@ public class GeoDatabaseUpdater {
 	 * shared lock, this run is skipped. The outcome is recorded on the database for the admin status; no exception escapes.
 	 */
 	public void refresh() {
-		if (!properties.enabled() || !properties.hasLicenseKey()) {
+		if (!properties.enabled()) {
+			return;
+		}
+		if (!properties.hasLicenseKey()) {
+			LOGGER.info("Geography database refresh skipped: no license key is set");
 			return;
 		}
 		try {
@@ -82,10 +86,12 @@ public class GeoDatabaseUpdater {
 				StandardOpenOption.CREATE, StandardOpenOption.WRITE);
 				 FileLock lock = channel.tryLock()) {
 				if (lock == null) {
+					LOGGER.info("Geography database refresh skipped: another instance is refreshing it");
 					return;
 				}
 				refreshLocked();
 			} catch (OverlappingFileLockException sameJvm) {
+				LOGGER.info("Geography database refresh skipped: another instance is refreshing it");
 				return;
 			}
 			database.recordRefreshOutcome(null);
@@ -93,14 +99,16 @@ public class GeoDatabaseUpdater {
 			LOGGER.warn("Geography database refresh failed: {}", failure.getMessage());
 			database.recordRefreshOutcome(failure.getMessage());
 		} catch (IOException exception) {
-			LOGGER.warn("Geography database refresh failed: {}", exception.getClass().getSimpleName());
-			database.recordRefreshOutcome("The geography directory cannot be written");
+			String message = "The geography directory cannot be written";
+			LOGGER.warn("Geography database refresh failed: {}", message);
+			database.recordRefreshOutcome(message);
 		}
 	}
 
 	private void refreshLocked() throws IOException {
 		String expected = publishedChecksum();
 		if (expected.equals(storedChecksum()) && Files.exists(database.file())) {
+			LOGGER.info("Geography database is already current");
 			return;
 		}
 		Path directory = properties.directory();
@@ -109,11 +117,11 @@ public class GeoDatabaseUpdater {
 		try {
 			download(download, expected);
 			extractDatabase(download, extracted);
-			validate(extracted);
+			Instant buildDate = validate(extracted);
 			Files.move(extracted, database.file(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
 			writeChecksum(expected);
 			database.reload();
-			LOGGER.info("Geography database refreshed");
+			LOGGER.info("Geography database downloaded: {} build {}", CountryDatabase.EDITION, buildDate);
 		} finally {
 			Files.deleteIfExists(download);
 			Files.deleteIfExists(extracted);
@@ -186,8 +194,11 @@ public class GeoDatabaseUpdater {
 
 	/**
 	 * Checks that the extracted file is a GeoLite2-Country database that is not older than the age limit.
+	 *
+	 * @param candidate the extracted file
+	 * @return the database build date
 	 */
-	private void validate(Path candidate) throws IOException {
+	private Instant validate(Path candidate) throws IOException {
 		try (DatabaseReader reader = new DatabaseReader.Builder(candidate.toFile()).build()) {
 			if (!CountryDatabase.EDITION.equals(reader.metadata().databaseType())) {
 				throw new GeoRefreshException("The archive is not a " + CountryDatabase.EDITION + " database");
@@ -197,6 +208,7 @@ public class GeoDatabaseUpdater {
 				throw new GeoRefreshException("The published database is older than " + CountryDatabase.MAX_AGE.toDays()
 					+ " days");
 			}
+			return built;
 		} catch (GeoRefreshException refresh) {
 			throw refresh;
 		} catch (IOException | RuntimeException invalid) {

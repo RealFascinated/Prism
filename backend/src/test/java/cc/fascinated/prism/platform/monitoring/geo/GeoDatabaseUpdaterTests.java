@@ -44,6 +44,7 @@ class GeoDatabaseUpdaterTests {
 
 		private final byte[] archive;
 		private final String checksum;
+		private final AtomicInteger checksumChecks = new AtomicInteger();
 		private final AtomicInteger downloads = new AtomicInteger();
 
 		FakeArchiveSource(byte[] archive, String checksum) {
@@ -53,6 +54,7 @@ class GeoDatabaseUpdaterTests {
 
 		@Override
 		public String fetchChecksum() {
+			checksumChecks.incrementAndGet();
 			return checksum + "  GeoLite2-Country.tar.gz\n";
 		}
 
@@ -124,6 +126,69 @@ class GeoDatabaseUpdaterTests {
 				yield new FakeArchiveSource(archive, sha256(archive));
 			}
 		};
+	}
+
+	private GeoDatabaseStartup startup(GeoArchiveSource source, CountryDatabase database, boolean withKey) {
+		GeoProperties properties = new GeoProperties(true, directory, withKey ? "1" : null, withKey ? "key" : null);
+		GeoDatabaseUpdater updater = new GeoDatabaseUpdater(properties, source, database, NOW);
+		return new GeoDatabaseStartup(database, updater);
+	}
+
+	@Test
+	void startupDownloadsWhenTheDatabaseIsMissing() throws Exception {
+		byte[] archive = archiveWithDatabase(CountryDatabase.EDITION, Instant.parse("2026-12-10T00:00:00Z").getEpochSecond());
+		FakeArchiveSource source = new FakeArchiveSource(archive, sha256(archive));
+		CountryDatabase database = database();
+
+		startup(source, database, true).refreshIfUnavailable();
+
+		assertThat(source.checksumChecks.get()).isEqualTo(1);
+		assertThat(source.downloads.get()).isEqualTo(1);
+		assertThat(database.availability()).isEqualTo(GeoAvailability.AVAILABLE);
+	}
+
+	@Test
+	void startupDownloadsWhenTheDatabaseIsExpired() throws Exception {
+		CountryDatabase database = database();
+		SyntheticCountryDatabase.write(database.file(), CountryDatabase.EDITION,
+			Instant.parse("2026-06-01T00:00:00Z").getEpochSecond(),
+			List.of(new Network("8.8.8.0/24", "US")));
+		database.reload();
+		byte[] archive = archiveWithDatabase(CountryDatabase.EDITION, Instant.parse("2026-12-10T00:00:00Z").getEpochSecond());
+		FakeArchiveSource source = new FakeArchiveSource(archive, sha256(archive));
+
+		startup(source, database, true).refreshIfUnavailable();
+
+		assertThat(source.downloads.get()).isEqualTo(1);
+		assertThat(database.availability()).isEqualTo(GeoAvailability.AVAILABLE);
+	}
+
+	@Test
+	void startupLeavesACurrentDatabaseAlone() throws Exception {
+		byte[] archive = archiveWithDatabase(CountryDatabase.EDITION, Instant.parse("2026-12-10T00:00:00Z").getEpochSecond());
+		FakeArchiveSource source = new FakeArchiveSource(archive, sha256(archive));
+		CountryDatabase database = database();
+		updater(source, database, true).refresh();
+		source.checksumChecks.set(0);
+		source.downloads.set(0);
+
+		startup(source, database, true).refreshIfUnavailable();
+
+		assertThat(source.checksumChecks.get()).isZero();
+		assertThat(source.downloads.get()).isZero();
+	}
+
+	@Test
+	void startupSkipsWhenTheLicenseKeyIsMissing() throws Exception {
+		byte[] archive = archiveWithDatabase(CountryDatabase.EDITION, Instant.parse("2026-12-10T00:00:00Z").getEpochSecond());
+		FakeArchiveSource source = new FakeArchiveSource(archive, sha256(archive));
+		CountryDatabase database = new CountryDatabase(new GeoProperties(true, directory, null, null), NOW);
+
+		startup(source, database, false).refreshIfUnavailable();
+
+		assertThat(source.checksumChecks.get()).isZero();
+		assertThat(source.downloads.get()).isZero();
+		assertThat(database.availability()).isEqualTo(GeoAvailability.LICENSE_KEY_MISSING);
 	}
 
 	@Test

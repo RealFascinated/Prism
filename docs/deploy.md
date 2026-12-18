@@ -120,7 +120,7 @@ Prism resolves a country from an event's IP address with MaxMind's GeoLite2 Coun
 - `GEO_ACCOUNT_ID`: the MaxMind account id.
 - `GEO_LICENSE_KEY`: the MaxMind licence key.
 
-The API downloads the database on start and then every 7 days, and skips the download when the published checksum has not changed. The database is not bundled with the image. Without a licence key nothing is downloaded and no country is resolved; the admin metrics page shows the reason.
+The API downloads the database on start when it is missing or expired, and checks for a newer version daily; it downloads only when the published checksum has changed. The database is not bundled with the image. Without a licence key nothing is downloaded and no country is resolved; the admin metrics page shows the reason.
 
 The database lives in `PRISM_GEO_DIRECTORY` (default `/var/lib/prism/geo`). Mount a persistent volume there, owned by the `prism` user, so a restart does not wait for a new download. When several API instances share the volume, the first one to refresh writes the file and the others pick it up within 5 minutes. Set `PRISM_GEO_ENABLED=false` to turn geography off entirely.
 
