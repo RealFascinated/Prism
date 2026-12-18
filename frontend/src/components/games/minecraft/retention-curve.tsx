@@ -30,6 +30,8 @@ type RetentionCurveProps = {
 	horizon: number
 	lines: readonly CurveLine[]
 	locale: string
+	/** Centred over the empty axes when there is no curve to draw yet. */
+	emptyMessage?: string
 	className?: string
 }
 
@@ -45,6 +47,7 @@ export function RetentionCurve({
 	horizon,
 	lines,
 	locale,
+	emptyMessage,
 	className,
 }: RetentionCurveProps) {
 	const containerRef = useRef<HTMLDivElement>(null)
@@ -180,13 +183,20 @@ export function RetentionCurve({
 	return (
 		<div
 			role="img"
-			aria-label="Return curve by day after first entry"
+			aria-label={emptyMessage ?? "Return curve by day after first entry"}
 			className={cn(
 				"relative h-full min-h-0 w-full overflow-hidden",
 				className
 			)}
 		>
 			<div ref={containerRef} className="absolute inset-0 touch-pan-y" />
+			{emptyMessage !== undefined && (
+				<div className="pointer-events-none absolute inset-0 flex items-center justify-center px-4">
+					<p className="text-center text-sm text-muted-foreground">
+						{emptyMessage}
+					</p>
+				</div>
+			)}
 		</div>
 	)
 }

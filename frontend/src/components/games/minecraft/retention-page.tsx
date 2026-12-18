@@ -330,11 +330,16 @@ export function RetentionPage({
 				onSearchChange={onSearchChange}
 			/>
 			<ChartPanel size="main" figures={<FigureBar items={figures} />}>
-				<GameQueryState {...matrixSection} layout="chart">
+				<GameQueryState {...matrixSection} empty={false} layout="chart">
 					<RetentionCurve
 						horizon={search.horizon}
-						lines={curveLines}
+						lines={matrixSection.empty ? [] : curveLines}
 						locale={locale}
+						emptyMessage={
+							matrixSection.empty
+								? (matrixSection.emptyMessage ?? "No data in this range.")
+								: undefined
+						}
 					/>
 				</GameQueryState>
 			</ChartPanel>
@@ -408,7 +413,7 @@ function curveValues(rows: readonly CohortMatrixRow[], horizon: number) {
 }
 
 /**
- * One return figure: the rate, or Pending or a dash when it has none, and how many returned.
+ * One return figure: the rate, or a dash when it has none, and how many returned.
  *
  * @param day the day offset the figure reports
  * @param kpi the counts at that offset
@@ -432,21 +437,18 @@ function returnFigure(
 	}
 	const state = classifyCohortCell(kpi, retentionMinimumCohort)
 	const isOpen = state === "pending" || state === "immature"
-	const value =
-		state === "value" || state === "zero"
-			? formatValue(kpi.fraction ?? 0, "percent_unit", 1, locale)
-			: isOpen
-				? "Pending"
-				: "–"
+	const hasValue = state === "value" || state === "zero"
+	const value = hasValue
+		? formatValue(kpi.fraction ?? 0, "percent_unit", 1, locale)
+		: "–"
 	const returned = formatValue(kpi.returned, "number", 0, locale)
 	return {
 		label,
 		value,
-		detail:
-			value === "–"
-				? undefined
-				: isOpen
-					? `${returned} returned so far`
-					: `${returned} returned`,
+		detail: hasValue
+			? `${returned} returned`
+			: isOpen
+				? `${returned} returned so far`
+				: undefined,
 	}
 }
