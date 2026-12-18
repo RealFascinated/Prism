@@ -1,0 +1,2 @@
+-- The first and last event time of each rollup row, so first seen, last seen and distinct event names are read from the rollup. NULL until the row has been rebuilt from events (V64), and for rows no event time was known for.
+ALTER TABLE events_hourly ADD COLUMN IF NOT EXISTS first_at SimpleAggregateFunction(min, Nullable(DateTime64(3, 'UTC'))) CODEC(Delta(8), ZSTD(1)), ADD COLUMN IF NOT EXISTS last_at SimpleAggregateFunction(max, Nullable(DateTime64(3, 'UTC'))) CODEC(Delta(8), ZSTD(1))

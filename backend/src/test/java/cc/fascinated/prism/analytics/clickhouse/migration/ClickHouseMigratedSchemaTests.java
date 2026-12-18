@@ -55,7 +55,7 @@ class ClickHouseMigratedSchemaTests {
 
 		List<GenericRecord> rows = client.queryAll("SELECT event_name, toString(hour) AS hour, sum(event_count) AS event_count, "
 			+ "sum(value_count) AS value_count, sum(value_sum) AS value_sum, min(value_min) AS value_min, "
-			+ "max(value_max) AS value_max FROM events_hourly GROUP BY event_name, hour ORDER BY event_name, hour");
+			+ "max(value_max) AS value_max, toString(min(first_at)) AS first_at, toString(max(last_at)) AS last_at FROM events_hourly GROUP BY event_name, hour ORDER BY event_name, hour");
 
 		assertThat(rows).hasSize(3);
 		GenericRecord purchaseTenOClock = rows.get(1);
@@ -65,6 +65,8 @@ class ClickHouseMigratedSchemaTests {
 		assertThat(purchaseTenOClock.getDouble("value_sum")).isEqualTo(14.0);
 		assertThat(purchaseTenOClock.getDouble("value_min")).isEqualTo(4.0);
 		assertThat(purchaseTenOClock.getDouble("value_max")).isEqualTo(10.0);
+		assertThat(purchaseTenOClock.getString("first_at")).startsWith(at(firstHour, 5));
+		assertThat(purchaseTenOClock.getString("last_at")).startsWith(at(firstHour, 55));
 	}
 
 	@Test

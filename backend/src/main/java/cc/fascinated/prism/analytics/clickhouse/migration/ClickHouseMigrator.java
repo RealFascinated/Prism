@@ -2,6 +2,7 @@ package cc.fascinated.prism.analytics.clickhouse.migration;
 
 import cc.fascinated.prism.common.security.HashUtils;
 import com.clickhouse.client.api.Client;
+import com.clickhouse.client.api.command.CommandSettings;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -60,6 +61,8 @@ public class ClickHouseMigrator {
 	private static final Duration DEFAULT_LOCK_WAIT = Duration.ofMinutes(10);
 	private static final Duration DEFAULT_LEASE = Duration.ofSeconds(30);
 	private static final Duration LOCK_POLL_INTERVAL = Duration.ofMillis(500);
+	/** A statement that moves data, such as a backfill, stays silent for as long as it reads; the lease heartbeat keeps the lock meanwhile. */
+	private static final Duration STATEMENT_TIMEOUT = Duration.ofHours(2);
 
 	private final Client client;
 	private final String locationPattern;
@@ -352,7 +355,10 @@ public class ClickHouseMigrator {
 	 */
 	private void applyStatement(Migration migration) {
 		try {
-			client.execute(migration.statement()).join();
+			CommandSettings settings = new CommandSettings();
+			settings.setOption("socket_timeout", STATEMENT_TIMEOUT.toMillis());
+			settings.serverSetting("max_execution_time", String.valueOf(STATEMENT_TIMEOUT.toSeconds()));
+			client.execute(migration.statement(), Map.of(), settings).join();
 		} catch (RuntimeException exception) {
 			if (isTtlAlreadyRemoved(migration.statement(), exception)) {
 				LOGGER.info("ClickHouse migration {} already applied: the table has no TTL to remove", migration.fileName());

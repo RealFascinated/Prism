@@ -373,8 +373,8 @@ class QueryCompilerTests {
 		CompiledQuery compiled = compile(new QueryRequest("purchase", null, null, null, null, null, null, FROM, TO, null, metrics,
 			null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null));
 
-		assertThat(compiled.sql()).contains("if(count() = 0, NULL, toUnixTimestamp64Milli(min(timestamp))) AS m0",
-			"if(count() = 0, NULL, toUnixTimestamp64Milli(max(timestamp))) AS m1");
+		assertThat(compiled.fromRollup()).isTrue();
+		assertThat(compiled.sql()).contains("min(first_at)", "max(last_at)");
 		assertInvalid(new QueryRequest("purchase", null, null, null, null, null, null, FROM, TO, null,
 			List.of(metric("first", "first_seen", "amount")), null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "property");
 	}

@@ -24,10 +24,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 class ClickHouseMigratorTests {
@@ -53,6 +55,53 @@ class ClickHouseMigratorTests {
 
 	private long count(String sql) {
 		return client.queryAll(sql).get(0).getLong(1);
+	}
+
+	@Test
+	void firstAndLastSeenBackfillKeepsEveryRollupRowWhileEventsAreInserted(@TempDir Path directory) throws Exception {
+		int lastVersionBeforeFirstLast = 60;
+		for (Resource resource : new PathMatchingResourcePatternResolver().getResources(ClickHouseMigrator.DEFAULT_LOCATION_PATTERN)) {
+			String name = resource.getFilename();
+			if (Integer.parseInt(name.substring(1, name.indexOf("__"))) <= lastVersionBeforeFirstLast) {
+				Files.write(directory.resolve(name), resource.getContentAsByteArray());
+			}
+		}
+		new ClickHouseMigrator(client, "file:" + directory + "/V*.sql").migrate();
+		long hourStart = System.currentTimeMillis() / 3_600_000L * 3_600_000L - 3_600_000L;
+		for (int index = 0; index < 200; index++) {
+			insertEvent(hourStart + index * 1_000L);
+		}
+		AtomicBoolean running = new AtomicBoolean(true);
+		AtomicInteger inserted = new AtomicInteger();
+		ExecutorService writer = Executors.newSingleThreadExecutor();
+		Future<?> inserts = writer.submit(() -> {
+			while (running.get()) {
+				insertEvent(hourStart + 300_000L + inserted.getAndIncrement());
+			}
+		});
+		try {
+			bundledMigrator().migrate();
+		} finally {
+			running.set(false);
+			inserts.get(30, TimeUnit.SECONDS);
+			writer.shutdownNow();
+		}
+		bundledMigrator().migrate();
+
+		long total = 200 + inserted.get();
+		assertSoftly((softly) -> {
+			softly.assertThat(count("SELECT count() FROM events")).isEqualTo(total);
+			softly.assertThat(count("SELECT sum(event_count) FROM events_hourly")).isEqualTo(total);
+			softly.assertThat(count("SELECT toUnixTimestamp64Milli(min(first_at)) FROM events_hourly")).isEqualTo(hourStart);
+			softly.assertThat(count("SELECT toUnixTimestamp64Milli(max(last_at)) FROM events_hourly"))
+				.isEqualTo(count("SELECT toUnixTimestamp64Milli(max(timestamp)) FROM events"));
+		});
+	}
+
+	private void insertEvent(long timestampMillis) {
+		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, retention_days) VALUES "
+			+ "('00000000-0000-0000-0000-000000000001', 'web', 'purchase', 'actor', fromUnixTimestamp64Milli("
+			+ timestampMillis + "), 30)").join();
 	}
 
 	@Test

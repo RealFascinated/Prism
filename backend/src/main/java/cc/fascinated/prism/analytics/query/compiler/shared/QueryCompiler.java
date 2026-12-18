@@ -40,7 +40,7 @@ import org.springframework.stereotype.Component;
  * caller takes from the access check, never from the request.
  *
  * <p>A query is answered from {@code events_hourly} when the rollup has everything it needs; see
- * {@link #answerableFromRollup}. Buckets are whole: the range is rounded outward to bucket boundaries, so the rollup
+ * {@link #rollupShape}. Buckets are whole: the range is rounded outward to bucket boundaries, so the rollup
  * and the raw table return the same numbers. Every query reads its table once: a grouped time series ranks the groups
  * from the same aggregation that draws the series.
  */
@@ -234,15 +234,19 @@ public class QueryCompiler {
 				+ " GROUP BY " + ACTOR_TUPLE + ")");
 		}
 
+		boolean rollupShape = rollupShape(table || series ? metrics : List.of(), aggregation, request.property(), inner, groupBy,
+			filters, cohort, actorKind, request.serverScope());
+		long completeFrom = rollupCompleteFromMillis(retentionDays);
 		if (table) {
+			RollupSql.WholeHours wholeHours = rollupShape && window.previous() == null
+				? RollupSql.wholeHours(window.fromMillis(), window.toMillis(), completeFrom) : null;
 			return compileTable(request, groupBy, tablePlan, scopeFilter(eventName), conditions, cohortWhere, actorKind,
-				window, parameters);
+				window, parameters, wholeHours);
 		}
+		boolean fromRollup = rollupShape && bucketsFromRollup(window, completeFrom);
 		if (series) {
-			return compileMultiSeries(groupBy, metrics, scopeFilter(eventName), conditions, window, parameters);
+			return compileMultiSeries(groupBy, metrics, scopeFilter(eventName), conditions, window, parameters, fromRollup);
 		}
-		boolean fromRollup = request.serverScope() == null && answerableFromRollup(aggregation, inner, request.property(),
-			groupBy, filters, cohort, actorKind, window, rollupCompleteFromMillis(retentionDays));
 		String sql = seriesSql(aggregation, ratePer, request.property(), groupBy, inner, scopeFilter(eventName), conditions,
 			window, fromRollup);
 		Map<String, String> serverSettings = inner == null ? Map.of() : innerRowSettings();
@@ -398,14 +402,15 @@ public class QueryCompiler {
 	}
 
 	/**
-	 * Compiles a time series of several metrics: one pass over {@code events} that returns a row per bucket and group
-	 * with a column per metric, ranked by the first metric and cut to {@code maxGroups} groups when grouped.
+	 * Compiles a time series of several metrics: one pass over {@code events}, or over {@code events_hourly} when the
+	 * caller has checked the rollup holds every metric, that returns a row per bucket and group with a column per
+	 * metric, ranked by the first metric and cut to {@code maxGroups} groups when grouped.
 	 */
 	private CompiledQuery compileMultiSeries(List<String> groupBy, List<TableColumns.Column> metrics, String scopeFilter,
-		List<String> conditions, QueryWindow window, Map<String, Object> parameters) {
+		List<String> conditions, QueryWindow window, Map<String, Object> parameters, boolean fromRollup) {
 		List<String> select = new ArrayList<>();
-		select.add(QueryColumns.bucketExpression("toUnixTimestamp(timestamp)", window.interval().seconds()) + " AS "
-			+ QueryColumns.BUCKET);
+		select.add(QueryColumns.bucketExpression(fromRollup ? "toUnixTimestamp(hour)" : "toUnixTimestamp(timestamp)",
+			window.interval().seconds()) + " AS " + QueryColumns.BUCKET);
 		List<String> groupAliases = new ArrayList<>();
 		for (int index = 0; index < groupBy.size(); index++) {
 			groupAliases.add(QueryColumns.groupAlias(index));
@@ -413,7 +418,8 @@ public class QueryCompiler {
 		}
 		for (int index = 0; index < metrics.size(); index++) {
 			TableColumns.Column metric = metrics.get(index);
-			String reduced = metric(metric.aggregation(), metric.property(), null);
+			String reduced = fromRollup ? RollupSql.seriesMetric(metric.aggregation())
+				: metric(metric.aggregation(), metric.property(), null);
 			if (metric.aggregation() == Aggregation.RATE) {
 				reduced = metric.per().scale(reduced, RatePer.bucketSeconds(QueryColumns.BUCKET, window.interval().seconds()));
 			}
@@ -423,25 +429,29 @@ public class QueryCompiler {
 		groupColumns.addFirst(QueryColumns.BUCKET);
 		List<String> where = new ArrayList<>();
 		where.add(scopeFilter);
-		where.add(TIME_RANGE);
+		where.add(fromRollup ? ROLLUP_TIME_RANGE : TIME_RANGE);
 		where.addAll(conditions);
-		String sql = "SELECT " + String.join(", ", select) + "\nFROM events\nWHERE " + String.join(" AND ", where)
+		String sql = "SELECT " + String.join(", ", select) + "\nFROM " + (fromRollup ? "events_hourly" : "events")
+			+ "\nWHERE " + String.join(" AND ", where)
 			+ "\nGROUP BY " + String.join(", ", groupColumns);
 		sql = SeriesRanking.wrapMetrics(sql, groupAliases,
 			metrics.stream().map(TableColumns.Column::aggregation).toList(), metrics.getFirst().aggregation().summedAcrossBuckets(),
 			queryProperties.maxGroups());
 		return new CompiledQuery(sql, parameters, window.fromMillis(), window.toMillis(), window.interval(), null, groupBy,
-			false, Map.of(), metrics.stream().map(TableColumns.Column::key).toList(),
+			fromRollup, Map.of(), metrics.stream().map(TableColumns.Column::key).toList(),
 			metrics.stream().map(TableColumns.Column::aggregation).toList(), 0, QuerySource.EVENTS, false, window.previous());
 	}
 
 	/**
 	 * Compiles the table form of a query: one row per group over the whole range, sorted and cut to the limit in
-	 * ClickHouse. The inner row cap applies as for two-stage queries, and the rollup is never used.
+	 * ClickHouse. The inner row cap applies as for two-stage queries.
+	 *
+	 * @param wholeHours the whole hours of the range that {@code events_hourly} answers, with the part hours at either
+	 *                   end read from {@code events}; {@code null} reads {@code events} for the whole range
 	 */
 	private CompiledQuery compileTable(QueryRequest request, List<String> groupBy, TableColumns.TablePlan plan,
 		String scopeFilter, List<String> conditions, String cohortWhere, String actorKind, QueryWindow window,
-		Map<String, Object> parameters) {
+		Map<String, Object> parameters, RollupSql.WholeHours wholeHours) {
 		List<TableColumns.Column> metrics = plan.columns();
 		int limit = plan.limit();
 		parameters.put("limit", limit);
@@ -449,7 +459,8 @@ public class QueryCompiler {
 		List<String> groupAliases = new ArrayList<>();
 		for (int index = 0; index < groupBy.size(); index++) {
 			groupAliases.add(QueryColumns.groupAlias(index));
-			select.add(textExpression(groupBy.get(index), "group_by") + " AS " + QueryColumns.groupAlias(index));
+			select.add(wholeHours == null ? textExpression(groupBy.get(index), "group_by") + " AS " + QueryColumns.groupAlias(index)
+				: QueryColumns.groupAlias(index));
 		}
 		boolean needsCohortSize = false;
 		QueryWindow previous = window.previous();
@@ -462,7 +473,8 @@ public class QueryCompiler {
 			if (previous != null && metric.aggregation() == Aggregation.SHARE_OF_COHORT) {
 				throw invalid("previous_period cannot be used with share_of_cohort");
 			}
-			String reduced = metric(metric.aggregation(), metric.property(), null, previous == null ? null : CURRENT_PERIOD);
+			String reduced = wholeHours != null ? RollupSql.tableMetric(metric.aggregation())
+				: metric(metric.aggregation(), metric.property(), null, previous == null ? null : CURRENT_PERIOD);
 			if (metric.aggregation() == Aggregation.RATE) {
 				reduced = metric.per().scale(reduced, RatePer.windowSeconds(window.fromMillis(), window.toMillis()));
 			}
@@ -494,16 +506,23 @@ public class QueryCompiler {
 					+ cohortSizeScope : "uniqExact(" + ACTOR_TUPLE + ") FROM events WHERE " + cohortWhere)
 				.append(") AS ").append(COHORT_SIZE).append('\n');
 		}
-		sql.append("SELECT ").append(String.join(", ", select)).append("\nFROM events\nWHERE ")
-			.append(String.join(" AND ", where));
+		sql.append("SELECT ").append(String.join(", ", select)).append("\nFROM ");
+		if (wholeHours == null) {
+			sql.append("events\nWHERE ").append(String.join(" AND ", where));
+		} else {
+			parameters.put(RollupSql.ROLLUP_FROM, wholeHours.fromMillis());
+			parameters.put(RollupSql.ROLLUP_TO, wholeHours.toMillis());
+			sql.append(RollupSql.tableSource(metrics.stream().map(TableColumns.Column::aggregation).toList(),
+				!groupBy.isEmpty(), scopeFilter, conditions, window, wholeHours));
+		}
 		if (!groupBy.isEmpty()) {
 			sql.append("\nGROUP BY ").append(String.join(", ", groupAliases));
 		}
 		sql.append("\nORDER BY ").append(orderBy).append("\nLIMIT {limit:UInt32}");
 		List<String> metricKeys = metrics.stream().map(TableColumns.Column::key).toList();
 		return new CompiledQuery(sql.toString(), parameters, window.fromMillis(), window.toMillis(), null, null, groupBy,
-			false, innerRowSettings(), metricKeys, metrics.stream().map(TableColumns.Column::aggregation).toList(), limit,
-			QuerySource.EVENTS, false, window.previous());
+			wholeHours != null, innerRowSettings(), metricKeys, metrics.stream().map(TableColumns.Column::aggregation).toList(),
+			limit, QuerySource.EVENTS, false, window.previous());
 	}
 
 	/**
@@ -686,26 +705,30 @@ public class QueryCompiler {
 	}
 
 	/**
-	 * Decides whether {@code events_hourly} can answer a time series query. The rollup holds one row per project, event
-	 * name and hour with the event count, value count, sum, min and max, so it can answer when every part of the query
-	 * is expressible over those: an aggregation it stores ({@link Aggregation#rollupCapable()}) on the event value, a
-	 * bucket of at least an hour, no cohort or two-stage reduction, and only {@code event_name} to group or filter by. The
-	 * distinct count of {@code event_name} is also answered from it, since a rollup row exists exactly when the event
-	 * name occurred in that hour. First and last seen are not: the rollup keeps no timestamp finer than the hour.
-	 * Anything that needs a property, an actor or an actor kind falls through to the raw table: the rollup has no actor
-	 * columns, so it cannot tell kinds apart. A window that reaches back to the hour retention is cutting through is
-	 * answered from the raw table too, because the rollup drops that hour whole while its newer events are still stored.
+	 * Decides whether {@code events_hourly} can answer the shape of a query. The rollup holds one row per project, event
+	 * name and hour (see {@link RollupSql}), so it can answer when every reduction is expressible over what it stores, no
+	 * cohort or two-stage reduction is involved, and only {@code event_name} is grouped or filtered by. Anything that
+	 * needs a property, an actor or an actor kind reads the raw table: the rollup has no actor columns, so it cannot tell
+	 * kinds apart. Whether the range suits the rollup is decided separately, by {@link #bucketsFromRollup} for a series and
+	 * by {@link RollupSql#wholeHours} for a table.
 	 */
-	private static boolean answerableFromRollup(Aggregation aggregation, Stage inner, String property,
-		List<String> groupBy, List<QueryFilter> filters, QueryCohort cohort, String actorKind, QueryWindow window,
-		long rollupCompleteFromMillis) {
-		boolean readable = property == null ? aggregation.rollupCapable()
-			: aggregation == Aggregation.UNIQUE && EVENT_FIELD.equals(property);
-		return inner == null && cohort == null && actorKind == null && readable
-			&& window.readFromMillis() >= rollupCompleteFromMillis
-			&& window.interval().seconds() >= QueryInterval.ONE_HOUR.seconds()
+	private static boolean rollupShape(List<TableColumns.Column> columns, Aggregation aggregation, String property, Stage inner,
+		List<String> groupBy, List<QueryFilter> filters, QueryCohort cohort, String actorKind, String serverScope) {
+		boolean readable = columns.isEmpty() ? RollupSql.canReduce(aggregation, property)
+			: columns.stream().allMatch((column) -> RollupSql.canReduce(column.aggregation(), column.property()));
+		return inner == null && cohort == null && actorKind == null && serverScope == null && readable
 			&& groupBy.stream().allMatch(EVENT_FIELD::equals)
 			&& filters.stream().allMatch((filter) -> EVENT_FIELD.equals(filter.property()));
+	}
+
+	/**
+	 * Tells whether the buckets of a series are whole hours the rollup holds completely: a bucket of an hour or more is
+	 * aligned to the hour, and a window that reaches back to the hour retention is cutting through is read from the raw
+	 * table, because the rollup drops that hour whole while its newer events are still stored.
+	 */
+	private static boolean bucketsFromRollup(QueryWindow window, long rollupCompleteFromMillis) {
+		return window.readFromMillis() >= rollupCompleteFromMillis
+			&& window.interval().seconds() >= QueryInterval.ONE_HOUR.seconds();
 	}
 
 	/**
@@ -723,19 +746,6 @@ public class QueryCompiler {
 		long hourMillis = Duration.ofHours(1).toMillis();
 		long cutoff = clock.instant().minus(Duration.ofDays(retentionDays)).toEpochMilli();
 		return Math.ceilDiv(cutoff, hourMillis) * hourMillis;
-	}
-
-	private static String rollupMetric(Aggregation aggregation) {
-		return switch (aggregation) {
-			case COUNT -> "toInt64(sum(event_count))";
-			case RATE -> "sum(event_count)";
-			case SUM -> "sum(value_sum)";
-			case AVG -> "if(sum(value_count) = 0, NULL, sum(value_sum) / sum(value_count))";
-			case MIN -> "min(value_min)";
-			case MAX -> "max(value_max)";
-			case UNIQUE -> "toInt64(uniqCombinedIf(event_name, event_name != ''))";
-			default -> throw new IllegalStateException("unsupported aggregation: " + aggregation);
-		};
 	}
 
 	/**
@@ -819,7 +829,7 @@ public class QueryCompiler {
 	 * @param conditions the compiled filters, added to the scope
 	 * @param window the resolved range and bucket width
 	 * @param fromRollup read {@code events_hourly} instead of {@code events}; the caller has checked
-	 *                   {@link #answerableFromRollup}
+	 *                   {@link #rollupShape}
 	 */
 	private String seriesSql(Aggregation aggregation, RatePer ratePer, String valueProperty, List<String> groupBy, Stage inner,
 		String scopeFilter, List<String> conditions, QueryWindow window, boolean fromRollup) {
@@ -839,7 +849,7 @@ public class QueryCompiler {
 		}
 		List<String> innerAliases = new ArrayList<>();
 		if (inner == null) {
-			String reduced = fromRollup ? rollupMetric(aggregation) : metric(aggregation, valueProperty, null);
+			String reduced = fromRollup ? RollupSql.seriesMetric(aggregation) : metric(aggregation, valueProperty, null);
 			if (aggregation == Aggregation.RATE) {
 				reduced = ratePer.scale(reduced, RatePer.bucketSeconds(QueryColumns.BUCKET, window.interval().seconds()));
 			}

@@ -28,12 +28,23 @@ public final class QueryCompilers {
 	 * @param ingestProperties the ingest limits
 	 */
 	public static QueryCompiler create(QueryProperties queryProperties, IngestProperties ingestProperties) {
+		return create(queryProperties, ingestProperties, Clock.fixed(Instant.parse("2026-03-10T10:30:00Z"), ZoneOffset.UTC));
+	}
+
+	/**
+	 * Wires a compiler that reads the given clock, for a test that runs against ClickHouse and needs recent rows.
+	 *
+	 * @param queryProperties  the query limits
+	 * @param ingestProperties the ingest limits
+	 * @param clock            the clock the compiler reads the current time from
+	 */
+	public static QueryCompiler create(QueryProperties queryProperties, IngestProperties ingestProperties, Clock clock) {
 		QueryWindows windows = new QueryWindows(queryProperties);
 		FilterSql filterSql = new FilterSql(queryProperties, ingestProperties);
 		TableColumns tableColumns = new TableColumns(queryProperties);
 		return new QueryCompiler(queryProperties, ingestProperties, windows, filterSql, tableColumns,
 			new MetricQueryCompiler(queryProperties, ingestProperties, windows, filterSql, tableColumns),
-			(projectId, serverId) -> Optional.empty(), Clock.fixed(Instant.parse("2026-03-10T10:30:00Z"), ZoneOffset.UTC));
+			(projectId, serverId) -> Optional.empty(), clock);
 	}
 
 	/**

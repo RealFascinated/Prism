@@ -25,8 +25,8 @@ public enum Aggregation implements WireNamed {
 	P90("p90", true, false, false),
 	P95("p95", true, false, false),
 	P99("p99", true, false, false),
-	FIRST_SEEN("first_seen", false, false, false),
-	LAST_SEEN("last_seen", false, false, false),
+	FIRST_SEEN("first_seen", false, true, false),
+	LAST_SEEN("last_seen", false, true, false),
 	SHARE_OF_COHORT("share_of_cohort", false, false, false);
 
 	private final String wireName;
