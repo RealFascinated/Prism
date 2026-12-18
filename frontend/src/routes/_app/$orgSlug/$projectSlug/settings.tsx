@@ -5,7 +5,6 @@ import { PageHeader } from "@/components/page-header"
 import { ProjectIcon } from "@/components/project-icon"
 import { ProjectNotFound } from "@/components/project-not-found"
 import { ActorsSection } from "@/components/project-settings/actors"
-import { VoteSitesSection } from "@/components/games/minecraft/vote-sites"
 import { ApiKeysSection } from "@/components/project-settings/api-keys"
 import { DataSection } from "@/components/project-settings/data"
 import { DangerZone } from "@/components/project-settings/danger-zone"
@@ -23,7 +22,6 @@ const sections = [
 	{ value: "general", label: "General" },
 	{ value: "api-keys", label: "API keys" },
 	{ value: "actors", label: "Actors" },
-	{ value: "vote-sites", label: "Vote sites" },
 	{ value: "send-events", label: "Send events" },
 	{ value: "members", label: "Members" },
 	{ value: "data", label: "Data" },
@@ -77,11 +75,8 @@ function ProjectSettingsPage() {
 	const isAdmin = projectIsAdmin(project)
 	const archived = !!project.archivedAt
 	const canEdit = isAdmin && !archived
-	const isMinecraft = project.type === "minecraft"
 	const visibleSections = sections.filter(
-		(item) =>
-			(isAdmin || item.value !== "data") &&
-			(isMinecraft || item.value !== "vote-sites")
+		(item) => isAdmin || item.value !== "data"
 	)
 
 	return (
@@ -133,9 +128,6 @@ function ProjectSettingsPage() {
 						projectId={project.id}
 						canEdit={canEdit}
 					/>
-				)}
-				{section === "vote-sites" && isMinecraft && (
-					<VoteSitesSection projectId={project.id} canEdit={canEdit} />
 				)}
 				{section === "send-events" && (
 					<GettingStarted orgSlug={orgSlug} projectSlug={projectSlug} />

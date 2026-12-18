@@ -1,4 +1,4 @@
-import { Globe, Network, Repeat, Server, Users } from "lucide-react"
+import { Globe, Network, Repeat, Server, Users, Vote } from "lucide-react"
 import { registerPackPages } from "@/lib/pack-pages"
 
 export { setServerLabels } from "./server-labels"
@@ -33,5 +33,11 @@ registerPackPages("minecraft", [
 		label: "Retention",
 		icon: Repeat,
 		to: "/$orgSlug/$projectSlug/retention",
+	},
+	{
+		id: "votes",
+		label: "Votes",
+		icon: Vote,
+		to: "/$orgSlug/$projectSlug/votes",
 	},
 ])

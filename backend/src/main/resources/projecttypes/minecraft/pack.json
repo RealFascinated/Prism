@@ -2,7 +2,7 @@
 	"type": "minecraft",
 	"label": "Minecraft",
 	"pageIds": ["network", "players", "domains", "retention", "servers", "server-detail", "votes"],
-	"pages": ["network", "servers", "players", "domains", "retention"],
+	"pages": ["network", "servers", "players", "domains", "retention", "votes"],
 	"presets": ["minecraft"],
 	"defaultPresets": ["minecraft"],
 	"layerNames": {

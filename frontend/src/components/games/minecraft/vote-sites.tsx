@@ -17,7 +17,7 @@ import {
 } from "@/lib/queries/servers"
 import { minecraftVoteSitesQuery } from "@/lib/queries/vote-sites"
 import { VoteSiteDialog, VoteSiteRemoveDialog } from "./vote-site-dialog"
-import { TablePanel, panelTableClassName } from "./page-kit"
+import { ChartPanel, TablePanel, panelTableClassName } from "./page-kit"
 import { allServers, serverOptionsOf } from "./players-page"
 
 type VoteSitesSectionProps = {
@@ -46,8 +46,9 @@ function reporterOptionsOf(
 }
 
 /**
- * The vote sites table in the project settings: each configured vote service, the server that
- * receives its votes and whether it is on. Viewers who cannot change settings see the table only.
+ * The vote sites list on the Votes page: each configured vote service, the server that receives
+ * its votes and whether it is on. With no sites yet it shows the setup prompt and Add vote site
+ * action. Viewers who cannot change settings see the list only.
  *
  * @param props the project and whether the viewer may change it
  */
@@ -74,6 +75,65 @@ export function VoteSitesSection({
 			? listedSites.find((site) => site.id === dialogTarget.siteId)
 			: undefined
 	const removingSite = listedSites.find((site) => site.id === removingId)
+	const dialogs = (
+		<>
+			{dialogTarget?.kind === "add" && (
+				<VoteSiteDialog
+					key="add"
+					projectId={projectId}
+					reporterOptions={reporterOptions}
+					onOpenChange={(open) => {
+						if (!open) {
+							setDialogTarget(null)
+						}
+					}}
+				/>
+			)}
+			{editedSite !== undefined && (
+				<VoteSiteDialog
+					key={editedSite.id}
+					projectId={projectId}
+					site={editedSite}
+					reporterOptions={reporterOptions}
+					onOpenChange={(open) => {
+						if (!open) {
+							setDialogTarget(null)
+						}
+					}}
+				/>
+			)}
+			{removingSite !== undefined && (
+				<VoteSiteRemoveDialog
+					key={removingSite.id}
+					projectId={projectId}
+					site={removingSite}
+					onOpenChange={(open) => {
+						if (!open) {
+							setRemovingId(null)
+						}
+					}}
+				/>
+			)}
+		</>
+	)
+
+	if (sitesQuery.isSuccess && listedSites.length === 0) {
+		return (
+			<>
+				<ChartPanel size="main">
+					<div className="flex h-full flex-col items-center justify-center gap-4 text-center">
+						<p className="text-muted-foreground">No vote sites yet.</p>
+						{canEdit && (
+							<Button onClick={() => setDialogTarget({ kind: "add" })}>
+								Add vote site
+							</Button>
+						)}
+					</div>
+				</ChartPanel>
+				{dialogs}
+			</>
+		)
+	}
 
 	return (
 		<>
@@ -148,44 +208,7 @@ export function VoteSitesSection({
 					</Table>
 				</GameQueryState>
 			</TablePanel>
-
-			{dialogTarget?.kind === "add" && (
-				<VoteSiteDialog
-					key="add"
-					projectId={projectId}
-					reporterOptions={reporterOptions}
-					onOpenChange={(open) => {
-						if (!open) {
-							setDialogTarget(null)
-						}
-					}}
-				/>
-			)}
-			{editedSite !== undefined && (
-				<VoteSiteDialog
-					key={editedSite.id}
-					projectId={projectId}
-					site={editedSite}
-					reporterOptions={reporterOptions}
-					onOpenChange={(open) => {
-						if (!open) {
-							setDialogTarget(null)
-						}
-					}}
-				/>
-			)}
-			{removingSite !== undefined && (
-				<VoteSiteRemoveDialog
-					key={removingSite.id}
-					projectId={projectId}
-					site={removingSite}
-					onOpenChange={(open) => {
-						if (!open) {
-							setRemovingId(null)
-						}
-					}}
-				/>
-			)}
+			{dialogs}
 		</>
 	)
 }

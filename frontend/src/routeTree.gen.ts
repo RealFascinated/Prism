@@ -30,6 +30,7 @@ import { Route as AppOrgSlugProjectSlugDomainsRouteImport } from './routes/_app/
 import { Route as AppOrgSlugProjectSlugOverviewRouteImport } from './routes/_app/$orgSlug/$projectSlug/overview'
 import { Route as AppOrgSlugProjectSlugRetentionRouteImport } from './routes/_app/$orgSlug/$projectSlug/retention'
 import { Route as AppOrgSlugProjectSlugSettingsRouteImport } from './routes/_app/$orgSlug/$projectSlug/settings'
+import { Route as AppOrgSlugProjectSlugVotesRouteImport } from './routes/_app/$orgSlug/$projectSlug/votes'
 import { Route as AppOrgSlugProjectSlugDashboardsDashboardIdRouteImport } from './routes/_app/$orgSlug/$projectSlug/dashboards/$dashboardId'
 import { Route as AppOrgSlugProjectSlugMetricsIndexRouteImport } from './routes/_app/$orgSlug/$projectSlug/metrics/index'
 import { Route as AppOrgSlugProjectSlugMetricsMetricRouteImport } from './routes/_app/$orgSlug/$projectSlug/metrics/$metric'
@@ -148,6 +149,12 @@ const AppOrgSlugProjectSlugSettingsRoute =
     path: '/settings',
     getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
   } as any)
+const AppOrgSlugProjectSlugVotesRoute =
+  AppOrgSlugProjectSlugVotesRouteImport.update({
+    id: '/votes',
+    path: '/votes',
+    getParentRoute: () => AppOrgSlugProjectSlugRouteRoute,
+  } as any)
 const AppOrgSlugProjectSlugDashboardsDashboardIdRoute =
   AppOrgSlugProjectSlugDashboardsDashboardIdRouteImport.update({
     id: '/dashboards/$dashboardId',
@@ -211,6 +218,7 @@ export interface FileRoutesByFullPath {
   '/$orgSlug/$projectSlug/overview': typeof AppOrgSlugProjectSlugOverviewRoute
   '/$orgSlug/$projectSlug/retention': typeof AppOrgSlugProjectSlugRetentionRoute
   '/$orgSlug/$projectSlug/settings': typeof AppOrgSlugProjectSlugSettingsRoute
+  '/$orgSlug/$projectSlug/votes': typeof AppOrgSlugProjectSlugVotesRoute
   '/$orgSlug/$projectSlug/': typeof AppOrgSlugProjectSlugIndexRoute
   '/$orgSlug/$projectSlug/dashboards/$dashboardId': typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
   '/$orgSlug/$projectSlug/metrics/$metric': typeof AppOrgSlugProjectSlugMetricsMetricRoute
@@ -238,6 +246,7 @@ export interface FileRoutesByTo {
   '/$orgSlug/$projectSlug/overview': typeof AppOrgSlugProjectSlugOverviewRoute
   '/$orgSlug/$projectSlug/retention': typeof AppOrgSlugProjectSlugRetentionRoute
   '/$orgSlug/$projectSlug/settings': typeof AppOrgSlugProjectSlugSettingsRoute
+  '/$orgSlug/$projectSlug/votes': typeof AppOrgSlugProjectSlugVotesRoute
   '/$orgSlug/$projectSlug': typeof AppOrgSlugProjectSlugIndexRoute
   '/$orgSlug/$projectSlug/dashboards/$dashboardId': typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
   '/$orgSlug/$projectSlug/metrics/$metric': typeof AppOrgSlugProjectSlugMetricsMetricRoute
@@ -269,6 +278,7 @@ export interface FileRoutesById {
   '/_app/$orgSlug/$projectSlug/overview': typeof AppOrgSlugProjectSlugOverviewRoute
   '/_app/$orgSlug/$projectSlug/retention': typeof AppOrgSlugProjectSlugRetentionRoute
   '/_app/$orgSlug/$projectSlug/settings': typeof AppOrgSlugProjectSlugSettingsRoute
+  '/_app/$orgSlug/$projectSlug/votes': typeof AppOrgSlugProjectSlugVotesRoute
   '/_app/$orgSlug/$projectSlug/': typeof AppOrgSlugProjectSlugIndexRoute
   '/_app/$orgSlug/$projectSlug/dashboards/$dashboardId': typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
   '/_app/$orgSlug/$projectSlug/metrics/$metric': typeof AppOrgSlugProjectSlugMetricsMetricRoute
@@ -300,6 +310,7 @@ export interface FileRouteTypes {
     | '/$orgSlug/$projectSlug/overview'
     | '/$orgSlug/$projectSlug/retention'
     | '/$orgSlug/$projectSlug/settings'
+    | '/$orgSlug/$projectSlug/votes'
     | '/$orgSlug/$projectSlug/'
     | '/$orgSlug/$projectSlug/dashboards/$dashboardId'
     | '/$orgSlug/$projectSlug/metrics/$metric'
@@ -327,6 +338,7 @@ export interface FileRouteTypes {
     | '/$orgSlug/$projectSlug/overview'
     | '/$orgSlug/$projectSlug/retention'
     | '/$orgSlug/$projectSlug/settings'
+    | '/$orgSlug/$projectSlug/votes'
     | '/$orgSlug/$projectSlug'
     | '/$orgSlug/$projectSlug/dashboards/$dashboardId'
     | '/$orgSlug/$projectSlug/metrics/$metric'
@@ -357,6 +369,7 @@ export interface FileRouteTypes {
     | '/_app/$orgSlug/$projectSlug/overview'
     | '/_app/$orgSlug/$projectSlug/retention'
     | '/_app/$orgSlug/$projectSlug/settings'
+    | '/_app/$orgSlug/$projectSlug/votes'
     | '/_app/$orgSlug/$projectSlug/'
     | '/_app/$orgSlug/$projectSlug/dashboards/$dashboardId'
     | '/_app/$orgSlug/$projectSlug/metrics/$metric'
@@ -526,6 +539,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOrgSlugProjectSlugSettingsRouteImport
       parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
     }
+    '/_app/$orgSlug/$projectSlug/votes': {
+      id: '/_app/$orgSlug/$projectSlug/votes'
+      path: '/votes'
+      fullPath: '/$orgSlug/$projectSlug/votes'
+      preLoaderRoute: typeof AppOrgSlugProjectSlugVotesRouteImport
+      parentRoute: typeof AppOrgSlugProjectSlugRouteRoute
+    }
     '/_app/$orgSlug/$projectSlug/dashboards/$dashboardId': {
       id: '/_app/$orgSlug/$projectSlug/dashboards/$dashboardId'
       path: '/dashboards/$dashboardId'
@@ -583,6 +603,7 @@ interface AppOrgSlugProjectSlugRouteRouteChildren {
   AppOrgSlugProjectSlugOverviewRoute: typeof AppOrgSlugProjectSlugOverviewRoute
   AppOrgSlugProjectSlugRetentionRoute: typeof AppOrgSlugProjectSlugRetentionRoute
   AppOrgSlugProjectSlugSettingsRoute: typeof AppOrgSlugProjectSlugSettingsRoute
+  AppOrgSlugProjectSlugVotesRoute: typeof AppOrgSlugProjectSlugVotesRoute
   AppOrgSlugProjectSlugIndexRoute: typeof AppOrgSlugProjectSlugIndexRoute
   AppOrgSlugProjectSlugDashboardsDashboardIdRoute: typeof AppOrgSlugProjectSlugDashboardsDashboardIdRoute
   AppOrgSlugProjectSlugMetricsMetricRoute: typeof AppOrgSlugProjectSlugMetricsMetricRoute
@@ -599,6 +620,7 @@ const AppOrgSlugProjectSlugRouteRouteChildren: AppOrgSlugProjectSlugRouteRouteCh
     AppOrgSlugProjectSlugOverviewRoute: AppOrgSlugProjectSlugOverviewRoute,
     AppOrgSlugProjectSlugRetentionRoute: AppOrgSlugProjectSlugRetentionRoute,
     AppOrgSlugProjectSlugSettingsRoute: AppOrgSlugProjectSlugSettingsRoute,
+    AppOrgSlugProjectSlugVotesRoute: AppOrgSlugProjectSlugVotesRoute,
     AppOrgSlugProjectSlugIndexRoute: AppOrgSlugProjectSlugIndexRoute,
     AppOrgSlugProjectSlugDashboardsDashboardIdRoute:
       AppOrgSlugProjectSlugDashboardsDashboardIdRoute,
