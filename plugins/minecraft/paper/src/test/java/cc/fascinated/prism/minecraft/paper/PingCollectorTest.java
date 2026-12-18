@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cc.fascinated.prism.client.Actor;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -17,7 +16,7 @@ class PingCollectorTest {
 
 	@Test
 	void aValidReadingIsSentWithTheHeartbeat() {
-		PingCollector collector = new PingCollector(() -> true);
+		PingCollector collector = new PingCollector();
 		collector.record(PLAYER_ID, 42);
 
 		assertEquals(42, collector.heartbeatProperties(PLAYER).get("ping_ms"));
@@ -26,7 +25,7 @@ class PingCollectorTest {
 	@ParameterizedTest
 	@ValueSource(ints = {-1, PingCollector.MAX_PING_MILLIS + 1})
 	void anOutOfRangeReadingDropsTheEarlierPing(int invalidPing) {
-		PingCollector collector = new PingCollector(() -> true);
+		PingCollector collector = new PingCollector();
 		collector.record(PLAYER_ID, 42);
 		collector.record(PLAYER_ID, invalidPing);
 
@@ -34,18 +33,8 @@ class PingCollectorTest {
 	}
 
 	@Test
-	void noPingIsSentWhileSamplingIsOff() {
-		AtomicBoolean enabled = new AtomicBoolean(true);
-		PingCollector collector = new PingCollector(enabled::get);
-		collector.record(PLAYER_ID, 42);
-		enabled.set(false);
-
-		assertTrue(collector.heartbeatProperties(PLAYER).isEmpty());
-	}
-
-	@Test
 	void aQuitPlayersPingIsForgotten() {
-		PingCollector collector = new PingCollector(() -> true);
+		PingCollector collector = new PingCollector();
 		collector.record(PLAYER_ID, 42);
 		collector.forget(PLAYER_ID);
 

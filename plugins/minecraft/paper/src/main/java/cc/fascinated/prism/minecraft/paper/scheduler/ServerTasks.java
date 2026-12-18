@@ -1,5 +1,6 @@
 package cc.fascinated.prism.minecraft.paper.scheduler;
 
+import cc.fascinated.prism.minecraft.paper.ServerSoftware;
 import cc.fascinated.prism.minecraft.platform.PluginScheduler;
 import java.time.Duration;
 import org.bukkit.Bukkit;
@@ -13,8 +14,6 @@ import org.bukkit.plugin.Plugin;
  */
 public final class ServerTasks implements PluginScheduler {
 
-	/** A class only the Folia server ships; its presence means regionized scheduling is available. */
-	private static final String FOLIA_MARKER = "io.papermc.paper.threadedregions.RegionizedServer";
 	private static final String FOLIA_BACKEND = "cc.fascinated.prism.minecraft.paper.scheduler.FoliaTasks";
 	private static final long MILLISECONDS_PER_TICK = 50L;
 
@@ -84,12 +83,7 @@ public final class ServerTasks implements PluginScheduler {
 	 * @return true on Folia
 	 */
 	public static boolean isFolia() {
-		try {
-			Class.forName(FOLIA_MARKER, false, ServerTasks.class.getClassLoader());
-			return true;
-		} catch (ClassNotFoundException notFolia) {
-			return false;
-		}
+		return ServerSoftware.isFolia();
 	}
 
 	private static Backend loadFoliaBackend(Plugin plugin) {

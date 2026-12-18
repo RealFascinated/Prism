@@ -46,8 +46,8 @@ public record PluginPlatform<T extends ConfigRoot>(
 ) {
 
 	/**
-	 * Lowercases the software name: Prism accepts only {@code paper}, {@code folia} or {@code velocity}, while the
-	 * platforms report names such as {@code Paper} and {@code Velocity}.
+	 * Lowercases the software name: Prism accepts only {@code paper}, {@code folia}, {@code velocity} or
+	 * {@code bungeecord}, while the platforms report names such as {@code Paper} and {@code Velocity}.
 	 */
 	public PluginPlatform {
 		software = software.toLowerCase(Locale.ROOT);

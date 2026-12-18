@@ -67,7 +67,7 @@ public final class PrismPlugin extends JavaPlugin {
 		WorldListener worldListener = new WorldListener(worldTally);
 		worldListener.registerLoadedWorlds();
 		serverCollectors = new ServerCollectors(worldTally, ServerCollectors.tickReaderFor(this), () -> runtime == null ? 0 : runtime.trackedPlayers());
-		pingCollector = new PingCollector(() -> runtime != null && runtime.config() != null && runtime.config().collectors.ping.enabled);
+		pingCollector = new PingCollector();
 		PluginPlatform<PaperConfig> platform = new PluginPlatform<>(
 			PaperConfig.class,
 			configStore,
@@ -77,7 +77,7 @@ public final class PrismPlugin extends JavaPlugin {
 			log,
 			Clock.systemUTC(),
 			() -> runtime == null ? PluginActivity.NONE : new PluginActivity(runtime.trackedPlayers(), Map.of(), voteTally()),
-			Bukkit.getName(),
+			ServerSoftware.name(),
 			Bukkit.getMinecraftVersion(),
 			getPluginMeta().getVersion(),
 			COMMAND_NAME

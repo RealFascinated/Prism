@@ -218,7 +218,7 @@ final class PaperListenersTest {
 		ProxyLink proxyLink = new ProxyLink(runtime, scheduler, ownership);
 		server.getPluginManager().registerEvents(
 			new PlayerListener(runtime, ownership, proxyLink, ServerTasks.create(plugin), platformDetector,
-				new PingCollector(() -> false)), plugin);
+				new PingCollector()), plugin);
 		server.getPluginManager().registerEvents(new ActivityListener(runtime), plugin);
 		return server.addPlayer(playerName);
 	}

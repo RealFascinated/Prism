@@ -20,7 +20,7 @@ Only backend player.heartbeat reports player observations. Country is captured o
 
 ## Tasks
 
-1. Declare optional nonnegative bounded ping_ms in R/projecttypes/minecraft/pack.json and R/projecttypes/minecraft/presets/minecraft.json for player.heartbeat. Add plugins/minecraft/paper/src/main/resources/config.yml collectors.ping.enabled false with comment “Include each player’s ping in presence updates.”. Add L/PingCollector.java to sample [Player.getPing()](https://jd.papermc.io/paper/1.21.11/org/bukkit/entity/Player.html) on owning schedulers at heartbeat cadence, omit missing or invalid readings and clear snapshots at quit. Apply the new bound to pre-existing projects through the validated preset revision workflow.
+1. Declare optional nonnegative bounded ping_ms in R/projecttypes/minecraft/pack.json and R/projecttypes/minecraft/presets/minecraft.json for player.heartbeat. Ping collection is always on in the Paper plugin. Add L/PingCollector.java to sample [Player.getPing()](https://jd.papermc.io/paper/1.21.11/org/bukkit/entity/Player.html) on owning schedulers at heartbeat cadence, omit missing or invalid readings and clear snapshots at quit. Apply the new bound to pre-existing projects through the validated preset revision workflow.
 
 2. Extend J/lifecycle/{ActorLifecycle,LifecycleOptions}.java with a generic bounded immutable additional-properties supplier on normal heartbeat reports. Keep generated timing fields protected. No extra event on sampling. Update clients/java/README.md and F/components/getting-started.tsx along with the release version and clients/java/build.gradle.kts. Release Java 0.3.1 for this change and bump plugins/minecraft/common/build.gradle.kts to 0.3.1 with it. The TypeScript client stays 0.3.0.
 

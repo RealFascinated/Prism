@@ -6,7 +6,6 @@ import cc.fascinated.prism.minecraft.paper.scheduler.ServerTasks;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.BooleanSupplier;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
@@ -21,17 +20,7 @@ public final class PingCollector {
 	static final int MAX_PING_MILLIS = 60_000;
 	private static final String PING_KEY = "ping_ms";
 
-	private final BooleanSupplier enabled;
 	private final Map<String, Integer> pings = new ConcurrentHashMap<>();
-
-	/**
-	 * Creates the collector.
-	 *
-	 * @param enabled whether the {@code collectors.ping} setting is on, read at each reading and heartbeat
-	 */
-	public PingCollector(BooleanSupplier enabled) {
-		this.enabled = enabled;
-	}
 
 	/**
 	 * Starts reading every online player's ping on its own thread at the heartbeat cadence.
@@ -55,9 +44,6 @@ public final class PingCollector {
 	 * @param pingMillis the reading in milliseconds
 	 */
 	void record(UUID playerUuid, int pingMillis) {
-		if (!enabled.getAsBoolean()) {
-			return;
-		}
 		String actorId = playerUuid.toString();
 		if (pingMillis < 0 || pingMillis > MAX_PING_MILLIS) {
 			pings.remove(actorId);
@@ -79,10 +65,10 @@ public final class PingCollector {
 	 * Returns the extra heartbeat properties of one player: their ping when a valid reading is held.
 	 *
 	 * @param actor the player's actor, whose ID is the player's UUID
-	 * @return the property map, empty while sampling is off or no reading is held
+	 * @return the property map, empty when no reading is held
 	 */
 	public Map<String, Object> heartbeatProperties(Actor actor) {
-		Integer ping = enabled.getAsBoolean() ? pings.get(actor.id()) : null;
+		Integer ping = pings.get(actor.id());
 		return ping == null ? Map.of() : Map.of(PING_KEY, ping);
 	}
 }
