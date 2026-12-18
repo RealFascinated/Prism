@@ -45,6 +45,11 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 			+ "CAST('{\"first\":1,\"second\":\"x\"}' AS JSON) FROM numbers(" + count + ")").get();
 	}
 
+	private void clearEvents() throws Exception {
+		clickHouse.execute("TRUNCATE TABLE events").get();
+		clickHouse.execute("TRUNCATE TABLE events_received_minute").get();
+	}
+
 	@Test
 	void theCostlyFiguresAreReadOnlyOnceEverySlowInterval() throws Exception {
 		ClickHouseStatsCollector clickHouseStats = new ClickHouseStatsCollector(queryRunner, properties, clickHouseProperties);
@@ -97,7 +102,7 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 
 	@Test
 	void eventWindowsAreTrailingAndLatestAgeUsesTheReceivedTime() throws Exception {
-		clickHouse.execute("TRUNCATE TABLE events").get();
+		clearEvents();
 		String insert = "INSERT INTO events (project_id, event_name, timestamp, received_at, retention_days, properties) "
 			+ "SELECT toUUID('" + UUID.randomUUID() + "'), 'window_test', now64(3), now64(3) - INTERVAL %s, 30, "
 			+ "CAST('{}' AS JSON) FROM numbers(%d)";
@@ -114,8 +119,41 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void emptyAndOldEventsPublishZerosWithoutALatestAge() throws Exception {
+		clearEvents();
+		clickHouse.execute("INSERT INTO events (project_id, event_name, timestamp, received_at, retention_days, properties) "
+			+ "SELECT toUUID('" + UUID.randomUUID() + "'), 'old_event', now64(3) - INTERVAL 10 DAY, "
+			+ "now64(3) - INTERVAL 10 DAY, 30, CAST('{}' AS JSON)").get();
+		List<ValidatedMetric> points = collect(new ClickHouseStatsCollector(queryRunner, properties, clickHouseProperties),
+			Instant.now());
+
+		assertThat(value(points, "events_last_hour")).isZero();
+		assertThat(value(points, "events_last_day")).isZero();
+		assertThat(names(points)).doesNotContain("events_latest_age_seconds");
+	}
+
+	@Test
+	void livenessCountsRecentEventsAcrossProjectsAndIgnoresEmptyAndOldProjects() throws Exception {
+		clearEvents();
+		UUID recent = UUID.randomUUID();
+		UUID old = UUID.randomUUID();
+		clickHouse.execute("INSERT INTO events (project_id, event_name, timestamp, received_at, retention_days, properties) VALUES "
+			+ "('" + recent + "', 'recent_now', now64(3), now64(3), 30, CAST('{}' AS JSON)), "
+			+ "('" + recent + "', 'recent_now_2', now64(3), now64(3), 30, CAST('{}' AS JSON)), "
+			+ "('" + recent + "', 'recent_30m', now64(3), now64(3) - INTERVAL 30 MINUTE, 30, CAST('{}' AS JSON)), "
+			+ "('" + recent + "', 'recent_90m', now64(3), now64(3) - INTERVAL 90 MINUTE, 30, CAST('{}' AS JSON)), "
+			+ "('" + old + "', 'old_10d', now64(3) - INTERVAL 10 DAY, now64(3) - INTERVAL 10 DAY, 30, CAST('{}' AS JSON))").get();
+		List<ValidatedMetric> points = collect(new ClickHouseStatsCollector(queryRunner, properties, clickHouseProperties),
+			Instant.now());
+
+		assertThat(value(points, "events_last_hour")).isEqualTo(3.0);
+		assertThat(value(points, "events_last_day")).isEqualTo(4.0);
+		assertThat(value(points, "events_latest_age_seconds")).isBetween(0.0, 60.0);
+	}
+
+	@Test
 	void eventTypesCountDistinctNamesAcrossProjects() throws Exception {
-		clickHouse.execute("TRUNCATE TABLE events").get();
+		clearEvents();
 		clickHouse.execute("TRUNCATE TABLE events_hourly").get();
 		for (int project = 0; project < 2; project++) {
 			clickHouse.execute("INSERT INTO events (project_id, event_name, timestamp, retention_days, properties) "
@@ -131,7 +169,7 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 
 	@Test
 	void propertiesPerEventCountTopLevelKeysOfEveryProjectNotNestedPaths() throws Exception {
-		clickHouse.execute("TRUNCATE TABLE events").get();
+		clearEvents();
 		clickHouse.execute("INSERT INTO events (project_id, event_name, timestamp, retention_days, properties) "
 			+ "SELECT toUUID('" + UUID.randomUUID() + "'), 'nested_test', now64(3) + number, 30, "
 			+ "CAST('{\"plan\":\"pro\",\"user\":{\"id\":1,\"role\":\"admin\"}}' AS JSON) FROM numbers(4)").get();

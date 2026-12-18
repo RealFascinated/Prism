@@ -17,12 +17,13 @@ import org.springframework.stereotype.Component;
 public class ProjectEventMaintenance {
 
 	/** Every table holding rows of a project; each one's sort key starts with {@code project_id}. */
-	private static final List<String> PROJECT_TABLES = List.of("events", "events_hourly", "actor_day",
-		"actor_day_backfill_progress", "actor_receipts", "actor_sessions", "actor_touch_bindings", "actor_first_touch",
-		"actor_activity_names", "metric_series", "metric_samples", "metric_buckets", "metric_samples_5m",
-		"metric_buckets_5m", "metric_samples_1h", "metric_buckets_1h", "metric_samples_1d", "metric_buckets_1d");
-	private static final List<String> RETENTION_TABLES = List.of("events", "events_hourly", "actor_day",
-		"actor_sessions", "actor_first_touch");
+	private static final List<String> PROJECT_TABLES = List.of("events", "events_hourly", "events_received_minute",
+		"actor_day", "actor_day_backfill_progress", "actor_receipts", "actor_sessions", "actor_touch_bindings",
+		"actor_first_touch", "actor_activity_names", "metric_series", "metric_samples", "metric_buckets",
+		"metric_samples_5m", "metric_buckets_5m", "metric_samples_1h", "metric_buckets_1h", "metric_samples_1d",
+		"metric_buckets_1d");
+	private static final List<String> RETENTION_TABLES = List.of("events", "events_hourly", "events_received_minute",
+		"actor_day", "actor_sessions", "actor_first_touch");
 	private static final String TABLES_WITH_ROWS = PROJECT_TABLES.stream()
 		.map((table) -> "(SELECT '" + table + "' AS table_name FROM " + table
 			+ " WHERE project_id = {projectId:UUID} LIMIT 1)")
@@ -86,6 +87,9 @@ public class ProjectEventMaintenance {
 			+ "{retentionDays:UInt16}))", parameters));
 		mutations.run("ALTER TABLE events_hourly DELETE WHERE project_id = {projectId:UUID} "
 			+ "AND hour < fromUnixTimestamp64Milli({nowMillis:Int64}) - toIntervalDay(least(retention_days, "
+			+ "{retentionDays:UInt16}))", parameters);
+		mutations.run("ALTER TABLE events_received_minute DELETE WHERE project_id = {projectId:UUID} "
+			+ "AND received_minute < fromUnixTimestamp64Milli({nowMillis:Int64}) - toIntervalDay(least(retention_days, "
 			+ "{retentionDays:UInt16}))", parameters);
 		mutations.run("ALTER TABLE actor_first_touch DELETE WHERE project_id = {projectId:UUID} "
 			+ "AND first_at < fromUnixTimestamp64Milli({nowMillis:Int64}) - toIntervalDay(least(retention_days, "

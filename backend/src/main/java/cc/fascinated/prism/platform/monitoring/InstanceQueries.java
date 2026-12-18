@@ -4,8 +4,9 @@ package cc.fascinated.prism.platform.monitoring;
  * Every statement the instance collectors run, named and parameterised, so no collector builds SQL from strings.
  * <p>
  * The ClickHouse statements that read the events table are written to stay cheap: the stored count comes from part
- * metadata, the trailing windows read only the recent granules through the {@code received_at} index, the shape
- * figures read {@code events_hourly}, and the one figure that needs the properties reads a bounded hash sample.
+ * metadata, the trailing windows read whole minutes from {@code events_received_minute} and only the two partial edge
+ * minutes from {@code events}, the shape figures read {@code events_hourly}, and the one figure that needs the
+ * properties reads a bounded hash sample.
  */
 final class InstanceQueries {
 
@@ -13,21 +14,41 @@ final class InstanceQueries {
 	static final String EVENTS_STORED = "SELECT count() AS stored FROM events";
 
 	/**
-	 * Age of the newest event by the time the server received it, over the last 7 days, and the count received in the
-	 * trailing hour. The age is only meaningful when {@code recent} is above zero. The received time is the server's own
-	 * clock, unlike the client's {@code timestamp}, and its index keeps the read to the recent granules.
+	 * Whether the newest event arrived in the last 7 days, its age by the time the server received it, and the exact
+	 * count received in the trailing hour. Whole minutes come from the compact {@code events_received_minute} rollup;
+	 * only the partial minutes at the start and end of the hour read {@code events}. The age is only meaningful when
+	 * {@code recent} is above zero. The received time is the server's own clock, unlike the client's {@code timestamp}.
 	 */
 	static final String EVENTS_LATEST = """
-		SELECT count() AS recent, dateDiff('millisecond', max(received_at), now64(3)) AS latest_age_ms,
-			countIf(received_at >= now64(3) - INTERVAL 1 HOUR AND received_at <= now64(3)) AS events
-		FROM events
-		WHERE received_at >= now64(3) - INTERVAL 7 DAY""";
+		WITH now64(3) AS now_ts, toStartOfMinute(now_ts) AS now_minute,
+			toStartOfMinute(now_ts - INTERVAL 1 HOUR) AS hour_minute
+		SELECT if(ifNull(latest.max_received_at, toDateTime64(0, 3)) >= now_ts - INTERVAL 7 DAY, 1, 0) AS recent,
+			dateDiff('millisecond', ifNull(latest.max_received_at, now_ts), now_ts) AS latest_age_ms,
+			hour_rollup.events + hour_start_edge.events + hour_end_edge.events AS events
+		FROM (SELECT max(max_received_at) AS max_received_at FROM events_received_minute) AS latest,
+			(SELECT sum(event_count) AS events FROM events_received_minute
+				WHERE received_minute > hour_minute AND received_minute < now_minute) AS hour_rollup,
+			(SELECT count() AS events FROM events
+				WHERE received_at >= now_ts - INTERVAL 1 HOUR AND received_at < hour_minute + INTERVAL 1 MINUTE)
+				AS hour_start_edge,
+			(SELECT count() AS events FROM events
+				WHERE received_at >= now_minute AND received_at <= now_ts) AS hour_end_edge""";
 
-	/** Events received in the trailing 24 hours. */
+	/**
+	 * Events received in the trailing 24 hours, with whole minutes from {@code events_received_minute} and only the two
+	 * partial edge minutes from {@code events}.
+	 */
 	static final String EVENTS_LAST_DAY = """
-		SELECT count() AS events
-		FROM events
-		WHERE received_at >= now64(3) - INTERVAL 24 HOUR AND received_at <= now64(3)""";
+		WITH now64(3) AS now_ts, toStartOfMinute(now_ts) AS now_minute,
+			toStartOfMinute(now_ts - INTERVAL 24 HOUR) AS day_minute
+		SELECT day_rollup.events + day_start_edge.events + day_end_edge.events AS events
+		FROM (SELECT sum(event_count) AS events FROM events_received_minute
+				WHERE received_minute > day_minute AND received_minute < now_minute) AS day_rollup,
+			(SELECT count() AS events FROM events
+				WHERE received_at >= now_ts - INTERVAL 24 HOUR AND received_at < day_minute + INTERVAL 1 MINUTE)
+				AS day_start_edge,
+			(SELECT count() AS events FROM events
+				WHERE received_at >= now_minute AND received_at <= now_ts) AS day_end_edge""";
 
 	/** Projects that sent events and distinct event names over the last 7 days, from the rollup. */
 	static final String EVENTS_WEEK_SHAPE = """
