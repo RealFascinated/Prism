@@ -1,102 +1,22 @@
-import { zodResolver } from "@hookform/resolvers/zod"
-import { OptionSelect } from "@/components/option-select"
-import { FormDialog } from "@/components/form-dialog"
-import {
-	useMutation,
-	useQueryClient,
-	useSuspenseQuery,
-} from "@tanstack/react-query"
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
 import { useState } from "react"
-import { Controller, useForm } from "react-hook-form"
 import { toast } from "sonner"
-import { z } from "zod"
 import type { components } from "@/api/schema"
 import { ConfirmDialog } from "@/components/confirm-dialog"
+import { CreateApiKeyDialog } from "@/components/create-api-key-dialog"
 import { SecretRevealDialog } from "@/components/secret-reveal-dialog"
 import { EmptyState } from "@/components/empty-state"
 import { SettingsList, SettingsSection } from "@/components/settings-section"
 import { SettingsRow } from "@/components/settings-row"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-	Field,
-	FieldDescription,
-	FieldError,
-	FieldLabel,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
 import { api } from "@/lib/api"
 import { requireOk } from "@/lib/api-request"
-import { toApiError } from "@/lib/api-error"
 import { apiKeysQuery } from "@/lib/queries/settings"
 import { queryKeys } from "@/lib/queries/keys"
 import { Timestamp } from "@/components/timestamp"
 
 type ApiKey = components["schemas"]["ApiKeyResponse"]
-
-const originPattern = /^https?:\/\/[a-z0-9.-]+(:[0-9]{1,5})?$/
-const maxOrigins = 20
-
-const kindOptions = {
-	SECRET: "Secret (servers)",
-	PUBLIC: "Public (browsers)",
-}
-
-const schema = z
-	.object({
-		name: z
-			.string()
-			.trim()
-			.min(1, "Enter a name.")
-			.max(100, "Use at most 100 characters."),
-		kind: z.enum(["SECRET", "PUBLIC"]),
-		origins: z.string(),
-	})
-	.superRefine((values, context) => {
-		if (values.kind !== "PUBLIC") {
-			return
-		}
-		const origins = parseOrigins(values.origins)
-		if (origins.length === 0) {
-			context.addIssue({
-				code: "custom",
-				path: ["origins"],
-				message: "Add at least one origin.",
-			})
-			return
-		}
-		if (origins.length > maxOrigins) {
-			context.addIssue({
-				code: "custom",
-				path: ["origins"],
-				message: `Use at most ${maxOrigins} origins.`,
-			})
-			return
-		}
-		const invalid = origins.find(
-			(origin) => origin.length > 255 || !originPattern.test(origin)
-		)
-		if (invalid) {
-			context.addIssue({
-				code: "custom",
-				path: ["origins"],
-				message: `"${invalid}" is not valid. Use an origin like https://example.com, lowercase and without a path.`,
-			})
-		}
-	})
-type Values = z.infer<typeof schema>
-
-function parseOrigins(text: string) {
-	return [
-		...new Set(
-			text
-				.split(/[\s,]+/)
-				.map((origin) => origin.trim())
-				.filter(Boolean)
-		),
-	]
-}
 
 type ApiKeysSectionProps = { projectId: string; canEdit: boolean }
 
@@ -137,7 +57,7 @@ export function ApiKeysSection({ projectId, canEdit }: ApiKeysSectionProps) {
 					))}
 				</SettingsList>
 			)}
-			<CreateKeyDialog
+			<CreateApiKeyDialog
 				projectId={projectId}
 				open={createOpen}
 				onOpenChange={setCreateOpen}
@@ -229,119 +149,5 @@ function ApiKeyRow({ apiKey, canRevoke, onRevoke }: ApiKeyRowProps) {
 				</Button>
 			)}
 		</SettingsRow>
-	)
-}
-
-type CreateKeyDialogProps = {
-	projectId: string
-	open: boolean
-	onOpenChange: (open: boolean) => void
-	onCreated: (key: string) => void
-}
-
-function CreateKeyDialog({
-	projectId,
-	open,
-	onOpenChange,
-	onCreated,
-}: CreateKeyDialogProps) {
-	const queryClient = useQueryClient()
-	const form = useForm<Values>({
-		resolver: zodResolver(schema),
-		defaultValues: { name: "", kind: "SECRET", origins: "" },
-	})
-	const kind = form.watch("kind")
-	const { errors } = form.formState
-
-	const mutation = useMutation({
-		mutationFn: async (values: Values) => {
-			const { data, error, response } = await api.POST(
-				"/api/v1/projects/{projectId}/api-keys",
-				{
-					params: { path: { projectId } },
-					body: {
-						name: values.name,
-						kind: values.kind,
-						allowedOrigins:
-							values.kind === "PUBLIC" ? parseOrigins(values.origins) : [],
-					},
-				}
-			)
-			if (!data) {
-				throw toApiError(error, response)
-			}
-			return data
-		},
-		onSuccess: async (created) => {
-			await queryClient.invalidateQueries({
-				queryKey: queryKeys.apiKeys(projectId),
-			})
-			form.reset()
-			onOpenChange(false)
-			onCreated(created.key)
-		},
-	})
-
-	return (
-		<FormDialog
-			open={open}
-			onOpenChange={onOpenChange}
-			onClose={() => {
-				form.reset()
-				mutation.reset()
-			}}
-			title="Create API key"
-			description="Use a secret key on servers. Use a public key in browsers."
-			onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
-			error={mutation.error}
-			pending={mutation.isPending}
-			submitLabel="Create key"
-			pendingLabel="Creating…"
-		>
-			<Field data-invalid={!!errors.name}>
-				<FieldLabel htmlFor="key-name">Name</FieldLabel>
-				<Input
-					id="key-name"
-					autoComplete="off"
-					placeholder="Production backend"
-					aria-invalid={!!errors.name}
-					{...form.register("name")}
-				/>
-				<FieldError errors={[errors.name]} />
-			</Field>
-			<Field>
-				<FieldLabel htmlFor="key-kind">Type</FieldLabel>
-				<Controller
-					control={form.control}
-					name="kind"
-					render={({ field }) => (
-						<OptionSelect
-							id="key-kind"
-							className="w-full"
-							value={field.value}
-							options={kindOptions}
-							onValueChange={field.onChange}
-						/>
-					)}
-				/>
-			</Field>
-			{kind === "PUBLIC" && (
-				<Field data-invalid={!!errors.origins}>
-					<FieldLabel htmlFor="key-origins">Allowed origins</FieldLabel>
-					<Textarea
-						id="key-origins"
-						rows={3}
-						placeholder="https://example.com"
-						aria-invalid={!!errors.origins}
-						{...form.register("origins")}
-					/>
-					<FieldDescription>
-						One per line, like https://example.com. No paths. Up to {maxOrigins}
-						.
-					</FieldDescription>
-					<FieldError errors={[errors.origins]} />
-				</Field>
-			)}
-		</FormDialog>
 	)
 }
