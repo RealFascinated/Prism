@@ -98,7 +98,8 @@ public class MinecraftVoteSiteService {
 	}
 
 	/**
-	 * Adds a vote site. The project row is locked so concurrent adds cannot pass the limit together.
+	 * Adds a vote site, or adds back a removed site with the same name. The project row is locked so concurrent adds
+	 * cannot pass the limit together.
 	 *
 	 * @param userId the caller
 	 * @param projectId the project
@@ -119,6 +120,20 @@ public class MinecraftVoteSiteService {
 		if (siteRepository.countOfProject(projectId) >= MAX_VOTE_SITES_PER_PROJECT) {
 			throw new ApiException(HttpStatus.CONFLICT, "vote_site_limit_reached",
 				"A project can configure at most " + MAX_VOTE_SITES_PER_PROJECT + " vote sites. Remove one before adding another");
+		}
+		MinecraftVoteSiteRow existing = siteRepository.findAnyByProjectAndSite(projectId, site).orElse(null);
+		if (existing != null) {
+			if (existing.getRemovedAt() == null) {
+				throw voteSiteExists();
+			}
+			if (siteRepository.reviveOfProject(projectId, existing.getId(), request.name().strip(),
+				request.reporterId(), request.enabled(), clock.instant()) == 0) {
+				throw voteSiteExists();
+			}
+			auditService.record(AuditEvent.of(AuditAction.MINECRAFT_VOTE_SITE_CREATED).actor(userId)
+				.org(access.project().getOrgId()).project(projectId)
+				.target(AuditTargetType.MINECRAFT_VOTE_SITE, existing.getId()).detail(AuditDetailKey.SITE, site));
+			return MinecraftVoteSiteResponse.of(findSite(projectId, existing.getId()));
 		}
 		MinecraftVoteSiteRow row = new MinecraftVoteSiteRow(projectId, site, request.name().strip(),
 			request.reporterId(), request.enabled(), clock.instant());
@@ -164,7 +179,8 @@ public class MinecraftVoteSiteService {
 	}
 
 	/**
-	 * Removes a vote site. Its votes stop being accepted at once; votes already stored are kept.
+	 * Removes a vote site. Its votes stop being accepted at once and votes from it do not add it back; votes already
+	 * stored are kept.
 	 *
 	 * @param userId the caller
 	 * @param projectId the project
@@ -179,7 +195,7 @@ public class MinecraftVoteSiteService {
 			ProjectPermission.EDIT_SETTINGS);
 		MinecraftProjects.require(access.project());
 		MinecraftVoteSiteRow current = findSite(projectId, siteId);
-		if (siteRepository.deleteOfProject(projectId, siteId, expectedRevision) == 0) {
+		if (siteRepository.deleteOfProject(projectId, siteId, expectedRevision, clock.instant()) == 0) {
 			throw versionConflict();
 		}
 		auditService.record(AuditEvent.of(AuditAction.MINECRAFT_VOTE_SITE_DELETED).actor(userId)
@@ -232,13 +248,21 @@ public class MinecraftVoteSiteService {
 	 * @return the trimmed name, compared exactly as votes carry it
 	 * @throws ApiException 400 {@code invalid_vote_site}
 	 */
+	static boolean isValidSiteName(String site) {
+		return SITE_PATTERN.matcher(site).matches();
+	}
+
 	private static String normalizeSite(String value) {
 		String site = value.strip();
-		if (!SITE_PATTERN.matcher(site).matches()) {
+		if (!isValidSiteName(site)) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_vote_site",
 				"Use letters, digits, spaces, dots, underscores or hyphens, starting with a letter or digit");
 		}
 		return site;
+	}
+
+	private static ApiException voteSiteExists() {
+		return new ApiException(HttpStatus.CONFLICT, "vote_site_exists", "This vote site is already configured");
 	}
 
 	private static ApiException versionConflict() {

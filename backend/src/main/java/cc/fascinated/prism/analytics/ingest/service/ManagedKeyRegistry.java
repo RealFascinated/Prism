@@ -44,6 +44,17 @@ public interface ManagedKeyRegistry {
 	}
 
 	/**
+	 * Creates any entities the batch names that the registry does not have yet, before {@link #refusals} checks the
+	 * batch. Registries whose entities are added by ingest traffic override this; the default adds nothing.
+	 * Implementations must accept concurrent registration of the same value without failing or duplicating it.
+	 *
+	 * @param projectId the project the batch was sent to
+	 * @param owners the owner the batch named for each value, or {@code null} when it named none, keyed by the value
+	 */
+	default void registerMissing(UUID projectId, Map<String, String> owners) {
+	}
+
+	/**
 	 * Whether a refused value is removed from its event and the event is stored anyway, instead of the event being
 	 * rejected. Used where the value is an optional label whose absence must not lose the event's facts.
 	 *

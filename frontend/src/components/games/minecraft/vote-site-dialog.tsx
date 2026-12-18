@@ -148,8 +148,8 @@ type VoteSiteRemoveDialogProps = {
 }
 
 /**
- * Confirms removing a vote site. Votes from its service stop being recorded; the history already
- * stored stays.
+ * Confirms removing a vote site. Votes from its service stop being recorded and votes from that
+ * service no longer add it back; the history already stored stays.
  *
  * @param props the project, the site to remove and the open state setter
  */
@@ -164,7 +164,7 @@ export function VoteSiteRemoveDialog({
 			open
 			onOpenChange={onOpenChange}
 			title={`Remove ${site.site}?`}
-			description="Votes from this site stop being recorded. History already stored stays."
+			description="Votes from this site stop being recorded, and new votes will not add it back. History already stored stays."
 			confirmLabel="Remove"
 			destructive
 			onConfirm={() =>

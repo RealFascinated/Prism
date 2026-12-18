@@ -45,6 +45,9 @@ public class MinecraftVoteSiteRow {
 	@Column(name = "reporter_id")
 	private UUID reporterId;
 
+	@Column(name = "removed_at")
+	private Instant removedAt;
+
 	/**
 	 * Creates a row at its first revision.
 	 *

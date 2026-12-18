@@ -112,7 +112,7 @@ The entry owner may send `join_host` on `network.join`, the host the player conn
 
 ### Votes
 
-A vote list's vote is sent as `player.vote` on the backend layer with `site` (the name the list reports) and `server` (the reporting server). Prism accepts it only when the site is listed, enabled and reported by that server in the project's Vote sites settings. Any other vote is refused: `unregistered_managed_value` for an unknown or disabled site, `managed_value_owner_mismatch` for a server that is not the site's reporter. Votes never count as joins or activity.
+A vote list's vote is sent as `player.vote` on the backend layer with `site` (the name the list reports) and `server` (the reporting server). When the project has no vote site with that name yet, Prism adds it with the site name as its label, enabled, and that server as its reporter. After that, a vote is accepted only when the site is enabled and reported by that server: `unregistered_managed_value` for a disabled or removed site, `managed_value_owner_mismatch` for a server that is not the site's reporter. A removed site is not added again by votes. Votes never count as joins or activity.
 
 ## After the first flush
 

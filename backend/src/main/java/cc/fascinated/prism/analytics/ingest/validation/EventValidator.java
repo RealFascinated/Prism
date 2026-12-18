@@ -128,6 +128,7 @@ public class EventValidator {
 				}
 			});
 		}
+		registerMissing(batch.projectId(), owned, ownedValuesByKey);
 		Map<Integer, ManagedKeyCheck.Refusal> refused = ManagedKeyCheck.refusedIndexes(batch.projectId(), rejecting,
 			valuesByKey);
 		refused = ManagedKeyCheck.refusedOwnerMismatches(batch.projectId(), owned, ownedValuesByKey, refused);
@@ -148,6 +149,26 @@ public class EventValidator {
 		}
 		refusedEvents.sort(Comparator.comparingInt(RejectedEvent::index));
 		return new ValidationResult(kept, refusedEvents);
+	}
+
+	/**
+	 * Lets each owned managed key's registry add the values the batch names before refusals check them.
+	 *
+	 * @param projectId the project the batch was sent to
+	 * @param owned the registry of each owned managed key
+	 * @param ownedValuesByKey the values and owners each key's events name
+	 */
+	private static void registerMissing(UUID projectId, Map<String, ManagedKeyRegistry> owned,
+		Map<String, List<ManagedKeyCheck.OwnedValue>> ownedValuesByKey) {
+		for (Map.Entry<String, List<ManagedKeyCheck.OwnedValue>> entry : ownedValuesByKey.entrySet()) {
+			Map<String, String> owners = new LinkedHashMap<>();
+			for (ManagedKeyCheck.OwnedValue ownedValue : entry.getValue()) {
+				owners.putIfAbsent(ownedValue.value(), ownedValue.owner());
+			}
+			if (!owners.isEmpty()) {
+				owned.get(entry.getKey()).registerMissing(projectId, owners);
+			}
+		}
 	}
 
 	/**

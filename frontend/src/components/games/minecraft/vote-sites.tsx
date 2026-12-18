@@ -47,8 +47,9 @@ function reporterOptionsOf(
 
 /**
  * The vote sites list on the Votes page: each configured vote service, the server that receives
- * its votes and whether it is on. With no sites yet it shows the setup prompt and Add vote site
- * action. Viewers who cannot change settings see the list only.
+ * its votes and whether it is on. With no sites yet it explains that votes add a site
+ * automatically and shows the Add vote site action. Viewers who cannot change settings see the
+ * list only.
  *
  * @param props the project and whether the viewer may change it
  */
@@ -122,7 +123,10 @@ export function VoteSitesSection({
 			<>
 				<ChartPanel size="main">
 					<div className="flex h-full flex-col items-center justify-center gap-4 text-center">
-						<p className="text-muted-foreground">No vote sites yet.</p>
+						<p className="text-muted-foreground">
+							No vote sites yet. A site is added automatically the first time a
+							vote for it arrives.
+						</p>
 						{canEdit && (
 							<Button onClick={() => setDialogTarget({ kind: "add" })}>
 								Add vote site
@@ -157,7 +161,7 @@ export function VoteSitesSection({
 					error={sitesQuery.error}
 					onRetry={() => void sitesQuery.refetch()}
 					empty={sitesQuery.isSuccess && listedSites.length === 0}
-					emptyMessage="No vote sites yet."
+					emptyMessage="No vote sites yet. Votes add a site automatically."
 				>
 					<Table className={panelTableClassName}>
 						<TableHeader>
