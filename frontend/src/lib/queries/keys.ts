@@ -103,7 +103,6 @@ export const queryKeys = {
 		projectId: string,
 		scopeKey: string,
 		panelId: string,
-		period: "current" | "previous",
 		query: unknown,
 		from: string,
 		to: string
@@ -111,7 +110,6 @@ export const queryKeys = {
 		[
 			...queryKeys.dashboardPanels(projectId, scopeKey),
 			panelId,
-			period,
 			query,
 			from,
 			to,

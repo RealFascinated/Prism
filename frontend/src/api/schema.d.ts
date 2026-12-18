@@ -2233,6 +2233,8 @@ export interface components {
 			segment?: string
 			/** @description Source `actors` with no metric, aggregation or distribution only. Splits the baseline actors of one day by a split event on that day, and reads each group's return on the seventh day after and connected time over days one to seven. Not allowed on dashboards. */
 			segment_comparison?: components["schemas"]["SegmentComparisonRequest"]
+			/** @description Also answers the period of the same length that ends where `from` starts, in `previous`. Time series and tables without `group_by` or `cohort`; not with a metrics table, `value_buckets` or the `actors` source. Not allowed on dashboards. */
+			previous_period?: boolean
 		}
 		SegmentComparisonEvent: {
 			/** @description The event name. */
@@ -2460,6 +2462,18 @@ export interface components {
 			/** @enum {string} */
 			type: "group" | "metric"
 		}
+		QueryPreviousPeriod: {
+			/** Format: date-time */
+			from: string
+			/** Format: date-time */
+			to: string
+			/** @description Time series only: start of every bucket, epoch seconds. */
+			timestamps?: number[]
+			/** @description Time series only: the series in the order of the response's `series`. */
+			series?: components["schemas"]["QuerySeries"][]
+			/** @description Table only: one array per row, with the entries of the response's `columns`. */
+			rows?: unknown[][]
+		}
 		QueryResponse: {
 			/** Format: date-time */
 			from: string
@@ -2527,6 +2541,8 @@ export interface components {
 			sample?: components["schemas"]["ActorSample"]
 			/** @description Segment comparison answers only. */
 			segment_comparison?: components["schemas"]["SegmentComparison"]
+			/** @description Only with `previous_period`: the period of the same length before the range. */
+			previous?: components["schemas"]["QueryPreviousPeriod"]
 		}
 		QuerySeries: {
 			/** @description Key of the metric this series plots. Only with `metrics`. */

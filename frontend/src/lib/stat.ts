@@ -127,6 +127,24 @@ export function statValue(
 	}
 }
 
+/** The previous period of a response as a response of its own, so the same reduction reads it; undefined when the response has none. */
+export function previousPeriodResponse(
+	response: QueryResponse
+): QueryResponse | undefined {
+	const { previous, ...current } = response
+	if (!previous) {
+		return undefined
+	}
+	return {
+		...current,
+		from: previous.from,
+		to: previous.to,
+		timestamps: previous.timestamps,
+		series: previous.series,
+		rows: previous.rows,
+	}
+}
+
 /** Whether a stat panel compares against the previous period; a "last" (now) value has nothing to compare. */
 export function showsComparison(reduce: StatReduction): boolean {
 	return reduce !== "last"

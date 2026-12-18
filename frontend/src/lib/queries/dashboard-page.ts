@@ -4,12 +4,11 @@ import { z } from "zod"
 import { ApiError } from "@/lib/api-error"
 import { parseDashboardDefinition } from "@/lib/dashboard-definition"
 import { savedCollapsedRows, visibleDataPanels } from "@/lib/dashboard-rows"
-import { defaultStatReduction, refreshIntervalMs } from "@/lib/dashboards"
+import { refreshIntervalMs } from "@/lib/dashboards"
 import { resolveDashboardView } from "@/lib/dashboard-variables"
 import { panelQuery } from "@/lib/queries/analytics"
 import { dashboardQuery } from "@/lib/queries/dashboards"
 import { prefetchPageData } from "@/lib/queries/prefetch"
-import { showsComparison } from "@/lib/stat"
 import { timeRangeSearchSchema } from "@/lib/time-range"
 
 export const dashboardSearchSchema = timeRangeSearchSchema.extend({
@@ -57,19 +56,9 @@ export async function loadDashboardPage(
 		visibleDataPanels(
 			definition.panels,
 			savedCollapsedRows(definition.panels)
-		).flatMap((panel) => [
-			queryClient.prefetchQuery(
-				panelQuery({ ...queryInput, panel, previous: false })
-			),
-			...(panel.type === "stat" &&
-			showsComparison(panel.display?.reduce ?? defaultStatReduction)
-				? [
-						queryClient.prefetchQuery(
-							panelQuery({ ...queryInput, panel, previous: true })
-						),
-					]
-				: []),
-		])
+		).map((panel) =>
+			queryClient.prefetchQuery(panelQuery({ ...queryInput, panel }))
+		)
 	)
 	return { now }
 }

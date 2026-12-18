@@ -35,12 +35,13 @@ import {
 import { formatMetricValue, panelFormat, seriesName } from "@/lib/display"
 import { changeTone, changeToneClass } from "@/lib/change-tone"
 import { thresholdClass } from "@/lib/thresholds"
-import { type PanelQueueing, panelQuery } from "@/lib/queries/analytics"
+import { panelQuery } from "@/lib/queries/analytics"
 import { toPieData } from "@/lib/pie-data"
 import { toHeatmapData } from "@/lib/heatmap-data"
 import {
 	finishedBucketCount,
 	formatChange,
+	previousPeriodResponse,
 	showsComparison,
 	statValue,
 	undercountsWhileFilling,
@@ -194,7 +195,6 @@ export const DashboardPanel = memo(function PanelCard({
 			timeRange,
 			refetchIntervalMs: activeIntervalMs,
 			queueing,
-			previous: false,
 		})
 	)
 
@@ -251,12 +251,6 @@ export const DashboardPanel = memo(function PanelCard({
 						<StatPanel
 							panel={panel}
 							response={response}
-							projectId={projectId}
-							scopeKey={scopeKey}
-							variableValues={variableValues}
-							timeRange={timeRange}
-							refetchIntervalMs={activeIntervalMs}
-							queueing={queueing}
 							rangeEndSeconds={result.data.rangeEndSeconds}
 							elapsedMs={result.data.data.elapsed_ms}
 							updatedAt={result.dataUpdatedAt}
@@ -492,45 +486,20 @@ type StatPanelProps = {
 	rangeEndSeconds: number
 	elapsedMs: number
 	updatedAt: number
-	projectId: string
-	scopeKey: string
-	variableValues: Record<string, string>
-	timeRange: TimeRange
-	refetchIntervalMs: number | false
-	queueing: PanelQueueing
 }
 
-/** Owns the previous-period query, so only stat panels that show a change ever run it. */
+/** Reads the change against the previous period from the response it is given, so a stat is one request. */
 const StatPanel = memo(function StatContent({
 	panel,
 	response,
 	rangeEndSeconds,
 	elapsedMs,
 	updatedAt,
-	projectId,
-	scopeKey,
-	variableValues,
-	timeRange,
-	refetchIntervalMs,
-	queueing,
 }: StatPanelProps) {
 	const locale = useLocale()
 	const reduce = panel.display?.reduce ?? defaultStatReduction
 	const comparing = showsComparison(reduce)
-	const previousResult = useQuery({
-		...panelQuery({
-			projectId,
-			scopeKey,
-			panel,
-			variableValues,
-			timeRange,
-			refetchIntervalMs,
-			queueing,
-			previous: true,
-		}),
-		enabled: comparing,
-	})
-	const previous = previousResult.data?.data
+	const previous = previousPeriodResponse(response)
 	const format = panelFormat(panel.display)
 	const thresholds = panel.display?.thresholds
 	const current = statValue(

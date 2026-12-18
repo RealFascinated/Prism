@@ -578,7 +578,9 @@ export function reportingServerCount(response: GameAnalyticsResponse): number {
  * @param software the software the server registered with
  */
 export function onlineGaugeOf(software: string | undefined): string {
-	return isProxySoftware(software) ? serverGauge.proxyOnline : serverGauge.online
+	return isProxySoftware(software)
+		? serverGauge.proxyOnline
+		: serverGauge.online
 }
 
 /**

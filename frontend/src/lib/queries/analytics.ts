@@ -3,13 +3,15 @@ import { api } from "../api"
 import { requireData } from "../api-request"
 import { type DataPanel } from "../dashboards"
 import { substituteVariables } from "../dashboard-variables"
+import { defaultStatReduction } from "../dashboards"
+import { showsComparison } from "../stat"
 import { singleValueKey } from "../table-data"
 import {
 	panelPriority,
 	panelScheduler,
 	staggeredInterval,
 } from "../panel-scheduler"
-import { isRelative, resolveTimeRange, type TimeRange } from "../time-range"
+import { resolveTimeRange, type TimeRange } from "../time-range"
 import { queryKeys } from "./keys"
 import type { components } from "@/api/schema"
 
@@ -63,6 +65,28 @@ function summedStat(panel: DataPanel): boolean {
 	return panel.type === "stat" && panel.display?.reduce === "sum"
 }
 
+/**
+ * Whether the server can answer this stat's previous period in the same request: not for groups, a cohort, the actors
+ * source, a share of the cohort or a metrics table, which have no previous period to read.
+ */
+function comparable(panel: DataPanel, query: DataPanel["query"]): boolean {
+	if (
+		panel.type !== "stat" ||
+		!showsComparison(panel.display?.reduce ?? defaultStatReduction)
+	) {
+		return false
+	}
+	const metricsTable =
+		query.source === "metrics" && query.metrics !== undefined && !query.interval
+	return (
+		!metricsTable &&
+		query.source !== "actors" &&
+		!query.group_by?.length &&
+		!query.cohort &&
+		!query.metrics?.some((metric) => metric.aggregation === "share_of_cohort")
+	)
+}
+
 /** Lets the browser run a panel's query behind the others, visible panels first; leave it out to run at once (server loaders). */
 export type PanelQueueing = {
 	isVisible: () => boolean | undefined
@@ -74,14 +98,13 @@ type PanelQueryInput = {
 	panel: DataPanel
 	variableValues: Record<string, string>
 	timeRange: TimeRange
-	/** The same range shifted back by its own length, for the stat change figure. */
-	previous: boolean
 	refetchIntervalMs: number | false
 	queueing?: PanelQueueing
 }
 
 /**
- * One dashboard panel's query. The previous result stays as placeholder data while a
+ * One dashboard panel's query. A stat that shows a change also asks for the period before the range, which the same
+ * response carries. The previous result stays as placeholder data while a
  * new range, variable or refresh key loads, so panels never fall back to a skeleton. The key holds the substituted query and the raw
  * `from`/`to` text, so server and client share the cache entry for relative ranges.
  */
@@ -91,7 +114,6 @@ export function panelQuery({
 	panel,
 	variableValues,
 	timeRange,
-	previous,
 	refetchIntervalMs,
 	queueing,
 }: PanelQueryInput) {
@@ -100,8 +122,9 @@ export function panelQuery({
 		panel.type === "table" || summedStat(panel)
 			? tableQueryOf(substituted)
 			: substituted
-	const movesWithTime = isRelative(timeRange.from) || isRelative(timeRange.to)
-	const fixedPreviousPeriod = previous && !movesWithTime
+	const body = comparable(panel, query)
+		? { ...query, previous_period: true }
+		: query
 	const fetchPanel = async (
 		signal: AbortSignal | undefined
 	): Promise<PanelResult> => {
@@ -111,23 +134,21 @@ export function panelQuery({
 		}
 		const fromMs = wholeSecondsMs(resolved.from.getTime())
 		const toMs = wholeSecondsMs(resolved.to.getTime())
-		const shift = previous ? toMs - fromMs : 0
-		const body = {
-			...query,
-			from: new Date(fromMs - shift).toISOString(),
-			to: new Date(toMs - shift).toISOString(),
-		}
 		const data = requireData(
 			await api.POST("/api/v1/projects/{projectId}/query", {
 				params: { path: { projectId } },
-				body,
+				body: {
+					...body,
+					from: new Date(fromMs).toISOString(),
+					to: new Date(toMs).toISOString(),
+				},
 				signal,
 			})
 		)
 		return {
 			data,
-			rangeStartSeconds: (fromMs - shift) / 1000,
-			rangeEndSeconds: (toMs - shift) / 1000,
+			rangeStartSeconds: fromMs / 1000,
+			rangeEndSeconds: toMs / 1000,
 		}
 	}
 	return queryOptions({
@@ -135,14 +156,13 @@ export function panelQuery({
 			projectId,
 			scopeKey,
 			panel.id,
-			previous ? "previous" : "current",
-			query,
+			body,
 			timeRange.from,
 			timeRange.to
 		),
 		placeholderData: keepPreviousData,
 		refetchInterval:
-			refetchIntervalMs === false || fixedPreviousPeriod
+			refetchIntervalMs === false
 				? false
 				: staggeredInterval(refetchIntervalMs, panel.id),
 		refetchIntervalInBackground: false,
@@ -154,9 +174,7 @@ export function panelQuery({
 				? panelScheduler.run(
 						{
 							signal,
-							priority: () =>
-								panelPriority(panel.grid, queueing.isVisible()) +
-								(previous ? 50 : 0),
+							priority: () => panelPriority(panel.grid, queueing.isVisible()),
 						},
 						fetchPanel
 					)

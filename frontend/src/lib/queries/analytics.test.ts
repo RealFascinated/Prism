@@ -15,10 +15,9 @@ const input = {
 
 describe("panelQuery key", () => {
 	test("ignores refresh, queueing and visibility, so they never split the cache", () => {
-		const plain = panelQuery({ ...input, previous: false })
+		const plain = panelQuery(input)
 		const queued = panelQuery({
 			...input,
-			previous: false,
 			refetchIntervalMs: false,
 			queueing: { isVisible: () => false },
 		})
@@ -26,18 +25,32 @@ describe("panelQuery key", () => {
 	})
 })
 
-describe("panelQuery refresh", () => {
-	test("the previous period of a fixed range never refetches on its own", () => {
-		const fixed = {
-			...input,
-			timeRange: { from: "2026-01-01T00:00:00Z", to: "2026-01-08T00:00:00Z" },
-		}
-		expect(panelQuery({ ...fixed, previous: true }).refetchInterval).toBe(false)
-		expect(panelQuery({ ...fixed, previous: false }).refetchInterval).not.toBe(
-			false
-		)
-		expect(panelQuery({ ...input, previous: true }).refetchInterval).not.toBe(
-			false
-		)
+describe("panelQuery previous period", () => {
+	const comparing = {
+		...panel,
+		display: { reduce: "sum" as const },
+	}
+	const keyOf = (candidate: typeof panel) =>
+		JSON.stringify(panelQuery({ ...input, panel: candidate }).queryKey)
+
+	test("a stat that shows a change asks for it in the same request", () => {
+		expect(keyOf(comparing)).toContain('"previous_period":true')
+	})
+
+	test.each([
+		["a stat showing the latest value", panel],
+		[
+			"a stat with groups",
+			{ ...comparing, query: { ...comparing.query, group_by: ["region"] } },
+		],
+		[
+			"a stat on the actors source",
+			{
+				...comparing,
+				query: { ...comparing.query, source: "actors" as const },
+			},
+		],
+	])("%s does not", (_name, candidate) => {
+		expect(keyOf(candidate)).not.toContain("previous_period")
 	})
 })
