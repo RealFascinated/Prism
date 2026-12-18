@@ -9,6 +9,8 @@ import cc.fascinated.prism.common.time.Rfc3339;
 import cc.fascinated.prism.analytics.clickhouse.rebuild.EventsRebuildGate;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
+import cc.fascinated.prism.analytics.actor.service.ActorRulesValidator;
+import cc.fascinated.prism.analytics.actor.service.ActorTraitService;
 import cc.fascinated.prism.analytics.actor.service.maintenance.ActorMaintenance;
 import cc.fascinated.prism.analytics.ingest.clickhouse.EventWriter;
 import cc.fascinated.prism.analytics.ingest.commit.BatchKey;
@@ -75,6 +77,7 @@ public class IngestService {
 	private final ApiKeyAuthenticator authenticator;
 	private final EventValidator eventValidator;
 	private final ActorKindService actorKindService;
+	private final ActorTraitService actorTraitService;
 	private final ActorMaintenance actorMaintenance;
 	private final EventsRebuildGate eventsRebuildGate;
 	private final PackRegistry packRegistry;
@@ -89,7 +92,8 @@ public class IngestService {
 	private final Clock clock;
 
 	public IngestService(JsonMapper jsonMapper, IngestBatchParser batchParser, ApiKeyAuthenticator authenticator, EventValidator eventValidator,
-		ActorKindService actorKindService, ActorMaintenance actorMaintenance, EventsRebuildGate eventsRebuildGate,
+		ActorKindService actorKindService, ActorTraitService actorTraitService, ActorMaintenance actorMaintenance,
+		EventsRebuildGate eventsRebuildGate,
 		PackRegistry packRegistry,
 		IngestCommitter committer, MetricValidator metricValidator, MetricSeriesResolver metricSeriesResolver,
 		MetricWriter metricWriter, IngestProperties properties,
@@ -100,6 +104,7 @@ public class IngestService {
 		this.authenticator = authenticator;
 		this.eventValidator = eventValidator;
 		this.actorKindService = actorKindService;
+		this.actorTraitService = actorTraitService;
 		this.actorMaintenance = actorMaintenance;
 		this.eventsRebuildGate = eventsRebuildGate;
 		this.packRegistry = packRegistry;
@@ -204,11 +209,15 @@ public class IngestService {
 			? new ValidationResult(List.of(), List.of())
 			: eventValidator.validate(batch.events(), receivedAt, skew,
 				actorBatch(principal, rulesByKind, browserAddress));
+		Map<Boolean, List<ValidatedEvent>> eventsByTrait = result.accepted().stream()
+			.collect(Collectors.partitioningBy(event -> ActorRulesValidator.RESERVED_TRAITS_EVENT.equals(event.eventName())));
+		List<ValidatedEvent> otherEvents = eventsByTrait.get(false);
 		IngestBatch commitBatch = IngestBatch.of(batchKey);
-		if (!result.accepted().isEmpty()) {
+		if (!otherEvents.isEmpty()) {
 			commitBatch.with(CommitTable.EVENTS, EventWriter.encode(principal.projectId(), principal.retentionDays(),
-				receivedAt, result.accepted()));
+				receivedAt, otherEvents));
 		}
+		actorTraitService.upsertLatest(principal.projectId(), rulesByKind, eventsByTrait.get(true));
 		if (!hasMetrics) {
 			committer.commit(commitBatch);
 			usageCounters.recordEvents(principal.projectId(), result.accepted().size(), result.rejected().size());

@@ -8,7 +8,7 @@ public enum MinecraftServerDeletionStage {
 
 	/** Waits until the ingest requests that passed the check before the tombstone have written and flushed their rows. */
 	DRAINING_INGEST,
-	/** Removes the server's events, traits and votes. */
+	/** Removes the server's events and votes. */
 	DELETING_EVENTS,
 	/** Removes the server's metric points, then verifies none are left. */
 	DELETING_METRICS,

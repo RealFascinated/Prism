@@ -8,8 +8,8 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 /**
- * The raw events a Minecraft server sent, found by the {@code server} property. Traits and votes are events too, so the
- * same statement covers them. The predicate reads the native JSON subcolumn and adds no index, because the cost is
+ * The raw events a Minecraft server sent, found by the {@code server} property. Votes are events too, so the same
+ * statement covers them. The predicate reads the native JSON subcolumn and adds no index, because the cost is
  * measured before any is added.
  */
 @Component

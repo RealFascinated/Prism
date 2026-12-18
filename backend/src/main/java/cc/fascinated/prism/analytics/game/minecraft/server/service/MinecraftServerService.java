@@ -363,7 +363,7 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 	}
 
 	/**
-	 * Deletes a server's raw events, traits, votes and server metrics. The server becomes a tombstone at once, so ingest and
+	 * Deletes a server's raw events, votes and server metrics. The server becomes a tombstone at once, so ingest and
 	 * registration refuse its ID from then on, and the data is removed by a background job that resumes after a restart.
 	 * A request for a server that is already being deleted or was deleted returns it as it is, so repeated requests share
 	 * one job.

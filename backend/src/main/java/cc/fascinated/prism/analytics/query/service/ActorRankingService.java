@@ -1,18 +1,18 @@
 package cc.fascinated.prism.analytics.query.service;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
+import cc.fascinated.prism.analytics.actor.model.ActorTraitRow;
+import cc.fascinated.prism.analytics.actor.repository.ActorTraitRepository;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorMetric;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorPlan;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorProfileCompiler;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorRequest;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorSessionSql;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorWindow;
-import cc.fascinated.prism.analytics.query.compiler.actor.CompiledActorProfile;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
 import cc.fascinated.prism.analytics.query.compiler.shared.ServerScopeResolver;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
@@ -23,7 +23,6 @@ import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.ProjectAccess;
 import cc.fascinated.prism.identity.access.service.ProjectPermission;
 import cc.fascinated.prism.tenancy.project.model.ProjectView;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -57,9 +56,8 @@ public class ActorRankingService {
 	private final QueryProperties queryProperties;
 	private final ActorAnswerCoverageResolver coverageResolver;
 	private final ServerScopeResolver serverScopeResolver;
-	private final ActorProfileCompiler profileCompiler;
+	private final ActorTraitRepository actorTraitRepository;
 	private final ObjectMapper objectMapper;
-	private final Clock clock;
 
 	/**
 	 * Creates the service.
@@ -71,14 +69,12 @@ public class ActorRankingService {
 	 * @param queryProperties     the query limits
 	 * @param coverageResolver    pins the actor snapshot and reports the answer's coverage
 	 * @param serverScopeResolver resolves a server to its partition
-	 * @param profileCompiler     compiles the lookup of the actors' newest snapshots
+	 * @param actorTraitRepository reads the actors' latest snapshots
 	 * @param objectMapper        reads the snapshots' traits
-	 * @param clock               the clock that caps the names at the current time
 	 */
 	public ActorRankingService(AccessService accessService, ActorKindService actorKindService, PackRegistry packRegistry,
 		QueryRunner queryRunner, QueryProperties queryProperties, ActorAnswerCoverageResolver coverageResolver,
-		ServerScopeResolver serverScopeResolver, ActorProfileCompiler profileCompiler, ObjectMapper objectMapper,
-		Clock clock) {
+		ServerScopeResolver serverScopeResolver, ActorTraitRepository actorTraitRepository, ObjectMapper objectMapper) {
 		this.accessService = accessService;
 		this.actorKindService = actorKindService;
 		this.packRegistry = packRegistry;
@@ -86,9 +82,8 @@ public class ActorRankingService {
 		this.queryProperties = queryProperties;
 		this.coverageResolver = coverageResolver;
 		this.serverScopeResolver = serverScopeResolver;
-		this.profileCompiler = profileCompiler;
+		this.actorTraitRepository = actorTraitRepository;
 		this.objectMapper = objectMapper;
-		this.clock = clock;
 	}
 
 	/**
@@ -134,7 +129,7 @@ public class ActorRankingService {
 		int sessions = records.column("sessions");
 		int connectedMs = records.column("connected_ms");
 		int activeMs = records.findColumn("active_ms");
-		Map<String, String> names = playerNames(authorisedProjectId, kind, records, actorIdColumn, nameAsOf(to));
+		Map<String, String> names = playerNames(authorisedProjectId, kind, records, actorIdColumn);
 		List<PlaytimeRankingRow> rows = records.stream().map((record) -> {
 			String actorId = record.getString(actorIdColumn);
 			return new PlaytimeRankingRow(actorId, names.get(actorId), record.getLong(sessions),
@@ -161,41 +156,27 @@ public class ActorRankingService {
 	}
 
 	/**
-	 * Reads the names of the ranked actors from their newest snapshot as of the range end, capped at the current time.
+	 * Reads the names of the ranked actors from their latest snapshots, in one query.
 	 *
 	 * @param projectId     the authorised project
 	 * @param kind          the actor kind
 	 * @param records       the ranked rows
 	 * @param actorIdColumn the position of the actor id in the ranked rows
-	 * @param to            the instant the names are read at
 	 * @return the name of each actor that has a {@code player_name} trait, keyed by actor id
 	 */
-	private Map<String, String> playerNames(UUID projectId, String kind, List<ClickHouseRow> records, int actorIdColumn,
-		Instant to) {
+	private Map<String, String> playerNames(UUID projectId, String kind, List<ClickHouseRow> records, int actorIdColumn) {
 		Map<String, String> names = new HashMap<>();
 		if (records.isEmpty()) {
 			return names;
 		}
 		List<String> actorIds = records.stream().map((record) -> record.getString(actorIdColumn)).toList();
-		CompiledActorProfile compiled = profileCompiler.compileLatestTraits(projectId, kind, actorIds, to);
-		QueryResult<ClickHouseRow> traits = queryRunner.run(compiled.sql(), compiled.parameters(), Map.of());
-		int traitsColumn = traits.column(ActorProfileCompiler.TRAITS_COLUMN);
-		int traitActorIdColumn = traits.column("actor_id");
-		for (ClickHouseRow row : traits) {
-			JsonNode name = readTraits(row.getString(traitsColumn)).get(PLAYER_NAME_TRAIT);
+		for (ActorTraitRow trait : actorTraitRepository.findByProjectIdAndActorKindAndActorIdIn(projectId, kind, actorIds)) {
+			JsonNode name = readTraits(trait.getTraits()).get(PLAYER_NAME_TRAIT);
 			if (name != null && name.isString()) {
-				names.put(row.getString(traitActorIdColumn), name.asString());
+				names.put(trait.getActorId(), name.asString());
 			}
 		}
 		return names;
-	}
-
-	/**
-	 * @return the range end, capped at the current time, which is the instant the names are read at
-	 */
-	private Instant nameAsOf(Instant to) {
-		Instant now = this.clock.instant();
-		return to.isAfter(now) ? now : to;
 	}
 
 	/**

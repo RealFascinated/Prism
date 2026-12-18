@@ -95,7 +95,7 @@ An event that belongs to an actor sends `actor_kind` and `actor_id` together, or
 
 ### Trait snapshots
 
-Send `prism.actor_traits` with the actor's pair and a `trait_revision` (a UUIDv7). Both clients add the revision for you, so use `traits(actor, traits)` rather than building the event by hand. Each snapshot replaces the whole profile, it is not a patch: send every trait the actor has on each snapshot, and a trait left out of the newest snapshot is gone from the profile. The profile is the newest retained snapshot by event time, then by revision. Partition keys of the kind are not traits and are left out of the profile.
+Send `prism.actor_traits` with the actor's pair and a `trait_revision` (a UUIDv7). Both clients add the revision for you, so use `traits(actor, traits)` rather than building the event by hand. Each snapshot replaces the whole profile, it is not a patch: send every trait the actor has on each snapshot, and a trait left out of the newest snapshot is gone from the profile. The profile is the latest snapshot by event time, then by revision, and it is kept until a newer snapshot replaces it; it is not subject to retention. Partition keys of the kind are not traits and are left out of the profile.
 
 ## Registering a Minecraft server
 
