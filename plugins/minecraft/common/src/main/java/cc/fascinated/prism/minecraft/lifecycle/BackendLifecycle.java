@@ -6,7 +6,6 @@ import cc.fascinated.prism.client.lifecycle.IdleActivitySource;
 import cc.fascinated.prism.client.lifecycle.LifecycleOptions;
 import cc.fascinated.prism.minecraft.config.PaperSessionsSection;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -22,7 +21,6 @@ public final class BackendLifecycle {
 
 	private static final String LAYER_KEY = "layer";
 	private static final String LAYER_VALUE = "backend";
-	private static final String PLAYER_NAME_KEY = "player_name";
 	private static final String ACTOR_KIND = "player";
 	private static final String JOIN_EVENT = "player.join";
 	private static final String HEARTBEAT_EVENT = "player.heartbeat";
@@ -68,16 +66,13 @@ public final class BackendLifecycle {
 	 * @return true when the join was queued, false when the player was already joined or the queue refused it
 	 */
 	public boolean join(UUID playerUuid, String playerName, Map<String, Object> joinProperties, Map<String, Object> traits) {
-		Map<String, Object> properties = new LinkedHashMap<>(joinProperties);
-		properties.put(PLAYER_NAME_KEY, playerName);
+		Map<String, Object> properties = TraitSnapshots.withPlayerName(playerName, joinProperties);
 		Actor actor = actorOf(playerUuid);
 		if (!lifecycle.join(actor, properties)) {
 			return false;
 		}
 		joinedPlayers.add(playerUuid);
-		Map<String, Object> snapshot = new LinkedHashMap<>(traits);
-		snapshot.put(PLAYER_NAME_KEY, playerName);
-		destination.traits(actor, snapshot);
+		destination.traits(actor, TraitSnapshots.withPlayerName(playerName, traits));
 		return true;
 	}
 

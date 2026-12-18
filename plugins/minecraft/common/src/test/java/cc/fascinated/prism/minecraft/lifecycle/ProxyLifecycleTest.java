@@ -31,4 +31,25 @@ final class ProxyLifecycleTest {
 			Assertions.assertEquals(join.playerUuid().toString(), point.properties().get("player_uuid"), point.name());
 		}
 	}
+
+	@Test
+	void testJoinSendsPlayerNameTraitSnapshotOncePerConnection() {
+		PluginHarness.FakeDestination destination = new PluginHarness.FakeDestination(null, null, null);
+		ProxyLifecycle lifecycle = new ProxyLifecycle(destination, Duration.ofSeconds(60));
+		UUID connectionId = UUID.randomUUID();
+		var join = PluginHarness.proxyJoin(connectionId, null);
+		EntryReporter reporter = new EntryReporter();
+		try {
+			lifecycle.join(reporter, false, join);
+			lifecycle.join(reporter, false, join);
+		} finally {
+			lifecycle.close();
+		}
+
+		Assertions.assertEquals(1, destination.traitPoints.size());
+		Point snapshot = destination.traitPoints.get(0);
+		Assertions.assertEquals(join.playerUuid().toString(), snapshot.actor().id());
+		Assertions.assertEquals("player", snapshot.actor().kind());
+		Assertions.assertEquals(join.playerName(), snapshot.properties().get("player_name"));
+	}
 }
