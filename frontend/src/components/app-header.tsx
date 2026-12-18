@@ -57,6 +57,10 @@ export function AppHeader() {
 				.filter((label) => label !== undefined)
 				.at(-1),
 	})
+	const onAdminOverview = useMatch({
+		from: "/_app/admin/",
+		shouldThrow: false,
+	})
 	const onAdminMetrics = useMatch({
 		from: "/_app/admin/metrics",
 		shouldThrow: false,
@@ -68,7 +72,12 @@ export function AppHeader() {
 	})
 
 	const crumbs: { key: string; label: string; link?: ReactElement }[] = []
-	if (onAdminMetrics) {
+	if (onAdminOverview) {
+		crumbs.push(
+			{ key: "section", label: "Admin" },
+			{ key: "page", label: "Overview" }
+		)
+	} else if (onAdminMetrics) {
 		crumbs.push(
 			{ key: "section", label: "Admin" },
 			{ key: "page", label: "Metrics" }

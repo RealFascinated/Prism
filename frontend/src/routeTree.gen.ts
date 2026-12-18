@@ -24,6 +24,7 @@ import { Route as AppAdminRouteRouteImport } from './routes/_app/admin/route'
 import { Route as AppOrgSlugIndexRouteImport } from './routes/_app/$orgSlug/index'
 import { Route as AppOrgSlugProjectSlugRouteRouteImport } from './routes/_app/$orgSlug/$projectSlug/route'
 import { Route as AppOrgSlugSettingsRouteImport } from './routes/_app/$orgSlug/settings'
+import { Route as AppAdminIndexRouteImport } from './routes/_app/admin/index'
 import { Route as AppAdminMetricsRouteImport } from './routes/_app/admin/metrics'
 import { Route as AppOrgSlugProjectSlugIndexRouteImport } from './routes/_app/$orgSlug/$projectSlug/index'
 import { Route as AppOrgSlugProjectSlugDomainsRouteImport } from './routes/_app/$orgSlug/$projectSlug/domains'
@@ -113,6 +114,11 @@ const AppOrgSlugSettingsRoute = AppOrgSlugSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
   getParentRoute: () => AppOrgSlugRouteRoute,
+} as any)
+const AppAdminIndexRoute = AppAdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppAdminRouteRoute,
 } as any)
 const AppAdminMetricsRoute = AppAdminMetricsRouteImport.update({
   id: '/metrics',
@@ -214,6 +220,7 @@ export interface FileRoutesByFullPath {
   '/$orgSlug/settings': typeof AppOrgSlugSettingsRoute
   '/admin/metrics': typeof AppAdminMetricsRoute
   '/$orgSlug/': typeof AppOrgSlugIndexRoute
+  '/admin/': typeof AppAdminIndexRoute
   '/$orgSlug/$projectSlug/domains': typeof AppOrgSlugProjectSlugDomainsRoute
   '/$orgSlug/$projectSlug/overview': typeof AppOrgSlugProjectSlugOverviewRoute
   '/$orgSlug/$projectSlug/retention': typeof AppOrgSlugProjectSlugRetentionRoute
@@ -235,13 +242,13 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/setup': typeof SetupRoute
   '/verify-email': typeof VerifyEmailRoute
-  '/admin': typeof AppAdminRouteRouteWithChildren
   '/access-tokens': typeof AppAccessTokensRoute
   '/account': typeof AppAccountRoute
   '/': typeof AppIndexRoute
   '/$orgSlug/settings': typeof AppOrgSlugSettingsRoute
   '/admin/metrics': typeof AppAdminMetricsRoute
   '/$orgSlug': typeof AppOrgSlugIndexRoute
+  '/admin': typeof AppAdminIndexRoute
   '/$orgSlug/$projectSlug/domains': typeof AppOrgSlugProjectSlugDomainsRoute
   '/$orgSlug/$projectSlug/overview': typeof AppOrgSlugProjectSlugOverviewRoute
   '/$orgSlug/$projectSlug/retention': typeof AppOrgSlugProjectSlugRetentionRoute
@@ -274,6 +281,7 @@ export interface FileRoutesById {
   '/_app/$orgSlug/settings': typeof AppOrgSlugSettingsRoute
   '/_app/admin/metrics': typeof AppAdminMetricsRoute
   '/_app/$orgSlug/': typeof AppOrgSlugIndexRoute
+  '/_app/admin/': typeof AppAdminIndexRoute
   '/_app/$orgSlug/$projectSlug/domains': typeof AppOrgSlugProjectSlugDomainsRoute
   '/_app/$orgSlug/$projectSlug/overview': typeof AppOrgSlugProjectSlugOverviewRoute
   '/_app/$orgSlug/$projectSlug/retention': typeof AppOrgSlugProjectSlugRetentionRoute
@@ -306,6 +314,7 @@ export interface FileRouteTypes {
     | '/$orgSlug/settings'
     | '/admin/metrics'
     | '/$orgSlug/'
+    | '/admin/'
     | '/$orgSlug/$projectSlug/domains'
     | '/$orgSlug/$projectSlug/overview'
     | '/$orgSlug/$projectSlug/retention'
@@ -327,13 +336,13 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/setup'
     | '/verify-email'
-    | '/admin'
     | '/access-tokens'
     | '/account'
     | '/'
     | '/$orgSlug/settings'
     | '/admin/metrics'
     | '/$orgSlug'
+    | '/admin'
     | '/$orgSlug/$projectSlug/domains'
     | '/$orgSlug/$projectSlug/overview'
     | '/$orgSlug/$projectSlug/retention'
@@ -365,6 +374,7 @@ export interface FileRouteTypes {
     | '/_app/$orgSlug/settings'
     | '/_app/admin/metrics'
     | '/_app/$orgSlug/'
+    | '/_app/admin/'
     | '/_app/$orgSlug/$projectSlug/domains'
     | '/_app/$orgSlug/$projectSlug/overview'
     | '/_app/$orgSlug/$projectSlug/retention'
@@ -496,6 +506,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/$orgSlug/settings'
       preLoaderRoute: typeof AppOrgSlugSettingsRouteImport
       parentRoute: typeof AppOrgSlugRouteRoute
+    }
+    '/_app/admin/': {
+      id: '/_app/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AppAdminIndexRouteImport
+      parentRoute: typeof AppAdminRouteRoute
     }
     '/_app/admin/metrics': {
       id: '/_app/admin/metrics'
@@ -661,10 +678,12 @@ const AppOrgSlugRouteRouteWithChildren = AppOrgSlugRouteRoute._addFileChildren(
 
 interface AppAdminRouteRouteChildren {
   AppAdminMetricsRoute: typeof AppAdminMetricsRoute
+  AppAdminIndexRoute: typeof AppAdminIndexRoute
 }
 
 const AppAdminRouteRouteChildren: AppAdminRouteRouteChildren = {
   AppAdminMetricsRoute: AppAdminMetricsRoute,
+  AppAdminIndexRoute: AppAdminIndexRoute,
 }
 
 const AppAdminRouteRouteWithChildren = AppAdminRouteRoute._addFileChildren(
@@ -701,12 +720,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-  }
-}

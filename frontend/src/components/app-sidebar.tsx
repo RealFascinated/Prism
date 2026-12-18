@@ -398,6 +398,10 @@ export function AppSidebar({
 		from: "/_app/$orgSlug/settings",
 		shouldThrow: false,
 	})
+	const onAdminOverview = useMatch({
+		from: "/_app/admin/",
+		shouldThrow: false,
+	})
 	const onAdminMetrics = useMatch({
 		from: "/_app/admin/metrics",
 		shouldThrow: false,
@@ -518,6 +522,16 @@ export function AppSidebar({
 						<SidebarGroupLabel>Admin</SidebarGroupLabel>
 						<SidebarGroupContent>
 							<SidebarMenu>
+								<SidebarMenuItem>
+									<SidebarMenuButton
+										isActive={!!onAdminOverview}
+										tooltip="Overview"
+										render={<Link to="/admin" />}
+									>
+										<ActivityIcon />
+										<span>Overview</span>
+									</SidebarMenuButton>
+								</SidebarMenuItem>
 								<SidebarMenuItem>
 									<SidebarMenuButton
 										isActive={!!onAdminMetrics}
