@@ -14,6 +14,7 @@ import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
 import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
+import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseTimestamps;
 import cc.fascinated.prism.common.exception.ApiException;
@@ -74,6 +75,9 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 	private ActorKindRepository actorKindRepository;
 
 	@Autowired
+	private ActorKindService actorKindService;
+
+	@Autowired
 	private ActorDayBackfillService actorDayBackfillService;
 
 	@Autowired
@@ -102,6 +106,11 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 		assertThatThrownBy(() -> actorMaintenance.requireOpen(projectId))
 			.isInstanceOfSatisfying(ApiException.class, (exception) -> assertThat(exception.getCode())
 				.isEqualTo("project_maintenance"));
+		for (Set<String> batchKinds : List.of(Set.<String>of(), Set.of("other"))) {
+			assertThatThrownBy(() -> actorKindService.resolveForIngest(projectId, batchKinds))
+				.isInstanceOfSatisfying(ApiException.class, (exception) -> assertThat(exception.getCode())
+					.isEqualTo("project_maintenance"));
+		}
 
 		actorMaintenance.fence(projectId);
 		assertThat(kind(projectId).getEpoch()).isEqualTo(epoch + 1);
@@ -110,6 +119,8 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 		assertThat(kind(projectId).isFenced()).isFalse();
 		assertThat(kind(projectId).getEpoch()).isEqualTo(epoch + 2);
 		actorMaintenance.requireOpen(projectId);
+		assertThat(actorKindService.resolveForIngest(projectId, Set.of())).isEmpty();
+		assertThat(actorKindService.resolveForIngest(projectId, Set.of(KIND, "other"))).containsOnlyKeys(KIND);
 	}
 
 	@Test

@@ -7,6 +7,7 @@ import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -56,13 +57,20 @@ public class SessionReader {
 	private static final String REVISION_FILTER = " AND publish_revision <= {revision:UInt64}";
 	private static final String OPEN_ACTORS = "SELECT DISTINCT actor_id FROM (" + newestVersions(REVISION_FILTER) + ") "
 		+ "WHERE superseded_flag = 0 AND close_reason IN ('open', 'pending') ORDER BY actor_id";
-	private static final String ACTOR_FILTER = " AND actor_id = {actorId:String}";
+	private static final String ACTORS_FILTER = " AND actor_id IN {actorIds:Array(String)}";
 	private static final String VISIBLE_SESSIONS = "SELECT * FROM (" + newestVersions(VISIBLE_FILTER) + ") "
 		+ "WHERE superseded_flag = 0 AND ended_ms > {from:Int64} ORDER BY started_ms, partition_key";
 	private static final String CARRY_IN_MAX_END = "SELECT count() AS visible_count, max(ended_ms) AS max_end_ms "
 		+ "FROM (" + newestVersions(CARRY_IN_FILTER) + ") WHERE superseded_flag = 0";
-	private static final String NEWEST_OF_ACTOR = "SELECT * FROM (" + newestVersions(ACTOR_FILTER) + ") "
-		+ "ORDER BY started_ms, partition_key";
+	private static final String NEWEST_OF_ACTORS = "SELECT * FROM (" + newestVersions(ACTORS_FILTER) + ") "
+		+ "ORDER BY actor_id, started_ms, partition_key";
+	/** The most actors one read of stored versions names, which bounds the rows it holds at once. */
+	private static final int ACTORS_PER_READ = 500;
+	/**
+	 * The most actor ID characters one read names. The IDs travel as a query parameter, so this keeps the request well
+	 * under ClickHouse's URI limit even when every ID is as long as ingest allows.
+	 */
+	private static final int ACTOR_ID_CHARS_PER_READ = 64 * 1024;
 
 	private final Client client;
 	private final ObjectMapper objectMapper;
@@ -115,18 +123,50 @@ public class SessionReader {
 	}
 
 	/**
-	 * Lists the newest stored version of every session of one actor, tombstones included, at any revision. Publication
-	 * compares these with the replay, so a session already superseded is recognised as such.
+	 * Lists the newest stored version of every session of several actors, tombstones included, at any revision, in one
+	 * query. Publication compares these with the replay, so a session already superseded is recognised as such.
 	 *
-	 * @param projectId the project the actor belongs to
+	 * @param projectId the project the actors belong to
 	 * @param actorKind the actor kind
-	 * @param actorId the actor
-	 * @return the newest version of each session key
+	 * @param actorIds the actors, at most one batch of {@link #readBatches}
+	 * @return the newest version of each session key, grouped by actor and ordered by start and partition; an actor
+	 *         with no stored session is absent
 	 */
-	public List<SessionRow> newestVersionsOfActor(UUID projectId, String actorKind, String actorId) {
-		return client.queryAll(NEWEST_OF_ACTOR, Map.of("projectId", projectId.toString(), "actorKind", actorKind,
-				"actorId", actorId)).stream()
-			.map((record) -> toRow(record, projectId, actorKind)).toList();
+	public Map<String, List<SessionRow>> newestVersionsOfActors(UUID projectId, String actorKind,
+		List<String> actorIds) {
+		Map<String, List<SessionRow>> rowsByActor = HashMap.newHashMap(actorIds.size());
+		for (GenericRecord record : client.queryAll(NEWEST_OF_ACTORS, Map.of("projectId", projectId.toString(),
+			"actorKind", actorKind, "actorIds", actorIds))) {
+			SessionRow row = toRow(record, projectId, actorKind);
+			rowsByActor.computeIfAbsent(row.actorId(), (actorId) -> new ArrayList<>()).add(row);
+		}
+		return rowsByActor;
+	}
+
+	/**
+	 * Splits actors into the batches {@link #newestVersionsOfActors} reads at once, keeping their order. A batch is
+	 * bounded by its actor count and by the total length of its IDs.
+	 *
+	 * @param actorIds the actors
+	 * @return the consecutive batches, empty when there are no actors
+	 */
+	public static List<List<String>> readBatches(List<String> actorIds) {
+		List<List<String>> batches = new ArrayList<>();
+		int batchStart = 0;
+		int batchChars = 0;
+		for (int i = 0; i < actorIds.size(); i++) {
+			int length = actorIds.get(i).length();
+			if (i > batchStart && (i - batchStart == ACTORS_PER_READ || batchChars + length > ACTOR_ID_CHARS_PER_READ)) {
+				batches.add(actorIds.subList(batchStart, i));
+				batchStart = i;
+				batchChars = 0;
+			}
+			batchChars += length;
+		}
+		if (batchStart < actorIds.size()) {
+			batches.add(actorIds.subList(batchStart, actorIds.size()));
+		}
+		return batches;
 	}
 
 	/**

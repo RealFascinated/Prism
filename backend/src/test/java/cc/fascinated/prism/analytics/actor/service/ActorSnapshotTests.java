@@ -109,7 +109,7 @@ class ActorSnapshotTests extends IntegrationTestBase {
 	 */
 	private void publish(UUID owner, long revision, List<SessionInterval> replayed) {
 		SessionFixtures.insertStoredSessions(client, SessionDiff.diff(target(owner, ACTOR, revision), replayed,
-			reader.newestVersionsOfActor(owner, KIND, ACTOR)));
+			reader.newestVersionsOfActors(owner, KIND, List.of(ACTOR)).getOrDefault(ACTOR, List.of())));
 	}
 
 	/**

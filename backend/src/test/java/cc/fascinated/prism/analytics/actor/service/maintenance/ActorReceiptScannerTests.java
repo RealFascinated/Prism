@@ -39,7 +39,7 @@ class ActorReceiptScannerTests extends SessionStoreTestBase {
 		List.of(new Stream("backend", false, List.of("backend"), "player.join", "player.heartbeat", "player.quit", null,
 			60, null)), null, List.of(), List.of(), null);
 	private static final ActorBuildProperties PROPERTIES = new ActorBuildProperties(Duration.ofSeconds(30),
-		Duration.ofSeconds(5), Duration.ofSeconds(10), 2, Duration.ofMinutes(5), Duration.ofHours(1), true);
+		Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofMinutes(5), Duration.ofHours(1), true);
 
 	private final UUID projectId = UUID.randomUUID();
 	private final UUID otherProjectId = UUID.randomUUID();
@@ -110,15 +110,6 @@ class ActorReceiptScannerTests extends SessionStoreTestBase {
 		insertEvent(projectId, "player.join", "returned", outageEventAt, HORIZON - 5 * SECOND);
 
 		assertThat(scan(projectId, 1L, PREVIOUS_HORIZON, HORIZON)).containsExactly("returned");
-	}
-
-	@Test
-	void actorsSharingATimestampAcrossPageEdgesAreReturnedOnce() {
-		for (String actorId : List.of("a1", "a2", "a3", "a4", "a5")) {
-			insertEvent(projectId, "player.join", actorId, BASE + 1_005 * SECOND, BASE + 1_005 * SECOND);
-		}
-
-		assertThat(scan(projectId, 1L, PREVIOUS_HORIZON, HORIZON)).containsExactly("a1", "a2", "a3", "a4", "a5");
 	}
 
 	@Test

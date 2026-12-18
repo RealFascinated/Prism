@@ -12,7 +12,6 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param asyncFlushAllowance how long an asynchronous insert may take to become visible
  * @param safetyMargin extra time held back on top of the flush allowance
  * @param flushWindow the asynchronous flush window; receipts are re-read over two of these before the watermark
- * @param receiptPageSize rows per keyset page while scanning receipts
  * @param readerLifetime the longest a reader may keep one published revision pinned; a superseded version is kept at
  *                       least this long after it was written
  * @param maxHorizonSpan the most receipt watermark one publication advances over; a longer backlog is published over
@@ -25,7 +24,6 @@ public record ActorBuildProperties(
 	@DefaultValue("60s") Duration asyncFlushAllowance,
 	@DefaultValue("5s") Duration safetyMargin,
 	@DefaultValue("10s") Duration flushWindow,
-	@DefaultValue("1000") int receiptPageSize,
 	@DefaultValue("5m") Duration readerLifetime,
 	@DefaultValue("1h") Duration maxHorizonSpan,
 	@DefaultValue("true") boolean enabled) {

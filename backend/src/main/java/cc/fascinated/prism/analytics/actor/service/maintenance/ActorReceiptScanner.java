@@ -39,10 +39,9 @@ public class ActorReceiptScanner {
 		+ "AND timestamp <= fromUnixTimestamp64Milli({horizon:Int64}) "
 		+ "AND timestamp >= fromUnixTimestamp64Milli({floor:Int64}) "
 		+ "AND received_at < fromUnixTimestamp64Milli({horizon:Int64})";
-	private static final String ACTIVE_ACTOR_PAGE = "SELECT DISTINCT actor_id FROM events "
+	private static final String ACTIVE_ACTORS = "SELECT DISTINCT actor_id FROM events "
 		+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
-		+ "AND actor_id > {after:String} AND actor_id != '' AND NOT has({heartbeats:Array(String)}, event_name) AND %s "
-		+ "ORDER BY actor_id LIMIT {pageSize:UInt64}";
+		+ "AND actor_id != '' AND NOT has({heartbeats:Array(String)}, event_name) AND %s";
 
 	private final Client client;
 	private final ActorBuildProperties properties;
@@ -52,7 +51,7 @@ public class ActorReceiptScanner {
 	 * Creates the scanner.
 	 *
 	 * @param client the default ClickHouse client
-	 * @param properties the flush window the receipt overlap is derived from, and the page size
+	 * @param properties the flush window the receipt overlap is derived from
 	 * @param sessionReader lists the actors with open sessions
 	 */
 	public ActorReceiptScanner(Client client, ActorBuildProperties properties, SessionReader sessionReader) {
@@ -171,29 +170,20 @@ public class ActorReceiptScanner {
 	}
 
 	/**
-	 * Walks the matching actors in keyset pages, so a page is the only thing held at once.
+	 * Lists the distinct matching actors in one read. The receipt filters are not a prefix of the events sort key, so
+	 * every keyset page would re-read the whole window; one read touches each row once, and the caller sorts the result.
 	 *
 	 * @param timePredicate the time filter, which names its parameters
-	 * @param parameters the query parameters, without the paging cursor
-	 * @return the actor IDs that matched
+	 * @param parameters the query parameters
+	 * @return the actor IDs that matched, in no particular order
 	 */
 	private List<String> collectActors(String timePredicate, Map<String, Object> parameters) {
-		String statement = ACTIVE_ACTOR_PAGE.formatted(timePredicate);
-		List<String> actors = new ArrayList<>();
-		String after = "";
-		while (true) {
-			Map<String, Object> pageParameters = new HashMap<>(parameters);
-			pageParameters.put("after", after);
-			pageParameters.put("pageSize", properties.receiptPageSize());
-			List<GenericRecord> records = client.queryAll(statement, pageParameters);
-			for (GenericRecord record : records) {
-				actors.add(record.getString("actor_id"));
-			}
-			if (records.size() < properties.receiptPageSize()) {
-				return actors;
-			}
-			after = actors.getLast();
+		List<GenericRecord> records = client.queryAll(ACTIVE_ACTORS.formatted(timePredicate), parameters);
+		List<String> actors = new ArrayList<>(records.size());
+		for (GenericRecord record : records) {
+			actors.add(record.getString("actor_id"));
 		}
+		return actors;
 	}
 
 	/**

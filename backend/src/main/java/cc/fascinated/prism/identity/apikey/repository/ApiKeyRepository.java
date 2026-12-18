@@ -1,5 +1,6 @@
 package cc.fascinated.prism.identity.apikey.repository;
 
+import cc.fascinated.prism.identity.apikey.model.ActiveApiKey;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyRow;
 import java.time.Instant;
 import java.util.List;
@@ -13,12 +14,15 @@ import org.springframework.transaction.annotation.Transactional;
 public interface ApiKeyRepository extends JpaRepository<ApiKeyRow, UUID> {
 
 	/**
-	 * Finds a non-revoked key by its hash together with its project, which is fetched in the same query.
+	 * Finds a non-revoked key by its hash with the project fields authentication needs, as one row and without loading
+	 * either entity.
 	 *
 	 * @param keyHash the SHA-256 of the raw API key
 	 */
-	@Query("SELECT k FROM ApiKeyRow k JOIN FETCH k.project WHERE k.keyHash = :keyHash AND k.revokedAt IS NULL")
-	Optional<ApiKeyRow> findActiveByKeyHash(byte[] keyHash);
+	@Query("SELECT new cc.fascinated.prism.identity.apikey.model.ActiveApiKey(k.id, p.id, k.kind, k.allowedOrigins, "
+		+ "k.lastUsedAt, p.retentionDays, p.type, p.archivedAt) "
+		+ "FROM ApiKeyRow k JOIN k.project p WHERE k.keyHash = :keyHash AND k.revokedAt IS NULL")
+	Optional<ActiveApiKey> findActiveByKeyHash(byte[] keyHash);
 
 	@Query("SELECT k FROM ApiKeyRow k WHERE k.project.id = :projectId ORDER BY k.createdAt DESC, k.id")
 	List<ApiKeyRow> findAllOfProject(UUID projectId);

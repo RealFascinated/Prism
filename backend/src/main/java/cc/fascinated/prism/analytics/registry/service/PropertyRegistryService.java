@@ -78,21 +78,25 @@ public class PropertyRegistryService {
 	public void refreshProject(UUID projectId) {
 		Instant since = eventRepository.findNewestSighting(projectId).map((newest) -> newest.minus(properties.overlap()))
 			.orElseGet(() -> clock.instant().minus(properties.initialLookback()));
-		scanner.scanProperties(projectId, since, (page) -> {
-			for (ScannedProperty property : page) {
-				propertyRegistryUpsert(projectId, property);
-			}
-		});
+		scanner.scanProperties(projectId, since, (page) -> upsertProperties(projectId, page));
 		List<ScannedEvent> events = new ArrayList<>();
 		scanner.scanEventNames(projectId, since, events::addAll);
-		for (ScannedEvent event : events) {
-			eventRepository.upsert(projectId, event.eventName(), event.firstSeen(), event.lastSeen());
+		if (!events.isEmpty()) {
+			eventRepository.upsertAll(projectId, events.stream().map(ScannedEvent::eventName).toArray(String[]::new),
+				events.stream().map(ScannedEvent::firstSeen).toArray(Instant[]::new),
+				events.stream().map(ScannedEvent::lastSeen).toArray(Instant[]::new));
 		}
 	}
 
-	private void propertyRegistryUpsert(UUID projectId, ScannedProperty property) {
-		propertyRepository.upsert(projectId, property.eventName(), property.key(),
-			String.join(",", observedTypes(property.types())), property.firstSeen(), property.lastSeen());
+	private void upsertProperties(UUID projectId, List<ScannedProperty> page) {
+		if (page.isEmpty()) {
+			return;
+		}
+		propertyRepository.upsertAll(projectId, page.stream().map(ScannedProperty::eventName).toArray(String[]::new),
+			page.stream().map(ScannedProperty::key).toArray(String[]::new),
+			page.stream().map((property) -> String.join(",", observedTypes(property.types()))).toArray(String[]::new),
+			page.stream().map(ScannedProperty::firstSeen).toArray(Instant[]::new),
+			page.stream().map(ScannedProperty::lastSeen).toArray(Instant[]::new));
 	}
 
 	/**

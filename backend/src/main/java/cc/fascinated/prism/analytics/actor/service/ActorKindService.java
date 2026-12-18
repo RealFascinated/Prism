@@ -5,8 +5,10 @@ import cc.fascinated.prism.analytics.actor.dto.ActorKindResponse;
 import cc.fascinated.prism.analytics.actor.dto.ActorPresetResponse;
 import cc.fascinated.prism.analytics.actor.model.ActorBackfillTarget;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
+import cc.fascinated.prism.analytics.actor.model.ActorKindRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
+import cc.fascinated.prism.analytics.actor.service.maintenance.ActorMaintenance;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
@@ -159,11 +161,31 @@ public class ActorKindService {
 	 * @param kinds the kind names to read
 	 * @return the published rules keyed by kind
 	 */
-	@Transactional(readOnly = true)
 	public Map<String, ActorRules> resolve(UUID projectId, Collection<String> kinds) {
 		Map<String, ActorRules> rulesByKind = new HashMap<>();
-		for (ActorKindRow row : actorKindRepository.findOfProjectKinds(projectId, kinds)) {
-			rulesByKind.put(row.getKind(), readRules(row.getRules()));
+		for (ActorKindRules row : actorKindRepository.findRulesOfKinds(projectId, kinds)) {
+			rulesByKind.put(row.kind(), readRules(row.rules()));
+		}
+		return rulesByKind;
+	}
+
+	/**
+	 * Reads the published rules of the kinds an ingest batch names and refuses the batch while its project is fenced. The
+	 * fence and the rules come from one statement that runs outside a transaction, so a batch costs one round trip here.
+	 *
+	 * @param projectId the project, which must come from the authenticated key, never the request
+	 * @param kinds the kind names the batch uses; may be empty, which still checks the fence
+	 * @return the published rules keyed by kind, without the kinds the project has not enabled
+	 * @throws ApiException 503 {@code project_maintenance} while a mutation holds the project's fence
+	 */
+	public Map<String, ActorRules> resolveForIngest(UUID projectId, Collection<String> kinds) {
+		List<ActorKindRules> rows = actorKindRepository.findRulesOfKindsOrFenced(projectId, kinds);
+		Map<String, ActorRules> rulesByKind = HashMap.newHashMap(rows.size());
+		for (ActorKindRules row : rows) {
+			if (row.fenced()) {
+				throw ActorMaintenance.projectMaintenance();
+			}
+			rulesByKind.put(row.kind(), readRules(row.rules()));
 		}
 		return rulesByKind;
 	}

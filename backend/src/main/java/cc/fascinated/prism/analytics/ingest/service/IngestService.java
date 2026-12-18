@@ -163,14 +163,8 @@ public class IngestService {
 		if (body.failure() != null) {
 			throw body.failure();
 		}
-		actorMaintenance.requireOpen(principal.projectId());
-
-		JsonNode root;
-		try {
-			root = jsonMapper.readTree(body.bytes());
-		} catch (JacksonException exception) {
-			throw invalidBatch("The body must be a JSON object");
-		}
+		JsonNode root = readRoot(body.bytes());
+		Map<String, ActorRules> rulesByKind = actorKindService.resolveForIngest(principal.projectId(), actorKindsOf(root));
 		if (root == null || !root.isObject()) {
 			throw invalidBatch("The body must be a JSON object");
 		}
@@ -199,7 +193,7 @@ public class IngestService {
 		String token = deduplicationToken(principal.projectId(), batchId);
 		ValidationResult result = events == null || events.isNull()
 			? new ValidationResult(List.of(), List.of())
-			: eventValidator.validate(events, receivedAt, skew, actorBatch(principal, events, browserAddress));
+			: eventValidator.validate(events, receivedAt, skew, actorBatch(principal, rulesByKind, browserAddress));
 		if (!result.accepted().isEmpty()) {
 			eventWriter.write(principal.projectId(), principal.retentionDays(), receivedAt, result.accepted(), token);
 		}
@@ -227,15 +221,30 @@ public class IngestService {
 	}
 
 	/**
-	 * Resolves what the batch's events need from the project: the published rules of every well-formed actor kind they
-	 * name, in one lookup, and the event catalogue of the project's pack.
+	 * Parses the body without judging it yet, so the fence is checked before any error of the body is reported.
 	 *
-	 * @param principal      the authenticated key, which carries the project and its type
-	 * @param events         the {@code events} array of the request
-	 * @param browserAddress the browser address the request carried, or empty
-	 * @return the batch context for the event validator
+	 * @param body the request body
+	 * @return the parsed body, or {@code null} when it is not JSON
 	 */
-	private ActorBatchContext actorBatch(ApiKeyPrincipal principal, JsonNode events, Optional<String> browserAddress) {
+	private JsonNode readRoot(byte[] body) {
+		try {
+			return jsonMapper.readTree(body);
+		} catch (JacksonException exception) {
+			return null;
+		}
+	}
+
+	/**
+	 * Lists every well-formed actor kind the batch's events name, so their rules are read in the same lookup as the fence.
+	 *
+	 * @param root the parsed body, or {@code null}
+	 * @return the kind names, empty when the body has no usable {@code events} array
+	 */
+	private static Set<String> actorKindsOf(JsonNode root) {
+		JsonNode events = root != null && root.isObject() ? root.get("events") : null;
+		if (events == null || !events.isArray()) {
+			return Set.of();
+		}
 		Set<String> kinds = new HashSet<>();
 		for (JsonNode event : events) {
 			JsonNode kind = event.isObject() ? event.get("actor_kind") : null;
@@ -243,8 +252,20 @@ public class IngestService {
 				kinds.add(kind.stringValue());
 			}
 		}
-		Map<String, ActorRules> rulesByKind = kinds.isEmpty()
-			? Map.of() : actorKindService.resolve(principal.projectId(), kinds);
+		return kinds;
+	}
+
+	/**
+	 * Resolves what the batch's events need from the project: the published rules of the actor kinds they name and the
+	 * event catalogue of the project's pack.
+	 *
+	 * @param principal      the authenticated key, which carries the project and its type
+	 * @param rulesByKind    the published rules of the kinds the batch names
+	 * @param browserAddress the browser address the request carried, or empty
+	 * @return the batch context for the event validator
+	 */
+	private ActorBatchContext actorBatch(ApiKeyPrincipal principal, Map<String, ActorRules> rulesByKind,
+		Optional<String> browserAddress) {
 		ProjectPack pack = packRegistry.require(principal.projectType());
 		Map<String, EventDescriptor> eventsByName = pack.events().stream()
 			.collect(Collectors.toMap(EventDescriptor::name, Function.identity()));

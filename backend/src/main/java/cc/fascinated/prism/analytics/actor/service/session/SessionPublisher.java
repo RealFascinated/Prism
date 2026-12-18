@@ -234,14 +234,17 @@ public class SessionPublisher {
 
 		StagedWrites staged = new StagedWrites(projectId, actorKind, row.getEpoch());
 		try {
-			for (String actorId : dirtyActors) {
-				List<SessionRow> stored = sessionReader.newestVersionsOfActor(projectId, actorKind, actorId);
-				List<SessionInterval> replayed = topology.build(projectId, rules,
-					replayInput.replayActor(projectId, actorKind, actorId, rules, floor.toEpochMilli(),
-						horizon.toEpochMilli()));
-				SessionDiff.Target target = new SessionDiff.Target(projectId, actorKind, actorId, newRevision,
-					retentionDays, publishAt.toEpochMilli());
-				staged.add(SessionDiff.diff(target, replayed, stored));
+			for (List<String> batch : SessionReader.readBatches(dirtyActors)) {
+				Map<String, List<SessionRow>> storedByActor = sessionReader.newestVersionsOfActors(projectId,
+					actorKind, batch);
+				for (String actorId : batch) {
+					List<SessionInterval> replayed = topology.build(projectId, rules,
+						replayInput.replayActor(projectId, actorKind, actorId, rules, floor.toEpochMilli(),
+							horizon.toEpochMilli()));
+					SessionDiff.Target target = new SessionDiff.Target(projectId, actorKind, actorId, newRevision,
+						retentionDays, publishAt.toEpochMilli());
+					staged.add(SessionDiff.diff(target, replayed, storedByActor.getOrDefault(actorId, List.of())));
+				}
 			}
 			staged.flush();
 		} catch (WriteRejected rejected) {

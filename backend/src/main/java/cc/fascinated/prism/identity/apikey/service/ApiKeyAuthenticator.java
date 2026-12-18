@@ -1,8 +1,8 @@
 package cc.fascinated.prism.identity.apikey.service;
 
 import cc.fascinated.prism.identity.apikey.config.ApiKeyProperties;
+import cc.fascinated.prism.identity.apikey.model.ActiveApiKey;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyPrincipal;
-import cc.fascinated.prism.identity.apikey.model.ApiKeyRow;
 import cc.fascinated.prism.identity.apikey.repository.ApiKeyRepository;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.security.HashUtils;
@@ -11,11 +11,11 @@ import java.time.Instant;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Resolves an API key to its project by looking up {@code sha256(key)} in Postgres on every request (no cache, so a
- * revoked key or archived project takes effect at once).
+ * revoked key or archived project takes effect at once). The lookup is one statement outside any transaction; only the
+ * throttled {@code last_used_at} stamp writes.
  */
 @Component
 public class ApiKeyAuthenticator {
@@ -40,29 +40,27 @@ public class ApiKeyAuthenticator {
 	 * @throws ApiException 401 {@code invalid_key} for unknown, revoked, misplaced or origin-mismatched keys,
 	 *                         403 {@code project_archived} when the project is archived
 	 */
-	@Transactional
 	public ApiKeyPrincipal authenticate(String key, boolean keyFromBody, String origin) {
 		if (key == null || key.isBlank()) {
 			throw invalidKey();
 		}
-		ApiKeyRow apiKey = apiKeyRepository.findActiveByKeyHash(HashUtils.sha256(key)).orElseThrow(
+		ActiveApiKey apiKey = apiKeyRepository.findActiveByKeyHash(HashUtils.sha256(key)).orElseThrow(
 			ApiKeyAuthenticator::invalidKey);
-		ApiKeyPrincipal principal = new ApiKeyPrincipal(apiKey.getId(), apiKey.getProject().getId(), apiKey.getKind(),
-			List.copyOf(apiKey.getAllowedOrigins()), apiKey.getProject().getRetentionDays(),
-			apiKey.getProject().getType());
+		ApiKeyPrincipal principal = new ApiKeyPrincipal(apiKey.id(), apiKey.projectId(), apiKey.kind(),
+			List.copyOf(apiKey.allowedOrigins()), apiKey.retentionDays(), apiKey.projectType());
 		if (keyFromBody && !principal.isPublic()) {
 			throw invalidKey();
 		}
 		if (principal.isPublic() && (origin == null || !principal.allowedOrigins().contains(origin))) {
 			throw invalidKey();
 		}
-		if (apiKey.getProject().isArchived()) {
+		if (apiKey.projectArchivedAt() != null) {
 			throw new ApiException(HttpStatus.FORBIDDEN, "project_archived",
 				"The project is archived and no longer accepts events");
 		}
 		Instant now = clock.instant();
 		Instant staleBefore = now.minus(properties.lastUsedInterval());
-		if (apiKey.getLastUsedAt() == null || apiKey.getLastUsedAt().isBefore(staleBefore)) {
+		if (apiKey.lastUsedAt() == null || apiKey.lastUsedAt().isBefore(staleBefore)) {
 			apiKeyRepository.touchLastUsed(principal.keyId(), now, staleBefore);
 		}
 		return principal;

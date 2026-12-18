@@ -75,9 +75,18 @@ public class ActorMaintenance {
 	 */
 	public void requireOpen(UUID projectId) {
 		if (actorKindRepository.existsByProjectIdAndFencedTrue(projectId)) {
-			throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "project_maintenance",
-				"Events are paused while this project's data is updated. Retry shortly.");
+			throw projectMaintenance();
 		}
+	}
+
+	/**
+	 * The error a write to a fenced project is refused with.
+	 *
+	 * @return 503 {@code project_maintenance}
+	 */
+	public static ApiException projectMaintenance() {
+		return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "project_maintenance",
+			"Events are paused while this project's data is updated. Retry shortly.");
 	}
 
 	/**

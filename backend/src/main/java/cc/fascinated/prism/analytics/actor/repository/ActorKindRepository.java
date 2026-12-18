@@ -2,6 +2,7 @@ package cc.fascinated.prism.analytics.actor.repository;
 
 import cc.fascinated.prism.analytics.actor.model.ActorBackfillTarget;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
+import cc.fascinated.prism.analytics.actor.model.ActorKindRules;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
 import java.time.Instant;
 import java.util.Collection;
@@ -76,14 +77,29 @@ public interface ActorKindRepository extends JpaRepository<ActorKindRow, UUID> {
 	Optional<ActorKindRow> findOfProject(@Param("projectId") UUID projectId, @Param("kind") String kind);
 
 	/**
-	 * Reads several kinds of a project in one query.
+	 * Reads the published rules of several kinds of a project in one query.
 	 *
 	 * @param projectId the project
 	 * @param kinds the kind names to read
-	 * @return the kinds the project has enabled among the names
+	 * @return the rules of the kinds the project has enabled among the names
 	 */
-	@Query("SELECT k FROM ActorKindRow k WHERE k.projectId = :projectId AND k.kind IN :kinds")
-	List<ActorKindRow> findOfProjectKinds(@Param("projectId") UUID projectId, @Param("kinds") Collection<String> kinds);
+	@Query("SELECT new cc.fascinated.prism.analytics.actor.model.ActorKindRules(k.kind, k.rules, k.fenced) "
+		+ "FROM ActorKindRow k WHERE k.projectId = :projectId AND k.kind IN :kinds")
+	List<ActorKindRules> findRulesOfKinds(@Param("projectId") UUID projectId, @Param("kinds") Collection<String> kinds);
+
+	/**
+	 * Reads the published rules of several kinds of a project together with every fenced kind of it, so one query tells
+	 * ingest both whether the project is fenced and the rules its batch needs. An empty list of names reads only the
+	 * fenced kinds.
+	 *
+	 * @param projectId the project
+	 * @param kinds the kind names to read
+	 * @return the rules of the kinds the project has enabled among the names, plus every fenced kind
+	 */
+	@Query("SELECT new cc.fascinated.prism.analytics.actor.model.ActorKindRules(k.kind, k.rules, k.fenced) "
+		+ "FROM ActorKindRow k WHERE k.projectId = :projectId AND (k.fenced = TRUE OR k.kind IN :kinds)")
+	List<ActorKindRules> findRulesOfKindsOrFenced(@Param("projectId") UUID projectId,
+		@Param("kinds") Collection<String> kinds);
 
 	/**
 	 * Enables a kind at revision 1 unless the project already has one. Two concurrent enables of the same kind insert
