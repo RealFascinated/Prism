@@ -6,8 +6,11 @@ import cc.fascinated.prism.analytics.clickhouse.maintenance.ProjectEventMaintena
 import cc.fascinated.prism.tenancy.project.icon.ProjectIconService;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,25 +54,40 @@ public class ProjectCleanupService {
 	}
 
 	/**
-	 * Removes a project whose deletion was requested. The ClickHouse events go first and are verified gone, then the
-	 * icon object, and only then is the Postgres row removed (cascading to its members, keys and dashboards): the other order would lose the
-	 * ids that identify the events and orphan them. A project that was not marked for deletion is left alone.
+	 * Removes a project whose deletion was requested. The ClickHouse rows go first and are verified gone, then the icon
+	 * object, and only then is the Postgres row removed (cascading to its members, keys and dashboards): the other order
+	 * would lose the ids that identify the rows and orphan them. Ingest stops accepting the project's writes at the
+	 * request, so the fence drains from then and a deletion scheduled after the drain starts at once. A project that was
+	 * not marked for deletion is left alone.
 	 *
-	 * @throws IllegalStateException when events are still present after the delete, so the task is retried
+	 * @param projectId the project
+	 * @throws IllegalStateException when rows are still present after the delete, so the task is retried
 	 */
 	public void deleteProject(UUID projectId) {
-		if (!projectRepository.isDeletionRequested(projectId)) {
+		Optional<Instant> requestedAt = projectRepository.findDeletionRequestedAt(projectId);
+		if (requestedAt.isEmpty()) {
 			LOGGER.warn("Skipping deletion of project {}: not marked for deletion or already removed", projectId);
 			return;
 		}
-		actorMaintenance.fence(projectId);
-		eventMaintenance.deleteEvents(projectId);
-		long remaining = eventMaintenance.countEvents(projectId);
-		if (remaining > 0) {
-			throw new IllegalStateException("Project " + projectId + " still has " + remaining + " analytics rows");
+		actorMaintenance.fence(projectId, requestedAt.get());
+		eventMaintenance.deleteProjectRows(projectId);
+		List<String> remaining = eventMaintenance.tablesWithRows(projectId);
+		if (!remaining.isEmpty()) {
+			throw new IllegalStateException("Project " + projectId + " still has rows in " + remaining);
 		}
 		iconService.deleteObject(projectId);
 		projectRepository.deleteRequestedProject(projectId);
+	}
+
+	/**
+	 * When the deletion of a project requested at {@code requestedAt} should run: once the writes ingest accepted before
+	 * the request have reached ClickHouse, so the run neither waits on a scheduler thread nor finds rows arriving late.
+	 *
+	 * @param requestedAt when the deletion was requested
+	 * @return the time to schedule the deletion task at
+	 */
+	public Instant deletionStartsAt(Instant requestedAt) {
+		return actorMaintenance.drainedAt(requestedAt);
 	}
 
 	/**

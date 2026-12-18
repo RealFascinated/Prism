@@ -6,6 +6,9 @@ import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
 import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
 import cc.fascinated.prism.common.exception.ApiException;
 import com.clickhouse.client.api.Client;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.HashMap;
@@ -39,6 +42,7 @@ public class ActorMaintenance {
 	private final ActorDayBackfillService actorDayBackfillService;
 	private final Client client;
 	private final TransactionTemplate transactionTemplate;
+	private final Clock clock;
 
 	/**
 	 * Creates the service.
@@ -49,16 +53,18 @@ public class ActorMaintenance {
 	 * @param actorDayBackfillService rebuilds one month of {@code actor_day} from the raw events
 	 * @param client the default ClickHouse client, which runs the {@code actor_day} deletions
 	 * @param transactionManager runs each fence change in its own short transaction, so the wait is not held open
+	 * @param clock the time the drain is measured from
 	 */
 	public ActorMaintenance(ActorKindRepository actorKindRepository, ActorBuildProperties properties,
 		ClickHouseProperties clickHouseProperties, ActorDayBackfillService actorDayBackfillService, Client client,
-		PlatformTransactionManager transactionManager) {
+		PlatformTransactionManager transactionManager, Clock clock) {
 		this.actorKindRepository = actorKindRepository;
 		this.properties = properties;
 		this.clickHouseProperties = clickHouseProperties;
 		this.actorDayBackfillService = actorDayBackfillService;
 		this.client = client;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
+		this.clock = clock;
 	}
 
 	/**
@@ -91,8 +97,38 @@ public class ActorMaintenance {
 	 * @param projectId the project
 	 */
 	public void fence(UUID projectId) {
+		fence(projectId, clock.instant());
+	}
+
+	/**
+	 * Fences every kind of a project whose writes already stopped being accepted at {@code writesStoppedAt}, then waits
+	 * only for what is left of the drain since that moment. A project deletion fences from its request, after which
+	 * ingest rejects the project, so a deletion that runs at {@link #drainedAt} or later waits for nothing and holds no
+	 * scheduler thread.
+	 *
+	 * @param projectId the project
+	 * @param writesStoppedAt the moment the project stopped accepting writes
+	 */
+	public void fence(UUID projectId, Instant writesStoppedAt) {
 		transactionTemplate.executeWithoutResult((status) -> actorKindRepository.fenceProject(projectId));
-		drain();
+		Duration remaining = Duration.between(clock.instant(), drainedAt(writesStoppedAt));
+		if (remaining.isPositive()) {
+			sleep(remaining);
+		}
+	}
+
+	/**
+	 * The moment every write accepted before {@code writesStoppedAt} has left ClickHouse's async insert buffer. An
+	 * accepted write can sit in that buffer for the full busy timeout, so the drain is never shorter than it, even when
+	 * the flush allowance is configured lower.
+	 *
+	 * @param writesStoppedAt the moment the project stopped accepting writes
+	 * @return the end of the drain
+	 */
+	public Instant drainedAt(Instant writesStoppedAt) {
+		Duration flushAllowance = properties.asyncFlushAllowance();
+		Duration busyTimeout = clickHouseProperties.asyncInsertBusyTimeout();
+		return writesStoppedAt.plus(flushAllowance.compareTo(busyTimeout) >= 0 ? flushAllowance : busyTimeout);
 	}
 
 	/**
@@ -152,16 +188,9 @@ public class ActorMaintenance {
 		}
 	}
 
-	/**
-	 * Waits until every write admitted before the fence has left ClickHouse's async insert buffer. An accepted write can
-	 * sit in that buffer for the full busy timeout, so the wait is never shorter than it, even when the flush allowance is
-	 * configured lower.
-	 */
-	private void drain() {
-		long drainMillis = Math.max(properties.asyncFlushAllowance().toMillis(),
-			clickHouseProperties.asyncInsertBusyTimeout().toMillis());
+	private static void sleep(Duration duration) {
 		try {
-			Thread.sleep(drainMillis);
+			Thread.sleep(duration);
 		} catch (InterruptedException exception) {
 			Thread.currentThread().interrupt();
 			throw new IllegalStateException("Interrupted while waiting for ingest to drain", exception);

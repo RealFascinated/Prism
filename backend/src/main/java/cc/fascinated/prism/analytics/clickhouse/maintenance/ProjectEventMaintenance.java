@@ -1,27 +1,31 @@
 package cc.fascinated.prism.analytics.clickhouse.maintenance;
 
 import com.clickhouse.client.api.Client;
-import com.clickhouse.client.api.query.GenericRecord;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
- * Bulk changes to one project's stored events, always on {@code events} and the tables derived from it: the rollup
- * {@code events_hourly}, the per-actor {@code actor_day} and the versioned {@code actor_sessions}. Every statement is a
- * synchronous mutation ({@code mutations_sync = 2}), so it has finished when the call returns, and takes the project id
- * as a query parameter.
+ * Bulk changes to one project's stored rows: deleting all of them when the project is deleted, and the retention
+ * rewrites of {@code events} and the tables derived from it. Every statement waits until it has finished on every
+ * replica, and takes the project id as a query parameter.
  */
 @Component
 public class ProjectEventMaintenance {
 
-	private static final List<String> TABLES = List.of("events", "events_hourly", "actor_day", "actor_sessions",
-		"actor_touch_bindings", "actor_first_touch", "actor_activity_names", "metric_series", "metric_samples",
-		"metric_buckets", "metric_samples_5m", "metric_buckets_5m", "metric_samples_1h", "metric_buckets_1h",
-		"metric_samples_1d", "metric_buckets_1d");
+	/** Every table holding rows of a project; each one's sort key starts with {@code project_id}. */
+	private static final List<String> PROJECT_TABLES = List.of("events", "events_hourly", "actor_day",
+		"actor_day_backfill_progress", "actor_sessions", "actor_touch_bindings", "actor_first_touch",
+		"actor_activity_names", "metric_series", "metric_samples", "metric_buckets", "metric_samples_5m",
+		"metric_buckets_5m", "metric_samples_1h", "metric_buckets_1h", "metric_samples_1d", "metric_buckets_1d");
 	private static final List<String> RETENTION_TABLES = List.of("events", "events_hourly", "actor_day",
 		"actor_sessions", "actor_first_touch");
+	private static final String TABLES_WITH_ROWS = PROJECT_TABLES.stream()
+		.map((table) -> "(SELECT '" + table + "' AS table_name FROM " + table
+			+ " WHERE project_id = {projectId:UUID} LIMIT 1)")
+		.collect(Collectors.joining(" UNION ALL "));
 
 	private final Client client;
 	private final ClickHouseMutations mutations;
@@ -32,32 +36,32 @@ public class ProjectEventMaintenance {
 	}
 
 	/**
-	 * Deletes every event, rollup and session row of a project. Safe to repeat.
+	 * Deletes every row a project holds. Only the tables that still hold rows get a delete, so a project that never
+	 * stored anything, or a retry after a partial run, changes no part at all. Each delete is lightweight: it writes a
+	 * row mask for the parts holding the project instead of rewriting every column of those parts, which on the
+	 * time-partitioned tables would mean every part the project has rows in; the masked rows leave the disk when their
+	 * parts next merge. Safe to repeat.
 	 *
 	 * @param projectId the project
 	 */
-	public void deleteEvents(UUID projectId) {
-		for (String table : TABLES) {
-			mutations.run("ALTER TABLE " + table + " DELETE WHERE project_id = {projectId:UUID}",
-				Map.of("projectId", projectId.toString()));
+	public void deleteProjectRows(UUID projectId) {
+		Map<String, Object> parameters = Map.of("projectId", projectId.toString());
+		for (String table : tablesWithRows(projectId)) {
+			mutations.delete("DELETE FROM " + table + " WHERE project_id = {projectId:UUID}", parameters);
 		}
 	}
 
 	/**
-	 * Counts the rows left for a project across every table, to verify a deletion.
+	 * Lists the tables that still hold rows of a project, to verify a deletion. One query that reads at most a granule
+	 * per part and table, because every sort key starts with the project id.
 	 *
 	 * @param projectId the project
-	 * @return the number of remaining rows
+	 * @return the table names, empty when nothing is left
 	 */
-	public long countEvents(UUID projectId) {
-		long total = 0;
-		for (String table : TABLES) {
-			List<GenericRecord> records = client.queryAll(
-				"SELECT count() AS total FROM " + table + " WHERE project_id = {projectId:UUID}",
-				Map.of("projectId", projectId.toString()));
-			total += records.getFirst().getLong("total");
-		}
-		return total;
+	public List<String> tablesWithRows(UUID projectId) {
+		return client.queryAll(TABLES_WITH_ROWS, Map.of("projectId", projectId.toString())).stream()
+			.map((row) -> row.getString("table_name"))
+			.toList();
 	}
 
 	/**

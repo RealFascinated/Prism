@@ -47,10 +47,11 @@ public class ProjectService {
 	private final Clock clock;
 	private final PackRegistry packRegistry;
 	private final ActorKindService actorKindService;
+	private final ProjectCleanupService cleanupService;
 
 	public ProjectService(ProjectRepository projectRepository, AccessService accessService,
 		SchedulerClient schedulerClient, AuditService auditService, Clock clock, PackRegistry packRegistry,
-		ActorKindService actorKindService) {
+		ActorKindService actorKindService, ProjectCleanupService cleanupService) {
 		this.projectRepository = projectRepository;
 		this.accessService = accessService;
 		this.schedulerClient = schedulerClient;
@@ -58,6 +59,7 @@ public class ProjectService {
 		this.clock = clock;
 		this.packRegistry = packRegistry;
 		this.actorKindService = actorKindService;
+		this.cleanupService = cleanupService;
 	}
 
 	/**
@@ -217,7 +219,8 @@ public class ProjectService {
 		projectRepository.saveAndFlush(access.project());
 		recordProject(AuditAction.PROJECT_DELETED, userId, access.project());
 		schedulerClient.scheduleIfNotExists(
-			ProjectTasks.DELETE_PROJECT.instance(projectId.toString()).data(projectId).build(), now);
+			ProjectTasks.DELETE_PROJECT.instance(projectId.toString()).data(projectId).build(),
+			cleanupService.deletionStartsAt(now));
 	}
 
 	private void recordProject(AuditAction action, UUID userId, ProjectRow project) {

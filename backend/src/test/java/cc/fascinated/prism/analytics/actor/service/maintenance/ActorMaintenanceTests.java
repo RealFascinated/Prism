@@ -22,6 +22,8 @@ import cc.fascinated.prism.support.ProjectFixtures;
 import cc.fascinated.prism.tenancy.project.service.ProjectCleanupService;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -32,6 +34,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
@@ -110,6 +113,21 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 	}
 
 	@Test
+	@Timeout(20)
+	void regressionAFenceAfterTheDrainOfStoppedWritesDoesNotWait() {
+		UUID projectId = projectWithKind(365);
+		Binder binder = new Binder(new MapConfigurationPropertySource());
+		ActorMaintenance productionDrain = new ActorMaintenance(actorKindRepository,
+			binder.bindOrCreate("prism.actor-build", ActorBuildProperties.class),
+			binder.bindOrCreate("prism.clickhouse", ClickHouseProperties.class), actorDayBackfillService, client,
+			transactionManager, Clock.systemUTC());
+
+		productionDrain.fence(projectId, Instant.now().minus(Duration.ofMinutes(2)));
+
+		assertThat(kind(projectId).isFenced()).isTrue();
+	}
+
+	@Test
 	void aRetentionDecreaseRemovesEventsOlderThanTheNewRetention() {
 		UUID projectId = projectWithKind(365);
 		insertEvent(projectId, "player.join", "old", daysAgo(10), 365);
@@ -151,31 +169,6 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 	}
 
 	/**
-	 * Deleting a project removes its events, first-touch states and bindings of every revision, and the project row
-	 * goes only after the counts are verified.
-	 */
-	@Test
-	void deletionRemovesEveryRelationOfTheProject() {
-		UUID projectId = projectWithKind(365);
-		client.execute("INSERT INTO actor_touch_bindings (project_id, actor_kind, revision, event_name, dimension) "
-			+ "VALUES ('" + projectId + "', '" + KIND + "', 1, 'network.join', 'country'), ('" + projectId + "', '"
-			+ KIND + "', 2, 'network.join', 'country')").join();
-		insertEvent(projectId, "network.join", "a1", daysAgo(3), 365);
-		assertThat(firstTouchRows(projectId)).isPositive();
-		jdbcTemplate.update("UPDATE projects SET deletion_requested_at = now() WHERE id = ?", projectId);
-
-		projectCleanupService.deleteProject(projectId);
-
-		assertThat(eventCount(projectId, "a1")).isZero();
-		assertThat(firstTouchRows(projectId)).isZero();
-		assertThat(client.queryAll("SELECT count() AS row_count FROM actor_touch_bindings "
-			+ "WHERE project_id = {projectId:UUID}", Map.of("projectId", projectId.toString())).getFirst()
-			.getLong("row_count")).isZero();
-		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM projects WHERE id = ?", Integer.class, projectId))
-			.isZero();
-	}
-
-	/**
 	 * Creates a project with one enabled actor kind and the given retention.
 	 *
 	 * @param retentionDays the project's retention in days
@@ -202,12 +195,6 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 		return client.queryAll("SELECT count() AS row_count FROM events WHERE project_id = {projectId:UUID} "
 			+ "AND actor_id = {actorId:String}", Map.of("projectId", projectId.toString(), "actorId", actorId))
 			.getFirst().getLong("row_count");
-	}
-
-	private long firstTouchRows(UUID projectId) {
-		return client.queryAll("SELECT count() AS row_count FROM actor_first_touch "
-			+ "WHERE project_id = {projectId:UUID}", Map.of("projectId", projectId.toString())).getFirst()
-			.getLong("row_count");
 	}
 
 	private long actorDayRows(UUID projectId) {

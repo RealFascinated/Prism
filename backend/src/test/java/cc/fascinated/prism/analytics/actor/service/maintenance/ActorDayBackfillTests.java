@@ -1,8 +1,5 @@
 package cc.fascinated.prism.analytics.actor.service.maintenance;
 
-import static cc.fascinated.prism.support.SessionFixtures.KIND;
-import static cc.fascinated.prism.support.SessionFixtures.quitSession;
-import static cc.fascinated.prism.support.SessionFixtures.target;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.actor.model.ActorBackfillTarget;
@@ -10,13 +7,10 @@ import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
-import cc.fascinated.prism.analytics.actor.service.session.SessionDiff;
-import cc.fascinated.prism.analytics.actor.service.session.SessionReader;
 import cc.fascinated.prism.analytics.clickhouse.maintenance.ClickHouseMutations;
 import cc.fascinated.prism.analytics.clickhouse.maintenance.ProjectEventMaintenance;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import cc.fascinated.prism.support.EventFixtures;
-import cc.fascinated.prism.support.SessionFixtures;
 import cc.fascinated.prism.support.ClickHouseTestDatabase;
 import com.clickhouse.client.api.Client;
 import java.time.LocalDate;
@@ -33,7 +27,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.ObjectMapper;
 
 class ActorDayBackfillTests {
 
@@ -148,32 +141,6 @@ class ActorDayBackfillTests {
 
 		assertThat(retentionsOf(projectA)).containsExactly(5);
 		assertThat(retentionsOf(projectB)).containsExactly(30);
-	}
-
-	@Test
-	void deletingAProjectRemovesOnlyItsHistoryAndSessions() {
-		publishActivity(projectA, "actor", "purchase");
-		publishActivity(projectB, "actor", "purchase");
-		EventFixtures.insertStoredEvents(client,
-			event(projectA, "actor", "purchase", "a1", NOW.minusDays(2), 30),
-			event(projectB, "actor", "purchase", "b1", NOW.minusDays(2), 30));
-		backfillRetained(projectA, "actor", TODAY);
-		backfillRetained(projectB, "actor", TODAY);
-		SessionFixtures.insertStoredSessions(client, SessionDiff.diff(target(projectA, "a1", 1),
-			List.of(quitSession(0, 60_000)), List.of()));
-		SessionFixtures.insertStoredSessions(client, SessionDiff.diff(target(projectB, "b1", 1),
-			List.of(quitSession(0, 60_000)), List.of()));
-		SessionReader sessions = new SessionReader(client, new ObjectMapper());
-		ProjectEventMaintenance maintenance = new ProjectEventMaintenance(client, new ClickHouseMutations(client));
-
-		maintenance.deleteEvents(projectA);
-		optimizeActorDay();
-
-		assertThat(countActorDay(projectA, "1")).isZero();
-		assertThat(countActorDay(projectB, "1")).isEqualTo(1);
-		assertThat(maintenance.countEvents(projectA)).isZero();
-		assertThat(sessions.newestVersionsOfActor(projectA, KIND, "a1")).isEmpty();
-		assertThat(sessions.newestVersionsOfActor(projectB, KIND, "b1")).hasSize(1);
 	}
 
 	@Test

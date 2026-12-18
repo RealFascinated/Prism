@@ -19,6 +19,7 @@ import cc.fascinated.prism.tenancy.org.repository.OrgMemberRepository;
 import cc.fascinated.prism.tenancy.org.repository.OrgRepository;
 import cc.fascinated.prism.tenancy.org.task.OrgTasks;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
+import cc.fascinated.prism.tenancy.project.service.ProjectCleanupService;
 import cc.fascinated.prism.tenancy.project.task.ProjectTasks;
 import com.github.kagkarlsson.scheduler.SchedulerClient;
 import java.time.Clock;
@@ -44,10 +45,11 @@ public class OrgService {
 	private final SchedulerClient schedulerClient;
 	private final AuditService auditService;
 	private final Clock clock;
+	private final ProjectCleanupService projectCleanupService;
 
 	public OrgService(OrgRepository orgRepository, OrgMemberRepository orgMemberRepository,
 		ProjectRepository projectRepository, AccessService accessService, SchedulerClient schedulerClient,
-		AuditService auditService, Clock clock) {
+		AuditService auditService, Clock clock, ProjectCleanupService projectCleanupService) {
 		this.orgRepository = orgRepository;
 		this.orgMemberRepository = orgMemberRepository;
 		this.projectRepository = projectRepository;
@@ -55,6 +57,7 @@ public class OrgService {
 		this.schedulerClient = schedulerClient;
 		this.auditService = auditService;
 		this.clock = clock;
+		this.projectCleanupService = projectCleanupService;
 	}
 
 	/**
@@ -189,10 +192,10 @@ public class OrgService {
 		projectRepository.requestDeletionOfOrg(orgId, now);
 		auditService.record(AuditEvent.of(AuditAction.ORG_DELETED).actor(userId).org(orgId)
 			.target(AuditTargetType.ORG, orgId).detail(AuditDetailKey.NAME, org.getName()));
-		List<UUID> projectIds = projectRepository.findAllIdsOfOrg(orgId);
-		for (UUID projectId : projectIds) {
+		Instant deletionStartsAt = projectCleanupService.deletionStartsAt(now);
+		for (UUID projectId : projectRepository.findAllIdsOfOrg(orgId)) {
 			schedulerClient.scheduleIfNotExists(ProjectTasks.DELETE_PROJECT.instance(projectId.toString())
-				.data(projectId).build(), now);
+				.data(projectId).build(), deletionStartsAt);
 		}
 		schedulerClient.scheduleIfNotExists(OrgTasks.DELETE_ORG.instance(orgId.toString()).data(orgId).build(), now);
 	}

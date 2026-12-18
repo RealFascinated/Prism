@@ -113,10 +113,12 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 	List<UUID> findAllIdsOfOrg(UUID orgId);
 
 	/**
-	 * Whether the project exists and is marked for deletion.
+	 * Reads when the deletion of a project was requested.
+	 *
+	 * @return the request time, empty when the project is gone or not marked for deletion
 	 */
-	@Query(nativeQuery = true, value = "SELECT EXISTS (SELECT 1 FROM projects WHERE id = :projectId AND deletion_requested_at IS NOT NULL)")
-	boolean isDeletionRequested(UUID projectId);
+	@Query(nativeQuery = true, value = "SELECT deletion_requested_at FROM projects WHERE id = :projectId AND deletion_requested_at IS NOT NULL")
+	Optional<Instant> findDeletionRequestedAt(UUID projectId);
 
 	/**
 	 * Marks every project of an org that is not already marked for deletion.
