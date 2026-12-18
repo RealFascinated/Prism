@@ -98,17 +98,19 @@ export type ShareRow = {
  * @param acquisition.groups the largest groups, by count
  * @param acquisition.remainder actors in groups that were left out
  * @param otherLabel the label of the remainder row
+ * @param unknownLabel the label of the group of actors with no value
  */
 export function acquisitionRows(
 	acquisition: PresenceAcquisition,
-	otherLabel: string
+	otherLabel: string,
+	unknownLabel: string
 ): ShareRow[] {
 	const total = acquisition.total
 	const remainder = acquisition.remainder
 	const shareOf = (count: number): number | null =>
 		total > 0 ? count / total : null
 	const rows: ShareRow[] = acquisition.groups.map((group) => ({
-		label: group.label,
+		label: group.value ?? unknownLabel,
 		count: group.count,
 		share: shareOf(group.count),
 	}))

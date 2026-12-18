@@ -58,10 +58,11 @@ describe("acquisitionRows", () => {
 			{
 				total: 200,
 				incomplete: 0,
-				groups: [{ label: "play.example", count: 100 }],
+				groups: [{ value: "play.example", count: 100 }],
 				remainder: 50,
 			},
-			"Other"
+			"Other",
+			"Unknown"
 		)
 
 		expect(rows).toEqual([
@@ -72,8 +73,14 @@ describe("acquisitionRows", () => {
 
 	test("leaves out the remainder row when nothing is left over", () => {
 		const rows = acquisitionRows(
-			{ total: 10, incomplete: 0, groups: [{ label: "java", count: 10 }], remainder: 0 },
-			"Other"
+			{
+				total: 10,
+				incomplete: 0,
+				groups: [{ value: "java", count: 10 }],
+				remainder: 0,
+			},
+			"Other",
+			"Unknown"
 		)
 
 		expect(rows.map((row) => row.label)).toEqual(["java"])
@@ -81,11 +88,32 @@ describe("acquisitionRows", () => {
 
 	test("shows no share when the scoped population is empty", () => {
 		const rows = acquisitionRows(
-			{ total: 0, incomplete: 0, groups: [{ label: "java", count: 0 }], remainder: 0 },
-			"Other"
+			{
+				total: 0,
+				incomplete: 0,
+				groups: [{ value: "java", count: 0 }],
+				remainder: 0,
+			},
+			"Other",
+			"Unknown"
 		)
 
 		expect(rows[0].share).toBeNull()
+	})
+
+	test("labels a group with no value with the unknown label", () => {
+		const rows = acquisitionRows(
+			{
+				total: 4,
+				incomplete: 0,
+				groups: [{ count: 4 }],
+				remainder: 0,
+			},
+			"Other",
+			"Unknown"
+		)
+
+		expect(rows.map((row) => row.label)).toEqual(["Unknown"])
 	})
 })
 

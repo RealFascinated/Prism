@@ -2356,6 +2356,7 @@ export interface components {
 			property: string
 			acquisition_dimension: string
 			groups: components["schemas"]["ActorSampleGroup"][]
+			truncated: boolean
 		}
 		ActorSampleGroup: {
 			/** @description The acquisition value. Null for the Unknown group, where the dimension has no value. */
@@ -2449,7 +2450,8 @@ export interface components {
 			acquisition?: components["schemas"]["PresenceAcquisition"]
 		}
 		PresenceResultGroup: {
-			label: string
+			/** @description The first-touch value. Null for actors with no value. */
+			value?: string
 			/** Format: int64 */
 			count: number
 		}

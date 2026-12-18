@@ -30,7 +30,6 @@ import {
 	withInstants,
 } from "./players"
 
-
 const absoluteRange = {
 	from: "2026-01-01T00:00:00.000Z",
 	to: "2026-01-08T00:00:00.000Z",
@@ -84,9 +83,9 @@ describe("server scope", () => {
 		expect(dailyTemplate([playerMetric.dau], serverId)).toMatchObject({
 			server_scope: serverId,
 		})
-		expect(
-			sessionTemplate([playerMetric.sessions], serverId)
-		).toMatchObject({ server_scope: serverId })
+		expect(sessionTemplate([playerMetric.sessions], serverId)).toMatchObject({
+			server_scope: serverId,
+		})
 		expect(cohortTemplate(serverId, "country")).toMatchObject({
 			server_scope: serverId,
 		})
@@ -325,6 +324,7 @@ describe("ping sample", () => {
 				property: "ping_ms",
 				acquisition_dimension: "country",
 				groups,
+				truncated: false,
 			})
 		).toBe(state)
 	})

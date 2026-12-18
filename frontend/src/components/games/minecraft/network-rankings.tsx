@@ -87,7 +87,9 @@ export function AcquisitionCard(props: AcquisitionCardProps) {
 	const acquisition =
 		response === undefined ? undefined : acquisitionOf(response)
 	const rows: ShareRow[] =
-		acquisition === undefined ? [] : acquisitionRows(acquisition, otherLabel)
+		acquisition === undefined
+			? []
+			: acquisitionRows(acquisition, otherLabel, unknownLabel)
 	const state = presenceStateProps(query, response, rows.length > 0)
 	const labelOf = (value: string) => {
 		if (props.labelOf) {
@@ -143,7 +145,9 @@ export function NetworkRankings(props: NetworkRankingsProps) {
 	const domains = useQuery(minecraftDomainsQuery(props.projectId))
 	const displayNames = new Map(
 		(domains.data ?? []).flatMap((domain): [string, string][] =>
-			domain.display_name === undefined ? [] : [[domain.host, domain.display_name]]
+			domain.display_name === undefined
+				? []
+				: [[domain.host, domain.display_name]]
 		)
 	)
 	const shared = {
