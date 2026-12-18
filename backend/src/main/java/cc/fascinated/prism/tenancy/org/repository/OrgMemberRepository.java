@@ -13,14 +13,18 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface OrgMemberRepository extends JpaRepository<OrgMemberRow, OrgMemberId> {
 
 	/**
-	 * Reads a user's role in an org that still exists.
+	 * Reads a user's role in an org that still exists. It runs without a transaction of its own: one statement needs
+	 * none, and {@code BEGIN} and {@code COMMIT} would be two more round trips on every request.
 	 *
 	 * @return the role, empty when the org is missing or the user is not a member
 	 */
+	@Transactional(propagation = Propagation.SUPPORTS)
 	@Query("SELECT m.role FROM OrgMemberRow m JOIN OrgRow o ON o.id = m.id.orgId WHERE m.id.orgId = :orgId AND m.id.userId = :userId")
 	Optional<OrgRole> findRole(@Param("orgId") UUID orgId, @Param("userId") UUID userId);
 

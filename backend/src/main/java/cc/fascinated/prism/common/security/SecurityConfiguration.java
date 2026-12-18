@@ -7,6 +7,7 @@ import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.observation.SecurityObservationSettings;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
@@ -41,6 +42,18 @@ public class SecurityConfiguration {
 		return csrfTokenRepository;
 	}
 
+	/**
+	 * Turns off Spring Security's own observations. Each of the 15 filters, the authorisation check and the request
+	 * would otherwise start an observation with events and timers per request, around 13% of the CPU of a small
+	 * query, and none of those meters is read: the request timer comes from the servlet observation.
+	 *
+	 * @return settings that observe nothing
+	 */
+	@Bean
+	SecurityObservationSettings securityObservationSettings() {
+		return SecurityObservationSettings.noObservations();
+	}
+
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthProperties authProperties,
 		CookieCsrfTokenRepository csrfTokenRepository, ProblemSecurityHandler problemSecurityHandler, Clock clock) {
@@ -59,6 +72,10 @@ public class SecurityConfiguration {
 		// A JSON API has no page to return to after login; the default cache would create an anonymous session on
 		// every 401 just to remember the request.
 		http.requestCache((cache) -> cache.disable());
+		// Nothing reads the servlet security API (getUserPrincipal, isUserInRole) and logout is handled by
+		// SessionManager, so these two filters would only add a request wrapper and a matcher to every request.
+		http.servletApi((servletApi) -> servletApi.disable());
+		http.logout((logout) -> logout.disable());
 		http.exceptionHandling((handling) -> handling
 			.authenticationEntryPoint(problemSecurityHandler).accessDeniedHandler(problemSecurityHandler));
 		// The token is only ever read from a header or the cookie, never rendered into a page, so the BREACH masking

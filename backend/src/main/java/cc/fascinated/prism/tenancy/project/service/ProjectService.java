@@ -113,7 +113,7 @@ public class ProjectService {
 	 */
 	@Transactional(readOnly = true)
 	public List<AccessibleProject> listAccessibleProjects(UUID userId) {
-		return projectRepository.findListingsOfUser(userId).stream()
+		return projectRepository.findListingsOfUser(userId, OrgPermission.MANAGE_PROJECTS.grantedTo()).stream()
 			.flatMap((listing) -> AccessService.findProjectRole(listing.orgRole(), listing.projectRole(),
 				listing.systemOrg(), listing.userRole())
 				.map((role) -> new AccessibleProject(listing, role)).stream())

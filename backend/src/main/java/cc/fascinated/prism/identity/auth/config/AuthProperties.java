@@ -20,7 +20,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record AuthProperties(
 	boolean cookieSecure,
 	@DefaultValue("90d") Duration absoluteSessionTimeout,
-	@DefaultValue("1m") Duration sessionTouchInterval,
+	@DefaultValue("1h") Duration sessionTouchInterval,
 	@DefaultValue Lockout lockout,
 	@DefaultValue Password password,
 	@DefaultValue Throttle throttle) {

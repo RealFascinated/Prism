@@ -27,6 +27,15 @@ public enum OrgPermission {
 		this.grantedTo = grantedTo;
 	}
 
+	/**
+	 * Lists the org roles that hold this permission.
+	 *
+	 * @return the roles, for queries that filter by them in SQL
+	 */
+	public Set<OrgRole> grantedTo() {
+		return grantedTo;
+	}
+
 	public boolean isGrantedTo(OrgRole role) {
 		return grantedTo.contains(role);
 	}

@@ -8,6 +8,8 @@ import cc.fascinated.prism.tenancy.project.dto.ProjectListing;
 import cc.fascinated.prism.tenancy.project.dto.ProjectResponse;
 import cc.fascinated.prism.tenancy.project.model.ProjectMemberRow;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
+import cc.fascinated.prism.tenancy.org.model.OrgRole;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import java.time.Instant;
@@ -18,6 +20,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
@@ -51,11 +54,13 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 
 	/**
 	 * Reads a project together with the caller's org role, project role and instance role in one round trip, so an
-	 * access check needs no further queries.
+	 * access check needs no further queries. It runs without a transaction of its own: one statement needs none, and
+	 * {@code BEGIN} and {@code COMMIT} would be two more round trips on every request.
 	 *
 	 * @param userId the caller
 	 * @return the lookup, empty when the project does not exist
 	 */
+	@Transactional(propagation = Propagation.SUPPORTS)
 	@Query("""
 		SELECT new cc.fascinated.prism.tenancy.project.dto.ProjectAccessLookup(p, om.role, pm.role, o.system, u.role)
 		FROM ProjectRow p
@@ -67,9 +72,12 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 	Optional<ProjectAccessLookup> findAccessLookup(@Param("projectId") UUID projectId, @Param("userId") UUID userId);
 
 	/**
-	 * Lists every project a user may have a role in, with the facts needed to resolve the role, ordered by org name
-	 * and project name. Projects whose role resolves to none (a plain org member who was not added) are filtered out
-	 * by the caller.
+	 * Lists every project a user has a role in, with the facts needed to resolve the role, ordered by org name and
+	 * project name. The rows are exactly those {@code AccessService.findProjectRole} gives a role: every project of
+	 * an org the user manages, the projects an org member was added to, and the system project for instance admins.
+	 *
+	 * @param userId the caller
+	 * @param managerRoles the org roles that are admins of every project of their org
 	 */
 	@Query("""
 		SELECT new cc.fascinated.prism.tenancy.project.dto.ProjectListing(p, o.name, om.role, pm.role, o.system, u.role)
@@ -78,10 +86,12 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 		LEFT JOIN OrgMemberRow om ON om.id.orgId = p.orgId AND om.id.userId = :userId
 		LEFT JOIN ProjectMemberRow pm ON pm.id.projectId = p.id AND pm.id.userId = :userId
 		LEFT JOIN UserRow u ON u.id = :userId
-		WHERE om.role IS NOT NULL OR pm.role IS NOT NULL
-			OR (o.system = true AND u.role = cc.fascinated.prism.identity.user.UserRole.ADMIN)
+		WHERE om.role IN :managerRoles
+			OR (om.role IS NOT NULL AND pm.role IS NOT NULL)
+			OR (om.role IS NULL AND o.system = true AND u.role = cc.fascinated.prism.identity.user.UserRole.ADMIN)
 		ORDER BY o.name, p.name, p.id""")
-	List<ProjectListing> findListingsOfUser(@Param("userId") UUID userId);
+	List<ProjectListing> findListingsOfUser(@Param("userId") UUID userId,
+		@Param("managerRoles") Collection<OrgRole> managerRoles);
 
 	/**
 	 * Clears a project's icon marker.

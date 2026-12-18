@@ -90,7 +90,7 @@ class StatementCountTests extends IntegrationTestBase {
 
 	@Test
 	void staleSessionActivityIsRefreshedOnce() throws Exception {
-		jdbcTemplate.update("UPDATE spring_session SET last_access_time = last_access_time - 3600000");
+		jdbcTemplate.update("UPDATE spring_session SET last_access_time = last_access_time - 7200000");
 		STATEMENTS.clear();
 		assertThat(owner.client().get("/api/v1/auth/me").status()).isEqualTo(200);
 		assertThat(STATEMENTS).filteredOn((sql) -> sql.toLowerCase().startsWith("update spring_session")).hasSize(1);

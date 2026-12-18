@@ -1,19 +1,15 @@
 package cc.fascinated.prism.identity.auth.service;
 
-import cc.fascinated.prism.common.security.AuthenticatedUser;
-import cc.fascinated.prism.identity.user.UserRow;
+import cc.fascinated.prism.identity.auth.config.LoginSessionContext;
 import cc.fascinated.prism.identity.user.UserRole;
+import cc.fascinated.prism.identity.user.UserRow;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.util.List;
 import java.util.UUID;
-import org.springframework.session.FindByIndexNameSessionRepository;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
@@ -33,11 +29,10 @@ public class SessionManager {
 	private final SecurityContextLogoutHandler logoutHandler = new SecurityContextLogoutHandler();
 	private final CsrfAuthenticationStrategy csrfAuthenticationStrategy;
 
-	private final FindByIndexNameSessionRepository<?> sessionRepository;
+	private final JdbcClient jdbcClient;
 
-	public SessionManager(CookieCsrfTokenRepository csrfTokenRepository,
-		FindByIndexNameSessionRepository<?> sessionRepository) {
-		this.sessionRepository = sessionRepository;
+	public SessionManager(CookieCsrfTokenRepository csrfTokenRepository, JdbcClient jdbcClient) {
+		this.jdbcClient = jdbcClient;
 		this.csrfAuthenticationStrategy = new CsrfAuthenticationStrategy(csrfTokenRepository);
 		this.csrfAuthenticationStrategy.setRequestHandler(new CsrfTokenRequestAttributeHandler());
 	}
@@ -54,10 +49,8 @@ public class SessionManager {
 		if (request.getSession(false) != null) {
 			request.changeSessionId();
 		}
-		AuthenticatedUser principal = new AuthenticatedUser(user.getId(), user.getRole() == UserRole.ADMIN);
-		List<SimpleGrantedAuthority> authorities = List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
-		Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(principal, null, authorities);
-		SecurityContext context = new SecurityContextImpl(authentication);
+		SecurityContext context = LoginSessionContext.create(user.getId(), user.getRole() == UserRole.ADMIN);
+		Authentication authentication = context.getAuthentication();
 		SecurityContextHolder.getContextHolderStrategy().setContext(context);
 		securityContextRepository.saveContext(context, request, response);
 		csrfAuthenticationStrategy.onAuthentication(authentication, request, response);
@@ -79,12 +72,14 @@ public class SessionManager {
 	}
 
 	/**
-	 * Deletes every session of a user, on every device. The principal name of a session is the user id.
+	 * Deletes every session of a user, on every device, in one statement. The principal name of a session is the user
+	 * id; the session's attributes go with it.
 	 *
 	 * @param userId the user whose sessions end
 	 */
 	public void endAll(UUID userId) {
-		sessionRepository.findByPrincipalName(userId.toString()).keySet().forEach(sessionRepository::deleteById);
+		jdbcClient.sql("DELETE FROM spring_session WHERE principal_name = :principalName")
+			.param("principalName", userId.toString()).update();
 	}
 
 	/**
@@ -95,7 +90,7 @@ public class SessionManager {
 	 * @param keptSessionId the id of the session to keep
 	 */
 	public void endOthers(UUID userId, String keptSessionId) {
-		sessionRepository.findByPrincipalName(userId.toString()).keySet().stream()
-			.filter((sessionId) -> !sessionId.equals(keptSessionId)).forEach(sessionRepository::deleteById);
+		jdbcClient.sql("DELETE FROM spring_session WHERE principal_name = :principalName AND session_id <> :keptSessionId")
+			.param("principalName", userId.toString()).param("keptSessionId", keptSessionId).update();
 	}
 }

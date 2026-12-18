@@ -8,6 +8,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.core.convert.support.GenericConversionService;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.session.config.SessionRepositoryCustomizer;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.session.web.http.CookieSerializer;
@@ -52,6 +54,26 @@ public class AuthConfiguration {
 			AND (S.PRINCIPAL_NAME IS NULL OR EXISTS (
 				SELECT 1 FROM users U WHERE U.id = CAST(S.PRINCIPAL_NAME AS uuid) AND U.disabled_at IS NULL))
 			""");
+	}
+
+	/**
+	 * Stores the session's security context in the compact form of {@link LoginSessionContext}. A login session holds
+	 * nothing else, so any other attribute is refused rather than serialised.
+	 *
+	 * @return the customizer that replaces the attribute serialisation
+	 */
+	@Bean
+	SessionRepositoryCustomizer<JdbcIndexedSessionRepository> compactSessionContextCustomizer() {
+		GenericConversionService conversionService = new GenericConversionService();
+		conversionService.addConverter(Object.class, byte[].class, (attribute) -> {
+			if (attribute instanceof SecurityContext context) {
+				return LoginSessionContext.encode(context);
+			}
+			throw new IllegalArgumentException(
+				"Sessions only store the security context, not " + attribute.getClass().getName());
+		});
+		conversionService.addConverter(byte[].class, Object.class, LoginSessionContext::decode);
+		return (sessionRepository) -> sessionRepository.setConversionService(conversionService);
 	}
 
 	/**

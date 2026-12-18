@@ -1,19 +1,18 @@
 package cc.fascinated.prism.common.security;
 
 import cc.fascinated.prism.common.exception.ApiException;
-import java.io.Serializable;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.AuthenticatedPrincipal;
 
 /**
- * The signed-in user as stored in the session. It carries only what authorization needs; profile data is read from
- * the database so it is never stale.
+ * The signed-in user, rebuilt from the session on every request. It carries only what authorization needs; profile
+ * data is read from the database so it is never stale.
  *
  * @param id the user id
  * @param admin whether the user has the instance-level ADMIN role
  */
-public record AuthenticatedUser(UUID id, boolean admin) implements AuthenticatedPrincipal, Serializable {
+public record AuthenticatedUser(UUID id, boolean admin) implements AuthenticatedPrincipal {
 
 	/**
 	 * Returns the id as the principal name, which Spring Session indexes so a user's sessions can be found.
