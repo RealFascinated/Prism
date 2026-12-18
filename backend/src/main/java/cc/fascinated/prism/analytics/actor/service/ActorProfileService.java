@@ -21,7 +21,7 @@ import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.ProjectAccess;
 import cc.fascinated.prism.identity.access.service.ProjectPermission;
-import cc.fascinated.prism.tenancy.project.model.ProjectRow;
+import cc.fascinated.prism.tenancy.project.model.ProjectView;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -86,7 +86,7 @@ public class ActorProfileService {
 	 */
 	public ActorProfileResponse profile(UUID userId, UUID projectId, String kind, String actorId, Instant at) {
 		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW);
-		ProjectRow project = access.project();
+		ProjectView project = access.project();
 		UUID authorisedProjectId = project.getId();
 		Instant now = clock.instant();
 		Instant asOf = at == null || at.isAfter(now) ? now : at;
@@ -120,7 +120,7 @@ public class ActorProfileService {
 	 * @param asOf    the instant the profile is read at
 	 * @return the activity, or {@code null} when the actor has no sessions
 	 */
-	private ActorProfileActivity activity(ProjectRow project, ActorRules rules, String actorId, Instant asOf) {
+	private ActorProfileActivity activity(ProjectView project, ActorRules rules, String actorId, Instant asOf) {
 		LocalDate asOfDay = LocalDate.ofInstant(asOf, ZoneOffset.UTC);
 		ActorWindow window = new ActorWindow(asOfDay.minusDays(project.getRetentionDays()), asOfDay);
 		ActorPlan plan = ActorQueryCompiler.planProfileActivity(project.getId(), rules, actorId, window,

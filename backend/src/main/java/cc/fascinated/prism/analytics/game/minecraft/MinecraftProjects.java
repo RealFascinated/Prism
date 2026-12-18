@@ -1,7 +1,7 @@
 package cc.fascinated.prism.analytics.game.minecraft;
 
 import cc.fascinated.prism.common.exception.ApiException;
-import cc.fascinated.prism.tenancy.project.model.ProjectRow;
+import cc.fascinated.prism.tenancy.project.model.ProjectView;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -22,7 +22,7 @@ public final class MinecraftProjects {
 	 * @param project the project the request is scoped to
 	 * @throws ApiException 404 {@code minecraft_not_enabled} when the project's type is not Minecraft
 	 */
-	public static void require(ProjectRow project) {
+	public static void require(ProjectView project) {
 		require(project.getType());
 	}
 

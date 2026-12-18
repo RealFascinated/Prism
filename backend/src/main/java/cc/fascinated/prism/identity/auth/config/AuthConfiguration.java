@@ -1,6 +1,7 @@
 package cc.fascinated.prism.identity.auth.config;
 
 import cc.fascinated.prism.common.security.BoundedPasswordEncoder;
+import javax.sql.DataSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -10,10 +11,15 @@ import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.core.convert.support.GenericConversionService;
 import org.springframework.security.core.context.SecurityContext;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.session.config.SessionRepositoryCustomizer;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.DefaultCookieSerializer;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties({AuthProperties.class, TotpProperties.class})
@@ -25,6 +31,34 @@ public class AuthConfiguration {
 		return new BoundedPasswordEncoder(
 			new Argon2PasswordEncoder(16, 32, password.parallelism(), password.memoryKib(), password.iterations()),
 			password.maxConcurrentHashes(), password.acquireTimeout());
+	}
+
+	/**
+	 * The application transaction template, declared here because the session's {@link TransactionOperations} bean
+	 * makes Spring Boot's auto-configured template back off.
+	 *
+	 * @param transactionManager the application transaction manager
+	 * @return the template
+	 */
+	@Bean
+	TransactionTemplate transactionTemplate(PlatformTransactionManager transactionManager) {
+		return new TransactionTemplate(transactionManager);
+	}
+
+	/**
+	 * Runs the Spring Session JDBC statements in a plain JDBC transaction. Without this bean the session repository
+	 * takes the application's only transaction manager, the JPA one, and opens a Hibernate session for every request's
+	 * session read.
+	 *
+	 * @param dataSource the application database
+	 * @return the transaction operations Spring Session uses
+	 */
+	@Bean
+	TransactionOperations springSessionTransactionOperations(DataSource dataSource) {
+		TransactionTemplate template = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+		template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		template.afterPropertiesSet();
+		return template;
 	}
 
 	@Bean

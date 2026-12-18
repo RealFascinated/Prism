@@ -29,7 +29,7 @@ import cc.fascinated.prism.analytics.query.dto.QueryPresence;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
 import cc.fascinated.prism.common.exception.ApiException;
-import cc.fascinated.prism.tenancy.project.model.ProjectRow;
+import cc.fascinated.prism.tenancy.project.model.ProjectView;
 import com.clickhouse.client.api.query.QuerySettings;
 import java.time.Clock;
 import java.time.Duration;
@@ -121,7 +121,7 @@ public class ActorPresenceService {
 	 *                      {@code presence_snapshot_moved} when the data changed since {@code snapshot_revision}, 503
 	 *                      {@code query_unavailable} when ClickHouse cannot answer
 	 */
-	public QueryResponse query(UUID projectId, ProjectRow project, QueryRequest request) {
+	public QueryResponse query(UUID projectId, ProjectView project, QueryRequest request) {
 		long startedAt = System.nanoTime();
 		String kindName = ActorQueryService.requireActorKind(request);
 		ActorQueryService.rejectUnsupportedFields(request);

@@ -2,6 +2,7 @@ package cc.fascinated.prism.identity.apikey.service;
 
 import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.ProjectAccess;
+import cc.fascinated.prism.identity.access.service.ProjectEntityAccess;
 import cc.fascinated.prism.identity.access.service.ProjectPermission;
 import cc.fascinated.prism.identity.apikey.dto.ApiKeyResponse;
 import cc.fascinated.prism.identity.apikey.dto.CreatedApiKeyResponse;
@@ -15,7 +16,7 @@ import cc.fascinated.prism.platform.audit.model.AuditTargetType;
 import cc.fascinated.prism.platform.audit.service.AuditService;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.security.HashUtils;
-import cc.fascinated.prism.tenancy.project.model.ProjectRow;
+import cc.fascinated.prism.tenancy.project.model.ProjectView;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
@@ -58,7 +59,7 @@ public class ApiKeyService {
 	@Transactional
 	public CreatedApiKeyResponse createKey(UUID userId, UUID projectId, String name, ApiKeyKind kind,
 		List<String> allowedOrigins) {
-		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
+		ProjectEntityAccess access = accessService.requireActiveProjectEntityPermission(userId, projectId,
 			ProjectPermission.MANAGE_API_KEYS);
 		List<String> origins = allowedOrigins == null ? List.of() : allowedOrigins.stream().distinct().toList();
 		if (kind == ApiKeyKind.PUBLIC && origins.isEmpty()) {
@@ -107,7 +108,7 @@ public class ApiKeyService {
 		}
 	}
 
-	private void recordKey(AuditAction action, UUID userId, ProjectRow project, ApiKeyRow key) {
+	private void recordKey(AuditAction action, UUID userId, ProjectView project, ApiKeyRow key) {
 		auditService.record(AuditEvent.of(action).actor(userId).org(project.getOrgId()).project(project.getId())
 			.target(AuditTargetType.API_KEY, key.getId()).detail(AuditDetailKey.NAME, key.getName())
 			.detail(AuditDetailKey.KIND, key.getKind()).detail(AuditDetailKey.KEY_PREFIX, key.getKeyPrefix()));

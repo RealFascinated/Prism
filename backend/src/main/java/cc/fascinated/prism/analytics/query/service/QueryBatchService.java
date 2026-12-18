@@ -8,7 +8,7 @@ import cc.fascinated.prism.analytics.query.dto.BatchQueryResponse;
 import cc.fascinated.prism.analytics.query.dto.BatchQueryResult;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.common.exception.ApiException;
-import cc.fascinated.prism.tenancy.project.model.ProjectRow;
+import cc.fascinated.prism.tenancy.project.model.ProjectView;
 import jakarta.annotation.PreDestroy;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -69,7 +69,7 @@ public class QueryBatchService {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "batch_too_large",
 				"A batch holds at most " + properties.maxQueries() + " queries");
 		}
-		ProjectRow project = queryService.authorise(userId, projectId);
+		ProjectView project = queryService.authorise(userId, projectId);
 		Map<QueryRequest, CompletableFuture<BatchQueryResult>> distinct = new LinkedHashMap<>();
 		queries.forEach((query) -> distinct.put(query, null));
 		QueryLookups lookups = queryService.lookupsFor(project.getId(), distinct.keySet());
@@ -83,7 +83,7 @@ public class QueryBatchService {
 		return new BatchQueryResponse(results);
 	}
 
-	private BatchQueryResult runGuarded(Semaphore permits, ProjectRow project, QueryRequest query, QueryLookups lookups) {
+	private BatchQueryResult runGuarded(Semaphore permits, ProjectView project, QueryRequest query, QueryLookups lookups) {
 		try {
 			permits.acquire();
 		} catch (InterruptedException interrupted) {

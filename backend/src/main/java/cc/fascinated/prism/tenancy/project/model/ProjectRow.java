@@ -21,7 +21,7 @@ import org.hibernate.annotations.UuidGenerator;
 @Table(name = "projects")
 @Getter
 @NoArgsConstructor
-public class ProjectRow {
+public class ProjectRow implements ProjectView {
 
 	@Id
 	@UuidGenerator(style = UuidGenerator.Style.VERSION_7)

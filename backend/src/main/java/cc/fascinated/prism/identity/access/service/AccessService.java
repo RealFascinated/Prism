@@ -5,7 +5,9 @@ import cc.fascinated.prism.identity.user.UserRole;
 import cc.fascinated.prism.tenancy.org.model.OrgRole;
 import cc.fascinated.prism.tenancy.org.repository.OrgMemberRepository;
 import cc.fascinated.prism.tenancy.project.dto.ProjectAccessLookup;
+import cc.fascinated.prism.tenancy.project.dto.ProjectEntityAccessLookup;
 import cc.fascinated.prism.tenancy.project.model.ProjectRole;
+import cc.fascinated.prism.tenancy.project.repository.ProjectAccessLookupQuery;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,10 +30,13 @@ public class AccessService {
 
 	private final OrgMemberRepository orgMemberRepository;
 	private final ProjectRepository projectRepository;
+	private final ProjectAccessLookupQuery projectAccessLookup;
 
-	public AccessService(OrgMemberRepository orgMemberRepository, ProjectRepository projectRepository) {
+	public AccessService(OrgMemberRepository orgMemberRepository, ProjectRepository projectRepository,
+		ProjectAccessLookupQuery projectAccessLookup) {
 		this.orgMemberRepository = orgMemberRepository;
 		this.projectRepository = projectRepository;
+		this.projectAccessLookup = projectAccessLookup;
 	}
 
 	/**
@@ -63,7 +68,7 @@ public class AccessService {
 	 * 403 {@code forbidden} when the user's role lacks the permission
 	 */
 	public ProjectAccess requireProjectPermission(UUID userId, UUID projectId, ProjectPermission permission) {
-		ProjectAccessLookup lookup = projectRepository.findAccessLookup(projectId, userId)
+		ProjectAccessLookup lookup = projectAccessLookup.findAccessLookup(projectId, userId)
 			.orElseThrow(AccessService::projectNotFound);
 		ProjectRole role = resolveProjectRole(lookup);
 		if (!permission.isGrantedTo(role)) {
@@ -73,8 +78,16 @@ public class AccessService {
 	}
 
 	private static ProjectRole resolveProjectRole(ProjectAccessLookup lookup) {
-		return findProjectRole(lookup.orgRole(), lookup.projectRole(), lookup.systemOrg(), lookup.userRole())
-			.orElseThrow(AccessService::projectNotFound);
+		return resolveProjectRole(lookup.orgRole(), lookup.projectRole(), lookup.systemOrg(), lookup.userRole());
+	}
+
+	private static ProjectRole resolveProjectRole(ProjectEntityAccessLookup lookup) {
+		return resolveProjectRole(lookup.orgRole(), lookup.projectRole(), lookup.systemOrg(), lookup.userRole());
+	}
+
+	private static ProjectRole resolveProjectRole(OrgRole orgRole, ProjectRole projectRole, boolean systemOrg,
+		UserRole userRole) {
+		return findProjectRole(orgRole, projectRole, systemOrg, userRole).orElseThrow(AccessService::projectNotFound);
 	}
 
 	/**
@@ -116,8 +129,45 @@ public class AccessService {
 	public ProjectAccess requireActiveProjectPermission(UUID userId, UUID projectId, ProjectPermission permission) {
 		ProjectAccess access = requireProjectPermission(userId, projectId, permission);
 		if (access.project().isArchived()) {
-			throw new ApiException(HttpStatus.CONFLICT, "project_archived",
-				"The project is archived. Unarchive it to make changes");
+			throw archived();
+		}
+		return access;
+	}
+
+	/**
+	 * Checks a project permission and loads the managed project entity, for actions that change the project itself.
+	 *
+	 * @param userId the acting user
+	 * @param projectId the project
+	 * @param permission the action being attempted
+	 * @return the managed project entity and the role the user effectively holds in it
+	 * @throws ApiException 404 {@code project_not_found} when the project is missing or not visible to the user,
+	 * 403 {@code forbidden} when the user's role lacks the permission
+	 */
+	public ProjectEntityAccess requireProjectEntityPermission(UUID userId, UUID projectId, ProjectPermission permission) {
+		ProjectEntityAccessLookup lookup = projectRepository.findEntityAccessLookup(projectId, userId)
+			.orElseThrow(AccessService::projectNotFound);
+		ProjectRole role = resolveProjectRole(lookup);
+		if (!permission.isGrantedTo(role)) {
+			throw forbidden();
+		}
+		return new ProjectEntityAccess(lookup.project(), role);
+	}
+
+	/**
+	 * Like {@link #requireProjectEntityPermission}, refusing an archived project.
+	 *
+	 * @param userId the acting user
+	 * @param projectId the project
+	 * @param permission the action being attempted
+	 * @return the managed project entity and the role the user effectively holds in it
+	 * @throws ApiException the failures of {@link #requireProjectEntityPermission}, plus 409 {@code project_archived}
+	 */
+	public ProjectEntityAccess requireActiveProjectEntityPermission(UUID userId, UUID projectId,
+		ProjectPermission permission) {
+		ProjectEntityAccess access = requireProjectEntityPermission(userId, projectId, permission);
+		if (access.project().isArchived()) {
+			throw archived();
 		}
 		return access;
 	}
@@ -139,6 +189,11 @@ public class AccessService {
 			return;
 		}
 		throw forbidden();
+	}
+
+	private static ApiException archived() {
+		return new ApiException(HttpStatus.CONFLICT, "project_archived",
+			"The project is archived. Unarchive it to make changes");
 	}
 
 	public static ApiException orgNotFound() {

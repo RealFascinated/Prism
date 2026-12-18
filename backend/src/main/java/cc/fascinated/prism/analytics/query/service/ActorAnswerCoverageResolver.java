@@ -12,7 +12,7 @@ import cc.fascinated.prism.analytics.query.compiler.actor.CompiledActorQuery;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.ActorCoverageResponse;
 import cc.fascinated.prism.common.time.UtcDays;
-import cc.fascinated.prism.tenancy.project.model.ProjectRow;
+import cc.fascinated.prism.tenancy.project.model.ProjectView;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -63,7 +63,7 @@ public class ActorAnswerCoverageResolver {
 	 * @param plan      the plan the answer was compiled into
 	 * @return the coverage to report, the compiled coverage and scan when the answer can be computed now, and its status
 	 */
-	public ActorAnswerCoverage resolve(UUID projectId, ProjectRow project, String kindName, ActorWindow window,
+	public ActorAnswerCoverage resolve(UUID projectId, ProjectView project, String kindName, ActorWindow window,
 		ActorPlan plan) {
 		Instant windowStart = UtcDays.startOfDay(window.firstDay());
 		Instant windowEnd = UtcDays.startOfDay(window.lastDay().plusDays(1));

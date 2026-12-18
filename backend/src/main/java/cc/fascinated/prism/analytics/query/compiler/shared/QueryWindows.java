@@ -4,9 +4,9 @@ import static cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors.in
 
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
+import cc.fascinated.prism.common.time.Rfc3339;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import org.springframework.stereotype.Component;
 
@@ -90,7 +90,7 @@ public class QueryWindows {
 			throw invalid(fieldName + " is required");
 		}
 		try {
-			return OffsetDateTime.parse(text).toInstant();
+			return Rfc3339.parse(text);
 		} catch (DateTimeParseException exception) {
 			throw invalid(fieldName + " must be an RFC 3339 date and time, like 2026-01-31T12:00:00Z");
 		}

@@ -3,7 +3,7 @@ package cc.fascinated.prism.tenancy.project.repository;
 import cc.fascinated.prism.identity.user.UserRow;
 import cc.fascinated.prism.tenancy.org.model.OrgMemberRow;
 import cc.fascinated.prism.tenancy.org.model.OrgRow;
-import cc.fascinated.prism.tenancy.project.dto.ProjectAccessLookup;
+import cc.fascinated.prism.tenancy.project.dto.ProjectEntityAccessLookup;
 import cc.fascinated.prism.tenancy.project.dto.ProjectListing;
 import cc.fascinated.prism.tenancy.project.dto.ProjectResponse;
 import cc.fascinated.prism.tenancy.project.model.ProjectMemberRow;
@@ -53,23 +53,23 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 	List<ProjectResponse> findMemberProjectsOfOrg(@Param("orgId") UUID orgId, @Param("userId") UUID userId);
 
 	/**
-	 * Reads a project together with the caller's org role, project role and instance role in one round trip, so an
-	 * access check needs no further queries. It runs without a transaction of its own: one statement needs none, and
-	 * {@code BEGIN} and {@code COMMIT} would be two more round trips on every request.
+	 * Reads a project entity together with the caller's roles for an action that changes the project. Only actions that
+	 * modify the project row need the entity; read paths use the direct access lookup.
 	 *
 	 * @param userId the caller
-	 * @return the lookup, empty when the project does not exist
+	 * @return the lookup with the managed project entity, empty when the project does not exist
 	 */
 	@Transactional(propagation = Propagation.SUPPORTS)
 	@Query("""
-		SELECT new cc.fascinated.prism.tenancy.project.dto.ProjectAccessLookup(p, om.role, pm.role, o.system, u.role)
+		SELECT new cc.fascinated.prism.tenancy.project.dto.ProjectEntityAccessLookup(p, om.role, pm.role, o.system, u.role)
 		FROM ProjectRow p
 		JOIN OrgRow o ON o.id = p.orgId
 		LEFT JOIN OrgMemberRow om ON om.id.orgId = p.orgId AND om.id.userId = :userId
 		LEFT JOIN ProjectMemberRow pm ON pm.id.projectId = p.id AND pm.id.userId = :userId
 		LEFT JOIN UserRow u ON u.id = :userId
 		WHERE p.id = :projectId""")
-	Optional<ProjectAccessLookup> findAccessLookup(@Param("projectId") UUID projectId, @Param("userId") UUID userId);
+	Optional<ProjectEntityAccessLookup> findEntityAccessLookup(@Param("projectId") UUID projectId,
+		@Param("userId") UUID userId);
 
 	/**
 	 * Lists every project a user has a role in, with the facts needed to resolve the role, ordered by org name and

@@ -1,11 +1,11 @@
 package cc.fascinated.prism.tenancy.project.icon;
 
 import cc.fascinated.prism.identity.access.service.AccessService;
-import cc.fascinated.prism.identity.access.service.ProjectAccess;
+import cc.fascinated.prism.identity.access.service.ProjectEntityAccess;
 import cc.fascinated.prism.identity.access.service.ProjectPermission;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.tenancy.project.dto.ProjectResponse;
-import cc.fascinated.prism.tenancy.project.model.ProjectRow;
+import cc.fascinated.prism.tenancy.project.model.ProjectView;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import cc.fascinated.prism.platform.storage.ObjectStorage;
 import java.time.Clock;
@@ -60,7 +60,7 @@ public class ProjectIconService {
 	 */
 	@Transactional
 	public ProjectResponse setIcon(UUID userId, UUID projectId, byte[] upload) {
-		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
+		ProjectEntityAccess access = accessService.requireActiveProjectEntityPermission(userId, projectId,
 			ProjectPermission.EDIT_SETTINGS);
 		byte[] icon = IconProcessor.toIcon(upload, iconProperties.maxUploadSize().toBytes());
 		objectStorage.put(objectKey(projectId), icon, IconProcessor.CONTENT_TYPE);
@@ -88,7 +88,7 @@ public class ProjectIconService {
 	 */
 	@Transactional(readOnly = true)
 	public IconDownload getIcon(UUID userId, UUID projectId) {
-		ProjectRow project = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW)
+		ProjectView project = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW)
 			.project();
 		Instant updatedAt = project.getIconUpdatedAt();
 		if (updatedAt == null) {

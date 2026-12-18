@@ -5,7 +5,7 @@ import cc.fascinated.prism.analytics.ingest.validation.MetricBuckets;
 import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
 import cc.fascinated.prism.analytics.metrics.service.MetricKindRegistry;
 import cc.fascinated.prism.identity.access.service.AccessService;
-import cc.fascinated.prism.tenancy.project.model.ProjectRow;
+import cc.fascinated.prism.tenancy.project.model.ProjectView;
 import cc.fascinated.prism.identity.access.service.ProjectPermission;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.analytics.query.compiler.shared.CompiledQuery;
@@ -98,7 +98,7 @@ public class QueryService {
 	 * {@code query_unavailable} when the database cannot answer it
 	 */
 	public QueryResponse query(UUID userId, UUID projectId, QueryRequest request) {
-		ProjectRow project = authorise(userId, projectId);
+		ProjectView project = authorise(userId, projectId);
 		return run(project, request, lookupsFor(project.getId(), List.of(request)));
 	}
 
@@ -110,7 +110,7 @@ public class QueryService {
 	 * @return the authorised project
 	 * @throws ApiException 404 or 403 from the access check
 	 */
-	public ProjectRow authorise(UUID userId, UUID projectId) {
+	public ProjectView authorise(UUID userId, UUID projectId) {
 		return accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW).project();
 	}
 
@@ -149,7 +149,7 @@ public class QueryService {
 	 * @return the same answer {@link #query} gives
 	 * @throws ApiException as {@link #query}, except for the access failures
 	 */
-	public QueryResponse run(ProjectRow project, QueryRequest request, QueryLookups lookups) {
+	public QueryResponse run(ProjectView project, QueryRequest request, QueryLookups lookups) {
 		UUID authorisedProjectId = project.getId();
 		QuerySource source = QuerySource.of(request.source());
 		if (request.presence() != null && source != QuerySource.ACTORS) {

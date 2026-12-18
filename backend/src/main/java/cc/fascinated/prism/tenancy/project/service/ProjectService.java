@@ -6,6 +6,7 @@ import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.OrgPermission;
 import cc.fascinated.prism.identity.access.service.ProjectAccess;
+import cc.fascinated.prism.identity.access.service.ProjectEntityAccess;
 import cc.fascinated.prism.identity.access.service.ProjectPermission;
 import cc.fascinated.prism.platform.audit.model.AuditAction;
 import cc.fascinated.prism.platform.audit.model.AuditDetailKey;
@@ -146,7 +147,7 @@ public class ProjectService {
 	 */
 	@Transactional
 	public ProjectResponse updateProject(UUID userId, UUID projectId, String name, String slug, Integer retentionDays) {
-		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
+		ProjectEntityAccess access = accessService.requireActiveProjectEntityPermission(userId, projectId,
 			ProjectPermission.EDIT_SETTINGS);
 		ProjectRow project = access.project();
 		if (name != null) {
@@ -176,7 +177,8 @@ public class ProjectService {
 	 */
 	@Transactional
 	public ProjectResponse archiveProject(UUID userId, UUID projectId) {
-		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.ARCHIVE);
+		ProjectEntityAccess access = accessService.requireProjectEntityPermission(userId, projectId,
+			ProjectPermission.ARCHIVE);
 		if (!access.project().isArchived()) {
 			access.project().archive(clock.instant());
 			recordProject(AuditAction.PROJECT_ARCHIVED, userId, access.project());
@@ -191,7 +193,8 @@ public class ProjectService {
 	 */
 	@Transactional
 	public ProjectResponse unarchiveProject(UUID userId, UUID projectId) {
-		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.ARCHIVE);
+		ProjectEntityAccess access = accessService.requireProjectEntityPermission(userId, projectId,
+			ProjectPermission.ARCHIVE);
 		boolean wasArchived = access.project().isArchived();
 		access.project().unarchive();
 		if (wasArchived) {
@@ -209,7 +212,8 @@ public class ProjectService {
 	 */
 	@Transactional
 	public void deleteProject(UUID userId, UUID projectId) {
-		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.DELETE);
+		ProjectEntityAccess access = accessService.requireProjectEntityPermission(userId, projectId,
+			ProjectPermission.DELETE);
 		if (!access.project().isArchived()) {
 			throw new ApiException(HttpStatus.CONFLICT, "project_not_archived",
 				"Archive the project before deleting it");

@@ -39,7 +39,7 @@ import cc.fascinated.prism.analytics.query.dto.QueryResponse;
 import cc.fascinated.prism.analytics.query.dto.QuerySeries;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.time.UtcDays;
-import cc.fascinated.prism.tenancy.project.model.ProjectRow;
+import cc.fascinated.prism.tenancy.project.model.ProjectView;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -129,7 +129,7 @@ public class ActorQueryService {
 	 *                      {@code unknown_actor_kind} when the project does not enable the kind, 503
 	 *                      {@code query_unavailable} when ClickHouse cannot answer
 	 */
-	public QueryResponse query(UUID projectId, ProjectRow project, QueryRequest request) {
+	public QueryResponse query(UUID projectId, ProjectView project, QueryRequest request) {
 		String kindName = requireActorKind(request);
 		rejectUnsupportedFields(request);
 		if (!actorKindService.resolve(projectId, List.of(kindName)).containsKey(kindName)) {
@@ -196,7 +196,7 @@ public class ActorQueryService {
 		if (rules == null) {
 			throw unknownActorKind();
 		}
-		ProjectRow project = projectRepository.findById(projectId)
+		ProjectView project = projectRepository.findById(projectId)
 			.orElseThrow(() -> new IllegalStateException("project " + projectId + " does not exist"));
 		planRequest(projectId, project, rules, request, window(request), requestedMetrics(request));
 	}
@@ -207,7 +207,7 @@ public class ActorQueryService {
 	 *
 	 * @throws ApiException 400 {@code invalid_query} for a request the plan refuses
 	 */
-	private ActorPlan planRequest(UUID projectId, ProjectRow project, ActorRules rules, QueryRequest request,
+	private ActorPlan planRequest(UUID projectId, ProjectView project, ActorRules rules, QueryRequest request,
 		ActorWindow window, List<RequestedMetric> requested) {
 		ActorRequest actorRequest = new ActorRequest(requested.stream().map(RequestedMetric::metric).toList(),
 			request.stream(), ActorPartitions.select(this.serverScopeResolver, projectId, rules, request), window,

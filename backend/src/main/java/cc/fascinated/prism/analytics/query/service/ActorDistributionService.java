@@ -23,7 +23,7 @@ import cc.fascinated.prism.analytics.query.dto.ActorDistribution;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
 import cc.fascinated.prism.common.time.UtcDays;
-import cc.fascinated.prism.tenancy.project.model.ProjectRow;
+import cc.fascinated.prism.tenancy.project.model.ProjectView;
 import com.clickhouse.client.api.query.QuerySettings;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -97,7 +97,7 @@ public class ActorDistributionService {
 	 *                      or the limits cannot answer, 400 {@code unknown_actor_kind} when the project does not enable the
 	 *                      kind, 503 {@code query_unavailable} when ClickHouse cannot answer
 	 */
-	public QueryResponse query(UUID projectId, ProjectRow project, QueryRequest request) {
+	public QueryResponse query(UUID projectId, ProjectView project, QueryRequest request) {
 		long startedAt = System.nanoTime();
 		String kindName = ActorQueryService.requireActorKind(request);
 		rejectUnsupportedFields(request);

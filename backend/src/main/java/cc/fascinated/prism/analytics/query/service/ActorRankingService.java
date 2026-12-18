@@ -22,7 +22,7 @@ import cc.fascinated.prism.analytics.query.service.ActorAnswerCoverageResolver.A
 import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.ProjectAccess;
 import cc.fascinated.prism.identity.access.service.ProjectPermission;
-import cc.fascinated.prism.tenancy.project.model.ProjectRow;
+import cc.fascinated.prism.tenancy.project.model.ProjectView;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
@@ -109,7 +109,7 @@ public class ActorRankingService {
 	public PlaytimeRankingResponse ranking(UUID userId, UUID projectId, String kind, Instant from, Instant to,
 		String serverScope, Integer limit) {
 		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW);
-		ProjectRow project = access.project();
+		ProjectView project = access.project();
 		UUID authorisedProjectId = project.getId();
 		int rowLimit = rowLimit(limit);
 		ActorRules rules = actorKindService.resolve(authorisedProjectId, List.of(kind)).get(kind);
