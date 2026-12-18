@@ -1,3 +1,5 @@
+import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
+
 plugins {
 	id("prism.minecraft-conventions")
 }
@@ -16,4 +18,8 @@ dependencies {
 	testImplementation(platform(libs.junit.bom))
 	testImplementation(libs.junit.jupiter)
 	testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+tasks.named<ShadowJar>("shadowJar") {
+	relocate("net.kyori", "cc.fascinated.prism.minecraft.libs.kyori")
 }
