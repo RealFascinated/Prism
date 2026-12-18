@@ -47,7 +47,7 @@ final class ProxyLifecycle {
 		}
 		if (reporter.report(lifecycle, geoEnabled, join)) {
 			visits.put(actor, new Visit(join.connectionId(), join.toServer()));
-			destination.traits(actor, TraitSnapshots.withPlayerName(join.playerName(), Map.of()));
+			destination.traits(actor, TraitSnapshots.withPlayerIdentity(join.playerName(), join.playerUuid(), Map.of()));
 		}
 	}
 

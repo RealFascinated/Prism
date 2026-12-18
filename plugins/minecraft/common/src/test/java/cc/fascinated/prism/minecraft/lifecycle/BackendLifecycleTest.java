@@ -30,9 +30,23 @@ final class BackendLifecycleTest {
 			Assertions.assertEquals(PLAYER_ID.toString(), join.actor().id());
 			Assertions.assertEquals(1, destination.traitPoints.size());
 			Assertions.assertEquals("Steve", destination.traitPoints.get(0).properties().get("player_name"));
+			Assertions.assertEquals(PLAYER_ID.toString(), destination.traitPoints.get(0).properties().get("player_uuid"));
 		} finally {
 			lifecycle.close();
 		}
+	}
+
+	@Test
+	void regressionTraitSnapshotPlayerUuidCannotBeOverridden() {
+		PluginHarness.FakeDestination destination = new PluginHarness.FakeDestination(null, null, null);
+		BackendLifecycle lifecycle = new BackendLifecycle(destination, new PaperSessionsSection(), (actor) -> Map.of());
+		try {
+			lifecycle.join(PLAYER_ID, "Steve", Map.of("world", "world", "game_version", "1.21.11"), Map.of("player_uuid", "forged"));
+		} finally {
+			lifecycle.close();
+		}
+
+		Assertions.assertEquals(PLAYER_ID.toString(), destination.traitPoints.get(0).properties().get("player_uuid"));
 	}
 
 	@Test
