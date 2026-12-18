@@ -112,34 +112,24 @@ public final class ActorPresenceSql {
 	}
 
 	/**
-	 * Builds the acquisition groups of the scoped actor set: the first-touch value of each actor, counted once, with an
-	 * actor who has no value grouped as absent. Incomplete entries are left out and counted by {@link #acquisitionTotals}.
+	 * Builds the acquisition breakdown of the scoped actor set in one pass: the first-touch value of each actor, counted
+	 * once, with an actor who has no value grouped as absent. Every row also carries the total and the incomplete count of
+	 * the whole set, so no second read is needed. Incomplete entries are not groups; their row sorts last and the caller
+	 * skips it. Groups are ordered by count, then state, then value, so ties never reorder between runs.
 	 *
 	 * @param plan     the presence plan, which names the dimension and the group limit
 	 * @param scan     the day bounds and snapshot
 	 * @param settings the read guardrails
-	 * @return the statement, with at most {@code limit} rows: {@code kind}, {@code label}, {@code n}
+	 * @return the statement, with at most {@code limit + 1} rows: {@code kind}, {@code label}, {@code n}, {@code total},
+	 *         {@code incomplete}; no rows when the set is empty
 	 */
-	public static ActorStatement acquisitionGroups(ActorPresencePlan plan, ActorScan scan, QuerySettings settings) {
+	public static ActorStatement acquisition(ActorPresencePlan plan, ActorScan scan, QuerySettings settings) {
 		String sql = "WITH " + acquisitionMembers(plan, scan) + " "
-			+ "SELECT kind, label, toInt64(count()) AS n FROM (" + acquisitionRows(plan, scan) + ") "
-			+ "WHERE kind != 'incomplete' GROUP BY kind, label ORDER BY n DESC, label ASC LIMIT " + plan.limit();
-		return new ActorStatement("acquisition_groups", sql, parameters(plan, scan, 0), settings);
-	}
-
-	/**
-	 * Builds the totals of the scoped actor set, before any grouping: every member and the incomplete ones.
-	 *
-	 * @param plan     the presence plan
-	 * @param scan     the day bounds and snapshot
-	 * @param settings the read guardrails
-	 * @return the statement, with one row: {@code total}, {@code incomplete}
-	 */
-	public static ActorStatement acquisitionTotals(ActorPresencePlan plan, ActorScan scan, QuerySettings settings) {
-		String sql = "WITH " + acquisitionMembers(plan, scan) + " "
-			+ "SELECT toInt64(count()) AS total, toInt64(countIf(kind = 'incomplete')) AS incomplete FROM ("
-			+ acquisitionRows(plan, scan) + ")";
-		return new ActorStatement("acquisition_totals", sql, parameters(plan, scan, 0), settings);
+			+ "SELECT kind, label, n, total, incomplete FROM (SELECT kind, label, n, sum(n) OVER () AS total, "
+			+ "sumIf(n, kind = 'incomplete') OVER () AS incomplete FROM ("
+			+ "SELECT kind, label, toInt64(count()) AS n FROM (" + acquisitionRows(plan, scan) + ") GROUP BY kind, label)) "
+			+ "ORDER BY kind = 'incomplete' ASC, n DESC, kind ASC, label ASC LIMIT " + (plan.limit() + 1);
+		return new ActorStatement("acquisition", sql, parameters(plan, scan, 0), settings);
 	}
 
 	/**

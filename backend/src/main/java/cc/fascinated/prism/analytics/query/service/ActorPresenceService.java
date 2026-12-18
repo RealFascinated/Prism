@@ -62,11 +62,11 @@ public class ActorPresenceService {
 	/** The {@code membership} value that counts every retained actor of the scope. */
 	private static final String MEMBERSHIP_RETAINED = "retained";
 
-	/** The label of an actor with no first-touch value in the breakdown. */
-	private static final String UNKNOWN_LABEL = "Unknown";
-
 	/** The statement kind of an acquisition group that has a first-touch value. */
 	private static final String VALUE_KIND = "value";
+
+	/** The statement kind of an acquisition entry whose first-touch state has not arrived. */
+	private static final String INCOMPLETE_KIND = "incomplete";
 
 	private final ActorKindService actorKindService;
 	private final ActorSnapshotService actorSnapshotService;
@@ -163,7 +163,7 @@ public class ActorPresenceService {
 				"The data changed since this answer. Reload the page to see the latest values.");
 		}
 
-		ActorCoverage coverage = new ActorCoverage(raw.receiptUntil(),
+		ActorCoverage coverage = new ActorCoverage(asOf,
 			LocalDate.ofInstant(raw.historyFrom(), ZoneOffset.UTC), backfilled, this.ingestProperties.maxTimestampAge(),
 			snapshot.publishedRevision(), snapshot.publishedRulesRevision());
 		CompiledActorPresence compiled = ActorPresenceCompiler.compile(plan, coverage, asOf, this.queryProperties);
@@ -360,15 +360,22 @@ public class ActorPresenceService {
 	 * first-touch state has not arrived are counted apart, and the groups listed are the largest ones.
 	 */
 	private PresenceResult acquisition(ActorPresencePlan plan, ActorScan scan, QuerySettings settings, Frame frame) {
-		QueryRow totals = this.queryRunner.run(ActorPresenceSql.acquisitionTotals(plan, scan, settings)).get(0);
-		long total = totals.getLong("total");
-		long incomplete = totals.getLong("incomplete");
+		QueryResult<ClickHouseRow> rows = this.queryRunner.run(ActorPresenceSql.acquisition(plan, scan, settings));
+		long total = 0;
+		long incomplete = 0;
 		List<Group> groups = new ArrayList<>();
 		long listed = 0;
-		for (QueryRow row : this.queryRunner.run(ActorPresenceSql.acquisitionGroups(plan, scan, settings))) {
+		if (!rows.isEmpty()) {
+			total = rows.getFirst().getLong("total");
+			incomplete = rows.getFirst().getLong("incomplete");
+		}
+		for (ClickHouseRow row : rows) {
+			String kind = row.getString("kind");
+			if (INCOMPLETE_KIND.equals(kind) || groups.size() == plan.limit()) {
+				continue;
+			}
 			long count = row.getLong("n");
-			String label = VALUE_KIND.equals(row.getString("kind")) ? row.getString("label") : UNKNOWN_LABEL;
-			groups.add(new Group(label, count));
+			groups.add(new Group(VALUE_KIND.equals(kind) ? row.getString("label") : null, count));
 			listed += count;
 		}
 		Acquisition acquisition = new Acquisition(total, incomplete, groups, total - incomplete - listed);

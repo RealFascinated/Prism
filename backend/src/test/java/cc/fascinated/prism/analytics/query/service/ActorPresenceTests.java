@@ -181,9 +181,23 @@ class ActorPresenceTests extends IntegrationTestBase {
 		PresenceResult.Acquisition acquisition = result.acquisition();
 		assertThat(acquisition.total()).isEqualTo(2L);
 		assertThat(acquisition.incomplete()).isZero();
-		assertThat(acquisition.groups()).extracting(PresenceResult.Group::label)
+		assertThat(acquisition.groups()).extracting(PresenceResult.Group::value)
 			.containsExactlyInAnyOrder("first.example", "second.example");
 		assertThat(acquisition.remainder()).isZero();
+	}
+
+	@Test
+	void regressionAbsentFirstTouchValueIsNotMergedWithALiteralUnknownValue() {
+		insertEntrant("literal-unknown", "Unknown");
+		insertActivity("no-host", "network.join", "{}");
+		insertActivity("no-host", "player.join", "{}");
+		firstTouchMaintenance.install(projectId);
+
+		PresenceResult.Acquisition acquisition = presence("acquisition_breakdown", DAY_START, DAY_END,
+			"\"acquisition_dimension\":\"join_host\",", ",\"membership\":\"window\"").acquisition();
+
+		assertThat(acquisition.groups()).extracting(PresenceResult.Group::value).containsExactlyInAnyOrder("Unknown", null);
+		assertThat(acquisition.groups()).extracting(PresenceResult.Group::count).containsExactly(1L, 1L);
 	}
 
 	@ParameterizedTest

@@ -120,6 +120,32 @@ class ActorSampleTests extends IntegrationTestBase {
 		ActorSampleGroup unknown = group(answer, null);
 		assertThat(unknown.actors()).isEqualTo(1L);
 		assertThat(unknown.samples()).isEqualTo(1L);
+		assertThat(answer.truncated()).isFalse();
+	}
+
+	@Test
+	void regressionSampleKeepsTheLargestGroupsAndTheUnknownGroupWhenThereAreTooMany() {
+		long received = MONDAY_NOON.plusSeconds(60).toEpochMilli();
+		int groupCount = queryProperties.maxGroups() + 2;
+		for (int index = 0; index < groupCount; index++) {
+			String actor = "actor-" + index;
+			ActorFixtures.seedFirstTouch(client, projectId, KIND, "country", actor, true, "C" + index,
+				MONDAY_NOON.toEpochMilli());
+			for (int sample = 0; sample <= index; sample++) {
+				ActorFixtures.insertEvent(client, projectId, KIND, "player.heartbeat", actor, MONDAY_NOON.toEpochMilli(),
+					received, "{\"ping_ms\":" + (10 + sample) + "}");
+			}
+		}
+		ActorFixtures.insertEvent(client, projectId, KIND, "player.heartbeat", "nobody-recorded",
+			MONDAY_NOON.toEpochMilli(), received, "{\"ping_ms\":50}");
+
+		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
+		ActorSample answer = sample(projectId, "player.heartbeat", "ping_ms", "country").sample();
+
+		assertThat(answer.truncated()).isTrue();
+		assertThat(answer.groups()).hasSize(queryProperties.maxGroups() + 1);
+		assertThat(answer.groups().getFirst().value()).isEqualTo("C" + (groupCount - 1));
+		assertThat(answer.groups().getLast().value()).isNull();
 	}
 
 	@Test

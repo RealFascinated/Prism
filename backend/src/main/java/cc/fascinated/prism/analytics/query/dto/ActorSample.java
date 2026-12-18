@@ -12,14 +12,16 @@ import java.util.List;
  * @param eventName            the sampled event
  * @param property             the sampled property
  * @param acquisitionDimension the dimension the groups come from
- * @param groups               one group per acquisition value with samples, the Unknown group last
+ * @param groups               the acquisition values with the most samples, the Unknown group last
+ * @param truncated            whether acquisition values were left out because there were more than the group limit
  */
 public record ActorSample(
 	@JsonProperty("status") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String status,
 	@JsonProperty("event_name") String eventName,
 	@JsonProperty("property") String property,
 	@JsonProperty("acquisition_dimension") String acquisitionDimension,
-	@JsonProperty("groups") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ActorSampleGroup> groups) {
+	@JsonProperty("groups") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ActorSampleGroup> groups,
+	@JsonProperty("truncated") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean truncated) {
 
 	/**
 	 * One acquisition group of the sample.

@@ -59,6 +59,7 @@ Query endpoint only, not on dashboards, and not an MCP tool option. Set `source:
 - `event_name` and `property` name an event of the project type and one of its numeric properties.
 - `acquisition_dimension` is a first-touch dimension the kind declares. Each group is one value of it.
 - Each group has `value` (null for the Unknown group, where the actor has no value), `actors` (distinct actors), `samples` (values counted) and the median `p50` and 95th percentile `p95` of the values.
+- At most {{max_groups}} groups with a value are returned, the ones with the most samples. `truncated` is true when more existed. The Unknown group is always returned, last.
 
 The window may span at most {{actor_max_distribution_days}} days. A sample the data cannot give yet has `status` `building` or `partial` and no groups.
 

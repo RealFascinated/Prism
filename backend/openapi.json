@@ -9042,9 +9042,12 @@
             "items" : {
               "$ref" : "#/components/schemas/ActorSampleGroup"
             }
+          },
+          "truncated" : {
+            "type" : "boolean"
           }
         },
-        "required" : [ "acquisition_dimension", "event_name", "groups", "property", "status" ]
+        "required" : [ "acquisition_dimension", "event_name", "groups", "property", "status", "truncated" ]
       },
       "ActorSampleGroup" : {
         "type" : "object",
@@ -9278,15 +9281,16 @@
       "PresenceResultGroup" : {
         "type" : "object",
         "properties" : {
-          "label" : {
-            "type" : "string"
+          "value" : {
+            "type" : "string",
+            "description" : "The first-touch value. Null for actors with no value."
           },
           "count" : {
             "type" : "integer",
             "format" : "int64"
           }
         },
-        "required" : [ "count", "label" ]
+        "required" : [ "count" ]
       },
       "QueryColumn" : {
         "type" : "object",

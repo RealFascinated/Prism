@@ -64,7 +64,7 @@ public class ActorProfileCompiler {
 		}
 		String sql = "SELECT toUnixTimestamp64Milli(argMax(timestamp, " + SNAPSHOT_ORDER + ")) AS " + OBSERVED_AT_COLUMN
 			+ ", argMax(toString(properties), " + SNAPSHOT_ORDER + ") AS " + TRAITS_COLUMN
-			+ ", count() AS " + MATCHED_COLUMN + "\n"
+			+ ", toInt64(count()) AS " + MATCHED_COLUMN + "\n"
 			+ "FROM events\n"
 			+ "WHERE project_id = {projectId:UUID}\n"
 			+ "  AND actor_kind = {actorKind:String}\n"

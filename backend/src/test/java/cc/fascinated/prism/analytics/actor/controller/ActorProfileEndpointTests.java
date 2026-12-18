@@ -193,6 +193,28 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void regressionAHistoricalProfileLeavesOutLaterSessionsAndCutsOneCrossingTheInstant() throws Exception {
+		UUID minecraftProjectId = createMinecraftProject("historical-activity");
+		registerServer(minecraftProjectId, SERVER_UUID);
+		ingest(minecraftProjectId, playerTrait(PLAYER_UUID, now.minus(1, ChronoUnit.HOURS)));
+		buildActivityCoverage(minecraftProjectId);
+		Instant at = now.minus(30, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.MILLIS);
+		SessionFixtures.insertStoredSessions(client, List.of(
+			session(minecraftProjectId, PLAYER_UUID, "network", Scope.ACTOR, "", now.minus(3, ChronoUnit.HOURS),
+				now.minus(2, ChronoUnit.HOURS), List.of()),
+			session(minecraftProjectId, PLAYER_UUID, "network", Scope.ACTOR, "", now.minus(100, ChronoUnit.MINUTES),
+				now.minus(20, ChronoUnit.MINUTES), List.of()),
+			session(minecraftProjectId, PLAYER_UUID, "network", Scope.ACTOR, "", now.minus(15, ChronoUnit.MINUTES),
+				now.minus(10, ChronoUnit.MINUTES), List.of())));
+
+		JsonNode activity = profile(minecraftProjectId, "player", PLAYER_UUID, at.toString()).get("activity");
+
+		assertThat(activity.get("sessions").asLong()).isEqualTo(2L);
+		assertThat(activity.get("connected_ms").asLong()).isEqualTo(ONE_HOUR_MILLIS + 70 * 60_000L);
+		assertThat(Instant.parse(activity.get("last_seen").asString())).isEqualTo(at);
+	}
+
+	@Test
 	void thePlaytimeRankingOrdersByConnectedTimeLimitsAndNarrowsToAServer() throws Exception {
 		UUID minecraftProjectId = createMinecraftProject("ranking");
 		UUID otherProjectId = createMinecraftProject("other-ranking");

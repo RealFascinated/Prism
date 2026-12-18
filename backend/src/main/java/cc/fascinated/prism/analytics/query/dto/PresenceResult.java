@@ -91,13 +91,12 @@ public record PresenceResult(
 	/**
 	 * One acquisition group.
 	 *
-	 * @param label the first-touch value, or {@code Unattributed} (join domain) or {@code Unknown} (other dimensions)
-	 *              when no entry was observed
+	 * @param value the first-touch value, or null for actors with no value for the dimension
 	 * @param count actors in the group
 	 */
 	@Schema(name = "PresenceResultGroup")
 	public record Group(
-		@JsonProperty("label") String label,
+		@OptionalProperty @JsonProperty("value") @Schema(description = "The first-touch value. Null for actors with no value.") String value,
 		@JsonProperty("count") long count) {
 	}
 }

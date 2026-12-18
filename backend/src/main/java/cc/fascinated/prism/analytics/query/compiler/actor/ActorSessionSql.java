@@ -3,6 +3,7 @@ package cc.fascinated.prism.analytics.query.compiler.actor;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseSql;
 import com.clickhouse.client.api.query.QuerySettings;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -74,23 +75,31 @@ public final class ActorSessionSql {
 	}
 
 	/**
-	 * Builds the activity of one actor at actor scope: the sessions the window starts, their first start and last end, and
-	 * their connected and active milliseconds. Left-censored sessions are left out, as the totals leave them out. Active
-	 * time is null when no session comes from a stream that reports backend activity and none has active time, since the
-	 * value is then unknown rather than zero. With no sessions every value is null.
+	 * Builds the activity of one actor at actor scope as of an instant: the sessions that started by then, their first
+	 * start and last end, and their connected and active milliseconds. A session still running at the instant is cut there,
+	 * so nothing after it is counted. Left-censored sessions are left out, as the totals leave them out. Active time is
+	 * null when no session comes from a stream that reports backend activity and none has active time, since the value is
+	 * then unknown rather than zero. With no sessions every value is null.
 	 *
 	 * @param plan     the session plan, which names the actor
 	 * @param scan     the day bounds and pinned revision
+	 * @param asOf     the instant the activity is read at; later starts, and the part of a session after it, are left out
 	 * @param settings the read guardrails
 	 * @return the statement, with one row
 	 */
-	public static ActorStatement activity(ActorPlan plan, ActorScan scan, QuerySettings settings) {
-		Map<String, Object> parameters = ActorSql.parameters(plan, scan);
-		String sql = "WITH " + versions(plan, "reportFromMs", "reportToMs",
-			List.of("stream_id", "left_censored", CONNECTED_MS, "active_ms"))
+	public static ActorStatement activity(ActorPlan plan, ActorScan scan, Instant asOf, QuerySettings settings) {
+		Map<String, Object> parameters = new HashMap<>(ActorSql.parameters(plan, scan));
+		parameters.put("asOfMs", asOf.toEpochMilli());
+		parameters.put("asOfEndMs", asOf.toEpochMilli() + 1);
+		String clipped = "arraySum(r -> greatest(toInt64(0), least(toInt64(tupleElement(r, 2)), {asOfMs:Int64}) "
+			+ "- toInt64(tupleElement(r, 1))), %s)";
+		String sql = "WITH " + versions(plan, "reportFromMs", "asOfEndMs",
+			List.of("stream_id", "left_censored", clipped.formatted("connected_ranges") + " AS " + CONNECTED_MS,
+				"if(toUnixTimestamp64Milli(ended_at) > {asOfMs:Int64}, " + clipped.formatted("active_ranges")
+					+ ", toInt64(active_ms)) AS active_ms"))
 			+ " SELECT toInt64(count()) AS sessions, "
 			+ "if(count() = 0, NULL, min(start_ms)) AS first_seen_ms, "
-			+ "if(count() = 0, NULL, max(end_ms)) AS last_seen_ms, "
+			+ "if(count() = 0, NULL, max(least(end_ms, {asOfMs:Int64}))) AS last_seen_ms, "
 			+ "if(count() = 0, NULL, sum(connected_ms)) AS connected_ms, "
 			+ activeTime(plan) + " AS active_ms "
 			+ "FROM visible_sessions WHERE left_censored = 0";

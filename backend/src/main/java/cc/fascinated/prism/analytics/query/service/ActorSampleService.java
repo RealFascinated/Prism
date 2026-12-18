@@ -110,7 +110,7 @@ public class ActorSampleService {
 		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties.maxExecutionTime(),
 			this.queryProperties.maxMemoryUsage(), this.queryProperties.maxRowsToRead());
 		ActorStatement statement = ActorSampleSql.statement(sample.eventName(), sample.property(),
-			sample.acquisitionDimension(), plan, scan, settings);
+			sample.acquisitionDimension(), queryProperties.maxGroups(), plan, scan, settings);
 		QueryResult<ClickHouseRow> rows = this.queryRunner.run(statement);
 		int groupKnown = rows.column("group_known");
 		int groupValue = rows.column("group_value");
@@ -118,14 +118,16 @@ public class ActorSampleService {
 		int samples = rows.column("samples");
 		int p50 = rows.column("p50");
 		int p95 = rows.column("p95");
+		int totalGroups = rows.column("total_groups");
 		List<ActorSampleGroup> groups = new ArrayList<>(rows.size());
 		for (ClickHouseRow row : rows) {
 			String value = row.getLong(groupKnown) == 1 ? row.getString(groupValue) : null;
 			groups.add(new ActorSampleGroup(value, row.getLong(actors), row.getLong(samples), row.getDouble(p50),
 				row.getDouble(p95)));
 		}
-		return response(window, startedAt, answer.response(),
-			new ActorSample("ok", sample.eventName(), sample.property(), sample.acquisitionDimension(), groups));
+		boolean truncated = !rows.isEmpty() && rows.getFirst().getLong(totalGroups) > groups.size();
+		return response(window, startedAt, answer.response(), new ActorSample("ok", sample.eventName(), sample.property(),
+			sample.acquisitionDimension(), groups, truncated));
 	}
 
 	/**
@@ -185,7 +187,7 @@ public class ActorSampleService {
 	 * @return a sample with no groups, for a snapshot that cannot answer yet
 	 */
 	private static ActorSample emptySample(ActorSampleRequest sample, String status) {
-		return new ActorSample(status, sample.eventName(), sample.property(), sample.acquisitionDimension(), List.of());
+		return new ActorSample(status, sample.eventName(), sample.property(), sample.acquisitionDimension(), List.of(), false);
 	}
 
 	/**

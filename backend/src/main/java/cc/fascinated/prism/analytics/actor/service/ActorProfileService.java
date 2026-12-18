@@ -111,13 +111,13 @@ public class ActorProfileService {
 	}
 
 	/**
-	 * Reads the actor's sessions over the project's retained history, up to the as-of day, from the kind's pinned
-	 * snapshot. A snapshot that cannot answer yet gives an activity with its status and no figures.
+	 * Reads the actor's sessions over the project's retained history, as of the instant, from the kind's pinned
+	 * snapshot. Sessions that start after the instant are left out and a session running at it is cut there. A snapshot that cannot answer yet gives an activity with its status and no figures.
 	 *
 	 * @param project the project, which gives its retention
 	 * @param rules   the published rules of the actor's kind
 	 * @param actorId the actor
-	 * @param asOf    the instant the profile is read at; the sessions are read up to its UTC day
+	 * @param asOf    the instant the profile is read at
 	 * @return the activity, or {@code null} when the actor has no sessions
 	 */
 	private ActorProfileActivity activity(ProjectRow project, ActorRules rules, String actorId, Instant asOf) {
@@ -129,7 +129,7 @@ public class ActorProfileService {
 		if (!answer.ready()) {
 			return new ActorProfileActivity(answer.status(), null, null, null, null, null);
 		}
-		ActorStatement statement = ActorSessionSql.activity(plan, answer.scan(), ClickHouseQuerySettings.guardrails(
+		ActorStatement statement = ActorSessionSql.activity(plan, answer.scan(), asOf, ClickHouseQuerySettings.guardrails(
 			queryProperties.maxExecutionTime(), queryProperties.maxMemoryUsage(), queryProperties.maxRowsToRead()));
 		ClickHouseRow row = queryRunner.run(statement).getFirst();
 		long sessions = row.getLong("sessions");

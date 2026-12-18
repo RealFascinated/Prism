@@ -22,6 +22,7 @@ import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
 import cc.fascinated.prism.analytics.query.dto.ReturnInterval;
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.common.time.TimeRanges;
 import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
@@ -35,6 +36,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -258,6 +260,30 @@ class RetentionMatrixTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void regressionDroppedOffUsesConnectedTimeAndNeverSkipsACensoredFirstSession() {
+		long cohortStart = COHORT_DAY.atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli();
+		long minute = 60_000L;
+		seedActiveDays(projectId, "gapped", COHORT_DAY, 0);
+		publishSession(projectId, "gapped", false, cohortStart, cohortStart + 20 * minute,
+			List.of(new TimeRanges.Range(cohortStart, cohortStart + 4 * minute),
+				new TimeRanges.Range(cohortStart + 16 * minute, cohortStart + 20 * minute)));
+		seedActiveDays(projectId, "censored-first", COHORT_DAY, 0);
+		publishSession(projectId, "censored-first", true, cohortStart, cohortStart + 2 * minute,
+			List.of(new TimeRanges.Range(cohortStart, cohortStart + 2 * minute)));
+		publishSession(projectId, "censored-first", false, cohortStart + 60 * minute, cohortStart + 90 * minute,
+			List.of(new TimeRanges.Range(cohortStart + 60 * minute, cohortStart + 90 * minute)));
+		backfillActivityMonths(projectId);
+
+		CohortMatrix matrix = query(projectId, "retention_curve", WINDOW_FROM, WINDOW_TO,
+			matrixJson("day", "exact", 7, 1, "dropped_off")).cohortMatrix();
+
+		assertThat(group(matrix, COHORT_DAY, "dropped").entrants()).isEqualTo(1L);
+		assertThat(group(matrix, COHORT_DAY, "unknown").entrants()).isEqualTo(1L);
+		assertThat(matrix.rows().stream().filter(row -> row.periodStart().equals(COHORT_DAY))
+			.map(CohortMatrixRow::group)).doesNotContain("stayed");
+	}
+
+	@Test
 	void averageReturnIntervalIsTheMeanOfEachReturningActorsGaps() {
 		seedCohortWithReturns();
 
@@ -322,6 +348,16 @@ class RetentionMatrixTests extends IntegrationTestBase {
 	private void publishFirstSession(UUID project, String actorId, long startMillis, long lengthMillis) {
 		SessionInterval visit = quitSession(startMillis - SessionFixtures.BASE,
 			startMillis + lengthMillis - SessionFixtures.BASE);
+		SessionDiff.Target target = new SessionDiff.Target(project, KIND, actorId, 1L, SessionFixtures.RETENTION_DAYS,
+			WATERMARK.toEpochMilli());
+		SessionFixtures.insertStoredSessions(client, SessionDiff.diff(target, List.of(visit), List.of()));
+	}
+
+	private void publishSession(UUID project, String actorId, boolean leftCensored, long startMillis, long endMillis,
+		List<TimeRanges.Range> connectedRanges) {
+		SessionInterval visit = new SessionInterval("join", SessionInterval.Scope.ACTOR, "", startMillis, endMillis,
+			connectedRanges, List.of(), SessionInterval.CloseReason.QUIT, leftCensored, 0L, Map.of("label", "main"),
+			List.of());
 		SessionDiff.Target target = new SessionDiff.Target(project, KIND, actorId, 1L, SessionFixtures.RETENTION_DAYS,
 			WATERMARK.toEpochMilli());
 		SessionFixtures.insertStoredSessions(client, SessionDiff.diff(target, List.of(visit), List.of()));

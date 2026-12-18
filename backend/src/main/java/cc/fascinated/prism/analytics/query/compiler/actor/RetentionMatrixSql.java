@@ -99,13 +99,12 @@ public final class RetentionMatrixSql {
 			tables.add("acq_" + keyIndex + " AS (" + ActorAcquisitionSql.relation(acquisitionKeys.get(keyIndex), scan) + ")");
 		}
 		if (sessionsNeeded) {
-			String partitionFilter = plan.partitionValue() == null ? "" : " AND partition_key = {partitionValue:String}";
-			tables.add(ActorSessionVersions.visible("visible_sessions", plan.partitionValue() == null ? "actor" : "partition",
-				partitionFilter, "scanFromMs", "reportToMs", List.of("ended_at", "close_reason", "left_censored")));
-			tables.add("session_first AS (SELECT actor_id, toInt64(count()) AS session_count, "
-				+ "argMin(toUInt8(close_reason NOT IN ('open', 'pending')), started_at) AS first_closed, "
-				+ "argMin(toUnixTimestamp64Milli(ended_at) - toUnixTimestamp64Milli(started_at), started_at) "
-				+ "AS first_length_ms FROM visible_sessions WHERE left_censored = 0 GROUP BY actor_id)");
+			tables.add(ActorSessionSql.versions(plan, "scanFromMs", "reportToMs",
+				List.of("stream_id", "incomplete", "left_censored", "close_reason", ActorSessionSql.CONNECTED_MS)));
+			tables.add("session_first AS (SELECT actor_id, "
+				+ "argMin(toUInt8(left_censored = 0 AND incomplete = 0 AND close_reason NOT IN ('open', 'pending')), "
+				+ "(start_ms, stream_id)) AS first_settled, "
+				+ "argMin(connected_ms, (start_ms, stream_id)) AS first_length_ms FROM visible_sessions GROUP BY actor_id)");
 		}
 		tables.add(cohortBase(spec, acquisitionKeys, sessionsNeeded, filterConditions));
 		tables.addAll(groupTables(spec, acquisitionKeys));
@@ -180,13 +179,14 @@ public final class RetentionMatrixSql {
 	}
 
 	/**
-	 * @return the dropped-off state of a cohort actor from its first network session: {@code dropped} when that session
-	 *         closed within {@link #DROPPED_OFF_MILLIS}, {@code stayed} when it closed later, and {@code unknown} when the
-	 *         session is missing or still open
+	 * @return the dropped-off state of a cohort actor from its first network session, classified like the early drop-off
+	 *         distribution: {@code dropped} when its connected length is under {@link #DROPPED_OFF_MILLIS}, {@code stayed}
+	 *         when it is longer, and {@code unknown} when there is no session or the first one is left-censored,
+	 *         incomplete or not closed
 	 */
 	private static String droppedState() {
-		return "multiIf(sf.session_count = 0, 'unknown', sf.first_closed = 0, 'unknown', "
-			+ "sf.first_length_ms < " + DROPPED_OFF_MILLIS + ", 'dropped', 'stayed')";
+		return "multiIf(sf.first_settled = 0, 'unknown', sf.first_length_ms < " + DROPPED_OFF_MILLIS
+			+ ", 'dropped', 'stayed')";
 	}
 
 	/**
