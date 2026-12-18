@@ -66,13 +66,14 @@ public final class BackendLifecycle {
 	 * @return true when the join was queued, false when the player was already joined or the queue refused it
 	 */
 	public boolean join(UUID playerUuid, String playerName, Map<String, Object> joinProperties, Map<String, Object> traits) {
-		Map<String, Object> properties = TraitSnapshots.withPlayerIdentity(playerName, playerUuid, joinProperties);
+		Map<String, Object> properties = TraitSnapshots.withPlayerIdentity(playerName, playerUuid, LAYER_VALUE,
+			joinProperties);
 		Actor actor = actorOf(playerUuid);
 		if (!lifecycle.join(actor, properties)) {
 			return false;
 		}
 		joinedPlayers.add(playerUuid);
-		destination.traits(actor, TraitSnapshots.withPlayerIdentity(playerName, playerUuid, traits));
+		destination.traits(actor, TraitSnapshots.withPlayerIdentity(playerName, playerUuid, LAYER_VALUE, traits));
 		return true;
 	}
 

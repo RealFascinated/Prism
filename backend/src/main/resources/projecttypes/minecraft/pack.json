@@ -6,7 +6,7 @@
 	"presets": ["minecraft"],
 	"defaultPresets": ["minecraft"],
 	"layerNames": {
-		"proxy": ["network.", "minecraft.proxy_online"],
+		"proxy": ["network.", "minecraft.proxy_online", "prism.actor_traits"],
 		"direct": ["network."],
 		"backend": ["player.", "prism.actor_traits"]
 	},
@@ -57,7 +57,7 @@
 				}
 			}
 		},
-		{"name": "prism.actor_traits", "label": "Player traits", "layers": ["backend"], "firstActivity": false, "fields": [{"key": "server", "format": "UUIDV7"}], "enriched": []},
+		{"name": "prism.actor_traits", "label": "Player traits", "layers": ["backend", "proxy"], "firstActivity": false, "fields": [{"key": "server", "format": "UUIDV7"}], "enriched": []},
 		{
 			"name": "network.join",
 			"label": "Network joined",

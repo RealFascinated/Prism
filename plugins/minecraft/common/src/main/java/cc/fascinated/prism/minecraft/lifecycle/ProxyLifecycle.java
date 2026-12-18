@@ -20,7 +20,9 @@ import java.util.UUID;
  */
 final class ProxyLifecycle {
 
-	private static final Map<String, Object> CONTEXT = Map.of("layer", "proxy");
+	private static final String LAYER_KEY = "layer";
+	private static final String LAYER_VALUE = "proxy";
+	private static final Map<String, Object> CONTEXT = Map.of(LAYER_KEY, LAYER_VALUE);
 	private static final String QUIT = "network.quit";
 
 	private final PrismDestination destination;
@@ -47,7 +49,8 @@ final class ProxyLifecycle {
 		}
 		if (reporter.report(lifecycle, geoEnabled, join)) {
 			visits.put(actor, new Visit(join.connectionId(), join.toServer()));
-			destination.traits(actor, TraitSnapshots.withPlayerIdentity(join.playerName(), join.playerUuid(), Map.of()));
+			destination.traits(actor, TraitSnapshots.withPlayerIdentity(join.playerName(), join.playerUuid(),
+				LAYER_VALUE, Map.of()));
 		}
 	}
 
@@ -58,7 +61,7 @@ final class ProxyLifecycle {
 			return;
 		}
 		destination.queuePoint(new Point("network.switch", null, Map.of(
-			"layer", "proxy", ActorLifecycle.PLAYER_UUID_KEY, playerUuid.toString(), "player_name", playerName, "from_server", fromServer, "to_server", toServer), actor));
+			LAYER_KEY, LAYER_VALUE, ActorLifecycle.PLAYER_UUID_KEY, playerUuid.toString(), "player_name", playerName, "from_server", fromServer, "to_server", toServer), actor));
 		visits.put(actor, new Visit(connectionId, toServer));
 	}
 

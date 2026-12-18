@@ -29,6 +29,7 @@ final class BackendLifecycleTest {
 			Assertions.assertEquals("1.21.11", join.properties().get("game_version"));
 			Assertions.assertEquals(PLAYER_ID.toString(), join.actor().id());
 			Assertions.assertEquals(1, destination.traitPoints.size());
+			Assertions.assertEquals("backend", destination.traitPoints.get(0).properties().get("layer"));
 			Assertions.assertEquals("Steve", destination.traitPoints.get(0).properties().get("player_name"));
 			Assertions.assertEquals(PLAYER_ID.toString(), destination.traitPoints.get(0).properties().get("player_uuid"));
 		} finally {
@@ -41,12 +42,14 @@ final class BackendLifecycleTest {
 		PluginHarness.FakeDestination destination = new PluginHarness.FakeDestination(null, null, null);
 		BackendLifecycle lifecycle = new BackendLifecycle(destination, new PaperSessionsSection(), (actor) -> Map.of());
 		try {
-			lifecycle.join(PLAYER_ID, "Steve", Map.of("world", "world", "game_version", "1.21.11"), Map.of("player_uuid", "forged"));
+			lifecycle.join(PLAYER_ID, "Steve", Map.of("world", "world", "game_version", "1.21.11"),
+				Map.of("player_uuid", "forged", "layer", "proxy"));
 		} finally {
 			lifecycle.close();
 		}
 
 		Assertions.assertEquals(PLAYER_ID.toString(), destination.traitPoints.get(0).properties().get("player_uuid"));
+		Assertions.assertEquals("backend", destination.traitPoints.get(0).properties().get("layer"));
 	}
 
 	@Test

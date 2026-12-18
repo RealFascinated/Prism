@@ -80,6 +80,10 @@ class ActorContextValidatorTests {
 			Arguments.of(networkEvent("network.switch", "proxy", "\"from_server\":\"" + "b".repeat(65) + "\""), "invalid_actor_context"),
 			Arguments.of(networkEvent("network.heartbeat", "direct", ""), "invalid_actor_context"),
 			Arguments.of(rawPlayer(PLAYER_UUID, "Steve", null), "invalid_actor_context"),
+			Arguments.of(playerEvent("prism.actor_traits", "backend", "\"trait_revision\":\"" + TRAIT_REVISION + "\""), "accepted"),
+			Arguments.of(playerEvent("prism.actor_traits", "proxy", "\"trait_revision\":\"" + TRAIT_REVISION + "\""), "accepted"),
+			Arguments.of(playerEvent("prism.actor_traits", "", "\"trait_revision\":\"" + TRAIT_REVISION + "\""), "invalid_actor_context"),
+			Arguments.of(playerEvent("prism.actor_traits", "direct", "\"trait_revision\":\"" + TRAIT_REVISION + "\""), "invalid_actor_context"),
 			Arguments.of(playerEvent("prism.actor_traits", "backend", "\"trait_revision\":\"" + PLAYER_UUID + "\""), "invalid_actor_context")
 		);
 	}

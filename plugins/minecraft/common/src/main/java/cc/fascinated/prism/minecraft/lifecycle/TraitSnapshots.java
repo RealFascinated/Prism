@@ -11,19 +11,23 @@ import java.util.UUID;
  */
 final class TraitSnapshots {
 
+	private static final String LAYER_KEY = "layer";
 	private static final String PLAYER_NAME_KEY = "player_name";
 
 	/**
-	 * Adds the player's name and UUID to a set of traits without modifying the caller's map. The UUID wins over any
-	 * value already in the traits, matching the lifecycle events.
+	 * Adds the reporting layer, the player's name and UUID to a set of traits without modifying the caller's map. The
+	 * layer and UUID win over any values already in the traits, matching the lifecycle events.
 	 *
 	 * @param playerName the name exactly as the platform reports it
 	 * @param playerUuid the player's UUID, which identifies the actor
+	 * @param layer the layer reporting the snapshot, {@code backend} or {@code proxy}
 	 * @param traits the traits the reporter knows, or none
 	 * @return the complete snapshot
 	 */
-	static Map<String, Object> withPlayerIdentity(String playerName, UUID playerUuid, Map<String, Object> traits) {
+	static Map<String, Object> withPlayerIdentity(String playerName, UUID playerUuid, String layer,
+		Map<String, Object> traits) {
 		Map<String, Object> snapshot = new LinkedHashMap<>(traits);
+		snapshot.put(LAYER_KEY, layer);
 		snapshot.put(PLAYER_NAME_KEY, playerName);
 		snapshot.put(ActorLifecycle.PLAYER_UUID_KEY, playerUuid.toString());
 		return snapshot;

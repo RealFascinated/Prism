@@ -50,6 +50,7 @@ final class ProxyLifecycleTest {
 		Point snapshot = destination.traitPoints.get(0);
 		Assertions.assertEquals(join.playerUuid().toString(), snapshot.actor().id());
 		Assertions.assertEquals("player", snapshot.actor().kind());
+		Assertions.assertEquals("proxy", snapshot.properties().get("layer"));
 		Assertions.assertEquals(join.playerName(), snapshot.properties().get("player_name"));
 		Assertions.assertEquals(join.playerUuid().toString(), snapshot.properties().get("player_uuid"));
 	}
