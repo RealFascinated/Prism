@@ -93,8 +93,15 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    defaults:
+      run:
+        working-directory: .
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
       - name: Check tag matches the plugin version
         env:
           TAG_NAME: ${{ github.ref_name }}
