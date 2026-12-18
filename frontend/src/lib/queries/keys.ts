@@ -20,8 +20,8 @@ export const queryKeys = {
 	project: (projectId: string) => ["projects", projectId] as const,
 	actorKinds: (projectId: string) =>
 		["projects", projectId, "actor-kinds"] as const,
-	actorProfile: (projectId: string, kind: string, id: string, at?: string) =>
-		["projects", projectId, "actor-profile", kind, id, at] as const,
+	actorProfile: (projectId: string, kind: string, id: string) =>
+		["projects", projectId, "actor-profile", kind, id] as const,
 	playtimeRanking: (projectId: string, request: unknown) =>
 		["projects", projectId, "playtime-ranking", request] as const,
 	projectMembers: (projectId: string) =>

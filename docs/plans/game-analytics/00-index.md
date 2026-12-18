@@ -32,7 +32,7 @@ Steps 35, 36, 37 and 38 all edit the Players page and run in that order: 35 → 
 | [06a · Ingest events with actor kinds](06a-ingest-actor-kind.md) | Ingest | L | 04, 05 |
 | [06b · Query events and variables by actor kind](06b-kind-scoped-queries.md) | Query | L | 04, 05 |
 | [06c · Typed dashboard schema v20, editor, MCP and clients](06c-typed-dashboard-schema.md) | Full stack | L | 06a, 06b |
-| [07 · Read retained actor profiles as of an instant](07-trait-snapshots.md) | Backend | S | 06c |
+| [07 · Store and read latest actor traits](07-trait-snapshots.md) | Backend | S | 06c |
 | [07b · Spike native ClickHouse sessionisation against the Java replay](07b-session-builder-spike.md) | Spike | M | 02, 05 |
 | [07c · Register the server table and its proxy-backend lookup](07c-server-registry.md) | Backend and Storage | S | 04 |
 | [07d · Move the server registry into the Minecraft package](07d-minecraft-server-package.md) | Backend and Storage | S | 07c |
@@ -108,14 +108,14 @@ Dashboard schema: v20 in step 06c (typed event queries and the additive `actors`
 - Player-facing metrics are network-wide by default with an optional server filter; server-performance metrics are per-server and never summed or averaged.
 - Country is resolved on the backend from the transient SECRET `client_ip` field, which the pack allows only on events that declare it `transient` (Minecraft: `network.join`), with one database (MaxMind GeoLite2 Country, MMDB, needs an admin-set license key). Geography is on by default (opt-out). The IP is never stored or logged. Pages carry no provider credit.
 - Bedrock players (Geyser/Floodgate) keep their runtime UUID as a same-kind actor with a `platform` property; accounts are never linked.
-- Server deletion removes only the server's raw events and server metrics, online and resumable, behind a tombstone (step 28). Sessions, `actor_day`, `actor_first_touch`, traits and `events_hourly` stay; there is no pause, fence or rebuild.
+- Server deletion removes only the server's raw events and server metrics, online and resumable, behind a tombstone (step 28). Sessions, `actor_day`, `actor_first_touch`, traits (Postgres `actor_traits`, keyed by actor, not server) and `events_hourly` stay; there is no pause, fence or rebuild.
 - Votes use NuVotifier behind a provider interface with the config boolean `votes`. Revenue and Tebex are only the step 46 placeholder.
 - Removed from the plan: advancements, command-usage events, playtime per world and plain-language insights (one "ideas for later" line in the rules).
 - Plugin commands are `/prism status|info|reload` plus admin join notices. Modules are common, paper (with Folia) and velocity in one Gradle build rooted at `plugins/minecraft` (created by step 23, built with `./gradlew build`); BungeeCord is step 45.
 
 ## Storage boundary
 
-ClickHouse owns all measured data filtered, grouped or counted across actors: flat native JSON on events, complete trait snapshots, generic `actor_day` and `actor_sessions`, and first-touch values only in `actor_first_touch` (`argMinMerge` by project, kind, revision, actor and dimension). Only `network.join` supplies acquisition values; a missing host is Unattributed and a missing country Unknown. Session rows are versioned by `publish_revision`; readers pin one published revision and never see a partially published one.
+ClickHouse owns all measured data filtered, grouped or counted across actors: flat native JSON on events, generic `actor_day` and `actor_sessions`, and first-touch values only in `actor_first_touch` (`argMinMerge` by project, kind, revision, actor and dimension). Only `network.join` supplies acquisition values; a missing host is Unattributed and a missing country Unknown. Session rows are versioned by `publish_revision`; readers pin one published revision and never see a partially published one. The latest complete trait snapshot of each actor lives in Postgres `actor_traits`.
 
 Postgres owns project type, actor rules, progress, the published revision, Minecraft servers and their links (`minecraft_servers`), Minecraft domains (`minecraft_domains`), segments, Minecraft vote sites (`minecraft_vote_sites`), annotations, alerts, notes, tags and watchlists. Never write per-actor ingest rows there.
 

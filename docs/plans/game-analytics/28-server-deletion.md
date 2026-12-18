@@ -12,7 +12,7 @@ Follow [00-rules.md](00-rules.md). Read AGENTS.md and `.claude/skills/run-gradle
 
 ## Out of scope
 
-Deleting or rebuilding sessions (`actor_sessions`, including partition rows with `context.partition`), `actor_day`, `actor_first_touch`, `events_hourly`, traits or any other actor-level derived data. A project or ingest pause, builder fencing, downtime, restoring a deleted ID and per-actor erasure. Session close (quit, next join, or idle after 150 s at a join or the watermark) and publication continue during the job.
+Deleting or rebuilding sessions (`actor_sessions`, including partition rows with `context.partition`), `actor_day`, `actor_first_touch`, `events_hourly`, or any other actor-level derived data. Traits are not events and are keyed by actor, so server deletion does not touch them. A project or ingest pause, builder fencing, downtime, restoring a deleted ID and per-actor erasure. Session close (quit, next join, or idle after 150 s at a join or the watermark) and publication continue during the job.
 
 ## Context
 
@@ -36,7 +36,7 @@ test -z "$(find backend/src/main/resources/db/migration/clickhouse -name 'V59__*
 
 4. Create A/game/minecraft/server/service/MinecraftServerDeletionService.java and A/game/minecraft/server/task/MinecraftServerDeletionTasks.java running these resumable stages, persisting stage and units before each advance and resuming on startup: wait until the ingest buffers and async inserts that accepted data before the tombstone have flushed, remove raw events, remove server metrics, verify, mark deleted. Other servers, the project and its builders keep running throughout.
 
-5. Raw events, one mutation per project at a time. Run `ALTER TABLE events DELETE WHERE project_id = {project} AND properties.server = {server}` through A/clickhouse/ClickHouseMutations.java with `mutations_sync = 0`, covering traits and votes. Add no events column and no index: the predicate reads the native JSON subcolumn, and step 32 measures the cost before anything is added. Record each mutation ID and wait on system.mutations until is_done, failing the stage on latest_fail_reason.
+5. Raw events, one mutation per project at a time. Run `ALTER TABLE events DELETE WHERE project_id = {project} AND properties.server = {server}` through A/clickhouse/ClickHouseMutations.java with `mutations_sync = 0`, covering votes. Add no events column and no index: the predicate reads the native JSON subcolumn, and step 32 measures the cost before anything is added. Record each mutation ID and wait on system.mutations until is_done, failing the stage on latest_fail_reason.
 
 6. Remove server metrics in A/clickhouse/MetricDataMaintenance.java: select exact (metric, fingerprint) pairs from metric_series by labels['server'] following MetricDataFilter.java, delete metric_samples, metric_buckets and their _5m, _1h and _1d rows, verify zero points, then delete the series last so a fingerprint stays mappable while any rollup remains.
 

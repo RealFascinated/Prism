@@ -18,15 +18,15 @@ Public links, lifetime rankings beyond retained history, per-player metric serie
 
 ## Context
 
-A/actor/controller/ActorProfileController.java exposes retained as-of traits. The existing query endpoint accepts actor_id only with actor_kind. Player names and client brand are untrusted mutable text.
+A/actor/controller/ActorProfileController.java exposes the latest traits. The existing query endpoint accepts actor_id only with actor_kind. Player names and client brand are untrusted mutable text.
 
 Players and its private profile route already exist. Structured actor metrics tables accept actor_id grouping and ordering. Published ranges exclude reconnect gaps.
 
 ## Tasks
 
-1. Create F/routes/_app/$orgSlug/$projectSlug/players/$actorId.tsx as a child destination of the Players sidebar entry. Guard pack access and VIEW. Move F/routes/_app/$orgSlug/$projectSlug/players.tsx to F/routes/_app/$orgSlug/$projectSlug/players/index.tsx and update its file route ID so the child renders independently. Use encoded ID, fixed minecraft kind and project-keyed F/lib/queries/actor-profile.ts with the selected as-of bound.
+1. Create F/routes/_app/$orgSlug/$projectSlug/players/$actorId.tsx as a child destination of the Players sidebar entry. Guard pack access and VIEW. Move F/routes/_app/$orgSlug/$projectSlug/players.tsx to F/routes/_app/$orgSlug/$projectSlug/players/index.tsx and update its file route ID so the child renders independently. Use encoded ID, fixed minecraft kind and project-keyed F/lib/queries/actor-profile.ts.
 
-2. Create F/components/games/minecraft/actor-profile.tsx and F/lib/queries/profile-activity.ts. Query actor_id-filtered first_seen/last_seen, sessions, connected_ms and active_ms by backend stream plus event counts over time for player.join, player.quit and player.death. Show the latest complete snapshot at the selected instant and treat unknown traits independently of missing observations.
+2. Create F/components/games/minecraft/actor-profile.tsx and F/lib/queries/profile-activity.ts. Query actor_id-filtered first_seen/last_seen, sessions, connected_ms and active_ms by backend stream plus event counts over time for player.join, player.quit and player.death. Show the latest complete snapshot and treat unknown traits independently of missing observations.
 
 3. Link from F/components/games/minecraft/players-page.tsx. Add F/lib/queries/profile-activity.test.ts covering encoded IDs, scoped requests, inaccessible projects, loading, retries, empty, archived and incomplete history. Escape all values and exclude identifiers from analytics logs.
 
@@ -38,7 +38,7 @@ Players and its private profile route already exist. Structured actor metrics ta
 
 ## Acceptance checks
 
-Verify one UUID across two projects and a typed web identity cannot leak, as-of changes replace the whole snapshot, and missing traits leave activity visible.
+Verify one UUID across two projects and a typed web identity cannot leak, a newer snapshot replaces the whole profile, and missing traits leave activity visible.
 
 Verify overlapping servers count once at actor scope, ties are stable, dropped windows are visible and GET access remains private.
 

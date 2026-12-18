@@ -1165,7 +1165,7 @@ export interface paths {
 		}
 		/**
 		 * Get an actor's profile
-		 * @description The newest retained trait snapshot of the actor, read as of a time, with the actor's session activity
+		 * @description The latest trait snapshot of the actor, with the actor's session activity
 		 */
 		get: operations["profile"]
 		put?: never
@@ -8245,8 +8245,6 @@ export interface operations {
 				kind: string
 				/** @description The actor's id within the kind */
 				id: string
-				/** @description Read the profile as of this time; defaults to now */
-				at?: string
 			}
 			header?: never
 			path: {

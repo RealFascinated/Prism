@@ -11,17 +11,13 @@ import {
 	actorProfileQuery,
 	type ActorProfile,
 } from "@/lib/queries/actor-profile"
-import {
-	gameRefreshIntervalMs,
-	resolveGameRange,
-} from "@/lib/queries/game-page"
+import { gameRefreshIntervalMs } from "@/lib/queries/game-page"
 import { playerKind } from "@/lib/queries/players"
 import {
 	profileActivityOf,
 	traitRowsOf,
 	type ProfileActivityState,
 } from "@/lib/queries/profile-activity"
-import { resolveAt } from "@/lib/queries/server-analytics"
 import {
 	Facts,
 	figure,
@@ -56,9 +52,7 @@ export type ActorProfilePageProps = Pick<
 }
 
 /**
- * The player profile page: one player's traits as of the page's time, and its session activity. The
- * time control's end is the as-of instant, so a past end shows the snapshot known then; a range ending
- * now follows the newest snapshot.
+ * The player profile page: one player's latest traits and its session activity.
  *
  * @param props the project, the page range and URL state, and the player the route names
  */
@@ -71,13 +65,8 @@ export function ActorProfilePage({
 }: ActorProfilePageProps) {
 	const locale = useLocale()
 	const queryClient = useQueryClient()
-	const range = resolveGameRange(search, now)
-	const asOf =
-		range.to === "now"
-			? undefined
-			: resolveAt(range, new Date(now)).to.toISOString()
 	const query = useQuery({
-		...actorProfileQuery(projectId, playerKind, actorId, asOf),
+		...actorProfileQuery(projectId, playerKind, actorId),
 		refetchInterval: gameRefreshIntervalMs(search),
 	})
 	const profileKey = ["projects", projectId, "actor-profile"] as const
