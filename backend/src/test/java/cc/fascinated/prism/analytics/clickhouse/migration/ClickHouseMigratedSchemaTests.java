@@ -6,6 +6,9 @@ import cc.fascinated.prism.support.ClickHouseTestDatabase;
 import cc.fascinated.prism.support.EventFixtures;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -14,6 +17,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
 
 /**
  * Checks the schema and the materialized views the bundled migrations leave behind, on the migrated database the
@@ -87,5 +91,44 @@ class ClickHouseMigratedSchemaTests {
 			+ "' ORDER BY actor_kind, event_name"))
 			.extracting(record -> record.getString("actor_kind") + "/" + record.getString("event_name"))
 			.containsExactly("actor/purchase", "generic/anything");
+	}
+
+	@Test
+	void retiredActorTraitRowsAreDeletedFromEveryRollupAndNothingElseIsTouched() {
+		String projectId = "00000000-0000-0000-0000-000000000003";
+		LocalDateTime hour = LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.HOURS).minusHours(3);
+		client.execute("INSERT INTO actor_activity_names (project_id, actor_kind, event_name, revision, active) VALUES "
+			+ "('" + projectId + "', 'generic', '', 1, 1)").join();
+		EventFixtures.insertStoredEvents(client,
+			"('" + projectId + "', 'generic', 'prism.actor_traits', 'g1', '" + at(hour, 5) + "', 30)",
+			"('" + projectId + "', 'generic', 'purchase', 'g1', '" + at(hour, 10) + "', 30)");
+
+		assertThat(countRows("events", projectId, "prism.actor_traits")).isPositive();
+		assertThat(countRows("events_hourly", projectId, "prism.actor_traits")).isPositive();
+		assertThat(countRows("actor_receipts", projectId, "prism.actor_traits")).isPositive();
+		assertThat(countRows("actor_day", projectId, "prism.actor_traits")).isPositive();
+
+		for (String migration : List.of("V72__delete_actor_trait_events.sql", "V73__delete_actor_trait_rollup.sql",
+			"V74__delete_actor_trait_receipts.sql", "V75__delete_actor_trait_days.sql")) {
+			client.execute(migrationSql(migration)).join();
+		}
+
+		for (String table : List.of("events", "events_hourly", "actor_receipts", "actor_day")) {
+			assertThat(countRows(table, projectId, "prism.actor_traits")).as(table).isZero();
+			assertThat(countRows(table, projectId, "purchase")).as(table).isPositive();
+		}
+	}
+
+	private static String migrationSql(String fileName) {
+		try {
+			return new ClassPathResource("db/migration/clickhouse/" + fileName).getContentAsString(StandardCharsets.UTF_8);
+		} catch (IOException exception) {
+			throw new UncheckedIOException(exception);
+		}
+	}
+
+	private long countRows(String table, String projectId, String eventName) {
+		return client.queryAll("SELECT count() AS row_count FROM " + table + " WHERE project_id = '" + projectId
+			+ "' AND event_name = '" + eventName + "'").get(0).getLong("row_count");
 	}
 }
