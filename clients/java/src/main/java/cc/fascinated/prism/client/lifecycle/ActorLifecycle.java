@@ -27,6 +27,8 @@ import java.util.regex.Pattern;
  */
 public final class ActorLifecycle implements AutoCloseable {
 
+	/** The property every lifecycle event carries with the actor's ID, which the Minecraft player identity reads. */
+	public static final String PLAYER_UUID_KEY = "player_uuid";
 	private static final String PLAYER_NAME_KEY = "player_name";
 	private static final String REJOIN_GRACE_KEY = "rejoin_grace_ms";
 	private static final String WINDOW_KEY = "window_ms";
@@ -34,7 +36,7 @@ public final class ActorLifecycle implements AutoCloseable {
 	private static final String REASON_KEY = "reason";
 	private static final String SHUTDOWN_REASON = "shutdown";
 	private static final int MAX_REASON_LENGTH = 64;
-	private static final Set<String> RESERVED_HEARTBEAT_KEYS = Set.of(PLAYER_NAME_KEY, REJOIN_GRACE_KEY, WINDOW_KEY, ACTIVE_KEY, REASON_KEY);
+	private static final Set<String> RESERVED_HEARTBEAT_KEYS = Set.of(PLAYER_NAME_KEY, PLAYER_UUID_KEY, REJOIN_GRACE_KEY, WINDOW_KEY, ACTIVE_KEY, REASON_KEY);
 	private static final Pattern REASON_PATTERN = Pattern.compile("(?!\\s*$)[^\\p{Cc}]+");
 	private static final int MAX_HEARTBEAT_PROPERTIES = 8;
 
@@ -113,6 +115,7 @@ public final class ActorLifecycle implements AutoCloseable {
 		}
 		Map<String, Object> eventProperties = new LinkedHashMap<>(given);
 		eventProperties.putAll(options.protectedContext());
+		eventProperties.put(PLAYER_UUID_KEY, actor.id());
 		eventProperties.put(REJOIN_GRACE_KEY, options.rejoinGrace().toMillis());
 		shutdownLock.readLock().lock();
 		try {
@@ -295,7 +298,7 @@ public final class ActorLifecycle implements AutoCloseable {
 			sendHeartbeat(actor, session, windows.get(index));
 		}
 		ActivityWindow lastWindow = windows.isEmpty() ? null : windows.get(windows.size() - 1);
-		Map<String, Object> properties = eventProperties(session);
+		Map<String, Object> properties = eventProperties(actor, session);
 		properties.put(REASON_KEY, reason);
 		if (lastWindow != null) {
 			properties.put(WINDOW_KEY, lastWindow.windowMillis());
@@ -320,7 +323,7 @@ public final class ActorLifecycle implements AutoCloseable {
 	 * @return true when the heartbeat was queued
 	 */
 	private boolean sendHeartbeat(Actor actor, Session session, ActivityWindow window) {
-		Map<String, Object> properties = eventProperties(session);
+		Map<String, Object> properties = eventProperties(actor, session);
 		properties.putAll(heartbeatProperties(actor));
 		if (window != null && !options.presenceOnly()) {
 			properties.put(WINDOW_KEY, window.windowMillis());
@@ -379,15 +382,17 @@ public final class ActorLifecycle implements AutoCloseable {
 	}
 
 	/**
-	 * Builds the properties every event of a session carries: the player's name and the protected context.
+	 * Builds the properties every event of a session carries: the player's name and UUID and the protected context.
 	 *
+	 * @param actor the actor, whose ID is the player's UUID
 	 * @param session the session
 	 * @return a mutable map
 	 */
-	private Map<String, Object> eventProperties(Session session) {
+	private Map<String, Object> eventProperties(Actor actor, Session session) {
 		Map<String, Object> properties = new LinkedHashMap<>();
 		properties.put(PLAYER_NAME_KEY, session.playerName);
 		properties.putAll(options.protectedContext());
+		properties.put(PLAYER_UUID_KEY, actor.id());
 		return properties;
 	}
 

@@ -87,7 +87,7 @@ public final class PrismVelocity {
 
 	private PrismClientDestination openDestination(VelocityConfig config) {
 		PrismClientDestination destination = PrismClientDestination.open(config,
-			error -> logger.warn("Prism connection problem: {}", error.reason()));
+			error -> logger.warn("Prism connection problem: {}", error.message()));
 		ProxyOnlineCollector collector = new ProxyOnlineCollector(network::onlineCount, runtime::exportsEnabled);
 		online = collector;
 		destination.collectors().register("online", collector,

@@ -48,6 +48,7 @@ public final class EntryReporter {
 		}
 		Map<String, Object> properties = new LinkedHashMap<>();
 		properties.put("layer", join.layer().name().toLowerCase(Locale.ROOT));
+		properties.put(ActorLifecycle.PLAYER_UUID_KEY, join.playerUuid().toString());
 		properties.put("player_name", join.playerName());
 		properties.put("rejoin_grace_ms", join.rejoinGraceMillis());
 		if (join.toServer() != null) {

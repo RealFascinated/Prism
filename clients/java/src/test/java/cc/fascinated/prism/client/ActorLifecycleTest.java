@@ -169,6 +169,19 @@ class ActorLifecycleTest {
 	}
 
 	@Test
+	void regressionEveryPlayerEventCarriesThePlayerUuidAndTheCallerCannotOverrideIt() {
+		ActorLifecycle lifecycle = lifecycle(LifecycleOptions.network(SERVER)
+			.withHeartbeatProperties((actor) -> Map.of("player_uuid", "forged")), null);
+		assertTrue(lifecycle.join(PLAYER, Map.of("player_name", "Steve", "player_uuid", "forged")));
+		lifecycle.heartbeatRound();
+		assertTrue(lifecycle.quit(PLAYER, "left"));
+		assertEquals(3, sent.size());
+		for (Sent entry : sent) {
+			assertEquals(PLAYER.id(), entry.point().properties().get("player_uuid"));
+		}
+	}
+
+	@Test
 	void everyPlayerEventCarriesThePlayerNameAndTheServerAndTheCallerCannotOverrideThem() {
 		ActorLifecycle lifecycle = backend(Duration.ofSeconds(60));
 		assertTrue(lifecycle.join(PLAYER, Map.of("player_name", "Steve", "server", "forged")));

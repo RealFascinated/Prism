@@ -73,7 +73,7 @@ public final class PrismBungee extends Plugin {
 
 	private PrismClientDestination openDestination(BungeeConfig config) {
 		PrismClientDestination destination = PrismClientDestination.open(config,
-			error -> getLogger().warning("Prism connection problem: " + error.reason()));
+			error -> getLogger().warning("Prism connection problem: " + error.message()));
 		ProxyOnlineCollector collector = new ProxyOnlineCollector(network::onlineCount, runtime::exportsEnabled);
 		online = collector;
 		destination.collectors().register("online", collector,

@@ -74,12 +74,12 @@ final class NetworkListenerTest {
 		player.disconnect(listener, DisconnectEvent.LoginStatus.SUCCESSFUL_LOGIN);
 
 		assertEquals(List.of("network.join", "network.switch", "network.quit"), points().stream().map(Point::name).toList());
-		assertEquals(Map.of("layer", "proxy", "player_name", PLAYER_NAME, "to_server", "lobby", "join_host", "example.com",
+		assertEquals(Map.of("layer", "proxy", "player_uuid", PLAYER_UUID.toString(), "player_name", PLAYER_NAME, "to_server", "lobby", "join_host", "example.com",
 			"rejoin_grace_ms", 60_000L, "platform", "bedrock", "client_brand", "vanilla", "version", 761), points().get(0).properties());
 		assertEquals(1, classifications.get());
-		assertEquals(Map.of("layer", "proxy", "player_name", PLAYER_NAME, "from_server", "lobby", "to_server", "survival"),
+		assertEquals(Map.of("layer", "proxy", "player_uuid", PLAYER_UUID.toString(), "player_name", PLAYER_NAME, "from_server", "lobby", "to_server", "survival"),
 			points().get(1).properties());
-		assertEquals(Map.of("layer", "proxy", "player_name", PLAYER_NAME, "from_server", "survival", "reason", "disconnected"),
+		assertEquals(Map.of("layer", "proxy", "player_uuid", PLAYER_UUID.toString(), "player_name", PLAYER_NAME, "from_server", "survival", "reason", "disconnected"),
 			points().get(2).properties());
 		assertTrue(points().stream().allMatch(point -> PLAYER_UUID.toString().equals(point.actor().id())));
 		assertEquals(1, harness.last().clientIps.size());

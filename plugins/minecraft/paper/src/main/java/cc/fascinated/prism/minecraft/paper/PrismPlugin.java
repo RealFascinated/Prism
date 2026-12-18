@@ -117,7 +117,7 @@ public final class PrismPlugin extends JavaPlugin {
 	 * @return the connection
 	 */
 	private PrismDestination openDestination(PaperConfig config, PaperLog log) {
-		PrismClientDestination destination = PrismClientDestination.open(config, (error) -> log.warn("Prism connection problem: " + error.reason()));
+		PrismClientDestination destination = PrismClientDestination.open(config, (error) -> log.warn("Prism connection problem: " + error.message()));
 		CollectorScheduler collectors = destination.collectors();
 		serverCollectors.install(collectors, config.collectors);
 		return destination;

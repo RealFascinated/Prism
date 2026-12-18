@@ -57,7 +57,7 @@ final class ProxyLifecycle {
 			return;
 		}
 		destination.queuePoint(new Point("network.switch", null, Map.of(
-			"layer", "proxy", "player_name", playerName, "from_server", fromServer, "to_server", toServer), actor));
+			"layer", "proxy", ActorLifecycle.PLAYER_UUID_KEY, playerUuid.toString(), "player_name", playerName, "from_server", fromServer, "to_server", toServer), actor));
 		visits.put(actor, new Visit(connectionId, toServer));
 	}
 

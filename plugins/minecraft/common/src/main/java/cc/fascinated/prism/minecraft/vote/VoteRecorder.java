@@ -2,6 +2,7 @@ package cc.fascinated.prism.minecraft.vote;
 
 import cc.fascinated.prism.client.Actor;
 import cc.fascinated.prism.client.Point;
+import cc.fascinated.prism.client.lifecycle.ActorLifecycle;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -59,7 +60,7 @@ public final class VoteRecorder {
 		}
 		Map<String, Object> properties = Map.of(
 			LAYER_KEY, LAYER_VALUE,
-			"player_uuid", playerId.get().toString(),
+			ActorLifecycle.PLAYER_UUID_KEY, playerId.get().toString(),
 			"player_name", username,
 			"site", site.get()
 		);
