@@ -27,15 +27,4 @@ public record ActorBatchContext(ApiKeyKind keyKind, Map<String, ActorRules> rule
 	Map<String, EventDescriptor> eventsByName, Map<String, Schema> propertySchemas, Optional<String> browserAddress,
 	UUID projectId, Map<String, ManagedKeyRegistry> managedKeys, Map<String, String> managedKeyOwners,
 	PackFieldSets fieldSets) {
-
-	/**
-	 * Builds the context of a batch and indexes its event catalogue once.
-	 */
-	public ActorBatchContext(ApiKeyKind keyKind, Map<String, ActorRules> rulesByKind,
-		Map<String, EventDescriptor> eventsByName, Map<String, Schema> propertySchemas,
-		Optional<String> browserAddress, UUID projectId, Map<String, ManagedKeyRegistry> managedKeys,
-		Map<String, String> managedKeyOwners) {
-		this(keyKind, rulesByKind, eventsByName, propertySchemas, browserAddress, projectId, managedKeys,
-			managedKeyOwners, new PackFieldSets(eventsByName));
-	}
 }

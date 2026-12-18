@@ -3,7 +3,6 @@ package cc.fascinated.prism.analytics.actor.service.maintenance;
 import cc.fascinated.prism.analytics.actor.config.ActorBuildProperties;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
-import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
 import cc.fascinated.prism.common.exception.ApiException;
 import com.clickhouse.client.api.Client;
 import java.time.Clock;
@@ -38,7 +37,6 @@ public class ActorMaintenance {
 
 	private final ActorKindRepository actorKindRepository;
 	private final ActorBuildProperties properties;
-	private final ClickHouseProperties clickHouseProperties;
 	private final ActorDayBackfillService actorDayBackfillService;
 	private final Client client;
 	private final TransactionTemplate transactionTemplate;
@@ -49,18 +47,16 @@ public class ActorMaintenance {
 	 *
 	 * @param actorKindRepository reads and writes the fence and the staged rules of each kind
 	 * @param properties the flush allowance, which is how long an accepted write may take to reach ClickHouse
-	 * @param clickHouseProperties the ClickHouse async insert buffer, which holds an accepted write up to its busy timeout
 	 * @param actorDayBackfillService rebuilds one month of {@code actor_day} from the raw events
 	 * @param client the default ClickHouse client, which runs the {@code actor_day} deletions
 	 * @param transactionManager runs each fence change in its own short transaction, so the wait is not held open
 	 * @param clock the time the drain is measured from
 	 */
 	public ActorMaintenance(ActorKindRepository actorKindRepository, ActorBuildProperties properties,
-		ClickHouseProperties clickHouseProperties, ActorDayBackfillService actorDayBackfillService, Client client,
-		PlatformTransactionManager transactionManager, Clock clock) {
+		ActorDayBackfillService actorDayBackfillService, Client client, PlatformTransactionManager transactionManager,
+		Clock clock) {
 		this.actorKindRepository = actorKindRepository;
 		this.properties = properties;
-		this.clickHouseProperties = clickHouseProperties;
 		this.actorDayBackfillService = actorDayBackfillService;
 		this.client = client;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
@@ -127,17 +123,15 @@ public class ActorMaintenance {
 	}
 
 	/**
-	 * The moment every write accepted before {@code writesStoppedAt} has left ClickHouse's async insert buffer. An
-	 * accepted write can sit in that buffer for the full busy timeout, so the drain is never shorter than it, even when
-	 * the flush allowance is configured lower.
+	 * The moment every write accepted before {@code writesStoppedAt} has been stored. A write that was accepted but not
+	 * yet committed waits at most the ingest queue timeout, the linger and the insert timeouts, which the flush allowance
+	 * must cover.
 	 *
 	 * @param writesStoppedAt the moment the project stopped accepting writes
 	 * @return the end of the drain
 	 */
 	public Instant drainedAt(Instant writesStoppedAt) {
-		Duration flushAllowance = properties.asyncFlushAllowance();
-		Duration busyTimeout = clickHouseProperties.asyncInsertBusyTimeout();
-		return writesStoppedAt.plus(flushAllowance.compareTo(busyTimeout) >= 0 ? flushAllowance : busyTimeout);
+		return writesStoppedAt.plus(properties.asyncFlushAllowance());
 	}
 
 	/**

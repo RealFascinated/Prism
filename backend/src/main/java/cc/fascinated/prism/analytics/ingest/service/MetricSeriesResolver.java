@@ -14,9 +14,11 @@ import cc.fascinated.prism.analytics.metrics.service.MetricKindRegistry;
 import cc.fascinated.prism.common.exception.ApiException;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -43,9 +45,14 @@ public class MetricSeriesResolver {
 	static final int ACTIVE_WINDOW_DAYS = 14;
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(MetricSeriesResolver.class);
-	private static final String ACTIVE = "last_seen >= now64(3) - toIntervalDay(" + ACTIVE_WINDOW_DAYS + ")";
-	private static final String METRIC_COUNT = "metric_count";
-	private static final String PROJECT_COUNT = "project_count";
+	private static final String EXISTING_SERIES = "SELECT DISTINCT metric, toString(fingerprint) AS fingerprint, "
+		+ "toString(kind) AS kind FROM metric_series WHERE project_id = {project:UUID} AND (metric, fingerprint) IN "
+		+ "(SELECT arrayJoin(arrayZip({metrics:Array(String)}, {fingerprints:Array(UInt64)})))";
+	private static final String SERIES_COUNTS = "SELECT metric, grouping(metric) AS is_project, "
+		+ "uniqExact(fingerprint) AS series_count FROM metric_series WHERE project_id = {project:UUID} "
+		+ "AND NOT mapContains(labels, '" + OVERFLOW_LABEL + "') "
+		+ "AND last_seen >= now64(3) - toIntervalDay(" + ACTIVE_WINDOW_DAYS + ") "
+		+ "GROUP BY GROUPING SETS ((metric), ()) HAVING is_project = 1 OR metric IN {names:Array(String)}";
 	private static final String INGEST_UNAVAILABLE = "ingest_unavailable";
 	private static final String INGEST_DETAIL = "The data could not be saved. Try again with the same batch_id.";
 
@@ -160,7 +167,8 @@ public class MetricSeriesResolver {
 	}
 
 	/**
-	 * Reads which of the batch's series exist. The series counts that enforce the limits are read, with a second query,
+	 * Reads which of the batch's series exist. The series counts that enforce the limits are read, with a second query that
+	 * reads the series once for every metric and the project,
 	 * only when at least one series of the batch is new, because only a new series is checked against a limit. Only
 	 * series seen within the last {@value #ACTIVE_WINDOW_DAYS} days are counted, so series that stopped reporting free
 	 * their place, while the existence lookup still returns every stored series: a series that reappears keeps its
@@ -169,45 +177,44 @@ public class MetricSeriesResolver {
 	 * the limit.
 	 */
 	private Known readKnown(UUID projectId, List<Fingerprinted> entries) {
-		Set<String> pairs = new LinkedHashSet<>();
+		Set<Long> distinctFingerprints = new HashSet<>();
+		List<String> metrics = new ArrayList<>();
+		List<BigInteger> fingerprints = new ArrayList<>();
 		for (Fingerprinted entry : entries) {
-			pairs.add("('" + entry.point().name() + "', " + Long.toUnsignedString(entry.fingerprint()) + ")");
+			if (distinctFingerprints.add(entry.fingerprint())) {
+				metrics.add(entry.point().name());
+				fingerprints.add(new BigInteger(Long.toUnsignedString(entry.fingerprint())));
+			}
 		}
-		String project = "project_id = '" + projectId + "'";
 		Map<Long, MetricKind> kinds = new HashMap<>();
-		for (GenericRecord row : queryAll("SELECT metric, toString(fingerprint) AS fingerprint, toString(kind) AS kind "
-			+ "FROM metric_series WHERE " + project + " AND (metric, fingerprint) IN (" + String.join(", ", pairs) + ")")) {
+		for (GenericRecord row : queryAll(EXISTING_SERIES, Map.of("project", projectId, "metrics", metrics,
+			"fingerprints", fingerprints))) {
 			kinds.put(Long.parseUnsignedLong(row.getString("fingerprint")), MetricKind.fromWireName(row.getString("kind")));
 		}
 		Set<String> newNames = new LinkedHashSet<>();
 		for (Fingerprinted entry : entries) {
 			if (!kinds.containsKey(entry.fingerprint())) {
-				newNames.add("'" + entry.point().name() + "'");
+				newNames.add(entry.point().name());
 			}
 		}
 		if (newNames.isEmpty()) {
 			return new Known(kinds, Map.of(), 0);
 		}
-		String notOverflow = "NOT mapContains(labels, '" + OVERFLOW_LABEL + "') AND " + ACTIVE;
 		Map<String, Long> perMetric = new HashMap<>();
 		long inProject = 0;
-		for (GenericRecord row : queryAll("SELECT '" + METRIC_COUNT + "' AS part, metric, uniqExact(fingerprint) AS series_count "
-			+ "FROM metric_series WHERE " + project + " AND metric IN (" + String.join(", ", newNames) + ") AND "
-			+ notOverflow + " GROUP BY metric "
-			+ "UNION ALL SELECT '" + PROJECT_COUNT + "', '', uniqExact(fingerprint) FROM metric_series WHERE " + project
-			+ " AND " + notOverflow)) {
-			if (METRIC_COUNT.equals(row.getString("part"))) {
-				perMetric.put(row.getString("metric"), row.getLong("series_count"));
-			} else {
+		for (GenericRecord row : queryAll(SERIES_COUNTS, Map.of("project", projectId, "names", List.copyOf(newNames)))) {
+			if (row.getInteger("is_project") == 1) {
 				inProject = row.getLong("series_count");
+			} else {
+				perMetric.put(row.getString("metric"), row.getLong("series_count"));
 			}
 		}
 		return new Known(kinds, perMetric, inProject);
 	}
 
-	private List<GenericRecord> queryAll(String sql) {
+	private List<GenericRecord> queryAll(String sql, Map<String, Object> parameters) {
 		try {
-			return client.queryAll(sql);
+			return client.queryAll(sql, parameters);
 		} catch (Exception exception) {
 			throw ClickHouseFailures.toApiException(LOGGER, "ClickHouse ingest pool exhausted",
 				"ClickHouse series lookup failed", INGEST_UNAVAILABLE, INGEST_DETAIL, exception);

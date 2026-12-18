@@ -40,6 +40,6 @@ Details live in `benchmarks/README.md`; read it for flags, scenarios and result 
 
 - No caching to win numbers (no application-level caching for now); fix root causes at the lowest layer.
 - No manual-SQL jank or one-off table tweaks to speed a run; schema changes are new migrations.
-- Ingest acknowledges before ClickHouse flushes (async insert, `wait_for_async_insert=0`, 60 s busy timeout) and inserts the metric series through the async buffer waiting for the flush (`wait_for_async_insert=1`, 25 ms busy timeout); both are by design. Flushed-part counts and merge load show up in ClickHouse, not in request latency.
+- Ingest acknowledges after ClickHouse has stored the rows: concurrent requests are grouped (`prism.ingest.commit`, default 50 ms linger, 10 000 rows or 10 MiB per insert) into one synchronous insert per table, and a batch ledger (`ingest_batches`) makes a retried batch a replay. Request latency therefore includes up to the linger plus the group's insert, and ClickHouse CPU per 1k events falls as groups grow. Judge ingest by CPU per 1k events at several load levels, not by one latency figure.
 - Compare only runs on the same machine, data and load; one run is not a baseline.
 - Never print the keys in `seed.json`.

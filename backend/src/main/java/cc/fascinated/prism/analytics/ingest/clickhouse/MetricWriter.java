@@ -1,14 +1,14 @@
 package cc.fascinated.prism.analytics.ingest.clickhouse;
 
-import cc.fascinated.prism.analytics.clickhouse.write.ClickHouseInserter;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseTimestamps;
+import cc.fascinated.prism.analytics.clickhouse.write.EncodedRows;
+import cc.fascinated.prism.analytics.ingest.commit.CommitTable;
+import cc.fascinated.prism.analytics.ingest.commit.IngestBatch;
 import cc.fascinated.prism.analytics.ingest.model.MetricSeries;
 import cc.fascinated.prism.analytics.ingest.model.ResolvedMetrics;
 import cc.fascinated.prism.analytics.ingest.model.ResolvedMetrics.ResolvedPoint;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedHistogram;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
-import cc.fascinated.prism.common.exception.ApiException;
-import cc.fascinated.prism.common.security.HashUtils;
 import java.io.ByteArrayOutputStream;
 import java.time.Duration;
 import java.time.Instant;
@@ -19,47 +19,49 @@ import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Writes the resolved metric points of one client batch to {@code metric_series}, {@code metric_samples} and
- * {@code metric_buckets}, one deduplicated insert per table. The series go first and are inserted durably (the call returns after the flush, which
- * is held only briefly so concurrent requests share a part), so
- * they are stored and visible to later requests before the samples are accepted and no sample is ever stored without its series row. The samples and
- * buckets follow through the async buffer, which acknowledges them before they are flushed. If an insert is rejected
- * the client retries the same batch, and the tables that already took their rows drop them as replays.
+ * Encodes the resolved metric points of one client batch as {@code JSONEachRow} rows of {@code metric_series},
+ * {@code metric_samples} and {@code metric_buckets}, ready to be stored with the rows of other requests in one insert per
+ * table.
  */
 @Component
 public class MetricWriter {
 
-	private final ClickHouseInserter inserter;
 	private final JsonMapper jsonMapper;
 
-	public MetricWriter(ClickHouseInserter inserter, JsonMapper jsonMapper) {
-		this.inserter = inserter;
+	public MetricWriter(JsonMapper jsonMapper) {
 		this.jsonMapper = jsonMapper;
 	}
 
 	/**
-	 * Stores the points and the series they belong to.
+	 * Adds the rows of the points and of the series they belong to to a batch.
 	 *
-	 * @param projectId          the tenant
-	 * @param receivedAt         server receive time, recorded as the series' last seen time
-	 * @param resolved           the points with their series, at least one point
-	 * @param deduplicationToken token of the batch; each table derives its own from it
-	 * @throws ApiException 503 {@code ingest_unavailable} when ClickHouse cannot take an insert, 503
-	 *                      {@code server_busy} when every ingest connection is in use
+	 * @param batch      the batch to add the rows to
+	 * @param projectId  the tenant
+	 * @param receivedAt server receive time, recorded as the series' last seen time
+	 * @param resolved   the points with their series, at least one point
+	 * @return the batch
 	 */
-	public void write(UUID projectId, Instant receivedAt, ResolvedMetrics resolved, String deduplicationToken) {
-		inserter.insertDurably("metric_series", serializeSeries(projectId, receivedAt, resolved),
-			tokenFor("metric_series", deduplicationToken));
-		inserter.insert("metric_samples", serializeSamples(projectId, resolved),
-			tokenFor("metric_samples", deduplicationToken));
-		byte[] buckets = serializeBuckets(projectId, resolved);
-		if (buckets.length > 0) {
-			inserter.insert("metric_buckets", buckets, tokenFor("metric_buckets", deduplicationToken));
-		}
+	public IngestBatch encode(IngestBatch batch, UUID projectId, Instant receivedAt, ResolvedMetrics resolved) {
+		return batch
+			.with(CommitTable.METRIC_SERIES, rowsOf(serializeSeries(projectId, receivedAt, resolved),
+				resolved.series().size()))
+			.with(CommitTable.METRIC_SAMPLES, rowsOf(serializeSamples(projectId, resolved), resolved.points().size()))
+			.with(CommitTable.METRIC_BUCKETS, bucketRows(projectId, resolved));
 	}
 
-	private static String tokenFor(String table, String deduplicationToken) {
-		return HashUtils.sha256Hex(table + ":" + deduplicationToken);
+	private EncodedRows bucketRows(UUID projectId, ResolvedMetrics resolved) {
+		byte[] body = serializeBuckets(projectId, resolved);
+		int rows = 0;
+		for (byte character : body) {
+			if (character == '\n') {
+				rows++;
+			}
+		}
+		return rowsOf(body, rows);
+	}
+
+	private static EncodedRows rowsOf(byte[] body, int rows) {
+		return new EncodedRows(body, body.length, rows);
 	}
 
 	private byte[] serializeSeries(UUID projectId, Instant receivedAt, ResolvedMetrics resolved) {

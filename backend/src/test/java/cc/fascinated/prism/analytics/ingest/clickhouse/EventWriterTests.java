@@ -2,6 +2,10 @@ package cc.fascinated.prism.analytics.ingest.clickhouse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import cc.fascinated.prism.analytics.ingest.commit.BatchKey;
+import cc.fascinated.prism.analytics.ingest.commit.CommitTable;
+import cc.fascinated.prism.analytics.ingest.commit.IngestBatch;
+import cc.fascinated.prism.analytics.ingest.commit.IngestCommitter;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import com.clickhouse.client.api.Client;
@@ -20,7 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 class EventWriterTests extends IntegrationTestBase {
 
 	@Autowired
-	private EventWriter eventWriter;
+	private IngestCommitter committer;
 	@Autowired
 	private Client clickHouse;
 
@@ -42,7 +46,8 @@ class EventWriterTests extends IntegrationTestBase {
 			new ValidatedEvent("p\u00e9age.view", timestamp, 2.5, "player", "actor-\u00e9", properties),
 			new ValidatedEvent("plain", timestamp.plusMillis(1), null, "generic", "", new LinkedHashMap<>()));
 
-		eventWriter.write(projectId, 65535, receivedAt, events, UUID.randomUUID().toString());
+		committer.commit(IngestBatch.of(BatchKey.of(projectId, UUID.randomUUID()))
+			.with(CommitTable.EVENTS, EventWriter.encode(projectId, 65535, receivedAt, events)));
 
 		List<GenericRecord> rows = clickHouse.queryAll("SELECT event_name, toUnixTimestamp64Milli(timestamp) AS ts, "
 			+ "toUnixTimestamp64Milli(received_at) AS received, value, actor_id, actor_kind, retention_days, "

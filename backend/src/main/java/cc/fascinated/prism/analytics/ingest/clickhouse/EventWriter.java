@@ -1,57 +1,32 @@
 package cc.fascinated.prism.analytics.ingest.clickhouse;
 
-import cc.fascinated.prism.analytics.clickhouse.write.ClickHouseInserter;
+import cc.fascinated.prism.analytics.clickhouse.write.EncodedRows;
 import cc.fascinated.prism.analytics.clickhouse.write.RowBinaryBuffer;
-import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.stereotype.Component;
 
 /**
- * Writes the accepted events of one client batch to {@code events} with a single async, deduplicated ClickHouse
- * INSERT in {@code RowBinary}.
+ * Encodes the accepted events of one client batch as {@code RowBinary} rows of {@code events}, ready to be stored with the
+ * rows of other requests in one insert.
  */
-@Component
-public class EventWriter {
+public final class EventWriter {
 
-	private static final List<String> COLUMNS = List.of("project_id", "event_name", "timestamp", "received_at", "value",
-		"actor_id", "actor_kind", "retention_days", "properties");
 	private static final int ESTIMATED_ROW_BYTES = 192;
-
-	private final ClickHouseInserter inserter;
-
-	public EventWriter(ClickHouseInserter inserter) {
-		this.inserter = inserter;
-	}
-
-	/**
-	 * Hands the events to ClickHouse's async insert buffer and returns once it has accepted them, before they are
-	 * flushed (see {@link ClickHouseInserter#insert}). Replaying the same {@code deduplicationToken} is dropped by
-	 * ClickHouse, which makes retries idempotent.
-	 *
-	 * @param projectId          the tenant
-	 * @param retentionDays      the project's retention, written to every row
-	 * @param receivedAt         server receive time, written to every row
-	 * @param events             validated events, never empty
-	 * @param deduplicationToken value of {@code insert_deduplication_token}
-	 * @throws ApiException 503 {@code ingest_unavailable} when ClickHouse cannot take the insert, 503
-	 *                      {@code server_busy} when every ingest connection is in use
-	 */
-	public void write(UUID projectId, int retentionDays, Instant receivedAt, List<ValidatedEvent> events,
-		String deduplicationToken) {
-		inserter.insertRowBinary("events", COLUMNS, encode(projectId, retentionDays, receivedAt, events),
-			deduplicationToken);
-	}
 
 	/**
 	 * Encodes the rows straight into one buffer, without a per-row object, map or string, so the cost per event stays
 	 * proportional to its size. Properties go out as JSON text, which ClickHouse reads into its {@code JSON} column.
+	 *
+	 * @param projectId     the tenant
+	 * @param retentionDays the project's retention, written to every row
+	 * @param receivedAt    server receive time, written to every row
+	 * @param events        validated events, never empty
+	 * @return the encoded rows
 	 */
-	private static RowBinaryBuffer encode(UUID projectId, int retentionDays, Instant receivedAt,
-		List<ValidatedEvent> events) {
+	public static EncodedRows encode(UUID projectId, int retentionDays, Instant receivedAt, List<ValidatedEvent> events) {
 		RowBinaryBuffer rows = new RowBinaryBuffer(events.size() * ESTIMATED_ROW_BYTES);
 		long receivedMillis = receivedAt.toEpochMilli();
 		for (ValidatedEvent event : events) {
@@ -70,10 +45,16 @@ public class EventWriter {
 			rows.writeUInt16(retentionDays);
 			writeProperties(rows, event.properties());
 		}
-		return rows;
+		return new EncodedRows(rows.bytes(), rows.length(), events.size());
 	}
 
 	private static void writeProperties(RowBinaryBuffer rows, Map<String, Object> properties) {
+		if (properties.isEmpty()) {
+			rows.writeByte(2);
+			rows.writeByte('{');
+			rows.writeByte('}');
+			return;
+		}
 		int start = rows.beginLengthPrefixed();
 		rows.writeByte('{');
 		boolean first = true;

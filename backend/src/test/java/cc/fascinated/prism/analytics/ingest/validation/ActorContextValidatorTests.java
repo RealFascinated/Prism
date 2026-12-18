@@ -96,7 +96,8 @@ class ActorContextValidatorTests {
 		ActorRules rules = withStreamKeys(rulesByKind(minecraft).get("player"), new StreamKeys("target", null, 8,
 			"grace_ms", 1000, new ActivityWindow("active_ms", "window_ms", 300_000)));
 		ActorBatchContext batch = new ActorBatchContext(ApiKeyKind.SECRET, Map.of("player", rules),
-			eventsByName(minecraft), minecraft.propertySchemas(), Optional.empty(), UUID.randomUUID(), Map.of(), Map.of());
+			eventsByName(minecraft), minecraft.propertySchemas(), Optional.empty(), UUID.randomUUID(), Map.of(), Map.of(),
+			new PackFieldSets(eventsByName(minecraft)));
 
 		assertThat(outcome(playerEvent("player.join", "backend", "\"target\":\"lobby\",\"grace_ms\":1000"), batch))
 			.isEqualTo("accepted");
@@ -221,7 +222,8 @@ class ActorContextValidatorTests {
 
 	private static ActorBatchContext batchOf(ProjectPack pack) {
 		return new ActorBatchContext(ApiKeyKind.SECRET, rulesByKind(pack), eventsByName(pack),
-			pack.propertySchemas(), Optional.empty(), UUID.randomUUID(), Map.of(), Map.of());
+			pack.propertySchemas(), Optional.empty(), UUID.randomUUID(), Map.of(), Map.of(),
+			new PackFieldSets(eventsByName(pack)));
 	}
 
 	/**

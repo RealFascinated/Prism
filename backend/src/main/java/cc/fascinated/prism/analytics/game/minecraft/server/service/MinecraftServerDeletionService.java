@@ -1,7 +1,6 @@
 package cc.fascinated.prism.analytics.game.minecraft.server.service;
 
 import cc.fascinated.prism.analytics.clickhouse.maintenance.MetricDataMaintenance;
-import cc.fascinated.prism.analytics.clickhouse.write.ClickHouseInserter;
 import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerDeletionStage;
 import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerRow;
 import cc.fascinated.prism.analytics.game.minecraft.vote.service.MinecraftVoteSiteService;
@@ -39,17 +38,15 @@ public class MinecraftServerDeletionService {
 	private final MinecraftServerEventMaintenance eventMaintenance;
 	private final MetricDataMaintenance metricMaintenance;
 	private final MinecraftVoteSiteService voteSiteService;
-	private final ClickHouseInserter inserter;
 	private final Clock clock;
 
 	public MinecraftServerDeletionService(MinecraftServerDeletionStore store,
 		MinecraftServerEventMaintenance eventMaintenance, MetricDataMaintenance metricMaintenance,
-		MinecraftVoteSiteService voteSiteService, ClickHouseInserter inserter, Clock clock) {
+		MinecraftVoteSiteService voteSiteService, Clock clock) {
 		this.store = store;
 		this.eventMaintenance = eventMaintenance;
 		this.metricMaintenance = metricMaintenance;
 		this.voteSiteService = voteSiteService;
-		this.inserter = inserter;
 		this.clock = clock;
 	}
 
@@ -112,7 +109,6 @@ public class MinecraftServerDeletionService {
 				if (remaining.isPositive()) {
 					return Optional.of(remaining);
 				}
-				inserter.flushAsyncInserts();
 			}
 			case DELETING_EVENTS -> {
 				if (index == 0) {

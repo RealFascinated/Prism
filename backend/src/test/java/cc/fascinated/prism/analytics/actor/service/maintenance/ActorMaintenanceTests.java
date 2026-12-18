@@ -15,7 +15,6 @@ import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
 import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
-import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseTimestamps;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.support.IntegrationTestBase;
@@ -49,16 +48,6 @@ import tools.jackson.databind.ObjectMapper;
  * never at fixed dates, and the retention values stay within the 1825-day limit, so nothing depends on when it runs.
  */
 class ActorMaintenanceTests extends IntegrationTestBase {
-
-	@Test
-	void regressionDefaultFenceDrainCoversTheAsyncInsertBuffer() {
-		Binder binder = new Binder(new MapConfigurationPropertySource());
-		ActorBuildProperties actorBuild = binder.bindOrCreate("prism.actor-build", ActorBuildProperties.class);
-		ClickHouseProperties clickHouse = binder.bindOrCreate("prism.clickhouse", ClickHouseProperties.class);
-
-		assertThat(actorBuild.asyncFlushAllowance()).as("the maintenance drain must cover accepted async writes")
-			.isGreaterThanOrEqualTo(clickHouse.asyncInsertBusyTimeout());
-	}
 
 	private static final ActorRules RULES = new ActorRules(1, KIND, "Actor", Set.of(),
 		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE,
@@ -130,8 +119,7 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 		Binder binder = new Binder(new MapConfigurationPropertySource());
 		ActorMaintenance productionDrain = new ActorMaintenance(actorKindRepository,
 			binder.bindOrCreate("prism.actor-build", ActorBuildProperties.class),
-			binder.bindOrCreate("prism.clickhouse", ClickHouseProperties.class), actorDayBackfillService, client,
-			transactionManager, Clock.systemUTC());
+			actorDayBackfillService, client, transactionManager, Clock.systemUTC());
 
 		productionDrain.fence(projectId, Instant.now().minus(Duration.ofMinutes(2)));
 

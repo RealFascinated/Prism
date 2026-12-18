@@ -1,12 +1,10 @@
 package cc.fascinated.prism.support;
 
-import cc.fascinated.prism.analytics.clickhouse.write.SynchronousClickHouseInserterConfiguration;
 import java.net.URI;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -27,7 +25,6 @@ import software.amazon.awssdk.services.s3.S3Client;
  * across test classes.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(SynchronousClickHouseInserterConfiguration.class)
 public abstract class IntegrationTestBase {
 
 	@LocalServerPort
@@ -125,7 +122,7 @@ public abstract class IntegrationTestBase {
 		registry.add("prism.storage.path-style", () -> "true");
 		registry.add("db-scheduler.polling-interval", () -> "1s");
 		registry.add("prism.actor-build.async-flush-allowance", () -> "200ms");
-		registry.add("prism.clickhouse.async-insert-busy-timeout", () -> "200ms");
+		registry.add("prism.ingest.commit.linger", () -> "5ms");
 		registry.add("prism.actor-build.enabled", () -> "false");
 		registry.add("prism.clickhouse.events-rebuild.enabled", () -> "false");
 		registry.add("prism.metrics.flush-interval", () -> "1h");

@@ -5,13 +5,16 @@ import cc.fascinated.prism.identity.apikey.service.ApiKeyAuthenticator;
 import cc.fascinated.prism.identity.apikey.service.ApiKeyGenerator;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.web.BearerTokens;
-import cc.fascinated.prism.common.security.HashUtils;
 import cc.fascinated.prism.common.time.Rfc3339;
 import cc.fascinated.prism.analytics.clickhouse.rebuild.EventsRebuildGate;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.actor.service.maintenance.ActorMaintenance;
 import cc.fascinated.prism.analytics.ingest.clickhouse.EventWriter;
+import cc.fascinated.prism.analytics.ingest.commit.BatchKey;
+import cc.fascinated.prism.analytics.ingest.commit.CommitTable;
+import cc.fascinated.prism.analytics.ingest.commit.IngestBatch;
+import cc.fascinated.prism.analytics.ingest.commit.IngestCommitter;
 import cc.fascinated.prism.analytics.ingest.clickhouse.MetricWriter;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.dto.IngestBody;
@@ -25,6 +28,7 @@ import cc.fascinated.prism.analytics.ingest.validation.ActorBatchContext;
 import cc.fascinated.prism.analytics.ingest.validation.ManagedKeyCheck;
 import cc.fascinated.prism.analytics.ingest.validation.EventValidator;
 import cc.fascinated.prism.analytics.ingest.validation.MetricValidationResult;
+import cc.fascinated.prism.analytics.ingest.validation.PackFieldSets;
 import cc.fascinated.prism.analytics.ingest.validation.MetricValidator;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
@@ -74,7 +78,7 @@ public class IngestService {
 	private final ActorMaintenance actorMaintenance;
 	private final EventsRebuildGate eventsRebuildGate;
 	private final PackRegistry packRegistry;
-	private final EventWriter eventWriter;
+	private final IngestCommitter committer;
 	private final MetricValidator metricValidator;
 	private final MetricSeriesResolver metricSeriesResolver;
 	private final ManagedKeyRegistries managedKeyRegistries;
@@ -87,7 +91,7 @@ public class IngestService {
 	public IngestService(JsonMapper jsonMapper, IngestBatchParser batchParser, ApiKeyAuthenticator authenticator, EventValidator eventValidator,
 		ActorKindService actorKindService, ActorMaintenance actorMaintenance, EventsRebuildGate eventsRebuildGate,
 		PackRegistry packRegistry,
-		EventWriter eventWriter, MetricValidator metricValidator, MetricSeriesResolver metricSeriesResolver,
+		IngestCommitter committer, MetricValidator metricValidator, MetricSeriesResolver metricSeriesResolver,
 		MetricWriter metricWriter, IngestProperties properties,
 		UsageCounters usageCounters, IngestMetrics ingestMetrics, ManagedKeyRegistries managedKeyRegistries, Clock clock) {
 		this.managedKeyRegistries = managedKeyRegistries;
@@ -99,7 +103,7 @@ public class IngestService {
 		this.actorMaintenance = actorMaintenance;
 		this.eventsRebuildGate = eventsRebuildGate;
 		this.packRegistry = packRegistry;
-		this.eventWriter = eventWriter;
+		this.committer = committer;
 		this.metricValidator = metricValidator;
 		this.metricSeriesResolver = metricSeriesResolver;
 		this.metricWriter = metricWriter;
@@ -195,17 +199,20 @@ public class IngestService {
 		}
 
 		Duration skew = Duration.between(sentAt, receivedAt);
-		String token = deduplicationToken(principal.projectId(), batchId);
+		BatchKey batchKey = BatchKey.of(principal.projectId(), batchId);
 		ValidationResult result = batch.eventsShape() == Shape.ABSENT
 			? new ValidationResult(List.of(), List.of())
 			: eventValidator.validate(batch.events(), receivedAt, skew,
 				actorBatch(principal, rulesByKind, browserAddress));
+		IngestBatch commitBatch = IngestBatch.of(batchKey);
 		if (!result.accepted().isEmpty()) {
-			eventWriter.write(principal.projectId(), principal.retentionDays(), receivedAt, result.accepted(), token);
+			commitBatch.with(CommitTable.EVENTS, EventWriter.encode(principal.projectId(), principal.retentionDays(),
+				receivedAt, result.accepted()));
 		}
-		usageCounters.recordEvents(principal.projectId(), result.accepted().size(), result.rejected().size());
-		ingestMetrics.recordEvents(result.accepted().size(), result.rejected());
 		if (!hasMetrics) {
+			committer.commit(commitBatch);
+			usageCounters.recordEvents(principal.projectId(), result.accepted().size(), result.rejected().size());
+			ingestMetrics.recordEvents(result.accepted().size(), result.rejected());
 			return new IngestResponse(result.accepted().size(), result.rejected(), 0, 0, List.of());
 		}
 
@@ -215,8 +222,11 @@ public class IngestService {
 		ResolvedMetrics resolved = metricSeriesResolver.resolve(principal.projectId(), metricResult.accepted(),
 			managedKeys.keySet());
 		if (!resolved.points().isEmpty()) {
-			metricWriter.write(principal.projectId(), receivedAt, resolved, token);
+			metricWriter.encode(commitBatch, principal.projectId(), receivedAt, resolved);
 		}
+		committer.commit(commitBatch);
+		usageCounters.recordEvents(principal.projectId(), result.accepted().size(), result.rejected().size());
+		ingestMetrics.recordEvents(result.accepted().size(), result.rejected());
 		usageCounters.recordMetrics(principal.projectId(), resolved.points().size());
 		List<RejectedMetric> rejectedMetrics = new ArrayList<>(metricResult.rejected());
 		rejectedMetrics.addAll(resolved.rejected());
@@ -241,7 +251,7 @@ public class IngestService {
 		Map<String, EventDescriptor> eventsByName = pack.events().stream()
 			.collect(Collectors.toMap(EventDescriptor::name, Function.identity()));
 		return new ActorBatchContext(principal.kind(), rulesByKind, eventsByName, pack.propertySchemas(), browserAddress,
-			principal.projectId(), managedKeysOf(pack), managedKeyOwnersOf(pack));
+			principal.projectId(), managedKeysOf(pack), managedKeyOwnersOf(pack), new PackFieldSets(eventsByName));
 	}
 
 	/**
@@ -280,7 +290,7 @@ public class IngestService {
 	 * limits still apply. They count in the project's usage like any other, but not in the instance-wide ingest meters,
 	 * which describe what clients send.
 	 * <p>
-	 * The token makes a retry of the same batch a replay, so a batch that failed halfway can be sent again.
+	 * The batch token makes a retry of the same batch a replay, so a batch that failed halfway can be sent again.
 	 *
 	 * @param projectId the project that receives the data
 	 * @param retentionDays the project's retention, written to every event
@@ -295,14 +305,15 @@ public class IngestService {
 		eventsRebuildGate.requireIngestOpen();
 		actorMaintenance.requireOpen(projectId);
 		Instant receivedAt = clock.instant();
-		String token = deduplicationToken(projectId, batchToken);
+		IngestBatch commitBatch = IngestBatch.of(BatchKey.of(projectId, batchToken));
 		if (!events.isEmpty()) {
-			eventWriter.write(projectId, retentionDays, receivedAt, events, token);
+			commitBatch.with(CommitTable.EVENTS, EventWriter.encode(projectId, retentionDays, receivedAt, events));
 		}
 		ResolvedMetrics resolved = metricSeriesResolver.resolve(projectId, metrics, Set.of());
 		if (!resolved.points().isEmpty()) {
-			metricWriter.write(projectId, receivedAt, resolved, token);
+			metricWriter.encode(commitBatch, projectId, receivedAt, resolved);
 		}
+		committer.commit(commitBatch);
 		if (!resolved.rejected().isEmpty()) {
 			LOGGER.warn("Prism's own metrics were refused: {}", resolved.rejected());
 		}
@@ -369,17 +380,5 @@ public class IngestService {
 
 	private static ApiException invalidBatch(String detail) {
 		return new ApiException(HttpStatus.BAD_REQUEST, "invalid_batch", detail);
-	}
-
-	/**
-	 * Derives the ClickHouse deduplication token of a batch. Namespaced by project so two projects can never collide on
-	 * a client-chosen batch id.
-	 *
-	 * @param projectId the project the batch belongs to
-	 * @param batchId   the client-chosen batch id
-	 * @return the SHA-256 hex digest of the namespaced batch id
-	 */
-	private static String deduplicationToken(UUID projectId, UUID batchId) {
-		return HashUtils.sha256Hex(projectId + ":" + batchId);
 	}
 }

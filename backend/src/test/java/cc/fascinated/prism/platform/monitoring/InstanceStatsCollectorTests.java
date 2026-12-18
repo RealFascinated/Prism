@@ -6,17 +6,22 @@ import static cc.fascinated.prism.platform.monitoring.StatsPoints.value;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
-import cc.fascinated.prism.analytics.clickhouse.write.ClickHouseInserter;
+import cc.fascinated.prism.analytics.ingest.clickhouse.EventWriter;
+import cc.fascinated.prism.analytics.ingest.commit.BatchKey;
+import cc.fascinated.prism.analytics.ingest.commit.CommitTable;
+import cc.fascinated.prism.analytics.ingest.commit.IngestBatch;
+import cc.fascinated.prism.analytics.ingest.commit.IngestCommitter;
+import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;
 import cc.fascinated.prism.support.Await;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import com.clickhouse.client.api.Client;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,7 +37,7 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 	@Autowired
 	private ClickHouseProperties clickHouseProperties;
 	@Autowired
-	private ClickHouseInserter inserter;
+	private IngestCommitter committer;
 
 	private void insertEvents(int count) throws Exception {
 		clickHouse.execute("INSERT INTO events (project_id, event_name, timestamp, retention_days, properties) "
@@ -65,9 +70,10 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 		collect(clickHouseStats, start);
 
 		queryRunner.run("SELECT sum(cityHash64(number)) FROM numbers(2000000)", Map.of(), Map.of());
-		String row = "{\"project_id\":\"" + UUID.randomUUID() + "\",\"event_name\":\"cpu_test\","
-			+ "\"timestamp\":\"2026-01-01 00:00:00.000\",\"retention_days\":30,\"properties\":{}}\n";
-		inserter.insert("events", row.getBytes(StandardCharsets.UTF_8), UUID.randomUUID().toString());
+		UUID projectId = UUID.randomUUID();
+		committer.commit(IngestBatch.of(BatchKey.of(projectId, UUID.randomUUID())).with(CommitTable.EVENTS,
+			EventWriter.encode(projectId, 30, Instant.now(), List.of(new ValidatedEvent("cpu_test",
+				Instant.parse("2026-01-01T00:00:00Z"), null, "generic", "", new LinkedHashMap<>())))));
 		clickHouse.execute("SYSTEM FLUSH LOGS").get();
 		List<ValidatedMetric> events = collect(clickHouseStats, Instant.now().plusSeconds(20));
 

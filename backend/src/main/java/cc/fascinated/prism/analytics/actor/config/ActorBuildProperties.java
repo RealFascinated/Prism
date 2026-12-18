@@ -6,10 +6,10 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
  * Timing of the actor build, bound from {@code prism.actor-build}. The receipt watermark trails the build time by the
- * flush allowance and the safety margin, so an event whose asynchronous insert is still in flight is never published
+ * flush allowance and the safety margin, so an event whose write is still queued or in flight is never published
  * as absent.
  *
- * @param asyncFlushAllowance how long an asynchronous insert may take to become visible
+ * @param asyncFlushAllowance how long an accepted write may take to be stored: the ingest queue timeout, the linger and the insert timeouts together
  * @param safetyMargin extra time held back on top of the flush allowance
  * @param flushWindow the asynchronous flush window; receipts are re-read over two of these before the watermark
  * @param readerLifetime the longest a reader may keep one published revision pinned; a superseded version is kept at

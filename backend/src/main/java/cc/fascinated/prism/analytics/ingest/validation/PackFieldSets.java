@@ -10,7 +10,7 @@ import java.util.Set;
 /**
  * The field and layer sets of a pack's event catalogue, built once for a batch so no event scans the catalogue again.
  */
-final class PackFieldSets {
+public final class PackFieldSets {
 
 	private final Set<String> declaredAnywhere = new HashSet<>();
 	private final Map<String, Set<String>> declaredByEvent = new HashMap<>();
@@ -21,7 +21,7 @@ final class PackFieldSets {
 	 *
 	 * @param eventsByName the described events of the pack by name
 	 */
-	PackFieldSets(Map<String, EventDescriptor> eventsByName) {
+	public PackFieldSets(Map<String, EventDescriptor> eventsByName) {
 		for (EventDescriptor event : eventsByName.values()) {
 			Set<String> declared = new HashSet<>();
 			for (EventField field : event.fields()) {
