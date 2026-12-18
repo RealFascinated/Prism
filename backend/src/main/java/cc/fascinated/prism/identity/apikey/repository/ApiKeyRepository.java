@@ -20,7 +20,8 @@ public interface ApiKeyRepository extends JpaRepository<ApiKeyRow, UUID> {
 	 * @param keyHash the SHA-256 of the raw API key
 	 */
 	@Query("SELECT new cc.fascinated.prism.identity.apikey.model.ActiveApiKey(k.id, p.id, k.kind, k.allowedOrigins, "
-		+ "k.lastUsedAt, p.retentionDays, p.type, p.archivedAt) "
+		+ "k.lastUsedAt, p.retentionDays, p.type, p.archivedAt, "
+		+ "(SELECT r.ingestPaused FROM EventsRebuildRow r WHERE r.id = 1)) "
 		+ "FROM ApiKeyRow k JOIN k.project p WHERE k.keyHash = :keyHash AND k.revokedAt IS NULL")
 	Optional<ActiveApiKey> findActiveByKeyHash(byte[] keyHash);
 

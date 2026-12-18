@@ -10,14 +10,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Switches the raw events table to the storage policy named by {@code prism.clickhouse.storage-policy}, so old parts
+ * Switches the raw events table, and the rebuilt one waiting to replace it, to the storage policy named by {@code prism.clickhouse.storage-policy}, so old parts
  * can move to cheaper disks. The policy and its disks are defined in the ClickHouse server config, never by Prism. Only
- * the events table is touched; the rollup and other tables stay on the default policy. The step is idempotent: a table
+ * the events tables are touched; the rollup and other tables stay on the default policy. The step is idempotent: a table
  * that already uses the policy is left alone.
  */
 public class ClickHouseStoragePolicyApplier {
 
 	static final String EVENTS_TABLE = "events";
+	static final String REBUILT_EVENTS_TABLE = "events_v2";
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(ClickHouseStoragePolicyApplier.class);
 
@@ -36,7 +37,8 @@ public class ClickHouseStoragePolicyApplier {
 	}
 
 	/**
-	 * Applies the policy to the events table when one is configured and the table does not use it yet.
+	 * Applies the policy to the events table, and to the rebuilt one while it exists, when one is configured and the
+	 * table does not use it yet.
 	 *
 	 * @throws IllegalStateException if the name is invalid, the policy does not exist on the server, or ClickHouse
 	 *                               refuses the switch
@@ -46,11 +48,19 @@ public class ClickHouseStoragePolicyApplier {
 			return;
 		}
 		ClickHouseSql.requireSafeIdentifier(storagePolicy, "prism.clickhouse.storage-policy");
+		apply(EVENTS_TABLE, true);
+		apply(REBUILT_EVENTS_TABLE, false);
+	}
+
+	private void apply(String table, boolean required) {
 		List<GenericRecord> tables = client.queryAll("SELECT storage_policy FROM system.tables "
-			+ "WHERE database = currentDatabase() AND name = {table:String}", Map.of("table", EVENTS_TABLE));
+			+ "WHERE database = currentDatabase() AND name = {table:String}", Map.of("table", table));
 		if (tables.isEmpty()) {
-			throw new IllegalStateException("Cannot apply the ClickHouse storage policy '" + storagePolicy
-				+ "': the table '" + EVENTS_TABLE + "' does not exist");
+			if (required) {
+				throw new IllegalStateException("Cannot apply the ClickHouse storage policy '" + storagePolicy
+					+ "': the table '" + table + "' does not exist");
+			}
+			return;
 		}
 		if (storagePolicy.equals(tables.get(0).getString("storage_policy"))) {
 			return;
@@ -63,12 +73,12 @@ public class ClickHouseStoragePolicyApplier {
 		}
 		try {
 			client.execute("ALTER TABLE {table:Identifier} MODIFY SETTING storage_policy = '" + storagePolicy + "'",
-				Map.of("table", EVENTS_TABLE)).join();
+				Map.of("table", table)).join();
 		} catch (Exception exception) {
 			throw new IllegalStateException("ClickHouse refused the storage policy '" + storagePolicy
 				+ "'; it must keep the volume the events table already uses (the built-in one is named 'default'): "
 				+ exception.getMessage(), exception);
 		}
-		LOGGER.info("Switched the ClickHouse events table to the storage policy '{}'", storagePolicy);
+		LOGGER.info("Switched the ClickHouse table '{}' to the storage policy '{}'", table, storagePolicy);
 	}
 }

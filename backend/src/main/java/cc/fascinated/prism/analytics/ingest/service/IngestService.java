@@ -7,6 +7,7 @@ import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.web.BearerTokens;
 import cc.fascinated.prism.common.security.HashUtils;
 import cc.fascinated.prism.common.time.Rfc3339;
+import cc.fascinated.prism.analytics.clickhouse.rebuild.EventsRebuildGate;
 import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
@@ -70,6 +71,7 @@ public class IngestService {
 	private final EventValidator eventValidator;
 	private final ActorKindService actorKindService;
 	private final ActorMaintenance actorMaintenance;
+	private final EventsRebuildGate eventsRebuildGate;
 	private final PackRegistry packRegistry;
 	private final EventWriter eventWriter;
 	private final MetricValidator metricValidator;
@@ -82,7 +84,8 @@ public class IngestService {
 	private final Clock clock;
 
 	public IngestService(JsonMapper jsonMapper, ApiKeyAuthenticator authenticator, EventValidator eventValidator,
-		ActorKindService actorKindService, ActorMaintenance actorMaintenance, PackRegistry packRegistry,
+		ActorKindService actorKindService, ActorMaintenance actorMaintenance, EventsRebuildGate eventsRebuildGate,
+		PackRegistry packRegistry,
 		EventWriter eventWriter, MetricValidator metricValidator, MetricSeriesResolver metricSeriesResolver,
 		MetricWriter metricWriter, IngestProperties properties,
 		UsageCounters usageCounters, IngestMetrics ingestMetrics, ManagedKeyRegistries managedKeyRegistries, Clock clock) {
@@ -92,6 +95,7 @@ public class IngestService {
 		this.eventValidator = eventValidator;
 		this.actorKindService = actorKindService;
 		this.actorMaintenance = actorMaintenance;
+		this.eventsRebuildGate = eventsRebuildGate;
 		this.packRegistry = packRegistry;
 		this.eventWriter = eventWriter;
 		this.metricValidator = metricValidator;
@@ -316,10 +320,12 @@ public class IngestService {
 	 * @param batchToken identifies the batch across retries
 	 * @param events the events, may be empty
 	 * @param metrics the metric points, may be empty
-	 * @throws ApiException 503 {@code ingest_unavailable} when ClickHouse cannot take the insert
+	 * @throws ApiException 503 {@code ingest_unavailable} when ClickHouse cannot take the insert, 503 {@code ingest_paused}
+	 *                      while the events table is swapped
 	 */
 	public void ingestInternal(UUID projectId, int retentionDays, UUID batchToken, List<ValidatedEvent> events,
 		List<ValidatedMetric> metrics) {
+		eventsRebuildGate.requireIngestOpen();
 		actorMaintenance.requireOpen(projectId);
 		Instant receivedAt = clock.instant();
 		String token = deduplicationToken(projectId, batchToken);

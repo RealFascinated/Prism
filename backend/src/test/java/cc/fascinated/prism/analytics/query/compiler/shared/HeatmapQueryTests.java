@@ -35,7 +35,7 @@ class HeatmapQueryTests {
 
 	private CompiledQuery compile(String interval, Integer valueBuckets) {
 		return compiler.compile(PROJECT, QuerySource.METRICS,
-			request("http.latency", interval, valueBuckets, null, null, null, FROM, TO), MetricKind.HISTOGRAM);
+			request("http.latency", interval, valueBuckets, null, null, null, FROM, TO), MetricKind.HISTOGRAM, null);
 	}
 
 	@Test
@@ -58,21 +58,21 @@ class HeatmapQueryTests {
 	@Test
 	void theTimeBucketCapStillApplies() {
 		assertThatThrownBy(() -> compiler.compile(PROJECT, QuerySource.METRICS,
-			request("http.latency", "1m", 20, null, null, null, FROM, "2026-03-05T00:00:00Z"), MetricKind.HISTOGRAM))
+			request("http.latency", "1m", 20, null, null, null, FROM, "2026-03-05T00:00:00Z"), MetricKind.HISTOGRAM, null))
 			.isInstanceOf(ApiException.class).hasMessageContaining("2000 points");
 	}
 
 	@Test
 	void conflictingFieldsAreRejected() {
 		assertThatThrownBy(() -> compiler.compile(PROJECT, QuerySource.METRICS,
-			request("http.latency", "1h", 20, "p95", null, null, FROM, TO), MetricKind.HISTOGRAM))
+			request("http.latency", "1h", 20, "p95", null, null, FROM, TO), MetricKind.HISTOGRAM, null))
 			.isInstanceOf(ApiException.class).hasMessageContaining("value_buckets cannot be used with");
 	}
 
 	@Test
 	void onlyHistogramsHaveADistribution() {
 		assertThatThrownBy(() -> compiler.compile(PROJECT, QuerySource.METRICS,
-			request("memory", "1h", 20, null, null, null, FROM, TO), MetricKind.GAUGE))
+			request("memory", "1h", 20, null, null, null, FROM, TO), MetricKind.GAUGE, null))
 			.isInstanceOf(ApiException.class).hasMessageContaining("histogram")
 			.extracting((exception) -> ((ApiException) exception).getCode())
 			.isEqualTo("aggregation_not_supported_for_kind");

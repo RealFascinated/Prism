@@ -15,7 +15,8 @@ import java.util.UUID;
  * @param retentionDays the project's retention
  * @param projectType the project's type slug
  * @param projectArchivedAt when the project was archived, or {@code null} while it is active
+ * @param ingestPaused whether ingest is paused instance-wide while the events table is swapped
  */
 public record ActiveApiKey(UUID id, UUID projectId, ApiKeyKind kind, List<String> allowedOrigins, Instant lastUsedAt,
-	int retentionDays, String projectType, Instant projectArchivedAt) {
+	int retentionDays, String projectType, Instant projectArchivedAt, boolean ingestPaused) {
 }

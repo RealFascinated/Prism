@@ -18,6 +18,8 @@ import cc.fascinated.prism.analytics.query.dto.QueryInner;
 import cc.fascinated.prism.analytics.query.dto.QueryMetric;
 import cc.fascinated.prism.analytics.query.dto.QueryOrder;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -78,6 +80,7 @@ public class QueryCompiler {
 	private final TableColumns tableColumns;
 	private final MetricQueryCompiler metricCompiler;
 	private final ServerScopeResolver serverScopeResolver;
+	private final Clock clock;
 
 	public static List<String> outerAggregationNames() {
 		return OUTER_AGGREGATIONS.stream().map(Aggregation::wireName).toList();
@@ -85,7 +88,7 @@ public class QueryCompiler {
 
 	public QueryCompiler(QueryProperties queryProperties, IngestProperties ingestProperties, QueryWindows windows,
 		FilterSql filterSql, TableColumns tableColumns, MetricQueryCompiler metricCompiler,
-		ServerScopeResolver serverScopeResolver) {
+		ServerScopeResolver serverScopeResolver, Clock clock) {
 		this.queryProperties = queryProperties;
 		this.ingestProperties = ingestProperties;
 		this.windows = windows;
@@ -93,6 +96,7 @@ public class QueryCompiler {
 		this.tableColumns = tableColumns;
 		this.metricCompiler = metricCompiler;
 		this.serverScopeResolver = serverScopeResolver;
+		this.clock = clock;
 	}
 
 	/**
@@ -104,7 +108,7 @@ public class QueryCompiler {
 	 * @throws ApiException 400 {@code invalid_query} when any part of the query is not acceptable
 	 */
 	public CompiledQuery compile(UUID projectId, QueryRequest request) {
-		return compile(projectId, QuerySource.of(request.source()), request, null);
+		return compile(projectId, QuerySource.of(request.source()), request, null, null);
 	}
 
 	/**
@@ -116,11 +120,14 @@ public class QueryCompiler {
 	 * @param request    the query from the caller
 	 * @param metricKind the kind of the queried metric from {@code metric_series}; {@code null} when it is not known
 	 *                   (a dashboard being validated, or a metric without data), which skips the kind check
+	 * @param retentionDays the project's retention; {@code null} when it is not known (a dashboard being validated),
+	 *                   which lets the rollup answer any window
 	 * @return the SQL, its parameters and the shape of its result
 	 * @throws ApiException 400 {@code invalid_query} when any part of the query is not acceptable, 400
 	 *                      {@code aggregation_not_supported_for_kind} when a metric's kind cannot be reduced that way
 	 */
-	public CompiledQuery compile(UUID projectId, QuerySource source, QueryRequest request, MetricKind metricKind) {
+	public CompiledQuery compile(UUID projectId, QuerySource source, QueryRequest request, MetricKind metricKind,
+		Integer retentionDays) {
 		requireSourceFields(source, request);
 		if (request.serverScope() != null && source != QuerySource.EVENTS) {
 			throw invalid("server_scope can only be used with source events or actors");
@@ -235,7 +242,7 @@ public class QueryCompiler {
 			return compileMultiSeries(groupBy, metrics, scopeFilter(eventName), conditions, window, parameters);
 		}
 		boolean fromRollup = request.serverScope() == null && answerableFromRollup(aggregation, inner, request.property(),
-			groupBy, filters, cohort, actorKind, window);
+			groupBy, filters, cohort, actorKind, window, rollupCompleteFromMillis(retentionDays));
 		String sql = seriesSql(aggregation, ratePer, request.property(), groupBy, inner, scopeFilter(eventName), conditions,
 			window, fromRollup);
 		Map<String, String> serverSettings = inner == null ? Map.of() : innerRowSettings();
@@ -686,16 +693,36 @@ public class QueryCompiler {
 	 * distinct count of {@code event_name} is also answered from it, since a rollup row exists exactly when the event
 	 * name occurred in that hour. First and last seen are not: the rollup keeps no timestamp finer than the hour.
 	 * Anything that needs a property, an actor or an actor kind falls through to the raw table: the rollup has no actor
-	 * columns, so it cannot tell kinds apart.
+	 * columns, so it cannot tell kinds apart. A window that reaches back to the hour retention is cutting through is
+	 * answered from the raw table too, because the rollup drops that hour whole while its newer events are still stored.
 	 */
 	private static boolean answerableFromRollup(Aggregation aggregation, Stage inner, String property,
-		List<String> groupBy, List<QueryFilter> filters, QueryCohort cohort, String actorKind, QueryWindow window) {
+		List<String> groupBy, List<QueryFilter> filters, QueryCohort cohort, String actorKind, QueryWindow window,
+		long rollupCompleteFromMillis) {
 		boolean readable = property == null ? aggregation.rollupCapable()
 			: aggregation == Aggregation.UNIQUE && EVENT_FIELD.equals(property);
 		return inner == null && cohort == null && actorKind == null && readable
+			&& window.readFromMillis() >= rollupCompleteFromMillis
 			&& window.interval().seconds() >= QueryInterval.ONE_HOUR.seconds()
 			&& groupBy.stream().allMatch(EVENT_FIELD::equals)
 			&& filters.stream().allMatch((filter) -> EVENT_FIELD.equals(filter.property()));
+	}
+
+	/**
+	 * The first instant from which every hour of the rollup is complete: the first whole hour that starts after the
+	 * retention cut-off, since the hour holding the cut-off has lost its older events from the raw table and, in the
+	 * rollup, is dropped whole.
+	 *
+	 * @param retentionDays the project's retention, or {@code null} when unknown
+	 * @return epoch milliseconds, or the lowest value when every window qualifies
+	 */
+	private long rollupCompleteFromMillis(Integer retentionDays) {
+		if (retentionDays == null) {
+			return Long.MIN_VALUE;
+		}
+		long hourMillis = Duration.ofHours(1).toMillis();
+		long cutoff = clock.instant().minus(Duration.ofDays(retentionDays)).toEpochMilli();
+		return Math.ceilDiv(cutoff, hourMillis) * hourMillis;
 	}
 
 	private static String rollupMetric(Aggregation aggregation) {

@@ -127,6 +127,7 @@ public abstract class IntegrationTestBase {
 		registry.add("prism.actor-build.async-flush-allowance", () -> "200ms");
 		registry.add("prism.clickhouse.async-insert-busy-timeout", () -> "200ms");
 		registry.add("prism.actor-build.enabled", () -> "false");
+		registry.add("prism.clickhouse.events-rebuild.enabled", () -> "false");
 		registry.add("prism.metrics.flush-interval", () -> "1h");
 		registry.add("springdoc.api-docs.enabled", () -> "true");
 		registry.add("spring.mail.host", MAILPIT::getHost);

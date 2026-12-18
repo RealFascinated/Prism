@@ -1,6 +1,7 @@
 package cc.fascinated.prism.identity.apikey.service;
 
 import cc.fascinated.prism.identity.apikey.config.ApiKeyProperties;
+import cc.fascinated.prism.analytics.clickhouse.rebuild.EventsRebuildGate;
 import cc.fascinated.prism.identity.apikey.model.ActiveApiKey;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyPrincipal;
 import cc.fascinated.prism.identity.apikey.repository.ApiKeyRepository;
@@ -38,7 +39,8 @@ public class ApiKeyAuthenticator {
 	 * @param origin        value of the {@code Origin} request header, or {@code null}; PUBLIC keys are
 	 *                      rejected without an allowed origin
 	 * @throws ApiException 401 {@code invalid_key} for unknown, revoked, misplaced or origin-mismatched keys,
-	 *                         403 {@code project_archived} when the project is archived
+	 *                         403 {@code project_archived} when the project is archived,
+	 *                         503 {@code ingest_paused} while the events table is swapped
 	 */
 	public ApiKeyPrincipal authenticate(String key, boolean keyFromBody, String origin) {
 		if (key == null || key.isBlank()) {
@@ -57,6 +59,9 @@ public class ApiKeyAuthenticator {
 		if (apiKey.projectArchivedAt() != null) {
 			throw new ApiException(HttpStatus.FORBIDDEN, "project_archived",
 				"The project is archived and no longer accepts events");
+		}
+		if (apiKey.ingestPaused()) {
+			throw EventsRebuildGate.ingestPaused();
 		}
 		Instant now = clock.instant();
 		Instant staleBefore = now.minus(properties.lastUsedInterval());

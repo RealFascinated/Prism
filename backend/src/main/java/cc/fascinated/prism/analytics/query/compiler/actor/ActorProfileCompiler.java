@@ -68,7 +68,6 @@ public class ActorProfileCompiler {
 			+ "FROM events\n"
 			+ "WHERE project_id = {projectId:UUID}\n"
 			+ "  AND actor_kind = {actorKind:String}\n"
-			+ "  AND cityHash64(actor_id) = cityHash64({actorId:String})\n"
 			+ "  AND actor_id = {actorId:String}\n"
 			+ "  AND event_name = {eventName:String}\n"
 			+ "  AND timestamp <= fromUnixTimestamp64Milli({asOfMillis:Int64})\n"

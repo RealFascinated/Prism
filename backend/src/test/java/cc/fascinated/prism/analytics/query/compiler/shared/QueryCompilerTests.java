@@ -217,6 +217,13 @@ class QueryCompilerTests {
 	}
 
 	@Test
+	void windowReachingTheHourRetentionCutsThroughIsAnsweredFromRawEvents() {
+		QueryRequest request = simple("count", "1h");
+		assertThat(QueryCompilers.compile(compiler, PROJECT, request, 10).fromRollup()).isTrue();
+		assertThat(QueryCompilers.compile(compiler, PROJECT, request, 9).fromRollup()).isFalse();
+	}
+
+	@Test
 	void likeWildcardsStayLiteralParameters() {
 		String hostile = "100%_\\' OR 1=1 --";
 		CompiledQuery compiled = compile(byEventName("count", null, new QueryFilter("event_name", "starts_with", hostile)));

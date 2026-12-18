@@ -1,6 +1,9 @@
 package cc.fascinated.prism.analytics.clickhouse.config;
 
 import cc.fascinated.prism.analytics.clickhouse.migration.ClickHouseDatabaseBootstrap;
+import cc.fascinated.prism.analytics.clickhouse.rebuild.EventsRebuildGate;
+import cc.fascinated.prism.analytics.clickhouse.rebuild.EventsRebuildProperties;
+import cc.fascinated.prism.analytics.clickhouse.rebuild.EventsRebuildRepository;
 import cc.fascinated.prism.analytics.clickhouse.migration.ClickHouseMigrator;
 import cc.fascinated.prism.analytics.clickhouse.migration.ClickHouseStoragePolicyApplier;
 import com.clickhouse.client.api.Client;
@@ -13,7 +16,7 @@ import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.Primary;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(ClickHouseProperties.class)
+@EnableConfigurationProperties({ClickHouseProperties.class, EventsRebuildProperties.class})
 public class ClickHouseConfiguration {
 
 	/** Bean name of the client for dashboard queries and registry scans; inject it with {@code @Qualifier}. */
@@ -120,5 +123,15 @@ public class ClickHouseConfiguration {
 	public ClickHouseStoragePolicyApplier clickHouseStoragePolicyApplier(
 		@Qualifier(INGEST_CLIENT) Client client, ClickHouseProperties properties) {
 		return new ClickHouseStoragePolicyApplier(client, properties.storagePolicy());
+	}
+
+	/**
+	 * Creates the gate that holds ingest and event mutations off while the events table is rebuilt.
+	 *
+	 * @param repository the persisted rebuild state
+	 */
+	@Bean
+	public EventsRebuildGate eventsRebuildGate(EventsRebuildRepository repository) {
+		return new EventsRebuildGate(repository::phase, repository::isIngestPaused);
 	}
 }

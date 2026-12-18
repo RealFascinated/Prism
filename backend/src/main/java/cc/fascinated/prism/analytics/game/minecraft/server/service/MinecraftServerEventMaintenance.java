@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.game.minecraft.server.service;
 
+import cc.fascinated.prism.analytics.clickhouse.rebuild.EventsRebuildGate;
 import com.clickhouse.client.api.Client;
 import cc.fascinated.prism.analytics.clickhouse.maintenance.ClickHouseMutations;
 import java.util.Map;
@@ -18,10 +19,12 @@ public class MinecraftServerEventMaintenance {
 
 	private final Client client;
 	private final ClickHouseMutations mutations;
+	private final EventsRebuildGate rebuildGate;
 
-	public MinecraftServerEventMaintenance(Client client, ClickHouseMutations mutations) {
+	public MinecraftServerEventMaintenance(Client client, ClickHouseMutations mutations, EventsRebuildGate rebuildGate) {
 		this.client = client;
 		this.mutations = mutations;
+		this.rebuildGate = rebuildGate;
 	}
 
 	/**
@@ -30,9 +33,11 @@ public class MinecraftServerEventMaintenance {
 	 *
 	 * @param projectId the project
 	 * @param serverId the server's ID
+	 * @throws IllegalStateException while the events table is being rebuilt
 	 */
 	public void deleteEvents(UUID projectId, UUID serverId) {
-		mutations.run("ALTER TABLE events DELETE WHERE " + EVENT_CONDITION, parameters(projectId, serverId));
+		rebuildGate.runMutation(
+			() -> mutations.run("ALTER TABLE events DELETE WHERE " + EVENT_CONDITION, parameters(projectId, serverId)));
 	}
 
 	/**

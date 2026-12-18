@@ -1,6 +1,7 @@
 package cc.fascinated.prism.support;
 
 import cc.fascinated.prism.analytics.clickhouse.migration.ClickHouseMigrator;
+import cc.fascinated.prism.analytics.clickhouse.rebuild.EventsTableSwitch;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.util.UUID;
@@ -49,12 +50,26 @@ public final class ClickHouseTestDatabase implements AutoCloseable {
 	}
 
 	/**
-	 * Creates a new database on the given server and applies every bundled migration to it.
+	 * Creates a new database on the given server, applies every bundled migration to it and swaps in the rebuilt events
+	 * table, as a fresh install does at startup.
 	 *
 	 * @param server the running server to create the database on
 	 * @return the migrated database; close it when the test is done
 	 */
 	public static ClickHouseTestDatabase migrated(ClickHouseContainer server) {
+		ClickHouseTestDatabase created = migratedBeforeSwap(server);
+		EventsTableSwitch.switchIfEmpty(created.client);
+		return created;
+	}
+
+	/**
+	 * Creates a new database on the given server and applies every bundled migration, leaving {@code events} in the
+	 * shape of an installation that has not been rebuilt yet.
+	 *
+	 * @param server the running server to create the database on
+	 * @return the migrated database; close it when the test is done
+	 */
+	public static ClickHouseTestDatabase migratedBeforeSwap(ClickHouseContainer server) {
 		ClickHouseTestDatabase created = empty(server);
 		new ClickHouseMigrator(created.client, ClickHouseMigrator.DEFAULT_LOCATION_PATTERN).migrate();
 		return created;

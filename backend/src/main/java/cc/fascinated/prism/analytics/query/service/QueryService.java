@@ -200,7 +200,8 @@ public class QueryService {
 		}
 		MetricKind metricKind = source == QuerySource.METRICS && request.metric() != null
 			? lookups.metricKinds().get(request.metric()) : null;
-		CompiledQuery compiled = compiler.compile(authorisedProjectId, source, request, metricKind);
+		CompiledQuery compiled = compiler.compile(authorisedProjectId, source, request, metricKind,
+			project.getRetentionDays());
 		lookups.requireEnabledActorKind(request.actorKind());
 		long startedAt = System.nanoTime();
 		QueryResult<? extends QueryRow> rows = compiled.source() == QuerySource.USAGE

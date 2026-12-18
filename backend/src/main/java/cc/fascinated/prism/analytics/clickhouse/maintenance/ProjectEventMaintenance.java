@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.clickhouse.maintenance;
 
+import cc.fascinated.prism.analytics.clickhouse.rebuild.EventsRebuildGate;
 import com.clickhouse.client.api.Client;
 import java.util.List;
 import java.util.Map;
@@ -29,10 +30,12 @@ public class ProjectEventMaintenance {
 
 	private final Client client;
 	private final ClickHouseMutations mutations;
+	private final EventsRebuildGate rebuildGate;
 
-	public ProjectEventMaintenance(Client client, ClickHouseMutations mutations) {
+	public ProjectEventMaintenance(Client client, ClickHouseMutations mutations, EventsRebuildGate rebuildGate) {
 		this.client = client;
 		this.mutations = mutations;
+		this.rebuildGate = rebuildGate;
 	}
 
 	/**
@@ -46,9 +49,11 @@ public class ProjectEventMaintenance {
 	 */
 	public void deleteProjectRows(UUID projectId) {
 		Map<String, Object> parameters = Map.of("projectId", projectId.toString());
-		for (String table : tablesWithRows(projectId)) {
-			mutations.delete("DELETE FROM " + table + " WHERE project_id = {projectId:UUID}", parameters);
-		}
+		rebuildGate.runMutation(() -> {
+			for (String table : tablesWithRows(projectId)) {
+				mutations.delete("DELETE FROM " + table + " WHERE project_id = {projectId:UUID}", parameters);
+			}
+		});
 	}
 
 	/**
@@ -76,9 +81,9 @@ public class ProjectEventMaintenance {
 	public void removeExpired(UUID projectId, int retentionDays, long nowMillis) {
 		Map<String, Object> parameters = Map.of("projectId", projectId.toString(), "retentionDays", retentionDays,
 			"nowMillis", nowMillis);
-		mutations.run("ALTER TABLE events DELETE WHERE project_id = {projectId:UUID} "
+		rebuildGate.runMutation(() -> mutations.run("ALTER TABLE events DELETE WHERE project_id = {projectId:UUID} "
 			+ "AND timestamp < fromUnixTimestamp64Milli({nowMillis:Int64}) - toIntervalDay(least(retention_days, "
-			+ "{retentionDays:UInt16}))", parameters);
+			+ "{retentionDays:UInt16}))", parameters));
 		mutations.run("ALTER TABLE events_hourly DELETE WHERE project_id = {projectId:UUID} "
 			+ "AND hour < fromUnixTimestamp64Milli({nowMillis:Int64}) - toIntervalDay(least(retention_days, "
 			+ "{retentionDays:UInt16}))", parameters);
@@ -110,10 +115,12 @@ public class ProjectEventMaintenance {
 	 * @param retentionDays the new retention in days
 	 */
 	public void updateRetention(UUID projectId, int retentionDays) {
-		for (String table : RETENTION_TABLES) {
-			mutations.run("ALTER TABLE " + table
-				+ " UPDATE retention_days = {retentionDays:UInt16} WHERE project_id = {projectId:UUID}",
-				Map.of("projectId", projectId.toString(), "retentionDays", retentionDays));
-		}
+		rebuildGate.runMutation(() -> {
+			for (String table : RETENTION_TABLES) {
+				mutations.run("ALTER TABLE " + table
+					+ " UPDATE retention_days = {retentionDays:UInt16} WHERE project_id = {projectId:UUID}",
+					Map.of("projectId", projectId.toString(), "retentionDays", retentionDays));
+			}
+		});
 	}
 }
