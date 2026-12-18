@@ -2449,7 +2449,7 @@ export interface components {
 			acquisition?: components["schemas"]["PresenceAcquisition"]
 		}
 		PresenceResultGroup: {
-			label?: string
+			label: string
 			/** Format: int64 */
 			count: number
 		}

@@ -107,16 +107,11 @@ export function acquisitionRows(
 	const remainder = acquisition.remainder
 	const shareOf = (count: number): number | null =>
 		total > 0 ? count / total : null
-	const rows: ShareRow[] = acquisition.groups.map((group) => {
-		if (group.label === undefined) {
-			throw new Error("An acquisition group arrived without its label.")
-		}
-		return {
-			label: group.label,
-			count: group.count,
-			share: shareOf(group.count),
-		}
-	})
+	const rows: ShareRow[] = acquisition.groups.map((group) => ({
+		label: group.label,
+		count: group.count,
+		share: shareOf(group.count),
+	}))
 	if (remainder > 0) {
 		rows.push({
 			label: otherLabel,
