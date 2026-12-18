@@ -42,10 +42,10 @@ Run a Paper or Velocity server by hand against the built jars. The `test-server/
 ```bash
 ./gradlew build
 mkdir -p test-server/paper/plugins
-cp paper/build/libs/paper-0.1.1-all.jar test-server/paper/plugins/
+cp paper/build/libs/paper-0.1.2-all.jar test-server/paper/plugins/
 ```
 
-Place a Paper server jar in `test-server/paper/` and start it there with `java -jar paper.jar nogui`. Velocity works the same way with `test-server/velocity/plugins/` and `velocity-0.1.1-all.jar`. Delete a server's `logs/` and world folders to reset it.
+Place a Paper server jar in `test-server/paper/` and start it there with `java -jar paper.jar nogui`. Velocity works the same way with `test-server/velocity/plugins/` and `velocity-0.1.2-all.jar`. Delete a server's `logs/` and world folders to reset it.
 
 ## Configuration
 
