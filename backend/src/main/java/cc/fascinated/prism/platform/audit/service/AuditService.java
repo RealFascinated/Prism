@@ -42,6 +42,7 @@ public class AuditService {
 
 	private static final int MAX_USER_AGENT_LENGTH = 512;
 	private static final int MAX_DETAIL_VALUE_LENGTH = 200;
+	private static final int PURGE_BATCH_SIZE = 1_000;
 	private static final String CURSOR_SEPARATOR = "|";
 
 	private final JdbcClient jdbcClient;
@@ -161,23 +162,34 @@ public class AuditService {
 	}
 
 	/**
-	 * Deletes every event older than the retention.
+	 * Deletes events older than the retention, oldest first in bounded batches. Each batch runs in its own
+	 * transaction, so a catch-up purge never holds one long transaction.
 	 *
 	 * @return how many events were deleted
 	 */
-	@Transactional
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public int purgeExpired() {
-		return jdbcClient.sql("DELETE FROM audit_events WHERE created_at < :cutoff")
-			.param("cutoff", toOffset(clock.instant().minus(properties.retention()))).update();
+		OffsetDateTime cutoff = toOffset(clock.instant().minus(properties.retention()));
+		int deleted = 0;
+		while (true) {
+			int batch = jdbcClient.sql("""
+				DELETE FROM audit_events
+				WHERE id IN (
+					SELECT id FROM audit_events
+					WHERE created_at < :cutoff
+					ORDER BY created_at, id
+					LIMIT :batchSize
+				)
+				""").param("cutoff", cutoff).param("batchSize", PURGE_BATCH_SIZE).update();
+			deleted += batch;
+			if (batch < PURGE_BATCH_SIZE) {
+				return deleted;
+			}
+		}
 	}
 
 	private void insert(AuditEvent event) {
 		HttpServletRequest request = currentRequest();
-		String actorEmail = event.actorEmail();
-		if (actorEmail == null && event.actorUserId() != null) {
-			actorEmail = jdbcClient.sql("SELECT email FROM users WHERE id = :id").param("id", event.actorUserId())
-				.query(String.class).optional().orElse(null);
-		}
 		Map<String, String> detail = new LinkedHashMap<>();
 		for (Map.Entry<AuditDetailKey, String> entry : event.detail().entrySet()) {
 			detail.put(entry.getKey().value(), Strings.truncate(entry.getValue(), MAX_DETAIL_VALUE_LENGTH));
@@ -185,11 +197,15 @@ public class AuditService {
 		jdbcClient.sql("""
 			INSERT INTO audit_events (created_at, actor_user_id, actor_email, org_id, project_id, action, target_type,
 				target_id, detail, ip, user_agent)
-			VALUES (:createdAt, :actorUserId, :actorEmail, :orgId, :projectId, :action, :targetType, :targetId,
-				CAST(:detail AS jsonb), CAST(:ip AS inet), :userAgent)""")
+			SELECT :createdAt, :actorUserId,
+				CASE WHEN CAST(:actorEmail AS text) IS NULL AND CAST(:actorUserId AS uuid) IS NOT NULL
+					THEN (SELECT u.email::text FROM users u WHERE u.id = CAST(:actorUserId AS uuid))
+					ELSE CAST(:actorEmail AS text) END,
+				:orgId, :projectId, :action, :targetType, :targetId, CAST(:detail AS jsonb), CAST(:ip AS inet),
+				:userAgent""")
 			.param("createdAt", toOffset(clock.instant()))
 			.param("actorUserId", event.actorUserId())
-			.param("actorEmail", actorEmail)
+			.param("actorEmail", event.actorEmail())
 			.param("orgId", event.orgId())
 			.param("projectId", event.projectId())
 			.param("action", event.action().value())

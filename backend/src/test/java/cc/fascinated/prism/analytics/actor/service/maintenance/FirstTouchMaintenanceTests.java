@@ -3,6 +3,7 @@ package cc.fascinated.prism.analytics.actor.service.maintenance;
 import static cc.fascinated.prism.support.SessionFixtures.KIND;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Acquisition;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Identity;
@@ -151,6 +152,27 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 		projectCleanupService.applyRetention(projectId);
 
 		assertThat(touches(projectId, KIND, "a4")).isEmpty();
+	}
+
+	/**
+	 * A kind with no acquisition dimensions needs no bindings, so installing it leaves the fence and epoch alone and
+	 * writes no bindings.
+	 */
+	@Test
+	void installSkipsFenceWhenThereAreNoBindings() {
+		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 30, false);
+		ActorRules rules = new ActorRules(1, KIND, "Player", Set.of(), new Identity("actor_id", ValueFormat.TEXT),
+			Map.of(), null, Mode.NONE, List.of(), null, List.of(), List.of(), null);
+		new TransactionTemplate(transactionManager).executeWithoutResult(
+			(status) -> actorKindRepository.insertIfAbsent(projectId, KIND, objectMapper.writeValueAsString(rules)));
+		long epochBefore = actorKindRepository.findOfProject(projectId, KIND).orElseThrow().getEpoch();
+
+		firstTouchMaintenance.install(projectId);
+
+		ActorKindRow row = actorKindRepository.findOfProject(projectId, KIND).orElseThrow();
+		assertThat(row.isFenced()).isFalse();
+		assertThat(row.getEpoch()).isEqualTo(epochBefore);
+		assertThat(bindingRows(projectId)).isZero();
 	}
 
 	/**

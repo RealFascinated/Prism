@@ -11,6 +11,7 @@ import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import com.clickhouse.client.api.Client;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,9 +49,10 @@ public class FirstTouchMaintenance {
 		+ "WHERE events.project_id = {projectId:UUID} AND events.actor_kind = {actorKind:String} "
 		+ "AND events.actor_id != '' "
 		+ "GROUP BY events.project_id, events.actor_kind, events.actor_id, bindings.dimension, bindings.revision";
-	private static final String INSTALL_BINDING = "INSERT INTO actor_touch_bindings "
+	private static final String INSTALL_BINDINGS = "INSERT INTO actor_touch_bindings "
 		+ "(project_id, actor_kind, revision, event_name, dimension) "
-		+ "SELECT {projectId:UUID}, {actorKind:String}, {revision:UInt64}, {eventName:String}, {dimension:String}";
+		+ "SELECT {projectId:UUID}, {actorKind:String}, {revision:UInt64}, tupleElement(pair, 1), tupleElement(pair, 2) "
+		+ "FROM (SELECT arrayJoin(arrayZip({eventNames:Array(String)}, {dimensions:Array(String)})) AS pair)";
 
 	private final ActorKindRepository actorKindRepository;
 	private final ActorMaintenance actorMaintenance;
@@ -100,22 +102,22 @@ public class FirstTouchMaintenance {
 			.filter(ProjectPack.EventDescriptor::firstActivity)
 			.map(ProjectPack.EventDescriptor::name)
 			.findFirst();
+		List<KindInstall> installs = new ArrayList<>();
+		for (ActorKindRow kind : actorKindRepository.findAllOfProject(projectId)) {
+			List<Binding> bindings = bindingsOf(currentRules(kind), firstActivityEvent);
+			if (!bindings.isEmpty()) {
+				installs.add(new KindInstall(kind.getKind(), kind.getRevision(), bindings));
+			}
+		}
+		if (installs.isEmpty()) {
+			return;
+		}
 		boolean raisesFence = !actorMaintenance.isFenced(projectId);
 		actorMaintenance.fence(projectId);
 		try {
-			for (ActorKindRow kind : actorKindRepository.findAllOfProject(projectId)) {
-				ActorRules rules = currentRules(kind);
-				if (rules.acquisition() == null) {
-					continue;
-				}
-				for (Acquisition dimension : rules.acquisition()) {
-					String eventName = dimension.event() != null ? dimension.event() : firstActivityEvent.orElse(null);
-					if (eventName == null) {
-						continue;
-					}
-					installBinding(projectId, kind.getKind(), kind.getRevision(), eventName, dimension.key());
-				}
-				backfill(projectId, kind.getKind(), kind.getRevision());
+			for (KindInstall install : installs) {
+				installBindings(projectId, install);
+				backfill(projectId, install.kind(), install.revision());
 			}
 		} catch (RuntimeException exception) {
 			if (raisesFence) {
@@ -157,23 +159,41 @@ public class FirstTouchMaintenance {
 	}
 
 	/**
-	 * Inserts one binding row. Repeated installs add duplicate rows, which the backfill and the view read through
-	 * {@code DISTINCT}, so they are harmless.
+	 * Resolves the bindings a kind's rules declare, skipping dimensions with no event. Repeated installs add duplicate
+	 * rows, which the backfill and the view read through {@code DISTINCT}, so they are harmless.
+	 *
+	 * @param rules the rules at the kind's current revision
+	 * @param firstActivityEvent the pack's first-activity event, or empty when it declares none
+	 * @return the event and dimension pair of each binding to install
+	 */
+	private static List<Binding> bindingsOf(ActorRules rules, Optional<String> firstActivityEvent) {
+		if (rules.acquisition() == null || rules.acquisition().isEmpty()) {
+			return List.of();
+		}
+		List<Binding> bindings = new ArrayList<>();
+		for (Acquisition dimension : rules.acquisition()) {
+			String eventName = dimension.event() != null ? dimension.event() : firstActivityEvent.orElse(null);
+			if (eventName != null) {
+				bindings.add(new Binding(eventName, dimension.key()));
+			}
+		}
+		return bindings;
+	}
+
+	/**
+	 * Inserts all bindings of one kind's revision in one statement.
 	 *
 	 * @param projectId the project
-	 * @param kind the actor kind
-	 * @param revision the rules revision the binding belongs to
-	 * @param eventName the first-activity event
-	 * @param dimension the acquisition key
+	 * @param install the kind, its rules revision and the bindings to write
 	 */
-	private void installBinding(UUID projectId, String kind, long revision, String eventName, String dimension) {
+	private void installBindings(UUID projectId, KindInstall install) {
 		Map<String, Object> parameters = new HashMap<>();
 		parameters.put("projectId", projectId.toString());
-		parameters.put("actorKind", kind);
-		parameters.put("revision", revision);
-		parameters.put("eventName", eventName);
-		parameters.put("dimension", dimension);
-		client.execute(INSTALL_BINDING, parameters).join();
+		parameters.put("actorKind", install.kind());
+		parameters.put("revision", install.revision());
+		parameters.put("eventNames", install.bindings().stream().map(Binding::eventName).toList());
+		parameters.put("dimensions", install.bindings().stream().map(Binding::dimension).toList());
+		client.execute(INSTALL_BINDINGS, parameters).join();
 	}
 
 	/**
@@ -189,5 +209,11 @@ public class FirstTouchMaintenance {
 		parameters.put("actorKind", kind);
 		parameters.put("revision", revision);
 		client.execute(BACKFILL_KIND, parameters).join();
+	}
+
+	private record Binding(String eventName, String dimension) {
+	}
+
+	private record KindInstall(String kind, long revision, List<Binding> bindings) {
 	}
 }

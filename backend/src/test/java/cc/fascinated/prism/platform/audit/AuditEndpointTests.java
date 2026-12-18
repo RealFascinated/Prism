@@ -2,6 +2,8 @@ package cc.fascinated.prism.platform.audit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import cc.fascinated.prism.platform.audit.model.AuditAction;
+import cc.fascinated.prism.platform.audit.model.AuditEvent;
 import cc.fascinated.prism.platform.audit.service.AuditService;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient;
@@ -78,6 +80,19 @@ class AuditEndpointTests extends IntegrationTestBase {
 			"SELECT count(*) FROM audit_events WHERE action = 'user.login' AND actor_user_id = ?", Integer.class,
 			owner.id());
 		assertThat(logins).isEqualTo(1);
+		assertThat(jdbcTemplate.queryForObject("SELECT actor_email FROM audit_events WHERE action = 'user.login'",
+			String.class)).isEqualTo(email);
+	}
+
+	@Test
+	void recordKeepsASuppliedEmailAndStoresNoEmailForAMissingActor() {
+		UUID missingActor = UUID.randomUUID();
+		auditService.record(AuditEvent.of(AuditAction.USER_LOGIN).actor(owner.id(), "supplied@example.com"));
+		auditService.record(AuditEvent.of(AuditAction.USER_LOGIN).actor(missingActor));
+		assertThat(jdbcTemplate.queryForObject("SELECT actor_email FROM audit_events WHERE actor_user_id = ? "
+			+ "AND detail = '{}'::jsonb", String.class, owner.id())).isEqualTo("supplied@example.com");
+		assertThat(jdbcTemplate.queryForObject("SELECT actor_email FROM audit_events WHERE actor_user_id = ? "
+			+ "AND detail = '{}'::jsonb", String.class, missingActor)).isNull();
 	}
 
 	@Test
@@ -145,11 +160,13 @@ class AuditEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void purgeDeletesOnlyExpiredEvents() {
+	void purgeDeletesOnlyExpiredEventsAcrossAllBatches() {
+		jdbcTemplate.update("INSERT INTO audit_events (created_at, action) "
+			+ "SELECT now() - interval '400 days', 'user.old' FROM generate_series(1, 1500)");
 		jdbcTemplate.update("INSERT INTO audit_events (created_at, action) VALUES (now() - interval '400 days', 'user.old')");
 		jdbcTemplate.update("INSERT INTO audit_events (created_at, action) VALUES (now() - interval '10 days', 'user.old')");
 		int deleted = auditService.purgeExpired();
-		assertThat(deleted).isEqualTo(1);
+		assertThat(deleted).isEqualTo(1501);
 		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM audit_events WHERE action = 'user.old'",
 			Integer.class)).isEqualTo(1);
 	}

@@ -3,6 +3,8 @@ package cc.fascinated.prism.analytics.actor.service;
 import static cc.fascinated.prism.support.SessionFixtures.KIND;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
@@ -82,7 +84,7 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
-	@Autowired
+	@MockitoSpyBean
 	private Client client;
 
 	@Autowired
@@ -96,9 +98,6 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 
 	@Autowired
 	private ActorOpenActorRepository openActorRepository;
-
-	@MockitoSpyBean
-	private ActorKindService actorKindService;
 
 	@MockitoSpyBean
 	private FirstTouchMaintenance firstTouchMaintenance;
@@ -227,13 +226,16 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 		UUID projectId = projectWithStagedFirstTouchKind();
 		AtomicBoolean faulted = new AtomicBoolean();
 		doAnswer((invocation) -> {
-			ActorKindRow row = invocation.getArgument(0);
-			if (row.getProjectId().equals(projectId) && faulted.compareAndSet(false, true)) {
+			String query = invocation.getArgument(0, String.class);
+			Map<?, ?> parameters = invocation.getArgument(1);
+			if (query.startsWith("INSERT INTO actor_touch_bindings")
+				&& projectId.toString().equals(parameters.get("projectId"))
+				&& faulted.compareAndSet(false, true)) {
 				assertThat(kind(projectId).isFenced()).isTrue();
 				throw new IllegalStateException("injected first-touch failure after fencing");
 			}
 			return invocation.callRealMethod();
-		}).when(actorKindService).stagedRules(any(ActorKindRow.class));
+		}).when(client).execute(anyString(), anyMap());
 
 		ActorBuildService build = buildAt(Instant.parse("2026-12-02T12:00:00Z"));
 		assertThat(build.runBatch(ALL_KINDS)).filteredOn((result) -> result.projectId().equals(projectId))
