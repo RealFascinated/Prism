@@ -14,7 +14,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Downloads the GeoLite2 country edition from MaxMind. The credentials go in a Basic authorization header that is sent only
- * to MaxMind's download host, and redirects are followed only when they stay on that host, so the key never leaves it.
+ * to MaxMind's download host. MaxMind answers the download with a redirect to its storage host, so https redirects to
+ * other hosts are followed without the header, and the key never leaves the download host.
  */
 @Component
 public class MaxMindArchiveSource implements GeoArchiveSource {
@@ -61,11 +62,11 @@ public class MaxMindArchiveSource implements GeoArchiveSource {
 		URI target = URI.create(uri);
 		try {
 			for (int redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
-				HttpRequest request = HttpRequest.newBuilder(target)
-					.header("Authorization", authorization)
-					.timeout(REQUEST_TIMEOUT)
-					.GET()
-					.build();
+				HttpRequest.Builder builder = HttpRequest.newBuilder(target).timeout(REQUEST_TIMEOUT).GET();
+				if (HOST.equals(target.getHost())) {
+					builder.header("Authorization", authorization);
+				}
+				HttpRequest request = builder.build();
 				HttpResponse<InputStream> response;
 				try {
 					response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
@@ -102,8 +103,8 @@ public class MaxMindArchiveSource implements GeoArchiveSource {
 			throw new GeoRefreshException("MaxMind sent a redirect without a location");
 		}
 		URI next = current.resolve(location);
-		if (!"https".equals(next.getScheme()) || !HOST.equals(next.getHost())) {
-			throw new GeoRefreshException("MaxMind redirected to an unexpected host");
+		if (!"https".equals(next.getScheme()) || next.getHost() == null) {
+			throw new GeoRefreshException("MaxMind redirected to an insecure address");
 		}
 		return next;
 	}
