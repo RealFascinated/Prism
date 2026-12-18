@@ -118,14 +118,14 @@ jobs:
           pattern: minecraft-*
           path: release-jars
           merge-multiple: true
-      - name: Add version-free jar names
+      - name: Rename jars to version-free names
         run: |
           set -euo pipefail
           for platform in paper velocity bungeecord; do
             jar="$(find release-jars -maxdepth 1 -type f -name "${platform}-*-all.jar")"
-            cp "$jar" "release-jars/prism-${platform}.jar"
+            mv "$jar" "release-jars/prism-${platform}.jar"
           done
-      - name: Publish the GitHub release with every jar
+      - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
