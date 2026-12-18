@@ -1,4 +1,4 @@
-import { COUNTRIES, ENVIRONMENTS, EVENT_NAMES, PLATFORMS, REGIONS } from "./vocabulary.js";
+import { ENVIRONMENTS, EVENT_NAMES, PLATFORMS, REGIONS } from "./vocabulary.js";
 
 const HEX = "0123456789abcdef";
 
@@ -25,14 +25,13 @@ export function uuidV4() {
 	return `${randomHex(8)}-${randomHex(4)}-4${randomHex(3)}-${variant}${randomHex(3)}-${randomHex(12)}`;
 }
 
-/** One realistic event: skewed name and actor, the same property keys the seeder writes. */
+/** One realistic event: skewed name and actor, flat properties; it omits the keys Prism sets itself. */
 export function buildEvent() {
 	const properties = {
 		env: pick(ENVIRONMENTS),
 		region: pick(REGIONS),
 		platform: pick(PLATFORMS),
 		version: `1.${Math.floor(Math.random() * 20)}.0`,
-		country: pick(COUNTRIES),
 		node_id: `node-${Math.floor(Math.random() * 500)}`,
 		account_name: `account-${Math.floor(Math.random() * 200000)}`,
 		request_id: uuidV4(),
@@ -71,11 +70,22 @@ export function buildInvalidEvent() {
 	return pick(INVALID_MUTATIONS)(buildEvent());
 }
 
+/** A batch of `size` events and how many of them were built by buildInvalidEvent. */
+export function buildBatchWithInvalidCount(size, invalidRatio = 0) {
+	const events = new Array(size);
+	let invalidCount = 0;
+	for (let i = 0; i < size; i++) {
+		if (invalidRatio > 0 && Math.random() < invalidRatio) {
+			events[i] = buildInvalidEvent();
+			invalidCount++;
+		} else {
+			events[i] = buildEvent();
+		}
+	}
+	return { batch: { batch_id: uuidV4(), sent_at: new Date().toISOString(), events }, invalidCount };
+}
+
 /** A batch of `size` events; `invalidRatio` of them are invalid on average. */
 export function buildBatch(size, invalidRatio = 0) {
-	const events = new Array(size);
-	for (let i = 0; i < size; i++) {
-		events[i] = invalidRatio > 0 && Math.random() < invalidRatio ? buildInvalidEvent() : buildEvent();
-	}
-	return { batch_id: uuidV4(), sent_at: new Date().toISOString(), events };
+	return buildBatchWithInvalidCount(size, invalidRatio).batch;
 }

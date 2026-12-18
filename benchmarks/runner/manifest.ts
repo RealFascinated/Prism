@@ -4,6 +4,7 @@ import { cpus, release, totalmem } from "node:os";
 import { API_URL, BACKEND_PID_FILE, CLICKHOUSE, REPOSITORY_ROOT, type RunParameters } from "./config.ts";
 import { COUNT_PROJECT_EVENTS } from "../seed/sql.ts";
 import type { SeedFile } from "../seed/seed-file.ts";
+import type { RunEventCounts } from "./aggregate.ts";
 
 export interface RunManifest {
 	startedAt: string;
@@ -21,6 +22,10 @@ export interface RunManifest {
 	projectEvents: number;
 	machine: { cpuModel: string; logicalCores: number; memoryGigabytes: number; kernel: string; bun: string; k6: string };
 	k6ExitCode?: number;
+	/** Accepted, rejected and failed event counts of an ingest run. */
+	events?: RunEventCounts;
+	/** Why the runner marked this run failed, e.g. unexpected rejected events. */
+	failureReason?: string;
 }
 
 async function git(...args: string[]): Promise<string> {

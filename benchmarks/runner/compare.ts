@@ -40,7 +40,7 @@ function change(before: number, after: number): MetricChange {
 }
 
 function throughputOf(row: AggregatedRow): number {
-	return (row.eventsPerSecond ?? row.requestsPerSecond).median;
+	return (row.acceptedEventsPerSecond ?? row.requestsPerSecond).median;
 }
 
 function indexRows(report: Report): Map<string, { scenario: string; size: string; row: AggregatedRow }> {
@@ -68,7 +68,7 @@ export function compareReports(baseline: Report, after: Report): Comparison {
 			size: entry.size,
 			row: rowKey(entry.row).slice(entry.row.scenario.length).trim() || entry.row.scenario,
 			throughput: change(throughputOf(entry.row), throughputOf(match.row)),
-			throughputUnit: entry.row.eventsPerSecond ? "events/s" : "req/s",
+			throughputUnit: entry.row.acceptedEventsPerSecond ? "events/s" : "req/s",
 			p50: change(entry.row.p50.median, match.row.p50.median),
 			p95: change(entry.row.p95.median, match.row.p95.median),
 			p99: change(entry.row.p99.median, match.row.p99.median),

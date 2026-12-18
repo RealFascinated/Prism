@@ -99,6 +99,11 @@ export const SUITES: Record<string, string[]> = {
 	],
 };
 
+/** Whether a scenario sends ingest batches whose events must be accounted and checked for rejections. */
+export function ingestsEvents(definition: ScenarioDefinition): boolean {
+	return definition.name.startsWith("ingest-") || definition.name === "mixed";
+}
+
 /** Looks a scenario or suite name up; throws with the valid names when it is neither. */
 export function resolveTargets(name: string): ScenarioDefinition[] {
 	const names = SUITES[name] ?? [name];

@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { extractRows, type K6Summary } from "./aggregate.ts";
+import { extractEventCounts, extractRows, type K6Summary } from "./aggregate.ts";
 import type { ClickhouseStats } from "./clickhouse-stats.ts";
 import type { RunManifest } from "./manifest.ts";
 import { buildScenarioReport, renderMarkdown, type Report, type RunOutcome, type ScenarioReport } from "./report.ts";
@@ -22,17 +22,24 @@ export function loadScenarioReport(scenario: string, size: string, sizeDirectory
 		.sort((left, right) => Number(left.slice(4)) - Number(right.slice(4)))
 		.map((name) => resolve(sizeDirectory, name));
 	let lastManifest: RunManifest | undefined;
-	const outcomes: RunOutcome[] = runDirectories.map((directory) => {
+	const outcomes: RunOutcome[] = runDirectories.map((directory, index) => {
 		const manifest = readJson<RunManifest>(resolve(directory, "manifest.json"));
 		const summaryFile = resolve(directory, "summary.json");
-		const ok = manifest.k6ExitCode === 0 && existsSync(summaryFile);
+		const summaryExists = existsSync(summaryFile);
+		const failureReason =
+			manifest.failureReason ?? (manifest.k6ExitCode === 0 ? undefined : `k6 exit ${manifest.k6ExitCode}`);
+		const ok = manifest.k6ExitCode === 0 && failureReason === undefined && summaryExists;
 		lastManifest = manifest;
+		const summary = summaryExists ? readJson<K6Summary>(summaryFile) : undefined;
 		const clickhouseFile = resolve(directory, "clickhouse-stats.json");
 		return {
 			ok,
+			run: manifest.run ?? index + 1,
+			events: manifest.events ?? (summary ? extractEventCounts(summary) : undefined),
+			failureReason,
 			stats: readJson<ServerStats>(resolve(directory, "server-stats.json")),
 			clickhouse: existsSync(clickhouseFile) ? readJson<ClickhouseStats>(clickhouseFile) : undefined,
-			rows: ok ? extractRows(readJson<K6Summary>(summaryFile), windowSeconds(definition, manifest.parameters)) : [],
+			rows: ok && summary ? extractRows(summary, windowSeconds(definition, manifest.parameters)) : [],
 		};
 	});
 	if (!lastManifest) {

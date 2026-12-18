@@ -16,7 +16,7 @@ function row(requestsPerSecond: number, p99: number, errorRate: number, eventsPe
 		tags: { step: "eps1000" },
 		runs: 3,
 		requestsPerSecond: spreadOf(requestsPerSecond),
-		eventsPerSecond: eventsPerSecond === undefined ? undefined : spreadOf(eventsPerSecond),
+		acceptedEventsPerSecond: eventsPerSecond === undefined ? undefined : spreadOf(eventsPerSecond),
 		p50: spreadOf(p99 / 4),
 		p95: spreadOf(p99 / 2),
 		p99: spreadOf(p99),

@@ -1,14 +1,31 @@
-import { aggregateRuns, findSaturation, spread, type AggregatedRow, type Row, type Saturation, type Spread } from "./aggregate.ts";
+import {
+	aggregateRuns,
+	findSaturation,
+	spread,
+	type AggregatedRow,
+	type Row,
+	type RunEventCounts,
+	type Saturation,
+	type Spread,
+} from "./aggregate.ts";
 import { SATURATION_MAX_ERROR_RATE, SATURATION_MIN_ACHIEVED, SATURATION_P99_MS } from "./config.ts";
 import { aggregateClickhouse, type ClickhouseStats } from "./clickhouse-stats.ts";
 import type { RunManifest } from "./manifest.ts";
 import type { ServerStats } from "./server-stats.ts";
+
+export interface RunReport {
+	run: number;
+	ok: boolean;
+	failureReason?: string;
+	events?: RunEventCounts;
+}
 
 export interface ScenarioReport {
 	scenario: string;
 	size: string;
 	runs: number;
 	failedRuns: number;
+	runDetails?: RunReport[];
 	rows: AggregatedRow[];
 	saturation: Saturation[];
 	server: Record<string, Spread>;
@@ -49,6 +66,9 @@ export interface RunOutcome {
 	/** Absent for result directories written before ClickHouse stats existed. */
 	clickhouse?: ClickhouseStats;
 	ok: boolean;
+	run?: number;
+	events?: RunEventCounts;
+	failureReason?: string;
 }
 
 /** Aggregates the runs of one scenario and size; failed runs are counted but excluded from the figures. */
@@ -62,6 +82,12 @@ export function buildScenarioReport(scenario: string, size: string, outcomes: Ru
 		size,
 		runs: outcomes.length,
 		failedRuns: outcomes.filter((outcome) => !outcome.ok).length,
+		runDetails: outcomes.map((outcome, index) => ({
+			run: outcome.run ?? index + 1,
+			ok: outcome.ok,
+			failureReason: outcome.failureReason,
+			events: outcome.events,
+		})),
 		rows,
 		saturation: findSaturation(rows),
 		...server,
@@ -109,13 +135,14 @@ function label(row: AggregatedRow): string {
 }
 
 function table(rows: AggregatedRow[], withEvents: boolean): string[] {
-	const header = ["row", "req/s", ...(withEvents ? ["events/s", "rejected/s"] : []), "p50 ms", "p95 ms", "p99 ms", "errors"];
+	const header = ["row", "req/s", ...(withEvents ? ["accepted/s", "rejected/s", "failed/s"] : []), "p50 ms", "p95 ms", "p99 ms", "errors"];
 	const lines = [`| ${header.join(" | ")} |`, `| ${header.map((_, index) => (index === 0 ? "---" : "---:")).join(" | ")} |`];
 	for (const row of rows) {
+		const zero = { median: 0, min: 0, max: 0 };
 		const cells = [
 			label(row),
 			withRange(row.requestsPerSecond),
-			...(withEvents ? [withRange(row.eventsPerSecond ?? { median: 0, min: 0, max: 0 }), withRange(row.rejectedEventsPerSecond ?? { median: 0, min: 0, max: 0 })] : []),
+			...(withEvents ? [withRange(row.acceptedEventsPerSecond ?? zero), withRange(row.rejectedEventsPerSecond ?? zero), withRange(row.failedEventsPerSecond ?? zero)] : []),
 			withRange(row.p50),
 			withRange(row.p95),
 			withRange(row.p99),
@@ -133,13 +160,13 @@ function saturationLines(saturation: Saturation[]): string[] {
 	const lines = [
 		`Saturation (p99 < ${SATURATION_P99_MS} ms, errors < ${SATURATION_MAX_ERROR_RATE * 100}%, at least ${SATURATION_MIN_ACHIEVED * 100}% of the target rate reached):`,
 		"",
-		"| scenario | max sustained step | req/s | events/s | p99 ms | first failing step |",
+		"| scenario | max sustained step | req/s | accepted/s | p99 ms | first failing step |",
 		"| --- | --- | ---: | ---: | ---: | --- |",
 	];
 	for (const entry of saturation) {
 		const sustained = entry.sustained;
 		lines.push(
-			`| ${entry.scenario} | ${sustained?.step ?? "none"} | ${sustained ? number(sustained.requestsPerSecond) : "-"} | ${sustained ? number(sustained.eventsPerSecond) : "-"} | ${sustained ? number(sustained.p99) : "-"} | ${entry.firstFailingStep ?? "none"} |`,
+			`| ${entry.scenario} | ${sustained?.step ?? "none"} | ${sustained ? number(sustained.requestsPerSecond) : "-"} | ${sustained ? number(sustained.acceptedEventsPerSecond) : "-"} | ${sustained ? number(sustained.p99) : "-"} | ${entry.firstFailingStep ?? "none"} |`,
 		);
 	}
 	return [...lines, ""];
@@ -157,6 +184,25 @@ function serverLines(report: ScenarioReport): string[] {
 	return lines;
 }
 
+function runDetailsLines(report: ScenarioReport): string[] {
+	const details = report.runDetails ?? [];
+	if (!details.some((detail) => detail.events || detail.failureReason)) {
+		return [];
+	}
+	const lines = [
+		"| run | status | accepted | rejected | invalid_actor_context | failed |",
+		"| ---: | --- | ---: | ---: | ---: | ---: |",
+	];
+	for (const detail of details) {
+		const status = detail.failureReason ? `failed: ${detail.failureReason}` : detail.ok ? "ok" : "failed";
+		const events = detail.events;
+		lines.push(
+			`| ${detail.run} | ${status} | ${events ? events.accepted : "-"} | ${events ? events.rejected : "-"} | ${events ? events.rejectedActorContext : "-"} | ${events ? events.failed : "-"} |`,
+		);
+	}
+	return [...lines, ""];
+}
+
 /** Renders the report as Markdown: one section per scenario and size, one table per k6 scenario inside it. */
 export function renderMarkdown(report: Report): string {
 	const lines = [
@@ -171,8 +217,8 @@ export function renderMarkdown(report: Report): string {
 	for (const scenario of report.scenarios) {
 		const failed = scenario.failedRuns > 0 ? `, ${scenario.failedRuns} failed` : "";
 		lines.push(`## ${scenario.scenario} (${scenario.size}, ${scenario.runs} runs${failed})`, "");
-		lines.push(...saturationLines(scenario.saturation), ...serverLines(scenario), ...clickhouseLines(scenario));
-		const withEvents = scenario.rows.some((row) => row.eventsPerSecond !== undefined);
+		lines.push(...runDetailsLines(scenario), ...saturationLines(scenario.saturation), ...serverLines(scenario), ...clickhouseLines(scenario));
+		const withEvents = scenario.rows.some((row) => row.acceptedEventsPerSecond !== undefined);
 		const groups = [...new Set(scenario.rows.map((row) => row.scenario))];
 		for (const group of groups) {
 			lines.push(`### ${group}`, "", ...table(scenario.rows.filter((row) => row.scenario === group), withEvents), "");

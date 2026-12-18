@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { aggregateRuns, extractRows, findSaturation, spread, type K6Summary, type Row } from "./aggregate.ts";
+import {
+	aggregateRuns,
+	extractEventCounts,
+	extractRows,
+	findSaturation,
+	ingestFailureReason,
+	spread,
+	type K6Summary,
+	type Row,
+} from "./aggregate.ts";
 
 function metric(values: Record<string, number>) {
 	return { type: "trend", values };
@@ -22,8 +31,9 @@ function ladderRow(step: string, requestsPerSecond: number, p99: number, errorRa
 		tags: { step },
 		requests: 0,
 		requestsPerSecond,
-		eventsPerSecond: requestsPerSecond * 100,
+		acceptedEventsPerSecond: requestsPerSecond * 100,
 		rejectedEventsPerSecond: 0,
+		failedEventsPerSecond: 0,
 		p50: 1,
 		p95: 2,
 		p99,
@@ -57,6 +67,38 @@ describe("extractRows", () => {
 		const summary = summaryFor("scenario:b100,step:eps500", 300, 12, 0);
 		delete summary.metrics["http_req_failed{scenario:b100,step:eps500}"];
 		expect(() => extractRows(summary, 10)).toThrow("has no http_req_failed metric");
+	});
+});
+
+describe("extractEventCounts", () => {
+	test("reads untagged counters per run and treats only unexpected rejections as a failure", () => {
+		const summary: K6Summary = {
+			metrics: {
+				events_accepted: metric({ count: 990 }),
+				events_rejected: metric({ count: 10 }),
+				events_rejected_actor_context: metric({ count: 2 }),
+				events_rejected_unexpected: metric({ count: 2 }),
+				events_failed: metric({ count: 5 }),
+			},
+		};
+		const counts = extractEventCounts(summary);
+		expect(counts).toEqual({ accepted: 990, rejected: 10, rejectedActorContext: 2, rejectedUnexpected: 2, failed: 5 });
+		expect(ingestFailureReason(counts, true)).toContain("rejected 2 event(s)");
+		expect(ingestFailureReason({ ...counts!, rejectedUnexpected: 0, rejectedActorContext: 0 }, true)).toBeUndefined();
+		expect(ingestFailureReason(undefined, true)).toContain("no event counters");
+	});
+});
+
+describe("extractRows ingest counters", () => {
+	test("reports accepted, rejected and failed events per second separately", () => {
+		const summary = summaryFor("scenario:b100,step:eps500", 10, 12, 0);
+		for (const [name, count] of [["events_accepted", 900], ["events_rejected", 80], ["events_failed", 20]] as const) {
+			summary.metrics[`${name}{scenario:b100,step:eps500}`] = { type: "counter", values: { count } };
+		}
+		const [row] = extractRows(summary, 10);
+		expect(row.acceptedEventsPerSecond).toBe(90);
+		expect(row.rejectedEventsPerSecond).toBe(8);
+		expect(row.failedEventsPerSecond).toBe(2);
 	});
 });
 

@@ -98,7 +98,7 @@ The full profile's ingest-batch sweep is batch sizes 1, 10, 100 and 500. The 100
 | --- | --- |
 | `ingest-batch` | SECRET key. For each batch size (1, 10, 100, 500; see above for 1000) a `ramping-arrival-rate` scenario climbs a ladder of target events/s (2k to 160k, 30 s per step). Every step is tagged, so each has its own p50/p95/p99, error rate and throughput. The report's saturation table lists the highest step with p99 < 500 ms, errors < 0.1% and at least 95% of the target reached. |
 | `ingest-public` | The same ladder with a PUBLIC key and its allowed `Origin` header, batch size 10 (`BENCH_BATCH_SIZE`). |
-| `ingest-mixed-invalid` | The ladder with 5% invalid events (`BENCH_INVALID_RATIO`), batch size 100. Rejected events come back inside a 200 and show as `rejected/s`. |
+| `ingest-mixed-invalid` | The ladder with 5% invalid events (`BENCH_INVALID_RATIO`), batch size 100. Rejected events come back inside a 200 and show as `rejected/s`; only the generator's intended invalid mutations may be rejected. |
 | `query-*` | Each query shape crossed with 1h/24h/7d/30d ranges, at fixed concurrency 1, 8 and 32 run one after the other (`constant-vus`, `--duration` per level). Session cookie from a `setup()` login. Shapes are in `k6/lib/queries.js`. |
 | `metadata` | Properties, property values, event names, overview dashboard and admin metrics. |
 | `dashboards-crud` | Create, list, get, update twice, revisions list, restore, delete. The definition is taken from the overview endpoint, so it matches the current schema version. |
@@ -123,7 +123,7 @@ A script can be run directly: `BENCH_SEED_FILE=... BENCH_SUMMARY_FILE=out.json b
 `results/<UTC timestamp>/` holds `report.json` and `report.md` and, per scenario, size and run, `<scenario>/<size>/run-<n>/`:
 
 - `summary.json`: the full k6 end-of-test data, including every tagged sub-metric
-- `manifest.json`: git sha (and whether `backend/` has uncommitted changes), scenario, parameters, JVM flags read from the running process, event count of the project, CPU/memory/kernel/k6/bun versions, k6 exit code
+- `manifest.json`: git sha (and whether `backend/` has uncommitted changes), scenario, parameters, JVM flags read from the running process, event count of the project, CPU/memory/kernel/k6/bun versions, k6 exit code, plus for ingest runs the accepted, rejected, `invalid_actor_context`, unexpected and failed event counts and any failure reason
 - `server-stats.json`: 1 s samples of the backend process (CPU %, RSS, threads from `/proc`), ClickHouse (`system.metrics`, `system.processes`) and Postgres (`pg_stat_activity` connection counts), the GC cycle count from the GC log, and any sampling errors
 - `k6.log`: k6 console output
 - `clickhouse-stats.json`: what ClickHouse did inside the run's window (see below)
@@ -138,7 +138,7 @@ A script can be run directly: `BENCH_SEED_FILE=... BENCH_SUMMARY_FILE=out.json b
 
 `report.md` lists the median and min-max range of each figure across the runs of a scenario, under "ClickHouse figure"; `report.json` holds the same names under `clickhouse`. Runs whose collection failed are noted under sampling errors and left out of the medians. `compare` does not diff these figures yet.
 
-The report aggregates each row (scenario and tags) across runs as median with min-max, for req/s, events/s, p50/p95/p99 and error rate, plus the peak CPU, RSS, ClickHouse and Postgres figures per run. A run whose k6 process exits non-zero is excluded from the aggregate and counted as failed.
+The report aggregates each row (scenario and tags) across runs as median with min-max, for req/s, accepted/s, rejected/s, failed/s, p50/p95/p99 and error rate, plus the peak CPU, RSS, ClickHouse and Postgres figures per run. Ingest throughput counts accepted (stored) events, and a per-run table lists accepted, rejected, `invalid_actor_context` and failed event counts. A run whose k6 process exits non-zero, or an ingest run with any unexpected rejected event (any rejection at all in the scenarios whose generator only sends valid events), is excluded from the aggregate and counted as failed.
 
 `results/baseline.md` and `baseline.json` hold the committed baseline of a full pass, built with `bun run baseline`; it also writes `baseline-tables.md`, the generic per-scenario report.
 

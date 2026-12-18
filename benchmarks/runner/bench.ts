@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { extractRows, type K6Summary, type Row } from "./aggregate.ts";
+import { extractEventCounts, extractRows, ingestFailureReason, type K6Summary, type Row } from "./aggregate.ts";
 import { parametersFor, parseArguments, USAGE, type BenchArguments } from "./arguments.ts";
 import { API_URL, K6_BINARY, RESULTS_DIRECTORY, SEED_FILE } from "./config.ts";
 import { collectClickhouseStats, type ClickhouseStats } from "./clickhouse-stats.ts";
@@ -8,7 +8,7 @@ import { startRecording, stopRecording } from "./jfr.ts";
 import { runK6 } from "./k6.ts";
 import { buildManifest, type RunManifest } from "./manifest.ts";
 import { buildScenarioReport, renderMarkdown, type Report, type ScenarioReport } from "./report.ts";
-import { resolveTargets, sizesFor, windowSeconds, type ScenarioDefinition } from "./scenarios.ts";
+import { ingestsEvents, resolveTargets, sizesFor, windowSeconds, type ScenarioDefinition } from "./scenarios.ts";
 import { ServerSampler, type ServerStats } from "./server-stats.ts";
 import type { ProjectSize } from "../seed/config.ts";
 import type { SeedFile } from "../seed/seed-file.ts";
@@ -70,11 +70,21 @@ async function executeRun(
 	if (given.profile) {
 		await stopRecording(resolve(directory, "profile.jfr"));
 	}
+	const summary = existsSync(summaryFile) ? (JSON.parse(readFileSync(summaryFile, "utf8")) as K6Summary) : undefined;
+	const events = summary ? extractEventCounts(summary) : undefined;
+	manifest.events = events;
+	if (manifest.k6ExitCode !== 0) {
+		manifest.failureReason = `k6 exit ${manifest.k6ExitCode}`;
+	} else if (!summary) {
+		manifest.failureReason = "k6 wrote no summary";
+	} else {
+		manifest.failureReason = ingestFailureReason(events, ingestsEvents(definition));
+	}
 	writeFileSync(resolve(directory, "manifest.json"), JSON.stringify(manifest, null, 2));
 	writeFileSync(resolve(directory, "server-stats.json"), JSON.stringify(stats, null, 2));
 	writeFileSync(resolve(directory, "clickhouse-stats.json"), JSON.stringify(clickhouse, null, 2));
-	const ok = manifest.k6ExitCode === 0 && existsSync(summaryFile);
-	const rows = ok ? extractRows(JSON.parse(readFileSync(summaryFile, "utf8")) as K6Summary, windowSeconds(definition, parameters)) : [];
+	const ok = manifest.failureReason === undefined;
+	const rows = ok && summary ? extractRows(summary, windowSeconds(definition, parameters)) : [];
 	return { rows, stats, clickhouse, manifest, ok };
 }
 
@@ -99,11 +109,35 @@ async function main(): Promise<void> {
 				}
 				log(`${definition.name} ${size} run ${runNumber}/${given.runs}${given.profile ? " (JFR)" : ""}`);
 				const result = await executeRun(definition, size, runNumber, given, seed, scenarioDirectory);
-				log(result.ok ? `  done, ${result.rows.length} result rows` : `  FAILED (k6 exit ${result.manifest.k6ExitCode}), see run-${runNumber}/k6.log`);
+				if (result.ok) {
+					const events = result.manifest.events;
+					log(
+						events
+							? `  done, ${events.accepted} accepted, ${events.rejected} rejected (${events.rejectedActorContext} invalid_actor_context), ${events.failed} failed, ${result.rows.length} result rows`
+							: `  done, ${result.rows.length} result rows`,
+					);
+				} else {
+					const reason = result.manifest.failureReason ?? `k6 exit ${result.manifest.k6ExitCode}`;
+					console.error(`[bench] ${definition.name} ${size} run ${runNumber} FAILED: ${reason}; see ${resolve(scenarioDirectory, `run-${runNumber}`, "k6.log")}`);
+				}
 				results.push(result);
 				lastManifest = result.manifest;
 			}
-			scenarioReports.push(buildScenarioReport(definition.name, size, results));
+			scenarioReports.push(
+				buildScenarioReport(
+					definition.name,
+					size,
+					results.map((result) => ({
+						rows: result.rows,
+						stats: result.stats,
+						clickhouse: result.clickhouse,
+						ok: result.ok,
+						run: result.manifest.run,
+						events: result.manifest.events,
+						failureReason: result.manifest.failureReason,
+					})),
+				),
+			);
 		}
 	}
 

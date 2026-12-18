@@ -23,3 +23,11 @@ export function track(metricNames, tagSets) {
 }
 
 export const HTTP_METRICS = ["http_req_duration", "http_req_failed", "http_reqs"];
+
+export const INGEST_METRICS = [
+	"events_accepted",
+	"events_rejected",
+	"events_rejected_actor_context",
+	"events_rejected_unexpected",
+	"events_failed",
+];

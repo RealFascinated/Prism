@@ -2,7 +2,7 @@ import { param, project } from "../lib/config.js";
 import { sendBatch } from "../lib/ingest.js";
 import { ladderScenario, stepTagSets } from "../lib/ladder.js";
 import { SUMMARY_TREND_STATS, writeSummary } from "../lib/summary.js";
-import { HTTP_METRICS, track } from "../lib/thresholds.js";
+import { HTTP_METRICS, INGEST_METRICS, track } from "../lib/thresholds.js";
 
 /** Batches where about 5% of events are invalid: measures what the validation and rejection path costs. */
 const BATCH_SIZE = param("BENCH_BATCH_SIZE", 100);
@@ -10,7 +10,7 @@ const INVALID_RATIO = param("BENCH_INVALID_RATIO", 0.05);
 
 export const options = {
 	scenarios: { invalid: ladderScenario("send", BATCH_SIZE) },
-	thresholds: track([...HTTP_METRICS, "events_sent", "events_rejected"], stepTagSets("invalid")),
+	thresholds: track([...HTTP_METRICS, ...INGEST_METRICS], stepTagSets("invalid")),
 	summaryTrendStats: SUMMARY_TREND_STATS,
 };
 

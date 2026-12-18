@@ -2,7 +2,7 @@ import { param, project } from "../lib/config.js";
 import { sendBatch } from "../lib/ingest.js";
 import { ladderScenario, ladderSeconds, stepTagSets } from "../lib/ladder.js";
 import { SUMMARY_TREND_STATS, writeSummary } from "../lib/summary.js";
-import { HTTP_METRICS, track } from "../lib/thresholds.js";
+import { HTTP_METRICS, INGEST_METRICS, track } from "../lib/thresholds.js";
 
 /**
  * Sweeps batch sizes with the SECRET key. 1000 is left out of the default ladder: it is over the 500-event limit and
@@ -25,7 +25,7 @@ BATCH_SIZES.forEach((batchSize, index) => {
 
 export const options = {
 	scenarios,
-	thresholds: track([...HTTP_METRICS, "events_sent", "events_rejected"], tagSets),
+	thresholds: track([...HTTP_METRICS, ...INGEST_METRICS], tagSets),
 	summaryTrendStats: SUMMARY_TREND_STATS,
 };
 
