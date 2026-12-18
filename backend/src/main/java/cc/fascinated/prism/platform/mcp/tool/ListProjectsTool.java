@@ -23,7 +23,7 @@ public class ListProjectsTool {
 	@RequiresScope(AccessTokenScope.DASHBOARDS_READ)
 	@McpTool(name = "list_projects", description = """
 		Lists the projects this token can use, sorted by org name then project name. Start here: id is the project \
-		id every other tool takes. Each project has name, slug, type (its project type, such as generic; it \
+		id every other tool takes. Each project has name, slug, type (its project type, such as generic, web or minecraft; it \
 		does not limit which events or metrics you can use), orgId, orgName, role (ADMIN, EDITOR or \
 		VIEWER: your role in it; writes need EDITOR or ADMIN), internal (true for Prism's own read-only metrics \
 		project, which cannot be changed) and archived (true means read-only). Takes no arguments. A token limited \

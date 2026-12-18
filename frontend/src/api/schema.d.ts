@@ -140,26 +140,6 @@ export interface paths {
 		patch?: never
 		trace?: never
 	}
-	"/api/v1/projects/{projectId}/actor-kinds/{kind}": {
-		parameters: {
-			query?: never
-			header?: never
-			path?: never
-			cookie?: never
-		}
-		get?: never
-		/**
-		 * Enable or edit an actor kind
-		 * @description Send expectedRevision 0 to enable a kind. Send the revision you loaded to change an enabled kind; the change applies after the kind is rebuilt
-		 */
-		put: operations["putKind"]
-		post?: never
-		delete?: never
-		options?: never
-		head?: never
-		patch?: never
-		trace?: never
-	}
 	"/api/v1/user/access-tokens": {
 		parameters: {
 			query?: never
@@ -1216,26 +1196,6 @@ export interface paths {
 		patch?: never
 		trace?: never
 	}
-	"/api/v1/projects/{projectId}/actor-presets": {
-		parameters: {
-			query?: never
-			header?: never
-			path?: never
-			cookie?: never
-		}
-		/**
-		 * List actor presets
-		 * @description The presets this project's type offers
-		 */
-		get: operations["listPresets"]
-		put?: never
-		post?: never
-		delete?: never
-		options?: never
-		head?: never
-		patch?: never
-		trace?: never
-	}
 	"/api/v1/projects/{projectId}/actor-kinds": {
 		parameters: {
 			query?: never
@@ -1732,114 +1692,6 @@ export interface components {
 			createdAt: string
 			/** Format: date-time */
 			updatedAt: string
-		}
-		Acquisition: {
-			key: string
-			/** @enum {string} */
-			format:
-				| "CANONICAL_UUID"
-				| "UUIDV7"
-				| "DNS"
-				| "PRINTABLE"
-				| "ISO_ALPHA2"
-				| "ENUM"
-				| "TEXT"
-			/** Format: int32 */
-			maxLength: number
-			values: string[]
-			event: string
-		}
-		ActivityWindow: {
-			activeKey: string
-			windowKey: string
-			/** Format: int64 */
-			maxWindowMillis: number
-		}
-		ActorKindRequest: {
-			/**
-			 * Format: int64
-			 * @description The revision you loaded; 0 enables the kind
-			 */
-			expectedRevision: number
-			/** @description A preset the project type offers. Send this or rules, not both */
-			preset?: string
-			/** @description Complete rules for the kind. Send this or preset, not both */
-			rules?: components["schemas"]["ActorRules"]
-		}
-		ActorRules: {
-			/** Format: int32 */
-			version: number
-			kind: string
-			label: string
-			keyKinds: ("SECRET" | "PUBLIC")[]
-			identity: components["schemas"]["Identity"]
-			required: {
-				[key: string]:
-					| "CANONICAL_UUID"
-					| "UUIDV7"
-					| "DNS"
-					| "PRINTABLE"
-					| "ISO_ALPHA2"
-					| "ENUM"
-					| "TEXT"
-			}
-			partition: string
-			/** @enum {string} */
-			mode: "NONE" | "LIFECYCLE" | "INACTIVITY"
-			streams: components["schemas"]["Stream"][]
-			/** Format: int32 */
-			inactivitySeconds: number
-			activity: string[]
-			acquisition: components["schemas"]["Acquisition"][]
-			splits: string[]
-		}
-		Identity: {
-			field: string
-			/** @enum {string} */
-			format:
-				| "CANONICAL_UUID"
-				| "UUIDV7"
-				| "DNS"
-				| "PRINTABLE"
-				| "ISO_ALPHA2"
-				| "ENUM"
-				| "TEXT"
-		}
-		Stream: {
-			id: string
-			movesPartition: boolean
-			layers: string[]
-			join: string
-			heartbeat: string
-			quit: string
-			switchEvent: string
-			/** Format: int32 */
-			graceSeconds: number
-			keys: components["schemas"]["StreamKeys"]
-		}
-		StreamKeys: {
-			partitionTo: string
-			partitionFrom: string
-			/** Format: int32 */
-			maxNameLength: number
-			grace: string
-			/** Format: int64 */
-			maxGraceMillis: number
-			activity: components["schemas"]["ActivityWindow"]
-		}
-		ActorKindResponse: {
-			kind: string
-			label: string
-			/** Format: int64 */
-			revision: number
-			/** @description Whether a newer revision is waiting to be rebuilt; the rules below are still the published ones */
-			pending: boolean
-			/**
-			 * Format: date-time
-			 * @description Data is covered up to this time; null until the kind has been built
-			 */
-			receiptUntil?: string
-			rules: components["schemas"]["ActorRules"]
 		}
 		CreateAccessTokenRequest: {
 			name: string
@@ -3240,11 +3092,102 @@ export interface components {
 			/** Format: int64 */
 			active_ms?: number
 		}
-		ActorPresetResponse: {
-			preset: string
+		Acquisition: {
+			key: string
+			/** @enum {string} */
+			format:
+				| "CANONICAL_UUID"
+				| "UUIDV7"
+				| "DNS"
+				| "PRINTABLE"
+				| "ISO_ALPHA2"
+				| "ENUM"
+				| "TEXT"
+			/** Format: int32 */
+			maxLength: number
+			values: string[]
+			event: string
+		}
+		ActivityWindow: {
+			activeKey: string
+			windowKey: string
+			/** Format: int64 */
+			maxWindowMillis: number
+		}
+		ActorKindResponse: {
 			kind: string
 			label: string
+			/** Format: int64 */
+			revision: number
+			/** @description Whether a newer revision is waiting to be rebuilt; the rules below are still the published ones */
+			pending: boolean
+			/**
+			 * Format: date-time
+			 * @description Data is covered up to this time; null until the kind has been built
+			 */
+			receiptUntil?: string
 			rules: components["schemas"]["ActorRules"]
+		}
+		ActorRules: {
+			/** Format: int32 */
+			version: number
+			kind: string
+			label: string
+			keyKinds: ("SECRET" | "PUBLIC")[]
+			identity: components["schemas"]["Identity"]
+			required: {
+				[key: string]:
+					| "CANONICAL_UUID"
+					| "UUIDV7"
+					| "DNS"
+					| "PRINTABLE"
+					| "ISO_ALPHA2"
+					| "ENUM"
+					| "TEXT"
+			}
+			partition: string
+			/** @enum {string} */
+			mode: "NONE" | "LIFECYCLE" | "INACTIVITY"
+			streams: components["schemas"]["Stream"][]
+			/** Format: int32 */
+			inactivitySeconds: number
+			activity: string[]
+			acquisition: components["schemas"]["Acquisition"][]
+			splits: string[]
+		}
+		Identity: {
+			field: string
+			/** @enum {string} */
+			format:
+				| "CANONICAL_UUID"
+				| "UUIDV7"
+				| "DNS"
+				| "PRINTABLE"
+				| "ISO_ALPHA2"
+				| "ENUM"
+				| "TEXT"
+		}
+		Stream: {
+			id: string
+			movesPartition: boolean
+			layers: string[]
+			join: string
+			heartbeat: string
+			quit: string
+			switchEvent: string
+			/** Format: int32 */
+			graceSeconds: number
+			keys: components["schemas"]["StreamKeys"]
+		}
+		StreamKeys: {
+			partitionTo: string
+			partitionFrom: string
+			/** Format: int32 */
+			maxNameLength: number
+			grace: string
+			/** Format: int64 */
+			maxGraceMillis: number
+			activity: components["schemas"]["ActivityWindow"]
 		}
 		ProjectTypeResponse: {
 			type: string
@@ -4340,81 +4283,6 @@ export interface operations {
 			}
 			/** @description Not Found */
 			404: {
-				headers: {
-					[name: string]: unknown
-				}
-				content: {
-					"application/problem+json": components["schemas"]["ProblemDetail"]
-				}
-			}
-		}
-	}
-	putKind: {
-		parameters: {
-			query?: never
-			header?: {
-				/** @description Copy of the XSRF-TOKEN cookie */
-				"X-XSRF-TOKEN"?: string
-			}
-			path: {
-				projectId: string
-				kind: string
-			}
-			cookie?: never
-		}
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["ActorKindRequest"]
-			}
-		}
-		responses: {
-			/** @description The kind after the change */
-			200: {
-				headers: {
-					[name: string]: unknown
-				}
-				content: {
-					"*/*": components["schemas"]["ActorKindResponse"]
-				}
-			}
-			/** @description Bad Request */
-			400: {
-				headers: {
-					[name: string]: unknown
-				}
-				content: {
-					"application/problem+json": components["schemas"]["ProblemDetail"]
-				}
-			}
-			/** @description Unauthorized */
-			401: {
-				headers: {
-					[name: string]: unknown
-				}
-				content: {
-					"application/problem+json": components["schemas"]["ProblemDetail"]
-				}
-			}
-			/** @description Forbidden */
-			403: {
-				headers: {
-					[name: string]: unknown
-				}
-				content: {
-					"application/problem+json": components["schemas"]["ProblemDetail"]
-				}
-			}
-			/** @description Not Found */
-			404: {
-				headers: {
-					[name: string]: unknown
-				}
-				content: {
-					"application/problem+json": components["schemas"]["ProblemDetail"]
-				}
-			}
-			/** @description Conflict */
-			409: {
 				headers: {
 					[name: string]: unknown
 				}
@@ -8486,46 +8354,6 @@ export interface operations {
 			}
 			/** @description Service Unavailable */
 			503: {
-				headers: {
-					[name: string]: unknown
-				}
-				content: {
-					"application/problem+json": components["schemas"]["ProblemDetail"]
-				}
-			}
-		}
-	}
-	listPresets: {
-		parameters: {
-			query?: never
-			header?: never
-			path: {
-				projectId: string
-			}
-			cookie?: never
-		}
-		requestBody?: never
-		responses: {
-			/** @description The offered presets */
-			200: {
-				headers: {
-					[name: string]: unknown
-				}
-				content: {
-					"*/*": components["schemas"]["ActorPresetResponse"][]
-				}
-			}
-			/** @description Unauthorized */
-			401: {
-				headers: {
-					[name: string]: unknown
-				}
-				content: {
-					"application/problem+json": components["schemas"]["ProblemDetail"]
-				}
-			}
-			/** @description Not Found */
-			404: {
 				headers: {
 					[name: string]: unknown
 				}

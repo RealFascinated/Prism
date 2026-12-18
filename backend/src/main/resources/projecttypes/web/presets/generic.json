@@ -1,0 +1,14 @@
+{
+	"version": 1,
+	"kind": "actor",
+	"label": "Actor",
+	"keyKinds": ["PUBLIC", "SECRET"],
+	"identity": {"field": "actor_id", "format": "TEXT"},
+	"required": {},
+	"partition": null,
+	"mode": "NONE",
+	"streams": [],
+	"inactivitySeconds": null,
+	"activity": [],
+	"acquisition": []
+}

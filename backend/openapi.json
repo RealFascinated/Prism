@@ -1335,109 +1335,6 @@
         }
       }
     },
-    "/api/v1/projects/{projectId}/actor-kinds/{kind}" : {
-      "put" : {
-        "tags" : [ "actor-kind-controller" ],
-        "summary" : "Enable or edit an actor kind",
-        "description" : "Send expectedRevision 0 to enable a kind. Send the revision you loaded to change an enabled kind; the change applies after the kind is rebuilt",
-        "operationId" : "putKind",
-        "parameters" : [ {
-          "name" : "projectId",
-          "in" : "path",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "name" : "kind",
-          "in" : "path",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "name" : "X-XSRF-TOKEN",
-          "in" : "header",
-          "description" : "Copy of the XSRF-TOKEN cookie",
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/ActorKindRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "The kind after the change",
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ActorKindResponse"
-                }
-              }
-            }
-          },
-          "400" : {
-            "description" : "Bad Request",
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ProblemDetail"
-                }
-              }
-            }
-          },
-          "404" : {
-            "description" : "Not Found",
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ProblemDetail"
-                }
-              }
-            }
-          },
-          "409" : {
-            "description" : "Conflict",
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ProblemDetail"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "Unauthorized",
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ProblemDetail"
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "Forbidden",
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ProblemDetail"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/user/access-tokens" : {
       "get" : {
         "tags" : [ "access-token-controller" ],
@@ -6759,58 +6656,6 @@
         }
       }
     },
-    "/api/v1/projects/{projectId}/actor-presets" : {
-      "get" : {
-        "tags" : [ "actor-kind-controller" ],
-        "summary" : "List actor presets",
-        "description" : "The presets this project's type offers",
-        "operationId" : "listPresets",
-        "parameters" : [ {
-          "name" : "projectId",
-          "in" : "path",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "description" : "The offered presets",
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/ActorPresetResponse"
-                  }
-                }
-              }
-            }
-          },
-          "404" : {
-            "description" : "Not Found",
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ProblemDetail"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "Unauthorized",
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ProblemDetail"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/projects/{projectId}/actor-kinds" : {
       "get" : {
         "tags" : [ "actor-kind-controller" ],
@@ -8133,241 +7978,6 @@
           }
         },
         "required" : [ "createdAt", "definition", "id", "name", "starred", "updatedAt", "version" ]
-      },
-      "Acquisition" : {
-        "type" : "object",
-        "properties" : {
-          "key" : {
-            "type" : "string"
-          },
-          "format" : {
-            "type" : "string",
-            "enum" : [ "CANONICAL_UUID", "UUIDV7", "DNS", "PRINTABLE", "ISO_ALPHA2", "ENUM", "TEXT" ]
-          },
-          "maxLength" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "values" : {
-            "type" : "array",
-            "items" : {
-              "type" : "string"
-            }
-          },
-          "event" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "event", "format", "key", "maxLength", "values" ]
-      },
-      "ActivityWindow" : {
-        "type" : "object",
-        "properties" : {
-          "activeKey" : {
-            "type" : "string"
-          },
-          "windowKey" : {
-            "type" : "string"
-          },
-          "maxWindowMillis" : {
-            "type" : "integer",
-            "format" : "int64"
-          }
-        },
-        "required" : [ "activeKey", "maxWindowMillis", "windowKey" ]
-      },
-      "ActorKindRequest" : {
-        "type" : "object",
-        "properties" : {
-          "expectedRevision" : {
-            "type" : "integer",
-            "format" : "int64",
-            "description" : "The revision you loaded; 0 enables the kind",
-            "minimum" : 0
-          },
-          "preset" : {
-            "type" : "string",
-            "description" : "A preset the project type offers. Send this or rules, not both"
-          },
-          "rules" : {
-            "$ref" : "#/components/schemas/ActorRules",
-            "description" : "Complete rules for the kind. Send this or preset, not both"
-          }
-        },
-        "required" : [ "expectedRevision" ]
-      },
-      "ActorRules" : {
-        "type" : "object",
-        "properties" : {
-          "version" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "kind" : {
-            "type" : "string"
-          },
-          "label" : {
-            "type" : "string"
-          },
-          "keyKinds" : {
-            "type" : "array",
-            "items" : {
-              "type" : "string",
-              "enum" : [ "SECRET", "PUBLIC" ]
-            },
-            "uniqueItems" : true
-          },
-          "identity" : {
-            "$ref" : "#/components/schemas/Identity"
-          },
-          "required" : {
-            "type" : "object",
-            "additionalProperties" : {
-              "type" : "string",
-              "enum" : [ "CANONICAL_UUID", "UUIDV7", "DNS", "PRINTABLE", "ISO_ALPHA2", "ENUM", "TEXT" ]
-            }
-          },
-          "partition" : {
-            "type" : "string"
-          },
-          "mode" : {
-            "type" : "string",
-            "enum" : [ "NONE", "LIFECYCLE", "INACTIVITY" ]
-          },
-          "streams" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/Stream"
-            }
-          },
-          "inactivitySeconds" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "activity" : {
-            "type" : "array",
-            "items" : {
-              "type" : "string"
-            }
-          },
-          "acquisition" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/Acquisition"
-            }
-          },
-          "splits" : {
-            "type" : "array",
-            "items" : {
-              "type" : "string"
-            }
-          }
-        },
-        "required" : [ "acquisition", "activity", "identity", "inactivitySeconds", "keyKinds", "kind", "label", "mode", "partition", "required", "splits", "streams", "version" ]
-      },
-      "Identity" : {
-        "type" : "object",
-        "properties" : {
-          "field" : {
-            "type" : "string"
-          },
-          "format" : {
-            "type" : "string",
-            "enum" : [ "CANONICAL_UUID", "UUIDV7", "DNS", "PRINTABLE", "ISO_ALPHA2", "ENUM", "TEXT" ]
-          }
-        },
-        "required" : [ "field", "format" ]
-      },
-      "Stream" : {
-        "type" : "object",
-        "properties" : {
-          "id" : {
-            "type" : "string"
-          },
-          "movesPartition" : {
-            "type" : "boolean"
-          },
-          "layers" : {
-            "type" : "array",
-            "items" : {
-              "type" : "string"
-            }
-          },
-          "join" : {
-            "type" : "string"
-          },
-          "heartbeat" : {
-            "type" : "string"
-          },
-          "quit" : {
-            "type" : "string"
-          },
-          "switchEvent" : {
-            "type" : "string"
-          },
-          "graceSeconds" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "keys" : {
-            "$ref" : "#/components/schemas/StreamKeys"
-          }
-        },
-        "required" : [ "graceSeconds", "heartbeat", "id", "join", "keys", "layers", "movesPartition", "quit", "switchEvent" ]
-      },
-      "StreamKeys" : {
-        "type" : "object",
-        "properties" : {
-          "partitionTo" : {
-            "type" : "string"
-          },
-          "partitionFrom" : {
-            "type" : "string"
-          },
-          "maxNameLength" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "grace" : {
-            "type" : "string"
-          },
-          "maxGraceMillis" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "activity" : {
-            "$ref" : "#/components/schemas/ActivityWindow"
-          }
-        },
-        "required" : [ "activity", "grace", "maxGraceMillis", "maxNameLength", "partitionFrom", "partitionTo" ]
-      },
-      "ActorKindResponse" : {
-        "type" : "object",
-        "properties" : {
-          "kind" : {
-            "type" : "string"
-          },
-          "label" : {
-            "type" : "string"
-          },
-          "revision" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "pending" : {
-            "type" : "boolean",
-            "description" : "Whether a newer revision is waiting to be rebuilt; the rules below are still the published ones"
-          },
-          "receiptUntil" : {
-            "type" : "string",
-            "format" : "date-time",
-            "description" : "Data is covered up to this time; null until the kind has been built"
-          },
-          "rules" : {
-            "$ref" : "#/components/schemas/ActorRules"
-          }
-        },
-        "required" : [ "kind", "label", "pending", "revision", "rules" ]
       },
       "CreateAccessTokenRequest" : {
         "type" : "object",
@@ -11216,11 +10826,82 @@
         },
         "required" : [ "actor_id", "connected_ms", "sessions" ]
       },
-      "ActorPresetResponse" : {
+      "Acquisition" : {
         "type" : "object",
         "properties" : {
-          "preset" : {
+          "key" : {
             "type" : "string"
+          },
+          "format" : {
+            "type" : "string",
+            "enum" : [ "CANONICAL_UUID", "UUIDV7", "DNS", "PRINTABLE", "ISO_ALPHA2", "ENUM", "TEXT" ]
+          },
+          "maxLength" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "values" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "event" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "event", "format", "key", "maxLength", "values" ]
+      },
+      "ActivityWindow" : {
+        "type" : "object",
+        "properties" : {
+          "activeKey" : {
+            "type" : "string"
+          },
+          "windowKey" : {
+            "type" : "string"
+          },
+          "maxWindowMillis" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "activeKey", "maxWindowMillis", "windowKey" ]
+      },
+      "ActorKindResponse" : {
+        "type" : "object",
+        "properties" : {
+          "kind" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "revision" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "pending" : {
+            "type" : "boolean",
+            "description" : "Whether a newer revision is waiting to be rebuilt; the rules below are still the published ones"
+          },
+          "receiptUntil" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "Data is covered up to this time; null until the kind has been built"
+          },
+          "rules" : {
+            "$ref" : "#/components/schemas/ActorRules"
+          }
+        },
+        "required" : [ "kind", "label", "pending", "revision", "rules" ]
+      },
+      "ActorRules" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
           },
           "kind" : {
             "type" : "string"
@@ -11228,11 +10909,137 @@
           "label" : {
             "type" : "string"
           },
-          "rules" : {
-            "$ref" : "#/components/schemas/ActorRules"
+          "keyKinds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "SECRET", "PUBLIC" ]
+            },
+            "uniqueItems" : true
+          },
+          "identity" : {
+            "$ref" : "#/components/schemas/Identity"
+          },
+          "required" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string",
+              "enum" : [ "CANONICAL_UUID", "UUIDV7", "DNS", "PRINTABLE", "ISO_ALPHA2", "ENUM", "TEXT" ]
+            }
+          },
+          "partition" : {
+            "type" : "string"
+          },
+          "mode" : {
+            "type" : "string",
+            "enum" : [ "NONE", "LIFECYCLE", "INACTIVITY" ]
+          },
+          "streams" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Stream"
+            }
+          },
+          "inactivitySeconds" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "activity" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "acquisition" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Acquisition"
+            }
+          },
+          "splits" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
           }
         },
-        "required" : [ "kind", "label", "preset", "rules" ]
+        "required" : [ "acquisition", "activity", "identity", "inactivitySeconds", "keyKinds", "kind", "label", "mode", "partition", "required", "splits", "streams", "version" ]
+      },
+      "Identity" : {
+        "type" : "object",
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "format" : {
+            "type" : "string",
+            "enum" : [ "CANONICAL_UUID", "UUIDV7", "DNS", "PRINTABLE", "ISO_ALPHA2", "ENUM", "TEXT" ]
+          }
+        },
+        "required" : [ "field", "format" ]
+      },
+      "Stream" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "movesPartition" : {
+            "type" : "boolean"
+          },
+          "layers" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "join" : {
+            "type" : "string"
+          },
+          "heartbeat" : {
+            "type" : "string"
+          },
+          "quit" : {
+            "type" : "string"
+          },
+          "switchEvent" : {
+            "type" : "string"
+          },
+          "graceSeconds" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "keys" : {
+            "$ref" : "#/components/schemas/StreamKeys"
+          }
+        },
+        "required" : [ "graceSeconds", "heartbeat", "id", "join", "keys", "layers", "movesPartition", "quit", "switchEvent" ]
+      },
+      "StreamKeys" : {
+        "type" : "object",
+        "properties" : {
+          "partitionTo" : {
+            "type" : "string"
+          },
+          "partitionFrom" : {
+            "type" : "string"
+          },
+          "maxNameLength" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "grace" : {
+            "type" : "string"
+          },
+          "maxGraceMillis" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "activity" : {
+            "$ref" : "#/components/schemas/ActivityWindow"
+          }
+        },
+        "required" : [ "activity", "grace", "maxGraceMillis", "maxNameLength", "partitionFrom", "partitionTo" ]
       },
       "ProjectTypeResponse" : {
         "type" : "object",

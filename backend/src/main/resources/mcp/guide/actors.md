@@ -109,9 +109,9 @@ Every answer carries `coverage`. Its `status` is:
 
 Days from `provisional_from` on may still change, so a number for the newest days can move. Session results also report `estimated_sessions` (closed sessions whose end is estimated), `incomplete_sessions` and `censored_sessions` (sessions that began before the retained history and are left out of the counts). Tell the reader which of these applies before quoting a figure.
 
-## Disabled kinds and presets
+## Kinds the project does not enable
 
-The pack for a project type may offer presets the project has not enabled. Those are not in `list_actor_kinds`, and a query on one fails with `unknown_actor_kind`. Do not invent a kind or build on a preset that the list does not show. Tell the user the kind is not enabled.
+A project's type decides which kinds it enables. A kind not in `list_actor_kinds` is not enabled for the project, and a query on it fails with `unknown_actor_kind`. Do not invent a kind or build on one that the list does not show. Tell the user the project type does not enable that kind.
 
 ## Limits and rejections
 

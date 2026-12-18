@@ -132,20 +132,6 @@ export function GettingStarted({ orgSlug, projectSlug }: GettingStartedProps) {
 				</div>
 				<div className="flex flex-wrap gap-2">
 					<Button
-						variant="outline"
-						size="sm"
-						nativeButton={false}
-						render={
-							<Link
-								to="/$orgSlug/$projectSlug/settings"
-								params={{ orgSlug, projectSlug }}
-								search={{ section: "actors" }}
-							/>
-						}
-					>
-						Enable actor kinds
-					</Button>
-					<Button
 						size="sm"
 						nativeButton={false}
 						render={

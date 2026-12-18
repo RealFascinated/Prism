@@ -28,7 +28,6 @@ public enum AuditAction {
 	PROJECT_MEMBER_ADDED("project.member_added"),
 	PROJECT_MEMBER_CHANGED("project.member_changed"),
 	PROJECT_MEMBER_REMOVED("project.member_removed"),
-	PROJECT_ACTOR_KIND_CHANGED("project.actor_kind_changed"),
 	API_KEY_CREATED("api_key.created"),
 	API_KEY_REVOKED("api_key.revoked"),
 	ACCESS_TOKEN_CREATED("access_token.created"),

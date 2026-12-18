@@ -4,7 +4,6 @@ import { z } from "zod"
 import { PageHeader } from "@/components/page-header"
 import { ProjectIcon } from "@/components/project-icon"
 import { ProjectNotFound } from "@/components/project-not-found"
-import { ActorsSection } from "@/components/project-settings/actors"
 import { ApiKeysSection } from "@/components/project-settings/api-keys"
 import { DataSection } from "@/components/project-settings/data"
 import { DangerZone } from "@/components/project-settings/danger-zone"
@@ -12,7 +11,6 @@ import { GeneralSection } from "@/components/project-settings/general"
 import { GettingStarted } from "@/components/getting-started"
 import { MembersSection } from "@/components/project-settings/members"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { actorKindsQuery, actorPresetsQuery } from "@/lib/queries/actors"
 import { apiKeysQuery, projectMembersQuery } from "@/lib/queries/settings"
 import { SectionTabs } from "@/components/section-tabs"
 import { projectIsAdmin } from "@/lib/entities"
@@ -21,7 +19,6 @@ import { useProject } from "@/lib/use-project"
 const sections = [
 	{ value: "general", label: "General" },
 	{ value: "api-keys", label: "API keys" },
-	{ value: "actors", label: "Actors" },
 	{ value: "send-events", label: "Send events" },
 	{ value: "members", label: "Members" },
 	{ value: "data", label: "Data" },
@@ -43,16 +40,6 @@ export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/settings")({
 			await context.queryClient.ensureQueryData(
 				apiKeysQuery(context.project.id)
 			)
-		}
-		if (deps.section === "actors") {
-			await Promise.all([
-				context.queryClient.ensureQueryData(
-					actorPresetsQuery(context.project.id)
-				),
-				context.queryClient.ensureQueryData(
-					actorKindsQuery(context.project.id)
-				),
-			])
 		}
 		if (deps.section === "members") {
 			await context.queryClient.ensureQueryData(
@@ -121,13 +108,6 @@ function ProjectSettingsPage() {
 				)}
 				{section === "api-keys" && (
 					<ApiKeysSection projectId={project.id} canEdit={canEdit} />
-				)}
-				{section === "actors" && (
-					<ActorsSection
-						key={project.id}
-						projectId={project.id}
-						canEdit={canEdit}
-					/>
 				)}
 				{section === "send-events" && (
 					<GettingStarted orgSlug={orgSlug} projectSlug={projectSlug} />

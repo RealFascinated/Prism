@@ -49,7 +49,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 		accounts().reset();
 		owner = accounts().signUp();
 		orgId = accounts().createOrg(owner);
-		projectId = ProjectFixtures.createProject(owner, orgId, "web");
+		projectId = ProjectFixtures.createProject(owner, orgId, "web", "web", null, "web");
 		ingest(projectId,
 			event("purchase", H0.plusSeconds(300), 10.0, "a1", "\"region\":\"eu\",\"plan\":\"pro\",\"items\":2"),
 			event("purchase", H0.plusSeconds(2100), 20.0, "a2", "\"region\":\"us\",\"plan\":\"free\",\"items\":4"),
@@ -69,16 +69,8 @@ class QueryEndpointTests extends IntegrationTestBase {
 			+ ",\"properties\":{" + properties + "}}";
 	}
 
-	/** Enables the visitor kind, which the web preset defines, so a test can send events of a second kind. */
-	private void enableVisitorKind() throws Exception {
-		Reply reply = owner.client().put("/api/v1/projects/" + projectId + "/actor-kinds/visitor",
-			"{\"expectedRevision\":0,\"preset\":\"web\"}");
-		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
-	}
-
 	@Test
 	void actorIdsAreReadWithinTheirKind() throws Exception {
-		enableVisitorKind();
 		ingest(projectId, event("purchase", H0.plusSeconds(900), 5.0, "a1", "\"region\":\"eu\",\"visitor_id\":\"a1\"", "visitor"));
 
 		JsonNode visitorsById = run(query("count", "1h", ",\"group_by\":[\"actor_id\"],\"actor_kind\":\"visitor\""));

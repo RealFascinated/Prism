@@ -1,0 +1,17 @@
+{
+	"version": 1,
+	"kind": "visitor",
+	"label": "Visitor",
+	"keyKinds": ["PUBLIC", "SECRET"],
+	"identity": {"field": "visitor_id", "format": "TEXT"},
+	"required": {},
+	"partition": null,
+	"mode": "INACTIVITY",
+	"streams": [],
+	"inactivitySeconds": 1800,
+	"activity": ["page_view", "web.interaction", "web.heartbeat"],
+	"acquisition": [
+		{"key": "utm_source", "format": "PRINTABLE", "maxLength": 128},
+		{"key": "country", "format": "ISO_ALPHA2", "maxLength": 2}
+	]
+}

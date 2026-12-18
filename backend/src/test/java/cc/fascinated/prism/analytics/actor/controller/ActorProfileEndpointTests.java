@@ -61,7 +61,7 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 		accounts().reset();
 		owner = accounts().signUp();
 		orgId = accounts().createOrg(owner);
-		projectId = ProjectFixtures.createProject(owner, orgId, "web");
+		projectId = ProjectFixtures.createProject(owner, orgId, "web", "web", null, "web");
 		now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
 	}
 
@@ -129,7 +129,6 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void theKindAndTheProjectAreIsolated() throws Exception {
-		enableVisitorKind();
 		ingest(projectId, snapshot("actor", "a1", now.minus(1, ChronoUnit.HOURS), OLDER_REVISION, "\"rank\":\"1\""));
 		ingest(projectId, snapshot("visitor", "a1", now.minus(1, ChronoUnit.HOURS), OLDER_REVISION,
 			"\"visitor_id\":\"a1\",\"rank\":\"vip\""));
@@ -333,12 +332,6 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 			start.toEpochMilli(), end.toEpochMilli(), end.toEpochMilli(), connectedRanges, activeRanges,
 			TimeRanges.totalLength(activeRanges), CloseReason.QUIT, false, false, false, Map.of(),
 			SessionFixtures.RETENTION_DAYS);
-	}
-
-	private void enableVisitorKind() throws Exception {
-		Reply reply = owner.client().put("/api/v1/projects/" + projectId + "/actor-kinds/visitor",
-			"{\"expectedRevision\":0,\"preset\":\"web\"}");
-		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
 	}
 
 	private void ingest(UUID targetProjectId, String... events) throws Exception {

@@ -29,8 +29,20 @@ public final class ProjectFixtures {
 	 */
 	public static UUID createProject(Account account, UUID orgId, String name, String slug, Integer retentionDays)
 		throws Exception {
+		return createProject(account, orgId, name, slug, retentionDays, null);
+	}
+
+	/**
+	 * Creates a project in an org through the API with an explicit name, slug, retention and type.
+	 *
+	 * @param retentionDays the retention in days, or {@code null} for the default
+	 * @param type the project type, or {@code null} for the default type
+	 */
+	public static UUID createProject(Account account, UUID orgId, String name, String slug, Integer retentionDays,
+		String type) throws Exception {
 		Reply reply = account.client().post("/api/v1/orgs/" + orgId + "/projects", "{\"name\":\"" + name
-			+ "\",\"slug\":\"" + slug + "\"" + (retentionDays == null ? "" : ",\"retentionDays\":" + retentionDays) + "}");
+			+ "\",\"slug\":\"" + slug + "\"" + (retentionDays == null ? "" : ",\"retentionDays\":" + retentionDays)
+			+ (type == null ? "" : ",\"type\":\"" + type + "\"") + "}");
 		assertThat(reply.status()).isEqualTo(201);
 		return UUID.fromString(reply.body().get("id").asString());
 	}
