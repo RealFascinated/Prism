@@ -1,15 +1,35 @@
 import { Link, useParams } from "@tanstack/react-router"
-import { CheckIcon, LoaderIcon } from "lucide-react"
+import { CheckIcon, DownloadIcon, LoaderIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { useEffect, useState } from "react"
 import { CopyButton } from "@/components/copy-button"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { useMinecraftOnboarding } from "@/lib/queries/minecraft-onboarding"
 
-const releasesUrl = "https://github.com/RealFascinated/Prism/releases"
+const releaseDownloadBaseUrl =
+	"https://github.com/RealFascinated/Prism/releases/latest/download"
 const linkCommand = "/prism link <api_key>"
 const velocityLinkCommand = "/prismv link <api_key>"
 const bungeecordLinkCommand = "/prismb link <api_key>"
+
+const downloads = [
+	{
+		platform: "Paper / Folia",
+		hint: "For Paper and Folia servers",
+		url: `${releaseDownloadBaseUrl}/prism-paper.jar`,
+	},
+	{
+		platform: "Velocity",
+		hint: "For Velocity proxies",
+		url: `${releaseDownloadBaseUrl}/prism-velocity.jar`,
+	},
+	{
+		platform: "BungeeCord",
+		hint: "For BungeeCord and Waterfall proxies",
+		url: `${releaseDownloadBaseUrl}/prism-bungeecord.jar`,
+	},
+]
 
 /**
  * One numbered step of the setup card: its text, and an optional snippet with a copy button.
@@ -61,17 +81,34 @@ export function OnboardingCard({ connected }: { connected: boolean }) {
 				<h2 className="text-[15px] font-semibold">Connect your first server</h2>
 				<ol className="flex flex-col gap-4">
 					<Step number={1}>
-						Download the Prism jar for your platform (Paper or Folia, Velocity, or
-						BungeeCord) from the{" "}
-						<a
-							className="underline underline-offset-4"
-							href={releasesUrl}
-							target="_blank"
-							rel="noreferrer"
-						>
-							releases page
-						</a>
-						. Put it in your server&apos;s plugins folder and start the server.
+						Choose your platform, put the jar in your server&apos;s plugins
+						folder and restart the server.
+						<ul className="mt-2 flex flex-col divide-y overflow-hidden rounded-md border">
+							{downloads.map((download) => (
+								<li
+									key={download.platform}
+									className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+								>
+									<div className="flex min-w-0 flex-col gap-0.5">
+										<span className="font-medium">{download.platform}</span>
+										<span className="text-xs text-muted-foreground">
+											{download.hint}
+										</span>
+									</div>
+									<Button
+										variant="outline"
+										size="sm"
+										nativeButton={false}
+										render={
+											<a href={download.url} target="_blank" rel="noreferrer" />
+										}
+									>
+										<DownloadIcon />
+										Download
+									</Button>
+								</li>
+							))}
+						</ul>
 					</Step>
 					<Step number={2}>
 						Create a secret API key for this project in{" "}
