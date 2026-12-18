@@ -1,31 +1,30 @@
 package cc.fascinated.prism.analytics.ingest.clickhouse;
 
 import cc.fascinated.prism.analytics.clickhouse.write.ClickHouseInserter;
-import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseTimestamps;
+import cc.fascinated.prism.analytics.clickhouse.write.RowBinaryBuffer;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
-import java.io.ByteArrayOutputStream;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
-import tools.jackson.core.JsonGenerator;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Writes the accepted events of one client batch to {@code events} with a single async, deduplicated ClickHouse
- * INSERT (batched {@code JSONEachRow}).
+ * INSERT in {@code RowBinary}.
  */
 @Component
 public class EventWriter {
 
-	private final ClickHouseInserter inserter;
-	private final JsonMapper jsonMapper;
+	private static final List<String> COLUMNS = List.of("project_id", "event_name", "timestamp", "received_at", "value",
+		"actor_id", "actor_kind", "retention_days", "properties");
+	private static final int ESTIMATED_ROW_BYTES = 192;
 
-	public EventWriter(ClickHouseInserter inserter, JsonMapper jsonMapper) {
+	private final ClickHouseInserter inserter;
+
+	public EventWriter(ClickHouseInserter inserter) {
 		this.inserter = inserter;
-		this.jsonMapper = jsonMapper;
 	}
 
 	/**
@@ -43,43 +42,104 @@ public class EventWriter {
 	 */
 	public void write(UUID projectId, int retentionDays, Instant receivedAt, List<ValidatedEvent> events,
 		String deduplicationToken) {
-		inserter.insert("events", serialize(projectId, retentionDays, receivedAt, events), deduplicationToken);
+		inserter.insertRowBinary("events", COLUMNS, encode(projectId, retentionDays, receivedAt, events),
+			deduplicationToken);
 	}
 
 	/**
-	 * Serializes the rows straight to UTF-8 {@code JSONEachRow} bytes, without a per-row map or string, so the cost
-	 * per event stays proportional to its size.
+	 * Encodes the rows straight into one buffer, without a per-row object, map or string, so the cost per event stays
+	 * proportional to its size. Properties go out as JSON text, which ClickHouse reads into its {@code JSON} column.
 	 */
-	private byte[] serialize(UUID projectId, int retentionDays, Instant receivedAt, List<ValidatedEvent> events) {
-		String project = projectId.toString();
-		String received = ClickHouseTimestamps.FORMATTER.format(receivedAt);
-		ByteArrayOutputStream body = new ByteArrayOutputStream(events.size() * 256);
-		try (JsonGenerator generator = jsonMapper.createGenerator(body)) {
-			for (ValidatedEvent event : events) {
-				generator.writeStartObject();
-				generator.writeStringProperty("project_id", project);
-				generator.writeStringProperty("event_name", event.eventName());
-				generator.writeStringProperty("timestamp", ClickHouseTimestamps.FORMATTER.format(event.timestamp()));
-				generator.writeStringProperty("received_at", received);
-				if (event.value() == null) {
-					generator.writeNullProperty("value");
-				} else {
-					generator.writeNumberProperty("value", event.value());
-				}
-				generator.writeStringProperty("actor_kind", event.actorKind());
-				generator.writeStringProperty("actor_id", event.actorId());
-				generator.writeNumberProperty("retention_days", retentionDays);
-				generator.writeName("properties");
-				generator.writeStartObject();
-				for (Map.Entry<String, Object> property : event.properties().entrySet()) {
-					generator.writeName(property.getKey());
-					generator.writePOJO(property.getValue());
-				}
-				generator.writeEndObject();
-				generator.writeEndObject();
-				generator.writeRaw('\n');
+	private static RowBinaryBuffer encode(UUID projectId, int retentionDays, Instant receivedAt,
+		List<ValidatedEvent> events) {
+		RowBinaryBuffer rows = new RowBinaryBuffer(events.size() * ESTIMATED_ROW_BYTES);
+		long receivedMillis = receivedAt.toEpochMilli();
+		for (ValidatedEvent event : events) {
+			rows.writeUuid(projectId);
+			rows.writeString(event.eventName());
+			rows.writeInt64(event.timestamp().toEpochMilli());
+			rows.writeInt64(receivedMillis);
+			if (event.value() == null) {
+				rows.writeByte(1);
+			} else {
+				rows.writeByte(0);
+				rows.writeFloat64(event.value());
+			}
+			rows.writeString(event.actorId());
+			rows.writeString(event.actorKind());
+			rows.writeUInt16(retentionDays);
+			writeProperties(rows, event.properties());
+		}
+		return rows;
+	}
+
+	private static void writeProperties(RowBinaryBuffer rows, Map<String, Object> properties) {
+		int start = rows.beginLengthPrefixed();
+		rows.writeByte('{');
+		boolean first = true;
+		for (Map.Entry<String, Object> property : properties.entrySet()) {
+			if (!first) {
+				rows.writeByte(',');
+			}
+			first = false;
+			writeJsonString(rows, property.getKey());
+			rows.writeByte(':');
+			writeJsonValue(rows, property.getValue());
+		}
+		rows.writeByte('}');
+		rows.endLengthPrefixed(start);
+	}
+
+	private static void writeJsonValue(RowBinaryBuffer rows, Object value) {
+		if (value instanceof String text) {
+			writeJsonString(rows, text);
+		} else if (value instanceof Boolean flag) {
+			rows.writeAscii(flag ? "true" : "false");
+		} else if (value instanceof Double || value instanceof Float) {
+			rows.writeAscii(Double.toString(((Number) value).doubleValue()));
+		} else if (value instanceof Number number) {
+			rows.writeDecimal(number.longValue());
+		} else {
+			throw new IllegalArgumentException("Unsupported property value type: " + value.getClass().getName());
+		}
+	}
+
+	/**
+	 * Writes a JSON string. An unpaired surrogate is written as a JSON unicode escape, as a JSON generator does, because
+	 * JSON text can carry it where UTF-8 cannot.
+	 */
+	private static void writeJsonString(RowBinaryBuffer rows, String text) {
+		rows.writeByte('"');
+		int size = text.length();
+		int plainStart = 0;
+		for (int index = 0; index < size; index++) {
+			char character = text.charAt(index);
+			boolean pairedSurrogate = Character.isHighSurrogate(character) && index + 1 < size
+				&& Character.isLowSurrogate(text.charAt(index + 1));
+			if (character >= 0x20 && character != '"' && character != '\\' && !Character.isSurrogate(character)) {
+				continue;
+			}
+			if (pairedSurrogate) {
+				index++;
+				continue;
+			}
+			rows.writeUtf8(text, plainStart, index);
+			writeEscape(rows, character);
+			plainStart = index + 1;
+		}
+		rows.writeUtf8(text, plainStart, size);
+		rows.writeByte('"');
+	}
+
+	private static void writeEscape(RowBinaryBuffer rows, char character) {
+		switch (character) {
+			case '"' -> rows.writeAscii("\\\"");
+			case '\\' -> rows.writeAscii("\\\\");
+			default -> {
+				rows.writeAscii("\\u");
+				String hex = Integer.toHexString(character);
+				rows.writeAscii("0000".substring(hex.length()) + hex);
 			}
 		}
-		return body.toByteArray();
 	}
 }

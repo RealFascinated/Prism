@@ -33,12 +33,12 @@ public class MetricValidator {
 	/**
 	 * Validates every point of a batch.
 	 *
-	 * @param metrics    the {@code metrics} array of the request
+	 * @param metrics    the elements of the {@code metrics} array of the request
 	 * @param receivedAt server time the request was received
 	 * @param skew       {@code receivedAt - sent_at}; added to client times to correct the client clock
 	 * @return accepted (normalised) and rejected points
 	 */
-	public MetricValidationResult validate(JsonNode metrics, Instant receivedAt, Duration skew) {
+	public MetricValidationResult validate(List<JsonNode> metrics, Instant receivedAt, Duration skew) {
 		List<ValidatedMetric> accepted = new ArrayList<>(metrics.size());
 		List<RejectedMetric> rejected = new ArrayList<>();
 		for (int index = 0; index < metrics.size(); index++) {

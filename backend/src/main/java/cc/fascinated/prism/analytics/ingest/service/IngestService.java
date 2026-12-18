@@ -8,7 +8,6 @@ import cc.fascinated.prism.common.web.BearerTokens;
 import cc.fascinated.prism.common.security.HashUtils;
 import cc.fascinated.prism.common.time.Rfc3339;
 import cc.fascinated.prism.analytics.clickhouse.rebuild.EventsRebuildGate;
-import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.actor.service.maintenance.ActorMaintenance;
@@ -19,6 +18,9 @@ import cc.fascinated.prism.analytics.ingest.dto.IngestBody;
 import cc.fascinated.prism.analytics.ingest.dto.IngestResponse;
 import cc.fascinated.prism.analytics.ingest.dto.RejectedMetric;
 import cc.fascinated.prism.analytics.ingest.model.ResolvedMetrics;
+import cc.fascinated.prism.analytics.ingest.parse.IngestBatchParser;
+import cc.fascinated.prism.analytics.ingest.parse.ParsedBatch;
+import cc.fascinated.prism.analytics.ingest.parse.ParsedBatch.Shape;
 import cc.fascinated.prism.analytics.ingest.validation.ActorBatchContext;
 import cc.fascinated.prism.analytics.ingest.validation.ManagedKeyCheck;
 import cc.fascinated.prism.analytics.ingest.validation.EventValidator;
@@ -38,7 +40,6 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,7 +55,6 @@ import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -67,6 +67,7 @@ public class IngestService {
 	private static final Logger LOGGER = LoggerFactory.getLogger(IngestService.class);
 
 	private final JsonMapper jsonMapper;
+	private final IngestBatchParser batchParser;
 	private final ApiKeyAuthenticator authenticator;
 	private final EventValidator eventValidator;
 	private final ActorKindService actorKindService;
@@ -83,7 +84,7 @@ public class IngestService {
 	private final IngestMetrics ingestMetrics;
 	private final Clock clock;
 
-	public IngestService(JsonMapper jsonMapper, ApiKeyAuthenticator authenticator, EventValidator eventValidator,
+	public IngestService(JsonMapper jsonMapper, IngestBatchParser batchParser, ApiKeyAuthenticator authenticator, EventValidator eventValidator,
 		ActorKindService actorKindService, ActorMaintenance actorMaintenance, EventsRebuildGate eventsRebuildGate,
 		PackRegistry packRegistry,
 		EventWriter eventWriter, MetricValidator metricValidator, MetricSeriesResolver metricSeriesResolver,
@@ -91,6 +92,7 @@ public class IngestService {
 		UsageCounters usageCounters, IngestMetrics ingestMetrics, ManagedKeyRegistries managedKeyRegistries, Clock clock) {
 		this.managedKeyRegistries = managedKeyRegistries;
 		this.jsonMapper = jsonMapper;
+		this.batchParser = batchParser;
 		this.authenticator = authenticator;
 		this.eventValidator = eventValidator;
 		this.actorKindService = actorKindService;
@@ -167,26 +169,25 @@ public class IngestService {
 		if (body.failure() != null) {
 			throw body.failure();
 		}
-		JsonNode root = readRoot(body.bytes());
-		Map<String, ActorRules> rulesByKind = actorKindService.resolveForIngest(principal.projectId(), actorKindsOf(root));
-		if (root == null || !root.isObject()) {
+		ParsedBatch batch = batchParser.parse(body.bytes());
+		Map<String, ActorRules> rulesByKind = actorKindService.resolveForIngest(principal.projectId(),
+			batch.actorKinds());
+		if (!batch.valid()) {
 			throw invalidBatch("The body must be a JSON object");
 		}
-		UUID batchId = parseBatchId(root.get("batch_id"));
-		Instant sentAt = parseSentAt(root.get("sent_at"));
-		JsonNode events = root.get("events");
-		JsonNode metrics = root.get("metrics");
-		if (metrics == null || metrics.isNull()) {
-			if (events == null || !events.isArray() || events.isEmpty()
-				|| events.size() > properties.maxEventsPerBatch()) {
+		UUID batchId = parseBatchId(batch.batchId());
+		Instant sentAt = parseSentAt(batch.sentAt());
+		boolean hasMetrics = batch.metricsShape() != Shape.ABSENT;
+		if (!hasMetrics) {
+			if (batch.eventsShape() != Shape.ARRAY || batch.events().isEmpty()
+				|| batch.events().size() > properties.maxEventsPerBatch()) {
 				throw invalidBatch("events must be an array of 1 to " + properties.maxEventsPerBatch() + " events");
 			}
-			metrics = null;
 		} else {
-			if (!metrics.isArray() || (events != null && !events.isNull() && !events.isArray())) {
+			if (batch.metricsShape() != Shape.ARRAY || batch.eventsShape() == Shape.OTHER) {
 				throw invalidBatch("events and metrics must be arrays");
 			}
-			int itemCount = metrics.size() + (events == null || events.isNull() ? 0 : events.size());
+			int itemCount = batch.metrics().size() + batch.events().size();
 			if (itemCount == 0 || itemCount > properties.maxEventsPerBatch()) {
 				throw invalidBatch("events and metrics together must be 1 to " + properties.maxEventsPerBatch()
 					+ " items");
@@ -195,21 +196,22 @@ public class IngestService {
 
 		Duration skew = Duration.between(sentAt, receivedAt);
 		String token = deduplicationToken(principal.projectId(), batchId);
-		ValidationResult result = events == null || events.isNull()
+		ValidationResult result = batch.eventsShape() == Shape.ABSENT
 			? new ValidationResult(List.of(), List.of())
-			: eventValidator.validate(events, receivedAt, skew, actorBatch(principal, rulesByKind, browserAddress));
+			: eventValidator.validate(batch.events(), receivedAt, skew,
+				actorBatch(principal, rulesByKind, browserAddress));
 		if (!result.accepted().isEmpty()) {
 			eventWriter.write(principal.projectId(), principal.retentionDays(), receivedAt, result.accepted(), token);
 		}
 		usageCounters.recordEvents(principal.projectId(), result.accepted().size(), result.rejected().size());
 		ingestMetrics.recordEvents(result.accepted().size(), result.rejected());
-		if (metrics == null) {
+		if (!hasMetrics) {
 			return new IngestResponse(result.accepted().size(), result.rejected(), 0, 0, List.of());
 		}
 
 		Map<String, ManagedKeyRegistry> managedKeys = managedKeysOf(packRegistry.require(principal.projectType()));
 		MetricValidationResult metricResult = ManagedKeyCheck.withoutUnregisteredMetrics(principal.projectId(),
-			managedKeys, metricValidator.validate(metrics, receivedAt, skew));
+			managedKeys, metricValidator.validate(batch.metrics(), receivedAt, skew));
 		ResolvedMetrics resolved = metricSeriesResolver.resolve(principal.projectId(), metricResult.accepted(),
 			managedKeys.keySet());
 		if (!resolved.points().isEmpty()) {
@@ -222,41 +224,6 @@ public class IngestService {
 		ingestMetrics.recordMetricsRejected(rejectedMetrics);
 		return new IngestResponse(result.accepted().size(), result.rejected(), resolved.points().size(),
 			resolved.overflowed(), rejectedMetrics);
-	}
-
-	/**
-	 * Parses the body without judging it yet, so the fence is checked before any error of the body is reported.
-	 *
-	 * @param body the request body
-	 * @return the parsed body, or {@code null} when it is not JSON
-	 */
-	private JsonNode readRoot(byte[] body) {
-		try {
-			return jsonMapper.readTree(body);
-		} catch (JacksonException exception) {
-			return null;
-		}
-	}
-
-	/**
-	 * Lists every well-formed actor kind the batch's events name, so their rules are read in the same lookup as the fence.
-	 *
-	 * @param root the parsed body, or {@code null}
-	 * @return the kind names, empty when the body has no usable {@code events} array
-	 */
-	private static Set<String> actorKindsOf(JsonNode root) {
-		JsonNode events = root != null && root.isObject() ? root.get("events") : null;
-		if (events == null || !events.isArray()) {
-			return Set.of();
-		}
-		Set<String> kinds = new HashSet<>();
-		for (JsonNode event : events) {
-			JsonNode kind = event.isObject() ? event.get("actor_kind") : null;
-			if (kind != null && kind.isString() && ActorKindNames.isWellFormed(kind.stringValue())) {
-				kinds.add(kind.stringValue());
-			}
-		}
-		return kinds;
 	}
 
 	/**
@@ -374,12 +341,12 @@ public class IngestService {
 		return new ApiException(HttpStatus.UNAUTHORIZED, "invalid_key", "The API key is not valid for this request");
 	}
 
-	private static UUID parseBatchId(JsonNode node) {
-		if (node == null || !node.isString()) {
+	private static UUID parseBatchId(String text) {
+		if (text == null) {
 			throw invalidBatch("batch_id must be a UUID v4 or v7 string");
 		}
 		try {
-			UUID batchId = UUID.fromString(node.stringValue());
+			UUID batchId = UUID.fromString(text);
 			if ((batchId.version() != 4 && batchId.version() != 7) || batchId.variant() != 2) {
 				throw invalidBatch("batch_id must be a UUID v4 or v7 string");
 			}
@@ -389,12 +356,12 @@ public class IngestService {
 		}
 	}
 
-	private static Instant parseSentAt(JsonNode node) {
-		if (node == null || !node.isString()) {
+	private static Instant parseSentAt(String text) {
+		if (text == null) {
 			throw invalidBatch("sent_at must be an RFC 3339 timestamp");
 		}
 		try {
-			return Rfc3339.parse(node.stringValue());
+			return Rfc3339.parse(text);
 		} catch (DateTimeParseException exception) {
 			throw invalidBatch("sent_at must be an RFC 3339 timestamp");
 		}

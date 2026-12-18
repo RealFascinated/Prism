@@ -17,10 +17,10 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.servlet.http.HttpServletRequest;
-import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipException;
@@ -38,6 +38,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class IngestController {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(IngestController.class);
+	private static final int STREAM_BUFFER_BYTES = 8192;
 
 	private final IngestService ingestService;
 	private final IngestProperties properties;
@@ -100,17 +101,23 @@ public class IngestController {
 			throw tooLarge();
 		}
 		boolean gzip = "gzip".equalsIgnoreCase(request.getHeader("Content-Encoding"));
-		try (InputStream stream = gzip ? new GZIPInputStream(request.getInputStream()) : request.getInputStream()) {
-			ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-			byte[] chunk = new byte[8192];
-			int read;
-			while ((read = stream.read(chunk)) != -1) {
-				buffer.write(chunk, 0, read);
-				if (buffer.size() > limit) {
+		long declaredLength = request.getContentLengthLong();
+		try (InputStream stream = gzip ? new GZIPInputStream(request.getInputStream(), STREAM_BUFFER_BYTES)
+			: request.getInputStream()) {
+			byte[] bytes;
+			if (!gzip && declaredLength >= 0) {
+				bytes = new byte[(int) declaredLength];
+				int read = stream.readNBytes(bytes, 0, bytes.length);
+				if (read < bytes.length) {
+					bytes = Arrays.copyOf(bytes, read);
+				}
+			} else {
+				bytes = stream.readNBytes(limit + 1);
+				if (bytes.length > limit) {
 					throw tooLarge();
 				}
 			}
-			return new IngestBody(buffer.toByteArray(), null);
+			return new IngestBody(bytes, null);
 		} catch (ZipException | EOFException exception) {
 			if (!gzip) {
 				return unreadableBody(exception);

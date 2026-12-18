@@ -23,7 +23,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -54,20 +53,20 @@ public class ActorContextValidator {
 	 * Checks one event's context and returns it with normalised values.
 	 *
 	 * @param eventName  the event name, already validated
-	 * @param context    the flat properties of the event, already validated
+	 * @param context    the flat properties of the event, already validated; normalised in place, so the caller must own it
 	 * @param rules      the published rules of the event's actor kind, or {@code null} when the event carries no pair
 	 * @param actorId    the event's actor id, or {@code null} when the event carries no pair
 	 * @param batch      the batch the event belongs to
-	 * @return the properties with normalised values, in the same order
+	 * @return {@code context}, with normalised values, in the same order
 	 * @throws EventRejection 400-level rejection with {@code invalid_actor_context} or {@code invalid_activity_window}
 	 */
 	Map<String, Object> validate(String eventName, Map<String, Object> context, ActorRules rules, String actorId,
 		ActorBatchContext batch) {
-		Map<String, Object> normalized = new LinkedHashMap<>(context);
+		Map<String, Object> normalized = context;
 		EventDescriptor descriptor = batch.eventsByName().get(eventName);
 		if (descriptor != null) {
 			checkDeclaredFields(descriptor, normalized, rules, batch);
-			checkLayer(descriptor, normalized, rules);
+			checkLayer(descriptor, normalized, rules, batch);
 		}
 		if (rules == null) {
 			if (ActorRulesValidator.RESERVED_TRAITS_EVENT.equals(eventName)) {
@@ -92,11 +91,9 @@ public class ActorContextValidator {
 	 */
 	private void checkDeclaredFields(EventDescriptor descriptor, Map<String, Object> context, ActorRules rules,
 		ActorBatchContext batch) {
-		Set<String> declaredHere = descriptor.fields().stream().map(EventField::key).collect(Collectors.toSet());
-		Set<String> declaredAnywhere = batch.eventsByName().values().stream()
-			.flatMap((event) -> event.fields().stream()).map(EventField::key).collect(Collectors.toSet());
+		PackFieldSets fieldSets = batch.fieldSets();
 		for (String key : context.keySet()) {
-			if (declaredAnywhere.contains(key) && !declaredHere.contains(key)) {
+			if (fieldSets.declaredAnywhere(key) && !fieldSets.declaredBy(descriptor.name(), key)) {
 				throw invalidContext("Property " + key + " is not accepted on " + descriptor.name());
 			}
 		}
@@ -124,7 +121,8 @@ public class ActorContextValidator {
 	/**
 	 * Requires a layer from the event's declared layers when the kind is lifecycle, and checks any layer sent.
 	 */
-	private static void checkLayer(EventDescriptor descriptor, Map<String, Object> context, ActorRules rules) {
+	private static void checkLayer(EventDescriptor descriptor, Map<String, Object> context, ActorRules rules,
+		ActorBatchContext batch) {
 		Object layer = context.get(LAYER_KEY);
 		if (layer == null) {
 			if (rules != null && rules.mode() == Mode.LIFECYCLE) {
@@ -132,7 +130,7 @@ public class ActorContextValidator {
 			}
 			return;
 		}
-		Set<String> allowed = Set.copyOf(descriptor.layers());
+		Set<String> allowed = batch.fieldSets().layersOf(descriptor.name());
 		if (!(layer instanceof String text) || !allowed.contains(text)) {
 			throw invalidContext("layer must be " + String.join(" or ", allowed.stream().sorted().toList())
 				+ " on " + descriptor.name());

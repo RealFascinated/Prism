@@ -6,11 +6,16 @@ import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseFailures;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.common.exception.ApiException;
 import com.clickhouse.client.api.Client;
+import com.clickhouse.client.api.DataStreamWriter;
+import com.clickhouse.client.api.insert.InsertResponse;
 import com.clickhouse.client.api.insert.InsertSettings;
 import com.clickhouse.data.ClickHouseFormat;
 import io.micrometer.core.instrument.Timer;
 import java.io.ByteArrayInputStream;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -55,7 +60,25 @@ public class ClickHouseInserter {
 	 *                      {@code server_busy} when every ingest connection is in use
 	 */
 	public void insert(String table, byte[] body, String deduplicationToken) {
-		execute(table, body, settings(deduplicationToken));
+		execute(table, () -> client.insert(table, new ByteArrayInputStream(body), ClickHouseFormat.JSONEachRow,
+			settings(deduplicationToken)));
+	}
+
+	/**
+	 * Like {@link #insert}, for rows already encoded as {@code RowBinary}, which ClickHouse reads without parsing text.
+	 * A {@code JSON} column is sent as its JSON text.
+	 *
+	 * @param table              the table to insert into
+	 * @param columns            the columns the rows carry, in order
+	 * @param rows               the encoded rows, never empty
+	 * @param deduplicationToken value of {@code insert_deduplication_token}
+	 * @throws ApiException 503 {@code ingest_unavailable} when ClickHouse cannot take the insert, 503
+	 *                      {@code server_busy} when every ingest connection is in use
+	 */
+	public void insertRowBinary(String table, List<String> columns, RowBinaryBuffer rows, String deduplicationToken) {
+		DataStreamWriter writer = (output) -> output.write(rows.bytes(), 0, rows.length());
+		execute(table, () -> client.insert(table, columns, writer, ClickHouseFormat.RowBinary,
+			settings(deduplicationToken).serverSetting("input_format_binary_read_json_as_string", "1")));
 	}
 
 	/**
@@ -71,7 +94,8 @@ public class ClickHouseInserter {
 	 *                      {@code server_busy} when every ingest connection is in use
 	 */
 	public void insertDurably(String table, byte[] body, String deduplicationToken) {
-		execute(table, body, durableSettings(deduplicationToken));
+		execute(table, () -> client.insert(table, new ByteArrayInputStream(body), ClickHouseFormat.JSONEachRow,
+			durableSettings(deduplicationToken)));
 	}
 
 	/**
@@ -89,11 +113,10 @@ public class ClickHouseInserter {
 		}
 	}
 
-	private void execute(String table, byte[] body, InsertSettings settings) {
+	private void execute(String table, Supplier<CompletableFuture<InsertResponse>> insert) {
 		Timer.Sample sample = metrics.start();
 		try {
-			client.insert(table, new ByteArrayInputStream(body), ClickHouseFormat.JSONEachRow, settings)
-				.get(INSERT_TIMEOUT_SECONDS, TimeUnit.SECONDS).close();
+			insert.get().get(INSERT_TIMEOUT_SECONDS, TimeUnit.SECONDS).close();
 			metrics.stop(sample, ClickHouseMetrics.INSERT, true);
 		} catch (InterruptedException exception) {
 			metrics.stop(sample, ClickHouseMetrics.INSERT, false);

@@ -4,6 +4,7 @@ import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.dto.RejectedEvent;
+import cc.fascinated.prism.analytics.ingest.parse.ParsedEvent;
 import cc.fascinated.prism.analytics.ingest.service.ManagedKeyRegistry;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
 import cc.fascinated.prism.common.geo.CountryLookup;
@@ -21,10 +22,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.JsonNode;
 
 /**
  * Validates and normalises the events of a batch before they reach ClickHouse. ClickHouse only parses rows at flush
@@ -56,65 +55,92 @@ public class EventValidator {
 	/**
 	 * Validates every event of a batch.
 	 *
-	 * @param events     the {@code events} array of the request
+	 * @param events     the parsed {@code events} array of the request
 	 * @param receivedAt server time the request was received
 	 * @param skew       {@code receivedAt - sent_at}; added to client timestamps to correct the client clock
 	 * @param batch      the key kind, actor rules and event catalogue of the batch
 	 * @return accepted (normalised) and rejected events
 	 */
-	public ValidationResult validate(JsonNode events, Instant receivedAt, Duration skew, ActorBatchContext batch) {
+	public ValidationResult validate(List<ParsedEvent> events, Instant receivedAt, Duration skew,
+		ActorBatchContext batch) {
+		boolean managed = !batch.managedKeys().isEmpty();
 		List<ValidatedEvent> accepted = new ArrayList<>(events.size());
-		List<Integer> acceptedIndexes = new ArrayList<>(events.size());
+		int[] acceptedIndexes = managed ? new int[events.size()] : null;
 		List<RejectedEvent> rejected = new ArrayList<>();
 		for (int index = 0; index < events.size(); index++) {
 			try {
-				accepted.add(validateEvent(events.get(index), receivedAt, skew, batch));
-				acceptedIndexes.add(index);
+				ValidatedEvent event = validateEvent(events.get(index), receivedAt, skew, batch);
+				if (managed) {
+					acceptedIndexes[accepted.size()] = index;
+				}
+				accepted.add(event);
 			} catch (EventRejection rejection) {
 				rejected.add(new RejectedEvent(index, rejection.getCode().wireName(), rejection.getMessage()));
 			}
 		}
-		return withoutUnregisteredValues(accepted, acceptedIndexes, rejected, batch);
+		return managed ? withoutUnregisteredValues(accepted, acceptedIndexes, rejected, batch)
+			: new ValidationResult(accepted, rejected);
 	}
 
 	/**
 	 * Applies the managed keys of the batch. A value the registry refuses is either removed from its event (a registry that
 	 * drops) or refuses the whole event (any other registry). Each key costs one registry lookup for the whole batch.
+	 * The events own their property maps, so a dropped value is removed in place; a dropped value is therefore gone
+	 * before the owner checks read the events.
 	 */
-	private static ValidationResult withoutUnregisteredValues(List<ValidatedEvent> accepted,
-		List<Integer> acceptedIndexes, List<RejectedEvent> rejected, ActorBatchContext batch) {
-		if (batch.managedKeys().isEmpty()) {
-			return new ValidationResult(accepted, rejected);
-		}
+	private static ValidationResult withoutUnregisteredValues(List<ValidatedEvent> accepted, int[] acceptedIndexes,
+		List<RejectedEvent> rejected, ActorBatchContext batch) {
 		Map<String, ManagedKeyRegistry> rejecting = new LinkedHashMap<>();
 		Map<String, ManagedKeyRegistry> dropping = new LinkedHashMap<>();
 		batch.managedKeys().forEach((key, registry) ->
 			(registry.dropsUnregistered() ? dropping : rejecting).put(key, registry));
-		List<ValidatedEvent> stored = withoutDroppedValues(accepted, acceptedIndexes, dropping, batch.projectId());
+		dropRefusedValues(accepted, acceptedIndexes, dropping, batch.projectId());
+		if (rejecting.isEmpty()) {
+			return new ValidationResult(accepted, rejected);
+		}
 
 		Map<String, List<ManagedKeyCheck.IndexedValue>> valuesByKey = new LinkedHashMap<>();
 		for (String key : rejecting.keySet()) {
-			valuesByKey.put(key, indexedValues(stored, acceptedIndexes, key));
+			valuesByKey.put(key, new ArrayList<>());
+		}
+		Map<String, List<ManagedKeyCheck.OwnedValue>> ownedValuesByKey = new LinkedHashMap<>();
+		Map<String, ManagedKeyRegistry> owned = new LinkedHashMap<>();
+		Map<String, String> ownerKeys = new LinkedHashMap<>();
+		batch.managedKeyOwners().forEach((key, ownerKey) -> {
+			if (rejecting.containsKey(key)) {
+				owned.put(key, rejecting.get(key));
+				ownedValuesByKey.put(key, new ArrayList<>());
+				ownerKeys.put(key, ownerKey);
+			}
+		});
+		for (int position = 0; position < accepted.size(); position++) {
+			Map<String, Object> properties = accepted.get(position).properties();
+			int index = acceptedIndexes[position];
+			valuesByKey.forEach((key, values) -> {
+				if (properties.get(key) instanceof String value) {
+					values.add(new ManagedKeyCheck.IndexedValue(index, value));
+				}
+			});
+			ownedValuesByKey.forEach((key, values) -> {
+				if (properties.get(key) instanceof String value) {
+					String owner = properties.get(ownerKeys.get(key)) instanceof String text ? text : null;
+					values.add(new ManagedKeyCheck.OwnedValue(index, value, owner));
+				}
+			});
 		}
 		Map<Integer, ManagedKeyCheck.Refusal> refused = ManagedKeyCheck.refusedIndexes(batch.projectId(), rejecting,
 			valuesByKey);
-		Map<String, ManagedKeyRegistry> owned = new LinkedHashMap<>();
-		Map<String, List<ManagedKeyCheck.OwnedValue>> ownedValuesByKey = new LinkedHashMap<>();
-		for (Map.Entry<String, String> ownerKey : batch.managedKeyOwners().entrySet()) {
-			if (rejecting.containsKey(ownerKey.getKey())) {
-				owned.put(ownerKey.getKey(), rejecting.get(ownerKey.getKey()));
-				ownedValuesByKey.put(ownerKey.getKey(), ownedValues(stored, acceptedIndexes, ownerKey.getKey(),
-					ownerKey.getValue()));
-			}
-		}
 		refused = ManagedKeyCheck.refusedOwnerMismatches(batch.projectId(), owned, ownedValuesByKey, refused);
-		List<ValidatedEvent> kept = new ArrayList<>(stored.size());
+		if (refused.isEmpty()) {
+			return new ValidationResult(accepted, rejected);
+		}
+		List<ValidatedEvent> kept = new ArrayList<>(accepted.size());
 		List<RejectedEvent> refusedEvents = new ArrayList<>(rejected);
-		for (int position = 0; position < stored.size(); position++) {
-			int index = acceptedIndexes.get(position);
+		for (int position = 0; position < accepted.size(); position++) {
+			int index = acceptedIndexes[position];
 			ManagedKeyCheck.Refusal refusal = refused.get(index);
 			if (refusal == null) {
-				kept.add(stored.get(position));
+				kept.add(accepted.get(position));
 			} else {
 				refusedEvents.add(new RejectedEvent(index, refusal.code().wireName(),
 					ManagedKeyCheck.refusalMessage(refusal)));
@@ -128,79 +154,41 @@ public class EventValidator {
 	 * Removes each dropping key's value from the events whose value the registry refuses. The events stay in the batch
 	 * and keep their other properties.
 	 */
-	private static List<ValidatedEvent> withoutDroppedValues(List<ValidatedEvent> accepted,
-		List<Integer> acceptedIndexes, Map<String, ManagedKeyRegistry> dropping, UUID projectId) {
-		List<ValidatedEvent> current = accepted;
+	private static void dropRefusedValues(List<ValidatedEvent> accepted, int[] acceptedIndexes,
+		Map<String, ManagedKeyRegistry> dropping, UUID projectId) {
 		for (Map.Entry<String, ManagedKeyRegistry> entry : dropping.entrySet()) {
 			String key = entry.getKey();
-			List<ManagedKeyCheck.IndexedValue> values = indexedValues(current, acceptedIndexes, key);
+			List<ManagedKeyCheck.IndexedValue> values = new ArrayList<>();
+			for (int position = 0; position < accepted.size(); position++) {
+				if (accepted.get(position).properties().get(key) instanceof String value) {
+					values.add(new ManagedKeyCheck.IndexedValue(position, value));
+				}
+			}
 			if (values.isEmpty()) {
 				continue;
 			}
-			Set<Integer> unlisted = ManagedKeyCheck.refusedIndexes(projectId, Map.of(key, entry.getValue()),
-				Map.of(key, values)).keySet();
-			List<ValidatedEvent> next = new ArrayList<>(current.size());
-			for (int position = 0; position < current.size(); position++) {
-				ValidatedEvent event = current.get(position);
-				if (!unlisted.contains(acceptedIndexes.get(position))) {
-					next.add(event);
-					continue;
-				}
-				Map<String, Object> properties = new LinkedHashMap<>(event.properties());
-				properties.remove(key);
-				next.add(new ValidatedEvent(event.eventName(), event.timestamp(), event.value(), event.actorKind(),
-					event.actorId(), properties));
-			}
-			current = next;
-		}
-		return current;
-	}
-
-	/**
-	 * Collects the string value of a key from each accepted event, tagged with the event's batch index.
-	 */
-	private static List<ManagedKeyCheck.IndexedValue> indexedValues(List<ValidatedEvent> events,
-		List<Integer> acceptedIndexes, String key) {
-		List<ManagedKeyCheck.IndexedValue> values = new ArrayList<>();
-		for (int position = 0; position < events.size(); position++) {
-			if (events.get(position).properties().get(key) instanceof String value) {
-				values.add(new ManagedKeyCheck.IndexedValue(acceptedIndexes.get(position), value));
+			for (int position : ManagedKeyCheck.refusedIndexes(projectId, Map.of(key, entry.getValue()),
+				Map.of(key, values)).keySet()) {
+				accepted.get(position).properties().remove(key);
 			}
 		}
-		return values;
 	}
 
-	/**
-	 * Collects the string value of an owned key from each accepted event, with the owner the event names in its owner
-	 * property.
-	 */
-	private static List<ManagedKeyCheck.OwnedValue> ownedValues(List<ValidatedEvent> events,
-		List<Integer> acceptedIndexes, String key, String ownerKey) {
-		List<ManagedKeyCheck.OwnedValue> values = new ArrayList<>();
-		for (int position = 0; position < events.size(); position++) {
-			ValidatedEvent event = events.get(position);
-			if (event.properties().get(key) instanceof String value) {
-				String owner = event.properties().get(ownerKey) instanceof String text ? text : null;
-				values.add(new ManagedKeyCheck.OwnedValue(acceptedIndexes.get(position), value, owner));
-			}
-		}
-		return values;
-	}
-
-	private ValidatedEvent validateEvent(JsonNode event, Instant receivedAt, Duration skew, ActorBatchContext batch) {
-		if (!event.isObject()) {
+	private ValidatedEvent validateEvent(ParsedEvent event, Instant receivedAt, Duration skew,
+		ActorBatchContext batch) {
+		if (!event.object()) {
 			throw new EventRejection(RejectionCode.INVALID_EVENT, "event must be an object");
 		}
-		if (event.has("project_id")) {
+		if (event.hasProjectId()) {
 			throw new EventRejection(RejectionCode.INVALID_EVENT, "project_id cannot be sent with an event");
 		}
-		String eventName = validateEventName(event.get("event_name"));
-		Instant timestamp = validateTimestamp(event.get("timestamp"), receivedAt, skew);
-		Double value = validateValue(event.get("value"));
+		String eventName = validateEventName(event.eventName());
+		Instant timestamp = validateTimestamp(event.timestamp(), receivedAt, skew);
+		Double value = validateValue(event);
 		EventDescriptor descriptor = batch.eventsByName().get(eventName);
 		int propertyLimit = properties.maxPropertiesPerEvent() - (descriptor == null ? 0 : descriptor.enriched().size());
-		Map<String, Object> eventProperties = validateProperties(event.get("properties"), propertyLimit);
-		Optional<String> transientAddress = validateClientIp(event.get(CLIENT_IP_FIELD), eventName, descriptor,
+		Map<String, Object> eventProperties = validateProperties(event.properties(), propertyLimit);
+		Optional<String> transientAddress = validateClientIp(event.clientIp(), eventName, descriptor,
 			eventProperties, batch);
 		ActorPair pair = validateActorPair(event, batch);
 		Map<String, Object> normalized = pair == null
@@ -218,16 +206,16 @@ public class EventValidator {
 	 * transient, and only with a layer the event declares. The address is checked as a strict literal and then used by the
 	 * caller for a lookup only; no rejection repeats it.
 	 *
-	 * @param node the top-level {@code client_ip} field, or {@code null} when absent
+	 * @param clientIp the top-level {@code client_ip} field, {@code null} when absent or null
 	 * @param eventName the event name, already validated
 	 * @param descriptor the pack's description of the event, or {@code null} for an event the pack does not describe
 	 * @param eventProperties the event's properties, already validated
 	 * @param batch the key kind and pack of the batch
 	 * @return the literal address, or empty when the field is absent or null
 	 */
-	private static Optional<String> validateClientIp(JsonNode node, String eventName, EventDescriptor descriptor,
+	private static Optional<String> validateClientIp(Object clientIp, String eventName, EventDescriptor descriptor,
 		Map<String, Object> eventProperties, ActorBatchContext batch) {
-		if (node == null || node.isNull()) {
+		if (clientIp == null) {
 			return Optional.empty();
 		}
 		if (batch.keyKind() != ApiKeyKind.SECRET) {
@@ -245,10 +233,10 @@ public class EventValidator {
 			throw new EventRejection(RejectionCode.INVALID_ACTOR_CONTEXT, "client_ip needs a layer that " + eventName
 				+ " declares");
 		}
-		if (!node.isString()) {
+		if (!(clientIp instanceof String address)) {
 			throw new EventRejection(RejectionCode.INVALID_ACTOR_CONTEXT, "client_ip must be an IPv4 or IPv6 address");
 		}
-		Optional<String> literal = IpLiterals.parse(node.stringValue());
+		Optional<String> literal = IpLiterals.parse(address);
 		if (literal.isEmpty()) {
 			throw new EventRejection(RejectionCode.INVALID_ACTOR_CONTEXT, "client_ip must be an IPv4 or IPv6 address");
 		}
@@ -285,28 +273,28 @@ public class EventValidator {
 	 * @param batch the batch whose resolved rules decide whether the kind is enabled and allowed for the key
 	 * @return the pair, or {@code null} when the event carries neither field
 	 */
-	private ActorPair validateActorPair(JsonNode event, ActorBatchContext batch) {
-		JsonNode kindNode = event.get("actor_kind");
-		JsonNode idNode = event.get("actor_id");
-		if (kindNode == null && idNode == null) {
+	private ActorPair validateActorPair(ParsedEvent event, ActorBatchContext batch) {
+		Object kindField = event.actorKind();
+		Object idField = event.actorId();
+		if (kindField == null && idField == null) {
 			return null;
 		}
-		if (idNode != null && (!idNode.isString() || idNode.stringValue().isBlank()
-			|| idNode.stringValue().length() > properties.maxStringLength())) {
+		if (idField != null && (!(idField instanceof String id) || id.isBlank()
+			|| id.length() > properties.maxStringLength())) {
 			throw new EventRejection(RejectionCode.INVALID_ACTOR_ID,
 				"actor_id must be a non-empty string of at most " + properties.maxStringLength() + " characters");
 		}
-		if (kindNode != null && (!kindNode.isString() || !ActorKindNames.isWellFormed(kindNode.stringValue()))) {
+		if (kindField != null && (!(kindField instanceof String name) || !ActorKindNames.isWellFormed(name))) {
 			throw new EventRejection(RejectionCode.INVALID_ACTOR_KIND,
 				"actor_kind must be lowercase letters, digits and underscores, starting with a letter, at most 32 characters");
 		}
-		if (kindNode == null) {
+		if (kindField == null) {
 			throw new EventRejection(RejectionCode.INVALID_ACTOR_KIND, "actor_kind is required with actor_id");
 		}
-		if (idNode == null) {
+		if (idField == null) {
 			throw new EventRejection(RejectionCode.INVALID_ACTOR_ID, "actor_id is required with actor_kind");
 		}
-		String kind = kindNode.stringValue();
+		String kind = (String) kindField;
 		ActorRules rules = batch.rulesByKind().get(kind);
 		if (rules == null) {
 			throw new EventRejection(RejectionCode.UNKNOWN_ACTOR_KIND,
@@ -316,7 +304,7 @@ public class EventValidator {
 			throw new EventRejection(RejectionCode.ACTOR_KIND_FORBIDDEN,
 				"this API key cannot send actor_kind " + kind);
 		}
-		return new ActorPair(kind, idNode.stringValue(), rules);
+		return new ActorPair(kind, (String) idField, rules);
 	}
 
 	/**
@@ -329,11 +317,10 @@ public class EventValidator {
 	private record ActorPair(String kind, String id, ActorRules rules) {
 	}
 
-	private String validateEventName(JsonNode node) {
-		if (node == null || !node.isString() || node.stringValue().isBlank()) {
+	private String validateEventName(String name) {
+		if (name == null || name.isBlank()) {
 			throw new EventRejection(RejectionCode.INVALID_EVENT_NAME, "event_name must be a non-empty string");
 		}
-		String name = node.stringValue();
 		if (name.length() > properties.maxEventNameLength()) {
 			throw new EventRejection(RejectionCode.INVALID_EVENT_NAME,
 				"event_name is longer than " + properties.maxEventNameLength() + " characters");
@@ -341,16 +328,16 @@ public class EventValidator {
 		return name;
 	}
 
-	private Instant validateTimestamp(JsonNode node, Instant receivedAt, Duration skew) {
-		if (node == null || node.isNull()) {
+	private Instant validateTimestamp(Object timestamp, Instant receivedAt, Duration skew) {
+		if (timestamp == null) {
 			return receivedAt.truncatedTo(ChronoUnit.MILLIS);
 		}
-		if (!node.isString()) {
+		if (!(timestamp instanceof String text)) {
 			throw new EventRejection(RejectionCode.INVALID_TIMESTAMP, "timestamp must be an RFC 3339 string");
 		}
 		Instant clientTime;
 		try {
-			clientTime = Rfc3339.parse(node.stringValue());
+			clientTime = Rfc3339.parse(text);
 		} catch (DateTimeParseException exception) {
 			throw new EventRejection(RejectionCode.INVALID_TIMESTAMP, "timestamp must be an RFC 3339 string");
 		}
@@ -368,64 +355,53 @@ public class EventValidator {
 		return corrected.truncatedTo(ChronoUnit.MILLIS);
 	}
 
-	private Double validateValue(JsonNode node) {
-		if (node == null || node.isNull()) {
-			return null;
-		}
-		if (!node.isNumber() || !Double.isFinite(node.doubleValue())) {
+	private static Double validateValue(ParsedEvent event) {
+		if (event.valueInvalid()) {
 			throw new EventRejection(RejectionCode.INVALID_VALUE, "value must be a finite number");
 		}
-		return node.doubleValue();
+		return event.value();
 	}
 
 	/**
-	 * Reads the properties of an event, refusing more than the limit the event may store.
+	 * Checks the properties of an event, refusing more than the limit the event may store. The returned map is the one the
+	 * parser built for this event, so the caller owns it.
 	 *
-	 * @param node the {@code properties} field, or {@code null}
+	 * @param parsed the {@code properties} field as parsed
 	 * @param limit the most properties the client may send, which is the stored bound less the keys Prism adds
 	 * @return the properties in their sent order
 	 */
-	private Map<String, Object> validateProperties(JsonNode node, int limit) {
-		if (node == null || node.isNull()) {
+	private Map<String, Object> validateProperties(Object parsed, int limit) {
+		if (parsed == null) {
 			return new LinkedHashMap<>();
 		}
-		if (!node.isObject()) {
+		if (parsed == ParsedEvent.NOT_AN_OBJECT) {
 			throw new EventRejection(RejectionCode.INVALID_PROPERTY_VALUE, "properties must be a flat object");
 		}
-		if (node.size() > limit) {
+		@SuppressWarnings("unchecked")
+		Map<String, Object> sent = (Map<String, Object>) parsed;
+		if (sent.size() > limit) {
 			throw new EventRejection(RejectionCode.TOO_MANY_PROPERTIES, "more than " + limit + " properties");
 		}
-		Map<String, Object> result = new LinkedHashMap<>();
-		for (Map.Entry<String, JsonNode> entry : node.properties()) {
+		for (Map.Entry<String, Object> entry : sent.entrySet()) {
 			String key = entry.getKey();
 			if (!PropertyKeys.isValid(key, properties.maxPropertyKeyLength())) {
 				throw new EventRejection(RejectionCode.INVALID_PROPERTY_KEY,
 					"property key must match [A-Za-z_][A-Za-z0-9_]* and be at most "
 						+ properties.maxPropertyKeyLength() + " characters");
 			}
-			result.put(key, validatePropertyValue(key, entry.getValue()));
+			checkPropertyValue(key, entry.getValue());
 		}
-		return result;
+		return sent;
 	}
 
-	private Object validatePropertyValue(String key, JsonNode value) {
-		if (value.isString()) {
-			if (value.stringValue().length() > properties.maxStringLength()) {
-				throw new EventRejection(RejectionCode.INVALID_PROPERTY_VALUE,
-					"property " + key + " is longer than " + properties.maxStringLength() + " characters");
-			}
-			return value.stringValue();
+	private void checkPropertyValue(String key, Object value) {
+		if (value instanceof String text && text.length() > properties.maxStringLength()) {
+			throw new EventRejection(RejectionCode.INVALID_PROPERTY_VALUE,
+				"property " + key + " is longer than " + properties.maxStringLength() + " characters");
 		}
-		if (value.isBoolean()) {
-			return value.booleanValue();
+		if (value == ParsedEvent.INVALID_PROPERTY_VALUE) {
+			throw new EventRejection(RejectionCode.INVALID_PROPERTY_VALUE,
+				"property " + key + " must be a string, a number that fits 64 bits, or a boolean");
 		}
-		if (value.isIntegralNumber() && value.canConvertToLong()) {
-			return value.longValue();
-		}
-		if (value.isNumber() && !value.isIntegralNumber() && Double.isFinite(value.doubleValue())) {
-			return value.doubleValue();
-		}
-		throw new EventRejection(RejectionCode.INVALID_PROPERTY_VALUE,
-			"property " + key + " must be a string, a number that fits 64 bits, or a boolean");
 	}
 }

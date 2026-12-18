@@ -6,6 +6,8 @@ import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.ActivityWindow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
+import cc.fascinated.prism.analytics.ingest.parse.IngestBatchParser;
+import cc.fascinated.prism.analytics.ingest.parse.ParsedEvent;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
@@ -13,6 +15,7 @@ import cc.fascinated.prism.common.geo.CountryDatabase;
 import cc.fascinated.prism.common.geo.CountryLookup;
 import cc.fascinated.prism.common.geo.GeoProperties;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -39,6 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ActorContextValidatorTests {
 
 	private static final JsonMapper MAPPER = JsonMapper.builder().build();
+	private static final IngestBatchParser PARSER = new IngestBatchParser(MAPPER);
 	private static final IngestProperties PROPERTIES = new IngestProperties(500, 1_048_576, 64, 128, 1024, 128,
 		Duration.ofDays(7), Duration.ofHours(1), 128, 16, 256, Duration.ofHours(1), 512, 1000, 20_000);
 	private static final Set<String> SESSION_TOPOLOGY_IDS = Set.of("default", "minecraft");
@@ -109,7 +113,7 @@ class ActorContextValidatorTests {
 		ActorBatchContext batch = minecraftBatch();
 		String join = networkEvent("network.join", "proxy", "\"join_host\":\"Play.Example.COM.\",\"platform\":\"bedrock\","
 			+ "\"to_server\":\"lobby-1\",\"rejoin_grace_ms\":60000");
-		ValidationResult result = VALIDATOR.validate(MAPPER.readTree("[" + join + "]"), Instant.now(), Duration.ZERO,
+		ValidationResult result = VALIDATOR.validate(events(join), Instant.now(), Duration.ZERO,
 			batch);
 
 		assertThat(result.rejected()).isEmpty();
@@ -125,7 +129,7 @@ class ActorContextValidatorTests {
 	@ValueSource(strings = {"1.2.3.4", "example..com", "user@example.com"})
 	void dropsAMalformedJoinHostAndStillAcceptsTheJoin(String host) throws Exception {
 		ValidationResult result = VALIDATOR.validate(
-			MAPPER.readTree("[" + networkEvent("network.join", "proxy", "\"join_host\":\"" + host + "\"") + "]"),
+			events(networkEvent("network.join", "proxy", "\"join_host\":\"" + host + "\"")),
 			Instant.now(), Duration.ZERO, minecraftBatch());
 
 		assertThat(result.rejected()).isEmpty();
@@ -156,8 +160,12 @@ class ActorContextValidatorTests {
 	 * @return {@code accepted} or the wire code of the rejection
 	 * @throws Exception when the event is not JSON
 	 */
+	private static List<ParsedEvent> events(String event) {
+		return PARSER.parse(("{\"events\":[" + event + "]}").getBytes(StandardCharsets.UTF_8)).events();
+	}
+
 	private static String outcome(String event, ActorBatchContext batch) throws Exception {
-		ValidationResult result = VALIDATOR.validate(MAPPER.readTree("[" + event + "]"), Instant.now(), Duration.ZERO,
+		ValidationResult result = VALIDATOR.validate(events(event), Instant.now(), Duration.ZERO,
 			batch);
 		return result.rejected().isEmpty() ? "accepted" : result.rejected().get(0).code();
 	}

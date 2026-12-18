@@ -21,8 +21,21 @@ import java.util.UUID;
  * @param projectId the project the batch was sent to
  * @param managedKeys the registry of each event property whose values must name registered entities
  * @param managedKeyOwners the event property that must name each managed key's owner, for the keys that declare one
+ * @param fieldSets the field and layer sets of the catalogue
  */
 public record ActorBatchContext(ApiKeyKind keyKind, Map<String, ActorRules> rulesByKind,
 	Map<String, EventDescriptor> eventsByName, Map<String, Schema> propertySchemas, Optional<String> browserAddress,
-	UUID projectId, Map<String, ManagedKeyRegistry> managedKeys, Map<String, String> managedKeyOwners) {
+	UUID projectId, Map<String, ManagedKeyRegistry> managedKeys, Map<String, String> managedKeyOwners,
+	PackFieldSets fieldSets) {
+
+	/**
+	 * Builds the context of a batch and indexes its event catalogue once.
+	 */
+	public ActorBatchContext(ApiKeyKind keyKind, Map<String, ActorRules> rulesByKind,
+		Map<String, EventDescriptor> eventsByName, Map<String, Schema> propertySchemas,
+		Optional<String> browserAddress, UUID projectId, Map<String, ManagedKeyRegistry> managedKeys,
+		Map<String, String> managedKeyOwners) {
+		this(keyKind, rulesByKind, eventsByName, propertySchemas, browserAddress, projectId, managedKeys,
+			managedKeyOwners, new PackFieldSets(eventsByName));
+	}
 }
