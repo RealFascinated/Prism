@@ -16,7 +16,7 @@ The expected results the plugin's events must produce are deterministic and chec
 
 ## Smoke test
 
-`scripts/smoke.sh` boots real servers with the built jars and checks the plugin against a Prism backend. It needs the jars from `./gradlew build` and a project API key:
+`scripts/smoke.sh` boots real servers with the built jars and checks the plugin against a Prism backend. Run it by hand before tagging a release; CI does not run it. It needs the jars from `./gradlew build` and a project API key:
 
 ```bash
 PRISM_API_KEY=<secret project key> PRISM_URL=https://prism.example.com/api bash scripts/smoke.sh
