@@ -9182,36 +9182,6 @@
         },
         "required" : [ "cells", "group", "period_start", "suppressed" ]
       },
-      "Group" : {
-        "type" : "object",
-        "properties" : {
-          "group" : {
-            "type" : "string",
-            "enum" : [ "matched", "unmatched" ]
-          },
-          "size" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "returned" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "return_rate" : {
-            "type" : "number",
-            "format" : "double"
-          },
-          "mean_connected_ms" : {
-            "type" : "number",
-            "format" : "double"
-          },
-          "status" : {
-            "type" : "string",
-            "enum" : [ "ok", "suppressed" ]
-          }
-        },
-        "required" : [ "group", "size", "status" ]
-      },
       "PresenceAcquisition" : {
         "type" : "object",
         "properties" : {
@@ -9226,7 +9196,7 @@
           "groups" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/Group"
+              "$ref" : "#/components/schemas/PresenceResultGroup"
             }
           },
           "remainder" : {
@@ -9304,6 +9274,19 @@
           }
         },
         "required" : [ "measure", "status" ]
+      },
+      "PresenceResultGroup" : {
+        "type" : "object",
+        "properties" : {
+          "label" : {
+            "type" : "string"
+          },
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "count" ]
       },
       "QueryColumn" : {
         "type" : "object",
@@ -9490,11 +9473,41 @@
           "groups" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/Group"
+              "$ref" : "#/components/schemas/SegmentComparisonGroup"
             }
           }
         },
         "required" : [ "baseline_day", "groups", "minimum_sample", "outcome_day", "status" ]
+      },
+      "SegmentComparisonGroup" : {
+        "type" : "object",
+        "properties" : {
+          "group" : {
+            "type" : "string",
+            "enum" : [ "matched", "unmatched" ]
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "returned" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "return_rate" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "mean_connected_ms" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "ok", "suppressed" ]
+          }
+        },
+        "required" : [ "group", "size", "status" ]
       },
       "Series" : {
         "type" : "object",

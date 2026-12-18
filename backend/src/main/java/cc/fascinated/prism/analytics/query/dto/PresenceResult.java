@@ -95,6 +95,7 @@ public record PresenceResult(
 	 *              when no entry was observed
 	 * @param count actors in the group
 	 */
+	@Schema(name = "PresenceResultGroup")
 	public record Group(
 		@OptionalProperty @JsonProperty("label") String label,
 		@JsonProperty("count") long count) {

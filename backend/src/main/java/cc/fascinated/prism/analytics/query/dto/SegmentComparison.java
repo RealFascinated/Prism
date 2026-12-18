@@ -32,6 +32,7 @@ public record SegmentComparison(
 	 *                        when the group is below the minimum sample
 	 * @param status          {@code ok}, or {@code suppressed} when the group is below the minimum sample
 	 */
+	@Schema(name = "SegmentComparisonGroup")
 	public record Group(
 		@JsonProperty("group") @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"matched", "unmatched"}) String group,
 		@JsonProperty("size") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long size,
