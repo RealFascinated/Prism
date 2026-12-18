@@ -98,26 +98,26 @@ jobs:
         working-directory: .
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/download-artifact@v4
         with:
-          distribution: temurin
-          java-version: 25
+          pattern: minecraft-*
+          path: release-jars
+          merge-multiple: true
       - name: Check tag matches the plugin version
         env:
           TAG_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           tag_version="${TAG_NAME#minecraft-v}"
-          project_version="$(cd plugins/minecraft && ./gradlew -q :paper:properties --property version | sed -n 's/^version: //p')"
-          if [ "$project_version" != "$tag_version" ]; then
-            echo "Tag version ($tag_version) does not match the plugin version ($project_version)" >&2
-            exit 1
-          fi
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: minecraft-*
-          path: release-jars
-          merge-multiple: true
+          for platform in paper velocity bungeecord; do
+            jar="$(find release-jars -maxdepth 1 -type f -name "${platform}-*-all.jar")"
+            jar_version="$(basename "$jar" -all.jar)"
+            jar_version="${jar_version#${platform}-}"
+            if [ "$jar_version" != "$tag_version" ]; then
+              echo "Tag version ($tag_version) does not match the $platform jar version ($jar_version)" >&2
+              exit 1
+            fi
+          done
       - name: Rename jars to version-free names
         run: |
           set -euo pipefail
