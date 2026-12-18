@@ -179,7 +179,7 @@ public class ActorKindService {
 	 * @throws ApiException 503 {@code project_maintenance} while a mutation holds the project's fence
 	 */
 	public Map<String, ActorRules> resolveForIngest(UUID projectId, Collection<String> kinds) {
-		List<ActorKindRules> rows = actorKindRepository.findRulesOfKindsOrFenced(projectId, kinds);
+		List<ActorKindRules> rows = actorKindRepository.findRulesOfKindsOrFenced(projectId, kinds.toArray(String[]::new));
 		Map<String, ActorRules> rulesByKind = HashMap.newHashMap(rows.size());
 		for (ActorKindRules row : rows) {
 			if (row.fenced()) {

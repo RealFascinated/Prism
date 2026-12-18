@@ -96,10 +96,13 @@ public interface ActorKindRepository extends JpaRepository<ActorKindRow, UUID> {
 	 * @param kinds the kind names to read
 	 * @return the rules of the kinds the project has enabled among the names, plus every fenced kind
 	 */
-	@Query("SELECT new cc.fascinated.prism.analytics.actor.model.ActorKindRules(k.kind, k.rules, k.fenced) "
-		+ "FROM ActorKindRow k WHERE k.projectId = :projectId AND (k.fenced = TRUE OR k.kind IN :kinds)")
+	@Query(value = """
+		SELECT kind, CAST(rules AS text), fenced
+		FROM actor_kinds
+		WHERE project_id = :projectId AND (fenced OR kind = ANY(:kinds))
+		""", nativeQuery = true)
 	List<ActorKindRules> findRulesOfKindsOrFenced(@Param("projectId") UUID projectId,
-		@Param("kinds") Collection<String> kinds);
+		@Param("kinds") String[] kinds);
 
 	/**
 	 * Enables a kind at revision 1 unless the project already has one. Two concurrent enables of the same kind insert

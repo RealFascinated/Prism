@@ -19,6 +19,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
@@ -26,9 +27,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Stores ingest requests in groups. A request hands over its encoded rows and waits; committer threads collect the
- * requests that arrive together, write each table's rows of the whole group as one ClickHouse insert, and release every
- * request whose rows were written. A request therefore returns only once its rows are stored, and the many small inserts
- * that concurrent requests would each have made become a few large ones, which cost ClickHouse far less per row.
+ * requests that arrive together in a single collection window, write each table's rows of the whole group as one
+ * ClickHouse insert, and release every request whose rows were written. The many small inserts that concurrent requests
+ * would each have made become a few large ones, which cost ClickHouse less per row.
  * <p>
  * The queue is bounded in bytes. A request that cannot get room within the queue timeout is refused with 503
  * {@code server_busy}, so a ClickHouse slower than the load pushes back on clients instead of growing memory.
@@ -50,6 +51,7 @@ public class IngestCommitter implements SmartLifecycle {
 	private final IngestLedger ledger;
 	private final LinkedBlockingQueue<Pending> queue = new LinkedBlockingQueue<>();
 	private final Semaphore queueRoom;
+	private final ReentrantLock collection = new ReentrantLock();
 	private final Map<BatchKey, CompletableFuture<Void>> inFlight = new ConcurrentHashMap<>();
 	private volatile ExecutorService legExecutor;
 	private final List<Thread> committers = new ArrayList<>();
@@ -93,7 +95,8 @@ public class IngestCommitter implements SmartLifecycle {
 	}
 
 	private void enqueue(IngestBatch batch, CompletableFuture<Void> outcome) {
-		int permits = Math.min(Math.max(batch.bytes(), 1), properties.queueBytes());
+		int bytes = batch.bytes();
+		int permits = Math.min(Math.max(bytes, 1), properties.queueBytes());
 		boolean reserved = false;
 		try {
 			reserved = accepting && queueRoom.tryAcquire(permits, properties.queueTimeout().toMillis(),
@@ -107,7 +110,7 @@ public class IngestCommitter implements SmartLifecycle {
 			inFlight.remove(batch.key(), outcome);
 			throw ApiException.serverBusy(null);
 		}
-		queue.add(new Pending(batch, permits, System.nanoTime(), outcome));
+		queue.add(new Pending(batch, bytes, permits, System.nanoTime(), outcome));
 	}
 
 	private static void await(CompletableFuture<Void> outcome) {
@@ -173,7 +176,13 @@ public class IngestCommitter implements SmartLifecycle {
 	private void run() {
 		while (true) {
 			try {
-				List<Pending> group = collect();
+				Group group;
+				collection.lockInterruptibly();
+				try {
+					group = collect();
+				} finally {
+					collection.unlock();
+				}
 				if (group == null) {
 					return;
 				}
@@ -186,11 +195,14 @@ public class IngestCommitter implements SmartLifecycle {
 
 	/**
 	 * Takes the oldest queued request and every request already queued behind it, then waits for more only until the
-	 * oldest one has waited its linger, so a backlog is written in full groups and never one request at a time.
+	 * oldest one has waited its linger. After a full linger without work, the first group only takes requests already in
+	 * the queue. The caller releases the collection lock before any ClickHouse work.
 	 *
 	 * @return the group, or {@code null} when the committer should stop
 	 */
-	private List<Pending> collect() throws InterruptedException {
+	private Group collect() throws InterruptedException {
+		long idleSince = System.nanoTime();
+		long lingerNanos = properties.linger().toNanos();
 		Pending first = queue.poll(POLL_MILLIS, TimeUnit.MILLISECONDS);
 		while (first == null) {
 			if (draining) {
@@ -201,39 +213,45 @@ public class IngestCommitter implements SmartLifecycle {
 		List<Pending> group = new ArrayList<>();
 		group.add(first);
 		Map<CommitTable, Integer> rows = new EnumMap<>(CommitTable.class);
-		long bytes = add(first, rows);
-		long deadline = first.enqueuedNanos() + properties.linger().toNanos();
+		int largestTable = add(first, rows);
+		long bytes = first.bytes();
+		boolean idle = first.enqueuedNanos() - idleSince >= lingerNanos;
+		long deadline = first.enqueuedNanos() + lingerNanos;
 		while (group.size() < properties.maxRequests() && bytes < properties.maxBytes()
-			&& rows.values().stream().allMatch((count) -> count < properties.maxRows())) {
+			&& largestTable < properties.maxRows()) {
 			long remaining = deadline - System.nanoTime();
-			Pending next = draining || remaining <= 0 ? queue.poll() : queue.poll(
+			Pending next = idle || draining || remaining <= 0 ? queue.poll() : queue.poll(
 				Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(POLL_MILLIS)), TimeUnit.NANOSECONDS);
 			if (next == null) {
-				if (draining || remaining <= 0) {
+				if (idle || draining || remaining <= 0) {
 					break;
 				}
 				continue;
 			}
 			group.add(next);
-			bytes += add(next, rows);
+			bytes += next.bytes();
+			largestTable = Math.max(largestTable, add(next, rows));
 		}
-		return group;
+		return new Group(group, rows);
 	}
 
-	private static long add(Pending pending, Map<CommitTable, Integer> rows) {
+	private static int add(Pending pending, Map<CommitTable, Integer> rows) {
+		int largestTable = 0;
 		for (Map.Entry<CommitTable, EncodedRows> entry : pending.batch().rows().entrySet()) {
-			rows.merge(entry.getKey(), entry.getValue().rows(), Integer::sum);
+			int total = rows.getOrDefault(entry.getKey(), 0) + entry.getValue().rows();
+			rows.put(entry.getKey(), total);
+			largestTable = Math.max(largestTable, total);
 		}
-		return pending.batch().bytes();
+		return largestTable;
 	}
 
-	private void commitGroup(List<Pending> group) {
+	private void commitGroup(Group group) {
 		try {
 			write(group);
 		} catch (RuntimeException exception) {
 			LOGGER.error("Ingest commit group failed unexpectedly", exception);
 			ApiException failure = ApiException.serverBusy(exception);
-			group.forEach((pending) -> finish(pending, failure));
+			group.requests().forEach((pending) -> finish(pending, failure));
 		}
 	}
 
@@ -241,8 +259,11 @@ public class IngestCommitter implements SmartLifecycle {
 	 * Writes a group. Events and series go first and together; samples and buckets follow for the requests whose series
 	 * are stored, so no sample is ever stored without its series. What each request has stored is tracked per table,
 	 * so one table failing fails only the requests with rows in it, and the ledger remembers what the others stored.
+	 *
+	 * @param collected the requests and the tables they write
 	 */
-	private void write(List<Pending> group) {
+	private void write(Group collected) {
+		List<Pending> group = collected.requests();
 		Map<BatchKey, Integer> alreadyStored;
 		try {
 			alreadyStored = ledger.lookup(group.stream().map((pending) -> pending.batch().key()).toList());
@@ -254,18 +275,29 @@ public class IngestCommitter implements SmartLifecycle {
 		for (Pending pending : group) {
 			progress.put(pending, new Progress(alreadyStored.getOrDefault(pending.batch().key(), 0)));
 		}
-		CompletableFuture<Void> series = CompletableFuture.runAsync(
-			() -> writeTable(CommitTable.METRIC_SERIES, group, progress), legExecutor);
-		writeTable(CommitTable.EVENTS, group, progress);
-		series.join();
-		CompletableFuture<Void> buckets = CompletableFuture.runAsync(
-			() -> writeTable(CommitTable.METRIC_BUCKETS, group, progress), legExecutor);
-		writeTable(CommitTable.METRIC_SAMPLES, group, progress);
-		buckets.join();
+		writeLegs(collected, progress, CommitTable.METRIC_SERIES, CommitTable.EVENTS);
+		writeLegs(collected, progress, CommitTable.METRIC_BUCKETS, CommitTable.METRIC_SAMPLES);
 		recordLedger(group, progress, alreadyStored);
 		for (Pending pending : group) {
 			finish(pending, progress.get(pending).failure());
 		}
+	}
+
+	private void writeLegs(Group group, Map<Pending, Progress> progress, CommitTable first, CommitTable second) {
+		if (!group.rows().containsKey(first)) {
+			if (group.rows().containsKey(second)) {
+				writeTable(second, group.requests(), progress);
+			}
+			return;
+		}
+		if (!group.rows().containsKey(second)) {
+			writeTable(first, group.requests(), progress);
+			return;
+		}
+		CompletableFuture<Void> parallel = CompletableFuture.runAsync(
+			() -> writeTable(first, group.requests(), progress), legExecutor);
+		writeTable(second, group.requests(), progress);
+		parallel.join();
 	}
 
 	private void writeTable(CommitTable table, List<Pending> group, Map<Pending, Progress> progress) {
@@ -343,7 +375,10 @@ public class IngestCommitter implements SmartLifecycle {
 		}
 	}
 
-	private record Pending(IngestBatch batch, int permits, long enqueuedNanos, CompletableFuture<Void> outcome) {
+	private record Group(List<Pending> requests, Map<CommitTable, Integer> rows) {
+	}
+
+	private record Pending(IngestBatch batch, int bytes, int permits, long enqueuedNanos, CompletableFuture<Void> outcome) {
 	}
 
 	private static final class Progress {

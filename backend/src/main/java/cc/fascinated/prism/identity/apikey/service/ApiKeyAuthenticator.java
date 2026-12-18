@@ -56,7 +56,7 @@ public class ApiKeyAuthenticator {
 		if (principal.isPublic() && (origin == null || !principal.allowedOrigins().contains(origin))) {
 			throw invalidKey();
 		}
-		if (apiKey.projectArchivedAt() != null) {
+		if (apiKey.projectArchived()) {
 			throw new ApiException(HttpStatus.FORBIDDEN, "project_archived",
 				"The project is archived and no longer accepts events");
 		}

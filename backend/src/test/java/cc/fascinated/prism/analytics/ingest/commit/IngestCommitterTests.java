@@ -141,7 +141,7 @@ class IngestCommitterTests extends IntegrationTestBase {
 
 	private IngestCommitter committer(int maxRequests, Duration linger, int queueBytes) {
 		IngestCommitter committer = new IngestCommitter(new IngestCommitProperties(10_000, 1 << 24, maxRequests, linger,
-			queueBytes, Duration.ofSeconds(2), 1, Duration.ofSeconds(10)), inserter, ledger);
+			queueBytes, Duration.ofSeconds(2), 2, Duration.ofSeconds(10)), inserter, ledger);
 		committer.start();
 		return committer;
 	}
