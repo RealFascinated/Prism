@@ -46,7 +46,7 @@ export function MetricList({
 			{metrics.data && metrics.data.length > 0 && (
 				<ResponsiveTable
 					rows={metrics.data}
-					rowKey={(metric) => metric.name!}
+					rowKey={(metric) => metric.name}
 					columns={[
 						{
 							key: "name",
@@ -57,7 +57,7 @@ export function MetricList({
 								<Link
 									className="inline-flex items-center hover:underline max-md:min-h-10"
 									to="/$orgSlug/$projectSlug/metrics/$metric"
-									params={{ orgSlug, projectSlug, metric: metric.name! }}
+									params={{ orgSlug, projectSlug, metric: metric.name }}
 								>
 									{metric.name}
 								</Link>
@@ -75,7 +75,7 @@ export function MetricList({
 							className: "num",
 							cell: (metric) => (
 								<>
-									{metric.seriesCount?.toLocaleString(locale)}
+									{metric.seriesCount.toLocaleString(locale)}
 									{metric.overflowing && (
 										<Badge variant="destructive" className="ml-2">
 											Overflowing

@@ -5,13 +5,6 @@ import type {
 } from "./queries/domains"
 import type { DomainRow } from "./queries/domain-analytics"
 
-/** A join domain with the ID and revision the backend needs to edit or remove it. */
-export type ListedDomain = MinecraftDomain & {
-	id: string
-	host: string
-	revision: number
-}
-
 /** What the domain form holds, before it is normalised for the request. */
 export type DomainFormValues = {
 	host: string
@@ -41,21 +34,6 @@ export function normalizeDomainHost(host: string): string {
  */
 export function isDomainHostValid(host: string): boolean {
 	return host.length <= maxHostLength && hostPattern.test(host)
-}
-
-/**
- * Whether a domain carries the ID and revision that editing and removing it need.
- *
- * @param domain a domain as the backend lists it
- */
-export function isListedDomain(
-	domain: MinecraftDomain
-): domain is ListedDomain {
-	return (
-		domain.id !== undefined &&
-		domain.host !== undefined &&
-		domain.revision !== undefined
-	)
 }
 
 /**
@@ -96,7 +74,7 @@ export function buildDomainUpdateRequest(
  */
 export function withListedDomains(
 	rows: readonly DomainRow[],
-	listedDomains: readonly ListedDomain[]
+	listedDomains: readonly MinecraftDomain[]
 ): DomainRow[] {
 	const labelsWithRows = new Set(rows.map((row) => row.label))
 	const idleRows = listedDomains

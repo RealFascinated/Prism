@@ -38,11 +38,11 @@ export function UnusedMetrics({ projectId, canEdit }: UnusedMetricsProps) {
 
 	const rows = unused.data ?? []
 	const names = rows
-		.map((row) => row.name ?? "")
+		.map((row) => row.name)
 		.filter((name) => selected.has(name) && !pending.has(name))
 	const selectedPoints = rows
-		.filter((row) => names.includes(row.name ?? ""))
-		.reduce((total, row) => total + (row.points ?? 0), 0)
+		.filter((row) => names.includes(row.name))
+		.reduce((total, row) => total + row.points, 0)
 
 	function toggle(name: string, checked: boolean) {
 		setSelected((current) => {
@@ -113,7 +113,7 @@ export function UnusedMetrics({ projectId, canEdit }: UnusedMetricsProps) {
 						</TableHeader>
 						<TableBody>
 							{rows.map((row) => {
-								const name = row.name ?? ""
+								const name = row.name
 								const isPending = pending.has(name)
 								return (
 									<TableRow
@@ -125,7 +125,7 @@ export function UnusedMetrics({ projectId, canEdit }: UnusedMetricsProps) {
 											{row.lastSeen ? <Timestamp value={row.lastSeen} /> : "–"}
 										</TableCell>
 										<TableCell className="text-right tabular-nums">
-											{(row.points ?? 0).toLocaleString(locale)}
+											{row.points.toLocaleString(locale)}
 										</TableCell>
 										<TableCell className="text-right">
 											{isPending ? (

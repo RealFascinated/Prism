@@ -14,11 +14,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table"
-import {
-	isListedDomain,
-	type ListedDomain,
-	withListedDomains,
-} from "@/lib/domain-form"
+import { withListedDomains } from "@/lib/domain-form"
 import { formatValue } from "@/lib/formats"
 import { unattributedLabel } from "@/lib/game-values"
 import type { PackPageProps } from "@/lib/pack-pages"
@@ -180,9 +176,7 @@ export function DomainsPage({
 		? domainTrendLines(previousQuery.data)
 		: []
 	const timestamps = trendQuery.data?.timestamps ?? []
-	const listedDomains: ListedDomain[] = (domainsQuery.data ?? []).filter(
-		isListedDomain
-	)
+	const listedDomains = domainsQuery.data ?? []
 	const listedByHost = new Map(
 		listedDomains.map((domain) => [domain.host, domain] as const)
 	)

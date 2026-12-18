@@ -37,7 +37,7 @@ export function CreateDashboardDialog({
 				})
 				await navigate({
 					to: "/$orgSlug/$projectSlug/dashboards/$dashboardId",
-					params: { orgSlug, projectSlug, dashboardId: created.id! },
+					params: { orgSlug, projectSlug, dashboardId: created.id },
 				})
 			}}
 		/>

@@ -312,19 +312,41 @@ describe("ping sample", () => {
 		["partial", 2, "ready"],
 		["ok", 2, "ready"],
 	] as const)("status %s with %i groups is %s", (status, groupCount, state) => {
-		const groups = Array.from({ length: groupCount }, () => ({ samples: 40 }))
-		expect(pingStateOf({ status, groups })).toBe(state)
+		const groups = Array.from({ length: groupCount }, () => ({
+			actors: 40,
+			samples: 40,
+			p50: 20,
+			p95: 50,
+		}))
+		expect(
+			pingStateOf({
+				status,
+				event_name: "player_ping",
+				property: "ping_ms",
+				acquisition_dimension: "country",
+				groups,
+			})
+		).toBe(state)
 	})
 
-	test("a thin group is too few, a group without samples is unknown, never 0 ms", () => {
+	test("a thin group is too few, a group with enough samples shows its median and p95", () => {
 		expect(
-			pingFigureOf({ samples: pingSampleFloor - 1, p50: 20, p95: 50 })
+			pingFigureOf({
+				actors: 3,
+				samples: pingSampleFloor - 1,
+				p50: 20,
+				p95: 50,
+			})
 		).toEqual({
 			state: "too_few",
 		})
-		expect(pingFigureOf({ p50: 20, p95: 50 })).toEqual({ state: "unknown" })
 		expect(
-			pingFigureOf({ samples: pingSampleFloor, p50: 20, p95: 50 })
+			pingFigureOf({
+				actors: 40,
+				samples: pingSampleFloor,
+				p50: 20,
+				p95: 50,
+			})
 		).toEqual({
 			state: "value",
 			median: 20,

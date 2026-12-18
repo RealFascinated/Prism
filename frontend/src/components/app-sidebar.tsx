@@ -98,7 +98,7 @@ const DashboardMenuItem = memo(function SidebarDashboardItem({
 						params={{
 							orgSlug,
 							projectSlug,
-							dashboardId: dashboard.id!,
+							dashboardId: dashboard.id,
 						}}
 					/>
 				}
@@ -130,7 +130,7 @@ const DashboardMenuItem = memo(function SidebarDashboardItem({
 						<DropdownMenuItem
 							onClick={() =>
 								onToggleStar({
-									dashboardId: dashboard.id!,
+									dashboardId: dashboard.id,
 									starred: !dashboard.starred,
 								})
 							}
@@ -227,7 +227,7 @@ function DashboardsGroup({
 				submitLabel="Save"
 				initialValues={{ name: renaming?.name ?? "" }}
 				onSubmit={async (values) => {
-					await updateDashboardDetails(projectId, renaming!.id!, values)
+					await updateDashboardDetails(projectId, renaming!.id, values)
 					await refresh()
 				}}
 			/>
@@ -239,7 +239,7 @@ function DashboardsGroup({
 				confirmLabel="Delete"
 				destructive
 				onConfirm={async () => {
-					const deletedId = deleting!.id!
+					const deletedId = deleting!.id
 					await deleteDashboard(projectId, deletedId)
 					await refresh()
 					if (deletedId === dashboardId) {

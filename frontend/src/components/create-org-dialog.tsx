@@ -29,7 +29,7 @@ export function CreateOrgDialog({ open, onOpenChange }: CreateOrgDialogProps) {
 					throw toApiError(error, response)
 				}
 				await queryClient.invalidateQueries({ queryKey: queryKeys.orgs() })
-				return { slug: data.slug ?? values.slug }
+				return { slug: data.slug }
 			}}
 			onCreated={(created) =>
 				navigate({ to: "/$orgSlug", params: { orgSlug: created.slug } })

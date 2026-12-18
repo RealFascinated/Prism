@@ -203,7 +203,7 @@ function ApiKeyRow({ apiKey, canRevoke, onRevoke }: ApiKeyRowProps) {
 				<span className="text-xs text-muted-foreground">
 					{apiKey.keyPrefix}…
 				</span>
-				{apiKey.kind === "PUBLIC" && apiKey.allowedOrigins && (
+				{apiKey.kind === "PUBLIC" && (
 					<span className="text-xs break-all text-muted-foreground">
 						Origins: {apiKey.allowedOrigins.join(", ")}
 					</span>
@@ -278,7 +278,7 @@ function CreateKeyDialog({
 			})
 			form.reset()
 			onOpenChange(false)
-			onCreated(created.key ?? "")
+			onCreated(created.key)
 		},
 	})
 

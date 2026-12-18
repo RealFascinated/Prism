@@ -62,7 +62,7 @@ export function MetricDetail({
 	)
 	const timeRange = useMemo(() => ({ from: range, to: "now" }), [range])
 	const usage = cardinality.data
-	const overflowSince = usage?.top?.find(
+	const overflowSince = usage?.top.find(
 		(entry) => entry.name === metric
 	)?.overflowSince
 
@@ -141,14 +141,14 @@ export function MetricDetail({
 					</div>
 					<div className="flex flex-col gap-2">
 						<h2 className="text-[13px] font-medium">Labels</h2>
-						{(labels.data.keys ?? []).length === 0 ? (
+						{labels.data.keys.length === 0 ? (
 							<p className="text-sm text-muted-foreground">
 								This metric has no labels.
 							</p>
 						) : (
 							<ResponsiveTable
-								rows={labels.data.keys ?? []}
-								rowKey={(label) => label.key!}
+								rows={labels.data.keys}
+								rowKey={(label) => label.key}
 								columns={[
 									{
 										key: "label",
@@ -162,14 +162,14 @@ export function MetricDetail({
 										header: "Values",
 										align: "right",
 										className: "num",
-										cell: (label) => label.valueCount?.toLocaleString(locale),
+										cell: (label) => label.valueCount.toLocaleString(locale),
 									},
 									{
 										key: "series",
 										header: "Series",
 										align: "right",
 										className: "num",
-										cell: (label) => label.seriesCount?.toLocaleString(locale),
+										cell: (label) => label.seriesCount.toLocaleString(locale),
 									},
 								]}
 							/>

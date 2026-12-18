@@ -34,7 +34,7 @@ export function GeoStatusPanel({ status }: { status: GeoStatus }) {
 				<dd>{formatInstant(status.lastRefresh)}</dd>
 			</dl>
 			<p className="text-muted-foreground">
-				{status.availability ? AVAILABILITY_HELP[status.availability] : null}
+				{AVAILABILITY_HELP[status.availability]}
 			</p>
 			{status.lastError ? (
 				<p role="alert" className="text-destructive">

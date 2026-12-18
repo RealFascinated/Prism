@@ -48,10 +48,10 @@ function serverLabel(value: string): DimensionLabel {
 	}
 	const detail = [server.software, shortId(value)].filter(Boolean).join(" · ")
 	if (isDeletedServer(server)) {
-		return { name: deletedServerName(server.name ?? shortId(value)), detail }
+		return { name: deletedServerName(server.name), detail }
 	}
 	return {
-		name: server.name ?? shortId(value),
+		name: server.name,
 		detail,
 		note: server.archived_at ? "Archived" : undefined,
 	}

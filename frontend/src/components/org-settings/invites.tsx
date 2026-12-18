@@ -97,7 +97,7 @@ export function OrgInvitesSection({ orgId }: { orgId: string }) {
 								variant="outline"
 								size="sm"
 								disabled={resend.isPending}
-								onClick={() => resend.mutate(invite.id ?? "")}
+								onClick={() => resend.mutate(invite.id)}
 							>
 								Resend
 							</Button>

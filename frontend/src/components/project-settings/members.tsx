@@ -116,12 +116,12 @@ export function MembersSection({
 								<>
 									<RoleSelect
 										aria-label={`Role of ${member.displayName}`}
-										value={member.role ?? "VIEWER"}
+										value={member.role}
 										roles={projectRoles}
 										disabled={changeRole.isPending}
 										onChange={(role) =>
 											changeRole.mutate({
-												userId: member.userId ?? "",
+												userId: member.userId,
 												role,
 											})
 										}
@@ -197,7 +197,7 @@ function AddMemberDialog({
 	const candidates = (orgMembers.data ?? [])
 		.filter((member) => !existingUserIds.includes(member.userId))
 		.map((member) => ({
-			value: member.userId ?? "",
+			value: member.userId,
 			label: `${member.displayName} (${member.email})`,
 		}))
 

@@ -12,7 +12,14 @@ describe("twoFactorChallengeToken", () => {
 				challengeToken: "abc",
 			})
 		).toBe("abc")
-		expect(twoFactorChallengeToken({ email: "a@b.c" })).toBeUndefined()
+		expect(
+			twoFactorChallengeToken({
+				id: "01890a5d-ac96-774b-bcce-b302099a8057",
+				email: "a@b.c",
+				displayName: "Ada",
+				role: "USER",
+			})
+		).toBeUndefined()
 		expect(twoFactorChallengeToken(undefined)).toBeUndefined()
 	})
 })

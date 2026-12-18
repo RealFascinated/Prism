@@ -91,7 +91,7 @@ export function CreateProjectDialog({
 				await queryClient.invalidateQueries({
 					queryKey: queryKeys.orgProjects(orgId),
 				})
-				return { slug: data.slug ?? values.slug }
+				return { slug: data.slug }
 			}}
 			onCreated={(created) =>
 				navigate({

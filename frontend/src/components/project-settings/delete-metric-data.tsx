@@ -60,7 +60,7 @@ export function DeleteMetricData({
 	const [labelValue, setLabelValue] = useState("")
 	const [confirmOpen, setConfirmOpen] = useState(false)
 
-	const metricNames = (metrics.data ?? []).map((metric) => metric.name ?? "")
+	const metricNames = (metrics.data ?? []).map((metric) => metric.name)
 	const metric = metricNames.includes(metricChoice)
 		? metricChoice
 		: (metricNames[0] ?? "")
@@ -69,14 +69,14 @@ export function DeleteMetricData({
 		enabled: !!metric,
 	})
 	const labelKeys = (labels.data?.keys ?? [])
-		.map((entry) => entry.key ?? "")
+		.map((entry) => entry.key)
 		.filter((key) => key !== "__overflow__")
 	const activeKey = labelKeys.includes(labelKey) ? labelKey : allLabels
 	const labelValues = useQuery({
 		...metricLabelValuesQuery(projectId, metric, activeKey),
 		enabled: !!metric && activeKey !== allLabels,
 	})
-	const valueNames = (labelValues.data ?? []).map((entry) => entry.value ?? "")
+	const valueNames = (labelValues.data ?? []).map((entry) => entry.value)
 	const activeValue = valueNames.includes(labelValue)
 		? labelValue
 		: (valueNames[0] ?? "")

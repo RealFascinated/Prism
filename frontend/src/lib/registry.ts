@@ -157,7 +157,7 @@ export function useMetricLabelKeys(
 		...metricLabelsQuery(projectId, metric),
 		enabled: enabled && metric !== "",
 		select: (labels) =>
-			(labels.keys ?? []).flatMap((entry) => (entry.key ? [entry.key] : [])),
+			labels.keys.flatMap((entry) => (entry.key ? [entry.key] : [])),
 	})
 }
 

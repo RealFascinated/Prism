@@ -56,7 +56,7 @@ export function DashboardRevisions({
 	const [restoring, setRestoring] = useState<number | null>(null)
 	const [viewing, setViewing] = useState<number | null>(null)
 	const rows =
-		revisions.data?.pages.flatMap((page) => page.revisions ?? []) ?? []
+		revisions.data?.pages.flatMap((page) => page.revisions) ?? []
 	const currentNumber = rows[0]?.number
 
 	return (
@@ -137,13 +137,13 @@ export function DashboardRevisions({
 					actions={(revision) => (
 						<>
 							<DropdownMenuItem
-								onClick={() => setViewing(revision.number ?? null)}
+								onClick={() => setViewing(revision.number)}
 							>
 								View definition
 							</DropdownMenuItem>
 							{canRestore && revision.number !== currentNumber && (
 								<DropdownMenuItem
-									onClick={() => setRestoring(revision.number ?? null)}
+									onClick={() => setRestoring(revision.number)}
 								>
 									Restore
 								</DropdownMenuItem>

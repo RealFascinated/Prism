@@ -186,6 +186,6 @@ export function describeAuditEvent(event: AuditEvent): string {
 		case "dashboard.deleted":
 			return sentence("Deleted dashboard", name)
 		default:
-			return humanize(event.action ?? "Unknown action")
+			return humanize(event.action)
 	}
 }

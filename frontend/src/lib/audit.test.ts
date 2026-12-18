@@ -8,7 +8,17 @@ import {
 } from "./audit"
 
 function event(action: string, detail?: unknown): AuditEvent {
-	return { action, detail }
+	return {
+		id: "01890a5d-ac96-774b-bcce-b302099a8057",
+		action,
+		actorEmail: "owner@example.com",
+		targetType: "user",
+		targetId: "01890a5d-ac96-774b-bcce-b302099a8058",
+		detail,
+		ip: "203.0.113.7",
+		userAgent: "Mozilla/5.0",
+		createdAt: "2026-12-17T10:00:00Z",
+	}
 }
 
 describe("describeAuditEvent", () => {

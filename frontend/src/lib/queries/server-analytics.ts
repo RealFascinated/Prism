@@ -279,8 +279,8 @@ export function buildServerRows(
 		const row: ServerRow = {
 			id: server.id,
 			server,
-			name: server.name ?? server.id,
-			software: server.software ?? "",
+			name: server.name,
+			software: server.software,
 			status: serverStatus(server, nowMilliseconds),
 			proxyLink: proxyLinkOf(server, servers),
 			tickMetric,

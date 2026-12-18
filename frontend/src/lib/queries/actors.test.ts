@@ -58,7 +58,7 @@ describe("saveActorKind invalidation", () => {
 			queryClient,
 			"project-a",
 			"player",
-			{ expectedRevision: 2, rules: { kind: "player" } },
+			{ expectedRevision: 2, preset: "player" },
 			client
 		).catch((error: unknown) => error)
 

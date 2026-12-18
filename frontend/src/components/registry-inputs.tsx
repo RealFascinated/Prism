@@ -170,9 +170,7 @@ type ActorKindSelectProps = {
 export function ActorKindSelect({ projectId, ...props }: ActorKindSelectProps) {
 	const kinds = useQuery(actorKindsQuery(projectId))
 	const options = Object.fromEntries(
-		(kinds.data ?? []).flatMap((kind): [string, string][] =>
-			kind.kind ? [[kind.kind, kind.label ?? kind.kind]] : []
-		)
+		(kinds.data ?? []).map((kind): [string, string] => [kind.kind, kind.label])
 	)
 	return <OptionSelect {...props} options={options} className="w-full" />
 }

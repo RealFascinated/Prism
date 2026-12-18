@@ -48,8 +48,8 @@ export function ActorFields({
 	acquisitionGroup,
 	acquisitionDimension,
 }: ActorFieldsProps) {
-	const streams = kind?.rules?.streams ?? []
-	const dimensions = kind?.rules?.acquisition ?? []
+	const streams = kind?.rules.streams ?? []
+	const dimensions = kind?.rules.acquisition ?? []
 	const streamOptions: Record<string, string> = {
 		[allStreamsKey]: "All streams",
 		...Object.fromEntries(

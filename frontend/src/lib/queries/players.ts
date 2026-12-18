@@ -718,8 +718,8 @@ export function pingRowsOf(groups: readonly ActorSampleGroup[]): PingRow[] {
 	return groups
 		.map((group) => ({
 			value: group.value ?? null,
-			actors: group.actors ?? 0,
-			samples: group.samples ?? 0,
+			actors: group.actors,
+			samples: group.samples,
 			figure: pingFigureOf(group),
 		}))
 		.sort((first, second) => {

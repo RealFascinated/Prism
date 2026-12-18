@@ -9,6 +9,11 @@ import {
 const queuedServer: MinecraftServer = {
 	id: "01890a5d-ac96-774b-bcce-b302099a8057",
 	name: "lobby",
+	software: "paper",
+	plugin_version: "1.2.0",
+	first_seen: "2026-01-01T00:00:00Z",
+	last_seen: "2026-12-17T11:00:00Z",
+	revision: 4,
 	deletion_state: "DELETING",
 	deletion_stage: "DELETING_EVENTS",
 	completed_units: 3,

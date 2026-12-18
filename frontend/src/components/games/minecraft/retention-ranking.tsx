@@ -82,12 +82,9 @@ export function RetentionRankingCard({
 		enabled: enabled && dimension === "join_host",
 	})
 	const displayNames = new Map(
-		(domains.data ?? [])
-			.filter(
-				(domain) =>
-					domain.host !== undefined && domain.display_name !== undefined
-			)
-			.map((domain) => [domain.host as string, domain.display_name as string])
+		(domains.data ?? []).flatMap((domain): [string, string][] =>
+			domain.display_name === undefined ? [] : [[domain.host, domain.display_name]]
+		)
 	)
 	const rows = query.data
 		? rankRetention(entrantGroups(query.data, dimension), retentionSampleFloor)

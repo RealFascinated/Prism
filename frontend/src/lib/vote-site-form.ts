@@ -4,12 +4,9 @@ import type {
 	MinecraftVoteSiteUpdateRequest,
 } from "./queries/vote-sites"
 
-/** A vote site with the ID and revision the backend needs to edit or remove it. */
+/** A vote site that names its reporter, which editing and removing it need. */
 export type ListedVoteSite = MinecraftVoteSite & {
-	id: string
-	site: string
 	reporter_id: string
-	revision: number
 }
 
 /** What the vote site form holds, before it is normalised for the request. */
@@ -99,17 +96,12 @@ export function buildVoteSiteUpdateRequest(
 }
 
 /**
- * Whether a vote site carries the ID, site, reporter and revision that editing and removing it need.
+ * Whether a vote site names its reporter, which editing and removing it need.
  *
  * @param site a vote site as the backend lists it
  */
 export function isListedVoteSite(
 	site: MinecraftVoteSite
 ): site is ListedVoteSite {
-	return (
-		site.id !== undefined &&
-		site.site !== undefined &&
-		site.reporter_id !== undefined &&
-		site.revision !== undefined
-	)
+	return site.reporter_id !== undefined
 }

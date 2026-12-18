@@ -11,19 +11,19 @@ import {
 	buildDomainUpdateRequest,
 	type DomainFormValues,
 	isDomainHostValid,
-	type ListedDomain,
 	normalizeDomainHost,
 } from "@/lib/domain-form"
 import {
 	createMinecraftDomain,
 	deleteMinecraftDomain,
+	type MinecraftDomain,
 	updateMinecraftDomain,
 } from "@/lib/queries/domains"
 
 type DomainDialogProps = {
 	projectId: string
 	/** The domain being edited; left out when adding one. */
-	domain?: ListedDomain
+	domain?: MinecraftDomain
 	/** The host an add starts with, so an unlisted host in the table can be adopted. */
 	initialHost?: string
 	onOpenChange: (open: boolean) => void
@@ -128,7 +128,7 @@ export function DomainDialog({
 
 type DomainRemoveDialogProps = {
 	projectId: string
-	domain: ListedDomain
+	domain: MinecraftDomain
 	onOpenChange: (open: boolean) => void
 }
 

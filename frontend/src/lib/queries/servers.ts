@@ -54,8 +54,8 @@ export async function setMinecraftServerArchived(
 	server: MinecraftServer,
 	archived: boolean
 ): Promise<void> {
-	const serverId = server.id ?? ""
-	const body = { expected_revision: server.revision ?? 0 }
+	const serverId = server.id
+	const body = { expected_revision: server.revision }
 	if (archived) {
 		requireOk(
 			await api.POST(

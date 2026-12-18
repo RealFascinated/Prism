@@ -1492,24 +1492,24 @@ export interface components {
 		}
 		MinecraftServerResponse: {
 			/** Format: uuid */
-			id?: string
-			name?: string
-			software?: string
-			plugin_version?: string
+			id: string
+			name: string
+			software: string
+			plugin_version: string
 			game_version?: string
 			/** Format: date-time */
-			first_seen?: string
+			first_seen: string
 			/** Format: date-time */
-			last_seen?: string
+			last_seen: string
 			/** Format: date-time */
 			archived_at?: string
 			/** Format: int64 */
-			revision?: number
+			revision: number
 			/** Format: uuid */
 			proxy_id?: string
 			proxy_backend?: string
 			/** @enum {string} */
-			deletion_state?: "ACTIVE" | "DELETING" | "DELETED"
+			deletion_state: "ACTIVE" | "DELETING" | "DELETED"
 			/** @enum {string} */
 			deletion_stage?:
 				| "DRAINING_INGEST"
@@ -1517,9 +1517,9 @@ export interface components {
 				| "DELETING_METRICS"
 				| "DELETING_SERIES"
 			/** Format: int32 */
-			completed_units?: number
+			completed_units: number
 			/** Format: int32 */
-			total_units?: number
+			total_units: number
 			last_error_code?: string
 			/** Format: date-time */
 			deleted_at?: string
@@ -1527,7 +1527,7 @@ export interface components {
 		All: {
 			type: "All"
 		} & (Omit<components["schemas"]["SegmentNode"], "type"> & {
-			nodes?: (
+			nodes: (
 				| components["schemas"]["All"]
 				| components["schemas"]["Any"]
 				| components["schemas"]["EventCount"]
@@ -1539,7 +1539,7 @@ export interface components {
 		Any: {
 			type: "Any"
 		} & (Omit<components["schemas"]["SegmentNode"], "type"> & {
-			nodes?: (
+			nodes: (
 				| components["schemas"]["All"]
 				| components["schemas"]["Any"]
 				| components["schemas"]["EventCount"]
@@ -1551,7 +1551,7 @@ export interface components {
 		EventCount: {
 			type: "EventCount"
 		} & (Omit<components["schemas"]["SegmentNode"], "type"> & {
-			event_name?: string
+			event_name: string
 			/** Format: int32 */
 			min?: number
 			/** Format: int32 */
@@ -1564,7 +1564,7 @@ export interface components {
 		FirstOccurrence: {
 			type: "FirstOccurrence"
 		} & (Omit<components["schemas"]["SegmentNode"], "type"> & {
-			event_name?: string
+			event_name: string
 			/** Format: date */
 			from?: string
 			/** Format: date */
@@ -1573,7 +1573,7 @@ export interface components {
 		Not: {
 			type: "Not"
 		} & (Omit<components["schemas"]["SegmentNode"], "type"> & {
-			node?:
+			node:
 				| components["schemas"]["All"]
 				| components["schemas"]["Any"]
 				| components["schemas"]["EventCount"]
@@ -1584,9 +1584,9 @@ export interface components {
 		PropertyEquals: {
 			type: "PropertyEquals"
 		} & (Omit<components["schemas"]["SegmentNode"], "type"> & {
-			event_name?: string
-			property?: string
-			value?: string
+			event_name: string
+			property: string
+			value: string
 			/** Format: date */
 			from?: string
 			/** Format: date */
@@ -1610,13 +1610,13 @@ export interface components {
 		}
 		SegmentResponse: {
 			/** Format: uuid */
-			id?: string
-			name?: string
+			id: string
+			name: string
 			/** Format: int64 */
-			revision?: number
+			revision: number
 			/** Format: date-time */
-			updated_at?: string
-			predicate?:
+			updated_at: string
+			predicate:
 				| components["schemas"]["All"]
 				| components["schemas"]["Any"]
 				| components["schemas"]["EventCount"]
@@ -1634,16 +1634,16 @@ export interface components {
 		}
 		MinecraftVoteSiteResponse: {
 			/** Format: uuid */
-			id?: string
-			site?: string
-			name?: string
+			id: string
+			site: string
+			name: string
 			/** Format: uuid */
 			reporter_id?: string
-			enabled?: boolean
+			enabled: boolean
 			/** Format: int64 */
-			revision?: number
+			revision: number
 			/** Format: date-time */
-			updated_at?: string
+			updated_at: string
 		}
 		MinecraftDomainUpdateRequest: {
 			/** @example play.example.com */
@@ -1655,31 +1655,31 @@ export interface components {
 		}
 		MinecraftDomainResponse: {
 			/** Format: uuid */
-			id?: string
-			host?: string
+			id: string
+			host: string
 			display_name?: string
 			notes?: string
 			/** Format: int64 */
-			revision?: number
+			revision: number
 			/** Format: date-time */
-			updated_at?: string
+			updated_at: string
 		}
 		ProjectResponse: {
 			/** Format: uuid */
-			id?: string
+			id: string
 			/** Format: uuid */
-			orgId?: string
-			slug?: string
-			name?: string
-			type?: string
+			orgId: string
+			slug: string
+			name: string
+			type: string
 			/** Format: int32 */
-			retentionDays?: number
+			retentionDays: number
 			/** @enum {string} */
-			role?: "VIEWER" | "EDITOR" | "ADMIN"
+			role: "VIEWER" | "EDITOR" | "ADMIN"
 			/** Format: date-time */
-			createdAt?: string
+			createdAt: string
 			/** Format: date-time */
-			archivedAt?: string
+			archivedAt: string
 			/**
 			 * Format: date-time
 			 * @description When the icon was last set; empty when the project has no icon
@@ -1699,24 +1699,24 @@ export interface components {
 		}
 		DashboardResponse: {
 			/** Format: uuid */
-			id?: string
-			name?: string
-			definition?: unknown
+			id: string
+			name: string
+			definition: unknown
 			/**
 			 * Format: int32
 			 * @description Send this back when updating
 			 */
-			version?: number
-			starred?: boolean
+			version: number
+			starred: boolean
 			/** Format: date-time */
-			createdAt?: string
+			createdAt: string
 			/** Format: date-time */
-			updatedAt?: string
+			updatedAt: string
 		}
 		Acquisition: {
-			key?: string
+			key: string
 			/** @enum {string} */
-			format?:
+			format:
 				| "CANONICAL_UUID"
 				| "UUIDV7"
 				| "DNS"
@@ -1725,15 +1725,15 @@ export interface components {
 				| "ENUM"
 				| "TEXT"
 			/** Format: int32 */
-			maxLength?: number
-			values?: string[]
-			event?: string
+			maxLength: number
+			values: string[]
+			event: string
 		}
 		ActivityWindow: {
-			activeKey?: string
-			windowKey?: string
+			activeKey: string
+			windowKey: string
 			/** Format: int64 */
-			maxWindowMillis?: number
+			maxWindowMillis: number
 		}
 		ActorKindRequest: {
 			/**
@@ -1748,12 +1748,12 @@ export interface components {
 		}
 		ActorRules: {
 			/** Format: int32 */
-			version?: number
-			kind?: string
-			label?: string
-			keyKinds?: ("SECRET" | "PUBLIC")[]
-			identity?: components["schemas"]["Identity"]
-			required?: {
+			version: number
+			kind: string
+			label: string
+			keyKinds: ("SECRET" | "PUBLIC")[]
+			identity: components["schemas"]["Identity"]
+			required: {
 				[key: string]:
 					| "CANONICAL_UUID"
 					| "UUIDV7"
@@ -1763,20 +1763,20 @@ export interface components {
 					| "ENUM"
 					| "TEXT"
 			}
-			partition?: string
+			partition: string
 			/** @enum {string} */
-			mode?: "NONE" | "LIFECYCLE" | "INACTIVITY"
-			streams?: components["schemas"]["Stream"][]
+			mode: "NONE" | "LIFECYCLE" | "INACTIVITY"
+			streams: components["schemas"]["Stream"][]
 			/** Format: int32 */
-			inactivitySeconds?: number
-			activity?: string[]
-			acquisition?: components["schemas"]["Acquisition"][]
-			splits?: string[]
+			inactivitySeconds: number
+			activity: string[]
+			acquisition: components["schemas"]["Acquisition"][]
+			splits: string[]
 		}
 		Identity: {
-			field?: string
+			field: string
 			/** @enum {string} */
-			format?:
+			format:
 				| "CANONICAL_UUID"
 				| "UUIDV7"
 				| "DNS"
@@ -1786,40 +1786,40 @@ export interface components {
 				| "TEXT"
 		}
 		Stream: {
-			id?: string
-			movesPartition?: boolean
-			layers?: string[]
-			join?: string
-			heartbeat?: string
-			quit?: string
-			switchEvent?: string
+			id: string
+			movesPartition: boolean
+			layers: string[]
+			join: string
+			heartbeat: string
+			quit: string
+			switchEvent: string
 			/** Format: int32 */
-			graceSeconds?: number
-			keys?: components["schemas"]["StreamKeys"]
+			graceSeconds: number
+			keys: components["schemas"]["StreamKeys"]
 		}
 		StreamKeys: {
-			partitionTo?: string
-			partitionFrom?: string
+			partitionTo: string
+			partitionFrom: string
 			/** Format: int32 */
-			maxNameLength?: number
-			grace?: string
+			maxNameLength: number
+			grace: string
 			/** Format: int64 */
-			maxGraceMillis?: number
-			activity?: components["schemas"]["ActivityWindow"]
+			maxGraceMillis: number
+			activity: components["schemas"]["ActivityWindow"]
 		}
 		ActorKindResponse: {
-			kind?: string
-			label?: string
+			kind: string
+			label: string
 			/** Format: int64 */
-			revision?: number
+			revision: number
 			/** @description Whether a newer revision is waiting to be rebuilt; the rules below are still the published ones */
-			pending?: boolean
+			pending: boolean
 			/**
 			 * Format: date-time
 			 * @description Data is covered up to this time; null until the kind has been built
 			 */
 			receiptUntil?: string
-			rules?: components["schemas"]["ActorRules"]
+			rules: components["schemas"]["ActorRules"]
 		}
 		CreateAccessTokenRequest: {
 			name: string
@@ -1834,22 +1834,22 @@ export interface components {
 		}
 		AccessTokenResponse: {
 			/** Format: uuid */
-			id?: string
-			name?: string
-			tokenPrefix?: string
-			scopes?: ("dashboards:read" | "dashboards:write")[]
+			id: string
+			name: string
+			tokenPrefix: string
+			scopes: ("dashboards:read" | "dashboards:write")[]
 			projectIds?: string[]
 			/** Format: date-time */
 			expiresAt?: string
 			/** Format: date-time */
 			lastUsedAt?: string
 			/** Format: date-time */
-			createdAt?: string
+			createdAt: string
 		}
 		CreatedAccessTokenResponse: {
 			/** @description The full token. Shown only once, so copy it now */
-			token?: string
-			accessToken?: components["schemas"]["AccessTokenResponse"]
+			token: string
+			accessToken: components["schemas"]["AccessTokenResponse"]
 		}
 		SetupRequest: {
 			/** Format: email */
@@ -1859,11 +1859,11 @@ export interface components {
 		}
 		UserResponse: {
 			/** Format: uuid */
-			id?: string
-			email?: string
-			displayName?: string
+			id: string
+			email: string
+			displayName: string
 			/** @enum {string} */
-			role?: "USER" | "ADMIN"
+			role: "USER" | "ADMIN"
 		}
 		SegmentRequest: {
 			/** @example Returning players */
@@ -2352,22 +2352,22 @@ export interface components {
 		}
 		ActorSample: {
 			status: string
-			event_name?: string
-			property?: string
-			acquisition_dimension?: string
+			event_name: string
+			property: string
+			acquisition_dimension: string
 			groups: components["schemas"]["ActorSampleGroup"][]
 		}
 		ActorSampleGroup: {
 			/** @description The acquisition value. Null for the Unknown group, where the dimension has no value. */
 			value?: string
 			/** Format: int64 */
-			actors?: number
+			actors: number
 			/** Format: int64 */
-			samples?: number
+			samples: number
 			/** Format: double */
-			p50?: number
+			p50: number
 			/** Format: double */
-			p95?: number
+			p95: number
 		}
 		CohortMatrix: {
 			/** @enum {string} */
@@ -2380,7 +2380,7 @@ export interface components {
 			minimum_cohort: number
 			split?: string
 			/** Format: date */
-			history_from?: string
+			history_from: string
 			rows: components["schemas"]["CohortMatrixRow"][]
 			/** Format: int64 */
 			suppressed_rows: number
@@ -2413,28 +2413,14 @@ export interface components {
 			suppressed: boolean
 			cells: components["schemas"]["CohortMatrixCell"][]
 		}
-		Group: {
-			/** @enum {string} */
-			group: "matched" | "unmatched"
-			/** Format: int64 */
-			size: number
-			/** Format: int64 */
-			returned?: number
-			/** Format: double */
-			return_rate?: number
-			/** Format: double */
-			mean_connected_ms?: number
-			/** @enum {string} */
-			status: "ok" | "suppressed"
-		}
 		PresenceAcquisition: {
 			/** Format: int64 */
-			total?: number
+			total: number
 			/** Format: int64 */
-			incomplete?: number
-			groups?: components["schemas"]["Group"][]
+			incomplete: number
+			groups: components["schemas"]["PresenceResultGroup"][]
 			/** Format: int64 */
-			remainder?: number
+			remainder: number
 		}
 		PresenceResult: {
 			measure: string
@@ -2461,6 +2447,11 @@ export interface components {
 			/** Format: int64 */
 			total_groups?: number
 			acquisition?: components["schemas"]["PresenceAcquisition"]
+		}
+		PresenceResultGroup: {
+			label?: string
+			/** Format: int64 */
+			count: number
 		}
 		QueryColumn: {
 			key: string
@@ -2561,19 +2552,33 @@ export interface components {
 			outcome_day: string
 			/** Format: int32 */
 			minimum_sample: number
-			groups: components["schemas"]["Group"][]
+			groups: components["schemas"]["SegmentComparisonGroup"][]
+		}
+		SegmentComparisonGroup: {
+			/** @enum {string} */
+			group: "matched" | "unmatched"
+			/** Format: int64 */
+			size: number
+			/** Format: int64 */
+			returned?: number
+			/** Format: double */
+			return_rate?: number
+			/** Format: double */
+			mean_connected_ms?: number
+			/** @enum {string} */
+			status: "ok" | "suppressed"
 		}
 		Series: {
 			group?: {
 				[key: string]: string
 			}
 			/** Format: int64 */
-			current?: number
-			ccu?: (number | null)[]
-			pcu?: (number | null)[]
+			current: number
+			ccu: (number | null)[]
+			pcu: (number | null)[]
 			peak_at?: (number | null)[]
 			/** Format: int64 */
-			peak?: number
+			peak: number
 			/** Format: int64 */
 			peak_time?: number | null
 		}
@@ -2622,7 +2627,7 @@ export interface components {
 			 * Format: int64
 			 * @description Points that would be deleted
 			 */
-			points?: number
+			points: number
 		}
 		AddProjectMemberRequest: {
 			/** Format: uuid */
@@ -2632,13 +2637,13 @@ export interface components {
 		}
 		ProjectMemberResponse: {
 			/** Format: uuid */
-			userId?: string
-			email?: string
-			displayName?: string
+			userId: string
+			email: string
+			displayName: string
 			/** @enum {string} */
-			role?: "VIEWER" | "EDITOR" | "ADMIN"
+			role: "VIEWER" | "EDITOR" | "ADMIN"
 			/** Format: date-time */
-			addedAt?: string
+			addedAt: string
 		}
 		CreateDashboardRequest: {
 			/** @description Unique within the project */
@@ -2655,23 +2660,23 @@ export interface components {
 		}
 		ApiKeyResponse: {
 			/** Format: uuid */
-			id?: string
-			name?: string
+			id: string
+			name: string
 			/** @enum {string} */
-			kind?: "SECRET" | "PUBLIC"
-			keyPrefix?: string
-			allowedOrigins?: string[]
+			kind: "SECRET" | "PUBLIC"
+			keyPrefix: string
+			allowedOrigins: string[]
 			/** Format: date-time */
-			createdAt?: string
+			createdAt: string
 			/** Format: date-time */
-			lastUsedAt?: string
+			lastUsedAt: string
 			/** Format: date-time */
-			revokedAt?: string
+			revokedAt: string
 		}
 		CreatedApiKeyResponse: {
 			/** @description The full key. Shown only once, so copy it now */
-			key?: string
-			apiKey?: components["schemas"]["ApiKeyResponse"]
+			key: string
+			apiKey: components["schemas"]["ApiKeyResponse"]
 		}
 		CreateOrgRequest: {
 			name: string
@@ -2679,13 +2684,13 @@ export interface components {
 		}
 		OrgResponse: {
 			/** Format: uuid */
-			id?: string
-			slug?: string
-			name?: string
+			id: string
+			slug: string
+			name: string
 			/** @enum {string} */
-			role?: "OWNER" | "ADMIN" | "MEMBER"
+			role: "OWNER" | "ADMIN" | "MEMBER"
 			/** Format: date-time */
-			createdAt?: string
+			createdAt: string
 		}
 		CreateProjectRequest: {
 			name: string
@@ -2714,24 +2719,24 @@ export interface components {
 		}
 		InviteResponse: {
 			/** Format: uuid */
-			id?: string
-			email?: string
+			id: string
+			email: string
 			/** @enum {string} */
-			orgRole?: "ADMIN" | "MEMBER"
-			projectGrants?: components["schemas"]["ProjectGrantResponse"][]
-			invitedByName?: string | null
+			orgRole: "ADMIN" | "MEMBER"
+			projectGrants: components["schemas"]["ProjectGrantResponse"][]
+			invitedByName: string | null
 			/** Format: date-time */
-			createdAt?: string
+			createdAt: string
 			/** Format: date-time */
-			expiresAt?: string
-			expired?: boolean
+			expiresAt: string
+			expired: boolean
 		}
 		ProjectGrantResponse: {
 			/** Format: uuid */
-			projectId?: string
-			projectName?: string
+			projectId: string
+			projectName: string
 			/** @enum {string} */
-			role?: "VIEWER" | "EDITOR" | "ADMIN"
+			role: "VIEWER" | "EDITOR" | "ADMIN"
 		}
 		IngestEvent: {
 			event_name: string
@@ -2794,8 +2799,8 @@ export interface components {
 		}
 		IngestResponse: {
 			/** Format: int32 */
-			accepted?: number
-			rejected?: components["schemas"]["RejectedEvent"][]
+			accepted: number
+			rejected: components["schemas"]["RejectedEvent"][]
 			/** Format: int32 */
 			accepted_metrics: number
 			/** Format: int32 */
@@ -2804,15 +2809,15 @@ export interface components {
 		}
 		RejectedEvent: {
 			/** Format: int32 */
-			index?: number
-			code?: string
-			message?: string
+			index: number
+			code: string
+			message: string
 		}
 		RejectedMetric: {
 			/** Format: int32 */
-			index?: number
-			code?: string
-			message?: string
+			index: number
+			code: string
+			message: string
 		}
 		TokenRequest: {
 			token: string
@@ -2831,9 +2836,9 @@ export interface components {
 		}
 		TwoFactorChallengeResponse: {
 			/** @enum {boolean} */
-			twoFactorRequired?: "true"
+			twoFactorRequired: "true"
 			/** @description Send with the code to /auth/login/2fa within 5 minutes */
-			challengeToken?: string
+			challengeToken: string
 		}
 		TwoFactorLoginRequest: {
 			challengeToken: string
@@ -2851,19 +2856,19 @@ export interface components {
 		}
 		AcceptedInviteResponse: {
 			/** Format: uuid */
-			orgId?: string
-			user?: components["schemas"]["UserResponse"]
+			orgId: string
+			user: components["schemas"]["UserResponse"]
 		}
 		TwoFactorSetupResponse: {
-			secret?: string
-			otpauthUri?: string
+			secret: string
+			otpauthUri: string
 		}
 		RegenerateRecoveryCodesRequest: {
 			password: string
 			code: string
 		}
 		RecoveryCodesResponse: {
-			recoveryCodes?: string[]
+			recoveryCodes: string[]
 		}
 		EnableTwoFactorRequest: {
 			code: string
@@ -2895,26 +2900,26 @@ export interface components {
 		}
 		OrgMemberResponse: {
 			/** Format: uuid */
-			userId?: string
-			email?: string
-			displayName?: string
+			userId: string
+			email: string
+			displayName: string
 			/** @enum {string} */
-			role?: "OWNER" | "ADMIN" | "MEMBER"
+			role: "OWNER" | "ADMIN" | "MEMBER"
 			/** Format: date-time */
-			joinedAt?: string
+			joinedAt: string
 		}
 		SetupStatusResponse: {
-			setupRequired?: boolean
+			setupRequired: boolean
 		}
 		PropertyResponse: {
-			eventName?: string
-			key?: string
+			eventName: string
+			key: string
 			/** @description string, number, boolean, array or the raw type; several when senders mix types */
-			types?: string[]
+			types: string[]
 			/** Format: date-time */
-			firstSeen?: string
+			firstSeen: string
 			/** Format: date-time */
-			lastSeen?: string
+			lastSeen: string
 		}
 		PropertyValue: {
 			value: string
@@ -2925,101 +2930,101 @@ export interface components {
 			values: components["schemas"]["PropertyValue"][]
 		}
 		PackEventResponse: {
-			name?: string
-			label?: string
-			layers?: string[]
-			firstActivity?: boolean
+			name: string
+			label: string
+			layers: string[]
+			firstActivity: boolean
 		}
 		PackMetricResponse: {
-			name?: string
-			label?: string
-			labels?: string[]
+			name: string
+			label: string
+			labels: string[]
 		}
 		PresetResponse: {
-			id?: string
-			kind?: string
-			label?: string
+			id: string
+			kind: string
+			label: string
 		}
 		ProjectPackResponse: {
-			type?: string
-			label?: string
-			pages?: string[]
-			presets?: components["schemas"]["PresetResponse"][]
-			events?: components["schemas"]["PackEventResponse"][]
-			metrics?: components["schemas"]["PackMetricResponse"][]
+			type: string
+			label: string
+			pages: string[]
+			presets: components["schemas"]["PresetResponse"][]
+			events: components["schemas"]["PackEventResponse"][]
+			metrics: components["schemas"]["PackMetricResponse"][]
 		}
 		MetricResponse: {
-			name?: string
+			name: string
 			/** @description counter, gauge or histogram */
-			kind?: string
+			kind: string
 			/**
 			 * Format: int64
 			 * @description Series of the metric, not counting the overflow series
 			 */
-			seriesCount?: number
+			seriesCount: number
 			/** @description Whether new series were folded into the overflow series because the series limit was reached */
-			overflowing?: boolean
+			overflowing: boolean
 			/** Format: date-time */
-			firstSeen?: string
+			firstSeen: string
 			/** Format: date-time */
-			lastSeen?: string
+			lastSeen: string
 		}
 		MetricSeriesResponse: {
-			labels?: {
+			labels: {
 				[key: string]: string
 			}
-			kind?: string
+			kind: string
 			/** Format: date-time */
-			firstSeen?: string
+			firstSeen: string
 			/** Format: date-time */
-			lastSeen?: string
+			lastSeen: string
 		}
 		MetricLabelKey: {
-			key?: string
+			key: string
 			/** Format: int64 */
-			valueCount?: number
+			valueCount: number
 			/** Format: int64 */
-			seriesCount?: number
+			seriesCount: number
 		}
 		MetricLabelsResponse: {
-			metric?: string
+			metric: string
 			/** @description counter, gauge or histogram */
-			kind?: string
+			kind: string
 			/**
 			 * Format: int64
 			 * @description Series of the metric, not counting the overflow series
 			 */
-			seriesCount?: number
+			seriesCount: number
 			/** @description Whether new series were folded into the overflow series because the series limit was reached */
-			overflowing?: boolean
+			overflowing: boolean
 			/** @description Label keys in alphabetical order; `__overflow__` is listed when the metric overflowed */
-			keys?: components["schemas"]["MetricLabelKey"][]
+			keys: components["schemas"]["MetricLabelKey"][]
 		}
 		MetricLabelValue: {
-			value?: string
+			value: string
 			/** Format: int64 */
-			seriesCount?: number
+			seriesCount: number
 		}
 		UnusedMetricResponse: {
-			name?: string
+			name: string
 			/** @description counter, gauge or histogram */
-			kind?: string
+			kind: string
 			/** Format: date-time */
-			lastSeen?: string
+			lastSeen: string
 			/**
 			 * Format: int64
 			 * @description Points still stored for the metric
 			 */
-			points?: number
+			points: number
 		}
 		MetricCardinalityEntry: {
-			name?: string
-			kind?: string
+			name: string
+			kind: string
 			/**
 			 * Format: int64
 			 * @description Series of the metric, not counting the overflow series
 			 */
-			seriesCount?: number
+			seriesCount: number
 			/**
 			 * Format: date-time
 			 * @description When the overflow series was first written; absent when the metric has not overflowed
@@ -3031,51 +3036,51 @@ export interface components {
 			 * Format: int64
 			 * @description Series in the project, not counting overflow series
 			 */
-			projectSeries?: number
+			projectSeries: number
 			/** Format: int64 */
-			maxSeriesPerProject?: number
+			maxSeriesPerProject: number
 			/** Format: int64 */
-			maxSeriesPerMetric?: number
+			maxSeriesPerMetric: number
 			/** Format: int64 */
-			metricCount?: number
+			metricCount: number
 			/**
 			 * Format: int64
 			 * @description Metrics that have an overflow series
 			 */
-			overflowingMetrics?: number
+			overflowingMetrics: number
 			/** @description The metrics with the most series, most first */
-			top?: components["schemas"]["MetricCardinalityEntry"][]
+			top: components["schemas"]["MetricCardinalityEntry"][]
 		}
 		EventNameResponse: {
-			name?: string
+			name: string
 			/** Format: date-time */
-			firstSeen?: string
+			firstSeen: string
 			/** Format: date-time */
-			lastSeen?: string
+			lastSeen: string
 		}
 		DashboardSummaryResponse: {
 			/** Format: uuid */
-			id?: string
-			name?: string
+			id: string
+			name: string
 			/** @description Whether you starred it */
-			starred?: boolean
+			starred: boolean
 			/** Format: int32 */
-			version?: number
+			version: number
 			/** Format: date-time */
-			updatedAt?: string
+			updatedAt: string
 		}
 		DashboardRevisionPage: {
 			/** @description Newest first */
-			revisions?: components["schemas"]["DashboardRevisionSummaryResponse"][]
+			revisions: components["schemas"]["DashboardRevisionSummaryResponse"][]
 			/** @description Pass as cursor to get the next page; null on the last page */
 			nextCursor?: string
 		}
 		DashboardRevisionSummaryResponse: {
 			/** Format: int32 */
-			number?: number
-			name?: string
+			number: number
+			name: string
 			/** Format: date-time */
-			createdAt?: string
+			createdAt: string
 			/**
 			 * Format: uuid
 			 * @description Null when the account is gone
@@ -3095,11 +3100,11 @@ export interface components {
 		}
 		DashboardRevisionResponse: {
 			/** Format: int32 */
-			number?: number
-			name?: string
-			definition?: unknown
+			number: number
+			name: string
+			definition: unknown
 			/** Format: date-time */
-			createdAt?: string
+			createdAt: string
 			/**
 			 * Format: uuid
 			 * @description Null when the account is gone
@@ -3179,38 +3184,38 @@ export interface components {
 			active_ms?: number
 		}
 		ActorPresetResponse: {
-			preset?: string
-			kind?: string
-			label?: string
-			rules?: components["schemas"]["ActorRules"]
+			preset: string
+			kind: string
+			label: string
+			rules: components["schemas"]["ActorRules"]
 		}
 		ProjectTypeResponse: {
-			type?: string
-			label?: string
+			type: string
+			label: string
 		}
 		AuditEventPage: {
-			events?: components["schemas"]["AuditEventResponse"][]
+			events: components["schemas"]["AuditEventResponse"][]
 			nextCursor?: string
 		}
 		AuditEventResponse: {
 			/** Format: uuid */
-			id?: string
-			action?: string
+			id: string
+			action: string
 			/** Format: uuid */
 			actorUserId?: string
 			actorName?: string
-			actorEmail?: string
+			actorEmail: string
 			/** Format: uuid */
 			orgId?: string
 			/** Format: uuid */
 			projectId?: string
-			targetType?: string
-			targetId?: string
-			detail?: components["schemas"]["JsonNode"]
-			ip?: string
-			userAgent?: string
+			targetType: string
+			targetId: string
+			detail: components["schemas"]["JsonNode"]
+			ip: string
+			userAgent: string
 			/** Format: date-time */
-			createdAt?: string
+			createdAt: string
 		}
 		JsonNode: unknown
 		MinecraftProtocolVersionResponse: {
@@ -3219,29 +3224,29 @@ export interface components {
 			label: string
 		}
 		InvitePreviewResponse: {
-			orgName?: string
-			invitedByName?: string | null
-			email?: string
+			orgName: string
+			invitedByName: string | null
+			email: string
 			/** @enum {string} */
-			orgRole?: "ADMIN" | "MEMBER"
+			orgRole: "ADMIN" | "MEMBER"
 			/** @description True when the address already has an account, so the invitee signs in instead of choosing a password */
-			hasAccount?: boolean
+			hasAccount: boolean
 		}
 		TwoFactorStatusResponse: {
-			enabled?: boolean
+			enabled: boolean
 			/** Format: int64 */
-			recoveryCodesRemaining?: number
+			recoveryCodesRemaining: number
 		}
 		MetricsLocationResponse: {
 			/** Format: uuid */
-			projectId?: string
-			projectSlug?: string
-			definition?: unknown
+			projectId: string
+			projectSlug: string
+			definition: unknown
 		}
 		GeoStatusResponse: {
-			enabled?: boolean
+			enabled: boolean
 			/** @enum {string} */
-			availability?:
+			availability:
 				| "disabled"
 				| "license key missing"
 				| "not downloaded"

@@ -262,7 +262,7 @@ export function sortDashboards(dashboards: DashboardSummary[]) {
 	return [...dashboards].sort(
 		(a, b) =>
 			Number(b.starred) - Number(a.starred) ||
-			(a.name ?? "").localeCompare(b.name ?? "")
+			a.name.localeCompare(b.name)
 	)
 }
 
@@ -310,7 +310,7 @@ export async function updateDashboardDetails(
 			body: {
 				...values,
 				definition: current.definition,
-				version: current.version ?? 0,
+				version: current.version,
 			},
 		}
 	)

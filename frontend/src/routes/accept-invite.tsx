@@ -70,11 +70,11 @@ function AcceptInvitePage() {
 		)
 	}
 
-	const organisation = preview.orgName ?? ""
+	const organisation = preview.orgName
 	const title = preview.invitedByName
 		? `${preview.invitedByName} invited you to ${organisation}`
 		: `You're invited to ${organisation}`
-	const email = preview.email ?? ""
+	const email = preview.email
 
 	return (
 		<AuthCard title={title} description={`Joining as ${email}.`}>

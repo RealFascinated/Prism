@@ -128,7 +128,7 @@ function AccessTokenRow({
 			<div className="flex min-w-0 flex-1 flex-col gap-1">
 				<div className="flex flex-wrap items-center gap-2">
 					<span className="font-medium">{token.name}</span>
-					{displayScopes(token.scopes ?? []).map((scope) => (
+					{displayScopes(token.scopes).map((scope) => (
 						<Badge key={scope} variant="secondary">
 							{scopeLabel(scope)}
 						</Badge>
@@ -251,7 +251,7 @@ function CreateTokenDialog({
 					},
 				})
 			)
-			return created.token ?? ""
+			return created.token
 		},
 		onSuccess: async (token) => {
 			await queryClient.invalidateQueries({

@@ -78,15 +78,17 @@ describe("vote site request building", () => {
 		})
 	})
 
-	test("a site without an ID, site, reporter or revision is not editable", () => {
+	test("a site without a reporter is not editable", () => {
 		const complete = {
 			id: "a",
 			site: "example-vote-list",
+			name: "Example Vote List",
 			reporter_id: reporterId,
+			enabled: true,
 			revision: 1,
+			updated_at: "2026-12-01T00:00:00Z",
 		}
 		expect(isListedVoteSite(complete)).toBe(true)
-		expect(isListedVoteSite({ ...complete, revision: undefined })).toBe(false)
 		expect(isListedVoteSite({ ...complete, reporter_id: undefined })).toBe(
 			false
 		)

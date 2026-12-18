@@ -37,7 +37,7 @@ export function OrgAuditLogSection({ orgId }: { orgId: string }) {
 		...Object.fromEntries(
 			(members.data ?? []).flatMap((member) =>
 				member.userId
-					? [[member.userId, member.displayName || (member.email ?? "")]]
+					? [[member.userId, member.displayName || member.email]]
 					: []
 			)
 		),

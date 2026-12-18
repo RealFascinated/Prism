@@ -73,7 +73,7 @@ export function OrgMembersSection({ orgId, myRole }: MembersSectionProps) {
 				{members.data.map((member) => {
 					const isMe = member.userId === me.id
 					const lastOwner = member.role === "OWNER" && ownerCount <= 1
-					const manageable = !isMe && canManage(myRole, member.role ?? "MEMBER")
+					const manageable = !isMe && canManage(myRole, member.role)
 					return (
 						<SettingsRow key={member.userId}>
 							<div className="flex min-w-0 flex-1 flex-col leading-tight max-sm:basis-full">
@@ -93,11 +93,11 @@ export function OrgMembersSection({ orgId, myRole }: MembersSectionProps) {
 							{manageable ? (
 								<RoleSelect
 									aria-label={`Role of ${member.displayName}`}
-									value={member.role ?? "MEMBER"}
+									value={member.role}
 									roles={myRole === "OWNER" ? ownerRoles : adminRoles}
 									disabled={changeRole.isPending}
 									onChange={(role) =>
-										changeRole.mutate({ userId: member.userId ?? "", role })
+										changeRole.mutate({ userId: member.userId, role })
 									}
 								/>
 							) : (

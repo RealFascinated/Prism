@@ -84,11 +84,11 @@ export function deletionStageStates(
  * @param server the registered server
  */
 export function deletionStageFraction(server: MinecraftServer): number | null {
-	const totalUnits = server.total_units ?? 0
+	const totalUnits = server.total_units
 	if (totalUnits <= 0) {
 		return null
 	}
-	return Math.min(1, (server.completed_units ?? 0) / totalUnits)
+	return Math.min(1, server.completed_units / totalUnits)
 }
 
 /**
@@ -117,13 +117,13 @@ export async function requestMinecraftServerDeletion(
 	server: MinecraftServer,
 	name: string
 ): Promise<MinecraftServer> {
-	const serverId = server.id ?? ""
+	const serverId = server.id
 	const deletion = requireData(
 		await api.POST(
 			"/api/v1/projects/{projectId}/minecraft/servers/{serverId}/deletion",
 			{
 				params: { path: { projectId, serverId } },
-				body: { name, expected_revision: server.revision ?? 0 },
+				body: { name, expected_revision: server.revision },
 			}
 		)
 	)

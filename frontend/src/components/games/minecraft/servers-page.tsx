@@ -162,8 +162,8 @@ export function ServersPage({
 		const serverId = series.group?.server
 		if (serverId !== undefined) {
 			onlineByServer.set(serverId, {
-				current: series.current ?? null,
-				values: series.ccu ?? [],
+				current: series.current,
+				values: series.ccu,
 			})
 		}
 	}
@@ -294,7 +294,7 @@ export function ServersPage({
 	const previousOnline = new Map(
 		(previousOnlineQuery.data?.presence?.series ?? []).map((series) => [
 			series.group?.server,
-			series.ccu ?? [],
+			series.ccu,
 		])
 	)
 	const onlineSeries: ComparisonSeries[] = (
@@ -311,7 +311,7 @@ export function ServersPage({
 		return [
 			{
 				name: row === undefined ? serverId : serverRowLabel(row).name,
-				values: series.ccu ?? [],
+				values: series.ccu,
 				previousValues: Array.from(
 					{ length: onlineTimestamps.length },
 					(_, bucket) => previousOnline.get(serverId)?.[bucket] ?? null

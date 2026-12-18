@@ -33,7 +33,7 @@ export const twoFactorStatusQuery = queryOptions({
 		const status = requireData(await api.GET("/api/v1/auth/2fa"))
 		return {
 			enabled: status.enabled === true,
-			recoveryCodesRemaining: status.recoveryCodesRemaining ?? 0,
+			recoveryCodesRemaining: status.recoveryCodesRemaining,
 		}
 	},
 	staleTime: 0,

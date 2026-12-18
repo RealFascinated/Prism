@@ -42,9 +42,9 @@ export function ServerDangerZone({
 }: ServerDangerZoneProps) {
 	const queryClient = useQueryClient()
 	const [dialogOpen, setDialogOpen] = useState(false)
-	const serverName = server.name ?? ""
-	const serverId = server.id ?? ""
-	const deletionState = server.deletion_state ?? "ACTIVE"
+	const serverName = server.name
+	const serverId = server.id
+	const deletionState = server.deletion_state
 
 	// The page's server comes from the shared list, so polling that list keeps the stages current.
 	useQuery({

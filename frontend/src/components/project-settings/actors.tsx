@@ -44,8 +44,8 @@ function buildActorRows(
 	const rows: ActorRow[] = presets.map((preset) => {
 		const enabled = kinds.find((kind) => kind.kind === preset.kind)
 		return {
-			kind: preset.kind ?? "",
-			label: preset.label ?? preset.kind ?? "",
+			kind: preset.kind,
+			label: preset.label,
 			rules: enabled?.rules ?? preset.rules,
 			preset,
 			enabled,
@@ -54,8 +54,8 @@ function buildActorRows(
 	for (const kind of kinds) {
 		if (!rows.some((row) => row.kind === kind.kind)) {
 			rows.push({
-				kind: kind.kind ?? "",
-				label: kind.label ?? kind.kind ?? "",
+				kind: kind.kind,
+				label: kind.label,
 				rules: kind.rules,
 				enabled: kind,
 			})
@@ -170,7 +170,7 @@ export function ActorsSection({ projectId, canEdit }: ActorsSectionProps) {
 						preset: enabling.preset,
 						expectedRevision: 0,
 					})
-					toast.success(`${enabling.label ?? enabling.kind} enabled.`)
+					toast.success(`${enabling.label} enabled.`)
 				}}
 			/>
 		</SettingsSection>

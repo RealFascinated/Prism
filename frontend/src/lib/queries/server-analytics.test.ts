@@ -33,8 +33,13 @@ function server(
 	return {
 		name: "lobby",
 		software: "paper",
+		plugin_version: "1.2.0",
+		first_seen: "2026-01-01T00:00:00Z",
 		last_seen: new Date(now).toISOString(),
 		revision: 1,
+		deletion_state: "ACTIVE",
+		completed_units: 0,
+		total_units: 0,
 		...overrides,
 	}
 }

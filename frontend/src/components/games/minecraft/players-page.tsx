@@ -50,15 +50,12 @@ export function serverOptionsOf(
 ): Record<string, string> {
 	const nameCounts = new Map<string, number>()
 	for (const server of servers) {
-		const name = server.name ?? server.id ?? ""
+		const name = server.name
 		nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1)
 	}
 	const options: Record<string, string> = { [allServers]: "All servers" }
 	for (const server of servers) {
-		if (server.id === undefined) {
-			continue
-		}
-		const name = server.name ?? server.id
+		const name = server.name
 		const shared = (nameCounts.get(name) ?? 0) > 1
 		options[server.id] = shared ? `${name} (${server.id.slice(0, 8)})` : name
 	}

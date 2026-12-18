@@ -142,12 +142,9 @@ export type NetworkRankingsProps = {
 export function NetworkRankings(props: NetworkRankingsProps) {
 	const domains = useQuery(minecraftDomainsQuery(props.projectId))
 	const displayNames = new Map(
-		(domains.data ?? [])
-			.filter(
-				(domain) =>
-					domain.host !== undefined && domain.display_name !== undefined
-			)
-			.map((domain) => [domain.host as string, domain.display_name as string])
+		(domains.data ?? []).flatMap((domain): [string, string][] =>
+			domain.display_name === undefined ? [] : [[domain.host, domain.display_name]]
+		)
 	)
 	const shared = {
 		projectId: props.projectId,

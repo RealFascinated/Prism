@@ -64,7 +64,7 @@ function columns(): ResponsiveColumn<AuditEvent>[] {
 			key: "ip",
 			header: "IP",
 			className: "text-muted-foreground num",
-			cell: (event) => event.ip ?? "",
+			cell: (event) => event.ip,
 		},
 	]
 }
@@ -85,7 +85,7 @@ export function AuditLogTable({ events }: AuditLogTableProps) {
 			{rows.length > 0 && (
 				<ResponsiveTable
 					rows={rows}
-					rowKey={(event) => event.id ?? ""}
+					rowKey={(event) => event.id}
 					columns={columns()}
 					detail={(event) => <AuditDetail event={event} />}
 				/>

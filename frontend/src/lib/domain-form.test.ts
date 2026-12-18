@@ -3,7 +3,6 @@ import {
 	buildDomainRequest,
 	buildDomainUpdateRequest,
 	isDomainHostValid,
-	isListedDomain,
 	normalizeDomainHost,
 	withListedDomains,
 } from "./domain-form"
@@ -55,12 +54,6 @@ describe("domain request building", () => {
 		})
 	})
 
-	test("a domain without an ID or revision is not editable", () => {
-		expect(isListedDomain({ id: "a", host: "play.example.com" })).toBe(false)
-		expect(
-			isListedDomain({ id: "a", host: "play.example.com", revision: 1 })
-		).toBe(true)
-	})
 })
 
 describe("domain table rows", () => {
@@ -78,8 +71,18 @@ describe("domain table rows", () => {
 		const rows = withListedDomains(
 			[analyticsRow("play.example.com"), analyticsRow("old.example.net")],
 			[
-				{ id: "a", host: "play.example.com", revision: 1 },
-				{ id: "b", host: "lobby.example.com", revision: 1 },
+				{
+					id: "a",
+					host: "play.example.com",
+					revision: 1,
+					updated_at: "2026-12-01T00:00:00Z",
+				},
+				{
+					id: "b",
+					host: "lobby.example.com",
+					revision: 1,
+					updated_at: "2026-12-01T00:00:00Z",
+				},
 			]
 		)
 		expect(rows.map((row) => row.label).sort()).toEqual([

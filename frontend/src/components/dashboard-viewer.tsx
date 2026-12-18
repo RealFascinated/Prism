@@ -110,8 +110,8 @@ export function DashboardViewer({
 				key={dashboardId}
 				projectId={projectId}
 				dashboardId={dashboardId}
-				name={dashboard.data.name ?? ""}
-				version={dashboard.data.version ?? 0}
+				name={dashboard.data.name}
+				version={dashboard.data.version}
 				definition={definition}
 				editable={editable}
 				now={now}
@@ -290,11 +290,11 @@ function Controls({
 		onSuccess: (latest) => {
 			draft.reset(
 				contentOf(
-					latest.name ?? "",
+					latest.name,
 					parseDashboardDefinition(latest.definition)
 				)
 			)
-			setBaseVersion(latest.version ?? 0)
+			setBaseVersion(latest.version)
 			setConflictOpen(false)
 		},
 		onError: (error) => toast.error(errorMessage(error)),
@@ -303,7 +303,7 @@ function Controls({
 	const keepEditing = useMutation({
 		mutationFn: fetchLatest,
 		onSuccess: (latest) => {
-			setBaseVersion(latest.version ?? 0)
+			setBaseVersion(latest.version)
 			setConflictOpen(false)
 		},
 		onError: (error) => toast.error(errorMessage(error)),

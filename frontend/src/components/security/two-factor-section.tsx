@@ -35,8 +35,8 @@ export function TwoFactorSection() {
 		mutationFn: async () => {
 			const response = requireData(await api.POST("/api/v1/auth/2fa/setup"))
 			return {
-				secret: response.secret ?? "",
-				otpauthUri: response.otpauthUri ?? "",
+				secret: response.secret,
+				otpauthUri: response.otpauthUri,
 			}
 		},
 		onSuccess: setSetup,
@@ -118,7 +118,7 @@ export function TwoFactorSection() {
 					)
 					setShownCodes({
 						title: "Save your new recovery codes",
-						codes: response.recoveryCodes ?? [],
+						codes: response.recoveryCodes,
 					})
 					await refreshStatus()
 				}}

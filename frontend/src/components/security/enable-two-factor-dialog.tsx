@@ -28,7 +28,7 @@ export function EnableTwoFactorDialog({
 		mutationFn: async (value: string) =>
 			requireData(
 				await api.POST("/api/v1/auth/2fa/enable", { body: { code: value } })
-			).recoveryCodes ?? [],
+			).recoveryCodes,
 		onSuccess: (recoveryCodes) => {
 			setCode("")
 			onEnabled(recoveryCodes)
