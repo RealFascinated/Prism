@@ -14,8 +14,8 @@ RUN apt-get update \
 	&& apt-get install -y --no-install-recommends curl \
 	&& rm -rf /var/lib/apt/lists/* \
 	&& useradd --system --uid 10001 --no-create-home prism \
-	&& mkdir -p /tmp/prism \
-	&& chown prism:prism /tmp/prism
+	&& mkdir -p /tmp/prism /var/lib/prism/geo \
+	&& chown prism:prism /tmp/prism /var/lib/prism/geo
 WORKDIR /app
 COPY --from=build --chown=prism:prism /app/extracted/dependencies/ ./
 COPY --from=build --chown=prism:prism /app/extracted/spring-boot-loader/ ./
