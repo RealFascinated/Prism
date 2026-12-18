@@ -1,8 +1,8 @@
 package cc.fascinated.prism.analytics.metrics.service;
 
 import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
+import cc.fascinated.prism.analytics.query.service.ClickHouseRow;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;
-import com.clickhouse.client.api.query.GenericRecord;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -29,7 +29,7 @@ public class MetricKindLookup {
 	 * @return the kind, or {@code null} when the project has no series of that name
 	 */
 	public MetricKind find(UUID projectId, String metric) {
-		List<GenericRecord> rows = queryRunner.run("SELECT toString(any(kind)) AS kind FROM metric_series "
+		List<ClickHouseRow> rows = queryRunner.run("SELECT toString(any(kind)) AS kind FROM metric_series "
 			+ "WHERE project_id = {projectId:UUID} AND metric = {metric:String} HAVING count() > 0",
 			Map.of("projectId", projectId.toString(), "metric", metric), Map.of());
 		return rows.isEmpty() ? null : MetricKind.fromWireName(rows.getFirst().getString("kind"));

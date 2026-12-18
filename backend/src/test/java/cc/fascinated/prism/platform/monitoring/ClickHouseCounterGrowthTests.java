@@ -3,21 +3,21 @@ package cc.fascinated.prism.platform.monitoring;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
+import cc.fascinated.prism.analytics.query.service.QueryResults;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;
 import cc.fascinated.prism.support.TestProperties;
-import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -47,15 +47,13 @@ class ClickHouseCounterGrowthTests {
 				5000.0, 5600.0, 100.0, 400.0));
 	}
 
+	@BeforeEach
+	void noRowsByDefault() {
+		when(queryRunner.run(anyString(), anyMap(), any())).thenReturn(QueryResults.nameValues(Map.of()));
+	}
+
 	private void totals(String sql, Map<String, Double> totals) {
-		List<GenericRecord> rows = new ArrayList<>();
-		totals.forEach((name, value) -> {
-			GenericRecord row = mock(GenericRecord.class);
-			when(row.getString("name")).thenReturn(name);
-			when(row.getDouble("value")).thenReturn(value);
-			rows.add(row);
-		});
-		when(queryRunner.run(eq(sql), anyMap(), any())).thenReturn(rows);
+		when(queryRunner.run(eq(sql), anyMap(), any())).thenReturn(QueryResults.nameValues(totals));
 	}
 
 	private MetricPoints sample() {

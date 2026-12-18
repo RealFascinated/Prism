@@ -22,12 +22,10 @@ import cc.fascinated.prism.analytics.query.dto.QueryColumn;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
 import cc.fascinated.prism.analytics.query.dto.QuerySeries;
-import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -146,17 +144,16 @@ public class QueryService {
 		CompiledQuery compiled = compiler.compile(authorisedProjectId, source, request, metricKind);
 		requireEnabledActorKind(authorisedProjectId, request.actorKind());
 		long startedAt = System.nanoTime();
-		List<QueryRow> rows = compiled.source() == QuerySource.USAGE
+		QueryResult<? extends QueryRow> rows = compiled.source() == QuerySource.USAGE
 			? usageQueryRunner.run(compiled.sql(), compiled.parameters())
-			: queryRunner.run(compiled.sql(), compiled.parameters(), compiled.serverSettings()).stream()
-				.<QueryRow>map(ClickHouseRow::new).toList();
+			: queryRunner.run(compiled.sql(), compiled.parameters(), compiled.serverSettings());
 		long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
 		if (compiled.table()) {
 			return tableResponse(compiled, rows, elapsedMs);
 		}
 
 		long step = compiled.interval().seconds();
-		List<Long> timestamps = new ArrayList<>();
+		List<Long> timestamps = new ArrayList<>(bucketCount(compiled));
 		for (long bucket = compiled.fromEpoch(); bucket < compiled.toEpoch(); bucket += step) {
 			timestamps.add(bucket);
 		}
@@ -169,39 +166,32 @@ public class QueryService {
 		double[] emptyBucket = new double[timestamps.size()];
 		Arrays.fill(emptyBucket, compiled.aggregation().zeroFilled() ? 0 : Double.NaN);
 
-		Map<List<String>, double[]> valuesByGroup = new LinkedHashMap<>();
-		Map<List<String>, Integer> firstPositionByGroup = new HashMap<>();
-		long totalGroups = 0;
-		if (compiled.groupBy().isEmpty()) {
-			valuesByGroup.put(List.of(), emptyBucket.clone());
+		boolean grouped = !compiled.groupBy().isEmpty();
+		int[] groupColumns = groupColumns(compiled, rows);
+		int totalGroupsColumn = grouped ? rows.column(QueryColumns.TOTAL_GROUPS) : -1;
+		int bucketColumn = rows.column(QueryColumns.BUCKET);
+		int metricColumn = rows.findColumn(QueryColumns.METRIC);
+		Map<List<String>, GroupBuckets<double[]>> valuesByGroup = new LinkedHashMap<>();
+		if (!grouped) {
+			valuesByGroup.put(List.of(), new GroupBuckets<>(emptyBucket.clone()));
 		}
+		long totalGroups = 0;
 		for (QueryRow row : rows) {
-			List<String> group = new ArrayList<>();
-			for (int index = 0; index < compiled.groupBy().size(); index++) {
-				group.add(row.getString(QueryColumns.groupAlias(index)));
+			GroupBuckets<double[]> buckets = valuesByGroup.computeIfAbsent(groupKey(row, groupColumns),
+				(key) -> new GroupBuckets<>(emptyBucket.clone()));
+			if (grouped) {
+				totalGroups = row.getLong(totalGroupsColumn);
 			}
-			double[] values = valuesByGroup.computeIfAbsent(group, (key) -> emptyBucket.clone());
-			if (!compiled.groupBy().isEmpty()) {
-				totalGroups = row.getLong(QueryColumns.TOTAL_GROUPS);
-			}
-			long bucketOffset = row.getLong(QueryColumns.BUCKET) - compiled.fromEpoch();
-			int position = (int) (bucketOffset / step);
-			if (bucketOffset < 0 || position >= values.length) {
-				throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_query",
-					"The query returned data outside its time range");
-			}
-			firstPositionByGroup.merge(group, position, Math::min);
-			values[position] = row.hasValue(QueryColumns.METRIC) ? row.getDouble(QueryColumns.METRIC) : Double.NaN;
+			int position = bucketPosition(compiled, row.getLong(bucketColumn), timestamps.size());
+			buckets.reached(position);
+			buckets.values()[position] = row.hasValue(metricColumn) ? row.getDouble(metricColumn) : Double.NaN;
 		}
 
-		List<QuerySeries> series = new ArrayList<>();
-		for (Map.Entry<List<String>, double[]> entry : valuesByGroup.entrySet()) {
-			Map<String, String> group = new LinkedHashMap<>();
-			for (int index = 0; index < compiled.groupBy().size(); index++) {
-				group.put(compiled.groupBy().get(index), entry.getKey().get(index));
-			}
-			double[] bucketValues = entry.getValue();
-			int firstPosition = firstPositionByGroup.getOrDefault(entry.getKey(), 0);
+		List<QuerySeries> series = new ArrayList<>(valuesByGroup.size());
+		for (Map.Entry<List<String>, GroupBuckets<double[]>> entry : valuesByGroup.entrySet()) {
+			Map<String, String> group = groupLabels(compiled, entry.getKey());
+			double[] bucketValues = entry.getValue().values();
+			int firstPosition = entry.getValue().firstPosition();
 			List<Double> values = new ArrayList<>(bucketValues.length);
 			for (int position = 0; position < bucketValues.length; position++) {
 				double value = bucketValues[position];
@@ -209,7 +199,6 @@ public class QueryService {
 			}
 			series.add(new QuerySeries(null, group, values));
 		}
-		boolean grouped = !compiled.groupBy().isEmpty();
 		return new QueryResponse(Instant.ofEpochMilli(compiled.fromMillis()), Instant.ofEpochMilli(compiled.toMillis()),
 			elapsedMs, compiled.interval().wireName(), timestamps, series, null, null, grouped ? totalGroups : null,
 			grouped ? totalGroups > series.size() : null, null, null, null, null, null, null, null, null, null);
@@ -220,53 +209,45 @@ public class QueryService {
 	 * keys in request order. Buckets before a group's first row are gaps, and a metric with no value in a bucket that has
 	 * a row reads 0 when its aggregation is zero-filled and a gap otherwise.
 	 */
-	private static QueryResponse multiSeriesResponse(CompiledQuery compiled, List<QueryRow> rows, long elapsedMs,
-		List<Long> timestamps) {
-		long step = compiled.interval().seconds();
+	private static QueryResponse multiSeriesResponse(CompiledQuery compiled, QueryResult<? extends QueryRow> rows,
+		long elapsedMs, List<Long> timestamps) {
 		int metricCount = compiled.metricKeys().size();
 		boolean grouped = !compiled.groupBy().isEmpty();
-		Map<List<String>, double[][]> valuesByGroup = new LinkedHashMap<>();
-		Map<List<String>, Integer> firstPositionByGroup = new HashMap<>();
+		int[] groupColumns = groupColumns(compiled, rows);
+		int totalGroupsColumn = grouped ? rows.column(QueryColumns.TOTAL_GROUPS) : -1;
+		int bucketColumn = rows.column(QueryColumns.BUCKET);
+		int[] metricColumns = new int[metricCount];
+		double[] missingValues = new double[metricCount];
+		for (int metricIndex = 0; metricIndex < metricCount; metricIndex++) {
+			metricColumns[metricIndex] = rows.findColumn(QueryColumns.metricAlias(metricIndex));
+			missingValues[metricIndex] = compiled.metricAggregations().get(metricIndex).zeroFilled() ? 0 : Double.NaN;
+		}
+		Map<List<String>, GroupBuckets<double[][]>> valuesByGroup = new LinkedHashMap<>();
 		if (!grouped) {
-			valuesByGroup.put(List.of(), emptyMetrics(compiled, timestamps.size()));
+			valuesByGroup.put(List.of(), new GroupBuckets<>(emptyMetrics(compiled, timestamps.size())));
 		}
 		long totalGroups = 0;
 		for (QueryRow row : rows) {
-			List<String> group = new ArrayList<>();
-			for (int index = 0; index < compiled.groupBy().size(); index++) {
-				group.add(row.getString(QueryColumns.groupAlias(index)));
-			}
-			double[][] values = valuesByGroup.computeIfAbsent(group, (key) -> emptyMetrics(compiled, timestamps.size()));
+			GroupBuckets<double[][]> buckets = valuesByGroup.computeIfAbsent(groupKey(row, groupColumns),
+				(key) -> new GroupBuckets<>(emptyMetrics(compiled, timestamps.size())));
 			if (grouped) {
-				totalGroups = row.getLong(QueryColumns.TOTAL_GROUPS);
+				totalGroups = row.getLong(totalGroupsColumn);
 			}
-			long bucketOffset = row.getLong(QueryColumns.BUCKET) - compiled.fromEpoch();
-			int position = (int) (bucketOffset / step);
-			if (bucketOffset < 0 || position >= timestamps.size()) {
-				throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_query",
-					"The query returned data outside its time range");
-			}
-			firstPositionByGroup.merge(group, position, Math::min);
+			int position = bucketPosition(compiled, row.getLong(bucketColumn), timestamps.size());
+			buckets.reached(position);
+			double[][] values = buckets.values();
 			for (int metricIndex = 0; metricIndex < metricCount; metricIndex++) {
-				String column = QueryColumns.metricAlias(metricIndex);
-				if (row.hasValue(column)) {
-					values[metricIndex][position] = row.getDouble(column);
-				} else {
-					values[metricIndex][position] = compiled.metricAggregations().get(metricIndex).zeroFilled() ? 0
-						: Double.NaN;
-				}
+				int column = metricColumns[metricIndex];
+				values[metricIndex][position] = row.hasValue(column) ? row.getDouble(column) : missingValues[metricIndex];
 			}
 		}
 
-		List<QuerySeries> series = new ArrayList<>();
-		for (Map.Entry<List<String>, double[][]> entry : valuesByGroup.entrySet()) {
-			Map<String, String> group = new LinkedHashMap<>();
-			for (int index = 0; index < compiled.groupBy().size(); index++) {
-				group.put(compiled.groupBy().get(index), entry.getKey().get(index));
-			}
-			int firstPosition = firstPositionByGroup.getOrDefault(entry.getKey(), 0);
+		List<QuerySeries> series = new ArrayList<>(valuesByGroup.size() * metricCount);
+		for (Map.Entry<List<String>, GroupBuckets<double[][]>> entry : valuesByGroup.entrySet()) {
+			Map<String, String> group = groupLabels(compiled, entry.getKey());
+			int firstPosition = entry.getValue().firstPosition();
 			for (int metricIndex = 0; metricIndex < metricCount; metricIndex++) {
-				double[] bucketValues = entry.getValue()[metricIndex];
+				double[] bucketValues = entry.getValue().values()[metricIndex];
 				List<Double> values = new ArrayList<>(bucketValues.length);
 				for (int position = 0; position < bucketValues.length; position++) {
 					double value = bucketValues[position];
@@ -286,25 +267,24 @@ public class QueryService {
 	 * covers the stored log buckets {@code first + c * width} up to {@code first + (c + 1) * width - 1}, so its edges are
 	 * the upper bounds of the stored bucket before it and of its last one.
 	 */
-	private static QueryResponse distributionResponse(CompiledQuery compiled, List<QueryRow> rows, long elapsedMs,
-		List<Long> timestamps) {
-		long step = compiled.interval().seconds();
-		List<List<Long>> cells = new ArrayList<>();
+	private static QueryResponse distributionResponse(CompiledQuery compiled, QueryResult<? extends QueryRow> rows,
+		long elapsedMs, List<Long> timestamps) {
+		int bucketColumn = rows.column(QueryColumns.BUCKET);
+		int valueBucketColumn = rows.column(QueryColumns.VALUE_BUCKET);
+		int rangeStartColumn = rows.column(QueryColumns.RANGE_START);
+		int rangeWidthColumn = rows.column(QueryColumns.RANGE_WIDTH);
+		int metricColumn = rows.column(QueryColumns.METRIC);
+		List<List<Long>> cells = new ArrayList<>(rows.size());
 		long columnCount = 0;
 		long firstIndex = 0;
 		long width = 1;
 		for (QueryRow row : rows) {
-			long bucketOffset = row.getLong(QueryColumns.BUCKET) - compiled.fromEpoch();
-			long position = bucketOffset / step;
-			if (bucketOffset < 0 || position >= timestamps.size()) {
-				throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_query",
-					"The query returned data outside its time range");
-			}
-			long column = row.getLong(QueryColumns.VALUE_BUCKET);
-			firstIndex = row.getLong(QueryColumns.RANGE_START);
-			width = row.getLong(QueryColumns.RANGE_WIDTH);
+			long position = bucketPosition(compiled, row.getLong(bucketColumn), timestamps.size());
+			long column = row.getLong(valueBucketColumn);
+			firstIndex = row.getLong(rangeStartColumn);
+			width = row.getLong(rangeWidthColumn);
 			columnCount = Math.max(columnCount, column + 1);
-			cells.add(List.of(position, column, row.getLong(QueryColumns.METRIC)));
+			cells.add(List.of(position, column, row.getLong(metricColumn)));
 		}
 		List<Double> bounds = new ArrayList<>();
 		if (columnCount > 0) {
@@ -316,6 +296,85 @@ public class QueryService {
 			elapsedMs, compiled.interval().wireName(), timestamps, null, null, null, null, null, bounds, cells, null, null, null, null, null, null, null);
 	}
 
+	/**
+	 * The buckets of one series group and the first bucket that had a row; buckets before it are gaps. A group that had
+	 * no row starts at the first bucket.
+	 *
+	 * @param <T> the bucket values: one array for a single metric, one per metric otherwise
+	 */
+	private static final class GroupBuckets<T> {
+
+		private final T values;
+		private int firstPosition = Integer.MAX_VALUE;
+
+		private GroupBuckets(T values) {
+			this.values = values;
+		}
+
+		private T values() {
+			return values;
+		}
+
+		private void reached(int position) {
+			firstPosition = Math.min(firstPosition, position);
+		}
+
+		private int firstPosition() {
+			return firstPosition == Integer.MAX_VALUE ? 0 : firstPosition;
+		}
+	}
+
+	private static int bucketCount(CompiledQuery compiled) {
+		long step = compiled.interval().seconds();
+		return (int) Math.max(0, (compiled.toEpoch() - compiled.fromEpoch() + step - 1) / step);
+	}
+
+	/**
+	 * Finds the bucket a row's timestamp falls in.
+	 *
+	 * @param compiled    the query
+	 * @param bucket      the row's bucket start in epoch seconds
+	 * @param bucketCount how many buckets the response has
+	 * @return the zero-based bucket position
+	 * @throws ApiException 400 {@code invalid_query} when the row lies outside the query's range
+	 */
+	private static int bucketPosition(CompiledQuery compiled, long bucket, int bucketCount) {
+		long bucketOffset = bucket - compiled.fromEpoch();
+		long position = bucketOffset / compiled.interval().seconds();
+		if (bucketOffset < 0 || position >= bucketCount) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_query",
+				"The query returned data outside its time range");
+		}
+		return (int) position;
+	}
+
+	private static int[] groupColumns(CompiledQuery compiled, QueryResult<? extends QueryRow> rows) {
+		int[] columns = new int[compiled.groupBy().size()];
+		for (int index = 0; index < columns.length; index++) {
+			columns[index] = rows.column(QueryColumns.groupAlias(index));
+		}
+		return columns;
+	}
+
+	private static List<String> groupKey(QueryRow row, int[] groupColumns) {
+		if (groupColumns.length == 0) {
+			return List.of();
+		}
+		List<String> group = new ArrayList<>(groupColumns.length);
+		for (int column : groupColumns) {
+			group.add(row.getString(column));
+		}
+		return group;
+	}
+
+	private static Map<String, String> groupLabels(CompiledQuery compiled, List<String> groupKey) {
+		Map<String, String> group = LinkedHashMap.newLinkedHashMap(groupKey.size());
+		for (int index = 0; index < groupKey.size(); index++) {
+			group.put(compiled.groupBy().get(index), groupKey.get(index));
+		}
+		return group;
+	}
+
 	private static double[][] emptyMetrics(CompiledQuery compiled, int bucketCount) {
 		double[][] values = new double[compiled.metricKeys().size()][bucketCount];
 		for (int index = 0; index < values.length; index++) {
@@ -324,29 +383,36 @@ public class QueryService {
 		return values;
 	}
 
-	private static QueryResponse tableResponse(CompiledQuery compiled, List<QueryRow> rows, long elapsedMs) {
-		List<QueryColumn> columns = new ArrayList<>();
+	private static QueryResponse tableResponse(CompiledQuery compiled, QueryResult<? extends QueryRow> rows,
+		long elapsedMs) {
+		List<QueryColumn> columns = new ArrayList<>(compiled.groupBy().size() + compiled.metricKeys().size());
 		for (String field : compiled.groupBy()) {
 			columns.add(new QueryColumn(field, ColumnType.GROUP.wireName()));
 		}
 		for (String key : compiled.metricKeys()) {
 			columns.add(new QueryColumn(key, ColumnType.METRIC.wireName()));
 		}
-		List<List<Object>> tableRows = new ArrayList<>();
-		long totalRows = compiled.groupBy().isEmpty() ? rows.size() : 0;
+		boolean grouped = !compiled.groupBy().isEmpty();
+		int[] groupColumns = groupColumns(compiled, rows);
+		int[] metricColumns = new int[compiled.metricKeys().size()];
+		for (int index = 0; index < metricColumns.length; index++) {
+			metricColumns[index] = rows.findColumn(QueryColumns.metricAlias(index));
+		}
+		int totalRowsColumn = grouped ? rows.column(QueryColumns.TOTAL_ROWS) : -1;
+		List<List<Object>> tableRows = new ArrayList<>(rows.size());
+		long totalRows = grouped ? 0 : rows.size();
 		for (QueryRow row : rows) {
-			List<Object> cells = new ArrayList<>();
-			for (int index = 0; index < compiled.groupBy().size(); index++) {
-				cells.add(row.getString(QueryColumns.groupAlias(index)));
+			List<Object> cells = new ArrayList<>(columns.size());
+			for (int column : groupColumns) {
+				cells.add(row.getString(column));
 			}
-			for (int index = 0; index < compiled.metricKeys().size(); index++) {
-				String column = QueryColumns.metricAlias(index);
+			for (int column : metricColumns) {
 				double value = row.hasValue(column) ? row.getDouble(column) : Double.NaN;
 				cells.add(Double.isFinite(value) ? value : null);
 			}
 			tableRows.add(cells);
-			if (!compiled.groupBy().isEmpty()) {
-				totalRows = row.getLong(QueryColumns.TOTAL_ROWS);
+			if (grouped) {
+				totalRows = row.getLong(totalRowsColumn);
 			}
 		}
 		return new QueryResponse(Instant.ofEpochMilli(compiled.fromMillis()), Instant.ofEpochMilli(compiled.toMillis()),
@@ -376,9 +442,12 @@ public class QueryService {
 			limit == null ? properties.suggestionDefaultLimit() : limit, clock.instant().minus(properties.suggestionWindow()),
 			actorKind);
 		requireEnabledActorKind(authorisedProjectId, actorKind);
-		List<PropertyValue> values = new ArrayList<>();
-		for (GenericRecord row : queryRunner.run(compiled.sql(), compiled.parameters(), Map.of())) {
-			values.add(new PropertyValue(row.getString(QueryColumns.SUGGESTION), row.getLong(QueryColumns.OCCURRENCES)));
+		QueryResult<ClickHouseRow> rows = queryRunner.run(compiled.sql(), compiled.parameters(), Map.of());
+		int suggestionColumn = rows.column(QueryColumns.SUGGESTION);
+		int occurrencesColumn = rows.column(QueryColumns.OCCURRENCES);
+		List<PropertyValue> values = new ArrayList<>(rows.size());
+		for (ClickHouseRow row : rows) {
+			values.add(new PropertyValue(row.getString(suggestionColumn), row.getLong(occurrencesColumn)));
 		}
 		return new PropertyValuesResponse(values);
 	}

@@ -9,13 +9,13 @@ import cc.fascinated.prism.analytics.metrics.dto.MetricLabelValue;
 import cc.fascinated.prism.analytics.metrics.dto.MetricLabelsResponse;
 import cc.fascinated.prism.analytics.metrics.dto.MetricResponse;
 import cc.fascinated.prism.analytics.metrics.dto.MetricSeriesResponse;
+import cc.fascinated.prism.analytics.query.service.ClickHouseRow;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;
 import cc.fascinated.prism.analytics.registry.config.RegistryProperties;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.validation.PropertyKeys;
 import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.ProjectPermission;
-import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -78,7 +78,7 @@ public class MetricCatalogService {
 			prefixCondition = " AND startsWith(lowerUTF8(metric), lowerUTF8({prefix:String}))";
 		}
 		List<MetricResponse> metrics = new ArrayList<>();
-		for (GenericRecord row : queryRunner.run("SELECT metric, toString(any(kind)) AS kind, " + SERIES_COUNT + ", "
+		for (ClickHouseRow row : queryRunner.run("SELECT metric, toString(any(kind)) AS kind, " + SERIES_COUNT + ", "
 			+ OVERFLOW_SINCE + ", " + FIRST_SEEN + ", " + LAST_SEEN + " FROM metric_series WHERE project_id = {projectId:UUID}"
 			+ prefixCondition + " GROUP BY metric ORDER BY metric LIMIT {limit:UInt32}", parameters, Map.of())) {
 			metrics.add(new MetricResponse(row.getString("metric"), row.getString("kind"), row.getLong("series_count"),
@@ -101,7 +101,7 @@ public class MetricCatalogService {
 	public MetricLabelsResponse listLabels(UUID userId, UUID projectId, String metric) {
 		UUID authorised = authorise(userId, projectId);
 		Map<String, Object> parameters = scoped(authorised, metric);
-		List<GenericRecord> summary = queryRunner.run("SELECT toString(any(kind)) AS kind, " + SERIES_COUNT + ", "
+		List<ClickHouseRow> summary = queryRunner.run("SELECT toString(any(kind)) AS kind, " + SERIES_COUNT + ", "
 			+ OVERFLOW_SINCE + " FROM metric_series WHERE project_id = {projectId:UUID} AND metric = {metric:String} "
 			+ "HAVING count() > 0", parameters, Map.of());
 		if (summary.isEmpty()) {
@@ -109,14 +109,14 @@ public class MetricCatalogService {
 		}
 		parameters.put("limit", registryProperties.maxLimit());
 		List<MetricLabelKey> keys = new ArrayList<>();
-		for (GenericRecord row : queryRunner.run("SELECT key, uniqExact(value) AS value_count, "
+		for (ClickHouseRow row : queryRunner.run("SELECT key, uniqExact(value) AS value_count, "
 			+ "uniqExact(fingerprint) AS series_count FROM metric_series "
 			+ "ARRAY JOIN mapKeys(labels) AS key, mapValues(labels) AS value "
 			+ "WHERE project_id = {projectId:UUID} AND metric = {metric:String} GROUP BY key ORDER BY key "
 			+ "LIMIT {limit:UInt32}", parameters, Map.of())) {
 			keys.add(new MetricLabelKey(row.getString("key"), row.getLong("value_count"), row.getLong("series_count")));
 		}
-		GenericRecord row = summary.getFirst();
+		ClickHouseRow row = summary.getFirst();
 		return new MetricLabelsResponse(metric, row.getString("kind"), row.getLong("series_count"),
 			row.getLong("overflow_since_ms") > 0, keys);
 	}
@@ -152,7 +152,7 @@ public class MetricCatalogService {
 		}
 		requireMetric(authorised, metric);
 		List<MetricLabelValue> values = new ArrayList<>();
-		for (GenericRecord row : queryRunner.run("SELECT value, uniqExact(fingerprint) AS series_count "
+		for (ClickHouseRow row : queryRunner.run("SELECT value, uniqExact(fingerprint) AS series_count "
 			+ "FROM metric_series ARRAY JOIN mapKeys(labels) AS key, mapValues(labels) AS value "
 			+ "WHERE project_id = {projectId:UUID} AND metric = {metric:String} AND key = {key:String}" + prefixCondition
 			+ " GROUP BY value ORDER BY series_count DESC, value LIMIT {limit:UInt32}", parameters, Map.of())) {
@@ -192,7 +192,7 @@ public class MetricCatalogService {
 		}
 		requireMetric(authorised, metric);
 		List<MetricSeriesResponse> series = new ArrayList<>();
-		for (GenericRecord row : queryRunner.run("SELECT mapKeys(any(labels)) AS label_keys, "
+		for (ClickHouseRow row : queryRunner.run("SELECT mapKeys(any(labels)) AS label_keys, "
 			+ "mapValues(any(labels)) AS label_values, toString(any(kind)) AS kind, " + FIRST_SEEN + ", " + LAST_SEEN
 			+ " FROM metric_series WHERE project_id = {projectId:UUID} AND metric = {metric:String}" + conditions
 			+ " GROUP BY fingerprint ORDER BY toString(any(labels)), fingerprint LIMIT {limit:UInt32}", parameters,
@@ -221,13 +221,13 @@ public class MetricCatalogService {
 	public MetricCardinalityResponse cardinality(UUID userId, UUID projectId, Integer limit) {
 		UUID authorised = authorise(userId, projectId);
 		int topLimit = resolveLimit(limit);
-		List<GenericRecord> rows = queryRunner.run("SELECT metric, toString(any(kind)) AS kind, " + SERIES_COUNT + ", "
+		List<ClickHouseRow> rows = queryRunner.run("SELECT metric, toString(any(kind)) AS kind, " + SERIES_COUNT + ", "
 			+ OVERFLOW_SINCE + " FROM metric_series WHERE project_id = {projectId:UUID} GROUP BY metric "
 			+ "ORDER BY series_count DESC, metric", Map.of("projectId", authorised.toString()), Map.of());
 		long projectSeries = 0;
 		long overflowing = 0;
 		List<MetricCardinalityEntry> top = new ArrayList<>();
-		for (GenericRecord row : rows) {
+		for (ClickHouseRow row : rows) {
 			projectSeries += row.getLong("series_count");
 			long overflowSince = row.getLong("overflow_since_ms");
 			if (overflowSince > 0) {
@@ -247,7 +247,7 @@ public class MetricCatalogService {
 	}
 
 	private void requireMetric(UUID projectId, String metric) {
-		List<GenericRecord> rows = queryRunner.run("SELECT 1 AS present FROM metric_series "
+		List<ClickHouseRow> rows = queryRunner.run("SELECT 1 AS present FROM metric_series "
 			+ "WHERE project_id = {projectId:UUID} AND metric = {metric:String} LIMIT 1",
 			scoped(projectId, metric), Map.of());
 		if (rows.isEmpty()) {

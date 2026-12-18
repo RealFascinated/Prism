@@ -9286,7 +9286,7 @@
             "format" : "int64"
           }
         },
-        "required" : [ "count" ]
+        "required" : [ "count", "label" ]
       },
       "QueryColumn" : {
         "type" : "object",

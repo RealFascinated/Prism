@@ -82,7 +82,7 @@ final class RetentionMatrixShaper {
 	 * @param status       {@code ok}, {@code partial} or {@code building}
 	 * @return the matrix
 	 */
-	static CohortMatrix shape(RetentionMatrixSpec spec, List<LocalDate> periodStarts, List<QueryRow> rows,
+	static CohortMatrix shape(RetentionMatrixSpec spec, List<LocalDate> periodStarts, QueryResult<ClickHouseRow> rows,
 		LocalDate historyFrom, String status) {
 		int horizon = spec.horizonDays();
 		Map<Slot, Tally> tallies = new HashMap<>();
@@ -90,16 +90,8 @@ final class RetentionMatrixShaper {
 		if (spec.split() == null) {
 			groups.add(new Group("all", ""));
 		}
-		for (QueryRow row : rows) {
-			Group group = new Group(row.getString("group_state"), row.getString("group_value"));
-			groups.add(group);
-			Tally tally = tallies.computeIfAbsent(new Slot(LocalDate.parse(row.getString("period_start")), group),
-				(key) -> new Tally(horizon + 1));
-			int offset = (int) row.getLong("day_offset");
-			tally.entrants = row.getLong("entrants");
-			tally.returned[offset] = row.getLong("returned_actors");
-			tally.lost[offset] = row.getLong("lost_actors");
-			tally.pending[offset] = row.getLong("pending_actors");
+		if (!rows.isEmpty()) {
+			tally(rows, horizon, tallies, groups);
 		}
 
 		List<CohortMatrixRow> matrixRows = new ArrayList<>();
@@ -125,6 +117,37 @@ final class RetentionMatrixShaper {
 		return new CohortMatrix(status, spec.period().wireName(), spec.variant().wireName(), horizon,
 			spec.minimumCohort(), spec.split(), historyFrom, matrixRows, suppressedRows, curve(reported, horizon),
 			kpis(reported, horizon));
+	}
+
+	/**
+	 * Adds each row's counts to the tally of its period and group, and collects the groups seen.
+	 *
+	 * @param rows    the statement's rows, one per period, group and offset
+	 * @param horizon the last day offset
+	 * @param tallies the tallies by period and group, filled in place
+	 * @param groups  the groups seen, filled in place
+	 */
+	private static void tally(QueryResult<ClickHouseRow> rows, int horizon, Map<Slot, Tally> tallies,
+		TreeSet<Group> groups) {
+		int groupStateColumn = rows.column("group_state");
+		int groupValueColumn = rows.column("group_value");
+		int periodStartColumn = rows.column("period_start");
+		int dayOffsetColumn = rows.column("day_offset");
+		int entrantsColumn = rows.column("entrants");
+		int returnedColumn = rows.column("returned_actors");
+		int lostColumn = rows.column("lost_actors");
+		int pendingColumn = rows.column("pending_actors");
+		for (ClickHouseRow row : rows) {
+			Group group = new Group(row.getString(groupStateColumn), row.getString(groupValueColumn));
+			groups.add(group);
+			Tally tally = tallies.computeIfAbsent(new Slot(LocalDate.parse(row.getString(periodStartColumn)), group),
+				(key) -> new Tally(horizon + 1));
+			int offset = (int) row.getLong(dayOffsetColumn);
+			tally.entrants = row.getLong(entrantsColumn);
+			tally.returned[offset] = row.getLong(returnedColumn);
+			tally.lost[offset] = row.getLong(lostColumn);
+			tally.pending[offset] = row.getLong(pendingColumn);
+		}
 	}
 
 	/**

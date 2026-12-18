@@ -97,7 +97,7 @@ public record PresenceResult(
 	 */
 	@Schema(name = "PresenceResultGroup")
 	public record Group(
-		@OptionalProperty @JsonProperty("label") String label,
+		@JsonProperty("label") String label,
 		@JsonProperty("count") long count) {
 	}
 }

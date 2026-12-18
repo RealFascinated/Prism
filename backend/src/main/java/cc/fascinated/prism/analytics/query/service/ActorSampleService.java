@@ -111,11 +111,18 @@ public class ActorSampleService {
 			this.queryProperties.maxMemoryUsage(), this.queryProperties.maxRowsToRead());
 		ActorStatement statement = ActorSampleSql.statement(sample.eventName(), sample.property(),
 			sample.acquisitionDimension(), plan, scan, settings);
-		List<ActorSampleGroup> groups = new ArrayList<>();
-		for (QueryRow row : this.queryRunner.run(statement).stream().<QueryRow>map(ClickHouseRow::new).toList()) {
-			String value = row.getLong("group_known") == 1 ? row.getString("group_value") : null;
-			groups.add(new ActorSampleGroup(value, row.getLong("actors"), row.getLong("samples"), row.getDouble("p50"),
-				row.getDouble("p95")));
+		QueryResult<ClickHouseRow> rows = this.queryRunner.run(statement);
+		int groupKnown = rows.column("group_known");
+		int groupValue = rows.column("group_value");
+		int actors = rows.column("actors");
+		int samples = rows.column("samples");
+		int p50 = rows.column("p50");
+		int p95 = rows.column("p95");
+		List<ActorSampleGroup> groups = new ArrayList<>(rows.size());
+		for (ClickHouseRow row : rows) {
+			String value = row.getLong(groupKnown) == 1 ? row.getString(groupValue) : null;
+			groups.add(new ActorSampleGroup(value, row.getLong(actors), row.getLong(samples), row.getDouble(p50),
+				row.getDouble(p95)));
 		}
 		return response(window, startedAt, answer.response(),
 			new ActorSample("ok", sample.eventName(), sample.property(), sample.acquisitionDimension(), groups));

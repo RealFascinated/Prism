@@ -2,17 +2,15 @@ package cc.fascinated.prism.analytics.query.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class UsageRowTests {
 
 	@Test
 	void regressionGetStringReturnsNullForANullColumn() {
-		Map<String, Object> values = new HashMap<>();
-		values.put("group", null);
+		UsageRow row = new UsageRow(new ColumnPositions(List.of("group")), new Object[] {null});
 
-		assertThat(new UsageRow(values).getString("group")).isNull();
+		assertThat(row.getString("group")).isNull();
 	}
 }

@@ -8,6 +8,7 @@ import cc.fascinated.prism.analytics.metrics.dto.DeleteMetricsRequest;
 import cc.fascinated.prism.analytics.metrics.dto.MetricDataPreviewResponse;
 import cc.fascinated.prism.analytics.metrics.dto.MetricDataSelection;
 import cc.fascinated.prism.analytics.metrics.dto.UnusedMetricResponse;
+import cc.fascinated.prism.analytics.query.service.ClickHouseRow;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.validation.MetricNames;
@@ -20,7 +21,6 @@ import cc.fascinated.prism.platform.audit.model.AuditDetailKey;
 import cc.fascinated.prism.platform.audit.model.AuditEvent;
 import cc.fascinated.prism.platform.audit.model.AuditTargetType;
 import cc.fascinated.prism.platform.audit.service.AuditService;
-import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -169,7 +169,7 @@ public class MetricCleanupService {
 		parameters.put("cutoffMillis", cutoff.toEpochMilli());
 		Set<String> referenced = dashboardReferences.referencedMetrics(projectId);
 		List<UnusedMetricResponse> unused = new ArrayList<>();
-		for (GenericRecord row : queryRunner.run("SELECT metric, toString(any(kind)) AS kind, "
+		for (ClickHouseRow row : queryRunner.run("SELECT metric, toString(any(kind)) AS kind, "
 			+ "toUnixTimestamp64Milli(max(last_seen)) AS last_seen_ms FROM metric_series "
 			+ "WHERE project_id = {projectId:UUID} GROUP BY metric "
 			+ "HAVING last_seen_ms < {cutoffMillis:Int64} ORDER BY last_seen_ms, metric", parameters, Map.of())) {
@@ -182,7 +182,7 @@ public class MetricCleanupService {
 			return unused;
 		}
 		Map<String, Long> points = new LinkedHashMap<>();
-		for (GenericRecord row : queryRunner.run("SELECT metric, sum(observation_count) AS points FROM metric_samples_1d "
+		for (ClickHouseRow row : queryRunner.run("SELECT metric, sum(observation_count) AS points FROM metric_samples_1d "
 			+ "WHERE project_id = {projectId:UUID} AND metric IN {metrics:Array(String)} GROUP BY metric",
 			Map.of("projectId", projectId.toString(),
 				"metrics", unused.stream().map(UnusedMetricResponse::name).toList()),
@@ -195,7 +195,7 @@ public class MetricCleanupService {
 
 	private Set<String> existingMetrics(UUID projectId, Set<String> names) {
 		Set<String> existing = new LinkedHashSet<>();
-		for (GenericRecord row : queryRunner.run("SELECT DISTINCT metric FROM metric_series "
+		for (ClickHouseRow row : queryRunner.run("SELECT DISTINCT metric FROM metric_series "
 			+ "WHERE project_id = {projectId:UUID} AND metric IN {metrics:Array(String)}",
 			Map.of("projectId", projectId.toString(), "metrics", List.copyOf(names)), Map.of())) {
 			existing.add(row.getString("metric"));

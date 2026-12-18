@@ -26,6 +26,7 @@ import cc.fascinated.prism.common.time.UtcDays;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
 import com.clickhouse.client.api.query.QuerySettings;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -127,7 +128,7 @@ public class ActorDistributionService {
 			this.queryProperties.maxMemoryUsage(), this.queryProperties.maxRowsToRead());
 		ActorStatement statement = ActorDistributionSql.statement(measure, eventName, plan, scan, answer.coverage(),
 			settings);
-		List<QueryRow> rows = this.queryRunner.run(statement).stream().<QueryRow>map(ClickHouseRow::new).toList();
+		QueryResult<ClickHouseRow> rows = this.queryRunner.run(statement);
 		return response(window, startedAt, answer.response(), shape(measure, rows));
 	}
 
@@ -157,7 +158,7 @@ public class ActorDistributionService {
 	 *
 	 * @return the answer with status {@code ok}
 	 */
-	private static ActorDistribution shape(ActorDistributionMeasure measure, List<QueryRow> rows) {
+	private static ActorDistribution shape(ActorDistributionMeasure measure, QueryResult<ClickHouseRow> rows) {
 		if (measure == ActorDistributionMeasure.ACTIVITY_GRID) {
 			return new ActorDistribution(measure.wireName(), "ok", null, null, null, null, null, null, null, null, null,
 				grid(rows));
@@ -165,7 +166,7 @@ public class ActorDistributionService {
 		QueryRow row = rows.getFirst();
 		List<Long> counts = null;
 		if (!measure.edges().isEmpty()) {
-			counts = new ArrayList<>();
+			counts = new ArrayList<>(measure.edges().size());
 			for (int index = 0; index < measure.edges().size(); index++) {
 				counts.add(row.getLong("bucket_" + index));
 			}
@@ -184,18 +185,22 @@ public class ActorDistributionService {
 	/**
 	 * Builds the full weekday and hour grid. An hour with no observed cell has a null average.
 	 */
-	private static List<ActivityGridCell> grid(List<QueryRow> rows) {
-		Map<Integer, QueryRow> rowsByCell = new LinkedHashMap<>();
+	private static List<ActivityGridCell> grid(QueryResult<ClickHouseRow> rows) {
+		int weekdayIndex = rows.column("weekday_index");
+		int hourOfDay = rows.column("hour_of_day");
+		int observedHoursColumn = rows.column("observed_hours");
+		int activeActorHours = rows.column("active_actor_hours");
+		Map<Integer, QueryRow> rowsByCell = HashMap.newHashMap(rows.size());
 		for (QueryRow row : rows) {
-			rowsByCell.put(cellKey((int) row.getLong("weekday_index"), (int) row.getLong("hour_of_day")), row);
+			rowsByCell.put(cellKey((int) row.getLong(weekdayIndex), (int) row.getLong(hourOfDay)), row);
 		}
-		List<ActivityGridCell> cells = new ArrayList<>();
+		List<ActivityGridCell> cells = new ArrayList<>(WEEKDAYS * HOURS);
 		for (int weekday = 1; weekday <= WEEKDAYS; weekday++) {
 			for (int hour = 0; hour < HOURS; hour++) {
 				QueryRow row = rowsByCell.get(cellKey(weekday, hour));
-				long observedHours = row == null ? 0 : row.getLong("observed_hours");
+				long observedHours = row == null ? 0 : row.getLong(observedHoursColumn);
 				Double averageActors = observedHours == 0 ? null
-					: (double) row.getLong("active_actor_hours") / observedHours;
+					: (double) row.getLong(activeActorHours) / observedHours;
 				cells.add(new ActivityGridCell(weekday, hour, observedHours, averageActors));
 			}
 		}

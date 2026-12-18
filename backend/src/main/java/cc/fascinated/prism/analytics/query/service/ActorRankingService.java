@@ -23,7 +23,6 @@ import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.ProjectAccess;
 import cc.fascinated.prism.identity.access.service.ProjectPermission;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
-import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
@@ -130,12 +129,16 @@ public class ActorRankingService {
 		ActorStatement statement = ActorSessionSql.ranking(plan, answer.scan(), rowLimit,
 			ClickHouseQuerySettings.guardrails(queryProperties.maxExecutionTime(), queryProperties.maxMemoryUsage(),
 				queryProperties.maxRowsToRead()));
-		List<GenericRecord> records = queryRunner.run(statement);
-		Map<String, String> names = playerNames(authorisedProjectId, kind, records, nameAsOf(to));
+		QueryResult<ClickHouseRow> records = queryRunner.run(statement);
+		int actorIdColumn = records.column("actor_id");
+		int sessions = records.column("sessions");
+		int connectedMs = records.column("connected_ms");
+		int activeMs = records.findColumn("active_ms");
+		Map<String, String> names = playerNames(authorisedProjectId, kind, records, actorIdColumn, nameAsOf(to));
 		List<PlaytimeRankingRow> rows = records.stream().map((record) -> {
-			String actorId = record.getString("actor_id");
-			return new PlaytimeRankingRow(actorId, names.get(actorId), record.getLong("sessions"),
-				record.getLong("connected_ms"), record.hasValue("active_ms") ? record.getLong("active_ms") : null);
+			String actorId = record.getString(actorIdColumn);
+			return new PlaytimeRankingRow(actorId, names.get(actorId), record.getLong(sessions),
+				record.getLong(connectedMs), record.hasValue(activeMs) ? record.getLong(activeMs) : null);
 		}).toList();
 		return new PlaytimeRankingResponse(answer.status(), answer.response(), rows);
 	}
@@ -160,19 +163,28 @@ public class ActorRankingService {
 	/**
 	 * Reads the names of the ranked actors from their newest snapshot as of the range end, capped at the current time.
 	 *
+	 * @param projectId     the authorised project
+	 * @param kind          the actor kind
+	 * @param records       the ranked rows
+	 * @param actorIdColumn the position of the actor id in the ranked rows
+	 * @param to            the instant the names are read at
 	 * @return the name of each actor that has a {@code player_name} trait, keyed by actor id
 	 */
-	private Map<String, String> playerNames(UUID projectId, String kind, List<GenericRecord> records, Instant to) {
+	private Map<String, String> playerNames(UUID projectId, String kind, List<ClickHouseRow> records, int actorIdColumn,
+		Instant to) {
 		Map<String, String> names = new HashMap<>();
 		if (records.isEmpty()) {
 			return names;
 		}
-		List<String> actorIds = records.stream().map((record) -> record.getString("actor_id")).toList();
+		List<String> actorIds = records.stream().map((record) -> record.getString(actorIdColumn)).toList();
 		CompiledActorProfile compiled = profileCompiler.compileLatestTraits(projectId, kind, actorIds, to);
-		for (GenericRecord row : queryRunner.run(compiled.sql(), compiled.parameters(), Map.of())) {
-			JsonNode name = readTraits(row.getString(ActorProfileCompiler.TRAITS_COLUMN)).get(PLAYER_NAME_TRAIT);
+		QueryResult<ClickHouseRow> traits = queryRunner.run(compiled.sql(), compiled.parameters(), Map.of());
+		int traitsColumn = traits.column(ActorProfileCompiler.TRAITS_COLUMN);
+		int traitActorIdColumn = traits.column("actor_id");
+		for (ClickHouseRow row : traits) {
+			JsonNode name = readTraits(row.getString(traitsColumn)).get(PLAYER_NAME_TRAIT);
 			if (name != null && name.isString()) {
-				names.put(row.getString("actor_id"), name.asString());
+				names.put(row.getString(traitActorIdColumn), name.asString());
 			}
 		}
 		return names;

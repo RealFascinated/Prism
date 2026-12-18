@@ -165,10 +165,9 @@ public class ActorQueryService {
 		}
 
 		long startedAt = System.nanoTime();
-		Map<String, List<QueryRow>> rowsByStatement = new HashMap<>();
+		Map<String, QueryResult<ClickHouseRow>> rowsByStatement = HashMap.newHashMap(compiled.statements().size());
 		for (ActorStatement statement : compiled.statements()) {
-			rowsByStatement.put(statement.name(), queryRunner.run(statement).stream()
-				.<QueryRow>map(ClickHouseRow::new).toList());
+			rowsByStatement.put(statement.name(), queryRunner.run(statement));
 		}
 		long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
 		return switch (plan.family()) {
@@ -439,7 +438,7 @@ public class ActorQueryService {
 	 * Shapes a daily answer as one series per metric over the window's days. Days the counts cannot yet support are null.
 	 */
 	private QueryResponse dailyResponse(QueryRequest request, ActorPlan plan, CompiledActorQuery compiled,
-		Map<String, List<QueryRow>> rowsByStatement, List<RequestedMetric> requested, long elapsedMs,
+		Map<String, QueryResult<ClickHouseRow>> rowsByStatement, List<RequestedMetric> requested, long elapsedMs,
 		ActorWindow window, ActorSnapshotService.SessionCoverage raw) {
 		ActorDailyCounts counts = new ActorDailyCounts(
 			dayCounts(rowsByStatement.get("membership"), "dau"),
@@ -470,7 +469,7 @@ public class ActorQueryService {
 	 * days; without one it is a whole-range table with one row per horizon and group.
 	 */
 	private QueryResponse cohortResponse(QueryRequest request, ActorPlan plan, CompiledActorQuery compiled,
-		Map<String, List<QueryRow>> rowsByStatement, List<RequestedMetric> requested, long elapsedMs,
+		Map<String, QueryResult<ClickHouseRow>> rowsByStatement, List<RequestedMetric> requested, long elapsedMs,
 		ActorWindow window, ActorSnapshotService.SessionCoverage raw) {
 		List<ActorCohortCount> cells = cohortCells(rowsByStatement.get("cohorts"));
 		ActorCoverage coverage = coverageOf(compiled);
@@ -540,10 +539,11 @@ public class ActorQueryService {
 	/**
 	 * Shapes the session totals as one row with the requested columns.
 	 */
-	private QueryResponse sessionResponse(CompiledActorQuery compiled, Map<String, List<QueryRow>> rowsByStatement,
-		List<RequestedMetric> requested, long elapsedMs, ActorWindow window, ActorSnapshotService.SessionCoverage raw) {
-		List<QueryRow> rows = rowsByStatement.getOrDefault("session_totals", List.of());
-		QueryRow row = rows.isEmpty() ? null : rows.getFirst();
+	private QueryResponse sessionResponse(CompiledActorQuery compiled,
+		Map<String, QueryResult<ClickHouseRow>> rowsByStatement, List<RequestedMetric> requested, long elapsedMs,
+		ActorWindow window, ActorSnapshotService.SessionCoverage raw) {
+		QueryResult<ClickHouseRow> rows = rowsByStatement.get("session_totals");
+		ClickHouseRow row = rows == null || rows.isEmpty() ? null : rows.getFirst();
 		List<QueryColumn> columns = new ArrayList<>();
 		List<Object> cells = new ArrayList<>();
 		for (RequestedMetric metric : requested) {
@@ -566,28 +566,45 @@ public class ActorQueryService {
 	 * Shapes the lifecycle rows as one series per metric over the window's days. Days after the watermark stay null, since
 	 * the statement reads them as empty.
 	 */
-	private QueryResponse lifecycleResponse(CompiledActorQuery compiled, Map<String, List<QueryRow>> rowsByStatement,
-		List<RequestedMetric> requested, long elapsedMs, ActorWindow window, ActorSnapshotService.SessionCoverage raw) {
-		List<QueryRow> rows = rowsByStatement.getOrDefault("lifecycle", List.of());
+	private QueryResponse lifecycleResponse(CompiledActorQuery compiled,
+		Map<String, QueryResult<ClickHouseRow>> rowsByStatement, List<RequestedMetric> requested, long elapsedMs,
+		ActorWindow window, ActorSnapshotService.SessionCoverage raw) {
+		QueryResult<ClickHouseRow> rows = rowsByStatement.get("lifecycle");
 		ActorCoverage coverage = coverageOf(compiled);
-		List<QuerySeries> series = new ArrayList<>();
+		List<QuerySeries> series = new ArrayList<>(requested.size());
 		for (RequestedMetric metric : requested) {
 			Double[] values = new Double[(int) window.dayCount()];
-			for (QueryRow row : rows) {
-				int index = (int) row.getLong("day_index");
-				if (index < 0 || index >= values.length) {
-					continue;
-				}
-				LocalDate day = window.firstDay().plusDays(index);
-				if (day.isBefore(compiled.scan().scanFrom()) || day.isAfter(compiled.scan().lastDay())) {
-					continue;
-				}
-				String column = lifecycleColumn(metric.metric());
-				values[index] = row.hasValue(column) ? row.getDouble(column) : null;
+			if (rows != null && !rows.isEmpty()) {
+				lifecycleValues(compiled, window, rows, rows.findColumn(lifecycleColumn(metric.metric())), values);
 			}
 			series.add(new QuerySeries(metric.key(), Map.of(), Arrays.asList(values)));
 		}
 		return seriesResponse(window, elapsedMs, series, coverageResponse(raw, coverage, compiled.scan(), window, null, null, null));
+	}
+
+	/**
+	 * Fills one lifecycle metric by day index, skipping days outside the window or the scanned range.
+	 *
+	 * @param compiled    the compiled query, whose scan bounds the days that hold values
+	 * @param window      the requested days
+	 * @param rows        the lifecycle rows, one per day index
+	 * @param valueColumn the position of the metric's column, or -1 when the result lacks it
+	 * @param values      the values by day index, filled in place
+	 */
+	private static void lifecycleValues(CompiledActorQuery compiled, ActorWindow window, QueryResult<ClickHouseRow> rows,
+		int valueColumn, Double[] values) {
+		int dayIndexColumn = rows.column("day_index");
+		for (ClickHouseRow row : rows) {
+			int index = (int) row.getLong(dayIndexColumn);
+			if (index < 0 || index >= values.length) {
+				continue;
+			}
+			LocalDate day = window.firstDay().plusDays(index);
+			if (day.isBefore(compiled.scan().scanFrom()) || day.isAfter(compiled.scan().lastDay())) {
+				continue;
+			}
+			values[index] = row.hasValue(valueColumn) ? row.getDouble(valueColumn) : null;
+		}
 	}
 
 	/**
@@ -653,13 +670,18 @@ public class ActorQueryService {
 	/**
 	 * Reads one count column of a daily statement by day. A statement that did not run gives null, not an empty map.
 	 */
-	private static Map<LocalDate, Long> dayCounts(List<QueryRow> rows, String column) {
+	private static Map<LocalDate, Long> dayCounts(QueryResult<ClickHouseRow> rows, String column) {
 		if (rows == null) {
 			return null;
 		}
-		Map<LocalDate, Long> counts = new HashMap<>();
-		for (QueryRow row : rows) {
-			counts.put(LocalDate.parse(row.getString("day")), row.getLong(column));
+		Map<LocalDate, Long> counts = HashMap.newHashMap(rows.size());
+		if (rows.isEmpty()) {
+			return counts;
+		}
+		int dayColumn = rows.column("day");
+		int countColumn = rows.column(column);
+		for (ClickHouseRow row : rows) {
+			counts.put(LocalDate.parse(row.getString(dayColumn)), row.getLong(countColumn));
 		}
 		return counts;
 	}
@@ -667,15 +689,23 @@ public class ActorQueryService {
 	/**
 	 * Reads the cohort grid cells of the cohort statement.
 	 */
-	private static List<ActorCohortCount> cohortCells(List<QueryRow> rows) {
-		if (rows == null) {
+	private static List<ActorCohortCount> cohortCells(QueryResult<ClickHouseRow> rows) {
+		if (rows == null || rows.isEmpty()) {
 			return List.of();
 		}
-		List<ActorCohortCount> cells = new ArrayList<>();
-		for (QueryRow row : rows) {
-			cells.add(new ActorCohortCount(LocalDate.parse(row.getString("cohort_day")), (int) row.getLong("horizon"),
-				row.getString("group_state"), row.getString("group_value"), row.getLong("entrants"),
-				row.getLong("returned_actors"), row.getLong("baseline"), row.getLong("churned")));
+		int cohortDayColumn = rows.column("cohort_day");
+		int horizonColumn = rows.column("horizon");
+		int groupStateColumn = rows.column("group_state");
+		int groupValueColumn = rows.column("group_value");
+		int entrantsColumn = rows.column("entrants");
+		int returnedColumn = rows.column("returned_actors");
+		int baselineColumn = rows.column("baseline");
+		int churnedColumn = rows.column("churned");
+		List<ActorCohortCount> cells = new ArrayList<>(rows.size());
+		for (ClickHouseRow row : rows) {
+			cells.add(new ActorCohortCount(LocalDate.parse(row.getString(cohortDayColumn)), (int) row.getLong(horizonColumn),
+				row.getString(groupStateColumn), row.getString(groupValueColumn), row.getLong(entrantsColumn),
+				row.getLong(returnedColumn), row.getLong(baselineColumn), row.getLong(churnedColumn)));
 		}
 		return cells;
 	}

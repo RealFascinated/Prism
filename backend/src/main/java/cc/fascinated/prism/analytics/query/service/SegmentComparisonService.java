@@ -137,7 +137,7 @@ public class SegmentComparisonService {
 			this.queryProperties.maxMemoryUsage(), this.queryProperties.maxRowsToRead());
 		ActorStatement statement = SegmentComparisonSql.statement(plan, scan, baselineDay, comparison.baseline(),
 			comparison.split(), settings);
-		List<QueryRow> rows = this.queryRunner.run(statement).stream().<QueryRow>map(ClickHouseRow::new).toList();
+		QueryResult<ClickHouseRow> rows = this.queryRunner.run(statement);
 		return response(window, startedAt, answer.response(), new SegmentComparison("ok", baselineDay.toString(),
 			outcomeDay.toString(), ActorRetentionService.DEFAULT_MINIMUM_COHORT, groups(rows)));
 	}
@@ -149,22 +149,26 @@ public class SegmentComparisonService {
 	 * @param rows one row per matched flag, with its size, returned count and connected total
 	 * @return the matched group, then the unmatched group
 	 */
-	private static List<SegmentComparison.Group> groups(List<QueryRow> rows) {
+	private static List<SegmentComparison.Group> groups(QueryResult<ClickHouseRow> rows) {
+		int matchedColumn = rows.column("matched");
+		int sizeColumn = rows.column("size");
+		int returnedColumn = rows.column("returned");
+		int connectedColumn = rows.column("connected_total");
 		long matchedSize = 0;
 		long matchedReturned = 0;
 		long matchedConnected = 0;
 		long unmatchedSize = 0;
 		long unmatchedReturned = 0;
 		long unmatchedConnected = 0;
-		for (QueryRow row : rows) {
-			if (row.getLong("matched") == 1L) {
-				matchedSize = row.getLong("size");
-				matchedReturned = row.getLong("returned");
-				matchedConnected = row.getLong("connected_total");
+		for (ClickHouseRow row : rows) {
+			if (row.getLong(matchedColumn) == 1L) {
+				matchedSize = row.getLong(sizeColumn);
+				matchedReturned = row.getLong(returnedColumn);
+				matchedConnected = row.getLong(connectedColumn);
 			} else {
-				unmatchedSize = row.getLong("size");
-				unmatchedReturned = row.getLong("returned");
-				unmatchedConnected = row.getLong("connected_total");
+				unmatchedSize = row.getLong(sizeColumn);
+				unmatchedReturned = row.getLong(returnedColumn);
+				unmatchedConnected = row.getLong(connectedColumn);
 			}
 		}
 		return List.of(group(MATCHED, matchedSize, matchedReturned, matchedConnected),

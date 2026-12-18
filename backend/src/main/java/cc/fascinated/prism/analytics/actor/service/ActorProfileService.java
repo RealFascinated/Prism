@@ -15,13 +15,13 @@ import cc.fascinated.prism.analytics.query.compiler.actor.CompiledActorProfile;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.service.ActorAnswerCoverageResolver;
 import cc.fascinated.prism.analytics.query.service.ActorAnswerCoverageResolver.ActorAnswerCoverage;
+import cc.fascinated.prism.analytics.query.service.ClickHouseRow;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.ProjectAccess;
 import cc.fascinated.prism.identity.access.service.ProjectPermission;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
-import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -95,7 +95,7 @@ public class ActorProfileService {
 		if (rules == null) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "unknown_actor_kind", "actor_kind is not enabled for this project");
 		}
-		GenericRecord row = queryRunner.run(compiled.sql(), compiled.parameters(), Map.of()).getFirst();
+		ClickHouseRow row = queryRunner.run(compiled.sql(), compiled.parameters(), Map.of()).getFirst();
 		if (row.getLong(ActorProfileCompiler.MATCHED_COLUMN) == 0) {
 			throw new ApiException(HttpStatus.NOT_FOUND, "actor_profile_not_found",
 				"No profile is stored for this actor at that time");
@@ -131,7 +131,7 @@ public class ActorProfileService {
 		}
 		ActorStatement statement = ActorSessionSql.activity(plan, answer.scan(), ClickHouseQuerySettings.guardrails(
 			queryProperties.maxExecutionTime(), queryProperties.maxMemoryUsage(), queryProperties.maxRowsToRead()));
-		GenericRecord row = queryRunner.run(statement).getFirst();
+		ClickHouseRow row = queryRunner.run(statement).getFirst();
 		long sessions = row.getLong("sessions");
 		if (sessions == 0) {
 			return null;

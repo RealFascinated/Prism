@@ -13,7 +13,6 @@ import cc.fascinated.prism.analytics.query.compiler.actor.ActorPresenceRequest;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorPartition;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorPresenceSql;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorScan;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
 import cc.fascinated.prism.analytics.query.compiler.actor.CompiledActorPresence;
 import cc.fascinated.prism.analytics.query.compiler.actor.PresenceMeasure;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
@@ -259,7 +258,7 @@ public class ActorPresenceService {
 	 * rows; a partition's come from its session ranges.
 	 */
 	private PresenceResult reach(ActorPresencePlan plan, ActorScan scan, QuerySettings settings, Frame frame) {
-		QueryRow row = run(ActorPresenceSql.reach(plan, scan, settings)).get(0);
+		QueryRow row = this.queryRunner.run(ActorPresenceSql.reach(plan, scan, settings)).get(0);
 		boolean retained = frame.measure() == PresenceMeasure.RETAINED_REACH;
 		return frame.result(retained ? row.getLong("reach") : null, retained ? null : row.getLong("first_observed"),
 			null, null, null, null, null);
@@ -275,7 +274,7 @@ public class ActorPresenceService {
 		List<String> keep = null;
 		List<String> names = List.of(plan.partitionValue() == null ? "" : plan.partitionValue());
 		if (plan.byServer()) {
-			List<QueryRow> ranking = run(ActorPresenceSql.seriesRanking(plan, scan, settings));
+			List<ClickHouseRow> ranking = this.queryRunner.run(ActorPresenceSql.seriesRanking(plan, scan, settings));
 			int keepCount = Math.min(ranking.size(), this.queryProperties.maxGroups());
 			keep = ranking.subList(0, keepCount).stream().map((row) -> row.getString("series")).toList();
 			names = keep;
@@ -286,26 +285,33 @@ public class ActorPresenceService {
 		Map<String, Map<Long, QueryRow>> buckets = new HashMap<>();
 		Map<String, QueryRow> exactBySeries = new HashMap<>();
 		Map<String, QueryRow> currentBySeries = new HashMap<>();
+		BucketColumns bucketColumns = null;
 		if (keep == null || !keep.isEmpty()) {
-			for (QueryRow row : run(ActorPresenceSql.seriesBuckets(plan, scan, keep, settings))) {
-				buckets.computeIfAbsent(row.getString("series"), (key) -> new HashMap<>())
-					.put(row.getLong("bucket"), row);
+			QueryResult<ClickHouseRow> bucketRows = this.queryRunner.run(ActorPresenceSql.seriesBuckets(plan, scan, keep,
+				settings));
+			int seriesColumn = bucketRows.column("series");
+			int bucketColumn = bucketRows.column("bucket");
+			bucketColumns = new BucketColumns(bucketRows.column("ccu"), bucketRows.column("pcu"),
+				bucketRows.column("peak_at"));
+			for (QueryRow row : bucketRows) {
+				buckets.computeIfAbsent(row.getString(seriesColumn), (key) -> new HashMap<>())
+					.put(row.getLong(bucketColumn), row);
 			}
-			for (QueryRow row : run(ActorPresenceSql.seriesExact(plan, scan, keep, settings))) {
+			for (QueryRow row : this.queryRunner.run(ActorPresenceSql.seriesExact(plan, scan, keep, settings))) {
 				exactBySeries.put(row.getString("series"), row);
 			}
-			for (QueryRow row : run(ActorPresenceSql.seriesCurrent(plan, scan, keep, settings))) {
+			for (QueryRow row : this.queryRunner.run(ActorPresenceSql.seriesCurrent(plan, scan, keep, settings))) {
 				currentBySeries.put(row.getString("series"), row);
 			}
 		}
 
-		List<Long> timestamps = new ArrayList<>();
+		List<Long> timestamps = new ArrayList<>(plan.bucketCount());
 		for (int bucket = 0; bucket < plan.bucketCount(); bucket++) {
 			timestamps.add(plan.bucketFromMillis() + bucket * plan.bucketWidthMillis());
 		}
-		List<Series> series = new ArrayList<>();
+		List<Series> series = new ArrayList<>(names.size());
 		for (String name : names) {
-			series.add(seriesOf(plan, frame, name, timestamps, buckets.getOrDefault(name, Map.of()),
+			series.add(seriesOf(plan, frame, name, timestamps, buckets.getOrDefault(name, Map.of()), bucketColumns,
 				exactBySeries.get(name), currentBySeries.get(name)));
 		}
 		return frame.result(null, null, timestamps, series, truncated, totalGroups, null);
@@ -314,9 +320,19 @@ public class ActorPresenceService {
 	/**
 	 * Shapes one series. A bucket is covered when it starts after the retained history begins and ends by the as-of
 	 * instant; an uncovered bucket is null. A covered bucket with no row is empty, so it reads zero.
+	 *
+	 * @param plan          the presence plan
+	 * @param frame         the snapshot the answer reads
+	 * @param name          the series name
+	 * @param timestamps    the bucket starts
+	 * @param rows          the series' bucket rows by bucket position
+	 * @param bucketColumns the positions of the bucket rows' values; {@code null} only when no bucket row was read
+	 * @param exact         the series' exact peak row, or {@code null}
+	 * @param current       the series' current count row, or {@code null}
+	 * @return the series
 	 */
 	private static Series seriesOf(ActorPresencePlan plan, Frame frame, String name, List<Long> timestamps,
-		Map<Long, QueryRow> rows, QueryRow exact, QueryRow current) {
+		Map<Long, QueryRow> rows, BucketColumns bucketColumns, QueryRow exact, QueryRow current) {
 		long historyFromMillis = frame.raw().historyFrom().toEpochMilli();
 		long asOfMillis = frame.asOf().toEpochMilli();
 		List<Long> ccu = new ArrayList<>(timestamps.size());
@@ -335,9 +351,9 @@ public class ActorPresenceService {
 				pcu.add(0L);
 				peakAt.add(null);
 			} else {
-				ccu.add(row.getLong("ccu"));
-				pcu.add(row.getLong("pcu"));
-				peakAt.add(row.getLong("pcu") == 0 ? null : row.getLong("peak_at"));
+				ccu.add(row.getLong(bucketColumns.ccu()));
+				pcu.add(row.getLong(bucketColumns.pcu()));
+				peakAt.add(row.getLong(bucketColumns.pcu()) == 0 ? null : row.getLong(bucketColumns.peakAt()));
 			}
 		}
 		long peak = exact == null ? 0L : exact.getLong("peak");
@@ -351,12 +367,12 @@ public class ActorPresenceService {
 	 * first-touch state has not arrived are counted apart, and the groups listed are the largest ones.
 	 */
 	private PresenceResult acquisition(ActorPresencePlan plan, ActorScan scan, QuerySettings settings, Frame frame) {
-		QueryRow totals = run(ActorPresenceSql.acquisitionTotals(plan, scan, settings)).get(0);
+		QueryRow totals = this.queryRunner.run(ActorPresenceSql.acquisitionTotals(plan, scan, settings)).get(0);
 		long total = totals.getLong("total");
 		long incomplete = totals.getLong("incomplete");
 		List<Group> groups = new ArrayList<>();
 		long listed = 0;
-		for (QueryRow row : run(ActorPresenceSql.acquisitionGroups(plan, scan, settings))) {
+		for (QueryRow row : this.queryRunner.run(ActorPresenceSql.acquisitionGroups(plan, scan, settings))) {
 			long count = row.getLong("n");
 			String label = VALUE_KIND.equals(row.getString("kind")) ? row.getString("label") : UNKNOWN_LABEL;
 			groups.add(new Group(label, count));
@@ -375,8 +391,7 @@ public class ActorPresenceService {
 			raw.receiptUntil(), snapshotRevision, null, null, null, null, null, null, null, null);
 	}
 
-	private List<QueryRow> run(ActorStatement statement) {
-		return this.queryRunner.run(statement).stream().<QueryRow>map(ClickHouseRow::new).toList();
+	private record BucketColumns(int ccu, int pcu, int peakAt) {
 	}
 
 	private static QueryResponse respond(Instant from, Instant to, long startedAt, PresenceResult result) {

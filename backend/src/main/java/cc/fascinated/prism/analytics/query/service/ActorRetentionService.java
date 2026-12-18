@@ -197,9 +197,8 @@ public class ActorRetentionService {
 		if (periodStarts.isEmpty()) {
 			return emptyAnswer(true, spec, window, startedAt, coverageResponse, "partial", historyFrom);
 		}
-		List<QueryRow> rows = this.queryRunner.run(RetentionMatrixSql.matrix(plan, scan, spec, periodStarts,
-				this.ingestProperties.maxTimestampAge().toMillis(), settings)).stream()
-			.<QueryRow>map(ClickHouseRow::new).toList();
+		QueryResult<ClickHouseRow> rows = this.queryRunner.run(RetentionMatrixSql.matrix(plan, scan, spec, periodStarts,
+			this.ingestProperties.maxTimestampAge().toMillis(), settings));
 		CohortMatrix cohortMatrix = RetentionMatrixShaper.shape(spec, periodStarts, rows, historyFrom, "ok");
 		return response(window, startedAt, coverageResponse, cohortMatrix, null);
 	}
@@ -210,8 +209,7 @@ public class ActorRetentionService {
 	 */
 	private QueryResponse averageReturnInterval(ActorPlan plan, ActorScan scan, QuerySettings settings, ActorWindow window,
 		long startedAt, ActorCoverageResponse coverageResponse) {
-		QueryRow row = this.queryRunner.run(RetentionMatrixSql.returnInterval(plan, scan, settings)).stream()
-			.<QueryRow>map(ClickHouseRow::new).findFirst().orElseThrow();
+		ClickHouseRow row = this.queryRunner.run(RetentionMatrixSql.returnInterval(plan, scan, settings)).getFirst();
 		long returningActors = row.getLong("returning_actors");
 		Double averageMillis = returningActors == 0 ? null : row.getDouble("mean_gap_days") * DAY_MILLIS;
 		return response(window, startedAt, coverageResponse, null,
@@ -227,7 +225,7 @@ public class ActorRetentionService {
 			return response(window, startedAt, coverage, null, new ReturnInterval(status, null, 0));
 		}
 		return response(window, startedAt, coverage,
-			RetentionMatrixShaper.shape(spec, List.of(), List.of(), historyFrom, status), null);
+			RetentionMatrixShaper.shape(spec, List.of(), QueryResult.empty(), historyFrom, status), null);
 	}
 
 	/**

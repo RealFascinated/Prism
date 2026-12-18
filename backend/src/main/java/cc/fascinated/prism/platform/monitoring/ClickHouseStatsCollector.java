@@ -3,8 +3,8 @@ package cc.fascinated.prism.platform.monitoring;
 import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
+import cc.fascinated.prism.analytics.query.service.ClickHouseRow;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;
-import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -158,7 +158,7 @@ public class ClickHouseStatsCollector implements PointCollector {
 
 	private void collectTieredStorage(MetricPoints points) {
 		try {
-			for (GenericRecord row : queryRunner.run(InstanceQueries.DISKS_SPACE, Map.of(), MONITOR_SETTINGS)) {
+			for (ClickHouseRow row : queryRunner.run(InstanceQueries.DISKS_SPACE, Map.of(), MONITOR_SETTINGS)) {
 				Map<String, String> disk = Map.of("disk", row.getString("disk"));
 				double free = row.getDouble("free_space");
 				double total = row.getDouble("total_space");
@@ -172,7 +172,7 @@ public class ClickHouseStatsCollector implements PointCollector {
 			failed("disk space", exception);
 		}
 		try {
-			for (GenericRecord row : queryRunner.run(InstanceQueries.TABLE_STORAGE_BY_DISK,
+			for (ClickHouseRow row : queryRunner.run(InstanceQueries.TABLE_STORAGE_BY_DISK,
 				Map.of("table", EVENTS_TABLE), MONITOR_SETTINGS)) {
 				Map<String, String> disk = Map.of("disk", row.getString("disk"));
 				points.gauge("clickhouse_tier_data_bytes", row.getDouble("bytes"), disk);
@@ -255,7 +255,7 @@ public class ClickHouseStatsCollector implements PointCollector {
 	}
 
 	private void readSlowFigures(MetricPoints points) {
-		Optional<GenericRecord> lastDay = readOne("events in the last day", InstanceQueries.EVENTS_LAST_DAY, Map.of());
+		Optional<ClickHouseRow> lastDay = readOne("events in the last day", InstanceQueries.EVENTS_LAST_DAY, Map.of());
 		lastDay.ifPresent((row) -> {
 			double events = row.getDouble("events");
 			points.gauge("events_last_day", events);
@@ -289,7 +289,7 @@ public class ClickHouseStatsCollector implements PointCollector {
 	private Optional<Map<String, Double>> readNamed(String what, String sql, Map<String, Object> parameters) {
 		Map<String, Double> values = new HashMap<>();
 		try {
-			for (GenericRecord row : queryRunner.run(sql, parameters, MONITOR_SETTINGS)) {
+			for (ClickHouseRow row : queryRunner.run(sql, parameters, MONITOR_SETTINGS)) {
 				values.put(row.getString("name"), row.getDouble("value"));
 			}
 		} catch (RuntimeException exception) {
@@ -299,7 +299,7 @@ public class ClickHouseStatsCollector implements PointCollector {
 		return Optional.of(values);
 	}
 
-	private Optional<GenericRecord> readOne(String what, String sql, Map<String, Object> parameters) {
+	private Optional<ClickHouseRow> readOne(String what, String sql, Map<String, Object> parameters) {
 		try {
 			return queryRunner.run(sql, parameters, MONITOR_SETTINGS).stream().findFirst();
 		} catch (RuntimeException exception) {

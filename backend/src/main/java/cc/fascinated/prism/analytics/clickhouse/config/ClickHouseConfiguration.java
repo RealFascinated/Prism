@@ -36,13 +36,18 @@ public class ClickHouseConfiguration {
 
 	/**
 	 * Creates the client for dashboard queries and registry scans, with its own smaller pool so heavy reads cannot
-	 * starve ingest.
+	 * starve ingest. Responses come back uncompressed: query results are small and capped, so compressing them costs
+	 * ClickHouse and the backend more CPU (LZ4, block checksums and a decompression buffer per response) than the
+	 * bytes it saves.
 	 *
 	 * @param properties connection settings
 	 */
 	@Bean(name = QUERY_CLIENT, destroyMethod = "close")
 	public Client clickHouseQueryClient(ClickHouseProperties properties) {
-		return build(properties, properties.queryMaxConnections());
+		return builder(properties, properties.queryMaxConnections())
+			.setDefaultDatabase(properties.database())
+			.compressServerResponse(false)
+			.build();
 	}
 
 	/**
@@ -67,8 +72,18 @@ public class ClickHouseConfiguration {
 		return builder(properties, 1).build();
 	}
 
+	/**
+	 * Starts a client builder with the shared connection settings. Binary readers reuse their scratch buffers for
+	 * fixed-width values, which is safe because every decoded value copies its bytes and a reader serves one response
+	 * on one thread.
+	 *
+	 * @param properties     connection settings
+	 * @param maxConnections pool size of the client
+	 * @return the builder
+	 */
 	private static Client.Builder builder(ClickHouseProperties properties, int maxConnections) {
 		return new Client.Builder()
+			.allowBinaryReaderToReuseBuffers(true)
 			.addEndpoint(properties.url())
 			.setUsername(properties.user())
 			.setPassword(properties.password())

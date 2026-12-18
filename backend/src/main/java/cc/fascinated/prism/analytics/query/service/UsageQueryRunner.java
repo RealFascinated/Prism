@@ -1,8 +1,10 @@
 package cc.fascinated.prism.analytics.query.service;
 
 import cc.fascinated.prism.common.exception.ApiException;
+import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
-import java.util.HashMap;
+import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -26,26 +28,39 @@ public class UsageQueryRunner {
 	}
 
 	/**
-	 * Runs one statement.
+	 * Runs one statement. The column labels are read once per result and every row is one value array.
 	 *
 	 * @param sql        the statement; values go in as named parameters, never into the text
 	 * @param parameters its named parameters
+	 * @return every row the statement returned
 	 * @throws ApiException 503 {@code query_unavailable} when Postgres fails
 	 */
-	public List<QueryRow> run(String sql, Map<String, Object> parameters) {
+	public QueryResult<UsageRow> run(String sql, Map<String, Object> parameters) {
 		try {
-			return jdbcTemplate.<QueryRow>query(sql, parameters, (resultSet, rowNumber) -> {
-				ResultSetMetaData metadata = resultSet.getMetaData();
-				Map<String, Object> values = new HashMap<>();
-				for (int column = 1; column <= metadata.getColumnCount(); column++) {
-					values.put(metadata.getColumnLabel(column), resultSet.getObject(column));
-				}
-				return new UsageRow(values);
-			});
+			return jdbcTemplate.query(sql, parameters, UsageQueryRunner::read);
 		} catch (RuntimeException exception) {
 			LOGGER.error("Usage query failed", exception);
 			throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "query_unavailable",
 				"The query could not be run. Try a shorter time range or try again", exception);
 		}
+	}
+
+	private static QueryResult<UsageRow> read(ResultSet resultSet) throws SQLException {
+		ResultSetMetaData metadata = resultSet.getMetaData();
+		int width = metadata.getColumnCount();
+		List<String> labels = new ArrayList<>(width);
+		for (int column = 1; column <= width; column++) {
+			labels.add(metadata.getColumnLabel(column));
+		}
+		ColumnPositions columns = new ColumnPositions(labels);
+		List<UsageRow> rows = new ArrayList<>();
+		while (resultSet.next()) {
+			Object[] values = new Object[width];
+			for (int column = 0; column < width; column++) {
+				values[column] = resultSet.getObject(column + 1);
+			}
+			rows.add(new UsageRow(columns, values));
+		}
+		return new QueryResult<>(columns, rows);
 	}
 }
