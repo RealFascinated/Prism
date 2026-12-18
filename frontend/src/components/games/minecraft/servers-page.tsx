@@ -41,7 +41,6 @@ import {
 import { playerScope } from "@/lib/queries/players"
 import {
 	buildServerRows,
-	buildUnlinkedRows,
 	countOptions,
 	isTelemetryTruncated,
 	latestByServer,
@@ -61,7 +60,6 @@ import {
 	type MinecraftServer,
 	minecraftServersQuery,
 	setMinecraftServerArchived,
-	unlinkedProxyBackendsQuery,
 } from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
 import { ServerComparison, type ComparisonSeries } from "./server-comparison"
@@ -106,7 +104,6 @@ export function ServersPage({
 
 	const activeServers = useQuery(minecraftServersQuery(projectId, false))
 	const archivedServers = useQuery(minecraftServersQuery(projectId, true))
-	const unlinkedQuery = useQuery(unlinkedProxyBackendsQuery(projectId))
 	const servers = [
 		...(activeServers.data ?? []),
 		...(archivedServers.data ?? []),
@@ -209,10 +206,7 @@ export function ServersPage({
 			telemetry.series[metric] = seriesByServer(series)
 		}
 	})
-	const rows = [
-		...buildServerRows(servers, clock, telemetry),
-		...buildUnlinkedRows(unlinkedQuery.data ?? []),
-	]
+	const rows = buildServerRows(servers, clock, telemetry)
 	const rowsInScope = scopeRowsToServer(rows, search.server)
 	const nameCounts = new Map<string, number>()
 	for (const row of rows) {
@@ -228,9 +222,6 @@ export function ServersPage({
 	)
 	// The Deleted group's header row spans every column of the table.
 	const columnCount = canEditSettings ? 9 : 8
-	const registeredInScope = rowsInScope.filter(
-		(row) => row.server !== undefined
-	)
 
 	const archiveMutation = useMutation({
 		mutationFn: ({
@@ -242,7 +233,7 @@ export function ServersPage({
 		}) => setMinecraftServerArchived(queryClient, projectId, server, archived),
 	})
 
-	const serverQueries = [activeServers, archivedServers, unlinkedQuery]
+	const serverQueries = [activeServers, archivedServers]
 	const onlineQueries = [networkOnlineQuery, serverOnlineQuery]
 	const anyFetching = [
 		...serverQueries,
@@ -335,7 +326,7 @@ export function ServersPage({
 	const showsTicks = activeServers.isPending || chartRows.length > 0
 
 	const softwareOptions = countOptions(
-		registeredInScope,
+		rowsInScope,
 		(row) => row.software,
 		softwareLabel
 	)
@@ -353,7 +344,7 @@ export function ServersPage({
 		}))
 	)
 	const lowestRow = rows.find((row) => row.id === lowest?.serverId)
-	const counted = registeredInScope.filter(
+	const counted = rowsInScope.filter(
 		(row) => row.status === "reporting" || row.status === "stale"
 	)
 	const onlineState = {
@@ -418,13 +409,16 @@ export function ServersPage({
 						pending: latestQueries.some((query) => query.isPending),
 						value: figure(lowest?.tick ?? null, "number", 1, locale),
 						detail:
-							lowestRow === undefined ? undefined : serverRowLabel(lowestRow).name,
+							lowestRow === undefined
+								? undefined
+								: serverRowLabel(lowestRow).name,
 					},
 					{
 						label: "Highest MSPT",
 						pending: latestQueries.some((query) => query.isPending),
 						value: figure(slowest?.msptValue ?? null, "number", 1, locale),
-						detail: slowest === undefined ? undefined : serverRowLabel(slowest).name,
+						detail:
+							slowest === undefined ? undefined : serverRowLabel(slowest).name,
 					},
 				]}
 				title="Players online by server"
@@ -564,46 +558,44 @@ export function ServersPage({
 										}}
 									>
 										<TableCell>
-											<div className="font-medium">{serverRowLabel(row).name}</div>
+											<div className="font-medium">
+												{serverRowLabel(row).name}
+											</div>
 											{(nameCounts.get(serverRowLabel(row).name) ?? 0) > 1 && (
 												<div className="text-xs text-muted-foreground">
-													{row.server ? row.id.slice(-8) : "Unlinked"}
+													{row.id.slice(-8)}
 												</div>
 											)}
 										</TableCell>
-										<TableCell>
-											{row.server ? softwareLabel(row.software) : "–"}
-										</TableCell>
+										<TableCell>{softwareLabel(row.software)}</TableCell>
 										<TableCell>{serverStatusLabels[row.status]}</TableCell>
 										<TableCell>{proxyLinkText(row.proxyLink)}</TableCell>
 										<TableCell className="whitespace-nowrap">
-											{row.server?.last_seen ? (
+											{row.server.last_seen ? (
 												<Timestamp value={row.server.last_seen} />
 											) : (
 												"–"
 											)}
 										</TableCell>
 										<TableCell className="text-right tabular-nums">
-											{row.server
-												? figure(
-														onlineByServer.get(row.id)?.current ?? null,
-														"number",
-														0,
-														locale
-													)
-												: "–"}
+											{figure(
+												onlineByServer.get(row.id)?.current ?? null,
+												"number",
+												0,
+												locale
+											)}
 										</TableCell>
 										<TableCell className="text-right tabular-nums">
-											{row.server ? tickCellText(row, locale) : "–"}
+											{tickCellText(row, locale)}
 										</TableCell>
 										<TableCell className="text-right tabular-nums">
-											{row.server === undefined || row.tickMetric === undefined
+											{row.tickMetric === undefined
 												? "–"
 												: figure(row.msptValue, "number", 1, locale)}
 										</TableCell>
 										{canEditSettings && (
 											<TableCell className="w-0 text-right">
-												{row.server && row.status !== "deleted" && (
+												{row.status !== "deleted" && (
 													<Button
 														variant="outline"
 														size="sm"
@@ -611,12 +603,10 @@ export function ServersPage({
 														onClick={(event) => {
 															// The row opens its drawer; the button only changes archive state.
 															event.stopPropagation()
-															if (row.server) {
-																archiveMutation.mutate({
-																	server: row.server,
-																	archived: row.status !== "archived",
-																})
-															}
+															archiveMutation.mutate({
+																server: row.server,
+																archived: row.status !== "archived",
+															})
 														}}
 													>
 														{row.status === "archived" ? "Restore" : "Archive"}
@@ -646,7 +636,7 @@ export function ServersPage({
  * @param row the server's row
  */
 function opensOf(row: ServerRow): boolean {
-	return row.server !== undefined && row.status !== "deleted"
+	return row.status !== "deleted"
 }
 
 /**

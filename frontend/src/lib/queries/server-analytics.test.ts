@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test"
 import type { GameAnalyticsResponse } from "./game-analytics"
 import {
 	buildServerRows,
-	buildUnlinkedRows,
 	countOptions,
 	hasBackendTelemetry,
 	latestByServer,
@@ -272,40 +271,6 @@ describe("proxy links", () => {
 			emptyTelemetry
 		)
 		expect(unlinked.proxyLink).toBeNull()
-	})
-})
-
-describe("buildUnlinkedRows", () => {
-	test("one unlinked row per backend, with no server and no telemetry", () => {
-		const rows = buildUnlinkedRows(["lobby-2", "survival"])
-		expect(rows).toHaveLength(2)
-		expect(rows[0]).toMatchObject({
-			id: "unlinked:lobby-2",
-			name: "lobby-2",
-			server: undefined,
-			status: "unlinked",
-			proxyLink: null,
-			tickMetric: undefined,
-			tickValue: null,
-			tickSeries: [],
-		})
-	})
-
-	test("unlinked rows count under their own status and leave the server filter", () => {
-		const rows = [
-			...buildServerRows([server({ id: paperId })], now, emptyTelemetry),
-			...buildUnlinkedRows(["lobby-2"]),
-		]
-		expect(scopeRowsToServer(rows, paperId).map((row) => row.id)).toEqual([
-			paperId,
-		])
-		expect(
-			countOptions(
-				rows,
-				(row) => row.status,
-				(status) => status
-			)
-		).toContainEqual({ value: "unlinked", label: "unlinked", count: 1 })
 	})
 })
 

@@ -20,26 +20,6 @@ export function minecraftServersQuery(projectId: string, archived: boolean) {
 }
 
 /**
- * The names of the proxy backends the proxy reported that no registered server is linked to.
- *
- * @param projectId the project from the route
- */
-export function unlinkedProxyBackendsQuery(projectId: string) {
-	return queryOptions({
-		queryKey: queryKeys.minecraftUnlinkedProxyBackends(projectId),
-		queryFn: async () =>
-			requireData(
-				await api.GET(
-					"/api/v1/projects/{projectId}/minecraft/servers/unlinked",
-					{
-						params: { path: { projectId } },
-					}
-				)
-			),
-	})
-}
-
-/**
  * Archives a server or restores it. The server's revision is sent so a page that is behind cannot
  * overwrite a newer change; the server's name and history stay as they are.
  *

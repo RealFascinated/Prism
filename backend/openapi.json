@@ -5673,57 +5673,6 @@
         }
       }
     },
-    "/api/v1/projects/{projectId}/minecraft/servers/unlinked" : {
-      "get" : {
-        "tags" : [ "minecraft-server-controller" ],
-        "summary" : "List unlinked proxy backends",
-        "operationId" : "listUnlinked",
-        "parameters" : [ {
-          "name" : "projectId",
-          "in" : "path",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "description" : "The backend names the proxy reported that no server links to",
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "type" : "string"
-                  }
-                }
-              }
-            }
-          },
-          "404" : {
-            "description" : "Not Found",
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ProblemDetail"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "Unauthorized",
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ProblemDetail"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/projects/{projectId}/metrics" : {
       "get" : {
         "tags" : [ "metric-catalog-controller" ],

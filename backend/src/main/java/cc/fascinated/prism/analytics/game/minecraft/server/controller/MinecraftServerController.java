@@ -61,22 +61,6 @@ public class MinecraftServerController {
 	}
 
 	/**
-	 * Lists the proxy backend names that players were routed to but that no registered server resolves to.
-	 *
-	 * @param currentUser the caller
-	 * @param projectId the project
-	 * @return the backend names, in order
-	 */
-	@Operation(summary = "List unlinked proxy backends")
-	@ApiResponse(responseCode = "200", description = "The backend names the proxy reported that no server links to")
-	@ApiResponse(responseCode = "404")
-	@SessionRequired
-	@GetMapping("/unlinked")
-	public List<String> listUnlinked(@CurrentUser AuthenticatedUser currentUser, @PathVariable UUID projectId) {
-		return serverService.listUnlinkedProxyBackends(currentUser.id(), projectId);
-	}
-
-	/**
 	 * Reads one server, archived or not.
 	 *
 	 * @param currentUser the caller

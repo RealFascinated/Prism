@@ -58,17 +58,14 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 	private final ApplicationEventPublisher eventPublisher;
 	private final AccessService accessService;
 	private final AuditService auditService;
-	private final ProxyBackendNameReader proxyBackendNameReader;
 	private final Clock clock;
 
 	public MinecraftServerService(MinecraftServerRepository serverRepository, ApplicationEventPublisher eventPublisher,
-		AccessService accessService, AuditService auditService,
-		ProxyBackendNameReader proxyBackendNameReader, Clock clock) {
+		AccessService accessService, AuditService auditService, Clock clock) {
 		this.serverRepository = serverRepository;
 		this.eventPublisher = eventPublisher;
 		this.accessService = accessService;
 		this.auditService = auditService;
-		this.proxyBackendNameReader = proxyBackendNameReader;
 		this.clock = clock;
 	}
 
@@ -155,26 +152,6 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 		MinecraftProjects.require(access.project());
 		return serverRepository.listOfProject(projectId, archived, PageRequest.of(0, MAX_LISTED_SERVERS)).stream()
 			.map(MinecraftServerResponse::of).toList();
-	}
-
-	/**
-	 * Lists the proxy backend names players were routed to that resolve to no registered server: a name no server links to,
-	 * or one that two servers share. Each name is read from the proxy's player events, so it appears as soon as the events
-	 * are stored.
-	 *
-	 * @param userId the caller
-	 * @param projectId the project
-	 * @return the unlinked backend names, in order
-	 * @throws ApiException 404 {@code project_not_found}, 404 {@code minecraft_not_enabled}
-	 */
-	@Transactional(readOnly = true)
-	public List<String> listUnlinkedProxyBackends(UUID userId, UUID projectId) {
-		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW);
-		MinecraftProjects.require(access.project());
-		Set<String> resolvableNames = new HashSet<>(serverRepository.findResolvableProxyBackends(projectId));
-		return proxyBackendNameReader.namesOf(projectId, MinecraftProjects.PLAYER_KIND).stream()
-			.filter((backendName) -> !resolvableNames.contains(backendName))
-			.toList();
 	}
 
 	/**

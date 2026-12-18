@@ -24,9 +24,7 @@ export type ServerMetric = (typeof serverMetric)[keyof typeof serverMetric]
 /** `latest` is one value per server for a range; `series` is a value per bucket per server. */
 export type ServerTelemetryShape = "latest" | "series"
 
-/** `unlinked` is a proxy backend the proxy reports that no registered server is linked to. */
-export type ServerStatus =
-	"reporting" | "stale" | "archived" | "deleted" | "unlinked"
+export type ServerStatus = "reporting" | "stale" | "archived" | "deleted"
 
 /** The proxy a registered server is linked to, and the name the proxy knows that backend by. */
 export type ProxyLink = {
@@ -35,13 +33,11 @@ export type ProxyLink = {
 }
 
 /**
- * One row on the Servers page: a registered server or an unlinked proxy backend. Every telemetry figure is
- * null when unknown, never zero.
+ * One row on the Servers page: a registered server. Every telemetry figure is null when unknown, never zero.
  */
 export type ServerRow = {
 	id: string
-	/** The registered server, or undefined for an unlinked proxy backend. */
-	server: MinecraftServer | undefined
+	server: MinecraftServer
 	name: string
 	software: string
 	status: ServerStatus
@@ -299,29 +295,6 @@ export function buildServerRows(
 }
 
 /**
- * One row per unlinked proxy backend. A backend has no registration, so it has no software, no status
- * clock and no telemetry: its figures stay unknown.
- *
- * @param backendNames the backend names the proxy reported that no server links to
- */
-export function buildUnlinkedRows(
-	backendNames: readonly string[]
-): ServerRow[] {
-	return backendNames.map((backendName) => ({
-		id: `unlinked:${backendName}`,
-		server: undefined,
-		name: backendName,
-		software: "",
-		status: "unlinked",
-		proxyLink: null,
-		tickMetric: undefined,
-		tickValue: null,
-		msptValue: null,
-		tickSeries: [],
-	}))
-}
-
-/**
  * The rows that describe one server, for the page's server scope. Nothing scoped keeps every row.
  *
  * @param rows the page's rows
@@ -371,7 +344,6 @@ export const serverStatusLabels: Record<ServerStatus, string> = {
 	stale: "Stale",
 	archived: "Archived",
 	deleted: "Deleted",
-	unlinked: "Unlinked",
 }
 
 /**

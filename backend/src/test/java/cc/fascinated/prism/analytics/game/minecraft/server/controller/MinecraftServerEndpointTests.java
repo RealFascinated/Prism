@@ -3,17 +3,13 @@ package cc.fascinated.prism.analytics.game.minecraft.server.controller;
 import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.analytics.game.minecraft.MinecraftProjects;
 import cc.fascinated.prism.support.AccountFixtures.Account;
-import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IngestClient;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.MetricFixtures;
 import cc.fascinated.prism.support.ProjectFixtures;
-import cc.fascinated.prism.support.SessionFixtures;
-import com.clickhouse.client.api.Client;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -23,18 +19,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 
 class MinecraftServerEndpointTests extends IntegrationTestBase {
 
 	private static final String PAPER_ID = "0190d7c2-6b1e-7a3f-8c00-000000000001";
 	private static final String SECOND_PAPER_ID = "0190d7c2-6b1e-7a3f-8c00-000000000002";
-	private static final String THIRD_PAPER_ID = "0190d7c2-6b1e-7a3f-8c00-000000000003";
 	private static final String VELOCITY_ID = "0190d7c2-6b1e-7a3f-8c00-0000000000f0";
 	private static final String SECOND_VELOCITY_ID = "0190d7c2-6b1e-7a3f-8c00-0000000000f1";
-
-	@Autowired
-	private Client clickHouse;
 
 	@BeforeEach
 	void resetState() {
@@ -75,16 +66,6 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 			Integer.class, projectId, UUID.fromString(serverId));
 	}
 
-	/**
-	 * Stores one proxy routing event of a player, so the unlinked list has a backend name to read.
-	 *
-	 * @param projectId the project
-	 * @param backendName the backend name the proxy routed the player to
-	 */
-	private void storeProxyRoute(UUID projectId, String backendName) {
-		ActorFixtures.insertEvent(clickHouse, projectId, MinecraftProjects.PLAYER_KIND, "network.join", "player-1",
-			SessionFixtures.BASE, SessionFixtures.BASE, "{\"to_server\":\"" + backendName + "\"}");
-	}
 	@Test
 	void registrationCreatesOneRowAndKeepsFirstSeenAcrossRepeats() throws Exception {
 		MinecraftProject project = minecraftProject("net");
@@ -234,25 +215,5 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 		assertThat(response.body().get("rejected_metrics").get(1).get("index").asInt()).isEqualTo(2);
 		assertThat(response.body().get("rejected_metrics").get(1).get("code").asString())
 			.isEqualTo("unregistered_managed_value");
-	}
-
-	@Test
-	void unlinkedBackendNamesAreListedFromTheProxyEvents() throws Exception {
-		MinecraftProject project = minecraftProject("unlinked");
-		String base = "/api/v1/projects/" + project.projectId() + "/minecraft/servers";
-		register(project.key(), VELOCITY_ID, proxyBody("proxy"));
-		register(project.key(), SECOND_VELOCITY_ID, proxyBody("proxy-2"));
-		register(project.key(), PAPER_ID, backendBody("lobby", VELOCITY_ID, "lobby-1"));
-		register(project.key(), SECOND_PAPER_ID, backendBody("survival", SECOND_VELOCITY_ID, "lobby-1"));
-		register(project.key(), THIRD_PAPER_ID, backendBody("skyblock", VELOCITY_ID, "lobby-4"));
-		storeProxyRoute(project.projectId(), "lobby-1");
-		storeProxyRoute(project.projectId(), "lobby-2");
-		storeProxyRoute(project.projectId(), "lobby-4");
-
-		Reply unlinked = project.owner().client().get(base + "/unlinked");
-		assertThat(unlinked.status()).isEqualTo(200);
-		assertThat(unlinked.body()).hasSize(2);
-		assertThat(unlinked.body().get(0).asString()).isEqualTo("lobby-1");
-		assertThat(unlinked.body().get(1).asString()).isEqualTo("lobby-2");
 	}
 }

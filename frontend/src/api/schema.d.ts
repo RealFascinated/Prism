@@ -973,23 +973,6 @@ export interface paths {
 		patch?: never
 		trace?: never
 	}
-	"/api/v1/projects/{projectId}/minecraft/servers/unlinked": {
-		parameters: {
-			query?: never
-			header?: never
-			path?: never
-			cookie?: never
-		}
-		/** List unlinked proxy backends */
-		get: operations["listUnlinked"]
-		put?: never
-		post?: never
-		delete?: never
-		options?: never
-		head?: never
-		patch?: never
-		trace?: never
-	}
 	"/api/v1/projects/{projectId}/metrics": {
 		parameters: {
 			query?: never
@@ -7657,46 +7640,6 @@ export interface operations {
 				}
 				content: {
 					"*/*": components["schemas"]["MinecraftServerResponse"]
-				}
-			}
-			/** @description Unauthorized */
-			401: {
-				headers: {
-					[name: string]: unknown
-				}
-				content: {
-					"application/problem+json": components["schemas"]["ProblemDetail"]
-				}
-			}
-			/** @description Not Found */
-			404: {
-				headers: {
-					[name: string]: unknown
-				}
-				content: {
-					"application/problem+json": components["schemas"]["ProblemDetail"]
-				}
-			}
-		}
-	}
-	listUnlinked: {
-		parameters: {
-			query?: never
-			header?: never
-			path: {
-				projectId: string
-			}
-			cookie?: never
-		}
-		requestBody?: never
-		responses: {
-			/** @description The backend names the proxy reported that no server links to */
-			200: {
-				headers: {
-					[name: string]: unknown
-				}
-				content: {
-					"*/*": string[]
 				}
 			}
 			/** @description Unauthorized */

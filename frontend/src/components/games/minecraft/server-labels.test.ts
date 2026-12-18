@@ -1,9 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { formatGroupValue } from "@/lib/display"
 import { resolveDimensionLabel } from "@/lib/dimension-labels"
-import { buildUnlinkedRows } from "@/lib/queries/server-analytics"
 import type { MinecraftServer } from "@/lib/queries/servers"
-import { serverRowLabel, setServerLabels } from "./server-labels"
+import { setServerLabels } from "./server-labels"
 
 const lobbyId = "01890a5d-ac96-774b-bcce-b302099a8057"
 const archivedId = "01890a5d-ac96-774b-bcce-b302099a8058"
@@ -64,12 +63,6 @@ describe("minecraft server labels", () => {
 		expect(formatGroupValue("unknown-server", undefined, "server")).toBe(
 			"Unknown server"
 		)
-	})
-
-	test("an unlinked proxy backend is named by its backend name, never Unknown server", () => {
-		setServerLabels([])
-		const [unlinked] = buildUnlinkedRows(["lobby-1"])
-		expect(serverRowLabel(unlinked)).toEqual({ name: "lobby-1" })
 	})
 
 	test("tells same-named servers apart by software and short ID", () => {

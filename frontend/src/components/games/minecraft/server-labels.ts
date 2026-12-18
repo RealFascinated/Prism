@@ -58,15 +58,11 @@ function serverLabel(value: string): DimensionLabel {
 }
 
 /**
- * The label of one Servers page row. An unlinked proxy backend has no registered server, so the server resolver
- * cannot name it; the backend name the proxy reported is the only name it has.
+ * The label of one Servers page row.
  *
  * @param row the row to label
  */
 export function serverRowLabel(row: ServerRow): DimensionLabel {
-	if (row.server === undefined) {
-		return { name: row.name }
-	}
 	return resolveDimensionLabel(serverDimension, row.id) ?? { name: row.name }
 }
 
