@@ -29,7 +29,7 @@ public final class SeriesRanking {
 		return "SELECT " + aliasList + ", point.1 AS " + QueryColumns.BUCKET + ", point.2 AS " + QueryColumns.METRIC + ", "
 			+ QueryColumns.TOTAL_GROUPS + "\nFROM (\n"
 			+ "SELECT " + aliasList + ", " + rank + " AS " + RANK_COLUMN + ", groupArray((" + QueryColumns.BUCKET + ", "
-			+ QueryColumns.METRIC + ")) AS " + POINTS_COLUMN + ", count() OVER () AS " + QueryColumns.TOTAL_GROUPS + "\nFROM (\n"
+			+ QueryColumns.METRIC + ")) AS " + POINTS_COLUMN + ", toInt64(count() OVER ()) AS " + QueryColumns.TOTAL_GROUPS + "\nFROM (\n"
 			+ seriesSql + "\n)\nGROUP BY " + aliasList + "\nORDER BY " + RANK_COLUMN + " DESC NULLS LAST, " + aliasList
 			+ "\nLIMIT " + maxGroups + "\n)\nARRAY JOIN " + POINTS_COLUMN + " AS point\nORDER BY " + aliasList + ", "
 			+ QueryColumns.BUCKET;
@@ -60,7 +60,7 @@ public final class SeriesRanking {
 		}
 		return "SELECT " + aliasList + ", " + String.join(", ", outputs) + ", " + QueryColumns.TOTAL_GROUPS + "\nFROM (\n"
 			+ "SELECT " + aliasList + ", " + rank + " AS " + RANK_COLUMN + ", groupArray((" + String.join(", ", pointFields)
-			+ ")) AS " + POINTS_COLUMN + ", count() OVER () AS " + QueryColumns.TOTAL_GROUPS + "\nFROM (\n" + seriesSql
+			+ ")) AS " + POINTS_COLUMN + ", toInt64(count() OVER ()) AS " + QueryColumns.TOTAL_GROUPS + "\nFROM (\n" + seriesSql
 			+ "\n)\nGROUP BY " + aliasList + "\nORDER BY " + RANK_COLUMN + " DESC NULLS LAST, " + aliasList + "\nLIMIT "
 			+ maxGroups + "\n)\nARRAY JOIN " + POINTS_COLUMN + " AS point\nORDER BY " + aliasList + ", " + QueryColumns.BUCKET;
 	}

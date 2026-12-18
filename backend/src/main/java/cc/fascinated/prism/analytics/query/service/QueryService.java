@@ -3,7 +3,7 @@ package cc.fascinated.prism.analytics.query.service;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.ingest.validation.MetricBuckets;
 import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
-import cc.fascinated.prism.analytics.metrics.service.MetricKindLookup;
+import cc.fascinated.prism.analytics.metrics.service.MetricKindRegistry;
 import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
 import cc.fascinated.prism.identity.access.service.ProjectPermission;
@@ -52,7 +52,7 @@ public class QueryService {
 	private final ActorSampleService actorSampleService;
 	private final SegmentComparisonService segmentComparisonService;
 	private final UsageQueryRunner usageQueryRunner;
-	private final MetricKindLookup metricKindLookup;
+	private final MetricKindRegistry metricKindRegistry;
 	private final Clock clock;
 
 	public QueryService(AccessService accessService, ActorKindService actorKindService, QueryCompiler compiler,
@@ -60,7 +60,7 @@ public class QueryService {
 		ActorPresenceService actorPresenceService, ActorRetentionService actorRetentionService,
 		ActorDistributionService actorDistributionService, ActorSampleService actorSampleService,
 		SegmentComparisonService segmentComparisonService, UsageQueryRunner usageQueryRunner,
-		MetricKindLookup metricKindLookup, Clock clock) {
+		MetricKindRegistry metricKindRegistry, Clock clock) {
 		this.accessService = accessService;
 		this.actorKindService = actorKindService;
 		this.compiler = compiler;
@@ -73,7 +73,7 @@ public class QueryService {
 		this.actorSampleService = actorSampleService;
 		this.segmentComparisonService = segmentComparisonService;
 		this.usageQueryRunner = usageQueryRunner;
-		this.metricKindLookup = metricKindLookup;
+		this.metricKindRegistry = metricKindRegistry;
 		this.clock = clock;
 	}
 
@@ -123,6 +123,7 @@ public class QueryService {
 			throw QueryErrors.invalid("segment_comparison is available with the actors source only");
 		}
 		if (source == QuerySource.ACTORS) {
+			QueryCompiler.requireSourceFields(source, request);
 			if (SegmentComparisonService.handles(request)) {
 				return segmentComparisonService.query(authorisedProjectId, project, request);
 			}
@@ -140,7 +141,7 @@ public class QueryService {
 				: actorQueryService.query(authorisedProjectId, project, request);
 		}
 		MetricKind metricKind = source == QuerySource.METRICS && request.metric() != null
-			? metricKindLookup.find(authorisedProjectId, request.metric()) : null;
+			? metricKindRegistry.find(authorisedProjectId, request.metric()) : null;
 		CompiledQuery compiled = compiler.compile(authorisedProjectId, source, request, metricKind);
 		requireEnabledActorKind(authorisedProjectId, request.actorKind());
 		long startedAt = System.nanoTime();
@@ -195,7 +196,7 @@ public class QueryService {
 			List<Double> values = new ArrayList<>(bucketValues.length);
 			for (int position = 0; position < bucketValues.length; position++) {
 				double value = bucketValues[position];
-				values.add(position < firstPosition || Double.isNaN(value) ? null : value);
+				values.add(position < firstPosition || !Double.isFinite(value) ? null : value);
 			}
 			series.add(new QuerySeries(null, group, values));
 		}
@@ -251,7 +252,7 @@ public class QueryService {
 				List<Double> values = new ArrayList<>(bucketValues.length);
 				for (int position = 0; position < bucketValues.length; position++) {
 					double value = bucketValues[position];
-					values.add(position < firstPosition || Double.isNaN(value) ? null : value);
+					values.add(position < firstPosition || !Double.isFinite(value) ? null : value);
 				}
 				series.add(new QuerySeries(compiled.metricKeys().get(metricIndex), group, values));
 			}
@@ -265,7 +266,9 @@ public class QueryService {
 	/**
 	 * Shapes the rows of a distribution query as sparse cells plus the edges of the value columns. Column {@code c}
 	 * covers the stored log buckets {@code first + c * width} up to {@code first + (c + 1) * width - 1}, so its edges are
-	 * the upper bounds of the stored bucket before it and of its last one.
+	 * the upper bounds of the stored bucket before it and of its last one. Observations that were not above zero are in
+	 * column 0; when every observation was, the only column spans 0 to 1. An edge a bucket index too large or small for a
+	 * double would give is held at the largest or smallest finite one.
 	 */
 	private static QueryResponse distributionResponse(CompiledQuery compiled, QueryResult<? extends QueryRow> rows,
 		long elapsedMs, List<Long> timestamps) {
@@ -276,20 +279,27 @@ public class QueryService {
 		int metricColumn = rows.column(QueryColumns.METRIC);
 		List<List<Long>> cells = new ArrayList<>(rows.size());
 		long columnCount = 0;
+		boolean anyPositive = false;
 		long firstIndex = 0;
 		long width = 1;
 		for (QueryRow row : rows) {
 			long position = bucketPosition(compiled, row.getLong(bucketColumn), timestamps.size());
 			long column = row.getLong(valueBucketColumn);
-			firstIndex = row.getLong(rangeStartColumn);
-			width = row.getLong(rangeWidthColumn);
+			if (row.hasValue(rangeStartColumn)) {
+				anyPositive = true;
+				firstIndex = row.getLong(rangeStartColumn);
+				width = row.getLong(rangeWidthColumn);
+			}
 			columnCount = Math.max(columnCount, column + 1);
 			cells.add(List.of(position, column, row.getLong(metricColumn)));
 		}
 		List<Double> bounds = new ArrayList<>();
-		if (columnCount > 0) {
-			for (long column = 0; column <= columnCount; column++) {
-				bounds.add(Math.pow(MetricBuckets.GAMMA, firstIndex + column * width - 1));
+		if (columnCount > 0 && !anyPositive) {
+			bounds.addAll(List.of(0.0, 1.0));
+		} else {
+			for (long column = 0; column <= columnCount && columnCount > 0; column++) {
+				double bound = Math.pow(MetricBuckets.GAMMA, firstIndex + column * width - 1);
+				bounds.add(Math.clamp(bound, Double.MIN_NORMAL, Double.MAX_VALUE));
 			}
 		}
 		return new QueryResponse(Instant.ofEpochMilli(compiled.fromMillis()), Instant.ofEpochMilli(compiled.toMillis()),
@@ -438,8 +448,9 @@ public class QueryService {
 		String prefix, Integer limit, String actorKind) {
 		UUID authorisedProjectId = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW)
 			.project().getId();
+		Instant now = clock.instant();
 		CompiledSuggestions compiled = compiler.compileValueSuggestions(authorisedProjectId, key, eventName, prefix,
-			limit == null ? properties.suggestionDefaultLimit() : limit, clock.instant().minus(properties.suggestionWindow()),
+			limit == null ? properties.suggestionDefaultLimit() : limit, now.minus(properties.suggestionWindow()), now,
 			actorKind);
 		requireEnabledActorKind(authorisedProjectId, actorKind);
 		QueryResult<ClickHouseRow> rows = queryRunner.run(compiled.sql(), compiled.parameters(), Map.of());

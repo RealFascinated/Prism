@@ -9367,7 +9367,7 @@
           },
           "value_bounds" : {
             "type" : "array",
-            "description" : "Distribution only: the edges of the value columns, ascending. Column `i` covers values above `value_bounds[i]` up to `value_bounds[i+1]`. Empty when there were no observations.",
+            "description" : "Distribution only: the edges of the value columns, ascending. Column `i` covers values above `value_bounds[i]` up to `value_bounds[i+1]`. Empty when there were no observations; observations not above zero are in the first column.",
             "items" : {
               "type" : "number",
               "format" : "double"

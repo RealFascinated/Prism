@@ -10,6 +10,7 @@ import cc.fascinated.prism.analytics.ingest.validation.MetricFingerprints;
 import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
 import cc.fascinated.prism.analytics.ingest.validation.RejectionCode;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
+import cc.fascinated.prism.analytics.metrics.service.MetricKindRegistry;
 import cc.fascinated.prism.common.exception.ApiException;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
@@ -50,10 +51,12 @@ public class MetricSeriesResolver {
 
 	private final Client client;
 	private final IngestProperties properties;
+	private final MetricKindRegistry kindRegistry;
 
-	public MetricSeriesResolver(Client client, IngestProperties properties) {
+	public MetricSeriesResolver(Client client, IngestProperties properties, MetricKindRegistry kindRegistry) {
 		this.client = client;
 		this.properties = properties;
+		this.kindRegistry = kindRegistry;
 	}
 
 	/**
@@ -78,6 +81,7 @@ public class MetricSeriesResolver {
 			ordered.add(entry);
 		}
 		Known known = readKnown(projectId, ordered);
+		Map<String, MetricKind> registered = registerNewMetrics(projectId, ordered, known);
 
 		Map<Long, MetricSeries> series = new LinkedHashMap<>();
 		Map<String, Integer> createdByMetric = new HashMap<>();
@@ -103,6 +107,12 @@ public class MetricSeriesResolver {
 				resolved.add(new ResolvedPoint(point, entry.fingerprint()));
 				continue;
 			}
+			MetricKind registeredKind = registered.get(point.name());
+			if (registeredKind != null && registeredKind != point.kind()) {
+				rejected.add(new RejectedMetric(point.index(), RejectionCode.KIND_CONFLICT.wireName(),
+					"this metric was already reported as a " + registeredKind.wireName()));
+				continue;
+			}
 			int metricSeriesCount = known.seriesPerMetric().getOrDefault(point.name(), 0L).intValue()
 				+ createdByMetric.getOrDefault(point.name(), 0);
 			int projectSeriesCount = (int) known.seriesInProject() + createdInProject;
@@ -122,12 +132,6 @@ public class MetricSeriesResolver {
 			}
 			TreeMap<String, String> overflowLabels = new TreeMap<>(Map.of(OVERFLOW_LABEL, "true"));
 			long overflowFingerprint = MetricFingerprints.of(point.name(), overflowLabels);
-			MetricSeries overflowSeries = series.get(overflowFingerprint);
-			if (overflowSeries != null && overflowSeries.kind() != point.kind()) {
-				rejected.add(new RejectedMetric(point.index(), RejectionCode.KIND_CONFLICT.wireName(),
-					"the overflow series of this metric was already reported as a " + overflowSeries.kind().wireName()));
-				continue;
-			}
 			series.putIfAbsent(overflowFingerprint,
 				new MetricSeries(point.name(), overflowFingerprint, point.kind(), overflowLabels));
 			overflowed++;
@@ -135,6 +139,24 @@ public class MetricSeriesResolver {
 		}
 		Collection<MetricSeries> touched = series.values();
 		return new ResolvedMetrics(resolved, touched, overflowed, rejected);
+	}
+
+	/**
+	 * Fixes the kind of every metric that has a series new to the batch, so one metric never has series of several
+	 * kinds. The first point of a name in the batch proposes the kind; a name that is registered already keeps its
+	 * kind, also against a concurrent batch. Series that exist already are not checked: they are the metrics registered
+	 * before, or by an earlier batch.
+	 *
+	 * @return the registered kind of each metric that has a new series
+	 */
+	private Map<String, MetricKind> registerNewMetrics(UUID projectId, List<Fingerprinted> entries, Known known) {
+		Map<String, MetricKind> proposed = new LinkedHashMap<>();
+		for (Fingerprinted entry : entries) {
+			if (!known.kindByFingerprint().containsKey(entry.fingerprint())) {
+				proposed.putIfAbsent(entry.point().name(), entry.point().kind());
+			}
+		}
+		return proposed.isEmpty() ? Map.of() : kindRegistry.establish(projectId, proposed);
 	}
 
 	/**

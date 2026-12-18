@@ -10,6 +10,7 @@ public enum RatePer implements WireNamed {
 	HOUR("1h", 3600),
 	DAY("1d", 86400);
 
+	private static final String NOW_MILLIS = "toUnixTimestamp64Milli(now64(3))";
 	private static final String NOW_SECONDS = "toInt64(toUnixTimestamp(now()))";
 
 	private final String wireName;
@@ -84,13 +85,14 @@ public enum RatePer implements WireNamed {
 
 	/**
 	 * The seconds of a table query's range that have elapsed, for the same reason as {@link #bucketSeconds}: a range
-	 * that ends in the future only has data up to now.
+	 * that ends in the future only has data up to now. A table range is exact to the millisecond, so a range of two
+	 * seconds that starts at half a second is two seconds, not three.
 	 *
-	 * @param fromEpoch start of the range, epoch seconds
-	 * @param toEpoch   end of the range, epoch seconds
-	 * @return the SQL expression of the elapsed seconds
+	 * @param fromMillis start of the range, epoch milliseconds
+	 * @param toMillis   end of the range, epoch milliseconds
+	 * @return the SQL expression of the elapsed seconds, at least one
 	 */
-	public static String windowSeconds(long fromEpoch, long toEpoch) {
-		return "greatest(1, least(" + toEpoch + ", " + NOW_SECONDS + ") - " + fromEpoch + ")";
+	public static String windowSeconds(long fromMillis, long toMillis) {
+		return "greatest(1, (least(" + toMillis + ", " + NOW_MILLIS + ") - " + fromMillis + ") / 1000)";
 	}
 }

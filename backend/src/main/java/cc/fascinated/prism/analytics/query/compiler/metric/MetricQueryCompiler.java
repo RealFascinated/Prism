@@ -177,8 +177,8 @@ public class MetricQueryCompiler {
 	 * Compiles a distribution over time: how many observations of a histogram fell in each column of its value range,
 	 * for each time bucket. The stored log buckets of the range are summed per time bucket first. The value range then
 	 * runs from the lowest to the highest stored bucket, split into at most {@code value_buckets} columns of equal width
-	 * in log buckets, so the columns are even on a logarithmic axis. Observations that were not above zero are not
-	 * counted.
+	 * in log buckets, so the columns are even on a logarithmic axis. Observations that were not above zero have no log
+	 * bucket; they are counted in the lowest column, so the cells add up to the observations of the range.
 	 */
 	private CompiledQuery compileDistribution(UUID projectId, QueryRequest request, String metric, MetricKind kind,
 		List<QueryFilter> filters, List<String> groupBy) {
@@ -214,12 +214,15 @@ public class MetricQueryCompiler {
 			window.interval().seconds());
 		String sums = "SELECT " + bucket + " AS " + QueryColumns.BUCKET + ", idx, sum(" + rollup.bucketCount() + ") AS "
 			+ WEIGHT_COLUMN + "\n" + scope.from(rollup.buckets(), rollup, List.of()) + "\nGROUP BY "
-			+ QueryColumns.BUCKET + ", idx";
+			+ QueryColumns.BUCKET + ", idx\nUNION ALL\nSELECT " + bucket + " AS " + QueryColumns.BUCKET
+			+ ", CAST(NULL AS Nullable(Int32)) AS idx, sum(" + rollup.zeroCount() + ") AS " + WEIGHT_COLUMN + "\n"
+			+ scope.from(rollup.samples(), rollup, List.of(rollup.zeroCount() + " > 0")) + "\nGROUP BY "
+			+ QueryColumns.BUCKET;
 		String ranged = "SELECT " + QueryColumns.BUCKET + ", idx, " + WEIGHT_COLUMN + ", min(idx) OVER () AS "
 			+ QueryColumns.FIRST_INDEX + ", intDiv(max(idx) OVER () - min(idx) OVER (), {valueBuckets:UInt32}) + 1 AS "
 			+ QueryColumns.INDEX_WIDTH + "\nFROM (\n" + sums + "\n)";
-		String sql = "SELECT " + QueryColumns.BUCKET + ", intDiv(idx - " + QueryColumns.FIRST_INDEX + ", "
-			+ QueryColumns.INDEX_WIDTH + ") AS " + QueryColumns.VALUE_BUCKET + ", sum(" + WEIGHT_COLUMN + ") AS "
+		String sql = "SELECT " + QueryColumns.BUCKET + ", ifNull(intDiv(idx - " + QueryColumns.FIRST_INDEX + ", "
+			+ QueryColumns.INDEX_WIDTH + "), 0) AS " + QueryColumns.VALUE_BUCKET + ", toInt64(sum(" + WEIGHT_COLUMN + ")) AS "
 			+ QueryColumns.METRIC + ", any(" + QueryColumns.FIRST_INDEX + ") AS " + QueryColumns.RANGE_START
 			+ ", any(" + QueryColumns.INDEX_WIDTH + ") AS " + QueryColumns.RANGE_WIDTH + "\nFROM (\n" + ranged
 			+ "\n)\nGROUP BY " + QueryColumns.BUCKET + ", " + QueryColumns.VALUE_BUCKET + "\nORDER BY "
@@ -471,7 +474,7 @@ public class MetricQueryCompiler {
 			outer.add(QueryColumns.metricAlias(index));
 		}
 		if (!groupColumns.isEmpty()) {
-			outer.add("count() OVER () AS " + QueryColumns.TOTAL_ROWS);
+			outer.add("toInt64(count() OVER ()) AS " + QueryColumns.TOTAL_ROWS);
 		}
 		String source;
 		if (samples != null && percentiles != null) {

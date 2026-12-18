@@ -117,7 +117,7 @@ class QueryCompilerTests {
 			assertInvalid(request("count", null, List.of(name), null, "1h"), "group_by");
 			assertInvalid(request("sum", name, null, null, "1h"), "property");
 			assertInvalid(request("count", null, null, List.of(new QueryFilter(name, "eq", "x")), "1h"), "property");
-			assertThatThrownBy(() -> compiler.compileValueSuggestions(PROJECT, name, null, null, 10, Instant.now(), null))
+			assertThatThrownBy(() -> compiler.compileValueSuggestions(PROJECT, name, null, null, 10, Instant.now().minusSeconds(3600), Instant.now(), null))
 				.isInstanceOf(ApiException.class);
 		}
 	}
@@ -140,7 +140,7 @@ class QueryCompilerTests {
 		assertThat(compiledEvent.parameters()).containsEntry("eventName", "x'; DROP TABLE events; --");
 
 		CompiledSuggestions suggestions = compiler.compileValueSuggestions(PROJECT, "region", hostile, hostile, 10,
-			Instant.now(), null);
+			Instant.now().minusSeconds(3600), Instant.now(), null);
 		assertThat(suggestions.sql()).doesNotContain("DROP");
 		assertThat(suggestions.parameters()).containsEntry("prefix", hostile);
 	}
@@ -284,10 +284,10 @@ class QueryCompilerTests {
 
 	@Test
 	void valueSuggestionsForActorIdAreIsolatedByKind() {
-		assertThatThrownBy(() -> compiler.compileValueSuggestions(PROJECT, "actor_id", null, null, 10, Instant.now(), null))
+		assertThatThrownBy(() -> compiler.compileValueSuggestions(PROJECT, "actor_id", null, null, 10, Instant.now().minusSeconds(3600), Instant.now(), null))
 			.isInstanceOf(ApiException.class).hasMessageContaining("actor_kind is required");
 		CompiledSuggestions suggestions = compiler.compileValueSuggestions(PROJECT, "actor_id", null, null, 10,
-			Instant.now(), ACTOR);
+			Instant.now().minusSeconds(3600), Instant.now(), ACTOR);
 		assertThat(suggestions.sql()).contains("AND actor_kind = {actorKind:String}");
 		assertThat(suggestions.parameters()).containsEntry("actorKind", ACTOR);
 	}

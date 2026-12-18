@@ -228,7 +228,7 @@ class MetricIngestEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void aSeriesCannotChangeKind() throws Exception {
+	void aMetricCannotChangeKindEvenOnANewLabelSet() throws Exception {
 		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
 		String metric = name();
 		Instant end = Instant.now();
@@ -237,8 +237,8 @@ class MetricIngestEndpointTests extends IntegrationTestBase {
 		Response response = post(seeded, MetricFixtures.point(metric, "gauge", Map.of("k", "v"), end, 3.0),
 			MetricFixtures.point(metric, "gauge", Map.of("k", "other"), end, 3.0));
 
-		assertThat(response.body().get("accepted_metrics").asInt()).isEqualTo(1);
-		assertThat(codes(response.body().get("rejected_metrics"))).containsExactly("0:kind_conflict");
+		assertThat(response.body().get("accepted_metrics").asInt()).isZero();
+		assertThat(codes(response.body().get("rejected_metrics"))).containsExactly("0:kind_conflict", "1:kind_conflict");
 	}
 
 	@Test

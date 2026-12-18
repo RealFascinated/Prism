@@ -119,6 +119,7 @@ public class QueryCompiler {
 	 *                      {@code aggregation_not_supported_for_kind} when a metric's kind cannot be reduced that way
 	 */
 	public CompiledQuery compile(UUID projectId, QuerySource source, QueryRequest request, MetricKind metricKind) {
+		requireSourceFields(source, request);
 		if (request.serverScope() != null && source != QuerySource.EVENTS) {
 			throw invalid("server_scope can only be used with source events or actors");
 		}
@@ -130,9 +131,6 @@ public class QueryCompiler {
 		}
 		if (source == QuerySource.ACTORS) {
 			throw invalid("actors queries are answered from actor snapshots, not the event compiler");
-		}
-		if (request.metric() != null) {
-			throw invalid("metric can only be used with source metrics; use event_name for events");
 		}
 		if (request.valueBuckets() != null) {
 			throw invalid("value_buckets can only be used with source metrics");
@@ -240,6 +238,29 @@ public class QueryCompiler {
 		Map<String, String> serverSettings = inner == null ? Map.of() : innerRowSettings();
 		return new CompiledQuery(sql, parameters, window.fromMillis(), window.toMillis(), window.interval(), aggregation,
 			groupBy, fromRollup, serverSettings, List.of(), List.of(), 0, QuerySource.EVENTS, false);
+	}
+
+	/**
+	 * Rejects the options that belong to another source, so a query is never answered as if they were not there.
+	 *
+	 * @param source  the source of the request
+	 * @param request the query
+	 * @throws ApiException 400 {@code invalid_query} naming the option that the source does not read
+	 */
+	public static void requireSourceFields(QuerySource source, QueryRequest request) {
+		if (request.metric() != null && source != QuerySource.METRICS) {
+			throw invalid("metric can only be used with source metrics; use event_name for events");
+		}
+		if (source == QuerySource.ACTORS) {
+			return;
+		}
+		String actorOnly = request.stream() != null ? "stream"
+			: request.horizonDays() != null ? "horizon_days"
+			: request.acquisitionDimension() != null ? "acquisition_dimension"
+			: request.acquisitionValue() != null ? "acquisition_value" : null;
+		if (actorOnly != null) {
+			throw invalid(actorOnly + " is available with the actors source only");
+		}
 	}
 
 	/**
@@ -390,12 +411,12 @@ public class QueryCompiler {
 			needsCohortSize |= metric.aggregation() == Aggregation.SHARE_OF_COHORT;
 			String reduced = metric(metric.aggregation(), metric.property(), null);
 			if (metric.aggregation() == Aggregation.RATE) {
-				reduced = metric.per().scale(reduced, RatePer.windowSeconds(window.fromEpoch(), window.toEpoch()));
+				reduced = metric.per().scale(reduced, RatePer.windowSeconds(window.fromMillis(), window.toMillis()));
 			}
 			select.add(reduced + " AS " + QueryColumns.metricAlias(index));
 		}
 		if (!groupBy.isEmpty()) {
-			select.add("count() OVER () AS " + QueryColumns.TOTAL_ROWS);
+			select.add("toInt64(count() OVER ()) AS " + QueryColumns.TOTAL_ROWS);
 		}
 
 		String orderBy = tableColumns.order(request, metrics, groupBy);
@@ -554,13 +575,14 @@ public class QueryCompiler {
 	 * @param prefix    only values starting with this text, ignoring case; {@code null} or empty for any
 	 * @param limit     most values to return
 	 * @param since     only look at events from this moment on
+	 * @param until     only look at events before this moment, which keeps events stamped in the future out
 	 * @param actorKind the kind the values belong to; {@code null} for all kinds, and required when the key is
 	 *                  {@code actor_id}, since an id is only unique within its kind
 	 * @return the SQL and its parameters; each row has {@code suggestion} and {@code occurrences}
 	 * @throws ApiException 400 {@code invalid_query} when the key, event name, prefix, limit or kind is not acceptable
 	 */
 	public CompiledSuggestions compileValueSuggestions(UUID projectId, String key, String eventName, String prefix,
-		int limit, Instant since, String actorKind) {
+		int limit, Instant since, Instant until, String actorKind) {
 		String expression = textExpression(key, "key");
 		String kind = requireActorKind(actorKind);
 		if (ACTOR_FIELD.equals(key) && kind == null) {
@@ -571,11 +593,12 @@ public class QueryCompiler {
 		}
 		Map<String, Object> parameters = new LinkedHashMap<>();
 		parameters.put("projectId", projectId.toString());
-		parameters.put("from", since.getEpochSecond());
+		parameters.put("from", QueryWindows.ceilMillis(since));
+		parameters.put("to", QueryWindows.ceilMillis(until));
 		parameters.put("limit", limit);
 		List<String> conditions = new ArrayList<>();
 		conditions.add("project_id = {projectId:UUID}");
-		conditions.add("timestamp >= toDateTime({from:Int64}, 'UTC')");
+		conditions.add(TIME_RANGE);
 		if (kind != null) {
 			parameters.put("actorKind", kind);
 			conditions.add(ACTOR_KIND_FILTER);
@@ -593,7 +616,7 @@ public class QueryCompiler {
 			conditions.add("startsWith(lowerUTF8(" + expression + "), lowerUTF8({prefix:String}))");
 		}
 		String sql = "SELECT " + expression + " AS " + QueryColumns.SUGGESTION
-			+ ", count() AS " + QueryColumns.OCCURRENCES + "\n"
+			+ ", toInt64(count()) AS " + QueryColumns.OCCURRENCES + "\n"
 			+ "FROM events\n"
 			+ "WHERE " + String.join(" AND ", conditions) + "\n"
 			+ "GROUP BY " + QueryColumns.SUGGESTION + "\n"
@@ -606,13 +629,17 @@ public class QueryCompiler {
 	 * Decides whether {@code events_hourly} can answer a time series query. The rollup holds one row per project, event
 	 * name and hour with the event count, value count, sum, min and max, so it can answer when every part of the query
 	 * is expressible over those: an aggregation it stores ({@link Aggregation#rollupCapable()}) on the event value, a
-	 * bucket of at least an hour, no cohort or two-stage reduction, and only {@code event_name} to group or filter by.
+	 * bucket of at least an hour, no cohort or two-stage reduction, and only {@code event_name} to group or filter by. The
+	 * distinct count of {@code event_name} is also answered from it, since a rollup row exists exactly when the event
+	 * name occurred in that hour. First and last seen are not: the rollup keeps no timestamp finer than the hour.
 	 * Anything that needs a property, an actor or an actor kind falls through to the raw table: the rollup has no actor
 	 * columns, so it cannot tell kinds apart.
 	 */
 	private static boolean answerableFromRollup(Aggregation aggregation, Stage inner, String property,
 		List<String> groupBy, List<QueryFilter> filters, QueryCohort cohort, String actorKind, QueryWindow window) {
-		return inner == null && cohort == null && property == null && actorKind == null && aggregation.rollupCapable()
+		boolean readable = property == null ? aggregation.rollupCapable()
+			: aggregation == Aggregation.UNIQUE && EVENT_FIELD.equals(property);
+		return inner == null && cohort == null && actorKind == null && readable
 			&& window.interval().seconds() >= QueryInterval.ONE_HOUR.seconds()
 			&& groupBy.stream().allMatch(EVENT_FIELD::equals)
 			&& filters.stream().allMatch((filter) -> EVENT_FIELD.equals(filter.property()));
@@ -620,11 +647,13 @@ public class QueryCompiler {
 
 	private static String rollupMetric(Aggregation aggregation) {
 		return switch (aggregation) {
-			case COUNT, RATE -> "sum(event_count)";
+			case COUNT -> "toInt64(sum(event_count))";
+			case RATE -> "sum(event_count)";
 			case SUM -> "sum(value_sum)";
 			case AVG -> "if(sum(value_count) = 0, NULL, sum(value_sum) / sum(value_count))";
 			case MIN -> "min(value_min)";
 			case MAX -> "max(value_max)";
+			case UNIQUE -> "toInt64(uniqCombinedIf(event_name, event_name != ''))";
 			default -> throw new IllegalStateException("unsupported aggregation: " + aggregation);
 		};
 	}
@@ -644,15 +673,16 @@ public class QueryCompiler {
 	private String metric(Aggregation aggregation, String property, String valueExpression) {
 		String value = valueExpression != null ? valueExpression : property == null ? "value" : numericExpression(property);
 		return switch (aggregation) {
-			case COUNT, RATE -> "count()";
+			case COUNT -> "toInt64(count())";
+			case RATE -> "count()";
 			case SUM -> property != null && valueExpression == null ? "sum(" + value + ")" : "ifNull(sum(" + value + "), 0)";
 			case AVG -> "avg(" + value + ")";
 			case MIN -> "min(" + value + ")";
 			case MAX -> "max(" + value + ")";
-			case UNIQUE_ACTORS -> "uniqCombinedIf(" + ACTOR_TUPLE + ", actor_id != '')";
+			case UNIQUE_ACTORS -> "toInt64(uniqCombinedIf(" + ACTOR_TUPLE + ", actor_id != ''))";
 			case UNIQUE -> {
 				String text = textExpression(property, "property");
-				yield "uniqCombinedIf(" + text + ", " + text + " != '')";
+				yield "toInt64(uniqCombinedIf(" + text + ", " + text + " != ''))";
 			}
 			case LATEST -> "argMaxIf(" + value + ", (timestamp, received_at, cityHash64(toString(" + value + "))), isNotNull("
 				+ value + "))";

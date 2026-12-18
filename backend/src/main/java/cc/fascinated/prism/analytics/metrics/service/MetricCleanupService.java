@@ -49,17 +49,20 @@ public class MetricCleanupService {
 	private final AccessService accessService;
 	private final QueryRunner queryRunner;
 	private final MetricDataMaintenance maintenance;
+	private final MetricKindRegistry kindRegistry;
 	private final DashboardMetricReferences dashboardReferences;
 	private final AuditService auditService;
 	private final IngestProperties ingestProperties;
 	private final Clock clock;
 
 	public MetricCleanupService(AccessService accessService, QueryRunner queryRunner,
-		MetricDataMaintenance maintenance, DashboardMetricReferences dashboardReferences, AuditService auditService,
+		MetricDataMaintenance maintenance, MetricKindRegistry kindRegistry, DashboardMetricReferences dashboardReferences,
+		AuditService auditService,
 		IngestProperties ingestProperties, Clock clock) {
 		this.accessService = accessService;
 		this.queryRunner = queryRunner;
 		this.maintenance = maintenance;
+		this.kindRegistry = kindRegistry;
 		this.dashboardReferences = dashboardReferences;
 		this.auditService = auditService;
 		this.ingestProperties = ingestProperties;
@@ -109,6 +112,7 @@ public class MetricCleanupService {
 			}
 		}
 		maintenance.deleteMetrics(authorised, List.copyOf(names));
+		kindRegistry.forget(authorised, names);
 		for (String name : names) {
 			auditService.record(AuditEvent.of(AuditAction.METRIC_DELETED).actor(userId)
 				.org(access.project().getOrgId()).project(authorised).target(AuditTargetType.METRIC, name));

@@ -40,9 +40,7 @@ public class QueryWindows {
 		Instant to = parseInstant(request.to(), "to");
 		Duration range = checkRange(from, to);
 		if (table) {
-			// A table range is exact to the millisecond: the end rounds up so a sub-millisecond end keeps its last millisecond.
-			long toMillis = to.toEpochMilli() + (to.getNano() % NANOS_PER_MILLI > 0 ? 1 : 0);
-			return new QueryWindow(from.toEpochMilli(), toMillis, null);
+			return new QueryWindow(ceilMillis(from), ceilMillis(to), null);
 		}
 		QueryInterval requested = request.interval() == null ? QueryInterval.AUTO
 			: WireNamed.parse(QueryInterval.class, request.interval(), "interval");
@@ -62,6 +60,18 @@ public class QueryWindows {
 			throw invalid("interval cannot be shorter than min_interval " + minimum.wireName());
 		}
 		return alignedWindow(from, to, chosen);
+	}
+
+	/**
+	 * Converts an instant to the first stored millisecond at or after it. Stored timestamps have millisecond precision,
+	 * so this is the bound that keeps {@code timestamp >= bound} (and {@code timestamp < bound} for an end) exact for
+	 * an instant between two milliseconds.
+	 *
+	 * @param instant the instant
+	 * @return the millisecond, rounded up
+	 */
+	public static long ceilMillis(Instant instant) {
+		return instant.toEpochMilli() + (instant.getNano() % NANOS_PER_MILLI > 0 ? 1 : 0);
 	}
 
 	/**
@@ -145,7 +155,8 @@ public class QueryWindows {
 			}
 		}
 		long toSeconds = to.getEpochSecond() + (to.getNano() > 0 ? 1 : 0);
-		long fromEpoch = Math.ceilDiv(from.getEpochSecond(), USAGE_DAY_SECONDS) * USAGE_DAY_SECONDS;
+		long fromSeconds = from.getEpochSecond() + (from.getNano() > 0 ? 1 : 0);
+		long fromEpoch = Math.ceilDiv(fromSeconds, USAGE_DAY_SECONDS) * USAGE_DAY_SECONDS;
 		long toEpoch = Math.ceilDiv(toSeconds, USAGE_DAY_SECONDS) * USAGE_DAY_SECONDS;
 		if (fromEpoch >= toEpoch) {
 			fromEpoch = Math.floorDiv(from.getEpochSecond(), USAGE_DAY_SECONDS) * USAGE_DAY_SECONDS;

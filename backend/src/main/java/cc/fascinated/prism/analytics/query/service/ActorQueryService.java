@@ -307,7 +307,7 @@ public class ActorQueryService {
 			throw QueryErrors.invalid("to must be after from");
 		}
 		return new ActorWindow(LocalDate.ofInstant(from, ZoneOffset.UTC),
-			LocalDate.ofInstant(to.minusMillis(1), ZoneOffset.UTC));
+			LocalDate.ofInstant(to.minusNanos(1), ZoneOffset.UTC));
 	}
 
 	/**

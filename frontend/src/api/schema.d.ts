@@ -2509,7 +2509,7 @@ export interface components {
 			total_rows?: number
 			/** @description Table: whether `limit` cut rows off. Grouped time series: whether groups were left out. */
 			truncated?: boolean
-			/** @description Distribution only: the edges of the value columns, ascending. Column `i` covers values above `value_bounds[i]` up to `value_bounds[i+1]`. Empty when there were no observations. */
+			/** @description Distribution only: the edges of the value columns, ascending. Column `i` covers values above `value_bounds[i]` up to `value_bounds[i+1]`. Empty when there were no observations; observations not above zero are in the first column. */
 			value_bounds?: number[]
 			/** @description Distribution only: the non-empty cells as `[time index, value column, observations]`, where the time index points into `timestamps`. */
 			cells?: number[][]

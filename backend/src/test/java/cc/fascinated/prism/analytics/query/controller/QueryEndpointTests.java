@@ -197,6 +197,14 @@ class QueryEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void distinctEventNamesFromTheRollupMatchTheRawTable() throws Exception {
+		String property = ",\"property\":\"event_name\"";
+		List<Double> fromRollup = onlySeries(run(query("unique", "1h", property)));
+		assertThat(onlySeries(run(query("unique", "1h", property + FORCE_RAW)))).isEqualTo(fromRollup);
+		assertThat(fromRollup).containsExactly(1.0, 1.0, 1.0);
+	}
+
+	@Test
 	void rollupAndRawTableGiveTheSameResults() throws Exception {
 		for (String aggregation : new String[] {"count", "sum", "avg", "min", "max"}) {
 			for (String interval : new String[] {"1h", "1d"}) {

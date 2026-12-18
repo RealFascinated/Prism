@@ -2,6 +2,7 @@ package cc.fascinated.prism.analytics.ingest.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -13,6 +14,7 @@ import cc.fascinated.prism.analytics.ingest.model.ResolvedMetrics;
 import cc.fascinated.prism.analytics.ingest.validation.MetricFingerprints;
 import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
+import cc.fascinated.prism.analytics.metrics.service.MetricKindRegistry;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Duration;
@@ -38,7 +40,20 @@ class MetricSeriesResolverTests {
 	private static final UUID PROJECT_ID = UUID.randomUUID();
 
 	private final FakeSeriesTable table = new FakeSeriesTable();
-	private final MetricSeriesResolver resolver = new MetricSeriesResolver(table.client(), properties());
+	private final Map<String, MetricKind> registeredKinds = new HashMap<>();
+	private final MetricKindRegistry kindRegistry = registry();
+	private final MetricSeriesResolver resolver = new MetricSeriesResolver(table.client(), properties(), kindRegistry);
+
+	private MetricKindRegistry registry() {
+		MetricKindRegistry registry = mock(MetricKindRegistry.class);
+		when(registry.establish(any(), any())).thenAnswer((invocation) -> {
+			Map<String, MetricKind> proposed = invocation.getArgument(1);
+			Map<String, MetricKind> established = new HashMap<>();
+			proposed.forEach((metric, kind) -> established.put(metric, registeredKinds.computeIfAbsent(metric, (name) -> kind)));
+			return established;
+		});
+		return registry;
+	}
 
 	private static IngestProperties properties() {
 		return new Binder(new MapConfigurationPropertySource(Map.of("prism.ingest.max-series-per-metric", "3",
@@ -93,6 +108,20 @@ class MetricSeriesResolverTests {
 		assertThat(response.overflowed()).isZero();
 		assertThat(response.rejected()).extracting(RejectedMetric::index, RejectedMetric::code)
 			.containsExactly(tuple(0, "managed_series_limit"));
+		assertThat(response.points()).extracting((point) -> point.metric().index()).containsExactly(1);
+	}
+
+	@Test
+	void regressionASeriesOfAnotherKindIsRejectedWhenTheMetricIsRegisteredAsOneKind() {
+		resolveAndStore(counter(0, "m", "a"));
+
+		ResolvedMetrics response = resolver.resolve(PROJECT_ID, List.of(
+			new ValidatedMetric(0, "m", MetricKind.GAUGE, new TreeMap<>(Map.of("id", "b")), Instant.parse("2026-03-04T09:59:50Z"),
+				Instant.parse("2026-03-04T10:00:00Z"), 1, null),
+			counter(1, "m", "c")), Set.of());
+
+		assertThat(response.rejected()).extracting(RejectedMetric::index, RejectedMetric::code)
+			.containsExactly(tuple(0, "kind_conflict"));
 		assertThat(response.points()).extracting((point) -> point.metric().index()).containsExactly(1);
 	}
 
