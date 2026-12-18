@@ -1,0 +1,25 @@
+import { createFileRoute } from "@tanstack/react-router"
+import { GeoStatusPanel } from "@/components/geo-status-panel"
+import { PageHeader } from "@/components/page-header"
+import { pageTitle } from "@/lib/page-title"
+import { adminGeoStatusQuery } from "@/lib/queries/admin"
+
+export const Route = createFileRoute("/_app/admin/")({
+	head: () => ({ meta: [{ title: pageTitle("Overview") }] }),
+	loader: ({ context }) =>
+		context.queryClient.ensureQueryData(adminGeoStatusQuery),
+	component: AdminOverviewPage,
+})
+
+function AdminOverviewPage() {
+	const geo = Route.useLoaderData()
+
+	return (
+		<div className="flex flex-col gap-5">
+			<PageHeader title="Overview" />
+			<div className="max-w-3xl">
+				<GeoStatusPanel status={geo} />
+			</div>
+		</div>
+	)
+}
