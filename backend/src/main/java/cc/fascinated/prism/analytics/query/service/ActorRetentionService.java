@@ -235,7 +235,7 @@ public class ActorRetentionService {
 		CohortMatrix cohortMatrix, ReturnInterval returnInterval) {
 		long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
 		return new QueryResponse(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
-			elapsedMs, null, null, null, null, null, null, null, null, null, coverage, null, cohortMatrix, returnInterval, null, null, null);
+			elapsedMs, null, null, null, null, null, null, null, null, null, coverage, null, cohortMatrix, returnInterval, null, null, null, null);
 	}
 
 	/**

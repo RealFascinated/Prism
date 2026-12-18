@@ -333,4 +333,16 @@ class MetricQueryEndpointTests extends IntegrationTestBase {
 		assertThat(values.body().toString()).contains("young");
 		assertThat(onlySeries(run(query("jvm.gc.pauses", "sum", "1h", ""))).get(0)).isEqualTo(3.0);
 	}
+
+	@Test
+	void regressionHeatmapOfOnlyZeroObservationsHasAColumnForThem() throws Exception {
+		ingest(MetricFixtures.histogram("idle_ms", Map.of(), D0.plusSeconds(60),
+			MetricFixtures.histogramValue(7, 0, 0, 0, 7, Map.of())));
+
+		JsonNode response = run("{\"source\":\"metrics\",\"metric\":\"idle_ms\",\"value_buckets\":20,"
+			+ "\"interval\":\"1h\",\"from\":\"" + D0 + "\",\"to\":\"" + D0.plus(3, ChronoUnit.HOURS) + "\"}");
+
+		assertThat(response.get("value_bounds").toString()).isEqualTo("[0.0,1.0]");
+		assertThat(response.get("cells").toString()).isEqualTo("[[0,0,7]]");
+	}
 }

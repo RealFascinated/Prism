@@ -12,6 +12,8 @@ import cc.fascinated.prism.support.EventFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
 import java.sql.Timestamp;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -596,4 +598,21 @@ class QueryEndpointTests extends IntegrationTestBase {
 			.containsExactly(2.0, 1.0, 0.0);
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"\"metric\":\"cpu\"", "\"stream\":\"web\"", "\"horizon_days\":[7]",
+		"\"acquisition_dimension\":\"region\"", "\"acquisition_value\":{\"present\":true,\"value\":\"eu\"}"})
+	void regressionOptionsOfAnotherSourceAreRejectedInsteadOfIgnored(String option) throws Exception {
+		assertProblem(owner.client().post("/api/v1/projects/" + projectId + "/query", query("count", "1h", "," + option)),
+			400, "invalid_query");
+		assertProblem(owner.client().post("/api/v1/projects/" + projectId + "/query",
+			"{\"source\":\"usage\",\"aggregation\":\"sum\",\"property\":\"events\"," + option + ",\"from\":\"" + H0
+				+ "\",\"to\":\"" + H0.plus(3, ChronoUnit.HOURS) + "\"}"), 400, "invalid_query");
+	}
+
+	@Test
+	void regressionSuggestionsLeaveOutEventsStampedInTheFuture() throws Exception {
+		ingest(projectId, event("later", Instant.now().plus(30, ChronoUnit.MINUTES), null, null, "\"region\":\"mars\""));
+
+		assertThat(suggested(suggestions("region", "?prefix=mars"))).isEmpty();
+	}
 }

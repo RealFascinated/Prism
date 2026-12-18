@@ -153,22 +153,28 @@ public enum Aggregation implements WireNamed {
 	}
 
 	/**
-	 * The quantile level written into the SQL (P95 gives {@code 0.95}), or null for an aggregation that is not a
-	 * percentile.
+	 * Every percentile level, ascending. A query computes all of them in one multi-level quantile function, so the
+	 * percentiles it asks for share one state and one sort of the values; a level nobody reads costs nothing extra.
 	 */
-	public String percentileLevel() {
+	public static final String PERCENTILE_LEVELS = "0.5, 0.9, 0.95, 0.99";
+
+	/**
+	 * The position of this percentile's level in {@link #PERCENTILE_LEVELS}, counting from 1 as ClickHouse arrays do, or
+	 * 0 for an aggregation that is not a percentile.
+	 */
+	public int percentileRank() {
 		return switch (this) {
-			case P50 -> "0.5";
-			case P90 -> "0.9";
-			case P95 -> "0.95";
-			case P99 -> "0.99";
-			default -> null;
+			case P50 -> 1;
+			case P90 -> 2;
+			case P95 -> 3;
+			case P99 -> 4;
+			default -> 0;
 		};
 	}
 
 	/** Whether the aggregation is a percentile, which is computed from the value distribution rather than reduced. */
 	public boolean isPercentile() {
-		return percentileLevel() != null;
+		return percentileRank() > 0;
 	}
 
 	/** Whether an empty bucket is 0; otherwise it has no value (null). */

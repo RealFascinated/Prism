@@ -39,8 +39,12 @@ public class QueryWindows {
 		Instant from = parseInstant(request.from(), "from");
 		Instant to = parseInstant(request.to(), "to");
 		Duration range = checkRange(from, to);
+		boolean comparing = Boolean.TRUE.equals(request.previousPeriod());
+		Duration shift = Duration.between(from, to);
 		if (table) {
-			return new QueryWindow(ceilMillis(from), ceilMillis(to), null);
+			QueryWindow window = new QueryWindow(ceilMillis(from), ceilMillis(to), null);
+			return comparing ? window.withPrevious(new QueryWindow(ceilMillis(from.minus(shift)), ceilMillis(from), null))
+				: window;
 		}
 		QueryInterval requested = request.interval() == null ? QueryInterval.AUTO
 			: WireNamed.parse(QueryInterval.class, request.interval(), "interval");
@@ -59,7 +63,8 @@ public class QueryWindows {
 		} else if (minimum != null && requested.seconds() < minimum.seconds()) {
 			throw invalid("interval cannot be shorter than min_interval " + minimum.wireName());
 		}
-		return alignedWindow(from, to, chosen);
+		QueryWindow window = alignedWindow(from, to, chosen);
+		return comparing ? window.withPrevious(alignedWindow(from.minus(shift), from, chosen)) : window;
 	}
 
 	/**
@@ -154,6 +159,12 @@ public class QueryWindows {
 				throw invalid("interval must be 1d or longer for source usage");
 			}
 		}
+		QueryWindow window = usageDays(from, to);
+		return Boolean.TRUE.equals(request.previousPeriod())
+			? window.withPrevious(usageDays(from.minus(Duration.between(from, to)), from)) : window;
+	}
+
+	private QueryWindow usageDays(Instant from, Instant to) {
 		long toSeconds = to.getEpochSecond() + (to.getNano() > 0 ? 1 : 0);
 		long fromSeconds = from.getEpochSecond() + (from.getNano() > 0 ? 1 : 0);
 		long fromEpoch = Math.ceilDiv(fromSeconds, USAGE_DAY_SECONDS) * USAGE_DAY_SECONDS;

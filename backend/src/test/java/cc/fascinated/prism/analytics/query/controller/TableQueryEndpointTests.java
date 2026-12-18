@@ -128,4 +128,20 @@ class TableQueryEndpointTests extends IntegrationTestBase {
 		assertThat(response.get("total_rows").asLong()).isEqualTo(3);
 		assertThat(response.get("truncated").asBoolean()).isTrue();
 	}
+
+	@Test
+	void regressionTableRateDividesByTheExactFractionalRange() throws Exception {
+		long second = Instant.parse("2026-12-01T12:00:00Z").toEpochMilli();
+		for (long offset : List.of(500L, 1000L, 1500L, 2000L)) {
+			ActorFixtures.insertEvent(clickHouse, projectId, "actor", "fractional_rate", "a1", second + offset,
+				second + offset, "{}");
+		}
+		Reply reply = owner.client().post("/api/v1/projects/" + projectId + "/query", """
+			{"event_name":"fractional_rate","metrics":[{"key":"rate","aggregation":"rate","per":"1s"}],
+			"from":"2026-12-01T12:00:00.500Z","to":"2026-12-01T12:00:02.500Z"}
+			""");
+
+		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
+		assertThat(reply.body().get("rows").get(0).get(0).asDouble()).isEqualTo(2.0);
+	}
 }

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
+import tools.jackson.databind.annotation.JsonSerialize;
 import java.util.Map;
 
 /**
@@ -18,5 +19,5 @@ import java.util.Map;
 public record QuerySeries(
 	@OptionalProperty @JsonProperty("metric") @Schema(description = "Key of the metric this series plots. Only with `metrics`.") String metric,
 	@JsonProperty("group") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, String> group,
-	@JsonProperty("values") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Double> values) {
+	@JsonProperty("values") @JsonSerialize(using = SeriesValuesSerializer.class) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Double> values) {
 }

@@ -18,7 +18,7 @@ class QueryWindowsTests {
 
 	private static QueryRequest request(String interval, String minInterval, String from, String to) {
 		return new QueryRequest("purchase", null, "count", null, null, null, interval, from, to, null, null, null, null,
-			null, null, null, minInterval, null, null, null, null, null, null, null, null, null, null, null, null, null);
+			null, null, null, minInterval, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 	}
 
 	private static long buckets(QueryWindow window) {

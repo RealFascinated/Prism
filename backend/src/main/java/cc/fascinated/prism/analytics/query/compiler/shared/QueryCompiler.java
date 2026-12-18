@@ -66,6 +66,8 @@ public class QueryCompiler {
 	private static final String COHORT_SIZE = "cohort_size";
 	private static final String ROLLUP_TIME_RANGE = "hour >= fromUnixTimestamp64Milli({from:Int64}) AND hour < fromUnixTimestamp64Milli({to:Int64})";
 	private static final String TIME_RANGE = "timestamp >= fromUnixTimestamp64Milli({from:Int64}) AND timestamp < fromUnixTimestamp64Milli({to:Int64})";
+	private static final String CURRENT_PERIOD = "timestamp >= fromUnixTimestamp64Milli({periodFrom:Int64})";
+	private static final String PREVIOUS_PERIOD = "timestamp < fromUnixTimestamp64Milli({periodFrom:Int64})";
 	private static final String PROJECT_ONLY_FILTER = "project_id = {projectId:UUID}";
 	private static final String PROJECT_FILTER = "project_id = {projectId:UUID} AND event_name = {eventName:String}";
 
@@ -146,6 +148,7 @@ public class QueryCompiler {
 				+ " entries together");
 		}
 		String eventName = resolveEventName(request.eventName(), filters);
+		requireComparable(request, cohort);
 		boolean series = TableColumns.isSeries(request);
 		boolean table = request.metrics() != null && !series;
 		List<String> groupBy = requireFields(request.groupBy(), "group_by");
@@ -205,8 +208,8 @@ public class QueryCompiler {
 		if (eventName != null) {
 			parameters.put("eventName", eventName);
 		}
-		parameters.put("from", window.fromMillis());
-		parameters.put("to", window.toMillis());
+		parameters.put("from", window.readFromMillis());
+		parameters.put("to", window.readToMillis());
 		List<String> conditions = new ArrayList<>();
 		if (actorKind != null) {
 			parameters.put("actorKind", actorKind);
@@ -237,7 +240,27 @@ public class QueryCompiler {
 			window, fromRollup);
 		Map<String, String> serverSettings = inner == null ? Map.of() : innerRowSettings();
 		return new CompiledQuery(sql, parameters, window.fromMillis(), window.toMillis(), window.interval(), aggregation,
-			groupBy, fromRollup, serverSettings, List.of(), List.of(), 0, QuerySource.EVENTS, false);
+			groupBy, fromRollup, serverSettings, List.of(), List.of(), 0, QuerySource.EVENTS, false, window.previous());
+	}
+
+	/**
+	 * Rejects what cannot be answered for a previous period. Groups are ranked and cut by the range they are read in, and
+	 * a cohort is the actors that have an event in it, so both would differ from the same query asked for each period.
+	 *
+	 * @param request the query
+	 * @param cohort  the cohort of the query, or {@code null}
+	 * @throws ApiException 400 {@code invalid_query} when {@code previous_period} is combined with groups or a cohort
+	 */
+	private static void requireComparable(QueryRequest request, QueryCohort cohort) {
+		if (!Boolean.TRUE.equals(request.previousPeriod())) {
+			return;
+		}
+		if (request.groupBy() != null && !request.groupBy().isEmpty()) {
+			throw invalid("previous_period cannot be used with group_by");
+		}
+		if (cohort != null) {
+			throw invalid("previous_period cannot be used with cohort");
+		}
 	}
 
 	/**
@@ -252,6 +275,9 @@ public class QueryCompiler {
 			throw invalid("metric can only be used with source metrics; use event_name for events");
 		}
 		if (source == QuerySource.ACTORS) {
+			if (request.previousPeriod() != null) {
+				throw invalid("previous_period is not available with the actors source");
+			}
 			return;
 		}
 		String actorOnly = request.stream() != null ? "stream"
@@ -293,14 +319,27 @@ public class QueryCompiler {
 		QueryWindow window = windows.resolveUsage(request);
 		Map<String, Object> parameters = new LinkedHashMap<>();
 		parameters.put("projectId", projectId);
-		parameters.put("fromDay", LocalDate.ofEpochDay(window.fromEpoch() / QueryWindows.USAGE_DAY_SECONDS));
-		parameters.put("toDay", LocalDate.ofEpochDay(window.toEpoch() / QueryWindows.USAGE_DAY_SECONDS));
+		QueryWindow previous = window.previous();
+		parameters.put("fromDay", usageDay(window.readFromMillis()));
+		parameters.put("toDay", usageDay(window.readToMillis()));
 		String where = "FROM project_usage WHERE project_id = :projectId AND day >= :fromDay AND day < :toDay";
 		String sql;
 		if (table) {
 			List<String> select = new ArrayList<>();
+			if (previous != null) {
+				parameters.put("currentFromDay", usageDay(window.fromMillis()));
+				parameters.put("currentToDay", usageDay(window.toMillis()));
+				parameters.put("previousFromDay", usageDay(previous.fromMillis()));
+				parameters.put("previousToDay", usageDay(previous.toMillis()));
+			}
 			for (int index = 0; index < counters.size(); index++) {
-				select.add("COALESCE(SUM(" + counters.get(index).wireName() + "), 0) AS " + QueryColumns.metricAlias(index));
+				String counter = counters.get(index).wireName();
+				select.add("COALESCE(SUM(" + counter + ")" + (previous == null ? ""
+					: " FILTER (WHERE day >= :currentFromDay AND day < :currentToDay)") + ", 0) AS " + QueryColumns.metricAlias(index));
+				if (previous != null) {
+					select.add("COALESCE(SUM(" + counter + ") FILTER (WHERE day >= :previousFromDay AND day < :previousToDay), 0) AS "
+						+ QueryColumns.previousAlias(index));
+				}
 			}
 			sql = "SELECT " + String.join(", ", select) + "\n" + where;
 		} else {
@@ -310,7 +349,11 @@ public class QueryCompiler {
 		}
 		return new CompiledQuery(sql, parameters, window.fromMillis(), window.toMillis(),
 			table ? null : QueryInterval.ONE_DAY, aggregation, List.of(), false, Map.of(), metricKeys, List.of(), 0,
-			QuerySource.USAGE, false);
+			QuerySource.USAGE, false, window.previous());
+	}
+
+	private static LocalDate usageDay(long epochMillis) {
+		return LocalDate.ofEpochDay(Math.floorDiv(epochMillis / 1000L, QueryWindows.USAGE_DAY_SECONDS));
 	}
 
 	private static void rejectForUsage(QueryRequest request) {
@@ -377,16 +420,12 @@ public class QueryCompiler {
 		where.addAll(conditions);
 		String sql = "SELECT " + String.join(", ", select) + "\nFROM events\nWHERE " + String.join(" AND ", where)
 			+ "\nGROUP BY " + String.join(", ", groupColumns);
-		if (groupAliases.isEmpty()) {
-			sql += "\nORDER BY " + QueryColumns.BUCKET;
-		} else {
-			Aggregation first = metrics.getFirst().aggregation();
-			sql = SeriesRanking.wrapMetrics(sql, groupAliases, metrics.size(),
-				first.summedAcrossBuckets(), queryProperties.maxGroups());
-		}
+		sql = SeriesRanking.wrapMetrics(sql, groupAliases,
+			metrics.stream().map(TableColumns.Column::aggregation).toList(), metrics.getFirst().aggregation().summedAcrossBuckets(),
+			queryProperties.maxGroups());
 		return new CompiledQuery(sql, parameters, window.fromMillis(), window.toMillis(), window.interval(), null, groupBy,
 			false, Map.of(), metrics.stream().map(TableColumns.Column::key).toList(),
-			metrics.stream().map(TableColumns.Column::aggregation).toList(), 0, QuerySource.EVENTS, false);
+			metrics.stream().map(TableColumns.Column::aggregation).toList(), 0, QuerySource.EVENTS, false, window.previous());
 	}
 
 	/**
@@ -406,14 +445,28 @@ public class QueryCompiler {
 			select.add(textExpression(groupBy.get(index), "group_by") + " AS " + QueryColumns.groupAlias(index));
 		}
 		boolean needsCohortSize = false;
+		QueryWindow previous = window.previous();
+		if (previous != null) {
+			parameters.put("periodFrom", window.fromMillis());
+		}
 		for (int index = 0; index < metrics.size(); index++) {
 			TableColumns.Column metric = metrics.get(index);
 			needsCohortSize |= metric.aggregation() == Aggregation.SHARE_OF_COHORT;
-			String reduced = metric(metric.aggregation(), metric.property(), null);
+			if (previous != null && metric.aggregation() == Aggregation.SHARE_OF_COHORT) {
+				throw invalid("previous_period cannot be used with share_of_cohort");
+			}
+			String reduced = metric(metric.aggregation(), metric.property(), null, previous == null ? null : CURRENT_PERIOD);
 			if (metric.aggregation() == Aggregation.RATE) {
 				reduced = metric.per().scale(reduced, RatePer.windowSeconds(window.fromMillis(), window.toMillis()));
 			}
 			select.add(reduced + " AS " + QueryColumns.metricAlias(index));
+			if (previous != null) {
+				String before = metric(metric.aggregation(), metric.property(), null, PREVIOUS_PERIOD);
+				if (metric.aggregation() == Aggregation.RATE) {
+					before = metric.per().scale(before, RatePer.windowSeconds(previous.fromMillis(), previous.toMillis()));
+				}
+				select.add(before + " AS " + QueryColumns.previousAlias(index));
+			}
 		}
 		if (!groupBy.isEmpty()) {
 			select.add("toInt64(count() OVER ()) AS " + QueryColumns.TOTAL_ROWS);
@@ -443,7 +496,7 @@ public class QueryCompiler {
 		List<String> metricKeys = metrics.stream().map(TableColumns.Column::key).toList();
 		return new CompiledQuery(sql.toString(), parameters, window.fromMillis(), window.toMillis(), null, null, groupBy,
 			false, innerRowSettings(), metricKeys, metrics.stream().map(TableColumns.Column::aggregation).toList(), limit,
-			QuerySource.EVENTS, false);
+			QuerySource.EVENTS, false, window.previous());
 	}
 
 	/**
@@ -671,29 +724,55 @@ public class QueryCompiler {
 	 *                        property
 	 */
 	private String metric(Aggregation aggregation, String property, String valueExpression) {
+		return metric(aggregation, property, valueExpression, null);
+	}
+
+	/**
+	 * Builds the metric over only the events that meet {@code condition}, with the {@code -If} form of each aggregate
+	 * function: the result is the one the plain metric gives over a table holding just those events, so one scan can
+	 * answer several periods.
+	 *
+	 * @param condition the condition an event must meet to be reduced; {@code null} reduces every event
+	 */
+	private String metric(Aggregation aggregation, String property, String valueExpression, String condition) {
 		String value = valueExpression != null ? valueExpression : property == null ? "value" : numericExpression(property);
+		String actorPresent = condition == null ? "actor_id != ''" : "actor_id != '' AND " + condition;
 		return switch (aggregation) {
-			case COUNT -> "toInt64(count())";
-			case RATE -> "count()";
-			case SUM -> property != null && valueExpression == null ? "sum(" + value + ")" : "ifNull(sum(" + value + "), 0)";
-			case AVG -> "avg(" + value + ")";
-			case MIN -> "min(" + value + ")";
-			case MAX -> "max(" + value + ")";
-			case UNIQUE_ACTORS -> "toInt64(uniqCombinedIf(" + ACTOR_TUPLE + ", actor_id != ''))";
+			case COUNT -> "toInt64(" + aggregate("count", condition, "") + ")";
+			case RATE -> aggregate("count", condition, "");
+			case SUM -> property != null && valueExpression == null ? aggregate("sum", condition, value)
+				: "ifNull(" + aggregate("sum", condition, value) + ", 0)";
+			case AVG -> aggregate("avg", condition, value);
+			case MIN -> aggregate("min", condition, value);
+			case MAX -> aggregate("max", condition, value);
+			case UNIQUE_ACTORS -> "toInt64(uniqCombinedIf(" + ACTOR_TUPLE + ", " + actorPresent + "))";
 			case UNIQUE -> {
 				String text = textExpression(property, "property");
-				yield "toInt64(uniqCombinedIf(" + text + ", " + text + " != ''))";
+				yield "toInt64(uniqCombinedIf(" + text + ", " + text + " != ''"
+					+ (condition == null ? "" : " AND " + condition) + "))";
 			}
 			case LATEST -> "argMaxIf(" + value + ", (timestamp, received_at, cityHash64(toString(" + value + "))), isNotNull("
-				+ value + "))";
+				+ value + ")" + (condition == null ? "" : " AND " + condition) + ")";
 			case EARLIEST -> "argMinIf(" + value + ", (timestamp, received_at, cityHash64(toString(" + value + "))), isNotNull("
-				+ value + "))";
-			case FIRST_SEEN -> "if(count() = 0, NULL, toUnixTimestamp64Milli(min(timestamp)))";
-			case LAST_SEEN -> "if(count() = 0, NULL, toUnixTimestamp64Milli(max(timestamp)))";
+				+ value + ")" + (condition == null ? "" : " AND " + condition) + ")";
+			case FIRST_SEEN -> "if(" + aggregate("count", condition, "") + " = 0, NULL, toUnixTimestamp64Milli("
+				+ aggregate("min", condition, "timestamp") + "))";
+			case LAST_SEEN -> "if(" + aggregate("count", condition, "") + " = 0, NULL, toUnixTimestamp64Milli("
+				+ aggregate("max", condition, "timestamp") + "))";
 			case SHARE_OF_COHORT -> "if(" + COHORT_SIZE + " = 0, NULL, 100 * uniqExactIf(" + ACTOR_TUPLE + ", actor_id != '') / "
 				+ COHORT_SIZE + ")";
-			case P50, P90, P95, P99 -> "quantileExactInclusive(" + aggregation.percentileLevel() + ")(" + value + ")";
+			case P50, P90, P95, P99 -> condition == null
+				? "quantilesExactInclusive(" + Aggregation.PERCENTILE_LEVELS + ")(" + value + ")[" + aggregation.percentileRank() + "]"
+				: "quantilesExactInclusiveIf(" + Aggregation.PERCENTILE_LEVELS + ")(" + value + ", " + condition + ")["
+					+ aggregation.percentileRank() + "]";
 		};
+	}
+
+	private static String aggregate(String function, String condition, String arguments) {
+		if (condition == null) {
+			return function + "(" + arguments + ")";
+		}
+		return function + "If(" + (arguments.isEmpty() ? "" : arguments + ", ") + condition + ")";
 	}
 
 	/**
@@ -755,9 +834,6 @@ public class QueryCompiler {
 		if (inner != null) {
 			sql = "SELECT " + String.join(", ", groupColumns) + ", " + metric(aggregation, null, INNER_METRIC_COLUMN) + " AS "
 				+ QueryColumns.METRIC + "\nFROM (\n" + sql + "\n)\nGROUP BY " + String.join(", ", groupColumns);
-		}
-		if (!grouped) {
-			return sql + "\nORDER BY " + QueryColumns.BUCKET;
 		}
 		boolean additive = aggregation.summedAcrossBuckets() && inner == null;
 		return SeriesRanking.wrap(sql, groupAliases, additive, queryProperties.maxGroups());

@@ -226,7 +226,7 @@ public class ActorDistributionService {
 		ActorDistribution distribution) {
 		long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
 		return new QueryResponse(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
-			elapsedMs, null, null, null, null, null, null, null, null, null, coverage, null, null, null, distribution, null, null);
+			elapsedMs, null, null, null, null, null, null, null, null, null, coverage, null, null, null, distribution, null, null, null);
 	}
 
 	/**

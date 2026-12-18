@@ -6,8 +6,14 @@ package cc.fascinated.prism.analytics.query.compiler.shared;
  * @param fromMillis start of the first bucket, epoch milliseconds; the exact start of the range for a table query
  * @param toMillis   end of the last bucket (exclusive), epoch milliseconds; the exact end of the range for a table query
  * @param interval   the bucket width; {@code null} for a table query
+ * @param previous   the period of the same length that ends where this one starts, read by the same statement; {@code null}
+ *                   when the query does not ask for it. It has the same interval, and may share one bucket with this window
  */
-public record QueryWindow(long fromMillis, long toMillis, QueryInterval interval) {
+public record QueryWindow(long fromMillis, long toMillis, QueryInterval interval, QueryWindow previous) {
+
+	public QueryWindow(long fromMillis, long toMillis, QueryInterval interval) {
+		this(fromMillis, toMillis, interval, null);
+	}
 
 	/**
 	 * Builds a bucketed window from whole-second bounds, which are the bucket edges of an aligned range.
@@ -19,6 +25,24 @@ public record QueryWindow(long fromMillis, long toMillis, QueryInterval interval
 	 */
 	static QueryWindow ofEpochSeconds(long fromEpoch, long toEpoch, QueryInterval interval) {
 		return new QueryWindow(fromEpoch * 1000L, toEpoch * 1000L, interval);
+	}
+
+	/**
+	 * @param previousWindow the period before this one
+	 * @return this window that also reads {@code previousWindow}
+	 */
+	QueryWindow withPrevious(QueryWindow previousWindow) {
+		return new QueryWindow(fromMillis, toMillis, interval, previousWindow);
+	}
+
+	/** @return where the statement starts reading: the start of the previous period when there is one */
+	public long readFromMillis() {
+		return previous == null ? fromMillis : Math.min(fromMillis, previous.fromMillis);
+	}
+
+	/** @return where the statement stops reading: the end of the later period */
+	public long readToMillis() {
+		return previous == null ? toMillis : Math.max(toMillis, previous.toMillis);
 	}
 
 	/**

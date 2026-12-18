@@ -20,11 +20,13 @@ import java.util.Map;
  * @param limit        most rows of a table query
  * @param source       which database the SQL runs on
  * @param distribution whether the query is a distribution over time: rows of time bucket, value column and count
+ * @param previous     the period before {@code fromMillis} that the statement also answers, or {@code null}; for a time series
+ *                     the statement reads the buckets of both periods, for a table it has a column per metric for each
  */
 public record CompiledQuery(String sql, Map<String, Object> parameters, long fromMillis, long toMillis,
 	QueryInterval interval, Aggregation aggregation, List<String> groupBy, boolean fromRollup,
 	Map<String, String> serverSettings, List<String> metricKeys, List<Aggregation> metricAggregations, int limit, QuerySource source,
-	boolean distribution) {
+	boolean distribution, QueryWindow previous) {
 
 	/** @return the start in whole epoch seconds, rounded down, which is what bucket arithmetic steps from */
 	public long fromEpoch() {

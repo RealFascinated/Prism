@@ -104,4 +104,14 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 		assertThat(values(other.body().get("series").get(0))).containsExactly(null, 7777.0, 0.0, 0.0, 0.0);
 	}
 
+	@Test
+	void regressionAFractionalStartDoesNotIncludeTheDayItStartedIn() throws Exception {
+		Reply reply = owner.client().post("/api/v1/projects/" + projectId + "/query",
+			body("\"aggregation\":\"sum\",\"property\":\"events\"", DAY.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC)
+				.plusMillis(500).toString(), instant(DAY.plusDays(5), 0)));
+
+		assertThat(reply.body().get("timestamps").get(0).asLong())
+			.isEqualTo(DAY.plusDays(2).atStartOfDay().toEpochSecond(ZoneOffset.UTC));
+		assertThat(values(reply.body().get("series").get(0))).containsExactly(null, 50.0, 0.0);
+	}
 }

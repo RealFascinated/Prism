@@ -31,6 +31,7 @@ import java.util.List;
  * @param distribution session distribution answers only: the buckets or grid, with the counts behind them
  * @param sample       numeric sample answers only: the groups with their counts and percentiles
  * @param segmentComparison segment comparison answers only: the groups with their returns and mean connected time
+ * @param previous    only when the request set {@code previous_period}: the period before the range
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record QueryResponse(
@@ -52,7 +53,8 @@ public record QueryResponse(
 	@OptionalProperty @JsonProperty("return_interval") @Schema(description = "Average return interval answers only.") ReturnInterval returnInterval,
 	@OptionalProperty @JsonProperty("distribution") @Schema(description = "Session distribution answers only.") ActorDistribution distribution,
 	@OptionalProperty @JsonProperty("sample") @Schema(description = "Numeric sample answers only.") ActorSample sample,
-	@OptionalProperty @JsonProperty("segment_comparison") @Schema(description = "Segment comparison answers only.") SegmentComparison segmentComparison) {
+	@OptionalProperty @JsonProperty("segment_comparison") @Schema(description = "Segment comparison answers only.") SegmentComparison segmentComparison,
+	@OptionalProperty @JsonProperty("previous") @Schema(description = "Only with `previous_period`: the period of the same length before the range.") QueryPreviousPeriod previous) {
 
 	/**
 	 * Builds the response of a presence query, which carries its values in {@code presence} and no series or table.
@@ -65,6 +67,6 @@ public record QueryResponse(
 	 */
 	public static QueryResponse ofPresence(Instant from, Instant to, long elapsedMs, PresenceResult presence) {
 		return new QueryResponse(from, to, elapsedMs, null, null, null, null, null, null, null, null, null, null,
-			presence, null, null, null, null, null);
+			presence, null, null, null, null, null, null);
 	}
 }

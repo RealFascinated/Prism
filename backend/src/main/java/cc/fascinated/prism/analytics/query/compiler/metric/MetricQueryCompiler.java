@@ -111,11 +111,19 @@ public class MetricQueryCompiler {
 		}
 		groupBy.forEach((key) -> requireLabelKey(key, "group_by"));
 
+		boolean comparing = Boolean.TRUE.equals(request.previousPeriod());
 		if (request.valueBuckets() != null) {
+			if (comparing) {
+				throw invalid("previous_period cannot be used with value_buckets");
+			}
 			return compileDistribution(projectId, request, metric, kind, filters, groupBy);
 		}
 		boolean series = TableColumns.isSeries(request);
 		boolean table = request.metrics() != null && !series;
+		if (comparing && (table || !groupBy.isEmpty())) {
+			throw invalid(table ? "previous_period cannot be used with a metrics table"
+				: "previous_period cannot be used with group_by");
+		}
 		TableColumns.TablePlan plan = null;
 		List<TableColumns.Column> columns = List.of();
 		Aggregation aggregation = null;
@@ -152,8 +160,8 @@ public class MetricQueryCompiler {
 		Map<String, Object> parameters = new LinkedHashMap<>();
 		parameters.put("projectId", projectId.toString());
 		parameters.put("metric", metric);
-		parameters.put("from", window.fromMillis());
-		parameters.put("to", window.toMillis());
+		parameters.put("from", window.readFromMillis());
+		parameters.put("to", window.readToMillis());
 		Scope scope = new Scope(parameters, groupBy);
 		for (int index = 0; index < filters.size(); index++) {
 			scope.conditions.add(filterSql.compile(filters.get(index), "filter" + index, parameters,
@@ -170,7 +178,7 @@ public class MetricQueryCompiler {
 		}
 		String sql = seriesSql(aggregation, ratePer, kind, scope, rollup, window);
 		return new CompiledQuery(sql, parameters, window.fromMillis(), window.toMillis(), window.interval(), aggregation,
-			groupBy, rollup.rolledUp(), serverSettings, List.of(), List.of(), 0, QuerySource.METRICS, false);
+			groupBy, rollup.rolledUp(), serverSettings, List.of(), List.of(), 0, QuerySource.METRICS, false, window.previous());
 	}
 
 	/**
@@ -229,7 +237,7 @@ public class MetricQueryCompiler {
 			+ QueryColumns.BUCKET + ", " + QueryColumns.VALUE_BUCKET;
 		return new CompiledQuery(sql, parameters, window.fromMillis(), window.toMillis(), window.interval(), null, groupBy,
 			rollup.rolledUp(), Map.of("prefer_column_name_to_alias", "1", "join_use_nulls", "1"), List.of(), List.of(), 0,
-			QuerySource.METRICS, true);
+			QuerySource.METRICS, true, window.previous());
 	}
 
 	private static void rejectUnsupported(QueryRequest request) {
@@ -332,7 +340,8 @@ public class MetricQueryCompiler {
 	}
 
 	private static String quantile(Aggregation aggregation) {
-		return "quantileExactWeighted(" + aggregation.percentileLevel() + ")(" + VALUE_COLUMN + ", " + WEIGHT_COLUMN + ")";
+		return "quantilesExactWeighted(" + Aggregation.PERCENTILE_LEVELS + ")(" + VALUE_COLUMN + ", " + WEIGHT_COLUMN + ")["
+			+ aggregation.percentileRank() + "]";
 	}
 
 	/**
@@ -358,9 +367,6 @@ public class MetricQueryCompiler {
 			select.add(reduced + " AS " + QueryColumns.METRIC);
 			sql = "SELECT " + String.join(", ", select) + "\n" + scope.from(rollup.samples(), rollup, List.of())
 				+ "\nGROUP BY " + String.join(", ", groupByColumns);
-		}
-		if (groupColumns.isEmpty()) {
-			return sql + "\nORDER BY " + QueryColumns.BUCKET;
 		}
 		return SeriesRanking.wrap(sql, groupColumns, aggregation.summedAcrossBuckets(),
 			queryProperties.maxGroups());
@@ -429,16 +435,12 @@ public class MetricQueryCompiler {
 			source = "(\n" + (samples != null ? samples : percentiles) + "\n)";
 		}
 		String sql = "SELECT " + String.join(", ", outer) + "\nFROM " + source;
-		Aggregation first = columns.getFirst().aggregation();
-		if (groupColumns.isEmpty()) {
-			sql += "\nORDER BY " + QueryColumns.BUCKET;
-		} else {
-			sql = SeriesRanking.wrapMetrics(sql, groupColumns, columns.size(),
-				first.summedAcrossBuckets(), queryProperties.maxGroups());
-		}
+		sql = SeriesRanking.wrapMetrics(sql, groupColumns,
+			columns.stream().map(TableColumns.Column::aggregation).toList(),
+			columns.getFirst().aggregation().summedAcrossBuckets(), queryProperties.maxGroups());
 		return new CompiledQuery(sql, scope.parameters, window.fromMillis(), window.toMillis(), window.interval(), null,
 			groupBy, rollup.rolledUp(), serverSettings, columns.stream().map(TableColumns.Column::key).toList(),
-			columns.stream().map(TableColumns.Column::aggregation).toList(), 0, QuerySource.METRICS, false);
+			columns.stream().map(TableColumns.Column::aggregation).toList(), 0, QuerySource.METRICS, false, window.previous());
 	}
 
 	/**
@@ -489,7 +491,7 @@ public class MetricQueryCompiler {
 		List<String> metricKeys = columns.stream().map(TableColumns.Column::key).toList();
 		return new CompiledQuery(sql, scope.parameters, window.fromMillis(), window.toMillis(), null, null, groupBy,
 			rollup.rolledUp(), serverSettings, metricKeys, columns.stream().map(TableColumns.Column::aggregation).toList(),
-			limit, QuerySource.METRICS, false);
+			limit, QuerySource.METRICS, false, window.previous());
 	}
 
 	/**

@@ -148,13 +148,13 @@ public class MetricCatalogService {
 				throw invalid("prefix can be at most " + registryProperties.maxPrefixLength() + " characters");
 			}
 			parameters.put("prefix", prefix);
-			prefixCondition = " AND startsWith(lowerUTF8(value), lowerUTF8({prefix:String}))";
+			prefixCondition = " AND startsWith(lowerUTF8(labels[{key:String}]), lowerUTF8({prefix:String}))";
 		}
 		requireMetric(authorised, metric);
 		List<MetricLabelValue> values = new ArrayList<>();
-		for (ClickHouseRow row : queryRunner.run("SELECT value, uniqExact(fingerprint) AS series_count "
-			+ "FROM metric_series ARRAY JOIN mapKeys(labels) AS key, mapValues(labels) AS value "
-			+ "WHERE project_id = {projectId:UUID} AND metric = {metric:String} AND key = {key:String}" + prefixCondition
+		for (ClickHouseRow row : queryRunner.run("SELECT labels[{key:String}] AS value, uniqExact(fingerprint) AS series_count "
+			+ "FROM metric_series "
+			+ "WHERE project_id = {projectId:UUID} AND metric = {metric:String} AND mapContains(labels, {key:String})" + prefixCondition
 			+ " GROUP BY value ORDER BY series_count DESC, value LIMIT {limit:UInt32}", parameters, Map.of())) {
 			values.add(new MetricLabelValue(row.getString("value"), row.getLong("series_count")));
 		}

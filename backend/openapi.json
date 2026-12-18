@@ -8811,6 +8811,10 @@
           "segment_comparison" : {
             "$ref" : "#/components/schemas/SegmentComparisonRequest",
             "description" : "Source `actors` with no metric, aggregation or distribution only. Splits the baseline actors of one day by a split event on that day, and reads each group's return on the seventh day after and connected time over days one to seven. Not allowed on dashboards."
+          },
+          "previous_period" : {
+            "type" : "boolean",
+            "description" : "Also answers the period of the same length that ends where `from` starts, in `previous`. Time series and tables without `group_by` or `cohort`; not with a metrics table, `value_buckets` or the `actors` source. Not allowed on dashboards."
           }
         },
         "required" : [ "from", "to" ]
@@ -9305,6 +9309,43 @@
         },
         "required" : [ "key", "type" ]
       },
+      "QueryPreviousPeriod" : {
+        "type" : "object",
+        "properties" : {
+          "from" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "to" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "timestamps" : {
+            "type" : "array",
+            "description" : "Time series only: start of every bucket, epoch seconds.",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "series" : {
+            "type" : "array",
+            "description" : "Time series only: the series in the order of the response's `series`.",
+            "items" : {
+              "$ref" : "#/components/schemas/QuerySeries"
+            }
+          },
+          "rows" : {
+            "type" : "array",
+            "description" : "Table only: one array per row, with the entries of the response's `columns`.",
+            "items" : {
+              "type" : "array",
+              "items" : { }
+            }
+          }
+        },
+        "required" : [ "from", "to" ]
+      },
       "QueryResponse" : {
         "type" : "object",
         "properties" : {
@@ -9411,6 +9452,10 @@
           "segment_comparison" : {
             "$ref" : "#/components/schemas/SegmentComparison",
             "description" : "Segment comparison answers only."
+          },
+          "previous" : {
+            "$ref" : "#/components/schemas/QueryPreviousPeriod",
+            "description" : "Only with `previous_period`: the period of the same length before the range."
           }
         },
         "required" : [ "elapsed_ms", "from", "to" ]

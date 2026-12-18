@@ -63,6 +63,34 @@ public final class ClickHouseRow implements QueryRow {
 		throw new ClientException("Column is not of array type");
 	}
 
+	/**
+	 * Reads an {@code Array(Int64)} column without a wrapper per element.
+	 *
+	 * @param column the position
+	 * @return the elements
+	 * @throws ClientException when the column is not an array of 64-bit integers
+	 */
+	public long[] getLongs(int column) {
+		if (values[column] instanceof BinaryStreamReader.ArrayValue array && array.getArray() instanceof long[] longs) {
+			return longs;
+		}
+		throw new ClientException("Column is not an array of 64-bit integers");
+	}
+
+	/**
+	 * Reads an {@code Array(Float64)} column without a wrapper per element.
+	 *
+	 * @param column the position
+	 * @return the elements
+	 * @throws ClientException when the column is not an array of 64-bit floats
+	 */
+	public double[] getDoubles(int column) {
+		if (values[column] instanceof BinaryStreamReader.ArrayValue array && array.getArray() instanceof double[] doubles) {
+			return doubles;
+		}
+		throw new ClientException("Column is not an array of 64-bit floats");
+	}
+
 	@Override
 	public String getString(String column) {
 		return getString(columns.positions().require(column));

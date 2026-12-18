@@ -8,6 +8,7 @@ public final class QueryColumns {
 
 	public static final String BUCKET = "bucket";
 	public static final String METRIC = "metric";
+	public static final String BUCKETS = "buckets";
 	public static final String VALUE_BUCKET = "value_bucket";
 	public static final String FIRST_INDEX = "first_index";
 	public static final String INDEX_WIDTH = "index_width";
@@ -37,6 +38,16 @@ public final class QueryColumns {
 	 */
 	public static String groupAlias(int index) {
 		return "group" + index;
+	}
+
+	/**
+	 * Names the alias of a metric column that holds the previous period of a table metric.
+	 *
+	 * @param index the position of the metric in the request
+	 * @return the alias, such as {@code p0}
+	 */
+	public static String previousAlias(int index) {
+		return "p" + index;
 	}
 
 	/**
