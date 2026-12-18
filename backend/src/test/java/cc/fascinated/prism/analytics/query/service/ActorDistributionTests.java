@@ -113,6 +113,18 @@ class ActorDistributionTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void regressionZeroLengthFirstSessionIsNotItsOwnSecondSession() {
+		publishFirstSession(projectId, "blip", MONDAY_NOON, 0L);
+		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
+
+		ActorDistribution answer = distribution(projectId, "second_session_gap_ms", WINDOW_FROM, WINDOW_TO);
+
+		assertThat(answer.eligible()).isEqualTo(1L);
+		assertThat(answer.noSecond()).isEqualTo(1L);
+		assertThat(answer.counts().stream().mapToLong(Long::longValue).sum()).isZero();
+	}
+
+	@Test
 	void firstSessionsAtTheWindowEdgesFollowTheHalfOpenWindow() {
 		publishFirstSession(projectId, "inside", MONDAY_NOON, 1_800_000L);
 		publishFirstSession(projectId, "at-start", Instant.parse(WINDOW_FROM), 1_800_000L);

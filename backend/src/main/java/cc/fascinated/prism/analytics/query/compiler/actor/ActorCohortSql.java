@@ -17,14 +17,22 @@ import java.util.stream.Collectors;
  * its original first-touch value, plus once in {@code all}; entrants with no entry state are {@code unattributed}, and
  * entrants whose expected entry state has not arrived are {@code incomplete}, which the caller must flag rather than
  * count.
+ * <p>
+ * The actors' active days are read once and sorted per actor. Every figure comes from that actor's day array: the
+ * entrant, the horizons it returned on, and for each active day how many horizons pass before the next active day.
+ * Those items are counted per group and folded into one map per group, from which the dense grid is expanded.
  */
 public final class ActorCohortSql {
 
-	/** Stands in for "no later activity" in the next-active-day lookup; it is after every retained day. */
-	private static final String NO_LATER_DAY = "toDate('2149-06-06')";
-
 	/** The group that holds every resolved entrant, and the only group churn is reported for. */
 	private static final String ALL_GROUP = "all";
+
+	/** Item kinds of the per-actor stream, and the base each kind adds to a cell key. */
+	private static final int ENTRANT = 0;
+	private static final int RETURNED = 1;
+	private static final int CHURN = 2;
+	private static final long KIND_STRIDE = 1_000_000_000L;
+	private static final long DAY_STRIDE = 1_000L;
 
 	/**
 	 * Builds the cohort statement for a cohort plan.
@@ -42,85 +50,83 @@ public final class ActorCohortSql {
 	 */
 	public static ActorStatement statement(ActorPlan plan, ActorScan scan, String entrantRelation,
 		QuerySettings settings) {
-		String horizons = plan.horizonDays().stream().map(String::valueOf).collect(Collectors.joining(", "));
+		List<Integer> horizonList = plan.horizonDays().stream().distinct().sorted().toList();
+		int horizonCount = horizonList.size();
 		long cohortDays = ChronoUnit.DAYS.between(scan.firstDay(), scan.lastDay()) + 1;
 		Map<String, Object> parameters = new HashMap<>(ActorSql.parameters(plan, scan));
+		ActorSql.bindReadFrom(parameters, scan, scan.scanFrom());
+		boolean grouped = plan.acquisitionDimension() != null;
 		String scope = entrantRelation == null ? "" : " WHERE actor_id IN (" + entrantRelation + ")";
-		List<String> commonTables = new ArrayList<>();
-		commonTables.add("membership_rows AS (" + ActorSql.membership(plan, scan) + ")");
-		commonTables.add("actor_rows AS (SELECT actor_id, day FROM membership_rows" + scope + ")");
-		commonTables.add("spans AS (SELECT actor_id, day, leadInFrame(day, 1, " + NO_LATER_DAY + ") "
-			+ "OVER (PARTITION BY actor_id ORDER BY day ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS next_day "
-			+ "FROM actor_rows)");
-		commonTables.add("firsts AS (SELECT actor_id, min(day) AS first_day FROM actor_rows GROUP BY actor_id)");
-		commonTables.addAll(groupTables(plan, scan));
-		String cohortWindow = "f.first_day >= {fromDay:Date} AND f.first_day <= {lastDay:Date}";
-		String entrantsBase = plan.acquisitionDimension() == null
-			? "SELECT actor_id, first_day, '" + ALL_GROUP + "' AS group_state, '' AS group_value FROM firsts AS f "
-				+ "WHERE " + cohortWindow
-			: "SELECT actor_id, first_day, group_state, group_value FROM labelled "
-				+ "UNION ALL SELECT actor_id, first_day, '" + ALL_GROUP + "', '' FROM labelled "
-				+ "WHERE group_state != 'incomplete'";
-		String gridGroups = plan.acquisitionDimension() == null
-			? "SELECT '" + ALL_GROUP + "' AS group_state, '' AS group_value"
-			: "SELECT DISTINCT group_state, group_value FROM entrants_base";
-		commonTables.add("entrants_base AS (" + entrantsBase + ")");
-		commonTables.add("grid_groups AS (" + gridGroups + ")");
-		commonTables.add("entrants AS (SELECT first_day AS cohort_day, group_state, group_value, count() AS entrants "
-			+ "FROM entrants_base GROUP BY cohort_day, group_state, group_value)");
-		commonTables.add("returned AS (SELECT b.first_day AS cohort_day, b.group_state AS group_state, "
-			+ "b.group_value AS group_value, toUInt16(dateDiff('day', b.first_day, s.day)) AS horizon, "
-			+ "count() AS returned_actors FROM spans AS s INNER JOIN entrants_base AS b ON s.actor_id = b.actor_id "
-			+ "WHERE dateDiff('day', b.first_day, s.day) IN (" + horizons + ") "
-			+ "GROUP BY cohort_day, group_state, group_value, horizon)");
-		commonTables.add("churn AS (SELECT s.day AS cohort_day, toUInt16(h) AS horizon, count() AS baseline, "
-			+ "countIf(s.next_day > s.day + h) AS churned FROM spans AS s ARRAY JOIN [" + horizons + "] AS h "
-			+ "WHERE s.day >= {fromDay:Date} AND s.day <= {lastDay:Date} GROUP BY cohort_day, horizon)");
-		String sql = "WITH " + String.join(", ", commonTables) + " "
-			+ "SELECT grid.cohort_day AS cohort_day, grid.horizon AS horizon, grid.group_state AS group_state, "
-			+ "grid.group_value AS group_value, ifNull(e.entrants, 0) AS entrants, "
-			+ "ifNull(r.returned_actors, 0) AS returned_actors, "
-			+ "if(grid.group_state = '" + ALL_GROUP + "', ifNull(c.baseline, 0), 0) AS baseline, "
-			+ "if(grid.group_state = '" + ALL_GROUP + "', ifNull(c.churned, 0), 0) AS churned "
-			+ "FROM (SELECT {fromDay:Date} + number AS cohort_day, toUInt16(h) AS horizon, "
-			+ "g.group_state AS group_state, g.group_value AS group_value "
-			+ "FROM numbers(" + cohortDays + ") ARRAY JOIN [" + horizons + "] AS h CROSS JOIN grid_groups AS g) AS grid "
-			+ "LEFT JOIN entrants AS e ON e.cohort_day = grid.cohort_day AND e.group_state = grid.group_state "
-			+ "AND e.group_value = grid.group_value "
-			+ "LEFT JOIN returned AS r ON r.cohort_day = grid.cohort_day AND r.horizon = grid.horizon "
-			+ "AND r.group_state = grid.group_state AND r.group_value = grid.group_value "
-			+ "LEFT JOIN churn AS c ON c.cohort_day = grid.cohort_day AND c.horizon = grid.horizon "
+		String perActor = "per_actor AS (SELECT actor_id, arraySort(groupUniqArray(toInt32(day))) AS days FROM "
+			+ "(SELECT actor_id, day FROM (" + ActorSql.activeDays(plan) + ")" + scope + ") GROUP BY actor_id)";
+		String actors = grouped
+			? "actors AS (SELECT p.actor_id AS actor_id, p.days AS days, "
+				+ "multiIf(a.has_state = 1 AND a.present = 1, 'value', a.has_state = 1, 'unknown', "
+				+ "e.expected = 1, 'incomplete', 'unattributed') AS raw_state, if(a.present = 1, a.value, '') AS raw_value "
+				+ "FROM per_actor AS p LEFT JOIN (" + ActorAcquisitionSql.relation(plan, scan) + ") AS a "
+				+ "ON a.actor_id = p.actor_id LEFT JOIN (" + ActorAcquisitionSql.entryExpected(plan) + ") AS e "
+				+ "ON e.actor_id = p.actor_id)"
+			: "actors AS (SELECT actor_id, days, '' AS raw_state, '' AS raw_value FROM per_actor)";
+		String fromDay = "toInt32({fromDay:Date})";
+		String inWindow = "days[1] >= " + fromDay + " AND days[1] <= toInt32({lastDay:Date})";
+		String firstIndex = "toInt32(days[1] - " + fromDay + ")";
+		List<String> itemParts = new ArrayList<>();
+		itemParts.add("if(" + inWindow + ", [(toUInt8(" + ENTRANT + "), " + firstIndex + ", toInt32(0))], [])");
+		for (int index = 0; index < horizonCount; index++) {
+			itemParts.add("if(" + inWindow + " AND has(days, toInt32(days[1] + " + horizonList.get(index) + ")), [(toUInt8("
+				+ RETURNED + "), " + firstIndex + ", toInt32(" + index + "))], [])");
+		}
+		String churnedHorizons = horizonList.stream().map((horizon) -> "(next_day - day > " + horizon + ")")
+			.collect(Collectors.joining(" + "));
+		itemParts.add("arrayFilter(item -> item.2 >= 0 AND item.2 < " + cohortDays + ", arrayMap((day, next_day) -> "
+			+ "(toUInt8(" + CHURN + "), toInt32(day - " + fromDay + "), toInt32(" + churnedHorizons + ")), days, "
+			+ "arrayPushBack(arrayPopFront(days), toInt32(1000000))))");
+		String flat = "flat AS (SELECT item.1 AS kind, item.2 AS day_index, item.3 AS extra, "
+			+ "if(item.1 = " + CHURN + ", '', raw_state) AS item_state, if(item.1 = " + CHURN + ", '', raw_value) "
+			+ "AS item_value FROM (SELECT arrayJoin(arrayConcat(" + String.join(", ", itemParts)
+			+ ")) AS item, raw_state, raw_value FROM actors))";
+		String counted = "counted AS (SELECT kind, day_index, extra, item_state, item_value, toInt64(count()) AS n "
+			+ "FROM flat GROUP BY kind, day_index, extra, item_state, item_value)";
+		String groupedItems = grouped
+			? "totalled AS (SELECT *, sumIf(n, kind = " + ENTRANT + ") OVER (PARTITION BY item_state, item_value) "
+				+ "AS entrant_total FROM counted), "
+				+ "ranked AS (SELECT *, dense_rank() OVER (PARTITION BY item_state = 'value' "
+				+ "ORDER BY entrant_total DESC, item_value ASC) AS value_rank FROM totalled), "
+				+ "grouped_items AS (SELECT kind, day_index, extra, n, "
+				+ "multiIf(item_state != 'value', item_state, value_rank <= " + ActorAcquisitionSql.MAX_VALUE_GROUPS
+				+ ", 'value', 'other') AS group_state, if(item_state = 'value' AND value_rank <= "
+				+ ActorAcquisitionSql.MAX_VALUE_GROUPS + ", item_value, '') AS group_value FROM ranked), "
+				+ "placed AS (SELECT kind, day_index, extra, n, placement.1 AS group_state, placement.2 AS group_value FROM ("
+				+ "SELECT kind, day_index, extra, n, arrayJoin(multiIf(kind = " + CHURN + ", [('" + ALL_GROUP + "', '')], "
+				+ "group_state = 'incomplete', [(group_state, group_value)], "
+				+ "[(group_state, group_value), ('" + ALL_GROUP + "', '')])) AS placement FROM grouped_items))"
+			: "placed AS (SELECT kind, day_index, extra, n, '" + ALL_GROUP + "' AS group_state, '' AS group_value "
+				+ "FROM counted)";
+		String groupColumns = grouped ? "group_state, group_value" : "'" + ALL_GROUP + "' AS group_state, '' AS group_value";
+		String cells = "cells AS (SELECT " + groupColumns + ", sumIf(n, kind = " + ENTRANT + ") AS entrant_rows, "
+			+ "sumMap(mapFromArrays(cell_keys, cell_values)) AS cell_map FROM (SELECT group_state, group_value, kind, n, "
+			+ "if(kind = " + CHURN + ", arrayConcat(arrayMap(index -> toInt64(" + CHURN * KIND_STRIDE + " + day_index * "
+			+ DAY_STRIDE + " + index), range(" + horizonCount + ")), arrayMap(index -> toInt64(" + (CHURN + 1) * KIND_STRIDE
+			+ " + day_index * " + DAY_STRIDE + " + index), range(toUInt16(extra)))), "
+			+ "[toInt64(kind * " + KIND_STRIDE + " + day_index * " + DAY_STRIDE + " + extra)]) AS cell_keys, "
+			+ "if(kind = " + CHURN + ", arrayConcat(arrayWithConstant(" + horizonCount + ", n), "
+			+ "arrayWithConstant(toUInt16(extra), n)), [n]) AS cell_values FROM placed) "
+			+ (grouped ? "GROUP BY group_state, group_value HAVING entrant_rows > 0" : "") + ")";
+		String horizonLiterals = horizonList.stream().map(String::valueOf).collect(Collectors.joining(", "));
+		String sql = "WITH " + perActor + ", " + actors + ", " + flat + ", " + counted + ", " + groupedItems + ", " + cells
+			+ " SELECT {fromDay:Date} + intDiv(position, " + horizonCount + ") AS cohort_day, "
+			+ "toUInt16([" + horizonLiterals + "][position % " + horizonCount + " + 1]) AS horizon, "
+			+ "group_state, group_value, "
+			+ "cell_map[toInt64(" + ENTRANT * KIND_STRIDE + " + intDiv(position, " + horizonCount + ") * " + DAY_STRIDE
+			+ ")] AS entrants, "
+			+ "cell_map[toInt64(" + RETURNED * KIND_STRIDE + " + intDiv(position, " + horizonCount + ") * " + DAY_STRIDE
+			+ " + position % " + horizonCount + ")] AS returned_actors, "
+			+ "cell_map[toInt64(" + CHURN * KIND_STRIDE + " + intDiv(position, " + horizonCount + ") * " + DAY_STRIDE
+			+ " + position % " + horizonCount + ")] AS baseline, "
+			+ "cell_map[toInt64(" + (CHURN + 1) * KIND_STRIDE + " + intDiv(position, " + horizonCount + ") * " + DAY_STRIDE
+			+ " + position % " + horizonCount + ")] AS churned "
+			+ "FROM cells ARRAY JOIN range(toUInt32(" + cohortDays * horizonCount + ")) AS position "
 			+ "ORDER BY cohort_day, horizon, group_state, group_value";
 		return new ActorStatement("cohorts", sql, Map.copyOf(parameters), settings);
-	}
-
-	/**
-	 * Builds the tables that classify each entrant by its first touch. The value groups are the most frequent values, up
-	 * to {@link ActorAcquisitionSql#MAX_VALUE_GROUPS}; the rest fold into {@code other}. Nothing is built for an ungrouped
-	 * cohort.
-	 *
-	 * @return the tables in dependency order, empty when the cohort is ungrouped
-	 */
-	private static List<String> groupTables(ActorPlan plan, ActorScan scan) {
-		if (plan.acquisitionDimension() == null) {
-			return List.of();
-		}
-		return List.of(
-			"acquisition AS (" + ActorAcquisitionSql.relation(plan, scan) + ")",
-			"expected_entry AS (" + ActorAcquisitionSql.entryExpected(plan) + ")",
-			"entrant_states AS (SELECT f.actor_id AS actor_id, f.first_day AS first_day, "
-				+ "multiIf(a.has_state = 1 AND a.present = 1, 'value', a.has_state = 1, 'unknown', "
-				+ "e.expected = 1, 'incomplete', 'unattributed') AS raw_state, "
-				+ "if(a.present = 1, a.value, '') AS raw_value "
-				+ "FROM firsts AS f LEFT JOIN acquisition AS a ON a.actor_id = f.actor_id "
-				+ "LEFT JOIN expected_entry AS e ON e.actor_id = f.actor_id "
-				+ "WHERE f.first_day >= {fromDay:Date} AND f.first_day <= {lastDay:Date})",
-			"value_counts AS (SELECT raw_value AS group_value, count() AS entrant_count FROM entrant_states "
-				+ "WHERE raw_state = 'value' GROUP BY group_value "
-				+ "ORDER BY entrant_count DESC, group_value LIMIT " + ActorAcquisitionSql.MAX_VALUE_GROUPS + ")",
-			"labelled AS (SELECT s.actor_id AS actor_id, s.first_day AS first_day, "
-				+ "multiIf(s.raw_state != 'value', s.raw_state, v.entrant_count > 0, 'value', 'other') AS group_state, "
-				+ "if(s.raw_state = 'value' AND v.entrant_count > 0, s.raw_value, '') AS group_value "
-				+ "FROM entrant_states AS s LEFT JOIN value_counts AS v ON v.group_value = s.raw_value)");
 	}
 }

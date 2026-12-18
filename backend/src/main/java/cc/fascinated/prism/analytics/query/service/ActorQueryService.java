@@ -441,11 +441,11 @@ public class ActorQueryService {
 		Map<String, QueryResult<ClickHouseRow>> rowsByStatement, List<RequestedMetric> requested, long elapsedMs,
 		ActorWindow window, ActorSnapshotService.SessionCoverage raw) {
 		ActorDailyCounts counts = new ActorDailyCounts(
-			dayCounts(rowsByStatement.get("membership"), "dau"),
-			dayCounts(rowsByStatement.get("membership"), "wau"),
-			dayCounts(rowsByStatement.get("membership"), "mau"),
-			dayCounts(rowsByStatement.get("first_days"), "new_actors"),
-			dayCounts(rowsByStatement.get("returning_days"), "returning_actors"),
+			dayCounts(rowsByStatement.get("actor_days"), "dau"),
+			dayCounts(rowsByStatement.get("actor_days"), "wau"),
+			dayCounts(rowsByStatement.get("actor_days"), "mau"),
+			dayCounts(rowsByStatement.get("actor_days"), "new_actors"),
+			dayCounts(rowsByStatement.get("actor_days"), "returning_actors"),
 			dayCounts(rowsByStatement.get("entries_total"), "entries"),
 			dayCounts(rowsByStatement.get("entry_first_days"), "new_entries"));
 		ActorCoverage coverage = coverageOf(compiled);
@@ -668,7 +668,7 @@ public class ActorQueryService {
 	}
 
 	/**
-	 * Reads one count column of a daily statement by day. A statement that did not run gives null, not an empty map.
+	 * Reads one count column of a daily statement by day. A statement or column that was not requested gives null, not an empty map.
 	 */
 	private static Map<LocalDate, Long> dayCounts(QueryResult<ClickHouseRow> rows, String column) {
 		if (rows == null) {
@@ -678,8 +678,11 @@ public class ActorQueryService {
 		if (rows.isEmpty()) {
 			return counts;
 		}
+		int countColumn = rows.findColumn(column);
+		if (countColumn < 0) {
+			return null;
+		}
 		int dayColumn = rows.column("day");
-		int countColumn = rows.column(column);
 		for (ClickHouseRow row : rows) {
 			counts.put(LocalDate.parse(row.getString(dayColumn)), row.getLong(countColumn));
 		}

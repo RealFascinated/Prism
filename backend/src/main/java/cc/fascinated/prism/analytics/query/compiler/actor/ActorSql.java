@@ -102,26 +102,87 @@ public final class ActorSql {
 	 */
 	static String membership(List<String> names, String partitionKey, String partitionValue,
 		List<String> partitionNames, String segmentCondition, ActorScan scan) {
-		String nameFilter = nameFilter(names, "event_name");
-		boolean partitioned = partitionValue != null;
-		String partitionFilter = partitionFilter(partitionKey, partitionValue, partitionNames);
-		String rawEvents = "SELECT actor_id, toDate(timestamp, 'UTC') AS day, "
-			+ "toUnixTimestamp64Milli(timestamp) AS first_ms, toUnixTimestamp64Milli(timestamp) AS last_ms FROM events "
-			+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} AND actor_id != '' "
-			+ "AND timestamp >= fromUnixTimestamp64Milli({completeEndMs:Int64}) "
-			+ "AND timestamp < fromUnixTimestamp64Milli({relationEndMs:Int64}) "
-			+ "AND received_at < fromUnixTimestamp64Milli({receiptMs:Int64})" + nameFilter + partitionFilter;
-		String rows = rawEvents;
-		if (!partitioned) {
-			String completeDays = "SELECT actor_id, day, toUnixTimestamp64Milli(first_at) AS first_ms, "
-				+ "toUnixTimestamp64Milli(last_at) AS last_ms FROM actor_day "
-				+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
-				+ "AND day >= {scanFrom:Date} AND day < {completeEnd:Date} AND actor_id != ''" + nameFilter;
-			rows = completeDays + " UNION ALL " + rawEvents;
-		}
+		String rows = sourceRows(names, partitionKey, partitionValue, partitionNames, null, true, "{scanFrom:Date}",
+			"{completeEndMs:Int64}");
 		String segmentFilter = segmentCondition == null ? "" : " WHERE " + segmentCondition;
 		return "SELECT actor_id, day, min(first_ms) AS observed_first_ms, max(last_ms) AS observed_last_ms "
 			+ "FROM (" + rows + ")" + segmentFilter + " GROUP BY actor_id, day";
+	}
+
+	/**
+	 * Builds the active days of the plan's actors with nothing but the actor and the day: no timestamps, no grouping, and a
+	 * day an actor was active on may appear more than once. Callers that count distinct days aggregate it themselves, so
+	 * the rows are read and hashed once. The segment predicate is pushed into both sources so they prune before reading.
+	 * Binds the read start through {@link #bindReadFrom}.
+	 *
+	 * @param plan the plan, for the kind, names, partition and segment
+	 * @return a subquery yielding {@code actor_id} and {@code day}
+	 */
+	static String activeDays(ActorPlan plan) {
+		return sourceRows(plan.qualifyingNames(), plan.partitionKey(), plan.partitionValue(), plan.partitionNames(),
+			plan.segmentCondition(), false, "{readFrom:Date}", "{rawFromMs:Int64}");
+	}
+
+	/**
+	 * Builds the active days of the plan's actors with the earliest and latest observed millisecond of each source row, for
+	 * a caller that folds the extrema itself. A day an actor was active on may appear more than once.
+	 *
+	 * @param plan the plan, for the kind, names, partition and segment
+	 * @return a subquery yielding {@code actor_id}, {@code day}, {@code first_ms} and {@code last_ms}
+	 */
+	static String observedDays(ActorPlan plan) {
+		return sourceRows(plan.qualifyingNames(), plan.partitionKey(), plan.partitionValue(), plan.partitionNames(),
+			plan.segmentCondition(), true, "{readFrom:Date}", "{rawFromMs:Int64}");
+	}
+
+	/**
+	 * Binds the lower bound of the days {@link #activeDays} and {@link #observedDays} read. Settled days come from
+	 * {@code actor_day} from that day, and raw events from the later of that day and the first unsettled day.
+	 *
+	 * @param parameters the plan's parameters, which gain {@code readFrom} and {@code rawFromMs}
+	 * @param scan       the day bounds
+	 * @param readFrom   the first day to read, never before {@link ActorScan#scanFrom()}
+	 */
+	static void bindReadFrom(Map<String, Object> parameters, ActorScan scan, LocalDate readFrom) {
+		parameters.put("readFrom", readFrom.toString());
+		parameters.put("rawFromMs", dayStartMillis(scan.completeEnd().isAfter(readFrom) ? scan.completeEnd() : readFrom));
+	}
+
+	/**
+	 * Builds the source rows of the membership: settled days from grouped {@code actor_day}, the rest from raw events
+	 * received before the watermark. A partition forces raw events throughout.
+	 *
+	 * @param segmentCondition the segment predicate over {@code actor_id}, or {@code null}
+	 * @param times            whether the rows carry {@code first_ms} and {@code last_ms}
+	 * @param readFromDay      the Date expression the settled days start from
+	 * @param rawFromMs        the Int64 expression the raw events start from
+	 */
+	private static String sourceRows(List<String> names, String partitionKey, String partitionValue,
+		List<String> partitionNames, String segmentCondition, boolean times, String readFromDay, String rawFromMs) {
+		String nameFilter = nameFilter(names, "event_name");
+		String segmentFilter = segmentCondition == null ? "" : " AND (" + segmentCondition + ")";
+		String partitionFilter = partitionFilter(partitionKey, partitionValue, partitionNames);
+		String rawColumns = times
+			? "actor_id, toDate(timestamp, 'UTC') AS day, toUnixTimestamp64Milli(timestamp) AS first_ms, "
+				+ "toUnixTimestamp64Milli(timestamp) AS last_ms"
+			: "actor_id, toDate(timestamp, 'UTC') AS day";
+		String rawEvents = "SELECT " + rawColumns + " FROM events "
+			+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} AND actor_id != '' "
+			+ "AND timestamp >= fromUnixTimestamp64Milli(" + rawFromMs + ") "
+			+ "AND timestamp < fromUnixTimestamp64Milli({relationEndMs:Int64}) "
+			+ "AND received_at < fromUnixTimestamp64Milli({receiptMs:Int64})" + nameFilter + partitionFilter
+			+ segmentFilter;
+		if (partitionValue != null) {
+			return rawEvents;
+		}
+		String dayColumns = times
+			? "actor_id, day, toUnixTimestamp64Milli(first_at) AS first_ms, toUnixTimestamp64Milli(last_at) AS last_ms"
+			: "actor_id, day";
+		String completeDays = "SELECT " + dayColumns + " FROM actor_day "
+			+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
+			+ "AND day >= " + readFromDay + " AND day < {completeEnd:Date} AND actor_id != ''" + nameFilter
+			+ segmentFilter;
+		return completeDays + " UNION ALL " + rawEvents;
 	}
 
 	/**

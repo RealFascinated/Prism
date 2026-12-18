@@ -92,7 +92,7 @@ public final class ActorAcquisitionSql {
 			return "SELECT actor_id FROM (" + relation(plan, scan) + ") "
 				+ "WHERE present = 1 AND value = {acquisitionValue:String}";
 		}
-		return "SELECT actor_id FROM membership_rows WHERE actor_id NOT IN (SELECT actor_id FROM ("
+		return "SELECT DISTINCT actor_id FROM (" + ActorSql.membership(plan, scan) + ") WHERE actor_id NOT IN (SELECT actor_id FROM ("
 			+ relation(plan, scan) + ") WHERE present = 1)";
 	}
 }

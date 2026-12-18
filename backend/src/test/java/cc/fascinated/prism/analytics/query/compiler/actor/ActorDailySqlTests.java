@@ -70,10 +70,24 @@ class ActorDailySqlTests {
 		assertVectorMembership(rows, "2026-01-01", 2, 2, 2);
 		assertVectorMembership(rows, "2026-01-02", 1, 2, 2);
 		assertVectorMembership(rows, "2026-01-09", 1, 1, 2);
-		assertThat(value(rows, "first_days", "2026-01-01", "new_actors")).isEqualTo(2);
+		assertThat(value(rows, "actor_days", "2026-01-01", "new_actors")).isEqualTo(2);
 		assertThat(value(rows, "entry_first_days", "2026-01-01", "new_entries")).isEqualTo(2);
 		assertThat(value(rows, "entries_total", "2026-01-01", "entries")).isEqualTo(3);
 		assertThat(value(rows, "entries_total", "2026-01-02", "entries")).isEqualTo(1);
+	}
+
+	@Test
+	void regressionSegmentRestrictsTheEntryCounts() {
+		ActorVectors.insertEvents(client, ActorVectors.caseNamed("membership", "daily-and-rolling-distinct"),
+			RETENTION_DAYS);
+		ActorPlan segmented = ActorQueryCompiler.withSegment(plan(alpha, null,
+			List.of(ActorMetric.NEW_ENTRIES, ActorMetric.RETURNING_ENTRIES), window("2026-01-01", "2026-01-09")),
+			"actor_id = 'a2'");
+
+		Map<String, Map<String, GenericRecord>> rows = run(segmented, WATERMARK_FAR_AHEAD);
+
+		assertThat(value(rows, "entries_total", "2026-01-01", "entries")).isEqualTo(1);
+		assertThat(value(rows, "entry_first_days", "2026-01-01", "new_entries")).isEqualTo(1);
 	}
 
 	@Test
@@ -105,8 +119,8 @@ class ActorDailySqlTests {
 		Map<String, Map<String, GenericRecord>> rows = run(plan(alpha, "s1", List.of(ActorMetric.DAU,
 			ActorMetric.NEW_ACTORS), window), watermark);
 
-		assertThat(value(rows, "membership", today.minusDays(2).toString(), "dau")).isEqualTo(1);
-		assertThat(value(rows, "first_days", today.minusDays(2).toString(), "new_actors")).isEqualTo(1);
+		assertThat(value(rows, "actor_days", today.minusDays(2).toString(), "dau")).isEqualTo(1);
+		assertThat(value(rows, "actor_days", today.minusDays(2).toString(), "new_actors")).isEqualTo(1);
 	}
 
 	@Test
@@ -122,7 +136,7 @@ class ActorDailySqlTests {
 		Map<String, Map<String, GenericRecord>> rows = run(planPartition(alpha, partition, List.of(ActorMetric.DAU), window),
 			watermark);
 
-		assertThat(value(rows, "membership", today.minusDays(2).toString(), "dau")).isEqualTo(2);
+		assertThat(value(rows, "actor_days", today.minusDays(2).toString(), "dau")).isEqualTo(2);
 	}
 
 	@Test
@@ -133,9 +147,9 @@ class ActorDailySqlTests {
 		Map<String, Map<String, GenericRecord>> rows = run(plan(alpha, null,
 			List.of(ActorMetric.RETURNING_ACTORS), window), WATERMARK_FAR_AHEAD);
 
-		assertThat(value(rows, "returning_days", "2026-01-01", "returning_actors")).isZero();
-		assertThat(value(rows, "returning_days", "2026-01-02", "returning_actors")).isEqualTo(1);
-		assertThat(value(rows, "returning_days", "2026-01-09", "returning_actors")).isEqualTo(1);
+		assertThat(value(rows, "actor_days", "2026-01-01", "returning_actors")).isZero();
+		assertThat(value(rows, "actor_days", "2026-01-02", "returning_actors")).isEqualTo(1);
+		assertThat(value(rows, "actor_days", "2026-01-09", "returning_actors")).isEqualTo(1);
 
 		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan(alpha, null,
 			List.of(ActorMetric.FIRST_SEEN, ActorMetric.LAST_SEEN), window), coverage(WATERMARK_FAR_AHEAD),
@@ -161,8 +175,8 @@ class ActorDailySqlTests {
 		Map<String, Map<String, GenericRecord>> rows = run(plan(alpha, null,
 			List.of(ActorMetric.DAU, ActorMetric.MAU), window("2026-01-30", "2026-01-30")), WATERMARK_FAR_AHEAD);
 
-		assertThat(value(rows, "membership", "2026-01-30", "dau")).isEqualTo(1);
-		assertThat(value(rows, "membership", "2026-01-30", "mau")).isEqualTo(1);
+		assertThat(value(rows, "actor_days", "2026-01-30", "dau")).isEqualTo(1);
+		assertThat(value(rows, "actor_days", "2026-01-30", "mau")).isEqualTo(1);
 	}
 
 	@Test
@@ -178,14 +192,14 @@ class ActorDailySqlTests {
 		ActorPlan plan = plan(alpha, null, List.of(ActorMetric.DAU), window("2026-01-02", "2026-01-02"));
 		Map<String, Map<String, GenericRecord>> rows = run(plan, watermark);
 
-		assertThat(value(rows, "membership", "2026-01-02", "dau")).isEqualTo(1);
+		assertThat(value(rows, "actor_days", "2026-01-02", "dau")).isEqualTo(1);
 	}
 
 	private void assertVectorMembership(Map<String, Map<String, GenericRecord>> rows, String day, long dau,
 		long wau, long mau) {
-		assertThat(value(rows, "membership", day, "dau")).isEqualTo(dau);
-		assertThat(value(rows, "membership", day, "wau")).isEqualTo(wau);
-		assertThat(value(rows, "membership", day, "mau")).isEqualTo(mau);
+		assertThat(value(rows, "actor_days", day, "dau")).isEqualTo(dau);
+		assertThat(value(rows, "actor_days", day, "wau")).isEqualTo(wau);
+		assertThat(value(rows, "actor_days", day, "mau")).isEqualTo(mau);
 	}
 
 	private static ActorCoverage coverage(Instant watermark) {

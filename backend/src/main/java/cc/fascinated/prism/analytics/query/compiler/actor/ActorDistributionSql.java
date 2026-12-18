@@ -26,23 +26,19 @@ public final class ActorDistributionSql {
 	/** One UTC hour in milliseconds, the unit of the activity grid. */
 	private static final long HOUR_MILLIS = 3_600_000L;
 
-	/** Columns of the first session per actor, with its settled flag. Ties on start time go to the lower stream. */
-	private static final String FIRST_SESSIONS = "first_sessions AS (SELECT actor_id, start_ms, end_ms, close_reason, "
-		+ "incomplete, estimated, left_censored, connected_ms FROM (SELECT actor_id, stream_id, start_ms, end_ms, "
-		+ "close_reason, incomplete, estimated, left_censored, "
-		+ "arraySum(r -> toInt64(tupleElement(r, 2)) - toInt64(tupleElement(r, 1)), connected_ranges) AS connected_ms "
-		+ "FROM visible_sessions WHERE start_ms >= {reportFromMs:Int64} AND start_ms < {reportToMs:Int64}) "
-		+ "ORDER BY actor_id, start_ms, stream_id LIMIT 1 BY actor_id)";
+	/** Columns the first-session measures read from a session. */
+	private static final List<String> FIRST_SESSION_COLUMNS =
+		List.of("stream_id", "estimated", "incomplete", "left_censored", "close_reason", ActorSessionSql.CONNECTED_MS);
 
-	/** The first sessions with the settled flag: complete, closed and not left-censored. */
-	private static final String SETTLED_FLAGS = "settled_flags AS (SELECT *, toUInt8(left_censored = 0 AND incomplete = 0 "
-		+ "AND close_reason NOT IN ('open', 'pending')) AS is_settled FROM first_sessions)";
-
-	/** Each session of the window, with its connected ranges as one row per range. */
-	private static final String RANGES = "sessions_in_window AS (SELECT actor_id, connected_ranges FROM visible_sessions "
-		+ "WHERE end_ms > {reportFromMs:Int64} AND start_ms < {reportToMs:Int64}), "
-		+ "ranges AS (SELECT actor_id, toInt64(tupleElement(r, 1)) AS range_start, toInt64(tupleElement(r, 2)) AS range_end "
-		+ "FROM sessions_in_window ARRAY JOIN connected_ranges AS r)";
+	/**
+	 * The first session per actor that starts in the window, picked by one aggregation without a sort; ties on start time
+	 * go to the lower stream. {@code is_settled} is set when it is complete, closed and not left-censored.
+	 */
+	private static final String SETTLED_FIRSTS = "first_sessions AS (SELECT actor_id, first.1 AS left_censored, "
+		+ "first.2 AS incomplete, first.3 AS close_reason, first.4 AS estimated, first.5 AS connected_ms, "
+		+ "toUInt8(first.1 = 0 AND first.2 = 0 AND first.3 NOT IN ('open', 'pending')) AS is_settled FROM ("
+		+ "SELECT actor_id, argMin((left_censored, incomplete, close_reason, estimated, connected_ms), "
+		+ "(start_ms, stream_id)) AS first FROM visible_sessions GROUP BY actor_id))";
 
 	private ActorDistributionSql() {
 	}
@@ -62,15 +58,14 @@ public final class ActorDistributionSql {
 	public static ActorStatement statement(ActorDistributionMeasure measure, String eventName, ActorPlan plan,
 		ActorScan scan, ActorCoverage coverage, QuerySettings settings) {
 		Map<String, Object> parameters = new HashMap<>(ActorSql.parameters(plan, scan));
-		parameters.put("followToMs", ActorSql.dayStartMillis(scan.lastDay().plusDays(1)) + FOLLOW_UP_DAYS * DAY_MILLIS);
+		parameters.put("followToMs", ((Number) parameters.get("receiptMs")).longValue() + 1);
 		parameters.put("historyFromMs", ActorSql.dayStartMillis(coverage.historyFromDay()));
-		String versions = ActorSessionSql.versions(plan, "followToMs");
 		String sql = switch (measure) {
-			case FIRST_SESSION_MS_BUCKETS -> firstSessionBuckets(versions, measure.edges());
-			case EARLY_DROPOFF -> earlyDropoff(versions);
-			case SECOND_SESSION_GAP_MS -> secondSessionGap(versions, measure.edges());
-			case PLAYTIME_MS_BUCKETS -> playtimeBuckets(versions, measure.edges());
-			case ACTIVITY_GRID -> activityGrid(versions, scan);
+			case FIRST_SESSION_MS_BUCKETS -> firstSessionBuckets(plan, measure.edges());
+			case EARLY_DROPOFF -> earlyDropoff(plan);
+			case SECOND_SESSION_GAP_MS -> secondSessionGap(plan, measure.edges());
+			case PLAYTIME_MS_BUCKETS -> playtimeBuckets(plan, measure.edges());
+			case ACTIVITY_GRID -> activityGrid(plan, scan);
 			case EVENT_COUNT_PER_ACTOR_BUCKETS -> eventCountBuckets(plan, eventName, measure.edges());
 			case EVENT_STREAK_DAYS_BUCKETS -> eventStreakBuckets(plan, eventName, measure.edges());
 		};
@@ -80,58 +75,65 @@ public final class ActorDistributionSql {
 	/**
 	 * @return the first-session connected-length buckets, with the censored, pending and estimated counts
 	 */
-	private static String firstSessionBuckets(String versions, List<Long> edges) {
-		return "WITH " + versions + ", " + FIRST_SESSIONS + ", " + SETTLED_FLAGS + " "
-			+ "SELECT countIf(left_censored = 1) AS censored, countIf(is_settled = 0 AND left_censored = 0) AS pending, "
-			+ "countIf(is_settled = 1) AS eligible, countIf(is_settled = 1 AND estimated = 1) AS estimated"
+	private static String firstSessionBuckets(ActorPlan plan, List<Long> edges) {
+		return "WITH " + ActorSessionSql.versions(plan, "reportFromMs", "reportToMs", FIRST_SESSION_COLUMNS) + ", "
+			+ SETTLED_FIRSTS + " SELECT toInt64(countIf(left_censored = 1)) AS censored, "
+			+ "toInt64(countIf(is_settled = 0 AND left_censored = 0)) AS pending, "
+			+ "toInt64(countIf(is_settled = 1)) AS eligible, toInt64(countIf(is_settled = 1 AND estimated = 1)) AS estimated"
 			+ bucketColumns(edges, "is_settled = 1", "connected_ms")
-			+ " FROM settled_flags";
+			+ " FROM first_sessions";
 	}
 
 	/**
 	 * @return the early drop-off count: settled first sessions whose connected length is under the drop-off threshold
 	 */
-	private static String earlyDropoff(String versions) {
-		return "WITH " + versions + ", " + FIRST_SESSIONS + ", " + SETTLED_FLAGS + " "
-			+ "SELECT countIf(left_censored = 1) AS censored, countIf(is_settled = 0 AND left_censored = 0) AS pending, "
-			+ "countIf(is_settled = 1) AS eligible, countIf(is_settled = 1 AND estimated = 1) AS estimated, "
-			+ "countIf(is_settled = 1 AND connected_ms < " + RetentionMatrixSql.DROPPED_OFF_MILLIS + ") AS dropped "
-			+ "FROM settled_flags";
+	private static String earlyDropoff(ActorPlan plan) {
+		return "WITH " + ActorSessionSql.versions(plan, "reportFromMs", "reportToMs", FIRST_SESSION_COLUMNS) + ", "
+			+ SETTLED_FIRSTS + " SELECT toInt64(countIf(left_censored = 1)) AS censored, "
+			+ "toInt64(countIf(is_settled = 0 AND left_censored = 0)) AS pending, "
+			+ "toInt64(countIf(is_settled = 1)) AS eligible, toInt64(countIf(is_settled = 1 AND estimated = 1)) AS estimated, "
+			+ "toInt64(countIf(is_settled = 1 AND connected_ms < " + RetentionMatrixSql.DROPPED_OFF_MILLIS + ")) AS dropped "
+			+ "FROM first_sessions";
 	}
 
 	/**
-	 * @return the gap from each settled first session's end to the actor's next session start, bucketed. Only mature
-	 *         first sessions are in the buckets; the rest are pending, and mature ones with no next start are no second.
+	 * @return the gap from each settled first session's end to the actor's next session start, bucketed. Sessions are read
+	 *         up to the receipt horizon, so a first session whose follow-up span is inside it is mature and its next start
+	 *         is known. Uncensored first sessions that are not mature, settled or not, are pending; mature ones with no
+	 *         next start are no second. Each actor's starts are sorted once and the first session itself is dropped
+	 *         from them, so a zero-length session never follows itself.
 	 */
-	private static String secondSessionGap(String versions, List<Long> edges) {
+	private static String secondSessionGap(ActorPlan plan, List<Long> edges) {
 		String followUpSpan = String.valueOf(FOLLOW_UP_DAYS * DAY_MILLIS);
-		String sql = "WITH " + versions + ", " + FIRST_SESSIONS + ", " + SETTLED_FLAGS + ", "
-			+ "settled_firsts AS (SELECT actor_id, end_ms FROM settled_flags WHERE is_settled = 1), "
-			+ "session_starts AS (SELECT actor_id, groupArray(start_ms) AS starts FROM visible_sessions "
-			+ "WHERE start_ms >= {reportFromMs:Int64} GROUP BY actor_id), "
-			+ "follow_ups AS (SELECT f.end_ms AS end_ms, f.end_ms + " + followUpSpan + " <= {receiptMs:Int64} AS mature, "
-			+ "arrayFilter(x -> x >= f.end_ms AND x <= f.end_ms + " + followUpSpan + ", s.starts) AS next_starts "
-			+ "FROM settled_firsts AS f LEFT JOIN session_starts AS s ON s.actor_id = f.actor_id), "
-			+ "gaps AS (SELECT mature, length(next_starts) > 0 AS has_next, arrayMin(next_starts) - end_ms AS gap_ms "
-			+ "FROM follow_ups) "
-			+ "SELECT countIf(mature) AS eligible, countIf(NOT mature) AS pending, "
-			+ "countIf(mature AND NOT has_next) AS no_second, "
-			+ "(SELECT countIf(left_censored = 1) FROM first_sessions) AS censored";
-		return sql + bucketColumns(edges, "mature AND has_next", "gap_ms") + " FROM gaps";
+		return "WITH " + ActorSessionSql.versions(plan, "reportFromMs", "followToMs",
+				List.of("stream_id", "left_censored", "incomplete", "close_reason")) + ", "
+			+ "per_actor AS (SELECT actor_id, arraySort(groupArray(start_ms)) AS starts, "
+			+ "argMinIf((left_censored, incomplete, close_reason, end_ms), (start_ms, stream_id), "
+			+ "start_ms < {reportToMs:Int64}) AS first, countIf(start_ms < {reportToMs:Int64}) AS first_count "
+			+ "FROM visible_sessions GROUP BY actor_id HAVING first_count > 0), "
+			+ "firsts AS (SELECT first.1 AS left_censored, first.1 = 0 AND first.2 = 0 AND first.3 NOT IN ('open', 'pending') "
+			+ "AS is_settled, first.4 AS end_ms, arrayFirst(x -> x >= first.4, arrayPopFront(starts)) AS next_start "
+			+ "FROM per_actor), "
+			+ "gaps AS (SELECT left_censored, is_settled AND end_ms + " + followUpSpan + " <= {receiptMs:Int64} AS mature, "
+			+ "next_start > 0 AND next_start <= end_ms + " + followUpSpan + " AS has_next, next_start - end_ms AS gap_ms "
+			+ "FROM firsts) "
+			+ "SELECT toInt64(countIf(mature)) AS eligible, toInt64(countIf(left_censored = 0 AND NOT mature)) AS pending, "
+			+ "toInt64(countIf(mature AND NOT has_next)) AS no_second, toInt64(countIf(left_censored = 1)) AS censored"
+			+ bucketColumns(edges, "mature AND has_next", "gap_ms") + " FROM gaps";
 	}
 
 	/**
 	 * @return the playtime buckets: each actor's connected time inside the window, summed across its sessions before it is
 	 *         bucketed. Only actors with some time in the window count.
 	 */
-	private static String playtimeBuckets(String versions, List<Long> edges) {
-		return "WITH " + versions + ", " + RANGES + ", "
-			+ "playtime AS (SELECT actor_id, sum(greatest(toInt64(0), least(range_end, {reportToMs:Int64}) "
-			+ "- greatest(range_start, {reportFromMs:Int64}))) AS playtime_ms FROM ranges "
+	private static String playtimeBuckets(ActorPlan plan, List<Long> edges) {
+		return "WITH " + ActorSessionSql.versions(plan, "scanFromMs", "reportToMs", List.of("arraySum(r -> greatest("
+			+ "toInt64(0), least(toInt64(tupleElement(r, 2)), {reportToMs:Int64}) - greatest(toInt64(tupleElement(r, 1)), "
+			+ "{reportFromMs:Int64})), connected_ranges) AS window_ms")) + ", "
+			+ "playtime AS (SELECT actor_id, sum(window_ms) AS playtime_ms FROM visible_sessions "
+			+ "WHERE end_ms > {reportFromMs:Int64} "
 			+ "GROUP BY actor_id HAVING playtime_ms > 0) "
-			+ "SELECT count() AS eligible"
-			+ bucketColumns(edges, "", "playtime_ms")
-			+ " FROM playtime";
+			+ "SELECT toInt64(count()) AS eligible" + bucketColumns(edges, "", "playtime_ms") + " FROM playtime";
 	}
 
 	/**
@@ -139,23 +141,26 @@ public final class ActorDistributionSql {
 	 *         them. A ranged session is split at UTC hour boundaries, and an hour counts once per actor. An hour is observed
 	 *         only when it lies after the retained history and ends at or before the watermark.
 	 */
-	private static String activityGrid(String versions, ActorScan scan) {
+	private static String activityGrid(ActorPlan plan, ActorScan scan) {
 		long hourCount = (ChronoUnit.DAYS.between(scan.firstDay(), scan.lastDay()) + 1) * 24;
-		return "WITH " + versions + ", " + RANGES + ", "
+		return "WITH " + ActorSessionSql.versions(plan, "scanFromMs", "reportToMs", List.of("connected_ranges")) + ", "
+			+ "ranges AS (SELECT actor_id, toInt64(tupleElement(r, 1)) AS range_start, "
+			+ "toInt64(tupleElement(r, 2)) AS range_end FROM visible_sessions ARRAY JOIN connected_ranges AS r "
+			+ "WHERE end_ms > {reportFromMs:Int64}), "
 			+ "clipped_hours AS (SELECT actor_id, intDiv(greatest(range_start, {reportFromMs:Int64}) - {reportFromMs:Int64}, "
 			+ HOUR_MILLIS + ") AS first_hour, intDiv(least(range_end, {reportToMs:Int64}) - 1 - {reportFromMs:Int64}, "
 			+ HOUR_MILLIS + ") AS last_hour FROM ranges WHERE range_end > range_start AND range_end > {reportFromMs:Int64} "
 			+ "AND range_start < {reportToMs:Int64}), "
 			+ "active_hours AS (SELECT actor_id, hour_index FROM (SELECT actor_id, "
 			+ "arrayJoin(range(first_hour, last_hour + 1)) AS hour_index FROM clipped_hours) GROUP BY actor_id, hour_index), "
-			+ "slot_actors AS (SELECT hour_index, count() AS actors FROM active_hours GROUP BY hour_index), "
+			+ "slot_actors AS (SELECT hour_index, toInt64(count()) AS actors FROM active_hours GROUP BY hour_index), "
 			+ "observed_slots AS (SELECT toInt64(number) AS hour_index FROM numbers(" + hourCount + ") "
 			+ "WHERE {reportFromMs:Int64} + toInt64(number) * " + HOUR_MILLIS + " >= {historyFromMs:Int64} "
 			+ "AND {reportFromMs:Int64} + (toInt64(number) + 1) * " + HOUR_MILLIS + " <= {receiptMs:Int64}) "
 			+ "SELECT toDayOfWeek(fromUnixTimestamp64Milli({reportFromMs:Int64} + o.hour_index * " + HOUR_MILLIS
 			+ ", 'UTC')) AS weekday_index, "
 			+ "toHour(fromUnixTimestamp64Milli({reportFromMs:Int64} + o.hour_index * " + HOUR_MILLIS + ", 'UTC')) "
-			+ "AS hour_of_day, count() AS observed_hours, sum(s.actors) AS active_actor_hours "
+			+ "AS hour_of_day, toInt64(count()) AS observed_hours, sum(s.actors) AS active_actor_hours "
 			+ "FROM observed_slots AS o LEFT JOIN slot_actors AS s ON s.hour_index = o.hour_index "
 			+ "GROUP BY weekday_index, hour_of_day";
 	}
@@ -164,8 +169,8 @@ public final class ActorDistributionSql {
 	 * @return the buckets of events per actor, with the actors that sent the event in the window as the eligible count
 	 */
 	private static String eventCountBuckets(ActorPlan plan, String eventName, List<Long> edges) {
-		return "WITH per_actor AS (SELECT actor_id, count() AS event_count FROM (" + eventRows(plan, eventName) + ") "
-			+ "GROUP BY actor_id) SELECT count() AS eligible" + bucketColumns(edges, "", "event_count")
+		return "WITH per_actor AS (SELECT actor_id, count() AS event_count FROM (" + eventRows(plan, eventName)
+			+ ") GROUP BY actor_id) SELECT toInt64(count()) AS eligible" + bucketColumns(edges, "", "event_count")
 			+ " FROM per_actor";
 	}
 
@@ -174,12 +179,11 @@ public final class ActorDistributionSql {
 	 *         event in the window as the eligible count. A run is cut by a day without the event and cannot leave the window.
 	 */
 	private static String eventStreakBuckets(ActorPlan plan, String eventName, List<Long> edges) {
-		return "WITH event_days AS (SELECT DISTINCT actor_id, day FROM (" + eventRows(plan, eventName) + ")), "
-			+ "runs AS (SELECT actor_id, count() AS run_days FROM (SELECT actor_id, toInt64(day) - "
-			+ "row_number() OVER (PARTITION BY actor_id ORDER BY day) AS run_key FROM event_days) "
-			+ "GROUP BY actor_id, run_key), "
-			+ "streaks AS (SELECT actor_id, max(run_days) AS streak_days FROM runs GROUP BY actor_id) "
-			+ "SELECT count() AS eligible" + bucketColumns(edges, "", "streak_days") + " FROM streaks";
+		return "WITH per_actor AS (SELECT actor_id, arraySort(groupUniqArray(toInt32(day))) AS days FROM ("
+			+ eventRows(plan, eventName) + ") GROUP BY actor_id), "
+			+ "streaks AS (SELECT arrayMax(arrayMap(run -> length(run), "
+			+ "arraySplit((day, gap) -> gap > 1, days, arrayDifference(days)))) AS streak_days FROM per_actor) "
+			+ "SELECT toInt64(count()) AS eligible" + bucketColumns(edges, "", "streak_days") + " FROM streaks";
 	}
 
 	/**

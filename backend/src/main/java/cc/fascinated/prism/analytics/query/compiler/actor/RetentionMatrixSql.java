@@ -101,7 +101,7 @@ public final class RetentionMatrixSql {
 		if (sessionsNeeded) {
 			String partitionFilter = plan.partitionValue() == null ? "" : " AND partition_key = {partitionValue:String}";
 			tables.add(ActorSessionVersions.visible("visible_sessions", plan.partitionValue() == null ? "actor" : "partition",
-				partitionFilter, "reportToMs", List.of("ended_at", "close_reason", "left_censored")));
+				partitionFilter, "scanFromMs", "reportToMs", List.of("ended_at", "close_reason", "left_censored")));
 			tables.add("session_first AS (SELECT actor_id, toInt64(count()) AS session_count, "
 				+ "argMin(toUInt8(close_reason NOT IN ('open', 'pending')), started_at) AS first_closed, "
 				+ "argMin(toUnixTimestamp64Milli(ended_at) - toUnixTimestamp64Milli(started_at), started_at) "

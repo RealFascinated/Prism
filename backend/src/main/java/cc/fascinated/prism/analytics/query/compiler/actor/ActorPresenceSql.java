@@ -222,7 +222,7 @@ public final class ActorPresenceSql {
 		String partitionFilter = plan.partitionValue() == null ? "" : " AND partition_key = {partitionValue:String}";
 		String series = plan.partitionScope() ? "partition_key" : "''";
 		String floor = windowOnly ? " AND least(toInt64(tupleElement(r, 2)), {horizonMs:Int64}) > {windowFloorMs:Int64}" : "";
-		return ActorSessionVersions.visible("winners", scope, partitionFilter, "horizonMs", List.of("connected_ranges")) + ", "
+		return ActorSessionVersions.visible("winners", scope, partitionFilter, "scanFromMs", "horizonMs", List.of("connected_ranges")) + ", "
 			+ "ranges AS (SELECT actor_id, " + series + " AS series, toInt64(tupleElement(r, 1)) AS range_start, "
 			+ "least(toInt64(tupleElement(r, 2)), {horizonMs:Int64}) AS range_end "
 			+ "FROM winners ARRAY JOIN connected_ranges AS r "

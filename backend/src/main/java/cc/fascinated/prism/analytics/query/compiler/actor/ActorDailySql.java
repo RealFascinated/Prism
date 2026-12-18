@@ -1,21 +1,37 @@
 package cc.fascinated.prism.analytics.query.compiler.actor;
 
 import com.clickhouse.client.api.query.QuerySettings;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * Builds the daily statements: rolling distinct membership, first observations, returning actors, entries and per-actor
- * extrema. Each statement returns one row per UTC day in the window, or per actor for the extrema; the caller joins
- * the day rows and {@link ActorResults} derives stickiness, returning entries and the nulls.
+ * Builds the daily statements: the per-day distinct actor counts, the entries and the per-actor extrema. The actor counts
+ * come from one statement that reads each active day once and derives every requested series from each actor's sorted
+ * days; the caller joins the day rows and {@link ActorResults} derives stickiness, returning entries and the nulls.
  */
 public final class ActorDailySql {
 
+	/** Length of the weekly rolling window, in days. */
+	private static final int WEEK_DAYS = 7;
+
 	/** Length of the monthly rolling window, in days. */
 	private static final int MONTH_DAYS = 30;
+
+	/** Stands for "no active day before or after", far enough from any real day that no gap is shorter than a window. */
+	private static final int NO_NEIGHBOUR_GAP = 1_000_000;
+
+	/** Item series of the per-actor delta list: each item adds its delta to one series at one day. */
+	private static final int SERIES_DAILY = 0;
+	private static final int SERIES_WEEKLY = 1;
+	private static final int SERIES_MONTHLY = 2;
+	private static final int SERIES_FIRST = 3;
 
 	/**
 	 * Builds the statements a daily plan needs, and only those its metrics read.
@@ -27,88 +43,147 @@ public final class ActorDailySql {
 	 */
 	static List<ActorStatement> statements(ActorPlan plan, ActorScan scan, QuerySettings settings) {
 		Set<ActorMetric> metrics = EnumSet.copyOf(plan.metrics());
-		Map<String, Object> parameters = ActorSql.parameters(plan, scan);
+		boolean daily = anyOf(metrics, ActorMetric.DAU, ActorMetric.STICKINESS, ActorMetric.RETURNING_ACTORS);
+		boolean weekly = metrics.contains(ActorMetric.WAU);
+		boolean monthly = anyOf(metrics, ActorMetric.MAU, ActorMetric.STICKINESS);
+		boolean first = anyOf(metrics, ActorMetric.NEW_ACTORS, ActorMetric.RETURNING_ACTORS);
 		List<ActorStatement> statements = new ArrayList<>();
-		if (anyOf(metrics, ActorMetric.DAU, ActorMetric.WAU, ActorMetric.MAU, ActorMetric.STICKINESS)) {
-			statements.add(new ActorStatement("membership", membershipSql(plan, scan), parameters, settings));
+		if (daily || weekly || monthly || first) {
+			Map<String, Object> parameters = new HashMap<>(ActorSql.parameters(plan, scan));
+			// A first day needs the whole retained history; the rolling windows need only the month before the report.
+			ActorSql.bindReadFrom(parameters, scan, first ? scan.scanFrom()
+				: laterOf(scan.scanFrom(), scan.firstDay().minusDays(MONTH_DAYS - 1L)));
+			statements.add(new ActorStatement("actor_days", actorDaysSql(plan, scan, daily, weekly, monthly, first),
+				Map.copyOf(parameters), settings));
 		}
-		if (metrics.contains(ActorMetric.NEW_ACTORS)) {
-			statements.add(new ActorStatement("first_days", firstDaysSql(plan, scan), parameters, settings));
-		}
-		if (metrics.contains(ActorMetric.RETURNING_ACTORS)) {
-			statements.add(new ActorStatement("returning_days", returningDaysSql(plan, scan), parameters, settings));
-		}
+		Map<String, Object> parameters = ActorSql.parameters(plan, scan);
 		if (anyOf(metrics, ActorMetric.NEW_ENTRIES, ActorMetric.RETURNING_ENTRIES)) {
 			statements.add(new ActorStatement("entries_total", entriesTotalSql(plan), parameters, settings));
 			statements.add(new ActorStatement("entry_first_days", entryFirstDaysSql(plan), parameters, settings));
 		}
 		if (anyOf(metrics, ActorMetric.FIRST_SEEN, ActorMetric.LAST_SEEN)) {
-			statements.add(new ActorStatement("actor_extrema", extremaSql(plan, scan), parameters, settings));
+			Map<String, Object> extremaParameters = new HashMap<>(parameters);
+			ActorSql.bindReadFrom(extremaParameters, scan, scan.scanFrom());
+			statements.add(new ActorStatement("actor_extrema", extremaSql(plan), Map.copyOf(extremaParameters), settings));
 		}
 		return List.copyOf(statements);
 	}
 
 	/**
-	 * Rolling distinct actors per day: an actor active on day {@code t} counts toward DAU at {@code t}, WAU at the six
-	 * days after it inclusive and MAU at the 29 days after it inclusive. Expanding each active day over those offsets
-	 * gives exact distinct counts without a correlated subquery.
+	 * Per-day distinct actors from one read of the active days. Each actor's distinct days are sorted once. A rolling
+	 * window of {@code w} days covers {@code [day, day + w)} for every active day, so an actor is in the window count of a
+	 * day exactly when one of those intervals contains it; merging an actor's overlapping intervals turns that into one
+	 * {@code +1} at the start of each run of days less than {@code w} apart and one {@code -1} after its last day plus
+	 * {@code w}. The deltas are summed per day and accumulated over the report's days, so the work is proportional to
+	 * the actor's runs, not to {@code w} times its days. Deltas before the report fold into its first day and those after
+	 * it are dropped. Returning actors are the day's actors that are not on their first day.
 	 */
-	private static String membershipSql(ActorPlan plan, ActorScan scan) {
-		return "WITH actor_rows AS (" + ActorSql.membership(plan, scan) + ") "
-			+ "SELECT target_day AS day, uniqExactIf(actor_id, offset_days = 0) AS dau, "
-			+ "uniqExactIf(actor_id, offset_days < 7) AS wau, uniqExact(actor_id) AS mau "
-			+ "FROM (SELECT actor_id, offset_days, day + offset_days AS target_day FROM actor_rows "
-			+ "ARRAY JOIN range(" + MONTH_DAYS + ") AS offset_days) "
-			+ "WHERE target_day >= {fromDay:Date} AND target_day <= {lastDay:Date} "
-			+ "GROUP BY target_day ORDER BY target_day";
+	private static String actorDaysSql(ActorPlan plan, ActorScan scan, boolean daily, boolean weekly, boolean monthly,
+		boolean first) {
+		long dayCount = ChronoUnit.DAYS.between(scan.firstDay(), scan.lastDay()) + 1;
+		List<String> items = new ArrayList<>();
+		if (daily) {
+			items.add("arrayMap(day -> " + item("day", SERIES_DAILY, 1) + ", days)");
+		}
+		if (weekly) {
+			items.addAll(runItems("week", WEEK_DAYS, SERIES_WEEKLY));
+		}
+		if (monthly) {
+			items.addAll(runItems("month", MONTH_DAYS, SERIES_MONTHLY));
+		}
+		if (first) {
+			items.add("[" + item("days[1]", SERIES_FIRST, 1) + "]");
+		}
+		List<String> columns = new ArrayList<>();
+		columns.add("actor_id");
+		columns.add("days");
+		columns.add("arrayPushFront(arrayPopBack(days), toInt32(-" + NO_NEIGHBOUR_GAP + ")) AS previous_days");
+		columns.add("arrayPushBack(arrayPopFront(days), toInt32(" + NO_NEIGHBOUR_GAP + ")) AS next_days");
+		if (weekly) {
+			columns.addAll(runColumns("week", WEEK_DAYS));
+		}
+		if (monthly) {
+			columns.addAll(runColumns("month", MONTH_DAYS));
+		}
+		String select = "SELECT toDate(grid.day) AS day";
+		String from = "FROM (SELECT toInt32({fromDay:Date}) + toInt32(number) AS day FROM numbers(" + dayCount + ")) AS grid "
+			+ "LEFT JOIN deltas AS delta ON delta.day = grid.day ";
+		StringBuilder out = new StringBuilder(select);
+		if (daily) {
+			out.append(", delta.daily AS dau");
+		}
+		if (weekly) {
+			out.append(", sum(delta.weekly) OVER (ORDER BY grid.day ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS wau");
+		}
+		if (monthly) {
+			out.append(", sum(delta.monthly) OVER (ORDER BY grid.day ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS mau");
+		}
+		if (first) {
+			out.append(", delta.first_actors AS new_actors");
+		}
+		if (anyOf(plan.metrics(), ActorMetric.RETURNING_ACTORS)) {
+			out.append(", delta.daily - delta.first_actors AS returning_actors");
+		}
+		return "WITH per_actor AS (SELECT actor_id, arraySort(groupUniqArray(toInt32(day))) AS days FROM ("
+			+ ActorSql.activeDays(plan) + ") GROUP BY actor_id), "
+			+ "runs AS (SELECT " + String.join(", ", columns) + " FROM per_actor), "
+			+ "flat AS (SELECT tupleElement(item, 1) AS item_day, tupleElement(item, 2) AS item_series, "
+			+ "tupleElement(item, 3) AS item_delta FROM (SELECT arrayJoin(arrayConcat(" + String.join(", ", items)
+			+ ")) AS item FROM runs)), "
+			+ "deltas AS (SELECT if(item_series IN (" + SERIES_WEEKLY + ", " + SERIES_MONTHLY
+			+ "), greatest(item_day, toInt32({fromDay:Date})), item_day) AS day, "
+			+ "sumIf(item_delta, item_series = " + SERIES_DAILY + ") AS daily, "
+			+ "sumIf(item_delta, item_series = " + SERIES_WEEKLY + ") AS weekly, "
+			+ "sumIf(item_delta, item_series = " + SERIES_MONTHLY + ") AS monthly, "
+			+ "sumIf(item_delta, item_series = " + SERIES_FIRST + ") AS first_actors FROM flat "
+			+ "WHERE item_day <= toInt32({lastDay:Date}) AND (item_series IN (" + SERIES_WEEKLY + ", " + SERIES_MONTHLY
+			+ ") OR item_day >= toInt32({fromDay:Date})) GROUP BY day) "
+			+ out + " " + from + "ORDER BY day";
 	}
 
 	/**
-	 * The first retained qualifying day of every actor, counted per day inside the window. An actor whose first day is
-	 * before the window is not new in it.
+	 * @return the per-actor columns that find the runs of a window: the days that start a run and the days that end one
 	 */
-	private static String firstDaysSql(ActorPlan plan, ActorScan scan) {
-		return "WITH actor_rows AS (" + ActorSql.membership(plan, scan) + ") "
-			+ "SELECT first_day AS day, count() AS new_actors FROM "
-			+ "(SELECT actor_id, min(day) AS first_day FROM actor_rows GROUP BY actor_id) "
-			+ "WHERE first_day >= {fromDay:Date} AND first_day <= {lastDay:Date} "
-			+ "GROUP BY first_day ORDER BY first_day";
+	private static List<String> runColumns(String name, int windowDays) {
+		return List.of(
+			"arrayFilter((day, previous) -> day - previous >= " + windowDays + ", days, previous_days) AS " + name
+				+ "_starts",
+			"arrayFilter((day, next) -> next - day >= " + windowDays + ", days, next_days) AS " + name + "_ends");
 	}
 
 	/**
-	 * Active actors per day whose first retained qualifying day is earlier than that day. Each (actor, day) row is
-	 * distinct, so the count is distinct actors.
+	 * @return the delta items of a window: {@code +1} at the start of each run and {@code -1} where its coverage ends
 	 */
-	private static String returningDaysSql(ActorPlan plan, ActorScan scan) {
-		return "WITH actor_rows AS (" + ActorSql.membership(plan, scan) + "), "
-			+ "firsts AS (SELECT actor_id, min(day) AS first_day FROM actor_rows GROUP BY actor_id) "
-			+ "SELECT r.day AS day, count() AS returning_actors FROM actor_rows AS r "
-			+ "INNER JOIN firsts AS f ON r.actor_id = f.actor_id "
-			+ "WHERE r.day > f.first_day AND r.day >= {fromDay:Date} AND r.day <= {lastDay:Date} "
-			+ "GROUP BY r.day ORDER BY r.day";
+	private static List<String> runItems(String name, int windowDays, int series) {
+		return List.of(
+			"arrayMap(day -> " + item("day", series, 1) + ", " + name + "_starts)",
+			"arrayMap(day -> " + item("day + " + windowDays, series, -1) + ", " + name + "_ends)");
+	}
+
+	private static String item(String day, int series, int delta) {
+		return "(toInt32(" + day + "), toUInt8(" + series + "), toInt8(" + delta + "))";
 	}
 
 	/**
 	 * The earliest and latest observed epoch millisecond of every actor active inside the window, read through the
 	 * range end. One row per actor.
 	 */
-	private static String extremaSql(ActorPlan plan, ActorScan scan) {
-		return "WITH actor_rows AS (" + ActorSql.membership(plan, scan) + ") "
-			+ "SELECT actor_id, min(observed_first_ms) AS first_seen_ms, max(observed_last_ms) AS last_seen_ms "
-			+ "FROM actor_rows GROUP BY actor_id "
+	private static String extremaSql(ActorPlan plan) {
+		return "SELECT actor_id, min(first_ms) AS first_seen_ms, max(last_ms) AS last_seen_ms FROM ("
+			+ ActorSql.observedDays(plan) + ") GROUP BY actor_id "
 			+ "HAVING countIf(day >= {fromDay:Date} AND day <= {lastDay:Date}) > 0";
 	}
 
 	/** Every first-activity event in the window, per UTC day. */
 	private static String entriesTotalSql(ActorPlan plan) {
-		return "SELECT toDate(timestamp, 'UTC') AS day, count() AS entries FROM events "
+		return "SELECT toDate(timestamp, 'UTC') AS day, toInt64(count()) AS entries FROM events "
 			+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} AND actor_id != '' "
 			+ "AND timestamp >= fromUnixTimestamp64Milli({reportFromMs:Int64}) "
 			+ "AND timestamp < fromUnixTimestamp64Milli({reportToMs:Int64}) "
 			+ "AND received_at < fromUnixTimestamp64Milli({receiptMs:Int64})"
 			+ ActorSql.nameFilter(plan.firstActivityNames(), "event_name")
-			+ ActorSql.partitionFilter(plan)
-			+ " GROUP BY day ORDER BY day";
+			+ ActorSql.partitionFilter(plan) + segmentFilter(plan)
+			+ " GROUP BY day";
 	}
 
 	/**
@@ -116,20 +191,32 @@ public final class ActorDailySql {
 	 * Each actor counts once per partition, which the partition filter (when set) has already selected.
 	 */
 	private static String entryFirstDaysSql(ActorPlan plan) {
-		return "SELECT first_day AS day, count() AS new_entries FROM "
-			+ "(SELECT actor_id, toDate(min(timestamp), 'UTC') AS first_day FROM events "
+		return "SELECT first_day AS day, toInt64(count()) AS new_entries FROM "
+			+ "(SELECT toDate(min(timestamp), 'UTC') AS first_day FROM events "
 			+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} AND actor_id != '' "
 			+ "AND timestamp >= fromUnixTimestamp64Milli({scanFromMs:Int64}) "
 			+ "AND timestamp < fromUnixTimestamp64Milli({reportToMs:Int64}) "
 			+ "AND received_at < fromUnixTimestamp64Milli({receiptMs:Int64})"
 			+ ActorSql.nameFilter(plan.firstActivityNames(), "event_name")
-			+ ActorSql.partitionFilter(plan)
+			+ ActorSql.partitionFilter(plan) + segmentFilter(plan)
 			+ " GROUP BY actor_id) "
 			+ "WHERE first_day >= {fromDay:Date} AND first_day <= {lastDay:Date} "
-			+ "GROUP BY first_day ORDER BY first_day";
+			+ "GROUP BY first_day";
 	}
 
-	private static boolean anyOf(Set<ActorMetric> metrics, ActorMetric... candidates) {
+	/**
+	 * @return the segment predicate as an {@code AND} filter over the events' actor, or an empty string for an unsegmented
+	 *         plan, so entries count only the segment's actors as the membership does
+	 */
+	private static String segmentFilter(ActorPlan plan) {
+		return plan.segmentCondition() == null ? "" : " AND (" + plan.segmentCondition() + ")";
+	}
+
+	private static LocalDate laterOf(LocalDate first, LocalDate second) {
+		return first.isAfter(second) ? first : second;
+	}
+
+	private static boolean anyOf(Collection<ActorMetric> metrics, ActorMetric... candidates) {
 		for (ActorMetric candidate : candidates) {
 			if (metrics.contains(candidate)) {
 				return true;

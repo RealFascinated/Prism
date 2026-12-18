@@ -160,6 +160,17 @@ class ActorSessionSqlTests {
 	}
 
 	@Test
+	void regressionActiveTimeFromAStreamOutsideTheActivityStreamsIsNotHidden() {
+		SessionFixtures.insertStoredSessions(client, List.of(
+			session("a", "proxy", Scope.ACTOR, "", 1, DAY + HOUR, DAY + 2 * HOUR, CloseReason.QUIT, false,
+				List.of(new Range(DAY + HOUR, DAY + HOUR + 10 * MINUTE)))));
+
+		List<GenericRecord> days = runLifecycle(1, 1);
+
+		assertThat(days.get(0).getLong("active_ms")).isEqualTo(10 * MINUTE);
+	}
+
+	@Test
 	void supersededAndNewerVersionsFollowThePinnedRevision() {
 		SessionRow first = session("a", "backend", Scope.ACTOR, "", 2, DAY + HOUR, DAY + 2 * HOUR, CloseReason.QUIT,
 			false, List.of());
