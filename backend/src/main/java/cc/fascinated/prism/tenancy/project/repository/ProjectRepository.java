@@ -101,11 +101,23 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 	@Query(nativeQuery = true, value = "UPDATE projects SET icon_updated_at = NULL WHERE id = :projectId")
 	void clearIcon(UUID projectId);
 
-	/**
-	 * Lists the ids of the projects that can still receive events: not archived and not being deleted.
-	 */
-	@Query("SELECT p.id FROM ProjectRow p WHERE p.archivedAt IS NULL ORDER BY p.id")
-	List<UUID> findActiveIds();
+	@Query("SELECT p.id AS id, p.registryCompletedThrough AS completedThrough FROM ProjectRow p "
+		+ "WHERE p.archivedAt IS NULL ORDER BY p.id")
+	List<RegistryRefreshTarget> findRegistryRefreshTargets();
+
+	@Query("SELECT p.id AS id, p.registryCompletedThrough AS completedThrough FROM ProjectRow p WHERE p.id = :projectId")
+	Optional<RegistryRefreshTarget> findRegistryRefreshTarget(UUID projectId);
+
+	@Transactional
+	@Modifying
+	@Query("UPDATE ProjectRow p SET p.registryCompletedThrough = :completedThrough WHERE p.id = :projectId "
+		+ "AND (p.registryCompletedThrough IS NULL OR p.registryCompletedThrough < :completedThrough)")
+	void advanceRegistryWatermark(UUID projectId, Instant completedThrough);
+
+	interface RegistryRefreshTarget {
+		UUID getId();
+		Instant getCompletedThrough();
+	}
 
 	/**
 	 * Reads the current retention of a live project.

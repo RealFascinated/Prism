@@ -6,7 +6,6 @@ import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,15 +34,25 @@ public class VersionCleanup {
 	private static final String ABOVE_PUBLISHED_ACTORS = "SELECT DISTINCT actor_id FROM actor_sessions "
 		+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
 		+ "AND publish_revision > {revision:UInt64} ORDER BY actor_id LIMIT {limit:UInt64}";
-	private static final String ACTOR_PAGE = "SELECT DISTINCT actor_id FROM actor_sessions "
-		+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
-		+ "AND actor_id > {after:String} AND publish_revision <= {revision:UInt64} "
-		+ "ORDER BY actor_id LIMIT {limit:UInt64}";
-	private static final String VERSIONS_OF_ACTORS = "SELECT actor_id, toString(scope) AS scope_name, partition_key, "
-		+ "toUnixTimestamp64Milli(started_at) AS started_ms, publish_revision, toUInt64(superseded) AS superseded_flag, "
-		+ "toUnixTimestamp64Milli(written_at) AS written_ms FROM actor_sessions "
-		+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
-		+ "AND actor_id IN {actorIds:Array(String)} AND publish_revision <= {revision:UInt64}";
+	private static final String REMOVABLE_VERSIONS = """
+		SELECT actor_id, toString(scope) AS scope_name, partition_key,
+			toUnixTimestamp64Milli(started_at) AS started_ms, publish_revision
+		FROM (
+			SELECT actor_id, scope, partition_key, started_at,
+				groupArray(publish_revision) AS revisions,
+				max(publish_revision) AS newest_revision,
+				argMax(toUnixTimestamp64Milli(written_at), publish_revision) AS newest_written_ms,
+				argMax(toUInt64(superseded), publish_revision) AS newest_superseded
+			FROM actor_sessions
+			WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String}
+				AND publish_revision <= {revision:UInt64}
+			GROUP BY actor_id, scope, partition_key, started_at
+		)
+		ARRAY JOIN revisions AS publish_revision
+		WHERE newest_written_ms < {cutoff:Int64}
+			AND (publish_revision < newest_revision OR newest_superseded = 1)
+		ORDER BY actor_id, scope_name, partition_key, started_ms, publish_revision
+		LIMIT {limit:UInt64}""";
 	private static final String DELETE_ABOVE_PUBLISHED = "ALTER TABLE actor_sessions DELETE WHERE "
 		+ "project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
 		+ "AND actor_id IN {actorIds:Array(String)} AND publish_revision > {revision:UInt64}";
@@ -94,21 +103,13 @@ public class VersionCleanup {
 
 	private void removeSuperseded(UUID projectId, String actorKind, LongSupplier publishedRevision, Instant now) {
 		long cutoffMillis = now.minus(properties.readerLifetime()).toEpochMilli();
-		String after = "";
 		while (true) {
 			long published = publishedRevision.getAsLong();
-			List<String> actors = actorIds(ACTOR_PAGE, Map.of("projectId", projectId.toString(), "actorKind", actorKind,
-				"after", after, "revision", published, "limit", ACTORS_PER_PAGE));
-			if (actors.isEmpty()) {
+			List<Version> removable = readRemovable(projectId, actorKind, published, cutoffMillis);
+			if (removable.isEmpty()) {
 				return;
 			}
-			after = actors.getLast();
-			List<Version> versions = readVersions(projectId, actorKind, actors, published);
-			List<Version> removable = removable(versions, cutoffMillis);
-			for (int start = 0; start < removable.size(); start += VERSIONS_PER_DELETE) {
-				List<Version> chunk = removable.subList(start, Math.min(start + VERSIONS_PER_DELETE, removable.size()));
-				mutations.run(deleteStatement(chunk), deleteParameters(projectId, actorKind, chunk));
-			}
+			mutations.run(deleteStatement(removable), deleteParameters(projectId, actorKind, removable));
 		}
 	}
 
@@ -120,41 +121,12 @@ public class VersionCleanup {
 		return actors;
 	}
 
-	private List<Version> readVersions(UUID projectId, String actorKind, List<String> actors, long published) {
-		List<Version> versions = new ArrayList<>();
-		for (GenericRecord record : client.queryAll(VERSIONS_OF_ACTORS, Map.of("projectId", projectId.toString(),
-			"actorKind", actorKind, "actorIds", actors, "revision", published))) {
-			versions.add(new Version(record.getString("actor_id"), record.getString("scope_name"),
-				record.getString("partition_key"), record.getLong("started_ms"), record.getLong("publish_revision"),
-				record.getLong("superseded_flag") == 1, record.getLong("written_ms")));
-		}
-		return versions;
-	}
-
-	/**
-	 * Chooses the versions a reader can no longer need. Within one session, the newest version decides: when it was
-	 * written before the cutoff, every older version goes, and a newest tombstone goes too.
-	 *
-	 * @param versions the versions at or below the published revision, for a page of actors
-	 * @param cutoffMillis versions superseded after this instant are kept
-	 * @return the versions to remove
-	 */
-	static List<Version> removable(List<Version> versions, long cutoffMillis) {
-		Map<SessionKey, List<Version>> bySession = new HashMap<>();
-		for (Version version : versions) {
-			bySession.computeIfAbsent(version.sessionKey(), (key) -> new ArrayList<>()).add(version);
-		}
+	private List<Version> readRemovable(UUID projectId, String actorKind, long published, long cutoffMillis) {
 		List<Version> removable = new ArrayList<>();
-		for (List<Version> session : bySession.values()) {
-			session.sort(Comparator.comparingLong(Version::revision).reversed());
-			Version newest = session.getFirst();
-			if (newest.writtenMillis() >= cutoffMillis) {
-				continue;
-			}
-			removable.addAll(session.subList(1, session.size()));
-			if (newest.superseded()) {
-				removable.add(newest);
-			}
+		for (GenericRecord record : client.queryAll(REMOVABLE_VERSIONS, Map.of("projectId", projectId.toString(),
+			"actorKind", actorKind, "revision", published, "cutoff", cutoffMillis, "limit", VERSIONS_PER_DELETE))) {
+			removable.add(new Version(record.getString("actor_id"), record.getString("scope_name"),
+				record.getString("partition_key"), record.getLong("started_ms"), record.getLong("publish_revision")));
 		}
 		return removable;
 	}
@@ -197,24 +169,14 @@ public class VersionCleanup {
 	}
 
 	/**
-	 * One stored version, reduced to what the cleanup decides on.
+	 * One stored version the cleanup will remove.
 	 *
 	 * @param actorId the actor
 	 * @param scope the scope name the version counts at
 	 * @param partitionKey the partition, or the empty string at actor scope
 	 * @param startMillis the session start in epoch milliseconds
 	 * @param revision the revision the version was written at
-	 * @param superseded whether the version is a tombstone
-	 * @param writtenMillis when the version was written, in epoch milliseconds
 	 */
-	record Version(String actorId, String scope, String partitionKey, long startMillis, long revision,
-		boolean superseded, long writtenMillis) {
-
-		SessionKey sessionKey() {
-			return new SessionKey(actorId, scope, partitionKey, startMillis);
-		}
-	}
-
-	private record SessionKey(String actorId, String scope, String partitionKey, long startMillis) {
+	record Version(String actorId, String scope, String partitionKey, long startMillis, long revision) {
 	}
 }

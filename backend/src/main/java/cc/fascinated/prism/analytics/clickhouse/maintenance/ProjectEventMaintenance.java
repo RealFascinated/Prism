@@ -18,7 +18,7 @@ public class ProjectEventMaintenance {
 
 	/** Every table holding rows of a project; each one's sort key starts with {@code project_id}. */
 	private static final List<String> PROJECT_TABLES = List.of("events", "events_hourly", "actor_day",
-		"actor_day_backfill_progress", "actor_sessions", "actor_touch_bindings", "actor_first_touch",
+		"actor_day_backfill_progress", "actor_receipts", "actor_sessions", "actor_touch_bindings", "actor_first_touch",
 		"actor_activity_names", "metric_series", "metric_samples", "metric_buckets", "metric_samples_5m",
 		"metric_buckets_5m", "metric_samples_1h", "metric_buckets_1h", "metric_samples_1d", "metric_buckets_1d");
 	private static final List<String> RETENTION_TABLES = List.of("events", "events_hourly", "actor_day",

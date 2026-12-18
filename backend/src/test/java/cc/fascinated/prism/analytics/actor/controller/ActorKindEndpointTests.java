@@ -4,6 +4,7 @@ import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.actor.service.ActorBuildService;
+import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.BrowserClient.Reply;
@@ -24,6 +25,8 @@ import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 class ActorKindEndpointTests extends IntegrationTestBase {
@@ -43,6 +46,10 @@ class ActorKindEndpointTests extends IntegrationTestBase {
 
 	@Autowired
 	private ActorBuildService buildService;
+	@Autowired
+	private ActorKindService actorKinds;
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 
 	@Autowired
 	private Client client;
@@ -50,6 +57,19 @@ class ActorKindEndpointTests extends IntegrationTestBase {
 	@BeforeEach
 	void resetState() {
 		accounts().reset();
+	}
+
+	@Test
+	void regressionRolledBackKindCannotInstallActivityNames() {
+		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 30, false);
+		new TransactionTemplate(transactionManager).executeWithoutResult((status) -> {
+			actorKinds.ensureGeneric(projectId);
+			status.setRollbackOnly();
+		});
+
+		assertThat(client.queryAll("""
+			SELECT event_name FROM actor_activity_names WHERE project_id = {projectId:UUID}
+			""", Map.of("projectId", projectId.toString()))).isEmpty();
 	}
 
 	@Test

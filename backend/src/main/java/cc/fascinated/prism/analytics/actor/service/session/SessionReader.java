@@ -5,13 +5,12 @@ import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope
 import cc.fascinated.prism.common.time.TimeRanges.Range;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
-import java.time.Instant;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -30,14 +29,11 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class SessionReader {
 
-	/** The columns of a version, with the JSON-encoded ranges and attributes the reader decodes. */
+	/** The columns of a version; ranges are read as numeric pairs and attributes as JSON. */
 	private static final String VERSION_COLUMNS = "project_id, actor_kind, actor_id, stream_id, toString(scope) AS scope_name, "
 		+ "partition_key, publish_revision, toUInt64(superseded) AS superseded_flag, "
 		+ "toUnixTimestamp64Milli(started_at) AS started_ms, toUnixTimestamp64Milli(ended_at) AS ended_ms, "
-		+ "toUnixTimestamp64Milli(written_at) AS written_ms, "
-		+ "toJSONString(arrayMap(item -> [tupleElement(item, 1), tupleElement(item, 2)], connected_ranges)) "
-		+ "AS connected_json, "
-		+ "toJSONString(arrayMap(item -> [tupleElement(item, 1), tupleElement(item, 2)], active_ranges)) AS active_json, "
+		+ "toUnixTimestamp64Milli(written_at) AS written_ms, connected_ranges, active_ranges, "
 		+ "active_ms, close_reason, toUInt64(left_censored) AS left_censored_flag, "
 		+ "toUInt64(estimated) AS estimated_flag, toUInt64(incomplete) AS incomplete_flag, "
 		+ "toJSONString(context) AS context_json, retention_days";
@@ -52,16 +48,12 @@ public class SessionReader {
 
 	private static final String VISIBLE_FILTER = " AND publish_revision <= {revision:UInt64} "
 		+ "AND started_at < fromUnixTimestamp64Milli({to:Int64})";
-	private static final String CARRY_IN_FILTER = " AND publish_revision <= {revision:UInt64} "
-		+ "AND started_at < fromUnixTimestamp64Milli({from:Int64})";
 	private static final String REVISION_FILTER = " AND publish_revision <= {revision:UInt64}";
 	private static final String OPEN_ACTORS = "SELECT DISTINCT actor_id FROM (" + newestVersions(REVISION_FILTER) + ") "
 		+ "WHERE superseded_flag = 0 AND close_reason IN ('open', 'pending') ORDER BY actor_id";
 	private static final String ACTORS_FILTER = " AND actor_id IN {actorIds:Array(String)}";
 	private static final String VISIBLE_SESSIONS = "SELECT * FROM (" + newestVersions(VISIBLE_FILTER) + ") "
 		+ "WHERE superseded_flag = 0 AND ended_ms > {from:Int64} ORDER BY started_ms, partition_key";
-	private static final String CARRY_IN_MAX_END = "SELECT count() AS visible_count, max(ended_ms) AS max_end_ms "
-		+ "FROM (" + newestVersions(CARRY_IN_FILTER) + ") WHERE superseded_flag = 0";
 	private static final String NEWEST_OF_ACTORS = "SELECT * FROM (" + newestVersions(ACTORS_FILTER) + ") "
 		+ "ORDER BY actor_id, started_ms, partition_key";
 	/** The most actors one read of stored versions names, which bounds the rows it holds at once. */
@@ -101,25 +93,6 @@ public class SessionReader {
 		return client.queryAll(VISIBLE_SESSIONS, Map.of("projectId", projectId.toString(), "actorKind", actorKind,
 				"revision", pinnedRevision, "from", from, "to", to)).stream()
 			.map((record) -> toRow(record, projectId, actorKind)).toList();
-	}
-
-	/**
-	 * Finds where the sessions that began before a window end: the latest end among the sessions visible at a pinned
-	 * revision that start before {@code from}. A query uses it to know whether activity carries into the window.
-	 *
-	 * @param projectId the project, from the authenticated session
-	 * @param actorKind the actor kind
-	 * @param pinnedRevision the published revision the caller pinned
-	 * @param from the window start, in epoch milliseconds
-	 * @return the latest end, or empty when no session began before the window
-	 */
-	public Optional<Instant> carryInMaxEnd(UUID projectId, String actorKind, long pinnedRevision, long from) {
-		GenericRecord row = client.queryAll(CARRY_IN_MAX_END, Map.of("projectId", projectId.toString(),
-			"actorKind", actorKind, "revision", pinnedRevision, "from", from)).getFirst();
-		if (row.getLong("visible_count") == 0) {
-			return Optional.empty();
-		}
-		return Optional.of(Instant.ofEpochMilli(row.getLong("max_end_ms")));
 	}
 
 	/**
@@ -189,7 +162,7 @@ public class SessionReader {
 			Scope.valueOf(record.getString("scope_name").toUpperCase(Locale.ROOT)), record.getString("partition_key"),
 			record.getLong("publish_revision"), record.getLong("superseded_flag") == 1,
 			record.getLong("started_ms"), record.getLong("ended_ms"), record.getLong("written_ms"),
-			readRanges(record.getString("connected_json")), readRanges(record.getString("active_json")),
+			readRanges(record.getList("connected_ranges")), readRanges(record.getList("active_ranges")),
 			record.getLong("active_ms"),
 			CloseReason.valueOf(record.getString("close_reason").toUpperCase(Locale.ROOT)),
 			record.getLong("left_censored_flag") == 1, record.getLong("estimated_flag") == 1,
@@ -197,16 +170,36 @@ public class SessionReader {
 			record.getInteger("retention_days"));
 	}
 
-	private List<Range> readRanges(String json) {
-		try {
-			List<Range> ranges = new ArrayList<>();
-			for (long[] pair : objectMapper.readValue(json, long[][].class)) {
-				ranges.add(new Range(pair[0], pair[1]));
-			}
-			return List.copyOf(ranges);
-		} catch (JacksonException exception) {
-			throw new IllegalStateException("Stored session ranges cannot be read", exception);
+	private static List<Range> readRanges(List<?> pairs) {
+		if (pairs == null || pairs.isEmpty()) {
+			return List.of();
 		}
+		List<Range> ranges = new ArrayList<>(pairs.size());
+		for (Object pair : pairs) {
+			long start;
+			long end;
+			if (pair instanceof Object[] values && values.length == 2) {
+				start = unsignedLong(values[0]);
+				end = unsignedLong(values[1]);
+			} else if (pair instanceof List<?> values && values.size() == 2) {
+				start = unsignedLong(values.get(0));
+				end = unsignedLong(values.get(1));
+			} else {
+				throw new IllegalStateException("Stored session range must hold two unsigned numbers");
+			}
+			ranges.add(new Range(start, end));
+		}
+		return List.copyOf(ranges);
+	}
+
+	private static long unsignedLong(Object value) {
+		if (value instanceof BigInteger number) {
+			return number.longValueExact();
+		}
+		if (value instanceof Number number) {
+			return number.longValue();
+		}
+		throw new IllegalStateException("Stored session range bound is not a number");
 	}
 
 	private Map<String, String> readAttributes(String json) {

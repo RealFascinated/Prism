@@ -133,6 +133,27 @@ class SessionReplayTests {
 	}
 
 	@Test
+	void regressionCollidingMovePayloadsResolveTheSamePartitionInBothOrders() {
+		Stream stream = new Stream("proxy", true, List.of("proxy"), "join", null, "quit", "move", 0,
+			new StreamKeys("server", null, 64, null, 0L, null));
+		ActorRules rules = lifecycleRules(stream);
+		ReplayEvent joined = join(T0, Map.of("server", "initial"));
+		long movedAt = T0 + SECOND;
+		long watermark = movedAt + SECOND;
+		ReplayEvent firstMove = new ReplayEvent(movedAt, movedAt, Role.MOVE, "", Map.of("server", "a, z=b"));
+		ReplayEvent secondMove = new ReplayEvent(movedAt, movedAt, Role.MOVE, "", Map.of("server", "a", "z", "b"));
+		List<ReplayEvent> forward = List.of(joined, firstMove, firstMove, secondMove);
+		for (List<ReplayEvent> input : List.of(forward, forward.reversed())) {
+			SessionReplay replay = new SessionReplay(rules, stream);
+			replay.feed(sorted(input));
+			SessionReplay.Result result = replay.finish(watermark);
+			List<PartitionSegment> segments = result.sessions().getFirst().partitionSegments();
+			assertThat(segments.getLast()).isEqualTo(new PartitionSegment("a, z=b", movedAt, watermark));
+			assertThat(result.counts().ambiguousTies()).isEqualTo(2);
+		}
+	}
+
+	@Test
 	void repeatedJoinAtTheSameMillisecondLeavesAZeroLengthSessionAndCountsTheTie() {
 		SessionReplay replay = new SessionReplay(PLAYER_RULES, PLAYER_STREAM);
 		replay.feed(sorted(List.of(join(T0, Map.of("server", "a")), join(T0, Map.of("server", "b")))));

@@ -27,6 +27,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import static org.mockito.Mockito.mock;
+import cc.fascinated.prism.analytics.actor.repository.ActorOpenActorRepository;
 
 class ActorReceiptScannerTests extends SessionStoreTestBase {
 
@@ -47,7 +49,7 @@ class ActorReceiptScannerTests extends SessionStoreTestBase {
 
 	@BeforeEach
 	void createScanner() {
-		scanner = new ActorReceiptScanner(client, PROPERTIES, reader);
+		scanner = new ActorReceiptScanner(client, PROPERTIES, reader, mock(ActorOpenActorRepository.class));
 	}
 
 	@Test

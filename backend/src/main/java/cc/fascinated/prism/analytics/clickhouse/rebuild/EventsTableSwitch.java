@@ -23,7 +23,8 @@ public final class EventsTableSwitch {
 	static final String REPLACED = "events_old";
 
 	private static final String TARGET_SORTING_KEY = "project_id, event_name, timestamp";
-	private static final List<String> VIEWS = List.of("events_hourly_mv", "actor_day_mv", "actor_first_touch_mv");
+	private static final List<String> VIEWS = List.of("events_hourly_mv", "actor_day_mv", "actor_first_touch_mv",
+		"actor_receipts_mv");
 
 	/**
 	 * Swaps in the rebuilt table at once when {@code events} holds no row, which is the case on a new install. A table

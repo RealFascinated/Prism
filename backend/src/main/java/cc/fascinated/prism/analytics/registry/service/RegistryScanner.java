@@ -7,10 +7,10 @@ import cc.fascinated.prism.analytics.registry.config.RegistryProperties;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import com.clickhouse.client.api.query.QuerySettings;
+import com.clickhouse.client.api.query.Records;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Reads which event names and property keys a project's recent events used, straight from ClickHouse. Both scans
- * only look at events received after a moment and are scoped to one project. Property keys come from the JSON
+ * only look at events received in a fixed interval and are scoped to one project. Property keys come from the JSON
  * column's own path list with the type each path was stored as.
  *
  * <p>{@code received_at} is not in the sort key, so each query also bounds {@code toDate(timestamp)}: ingest never
@@ -30,7 +30,7 @@ import org.springframework.stereotype.Component;
  * {@code received_at_minmax} skip index drops granules that were all received before the start moment, so a refresh
  * reads little more than the new rows. Event names are not taken from the {@code events_hourly} rollup: it is keyed
  * by event time, not receive time, so it cannot give the receive times the resume point is built from. Results are
- * read in pages ordered by key, so a project with more rows than one page is read completely.
+ * streamed in key order and consumed in bounded pages.
  */
 @Component
 public class RegistryScanner {
@@ -41,10 +41,10 @@ public class RegistryScanner {
 		FROM events
 		WHERE project_id = {projectId:UUID} AND toDate(timestamp) >= toDate(fromUnixTimestamp64Milli({floor:Int64}, 'UTC'))
 			AND received_at > fromUnixTimestamp64Milli({since:Int64}, 'UTC')
+				AND received_at <= fromUnixTimestamp64Milli({through:Int64}, 'UTC')
 		GROUP BY event_name
-		HAVING event_name > {afterName:String}
-		ORDER BY event_name
-		LIMIT {limit:UInt32}""";
+		HAVING event_name != ''
+		ORDER BY event_name""";
 
 	private static final String PROPERTIES_SQL = """
 		SELECT event_name, tupleElement(pair, 1) AS path, arrayStringConcat(groupUniqArray(tupleElement(pair, 2)), ',') AS types,
@@ -55,11 +55,11 @@ public class RegistryScanner {
 			FROM events
 			WHERE project_id = {projectId:UUID} AND toDate(timestamp) >= toDate(fromUnixTimestamp64Milli({floor:Int64}, 'UTC'))
 				AND received_at > fromUnixTimestamp64Milli({since:Int64}, 'UTC')
+				AND received_at <= fromUnixTimestamp64Milli({through:Int64}, 'UTC')
 		)
 		GROUP BY event_name, path
-		HAVING (event_name, path) > ({afterName:String}, {afterPath:String})
-		ORDER BY event_name, path
-		LIMIT {limit:UInt32}""";
+		HAVING (event_name, path) > ('', '')
+		ORDER BY event_name, path""";
 
 	private final Client client;
 	private final RegistryProperties properties;
@@ -77,11 +77,11 @@ public class RegistryScanner {
 	 *
 	 * @param projectId the project
 	 * @param since only events received after this instant count
+	 * @param through only events received at or before this instant count
 	 * @param pageHandler called with each page: one entry per name with its first and last receive time in the range
 	 */
-	public void scanEventNames(UUID projectId, Instant since, Consumer<List<ScannedEvent>> pageHandler) {
-		scanPages(NAMES_SQL, projectId, since, Map.of("afterName", ""), this::toScannedEvent,
-			event -> Map.of("afterName", event.eventName()), pageHandler);
+	public void scanEventNames(UUID projectId, Instant since, Instant through, Consumer<List<ScannedEvent>> pageHandler) {
+		scanPages(NAMES_SQL, projectId, since, through, this::toScannedEvent, pageHandler);
 	}
 
 	/**
@@ -89,44 +89,40 @@ public class RegistryScanner {
 	 *
 	 * @param projectId the project
 	 * @param since only events received after this instant count
+	 * @param through only events received at or before this instant count
 	 * @param pageHandler called with each page: one entry per event name and key with the ClickHouse types seen
 	 */
-	public void scanProperties(UUID projectId, Instant since, Consumer<List<ScannedProperty>> pageHandler) {
-		scanPages(PROPERTIES_SQL, projectId, since, Map.of("afterName", "", "afterPath", ""), this::toScannedProperty,
-			property -> Map.of("afterName", property.eventName(), "afterPath", property.key()), pageHandler);
+	public void scanProperties(UUID projectId, Instant since, Instant through,
+		Consumer<List<ScannedProperty>> pageHandler) {
+		scanPages(PROPERTIES_SQL, projectId, since, through, this::toScannedProperty, pageHandler);
 	}
 
-	/**
-	 * Reads a keyset-paged scan to its end: each page starts after the last row of the previous one, and the scan
-	 * stops at the first empty page or the first page shorter than the page size.
-	 *
-	 * @param sql            the scan statement, which takes the cursor as parameters
-	 * @param projectId      the project
-	 * @param since          only events received after this instant count
-	 * @param startCursor    the cursor parameters for the first page
-	 * @param rowMapper      turns one ClickHouse row into a scanned entry
-	 * @param cursorOf       the cursor parameters that start the page after this entry
-	 * @param pageHandler    called with each non-empty page
-	 * @param <T>            the scanned entry type
-	 */
-	private <T> void scanPages(String sql, UUID projectId, Instant since, Map<String, Object> startCursor,
-		Function<GenericRecord, T> rowMapper, Function<T, Map<String, Object>> cursorOf, Consumer<List<T>> pageHandler) {
-		Map<String, Object> cursor = startCursor;
-		while (true) {
-			Map<String, Object> parameters = parameters(projectId, since);
-			parameters.putAll(cursor);
-			List<T> page = new ArrayList<>();
-			for (GenericRecord row : client.queryAll(sql, parameters, settings())) {
+	private <T> void scanPages(String sql, UUID projectId, Instant since, Instant through,
+		Function<GenericRecord, T> rowMapper, Consumer<List<T>> pageHandler) {
+		Map<String, Object> parameters = Map.of("projectId", projectId.toString(), "since", since.toEpochMilli(),
+			"through", through.toEpochMilli(), "floor", since.minus(ingestProperties.maxTimestampAge()).toEpochMilli());
+		Records records = client.queryRecords(sql, parameters, settings()).join();
+		try {
+			List<T> page = new ArrayList<>(properties.scanPageSize());
+			for (GenericRecord row : records) {
 				page.add(rowMapper.apply(row));
+				if (page.size() == properties.scanPageSize()) {
+					pageHandler.accept(page);
+					page = new ArrayList<>(properties.scanPageSize());
+				}
 			}
-			if (page.isEmpty()) {
-				return;
+			if (!page.isEmpty()) {
+				pageHandler.accept(page);
 			}
-			pageHandler.accept(page);
-			if (page.size() < properties.scanPageSize()) {
-				return;
+		} finally {
+			try {
+				records.close();
+			} catch (InterruptedException exception) {
+				Thread.currentThread().interrupt();
+				throw new IllegalStateException("Registry scan was interrupted", exception);
+			} catch (Exception exception) {
+				throw new IllegalStateException("Registry scan could not be closed", exception);
 			}
-			cursor = cursorOf.apply(page.get(page.size() - 1));
 		}
 	}
 
@@ -139,15 +135,6 @@ public class RegistryScanner {
 		return new ScannedProperty(row.getString("event_name"), row.getString("path"),
 			Arrays.asList(row.getString("types").split(",")), Instant.ofEpochMilli(row.getLong("first_seen")),
 			Instant.ofEpochMilli(row.getLong("last_seen")));
-	}
-
-	private Map<String, Object> parameters(UUID projectId, Instant since) {
-		Map<String, Object> parameters = new HashMap<>();
-		parameters.put("projectId", projectId.toString());
-		parameters.put("since", since.toEpochMilli());
-		parameters.put("floor", since.minus(ingestProperties.maxTimestampAge()).toEpochMilli());
-		parameters.put("limit", properties.scanPageSize());
-		return parameters;
 	}
 
 	private QuerySettings settings() {

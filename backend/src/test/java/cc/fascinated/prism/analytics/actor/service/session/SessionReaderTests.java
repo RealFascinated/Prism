@@ -9,7 +9,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.support.SessionStoreTestBase;
 import cc.fascinated.prism.support.SessionFixtures;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -83,17 +82,6 @@ class SessionReaderTests extends SessionStoreTestBase {
 			newest(projectId, "a1"));
 
 		assertThat(reader.visibleSessions(projectId, KIND, 2, BASE + 60_000, BASE + 120_000)).isEmpty();
-	}
-
-	@Test
-	void carryInIsTheLatestEndOfVisibleSessionsStartedBeforeTheWindow() {
-		publish(target(projectId, "a1", 1), List.of(quitSession(0, 60_000), quitSession(120_000, 300_000)), List.of());
-
-		assertThat(reader.carryInMaxEnd(projectId, KIND, 1, BASE)).isEmpty();
-		assertThat(reader.carryInMaxEnd(projectId, KIND, 1, BASE + 100_000))
-			.contains(Instant.ofEpochMilli(BASE + 60_000));
-		assertThat(reader.carryInMaxEnd(projectId, KIND, 1, BASE + 200_000))
-			.contains(Instant.ofEpochMilli(BASE + 300_000));
 	}
 
 	private List<Long> visibleEnds(long revision) {

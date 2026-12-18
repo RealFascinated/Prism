@@ -13,20 +13,15 @@ final class InstanceQueries {
 	static final String EVENTS_STORED = "SELECT count() AS stored FROM events";
 
 	/**
-	 * Age of the newest event by the time the server received it, over the last 7 days; the age is only meaningful
-	 * when {@code recent} is above zero. The received time is the server's own clock, unlike the client's
-	 * {@code timestamp}, and its index keeps the read to the recent granules.
+	 * Age of the newest event by the time the server received it, over the last 7 days, and the count received in the
+	 * trailing hour. The age is only meaningful when {@code recent} is above zero. The received time is the server's own
+	 * clock, unlike the client's {@code timestamp}, and its index keeps the read to the recent granules.
 	 */
 	static final String EVENTS_LATEST = """
-		SELECT count() AS recent, dateDiff('millisecond', max(received_at), now64(3)) AS latest_age_ms
+		SELECT count() AS recent, dateDiff('millisecond', max(received_at), now64(3)) AS latest_age_ms,
+			countIf(received_at >= now64(3) - INTERVAL 1 HOUR AND received_at <= now64(3)) AS events
 		FROM events
 		WHERE received_at >= now64(3) - INTERVAL 7 DAY""";
-
-	/** Events received in the trailing hour. */
-	static final String EVENTS_LAST_HOUR = """
-		SELECT count() AS events
-		FROM events
-		WHERE received_at >= now64(3) - INTERVAL 1 HOUR AND received_at <= now64(3)""";
 
 	/** Events received in the trailing 24 hours. */
 	static final String EVENTS_LAST_DAY = """
@@ -73,9 +68,10 @@ final class InstanceQueries {
 		SELECT name AS disk, toFloat64(free_space) AS free_space, toFloat64(total_space) AS total_space
 		FROM system.disks""";
 
-	/** Size and part count of the active parts of one table on each disk; parameter {@code table}. */
+	/** Size, uncompressed size, row count and part count of one table on each disk; parameter {@code table}. */
 	static final String TABLE_STORAGE_BY_DISK = """
-		SELECT disk_name AS disk, sum(bytes_on_disk) AS bytes, count() AS parts
+		SELECT disk_name AS disk, sum(bytes_on_disk) AS bytes, sum(data_uncompressed_bytes) AS uncompressed_bytes,
+			sum(rows) AS stored_rows, count() AS parts
 		FROM system.parts
 		WHERE active AND database = currentDatabase() AND table = {table:String}
 		GROUP BY disk_name""";
@@ -102,17 +98,16 @@ final class InstanceQueries {
 		FROM system.metrics
 		WHERE metric IN ('Query', 'MemoryTracking', 'PendingAsyncInsert', 'Merge')""";
 
-	/** Counters since the server started. */
+	/**
+	 * Failed query counters and CPU milliseconds of every ClickHouse thread (queries, merges and other background work)
+	 * since the server started, read together. Unlike the OS-wide asynchronous metrics, other processes on the host do
+	 * not count.
+	 */
 	static final String SERVER_EVENTS = """
 		SELECT event AS name, toFloat64(value) AS value
 		FROM system.events
-		WHERE event IN ('FailedInsertQuery', 'FailedSelectQuery')""";
-
-	/**
-	 * CPU milliseconds of every ClickHouse thread (queries, merges and other background work) since the server started.
-	 * Unlike the OS-wide asynchronous metrics, other processes on the host do not count.
-	 */
-	static final String SERVER_CPU_EVENTS = """
+		WHERE event IN ('FailedInsertQuery', 'FailedSelectQuery')
+		UNION ALL
 		SELECT 'CpuTimeMs' AS name, toFloat64(sum(value)) / 1000 AS value
 		FROM system.events
 		WHERE event IN ('UserTimeMicroseconds', 'SystemTimeMicroseconds')""";

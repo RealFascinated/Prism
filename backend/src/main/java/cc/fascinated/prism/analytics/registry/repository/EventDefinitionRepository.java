@@ -5,7 +5,6 @@ import cc.fascinated.prism.analytics.registry.model.EventDefinitionId;
 import cc.fascinated.prism.analytics.registry.model.EventDefinitionRow;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -33,17 +32,9 @@ public interface EventDefinitionRepository extends JpaRepository<EventDefinition
 			AS scanned(event_name, first_seen, last_seen)
 		ON CONFLICT (project_id, event_name) DO UPDATE SET
 			first_seen = LEAST(event_definitions.first_seen, EXCLUDED.first_seen),
-			last_seen = GREATEST(event_definitions.last_seen, EXCLUDED.last_seen)""")
+			last_seen = GREATEST(event_definitions.last_seen, EXCLUDED.last_seen)
+		WHERE EXCLUDED.first_seen < event_definitions.first_seen OR EXCLUDED.last_seen > event_definitions.last_seen""")
 	void upsertAll(UUID projectId, String[] eventNames, Instant[] firstSeen, Instant[] lastSeen);
-
-	/**
-	 * Finds the newest sighting recorded for a project, which is where the next refresh resumes.
-	 *
-	 * @param projectId the project
-	 * @return the newest {@code last_seen}, empty when nothing is recorded yet
-	 */
-	@Query("SELECT MAX(e.lastSeen) FROM EventDefinitionRow e WHERE e.id.projectId = :projectId")
-	Optional<Instant> findNewestSighting(UUID projectId);
 
 	/**
 	 * Lists event names that start with a prefix, ignoring case. The match is plain text, so {@code %} and

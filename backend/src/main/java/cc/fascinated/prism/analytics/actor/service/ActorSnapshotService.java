@@ -3,7 +3,6 @@ package cc.fascinated.prism.analytics.actor.service;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
-import cc.fascinated.prism.analytics.actor.service.session.SessionReader;
 import cc.fascinated.prism.common.exception.ApiException;
 import java.time.Instant;
 import java.util.UUID;
@@ -21,20 +20,16 @@ public class ActorSnapshotService {
 
 	private final ActorKindRepository actorKindRepository;
 	private final ActorKindService actorKindService;
-	private final SessionReader sessionReader;
 
 	/**
 	 * Creates the service.
 	 *
 	 * @param actorKindRepository reads the kind row
 	 * @param actorKindService parses the published rules of the row
-	 * @param sessionReader reads the carry-in at the pinned revision
 	 */
-	public ActorSnapshotService(ActorKindRepository actorKindRepository, ActorKindService actorKindService,
-		SessionReader sessionReader) {
+	public ActorSnapshotService(ActorKindRepository actorKindRepository, ActorKindService actorKindService) {
 		this.actorKindRepository = actorKindRepository;
 		this.actorKindService = actorKindService;
-		this.sessionReader = sessionReader;
 	}
 
 	/**
@@ -44,7 +39,7 @@ public class ActorSnapshotService {
 	 * @param kind the actor kind
 	 * @param from the window start (inclusive)
 	 * @param to the window end (exclusive), after {@code from}
-	 * @return the rules, progress, pinned revision, coverage of the window and carry-in
+	 * @return the rules, progress, pinned revision, coverage of the window
 	 * @throws ApiException 404 {@code actor_kind_not_found} when the project has not enabled the kind
 	 * @throws IllegalArgumentException when {@code to} is not after {@code from}
 	 */
@@ -56,11 +51,9 @@ public class ActorSnapshotService {
 		ActorKindRow row = actorKindRepository.findOfProject(projectId, kind).orElseThrow(
 			() -> new ApiException(HttpStatus.NOT_FOUND, "actor_kind_not_found", "Actor kind not found"));
 		ActorRules rules = actorKindService.publishedRules(row);
-		Instant carryInMaxEnd = sessionReader
-			.carryInMaxEnd(projectId, kind, row.getPublishedRevision(), from.toEpochMilli()).orElse(null);
 		return new ActorSnapshot(rules, row.getEpoch(), row.getRevision(), row.getPublishedRevision(),
 			row.publishedRulesRevision(),
-			coverage(row, from, to), carryInMaxEnd);
+			coverage(row, from, to));
 	}
 
 	/**
@@ -97,12 +90,10 @@ public class ActorSnapshotService {
 	 * @param publishedRevision the revision readers pin for session reads
 	 * @param publishedRulesRevision the rules revision readers pin for first-touch reads
 	 * @param coverage how much of the window the kind's data covers
-	 * @param carryInMaxEnd the latest end among the sessions visible at the pinned revision that began before the window,
-	 *                      or {@code null} when none began before it
 	 */
 	public record ActorSnapshot(ActorRules rules, long epoch, long revision, long publishedRevision,
 		long publishedRulesRevision,
-		SessionCoverage coverage, Instant carryInMaxEnd) {
+		SessionCoverage coverage) {
 	}
 
 	/**

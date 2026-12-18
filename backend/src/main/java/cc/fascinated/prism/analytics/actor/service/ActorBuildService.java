@@ -2,6 +2,10 @@ package cc.fascinated.prism.analytics.actor.service;
 
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
+import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository.BuildCandidate;
+import cc.fascinated.prism.analytics.actor.repository.ActorOpenActorRepository;
+import cc.fascinated.prism.analytics.actor.service.maintenance.ActorReceiptScanner;
+import cc.fascinated.prism.analytics.actor.service.maintenance.ActorReceiptScanner.ChangeTarget;
 import cc.fascinated.prism.analytics.actor.service.maintenance.FirstTouchMaintenance;
 import cc.fascinated.prism.analytics.actor.service.maintenance.VersionCleanup;
 import cc.fascinated.prism.analytics.actor.service.session.SessionPublisher;
@@ -9,7 +13,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,9 +42,11 @@ public class ActorBuildService {
 	public static final int KINDS_PER_RUN = 8;
 
 	private final ActorKindRepository actorKindRepository;
+	private final ActorOpenActorRepository openActorRepository;
 	private final SessionPublisher sessionPublisher;
 	private final FirstTouchMaintenance firstTouchMaintenance;
 	private final VersionCleanup versionCleanup;
+	private final ActorReceiptScanner receiptScanner;
 	private final Clock clock;
 	private final TransactionTemplate transactionTemplate;
 
@@ -44,19 +54,23 @@ public class ActorBuildService {
 	 * Creates the service.
 	 *
 	 * @param actorKindRepository lists the kinds due for a build and reads their published revision
+	 * @param openActorRepository finds kinds with open actors so an idle precheck never skips them
 	 * @param sessionPublisher publishes one kind's session versions
 	 * @param firstTouchMaintenance installs the first-touch bindings of a kind before its staged rules are activated
 	 * @param versionCleanup removes the versions a publication left behind
+	 * @param receiptScanner checks the receipt table for pending changes and computes the watermark
 	 * @param clock the build time source
 	 * @param transactionManager records the attempts of a run in one short transaction, before any publication
 	 */
-	public ActorBuildService(ActorKindRepository actorKindRepository, SessionPublisher sessionPublisher,
-		FirstTouchMaintenance firstTouchMaintenance, VersionCleanup versionCleanup, Clock clock,
-		PlatformTransactionManager transactionManager) {
+	public ActorBuildService(ActorKindRepository actorKindRepository, ActorOpenActorRepository openActorRepository,
+		SessionPublisher sessionPublisher, FirstTouchMaintenance firstTouchMaintenance, VersionCleanup versionCleanup,
+		ActorReceiptScanner receiptScanner, Clock clock, PlatformTransactionManager transactionManager) {
 		this.actorKindRepository = actorKindRepository;
+		this.openActorRepository = openActorRepository;
 		this.sessionPublisher = sessionPublisher;
 		this.firstTouchMaintenance = firstTouchMaintenance;
 		this.versionCleanup = versionCleanup;
+		this.receiptScanner = receiptScanner;
 		this.clock = clock;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
 	}
@@ -70,15 +84,79 @@ public class ActorBuildService {
 	 */
 	public List<KindBuild> runBatch(int kindLimit) {
 		Instant publishAt = clock.instant();
-		List<ActorKindRow> candidates = actorKindRepository.findBuildCandidates(PageRequest.of(0, kindLimit));
-		transactionTemplate.executeWithoutResult((status) -> {
-			for (ActorKindRow candidate : candidates) {
-				actorKindRepository.markAttempted(candidate.getProjectId(), candidate.getKind(), publishAt);
+		List<BuildCandidate> candidates = actorKindRepository.findBuildCandidates(PageRequest.of(0, kindLimit));
+		if (candidates.isEmpty()) {
+			return List.of();
+		}
+		UUID[] projectIds = candidates.stream().map(BuildCandidate::getProjectId).toArray(UUID[]::new);
+		String[] kinds = candidates.stream().map(BuildCandidate::getKind).toArray(String[]::new);
+		transactionTemplate.executeWithoutResult((status) -> actorKindRepository.markAttempted(projectIds, kinds, publishAt));
+		Set<String> openKinds = new HashSet<>();
+		for (Object[] row : openActorRepository.findOpenKinds(List.of(projectIds))) {
+			openKinds.add(row[0] + ":" + row[1]);
+		}
+		Set<String> forcedActive = new HashSet<>();
+		Map<String, ChangeTarget> changeTargets = new HashMap<>();
+		Map<String, Instant> idleHorizons = new HashMap<>();
+		for (BuildCandidate candidate : candidates) {
+			String key = candidateKey(candidate);
+			boolean active = candidate.getReceiptUntil() == null || candidate.getBuiltAt() == null
+				|| candidate.isPendingEdit() || candidate.isActivityInstallPending()
+				|| !candidate.isOpenActorsInitialized() || openKinds.contains(key);
+			if (active) {
+				forcedActive.add(key);
+				continue;
 			}
-		});
+			Instant horizon = receiptScanner.horizonFor(publishAt, candidate.getReceiptUntil());
+			if (horizon.isAfter(candidate.getReceiptUntil())) {
+				changeTargets.put(key, new ChangeTarget(key, candidate.getProjectId(), candidate.getKind(),
+					candidate.getReceiptUntil(), horizon,
+					publishAt.minus(Duration.ofDays(candidate.getRetentionDays()))));
+				idleHorizons.put(key, horizon);
+			} else {
+				idleHorizons.put(key, candidate.getReceiptUntil());
+			}
+		}
+		Set<String> changed = receiptScanner.kindsWithReceiptChanges(List.copyOf(changeTargets.values()));
+		List<UUID> idleProjects = new ArrayList<>();
+		List<String> idleKinds = new ArrayList<>();
+		List<Instant> idleExpected = new ArrayList<>();
+		List<Instant> idleTargets = new ArrayList<>();
+		for (BuildCandidate candidate : candidates) {
+			String key = candidateKey(candidate);
+			if (forcedActive.contains(key) || openKinds.contains(key) || changed.contains(key)) {
+				continue;
+			}
+			Instant horizon = idleHorizons.get(key);
+			if (horizon != null && horizon.isAfter(candidate.getReceiptUntil())) {
+				idleProjects.add(candidate.getProjectId());
+				idleKinds.add(candidate.getKind());
+				idleExpected.add(candidate.getReceiptUntil());
+				idleTargets.add(horizon);
+			}
+		}
+		if (!idleProjects.isEmpty()) {
+			UUID[] idleProjectIds = idleProjects.toArray(UUID[]::new);
+			String[] idleKindNames = idleKinds.toArray(String[]::new);
+			Instant[] expectedWatermarks = idleExpected.toArray(Instant[]::new);
+			Instant[] targetWatermarks = idleTargets.toArray(Instant[]::new);
+			transactionTemplate.executeWithoutResult((status) -> actorKindRepository.advanceIdleWatermarks(
+				idleProjectIds, idleKindNames, expectedWatermarks, targetWatermarks, publishAt));
+		}
 		List<KindBuild> builds = new ArrayList<>(candidates.size());
-		for (ActorKindRow candidate : candidates) {
-			builds.add(buildKind(candidate, publishAt));
+		for (BuildCandidate candidate : candidates) {
+			String key = candidateKey(candidate);
+			if (forcedActive.contains(key) || openKinds.contains(key) || changed.contains(key)) {
+				builds.add(buildKind(candidate, publishAt));
+				continue;
+			}
+			Duration lag = candidate.getReceiptUntil() == null ? null
+				: Duration.between(candidate.getReceiptUntil(), publishAt);
+			KindBuild idle = new KindBuild(candidate.getProjectId(), candidate.getKind(),
+				SessionPublisher.PublicationResult.Outcome.NOTHING_TO_PUBLISH, candidate.getPublishedRevision(), 0, 0,
+				lag, false);
+			logBuild(idle);
+			builds.add(idle);
 		}
 		return builds;
 	}
@@ -94,7 +172,7 @@ public class ActorBuildService {
 	 * @param publishAt the frozen build time of the batch
 	 * @return the outcome of the kind
 	 */
-	private KindBuild buildKind(ActorKindRow kind, Instant publishAt) {
+	private KindBuild buildKind(BuildCandidate kind, Instant publishAt) {
 		UUID projectId = kind.getProjectId();
 		String kindName = kind.getKind();
 		Duration lag = kind.getReceiptUntil() == null ? null : Duration.between(kind.getReceiptUntil(), publishAt);
@@ -142,6 +220,10 @@ public class ActorBuildService {
 	 *
 	 * @param build the outcome to log
 	 */
+	private static String candidateKey(BuildCandidate candidate) {
+		return candidate.getProjectId() + ":" + candidate.getKind();
+	}
+
 	private static void logBuild(KindBuild build) {
 		if (build.outcome() != SessionPublisher.PublicationResult.Outcome.PUBLISHED) {
 			LOGGER.debug("Actor kind {} of project {} did not publish: {}", build.kind(), build.projectId(),

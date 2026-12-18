@@ -98,11 +98,12 @@ public class ClickHouseStatsCollector implements PointCollector {
 	@Override
 	public synchronized void collect(MetricPoints points) {
 		collectEvents(points);
-		collectStorage(points);
-		collectServer(points);
 		if (tieredStorage) {
 			collectTieredStorage(points);
+		} else {
+			collectStorage(points);
 		}
+		collectServer(points);
 		Instant now = points.end();
 		if (slowFigures.isEmpty() || !now.isBefore(slowFiguresReadAt.plus(slowInterval))) {
 			MetricPoints fresh = new MetricPoints(points.start(), points.end());
@@ -130,30 +131,31 @@ public class ClickHouseStatsCollector implements PointCollector {
 			if (row.getLong("recent") > 0) {
 				points.gauge("events_latest_age_seconds", Math.max(0, row.getLong("latest_age_ms")) / 1000.0);
 			}
+			points.gauge("events_last_hour", row.getDouble("events"));
 		});
-		readOne("events in the last hour", InstanceQueries.EVENTS_LAST_HOUR, Map.of())
-			.ifPresent((row) -> points.gauge("events_last_hour", row.getDouble("events")));
 	}
 
 	private void collectStorage(MetricPoints points) {
-		readOne("storage", InstanceQueries.TABLE_STORAGE, Map.of("table", EVENTS_TABLE)).ifPresent((row) -> {
-			double disk = row.getDouble("disk_bytes");
-			double uncompressed = row.getDouble("uncompressed_bytes");
-			double storedRows = row.getDouble("stored_rows");
-			points.gauge("storage_disk_bytes", disk);
-			points.gauge("storage_uncompressed_bytes", uncompressed);
-			points.gauge("storage_parts", row.getDouble("parts"));
-			if (disk > 0) {
-				points.gauge("storage_compression_ratio", uncompressed / disk);
-			}
-			if (storedRows > 0) {
-				points.gauge("storage_bytes_per_event", disk / storedRows);
-			}
-		});
+		readOne("storage", InstanceQueries.TABLE_STORAGE, Map.of("table", EVENTS_TABLE)).ifPresent((row) ->
+			publishStorageTotals(points, row.getDouble("disk_bytes"), row.getDouble("uncompressed_bytes"),
+				row.getDouble("stored_rows"), row.getDouble("parts")));
 		readOne("disk space", InstanceQueries.DISK_SPACE, Map.of()).ifPresent((row) -> {
 			points.gauge("storage_disk_free_bytes", row.getDouble("free_space"));
 			points.gauge("storage_disk_total_bytes", row.getDouble("total_space"));
 		});
+	}
+
+	private static void publishStorageTotals(MetricPoints points, double disk, double uncompressed, double storedRows,
+		double parts) {
+		points.gauge("storage_disk_bytes", disk);
+		points.gauge("storage_uncompressed_bytes", uncompressed);
+		points.gauge("storage_parts", parts);
+		if (disk > 0) {
+			points.gauge("storage_compression_ratio", uncompressed / disk);
+		}
+		if (storedRows > 0) {
+			points.gauge("storage_bytes_per_event", disk / storedRows);
+		}
 	}
 
 	private void collectTieredStorage(MetricPoints points) {
@@ -167,17 +169,32 @@ public class ClickHouseStatsCollector implements PointCollector {
 				if (total > 0) {
 					points.gauge("clickhouse_disk_free_ratio", free / total, disk);
 				}
+				if ("default".equals(row.getString("disk"))) {
+					points.gauge("storage_disk_free_bytes", free);
+					points.gauge("storage_disk_total_bytes", total);
+				}
 			}
 		} catch (RuntimeException exception) {
 			failed("disk space", exception);
 		}
 		try {
+			double diskBytes = 0;
+			double uncompressedBytes = 0;
+			double storedRows = 0;
+			double parts = 0;
 			for (ClickHouseRow row : queryRunner.run(InstanceQueries.TABLE_STORAGE_BY_DISK,
 				Map.of("table", EVENTS_TABLE), MONITOR_SETTINGS)) {
 				Map<String, String> disk = Map.of("disk", row.getString("disk"));
-				points.gauge("clickhouse_tier_data_bytes", row.getDouble("bytes"), disk);
-				points.gauge("clickhouse_tier_parts", row.getDouble("parts"), disk);
+				double bytes = row.getDouble("bytes");
+				double diskParts = row.getDouble("parts");
+				diskBytes += bytes;
+				uncompressedBytes += row.getDouble("uncompressed_bytes");
+				storedRows += row.getDouble("stored_rows");
+				parts += diskParts;
+				points.gauge("clickhouse_tier_data_bytes", bytes, disk);
+				points.gauge("clickhouse_tier_parts", diskParts, disk);
 			}
+			publishStorageTotals(points, diskBytes, uncompressedBytes, storedRows, parts);
 		} catch (RuntimeException exception) {
 			failed("data per disk", exception);
 		}
@@ -203,10 +220,15 @@ public class ClickHouseStatsCollector implements PointCollector {
 		if (counters.isEmpty()) {
 			return;
 		}
+		publishGrowth(points, counters.get(), eventNames, baselines);
+	}
+
+	private static void publishGrowth(MetricPoints points, Map<String, Double> counters,
+		Map<String, String> eventNames, StagedValue<Map<String, Double>> baselines) {
 		Map<String, Double> previous = baselines.staged();
 		Map<String, Double> current = new HashMap<>();
 		eventNames.forEach((name, metricName) -> {
-			double total = counters.get().getOrDefault(name, 0.0);
+			double total = counters.getOrDefault(name, 0.0);
 			current.put(name, total);
 			if (previous.containsKey(name) && total >= previous.get(name)) {
 				points.counter(metricName, total - previous.get(name), Map.of());
@@ -217,9 +239,12 @@ public class ClickHouseStatsCollector implements PointCollector {
 
 	private void collectServer(MetricPoints points) {
 		named(points, "server metrics", InstanceQueries.SERVER_METRICS, SERVER_METRIC_EVENTS);
-		publishGrowth(points, "server counters", InstanceQueries.SERVER_EVENTS, SERVER_COUNTER_EVENTS,
-			serverBaselines);
-		publishGrowth(points, "server CPU time", InstanceQueries.SERVER_CPU_EVENTS, SERVER_CPU_EVENTS, cpuBaselines);
+		Optional<Map<String, Double>> counters = readNamed("server counters and CPU time", InstanceQueries.SERVER_EVENTS,
+			Map.of());
+		if (counters.isPresent()) {
+			publishGrowth(points, counters.get(), SERVER_COUNTER_EVENTS, serverBaselines);
+			publishGrowth(points, counters.get(), SERVER_CPU_EVENTS, cpuBaselines);
+		}
 		readNamed("server uptime", InstanceQueries.SERVER_ASYNCHRONOUS_METRICS, Map.of()).ifPresent((values) -> {
 			if (values.containsKey("Uptime")) {
 				points.gauge("clickhouse_uptime_seconds", values.get("Uptime"));

@@ -38,7 +38,9 @@ public interface PropertyDefinitionRepository extends JpaRepository<PropertyDefi
 			observed_types = (SELECT array_agg(DISTINCT type ORDER BY type)
 				FROM unnest(property_definitions.observed_types || EXCLUDED.observed_types) AS type),
 			first_seen = LEAST(property_definitions.first_seen, EXCLUDED.first_seen),
-			last_seen = GREATEST(property_definitions.last_seen, EXCLUDED.last_seen)""")
+			last_seen = GREATEST(property_definitions.last_seen, EXCLUDED.last_seen)
+		WHERE EXCLUDED.first_seen < property_definitions.first_seen OR EXCLUDED.last_seen > property_definitions.last_seen
+			OR NOT property_definitions.observed_types @> EXCLUDED.observed_types""")
 	void upsertAll(UUID projectId, String[] eventNames, String[] keys, String[] types, Instant[] firstSeen,
 		Instant[] lastSeen);
 

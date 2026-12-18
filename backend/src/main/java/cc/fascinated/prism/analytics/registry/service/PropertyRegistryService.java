@@ -4,6 +4,7 @@ import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.ProjectPermission;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
+import cc.fascinated.prism.tenancy.project.repository.ProjectRepository.RegistryRefreshTarget;
 import cc.fascinated.prism.analytics.registry.config.RegistryProperties;
 import cc.fascinated.prism.analytics.registry.dto.EventNameResponse;
 import cc.fascinated.prism.analytics.registry.dto.PropertyResponse;
@@ -13,7 +14,7 @@ import cc.fascinated.prism.analytics.registry.service.RegistryScanner.ScannedEve
 import cc.fascinated.prism.analytics.registry.service.RegistryScanner.ScannedProperty;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import java.util.TreeSet;
@@ -58,34 +59,44 @@ public class PropertyRegistryService {
 	 * skipped, so one bad project cannot starve the rest; its next run retries from the same point.
 	 */
 	public void refreshAll() {
-		for (UUID projectId : projectRepository.findActiveIds()) {
+		for (RegistryRefreshTarget target : projectRepository.findRegistryRefreshTargets()) {
 			try {
-				refreshProject(projectId);
+				refreshProject(target);
 			} catch (RuntimeException exception) {
-				LOGGER.error("Registry refresh failed for project {}", projectId, exception);
+				LOGGER.error("Registry refresh failed for project {}", target.getId(), exception);
 			}
 		}
 	}
 
 	/**
-	 * Records the event names and property keys of the events a project received since its last refresh. It resumes
-	 * a little before the newest recorded event, and every write is an upsert, so repeating work is harmless. The event
-	 * names are written last because they decide where the next run resumes: a refresh that fails earlier is read again
-	 * from the same point.
+	 * Refreshes one project's event names and property keys from the events it has received since its last completed
+	 * refresh and advances the project's watermark after both scans finish.
 	 *
-	 * @param projectId the project
+	 * @param projectId the project; an absent project is ignored
 	 */
 	public void refreshProject(UUID projectId) {
-		Instant since = eventRepository.findNewestSighting(projectId).map((newest) -> newest.minus(properties.overlap()))
-			.orElseGet(() -> clock.instant().minus(properties.initialLookback()));
-		scanner.scanProperties(projectId, since, (page) -> upsertProperties(projectId, page));
-		List<ScannedEvent> events = new ArrayList<>();
-		scanner.scanEventNames(projectId, since, events::addAll);
-		if (!events.isEmpty()) {
-			eventRepository.upsertAll(projectId, events.stream().map(ScannedEvent::eventName).toArray(String[]::new),
-				events.stream().map(ScannedEvent::firstSeen).toArray(Instant[]::new),
-				events.stream().map(ScannedEvent::lastSeen).toArray(Instant[]::new));
-		}
+		projectRepository.findRegistryRefreshTarget(projectId).ifPresent(this::refreshProject);
+	}
+
+	/**
+	 * Uses the same interval for names and properties. Committed pages can be replayed after a failure because the
+	 * checkpoint only moves once both scans complete and the writes merge sightings idempotently.
+	 * @param target the project and its last completed scan
+	 */
+	private void refreshProject(RegistryRefreshTarget target) {
+		UUID projectId = target.getId();
+		Instant through = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+		Instant completed = target.getCompletedThrough();
+		Instant since = completed == null ? through.minus(properties.initialLookback()) : completed.minus(properties.overlap());
+		scanner.scanProperties(projectId, since, through, (page) -> upsertProperties(projectId, page));
+		scanner.scanEventNames(projectId, since, through, (page) -> upsertEvents(projectId, page));
+		projectRepository.advanceRegistryWatermark(projectId, through);
+	}
+
+	private void upsertEvents(UUID projectId, List<ScannedEvent> events) {
+		eventRepository.upsertAll(projectId, events.stream().map(ScannedEvent::eventName).toArray(String[]::new),
+			events.stream().map(ScannedEvent::firstSeen).toArray(Instant[]::new),
+			events.stream().map(ScannedEvent::lastSeen).toArray(Instant[]::new));
 	}
 
 	private void upsertProperties(UUID projectId, List<ScannedProperty> page) {

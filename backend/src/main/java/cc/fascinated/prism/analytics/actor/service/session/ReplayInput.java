@@ -124,7 +124,7 @@ public class ReplayInput {
 			"actorKind", actorKind, "actorId", actorId, "names", names, "from", from, "until", until, "floor", floor,
 			"horizon", horizon, "limit", limit))) {
 			rows.add(new Row(record.getLong("at_ms"), record.getLong("received_ms"), record.getString("event_name"),
-				decodeProperties(record.getString("properties_json"))));
+				ReplayEvent.canonicalProperties(decodeProperties(record.getString("properties_json")))));
 		}
 		return rows;
 	}
@@ -188,28 +188,38 @@ public class ReplayInput {
 	 * @param activity the activity names of an inactivity kind; empty when every event counts
 	 * @param partition the kind's partition property, or {@code null} for an unpartitioned kind
 	 */
-	private record Lane(SessionReplay replay, ActorRules.Stream stream, List<String> activity, String partition) {
+	private static final class Lane {
 
-		/**
-		 * @return the event names the lane reads, or an empty set for a lane that takes every event
-		 */
-		Set<String> names() {
-			if (stream == null) {
-				return Set.copyOf(activity);
-			}
-			return Arrays.stream(new String[] {stream.join(), stream.heartbeat(), stream.quit(), stream.switchEvent()})
-				.filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
+		private final SessionReplay replay;
+		private final ActorRules.Stream stream;
+		private final Set<String> names;
+		private final boolean takesEveryEvent;
+		private final String partition;
+
+		Lane(SessionReplay replay, ActorRules.Stream stream, List<String> activity, String partition) {
+			this.replay = replay;
+			this.stream = stream;
+			this.partition = partition;
+			this.takesEveryEvent = stream == null && activity.isEmpty();
+			this.names = stream == null ? Set.copyOf(activity)
+				: Arrays.stream(new String[] {stream.join(), stream.heartbeat(), stream.quit(), stream.switchEvent()})
+					.filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
 		}
 
-		/**
-		 * @return whether the lane takes every event, which only an inactivity kind with no listed activity does
-		 */
+		SessionReplay replay() {
+			return replay;
+		}
+
 		boolean takesEveryEvent() {
-			return stream == null && activity.isEmpty();
+			return takesEveryEvent;
+		}
+
+		Set<String> names() {
+			return names;
 		}
 
 		boolean accepts(String name) {
-			return takesEveryEvent() || names().contains(name);
+			return takesEveryEvent || names.contains(name);
 		}
 
 		Role roleOf(String name) {

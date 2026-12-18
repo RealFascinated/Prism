@@ -58,6 +58,9 @@ public class ProjectRow {
 	@Column(name = "deletion_requested_at")
 	private Instant deletionRequestedAt;
 
+	@Column(name = "registry_completed_through", insertable = false, updatable = false)
+	private Instant registryCompletedThrough;
+
 	public ProjectRow(UUID orgId, String slug, String name, String type, int retentionDays, Instant now) {
 		this.orgId = orgId;
 		this.slug = slug;

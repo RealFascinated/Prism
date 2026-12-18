@@ -67,6 +67,13 @@ public class ActorKindRow {
 	@Column(name = "published_revision", nullable = false)
 	private long publishedRevision;
 
+	@Column(name = "activity_install_pending", nullable = false)
+	private boolean activityInstallPending;
+
+	/** Whether the open actor set has been filled from the stored sessions for kinds built before it was tracked. */
+	@Column(name = "open_actors_initialized", nullable = false)
+	private boolean openActorsInitialized;
+
 	/**
 	 * The rules revision the published sessions were built from. Staging an edit bumps {@code revision} and it stays
 	 * unpublished until the publication applies it, so only a waiting edit puts the published rules one revision behind.

@@ -43,7 +43,7 @@ class ClickHouseCounterGrowthTests {
 				50.0, 55.0, 2.0, 5.0),
 			Arguments.of("clickhouse_s3_read_requests", InstanceQueries.TIERED_STORAGE_EVENTS, "S3ReadRequestsCount",
 				100.0, 130.0, 5.0, 20.0),
-			Arguments.of("clickhouse_cpu_ms", InstanceQueries.SERVER_CPU_EVENTS, "CpuTimeMs",
+			Arguments.of("clickhouse_cpu_ms", InstanceQueries.SERVER_EVENTS, "CpuTimeMs",
 				5000.0, 5600.0, 100.0, 400.0));
 	}
 

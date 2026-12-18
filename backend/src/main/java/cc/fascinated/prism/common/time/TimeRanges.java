@@ -37,10 +37,19 @@ public final class TimeRanges {
 	 * @return disjoint, non-touching, non-empty ranges in ascending order
 	 */
 	public static List<Range> normalize(Collection<Range> ranges) {
-		List<Range> sorted = ranges.stream()
-			.filter((range) -> range.length() > 0)
-			.sorted(Comparator.comparingLong(Range::start).thenComparingLong(Range::end))
-			.toList();
+		if (ranges.isEmpty()) {
+			return List.of();
+		}
+		List<Range> sorted = new ArrayList<>(ranges.size());
+		for (Range range : ranges) {
+			if (range.length() > 0) {
+				sorted.add(range);
+			}
+		}
+		if (sorted.isEmpty()) {
+			return List.of();
+		}
+		sorted.sort(Comparator.comparingLong(Range::start).thenComparingLong(Range::end));
 		List<Range> merged = new ArrayList<>();
 		for (Range range : sorted) {
 			int lastIndex = merged.size() - 1;
@@ -62,22 +71,35 @@ public final class TimeRanges {
 	 * @return what is left of {@code ranges}, normalized
 	 */
 	public static List<Range> subtract(Collection<Range> ranges, Collection<Range> covered) {
-		List<Range> remaining = normalize(ranges);
-		for (Range hole : normalize(covered)) {
-			List<Range> next = new ArrayList<>();
-			for (Range range : remaining) {
-				if (hole.end() <= range.start() || hole.start() >= range.end()) {
-					next.add(range);
-					continue;
-				}
-				if (range.start() < hole.start()) {
-					next.add(new Range(range.start(), hole.start()));
-				}
-				if (hole.end() < range.end()) {
-					next.add(new Range(hole.end(), range.end()));
-				}
+		List<Range> normalized = normalize(ranges);
+		List<Range> holes = normalize(covered);
+		if (normalized.isEmpty() || holes.isEmpty()) {
+			return normalized;
+		}
+		List<Range> remaining = new ArrayList<>();
+		int holeIndex = 0;
+		for (Range range : normalized) {
+			long start = range.start();
+			long end = range.end();
+			while (holeIndex < holes.size() && holes.get(holeIndex).end() <= start) {
+				holeIndex++;
 			}
-			remaining = next;
+			int cursor = holeIndex;
+			while (cursor < holes.size() && holes.get(cursor).start() < end) {
+				Range hole = holes.get(cursor);
+				if (hole.start() > start) {
+					remaining.add(new Range(start, Math.min(end, hole.start())));
+				}
+				start = Math.max(start, hole.end());
+				if (start >= end) {
+					break;
+				}
+				cursor++;
+			}
+			holeIndex = cursor;
+			if (start < end) {
+				remaining.add(new Range(start, end));
+			}
 		}
 		return List.copyOf(remaining);
 	}
@@ -90,17 +112,29 @@ public final class TimeRanges {
 	 * @return the overlap, normalized
 	 */
 	public static List<Range> intersect(Collection<Range> left, Collection<Range> right) {
+		List<Range> first = normalize(left);
+		List<Range> second = normalize(right);
+		if (first.isEmpty() || second.isEmpty()) {
+			return List.of();
+		}
 		List<Range> overlaps = new ArrayList<>();
-		for (Range leftRange : normalize(left)) {
-			for (Range rightRange : normalize(right)) {
-				long start = Math.max(leftRange.start(), rightRange.start());
-				long end = Math.min(leftRange.end(), rightRange.end());
-				if (start < end) {
-					overlaps.add(new Range(start, end));
-				}
+		int firstIndex = 0;
+		int secondIndex = 0;
+		while (firstIndex < first.size() && secondIndex < second.size()) {
+			Range leftRange = first.get(firstIndex);
+			Range rightRange = second.get(secondIndex);
+			long start = Math.max(leftRange.start(), rightRange.start());
+			long end = Math.min(leftRange.end(), rightRange.end());
+			if (start < end) {
+				overlaps.add(new Range(start, end));
+			}
+			if (leftRange.end() <= rightRange.end()) {
+				firstIndex++;
+			} else {
+				secondIndex++;
 			}
 		}
-		return normalize(overlaps);
+		return List.copyOf(overlaps);
 	}
 
 	/**

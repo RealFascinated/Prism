@@ -177,17 +177,28 @@ public class ActorMaintenance {
 	 */
 	public void reconcileActorDay(UUID projectId, int retentionDays, LocalDate today) {
 		for (ActorKindRow kind : actorKindRepository.findAllOfProject(projectId)) {
-			Map<String, Object> parameters = new HashMap<>();
-			parameters.put("projectId", projectId.toString());
-			parameters.put("actorKind", kind.getKind());
-			parameters.put("retentionDays", retentionDays);
-			parameters.put("today", today.toString());
-			client.execute(ACTOR_DAY_DELETE_EXPIRED, parameters).join();
-			for (YearMonth month : ActorDayBackfillService.retainedMonths(retentionDays, today)) {
-				parameters.put("month", month.getYear() * 100 + month.getMonthValue());
-				client.execute(ACTOR_DAY_DELETE_MONTH, parameters).join();
-				actorDayBackfillService.backfillUnit(projectId, kind.getKind(), month, today);
-			}
+			reconcileActorDay(projectId, kind.getKind(), retentionDays, today);
+		}
+	}
+
+	/**
+	 * Rebuilds one kind's daily rows when that kind's activity filter changes.
+	 * @param projectId the project
+	 * @param actorKind the kind whose activity changed
+	 * @param retentionDays the project retention
+	 * @param today the UTC day the retention is measured from
+	 */
+	public void reconcileActorDay(UUID projectId, String actorKind, int retentionDays, LocalDate today) {
+		Map<String, Object> parameters = new HashMap<>();
+		parameters.put("projectId", projectId.toString());
+		parameters.put("actorKind", actorKind);
+		parameters.put("retentionDays", retentionDays);
+		parameters.put("today", today.toString());
+		client.execute(ACTOR_DAY_DELETE_EXPIRED, parameters).join();
+		for (YearMonth month : ActorDayBackfillService.retainedMonths(retentionDays, today)) {
+			parameters.put("month", month.getYear() * 100 + month.getMonthValue());
+			client.execute(ACTOR_DAY_DELETE_MONTH, parameters).join();
+			actorDayBackfillService.backfillUnit(projectId, actorKind, month, today);
 		}
 	}
 

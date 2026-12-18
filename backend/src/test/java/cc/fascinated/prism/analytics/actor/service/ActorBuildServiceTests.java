@@ -14,7 +14,9 @@ import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
+import cc.fascinated.prism.analytics.actor.repository.ActorOpenActorRepository;
 import cc.fascinated.prism.analytics.actor.service.ActorBuildService.KindBuild;
+import cc.fascinated.prism.analytics.actor.service.maintenance.ActorReceiptScanner;
 import cc.fascinated.prism.analytics.actor.service.maintenance.FirstTouchMaintenance;
 import cc.fascinated.prism.analytics.actor.service.maintenance.VersionCleanup;
 import cc.fascinated.prism.analytics.actor.service.session.SessionPublisher;
@@ -88,6 +90,12 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 
 	@Autowired
 	private VersionCleanup versionCleanup;
+
+	@Autowired
+	private ActorReceiptScanner receiptScanner;
+
+	@Autowired
+	private ActorOpenActorRepository openActorRepository;
 
 	@MockitoSpyBean
 	private ActorKindService actorKindService;
@@ -240,6 +248,47 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void idleBatchAdvancesCoverageWithoutANewRevision() {
+		UUID projectId = projectWithKind();
+		Instant firstAt = Instant.parse("2026-12-02T12:00:00Z");
+		ActorBuildService build = buildAt(firstAt);
+		assertThat(build.runBatch(ALL_KINDS)).filteredOn((result) -> result.projectId().equals(projectId))
+			.singleElement().satisfies((result) -> assertThat(result.failed()).isFalse());
+		long revision = kind(projectId).getPublishedRevision();
+		Instant previousWatermark = kind(projectId).getReceiptUntil();
+
+		Instant secondAt = firstAt.plusSeconds(30);
+		assertThat(buildAt(secondAt).runBatch(ALL_KINDS))
+			.filteredOn((result) -> result.projectId().equals(projectId)).singleElement()
+			.satisfies((result) -> assertThat(result.outcome())
+				.isEqualTo(SessionPublisher.PublicationResult.Outcome.NOTHING_TO_PUBLISH));
+		assertThat(kind(projectId).getPublishedRevision()).isEqualTo(revision);
+		assertThat(kind(projectId).getReceiptUntil()).isAfter(previousWatermark);
+		assertThat(kind(projectId).getBuiltAt()).isEqualTo(secondAt);
+	}
+
+	@Test
+	void anOpenActorIsTrackedAndKeepsPublishingAsItsSessionGrows() {
+		UUID projectId = projectWithKind();
+		Instant firstAt = Instant.parse("2026-12-02T12:00:00Z");
+		insertEvent(projectId, "a-player", firstAt.minusSeconds(100).toEpochMilli());
+		assertThat(buildAt(firstAt).runBatch(ALL_KINDS)).filteredOn((result) -> result.projectId().equals(projectId))
+			.singleElement().satisfies((result) -> assertThat(result.failed()).isFalse());
+		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM actor_open_actors WHERE project_id = ? ",
+			Integer.class, projectId)).isEqualTo(1);
+
+		assertThat(buildAt(firstAt.plusSeconds(30)).runBatch(ALL_KINDS))
+			.filteredOn((result) -> result.projectId().equals(projectId)).singleElement()
+			.satisfies((result) -> {
+				assertThat(result.outcome()).isEqualTo(SessionPublisher.PublicationResult.Outcome.PUBLISHED);
+				assertThat(result.rowsWritten()).isEqualTo(1L);
+			});
+		assertThat(kind(projectId).getPublishedRevision()).isEqualTo(2L);
+		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM actor_open_actors WHERE project_id = ? ",
+			Integer.class, projectId)).isEqualTo(1);
+	}
+
+	@Test
 	void regressionBusyBuildCannotDeleteAnotherPublicationStagedRows() throws Exception {
 		UUID projectId = projectWithKind();
 		Instant publishAt = Instant.parse("2026-12-02T12:00:00Z");
@@ -273,8 +322,8 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 	}
 
 	private ActorBuildService buildAt(Instant instant) {
-		return new ActorBuildService(actorKindRepository, sessionPublisher, firstTouchMaintenance, versionCleanup,
-			Clock.fixed(instant, ZoneOffset.UTC), transactionManager);
+		return new ActorBuildService(actorKindRepository, openActorRepository, sessionPublisher, firstTouchMaintenance,
+			versionCleanup, receiptScanner, Clock.fixed(instant, ZoneOffset.UTC), transactionManager);
 	}
 
 	/**

@@ -13,8 +13,11 @@ import cc.fascinated.prism.common.time.TimeRanges;
 import cc.fascinated.prism.common.time.TimeRanges.Range;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -63,11 +66,16 @@ public class MinecraftSessionTopology implements SessionTopology {
 		ActorRules.Stream backendStream = onlyStream(rules, false);
 		List<SessionInterval> proxySessions = sessionsOf(results, proxyStream.id());
 		List<SessionInterval> backendVisits = sessionsOf(results, backendStream.id());
+		List<Range> proxyConnected = normalizeConnected(proxySessions);
+		List<Range> backendActive = normalizeActive(backendVisits);
+		Map<String, List<Range>> backendByPartition = connectedByPartition(backendVisits);
+		Map<String, UUID> resolvedPartitions = partitionResolver.resolvePartitions(projectId,
+			segmentPartitionNames(proxySessions));
 
-		List<SessionInterval> sessions = new ArrayList<>(
-			networkSessions(projectId, rules, proxyStream, backendStream, proxySessions, backendVisits));
+		List<SessionInterval> sessions = new ArrayList<>(networkSessions(projectId, rules, proxyStream, backendStream,
+			proxySessions, backendVisits, proxyConnected, backendActive));
 		sessions.addAll(backendVisits);
-		sessions.addAll(proxyVisits(projectId, proxyStream, proxySessions, backendVisits));
+		sessions.addAll(proxyVisits(proxyStream, proxySessions, backendByPartition, resolvedPartitions));
 		sessions.sort(Comparator.comparingLong(SessionInterval::startAt).thenComparing(SessionInterval::partitionKey));
 		return sessions;
 	}
@@ -77,14 +85,15 @@ public class MinecraftSessionTopology implements SessionTopology {
 	 * session only where no proxy session covers its connected time, and overlapping rows count each millisecond once.
 	 */
 	private List<SessionInterval> networkSessions(UUID projectId, ActorRules rules, ActorRules.Stream proxyStream,
-		ActorRules.Stream backendStream, List<SessionInterval> proxySessions, List<SessionInterval> backendVisits) {
+		ActorRules.Stream backendStream, List<SessionInterval> proxySessions, List<SessionInterval> backendVisits,
+		List<Range> proxyConnected, List<Range> backendActive) {
 		List<SessionInterval> candidates = new ArrayList<>();
 		for (SessionInterval proxySession : proxySessions) {
-			candidates.add(candidate(proxyStream, "", proxySession, clippedActivity(proxySession, backendVisits)));
+			candidates.add(candidate(proxyStream, "", proxySession,
+				TimeRanges.intersect(backendActive, proxySession.connectedRanges())));
 		}
 		for (SessionInterval backendVisit : backendVisits) {
-			boolean coveredByProxy = proxySessions.stream()
-				.anyMatch((proxySession) -> overlaps(proxySession.connectedRanges(), backendVisit.connectedRanges()));
+			boolean coveredByProxy = overlaps(proxyConnected, backendVisit.connectedRanges());
 			if (!coveredByProxy) {
 				candidates.add(candidate(backendStream, backendVisit.partitionKey(), backendVisit, backendVisit.activeRanges()));
 			}
@@ -99,27 +108,27 @@ public class MinecraftSessionTopology implements SessionTopology {
 	 * same actor on the same registered server overlaps it. A name that resolves to no server, or to two, is never dropped
 	 * and is keyed by {@link #UNKNOWN_SERVER_PARTITION}, so the raw name does not leak into the partition keys.
 	 *
-	 * @param projectId the project the sessions belong to
 	 * @param proxyStream the stream that moves partitions
 	 * @param proxySessions the proxy's network sessions of the actor
-	 * @param backendVisits the backend's visits of the actor, used to drop duplicates
+	 * @param backendByPartition the backend visits' connected ranges per registered partition key
+	 * @param resolvedPartitions the unambiguous server ID of each proxy backend name mentioned by the actor
 	 * @return the proxy visits, one per segment that has connected time
 	 */
-	private List<SessionInterval> proxyVisits(UUID projectId, ActorRules.Stream proxyStream,
-		List<SessionInterval> proxySessions, List<SessionInterval> backendVisits) {
+	private List<SessionInterval> proxyVisits(ActorRules.Stream proxyStream, List<SessionInterval> proxySessions,
+		Map<String, List<Range>> backendByPartition, Map<String, UUID> resolvedPartitions) {
 		List<SessionInterval> visits = new ArrayList<>();
 		for (SessionInterval proxySession : proxySessions) {
+			List<Range> sessionConnected = TimeRanges.normalize(proxySession.connectedRanges());
 			List<PartitionSegment> segments = proxySession.partitionSegments();
 			for (int index = 0; index < segments.size(); index++) {
 				PartitionSegment segment = segments.get(index);
-				List<Range> connected = TimeRanges.intersect(proxySession.connectedRanges(),
-					List.of(new Range(segment.startAt(), segment.endAt())));
+				List<Range> connected = clip(sessionConnected, segment.startAt(), segment.endAt());
 				if (connected.isEmpty()) {
 					continue;
 				}
-				Optional<UUID> serverId = partitionResolver.resolvePartition(projectId, segment.partitionKey());
-				String partitionKey = serverId.map(UUID::toString).orElse(UNKNOWN_SERVER_PARTITION);
-				if (serverId.isPresent() && backendVisitOverlaps(backendVisits, partitionKey, connected)) {
+				UUID serverId = resolvedPartitions.get(segment.partitionKey());
+				String partitionKey = serverId == null ? UNKNOWN_SERVER_PARTITION : serverId.toString();
+				if (serverId != null && backendVisitOverlaps(backendByPartition, partitionKey, connected)) {
 					continue;
 				}
 				boolean lastSegment = index == segments.size() - 1;
@@ -132,22 +141,67 @@ public class MinecraftSessionTopology implements SessionTopology {
 		return visits;
 	}
 
-	private static boolean backendVisitOverlaps(List<SessionInterval> backendVisits, String partitionKey,
-		List<Range> connected) {
-		return backendVisits.stream().anyMatch((visit) -> partitionKey.equals(visit.partitionKey())
-			&& overlaps(visit.connectedRanges(), connected));
+	private static List<Range> clip(List<Range> ranges, long start, long end) {
+		if (start >= end) {
+			return List.of();
+		}
+		List<Range> clipped = new ArrayList<>();
+		for (Range range : ranges) {
+			if (range.end() <= start) {
+				continue;
+			}
+			if (range.start() >= end) {
+				break;
+			}
+			clipped.add(new Range(Math.max(range.start(), start), Math.min(range.end(), end)));
+		}
+		return List.copyOf(clipped);
 	}
 
-	/**
-	 * Clips the backend activity of the actor into a proxy session, so network-scope active time counts only the time the
-	 * player was connected to a proxied backend.
-	 */
-	private static List<Range> clippedActivity(SessionInterval proxySession, List<SessionInterval> backendVisits) {
-		List<Range> active = new ArrayList<>();
-		for (SessionInterval backendVisit : backendVisits) {
-			active.addAll(TimeRanges.intersect(backendVisit.activeRanges(), proxySession.connectedRanges()));
+	private static boolean backendVisitOverlaps(Map<String, List<Range>> backendByPartition, String partitionKey,
+		List<Range> connected) {
+		List<Range> ranges = backendByPartition.get(partitionKey);
+		return ranges != null && overlaps(ranges, connected);
+	}
+
+	private static List<Range> normalizeConnected(List<SessionInterval> sessions) {
+		List<Range> ranges = new ArrayList<>();
+		for (SessionInterval session : sessions) {
+			ranges.addAll(session.connectedRanges());
 		}
-		return TimeRanges.normalize(active);
+		return TimeRanges.normalize(ranges);
+	}
+
+	private static List<Range> normalizeActive(List<SessionInterval> sessions) {
+		List<Range> ranges = new ArrayList<>();
+		for (SessionInterval session : sessions) {
+			ranges.addAll(session.activeRanges());
+		}
+		return TimeRanges.normalize(ranges);
+	}
+
+	private static Map<String, List<Range>> connectedByPartition(List<SessionInterval> backendVisits) {
+		Map<String, List<Range>> raw = new HashMap<>();
+		for (SessionInterval visit : backendVisits) {
+			raw.computeIfAbsent(visit.partitionKey(), (key) -> new ArrayList<>()).addAll(visit.connectedRanges());
+		}
+		Map<String, List<Range>> normalized = new HashMap<>(raw.size());
+		for (Map.Entry<String, List<Range>> entry : raw.entrySet()) {
+			normalized.put(entry.getKey(), TimeRanges.normalize(entry.getValue()));
+		}
+		return normalized;
+	}
+
+	private static Set<String> segmentPartitionNames(List<SessionInterval> proxySessions) {
+		Set<String> names = new HashSet<>();
+		for (SessionInterval session : proxySessions) {
+			for (PartitionSegment segment : session.partitionSegments()) {
+				if (!segment.partitionKey().isEmpty()) {
+					names.add(segment.partitionKey());
+				}
+			}
+		}
+		return names;
 	}
 
 	private static SessionInterval candidate(ActorRules.Stream stream, String partitionKey, SessionInterval source,

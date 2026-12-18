@@ -4,6 +4,7 @@ import cc.fascinated.prism.analytics.actor.config.ActorBuildProperties;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
+import cc.fascinated.prism.analytics.actor.repository.ActorOpenActorRepository;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
 import cc.fascinated.prism.analytics.actor.service.ActorSnapshotService;
@@ -27,8 +28,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,18 +55,25 @@ public class SessionPublisher {
 
 	/** Rows per ClickHouse insert, which bounds one batch while a publication writes many actors. */
 	private static final int ROWS_PER_INSERT = 5_000;
+	/** Actor IDs per Postgres statement when the open actor set of a batch changes. */
+	private static final int OPEN_ACTORS_PER_WRITE = 1_000;
 	private static final String TABLE = "actor_sessions";
+	private static final String ORPHANS_EXIST = "SELECT 1 FROM actor_sessions "
+		+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
+		+ "AND publish_revision > {revision:UInt64} LIMIT 1";
 	/**
 	 * Removes the versions a failed attempt left above the published revision. Only a publication that wins the
 	 * compare-and-set advances the revision, so every row above it belongs to an attempt that did not publish.
 	 */
 	private static final String DELETE_ORPHANS = "ALTER TABLE actor_sessions DELETE WHERE project_id = {projectId:UUID} "
 		+ "AND actor_kind = {actorKind:String} AND publish_revision > {revision:UInt64}";
+	private static final String ACTIVITY_KIND = " WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String}";
 	private static final String REVISION_TOTALS = "SELECT count() AS row_count, countIf(superseded = 1) AS tombstone_count, "
 		+ "uniqExact(actor_id) AS actor_count, max(toUnixTimestamp64Milli(ended_at)) AS max_end_ms FROM actor_sessions "
 		+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} AND publish_revision = {revision:UInt64}";
 
 	private final ActorKindRepository actorKindRepository;
+	private final ActorOpenActorRepository openActorRepository;
 	private final ActorSnapshotService actorSnapshotService;
 	private final ProjectRepository projectRepository;
 	private final PackRegistry packRegistry;
@@ -87,6 +95,7 @@ public class SessionPublisher {
 	 * Creates the publisher.
 	 *
 	 * @param actorKindRepository reads the kind row
+	 * @param openActorRepository keeps the open and pending actors of the published revision
 	 * @param actorSnapshotService makes a publication visible through its guarded advance
 	 * @param projectRepository reads the project for existence, deletion and retention
 	 * @param packRegistry resolves the project's pack, which declares the session topology
@@ -103,14 +112,15 @@ public class SessionPublisher {
 	 * @param objectMapper encodes the rows for the inserter
 	 * @param properties the build timing
 	 */
-	public SessionPublisher(ActorKindRepository actorKindRepository, ActorSnapshotService actorSnapshotService,
-		ProjectRepository projectRepository, PackRegistry packRegistry, SessionTopologies sessionTopologies,
-		ActorKindService actorKindService, ActorActivityNames actorActivityNames,
+	public SessionPublisher(ActorKindRepository actorKindRepository, ActorOpenActorRepository openActorRepository,
+		ActorSnapshotService actorSnapshotService, ProjectRepository projectRepository, PackRegistry packRegistry,
+		SessionTopologies sessionTopologies, ActorKindService actorKindService, ActorActivityNames actorActivityNames,
 		ActorMaintenance actorMaintenance, ActorReceiptScanner receiptScanner, ReplayInput replayInput,
 		SessionReader sessionReader, ClickHouseInserter inserter, Client client, ClickHouseMutations mutations,
 		ObjectMapper objectMapper, ActorBuildProperties properties, PlatformTransactionManager transactionManager) {
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
 		this.actorKindRepository = actorKindRepository;
+		this.openActorRepository = openActorRepository;
 		this.actorSnapshotService = actorSnapshotService;
 		this.projectRepository = projectRepository;
 		this.packRegistry = packRegistry;
@@ -173,9 +183,9 @@ public class SessionPublisher {
 	}
 
 	/**
-	 * Publishes the activity gate of a kind with a staged edit, then rebuilds the {@code actor_day} rows. It runs inside
-	 * the publication lock of that kind, after the busy check, so a rival build never rewrites the gate of a kind being
-	 * published.
+	 * Installs a new kind's activity gate or updates it when a staged edit changes which events count. It runs under
+	 * the publication lock, after the kind exists in Postgres. A retry of an unfinished first installation clears any
+	 * earlier writes before reusing the initial rules revision.
 	 *
 	 * @param projectId the project
 	 * @param row the kind being published
@@ -183,11 +193,19 @@ public class SessionPublisher {
 	 */
 	private void publishStagedActivity(UUID projectId, ActorKindRow row, ProjectRow project) {
 		ActorRules staged = actorKindService.stagedRules(row);
-		if (staged == null) {
+		if (row.isActivityInstallPending()) {
+			Map<String, Object> parameters = Map.of("projectId", projectId.toString(), "actorKind", row.getKind());
+			if (!client.queryAll("SELECT 1 FROM actor_activity_names" + ACTIVITY_KIND + " LIMIT 1", parameters).isEmpty()) {
+				mutations.run("ALTER TABLE actor_activity_names DELETE" + ACTIVITY_KIND, parameters);
+			}
+		} else if (staged == null
+			|| Set.copyOf(staged.activity()).equals(Set.copyOf(actorKindService.publishedRules(row).activity()))) {
 			return;
 		}
-		actorActivityNames.publish(projectId, row.getKind(), row.getRevision(), staged);
-		actorMaintenance.reconcileActorDay(projectId, project.getRetentionDays(), LocalDate.now(ZoneOffset.UTC));
+		ActorRules activityRules = staged == null ? actorKindService.publishedRules(row) : staged;
+		actorActivityNames.publish(projectId, row.getKind(), row.getRevision(), activityRules);
+		actorMaintenance.reconcileActorDay(projectId, row.getKind(), project.getRetentionDays(),
+			LocalDate.now(ZoneOffset.UTC));
 	}
 
 	/**
@@ -209,13 +227,12 @@ public class SessionPublisher {
 			return PublicationResult.stopped(PublicationResult.Outcome.PROJECT_UNAVAILABLE,
 				row.getPublishedRevision());
 		}
-		publishStagedActivity(projectId, row, project);
-		Instant horizon = receiptScanner.cappedHorizon(publishAt.minus(properties.asyncFlushAllowance())
-			.minus(properties.safetyMargin()).truncatedTo(ChronoUnit.MILLIS), row.getReceiptUntil());
+		Instant horizon = receiptScanner.horizonFor(publishAt, row.getReceiptUntil());
 		if (row.getReceiptUntil() != null && !horizon.isAfter(row.getReceiptUntil())) {
 			return PublicationResult.stopped(PublicationResult.Outcome.NOTHING_TO_PUBLISH,
 				row.getPublishedRevision());
 		}
+		publishStagedActivity(projectId, row, project);
 		ProjectPack pack = packRegistry.require(project.getType());
 		ActorRules stagedRules = actorKindService.stagedRules(row);
 		ActorRules rules = stagedRules != null ? stagedRules : actorKindService.publishedRules(row);
@@ -223,16 +240,22 @@ public class SessionPublisher {
 		int retentionDays = project.getRetentionDays();
 		Instant floor = publishAt.minus(Duration.ofDays(retentionDays));
 		long newRevision = row.getPublishedRevision() + 1;
+		Map<String, Object> guardParameters = Map.of("projectId", projectId.toString(), "actorKind", actorKind,
+			"revision", row.getPublishedRevision());
 		// Orphans would be counted by the staged-write verification and read as this attempt's own rows.
-		mutations.run(DELETE_ORPHANS, Map.of("projectId", projectId.toString(), "actorKind", actorKind,
-			"revision", row.getPublishedRevision()));
+		if (!client.queryAll(ORPHANS_EXIST, guardParameters).isEmpty()) {
+			mutations.run(DELETE_ORPHANS, guardParameters);
+		}
 
 		// Staged rules change what every session means, so they replay all retained input rather than only the delta.
 		Instant previousHorizon = stagedRules != null ? null : row.getReceiptUntil();
 		List<String> dirtyActors = receiptScanner.scan(projectId, actorKind, rules, row.getPublishedRevision(),
-			new ActorReceiptScanner.ScanWindow(publishAt, horizon, previousHorizon, retentionDays));
+			new ActorReceiptScanner.ScanWindow(publishAt, horizon, previousHorizon, retentionDays,
+				row.isOpenActorsInitialized()));
 
 		StagedWrites staged = new StagedWrites(projectId, actorKind, row.getEpoch());
+		Set<String> openedActors = new HashSet<>();
+		Set<String> closedActors = new HashSet<>();
 		try {
 			for (List<String> batch : SessionReader.readBatches(dirtyActors)) {
 				Map<String, List<SessionRow>> storedByActor = sessionReader.newestVersionsOfActors(projectId,
@@ -241,6 +264,11 @@ public class SessionPublisher {
 					List<SessionInterval> replayed = topology.build(projectId, rules,
 						replayInput.replayActor(projectId, actorKind, actorId, rules, floor.toEpochMilli(),
 							horizon.toEpochMilli()));
+					if (replayed.stream().anyMatch(SessionInterval::isIncomplete)) {
+						openedActors.add(actorId);
+					} else {
+						closedActors.add(actorId);
+					}
 					SessionDiff.Target target = new SessionDiff.Target(projectId, actorKind, actorId, newRevision,
 						retentionDays, publishAt.toEpochMilli());
 					staged.add(SessionDiff.diff(target, replayed, storedByActor.getOrDefault(actorId, List.of())));
@@ -258,8 +286,31 @@ public class SessionPublisher {
 		if (!advanced) {
 			return PublicationResult.stopped(PublicationResult.Outcome.REVISION_CHANGED, row.getPublishedRevision());
 		}
+		updateOpenActors(projectId, actorKind, openedActors, closedActors);
 		return new PublicationResult(PublicationResult.Outcome.PUBLISHED, newRevision, dirtyActors.size(),
 			staged.rowsWritten, Set.copyOf(staged.touchedDays));
+	}
+
+	/**
+	 * Applies the open or pending actor changes of the replayed actors to Postgres. Runs after the published revision
+	 * advanced and in the same transaction, so a failed or lost publication leaves the previous set untouched.
+	 *
+	 * @param projectId the project
+	 * @param actorKind the actor kind
+	 * @param openedActors the replayed actors whose new sessions are open or pending
+	 * @param closedActors the replayed actors whose new sessions are all closed
+	 */
+	private void updateOpenActors(UUID projectId, String actorKind, Set<String> openedActors, Set<String> closedActors) {
+		List<String> opened = new ArrayList<>(openedActors);
+		for (int start = 0; start < opened.size(); start += OPEN_ACTORS_PER_WRITE) {
+			List<String> chunk = opened.subList(start, Math.min(start + OPEN_ACTORS_PER_WRITE, opened.size()));
+			openActorRepository.addOpen(projectId, actorKind, chunk.toArray(String[]::new));
+		}
+		List<String> closed = new ArrayList<>(closedActors);
+		for (int start = 0; start < closed.size(); start += OPEN_ACTORS_PER_WRITE) {
+			List<String> chunk = closed.subList(start, Math.min(start + OPEN_ACTORS_PER_WRITE, closed.size()));
+			openActorRepository.removeOpen(projectId, actorKind, chunk.toArray(String[]::new));
+		}
 	}
 
 	/**

@@ -6,6 +6,7 @@ import com.clickhouse.client.api.query.GenericRecord;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,7 @@ public class ActorDayBackfillService {
 	 * counts them all. Kept identical to the view's filter in {@code V53__actor_day_mv.sql}.
 	 */
 	private static final String ACTIVE_NAMES = "SELECT project_id, actor_kind, event_name FROM actor_activity_names "
+		+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
 		+ "GROUP BY project_id, actor_kind, event_name HAVING argMax(active, revision) = 1";
 	private static final String ACTIVE_FILTER = "((project_id, actor_kind, event_name) IN (" + ACTIVE_NAMES + ") "
 		+ "OR (project_id, actor_kind, '') IN (" + ACTIVE_NAMES + "))";
@@ -45,6 +47,9 @@ public class ActorDayBackfillService {
 	private static final String COMPLETE_MONTHS = "SELECT month FROM actor_day_backfill_progress "
 		+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
 		+ "GROUP BY month HAVING argMax(state, updated_at) = 'complete'";
+	private static final String ALL_COMPLETE_MONTHS = "SELECT project_id, actor_kind, month "
+		+ "FROM actor_day_backfill_progress "
+		+ "GROUP BY project_id, actor_kind, month HAVING argMax(state, updated_at) = 'complete'";
 
 	private final Client client;
 
@@ -67,8 +72,13 @@ public class ActorDayBackfillService {
 	 * @throws RuntimeException when the unit fails; the progress row is not written, so the same unit runs next time
 	 */
 	public boolean runNextUnit(List<ActorBackfillTarget> targets, LocalDate today) {
+		if (targets.isEmpty()) {
+			return false;
+		}
+		Map<KindKey, Set<YearMonth>> completeByKind = allCompletedMonths();
 		for (ActorBackfillTarget target : targets) {
-			Set<YearMonth> completeMonths = completedMonths(target.projectId(), target.kind());
+			Set<YearMonth> completeMonths = completeByKind.getOrDefault(new KindKey(target.projectId(), target.kind()),
+				Set.of());
 			for (YearMonth month : retainedMonths(target.retentionDays(), today)) {
 				if (!completeMonths.contains(month)) {
 					backfillUnit(target.projectId(), target.kind(), month, today);
@@ -118,6 +128,20 @@ public class ActorDayBackfillService {
 			months.add(YearMonth.of(yearMonth / 100, yearMonth % 100));
 		}
 		return months;
+	}
+
+	private Map<KindKey, Set<YearMonth>> allCompletedMonths() {
+		Map<KindKey, Set<YearMonth>> months = new HashMap<>();
+		for (GenericRecord record : client.queryAll(ALL_COMPLETE_MONTHS)) {
+			KindKey key = new KindKey(record.getUUID("project_id"), record.getString("actor_kind"));
+			int yearMonth = record.getInteger("month");
+			months.computeIfAbsent(key, (ignored) -> new HashSet<>())
+				.add(YearMonth.of(yearMonth / 100, yearMonth % 100));
+		}
+		return months;
+	}
+
+	private record KindKey(UUID projectId, String actorKind) {
 	}
 
 	/**

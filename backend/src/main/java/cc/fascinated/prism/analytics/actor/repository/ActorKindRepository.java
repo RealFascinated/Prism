@@ -37,6 +37,7 @@ public interface ActorKindRepository extends JpaRepository<ActorKindRow, UUID> {
 	 */
 	@Query("SELECT new cc.fascinated.prism.analytics.actor.model.ActorBackfillTarget(k.projectId, k.kind, p.retentionDays) "
 		+ "FROM ActorKindRow k, ProjectRow p WHERE p.id = k.projectId AND p.deletionRequestedAt IS NULL "
+		+ "AND k.activityInstallPending = FALSE "
 		+ "ORDER BY k.projectId, k.kind")
 	List<ActorBackfillTarget> findBackfillTargets();
 
@@ -48,23 +49,63 @@ public interface ActorKindRepository extends JpaRepository<ActorKindRow, UUID> {
 	 * @param page the first page of candidates, sized to the most kinds one run publishes
 	 * @return the candidate kinds, in the order they should be built
 	 */
-	@Query("SELECT k FROM ActorKindRow k, ProjectRow p WHERE p.id = k.projectId AND p.deletionRequestedAt IS NULL "
+	@Query("SELECT k.projectId AS projectId, k.kind AS kind, k.receiptUntil AS receiptUntil, "
+		+ "k.builtAt AS builtAt, k.publishedRevision AS publishedRevision, p.retentionDays AS retentionDays, "
+		+ "CASE WHEN k.pendingRules IS NULL THEN false ELSE true END AS pendingEdit, "
+		+ "k.activityInstallPending AS activityInstallPending, "
+		+ "k.openActorsInitialized AS openActorsInitialized "
+		+ "FROM ActorKindRow k, ProjectRow p WHERE p.id = k.projectId AND p.deletionRequestedAt IS NULL "
 		+ "AND k.fenced = FALSE ORDER BY k.lastAttemptedAt ASC NULLS FIRST, k.builtAt ASC NULLS FIRST, k.projectId, k.kind")
-	List<ActorKindRow> findBuildCandidates(Pageable page);
+	List<BuildCandidate> findBuildCandidates(Pageable page);
 
 	/**
-	 * Records that the build attempted a kind, so the next run considers the others first. Called for every candidate of
-	 * a run before any of them is published.
+	 * Records the whole run's attempts before publication so the next run considers other candidates first.
 	 *
-	 * @param projectId the project
-	 * @param kind the kind name
+	 * @param projectIds the projects in candidate order
+	 * @param kinds the matching kind names in candidate order
 	 * @param attemptedAt the time of the attempt
-	 * @return the number of kinds updated, 1 when the kind exists
 	 */
-	@Modifying(flushAutomatically = true, clearAutomatically = true)
-	@Query("UPDATE ActorKindRow k SET k.lastAttemptedAt = :attemptedAt WHERE k.projectId = :projectId AND k.kind = :kind")
-	int markAttempted(@Param("projectId") UUID projectId, @Param("kind") String kind,
-		@Param("attemptedAt") Instant attemptedAt);
+	@Modifying
+	@Query(value = """
+		UPDATE actor_kinds AS kind SET last_attempted_at = :attemptedAt
+		FROM unnest(CAST(:projectIds AS uuid[]), CAST(:kinds AS text[])) AS target(project_id, kind_name)
+		WHERE kind.project_id = target.project_id AND kind.kind = target.kind_name""", nativeQuery = true)
+	void markAttempted(UUID[] projectIds, String[] kinds, Instant attemptedAt);
+
+	/**
+	 * Advances the coverage of idle kinds in one statement, without a new revision because their sessions did not change.
+	 * Each kind still has the receipt watermark, built time and unedited, unpending state the batch read.
+	 *
+	 * @param projectIds the projects in candidate order
+	 * @param kinds the matching kind names
+	 * @param expectedReceiptUntil the watermark each kind had when the batch read it
+	 * @param newReceiptUntil the watermark each kind reaches, paired with {@code projectIds} and {@code kinds}
+	 * @param builtAt the frozen build time
+	 */
+	@Modifying
+	@Query(value = """
+		UPDATE actor_kinds AS kind SET receipt_until = target.new_receipt_until, built_at = :builtAt
+		FROM unnest(CAST(:projectIds AS uuid[]), CAST(:kinds AS text[]),
+			CAST(:expectedReceiptUntil AS timestamptz[]), CAST(:newReceiptUntil AS timestamptz[]))
+			AS target(project_id, kind_name, expected_receipt_until, new_receipt_until)
+		WHERE kind.project_id = target.project_id AND kind.kind = target.kind_name
+			AND kind.fenced = FALSE AND kind.pending_rules IS NULL AND kind.activity_install_pending = FALSE
+			AND kind.open_actors_initialized = TRUE AND kind.built_at IS NOT NULL
+			AND kind.receipt_until = target.expected_receipt_until""", nativeQuery = true)
+	void advanceIdleWatermarks(UUID[] projectIds, String[] kinds, Instant[] expectedReceiptUntil,
+		Instant[] newReceiptUntil, Instant builtAt);
+
+	interface BuildCandidate {
+		UUID getProjectId();
+		String getKind();
+		Instant getReceiptUntil();
+		Instant getBuiltAt();
+		long getPublishedRevision();
+		int getRetentionDays();
+		boolean isPendingEdit();
+		boolean isActivityInstallPending();
+		boolean isOpenActorsInitialized();
+	}
 
 	/**
 	 * Reads one kind of a project.
@@ -198,7 +239,8 @@ public interface ActorKindRepository extends JpaRepository<ActorKindRow, UUID> {
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(value = "UPDATE actor_kinds SET published_revision = :publishedRevision, receipt_until = :receiptUntil, "
 		+ "built_at = :builtAt, history_from = COALESCE(history_from, CAST(:historyFrom AS timestamptz)), "
-		+ "rules = COALESCE(pending_rules, rules), pending_rules = NULL "
+		+ "rules = COALESCE(pending_rules, rules), pending_rules = NULL, activity_install_pending = FALSE, "
+	+ "open_actors_initialized = TRUE "
 		+ "WHERE project_id = :projectId AND kind = :kind AND epoch = :epoch AND revision = :revision "
 		+ "AND published_revision = :expectedPublishedRevision AND fenced = FALSE "
 		+ "AND receipt_until IS NOT DISTINCT FROM CAST(:expectedReceiptUntil AS timestamptz)", nativeQuery = true)

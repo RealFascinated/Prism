@@ -58,17 +58,14 @@ class ActorSnapshotTests extends IntegrationTestBase {
 		publishState(projectId, 1);
 		ActorSnapshot atOne = snapshots.snapshot(projectId, KIND, windowStart(), windowEnd());
 		assertThat(visibleEnds(projectId, atOne)).containsExactly(BASE + 60_000);
-		assertThat(atOne.carryInMaxEnd()).isEqualTo(Instant.ofEpochMilli(BASE + 60_000));
 
 		publishState(projectId, 2);
 		ActorSnapshot atTwo = snapshots.snapshot(projectId, KIND, windowStart(), windowEnd());
 		assertThat(visibleEnds(projectId, atTwo)).containsExactly(BASE + 90_000);
-		assertThat(atTwo.carryInMaxEnd()).isEqualTo(Instant.ofEpochMilli(BASE + 90_000));
 
 		publishState(projectId, 3);
 		ActorSnapshot atThree = snapshots.snapshot(projectId, KIND, windowStart(), windowEnd());
 		assertThat(visibleEnds(projectId, atThree)).isEmpty();
-		assertThat(atThree.carryInMaxEnd()).isNull();
 	}
 
 	@Test
@@ -81,7 +78,6 @@ class ActorSnapshotTests extends IntegrationTestBase {
 		ActorSnapshot other = snapshots.snapshot(otherProjectId, KIND, windowStart(), windowEnd());
 
 		assertThat(visibleEnds(otherProjectId, other)).containsExactly(BASE + 120_000);
-		assertThat(other.carryInMaxEnd()).isEqualTo(Instant.ofEpochMilli(BASE + 120_000));
 	}
 
 	@Test
