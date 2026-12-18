@@ -1,9 +1,9 @@
 package cc.fascinated.prism.minecraft.bungee.command;
 
+import cc.fascinated.prism.minecraft.bungee.BungeeChat;
 import cc.fascinated.prism.minecraft.command.PrismCommands;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.md_5.bungee.api.CommandSender;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.plugin.Plugin;
@@ -42,7 +42,7 @@ public final class BungeeCommands {
 
 		@Override
 		public void reply(Component message) {
-			source.sendMessage(PlainTextComponentSerializer.plainText().serialize(message));
+			BungeeChat.send(source, message);
 		}
 	}
 }

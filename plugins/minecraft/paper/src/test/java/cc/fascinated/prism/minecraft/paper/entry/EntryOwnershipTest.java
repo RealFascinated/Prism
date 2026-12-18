@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -106,7 +107,8 @@ class EntryOwnershipTest {
 		assertEquals(List.of(guidance), runtime.status().faults());
 		List<Component> messages = new ArrayList<>();
 		runtime.notifyAdminJoin(true, messages::add);
-		assertEquals(List.of(Component.text("Prism: " + guidance.detail())), messages);
+		assertEquals(List.of("Prism » ⚠ " + guidance.detail()),
+			messages.stream().map(PlainTextComponentSerializer.plainText()::serialize).toList());
 	}
 
 	@Test

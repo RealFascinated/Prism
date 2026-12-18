@@ -58,7 +58,7 @@ final class PrismCommandsTest {
 		execute(player, "prism reload");
 		harness.scheduler.drainAsync();
 
-		Assertions.assertEquals(List.of("You do not have permission to reload Prism."), player.replies);
+		Assertions.assertEquals(List.of("Prism » ⚠ You do not have permission to reload Prism."), player.replies);
 		Assertions.assertEquals(1, harness.destinations.size());
 		Assertions.assertFalse(harness.destinations.get(0).closed);
 	}
@@ -71,7 +71,7 @@ final class PrismCommandsTest {
 		execute(admin, "prism reload");
 		awaitReply(admin, "Players tracked");
 
-		Assertions.assertEquals("Prism configuration reloaded.", admin.replies.get(0));
+		Assertions.assertEquals("Prism » ✔ Configuration reloaded.", admin.replies.get(0));
 	}
 
 	@Test
@@ -92,9 +92,9 @@ final class PrismCommandsTest {
 		harness.configFile.replaceText(PluginHarness.configText("Survival", PluginHarness.SERVER_ID, "rotated-key-value"));
 
 		execute(admin, "prism reload");
-		awaitReply(admin, "Prism could not reload");
+		awaitReply(admin, "Configuration could not be reloaded");
 
-		Assertions.assertEquals(List.of("Prism could not reload its configuration. Check the server log."), admin.replies);
+		Assertions.assertEquals(List.of("Prism » ⚠ Configuration could not be reloaded. Check the server log."), admin.replies);
 	}
 
 	@Test
@@ -108,18 +108,48 @@ final class PrismCommandsTest {
 		Assertions.assertEquals(List.of("link", "status", "reload"), suggest(admin, "prism "));
 	}
 
+	@Test
+	void testHelpListsOnlyPermittedCommandsWithDescriptions() {
+		PluginHarness.RecordingSender player = PluginHarness.RecordingSender.player();
+		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
+
+		execute(player, "prism");
+		Assertions.assertEquals(List.of(
+			"Prism » Commands",
+			"/prism status - Shows Prism's delivery status."
+		), player.replies);
+
+		execute(admin, "prism");
+		Assertions.assertEquals(List.of(
+			"Prism » Commands",
+			"/prism status - Shows Prism's delivery status.",
+			"/prism reload - Reloads the configuration.",
+			"/prism link <key> - Saves a secret key for this project and checks that Prism accepts it."
+		), admin.replies);
+	}
+
+	@Test
+	void testUnknownSubcommandShowsHelpScreen() {
+		PluginHarness.RecordingSender player = PluginHarness.RecordingSender.player();
+
+		manager.commandExecutor().executeCommand(player, "prism nonsense").exceptionally((failure) -> null).join();
+
+		Assertions.assertEquals("Prism » Commands", player.replies.get(0));
+		Assertions.assertTrue(player.replies.get(1).startsWith("/prism status - "), player.replies::toString);
+	}
+
 	static Stream<Arguments> linkOutcomes() {
 		return Stream.of(
-			Arguments.of("Linked.", (Consumer<PluginHarness>) (harness) -> { }),
-			Arguments.of("The key was saved, but Prism did not accept this server.",
+			Arguments.of("Prism » ✔ Linked.", (Consumer<PluginHarness>) (harness) -> { }),
+			Arguments.of("Prism » ⚠ The key was saved, but Prism did not accept this server.",
 				(Consumer<PluginHarness>) (harness) -> harness.failNextRegistrationsWith(ConnectionState.UNAUTHORIZED)),
-			Arguments.of("The key was saved, but Prism did not accept this server.",
+			Arguments.of("Prism » ⚠ The key was saved, but Prism did not accept this server.",
 				(Consumer<PluginHarness>) (harness) -> harness.failNextRegistrationsWith(ConnectionState.UNREACHABLE)),
-			Arguments.of("The key was saved, but Prism did not accept this server.",
+			Arguments.of("Prism » ⚠ The key was saved, but Prism did not accept this server.",
 				(Consumer<PluginHarness>) (harness) -> harness.failNextRegistrationsWith(ConnectionState.INVALID_URL)),
-			Arguments.of("The key was saved, but Prism did not accept this server.",
+			Arguments.of("Prism » ⚠ The key was saved, but Prism did not accept this server.",
 				(Consumer<PluginHarness>) (harness) -> harness.failNextRegistrationsWith(ConnectionState.SERVER_DELETED)),
-			Arguments.of("The key was saved, but Prism did not accept this server.",
+			Arguments.of("Prism » ⚠ The key was saved, but Prism did not accept this server.",
 				(Consumer<PluginHarness>) (harness) -> harness.rejectNextRegistrationsWith(ConnectionState.OK))
 		);
 	}
@@ -131,7 +161,7 @@ final class PrismCommandsTest {
 
 		execute(player, "prism link " + NEW_KEY);
 
-		Assertions.assertEquals(List.of("You do not have permission to link Prism."), player.replies);
+		Assertions.assertEquals(List.of("Prism » ⚠ You do not have permission to link Prism."), player.replies);
 		Assertions.assertEquals(configBefore, harness.configFile.currentText());
 		Assertions.assertEquals(1, harness.destinations.size());
 	}
@@ -159,7 +189,7 @@ final class PrismCommandsTest {
 		harness.scheduler.drainAsync();
 		execute(admin, "prism status");
 
-		Assertions.assertTrue(admin.replies.get(0).startsWith("Chat commands can be logged"), admin.replies::toString);
+		Assertions.assertTrue(admin.replies.get(0).startsWith("Prism » ⚠ Chat commands can be logged"), admin.replies::toString);
 		Assertions.assertTrue(admin.replies.stream().anyMatch((line) -> line.startsWith(expectedReplyPrefix)), admin.replies::toString);
 		List<String> everything = new ArrayList<>(admin.replies);
 		everything.addAll(harness.log.all());

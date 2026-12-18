@@ -265,23 +265,23 @@ run_platform() {
 	configure_prism "$config" "$PRISM_URL" "$PRISM_API_KEY" "smoke-$platform"
 	mark_phase
 	console "$RELOAD_COMMAND"
-	check "reload applies the new config" wait_for_pattern "Prism configuration reloaded" "$SERVER_LOG" 60
-	check "status reports Healthy once a send is accepted" wait_for_status "State: Healthy"
+	check "reload applies the new config" wait_for_pattern "Configuration reloaded" "$SERVER_LOG" 60
+	check "status reports Exporting once a send is accepted" wait_for_status "State: Exporting"
 
 	configure_prism "$config" "$UNREACHABLE_URL" "$PRISM_API_KEY" "smoke-$platform"
 	mark_phase
 	console "$RELOAD_COMMAND"
-	check "unreachable backend shows a last error in status" wait_for_status "Last error: [0-9]{4}-"
+	check "unreachable backend shows a last error in status" wait_for_status "Last error: (just now|[0-9]+)"
 
 	configure_prism "$config" "$PRISM_URL" "$INVALID_KEY" "smoke-$platform"
 	mark_phase
 	console "$RELOAD_COMMAND"
-	check "rejected key shows a last error in status" wait_for_status "Last error: [0-9]{4}-"
+	check "rejected key shows a last error in status" wait_for_status "Last error: (just now|[0-9]+)"
 
 	configure_prism "$config" "$PRISM_URL" "$PRISM_API_KEY" "smoke-$platform"
 	mark_phase
 	console "$RELOAD_COMMAND"
-	check "restoring the key recovers to Healthy" wait_for_status "State: Healthy"
+	check "restoring the key recovers to Exporting" wait_for_status "State: Exporting"
 
 	check "API key never appears in the server log" bash -c "! grep -qF -- '$PRISM_API_KEY' '$SERVER_LOG'"
 	check "no plugin errors or exceptions in the log" bash -c "! grep -E 'ERROR\\]|Exception' '$SERVER_LOG' | grep -qi prism"

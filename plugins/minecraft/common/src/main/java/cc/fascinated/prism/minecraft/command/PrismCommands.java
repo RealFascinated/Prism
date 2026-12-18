@@ -3,9 +3,12 @@ package cc.fascinated.prism.minecraft.command;
 import cc.fascinated.prism.minecraft.config.SecretKeyFormat;
 import cc.fascinated.prism.minecraft.lifecycle.LinkResult;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
+import cc.fascinated.prism.minecraft.message.Messages;
 import cc.fascinated.prism.minecraft.status.PluginFault;
 import cc.fascinated.prism.minecraft.status.StatusRenderer;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import net.kyori.adventure.text.Component;
 import org.incendo.cloud.CommandManager;
@@ -64,17 +67,17 @@ public final class PrismCommands {
 					case STATUS -> StatusRenderer.render(runtime.status()).forEach(sender::reply);
 					case RELOAD -> {
 						if (!manager.testPermission(sender, ADMIN_ACTION_PERMISSION).allowed()) {
-							sender.reply(Component.text("You do not have permission to reload Prism."));
+							sender.reply(Messages.error("You do not have permission to reload Prism."));
 							return;
 						}
 						runtime.reloadAsync()
 							.thenAccept((status) -> {
 								afterReload.run();
-								sender.reply(Component.text("Prism configuration reloaded."));
+								sender.reply(Messages.success("Configuration reloaded."));
 								StatusRenderer.render(status).forEach(sender::reply);
 							})
 							.exceptionally((failure) -> {
-								sender.reply(Component.text("Prism could not reload its configuration. Check the server log."));
+								sender.reply(Messages.error("Configuration could not be reloaded. Check the server log."));
 								return null;
 							});
 					}
@@ -100,21 +103,21 @@ public final class PrismCommands {
 	 */
 	private static <C extends Sender> void link(CommandManager<C> manager, PluginRuntime<?> runtime, C sender, String apiKey) {
 		if (!manager.testPermission(sender, ADMIN_ACTION_PERMISSION).allowed()) {
-			sender.reply(Component.text("You do not have permission to link Prism."));
+			sender.reply(Messages.error("You do not have permission to link Prism."));
 			return;
 		}
 		String problem = SecretKeyFormat.problemWith(apiKey);
 		if (problem != null) {
-			sender.reply(Component.text(problem));
+			sender.reply(Messages.error(problem));
 			return;
 		}
 		if (!sender.isConsole()) {
-			sender.reply(Component.text("Chat commands can be logged by the server. Use the console to keep the key private."));
+			sender.reply(Messages.warning("Chat commands can be logged by the server. Use the console to keep the key private."));
 		}
 		runtime.linkAsync(apiKey)
-			.thenAccept(result -> sender.reply(Component.text(linkMessage(result))))
+			.thenAccept(result -> sender.reply(linkMessage(result)))
 			.exceptionally(failure -> {
-				sender.reply(Component.text("The key could not be checked. Run the command again."));
+				sender.reply(Messages.error("The key could not be checked. Run the command again."));
 				return null;
 			});
 	}
@@ -125,21 +128,26 @@ public final class PrismCommands {
 	 * @param result what the link did
 	 * @return the one-line reply
 	 */
-	private static String linkMessage(LinkResult result) {
+	private static Component linkMessage(LinkResult result) {
 		PluginFault problem = result.problem();
 		if (problem == null) {
-			return "Linked. Prism accepted the secret key and this server is registered.";
+			return Messages.success("Linked. Prism accepted the secret key and this server is registered.");
 		}
 		if (!result.saved()) {
-			return "The key was not saved. " + problem.detail();
+			return Messages.error("The key was not saved. " + problem.detail());
 		}
-		return "The key was saved, but Prism did not accept this server. " + problem.detail();
+		return Messages.error("The key was saved, but Prism did not accept this server. " + problem.detail());
 	}
 
 	private static <C extends Sender> void showUsage(CommandManager<C> manager, String commandName, C sender) {
-		sender.reply(Component.text(manager.testPermission(sender, ADMIN_ACTION_PERMISSION).allowed()
-			? "Usage: /" + commandName + " status|reload, or /" + commandName + " link <api_key>"
-			: "Usage: /" + commandName + " status"));
+		List<Component> lines = new ArrayList<>();
+		lines.add(Messages.header("Commands"));
+		lines.add(Messages.usage(commandName + " status", "Shows Prism's delivery status.", null));
+		if (manager.testPermission(sender, ADMIN_ACTION_PERMISSION).allowed()) {
+			lines.add(Messages.usage(commandName + " reload", "Reloads the configuration.", null));
+			lines.add(Messages.usage(commandName + " link", "Saves a secret key for this project and checks that Prism accepts it.", "<key>"));
+		}
+		lines.forEach(sender::reply);
 	}
 
 	public interface Sender {

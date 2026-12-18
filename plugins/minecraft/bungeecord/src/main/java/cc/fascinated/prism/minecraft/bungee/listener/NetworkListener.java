@@ -1,5 +1,6 @@
 package cc.fascinated.prism.minecraft.bungee.listener;
 
+import cc.fascinated.prism.minecraft.bungee.BungeeChat;
 import cc.fascinated.prism.minecraft.command.PrismCommands;
 import cc.fascinated.prism.minecraft.entry.PlatformDetector;
 import cc.fascinated.prism.minecraft.entry.ProxyLinkMessage;
@@ -8,7 +9,6 @@ import cc.fascinated.prism.minecraft.proxy.ProxySessions;
 import java.net.InetSocketAddress;
 import java.util.OptionalInt;
 import java.util.function.BooleanSupplier;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.connection.Server;
 import net.md_5.bungee.api.event.PlayerDisconnectEvent;
@@ -41,7 +41,7 @@ public final class NetworkListener implements Listener {
 			virtualHost == null ? null : virtualHost.getHostString(), player::getAddress,
 			OptionalInt.of(player.getPendingConnection().getVersion()));
 		runtime.notifyAdminJoin(player.hasPermission(PrismCommands.ADMIN_PERMISSION),
-			(message) -> player.sendMessage(PlainTextComponentSerializer.plainText().serialize(message)));
+			(message) -> BungeeChat.send(player, message));
 	}
 
 	/**

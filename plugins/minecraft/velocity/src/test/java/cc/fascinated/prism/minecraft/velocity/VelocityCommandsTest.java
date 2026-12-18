@@ -54,7 +54,7 @@ final class VelocityCommandsTest {
 
 		dispatcher.execute("prismv status", player.source());
 
-		Assertions.assertTrue(player.replies.contains("Server: Survival"), player.replies.toString());
+		Assertions.assertTrue(player.replies.stream().anyMatch((line) -> line.contains("Server: Survival")), player.replies.toString());
 	}
 
 	@Test

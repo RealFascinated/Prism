@@ -1,5 +1,6 @@
 package cc.fascinated.prism.minecraft.notice;
 
+import cc.fascinated.prism.minecraft.message.Messages;
 import cc.fascinated.prism.minecraft.platform.PluginLog;
 import cc.fascinated.prism.minecraft.status.PluginFault;
 import cc.fascinated.prism.minecraft.status.PluginStatus;
@@ -88,7 +89,7 @@ public final class AdminNotifier {
 	}
 
 	private Component notice(PluginFault fault) {
-		return Component.text("Prism: " + actionMessage(fault));
+		return Messages.error(actionMessage(fault));
 	}
 
 	/**
