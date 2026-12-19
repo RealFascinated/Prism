@@ -1,6 +1,6 @@
 package cc.fascinated.prism.platform.plugin.controller;
 
-import cc.fascinated.prism.platform.plugin.dto.PluginManifestResponse;
+import cc.fascinated.prism.platform.plugin.dto.PluginUpdateResponse;
 import cc.fascinated.prism.platform.plugin.service.PluginUpdateService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The Minecraft plugin manifest location. Public, so the download page can reach it before anyone signs in.
+ * The Minecraft plugin update locations. Public, so the download page can reach them before anyone signs in.
  */
 @RestController
 @RequestMapping("/api/v1/plugins/minecraft/update")
@@ -22,15 +22,15 @@ public class PluginUpdateController {
 	}
 
 	/**
-	 * Returns where the plugin manifest is published.
+	 * Returns the full URLs of the plugin manifest and its signature.
 	 *
-	 * @return the manifest URL
+	 * @return the manifest and signature URLs
 	 */
-	@Operation(summary = "Get the Minecraft plugin manifest URL")
-	@ApiResponse(responseCode = "200", description = "The absolute URL of the plugin manifest")
+	@Operation(summary = "Get the Minecraft plugin manifest and signature URLs")
+	@ApiResponse(responseCode = "200", description = "Absolute URLs of the signed plugin manifest and its detached signature")
 	@ApiResponse(responseCode = "404", description = "Plugin updates are not configured on this server")
 	@GetMapping
-	public PluginManifestResponse manifestUrl() {
-		return pluginUpdateService.manifestUrl();
+	public PluginUpdateResponse minecraftUpdate() {
+		return pluginUpdateService.minecraftUpdate();
 	}
 }

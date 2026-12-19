@@ -1223,8 +1223,8 @@ export interface paths {
 			path?: never
 			cookie?: never
 		}
-		/** Get the Minecraft plugin manifest URL */
-		get: operations["manifestUrl"]
+		/** Get the Minecraft plugin manifest and signature URLs */
+		get: operations["minecraftUpdate"]
 		put?: never
 		post?: never
 		delete?: never
@@ -3193,8 +3193,9 @@ export interface components {
 			type: string
 			label: string
 		}
-		PluginManifestResponse: {
+		PluginUpdateResponse: {
 			manifestUrl: string
+			signatureUrl: string
 		}
 		AuditEventPage: {
 			events: components["schemas"]["AuditEventResponse"][]
@@ -8393,7 +8394,7 @@ export interface operations {
 			}
 		}
 	}
-	manifestUrl: {
+	minecraftUpdate: {
 		parameters: {
 			query?: never
 			header?: never
@@ -8402,13 +8403,13 @@ export interface operations {
 		}
 		requestBody?: never
 		responses: {
-			/** @description The absolute URL of the plugin manifest */
+			/** @description Absolute URLs of the signed plugin manifest and its detached signature */
 			200: {
 				headers: {
 					[name: string]: unknown
 				}
 				content: {
-					"*/*": components["schemas"]["PluginManifestResponse"]
+					"*/*": components["schemas"]["PluginUpdateResponse"]
 				}
 			}
 			/** @description Plugin updates are not configured on this server */

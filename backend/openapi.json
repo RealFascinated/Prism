@@ -6683,15 +6683,15 @@
     "/api/v1/plugins/minecraft/update" : {
       "get" : {
         "tags" : [ "plugin-update-controller" ],
-        "summary" : "Get the Minecraft plugin manifest URL",
-        "operationId" : "manifestUrl",
+        "summary" : "Get the Minecraft plugin manifest and signature URLs",
+        "operationId" : "minecraftUpdate",
         "responses" : {
           "200" : {
-            "description" : "The absolute URL of the plugin manifest",
+            "description" : "Absolute URLs of the signed plugin manifest and its detached signature",
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/PluginManifestResponse"
+                  "$ref" : "#/components/schemas/PluginUpdateResponse"
                 }
               }
             }
@@ -11022,14 +11022,17 @@
         },
         "required" : [ "label", "type" ]
       },
-      "PluginManifestResponse" : {
+      "PluginUpdateResponse" : {
         "type" : "object",
         "properties" : {
           "manifestUrl" : {
             "type" : "string"
+          },
+          "signatureUrl" : {
+            "type" : "string"
           }
         },
-        "required" : [ "manifestUrl" ]
+        "required" : [ "manifestUrl", "signatureUrl" ]
       },
       "AuditEventPage" : {
         "type" : "object",

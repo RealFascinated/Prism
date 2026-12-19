@@ -141,8 +141,13 @@ prism:
     # MaxMind license key. Without it no database is downloaded and the geography status reports the key as missing.
     license-key: ${GEO_LICENSE_KEY:}
   plugins:
-    # Absolute https URL of the Minecraft plugin manifest. Empty turns the update endpoint off.
-    manifest-url: ${PRISM_PLUGINS_MANIFEST_URL:}
+    # Base https URL of the S3 endpoint hosting plugin builds. Empty turns the update endpoint off.
+    s3-url: ${PRISM_PLUGINS_S3_URL:https://s3.fascinated.cc}
+    # Bucket holding the plugin builds.
+    bucket: ${PRISM_PLUGINS_BUCKET:prism-plugins}
+    minecraft:
+      # Folder in the bucket holding the Minecraft builds and manifest.json.
+      path: ${PRISM_PLUGINS_MINECRAFT_PATH:minecraft}
   totp:
     encryption-key: ${TOTP_ENCRYPTION_KEY}
     encryption-key-id: ${TOTP_ENCRYPTION_KEY_ID}
