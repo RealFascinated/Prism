@@ -6683,11 +6683,11 @@
     "/api/v1/plugins/minecraft/update" : {
       "get" : {
         "tags" : [ "plugin-update-controller" ],
-        "summary" : "Get the Minecraft plugin manifest and signature URLs",
+        "summary" : "Get the current Minecraft plugin builds",
         "operationId" : "minecraftUpdate",
         "responses" : {
           "200" : {
-            "description" : "Absolute URLs of the signed plugin manifest and its detached signature",
+            "description" : "The current version and, for each platform, its download URL, checksum, size and signature",
             "content" : {
               "*/*" : {
                 "schema" : {
@@ -6698,6 +6698,16 @@
           },
           "404" : {
             "description" : "Plugin updates are not configured on this server",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "502" : {
+            "description" : "The plugin manifest could not be read from storage",
             "content" : {
               "application/problem+json" : {
                 "schema" : {
@@ -11022,17 +11032,59 @@
         },
         "required" : [ "label", "type" ]
       },
+      "PluginArtifact" : {
+        "type" : "object",
+        "properties" : {
+          "downloadUrl" : {
+            "type" : "string"
+          },
+          "file" : {
+            "type" : "string"
+          },
+          "sha256" : {
+            "type" : "string"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "signature" : {
+            "type" : "string",
+            "description" : "Base64 Ed25519 signature of this build. Verify it with the plugin's public key before trusting the jar."
+          }
+        },
+        "required" : [ "downloadUrl", "file", "sha256", "signature", "size" ]
+      },
+      "PluginPlatforms" : {
+        "type" : "object",
+        "properties" : {
+          "paper" : {
+            "$ref" : "#/components/schemas/PluginArtifact"
+          },
+          "velocity" : {
+            "$ref" : "#/components/schemas/PluginArtifact"
+          },
+          "bungeecord" : {
+            "$ref" : "#/components/schemas/PluginArtifact"
+          }
+        },
+        "required" : [ "bungeecord", "paper", "velocity" ]
+      },
       "PluginUpdateResponse" : {
         "type" : "object",
         "properties" : {
-          "manifestUrl" : {
+          "version" : {
             "type" : "string"
           },
-          "signatureUrl" : {
-            "type" : "string"
+          "releasedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "platforms" : {
+            "$ref" : "#/components/schemas/PluginPlatforms"
           }
         },
-        "required" : [ "manifestUrl", "signatureUrl" ]
+        "required" : [ "platforms", "releasedAt", "version" ]
       },
       "AuditEventPage" : {
         "type" : "object",

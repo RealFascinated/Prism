@@ -1,4 +1,6 @@
 package cc.fascinated.prism.platform.plugin.dto;
 
-public record PluginUpdateResponse(String manifestUrl, String signatureUrl) {
+import java.time.Instant;
+
+public record PluginUpdateResponse(String version, Instant releasedAt, PluginPlatforms platforms) {
 }

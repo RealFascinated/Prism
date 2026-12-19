@@ -1223,7 +1223,7 @@ export interface paths {
 			path?: never
 			cookie?: never
 		}
-		/** Get the Minecraft plugin manifest and signature URLs */
+		/** Get the current Minecraft plugin builds */
 		get: operations["minecraftUpdate"]
 		put?: never
 		post?: never
@@ -3193,9 +3193,25 @@ export interface components {
 			type: string
 			label: string
 		}
+		PluginArtifact: {
+			downloadUrl: string
+			file: string
+			sha256: string
+			/** Format: int64 */
+			size: number
+			/** @description Base64 Ed25519 signature of this build. Verify it with the plugin's public key before trusting the jar. */
+			signature: string
+		}
+		PluginPlatforms: {
+			paper: components["schemas"]["PluginArtifact"]
+			velocity: components["schemas"]["PluginArtifact"]
+			bungeecord: components["schemas"]["PluginArtifact"]
+		}
 		PluginUpdateResponse: {
-			manifestUrl: string
-			signatureUrl: string
+			version: string
+			/** Format: date-time */
+			releasedAt: string
+			platforms: components["schemas"]["PluginPlatforms"]
 		}
 		AuditEventPage: {
 			events: components["schemas"]["AuditEventResponse"][]
@@ -8403,7 +8419,7 @@ export interface operations {
 		}
 		requestBody?: never
 		responses: {
-			/** @description Absolute URLs of the signed plugin manifest and its detached signature */
+			/** @description The current version and, for each platform, its download URL, checksum, size and signature */
 			200: {
 				headers: {
 					[name: string]: unknown
@@ -8414,6 +8430,15 @@ export interface operations {
 			}
 			/** @description Plugin updates are not configured on this server */
 			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description The plugin manifest could not be read from storage */
+			502: {
 				headers: {
 					[name: string]: unknown
 				}

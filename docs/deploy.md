@@ -56,6 +56,8 @@ Set these in Coolify's Environment Variables tab for the API service. The app do
 | `CLIENT_IP_HEADER` | no (default `CF-Connecting-IP`) | Request header holding the real client IP | `CF-Connecting-IP` |
 | `CLIENT_IP_TRUSTED_PROXIES` | no (default empty) | Comma-separated addresses or CIDR ranges of the proxies allowed to set that header | `172.18.0.0/16` |
 
+The plugin update endpoint reads `manifest.json` from `<PRISM_PLUGINS_S3_URL>/<PRISM_PLUGINS_BUCKET>/<PRISM_PLUGINS_MINECRAFT_PATH>/` on every request and returns its version and, per platform, the jar's download URL, checksum, size and signature. Nothing is cached, so a published release shows up on the next request. If S3 cannot be read or the manifest is invalid, the endpoint answers `502 plugin_manifest_unavailable`. `scripts/publish-release.sh` writes the manifest next to the jars and checks every signature before upload.
+
 Generate a TOTP key with 32 random bytes:
 
 ```sh

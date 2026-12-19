@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The Minecraft plugin update locations. Public, so the download page can reach them before anyone signs in.
+ * The Minecraft plugin builds. Public, so the download page can reach them before anyone signs in.
  */
 @RestController
 @RequestMapping("/api/v1/plugins/minecraft/update")
@@ -22,13 +22,14 @@ public class PluginUpdateController {
 	}
 
 	/**
-	 * Returns the full URLs of the plugin manifest and its signature.
+	 * Returns the current plugin version and, per platform, the jar's download URL, checksum, size and signature.
 	 *
-	 * @return the manifest and signature URLs
+	 * @return the current plugin builds
 	 */
-	@Operation(summary = "Get the Minecraft plugin manifest and signature URLs")
-	@ApiResponse(responseCode = "200", description = "Absolute URLs of the signed plugin manifest and its detached signature")
+	@Operation(summary = "Get the current Minecraft plugin builds")
+	@ApiResponse(responseCode = "200", description = "The current version and, for each platform, its download URL, checksum, size and signature")
 	@ApiResponse(responseCode = "404", description = "Plugin updates are not configured on this server")
+	@ApiResponse(responseCode = "502", description = "The plugin manifest could not be read from storage")
 	@GetMapping
 	public PluginUpdateResponse minecraftUpdate() {
 		return pluginUpdateService.minecraftUpdate();
