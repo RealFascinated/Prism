@@ -41,15 +41,14 @@ import {
 	hasBackendTelemetry,
 	proxyHeartbeatEvent,
 	serverAnalyticsQuery,
-	serverEventTemplate,
+	dailyServerEventTemplate,
 	serverGauge,
 	serverGaugeSeriesTemplate,
-	serverGaugeTemplate,
 	serverMetric,
 	serverTelemetryQuery,
 	type ServerMetric,
 } from "./server-analytics"
-import { healthChartsOf } from "./server-health"
+import { healthChartsOf, worldCharts, worldChartQuery } from "./server-health"
 import { serverVisitsQuery } from "./server-visits"
 import { type MinecraftServer, minecraftServersQuery } from "./servers"
 import { minecraftVoteSitesQuery, type MinecraftVoteSite } from "./vote-sites"
@@ -358,14 +357,14 @@ export function prefetchServerDetailPage(
 		queryClient.prefetchQuery(
 			serverAnalyticsQuery(
 				projectId,
-				serverEventTemplate(serverId, "player.quit", ["reason"]),
+				dailyServerEventTemplate(serverId, "player.quit"),
 				range
 			)
 		),
 		queryClient.prefetchQuery(
 			serverAnalyticsQuery(
 				projectId,
-				serverEventTemplate(serverId, "player.death", ["world", "death_cause"]),
+				dailyServerEventTemplate(serverId, "player.death"),
 				range
 			)
 		),
@@ -401,30 +400,13 @@ export function prefetchServerDetailPage(
 					)
 				}
 			}
-			for (const metric of [
-				serverGauge.worldChunks,
-				serverGauge.worldEntities,
-				serverGauge.worldSizeBytes,
-			]) {
+			for (const chart of worldCharts) {
 				tasks.push(
 					queryClient.prefetchQuery(
-						serverAnalyticsQuery(
-							projectId,
-							serverGaugeTemplate(serverId, metric, "latest", ["world"]),
-							range
-						)
+						worldChartQuery(projectId, serverId, range, chart)
 					)
 				)
 			}
-			tasks.push(
-				queryClient.prefetchQuery(
-					serverAnalyticsQuery(
-						projectId,
-						serverGaugeTemplate(serverId, serverGauge.mobs, "latest", ["type"]),
-						range
-					)
-				)
-			)
 			await Promise.all(tasks)
 		}
 		await seriesPrefetch

@@ -425,70 +425,43 @@ export type ServerAggregation =
 export type ServerQueryTemplate = Omit<GameAnalyticsRequest, "from" | "to">
 
 /**
- * The gauge table of one server: one row per group, so its value reads as a table rather than a
- * series. The server filter is part of every gauge read, so a server's
- * figures never include another server's values.
- *
- * @param serverId the server the page is scoped to
- * @param metric the metric name from the pack
- * @param aggregation the reduction over the range
- * @param groupBy label keys to split the answer by, such as `world`; empty for one value
- */
-export function serverGaugeTemplate(
-	serverId: string,
-	metric: string,
-	aggregation: ServerAggregation,
-	groupBy: readonly string[]
-): ServerQueryTemplate {
-	return {
-		source: "metrics",
-		metric,
-		metrics: [{ key: "value", aggregation }],
-		filters: [{ property: "server", op: "eq", value: serverId }],
-		...(groupBy.length === 0 ? {} : { group_by: [...groupBy] }),
-	}
-}
-
-/**
  * The metric of one server per bucket over the range, for its chart.
  *
  * @param serverId the server the page is scoped to
  * @param metric the metric name from the pack
  * @param aggregation the reduction each bucket takes
+ * @param groupBy the label to split into separate lines, omitted for server totals
  */
 export function serverGaugeSeriesTemplate(
 	serverId: string,
 	metric: string,
-	aggregation: ServerAggregation
+	aggregation: ServerAggregation,
+	groupBy?: "world" | "type"
 ): ServerQueryTemplate {
 	return {
 		source: "metrics",
 		metric,
 		aggregation,
 		interval: "auto",
+		...(groupBy ? { group_by: [groupBy] } : {}),
 		filters: [{ property: "server", op: "eq", value: serverId }],
 	}
 }
 
-/**
- * The event count of one server, split by the given event properties. The server is the reporting
- * plugin's ID, so the filter keeps only that server's visits.
- *
- * @param serverId the server the page is scoped to
- * @param eventName the event name from the pack
- * @param groupBy event properties to split the count by; empty for one total
- */
-export function serverEventTemplate(
+export type ServerVisitEvent = "player.quit" | "player.death"
+
+export function dailyServerEventTemplate(
 	serverId: string,
-	eventName: string,
-	groupBy: readonly string[]
+	eventName: ServerVisitEvent
 ): ServerQueryTemplate {
 	return {
 		source: "events",
 		event_name: eventName,
 		metrics: [{ key: "value", aggregation: "count" }],
+		interval: "1d",
 		filters: [{ property: "server", op: "eq", value: serverId }],
-		...(groupBy.length === 0 ? {} : { group_by: [...groupBy] }),
+		group_by:
+			eventName === "player.quit" ? ["reason"] : ["world", "death_cause"],
 	}
 }
 

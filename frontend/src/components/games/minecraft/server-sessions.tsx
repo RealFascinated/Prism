@@ -1,34 +1,22 @@
-import { useQuery, useQueries } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { GameQueryState } from "@/components/game-query-state"
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/components/ui/table"
-import type { GameAnalyticsResponse } from "@/lib/queries/game-analytics"
+import { TimeSeriesChart } from "@/components/time-series-chart"
+import { humanize } from "@/lib/display"
+import { dailyBucketSeconds } from "@/lib/queries/players"
 import type { PresencePin } from "@/lib/queries/network"
 import {
 	proxyHeartbeatEvent,
 	reportingServerCount,
 	serverAnalyticsQuery,
-	serverEventTemplate,
+	dailyServerEventTemplate,
+	type ServerVisitEvent,
 	serverGauge,
 	showsVisitNotice,
 	singleValue,
-	tableRows,
 } from "@/lib/queries/server-analytics"
 import type { TimeRange } from "@/lib/time-range"
 import { AcquisitionCard } from "./network-rankings"
-import {
-	PanelGrid,
-	SectionHeading,
-	TablePanel,
-	figure,
-	panelTableClassName,
-} from "./page-kit"
+import { ChartPanel, PanelGrid, SectionHeading } from "./page-kit"
 
 export const visitNotice =
 	"Install the Prism proxy plugin (Velocity or BungeeCord) to count network sessions."
@@ -75,20 +63,6 @@ export function ServerSessions(props: ServerSessionsProps) {
 		),
 		refetchInterval: props.refetchInterval,
 	})
-	const events = useQueries({
-		queries: [
-			{ eventName: "player.quit", groupBy: ["reason"] },
-			{ eventName: "player.death", groupBy: ["world", "death_cause"] },
-		].map((event) => ({
-			...serverAnalyticsQuery(
-				props.projectId,
-				serverEventTemplate(props.serverId, event.eventName, event.groupBy),
-				props.range
-			),
-			refetchInterval: props.refetchInterval,
-		})),
-	})
-	const [quits, deaths] = events
 	const showNotice =
 		heartbeats.data !== undefined &&
 		reporting.data !== undefined &&
@@ -124,90 +98,66 @@ export function ServerSessions(props: ServerSessionsProps) {
 					dimension="country"
 					title="Countries"
 				/>
-				<CountTable
-					title="Quits by reason"
-					columns={["Reason"]}
-					query={quits}
-					emptyMessage="No quits in this range."
-					locale={props.locale}
-				/>
-				<CountTable
-					title="Deaths"
-					columns={["World", "Cause"]}
-					query={deaths}
-					emptyMessage="No deaths in this range."
-					locale={props.locale}
-				/>
+				<DailyEvents {...props} eventName="player.quit" />
+				<DailyEvents {...props} eventName="player.death" />
 			</PanelGrid>
 		</>
 	)
 }
 
-/**
- * A table of event counts split by their property values, one column per property and a count,
- * the largest first.
- *
- * @param props.title the table's heading
- * @param props.columns the property headings, in the order the answer's group keys hold them
- * @param props.query the grouped count query
- * @param props.locale the locale counts are formatted in
- */
-function CountTable({
-	title,
-	columns,
-	query,
-	emptyMessage,
+function DailyEvents({
+	projectId,
+	serverId,
+	range,
+	refetchInterval,
 	locale,
-}: {
-	title: string
-	columns: string[]
-	query: {
-		data: GameAnalyticsResponse | undefined
-		isPending: boolean
-		error: unknown
-		refetch: () => unknown
-	}
-	emptyMessage: string
-	locale: string
-}) {
-	const rows = [...(query.data ? tableRows(query.data) : [])].sort(
-		(left, right) => (right.value ?? 0) - (left.value ?? 0)
-	)
+	eventName,
+}: ServerSessionsProps & { eventName: ServerVisitEvent }) {
+	const query = useQuery({
+		...serverAnalyticsQuery(
+			projectId,
+			dailyServerEventTemplate(serverId, eventName),
+			range
+		),
+		refetchInterval,
+	})
+	const quits = eventName === "player.quit"
+	const response = query.data
+	const series = (response?.series ?? []).map(({ group, values }) => ({
+		name: quits
+			? humanize(group.reason || "Unknown reason")
+			: [group.world, humanize(group.death_cause || "Unknown cause")]
+					.filter(Boolean)
+					.join(" · "),
+		values,
+	}))
 	return (
-		<TablePanel title={title} className="h-full">
+		<ChartPanel title={quits ? "Quits by reason" : "Deaths"}>
 			<GameQueryState
-				layout="table"
+				layout="chart"
 				pending={query.isPending}
 				error={query.error}
 				onRetry={() => void query.refetch()}
-				empty={rows.length === 0}
-				emptyMessage={emptyMessage}
+				empty={!series.some((line) => line.values.some((count) => count > 0))}
+				emptyMessage={
+					quits ? "No quits in this range." : "No deaths in this range."
+				}
 			>
-				<Table className={panelTableClassName}>
-					<TableHeader>
-						<TableRow>
-							{columns.map((column) => (
-								<TableHead key={column}>{column}</TableHead>
-							))}
-							<TableHead className="text-right">Count</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{rows.map((row) => (
-							<TableRow key={row.keys.map(String).join("|")}>
-								{columns.map((column, index) => (
-									<TableCell key={column}>
-										{String(row.keys[index] ?? "")}
-									</TableCell>
-								))}
-								<TableCell className="text-right tabular-nums">
-									{figure(row.value, "number", 0, locale)}
-								</TableCell>
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
+				{response && (
+					<TimeSeriesChart
+						type="bar"
+						className="h-full w-full"
+						timestamps={response.timestamps ?? []}
+						bucketSeconds={dailyBucketSeconds}
+						from={Date.parse(response.from) / 1000}
+						to={Date.parse(response.to) / 1000}
+						series={series}
+						legend="top"
+						format={{ id: "number", decimals: 0 }}
+						locale={locale}
+					/>
+				)}
 			</GameQueryState>
-		</TablePanel>
+		</ChartPanel>
 	)
 }

@@ -1,5 +1,8 @@
+import type { TimeRange } from "@/lib/time-range"
 import type { FormatId } from "@/lib/formats"
 import {
+	serverAnalyticsQuery,
+	serverGaugeSeriesTemplate,
 	serverGauge,
 	serverMetric,
 	type ServerAggregation,
@@ -86,4 +89,26 @@ export function healthChartsOf(software: string | undefined): HealthChart[] {
 			decimals: 0,
 		},
 	]
+}
+
+export const worldCharts = [
+	{ title: "Loaded chunks", metric: serverGauge.worldChunks, groupBy: "world" },
+	{ title: "Entities", metric: serverGauge.worldEntities, groupBy: "world" },
+	{ title: "Disk size", metric: serverGauge.worldSizeBytes, groupBy: "world" },
+	{ title: "Mobs", metric: serverGauge.mobs, groupBy: "type" },
+] as const
+
+export type WorldChart = (typeof worldCharts)[number]
+
+export function worldChartQuery(
+	projectId: string,
+	serverId: string,
+	range: TimeRange,
+	chart: WorldChart
+) {
+	return serverAnalyticsQuery(
+		projectId,
+		serverGaugeSeriesTemplate(serverId, chart.metric, "latest", chart.groupBy),
+		range
+	)
 }

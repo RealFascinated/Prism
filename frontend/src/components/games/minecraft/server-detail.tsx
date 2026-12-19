@@ -207,7 +207,7 @@ export function ServerDetail({
 						</>
 					)}
 					<ServerSessions {...section} pin={pin} />
-					{backend && <ServerWorlds {...section} server={server} />}
+					{backend && <ServerWorlds {...section} />}
 					<SectionHeading title="Server" />
 					<PanelGrid columns={2}>
 						<RegistrationCard

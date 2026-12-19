@@ -10,9 +10,9 @@ import {
 	proxyLinkText,
 	reportingServerCount,
 	scopeRowsToServer,
-	serverEventTemplate,
+	dailyServerEventTemplate,
 	serverGauge,
-	serverGaugeTemplate,
+	serverGaugeSeriesTemplate,
 	serverMetric,
 	serverStaleMilliseconds,
 	serverStatus,
@@ -298,32 +298,32 @@ describe("proxy links", () => {
 })
 
 describe("server detail queries", () => {
-	test("every gauge and event read is filtered to the one server, and only gauges split by a label", () => {
-		const gauge = serverGaugeTemplate(
+	test("server time series and event counts keep their server filter and grouping", () => {
+		const gauge = serverGaugeSeriesTemplate(
 			paperId,
 			serverGauge.worldChunks,
 			"latest",
-			["world"]
+			"world"
 		)
 		expect(gauge.filters).toEqual([
 			{ property: "server", op: "eq", value: paperId },
 		])
 		expect(gauge.group_by).toEqual(["world"])
-		const total = serverGaugeTemplate(
+		expect(gauge.interval).toBeDefined()
+		const total = serverGaugeSeriesTemplate(
 			paperId,
 			serverGauge.loadedChunks,
-			"avg",
-			[]
+			"avg"
 		)
 		expect(total.group_by).toBeUndefined()
-		const death = serverEventTemplate(paperId, "player.death", [
-			"world",
-			"death_cause",
-		])
+		const death = dailyServerEventTemplate(paperId, "player.death")
 		expect(death.filters).toEqual([
 			{ property: "server", op: "eq", value: paperId },
 		])
 		expect(death.group_by).toEqual(["world", "death_cause"])
+		expect(death.interval).toBe("1d")
+		const quits = dailyServerEventTemplate(paperId, "player.quit")
+		expect(quits.group_by).toEqual(["reason"])
 	})
 
 	test("a proxy reads its own count and no backend telemetry; Paper and Folia have backend telemetry", () => {
