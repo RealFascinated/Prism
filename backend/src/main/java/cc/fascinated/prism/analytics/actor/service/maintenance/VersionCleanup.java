@@ -6,7 +6,6 @@ import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -109,7 +108,7 @@ public class VersionCleanup {
 			if (removable.isEmpty()) {
 				return;
 			}
-			mutations.run(deleteStatement(removable), deleteParameters(projectId, actorKind, removable));
+			mutations.run(DELETE_VERSIONS, deleteParameters(projectId, actorKind, removable));
 		}
 	}
 
@@ -131,41 +130,24 @@ public class VersionCleanup {
 		return removable;
 	}
 
-	/**
-	 * Builds the delete for a chunk of versions: one predicate per version, each naming the version's full key and
-	 * revision so no other version is touched.
-	 *
-	 * @param chunk the versions to delete
-	 * @return the statement, with a named parameter for every value
-	 */
-	private static String deleteStatement(List<Version> chunk) {
-		StringBuilder predicates = new StringBuilder();
-		for (int index = 0; index < chunk.size(); index++) {
-			if (index > 0) {
-				predicates.append(" OR ");
-			}
-			predicates.append("(actor_id = {actorId").append(index).append(":String} AND toString(scope) = {scope")
-				.append(index).append(":String} AND partition_key = {partition").append(index)
-				.append(":String} AND started_at = fromUnixTimestamp64Milli({started").append(index)
-				.append(":Int64}) AND publish_revision = {revision").append(index).append(":UInt64})");
-		}
-		return "ALTER TABLE actor_sessions DELETE WHERE project_id = {projectId:UUID} "
-			+ "AND actor_kind = {actorKind:String} AND (" + predicates + ")";
-	}
+	private static final String DELETE_VERSIONS = "ALTER TABLE actor_sessions DELETE WHERE "
+		+ "project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
+		+ "AND (actor_id, toString(scope), partition_key, toUnixTimestamp64Milli(started_at), publish_revision) IN "
+		+ "arrayZip({actorIds:Array(String)}, {scopes:Array(String)}, {partitions:Array(String)}, "
+		+ "{starts:Array(Int64)}, {revisions:Array(UInt64)})";
 
+	/**
+	 * Builds the parameters of the delete for a chunk of versions. Each field of a version is one array parameter, so the
+	 * request carries a fixed number of form fields however many versions it names; the arrays are zipped back into one
+	 * tuple per version in the statement, which names the version's full key and revision so no other version is touched.
+	 */
 	private static Map<String, Object> deleteParameters(UUID projectId, String actorKind, List<Version> chunk) {
-		Map<String, Object> parameters = new HashMap<>();
-		parameters.put("projectId", projectId.toString());
-		parameters.put("actorKind", actorKind);
-		for (int index = 0; index < chunk.size(); index++) {
-			Version version = chunk.get(index);
-			parameters.put("actorId" + index, version.actorId());
-			parameters.put("scope" + index, version.scope());
-			parameters.put("partition" + index, version.partitionKey());
-			parameters.put("started" + index, version.startMillis());
-			parameters.put("revision" + index, version.revision());
-		}
-		return parameters;
+		return Map.of("projectId", projectId.toString(), "actorKind", actorKind,
+			"actorIds", chunk.stream().map(Version::actorId).toList(),
+			"scopes", chunk.stream().map(Version::scope).toList(),
+			"partitions", chunk.stream().map(Version::partitionKey).toList(),
+			"starts", chunk.stream().map(Version::startMillis).toList(),
+			"revisions", chunk.stream().map(Version::revision).toList());
 	}
 
 	/**

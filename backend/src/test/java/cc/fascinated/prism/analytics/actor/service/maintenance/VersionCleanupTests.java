@@ -83,6 +83,28 @@ class VersionCleanupTests extends SessionStoreTestBase {
 		assertThat(revisionsOf(projectId, "a")).isEmpty();
 	}
 
+	@Test
+	void regressionManySupersededVersionsAreRemovedInOneRequest() {
+		List<SessionRow> rows = new ArrayList<>();
+		for (int index = 0; index < 400; index++) {
+			String actorId = "bulk" + index;
+			rows.add(version(projectId, actorId, 1L, false, BASE + 100 * SECOND, BASE));
+			rows.add(version(projectId, actorId, 2L, false, BASE + 100 * SECOND, BASE + 100 * SECOND));
+		}
+		SessionFixtures.insertStoredSessions(client, rows);
+
+		cleanup.cleanup(projectId, KIND, () -> 2L, Instant.ofEpochMilli(NOW));
+
+		assertThat(revisionsOf(projectId, "bulk0")).containsExactly(2L);
+		assertThat(revisionsOf(projectId, "bulk399")).containsExactly(2L);
+		assertThat(countVersions(projectId)).isEqualTo(400L);
+	}
+
+	private long countVersions(UUID project) {
+		return client.queryAll("SELECT count() AS total FROM actor_sessions WHERE project_id = {projectId:UUID}",
+			Map.of("projectId", project.toString())).get(0).getLong("total");
+	}
+
 	private List<Long> revisionsOf(UUID project, String actorId) {
 		List<Long> revisions = new ArrayList<>();
 		for (GenericRecord record : client.queryAll("SELECT publish_revision FROM actor_sessions "
