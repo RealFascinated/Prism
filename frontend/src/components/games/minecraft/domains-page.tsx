@@ -311,6 +311,7 @@ export function DomainsPage({
 							to={Math.floor(instants.to.getTime() / 1000)}
 							series={chartLines}
 							areaFill="flat"
+							yAxis={{ min: 0 }}
 							legend="top"
 							format={{ id: "number", decimals: 0 }}
 							locale={locale}

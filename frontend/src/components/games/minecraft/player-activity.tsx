@@ -278,6 +278,7 @@ export function PlayerTrends({
 						to={Date.parse(response.to) / 1000}
 						series={series}
 						areaFill="flat"
+						yAxis={selected.source === "activity" ? { min: 0 } : undefined}
 						legend={compare ? "top" : "hidden"}
 						format={{ id: selected.format, decimals: 0 }}
 						locale={section.locale}

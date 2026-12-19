@@ -630,7 +630,6 @@ export function ServersPage({
 				<PanelGrid columns={2}>
 					<ServerComparison
 						title="TPS"
-						yAxis={{ min: 0 }}
 						series={tickSeries}
 						timestamps={comparisonTimestamps}
 						bucketSeconds={bucketSecondsOf(
@@ -653,7 +652,6 @@ export function ServersPage({
 					/>
 					<ServerComparison
 						title="MSPT p95"
-						yAxis={{ min: 0 }}
 						series={msptSeries}
 						timestamps={comparisonTimestamps}
 						bucketSeconds={bucketSecondsOf(

@@ -71,6 +71,7 @@ export function OnlineChartCard(props: OnlineChartProps) {
 				<TimeSeriesChart
 					className="h-full w-full"
 					areaFill="flat"
+					yAxis={{ min: 0 }}
 					timestamps={timestamps.map((milliseconds) => milliseconds / 1000)}
 					bucketSeconds={bucketSecondsOf(
 						timestamps.map((milliseconds) => milliseconds / 1000),
