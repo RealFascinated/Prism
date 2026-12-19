@@ -9,8 +9,8 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
- * Wires and starts the update checks for one platform, so every platform checks the same way: the same signed manifest
- * URL, the same staging folder under the data folder and the same schedule from the {@code updates} config.
+ * Wires and starts the update checks for one platform, so every platform checks the same way: the same backend update
+ * endpoint, the same staging folder under the data folder and the same schedule from the {@code updates} config.
  */
 public final class PluginUpdates {
 
@@ -25,7 +25,7 @@ public final class PluginUpdates {
 	 * @param log the server console
 	 * @param dataFolder the plugin's data folder, which holds the staging directory
 	 * @param installer places a verified jar for the next start
-	 * @param platform the platform key in the manifest, such as {@code paper}
+	 * @param platform the platform key in the release, such as {@code paper}
 	 * @param pluginVersion the version this plugin is running
 	 * @param readyListener receives the version each time a new jar is installed
 	 * @return the started service to stop when the plugin disables, or empty when updates are off

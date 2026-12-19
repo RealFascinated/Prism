@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Publishes one Minecraft plugin release: versioned jars plus a signed manifest.json that points at them.
+# Publishes one Minecraft plugin release: versioned jars plus a manifest.json that lists them, each with its own signature.
 #
 # The manifest is uploaded last so it never references a jar that is not yet in the bucket. Jars are immutable: the
-# script refuses to publish a version whose prefix already exists in the bucket.
+# script refuses to publish a version whose prefix already exists in the bucket. Every platform's signature is verified
+# against the public key from the manifest as it will be uploaded, before anything is sent.
 #
 # Environment:
 #   VERSION                   release version, e.g. 0.1.4 (required)
@@ -13,8 +14,8 @@
 #   PLUGINS_S3_ACCESS_KEY_ID  S3 access key id (required unless DRY_RUN=1)
 #   PLUGINS_S3_SECRET_ACCESS_KEY  S3 secret access key (required unless DRY_RUN=1)
 #   PLUGINS_S3_ENDPOINT       S3 endpoint URL passed to the AWS CLI as --endpoint-url (required unless DRY_RUN=1)
-#   DRY_RUN                   set to 1 to build and sign the manifest without uploading anything
-#   PRISM_UPDATE_PUBLIC_KEY   public key the signature is verified against (default: the key shipped in common)
+#   DRY_RUN                   set to 1 to build, sign and verify the manifest without uploading anything
+#   PRISM_UPDATE_PUBLIC_KEY   public key the signatures are verified against (default: the key shipped in common)
 set -euo pipefail
 
 readonly PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -41,10 +42,37 @@ require_env() {
 	fi
 }
 
+# Prints the exact bytes a platform's signature covers: a fixed header, then the platform id, version, jar path,
+# sha256 and size, one per line, with no trailing newline. The plugin rebuilds the same string to verify a download.
+# Arguments: platform id, version, jar path, sha256 hex digest, byte size.
+canonical_string() {
+	printf 'prism-plugin-v1\n%s\n%s\n%s\n%s\n%s' "$1" "$2" "$3" "$4" "$5"
+}
+
 # Prints one platform's manifest entry as a JSON object.
 # Arguments: path of the jar relative to the manifest URL, sha256 hex digest, byte size.
 platform_entry() {
 	jq -n --arg file "$1" --arg sha256 "$2" --argjson size "$3" '{file: $file, sha256: $sha256, size: $size}'
+}
+
+# Verifies one platform's signature as it appears in the manifest file, so the check covers the uploaded bytes and not
+# the values held in memory. Exits the script when the signature does not match.
+# Arguments: platform id, manifest file.
+verify_platform_signature() {
+	local platform="$1"
+	local manifest="$2"
+	local version file sha256 size signature
+	version="$(jq -r '.version' "$manifest")"
+	IFS=$'\t' read -r file sha256 size signature < <(
+		jq -r --arg platform "$platform" '.platforms[$platform] | [.file, .sha256, (.size | tostring), .signature] | @tsv' "$manifest"
+	)
+	canonical_string "$platform" "$version" "$file" "$sha256" "$size" >"$VERIFY_CANONICAL_FILE"
+	printf '%s' "$signature" | openssl base64 -d -A -out "$VERIFY_SIGNATURE_FILE"
+	if ! openssl pkeyutl -verify -pubin -inkey "$PUBLIC_KEY" -rawin -in "$VERIFY_CANONICAL_FILE" \
+		-sigfile "$VERIFY_SIGNATURE_FILE" >/dev/null 2>&1; then
+		log "signature for $platform does not verify against $PUBLIC_KEY"
+		exit 1
+	fi
 }
 
 if [ -z "${VERSION:-}" ] || ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.+-][0-9A-Za-z.+-]*)?$ ]]; then
@@ -72,11 +100,13 @@ trap 'rm -rf "$WORK_DIRECTORY"' EXIT
 
 readonly STAGING_DIRECTORY="$WORK_DIRECTORY/staging"
 readonly MANIFEST_FILE="$WORK_DIRECTORY/manifest.json"
-readonly SIGNATURE_BINARY="$WORK_DIRECTORY/manifest.sig.bin"
-readonly SIGNATURE_FILE="$WORK_DIRECTORY/manifest.json.sig"
+readonly SIGNATURE_BINARY="$WORK_DIRECTORY/platform.sig.bin"
+readonly VERIFY_CANONICAL_FILE="$WORK_DIRECTORY/verify.canonical"
+readonly VERIFY_SIGNATURE_FILE="$WORK_DIRECTORY/verify.sig.bin"
 mkdir "$STAGING_DIRECTORY"
 
 # Copies each shaded jar into staging under its published name and records its checksum and size.
+platform_ids=()
 platform_entries=()
 for platform in $PLATFORMS; do
 	source_jar="$JARS_DIRECTORY/$platform-$VERSION-all.jar"
@@ -89,37 +119,43 @@ for platform in $PLATFORMS; do
 	sha256="$(sha256sum "$STAGING_DIRECTORY/$published_name" | cut -d' ' -f1)"
 	size="$(wc -c <"$STAGING_DIRECTORY/$published_name" | tr -d ' ')"
 	# The manifest sits at minecraft/manifest.json, so each file path is relative to that and includes the version folder.
-	platform_entries+=("$platform" "$(platform_entry "$VERSION/$published_name" "$sha256" "$size")")
+	platform_ids+=("$platform")
+	platform_entries+=("$(platform_entry "$VERSION/$published_name" "$sha256" "$size")")
 done
+
+# The private key is written with printf (no argv exposure) and deleted as soon as every platform is signed.
+umask 077
+printf '%s\n' "$PLUGINS_SIGNING_KEY" >"$PRIVATE_KEY_FILE"
+for ((index = 0; index < ${#platform_ids[@]}; index++)); do
+	platform="${platform_ids[index]}"
+	entry="${platform_entries[index]}"
+	canonical_string "$platform" "$VERSION" "$(jq -r '.file' <<<"$entry")" "$(jq -r '.sha256' <<<"$entry")" \
+		"$(jq -r '.size' <<<"$entry")" >"$WORK_DIRECTORY/$platform.canonical"
+	openssl pkeyutl -sign -rawin -inkey "$PRIVATE_KEY_FILE" -in "$WORK_DIRECTORY/$platform.canonical" -out "$SIGNATURE_BINARY"
+	# The published signature is the raw 64-byte Ed25519 signature as one line of base64.
+	signature="$(openssl base64 -A -in "$SIGNATURE_BINARY")"
+	platform_entries[index]="$(jq --arg signature "$signature" '. + {signature: $signature}' <<<"$entry")"
+done
+rm -f "$PRIVATE_KEY_FILE"
 
 released_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 platform_json="$(
 	args=()
-	for ((index = 0; index < ${#platform_entries[@]}; index += 2)); do
-		args+=(--argjson "${platform_entries[index]}" "${platform_entries[index + 1]}")
+	for ((index = 0; index < ${#platform_ids[@]}; index++)); do
+		args+=(--argjson "${platform_ids[index]}" "${platform_entries[index]}")
 	done
 	jq -n "${args[@]}" --arg version "$VERSION" --arg releasedAt "$released_at" \
 		'{version: $version, releasedAt: $releasedAt, platforms: {paper: $paper, velocity: $velocity, bungeecord: $bungeecord}}'
 )"
 printf '%s\n' "$platform_json" >"$MANIFEST_FILE"
 
-# The private key is written with printf (no argv exposure) and deleted as soon as the signature exists.
-umask 077
-printf '%s\n' "$PLUGINS_SIGNING_KEY" >"$PRIVATE_KEY_FILE"
-openssl pkeyutl -sign -rawin -inkey "$PRIVATE_KEY_FILE" -in "$MANIFEST_FILE" -out "$SIGNATURE_BINARY"
-rm -f "$PRIVATE_KEY_FILE"
-
-# The published signature is the raw 64-byte Ed25519 signature as one line of base64.
-openssl base64 -A -in "$SIGNATURE_BINARY" -out "$SIGNATURE_FILE"
-printf '\n' >>"$SIGNATURE_FILE"
-
-# Verify what will be uploaded, decoding the published base64 form, against the public key before anything is sent.
-openssl base64 -d -A -in "$SIGNATURE_FILE" -out "$SIGNATURE_BINARY"
-openssl pkeyutl -verify -pubin -inkey "$PUBLIC_KEY" -rawin -in "$MANIFEST_FILE" -sigfile "$SIGNATURE_BINARY" >/dev/null
-log "manifest signature verified against $PUBLIC_KEY"
+for platform in $PLATFORMS; do
+	verify_platform_signature "$platform" "$MANIFEST_FILE"
+done
+log "verified every platform signature in the manifest against $PUBLIC_KEY"
 
 if [ "$DRY_RUN_ENABLED" = "1" ]; then
-	log "DRY_RUN=1: built $STAGING_DIRECTORY and verified the signature; nothing uploaded"
+	log "DRY_RUN=1: built $STAGING_DIRECTORY and verified the signatures; nothing uploaded"
 	cat "$MANIFEST_FILE"
 	exit 0
 fi
@@ -142,12 +178,9 @@ for jar in "$STAGING_DIRECTORY"/*.jar; do
 		--endpoint-url "$PLUGINS_S3_ENDPOINT" --only-show-errors
 done
 
-# The manifest and its signature go last so that every file the manifest names is already downloadable.
+# The manifest goes last so that every jar it names is already downloadable.
 aws s3 cp "$MANIFEST_FILE" "s3://$PLUGINS_S3_BUCKET/$S3_PREFIX/manifest.json" \
 	--cache-control "$MANIFEST_CACHE_CONTROL" --content-type application/json \
-	--endpoint-url "$PLUGINS_S3_ENDPOINT" --only-show-errors
-aws s3 cp "$SIGNATURE_FILE" "s3://$PLUGINS_S3_BUCKET/$S3_PREFIX/manifest.json.sig" \
-	--cache-control "$MANIFEST_CACHE_CONTROL" --content-type text/plain \
 	--endpoint-url "$PLUGINS_S3_ENDPOINT" --only-show-errors
 
 log "published minecraft $VERSION to s3://$PLUGINS_S3_BUCKET/$S3_PREFIX/"

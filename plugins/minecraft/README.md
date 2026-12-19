@@ -42,10 +42,10 @@ Run a Paper or Velocity server by hand against the built jars. The `test-server/
 ```bash
 ./gradlew build
 mkdir -p test-server/paper/plugins
-cp paper/build/libs/paper-0.1.5-all.jar test-server/paper/plugins/
+cp paper/build/libs/paper-0.1.6-all.jar test-server/paper/plugins/
 ```
 
-Place a Paper server jar in `test-server/paper/` and start it there with `java -jar paper.jar nogui`. Velocity works the same way with `test-server/velocity/plugins/` and `velocity-0.1.5-all.jar`. Delete a server's `logs/` and world folders to reset it.
+Place a Paper server jar in `test-server/paper/` and start it there with `java -jar paper.jar nogui`. Velocity works the same way with `test-server/velocity/plugins/` and `velocity-0.1.6-all.jar`. Delete a server's `logs/` and world folders to reset it.
 
 ## Configuration
 
@@ -136,7 +136,7 @@ updates:
   check-interval: 360m
 ```
 
-Each check asks `prism.url` for the signed manifest and only accepts a jar whose signature and SHA-256 match it. How an update applies depends on the server:
+Each check asks `prism.url` for the signed release and only accepts a jar whose signature and SHA-256 match it. How an update applies depends on the server:
 
 - **Paper and Folia:** the verified jar goes into the server's `plugins/update` folder, and Paper swaps it in on the next start. Paper only does this for the jar it loads from `plugins/`; a copy it made in `plugins/.paper-remapped` is refused with a console warning.
 - **Velocity and BungeeCord:** a running proxy cannot replace its own jar. Prism copies the verified jar beside it and swaps the copy in while the proxy shuts down, so the next start runs the new version. If the swap fails (for example, Windows keeps the jar locked), the console warning names the copied file: copy it over the Prism jar by hand before the next start.

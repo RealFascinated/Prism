@@ -1,7 +1,5 @@
 package cc.fascinated.prism.minecraft.update;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -16,21 +14,22 @@ import java.util.HexFormat;
 import java.util.Optional;
 
 /**
- * Runs one update check. The backend names the signed manifest, the manifest's signature is verified before anything in it
- * is trusted, and this platform's jar is downloaded into a staging directory. A jar is only returned once its size and
- * SHA-256 match the signed manifest, so the caller can apply it without checking again.
+ * Runs one update check. The backend returns the release for every platform; this platform's entry is verified against
+ * its Ed25519 signature before anything in it is trusted, and the jar is downloaded into a staging directory. A jar is only
+ * returned once its size and SHA-256 match the signed values, so the caller can apply it without checking again.
  */
 public final class UpdateChecker {
 
-	private static final long MAX_METADATA_BYTES = 256L * 1024;
+	private static final long MAX_RELEASE_BYTES = 256L * 1024;
 	private static final long MAX_JAR_BYTES = 64L * 1024 * 1024;
-	private static final String MANIFEST_URL_FIELD = "manifestUrl";
-	private static final String SIGNATURE_URL_FIELD = "signatureUrl";
 	private static final String STAGED_FILE_PREFIX = "prism-update-";
 	private static final String STAGED_FILE_SUFFIX = ".jar";
 	private static final String SHA256_ALGORITHM = "SHA-256";
 
-	private static final JsonMapper MAPPER = JsonMapper.builder().build();
+	/**
+	 * Names the signed message format. A signature made for any other message kind cannot pass as a release signature.
+	 */
+	private static final String SIGNED_MESSAGE_TAG = "prism-plugin-v1";
 
 	private final UpdateFetcher fetcher;
 	private final SignatureVerifier signatureVerifier;
@@ -52,7 +51,7 @@ public final class UpdateChecker {
 	 * {@link UpdateCheckResult.Rejected} and never as exceptions.
 	 *
 	 * @param currentVersion the version the plugin is running
-	 * @param platform the platform key in the manifest, such as {@code paper}
+	 * @param platform the platform key in the release, such as {@code paper}
 	 * @return the outcome of the check
 	 */
 	public UpdateCheckResult check(String currentVersion, String platform) {
@@ -64,67 +63,62 @@ public final class UpdateChecker {
 	}
 
 	private UpdateCheckResult checkOrFail(String currentVersion, String platform) throws IOException {
-		Optional<byte[]> backendResponse = fetcher.getBytes(backendUpdateUrl, MAX_METADATA_BYTES);
-		if (backendResponse.isEmpty()) {
+		Optional<byte[]> releaseBytes = fetcher.getBytes(backendUpdateUrl, MAX_RELEASE_BYTES);
+		if (releaseBytes.isEmpty()) {
 			return new UpdateCheckResult.Unavailable("update endpoint is not published");
 		}
-		BackendUpdateUrls updateUrls = readBackendUpdateUrls(backendResponse.get());
-		URI manifestUri = updateUrls.manifestUri();
-		URI signatureUri = updateUrls.signatureUri();
-		if (!UpdateUrls.isHttps(manifestUri) || !UpdateUrls.isHttps(signatureUri)) {
-			return new UpdateCheckResult.Rejected("manifest and signature URLs must use https");
-		}
-		if (!UpdateUrls.isSameHost(manifestUri, signatureUri)) {
-			return new UpdateCheckResult.Rejected("signature URL is not on the manifest's host");
-		}
-
-		Optional<byte[]> manifestBytes = fetcher.getBytes(manifestUri, MAX_METADATA_BYTES);
-		if (manifestBytes.isEmpty()) {
-			return new UpdateCheckResult.Unavailable("manifest is not published");
-		}
-		Optional<byte[]> signatureBytes = fetcher.getBytes(signatureUri, MAX_METADATA_BYTES);
-		if (signatureBytes.isEmpty()) {
-			return new UpdateCheckResult.Rejected("manifest has no signature");
-		}
-		String signature = new String(signatureBytes.get(), StandardCharsets.US_ASCII);
-		if (!signatureVerifier.verify(manifestBytes.get(), signature)) {
-			return new UpdateCheckResult.Rejected("manifest signature is invalid");
-		}
-
-		UpdateManifest manifest;
+		UpdateRelease release;
 		try {
-			manifest = UpdateManifestParser.parse(manifestBytes.get());
+			release = UpdateReleaseParser.parse(releaseBytes.get());
 		} catch (IllegalArgumentException exception) {
-			return new UpdateCheckResult.Rejected("manifest is malformed: " + exception.getMessage());
+			return new UpdateCheckResult.Rejected("update is malformed: " + exception.getMessage());
 		}
-		UpdateManifest.PlatformBuild build = manifest.platforms().get(platform);
+		UpdateRelease.PlatformBuild build = release.platforms().get(platform);
 		if (build == null) {
 			return new UpdateCheckResult.Unavailable("no build is published for " + platform);
 		}
-		if (!VersionComparator.isNewer(currentVersion, manifest.version())) {
+		String signedMessage = signedMessage(platform, release.version(), build);
+		if (!signatureVerifier.verify(signedMessage, build.signature())) {
+			return new UpdateCheckResult.Rejected("update signature is invalid");
+		}
+		if (!VersionComparator.isNewer(currentVersion, release.version())) {
 			return new UpdateCheckResult.UpToDate(currentVersion);
 		}
-
-		URI jarUri = manifestUri.resolve(build.file());
-		if (!UpdateUrls.isHttps(jarUri) || !UpdateUrls.isSameHost(manifestUri, jarUri)) {
-			return new UpdateCheckResult.Rejected("jar URL must use https on the manifest's host");
+		if (!isHttpsDownloadOfFile(build.downloadUri(), build.file())) {
+			return new UpdateCheckResult.Rejected("download URL must use https and end with the signed file name");
 		}
 		if (build.size() > MAX_JAR_BYTES) {
 			return new UpdateCheckResult.Rejected("jar is larger than the update size limit");
 		}
-		return stageJar(jarUri, build, manifest.version());
+		return stageJar(build, release.version());
 	}
 
 	/**
-	 * Downloads the jar and keeps it only if it matches the manifest. The staged file is deleted on every failure path.
+	 * Builds the exact text the backend signed: the tag, then the platform, version, file, SHA-256 and size, one per line
+	 * with no trailing newline.
 	 */
-	private UpdateCheckResult stageJar(URI jarUri, UpdateManifest.PlatformBuild build, String version) throws IOException {
+	private static String signedMessage(String platform, String version, UpdateRelease.PlatformBuild build) {
+		return String.join("\n", SIGNED_MESSAGE_TAG, platform, version, build.file(), build.sha256(), Long.toString(build.size()));
+	}
+
+	/**
+	 * Tells whether the download uses https and its path ends with the signed file name, so the file served is the one signed.
+	 */
+	private static boolean isHttpsDownloadOfFile(URI downloadUri, String file) {
+		String path = downloadUri.getPath();
+		return UpdateUrls.isHttps(downloadUri) && path != null && path.endsWith("/" + file);
+	}
+
+	/**
+	 * Downloads the jar and keeps it only if it matches the signed size and SHA-256. The staged file is deleted on every failure path.
+	 */
+	private UpdateCheckResult stageJar(UpdateRelease.PlatformBuild build, String version) throws IOException {
 		Path stagedJar = Files.createTempFile(stagingDirectory, STAGED_FILE_PREFIX, STAGED_FILE_SUFFIX);
 		boolean staged = false;
 		try {
-			fetcher.download(jarUri, stagedJar, MAX_JAR_BYTES);
+			fetcher.download(build.downloadUri(), stagedJar, MAX_JAR_BYTES);
 			if (Files.size(stagedJar) != build.size() || !sha256Hex(stagedJar).equalsIgnoreCase(build.sha256())) {
-				return new UpdateCheckResult.Rejected("downloaded jar does not match the signed manifest");
+				return new UpdateCheckResult.Rejected("downloaded jar does not match the signed release");
 			}
 			staged = true;
 			return new UpdateCheckResult.StagedReady(version, stagedJar);
@@ -133,30 +127,6 @@ public final class UpdateChecker {
 				Files.deleteIfExists(stagedJar);
 			}
 		}
-	}
-
-	/**
-	 * Reads the manifest and signature URLs from the backend's JSON response.
-	 *
-	 * @throws IOException when the body is not JSON or either URL field is missing or not text
-	 */
-	private static BackendUpdateUrls readBackendUpdateUrls(byte[] backendResponse) throws IOException {
-		JsonNode responseNode = MAPPER.readTree(backendResponse);
-		return new BackendUpdateUrls(readUrlField(responseNode, MANIFEST_URL_FIELD), readUrlField(responseNode, SIGNATURE_URL_FIELD));
-	}
-
-	private static URI readUrlField(JsonNode responseNode, String fieldName) throws IOException {
-		JsonNode fieldNode = responseNode.get(fieldName);
-		if (fieldNode == null || !fieldNode.isTextual()) {
-			throw new IOException("update endpoint returned no " + fieldName);
-		}
-		return URI.create(fieldNode.asText());
-	}
-
-	/**
-	 * The two URLs the backend names for one update: the signed manifest and its detached signature.
-	 */
-	private record BackendUpdateUrls(URI manifestUri, URI signatureUri) {
 	}
 
 	private static String sha256Hex(Path file) throws IOException {

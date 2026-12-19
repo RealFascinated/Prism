@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 
 final class HttpUpdateFetcherTest {
 
-	private static final String BACKEND_BODY = "{\"manifestUrl\":\"https://updates.example/manifest.json\",\"signatureUrl\":\"https://updates.example/manifest.json.sig\"}";
+	private static final String BACKEND_BODY = "{\"version\":\"1.2.0\",\"platforms\":{}}";
 	private static final String BACKEND_PATH = "/v1/plugins/minecraft/update";
 
 	private HttpServer server;

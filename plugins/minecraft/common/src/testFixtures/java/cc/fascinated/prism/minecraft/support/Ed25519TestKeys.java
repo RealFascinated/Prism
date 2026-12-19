@@ -24,7 +24,7 @@ public final class Ed25519TestKeys {
 	}
 
 	/**
-	 * Signs the bytes and returns the base64 signature the manifest sidecar file carries.
+	 * Signs the bytes and returns the base64 signature the backend puts in each release build.
 	 */
 	public static String sign(PrivateKey privateKey, byte[] content) {
 		try {

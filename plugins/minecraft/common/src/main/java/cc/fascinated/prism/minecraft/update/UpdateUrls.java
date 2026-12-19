@@ -4,8 +4,7 @@ import java.net.URI;
 
 /**
  * URL rules shared by the fetcher and the checker. The backend call may use http or https, because a self-hosted Prism
- * may not have TLS. The manifest, its signature and the jar must use https and stay on the manifest's host, so the
- * signed artifacts never travel in clear text.
+ * may not have TLS. The jar must use https, and a redirect may not leave the requested host or downgrade to http.
  */
 public final class UpdateUrls {
 
@@ -14,7 +13,7 @@ public final class UpdateUrls {
 	private static final String BACKEND_UPDATE_PATH = "/v1/plugins/minecraft/update";
 
 	/**
-	 * Builds the backend endpoint that names the signed manifest for the running Prism.
+	 * Builds the backend endpoint that returns the signed update release for the running Prism.
 	 *
 	 * @param prismApiUrl the configured Prism API address without a trailing slash, such as {@code https://prism.example/api}
 	 * @return the update endpoint under that address

@@ -45,12 +45,12 @@ public final class UpdateService {
 	 * Creates the service. Nothing runs until {@link #start(Duration)}.
 	 *
 	 * @param scheduler the platform's timers and background threads
-	 * @param checker runs one check against the backend and the signed manifest
+	 * @param checker runs one check against the backend's signed release
 	 * @param installer places a verified jar for the next start
 	 * @param log the server console
 	 * @param clock the time source for the check schedule
 	 * @param stagingDirectory existing directory where verified jars are kept
-	 * @param platform the platform key in the manifest, such as {@code paper}
+	 * @param platform the platform key in the release, such as {@code paper}
 	 * @param pluginVersion the version this plugin is running
 	 * @param readyListener receives the version each time a new jar is installed
 	 */

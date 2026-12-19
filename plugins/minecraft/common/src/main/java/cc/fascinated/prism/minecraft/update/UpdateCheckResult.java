@@ -3,7 +3,7 @@ package cc.fascinated.prism.minecraft.update;
 import java.nio.file.Path;
 
 /**
- * Outcome of one update check. Only {@link StagedReady} carries a file, and that file already matches the signed manifest.
+ * Outcome of one update check. Only {@link StagedReady} carries a file, and that file already matches the signed release.
  */
 public sealed interface UpdateCheckResult permits UpdateCheckResult.Unavailable, UpdateCheckResult.UpToDate, UpdateCheckResult.Rejected, UpdateCheckResult.StagedReady {
 

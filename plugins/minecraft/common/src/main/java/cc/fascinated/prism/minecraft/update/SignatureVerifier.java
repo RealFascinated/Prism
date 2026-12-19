@@ -13,7 +13,7 @@ import java.util.Base64;
 import java.util.stream.Collectors;
 
 /**
- * Checks Ed25519 signatures on update manifests. The trusted key is compiled into the plugin, so a manifest served by a
+ * Checks Ed25519 signatures on update releases. The trusted key is compiled into the plugin, so a release served by a
  * compromised host cannot pass without the matching private key.
  */
 public final class SignatureVerifier {
@@ -52,14 +52,14 @@ public final class SignatureVerifier {
 	}
 
 	/**
-	 * Checks a detached signature over the manifest. A malformed signature counts as invalid rather than as an error,
+	 * Checks a detached signature over the signed message. A malformed signature counts as invalid rather than as an error,
 	 * because it comes from the untrusted server.
 	 *
-	 * @param manifestBytes the manifest exactly as downloaded, never re-serialized
+	 * @param signedMessage the signed fields joined exactly as the backend signed them
 	 * @param signatureBase64 the base64-encoded Ed25519 signature
-	 * @return true only when the signature matches these bytes under the trusted key
+	 * @return true only when the signature matches the message under the trusted key
 	 */
-	public boolean verify(byte[] manifestBytes, String signatureBase64) {
+	public boolean verify(String signedMessage, String signatureBase64) {
 		byte[] signature;
 		try {
 			signature = Base64.getDecoder().decode(signatureBase64.strip());
@@ -69,7 +69,7 @@ public final class SignatureVerifier {
 		try {
 			Signature verifier = Signature.getInstance(ALGORITHM);
 			verifier.initVerify(publicKey);
-			verifier.update(manifestBytes);
+			verifier.update(signedMessage.getBytes(StandardCharsets.UTF_8));
 			return verifier.verify(signature);
 		} catch (SignatureException exception) {
 			return false;

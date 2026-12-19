@@ -9,11 +9,11 @@ import java.nio.file.Path;
 public interface UpdateInstaller {
 
 	/**
-	 * Installs a jar that already matches its signed manifest. The installer copies the jar and leaves the original in
+	 * Installs a jar that already matches its signed release. The installer copies the jar and leaves the original in
 	 * place.
 	 *
 	 * @param version the version the jar carries
-	 * @param verifiedJar the staged jar, already checked against the manifest
+	 * @param verifiedJar the staged jar, already checked against the signed release
 	 * @return whether the jar is in place for the next start
 	 */
 	InstallOutcome install(String version, Path verifiedJar);

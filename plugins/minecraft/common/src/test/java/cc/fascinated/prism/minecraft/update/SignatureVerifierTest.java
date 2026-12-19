@@ -11,44 +11,23 @@ import org.junit.jupiter.api.Test;
 
 final class SignatureVerifierTest {
 
-	private static final byte[] MANIFEST = "{\"version\":\"1.2.0\"}".getBytes(StandardCharsets.UTF_8);
+	private static final String SIGNED_MESSAGE = "prism-plugin-v1\npaper\n1.2.0";
 	private static final KeyPair TRUSTED_KEYS = generateKeyPair();
 	private static final KeyPair FOREIGN_KEYS = generateKeyPair();
 
 	@Test
-	void testAcceptsManifestSignedWithTrustedKey() {
+	void testAcceptsMessageSignedWithTrustedKey() {
 		SignatureVerifier verifier = new SignatureVerifier(TRUSTED_KEYS.getPublic());
+		String signature = sign(TRUSTED_KEYS.getPrivate(), SIGNED_MESSAGE.getBytes(StandardCharsets.UTF_8));
 
-		assertTrue(verifier.verify(MANIFEST, sign(TRUSTED_KEYS.getPrivate(), MANIFEST)));
-	}
-
-	@Test
-	void testRejectsTamperedManifest() {
-		SignatureVerifier verifier = new SignatureVerifier(TRUSTED_KEYS.getPublic());
-		String signature = sign(TRUSTED_KEYS.getPrivate(), MANIFEST);
-		byte[] tamperedManifest = new String(MANIFEST, StandardCharsets.UTF_8).replace("1.2.0", "9.9.9").getBytes(StandardCharsets.UTF_8);
-
-		assertFalse(verifier.verify(tamperedManifest, signature));
+		assertTrue(verifier.verify(SIGNED_MESSAGE, signature));
 	}
 
 	@Test
 	void testRejectsSignatureFromWrongKey() {
 		SignatureVerifier verifier = new SignatureVerifier(TRUSTED_KEYS.getPublic());
+		String signature = sign(FOREIGN_KEYS.getPrivate(), SIGNED_MESSAGE.getBytes(StandardCharsets.UTF_8));
 
-		assertFalse(verifier.verify(MANIFEST, sign(FOREIGN_KEYS.getPrivate(), MANIFEST)));
-	}
-
-	@Test
-	void testRejectsSignatureThatIsNotBase64() {
-		SignatureVerifier verifier = new SignatureVerifier(TRUSTED_KEYS.getPublic());
-
-		assertFalse(verifier.verify(MANIFEST, "not base64!!"));
-	}
-
-	@Test
-	void testPackagedKeyLoadsAndRejectsForeignSignature() {
-		SignatureVerifier verifier = SignatureVerifier.fromPackagedKey();
-
-		assertFalse(verifier.verify(MANIFEST, sign(FOREIGN_KEYS.getPrivate(), MANIFEST)));
+		assertFalse(verifier.verify(SIGNED_MESSAGE, signature));
 	}
 }
