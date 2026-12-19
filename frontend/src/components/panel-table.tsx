@@ -32,14 +32,6 @@ type PanelTableProps = {
 	onRenameColumn?: (key: string, label: string) => void
 }
 
-/**
- * Keeps the first column visible while a wide table scrolls sideways inside its panel.
- * The cell needs an opaque background to cover the columns scrolling under it, so it
- * repeats the row hover tint (muted at 50% over card) instead of inheriting it.
- */
-const stickyFirstColumn =
-	"sticky left-0 z-[1] bg-card group-hover/row:bg-[color-mix(in_oklab,var(--card),var(--muted)_50%)]"
-
 export function PanelTable({ data, display, onRenameColumn }: PanelTableProps) {
 	const locale = useLocale()
 	const [sort, setSort] = useState<TableSort>()
@@ -49,51 +41,40 @@ export function PanelTable({ data, display, onRenameColumn }: PanelTableProps) {
 	)
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<div className="min-h-0 flex-1 overflow-auto">
-				<Table className="min-w-max" containerClassName="overflow-visible">
-					<TableHeader className="sticky top-0 z-10 bg-card">
-						<TableRow className="hover:bg-transparent">
-							{data.columns.map((column, index) => {
-								const label = columnLabel(column.key, display)
-								const isMetric = column.type === "metric"
-								const active = sort?.column === index
-								return (
-									<TableHead
-										key={column.key}
+			<Table
+				className="min-w-max"
+				containerClassName="min-h-0 flex-1 overflow-auto"
+			>
+				<TableHeader className="sticky top-0 z-10 bg-card">
+					<TableRow className="hover:bg-transparent">
+						{data.columns.map((column, index) => {
+							const label = columnLabel(column.key, display)
+							const isMetric = column.type === "metric"
+							const active = sort?.column === index
+							return (
+								<TableHead
+									key={column.key}
+									className={isMetric ? "text-right" : undefined}
+									aria-sort={
+										active
+											? sort.direction === "asc"
+												? "ascending"
+												: "descending"
+											: undefined
+									}
+								>
+									<span
 										className={cn(
-											isMetric && "text-right",
-											index === 0 && stickyFirstColumn
+											"inline-flex items-center gap-1",
+											isMetric && "flex-row-reverse"
 										)}
-										aria-sort={
-											active
-												? sort.direction === "asc"
-													? "ascending"
-													: "descending"
-												: undefined
-										}
 									>
-										<span
-											className={cn(
-												"inline-flex items-center gap-1",
-												isMetric && "flex-row-reverse"
-											)}
-										>
-											{onRenameColumn ? (
-												<RenamePopover
-													label={label}
-													current={display?.columns?.[column.key]?.label ?? ""}
-													onRename={(name) => onRenameColumn(column.key, name)}
-												>
-													<SortButton
-														label={label}
-														active={active}
-														direction={sort?.direction}
-														onClick={() =>
-															setSort(nextSort(sort, index, column.type))
-														}
-													/>
-												</RenamePopover>
-											) : (
+										{onRenameColumn ? (
+											<RenamePopover
+												label={label}
+												current={display?.columns?.[column.key]?.label ?? ""}
+												onRename={(name) => onRenameColumn(column.key, name)}
+											>
 												<SortButton
 													label={label}
 													active={active}
@@ -102,54 +83,55 @@ export function PanelTable({ data, display, onRenameColumn }: PanelTableProps) {
 														setSort(nextSort(sort, index, column.type))
 													}
 												/>
-											)}
-										</span>
-									</TableHead>
+											</RenamePopover>
+										) : (
+											<SortButton
+												label={label}
+												active={active}
+												direction={sort?.direction}
+												onClick={() =>
+													setSort(nextSort(sort, index, column.type))
+												}
+											/>
+										)}
+									</span>
+								</TableHead>
+							)
+						})}
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{rows.map((row, rowIndex) => (
+						<TableRow key={rowIndex}>
+							{data.columns.map((column, index) => {
+								const value = row[index]
+								return column.type === "metric" ? (
+									<TableCell
+										key={column.key}
+										className={cn(
+											"text-right num",
+											thresholdClass(
+												typeof value === "number" ? value : null,
+												display?.columns?.[column.key]?.thresholds
+											)
+										)}
+									>
+										{formatMetricValue(
+											typeof value === "number" ? value : null,
+											columnFormat(display, column.key),
+											locale
+										)}
+									</TableCell>
+								) : (
+									<TableCell key={column.key}>
+										{formatGroupValue(String(value ?? ""), display, column.key)}
+									</TableCell>
 								)
 							})}
 						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{rows.map((row, rowIndex) => (
-							<TableRow key={rowIndex} className="group/row">
-								{data.columns.map((column, index) => {
-									const value = row[index]
-									return column.type === "metric" ? (
-										<TableCell
-											key={column.key}
-											className={cn(
-												"text-right num",
-												index === 0 && stickyFirstColumn,
-												thresholdClass(
-													typeof value === "number" ? value : null,
-													display?.columns?.[column.key]?.thresholds
-												)
-											)}
-										>
-											{formatMetricValue(
-												typeof value === "number" ? value : null,
-												columnFormat(display, column.key),
-												locale
-											)}
-										</TableCell>
-									) : (
-										<TableCell
-											key={column.key}
-											className={cn(index === 0 && stickyFirstColumn)}
-										>
-											{formatGroupValue(
-												String(value ?? ""),
-												display,
-												column.key
-											)}
-										</TableCell>
-									)
-								})}
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
-			</div>
+					))}
+				</TableBody>
+			</Table>
 		</div>
 	)
 }

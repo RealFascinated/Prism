@@ -106,7 +106,7 @@ function shownOffsets(horizon: number): number[] {
 /**
  * The cohort table: one row per acquisition period and group, one column per key day. It is a
  * real table with a scroll region that takes keyboard focus, so it works on small screens and
- * from the keyboard. The first column stays in view while the days scroll.
+ * from the keyboard.
  *
  * @param props the reported rows and the table's layout
  */
@@ -131,15 +131,13 @@ export function CohortTable({
 				className
 			)}
 		>
-			<Table>
+			<Table containerClassName="overflow-visible">
 				<caption className="sr-only">
 					Share of each cohort still active on each day after its first day
 				</caption>
 				<TableHeader>
 					<TableRow>
-						<TableHead scope="col" className="sticky left-0 z-10 bg-card">
-							Period
-						</TableHead>
+						<TableHead scope="col">Period</TableHead>
 						{showGroup && <TableHead scope="col">Group</TableHead>}
 						<TableHead scope="col" className="text-right">
 							Players
@@ -154,10 +152,7 @@ export function CohortTable({
 				<TableBody>
 					{rows.map((row) => (
 						<TableRow key={`${row.period_start}|${row.group}`}>
-							<TableHead
-								scope="row"
-								className="sticky left-0 z-10 bg-card font-medium whitespace-nowrap"
-							>
+							<TableHead scope="row" className="font-medium whitespace-nowrap">
 								{periodLabelOf(row.period_start, period, locale)}
 							</TableHead>
 							{showGroup && <TableCell>{groupLabel(row.group)}</TableCell>}
