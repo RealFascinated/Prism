@@ -135,6 +135,20 @@ class ActorReceiptScannerTests extends SessionStoreTestBase {
 			.isEqualTo(previous.plus(Duration.ofHours(1)));
 	}
 
+	@Test
+	void regressionChangeCheckWithThousandsOfKindsStaysUnderTheHttpFieldLimit() {
+		insertEvent(projectId, "player.join", "inside", BASE + 1_005 * SECOND, BASE + 1_005 * SECOND);
+		List<ActorReceiptScanner.ChangeTarget> targets = new java.util.ArrayList<>();
+		for (int index = 0; index < 3_000; index++) {
+			UUID target = index == 2_500 ? projectId : UUID.randomUUID();
+			targets.add(new ActorReceiptScanner.ChangeTarget(target + ":" + KIND, target, KIND,
+				Instant.ofEpochMilli(PREVIOUS_HORIZON), Instant.ofEpochMilli(HORIZON),
+				Instant.ofEpochMilli(BASE - 1_000 * SECOND)));
+		}
+
+		assertThat(scanner.kindsWithReceiptChanges(targets)).containsExactly(projectId + ":" + KIND);
+	}
+
 	private List<String> scan(UUID scannedProject, long publishedRevision, long previousHorizon, long horizon) {
 		ScanWindow window = new ScanWindow(Instant.ofEpochMilli(horizon + 35 * SECOND),
 			Instant.ofEpochMilli(horizon), Instant.ofEpochMilli(previousHorizon), RETENTION_DAYS);

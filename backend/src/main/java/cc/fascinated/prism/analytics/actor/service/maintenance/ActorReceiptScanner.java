@@ -37,6 +37,12 @@ public class ActorReceiptScanner {
 	 * that missed the overlap is reached within this many publications.
 	 */
 	private static final int ROTATION_SLOTS = 24;
+
+	/**
+	 * Targets one change-check statement carries. Each target adds about a kilobyte of SQL, and ClickHouse rejects an
+	 * HTTP form field over 128 KiB ({@code http_max_field_value_size}) with code 1000, so a statement stays far below it.
+	 */
+	private static final int CHANGE_TARGETS_PER_STATEMENT = 50;
 	private static final String RECEIPT_PREDICATE = "max_received_at >= fromUnixTimestamp64Milli({receivedFrom:Int64}) "
 		+ "AND min_received_at < fromUnixTimestamp64Milli({receivedUntil:Int64}) "
 		+ "AND max_timestamp >= fromUnixTimestamp64Milli({floor:Int64}) "
@@ -167,9 +173,15 @@ public class ActorReceiptScanner {
 	 * @return the keys of the targets with a pending receipt or due event
 	 */
 	public Set<String> kindsWithReceiptChanges(List<ChangeTarget> targets) {
-		if (targets.isEmpty()) {
-			return Set.of();
+		Set<String> changed = new HashSet<>();
+		for (int from = 0; from < targets.size(); from += CHANGE_TARGETS_PER_STATEMENT) {
+			changed.addAll(changedTargetKeys(
+				targets.subList(from, Math.min(targets.size(), from + CHANGE_TARGETS_PER_STATEMENT))));
 		}
+		return changed;
+	}
+
+	private Set<String> changedTargetKeys(List<ChangeTarget> targets) {
 		StringBuilder sql = new StringBuilder();
 		Map<String, Object> parameters = new HashMap<>();
 		for (int index = 0; index < targets.size(); index++) {
