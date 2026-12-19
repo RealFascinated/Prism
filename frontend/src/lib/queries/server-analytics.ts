@@ -12,7 +12,10 @@ import type { MinecraftServer } from "./servers"
 /** Two missed registrations, five minutes apart, make a server stale. */
 export const serverStaleMilliseconds = 10 * 60 * 1000
 
-/** The server gauges the Minecraft pack declares; a server only reports the ones its software has. */
+/**
+ * The server metrics the Minecraft pack reports: tick rate gauges and the MSPT histogram of every tick's
+ * duration. A server only reports the ones its software has.
+ */
 export const serverMetric = {
 	tps: "minecraft.tps",
 	regionTpsMin: "minecraft.region_tps_min",
@@ -46,6 +49,7 @@ export type ServerRow = {
 	/** The gauge that shows this server's tick rate, or undefined when its software reports none. */
 	tickMetric: ServerMetric | undefined
 	tickValue: number | null
+	/** The server's MSPT 95th percentile over the range, or null when it reports no ticks. */
 	msptValue: number | null
 	tickSeries: (number | null)[]
 }
@@ -69,12 +73,29 @@ export function tickMetricOf(
 }
 
 /**
- * The request for one server gauge, grouped by server over the instants it reads. The `latest` shape
- * gives each server's last value; `series` gives per-server buckets. Nothing is combined across servers.
+ * How a server metric is reduced for a table or a series. Tick gauges give their last value in a table
+ * and their average per bucket; the MSPT histogram gives its 95th percentile in both.
  *
- * @param metric the gauge to read
+ * @param metric the metric to reduce
+ * @param shape the latest table or the series
+ */
+function telemetryAggregationOf(
+	metric: ServerMetric,
+	shape: ServerTelemetryShape
+): ServerAggregation {
+	if (metric === serverMetric.mspt) {
+		return "p95"
+	}
+	return shape === "latest" ? "latest" : "avg"
+}
+
+/**
+ * The request for one server metric, grouped by server over the instants it reads. The `latest` shape
+ * gives each server's table value; `series` gives per-server buckets. Nothing is combined across servers.
+ *
+ * @param metric the metric to read
  * @param instants the start and end the query covers
- * @param shape the table of latest values or the per-bucket series
+ * @param shape the table of values or the per-bucket series
  */
 export function serverTelemetryRequest(
 	metric: ServerMetric,
@@ -88,21 +109,22 @@ export function serverTelemetryRequest(
 		from: instants.from.toISOString(),
 		to: instants.to.toISOString(),
 	}
-	// A table (one row per server) needs `metrics`; a bare `aggregation` without `interval` returns a series instead.
+	const aggregation = telemetryAggregationOf(metric, shape)
+	// A table (one row per server) needs `metrics`; a bare `aggregation` with `interval` returns a series instead.
 	return shape === "latest"
-		? { ...scope, metrics: [{ key: "value", aggregation: "latest" }] }
-		: { ...scope, aggregation: "avg", interval: "auto" }
+		? { ...scope, metrics: [{ key: "value", aggregation }] }
+		: { ...scope, aggregation, interval: "auto" }
 }
 
 /**
- * The query for one server gauge over a range. The range is resolved when the query runs, so a
+ * The query for one server metric over a range. The range is resolved when the query runs, so a
  * refresh reads the newest data; the key holds the range text, so a project, range or shape change
  * never serves another's results.
  *
  * @param projectId the project from the route
- * @param metric the gauge to read
+ * @param metric the metric to read
  * @param range the page range, relative or absolute
- * @param shape the latest table or the series
+ * @param shape the table of values or the series
  */
 export function serverTelemetryQuery(
 	projectId: string,
@@ -227,7 +249,7 @@ export function serverStatus(
 	return "reporting"
 }
 
-/** The gauge answers the rows read, one map per metric; a missing map means its query has not answered. */
+/** The telemetry answers the rows read, one map per metric; a missing map means its query has not answered. */
 export type ServerTelemetry = {
 	latest: Partial<Record<ServerMetric, Map<string, number | null>>>
 	series: Partial<Record<ServerMetric, Map<string, (number | null)[]>>>
@@ -386,8 +408,8 @@ export const serverGauge = {
 /** The event the proxy sends on every heartbeat; only a Prism proxy plugin reports it. */
 export const proxyHeartbeatEvent = "network.heartbeat"
 
-/** How a metric is reduced over the range: its last value, its mean, or its highest. */
-export type ServerAggregation = "latest" | "avg" | "max"
+/** How a metric is reduced over the range: its last value, its mean, its highest, or a percentile of a histogram. */
+export type ServerAggregation = "latest" | "avg" | "max" | "p50" | "p95"
 
 /** A query without its range: the page resolves the range when the query runs. */
 export type ServerQueryTemplate = Omit<GameAnalyticsRequest, "from" | "to">
@@ -418,19 +440,21 @@ export function serverGaugeTemplate(
 }
 
 /**
- * The gauge of one server as an average per bucket over the range, for its chart.
+ * The metric of one server per bucket over the range, for its chart.
  *
  * @param serverId the server the page is scoped to
  * @param metric the metric name from the pack
+ * @param aggregation the reduction each bucket takes
  */
 export function serverGaugeSeriesTemplate(
 	serverId: string,
-	metric: string
+	metric: string,
+	aggregation: ServerAggregation
 ): ServerQueryTemplate {
 	return {
 		source: "metrics",
 		metric,
-		aggregation: "avg",
+		aggregation,
 		interval: "auto",
 		filters: [{ property: "server", op: "eq", value: serverId }],
 	}

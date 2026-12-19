@@ -72,7 +72,7 @@ import {
 	panelTableClassName,
 } from "./page-kit"
 
-/** The gauges the page reads, in the order their queries are issued. */
+/** The metrics the page reads, in the order their queries are issued. */
 const telemetryMetrics: ServerMetric[] = [
 	serverMetric.tps,
 	serverMetric.regionTpsMin,
@@ -414,7 +414,7 @@ export function ServersPage({
 								: serverRowLabel(lowestRow).name,
 					},
 					{
-						label: "Highest MSPT",
+						label: "Highest MSPT p95",
 						pending: latestQueries.some((query) => query.isPending),
 						value: figure(slowest?.msptValue ?? null, "number", 1, locale),
 						detail:
@@ -461,7 +461,7 @@ export function ServersPage({
 						notices={tickNotices}
 					/>
 					<ServerComparison
-						title="MSPT"
+						title="MSPT p95"
 						series={msptSeries}
 						timestamps={comparisonTimestamps}
 						bucketSeconds={bucketSecondsOf(
@@ -531,7 +531,7 @@ export function ServersPage({
 								<TableHead>Last seen</TableHead>
 								<TableHead className="text-right">Online now</TableHead>
 								<TableHead className="text-right">TPS</TableHead>
-								<TableHead className="text-right">MSPT</TableHead>
+								<TableHead className="text-right">MSPT p95</TableHead>
 								{canEditSettings && <TableHead />}
 							</TableRow>
 						</TableHeader>

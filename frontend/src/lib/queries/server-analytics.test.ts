@@ -60,6 +60,20 @@ describe("answer readers", () => {
 		expect(request.metrics).toEqual([{ key: "value", aggregation: "latest" }])
 	})
 
+	test("the MSPT histogram is read as its 95th percentile, in the table and the series", () => {
+		const instants = {
+			from: new Date("2026-12-10T00:00:00Z"),
+			to: new Date("2026-12-17T00:00:00Z"),
+		}
+
+		expect(
+			serverTelemetryRequest(serverMetric.mspt, instants, "latest").metrics
+		).toEqual([{ key: "value", aggregation: "p95" }])
+		expect(
+			serverTelemetryRequest(serverMetric.mspt, instants, "series").aggregation
+		).toBe("p95")
+	})
+
 	const latestResponse = {
 		from: "2026-12-10T00:00:00Z",
 		to: "2026-12-17T00:00:00Z",
