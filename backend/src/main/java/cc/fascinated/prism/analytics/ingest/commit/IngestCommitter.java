@@ -15,8 +15,6 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -54,7 +52,6 @@ public class IngestCommitter implements SmartLifecycle {
 	private final Semaphore queueRoom;
 	private final ReentrantLock collection = new ReentrantLock();
 	private final Map<BatchKey, CompletableFuture<Void>> inFlight = new ConcurrentHashMap<>();
-	private volatile ExecutorService legExecutor;
 	private final List<Thread> committers = new ArrayList<>();
 	private volatile boolean accepting;
 	private volatile boolean draining;
@@ -130,7 +127,6 @@ public class IngestCommitter implements SmartLifecycle {
 
 	@Override
 	public void start() {
-		legExecutor = Executors.newVirtualThreadPerTaskExecutor();
 		draining = false;
 		accepting = true;
 		for (int index = 0; index < properties.committers(); index++) {
@@ -161,7 +157,6 @@ public class IngestCommitter implements SmartLifecycle {
 		while ((abandoned = queue.poll()) != null) {
 			finish(abandoned, ApiException.serverBusy(null));
 		}
-		legExecutor.shutdown();
 	}
 
 	@Override
@@ -257,9 +252,8 @@ public class IngestCommitter implements SmartLifecycle {
 	}
 
 	/**
-	 * Writes a group. Events and series go first and together; samples and buckets follow for the requests whose series
-	 * are stored, so no sample is ever stored without its series. What each request has stored is tracked per table,
-	 * so one table failing fails only the requests with rows in it, and the ledger remembers what the others stored.
+	 * Writes a group. What each request has stored is tracked per table, so a failing table fails only the requests
+	 * with rows in it, and the ledger remembers what the others stored.
 	 *
 	 * @param collected the requests and the tables they write
 	 */
@@ -276,29 +270,13 @@ public class IngestCommitter implements SmartLifecycle {
 		for (Pending pending : group) {
 			progress.put(pending, new Progress(alreadyStored.getOrDefault(pending.batch().key(), 0)));
 		}
-		writeLegs(collected, progress, CommitTable.METRIC_SERIES, CommitTable.EVENTS);
-		writeLegs(collected, progress, CommitTable.METRIC_BUCKETS, CommitTable.METRIC_SAMPLES);
+		for (CommitTable table : collected.rows().keySet()) {
+			writeTable(table, group, progress);
+		}
 		recordLedger(group, progress, alreadyStored);
 		for (Pending pending : group) {
 			finish(pending, progress.get(pending).failure());
 		}
-	}
-
-	private void writeLegs(Group group, Map<Pending, Progress> progress, CommitTable first, CommitTable second) {
-		if (!group.rows().containsKey(first)) {
-			if (group.rows().containsKey(second)) {
-				writeTable(second, group.requests(), progress);
-			}
-			return;
-		}
-		if (!group.rows().containsKey(second)) {
-			writeTable(first, group.requests(), progress);
-			return;
-		}
-		CompletableFuture<Void> parallel = CompletableFuture.runAsync(
-			() -> writeTable(first, group.requests(), progress), legExecutor);
-		writeTable(second, group.requests(), progress);
-		parallel.join();
 	}
 
 	private void writeTable(CommitTable table, List<Pending> group, Map<Pending, Progress> progress) {
@@ -405,7 +383,7 @@ public class IngestCommitter implements SmartLifecycle {
 		}
 
 		private synchronized boolean needs(CommitTable table) {
-			return (stored & table.bit()) == 0 && !(table.followsSeries() && failure != null);
+			return (stored & table.bit()) == 0;
 		}
 
 		private synchronized void markStored(CommitTable table) {

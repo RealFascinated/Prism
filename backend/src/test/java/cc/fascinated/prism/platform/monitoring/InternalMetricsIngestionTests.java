@@ -22,6 +22,7 @@ import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.Await;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
+import cc.fascinated.prism.support.SharedClickHouse;
 import cc.fascinated.prism.support.TestProperties;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import io.micrometer.core.instrument.Counter;
@@ -108,6 +109,7 @@ class InternalMetricsIngestionTests extends IntegrationTestBase {
 		String body = "{\"source\":\"metrics\",\"metric\":\"" + metric + "\",\"aggregation\":\"" + aggregation
 			+ "\",\"interval\":\"1h\",\"from\":\"" + firstWindowEnd.minus(2, ChronoUnit.HOURS) + "\",\"to\":\""
 			+ Instant.now().plus(1, ChronoUnit.HOURS) + "\"" + extra + "}";
+		SharedClickHouse.flushAsyncInserts();
 		Reply reply = admin.client().post("/api/v1/projects/" + projectId + "/query", body);
 		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
 		return reply.body();

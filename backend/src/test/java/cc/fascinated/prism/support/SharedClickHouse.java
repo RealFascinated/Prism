@@ -1,5 +1,11 @@
 package cc.fascinated.prism.support;
 
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.Base64;
 import org.testcontainers.clickhouse.ClickHouseContainer;
 import org.testcontainers.utility.MountableFile;
 
@@ -22,6 +28,21 @@ public final class SharedClickHouse {
 	public static ClickHouseContainer plain() {
 		PLAIN.start();
 		return PLAIN;
+	}
+
+	/**
+	 * Writes every row the default server has accepted into its async insert buffer, so a test that sent metric points
+	 * can read them back. Production acknowledges metrics before this happens.
+	 */
+	public static void flushAsyncInserts() throws IOException, InterruptedException {
+		HttpRequest request = HttpRequest.newBuilder(URI.create(PLAIN.getHttpUrl()))
+			.header("Authorization", "Basic " + Base64.getEncoder()
+				.encodeToString((PLAIN.getUsername() + ":" + PLAIN.getPassword()).getBytes()))
+			.POST(HttpRequest.BodyPublishers.ofString("SYSTEM FLUSH ASYNC INSERT QUEUE")).build();
+		HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+		if (response.statusCode() != 200) {
+			throw new IOException("Flushing the async insert queue failed: " + response.body());
+		}
 	}
 
 	/**

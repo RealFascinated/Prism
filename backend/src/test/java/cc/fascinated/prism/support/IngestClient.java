@@ -71,6 +71,16 @@ public final class IngestClient {
 	 * @return the reply
 	 */
 	public Response send(String method, String key, byte[] body, String... extraHeaders) throws Exception {
+		Response response = sendUnflushed(method, key, body, extraHeaders);
+		SharedClickHouse.flushAsyncInserts();
+		return response;
+	}
+
+	/**
+	 * Like {@link #send}, without writing the metric points the request left in ClickHouse's async insert buffer, which is
+	 * how the endpoint answers in production.
+	 */
+	public Response sendUnflushed(String method, String key, byte[] body, String... extraHeaders) throws Exception {
 		HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url))
 			.method(method, HttpRequest.BodyPublishers.ofByteArray(body)).header("Content-Type", "application/json");
 		if (key != null) {

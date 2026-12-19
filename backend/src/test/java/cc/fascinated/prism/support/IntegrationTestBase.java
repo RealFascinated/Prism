@@ -123,6 +123,7 @@ public abstract class IntegrationTestBase {
 		registry.add("db-scheduler.polling-interval", () -> "1s");
 		registry.add("prism.actor-build.async-flush-allowance", () -> "200ms");
 		registry.add("prism.ingest.commit.linger", () -> "5ms");
+		registry.add("prism.clickhouse.buffered-insert-busy-timeout", () -> "10m");
 		registry.add("prism.actor-build.enabled", () -> "false");
 		registry.add("prism.clickhouse.events-rebuild.enabled", () -> "false");
 		registry.add("prism.metrics.flush-interval", () -> "1h");

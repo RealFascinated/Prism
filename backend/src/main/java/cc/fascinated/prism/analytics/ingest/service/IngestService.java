@@ -65,7 +65,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Orchestrates one ingest request: authenticate, validate the batch envelope, validate each event and metric point, then
- * write the accepted events and metric points to ClickHouse.
+ * write the accepted events and metric points to ClickHouse. Events are acknowledged after they are stored; metric points
+ * after ClickHouse has accepted them into its insert buffer.
  */
 @Service
 public class IngestService {
@@ -230,10 +231,10 @@ public class IngestService {
 			managedKeys, metricValidator.validate(batch.metrics(), receivedAt, skew));
 		ResolvedMetrics resolved = metricSeriesResolver.resolve(principal.projectId(), metricResult.accepted(),
 			managedKeys.keySet());
-		if (!resolved.points().isEmpty()) {
-			metricWriter.encode(commitBatch, principal.projectId(), receivedAt, resolved);
-		}
 		committer.commit(commitBatch);
+		if (!resolved.points().isEmpty()) {
+			metricWriter.write(principal.projectId(), receivedAt, resolved, batchKey);
+		}
 		usageCounters.recordEvents(principal.projectId(), result.accepted().size(), result.rejected().size());
 		ingestMetrics.recordEvents(result.accepted().size(), result.rejected());
 		usageCounters.recordMetrics(principal.projectId(), resolved.points().size());
@@ -314,15 +315,16 @@ public class IngestService {
 		eventsRebuildGate.requireIngestOpen();
 		actorMaintenance.requireOpen(projectId);
 		Instant receivedAt = clock.instant();
-		IngestBatch commitBatch = IngestBatch.of(BatchKey.of(projectId, batchToken));
+		BatchKey batchKey = BatchKey.of(projectId, batchToken);
+		IngestBatch commitBatch = IngestBatch.of(batchKey);
 		if (!events.isEmpty()) {
 			commitBatch.with(CommitTable.EVENTS, EventWriter.encode(projectId, retentionDays, receivedAt, events));
 		}
 		ResolvedMetrics resolved = metricSeriesResolver.resolve(projectId, metrics, Set.of());
-		if (!resolved.points().isEmpty()) {
-			metricWriter.encode(commitBatch, projectId, receivedAt, resolved);
-		}
 		committer.commit(commitBatch);
+		if (!resolved.points().isEmpty()) {
+			metricWriter.write(projectId, receivedAt, resolved, batchKey);
+		}
 		if (!resolved.rejected().isEmpty()) {
 			LOGGER.warn("Prism's own metrics were refused: {}", resolved.rejected());
 		}

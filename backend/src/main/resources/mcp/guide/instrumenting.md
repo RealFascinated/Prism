@@ -116,7 +116,7 @@ A vote list's vote is sent as `player.vote` on the backend layer with `site` (th
 
 ## After the first flush
 
-Wait one flush interval, then `list_metrics` to confirm the metric and its kind, `list_metric_labels` to confirm the labels, and build panels from the metrics guide topic.
+Wait one flush interval plus up to 15 seconds for the server to show new points, then `list_metrics` to confirm the metric and its kind, `list_metric_labels` to confirm the labels, and build panels from the metrics guide topic.
 
 ## Minecraft plugins
 

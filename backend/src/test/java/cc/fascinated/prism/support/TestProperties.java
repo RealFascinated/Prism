@@ -5,6 +5,7 @@ import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.platform.monitoring.MonitoringProperties;
 import java.time.Duration;
+import org.springframework.util.unit.DataSize;
 import java.util.Map;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
@@ -96,6 +97,7 @@ public final class TestProperties {
 	public static ClickHouseProperties clickHouse(String url, String user, String password, String database,
 		int ingestMaxConnections, int queryMaxConnections, Duration connectionRequestTimeout, String storagePolicy) {
 		return new ClickHouseProperties(url, user, password, database, ingestMaxConnections, queryMaxConnections,
-			Duration.ofSeconds(5), Duration.ofSeconds(30), connectionRequestTimeout, Duration.ofSeconds(1), storagePolicy);
+			Duration.ofSeconds(5), Duration.ofSeconds(30), connectionRequestTimeout, Duration.ofSeconds(1), Duration.ofSeconds(15), DataSize.ofMegabytes(10),
+			storagePolicy);
 	}
 }

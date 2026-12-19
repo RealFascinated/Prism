@@ -16,6 +16,7 @@ import com.clickhouse.client.api.Client;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
+import org.springframework.util.unit.DataSize;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -51,7 +52,8 @@ class ClickHouseCpuWindowTests {
 
 		clickHouseProperties = new ClickHouseProperties(CLICKHOUSE.getHttpUrl(), CLICKHOUSE.getUsername(),
 			CLICKHOUSE.getPassword(), CLICKHOUSE.getDatabaseName(), 256, 16, Duration.ofSeconds(5),
-			Duration.ofSeconds(30), Duration.ofSeconds(1), Duration.ofSeconds(60), "");
+			Duration.ofSeconds(30), Duration.ofSeconds(1), Duration.ofSeconds(60), Duration.ofSeconds(15),
+			DataSize.ofMegabytes(10), "");
 		QueryProperties queryProperties = new QueryProperties(Duration.ofDays(400), 2000, 720, 100, 50, 3, 10, 100,
 			1_000_000L, Duration.ofSeconds(10), 2_147_483_648L, 1_000_000_000L, Duration.ofDays(7), 50, 100, 128,
 			Duration.ofMillis(500), 20, Duration.ofDays(1825), 2700, Duration.ofDays(1825), 250000L, 90);

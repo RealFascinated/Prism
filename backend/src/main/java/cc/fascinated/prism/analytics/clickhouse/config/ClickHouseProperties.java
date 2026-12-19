@@ -3,6 +3,7 @@ package cc.fascinated.prism.analytics.clickhouse.config;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
+import org.springframework.util.unit.DataSize;
 
 /**
  * Connection settings for the single ClickHouse user the application uses, bound from {@code prism.clickhouse}. Ingest
@@ -24,6 +25,10 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param connectionRequestTimeout how long a call waits for a free pooled connection before it is refused with
  *                                 {@code 503 server_busy}; the clients never retry on their own
  * @param insertTimeout            longest an insert waits for ClickHouse's answer before it is abandoned and its connection closed
+ * @param bufferedInsertBusyTimeout how long ClickHouse buffers rows accepted without waiting for their write (the
+ *                                 metric points) before it writes them as one part; the most that a crash loses and
+ *                                 the delay before a metric point is visible to queries
+ * @param bufferedInsertMaxDataSize bytes that make ClickHouse write a table's buffer before the timeout
  * @param storagePolicy            name of a storage policy defined in the ClickHouse server config; when set, the raw
  *                                 events table is switched to it on startup (see docs/clickhouse-storage.md); empty
  *                                 keeps the built-in local policy
@@ -36,5 +41,7 @@ public record ClickHouseProperties(String url, String user, String password, Str
 	@DefaultValue("30s") Duration socketTimeout,
 	@DefaultValue("1s") Duration connectionRequestTimeout,
 	@DefaultValue("20s") Duration insertTimeout,
+	@DefaultValue("15s") Duration bufferedInsertBusyTimeout,
+	@DefaultValue("10MB") DataSize bufferedInsertMaxDataSize,
 	@DefaultValue("") String storagePolicy) {
 }

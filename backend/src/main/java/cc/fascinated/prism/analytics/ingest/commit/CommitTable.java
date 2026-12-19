@@ -4,17 +4,15 @@ import com.clickhouse.data.ClickHouseFormat;
 import java.util.List;
 
 /**
- * The ClickHouse tables an ingest batch is written to, in the order they are committed: the series first, so no
- * sample is ever stored without its series row. Each table has a fixed encoding, so the rows of many requests
- * concatenate into one insert.
+ * The ClickHouse tables an ingest batch is group committed to. Each table has a fixed encoding, so the rows of many
+ * requests concatenate into one insert. The metric tables are not here: metric points are acknowledged once ClickHouse
+ * has buffered them and are written by {@code MetricWriter}. A new constant must be appended, because its ordinal is the
+ * bit the ledger stores.
  */
 public enum CommitTable {
 
 	EVENTS("events", ClickHouseFormat.RowBinary, List.of("project_id", "event_name", "timestamp", "received_at",
-		"value", "actor_id", "actor_kind", "retention_days", "properties")),
-	METRIC_SERIES("metric_series", ClickHouseFormat.JSONEachRow, List.of()),
-	METRIC_SAMPLES("metric_samples", ClickHouseFormat.JSONEachRow, List.of()),
-	METRIC_BUCKETS("metric_buckets", ClickHouseFormat.JSONEachRow, List.of());
+		"value", "actor_id", "actor_kind", "retention_days", "properties"));
 
 	private final String tableName;
 	private final ClickHouseFormat format;
@@ -36,16 +34,6 @@ public enum CommitTable {
 
 	public List<String> columns() {
 		return columns;
-	}
-
-	/**
-	 * Whether the rows of this table may only be stored once the request's earlier tables are, because they refer to the
-	 * series.
-	 *
-	 * @return {@code true} for the samples and the buckets
-	 */
-	public boolean followsSeries() {
-		return this == METRIC_SAMPLES || this == METRIC_BUCKETS;
 	}
 
 	/**

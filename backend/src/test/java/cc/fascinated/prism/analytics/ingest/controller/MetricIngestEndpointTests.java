@@ -8,8 +8,10 @@ import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.MetricFixtures;
 import cc.fascinated.prism.support.ProjectFixtures;
 import cc.fascinated.prism.support.ProjectFixtures.Seeded;
+import cc.fascinated.prism.support.SharedClickHouse;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -34,6 +36,11 @@ class MetricIngestEndpointTests extends IntegrationTestBase {
 
 	private Response post(Seeded seeded, UUID batchId, List<?> events, List<?> metrics) throws Exception {
 		return new IngestClient(port).post(seeded.key(), MetricFixtures.batch(batchId, events, metrics));
+	}
+
+	private Response postUnflushed(Seeded seeded, UUID batchId, List<?> metrics) throws Exception {
+		return new IngestClient(port).sendUnflushed("POST", seeded.key(),
+			MetricFixtures.batch(batchId, null, metrics).getBytes(StandardCharsets.UTF_8));
 	}
 
 	private Response post(Seeded seeded, Object... metrics) throws Exception {
@@ -178,12 +185,30 @@ class MetricIngestEndpointTests extends IntegrationTestBase {
 			MetricFixtures.histogram(name(), Map.of(), end,
 				MetricFixtures.histogramValue(1, 5, 5, 5, 0, Map.of("81", 1L))));
 
+		postUnflushed(seeded, batchId, metrics);
+		postUnflushed(seeded, batchId, metrics);
 		post(seeded, batchId, null, metrics);
 		post(seeded, batchId, null, metrics);
 
 		String project = "project_id = '" + seeded.projectId() + "'";
 		assertThat(count("SELECT count() FROM metric_samples WHERE " + project)).isEqualTo(2);
 		assertThat(count("SELECT count() FROM metric_buckets WHERE " + project)).isEqualTo(1);
+	}
+
+	@Test
+	void metricPointsAreAcknowledgedBeforeTheyAreWritten() throws Exception {
+		Seeded seeded = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
+		Response response = postUnflushed(seeded, UUID.randomUUID(),
+			List.of(MetricFixtures.counter(name(), Map.of(), Instant.now(), 1)));
+		String project = "project_id = '" + seeded.projectId() + "'";
+
+		assertThat(response.status()).isEqualTo(200);
+		assertThat(response.body().get("accepted_metrics").asInt()).isEqualTo(1);
+		assertThat(count("SELECT count() FROM metric_samples WHERE " + project)).isZero();
+
+		SharedClickHouse.flushAsyncInserts();
+
+		assertThat(count("SELECT count() FROM metric_samples WHERE " + project)).isEqualTo(1);
 	}
 
 	@Test

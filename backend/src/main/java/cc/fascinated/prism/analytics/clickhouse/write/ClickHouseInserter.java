@@ -23,7 +23,8 @@ import org.springframework.stereotype.Component;
 /**
  * Runs every insert the application sends to ClickHouse, so the settings, the timeout and the failure mapping exist
  * once. {@link #insertGroup} writes the ingest tables as one synchronous block and returns when the rows are stored;
- * {@link #insertDurably} goes through ClickHouse's short async buffer for small rows that many callers write.
+ * {@link #insertDurably} goes through ClickHouse's short async buffer for small rows that many callers write, and
+ * {@link #insertBuffered} through its long one for rows that may be acknowledged before they are stored.
  */
 @Component
 public class ClickHouseInserter {
@@ -31,17 +32,22 @@ public class ClickHouseInserter {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ClickHouseInserter.class);
 
 	private static final String DURABLE_INSERT_BUSY_TIMEOUT_MILLIS = "25";
+	private static final String BUFFERED_INSERT_MAX_QUERY_NUMBER = "100000";
 	private static final String INGEST_UNAVAILABLE = "ingest_unavailable";
 	private static final String INGEST_DETAIL = "The data could not be saved. Try again with the same batch_id.";
 
 	private final Client client;
 	private final ClickHouseMetrics metrics;
 	private final Duration insertTimeout;
+	private final String bufferedBusyTimeoutMillis;
+	private final String bufferedMaxDataSizeBytes;
 
 	public ClickHouseInserter(Client client, ClickHouseMetrics metrics, ClickHouseProperties properties) {
 		this.client = client;
 		this.metrics = metrics;
 		this.insertTimeout = properties.insertTimeout();
+		this.bufferedBusyTimeoutMillis = Long.toString(properties.bufferedInsertBusyTimeout().toMillis());
+		this.bufferedMaxDataSizeBytes = Long.toString(properties.bufferedInsertMaxDataSize().toBytes());
 	}
 
 	/**
@@ -90,6 +96,33 @@ public class ClickHouseInserter {
 			.serverSetting("wait_for_async_insert", "1")
 			.serverSetting("async_insert_use_adaptive_busy_timeout", "0")
 			.serverSetting("async_insert_busy_timeout_ms", DURABLE_INSERT_BUSY_TIMEOUT_MILLIS)
+			.serverSetting("async_insert_deduplicate", "1");
+		execute(table, settings, (insertSettings) -> client.insert(table, new ByteArrayInputStream(body),
+			ClickHouseFormat.JSONEachRow, insertSettings));
+	}
+
+	/**
+	 * Hands the rows to ClickHouse's async insert buffer and returns as soon as ClickHouse has accepted them, before they
+	 * are written. ClickHouse holds the buffer of a table for the configured busy timeout, across every caller, and writes
+	 * it as one part, so many small inserts cost one part (and one refresh of the dependent tables) instead of one each.
+	 * A crash of ClickHouse can lose what is still buffered and a failed flush is not reported to the caller. Replaying the
+	 * same {@code deduplicationToken} into the same table is dropped by ClickHouse, in the dependent tables too, also when
+	 * the first attempt is still buffered.
+	 *
+	 * @param table              the table to insert into
+	 * @param body               {@code JSONEachRow} rows as UTF-8 bytes, never empty
+	 * @param deduplicationToken value of {@code insert_deduplication_token}
+	 * @throws ApiException 503 {@code ingest_unavailable} when ClickHouse cannot take the insert, 503
+	 *                      {@code server_busy} when every ingest connection is in use
+	 */
+	public void insertBuffered(String table, byte[] body, String deduplicationToken) {
+		InsertSettings settings = settings(deduplicationToken)
+			.serverSetting("async_insert", "1")
+			.serverSetting("wait_for_async_insert", "0")
+			.serverSetting("async_insert_use_adaptive_busy_timeout", "0")
+			.serverSetting("async_insert_busy_timeout_ms", bufferedBusyTimeoutMillis)
+			.serverSetting("async_insert_max_data_size", bufferedMaxDataSizeBytes)
+			.serverSetting("async_insert_max_query_number", BUFFERED_INSERT_MAX_QUERY_NUMBER)
 			.serverSetting("async_insert_deduplicate", "1");
 		execute(table, settings, (insertSettings) -> client.insert(table, new ByteArrayInputStream(body),
 			ClickHouseFormat.JSONEachRow, insertSettings));
