@@ -24,8 +24,8 @@ public final class UpdateChecker {
 
 	private static final long MAX_METADATA_BYTES = 256L * 1024;
 	private static final long MAX_JAR_BYTES = 64L * 1024 * 1024;
-	private static final String SIGNATURE_SUFFIX = ".sig";
 	private static final String MANIFEST_URL_FIELD = "manifestUrl";
+	private static final String SIGNATURE_URL_FIELD = "signatureUrl";
 	private static final String STAGED_FILE_PREFIX = "prism-update-";
 	private static final String STAGED_FILE_SUFFIX = ".jar";
 	private static final String SHA256_ALGORITHM = "SHA-256";
@@ -68,16 +68,21 @@ public final class UpdateChecker {
 		if (backendResponse.isEmpty()) {
 			return new UpdateCheckResult.Unavailable("update endpoint is not published");
 		}
-		URI manifestUri = readManifestUrl(backendResponse.get());
-		if (!UpdateUrls.isHttps(manifestUri)) {
-			return new UpdateCheckResult.Rejected("manifest URL does not use https");
+		BackendUpdateUrls updateUrls = readBackendUpdateUrls(backendResponse.get());
+		URI manifestUri = updateUrls.manifestUri();
+		URI signatureUri = updateUrls.signatureUri();
+		if (!UpdateUrls.isHttps(manifestUri) || !UpdateUrls.isHttps(signatureUri)) {
+			return new UpdateCheckResult.Rejected("manifest and signature URLs must use https");
+		}
+		if (!UpdateUrls.isSameHost(manifestUri, signatureUri)) {
+			return new UpdateCheckResult.Rejected("signature URL is not on the manifest's host");
 		}
 
 		Optional<byte[]> manifestBytes = fetcher.getBytes(manifestUri, MAX_METADATA_BYTES);
 		if (manifestBytes.isEmpty()) {
 			return new UpdateCheckResult.Unavailable("manifest is not published");
 		}
-		Optional<byte[]> signatureBytes = fetcher.getBytes(URI.create(manifestUri + SIGNATURE_SUFFIX), MAX_METADATA_BYTES);
+		Optional<byte[]> signatureBytes = fetcher.getBytes(signatureUri, MAX_METADATA_BYTES);
 		if (signatureBytes.isEmpty()) {
 			return new UpdateCheckResult.Rejected("manifest has no signature");
 		}
@@ -131,16 +136,27 @@ public final class UpdateChecker {
 	}
 
 	/**
-	 * Reads the {@code manifestUrl} field from the backend's JSON response.
+	 * Reads the manifest and signature URLs from the backend's JSON response.
 	 *
-	 * @throws IOException when the body is not JSON or has no text {@code manifestUrl}
+	 * @throws IOException when the body is not JSON or either URL field is missing or not text
 	 */
-	private static URI readManifestUrl(byte[] backendResponse) throws IOException {
-		JsonNode manifestUrlNode = MAPPER.readTree(backendResponse).get(MANIFEST_URL_FIELD);
-		if (manifestUrlNode == null || !manifestUrlNode.isTextual()) {
-			throw new IOException("update endpoint returned no " + MANIFEST_URL_FIELD);
+	private static BackendUpdateUrls readBackendUpdateUrls(byte[] backendResponse) throws IOException {
+		JsonNode responseNode = MAPPER.readTree(backendResponse);
+		return new BackendUpdateUrls(readUrlField(responseNode, MANIFEST_URL_FIELD), readUrlField(responseNode, SIGNATURE_URL_FIELD));
+	}
+
+	private static URI readUrlField(JsonNode responseNode, String fieldName) throws IOException {
+		JsonNode fieldNode = responseNode.get(fieldName);
+		if (fieldNode == null || !fieldNode.isTextual()) {
+			throw new IOException("update endpoint returned no " + fieldName);
 		}
-		return URI.create(manifestUrlNode.asText());
+		return URI.create(fieldNode.asText());
+	}
+
+	/**
+	 * The two URLs the backend names for one update: the signed manifest and its detached signature.
+	 */
+	private record BackendUpdateUrls(URI manifestUri, URI signatureUri) {
 	}
 
 	private static String sha256Hex(Path file) throws IOException {

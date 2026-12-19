@@ -24,6 +24,7 @@ final class UpdateCheckerTest {
 
 	private static final String BACKEND_URL = "https://backend.example/api/plugin/update";
 	private static final String MANIFEST_URL = "https://updates.example/prism/manifest.json";
+	private static final String SIGNATURE_URL = "https://updates.example/prism/manifest.json.sig";
 	private static final String JAR_FILE = "paper/prism-paper-1.2.0.jar";
 	private static final String JAR_URL = "https://updates.example/prism/paper/prism-paper-1.2.0.jar";
 	private static final byte[] JAR_BYTES = "verified jar contents".getBytes(StandardCharsets.UTF_8);
@@ -39,13 +40,27 @@ final class UpdateCheckerTest {
 		FakeUpdateFetcher fetcher = new FakeUpdateFetcher()
 			.serve(BACKEND_URL, backendJson())
 			.serve(MANIFEST_URL, manifest)
-			.serve(MANIFEST_URL + ".sig", sign(TRUSTED_KEYS.getPrivate(), manifest).getBytes(StandardCharsets.US_ASCII))
+			.serve(SIGNATURE_URL, sign(TRUSTED_KEYS.getPrivate(), manifest).getBytes(StandardCharsets.US_ASCII))
 			.serve(JAR_URL, JAR_BYTES);
 
 		UpdateCheckResult.StagedReady staged = assertInstanceOf(UpdateCheckResult.StagedReady.class, checker(fetcher).check("1.1.0", "paper"));
 
 		assertEquals("1.2.0", staged.version());
 		assertArrayEquals(JAR_BYTES, Files.readAllBytes(staged.stagedJar()));
+	}
+
+	@Test
+	void testRejectsSignatureOnAnotherHostAndDownloadsNothing() throws IOException {
+		byte[] manifest = manifestJson("1.2.0", sha256Hex(JAR_BYTES), JAR_BYTES.length).getBytes(StandardCharsets.UTF_8);
+		String foreignSignatureUrl = "https://evil.example/prism/manifest.json.sig";
+		FakeUpdateFetcher fetcher = new FakeUpdateFetcher()
+			.serve(BACKEND_URL, backendJson(foreignSignatureUrl))
+			.serve(MANIFEST_URL, manifest)
+			.serve(foreignSignatureUrl, sign(TRUSTED_KEYS.getPrivate(), manifest).getBytes(StandardCharsets.US_ASCII))
+			.serve(JAR_URL, JAR_BYTES);
+
+		assertInstanceOf(UpdateCheckResult.Rejected.class, checker(fetcher).check("1.1.0", "paper"));
+		assertEquals(0, fetcher.downloadCount());
 	}
 
 	@Test
@@ -82,7 +97,11 @@ final class UpdateCheckerTest {
 	}
 
 	private static byte[] backendJson() {
-		return "{\"manifestUrl\":\"%s\"}".formatted(MANIFEST_URL).getBytes(StandardCharsets.UTF_8);
+		return backendJson(SIGNATURE_URL);
+	}
+
+	private static byte[] backendJson(String signatureUrl) {
+		return "{\"manifestUrl\":\"%s\",\"signatureUrl\":\"%s\"}".formatted(MANIFEST_URL, signatureUrl).getBytes(StandardCharsets.UTF_8);
 	}
 
 	private static String manifestJson(String version, String sha256, long size) {
