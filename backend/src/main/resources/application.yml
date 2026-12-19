@@ -123,7 +123,7 @@ prism:
     # Pause between flushes of the in-memory per-project usage counters to Postgres (at least 1s). A crash loses at most this much.
     flush-interval: 30s
     # Pause between snapshots of Prism's own meters, stored as events in the internal project (at least 1s).
-    publish-interval: 30s
+    publish-interval: 60s
     # Pause between the costlier ClickHouse aggregates over the events table (properties per event, projects, event types, last 24 hours). Their last values are published every publish interval in between.
     slow-interval: 5m
     internal:

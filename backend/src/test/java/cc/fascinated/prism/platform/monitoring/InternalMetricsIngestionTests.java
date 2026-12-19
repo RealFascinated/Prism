@@ -53,7 +53,7 @@ import tools.jackson.databind.JsonNode;
 @TestPropertySource(properties = {"prism.metrics.publish-interval=1h"})
 class InternalMetricsIngestionTests extends IntegrationTestBase {
 
-	private static final Duration PERIOD = Duration.ofSeconds(30);
+	private static final Duration PERIOD = Duration.ofSeconds(60);
 
 	@Autowired
 	private InternalProjectProvisioner provisioner;
@@ -147,8 +147,8 @@ class InternalMetricsIngestionTests extends IntegrationTestBase {
 			",\"filters\":[{\"property\":\"uri\",\"op\":\"eq\",\"value\":\"/api/v1/ingest\"}]");
 		assertThat(values(response.get("series").get(0)).stream().filter((value) -> value != null).findFirst()
 			.orElseThrow()).as("p95").isCloseTo(950.0, within(950.0 * 0.025));
-		// 1000 samples over the two 30s windows covered (60s) is 1000 / 60 per second, i.e. 60000 per hour.
-		assertThat(total(query(name("latency"), "rate", ",\"per\":\"1h\""))).isEqualTo(60000.0);
+		// 1000 samples over the two 60s windows covered (120s) is 1000 / 120 per second, i.e. 30000 per hour.
+		assertThat(total(query(name("latency"), "rate", ",\"per\":\"1h\""))).isEqualTo(30000.0);
 		assertThat(total(query(name("events"), "sum", ""))).isEqualTo(8.0);
 		assertThat(total(query(name("cpu"), "latest", ""))).isEqualTo(0.25);
 		assertThat(applicationRegistry.counter("prism.ingest.batches").count()).as("client ingest meters are untouched")
@@ -201,8 +201,8 @@ class InternalMetricsIngestionTests extends IntegrationTestBase {
 		assertThat(tokens.getAllValues().get(1)).isEqualTo(tokens.getAllValues().get(0));
 		assertThat(tokens.getAllValues().get(2)).isNotEqualTo(tokens.getAllValues().get(0));
 		assertThat(total(query(name("events"), "sum", ""))).isEqualTo(7.0);
-		// 200 samples over the two 30s windows covered (60s) is 200 / 60 per second, i.e. 12000 per hour.
-		assertThat(total(query(name("latency"), "rate", ",\"per\":\"1h\""))).isEqualTo(12000.0);
+		// 200 samples over the two 60s windows covered (120s) is 200 / 120 per second, i.e. 6000 per hour.
+		assertThat(total(query(name("latency"), "rate", ",\"per\":\"1h\""))).isEqualTo(6000.0);
 		clock.set(firstWindowEnd.plus(PERIOD.multipliedBy(2)));
 		assertThat(publisher.publish()).as("nothing new").isZero();
 	}
