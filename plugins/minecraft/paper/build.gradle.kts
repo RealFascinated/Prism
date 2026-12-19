@@ -54,4 +54,8 @@ dependencies {
 
 tasks.named<ShadowJar>("shadowJar") {
 	from(folia.output)
+	// Without this attribute Paper copies the plugin into plugins/.paper-remapped and runs that copy instead.
+	manifest {
+		attributes("paperweight-mappings-namespace" to "mojang")
+	}
 }

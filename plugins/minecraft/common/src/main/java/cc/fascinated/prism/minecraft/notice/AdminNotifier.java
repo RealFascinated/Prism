@@ -27,6 +27,7 @@ public final class AdminNotifier {
 	private final String commandName;
 	private PluginFault warnedFault;
 	private Instant warnedAt;
+	private String announcedUpdate;
 
 	/**
 	 * Creates the notifier.
@@ -58,6 +59,11 @@ public final class AdminNotifier {
 	 * @param status the status after the change
 	 */
 	public synchronized void observe(PluginStatus status) {
+		String readyUpdate = status.readyUpdateVersion();
+		if (readyUpdate != null && !readyUpdate.equals(announcedUpdate)) {
+			log.info(updateNotice(readyUpdate));
+			announcedUpdate = readyUpdate;
+		}
 		PluginFault current = currentFault(status);
 		if (current == null) {
 			if (warnedFault != null) {
@@ -78,14 +84,29 @@ public final class AdminNotifier {
 	}
 
 	/**
-	 * Returns the line an admin sees on joining, or nothing when delivery is healthy.
+	 * Returns the line an admin sees on joining: the fault that needs action, otherwise a downloaded update waiting for
+	 * a restart, otherwise nothing.
 	 *
 	 * @param status the current status
-	 * @return the notice, empty when there is no current fault
+	 * @return the notice, empty when there is nothing to act on
 	 */
 	public Optional<Component> joinMessage(PluginStatus status) {
 		PluginFault current = currentFault(status);
-		return current == null ? Optional.empty() : Optional.of(notice(current));
+		if (current != null) {
+			return Optional.of(notice(current));
+		}
+		String readyUpdate = status.readyUpdateVersion();
+		return readyUpdate == null ? Optional.empty() : Optional.of(Messages.info(updateNotice(readyUpdate)));
+	}
+
+	/**
+	 * Says that a new version is on disk and applies on the next restart.
+	 *
+	 * @param version the downloaded version
+	 * @return one sentence for the console and the admin
+	 */
+	static String updateNotice(String version) {
+		return "Prism " + version + " was downloaded. Restart the server to apply it.";
 	}
 
 	private Component notice(PluginFault fault) {

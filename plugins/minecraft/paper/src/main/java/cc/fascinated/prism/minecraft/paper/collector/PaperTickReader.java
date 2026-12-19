@@ -5,8 +5,8 @@ import java.util.concurrent.CompletionStage;
 import org.bukkit.Bukkit;
 
 /**
- * Paper's tick reading. {@link Bukkit#getTPS()} and {@link Bukkit#getAverageTickTime()} are plain reads of values the
- * tick loop publishes, so they are safe to call from a collector thread. Never loaded on Folia.
+ * Paper's tick reading. {@link Bukkit#getTPS()} is a plain read of values the tick loop publishes, so it is safe to call
+ * from a collector thread. Never loaded on Folia.
  */
 final class PaperTickReader implements TickReader {
 
@@ -17,6 +17,6 @@ final class PaperTickReader implements TickReader {
 	public CompletionStage<TickSnapshot> read() {
 		double[] tps = Bukkit.getTPS();
 		Double oneMinuteTps = tps.length > ONE_MINUTE_INDEX ? tps[ONE_MINUTE_INDEX] : null;
-		return CompletableFuture.completedFuture(new TickSnapshot(oneMinuteTps, Bukkit.getAverageTickTime(), null));
+		return CompletableFuture.completedFuture(new TickSnapshot(oneMinuteTps, null));
 	}
 }

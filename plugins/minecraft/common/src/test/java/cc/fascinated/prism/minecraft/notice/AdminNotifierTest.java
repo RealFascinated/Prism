@@ -46,7 +46,7 @@ final class AdminNotifierTest {
 	void testRecoveryClearsTheNoticeAndANewFaultWarnsAgain() {
 		PluginHarness.RecordingLog log = new PluginHarness.RecordingLog();
 		AdminNotifier notifier = new AdminNotifier(log, new PluginHarness.MutableClock(Instant.EPOCH), "prism");
-		PluginStatus recovered = new PluginStatus(true, List.of(), Instant.EPOCH, UNREACHABLE, "Survival", "Paper", "0.1.0", null, null, 0, PluginActivity.NONE);
+		PluginStatus recovered = new PluginStatus(true, List.of(), Instant.EPOCH, UNREACHABLE, "Survival", "Paper", "0.1.0", null, null, null, 0, PluginActivity.NONE);
 
 		notifier.observe(status(UNREACHABLE));
 		notifier.observe(status());
@@ -83,6 +83,6 @@ final class AdminNotifierTest {
 	}
 
 	private static PluginStatus status(PluginFault... faults) {
-		return new PluginStatus(faults.length == 0, List.of(faults), null, null, "Survival", "Paper", "0.1.0", null, null, 0, PluginActivity.NONE);
+		return new PluginStatus(faults.length == 0, List.of(faults), null, null, "Survival", "Paper", "0.1.0", null, null, null, 0, PluginActivity.NONE);
 	}
 }

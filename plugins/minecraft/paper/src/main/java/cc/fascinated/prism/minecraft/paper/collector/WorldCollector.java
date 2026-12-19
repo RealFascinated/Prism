@@ -2,16 +2,11 @@ package cc.fascinated.prism.minecraft.paper.collector;
 
 import cc.fascinated.prism.client.collector.Collector;
 import cc.fascinated.prism.client.collector.MetricSink;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
-/**
- * Publishes loaded chunks and entities, in total and per world. A world that disappears gets one zero for each of its
- * series and is not repeated afterwards.
- */
+/** Publishes loaded chunks and entities, in total and per world. */
 final class WorldCollector implements Collector<WorldTally.Snapshot> {
 
 	/** The most worlds with their own series; the rest are left out so the series budget holds. */
@@ -24,7 +19,6 @@ final class WorldCollector implements Collector<WorldTally.Snapshot> {
 	private static final String WORLD_LABEL = "world";
 
 	private final WorldTally tally;
-	private final Set<String> publishedWorlds = new HashSet<>();
 
 	/**
 	 * Creates the collector.
@@ -44,24 +38,15 @@ final class WorldCollector implements Collector<WorldTally.Snapshot> {
 	public void publish(WorldTally.Snapshot snapshot, MetricSink sink) {
 		sink.gauge(LOADED_CHUNKS, Map.of(), snapshot.loadedChunks());
 		sink.gauge(ENTITIES, Map.of(), snapshot.loadedEntities());
-		Set<String> currentWorlds = new HashSet<>();
+		int publishedWorlds = 0;
 		for (Map.Entry<String, WorldTally.WorldTotals> world : snapshot.worlds().entrySet()) {
-			if (currentWorlds.size() == MAX_WORLDS) {
+			if (publishedWorlds == MAX_WORLDS) {
 				break;
 			}
 			Map<String, String> labels = Map.of(WORLD_LABEL, world.getKey());
-			currentWorlds.add(world.getKey());
 			sink.gauge(WORLD_CHUNKS, labels, world.getValue().chunks());
 			sink.gauge(WORLD_ENTITIES, labels, world.getValue().entities());
+			publishedWorlds++;
 		}
-		for (String goneWorld : publishedWorlds) {
-			if (!currentWorlds.contains(goneWorld)) {
-				Map<String, String> labels = Map.of(WORLD_LABEL, goneWorld);
-				sink.gauge(WORLD_CHUNKS, labels, 0);
-				sink.gauge(WORLD_ENTITIES, labels, 0);
-			}
-		}
-		publishedWorlds.clear();
-		publishedWorlds.addAll(currentWorlds);
 	}
 }

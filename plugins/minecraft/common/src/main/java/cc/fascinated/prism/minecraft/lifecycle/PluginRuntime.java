@@ -75,6 +75,7 @@ public final class PluginRuntime<T extends ConfigRoot> {
 	private PluginFault lastFault;
 	private long abandonedItems;
 	private Runnable cancelTimer;
+	private String readyUpdateVersion;
 
 	/**
 	 * Creates the runtime. Nothing happens until {@link #enable()}.
@@ -244,6 +245,16 @@ public final class PluginRuntime<T extends ConfigRoot> {
 	}
 
 	/**
+	 * Records a downloaded update that applies on the next restart. Admins hear about it once, when it is recorded.
+	 *
+	 * @param version the version that was downloaded and verified
+	 */
+	public synchronized void reportUpdateReady(String version) {
+		readyUpdateVersion = version;
+		adminNotifier.observe(status());
+	}
+
+	/**
 	 * Shows a joining admin the one problem that needs action, if any.
 	 *
 	 * @param hasAdminPermission whether the joining player holds the admin permission
@@ -278,6 +289,7 @@ public final class PluginRuntime<T extends ConfigRoot> {
 			activeConfig == null ? null : activeConfig.server().name,
 			platform.software(),
 			platform.pluginVersion(),
+			readyUpdateVersion,
 			health,
 			delivery,
 			abandonedItems,

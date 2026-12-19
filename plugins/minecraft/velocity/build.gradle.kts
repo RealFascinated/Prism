@@ -1,5 +1,6 @@
 plugins {
 	id("prism.minecraft-conventions")
+	id("prism.minecraft-platform-version")
 }
 
 dependencies {

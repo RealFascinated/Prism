@@ -53,7 +53,7 @@ On first start, Prism writes `config.yml` into the plugin's data folder (`plugin
 
 Velocity and BungeeCord report network joins and proxy online counts. Both proxies accept the same keys. Its config accepts rejoin grace and online collection settings. Paper also accepts activity and server performance settings. Paper reports network joins automatically when both proxy forwarding flags are disabled. If a flag cannot be read and neither confirms forwarding, `/prism status` and the admin notice explain which settings to check.
 
-This is the `config.yml` Paper writes on first start. Velocity writes the same file with only the keys it uses (`prism`, `server`, `geo`, `sessions.rejoin-grace` and `collectors.online`):
+This is the `config.yml` Paper writes on first start. Velocity writes the same file with only the keys it uses (`prism`, `server`, `geo`, `sessions.rejoin-grace`, `collectors.online` and `updates`):
 
 ```yaml
 prism:
@@ -101,6 +101,12 @@ collectors:
     enabled: true
     # How often this reading is sent.
     interval: 15s
+  # Garbage collections and their pause time, per JVM collector.
+  gc:
+    # Set to false to stop sending this reading.
+    enabled: true
+    # How often this reading is sent.
+    interval: 15s
   # Loaded chunks and entities in each world.
   worlds:
     # Set to false to stop sending this reading.
@@ -121,7 +127,21 @@ collectors:
     enabled: true
     # How often this reading is sent. Choose 5m to 60m.
     interval: 30m
+
+# Check for and download new Prism plugin versions. They apply on the next restart.
+updates:
+  # Download new Prism versions and apply them on the next restart. Set to false to turn this off. Changes take effect after a restart.
+  enabled: true
+  # How often to check for a new Prism version. Choose 15m to 1440m.
+  check-interval: 360m
 ```
+
+Each check asks `prism.url` for the signed manifest and only accepts a jar whose signature and SHA-256 match it. How an update applies depends on the server:
+
+- **Paper and Folia:** the verified jar goes into the server's `plugins/update` folder, and Paper swaps it in on the next start. Paper only does this for the jar it loads from `plugins/`; a copy it made in `plugins/.paper-remapped` is refused with a console warning.
+- **Velocity and BungeeCord:** a running proxy cannot replace its own jar. Prism copies the verified jar beside it and swaps the copy in while the proxy shuts down, so the next start runs the new version. If the swap fails (for example, Windows keeps the jar locked), the console warning names the copied file: copy it over the Prism jar by hand before the next start.
+
+Prism never restarts the server itself. Until the restart, the admin notice and the status command show `Update: ready vX` (`/prism status` on Paper, `/prismv status` on Velocity, `/prismb status` on BungeeCord).
 
 The `server.id` line is written on first start and is unique to that installation. Never copy it to another server; delete the line and restart to get a new ID.
 

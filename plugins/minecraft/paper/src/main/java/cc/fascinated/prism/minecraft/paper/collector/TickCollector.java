@@ -5,11 +5,13 @@ import cc.fascinated.prism.client.collector.MetricSink;
 import java.util.Map;
 import java.util.concurrent.CompletionStage;
 
-/** Publishes {@code minecraft.tps}, {@code minecraft.mspt} and {@code minecraft.region_tps_min} for whichever the platform reads. */
+/**
+ * Publishes {@code minecraft.tps} and {@code minecraft.region_tps_min} for whichever the platform reads. Tick durations
+ * are not sampled here: {@link TickDurationListener} records every one of them.
+ */
 final class TickCollector implements Collector<TickSnapshot> {
 
 	private static final String TPS = "minecraft.tps";
-	private static final String MSPT = "minecraft.mspt";
 	private static final String REGION_TPS_MINIMUM = "minecraft.region_tps_min";
 
 	private final TickReader reader;
@@ -32,9 +34,6 @@ final class TickCollector implements Collector<TickSnapshot> {
 	public void publish(TickSnapshot snapshot, MetricSink sink) {
 		if (snapshot.tps() != null) {
 			sink.gauge(TPS, Map.of(), snapshot.tps());
-		}
-		if (snapshot.msptMillis() != null) {
-			sink.gauge(MSPT, Map.of(), snapshot.msptMillis());
 		}
 		if (snapshot.regionTpsMinimum() != null) {
 			sink.gauge(REGION_TPS_MINIMUM, Map.of(), snapshot.regionTpsMinimum());

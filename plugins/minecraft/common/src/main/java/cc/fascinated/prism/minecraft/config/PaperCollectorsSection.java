@@ -16,6 +16,9 @@ public final class PaperCollectorsSection {
 	@ConfigKey(comment = "Memory used by the server.")
 	public ReadingSection memory = new ReadingSection(true, Duration.ofSeconds(15));
 
+	@ConfigKey(comment = "Garbage collections and their pause time, per JVM collector.")
+	public ReadingSection gc = new ReadingSection(true, Duration.ofSeconds(15));
+
 	@ConfigKey(comment = "Loaded chunks and entities in each world.")
 	public ReadingSection worlds = new ReadingSection(true, Duration.ofSeconds(30));
 
@@ -33,6 +36,7 @@ public final class PaperCollectorsSection {
 		return online.equals(otherCollectors.online)
 			&& ticks.equals(otherCollectors.ticks)
 			&& memory.equals(otherCollectors.memory)
+			&& gc.equals(otherCollectors.gc)
 			&& worlds.equals(otherCollectors.worlds)
 			&& mobs.equals(otherCollectors.mobs)
 			&& worldSize.equals(otherCollectors.worldSize);
@@ -40,6 +44,6 @@ public final class PaperCollectorsSection {
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(online, ticks, memory, worlds, mobs, worldSize);
+		return Objects.hash(online, ticks, memory, gc, worlds, mobs, worldSize);
 	}
 }

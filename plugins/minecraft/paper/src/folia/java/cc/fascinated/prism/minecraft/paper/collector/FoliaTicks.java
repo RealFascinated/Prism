@@ -40,7 +40,7 @@ public final class FoliaTicks implements TickReader {
 			.map((player) -> sample(player))
 			.toList();
 		return CompletableFuture.allOf(samples.toArray(CompletableFuture[]::new))
-			.thenApply((ignored) -> new TickSnapshot(null, null, lowest(samples)));
+			.thenApply((ignored) -> new TickSnapshot(null, lowest(samples)));
 	}
 
 	/**

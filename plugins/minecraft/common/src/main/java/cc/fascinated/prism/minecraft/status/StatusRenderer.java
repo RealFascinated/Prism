@@ -54,6 +54,9 @@ public final class StatusRenderer {
 		lines.add(line("Last success", successValue(status.health(), now)));
 		lines.add(line("Last error", errorValue(status.health(), status.lastFault(), now)));
 		lines.add(line("Registration", registrationValue(status.lastRegisteredAt(), now)));
+		if (status.readyUpdateVersion() != null) {
+			lines.add(line("Update", Component.text("ready v" + status.readyUpdateVersion(), MessageColors.SUCCESS)));
+		}
 		if (status.delivery() != null) {
 			DeliveryStats delivery = status.delivery();
 			lines.add(line("Events", deliveryValue(DeliveryCounts::events, delivery)));

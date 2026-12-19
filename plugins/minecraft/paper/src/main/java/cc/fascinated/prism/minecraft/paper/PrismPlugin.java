@@ -18,9 +18,13 @@ import cc.fascinated.prism.minecraft.paper.listener.PlayerListener;
 import cc.fascinated.prism.minecraft.paper.listener.WorldListener;
 import cc.fascinated.prism.minecraft.paper.platform.PaperLog;
 import cc.fascinated.prism.minecraft.paper.scheduler.ServerTasks;
+import cc.fascinated.prism.minecraft.paper.update.PaperUpdateInstaller;
 import cc.fascinated.prism.minecraft.paper.vote.NuVotifierVotes;
 import cc.fascinated.prism.minecraft.paper.vote.VotePlayers;
 import cc.fascinated.prism.minecraft.platform.PluginPlatform;
+import cc.fascinated.prism.minecraft.update.PluginUpdates;
+import cc.fascinated.prism.minecraft.update.RunningJar;
+import cc.fascinated.prism.minecraft.update.UpdateService;
 import cc.fascinated.prism.minecraft.vote.VoteRecorder;
 import cc.fascinated.prism.minecraft.vote.VoteTally;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -49,6 +53,7 @@ public final class PrismPlugin extends JavaPlugin {
 
 	private ServerTasks tasks;
 	private PluginRuntime<PaperConfig> runtime;
+	private UpdateService updateService;
 	private EntryOwnership entryOwnership;
 	private ProxyLink proxyLink;
 	private ServerCollectors serverCollectors;
@@ -94,6 +99,7 @@ public final class PrismPlugin extends JavaPlugin {
 		PlayerListener playerListener = new PlayerListener(runtime, entryOwnership, proxyLink, tasks,
 			BedrockDetector.create(getServer().getPluginManager(), log), pingCollector);
 		getServer().getPluginManager().registerEvents(playerListener, this);
+		serverCollectors.registerListeners(this);
 		getServer().getPluginManager().registerEvents(new ActivityListener(runtime), this);
 		getServer().getPluginManager().registerEvents(worldListener, this);
 		if (getServer().getPluginManager().getPlugin(NuVotifierVotes.PLUGIN_NAME) != null) {
@@ -106,6 +112,20 @@ public final class PrismPlugin extends JavaPlugin {
 
 		playerListener.reconcileOnlinePlayers();
 		cancelPingReadings = pingCollector.start(tasks);
+		startUpdates(log);
+	}
+
+	/**
+	 * Starts the update checks when the config enables them. The checks need the Prism address from a valid config, so a
+	 * server that starts with an invalid config checks for updates from its next valid start.
+	 *
+	 * @param log receives update problems
+	 */
+	private void startUpdates(PaperLog log) {
+		Path pluginsDirectory = getDataFolder().getAbsoluteFile().getParentFile().toPath();
+		PaperUpdateInstaller installer = new PaperUpdateInstaller(RunningJar.locate(PrismPlugin.class), pluginsDirectory);
+		updateService = PluginUpdates.start(runtime.config(), tasks, log, getDataFolder().toPath(), installer, "paper",
+			getPluginMeta().getVersion(), runtime::reportUpdateReady).orElse(null);
 	}
 
 	/**
@@ -119,7 +139,7 @@ public final class PrismPlugin extends JavaPlugin {
 	private PrismDestination openDestination(PaperConfig config, PaperLog log) {
 		PrismClientDestination destination = PrismClientDestination.open(config, (error) -> log.warn("Prism connection problem: " + error.message()));
 		CollectorScheduler collectors = destination.collectors();
-		serverCollectors.install(collectors, config.collectors);
+		serverCollectors.install(collectors, destination.histogram(ServerCollectors.MSPT, Map.of()), config.collectors);
 		return destination;
 	}
 
@@ -127,6 +147,9 @@ public final class PrismPlugin extends JavaPlugin {
 	public void onDisable() {
 		if (cancelPingReadings != null) {
 			cancelPingReadings.run();
+		}
+		if (updateService != null) {
+			updateService.stop();
 		}
 		if (runtime != null) {
 			// Paper closes the plugin classloader once onDisable returns, so the connection must finish closing first.

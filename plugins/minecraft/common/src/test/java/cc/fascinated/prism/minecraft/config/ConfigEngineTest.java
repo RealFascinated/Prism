@@ -3,6 +3,7 @@ package cc.fascinated.prism.minecraft.config;
 import cc.fascinated.prism.minecraft.platform.PluginLog;
 import cc.fascinated.prism.minecraft.status.PluginFault;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -25,7 +26,8 @@ final class ConfigEngineTest {
 			Arguments.of("  afk-timeout: 1m", "  afk-timeout: 5s", "sessions.afk-timeout", PluginFault.Kind.INVALID_SETTING),
 			Arguments.of("  api-key: \"secret-key-value\"", "  api-key: \"\"", "prism.api-key", PluginFault.Kind.MISSING_SETTING),
 			Arguments.of("https://analytics.example.com/api", "ftp://analytics.example.com/api", "prism.url", PluginFault.Kind.INVALID_SETTING),
-			Arguments.of("  name: \"Survival\"", "  name: \"" + "a".repeat(65) + "\"", "server.name", PluginFault.Kind.INVALID_SETTING)
+			Arguments.of("  name: \"Survival\"", "  name: \"" + "a".repeat(65) + "\"", "server.name", PluginFault.Kind.INVALID_SETTING),
+			Arguments.of("  check-interval: 360m", "  check-interval: 5m", "updates.check-interval", PluginFault.Kind.INVALID_SETTING)
 		);
 	}
 
@@ -114,9 +116,11 @@ final class ConfigEngineTest {
 			"online", "enabled", "interval",
 			"ticks", "enabled", "interval",
 			"memory", "enabled", "interval",
+			"gc", "enabled", "interval",
 			"worlds", "enabled", "interval",
 			"mobs", "enabled", "interval", "max-types",
-			"world-size", "enabled", "interval"
+			"world-size", "enabled", "interval",
+			"updates", "enabled", "check-interval"
 		), keys);
 	}
 
@@ -207,6 +211,18 @@ final class ConfigEngineTest {
 		Assertions.assertTrue(store.text().contains("  # Enter a secret key for your project. Keep it private.\n  api-key: "), store::text);
 	}
 
+	@Test
+	void testMissingUpdatesSectionGetsDefaults() {
+		String text = paperConfig("Survival", SERVER_ID).replace("updates:\n  enabled: true\n  check-interval: 360m\n", "");
+		MemoryStore store = new MemoryStore(text);
+
+		ConfigLoad<PaperConfig> load = PluginConfigEngine.load(PaperConfig.class, store, new RecordingLog());
+
+		Assertions.assertTrue(load.root().updates.enabled);
+		Assertions.assertEquals(Duration.ofMinutes(360), load.root().updates.checkInterval);
+		Assertions.assertTrue(store.text().contains("  check-interval: 360m\n"), store::text);
+	}
+
 	private static boolean isTopLevelKey(String line) {
 		return !line.isEmpty() && !Character.isWhitespace(line.charAt(0)) && line.charAt(0) != '#';
 	}
@@ -235,6 +251,9 @@ final class ConfigEngineTest {
 			"  memory:",
 			"    enabled: true",
 			"    interval: 15s",
+			"  gc:",
+			"    enabled: true",
+			"    interval: 15s",
 			"  worlds:",
 			"    enabled: true",
 			"    interval: 30s",
@@ -245,6 +264,9 @@ final class ConfigEngineTest {
 			"  world-size:",
 			"    enabled: true",
 			"    interval: 30m",
+			"updates:",
+			"  enabled: true",
+			"  check-interval: 360m",
 			"");
 	}
 

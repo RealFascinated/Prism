@@ -2,6 +2,7 @@ package cc.fascinated.prism.minecraft.paper.collector;
 
 import cc.fascinated.prism.client.collector.Collector;
 import cc.fascinated.prism.client.collector.MetricSink;
+import com.destroystokyo.paper.event.server.ServerTickEndEvent;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -34,53 +35,6 @@ final class CollectorTest {
 	}
 
 	@Test
-	void testUnloadedWorldDisappearsWithOneZeroAndIsNotRepeated() {
-		WorldTally tally = new WorldTally();
-		tally.worldLoaded("arena", Path.of("arena"));
-		tally.chunkLoaded("arena");
-		tally.entityAdded("arena", null);
-		WorldCollector collector = new WorldCollector(tally);
-		RecordingSink sink = new RecordingSink();
-
-		collector.publish(collect(collector), sink);
-		tally.worldUnloaded("arena");
-		RecordingSink afterUnload = new RecordingSink();
-		collector.publish(collect(collector), afterUnload);
-		RecordingSink later = new RecordingSink();
-		collector.publish(collect(collector), later);
-
-		Assertions.assertEquals(1.0, sink.value("minecraft.world_chunks", "arena"));
-		Assertions.assertEquals(0.0, afterUnload.value("minecraft.world_chunks", "arena"));
-		Assertions.assertEquals(0.0, afterUnload.value("minecraft.world_entities", "arena"));
-		Assertions.assertTrue(later.named("minecraft.world_chunks").isEmpty(), later.toString());
-	}
-
-	@Test
-	void testDisappearingMobsPublishZeroOnce() {
-		WorldTally tally = new WorldTally();
-		tally.worldLoaded("world", Path.of("world"));
-		tally.entityAdded("world", "zombie");
-		tally.entityAdded("world", "zombie");
-		tally.entityAdded("world", "bat");
-		MobCollector collector = new MobCollector(tally, 64);
-		RecordingSink first = new RecordingSink();
-		RecordingSink second = new RecordingSink();
-		RecordingSink third = new RecordingSink();
-
-		collector.publish(collect(collector), first);
-		tally.entityRemoved("world", "zombie");
-		tally.entityRemoved("world", "zombie");
-		tally.entityRemoved("world", "bat");
-		collector.publish(collect(collector), second);
-		collector.publish(collect(collector), third);
-
-		Assertions.assertEquals(2.0, first.value("minecraft.mobs", "zombie"));
-		Assertions.assertEquals(0.0, second.value("minecraft.mobs", "zombie"));
-		Assertions.assertEquals(0.0, second.value("minecraft.mobs", "bat"));
-		Assertions.assertTrue(third.named("minecraft.mobs").isEmpty(), third.toString());
-	}
-
-	@Test
 	void testMobTypesAreChosenInAFixedOrderAndTheRestSumAsOther() {
 		Map<String, Long> counts = Map.of("zombie", 5L, "cow", 2L, "skeleton", 1L, "bat", 3L, "creeper", 4L);
 
@@ -97,9 +51,52 @@ final class CollectorTest {
 		Assertions.assertFalse(stage.toCompletableFuture().isDone());
 
 		RecordingSink sink = new RecordingSink();
-		collector.publish(new TickSnapshot(null, null, 17.5), sink);
+		collector.publish(new TickSnapshot(null, 17.5), sink);
 
 		Assertions.assertEquals(List.of("minecraft.region_tps_min"), sink.names());
+	}
+
+	@Test
+	void testEveryTickDurationIsRecordedWhileAttached() {
+		TickDurationListener listener = new TickDurationListener();
+		List<Double> recorded = new ArrayList<>();
+		listener.attach(recorded::add);
+
+		listener.onTickEnd(new ServerTickEndEvent(1, 42.5, 0));
+		listener.onTickEnd(new ServerTickEndEvent(2, 7.0, 0));
+		listener.attach(null);
+		listener.onTickEnd(new ServerTickEndEvent(3, 9.0, 0));
+
+		Assertions.assertEquals(List.of(42.5, 7.0), recorded);
+	}
+
+	@Test
+	void testGcCountersPublishOnlyTheIncreaseSinceTheLastRound() {
+		List<GcCollector.Reading> readings = new ArrayList<>(List.of(new GcCollector.Reading("G1 Young Generation", 5, 100)));
+		GcCollector collector = new GcCollector(() -> List.copyOf(readings));
+		readings.set(0, new GcCollector.Reading("G1 Young Generation", 8, 130));
+		RecordingSink first = new RecordingSink();
+		RecordingSink second = new RecordingSink();
+
+		collector.publish(collect(collector), first);
+		collector.publish(collect(collector), second);
+
+		Assertions.assertEquals(3.0, first.increase("minecraft.gc_collections", "G1 Young Generation"));
+		Assertions.assertEquals(30.0, first.increase("minecraft.gc_time_ms", "G1 Young Generation"));
+		Assertions.assertTrue(second.increments().isEmpty(), second.toString());
+	}
+
+	@Test
+	void testUndefinedGcCountIsReadAsZeroInTheBaseline() {
+		List<GcCollector.Reading> readings = new ArrayList<>(List.of(new GcCollector.Reading("ZGC", -1, -1)));
+		GcCollector collector = new GcCollector(() -> List.copyOf(readings));
+		readings.set(0, new GcCollector.Reading("ZGC", 4, 20));
+		RecordingSink sink = new RecordingSink();
+
+		collector.publish(collect(collector), sink);
+
+		Assertions.assertEquals(4.0, sink.increase("minecraft.gc_collections", "ZGC"));
+		Assertions.assertEquals(20.0, sink.increase("minecraft.gc_time_ms", "ZGC"));
 	}
 
 	@Test
@@ -143,14 +140,28 @@ final class CollectorTest {
 	private static final class RecordingSink implements MetricSink {
 
 		private final List<Reading> readings = new ArrayList<>();
+		private final List<Reading> increments = new ArrayList<>();
 
 		@Override
 		public void gauge(String name, Map<String, String> labels, double value) {
 			readings.add(new Reading(name, labels, value));
 		}
 
-		List<Reading> named(String name) {
-			return readings.stream().filter((reading) -> reading.name().equals(name)).toList();
+		@Override
+		public void counter(String name, Map<String, String> labels, double delta) {
+			increments.add(new Reading(name, labels, delta));
+		}
+
+		/**
+		 * Histograms are fed by the tick listener, never by a collector round, so a round that records one fails the test.
+		 */
+		@Override
+		public void histogram(String name, Map<String, String> labels, double value) {
+			throw new UnsupportedOperationException("no collector publishes a histogram into a round");
+		}
+
+		List<Reading> increments() {
+			return increments;
 		}
 
 		List<String> names() {
@@ -158,21 +169,17 @@ final class CollectorTest {
 		}
 
 		/**
-		 * Returns the value of the gauge with the given first label value, or the only gauge with that name.
+		 * Returns the sum of the counter increments with the given first label value.
 		 *
 		 * @param name the metric name
-		 * @param labelValue the value of the first label, or null for an unlabelled gauge
-		 * @return the value, or NaN when no gauge matches
+		 * @param labelValue the value of the first label
+		 * @return the summed increments, or 0 when none matches
 		 */
-		double value(String name, String labelValue) {
-			for (Reading reading : readings) {
-				boolean matches = reading.name().equals(name)
-					&& (labelValue == null ? reading.labels().isEmpty() : reading.labels().containsValue(labelValue));
-				if (matches) {
-					return reading.value();
-				}
-			}
-			return Double.NaN;
+		double increase(String name, String labelValue) {
+			return increments.stream()
+				.filter((increment) -> increment.name().equals(name) && increment.labels().containsValue(labelValue))
+				.mapToDouble(Reading::value)
+				.sum();
 		}
 	}
 

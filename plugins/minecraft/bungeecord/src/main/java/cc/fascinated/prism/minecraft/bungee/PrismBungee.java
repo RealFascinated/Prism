@@ -1,6 +1,7 @@
 package cc.fascinated.prism.minecraft.bungee;
 
 import cc.fascinated.prism.client.collector.CollectorOptions;
+import cc.fascinated.prism.minecraft.build.PluginVersion;
 import cc.fascinated.prism.minecraft.bungee.command.BungeeCommands;
 import cc.fascinated.prism.minecraft.bungee.listener.NetworkListener;
 import cc.fascinated.prism.minecraft.bungee.platform.BungeeScheduler;
@@ -13,6 +14,10 @@ import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.platform.PluginLog;
 import cc.fascinated.prism.minecraft.platform.PluginPlatform;
 import cc.fascinated.prism.minecraft.proxy.ProxyOnlineCollector;
+import cc.fascinated.prism.minecraft.update.PluginUpdates;
+import cc.fascinated.prism.minecraft.update.ProxyUpdateInstaller;
+import cc.fascinated.prism.minecraft.update.RunningJar;
+import cc.fascinated.prism.minecraft.update.UpdateService;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
@@ -26,23 +31,23 @@ import net.md_5.bungee.api.plugin.Plugin;
  */
 public final class PrismBungee extends Plugin {
 
-	static final String VERSION = "0.1.0";
-
 	static final String COMMAND_NAME = "prismb";
 
 	private PluginRuntime<BungeeConfig> runtime;
 	private NetworkListener network;
 	private volatile ProxyOnlineCollector online;
 	private volatile boolean shuttingDown;
+	private UpdateService updates;
 
 	@Override
 	public void onEnable() {
 		ProxyServer proxy = getProxy();
 		BungeeLog log = new BungeeLog(getLogger());
+		BungeeScheduler scheduler = new BungeeScheduler(proxy.getScheduler(), this);
 		PluginPlatform<BungeeConfig> platform = new PluginPlatform<>(
 			BungeeConfig.class,
 			new DiskConfigStore(getDataFolder().toPath().resolve("config.yml")),
-			new BungeeScheduler(proxy.getScheduler(), this),
+			scheduler,
 			this::openDestination,
 			null,
 			log,
@@ -50,7 +55,7 @@ public final class PrismBungee extends Plugin {
 			this::activity,
 			"BungeeCord",
 			null,
-			VERSION,
+			PluginVersion.VERSION,
 			COMMAND_NAME
 		);
 		runtime = new PluginRuntime<>(platform);
@@ -59,6 +64,9 @@ public final class PrismBungee extends Plugin {
 		proxy.getPluginManager().registerListener(this, network);
 		BungeeCommands.register(this, runtime, COMMAND_NAME);
 		runtime.enable();
+		ProxyUpdateInstaller installer = new ProxyUpdateInstaller(RunningJar.locate(PrismBungee.class), log, Runtime.getRuntime()::addShutdownHook);
+		updates = PluginUpdates.start(runtime.config(), scheduler, log, getDataFolder().toPath(), installer, "bungeecord",
+			PluginVersion.VERSION, runtime::reportUpdateReady).orElse(null);
 	}
 
 	@Override
@@ -67,6 +75,9 @@ public final class PrismBungee extends Plugin {
 			return;
 		}
 		shuttingDown = true;
+		if (updates != null) {
+			updates.stop();
+		}
 		getProxy().unregisterChannel(ProxyLinkMessage.CHANNEL);
 		runtime.disable().join();
 	}

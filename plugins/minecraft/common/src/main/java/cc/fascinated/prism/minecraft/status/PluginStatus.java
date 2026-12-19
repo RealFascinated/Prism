@@ -17,6 +17,7 @@ import java.util.List;
  * @param serverName the name shown in Prism, or null when the configuration does not give a usable one
  * @param software the server software name
  * @param pluginVersion the version of this plugin
+ * @param readyUpdateVersion the downloaded version that applies on the next restart, or null when none is waiting
  * @param health the connection state, or null when no connection is open
  * @param delivery the delivery figures of the open connection, or null when no connection is open
  * @param abandonedItems queued items of earlier connections that were not sent when their connection closed
@@ -30,6 +31,7 @@ public record PluginStatus(
 	String serverName,
 	String software,
 	String pluginVersion,
+	String readyUpdateVersion,
 	ConnectionHealth health,
 	DeliveryStats delivery,
 	long abandonedItems,

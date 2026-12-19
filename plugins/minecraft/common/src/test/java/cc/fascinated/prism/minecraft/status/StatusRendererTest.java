@@ -58,7 +58,7 @@ final class StatusRendererTest {
 		DeliveryError error = new DeliveryError(PrismError.Reason.POINT_REJECTED, 400,
 			"point 'network.join' rejected: invalid_actor_context: actor is required", occurredAt);
 		ConnectionHealth health = new ConnectionHealth(ConnectionState.OK, null, null, error, null);
-		PluginStatus status = new PluginStatus(true, List.of(), null, null, "Survival", "Paper", "0.1.1", health, null, 0, PluginActivity.NONE);
+		PluginStatus status = new PluginStatus(true, List.of(), null, null, "Survival", "Paper", "0.1.1", null, health, null, 0, PluginActivity.NONE);
 
 		List<String> rendered = StatusRenderer.render(status, NOW).stream()
 			.map(PlainTextComponentSerializer.plainText()::serialize)
@@ -75,7 +75,7 @@ final class StatusRendererTest {
 		DeliveryStats delivery = new DeliveryStats(zero, zero, zero, zero, zero, zero, new DeliveryCounts(5, 0),
 			0, successAt, null, null, "v1");
 		ConnectionHealth health = new ConnectionHealth(ConnectionState.OK, null, successAt, null, null);
-		PluginStatus status = new PluginStatus(true, List.of(), registeredAt, null, "Survival", "Paper", "0.1.1",
+		PluginStatus status = new PluginStatus(true, List.of(), registeredAt, null, "Survival", "Paper", "0.1.1", null,
 			health, delivery, 0, PluginActivity.NONE);
 
 		List<Component> rendered = StatusRenderer.render(status, NOW);

@@ -19,6 +19,9 @@ public final class VelocityConfig implements ConfigRoot {
 	@ConfigKey(comment = "Turn off a reading to stop sending it. Choose intervals from 5s to 5m unless noted.")
 	public ProxyCollectorsSection collectors = new ProxyCollectorsSection();
 
+	@ConfigKey(comment = "Check for and download new Prism plugin versions. They apply on the next restart.")
+	public UpdatesSection updates = new UpdatesSection();
+
 	@Override
 	public PrismSection prism() {
 		return prism;
@@ -42,5 +45,10 @@ public final class VelocityConfig implements ConfigRoot {
 	@Override
 	public ProxyCollectorsSection collectors() {
 		return collectors;
+	}
+
+	@Override
+	public UpdatesSection updates() {
+		return updates;
 	}
 }

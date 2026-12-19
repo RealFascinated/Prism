@@ -3,11 +3,9 @@ package cc.fascinated.prism.minecraft.paper.collector;
 import cc.fascinated.prism.client.collector.Collector;
 import cc.fascinated.prism.client.collector.MetricSink;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -15,7 +13,7 @@ import java.util.concurrent.CompletionStage;
 /**
  * Publishes {@code minecraft.mobs} by type. The types that get their own series are chosen in a fixed order, so the
  * same server always shows the same types: the common hostile and passive mobs first, then the rest by name. Everything
- * beyond the limit is summed as {@code other}. A type that disappears gets one zero and is not repeated afterwards.
+ * beyond the limit is summed as {@code other}.
  */
 final class MobCollector implements Collector<Map<String, Long>> {
 
@@ -28,7 +26,6 @@ final class MobCollector implements Collector<Map<String, Long>> {
 
 	private final WorldTally tally;
 	private final int maxTypes;
-	private Set<String> publishedTypes = new HashSet<>();
 
 	/**
 	 * Creates the collector.
@@ -48,16 +45,9 @@ final class MobCollector implements Collector<Map<String, Long>> {
 
 	@Override
 	public void publish(Map<String, Long> mobsByType, MetricSink sink) {
-		Map<String, Long> desired = summarize(mobsByType, maxTypes);
-		for (Map.Entry<String, Long> entry : desired.entrySet()) {
+		for (Map.Entry<String, Long> entry : summarize(mobsByType, maxTypes).entrySet()) {
 			sink.gauge(MOBS, Map.of(TYPE_LABEL, entry.getKey()), entry.getValue());
 		}
-		for (String goneType : publishedTypes) {
-			if (!desired.containsKey(goneType)) {
-				sink.gauge(MOBS, Map.of(TYPE_LABEL, goneType), 0);
-			}
-		}
-		publishedTypes = new HashSet<>(desired.keySet());
 	}
 
 	/**

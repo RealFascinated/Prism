@@ -1,6 +1,7 @@
 package cc.fascinated.prism.minecraft.velocity;
 
 import cc.fascinated.prism.client.collector.CollectorOptions;
+import cc.fascinated.prism.minecraft.build.PluginVersion;
 import cc.fascinated.prism.minecraft.config.DiskConfigStore;
 import cc.fascinated.prism.minecraft.config.VelocityConfig;
 import cc.fascinated.prism.minecraft.destination.PrismClientDestination;
@@ -9,6 +10,10 @@ import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.platform.PluginLog;
 import cc.fascinated.prism.minecraft.platform.PluginPlatform;
 import cc.fascinated.prism.minecraft.proxy.ProxyOnlineCollector;
+import cc.fascinated.prism.minecraft.update.PluginUpdates;
+import cc.fascinated.prism.minecraft.update.ProxyUpdateInstaller;
+import cc.fascinated.prism.minecraft.update.RunningJar;
+import cc.fascinated.prism.minecraft.update.UpdateService;
 import cc.fascinated.prism.minecraft.velocity.command.VelocityCommands;
 import cc.fascinated.prism.minecraft.velocity.listener.NetworkListener;
 import cc.fascinated.prism.minecraft.velocity.platform.VelocityScheduler;
@@ -27,13 +32,11 @@ import java.time.Duration;
 import java.util.Map;
 import org.slf4j.Logger;
 
-@Plugin(id = "prism", name = "Prism", version = PrismVelocity.VERSION, dependencies = {
+@Plugin(id = "prism", name = "Prism", version = PluginVersion.VERSION, dependencies = {
 	@Dependency(id = "floodgate", optional = true),
 	@Dependency(id = "geyser", optional = true)
 })
 public final class PrismVelocity {
-
-	static final String VERSION = "0.1.0";
 
 	static final String COMMAND_NAME = "prismv";
 
@@ -43,6 +46,7 @@ public final class PrismVelocity {
 	private PluginRuntime<VelocityConfig> runtime;
 	private NetworkListener network;
 	private volatile ProxyOnlineCollector online;
+	private UpdateService updates;
 
 	@Inject
 	public PrismVelocity(ProxyServer proxy, Logger logger, @DataDirectory Path dataDirectory) {
@@ -54,10 +58,11 @@ public final class PrismVelocity {
 	@Subscribe
 	public void onInitialize(ProxyInitializeEvent event) {
 		VelocityLog log = new VelocityLog(logger);
+		VelocityScheduler scheduler = new VelocityScheduler(proxy.getScheduler(), this);
 		PluginPlatform<VelocityConfig> platform = new PluginPlatform<>(
 			VelocityConfig.class,
 			new DiskConfigStore(dataDirectory.resolve("config.yml")),
-			new VelocityScheduler(proxy.getScheduler(), this),
+			scheduler,
 			this::openDestination,
 			null,
 			log,
@@ -65,7 +70,7 @@ public final class PrismVelocity {
 			this::activity,
 			"Velocity",
 			null,
-			VERSION,
+			PluginVersion.VERSION,
 			COMMAND_NAME
 		);
 		runtime = new PluginRuntime<>(platform);
@@ -74,12 +79,18 @@ public final class PrismVelocity {
 		proxy.getEventManager().register(this, network);
 		VelocityCommands.register(proxy.getPluginManager().ensurePluginContainer(this), proxy, runtime, COMMAND_NAME);
 		runtime.enable();
+		ProxyUpdateInstaller installer = new ProxyUpdateInstaller(RunningJar.locate(PrismVelocity.class), log, Runtime.getRuntime()::addShutdownHook);
+		updates = PluginUpdates.start(runtime.config(), scheduler, log, dataDirectory, installer, "velocity",
+			PluginVersion.VERSION, runtime::reportUpdateReady).orElse(null);
 	}
 
 	@Subscribe
 	public EventTask onShutdown(ProxyShutdownEvent event) {
 		if (runtime == null) {
 			return null;
+		}
+		if (updates != null) {
+			updates.stop();
 		}
 		proxy.getChannelRegistrar().unregister(NetworkListener.LINK_CHANNEL);
 		return EventTask.resumeWhenComplete(runtime.disable());

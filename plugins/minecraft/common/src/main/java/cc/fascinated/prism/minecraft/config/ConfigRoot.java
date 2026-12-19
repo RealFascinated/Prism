@@ -14,6 +14,8 @@ public interface ConfigRoot {
 
 	SessionsSection sessions();
 
+	UpdatesSection updates();
+
 	/**
 	 * The collector settings of this platform. The collectors are registered on a connection when it opens, so a change
 	 * to them only takes effect on a new connection; the runtime compares them with {@code equals}.

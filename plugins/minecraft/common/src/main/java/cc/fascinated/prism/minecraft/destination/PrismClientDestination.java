@@ -2,6 +2,7 @@ package cc.fascinated.prism.minecraft.destination;
 
 import cc.fascinated.prism.client.Actor;
 import cc.fascinated.prism.client.ClientIp;
+import cc.fascinated.prism.client.Histogram;
 import cc.fascinated.prism.client.Point;
 import cc.fascinated.prism.client.PrismClient;
 import cc.fascinated.prism.client.PrismError;
@@ -55,6 +56,18 @@ public final class PrismClientDestination implements PrismDestination {
 	 */
 	public CollectorScheduler collectors() {
 		return client.collectors();
+	}
+
+	/**
+	 * Returns a histogram of this connection, named and labelled as given. Its observations are sent as buckets in each
+	 * window, with the default labels of the client added.
+	 *
+	 * @param name the metric name
+	 * @param labels the label set; may be empty
+	 * @return the histogram
+	 */
+	public Histogram histogram(String name, Map<String, String> labels) {
+		return client.histogram(name, labels);
 	}
 
 	@Override

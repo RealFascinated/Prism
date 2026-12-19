@@ -2,6 +2,7 @@ import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 
 plugins {
 	id("prism.minecraft-conventions")
+	id("prism.minecraft-platform-version")
 }
 
 dependencies {
@@ -18,6 +19,12 @@ dependencies {
 	testImplementation(platform(libs.junit.bom))
 	testImplementation(libs.junit.jupiter)
 	testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+tasks.named<ProcessResources>("processResources") {
+	filesMatching("bungee.yml") {
+		expand("version" to project.version)
+	}
 }
 
 tasks.named<ShadowJar>("shadowJar") {
