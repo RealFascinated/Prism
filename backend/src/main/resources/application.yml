@@ -140,6 +140,9 @@ prism:
     account-id: ${GEO_ACCOUNT_ID:}
     # MaxMind license key. Without it no database is downloaded and the geography status reports the key as missing.
     license-key: ${GEO_LICENSE_KEY:}
+  plugins:
+    # Absolute https URL of the Minecraft plugin manifest. Empty turns the update endpoint off.
+    manifest-url: ${PRISM_PLUGINS_MANIFEST_URL:}
   totp:
     encryption-key: ${TOTP_ENCRYPTION_KEY}
     encryption-key-id: ${TOTP_ENCRYPTION_KEY_ID}

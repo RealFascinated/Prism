@@ -64,6 +64,7 @@ public class SecurityConfiguration {
 			.requestMatchers(ApiPaths.SERVER_REGISTRATION).permitAll()
 			// The MCP filter authenticates bearer tokens itself, so the session chain must not require a session here.
 			.requestMatchers(ApiPaths.MCP, ApiPaths.MCP + "/**").permitAll()
+			.requestMatchers("/api/v1/plugins/minecraft/update").permitAll()
 			.requestMatchers("/api/v1/setup/status", "/api/v1/setup", "/api/v1/auth/login",
 				"/api/v1/auth/login/2fa").permitAll()
 			.requestMatchers("/api/v1/auth/verify-email", "/api/v1/auth/resend-verification",

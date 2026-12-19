@@ -64,7 +64,7 @@ Set `metricsFlushInterval` on the builder, and call `close()` on shutdown.
 
 Labels that every series of the service needs, such as the server's id, go in `defaultLabels(Map)` on the builder. A call cannot change their value.
 
-A value read on a timer, such as the used heap, is published by a collector: `prismClient.collectors().register("heap", new HeapCollector("jvm.heap_used_bytes"), CollectorOptions.defaults())`. Each round reads the value on a worker thread, with a timeout, and sends one gauge per successful round. Write your own collector by implementing `Collector<T>` and publishing gauges to the `MetricSink`.
+A value read on a timer, such as the used heap, is published by a collector: `prismClient.collectors().register("heap", new HeapCollector("jvm.heap_used_bytes"), CollectorOptions.defaults())`. Each round reads the value on a worker thread, with a timeout, and sends one gauge per successful round. Write your own collector by implementing `Collector<T>` and reporting to the `MetricSink`: `gauge(name, labels, value)` for a level, `counter(name, labels, delta)` for a count, `histogram(name, labels, value)` for a distribution. When a collector stops reporting a gauge's label set, Prism records one 0 for it, so the line drops to zero instead of ending. Counters and histograms are not tracked this way.
 
 An event for an actor is sent with `withActor(new Actor(kind, id))` on the point (`actor: new Actor(kind, id)` in TypeScript), and a trait snapshot with `traits(actor, traits)` in both clients.
 

@@ -6680,6 +6680,35 @@
         }
       }
     },
+    "/api/v1/plugins/minecraft/update" : {
+      "get" : {
+        "tags" : [ "plugin-update-controller" ],
+        "summary" : "Get the Minecraft plugin manifest URL",
+        "operationId" : "manifestUrl",
+        "responses" : {
+          "200" : {
+            "description" : "The absolute URL of the plugin manifest",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PluginManifestResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Plugin updates are not configured on this server",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{orgId}/members" : {
       "get" : {
         "tags" : [ "org-controller" ],
@@ -10992,6 +11021,15 @@
           }
         },
         "required" : [ "label", "type" ]
+      },
+      "PluginManifestResponse" : {
+        "type" : "object",
+        "properties" : {
+          "manifestUrl" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "manifestUrl" ]
       },
       "AuditEventPage" : {
         "type" : "object",

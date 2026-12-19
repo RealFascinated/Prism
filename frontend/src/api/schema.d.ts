@@ -1216,6 +1216,23 @@ export interface paths {
 		patch?: never
 		trace?: never
 	}
+	"/api/v1/plugins/minecraft/update": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		/** Get the Minecraft plugin manifest URL */
+		get: operations["manifestUrl"]
+		put?: never
+		post?: never
+		delete?: never
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
 	"/api/v1/orgs/{orgId}/members": {
 		parameters: {
 			query?: never
@@ -3175,6 +3192,9 @@ export interface components {
 		ProjectTypeResponse: {
 			type: string
 			label: string
+		}
+		PluginManifestResponse: {
+			manifestUrl: string
 		}
 		AuditEventPage: {
 			events: components["schemas"]["AuditEventResponse"][]
@@ -8364,6 +8384,35 @@ export interface operations {
 			}
 			/** @description Unauthorized */
 			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	manifestUrl: {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		requestBody?: never
+		responses: {
+			/** @description The absolute URL of the plugin manifest */
+			200: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"*/*": components["schemas"]["PluginManifestResponse"]
+				}
+			}
+			/** @description Plugin updates are not configured on this server */
+			404: {
 				headers: {
 					[name: string]: unknown
 				}

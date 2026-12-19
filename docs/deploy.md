@@ -50,6 +50,7 @@ Set these in Coolify's Environment Variables tab for the API service. The app do
 | `TOTP_ENCRYPTION_KEY` | yes | Base64 key that encrypts stored 2FA secrets | see below |
 | `TOTP_ENCRYPTION_KEY_ID` | yes | Label of the key above, stored with each secret so the key can be rotated | `v1` |
 | `MAIL_ENCRYPTION_KEY` | yes | Base64 32-byte key that encrypts queued emails (links and tokens) in the scheduler table | `openssl rand -base64 32` |
+| `PRISM_PLUGINS_MANIFEST_URL` | no (default empty) | Absolute https URL of the Minecraft plugin manifest served by `GET /api/v1/plugins/minecraft/update`. Empty turns that endpoint off (404). Startup fails when it is set but is not an absolute https URL | `https://s3.fascinated.cc/prism-plugins/minecraft/manifest.json` |
 | `CLIENT_IP_HEADER` | no (default `CF-Connecting-IP`) | Request header holding the real client IP | `CF-Connecting-IP` |
 | `CLIENT_IP_TRUSTED_PROXIES` | no (default empty) | Comma-separated addresses or CIDR ranges of the proxies allowed to set that header | `172.18.0.0/16` |
 

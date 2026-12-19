@@ -105,6 +105,8 @@
 		{"name": "minecraft.mspt", "label": "Milliseconds per tick", "labels": ["server"]},
 		{"name": "minecraft.region_tps_min", "label": "Lowest region TPS", "labels": ["server"]},
 		{"name": "minecraft.heap_used_bytes", "label": "Heap used", "labels": ["server"]},
+		{"name": "minecraft.gc_collections", "label": "GC collections", "labels": ["server", "gc"]},
+		{"name": "minecraft.gc_time_ms", "label": "GC pause time", "labels": ["server", "gc"]},
 		{"name": "minecraft.loaded_chunks", "label": "Loaded chunks", "labels": ["server"]},
 		{"name": "minecraft.entities", "label": "Entities", "labels": ["server"]},
 		{"name": "minecraft.world_chunks", "label": "World chunks", "labels": ["server", "world"]},

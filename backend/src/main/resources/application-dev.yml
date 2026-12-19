@@ -33,6 +33,8 @@ prism:
     access-key: prism-dev
     secret-key: prism-dev-secret
     path-style: true
+  plugins:
+    manifest-url: https://s3.fascinated.cc/prism-plugins/minecraft/manifest.json
   totp:
     encryption-key: ZGV2LW9ubHktdG90cC1lbmNyeXB0aW9uLWtleS0zMmI=
     encryption-key-id: dev
