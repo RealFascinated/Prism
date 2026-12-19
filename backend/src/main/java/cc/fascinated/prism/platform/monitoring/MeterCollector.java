@@ -91,7 +91,7 @@ public class MeterCollector implements PointCollector {
 				if (meter instanceof FunctionCounter && !previous.containsKey(meter.getId())) {
 					continue;
 				}
-				add(growth, tagValues(spec, meter.getId()), Math.max(0, total - previous.getOrDefault(meter.getId(), 0.0)));
+				add(growth, tagValues(spec, meter.getId()), Math.max(0, total - previous.getOrDefault(meter.getId(), 0.0)) * spec.scale());
 			}
 		}
 		growth.forEach((tagValues, value) -> points.counter(spec.metricName(), value, labels(spec, tagValues)));

@@ -85,7 +85,7 @@ class ClickHouseCpuWindowTests {
 		List<ValidatedMetric> nextWindow = collect(clickHouseStats, now.plusSeconds(31));
 
 		assertThat(sameWindow).as("the window stops 15 seconds before the sample").filteredOn(
-			(point) -> point.name().equals("clickhouse_query_cpu_ms")).isEmpty();
-		assertThat(value(nextWindow, "clickhouse_query_cpu_ms")).isPositive();
+			(point) -> point.name().equals("clickhouse_query_cpu_percent")).isEmpty();
+		assertThat(value(nextWindow, "clickhouse_query_cpu_percent")).isPositive();
 	}
 }

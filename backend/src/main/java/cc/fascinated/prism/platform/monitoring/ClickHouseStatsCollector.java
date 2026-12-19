@@ -54,10 +54,10 @@ public class ClickHouseStatsCollector implements PointCollector {
 	static final Map<String, String> SERVER_COUNTER_EVENTS = Map.of(
 		"FailedInsertQuery", "clickhouse_failed_inserts",
 		"FailedSelectQuery", "clickhouse_failed_selects");
-	static final Map<String, String> SERVER_CPU_EVENTS = Map.of("CpuTimeMs", "clickhouse_cpu_ms");
+	static final Map<String, String> SERVER_CPU_EVENTS = Map.of("CpuTimeMs", "clickhouse_cpu_percent");
 	static final Map<String, String> CPU_MS_EVENTS = Map.of(
-		ClickHouseQuerySettings.QUERY_LOG_COMMENT, "clickhouse_query_cpu_ms",
-		ClickHouseQuerySettings.INGEST_LOG_COMMENT, "clickhouse_ingest_cpu_ms");
+		ClickHouseQuerySettings.QUERY_LOG_COMMENT, "clickhouse_query_cpu_percent",
+		ClickHouseQuerySettings.INGEST_LOG_COMMENT, "clickhouse_ingest_cpu_percent");
 
 	static final Map<String, String> TIERED_METRIC_EVENTS = Map.of(
 		"FilesystemCacheSize", "clickhouse_cache_bytes",
@@ -75,6 +75,7 @@ public class ClickHouseStatsCollector implements PointCollector {
 	private final boolean tieredStorage;
 	private final StagedValue<Map<String, Double>> tieredBaselines = new StagedValue<>(Map.of());
 	private final StagedValue<Map<String, Double>> serverBaselines = new StagedValue<>(Map.of());
+	private volatile double cpuCores = Runtime.getRuntime().availableProcessors();
 	private final StagedValue<Map<String, Double>> cpuBaselines = new StagedValue<>(Map.of());
 	private final StagedValue<Instant> cpuCursor = new StagedValue<>(null);
 	private final Duration slowInterval;
@@ -220,36 +221,51 @@ public class ClickHouseStatsCollector implements PointCollector {
 		if (counters.isEmpty()) {
 			return;
 		}
-		publishGrowth(points, counters.get(), eventNames, baselines);
+		publishGrowth(points, counters.get(), eventNames, baselines, 1.0);
 	}
 
 	private static void publishGrowth(MetricPoints points, Map<String, Double> counters,
-		Map<String, String> eventNames, StagedValue<Map<String, Double>> baselines) {
+		Map<String, String> eventNames, StagedValue<Map<String, Double>> baselines, double scale) {
 		Map<String, Double> previous = baselines.staged();
 		Map<String, Double> current = new HashMap<>();
 		eventNames.forEach((name, metricName) -> {
 			double total = counters.getOrDefault(name, 0.0);
 			current.put(name, total);
 			if (previous.containsKey(name) && total >= previous.get(name)) {
-				points.counter(metricName, total - previous.get(name), Map.of());
+				points.counter(metricName, (total - previous.get(name)) * scale, Map.of());
 			}
 		});
 		baselines.stage(current, points::onCommit);
 	}
 
+	/**
+	 * The share of the server's CPU one millisecond of CPU time is. The CPU metrics are published as counters of
+	 * percent-seconds, so a rate per second of them reads directly as percent of the server's cores. Uses the cores the
+	 * server reports (its cgroup limit when set), and this host's count until it has reported them.
+	 */
+	private double cpuPercentPerMillisecond() {
+		return 100.0 / (1000.0 * cpuCores);
+	}
+
 	private void collectServer(MetricPoints points) {
 		named(points, "server metrics", InstanceQueries.SERVER_METRICS, SERVER_METRIC_EVENTS);
+		readNamed("server uptime and CPU count", InstanceQueries.SERVER_ASYNCHRONOUS_METRICS, Map.of())
+			.ifPresent((values) -> {
+				if (values.containsKey("Uptime")) {
+					points.gauge("clickhouse_uptime_seconds", values.get("Uptime"));
+				}
+				double cores = values.getOrDefault("CGroupMaxCPU", 0.0) > 0 ? values.get("CGroupMaxCPU")
+					: values.getOrDefault("NumberOfLogicalCPUCores", 0.0);
+				if (cores > 0) {
+					cpuCores = cores;
+				}
+			});
 		Optional<Map<String, Double>> counters = readNamed("server counters and CPU time", InstanceQueries.SERVER_EVENTS,
 			Map.of());
 		if (counters.isPresent()) {
-			publishGrowth(points, counters.get(), SERVER_COUNTER_EVENTS, serverBaselines);
-			publishGrowth(points, counters.get(), SERVER_CPU_EVENTS, cpuBaselines);
+			publishGrowth(points, counters.get(), SERVER_COUNTER_EVENTS, serverBaselines, 1.0);
+			publishGrowth(points, counters.get(), SERVER_CPU_EVENTS, cpuBaselines, cpuPercentPerMillisecond());
 		}
-		readNamed("server uptime", InstanceQueries.SERVER_ASYNCHRONOUS_METRICS, Map.of()).ifPresent((values) -> {
-			if (values.containsKey("Uptime")) {
-				points.gauge("clickhouse_uptime_seconds", values.get("Uptime"));
-			}
-		});
 		collectCpuTime(points);
 	}
 
@@ -274,7 +290,7 @@ public class ClickHouseStatsCollector implements PointCollector {
 			"comments", List.copyOf(CPU_MS_EVENTS.keySet()));
 		readNamed("query CPU time", InstanceQueries.CPU_BY_LOG_COMMENT, window).ifPresent((values) -> {
 			CPU_MS_EVENTS.forEach((comment, eventName) ->
-				points.counter(eventName, values.getOrDefault(comment, 0.0), Map.of()));
+				points.counter(eventName, values.getOrDefault(comment, 0.0) * cpuPercentPerMillisecond(), Map.of()));
 			cpuCursor.stage(to, points::onCommit);
 		});
 	}

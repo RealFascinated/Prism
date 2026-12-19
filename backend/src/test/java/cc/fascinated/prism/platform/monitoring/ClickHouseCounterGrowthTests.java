@@ -1,6 +1,7 @@
 package cc.fascinated.prism.platform.monitoring;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -40,11 +41,11 @@ class ClickHouseCounterGrowthTests {
 	private static Stream<Arguments> counterFamilies() {
 		return Stream.of(
 			Arguments.of("clickhouse_failed_inserts", InstanceQueries.SERVER_EVENTS, "FailedInsertQuery",
-				50.0, 55.0, 2.0, 5.0),
+				50.0, 55.0, 2.0, 5.0, 1.0),
 			Arguments.of("clickhouse_s3_read_requests", InstanceQueries.TIERED_STORAGE_EVENTS, "S3ReadRequestsCount",
-				100.0, 130.0, 5.0, 20.0),
-			Arguments.of("clickhouse_cpu_ms", InstanceQueries.SERVER_EVENTS, "CpuTimeMs",
-				5000.0, 5600.0, 100.0, 400.0));
+				100.0, 130.0, 5.0, 20.0, 1.0),
+			Arguments.of("clickhouse_cpu_percent", InstanceQueries.SERVER_EVENTS, "CpuTimeMs",
+				5000.0, 5600.0, 100.0, 400.0, 100.0 / (1000.0 * Runtime.getRuntime().availableProcessors())));
 	}
 
 	@BeforeEach
@@ -84,7 +85,7 @@ class ClickHouseCounterGrowthTests {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("counterFamilies")
 	void growthIsPublishedAndARestartPublishesNothingThenRebases(String counterName, String sql, String key,
-		double firstValue, double secondValue, double restartedValue, double laterValue) {
+		double firstValue, double secondValue, double restartedValue, double laterValue, double scale) {
 		totals(sql, Map.of(key, firstValue));
 		MetricPoints first = sample();
 		first.commit();
@@ -98,9 +99,9 @@ class ClickHouseCounterGrowthTests {
 
 		assertThat(point(first, counterName)).isNull();
 		assertThat(point(second, counterName).kind()).isEqualTo(MetricKind.COUNTER);
-		assertThat(point(second, counterName).value()).isEqualTo(secondValue - firstValue);
+		assertThat(point(second, counterName).value()).isCloseTo((secondValue - firstValue) * scale, within(1e-9));
 		assertThat(point(restarted, counterName)).isNull();
-		assertThat(point(sample(), counterName).value()).isEqualTo(laterValue - restartedValue);
+		assertThat(point(sample(), counterName).value()).isCloseTo((laterValue - restartedValue) * scale, within(1e-9));
 	}
 
 	@Test

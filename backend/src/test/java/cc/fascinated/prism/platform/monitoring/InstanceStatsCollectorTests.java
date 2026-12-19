@@ -82,8 +82,8 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 		clickHouse.execute("SYSTEM FLUSH LOGS").get();
 		List<ValidatedMetric> events = collect(clickHouseStats, Instant.now().plusSeconds(20));
 
-		assertThat(value(events, "clickhouse_query_cpu_ms")).isPositive();
-		assertThat(value(events, "clickhouse_ingest_cpu_ms")).isPositive();
+		assertThat(value(events, "clickhouse_query_cpu_percent")).isPositive();
+		assertThat(value(events, "clickhouse_ingest_cpu_percent")).isPositive();
 	}
 
 	@Test
@@ -93,11 +93,11 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 		clickHouseStats.rollback();
 
 		assertThat(names(collect(clickHouseStats, Instant.now().minusSeconds(2)))).as("the cursor is back to unset")
-			.doesNotContain("clickhouse_query_cpu_ms");
+			.doesNotContain("clickhouse_query_cpu_percent");
 		queryRunner.run("SELECT sum(cityHash64(number)) FROM numbers(2000000)", Map.of(), Map.of());
 		clickHouse.execute("SYSTEM FLUSH LOGS").get();
 		assertThat(names(collect(clickHouseStats, Instant.now().plusSeconds(20)))).as("a staged cursor is used at once")
-			.contains("clickhouse_query_cpu_ms");
+			.contains("clickhouse_query_cpu_percent");
 	}
 
 	@Test

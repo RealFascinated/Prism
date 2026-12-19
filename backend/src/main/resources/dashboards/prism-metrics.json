@@ -754,19 +754,19 @@
 		},
 		{
 			"id": "ch_query_cpu",
-			"title": "Query CPU time",
+			"title": "Query CPU",
 			"type": "timeseries",
-			"description": "Milliseconds of ClickHouse CPU spent per second on reads. 1,000 ms/s is one core fully busy.",
+			"description": "Share of the ClickHouse CPU used by reads.",
 			"query": {
 				"source": "metrics",
-				"metric": "clickhouse_query_cpu_ms",
+				"metric": "clickhouse_query_cpu_percent",
 				"aggregation": "rate",
 				"per": "1s",
 				"interval": "auto",
 				"min_interval": "15s"
 			},
 			"display": {
-				"format": "milliseconds_per_second",
+				"format": "percent",
 				"series_name": "Reads"
 			},
 			"grid": {
@@ -778,19 +778,19 @@
 		},
 		{
 			"id": "ch_ingest_cpu",
-			"title": "Ingest CPU time",
+			"title": "Ingest CPU",
 			"type": "timeseries",
-			"description": "Milliseconds of ClickHouse CPU spent per second on writes. 1,000 ms/s is one core fully busy.",
+			"description": "Share of the ClickHouse CPU used by writes.",
 			"query": {
 				"source": "metrics",
-				"metric": "clickhouse_ingest_cpu_ms",
+				"metric": "clickhouse_ingest_cpu_percent",
 				"aggregation": "rate",
 				"per": "1s",
 				"interval": "auto",
 				"min_interval": "15s"
 			},
 			"display": {
-				"format": "milliseconds_per_second",
+				"format": "percent",
 				"series_name": "Writes"
 			},
 			"grid": {
@@ -804,17 +804,17 @@
 			"id": "ch_cpu",
 			"title": "ClickHouse CPU",
 			"type": "timeseries",
-			"description": "CPU cores used by ClickHouse, including background work. 1 is one core fully busy.",
+			"description": "Share of the ClickHouse CPU in use, including background work.",
 			"query": {
 				"source": "metrics",
-				"metric": "clickhouse_cpu_ms",
+				"metric": "clickhouse_cpu_percent",
 				"aggregation": "rate",
 				"per": "1s",
 				"interval": "auto",
 				"min_interval": "15s"
 			},
 			"display": {
-				"format": "cpu_cores_from_ms_per_second",
+				"format": "percent",
 				"series_name": "CPU"
 			},
 			"grid": {
@@ -2216,14 +2216,15 @@
 			"description": "Share of the CPU Prism uses.",
 			"query": {
 				"source": "metrics",
-				"metric": "process_cpu_usage",
-				"aggregation": "latest",
+				"metric": "process_cpu_percent",
+				"aggregation": "rate",
+				"per": "1s",
 				"interval": "auto",
 				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
-				"format": "percent_unit"
+				"format": "percent"
 			},
 			"grid": {
 				"x": 6,
@@ -2500,13 +2501,14 @@
 			"description": "Share of the CPU Prism uses.",
 			"query": {
 				"source": "metrics",
-				"metric": "process_cpu_usage",
-				"aggregation": "avg",
+				"metric": "process_cpu_percent",
+				"aggregation": "rate",
+				"per": "1s",
 				"interval": "auto",
 				"min_interval": "15s"
 			},
 			"display": {
-				"format": "percent_unit",
+				"format": "percent",
 				"series_name": "Prism"
 			},
 			"grid": {

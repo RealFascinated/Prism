@@ -137,7 +137,7 @@ final class InstanceQueries {
 	static final String SERVER_ASYNCHRONOUS_METRICS = """
 		SELECT metric AS name, toFloat64(value) AS value
 		FROM system.asynchronous_metrics
-		WHERE metric = 'Uptime'""";
+		WHERE metric IN ('Uptime', 'CGroupMaxCPU', 'NumberOfLogicalCPUCores')""";
 
 	/**
 	 * CPU milliseconds of the statements Prism ran in the window, per {@code log_comment}; parameters {@code from}

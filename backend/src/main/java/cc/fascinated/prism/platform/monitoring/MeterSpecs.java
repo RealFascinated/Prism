@@ -10,6 +10,12 @@ import java.util.stream.Collectors;
  */
 final class MeterSpecs {
 
+	/**
+	 * Converts nanoseconds of process CPU time into percent-seconds of this host's cores, so the rate per second of
+	 * {@code process_cpu_percent} is the percent of the available CPU the process uses.
+	 */
+	private static final double PERCENT_PER_CPU_NANOSECOND = 100.0 / (1_000_000_000.0 * Runtime.getRuntime().availableProcessors());
+
 	static final List<MeterSpec> ALL = List.of(
 		MeterSpec.gauge("jvm.memory.used", "jvm_memory_used", "area"),
 		MeterSpec.gauge("jvm.memory.max", "jvm_memory_max", "area").onlyWhere("area", "heap"),
@@ -21,7 +27,7 @@ final class MeterSpecs {
 		MeterSpec.counter("jvm.threads.started", "jvm_threads_started"),
 		MeterSpec.gauge("jvm.threads.peak", "jvm_threads_peak"),
 		MeterSpec.gauge("jvm.buffer.memory.used", "jvm_buffer_memory_used", "id"),
-		MeterSpec.gauge("process.cpu.usage", "process_cpu_usage"),
+		MeterSpec.scaledCounter("process.cpu.time", "process_cpu_percent", PERCENT_PER_CPU_NANOSECOND),
 		MeterSpec.gauge("system.cpu.usage", "system_cpu_usage"),
 		MeterSpec.gauge("system.load.average.1m", "system_load_average_1m"),
 		MeterSpec.gauge("process.uptime", "process_uptime"),
