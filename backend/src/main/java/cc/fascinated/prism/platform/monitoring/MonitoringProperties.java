@@ -24,7 +24,7 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties("prism.metrics")
 public record MonitoringProperties(
-	@NotNull @DurationMin(seconds = 1) @DefaultValue("60s") Duration publishInterval,
+	@NotNull @DurationMin(seconds = 1) @DefaultValue("15s") Duration publishInterval,
 	@NotNull @DurationMin(seconds = 1) @DefaultValue("5m") Duration slowInterval,
 	@Valid @NotNull @DefaultValue Internal internal) {
 

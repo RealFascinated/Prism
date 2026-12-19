@@ -29,7 +29,7 @@
 					}
 				],
 				"interval": "auto",
-				"min_interval": "30s"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -59,7 +59,7 @@
 				"metric": "clickhouse_cache_bytes",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "30s"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -82,7 +82,7 @@
 				"metric": "clickhouse_moves_running",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "30s"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -105,7 +105,7 @@
 				"metric": "clickhouse_move_pool_tasks",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "30s"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -131,7 +131,7 @@
 					"disk"
 				],
 				"interval": "auto",
-				"min_interval": "30s"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "bytes"
@@ -156,7 +156,7 @@
 					"disk"
 				],
 				"interval": "auto",
-				"min_interval": "30s"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "number"
@@ -179,7 +179,7 @@
 				"aggregation": "rate",
 				"per": "1s",
 				"interval": "auto",
-				"min_interval": "30s"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "bytes_per_second",
@@ -203,7 +203,7 @@
 				"aggregation": "rate",
 				"per": "1s",
 				"interval": "auto",
-				"min_interval": "30s"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "bytes_per_second",
@@ -226,7 +226,7 @@
 				"metric": "clickhouse_cache_elements",
 				"aggregation": "avg",
 				"interval": "auto",
-				"min_interval": "30s"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "number",
@@ -250,7 +250,7 @@
 				"aggregation": "rate",
 				"per": "1m",
 				"interval": "auto",
-				"min_interval": "30s"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "requests_per_minute",
@@ -274,7 +274,7 @@
 				"aggregation": "rate",
 				"per": "1m",
 				"interval": "auto",
-				"min_interval": "30s"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "requests_per_minute",
@@ -298,7 +298,7 @@
 				"aggregation": "rate",
 				"per": "1m",
 				"interval": "auto",
-				"min_interval": "30s"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "requests_per_minute",
@@ -322,7 +322,7 @@
 				"aggregation": "rate",
 				"per": "1m",
 				"interval": "auto",
-				"min_interval": "30s"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "requests_per_minute",

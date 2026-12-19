@@ -232,7 +232,7 @@
 					"status"
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "requests_per_second"
@@ -267,7 +267,7 @@
 					}
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "milliseconds",
@@ -290,7 +290,7 @@
 				"metric": "http_server_requests",
 				"value_buckets": 40,
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "milliseconds",
@@ -400,7 +400,7 @@
 				"aggregation": "rate",
 				"per": "1s",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "events_per_second",
@@ -427,7 +427,7 @@
 					"code"
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "events_per_minute"
@@ -450,7 +450,7 @@
 				"aggregation": "rate",
 				"per": "1s",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "bytes_per_second",
@@ -474,7 +474,7 @@
 				"aggregation": "rate",
 				"per": "1s",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "requests_per_second",
@@ -517,7 +517,7 @@
 					}
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "milliseconds"
@@ -559,7 +559,7 @@
 					}
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "milliseconds"
@@ -585,7 +585,7 @@
 					"code"
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "number"
@@ -611,7 +611,7 @@
 					"code"
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "number"
@@ -665,7 +665,7 @@
 					}
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "milliseconds"
@@ -707,7 +707,7 @@
 					}
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "milliseconds"
@@ -740,7 +740,7 @@
 					}
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "operations_per_minute"
@@ -763,7 +763,7 @@
 				"aggregation": "rate",
 				"per": "1s",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "milliseconds_per_second",
@@ -787,7 +787,7 @@
 				"aggregation": "rate",
 				"per": "1s",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "milliseconds_per_second",
@@ -811,7 +811,7 @@
 				"aggregation": "rate",
 				"per": "1s",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "cpu_cores_from_ms_per_second",
@@ -835,7 +835,7 @@
 				"aggregation": "rate",
 				"per": "1m",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "per_minute",
@@ -858,7 +858,7 @@
 				"metric": "clickhouse_operations",
 				"value_buckets": 40,
 				"interval": "auto",
-				"min_interval": "2m",
+				"min_interval": "15s",
 				"filters": [
 					{
 						"property": "operation",
@@ -949,7 +949,7 @@
 				"metric": "clickhouse_queries_running",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -972,7 +972,7 @@
 				"metric": "clickhouse_merges_running",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -995,7 +995,7 @@
 				"metric": "clickhouse_async_insert_queue",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1018,7 +1018,7 @@
 				"metric": "clickhouse_memory_tracked_bytes",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1107,7 +1107,7 @@
 				"metric": "clickhouse_memory_tracked_bytes",
 				"aggregation": "avg",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "bytes",
@@ -1130,7 +1130,7 @@
 				"metric": "clickhouse_merges_running",
 				"aggregation": "avg",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "number",
@@ -1153,7 +1153,7 @@
 				"metric": "clickhouse_async_insert_queue",
 				"aggregation": "avg",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "number",
@@ -1177,7 +1177,7 @@
 				"aggregation": "rate",
 				"per": "1m",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "operations_per_minute",
@@ -1201,7 +1201,7 @@
 				"aggregation": "rate",
 				"per": "1m",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "operations_per_minute",
@@ -1228,7 +1228,7 @@
 					"figure"
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "number"
@@ -1250,7 +1250,7 @@
 				"metric": "storage_disk_bytes",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1273,7 +1273,7 @@
 				"metric": "storage_disk_free_bytes",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1296,7 +1296,7 @@
 				"metric": "storage_compression_ratio",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1319,7 +1319,7 @@
 				"metric": "storage_parts",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1342,7 +1342,7 @@
 				"metric": "storage_disk_bytes",
 				"aggregation": "avg",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "bytes",
@@ -1365,7 +1365,7 @@
 				"metric": "storage_disk_free_bytes",
 				"aggregation": "avg",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "bytes",
@@ -1400,7 +1400,7 @@
 				"metric": "events_stored",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1423,7 +1423,7 @@
 				"metric": "events_latest_age_seconds",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1446,7 +1446,7 @@
 				"metric": "events_last_hour",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1469,7 +1469,7 @@
 				"metric": "events_last_day",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1492,7 +1492,7 @@
 				"metric": "events_avg_per_hour",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1515,7 +1515,7 @@
 				"metric": "events_properties_per_event",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1538,7 +1538,7 @@
 				"metric": "events_projects_week",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1561,7 +1561,7 @@
 				"metric": "events_types_week",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1584,7 +1584,7 @@
 				"metric": "storage_uncompressed_bytes",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1607,7 +1607,7 @@
 				"metric": "storage_bytes_per_event",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1642,7 +1642,7 @@
 				"metric": "postgres_connections_active",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1665,7 +1665,7 @@
 				"metric": "postgres_database_bytes",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1688,7 +1688,7 @@
 				"metric": "db_connections_max",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1744,7 +1744,7 @@
 				"metric": "db_connections_active",
 				"aggregation": "max",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "number",
@@ -1767,7 +1767,7 @@
 				"metric": "db_connections_pending",
 				"aggregation": "max",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "number",
@@ -1799,7 +1799,7 @@
 					}
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "milliseconds"
@@ -1830,7 +1830,7 @@
 					}
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "milliseconds"
@@ -1853,7 +1853,7 @@
 				"aggregation": "rate",
 				"per": "1m",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "per_minute",
@@ -1888,7 +1888,7 @@
 				"metric": "scheduler_oldest_due_seconds",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1918,7 +1918,7 @@
 				"metric": "scheduler_executions_due",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1941,7 +1941,7 @@
 				"metric": "scheduler_executions_failed",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1971,7 +1971,7 @@
 				"metric": "mail_queued",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -1994,7 +1994,7 @@
 				"metric": "scheduler_executions_due",
 				"aggregation": "avg",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "number",
@@ -2017,7 +2017,7 @@
 				"metric": "mail_queued",
 				"aggregation": "avg",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "number",
@@ -2110,7 +2110,7 @@
 					"result"
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "per_minute"
@@ -2136,7 +2136,7 @@
 					"outcome"
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "per_minute"
@@ -2162,7 +2162,7 @@
 					"outcome"
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "per_minute"
@@ -2196,7 +2196,7 @@
 				"metric": "process_uptime",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -2219,7 +2219,7 @@
 				"metric": "process_cpu_usage",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -2242,7 +2242,7 @@
 				"metric": "system_load_average_1m",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -2265,7 +2265,7 @@
 				"metric": "jvm_threads_live",
 				"aggregation": "latest",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"reduce": "last",
@@ -2291,7 +2291,7 @@
 					"area"
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "bytes"
@@ -2313,7 +2313,7 @@
 				"metric": "jvm_memory_max",
 				"aggregation": "max",
 				"interval": "auto",
-				"min_interval": "2m",
+				"min_interval": "15s",
 				"filters": [
 					{
 						"property": "area",
@@ -2344,7 +2344,7 @@
 				"aggregation": "rate",
 				"per": "1s",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "bytes_per_second",
@@ -2368,7 +2368,7 @@
 				"aggregation": "rate",
 				"per": "1s",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "bytes_per_second",
@@ -2407,7 +2407,7 @@
 					"action"
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "milliseconds"
@@ -2433,7 +2433,7 @@
 					"action"
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "per_minute"
@@ -2455,7 +2455,7 @@
 				"metric": "jvm_threads_live",
 				"aggregation": "avg",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "number",
@@ -2481,7 +2481,7 @@
 					"state"
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "number"
@@ -2503,7 +2503,7 @@
 				"metric": "process_cpu_usage",
 				"aggregation": "avg",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "percent_unit",
@@ -2526,7 +2526,7 @@
 				"metric": "system_cpu_usage",
 				"aggregation": "avg",
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "percent_unit",
@@ -2552,7 +2552,7 @@
 					"id"
 				],
 				"interval": "auto",
-				"min_interval": "2m"
+				"min_interval": "15s"
 			},
 			"display": {
 				"format": "bytes"
