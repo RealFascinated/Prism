@@ -13,6 +13,7 @@ import {
 } from "@/lib/queries/game-page"
 import { overviewDashboardQuery } from "@/lib/queries/dashboards"
 import { projectPackQuery } from "@/lib/queries/packs"
+import { prefetchNetworkPage } from "@/lib/queries/minecraft-prefetch"
 import { prefetchPageData } from "@/lib/queries/prefetch"
 import { useProject } from "@/lib/use-project"
 
@@ -27,24 +28,32 @@ const projectRootSearchSchema = dashboardSearchSchema.extend(
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/")({
 	validateSearch: projectRootSearchSchema,
 	staticData: { fullWidth: true },
-	loader: async ({ context }) => {
+	loaderDeps: ({ search }) => search,
+	loader: async ({ context, deps }) => {
 		const pack = await context.queryClient.ensureQueryData(
 			projectPackQuery(context.project.id)
 		)
+		const now = Date.now()
 		if (pack.pages.includes("network")) {
 			const packPage = await guardPackPage(
 				context.queryClient,
 				context.project.id,
 				"network"
 			)
-			return { now: Date.now(), packPage: packPage.label, network: true }
+			await prefetchNetworkPage(
+				context.queryClient,
+				context.project.id,
+				deps,
+				now
+			)
+			return { now, packPage: packPage.label, network: true }
 		}
 		await prefetchPageData([
 			context.queryClient.prefetchQuery(
 				overviewDashboardQuery(context.project.id)
 			),
 		])
-		return { now: Date.now(), network: false }
+		return { now, network: false }
 	},
 	component: ProjectPage,
 })

@@ -23,4 +23,5 @@ final class IngestLimits {
 	static final int MAX_SERVER_SOFTWARE_LENGTH = 32;
 	static final int MAX_PLUGIN_VERSION_LENGTH = 64;
 	static final int MAX_GAME_VERSION_LENGTH = 32;
+	static final int MAX_PROXY_BACKEND_LENGTH = 64;
 }

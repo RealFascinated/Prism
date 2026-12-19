@@ -1,0 +1,89 @@
+import type { FormatId } from "@/lib/formats"
+import {
+	serverGauge,
+	serverMetric,
+	type ServerAggregation,
+	tickMetricOf,
+} from "./server-analytics"
+
+/** One line of a health chart: a metric reduced by an aggregation per bucket. */
+export type HealthLine = {
+	name: string
+	metric: string
+	aggregation: ServerAggregation
+}
+
+/** One health chart: the lines it draws and its shared formatting. */
+export type HealthChart = {
+	id: string
+	title: string
+	lines: HealthLine[]
+	format: FormatId
+	decimals: number
+	/** A horizontal reference drawn when the chart has a meaningful budget or limit. */
+	referenceLine?: number
+}
+
+/**
+ * The health charts of a server. Folia's tick gauge is its lowest region TPS, since it has no
+ * global TPS. The MSPT chart draws the median, 90th and 95th percentiles, the highest tick of
+ * each bucket and the 50 ms tick budget reference; the TPS chart draws the average and the
+ * lowest reading of each bucket to expose dips.
+ *
+ * @param software the software the server registered with
+ */
+export function healthChartsOf(software: string | undefined): HealthChart[] {
+	const tickMetric = tickMetricOf(software) ?? serverMetric.tps
+	return [
+		{
+			id: "tps",
+			title: software === "folia" ? "Lowest region TPS" : "TPS",
+			lines: [
+				{ name: "Average", metric: tickMetric, aggregation: "avg" },
+				{ name: "Lowest", metric: tickMetric, aggregation: "min" },
+			],
+			format: "number",
+			decimals: 1,
+		},
+		{
+			id: "mspt",
+			title: "MSPT",
+			lines: [
+				{ name: "P50", metric: serverMetric.mspt, aggregation: "p50" },
+				{ name: "P90", metric: serverMetric.mspt, aggregation: "p90" },
+				{ name: "P95", metric: serverMetric.mspt, aggregation: "p95" },
+				{ name: "Max", metric: serverMetric.mspt, aggregation: "max" },
+			],
+			format: "number",
+			decimals: 1,
+			referenceLine: 50,
+		},
+		{
+			id: "heap",
+			title: "Heap used",
+			lines: [
+				{
+					name: "Heap used",
+					metric: serverGauge.heapUsedBytes,
+					aggregation: "avg",
+				},
+			],
+			format: "bytes",
+			decimals: 1,
+		},
+		{
+			id: "world",
+			title: "Chunks and entities",
+			lines: [
+				{
+					name: "Loaded chunks",
+					metric: serverGauge.loadedChunks,
+					aggregation: "avg",
+				},
+				{ name: "Entities", metric: serverGauge.entities, aggregation: "avg" },
+			],
+			format: "number",
+			decimals: 0,
+		},
+	]
+}

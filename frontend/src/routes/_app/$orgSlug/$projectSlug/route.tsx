@@ -5,6 +5,7 @@ import { findBySlug } from "@/lib/project-lookup"
 import { projectPackQuery } from "@/lib/queries/packs"
 import { dashboardsQuery } from "@/lib/queries/dashboards"
 import { projectsQuery } from "@/lib/queries/orgs"
+import { eventNamesQuery } from "@/lib/queries/events"
 import { minecraftServersQuery } from "@/lib/queries/servers"
 
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug")({
@@ -34,6 +35,11 @@ export const Route = createFileRoute("/_app/$orgSlug/$projectSlug")({
 					minecraftServersQuery(context.project.id, true)
 				),
 			])
+			if (activeServers.length === 0 && archivedServers.length === 0) {
+				await context.queryClient.prefetchQuery(
+					eventNamesQuery(context.project.id)
+				)
+			}
 			setServerLabels([...activeServers, ...archivedServers])
 		}
 		return dashboards

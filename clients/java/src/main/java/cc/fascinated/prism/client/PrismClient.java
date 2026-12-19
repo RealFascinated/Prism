@@ -437,7 +437,7 @@ public final class PrismClient implements AutoCloseable {
 
 	/**
 	 * Registers a server with Prism in the background. One request is made and not retried; the caller registers again
-	 * at startup, after a reload, after a name change and about every five minutes. The result also updates
+	 * at startup, after a reload, after a name change, after the proxy links it and about every five minutes. The result also updates
 	 * {@link #health()}, and a registration is never counted as analytics.
 	 *
 	 * @param registration the server's identity and details
@@ -967,7 +967,8 @@ public final class PrismClient implements AutoCloseable {
 	}
 
 	/**
-	 * Builds the registration body. Only the fields the server takes are sent, and an absent game version is left out.
+	 * Builds the registration body. Only the fields the server takes are sent, and an absent game version or proxy link
+	 * is left out.
 	 *
 	 * @param registration the registration
 	 * @return the JSON body
@@ -979,6 +980,13 @@ public final class PrismClient implements AutoCloseable {
 		body.put("plugin_version", registration.pluginVersion());
 		if (registration.gameVersion() != null) {
 			body.put("game_version", registration.gameVersion());
+		}
+		ServerRegistration.Proxy proxy = registration.proxy();
+		if (proxy != null) {
+			Map<String, Object> link = new LinkedHashMap<>();
+			link.put("id", proxy.id());
+			link.put("backend", proxy.backend());
+			body.put("proxy", link);
 		}
 		try {
 			return apiClient.getObjectMapper().writeValueAsString(body);

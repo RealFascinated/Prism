@@ -9,11 +9,6 @@ import {
 	TableRow,
 } from "@/components/ui/table"
 import type { GameAnalyticsResponse } from "@/lib/queries/game-analytics"
-import {
-	playerMetric,
-	playerQuery,
-	sessionTemplate,
-} from "@/lib/queries/players"
 import type { PresencePin } from "@/lib/queries/network"
 import {
 	proxyHeartbeatEvent,
@@ -45,29 +40,6 @@ export type ServerSessionsProps = {
 	pin: PresencePin
 	refetchInterval: number | false
 	locale: string
-}
-
-/** The session metrics the server's visits are counted with; they share one query shape. */
-const visitMetrics = [
-	playerMetric.sessions,
-	playerMetric.sessionsPerActor,
-	playerMetric.avgSessionMs,
-	playerMetric.medianSessionMs,
-]
-
-/**
- * The visit figures of one server over the range: visits, visits per player and their length.
- *
- * @param projectId the project from the route
- * @param serverId the server the page is scoped to
- * @param range the page range
- */
-export function serverVisitsQuery(
-	projectId: string,
-	serverId: string,
-	range: TimeRange
-) {
-	return playerQuery(projectId, sessionTemplate(visitMetrics, serverId), range)
 }
 
 /**

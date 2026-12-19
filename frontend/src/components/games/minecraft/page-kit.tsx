@@ -1,5 +1,4 @@
 import type { ReactNode } from "react"
-import { Skeleton } from "@/components/ui/skeleton"
 import { type FormatId, formatValue } from "@/lib/formats"
 import { cn } from "cn"
 
@@ -311,7 +310,7 @@ export function FigureBar({
 							{item.label}
 						</span>
 						{item.pending ? (
-							<Skeleton className="h-8 w-16" />
+							<span aria-busy="true" className="h-8" />
 						) : (
 							<span className="truncate text-2xl leading-8 font-medium tracking-[-0.01em] num">
 								{item.value}

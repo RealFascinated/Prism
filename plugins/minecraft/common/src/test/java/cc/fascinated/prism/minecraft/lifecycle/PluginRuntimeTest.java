@@ -50,6 +50,25 @@ final class PluginRuntimeTest {
 	}
 
 	@Test
+	void regressionProxyLinkReachesRegistrationRightAwayAndOnReload() {
+		harness.start(PluginHarness.configText("Survival", SERVER_ID));
+		PluginHarness.FakeDestination destination = harness.destinations.get(0);
+		Assertions.assertNull(destination.registrations.getLast().proxy());
+
+		ServerRegistration.Proxy link = new ServerRegistration.Proxy(
+			UUID.fromString("0195f0a4-0000-7000-8000-0000000000aa"), "survival");
+		harness.runtime.setProxyLink(link);
+
+		Assertions.assertEquals(2, destination.registrations.size());
+		Assertions.assertEquals(link, destination.registrations.getLast().proxy());
+		harness.runtime.setProxyLink(link);
+		Assertions.assertEquals(2, destination.registrations.size());
+
+		harness.runtime.reload();
+		Assertions.assertEquals(link, destination.registrations.getLast().proxy());
+	}
+
+	@Test
 	void testRenameKeepsIdentityAndConnection() {
 		harness.start(PluginHarness.configText("Survival", SERVER_ID));
 

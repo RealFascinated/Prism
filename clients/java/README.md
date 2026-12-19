@@ -67,10 +67,12 @@ without retries, and its future completes with `Registered` or `Failed`; it neve
 
 ```java
 ServerIdentity identity = ServerIdentity.generate(); // store it and reuse it on every start
-prismClient.registerServer(new ServerRegistration(identity, "lobby-1", "paper", "1.0.0", "1.21"));
+prismClient.registerServer(new ServerRegistration(identity, "lobby-1", "paper", "1.0.0", "1.21", null));
 ```
 
-Keep the `ServerIdentity` for the life of the server so later registrations update the same server.
+A backend behind a proxy passes the proxy's server ID and the backend name the proxy routes it under through
+`new ServerRegistration.Proxy(proxyServerId, "lobby-1")` in the last argument; it is null when the server is not
+linked to a proxy. Keep the `ServerIdentity` for the life of the server so later registrations update the same server.
 
 ## Health
 

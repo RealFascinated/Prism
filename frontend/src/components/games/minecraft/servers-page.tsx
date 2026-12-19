@@ -5,7 +5,9 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query"
+import { Link, useParams } from "@tanstack/react-router"
 import { cn } from "cn"
+import { ChevronRight } from "lucide-react"
 import { Fragment, useMemo, useState } from "react"
 import { FilterChips } from "@/components/filter-chips"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
@@ -95,6 +97,9 @@ export function ServersPage({
 	onOpenServer,
 }: PackPageProps & { onOpenServer: (serverId: string) => void }) {
 	const locale = useLocale()
+	const { orgSlug, projectSlug } = useParams({
+		from: "/_app/$orgSlug/$projectSlug",
+	})
 	const queryClient = useQueryClient()
 	const range = resolveGameRange(search, now)
 	const refreshInterval = gameRefreshIntervalMs(search)
@@ -221,7 +226,7 @@ export function ServersPage({
 		)
 	)
 	// The Deleted group's header row spans every column of the table.
-	const columnCount = canEditSettings ? 9 : 8
+	const columnCount = canEditSettings ? 10 : 9
 
 	const archiveMutation = useMutation({
 		mutationFn: ({
@@ -376,6 +381,191 @@ export function ServersPage({
 				onRefresh={refreshAll}
 				onSearchChange={onSearchChange}
 			/>
+			<TablePanel
+				title="Servers"
+				action={
+					<div className="flex flex-wrap items-center gap-1.5">
+						<FilterChips
+							label="Software"
+							options={softwareOptions}
+							selected={softwareChoice}
+							onChange={setSoftwareChoice}
+						/>
+						<FilterChips
+							label="Status"
+							options={statusOptions}
+							selected={statusChoice}
+							onChange={setStatusChoice}
+						/>
+						{search.server !== undefined && (
+							<Button
+								variant="ghost"
+								size="sm"
+								onClick={() => onSearchChange({ server: undefined })}
+							>
+								Show all servers
+							</Button>
+						)}
+					</div>
+				}
+			>
+				<GameQueryState
+					layout="table"
+					pending={serverQueries.some((query) => query.isPending)}
+					error={serverQueries.find((query) => query.error)?.error}
+					onRetry={() =>
+						serverQueries.forEach((query) => {
+							if (query.error) {
+								void query.refetch()
+							}
+						})
+					}
+					empty={servers.length === 0 && rows.length === 0}
+					emptyMessage="No servers have registered with this project yet."
+				>
+					<Table className={panelTableClassName}>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Server</TableHead>
+								<TableHead>Software</TableHead>
+								<TableHead>Status</TableHead>
+								<TableHead>Proxy</TableHead>
+								<TableHead>Last seen</TableHead>
+								<TableHead className="text-right">Online now</TableHead>
+								<TableHead className="text-right">TPS</TableHead>
+								<TableHead className="text-right">MSPT p95</TableHead>
+								<TableHead className="w-0 text-right">
+									<span className="sr-only">View</span>
+								</TableHead>
+								{canEditSettings && <TableHead />}
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{visibleRows.map((row, index) => (
+								<Fragment key={row.id}>
+									{row.status === "deleted" &&
+										visibleRows[index - 1]?.status !== "deleted" && (
+											<TableRow>
+												<TableCell
+													colSpan={columnCount}
+													className="text-xs font-medium text-muted-foreground"
+												>
+													Deleted
+												</TableCell>
+											</TableRow>
+										)}
+									<TableRow
+										className={cn(opensOf(row) && "cursor-pointer")}
+										onClick={() => {
+											if (opensOf(row)) {
+												onOpenServer(row.id)
+											}
+										}}
+									>
+										<TableCell>
+											<div className="font-medium">
+												{opensOf(row) ? (
+													<Link
+														className="underline-offset-4 hover:underline"
+														to="/$orgSlug/$projectSlug/servers/$serverId"
+														params={{
+															orgSlug,
+															projectSlug,
+															serverId: row.id,
+														}}
+														onClick={(event) => event.stopPropagation()}
+													>
+														{serverRowLabel(row).name}
+													</Link>
+												) : (
+													serverRowLabel(row).name
+												)}
+											</div>
+											{(nameCounts.get(serverRowLabel(row).name) ?? 0) > 1 && (
+												<div className="text-xs text-muted-foreground">
+													{row.id.slice(-8)}
+												</div>
+											)}
+										</TableCell>
+										<TableCell>{softwareLabel(row.software)}</TableCell>
+										<TableCell>{serverStatusLabels[row.status]}</TableCell>
+										<TableCell>{proxyLinkText(row.proxyLink)}</TableCell>
+										<TableCell className="whitespace-nowrap">
+											{row.server.last_seen ? (
+												<Timestamp value={row.server.last_seen} />
+											) : (
+												"–"
+											)}
+										</TableCell>
+										<TableCell className="text-right tabular-nums">
+											{figure(
+												onlineByServer.get(row.id)?.current ?? null,
+												"number",
+												0,
+												locale
+											)}
+										</TableCell>
+										<TableCell className="text-right tabular-nums">
+											{tickCellText(row, locale)}
+										</TableCell>
+										<TableCell className="text-right tabular-nums">
+											{row.tickMetric === undefined
+												? "–"
+												: figure(row.msptValue, "number", 1, locale)}
+										</TableCell>
+										<TableCell className="w-0 text-right whitespace-nowrap">
+											{opensOf(row) ? (
+												<Link
+													className="inline-flex items-center gap-0.5 text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+													to="/$orgSlug/$projectSlug/servers/$serverId"
+													params={{
+														orgSlug,
+														projectSlug,
+														serverId: row.id,
+													}}
+													onClick={(event) => event.stopPropagation()}
+													aria-label={`View ${serverRowLabel(row).name}`}
+												>
+													View
+													<ChevronRight className="size-4" aria-hidden="true" />
+												</Link>
+											) : (
+												"–"
+											)}
+										</TableCell>
+										{canEditSettings && (
+											<TableCell className="w-0 text-right">
+												{row.status !== "deleted" && (
+													<Button
+														variant="outline"
+														size="sm"
+														disabled={archiveMutation.isPending}
+														onClick={(event) => {
+															// The row opens its drawer; the button only changes archive state.
+															event.stopPropagation()
+															archiveMutation.mutate({
+																server: row.server,
+																archived: row.status !== "archived",
+															})
+														}}
+													>
+														{row.status === "archived" ? "Restore" : "Archive"}
+													</Button>
+												)}
+											</TableCell>
+										)}
+									</TableRow>
+								</Fragment>
+							))}
+						</TableBody>
+					</Table>
+					{archiveMutation.error && (
+						<p role="alert" className="px-4 py-3 text-sm text-destructive">
+							{errorMessage(archiveMutation.error)}
+						</p>
+					)}
+				</GameQueryState>
+			</TablePanel>
 			<ServerComparison
 				figures={[
 					{
@@ -440,6 +630,7 @@ export function ServersPage({
 				<PanelGrid columns={2}>
 					<ServerComparison
 						title="TPS"
+						yAxis={{ min: 0 }}
 						series={tickSeries}
 						timestamps={comparisonTimestamps}
 						bucketSeconds={bucketSecondsOf(
@@ -462,6 +653,7 @@ export function ServersPage({
 					/>
 					<ServerComparison
 						title="MSPT p95"
+						yAxis={{ min: 0 }}
 						series={msptSeries}
 						timestamps={comparisonTimestamps}
 						bucketSeconds={bucketSecondsOf(
@@ -479,153 +671,6 @@ export function ServersPage({
 					/>
 				</PanelGrid>
 			)}
-			<TablePanel
-				title="Servers"
-				action={
-					<div className="flex flex-wrap items-center gap-1.5">
-						<FilterChips
-							label="Software"
-							options={softwareOptions}
-							selected={softwareChoice}
-							onChange={setSoftwareChoice}
-						/>
-						<FilterChips
-							label="Status"
-							options={statusOptions}
-							selected={statusChoice}
-							onChange={setStatusChoice}
-						/>
-						{search.server !== undefined && (
-							<Button
-								variant="ghost"
-								size="sm"
-								onClick={() => onSearchChange({ server: undefined })}
-							>
-								Show all servers
-							</Button>
-						)}
-					</div>
-				}
-			>
-				<GameQueryState
-					layout="table"
-					pending={serverQueries.some((query) => query.isPending)}
-					error={serverQueries.find((query) => query.error)?.error}
-					onRetry={() =>
-						serverQueries.forEach((query) => {
-							if (query.error) {
-								void query.refetch()
-							}
-						})
-					}
-					empty={servers.length === 0 && rows.length === 0}
-					emptyMessage="No servers have registered with this project yet."
-				>
-					<Table className={panelTableClassName}>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Server</TableHead>
-								<TableHead>Software</TableHead>
-								<TableHead>Status</TableHead>
-								<TableHead>Proxy</TableHead>
-								<TableHead>Last seen</TableHead>
-								<TableHead className="text-right">Online now</TableHead>
-								<TableHead className="text-right">TPS</TableHead>
-								<TableHead className="text-right">MSPT p95</TableHead>
-								{canEditSettings && <TableHead />}
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{visibleRows.map((row, index) => (
-								<Fragment key={row.id}>
-									{row.status === "deleted" &&
-										visibleRows[index - 1]?.status !== "deleted" && (
-											<TableRow>
-												<TableCell
-													colSpan={columnCount}
-													className="text-xs font-medium text-muted-foreground"
-												>
-													Deleted
-												</TableCell>
-											</TableRow>
-										)}
-									<TableRow
-										className={cn(opensOf(row) && "cursor-pointer")}
-										onClick={() => {
-											if (opensOf(row)) {
-												onOpenServer(row.id)
-											}
-										}}
-									>
-										<TableCell>
-											<div className="font-medium">
-												{serverRowLabel(row).name}
-											</div>
-											{(nameCounts.get(serverRowLabel(row).name) ?? 0) > 1 && (
-												<div className="text-xs text-muted-foreground">
-													{row.id.slice(-8)}
-												</div>
-											)}
-										</TableCell>
-										<TableCell>{softwareLabel(row.software)}</TableCell>
-										<TableCell>{serverStatusLabels[row.status]}</TableCell>
-										<TableCell>{proxyLinkText(row.proxyLink)}</TableCell>
-										<TableCell className="whitespace-nowrap">
-											{row.server.last_seen ? (
-												<Timestamp value={row.server.last_seen} />
-											) : (
-												"–"
-											)}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{figure(
-												onlineByServer.get(row.id)?.current ?? null,
-												"number",
-												0,
-												locale
-											)}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{tickCellText(row, locale)}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{row.tickMetric === undefined
-												? "–"
-												: figure(row.msptValue, "number", 1, locale)}
-										</TableCell>
-										{canEditSettings && (
-											<TableCell className="w-0 text-right">
-												{row.status !== "deleted" && (
-													<Button
-														variant="outline"
-														size="sm"
-														disabled={archiveMutation.isPending}
-														onClick={(event) => {
-															// The row opens its drawer; the button only changes archive state.
-															event.stopPropagation()
-															archiveMutation.mutate({
-																server: row.server,
-																archived: row.status !== "archived",
-															})
-														}}
-													>
-														{row.status === "archived" ? "Restore" : "Archive"}
-													</Button>
-												)}
-											</TableCell>
-										)}
-									</TableRow>
-								</Fragment>
-							))}
-						</TableBody>
-					</Table>
-					{archiveMutation.error && (
-						<p role="alert" className="px-4 py-3 text-sm text-destructive">
-							{errorMessage(archiveMutation.error)}
-						</p>
-					)}
-				</GameQueryState>
-			</TablePanel>
 		</PageColumn>
 	)
 }

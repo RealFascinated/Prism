@@ -8,6 +8,7 @@ import {
 	type GamePageSearch,
 	gamePageSearchSchema,
 } from "@/lib/queries/game-page"
+import { prefetchServerDetailPage } from "@/lib/queries/minecraft-prefetch"
 
 /** The server IDs are UUIDs; any other path segment is not a server of this project. */
 const serverIdSchema = z.uuid()
@@ -18,16 +19,25 @@ export const Route = createFileRoute(
 	validateSearch: gamePageSearchSchema,
 	staticData: { fullWidth: true },
 	head: () => ({ meta: [{ title: pageTitle("Server") }] }),
-	loader: async ({ context, params }) => {
+	loaderDeps: ({ search }) => search,
+	loader: async ({ context, params, deps }) => {
 		if (!serverIdSchema.safeParse(params.serverId).success) {
 			throw notFound()
 		}
+		const now = Date.now()
 		const packPage = await guardPackPage(
 			context.queryClient,
 			context.project.id,
 			"servers"
 		)
-		return { now: Date.now(), packPage: packPage.label }
+		await prefetchServerDetailPage(
+			context.queryClient,
+			context.project.id,
+			params.serverId,
+			deps,
+			now
+		)
+		return { now, packPage: packPage.label }
 	},
 	component: ServerDetailRoute,
 })

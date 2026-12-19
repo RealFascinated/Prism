@@ -4,16 +4,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import cc.fascinated.prism.client.ServerRegistration;
+import cc.fascinated.prism.client.delivery.ConnectionState;
 import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.paper.support.PaperTestSupport;
 import cc.fascinated.prism.minecraft.support.MemoryConfigStore;
+import cc.fascinated.prism.minecraft.support.PluginHarness;
 import cc.fascinated.prism.minecraft.status.PluginFault;
 import cc.fascinated.prism.minecraft.status.PluginStatus;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,13 +35,35 @@ class ProxyLinkTest {
 	@Test
 	void trustedVelocityLinkIsKeptAndStopsTheNoticeTimer() throws IOException {
 		Fixture fixture = new Fixture(VELOCITY_ENABLED, null);
+		assertEquals(1, fixture.destination.registrations.size());
+		assertEquals(null, fixture.destination.registrations.getLast().proxy());
 
 		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
 
 		assertTrue(fixture.link.linked());
 		assertEquals(0, fixture.link.ignoredMessages());
+		assertEquals(2, fixture.destination.registrations.size());
+		assertEquals(
+			new ServerRegistration.Proxy(UUID.fromString(PaperTestSupport.PROXY_SERVER_ID), BACKEND_NAME),
+			fixture.destination.registrations.getLast().proxy());
+		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
+		assertEquals(2, fixture.destination.registrations.size());
 		fixture.link.onPlayerJoin();
 		assertTrue(fixture.scheduler.repeating.isEmpty());
+	}
+
+	@Test
+	void aChangedTrustedLinkRegistersAgainWithTheNewProxy() throws IOException {
+		Fixture fixture = new Fixture(VELOCITY_ENABLED, null);
+		String otherProxyId = "0195f0a4-0000-7000-8000-0000000000bb";
+
+		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
+		fixture.link.acceptMessage(PaperTestSupport.linkMessage(otherProxyId, "lobby"));
+
+		assertEquals(3, fixture.destination.registrations.size());
+		assertEquals(
+			new ServerRegistration.Proxy(UUID.fromString(otherProxyId), "lobby"),
+			fixture.destination.registrations.getLast().proxy());
 	}
 
 	@ParameterizedTest
@@ -127,6 +153,7 @@ class ProxyLinkTest {
 
 		final PaperTestSupport.FakeScheduler scheduler = new PaperTestSupport.FakeScheduler();
 		final PluginRuntime<PaperConfig> runtime;
+		final PluginHarness.FakeDestination destination;
 		final EntryOwnership ownership;
 		final ProxyLink link;
 
@@ -159,8 +186,16 @@ class ProxyLinkTest {
 				throw new IllegalStateException(writeFailure);
 			}
 			MemoryConfigStore configStore = new MemoryConfigStore(PaperTestSupport.configText(true));
-			this.runtime = PaperTestSupport.runtime(scheduler, new PaperTestSupport.RecordingLog(), configStore);
+			PluginHarness.FakeDestination[] created = new PluginHarness.FakeDestination[1];
+			this.runtime = PaperTestSupport.runtime(scheduler, new PaperTestSupport.RecordingLog(), configStore,
+				(configuration) -> {
+					PluginHarness.FakeDestination fake = new PluginHarness.FakeDestination(configuration, ConnectionState.OK,
+						PluginHarness.FakeDestination::accepted);
+					created[0] = fake;
+					return fake;
+				});
 			runtime.reload();
+			this.destination = created[0];
 			this.ownership = new EntryOwnership(runtime, scheduler, serverRoot);
 			if (resolveNow) {
 				ownership.resolve();

@@ -23,6 +23,7 @@ type ServerComparisonProps = {
 	from: number
 	to: number
 	compare: boolean
+	yAxis?: { min?: number }
 	decimals: number
 	locale: string
 	/** The chart's first load is running. */
@@ -49,6 +50,7 @@ export function ServerComparison({
 	from,
 	to,
 	compare,
+	yAxis,
 	decimals,
 	locale,
 	pending,
@@ -98,6 +100,7 @@ export function ServerComparison({
 					from={from}
 					to={to}
 					series={chartLines}
+					yAxis={yAxis}
 					legend="top"
 					format={{ id: "number", decimals }}
 					locale={locale}

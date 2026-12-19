@@ -66,6 +66,8 @@ type TimeSeriesChartProps = {
 	locale: string
 	/** How a single line series fills the area below it; dashboards keep the gradient. */
 	areaFill?: "gradient" | "flat"
+	/** A horizontal value to mark with a quiet dashed line, such as a tick budget. */
+	referenceLine?: number
 }
 
 type Pointer = { x: number; y: number }
@@ -97,6 +99,7 @@ function buildOption(
 		format,
 		locale,
 		areaFill = "gradient",
+		referenceLine,
 	}: TimeSeriesChartProps,
 	legendPlacement: "top" | "bottom" | "right" | undefined,
 	showXLabels: boolean,
@@ -336,6 +339,21 @@ function buildOption(
 								},
 							},
 				barWidth: type === "bar" ? barWidth : undefined,
+				markLine:
+					index === 0 && referenceLine !== undefined
+						? {
+								silent: true,
+								symbol: "none",
+								label: { show: false },
+								lineStyle: {
+									type: "dashed",
+									color: muted,
+									opacity: 0.55,
+									width: 1,
+								},
+								data: [{ yAxis: referenceLine }],
+							}
+						: undefined,
 				emphasis: { focus: "none" },
 				blur: {
 					itemStyle: { opacity: 1 },
@@ -463,6 +481,7 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 			props.format?.decimals,
 			props.locale,
 			props.areaFill,
+			props.referenceLine,
 		]
 	)
 

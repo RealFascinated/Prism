@@ -65,6 +65,7 @@ public final class PluginRuntime<T extends ConfigRoot> {
 
 	private List<PluginFault> configFaults = List.of();
 	private PluginFault setupNotice;
+	private ServerRegistration.Proxy proxyLink;
 	private T activeConfig;
 	private PrismDestination destination;
 	private BackendLifecycle backendLifecycle;
@@ -242,6 +243,24 @@ public final class PluginRuntime<T extends ConfigRoot> {
 	public synchronized void setSetupNotice(PluginFault notice) {
 		setupNotice = notice;
 		adminNotifier.observe(status());
+	}
+
+	/**
+	 * Records the trusted proxy link this backend reports and registers again right away when it changes, so a link
+	 * that arrives after startup reaches Prism without waiting for the next timer. The link stays on later
+	 * registrations until it changes or is cleared.
+	 *
+	 * @param link the proxy link, or null to clear it
+	 */
+	public synchronized void setProxyLink(ServerRegistration.Proxy link) {
+		if (Objects.equals(proxyLink, link)) {
+			return;
+		}
+		proxyLink = link;
+		if (activeConfig != null && !disabled) {
+			register();
+			adminNotifier.observe(status());
+		}
 	}
 
 	/**
@@ -426,7 +445,8 @@ public final class PluginRuntime<T extends ConfigRoot> {
 			activeConfig.server().name,
 			platform.software(),
 			platform.pluginVersion(),
-			platform.gameVersion()
+			platform.gameVersion(),
+			proxyLink
 		);
 		return target.registerServer(registration).thenApply((result) -> {
 			onRegistration(target, result);

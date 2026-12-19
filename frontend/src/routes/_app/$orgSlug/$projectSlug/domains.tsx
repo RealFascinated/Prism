@@ -8,18 +8,27 @@ import {
 	type GamePageSearch,
 	gamePageSearchSchema,
 } from "@/lib/queries/game-page"
+import { prefetchDomainsPage } from "@/lib/queries/minecraft-prefetch"
 
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/domains")({
 	validateSearch: gamePageSearchSchema,
 	staticData: { fullWidth: true },
 	head: () => ({ meta: [{ title: pageTitle("Domains") }] }),
-	loader: async ({ context }) => {
+	loaderDeps: ({ search }) => search,
+	loader: async ({ context, deps }) => {
+		const now = Date.now()
 		const packPage = await guardPackPage(
 			context.queryClient,
 			context.project.id,
 			"domains"
 		)
-		return { now: Date.now(), packPage: packPage.label }
+		await prefetchDomainsPage(
+			context.queryClient,
+			context.project.id,
+			deps,
+			now
+		)
+		return { now, packPage: packPage.label }
 	},
 	component: DomainsRoute,
 })

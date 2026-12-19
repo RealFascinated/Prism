@@ -6,6 +6,8 @@ import {
 	hasBackendTelemetry,
 	latestByServer,
 	onlineGaugeOf,
+	proxyHierarchyText,
+	proxyLinkText,
 	reportingServerCount,
 	scopeRowsToServer,
 	serverEventTemplate,
@@ -263,28 +265,35 @@ describe("proxy links", () => {
 			emptyTelemetry
 		)
 		expect(rows.find((row) => row.id === paperId)?.proxyLink).toEqual({
+			kind: "linked",
 			proxyName: "edge",
 			backendName: "lobby-1",
 		})
+		const linked = rows.find((row) => row.id === paperId)?.proxyLink
+		expect(linked && proxyLinkText(linked)).toBe("edge (lobby-1)")
+		expect(linked && proxyHierarchyText(linked)).toBe("edge › lobby-1")
 	})
 
-	test("a proxy that is not registered shows its ID, and an unlinked server has no proxy link", () => {
+	test("a proxy that is not registered is unknown without its ID, and an unlinked server is not linked", () => {
 		const [unregistered] = buildServerRows(
-			[server({ id: paperId, proxy_id: proxyId })],
+			[server({ id: paperId, proxy_id: proxyId, proxy_backend: "lobby" })],
 			now,
 			emptyTelemetry
 		)
 		expect(unregistered.proxyLink).toEqual({
-			proxyName: proxyId,
-			backendName: null,
+			kind: "unknown",
+			backendName: "lobby",
 		})
+		expect(proxyLinkText(unregistered.proxyLink)).toBe("Unknown proxy (lobby)")
+		expect(proxyLinkText(unregistered.proxyLink)).not.toContain(proxyId)
 
 		const [unlinked] = buildServerRows(
 			[server({ id: paperId })],
 			now,
 			emptyTelemetry
 		)
-		expect(unlinked.proxyLink).toBeNull()
+		expect(unlinked.proxyLink).toEqual({ kind: "unlinked" })
+		expect(proxyLinkText(unlinked.proxyLink)).toBe("Not linked")
 	})
 })
 

@@ -9,7 +9,16 @@ import { formatDate } from "@/lib/format"
 import type { ReactNode } from "react"
 import type { GameAnalyticsResponse } from "@/lib/queries/game-analytics"
 import { type PresencePin, presenceQuery } from "@/lib/queries/network"
-import { playerScope } from "@/lib/queries/players"
+import {
+	dailyTemplate,
+	isBuilding,
+	playerMetric,
+	playerQuery,
+	playerScope,
+	seriesValues,
+	sessionTemplate,
+	tableFigures,
+} from "@/lib/queries/players"
 import {
 	isPresenceStale,
 	isWindowComplete,
@@ -17,12 +26,14 @@ import {
 	windowChange,
 	type WindowChange,
 } from "@/lib/network-stats"
+import type { TimeRange } from "@/lib/time-range"
 
 /** What every network card receives from the page once its pin is known. */
 export type NetworkSectionProps = {
 	projectId: string
 	/** The server filter of the page, or undefined for the whole network. */
 	serverId: string | undefined
+	range: TimeRange
 	pin: PresencePin
 	/** Epoch milliseconds the page resolved at. */
 	now: number
@@ -175,7 +186,7 @@ export function useNewPlayersStat(props: NetworkSectionProps): StatItem {
 		)
 	)
 	return presenceStat(
-		"New players · 7 days",
+		"New players",
 		{
 			isPending: current.isPending || previous.isPending,
 			error: current.error ?? previous.error,
@@ -186,6 +197,106 @@ export function useNewPlayersStat(props: NetworkSectionProps): StatItem {
 		changeText(change, props.locale),
 		props.locale
 	)
+}
+
+/**
+ * Returning players as the daily average over the page range. The daily actor metric counts
+ * players active on a day who had been seen before, so it is read as an average of days, not
+ * summed across them.
+ *
+ * @param props the network section props
+ */
+export function useReturningPlayersStat(props: NetworkSectionProps): StatItem {
+	const query = useQuery({
+		...playerQuery(
+			props.projectId,
+			dailyTemplate([playerMetric.returningActors], props.serverId),
+			props.range
+		),
+		refetchInterval: props.refetchInterval,
+	})
+	const label = "Returning"
+	if (query.isPending) {
+		return { label, value: "–", pending: true }
+	}
+	if (query.error !== null) {
+		return { label, value: "–", detail: "Could not load.", warn: true }
+	}
+	const response = query.data
+	const building = isBuilding(response)
+	const values = seriesValues(response, playerMetric.returningActors)
+	const known = values.filter((value): value is number => value !== null)
+	if (building || known.length === 0) {
+		return {
+			label,
+			value: "–",
+			detail: building ? processingMessage : "No data.",
+		}
+	}
+	const average = known.reduce((sum, value) => sum + value, 0) / known.length
+	return {
+		label,
+		value: figure(average, "number", 0, props.locale),
+		detail: "Daily average",
+	}
+}
+
+/**
+ * The session figures of the page scope: sessions, sessions per player and average session length.
+ *
+ * @param props the network section props
+ */
+export function useSessionActivityStats(
+	props: NetworkSectionProps
+): StatItem[] {
+	const query = useQuery({
+		...playerQuery(
+			props.projectId,
+			sessionTemplate(
+				[
+					playerMetric.sessions,
+					playerMetric.sessionsPerActor,
+					playerMetric.avgSessionMs,
+				],
+				props.serverId
+			),
+			props.range
+		),
+		refetchInterval: props.refetchInterval,
+	})
+	const figures = query.data
+		? tableFigures(query.data)
+		: new Map<string, number | null>()
+	const valueOf = (metric: string) => figures.get(metric) ?? null
+	const item = (
+		label: string,
+		value: number | null,
+		format: "number" | "duration_ms",
+		decimals: number
+	): StatItem => {
+		if (query.isPending) {
+			return { label, value: "–", pending: true }
+		}
+		if (query.error !== null) {
+			return { label, value: "–", detail: "Could not load.", warn: true }
+		}
+		return { label, value: figure(value, format, decimals, props.locale) }
+	}
+	return [
+		item("Sessions", valueOf(playerMetric.sessions), "number", 0),
+		item(
+			"Sessions per player",
+			valueOf(playerMetric.sessionsPerActor),
+			"number",
+			1
+		),
+		item(
+			"Average session",
+			valueOf(playerMetric.avgSessionMs),
+			"duration_ms",
+			0
+		),
+	]
 }
 
 /**

@@ -1,5 +1,6 @@
 package cc.fascinated.prism.minecraft.paper.entry;
 
+import cc.fascinated.prism.client.ServerRegistration;
 import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.entry.ProxyLinkMessage;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
@@ -79,6 +80,7 @@ public final class ProxyLink {
 			ignoredMessages++;
 			return;
 		}
+		boolean changed = !parsed.equals(link);
 		link = parsed;
 		if (stopNoticeTimer != null) {
 			stopNoticeTimer.run();
@@ -87,6 +89,9 @@ public final class ProxyLink {
 		if (noticeShown) {
 			noticeShown = false;
 			runtime.setSetupNotice(null);
+		}
+		if (changed) {
+			runtime.setProxyLink(new ServerRegistration.Proxy(parsed.proxyServerId(), parsed.backendName()));
 		}
 	}
 

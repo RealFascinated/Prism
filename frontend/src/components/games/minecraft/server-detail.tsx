@@ -1,8 +1,10 @@
+import { Link } from "@tanstack/react-router"
 import { Timestamp } from "@/components/timestamp"
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
 import { GameQueryState } from "@/components/game-query-state"
 import { useLocale } from "@/components/locale-provider"
+import { Badge } from "@/components/ui/badge"
 import type { PackPageProps } from "@/lib/pack-pages"
 import {
 	gameRefreshIntervalMs,
@@ -46,8 +48,9 @@ import {
 } from "./page-kit"
 import { ServerDangerZone } from "./server-danger-zone"
 import { ServerHealth } from "./server-health"
-import { ServerSessions, serverVisitsQuery } from "./server-sessions"
+import { ServerSessions } from "./server-sessions"
 import { ServerWorlds } from "./server-worlds"
+import { serverVisitsQuery } from "@/lib/queries/server-visits"
 
 /** The props of the server detail page: the page's shared props and the server the route names. */
 export type ServerDetailProps = Pick<
@@ -85,6 +88,10 @@ export function ServerDetail({
 		...(archivedServers.data ?? []),
 	]
 	const server = allServers.find((candidate) => candidate.id === serverId)
+	const proxyLink =
+		server === undefined
+			? ({ kind: "unlinked" } as const)
+			: proxyLinkOf(server, allServers)
 
 	const seriesOptions = networkSeriesOptions(serverId, range)
 	const seriesQuery = useQuery({
@@ -116,6 +123,26 @@ export function ServerDetail({
 		<PageColumn>
 			<GamePageToolbar
 				title={server?.name ?? "Server"}
+				titleAccessory={
+					server === undefined ? undefined : (
+						<div className="flex min-w-0 items-center gap-2">
+							<Badge variant="secondary">
+								{softwareLabel(server.software)}
+							</Badge>
+							{proxyLink.kind === "linked" && server.proxy_id && (
+								<Link
+									from="/$orgSlug/$projectSlug/servers/$serverId"
+									to="/$orgSlug/$projectSlug/servers/$serverId"
+									params={{ serverId: server.proxy_id }}
+									search={true}
+									className="truncate text-sm text-muted-foreground underline-offset-4 hover:underline"
+								>
+									via {proxyLink.proxyName}
+								</Link>
+							)}
+						</div>
+					)
+				}
 				comparable
 				search={search}
 				now={now}
@@ -185,7 +212,7 @@ export function ServerDetail({
 					<PanelGrid columns={2}>
 						<RegistrationCard
 							server={server}
-							proxy={proxyLinkText(proxyLinkOf(server, allServers))}
+							proxy={proxyLinkText(proxyLink)}
 							now={now}
 						/>
 					</PanelGrid>
@@ -285,7 +312,9 @@ function RegistrationCard({
 					{ label: "Plugin version", value: server.plugin_version },
 					{ label: "First seen", value: dateOf(server.first_seen) },
 					{ label: "Last seen", value: dateOf(server.last_seen) },
-					{ label: "Proxy", value: proxy },
+					...(hasBackendTelemetry(server.software)
+						? [{ label: "Proxy", value: proxy }]
+						: []),
 				]}
 			/>
 		</ListPanel>

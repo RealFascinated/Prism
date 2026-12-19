@@ -59,7 +59,7 @@ export function VoteComparisonCard({
 				? processingMessage
 				: "No active players on this day."
 	return (
-		<TablePanel title="Day 7 return · latest mature day" className="h-full">
+		<TablePanel title="Day 7 return" className="h-full">
 			<GameQueryState
 				layout="table"
 				pending={query.isPending}

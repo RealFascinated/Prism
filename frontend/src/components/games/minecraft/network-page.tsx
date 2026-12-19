@@ -1,9 +1,9 @@
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect } from "react"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
+import { GameQueryState } from "@/components/game-query-state"
 import { useLocale } from "@/components/locale-provider"
 import { OptionSelect } from "@/components/option-select"
-import type { PackPageProps } from "@/lib/pack-pages"
 import {
 	gameRefreshIntervalMs,
 	resolveGameRange,
@@ -17,10 +17,10 @@ import {
 } from "@/lib/queries/network"
 import { minecraftServersQuery } from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
-import type { GameAnalyticsResponse } from "@/lib/queries/game-analytics"
-import { GameQueryState } from "@/components/game-query-state"
+import type { PackPageProps } from "@/lib/pack-pages"
 import { allServers, serverOptionsOf } from "./players-page"
 import { NetworkRankings } from "./network-rankings"
+import { NetworkServersTable } from "./network-servers"
 import { OnlineChartCard, type OnlineChartProps } from "./online-histogram"
 import {
 	type NetworkSectionProps,
@@ -29,19 +29,23 @@ import {
 	presenceStateProps,
 	useNewPlayersStat,
 	usePlayersTotalStat,
+	useReturningPlayersStat,
+	useSessionActivityStats,
 } from "./network-stats"
 import {
 	ChartPanel,
+	ListPanel,
 	PageColumn,
 	SectionHeading,
 	type StatItem,
 } from "./page-kit"
 
 /**
- * The Network page: the project's landing page for Minecraft. It shows the network's players and
- * online counts, then where players come from. Per-server detail lives on the Servers page. The first answer, the online
- * series, pins the instant and the snapshot, and every other card reads that same pin, so the
- * page never mixes two instants. A moved snapshot re-reads the pin and the cards follow it.
+ * The Network page: the project's landing page for Minecraft. It shows the network's players
+ * online, a compact activity summary, the servers table and where players come from. Per-server
+ * detail lives on the Servers page. The first answer, the online series, pins the instant and the
+ * snapshot, and every other card reads that same pin, so the page never mixes two instants. A
+ * moved snapshot re-reads the pin and the cards follow it.
  *
  * @param props the project, the page range and URL state from the route
  */
@@ -91,6 +95,12 @@ export function NetworkPage({
 
 	const gameAnalyticsKey = ["projects", projectId, "game-analytics"] as const
 	const loading = useIsFetching({ queryKey: gameAnalyticsKey }) > 0
+	const listPending = activeServers.isPending || archivedServers.isPending
+	const listError = activeServers.error ?? archivedServers.error
+	const onRetryList = () => {
+		void activeServers.refetch()
+		void archivedServers.refetch()
+	}
 	return (
 		<PageColumn>
 			<GamePageToolbar
@@ -126,27 +136,54 @@ export function NetworkPage({
 				</ChartPanel>
 			) : (
 				<>
-					<NetworkLead
-						section={{
-							projectId,
-							serverId,
-							pin,
-							now,
-							refetchInterval,
-							locale,
-						}}
-						chart={{
-							projectId,
-							serverId,
-							pin,
-							answer: seriesQuery.data,
-							query: seriesQuery,
-							range,
-							previousRange,
-							compare,
-							refetchInterval,
-							locale,
-						}}
+					<div className="grid min-w-0 items-stretch gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+						<NetworkLead
+							section={{
+								projectId,
+								serverId,
+								range,
+								pin,
+								now,
+								refetchInterval,
+								locale,
+							}}
+							chart={{
+								projectId,
+								serverId,
+								pin,
+								answer: seriesQuery.data,
+								query: seriesQuery,
+								range,
+								previousRange,
+								compare,
+								refetchInterval,
+								locale,
+							}}
+						/>
+						<NetworkActivitySummary
+							section={{
+								projectId,
+								serverId,
+								range,
+								pin,
+								now,
+								refetchInterval,
+								locale,
+							}}
+						/>
+					</div>
+					<NetworkServersTable
+						projectId={projectId}
+						servers={servers}
+						serverId={serverId}
+						range={range}
+						pin={pin}
+						now={now}
+						refetchInterval={refetchInterval}
+						locale={locale}
+						listPending={listPending}
+						listError={listError}
+						onRetryList={onRetryList}
 					/>
 					<SectionHeading title="Where players come from" />
 					<NetworkRankings
@@ -163,7 +200,7 @@ export function NetworkPage({
 }
 
 /**
- * The lead panel: the headline figures over the Players online chart.
+ * The wide lead panel: online count and peak over the Players online chart.
  *
  * @param props.section the pin and filters every figure shares
  * @param props.chart the chart's props
@@ -175,28 +212,57 @@ function NetworkLead({
 	section: NetworkSectionProps
 	chart: Omit<OnlineChartProps, "figures">
 }) {
-	const figures = useNetworkFigures(section, chart.answer, chart.query)
+	const figures = [
+		onlineNowStat(section, chart.answer, chart.query),
+		peakOnlineStat(chart.answer, chart.query, section.locale),
+	]
 	return <OnlineChartCard {...chart} figures={figures} />
 }
 
 /**
- * The page's headline figures, all read at the page's pin.
+ * The narrow activity summary beside the Players online chart: unique, new and returning players,
+ * plus the scoped session figures. Every figure reads the page's pinned snapshot.
  *
- * @param section the pin and filters every figure shares
- * @param answer the page's presence series, which holds the current and peak counts
- * @param query the state of that series
+ * @param props.section the pin and filters every figure shares
  */
-function useNetworkFigures(
-	section: NetworkSectionProps,
-	answer: GameAnalyticsResponse | undefined,
-	query: { isPending: boolean; error: unknown; refetch: () => unknown }
-): StatItem[] {
+function NetworkActivitySummary({ section }: { section: NetworkSectionProps }) {
 	const total = usePlayersTotalStat(section)
 	const newPlayers = useNewPlayersStat(section)
-	return [
-		onlineNowStat(section, answer, query),
-		peakOnlineStat(answer, query, section.locale),
-		total,
-		newPlayers,
-	]
+	const returning = useReturningPlayersStat(section)
+	const sessions = useSessionActivityStats(section)
+	const items: StatItem[] = [total, newPlayers, returning, ...sessions]
+	return (
+		<ListPanel title="Player activity" className="h-full">
+			<div className="flex flex-1 flex-col divide-y">
+				{items.map((item) => (
+					<div
+						key={item.label}
+						className="flex flex-1 items-center justify-between gap-3 py-2.5"
+					>
+						<span className="text-sm text-muted-foreground">{item.label}</span>
+						{item.pending ? (
+							<span aria-busy="true" className="h-5" />
+						) : (
+							<span className="flex min-w-0 flex-col items-end text-right">
+								<span
+									className={
+										item.warn
+											? "text-sm font-medium text-destructive tabular-nums"
+											: "text-sm font-medium tabular-nums"
+									}
+								>
+									{item.value}
+								</span>
+								{item.detail !== undefined && (
+									<span className="text-xs text-muted-foreground">
+										{item.detail}
+									</span>
+								)}
+							</span>
+						)}
+					</div>
+				))}
+			</div>
+		</ListPanel>
+	)
 }

@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -73,7 +74,9 @@ class ServerRegistrationContractTest {
 			.build();
 		clients.add(client);
 		ServerIdentity identity = ServerIdentity.generate();
-		client.registerServer(new ServerRegistration(identity, "lobby-1", "paper", "1.2.3", "1.21"))
+		UUID proxyId = UUID.randomUUID();
+		client.registerServer(new ServerRegistration(identity, "lobby-1", "paper", "1.2.3", "1.21",
+			new ServerRegistration.Proxy(proxyId, "lobby-1")))
 			.get(5, TimeUnit.SECONDS);
 
 		assertEquals("PUT", receivedMethod.get());
@@ -83,6 +86,14 @@ class ServerRegistrationContractTest {
 		Set<String> sentFields = fieldNames(body);
 		assertTrue(properties.containsAll(sentFields), "fields not in the spec: " + sentFields);
 		assertTrue(sentFields.containsAll(required), "required fields missing: " + required);
+		assertEquals(proxyId.toString(), body.get("proxy").get("id").asText());
+		assertEquals("lobby-1", body.get("proxy").get("backend").asText());
+
+		client.registerServer(new ServerRegistration(identity, "lobby-1", "paper", "1.2.3", "1.21", null))
+			.get(5, TimeUnit.SECONDS);
+
+		JsonNode unlinked = receivedBody.get();
+		assertTrue(!unlinked.has("proxy"), "an unlinked registration must omit the proxy");
 	}
 
 	private static Set<String> fieldNames(JsonNode objectNode) {

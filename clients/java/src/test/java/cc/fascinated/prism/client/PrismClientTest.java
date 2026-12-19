@@ -381,7 +381,7 @@ class PrismClientTest {
 		scriptedStatuses.add(401);
 		errorBody = "{\"code\":\"invalid_key\"}";
 		PrismClient client = start(builder());
-		ServerRegistration registration = new ServerRegistration(ServerIdentity.generate(), "lobby-1", "paper", "1.2.3", "1.21");
+		ServerRegistration registration = new ServerRegistration(ServerIdentity.generate(), "lobby-1", "paper", "1.2.3", "1.21", null);
 
 		ServerRegistrationResult result = client.registerServer(registration).get(5, TimeUnit.SECONDS);
 

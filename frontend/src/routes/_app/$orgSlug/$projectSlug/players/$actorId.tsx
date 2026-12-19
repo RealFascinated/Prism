@@ -7,6 +7,7 @@ import {
 	type GamePageSearch,
 	gamePageSearchSchema,
 } from "@/lib/queries/game-page"
+import { prefetchActorProfilePage } from "@/lib/queries/minecraft-prefetch"
 
 export const Route = createFileRoute(
 	"/_app/$orgSlug/$projectSlug/players/$actorId"
@@ -14,13 +15,19 @@ export const Route = createFileRoute(
 	validateSearch: gamePageSearchSchema,
 	staticData: { fullWidth: true },
 	head: () => ({ meta: [{ title: pageTitle("Player profile") }] }),
-	loader: async ({ context }) => {
+	loader: async ({ context, params }) => {
+		const now = Date.now()
 		const packPage = await guardPackPage(
 			context.queryClient,
 			context.project.id,
 			"players"
 		)
-		return { now: Date.now(), packPage: packPage.label }
+		await prefetchActorProfilePage(
+			context.queryClient,
+			context.project.id,
+			params.actorId
+		)
+		return { now, packPage: packPage.label }
 	},
 	component: ActorProfileRoute,
 })

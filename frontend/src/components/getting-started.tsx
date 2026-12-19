@@ -49,6 +49,14 @@ prismClient.gauge("queue.depth", Map.of("pool", "main")).set(42);
 prismClient.histogram("http.latency_ms", Map.of("route", "/users")).record(12.5);`,
 		},
 		{
+			label: "Register a Minecraft server",
+			code: `ServerIdentity identity = new ServerIdentity(serverId);
+ServerRegistration.Proxy proxy = new ServerRegistration.Proxy(proxyServerId, "lobby");
+prismClient.registerServer(new ServerRegistration(
+	identity, "Lobby", "paper", "1.0.0", "1.21", proxy
+));`,
+		},
+		{
 			label: "Options and flushing",
 			code: `PrismClient prismClient = PrismClient.builder()
 	.baseUrl("${url}")
@@ -92,6 +100,14 @@ await prism.close()`,
 prism.gauge("queue.depth", { pool: "main" }).set(42)
 
 prism.histogram("http.latency_ms", { route: "/users" }).record(12.5)`,
+		},
+		{
+			label: "Register a Minecraft server",
+			code: `ServerIdentity identity = new ServerIdentity(serverId);
+ServerRegistration.Proxy proxy = new ServerRegistration.Proxy(proxyServerId, "lobby");
+prismClient.registerServer(new ServerRegistration(
+	identity, "Lobby", "paper", "1.0.0", "1.21", proxy
+));`,
 		},
 		{
 			label: "Options and flushing",

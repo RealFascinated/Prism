@@ -1,7 +1,9 @@
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useState } from "react"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
 import { useLocale } from "@/components/locale-provider"
 import { OptionSelect } from "@/components/option-select"
+import { SectionTabs } from "@/components/section-tabs"
 import { errorMessage } from "@/lib/api-error"
 import type { PackPageProps } from "@/lib/pack-pages"
 import { actorKindsQuery } from "@/lib/queries/actors"
@@ -34,8 +36,6 @@ import {
 	SecondSessionCard,
 } from "./session-distribution"
 
-/** The text every section shows when the project does not enable players. */
-
 /** The server choice that clears the server filter. */
 export const allServers = "all"
 
@@ -62,9 +62,19 @@ export function serverOptionsOf(
 	return options
 }
 
+/** The three grouped views of the Players page. */
+type PlayerView = "activity" | "sessions" | "audience"
+
+const playerViews = [
+	{ value: "activity", label: "Activity" },
+	{ value: "sessions", label: "Sessions" },
+	{ value: "audience", label: "Audience" },
+] as const satisfies readonly { value: PlayerView; label: string }[]
+
 /**
  * The Players page: the network's players by default, narrowed to one server by the server filter.
- * Every block reads its own answer, so a failed block retries alone.
+ * Its sections are grouped into Activity, Sessions and Audience views, with the trends panel kept
+ * on the Activity view. Every block reads its own answer, so a failed block retries alone.
  *
  * @param props the project, the page range and URL state from the route
  */
@@ -87,6 +97,7 @@ export function PlayersPage({
 	]
 	const playersOff =
 		kinds.data !== undefined && !isPlayerKindEnabled(kinds.data)
+	const [view, setView] = useState<PlayerView>("activity")
 	const section: PlayerSectionProps = {
 		projectId,
 		range,
@@ -132,29 +143,48 @@ export function PlayersPage({
 				<EmptyState title={playersDisabledMessage} />
 			) : (
 				<>
-					<PlayerTrends
-						section={section}
-						previousRange={previousRange}
-						compare={compare}
+					<SectionTabs
+						sections={playerViews}
+						value={view}
+						onValueChange={setView}
 					/>
-					<CountryMapCard section={section} />
-					<PanelGrid columns={2}>
-						<NewPlayerSources section={section} />
-						<PlayerEngagement {...section} />
-					</PanelGrid>
-					<PanelGrid columns={2}>
-						<FirstSessionCard section={section} />
-						<SecondSessionCard section={section} />
-					</PanelGrid>
-					<PanelGrid columns={2}>
-						<PlaytimeCard section={section} />
-						<ActivityGridCard section={section} />
-					</PanelGrid>
-					<PlaytimeRankingCard section={section} />
-					<RetentionRankingCard section={section} />
-					<PingByCountryCard section={section} />
-					<ClientVersionsCard section={section} />
-					<ClientBrandsCard section={section} />
+					{view === "activity" && (
+						<>
+							<PlayerTrends
+								section={section}
+								previousRange={previousRange}
+								compare={compare}
+							/>
+							<PanelGrid columns={2}>
+								<PlayerEngagement {...section} />
+								<ActivityGridCard section={section} />
+							</PanelGrid>
+							<PlaytimeRankingCard section={section} />
+							<RetentionRankingCard section={section} />
+						</>
+					)}
+					{view === "sessions" && (
+						<>
+							<PanelGrid columns={2}>
+								<FirstSessionCard section={section} />
+								<SecondSessionCard section={section} />
+							</PanelGrid>
+							<PlaytimeCard section={section} />
+						</>
+					)}
+					{view === "audience" && (
+						<>
+							<CountryMapCard section={section} />
+							<PanelGrid columns={2}>
+								<NewPlayerSources section={section} />
+								<PingByCountryCard section={section} />
+							</PanelGrid>
+							<PanelGrid columns={2}>
+								<ClientVersionsCard section={section} />
+								<ClientBrandsCard section={section} />
+							</PanelGrid>
+						</>
+					)}
 				</>
 			)}
 		</PageColumn>

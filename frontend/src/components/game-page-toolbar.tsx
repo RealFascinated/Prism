@@ -9,6 +9,8 @@ import { type GamePageSearch, resolveGameRange } from "@/lib/queries/game-page"
 
 type GamePageToolbarProps = {
 	title: string
+	/** An optional badge or link shown beside the page title, such as a server's software. */
+	titleAccessory?: ReactNode
 	/** Page filters, such as the server select, shown before the time control. */
 	filters?: ReactNode
 	search: GamePageSearch
@@ -29,6 +31,7 @@ type GamePageToolbarProps = {
  */
 export function GamePageToolbar({
 	title,
+	titleAccessory,
 	filters,
 	search,
 	now,
@@ -39,7 +42,14 @@ export function GamePageToolbar({
 }: GamePageToolbarProps) {
 	const refresh = search.refresh ?? "off"
 	return (
-		<PageToolbar start={<PageTitle>{title}</PageTitle>}>
+		<PageToolbar
+			start={
+				<div className="flex min-w-0 items-center gap-2">
+					<PageTitle>{title}</PageTitle>
+					{titleAccessory}
+				</div>
+			}
+		>
 			{filters}
 			{comparable && (
 				<CompareToggle

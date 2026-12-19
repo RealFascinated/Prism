@@ -1,35 +1,16 @@
 import { useQueries } from "@tanstack/react-query"
 import { GameQueryState } from "@/components/game-query-state"
 import { TimeSeriesChart } from "@/components/time-series-chart"
-import type { FormatId } from "@/lib/formats"
 import type { GameAnalyticsResponse } from "@/lib/queries/game-analytics"
+import { healthChartsOf } from "@/lib/queries/server-health"
 import {
 	serverAnalyticsQuery,
-	serverGauge,
 	serverGaugeSeriesTemplate,
-	serverMetric,
-	type ServerAggregation,
-	tickMetricOf,
 } from "@/lib/queries/server-analytics"
 import type { MinecraftServer } from "@/lib/queries/servers"
 import type { TimeRange } from "@/lib/time-range"
 import { bucketSecondsOf } from "@/lib/network-stats"
 import { ChartPanel, PanelGrid } from "./page-kit"
-
-/** One line of a health chart: a metric reduced by an aggregation per bucket. */
-type HealthLine = {
-	name: string
-	metric: string
-	aggregation: ServerAggregation
-}
-
-/** One health chart: the lines it draws. */
-type HealthChart = {
-	title: string
-	lines: HealthLine[]
-	format: FormatId
-	decimals: number
-}
 
 export type ServerHealthProps = {
 	projectId: string
@@ -38,64 +19,6 @@ export type ServerHealthProps = {
 	range: TimeRange
 	refetchInterval: number | false
 	locale: string
-}
-
-/**
- * The health charts of a server. Folia's tick gauge is its lowest region TPS, since it has no
- * global TPS. The MSPT chart draws the median, 95th percentile and highest tick of each bucket.
- *
- * @param software the software the server registered with
- */
-export function healthChartsOf(software: string | undefined): HealthChart[] {
-	return [
-		{
-			title: software === "folia" ? "Lowest region TPS" : "TPS",
-			lines: [
-				{
-					name: "TPS",
-					metric: tickMetricOf(software) ?? serverMetric.tps,
-					aggregation: "avg",
-				},
-			],
-			format: "number",
-			decimals: 1,
-		},
-		{
-			title: "MSPT",
-			lines: [
-				{ name: "p50", metric: serverMetric.mspt, aggregation: "p50" },
-				{ name: "p95", metric: serverMetric.mspt, aggregation: "p95" },
-				{ name: "Max", metric: serverMetric.mspt, aggregation: "max" },
-			],
-			format: "number",
-			decimals: 1,
-		},
-		{
-			title: "Heap used",
-			lines: [
-				{
-					name: "Heap used",
-					metric: serverGauge.heapUsedBytes,
-					aggregation: "avg",
-				},
-			],
-			format: "bytes",
-			decimals: 1,
-		},
-		{
-			title: "Chunks and entities",
-			lines: [
-				{
-					name: "Loaded chunks",
-					metric: serverGauge.loadedChunks,
-					aggregation: "avg",
-				},
-				{ name: "Entities", metric: serverGauge.entities, aggregation: "avg" },
-			],
-			format: "number",
-			decimals: 0,
-		},
-	]
 }
 
 /**
@@ -112,8 +35,9 @@ function valuesOf(
 }
 
 /**
- * The server's health charts over the page range: tick rate, tick time, heap and the loaded world.
- * Only backend servers report these; the page leaves them out for a proxy.
+ * The server's health charts over the page range: tick rate and tick time side by side on one
+ * aligned time axis, then heap and the loaded world. Only backend servers report these; the page
+ * leaves them out for a proxy.
  *
  * @param props the server, its range and refresh interval
  */
@@ -125,58 +49,71 @@ export function ServerHealth(props: ServerHealthProps) {
 		queries: lines.map((line) => ({
 			...serverAnalyticsQuery(
 				props.projectId,
-				serverGaugeSeriesTemplate(props.serverId, line.metric, line.aggregation),
+				serverGaugeSeriesTemplate(
+					props.serverId,
+					line.metric,
+					line.aggregation
+				),
 				props.range
 			),
 			refetchInterval: props.refetchInterval,
 		})),
 	})
+	const timeline = queries.find((query) => query.data)?.data
+	const timestamps = timeline?.timestamps ?? []
+	const from = Date.parse(timeline?.from ?? "") / 1000
+	const to = Date.parse(timeline?.to ?? "") / 1000
+	const bucketSeconds = bucketSecondsOf(timestamps, from, to)
+	const renderChart = (chart: (typeof charts)[number]) => {
+		const chartQueries = chart.lines.map((line) => queries[lines.indexOf(line)])
+		const series = chart.lines.map((line, index) => ({
+			name: line.name,
+			values: valuesOf(chartQueries[index].data),
+		}))
+		return (
+			<ChartPanel key={chart.id} title={chart.title} className="h-full">
+				<GameQueryState
+					layout="chart"
+					pending={chartQueries.some((query) => query.isPending)}
+					error={chartQueries.find((query) => query.error)?.error}
+					onRetry={() => chartQueries.forEach((query) => void query.refetch())}
+					empty={
+						!series.some((line) => line.values.some((value) => value !== null))
+					}
+					emptyMessage="No data in this range."
+				>
+					<TimeSeriesChart
+						className="h-full w-full"
+						areaFill="flat"
+						timestamps={timestamps}
+						bucketSeconds={bucketSeconds}
+						from={from}
+						to={to}
+						series={series}
+						legend={series.length > 1 ? "top" : "hidden"}
+						yAxis={
+							chart.id === "tps" || chart.id === "mspt" ? { min: 0 } : undefined
+						}
+						referenceLine={chart.referenceLine}
+						format={{ id: chart.format, decimals: chart.decimals }}
+						locale={props.locale}
+					/>
+				</GameQueryState>
+			</ChartPanel>
+		)
+	}
+	const tickCharts = charts.slice(0, 2)
+	const rest = charts.slice(2)
 	return (
-		<PanelGrid columns={2}>
-			{charts.map((chart) => {
-				const chartQueries = chart.lines.map(
-					(line) => queries[lines.indexOf(line)]
-				)
-				const timestamps =
-					chartQueries.find((query) => query.data)?.data?.timestamps ?? []
-				const series = chart.lines.map((line, index) => ({
-					name: line.name,
-					values: valuesOf(chartQueries[index].data),
-				}))
-				const from = Date.parse(chartQueries[0].data?.from ?? "") / 1000
-				const to = Date.parse(chartQueries[0].data?.to ?? "") / 1000
-				return (
-					<ChartPanel key={chart.title} title={chart.title}>
-						<GameQueryState
-							layout="chart"
-							pending={chartQueries.some((query) => query.isPending)}
-							error={chartQueries.find((query) => query.error)?.error}
-							onRetry={() =>
-								chartQueries.forEach((query) => void query.refetch())
-							}
-							empty={
-								!series.some((line) =>
-									line.values.some((value) => value !== null)
-								)
-							}
-							emptyMessage="No data in this range."
-						>
-							<TimeSeriesChart
-								className="h-full w-full"
-								areaFill="flat"
-								timestamps={timestamps}
-								bucketSeconds={bucketSecondsOf(timestamps, from, to)}
-								from={from}
-								to={to}
-								series={series}
-								legend={series.length > 1 ? "top" : "hidden"}
-								format={{ id: chart.format, decimals: chart.decimals }}
-								locale={props.locale}
-							/>
-						</GameQueryState>
-					</ChartPanel>
-				)
-			})}
-		</PanelGrid>
+		<div className="flex min-w-0 flex-col gap-4">
+			<PanelGrid columns={2}>
+				{tickCharts.map((chart) => renderChart(chart))}
+			</PanelGrid>
+			{rest.length > 0 && (
+				<PanelGrid columns={2}>
+					{rest.map((chart) => renderChart(chart))}
+				</PanelGrid>
+			)}
+		</div>
 	)
 }

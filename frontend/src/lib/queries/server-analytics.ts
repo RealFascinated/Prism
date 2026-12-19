@@ -29,11 +29,15 @@ export type ServerTelemetryShape = "latest" | "series"
 
 export type ServerStatus = "reporting" | "stale" | "archived" | "deleted"
 
-/** The proxy a registered server is linked to, and the name the proxy knows that backend by. */
-export type ProxyLink = {
-	proxyName: string
-	backendName: string | null
-}
+/**
+ * The proxy link of a registered server. A linked backend names a registered proxy and the backend name the
+ * proxy routes it under; an unresolved link names a proxy ID the project's servers do not include, so the
+ * interface says the proxy is unknown instead of showing the raw ID; an unlinked server has no proxy link.
+ */
+export type ProxyLink =
+	| { kind: "linked"; proxyName: string; backendName: string | null }
+	| { kind: "unknown"; backendName: string | null }
+	| { kind: "unlinked" }
 
 /**
  * One row on the Servers page: a registered server. Every telemetry figure is null when unknown, never zero.
@@ -44,8 +48,8 @@ export type ServerRow = {
 	name: string
 	software: string
 	status: ServerStatus
-	/** The proxy this server is linked to, or null when it is not linked to one. */
-	proxyLink: ProxyLink | null
+	/** The proxy this server is linked to, or the unlinked state when it has none. */
+	proxyLink: ProxyLink
 	/** The gauge that shows this server's tick rate, or undefined when its software reports none. */
 	tickMetric: ServerMetric | undefined
 	tickValue: number | null
@@ -257,7 +261,8 @@ export type ServerTelemetry = {
 
 /**
  * The proxy link of a registered server. The proxy's name comes from the project's servers when that proxy is
- * registered, and falls back to its ID otherwise.
+ * registered; a link whose proxy is not among the project's servers stays explicitly unknown rather than showing
+ * its raw ID.
  *
  * @param server the registered server
  * @param servers the project's active and archived servers, to find the proxy's name
@@ -265,13 +270,17 @@ export type ServerTelemetry = {
 export function proxyLinkOf(
 	server: MinecraftServer,
 	servers: readonly MinecraftServer[]
-): ProxyLink | null {
+): ProxyLink {
 	if (!server.proxy_id) {
-		return null
+		return { kind: "unlinked" }
 	}
 	const proxy = servers.find((candidate) => candidate.id === server.proxy_id)
+	if (!proxy) {
+		return { kind: "unknown", backendName: server.proxy_backend ?? null }
+	}
 	return {
-		proxyName: proxy?.name ?? server.proxy_id,
+		kind: "linked",
+		proxyName: proxy.name,
 		backendName: server.proxy_backend ?? null,
 	}
 }
@@ -409,7 +418,8 @@ export const serverGauge = {
 export const proxyHeartbeatEvent = "network.heartbeat"
 
 /** How a metric is reduced over the range: its last value, its mean, its highest, or a percentile of a histogram. */
-export type ServerAggregation = "latest" | "avg" | "max" | "p50" | "p95"
+export type ServerAggregation =
+	"latest" | "avg" | "min" | "max" | "p50" | "p90" | "p95"
 
 /** A query without its range: the page resolves the range when the query runs. */
 export type ServerQueryTemplate = Omit<GameAnalyticsRequest, "from" | "to">
@@ -590,16 +600,34 @@ export function hasBackendTelemetry(software: string | undefined): boolean {
 }
 
 /**
- * The proxy column text of a server: its proxy, with the name the proxy knows the backend by when it
- * differs, or a dash when the server is not linked to a proxy.
+ * The proxy column text of a server: its proxy, with the backend name the proxy routes it under, or an explicit
+ * unlinked or unknown label. A raw proxy ID is never shown.
  *
- * @param link the server's proxy link, or null when it has none
+ * @param link the server's proxy link
  */
-export function proxyLinkText(link: ProxyLink | null): string {
-	if (link === null) {
-		return "–"
+export function proxyLinkText(link: ProxyLink): string {
+	if (link.kind === "unlinked") {
+		return "Not linked"
+	}
+	const name = link.kind === "linked" ? link.proxyName : "Unknown proxy"
+	return link.backendName === null ? name : `${name} (${link.backendName})`
+}
+
+/**
+ * The compact proxy hierarchy of a server for a table row: the verified proxy followed by the
+ * backend name it routes under, "Unknown proxy" when the proxy is not registered, or null when
+ * the server is not linked to a proxy.
+ *
+ * @param link the server's proxy link
+ */
+export function proxyHierarchyText(link: ProxyLink): string | null {
+	if (link.kind === "unlinked") {
+		return null
+	}
+	if (link.kind === "unknown") {
+		return "Unknown proxy"
 	}
 	return link.backendName === null
 		? link.proxyName
-		: `${link.proxyName} (${link.backendName})`
+		: `${link.proxyName} › ${link.backendName}`
 }

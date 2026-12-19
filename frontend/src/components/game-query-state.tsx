@@ -1,6 +1,5 @@
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
 import { gameQueryErrorMessage } from "@/lib/game-query-error"
 import { cn } from "cn"
 
@@ -90,17 +89,7 @@ export function GameQueryState({
 		)
 	}
 	if (pending) {
-		return (
-			<div className={frame}>
-				<Skeleton
-					className={cn(
-						"w-full",
-						layout === "chart" ? "flex-1" : "h-32",
-						layout === "table" && "m-4 w-auto"
-					)}
-				/>
-			</div>
-		)
+		return <div className={frame} aria-busy="true" />
 	}
 	if (empty) {
 		return message(emptyMessage)
