@@ -11,6 +11,8 @@ import cc.fascinated.prism.support.ProjectFixtures.Seeded;
 import cc.fascinated.prism.support.SharedClickHouse;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -25,6 +27,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
 
@@ -264,6 +267,67 @@ class MetricIngestEndpointTests extends IntegrationTestBase {
 
 		assertThat(response.body().get("accepted_metrics").asInt()).isZero();
 		assertThat(codes(response.body().get("rejected_metrics"))).containsExactly("0:kind_conflict", "1:kind_conflict");
+	}
+
+	@Test
+	void regressionGaugeMsptMigrationLetsAHistogramRegisterAndTouchesNothingElse() throws Exception {
+		Seeded gaugeProject = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
+		Seeded histogramProject = ProjectFixtures.seedProjectWithKey(jdbcTemplate);
+		String unrelated = name();
+		Instant end = Instant.now();
+		Map<String, Object> histogramPoint = MetricFixtures.histogram("minecraft.mspt", Map.of(), end,
+			MetricFixtures.histogramValue(3, 90, 10, 50, 0, Map.of("10", 1L, "20", 2L)));
+		post(gaugeProject, MetricFixtures.gauge("minecraft.mspt", Map.of("server", "a"), end, 40),
+			MetricFixtures.gauge(unrelated, Map.of(), end, 1));
+		post(histogramProject, histogramPoint);
+		assertThat(post(gaugeProject, histogramPoint).body().get("accepted_metrics").asInt()).isZero();
+
+		List<String> sampleTables = List.of("metric_samples", "metric_samples_5m", "metric_samples_1h",
+			"metric_samples_1d");
+		List<String> bucketTables = List.of("metric_buckets", "metric_buckets_5m", "metric_buckets_1h",
+			"metric_buckets_1d");
+		String gaugeScope = "project_id = '" + gaugeProject.projectId() + "' AND metric = 'minecraft.mspt'";
+		String histogramScope = "project_id = '" + histogramProject.projectId() + "' AND metric = 'minecraft.mspt'";
+		for (String table : sampleTables) {
+			assertThat(count("SELECT count() FROM " + table + " WHERE " + gaugeScope)).as(table).isPositive();
+		}
+		for (String table : bucketTables) {
+			assertThat(count("SELECT count() FROM " + table + " WHERE " + histogramScope)).as(table).isPositive();
+		}
+
+		for (int version = 80; version <= 88; version++) {
+			clickHouse.execute(migrationSql("clickhouse", version)).join();
+		}
+		jdbcTemplate.execute(migrationSql("postgres", 30));
+		jdbcTemplate.execute(migrationSql("postgres", 30));
+
+		assertThat(count("SELECT count() FROM metric_series WHERE " + gaugeScope)).isZero();
+		for (String table : sampleTables) {
+			assertThat(count("SELECT count() FROM " + table + " WHERE " + gaugeScope)).as(table).isZero();
+			assertThat(count("SELECT count() FROM " + table + " WHERE project_id = '" + gaugeProject.projectId()
+				+ "' AND metric = '" + unrelated + "'")).as(table).isPositive();
+		}
+		assertThat(count("SELECT count() FROM metric_series WHERE " + histogramScope)).isPositive();
+		for (String table : bucketTables) {
+			assertThat(count("SELECT count() FROM " + table + " WHERE " + histogramScope)).as(table).isPositive();
+		}
+		Response afterMigration = post(gaugeProject, histogramPoint);
+		assertThat(afterMigration.body().get("accepted_metrics").asInt()).isEqualTo(1);
+		assertThat(afterMigration.body().get("rejected_metrics")).isEmpty();
+	}
+
+	private static String migrationSql(String database, int version) {
+		try {
+			ClassPathResource directory = new ClassPathResource("db/migration/" + database + "/");
+			String prefix = "V" + version + "__";
+			for (var resource : new org.springframework.core.io.support.PathMatchingResourcePatternResolver()
+				.getResources(directory.getPath() + prefix + "*.sql")) {
+				return resource.getContentAsString(StandardCharsets.UTF_8);
+			}
+			throw new IllegalStateException("No " + database + " migration V" + version);
+		} catch (IOException exception) {
+			throw new UncheckedIOException(exception);
+		}
 	}
 
 	@Test

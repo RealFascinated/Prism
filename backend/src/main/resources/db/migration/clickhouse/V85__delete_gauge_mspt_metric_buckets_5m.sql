@@ -1,0 +1,2 @@
+-- Removes the gauge-registered minecraft.mspt points from metric_buckets_5m so the plugin's histogram of the same name can register. Must run before the metric_series row is removed.
+DELETE FROM metric_buckets_5m WHERE metric = 'minecraft.mspt' AND (project_id, fingerprint) IN (SELECT project_id, fingerprint FROM metric_series WHERE metric = 'minecraft.mspt' AND kind = 'gauge') SETTINGS lightweight_deletes_sync = 2
