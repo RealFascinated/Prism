@@ -14,7 +14,7 @@ public class ReadingSection {
 	public boolean enabled;
 
 	@ConfigKey(comment = "How often this reading is sent.")
-	@DurationRange(min = "5s", max = "5m")
+	@DurationRange(min = "1s", max = "5m")
 	public Duration interval;
 
 	public ReadingSection(boolean enabled, Duration interval) {

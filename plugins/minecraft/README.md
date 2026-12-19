@@ -81,26 +81,26 @@ sessions:
   # Count controls and interactions while standing still.
   count-input: false
 
-# Turn off a reading to stop sending it. Choose intervals from 5s to 5m unless noted.
+# Turn off a reading to stop sending it. Choose intervals from 1s to 5m unless noted.
 collectors:
   # Players on this server.
   online:
     # Set to false to stop sending this reading.
     enabled: true
     # How often this reading is sent.
-    interval: 10s
+    interval: 1s
   # Server tick performance, or sampled regional tick performance on Folia.
   ticks:
     # Set to false to stop sending this reading.
     enabled: true
     # How often this reading is sent.
-    interval: 15s
+    interval: 1s
   # Memory used by the server.
   memory:
     # Set to false to stop sending this reading.
     enabled: true
     # How often this reading is sent.
-    interval: 15s
+    interval: 1s
   # Garbage collections and their pause time, per JVM collector.
   gc:
     # Set to false to stop sending this reading.

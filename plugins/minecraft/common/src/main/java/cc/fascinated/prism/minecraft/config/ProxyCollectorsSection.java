@@ -7,7 +7,7 @@ import java.time.Duration;
 public final class ProxyCollectorsSection {
 
 	@ConfigKey(comment = "Players connected to this proxy.")
-	public ReadingSection online = new ReadingSection(true, Duration.ofSeconds(10));
+	public ReadingSection online = new ReadingSection(true, Duration.ofSeconds(1));
 
 	@Override
 	public boolean equals(Object other) {

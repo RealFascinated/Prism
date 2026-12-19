@@ -8,13 +8,13 @@ import java.util.Objects;
 public final class PaperCollectorsSection {
 
 	@ConfigKey(comment = "Players on this server.")
-	public ReadingSection online = new ReadingSection(true, Duration.ofSeconds(10));
+	public ReadingSection online = new ReadingSection(true, Duration.ofSeconds(1));
 
 	@ConfigKey(comment = "Server tick performance, or sampled regional tick performance on Folia.")
-	public ReadingSection ticks = new ReadingSection(true, Duration.ofSeconds(15));
+	public ReadingSection ticks = new ReadingSection(true, Duration.ofSeconds(1));
 
 	@ConfigKey(comment = "Memory used by the server.")
-	public ReadingSection memory = new ReadingSection(true, Duration.ofSeconds(15));
+	public ReadingSection memory = new ReadingSection(true, Duration.ofSeconds(1));
 
 	@ConfigKey(comment = "Garbage collections and their pause time, per JVM collector.")
 	public ReadingSection gc = new ReadingSection(true, Duration.ofSeconds(15));

@@ -54,7 +54,7 @@ J/collector/CollectorScheduler.java handles timing, isolation and caps. [Folia g
 Append the collectors section to the Paper/Folia config.yml after one blank line. Keep the installation ID and operator choices.
 
 ```yaml
-# Turn off a reading to stop sending it. Choose intervals from 5s to 5m unless noted.
+# Turn off a reading to stop sending it. Choose intervals from 1s to 5m unless noted.
 collectors:
   # Players on this server.
   online:

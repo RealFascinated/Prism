@@ -16,7 +16,7 @@ public final class BungeeConfig implements ConfigRoot {
 	@ConfigKey(comment = "Player activity and reconnects. Changes take effect after a restart.")
 	public SessionsSection sessions = new SessionsSection();
 
-	@ConfigKey(comment = "Turn off a reading to stop sending it. Choose intervals from 5s to 5m unless noted.")
+	@ConfigKey(comment = "Turn off a reading to stop sending it. Choose intervals from 1s to 5m unless noted.")
 	public ProxyCollectorsSection collectors = new ProxyCollectorsSection();
 
 	@ConfigKey(comment = "Check for and download new Prism plugin versions. They apply on the next restart.")
