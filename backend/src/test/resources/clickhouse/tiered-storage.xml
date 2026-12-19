@@ -15,7 +15,7 @@
 						<disk>cold</disk>
 					</cold>
 				</volumes>
-				<move_factor>0.2</move_factor>
+				<move_factor>0</move_factor>
 			</prism_tiered>
 		</policies>
 	</storage_configuration>
