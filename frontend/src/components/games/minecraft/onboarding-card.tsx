@@ -1,6 +1,5 @@
-import { useQuery } from "@tanstack/react-query"
 import { Link, useParams } from "@tanstack/react-router"
-import { CheckIcon, DownloadIcon, LoaderIcon } from "lucide-react"
+import { CheckIcon, LoaderIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { useEffect, useState } from "react"
 import { CopyButton } from "@/components/copy-button"
@@ -8,75 +7,13 @@ import { CreateApiKeyDialog } from "@/components/create-api-key-dialog"
 import { SecretRevealDialog } from "@/components/secret-reveal-dialog"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import {
+	PluginDownloads,
+	pluginPlatforms,
+} from "@/components/games/minecraft/plugin-downloads"
 import { useMinecraftOnboarding } from "@/lib/queries/minecraft-onboarding"
 import { projectIsAdmin } from "@/lib/entities"
-import {
-	pluginManifestErrorMessage,
-	pluginManifestQuery,
-	type PluginArtifact,
-	type PluginPlatform,
-} from "@/lib/plugin-manifest"
 import { useProject } from "@/lib/use-project"
-
-const platforms = [
-	{
-		platform: "Paper / Folia",
-		hint: "For Paper and Folia servers",
-		manifestPlatform: "paper",
-		linkCommand: "/prism link",
-	},
-	{
-		platform: "Velocity",
-		hint: "For Velocity proxies",
-		manifestPlatform: "velocity",
-		linkCommand: "/prismv link",
-	},
-	{
-		platform: "BungeeCord",
-		hint: "For BungeeCord and Waterfall proxies",
-		manifestPlatform: "bungeecord",
-		linkCommand: "/prismb link",
-	},
-] as const satisfies readonly {
-	platform: string
-	hint: string
-	manifestPlatform: PluginPlatform
-	linkCommand: string
-}[]
-
-/**
- * The download link for one platform. Disabled until the manifest has loaded, so there is
- * never a link to a jar that is not known yet.
- *
- * @param props.artifact the platform's jar from the manifest, undefined while it loads
- */
-function DownloadButton({
-	artifact,
-}: {
-	artifact: PluginArtifact | undefined
-}) {
-	if (!artifact) {
-		return (
-			<Button variant="outline" size="sm" disabled>
-				<DownloadIcon />
-				Download
-			</Button>
-		)
-	}
-	return (
-		<Button
-			variant="outline"
-			size="sm"
-			nativeButton={false}
-			render={
-				<a href={artifact.downloadUrl} target="_blank" rel="noreferrer" />
-			}
-		>
-			<DownloadIcon />
-			Download
-		</Button>
-	)
-}
 
 function Step({ number, children }: { number: number; children: ReactNode }) {
 	return (
@@ -105,7 +42,6 @@ export function OnboardingCard({ connected }: { connected: boolean }) {
 	const [createOpen, setCreateOpen] = useState(false)
 	const [createdKey, setCreatedKey] = useState<string>()
 	const [apiKey, setApiKey] = useState<string>()
-	const pluginManifest = useQuery(pluginManifestQuery)
 	if (!project) {
 		return null
 	}
@@ -122,45 +58,7 @@ export function OnboardingCard({ connected }: { connected: boolean }) {
 							Choose your platform, put the jar in your server&apos;s plugins
 							folder and restart the server.
 						</div>
-						{pluginManifest.isError && (
-							<div className="flex flex-wrap items-center gap-2 text-destructive">
-								<span>{pluginManifestErrorMessage(pluginManifest.error)}</span>
-								<Button
-									variant="outline"
-									size="xs"
-									onClick={() => pluginManifest.refetch()}
-								>
-									Retry
-								</Button>
-							</div>
-						)}
-						<ul className="flex flex-col divide-y overflow-hidden rounded-md border">
-							{platforms.map((platform) => (
-								<li
-									key={platform.platform}
-									className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
-								>
-									<div className="flex min-w-0 flex-col gap-0.5">
-										<div className="flex flex-wrap items-baseline gap-2">
-											<span className="font-medium">{platform.platform}</span>
-											{pluginManifest.data && (
-												<span className="text-xs text-muted-foreground tabular-nums">
-													v{pluginManifest.data.version}
-												</span>
-											)}
-										</div>
-										<span className="text-xs text-muted-foreground">
-											{platform.hint}
-										</span>
-									</div>
-									<DownloadButton
-										artifact={
-											pluginManifest.data?.platforms[platform.manifestPlatform]
-										}
-									/>
-								</li>
-							))}
-						</ul>
+						<PluginDownloads />
 					</Step>
 					<Step number={2}>
 						<div className="flex flex-col gap-2">
@@ -200,7 +98,7 @@ export function OnboardingCard({ connected }: { connected: boolean }) {
 							Run the command for your platform in the server console.
 						</span>
 						<ul className="flex flex-col divide-y overflow-hidden rounded-md border">
-							{platforms.map((platform) => {
+							{pluginPlatforms.map((platform) => {
 								const command = `${platform.linkCommand} ${placeholder}`
 								return (
 									<li

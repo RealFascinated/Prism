@@ -1,6 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { ArchiveIcon } from "lucide-react"
 import { z } from "zod"
+import { PluginDownloads } from "@/components/games/minecraft/plugin-downloads"
+import { SettingsSection } from "@/components/settings-section"
 import { PageHeader } from "@/components/page-header"
 import { ProjectIcon } from "@/components/project-icon"
 import { ProjectNotFound } from "@/components/project-not-found"
@@ -20,6 +22,7 @@ const sections = [
 	{ value: "general", label: "General" },
 	{ value: "api-keys", label: "API keys" },
 	{ value: "send-events", label: "Send events" },
+	{ value: "plugins", label: "Plugins" },
 	{ value: "members", label: "Members" },
 	{ value: "data", label: "Data" },
 	{ value: "danger", label: "Danger zone" },
@@ -63,7 +66,9 @@ function ProjectSettingsPage() {
 	const archived = !!project.archivedAt
 	const canEdit = isAdmin && !archived
 	const visibleSections = sections.filter(
-		(item) => isAdmin || item.value !== "data"
+		(item) =>
+			(isAdmin || item.value !== "data") &&
+			(project.type === "minecraft" || item.value !== "plugins")
 	)
 
 	return (
@@ -111,6 +116,11 @@ function ProjectSettingsPage() {
 				)}
 				{section === "send-events" && (
 					<GettingStarted orgSlug={orgSlug} projectSlug={projectSlug} />
+				)}
+				{section === "plugins" && project.type === "minecraft" && (
+					<SettingsSection title="Plugins">
+						<PluginDownloads />
+					</SettingsSection>
 				)}
 				{section === "members" && (
 					<MembersSection
