@@ -31,6 +31,7 @@ services:
     volumes:
       - clickhouse-data:/var/lib/clickhouse
       - ./clickhouse/config.d/10-system-logs.xml:/etc/clickhouse-server/config.d/10-system-logs.xml:ro
+      - ./clickhouse/config.d/20-logger.xml:/etc/clickhouse-server/config.d/20-logger.xml:ro
       - ./clickhouse/config.d/30-async-metrics.xml:/etc/clickhouse-server/config.d/30-async-metrics.xml:ro
       - ./clickhouse/config.d/40-pools.xml:/etc/clickhouse-server/config.d/40-pools.xml:ro
       - ./clickhouse/config.d/50-memory.xml:/etc/clickhouse-server/config.d/50-memory.xml:ro
@@ -43,7 +44,7 @@ services:
         hard: 262144
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping || exit 1"]
-      interval: 5s
+      interval: 15s
       timeout: 5s
       retries: 10
 
