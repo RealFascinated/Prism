@@ -16,7 +16,7 @@ function javaSnippets(url: string): Array<Snippet> {
 }
 
 dependencies {
-	implementation("cc.fascinated.prism:prism-client:0.3.1")
+	implementation("cc.fascinated.prism:prism-client:0.4.0")
 }`,
 		},
 		{
@@ -31,7 +31,7 @@ dependencies {
 <dependency>
 	<groupId>cc.fascinated.prism</groupId>
 	<artifactId>prism-client</artifactId>
-	<version>0.3.1</version>
+	<version>0.4.0</version>
 </dependency>`,
 		},
 		{

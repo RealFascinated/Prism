@@ -1,9 +1,11 @@
 package cc.fascinated.prism.client.collector;
 
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -40,6 +42,8 @@ public final class CollectorScheduler implements AutoCloseable {
 		private volatile Instant lastSuccessAt;
 		private volatile Instant lastFailureAt;
 		private volatile String lastFailure;
+		/** The gauge series of the last successful publish; guarded by the registration's monitor. */
+		private Set<SeriesKey> gaugeSeries = Set.of();
 
 		private Registration(String name, Collector<T> collector, CollectorOptions options) {
 			this.name = name;
@@ -48,11 +52,19 @@ public final class CollectorScheduler implements AutoCloseable {
 		}
 	}
 
-	/** Passes gauges on until the round's series cap is reached and counts the ones beyond it. */
+	/** The identity of a gauge series: its name and label set. */
+	private record SeriesKey(String name, Map<String, String> labels) {
+	}
+
+	/**
+	 * Passes measurements on until the round's series cap is reached and counts the ones beyond it. It also remembers
+	 * which gauge series the round emitted, dropped or not, so a series that vanished can be zeroed.
+	 */
 	private static final class CappedSink implements MetricSink {
 
 		private final MetricSink delegate;
 		private final int cap;
+		private final Set<SeriesKey> gaugeSeries = new HashSet<>();
 		private int published;
 		private int dropped;
 
@@ -63,12 +75,47 @@ public final class CollectorScheduler implements AutoCloseable {
 
 		@Override
 		public void gauge(String name, Map<String, String> labels, double value) {
+			gaugeSeries.add(new SeriesKey(name, Map.copyOf(labels)));
+			if (admit()) {
+				delegate.gauge(name, labels, value);
+			}
+		}
+
+		@Override
+		public void counter(String name, Map<String, String> labels, double delta) {
+			if (admit()) {
+				delegate.counter(name, labels, delta);
+			}
+		}
+
+		@Override
+		public void histogram(String name, Map<String, String> labels, double value) {
+			if (admit()) {
+				delegate.histogram(name, labels, value);
+			}
+		}
+
+		/**
+		 * Sets each gauge series of the previous round that this round did not emit to 0, once. The zero is not
+		 * remembered, so the series is forgotten after this round.
+		 *
+		 * @param previousGaugeSeries the gauge series of the previous successful publish
+		 */
+		private void zeroVanished(Set<SeriesKey> previousGaugeSeries) {
+			for (SeriesKey vanished : previousGaugeSeries) {
+				if (!gaugeSeries.contains(vanished) && admit()) {
+					delegate.gauge(vanished.name(), vanished.labels(), 0);
+				}
+			}
+		}
+
+		private boolean admit() {
 			if (published < cap) {
 				published++;
-				delegate.gauge(name, labels, value);
-			} else {
-				dropped++;
+				return true;
 			}
+			dropped++;
+			return false;
 		}
 	}
 
@@ -203,14 +250,18 @@ public final class CollectorScheduler implements AutoCloseable {
 	 */
 	private <T> void publishRound(Registration<T> registration, T snapshot) {
 		CappedSink cappedSink = new CappedSink(sink, registration.options.seriesCap());
-		try {
-			registration.collector.publish(snapshot, cappedSink);
-		} catch (RuntimeException failure) {
-			recordFailure(registration, describe(failure));
-			return;
+		synchronized (registration) {
+			try {
+				registration.collector.publish(snapshot, cappedSink);
+			} catch (RuntimeException failure) {
+				recordFailure(registration, describe(failure));
+				return;
+			}
+			cappedSink.zeroVanished(registration.gaugeSeries);
+			registration.gaugeSeries = cappedSink.gaugeSeries;
 		}
 		if (cappedSink.dropped > 0) {
-			recordFailure(registration, "published " + cappedSink.published + " gauges, dropped " + cappedSink.dropped
+			recordFailure(registration, "published " + cappedSink.published + " measurements, dropped " + cappedSink.dropped
 				+ " beyond the series cap of " + registration.options.seriesCap());
 			return;
 		}

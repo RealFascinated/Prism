@@ -165,7 +165,7 @@ public final class PrismClient implements AutoCloseable {
 		this.monitor = new DeliveryMonitor(Clock.systemUTC(), builder.healthListener);
 		this.metrics = new MetricRegistry(builder.maxSeriesPerMetric, builder.defaultLabels, (reason, message, metricName) ->
 			report(new PrismError(reason, message, 0, 0, null)), System.currentTimeMillis());
-		this.collectors = new CollectorScheduler((name, labels, value) -> metrics.sample(name, labels, value, System.currentTimeMillis()));
+		this.collectors = new CollectorScheduler(new RegistryMetricSink(metrics));
 		this.worker = Thread.ofPlatform().daemon().name("prism-client").start(this::runWorker);
 		this.metricsScheduler = Executors.newSingleThreadScheduledExecutor(
 			(task) -> Thread.ofPlatform().daemon().name("prism-client-metrics").unstarted(task));

@@ -12,7 +12,7 @@ repositories {
 }
 
 dependencies {
-	implementation("cc.fascinated.prism:prism-client:0.3.1")
+	implementation("cc.fascinated.prism:prism-client:0.4.0")
 }
 ```
 
@@ -29,7 +29,7 @@ Maven:
 <dependency>
 	<groupId>cc.fascinated.prism</groupId>
 	<artifactId>prism-client</artifactId>
-	<version>0.3.1</version>
+	<version>0.4.0</version>
 </dependency>
 ```
 
@@ -139,9 +139,9 @@ PrismClient prismClient = PrismClient.builder()
 ## Collectors
 
 A collector reads a value that is not cheap to read on the caller's thread, such as the JVM heap, and publishes it as
-gauges. `collectors()` runs it on a timer: each round reads the snapshot on a worker thread, and a round still in
-flight skips its next ticks. A round that exceeds its timeout is reported as failed, and its snapshot is discarded
-when it arrives late. A failing collector does not affect the others.
+gauges, counters and histograms through a `MetricSink`. `collectors()` runs it on a timer: each round reads the snapshot
+on a worker thread, and a round still in flight skips its next ticks. A round that exceeds its timeout is reported as
+failed, and its snapshot is discarded when it arrives late. A failing collector does not affect the others.
 
 ```java
 prismClient.collectors().register("heap", new HeapCollector("jvm.heap_used_bytes"),
@@ -152,9 +152,12 @@ for (CollectorStatus status : prismClient.collectors().statuses()) {
 }
 ```
 
-Each successful round publishes its gauges once, with the time of the measurement. A gauge from a collector is not
-repeated when the next window has nothing new. `CollectorOptions` takes an interval and a timeout of 1 millisecond to
-1 hour, and a series cap of 1 to 1000 gauges per round.
+Each successful round publishes its measurements once, with the time of the measurement. A gauge from a collector is
+not repeated when the next window has nothing new. A gauge label set that a collector published in the previous round
+but not in this one reads 0 once, so a collector does not need to publish zeros for series that went away. Counter
+increases and histogram observations go to the same instruments as `counter()` and `histogram()`, so they are sent
+with the next window. `CollectorOptions` takes an interval and a timeout of 1 millisecond to
+1 hour, and a series cap of 1 to 1000 measurements per round.
 
 ## Player lifecycle
 
@@ -193,6 +196,6 @@ counted as dropped. `closeAsync()` does the same without blocking, and returns t
 Releases are immutable, so the client is only published from a tag.
 
 1. Bump `version` in `build.gradle.kts` and commit it.
-2. Push the tag `java-client-v<version>` (for example `java-client-v0.3.1`). The tag must match `version` or the workflow fails.
+2. Push the tag `java-client-v<version>` (for example `java-client-v0.4.0`). The tag must match `version` or the workflow fails.
 
 The `Java client` workflow needs the repository secrets `MAVEN_USERNAME` and `MAVEN_PASSWORD`.

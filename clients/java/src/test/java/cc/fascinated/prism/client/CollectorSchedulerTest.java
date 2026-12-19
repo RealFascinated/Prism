@@ -28,15 +28,34 @@ class CollectorSchedulerTest {
 
 	private static final CollectorOptions ONCE = new CollectorOptions(true, Duration.ofHours(1), Duration.ofSeconds(5), 10);
 
-	private record Gauge(String name, double value) {
+	private record Gauge(String name, Map<String, String> labels, double value) {
 	}
 
 	private final List<Gauge> gauges = new CopyOnWriteArrayList<>();
 	private CollectorScheduler scheduler;
 
+	/** Keeps the gauges the scheduler publishes; the other kinds are not used by these tests. */
+	private final class RecordingSink implements MetricSink {
+
+		@Override
+		public void gauge(String name, Map<String, String> labels, double value) {
+			gauges.add(new Gauge(name, labels, value));
+		}
+
+		@Override
+		public void counter(String name, Map<String, String> labels, double delta) {
+			throw new UnsupportedOperationException("not used by this test");
+		}
+
+		@Override
+		public void histogram(String name, Map<String, String> labels, double value) {
+			throw new UnsupportedOperationException("not used by this test");
+		}
+	}
+
 	@BeforeEach
 	void createScheduler() {
-		scheduler = new CollectorScheduler((name, labels, value) -> gauges.add(new Gauge(name, value)));
+		scheduler = new CollectorScheduler(new RecordingSink());
 	}
 
 	@AfterEach
@@ -77,7 +96,7 @@ class CollectorSchedulerTest {
 	void aSuccessfulRoundPublishesOnceAndRecordsIt() throws Exception {
 		scheduler.register("constant", constant(4.0), ONCE);
 		awaitTrue(() -> status("constant").lastSuccessAt() != null);
-		assertEquals(List.of(new Gauge("constant", 4.0)), gauges);
+		assertEquals(List.of(new Gauge("constant", Map.of(), 4.0)), gauges);
 		assertTrue(status("constant").enabled());
 		assertNull(status("constant").lastFailure());
 	}
@@ -140,7 +159,7 @@ class CollectorSchedulerTest {
 		scheduler.register("constant", constant(2.0), ONCE);
 		awaitTrue(() -> status("broken").lastFailure() != null && status("constant").lastSuccessAt() != null);
 		assertEquals("IllegalStateException: boom", status("broken").lastFailure());
-		assertEquals(List.of(new Gauge("constant", 2.0)), gauges);
+		assertEquals(List.of(new Gauge("constant", Map.of(), 2.0)), gauges);
 	}
 
 	@Test
@@ -161,6 +180,30 @@ class CollectorSchedulerTest {
 		awaitTrue(() -> status("wide").lastFailure() != null);
 		assertEquals(2, gauges.size());
 		assertTrue(status("wide").lastFailure().contains("dropped 1"));
+	}
+
+	@Test
+	void aGaugeSeriesThatStopsBeingPublishedReadsZeroOnce() throws Exception {
+		AtomicInteger collections = new AtomicInteger();
+		AtomicInteger publishes = new AtomicInteger();
+		scheduler.register("mobs", new Collector<List<String>>() {
+			@Override
+			public CompletionStage<List<String>> collect() {
+				boolean firstRound = collections.getAndIncrement() == 0;
+				return CompletableFuture.completedFuture(firstRound ? List.of("zombie", "skeleton") : List.of("zombie"));
+			}
+
+			@Override
+			public void publish(List<String> types, MetricSink sink) {
+				publishes.incrementAndGet();
+				for (String type : types) {
+					sink.gauge("mobs", Map.of("type", type), 1.0);
+				}
+			}
+		}, new CollectorOptions(true, Duration.ofMillis(1), Duration.ofSeconds(5), 10));
+		awaitTrue(() -> publishes.get() >= 4);
+		assertEquals(List.of(new Gauge("mobs", Map.of("type", "skeleton"), 0.0)),
+			gauges.stream().filter((gauge) -> gauge.value() == 0.0).toList());
 	}
 
 	@Test
