@@ -1,6 +1,8 @@
 package cc.fascinated.prism.analytics.clickhouse.sql;
 
 import cc.fascinated.prism.common.exception.ApiException;
+import com.clickhouse.client.api.ServerException;
+import java.util.Set;
 import org.apache.hc.core5.http.ConnectionRequestTimeoutException;
 import org.slf4j.Logger;
 import org.springframework.http.HttpStatus;
@@ -10,6 +12,13 @@ import org.springframework.http.HttpStatus;
  * means the server is overloaded, while anything else means ClickHouse itself failed.
  */
 public final class ClickHouseFailures {
+
+	/**
+	 * Server error codes that every row of an insert would meet, so inserting fewer rows cannot help: TIMEOUT_EXCEEDED
+	 * (159), MEMORY_LIMIT_EXCEEDED (241), TABLE_IS_READ_ONLY (242), TOO_MANY_PARTS (252), TOO_MANY_SIMULTANEOUS_QUERIES
+	 * (202), NETWORK_ERROR (210), SOCKET_TIMEOUT (209), NO_FREE_CONNECTION (203), QUERY_WAS_CANCELLED (394).
+	 */
+	private static final Set<Integer> SHARED_FAILURE_CODES = Set.of(159, 241, 242, 252, 202, 210, 209, 203, 394);
 
 	/**
 	 * Tells whether a call failed because no pooled connection became free within the connection request timeout, as
@@ -22,6 +31,23 @@ public final class ClickHouseFailures {
 		for (Throwable current = failure; current != null; current = current.getCause()) {
 			if (current instanceof ConnectionRequestTimeoutException) {
 				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Tells whether ClickHouse answered an insert with an error that may come from the rows themselves (a value it
+	 * cannot parse or store), as opposed to a failure every row would meet: no answer at all, or an overload, a
+	 * timeout or a read-only table. Only the first is worth retrying with fewer rows.
+	 *
+	 * @param failure what the client threw
+	 * @return {@code true} when the server answered with an error that fewer rows could avoid
+	 */
+	public static boolean isRejectedData(Throwable failure) {
+		for (Throwable current = failure; current != null; current = current.getCause()) {
+			if (current instanceof ServerException server) {
+				return !SHARED_FAILURE_CODES.contains(server.getCode());
 			}
 		}
 		return false;

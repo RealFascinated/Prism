@@ -3,6 +3,7 @@ package cc.fascinated.prism.analytics.ingest.commit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseTimestamps;
 import cc.fascinated.prism.analytics.clickhouse.write.ClickHouseInserter;
 import cc.fascinated.prism.analytics.clickhouse.write.EncodedRows;
 import cc.fascinated.prism.analytics.ingest.clickhouse.EventWriter;
@@ -139,6 +140,24 @@ class IngestCommitterTests extends IntegrationTestBase {
 			.isInstanceOfSatisfying(ApiException.class, (failure) -> assertThat(failure.getCode()).isEqualTo("server_busy"));
 	}
 
+	@Test
+	void regressionARequestClickHouseRefusesDoesNotFailTheRequestsSharingItsInsert() throws Exception {
+		IngestCommitter committer = committer(3, Duration.ofSeconds(10), 1 << 26);
+		UUID projectId = UUID.randomUUID();
+		CompletableFuture<Void> firstGood = CompletableFuture.runAsync(
+			() -> committer.commit(seriesBatch(projectId, UUID.randomUUID(), "first", true)));
+		CompletableFuture<Void> poison = CompletableFuture.runAsync(
+			() -> committer.commit(seriesBatch(projectId, UUID.randomUUID(), "poison", false)));
+		CompletableFuture<Void> secondGood = CompletableFuture.runAsync(
+			() -> committer.commit(seriesBatch(projectId, UUID.randomUUID(), "second", true)));
+		firstGood.get();
+		secondGood.get();
+		assertThatThrownBy(poison::get).isInstanceOf(ExecutionException.class).hasCauseInstanceOf(ApiException.class);
+		committer.stop();
+
+		assertThat(seriesCount(projectId)).isEqualTo(2);
+	}
+
 	private IngestCommitter committer(int maxRequests, Duration linger, int queueBytes) {
 		IngestCommitter committer = new IngestCommitter(new IngestCommitProperties(10_000, 1 << 24, maxRequests, linger,
 			queueBytes, Duration.ofSeconds(2), 2, Duration.ofSeconds(10)), inserter, ledger);
@@ -154,6 +173,21 @@ class IngestCommitterTests extends IntegrationTestBase {
 		}
 		return IngestBatch.of(BatchKey.of(projectId, batchId)).with(CommitTable.EVENTS,
 			EventWriter.encode(projectId, 30, NOW, validated));
+	}
+
+	private static IngestBatch seriesBatch(UUID projectId, UUID batchId, String metric, boolean valid) {
+		String seen = ClickHouseTimestamps.FORMATTER.format(NOW);
+		String row = valid ? "{\"project_id\":\"" + projectId + "\",\"metric\":\"" + metric
+			+ "\",\"fingerprint\":\"1\",\"kind\":\"gauge\",\"labels\":{},\"first_seen\":\"" + seen
+			+ "\",\"last_seen\":\"" + seen + "\"}\n" : "{\"project_id\":\"" + projectId + "\",\"kind\":\"nope\"}\n";
+		byte[] body = row.getBytes(StandardCharsets.UTF_8);
+		return IngestBatch.of(BatchKey.of(projectId, batchId)).with(CommitTable.METRIC_SERIES,
+			new EncodedRows(body, body.length, 1));
+	}
+
+	private long seriesCount(UUID projectId) {
+		return clickHouse.queryAll("SELECT count() AS total FROM metric_series WHERE project_id = '" + projectId + "'")
+			.get(0).getLong("total");
 	}
 
 	private long eventCount(UUID projectId) {

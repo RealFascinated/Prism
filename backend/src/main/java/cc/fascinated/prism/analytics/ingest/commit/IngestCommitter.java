@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.ingest.commit;
 
+import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseFailures;
 import cc.fascinated.prism.analytics.clickhouse.write.ClickHouseInserter;
 import cc.fascinated.prism.analytics.clickhouse.write.EncodedRows;
 import cc.fascinated.prism.common.exception.ApiException;
@@ -302,26 +303,38 @@ public class IngestCommitter implements SmartLifecycle {
 
 	private void writeTable(CommitTable table, List<Pending> group, Map<Pending, Progress> progress) {
 		List<Pending> members = new ArrayList<>();
-		List<EncodedRows> chunks = new ArrayList<>();
-		StringBuilder tokenSource = new StringBuilder(table.tableName());
 		for (Pending pending : group) {
-			EncodedRows rows = pending.batch().rows().get(table);
-			Progress state = progress.get(pending);
-			if (rows != null && state.needs(table)) {
+			if (pending.batch().rows().containsKey(table) && progress.get(pending).needs(table)) {
 				members.add(pending);
-				chunks.add(rows);
-				tokenSource.append(':').append(pending.batch().key().high()).append('.')
-					.append(pending.batch().key().low());
 			}
 		}
-		if (members.isEmpty()) {
-			return;
+		if (!members.isEmpty()) {
+			writeMembers(table, members, progress);
 		}
-		String token = HashUtils.sha256Hex(tokenSource.toString());
+	}
+
+	/**
+	 * Writes the rows of the members as one insert. When ClickHouse refuses the data of a merged insert, the members are
+	 * written in two halves, again and again, until the refused request is alone and fails by itself: one request with
+	 * a row ClickHouse cannot store never fails the requests that happened to share its window.
+	 */
+	private void writeMembers(CommitTable table, List<Pending> members, Map<Pending, Progress> progress) {
+		List<EncodedRows> chunks = new ArrayList<>();
+		StringBuilder tokenSource = new StringBuilder(table.tableName());
+		for (Pending member : members) {
+			chunks.add(member.batch().rows().get(table));
+			tokenSource.append(':').append(member.batch().key().high()).append('.').append(member.batch().key().low());
+		}
 		try {
-			insert(table, chunks, token);
+			insert(table, chunks, HashUtils.sha256Hex(tokenSource.toString()));
 			members.forEach((member) -> progress.get(member).markStored(table));
 		} catch (ApiException failure) {
+			if (members.size() > 1 && ClickHouseFailures.isRejectedData(failure)) {
+				int middle = members.size() / 2;
+				writeMembers(table, members.subList(0, middle), progress);
+				writeMembers(table, members.subList(middle, members.size()), progress);
+				return;
+			}
 			members.forEach((member) -> progress.get(member).fail(failure));
 		}
 	}
@@ -332,7 +345,8 @@ public class IngestCommitter implements SmartLifecycle {
 				inserter.insertGroup(table.tableName(), table.format(), table.columns(), chunks, token);
 				return;
 			} catch (ApiException failure) {
-				if (attempt == WRITE_ATTEMPTS || !INGEST_UNAVAILABLE.equals(failure.getCode())) {
+				if (attempt == WRITE_ATTEMPTS || !INGEST_UNAVAILABLE.equals(failure.getCode())
+					|| ClickHouseFailures.isRejectedData(failure)) {
 					throw failure;
 				}
 				LOGGER.warn("Insert into {} failed, trying once more", table.tableName());
