@@ -11,7 +11,7 @@ A panel's `query` is the query object without `from` and `to`: those come from t
 | `aggregation` | How each time bucket is reduced. Required unless `metrics` is used. See aggregations. |
 | `property` | A property to aggregate instead of the event value. Allowed only with some aggregations. |
 | `group_by` | Up to {{max_group_by}} fields to split by: property keys, `actor_id` or `event_name`. |
-| `actor_kind` | The kind of the actors that `actor_id` names, one the project enables (`generic` is always enabled). Required wherever `actor_id` is used in `group_by`, `property`, `filters`, `inner` or `cohort`; it also limits the events read to that kind. Not allowed with `usage` or `metrics`. |
+| `actor_kind` | The kind of the actors that `actor_id` names, one the project enables (`actor` is always enabled). Required wherever `actor_id` is used in `group_by`, `property`, `filters`, `inner` or `cohort`; it also limits the events read to that kind. Not allowed with `usage` or `metrics`. |
 | `actor_kind`, `stream`, `horizon_days`, `acquisition_dimension`, `acquisition_value` | Only with source `actors`, which has its own topic: see actors. Get the kinds and streams from `list_actor_kinds`. |
 | `filters` | Up to {{max_filters}} conditions every event must meet. See filters-and-variables. |
 | `interval` | Bucket width: {{intervals}}. Default `auto`, which picks a width from the time range. With `metrics`, only a time-series panel may set it. |

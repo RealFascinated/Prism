@@ -297,7 +297,7 @@ Lookups: `list_actor_kinds` for the kind and its streams. A cohort metric needs 
 	"title": "7-day retention",
 	"type": "stat",
 	"grid": { "x": 0, "y": 0, "w": 6, "h": 4 },
-	"query": { "source": "actors", "actor_kind": "generic", "aggregation": "retention", "horizon_days": [7] },
+	"query": { "source": "actors", "actor_kind": "actor", "aggregation": "retention", "horizon_days": [7] },
 	"display": { "format": "percent" }
 }
 ```

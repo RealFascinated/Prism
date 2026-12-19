@@ -1,6 +1,6 @@
 # Actor queries
 
-An `actors` query counts the actors of one kind instead of events. Set `source: "actors"` and `actor_kind` to a kind the project enables; `generic` is always enabled. Panels, `preview_panel` and `validate_dashboard` treat an actor query like any other query.
+An `actors` query counts the actors of one kind instead of events. Set `source: "actors"` and `actor_kind` to a kind the project enables; `actor` is always enabled. Panels, `preview_panel` and `validate_dashboard` treat an actor query like any other query.
 
 ## Choosing the kind before writing the query
 
@@ -134,7 +134,7 @@ Daily actors:
 	"title": "Daily actors",
 	"type": "timeseries",
 	"grid": { "x": 0, "y": 0, "w": 12, "h": 6 },
-	"query": { "source": "actors", "actor_kind": "generic", "aggregation": "dau", "interval": "1d" }
+	"query": { "source": "actors", "actor_kind": "actor", "aggregation": "dau", "interval": "1d" }
 }
 ```
 
@@ -146,7 +146,7 @@ Retention of a cohort at 7 days, over the whole range:
 	"title": "7-day retention",
 	"type": "stat",
 	"grid": { "x": 0, "y": 0, "w": 6, "h": 4 },
-	"query": { "source": "actors", "actor_kind": "generic", "aggregation": "retention", "horizon_days": [7] },
+	"query": { "source": "actors", "actor_kind": "actor", "aggregation": "retention", "horizon_days": [7] },
 	"display": { "format": "percent" }
 }
 ```

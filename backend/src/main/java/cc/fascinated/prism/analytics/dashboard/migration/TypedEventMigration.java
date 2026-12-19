@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.dashboard.migration;
 
-import cc.fascinated.prism.analytics.actor.service.ActorKindService;
+import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryCompiler;
 import cc.fascinated.prism.common.validation.VariableReferences;
 import java.util.HashSet;
@@ -12,8 +12,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Version 19 to 20: an actor ID is only unique within its kind, so event queries and actor-ID variables name the kind
- * they mean. Stored dashboards predate kinds, so this step sets the {@code generic} kind (the one every project has
- * and the one older events carry) wherever an actor ID is read as a field, which covers a filter, group, property,
+ * they mean. Stored dashboards predate kinds, so this step sets the generic kind, {@code actor} (the one every project
+ * has) wherever an actor ID is read as a field, which covers a filter, group, property,
  * metric, inner or cohort filter on {@code actor_id}, plus every actor-ID variable and every query filtered by one.
  * A string that only happens to equal an actor ID is left alone. {@code usage} and {@code metrics} queries read no
  * actors and are left alone too.
@@ -32,7 +32,7 @@ public class TypedEventMigration implements DashboardMigration {
 		for (JsonNode variable : document.path("variables")) {
 			if (variable instanceof ObjectNode variableObject
 				&& QueryCompiler.ACTOR_FIELD.equals(variable.path("property").asString())) {
-				variableObject.put(QueryCompiler.ACTOR_KIND_FIELD, ActorKindService.GENERIC_PRESET_ID);
+				variableObject.put(QueryCompiler.ACTOR_KIND_FIELD, ActorKindNames.GENERIC);
 				actorVariableNames.add(variable.path("name").asString());
 			}
 		}
@@ -40,7 +40,7 @@ public class TypedEventMigration implements DashboardMigration {
 			if (panel.path("query") instanceof ObjectNode query && isEventQuery(query)
 				&& (readsActorId(query) || bindsActorVariable(query.path("filters"), actorVariableNames)
 					|| bindsActorVariable(query.path("cohort").path("filters"), actorVariableNames))) {
-				query.put(QueryCompiler.ACTOR_KIND_FIELD, ActorKindService.GENERIC_PRESET_ID);
+				query.put(QueryCompiler.ACTOR_KIND_FIELD, ActorKindNames.GENERIC);
 			}
 		}
 	}

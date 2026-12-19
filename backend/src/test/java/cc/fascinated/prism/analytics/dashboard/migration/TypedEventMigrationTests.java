@@ -56,7 +56,7 @@ class TypedEventMigrationTests {
 
 		for (ObjectNode document : new ObjectNode[] {filter, groupBy, property, metric, inner, cohort}) {
 			migration.apply(document);
-			assertThat(kindOf(queryOf(document))).isEqualTo("generic");
+			assertThat(kindOf(queryOf(document))).isEqualTo("actor");
 		}
 	}
 
@@ -69,9 +69,9 @@ class TypedEventMigrationTests {
 
 		migration.apply(document);
 
-		assertThat(document.path("variables").get(0).path("actor_kind").asString()).isEqualTo("generic");
+		assertThat(document.path("variables").get(0).path("actor_kind").asString()).isEqualTo("actor");
 		assertThat(document.path("variables").get(1).has("actor_kind")).isFalse();
-		assertThat(kindOf(queryOf(document))).isEqualTo("generic");
+		assertThat(kindOf(queryOf(document))).isEqualTo("actor");
 	}
 
 	@ParameterizedTest

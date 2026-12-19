@@ -22,7 +22,11 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
+import cc.fascinated.prism.analytics.dashboard.migration.TypedEventMigration;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Queries against real events that went in through the ingest endpoint. The fixture, from a whole hour {@code h0}:
@@ -102,6 +106,17 @@ class QueryEndpointTests extends IntegrationTestBase {
 		String path = "/api/v1/projects/" + projectId + "/query";
 		assertProblem(owner.client().post(path, query("count", "1h", ",\"actor_kind\":\"player\"")), 400, "unknown_actor_kind");
 		assertProblem(suggestions("actor_id", "?actor_kind=player"), 400, "unknown_actor_kind");
+	}
+
+	@Test
+	void regressionMigratedGenericKindQueriesTheProjectsActorKind() throws Exception {
+		ObjectNode document = (ObjectNode) JsonMapper.builder().build().readTree("{\"schema_version\":19,"
+			+ "\"panels\":[{\"id\":\"p\",\"query\":" + query("count", "1d", ",\"group_by\":[\"actor_id\"]") + "}]}");
+		new TypedEventMigration().apply(document);
+		ObjectNode migrated = (ObjectNode) document.path("panels").get(0).path("query");
+
+		assertThat(migrated.path("actor_kind").asString()).isEqualTo(ActorKindNames.GENERIC);
+		assertThat(run(migrated.toString()).get("series").size()).isEqualTo(3);
 	}
 
 	private void ingest(UUID targetProject, String... events) throws Exception {

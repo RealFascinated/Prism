@@ -150,14 +150,14 @@ A dashboard of one actor kind: daily active actors and their 7-day retention. Ta
 			"title": "Daily actors",
 			"type": "timeseries",
 			"grid": { "x": 0, "y": 0, "w": 18, "h": 6 },
-			"query": { "source": "actors", "actor_kind": "generic", "aggregation": "dau", "interval": "1d" }
+			"query": { "source": "actors", "actor_kind": "actor", "aggregation": "dau", "interval": "1d" }
 		},
 		{
 			"id": "retention_7d",
 			"title": "7-day retention",
 			"type": "stat",
 			"grid": { "x": 18, "y": 0, "w": 6, "h": 6 },
-			"query": { "source": "actors", "actor_kind": "generic", "aggregation": "retention", "horizon_days": [7] },
+			"query": { "source": "actors", "actor_kind": "actor", "aggregation": "retention", "horizon_days": [7] },
 			"display": { "format": "percent" }
 		}
 	]

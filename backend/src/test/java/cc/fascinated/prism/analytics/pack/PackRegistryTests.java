@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.pack;
 
+import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -61,6 +62,7 @@ class PackRegistryTests {
 
 		assertThat(registry.list()).extracting(ProjectPack::type).containsExactly("generic", "minecraft", "synthetic");
 		assertThat(registry.require("generic").presets()).containsOnlyKeys("generic", "web");
+		assertThat(registry.require("generic").presets().get("generic").kind()).isEqualTo(ActorKindNames.GENERIC);
 		assertThat(registry.require("generic").pages()).isEmpty();
 		assertThat(registry.require("minecraft").presets().get("minecraft").mode())
 			.isEqualTo(ActorRules.Mode.LIFECYCLE);

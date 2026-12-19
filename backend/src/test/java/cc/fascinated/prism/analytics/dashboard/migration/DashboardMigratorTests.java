@@ -22,7 +22,7 @@ class DashboardMigratorTests {
 		new CanonicalDefaultsMigration(), new StatWholeRangeMigration(),
 		new SeriesNameMigration(), new ValueFormatMigration(), new RateAggregationMigration(), new MetricsSourceMigration(),
 		new LegendPositionMigration(), new SmoothLinesMigration(), new TimeSeriesMetricsMigration(), new HeatmapPanelMigration(),
-		new DisplayFormatsMigration(), new SharedCrosshairMigration(), new TypedEventMigration()));
+		new DisplayFormatsMigration(), new SharedCrosshairMigration(), new TypedEventMigration(), new GenericKindMigration()));
 
 	static Stream<Arguments> versionOneColumns() {
 		return Stream.of(
@@ -161,9 +161,9 @@ class DashboardMigratorTests {
 
 	@Test
 	void currentDocumentIsLeftAlone() {
-		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":20,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
+		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":21,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
 			+ "\"panels\":[{\"id\":\"a\",\"type\":\"stat\",\"query\":{\"source\":\"actors\",\"aggregation\":\"dau\","
-			+ "\"actor_kind\":\"generic\",\"interval\":\"1d\"}}]}");
+			+ "\"actor_kind\":\"actor\",\"interval\":\"1d\"}}]}");
 		String before = document.toString();
 
 		migrator.migrate(document, DashboardMigrator.CURRENT_VERSION);

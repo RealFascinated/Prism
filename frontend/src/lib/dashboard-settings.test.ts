@@ -55,7 +55,7 @@ describe("variableFormSchema", () => {
 		expect(
 			variableFormSchema([]).safeParse({
 				...actorVariable,
-				actorKind: "generic",
+				actorKind: "actor",
 			}).success
 		).toBe(true)
 	})

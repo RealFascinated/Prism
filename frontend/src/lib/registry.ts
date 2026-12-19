@@ -108,7 +108,7 @@ export function usePropertyValueSuggestions(
 }
 
 /**
- * Fills an empty actor kind with `generic` when that is the project's only enabled kind, so a
+ * Fills an empty actor kind with `actor` when that is the project's only enabled kind, so a
  * panel or variable never asks for a choice that does not exist. `setKind` must be stable.
  */
 export function useDefaultActorKind(
@@ -117,12 +117,12 @@ export function useDefaultActorKind(
 	setKind: (kind: string) => void
 ) {
 	const kinds = useQuery(actorKindsQuery(projectId)).data
-	const onlyGeneric = kinds?.length === 1 && kinds[0].kind === "generic"
+	const onlyActor = kinds?.length === 1 && kinds[0].kind === "actor"
 	useEffect(() => {
-		if (onlyGeneric && current === "") {
-			setKind("generic")
+		if (onlyActor && current === "") {
+			setKind("actor")
 		}
-	}, [onlyGeneric, current, setKind])
+	}, [onlyActor, current, setKind])
 }
 
 /** Metrics whose name starts with `prefix`, with their kind. */
