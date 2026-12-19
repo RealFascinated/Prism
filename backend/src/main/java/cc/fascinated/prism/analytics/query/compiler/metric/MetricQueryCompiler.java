@@ -63,6 +63,7 @@ public class MetricQueryCompiler {
 	private static final long FIVE_MINUTES_SECONDS = QueryInterval.FIVE_MINUTES.seconds();
 	private static final long ONE_HOUR_SECONDS = QueryInterval.ONE_HOUR.seconds();
 	private static final long ONE_DAY_SECONDS = QueryInterval.ONE_DAY.seconds();
+	private static final long MAX_SPREAD_BUCKETS = 60;
 	private static final String VALUE_COLUMN = "bucket_value";
 	private static final String WEIGHT_COLUMN = "bucket_weight";
 	private static final String SERIES_SCOPE = "project_id = {projectId:UUID} AND metric = {metric:String}";
@@ -318,11 +319,13 @@ public class MetricQueryCompiler {
 	/**
 	 * Builds the aggregation over the samples of one bucket and group.
 	 *
-	 * @param table whether the query is a table query, where an empty result must read as no value for aggregations
-	 *              that have no neutral value
+	 * @param table  whether the query is a table query, where an empty result must read as no value for aggregations
+	 *               that have no neutral value
+	 * @param spread whether the rows come from {@link #spreadSamples}, where the latest value is the one of the point
+	 *               that ended last rather than of the bucket start
 	 */
 	private static String aggregate(Aggregation aggregation, RatePer per, MetricKind kind, Rollup rollup,
-		boolean table) {
+		boolean table, boolean spread) {
 		String reduced = switch (aggregation) {
 			case SUM -> rollup.sumValue();
 			case RATE -> per.scale(kind == MetricKind.HISTOGRAM ? rollup.sumObservations() : rollup.sumValue(),
@@ -331,7 +334,7 @@ public class MetricQueryCompiler {
 				+ rollup.sumObservations() + ")";
 			case MIN -> rollup.minValue();
 			case MAX -> rollup.maxValue();
-			case LATEST -> rollup.lastValue();
+			case LATEST -> spread ? "argMax(point_value, point_timestamp)" : rollup.lastValue();
 			default -> throw new IllegalStateException("not a sample aggregation: " + aggregation);
 		};
 		boolean noNeutralValue = aggregation == Aggregation.MIN || aggregation == Aggregation.MAX
@@ -360,16 +363,58 @@ public class MetricQueryCompiler {
 				+ "\nFROM (\n" + bucketRows(scope, rollup, bucket + " AS " + QueryColumns.BUCKET) + "\n)\nGROUP BY "
 				+ String.join(", ", groupByColumns);
 		} else {
-			String reduced = aggregate(aggregation, per, kind, rollup, false);
+			boolean spread = spreads(kind, rollup);
+			String reduced = aggregate(aggregation, per, kind, rollup, false, spread);
 			List<String> select = new ArrayList<>();
 			select.add(bucket + " AS " + QueryColumns.BUCKET);
 			select.addAll(groupColumns);
 			select.add(reduced + " AS " + QueryColumns.METRIC);
-			sql = "SELECT " + String.join(", ", select) + "\n" + scope.from(rollup.samples(), rollup, List.of())
+			sql = "SELECT " + String.join(", ", select) + "\n"
+				+ scope.from(spread ? spreadSamples(window) : rollup.samples(), rollup, List.of())
 				+ "\nGROUP BY " + String.join(", ", groupByColumns);
 		}
 		return SeriesRanking.wrap(sql, groupColumns, aggregation.summedAcrossBuckets(),
 			queryProperties.maxGroups());
+	}
+
+	/**
+	 * Whether a series over the raw tables spreads each point over the buckets of its window. Counters and histograms
+	 * are stored as one increase per publish window, stamped at the window end, so a bucket narrower than the spacing of
+	 * the points would otherwise hold none and read 0. Gauges are readings, not increases, and rollups hold buckets of
+	 * at least 5 minutes, which every window ends inside of.
+	 */
+	private static boolean spreads(MetricKind kind, Rollup rollup) {
+		return rollup == Rollup.RAW && (kind == MetricKind.COUNTER || kind == MetricKind.HISTOGRAM);
+	}
+
+	/**
+	 * Builds the raw samples as one row per point and bucket its window {@code (end - duration, end]} overlaps, stamped
+	 * at the bucket start. {@code value}, {@code count} and {@code duration_ms} are cut in proportion to the overlap, so
+	 * the buckets of a point add up to the point and a rate of them divides by the seconds the data covers of the
+	 * bucket; {@code min} and {@code max} are kept, and {@code point_value} and {@code point_timestamp} are the point
+	 * itself for the latest value. A window longer than {@link #MAX_SPREAD_BUCKETS} buckets is spread over its last
+	 * ones, which bounds the rows per point; points stamped just after the range are read as their windows reach into
+	 * it.
+	 */
+	private static String spreadSamples(QueryWindow window) {
+		long stepMillis = window.interval().seconds() * MILLIS_PER_SECOND;
+		long maxSpanMillis = stepMillis * MAX_SPREAD_BUCKETS;
+		return "(SELECT project_id, metric, fingerprint,\n"
+			+ "fromUnixTimestamp64Milli(spread_bucket * " + stepMillis + ", 'UTC') AS timestamp,\n"
+			+ "point_value * spread_fraction AS value, point_count * spread_fraction AS count,\n"
+			+ "point_duration * spread_fraction AS duration_ms, min, max, point_value, point_timestamp\n"
+			+ "FROM (SELECT project_id, metric, fingerprint, point_value, point_count, point_duration, min, max,\n"
+			+ "point_timestamp, end_millis, span_millis, spread_bucket,\n"
+			+ "if(span_millis = 0, 1, (least(end_millis, (spread_bucket + 1) * " + stepMillis
+			+ ") - greatest(end_millis - span_millis, spread_bucket * " + stepMillis + ")) / span_millis) AS spread_fraction\n"
+			+ "FROM (SELECT project_id, metric, fingerprint, timestamp AS point_timestamp, value AS point_value,\n"
+			+ "count AS point_count, duration_ms AS point_duration, min, max,\n"
+			+ "toUnixTimestamp64Milli(timestamp) AS end_millis, least(toInt64(duration_ms), " + maxSpanMillis
+			+ ") AS span_millis\n"
+			+ "FROM metric_samples\nWHERE " + SERIES_SCOPE + " AND timestamp >= fromUnixTimestamp64Milli({from:Int64})"
+			+ " AND timestamp < fromUnixTimestamp64Milli({to:Int64} + " + maxSpanMillis + "))\n"
+			+ "ARRAY JOIN range(toUInt64(intDiv(end_millis - span_millis, " + stepMillis
+			+ ")), toUInt64(intDiv(end_millis - if(span_millis = 0, 0, 1), " + stepMillis + ")) + 1) AS spread_bucket)) AS spread_samples";
 	}
 
 	/**
@@ -406,6 +451,7 @@ public class MetricQueryCompiler {
 		List<String> sampleSelect = new ArrayList<>(keyColumns);
 		sampleSelect.set(0, bucket + " AS " + QueryColumns.BUCKET);
 		List<String> percentileSelect = new ArrayList<>(keyColumns);
+		boolean spread = spreads(kind, rollup);
 		boolean anySample = false;
 		boolean anyPercentile = false;
 		for (int index = 0; index < columns.size(); index++) {
@@ -415,12 +461,13 @@ public class MetricQueryCompiler {
 				percentileSelect.add(quantile(column.aggregation()) + " AS " + QueryColumns.metricAlias(index));
 			} else {
 				anySample = true;
-				sampleSelect.add(aggregate(column.aggregation(), column.per(), kind, rollup, false) + " AS " + QueryColumns.metricAlias(index));
+				sampleSelect.add(aggregate(column.aggregation(), column.per(), kind, rollup, false, spread) + " AS "
+					+ QueryColumns.metricAlias(index));
 			}
 		}
 		String groupClause = "\nGROUP BY " + String.join(", ", keyColumns);
 		String samples = !anySample ? null : "SELECT " + String.join(", ", sampleSelect) + "\n"
-			+ scope.from(rollup.samples(), rollup, List.of()) + groupClause;
+			+ scope.from(spread ? spreadSamples(window) : rollup.samples(), rollup, List.of()) + groupClause;
 		String percentiles = !anyPercentile ? null : "SELECT " + String.join(", ", percentileSelect) + "\nFROM (\n"
 			+ bucketRows(scope, rollup, bucket + " AS " + QueryColumns.BUCKET) + "\n)" + groupClause;
 		List<String> outer = new ArrayList<>(keyColumns);
@@ -460,7 +507,7 @@ public class MetricQueryCompiler {
 			if (column.aggregation().isPercentile()) {
 				percentileSelect.add(quantile(column.aggregation()) + " AS " + QueryColumns.metricAlias(index));
 			} else {
-				sampleSelect.add(aggregate(column.aggregation(), column.per(), kind, rollup, true) + " AS "
+				sampleSelect.add(aggregate(column.aggregation(), column.per(), kind, rollup, true, false) + " AS "
 					+ QueryColumns.metricAlias(index));
 			}
 		}

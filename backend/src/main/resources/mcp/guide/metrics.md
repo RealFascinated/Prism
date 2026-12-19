@@ -12,7 +12,7 @@ Metrics are numbers a service reports about itself on a schedule: request counts
 
 `list_metrics` returns the kind of every metric. An aggregation the kind cannot do is rejected with `aggregation_not_supported_for_kind` and the message lists the valid ones.
 
-- `sum` of a counter adds the deltas, so it is the number of things that happened in the bucket. `rate` divides that by the bucket width, in the `per` unit (`1s`, `1m`, `1h`, `1d`). The result is units per time, for example bytes per second or events per minute. The display format never converts between per-second and per-minute, so match it to `per`.
+- `sum` of a counter adds the deltas, so it is the number of things that happened in the bucket. A report covers the time since the previous one, and its delta is shared across the buckets that time overlaps, so a bucket narrower than the reporting interval still shows the true value. `rate` divides that by the time the reports cover in the bucket, in the `per` unit (`1s`, `1m`, `1h`, `1d`). The result is units per time, for example bytes per second or events per minute. The display format never converts between per-second and per-minute, so match it to `per`.
 - `latest` of a gauge is the newest report in the bucket; `avg`, `min` and `max` read the reports in the bucket. A bucket with no reports has no value (a gap). Do not `sum` a gauge: it adds levels together.
 - Histogram percentiles are computed from merged buckets, so they stay correct across clients, series and buckets. They are accurate to about 1% of the value. `sum` is the sum of all observations and `rate` the observation count per `per` unit.
 
