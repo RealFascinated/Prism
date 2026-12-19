@@ -68,9 +68,9 @@ function typeScriptSnippets(url: string): Array<Snippet> {
 	return [
 		{
 			label: "Install",
-			code: `bun add prism-analytics-client@0.3.0
+			code: `bun add prism-analytics-client@0.4.0
 # or
-npm i prism-analytics-client@0.3.0`,
+npm i prism-analytics-client@0.4.0`,
 		},
 		{
 			label: "Send an event",
