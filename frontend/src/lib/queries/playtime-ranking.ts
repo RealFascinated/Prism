@@ -1,3 +1,4 @@
+import { gamePlaceholder } from "./game-placeholder"
 import { queryOptions } from "@tanstack/react-query"
 import type { components } from "@/api/schema"
 import { api } from "../api"
@@ -36,6 +37,7 @@ export function playtimeRankingQuery(
 		limit: playtimeRankingLimit,
 	}
 	return queryOptions({
+		...gamePlaceholder(projectId, serverScope),
 		queryKey: queryKeys.playtimeRanking(projectId, request),
 		queryFn: async ({ signal }) => {
 			const { from, to } = resolveAt(range, new Date())

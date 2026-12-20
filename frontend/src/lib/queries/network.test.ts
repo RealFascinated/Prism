@@ -1,9 +1,11 @@
+import { QueryClient, QueryObserver } from "@tanstack/react-query"
 import { describe, expect, test } from "bun:test"
 import { ApiError } from "../api-error"
 import type { GameAnalyticsResponse } from "./game-analytics"
 import {
 	type PresenceRequestOptions,
 	pinOf,
+	presenceQuery,
 	presenceRequest,
 	presenceRetry,
 	thirtyDayPeakOptions,
@@ -112,4 +114,27 @@ describe("pinOf", () => {
 
 		expect(pinOf(answered)).toEqual(pin)
 	})
+})
+
+test("regression: a snapshot refresh keeps the last peak visible only within its server and project", () => {
+	const client = new QueryClient()
+	const initial = presenceQuery("project", thirtyDayPeakOptions(serverId, pin))
+	const answer = { from: pin.historyFrom, to: pin.asOf, elapsed_ms: 10 }
+	client.setQueryData(initial.queryKey, answer)
+	const observer = new QueryObserver(client, initial)
+	const nextPin = {
+		...pin,
+		asOf: "2026-12-17T12:00:00.000Z",
+		snapshotRevision: 43,
+	}
+	const next = thirtyDayPeakOptions(serverId, nextPin)
+	observer.setOptions(presenceQuery("project", next))
+	expect(observer.getCurrentResult().data).toEqual(answer)
+	observer.setOptions(presenceQuery("other", next))
+	expect(observer.getCurrentResult().data).toBeUndefined()
+	observer.setOptions(
+		presenceQuery("project", thirtyDayPeakOptions(undefined, nextPin))
+	)
+	expect(observer.getCurrentResult().data).toBeUndefined()
+	client.clear()
 })

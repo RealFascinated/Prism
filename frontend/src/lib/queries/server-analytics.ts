@@ -1,3 +1,4 @@
+import { gamePlaceholder } from "./game-placeholder"
 import { queryOptions } from "@tanstack/react-query"
 import { type TimeRange, resolveTimeRange } from "../time-range"
 import {
@@ -141,8 +142,7 @@ export function serverTelemetryRequest(
 
 /**
  * The query for one server metric over a range. The range is resolved when the query runs, so a
- * refresh reads the newest data; the key holds the range text, so a project, range or shape change
- * never serves another's results.
+ * refresh reads the newest data.
  *
  * @param projectId the project from the route
  * @param metric the metric to read
@@ -156,6 +156,7 @@ export function serverTelemetryQuery(
 	shape: ServerTelemetryShape
 ) {
 	return queryOptions({
+		...gamePlaceholder(projectId, metric, shape),
 		queryKey: queryKeys.gameAnalytics(projectId, {
 			view: "servers",
 			metric,
@@ -547,8 +548,7 @@ export function dailyServerEventTemplate(
 }
 
 /**
- * The query of a template over a range. The key holds the project, the template and the range text,
- * so a project, server or range change never serves another's results.
+ * The query of a template over a range. Relative ranges resolve on each refresh.
  *
  * @param projectId the project from the route
  * @param template the request without its range
@@ -560,6 +560,7 @@ export function serverAnalyticsQuery(
 	range: TimeRange
 ) {
 	return queryOptions({
+		...gamePlaceholder(projectId, template),
 		queryKey: queryKeys.gameAnalytics(projectId, {
 			view: "server",
 			template,

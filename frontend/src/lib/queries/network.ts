@@ -1,3 +1,4 @@
+import { gamePlaceholder } from "./game-placeholder"
 import { queryOptions } from "@tanstack/react-query"
 import type { components } from "@/api/schema"
 import { ApiError } from "../api-error"
@@ -155,7 +156,15 @@ export function presenceQuery(
 	projectId: string,
 	options: PresenceRequestOptions
 ) {
+	const { template, presence, interval, acquisitionDimension } = options
 	return queryOptions({
+		...gamePlaceholder(
+			projectId,
+			template,
+			presence,
+			interval,
+			acquisitionDimension
+		),
 		queryKey: presenceQueryKey(projectId, options),
 		queryFn: ({ signal }) =>
 			fetchGameAnalytics(
@@ -163,6 +172,7 @@ export function presenceQuery(
 				presenceRequest(options, new Date()),
 				signal
 			),
+		refetchOnWindowFocus: options.pin === undefined,
 		retry: presenceRetry,
 	})
 }

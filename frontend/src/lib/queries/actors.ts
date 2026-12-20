@@ -1,3 +1,4 @@
+import { gamePlaceholder } from "./game-placeholder"
 import { queryOptions } from "@tanstack/react-query"
 import type { components } from "@/api/schema"
 import { api } from "../api"
@@ -20,6 +21,7 @@ export function actorKindsQuery(projectId: string) {
 
 export function playerSearchQuery(projectId: string, query: string) {
 	return queryOptions({
+		...gamePlaceholder(projectId),
 		queryKey: queryKeys.playerSearch(projectId, query),
 		queryFn: async ({ signal }) =>
 			requireData(

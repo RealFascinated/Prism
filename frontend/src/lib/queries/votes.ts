@@ -1,3 +1,4 @@
+import { gamePlaceholder } from "./game-placeholder"
 import { queryOptions } from "@tanstack/react-query"
 import { z } from "zod"
 import type { components } from "@/api/schema"
@@ -199,6 +200,7 @@ function voteQuery(
 	build: (scope: VoteScope) => GameAnalyticsRequest
 ) {
 	return queryOptions({
+		...gamePlaceholder(projectId, shape, serverId, site),
 		queryKey: queryKeys.gameAnalytics(projectId, {
 			view: "votes",
 			shape,

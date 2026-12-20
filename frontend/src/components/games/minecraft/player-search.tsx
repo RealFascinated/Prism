@@ -32,7 +32,7 @@ export function PlayerSearch({ projectId }: { projectId: string }) {
 	})
 	return (
 		<Combobox
-			items={ready ? (players.data ?? []) : []}
+			items={term.length > 0 ? (players.data ?? []) : []}
 			filter={null}
 			autoHighlight
 			inputValue={input}
@@ -72,7 +72,11 @@ export function PlayerSearch({ projectId }: { projectId: string }) {
 				</ComboboxEmpty>
 				<ComboboxList>
 					{(player: Player) => (
-						<ComboboxItem key={player.actor_id} value={player}>
+						<ComboboxItem
+							key={player.actor_id}
+							value={player}
+							disabled={!ready || players.isPlaceholderData}
+						>
 							<span className="flex min-w-0 flex-col">
 								<span className="truncate font-medium">{player.name}</span>
 								<span className="font-mono text-[11px] break-all text-muted-foreground">

@@ -1,4 +1,5 @@
-import { useQueries, useQuery } from "@tanstack/react-query"
+import { useServerQueries } from "./use-server-queries"
+import { useQuery } from "@tanstack/react-query"
 import { GameQueryState } from "@/components/game-query-state"
 import { ServersTable } from "./servers-table"
 import { presenceQuery, type PresencePin } from "@/lib/queries/network"
@@ -33,7 +34,7 @@ type NetworkServersTableProps = {
 }
 
 export function NetworkServersTable(props: NetworkServersTableProps) {
-	const latestQueries = useQueries({
+	const latestQueries = useServerQueries({
 		queries: telemetryMetrics.map((metric) => ({
 			...serverTelemetryQuery(props.projectId, metric, props.range, "latest"),
 			refetchInterval: props.refetchInterval,

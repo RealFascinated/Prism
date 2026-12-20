@@ -1,4 +1,4 @@
-import { useQueries } from "@tanstack/react-query"
+import { useServerQueries } from "./use-server-queries"
 import { GameQueryState } from "@/components/game-query-state"
 import { TimeSeriesChart } from "@/components/time-series-chart"
 import type { GameAnalyticsResponse } from "@/lib/queries/game-analytics"
@@ -45,7 +45,7 @@ export function ServerHealth(props: ServerHealthProps) {
 	const charts = healthChartsOf(props.server.software)
 	// Every line is its own query: one metric can be drawn with several aggregations.
 	const lines = charts.flatMap((chart) => chart.lines)
-	const queries = useQueries({
+	const queries = useServerQueries({
 		queries: lines.map((line) => ({
 			...serverAnalyticsQuery(
 				props.projectId,

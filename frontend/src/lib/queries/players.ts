@@ -1,3 +1,4 @@
+import { gamePlaceholder } from "./game-placeholder"
 import { queryOptions } from "@tanstack/react-query"
 import type { components } from "@/api/schema"
 import { type TimeRange } from "../time-range"
@@ -163,7 +164,7 @@ export function withInstants(
 
 /**
  * The query for a template over a range. The key holds the project, the template and the range
- * text, so a project switch, a new server filter or a new range never serves another's results.
+ * text so each range refreshes independently.
  *
  * @param projectId the project from the route
  * @param template the request without its range
@@ -175,6 +176,7 @@ export function playerQuery(
 	range: TimeRange
 ) {
 	return queryOptions({
+		...gamePlaceholder(projectId, template),
 		queryKey: queryKeys.gameAnalytics(projectId, {
 			view: "players",
 			template,

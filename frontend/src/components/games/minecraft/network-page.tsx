@@ -6,7 +6,6 @@ import { useEffect } from "react"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
 import { GameQueryState } from "@/components/game-query-state"
 import { useLocale } from "@/components/locale-provider"
-import { Skeleton } from "@/components/ui/skeleton"
 import {
 	gameRefreshIntervalMs,
 	resolveGameRange,
@@ -50,8 +49,7 @@ import {
  * The Network page: the project's landing page for Minecraft. It shows the network's players
  * online, a compact activity summary, the servers table and where players come from. Per-server
  * detail lives on the Servers page. The first answer, the online series, pins the instant and the
- * snapshot, and every other card reads that same pin, so the page never mixes two instants. A
- * moved snapshot re-reads the pin and the cards follow it.
+ * snapshot. Cards keep their previous values visible while the new snapshot loads.
  *
  * @param props the project, the page range and URL state from the route
  */
@@ -341,35 +339,26 @@ function ActivityFigure({
 				{Icon && <Icon aria-hidden className="size-4" />}
 				{item.label}
 			</dt>
-			<dd className="mt-1 flex flex-col gap-1">
-				{item.pending ? (
-					<Skeleton
-						aria-busy="true"
-						className={Icon ? "h-9 w-20" : "h-7 w-14"}
-					/>
-				) : (
-					<>
-						<span
-							className={
-								Icon
-									? "text-3xl font-medium tracking-tight num"
-									: "text-xl font-medium num"
-							}
-						>
-							{item.value}
-						</span>
-						{item.detail !== undefined && (
-							<span
-								className={
-									item.warn
-										? "text-xs text-destructive"
-										: "text-xs text-muted-foreground"
-								}
-							>
-								{item.detail}
-							</span>
-						)}
-					</>
+			<dd aria-busy={item.pending} className="mt-1 flex flex-col gap-1">
+				<span
+					className={
+						Icon
+							? "text-3xl font-medium tracking-tight num"
+							: "text-xl font-medium num"
+					}
+				>
+					{item.value}
+				</span>
+				{item.detail !== undefined && (
+					<span
+						className={
+							item.warn
+								? "text-xs text-destructive"
+								: "text-xs text-muted-foreground"
+						}
+					>
+						{item.detail}
+					</span>
 				)}
 			</dd>
 		</div>

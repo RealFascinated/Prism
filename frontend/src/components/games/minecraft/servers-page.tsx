@@ -1,10 +1,6 @@
+import { useServerQueries } from "./use-server-queries"
 import { Timestamp } from "@/components/timestamp"
-import {
-	useMutation,
-	useQueries,
-	useQuery,
-	useQueryClient,
-} from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useMemo, useState } from "react"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { FilterChips } from "@/components/filter-chips"
@@ -102,13 +98,13 @@ export function ServersPage({
 		[activeServers.data, archivedServers.data]
 	)
 
-	const latestQueries = useQueries({
+	const latestQueries = useServerQueries({
 		queries: telemetryMetrics.map((metric) => ({
 			...serverTelemetryQuery(projectId, metric, range, "latest"),
 			refetchInterval: refreshInterval,
 		})),
 	})
-	const seriesQueries = useQueries({
+	const seriesQueries = useServerQueries({
 		queries: telemetryMetrics.map((metric) => ({
 			...serverTelemetryQuery(projectId, metric, range, "series"),
 			refetchInterval: refreshInterval,
@@ -145,7 +141,7 @@ export function ServersPage({
 		proxyOnline.data
 	)
 	const previousRange = shiftTimeRange(range, "back", new Date(now))
-	const previousQueries = useQueries({
+	const previousQueries = useServerQueries({
 		queries: telemetryMetrics.map((metric) => ({
 			...serverTelemetryQuery(
 				projectId,

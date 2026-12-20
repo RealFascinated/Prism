@@ -1,3 +1,4 @@
+import { gamePlaceholder } from "./game-placeholder"
 import { queryOptions } from "@tanstack/react-query"
 import type { components } from "@/api/schema"
 import { api } from "../api"
@@ -40,7 +41,7 @@ export async function fetchGameAnalytics(
 /**
  * The query for one request. The key holds the project and the whole request, so one project's
  * results never serve another and a changed range, filter, stream, kind, horizon or measure
- * loads again. Previous data is not kept as placeholder: a switched project must not show old rows.
+ * loads again.
  *
  * @param projectId the project from the route
  * @param request the structured query, including its range
@@ -50,6 +51,12 @@ export function gameAnalyticsQuery(
 	request: GameAnalyticsRequest
 ) {
 	return queryOptions({
+		...gamePlaceholder(
+			projectId,
+			request.source,
+			request.server_scope,
+			request.filters
+		),
 		queryKey: queryKeys.gameAnalytics(projectId, request),
 		queryFn: ({ signal }) => fetchGameAnalytics(projectId, request, signal),
 	})

@@ -1,3 +1,4 @@
+import { gamePlaceholder } from "./game-placeholder"
 import { queryOptions } from "@tanstack/react-query"
 import { formatValue } from "../formats"
 import type { TimeRange } from "../time-range"
@@ -114,8 +115,7 @@ export function domainTableRequest(scope: DomainScope): GameAnalyticsRequest {
 }
 
 /**
- * The trend query for a range, resolved when it runs so a refresh reads the newest data. The key
- * holds the range and server, so a project, range or server change never serves another's answer.
+ * The trend query for a range, resolved when it runs so a refresh reads the newest data.
  *
  * @param projectId the project from the route
  * @param range the page range, or the previous period for the comparison
@@ -160,6 +160,7 @@ function domainQuery(
 	serverId: string | undefined
 ) {
 	return queryOptions({
+		...gamePlaceholder(projectId, shape, serverId),
 		queryKey: queryKeys.gameAnalytics(projectId, {
 			view: "domains",
 			shape,
