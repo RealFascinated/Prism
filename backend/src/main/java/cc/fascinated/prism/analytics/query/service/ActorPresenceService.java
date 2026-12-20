@@ -269,11 +269,12 @@ public class ActorPresenceService {
 	 * Answers the presence series from one statement whose rows are bucket rows and, at bucket {@code -1}, one summary row
 	 * per series. With {@code group_by server} the servers are ranked by their peak and only the first {@code maxGroups} are
 	 * returned; the rest are counted, not summed. Limit each sweep to one thread so concurrent dashboard panels share
-	 * execution capacity.
+	 * execution capacity. The sweep reads one session table with fixed predicates, so skip the cost of estimating
+	 * selectivity from column statistics on every refresh.
 	 */
 	private PresenceResult series(ActorPresencePlan plan, ActorScan scan, QuerySettings settings, Frame frame) {
 		QueryResult<ClickHouseRow> rows = this.queryRunner.run(ActorPresenceSql.series(plan, scan,
-			this.queryProperties.maxGroups(), settings.serverSetting("max_threads", "1")));
+			this.queryProperties.maxGroups(), settings.serverSetting("max_threads", "1").serverSetting("use_statistics", "0")));
 		Map<String, Map<Long, QueryRow>> buckets = new HashMap<>();
 		Map<String, QueryRow> summaryBySeries = new HashMap<>();
 		BucketColumns bucketColumns = new BucketColumns(rows.column("ccu"), rows.column("pcu"), rows.column("peak_at"));

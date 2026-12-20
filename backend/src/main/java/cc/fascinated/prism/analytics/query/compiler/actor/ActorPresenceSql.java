@@ -77,12 +77,7 @@ public final class ActorPresenceSql {
 			+ "ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS next_ts";
 		String peak = ranked ? ", max(level) OVER (PARTITION BY series) AS series_peak" : "";
 		String sql = "WITH " + sessionRanges(plan, !ranked) + ", "
-			+ "bounds AS (SELECT series, actor_id, ts, delta FROM ranges "
-			+ "ARRAY JOIN [range_start, range_end] AS ts, [toInt8(1), toInt8(-1)] AS delta), "
-			+ "steps AS (SELECT series, ts, multiIf(delta = 1 AND covered = 1, 1, delta = -1 AND covered = 0, -1, 0) AS net "
-			+ "FROM (SELECT series, ts, delta, sum(delta) OVER (PARTITION BY series, actor_id ORDER BY ts ASC, delta DESC "
-			+ "ROWS UNBOUNDED PRECEDING) AS covered FROM bounds)), "
-			+ "points AS (SELECT series, ts, sum(net) AS net_change FROM steps WHERE net != 0 GROUP BY series, ts), "
+			+ presencePoints(plan)
 			+ "running AS (SELECT series, ts, sum(net_change) OVER (PARTITION BY series ORDER BY ts ASC "
 			+ "ROWS UNBOUNDED PRECEDING) AS level FROM points), "
 			+ "levels AS (SELECT series, ts, level, " + first + peak + " FROM running), "
@@ -109,6 +104,25 @@ public final class ActorPresenceSql {
 			sql += "SELECT series, bucket_index AS bucket, ccu, pcu, peak_at, peak, peak_time, current_count FROM summary";
 		}
 		return new ActorStatement("series", sql, parameters(plan, scan, maxGroups), settings);
+	}
+
+	/**
+	 * Actor-scope publication already removes overlaps across streams. Partition visits can still overlap for
+	 * one actor, so only those need a coverage sweep before adding their changes to the server total.
+	 *
+	 * @param plan the requested scope
+	 */
+	private static String presencePoints(ActorPresencePlan plan) {
+		if (!plan.partitionScope()) {
+			return "points AS (SELECT series, ts, sum(delta) AS net_change FROM ranges "
+				+ "ARRAY JOIN [range_start, range_end] AS ts, [toInt8(1), toInt8(-1)] AS delta GROUP BY series, ts), ";
+		}
+		return "bounds AS (SELECT series, actor_id, ts, delta FROM ranges "
+			+ "ARRAY JOIN [range_start, range_end] AS ts, [toInt8(1), toInt8(-1)] AS delta), "
+			+ "steps AS (SELECT series, ts, multiIf(delta = 1 AND covered = 1, 1, delta = -1 AND covered = 0, -1, 0) AS net "
+			+ "FROM (SELECT series, ts, delta, sum(delta) OVER (PARTITION BY series, actor_id ORDER BY ts ASC, delta DESC "
+			+ "ROWS UNBOUNDED PRECEDING) AS covered FROM bounds)), "
+			+ "points AS (SELECT series, ts, sum(net) AS net_change FROM steps WHERE net != 0 GROUP BY series, ts), ";
 	}
 
 	/**

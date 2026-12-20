@@ -158,9 +158,22 @@ class ActorPresenceTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void networkPresenceCombinesTouchingVisitsAtTheSameInstant() {
+		long start = ACTIVITY.toEpochMilli();
+		insertSession(SessionInterval.Scope.ACTOR, "", start, start + 1_000L);
+		insertSession(SessionInterval.Scope.ACTOR, "", start + 1_000L, start + 2_000L);
+
+		PresenceResult result = presence("presence_series", DAY_START, DAY_END, "\"interval\":\"1h\",", "");
+
+		assertThat(result.series().getFirst().peak()).isEqualTo(1L);
+		assertThat(result.series().getFirst().peakTime()).isEqualTo(start);
+	}
+
+	@Test
 	void regressionServerFilteredSeriesReportsThatServersPeak() {
 		long start = ACTIVITY.toEpochMilli();
-		insertServerSession("server-one", start, start + 3_600_000L);
+		insertSession(SessionInterval.Scope.PARTITION, "server-one", start, start + 3_600_000L);
+		insertSession(SessionInterval.Scope.PARTITION, "server-one", start + 1_000L, start + 2_000L);
 
 		PresenceResult result = presence("presence_series", DAY_START, DAY_END, "\"interval\":\"1h\","
 			+ "\"filters\":[{\"property\":\"server\",\"op\":\"eq\",\"value\":\"server-one\"}],", "");
@@ -255,8 +268,8 @@ class ActorPresenceTests extends IntegrationTestBase {
 		return presence.query(projectId, projects.findById(projectId).orElseThrow(), request);
 	}
 
-	private void insertServerSession(String serverId, long startMillis, long endMillis) {
-		SessionRow row = new SessionRow(projectId, KIND, "actor-one", "backend", SessionInterval.Scope.PARTITION,
+	private void insertSession(SessionInterval.Scope scope, String serverId, long startMillis, long endMillis) {
+		SessionRow row = new SessionRow(projectId, KIND, "actor-one", "backend", scope,
 			serverId, 1L, false, startMillis, endMillis, endMillis, List.of(new Range(startMillis, endMillis)), List.of(),
 			0L, SessionInterval.CloseReason.QUIT, false, false, false, Map.of(), RETENTION_DAYS);
 		SessionFixtures.insertStoredSessions(client, List.of(row));

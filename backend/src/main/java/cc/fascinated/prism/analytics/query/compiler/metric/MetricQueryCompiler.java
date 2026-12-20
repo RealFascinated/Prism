@@ -445,14 +445,12 @@ public class MetricQueryCompiler {
 	private String tableBucketRows(Scope scope, Rollup rollup) {
 		List<String> groups = scope.groupColumns();
 		String range = " WHERE " + SERIES_SCOPE + " AND " + timeRange(rollup);
-		String buckets = "SELECT fingerprint, " + BUCKET_VALUE + " AS " + VALUE_COLUMN + ", " + rollup.bucketCount() + " AS "
-			+ WEIGHT_COLUMN + " FROM " + rollup.buckets() + range
-			+ "\nUNION ALL\nSELECT fingerprint, toFloat64(0) AS " + VALUE_COLUMN + ", " + rollup.zeroCount()
-			+ " AS " + WEIGHT_COLUMN + " FROM " + rollup.samples() + range + " AND " + rollup.zeroCount() + " > 0";
 		return "SELECT " + String.join(", ", groups) + ", " + VALUE_COLUMN + ", " + WEIGHT_COLUMN + " FROM (\n"
-			+ "SELECT fingerprint, " + VALUE_COLUMN + ", sum(" + WEIGHT_COLUMN + ") AS " + WEIGHT_COLUMN + "\nFROM (\n"
-			+ buckets + "\n) GROUP BY fingerprint, " + VALUE_COLUMN + "\n) AS buckets"
-			+ scope.seriesJoin(scope.seriesWhere());
+			+ "SELECT fingerprint, " + BUCKET_VALUE + " AS " + VALUE_COLUMN + ", sum(" + rollup.bucketCount() + ") AS "
+			+ WEIGHT_COLUMN + " FROM " + rollup.buckets() + range + " GROUP BY fingerprint, idx"
+			+ "\nUNION ALL\nSELECT fingerprint, toFloat64(0) AS " + VALUE_COLUMN + ", sum(" + rollup.zeroCount()
+			+ ") AS " + WEIGHT_COLUMN + " FROM " + rollup.samples() + range + " AND " + rollup.zeroCount() + " > 0"
+			+ " GROUP BY fingerprint\n) AS buckets" + scope.seriesJoin(scope.seriesWhere());
 	}
 
 	private static String timeRange(Rollup rollup) {
@@ -547,6 +545,7 @@ public class MetricQueryCompiler {
 			if (groupedRaw) {
 				serverSettings = new LinkedHashMap<>(serverSettings);
 				serverSettings.put("max_threads", "2");
+				serverSettings.put("use_statistics", "0"); // Estimating both raw scans costs more than the label join saves.
 			}
 		}
 		List<String> outer = new ArrayList<>(groupColumns);
