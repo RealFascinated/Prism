@@ -36,7 +36,10 @@ import {
 	countOptions,
 	isTelemetryTruncated,
 	latestByServer,
-	onlineCountsByServer,
+	isProxySoftware,
+	proxyOnlineNowQuery,
+	proxyOnlineComparisonQuery,
+	serverOnlineCounts,
 	resolveAt,
 	telemetryMetrics,
 	type ServerRow,
@@ -129,7 +132,16 @@ export function ServersPage({
 		enabled: onlinePin !== undefined,
 		refetchInterval: refreshInterval,
 	})
-	const onlineByServer = onlineCountsByServer(serverOnlineQuery.data)
+	const proxyOnline = useQuery({
+		...proxyOnlineNowQuery(projectId),
+		enabled: servers.some((server) => isProxySoftware(server.software)),
+		refetchInterval: refreshInterval,
+	})
+	const onlineByServer = serverOnlineCounts(
+		servers,
+		serverOnlineQuery.data,
+		proxyOnline.data
+	)
 	const previousRange = shiftTimeRange(range, "back", new Date(now))
 	const previousQueries = useQueries({
 		queries: telemetryMetrics.map((metric) => ({
@@ -174,6 +186,20 @@ export function ServersPage({
 	})
 	const rows = buildServerRows(servers, clock, telemetry)
 	const rowsInScope = scopeRowsToServer(rows, search.server)
+	const proxyRows = rowsInScope.filter((row) => isProxySoftware(row.software))
+	const showsProxies = proxyRows.length > 0
+	const showsBackends =
+		!showsProxies || rowsInScope.some((row) => !isProxySoftware(row.software))
+	const proxyHistory = useQuery({
+		...proxyOnlineComparisonQuery(projectId, range),
+		enabled: showsProxies,
+		refetchInterval: refreshInterval,
+	})
+	const previousProxyHistory = useQuery({
+		...proxyOnlineComparisonQuery(projectId, previousRange ?? range),
+		enabled: showsProxies && compare && previousRange !== null,
+	})
+
 	const visibleRows = deletedLast(
 		narrowRows(
 			narrowRows(rowsInScope, (row) => row.software, softwareChoice),
@@ -192,7 +218,14 @@ export function ServersPage({
 	})
 
 	const serverQueries = [activeServers, archivedServers]
-	const onlineQueries = [networkOnlineQuery, serverOnlineQuery]
+	const onlineQueries = [
+		networkOnlineQuery,
+		serverOnlineQuery,
+		...(showsProxies ? [proxyOnline, proxyHistory] : []),
+		...(showsProxies && compare && previousRange !== null
+			? [previousProxyHistory]
+			: []),
+	]
 	const anyFetching = [
 		...serverQueries,
 		...latestQueries,
@@ -252,7 +285,9 @@ export function ServersPage({
 		const serverId = series.group?.server
 		if (
 			serverId === undefined ||
-			!rowsInScope.some((row) => row.id === serverId)
+			!rowsInScope.some(
+				(row) => row.id === serverId && !isProxySoftware(row.software)
+			)
 		) {
 			return []
 		}
@@ -268,6 +303,17 @@ export function ServersPage({
 			},
 		]
 	})
+	const proxyTimestamps = proxyHistory.data?.timestamps ?? []
+	const proxySeries = proxyRows.map((row) => ({
+		name: serverRowLabel(row).name,
+		values: alignedValues(proxyHistory.data, row.id, proxyTimestamps.length),
+		previousValues: alignedValues(
+			previousProxyHistory.data,
+			row.id,
+			proxyTimestamps.length
+		),
+	}))
+
 	const truncated = [...latestQueries, ...seriesQueries].some(
 		(query) => query.data !== undefined && isTelemetryTruncated(query.data)
 	)
@@ -311,6 +357,7 @@ export function ServersPage({
 			networkOnlineQuery.error !== null || serverOnlineQuery.error !== null,
 	}
 	const busiest = rowsInScope
+		.filter((row) => !isProxySoftware(row.software))
 		.map((row) => ({
 			row,
 			online: onlineByServer.get(row.id) ?? null,
@@ -412,66 +459,88 @@ export function ServersPage({
 					)}
 				</GameQueryState>
 			</TablePanel>
-			<ServerComparison
-				figures={[
-					{
-						label: "Servers reporting",
-						pending: activeServers.isPending,
-						value: figure(
-							counted.filter((row) => row.status === "reporting").length,
-							"number",
-							0,
-							locale
-						),
-						detail: `of ${figure(counted.length, "number", 0, locale)}`,
-					},
-					{
-						label: "Most online",
-						pending: onlineState.pending,
-						value: onlineState.failed
-							? "–"
-							: figure(busiest?.online ?? null, "number", 0, locale),
-						detail: onlineStale ? (
-							<>
-								No data since <Timestamp value={onlinePin.asOf} />
-							</>
-						) : busiest === undefined ? undefined : (
-							serverRowLabel(busiest.row).name
-						),
-						warn: onlineStale,
-					},
-					{
-						label: "Lowest TPS",
-						pending: latestQueries.some((query) => query.isPending),
-						value: figure(lowest?.tick ?? null, "number", 1, locale),
-						detail:
-							lowestRow === undefined
-								? undefined
-								: serverRowLabel(lowestRow).name,
-					},
-					{
-						label: "Highest MSPT p95",
-						pending: latestQueries.some((query) => query.isPending),
-						value: figure(slowest?.msptValue ?? null, "number", 1, locale),
-						detail:
-							slowest === undefined ? undefined : serverRowLabel(slowest).name,
-					},
-				]}
-				title="Players online by server"
-				size="main"
-				series={onlineSeries}
-				timestamps={onlineTimestamps}
-				bucketSeconds={bucketSecondsOf(onlineTimestamps, chartFrom, chartTo)}
-				from={chartFrom}
-				to={chartTo}
-				compare={compare}
-				decimals={0}
-				locale={locale}
-				pending={serverOnlineQuery.isPending}
-				error={serverOnlineQuery.error ?? networkOnlineQuery.error}
-				onRetry={() => void serverOnlineQuery.refetch()}
-				emptyMessage="No players online in this range."
-			/>
+			{showsBackends && (
+				<ServerComparison
+					figures={[
+						{
+							label: "Servers reporting",
+							pending: activeServers.isPending,
+							value: figure(
+								counted.filter((row) => row.status === "reporting").length,
+								"number",
+								0,
+								locale
+							),
+							detail: `of ${figure(counted.length, "number", 0, locale)}`,
+						},
+						{
+							label: "Most online",
+							pending: onlineState.pending,
+							value: onlineState.failed
+								? "–"
+								: figure(busiest?.online ?? null, "number", 0, locale),
+							detail: onlineStale ? (
+								<>
+									No data since <Timestamp value={onlinePin.asOf} />
+								</>
+							) : busiest === undefined ? undefined : (
+								serverRowLabel(busiest.row).name
+							),
+							warn: onlineStale,
+						},
+						{
+							label: "Lowest TPS",
+							pending: latestQueries.some((query) => query.isPending),
+							value: figure(lowest?.tick ?? null, "number", 1, locale),
+							detail:
+								lowestRow === undefined
+									? undefined
+									: serverRowLabel(lowestRow).name,
+						},
+						{
+							label: "Highest MSPT p95",
+							pending: latestQueries.some((query) => query.isPending),
+							value: figure(slowest?.msptValue ?? null, "number", 1, locale),
+							detail:
+								slowest === undefined
+									? undefined
+									: serverRowLabel(slowest).name,
+						},
+					]}
+					title="Players online by server"
+					size="main"
+					series={onlineSeries}
+					timestamps={onlineTimestamps}
+					bucketSeconds={bucketSecondsOf(onlineTimestamps, chartFrom, chartTo)}
+					from={chartFrom}
+					to={chartTo}
+					compare={compare}
+					decimals={0}
+					locale={locale}
+					pending={serverOnlineQuery.isPending}
+					error={serverOnlineQuery.error ?? networkOnlineQuery.error}
+					onRetry={() => void serverOnlineQuery.refetch()}
+					emptyMessage="No players online in this range."
+				/>
+			)}
+			{showsProxies && (
+				<ServerComparison
+					title="Players online by proxy"
+					size="main"
+					series={proxySeries}
+					timestamps={proxyTimestamps}
+					bucketSeconds={bucketSecondsOf(proxyTimestamps, chartFrom, chartTo)}
+					from={chartFrom}
+					to={chartTo}
+					compare={compare && previousProxyHistory.data !== undefined}
+					decimals={0}
+					locale={locale}
+					pending={proxyHistory.isPending}
+					error={proxyHistory.error}
+					onRetry={() => void proxyHistory.refetch()}
+					emptyMessage="No proxy player counts reported in this range."
+				/>
+			)}
 			{showsTicks && (
 				<PanelGrid columns={2}>
 					<ServerComparison

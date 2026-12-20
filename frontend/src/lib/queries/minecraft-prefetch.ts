@@ -40,6 +40,9 @@ import {
 } from "./retention"
 import {
 	hasBackendTelemetry,
+	isProxySoftware,
+	proxyOnlineNowQuery,
+	proxyOnlineSeriesQuery,
 	proxyHeartbeatEvent,
 	serverAnalyticsQuery,
 	dailyServerEventTemplate,
@@ -322,51 +325,48 @@ export function prefetchServerDetailPage(
 	const compare = search.compare === true
 	const seriesOptions = networkSeriesOptions(serverId, range)
 	const seriesKey = presenceQueryKey(projectId, seriesOptions)
-	const seriesPrefetch = queryClient.prefetchQuery(
-		presenceQuery(projectId, seriesOptions)
-	)
-	const independent: Promise<unknown>[] = [
-		seriesPrefetch,
-		queryClient.prefetchQuery(serverVisitsQuery(projectId, serverId, range)),
-		queryClient.prefetchQuery(
-			serverAnalyticsQuery(
-				projectId,
-				{
-					source: "events",
-					event_name: proxyHeartbeatEvent,
-					metrics: [{ key: "value", aggregation: "count" }],
-				},
-				range
-			)
-		),
-		queryClient.prefetchQuery(
-			serverAnalyticsQuery(
-				projectId,
-				{
-					source: "metrics",
-					metric: serverGauge.online,
-					metrics: [{ key: "value", aggregation: "max" }],
-					group_by: ["server"],
-				},
-				range
-			)
-		),
-		queryClient.prefetchQuery(
-			serverAnalyticsQuery(
-				projectId,
-				dailyServerEventTemplate(serverId, "player.quit"),
-				range
-			)
-		),
-		queryClient.prefetchQuery(
-			serverAnalyticsQuery(
-				projectId,
-				dailyServerEventTemplate(serverId, "player.death"),
-				range
-			)
-		),
-	]
-	const work = (async () => {
+	const prefetchVisits = () =>
+		Promise.all([
+			queryClient.prefetchQuery(serverVisitsQuery(projectId, serverId, range)),
+			queryClient.prefetchQuery(
+				serverAnalyticsQuery(
+					projectId,
+					{
+						source: "events",
+						event_name: proxyHeartbeatEvent,
+						metrics: [{ key: "value", aggregation: "count" }],
+					},
+					range
+				)
+			),
+			queryClient.prefetchQuery(
+				serverAnalyticsQuery(
+					projectId,
+					{
+						source: "metrics",
+						metric: serverGauge.online,
+						metrics: [{ key: "value", aggregation: "max" }],
+						group_by: ["server"],
+					},
+					range
+				)
+			),
+			queryClient.prefetchQuery(
+				serverAnalyticsQuery(
+					projectId,
+					dailyServerEventTemplate(serverId, "player.quit"),
+					range
+				)
+			),
+			queryClient.prefetchQuery(
+				serverAnalyticsQuery(
+					projectId,
+					dailyServerEventTemplate(serverId, "player.death"),
+					range
+				)
+			),
+		])
+	return (async () => {
 		const [active, archived] = await Promise.all([
 			queryClient
 				.ensureQueryData(minecraftServersQuery(projectId, false))
@@ -378,9 +378,32 @@ export function prefetchServerDetailPage(
 		const server = [...active, ...archived].find(
 			(candidate) => candidate.id === serverId
 		)
-		if (hasBackendTelemetry(server?.software)) {
+		if (server === undefined) {
+			return
+		}
+		if (isProxySoftware(server.software)) {
+			await Promise.all([
+				queryClient.prefetchQuery(proxyOnlineNowQuery(projectId, serverId)),
+				queryClient.prefetchQuery(
+					proxyOnlineSeriesQuery(projectId, serverId, range)
+				),
+				...(compare && previousRange !== null
+					? [
+							queryClient.prefetchQuery(
+								proxyOnlineSeriesQuery(projectId, serverId, previousRange)
+							),
+						]
+					: []),
+			])
+			return
+		}
+		const seriesPrefetch = queryClient.prefetchQuery(
+			presenceQuery(projectId, seriesOptions)
+		)
+		const visitsPrefetch = prefetchVisits()
+		if (hasBackendTelemetry(server.software)) {
 			const tasks: Promise<unknown>[] = []
-			for (const chart of healthChartsOf(server?.software)) {
+			for (const chart of healthChartsOf(server.software)) {
 				for (const line of chart.lines) {
 					tasks.push(
 						queryClient.prefetchQuery(
@@ -406,7 +429,7 @@ export function prefetchServerDetailPage(
 			}
 			await Promise.all(tasks)
 		}
-		await seriesPrefetch
+		await Promise.all([seriesPrefetch, visitsPrefetch])
 		const pin = pinAt(queryClient, seriesKey)
 		if (pin === undefined) {
 			return
@@ -442,7 +465,6 @@ export function prefetchServerDetailPage(
 		}
 		await Promise.all(pinned)
 	})()
-	return Promise.all([...independent, work]).then(() => undefined)
 }
 
 /**

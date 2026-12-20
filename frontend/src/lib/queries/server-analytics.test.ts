@@ -10,6 +10,7 @@ import {
 	reportingServerCount,
 	scopeRowsToServer,
 	dailyServerEventTemplate,
+	serverOnlineCounts,
 	serverGauge,
 	serverGaugeSeriesTemplate,
 	serverMetric,
@@ -91,6 +92,20 @@ describe("answer readers", () => {
 		expect(latest.get(paperId)).toBe(19.9)
 		expect(latest.get(foliaId)).toBeNull()
 		expect(latest.has(proxyId)).toBe(false)
+	})
+
+	test("regression: proxy rows show reported zero and leave missing reports unknown", () => {
+		const servers = [
+			server({ id: proxyId, software: "velocity" }),
+			server({ id: archivedId, software: "bungeecord" }),
+		]
+		const counts = serverOnlineCounts(servers, undefined, {
+			...latestResponse,
+			rows: [[proxyId, 0]],
+		})
+
+		expect(counts.get(proxyId)).toBe(0)
+		expect(counts.get(archivedId)).toBeNull()
 	})
 
 	test("reads each server's own series", () => {

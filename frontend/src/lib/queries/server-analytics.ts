@@ -375,7 +375,7 @@ const proxySoftware = new Set(["velocity", "bungeecord"])
  *
  * @param software the software the server registered with
  */
-function isProxySoftware(software: string | undefined): boolean {
+export function isProxySoftware(software: string | undefined): boolean {
 	return software !== undefined && proxySoftware.has(software)
 }
 
@@ -465,6 +465,68 @@ export function serverGaugeSeriesTemplate(
 		...(groupBy ? { group_by: [groupBy] } : {}),
 		filters: [{ property: "server", op: "eq", value: serverId }],
 	}
+}
+
+export function proxyOnlineSeriesQuery(
+	projectId: string,
+	serverId: string,
+	range: TimeRange
+) {
+	return serverAnalyticsQuery(
+		projectId,
+		serverGaugeSeriesTemplate(serverId, serverGauge.proxyOnline, "max"),
+		range
+	)
+}
+
+/** Only recent reports represent current presence. Proxies can report as infrequently as every five minutes. */
+export function proxyOnlineNowQuery(projectId: string, serverId?: string) {
+	return serverAnalyticsQuery(
+		projectId,
+		{
+			source: "metrics",
+			metric: serverGauge.proxyOnline,
+			metrics: [{ key: "value", aggregation: "latest" }],
+			...(serverId === undefined
+				? { group_by: ["server"] }
+				: { filters: [{ property: "server", op: "eq", value: serverId }] }),
+		},
+		{ from: "now-10m", to: "now" }
+	)
+}
+
+export function proxyOnlineComparisonQuery(
+	projectId: string,
+	range: TimeRange
+) {
+	return serverAnalyticsQuery(
+		projectId,
+		{
+			source: "metrics",
+			metric: serverGauge.proxyOnline,
+			aggregation: "max",
+			interval: "auto",
+			group_by: ["server"],
+		},
+		range
+	)
+}
+
+export function serverOnlineCounts(
+	servers: readonly MinecraftServer[],
+	presence: GameAnalyticsResponse | undefined,
+	proxyReadings: GameAnalyticsResponse | undefined
+) {
+	const counts = onlineCountsByServer(presence)
+	const proxies = proxyReadings
+		? latestByServer(proxyReadings)
+		: new Map<string, number | null>()
+	for (const server of servers) {
+		if (isProxySoftware(server.software)) {
+			counts.set(server.id, proxies.get(server.id) ?? null)
+		}
+	}
+	return counts
 }
 
 export type ServerVisitEvent = "player.quit" | "player.death"

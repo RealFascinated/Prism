@@ -17,6 +17,7 @@ import {
 } from "@/lib/queries/network"
 import {
 	hasBackendTelemetry,
+	isProxySoftware,
 	proxyLinkOf,
 	proxyLinkText,
 	serverStatus,
@@ -30,6 +31,7 @@ import {
 import { shiftTimeRange } from "@/lib/time-range"
 import { playerMetric, tableFigures } from "@/lib/queries/players"
 import type { GameAnalyticsResponse } from "@/lib/queries/game-analytics"
+import { ProxyOnlineChart } from "./proxy-online-chart"
 import { OnlineChartCard } from "./online-histogram"
 import {
 	onlineNowStat,
@@ -88,6 +90,7 @@ export function ServerDetail({
 		...(archivedServers.data ?? []),
 	]
 	const server = allServers.find((candidate) => candidate.id === serverId)
+	const isProxy = isProxySoftware(server?.software)
 	const proxyLink =
 		server === undefined
 			? ({ kind: "unlinked" } as const)
@@ -96,12 +99,14 @@ export function ServerDetail({
 	const seriesOptions = networkSeriesOptions(serverId, range)
 	const seriesQuery = useQuery({
 		...presenceQuery(projectId, seriesOptions),
+		enabled: server !== undefined && !isProxy,
 		refetchInterval,
 	})
 	const pin =
 		seriesQuery.data === undefined ? undefined : pinOf(seriesQuery.data)
 	const visits = useQuery({
 		...serverVisitsQuery(projectId, serverId, range),
+		enabled: server !== undefined && !isProxy,
 		refetchInterval,
 	})
 
@@ -152,7 +157,13 @@ export function ServerDetail({
 				}
 				onSearchChange={onSearchChange}
 			/>
-			{server === undefined || pin === undefined ? (
+			{isProxy ? (
+				<ProxyOnlineChart
+					{...section}
+					previousRange={previousRange}
+					compare={compare}
+				/>
+			) : server === undefined || pin === undefined ? (
 				<ChartPanel size="main">
 					{server === undefined ? (
 						<GameQueryState
@@ -208,6 +219,10 @@ export function ServerDetail({
 					)}
 					<ServerSessions {...section} pin={pin} />
 					{backend && <ServerWorlds {...section} />}
+				</>
+			)}
+			{server !== undefined && (isProxy || pin !== undefined) && (
+				<>
 					<SectionHeading title="Server" />
 					<PanelGrid columns={2}>
 						<RegistrationCard

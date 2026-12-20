@@ -1,3 +1,5 @@
+import { isProxySoftware } from "@/lib/queries/server-analytics"
+import { ProxyOnlineChart } from "./proxy-online-chart"
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Clock3, Users, type LucideIcon } from "lucide-react"
 import { useEffect } from "react"
@@ -71,9 +73,13 @@ export function NetworkPage({
 		...(archivedServers.data ?? []),
 	]
 
+	const proxy = servers.find(
+		(server) => server.id === serverId && isProxySoftware(server.software)
+	)
 	const seriesOptions = networkSeriesOptions(serverId, range)
 	const seriesQuery = useQuery({
 		...presenceQuery(projectId, seriesOptions),
+		enabled: proxy === undefined,
 		refetchInterval,
 	})
 	const pin =
@@ -103,6 +109,21 @@ export function NetworkPage({
 		void activeServers.refetch()
 		void archivedServers.refetch()
 	}
+	const serverTable = (
+		<NetworkServersTable
+			projectId={projectId}
+			servers={servers}
+			serverId={serverId}
+			range={range}
+			pin={pin}
+			now={now}
+			refetchInterval={refetchInterval}
+			locale={locale}
+			listPending={listPending}
+			listError={listError}
+			onRetryList={onRetryList}
+		/>
+	)
 	return (
 		<PageColumn>
 			<GamePageToolbar
@@ -124,7 +145,20 @@ export function NetworkPage({
 				}
 				onSearchChange={onSearchChange}
 			/>
-			{pin === undefined ? (
+			{proxy !== undefined ? (
+				<>
+					<ProxyOnlineChart
+						projectId={projectId}
+						serverId={proxy.id}
+						range={range}
+						previousRange={previousRange}
+						compare={compare}
+						refetchInterval={refetchInterval}
+						locale={locale}
+					/>
+					{serverTable}
+				</>
+			) : pin === undefined ? (
 				<ChartPanel size="main">
 					<GameQueryState
 						{...presenceStateProps(seriesQuery, seriesQuery.data, false)}
@@ -171,19 +205,7 @@ export function NetworkPage({
 							}}
 						/>
 					</div>
-					<NetworkServersTable
-						projectId={projectId}
-						servers={servers}
-						serverId={serverId}
-						range={range}
-						pin={pin}
-						now={now}
-						refetchInterval={refetchInterval}
-						locale={locale}
-						listPending={listPending}
-						listError={listError}
-						onRetryList={onRetryList}
-					/>
+					{serverTable}
 					<SectionHeading title="Where players come from" />
 					<NetworkRankings
 						projectId={projectId}

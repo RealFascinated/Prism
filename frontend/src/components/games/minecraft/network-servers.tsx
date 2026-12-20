@@ -6,7 +6,9 @@ import { playerScope } from "@/lib/queries/players"
 import {
 	buildServerRows,
 	latestByServer,
-	onlineCountsByServer,
+	isProxySoftware,
+	proxyOnlineNowQuery,
+	serverOnlineCounts,
 	scopeRowsToServer,
 	telemetryMetrics,
 	serverTelemetryQuery,
@@ -21,7 +23,7 @@ type NetworkServersTableProps = {
 	servers: readonly MinecraftServer[]
 	serverId: string | undefined
 	range: TimeRange
-	pin: PresencePin
+	pin: PresencePin | undefined
 	now: number
 	refetchInterval: number | false
 	locale: string
@@ -45,6 +47,12 @@ export function NetworkServersTable(props: NetworkServersTableProps) {
 			interval: "auto",
 			pin: props.pin,
 		}),
+		enabled: props.pin !== undefined,
+		refetchInterval: props.refetchInterval,
+	})
+	const proxyOnline = useQuery({
+		...proxyOnlineNowQuery(props.projectId),
+		enabled: props.servers.some((server) => isProxySoftware(server.software)),
 		refetchInterval: props.refetchInterval,
 	})
 	const telemetry: ServerTelemetry = { latest: {}, series: {} }
@@ -65,7 +73,7 @@ export function NetworkServersTable(props: NetworkServersTableProps) {
 	const pending =
 		props.listPending ||
 		latestQueries.some((query) => query.isPending) ||
-		onlineQuery.isPending
+		(props.pin !== undefined && onlineQuery.isPending)
 	const error =
 		props.listError ??
 		latestQueries.find((query) => query.error)?.error ??
@@ -93,7 +101,11 @@ export function NetworkServersTable(props: NetworkServersTableProps) {
 			>
 				<ServersTable
 					rows={rows}
-					onlineByServer={onlineCountsByServer(onlineQuery.data)}
+					onlineByServer={serverOnlineCounts(
+						props.servers,
+						onlineQuery.data,
+						proxyOnline.data
+					)}
 					locale={props.locale}
 				/>
 			</GameQueryState>
