@@ -4,6 +4,7 @@ import cc.fascinated.prism.analytics.actor.config.ActorBuildProperties;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.repository.ActorOpenActorRepository;
 import cc.fascinated.prism.analytics.actor.service.session.SessionReader;
+import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Duration;
@@ -211,7 +212,8 @@ public class ActorReceiptScanner {
 			parameters.put("floor" + index, target.floor().toEpochMilli());
 		}
 		Set<String> changed = new HashSet<>();
-		for (GenericRecord record : client.queryAll(sql.toString(), parameters)) {
+		for (GenericRecord record : client.queryAll(sql.toString(), parameters,
+			ClickHouseQuerySettings.withoutStatistics())) {
 			changed.add(record.getString("target_key"));
 		}
 		return changed;
@@ -292,7 +294,8 @@ public class ActorReceiptScanner {
 			parameters.put("floor", floor);
 			parameters.put("horizon", horizon);
 		}
-		List<GenericRecord> records = client.queryAll(query.formatted(timePredicate), parameters);
+		List<GenericRecord> records = client.queryAll(query.formatted(timePredicate), parameters,
+			ClickHouseQuerySettings.withoutStatistics());
 		List<String> actors = new ArrayList<>(records.size());
 		for (GenericRecord record : records) {
 			actors.add(record.getString("actor_id"));

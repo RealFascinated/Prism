@@ -42,7 +42,8 @@ public class ClickHouseStatsCollector implements PointCollector {
 	static final String MONITOR_LOG_COMMENT = "prism-monitor";
 	static final Duration QUERY_LOG_LAG = Duration.ofSeconds(15);
 	private static final int HOURS_PER_DAY = 24;
-	private static final Map<String, String> MONITOR_SETTINGS = Map.of("log_comment", MONITOR_LOG_COMMENT);
+	private static final Map<String, String> MONITOR_SETTINGS = Map.of("log_comment", MONITOR_LOG_COMMENT,
+		"use_statistics", "0");
 
 	static final Map<String, String> SERVER_METRIC_EVENTS = Map.of(
 		"Query", "clickhouse_queries_running",

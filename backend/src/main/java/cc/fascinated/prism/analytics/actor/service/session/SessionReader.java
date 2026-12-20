@@ -2,6 +2,7 @@ package cc.fascinated.prism.analytics.actor.service.session;
 
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.CloseReason;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope;
+import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.common.time.TimeRanges.Range;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
@@ -91,7 +92,7 @@ public class SessionReader {
 	 */
 	public List<SessionRow> visibleSessions(UUID projectId, String actorKind, long pinnedRevision, long from, long to) {
 		return client.queryAll(VISIBLE_SESSIONS, Map.of("projectId", projectId.toString(), "actorKind", actorKind,
-				"revision", pinnedRevision, "from", from, "to", to)).stream()
+				"revision", pinnedRevision, "from", from, "to", to), ClickHouseQuerySettings.withoutStatistics()).stream()
 			.map((record) -> toRow(record, projectId, actorKind)).toList();
 	}
 
@@ -109,7 +110,7 @@ public class SessionReader {
 		List<String> actorIds) {
 		Map<String, List<SessionRow>> rowsByActor = HashMap.newHashMap(actorIds.size());
 		for (GenericRecord record : client.queryAll(NEWEST_OF_ACTORS, Map.of("projectId", projectId.toString(),
-			"actorKind", actorKind, "actorIds", actorIds))) {
+			"actorKind", actorKind, "actorIds", actorIds), ClickHouseQuerySettings.withoutStatistics())) {
 			SessionRow row = toRow(record, projectId, actorKind);
 			rowsByActor.computeIfAbsent(row.actorId(), (actorId) -> new ArrayList<>()).add(row);
 		}
@@ -153,7 +154,7 @@ public class SessionReader {
 	 */
 	public List<String> openActorIds(UUID projectId, String actorKind, long pinnedRevision) {
 		return client.queryAll(OPEN_ACTORS, Map.of("projectId", projectId.toString(), "actorKind", actorKind,
-				"revision", pinnedRevision)).stream()
+				"revision", pinnedRevision), ClickHouseQuerySettings.withoutStatistics()).stream()
 			.map((record) -> record.getString("actor_id")).toList();
 	}
 

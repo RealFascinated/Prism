@@ -35,4 +35,24 @@ public final class ClickHouseQuerySettings {
 			.serverSetting("wait_end_of_query", "1")
 			.serverSetting("log_comment", QUERY_LOG_COMMENT);
 	}
+
+	/**
+	 * Returns settings that turn off statistics-based query planning for a fixed-shape read, where estimating
+	 * selectivity costs more than the estimate saves.
+	 *
+	 * @return new settings with statistics-based planning disabled
+	 */
+	public static QuerySettings withoutStatistics() {
+		return withoutStatistics(new QuerySettings());
+	}
+
+	/**
+	 * Turns off statistics-based query planning on a fixed-shape read's settings.
+	 *
+	 * @param settings the read's settings
+	 * @return the same settings with statistics-based planning disabled
+	 */
+	public static QuerySettings withoutStatistics(QuerySettings settings) {
+		return settings.serverSetting("use_statistics", "0");
+	}
 }

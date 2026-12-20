@@ -170,7 +170,8 @@ public class MetricQueryCompiler {
 				(field) -> "accurateCastOrNull(" + scope.label(requireLabelKey(field, "filters[].property"))
 					+ ", 'Float64')"));
 		}
-		Map<String, String> serverSettings = Map.of("prefer_column_name_to_alias", "1", "join_use_nulls", "1");
+		Map<String, String> serverSettings = Map.of("prefer_column_name_to_alias", "1", "join_use_nulls", "1",
+			"use_statistics", "0"); // Estimating selectivity costs more than it saves on these fixed-shape charts.
 		if (table) {
 			return compileTable(request, groupBy, plan, kind, scope, rollup, window, serverSettings);
 		}
@@ -237,8 +238,8 @@ public class MetricQueryCompiler {
 			+ "\n)\nGROUP BY " + QueryColumns.BUCKET + ", " + QueryColumns.VALUE_BUCKET + "\nORDER BY "
 			+ QueryColumns.BUCKET + ", " + QueryColumns.VALUE_BUCKET;
 		return new CompiledQuery(sql, parameters, window.fromMillis(), window.toMillis(), window.interval(), null, groupBy,
-			rollup.rolledUp(), Map.of("prefer_column_name_to_alias", "1", "join_use_nulls", "1"), List.of(), List.of(), 0,
-			QuerySource.METRICS, true, window.previous());
+			rollup.rolledUp(), Map.of("prefer_column_name_to_alias", "1", "join_use_nulls", "1", "use_statistics", "0"),
+			List.of(), List.of(), 0, QuerySource.METRICS, true, window.previous());
 	}
 
 	private static void rejectUnsupported(QueryRequest request) {
@@ -545,7 +546,6 @@ public class MetricQueryCompiler {
 			if (groupedRaw) {
 				serverSettings = new LinkedHashMap<>(serverSettings);
 				serverSettings.put("max_threads", "2");
-				serverSettings.put("use_statistics", "0"); // Estimating both raw scans costs more than the label join saves.
 			}
 		}
 		List<String> outer = new ArrayList<>(groupColumns);

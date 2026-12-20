@@ -2,6 +2,7 @@ package cc.fascinated.prism.analytics.actor.service.maintenance;
 
 import cc.fascinated.prism.analytics.actor.config.ActorBuildProperties;
 import cc.fascinated.prism.analytics.clickhouse.maintenance.ClickHouseMutations;
+import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Instant;
@@ -114,7 +115,7 @@ public class VersionCleanup {
 
 	private List<String> actorIds(String statement, Map<String, Object> parameters) {
 		List<String> actors = new ArrayList<>();
-		for (GenericRecord record : client.queryAll(statement, parameters)) {
+		for (GenericRecord record : client.queryAll(statement, parameters, ClickHouseQuerySettings.withoutStatistics())) {
 			actors.add(record.getString("actor_id"));
 		}
 		return actors;
@@ -123,7 +124,8 @@ public class VersionCleanup {
 	private List<Version> readRemovable(UUID projectId, String actorKind, long published, long cutoffMillis) {
 		List<Version> removable = new ArrayList<>();
 		for (GenericRecord record : client.queryAll(REMOVABLE_VERSIONS, Map.of("projectId", projectId.toString(),
-			"actorKind", actorKind, "revision", published, "cutoff", cutoffMillis, "limit", VERSIONS_PER_DELETE))) {
+			"actorKind", actorKind, "revision", published, "cutoff", cutoffMillis, "limit", VERSIONS_PER_DELETE),
+			ClickHouseQuerySettings.withoutStatistics())) {
 			removable.add(new Version(record.getString("actor_id"), record.getString("scope_name"),
 				record.getString("partition_key"), record.getLong("started_ms"), record.getLong("publish_revision")));
 		}

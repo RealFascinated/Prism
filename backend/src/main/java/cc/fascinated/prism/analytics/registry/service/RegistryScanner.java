@@ -138,8 +138,8 @@ public class RegistryScanner {
 	}
 
 	private QuerySettings settings() {
-		return ClickHouseQuerySettings.guardrails(properties.maxExecutionTime(), properties.maxMemoryUsage(),
-			properties.maxRowsToRead());
+		return ClickHouseQuerySettings.withoutStatistics(ClickHouseQuerySettings.guardrails(properties.maxExecutionTime(),
+			properties.maxMemoryUsage(), properties.maxRowsToRead()));
 	}
 
 	public record ScannedEvent(String eventName, Instant firstSeen, Instant lastSeen) {

@@ -3,6 +3,7 @@ package cc.fascinated.prism.analytics.actor.service.session;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
 import cc.fascinated.prism.analytics.actor.service.session.ReplayEvent.Role;
+import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import tools.jackson.core.JacksonException;
@@ -122,7 +123,7 @@ public class ReplayInput {
 		List<Row> rows = new ArrayList<>();
 		for (GenericRecord record : client.queryAll(PAGE_QUERY, Map.of("projectId", projectId.toString(),
 			"actorKind", actorKind, "actorId", actorId, "names", names, "from", from, "until", until, "floor", floor,
-			"horizon", horizon, "limit", limit))) {
+			"horizon", horizon, "limit", limit), ClickHouseQuerySettings.withoutStatistics())) {
 			rows.add(new Row(record.getLong("at_ms"), record.getLong("received_ms"), record.getString("event_name"),
 				ReplayEvent.canonicalProperties(decodeProperties(record.getString("properties_json")))));
 		}
