@@ -148,6 +148,7 @@ final class PaperListenersTest {
 		assertEquals(actor(player), death.actor());
 		assertEquals(Map.of(
 			"layer", "backend",
+			"player_uuid", player.getUniqueId().toString(),
 			"player_name", player.getName(),
 			"world", player.getWorld().getName(),
 			"damage_type", "minecraft:generic"

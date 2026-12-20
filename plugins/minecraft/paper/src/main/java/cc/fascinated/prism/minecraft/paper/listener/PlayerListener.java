@@ -3,6 +3,7 @@ package cc.fascinated.prism.minecraft.paper.listener;
 import cc.fascinated.prism.client.Actor;
 import cc.fascinated.prism.client.ClientIp;
 import cc.fascinated.prism.client.Point;
+import cc.fascinated.prism.client.lifecycle.ActorLifecycle;
 import cc.fascinated.prism.minecraft.command.PrismCommands;
 import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.entry.ClientBrand;
@@ -121,6 +122,7 @@ public final class PlayerListener implements Listener {
 		Player player = event.getPlayer();
 		Map<String, Object> properties = new LinkedHashMap<>();
 		properties.put(LAYER_KEY, LAYER_VALUE);
+		properties.put(ActorLifecycle.PLAYER_UUID_KEY, player.getUniqueId().toString());
 		properties.put("player_name", player.getName());
 		properties.put("world", player.getWorld().getName());
 		properties.put("damage_type", event.getDamageSource().getDamageType().getKey().toString());
