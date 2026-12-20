@@ -291,11 +291,18 @@
 			"id": "latency_heatmap",
 			"title": "Request time spread",
 			"type": "heatmap",
-			"description": "How request times spread over time. Darker cells hold more requests.",
+			"description": "How request times spread over time, excluding ingest. Darker cells hold more requests.",
 			"query": {
 				"source": "metrics",
 				"metric": "http_server_requests",
 				"value_buckets": 40,
+				"filters": [
+					{
+						"property": "uri",
+						"op": "neq",
+						"value": "/api/v1/ingest"
+					}
+				],
 				"interval": "auto",
 				"min_interval": "15s"
 			},
