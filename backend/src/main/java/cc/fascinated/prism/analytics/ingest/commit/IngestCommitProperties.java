@@ -6,8 +6,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
  * How concurrent ingest requests are grouped into shared ClickHouse inserts, bound from {@code prism.ingest.commit}.
- * A group is written at a size limit, when its oldest request has waited {@code linger}, or when work resumes after
- * an idle window. A request that crosses a size limit is included in the group.
+ * A group is written at a size limit or when its oldest request has waited {@code linger}. A request that crosses a
+ * size limit is included in the group.
  *
  * @param maxRows      rows of one table at which a group is written
  * @param maxBytes     encoded bytes of all tables at which a group is written
@@ -24,7 +24,7 @@ public record IngestCommitProperties(
 	@DefaultValue("10000") int maxRows,
 	@DefaultValue("10485760") int maxBytes,
 	@DefaultValue("1000") int maxRequests,
-	@DefaultValue("250ms") Duration linger,
+	@DefaultValue("2s") Duration linger,
 	@DefaultValue("67108864") int queueBytes,
 	@DefaultValue("2s") Duration queueTimeout,
 	@DefaultValue("2") int committers,

@@ -191,14 +191,11 @@ public class IngestCommitter implements SmartLifecycle {
 
 	/**
 	 * Takes the oldest queued request and every request already queued behind it, then waits for more only until the
-	 * oldest one has waited its linger. After a full linger without work, the first group only takes requests already in
-	 * the queue. The caller releases the collection lock before any ClickHouse work.
+	 * oldest one has waited its linger. The caller releases the collection lock before any ClickHouse work.
 	 *
 	 * @return the group, or {@code null} when the committer should stop
 	 */
 	private Group collect() throws InterruptedException {
-		long idleSince = System.nanoTime();
-		long lingerNanos = properties.linger().toNanos();
 		Pending first = queue.poll(POLL_MILLIS, TimeUnit.MILLISECONDS);
 		while (first == null) {
 			if (draining) {
@@ -211,15 +208,14 @@ public class IngestCommitter implements SmartLifecycle {
 		Map<CommitTable, Integer> rows = new EnumMap<>(CommitTable.class);
 		int largestTable = add(first, rows);
 		long bytes = first.bytes();
-		boolean idle = first.enqueuedNanos() - idleSince >= lingerNanos;
-		long deadline = first.enqueuedNanos() + lingerNanos;
+		long deadline = first.enqueuedNanos() + properties.linger().toNanos();
 		while (group.size() < properties.maxRequests() && bytes < properties.maxBytes()
 			&& largestTable < properties.maxRows()) {
 			long remaining = deadline - System.nanoTime();
-			Pending next = idle || draining || remaining <= 0 ? queue.poll() : queue.poll(
+			Pending next = draining || remaining <= 0 ? queue.poll() : queue.poll(
 				Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(POLL_MILLIS)), TimeUnit.NANOSECONDS);
 			if (next == null) {
-				if (idle || draining || remaining <= 0) {
+				if (draining || remaining <= 0) {
 					break;
 				}
 				continue;
