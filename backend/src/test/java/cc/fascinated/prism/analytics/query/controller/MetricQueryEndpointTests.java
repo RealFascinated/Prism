@@ -196,6 +196,30 @@ class MetricQueryEndpointTests extends IntegrationTestBase {
 		assertThat(grouped.get("rows").get(0).get(2).asDouble()).isCloseTo(950.0, within(950.0 * 0.025));
 	}
 
+	@Test
+	void regressionGroupedHistogramUsesZeroAndNonzeroPointsWithinExactBounds() throws Exception {
+		String metric = "edge_latency_ms";
+		Map<String, String> labels = Map.of("route", "/edge");
+		for (int minute : List.of(0, 2, 62, 63, 64, 122, 124)) {
+			Map<String, Object> histogram = switch (minute) {
+				case 2 -> MetricFixtures.histogramValue(1, 5, 5, 5, 0, Map.of("82", 1L));
+				case 62, 63, 64 -> MetricFixtures.histogramValue(1, 0, 0, 0, 1, Map.of());
+				case 122 -> MetricFixtures.histogramValue(1, 10, 10, 10, 0, Map.of("117", 1L));
+				default -> MetricFixtures.histogramValue(1, 100, 100, 100, 0, Map.of("233", 1L));
+			};
+			ingest(MetricFixtures.histogram(metric, labels, D0.plus(minute, ChronoUnit.MINUTES), histogram));
+		}
+
+		JsonNode result = run("{\"source\":\"metrics\",\"metric\":\"" + metric
+			+ "\",\"group_by\":[\"route\"],\"from\":\"" + D0.plusSeconds(60)
+			+ "\",\"to\":\"" + D0.plusSeconds(124 * 60L)
+			+ "\",\"metrics\":[{\"key\":\"p50\",\"aggregation\":\"p50\"},"
+			+ "{\"key\":\"p95\",\"aggregation\":\"p95\"}]}");
+
+		assertThat(result.get("rows").get(0).get(1).asDouble()).isZero();
+		assertThat(result.get("rows").get(0).get(2).asDouble()).isCloseTo(10.0, within(0.25));
+	}
+
 	private String multiQuery(String metric, String extra, String metrics) {
 		return "{\"source\":\"metrics\",\"metric\":\"" + metric + "\",\"interval\":\"1h\",\"from\":\"" + D0
 			+ "\",\"to\":\"" + D0.plus(3, ChronoUnit.HOURS) + "\"" + extra + ",\"metrics\":" + metrics + "}";

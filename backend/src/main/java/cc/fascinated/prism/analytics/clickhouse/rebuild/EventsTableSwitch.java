@@ -76,18 +76,35 @@ public final class EventsTableSwitch {
 	 */
 	static void exchange(Client client) {
 		if (!hasTargetShape(client, EVENTS)) {
+			preparePropertyCounts(client);
 			execute(client, "EXCHANGE TABLES " + EVENTS + " AND " + REBUILT);
+		}
+	}
+
+	/**
+	 * Carries the property count migration across the exchange, including any rows copied before the migration ran.
+	 *
+	 * @param client the client to run statements on
+	 */
+	private static void preparePropertyCounts(Client client) {
+		String path = "db/migration/clickhouse/";
+		String[] migrations = {"V90__events_property_count.sql", "V91__materialize_event_property_counts.sql"};
+		for (String migration : migrations) {
+			execute(client, readSql(path + migration).replace("ALTER TABLE " + EVENTS + " ", "ALTER TABLE " + REBUILT + " "));
 		}
 	}
 
 	static void createViews(Client client) {
 		for (String view : VIEWS) {
-			try {
-				execute(client, new ClassPathResource("db/events-rebuild/" + view + ".sql")
-					.getContentAsString(StandardCharsets.UTF_8));
-			} catch (IOException exception) {
-				throw new UncheckedIOException(exception);
-			}
+			execute(client, readSql("db/events-rebuild/" + view + ".sql"));
+		}
+	}
+
+	private static String readSql(String path) {
+		try {
+			return new ClassPathResource(path).getContentAsString(StandardCharsets.UTF_8);
+		} catch (IOException exception) {
+			throw new UncheckedIOException(exception);
 		}
 	}
 

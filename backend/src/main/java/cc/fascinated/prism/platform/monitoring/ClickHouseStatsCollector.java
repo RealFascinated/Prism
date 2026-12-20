@@ -39,8 +39,6 @@ public class ClickHouseStatsCollector implements PointCollector {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ClickHouseStatsCollector.class);
 
 	static final String EVENTS_TABLE = "events";
-	static final int PROPERTY_SAMPLE_SIZE = 10_000;
-	static final int PROPERTY_SAMPLE_LIMIT = 2 * PROPERTY_SAMPLE_SIZE;
 	static final String MONITOR_LOG_COMMENT = "prism-monitor";
 	static final Duration QUERY_LOG_LAG = Duration.ofSeconds(15);
 	private static final int HOURS_PER_DAY = 24;
@@ -306,15 +304,11 @@ public class ClickHouseStatsCollector implements PointCollector {
 			points.gauge("events_projects_week", row.getDouble("projects"));
 			points.gauge("events_types_week", row.getDouble("event_types"));
 		});
-		lastDay.ifPresent((row) -> {
-			long modulus = Math.max(1, (long) Math.ceil(row.getDouble("events") / PROPERTY_SAMPLE_SIZE));
-			readOne("properties per event", InstanceQueries.EVENTS_PROPERTIES_PER_EVENT,
-				Map.of("sampleModulus", modulus, "sampleLimit", PROPERTY_SAMPLE_LIMIT)).ifPresent((sample) -> {
-					double average = sample.getDouble("properties_per_event");
-					if (Double.isFinite(average)) {
-						points.gauge("events_properties_per_event", average);
-					}
-				});
+		readOne("properties per event", InstanceQueries.EVENTS_PROPERTIES_PER_EVENT, Map.of()).ifPresent((sample) -> {
+			double average = sample.getDouble("properties_per_event");
+			if (Double.isFinite(average)) {
+				points.gauge("events_properties_per_event", average);
+			}
 		});
 	}
 

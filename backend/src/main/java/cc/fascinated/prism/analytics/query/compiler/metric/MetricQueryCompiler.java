@@ -437,6 +437,30 @@ public class MetricQueryCompiler {
 	}
 
 	/**
+	 * Combines weights per series before joining labels so repeated observations need only one lookup per bucket.
+	 *
+	 * @param scope the metric, project, and label filters
+	 * @param rollup the source of the bucket and zero counts
+	 */
+	private String tableBucketRows(Scope scope, Rollup rollup) {
+		List<String> groups = scope.groupColumns();
+		String range = " WHERE " + SERIES_SCOPE + " AND " + timeRange(rollup);
+		String buckets = "SELECT fingerprint, " + BUCKET_VALUE + " AS " + VALUE_COLUMN + ", " + rollup.bucketCount() + " AS "
+			+ WEIGHT_COLUMN + " FROM " + rollup.buckets() + range
+			+ "\nUNION ALL\nSELECT fingerprint, toFloat64(0) AS " + VALUE_COLUMN + ", " + rollup.zeroCount()
+			+ " AS " + WEIGHT_COLUMN + " FROM " + rollup.samples() + range + " AND " + rollup.zeroCount() + " > 0";
+		return "SELECT " + String.join(", ", groups) + ", " + VALUE_COLUMN + ", " + WEIGHT_COLUMN + " FROM (\n"
+			+ "SELECT fingerprint, " + VALUE_COLUMN + ", sum(" + WEIGHT_COLUMN + ") AS " + WEIGHT_COLUMN + "\nFROM (\n"
+			+ buckets + "\n) GROUP BY fingerprint, " + VALUE_COLUMN + "\n) AS buckets"
+			+ scope.seriesJoin(scope.seriesWhere());
+	}
+
+	private static String timeRange(Rollup rollup) {
+		return rollup.timeColumn() + " >= fromUnixTimestamp64Milli({from:Int64}) AND " + rollup.timeColumn()
+			+ " < fromUnixTimestamp64Milli({to:Int64})";
+	}
+
+	/**
 	 * Builds a time series of several metrics: one row per bucket and group carrying a column per metric. Sample
 	 * aggregations and percentiles read different tables, so each kind is its own subquery per bucket and group, and
 	 * the two are joined on the bucket and group columns. Groups are ranked by the first metric.
@@ -515,9 +539,16 @@ public class MetricQueryCompiler {
 		String samples = sampleSelect.size() == groupColumns.size() ? null
 			: "SELECT " + String.join(", ", sampleSelect) + "\n" + scope.from(rollup.samples(), rollup, List.of())
 				+ groupClause;
-		String percentiles = percentileSelect.size() == groupColumns.size() ? null
-			: "SELECT " + String.join(", ", percentileSelect) + "\nFROM (\n" + bucketRows(scope, rollup, "") + "\n)"
-				+ groupClause;
+		String percentiles = null;
+		if (percentileSelect.size() > groupColumns.size()) {
+			boolean groupedRaw = rollup == Rollup.RAW && !groupColumns.isEmpty();
+			String rows = groupedRaw ? tableBucketRows(scope, rollup) : bucketRows(scope, rollup, "");
+			percentiles = "SELECT " + String.join(", ", percentileSelect) + "\nFROM (\n" + rows + "\n)" + groupClause;
+			if (groupedRaw) {
+				serverSettings = new LinkedHashMap<>(serverSettings);
+				serverSettings.put("max_threads", "2");
+			}
+		}
 		List<String> outer = new ArrayList<>(groupColumns);
 		for (int index = 0; index < columns.size(); index++) {
 			outer.add(QueryColumns.metricAlias(index));
@@ -581,26 +612,31 @@ public class MetricQueryCompiler {
 			StringBuilder sql = new StringBuilder("FROM ").append(table);
 			List<String> where = new ArrayList<>();
 			where.add(SERIES_SCOPE);
-			where.add(rollup.timeColumn() + " >= fromUnixTimestamp64Milli({from:Int64}) AND " + rollup.timeColumn()
-				+ " < fromUnixTimestamp64Milli({to:Int64})");
-			String seriesWhere = SERIES_SCOPE + conditions.stream().map((condition) -> " AND " + condition)
-				.reduce("", String::concat);
+			where.add(timeRange(rollup));
+			String seriesWhere = seriesWhere();
 			if (groupBy.isEmpty()) {
 				if (!conditions.isEmpty()) {
 					where.add("fingerprint IN (SELECT fingerprint FROM metric_series WHERE " + seriesWhere + ")");
 				}
 			} else {
-				List<String> select = new ArrayList<>();
-				for (int index = 0; index < groupBy.size(); index++) {
-					select.add("any(" + label(groupBy.get(index)) + ") AS " + QueryColumns.groupAlias(index));
-				}
-				sql.append(" INNER JOIN (SELECT fingerprint, ").append(String.join(", ", select))
-					.append(" FROM metric_series WHERE ").append(seriesWhere).append(" GROUP BY fingerprint) AS series")
-					.append(" USING (fingerprint)");
+				sql.append(seriesJoin(seriesWhere));
 			}
 			where.addAll(extraConditions);
 			return sql.append("\nWHERE ").append(String.join(" AND ", where)).toString();
 		}
+		private String seriesWhere() {
+			return SERIES_SCOPE + conditions.stream().map((condition) -> " AND " + condition).reduce("", String::concat);
+		}
+
+		private String seriesJoin(String seriesWhere) {
+			List<String> select = new ArrayList<>();
+			for (int index = 0; index < groupBy.size(); index++) {
+				select.add("any(" + label(groupBy.get(index)) + ") AS " + QueryColumns.groupAlias(index));
+			}
+			return " INNER JOIN (SELECT fingerprint, " + String.join(", ", select) + " FROM metric_series WHERE "
+				+ seriesWhere + " GROUP BY fingerprint) AS series USING (fingerprint)";
+		}
+
 	}
 
 	/**

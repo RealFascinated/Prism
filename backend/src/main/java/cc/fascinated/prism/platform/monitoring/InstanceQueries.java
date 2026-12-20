@@ -56,20 +56,11 @@ final class InstanceQueries {
 		FROM events_hourly
 		WHERE hour >= toStartOfHour(now() - INTERVAL 7 DAY)""";
 
-	/**
-	 * Mean number of top-level properties per event over a hash sample of the events received in the last 24 hours;
-	 * parameters {@code sampleModulus} (one event in that many is sampled) and {@code sampleLimit} (a hard cap).
-	 * Nested paths count once, under their top-level key.
-	 */
+	/** Mean number of top-level properties per event received in the last 24 hours. */
 	static final String EVENTS_PROPERTIES_PER_EVENT = """
-		SELECT avg(length(arrayDistinct(arrayMap((path) -> splitByChar('.', path)[1], JSONAllPaths(properties)))))
-			AS properties_per_event
-		FROM (
-			SELECT properties FROM events
-			WHERE received_at >= now64(3) - INTERVAL 24 HOUR
-				AND cityHash64(project_id, timestamp, actor_id, event_name) % {sampleModulus:UInt32} = 0
-			LIMIT {sampleLimit:UInt32}
-		)""";
+		SELECT avg(top_level_property_count) AS properties_per_event
+		FROM events
+		WHERE received_at >= now64(3) - INTERVAL 24 HOUR""";
 
 	/** Size of the active parts of one table; parameter {@code table}. */
 	static final String TABLE_STORAGE = """
