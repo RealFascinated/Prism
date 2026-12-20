@@ -6776,6 +6776,99 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/actors/players/{playerId}/activity" : {
+      "get" : {
+        "tags" : [ "actor-profile-controller" ],
+        "summary" : "Get player activity",
+        "description" : "Sessions and visits are clipped to the selected range. Includes up to 5,000 sessions and visits combined, newest first, and the 20 most recent events.",
+        "operationId" : "activity",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "playerId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "from",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "to",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlayerActivityResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad Request",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not Found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "Service Unavailable",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{projectId}/actor-kinds" : {
       "get" : {
         "tags" : [ "actor-kind-controller" ],
@@ -11040,6 +11133,183 @@
           }
         },
         "required" : [ "actor_id", "name" ]
+      },
+      "PlayerActivityResponse" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string"
+          },
+          "from" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "to" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "sessions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PlayerVisit"
+            }
+          },
+          "visits" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PlayerVisit"
+            }
+          },
+          "hours" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PlaytimeHour"
+            }
+          },
+          "statistics" : {
+            "$ref" : "#/components/schemas/PlayerStatistics"
+          },
+          "events" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PlayerEvent"
+            }
+          }
+        },
+        "required" : [ "events", "from", "hours", "sessions", "status", "to", "truncated", "visits" ]
+      },
+      "PlayerEvent" : {
+        "type" : "object",
+        "properties" : {
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "server" : {
+            "type" : "string"
+          },
+          "detail" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "name", "timestamp" ]
+      },
+      "PlayerStatistics" : {
+        "type" : "object",
+        "properties" : {
+          "deaths" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "votes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "switches" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "ping_ms" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "peak_ping_ms" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "country" : {
+            "type" : "string"
+          },
+          "platform" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "string"
+          },
+          "brand" : {
+            "type" : "string"
+          },
+          "host" : {
+            "type" : "string"
+          },
+          "cause" : {
+            "type" : "string"
+          },
+          "site" : {
+            "type" : "string"
+          },
+          "names" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "vote_days" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "deaths", "names", "switches", "vote_days", "votes" ]
+      },
+      "PlayerVisit" : {
+        "type" : "object",
+        "properties" : {
+          "started_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "ended_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "connected_ms" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "active_ms" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "server" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "estimated" : {
+            "type" : "boolean"
+          },
+          "incomplete" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "connected_ms", "ended_at", "estimated", "incomplete", "reason", "started_at" ]
+      },
+      "PlaytimeHour" : {
+        "type" : "object",
+        "properties" : {
+          "start" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "connected_ms" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "active_ms" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "connected_ms", "start" ]
       },
       "Acquisition" : {
         "type" : "object",

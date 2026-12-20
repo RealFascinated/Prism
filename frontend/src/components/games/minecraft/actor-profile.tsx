@@ -1,4 +1,12 @@
-import type { ReactNode } from "react"
+import { PlayerHead } from "./player-head"
+import { CopyButton } from "@/components/copy-button"
+import { TimeSeriesChart } from "@/components/time-series-chart"
+import { countryName, platformName } from "@/lib/game-values"
+import { humanize } from "@/lib/display"
+import { minecraftServersQuery } from "@/lib/queries/servers"
+import { serverOptionsOf } from "./server-select"
+import { WeekGrid } from "./activity-grid"
+import { PlayerHistory } from "./player-history"
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
 import { EmptyState } from "@/components/empty-state"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
@@ -10,16 +18,29 @@ import type { PackPageProps } from "@/lib/pack-pages"
 import {
 	actorProfileQuery,
 	type ActorProfile,
+	playerActivityQuery,
+	type PlayerActivity,
 } from "@/lib/queries/actor-profile"
-import { gameRefreshIntervalMs } from "@/lib/queries/game-page"
-import { playerKind } from "@/lib/queries/players"
+import {
+	gameRefreshIntervalMs,
+	resolveGameRange,
+} from "@/lib/queries/game-page"
+import {
+	playerKind,
+	protocolLabelOf,
+	protocolVersionsQuery,
+} from "@/lib/queries/players"
 import {
 	profileActivityOf,
 	traitRowsOf,
-	type ProfileActivityState,
+	playtimeOf,
+	visitTotals,
+	voteStreaks,
 } from "@/lib/queries/profile-activity"
 import {
 	Facts,
+	ChartPanel,
+	FigureBar,
 	figure,
 	ListPanel,
 	PageColumn,
@@ -27,21 +48,8 @@ import {
 	processingMessage,
 } from "./page-kit"
 
-/** The text of a figure the answer does not give. */
-const unknownValueText = "–"
-
 /** The API code of a player with no retained profile in the project. */
 const profileNotFoundCode = "actor_profile_not_found"
-
-/** The note under the activity figures for each incomplete activity state. */
-const incompleteActivityNotes: Partial<Record<ProfileActivityState, string>> = {
-	building: processingMessage,
-	partial:
-		"Some of this player's history is missing, so these figures are incomplete.",
-}
-
-/** The text of the activity block when the player has no sessions. */
-const noActivityMessage = "No sessions in the retained history."
 
 /** The props of the player profile page: the page's shared props and the player the route names. */
 export type ActorProfilePageProps = Pick<
@@ -69,15 +77,34 @@ export function ActorProfilePage({
 		...actorProfileQuery(projectId, playerKind, actorId),
 		refetchInterval: gameRefreshIntervalMs(search),
 	})
+	const history = useQuery({
+		...playerActivityQuery(projectId, actorId, resolveGameRange(search, now)),
+		refetchInterval: gameRefreshIntervalMs(search),
+	})
+	const playerName = query.data?.traits.player_name
 	const profileKey = ["projects", projectId, "actor-profile"] as const
 	const loading = useIsFetching({ queryKey: profileKey }) > 0
-	const notFound =
+	const missingTraits =
 		query.error instanceof ApiError && query.error.code === profileNotFoundCode
 
+	const hasActivity =
+		history.data &&
+		(history.data.sessions.length > 0 ||
+			history.data.visits.length > 0 ||
+			history.data.events.length > 0)
+	const missingPlayer =
+		missingTraits && history.data?.status === "ok" && !hasActivity
 	return (
 		<PageColumn>
 			<GamePageToolbar
-				title="Player profile"
+				title={
+					typeof playerName === "string" && playerName
+						? playerName
+						: "Player profile"
+				}
+				titleAccessory={
+					(query.data || hasActivity) && <PlayerHead actorId={actorId} />
+				}
 				search={search}
 				now={now}
 				loading={loading}
@@ -86,93 +113,270 @@ export function ActorProfilePage({
 				}
 				onSearchChange={onSearchChange}
 			/>
-			{notFound ? (
-				<EmptyState title="No profile for this player." />
-			) : (
-				<GameQueryState
-					pending={query.isPending}
-					error={query.error}
-					onRetry={() => void query.refetch()}
-					empty={false}
-				>
-					{query.data && <ProfileBody profile={query.data} locale={locale} />}
-				</GameQueryState>
-			)}
+			<GameQueryState
+				pending={query.isPending || history.isPending}
+				error={missingTraits ? history.error : (query.error ?? history.error)}
+				onRetry={() => {
+					void query.refetch()
+					void history.refetch()
+				}}
+				empty={missingPlayer}
+				emptyMessage="No profile for this player."
+			>
+				{history.data && (
+					<ProfileBody
+						key={actorId}
+						profile={query.data}
+						activity={history.data}
+						actorId={actorId}
+						projectId={projectId}
+						locale={locale}
+					/>
+				)}
+			</GameQueryState>
 		</PageColumn>
 	)
 }
 
-/**
- * A session time as a relative timestamp, or a dash when the answer does not give it.
- *
- * @param value the instant as ISO-8601, or null when unknown
- */
-function timeValue(value: string | null): ReactNode {
-	return value === null ? unknownValueText : <Timestamp value={value} />
-}
-
-/**
- * The profile's panels: the activity figures on the left, the traits of the snapshot on the right.
- *
- * @param props.profile the profile answer
- * @param props.locale the page locale, for figures and dates
- */
 function ProfileBody({
 	profile,
+	activity,
+	actorId,
+	projectId,
 	locale,
 }: {
-	profile: ActorProfile
+	profile: ActorProfile | undefined
+	activity: PlayerActivity
+	actorId: string
+	projectId: string
 	locale: string
 }) {
-	const activity = profileActivityOf(profile)
-	const { figures } = activity
-	const incompleteNote = incompleteActivityNotes[activity.state]
-	const activityItems = [
-		{
-			label: "First seen",
-			value: timeValue(figures.firstSeen),
-		},
-		{
-			label: "Last seen",
-			value: timeValue(figures.lastSeen),
-		},
-		{ label: "Sessions", value: figure(figures.sessions, "number", 0, locale) },
-		{
-			label: "Connected",
-			value: figure(figures.connectedMs, "duration_ms", 0, locale),
-		},
-		{
-			label: "Active",
-			value: figure(figures.activeMs, "duration_ms", 0, locale),
-		},
-	]
-	const traitItems = traitRowsOf(profile.traits).map((trait) => ({
-		label: trait.key,
-		value: trait.value,
-	}))
-	return (
-		<PanelGrid columns={2}>
-			<ListPanel title="Activity">
-				{activity.state === "none" ? (
-					<p className="text-sm text-muted-foreground">{noActivityMessage}</p>
-				) : (
-					<Facts items={activityItems} />
-				)}
-				{incompleteNote && (
-					<p className="mt-3 text-sm text-muted-foreground">{incompleteNote}</p>
-				)}
-			</ListPanel>
-			<ListPanel title="Traits">
-				<Facts
-					items={[
-						{
-							label: "Snapshot",
-							value: <Timestamp value={profile.observed_at} />,
-						},
-						...traitItems,
-					]}
+	const activeServers = useQuery(minecraftServersQuery(projectId, false))
+	const archivedServers = useQuery(minecraftServersQuery(projectId, true))
+	const servers = serverOptionsOf([
+		...(activeServers.data ?? []),
+		...(archivedServers.data ?? []),
+	])
+	const stats = activity.statistics
+	const protocols = useQuery({
+		...protocolVersionsQuery(),
+		enabled: !!stats?.version,
+	})
+	const seen = profile && profileActivityOf(profile).figures
+	const traits = traitRowsOf(profile?.traits ?? {}).filter(
+		(row) => row.key !== "player_uuid" && row.key !== "player_name"
+	)
+	const duration = (value: number | null) =>
+		figure(value, "duration_ms", 0, locale)
+	const totals = visitTotals(activity.sessions)
+	const timeline = playtimeOf(activity)
+	const latest = activity.sessions.at(0)
+	const open = latest?.reason === "open"
+	const currentServer = activity.visits.find(
+		(visit) => visit.reason === "open"
+	)?.server
+	const identity = (
+		<ListPanel
+			title="Player"
+			action={<CopyButton text={actorId} label="Copy UUID" size="xs" />}
+		>
+			<Facts
+				items={[
+					{
+						label: "UUID",
+						value: (
+							<span className="font-mono text-xs" title={actorId}>
+								{actorId}
+							</span>
+						),
+					},
+					{
+						label: "First seen",
+						value: seen?.firstSeen ? <Timestamp value={seen.firstSeen} /> : "–",
+					},
+					{
+						label: "Last seen",
+						value: seen?.lastSeen ? <Timestamp value={seen.lastSeen} /> : "–",
+					},
+					...(open
+						? [
+								{
+									label: "Open session",
+									value: currentServer
+										? (servers[currentServer] ?? "Unknown server")
+										: "Network",
+								},
+							]
+						: []),
+					...(stats && stats.names.length > 1
+						? [{ label: "Names seen", value: stats.names.join(", ") }]
+						: []),
+					...traits.map((row) => ({
+						label: humanize(row.key),
+						value: row.value,
+					})),
+				]}
+			/>
+		</ListPanel>
+	)
+	if (!stats || activity.status !== "ok") {
+		return (
+			<PageColumn>
+				{identity}
+				<EmptyState
+					title={
+						activity.status === "building"
+							? processingMessage
+							: "Session history is unavailable for this range."
+					}
 				/>
-			</ListPanel>
-		</PanelGrid>
+			</PageColumn>
+		)
+	}
+	const voting = voteStreaks(stats.vote_days, activity.to)
+	const series = [
+		{ name: "Connected", values: timeline.connected },
+		...(totals.active === null
+			? []
+			: [{ name: "Active", values: timeline.active }]),
+	]
+	return (
+		<PageColumn>
+			{activity.truncated && (
+				<p className="text-sm text-muted-foreground">
+					Showing the latest 5,000 sessions and visits. Shorten the range for
+					complete playtime totals.
+				</p>
+			)}
+			<PanelGrid columns={3}>
+				{identity}
+				<ListPanel title="Client and connection">
+					<Facts
+						items={[
+							{
+								label: "Platform",
+								value: stats.platform ? platformName(stats.platform) : "–",
+							},
+							{
+								label: "Version",
+								value: stats.version
+									? protocolLabelOf(stats.version, protocols.data ?? [])
+									: "–",
+							},
+							{ label: "Client", value: stats.brand ?? "–" },
+							{
+								label: "Country",
+								value: stats.country ? countryName(stats.country, locale) : "–",
+							},
+							{ label: "First join host", value: stats.host ?? "–" },
+							{
+								label: "Average / peak ping",
+								value:
+									stats.ping_ms != null && stats.peak_ping_ms != null
+										? `${Math.round(stats.ping_ms)} / ${stats.peak_ping_ms} ms`
+										: "–",
+							},
+						]}
+					/>
+				</ListPanel>
+				<ListPanel title="In game">
+					<Facts
+						items={[
+							{ label: "Server switches", value: stats.switches },
+							{ label: "Deaths", value: stats.deaths },
+							{
+								label: "Most common cause",
+								value: stats.cause
+									? humanize(stats.cause.replace(/^minecraft:/, ""))
+									: "–",
+							},
+							{ label: "Votes", value: stats.votes },
+							{
+								label: "Voting streak",
+								value: `${voting.current}d · Best ${voting.longest}d`,
+							},
+							{ label: "Top voting site", value: stats.site ?? "–" },
+							{ label: "Longest session", value: duration(totals.longest) },
+						]}
+					/>
+				</ListPanel>
+			</PanelGrid>
+			<ChartPanel
+				title={
+					timeline.bucketSeconds === 3600 ? "Hourly playtime" : "Daily playtime"
+				}
+				figures={
+					<FigureBar
+						items={[
+							{
+								label: "Sessions",
+								value: String(activity.sessions.length),
+								detail:
+									totals.average === null
+										? "No complete sessions"
+										: `${duration(totals.average)} average`,
+							},
+							{
+								label: "Connected",
+								value: duration(totals.connected),
+								detail: `${activity.visits.length} server visits`,
+							},
+							{
+								label: "Active",
+								value: duration(totals.active),
+								detail:
+									totals.active != null &&
+									totals.connected > 0 &&
+									activity.sessions.every(
+										(session) => session.active_ms != null
+									)
+										? `${Math.round((totals.active / totals.connected) * 100)}% of connected time`
+										: "Where reported",
+							},
+							{
+								label: "Days played",
+								value: String(timeline.days),
+								detail: `${timeline.current}d streak · Best ${timeline.longest}d`,
+							},
+						]}
+					/>
+				}
+			>
+				{activity.hours.length === 0 ? (
+					<p className="grid h-full place-items-center text-sm text-muted-foreground">
+						No playtime in this range.
+					</p>
+				) : (
+					<TimeSeriesChart
+						className="h-full w-full"
+						type="line"
+						smooth={false}
+						areaFill="flat"
+						timestamps={timeline.timestamps}
+						bucketSeconds={timeline.bucketSeconds}
+						from={timeline.from}
+						to={timeline.to}
+						series={series}
+						legend={series.length > 1 ? "top" : "hidden"}
+						format={{ id: "duration_ms", decimals: 0 }}
+						locale={locale}
+					/>
+				)}
+			</ChartPanel>
+			<PlayerHistory
+				activity={activity}
+				servers={servers}
+				locale={locale}
+				grid={
+					<WeekGrid
+						values={timeline.weekdays}
+						locale={locale}
+						label={(weekday, day, hour) =>
+							`${weekday} ${String(hour).padStart(2, "0")}:00 UTC · ${duration(timeline.weekdays[day][hour])}`
+						}
+					/>
+				}
+			/>
+		</PageColumn>
 	)
 }

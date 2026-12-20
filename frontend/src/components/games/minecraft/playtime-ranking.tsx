@@ -1,3 +1,4 @@
+import { PlayerHead } from "./player-head"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useParams } from "@tanstack/react-router"
 import { GameQueryState } from "@/components/game-query-state"
@@ -78,15 +79,19 @@ export function PlaytimeRankingCard({
 								<TableCell>{index + 1}</TableCell>
 								<TableCell>
 									<Link
-										className="underline underline-offset-4"
+										className="inline-flex max-w-full items-center gap-2 align-middle underline underline-offset-4"
 										to="/$orgSlug/$projectSlug/players/$actorId"
+										search={section.range}
 										params={{
 											orgSlug,
 											projectSlug,
 											actorId: row.actor_id,
 										}}
 									>
-										{row.name ?? row.actor_id}
+										<PlayerHead actorId={row.actor_id} className="size-6" />
+										<span className="max-w-48 truncate" title={row.actor_id}>
+											{row.name ?? row.actor_id}
+										</span>
 									</Link>
 								</TableCell>
 								<TableCell className="text-right tabular-nums">

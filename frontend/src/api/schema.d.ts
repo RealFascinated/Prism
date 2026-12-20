@@ -1219,6 +1219,26 @@ export interface paths {
 		patch?: never
 		trace?: never
 	}
+	"/api/v1/projects/{projectId}/actors/players/{playerId}/activity": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		/**
+		 * Get player activity
+		 * @description Sessions and visits are clipped to the selected range. Includes up to 5,000 sessions and visits combined, newest first, and the 20 most recent events.
+		 */
+		get: operations["activity"]
+		put?: never
+		post?: never
+		delete?: never
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
 	"/api/v1/projects/{projectId}/actor-kinds": {
 		parameters: {
 			query?: never
@@ -3152,6 +3172,69 @@ export interface components {
 		PlayerSearchResult: {
 			actor_id: string
 			name: string
+		}
+		PlayerActivityResponse: {
+			status: string
+			/** Format: date-time */
+			from: string
+			/** Format: date-time */
+			to: string
+			truncated: boolean
+			sessions: components["schemas"]["PlayerVisit"][]
+			visits: components["schemas"]["PlayerVisit"][]
+			hours: components["schemas"]["PlaytimeHour"][]
+			statistics?: components["schemas"]["PlayerStatistics"]
+			events: components["schemas"]["PlayerEvent"][]
+		}
+		PlayerEvent: {
+			/** Format: date-time */
+			timestamp: string
+			name: string
+			server?: string
+			detail?: string
+		}
+		PlayerStatistics: {
+			/** Format: int64 */
+			deaths: number
+			/** Format: int64 */
+			votes: number
+			/** Format: int64 */
+			switches: number
+			/** Format: double */
+			ping_ms?: number
+			/** Format: double */
+			peak_ping_ms?: number
+			country?: string
+			platform?: string
+			version?: string
+			brand?: string
+			host?: string
+			cause?: string
+			site?: string
+			names: string[]
+			vote_days: string[]
+		}
+		PlayerVisit: {
+			/** Format: date-time */
+			started_at: string
+			/** Format: date-time */
+			ended_at: string
+			/** Format: int64 */
+			connected_ms: number
+			/** Format: int64 */
+			active_ms?: number
+			server?: string
+			reason: string
+			estimated: boolean
+			incomplete: boolean
+		}
+		PlaytimeHour: {
+			/** Format: date-time */
+			start: string
+			/** Format: int64 */
+			connected_ms: number
+			/** Format: int64 */
+			active_ms?: number
 		}
 		Acquisition: {
 			key: string
@@ -8506,6 +8589,68 @@ export interface operations {
 			}
 			/** @description Not Found */
 			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	activity: {
+		parameters: {
+			query: {
+				from: string
+				to: string
+			}
+			header?: never
+			path: {
+				projectId: string
+				playerId: string
+			}
+			cookie?: never
+		}
+		requestBody?: never
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"*/*": components["schemas"]["PlayerActivityResponse"]
+				}
+			}
+			/** @description Bad Request */
+			400: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Service Unavailable */
+			503: {
 				headers: {
 					[name: string]: unknown
 				}

@@ -1,7 +1,8 @@
+import { PlayerHead } from "./player-head"
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate, useParams } from "@tanstack/react-router"
 import { SearchIcon } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import type { components } from "@/api/schema"
 import {
 	Combobox,
@@ -13,15 +14,23 @@ import {
 } from "@/components/ui/combobox"
 import { InputGroupAddon } from "@/components/ui/input-group"
 import { playerSearchQuery } from "@/lib/queries/actors"
+import type { TimeRange } from "@/lib/time-range"
 import { useDebounced } from "@/lib/registry"
 
 type Player = components["schemas"]["PlayerSearchResult"]
 
-export function PlayerSearch({ projectId }: { projectId: string }) {
+export function PlayerSearch({
+	projectId,
+	range,
+}: {
+	projectId: string
+	range: TimeRange
+}) {
 	const navigate = useNavigate()
 	const { orgSlug, projectSlug } = useParams({
 		from: "/_app/$orgSlug/$projectSlug",
 	})
+	const anchor = useRef<HTMLDivElement>(null)
 	const [input, setInput] = useState("")
 	const term = input.trim()
 	const query = useDebounced(term, 250)
@@ -44,23 +53,29 @@ export function PlayerSearch({ projectId }: { projectId: string }) {
 					void navigate({
 						to: "/$orgSlug/$projectSlug/players/$actorId",
 						params: { orgSlug, projectSlug, actorId: player.actor_id },
+						search: range,
 					})
 				}
 			}}
 		>
-			<ComboboxInput
-				className="w-full sm:w-72"
-				aria-label="Search players by name or UUID"
-				placeholder="Search players by name or UUID"
-				maxLength={64}
-				showTrigger={false}
-				showClear={input.length > 0}
+			<div ref={anchor} className="w-full min-w-0 sm:w-88">
+				<ComboboxInput
+					className="w-full"
+					aria-label="Search players by name or UUID"
+					placeholder="Search players by name or UUID"
+					maxLength={64}
+					showTrigger={false}
+					showClear={input.length > 0}
+				>
+					<InputGroupAddon>
+						<SearchIcon aria-hidden />
+					</InputGroupAddon>
+				</ComboboxInput>
+			</div>
+			<ComboboxContent
+				anchor={anchor}
+				className="min-w-0 data-[chips=true]:min-w-0"
 			>
-				<InputGroupAddon>
-					<SearchIcon aria-hidden />
-				</InputGroupAddon>
-			</ComboboxInput>
-			<ComboboxContent>
 				<ComboboxEmpty>
 					{!term
 						? "Enter a player name or UUID."
@@ -77,9 +92,13 @@ export function PlayerSearch({ projectId }: { projectId: string }) {
 							value={player}
 							disabled={!ready || players.isPlaceholderData}
 						>
-							<span className="flex min-w-0 flex-col">
+							<PlayerHead actorId={player.actor_id} />
+							<span className="flex min-w-0 flex-1 flex-col">
 								<span className="truncate font-medium">{player.name}</span>
-								<span className="font-mono text-[11px] break-all text-muted-foreground">
+								<span
+									title={player.actor_id}
+									className="truncate font-mono text-[11px] text-muted-foreground"
+								>
 									{player.actor_id}
 								</span>
 							</span>

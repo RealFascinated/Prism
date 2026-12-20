@@ -118,7 +118,7 @@ export function PlayersPage({
 							value={view}
 							onValueChange={setView}
 						/>
-						<PlayerSearch key={projectId} projectId={projectId} />
+						<PlayerSearch key={projectId} projectId={projectId} range={range} />
 					</div>
 					{view === "activity" && (
 						<>

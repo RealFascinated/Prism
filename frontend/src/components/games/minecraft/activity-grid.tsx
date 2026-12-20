@@ -51,60 +51,64 @@ function cellText(
 /** Hours that get a label along the top of the grid. */
 const labelledHours = new Set([0, 6, 12, 18])
 
-/** The props of the grid's rows: the matrix, and the scale its shading is set against. */
-type ActivityRowsProps = {
-	matrix: ActivityMatrixCell[][]
-	largest: number
+export function WeekGrid({
+	values,
+	locale,
+	label,
+}: {
+	values: (number | null)[][]
 	locale: string
-}
-
-/**
- * The weekday by hour grid. Each cell shades by its mean active players against the busiest cell
- * and is named by its weekday and hour; unobserved cells stay neutral, so they never read as quiet.
- *
- * @param props the matrix, the busiest mean and the page locale
- */
-function ActivityRows({ matrix, largest, locale }: ActivityRowsProps) {
+	label: (weekday: string, day: number, hour: number) => string
+}) {
+	const largest = Math.max(1, ...values.flat().map((value) => value ?? 0))
 	return (
-		<div className="flex min-h-0 flex-1 flex-col gap-px">
-			{matrix.map((row) => {
-				const weekday = row[0].weekday
-				const weekdayText = weekdayLabel(weekday, locale)
-				return (
-					<div
-						key={weekday}
-						className="grid min-h-0 flex-1 grid-cols-[2.5rem_repeat(24,minmax(0,1fr))] gap-px"
-					>
-						<span className="flex items-center text-xs text-muted-foreground">
-							{weekdayText}
-						</span>
-						{row.map((cell) => {
-							const ratio =
-								cell.averageActors === null
-									? null
-									: cell.averageActors / largest
-							return (
-								<div
-									key={cell.hour}
-									role="img"
-									aria-label={cellText(cell, weekdayText, locale)}
-									title={cellText(cell, weekdayText, locale)}
-									className={
-										ratio === null ? "rounded-[2px] bg-muted" : "rounded-[2px]"
-									}
-									style={
-										ratio === null
-											? undefined
-											: {
-													backgroundColor: `color-mix(in oklab, var(--chart-1) ${Math.round(ratio * 100)}%, transparent)`,
-												}
-									}
-								/>
-							)
-						})}
-					</div>
-				)
-			})}
+		<div
+			role="group"
+			aria-label="Activity by weekday and hour"
+			className="flex h-full min-h-0 flex-col gap-1"
+		>
+			<div className="grid grid-cols-[2.5rem_repeat(24,minmax(0,1fr))] gap-px text-xs text-muted-foreground tabular-nums">
+				<span />
+				{values[0].map((_, hour) => (
+					<span key={hour} className="text-center">
+						{labelledHours.has(hour) ? String(hour).padStart(2, "0") : ""}
+					</span>
+				))}
+			</div>
+			<div className="flex min-h-0 flex-1 flex-col gap-px">
+				{values.map((row, day) => {
+					const weekday = weekdayLabel(day + 1, locale)
+					return (
+						<div
+							key={day}
+							className="grid min-h-0 flex-1 grid-cols-[2.5rem_repeat(24,minmax(0,1fr))] gap-px"
+						>
+							<span className="flex items-center text-xs text-muted-foreground">
+								{weekday}
+							</span>
+							{row.map((value, hour) => {
+								const text = label(weekday, day, hour)
+								return (
+									<div
+										key={hour}
+										role="img"
+										aria-label={text}
+										title={text}
+										className="rounded-[2px] bg-muted"
+										style={
+											value
+												? {
+														backgroundColor: `color-mix(in oklab, var(--chart-1) ${Math.round((value / largest) * 100)}%, var(--muted))`,
+													}
+												: undefined
+										}
+									/>
+								)
+							})}
+						</div>
+					)
+				})}
+			</div>
 		</div>
 	)
 }
@@ -121,7 +125,6 @@ export function ActivityGridCard({ section }: { section: PlayerSectionProps }) {
 	const cells = answer?.grid ?? []
 	const observed = observedGridHours(cells)
 	const matrix = activityMatrix(cells)
-	const largest = Math.max(1, ...cells.map((cell) => cell.average_actors ?? 0))
 	const empty = answer === undefined || answer.status !== "ok" || observed === 0
 	return (
 		<ChartPanel title="Activity by weekday and hour (UTC)">
@@ -138,27 +141,13 @@ export function ActivityGridCard({ section }: { section: PlayerSectionProps }) {
 						: "No activity in this range."
 				}
 			>
-				<div
-					role="group"
-					aria-label="Activity by weekday and hour"
-					className="flex h-full min-h-0 flex-col gap-1"
-				>
-					<div className="grid grid-cols-[2.5rem_repeat(24,minmax(0,1fr))] gap-px text-xs text-muted-foreground tabular-nums">
-						<span />
-						{matrix[0].map((cell) => (
-							<span key={cell.hour} className="text-center">
-								{labelledHours.has(cell.hour)
-									? String(cell.hour).padStart(2, "0")
-									: ""}
-							</span>
-						))}
-					</div>
-					<ActivityRows
-						matrix={matrix}
-						largest={largest}
-						locale={section.locale}
-					/>
-				</div>
+				<WeekGrid
+					values={matrix.map((row) => row.map((cell) => cell.averageActors))}
+					locale={section.locale}
+					label={(weekday, day, hour) =>
+						cellText(matrix[day][hour], weekday, section.locale)
+					}
+				/>
 			</GameQueryState>
 		</ChartPanel>
 	)

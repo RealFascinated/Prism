@@ -1,3 +1,6 @@
+import type { TimeRange } from "../time-range"
+import { resolveAt } from "./server-analytics"
+import { gamePlaceholder } from "./game-placeholder"
 import { queryOptions } from "@tanstack/react-query"
 import type { components } from "@/api/schema"
 import { api } from "../api"
@@ -19,5 +22,34 @@ export function actorProfileQuery(projectId: string, kind: string, id: string) {
 					params: { path: { projectId }, query: { kind, id } },
 				})
 			),
+	})
+}
+
+export type PlayerActivity = components["schemas"]["PlayerActivityResponse"]
+export type PlayerVisit = components["schemas"]["PlayerVisit"]
+
+export function playerActivityQuery(
+	projectId: string,
+	playerId: string,
+	range: TimeRange
+) {
+	return queryOptions({
+		...gamePlaceholder(projectId, playerId),
+		queryKey: queryKeys.playerActivity(projectId, playerId, range),
+		queryFn: async ({ signal }) => {
+			const { from, to } = resolveAt(range, new Date())
+			return requireData(
+				await api.GET(
+					"/api/v1/projects/{projectId}/actors/players/{playerId}/activity",
+					{
+						params: {
+							path: { projectId, playerId },
+							query: { from: from.toISOString(), to: to.toISOString() },
+						},
+						signal,
+					}
+				)
+			)
+		},
 	})
 }

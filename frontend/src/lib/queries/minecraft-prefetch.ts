@@ -2,7 +2,8 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query"
 import { newPlayerWindows } from "@/lib/network-stats"
 import { shiftTimeRange, type TimeRange } from "../time-range"
 import { isListedVoteSite } from "../vote-site-form"
-import { actorProfileQuery } from "./actor-profile"
+import { actorProfileQuery, playerActivityQuery } from "./actor-profile"
+import { prefetchPageData } from "./prefetch"
 import { actorKindsQuery } from "./actors"
 import { domainTableQuery, domainTrendQuery } from "./domain-analytics"
 import { minecraftDomainsQuery } from "./domains"
@@ -770,19 +771,16 @@ export function prefetchVotesPage(
 	return Promise.all([sitesPrefetch, work]).then(() => undefined)
 }
 
-/**
- * Warms a player profile's profile query.
- *
- * @param queryClient the route query client
- * @param projectId the project from the route
- * @param actorId the player the route names
- */
-export function prefetchActorProfilePage(
+export async function prefetchActorProfilePage(
 	queryClient: QueryClient,
 	projectId: string,
-	actorId: string
-): Promise<void> {
-	return queryClient
-		.prefetchQuery(actorProfileQuery(projectId, "player", actorId))
-		.then(() => undefined)
+	actorId: string,
+	range: TimeRange
+) {
+	await prefetchPageData([
+		queryClient.prefetchQuery(actorProfileQuery(projectId, "player", actorId)),
+		queryClient.prefetchQuery(playerActivityQuery(projectId, actorId, range)),
+		queryClient.prefetchQuery(minecraftServersQuery(projectId, false)),
+		queryClient.prefetchQuery(minecraftServersQuery(projectId, true)),
+	])
 }

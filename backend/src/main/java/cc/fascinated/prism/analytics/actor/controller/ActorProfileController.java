@@ -1,14 +1,17 @@
 package cc.fascinated.prism.analytics.actor.controller;
 
-import cc.fascinated.prism.analytics.actor.dto.PlayerSearchResult;
 import cc.fascinated.prism.analytics.actor.dto.ActorProfileResponse;
+import cc.fascinated.prism.analytics.actor.dto.PlayerSearchResult;
 import cc.fascinated.prism.analytics.actor.service.ActorProfileService;
+import cc.fascinated.prism.analytics.query.dto.PlayerActivityResponse;
+import cc.fascinated.prism.analytics.query.service.PlayerActivityService;
 import cc.fascinated.prism.common.security.AuthenticatedUser;
 import cc.fascinated.prism.common.security.CurrentUser;
 import cc.fascinated.prism.common.web.SessionRequired;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,8 +25,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class ActorProfileController {
 
 	private final ActorProfileService actorProfileService;
+	private final PlayerActivityService playerActivityService;
 
-	public ActorProfileController(ActorProfileService actorProfileService) {
+	public ActorProfileController(ActorProfileService actorProfileService, PlayerActivityService playerActivityService) {
+		this.playerActivityService = playerActivityService;
 		this.actorProfileService = actorProfileService;
 	}
 
@@ -49,5 +54,17 @@ public class ActorProfileController {
 		@Parameter(description = "Kind of the actor") @RequestParam String kind,
 		@Parameter(description = "The actor's id within the kind") @RequestParam String id) {
 		return actorProfileService.profile(currentUser.id(), projectId, kind, id);
+	}
+
+	@Operation(summary = "Get player activity", description = "Sessions and visits are clipped to the selected range. Includes up to 5,000 sessions and visits combined, newest first, and the 20 most recent events.")
+	@SessionRequired
+	@ApiResponse(responseCode = "200")
+	@ApiResponse(responseCode = "400")
+	@ApiResponse(responseCode = "404")
+	@ApiResponse(responseCode = "503")
+	@GetMapping("/players/{playerId}/activity")
+	public PlayerActivityResponse activity(@CurrentUser AuthenticatedUser currentUser, @PathVariable UUID projectId,
+		@PathVariable UUID playerId, @RequestParam Instant from, @RequestParam Instant to) {
+		return playerActivityService.activity(currentUser.id(), projectId, playerId, from, to);
 	}
 }

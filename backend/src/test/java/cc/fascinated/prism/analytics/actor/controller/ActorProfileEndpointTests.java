@@ -192,6 +192,47 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void playerHistoryClipsBothEndsAndKeepsServerVisitsOutOfNetworkHours() throws Exception {
+		UUID project = createMinecraftProject("history");
+		buildActivityCoverage(project);
+		Instant boundary = now.truncatedTo(ChronoUnit.HOURS).minus(2, ChronoUnit.HOURS);
+		Instant start = boundary.minusSeconds(3600);
+		Instant end = boundary.plusSeconds(3600);
+		List<Range> active = List.of(new Range(start.toEpochMilli(), boundary.plusSeconds(60).toEpochMilli()));
+		SessionFixtures.insertStoredSessions(client, List.of(
+			session(project, PLAYER_UUID, "backend", Scope.ACTOR, "", start, end, active),
+			session(project, PLAYER_UUID, "backend", Scope.PARTITION, SERVER_UUID, start, end, active),
+			session(project, QUIET_UUID, "backend", Scope.ACTOR, "", start, end, active)));
+		client.execute("""
+			INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, received_at, retention_days, properties)
+			SELECT '%s', 'player', name, player, fromUnixTimestamp64Milli(%d), fromUnixTimestamp64Milli(%d), 30, data::JSON
+			FROM values('name String, player String, data String',
+				('player.heartbeat', '%s', '{"ping_ms":42}'),
+				('network.join', '%s', '{"platform":"java","version":770,"player_name":"Steve"}'),
+				('player.death', '%s', '{"damage_type":"minecraft:fall","world":"spawn"}'),
+				('player.vote', '%s', '{"site":"test"}'))
+			""".formatted(project, boundary.toEpochMilli(), boundary.toEpochMilli(), PLAYER_UUID, PLAYER_UUID,
+				PLAYER_UUID, QUIET_UUID)).join();
+		Reply reply = owner.client().get("/api/v1/projects/" + project + "/actors/players/" + PLAYER_UUID
+			+ "/activity?from=" + boundary.minusSeconds(600) + "&to=" + boundary.plusSeconds(600));
+		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
+		JsonNode history = reply.body();
+		assertThat(history.get("sessions").size()).isEqualTo(1);
+		assertThat(history.get("sessions").get(0).get("connected_ms").asLong()).isEqualTo(TWENTY_MINUTES_MILLIS);
+		assertThat(history.get("visits").get(0).get("server").asString()).isEqualTo(SERVER_UUID);
+		assertThat(history.get("hours").get(0).get("connected_ms").asLong()).isEqualTo(600_000);
+		assertThat(history.get("hours").get(1).get("active_ms").asLong()).isEqualTo(60_000);
+		assertThat(history.get("statistics").get("ping_ms").asDouble()).isEqualTo(42);
+		assertThat(history.get("statistics").get("cause").asString()).isEqualTo("minecraft:fall");
+		assertThat(history.get("statistics").get("votes").asLong()).isZero();
+		assertThat(history.get("events").size()).isEqualTo(2);
+		JsonNode voter = owner.client().get("/api/v1/projects/" + project + "/actors/players/" + QUIET_UUID
+			+ "/activity?from=" + boundary.minusSeconds(600) + "&to=" + boundary.plusSeconds(600)).body().get("statistics");
+		assertThat(voter.get("vote_days").get(0).asString()).isEqualTo(boundary.atZone(ZoneOffset.UTC).toLocalDate().toString());
+		assertThat(voter.get("ping_ms")).isNull();
+	}
+
+	@Test
 	void thePlaytimeRankingOrdersByConnectedTimeLimitsAndNarrowsToAServer() throws Exception {
 		UUID minecraftProjectId = createMinecraftProject("ranking");
 		UUID otherProjectId = createMinecraftProject("other-ranking");
