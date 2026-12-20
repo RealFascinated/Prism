@@ -248,7 +248,7 @@
 			"id": "latency",
 			"title": "Request time",
 			"type": "timeseries",
-			"description": "How long requests take.",
+			"description": "How long requests take, excluding ingest.",
 			"query": {
 				"source": "metrics",
 				"metric": "http_server_requests",
@@ -264,6 +264,13 @@
 					{
 						"key": "p99",
 						"aggregation": "p99"
+					}
+				],
+				"filters": [
+					{
+						"property": "uri",
+						"op": "neq",
+						"value": "/api/v1/ingest"
 					}
 				],
 				"interval": "auto",
