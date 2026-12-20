@@ -6408,6 +6408,117 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/actors/retention-ranking" : {
+      "get" : {
+        "tags" : [ "actor-ranking-controller" ],
+        "summary" : "Rank acquisition groups by day 7 return",
+        "description" : "The groups of the actor kind's first-touch dimension with the highest day 7 return of players who entered in the range",
+        "operationId" : "retentionRanking",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "kind",
+          "in" : "query",
+          "description" : "Kind of the actors",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "acquisition_dimension",
+          "in" : "query",
+          "description" : "First-touch dimension to rank by",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "from",
+          "in" : "query",
+          "description" : "Start of the range, inclusive",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "to",
+          "in" : "query",
+          "description" : "End of the range, exclusive",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "server_scope",
+          "in" : "query",
+          "description" : "Narrow to one server",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "description" : "Most rows to return, from 1 to 50; defaults to 10",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The ranking, with rows once its status is ok",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetentionRankingResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad Request",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "Service Unavailable",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{projectId}/actors/profile" : {
       "get" : {
         "tags" : [ "actor-profile-controller" ],
@@ -10774,6 +10885,50 @@
           }
         },
         "required" : [ "createdAt", "definition", "name", "number" ]
+      },
+      "RetentionRankingResponse" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string",
+            "enum" : [ "ok", "building", "partial" ]
+          },
+          "coverage" : {
+            "$ref" : "#/components/schemas/ActorCoverageResponse"
+          },
+          "rows" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RetentionRankingRow"
+            }
+          }
+        },
+        "required" : [ "coverage", "status" ]
+      },
+      "RetentionRankingRow" : {
+        "type" : "object",
+        "properties" : {
+          "group" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "ranked", "too_few", "pending", "unknown", "missing" ]
+          },
+          "rank" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "cohort_size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "retention" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        },
+        "required" : [ "group", "status" ]
       },
       "ActorProfileActivity" : {
         "type" : "object",

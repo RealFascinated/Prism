@@ -6,6 +6,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query"
 import { useMemo, useState } from "react"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { FilterChips } from "@/components/filter-chips"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
 import { GameQueryState } from "@/components/game-query-state"
@@ -82,6 +83,7 @@ export function ServersPage({
 	const compare = search.compare === true
 	const [softwareChoice, setSoftwareChoice] = useState<string[]>([])
 	const [statusChoice, setStatusChoice] = useState<string[]>([])
+	const [archiveTarget, setArchiveTarget] = useState<MinecraftServer>()
 
 	const activeServers = useQuery(minecraftServersQuery(projectId, false))
 	const archivedServers = useQuery(minecraftServersQuery(projectId, true))
@@ -207,14 +209,9 @@ export function ServersPage({
 			statusChoice
 		)
 	)
-	const archiveMutation = useMutation({
-		mutationFn: ({
-			server,
-			archived,
-		}: {
-			server: MinecraftServer
-			archived: boolean
-		}) => setMinecraftServerArchived(queryClient, projectId, server, archived),
+	const restoreMutation = useMutation({
+		mutationFn: (server: MinecraftServer) =>
+			setMinecraftServerArchived(queryClient, projectId, server, false),
 	})
 
 	const serverQueries = [activeServers, archivedServers]
@@ -433,32 +430,57 @@ export function ServersPage({
 						locale={locale}
 						renderAction={
 							canEditSettings
-								? (row) => (
-										<Button
-											variant="outline"
-											size="sm"
-											disabled={archiveMutation.isPending}
-											onClick={(event) => {
-												event.stopPropagation()
-												archiveMutation.mutate({
-													server: row.server,
-													archived: row.status !== "archived",
-												})
-											}}
-										>
-											{row.status === "archived" ? "Restore" : "Archive"}
-										</Button>
-									)
+								? (row) => {
+										const archived = row.status === "archived"
+										return (
+											<Button
+												variant="outline"
+												size="sm"
+												disabled={archived && restoreMutation.isPending}
+												onClick={(event) => {
+													event.stopPropagation()
+													if (archived) {
+														restoreMutation.mutate(row.server)
+													} else {
+														setArchiveTarget(row.server)
+													}
+												}}
+											>
+												{archived ? "Restore" : "Archive"}
+											</Button>
+										)
+									}
 								: undefined
 						}
 					/>
-					{archiveMutation.error && (
+					{restoreMutation.error && (
 						<p role="alert" className="px-4 py-3 text-sm text-destructive">
-							{errorMessage(archiveMutation.error)}
+							{errorMessage(restoreMutation.error)}
 						</p>
 					)}
 				</GameQueryState>
 			</TablePanel>
+			<ConfirmDialog
+				open={archiveTarget !== undefined}
+				onOpenChange={(open) => {
+					if (!open) {
+						setArchiveTarget(undefined)
+					}
+				}}
+				title="Archive server"
+				description={`Archive ${archiveTarget?.name ?? "this server"}? It leaves the active server list and stops reporting until you restore it.`}
+				confirmLabel="Archive"
+				onConfirm={() =>
+					archiveTarget === undefined
+						? Promise.resolve()
+						: setMinecraftServerArchived(
+								queryClient,
+								projectId,
+								archiveTarget,
+								true
+							)
+				}
+			/>
 			{showsBackends && (
 				<ServerComparison
 					figures={[
@@ -498,7 +520,7 @@ export function ServersPage({
 									: serverRowLabel(lowestRow).name,
 						},
 						{
-							label: "Highest MSPT p95",
+							label: "Highest average MSPT",
 							pending: latestQueries.some((query) => query.isPending),
 							value: figure(slowest?.msptValue ?? null, "number", 1, locale),
 							detail:
@@ -566,7 +588,7 @@ export function ServersPage({
 						notices={tickNotices}
 					/>
 					<ServerComparison
-						title="MSPT p95"
+						title="Average MSPT"
 						series={msptSeries}
 						timestamps={comparisonTimestamps}
 						bucketSeconds={bucketSecondsOf(

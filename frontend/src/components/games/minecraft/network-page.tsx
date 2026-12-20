@@ -22,10 +22,12 @@ import {
 import { minecraftServersQuery } from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
 import type { PackPageProps } from "@/lib/pack-pages"
+import { DomainsOverview } from "./domains-overview"
 import { ServerSelect, serverOptionsOf } from "./server-select"
 import { NetworkRankings } from "./network-rankings"
 import { NetworkServersTable } from "./network-servers"
 import { OnlineChartCard, type OnlineChartProps } from "./online-histogram"
+import { VoteOverviewCard } from "./vote-overview"
 import {
 	type NetworkSectionProps,
 	onlineNowStat,
@@ -213,6 +215,35 @@ export function NetworkPage({
 						pin={pin}
 						refetchInterval={refetchInterval}
 						locale={locale}
+					/>
+				</>
+			)}
+			{(proxy !== undefined || pin !== undefined) && (
+				<>
+					<SectionHeading title="Votes" />
+					<VoteOverviewCard
+						projectId={projectId}
+						range={range}
+						previousRange={previousRange}
+						serverId={serverId}
+						site={undefined}
+						compare={compare}
+						refetchInterval={refetchInterval}
+						locale={locale}
+						size="default"
+					/>
+					<SectionHeading title="Domains" />
+					<DomainsOverview
+						projectId={projectId}
+						now={now}
+						range={range}
+						previousRange={previousRange}
+						serverId={serverId}
+						compare={compare}
+						refetchInterval={refetchInterval}
+						locale={locale}
+						tableTitle="Domain stats"
+						chartSize="default"
 					/>
 				</>
 			)}

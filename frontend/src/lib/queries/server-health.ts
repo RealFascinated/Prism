@@ -29,9 +29,9 @@ export type HealthChart = {
 
 /**
  * The health charts of a server. Folia's tick gauge is its lowest region TPS, since it has no
- * global TPS. The MSPT chart draws the median, 90th and 95th percentiles, the highest tick of
- * each bucket and the 50 ms tick budget reference; the TPS chart draws the average and the
- * lowest reading of each bucket to expose dips.
+ * global TPS. The MSPT chart draws the median, 90th and 95th percentiles and the 50 ms tick
+ * budget reference; the TPS chart draws the average and the lowest reading of each bucket to
+ * expose dips.
  *
  * @param software the software the server registered with
  */
@@ -55,7 +55,6 @@ export function healthChartsOf(software: string | undefined): HealthChart[] {
 				{ name: "P50", metric: serverMetric.mspt, aggregation: "p50" },
 				{ name: "P90", metric: serverMetric.mspt, aggregation: "p90" },
 				{ name: "P95", metric: serverMetric.mspt, aggregation: "p95" },
-				{ name: "Max", metric: serverMetric.mspt, aggregation: "max" },
 			],
 			format: "number",
 			decimals: 1,

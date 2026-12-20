@@ -4,13 +4,16 @@ import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
+import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
 import cc.fascinated.prism.analytics.actor.service.maintenance.ActorDayBackfillService;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.CloseReason;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope;
 import cc.fascinated.prism.analytics.actor.service.session.SessionRow;
+import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.common.time.TimeRanges;
 import cc.fascinated.prism.common.time.TimeRanges.Range;
 import cc.fascinated.prism.support.AccountFixtures.Account;
+import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.ActorKindFixtures;
 import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
@@ -21,6 +24,8 @@ import cc.fascinated.prism.support.SessionFixtures;
 import com.clickhouse.client.api.Client;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +52,12 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 
 	@Autowired
 	private ActorDayBackfillService backfill;
+
+	@Autowired
+	private ActorActivityNames activityNames;
+
+	@Autowired
+	private PackRegistry packs;
 
 	@Autowired
 	private Client client;
@@ -229,6 +240,45 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 		assertThat(scoped.get("rows").get(0).get("connected_ms").asLong()).isEqualTo(ONE_HOUR_MILLIS);
 	}
 
+	@Test
+	void theRetentionRankingOrdersGroupsLimitsAndRejectsABadLimit() throws Exception {
+		UUID minecraftProjectId = createMinecraftProject("retention-ranking");
+		activityNames.publish(minecraftProjectId, "player", 1, packs.require("minecraft").presets().get("minecraft"));
+		LocalDate cohortDay = LocalDate.ofInstant(now, ZoneOffset.UTC).minusDays(20);
+		seedCountryEntrants(minecraftProjectId, "FR", 20, 12, cohortDay);
+		seedCountryEntrants(minecraftProjectId, "DE", 20, 10, cohortDay);
+		seedCountryEntrants(minecraftProjectId, "US", 3, 3, cohortDay);
+		seedUnknownEntrant(minecraftProjectId, cohortDay);
+		buildActivityCoverage(minecraftProjectId);
+
+		Reply reply = retentionRankingReply(minecraftProjectId, cohortDay, "");
+		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
+		JsonNode ranking = reply.body();
+		assertThat(ranking.get("status").asString()).isEqualTo("ok");
+		JsonNode rows = ranking.get("rows");
+		assertThat(rows.size()).isEqualTo(4);
+		assertThat(rows.get(0).get("group").asString()).isEqualTo("FR");
+		assertThat(rows.get(0).get("status").asString()).isEqualTo("ranked");
+		assertThat(rows.get(0).get("rank").asInt()).isEqualTo(1);
+		assertThat(rows.get(0).get("cohort_size").asLong()).isEqualTo(20);
+		assertThat(rows.get(0).get("retention").asDouble()).isCloseTo(0.6, within(1e-9));
+		assertThat(rows.get(1).get("group").asString()).isEqualTo("DE");
+		assertThat(rows.get(1).get("rank").asInt()).isEqualTo(2);
+		assertThat(rows.get(1).get("retention").asDouble()).isCloseTo(0.5, within(1e-9));
+		assertThat(rows.get(2).get("group").asString()).isEqualTo("US");
+		assertThat(rows.get(2).get("status").asString()).isEqualTo("too_few");
+		assertThat(rows.get(2).get("rank")).isNull();
+		assertThat(rows.get(3).get("group").asString()).isEqualTo("unknown");
+		assertThat(rows.get(3).get("status").asString()).isEqualTo("missing");
+		assertThat(rows.get(3).get("rank")).isNull();
+
+		Reply limited = retentionRankingReply(minecraftProjectId, cohortDay, "&limit=2");
+		assertThat(limited.status()).as(String.valueOf(limited.body())).isEqualTo(200);
+		assertThat(limited.body().get("rows")).hasSize(2);
+		assertThat(limited.body().get("rows").get(1).get("group").asString()).isEqualTo("DE");
+		assertProblem(retentionRankingReply(minecraftProjectId, cohortDay, "&limit=51"), 400, "invalid_query");
+	}
+
 	private JsonNode ranking(UUID targetProjectId, String extraQuery) throws Exception {
 		Reply reply = rankingReply(targetProjectId, extraQuery);
 		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
@@ -238,6 +288,35 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 	private Reply rankingReply(UUID targetProjectId, String extraQuery) throws Exception {
 		String range = "kind=player&from=" + now.minus(6, ChronoUnit.HOURS) + "&to=" + now;
 		return owner.client().get("/api/v1/projects/" + targetProjectId + "/actors/playtime-ranking?" + range + extraQuery);
+	}
+
+	private Reply retentionRankingReply(UUID targetProjectId, LocalDate cohortDay, String extraQuery) throws Exception {
+		String range = "kind=player&acquisition_dimension=country&from=" + cohortDay + "T00:00:00Z&to="
+			+ cohortDay.plusDays(1) + "T00:00:00Z";
+		return owner.client().get("/api/v1/projects/" + targetProjectId + "/actors/retention-ranking?" + range
+			+ extraQuery);
+	}
+
+	private void seedCountryEntrants(UUID project, String country, int entrants, int returned, LocalDate cohortDay) {
+		long cohortMs = cohortDay.atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli();
+		long returnMs = cohortDay.plusDays(7).atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli();
+		for (int index = 0; index < entrants; index++) {
+			String actorId = country + "-" + index;
+			ActorFixtures.seedFirstTouch(client, project, "player", "country", actorId, true, country, cohortMs);
+			ActorFixtures.insertEvent(client, project, "player", "player.join", actorId, cohortMs, cohortMs + 1_000,
+				"{}");
+			if (index < returned) {
+				ActorFixtures.insertEvent(client, project, "player", "player.join", actorId, returnMs, returnMs + 1_000,
+					"{}");
+			}
+		}
+	}
+
+	private void seedUnknownEntrant(UUID project, LocalDate cohortDay) {
+		long cohortMs = cohortDay.atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli();
+		ActorFixtures.seedFirstTouch(client, project, "player", "country", "unknown-actor", false, "", cohortMs);
+		ActorFixtures.insertEvent(client, project, "player", "player.join", "unknown-actor", cohortMs, cohortMs + 1_000,
+			"{}");
 	}
 
 	private UUID createMinecraftProject(String slug) throws Exception {

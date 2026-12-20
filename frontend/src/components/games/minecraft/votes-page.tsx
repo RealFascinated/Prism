@@ -3,7 +3,6 @@ import { GamePageToolbar } from "@/components/game-page-toolbar"
 import { GameQueryState } from "@/components/game-query-state"
 import { useLocale } from "@/components/locale-provider"
 import { OptionSelect } from "@/components/option-select"
-import { TimeSeriesChart } from "@/components/time-series-chart"
 import {
 	Table,
 	TableBody,
@@ -13,7 +12,6 @@ import {
 	TableRow,
 } from "@/components/ui/table"
 import { formatValue } from "@/lib/formats"
-import { dailyBucketSeconds } from "@/lib/queries/players"
 import {
 	gameRefreshIntervalMs,
 	resolveGameRange,
@@ -29,31 +27,26 @@ import {
 	voteCountBucketLabels,
 	type VoteDepthBucket,
 	type VotesSearch,
-	voteDailyQuery,
 	voteDepthBucketsOf,
 	voteDepthQuery,
-	voteSeriesValues,
 	voteSiteLabel,
 	voteSiteRowsOf,
 	voteSiteRowsQuery,
 	voteStreakBucketLabels,
 	voteSummaryOf,
 	voteSummaryQuery,
-	voteMetric,
 } from "@/lib/queries/votes"
 import type { GameAnalyticsResponse } from "@/lib/queries/game-analytics"
 import { minecraftServersQuery } from "@/lib/queries/servers"
 import { shiftTimeRange, type TimeRange } from "@/lib/time-range"
 import { VoteComparisonCard } from "./vote-comparison"
+import { VoteOverviewCard } from "./vote-overview"
 import { VoteSitesSection } from "./vote-sites"
 import {
 	BarList,
-	ChartPanel,
-	FigureBar,
 	ListPanel,
 	PageColumn,
 	PanelGrid,
-	type StatItem,
 	TablePanel,
 	figure,
 	panelTableClassName,
@@ -194,14 +187,6 @@ function VotesMetrics({
 		...voteSummaryQuery(projectId, range, serverId, site),
 		refetchInterval,
 	})
-	const dailyQuery = useQuery({
-		...voteDailyQuery(projectId, range, serverId, site),
-		refetchInterval,
-	})
-	const previousDailyQuery = useQuery({
-		...voteDailyQuery(projectId, previousRange ?? range, serverId, site),
-		enabled: compare && previousRange !== null,
-	})
 	const siteRowsQuery = useQuery({
 		...voteSiteRowsQuery(projectId, range, serverId, site),
 		refetchInterval,
@@ -231,57 +216,6 @@ function VotesMetrics({
 			refetchInterval,
 		}),
 	]
-	const figures: StatItem[] = [
-		{
-			label: "Votes",
-			value: figure(summary?.votes ?? null, "number", 0, locale),
-			pending: summaryQuery.isPending,
-		},
-		{
-			label: "Voters",
-			value: figure(summary?.voters ?? null, "number", 0, locale),
-			pending: summaryQuery.isPending,
-		},
-		{
-			label: "Votes per voter",
-			value: figure(summary?.votesPerVoter ?? null, "number", 1, locale),
-			pending: summaryQuery.isPending,
-		},
-	]
-
-	const daily = dailyQuery.data
-	const timestamps = daily?.timestamps ?? []
-	const votesValues = daily ? voteSeriesValues(daily, voteMetric.votes) : []
-	const votersValues = daily ? voteSeriesValues(daily, voteMetric.voters) : []
-	const previous = previousDailyQuery.data
-	const previousValues = (
-		metric: (typeof voteMetric)[keyof typeof voteMetric]
-	) => {
-		const values = previous ? voteSeriesValues(previous, metric) : []
-		return Array.from(
-			{ length: timestamps.length },
-			(_, bucket) => values[bucket] ?? null
-		)
-	}
-	const hasDailyValues =
-		votesValues.some((value) => value !== null && value > 0) ||
-		votersValues.some((value) => value !== null && value > 0)
-	const chartSeries = [
-		{ name: "Votes", values: votesValues },
-		{ name: "Voters", values: votersValues },
-		...(compare && previousRange !== null
-			? [
-					{
-						name: "Votes (previous period)",
-						values: previousValues(voteMetric.votes),
-					},
-					{
-						name: "Voters (previous period)",
-						values: previousValues(voteMetric.voters),
-					},
-				]
-			: []),
-	]
 	const siteRows =
 		siteRowsQuery.data === undefined
 			? []
@@ -289,35 +223,16 @@ function VotesMetrics({
 
 	return (
 		<>
-			<ChartPanel
-				size="main"
-				title="Votes by day"
-				figures={<FigureBar items={figures} />}
-			>
-				<GameQueryState
-					layout="chart"
-					pending={dailyQuery.isPending}
-					error={dailyQuery.error}
-					onRetry={() => void dailyQuery.refetch()}
-					empty={!hasDailyValues}
-					emptyMessage="No votes in this range."
-				>
-					{daily !== undefined && hasDailyValues && (
-						<TimeSeriesChart
-							className="h-full w-full"
-							timestamps={[...timestamps]}
-							bucketSeconds={dailyBucketSeconds}
-							from={Date.parse(daily.from) / 1000}
-							to={Date.parse(daily.to) / 1000}
-							series={chartSeries}
-							areaFill="flat"
-							legend="top"
-							format={{ id: "number", decimals: 0 }}
-							locale={locale}
-						/>
-					)}
-				</GameQueryState>
-			</ChartPanel>
+			<VoteOverviewCard
+				projectId={projectId}
+				range={range}
+				previousRange={previousRange}
+				serverId={serverId}
+				site={site}
+				compare={compare}
+				refetchInterval={refetchInterval}
+				locale={locale}
+			/>
 			<PanelGrid columns={2}>
 				<TablePanel title="Top sites" className="h-full">
 					<GameQueryState

@@ -53,7 +53,7 @@ export function ServersTable({
 					<TableHead>Last seen</TableHead>
 					<TableHead className="text-right">Online now</TableHead>
 					<TableHead className="text-right">TPS</TableHead>
-					<TableHead className="text-right">MSPT p95</TableHead>
+					<TableHead className="text-right">Average MSPT</TableHead>
 					<TableHead className="w-0 text-right">
 						<span className="sr-only">View</span>
 					</TableHead>

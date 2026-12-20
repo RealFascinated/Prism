@@ -12,6 +12,9 @@ export type PlaytimeRankingRow = components["schemas"]["PlaytimeRankingRow"]
 /** The actor kind the Players page ranks: Minecraft players. */
 const rankedKind = "player"
 
+/** The most rows the Players page's playtime ranking shows. */
+export const playtimeRankingLimit = 10
+
 /**
  * The players ranked by connected time over a range, longest first. The key holds the range, so a
  * changed range or server loads again, and the range is resolved when the request runs so a refresh
@@ -26,12 +29,14 @@ export function playtimeRankingQuery(
 	range: TimeRange,
 	serverScope: string | undefined
 ) {
+	const request = {
+		kind: rankedKind,
+		range,
+		serverScope,
+		limit: playtimeRankingLimit,
+	}
 	return queryOptions({
-		queryKey: queryKeys.playtimeRanking(projectId, {
-			kind: rankedKind,
-			range,
-			serverScope,
-		}),
+		queryKey: queryKeys.playtimeRanking(projectId, request),
 		queryFn: async ({ signal }) => {
 			const { from, to } = resolveAt(range, new Date())
 			return requireData(
@@ -39,10 +44,11 @@ export function playtimeRankingQuery(
 					params: {
 						path: { projectId },
 						query: {
-							kind: rankedKind,
+							kind: request.kind,
 							from: from.toISOString(),
 							to: to.toISOString(),
 							server_scope: serverScope,
+							limit: request.limit,
 						},
 					},
 					signal,

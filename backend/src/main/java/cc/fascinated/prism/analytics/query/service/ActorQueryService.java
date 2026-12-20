@@ -130,6 +130,22 @@ public class ActorQueryService {
 	 *                      {@code query_unavailable} when ClickHouse cannot answer
 	 */
 	public QueryResponse query(UUID projectId, ProjectView project, QueryRequest request) {
+		return queryAnswer(projectId, project, request).response();
+	}
+
+	/**
+	 * Runs an {@code actors} query and reports whether its answer is complete or still building. A kind whose history
+	 * backfills, or a window not yet covered, returns {@code building} or {@code partial} with no usable rows.
+	 *
+	 * @param projectId the authorised project, from the access check
+	 * @param project   the project row, which gives its type and retention
+	 * @param request   the query; {@code actor_kind} names the kind
+	 * @return the answer status and the shaped response
+	 * @throws ApiException 400 {@code invalid_query} for a request the kind or the limits cannot answer, 400
+	 *                      {@code unknown_actor_kind} when the project does not enable the kind, 503
+	 *                      {@code query_unavailable} when ClickHouse cannot answer
+	 */
+	ActorQueryAnswer queryAnswer(UUID projectId, ProjectView project, QueryRequest request) {
 		String kindName = requireActorKind(request);
 		rejectUnsupportedFields(request);
 		if (!actorKindService.resolve(projectId, List.of(kindName)).containsKey(kindName)) {
@@ -148,8 +164,8 @@ public class ActorQueryService {
 
 		ActorSnapshotService.SessionCoverage raw = snapshot.coverage();
 		if (raw.builtAt() == null || raw.receiptUntil() == null || raw.historyFrom() == null) {
-			return unavailable(window, request, plan,
-				coverageResponse(raw, null, snapshot.publishedRevision(), "building", List.of(), null, null, null), requested);
+			return new ActorQueryAnswer("building", unavailable(window, request, plan,
+				coverageResponse(raw, null, snapshot.publishedRevision(), "building", List.of(), null, null, null), requested));
 		}
 		LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
 		boolean backfilled = !raw.fenced()
@@ -160,8 +176,8 @@ public class ActorQueryService {
 		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan, coverage, queryProperties);
 		if (compiled.building() || compiled.scan() == null) {
 			String status = compiled.building() ? "building" : "partial";
-			return unavailable(window, request, plan,
-				coverageResponse(raw, coverage, snapshot.publishedRevision(), status, List.of(), null, null, null), requested);
+			return new ActorQueryAnswer(status, unavailable(window, request, plan,
+				coverageResponse(raw, coverage, snapshot.publishedRevision(), status, List.of(), null, null, null), requested));
 		}
 
 		long startedAt = System.nanoTime();
@@ -170,12 +186,23 @@ public class ActorQueryService {
 			rowsByStatement.put(statement.name(), queryRunner.run(statement));
 		}
 		long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
-		return switch (plan.family()) {
+		QueryResponse response = switch (plan.family()) {
 			case DAILY -> dailyResponse(request, plan, compiled, rowsByStatement, requested, elapsedMs, window, raw);
 			case COHORT -> cohortResponse(request, plan, compiled, rowsByStatement, requested, elapsedMs, window, raw);
 			case SESSION -> sessionResponse(compiled, rowsByStatement, requested, elapsedMs, window, raw);
 			case LIFECYCLE -> lifecycleResponse(compiled, rowsByStatement, requested, elapsedMs, window, raw);
 		};
+		return new ActorQueryAnswer("ok", response);
+	}
+
+	/**
+	 * The status and shaped answer of one actor query.
+	 *
+	 * @param status   {@code ok}, {@code building} while the kind's history is backfilling, or {@code partial} when the
+	 *                 window is not covered yet
+	 * @param response the shaped query response
+	 */
+	record ActorQueryAnswer(String status, QueryResponse response) {
 	}
 
 	/**

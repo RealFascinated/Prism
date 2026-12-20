@@ -72,7 +72,7 @@ export type ServerRow = {
 	/** The gauge that shows this server's tick rate, or undefined when its software reports none. */
 	tickMetric: ServerMetric | undefined
 	tickValue: number | null
-	/** The server's MSPT 95th percentile over the range, or null when it reports no ticks. */
+	/** The server's average MSPT over the range, or null when it reports no ticks. */
 	msptValue: number | null
 	tickSeries: (number | null)[]
 }
@@ -96,8 +96,8 @@ export function tickMetricOf(
 }
 
 /**
- * How a server metric is reduced for a table or a series. Tick gauges give their last value in a table
- * and their average per bucket; the MSPT histogram gives its 95th percentile in both.
+ * How a server metric is reduced for a table or a series. Tick gauges give their last value in a
+ * table and their average per bucket; the MSPT histogram gives its average in both.
  *
  * @param metric the metric to reduce
  * @param shape the latest table or the series
@@ -107,7 +107,7 @@ function telemetryAggregationOf(
 	shape: ServerTelemetryShape
 ): ServerAggregation {
 	if (metric === serverMetric.mspt) {
-		return "p95"
+		return "avg"
 	}
 	return shape === "latest" ? "latest" : "avg"
 }

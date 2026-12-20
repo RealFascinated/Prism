@@ -33,6 +33,7 @@ import {
 	sessionTemplate,
 } from "./players"
 import { playtimeRankingQuery } from "./playtime-ranking"
+import { retentionRankingQuery } from "./retention-ranking"
 import {
 	type RetentionSearch,
 	retentionTemplate,
@@ -152,6 +153,24 @@ export function prefetchNetworkPage(
 	const independent: Promise<unknown>[] = [
 		seriesPrefetch,
 		queryClient.prefetchQuery(minecraftDomainsQuery(projectId)),
+		queryClient.prefetchQuery(
+			voteSummaryQuery(projectId, range, serverId, undefined)
+		),
+		queryClient.prefetchQuery(
+			voteDailyQuery(projectId, range, serverId, undefined)
+		),
+		queryClient.prefetchQuery(domainTrendQuery(projectId, range, serverId)),
+		queryClient.prefetchQuery(domainTableQuery(projectId, range, serverId)),
+		...(compare && previousRange !== null
+			? [
+					queryClient.prefetchQuery(
+						voteDailyQuery(projectId, previousRange, serverId, undefined)
+					),
+					queryClient.prefetchQuery(
+						domainTrendQuery(projectId, previousRange, serverId)
+					),
+				]
+			: []),
 		queryClient.prefetchQuery(
 			playerQuery(
 				projectId,
@@ -549,6 +568,9 @@ export function prefetchPlayersPage(
 			),
 			queryClient.prefetchQuery(
 				playtimeRankingQuery(projectId, range, serverId)
+			),
+			queryClient.prefetchQuery(
+				retentionRankingQuery(projectId, range, serverId, "country")
 			),
 			queryClient.prefetchQuery(
 				playerQuery(projectId, pingTemplate(serverId), range)

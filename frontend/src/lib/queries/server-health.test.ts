@@ -22,6 +22,5 @@ test("Paper and Folia use their own tick gauge and MSPT keeps its percentiles an
 		{ name: "P50", metric: "minecraft.mspt", aggregation: "p50" },
 		{ name: "P90", metric: "minecraft.mspt", aggregation: "p90" },
 		{ name: "P95", metric: "minecraft.mspt", aggregation: "p95" },
-		{ name: "Max", metric: "minecraft.mspt", aggregation: "max" },
 	])
 })
