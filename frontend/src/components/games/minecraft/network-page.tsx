@@ -1,9 +1,10 @@
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Clock3, Users, type LucideIcon } from "lucide-react"
 import { useEffect } from "react"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
 import { GameQueryState } from "@/components/game-query-state"
 import { useLocale } from "@/components/locale-provider"
-import { OptionSelect } from "@/components/option-select"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
 	gameRefreshIntervalMs,
 	resolveGameRange,
@@ -14,11 +15,12 @@ import {
 	pinOf,
 	presenceQuery,
 	presenceQueryKey,
+	thirtyDayPeakOptions,
 } from "@/lib/queries/network"
 import { minecraftServersQuery } from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
 import type { PackPageProps } from "@/lib/pack-pages"
-import { allServers, serverOptionsOf } from "./players-page"
+import { ServerSelect, serverOptionsOf } from "./server-select"
 import { NetworkRankings } from "./network-rankings"
 import { NetworkServersTable } from "./network-servers"
 import { OnlineChartCard, type OnlineChartProps } from "./online-histogram"
@@ -106,14 +108,11 @@ export function NetworkPage({
 			<GamePageToolbar
 				title="Network"
 				filters={
-					<OptionSelect
+					<ServerSelect
 						id="network-server"
-						aria-label="Server"
-						value={serverId ?? allServers}
+						serverId={serverId}
 						options={serverOptionsOf(servers)}
-						onValueChange={(next) =>
-							onSearchChange({ server: next === allServers ? undefined : next })
-						}
+						onChange={(server) => onSearchChange({ server })}
 					/>
 				}
 				comparable
@@ -200,7 +199,7 @@ export function NetworkPage({
 }
 
 /**
- * The wide lead panel: online count and peak over the Players online chart.
+ * The wide lead panel: online count, selected range peak and 30-day peak over the Players online chart.
  *
  * @param props.section the pin and filters every figure shares
  * @param props.chart the chart's props
@@ -212,9 +211,17 @@ function NetworkLead({
 	section: NetworkSectionProps
 	chart: Omit<OnlineChartProps, "figures">
 }) {
+	const peak30d = useQuery({
+		...presenceQuery(
+			section.projectId,
+			thirtyDayPeakOptions(section.serverId, section.pin)
+		),
+		refetchInterval: section.refetchInterval,
+	})
 	const figures = [
 		onlineNowStat(section, chart.answer, chart.query),
 		peakOnlineStat(chart.answer, chart.query, section.locale),
+		peakOnlineStat(peak30d.data, peak30d, section.locale, "Peak 30d"),
 	]
 	return <OnlineChartCard {...chart} figures={figures} />
 }
@@ -229,40 +236,89 @@ function NetworkActivitySummary({ section }: { section: NetworkSectionProps }) {
 	const total = usePlayersTotalStat(section)
 	const newPlayers = useNewPlayersStat(section)
 	const returning = useReturningPlayersStat(section)
-	const sessions = useSessionActivityStats(section)
-	const items: StatItem[] = [total, newPlayers, returning, ...sessions]
+	const [sessions, perPlayer, duration] = useSessionActivityStats(section)
 	return (
 		<ListPanel title="Player activity" className="h-full">
-			<div className="flex flex-1 flex-col divide-y">
-				{items.map((item) => (
-					<div
-						key={item.label}
-						className="flex flex-1 items-center justify-between gap-3 py-2.5"
-					>
-						<span className="text-sm text-muted-foreground">{item.label}</span>
-						{item.pending ? (
-							<span aria-busy="true" className="h-5" />
-						) : (
-							<span className="flex min-w-0 flex-col items-end text-right">
-								<span
-									className={
-										item.warn
-											? "text-sm font-medium text-destructive tabular-nums"
-											: "text-sm font-medium tabular-nums"
-									}
-								>
-									{item.value}
-								</span>
-								{item.detail !== undefined && (
-									<span className="text-xs text-muted-foreground">
-										{item.detail}
-									</span>
-								)}
-							</span>
-						)}
-					</div>
-				))}
+			<div className="@container grid flex-1 divide-y">
+				<ActivityGroup
+					icon={Users}
+					total={total}
+					items={[newPlayers, returning]}
+				/>
+				<ActivityGroup
+					icon={Clock3}
+					total={sessions}
+					items={[perPlayer, duration]}
+				/>
 			</div>
 		</ListPanel>
+	)
+}
+
+function ActivityGroup({
+	icon,
+	total,
+	items,
+}: {
+	icon: LucideIcon
+	total: StatItem
+	items: StatItem[]
+}) {
+	return (
+		<dl className="grid content-center gap-x-4 gap-y-5 py-4 @min-[15rem]:grid-cols-2">
+			<ActivityFigure item={total} icon={icon} />
+
+			{items.map((item) => (
+				<ActivityFigure key={item.label} item={item} />
+			))}
+		</dl>
+	)
+}
+
+function ActivityFigure({
+	item,
+	icon: Icon,
+}: {
+	item: StatItem
+	icon?: LucideIcon
+}) {
+	return (
+		<div className={Icon ? "col-span-full min-w-0" : "min-w-0"}>
+			<dt className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+				{Icon && <Icon aria-hidden className="size-4" />}
+				{item.label}
+			</dt>
+			<dd className="mt-1 flex flex-col gap-1">
+				{item.pending ? (
+					<Skeleton
+						aria-busy="true"
+						className={Icon ? "h-9 w-20" : "h-7 w-14"}
+					/>
+				) : (
+					<>
+						<span
+							className={
+								Icon
+									? "text-3xl font-medium tracking-tight num"
+									: "text-xl font-medium num"
+							}
+						>
+							{item.value}
+						</span>
+						{item.detail !== undefined && (
+							<span
+								className={
+									item.warn
+										? "text-xs text-destructive"
+										: "text-xs text-muted-foreground"
+								}
+							>
+								{item.detail}
+							</span>
+						)}
+					</>
+				)}
+			</dd>
+		</div>
 	)
 }

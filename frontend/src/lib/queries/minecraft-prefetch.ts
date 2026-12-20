@@ -13,6 +13,7 @@ import {
 	pinOf,
 	presenceQuery,
 	presenceQueryKey,
+	thirtyDayPeakOptions,
 	type PresencePin,
 } from "./network"
 import {
@@ -44,9 +45,8 @@ import {
 	dailyServerEventTemplate,
 	serverGauge,
 	serverGaugeSeriesTemplate,
-	serverMetric,
+	telemetryMetrics,
 	serverTelemetryQuery,
-	type ServerMetric,
 } from "./server-analytics"
 import { healthChartsOf, worldCharts, worldChartQuery } from "./server-health"
 import { serverVisitsQuery } from "./server-visits"
@@ -62,12 +62,6 @@ import {
 	voteSummaryQuery,
 	voterComparisonQuery,
 } from "./votes"
-
-const telemetryMetrics: ServerMetric[] = [
-	serverMetric.tps,
-	serverMetric.regionTpsMin,
-	serverMetric.mspt,
-]
 
 function pinAt(
 	queryClient: QueryClient,
@@ -186,6 +180,9 @@ export function prefetchNetworkPage(
 		}
 		const retainedRange = { from: pin.historyFrom, to: pin.asOf }
 		const tasks: Promise<unknown>[] = [
+			queryClient.prefetchQuery(
+				presenceQuery(projectId, thirtyDayPeakOptions(serverId, pin))
+			),
 			queryClient.prefetchQuery(
 				presenceQuery(projectId, {
 					template: playerScope(serverId),

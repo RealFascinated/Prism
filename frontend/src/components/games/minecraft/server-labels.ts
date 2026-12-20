@@ -1,7 +1,6 @@
 import {
 	type DimensionLabel,
 	registerDimensionLabelResolver,
-	resolveDimensionLabel,
 } from "@/lib/dimension-labels"
 import {
 	deletedServerName,
@@ -46,7 +45,14 @@ function serverLabel(value: string): DimensionLabel {
 	if (!server) {
 		return { name: "Unknown server", detail: shortId(value), unresolved: true }
 	}
-	const detail = [server.software, shortId(value)].filter(Boolean).join(" · ")
+	return registeredServerLabel(server, value)
+}
+
+function registeredServerLabel(
+	server: MinecraftServer,
+	id: string
+): DimensionLabel {
+	const detail = [server.software, shortId(id)].filter(Boolean).join(" · ")
 	if (isDeletedServer(server)) {
 		return { name: deletedServerName(server.name), detail }
 	}
@@ -63,7 +69,7 @@ function serverLabel(value: string): DimensionLabel {
  * @param row the row to label
  */
 export function serverRowLabel(row: ServerRow): DimensionLabel {
-	return resolveDimensionLabel(serverDimension, row.id) ?? { name: row.name }
+	return registeredServerLabel(row.server, row.id)
 }
 
 registerDimensionLabelResolver(serverDimension, serverLabel)

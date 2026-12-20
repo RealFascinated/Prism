@@ -1179,6 +1179,26 @@ export interface paths {
 		patch?: never
 		trace?: never
 	}
+	"/api/v1/projects/{projectId}/actors/players": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		/**
+		 * Search players by name or UUID
+		 * @description Returns up to 20 matches, with exact matches first.
+		 */
+		get: operations["searchPlayers"]
+		put?: never
+		post?: never
+		delete?: never
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
 	"/api/v1/projects/{projectId}/actor-kinds": {
 		parameters: {
 			query?: never
@@ -3091,6 +3111,10 @@ export interface components {
 			connected_ms: number
 			/** Format: int64 */
 			active_ms?: number
+		}
+		PlayerSearchResult: {
+			actor_id: string
+			name: string
 		}
 		Acquisition: {
 			key: string
@@ -8332,6 +8356,57 @@ export interface operations {
 			}
 			/** @description Service Unavailable */
 			503: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	searchPlayers: {
+		parameters: {
+			query: {
+				query: string
+			}
+			header?: never
+			path: {
+				projectId: string
+			}
+			cookie?: never
+		}
+		requestBody?: never
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"*/*": components["schemas"]["PlayerSearchResult"][]
+				}
+			}
+			/** @description Bad Request */
+			400: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
 				headers: {
 					[name: string]: unknown
 				}

@@ -6,6 +6,7 @@ import {
 	pinOf,
 	presenceRequest,
 	presenceRetry,
+	thirtyDayPeakOptions,
 } from "./network"
 
 const now = Date.UTC(2026, 11, 17, 12)
@@ -32,6 +33,16 @@ function options(
 }
 
 describe("presenceRequest", () => {
+	test("the 30-day peak ends at the pinned instant even on a later refresh", () => {
+		const request = presenceRequest(
+			thirtyDayPeakOptions(serverId, pin),
+			new Date(now)
+		)
+		expect(request.from).toBe("2026-11-17T11:00:00.000Z")
+		expect(request.to).toBe(pin.asOf)
+		expect(request.server_scope).toBe(serverId)
+	})
+
 	test("resolves the range at the query time and carries the server filter", () => {
 		const request = presenceRequest(options({}), new Date(now))
 

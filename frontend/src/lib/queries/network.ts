@@ -115,6 +115,21 @@ export function networkSeriesOptions(
 	}
 }
 
+export function thirtyDayPeakOptions(
+	serverId: string | undefined,
+	pin: PresencePin
+): PresenceRequestOptions {
+	const start = Date.parse(pin.asOf) - 30 * 86_400_000
+	return {
+		...networkSeriesOptions(serverId, {
+			from: new Date(start).toISOString(),
+			to: pin.asOf,
+		}),
+		interval: "1d",
+		pin,
+	}
+}
+
 /**
  * The query cache key of a presence request. The key holds the whole request options, so a
  * changed range, filter, measure, dimension or pin loads again.

@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.actor.service;
 
+import cc.fascinated.prism.analytics.actor.dto.PlayerSearchResult;
 import cc.fascinated.prism.analytics.actor.dto.ActorProfileActivity;
 import cc.fascinated.prism.analytics.actor.dto.ActorProfileResponse;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
@@ -68,6 +69,19 @@ public class ActorProfileService {
 		this.queryProperties = queryProperties;
 		this.ingestProperties = ingestProperties;
 		this.clock = clock;
+	}
+
+	public List<PlayerSearchResult> searchPlayers(UUID userId, UUID projectId, String query) {
+		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW);
+		UUID authorisedProjectId = access.project().getId();
+		String term = query.strip();
+		if (term.isEmpty() || term.length() > 64) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_player_search", "Enter 1 to 64 characters");
+		}
+		if (!actorKindService.resolve(authorisedProjectId, List.of("player")).containsKey("player")) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "unknown_actor_kind", "Players are not enabled for this project");
+		}
+		return actorTraitRepository.searchPlayers(authorisedProjectId, term);
 	}
 
 	/**

@@ -5,31 +5,18 @@ import {
 	useEffect,
 	useMemo,
 	useState,
-	useSyncExternalStore,
 	type ReactNode,
 } from "react"
-import { themeCookieName, type Theme } from "@/lib/theme"
+import { darkQuery, syncTheme, themeCookieName, type Theme } from "@/lib/theme"
 
-const darkQuery = "(prefers-color-scheme: dark)"
 const oneYearInSeconds = 60 * 60 * 24 * 365
 
 type ThemeContextValue = {
 	theme: Theme
-	resolvedTheme: "light" | "dark"
 	setTheme: (theme: Theme) => void
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
-
-function subscribeToSystemTheme(onChange: () => void) {
-	const mediaQuery = window.matchMedia(darkQuery)
-	mediaQuery.addEventListener("change", onChange)
-	return () => mediaQuery.removeEventListener("change", onChange)
-}
-
-function systemPrefersDark() {
-	return window.matchMedia(darkQuery).matches
-}
 
 function applyTheme(resolvedTheme: "light" | "dark") {
 	document.documentElement.classList.toggle("dark", resolvedTheme === "dark")
@@ -55,27 +42,17 @@ export function ThemeProvider({
 	children: ReactNode
 }) {
 	const [theme, setThemeState] = useState(initialTheme)
-	const systemDark = useSyncExternalStore(
-		subscribeToSystemTheme,
-		systemPrefersDark,
-		() => false
-	)
-	const resolvedTheme =
-		theme === "system" ? (systemDark ? "dark" : "light") : theme
 
 	useEffect(() => {
-		applyTheme(resolvedTheme)
-	}, [resolvedTheme])
+		return syncTheme(theme, window.matchMedia(darkQuery), applyTheme)
+	}, [theme])
 
 	const setTheme = useCallback((nextTheme: Theme) => {
 		document.cookie = `${themeCookieName}=${nextTheme}; path=/; max-age=${oneYearInSeconds}; samesite=lax`
 		setThemeState(nextTheme)
 	}, [])
 
-	const value = useMemo(
-		() => ({ theme, resolvedTheme, setTheme }),
-		[theme, resolvedTheme, setTheme]
-	)
+	const value = useMemo(() => ({ theme, setTheme }), [theme, setTheme])
 
 	return <ThemeContext value={value}>{children}</ThemeContext>
 }

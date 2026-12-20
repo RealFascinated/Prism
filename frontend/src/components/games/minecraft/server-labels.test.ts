@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test"
 import { formatGroupValue } from "@/lib/display"
 import { resolveDimensionLabel } from "@/lib/dimension-labels"
 import type { MinecraftServer } from "@/lib/queries/servers"
-import { setServerLabels } from "./server-labels"
+import { buildServerRows } from "@/lib/queries/server-analytics"
+import { serverRowLabel, setServerLabels } from "./server-labels"
 
 const lobbyId = "01890a5d-ac96-774b-bcce-b302099a8057"
 const archivedId = "01890a5d-ac96-774b-bcce-b302099a8058"
@@ -19,6 +20,16 @@ const registeredFields: Omit<MinecraftServer, "id" | "name" | "software"> = {
 }
 
 describe("minecraft server labels", () => {
+	test("regression: registered rows keep their names before client labels load", () => {
+		setServerLabels([])
+		const [row] = buildServerRows(
+			[{ ...registeredFields, id: lobbyId, name: "lobby", software: "paper" }],
+			Date.parse(registeredFields.last_seen),
+			{ latest: {}, series: {} }
+		)
+		expect(serverRowLabel(row).name).toBe("lobby")
+	})
+
 	test("names a registered server with its software and short ID", () => {
 		setServerLabels([
 			{ ...registeredFields, id: lobbyId, name: "lobby", software: "paper" },

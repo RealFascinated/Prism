@@ -337,25 +337,31 @@ export function onlineNowStat(
 }
 
 /**
- * The highest concurrent count in the page range, with the time it was reached.
+ * The highest concurrent count in the requested range, with the time it was reached.
  *
- * @param answer the page's presence series
+ * @param answer the presence series
  * @param query the state of that series
  * @param locale the page locale
+ * @param label the heading identifying the peak window
  */
 export function peakOnlineStat(
 	answer: GameAnalyticsResponse | undefined,
 	query: PresenceQueryState,
-	locale: string
+	locale: string,
+	label = "Peak online"
 ): StatItem {
 	const series = answer?.presence?.series?.[0]
 	const peakTime = series?.peak_time
 	return presenceStat(
-		"Peak online",
+		label,
 		query,
 		answer,
 		series?.peak ?? null,
-		typeof peakTime === "number" ? <Timestamp value={peakTime} /> : undefined,
+		answer?.presence?.quality === "partial" ? (
+			"Partial history"
+		) : typeof peakTime === "number" ? (
+			<Timestamp value={peakTime} />
+		) : undefined,
 		locale
 	)
 }

@@ -37,6 +37,8 @@ import {
 	projectTypeLabel,
 	projectTypesQuery,
 } from "@/lib/queries/packs"
+import { isDeletedServer } from "@/lib/queries/server-deletion"
+import { minecraftServersQuery } from "@/lib/queries/servers"
 import { useSelectedProject } from "@/lib/selected-project"
 import { ProjectSwitcher } from "@/components/project-switcher"
 import {
@@ -260,6 +262,60 @@ type PackPagesGroupProps = {
 	projectId: string
 }
 
+function MinecraftServerLinks({
+	orgSlug,
+	projectSlug,
+	projectId,
+}: PackPagesGroupProps) {
+	const { data } = useSuspenseQuery(minecraftServersQuery(projectId, false))
+	const { serverId } = useParams({ strict: false })
+	const servers = data.filter((server) => !isDeletedServer(server))
+	if (!servers.length) {
+		return null
+	}
+
+	const names = new Set<string>()
+	const duplicates = new Set<string>()
+	for (const server of servers) {
+		if (names.has(server.name)) {
+			duplicates.add(server.name)
+		}
+		names.add(server.name)
+	}
+
+	return (
+		<SidebarMenu
+			className="gap-0 group-data-[collapsible=icon]:hidden"
+			aria-label="Minecraft servers"
+		>
+			{servers.map((server) => {
+				const label = duplicates.has(server.name)
+					? `${server.name} · ${server.id.slice(-8)}`
+					: server.name
+				return (
+					<SidebarMenuItem
+						key={server.id}
+						className="pt-0.5 pl-8 before:absolute before:top-[calc(50%-5px)] before:bottom-0 before:left-4 before:border-l before:border-sidebar-foreground/20 after:absolute after:top-0 after:left-4 after:h-[calc(50%+1px)] after:w-3 after:rounded-bl-md after:border-b after:border-l after:border-sidebar-foreground/20 last:before:hidden"
+					>
+						<SidebarMenuButton
+							isActive={serverId === server.id}
+							title={label}
+							render={
+								<Link
+									to="/$orgSlug/$projectSlug/servers/$serverId"
+									params={{ orgSlug, projectSlug, serverId: server.id }}
+								/>
+							}
+						>
+							<span>{label}</span>
+						</SidebarMenuButton>
+					</SidebarMenuItem>
+				)
+			})}
+		</SidebarMenu>
+	)
+}
+
 /** The curated pages the project's pack lists, in the order the pack gives them, under the pack's name. */
 function PackPagesGroup({
 	orgSlug,
@@ -287,7 +343,7 @@ function PackPagesGroup({
 					{pages.map((page) => {
 						const Icon = page.icon
 						return (
-							<SidebarMenuItem key={page.id}>
+							<li key={page.id} className="min-w-0">
 								<SidebarMenuButton
 									isActive={
 										!!matchRoute({
@@ -303,7 +359,14 @@ function PackPagesGroup({
 									<Icon />
 									<span>{page.label}</span>
 								</SidebarMenuButton>
-							</SidebarMenuItem>
+								{page.to === "/$orgSlug/$projectSlug/servers" && (
+									<MinecraftServerLinks
+										orgSlug={orgSlug}
+										projectSlug={projectSlug}
+										projectId={projectId}
+									/>
+								)}
+							</li>
 						)
 					})}
 				</SidebarMenu>

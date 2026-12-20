@@ -3,7 +3,6 @@ import { useMemo, useState } from "react"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
 import { GameQueryState } from "@/components/game-query-state"
 import { useLocale } from "@/components/locale-provider"
-import { OptionSelect } from "@/components/option-select"
 import { TimeSeriesChart } from "@/components/time-series-chart"
 import { Button } from "@/components/ui/button"
 import {
@@ -52,7 +51,7 @@ import {
 	TablePanel,
 	processingMessage,
 } from "./page-kit"
-import { allServers, serverOptionsOf } from "./players-page"
+import { ServerSelect, serverOptionsOf } from "./server-select"
 
 /** The name a row shows, and the detail beside it: the raw host when the domain has a name. */
 type DomainName = {
@@ -266,14 +265,11 @@ export function DomainsPage({
 			<GamePageToolbar
 				title="Domains"
 				filters={
-					<OptionSelect
+					<ServerSelect
 						id="domains-server"
-						aria-label="Server"
-						value={search.server ?? allServers}
+						serverId={search.server}
 						options={serverOptions}
-						onValueChange={(next) =>
-							onSearchChange({ server: next === allServers ? undefined : next })
-						}
+						onChange={(server) => onSearchChange({ server })}
 					/>
 				}
 				comparable

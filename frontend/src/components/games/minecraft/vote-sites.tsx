@@ -18,7 +18,7 @@ import {
 import { minecraftVoteSitesQuery } from "@/lib/queries/vote-sites"
 import { VoteSiteDialog, VoteSiteRemoveDialog } from "./vote-site-dialog"
 import { ChartPanel, TablePanel, panelTableClassName } from "./page-kit"
-import { allServers, serverOptionsOf } from "./players-page"
+import { allServers, serverOptionsOf } from "./server-select"
 
 type VoteSitesSectionProps = {
 	projectId: string

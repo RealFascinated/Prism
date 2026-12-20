@@ -6596,6 +6596,75 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/actors/players" : {
+      "get" : {
+        "tags" : [ "actor-profile-controller" ],
+        "summary" : "Search players by name or UUID",
+        "description" : "Returns up to 20 matches, with exact matches first.",
+        "operationId" : "searchPlayers",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "query",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/PlayerSearchResult"
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad Request",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not Found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{projectId}/actor-kinds" : {
       "get" : {
         "tags" : [ "actor-kind-controller" ],
@@ -10804,6 +10873,18 @@
           }
         },
         "required" : [ "actor_id", "connected_ms", "sessions" ]
+      },
+      "PlayerSearchResult" : {
+        "type" : "object",
+        "properties" : {
+          "actor_id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "actor_id", "name" ]
       },
       "Acquisition" : {
         "type" : "object",

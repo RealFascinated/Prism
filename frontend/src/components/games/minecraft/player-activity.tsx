@@ -1,4 +1,12 @@
 import { useQuery } from "@tanstack/react-query"
+import {
+	CalendarDays,
+	CalendarRange,
+	Clock3,
+	Layers,
+	Timer,
+	UserRound,
+} from "lucide-react"
 import { useState } from "react"
 import { GameQueryState } from "@/components/game-query-state"
 import { TimeSeriesChart } from "@/components/time-series-chart"
@@ -20,7 +28,6 @@ import { formatChange } from "@/lib/stat"
 import type { TimeRange } from "@/lib/time-range"
 import {
 	ChartPanel,
-	Facts,
 	FigureBar,
 	figure,
 	ListPanel,
@@ -335,19 +342,22 @@ export function PlayerEngagement(props: PlayerSectionProps) {
 	const items = [
 		{
 			label: "Monthly active",
+			icon: CalendarDays,
 			value: figure(newest(playerMetric.mau), "number", 0, locale),
 		},
 		{
 			label: "Weekly active",
+			icon: CalendarRange,
 			value: figure(newest(playerMetric.wau), "number", 0, locale),
 		},
-
 		{
 			label: "Sessions",
+			icon: Layers,
 			value: figure(session(playerMetric.sessions), "number", 0, locale),
 		},
 		{
 			label: "Sessions per player",
+			icon: UserRound,
 			value: figure(
 				session(playerMetric.sessionsPerActor),
 				"number",
@@ -357,6 +367,7 @@ export function PlayerEngagement(props: PlayerSectionProps) {
 		},
 		{
 			label: "Average session",
+			icon: Clock3,
 			value: figure(
 				session(playerMetric.avgSessionMs),
 				"duration_ms",
@@ -366,6 +377,7 @@ export function PlayerEngagement(props: PlayerSectionProps) {
 		},
 		{
 			label: "Median session",
+			icon: Timer,
 			value: figure(
 				session(playerMetric.medianSessionMs),
 				"duration_ms",
@@ -378,13 +390,29 @@ export function PlayerEngagement(props: PlayerSectionProps) {
 	return (
 		<ListPanel title="Engagement" className="h-full">
 			<GameQueryState
+				className="@container flex-1"
 				pending={!props.ready || daily.isPending || sessions.isPending}
 				error={failed?.error ?? null}
 				onRetry={() => void failed?.refetch()}
 				disabledMessage={props.disabledMessage}
 				empty={false}
 			>
-				<Facts items={items} />
+				<dl className="grid flex-1 auto-rows-fr grid-cols-2 gap-x-5 @max-[17rem]:grid-cols-1">
+					{items.map(({ label, value, icon: Icon }) => (
+						<div
+							key={label}
+							className="flex min-w-0 flex-col justify-center gap-2 border-b py-4 last:border-b-0 @min-[17rem]:nth-last-2:border-b-0"
+						>
+							<dt className="flex items-center gap-2 text-[13px] text-muted-foreground">
+								<Icon aria-hidden className="size-4 shrink-0" />
+								{label}
+							</dt>
+							<dd className="text-2xl font-medium tracking-tight wrap-anywhere tabular-nums">
+								{value}
+							</dd>
+						</div>
+					))}
+				</dl>
 			</GameQueryState>
 		</ListPanel>
 	)

@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.actor.repository;
 
+import cc.fascinated.prism.analytics.actor.dto.PlayerSearchResult;
 import cc.fascinated.prism.analytics.actor.model.ActorTraitRow;
 import java.util.Collection;
 import java.util.List;
@@ -14,6 +15,20 @@ import org.springframework.data.repository.query.Param;
  * Writes the latest trait snapshot of each actor. The rows are written by ingest and read by the profile and ranking.
  */
 public interface ActorTraitRepository extends JpaRepository<ActorTraitRow, ActorTraitRow.Key> {
+
+	@Query(value = """
+		SELECT actor_id, traits ->> 'player_name' AS name
+		FROM actor_traits
+		WHERE project_id = :projectId AND actor_kind = 'player'
+			AND (strpos(lower(traits ->> 'player_name'), lower(:term)) > 0
+				OR strpos(actor_id, lower(:term)) > 0)
+		ORDER BY CASE WHEN actor_id = lower(:term) THEN 0
+			WHEN lower(traits ->> 'player_name') = lower(:term) THEN 1
+			WHEN starts_with(lower(traits ->> 'player_name'), lower(:term)) THEN 2
+			ELSE 3 END, lower(traits ->> 'player_name'), actor_id
+		LIMIT 20
+		""", nativeQuery = true)
+	List<PlayerSearchResult> searchPlayers(@Param("projectId") UUID projectId, @Param("term") String term);
 
 	/**
 	 * Finds the latest snapshot of one actor.

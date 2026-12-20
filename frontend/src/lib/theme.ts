@@ -18,6 +18,25 @@ export const getSavedTheme = createServerFn({ method: "GET" }).handler(
 	}
 )
 
-/** Runs before hydration, so a system-dark visitor never sees a light flash. */
-export const systemThemeScript =
-	"if(matchMedia('(prefers-color-scheme: dark)').matches){document.documentElement.classList.add('dark')}"
+export const darkQuery = "(prefers-color-scheme: dark)"
+
+export const systemThemeScript = `if(matchMedia('${darkQuery}').matches){document.documentElement.classList.add('dark')}`
+
+export function syncTheme(
+	theme: Theme,
+	systemDark: Pick<
+		MediaQueryList,
+		"matches" | "addEventListener" | "removeEventListener"
+	>,
+	apply: (theme: "light" | "dark") => void
+) {
+	if (theme !== "system") {
+		apply(theme)
+		return
+	}
+
+	const update = () => apply(systemDark.matches ? "dark" : "light")
+	update()
+	systemDark.addEventListener("change", update)
+	return () => systemDark.removeEventListener("change", update)
+}

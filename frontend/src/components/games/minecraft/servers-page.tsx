@@ -5,23 +5,13 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query"
-import { Link, useParams } from "@tanstack/react-router"
-import { cn } from "cn"
-import { ChevronRight } from "lucide-react"
-import { Fragment, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { FilterChips } from "@/components/filter-chips"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
 import { GameQueryState } from "@/components/game-query-state"
 import { useLocale } from "@/components/locale-provider"
 import { Button } from "@/components/ui/button"
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/components/ui/table"
+import { ServersTable } from "./servers-table"
 import { errorMessage } from "@/lib/api-error"
 import { narrowRows } from "@/lib/game-values"
 import {
@@ -46,9 +36,9 @@ import {
 	countOptions,
 	isTelemetryTruncated,
 	latestByServer,
-	proxyLinkText,
+	onlineCountsByServer,
 	resolveAt,
-	type ServerMetric,
+	telemetryMetrics,
 	type ServerRow,
 	type ServerTelemetry,
 	scopeRowsToServer,
@@ -66,20 +56,7 @@ import {
 import { shiftTimeRange } from "@/lib/time-range"
 import { ServerComparison, type ComparisonSeries } from "./server-comparison"
 import { serverRowLabel, setServerLabels } from "./server-labels"
-import {
-	figure,
-	PageColumn,
-	PanelGrid,
-	TablePanel,
-	panelTableClassName,
-} from "./page-kit"
-
-/** The metrics the page reads, in the order their queries are issued. */
-const telemetryMetrics: ServerMetric[] = [
-	serverMetric.tps,
-	serverMetric.regionTpsMin,
-	serverMetric.mspt,
-]
+import { figure, PageColumn, PanelGrid, TablePanel } from "./page-kit"
 
 /**
  * The Servers page: every registered server with its status and tick rate, the comparison chart
@@ -94,12 +71,8 @@ export function ServersPage({
 	search,
 	onSearchChange,
 	canEditSettings,
-	onOpenServer,
-}: PackPageProps & { onOpenServer: (serverId: string) => void }) {
+}: PackPageProps) {
 	const locale = useLocale()
-	const { orgSlug, projectSlug } = useParams({
-		from: "/_app/$orgSlug/$projectSlug",
-	})
 	const queryClient = useQueryClient()
 	const range = resolveGameRange(search, now)
 	const refreshInterval = gameRefreshIntervalMs(search)
@@ -156,19 +129,7 @@ export function ServersPage({
 		enabled: onlinePin !== undefined,
 		refetchInterval: refreshInterval,
 	})
-	const onlineByServer = new Map<
-		string,
-		{ current: number | null; values: (number | null)[] }
-	>()
-	for (const series of serverOnlineQuery.data?.presence?.series ?? []) {
-		const serverId = series.group?.server
-		if (serverId !== undefined) {
-			onlineByServer.set(serverId, {
-				current: series.current,
-				values: series.ccu,
-			})
-		}
-	}
+	const onlineByServer = onlineCountsByServer(serverOnlineQuery.data)
 	const previousRange = shiftTimeRange(range, "back", new Date(now))
 	const previousQueries = useQueries({
 		queries: telemetryMetrics.map((metric) => ({
@@ -213,11 +174,6 @@ export function ServersPage({
 	})
 	const rows = buildServerRows(servers, clock, telemetry)
 	const rowsInScope = scopeRowsToServer(rows, search.server)
-	const nameCounts = new Map<string, number>()
-	for (const row of rows) {
-		const name = serverRowLabel(row).name
-		nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1)
-	}
 	const visibleRows = deletedLast(
 		narrowRows(
 			narrowRows(rowsInScope, (row) => row.software, softwareChoice),
@@ -225,9 +181,6 @@ export function ServersPage({
 			statusChoice
 		)
 	)
-	// The Deleted group's header row spans every column of the table.
-	const columnCount = canEditSettings ? 10 : 9
-
 	const archiveMutation = useMutation({
 		mutationFn: ({
 			server,
@@ -360,7 +313,7 @@ export function ServersPage({
 	const busiest = rowsInScope
 		.map((row) => ({
 			row,
-			online: onlineByServer.get(row.id)?.current ?? null,
+			online: onlineByServer.get(row.id) ?? null,
 		}))
 		.filter((entry) => entry.online !== null)
 		.sort((first, second) => (second.online ?? 0) - (first.online ?? 0))
@@ -420,145 +373,38 @@ export function ServersPage({
 							}
 						})
 					}
-					empty={servers.length === 0 && rows.length === 0}
-					emptyMessage="No servers have registered with this project yet."
+					empty={visibleRows.length === 0}
+					emptyMessage={
+						servers.length
+							? "No servers match these filters."
+							: "No servers have registered with this project yet."
+					}
 				>
-					<Table className={panelTableClassName}>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Server</TableHead>
-								<TableHead>Software</TableHead>
-								<TableHead>Status</TableHead>
-								<TableHead>Proxy</TableHead>
-								<TableHead>Last seen</TableHead>
-								<TableHead className="text-right">Online now</TableHead>
-								<TableHead className="text-right">TPS</TableHead>
-								<TableHead className="text-right">MSPT p95</TableHead>
-								<TableHead className="w-0 text-right">
-									<span className="sr-only">View</span>
-								</TableHead>
-								{canEditSettings && <TableHead />}
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{visibleRows.map((row, index) => (
-								<Fragment key={row.id}>
-									{row.status === "deleted" &&
-										visibleRows[index - 1]?.status !== "deleted" && (
-											<TableRow>
-												<TableCell
-													colSpan={columnCount}
-													className="text-xs font-medium text-muted-foreground"
-												>
-													Deleted
-												</TableCell>
-											</TableRow>
-										)}
-									<TableRow
-										className={cn(opensOf(row) && "cursor-pointer")}
-										onClick={() => {
-											if (opensOf(row)) {
-												onOpenServer(row.id)
-											}
-										}}
-									>
-										<TableCell>
-											<div className="font-medium">
-												{opensOf(row) ? (
-													<Link
-														className="underline-offset-4 hover:underline"
-														to="/$orgSlug/$projectSlug/servers/$serverId"
-														params={{
-															orgSlug,
-															projectSlug,
-															serverId: row.id,
-														}}
-														onClick={(event) => event.stopPropagation()}
-													>
-														{serverRowLabel(row).name}
-													</Link>
-												) : (
-													serverRowLabel(row).name
-												)}
-											</div>
-											{(nameCounts.get(serverRowLabel(row).name) ?? 0) > 1 && (
-												<div className="text-xs text-muted-foreground">
-													{row.id.slice(-8)}
-												</div>
-											)}
-										</TableCell>
-										<TableCell>{softwareLabel(row.software)}</TableCell>
-										<TableCell>{serverStatusLabels[row.status]}</TableCell>
-										<TableCell>{proxyLinkText(row.proxyLink)}</TableCell>
-										<TableCell className="whitespace-nowrap">
-											{row.server.last_seen ? (
-												<Timestamp value={row.server.last_seen} />
-											) : (
-												"–"
-											)}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{figure(
-												onlineByServer.get(row.id)?.current ?? null,
-												"number",
-												0,
-												locale
-											)}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{tickCellText(row, locale)}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{row.tickMetric === undefined
-												? "–"
-												: figure(row.msptValue, "number", 1, locale)}
-										</TableCell>
-										<TableCell className="w-0 text-right whitespace-nowrap">
-											{opensOf(row) ? (
-												<Link
-													className="inline-flex items-center gap-0.5 text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-													to="/$orgSlug/$projectSlug/servers/$serverId"
-													params={{
-														orgSlug,
-														projectSlug,
-														serverId: row.id,
-													}}
-													onClick={(event) => event.stopPropagation()}
-													aria-label={`View ${serverRowLabel(row).name}`}
-												>
-													View
-													<ChevronRight className="size-4" aria-hidden="true" />
-												</Link>
-											) : (
-												"–"
-											)}
-										</TableCell>
-										{canEditSettings && (
-											<TableCell className="w-0 text-right">
-												{row.status !== "deleted" && (
-													<Button
-														variant="outline"
-														size="sm"
-														disabled={archiveMutation.isPending}
-														onClick={(event) => {
-															// The row opens its drawer; the button only changes archive state.
-															event.stopPropagation()
-															archiveMutation.mutate({
-																server: row.server,
-																archived: row.status !== "archived",
-															})
-														}}
-													>
-														{row.status === "archived" ? "Restore" : "Archive"}
-													</Button>
-												)}
-											</TableCell>
-										)}
-									</TableRow>
-								</Fragment>
-							))}
-						</TableBody>
-					</Table>
+					<ServersTable
+						rows={visibleRows}
+						onlineByServer={onlineByServer}
+						locale={locale}
+						renderAction={
+							canEditSettings
+								? (row) => (
+										<Button
+											variant="outline"
+											size="sm"
+											disabled={archiveMutation.isPending}
+											onClick={(event) => {
+												event.stopPropagation()
+												archiveMutation.mutate({
+													server: row.server,
+													archived: row.status !== "archived",
+												})
+											}}
+										>
+											{row.status === "archived" ? "Restore" : "Archive"}
+										</Button>
+									)
+								: undefined
+						}
+					/>
 					{archiveMutation.error && (
 						<p role="alert" className="px-4 py-3 text-sm text-destructive">
 							{errorMessage(archiveMutation.error)}
@@ -674,15 +520,6 @@ export function ServersPage({
 }
 
 /**
- * Whether a row opens its server's page: a registered server that has not been deleted.
- *
- * @param row the server's row
- */
-function opensOf(row: ServerRow): boolean {
-	return row.status !== "deleted"
-}
-
-/**
  * The rows with deleted servers after every other row, so the Deleted group sits at the end of the list.
  * The order within each group is kept.
  *
@@ -693,19 +530,6 @@ function deletedLast(rows: readonly ServerRow[]): ServerRow[] {
 		...rows.filter((row) => row.status !== "deleted"),
 		...rows.filter((row) => row.status === "deleted"),
 	]
-}
-
-/**
- * The tick figure of a row: its value for the software's gauge, or a dash for a proxy, which has no ticks.
- *
- * @param row the server's row
- * @param locale the locale numbers are formatted in
- */
-function tickCellText(row: ServerRow, locale: string): string {
-	if (row.tickMetric === undefined) {
-		return "–"
-	}
-	return figure(row.tickValue, "number", 1, locale)
 }
 
 /**

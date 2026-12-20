@@ -27,6 +27,25 @@ export type ServerMetric = (typeof serverMetric)[keyof typeof serverMetric]
 /** `latest` is one value per server for a range; `series` is a value per bucket per server. */
 export type ServerTelemetryShape = "latest" | "series"
 
+export const telemetryMetrics: ServerMetric[] = [
+	serverMetric.tps,
+	serverMetric.regionTpsMin,
+	serverMetric.mspt,
+]
+
+export function onlineCountsByServer(
+	answer: GameAnalyticsResponse | undefined
+) {
+	const counts = new Map<string, number | null>()
+	for (const series of answer?.presence?.series ?? []) {
+		const serverId = series.group?.server
+		if (serverId !== undefined) {
+			counts.set(serverId, series.current)
+		}
+	}
+	return counts
+}
+
 export type ServerStatus = "reporting" | "stale" | "archived" | "deleted"
 
 /**
@@ -584,23 +603,4 @@ export function proxyLinkText(link: ProxyLink): string {
 	}
 	const name = link.kind === "linked" ? link.proxyName : "Unknown proxy"
 	return link.backendName === null ? name : `${name} (${link.backendName})`
-}
-
-/**
- * The compact proxy hierarchy of a server for a table row: the verified proxy followed by the
- * backend name it routes under, "Unknown proxy" when the proxy is not registered, or null when
- * the server is not linked to a proxy.
- *
- * @param link the server's proxy link
- */
-export function proxyHierarchyText(link: ProxyLink): string | null {
-	if (link.kind === "unlinked") {
-		return null
-	}
-	if (link.kind === "unknown") {
-		return "Unknown proxy"
-	}
-	return link.backendName === null
-		? link.proxyName
-		: `${link.proxyName} › ${link.backendName}`
 }

@@ -18,6 +18,8 @@ export const queryKeys = {
 	adminMetrics: () => ["admin", "metrics"] as const,
 	adminGeo: () => ["admin", "geo"] as const,
 	project: (projectId: string) => ["projects", projectId] as const,
+	playerSearch: (projectId: string, query: string) =>
+		["projects", projectId, "player-search", query] as const,
 	actorKinds: (projectId: string) =>
 		["projects", projectId, "actor-kinds"] as const,
 	actorProfile: (projectId: string, kind: string, id: string) =>

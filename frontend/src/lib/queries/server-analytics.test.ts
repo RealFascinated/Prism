@@ -6,7 +6,6 @@ import {
 	hasBackendTelemetry,
 	latestByServer,
 	onlineGaugeOf,
-	proxyHierarchyText,
 	proxyLinkText,
 	reportingServerCount,
 	scopeRowsToServer,
@@ -271,7 +270,6 @@ describe("proxy links", () => {
 		})
 		const linked = rows.find((row) => row.id === paperId)?.proxyLink
 		expect(linked && proxyLinkText(linked)).toBe("edge (lobby-1)")
-		expect(linked && proxyHierarchyText(linked)).toBe("edge › lobby-1")
 	})
 
 	test("a proxy that is not registered is unknown without its ID, and an unlinked server is not linked", () => {

@@ -2,7 +2,7 @@ import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
 import { useLocale } from "@/components/locale-provider"
-import { OptionSelect } from "@/components/option-select"
+import { ServerSelect, serverOptionsOf } from "./server-select"
 import { SectionTabs } from "@/components/section-tabs"
 import { errorMessage } from "@/lib/api-error"
 import type { PackPageProps } from "@/lib/pack-pages"
@@ -12,10 +12,7 @@ import {
 	resolveGameRange,
 } from "@/lib/queries/game-page"
 import { isPlayerKindEnabled } from "@/lib/queries/players"
-import {
-	minecraftServersQuery,
-	type MinecraftServer,
-} from "@/lib/queries/servers"
+import { minecraftServersQuery } from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
 import { EmptyState } from "@/components/empty-state"
 import { PageColumn, PanelGrid, playersDisabledMessage } from "./page-kit"
@@ -28,6 +25,7 @@ import { CountryMapCard } from "./player-country-map"
 import { NewPlayerSources, PingByCountryCard } from "./player-geography"
 import { ClientBrandsCard, ClientVersionsCard } from "./client-reports"
 import { ActivityGridCard } from "./activity-grid"
+import { PlayerSearch } from "./player-search"
 import { PlaytimeRankingCard } from "./playtime-ranking"
 import { RetentionRankingCard } from "./retention-ranking"
 import {
@@ -35,32 +33,6 @@ import {
 	PlaytimeCard,
 	SecondSessionCard,
 } from "./session-distribution"
-
-/** The server choice that clears the server filter. */
-export const allServers = "all"
-
-/**
- * The server filter options: every active and archived server, by name. Two servers that share a
- * name are told apart by the start of their ID.
- *
- * @param servers the project's active and archived servers
- */
-export function serverOptionsOf(
-	servers: readonly MinecraftServer[]
-): Record<string, string> {
-	const nameCounts = new Map<string, number>()
-	for (const server of servers) {
-		const name = server.name
-		nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1)
-	}
-	const options: Record<string, string> = { [allServers]: "All servers" }
-	for (const server of servers) {
-		const name = server.name
-		const shared = (nameCounts.get(name) ?? 0) > 1
-		options[server.id] = shared ? `${name} (${server.id.slice(0, 8)})` : name
-	}
-	return options
-}
 
 /** The three grouped views of the Players page. */
 type PlayerView = "activity" | "sessions" | "audience"
@@ -117,14 +89,11 @@ export function PlayersPage({
 			<GamePageToolbar
 				title="Players"
 				filters={
-					<OptionSelect
+					<ServerSelect
 						id="players-server"
-						aria-label="Server"
-						value={search.server ?? allServers}
+						serverId={search.server}
 						options={serverOptions}
-						onValueChange={(next) =>
-							onSearchChange({ server: next === allServers ? undefined : next })
-						}
+						onChange={(server) => onSearchChange({ server })}
 					/>
 				}
 				comparable
@@ -143,11 +112,14 @@ export function PlayersPage({
 				<EmptyState title={playersDisabledMessage} />
 			) : (
 				<>
-					<SectionTabs
-						sections={playerViews}
-						value={view}
-						onValueChange={setView}
-					/>
+					<div className="flex flex-wrap items-center justify-between gap-3">
+						<SectionTabs
+							sections={playerViews}
+							value={view}
+							onValueChange={setView}
+						/>
+						<PlayerSearch key={projectId} projectId={projectId} />
+					</div>
 					{view === "activity" && (
 						<>
 							<PlayerTrends

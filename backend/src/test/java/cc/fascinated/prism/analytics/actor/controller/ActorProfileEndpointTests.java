@@ -66,6 +66,26 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void playerSearchRanksExactNamesAndScopesPartialNamesAndIdsToTheProject() throws Exception {
+		UUID project = createMinecraftProject("search");
+		UUID other = createMinecraftProject("other");
+		registerServer(project, SERVER_UUID);
+		registerServer(other, SERVER_UUID);
+		Instant observed = now.minus(1, ChronoUnit.HOURS);
+		ingest(project, playerTrait(PLAYER_UUID, observed),
+			playerTrait(QUIET_UUID, observed).replace("Steve", "ASteve"));
+		ingest(other, playerTrait(NETWORK_ONLY_UUID, observed));
+		String path = "/api/v1/projects/" + project + "/actors/players?query=";
+		JsonNode matches = owner.client().get(path + "sTeVe").body();
+		assertThat(matches.size()).isEqualTo(2);
+		assertThat(matches.get(0).get("actor_id").asString()).isEqualTo(PLAYER_UUID);
+		assertThat(matches.get(1).get("name").asString()).isEqualTo("ASteve");
+		JsonNode byId = owner.client().get(path + "223E4567").body();
+		assertThat(byId.size()).isEqualTo(1);
+		assertThat(byId.get(0).get("actor_id").asString()).isEqualTo(QUIET_UUID);
+	}
+
+	@Test
 	void theNewestSnapshotReplacesTheWholeProfile() throws Exception {
 		ingest(projectId, snapshot("actor", "a1", now.minus(2, ChronoUnit.HOURS), OLDER_REVISION,
 			"\"rank\":\"1\",\"plan\":\"free\",\"region\":\"eu\""));

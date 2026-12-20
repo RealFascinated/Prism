@@ -17,3 +17,16 @@ export function actorKindsQuery(projectId: string) {
 			),
 	})
 }
+
+export function playerSearchQuery(projectId: string, query: string) {
+	return queryOptions({
+		queryKey: queryKeys.playerSearch(projectId, query),
+		queryFn: async ({ signal }) =>
+			requireData(
+				await api.GET("/api/v1/projects/{projectId}/actors/players", {
+					params: { path: { projectId }, query: { query } },
+					signal,
+				})
+			),
+	})
+}

@@ -59,7 +59,7 @@ import {
 	panelTableClassName,
 	processingMessage,
 } from "./page-kit"
-import { allServers, serverOptionsOf } from "./players-page"
+import { ServerSelect, serverOptionsOf } from "./server-select"
 
 type VotesPageProps = {
 	projectId: string
@@ -113,16 +113,11 @@ export function VotesPage({
 				title="Votes"
 				filters={
 					<>
-						<OptionSelect
+						<ServerSelect
 							id="votes-server"
-							aria-label="Server"
-							value={search.server ?? allServers}
+							serverId={search.server}
 							options={serverOptions}
-							onValueChange={(next) =>
-								onSearchChange({
-									server: next === allServers ? undefined : next,
-								})
-							}
+							onChange={(server) => onSearchChange({ server })}
 						/>
 						<OptionSelect
 							id="votes-site"

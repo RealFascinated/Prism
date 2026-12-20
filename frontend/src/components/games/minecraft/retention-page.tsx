@@ -56,7 +56,7 @@ import {
 	playersDisabledMessage,
 	processingMessage,
 } from "./page-kit"
-import { allServers, serverOptionsOf } from "./players-page"
+import { ServerSelect, serverOptionsOf } from "./server-select"
 
 /** The text every section shows when the project does not enable players. */
 
@@ -268,16 +268,11 @@ export function RetentionPage({
 				title="Retention"
 				filters={
 					<>
-						<OptionSelect
+						<ServerSelect
 							id="retention-server"
-							aria-label="Server"
-							value={search.server ?? allServers}
+							serverId={search.server}
 							options={serverNames}
-							onValueChange={(next) =>
-								onSearchChange({
-									server: next === allServers ? undefined : next,
-								})
-							}
+							onChange={(server) => onSearchChange({ server })}
 						/>
 						<OptionSelect
 							id="retention-period"

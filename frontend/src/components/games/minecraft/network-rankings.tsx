@@ -1,3 +1,5 @@
+import { Globe } from "lucide-react"
+import flagCodes from "@/lib/flag-codes.json"
 import { useQuery } from "@tanstack/react-query"
 import { GameQueryState } from "@/components/game-query-state"
 import { presenceStateProps } from "./network-stats"
@@ -37,6 +39,27 @@ export function domainLabel(
 	displayNames: ReadonlyMap<string, string>
 ): string {
 	return displayNames.get(host) ?? host
+}
+
+const countriesWithFlags = new Set(flagCodes)
+
+function CountryLabel({ code, locale }: { code: string; locale: string }) {
+	return (
+		<span className="flex items-center gap-2">
+			{countriesWithFlags.has(code) ? (
+				<img
+					src={`/flags/${code.toLowerCase()}.svg`}
+					alt=""
+					width={20}
+					height={15}
+					className="shrink-0 rounded-[2px] ring-1 ring-foreground/10"
+				/>
+			) : (
+				<Globe aria-hidden className="h-4 w-5 shrink-0 text-muted-foreground" />
+			)}
+			<span className="truncate">{countryName(code, locale)}</span>
+		</span>
+	)
 }
 
 /** The props of an acquisition card. */
@@ -92,12 +115,17 @@ export function AcquisitionCard(props: AcquisitionCardProps) {
 			: acquisitionRows(acquisition, otherLabel, unknownLabel)
 	const state = presenceStateProps(query, response, rows.length > 0)
 	const labelOf = (value: string) => {
-		if (props.labelOf) {
-			return props.labelOf(value)
+		if (props.dimension === "country") {
+			return <CountryLabel code={value} locale={props.locale} />
 		}
-		return props.dimension === "country"
-			? countryName(value, props.locale)
-			: platformName(value)
+		if (
+			value === otherLabel ||
+			value === unattributedLabel ||
+			value === unknownLabel
+		) {
+			return value
+		}
+		return props.labelOf ? props.labelOf(value) : platformName(value)
 	}
 	return (
 		<ListPanel title={props.title} className="h-full">
@@ -106,12 +134,7 @@ export function AcquisitionCard(props: AcquisitionCardProps) {
 					header={[columnTitles[props.dimension], "Players", "Share"]}
 					rows={rows.map((row) => ({
 						key: row.label,
-						label:
-							row.label === otherLabel ||
-							row.label === unattributedLabel ||
-							row.label === unknownLabel
-								? row.label
-								: labelOf(row.label),
+						label: labelOf(row.label),
 						weight: row.count,
 						cells: [
 							figure(row.count, "number", 0, props.locale),
