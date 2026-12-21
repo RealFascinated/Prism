@@ -553,11 +553,14 @@ export function dailyServerEventTemplate(
  * @param projectId the project from the route
  * @param template the request without its range
  * @param range the page range, relative or absolute
+ * @param options.historyMilliseconds extra time before the range start, for a bucket whose change
+ * needs the previous bucket as its baseline
  */
 export function serverAnalyticsQuery(
 	projectId: string,
 	template: ServerQueryTemplate,
-	range: TimeRange
+	range: TimeRange,
+	{ historyMilliseconds = 0 }: { historyMilliseconds?: number } = {}
 ) {
 	return queryOptions({
 		...gamePlaceholder(projectId, template),
@@ -565,6 +568,7 @@ export function serverAnalyticsQuery(
 			view: "server",
 			template,
 			range,
+			...(historyMilliseconds > 0 ? { historyMilliseconds } : {}),
 		}),
 		queryFn: ({ signal }) => {
 			const instants = resolveAt(range, new Date())
@@ -572,7 +576,9 @@ export function serverAnalyticsQuery(
 				projectId,
 				{
 					...template,
-					from: instants.from.toISOString(),
+					from: new Date(
+						instants.from.getTime() - historyMilliseconds
+					).toISOString(),
 					to: instants.to.toISOString(),
 				},
 				signal

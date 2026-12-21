@@ -55,7 +55,7 @@ type TimeSeriesChartProps = {
 	partialBucket?: number
 	type?: "line" | "bar"
 	className?: string
-	/** Fixed ends of the value axis; an end left out fits the data (bars always reach 0). */
+	/** Fixed ends of the value axis; an end left out fits the data, and bars keep 0 in view. */
 	yAxis?: { min?: number; max?: number }
 	/** Where the legend sits; it is dropped for a single series and when the panel is too short. */
 	legend: LegendPosition
@@ -290,9 +290,9 @@ function buildOption(
 		},
 		yAxis: {
 			type: "value",
-			// Lines fit the data (scale); bars keep 0 in view unless a minimum is set.
+			// Lines fit the data (scale); bars keep 0 in view (without scale, ECharts includes 0 on both sides).
 			scale: type === "line",
-			min: yAxis?.min ?? (type === "line" ? undefined : 0),
+			min: yAxis?.min,
 			max: yAxis?.max,
 			// Whole-number formats never label fractional ticks, so a flat zero line has no 0,0,1,1 axis.
 			minInterval: format?.decimals === 0 ? 1 : undefined,

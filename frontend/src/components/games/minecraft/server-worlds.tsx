@@ -5,8 +5,8 @@ import { OptionSelect } from "@/components/option-select"
 import { TimeSeriesChart } from "@/components/time-series-chart"
 import { humanize } from "@/lib/display"
 import { bucketSecondsOf } from "@/lib/network-stats"
-import { serverGauge } from "@/lib/queries/server-analytics"
 import {
+	dailyChanges,
 	worldChartQuery,
 	worldCharts,
 	type WorldChart,
@@ -49,16 +49,22 @@ function WorldTrend({
 	})
 	const [selection, setSelection] = useState("top")
 	const mobs = chart.groupBy === "type"
-	const disk = chart.metric === serverGauge.worldSizeBytes
-	const timestamps = query.data?.timestamps ?? []
-	const from = Date.parse(query.data?.from ?? "") / 1000
-	const to = Date.parse(query.data?.to ?? "") / 1000
-	const lines = (query.data?.series ?? []).flatMap(({ group, values }) => {
+	const response = query.data
+	const rawTimestamps = response?.timestamps ?? []
+	// The daily disk query asks for one earlier day so every shown day has a baseline to compare with.
+	const timestamps = chart.dailyChange ? rawTimestamps.slice(1) : rawTimestamps
+	const responseFrom = Date.parse(response?.from ?? "") / 1000
+	const from = chart.dailyChange ? responseFrom + 86_400 : responseFrom
+	const to = Date.parse(response?.to ?? "") / 1000
+	const lines = (response?.series ?? []).flatMap(({ group, values }) => {
 		const key = group[chart.groupBy]
-		if (!key || !values.some(Number.isFinite)) {
+		const displayValues = chart.dailyChange
+			? dailyChanges(values).slice(1)
+			: values
+		if (!key || !displayValues.some(Number.isFinite)) {
 			return []
 		}
-		return [{ key, name: mobs ? humanize(key) : key, values }]
+		return [{ key, name: mobs ? humanize(key) : key, values: displayValues }]
 	})
 	const filterable = mobs && lines.length > 5
 	const selected = filterable && lines.find((line) => line.key === selection)
@@ -71,7 +77,9 @@ function WorldTrend({
 				...line,
 				peak: line.values.reduce<number>(
 					(peak, value) =>
-						Number.isFinite(value) ? Math.max(peak, value) : peak,
+						value !== null && Number.isFinite(value)
+							? Math.max(peak, value)
+							: peak,
 					0
 				),
 			}))
@@ -105,6 +113,7 @@ function WorldTrend({
 			>
 				<TimeSeriesChart
 					className="h-full w-full"
+					type={chart.dailyChange ? "bar" : "line"}
 					areaFill="flat"
 					timestamps={timestamps}
 					bucketSeconds={bucketSecondsOf(timestamps, from, to)}
@@ -112,9 +121,11 @@ function WorldTrend({
 					to={to}
 					series={series}
 					legend="top"
-					yAxis={{ min: 0 }}
+					yAxis={chart.dailyChange ? undefined : { min: 0 }}
 					format={
-						disk ? { id: "bytes", decimals: 1 } : { id: "number", decimals: 0 }
+						chart.dailyChange
+							? { id: "bytes", decimals: 1 }
+							: { id: "number", decimals: 0 }
 					}
 					locale={locale}
 				/>
