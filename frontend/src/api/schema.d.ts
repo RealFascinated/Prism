@@ -2167,6 +2167,8 @@ export interface components {
 			segment_comparison?: components["schemas"]["SegmentComparisonRequest"]
 			/** @description Also answers the period of the same length that ends where `from` starts, in `previous`. Time series and tables without `group_by` or `cohort`; not with a metrics table, `value_buckets` or the `actors` source. Not allowed on dashboards. */
 			previous_period?: boolean
+			/** @description Source `metrics` time series only: each bucket becomes its change from the bucket before it, in the same unit. The bucket before the range is read as the first bucket's baseline; a bucket without a baseline or value has no value. Not allowed with `metrics`, `previous_period`, `value_buckets` or `usage`. */
+			difference?: boolean
 		}
 		SegmentComparisonEvent: {
 			/** @description The event name. */

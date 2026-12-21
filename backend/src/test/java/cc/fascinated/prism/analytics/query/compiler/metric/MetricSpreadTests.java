@@ -63,7 +63,7 @@ class MetricSpreadTests {
 	private Map<Long, Double> chart(String aggregation, String interval, long toSeconds) {
 		QueryRequest request = new QueryRequest(null, "requests", aggregation, null, null, null, interval,
 			START.toString(), START.plusSeconds(toSeconds).toString(), null, null, null, null, null, "metrics", "rate".equals(aggregation) ? "1s" : null, null,
-			null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+			null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 		CompiledQuery compiled = compiler.compile(project, QuerySource.METRICS, request, MetricKind.COUNTER, null);
 		QuerySettings settings = new QuerySettings();
 		compiled.serverSettings().forEach(settings::serverSetting);

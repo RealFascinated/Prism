@@ -6,7 +6,6 @@ import { TimeSeriesChart } from "@/components/time-series-chart"
 import { humanize } from "@/lib/display"
 import { bucketSecondsOf } from "@/lib/network-stats"
 import {
-	dailyChanges,
 	worldChartQuery,
 	worldCharts,
 	type WorldChart,
@@ -50,21 +49,15 @@ function WorldTrend({
 	const [selection, setSelection] = useState("top")
 	const mobs = chart.groupBy === "type"
 	const response = query.data
-	const rawTimestamps = response?.timestamps ?? []
-	// The daily disk query asks for one earlier day so every shown day has a baseline to compare with.
-	const timestamps = chart.dailyChange ? rawTimestamps.slice(1) : rawTimestamps
-	const responseFrom = Date.parse(response?.from ?? "") / 1000
-	const from = chart.dailyChange ? responseFrom + 86_400 : responseFrom
+	const timestamps = response?.timestamps ?? []
+	const from = Date.parse(response?.from ?? "") / 1000
 	const to = Date.parse(response?.to ?? "") / 1000
 	const lines = (response?.series ?? []).flatMap(({ group, values }) => {
 		const key = group[chart.groupBy]
-		const displayValues = chart.dailyChange
-			? dailyChanges(values).slice(1)
-			: values
-		if (!key || !displayValues.some(Number.isFinite)) {
+		if (!key || !values.some(Number.isFinite)) {
 			return []
 		}
-		return [{ key, name: mobs ? humanize(key) : key, values: displayValues }]
+		return [{ key, name: mobs ? humanize(key) : key, values }]
 	})
 	const filterable = mobs && lines.length > 5
 	const selected = filterable && lines.find((line) => line.key === selection)
@@ -77,9 +70,7 @@ function WorldTrend({
 				...line,
 				peak: line.values.reduce<number>(
 					(peak, value) =>
-						value !== null && Number.isFinite(value)
-							? Math.max(peak, value)
-							: peak,
+						Number.isFinite(value) ? Math.max(peak, value) : peak,
 					0
 				),
 			}))

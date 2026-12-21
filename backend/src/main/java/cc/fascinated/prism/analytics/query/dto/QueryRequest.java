@@ -47,6 +47,8 @@ import java.util.List;
  * @param segment    source {@code actors} with a daily or cohort metric only: the saved segment whose actors to count; not allowed on dashboards
  * @param segmentComparison source {@code actors} only: the baseline comparison to compute; not allowed on dashboards
  * @param previousPeriod also answer the period of the same length that ends where the range starts, in the response's {@code previous}
+ * @param difference source {@code metrics} time series only: each bucket is replaced by its change from the bucket before
+ *                   it, in the same unit, with the bucket before the range read as the first bucket's baseline
  */
 public record QueryRequest(
 	@OptionalProperty @JsonProperty("event_name") @Schema(description = "Exactly one of this and an `event_name` filter. Not allowed with source `metrics`.") String eventName,
@@ -81,5 +83,6 @@ public record QueryRequest(
 	@OptionalProperty @JsonProperty("server_scope") @Schema(format = "uuid", description = "Minecraft only. Source `events` or `actors`. Counts the events of this server: those it reported itself and those a proxy reported for a player routed to it by the backend name it is linked with. On `actors` a player counts once per day or session of the server. Must be a server of the project; a backend name shared by two servers counts for neither.") String serverScope,
 	@OptionalProperty @JsonProperty("segment") @Schema(format = "uuid", description = "Source `actors` with a daily or cohort metric only. Counts only the actors that match this saved segment of the project. Not allowed on dashboards.") String segment,
 	@OptionalProperty @JsonProperty("segment_comparison") @Schema(description = "Source `actors` with no metric, aggregation or distribution only. Splits the baseline actors of one day by a split event on that day, and reads each group's return on the seventh day after and connected time over days one to seven. Not allowed on dashboards.") SegmentComparisonRequest segmentComparison,
-	@OptionalProperty @JsonProperty("previous_period") @Schema(description = "Also answers the period of the same length that ends where `from` starts, in `previous`. Time series and tables without `group_by` or `cohort`; not with a metrics table, `value_buckets` or the `actors` source. Not allowed on dashboards.") Boolean previousPeriod) {
+	@OptionalProperty @JsonProperty("previous_period") @Schema(description = "Also answers the period of the same length that ends where `from` starts, in `previous`. Time series and tables without `group_by` or `cohort`; not with a metrics table, `value_buckets` or the `actors` source. Not allowed on dashboards.") Boolean previousPeriod,
+	@OptionalProperty @JsonProperty("difference") @Schema(description = "Source `metrics` time series only: each bucket becomes its change from the bucket before it, in the same unit. The bucket before the range is read as the first bucket's baseline; a bucket without a baseline or value has no value. Not allowed with `metrics`, `previous_period`, `value_buckets` or `usage`.") Boolean difference) {
 }

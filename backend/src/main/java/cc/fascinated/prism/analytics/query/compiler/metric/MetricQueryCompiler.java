@@ -113,6 +113,18 @@ public class MetricQueryCompiler {
 		groupBy.forEach((key) -> requireLabelKey(key, "group_by"));
 
 		boolean comparing = Boolean.TRUE.equals(request.previousPeriod());
+		boolean difference = Boolean.TRUE.equals(request.difference());
+		if (difference) {
+			if (request.valueBuckets() != null) {
+				throw invalid("difference cannot be used with value_buckets");
+			}
+			if (comparing) {
+				throw invalid("difference cannot be used with previous_period");
+			}
+			if (request.metrics() != null) {
+				throw invalid("difference cannot be used with metrics");
+			}
+		}
 		if (request.valueBuckets() != null) {
 			if (comparing) {
 				throw invalid("previous_period cannot be used with value_buckets");
@@ -161,7 +173,13 @@ public class MetricQueryCompiler {
 		Map<String, Object> parameters = new LinkedHashMap<>();
 		parameters.put("projectId", projectId.toString());
 		parameters.put("metric", metric);
-		parameters.put("from", window.readFromMillis());
+		long readFromMillis = window.readFromMillis();
+		if (difference) {
+			long stepMillis = window.interval().seconds() * MILLIS_PER_SECOND;
+			readFromMillis -= stepMillis;
+			parameters.put("differenceFrom", window.fromEpoch());
+		}
+		parameters.put("from", readFromMillis);
 		parameters.put("to", window.readToMillis());
 		Scope scope = new Scope(parameters, groupBy);
 		for (int index = 0; index < filters.size(); index++) {
@@ -178,7 +196,7 @@ public class MetricQueryCompiler {
 		if (series) {
 			return compileMultiSeries(groupBy, columns, kind, scope, rollup, window, serverSettings);
 		}
-		String sql = seriesSql(aggregation, ratePer, kind, scope, rollup, window);
+		String sql = seriesSql(aggregation, ratePer, kind, scope, rollup, window, difference);
 		return new CompiledQuery(sql, parameters, window.fromMillis(), window.toMillis(), window.interval(), aggregation,
 			groupBy, rollup.rolledUp(), serverSettings, List.of(), List.of(), 0, QuerySource.METRICS, false, window.previous());
 	}
@@ -352,7 +370,7 @@ public class MetricQueryCompiler {
 	 * Builds a time series query: one row per bucket and group, ranked and cut to the group limit when grouped.
 	 */
 	private String seriesSql(Aggregation aggregation, RatePer per, MetricKind kind, Scope scope, Rollup rollup,
-		QueryWindow window) {
+		QueryWindow window, boolean difference) {
 		List<String> groupColumns = scope.groupColumns();
 		String bucket = QueryColumns.bucketExpression("toUnixTimestamp(" + rollup.timeColumn() + ")",
 			window.interval().seconds());
@@ -374,8 +392,34 @@ public class MetricQueryCompiler {
 				+ scope.from(spread ? spreadSamples(window) : rollup.samples(), rollup, List.of())
 				+ "\nGROUP BY " + String.join(", ", groupByColumns);
 		}
+		if (difference) {
+			sql = differenceSql(sql, groupColumns, window.interval().seconds());
+		}
 		return SeriesRanking.wrap(sql, groupColumns, aggregation.summedAcrossBuckets(),
 			queryProperties.maxGroups());
+	}
+
+	/**
+	 * Replaces each bucket's value with its change from the bucket before it in the same series. Incoming rows include
+	 * one extra earlier bucket as the baseline; a missing or non-finite baseline, or a gap between the buckets, leaves
+	 * the change as NaN so it reads as no value. Rows before the requested range are dropped after the window is read.
+	 */
+	private static String differenceSql(String seriesSql, List<String> groupColumns, long stepSeconds) {
+		String partition = groupColumns.isEmpty() ? ""
+			: "PARTITION BY " + String.join(", ", groupColumns) + " ";
+		String over = "OVER (" + partition + "ORDER BY " + QueryColumns.BUCKET + ")";
+		String bucket = "toInt64(" + QueryColumns.BUCKET + ")";
+		String metric = "ifNull(toFloat64(" + QueryColumns.METRIC + "), CAST(nan AS Float64))";
+		List<String> selected = new ArrayList<>();
+		selected.add(QueryColumns.BUCKET);
+		selected.addAll(groupColumns);
+		selected.add("if(prev_bucket = " + bucket + " - " + stepSeconds + " AND isFinite(base_metric) AND isFinite(prev_metric), "
+			+ "base_metric - prev_metric, CAST(nan AS Float64)) AS " + QueryColumns.METRIC);
+		return "SELECT " + String.join(", ", selected) + "\nFROM (\n"
+			+ "SELECT " + QueryColumns.BUCKET + (groupColumns.isEmpty() ? "" : ", " + String.join(", ", groupColumns))
+			+ ", " + metric + " AS base_metric, lagInFrame(" + bucket + ", 1, toInt64(-1)) " + over
+			+ " AS prev_bucket, lagInFrame(base_metric, 1, CAST(nan AS Float64)) " + over + " AS prev_metric\n"
+			+ "FROM (\n" + seriesSql + "\n)\n)\nWHERE " + QueryColumns.BUCKET + " >= {differenceFrom:Int64}";
 	}
 
 	/**

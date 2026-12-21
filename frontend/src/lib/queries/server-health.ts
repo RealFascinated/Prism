@@ -119,33 +119,6 @@ export const worldCharts = [
 
 export type WorldChart = (typeof worldCharts)[number]
 
-/** Milliseconds in a day, the bucket width and lookback lead-in of the daily disk change chart. */
-const dayMilliseconds = 86_400_000
-
-/**
- * The change of each bucket from the bucket before it. The first bucket has no earlier value, and
- * a bucket whose own value or previous value is missing has no change.
- *
- * @param values one value per daily bucket, oldest first
- */
-export function dailyChanges(
-	values: readonly (number | null)[]
-): (number | null)[] {
-	return values.map((value, index) => {
-		const previous = values[index - 1]
-		if (
-			index === 0 ||
-			typeof value !== "number" ||
-			typeof previous !== "number" ||
-			!Number.isFinite(value) ||
-			!Number.isFinite(previous)
-		) {
-			return null
-		}
-		return value - previous
-	})
-}
-
 export function worldChartQuery(
 	projectId: string,
 	serverId: string,
@@ -163,8 +136,7 @@ export function worldChartQuery(
 	}
 	return serverAnalyticsQuery(
 		projectId,
-		{ ...template, interval: "1d" },
-		range,
-		{ historyMilliseconds: dayMilliseconds }
+		{ ...template, interval: "1d", difference: true },
+		range
 	)
 }

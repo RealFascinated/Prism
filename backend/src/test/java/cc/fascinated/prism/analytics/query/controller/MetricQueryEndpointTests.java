@@ -369,4 +369,51 @@ class MetricQueryEndpointTests extends IntegrationTestBase {
 		assertThat(response.get("value_bounds").toString()).isEqualTo("[0.0,1.0]");
 		assertThat(response.get("cells").toString()).isEqualTo("[[0,0,7]]");
 	}
+
+	@Test
+	void differenceReadsThePreviousDayBaselineAndLeavesMissingDaysEmpty() throws Exception {
+		Instant before = D0.minus(1, ChronoUnit.DAYS);
+		ingest(
+			MetricFixtures.gauge("disk_used", Map.of("world", "overworld"), before.plusSeconds(100), 100),
+			MetricFixtures.gauge("disk_used", Map.of("world", "overworld"), D0.plusSeconds(100), 130),
+			MetricFixtures.gauge("disk_used", Map.of("world", "overworld"),
+				D0.plus(1, ChronoUnit.DAYS).plusSeconds(100), 90),
+			MetricFixtures.gauge("disk_used", Map.of("world", "nether"), before.plusSeconds(100), 110),
+			MetricFixtures.gauge("disk_used", Map.of("world", "nether"), D0.plusSeconds(100), 110),
+			MetricFixtures.gauge("disk_used", Map.of("world", "end"), D0.plusSeconds(100), 50),
+			MetricFixtures.gauge("disk_used", Map.of("world", "end"),
+				D0.plus(1, ChronoUnit.DAYS).plusSeconds(100), 70));
+
+		JsonNode response = run("{\"source\":\"metrics\",\"metric\":\"disk_used\",\"aggregation\":\"latest\","
+			+ "\"interval\":\"1d\",\"difference\":true,\"group_by\":[\"world\"],\"from\":\"" + D0
+			+ "\",\"to\":\"" + D0.plus(2, ChronoUnit.DAYS) + "\"}");
+
+		assertThat(Instant.parse(response.get("from").asString())).isEqualTo(D0);
+		assertThat(Instant.parse(response.get("to").asString())).isEqualTo(D0.plus(2, ChronoUnit.DAYS));
+		assertThat(response.get("timestamps").size()).isEqualTo(2);
+		assertThat(Instant.ofEpochSecond(response.get("timestamps").get(0).asLong())).isEqualTo(D0);
+		assertThat(values(seriesOf(response, "world", "overworld"))).containsExactly(30.0, -40.0);
+		assertThat(values(seriesOf(response, "world", "nether"))).containsExactly(0.0, null);
+		assertThat(values(seriesOf(response, "world", "end"))).containsExactly(null, 20.0);
+	}
+
+	@Test
+	void differenceRejectsOtherSourcesAndShapes() throws Exception {
+		String window = "\"from\":\"" + D0 + "\",\"to\":\"" + D0.plus(3, ChronoUnit.HOURS) + "\"";
+		Reply table = post("{\"source\":\"metrics\",\"metric\":\"memory_bytes\",\"difference\":true,\"metrics\":["
+			+ "{\"key\":\"value\",\"aggregation\":\"latest\"}]," + window + "}");
+		Reply previous = post(query("memory_bytes", "latest", "1h", ",\"difference\":true,\"previous_period\":true"));
+		Reply events = post("{\"source\":\"events\",\"event_name\":\"player.join\",\"aggregation\":\"count\","
+			+ "\"interval\":\"1h\",\"difference\":true," + window + "}");
+
+		assertThat(table.status()).isEqualTo(400);
+		assertThat(table.body().get("code").asString()).isEqualTo("invalid_query");
+		assertThat(table.body().get("detail").asString()).contains("difference cannot be used with metrics");
+		assertThat(previous.status()).isEqualTo(400);
+		assertThat(previous.body().get("code").asString()).isEqualTo("invalid_query");
+		assertThat(previous.body().get("detail").asString()).contains("difference cannot be used with previous_period");
+		assertThat(events.status()).isEqualTo(400);
+		assertThat(events.body().get("code").asString()).isEqualTo("invalid_query");
+		assertThat(events.body().get("detail").asString()).contains("difference is only available with source metrics");
+	}
 }

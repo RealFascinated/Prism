@@ -100,7 +100,7 @@ class RollupParityTests {
 				"rate".equals(aggregation) ? "1h" : null));
 		}
 		return new QueryRequest(eventName, null, null, null, groupBy, filters, null, iso(from), iso(to), null, metrics, null,
-			null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+			null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 	}
 
 	private QueryRequest series(String eventName, List<String> groupBy, List<QueryFilter> given, int from, int to,
@@ -108,7 +108,7 @@ class RollupParityTests {
 		QueryRequest request = table(eventName, groupBy, given, from, to, aggregations);
 		return new QueryRequest(eventName, null, null, null, groupBy, request.filters(), "1h", request.from(), request.to(), null,
 			request.metrics(), null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-			null, null, null, null);
+			null, null, null, null, null);
 	}
 
 	private List<List<String>> run(QueryRequest request, boolean expectRollup) {

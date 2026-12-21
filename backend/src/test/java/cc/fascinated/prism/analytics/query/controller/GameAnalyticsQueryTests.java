@@ -158,7 +158,10 @@ class GameAnalyticsQueryTests extends IntegrationTestBase {
 				+ "\",\"source\":\"events\",\"event_name\":\"player.join\",\"metrics\":[{\"key\":\"value\","
 				+ "\"aggregation\":\"count\"}]" + lobbyFilter() + "}"),
 			Arguments.of("server detail players by day", page("\"metrics\":[{\"key\":\"dau\",\"aggregation\":\"dau\"}],"
-				+ "\"interval\":\"1d\"" + lobbyFilter())));
+				+ "\"interval\":\"1d\"" + lobbyFilter())),
+			Arguments.of("server detail daily disk change", "{\"from\":\"" + FROM + "\",\"to\":\"" + TO
+				+ "\",\"source\":\"metrics\",\"metric\":\"minecraft.world_size_bytes\",\"aggregation\":\"latest\","
+				+ "\"interval\":\"1d\",\"difference\":true,\"group_by\":[\"world\"]" + lobbyFilter() + "}"));
 	}
 
 	/**

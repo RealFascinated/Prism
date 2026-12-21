@@ -30,7 +30,7 @@ class HeatmapQueryTests {
 	private static QueryRequest request(String metric, String interval, Integer valueBuckets, String aggregation,
 		List<String> groupBy, List<QueryFilter> filters, String from, String to) {
 		return new QueryRequest(null, metric, aggregation, null, groupBy, filters, interval, from, to, null, null, null,
-			null, null, "metrics", null, null, valueBuckets, null, null, null, null, null, null, null, null, null, null, null, null, null);
+			null, null, "metrics", null, null, valueBuckets, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 	}
 
 	private CompiledQuery compile(String interval, Integer valueBuckets) {
@@ -81,7 +81,7 @@ class HeatmapQueryTests {
 	@Test
 	void otherSourcesRejectValueBuckets() {
 		QueryRequest events = new QueryRequest("purchase", null, "count", null, null, null, "1h", FROM, TO, null, null,
-			null, null, null, null, null, null, 20, null, null, null, null, null, null, null, null, null, null, null, null, null);
+			null, null, null, null, null, null, 20, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 		assertThatThrownBy(() -> compiler.compile(PROJECT, events)).isInstanceOf(ApiException.class)
 			.hasMessageContaining("value_buckets can only be used with source metrics");
 	}

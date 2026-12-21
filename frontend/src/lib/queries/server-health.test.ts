@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { dailyChanges, healthChartsOf } from "./server-health"
+import { healthChartsOf } from "./server-health"
 
 test("Paper and Folia use their own tick gauge and MSPT keeps its percentiles and budget", () => {
 	const paper = healthChartsOf("paper")
@@ -22,16 +22,5 @@ test("Paper and Folia use their own tick gauge and MSPT keeps its percentiles an
 		{ name: "P50", metric: "minecraft.mspt", aggregation: "p50" },
 		{ name: "P90", metric: "minecraft.mspt", aggregation: "p90" },
 		{ name: "P95", metric: "minecraft.mspt", aggregation: "p95" },
-	])
-})
-
-test("daily disk changes compare each day with the day before and leave missing days empty", () => {
-	expect(dailyChanges([null, 100, 125, 120, null, 140])).toEqual([
-		null,
-		null,
-		25,
-		-5,
-		null,
-		null,
 	])
 })

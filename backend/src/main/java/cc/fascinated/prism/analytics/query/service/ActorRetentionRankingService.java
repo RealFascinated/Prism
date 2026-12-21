@@ -127,7 +127,7 @@ public class ActorRetentionRankingService {
 			null, null, null,
 			kind, null, List.of(HORIZON_DAYS), acquisitionDimension, null,
 			null, null, null, null,
-			serverScope, null, null, null);
+			serverScope, null, null, null, null);
 	}
 
 	/**

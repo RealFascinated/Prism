@@ -293,6 +293,7 @@ public class ActorQueryService {
 		unsupported.put("cohort_matrix", request.cohortMatrix() != null);
 		unsupported.put("distribution", request.distribution() != null);
 		unsupported.put("sample", request.sample() != null);
+		unsupported.put("difference", request.difference() != null);
 		for (Map.Entry<String, Boolean> entry : unsupported.entrySet()) {
 			if (entry.getValue()) {
 				throw QueryErrors.invalid(entry.getKey() + " is not available with the actors source");

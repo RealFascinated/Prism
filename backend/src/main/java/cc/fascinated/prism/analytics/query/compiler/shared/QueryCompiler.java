@@ -285,6 +285,9 @@ public class QueryCompiler {
 		if (request.metric() != null && source != QuerySource.METRICS) {
 			throw invalid("metric can only be used with source metrics; use event_name for events");
 		}
+		if (request.difference() != null && source != QuerySource.METRICS) {
+			throw invalid("difference is only available with source metrics");
+		}
 		if (source == QuerySource.ACTORS) {
 			if (request.previousPeriod() != null) {
 				throw invalid("previous_period is not available with the actors source");

@@ -27,7 +27,7 @@ class MetricTableQueryTests {
 
 	private CompiledQuery compile(String from, String to) {
 		QueryRequest request = new QueryRequest(null, "http.requests", null, null, null, null, null, from, to, null,
-			List.of(new QueryMetric("total", "sum", null, null)), null, null, null, "metrics", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+			List.of(new QueryMetric("total", "sum", null, null)), null, null, null, "metrics", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 		return QueryCompilers.compile(compiler, PROJECT, request);
 	}
 
@@ -65,7 +65,7 @@ class MetricTableQueryTests {
 
 	private CompiledQuery compileRateSeries(String interval) {
 		QueryRequest request = new QueryRequest(null, "http.requests", "rate", null, null, null, interval,
-			"2026-03-01T00:00:00Z", "2026-03-01T06:00:00Z", null, null, null, null, null, "metrics", "1s", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+			"2026-03-01T00:00:00Z", "2026-03-01T06:00:00Z", null, null, null, null, null, "metrics", "1s", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 		return QueryCompilers.compile(compiler, PROJECT, request);
 	}
 
@@ -80,7 +80,7 @@ class MetricTableQueryTests {
 
 		QueryRequest tableRate = new QueryRequest(null, "http.requests", null, null, null, null, null,
 			"2026-03-01T00:00:30Z", "2026-03-02T00:00:00Z", null, List.of(new QueryMetric("rate", "rate", null, "1m")),
-			null, null, null, "metrics", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+			null, null, null, "metrics", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 		assertThat(QueryCompilers.compile(compiler, PROJECT, tableRate).sql())
 			.contains("(sum(value) * 60 / greatest(0.001, sum(duration_ms) / 1000 / greatest(1, uniqExact(fingerprint))))")
 			.doesNotContain("now()");
