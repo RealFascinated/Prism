@@ -27,8 +27,9 @@ describe("resolveGameRange", () => {
 })
 
 describe("gameRefreshIntervalMs", () => {
-	test("is off when the URL names no interval, and converts it to milliseconds otherwise", () => {
-		expect(gameRefreshIntervalMs({})).toBe(false)
+	test("defaults to one minute, converts the URL's interval to milliseconds, and is off for 'off'", () => {
+		expect(gameRefreshIntervalMs({})).toBe(60_000)
 		expect(gameRefreshIntervalMs({ refresh: "1m" })).toBe(60_000)
+		expect(gameRefreshIntervalMs({ refresh: "off" })).toBe(false)
 	})
 })

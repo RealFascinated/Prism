@@ -9,6 +9,8 @@ import {
 /** The range a curated page shows until the URL names one. */
 export const defaultGameTimeRange: TimeRange = { from: "now-30d", to: "now" }
 
+export const defaultGameRefresh = "1m"
+
 /**
  * The search state every curated page shares: the page range, the auto-refresh interval, the
  * server the page is scoped to and whether time charts overlay the previous period. A value that
@@ -36,5 +38,5 @@ export function resolveGameRange(
 
 /** The auto-refresh interval the URL asks for, as the page's queries poll at it; false when off. */
 export function gameRefreshIntervalMs(search: GamePageSearch): number | false {
-	return refreshIntervalMs(search.refresh ?? "off")
+	return refreshIntervalMs(search.refresh ?? defaultGameRefresh)
 }

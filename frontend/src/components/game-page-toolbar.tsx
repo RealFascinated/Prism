@@ -5,7 +5,11 @@ import { PageToolbar } from "@/components/page-toolbar"
 import { RefreshControl } from "@/components/refresh-control"
 import { TimeRangePicker } from "@/components/time-range-picker"
 import { refreshChoicesFor } from "@/lib/dashboards"
-import { type GamePageSearch, resolveGameRange } from "@/lib/queries/game-page"
+import {
+	defaultGameRefresh,
+	type GamePageSearch,
+	resolveGameRange,
+} from "@/lib/queries/game-page"
 
 type GamePageToolbarProps = {
 	title: string
@@ -40,7 +44,7 @@ export function GamePageToolbar({
 	onSearchChange,
 	comparable = false,
 }: GamePageToolbarProps) {
-	const refresh = search.refresh ?? "off"
+	const refresh = search.refresh ?? defaultGameRefresh
 	return (
 		<PageToolbar
 			start={
