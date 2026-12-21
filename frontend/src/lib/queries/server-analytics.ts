@@ -52,12 +52,14 @@ export type ServerStatus = "reporting" | "stale" | "archived" | "deleted"
 /**
  * The proxy link of a registered server. A linked backend names a registered proxy and the backend name the
  * proxy routes it under; an unresolved link names a proxy ID the project's servers do not include, so the
- * interface says the proxy is unknown instead of showing the raw ID; an unlinked server has no proxy link.
+ * interface says the proxy is unknown instead of showing the raw ID; an unlinked server has no proxy link; a proxy
+ * itself routes no backend, so it has no proxy link to show.
  */
 export type ProxyLink =
 	| { kind: "linked"; proxyName: string; backendName: string | null }
 	| { kind: "unknown"; backendName: string | null }
 	| { kind: "unlinked" }
+	| { kind: "notApplicable" }
 
 /**
  * One row on the Servers page: a registered server. Every telemetry figure is null when unknown, never zero.
@@ -282,7 +284,7 @@ export type ServerTelemetry = {
 /**
  * The proxy link of a registered server. The proxy's name comes from the project's servers when that proxy is
  * registered; a link whose proxy is not among the project's servers stays explicitly unknown rather than showing
- * its raw ID.
+ * its raw ID. A proxy server is never linked to a proxy, so it is not applicable.
  *
  * @param server the registered server
  * @param servers the project's active and archived servers, to find the proxy's name
@@ -291,6 +293,9 @@ export function proxyLinkOf(
 	server: MinecraftServer,
 	servers: readonly MinecraftServer[]
 ): ProxyLink {
+	if (isProxySoftware(server.software)) {
+		return { kind: "notApplicable" }
+	}
 	if (!server.proxy_id) {
 		return { kind: "unlinked" }
 	}
@@ -656,11 +661,15 @@ export function hasBackendTelemetry(software: string | undefined): boolean {
 
 /**
  * The proxy column text of a server: its proxy, with the backend name the proxy routes it under, or an explicit
- * unlinked or unknown label. A raw proxy ID is never shown.
+ * unlinked or unknown label. A raw proxy ID is never shown. A proxy itself shows a dash, since "not linked" would
+ * suggest it is missing a proxy.
  *
  * @param link the server's proxy link
  */
 export function proxyLinkText(link: ProxyLink): string {
+	if (link.kind === "notApplicable") {
+		return "—"
+	}
 	if (link.kind === "unlinked") {
 		return "Not linked"
 	}

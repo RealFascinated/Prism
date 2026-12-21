@@ -308,6 +308,16 @@ describe("proxy links", () => {
 		expect(unlinked.proxyLink).toEqual({ kind: "unlinked" })
 		expect(proxyLinkText(unlinked.proxyLink)).toBe("Not linked")
 	})
+
+	test("a proxy server has no proxy link, even when its proxy_id is set", () => {
+		const [proxy] = buildServerRows(
+			[server({ id: proxyId, software: "velocity", proxy_id: paperId })],
+			now,
+			emptyTelemetry
+		)
+		expect(proxy.proxyLink).toEqual({ kind: "notApplicable" })
+		expect(proxyLinkText(proxy.proxyLink)).toBe("—")
+	})
 })
 
 describe("server detail queries", () => {
