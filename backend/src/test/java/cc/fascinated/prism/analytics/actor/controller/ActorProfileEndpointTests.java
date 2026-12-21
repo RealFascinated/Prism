@@ -192,6 +192,27 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void regressionPlayerHistoryDropsDuplicateProxyVisitsButKeepsSwitches() throws Exception {
+		UUID project = createMinecraftProject("switches");
+		buildActivityCoverage(project);
+		Instant start = now.minus(2, ChronoUnit.HOURS);
+		Instant transfer = start.plusSeconds(600);
+		Instant end = transfer.plusSeconds(300);
+		SessionFixtures.insertStoredSessions(client, List.of(
+			session(project, PLAYER_UUID, "network", Scope.ACTOR, "", start, end, List.of()),
+			session(project, PLAYER_UUID, "backend", Scope.PARTITION, SERVER_UUID, start, transfer.plusMillis(100), List.of()),
+			session(project, PLAYER_UUID, "network", Scope.PARTITION, "unknown-server", start.plusMillis(200), transfer, List.of()),
+			session(project, PLAYER_UUID, "network", Scope.PARTITION, "unknown-server", transfer, end, List.of())));
+
+		JsonNode visits = owner.client().get("/api/v1/projects/" + project + "/actors/players/" + PLAYER_UUID
+			+ "/activity?from=" + start + "&to=" + end).body().get("visits");
+		assertThat(visits).hasSize(2);
+		assertThat(visits.get(0).get("server").asString()).isEqualTo("unknown-server");
+		assertThat(visits.get(0).get("connected_ms").asLong()).isEqualTo(300_000);
+		assertThat(visits.get(1).get("server").asString()).isEqualTo(SERVER_UUID);
+	}
+
+	@Test
 	void playerHistoryClipsBothEndsAndKeepsServerVisitsOutOfNetworkHours() throws Exception {
 		UUID project = createMinecraftProject("history");
 		buildActivityCoverage(project);

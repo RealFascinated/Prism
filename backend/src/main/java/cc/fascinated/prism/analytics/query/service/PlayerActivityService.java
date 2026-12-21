@@ -6,6 +6,7 @@ import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.game.minecraft.MinecraftProjects;
+import cc.fascinated.prism.analytics.game.minecraft.session.MinecraftSessionTopology;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorPlan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
@@ -19,6 +20,8 @@ import cc.fascinated.prism.analytics.query.dto.PlayerActivityResponse.PlayerStat
 import cc.fascinated.prism.analytics.query.dto.PlayerActivityResponse.PlayerVisit;
 import cc.fascinated.prism.analytics.query.dto.PlayerActivityResponse.PlaytimeHour;
 import cc.fascinated.prism.analytics.query.service.ActorAnswerCoverageResolver.ActorAnswerCoverage;
+import cc.fascinated.prism.common.time.TimeRanges;
+import cc.fascinated.prism.common.time.TimeRanges.Range;
 import cc.fascinated.prism.common.time.UtcDays;
 import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.ProjectPermission;
@@ -82,11 +85,18 @@ public class PlayerActivityService {
 		List<PlayerVisit> sessions = new ArrayList<>();
 		List<PlayerVisit> visits = new ArrayList<>();
 		Map<Long, Hour> hours = new TreeMap<>();
-		for (ClickHouseRow row : rows.subList(0, Math.min(rows.size(), PlayerActivitySql.MAX_VISITS))) {
+		List<ClickHouseRow> history = rows.subList(0, Math.min(rows.size(), PlayerActivitySql.MAX_VISITS));
+		int connectedColumn = rows.column("connected");
+		List<Range> backend = backendCoverage(history, connectedColumn, plan.activityStreamIds());
+		for (ClickHouseRow row : history) {
 			String server = row.getString("partition_key");
 			Map<Long, Hour> timeline = server.isEmpty() ? hours : null;
 			boolean measured = plan.activityStreamIds().contains(row.getString("stream_id"));
-			long connected = split(row.getLongs(rows.column("connected")), start, end, timeline, false, measured);
+			long[] ranges = row.getLongs(connectedColumn);
+			if (MinecraftSessionTopology.UNKNOWN_SERVER_PARTITION.equals(server) && duplicatesBackend(ranges, backend)) {
+				continue;
+			}
+			long connected = split(ranges, start, end, timeline, false, measured);
 			long active = split(row.getLongs(rows.column("active")), start, end, timeline, true, measured);
 			long joined = row.getLong("joined");
 			long ended = row.getLong("ended");
@@ -113,6 +123,44 @@ public class PlayerActivityService {
 			rows.size() > PlayerActivitySql.MAX_VISITS, sessions, visits, hours.entrySet().stream()
 				.map(entry -> new PlaytimeHour(Instant.ofEpochMilli(entry.getKey()), entry.getValue().connected,
 					entry.getValue().active)).toList(), statistics, events);
+	}
+
+	private static List<Range> backendCoverage(List<ClickHouseRow> history, int connectedColumn, List<String> backendStreams) {
+		List<Range> coverage = new ArrayList<>();
+		for (ClickHouseRow row : history) {
+			if (!row.getString("partition_key").isEmpty() && backendStreams.contains(row.getString("stream_id"))) {
+				long[] ranges = row.getLongs(connectedColumn);
+				for (int index = 0; index < ranges.length; index += 2) {
+					coverage.add(new Range(ranges[index], ranges[index + 1]));
+				}
+			}
+		}
+		return TimeRanges.normalize(coverage);
+	}
+
+	/**
+	 * Proxy and backend clocks can disagree at a switch or disconnect. Require a majority of the unresolved
+	 * visit's connected time to coincide with backend reports so a brief overlap at a switch keeps both stops.
+	 *
+	 * @param ranges original proxy intervals before clipping to the selected window
+	 * @param backend normalized backend connection intervals, excluding reconnect gaps
+	 * @return whether the proxy visit duplicates backend activity
+	 */
+	private static boolean duplicatesBackend(long[] ranges, List<Range> backend) {
+		long connected = 0;
+		long overlap = 0;
+		for (int index = 0; index < ranges.length; index += 2) {
+			long start = ranges[index];
+			long end = ranges[index + 1];
+			connected += end - start;
+			for (Range range : backend) {
+				if (range.start() >= end) {
+					break;
+				}
+				overlap += Math.max(0, Math.min(end, range.end()) - Math.max(start, range.start()));
+			}
+		}
+		return overlap > connected / 2;
 	}
 
 	private static String text(ClickHouseRow row, String column) {
