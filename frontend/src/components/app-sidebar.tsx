@@ -1,3 +1,4 @@
+import { PrismLogo } from "@/components/prism-logo"
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
 import {
 	Link,
@@ -483,6 +484,12 @@ export function AppSidebar({
 	return (
 		<Sidebar collapsible="icon">
 			<SidebarHeader>
+				<Link
+					to="/"
+					className="flex items-center px-2 py-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+				>
+					<PrismLogo />
+				</Link>
 				<ProjectSwitcher />
 			</SidebarHeader>
 			<SidebarContent>

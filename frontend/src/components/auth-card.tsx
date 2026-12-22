@@ -1,3 +1,4 @@
+import { PrismLogo } from "@/components/prism-logo"
 import type { ReactNode } from "react"
 import { ThemeSwitcher } from "@/components/theme-switcher"
 import {
@@ -24,10 +25,7 @@ export function AuthCard({
 			</div>
 			<div className="flex w-full max-w-sm flex-col gap-6">
 				<div className="flex items-center justify-center gap-2">
-					<span className="flex size-7 items-center justify-center rounded-md bg-primary text-[11px] font-semibold text-primary-foreground">
-						PR
-					</span>
-					<span className="text-xl font-semibold tracking-tight">Prism</span>
+					<PrismLogo />
 				</div>
 				<Card>
 					<CardHeader>
