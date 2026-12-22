@@ -1,5 +1,9 @@
 import { useQuery } from "@tanstack/react-query"
 import { StaticDashboardViewer } from "@/components/static-dashboard-viewer"
+import { PageTitle } from "@/components/page-header"
+import { PageToolbar } from "@/components/page-toolbar"
+import { FormMessage } from "@/components/form-message"
+import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { errorMessage } from "@/lib/api-error"
 import type { DashboardViewSearch } from "@/lib/dashboards"
@@ -30,21 +34,31 @@ export function ProjectOverview({
 	const overview = useQuery(overviewDashboardQuery(projectId))
 
 	if (overview.isPending) {
-		return <Skeleton className="h-64 w-full" />
+		return (
+			<div className="flex flex-col gap-4">
+				<PageToolbar start={<PageTitle>Overview</PageTitle>} />
+				<Skeleton className="h-64 w-full" />
+			</div>
+		)
 	}
 	if (overview.isError) {
 		return (
-			<button
-				type="button"
-				className="w-fit text-left text-sm text-muted-foreground underline-offset-2 hover:underline"
-				onClick={() => overview.refetch()}
-			>
-				{errorMessage(overview.error)} Retry
-			</button>
+			<div className="flex flex-col gap-4">
+				<PageToolbar start={<PageTitle>Overview</PageTitle>} />
+				<FormMessage message={errorMessage(overview.error)} />
+				<Button
+					className="self-start"
+					variant="outline"
+					onClick={() => void overview.refetch()}
+				>
+					Retry
+				</Button>
+			</div>
 		)
 	}
 	return (
 		<StaticDashboardViewer
+			title="Overview"
 			projectId={projectId}
 			definition={overview.data}
 			scopeKey="overview"

@@ -126,7 +126,7 @@ export function usePlayersTotalStat(props: NetworkSectionProps): StatItem {
 		refetchInterval: props.refetchInterval,
 	})
 	return presenceStat(
-		"Unique players",
+		"Unique players (all time)",
 		query,
 		query.data,
 		query.data?.presence?.retained_reach ?? null,
@@ -186,7 +186,7 @@ export function useNewPlayersStat(props: NetworkSectionProps): StatItem {
 		)
 	)
 	return presenceStat(
-		"New players",
+		"New players (last 7 days)",
 		{
 			isPending: current.isPending || previous.isPending,
 			error: current.error ?? previous.error,
@@ -215,7 +215,7 @@ export function useReturningPlayersStat(props: NetworkSectionProps): StatItem {
 		),
 		refetchInterval: props.refetchInterval,
 	})
-	const label = "Returning"
+	const label = "Returning (selected range)"
 	if (query.isPending) {
 		return { label, value: "–", pending: true }
 	}
@@ -283,15 +283,20 @@ export function useSessionActivityStats(
 		return { label, value: figure(value, format, decimals, props.locale) }
 	}
 	return [
-		item("Sessions", valueOf(playerMetric.sessions), "number", 0),
 		item(
-			"Sessions per player",
+			"Sessions (selected range)",
+			valueOf(playerMetric.sessions),
+			"number",
+			0
+		),
+		item(
+			"Sessions per player (selected range)",
 			valueOf(playerMetric.sessionsPerActor),
 			"number",
 			1
 		),
 		item(
-			"Average session",
+			"Average session (selected range)",
 			valueOf(playerMetric.avgSessionMs),
 			"duration_ms",
 			0

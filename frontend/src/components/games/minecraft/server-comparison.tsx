@@ -69,6 +69,7 @@ export function ServerComparison({
 			current,
 			{
 				name: `${line.name} (previous period)`,
+				previousOf: line.name,
 				values: [...line.previousValues],
 			},
 		]
@@ -91,6 +92,7 @@ export function ServerComparison({
 				notices={notices}
 			>
 				<TimeSeriesChart
+					label={title}
 					className="h-full w-full"
 					areaFill="flat"
 					timestamps={[...timestamps]}
@@ -100,6 +102,7 @@ export function ServerComparison({
 					series={chartLines}
 					yAxis={{ min: 0 }}
 					legend="top"
+					showSingleSeriesLegend
 					format={{ id: "number", decimals }}
 					locale={locale}
 				/>

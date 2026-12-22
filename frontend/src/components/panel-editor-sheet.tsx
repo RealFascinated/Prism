@@ -278,14 +278,22 @@ function PanelEditorForm({
 						<FieldError errors={[errors.title]} />
 					</Field>
 					<Field data-invalid={!!errors.description}>
-						<FieldLabel htmlFor="panel-description">Description</FieldLabel>
+						<FieldLabel htmlFor="panel-description">
+							Description (optional)
+						</FieldLabel>
 						<Textarea
 							id="panel-description"
+							aria-describedby={
+								errors.description ? "panel-description-error" : undefined
+							}
 							rows={2}
 							aria-invalid={!!errors.description}
 							{...form.register("description")}
 						/>
-						<FieldError errors={[errors.description]} />
+						<FieldError
+							id="panel-description-error"
+							errors={[errors.description]}
+						/>
 					</Field>
 					<Field>
 						<FieldLabel>Type</FieldLabel>

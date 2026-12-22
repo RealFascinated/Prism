@@ -19,6 +19,7 @@ export function getRouter() {
 		defaultPreload: "intent",
 		defaultPreloadStaleTime: 0,
 		defaultErrorComponent: ErrorPage,
+		notFoundMode: "root",
 		defaultNotFoundComponent: NotFoundPage,
 	})
 

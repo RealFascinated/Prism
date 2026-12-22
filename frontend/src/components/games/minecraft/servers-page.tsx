@@ -8,6 +8,7 @@ import { GamePageToolbar } from "@/components/game-page-toolbar"
 import { GameQueryState } from "@/components/game-query-state"
 import { useLocale } from "@/components/locale-provider"
 import { Button } from "@/components/ui/button"
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { ServersTable } from "./servers-table"
 import { errorMessage } from "@/lib/api-error"
 import { narrowRows } from "@/lib/game-values"
@@ -60,7 +61,7 @@ import { figure, PageColumn, PanelGrid, TablePanel } from "./page-kit"
 
 /**
  * The Servers page: every registered server with its status and tick rate, the comparison chart
- * over the page range, and archive and restore for administrators. Telemetry is per server;
+ * over the page range, and archive and unarchive for administrators. Telemetry is per server;
  * nothing is summed or averaged across servers.
  *
  * @param props the project, the page range and URL state from the route
@@ -205,7 +206,7 @@ export function ServersPage({
 			statusChoice
 		)
 	)
-	const restoreMutation = useMutation({
+	const unarchiveMutation = useMutation({
 		mutationFn: (server: MinecraftServer) =>
 			setMinecraftServerArchived(queryClient, projectId, server, false),
 	})
@@ -421,6 +422,7 @@ export function ServersPage({
 					}
 				>
 					<ServersTable
+						search={search}
 						rows={visibleRows}
 						onlineByServer={onlineByServer}
 						locale={locale}
@@ -429,29 +431,26 @@ export function ServersPage({
 								? (row) => {
 										const archived = row.status === "archived"
 										return (
-											<Button
-												variant="outline"
-												size="sm"
-												disabled={archived && restoreMutation.isPending}
-												onClick={(event) => {
-													event.stopPropagation()
+											<DropdownMenuItem
+												disabled={archived && unarchiveMutation.isPending}
+												onClick={() => {
 													if (archived) {
-														restoreMutation.mutate(row.server)
+														unarchiveMutation.mutate(row.server)
 													} else {
 														setArchiveTarget(row.server)
 													}
 												}}
 											>
-												{archived ? "Restore" : "Archive"}
-											</Button>
+												{archived ? "Unarchive" : "Archive"}
+											</DropdownMenuItem>
 										)
 									}
 								: undefined
 						}
 					/>
-					{restoreMutation.error && (
+					{unarchiveMutation.error && (
 						<p role="alert" className="px-4 py-3 text-sm text-destructive">
-							{errorMessage(restoreMutation.error)}
+							{errorMessage(unarchiveMutation.error)}
 						</p>
 					)}
 				</GameQueryState>
@@ -463,8 +462,8 @@ export function ServersPage({
 						setArchiveTarget(undefined)
 					}
 				}}
-				title="Archive server"
-				description={`Archive ${archiveTarget?.name ?? "this server"}? It leaves the active server list and stops reporting until you restore it.`}
+				title="Archive this server?"
+				description={`${archiveTarget?.name ?? "This server"} leaves the active server list and stops reporting until you unarchive it.`}
 				confirmLabel="Archive"
 				onConfirm={() =>
 					archiveTarget === undefined

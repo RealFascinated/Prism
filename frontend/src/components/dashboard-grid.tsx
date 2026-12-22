@@ -10,7 +10,7 @@ import {
 import type EditGridModule from "@/components/dashboard-edit-grid"
 import type { DashboardPanel } from "@/lib/dashboards"
 import type { GridPlacement } from "@/lib/dashboard-draft"
-import { gridAreas, guideLineClass } from "@/lib/dashboard-grid-areas"
+import { gridAreas } from "@/lib/dashboard-grid-areas"
 
 type EditGridComponent = typeof EditGridModule
 
@@ -58,10 +58,6 @@ function placementArea(item: { x: number; y: number; w: number; h: number }) {
 	return `${item.y + 1} / ${item.x + 1} / span ${item.h} / span ${item.w}`
 }
 
-function guideArea(span: { startY: number; endY: number }) {
-	return `${span.startY + 1} / 1 / ${span.endY + 1} / -1`
-}
-
 type PlainGridProps = {
 	panels: DashboardPanel[]
 	children: (panel: DashboardPanel) => ReactNode
@@ -74,23 +70,7 @@ const PlainGrid = memo(function PlainGridView({
 	const areas = useMemo(() => gridAreas(panels), [panels])
 	return (
 		<div className="dashboard-grid-frame">
-			<div className="dashboard-grid">
-				{areas.guides.wide.map((span, index) => (
-					<div
-						key={span.rowId}
-						aria-hidden
-						className="dashboard-grid-guide pointer-events-none relative"
-						style={
-							{
-								"--area-wide": guideArea(span),
-								"--area-medium": guideArea(areas.guides.medium[index]),
-								"--area-stacked": guideArea(areas.guides.stacked[index]),
-							} as CSSProperties
-						}
-					>
-						<span className={`${guideLineClass} -left-3`} />
-					</div>
-				))}
+			<div className="dashboard-grid px-0!">
 				{panels.map((panel) => (
 					<div
 						key={panel.id}

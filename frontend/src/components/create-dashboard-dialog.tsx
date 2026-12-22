@@ -29,7 +29,7 @@ export function CreateDashboardDialog({
 			onOpenChange={onOpenChange}
 			title="New dashboard"
 			description="Start with one chart of all events."
-			submitLabel="Create"
+			submitLabel="Create dashboard"
 			onSubmit={async (values) => {
 				const created = await createDashboard(projectId, values)
 				await queryClient.invalidateQueries({

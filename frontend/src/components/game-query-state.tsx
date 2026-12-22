@@ -1,3 +1,4 @@
+import { LoaderCircleIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { gameQueryErrorMessage } from "@/lib/game-query-error"
@@ -16,6 +17,7 @@ type GameQueryStateProps = {
 	/** The section's query error, shown with a retry of this section alone. */
 	error: unknown
 	onRetry: () => void
+	errorMessage?: string
 	/** The query answered with no rows or points for the range. */
 	empty: boolean
 	/** Text for an empty section, when the default is not enough. */
@@ -42,6 +44,7 @@ export function GameQueryState({
 	pending,
 	error,
 	onRetry,
+	errorMessage,
 	empty,
 	emptyMessage = "No data in this range.",
 	disabledMessage,
@@ -78,9 +81,9 @@ export function GameQueryState({
 						layout === "table" && "p-4"
 					)}
 				>
-					<p className="text-sm text-muted-foreground">
-						{gameQueryErrorMessage(error)}
-					</p>
+					<StateText layout="block" role="alert">
+						{sentence(errorMessage ?? gameQueryErrorMessage(error))}
+					</StateText>
 					<Button variant="outline" size="sm" onClick={onRetry}>
 						Retry
 					</Button>
@@ -89,10 +92,20 @@ export function GameQueryState({
 		)
 	}
 	if (pending) {
-		return <div className={frame} aria-busy="true" />
+		return (
+			<div className={frame}>
+				<StateText layout={layout} role="status">
+					<LoaderCircleIcon
+						aria-hidden
+						className="size-4 motion-safe:animate-spin"
+					/>
+					Loading…
+				</StateText>
+			</div>
+		)
 	}
 	if (empty) {
-		return message(emptyMessage)
+		return message(sentence(emptyMessage))
 	}
 	const notes = [
 		...(stale ? ["The newest data is older than expected."] : []),
@@ -122,17 +135,25 @@ export function GameQueryState({
 	)
 }
 
+function sentence(text: string) {
+	return /[.!?…]$/.test(text) ? text : `${text}.`
+}
+
 function StateText({
 	layout,
+	role,
 	children,
 }: {
 	layout: GameQueryLayout
+	role?: "alert" | "status"
 	children: ReactNode
 }) {
 	return (
 		<p
+			role={role}
 			className={cn(
 				"text-sm text-muted-foreground",
+				role === "status" && "flex items-center gap-2",
 				layout === "chart" && "flex flex-1 items-center justify-center",
 				layout === "table" && "p-4"
 			)}

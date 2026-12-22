@@ -27,7 +27,7 @@ type Range = "hour" | "day" | "custom" | "all"
 
 const ranges: { value: Range; label: string }[] = [
 	{ value: "hour", label: "Last hour" },
-	{ value: "day", label: "Last 24h" },
+	{ value: "day", label: "Last 24 hours" },
 	{ value: "custom", label: "Custom" },
 	{ value: "all", label: "All time" },
 ]
@@ -170,7 +170,9 @@ export function DeleteMetricData({
 				<div className="flex flex-col gap-1.5">
 					<Label htmlFor="delete-data-label">
 						Label filter{" "}
-						<span className="font-normal text-muted-foreground">Optional</span>
+						<span className="font-normal text-muted-foreground">
+							(optional)
+						</span>
 					</Label>
 					<div className="flex gap-2">
 						<OptionSelect
@@ -262,7 +264,7 @@ export function DeleteMetricData({
 				open={confirmOpen}
 				onOpenChange={setConfirmOpen}
 				title="Delete matching points?"
-				description={`This deletes ${points.toLocaleString(locale)} ${points === 1 ? "point" : "points"} from ${metric}. The metric stays. It cannot be undone.`}
+				description={`This permanently deletes ${points.toLocaleString(locale)} ${points === 1 ? "point" : "points"} from ${metric}. It cannot be undone.`}
 				confirmLabel="Delete points"
 				confirmText={metric}
 				destructive

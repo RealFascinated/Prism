@@ -16,6 +16,7 @@ import {
 	rowsOfGroup,
 	weightedCurve,
 } from "@/lib/cohort-table"
+import { countryName } from "@/lib/game-values"
 import { formatValue } from "@/lib/formats"
 import { actorKindsQuery } from "@/lib/queries/actors"
 import {
@@ -97,12 +98,20 @@ const variantLabels = {
  * @param split the split the groups belong to
  * @param serverNames the server label of each server ID
  * @param group the group as the answer names it
+ * @param locale the page locale
  */
 function groupLabelOfSplit(
 	split: CohortSplit | undefined,
 	serverNames: Readonly<Record<string, string>>,
-	group: string
+	group: string,
+	locale: string
 ): string {
+	if (group === "none" || groupLabelOf(group) === "Unattributed") {
+		return "Unknown"
+	}
+	if (split === "country") {
+		return countryName(groupLabelOf(group), locale)
+	}
 	if (split === "server") {
 		return serverNames[group] ?? group
 	}
@@ -179,7 +188,7 @@ export function RetentionPage({
 	const groupFilter = activeGroupFilter(search)
 	const serverNames = serverOptionsOf(servers)
 	const groupLabel = (group: string) =>
-		groupLabelOfSplit(search.split, serverNames, group)
+		groupLabelOfSplit(search.split, serverNames, group, locale)
 
 	const allRows = matrix?.rows ?? []
 	const reportedRows = allRows.filter(

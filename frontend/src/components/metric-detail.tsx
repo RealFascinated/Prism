@@ -1,13 +1,21 @@
-import { useQuery } from "@tanstack/react-query"
-import { Link } from "@tanstack/react-router"
-import { ArrowLeftIcon } from "lucide-react"
+import { useIsFetching, useQuery } from "@tanstack/react-query"
+import { getRouteApi } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
 import { FormMessage } from "@/components/form-message"
 import { DashboardPanel } from "@/components/dashboard-panel"
 import { EmptyState } from "@/components/empty-state"
 import { useLocale } from "@/components/locale-provider"
 import { OptionSelect } from "@/components/option-select"
-import { PageHeader } from "@/components/page-header"
+import { PageTitle } from "@/components/page-header"
+import { PageToolbar } from "@/components/page-toolbar"
+import { RefreshControl } from "@/components/refresh-control"
+import { TimeRangePicker } from "@/components/time-range-picker"
+import { useDashboardRefresh } from "@/hooks/use-dashboard-refresh"
+import { useTimeAnchor } from "@/hooks/use-time-anchor"
+import { refreshChoicesFor, refreshIntervalMs } from "@/lib/dashboards"
+import { formatDate } from "@/lib/format"
+import { queryKeys } from "@/lib/queries/keys"
+import { rangeFromSearch } from "@/lib/time-range"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ResponsiveTable } from "@/components/responsive-table"
@@ -23,13 +31,9 @@ import {
 	metricLabelsQuery,
 } from "@/lib/queries/metrics"
 
-const chartRanges = {
-	"now-1h": "Last hour",
-	"now-24h": "Last 24 hours",
-	"now-7d": "Last 7 days",
-}
-
-type ChartRange = keyof typeof chartRanges
+const metricRoute = getRouteApi("/_app/$orgSlug/$projectSlug/metrics/$metric")
+const defaultRange = { from: "now-24h", to: "now" }
+const scopeKey = "metrics"
 
 type MetricDetailProps = {
 	orgSlug: string
@@ -39,18 +43,41 @@ type MetricDetailProps = {
 }
 
 /** One metric: a quick chart, then its labels with how many values and series each one has. */
-export function MetricDetail({
-	orgSlug,
-	projectSlug,
-	projectId,
-	metric,
-}: MetricDetailProps) {
+export function MetricDetail({ projectId, metric }: MetricDetailProps) {
 	const locale = useLocale()
 	const labels = useQuery(metricLabelsQuery(projectId, metric))
 	const cardinality = useQuery(metricCardinalityQuery(projectId))
 	const kind = parseMetricKind(labels.data?.kind)
 	const [chosenAggregation, setAggregation] = useState<string>()
-	const [range, setRange] = useState<ChartRange>("now-24h")
+	const search = metricRoute.useSearch()
+	const navigate = metricRoute.useNavigate()
+	const [now] = useState(Date.now)
+	const timeRange = useMemo(
+		() => rangeFromSearch(search, defaultRange, new Date(now)),
+		[search, now]
+	)
+	const refresh = search.refresh ?? "off"
+	const panelsKey = useMemo(
+		() => queryKeys.dashboardPanels(projectId, scopeKey),
+		[projectId]
+	)
+	const loadingPanels = useIsFetching({ queryKey: panelsKey })
+	const anchor = useTimeAnchor(now, [
+		projectId,
+		metric,
+		timeRange.from,
+		timeRange.to,
+	])
+	const refreshPanels = useDashboardRefresh(
+		panelsKey,
+		refreshIntervalMs(refresh),
+		anchor
+	)
+	const changeSearch = (patch: Partial<typeof search>) =>
+		void navigate({
+			search: (previous) => ({ ...previous, ...patch }),
+			replace: true,
+		})
 	const aggregationOptions = metricAggregationLabels(kind)
 	const aggregation =
 		chosenAggregation && chosenAggregation in aggregationOptions
@@ -60,7 +87,6 @@ export function MetricDetail({
 		() => metricChartPanel(metric, aggregation),
 		[metric, aggregation]
 	)
-	const timeRange = useMemo(() => ({ from: range, to: "now" }), [range])
 	const usage = cardinality.data
 	const overflowSince = usage?.top.find(
 		(entry) => entry.name === metric
@@ -71,37 +97,40 @@ export function MetricDetail({
 
 	return (
 		<div className="flex flex-col gap-5">
-			<Link
-				className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground max-md:min-h-10"
-				to="/$orgSlug/$projectSlug/metrics"
-				params={{ orgSlug, projectSlug }}
+			<PageToolbar
+				start={
+					<div className="flex min-w-0 flex-wrap items-center gap-2">
+						<PageTitle>{metric}</PageTitle>
+						{kind && <Badge variant="outline">{kind}</Badge>}
+						{labels.data?.overflowing && (
+							<Badge variant="destructive">
+								Overflowing
+								{overflowSince
+									? ` since ${formatDate(overflowSince, locale)}`
+									: ""}
+							</Badge>
+						)}
+					</div>
+				}
 			>
-				<ArrowLeftIcon className="size-3.5" />
-				Metrics
-			</Link>
-			<div className="flex flex-wrap items-center gap-3">
-				<PageHeader
-					title={metric}
-					description={
-						labels.data?.seriesCount === undefined
-							? undefined
-							: `${labels.data.seriesCount.toLocaleString(locale)}${
-									usage?.maxSeriesPerMetric
-										? ` of ${usage.maxSeriesPerMetric.toLocaleString(locale)}`
-										: ""
-								} series`
-					}
+				<TimeRangePicker range={timeRange} onChange={changeSearch} />
+				<RefreshControl
+					interval={refresh}
+					choices={refreshChoicesFor(refresh)}
+					loading={loadingPanels > 0}
+					onRefresh={refreshPanels}
+					onIntervalChange={(next) => changeSearch({ refresh: next })}
 				/>
-				{kind && <Badge variant="outline">{kind}</Badge>}
-				{labels.data?.overflowing && (
-					<Badge variant="destructive">
-						Overflowing
-						{overflowSince
-							? ` since ${new Date(overflowSince).toLocaleDateString(locale)}`
-							: ""}
-					</Badge>
-				)}
-			</div>
+			</PageToolbar>
+			{labels.data && (
+				<p className="text-muted-foreground">
+					{labels.data.seriesCount.toLocaleString(locale)}
+					{usage?.maxSeriesPerMetric
+						? ` of ${usage.maxSeriesPerMetric.toLocaleString(locale)}`
+						: ""}{" "}
+					series
+				</p>
+			)}
 			{labels.isPending && <Skeleton className="h-40 w-full" />}
 			{labels.isError &&
 				(notFound ? (
@@ -120,18 +149,12 @@ export function MetricDetail({
 								options={aggregationOptions}
 								className="w-full sm:w-40"
 							/>
-							<OptionSelect
-								aria-label="Time range"
-								value={range}
-								onValueChange={setRange}
-								options={chartRanges}
-								className="w-full sm:w-40"
-							/>
 						</div>
 						<div className="h-80">
 							<DashboardPanel
 								projectId={projectId}
-								scopeKey="metrics"
+								scopeKey={scopeKey}
+								anchor={anchor}
 								panel={panel}
 								timeRange={timeRange}
 								variableValues={{}}

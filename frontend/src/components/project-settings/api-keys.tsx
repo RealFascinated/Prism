@@ -34,7 +34,7 @@ export function ApiKeysSection({ projectId, canEdit }: ApiKeysSectionProps) {
 			action={
 				canEdit && (
 					<Button size="sm" onClick={() => setCreateOpen(true)}>
-						Create key
+						Create API key
 					</Button>
 				)
 			}

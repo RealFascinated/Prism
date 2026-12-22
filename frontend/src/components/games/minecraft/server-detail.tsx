@@ -21,7 +21,6 @@ import {
 	proxyLinkOf,
 	proxyLinkText,
 	serverStatus,
-	serverStatusLabels,
 	softwareLabel,
 } from "@/lib/queries/server-analytics"
 import {
@@ -51,6 +50,7 @@ import {
 import { ServerDangerZone } from "./server-danger-zone"
 import { ServerHealth } from "./server-health"
 import { ServerSessions } from "./server-sessions"
+import { ServerStatusBadge } from "./server-status-badge"
 import { ServerWorlds } from "./server-worlds"
 import { serverVisitsQuery } from "@/lib/queries/server-visits"
 
@@ -90,6 +90,8 @@ export function ServerDetail({
 		...(archivedServers.data ?? []),
 	]
 	const server = allServers.find((candidate) => candidate.id === serverId)
+	// The status clock moves with the server list, so a refresh re-reads "stale" too.
+	const statusClock = Math.max(now, activeServers.dataUpdatedAt)
 	const isProxy = isProxySoftware(server?.software)
 	const proxyLink =
 		server === undefined
@@ -120,6 +122,8 @@ export function ServerDetail({
 		projectId,
 		serverId,
 		range,
+		previousRange,
+		compare,
 		refetchInterval,
 		locale,
 	}
@@ -130,7 +134,8 @@ export function ServerDetail({
 				title={server?.name ?? "Server"}
 				titleAccessory={
 					server === undefined ? undefined : (
-						<div className="flex min-w-0 items-center gap-2">
+						<div className="flex min-w-0 flex-wrap items-center gap-2">
+							<ServerStatusBadge status={serverStatus(server, statusClock)} />
 							<Badge variant="secondary">
 								{softwareLabel(server.software)}
 							</Badge>
@@ -158,11 +163,7 @@ export function ServerDetail({
 				onSearchChange={onSearchChange}
 			/>
 			{isProxy ? (
-				<ProxyOnlineChart
-					{...section}
-					previousRange={previousRange}
-					compare={compare}
-				/>
+				<ProxyOnlineChart {...section} />
 			) : server === undefined || pin === undefined ? (
 				<ChartPanel size="main">
 					{server === undefined ? (
@@ -228,7 +229,6 @@ export function ServerDetail({
 						<RegistrationCard
 							server={server}
 							proxy={proxyLinkText(proxyLink)}
-							now={now}
 						/>
 					</PanelGrid>
 				</>
@@ -296,21 +296,18 @@ function visitStats(
 }
 
 /**
- * The registration facts of a server: its status, software, versions, when it was first and last
- * seen, and its proxy. A stale registration is named, never hidden.
+ * The registration facts of a server: its software, versions, when it was first and last seen, and
+ * its proxy. The status sits beside the page title.
  *
  * @param props.server the registered server
  * @param props.proxy the proxy column text of the server
- * @param props.now the time the status is read at, epoch milliseconds
  */
 function RegistrationCard({
 	server,
 	proxy,
-	now,
 }: {
 	server: MinecraftServer
 	proxy: string
-	now: number
 }) {
 	const dateOf = (value: string | undefined) =>
 		value ? <Timestamp value={value} /> : "–"
@@ -318,10 +315,6 @@ function RegistrationCard({
 		<ListPanel title="Details" className="h-full">
 			<Facts
 				items={[
-					{
-						label: "Status",
-						value: serverStatusLabels[serverStatus(server, now)],
-					},
 					{ label: "Software", value: softwareLabel(server.software) },
 					{ label: "Game version", value: server.game_version ?? "–" },
 					{ label: "Plugin version", value: server.plugin_version },

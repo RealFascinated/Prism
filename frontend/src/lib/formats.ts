@@ -416,7 +416,11 @@ const formatDefinitions: Record<FormatId, FormatDefinition> = {
 		"Throughput",
 		" ops/h"
 	),
-	operations_per_day: suffixed("Operations/day (ops/d)", "Throughput", " ops/d"),
+	operations_per_day: suffixed(
+		"Operations/day (ops/d)",
+		"Throughput",
+		" ops/d"
+	),
 	per_second: suffixed("Per second (/s)", "Throughput", "/s"),
 	per_minute: suffixed("Per minute (/min)", "Throughput", "/min"),
 	per_hour: suffixed("Per hour (/h)", "Throughput", "/h"),
@@ -434,11 +438,7 @@ const formatDefinitions: Record<FormatId, FormatDefinition> = {
 	datetime_s: plain("Date and time (from s)", "Time"),
 	percentage_points: suffixed("Percentage points (pp)", "Percent", " pp"),
 	rows_per_second: suffixed("Rows/sec (rows/s)", "Throughput", " rows/s"),
-	messages_per_second: suffixed(
-		"Messages/sec (msg/s)",
-		"Throughput",
-		" msg/s"
-	),
+	messages_per_second: suffixed("Messages/sec (msg/s)", "Throughput", " msg/s"),
 	packets_per_second: suffixed("Packets/sec (pkt/s)", "Throughput", " pkt/s"),
 	transactions_per_second: suffixed(
 		"Transactions/sec (txn/s)",
@@ -712,4 +712,31 @@ function formatPlain(
 		default:
 			return plainNumber(value, locale, decimals)
 	}
+}
+
+export function usesBinaryByteUnits(id: FormatId): boolean {
+	const definition = formatDefinitions[id]
+	return (
+		definition.kind === "scaled" &&
+		(definition.ladder === "bytes" ||
+			definition.ladder === "bytes_rate" ||
+			definition.ladder.startsWith("bytes_per_"))
+	)
+}
+
+export function formatAxisValue(
+	value: number,
+	id: FormatId,
+	decimals: number | undefined,
+	locale: string
+): string {
+	if (
+		value === 0 &&
+		(id === "duration_ms" ||
+			id === "duration_s" ||
+			formatDefinitions[id].group === "Time")
+	) {
+		return formatValue(value, "number", 0, locale)
+	}
+	return formatValue(value, id, decimals, locale)
 }

@@ -71,6 +71,7 @@ function SetupPage() {
 			description="This account will be the admin."
 		>
 			<form
+				method="post"
 				noValidate
 				onSubmit={form.handleSubmit((values) => setup.mutate(values))}
 			>

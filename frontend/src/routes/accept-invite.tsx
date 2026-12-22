@@ -142,6 +142,7 @@ function NewAccountForm({ token }: { token: string }) {
 
 	return (
 		<form
+			method="post"
 			noValidate
 			onSubmit={form.handleSubmit((values) => accept.mutate(values))}
 		>
@@ -218,17 +219,21 @@ function ExistingAccountForm({
 		return (
 			<div className="flex flex-col gap-4 text-sm">
 				{wrongAccount && (
-					<FormMessage message={`Sign in with ${email} to accept.`} />
+					<p className="text-sm text-muted-foreground">
+						Log in with {email} to accept.
+					</p>
 				)}
 				{wrongAccount ? (
 					<Button
 						disabled={switchAccount.isPending}
 						onClick={() => switchAccount.mutate()}
 					>
-						Log out and sign in
+						Log out and log in
 					</Button>
 				) : (
-					<Button render={<a href={loginHref} />}>Log in to join</Button>
+					<Button nativeButton={false} render={<a href={loginHref} />}>
+						Log in to join
+					</Button>
 				)}
 			</div>
 		)

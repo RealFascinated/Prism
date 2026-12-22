@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title"
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { ChevronRightIcon } from "lucide-react"
@@ -11,6 +12,13 @@ import { projectsQuery } from "@/lib/queries/orgs"
 
 export const Route = createFileRoute("/_app/$orgSlug/")({
 	component: OrgPage,
+	head: ({ match }) => ({
+		meta: [
+			{
+				title: pageTitle(`Projects · ${match.context.org.name}`),
+			},
+		],
+	}),
 })
 
 function OrgPage() {
@@ -20,11 +28,13 @@ function OrgPage() {
 	const [createOpen, setCreateOpen] = useState(false)
 
 	return (
-		<div className="flex flex-col gap-4">
+		<div className="flex flex-col gap-5">
 			<PageHeader title="Projects" description={org.name}>
-				<Button size="sm" onClick={() => setCreateOpen(true)}>
-					Create project
-				</Button>
+				{projects.length > 0 && (
+					<Button size="sm" onClick={() => setCreateOpen(true)}>
+						Create project
+					</Button>
+				)}
 			</PageHeader>
 			{projects.length === 0 && (
 				<EmptyState
@@ -35,7 +45,7 @@ function OrgPage() {
 				</EmptyState>
 			)}
 			{projects.length > 0 && (
-				<ul className="divide-y overflow-hidden rounded-xl border bg-card">
+				<ul className="divide-y overflow-hidden rounded-lg border bg-card">
 					{projects.map((project) => (
 						<li key={project.id}>
 							<Link

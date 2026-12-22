@@ -14,6 +14,7 @@ import {
 	showsVisitNotice,
 	singleValue,
 } from "@/lib/queries/server-analytics"
+import { previousPeriodTotal } from "@/lib/previous-period"
 import type { TimeRange } from "@/lib/time-range"
 import { AcquisitionCard } from "./network-rankings"
 import { ChartPanel, PanelGrid, SectionHeading } from "./page-kit"
@@ -25,6 +26,9 @@ export type ServerSessionsProps = {
 	projectId: string
 	serverId: string
 	range: TimeRange
+	/** The period before `range`, whose daily totals are overlaid when comparing; null when it has none. */
+	previousRange: TimeRange | null
+	compare: boolean
 	pin: PresencePin
 	refetchInterval: number | false
 	locale: string
@@ -109,10 +113,13 @@ function DailyEvents({
 	projectId,
 	serverId,
 	range,
+	previousRange,
+	compare,
 	refetchInterval,
 	locale,
 	eventName,
 }: ServerSessionsProps & { eventName: ServerVisitEvent }) {
+	const comparing = compare && previousRange !== null
 	const query = useQuery({
 		...serverAnalyticsQuery(
 			projectId,
@@ -121,8 +128,18 @@ function DailyEvents({
 		),
 		refetchInterval,
 	})
+	const previousQuery = useQuery({
+		...serverAnalyticsQuery(
+			projectId,
+			dailyServerEventTemplate(serverId, eventName),
+			previousRange ?? range
+		),
+		enabled: comparing,
+		refetchInterval,
+	})
 	const quits = eventName === "player.quit"
 	const response = query.data
+	const timestamps = response?.timestamps ?? []
 	const series = (response?.series ?? []).map(({ group, values }) => ({
 		name: quits
 			? humanize(group.reason || "Unknown reason")
@@ -131,6 +148,16 @@ function DailyEvents({
 					.join(" · "),
 		values,
 	}))
+	// Added only once the previous answer has loaded, so a pending or failed one never blocks the chart.
+	const overlays =
+		comparing && previousQuery.data !== undefined
+			? [
+					previousPeriodTotal(
+						(previousQuery.data.series ?? []).map((line) => line.values),
+						timestamps.length
+					),
+				]
+			: []
 	return (
 		<ChartPanel title={quits ? "Quits by reason" : "Deaths"}>
 			<GameQueryState
@@ -145,13 +172,14 @@ function DailyEvents({
 			>
 				{response && (
 					<TimeSeriesChart
+						label={quits ? "Quits by reason" : "Deaths"}
 						type="bar"
 						className="h-full w-full"
-						timestamps={response.timestamps ?? []}
+						timestamps={timestamps}
 						bucketSeconds={dailyBucketSeconds}
 						from={Date.parse(response.from) / 1000}
 						to={Date.parse(response.to) / 1000}
-						series={series}
+						series={[...series, ...overlays]}
 						legend="top"
 						format={{ id: "number", decimals: 0 }}
 						locale={locale}

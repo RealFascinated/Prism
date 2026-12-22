@@ -118,6 +118,7 @@ function LoginPage() {
 	return (
 		<AuthCard title="Log in" description="Use your email and password.">
 			<form
+				method="post"
 				noValidate
 				onSubmit={form.handleSubmit((values) => login.mutate(values))}
 			>

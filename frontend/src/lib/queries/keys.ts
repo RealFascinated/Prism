@@ -62,6 +62,8 @@ export const queryKeys = {
 		] as const,
 	eventNames: (projectId: string, prefix: string) =>
 		["projects", projectId, "event-names", prefix] as const,
+	recentEventCount: (projectId: string) =>
+		["projects", projectId, "recent-event-count"] as const,
 	propertyKeys: (projectId: string, eventName: string) =>
 		["projects", projectId, "property-keys", eventName] as const,
 	propertyValues: (

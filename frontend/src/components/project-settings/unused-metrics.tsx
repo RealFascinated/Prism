@@ -7,7 +7,6 @@ import { EmptyState } from "@/components/empty-state"
 import { FormMessage } from "@/components/form-message"
 import { useLocale } from "@/components/locale-provider"
 import { Button } from "@/components/ui/button"
-import { Switch } from "@/components/ui/switch"
 import {
 	Table,
 	TableBody,
@@ -96,6 +95,11 @@ export function UnusedMetrics({ projectId, canEdit }: UnusedMetricsProps) {
 				No dashboard uses these metrics, and none have reported in 90 days.
 				Deleting them removes their history.
 			</p>
+			{unused.isPending && (
+				<p role="status" className="text-muted-foreground">
+					Loading unused metrics…
+				</p>
+			)}
 			{unused.isError && <FormMessage message={errorMessage(unused.error)} />}
 			{unused.isSuccess && rows.length === 0 && (
 				<EmptyState title="No unused metrics" />
@@ -137,11 +141,15 @@ export function UnusedMetrics({ projectId, canEdit }: UnusedMetricsProps) {
 													Deleting…
 												</span>
 											) : (
-												<Switch
+												<input
+													type="checkbox"
+													className="size-4 cursor-pointer accent-primary disabled:cursor-default"
 													aria-label={`Select ${name}`}
 													disabled={!canEdit}
 													checked={selected.has(name)}
-													onCheckedChange={(checked) => toggle(name, checked)}
+													onChange={(event) =>
+														toggle(name, event.target.checked)
+													}
 												/>
 											)}
 										</TableCell>
@@ -177,7 +185,7 @@ export function UnusedMetrics({ projectId, canEdit }: UnusedMetricsProps) {
 						? "Delete this metric?"
 						: `Delete ${names.length} metrics?`
 				}
-				description={`This deletes ${names.length === 1 ? "the metric" : "these metrics"} and all ${names.length === 1 ? "its" : "their"} history (${selectedPoints.toLocaleString(locale)} points). It cannot be undone.`}
+				description={`This permanently deletes ${names.length === 1 ? "the metric" : "these metrics"} and all ${names.length === 1 ? "its" : "their"} history (${selectedPoints.toLocaleString(locale)} points). It cannot be undone.`}
 				confirmLabel={names.length === 1 ? "Delete metric" : "Delete metrics"}
 				confirmText={names.length === 1 ? names[0] : String(names.length)}
 				destructive

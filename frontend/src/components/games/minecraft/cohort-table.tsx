@@ -1,4 +1,6 @@
+import { useRef } from "react"
 import { cn } from "cn"
+import { scrollEdgeFadeStyle, useScrollEdges } from "@/hooks/use-scroll-edges"
 import { formatDate } from "@/lib/format"
 import { formatValue } from "@/lib/formats"
 import {
@@ -121,11 +123,15 @@ export function CohortTable({
 	className,
 }: CohortTableProps) {
 	const offsets = shownOffsets(horizon)
+	const scrollerRef = useRef<HTMLDivElement>(null)
+	const edges = useScrollEdges(scrollerRef)
 	return (
 		<div
+			ref={scrollerRef}
 			role="region"
 			aria-label="Cohort table"
 			tabIndex={0}
+			style={scrollEdgeFadeStyle(edges)}
 			className={cn(
 				"max-h-[70vh] overflow-auto focus-visible:outline-2 focus-visible:outline-ring",
 				className

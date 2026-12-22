@@ -1,4 +1,9 @@
 import { useQuery } from "@tanstack/react-query"
+import { useId, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { useDebounced } from "@/lib/registry"
 import { Link } from "@tanstack/react-router"
 import { FormMessage } from "@/components/form-message"
 import { EmptyState } from "@/components/empty-state"
@@ -10,6 +15,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { errorMessage } from "@/lib/api-error"
 import { metricCardinalityQuery, metricsQuery } from "@/lib/queries/metrics"
 import { Timestamp } from "@/components/timestamp"
+
+const resultLimit = 1000
 
 type MetricListProps = {
 	orgSlug: string
@@ -24,7 +31,10 @@ export function MetricList({
 	projectId,
 }: MetricListProps) {
 	const locale = useLocale()
-	const metrics = useQuery(metricsQuery(projectId, "", 1000))
+	const searchId = useId()
+	const [search, setSearch] = useState("")
+	const prefix = useDebounced(search.trim(), 250)
+	const metrics = useQuery(metricsQuery(projectId, prefix, resultLimit))
 	const cardinality = useQuery(metricCardinalityQuery(projectId))
 	const usage = cardinality.data
 	const description =
@@ -35,12 +45,38 @@ export function MetricList({
 	return (
 		<div className="flex flex-col gap-5">
 			<PageHeader title="Metrics" description={description} />
+			<div className="flex w-full flex-col gap-1.5 sm:max-w-xs">
+				<Label htmlFor={searchId}>Search metric names</Label>
+				<Input
+					id={searchId}
+					type="search"
+					value={search}
+					onChange={(event) => setSearch(event.target.value)}
+				/>
+			</div>
+			{metrics.data?.length === resultLimit && (
+				<p className="text-sm text-muted-foreground">
+					Showing up to {resultLimit.toLocaleString(locale)} metrics. Search by
+					the start of a name to narrow the list.
+				</p>
+			)}
 			{metrics.isPending && <Skeleton className="h-40 w-full" />}
-			{metrics.isError && <FormMessage message={errorMessage(metrics.error)} />}
+			{metrics.isError && (
+				<div className="flex flex-col items-start gap-2">
+					<FormMessage message={errorMessage(metrics.error)} />
+					<Button variant="outline" onClick={() => void metrics.refetch()}>
+						Retry
+					</Button>
+				</div>
+			)}
 			{metrics.data?.length === 0 && (
 				<EmptyState
-					title="No metrics yet"
-					description="Metrics show up here once your app reports them."
+					title={prefix ? "No matching metrics" : "No metrics yet"}
+					description={
+						prefix
+							? "Try a different name."
+							: "Metrics show up here once your app reports them."
+					}
 				/>
 			)}
 			{metrics.data && metrics.data.length > 0 && (

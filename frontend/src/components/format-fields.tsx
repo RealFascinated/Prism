@@ -6,7 +6,7 @@ import {
 	useWatch,
 } from "react-hook-form"
 import { useLocale } from "@/components/locale-provider"
-import { FieldError } from "@/components/ui/field"
+import { Field, FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
 	Combobox,
@@ -145,7 +145,7 @@ export function FormatFields({
 	const format = useWatch({ control, name: formatName })
 	const decimals = useWatch({ control, name: decimalsName })
 	return (
-		<div className="flex flex-col gap-1.5">
+		<Field className="gap-1.5">
 			<div className="grid grid-cols-[1fr_6rem] gap-2">
 				<Controller
 					control={control}
@@ -177,6 +177,6 @@ export function FormatFields({
 			</div>
 			<FieldError errors={[error]} />
 			<FormatPreview format={format} decimals={decimals} />
-		</div>
+		</Field>
 	)
 }

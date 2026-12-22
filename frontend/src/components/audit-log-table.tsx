@@ -11,7 +11,8 @@ import {
 	describeAuditEvent,
 } from "@/lib/audit"
 import type { ResponsiveColumn } from "@/lib/responsive-table"
-import { Timestamp } from "@/components/timestamp"
+import { useLocale } from "@/components/locale-provider"
+import { formatDateTime } from "@/lib/format"
 
 type AuditLogTableProps = {
 	events: Pick<
@@ -19,20 +20,27 @@ type AuditLogTableProps = {
 		| "data"
 		| "error"
 		| "isSuccess"
+		| "isPending"
 		| "hasNextPage"
 		| "isFetchingNextPage"
 		| "fetchNextPage"
 	>
 }
 
-function columns(): ResponsiveColumn<AuditEvent>[] {
+function columns(locale: string): ResponsiveColumn<AuditEvent>[] {
 	return [
 		{
 			key: "when",
 			header: "When",
 			className: "whitespace-nowrap num",
 			cell: (event) =>
-				event.createdAt ? <Timestamp value={event.createdAt} /> : "",
+				event.createdAt ? (
+					<time dateTime={event.createdAt}>
+						{formatDateTime(event.createdAt, locale)}
+					</time>
+				) : (
+					"–"
+				),
 		},
 		{
 			key: "actor",
@@ -71,10 +79,16 @@ function columns(): ResponsiveColumn<AuditEvent>[] {
 
 /** The pages of audit events loaded so far, with the empty, error and load-more states. */
 export function AuditLogTable({ events }: AuditLogTableProps) {
+	const locale = useLocale()
 	const rows = events.data?.pages.flatMap((page) => page.events ?? []) ?? []
 
 	return (
 		<>
+			{events.isPending && (
+				<p role="status" className="text-muted-foreground">
+					Loading audit log…
+				</p>
+			)}
 			{events.error && <FormMessage message={errorMessage(events.error)} />}
 			{!events.error && events.isSuccess && rows.length === 0 && (
 				<EmptyState
@@ -86,7 +100,7 @@ export function AuditLogTable({ events }: AuditLogTableProps) {
 				<ResponsiveTable
 					rows={rows}
 					rowKey={(event) => event.id}
-					columns={columns()}
+					columns={columns(locale)}
 					detail={(event) => <AuditDetail event={event} />}
 				/>
 			)}

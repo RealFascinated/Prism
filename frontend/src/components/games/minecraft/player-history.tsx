@@ -35,10 +35,12 @@ const reasons: Record<string, string> = {
 
 function HistoryTable({
 	headings,
+	numericHeadings = [],
 	children,
 	empty,
 }: {
 	headings: string[]
+	numericHeadings?: string[]
 	children: ReactNode
 	empty?: string
 }) {
@@ -50,7 +52,13 @@ function HistoryTable({
 			<TableHeader>
 				<TableRow>
 					{headings.map((heading) => (
-						<TableHead key={heading} scope="col">
+						<TableHead
+							key={heading}
+							scope="col"
+							className={
+								numericHeadings.includes(heading) ? "text-right" : undefined
+							}
+						>
 							{heading}
 						</TableHead>
 					))}
@@ -59,6 +67,10 @@ function HistoryTable({
 			<TableBody>{children}</TableBody>
 		</Table>
 	)
+}
+
+export function deathCauseLabel(cause: string) {
+	return humanize(cause.replace(/^minecraft:/, ""))
 }
 
 export function PlayerHistory({
@@ -93,6 +105,7 @@ export function PlayerHistory({
 				<TablePanel title="Servers">
 					<HistoryTable
 						headings={["Server", "Visits", "Connected", "Active", "Last visit"]}
+						numericHeadings={["Visits", "Connected", "Active"]}
 						empty={
 							!breakdown.length ? "No server visits in this range." : undefined
 						}
@@ -100,9 +113,15 @@ export function PlayerHistory({
 						{breakdown.map((row) => (
 							<TableRow key={row.server}>
 								<TableCell>{serverName(row.server)}</TableCell>
-								<TableCell>{row.count}</TableCell>
-								<TableCell>{duration(row.connected)}</TableCell>
-								<TableCell>{duration(row.active)}</TableCell>
+								<TableCell className="text-right tabular-nums">
+									{figure(row.count, "number", 0, locale)}
+								</TableCell>
+								<TableCell className="text-right tabular-nums">
+									{duration(row.connected)}
+								</TableCell>
+								<TableCell className="text-right tabular-nums">
+									{duration(row.active)}
+								</TableCell>
 								<TableCell>
 									<Timestamp value={row.last} />
 								</TableCell>
@@ -146,6 +165,7 @@ export function PlayerHistory({
 						"Servers",
 						"End reason",
 					]}
+					numericHeadings={["Connected", "Active"]}
 					empty={!sessions.length ? "No sessions in this range." : undefined}
 				>
 					{visible.map((session) => {
@@ -186,11 +206,13 @@ export function PlayerHistory({
 											label
 										)}
 									</TableCell>
-									<TableCell>
-										<Timestamp value={end} />
+									<TableCell>{formatDateTime(end, locale)}</TableCell>
+									<TableCell className="text-right tabular-nums">
+										{duration(session.connected_ms)}
 									</TableCell>
-									<TableCell>{duration(session.connected_ms)}</TableCell>
-									<TableCell>{duration(session.active_ms)}</TableCell>
+									<TableCell className="text-right tabular-nums">
+										{duration(session.active_ms)}
+									</TableCell>
 									<TableCell className="max-w-64 truncate" title={path}>
 										{path || "–"}
 									</TableCell>
@@ -237,16 +259,22 @@ export function PlayerHistory({
 					headings={["Time", "Event", "Server", "Details"]}
 					empty={!events.length ? "No events in this range." : undefined}
 				>
-					{events.map((event, position) => (
-						<TableRow key={position}>
-							<TableCell>{formatDateTime(event.timestamp, locale)}</TableCell>
-							<TableCell>{humanize(event.name)}</TableCell>
-							<TableCell>{serverName(event.server)}</TableCell>
-							<TableCell className="max-w-72 truncate" title={event.detail}>
-								{event.detail ?? "–"}
-							</TableCell>
-						</TableRow>
-					))}
+					{events.map((event, position) => {
+						const detail =
+							event.name === "player.death" && event.detail
+								? event.detail.replace(/^[^·]+?(?= · |$)/, deathCauseLabel)
+								: event.detail
+						return (
+							<TableRow key={position}>
+								<TableCell>{formatDateTime(event.timestamp, locale)}</TableCell>
+								<TableCell>{humanize(event.name)}</TableCell>
+								<TableCell>{serverName(event.server)}</TableCell>
+								<TableCell className="max-w-72 truncate" title={detail}>
+									{detail ?? "–"}
+								</TableCell>
+							</TableRow>
+						)
+					})}
 				</HistoryTable>
 			</TablePanel>
 		</>

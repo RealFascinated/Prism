@@ -215,6 +215,7 @@ export function PlayerTrends({
 			? [
 					{
 						name: `${selected.label} (previous period)`,
+						previousOf: selected.label,
 						values: valuesOf(
 							queries[selected.source].previous.data,
 							selected.metric
@@ -278,6 +279,7 @@ export function PlayerTrends({
 			>
 				{response && (
 					<TimeSeriesChart
+						label={selected.label}
 						className="h-full w-full"
 						timestamps={[...(response.timestamps ?? [])]}
 						bucketSeconds={dailyBucketSeconds}

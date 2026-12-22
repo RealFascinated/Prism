@@ -1,23 +1,21 @@
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import { GameQueryState } from "@/components/game-query-state"
+import { ResponsiveTable } from "@/components/responsive-table"
+import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/components/ui/table"
-import { isListedVoteSite } from "@/lib/vote-site-form"
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu"
+import { isListedVoteSite, type ListedVoteSite } from "@/lib/vote-site-form"
 import {
 	minecraftServersQuery,
 	type MinecraftServer,
 } from "@/lib/queries/servers"
 import { minecraftVoteSitesQuery } from "@/lib/queries/vote-sites"
 import { VoteSiteDialog, VoteSiteRemoveDialog } from "./vote-site-dialog"
-import { ChartPanel, TablePanel, panelTableClassName } from "./page-kit"
+import { TablePanel, panelTableClassName } from "./page-kit"
 import { allServers, serverOptionsOf } from "./server-select"
 
 type VoteSitesSectionProps = {
@@ -118,26 +116,28 @@ export function VoteSitesSection({
 		</>
 	)
 
-	if (sitesQuery.isSuccess && listedSites.length === 0) {
-		return (
-			<>
-				<ChartPanel size="main">
-					<div className="flex h-full flex-col items-center justify-center gap-4 text-center">
-						<p className="text-muted-foreground">
-							No vote sites yet. A site is added automatically the first time a
-							vote for it arrives.
-						</p>
-						{canEdit && (
-							<Button onClick={() => setDialogTarget({ kind: "add" })}>
-								Add vote site
-							</Button>
-						)}
-					</div>
-				</ChartPanel>
-				{dialogs}
-			</>
-		)
-	}
+	const voteMenuProps = canEdit
+		? {
+				actions: (site: ListedVoteSite) => (
+					<>
+						<DropdownMenuItem
+							onClick={() => setDialogTarget({ kind: "edit", siteId: site.id })}
+						>
+							Edit
+						</DropdownMenuItem>
+						<DropdownMenuSeparator />
+						<DropdownMenuItem
+							variant="destructive"
+							onClick={() => setRemovingId(site.id)}
+						>
+							Remove
+						</DropdownMenuItem>
+					</>
+				),
+				actionsLabel: (site: ListedVoteSite) =>
+					`Actions for ${site.name || site.site}`,
+			}
+		: {}
 
 	return (
 		<>
@@ -163,53 +163,42 @@ export function VoteSitesSection({
 					empty={sitesQuery.isSuccess && listedSites.length === 0}
 					emptyMessage="No vote sites yet. Votes add a site automatically."
 				>
-					<Table className={panelTableClassName}>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Name</TableHead>
-								<TableHead>Service name</TableHead>
-								<TableHead>Reporter</TableHead>
-								<TableHead>Status</TableHead>
-								{canEdit && (
-									<TableHead>
-										<span className="sr-only">Actions</span>
-									</TableHead>
-								)}
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{listedSites.map((site) => (
-								<TableRow key={site.id}>
-									<TableCell className="font-medium">
-										{site.name || site.site}
-									</TableCell>
-									<TableCell>{site.site}</TableCell>
-									<TableCell>{serverNames[site.reporter_id] ?? "–"}</TableCell>
-									<TableCell>{site.enabled ? "Enabled" : "Disabled"}</TableCell>
-									{canEdit && (
-										<TableCell className="w-0 text-right whitespace-nowrap">
-											<Button
-												variant="ghost"
-												size="sm"
-												onClick={() =>
-													setDialogTarget({ kind: "edit", siteId: site.id })
-												}
-											>
-												Edit
-											</Button>
-											<Button
-												variant="ghost"
-												size="sm"
-												onClick={() => setRemovingId(site.id)}
-											>
-												Remove
-											</Button>
-										</TableCell>
-									)}
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
+					<ResponsiveTable
+						embedded
+						tableClassName={panelTableClassName}
+						caption="Vote sites that report votes to this project"
+						rows={listedSites}
+						rowKey={(site) => site.id}
+						columns={[
+							{
+								key: "name",
+								header: "Name",
+								primary: true,
+								className: "font-medium",
+								cell: (site) => site.name || site.site,
+							},
+							{
+								key: "service",
+								header: "Service name",
+								cell: (site) => site.site,
+							},
+							{
+								key: "reporter",
+								header: "Reporter",
+								cell: (site) => serverNames[site.reporter_id] ?? "–",
+							},
+							{
+								key: "status",
+								header: "Status",
+								cell: (site) => (
+									<StatusBadge tone={site.enabled ? "success" : "neutral"}>
+										{site.enabled ? "Enabled" : "Disabled"}
+									</StatusBadge>
+								),
+							},
+						]}
+						{...voteMenuProps}
+					/>
 				</GameQueryState>
 			</TablePanel>
 			{dialogs}

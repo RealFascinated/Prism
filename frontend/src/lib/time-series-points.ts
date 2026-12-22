@@ -1,7 +1,5 @@
-/** A populated bucket of a series; `isolated` means both neighbouring buckets are empty. */
 type SeriesPoint = {
 	value: [number, number]
-	isolated: boolean
 }
 
 /**
@@ -22,12 +20,45 @@ export function populatedPoints(
 		if (current == null) {
 			return
 		}
-		points.push({
-			value: [timestamp * 1000, current],
-			isolated: values[position - 1] == null && values[position + 1] == null,
-		})
+		points.push({ value: [timestamp * 1000, current] })
 	})
 	return points
+}
+
+const sparsePointLimit = 12
+
+/**
+ * Whether a line draws a dot on a point: every point while the series is sparse, otherwise only
+ * points cut off from their neighbours, so a dense line reads as a line.
+ *
+ * @param pointCount populated points of the series
+ * @param isolated whether the line does not reach the point from either side
+ * @return the ECharts symbol name
+ */
+export function linePointSymbol(
+	pointCount: number,
+	isolated = false
+): "circle" | "none" {
+	return pointCount <= sparsePointLimit || isolated ? "circle" : "none"
+}
+
+/**
+ * The data of a line series. When the last point is the bucket still filling, a gap is put before
+ * it so the chart draws the last segment separately, dashed, instead of as a solid line.
+ *
+ * @param points populated points of the series, in time order
+ * @param splitLastSegment whether the last point is the partial bucket
+ * @return ECharts data pairs; a null value breaks the line
+ */
+export function lineDataWithPartialEnd(
+	points: SeriesPoint[],
+	splitLastSegment: boolean
+): [number, number | null][] {
+	return points.flatMap((point, index): [number, number | null][] =>
+		splitLastSegment && index > 0 && index === points.length - 1
+			? [[point.value[0], null], point.value]
+			: [point.value]
+	)
 }
 
 const maxSnapPixels = 28

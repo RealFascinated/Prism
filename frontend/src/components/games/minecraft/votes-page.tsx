@@ -132,26 +132,20 @@ export function VotesPage({
 				}
 				onSearchChange={onSearchChange}
 			/>
-			{noSites ? (
-				<VoteSitesSection projectId={projectId} canEdit={canEditSettings} />
-			) : (
-				<>
-					{sitesQuery.isSuccess && (
-						<VotesMetrics
-							projectId={projectId}
-							range={range}
-							previousRange={previousRange}
-							serverId={search.server}
-							site={search.site}
-							sites={listedSites}
-							compare={search.compare === true}
-							refetchInterval={refreshInterval}
-							locale={locale}
-						/>
-					)}
-					<VoteSitesSection projectId={projectId} canEdit={canEditSettings} />
-				</>
+			{sitesQuery.isSuccess && !noSites && (
+				<VotesMetrics
+					projectId={projectId}
+					range={range}
+					previousRange={previousRange}
+					serverId={search.server}
+					site={search.site}
+					sites={listedSites}
+					compare={search.compare === true}
+					refetchInterval={refreshInterval}
+					locale={locale}
+				/>
 			)}
+			<VoteSitesSection projectId={projectId} canEdit={canEditSettings} />
 		</PageColumn>
 	)
 }

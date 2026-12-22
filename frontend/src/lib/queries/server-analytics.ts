@@ -668,7 +668,7 @@ export function hasBackendTelemetry(software: string | undefined): boolean {
  */
 export function proxyLinkText(link: ProxyLink): string {
 	if (link.kind === "notApplicable") {
-		return "—"
+		return "–"
 	}
 	if (link.kind === "unlinked") {
 		return "Not linked"

@@ -12,6 +12,7 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/toaster"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { getRequestLocale } from "@/lib/locale"
+import { pageTitle } from "@/lib/page-title"
 import { getPublicOrigin } from "@/lib/origin"
 import { getSavedTheme, systemThemeScript } from "@/lib/theme"
 import appCss from "../styles.css?url"
@@ -25,7 +26,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 			origin: await getPublicOrigin(),
 			locale: await getRequestLocale(),
 		}),
-		head: () => ({
+		head: ({ match }) => ({
 			meta: [
 				{
 					charSet: "utf-8",
@@ -35,7 +36,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 					content: "width=device-width, initial-scale=1",
 				},
 				{
-					title: "Prism",
+					title: match._notFound ? pageTitle("Page not found") : "Prism",
 				},
 			],
 			links: [

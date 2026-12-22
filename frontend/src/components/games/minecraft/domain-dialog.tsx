@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
+import { toast } from "sonner"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { FormDialog } from "@/components/form-dialog"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
@@ -60,7 +61,10 @@ export function DomainDialog({
 						domain.id,
 						buildDomainUpdateRequest(values, domain.revision)
 					),
-		onSuccess: () => onOpenChange(false),
+		onSuccess: () => {
+			toast.success(domain === undefined ? "Domain added." : "Domain saved.")
+			onOpenChange(false)
+		},
 	})
 
 	const submit = () => {
@@ -105,7 +109,7 @@ export function DomainDialog({
 				<FieldError>{hostError}</FieldError>
 			</Field>
 			<Field>
-				<FieldLabel htmlFor="domain-label">Label</FieldLabel>
+				<FieldLabel htmlFor="domain-label">Label (optional)</FieldLabel>
 				<Input
 					id="domain-label"
 					maxLength={64}
@@ -114,7 +118,7 @@ export function DomainDialog({
 				/>
 			</Field>
 			<Field>
-				<FieldLabel htmlFor="domain-notes">Notes</FieldLabel>
+				<FieldLabel htmlFor="domain-notes">Notes (optional)</FieldLabel>
 				<Textarea
 					id="domain-notes"
 					maxLength={2000}
@@ -150,16 +154,17 @@ export function DomainRemoveDialog({
 			onOpenChange={onOpenChange}
 			title={`Remove ${domain.host}?`}
 			description="Joins through this host stop being recorded. History already stored stays."
-			confirmLabel="Remove"
+			confirmLabel="Remove domain"
 			destructive
-			onConfirm={() =>
-				deleteMinecraftDomain(
+			onConfirm={async () => {
+				await deleteMinecraftDomain(
 					queryClient,
 					projectId,
 					domain.id,
 					domain.revision
 				)
-			}
+				toast.success("Domain removed.")
+			}}
 		/>
 	)
 }

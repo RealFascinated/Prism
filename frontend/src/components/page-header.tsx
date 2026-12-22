@@ -15,12 +15,16 @@ export function PageTitle({ children }: { children: string }) {
 
 export function PageHeader({ title, description, children }: PageHeaderProps) {
 	return (
-		<div className="flex items-end justify-between gap-3">
+		<div className="flex items-start justify-between gap-3">
 			<div className="flex min-w-0 flex-col gap-0.5">
 				<PageTitle>{title}</PageTitle>
 				{description && <p className="text-muted-foreground">{description}</p>}
 			</div>
-			{children}
+			{children && (
+				<div className="flex min-h-8 shrink-0 items-center gap-2">
+					{children}
+				</div>
+			)}
 		</div>
 	)
 }

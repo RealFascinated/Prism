@@ -1,5 +1,5 @@
 import type * as Echarts from "@/lib/echarts"
-import { resetThemeCache } from "@/lib/chart-theme"
+import { chartFontFamily, resetThemeCache } from "@/lib/chart-theme"
 
 export type EchartsModule = typeof Echarts
 
@@ -37,9 +37,15 @@ type Entry = {
 let echartsModule: EchartsModule | undefined
 let echartsPromise: Promise<EchartsModule> | undefined
 
-/** Loads ECharts once, in its own chunk; pages without a chart never request it. */
+/**
+ * Loads ECharts once, in its own chunk; pages without a chart never request it. The font is loaded
+ * first because a canvas keeps the fallback font it was drawn with; without it charts still draw.
+ */
 export function loadEcharts() {
-	echartsPromise ??= import("@/lib/echarts").then((module) => {
+	echartsPromise ??= Promise.all([
+		import("@/lib/echarts"),
+		document.fonts.load(`12px ${chartFontFamily}`).catch(() => []),
+	]).then(([module]) => {
 		echartsModule = module
 		return module
 	})

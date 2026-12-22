@@ -1,15 +1,6 @@
-import {
-	ChevronDownIcon,
-	ChevronRightIcon,
-	EllipsisVerticalIcon,
-} from "lucide-react"
+import { ChevronDownIcon, ChevronRightIcon } from "lucide-react"
 import { Fragment, type ReactNode, useState } from "react"
 import { Button } from "@/components/ui/button"
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import {
 	Table,
 	TableBody,
@@ -18,19 +9,37 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table"
+import { RowMenu } from "@/components/row-menu"
 import { type ResponsiveColumn, cardLayout } from "@/lib/responsive-table"
 import { cn } from "cn"
 
 type ResponsiveTableProps<TRow> = {
-	rows: TRow[]
+	rows: readonly TRow[]
 	columns: ResponsiveColumn<TRow>[]
 	rowKey: (row: TRow) => string
 	/** Extra content shown under a row once the user expands it. Adds a chevron toggle to every row and card. */
 	detail?: (row: TRow) => ReactNode
+	/**
+	 * Set when the table sits inside a `TablePanel`: the table drops its own border, rounding and background,
+	 * and the cards become rows of a divided list.
+	 */
+	embedded?: boolean
+	/** Classes for the table element, such as the edge padding a panel needs. */
+	tableClassName?: string
+	/** Screen-reader caption naming what the table lists. */
+	caption?: string
+	/**
+	 * The click handler for a row, or undefined to leave it static. Clickable rows get a pointer cursor
+	 * on both layouts.
+	 */
+	onRowClick?: (row: TRow) => (() => void) | undefined
 } & (
 	| { actions?: undefined; actionsLabel?: undefined }
 	| {
-			/** `DropdownMenuItem`s for one row. Shown as a "⋮" menu in the last column and on each card. */
+			/**
+			 * `DropdownMenuItem`s for one row, shown in a "⋮" menu in the last column and on each card. Returning
+			 * null or undefined leaves that row without a menu.
+			 */
 			actions: (row: TRow) => ReactNode
 			/** Accessible name of the row menu button; required with `actions` so the button is always labelled. */
 			actionsLabel: (row: TRow) => string
@@ -49,6 +58,10 @@ export function ResponsiveTable<TRow>({
 	actions,
 	actionsLabel,
 	detail,
+	embedded = false,
+	tableClassName,
+	caption,
+	onRowClick,
 }: ResponsiveTableProps<TRow>) {
 	const { title, fields } = cardLayout(columns)
 	const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
@@ -73,7 +86,10 @@ export function ResponsiveTable<TRow>({
 				size="icon-xs"
 				aria-label={open ? "Hide details" : "Show details"}
 				aria-expanded={open}
-				onClick={() => toggle(row)}
+				onClick={(event) => {
+					event.stopPropagation()
+					toggle(row)
+				}}
 			>
 				<Chevron />
 			</Button>
@@ -84,29 +100,23 @@ export function ResponsiveTable<TRow>({
 		if (!actions) {
 			return null
 		}
-		return (
-			<DropdownMenu>
-				<DropdownMenuTrigger
-					render={
-						<Button
-							variant="ghost"
-							size="icon"
-							className="max-md:size-10"
-							aria-label={actionsLabel(row)}
-						/>
-					}
-				>
-					<EllipsisVerticalIcon />
-				</DropdownMenuTrigger>
-				<DropdownMenuContent align="end">{actions(row)}</DropdownMenuContent>
-			</DropdownMenu>
-		)
+		const items = actions(row)
+		if (items === null || items === undefined) {
+			return null
+		}
+		return <RowMenu label={actionsLabel(row)}>{items}</RowMenu>
 	}
 
 	return (
 		<>
-			<div className="hidden overflow-hidden rounded-xl border bg-card md:block">
-				<Table>
+			<div
+				className={cn(
+					"hidden md:block",
+					!embedded && "overflow-hidden rounded-xl border bg-card"
+				)}
+			>
+				<Table className={tableClassName}>
+					{caption && <caption className="sr-only">{caption}</caption>}
 					<TableHeader>
 						<TableRow>
 							{detail && <TableHead className="w-8" />}
@@ -125,71 +135,90 @@ export function ResponsiveTable<TRow>({
 						</TableRow>
 					</TableHeader>
 					<TableBody>
-						{rows.map((row) => (
-							<Fragment key={rowKey(row)}>
-								<TableRow>
-									{detail && <TableCell>{toggleButton(row)}</TableCell>}
-									{columns.map((column) => (
-										<TableCell
-											key={column.key}
-											className={cn(
-												column.align === "right" && "text-right",
-												column.className
-											)}
-										>
-											{column.cell(row)}
-										</TableCell>
-									))}
-									{actions && (
-										<TableCell className="text-right">{menu(row)}</TableCell>
-									)}
-								</TableRow>
-								{detail && expanded.has(rowKey(row)) && (
-									<TableRow>
-										<TableCell />
-										<TableCell
-											colSpan={columns.length + (actions ? 1 : 0)}
-											className="whitespace-normal"
-										>
-											{detail(row)}
-										</TableCell>
+						{rows.map((row) => {
+							const handleRowClick = onRowClick?.(row)
+							return (
+								<Fragment key={rowKey(row)}>
+									<TableRow
+										className={cn(handleRowClick && "cursor-pointer")}
+										onClick={handleRowClick}
+									>
+										{detail && <TableCell>{toggleButton(row)}</TableCell>}
+										{columns.map((column) => (
+											<TableCell
+												key={column.key}
+												className={cn(
+													column.align === "right" && "text-right",
+													column.className
+												)}
+											>
+												{column.cell(row)}
+											</TableCell>
+										))}
+										{actions && (
+											<TableCell className="text-right">{menu(row)}</TableCell>
+										)}
 									</TableRow>
-								)}
-							</Fragment>
-						))}
+									{detail && expanded.has(rowKey(row)) && (
+										<TableRow>
+											<TableCell />
+											<TableCell
+												colSpan={columns.length + (actions ? 1 : 0)}
+												className="whitespace-normal"
+											>
+												{detail(row)}
+											</TableCell>
+										</TableRow>
+									)}
+								</Fragment>
+							)
+						})}
 					</TableBody>
 				</Table>
 			</div>
-			<ul className="flex flex-col gap-2 md:hidden">
-				{rows.map((row) => (
-					<li
-						key={rowKey(row)}
-						className="flex flex-col gap-2 rounded-xl border bg-card p-3"
-					>
-						<div className="flex items-start justify-between gap-2">
-							<div className="min-w-0 flex-1 font-medium break-words">
-								{title.cell(row)}
+			<ul
+				className={cn(
+					"flex flex-col md:hidden",
+					embedded ? "divide-y border-t" : "gap-2"
+				)}
+			>
+				{rows.map((row) => {
+					const handleRowClick = onRowClick?.(row)
+					return (
+						<li
+							key={rowKey(row)}
+							onClick={handleRowClick}
+							className={cn(
+								"flex flex-col gap-2",
+								embedded ? "px-4 py-3" : "rounded-xl border bg-card p-3",
+								handleRowClick && "cursor-pointer"
+							)}
+						>
+							<div className="flex items-center justify-between gap-2">
+								<div className="min-w-0 flex-1 font-medium break-words">
+									{title.cell(row)}
+								</div>
+								{detail && toggleButton(row)}
+								{menu(row)}
 							</div>
-							{detail && toggleButton(row)}
-							{menu(row)}
-						</div>
-						{fields.length > 0 && (
-							<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-								{fields.map((field) => (
-									<div key={field.key} className="contents">
-										<dt className="text-muted-foreground">{field.header}</dt>
-										<dd className="min-w-0 text-right break-words">
-											{field.cell(row)}
-										</dd>
-									</div>
-								))}
-							</dl>
-						)}
-						{detail && expanded.has(rowKey(row)) && (
-							<div className="border-t pt-2">{detail(row)}</div>
-						)}
-					</li>
-				))}
+							{fields.length > 0 && (
+								<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+									{fields.map((field) => (
+										<div key={field.key} className="contents">
+											<dt className="text-muted-foreground">{field.header}</dt>
+											<dd className="min-w-0 text-right break-words">
+												{field.cell(row)}
+											</dd>
+										</div>
+									))}
+								</dl>
+							)}
+							{detail && expanded.has(rowKey(row)) && (
+								<div className="border-t pt-2">{detail(row)}</div>
+							)}
+						</li>
+					)
+				})}
 			</ul>
 		</>
 	)

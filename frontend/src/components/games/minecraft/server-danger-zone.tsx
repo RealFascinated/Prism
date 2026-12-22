@@ -85,7 +85,7 @@ export function ServerDangerZone({
 					<SectionHeading title="Danger zone" />
 					<SettingsList>
 						<SettingsActionRow
-							title="Delete server data"
+							title={`Delete data for ${serverName}?`}
 							description="Delete this server's events and metrics. Player history stays."
 						>
 							<Button variant="destructive" onClick={() => setDialogOpen(true)}>
@@ -156,12 +156,11 @@ export function ServerDangerZone({
 			<ConfirmDialog
 				open={dialogOpen}
 				onOpenChange={setDialogOpen}
-				title="Delete server data"
+				title={`Delete data for ${serverName}?`}
 				description={
 					<>
-						This server's events and server metrics will be deleted. Player
-						counts, sessions, profiles, retention and first-entry details stay
-						available under {deletedServerName(serverName)}.
+						This permanently deletes the server's events and metrics. Player
+						history stays available under {deletedServerName(serverName)}.
 					</>
 				}
 				confirmText={serverName}

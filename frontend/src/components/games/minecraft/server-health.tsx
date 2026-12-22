@@ -8,6 +8,7 @@ import {
 	serverGaugeSeriesTemplate,
 } from "@/lib/queries/server-analytics"
 import type { MinecraftServer } from "@/lib/queries/servers"
+import { previousPeriodSeries } from "@/lib/previous-period"
 import type { TimeRange } from "@/lib/time-range"
 import { bucketSecondsOf } from "@/lib/network-stats"
 import { ChartPanel, PanelGrid } from "./page-kit"
@@ -17,6 +18,9 @@ export type ServerHealthProps = {
 	server: MinecraftServer
 	serverId: string
 	range: TimeRange
+	/** The period before `range`, overlaid on every line when comparing; null when it has none. */
+	previousRange: TimeRange | null
+	compare: boolean
 	refetchInterval: number | false
 	locale: string
 }
@@ -37,14 +41,15 @@ function valuesOf(
 /**
  * The server's health charts over the page range: tick rate and tick time side by side on one
  * aligned time axis, then heap and the loaded world. Only backend servers report these; the page
- * leaves them out for a proxy.
+ * leaves them out for a proxy. When comparing, every line gets a dashed overlay of the previous period.
  *
- * @param props the server, its range and refresh interval
+ * @param props the server, its range, the previous range and refresh interval
  */
 export function ServerHealth(props: ServerHealthProps) {
 	const charts = healthChartsOf(props.server.software)
 	// Every line is its own query: one metric can be drawn with several aggregations.
 	const lines = charts.flatMap((chart) => chart.lines)
+	const comparing = props.compare && props.previousRange !== null
 	const queries = useServerQueries({
 		queries: lines.map((line) => ({
 			...serverAnalyticsQuery(
@@ -59,17 +64,47 @@ export function ServerHealth(props: ServerHealthProps) {
 			refetchInterval: props.refetchInterval,
 		})),
 	})
+	// A second hook call: its placeholder data is keyed by the same scopes as the current lines.
+	const previousQueries = useServerQueries({
+		queries: lines.map((line) => ({
+			...serverAnalyticsQuery(
+				props.projectId,
+				serverGaugeSeriesTemplate(
+					props.serverId,
+					line.metric,
+					line.aggregation
+				),
+				props.previousRange ?? props.range
+			),
+			enabled: comparing,
+			refetchInterval: props.refetchInterval,
+		})),
+	})
 	const timeline = queries.find((query) => query.data)?.data
 	const timestamps = timeline?.timestamps ?? []
 	const from = Date.parse(timeline?.from ?? "") / 1000
 	const to = Date.parse(timeline?.to ?? "") / 1000
 	const bucketSeconds = bucketSecondsOf(timestamps, from, to)
 	const renderChart = (chart: (typeof charts)[number]) => {
-		const chartQueries = chart.lines.map((line) => queries[lines.indexOf(line)])
+		const lineIndexes = chart.lines.map((line) => lines.indexOf(line))
+		const chartQueries = lineIndexes.map((index) => queries[index])
 		const series = chart.lines.map((line, index) => ({
 			name: line.name,
 			values: valuesOf(chartQueries[index].data),
 		}))
+		// An overlay is added only once its previous line has loaded, so a pending or failed one never blocks the chart.
+		const overlays = lineIndexes.flatMap((index, position) => {
+			const previousData = previousQueries[index].data
+			return comparing && previousData !== undefined
+				? [
+						previousPeriodSeries(
+							chart.lines[position].name,
+							valuesOf(previousData),
+							timestamps.length
+						),
+					]
+				: []
+		})
 		return (
 			<ChartPanel key={chart.id} title={chart.title} className="h-full">
 				<GameQueryState
@@ -83,14 +118,15 @@ export function ServerHealth(props: ServerHealthProps) {
 					emptyMessage="No data in this range."
 				>
 					<TimeSeriesChart
+						label={chart.title}
 						className="h-full w-full"
 						areaFill="flat"
 						timestamps={timestamps}
 						bucketSeconds={bucketSeconds}
 						from={from}
 						to={to}
-						series={series}
-						legend={series.length > 1 ? "top" : "hidden"}
+						series={[...series, ...overlays]}
+						legend={series.length + overlays.length > 1 ? "top" : "hidden"}
 						yAxis={
 							chart.id === "tps" || chart.id === "mspt" ? { min: 0 } : undefined
 						}

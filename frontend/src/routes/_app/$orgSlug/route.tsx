@@ -1,5 +1,5 @@
-import { createFileRoute, notFound } from "@tanstack/react-router"
-import { EmptyState } from "@/components/empty-state"
+import { Link, createFileRoute, notFound } from "@tanstack/react-router"
+import { EntityNotFound } from "@/components/empty-state"
 import { findBySlug } from "@/lib/project-lookup"
 import { dashboardsQuery } from "@/lib/queries/dashboards"
 import { orgsQuery, projectsQuery } from "@/lib/queries/orgs"
@@ -26,9 +26,11 @@ export const Route = createFileRoute("/_app/$orgSlug")({
 		}
 	},
 	notFoundComponent: () => (
-		<EmptyState
+		<EntityNotFound
 			title="Organisation not found"
 			description="It may not exist, or you may not be a member."
+			back={<Link to="/" />}
+			label="Go to home"
 		/>
 	),
 })

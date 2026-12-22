@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { ActorProfilePage } from "@/components/games/minecraft/actor-profile"
 import { MinecraftOnboardingGate } from "@/components/games/minecraft/onboarding-card"
+import { actorProfileQuery } from "@/lib/queries/actor-profile"
 import { pageTitle } from "@/lib/page-title"
 import { guardPackPage } from "@/lib/pack-pages"
 import {
@@ -15,24 +16,37 @@ export const Route = createFileRoute(
 )({
 	validateSearch: gamePageSearchSchema,
 	staticData: { fullWidth: true },
-	head: () => ({ meta: [{ title: pageTitle("Player profile") }] }),
 	loaderDeps: ({ search }) => search,
 	loader: async ({ context, params, deps }) => {
 		const now = Date.now()
-		const packPage = await guardPackPage(
-			context.queryClient,
+		await guardPackPage(context.queryClient, context.project.id, "players")
+		const profileOptions = actorProfileQuery(
 			context.project.id,
-			"players"
+			"player",
+			params.actorId
 		)
-		await prefetchActorProfilePage(
-			context.queryClient,
-			context.project.id,
-			params.actorId,
-			resolveGameRange(deps, now)
-		)
-		return { now, packPage: packPage.label }
+		const [profile] = await Promise.all([
+			context.queryClient
+				.ensureQueryData(profileOptions)
+				.catch(() => undefined),
+			prefetchActorProfilePage(
+				context.queryClient,
+				context.project.id,
+				params.actorId,
+				resolveGameRange(deps, now)
+			),
+		])
+		const playerName = profile?.traits.player_name
+		return {
+			now,
+			name:
+				typeof playerName === "string" && playerName ? playerName : undefined,
+		}
 	},
 	component: ActorProfileRoute,
+	head: ({ loaderData }) => ({
+		meta: [{ title: pageTitle(loaderData?.name ?? "Player profile") }],
+	}),
 })
 
 function ActorProfileRoute() {

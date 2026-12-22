@@ -55,12 +55,16 @@ export function DashboardRevisions({
 	)
 	const [restoring, setRestoring] = useState<number | null>(null)
 	const [viewing, setViewing] = useState<number | null>(null)
-	const rows =
-		revisions.data?.pages.flatMap((page) => page.revisions) ?? []
+	const rows = revisions.data?.pages.flatMap((page) => page.revisions) ?? []
 	const currentNumber = rows[0]?.number
 
 	return (
 		<div className="flex flex-col gap-3">
+			{revisions.isPending && (
+				<p role="status" className="text-muted-foreground">
+					Loading revisions…
+				</p>
+			)}
 			{revisions.error && (
 				<FormMessage message={errorMessage(revisions.error)} />
 			)}
@@ -136,15 +140,11 @@ export function DashboardRevisions({
 					actionsLabel={(revision) => `Revision #${revision.number} actions`}
 					actions={(revision) => (
 						<>
-							<DropdownMenuItem
-								onClick={() => setViewing(revision.number)}
-							>
+							<DropdownMenuItem onClick={() => setViewing(revision.number)}>
 								View definition
 							</DropdownMenuItem>
 							{canRestore && revision.number !== currentNumber && (
-								<DropdownMenuItem
-									onClick={() => setRestoring(revision.number)}
-								>
+								<DropdownMenuItem onClick={() => setRestoring(revision.number)}>
 									Restore
 								</DropdownMenuItem>
 							)}

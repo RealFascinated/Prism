@@ -4,12 +4,18 @@ import { GameQueryState } from "@/components/game-query-state"
 import { OptionSelect } from "@/components/option-select"
 import { TimeSeriesChart } from "@/components/time-series-chart"
 import { humanize } from "@/lib/display"
+import type { GameAnalyticsResponse } from "@/lib/queries/game-analytics"
 import { bucketSecondsOf } from "@/lib/network-stats"
 import {
 	worldChartQuery,
 	worldCharts,
 	type WorldChart,
 } from "@/lib/queries/server-health"
+import {
+	previousPeriodSeries,
+	previousPeriodTotal,
+	type PreviousPeriodSeries,
+} from "@/lib/previous-period"
 import type { TimeRange } from "@/lib/time-range"
 import { ChartPanel, PanelGrid, SectionHeading } from "./page-kit"
 
@@ -17,6 +23,9 @@ type ServerWorldsProps = {
 	projectId: string
 	serverId: string
 	range: TimeRange
+	/** The period before `range`, overlaid when comparing; null when it has none. */
+	previousRange: TimeRange | null
+	compare: boolean
 	refetchInterval: number | false
 	locale: string
 }
@@ -34,16 +43,45 @@ export function ServerWorlds(props: ServerWorldsProps) {
 	)
 }
 
+/**
+ * The drawable lines of a world chart's answer: one per world or mob type, skipping groups with
+ * no finite value.
+ *
+ * @param response the chart's answer, or none while it loads
+ * @param chart the chart whose grouping keys the lines
+ */
+function worldLinesOf(
+	response: GameAnalyticsResponse | undefined,
+	chart: WorldChart
+) {
+	const mobs = chart.groupBy === "type"
+	return (response?.series ?? []).flatMap(({ group, values }) => {
+		const key = group[chart.groupBy]
+		if (!key || !values.some(Number.isFinite)) {
+			return []
+		}
+		return [{ key, name: mobs ? humanize(key) : key, values }]
+	})
+}
+
 function WorldTrend({
 	projectId,
 	serverId,
 	range,
+	previousRange,
+	compare,
 	refetchInterval,
 	locale,
 	chart,
 }: ServerWorldsProps & { chart: WorldChart }) {
+	const comparing = compare && previousRange !== null
 	const query = useQuery({
 		...worldChartQuery(projectId, serverId, range, chart),
+		refetchInterval,
+	})
+	const previousQuery = useQuery({
+		...worldChartQuery(projectId, serverId, previousRange ?? range, chart),
+		enabled: comparing,
 		refetchInterval,
 	})
 	const [selection, setSelection] = useState("top")
@@ -52,13 +90,7 @@ function WorldTrend({
 	const timestamps = response?.timestamps ?? []
 	const from = Date.parse(response?.from ?? "") / 1000
 	const to = Date.parse(response?.to ?? "") / 1000
-	const lines = (response?.series ?? []).flatMap(({ group, values }) => {
-		const key = group[chart.groupBy]
-		if (!key || !values.some(Number.isFinite)) {
-			return []
-		}
-		return [{ key, name: mobs ? humanize(key) : key, values }]
-	})
+	const lines = worldLinesOf(response, chart)
 	const filterable = mobs && lines.length > 5
 	const selected = filterable && lines.find((line) => line.key === selection)
 	let series = lines
@@ -76,6 +108,32 @@ function WorldTrend({
 			}))
 			.sort((left, right) => right.peak - left.peak)
 			.slice(0, 5)
+	}
+	// Overlays are added only once the previous answer has loaded, so they never block the chart.
+	const overlays: PreviousPeriodSeries[] = []
+	if (comparing && previousQuery.data !== undefined) {
+		const previousLines = worldLinesOf(previousQuery.data, chart)
+		if (chart.dailyChange) {
+			overlays.push(
+				previousPeriodTotal(
+					previousLines.map((line) => line.values),
+					timestamps.length
+				)
+			)
+		} else {
+			for (const line of series) {
+				const previousLine = previousLines.find(
+					(candidate) => candidate.key === line.key
+				)
+				overlays.push(
+					previousPeriodSeries(
+						line.name,
+						previousLine?.values ?? [],
+						timestamps.length
+					)
+				)
+			}
+		}
 	}
 	return (
 		<ChartPanel
@@ -103,6 +161,7 @@ function WorldTrend({
 				empty={!timestamps.length || !series.length}
 			>
 				<TimeSeriesChart
+					label={chart.title}
 					className="h-full w-full"
 					type={chart.dailyChange ? "bar" : "line"}
 					areaFill="flat"
@@ -110,8 +169,9 @@ function WorldTrend({
 					bucketSeconds={bucketSecondsOf(timestamps, from, to)}
 					from={from}
 					to={to}
-					series={series}
+					series={[...series, ...overlays]}
 					legend="top"
+					showSingleSeriesLegend
 					yAxis={chart.dailyChange ? undefined : { min: 0 }}
 					format={
 						chart.dailyChange

@@ -23,9 +23,12 @@ function VerifyEmailPage() {
 		// Without a token there is nothing to verify, so no request is sent and the invalid-link state shows.
 		queryFn: token
 			? async () => {
-					const { error, response } = await api.POST("/api/v1/auth/verify-email", {
-						body: { token },
-					})
+					const { error, response } = await api.POST(
+						"/api/v1/auth/verify-email",
+						{
+							body: { token },
+						}
+					)
 					if (!response.ok) {
 						throw toApiError(error, response)
 					}

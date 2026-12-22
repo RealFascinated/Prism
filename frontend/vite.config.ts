@@ -42,6 +42,7 @@ const config = defineConfig(({ command }) => {
 	}
 	return {
 		resolve: { tsconfigPaths: true },
+		ssr: { noExternal: ["mcutils-js-api"] },
 		server: {
 			proxy: { "/api": process.env.PRISM_API_URL ?? devApiUrl },
 		},

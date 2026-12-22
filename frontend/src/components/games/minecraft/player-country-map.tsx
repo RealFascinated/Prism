@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { useState } from "react"
+import { useId, useState } from "react"
 import { GameQueryState } from "@/components/game-query-state"
 import {
 	Table,
@@ -37,20 +37,20 @@ import type { PlayerSectionProps } from "./player-activity"
 
 /** The fill of each colour class, lowest first; a country with no players uses the muted fill. */
 const shadeClassNames = [
-	"fill-primary/15",
-	"fill-primary/30",
-	"fill-primary/50",
-	"fill-primary/70",
-	"fill-primary/90",
+	"fill-chart-1/15",
+	"fill-chart-1/30",
+	"fill-chart-1/50",
+	"fill-chart-1/70",
+	"fill-chart-1/90",
 ] as const
 
 /** The swatch of each colour class in the legend, matching `shadeClassNames`. */
 const swatchClassNames = [
-	"bg-primary/15",
-	"bg-primary/30",
-	"bg-primary/50",
-	"bg-primary/70",
-	"bg-primary/90",
+	"bg-chart-1/15",
+	"bg-chart-1/30",
+	"bg-chart-1/50",
+	"bg-chart-1/70",
+	"bg-chart-1/90",
 ] as const
 
 /**
@@ -61,6 +61,7 @@ const swatchClassNames = [
  * @param props.section the page's section props
  */
 export function CountryMapCard({ section }: { section: PlayerSectionProps }) {
+	const tableId = useId()
 	const [hoveredCode, setHoveredCode] = useState<string | null>(null)
 	const query = useQuery({
 		...playerQuery(
@@ -103,9 +104,12 @@ export function CountryMapCard({ section }: { section: PlayerSectionProps }) {
 				<div className="flex flex-col gap-3 px-4 pb-4">
 					<svg
 						viewBox={mapViewBox}
-						role="group"
+						role="img"
+						tabIndex={0}
 						aria-label="Map of new players by country"
-						className="h-auto w-full"
+						aria-description="More saturated colours show more new players. Exact counts are in the table below."
+						aria-details={tableId}
+						className="h-auto w-full focus-visible:outline-2 focus-visible:outline-ring"
 					>
 						{countryShapes.map((shape) => {
 							const name = countryName(shape.code, section.locale)
@@ -117,17 +121,13 @@ export function CountryMapCard({ section }: { section: PlayerSectionProps }) {
 									key={shape.code}
 									d={shape.path}
 									fillRule="evenodd"
-									role="img"
-									tabIndex={0}
-									aria-label={label}
+									aria-hidden="true"
 									className={cn(
-										"stroke-background stroke-[0.3] outline-none focus-visible:stroke-ring focus-visible:stroke-1",
+										"stroke-background stroke-[0.3]",
 										shade === null ? "fill-muted" : shadeClassNames[shade]
 									)}
 									onMouseEnter={() => setHoveredCode(shape.code)}
 									onMouseLeave={() => setHoveredCode(null)}
-									onFocus={() => setHoveredCode(shape.code)}
-									onBlur={() => setHoveredCode(null)}
 								>
 									<title>{label}</title>
 								</path>
@@ -163,7 +163,7 @@ export function CountryMapCard({ section }: { section: PlayerSectionProps }) {
 							: ""}
 					</p>
 				</div>
-				<Table className={panelTableClassName}>
+				<Table id={tableId} className={panelTableClassName}>
 					<caption className="sr-only">New players by country</caption>
 					<TableHeader>
 						<TableRow>

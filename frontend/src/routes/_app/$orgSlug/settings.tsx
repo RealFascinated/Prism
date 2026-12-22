@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { z } from "zod"
 import { OrgAuditLogSection } from "@/components/org-settings/audit-log"
@@ -38,6 +39,13 @@ export const Route = createFileRoute("/_app/$orgSlug/settings")({
 		}
 	},
 	component: OrgSettingsPage,
+	head: ({ match }) => ({
+		meta: [
+			{
+				title: pageTitle(`Organisation settings · ${match.context.org.name}`),
+			},
+		],
+	}),
 })
 
 function OrgSettingsPage() {

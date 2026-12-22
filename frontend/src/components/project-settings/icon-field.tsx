@@ -74,7 +74,7 @@ export function IconField({ project, canEdit }: IconFieldProps) {
 						)}
 					</div>
 					<p className="text-muted-foreground">
-						PNG, JPEG or WebP, up to 5 MB.
+						PNG, JPEG or WebP, up to 5 MiB.
 					</p>
 				</div>
 				<input

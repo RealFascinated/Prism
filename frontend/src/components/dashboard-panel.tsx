@@ -220,12 +220,18 @@ export const DashboardPanel = memo(function PanelCard({
 			>
 				{result.isPending && <Skeleton className="size-full min-h-16" />}
 				{result.isError && (
-					<p
-						role="alert"
-						className="m-auto text-center text-sm text-destructive"
-					>
-						{queryErrorMessage(result.error)}
-					</p>
+					<div className="m-auto flex max-h-full flex-col items-center gap-2 overflow-auto p-1">
+						<p role="alert" className="text-center text-sm text-destructive">
+							{queryErrorMessage(result.error)}
+						</p>
+						<Button
+							size="sm"
+							variant="outline"
+							onClick={() => void result.refetch()}
+						>
+							Retry
+						</Button>
+					</div>
 				)}
 				{result.data &&
 					response &&
@@ -283,9 +289,9 @@ const PanelBody = memo(function PanelContent({
 	)
 	const aggregation = panel.query.aggregation
 	const emptyText =
-		panel.query.source === "metrics"
-			? "No data in this time range."
-			: "No events in this time range."
+		(panel.query.source ?? "events") === "events"
+			? "No events in this time range."
+			: "No data in this time range."
 	const series = useMemo(() => response.series ?? [], [response.series])
 	const isTable = response.columns !== undefined
 	const display = panel.display
@@ -367,6 +373,7 @@ const PanelBody = memo(function PanelContent({
 				<div className="flex min-h-0 flex-1 flex-col">
 					<PieChart
 						className="h-auto flex-1"
+						label={panel.title}
 						slices={slices}
 						donut={display?.donut ?? true}
 						legend={display?.legend ?? defaultLegend("pie")}
@@ -403,6 +410,7 @@ const PanelBody = memo(function PanelContent({
 				<div className="flex min-h-0 flex-1 flex-col">
 					<HeatmapChart
 						className="h-auto flex-1"
+						label={panel.title}
 						data={heatmap}
 						colorScale={display?.color_scale ?? defaultColorScale}
 						format={chartFormat}
@@ -430,6 +438,7 @@ const PanelBody = memo(function PanelContent({
 			<div className="flex min-h-0 flex-1 flex-col">
 				<TimeSeriesChart
 					className="h-auto flex-1"
+					label={panel.title}
 					type={panel.type === "bar" ? "bar" : "line"}
 					yAxis={display?.y_axis}
 					legend={display?.legend ?? defaultLegend(panel.type)}

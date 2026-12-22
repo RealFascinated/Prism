@@ -28,6 +28,7 @@ import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
+	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { CreateDashboardDialog } from "@/components/create-dashboard-dialog"
@@ -141,6 +142,7 @@ const DashboardMenuItem = memo(function SidebarDashboardItem({
 							<StarIcon />
 							{dashboard.starred ? "Unstar" : "Star"}
 						</DropdownMenuItem>
+						<DropdownMenuSeparator />
 						<DropdownMenuItem
 							variant="destructive"
 							onClick={() => onDelete(dashboard)}
@@ -237,9 +239,9 @@ function DashboardsGroup({
 			<ConfirmDialog
 				open={!!deleting}
 				onOpenChange={(next) => !next && setDeleting(undefined)}
-				title="Delete dashboard"
+				title="Delete this dashboard?"
 				description={`“${deleting?.name ?? ""}” will be deleted for everyone in this project.`}
-				confirmLabel="Delete"
+				confirmLabel="Delete dashboard"
 				destructive
 				onConfirm={async () => {
 					const deletedId = deleting!.id
@@ -432,7 +434,7 @@ export function AppSidebar({
 	email,
 	isInstanceAdmin,
 }: AppSidebarProps) {
-	const { orgSlug, project, projectSlug, routeProjectSlug } =
+	const { org, orgSlug, project, projectSlug, routeProjectSlug } =
 		useSelectedProject()
 	const onOrgProjects = useMatch({
 		from: "/_app/$orgSlug/",
@@ -493,7 +495,7 @@ export function AppSidebar({
 				<ProjectSwitcher />
 			</SidebarHeader>
 			<SidebarContent>
-				{orgSlug && projectSlug && (
+				{org && project && (
 					<SidebarGroup>
 						<SidebarGroupLabel>Project</SidebarGroupLabel>
 						<SidebarGroupContent>
@@ -501,7 +503,7 @@ export function AppSidebar({
 								<OverviewItem
 									orgSlug={orgSlug}
 									projectSlug={projectSlug}
-									projectId={project?.id ?? ""}
+									projectId={project.id}
 									rootActive={!!routeProjectSlug && !!onProjectOverview}
 									overviewActive={!!routeProjectSlug && !!onOverviewRoute}
 								/>
@@ -541,14 +543,14 @@ export function AppSidebar({
 						</SidebarGroupContent>
 					</SidebarGroup>
 				)}
-				{orgSlug && projectSlug && project?.id && (
+				{org && project && (
 					<PackPagesGroup
 						orgSlug={orgSlug}
 						projectSlug={projectSlug}
 						projectId={project.id}
 					/>
 				)}
-				{orgSlug && projectSlug && project?.id && (
+				{org && project && (
 					<DashboardsGroup
 						orgSlug={orgSlug}
 						projectSlug={projectSlug}
@@ -556,7 +558,7 @@ export function AppSidebar({
 						canCreate={projectCanEditDashboards(project) && !project.archivedAt}
 					/>
 				)}
-				{orgSlug && (
+				{org && (
 					<SidebarGroup>
 						<SidebarGroupLabel>Organisation</SidebarGroupLabel>
 						<SidebarGroupContent>

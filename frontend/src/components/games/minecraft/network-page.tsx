@@ -115,6 +115,7 @@ export function NetworkPage({
 			servers={servers}
 			serverId={serverId}
 			range={range}
+			search={search}
 			pin={pin}
 			now={now}
 			refetchInterval={refetchInterval}

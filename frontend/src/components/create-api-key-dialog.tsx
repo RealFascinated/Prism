@@ -152,7 +152,7 @@ export function CreateApiKeyDialog({
 			onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
 			error={mutation.error}
 			pending={mutation.isPending}
-			submitLabel="Create key"
+			submitLabel="Create API key"
 			pendingLabel="Creating…"
 		>
 			<Field data-invalid={!!errors.name}>
@@ -187,16 +187,21 @@ export function CreateApiKeyDialog({
 					<FieldLabel htmlFor="key-origins">Allowed origins</FieldLabel>
 					<Textarea
 						id="key-origins"
+						aria-describedby={
+							errors.origins
+								? "key-origins-help key-origins-error"
+								: "key-origins-help"
+						}
 						rows={3}
 						placeholder="https://example.com"
 						aria-invalid={!!errors.origins}
 						{...form.register("origins")}
 					/>
-					<FieldDescription>
+					<FieldDescription id="key-origins-help">
 						One per line, like https://example.com. No paths. Up to {maxOrigins}
 						.
 					</FieldDescription>
-					<FieldError errors={[errors.origins]} />
+					<FieldError id="key-origins-error" errors={[errors.origins]} />
 				</Field>
 			)}
 		</FormDialog>

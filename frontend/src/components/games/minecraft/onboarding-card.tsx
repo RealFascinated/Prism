@@ -1,3 +1,5 @@
+import { SettingsList } from "@/components/settings-section"
+import { SettingsRow } from "@/components/settings-row"
 import { Link, useParams } from "@tanstack/react-router"
 import { CheckIcon, LoaderIcon } from "lucide-react"
 import type { ReactNode } from "react"
@@ -97,25 +99,22 @@ export function OnboardingCard({ connected }: { connected: boolean }) {
 						<span>
 							Run the command for your platform in the server console.
 						</span>
-						<ul className="flex flex-col divide-y overflow-hidden rounded-md border">
+						<SettingsList>
 							{pluginPlatforms.map((platform) => {
 								const command = `${platform.linkCommand} ${placeholder}`
 								return (
-									<li
-										key={platform.platform}
-										className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
-									>
-										<div className="flex min-w-0 flex-col gap-1">
+									<SettingsRow key={platform.platform}>
+										<div className="flex min-w-0 flex-1 flex-col gap-1">
 											<span className="font-medium">{platform.platform}</span>
 											<code className="rounded-md bg-muted px-2 py-1 font-mono text-xs break-all">
 												{command}
 											</code>
 										</div>
 										<CopyButton text={command} size="xs" />
-									</li>
+									</SettingsRow>
 								)
 							})}
-						</ul>
+						</SettingsList>
 					</Step>
 					<Step number={4}>
 						<span className="flex items-center gap-2">

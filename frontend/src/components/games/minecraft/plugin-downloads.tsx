@@ -1,3 +1,6 @@
+import { GameQueryState } from "@/components/game-query-state"
+import { SettingsList } from "@/components/settings-section"
+import { SettingsRow } from "@/components/settings-row"
 import { useQuery } from "@tanstack/react-query"
 import { DownloadIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -77,25 +80,21 @@ export function PluginDownloads() {
 	const pluginManifest = useQuery(pluginManifestQuery)
 	return (
 		<>
-			{pluginManifest.isError && (
-				<div className="flex flex-wrap items-center gap-2 text-destructive">
-					<span>{pluginManifestErrorMessage(pluginManifest.error)}</span>
-					<Button
-						variant="outline"
-						size="xs"
-						onClick={() => pluginManifest.refetch()}
-					>
-						Retry
-					</Button>
-				</div>
+			{(pluginManifest.isPending || pluginManifest.isError) && (
+				<GameQueryState
+					pending={pluginManifest.isPending}
+					error={pluginManifest.error}
+					errorMessage={pluginManifestErrorMessage(pluginManifest.error)}
+					onRetry={() => void pluginManifest.refetch()}
+					empty={false}
+				>
+					{null}
+				</GameQueryState>
 			)}
-			<ul className="flex flex-col divide-y overflow-hidden rounded-md border">
+			<SettingsList>
 				{pluginPlatforms.map((platform) => (
-					<li
-						key={platform.platform}
-						className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
-					>
-						<div className="flex min-w-0 flex-col gap-0.5">
+					<SettingsRow key={platform.platform}>
+						<div className="flex min-w-0 flex-1 flex-col gap-0.5">
 							<div className="flex flex-wrap items-baseline gap-2">
 								<span className="font-medium">{platform.platform}</span>
 								{pluginManifest.data && (
@@ -113,9 +112,9 @@ export function PluginDownloads() {
 								pluginManifest.data?.platforms[platform.manifestPlatform]
 							}
 						/>
-					</li>
+					</SettingsRow>
 				))}
-			</ul>
+			</SettingsList>
 		</>
 	)
 }

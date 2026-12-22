@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title"
 import { useNavigate, createFileRoute } from "@tanstack/react-router"
 import { ProjectNotFound } from "@/components/project-not-found"
 import { ProjectOverview } from "@/components/project-overview"
@@ -19,6 +20,13 @@ export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/overview")({
 		return { now: Date.now() }
 	},
 	component: OverviewRoute,
+	head: ({ match }) => ({
+		meta: [
+			{
+				title: pageTitle(`Overview · ${match.context.project.name}`),
+			},
+		],
+	}),
 })
 
 function OverviewRoute() {

@@ -10,7 +10,7 @@ export function iconFileProblem(file: File): string | undefined {
 		return "Use a PNG, JPEG or WebP image."
 	}
 	if (file.size > ICON_MAX_BYTES) {
-		return "The image is too large. Use one up to 5 MB."
+		return "The image is too large. Use one up to 5 MiB."
 	}
 	return undefined
 }

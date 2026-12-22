@@ -132,7 +132,7 @@ export function OrgMembersSection({ orgId, myRole }: MembersSectionProps) {
 						? "You lose access to its projects. Someone must add you again to get back in."
 						: `${removing?.displayName} loses access to the organisation and its projects.`
 				}
-				confirmLabel={removingSelf ? "Leave" : "Remove"}
+				confirmLabel={removingSelf ? "Leave" : "Remove member"}
 				destructive
 				onConfirm={async () => {
 					requireOk(

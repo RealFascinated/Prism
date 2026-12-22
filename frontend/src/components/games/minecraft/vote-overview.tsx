@@ -99,10 +99,12 @@ export function VoteOverviewCard({
 			? [
 					{
 						name: "Votes (previous period)",
+						previousOf: "Votes",
 						values: previousValues(voteMetric.votes),
 					},
 					{
 						name: "Voters (previous period)",
+						previousOf: "Voters",
 						values: previousValues(voteMetric.voters),
 					},
 				]
@@ -124,6 +126,7 @@ export function VoteOverviewCard({
 			>
 				{daily !== undefined && hasDailyValues && (
 					<TimeSeriesChart
+						label="Votes and voters"
 						className="h-full w-full"
 						timestamps={[...timestamps]}
 						bucketSeconds={dailyBucketSeconds}

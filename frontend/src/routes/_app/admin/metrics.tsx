@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { EmptyState } from "@/components/empty-state"
+import { PageHeader } from "@/components/page-header"
 import { StaticDashboardViewer } from "@/components/static-dashboard-viewer"
 import { ApiError } from "@/lib/api-error"
 import { parseDashboardDefinition } from "@/lib/dashboard-definition"
@@ -39,11 +40,17 @@ function MetricsPage() {
 	const navigate = useNavigate({ from: Route.fullPath })
 
 	if (!metrics) {
-		return <EmptyState title="Metrics are turned off." />
+		return (
+			<div className="space-y-6">
+				<PageHeader title="Metrics" />
+				<EmptyState title="Metrics are turned off" />
+			</div>
+		)
 	}
 	return (
 		<div className="space-y-6">
 			<StaticDashboardViewer
+				title="Metrics"
 				projectId={metrics.projectId}
 				definition={metrics.definition}
 				scopeKey="admin-metrics"

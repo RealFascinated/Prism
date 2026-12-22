@@ -16,6 +16,7 @@ import {
 	type ServerTelemetry,
 } from "@/lib/queries/server-analytics"
 import type { MinecraftServer } from "@/lib/queries/servers"
+import type { GamePageSearch } from "@/lib/queries/game-page"
 import type { TimeRange } from "@/lib/time-range"
 import { TablePanel } from "./page-kit"
 
@@ -24,6 +25,7 @@ type NetworkServersTableProps = {
 	servers: readonly MinecraftServer[]
 	serverId: string | undefined
 	range: TimeRange
+	search: GamePageSearch
 	pin: PresencePin | undefined
 	now: number
 	refetchInterval: number | false
@@ -101,6 +103,7 @@ export function NetworkServersTable(props: NetworkServersTableProps) {
 				emptyMessage="No servers have registered with this project yet."
 			>
 				<ServersTable
+					search={props.search}
 					rows={rows}
 					onlineByServer={serverOnlineCounts(
 						props.servers,

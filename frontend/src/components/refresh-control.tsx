@@ -45,7 +45,7 @@ export function RefreshControl({
 						render={
 							<Button
 								variant="outline"
-								aria-label="Auto refresh"
+								aria-label={`Auto refresh: ${refreshLabel(interval)}`}
 								className="gap-1 px-2"
 							/>
 						}

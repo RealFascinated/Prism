@@ -158,7 +158,7 @@ export function MembersSection({
 				}}
 				title="Remove this member?"
 				description={`${removing?.displayName} loses access to this project. They stay in the organisation.`}
-				confirmLabel="Remove"
+				confirmLabel="Remove member"
 				destructive
 				onConfirm={async () => {
 					requireOk(

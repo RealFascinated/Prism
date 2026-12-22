@@ -6,12 +6,16 @@ const sizeClasses = {
 	lg: "size-16 rounded-lg text-xl",
 } as const
 
+/**
+ * Each tile pairs its chart colour with the initials colour that reaches at least
+ * 5:1 contrast in that theme (measured from the OKLCH tokens in styles.css).
+ */
 const tileColors = [
-	"bg-chart-1",
-	"bg-chart-2",
-	"bg-chart-3",
-	"bg-chart-4",
-	"bg-chart-5",
+	"bg-chart-1 text-black",
+	"bg-chart-2 text-white dark:text-black",
+	"bg-chart-3 text-black",
+	"bg-chart-4 text-white dark:text-black",
+	"bg-chart-5 text-white dark:text-black",
 ] as const
 
 type ProjectIconProps = {
@@ -61,7 +65,7 @@ export function ProjectIcon({
 		<span
 			aria-hidden
 			className={cn(
-				"flex shrink-0 items-center justify-center font-semibold text-white",
+				"flex shrink-0 items-center justify-center font-semibold",
 				tileColorOf(project.id),
 				sizeClasses[size],
 				className

@@ -63,9 +63,10 @@ export function DomainsPage({
 	)
 
 	const gameAnalyticsKey = ["projects", projectId, "game-analytics"] as const
-	const loading =
-		useIsFetching({ queryKey: gameAnalyticsKey }) > 0 ||
+	const analyticsFetching = useIsFetching({ queryKey: gameAnalyticsKey }) > 0
+	const domainsFetching =
 		useIsFetching({ queryKey: queryKeys.minecraftDomains(projectId) }) > 0
+	const loading = analyticsFetching || domainsFetching
 	const refreshAll = () => {
 		void queryClient.invalidateQueries({ queryKey: gameAnalyticsKey })
 		void queryClient.invalidateQueries({

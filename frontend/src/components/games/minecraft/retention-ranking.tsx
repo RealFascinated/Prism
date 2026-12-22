@@ -1,27 +1,20 @@
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import { GameQueryState } from "@/components/game-query-state"
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { countryName } from "@/lib/game-values"
+import { unknownLabel } from "@/lib/game-values"
 import { minecraftDomainsQuery } from "@/lib/queries/domains"
-import { groupLabelOf, missingGroups } from "@/lib/queries/players"
+import { groupLabelOf } from "@/lib/queries/players"
 import {
 	type RetentionRankingRow,
 	retentionRankingQuery,
 } from "@/lib/queries/retention-ranking"
 import {
+	BarList,
+	CountryLabel,
 	figure,
-	panelTableClassName,
 	processingMessage,
-	TablePanel,
+	ListPanel,
 } from "./page-kit"
 import type { PlayerSectionProps } from "./player-activity"
 import { domainLabel } from "./network-rankings"
@@ -49,7 +42,7 @@ function rankText(row: RetentionRankingRow): string {
 /**
  * Countries and join domains ranked by how many of their new players came back by day 7. The
  * server applies the sample floor, ordering and limit; rows under the floor are listed but not
- * ranked. Unknown and Unattributed rows stay in the table, after the named groups.
+ * ranked. Rows with no country or domain appear after the named groups.
  *
  * @param props.section the page's section props
  */
@@ -84,15 +77,16 @@ export function RetentionRankingCard({
 	const rows = query.data?.rows ?? []
 	const building = query.data !== undefined && query.data.status !== "ok"
 	const labelOf = (group: string) => {
-		if (missingGroups.has(group)) {
-			return groupLabelOf(group)
+		const groupLabel = groupLabelOf(group)
+		const value =
+			group === "" || groupLabel === "Unattributed" ? unknownLabel : groupLabel
+		if (dimension === "join_host") {
+			return domainLabel(value, displayNames)
 		}
-		return dimension === "join_host"
-			? domainLabel(group, displayNames)
-			: countryName(group, section.locale)
+		return <CountryLabel code={value} locale={section.locale} />
 	}
 	return (
-		<TablePanel
+		<ListPanel
 			title="Day 7 return by"
 			action={
 				<Tabs
@@ -110,7 +104,6 @@ export function RetentionRankingCard({
 			}
 		>
 			<GameQueryState
-				layout="table"
 				pending={!section.ready || query.isPending}
 				error={query.error}
 				onRetry={() => void query.refetch()}
@@ -119,47 +112,26 @@ export function RetentionRankingCard({
 				empty={rows.length === 0}
 				emptyMessage="No new players in this range."
 			>
-				<Table className={panelTableClassName}>
-					<caption className="sr-only">
-						Day 7 return of new players, ranked by return rate
-					</caption>
-					<TableHeader>
-						<TableRow>
-							<TableHead scope="col">Rank</TableHead>
-							<TableHead scope="col">{dimensionLabels[dimension]}</TableHead>
-							<TableHead scope="col" className="text-right">
-								Players
-							</TableHead>
-							<TableHead scope="col" className="text-right">
-								Day 7
-							</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{rows.map((row) => (
-							<TableRow key={row.group}>
-								<TableCell className="text-muted-foreground tabular-nums">
+				<BarList
+					header={[dimensionLabels[dimension], "Players", "Day 7"]}
+					rows={rows.map((row) => ({
+						key: row.group,
+						label: (
+							<span className="flex items-center gap-2">
+								<span className="shrink-0 text-xs text-muted-foreground tabular-nums">
 									{rankText(row)}
-								</TableCell>
-								<TableCell className="font-medium">
-									{labelOf(row.group)}
-								</TableCell>
-								<TableCell className="text-right tabular-nums">
-									{figure(row.cohort_size ?? null, "number", 0, section.locale)}
-								</TableCell>
-								<TableCell className="text-right tabular-nums">
-									{figure(
-										row.retention ?? null,
-										"percent_unit",
-										1,
-										section.locale
-									)}
-								</TableCell>
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
+								</span>
+								<span className="min-w-0 truncate">{labelOf(row.group)}</span>
+							</span>
+						),
+						weight: row.cohort_size ?? null,
+						cells: [
+							figure(row.cohort_size ?? null, "number", 0, section.locale),
+							figure(row.retention ?? null, "percent_unit", 1, section.locale),
+						],
+					}))}
+				/>
 			</GameQueryState>
-		</TablePanel>
+		</ListPanel>
 	)
 }

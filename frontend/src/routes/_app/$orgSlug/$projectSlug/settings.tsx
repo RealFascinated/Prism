@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { ArchiveIcon } from "lucide-react"
 import { z } from "zod"
@@ -51,6 +52,13 @@ export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/settings")({
 		}
 	},
 	component: ProjectSettingsPage,
+	head: ({ match }) => ({
+		meta: [
+			{
+				title: pageTitle(`Project settings · ${match.context.project.name}`),
+			},
+		],
+	}),
 })
 
 function ProjectSettingsPage() {

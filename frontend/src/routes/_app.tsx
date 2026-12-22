@@ -48,7 +48,7 @@ function AppShell() {
 					{fullWidth ? (
 						<Outlet />
 					) : (
-						<div className="mx-auto w-full max-w-6xl">
+						<div className="w-full max-w-6xl">
 							<Outlet />
 						</div>
 					)}

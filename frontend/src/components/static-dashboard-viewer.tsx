@@ -4,6 +4,7 @@ import { DashboardGrid } from "@/components/dashboard-grid"
 import { DashboardPanel } from "@/components/dashboard-panel"
 import { DashboardRow } from "@/components/dashboard-row"
 import { EmptyState } from "@/components/empty-state"
+import { PageTitle } from "@/components/page-header"
 import { PageToolbar } from "@/components/page-toolbar"
 import { RefreshControl } from "@/components/refresh-control"
 import { TimeRangePicker } from "@/components/time-range-picker"
@@ -25,6 +26,7 @@ import { queryKeys } from "@/lib/queries/keys"
 const ignoreLayout = () => {}
 
 type StaticDashboardViewerProps = {
+	title: string
 	projectId: string
 	definition: DashboardDefinition
 	/** Names this dashboard in the query cache; it must differ between static dashboards of one project. */
@@ -41,6 +43,7 @@ type StaticDashboardViewerProps = {
  * collapsing a row lasts until the page is left.
  */
 export function StaticDashboardViewer({
+	title,
 	projectId,
 	definition,
 	scopeKey,
@@ -108,20 +111,25 @@ export function StaticDashboardViewer({
 	return (
 		<div className="flex flex-col gap-4">
 			<PageToolbar
-				start={variables.map((variable) => (
-					<VariableCombobox
-						key={variable.name}
-						projectId={projectId}
-						label={variable.label ?? variable.name}
-						property={variable.property}
-						actorKind={variable.actor_kind}
-						dimensionKey={variable.property}
-						value={variableValues[variable.name]}
-						onValueChange={(next) =>
-							onSearchChange({ vars: { ...chosen, [variable.name]: next } })
-						}
-					/>
-				))}
+				start={
+					<>
+						<PageTitle>{title}</PageTitle>
+						{variables.map((variable) => (
+							<VariableCombobox
+								key={variable.name}
+								projectId={projectId}
+								label={variable.label ?? variable.name}
+								property={variable.property}
+								actorKind={variable.actor_kind}
+								dimensionKey={variable.property}
+								value={variableValues[variable.name]}
+								onValueChange={(next) =>
+									onSearchChange({ vars: { ...chosen, [variable.name]: next } })
+								}
+							/>
+						))}
+					</>
+				}
 			>
 				<TimeRangePicker
 					range={timeRange}

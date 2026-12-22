@@ -69,6 +69,7 @@ export function OnlineChartCard(props: OnlineChartProps) {
 		>
 			<GameQueryState {...state} notices={[]} layout="chart">
 				<TimeSeriesChart
+					label="Players online"
 					className="h-full w-full"
 					areaFill="flat"
 					yAxis={{ min: 0 }}
@@ -84,7 +85,13 @@ export function OnlineChartCard(props: OnlineChartProps) {
 						{ name: "Online", values: ccu },
 						...(overlay === undefined
 							? []
-							: [{ name: "Previous period", values: overlay }]),
+							: [
+									{
+										name: "Online (previous period)",
+										previousOf: "Online",
+										values: overlay,
+									},
+								]),
 					]}
 					legend={overlay === undefined ? "hidden" : "top"}
 					format={{ id: "number", decimals: 0 }}

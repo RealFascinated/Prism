@@ -4,11 +4,13 @@ import {
 	buildLegendOption,
 	chartGridInset,
 	legendHeight,
+	chartFontFamily,
 	readToken,
 	rgba,
 	seriesPalette,
 } from "@/lib/chart-theme"
 import { formatValue } from "@/lib/formats"
+import { linePointSymbol } from "@/lib/time-series-points"
 import { tooltipHtml } from "@/lib/tooltip-rows"
 import { useLazyChart } from "@/lib/use-lazy-chart"
 
@@ -79,13 +81,17 @@ export function RetentionCurve({
 					{
 						color: palette,
 						backgroundColor: "transparent",
-						textStyle: { color: muted, fontFamily: "inherit", fontSize: 12 },
+						textStyle: {
+							color: muted,
+							fontFamily: chartFontFamily,
+							fontSize: 12,
+						},
 						animation: false,
 						grid: {
 							left: chartGridInset,
 							right: chartGridInset,
 							top: showLegend ? legendHeight : chartGridInset,
-							bottom: chartGridInset,
+							bottom: 6,
 							outerBoundsMode: "same",
 							outerBoundsContain: "axisLabel",
 						},
@@ -130,7 +136,13 @@ export function RetentionCurve({
 							boundaryGap: false,
 							axisLine: { show: false },
 							axisTick: { show: false },
-							axisLabel: { color: muted, hideOverlap: true, margin: 10 },
+							axisLabel: {
+								color: muted,
+								hideOverlap: true,
+								alignMinLabel: "left",
+								alignMaxLabel: "right",
+								margin: 10,
+							},
 							splitLine: {
 								show: true,
 								lineStyle: { color: rgba(border, 0.35) },
@@ -150,19 +162,29 @@ export function RetentionCurve({
 							},
 							splitLine: { lineStyle: { color: rgba(border, 0.6) } },
 						},
-						series: latest.lines.map((line, index) => ({
-							name: line.name,
-							type: "line",
-							data: line.values,
-							showSymbol: false,
-							connectNulls: false,
-							lineStyle: { width: 2 },
-							areaStyle:
-								latest.lines.length === 1
-									? { color: rgba(seriesPalette(1)[0], 0.12) }
-									: undefined,
-							z: latest.lines.length - index,
-						})),
+						series: latest.lines.map((line, index) => {
+							const pointCount = line.values.filter(
+								(value) => value !== null
+							).length
+							return {
+								name: line.name,
+								type: "line",
+								data: line.values,
+								symbol: (_value: unknown, params: { dataIndex: number }) =>
+									linePointSymbol(
+										pointCount,
+										line.values[params.dataIndex - 1] == null &&
+											line.values[params.dataIndex + 1] == null
+									),
+								connectNulls: false,
+								lineStyle: { width: 2 },
+								areaStyle:
+									latest.lines.length === 1
+										? { color: rgba(seriesPalette(1)[0], 0.12) }
+										: undefined,
+								z: latest.lines.length - index,
+							}
+						}),
 					},
 					{ notMerge: true, lazyUpdate: true }
 				)
@@ -183,7 +205,14 @@ export function RetentionCurve({
 	return (
 		<div
 			role="img"
-			aria-label={emptyMessage ?? "Return curve by day after first entry"}
+			aria-label="Return curve by day after first entry"
+			aria-description={
+				emptyMessage ??
+				`Return rates through day ${horizon} for ${lines
+					.slice(0, 5)
+					.map((line) => line.name)
+					.join(", ")}.`
+			}
 			className={cn(
 				"relative h-full min-h-0 w-full overflow-hidden",
 				className

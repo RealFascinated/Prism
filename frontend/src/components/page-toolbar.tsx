@@ -6,7 +6,7 @@ type PageToolbarProps = {
 }
 
 /**
- * Sticky bar under the app header: `start` on the left, controls on the right, wrapping to two rows when narrow.
+ * Sticky bar under the app header: `start` on the left, controls on the right; below `md` they wrap to further rows that all start at the left edge.
  * Its bottom padding is the only gap (tighter below `md`, where the shell padding is 12px instead of 16px) to the content below; the negative bottom margin cancels the parent's flex gap.
  */
 export function PageToolbar({ start, children }: PageToolbarProps) {
@@ -15,7 +15,7 @@ export function PageToolbar({ start, children }: PageToolbarProps) {
 			<div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
 				{start}
 			</div>
-			<div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+			<div className="flex flex-wrap items-center gap-1.5 md:ml-auto md:justify-end">
 				{children}
 			</div>
 		</div>

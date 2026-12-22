@@ -15,13 +15,14 @@ import { CopyButton } from "@/components/copy-button"
 import { EmptyState } from "@/components/empty-state"
 import { useLocale } from "@/components/locale-provider"
 import { SecretRevealDialog } from "@/components/secret-reveal-dialog"
-import { SettingsList, SettingsSection } from "@/components/settings-section"
+import { SettingsList } from "@/components/settings-section"
 import { SettingsRow } from "@/components/settings-row"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
 	displayScopes,
 	expiryDays,
@@ -52,15 +53,15 @@ export function AccessTokensSection() {
 	const [revoking, setRevoking] = useState<AccessToken>()
 
 	return (
-		<SettingsSection
-			title="Access tokens"
-			description="Tokens let tools like Claude Code use your dashboards."
-			action={
+		<div className="flex flex-col gap-5">
+			<div className="flex flex-wrap items-center justify-between gap-3">
+				<p className="text-muted-foreground">
+					Use tokens to connect tools to your dashboards.
+				</p>
 				<Button size="sm" onClick={() => setCreateOpen(true)}>
 					Create token
 				</Button>
-			}
-		>
+			</div>
 			{tokens.data.length === 0 && (
 				<EmptyState
 					title="No access tokens yet"
@@ -110,7 +111,7 @@ export function AccessTokensSection() {
 					toast.success("Token revoked.")
 				}}
 			/>
-		</SettingsSection>
+		</div>
 	)
 }
 
@@ -122,7 +123,7 @@ function AccessTokenRow({
 	onRevoke: () => void
 }) {
 	const locale = useLocale()
-	const projectCount = token.projectIds?.length ?? 0
+	const projectIds = token.projectIds
 	return (
 		<SettingsRow>
 			<div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -138,9 +139,9 @@ function AccessTokenRow({
 					{token.tokenPrefix}…
 				</span>
 				<span className="text-xs text-muted-foreground">
-					{projectCount === 0
+					{!projectIds
 						? "All your projects"
-						: `${projectCount} project${projectCount === 1 ? "" : "s"}`}
+						: `${projectIds.length} project${projectIds.length === 1 ? "" : "s"}`}
 				</span>
 			</div>
 			<div className="flex flex-col gap-0.5 text-xs text-muted-foreground sm:text-right">
@@ -196,6 +197,8 @@ function CreatedTokenDialog({
 	)
 }
 
+type ProjectAccess = "selected" | "all"
+
 type CreateTokenDialogProps = {
 	open: boolean
 	onOpenChange: (open: boolean) => void
@@ -227,14 +230,30 @@ function CreateTokenDialog({
 	const [name, setName] = useState("")
 	const [read, setRead] = useState(true)
 	const [write, setWrite] = useState(false)
+	const [projectAccess, setProjectAccess] = useState<ProjectAccess>("selected")
 	const [projectIds, setProjectIds] = useState<string[]>([])
 	const [expiry, setExpiry] = useState<ExpiryValue>("90")
 	const scopes = selectedScopes(read, write)
+	const hasProjectChoice = projectAccess === "all" || projectIds.length > 0
+	let projectHelp: string | undefined
+	if (projectAccess === "all") {
+		projectHelp = "Includes projects you get access to later."
+	} else if (projectResults.some((result) => result.isError)) {
+		projectHelp = "Some projects could not be loaded. Close this and try again."
+	} else if (
+		projects.length === 0 &&
+		projectResults.every((result) => result.isSuccess)
+	) {
+		projectHelp = "You have no projects yet."
+	} else if (projectIds.length === 0) {
+		projectHelp = "Choose at least one project."
+	}
 
 	const reset = () => {
 		setName("")
 		setRead(true)
 		setWrite(false)
+		setProjectAccess("selected")
 		setProjectIds([])
 		setExpiry("90")
 	}
@@ -246,7 +265,7 @@ function CreateTokenDialog({
 					body: {
 						name: name.trim(),
 						scopes,
-						projectIds: projectIds.length > 0 ? projectIds : undefined,
+						projectIds: projectAccess === "all" ? undefined : projectIds,
 						expiresInDays: expiryDays(expiry),
 					},
 				})
@@ -278,7 +297,9 @@ function CreateTokenDialog({
 			pending={create.isPending}
 			submitLabel="Create token"
 			pendingLabel="Creating…"
-			submitDisabled={name.trim() === "" || scopes.length === 0}
+			submitDisabled={
+				name.trim() === "" || scopes.length === 0 || !hasProjectChoice
+			}
 		>
 			<Field>
 				<FieldLabel htmlFor="token-name">Name</FieldLabel>
@@ -308,11 +329,36 @@ function CreateTokenDialog({
 				</label>
 			</Field>
 			<Field>
-				<FieldLabel>Projects</FieldLabel>
-				<p className="text-xs text-muted-foreground">
-					Leave all off to allow every project.
-				</p>
-				{projects.length > 0 && (
+				<FieldLabel id="token-projects-label">Projects</FieldLabel>
+				<ToggleGroup
+					variant="outline"
+					aria-labelledby="token-projects-label"
+					className="grid w-full grid-cols-2"
+					value={[projectAccess]}
+					onValueChange={(next) => {
+						const chosen = next[0]
+						if (chosen === "selected" || chosen === "all") {
+							setProjectAccess(chosen)
+						}
+					}}
+				>
+					<ToggleGroupItem
+						value="selected"
+						className="aria-pressed:border-primary aria-pressed:bg-muted aria-pressed:ring-1 aria-pressed:ring-primary"
+					>
+						Selected projects
+					</ToggleGroupItem>
+					<ToggleGroupItem
+						value="all"
+						className="aria-pressed:border-primary aria-pressed:bg-muted aria-pressed:ring-1 aria-pressed:ring-primary"
+					>
+						All projects
+					</ToggleGroupItem>
+				</ToggleGroup>
+				{projectHelp && (
+					<p className="text-xs text-muted-foreground">{projectHelp}</p>
+				)}
+				{projectAccess === "selected" && projects.length > 0 && (
 					<ul className="max-h-40 divide-y overflow-y-auto rounded-md border">
 						{projects.map((project) => (
 							<li key={project.id}>
@@ -337,7 +383,7 @@ function CreateTokenDialog({
 				)}
 			</Field>
 			<Field>
-				<FieldLabel htmlFor="token-expiry">Expires</FieldLabel>
+				<FieldLabel htmlFor="token-expiry">Expires (optional)</FieldLabel>
 				<OptionSelect
 					id="token-expiry"
 					className="w-full"

@@ -54,6 +54,7 @@ export function TimeRangePicker({
 	const [open, setOpen] = useState(false)
 	const locale = useLocale()
 	const now = new Date()
+	const rangeLabel = formatTimeRange(range, now, locale)
 	const canShiftForward = shiftTimeRange(range, "forward", now) !== null
 	const canZoomOut = zoomOutTimeRange(range, now) !== null
 
@@ -69,15 +70,13 @@ export function TimeRangePicker({
 				render={
 					<Button
 						variant="outline"
-						aria-label="Choose time range"
+						aria-label={`Choose time range: ${rangeLabel}`}
 						className="max-w-56 min-w-0 gap-1.5 px-2.5"
 					/>
 				}
 			>
 				<ClockIcon className="text-muted-foreground" />
-				<span className="truncate num">
-					{formatTimeRange(range, now, locale)}
-				</span>
+				<span className="truncate num">{rangeLabel}</span>
 				<ChevronDownIcon className="text-muted-foreground" />
 			</PopoverTrigger>
 			<PopoverContent

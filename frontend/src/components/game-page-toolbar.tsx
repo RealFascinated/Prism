@@ -48,7 +48,7 @@ export function GamePageToolbar({
 	return (
 		<PageToolbar
 			start={
-				<div className="flex min-w-0 items-center gap-2">
+				<div className="flex min-w-0 items-center gap-2 max-md:flex-wrap">
 					<PageTitle>{title}</PageTitle>
 					{titleAccessory}
 				</div>

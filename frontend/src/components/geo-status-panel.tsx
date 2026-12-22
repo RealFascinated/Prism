@@ -1,4 +1,6 @@
 import type { components } from "@/api/schema"
+import { useLocale } from "@/components/locale-provider"
+import { formatDate, formatDateTime } from "@/lib/format"
 
 type GeoStatus = components["schemas"]["GeoStatusResponse"]
 type Availability = NonNullable<GeoStatus["availability"]>
@@ -18,20 +20,30 @@ const AVAILABILITY_HELP: Record<Availability, string> = {
  * required wherever the GeoLite2 database is in use, so it lives here and in the deployment docs.
  */
 export function GeoStatusPanel({ status }: { status: GeoStatus }) {
+	const locale = useLocale()
 	return (
-		<section aria-labelledby="geo-status-heading" className="space-y-2 text-sm">
+		<section
+			aria-labelledby="geo-status-heading"
+			className="space-y-2 rounded-lg border bg-card p-4 text-sm"
+		>
 			<h2 id="geo-status-heading" className="font-medium">
 				Geography
 			</h2>
 			<dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
 				<dt className="text-muted-foreground">Status</dt>
-				<dd>{status.availability}</dd>
+				<dd>
+					{status.availability[0].toUpperCase() + status.availability.slice(1)}
+				</dd>
 				<dt className="text-muted-foreground">Edition</dt>
 				<dd>{status.edition ?? "None"}</dd>
 				<dt className="text-muted-foreground">Build date</dt>
-				<dd>{formatInstant(status.buildDate)}</dd>
+				<dd>{formatDate(status.buildDate ?? undefined, locale)}</dd>
 				<dt className="text-muted-foreground">Last refresh</dt>
-				<dd>{formatInstant(status.lastRefresh)}</dd>
+				<dd>
+					{status.lastRefresh
+						? formatDateTime(status.lastRefresh, locale)
+						: "Never"}
+				</dd>
 			</dl>
 			<p className="text-muted-foreground">
 				{AVAILABILITY_HELP[status.availability]}
@@ -46,8 +58,4 @@ export function GeoStatusPanel({ status }: { status: GeoStatus }) {
 			</p>
 		</section>
 	)
-}
-
-function formatInstant(value: string | null | undefined): string {
-	return value ? new Date(value).toLocaleString() : "Never"
 }

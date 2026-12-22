@@ -1,4 +1,5 @@
-import type { ReactNode } from "react"
+import { Button } from "@/components/ui/button"
+import type { ReactElement, ReactNode } from "react"
 import {
 	Empty,
 	EmptyContent,
@@ -22,5 +23,25 @@ export function EmptyState({ title, description, children }: EmptyStateProps) {
 			</EmptyHeader>
 			{children && <EmptyContent>{children}</EmptyContent>}
 		</Empty>
+	)
+}
+
+export function EntityNotFound({
+	title,
+	description,
+	back,
+	label,
+}: {
+	title: string
+	description?: string
+	back: ReactElement
+	label: string
+}) {
+	return (
+		<EmptyState title={title} description={description}>
+			<Button variant="outline" nativeButton={false} render={back}>
+				{label}
+			</Button>
+		</EmptyState>
 	)
 }

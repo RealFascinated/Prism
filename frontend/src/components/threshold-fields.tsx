@@ -8,7 +8,7 @@ import {
 } from "react-hook-form"
 import { OptionSelect } from "@/components/option-select"
 import { Button } from "@/components/ui/button"
-import { FieldError } from "@/components/ui/field"
+import { Field, FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import type { PanelFormValues } from "@/lib/panel-form"
 import {
@@ -41,7 +41,7 @@ export function ThresholdFields({
 	return (
 		<div className="flex flex-col gap-2">
 			{rules.fields.map((item, index) => (
-				<div key={item.id} className="flex flex-col gap-1">
+				<Field key={item.id} className="gap-1">
 					<div className="flex items-center gap-2">
 						<Controller
 							control={control}
@@ -93,7 +93,7 @@ export function ThresholdFields({
 						</Button>
 					</div>
 					<FieldError errors={[rowErrors?.[index]?.value]} />
-				</div>
+				</Field>
 			))}
 			<Button
 				type="button"

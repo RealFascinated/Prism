@@ -6,9 +6,8 @@ import { humanize } from "@/lib/display"
 import { minecraftServersQuery } from "@/lib/queries/servers"
 import { serverOptionsOf } from "./server-select"
 import { WeekGrid } from "./activity-grid"
-import { PlayerHistory } from "./player-history"
+import { deathCauseLabel, PlayerHistory } from "./player-history"
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
-import { EmptyState } from "@/components/empty-state"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
 import { GameQueryState } from "@/components/game-query-state"
 import { Timestamp } from "@/components/timestamp"
@@ -181,6 +180,7 @@ function ProfileBody({
 			action={<CopyButton text={actorId} label="Copy UUID" size="xs" />}
 		>
 			<Facts
+				valuePlacement="beside"
 				items={[
 					{
 						label: "UUID",
@@ -213,7 +213,7 @@ function ProfileBody({
 						: []),
 					...traits.map((row) => ({
 						label: humanize(row.key),
-						value: row.value,
+						value: row.key === "platform" ? platformName(row.value) : row.value,
 					})),
 				]}
 			/>
@@ -222,14 +222,16 @@ function ProfileBody({
 	if (!stats || activity.status !== "ok") {
 		return (
 			<PageColumn>
-				{identity}
-				<EmptyState
-					title={
-						activity.status === "building"
+				<div className="w-full max-w-md">{identity}</div>
+				<ListPanel title="Session history">
+					<p className="text-sm text-muted-foreground">
+						{activity.status === "building"
 							? processingMessage
-							: "Session history is unavailable for this range."
-					}
-				/>
+							: activity.status === "ok"
+								? "No sessions in this range."
+								: "Session history is unavailable for this range."}
+					</p>
+				</ListPanel>
 			</PageColumn>
 		)
 	}
@@ -263,7 +265,10 @@ function ProfileBody({
 									? protocolLabelOf(stats.version, protocols.data ?? [])
 									: "–",
 							},
-							{ label: "Client", value: stats.brand ?? "–" },
+							{
+								label: "Client",
+								value: stats.brand ? humanize(stats.brand) : "–",
+							},
 							{
 								label: "Country",
 								value: stats.country ? countryName(stats.country, locale) : "–",
@@ -286,9 +291,7 @@ function ProfileBody({
 							{ label: "Deaths", value: stats.deaths },
 							{
 								label: "Most common cause",
-								value: stats.cause
-									? humanize(stats.cause.replace(/^minecraft:/, ""))
-									: "–",
+								value: stats.cause ? deathCauseLabel(stats.cause) : "–",
 							},
 							{ label: "Votes", value: stats.votes },
 							{

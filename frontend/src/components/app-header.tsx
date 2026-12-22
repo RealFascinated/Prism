@@ -6,7 +6,6 @@ import {
 	BreadcrumbItem,
 	BreadcrumbLink,
 	BreadcrumbList,
-	BreadcrumbPage,
 	BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
 import { DashboardStarButton } from "@/components/dashboard-star-button"
@@ -28,6 +27,14 @@ export function AppHeader() {
 	})
 	const onDashboard = useMatch({
 		from: "/_app/$orgSlug/$projectSlug/dashboards/$dashboardId",
+		shouldThrow: false,
+	})
+	const onPlayer = useMatch({
+		from: "/_app/$orgSlug/$projectSlug/players/$actorId",
+		shouldThrow: false,
+	})
+	const onServer = useMatch({
+		from: "/_app/$orgSlug/$projectSlug/servers/$serverId",
 		shouldThrow: false,
 	})
 	const onMetricsList = useMatch({
@@ -95,20 +102,50 @@ export function AppHeader() {
 	} else if (orgSlug) {
 		crumbs.push({
 			key: "org",
-			label: org?.name ?? orgSlug,
-			link: <Link to="/$orgSlug" params={{ orgSlug }} />,
+			label: org?.name ?? "Organisation not found",
+			link: org && <Link to="/$orgSlug" params={{ orgSlug }} />,
 		})
 	}
-	if (projectSlug) {
+	if (org && projectSlug && !project) {
+		crumbs.push({ key: "page", label: "Project not found" })
+	} else if (org && project) {
 		crumbs.push({
 			key: "project",
-			label: project?.name ?? projectSlug,
+			label: project.name,
 			link: (
 				<Link to="/$orgSlug/$projectSlug" params={{ orgSlug, projectSlug }} />
 			),
 		})
 		if (onDashboard) {
 			crumbs.push({ key: "page", label: dashboard.data?.name ?? "Dashboard" })
+		} else if (onPlayer) {
+			crumbs.push(
+				{
+					key: "section",
+					label: "Players",
+					link: (
+						<Link
+							to="/$orgSlug/$projectSlug/players"
+							params={{ orgSlug, projectSlug }}
+						/>
+					),
+				},
+				{ key: "page", label: onPlayer.loaderData?.name ?? "Player profile" }
+			)
+		} else if (onServer) {
+			crumbs.push(
+				{
+					key: "section",
+					label: "Servers",
+					link: (
+						<Link
+							to="/$orgSlug/$projectSlug/servers"
+							params={{ orgSlug, projectSlug }}
+						/>
+					),
+				},
+				{ key: "page", label: onServer.loaderData?.name ?? "Server" }
+			)
 		} else if (onMetricDetail) {
 			crumbs.push(
 				{
@@ -131,9 +168,16 @@ export function AppHeader() {
 				label: onSettings ? "Settings" : (packPageLabel ?? "Overview"),
 			})
 		}
-	} else if (orgSlug) {
+	} else if (org) {
 		crumbs.push({ key: "page", label: onSettings ? "Settings" : "Projects" })
 	}
+
+	const currentIndex = crumbs.length - 1
+	const parentCrumb = crumbs
+		.slice(0, currentIndex)
+		.filter((crumb) => crumb.link)
+		.at(-1)
+	const parentIndex = parentCrumb ? crumbs.indexOf(parentCrumb) : -1
 
 	return (
 		<header className="flex h-12 shrink-0 items-center gap-2 border-b bg-background px-3 md:px-4">
@@ -142,29 +186,45 @@ export function AppHeader() {
 				<BreadcrumbList className="flex-nowrap">
 					{crumbs.map((crumb, index) => (
 						<Fragment key={crumb.key}>
-							{index > 0 && <BreadcrumbSeparator className="max-sm:hidden" />}
+							{index > 0 && (
+								<BreadcrumbSeparator
+									className={cn(
+										"shrink-0",
+										(index !== currentIndex || parentIndex < 0) &&
+											"max-sm:hidden"
+									)}
+								/>
+							)}
 							<BreadcrumbItem
 								className={cn(
 									"min-w-0",
-									index < crumbs.length - 1 && "max-sm:hidden"
+									index !== currentIndex &&
+										index !== parentIndex &&
+										"max-sm:hidden",
+									index === parentIndex && "max-sm:max-w-[40%] max-sm:shrink-0"
 								)}
 							>
-								{index === crumbs.length - 1 ? (
+								{index === currentIndex ? (
 									<>
-										<BreadcrumbPage className="truncate font-medium">
+										<span
+											aria-current="page"
+											className="truncate font-medium text-foreground"
+										>
 											{crumb.label}
-										</BreadcrumbPage>
-										{onDashboard && project?.id && (
+										</span>
+										{dashboard.data && project?.id && (
 											<DashboardStarButton
 												projectId={project.id}
 												dashboardId={dashboardId}
 											/>
 										)}
 									</>
-								) : (
+								) : crumb.link ? (
 									<BreadcrumbLink className="truncate" render={crumb.link}>
 										{crumb.label}
 									</BreadcrumbLink>
+								) : (
+									<span className="truncate">{crumb.label}</span>
 								)}
 							</BreadcrumbItem>
 						</Fragment>

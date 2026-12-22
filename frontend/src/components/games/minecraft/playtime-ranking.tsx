@@ -1,3 +1,5 @@
+import { cn } from "cn"
+import { entityNameLinkClassName } from "./servers-table"
 import { PlayerHead } from "./player-head"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useParams } from "@tanstack/react-router"
@@ -79,7 +81,10 @@ export function PlaytimeRankingCard({
 								<TableCell>{index + 1}</TableCell>
 								<TableCell>
 									<Link
-										className="inline-flex max-w-full items-center gap-2 align-middle underline underline-offset-4"
+										className={cn(
+											"inline-flex max-w-full items-center gap-2 align-middle",
+											entityNameLinkClassName
+										)}
 										to="/$orgSlug/$projectSlug/players/$actorId"
 										search={section.range}
 										params={{

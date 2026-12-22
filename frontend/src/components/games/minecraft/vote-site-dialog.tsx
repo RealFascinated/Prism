@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
+import { toast } from "sonner"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { FormDialog } from "@/components/form-dialog"
 import { OptionSelect } from "@/components/option-select"
@@ -61,7 +62,12 @@ export function VoteSiteDialog({
 						site.id,
 						buildVoteSiteUpdateRequest(values, site.revision)
 					),
-		onSuccess: () => onOpenChange(false),
+		onSuccess: () => {
+			toast.success(
+				site === undefined ? "Vote site added." : "Vote site saved."
+			)
+			onOpenChange(false)
+		},
 	})
 
 	const submit = () => {
@@ -83,6 +89,9 @@ export function VoteSiteDialog({
 			open
 			onOpenChange={onOpenChange}
 			title={site === undefined ? "Add vote site" : "Edit vote site"}
+			description={
+				site === undefined ? "Use the service name sent with votes." : undefined
+			}
 			onSubmit={submit}
 			error={saveMutation.error}
 			pending={saveMutation.isPending}
@@ -107,7 +116,7 @@ export function VoteSiteDialog({
 				<FieldError>{errors.site}</FieldError>
 			</Field>
 			<Field>
-				<FieldLabel htmlFor="vote-site-name">Name</FieldLabel>
+				<FieldLabel htmlFor="vote-site-name">Name (optional)</FieldLabel>
 				<Input
 					id="vote-site-name"
 					maxLength={64}
@@ -165,11 +174,17 @@ export function VoteSiteRemoveDialog({
 			onOpenChange={onOpenChange}
 			title={`Remove ${site.site}?`}
 			description="Votes from this site stop being recorded, and new votes will not add it back. History already stored stays."
-			confirmLabel="Remove"
+			confirmLabel="Remove vote site"
 			destructive
-			onConfirm={() =>
-				deleteMinecraftVoteSite(queryClient, projectId, site.id, site.revision)
-			}
+			onConfirm={async () => {
+				await deleteMinecraftVoteSite(
+					queryClient,
+					projectId,
+					site.id,
+					site.revision
+				)
+				toast.success("Vote site removed.")
+			}}
 		/>
 	)
 }

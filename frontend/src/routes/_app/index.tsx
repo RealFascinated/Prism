@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title"
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { useState } from "react"
 import { CreateOrgDialog } from "@/components/create-org-dialog"
@@ -9,6 +10,7 @@ import { orgsQuery } from "@/lib/queries/orgs"
 import { readRememberedOrg } from "@/lib/selected-project"
 
 export const Route = createFileRoute("/_app/")({
+	head: () => ({ meta: [{ title: pageTitle("Home") }] }),
 	beforeLoad: async ({ context }) => {
 		const orgs = await context.queryClient.ensureQueryData(orgsQuery)
 		const orgSlug = resolveOrgSlug(orgs, "", readRememberedOrg())

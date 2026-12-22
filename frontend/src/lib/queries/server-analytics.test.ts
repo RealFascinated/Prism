@@ -316,7 +316,7 @@ describe("proxy links", () => {
 			emptyTelemetry
 		)
 		expect(proxy.proxyLink).toEqual({ kind: "notApplicable" })
-		expect(proxyLinkText(proxy.proxyLink)).toBe("—")
+		expect(proxyLinkText(proxy.proxyLink)).toBe("–")
 	})
 })
 

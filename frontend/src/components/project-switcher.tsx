@@ -1,6 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { CheckIcon, ChevronsUpDownIcon, PlusIcon } from "lucide-react"
+import {
+	Building2Icon,
+	CheckIcon,
+	ChevronsUpDownIcon,
+	PlusIcon,
+} from "lucide-react"
 import { useState } from "react"
 import { CreateOrgDialog } from "@/components/create-org-dialog"
 import { CreateProjectDialog } from "@/components/create-project-dialog"
@@ -55,8 +60,12 @@ export function ProjectSwitcher() {
 							{project ? (
 								<ProjectIcon project={project} />
 							) : (
-								<span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-[11px] font-semibold text-primary-foreground">
-									{(title.trim().slice(0, 2) || "?").toUpperCase()}
+								<span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-[11px] font-semibold text-foreground">
+									{org ? (
+										org.name.trim().slice(0, 2).toUpperCase()
+									) : (
+										<Building2Icon aria-hidden className="size-4" />
+									)}
 								</span>
 							)}
 							<span className="flex min-w-0 flex-1 flex-col leading-tight">

@@ -1,9 +1,15 @@
 import { useQuery } from "@tanstack/react-query"
-import { useMemo, useState } from "react"
+import { ArrowDownIcon, ArrowUpIcon } from "lucide-react"
+import { useState } from "react"
 import { GameQueryState } from "@/components/game-query-state"
 import { Hint } from "@/components/hint"
+import { RowMenu } from "@/components/row-menu"
 import { TimeSeriesChart } from "@/components/time-series-chart"
 import { Button } from "@/components/ui/button"
+import {
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu"
 import {
 	Table,
 	TableBody,
@@ -14,7 +20,7 @@ import {
 } from "@/components/ui/table"
 import { withListedDomains } from "@/lib/domain-form"
 import { formatValue } from "@/lib/formats"
-import { unattributedLabel } from "@/lib/game-values"
+import { unknownLabel } from "@/lib/game-values"
 import {
 	type DomainRow,
 	type DomainRowKind,
@@ -56,7 +62,8 @@ type DomainSort = {
 
 /** Unfilled group names, shown in place of a host. */
 const reservedNames: Partial<Record<DomainRowKind, string>> = {
-	unattributed: unattributedLabel,
+	unattributed: unknownLabel,
+	unknown: unknownLabel,
 	other: "Other domains",
 	incomplete: "Incomplete",
 }
@@ -85,12 +92,31 @@ function domainNameOf(
 }
 
 /**
- * A name as one line of text, the detail in parentheses.
+ * Combines missing-domain groups in the chart to match the table's Unknown row.
  *
- * @param name the name and its detail
+ * @param lines the reported trend lines
+ * @return trend lines with a single series for players without a known join domain
  */
-function nameText(name: DomainName): string {
-	return name.detail ? `${name.name} (${name.detail})` : name.name
+function combineUnknownLines(lines: DomainTrendLine[]): DomainTrendLine[] {
+	const unknown = lines.filter(
+		(line) => line.kind === "unattributed" || line.kind === "unknown"
+	)
+	if (unknown.length === 0) {
+		return lines
+	}
+	const bucketCount = Math.max(...unknown.map((line) => line.values.length))
+	const values = Array.from({ length: bucketCount }, (_, bucket) => {
+		const counts = unknown.flatMap((line) => line.values[bucket] ?? [])
+		return counts.length
+			? counts.reduce((total, count) => total + count, 0)
+			: null
+	})
+	return [
+		{ label: unknownLabel, kind: "unknown", values },
+		...lines.filter(
+			(line) => line.kind !== "unattributed" && line.kind !== "unknown"
+		),
+	]
 }
 
 export type DomainsOverviewProps = {
@@ -131,7 +157,7 @@ export function DomainsOverview({
 	onAdd,
 	onEdit,
 	onRemove,
-	tableTitle = "Domains",
+	tableTitle = "Domain stats",
 	chartSize = "main",
 }: DomainsOverviewProps) {
 	const [sort, setSort] = useState<DomainSort>({
@@ -151,30 +177,24 @@ export function DomainsOverview({
 		enabled: compare && previousRange !== null,
 	})
 	const domainsQuery = useQuery(minecraftDomainsQuery(projectId))
-	const domainsByHost = useMemo(
-		() =>
-			new Map(
-				(domainsQuery.data ?? []).flatMap((domain) =>
-					domain.host ? [[domain.host, domain] as const] : []
-				)
-			),
-		[domainsQuery.data]
-	)
 
 	const building = [trendQuery.data, tableQuery.data].some(
 		(response) => response !== undefined && isDomainBuilding(response)
 	)
 	const lines =
 		trendQuery.data && !building ? domainTrendLines(trendQuery.data) : []
-	const previousLines = previousQuery.data
-		? domainTrendLines(previousQuery.data)
-		: []
+	const comparing = compare && previousRange !== null
+	const previousLines =
+		comparing && previousQuery.data
+			? combineUnknownLines(domainTrendLines(previousQuery.data))
+			: []
 	const timestamps = trendQuery.data?.timestamps ?? []
 	const listedDomains = domainsQuery.data ?? []
 	const listedByHost = new Map(
 		listedDomains.map((domain) => [domain.host, domain] as const)
 	)
 	const hasNoDomains = domainsQuery.isSuccess && listedDomains.length === 0
+	const canManageDomains = canEdit && domainsQuery.isSuccess
 	const rows =
 		tableQuery.data && !building
 			? withListedDomains(
@@ -183,7 +203,7 @@ export function DomainsOverview({
 				)
 			: []
 	const nameOfRow = (row: DomainRow) =>
-		domainNameOf(row.label, row.kind, domainsByHost.get(row.label))
+		domainNameOf(row.label, row.kind, listedByHost.get(row.label))
 	const sortedRows = sortDomainRows(
 		rows,
 		(row) => nameOfRow(row).name,
@@ -192,25 +212,27 @@ export function DomainsOverview({
 	)
 
 	const nameOfLine = (line: DomainTrendLine) =>
-		domainNameOf(line.label, line.kind, domainsByHost.get(line.label))
-	const previousValuesOf = (line: DomainTrendLine) => {
+		domainNameOf(line.label, line.kind, listedByHost.get(line.label))
+	const chartLines = combineUnknownLines(lines).flatMap((line) => {
+		const name = nameOfLine(line).name
+		const current = { name, values: [...line.values] }
 		const previous = previousLines.find(
 			(candidate) => candidate.label === line.label
 		)
-		return Array.from(
-			{ length: timestamps.length },
-			(_, bucket) => previous?.values[bucket] ?? null
-		)
-	}
-	const chartLines = lines.flatMap((line) => {
-		const name = nameText(nameOfLine(line))
-		const current = { name, values: [...line.values] }
-		return compare
-			? [
-					current,
-					{ name: `${name} (previous period)`, values: previousValuesOf(line) },
-				]
-			: [current]
+		if (previous === undefined) {
+			return [current]
+		}
+		return [
+			current,
+			{
+				name: `${name} (previous period)`,
+				previousOf: name,
+				values: Array.from(
+					{ length: timestamps.length },
+					(_, bucket) => previous.values[bucket] ?? null
+				),
+			},
+		]
 	})
 	const instants = resolveAt(range, new Date(now))
 
@@ -221,182 +243,221 @@ export function DomainsOverview({
 				: { key, direction: key === "name" ? "asc" : "desc" }
 		)
 	}
-	const sortHeader = (key: DomainSortKey, text: string) => (
-		<Button
-			variant="ghost"
-			size="sm"
-			className="-mx-2 h-auto px-2 py-1"
-			onClick={() => toggleSort(key)}
-		>
-			{text}
-			{sort.key === key && (sort.direction === "asc" ? " ↑" : " ↓")}
-		</Button>
-	)
+	const sortHeader = (key: DomainSortKey, text: string) => {
+		const active = sort.key === key
+		const SortIcon = sort.direction === "asc" ? ArrowUpIcon : ArrowDownIcon
+		return (
+			<TableHead
+				scope="col"
+				className={key === "name" ? undefined : "text-right"}
+				aria-sort={
+					active
+						? sort.direction === "asc"
+							? "ascending"
+							: "descending"
+						: undefined
+				}
+			>
+				<button
+					type="button"
+					className="inline-flex items-center gap-1 hover:text-foreground focus-visible:outline-ring max-md:min-h-10"
+					onClick={() => toggleSort(key)}
+				>
+					{text}
+					{active && <SortIcon aria-hidden className="size-3" />}
+				</button>
+			</TableHead>
+		)
+	}
 
 	const figure = (value: number | null) =>
 		value === null ? "–" : formatValue(value, "number", 0, locale)
 
-	if (hasNoDomains) {
-		return (
-			<ChartPanel size={chartSize}>
-				<div className="flex h-full flex-col items-center justify-center gap-4 text-center">
-					<p className="text-muted-foreground">
-						{canEdit
-							? "Add the domains players join through"
-							: "No join domains are configured."}
-					</p>
-					{canEdit && onAdd !== undefined && (
-						<Button onClick={() => onAdd()}>Add domain</Button>
-					)}
-				</div>
-			</ChartPanel>
-		)
-	}
+	const showChart = !(
+		hasNoDomains &&
+		trendQuery.isSuccess &&
+		tableQuery.isSuccess &&
+		!building &&
+		lines.length === 0 &&
+		rows.length === 0 &&
+		!comparing
+	)
 
 	return (
 		<>
-			<ChartPanel title="New players by domain" size={chartSize}>
-				<GameQueryState
-					layout="chart"
-					pending={trendQuery.isPending && !building}
-					error={trendQuery.error}
-					onRetry={() => void trendQuery.refetch()}
-					empty={building || lines.length === 0}
-					emptyMessage={
-						building
-							? processingMessage
-							: "No players joined through a domain in this range."
-					}
-				>
-					<TimeSeriesChart
-						className="h-full w-full"
-						timestamps={[...timestamps]}
-						bucketSeconds={86400}
-						from={Math.floor(instants.from.getTime() / 1000)}
-						to={Math.floor(instants.to.getTime() / 1000)}
-						series={chartLines}
-						areaFill="flat"
-						yAxis={{ min: 0 }}
-						legend="top"
-						format={{ id: "number", decimals: 0 }}
-						locale={locale}
-					/>
-				</GameQueryState>
-			</ChartPanel>
+			{showChart && (
+				<ChartPanel title="New players by domain" size={chartSize}>
+					<div className="flex h-full flex-col gap-2">
+						{comparing && previousQuery.isError && (
+							<GameQueryState
+								pending={false}
+								error={previousQuery.error}
+								errorMessage="Could not load the previous period."
+								onRetry={() => void previousQuery.refetch()}
+								empty={false}
+							>
+								{null}
+							</GameQueryState>
+						)}
+						<GameQueryState
+							layout="chart"
+							className="min-h-0 flex-1"
+							pending={trendQuery.isPending && !building}
+							error={trendQuery.error}
+							onRetry={() => void trendQuery.refetch()}
+							empty={building || lines.length === 0}
+							emptyMessage={
+								building
+									? processingMessage
+									: "No players joined through a domain in this range."
+							}
+						>
+							<TimeSeriesChart
+								className="h-full w-full"
+								timestamps={[...timestamps]}
+								bucketSeconds={86400}
+								from={Math.floor(instants.from.getTime() / 1000)}
+								to={Math.floor(instants.to.getTime() / 1000)}
+								series={chartLines}
+								areaFill="flat"
+								yAxis={{ min: 0 }}
+								legend="top"
+								format={{ id: "number", decimals: 0 }}
+								locale={locale}
+							/>
+						</GameQueryState>
+					</div>
+				</ChartPanel>
+			)}
 
 			<TablePanel
 				title={tableTitle}
 				action={
-					canEdit && onAdd !== undefined ? (
+					canManageDomains && onAdd !== undefined ? (
 						<Button size="sm" onClick={() => onAdd()}>
 							Add domain
 						</Button>
 					) : undefined
 				}
 			>
-				<GameQueryState
-					layout="table"
-					pending={tableQuery.isPending && !building}
-					error={tableQuery.error}
-					onRetry={() => void tableQuery.refetch()}
-					empty={building || rows.length === 0}
-					emptyMessage={
-						building
-							? processingMessage
-							: "No players joined through a domain in this range."
-					}
-				>
-					<Table className={panelTableClassName}>
-						<TableHeader>
-							<TableRow>
-								<TableHead>{sortHeader("name", "Domain")}</TableHead>
-								<TableHead className="text-right">
+				{(domainsQuery.isPending || domainsQuery.isError) && (
+					<GameQueryState
+						layout="table"
+						pending={domainsQuery.isPending}
+						error={domainsQuery.error}
+						errorMessage="Could not load the domain list."
+						onRetry={() => void domainsQuery.refetch()}
+						empty={false}
+					>
+						{null}
+					</GameQueryState>
+				)}
+				{(domainsQuery.isSuccess || tableQuery.isError || rows.length > 0) && (
+					<GameQueryState
+						layout="table"
+						pending={tableQuery.isPending && !building}
+						error={tableQuery.error}
+						onRetry={() => void tableQuery.refetch()}
+						empty={building || rows.length === 0}
+						emptyMessage={
+							building
+								? processingMessage
+								: hasNoDomains
+									? "No join domains are configured."
+									: "No players joined through a domain in this range."
+						}
+					>
+						<Table className={panelTableClassName}>
+							<TableHeader>
+								<TableRow>
+									{sortHeader("name", "Domain")}
 									{sortHeader("newPlayers", "New players")}
-								</TableHead>
-								<TableHead className="text-right">
 									{sortHeader("retention", "Day 7 return")}
-								</TableHead>
-								{canEdit && (
-									<TableHead>
-										<span className="sr-only">Actions</span>
-									</TableHead>
-								)}
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{sortedRows.map((row) => {
-								const name = nameOfRow(row)
-								const listed =
-									row.kind === "domain"
-										? listedByHost.get(row.label)
-										: undefined
-								const unlisted = row.kind === "domain" && listed === undefined
-								return (
-									<TableRow key={row.label}>
-										<TableCell>
-											<span className="font-medium">{name.name}</span>
-											{name.detail && (
-												<span className="ml-2 text-xs text-muted-foreground">
-													{name.detail}
-												</span>
-											)}
-											{unlisted && (
-												<span className="ml-2 text-xs text-muted-foreground">
-													Not listed
-												</span>
-											)}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{figure(row.newPlayers)}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{row.retention === null ? (
-												<span>{domainRetentionText(row, locale)}</span>
-											) : (
-												<Hint
-													content={`${figure(row.returned)} of ${figure(row.eligible)} returned`}
-												>
-													<span>{domainRetentionText(row, locale)}</span>
-												</Hint>
-											)}
-										</TableCell>
-										{canEdit && (
-											<TableCell className="w-0 text-right whitespace-nowrap">
-												{listed !== undefined && (
-													<>
-														<Button
-															variant="ghost"
-															size="sm"
-															onClick={() => onEdit?.(listed.id)}
-														>
-															Edit
-														</Button>
-														<Button
-															variant="ghost"
-															size="sm"
-															onClick={() => onRemove?.(listed.id)}
-														>
-															Remove
-														</Button>
-													</>
+									{canManageDomains && (
+										<TableHead>
+											<span className="sr-only">Actions</span>
+										</TableHead>
+									)}
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{sortedRows.map((row) => {
+									const name = nameOfRow(row)
+									const listed =
+										row.kind === "domain"
+											? listedByHost.get(row.label)
+											: undefined
+									const unlisted =
+										domainsQuery.isSuccess &&
+										row.kind === "domain" &&
+										listed === undefined
+									return (
+										<TableRow key={row.label}>
+											<TableCell className="whitespace-normal">
+												<span className="font-medium">{name.name}</span>
+												{name.detail && (
+													<span className="text-xs text-muted-foreground max-md:block md:ml-2">
+														{name.detail}
+													</span>
 												)}
 												{unlisted && (
-													<Button
-														variant="ghost"
-														size="sm"
-														onClick={() => onAdd?.(row.label)}
-													>
-														Add
-													</Button>
+													<span className="text-xs text-muted-foreground max-md:block md:ml-2">
+														Not listed
+													</span>
 												)}
 											</TableCell>
-										)}
-									</TableRow>
-								)
-							})}
-						</TableBody>
-					</Table>
-				</GameQueryState>
+											<TableCell className="text-right tabular-nums">
+												{figure(row.newPlayers)}
+											</TableCell>
+											<TableCell className="text-right tabular-nums">
+												{row.retention === null ? (
+													<span>{domainRetentionText(row, locale)}</span>
+												) : (
+													<Hint
+														content={`${figure(row.returned)} of ${figure(row.eligible)} returned`}
+													>
+														<span>{domainRetentionText(row, locale)}</span>
+													</Hint>
+												)}
+											</TableCell>
+											{canManageDomains && (
+												<TableCell className="w-0 text-right">
+													{(listed !== undefined || unlisted) && (
+														<RowMenu label={`Actions for ${name.name}`}>
+															{listed !== undefined && (
+																<>
+																	<DropdownMenuItem
+																		onClick={() => onEdit?.(listed.id)}
+																	>
+																		Edit
+																	</DropdownMenuItem>
+																	<DropdownMenuSeparator />
+																	<DropdownMenuItem
+																		variant="destructive"
+																		onClick={() => onRemove?.(listed.id)}
+																	>
+																		Remove
+																	</DropdownMenuItem>
+																</>
+															)}
+															{unlisted && (
+																<DropdownMenuItem
+																	onClick={() => onAdd?.(row.label)}
+																>
+																	Add
+																</DropdownMenuItem>
+															)}
+														</RowMenu>
+													)}
+												</TableCell>
+											)}
+										</TableRow>
+									)
+								})}
+							</TableBody>
+						</Table>
+					</GameQueryState>
+				)}
 			</TablePanel>
 		</>
 	)

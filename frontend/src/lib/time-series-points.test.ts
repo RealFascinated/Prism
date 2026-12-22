@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test"
 import {
 	capTooltipRows,
 	isWithinSnapReach,
+	lineDataWithPartialEnd,
+	linePointSymbol,
 	pickHoveredSeries,
 	populatedPoints,
 	stackSpans,
@@ -10,17 +12,41 @@ import {
 describe("populatedPoints", () => {
 	test("drops empty buckets, converts to milliseconds and treats missing trailing values as empty", () => {
 		expect(populatedPoints([10, 20, 30], [1, null, 3])).toEqual([
-			{ value: [10000, 1], isolated: true },
-			{ value: [30000, 3], isolated: true },
+			{ value: [10000, 1] },
+			{ value: [30000, 3] },
 		])
-		expect(populatedPoints([1, 2], [4])).toEqual([
-			{ value: [1000, 4], isolated: true },
+		expect(populatedPoints([1, 2], [4])).toEqual([{ value: [1000, 4] }])
+	})
+})
+
+describe("linePointSymbol", () => {
+	test("draws every point of a sparse line and only isolated points of a dense one", () => {
+		expect(linePointSymbol(12)).toBe("circle")
+		expect(linePointSymbol(13)).toBe("none")
+		expect(linePointSymbol(13, true)).toBe("circle")
+	})
+})
+
+describe("lineDataWithPartialEnd", () => {
+	test("breaks the line before a partial last point so its segment can be drawn dashed", () => {
+		const points = populatedPoints([10, 20, 30], [1, 2, 3])
+		expect(lineDataWithPartialEnd(points, true)).toEqual([
+			[10000, 1],
+			[20000, 2],
+			[30000, null],
+			[30000, 3],
 		])
 	})
 
-	test("marks only points without populated neighbours as isolated", () => {
-		const points = populatedPoints([1, 2, 3, 4, 5], [1, 2, null, null, 5])
-		expect(points.map((point) => point.isolated)).toEqual([false, false, true])
+	test("keeps the line whole when the last point is not partial or is the only point", () => {
+		const points = populatedPoints([10, 20], [1, 2])
+		expect(lineDataWithPartialEnd(points, false)).toEqual([
+			[10000, 1],
+			[20000, 2],
+		])
+		expect(lineDataWithPartialEnd(populatedPoints([10], [1]), true)).toEqual([
+			[10000, 1],
+		])
 	})
 })
 

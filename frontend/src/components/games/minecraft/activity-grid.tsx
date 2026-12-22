@@ -65,6 +65,7 @@ export function WeekGrid({
 		<div
 			role="group"
 			aria-label="Activity by weekday and hour"
+			aria-description="Times are in UTC. More saturated cells show more activity."
 			className="flex h-full min-h-0 flex-col gap-1"
 		>
 			<div className="grid grid-cols-[2.5rem_repeat(24,minmax(0,1fr))] gap-px text-xs text-muted-foreground tabular-nums">

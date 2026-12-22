@@ -1,3 +1,4 @@
+import { Field as FieldPrimitive } from "@base-ui/react/field"
 import { useMemo } from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
@@ -41,7 +42,7 @@ function Field({
 	...props
 }: React.ComponentProps<"div"> & VariantProps<typeof fieldVariants>) {
 	return (
-		<div
+		<FieldPrimitive.Root
 			role="group"
 			data-slot="field"
 			data-orientation={orientation}
@@ -70,7 +71,7 @@ function FieldLabel({
 
 function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
 	return (
-		<p
+		<FieldPrimitive.Description
 			data-slot="field-description"
 			className={cn(
 				"text-left text-sm leading-normal font-normal text-muted-foreground group-has-data-horizontal/field:text-balance [[data-variant=legend]+&]:-mt-1.5",
@@ -123,14 +124,15 @@ function FieldError({
 	}
 
 	return (
-		<div
+		<FieldPrimitive.Error
+			match
 			role="alert"
 			data-slot="field-error"
 			className={cn("text-sm font-normal text-destructive", className)}
 			{...props}
 		>
 			{content}
-		</div>
+		</FieldPrimitive.Error>
 	)
 }
 

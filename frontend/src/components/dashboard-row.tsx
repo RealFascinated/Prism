@@ -47,11 +47,11 @@ export const DashboardRow = memo(function RowHeader({
 
 	if (editor) {
 		return (
-			<div className="panel-drag-handle relative -mx-5 flex h-full cursor-grab items-center gap-2 active:cursor-grabbing">
+			<div className="panel-drag-handle relative flex h-full cursor-grab items-center gap-2 active:cursor-grabbing">
 				<Button
 					variant="ghost"
 					size="icon-xs"
-					className="panel-no-drag -ml-1 shrink-0 text-muted-foreground"
+					className="panel-no-drag shrink-0 text-muted-foreground"
 					aria-expanded={!collapsed}
 					aria-label={`${collapsed ? "Expand" : "Collapse"} row ${row.title}`}
 					onClick={toggle}
@@ -106,7 +106,7 @@ export const DashboardRow = memo(function RowHeader({
 	}
 
 	return (
-		<div className="-ml-5 flex h-full min-w-0 items-center @[600px]:-mr-5">
+		<div className="flex h-full min-w-0 items-center">
 			<button
 				type="button"
 				aria-expanded={!collapsed}

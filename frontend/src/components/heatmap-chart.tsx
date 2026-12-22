@@ -1,7 +1,7 @@
 import type { ECharts, EChartsCoreOption } from "echarts/core"
 import { useEffect, useRef } from "react"
 import { cn } from "cn"
-import { readToken, rgba } from "@/lib/chart-theme"
+import { chartFontFamily, readToken, rgba } from "@/lib/chart-theme"
 import {
 	claimTooltip,
 	isTooltipSuppressed,
@@ -26,6 +26,7 @@ type HeatmapChartProps = {
 	format?: ValueFormat
 	locale: string
 	className?: string
+	label?: string
 }
 
 type HeatmapParam = { data?: [number, number, number] }
@@ -52,7 +53,7 @@ function buildOption(
 
 	return {
 		backgroundColor: "transparent",
-		textStyle: { color: muted, fontFamily: "inherit", fontSize: 12 },
+		textStyle: { color: muted, fontFamily: chartFontFamily, fontSize: 12 },
 		animation: false,
 		useUTC: true,
 		grid: {
@@ -188,7 +189,13 @@ export function HeatmapChart(props: HeatmapChartProps) {
 		<div
 			className={cn("relative h-80 min-h-0 w-full overflow-hidden", className)}
 		>
-			<div ref={containerRef} className="absolute inset-0" />
+			<div
+				ref={containerRef}
+				className="absolute inset-0"
+				role="img"
+				aria-label={props.label ?? "Distribution over time"}
+				aria-description={`${props.data.timestamps.length} time buckets and ${props.data.bounds.length - 1} value ranges. More saturated cells show more observations.`}
+			/>
 		</div>
 	)
 }

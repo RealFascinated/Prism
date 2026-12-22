@@ -6,7 +6,6 @@ import {
 	CardContent,
 	CardDescription,
 	CardHeader,
-	CardTitle,
 } from "@/components/ui/card"
 
 export function AuthCard({
@@ -29,7 +28,12 @@ export function AuthCard({
 				</div>
 				<Card>
 					<CardHeader>
-						<CardTitle>{title}</CardTitle>
+						<h1
+							data-slot="card-title"
+							className="font-heading text-[15px] font-semibold"
+						>
+							{title}
+						</h1>
 						<CardDescription>{description}</CardDescription>
 					</CardHeader>
 					<CardContent>{children}</CardContent>

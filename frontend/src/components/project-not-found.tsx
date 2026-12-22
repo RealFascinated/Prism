@@ -1,10 +1,14 @@
-import { EmptyState } from "@/components/empty-state"
+import { Link, useParams } from "@tanstack/react-router"
+import { EntityNotFound } from "@/components/empty-state"
 
 export function ProjectNotFound() {
+	const { orgSlug } = useParams({ from: "/_app/$orgSlug" })
 	return (
-		<EmptyState
+		<EntityNotFound
 			title="Project not found"
 			description="It may not exist, or you may not have access."
+			back={<Link to="/$orgSlug" params={{ orgSlug }} />}
+			label="Back to projects"
 		/>
 	)
 }

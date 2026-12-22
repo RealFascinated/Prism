@@ -190,7 +190,7 @@ export function PanelTypePicker({
 					<ToggleGroupItem
 						key={type}
 						value={type}
-						className="h-auto flex-col gap-2 p-2 aria-pressed:border-primary aria-pressed:bg-muted aria-pressed:ring-1 aria-pressed:ring-primary"
+						className="h-auto flex-col gap-2 p-2 aria-pressed:border-primary aria-pressed:bg-muted aria-pressed:ring-1 aria-pressed:ring-primary max-md:h-auto"
 					>
 						<span className="block h-14 w-full rounded-md bg-card p-1">
 							<Preview />

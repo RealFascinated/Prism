@@ -1,4 +1,12 @@
-import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router"
+import {
+	Link,
+	createFileRoute,
+	notFound,
+	useNavigate,
+} from "@tanstack/react-router"
+import { EntityNotFound } from "@/components/empty-state"
+import { NotFoundPage } from "@/components/error-page"
+import { minecraftServersQuery } from "@/lib/queries/servers"
 import { z } from "zod"
 import { ServerDetail } from "@/components/games/minecraft/server-detail"
 import { projectIsAdmin } from "@/lib/entities"
@@ -18,18 +26,27 @@ export const Route = createFileRoute(
 )({
 	validateSearch: gamePageSearchSchema,
 	staticData: { fullWidth: true },
-	head: () => ({ meta: [{ title: pageTitle("Server") }] }),
 	loaderDeps: ({ search }) => search,
 	loader: async ({ context, params, deps }) => {
-		if (!serverIdSchema.safeParse(params.serverId).success) {
-			throw notFound()
-		}
 		const now = Date.now()
-		const packPage = await guardPackPage(
-			context.queryClient,
-			context.project.id,
-			"servers"
+		await guardPackPage(context.queryClient, context.project.id, "servers")
+		if (!serverIdSchema.safeParse(params.serverId).success) {
+			throw notFound({ data: "server" })
+		}
+		const [active, archived] = await Promise.all([
+			context.queryClient.ensureQueryData(
+				minecraftServersQuery(context.project.id, false)
+			),
+			context.queryClient.ensureQueryData(
+				minecraftServersQuery(context.project.id, true)
+			),
+		])
+		const server = [...active, ...archived].find(
+			(candidate) => candidate.id === params.serverId
 		)
+		if (!server) {
+			throw notFound({ data: "server" })
+		}
 		await prefetchServerDetailPage(
 			context.queryClient,
 			context.project.id,
@@ -37,9 +54,14 @@ export const Route = createFileRoute(
 			deps,
 			now
 		)
-		return { now, packPage: packPage.label }
+		return { now, name: server.name }
 	},
+	notFoundComponent: ({ data }) =>
+		data === "server" ? <ServerNotFound /> : <NotFoundPage />,
 	component: ServerDetailRoute,
+	head: ({ loaderData }) => ({
+		meta: [{ title: pageTitle(loaderData?.name ?? "Server not found") }],
+	}),
 })
 
 function ServerDetailRoute() {
@@ -61,6 +83,22 @@ function ServerDetailRoute() {
 					replace: true,
 				})
 			}
+		/>
+	)
+}
+
+function ServerNotFound() {
+	const { orgSlug, projectSlug } = Route.useParams()
+	return (
+		<EntityNotFound
+			title="Server not found"
+			back={
+				<Link
+					to="/$orgSlug/$projectSlug/servers"
+					params={{ orgSlug, projectSlug }}
+				/>
+			}
+			label="Back to servers"
 		/>
 	)
 }

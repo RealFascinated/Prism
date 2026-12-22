@@ -28,7 +28,11 @@ function ForgotPasswordPage() {
 	return (
 		<AuthCard
 			title="Forgot password"
-			description="Enter your email to get a reset link."
+			description={
+				forgotPassword.isSuccess
+					? "Check your email."
+					: "Enter your email to get a reset link."
+			}
 		>
 			{forgotPassword.isSuccess ? (
 				<div className="flex flex-col gap-4 text-sm">

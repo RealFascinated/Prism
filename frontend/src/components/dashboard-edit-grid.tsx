@@ -20,14 +20,9 @@ import {
 	minSizeOf,
 } from "@/lib/dashboards"
 import type { GridPlacement } from "@/lib/dashboard-draft"
-import {
-	gridAreas,
-	guideLineClass,
-	mediumColumns,
-} from "@/lib/dashboard-grid-areas"
+import { mediumColumns } from "@/lib/dashboard-grid-areas"
 import { reflowLayout, stackedColumns } from "@/lib/dashboard-responsive"
 
-const guideIndent = 20
 const wideBreakpoint = 1000
 const mediumBreakpoint = 600
 
@@ -122,14 +117,6 @@ export default function EditGrid({
 		() => (wide ? wideLayout(panels) : narrowLayout(panels, columns)),
 		[panels, wide, columns]
 	)
-	const guides = useMemo(() => {
-		const { guides: spans } = gridAreas(panels)
-		return wide
-			? spans.wide
-			: columns === stackedColumns
-				? spans.stacked
-				: spans.medium
-	}, [panels, wide, columns])
 	const items = useMemo(
 		() =>
 			panels.map((panel) => (
@@ -199,31 +186,18 @@ export default function EditGrid({
 					Widen the window to edit the layout.
 				</p>
 			)}
-			<div className="relative px-5">
-				{guides.map((span) => (
-					<span
-						key={span.rowId}
-						aria-hidden
-						className={`${guideLineClass} pointer-events-none inset-y-auto left-2`}
-						style={{
-							top: span.startY * (rowHeight + gap),
-							height: (span.endY - span.startY) * (rowHeight + gap) - gap,
-						}}
-					/>
-				))}
-				<ReactGridLayout
-					width={width - 2 * guideIndent}
-					layout={layout}
-					gridConfig={gridConfig}
-					dragConfig={dragConfig}
-					resizeConfig={resizeConfig}
-					compactor={verticalCompactor}
-					onDragStop={handleDragStop}
-					onResizeStop={commitPlacements}
-				>
-					{items}
-				</ReactGridLayout>
-			</div>
+			<ReactGridLayout
+				width={width}
+				layout={layout}
+				gridConfig={gridConfig}
+				dragConfig={dragConfig}
+				resizeConfig={resizeConfig}
+				compactor={verticalCompactor}
+				onDragStop={handleDragStop}
+				onResizeStop={commitPlacements}
+			>
+				{items}
+			</ReactGridLayout>
 		</>
 	)
 }

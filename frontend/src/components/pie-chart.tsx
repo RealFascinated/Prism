@@ -4,6 +4,7 @@ import { cn } from "cn"
 import {
 	bindLegendStrikethrough,
 	buildLegendOption,
+	chartFontFamily,
 	readToken,
 	rgba,
 	seriesPalette,
@@ -30,6 +31,7 @@ type PieChartProps = {
 	format?: ValueFormat
 	locale: string
 	className?: string
+	label?: string
 }
 
 type PieParam = {
@@ -52,7 +54,8 @@ function buildOption(
 	const formatAmount = (value: number) =>
 		formatValue(value, format?.id ?? "number", format?.decimals, locale)
 	const tooltipRows = pieTooltipRows(slices, palette)
-	const formatPercent = (percent: number) => `${percent.toFixed(1)}%`
+	const formatPercent = (percent: number) =>
+		formatValue(percent, "percent", 1, locale)
 	const { placement } = layout
 	const showLegend = placement !== "none"
 	const showLabels = layout.labelLines > 0
@@ -65,7 +68,7 @@ function buildOption(
 	return {
 		color: palette,
 		backgroundColor: "transparent",
-		textStyle: { color: muted, fontFamily: "inherit", fontSize: 12 },
+		textStyle: { color: muted, fontFamily: chartFontFamily, fontSize: 12 },
 		animation: false,
 		tooltip: {
 			trigger: "item",
@@ -159,13 +162,13 @@ export function PieChart(props: PieChartProps) {
 			let height = container.clientHeight
 			const update = () => {
 				const latest = propsRef.current
+				const legend = latest.slices.length === 1 ? "hidden" : latest.legend
 				const layout = pieLayout({
-					legend: latest.legend,
+					legend,
 					width,
 					height,
 					donut: latest.donut,
-					labelLines:
-						latest.legend === "hidden" ? 2 : latest.showValues ? 1 : 0,
+					labelLines: legend === "hidden" ? 2 : latest.showValues ? 1 : 0,
 				})
 				chart.setOption(buildOption(latest, layout, chart), {
 					notMerge: true,
@@ -202,7 +205,19 @@ export function PieChart(props: PieChartProps) {
 		<div
 			className={cn("relative h-80 min-h-0 w-full overflow-hidden", className)}
 		>
-			<div ref={containerRef} className="absolute inset-0" />
+			<div
+				ref={containerRef}
+				className="absolute inset-0"
+				role="img"
+				aria-label={`${props.label ?? (props.donut ? "Donut chart" : "Pie chart")}. ${props.slices.length} categories.`}
+				aria-description={props.slices
+					.slice(0, 5)
+					.map(
+						(slice) =>
+							`${slice.name}: ${formatValue(slice.value, props.format?.id ?? "number", props.format?.decimals, props.locale)}`
+					)
+					.join("; ")}
+			/>
 		</div>
 	)
 }

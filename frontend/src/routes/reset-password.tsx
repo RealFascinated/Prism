@@ -16,7 +16,12 @@ import {
 import { Input } from "@/components/ui/input"
 import { api } from "@/lib/api"
 import { resetPasswordSchema } from "@/lib/auth-schemas"
-import { errorMessage, invalidLinkMessage, toApiError } from "@/lib/api-error"
+import {
+	ApiError,
+	errorMessage,
+	invalidLinkMessage,
+	toApiError,
+} from "@/lib/api-error"
 import { pageTitle } from "@/lib/page-title"
 import { tokenSearchSchema } from "@/lib/session"
 
@@ -33,11 +38,8 @@ function ResetPasswordPage() {
 
 	if (!token) {
 		return (
-			<AuthCard title="Reset password" description="This link can't be used.">
-				<div className="flex flex-col gap-4 text-sm">
-					<FormMessage message={invalidLinkMessage} />
-					<AuthLink to="/forgot-password">Request a new link</AuthLink>
-				</div>
+			<AuthCard title="Reset password" description={invalidLinkMessage}>
+				<AuthLink to="/forgot-password">Request a new link</AuthLink>
 			</AuthCard>
 		)
 	}
@@ -73,9 +75,25 @@ function ResetPasswordForm({ token }: { token: string }) {
 		},
 	})
 
+	if (
+		resetPassword.error instanceof ApiError &&
+		(resetPassword.error.code === "invalid_token" ||
+			resetPassword.error.code === "token_expired")
+	) {
+		return (
+			<AuthCard
+				title="Reset password"
+				description={errorMessage(resetPassword.error)}
+			>
+				<AuthLink to="/forgot-password">Request a new link</AuthLink>
+			</AuthCard>
+		)
+	}
+
 	return (
 		<AuthCard title="Reset password" description="Choose a new password.">
 			<form
+				method="post"
 				noValidate
 				onSubmit={form.handleSubmit((values) => resetPassword.mutate(values))}
 			>

@@ -1,13 +1,14 @@
+import { pageTitle } from "@/lib/page-title"
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { DashboardViewer } from "@/components/dashboard-viewer"
 import { ProjectNotFound } from "@/components/project-not-found"
-import { EmptyState } from "@/components/empty-state"
-import { Button } from "@/components/ui/button"
+import { EntityNotFound } from "@/components/empty-state"
 import { projectCanEditDashboards } from "@/lib/entities"
 import {
 	dashboardSearchSchema,
 	loadDashboardPage,
 } from "@/lib/queries/dashboard-page"
+import { dashboardQuery } from "@/lib/queries/dashboards"
 import { useProject } from "@/lib/use-project"
 
 export const Route = createFileRoute(
@@ -16,33 +17,36 @@ export const Route = createFileRoute(
 	validateSearch: dashboardSearchSchema,
 	staticData: { fullWidth: true },
 	loaderDeps: ({ search }) => search,
-	loader: ({ context, params, deps }) =>
-		loadDashboardPage(
+	loader: async ({ context, params, deps }) => {
+		const view = await loadDashboardPage(
 			context.queryClient,
 			context.project.id,
 			params.dashboardId,
 			deps
-		),
+		)
+		const dashboard = context.queryClient.getQueryData(
+			dashboardQuery(context.project.id, params.dashboardId).queryKey
+		)
+		return { ...view, name: dashboard?.name }
+	},
 	notFoundComponent: DashboardNotFound,
 	component: DashboardPage,
+	head: ({ loaderData }) => ({
+		meta: [{ title: pageTitle(loaderData?.name ?? "Dashboard not found") }],
+	}),
 })
 
 function DashboardNotFound() {
 	const { orgSlug, projectSlug } = Route.useParams()
 	return (
-		<EmptyState
+		<EntityNotFound
 			title="Dashboard not found"
 			description="It may have been deleted."
-		>
-			<Button
-				variant="outline"
-				render={
-					<Link to="/$orgSlug/$projectSlug" params={{ orgSlug, projectSlug }} />
-				}
-			>
-				Back to overview
-			</Button>
-		</EmptyState>
+			back={
+				<Link to="/$orgSlug/$projectSlug" params={{ orgSlug, projectSlug }} />
+			}
+			label="Back to overview"
+		/>
 	)
 }
 

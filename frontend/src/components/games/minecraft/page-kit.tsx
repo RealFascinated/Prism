@@ -1,5 +1,9 @@
-import type { ReactNode } from "react"
+import { isValidElement, type ReactNode } from "react"
+import { Globe } from "lucide-react"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { type FormatId, formatValue } from "@/lib/formats"
+import flagCodes from "@/lib/flag-codes.json"
+import { countryName } from "@/lib/game-values"
 import { cn } from "cn"
 
 /**
@@ -29,6 +33,39 @@ export function figure(
 	locale: string
 ): string {
 	return value === null ? "–" : formatValue(value, format, decimals, locale)
+}
+
+const countriesWithFlags = new Set(flagCodes)
+
+/**
+ * A country's name with its flag, or a globe when no flag exists for the code.
+ *
+ * @param props.code the ISO country code
+ * @param props.locale the page locale the name is written in
+ */
+export function CountryLabel({
+	code,
+	locale,
+}: {
+	code: string
+	locale: string
+}) {
+	return (
+		<span className="flex min-w-0 items-center gap-2">
+			{countriesWithFlags.has(code) ? (
+				<img
+					src={`/flags/${code.toLowerCase()}.svg`}
+					alt=""
+					width={20}
+					height={15}
+					className="shrink-0 rounded-sm ring-1 ring-foreground/10"
+				/>
+			) : (
+				<Globe aria-hidden className="h-4 w-5 shrink-0 text-muted-foreground" />
+			)}
+			<span className="truncate">{countryName(code, locale)}</span>
+		</span>
+	)
 }
 
 export type StatItem = {
@@ -105,11 +142,43 @@ export function ChartPanel({
 	size = "default",
 	...props
 }: PanelProps & { size?: "main" | "default" }) {
+	const plotClassName = cn("px-4 pb-4", size === "main" ? "h-96" : "h-80")
+	const figures = props.figures
+	if (isValidElement<FigureBarProps>(figures) && figures.type === FigureBar) {
+		const { items, selectedId, onSelect } = figures.props
+		if (onSelect !== undefined) {
+			const activeId = selectedId ?? items[0]?.id ?? items[0]?.label
+			return (
+				<Tabs
+					className="min-w-0"
+					value={activeId}
+					onValueChange={(value) => onSelect(String(value))}
+				>
+					<PanelFrame {...props}>
+						{items.map((item) => {
+							const id = item.id ?? item.label
+							return (
+								<TabsContent
+									key={id}
+									value={id}
+									keepMounted
+									className={cn(
+										plotClassName,
+										"flex-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+									)}
+								>
+									{id === activeId ? props.children : null}
+								</TabsContent>
+							)
+						})}
+					</PanelFrame>
+				</Tabs>
+			)
+		}
+	}
 	return (
 		<PanelFrame {...props}>
-			<div className={cn("px-4 pb-4", size === "main" ? "h-96" : "h-80")}>
-				{props.children}
-			</div>
+			<div className={plotClassName}>{props.children}</div>
 		</PanelFrame>
 	)
 }
@@ -177,18 +246,35 @@ export const panelTableClassName =
  * A list of facts: a label and its value per line.
  *
  * @param props.items the labels and their formatted values
+ * @param props.valuePlacement `edge` (default) pins values to the panel's right edge; `beside` sets
+ * each value right after its label, for panels narrower than their facts
  */
 export function Facts({
 	items,
+	valuePlacement = "edge",
 }: {
 	items: { label: string; value: ReactNode }[]
+	valuePlacement?: "edge" | "beside"
 }) {
+	const beside = valuePlacement === "beside"
 	return (
-		<dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-2.5 text-sm">
+		<dl
+			className={cn(
+				"grid items-baseline gap-x-6 gap-y-2.5 text-sm",
+				beside
+					? "grid-cols-[auto_minmax(0,max-content)]"
+					: "grid-cols-[auto_1fr]"
+			)}
+		>
 			{items.map((item) => (
 				<div key={item.label} className="contents">
 					<dt className="text-muted-foreground">{item.label}</dt>
-					<dd className="truncate text-right font-medium tabular-nums">
+					<dd
+						className={cn(
+							"truncate font-medium tabular-nums",
+							beside ? "text-left" : "text-right"
+						)}
+					>
 						{item.value}
 					</dd>
 				</div>
@@ -267,87 +353,88 @@ export function BarList({
 /** Column classes by figure count for the figure bar. */
 const figureColumns: Record<number, string> = {
 	2: "grid-cols-2",
-	3: "grid-cols-1 sm:grid-cols-3",
+	3: "grid-cols-3",
 	4: "grid-cols-2 lg:grid-cols-4",
 }
 
-/**
- * The headline figures across the top of a lead panel, split by 1px rules. With `onSelect` each
- * figure is a tab that picks what the chart under it shows.
- *
- * @param props.items the figures, in reading order
- * @param props.selectedId the figure the chart shows, when the figures are tabs
- * @param props.onSelect picks a figure; without it the figures are plain text
- */
-export function FigureBar({
-	items,
-	selectedId,
-	onSelect,
-}: {
+type FigureBarProps = {
 	items: (StatItem & { id?: string })[]
 	selectedId?: string
 	onSelect?: (id: string) => void
-}) {
-	return (
-		<div
-			role={onSelect ? "tablist" : undefined}
-			className={cn(
-				"grid gap-px border-b bg-border",
-				figureColumns[items.length]
-			)}
-		>
-			{items.map((item) => {
-				const id = item.id ?? item.label
-				const selected = onSelect !== undefined && id === selectedId
-				const content = (
-					<>
+}
+
+/**
+ * The headline figures across the top of a lead panel, split by 1px rules. Passing `onSelect`
+ * makes the figures tabs for the enclosing ChartPanel.
+ */
+export function FigureBar({ items, onSelect }: FigureBarProps) {
+	const stripClassName = cn(
+		"grid gap-px border-b bg-border",
+		figureColumns[items.length]
+	)
+	const cellClassName =
+		"flex min-w-0 flex-col items-start gap-1 bg-card px-2.5 py-2 text-left sm:gap-1.5 sm:px-4 sm:py-3"
+	const cells = items.map((item) => {
+		const id = item.id ?? item.label
+		const content = (
+			<>
+				<span className="text-xs leading-tight font-medium whitespace-normal sm:text-[13px]">
+					{item.label}
+				</span>
+				{item.pending ? (
+					<span className="flex h-8 w-full items-center">
 						<span
-							className={cn(
-								"truncate text-[13px] font-medium",
-								onSelect && !selected && "text-muted-foreground"
-							)}
-						>
-							{item.label}
-						</span>
-						{item.pending ? (
-							<span aria-busy="true" className="h-8" />
-						) : (
-							<span className="truncate text-2xl leading-8 font-medium tracking-[-0.01em] num">
-								{item.value}
-							</span>
-						)}
-						<span
-							className={cn(
-								"h-4 truncate text-xs",
-								item.warn ? "text-destructive" : "text-muted-foreground"
-							)}
-						>
-							{item.pending ? "" : item.detail}
-						</span>
-					</>
-				)
-				const cellClassName = "flex min-w-0 flex-col gap-1.5 bg-card px-4 py-3"
-				return onSelect ? (
-					<button
-						key={id}
-						type="button"
-						role="tab"
-						aria-selected={selected}
-						onClick={() => onSelect(id)}
+							aria-hidden
+							className="h-4 w-12 rounded-sm bg-muted-foreground/20 motion-safe:animate-pulse"
+						/>
+						<span className="sr-only">Loading…</span>
+					</span>
+				) : (
+					<span className="max-w-full truncate text-xl leading-8 font-medium tracking-[-0.01em] num sm:text-2xl">
+						{item.value}
+					</span>
+				)}
+				{!item.pending && item.detail && (
+					<span
 						className={cn(
-							cellClassName,
-							"text-left transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/50",
-							selected && "bg-muted hover:bg-muted focus-visible:bg-muted"
+							"text-xs whitespace-normal",
+							item.warn ? "text-destructive" : "text-muted-foreground"
 						)}
 					>
-						{content}
-					</button>
-				) : (
-					<div key={id} className={cellClassName}>
-						{content}
-					</div>
-				)
-			})}
-		</div>
+						{item.detail}
+					</span>
+				)}
+			</>
+		)
+		return onSelect ? (
+			<TabsTrigger
+				key={id}
+				value={id}
+				className={cn(
+					cellClassName,
+					"h-full justify-start rounded-none border-0 font-normal focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset max-md:px-2.5 data-active:bg-muted dark:data-active:bg-muted"
+				)}
+			>
+				{content}
+			</TabsTrigger>
+		) : (
+			<div key={id} className={cellClassName}>
+				{content}
+			</div>
+		)
+	})
+	return onSelect ? (
+		<TabsList
+			aria-label="Chart metric"
+			activateOnFocus
+			className={cn(
+				stripClassName,
+				"w-full items-stretch rounded-none p-0 group-data-horizontal/tabs:h-auto max-md:group-data-horizontal/tabs:h-auto"
+			)}
+		>
+			{cells}
+		</TabsList>
+	) : (
+		<div className={stripClassName}>{cells}</div>
 	)
 }

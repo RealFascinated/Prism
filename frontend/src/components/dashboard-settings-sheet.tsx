@@ -109,9 +109,11 @@ export function DashboardSettingsSheet({
 						Changes are saved with the dashboard when you press Save.
 					</SheetDescription>
 				</SheetHeader>
-				<Tabs defaultValue="general" className="min-h-0 flex-1 px-4 pb-4">
-					<TabsList>
-						<TabsTrigger value="general">General</TabsTrigger>
+				<Tabs defaultValue="general" className="min-h-0 flex-1 px-6 pb-6">
+					<TabsList variant="line" className="p-0">
+						<TabsTrigger value="general" className="first:pl-0">
+							General
+						</TabsTrigger>
 						<TabsTrigger value="variables">Variables</TabsTrigger>
 						<TabsTrigger value="panels">Panels</TabsTrigger>
 						<TabsTrigger value="revisions">Revisions</TabsTrigger>
@@ -136,6 +138,7 @@ export function DashboardSettingsSheet({
 									</FieldLabel>
 									<Input
 										id="dashboard-settings-from"
+										aria-describedby="dashboard-settings-range-help"
 										autoComplete="off"
 										aria-invalid={!!errors.from}
 										value={content.time.from}
@@ -151,6 +154,7 @@ export function DashboardSettingsSheet({
 									</FieldLabel>
 									<Input
 										id="dashboard-settings-to"
+										aria-describedby="dashboard-settings-range-help"
 										autoComplete="off"
 										aria-invalid={!!errors.to}
 										value={content.time.to}
@@ -161,10 +165,13 @@ export function DashboardSettingsSheet({
 									<FieldError>{errors.to}</FieldError>
 								</Field>
 							</div>
-							<FieldDescription>
+							<p
+								id="dashboard-settings-range-help"
+								className="text-sm text-muted-foreground"
+							>
 								Use times like now-24h or now-7d. Viewers can still pick another
 								range.
-							</FieldDescription>
+							</p>
 							<Field>
 								<FieldLabel htmlFor="dashboard-settings-refresh">
 									Default refresh
@@ -215,12 +222,12 @@ export function DashboardSettingsSheet({
 										key={panel.id}
 										className="flex flex-col gap-2 rounded-md border p-2"
 									>
-										<div className="flex items-center gap-2">
+										<div className="flex items-center gap-2 max-md:flex-wrap">
 											<PanelTitleInput
 												title={panel.title}
 												onCommit={(title) => onUpdatePanel(panel.id, { title })}
 											/>
-											<Badge variant="secondary">
+											<Badge variant="secondary" className="max-md:mr-auto">
 												{panelTypeLabels[panel.type]}
 											</Badge>
 											<Button
@@ -529,7 +536,7 @@ function VariableForm({
 					<FieldError errors={[errors.name]} />
 				</Field>
 				<Field data-invalid={!!errors.label}>
-					<FieldLabel htmlFor="variable-label">Label</FieldLabel>
+					<FieldLabel htmlFor="variable-label">Label (optional)</FieldLabel>
 					<Input
 						id="variable-label"
 						autoComplete="off"
@@ -598,7 +605,9 @@ function VariableForm({
 					</Field>
 				)}
 				<Field>
-					<FieldLabel htmlFor="variable-default">Default value</FieldLabel>
+					<FieldLabel htmlFor="variable-default">
+						Default value (optional)
+					</FieldLabel>
 					<Controller
 						control={form.control}
 						name="defaultValue"

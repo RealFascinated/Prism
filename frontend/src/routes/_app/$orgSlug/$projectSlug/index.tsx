@@ -1,7 +1,9 @@
+import { pageTitle } from "@/lib/page-title"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { NetworkPage } from "@/components/games/minecraft/network-page"
 import { MinecraftOnboardingGate } from "@/components/games/minecraft/onboarding-card"
 import { ProjectNotFound } from "@/components/project-not-found"
+import { ProjectOnboardingGate } from "@/components/project-onboarding"
 import { ProjectOverview } from "@/components/project-overview"
 import { projectIsAdmin } from "@/lib/entities"
 import type { DashboardViewSearch } from "@/lib/dashboards"
@@ -15,6 +17,7 @@ import { overviewDashboardQuery } from "@/lib/queries/dashboards"
 import { projectPackQuery } from "@/lib/queries/packs"
 import { prefetchNetworkPage } from "@/lib/queries/minecraft-prefetch"
 import { prefetchPageData } from "@/lib/queries/prefetch"
+import { prefetchProjectOnboarding } from "@/lib/queries/project-onboarding"
 import { useProject } from "@/lib/use-project"
 
 /**
@@ -52,10 +55,20 @@ export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/")({
 			context.queryClient.prefetchQuery(
 				overviewDashboardQuery(context.project.id)
 			),
+			prefetchProjectOnboarding(context.queryClient, context.project.id),
 		])
 		return { now, network: false }
 	},
 	component: ProjectPage,
+	head: ({ match, loaderData }) => ({
+		meta: [
+			{
+				title: pageTitle(
+					`${loaderData?.packPage ?? "Overview"} · ${match.context.project.name}`
+				),
+			},
+		],
+	}),
 })
 
 function ProjectPage() {
@@ -87,16 +100,22 @@ function ProjectPage() {
 		)
 	}
 	return (
-		<ProjectOverview
+		<ProjectOnboardingGate
 			projectId={project.id}
-			now={now}
-			search={search}
-			onSearchChange={(patch: Partial<DashboardViewSearch>) =>
-				void navigate({
-					search: (previous) => ({ ...previous, ...patch }),
-					replace: true,
-				})
-			}
-		/>
+			orgSlug={orgSlug}
+			projectSlug={projectSlug}
+		>
+			<ProjectOverview
+				projectId={project.id}
+				now={now}
+				search={search}
+				onSearchChange={(patch: Partial<DashboardViewSearch>) =>
+					void navigate({
+						search: (previous) => ({ ...previous, ...patch }),
+						replace: true,
+					})
+				}
+			/>
+		</ProjectOnboardingGate>
 	)
 }

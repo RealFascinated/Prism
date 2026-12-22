@@ -1,5 +1,11 @@
 import type { ECharts } from "echarts/core"
 
+/**
+ * The app's font by name: a canvas cannot resolve `inherit` or CSS variables and then ignores the
+ * font size as well. Keep it in step with `--font-sans` in `styles.css`.
+ */
+export const chartFontFamily = '"IBM Plex Sans Variable", sans-serif'
+
 type Rgb = { red: number; green: number; blue: number }
 
 let colorCanvasContext: CanvasRenderingContext2D | null | undefined
@@ -156,6 +162,7 @@ export function buildLegendOption(
 		itemStyle: { borderRadius: 3 },
 		textStyle: {
 			color: foreground,
+			fontFamily: chartFontFamily,
 			fontSize: 12,
 			lineHeight: 14,
 			padding: [0, 0, 0, legendLabelGap],

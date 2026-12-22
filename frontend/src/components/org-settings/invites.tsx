@@ -127,7 +127,7 @@ export function OrgInvitesSection({ orgId }: { orgId: string }) {
 				}}
 				title="Revoke this invite?"
 				description={`${revoking?.email} can no longer join with this invite.`}
-				confirmLabel="Revoke"
+				confirmLabel="Revoke invite"
 				destructive
 				onConfirm={async () => {
 					requireOk(

@@ -23,6 +23,7 @@ import { DashboardPanel } from "@/components/dashboard-panel"
 import { DashboardRow } from "@/components/dashboard-row"
 import { DashboardSettingsSheet } from "@/components/dashboard-settings-sheet"
 import { EmptyState } from "@/components/empty-state"
+import { PageTitle } from "@/components/page-header"
 import { PageToolbar } from "@/components/page-toolbar"
 import { RefreshControl } from "@/components/refresh-control"
 import { PanelEditorSheet } from "@/components/panel-editor-sheet"
@@ -298,10 +299,7 @@ function Controls({
 		mutationFn: fetchLatest,
 		onSuccess: (latest) => {
 			draft.reset(
-				contentOf(
-					latest.name,
-					parseDashboardDefinition(latest.definition)
-				)
+				contentOf(latest.name, parseDashboardDefinition(latest.definition))
 			)
 			setBaseVersion(latest.version)
 			setConflictOpen(false)
@@ -414,22 +412,27 @@ function Controls({
 	return (
 		<>
 			<PageToolbar
-				start={variables.map((variable) => (
-					<VariableCombobox
-						key={variable.name}
-						projectId={projectId}
-						label={variable.label ?? variable.name}
-						property={variable.property}
-						actorKind={variable.actor_kind}
-						dimensionKey={variable.property}
-						value={variableValues[variable.name]}
-						onValueChange={(next) =>
-							editing
-								? draft.setVariableValue(variable.name, next)
-								: setSearch({ vars: { ...chosen, [variable.name]: next } })
-						}
-					/>
-				))}
+				start={
+					<>
+						<PageTitle>{name}</PageTitle>
+						{variables.map((variable) => (
+							<VariableCombobox
+								key={variable.name}
+								projectId={projectId}
+								label={variable.label ?? variable.name}
+								property={variable.property}
+								actorKind={variable.actor_kind}
+								dimensionKey={variable.property}
+								value={variableValues[variable.name]}
+								onValueChange={(next) =>
+									editing
+										? draft.setVariableValue(variable.name, next)
+										: setSearch({ vars: { ...chosen, [variable.name]: next } })
+								}
+							/>
+						))}
+					</>
+				}
 			>
 				<TimeRangePicker
 					range={timeRange}
@@ -446,7 +449,10 @@ function Controls({
 				/>
 				{editing ? (
 					<>
-						<Separator orientation="vertical" className="mx-1 h-5" />
+						<Separator
+							orientation="vertical"
+							className="mx-1 h-5 max-md:hidden"
+						/>
 						<Button variant="outline" onClick={() => setAddOpen(true)}>
 							<PlusIcon />
 							Add panel

@@ -59,7 +59,9 @@ function totalOf(
  * @param locale the page locale
  */
 function durationLabel(milliseconds: number, locale: string): string {
-	return formatValue(milliseconds, "duration_ms", 0, locale)
+	return milliseconds === 0
+		? formatValue(0, "number", 0, locale)
+		: formatValue(milliseconds, "duration_ms", 0, locale)
 }
 
 /** The props of one bar of a bucket chart. */
@@ -86,7 +88,11 @@ function DistributionBars({
 }: DistributionBarsProps) {
 	const largest = Math.max(1, ...counts.map((count) => count ?? 0))
 	return (
-		<ul aria-label={label} className="flex h-full min-h-0 items-stretch gap-2">
+		<ul
+			aria-label={label}
+			aria-description={`Player counts across ${ranges.length} duration ranges.`}
+			className="flex h-full min-h-0 items-stretch gap-2"
+		>
 			{ranges.map((range, index) => {
 				const count = counts[index] ?? null
 				const lowerText = durationLabel(range.lower, locale)
@@ -105,7 +111,7 @@ function DistributionBars({
 						<div className="flex min-h-0 w-full flex-1 items-end">
 							<div
 								aria-hidden
-								className="w-full rounded-t-sm bg-primary/70"
+								className="w-full rounded-t-sm bg-chart-1/80"
 								style={{ height: `${((count ?? 0) / largest) * 100}%` }}
 							/>
 						</div>

@@ -37,6 +37,7 @@ export function EmailForm({
 
 	return (
 		<form
+			method="post"
 			noValidate
 			onSubmit={form.handleSubmit((values) => onSubmit(values.email))}
 		>
