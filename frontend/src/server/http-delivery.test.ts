@@ -23,10 +23,21 @@ describe("pickEncoding", () => {
 })
 
 describe("staticCacheControl", () => {
-	test("hashed assets are immutable", () => {
+	test("hashed assets are immutable, flags and logos last a day, everything else revalidates", () => {
 		expect(staticCacheControl("/assets/index-BIX_fI_g.js")).toBe(
 			"public, max-age=31536000, immutable"
 		)
+		for (const pathname of [
+			"/flags/gb.svg",
+			"/prism.svg",
+			"/apple-touch-icon.png",
+			"/favicon.ico",
+		]) {
+			expect(staticCacheControl(pathname)).toBe("public, max-age=86400")
+		}
+		for (const pathname of ["/robots.txt", "/flagship.svg", "/prism.svg.br"]) {
+			expect(staticCacheControl(pathname)).toBe("public, no-cache")
+		}
 	})
 })
 
