@@ -212,7 +212,6 @@ export function NetworkPage({
 						projectId={projectId}
 						serverId={serverId}
 						pin={pin}
-						refetchInterval={refetchInterval}
 						locale={locale}
 					/>
 				</>
@@ -268,7 +267,6 @@ function NetworkLead({
 			section.projectId,
 			thirtyDayPeakOptions(section.serverId, section.pin)
 		),
-		refetchInterval: section.refetchInterval,
 	})
 	const figures = [
 		onlineNowStat(section, chart.answer, chart.query),
