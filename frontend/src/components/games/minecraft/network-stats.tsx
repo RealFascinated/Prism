@@ -123,7 +123,6 @@ export function usePlayersTotalStat(props: NetworkSectionProps): StatItem {
 			presence: { measure: "retained_reach" },
 			pin: props.pin,
 		}),
-		refetchInterval: props.refetchInterval,
 	})
 	return presenceStat(
 		"Unique players (all time)",
@@ -169,11 +168,9 @@ export function useNewPlayersStat(props: NetworkSectionProps): StatItem {
 	})
 	const current = useQuery({
 		...presenceQuery(props.projectId, options(windows.current)),
-		refetchInterval: props.refetchInterval,
 	})
 	const previous = useQuery({
 		...presenceQuery(props.projectId, options(windows.previous)),
-		refetchInterval: props.refetchInterval,
 	})
 	const currentCount = current.data?.presence?.first_observed_count ?? null
 	const previousCount = previous.data?.presence?.first_observed_count ?? null
