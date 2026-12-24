@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The registry of Minecraft servers that the pack's {@code server} managed key names: a value is registered when it is the
@@ -45,7 +44,6 @@ public class MinecraftServerRegistry implements ManagedKeyRegistry {
 	 * @return the refusal code of each refused value, keyed by the value
 	 */
 	@Override
-	@Transactional(readOnly = true)
 	public Map<String, RejectionCode> refusals(UUID projectId, Collection<String> values) {
 		Map<String, RejectionCode> refusals = new HashMap<>();
 		Map<UUID, String> valuesById = new HashMap<>();
