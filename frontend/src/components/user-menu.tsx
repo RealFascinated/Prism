@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/sidebar"
 import { api } from "@/lib/api"
 import { toApiError } from "@/lib/api-error"
+import { queryKeys } from "@/lib/queries/keys"
 
 type UserMenuProps = { displayName: string; email: string }
 
@@ -40,6 +41,7 @@ export function UserMenu({ displayName, email }: UserMenuProps) {
 			}
 		},
 		onSuccess: async () => {
+			queryClient.setQueryData(queryKeys.currentUser(), null)
 			await router.navigate({ to: "/login" })
 			queryClient.clear()
 		},
