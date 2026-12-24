@@ -1,5 +1,5 @@
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useState } from "react"
+import { lazy, Suspense, useState } from "react"
 import { GamePageToolbar } from "@/components/game-page-toolbar"
 import { useLocale } from "@/components/locale-provider"
 import { ServerSelect, serverOptionsOf } from "./server-select"
@@ -15,13 +15,18 @@ import { isPlayerKindEnabled } from "@/lib/queries/players"
 import { minecraftServersQuery } from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
 import { EmptyState } from "@/components/empty-state"
-import { PageColumn, PanelGrid, playersDisabledMessage } from "./page-kit"
+import { Skeleton } from "@/components/ui/skeleton"
+import {
+	PageColumn,
+	PanelGrid,
+	playersDisabledMessage,
+	TablePanel,
+} from "./page-kit"
 import {
 	PlayerEngagement,
 	type PlayerSectionProps,
 	PlayerTrends,
 } from "./player-activity"
-import { CountryMapCard } from "./player-country-map"
 import { NewPlayerSources, PingByCountryCard } from "./player-geography"
 import { ClientBrandsCard, ClientVersionsCard } from "./client-reports"
 import { ActivityGridCard } from "./activity-grid"
@@ -33,6 +38,29 @@ import {
 	PlaytimeCard,
 	SecondSessionCard,
 } from "./session-distribution"
+
+/**
+ * The country map card in its own chunk: the outlines it draws are large and only the Audience
+ * view needs them.
+ */
+const CountryMapCard = lazy(() =>
+	import("./player-country-map").then((module) => ({
+		default: module.CountryMapCard,
+	}))
+)
+
+/** The country map card's frame while its chunk loads, with the map's aspect ratio (360 by 140) and room for the legend and hover line. */
+function CountryMapFallback() {
+	return (
+		<TablePanel title="New players by country">
+			<div className="flex flex-col gap-3 px-4 pb-4">
+				<Skeleton className="aspect-[360/140] w-full" />
+				<div className="h-4" />
+				<div className="h-5" />
+			</div>
+		</TablePanel>
+	)
+}
 
 /** The three grouped views of the Players page. */
 type PlayerView = "activity" | "sessions" | "audience"
@@ -146,7 +174,9 @@ export function PlayersPage({
 					)}
 					{view === "audience" && (
 						<>
-							<CountryMapCard section={section} />
+							<Suspense fallback={<CountryMapFallback />}>
+								<CountryMapCard section={section} />
+							</Suspense>
 							<PanelGrid columns={2}>
 								<NewPlayerSources section={section} />
 								<PingByCountryCard section={section} />
