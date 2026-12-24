@@ -1,4 +1,9 @@
 # syntax=docker/dockerfile:1
+FROM oven/bun:1 AS production-dependencies
+WORKDIR /app
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --production
+
 FROM oven/bun:1 AS build
 WORKDIR /app
 COPY package.json bun.lock ./
@@ -11,7 +16,7 @@ WORKDIR /app
 # PRISM_API_URL (backend base URL) is required at runtime and has no default.
 ENV NODE_ENV=production
 COPY --from=build --chown=bun:bun /app/dist ./dist
-COPY --from=build --chown=bun:bun /app/node_modules ./node_modules
+COPY --from=production-dependencies --chown=bun:bun /app/node_modules ./node_modules
 COPY --from=build --chown=bun:bun /app/package.json ./
 COPY --from=build --chown=bun:bun /app/server.ts ./
 COPY --from=build --chown=bun:bun /app/src/server ./src/server
