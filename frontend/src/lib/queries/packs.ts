@@ -7,8 +7,16 @@ import { queryKeys } from "./keys"
 /** The type a project gets when none is chosen; the server applies the same default. */
 export const defaultProjectType = "generic"
 
+/**
+ * Project types and packs come from the server's registry and a project's type never
+ * changes after creation, so they only change with a backend deploy. An hour keeps the
+ * sidebar and route from refetching them on every visit.
+ */
+const packStaleMs = 60 * 60 * 1000
+
 export const projectTypesQuery = queryOptions({
 	queryKey: queryKeys.projectTypes(),
+	staleTime: packStaleMs,
 	queryFn: async () =>
 		requireData(await api.GET("/api/v1/project-types")).map(toProjectType),
 })
@@ -16,6 +24,7 @@ export const projectTypesQuery = queryOptions({
 export function projectPackQuery(projectId: string) {
 	return queryOptions({
 		queryKey: queryKeys.projectPack(projectId),
+		staleTime: packStaleMs,
 		queryFn: async () =>
 			toProjectPack(
 				requireData(
