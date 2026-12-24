@@ -32,7 +32,7 @@ class MetricsClientTest {
 	void startServer() throws Exception {
 		server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 		server.createContext("/", (exchange) -> {
-			requests.add(objectMapper.readTree(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+			requests.add(objectMapper.readTree(IngestBodies.inflate(exchange, exchange.getRequestBody().readAllBytes())));
 			byte[] response = "{\"accepted\":1,\"rejected\":[]}".getBytes(StandardCharsets.UTF_8);
 			exchange.getResponseHeaders().add("Content-Type", "application/json");
 			exchange.sendResponseHeaders(200, response.length);
