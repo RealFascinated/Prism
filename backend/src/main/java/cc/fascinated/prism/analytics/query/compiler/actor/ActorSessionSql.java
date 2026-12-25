@@ -150,8 +150,14 @@ public final class ActorSessionSql {
 	/**
 	 * Builds the per-day lifecycle series over the plan's window. Connected and active milliseconds are clipped to each day.
 	 * Active time is null for a day with no session from a stream that reports backend activity and no active time, since
-	 * the value is then unknown rather than zero. Online now samples the level at each day's start; peak is the highest
-	 * level inside the day.
+	 * the value is then unknown rather than zero. Online now is the level at each day's start; peak is the highest level
+	 * inside the day.
+	 * <p>
+	 * The sessions are read once instead of once per fact. Every fact becomes a tagged row: tag 0 is a range's clipped
+	 * overlap with one day, tag 1 is a range's start (+1) or end (-1) point, and tag 2 is a day start. One aggregation per
+	 * tag and key feeds one running sum over the time-ordered rows, which gives the level at every point and at every day
+	 * start. A day start sorts after the points of the same instant, so a session ending exactly then no longer counts and
+	 * one beginning then already does.
 	 *
 	 * @param plan     the session plan
 	 * @param scan     the day bounds and pinned revision
@@ -161,43 +167,50 @@ public final class ActorSessionSql {
 	public static ActorStatement lifecycle(ActorPlan plan, ActorScan scan, QuerySettings settings) {
 		Map<String, Object> parameters = ActorSql.parameters(plan, scan);
 		String origin = "{reportFromMs:Int64}";
+		String reportTo = "{reportToMs:Int64}";
 		long dayCount = ChronoUnit.DAYS.between(scan.firstDay(), scan.lastDay()) + 1;
+		String day = String.valueOf(ActorSql.DAY_MILLIS);
+		String overlap = "greatest(toInt64(0), least(range_end, " + origin + " + (toInt64(day_index) + 1) * " + day
+			+ ") - greatest(range_start, " + origin + " + toInt64(day_index) * " + day + "))";
 		String sql = "WITH " + versions(plan, "scanFromMs", "reportToMs",
 			List.of("stream_id", "connected_ranges", "active_ranges")) + ", "
 			+ "segments AS (SELECT segment.1 AS kind, segment.2 AS range_start, segment.3 AS range_end, "
 			+ "segment.4 AS is_activity FROM (SELECT arrayJoin(arrayConcat("
-			+ "arrayMap(r -> (toUInt8(0), toInt64(tupleElement(r, 1)), toInt64(tupleElement(r, 2)), "
-			+ "toUInt8(stream_id IN (" + activityStreamLiterals(plan) + "))), connected_ranges), "
-			+ "arrayMap(r -> (toUInt8(1), toInt64(tupleElement(r, 1)), toInt64(tupleElement(r, 2)), toUInt8(0)), "
-			+ "active_ranges))) AS segment FROM visible_sessions WHERE end_ms > " + origin + ")), "
-			+ "day_totals AS (SELECT day_index, sumIf(overlap_ms, kind = 0) AS connected_ms, "
-			+ "sumIf(overlap_ms, kind = 1) AS active_ms, toInt64(countIf(kind = 0 AND is_activity = 1)) AS activity_ranges "
-			+ "FROM (SELECT kind, is_activity, day_index, greatest(toInt64(0), least(range_end, " + origin
-			+ " + (day_index + 1) * " + ActorSql.DAY_MILLIS + ") - greatest(range_start, " + origin + " + day_index * " + ActorSql.DAY_MILLIS
-			+ ")) AS overlap_ms FROM (SELECT kind, is_activity, range_start, range_end, "
-			+ "toInt64(arrayJoin(range(first_index, last_index + 1))) AS day_index FROM (SELECT kind, is_activity, "
-			+ "range_start, range_end, intDiv(greatest(range_start, " + origin + ") - " + origin + ", " + ActorSql.DAY_MILLIS
-			+ ") AS first_index, intDiv(least(range_end, {reportToMs:Int64}) - 1 - " + origin + ", " + ActorSql.DAY_MILLIS
-			+ ") AS last_index FROM segments WHERE range_end > range_start AND range_end > " + origin
-			+ " AND range_start < {reportToMs:Int64}))) GROUP BY day_index), "
-			+ "points AS (SELECT point.1 AS ts, sum(point.2) AS net FROM (SELECT arrayJoin([(range_start, toInt64(1)), "
-			+ "(range_end, toInt64(-1))]) AS point FROM segments WHERE kind = 0) GROUP BY ts), "
-			+ "levels AS (SELECT toUInt8(1) AS k, ts, sum(net) OVER (ORDER BY ts ROWS BETWEEN UNBOUNDED PRECEDING "
-			+ "AND CURRENT ROW) AS level FROM points), "
-			+ "peaks AS (SELECT intDiv(ts - " + origin + ", " + ActorSql.DAY_MILLIS + ") AS day_index, "
-			+ "max(level) AS peak FROM levels WHERE ts >= " + origin + " AND ts < {reportToMs:Int64} "
-			+ "GROUP BY day_index), "
-			+ "days AS (SELECT toUInt8(1) AS k, toInt64(number) AS day_index, "
-			+ "toInt64(" + origin + ") + toInt64(number) * " + ActorSql.DAY_MILLIS + " AS start_ms "
-			+ "FROM numbers(" + dayCount + ")) "
-			+ "SELECT d.day_index AS day_index, d.start_ms AS start_ms, ifNull(t.connected_ms, 0) AS connected_ms, "
-			+ "if(ifNull(t.activity_ranges, 0) > 0 OR ifNull(t.active_ms, 0) > 0, ifNull(t.active_ms, 0), NULL) AS active_ms, "
-			+ "ifNull(l.level, 0) AS ccu, greatest(ifNull(l.level, 0), ifNull(p.peak, 0)) AS pcu "
-			+ "FROM days AS d "
-			+ "ASOF LEFT JOIN levels AS l ON d.k = l.k AND d.start_ms >= l.ts "
-			+ "LEFT JOIN peaks AS p ON p.day_index = d.day_index "
-			+ "LEFT JOIN day_totals AS t ON t.day_index = d.day_index "
-			+ "ORDER BY day_index";
+			+ "arrayMap(sessionRange -> (toUInt8(0), toInt64(tupleElement(sessionRange, 1)), "
+			+ "toInt64(tupleElement(sessionRange, 2)), toUInt8(stream_id IN (" + activityStreamLiterals(plan) + "))), "
+			+ "connected_ranges), "
+			+ "arrayMap(sessionRange -> (toUInt8(1), toInt64(tupleElement(sessionRange, 1)), "
+			+ "toInt64(tupleElement(sessionRange, 2)), toUInt8(0)), active_ranges))) AS segment "
+			+ "FROM visible_sessions WHERE end_ms > " + origin + ")), "
+			+ "expanded AS (SELECT entry.1 AS tag, entry.2 AS key, entry.3 AS connected_ms, entry.4 AS active_ms, "
+			+ "entry.5 AS activity_ranges, entry.6 AS net FROM (SELECT arrayJoin(arrayConcat("
+			+ "arrayMap(day_index -> (toUInt8(0), toInt64(day_index), "
+			+ "if(kind = 0, " + overlap + ", toInt64(0)), if(kind = 1, " + overlap + ", toInt64(0)), "
+			+ "toInt64(kind = 0 AND is_activity = 1), toInt64(0)), "
+			+ "range(if(in_window, first_index, 0), if(in_window, last_index + 1, 0))), "
+			+ "if(kind = 0, [(toUInt8(1), range_start, toInt64(0), toInt64(0), toInt64(0), toInt64(1)), "
+			+ "(toUInt8(1), range_end, toInt64(0), toInt64(0), toInt64(0), toInt64(-1))], "
+			+ "CAST([], 'Array(Tuple(UInt8, Int64, Int64, Int64, Int64, Int64))')))) AS entry "
+			+ "FROM (SELECT kind, is_activity, range_start, range_end, "
+			+ "range_end > range_start AND range_end > " + origin + " AND range_start < " + reportTo + " AS in_window, "
+			+ "intDiv(greatest(range_start, " + origin + ") - " + origin + ", " + day + ") AS first_index, "
+			+ "intDiv(least(range_end, " + reportTo + ") - 1 - " + origin + ", " + day + ") AS last_index "
+			+ "FROM segments))), "
+			+ "timeline AS (SELECT tag, key, sum(connected_ms) AS connected_ms, sum(active_ms) AS active_ms, "
+			+ "sum(activity_ranges) AS activity_ranges, sum(net) AS net FROM (SELECT * FROM expanded UNION ALL "
+			+ "SELECT toUInt8(2), toInt64(" + origin + ") + toInt64(number) * " + day + ", toInt64(0), toInt64(0), "
+			+ "toInt64(0), toInt64(0) FROM numbers(" + dayCount + ")) GROUP BY tag, key), "
+			+ "leveled AS (SELECT tag, key, connected_ms, active_ms, activity_ranges, "
+			+ "sum(net) OVER (ORDER BY if(tag = 0, 0, 1), key, tag ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) "
+			+ "AS level FROM timeline), "
+			+ "per_day AS (SELECT if(tag = 0, key, intDiv(key - " + origin + ", " + day + ")) AS day_index, "
+			+ "sumIf(connected_ms, tag = 0) AS connected_ms, sumIf(active_ms, tag = 0) AS active_ms, "
+			+ "sumIf(activity_ranges, tag = 0) AS activity_ranges, sumIf(level, tag = 2) AS ccu, "
+			+ "maxIf(level, tag = 1 AND key >= " + origin + " AND key < " + reportTo + ") AS peak, "
+			+ "countIf(tag = 2) AS is_day FROM leveled GROUP BY day_index HAVING is_day > 0) "
+			+ "SELECT day_index, toInt64(" + origin + ") + day_index * " + day + " AS start_ms, connected_ms, "
+			+ "if(activity_ranges > 0 OR active_ms > 0, active_ms, NULL) AS active_ms, ccu, greatest(ccu, peak) AS pcu "
+			+ "FROM per_day ORDER BY day_index ASC";
 		return new ActorStatement("lifecycle", sql, Map.copyOf(parameters), settings);
 	}
 
