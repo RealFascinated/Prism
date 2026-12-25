@@ -3,6 +3,7 @@ package cc.fascinated.prism.analytics.actor.repository;
 import cc.fascinated.prism.analytics.actor.model.ActorBackfillTarget;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRules;
+import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
 import java.time.Instant;
 import java.util.Collection;
@@ -53,7 +54,8 @@ public interface ActorKindRepository extends JpaRepository<ActorKindRow, UUID> {
 		+ "k.builtAt AS builtAt, k.publishedRevision AS publishedRevision, p.retentionDays AS retentionDays, "
 		+ "CASE WHEN k.pendingRules IS NULL THEN false ELSE true END AS pendingEdit, "
 		+ "k.activityInstallPending AS activityInstallPending, "
-		+ "k.openActorsInitialized AS openActorsInitialized "
+		+ "k.openActorsInitialized AS openActorsInitialized, "
+		+ "function('jsonb_extract_path_text', k.rules, 'mode') AS mode "
 		+ "FROM ActorKindRow k, ProjectRow p WHERE p.id = k.projectId AND p.deletionRequestedAt IS NULL "
 		+ "AND k.fenced = FALSE ORDER BY k.lastAttemptedAt ASC NULLS FIRST, k.builtAt ASC NULLS FIRST, k.projectId, k.kind")
 	List<BuildCandidate> findBuildCandidates(Pageable page);
@@ -105,6 +107,13 @@ public interface ActorKindRepository extends JpaRepository<ActorKindRow, UUID> {
 		boolean isPendingEdit();
 		boolean isActivityInstallPending();
 		boolean isOpenActorsInitialized();
+
+		/**
+		 * The session mode of the published rules, by {@link ActorRules.Mode} name; {@code null} when the rules name none.
+		 *
+		 * @return the mode name of the published rules, or {@code null}
+		 */
+		String getMode();
 	}
 
 	/**

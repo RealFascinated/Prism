@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.actor.service;
 
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
+import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository.BuildCandidate;
 import cc.fascinated.prism.analytics.actor.repository.ActorOpenActorRepository;
@@ -9,6 +10,7 @@ import cc.fascinated.prism.analytics.actor.service.maintenance.ActorReceiptScann
 import cc.fascinated.prism.analytics.actor.service.maintenance.FirstTouchMaintenance;
 import cc.fascinated.prism.analytics.actor.service.maintenance.VersionCleanup;
 import cc.fascinated.prism.analytics.actor.service.session.SessionPublisher;
+import cc.fascinated.prism.analytics.actor.service.session.SessionReader;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -47,6 +49,7 @@ public class ActorBuildService {
 	private final FirstTouchMaintenance firstTouchMaintenance;
 	private final VersionCleanup versionCleanup;
 	private final ActorReceiptScanner receiptScanner;
+	private final SessionReader sessionReader;
 	private final Clock clock;
 	private final TransactionTemplate transactionTemplate;
 
@@ -59,18 +62,21 @@ public class ActorBuildService {
 	 * @param firstTouchMaintenance installs the first-touch bindings of a kind before its staged rules are activated
 	 * @param versionCleanup removes the versions a publication left behind
 	 * @param receiptScanner checks the receipt table for pending changes and computes the watermark
+	 * @param sessionReader probes whether a NONE kind still has stored versions to clean up
 	 * @param clock the build time source
 	 * @param transactionManager records the attempts of a run in one short transaction, before any publication
 	 */
 	public ActorBuildService(ActorKindRepository actorKindRepository, ActorOpenActorRepository openActorRepository,
 		SessionPublisher sessionPublisher, FirstTouchMaintenance firstTouchMaintenance, VersionCleanup versionCleanup,
-		ActorReceiptScanner receiptScanner, Clock clock, PlatformTransactionManager transactionManager) {
+		ActorReceiptScanner receiptScanner, SessionReader sessionReader, Clock clock,
+		PlatformTransactionManager transactionManager) {
 		this.actorKindRepository = actorKindRepository;
 		this.openActorRepository = openActorRepository;
 		this.sessionPublisher = sessionPublisher;
 		this.firstTouchMaintenance = firstTouchMaintenance;
 		this.versionCleanup = versionCleanup;
 		this.receiptScanner = receiptScanner;
+		this.sessionReader = sessionReader;
 		this.clock = clock;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
 	}
@@ -109,9 +115,11 @@ public class ActorBuildService {
 			}
 			Instant horizon = receiptScanner.horizonFor(publishAt, candidate.getReceiptUntil());
 			if (horizon.isAfter(candidate.getReceiptUntil())) {
-				changeTargets.put(key, new ChangeTarget(key, candidate.getProjectId(), candidate.getKind(),
-					candidate.getReceiptUntil(), horizon,
-					publishAt.minus(Duration.ofDays(candidate.getRetentionDays()))));
+				if (!isNoneKind(candidate)) {
+					changeTargets.put(key, new ChangeTarget(key, candidate.getProjectId(), candidate.getKind(),
+						candidate.getReceiptUntil(), horizon,
+						publishAt.minus(Duration.ofDays(candidate.getRetentionDays()))));
+				}
 				idleHorizons.put(key, horizon);
 			} else {
 				idleHorizons.put(key, candidate.getReceiptUntil());
@@ -150,6 +158,9 @@ public class ActorBuildService {
 				builds.add(buildKind(candidate, publishAt));
 				continue;
 			}
+			if (isNoneKind(candidate)) {
+				cleanUpIdleKind(candidate);
+			}
 			Duration lag = candidate.getReceiptUntil() == null ? null
 				: Duration.between(candidate.getReceiptUntil(), publishAt);
 			KindBuild idle = new KindBuild(candidate.getProjectId(), candidate.getKind(),
@@ -183,11 +194,7 @@ public class ActorBuildService {
 				result = sessionPublisher.publish(projectId, kindName, publishAt, true);
 			}
 			if (result.outcome() != SessionPublisher.PublicationResult.Outcome.BUSY) {
-				transactionTemplate.executeWithoutResult((status) -> {
-					if (actorKindRepository.tryLockPublication(projectId, kindName)) {
-						versionCleanup.cleanup(projectId, kindName, () -> publishedRevision(projectId, kindName), clock.instant());
-					}
-				});
+				cleanUpVersions(projectId, kindName);
 			}
 			KindBuild build = new KindBuild(projectId, kindName, result.outcome(), result.publishedRevision(),
 				result.actorsReplayed(), result.rowsWritten(), lag, false);
@@ -197,6 +204,49 @@ public class ActorBuildService {
 			LOGGER.warn("Actor kind {} of project {} failed to build; other kinds continue", kindName, projectId,
 				exception);
 			return new KindBuild(projectId, kindName, null, 0, 0, 0, lag, true);
+		}
+	}
+
+	/**
+	 * Removes the versions of a kind that no reader can use, unless a publication holds the kind's lock.
+	 *
+	 * @param projectId the project
+	 * @param kindName the kind
+	 */
+	private void cleanUpVersions(UUID projectId, String kindName) {
+		transactionTemplate.executeWithoutResult((status) -> {
+			if (actorKindRepository.tryLockPublication(projectId, kindName)) {
+				versionCleanup.cleanup(projectId, kindName, () -> publishedRevision(projectId, kindName), clock.instant());
+			}
+		});
+	}
+
+	/**
+	 * Tells whether a candidate kind is in the NONE mode, which has no sessions to build. Its rules are the published ones, so
+	 * a staged edit is still handled by the candidate's pending flag.
+	 *
+	 * @param candidate the candidate kind
+	 * @return {@code true} when the published rules have no session mode
+	 */
+	private static boolean isNoneKind(BuildCandidate candidate) {
+		return ActorRules.Mode.NONE.name().equals(candidate.getMode());
+	}
+
+	/**
+	 * Cleans up an idle NONE kind. Its publications are skipped, so this is the only run that removes the versions a switch
+	 * away from sessions left behind. The stored-version probe keeps a kind with no versions to remove at one cheap read. A
+	 * failure is logged and does not stop the batch.
+	 *
+	 * @param candidate the idle kind
+	 */
+	private void cleanUpIdleKind(BuildCandidate candidate) {
+		try {
+			if (sessionReader.hasStoredVersions(candidate.getProjectId(), candidate.getKind())) {
+				cleanUpVersions(candidate.getProjectId(), candidate.getKind());
+			}
+		} catch (RuntimeException exception) {
+			LOGGER.warn("Cleanup of idle actor kind {} of project {} failed; other kinds continue", candidate.getKind(),
+				candidate.getProjectId(), exception);
 		}
 	}
 
