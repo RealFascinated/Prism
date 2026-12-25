@@ -30,7 +30,11 @@ import tools.jackson.databind.ObjectMapper;
 class ReplayInputTests extends SessionStoreTestBase {
 
 	private static final long SECOND = 1000L;
-	private static final int PAGE = ReplayInput.PAGE_SIZE_LIMIT;
+	/**
+	 * The rows per page the tests read with. Small, so that the boundary cases sit inside a few rows, and the production
+	 * page size is never needed to exercise paging.
+	 */
+	private static final int PAGE = 10;
 	private static final String ACTOR_ID = "actor-1";
 	private static final ObjectMapper MAPPER = new ObjectMapper();
 	private static final TypeReference<Map<String, Object>> PROPERTIES = new TypeReference<>() {
@@ -129,6 +133,60 @@ class ReplayInputTests extends SessionStoreTestBase {
 		assertThat(results.getFirst().sessions().getFirst().activeRanges()).isNotEmpty();
 	}
 
+	/**
+	 * A batch read cut at any page size must replay each actor exactly as that actor replays alone in one page. The cuts
+	 * cover a page ending inside an actor, exactly between two actors, inside a timestamp group, a group larger than the
+	 * page, an actor without events, and actor IDs whose ClickHouse byte order differs from Java's string order.
+	 *
+	 * @param pageRows the rows per page
+	 */
+	@ParameterizedTest
+	@ValueSource(ints = {1, 2, 3, 4, 5, 7})
+	void pagingABatchNeverChangesTheReplayOfAnyActor(int pageRows) {
+		List<String> actors = List.of("a-long", "b-pair", "c-group", "d-none", "\uFFFDfirst", "\uD83D\uDE00second");
+		insertEvents(List.of(
+			eventTuple("a-long", "player.join", BASE + 10 * SECOND, "{\"server\":\"s1\"}"),
+			eventTuple("a-long", "player.join", BASE + 20 * SECOND, "{\"server\":\"s1\"}"),
+			eventTuple("a-long", "player.join", BASE + 30 * SECOND, "{\"server\":\"s1\"}"),
+			eventTuple("a-long", "player.join", BASE + 40 * SECOND, "{\"server\":\"s1\"}"),
+			eventTuple("a-long", "player.quit", BASE + 50 * SECOND, "{\"server\":\"s1\"}"),
+			eventTuple("b-pair", "player.join", BASE + 15 * SECOND, "{\"server\":\"s1\"}"),
+			eventTuple("b-pair", "player.quit", BASE + 25 * SECOND, "{\"server\":\"s1\"}"),
+			eventTuple("c-group", "player.join", BASE + 60 * SECOND, "{\"server\":\"s1\"}"),
+			eventTuple("c-group", "player.join", BASE + 100 * SECOND, "{\"server\":\"s1\"}"),
+			eventTuple("c-group", "player.quit", BASE + 100 * SECOND, "{\"server\":\"s1\"}"),
+			eventTuple("c-group", "player.heartbeat", BASE + 100 * SECOND, "{\"server\":\"s1\"}"),
+			eventTuple("\uFFFDfirst", "player.join", BASE + 200 * SECOND, "{\"server\":\"s1\"}"),
+			eventTuple("\uFFFDfirst", "player.quit", BASE + 210 * SECOND, "{\"server\":\"s1\"}"),
+			eventTuple("\uD83D\uDE00second", "player.join", BASE + 200 * SECOND, "{\"server\":\"s1\"}"),
+			eventTuple("\uD83D\uDE00second", "player.quit", BASE + 205 * SECOND, "{\"server\":\"s1\"}")));
+
+		Map<String, List<SessionReplay.Result>> batched = new ReplayInput(client, MAPPER, pageRows)
+			.replayActors(projectId, KIND, actors, RULES, BASE - SECOND, horizon());
+
+		assertThat(batched).containsOnlyKeys(actors);
+		for (String actorId : actors) {
+			List<SessionReplay.Result> alone = new ReplayInput(client, MAPPER, 1_000)
+				.replayActors(projectId, KIND, List.of(actorId), RULES, BASE - SECOND, horizon()).get(actorId);
+			assertThat(batched.get(actorId)).as(actorId).isEqualTo(alone);
+		}
+	}
+
+	/**
+	 * A kind with no mode has no replays, so every actor of the batch still gets a result, with no lanes.
+	 */
+	@Test
+	void actorsOfAKindWithoutAModeGetNoReplays() {
+		ActorRules noMode = new ActorRules(1, KIND, "Actor", Set.of(), new Identity("actor_id", ValueFormat.TEXT),
+			Map.of(), null, Mode.NONE, List.of(), null, List.of(), List.of(), null);
+
+		Map<String, List<SessionReplay.Result>> results = new ReplayInput(client, MAPPER, PAGE)
+			.replayActors(projectId, KIND, List.of("a", "b"), noMode, BASE - SECOND, horizon());
+
+		assertThat(results).containsOnlyKeys("a", "b");
+		assertThat(results.values()).allSatisfy((replays) -> assertThat(replays).isEmpty());
+	}
+
 	private static ActorRules rules(String partition, Stream stream) {
 		return new ActorRules(1, KIND, "Actor", Set.of(), new Identity("actor_id", ValueFormat.TEXT), Map.of(), partition,
 			Mode.LIFECYCLE, List.of(stream), null, List.of(), List.of(), null);
@@ -155,7 +213,11 @@ class ReplayInputTests extends SessionStoreTestBase {
 	}
 
 	private String eventTuple(String eventName, long at, String properties) {
-		return "('" + projectId + "', '" + KIND + "', '" + eventName + "', '" + ACTOR_ID + "', fromUnixTimestamp64Milli("
+		return eventTuple(ACTOR_ID, eventName, at, properties);
+	}
+
+	private String eventTuple(String actorId, String eventName, long at, String properties) {
+		return "('" + projectId + "', '" + KIND + "', '" + eventName + "', '" + actorId + "', fromUnixTimestamp64Milli("
 			+ at + "), fromUnixTimestamp64Milli(" + at + "), 3650, CAST(" + ClickHouseSql.literal(properties)
 			+ " AS JSON))";
 	}
@@ -170,8 +232,8 @@ class ReplayInputTests extends SessionStoreTestBase {
 	}
 
 	private List<SessionReplay.Result> replay(ActorRules rules) {
-		return new ReplayInput(client, new ObjectMapper()).replayActor(projectId, KIND, ACTOR_ID, rules, BASE - SECOND,
-			horizon());
+		return new ReplayInput(client, MAPPER, PAGE).replayActors(projectId, KIND, List.of(ACTOR_ID), rules, BASE - SECOND,
+			horizon()).get(ACTOR_ID);
 	}
 
 	private List<SessionReplay.Result> replayInOnePass() {
@@ -201,8 +263,13 @@ class ReplayInputTests extends SessionStoreTestBase {
 		return List.of(replay.finish(horizon()));
 	}
 
+	/**
+	 * A horizon after every event the tests store, so no test cuts events by the horizon.
+	 *
+	 * @return the horizon in epoch milliseconds
+	 */
 	private static long horizon() {
-		return BASE + (PAGE + 20L) * SECOND;
+		return BASE + 1_000 * SECOND;
 	}
 
 	private static Role roleOf(String eventName) {
