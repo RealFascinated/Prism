@@ -7,6 +7,7 @@ import cc.fascinated.prism.analytics.actor.repository.ActorOpenActorRepository;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
 import cc.fascinated.prism.analytics.actor.service.ActorSnapshotService;
+import cc.fascinated.prism.common.persistence.AdvisoryLocks;
 import cc.fascinated.prism.common.time.TimeRanges;
 import cc.fascinated.prism.analytics.actor.service.maintenance.ActorMaintenance;
 import cc.fascinated.prism.analytics.actor.service.maintenance.ActorReceiptScanner;
@@ -88,6 +89,7 @@ public class SessionPublisher {
 	private final ClickHouseMutations mutations;
 	private final ObjectMapper objectMapper;
 	private final TransactionTemplate transactionTemplate;
+	private final AdvisoryLocks advisoryLocks;
 
 	/**
 	 * Creates the publisher.
@@ -108,14 +110,16 @@ public class SessionPublisher {
 	 * @param client the default ClickHouse client, for the staged-write verification
 	 * @param mutations removes the orphaned versions of failed attempts before a new one stages
 	 * @param objectMapper encodes the rows for the inserter
+	 * @param advisoryLocks takes the kind's publication lock
 	 */
 	public SessionPublisher(ActorKindRepository actorKindRepository, ActorOpenActorRepository openActorRepository,
 		ActorSnapshotService actorSnapshotService, ProjectRepository projectRepository, PackRegistry packRegistry,
 		SessionTopologies sessionTopologies, ActorKindService actorKindService, ActorActivityNames actorActivityNames,
 		ActorMaintenance actorMaintenance, ActorReceiptScanner receiptScanner, ReplayInput replayInput,
 		SessionReader sessionReader, ClickHouseInserter inserter, Client client, ClickHouseMutations mutations,
-		ObjectMapper objectMapper, PlatformTransactionManager transactionManager) {
+		ObjectMapper objectMapper, PlatformTransactionManager transactionManager, AdvisoryLocks advisoryLocks) {
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
+		this.advisoryLocks = advisoryLocks;
 		this.actorKindRepository = actorKindRepository;
 		this.openActorRepository = openActorRepository;
 		this.actorSnapshotService = actorSnapshotService;
@@ -154,7 +158,7 @@ public class SessionPublisher {
 		return transactionTemplate.execute((status) -> {
 			ActorKindRow row = actorKindRepository.findOfProject(projectId, actorKind).orElseThrow(
 				() -> new ApiException(HttpStatus.NOT_FOUND, "actor_kind_not_found", "Actor kind not found"));
-			if (!actorKindRepository.tryLockPublication(projectId, actorKind)) {
+			if (!advisoryLocks.tryLock(ActorKindRepository.publicationLockKey(projectId, actorKind))) {
 				return PublicationResult.stopped(PublicationResult.Outcome.BUSY, row.getPublishedRevision());
 			}
 			if (!firstTouchInstalled && (row.getPendingRules() != null || row.getPublishedRevision() == 0)) {

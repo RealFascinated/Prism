@@ -11,6 +11,7 @@ import cc.fascinated.prism.analytics.actor.service.maintenance.FirstTouchMainten
 import cc.fascinated.prism.analytics.actor.service.maintenance.VersionCleanup;
 import cc.fascinated.prism.analytics.actor.service.session.SessionPublisher;
 import cc.fascinated.prism.analytics.actor.service.session.SessionReader;
+import cc.fascinated.prism.common.persistence.AdvisoryLocks;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -52,6 +53,7 @@ public class ActorBuildService {
 	private final SessionReader sessionReader;
 	private final Clock clock;
 	private final TransactionTemplate transactionTemplate;
+	private final AdvisoryLocks advisoryLocks;
 
 	/**
 	 * Creates the service.
@@ -65,11 +67,12 @@ public class ActorBuildService {
 	 * @param sessionReader probes whether a NONE kind still has stored versions to clean up
 	 * @param clock the build time source
 	 * @param transactionManager records the attempts of a run in one short transaction, before any publication
+	 * @param advisoryLocks takes the kind's publication lock before version cleanup
 	 */
 	public ActorBuildService(ActorKindRepository actorKindRepository, ActorOpenActorRepository openActorRepository,
 		SessionPublisher sessionPublisher, FirstTouchMaintenance firstTouchMaintenance, VersionCleanup versionCleanup,
 		ActorReceiptScanner receiptScanner, SessionReader sessionReader, Clock clock,
-		PlatformTransactionManager transactionManager) {
+		PlatformTransactionManager transactionManager, AdvisoryLocks advisoryLocks) {
 		this.actorKindRepository = actorKindRepository;
 		this.openActorRepository = openActorRepository;
 		this.sessionPublisher = sessionPublisher;
@@ -79,6 +82,7 @@ public class ActorBuildService {
 		this.sessionReader = sessionReader;
 		this.clock = clock;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
+		this.advisoryLocks = advisoryLocks;
 	}
 
 	/**
@@ -215,7 +219,7 @@ public class ActorBuildService {
 	 */
 	private void cleanUpVersions(UUID projectId, String kindName) {
 		transactionTemplate.executeWithoutResult((status) -> {
-			if (actorKindRepository.tryLockPublication(projectId, kindName)) {
+			if (advisoryLocks.tryLock(ActorKindRepository.publicationLockKey(projectId, kindName))) {
 				versionCleanup.cleanup(projectId, kindName, () -> publishedRevision(projectId, kindName), clock.instant());
 			}
 		});

@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.clickhouse.rebuild;
 
 import cc.fascinated.prism.analytics.clickhouse.maintenance.ClickHouseMutations;
+import cc.fascinated.prism.common.persistence.AdvisoryLocks;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.command.CommandSettings;
 import com.clickhouse.client.api.query.GenericRecord;
@@ -16,6 +17,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Moves the {@code events} table to its current shape (sort key, codecs, skip indexes) without losing a row: history is
@@ -27,6 +30,12 @@ import org.springframework.stereotype.Service;
  * because every row of the new table at or after the copy's watermark is a leftover of it; the swap continues at its
  * recorded step. Nothing is written to the new table except by this class, and mutations of {@code events} are held off
  * by {@link EventsRebuildGate} while the copy runs.
+ * <p>
+ * Only one run may work on the rebuild at a time, whichever instance runs it. Each unit runs in one transaction that
+ * first takes the {@value #LOCK_KEY} advisory lock and does nothing if another run holds it. The lock is held for the
+ * whole unit, including the ClickHouse statements, and every change of progress runs in that transaction, so a run
+ * whose connection was lost cannot record progress. Before each ClickHouse statement that changes shared state, the run
+ * confirms its connection still works; a run that cannot confirm stops before the statement.
  */
 @Service
 @DependsOn("clickHouseMigrator")
@@ -41,10 +50,18 @@ public final class EventsRebuildService {
 	private static final String QUERY_ID_PREFIX = "prism-events-rebuild-";
 	private static final double DISK_HEADROOM = 1.25;
 	private static final Duration VERIFY_EXPIRY_MARGIN = Duration.ofHours(1);
+	/**
+	 * The advisory lock every unit of the rebuild takes. Its key is distinct from the actor publication keys, so the two never
+	 * contend.
+	 */
+	private static final String LOCK_KEY = "events-rebuild";
 
 	private final Client client;
 	private final ClickHouseMutations mutations;
 	private final EventsRebuildRepository repository;
+	private final AdvisoryLocks advisoryLocks;
+	private final Runnable fence;
+	private final TransactionTemplate transactionTemplate;
 	private final EventsRebuildProperties properties;
 	private final Clock clock;
 
@@ -54,14 +71,20 @@ public final class EventsRebuildService {
 	 * @param client the ClickHouse client the copy runs on
 	 * @param mutations runs the deletion of a cut-short slice
 	 * @param repository the persisted rebuild state
+	 * @param advisoryLocks takes the rebuild lock and confirms it is still held
+	 * @param transactionManager runs each unit in one transaction, which holds the rebuild lock
 	 * @param properties the limits of the copy
 	 * @param clock the time the copy follows
 	 */
 	public EventsRebuildService(Client client, ClickHouseMutations mutations, EventsRebuildRepository repository,
-		EventsRebuildProperties properties, Clock clock) {
+		AdvisoryLocks advisoryLocks, PlatformTransactionManager transactionManager, EventsRebuildProperties properties,
+		Clock clock) {
 		this.client = client;
 		this.mutations = mutations;
 		this.repository = repository;
+		this.advisoryLocks = advisoryLocks;
+		this.fence = advisoryLocks::confirmHeld;
+		this.transactionTemplate = new TransactionTemplate(transactionManager);
 		this.properties = properties;
 		this.clock = clock;
 		adoptWithoutCopy();
@@ -69,36 +92,60 @@ public final class EventsRebuildService {
 
 	/**
 	 * Finishes the rebuild without a copy for a database whose {@code events} table has the new shape already or holds no
-	 * row, which is a new install. Runs at startup, before ingest is served.
+	 * row, which is a new install. Runs at startup, before ingest is served, under the rebuild lock: when another instance
+	 * holds it, that instance does the adoption and this one skips it.
 	 */
 	private void adoptWithoutCopy() {
-		if (repository.phase() != EventsRebuildPhase.PENDING) {
-			return;
-		}
-		if (EventsTableSwitch.hasTargetShape(client, EventsTableSwitch.EVENTS)) {
-			EventsTableSwitch.dropViews(client);
-			EventsTableSwitch.createViews(client);
-			repository.finishWithoutCopy();
-		} else if (EventsTableSwitch.switchIfEmpty(client)) {
-			LOGGER.info("The events table was empty and has been replaced by the rebuilt one");
-			repository.finishWithoutCopy();
-		}
+		transactionTemplate.executeWithoutResult((status) -> {
+			if (!advisoryLocks.tryLock(LOCK_KEY) || repository.phase() != EventsRebuildPhase.PENDING) {
+				return;
+			}
+			if (EventsTableSwitch.hasTargetShape(client, EventsTableSwitch.EVENTS)) {
+				EventsTableSwitch.dropViews(client, fence);
+				EventsTableSwitch.createViews(client, fence);
+				fence.run();
+				repository.finishWithoutCopy();
+			} else if (EventsTableSwitch.switchIfEmpty(client, fence)) {
+				LOGGER.info("The events table was empty and has been replaced by the rebuilt one");
+				repository.finishWithoutCopy();
+			}
+		});
 	}
 
 	/**
-	 * Does the next unit of work: one slice of the copy, or one step of the swap.
+	 * Does the next unit of work: one slice of the copy, or one step of the swap. The unit runs in one transaction that
+	 * holds the rebuild lock; when another run holds the lock, this one returns at once and changes nothing.
+	 * <p>
+	 * A failed verification is thrown only after its transaction has committed, so the {@code VERIFY_FAILED} phase is kept.
 	 *
-	 * @return {@code true} when more work can follow at once, {@code false} when the rebuild is finished or waiting
+	 * @return {@code true} when more work can follow at once, {@code false} when the rebuild is finished, waiting or
+	 * another run holds the lock
+	 * @throws IllegalStateException when the rebuilt table differs from the old one
 	 */
 	public boolean runNextUnit() {
+		UnitResult result = transactionTemplate.execute((status) -> runUnderLock());
+		if (result.failure() != null) {
+			throw result.failure();
+		}
+		return result.moreWork();
+	}
+
+	/**
+	 * Runs one unit once the rebuild lock is held. It reads the state only after taking the lock, so the state it reads is
+	 * the one the previous lock holder committed.
+	 */
+	private UnitResult runUnderLock() {
+		if (!advisoryLocks.tryLock(LOCK_KEY)) {
+			return UnitResult.of(false);
+		}
 		EventsRebuildRow state = repository.findById((short) 1).orElseThrow();
 		return switch (state.getPhase()) {
-			case PENDING -> start();
-			case COPYING -> copyNextSlice(state);
-			case PAUSING -> drainIngest(state);
-			case SWITCHING -> switchTables(state);
+			case PENDING -> UnitResult.of(start());
+			case COPYING -> UnitResult.of(copyNextSlice(state));
+			case PAUSING -> UnitResult.of(drainIngest(state));
+			case SWITCHING -> UnitResult.of(switchTables(state));
 			case VERIFYING -> verify(state);
-			case VERIFY_FAILED, DONE -> false;
+			case VERIFY_FAILED, DONE -> UnitResult.of(false);
 		};
 	}
 
@@ -141,7 +188,9 @@ public final class EventsRebuildService {
 		}
 		Instant to = from.plus(properties.sliceSpan()).isBefore(horizon) ? from.plus(properties.sliceSpan()) : horizon;
 		long started = System.nanoTime();
-		copySlice(state, from, to);
+		if (!copySlice(state, from, to)) {
+			return false;
+		}
 		repository.finishSlice(to);
 		LOGGER.info("Rebuilding the events table: copied {} to {} in {} ms", from, to,
 			Duration.ofNanos(System.nanoTime() - started).toMillis());
@@ -155,16 +204,25 @@ public final class EventsRebuildService {
 
 	/**
 	 * Copies the rows received from an instant, up to another one or without an end, after discarding what an earlier,
-	 * cut-short attempt left in the new table.
+	 * cut-short attempt left in the new table. The slice is opened first, as a compare-and-set on the state the caller
+	 * read, so a run that lost the race copies nothing. Each ClickHouse statement that writes is preceded by a fence.
+	 *
+	 * @return {@code false} when the state had moved on and nothing was copied
 	 */
-	private void copySlice(EventsRebuildRow state, Instant from, Instant to) {
+	private boolean copySlice(EventsRebuildRow state, Instant from, Instant to) {
 		Instant start = from == null ? Instant.EPOCH : from;
 		String queryId = QUERY_ID_PREFIX + start.toEpochMilli();
+		if (repository.openSlice(state.getPhase().name(), state.getSwitchStep(), state.isSliceOpen(), state.getCopiedUntil())
+			== 0) {
+			LOGGER.info("Rebuilding the events table: the state moved on, so this run copies nothing");
+			return false;
+		}
+		fence.run();
 		if (state.isSliceOpen()) {
 			client.execute("KILL QUERY WHERE query_id = {queryId:String} SYNC", Map.of("queryId", queryId)).join();
 			mutations.delete("DELETE FROM events_v2 WHERE " + RECEIVED_FROM, Map.of("fromMillis", start.toEpochMilli()));
 		}
-		repository.openSlice();
+		fence.run();
 		Map<String, Object> parameters = new HashMap<>(Map.of("fromMillis", start.toEpochMilli()));
 		String upperBound = "";
 		if (to != null) {
@@ -182,8 +240,14 @@ public final class EventsRebuildService {
 		settings.serverSetting("max_execution_time", String.valueOf(properties.copyTimeout().toSeconds()));
 		client.execute("INSERT INTO events_v2 (" + COLUMNS + ") SELECT " + COLUMNS + " FROM events WHERE " + RECEIVED_FROM
 			+ upperBound, parameters, settings).join();
+		return true;
 	}
 
+	/**
+	 * Waits until the pause that ingest honours has been in place for the gate wait, so writes it already accepted reach the
+	 * old table, then moves on to the swap. The pause was committed by the unit before this one, so ingest sees it before
+	 * this unit waits.
+	 */
 	private boolean drainIngest(EventsRebuildRow state) {
 		Duration remaining = Duration.between(clock.instant(), state.getPausedAt().plus(properties.gateWait()));
 		if (!remaining.isNegative() && !remaining.isZero()) {
@@ -194,6 +258,7 @@ public final class EventsRebuildService {
 				return false;
 			}
 		}
+		fence.run();
 		client.execute("SYSTEM FLUSH ASYNC INSERT QUEUE").join();
 		repository.move(EventsRebuildPhase.PAUSING, EventsRebuildPhase.SWITCHING);
 		return true;
@@ -202,23 +267,25 @@ public final class EventsRebuildService {
 	private boolean switchTables(EventsRebuildRow state) {
 		switch (state.getSwitchStep()) {
 			case 0 -> {
-				copySlice(state, state.getCopiedUntil(), null);
+				if (!copySlice(state, state.getCopiedUntil(), null)) {
+					return false;
+				}
 				repository.finishFinalSlice();
 			}
 			case 1 -> {
-				EventsTableSwitch.dropViews(client);
+				EventsTableSwitch.dropViews(client, fence);
 				repository.finishSwitchStep(2);
 			}
 			case 2 -> {
-				EventsTableSwitch.exchange(client);
+				EventsTableSwitch.exchange(client, fence);
 				repository.finishSwitchStep(3);
 			}
 			case 3 -> {
-				EventsTableSwitch.execute(client, "RENAME TABLE IF EXISTS events_v2 TO events_old");
+				EventsTableSwitch.execute(client, fence, "RENAME TABLE IF EXISTS events_v2 TO events_old");
 				repository.finishSwitchStep(4);
 			}
 			default -> {
-				EventsTableSwitch.createViews(client);
+				EventsTableSwitch.createViews(client, fence);
 				repository.resume(clock.instant());
 				LOGGER.info("Rebuilding the events table: swapped, ingest resumed");
 			}
@@ -228,9 +295,10 @@ public final class EventsRebuildService {
 
 	/**
 	 * Compares both tables partition by partition over the rows that were received before ingest resumed and do not
-	 * expire within the next hour, so a time-to-live merge on either side cannot cause a difference.
+	 * expire within the next hour, so a time-to-live merge on either side cannot cause a difference. A difference is
+	 * recorded as {@code VERIFY_FAILED} and reported as an exception only after that is committed.
 	 */
-	private boolean verify(EventsRebuildRow state) {
+	private UnitResult verify(EventsRebuildRow state) {
 		Instant expiresAfter = clock.instant().plus(VERIFY_EXPIRY_MARGIN);
 		Map<String, Object> parameters = Map.of("switchedMillis", state.getSwitchedAt().toEpochMilli(),
 			"expiresMillis", expiresAfter.toEpochMilli());
@@ -238,13 +306,13 @@ public final class EventsRebuildService {
 		Map<Long, List<String>> replaced = fingerprints("events_old", parameters);
 		if (!rebuilt.equals(replaced)) {
 			repository.move(EventsRebuildPhase.VERIFYING, EventsRebuildPhase.VERIFY_FAILED);
-			throw new IllegalStateException("The rebuilt events table differs from the old one (partition, rows, hash): "
-				+ rebuilt + " against " + replaced + ". The old table is kept as events_old");
+			return new UnitResult(false, new IllegalStateException("The rebuilt events table differs from the old one "
+				+ "(partition, rows, hash): " + rebuilt + " against " + replaced + ". The old table is kept as events_old"));
 		}
-		EventsTableSwitch.execute(client, "DROP TABLE IF EXISTS events_old SYNC");
+		EventsTableSwitch.execute(client, fence, "DROP TABLE IF EXISTS events_old SYNC");
 		repository.move(EventsRebuildPhase.VERIFYING, EventsRebuildPhase.DONE);
 		LOGGER.info("Rebuilding the events table: verified {} partitions, old table dropped", rebuilt.size());
-		return false;
+		return UnitResult.of(false);
 	}
 
 	private Map<Long, List<String>> fingerprints(String table, Map<String, Object> parameters) {
@@ -259,5 +327,19 @@ public final class EventsRebuildService {
 			result.put(row.getLong("partition"), List.of(row.getString("total"), row.getString("hash")));
 		}
 		return result;
+	}
+
+	/**
+	 * What a unit reports to its task. The failure is thrown only after the unit's transaction has committed, so a state the
+	 * unit recorded before failing is kept.
+	 *
+	 * @param moreWork whether more work can follow at once
+	 * @param failure the error to report once the unit has committed, or {@code null}
+	 */
+	private record UnitResult(boolean moreWork, IllegalStateException failure) {
+
+		static UnitResult of(boolean moreWork) {
+			return new UnitResult(moreWork, null);
+		}
 	}
 }

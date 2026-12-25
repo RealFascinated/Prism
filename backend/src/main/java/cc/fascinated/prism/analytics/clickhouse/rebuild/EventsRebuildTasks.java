@@ -10,9 +10,10 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * The recurring db-scheduler task that drives the {@code events} rebuild. Each run does units of work until the rebuild
- * waits or is finished, and db-scheduler runs it on one instance at a time. A failed unit throws, so db-scheduler runs it
- * again after the same wait and the rebuild continues where its persisted state says. The task is only registered while
- * {@code prism.clickhouse.events-rebuild.enabled} is true (the default).
+ * waits or is finished. Every instance may run it: a unit does nothing unless its instance holds the rebuild lock, so only
+ * one copy of the rebuild works at a time even when db-scheduler hands the task to another instance after a stall. A
+ * failed unit throws, so db-scheduler runs it again after the same wait and the rebuild continues where its persisted
+ * state says. The task is only registered while {@code prism.clickhouse.events-rebuild.enabled} is true (the default).
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "prism.clickhouse.events-rebuild", name = "enabled", havingValue = "true", matchIfMissing = true)

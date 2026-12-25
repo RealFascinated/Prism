@@ -14,7 +14,8 @@ import org.springframework.core.io.ClassPathResource;
  * swap that stopped halfway continues.
  * <p>
  * The views are created from the files in {@code db/events-rebuild}, because a view follows the table it was created on
- * and has to be created again on the table that now has the name.
+ * and has to be created again on the table that now has the name. Every statement is preceded by a fence, which the
+ * caller passes in to confirm it still holds the rebuild lock; a failing fence stops the swap before the statement.
  */
 public final class EventsTableSwitch {
 
@@ -30,17 +31,18 @@ public final class EventsTableSwitch {
 	 * that already has the new shape, or one that holds rows, is left alone.
 	 *
 	 * @param client the client to run statements on
+	 * @param fence runs before each statement; throws when the caller no longer holds the rebuild lock
 	 * @return {@code true} when the swap happened
 	 */
-	public static boolean switchIfEmpty(Client client) {
+	public static boolean switchIfEmpty(Client client, Runnable fence) {
 		if (hasTargetShape(client, EVENTS) || !tableExists(client, REBUILT)
 			|| client.queryAll("SELECT 1 FROM events LIMIT 1").size() > 0) {
 			return false;
 		}
-		dropViews(client);
-		exchange(client);
-		execute(client, "DROP TABLE IF EXISTS " + REBUILT + " SYNC");
-		createViews(client);
+		dropViews(client, fence);
+		exchange(client, fence);
+		execute(client, fence, "DROP TABLE IF EXISTS " + REBUILT + " SYNC");
+		createViews(client, fence);
 		return true;
 	}
 
@@ -62,9 +64,9 @@ public final class EventsTableSwitch {
 			Map.of("table", table)).isEmpty();
 	}
 
-	static void dropViews(Client client) {
+	static void dropViews(Client client, Runnable fence) {
 		for (String view : VIEWS) {
-			execute(client, "DROP VIEW IF EXISTS " + view + " SYNC");
+			execute(client, fence, "DROP VIEW IF EXISTS " + view + " SYNC");
 		}
 	}
 
@@ -72,11 +74,12 @@ public final class EventsTableSwitch {
 	 * Exchanges {@code events} and the rebuilt table in one atomic step, unless it already happened.
 	 *
 	 * @param client the client to run statements on
+	 * @param fence runs before each statement; throws when the caller no longer holds the rebuild lock
 	 */
-	static void exchange(Client client) {
+	static void exchange(Client client, Runnable fence) {
 		if (!hasTargetShape(client, EVENTS)) {
-			preparePropertyCounts(client);
-			execute(client, "EXCHANGE TABLES " + EVENTS + " AND " + REBUILT);
+			preparePropertyCounts(client, fence);
+			execute(client, fence, "EXCHANGE TABLES " + EVENTS + " AND " + REBUILT);
 		}
 	}
 
@@ -84,18 +87,20 @@ public final class EventsTableSwitch {
 	 * Carries the property count migration across the exchange, including any rows copied before the migration ran.
 	 *
 	 * @param client the client to run statements on
+	 * @param fence runs before each statement
 	 */
-	private static void preparePropertyCounts(Client client) {
+	private static void preparePropertyCounts(Client client, Runnable fence) {
 		String path = "db/migration/clickhouse/";
 		String[] migrations = {"V90__events_property_count.sql", "V91__materialize_event_property_counts.sql"};
 		for (String migration : migrations) {
-			execute(client, readSql(path + migration).replace("ALTER TABLE " + EVENTS + " ", "ALTER TABLE " + REBUILT + " "));
+			execute(client, fence,
+				readSql(path + migration).replace("ALTER TABLE " + EVENTS + " ", "ALTER TABLE " + REBUILT + " "));
 		}
 	}
 
-	static void createViews(Client client) {
+	static void createViews(Client client, Runnable fence) {
 		for (String view : VIEWS) {
-			execute(client, readSql("db/events-rebuild/" + view + ".sql"));
+			execute(client, fence, readSql("db/events-rebuild/" + view + ".sql"));
 		}
 	}
 
@@ -107,7 +112,8 @@ public final class EventsTableSwitch {
 		}
 	}
 
-	static void execute(Client client, String statement) {
+	static void execute(Client client, Runnable fence, String statement) {
+		fence.run();
 		client.execute(statement).join();
 	}
 }

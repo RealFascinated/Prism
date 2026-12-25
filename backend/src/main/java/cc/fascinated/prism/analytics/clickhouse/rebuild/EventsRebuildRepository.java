@@ -5,11 +5,14 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Reads and moves the state of the {@code events} rebuild. Every transition is one atomic statement guarded by the
- * phase it leaves, so a repeated or concurrent step changes nothing.
+ * phase it leaves, so a repeated or concurrent step changes nothing. The transitions run inside the transaction that
+ * holds the rebuild lock (see {@link EventsRebuildService}), so a run that lost its lock cannot record progress; only
+ * {@link #openSlice} commits on its own, because the slice must be visible before its rows are copied.
  */
 public interface EventsRebuildRepository extends JpaRepository<EventsRebuildRow, Short> {
 
@@ -52,12 +55,25 @@ public interface EventsRebuildRepository extends JpaRepository<EventsRebuildRow,
 	void startCopy(@Param("copiedUntil") Instant copiedUntil);
 
 	/**
-	 * Marks a slice as started, so a crash before {@link #finishSlice} makes the next run discard its rows.
+	 * Marks a slice as started, so a crash before {@link #finishSlice} makes the next run discard its rows. It commits in
+	 * its own transaction, so other runs see the slice before any of its rows are copied, and it applies only when the
+	 * row still holds the state the caller read. That makes it a compare-and-set: a run that read a state another run has
+	 * since moved past opens nothing and copies nothing.
+	 *
+	 * @param phase the phase the caller read
+	 * @param switchStep the switch step the caller read
+	 * @param sliceOpen whether the caller read an open slice
+	 * @param copiedUntil the watermark the caller read; {@code null} when nothing has been copied
+	 * @return the rows changed: 1 when the slice was opened, 0 when the state had moved on
 	 */
-	@Transactional
-	@Modifying(flushAutomatically = true, clearAutomatically = true)
-	@Query("UPDATE EventsRebuildRow r SET r.sliceOpen = TRUE, r.updatedAt = CURRENT_TIMESTAMP WHERE r.id = 1")
-	void openSlice();
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	@Modifying
+	@Query(value = "UPDATE events_rebuild SET slice_open = TRUE, updated_at = now() WHERE id = 1 AND phase = :phase "
+		+ "AND switch_step = :switchStep AND slice_open = :sliceOpen "
+		+ "AND COALESCE(copied_until, TIMESTAMPTZ 'epoch') = COALESCE(CAST(:copiedUntil AS timestamptz), TIMESTAMPTZ 'epoch')",
+		nativeQuery = true)
+	int openSlice(@Param("phase") String phase, @Param("switchStep") int switchStep, @Param("sliceOpen") boolean sliceOpen,
+		@Param("copiedUntil") Instant copiedUntil);
 
 	/**
 	 * Records that every row received before an instant is copied and the open slice is finished.
