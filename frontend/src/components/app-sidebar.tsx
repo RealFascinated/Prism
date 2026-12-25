@@ -32,6 +32,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { CreateDashboardDialog } from "@/components/create-dashboard-dialog"
+import { ServerSoftwareIcon } from "@/components/games/minecraft/server-software-icon"
 import { shortId } from "@/components/games/minecraft/server-labels"
 import { projectCanEditDashboards } from "@/lib/entities"
 import { findPackPage } from "@/lib/pack-pages"
@@ -311,6 +312,7 @@ function MinecraftServerLinks({
 								/>
 							}
 						>
+							<ServerSoftwareIcon software={server.software} />
 							<span>{label}</span>
 						</SidebarMenuButton>
 					</SidebarMenuItem>
