@@ -145,6 +145,25 @@ class ActorSessionSqlTests {
 	}
 
 	@Test
+	void sessionsEndingAtDayStartNoLongerCountAtThatDayStart() {
+		SessionFixtures.insertStoredSessions(client, List.of(
+			session("a", "backend", Scope.ACTOR, "", 1, DAY + 23 * HOUR, DAY + 24 * HOUR, CloseReason.QUIT, false,
+				List.of()),
+			session("b", "backend", Scope.ACTOR, "", 1, DAY + 23 * HOUR, DAY + 24 * HOUR, CloseReason.QUIT, false,
+				List.of()),
+			session("c", "backend", Scope.ACTOR, "", 1, DAY + 24 * HOUR, DAY + 25 * HOUR, CloseReason.QUIT, false,
+				List.of())));
+
+		List<GenericRecord> days = runLifecycle(1, 2);
+
+		assertSoftly((assertions) -> {
+			assertions.assertThat(days.get(0).getLong("pcu")).as("both sessions of the first day").isEqualTo(2);
+			assertions.assertThat(days.get(1).getLong("ccu")).as("only the session that begins at midnight").isEqualTo(1);
+			assertions.assertThat(days.get(1).getLong("pcu")).as("the ended sessions do not raise the peak").isEqualTo(1);
+		});
+	}
+
+	@Test
 	void activeTimeIsUnavailableForDaysWithoutBackendActivity() {
 		SessionFixtures.insertStoredSessions(client, List.of(
 			session("a", "proxy", Scope.ACTOR, "", 1, DAY + HOUR, DAY + 2 * HOUR, CloseReason.QUIT, false, List.of()),
