@@ -1,8 +1,10 @@
 package cc.fascinated.prism.identity.auth.config;
 
 import cc.fascinated.prism.common.security.BoundedPasswordEncoder;
+import java.time.Duration;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -61,11 +63,21 @@ public class AuthConfiguration {
 		return template;
 	}
 
+	/**
+	 * Builds the session cookie. Its Max-Age is the idle session timeout so the browser keeps the cookie as long as the
+	 * server would keep the session; {@link SessionCookieRefreshFilter} keeps that expiry sliding with use.
+	 *
+	 * @param properties supplies the cookie's security flag
+	 * @param sessionTimeout the idle session timeout, shared with Spring Session
+	 * @return the serializer Spring Session writes the cookie with
+	 */
 	@Bean
-	CookieSerializer cookieSerializer(AuthProperties properties) {
+	CookieSerializer cookieSerializer(AuthProperties properties,
+		@Value("${spring.session.timeout}") Duration sessionTimeout) {
 		DefaultCookieSerializer serializer = new DefaultCookieSerializer();
 		serializer.setCookieName("SESSION");
 		serializer.setCookiePath("/");
+		serializer.setCookieMaxAge((int) sessionTimeout.toSeconds());
 		serializer.setUseHttpOnlyCookie(true);
 		serializer.setUseSecureCookie(properties.cookieSecure());
 		serializer.setSameSite("Lax");

@@ -41,8 +41,7 @@ class LoginLockoutTests extends IntegrationTestBase {
 		redis.getConnectionFactory().getConnection().serverCommands().flushAll();
 		AuthProperties.Lockout settings =
 			new AuthProperties.Lockout(MAX_ATTEMPTS, ACCOUNT_MAX_ATTEMPTS, Duration.ofMinutes(15), LOCK_DURATION);
-		lockout = new LoginLockout(redis, new AuthProperties(false, authProperties.absoluteSessionTimeout(),
-			authProperties.sessionTouchInterval(),
+		lockout = new LoginLockout(redis, new AuthProperties(false, authProperties.sessionTouchInterval(),
 			settings, authProperties.password(), authProperties.throttle()));
 	}
 

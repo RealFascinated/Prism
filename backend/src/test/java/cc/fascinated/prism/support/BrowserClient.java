@@ -29,6 +29,7 @@ public final class BrowserClient {
 	private final String baseUrl;
 	private final CookieManager cookies = new CookieManager();
 	private final java.util.Map<String, String> extraHeaders = new java.util.HashMap<>();
+	private java.util.List<String> lastSetCookieHeaders = java.util.List.of();
 	private final HttpClient client = HttpClient.newBuilder().cookieHandler(cookies).build();
 
 	public BrowserClient(int port) {
@@ -132,9 +133,20 @@ public final class BrowserClient {
 			.map(HttpCookie::getValue).findFirst().orElse(null);
 	}
 
+	/**
+	 * The last {@code Set-Cookie} header for the named cookie in the most recent response, with its attributes such as
+	 * {@code Max-Age}, or null when that response did not set it. The last header is the one a browser keeps when a
+	 * response sets the same cookie twice.
+	 */
+	public String lastSetCookie(String name) {
+		return lastSetCookieHeaders.stream().filter((header) -> header.startsWith(name + "="))
+			.reduce((first, last) -> last).orElse(null);
+	}
+
 	private Reply send(HttpRequest.Builder builder) throws Exception {
 		extraHeaders.forEach(builder::header);
 		HttpResponse<String> response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+		lastSetCookieHeaders = response.headers().allValues("Set-Cookie");
 		String text = response.body();
 		return new Reply(response.statusCode(), response.headers().firstValue("Content-Type").orElse(""),
 			response.headers().firstValue("Retry-After").orElse(null),

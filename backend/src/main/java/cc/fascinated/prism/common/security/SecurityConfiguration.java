@@ -1,9 +1,8 @@
 package cc.fascinated.prism.common.security;
 
 import cc.fascinated.prism.common.web.ApiPaths;
-import cc.fascinated.prism.identity.auth.config.AbsoluteSessionTimeoutFilter;
 import cc.fascinated.prism.identity.auth.config.AuthProperties;
-import java.time.Clock;
+import cc.fascinated.prism.identity.auth.config.SessionCookieRefreshFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -13,6 +12,7 @@ import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.web.cors.CorsConfigurationSource;
 
 /**
@@ -55,8 +55,8 @@ public class SecurityConfiguration {
 	}
 
 	@Bean
-	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthProperties authProperties,
-		CookieCsrfTokenRepository csrfTokenRepository, ProblemSecurityHandler problemSecurityHandler, Clock clock) {
+	SecurityFilterChain securityFilterChain(HttpSecurity http, CookieCsrfTokenRepository csrfTokenRepository,
+		ProblemSecurityHandler problemSecurityHandler, CookieSerializer cookieSerializer) {
 		http.authorizeHttpRequests((requests) -> requests
 			.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
 			.requestMatchers(ApiPaths.INGEST, ApiPaths.API_DOCS).permitAll()
@@ -88,8 +88,7 @@ public class SecurityConfiguration {
 			.ignoringRequestMatchers(ApiPaths.INGEST, ApiPaths.SERVER_REGISTRATION, ApiPaths.MCP,
 				ApiPaths.MCP + "/**"));
 		http.addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class);
-		http.addFilterBefore(new AbsoluteSessionTimeoutFilter(authProperties.absoluteSessionTimeout(), clock),
-			SecurityContextHolderFilter.class);
+		http.addFilterBefore(new SessionCookieRefreshFilter(cookieSerializer), SecurityContextHolderFilter.class);
 		http.cors((cors) -> cors.configurationSource(ingestCorsConfiguration));
 		return http.build();
 	}

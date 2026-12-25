@@ -9,7 +9,6 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * {@code spring.session.timeout}.
  *
  * @param cookieSecure whether the session and CSRF cookies carry {@code Secure}; on in production, off for local HTTP
- * @param absoluteSessionTimeout maximum session age regardless of activity
  * @param sessionTouchInterval how old a session's stored last activity must be before a request refreshes it; the
  * idle timeout is accurate to this interval
  * @param lockout failed-login limiting
@@ -19,7 +18,6 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties("prism.auth")
 public record AuthProperties(
 	boolean cookieSecure,
-	@DefaultValue("90d") Duration absoluteSessionTimeout,
 	@DefaultValue("1h") Duration sessionTouchInterval,
 	@DefaultValue Lockout lockout,
 	@DefaultValue Password password,

@@ -170,6 +170,21 @@ class AuthEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void sessionCookieLastsThirtyDaysAndSlidesWithUse() throws Exception {
+		String email = accounts().seedUser(uniqueEmail(), true);
+		BrowserClient client = anonymous();
+		assertThat(client.post("/api/v1/auth/login", AccountFixtures.loginBody(email, PASSWORD)).status()).isEqualTo(200);
+		assertThat(client.lastSetCookie("SESSION")).contains("Max-Age=2592000");
+
+		assertThat(client.get("/api/v1/auth/me").status()).isEqualTo(200);
+		assertThat(client.lastSetCookie("SESSION")).contains("Max-Age=2592000");
+
+		assertThat(client.post("/api/v1/auth/logout", "{}").status()).isEqualTo(204);
+		assertThat(client.lastSetCookie("SESSION")).contains("Max-Age=0");
+		assertThat(client.cookie("SESSION")).isNull();
+	}
+
+	@Test
 	void stateChangingSessionEndpointRequiresCsrfToken() throws Exception {
 		String email = accounts().seedUser(uniqueEmail(), true);
 		BrowserClient client = anonymous();
