@@ -27,6 +27,8 @@ scripts/gradle.sh <tasks> > $TMPDIR/gradle-<topic>.log 2>&1
 - `scripts/gradle.sh test --tests <pattern>`: targeted run while iterating.
 - `scripts/gradle.sh exportOpenApi`: regenerates `backend/openapi.json`. Run it after changing endpoints or DTOs; the build fails if the file is stale.
 
+Test results are cached across worktrees: `FROM-CACHE` or `UP-TO-DATE` on `:test` means the same code already passed and nothing ran. Add `--rerun` after `test` to force a real run, for example when chasing a flaky test or taking timings.
+
 Iterate with targeted `--tests` runs, then run ONE full `build` at the end.
 
 ## Never while other builds may be running
