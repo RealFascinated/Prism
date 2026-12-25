@@ -25,6 +25,7 @@ import cc.fascinated.prism.analytics.actor.service.maintenance.FirstTouchMainten
 import cc.fascinated.prism.analytics.actor.service.maintenance.VersionCleanup;
 import cc.fascinated.prism.analytics.actor.service.session.SessionPublisher;
 import cc.fascinated.prism.analytics.actor.service.session.SessionReader;
+import cc.fascinated.prism.common.persistence.AdvisoryLocks;
 import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
@@ -396,7 +397,8 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 
 	private ActorBuildService buildAt(Instant instant) {
 		return new ActorBuildService(actorKindRepository, openActorRepository, sessionPublisher, firstTouchMaintenance,
-			versionCleanup, receiptScanner, sessionReader, Clock.fixed(instant, ZoneOffset.UTC), transactionManager);
+			versionCleanup, receiptScanner, sessionReader, Clock.fixed(instant, ZoneOffset.UTC), transactionManager,
+			new AdvisoryLocks(jdbcTemplate));
 	}
 
 	private UUID projectWithKind() {

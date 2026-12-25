@@ -218,25 +218,16 @@ public interface ActorKindRepository extends JpaRepository<ActorKindRow, UUID> {
 		@Param("expectedRevision") long expectedRevision, @Param("rules") String rules);
 
 	/**
-	 * Takes the publication lock of one kind for the rest of the current transaction, without waiting. The lock is
-	 * Postgres's transaction-scoped advisory lock, so it does not block fences or revision updates on the kind's row.
-	 *
-	 * @param lockKey the kind's identity, {@code projectId:kind}
-	 * @return whether the lock was taken; {@code false} when another publication of the kind holds it
-	 */
-	@Query(value = "SELECT pg_try_advisory_xact_lock(hashtextextended(CAST(:lockKey AS text), 0))", nativeQuery = true)
-	boolean tryLockPublication(@Param("lockKey") String lockKey);
-
-	/**
-	 * Takes the publication lock of one kind for the rest of the current transaction. The key format lives here, so every
-	 * publication of a kind contends for the same lock.
+	 * The key of a kind's publication lock, which every publication and version cleanup of the kind takes through
+	 * {@link cc.fascinated.prism.common.persistence.AdvisoryLocks}. The key format lives here so all of them contend for
+	 * the same lock.
 	 *
 	 * @param projectId the project
 	 * @param kind the kind name
-	 * @return whether the lock was taken; {@code false} when another publication of the kind holds it
+	 * @return the lock key, {@code projectId:kind}
 	 */
-	default boolean tryLockPublication(UUID projectId, String kind) {
-		return tryLockPublication(projectId + ":" + kind);
+	static String publicationLockKey(UUID projectId, String kind) {
+		return projectId + ":" + kind;
 	}
 
 	/**

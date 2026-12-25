@@ -58,7 +58,7 @@ public final class ClickHouseTestDatabase implements AutoCloseable {
 	 */
 	public static ClickHouseTestDatabase migrated(ClickHouseContainer server) {
 		ClickHouseTestDatabase created = migratedBeforeSwap(server);
-		EventsTableSwitch.switchIfEmpty(created.client);
+		EventsTableSwitch.switchIfEmpty(created.client, () -> {});
 		return created;
 	}
 
