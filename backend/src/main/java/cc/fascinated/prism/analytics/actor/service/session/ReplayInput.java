@@ -4,6 +4,7 @@ import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
 import cc.fascinated.prism.analytics.actor.service.session.ReplayEvent.Role;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
+import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseSql;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import tools.jackson.core.JacksonException;
@@ -16,8 +17,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /**
@@ -32,8 +35,10 @@ public class ReplayInput {
 	/** Rows per page when the events of one actor are read. */
 	static final int PAGE_SIZE_LIMIT = 10_000;
 
-	private static final String PAGE_QUERY = "SELECT toUnixTimestamp64Milli(timestamp) AS at_ms, "
-		+ "toUnixTimestamp64Milli(received_at) AS received_ms, event_name, toJSONString(properties) AS properties_json "
+	private static final String PAGE_QUERY_HEAD = "SELECT toUnixTimestamp64Milli(timestamp) AS at_ms, "
+		+ "toUnixTimestamp64Milli(received_at) AS received_ms, event_name, ";
+
+	private static final String PAGE_QUERY_TAIL = " AS properties_json "
 		+ "FROM events WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
 		+ "AND actor_id = {actorId:String} AND timestamp >= fromUnixTimestamp64Milli({from:Int64}) "
 		+ "AND timestamp < fromUnixTimestamp64Milli({until:Int64}) "
@@ -76,19 +81,20 @@ public class ReplayInput {
 			return List.of();
 		}
 		List<String> filter = queriedNames(lanes);
+		String pageQuery = pageQuery(lanes);
 
 		long cursor = floor;
 		while (true) {
-			List<Row> page = readPage(projectId, actorKind, actorId, filter, cursor, horizon + 1, floor, horizon,
-				PAGE_SIZE_LIMIT);
+			List<Row> page = readPage(pageQuery, projectId, actorKind, actorId, filter, cursor, horizon + 1, floor,
+				horizon, PAGE_SIZE_LIMIT);
 			if (page.size() < PAGE_SIZE_LIMIT) {
 				feed(lanes, page);
 				break;
 			}
 			long lastAt = page.getLast().at();
 			if (page.getFirst().at() == lastAt) {
-				List<Row> wholeGroup = readPage(projectId, actorKind, actorId, filter, lastAt, lastAt + 1, floor,
-					horizon, Long.MAX_VALUE);
+				List<Row> wholeGroup = readPage(pageQuery, projectId, actorKind, actorId, filter, lastAt, lastAt + 1,
+					floor, horizon, Long.MAX_VALUE);
 				feed(lanes, wholeGroup);
 				cursor = lastAt + 1;
 				continue;
@@ -118,10 +124,47 @@ public class ReplayInput {
 		return List.copyOf(names);
 	}
 
-	private List<Row> readPage(UUID projectId, String actorKind, String actorId, List<String> names, long from,
-		long until, long floor, long horizon, long limit) {
+	/**
+	 * Builds the page query for the keys the lanes read. The query reads no property the replay never looks at, so the
+	 * cost of an event grows with the keys in use, not with the size of its payload.
+	 *
+	 * @param lanes the replays
+	 * @return the page query
+	 */
+	private static String pageQuery(List<Lane> lanes) {
+		Set<String> keys = new TreeSet<>();
+		for (Lane lane : lanes) {
+			keys.addAll(lane.propertyKeys());
+		}
+		return PAGE_QUERY_HEAD + propertiesJson(keys) + PAGE_QUERY_TAIL;
+	}
+
+	/**
+	 * Builds the SQL for a JSON object holding only the given properties. Each key is read as its own subcolumn, so
+	 * other properties are never read from storage. A key that is absent or JSON null is left out of the object, as it
+	 * is in the full properties. A sub-object is read through the {@code ^} accessor, because a plain subcolumn read
+	 * returns NULL for it; {@code ^} returns an empty object for an absent key, which is mapped back to NULL.
+	 *
+	 * @param keys the property keys, each a validated property key
+	 * @return the SQL expression for the object's text, {@code '{}'} when there are no keys
+	 */
+	private static String propertiesJson(Set<String> keys) {
+		if (keys.isEmpty()) {
+			return "'{}'";
+		}
+		String pairs = keys.stream().map((key) -> {
+			String quotedKey = ClickHouseSql.quoteIdentifier(key);
+			return "concat(toJSONString(" + ClickHouseSql.literal(key) + "), ':', "
+				+ "coalesce(toJSONString(properties." + quotedKey + "), "
+				+ "nullIf(toJSONString(properties.^" + quotedKey + "), '{}')))";
+		}).collect(Collectors.joining(", "));
+		return "concat('{', arrayStringConcat([" + pairs + "], ','), '}')";
+	}
+
+	private List<Row> readPage(String pageQuery, UUID projectId, String actorKind, String actorId, List<String> names,
+		long from, long until, long floor, long horizon, long limit) {
 		List<Row> rows = new ArrayList<>();
-		for (GenericRecord record : client.queryAll(PAGE_QUERY, Map.of("projectId", projectId.toString(),
+		for (GenericRecord record : client.queryAll(pageQuery, Map.of("projectId", projectId.toString(),
 			"actorKind", actorKind, "actorId", actorId, "names", names, "from", from, "until", until, "floor", floor,
 			"horizon", horizon, "limit", limit), ClickHouseQuerySettings.withoutStatistics())) {
 			rows.add(new Row(record.getLong("at_ms"), record.getLong("received_ms"), record.getString("event_name"),
@@ -196,6 +239,7 @@ public class ReplayInput {
 		private final Set<String> names;
 		private final boolean takesEveryEvent;
 		private final String partition;
+		private final Set<String> propertyKeys;
 
 		Lane(SessionReplay replay, ActorRules.Stream stream, List<String> activity, String partition) {
 			this.replay = replay;
@@ -205,10 +249,33 @@ public class ReplayInput {
 			this.names = stream == null ? Set.copyOf(activity)
 				: Arrays.stream(new String[] {stream.join(), stream.heartbeat(), stream.quit(), stream.switchEvent()})
 					.filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
+			this.propertyKeys = stream == null ? Set.of() : lifecycleKeys(stream, partition);
+		}
+
+		/**
+		 * The property keys this lane reads from an event. Must match the keys {@link LifecycleTrack} reads from a
+		 * stream's events; a key missing here reads as absent.
+		 *
+		 * @param stream the lifecycle stream
+		 * @param partition the kind's partition property, or {@code null}
+		 * @return the keys, in sorted order
+		 */
+		private static Set<String> lifecycleKeys(ActorRules.Stream stream, String partition) {
+			ActorRules.StreamKeys keys = stream.keys();
+			ActorRules.ActivityWindow window = keys.activity();
+			Stream<String> activityKeys = window == null ? Stream.empty()
+				: Stream.of(window.activeKey(), window.windowKey());
+			return Stream.concat(Stream.of(partition, keys.partitionTo(), keys.grace()), activityKeys)
+				.filter(Objects::nonNull)
+				.collect(Collectors.toCollection(TreeSet::new));
 		}
 
 		SessionReplay replay() {
 			return replay;
+		}
+
+		Set<String> propertyKeys() {
+			return propertyKeys;
 		}
 
 		boolean takesEveryEvent() {

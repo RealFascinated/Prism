@@ -5,20 +5,26 @@ import static cc.fascinated.prism.support.SessionFixtures.KIND;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
+import cc.fascinated.prism.analytics.actor.model.ActorRules.ActivityWindow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Identity;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Stream;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.service.session.ReplayEvent.Role;
+import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseSql;
 import cc.fascinated.prism.support.SessionStoreTestBase;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 class ReplayInputTests extends SessionStoreTestBase {
@@ -26,11 +32,12 @@ class ReplayInputTests extends SessionStoreTestBase {
 	private static final long SECOND = 1000L;
 	private static final int PAGE = ReplayInput.PAGE_SIZE_LIMIT;
 	private static final String ACTOR_ID = "actor-1";
+	private static final ObjectMapper MAPPER = new ObjectMapper();
+	private static final TypeReference<Map<String, Object>> PROPERTIES = new TypeReference<>() {
+	};
 	private static final Stream STREAM = new Stream("backend", false, List.of("backend"), "player.join",
 		"player.heartbeat", "player.quit", null, 60, new StreamKeys("server", null, 64, null, 300_000L, null));
-	private static final ActorRules RULES = new ActorRules(1, KIND, "Actor", Set.of(),
-		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE, List.of(STREAM), null, List.of(),
-		List.of(), null);
+	private static final ActorRules RULES = rules(null, STREAM);
 
 	private final UUID projectId = UUID.randomUUID();
 
@@ -61,8 +68,76 @@ class ReplayInputTests extends SessionStoreTestBase {
 	}
 
 	/**
+	 * Two joins at one millisecond are ordered by the partition they join, so the replay does not depend on the order
+	 * the store returns them in.
+	 *
+	 * @param reversed whether the tied joins are stored in the reverse of the order they are listed
+	 */
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void aTieDifferingInAUsedKeyReplaysTheSameInEitherInsertOrder(boolean reversed) {
+		List<String> tuples = new ArrayList<>(List.of(eventTuple("player.join", BASE, "{\"server\":\"b\"}"),
+			eventTuple("player.join", BASE, "{\"server\":\"a\"}"), eventTuple("player.quit", BASE + 5 * SECOND, "{}")));
+		if (reversed) {
+			Collections.reverse(tuples);
+		}
+		insertEvents(tuples);
+
+		assertThat(replay()).isEqualTo(replayInOnePass());
+	}
+
+	/**
+	 * A used key holding any stored value type replays as the full properties do, and the awkward names on unused keys
+	 * (dots, a backtick, a quote) neither break the query nor leak into the partition.
+	 *
+	 * @param value the JSON text of the used key's value
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = {"\"s1\"", "9007199254740993", "18446744073709551615", "-9223372036854775808", "1.25", "1.0",
+		"1", "true", "null", "\"\"", "\"quote\\\"and'apostrophe \\u00e9\"", "{\"x\":1}", "[1,\"two\"]"})
+	void awkwardValuesOfAUsedKeyReplayLikeTheFullProperties(String value) {
+		insertEvents(List.of(eventTuple("player.join", BASE, "{\"server\":" + value
+			+ ",\"c`d\":1,\"e\\\"f\":2,\"a.b\":3}"), eventTuple("player.quit", BASE + SECOND, "{\"zero\":0}")));
+
+		assertThat(replay()).isEqualTo(replayInOnePass());
+	}
+
+	/**
+	 * A stream that reads the partition, the grace and the activity report from different keys gets each of them, also
+	 * from events that carry only some of the keys. A key left out of the read would silently change the sessions.
+	 */
+	@Test
+	void everyKeyAStreamReadsReachesTheReplay() {
+		Stream stream = new Stream("backend", false, List.of("backend"), "player.join", "player.heartbeat", "player.quit",
+			null, 60, new StreamKeys("server", null, 64, "grace_ms", 300_000L,
+				new ActivityWindow("active_ms", "window_ms", 60_000L)));
+		insertEvents(List.of(
+			eventTuple("player.join", BASE, "{\"world\":\"w1\",\"server\":\"a\",\"grace_ms\":5000}"),
+			eventTuple("player.heartbeat", BASE + 30 * SECOND,
+				"{\"world\":\"w1\",\"active_ms\":10000,\"window_ms\":30000}"),
+			eventTuple("player.quit", BASE + 40 * SECOND, "{\"world\":\"w1\"}"),
+			eventTuple("player.join", BASE + 50 * SECOND, "{\"world\":\"w1\",\"server\":\"b\"}"),
+			eventTuple("player.join", BASE + 55 * SECOND, "{\"world\":\"w2\",\"server\":\"b\"}")));
+		ActorRules rules = rules("world", stream);
+
+		List<SessionReplay.Result> results = replay(rules);
+
+		assertThat(results).isEqualTo(replayInOnePass(rules));
+		assertThat(results.getFirst().sessions()).extracting(SessionInterval::partitionKey)
+			.containsExactly("w1", "w1", "w2");
+		assertThat(results.getFirst().sessions().getFirst().graceMillis()).isEqualTo(5_000L);
+		assertThat(results.getFirst().sessions().getFirst().active()).isNotEmpty();
+	}
+
+	private static ActorRules rules(String partition, Stream stream) {
+		return new ActorRules(1, KIND, "Actor", Set.of(), new Identity("actor_id", ValueFormat.TEXT), Map.of(), partition,
+			Mode.LIFECYCLE, List.of(stream), null, List.of(), List.of(), null);
+	}
+
+	/**
 	 * Stores rows a second apart, except the rows that match the tie condition, which all take the timestamp of one
-	 * second index.
+	 * second index. Every row also carries properties the replay never reads; they are the same for every row of a tie,
+	 * so the full properties order a tie the same way the used keys do.
 	 *
 	 * @param count the rows to store
 	 * @param tieCondition the SQL condition on {@code number} that selects the rows sharing one timestamp
@@ -70,32 +145,58 @@ class ReplayInputTests extends SessionStoreTestBase {
 	 * @param eventName the SQL expression for the event name of a row
 	 */
 	private void insertRows(int count, String tieCondition, int tieIndex, String eventName) {
-		String timestamp = "fromUnixTimestamp64Milli(toInt64(" + BASE + " + if(" + tieCondition + ", " + tieIndex
-			+ ", number) * " + SECOND + "))";
+		String milliseconds = "toInt64(" + BASE + " + if(" + tieCondition + ", " + tieIndex + ", number) * " + SECOND
+			+ ")";
 		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, received_at, "
 			+ "retention_days, properties) SELECT '" + projectId + "', '" + KIND + "', " + eventName + ", '" + ACTOR_ID
-			+ "', " + timestamp + ", " + timestamp + ", 3650, CAST('{\"server\":\"s1\"}' AS JSON) FROM numbers(" + count
-			+ ")").join();
+			+ "', fromUnixTimestamp64Milli(" + milliseconds + "), fromUnixTimestamp64Milli(" + milliseconds
+			+ "), 3650, CAST(concat('{\"server\":\"s1\",\"noise\":\"', toString(" + milliseconds
+			+ "), '\",\"a.b\":2,\"c`d\":{\"x\":1}}') AS JSON) FROM numbers(" + count + ")").join();
+	}
+
+	private String eventTuple(String eventName, long at, String properties) {
+		return "('" + projectId + "', '" + KIND + "', '" + eventName + "', '" + ACTOR_ID + "', fromUnixTimestamp64Milli("
+			+ at + "), fromUnixTimestamp64Milli(" + at + "), 3650, CAST(" + ClickHouseSql.literal(properties)
+			+ " AS JSON))";
+	}
+
+	private void insertEvents(List<String> tuples) {
+		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, received_at, "
+			+ "retention_days, properties) VALUES " + String.join(", ", tuples)).join();
 	}
 
 	private List<SessionReplay.Result> replay() {
-		return new ReplayInput(client, new ObjectMapper()).replayActor(projectId, KIND, ACTOR_ID, RULES, BASE - SECOND,
+		return replay(RULES);
+	}
+
+	private List<SessionReplay.Result> replay(ActorRules rules) {
+		return new ReplayInput(client, new ObjectMapper()).replayActor(projectId, KIND, ACTOR_ID, rules, BASE - SECOND,
 			horizon());
 	}
 
-	/**
-	 * Replays the stored rows in one pass, read without a page limit, as the reference the paged read must match.
-	 */
 	private List<SessionReplay.Result> replayInOnePass() {
+		return replayInOnePass(RULES);
+	}
+
+	/**
+	 * Replays the stored rows in one pass, read without a page limit and with their full properties, as the reference
+	 * the paged read must match.
+	 *
+	 * @param rules the rules to replay under, with one stream
+	 * @return the result of the stream
+	 */
+	private List<SessionReplay.Result> replayInOnePass(ActorRules rules) {
 		List<ReplayEvent> events = new ArrayList<>();
 		for (GenericRecord record : client.queryAll("SELECT toUnixTimestamp64Milli(timestamp) AS at_ms, "
-			+ "toUnixTimestamp64Milli(received_at) AS received_ms, event_name FROM events "
-			+ "WHERE project_id = {projectId:UUID}", Map.of("projectId", projectId.toString()))) {
+			+ "toUnixTimestamp64Milli(received_at) AS received_ms, event_name, toJSONString(properties) AS properties_json "
+			+ "FROM events WHERE project_id = {projectId:UUID}", Map.of("projectId", projectId.toString()))) {
+			Map<String, Object> properties = MAPPER.readValue(record.getString("properties_json"), PROPERTIES);
+			String partitionKey = rules.partition() == null ? "" : properties.get(rules.partition()).toString();
 			events.add(new ReplayEvent(record.getLong("at_ms"), record.getLong("received_ms"),
-				roleOf(record.getString("event_name")), "", Map.of("server", "s1")));
+				roleOf(record.getString("event_name")), partitionKey, properties));
 		}
 		events.sort(ReplayEvent.ORDER);
-		SessionReplay replay = new SessionReplay(RULES, STREAM);
+		SessionReplay replay = new SessionReplay(rules, rules.streams().getFirst());
 		replay.feed(events);
 		return List.of(replay.finish(horizon()));
 	}
