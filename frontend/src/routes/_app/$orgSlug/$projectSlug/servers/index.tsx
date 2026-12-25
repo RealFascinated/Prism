@@ -9,6 +9,7 @@ import {
 } from "@/lib/queries/game-page"
 import { projectIsAdmin } from "@/lib/entities"
 import { prefetchServersPage } from "@/lib/queries/minecraft-prefetch"
+import { prefetchPageData } from "@/lib/queries/prefetch"
 
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/servers/")({
 	validateSearch: gamePageSearchSchema,
@@ -22,12 +23,9 @@ export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/servers/")({
 			context.project.id,
 			"servers"
 		)
-		await prefetchServersPage(
-			context.queryClient,
-			context.project.id,
-			deps,
-			now
-		)
+		await prefetchPageData([
+			prefetchServersPage(context.queryClient, context.project.id, deps, now),
+		])
 		return { now, packPage: packPage.label }
 	},
 	component: ServersRoute,

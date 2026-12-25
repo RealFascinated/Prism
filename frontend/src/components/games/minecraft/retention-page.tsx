@@ -22,6 +22,7 @@ import {
 import { countryName, unattributedLabel } from "@/lib/game-values"
 import { formatValue } from "@/lib/formats"
 import { actorKindsQuery } from "@/lib/queries/actors"
+import { cardQueryState } from "@/lib/queries/card-state"
 import {
 	gameRefreshIntervalMs,
 	resolveGameRange,
@@ -210,9 +211,10 @@ export function RetentionPage({
 		}
 	}
 
+	const matrixState = cardQueryState([kinds, matrixQuery, enteredQuery])
 	const matrixSection = {
-		pending: kinds.isPending || matrixQuery.isPending || enteredQuery.isPending,
-		error: kinds.error ?? matrixQuery.error ?? enteredQuery.error,
+		pending: matrixState.pending,
+		error: matrixState.error,
 		onRetry: () => {
 			void kinds.refetch()
 			void matrixQuery.refetch()
@@ -222,7 +224,7 @@ export function RetentionPage({
 		empty: pageState !== "ready" || reportedRows.length === 0,
 		emptyMessage: emptyMessageOf(pageState),
 	}
-	const intervalPending = kinds.isPending || intervalQuery.isPending
+	const intervalState = cardQueryState([kinds, intervalQuery])
 	const interval = intervalQuery.data?.return_interval
 	const intervalDays = returnIntervalDays(
 		interval?.average_return_interval_ms ?? null
@@ -240,7 +242,8 @@ export function RetentionPage({
 				offset,
 				kpis[index],
 				search.horizon,
-				matrixSection.pending,
+				matrixState.pending,
+				matrixState.error !== undefined,
 				locale
 			),
 		})),
@@ -251,9 +254,12 @@ export function RetentionPage({
 				? "–"
 				: `${formatValue(intervalDays, "number", 1, locale)} days`,
 			detail: intervalEmpty
-				? undefined
+				? intervalState.error === undefined
+					? undefined
+					: "Could not load."
 				: `${formatValue(interval.returning_actors, "number", 0, locale)} returning players`,
-			pending: intervalPending,
+			warn: intervalEmpty && intervalState.error !== undefined,
+			pending: intervalState.pending,
 		},
 	]
 
@@ -407,6 +413,7 @@ function curveValues(rows: readonly CohortMatrixRow[], horizon: number) {
  * @param kpi the counts at that offset
  * @param horizon the page's horizon, in days
  * @param pending whether the matrix is still loading
+ * @param failed whether the matrix queries failed, so a missing value shows the failure
  * @param locale the locale the figure is formatted in
  */
 function returnFigure(
@@ -414,11 +421,15 @@ function returnFigure(
 	kpi: CohortMatrixCell | undefined,
 	horizon: number,
 	pending: boolean,
+	failed: boolean,
 	locale: string
 ): StatItem {
 	const label = `Day ${day} return`
 	if (day > horizon) {
 		return { label, value: "–", detail: `Needs a ${day} day horizon` }
+	}
+	if (kpi === undefined && failed) {
+		return { label, value: "–", detail: "Could not load.", warn: true }
 	}
 	if (pending || kpi === undefined) {
 		return { label, value: "–", pending }

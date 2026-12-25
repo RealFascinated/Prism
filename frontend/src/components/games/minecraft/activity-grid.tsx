@@ -7,7 +7,7 @@ import {
 	observedGridHours,
 } from "@/lib/queries/players"
 import { ChartPanel, processingMessage } from "./page-kit"
-import { type PlayerSectionProps, sectionStateProps } from "./player-activity"
+import { type PlayerSectionProps, sectionQueryState } from "./player-activity"
 import { useDistributionQuery } from "./session-distribution"
 
 /** A Monday in UTC; the weekday names are read from the days that follow it. */
@@ -130,7 +130,8 @@ export function ActivityGridCard({ section }: { section: PlayerSectionProps }) {
 		<ChartPanel title="Activity by weekday and hour (UTC)">
 			<GameQueryState
 				layout="chart"
-				{...sectionStateProps(section, query)}
+				{...sectionQueryState(section, query)}
+				disabledMessage={section.disabledMessage}
 				empty={empty}
 				emptyMessage={
 					answer !== undefined && answer.status !== "ok"

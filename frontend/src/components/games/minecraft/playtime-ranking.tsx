@@ -19,7 +19,7 @@ import {
 	processingMessage,
 	TablePanel,
 } from "./page-kit"
-import { type PlayerSectionProps, sectionStateProps } from "./player-activity"
+import { type PlayerSectionProps, sectionQueryState } from "./player-activity"
 
 /**
  * The players ranked by connected time over the page range, longest first. Each row links to the
@@ -48,7 +48,8 @@ export function PlaytimeRankingCard({
 		<TablePanel title="Playtime ranking">
 			<GameQueryState
 				layout="table"
-				{...sectionStateProps(section, query)}
+				{...sectionQueryState(section, query)}
+				disabledMessage={section.disabledMessage}
 				empty={rows.length === 0}
 				emptyMessage="No players in this range."
 				notices={building ? [processingMessage] : []}

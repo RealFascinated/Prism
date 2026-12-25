@@ -13,6 +13,10 @@ import { orgsQuery } from "@/lib/queries/orgs"
 
 export const Route = createFileRoute("/_app")({
 	beforeLoad: async ({ context, location }) => {
+		if (import.meta.env.SSR) {
+			// Server-only: in the browser a 401 from orgs makes the API client send the visitor to login at the current path, which would skip this redirect.
+			void context.queryClient.prefetchQuery(orgsQuery)
+		}
 		const user = await context.queryClient.fetchQuery(currentUserQuery)
 		if (!user) {
 			const setupRequired =

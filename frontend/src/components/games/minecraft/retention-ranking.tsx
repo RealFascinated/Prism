@@ -19,7 +19,7 @@ import {
 	processingMessage,
 	ListPanel,
 } from "./page-kit"
-import { type PlayerSectionProps, sectionStateProps } from "./player-activity"
+import { type PlayerSectionProps, sectionQueryState } from "./player-activity"
 import { domainLabel } from "./network-rankings"
 
 /** The acquisition groups the ranking compares: the first-touch country or join domain. */
@@ -103,7 +103,8 @@ export function RetentionRankingCard({
 			}
 		>
 			<GameQueryState
-				{...sectionStateProps(section, query)}
+				{...sectionQueryState(section, query)}
+				disabledMessage={section.disabledMessage}
 				notices={building ? [processingMessage] : []}
 				empty={rows.length === 0}
 				emptyMessage="No new players in this range."

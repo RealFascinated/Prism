@@ -1,4 +1,4 @@
-import { type UseQueryResult, useQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import {
 	CalendarDays,
 	CalendarRange,
@@ -11,6 +11,7 @@ import { useState } from "react"
 import { GameQueryState } from "@/components/game-query-state"
 import { TimeSeriesChart } from "@/components/time-series-chart"
 import type { FormatId } from "@/lib/formats"
+import { type CardQuery, cardQueryState } from "@/lib/queries/card-state"
 import type { GameAnalyticsResponse } from "@/lib/queries/game-analytics"
 import {
 	dailyBucketSeconds,
@@ -44,6 +45,8 @@ export type PlayerSectionProps = {
 	refetchInterval: number | false
 	/** The project's actor kinds have loaded and enable players, so the sections may query. */
 	ready: boolean
+	/** The actor kinds query behind `ready`: a section that waits on it shows its failure. */
+	kinds: CardQuery
 	/** Set when the project does not enable players: every section shows it and loads nothing. */
 	disabledMessage: string | undefined
 	locale: string
@@ -63,21 +66,17 @@ export function sectionQueryOptions(section: PlayerSectionProps) {
 }
 
 /**
- * The loading, error, retry and disabled props every players section passes to its state wrapper.
+ * The loading and failure state of a players section's queries. The section waits on the actor
+ * kinds, so a failed kinds query ends the loading state of every section that reads it.
  *
- * @param section the section's readiness and disabled message
- * @param query the section's query, whose state and refetch the wrapper shows
+ * @param section the page's section props
+ * @param queries the queries the section's card reads
  */
-export function sectionStateProps(
+export function sectionQueryState(
 	section: PlayerSectionProps,
-	query: Pick<UseQueryResult, "isPending" | "error" | "refetch">
+	...queries: CardQuery[]
 ) {
-	return {
-		pending: !section.ready || query.isPending,
-		error: query.error,
-		onRetry: () => void query.refetch(),
-		disabledMessage: section.disabledMessage,
-	}
+	return cardQueryState([section.kinds, ...queries])
 }
 
 /** The daily player counts; they answer in one query shape. */
@@ -237,6 +236,7 @@ export function PlayerTrends({
 	}
 	const selected = trends.find((trend) => trend.id === selectedId) ?? trends[0]
 	const selectedQuery = queries[selected.source].current
+	const selectedState = sectionQueryState(section, selectedQuery)
 	const response = selectedQuery.data
 	const values = valuesOf(response, selected.metric)
 	const building = response !== undefined && isBuilding(response)
@@ -258,6 +258,9 @@ export function PlayerTrends({
 
 	const figures = trends.map((trend) => {
 		const query = queries[trend.source]
+		const figureState = sectionQueryState(section, query.current)
+		const figureFailed =
+			section.disabledMessage === undefined && figureState.unavailable
 		const current = reduceSeries(
 			valuesOf(query.current.data, trend.metric),
 			trend.reduce
@@ -270,21 +273,23 @@ export function PlayerTrends({
 		return {
 			id: trend.id,
 			label: trend.label,
-			value: figure(
-				current,
-				trend.format,
-				trend.reduce === "average" ? 1 : 0,
-				section.locale
-			),
-			detail:
-				change !== null
+			value: figureFailed
+				? "–"
+				: figure(
+						current,
+						trend.format,
+						trend.reduce === "average" ? 1 : 0,
+						section.locale
+					),
+			detail: figureFailed
+				? "Could not load."
+				: change !== null
 					? `${change} vs previous period`
 					: trend.reduce === "average"
 						? "Per day"
 						: "In this range",
-			pending:
-				section.disabledMessage === undefined &&
-				(!section.ready || query.current.isPending),
+			pending: section.disabledMessage === undefined && figureState.pending,
+			warn: figureFailed,
 		}
 	})
 
@@ -301,7 +306,10 @@ export function PlayerTrends({
 		>
 			<GameQueryState
 				layout="chart"
-				{...sectionStateProps(section, selectedQuery)}
+				pending={selectedState.pending}
+				error={selectedState.error}
+				onRetry={selectedState.onRetry}
+				disabledMessage={section.disabledMessage}
 				empty={building || !values.some((value) => value !== null)}
 				emptyMessage={building ? processingMessage : undefined}
 			>
@@ -414,14 +422,14 @@ export function PlayerEngagement(props: PlayerSectionProps) {
 			),
 		},
 	]
-	const failed = [daily, sessions].find((query) => query.error)
+	const engagementState = sectionQueryState(props, daily, sessions)
 	return (
 		<ListPanel title="Engagement" className="h-full">
 			<GameQueryState
 				className="@container flex-1"
-				pending={!props.ready || daily.isPending || sessions.isPending}
-				error={failed?.error ?? null}
-				onRetry={() => void failed?.refetch()}
+				pending={engagementState.pending}
+				error={engagementState.error}
+				onRetry={engagementState.onRetry}
 				disabledMessage={props.disabledMessage}
 				empty={false}
 			>

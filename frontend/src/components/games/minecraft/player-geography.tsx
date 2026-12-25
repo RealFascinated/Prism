@@ -22,8 +22,8 @@ import {
 } from "@/lib/queries/players"
 import {
 	type PlayerSectionProps,
-	sectionStateProps,
 	sectionQueryOptions,
+	sectionQueryState,
 } from "./player-activity"
 import { countryName, platformName } from "@/lib/game-values"
 import {
@@ -58,7 +58,8 @@ export function NewPlayerSources({ section }: { section: PlayerSectionProps }) {
 	return (
 		<ListPanel title="New players by platform" className="h-full">
 			<GameQueryState
-				{...sectionStateProps(section, query)}
+				{...sectionQueryState(section, query)}
+				disabledMessage={section.disabledMessage}
 				empty={groups.length === 0}
 				emptyMessage="No new players in this range."
 			>
@@ -104,7 +105,8 @@ export function PingByCountryCard({
 		<TablePanel title="Ping by country">
 			<GameQueryState
 				layout="table"
-				{...sectionStateProps(section, query)}
+				{...sectionQueryState(section, query)}
+				disabledMessage={section.disabledMessage}
 				notices={sample?.status === "partial" ? [processingMessage] : []}
 				empty={state !== "ready"}
 				emptyMessage={

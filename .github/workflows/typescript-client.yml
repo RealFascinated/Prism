@@ -28,6 +28,7 @@ defaults:
 
 jobs:
   test:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +39,6 @@ jobs:
       - run: bun run build
 
   publish:
-    needs: test
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:

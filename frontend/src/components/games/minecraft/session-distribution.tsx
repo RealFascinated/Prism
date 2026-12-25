@@ -15,8 +15,8 @@ import {
 import { ChartPanel, FigureBar, figure, processingMessage } from "./page-kit"
 import {
 	type PlayerSectionProps,
-	sectionStateProps,
 	sectionQueryOptions,
+	sectionQueryState,
 } from "./player-activity"
 
 /**
@@ -164,7 +164,8 @@ function BucketCard({
 		<ChartPanel title={title} figures={figures}>
 			<GameQueryState
 				layout="chart"
-				{...sectionStateProps(section, query)}
+				{...sectionQueryState(section, query)}
+				disabledMessage={section.disabledMessage}
 				empty={state !== "ready"}
 				emptyMessage={stateMessage(state, emptyMessage)}
 			>
@@ -198,6 +199,8 @@ export function FirstSessionCard({ section }: { section: PlayerSectionProps }) {
 		distributionMeasure.firstSession
 	)
 	const answer = firstSessions.data?.distribution
+	const dropoffState = sectionQueryState(section, dropoff)
+	const firstSessionsState = sectionQueryState(section, firstSessions)
 	const locale = section.locale
 	const eligible = dropoffAnswer?.eligible ?? null
 	const figures = (
@@ -211,23 +214,29 @@ export function FirstSessionCard({ section }: { section: PlayerSectionProps }) {
 						1,
 						locale
 					),
-					detail:
-						dropoffAnswer?.dropped === undefined || eligible === null
+					detail: dropoffState.unavailable
+						? "Could not load."
+						: dropoffAnswer?.dropped === undefined || eligible === null
 							? undefined
 							: `${figure(dropoffAnswer.dropped, "number", 0, locale)} of ${figure(eligible, "number", 0, locale)}`,
-					pending: dropoff.isPending,
+					pending: dropoffState.pending,
+					warn: dropoffState.unavailable,
 				},
 				{
 					label: "First sessions",
 					value: figure(eligible, "number", 0, locale),
-					detail: "Settled",
-					pending: dropoff.isPending,
+					detail: !dropoffState.unavailable ? "Settled" : "Could not load.",
+					pending: dropoffState.pending,
+					warn: dropoffState.unavailable,
 				},
 				{
 					label: "Pending",
 					value: figure(answer?.pending ?? null, "number", 0, locale),
-					detail: "Outcome not known yet",
-					pending: firstSessions.isPending,
+					detail: !firstSessionsState.unavailable
+						? "Outcome not known yet"
+						: "Could not load.",
+					pending: firstSessionsState.pending,
+					warn: firstSessionsState.unavailable,
 				},
 			]}
 		/>
@@ -260,6 +269,7 @@ export function SecondSessionCard({
 		distributionMeasure.secondSessionGap
 	)
 	const answer = query.data?.distribution
+	const state = sectionQueryState(section, query)
 	const locale = section.locale
 	const figures = (
 		<FigureBar
@@ -267,14 +277,16 @@ export function SecondSessionCard({
 				{
 					label: "No second session",
 					value: figure(answer?.no_second ?? null, "number", 0, locale),
-					detail: "Within 7 days",
-					pending: query.isPending,
+					detail: !state.unavailable ? "Within 7 days" : "Could not load.",
+					pending: state.pending,
+					warn: state.unavailable,
 				},
 				{
 					label: "Pending",
 					value: figure(answer?.pending ?? null, "number", 0, locale),
-					detail: "Week still open",
-					pending: query.isPending,
+					detail: !state.unavailable ? "Week still open" : "Could not load.",
+					pending: state.pending,
+					warn: state.unavailable,
 				},
 			]}
 		/>

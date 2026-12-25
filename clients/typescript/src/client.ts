@@ -83,6 +83,8 @@ const REQUEST_ENVELOPE_BYTES = 1024
 
 const ITEM_BYTES_BUDGET = MAX_BATCH_BYTES - REQUEST_ENVELOPE_BYTES
 
+const textEncoder = new TextEncoder()
+
 /**
  * Records points to a Prism server in the background.
  *
@@ -386,17 +388,17 @@ export class PrismClient {
 	 * an item that is too large on its own is still sent and the server answers for it.
 	 */
 	private takeBatch(): QueuedPoint[] {
-		const batch: QueuedPoint[] = []
 		let bytes = 0
-		while (this.queue.length > 0 && batch.length < this.maxBatchSize) {
-			const itemBytes = encodedByteLength(JSON.stringify(toWire(this.queue[0]!)))
-			if (batch.length > 0 && bytes + itemBytes > ITEM_BYTES_BUDGET) {
+		let count = 0
+		while (count < this.queue.length && count < this.maxBatchSize) {
+			const itemBytes = encodedByteLength(JSON.stringify(toWire(this.queue[count]!)))
+			if (count > 0 && bytes + itemBytes > ITEM_BYTES_BUDGET) {
 				break
 			}
 			bytes += itemBytes
-			batch.push(this.queue.shift()!)
+			count++
 		}
-		return batch
+		return this.queue.splice(0, count)
 	}
 
 	private async sendBatch(batch: QueuedPoint[]): Promise<void> {
@@ -604,7 +606,7 @@ function toEvent(item: { point: Point; timestamp: string }): IngestEvent {
 }
 
 function encodedByteLength(text: string): number {
-	return new TextEncoder().encode(text).length
+	return textEncoder.encode(text).length
 }
 
 function isRetryable(statusCode: number): boolean {

@@ -8,6 +8,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -15,6 +16,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -37,7 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PrismClientTest {
 
-	private record ReceivedRequest(String authorization, String path, JsonNode body) {
+	private record ReceivedRequest(String authorization, String path, String contentEncoding, int wireBytes, JsonNode body) {
 	}
 
 	private final ObjectMapper objectMapper = new ObjectMapper();
@@ -55,11 +57,13 @@ class PrismClientTest {
 	void startServer() throws Exception {
 		server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 		server.createContext("/", (exchange) -> {
-			String rawBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+			byte[] wireBody = exchange.getRequestBody().readAllBytes();
 			requests.add(new ReceivedRequest(
 				exchange.getRequestHeaders().getFirst("Authorization"),
 				exchange.getRequestURI().getPath() + " " + exchange.getRequestMethod(),
-				objectMapper.readTree(rawBody)));
+				exchange.getRequestHeaders().getFirst("Content-Encoding"),
+				wireBody.length,
+				objectMapper.readTree(IngestBodies.inflate(exchange, wireBody))));
 			if (responseDelayMillis > 0) {
 				try {
 					Thread.sleep(responseDelayMillis);
@@ -148,6 +152,45 @@ class PrismClientTest {
 		String batchId = requests.get(0).body().get("batch_id").asText();
 		assertTrue(requests.stream().allMatch((request) -> request.body().get("batch_id").asText().equals(batchId)));
 		assertTrue(errors.isEmpty());
+	}
+
+	private void queueLargeBatch(PrismClient client, int points) {
+		for (int i = 0; i < points; i++) {
+			client.queuePoint(new Point("page_view", i, Map.of("path", "/docs/page-" + i, "plan", "pro")));
+		}
+	}
+
+	@ParameterizedTest
+	@CsvSource({"1,", "40,gzip"})
+	void compressesOnlyBodiesLargeEnoughToBenefit(int points, String expectedEncoding) {
+		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
+		queueLargeBatch(client, points);
+		client.flush();
+
+		assertEquals(1, requests.size());
+		ReceivedRequest request = requests.get(0);
+		assertEquals(expectedEncoding, request.contentEncoding());
+		assertEquals(points, request.body().get("events").size());
+		assertEquals("/docs/page-" + (points - 1), request.body().get("events").get(points - 1).get("properties").get("path").asText());
+		if (expectedEncoding != null) {
+			assertTrue(request.wireBytes() < request.body().toString().length() / 2);
+		}
+	}
+
+	@Test
+	void gzippedRetryKeepsBatchAndEventsAndRefreshesSentAt() {
+		scriptedStatuses.add(503);
+		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
+		queueLargeBatch(client, 40);
+		client.flush();
+
+		assertEquals(2, requests.size());
+		ReceivedRequest first = requests.get(0);
+		ReceivedRequest retry = requests.get(1);
+		assertEquals("gzip", retry.contentEncoding());
+		assertEquals(first.body().get("batch_id"), retry.body().get("batch_id"));
+		assertEquals(first.body().get("events"), retry.body().get("events"));
+		assertTrue(OffsetDateTime.parse(retry.body().get("sent_at").asText()).isAfter(OffsetDateTime.parse(first.body().get("sent_at").asText())));
 	}
 
 	@Test

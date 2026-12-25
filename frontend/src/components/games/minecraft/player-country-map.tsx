@@ -35,8 +35,8 @@ import {
 } from "./page-kit"
 import {
 	type PlayerSectionProps,
-	sectionStateProps,
 	sectionQueryOptions,
+	sectionQueryState,
 } from "./player-activity"
 
 /** The fill of each colour class, lowest first; a country with no players uses the muted fill. */
@@ -94,7 +94,8 @@ export function CountryMapCard({ section }: { section: PlayerSectionProps }) {
 		<TablePanel title="New players by country">
 			<GameQueryState
 				layout="table"
-				{...sectionStateProps(section, query)}
+				{...sectionQueryState(section, query)}
+				disabledMessage={section.disabledMessage}
 				notices={building ? [processingMessage] : []}
 				empty={groups.length === 0}
 				emptyMessage={
