@@ -193,6 +193,11 @@ invalid values, so a bad reading cannot stop the heartbeat timer.
 `close()` stops accepting points, sends what is queued and waits at most `closeTimeout`; anything left is
 counted as dropped. `closeAsync()` does the same without blocking, and returns the same future on every call.
 
+If the connection is already failing when close starts (Prism unreachable, or answering 503 or 429), close makes one
+last send without retries. If that send fails, the rest of the queue is dropped at once instead of waiting out
+`closeTimeout`. If it succeeds, the queue drains as usual. A failure that starts after a close began on a working
+connection is retried within `closeTimeout`.
+
 ## Publishing
 
 Releases are immutable, so the client is only published from a tag.

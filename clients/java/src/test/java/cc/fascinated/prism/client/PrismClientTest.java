@@ -295,6 +295,89 @@ class PrismClientTest {
 	}
 
 	@Test
+	void closeWakesARetryWaitAndMakesOneLastTryThatIsNotRetried() throws Exception {
+		scriptedStatuses.add(503);
+		scriptedStatuses.add(503);
+		PrismClient client = start(builder().flushInterval(Duration.ofMillis(10))
+			.maxRetries(3)
+			.backoff(Duration.ofSeconds(30), Duration.ofSeconds(30)));
+		client.queuePoint(new Point("waiting"));
+		awaitTrue(() -> client.stats().retries() == 1);
+		client.close();
+
+		assertEquals(2, requests.size());
+		assertEquals(1, client.stats().failedBatches());
+		assertEquals(0, client.stats().sent());
+	}
+
+	@Test
+	void closeOnAKnownFaultDropsTheRestAfterTheLastTryFails() {
+		for (int i = 0; i < 3; i++) {
+			scriptedStatuses.add(503);
+		}
+		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)).maxRetries(1).maxBatchSize(2));
+		client.queuePoint(new Point("first"));
+		client.flush();
+		for (int i = 0; i < 5; i++) {
+			client.queuePoint(new Point("queued" + i));
+		}
+		client.close();
+
+		assertEquals(3, requests.size());
+		assertEquals(2, client.stats().failedBatches());
+		assertEquals(3, client.deliveryStats().failed().total());
+		assertEquals(3, client.deliveryStats().dropped().total());
+		assertEquals(0, client.stats().sent());
+	}
+
+	@Test
+	void closeOnAKnownFaultDeliversEverythingWhenTheLastTryRecovers() {
+		scriptedStatuses.add(503);
+		scriptedStatuses.add(503);
+		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)).maxRetries(1).maxBatchSize(2));
+		client.queuePoint(new Point("first"));
+		client.flush();
+		for (int i = 0; i < 5; i++) {
+			client.queuePoint(new Point("queued" + i));
+		}
+		client.close();
+
+		assertEquals(5, client.stats().sent());
+		assertEquals(1, client.deliveryStats().failed().total());
+		assertEquals(0, client.deliveryStats().dropped().total());
+		assertEquals(5, requests.size());
+	}
+
+	@Test
+	void closeOnAKnownFaultStillSendsTheRestWhenTheLastTryIsOnlyRejected() {
+		scriptedStatuses.add(503);
+		scriptedStatuses.add(503);
+		scriptedStatuses.add(400);
+		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)).maxRetries(1).maxBatchSize(2));
+		client.queuePoint(new Point("first"));
+		client.flush();
+		for (int i = 0; i < 5; i++) {
+			client.queuePoint(new Point("queued" + i));
+		}
+		client.close();
+
+		assertEquals(3, client.stats().sent());
+		assertEquals(0, client.deliveryStats().dropped().total());
+	}
+
+	@Test
+	void closeRetriesAFirstFailureThatHappensDuringTheClose() {
+		scriptedStatuses.add(503);
+		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
+		client.queuePoint(new Point("late_failure"));
+		client.close();
+
+		assertEquals(2, requests.size());
+		assertEquals(1, client.stats().sent());
+		assertTrue(errors.isEmpty());
+	}
+
+	@Test
 	void isThreadSafeUnderConcurrentQueuePoint() throws Exception {
 		PrismClient client = start(builder().flushInterval(Duration.ofMillis(50)).maxBatchSize(50).maxQueueSize(100_000));
 		int threads = 8;
