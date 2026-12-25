@@ -7,7 +7,6 @@ import cc.fascinated.prism.minecraft.config.PluginConfigEngine;
 import cc.fascinated.prism.minecraft.support.PluginHarness;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.incendo.cloud.CommandManager;
@@ -64,35 +63,35 @@ final class PrismCommandsTest {
 	}
 
 	@Test
-	void testAdminReloadRepliesOnceTheSwapIsDone() {
+	void testAdminReloadRepliesOnceTheSwapIsDone() throws InterruptedException {
 		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
 		harness.configFile.replaceText(PluginHarness.configText("Lobby", PluginHarness.SERVER_ID));
 
 		execute(admin, "prism reload");
-		awaitReply(admin, "Players tracked");
+		awaitReply(admin, "  Players tracked: ");
 
 		Assertions.assertEquals("Prism » ✔ Configuration reloaded.", admin.replies.get(0));
 	}
 
 	@Test
-	void regressionAfterReloadHookSeesTheReloadedConfig() {
+	void regressionAfterReloadHookSeesTheReloadedConfig() throws InterruptedException {
 		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
 		harness.configFile.replaceText(PluginHarness.configText("Lobby", PluginHarness.SERVER_ID));
 
 		execute(admin, "prism reload");
-		awaitReply(admin, "Players tracked");
+		awaitReply(admin, "  Players tracked: ");
 
 		Assertions.assertEquals("Lobby", reloadedServerName);
 	}
 
 	@Test
-	void regressionFailedReloadRepliesWithAnError() {
+	void regressionFailedReloadRepliesWithAnError() throws InterruptedException {
 		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
 		harness.openFailure = new IllegalStateException("connection could not be built");
 		harness.configFile.replaceText(PluginHarness.configText("Survival", PluginHarness.SERVER_ID, "rotated-key-value"));
 
 		execute(admin, "prism reload");
-		awaitReply(admin, "Configuration could not be reloaded");
+		awaitReply(admin, "Prism » ⚠ Configuration could not be reloaded.");
 
 		Assertions.assertEquals(List.of("Prism » ⚠ Configuration could not be reloaded. Check the server log."), admin.replies);
 	}
@@ -206,10 +205,8 @@ final class PrismCommandsTest {
 		return manager.suggestionFactory().suggestImmediately(sender, input).list().stream().map(Suggestion::suggestion).toList();
 	}
 
-	private static void awaitReply(PluginHarness.RecordingSender sender, String lastLinePrefix) {
-		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-		while (sender.replies.stream().noneMatch((line) -> line.startsWith(lastLinePrefix)) && System.nanoTime() < deadline) {
-			Thread.onSpinWait();
-		}
+	private void awaitReply(PluginHarness.RecordingSender sender, String lastLinePrefix) throws InterruptedException {
+		harness.scheduler.drainAsync();
+		Assertions.assertTrue(sender.replies.stream().anyMatch((line) -> line.startsWith(lastLinePrefix)), sender.replies::toString);
 	}
 }
