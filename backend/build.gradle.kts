@@ -79,6 +79,8 @@ tasks.withType<Test> {
 	useJUnitPlatform()
 	// Each fork is its own JVM with its own Testcontainers set and Spring context cache, so forks never share state.
 	maxParallelForks = 6
+	// Forks are too short-lived for the optimizing compiler to pay off, and it competes with ClickHouse for the CPU.
+	jvmArgs("-XX:TieredStopAtLevel=1")
 }
 
 tasks.test {
