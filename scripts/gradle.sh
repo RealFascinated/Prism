@@ -20,7 +20,7 @@ set -euo pipefail
 
 readonly EXIT_DUPLICATE=75
 readonly SHARED_SLOT_COUNT=3
-readonly LOCK_FILE="${PRISM_GRADLE_LOCK:-/mnt/data/liam/claude/temp/gradle.lock}"
+readonly LOCK_FILE="${PRISM_GRADLE_LOCK:-${TMPDIR:?set TMPDIR or PRISM_GRADLE_LOCK to a path every session shares}/gradle.lock}"
 readonly STATE_DIR="$LOCK_FILE.d"
 readonly CHECKOUT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 

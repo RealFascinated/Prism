@@ -19,7 +19,7 @@ scripts/gradle.sh <tasks> > $TMPDIR/gradle-<topic>.log 2>&1
 - Launch it with the Bash tool's `run_in_background` and wait for the completion notice.
 - Never wait with `while pgrep -f ...; do sleep ...`: `pgrep -f` matches the waiting shell itself and the loop never ends. If you must poll, track the PID (`kill -0 $PID`) or the log file, with a deadline.
 - Read only the log tail (`tail -n 80`) or `rg FAILED` it; never dump the whole log into context.
-- Scripts that call gradlew directly (benchmarks) use `flock "${PRISM_GRADLE_LOCK:-/mnt/data/liam/claude/temp/gradle.lock}" <command>`, which excludes every other run.
+- Scripts that call gradlew directly (benchmarks) use `flock "${PRISM_GRADLE_LOCK:-$TMPDIR/gradle.lock}" <command>`, which excludes every other run.
 
 ## Tasks
 
