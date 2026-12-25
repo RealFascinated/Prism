@@ -4,6 +4,7 @@ import { MinecraftOnboardingGate } from "@/components/games/minecraft/onboarding
 import { pageTitle } from "@/lib/page-title"
 import { guardPackPage } from "@/lib/pack-pages"
 import { prefetchRetentionPage } from "@/lib/queries/minecraft-prefetch"
+import { prefetchPageData } from "@/lib/queries/prefetch"
 import {
 	type RetentionSearch,
 	retentionSearchSchema,
@@ -21,12 +22,9 @@ export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/retention")({
 			context.project.id,
 			"retention"
 		)
-		await prefetchRetentionPage(
-			context.queryClient,
-			context.project.id,
-			deps,
-			now
-		)
+		await prefetchPageData([
+			prefetchRetentionPage(context.queryClient, context.project.id, deps, now),
+		])
 		return { now, packPage: packPage.label }
 	},
 	component: RetentionRoute,
