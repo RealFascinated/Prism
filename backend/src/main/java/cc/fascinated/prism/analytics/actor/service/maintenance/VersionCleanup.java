@@ -15,10 +15,12 @@ import org.springframework.stereotype.Service;
 
 /**
  * Removes session versions that no reader can use. Versions above the published revision belong to publications that
- * failed before their commit and are removed first. A superseded version is removed once a newer version of its session
- * has been written for longer than the reader lifetime, because only a reader pinned to an older revision could still
- * need it, and no such reader survives that long. A tombstone that is the newest version of its session goes with the
- * versions before it, since the session then reads as absent either way.
+ * failed before their commit and are removed first. For each session the anchor is its newest version written before
+ * the reader lifetime ended: no reader lives that long, so a reader pinned at or above the anchor sees the anchor or a
+ * newer version, and every version below the anchor is removed. The anchor stays unless it is the session's newest
+ * version and a tombstone, in which case the session reads as absent and the anchor goes too. Versions above the
+ * anchor are kept, so an open session that is rewritten on every pass keeps only its anchor and the versions written
+ * since. A session with no version written before the cutoff keeps all of its versions.
  * <p>
  * Every batch is one bounded mutation over a page of actors. The caller must hold the kind's build exclusion, so no
  * publication runs while versions are removed; the published revision is re-read before each batch.
@@ -41,7 +43,7 @@ public class VersionCleanup {
 			SELECT actor_id, scope, partition_key, started_at,
 				groupArray(publish_revision) AS revisions,
 				max(publish_revision) AS newest_revision,
-				argMax(toUnixTimestamp64Milli(written_at), publish_revision) AS newest_written_ms,
+				maxIf(publish_revision, toUnixTimestamp64Milli(written_at) < {cutoff:Int64}) AS anchor_revision,
 				argMax(toUInt64(superseded), publish_revision) AS newest_superseded
 			FROM actor_sessions
 			WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String}
@@ -49,8 +51,8 @@ public class VersionCleanup {
 			GROUP BY actor_id, scope, partition_key, started_at
 		)
 		ARRAY JOIN revisions AS publish_revision
-		WHERE newest_written_ms < {cutoff:Int64}
-			AND (publish_revision < newest_revision OR newest_superseded = 1)
+		WHERE (publish_revision < anchor_revision
+				OR (publish_revision = anchor_revision AND anchor_revision = newest_revision AND newest_superseded = 1))
 		ORDER BY actor_id, scope_name, partition_key, started_ms, publish_revision
 		LIMIT {limit:UInt64}""";
 	private static final String DELETE_ABOVE_PUBLISHED = "ALTER TABLE actor_sessions DELETE WHERE "
@@ -114,11 +116,8 @@ public class VersionCleanup {
 	}
 
 	private List<String> actorIds(String statement, Map<String, Object> parameters) {
-		List<String> actors = new ArrayList<>();
-		for (GenericRecord record : client.queryAll(statement, parameters, ClickHouseQuerySettings.withoutStatistics())) {
-			actors.add(record.getString("actor_id"));
-		}
-		return actors;
+		return client.queryAll(statement, parameters, ClickHouseQuerySettings.withoutStatistics()).stream()
+			.map((record) -> record.getString("actor_id")).toList();
 	}
 
 	private List<Version> readRemovable(UUID projectId, String actorKind, long published, long cutoffMillis) {

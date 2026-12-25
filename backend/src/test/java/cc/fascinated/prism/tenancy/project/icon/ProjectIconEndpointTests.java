@@ -57,7 +57,7 @@ class ProjectIconEndpointTests extends IntegrationTestBase {
 	}
 
 	private void assertStoredIconIs256Square() throws Exception {
-		byte[] stored = objectStorage.get(objectKey()).orElseThrow().content();
+		byte[] stored = objectStorage.get(objectKey()).orElseThrow();
 		BufferedImage image = ImageIO.read(new ByteArrayInputStream(stored));
 		assertThat(image.getWidth()).isEqualTo(256);
 		assertThat(image.getHeight()).isEqualTo(256);
@@ -130,9 +130,9 @@ class ProjectIconEndpointTests extends IntegrationTestBase {
 	@Test
 	void replacingAndRemovingTheIcon() throws Exception {
 		upload(owner, "icon.png", "image/png", IconFixtures.png(64, 64));
-		byte[] firstStored = objectStorage.get(objectKey()).orElseThrow().content();
+		byte[] firstStored = objectStorage.get(objectKey()).orElseThrow();
 		upload(owner, "icon.png", "image/png", IconFixtures.png(200, 100));
-		assertThat(objectStorage.get(objectKey()).orElseThrow().content()).isNotEqualTo(firstStored);
+		assertThat(objectStorage.get(objectKey()).orElseThrow()).isNotEqualTo(firstStored);
 
 		assertThat(owner.client().delete(iconPath()).status()).isEqualTo(204);
 		assertThat(objectStorage.get(objectKey())).isEmpty();

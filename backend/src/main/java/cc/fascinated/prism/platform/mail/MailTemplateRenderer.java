@@ -20,13 +20,6 @@ public class MailTemplateRenderer {
 
 	private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{(\\w+)}}");
 
-	/**
-	 * A finished email.
-	 *
-	 * @param subject the subject line
-	 * @param text the plain-text body
-	 * @param html the HTML body
-	 */
 	public record RenderedMail(String subject, String text, String html) {
 	}
 

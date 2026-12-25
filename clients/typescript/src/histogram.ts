@@ -1,18 +1,13 @@
 import { MAX_HISTOGRAM_BUCKETS } from "./limits.ts"
 
 /** Ratio between neighbouring bucket boundaries; part of the wire format, never change it. */
-export const HISTOGRAM_GAMMA = 1.02
+const HISTOGRAM_GAMMA = 1.02
 
 const LN_GAMMA = Math.log(HISTOGRAM_GAMMA)
 
 /** Index of the bucket holding a positive value: the smallest `i` with `gamma^i >= value`. */
 export function bucketIndex(value: number): number {
 	return Math.ceil(Math.log(value) / LN_GAMMA)
-}
-
-/** The value a bucket stands for, within 1% of every value inside it. */
-export function representativeValue(index: number): number {
-	return (2 * HISTOGRAM_GAMMA ** index) / (HISTOGRAM_GAMMA + 1)
 }
 
 /**
@@ -42,7 +37,6 @@ export function collapseBuckets(
 	return collapsed
 }
 
-/** What one histogram series observed during one window. */
 export interface HistogramSnapshot {
 	count: number
 	sum: number
@@ -52,7 +46,6 @@ export interface HistogramSnapshot {
 	buckets: Map<number, number>
 }
 
-/** Accumulates observations into the fixed bucket scheme. */
 export class HistogramState {
 	private count = 0
 	private sum = 0

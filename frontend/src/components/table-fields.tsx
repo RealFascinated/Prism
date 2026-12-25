@@ -20,6 +20,11 @@ import {
 import { Input } from "@/components/ui/input"
 import { acceptsProperty, requiresProperty } from "@/lib/aggregations"
 import {
+	formatAfterActorMeasureChange,
+	isActorMeasure,
+} from "@/lib/actor-measures"
+import {
+	defaultFormatChoice,
 	type Measure,
 	maxMetrics,
 	maxRowLimit,
@@ -167,7 +172,20 @@ export function TableFields({
 											<OptionSelect
 												aria-label={`${noun} ${index + 1} aggregation`}
 												value={field.value}
-												onValueChange={field.onChange}
+												onValueChange={(next) => {
+													if (tableOptions && isActorMeasure(next)) {
+														setValue(
+															`metrics.${index}.format`,
+															formatAfterActorMeasureChange(
+																metrics[index]?.format ?? defaultFormatChoice,
+																aggregation,
+																next,
+																defaultFormatChoice
+															)
+														)
+													}
+													field.onChange(next)
+												}}
 												options={aggregationOptions}
 												className="w-full"
 											/>

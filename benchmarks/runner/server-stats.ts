@@ -1,13 +1,13 @@
-import { createClient } from "@clickhouse/client";
 import { SQL } from "bun";
 import { readFileSync, statSync, openSync, readSync, closeSync, existsSync } from "node:fs";
-import { BACKEND_PID_FILE, CLICKHOUSE, GC_LOG_FILE, POSTGRES_DATABASE, POSTGRES_URL, SAMPLE_INTERVAL_MS } from "./config.ts";
+import { BACKEND_PID_FILE, createBenchClient, GC_LOG_FILE, POSTGRES_DATABASE, POSTGRES_URL, SAMPLE_INTERVAL_MS } from "./config.ts";
 import { spread, type Spread } from "./aggregate.ts";
 
 /** Linux reports process CPU time in clock ticks; USER_HZ is 100 on every mainstream kernel build. */
 const CLOCK_TICKS_PER_SECOND = 100;
 const GC_LOG_TAIL_BYTES = 512 * 1024;
 const CLICKHOUSE_METRICS = ["Query", "HTTPConnection", "MemoryTracking", "BackgroundMergesAndMutationsPoolTask", "PartMutation"];
+const SERIES = ["cpuPercent", "rssMegabytes", "threads", "clickhouseQueries", "clickhouseMemoryBytes", "postgresConnections", "postgresActive"] as const;
 
 const SELECT_CLICKHOUSE_METRICS = "SELECT metric, value FROM system.metrics WHERE metric IN {names:Array(String)}";
 const SELECT_CLICKHOUSE_PROCESSES =
@@ -50,7 +50,7 @@ function statusField(pid: number, field: string): number {
 }
 
 /** The highest `GC(n)` id in the tail of the GC log; ids count collection cycles since JVM start. */
-export function lastGcId(logText: string): number | undefined {
+function lastGcId(logText: string): number | undefined {
 	let highest: number | undefined;
 	for (const match of logText.matchAll(/GC\((\d+)\)/g)) {
 		highest = Math.max(highest ?? 0, Number(match[1]));
@@ -82,12 +82,7 @@ function readGcId(): number | undefined {
 export class ServerSampler {
 	private readonly samples: Sample[] = [];
 	private readonly errors = new Set<string>();
-	private readonly clickhouse = createClient({
-		url: CLICKHOUSE.url,
-		username: CLICKHOUSE.username,
-		password: CLICKHOUSE.password,
-		database: CLICKHOUSE.database,
-	});
+	private readonly clickhouse = createBenchClient();
 	private readonly postgres = new SQL({ url: POSTGRES_URL, max: 1 });
 	private timer?: ReturnType<typeof setInterval>;
 	private startedAt = 0;
@@ -178,20 +173,11 @@ export class ServerSampler {
 	}
 
 	private summarise(): Record<string, Spread> {
-		const series: Record<string, (keyof Sample)[]> = {
-			cpuPercent: ["cpuPercent"],
-			rssMegabytes: ["rssMegabytes"],
-			threads: ["threads"],
-			clickhouseQueries: ["clickhouseQueries"],
-			clickhouseMemoryBytes: ["clickhouseMemoryBytes"],
-			postgresConnections: ["postgresConnections"],
-			postgresActive: ["postgresActive"],
-		};
 		const summary: Record<string, Spread> = {};
-		for (const [name, [key]] of Object.entries(series)) {
+		for (const key of SERIES) {
 			const values = this.samples.map((sample) => sample[key]).filter((value): value is number => typeof value === "number" && Number.isFinite(value));
 			if (values.length > 0) {
-				summary[name] = spread(values);
+				summary[key] = spread(values);
 			}
 		}
 		return summary;

@@ -1,5 +1,8 @@
 package cc.fascinated.prism.analytics.metrics.service;
 
+import static cc.fascinated.prism.analytics.metrics.service.MetricErrors.metricNotFound;
+import static cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors.invalid;
+
 import cc.fascinated.prism.analytics.clickhouse.maintenance.MetricDataFilter;
 import cc.fascinated.prism.analytics.clickhouse.maintenance.MetricDataMaintenance;
 import cc.fascinated.prism.analytics.dashboard.service.DashboardMetricReferences;
@@ -234,13 +237,5 @@ public class MetricCleanupService {
 			throw metricNotFound(selection.metric());
 		}
 		return MetricDataFilter.of(projectId, selection.metric(), selection.from(), selection.to(), labels);
-	}
-
-	private static ApiException metricNotFound(String metric) {
-		return new ApiException(HttpStatus.NOT_FOUND, "metric_not_found", "No metric named " + metric + " in this project");
-	}
-
-	private static ApiException invalid(String message) {
-		return new ApiException(HttpStatus.BAD_REQUEST, "invalid_query", message);
 	}
 }

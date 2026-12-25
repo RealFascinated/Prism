@@ -1,3 +1,4 @@
+import type { components } from "@/api/schema"
 import { useMutation } from "@tanstack/react-query"
 import { QRCodeSVG } from "qrcode.react"
 import { useState } from "react"
@@ -13,7 +14,7 @@ import {
 } from "@/lib/two-factor"
 
 type EnableTwoFactorDialogProps = {
-	setup: { secret: string; otpauthUri: string } | undefined
+	setup: components["schemas"]["TwoFactorSetupResponse"] | undefined
 	onCancel: () => void
 	onEnabled: (recoveryCodes: string[]) => void
 }

@@ -6,7 +6,6 @@ import cc.fascinated.prism.client.Point;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -42,7 +41,6 @@ public record LifecycleOptions(
 	/** One heartbeat covers at most one window, so the interval never exceeds the longest window. */
 	private static final Duration MAX_HEARTBEAT_INTERVAL = Duration.ofMillis(ActivityWindow.MAX_WINDOW_MILLIS);
 	private static final Duration MAX_REJOIN_GRACE = Duration.ofMinutes(5);
-	private static final Set<String> RESERVED_KEYS = Set.of("player_name", "player_uuid", "reason", "rejoin_grace_ms", "window_ms", "active_ms");
 	private static final Function<Actor, Map<String, Object>> NO_HEARTBEAT_PROPERTIES = (actor) -> Map.of();
 
 	/**
@@ -61,7 +59,7 @@ public record LifecycleOptions(
 		new Point(quitEvent, null, Map.of(), null);
 		protectedContext = Map.copyOf(protectedContext);
 		for (String key : protectedContext.keySet()) {
-			if (RESERVED_KEYS.contains(key)) {
+			if (ActorLifecycle.RESERVED_HEARTBEAT_KEYS.contains(key)) {
 				throw new IllegalArgumentException("the protected context must not set '" + key + "'");
 			}
 		}

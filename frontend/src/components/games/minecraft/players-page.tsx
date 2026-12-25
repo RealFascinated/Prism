@@ -1,6 +1,9 @@
-import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { lazy, Suspense, useState } from "react"
-import { GamePageToolbar } from "@/components/game-page-toolbar"
+import {
+	GamePageToolbar,
+	useGameAnalyticsRefresh,
+} from "@/components/game-page-toolbar"
 import { useLocale } from "@/components/locale-provider"
 import { ServerSelect, serverOptionsOf } from "./server-select"
 import { SectionTabs } from "@/components/section-tabs"
@@ -12,7 +15,7 @@ import {
 	resolveGameRange,
 } from "@/lib/queries/game-page"
 import { isPlayerKindEnabled } from "@/lib/queries/players"
-import { minecraftServersQuery } from "@/lib/queries/servers"
+import { useMinecraftServers } from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
 import { EmptyState } from "@/components/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -85,16 +88,10 @@ export function PlayersPage({
 	onSearchChange,
 }: PackPageProps) {
 	const locale = useLocale()
-	const queryClient = useQueryClient()
 	const range = resolveGameRange(search, now)
 	const previousRange = shiftTimeRange(range, "back", new Date(now))
 	const kinds = useQuery(actorKindsQuery(projectId))
-	const activeServers = useQuery(minecraftServersQuery(projectId, false))
-	const archivedServers = useQuery(minecraftServersQuery(projectId, true))
-	const servers = [
-		...(activeServers.data ?? []),
-		...(archivedServers.data ?? []),
-	]
+	const { servers } = useMinecraftServers(projectId)
 	const playersOff =
 		kinds.data !== undefined && !isPlayerKindEnabled(kinds.data)
 	const [view, setView] = useState<PlayerView>("activity")
@@ -103,12 +100,12 @@ export function PlayersPage({
 		range,
 		serverId: search.server,
 		refetchInterval: gameRefreshIntervalMs(search),
+		kinds,
 		ready: kinds.isSuccess,
 		disabledMessage: playersOff ? playersDisabledMessage : undefined,
 		locale,
 	}
-	const gameAnalyticsKey = ["projects", projectId, "game-analytics"] as const
-	const loading = useIsFetching({ queryKey: gameAnalyticsKey }) > 0
+	const { loading, refresh } = useGameAnalyticsRefresh(projectId)
 	const serverOptions = serverOptionsOf(servers)
 	const compare = search.compare === true
 
@@ -128,9 +125,7 @@ export function PlayersPage({
 				search={search}
 				now={now}
 				loading={loading}
-				onRefresh={() =>
-					void queryClient.invalidateQueries({ queryKey: gameAnalyticsKey })
-				}
+				onRefresh={refresh}
 				onSearchChange={onSearchChange}
 			/>
 			{kinds.isError && (

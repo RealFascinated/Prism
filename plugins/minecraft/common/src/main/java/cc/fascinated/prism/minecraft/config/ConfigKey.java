@@ -14,13 +14,6 @@ import java.lang.annotation.Target;
 public @interface ConfigKey {
 
 	/**
-	 * The key as written in the file.
-	 *
-	 * @return the key, or empty to use the field name in kebab-case
-	 */
-	String name() default "";
-
-	/**
 	 * The one-line comment written above the key.
 	 *
 	 * @return the comment, or empty for none

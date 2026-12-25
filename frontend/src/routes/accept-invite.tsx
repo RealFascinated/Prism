@@ -120,19 +120,15 @@ function NewAccountForm({ token }: { token: string }) {
 
 	const accept = useMutation({
 		mutationFn: async (values: NewAccountValues) => {
-			const { data, error, response } = await api.POST(
-				"/api/v1/auth/accept-invite",
-				{
+			const data = requireData(
+				await api.POST("/api/v1/auth/accept-invite", {
 					body: {
 						token,
 						password: values.password,
 						name: values.name || undefined,
 					},
-				}
+				})
 			)
-			if (!data) {
-				throw toApiError(error, response)
-			}
 			return data
 		},
 		onSuccess: (data) => enterOrganisation(data.orgId),

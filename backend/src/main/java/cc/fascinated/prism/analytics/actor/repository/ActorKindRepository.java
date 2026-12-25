@@ -219,6 +219,18 @@ public interface ActorKindRepository extends JpaRepository<ActorKindRow, UUID> {
 	boolean tryLockPublication(@Param("lockKey") String lockKey);
 
 	/**
+	 * Takes the publication lock of one kind for the rest of the current transaction. The key format lives here, so every
+	 * publication of a kind contends for the same lock.
+	 *
+	 * @param projectId the project
+	 * @param kind the kind name
+	 * @return whether the lock was taken; {@code false} when another publication of the kind holds it
+	 */
+	default boolean tryLockPublication(UUID projectId, String kind) {
+		return tryLockPublication(projectId + ":" + kind);
+	}
+
+	/**
 	 * Advances a kind to a newly published revision. It applies only when the epoch, the rules revision and the published
 	 * revision the caller read are still current, the receipt watermark is still the one it started from, and the kind is
 	 * not fenced. An edit waiting for its rebuild is activated in the same statement. Coverage starts at the first history

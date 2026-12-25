@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { z } from "zod"
+import type { components } from "@/api/schema"
 import { FormMessage } from "@/components/form-message"
 import { IconField } from "@/components/project-settings/icon-field"
 import { SettingsSection } from "@/components/settings-section"
@@ -35,23 +36,16 @@ type Values = z.infer<typeof schema>
 
 type GeneralSectionProps = {
 	orgSlug: string
-	project: { id?: string; name?: string; iconUpdatedAt?: string }
-	projectId: string
-	name: string
-	slug: string
-	retentionDays: number
+	project: components["schemas"]["ProjectResponse"]
 	canEdit: boolean
 }
 
 export function GeneralSection({
 	orgSlug,
 	project,
-	projectId,
-	name,
-	slug,
-	retentionDays,
 	canEdit,
 }: GeneralSectionProps) {
+	const { id: projectId, name, slug, retentionDays } = project
 	const queryClient = useQueryClient()
 	const navigate = useNavigate()
 	const form = useForm<Values>({
@@ -62,11 +56,12 @@ export function GeneralSection({
 
 	const mutation = useMutation({
 		mutationFn: async (values: Values) => {
-			const result = await api.PATCH("/api/v1/projects/{projectId}", {
-				params: { path: { projectId } },
-				body: values,
-			})
-			requireOk(result)
+			requireOk(
+				await api.PATCH("/api/v1/projects/{projectId}", {
+					params: { path: { projectId } },
+					body: values,
+				})
+			)
 			return values
 		},
 		onSuccess: async (values) => {

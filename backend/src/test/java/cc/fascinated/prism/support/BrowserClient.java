@@ -7,15 +7,12 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * A minimal browser stand-in for API tests: it keeps cookies and, like the SPA, echoes the {@code XSRF-TOKEN}
  * cookie back as {@code X-XSRF-TOKEN} on state-changing calls unless told not to.
  */
 public final class BrowserClient {
-
-	private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
 	/**
 	 * A response with its parsed JSON body (null when empty).
@@ -141,6 +138,6 @@ public final class BrowserClient {
 		String text = response.body();
 		return new Reply(response.statusCode(), response.headers().firstValue("Content-Type").orElse(""),
 			response.headers().firstValue("Retry-After").orElse(null),
-			text.isBlank() ? null : MAPPER.readTree(text));
+			text.isBlank() ? null : TestJson.MAPPER.readTree(text));
 	}
 }

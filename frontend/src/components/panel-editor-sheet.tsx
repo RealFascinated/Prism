@@ -58,10 +58,10 @@ import {
 } from "@/lib/aggregations"
 import {
 	actorIntervals,
-	actorMeasureFormats,
 	actorMeasureLabels,
 	defaultActorMeasure,
-	isActorMeasure,
+	formatAfterActorMeasureChange,
+	isWholeRangeFamily,
 	singleActorFamily,
 } from "@/lib/actor-measures"
 import { actorKindsQuery } from "@/lib/queries/actors"
@@ -236,9 +236,8 @@ function PanelEditorForm({
 					: [values.aggregation]
 			)
 		: undefined
-	const setActorKind = form.setValue
 	useDefaultActorKind(projectId, values.actorKind ?? "", (kind) =>
-		setActorKind("actorKind", kind)
+		setValue("actorKind", kind)
 	)
 	const aggregationMenu: Record<string, string> = isMetrics
 		? metricAggregationLabels(metricKind)
@@ -460,17 +459,18 @@ function PanelEditorForm({
 											id="panel-aggregation"
 											value={field.value}
 											onValueChange={(next) => {
-												field.onChange(next)
-												const format = isActorMeasure(next)
-													? actorMeasureFormats[next]
-													: undefined
-												if (
-													isActors &&
-													format &&
-													values.format === defaultFormatChoice
-												) {
-													form.setValue("format", format)
+												if (isActors) {
+													form.setValue(
+														"format",
+														formatAfterActorMeasureChange(
+															values.format ?? defaultFormatChoice,
+															values.aggregation,
+															next,
+															defaultFormatChoice
+														)
+													)
 												}
+												field.onChange(next)
 											}}
 											options={aggregationMenu}
 											className="w-full"
@@ -715,33 +715,35 @@ function PanelEditorForm({
 							acquisitionDimension={values.acquisitionDimension ?? ""}
 						/>
 					)}
-					{!isTable && !isPie && (
-						<Field>
-							<FieldLabel htmlFor="panel-interval">Interval</FieldLabel>
-							<Controller
-								control={form.control}
-								name="interval"
-								render={({ field }) => (
-									<OptionSelect
-										id="panel-interval"
-										value={field.value}
-										onValueChange={field.onChange}
-										options={
-											isActors
-												? (Object.fromEntries(
-														actorIntervals.map((interval) => [
-															interval,
-															intervalLabels[interval],
-														])
-													) as Record<string, string>)
-												: intervalLabels
-										}
-										className="w-full"
-									/>
-								)}
-							/>
-						</Field>
-					)}
+					{!isTable &&
+						!isPie &&
+						!(isActors && isWholeRangeFamily(actorFamily)) && (
+							<Field>
+								<FieldLabel htmlFor="panel-interval">Interval</FieldLabel>
+								<Controller
+									control={form.control}
+									name="interval"
+									render={({ field }) => (
+										<OptionSelect
+											id="panel-interval"
+											value={field.value}
+											onValueChange={field.onChange}
+											options={
+												isActors
+													? (Object.fromEntries(
+															actorIntervals.map((interval) => [
+																interval,
+																intervalLabels[interval],
+															])
+														) as Record<string, string>)
+													: intervalLabels
+											}
+											className="w-full"
+										/>
+									)}
+								/>
+							</Field>
+						)}
 					{!isTable && !isPie && !isActors && (
 						<Field data-invalid={!!errors.minInterval}>
 							<FieldLabel htmlFor="panel-min-interval">Min interval</FieldLabel>

@@ -18,6 +18,5 @@ public class ValueFormatMigration implements DashboardMigration {
 
 	@Override
 	public void apply(ObjectNode document) {
-		// Old documents are already valid in the new shape.
 	}
 }

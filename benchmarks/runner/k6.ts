@@ -1,7 +1,7 @@
 import { K6_BINARY, K6_SCRIPTS, SEED_FILE, API_URL, type RunParameters } from "./config.ts";
 
 /** The `BENCH_*` variables the k6 scripts read, derived from the run parameters. */
-export function k6Environment(parameters: RunParameters, summaryFile: string): Record<string, string> {
+function k6Environment(parameters: RunParameters, summaryFile: string): Record<string, string> {
 	const environment: Record<string, string> = {
 		BENCH_SEED_FILE: SEED_FILE,
 		BENCH_API_URL: API_URL,

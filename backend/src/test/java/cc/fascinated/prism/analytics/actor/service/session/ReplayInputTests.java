@@ -126,7 +126,7 @@ class ReplayInputTests extends SessionStoreTestBase {
 		assertThat(results.getFirst().sessions()).extracting(SessionInterval::partitionKey)
 			.containsExactly("w1", "w1", "w2");
 		assertThat(results.getFirst().sessions().getFirst().graceMillis()).isEqualTo(5_000L);
-		assertThat(results.getFirst().sessions().getFirst().active()).isNotEmpty();
+		assertThat(results.getFirst().sessions().getFirst().activeRanges()).isNotEmpty();
 	}
 
 	private static ActorRules rules(String partition, Stream stream) {

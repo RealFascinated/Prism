@@ -9,6 +9,7 @@ import cc.fascinated.prism.analytics.ingest.service.ManagedKeyRegistry;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
 import cc.fascinated.prism.common.geo.CountryLookup;
 import cc.fascinated.prism.common.time.Rfc3339;
+import cc.fascinated.prism.common.validation.Identifier;
 import cc.fascinated.prism.common.validation.PropertyKeys;
 import cc.fascinated.prism.common.web.IpLiterals;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
@@ -94,7 +95,7 @@ public class EventValidator {
 		Map<String, ManagedKeyRegistry> dropping = new LinkedHashMap<>();
 		batch.managedKeys().forEach((key, registry) ->
 			(registry.dropsUnregistered() ? dropping : rejecting).put(key, registry));
-		dropRefusedValues(accepted, acceptedIndexes, dropping, batch.projectId());
+		dropRefusedValues(accepted, dropping, batch.projectId());
 		if (rejecting.isEmpty()) {
 			return new ValidationResult(accepted, rejected);
 		}
@@ -175,8 +176,8 @@ public class EventValidator {
 	 * Removes each dropping key's value from the events whose value the registry refuses. The events stay in the batch
 	 * and keep their other properties.
 	 */
-	private static void dropRefusedValues(List<ValidatedEvent> accepted, int[] acceptedIndexes,
-		Map<String, ManagedKeyRegistry> dropping, UUID projectId) {
+	private static void dropRefusedValues(List<ValidatedEvent> accepted, Map<String, ManagedKeyRegistry> dropping,
+		UUID projectId) {
 		for (Map.Entry<String, ManagedKeyRegistry> entry : dropping.entrySet()) {
 			String key = entry.getKey();
 			List<ManagedKeyCheck.IndexedValue> values = new ArrayList<>();
@@ -305,7 +306,7 @@ public class EventValidator {
 			throw new EventRejection(RejectionCode.INVALID_ACTOR_ID,
 				"actor_id must be a non-empty string of at most " + properties.maxStringLength() + " characters");
 		}
-		if (kindField != null && (!(kindField instanceof String name) || !ActorKindNames.isWellFormed(name))) {
+		if (kindField != null && (!(kindField instanceof String name) || !Identifier.isWellFormed(name))) {
 			throw new EventRejection(RejectionCode.INVALID_ACTOR_KIND,
 				"actor_kind must be lowercase letters, digits and underscores, starting with a letter, at most 32 characters");
 		}

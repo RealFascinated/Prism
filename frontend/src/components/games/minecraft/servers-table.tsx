@@ -10,7 +10,7 @@ import {
 } from "@/lib/queries/server-analytics"
 import type { GamePageSearch } from "@/lib/queries/game-page"
 import { figure, panelTableClassName } from "./page-kit"
-import { serverRowLabel } from "./server-labels"
+import { serverRowLabel, shortId } from "./server-labels"
 import { ServerStatusBadge } from "./server-status-badge"
 
 export const entityNameLinkClassName = "underline underline-offset-4"
@@ -74,7 +74,7 @@ export function ServersTable({
 						</div>
 						{(nameCounts.get(name) ?? 0) > 1 && (
 							<div className="text-xs text-muted-foreground">
-								{row.id.slice(-8)}
+								{shortId(row.id)}
 							</div>
 						)}
 					</>

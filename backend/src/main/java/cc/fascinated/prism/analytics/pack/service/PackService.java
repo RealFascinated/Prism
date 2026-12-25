@@ -30,7 +30,6 @@ public class PackService {
 	 *
 	 * @return the types with their labels
 	 */
-	@Transactional(readOnly = true)
 	public List<ProjectTypeResponse> listTypes() {
 		return packRegistry.list().stream().map(ProjectTypeResponse::of).toList();
 	}

@@ -23,7 +23,7 @@ import {
 	useSidebar,
 } from "@/components/ui/sidebar"
 import { api } from "@/lib/api"
-import { toApiError } from "@/lib/api-error"
+import { requireOk } from "@/lib/api-request"
 import { queryKeys } from "@/lib/queries/keys"
 
 type UserMenuProps = { displayName: string; email: string }
@@ -35,10 +35,7 @@ export function UserMenu({ displayName, email }: UserMenuProps) {
 
 	const logout = useMutation({
 		mutationFn: async () => {
-			const { error, response } = await api.POST("/api/v1/auth/logout")
-			if (!response.ok) {
-				throw toApiError(error, response)
-			}
+			requireOk(await api.POST("/api/v1/auth/logout"))
 		},
 		onSuccess: async () => {
 			queryClient.setQueryData(queryKeys.currentUser(), null)

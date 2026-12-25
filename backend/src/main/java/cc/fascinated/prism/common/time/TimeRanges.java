@@ -37,17 +37,11 @@ public final class TimeRanges {
 	 * @return disjoint, non-touching, non-empty ranges in ascending order
 	 */
 	public static List<Range> normalize(Collection<Range> ranges) {
-		if (ranges.isEmpty()) {
-			return List.of();
-		}
 		List<Range> sorted = new ArrayList<>(ranges.size());
 		for (Range range : ranges) {
 			if (range.length() > 0) {
 				sorted.add(range);
 			}
-		}
-		if (sorted.isEmpty()) {
-			return List.of();
 		}
 		sorted.sort(Comparator.comparingLong(Range::start).thenComparingLong(Range::end));
 		List<Range> merged = new ArrayList<>();
@@ -114,9 +108,6 @@ public final class TimeRanges {
 	public static List<Range> intersect(Collection<Range> left, Collection<Range> right) {
 		List<Range> first = normalize(left);
 		List<Range> second = normalize(right);
-		if (first.isEmpty() || second.isEmpty()) {
-			return List.of();
-		}
 		List<Range> overlaps = new ArrayList<>();
 		int firstIndex = 0;
 		int secondIndex = 0;

@@ -10,11 +10,10 @@ function setup(maxSize = 50) {
 		run: async (inputs, signal) => {
 			sent.push(inputs)
 			signals.push(signal)
-			return inputs.map(
-				(input): BatchOutcome<number> =>
-					input < 0
-						? { ok: false, error: new Error(`bad ${input}`) }
-						: { ok: true, value: input * 2 }
+			return inputs.map((input): BatchOutcome<number> =>
+				input < 0
+					? { ok: false, error: new Error(`bad ${input}`) }
+					: { ok: true, value: input * 2 }
 			)
 		},
 	})
@@ -58,11 +57,16 @@ describe("createBatcher", () => {
 	test("aborts the request only when every call in it was aborted", async () => {
 		let release: () => void = () => {}
 		const signals: AbortSignal[] = []
+		let markStarted: () => void = () => {}
+		const started = new Promise<void>((resolve) => {
+			markStarted = resolve
+		})
 		const batcher = createBatcher<number, number>({
 			windowMs: 0,
 			maxSize: 50,
 			run: async (inputs, signal) => {
 				signals.push(signal)
+				markStarted()
 				await new Promise<void>((resolve) => {
 					release = resolve
 				})
@@ -75,7 +79,7 @@ describe("createBatcher", () => {
 			batcher.load(1, first.signal),
 			batcher.load(2, second.signal),
 		].map((call) => call.catch(() => "aborted"))
-		await new Promise((resolve) => setTimeout(resolve, 5))
+		await started
 		first.abort()
 		expect(signals[0].aborted).toBe(false)
 		second.abort()

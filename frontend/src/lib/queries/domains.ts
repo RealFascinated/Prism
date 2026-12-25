@@ -91,3 +91,20 @@ async function invalidateMinecraftDomains(
 		queryKey: queryKeys.minecraftDomains(projectId),
 	})
 }
+
+/**
+ * Maps each domain host to the display name the project gave it; hosts without a name are left out.
+ *
+ * @param domains the project's domains
+ */
+export function domainDisplayNames(
+	domains: MinecraftDomain[]
+): Map<string, string> {
+	return new Map(
+		domains.flatMap((domain): [string, string][] =>
+			domain.display_name === undefined
+				? []
+				: [[domain.host, domain.display_name]]
+		)
+	)
+}

@@ -1,5 +1,5 @@
 import type { ECharts, EChartsCoreOption } from "echarts/core"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { cn } from "cn"
 import {
 	bindLegendStrikethrough,
@@ -11,6 +11,8 @@ import {
 	readToken,
 	rgba,
 	seriesPalette,
+	readChartColors,
+	transparentTooltipShell,
 } from "@/lib/chart-theme"
 import type { LegendPosition } from "@/lib/dashboards"
 import type { ValueFormat } from "@/lib/display"
@@ -150,10 +152,7 @@ function buildOption(
 	getPointer: () => Pointer | undefined,
 	hiddenSeries: ReadonlySet<string>
 ): EChartsCoreOption {
-	const foreground = rgba(readToken("--foreground"))
-	const muted = rgba(readToken("--muted-foreground"))
-	const border = readToken("--border")
-	const card = rgba(readToken("--card"))
+	const { foreground, muted, border, card } = readChartColors()
 	const currentSeries = series.filter((entry) => entry.previousOf === undefined)
 	const palette = seriesPalette(currentSeries.length)
 	const colorByName = new Map(
@@ -259,10 +258,7 @@ function buildOption(
 		tooltip: {
 			trigger: "axis",
 			...pointerTooltipOptions(chart),
-			padding: 0,
-			backgroundColor: "transparent",
-			borderWidth: 0,
-			extraCssText: "box-shadow: none;",
+			...transparentTooltipShell(),
 			axisPointer: {
 				type: type === "bar" ? "shadow" : "line",
 				lineStyle: { color: rgba(border, 0.9), width: 1 },
@@ -521,6 +517,9 @@ function buildOption(
 }
 
 function legendPlacementFor(props: TimeSeriesChartProps, height: number) {
+	if (props.series.some((entry) => entry.previousOf !== undefined)) {
+		return undefined
+	}
 	return (props.showSingleSeriesLegend ||
 		props.series.filter((entry) => entry.previousOf === undefined).length >
 			1) &&
@@ -533,7 +532,7 @@ function legendPlacementFor(props: TimeSeriesChartProps, height: number) {
 /**
  * ECharts is loaded in the browser only, and an instance is created once the
  * panel is near the viewport, so server rendering outputs just the empty
- * container. The time axis shows the browser's timezone.
+ * container.
  */
 export function TimeSeriesChart(props: TimeSeriesChartProps) {
 	const { className } = props
@@ -551,6 +550,12 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 		() => new Set()
 	)
 	const [legendColors, setLegendColors] = useState<string[]>([])
+	// The legend is drawn from props, so its colours are set before the browser paints rather than when the lazy chart mounts.
+	useLayoutEffect(() => {
+		setLegendColors(
+			seriesPalette(seriesNames.length).map((color) => rgba(color))
+		)
+	}, [seriesNames.length])
 	const comparisonLegend =
 		hasComparison &&
 		props.legend !== "hidden" &&
@@ -592,17 +597,7 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 				const isComparison = latest.series.some(
 					(entry) => entry.previousOf !== undefined
 				)
-				const legendPlacement = isComparison
-					? undefined
-					: legendPlacementFor(latest, height)
-				if (isComparison) {
-					const currentCount = latest.series.filter(
-						(entry) => entry.previousOf === undefined
-					).length
-					setLegendColors(
-						seriesPalette(currentCount).map((color) => rgba(color))
-					)
-				}
+				const legendPlacement = legendPlacementFor(latest, height)
 				const showXLabels = height >= axisLabelsMinHeight
 				layout = `${legendPlacement}:${showXLabels}`
 				instance.setOption(
@@ -624,11 +619,7 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 					instance.resize({ width, height: nextHeight })
 					height = nextHeight
 					const latest = propsRef.current.props
-					const legendPlacement = latest.series.some(
-						(entry) => entry.previousOf !== undefined
-					)
-						? undefined
-						: legendPlacementFor(latest, height)
+					const legendPlacement = legendPlacementFor(latest, height)
 					if (
 						layout !== `${legendPlacement}:${height >= axisLabelsMinHeight}`
 					) {

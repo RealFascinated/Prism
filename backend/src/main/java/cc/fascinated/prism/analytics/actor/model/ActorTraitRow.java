@@ -44,9 +44,6 @@ public class ActorTraitRow {
 	@Column(name = "observed_at", nullable = false)
 	private Instant observedAt;
 
-	@Column(name = "trait_revision", nullable = false)
-	private UUID traitRevision;
-
 	/**
 	 * The composite identity of one actor's trait row.
 	 */

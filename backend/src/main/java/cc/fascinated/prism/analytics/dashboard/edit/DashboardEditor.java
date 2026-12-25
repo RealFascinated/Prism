@@ -63,7 +63,7 @@ public final class DashboardEditor {
 				+ " operations fit in one call; split the batch");
 		}
 		ObjectNode working = ((ObjectNode) definition).deepCopy();
-		Edit edit = new Edit(name, working, panelsOf(working));
+		Edit edit = new Edit(name, working, (ArrayNode) working.path(PANELS));
 		for (int index = 0; index < operations.size(); index++) {
 			try {
 				edit.apply(operations.get(index));
@@ -78,11 +78,6 @@ public final class DashboardEditor {
 	private static String describe(JsonNode operation) {
 		String type = operation.path("op").asString("");
 		return type.isEmpty() ? "" : type + ": ";
-	}
-
-	private static ArrayNode panelsOf(ObjectNode definition) {
-		JsonNode panels = definition.path(PANELS);
-		return panels instanceof ArrayNode array ? array : JsonNodeFactory.instance.arrayNode();
 	}
 
 	private static final class Edit {

@@ -1,3 +1,4 @@
+import type { components } from "@/api/schema"
 import {
 	useInfiniteQuery,
 	useQuery,
@@ -35,11 +36,7 @@ type DashboardRevisionsProps = {
 	/** Restore buttons are shown only to people who can edit the dashboard. */
 	canRestore: boolean
 	/** Called with the restored dashboard so the editor can load it. */
-	onRestored: (dashboard: {
-		name?: string
-		definition?: unknown
-		version?: number
-	}) => void
+	onRestored: (dashboard: components["schemas"]["DashboardResponse"]) => void
 }
 
 /** The dashboard's saved revisions, newest first, with restore and a read-only view of each definition. */

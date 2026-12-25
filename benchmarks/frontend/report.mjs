@@ -7,7 +7,9 @@ import { OUT_DIR } from "./lib/config.mjs"
 
 const read = (path) => (existsSync(`${OUT_DIR}/${path}`) ? JSON.parse(readFileSync(`${OUT_DIR}/${path}`, "utf8")) : null)
 const cell = (summary, scale = 1, digits = 0) => {
-	if (!summary) return "n/a"
+	if (!summary) {
+		return "n/a"
+	}
 	const format = (value) => (value / scale).toFixed(digits)
 	return summary.min === summary.max ? format(summary.median) : `${format(summary.median)} (${format(summary.min)}–${format(summary.max)})`
 }
@@ -38,7 +40,9 @@ const loadColumns = [
 ]
 for (const profile of ["desktop", "mobile", "slow"]) {
 	const data = read(`summary/load-${profile}.json`)
-	if (!data) continue
+	if (!data) {
+		continue
+	}
 	out.push(`### Page loads, ${profile} profile (${data.runs} runs, median and min–max)`, "")
 	for (const kind of ["cold", "warm"]) {
 		const headers = ["Page", ...loadColumns.map(([name]) => name)]
@@ -47,7 +51,9 @@ for (const profile of ["desktop", "mobile", "slow"]) {
 			return [
 				page,
 				...loadColumns.map(([, key, scale, digits]) => {
-					if (key) return cell(run[key], scale, digits)
+					if (key) {
+						return cell(run[key], scale, digits)
+					}
 					return ""
 				}),
 			]
@@ -81,7 +87,9 @@ const interactColumns = [
 ]
 for (const profile of ["desktop", "mobile", "slow"]) {
 	const data = read(`summary/interact-${profile}-software.json`)
-	if (!data) continue
+	if (!data) {
+		continue
+	}
 	out.push(`### Interactions, ${profile} profile (${data.runs} runs)`, "")
 	table(["Step", ...interactColumns.map(([name]) => name)], Object.entries(data.summary).map(([name, entry]) => [name, ...interactColumns.map(([, key, digits]) => (entry.skipped || entry.error ? entry.skipped ?? "error" : cell(entry[key], 1, digits)))]))
 }

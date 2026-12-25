@@ -59,6 +59,17 @@ public class ApiException extends RuntimeException {
 			"The server is busy. Try again in a moment.", Duration.ofSeconds(1), cause);
 	}
 
+	/**
+	 * Creates the {@code 409 version_conflict} failure for a write whose target changed since the caller read it.
+	 *
+	 * @param noun what changed, as the caller names it, such as {@code server}
+	 * @return the failure to throw
+	 */
+	public static ApiException versionConflict(String noun) {
+		return new ApiException(HttpStatus.CONFLICT, "version_conflict",
+			"The " + noun + " changed since it was read. Reload it and try again");
+	}
+
 	public HttpStatus getStatus() {
 		return status;
 	}

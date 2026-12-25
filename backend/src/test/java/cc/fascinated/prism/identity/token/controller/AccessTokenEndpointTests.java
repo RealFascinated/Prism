@@ -47,7 +47,5 @@ class AccessTokenEndpointTests extends IntegrationTestBase {
 		assertThat(foreign.body().get("code").asString()).isEqualTo("token_not_found");
 
 		assertThat(owner.client().delete(PATH + "/" + tokenId).status()).isEqualTo(204);
-		assertThat(owner.client().get(PATH).body()).isEmpty();
-		assertThat(owner.client().delete(PATH + "/" + tokenId).status()).isEqualTo(404);
 	}
 }

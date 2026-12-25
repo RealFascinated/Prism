@@ -30,14 +30,13 @@ import {
 	metricCardinalityQuery,
 	metricLabelsQuery,
 } from "@/lib/queries/metrics"
+import { replaceSearchPatcher } from "@/lib/replace-search"
 
 const metricRoute = getRouteApi("/_app/$orgSlug/$projectSlug/metrics/$metric")
 const defaultRange = { from: "now-24h", to: "now" }
 const scopeKey = "metrics"
 
 type MetricDetailProps = {
-	orgSlug: string
-	projectSlug: string
 	projectId: string
 	metric: string
 }
@@ -73,11 +72,7 @@ export function MetricDetail({ projectId, metric }: MetricDetailProps) {
 		refreshIntervalMs(refresh),
 		anchor
 	)
-	const changeSearch = (patch: Partial<typeof search>) =>
-		void navigate({
-			search: (previous) => ({ ...previous, ...patch }),
-			replace: true,
-		})
+	const changeSearch = replaceSearchPatcher(navigate)
 	const aggregationOptions = metricAggregationLabels(kind)
 	const aggregation =
 		chosenAggregation && chosenAggregation in aggregationOptions

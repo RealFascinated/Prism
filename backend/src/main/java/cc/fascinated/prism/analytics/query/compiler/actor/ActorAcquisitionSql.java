@@ -22,22 +22,10 @@ public final class ActorAcquisitionSql {
 	 * The relation is keyed by the actor's typed ID, and its {@code has_state} flag tells a missing state from a
 	 * measured absent value.
 	 *
-	 * @param plan the plan, which names the dimension
-	 * @param scan the day bounds and the pinned revision
+	 * @param dimension the first-touch dimension
 	 * @return a subquery yielding {@code actor_id}, {@code has_state}, {@code present} and {@code value}, one row per actor
 	 */
-	static String relation(ActorPlan plan, ActorScan scan) {
-		return relation(plan.acquisitionDimension(), scan);
-	}
-
-	/**
-	 * Builds the first-touch relation for a named dimension. See {@link #relation(ActorPlan, ActorScan)}.
-	 *
-	 * @param dimension the first-touch dimension
-	 * @param scan      the day bounds and the pinned revision
-	 * @return the subquery
-	 */
-	static String relation(String dimension, ActorScan scan) {
+	static String relation(String dimension) {
 		return "SELECT actor_id, toUInt8(1) AS has_state, tupleElement(state, 1) AS present, "
 			+ "tupleElement(state, 2) AS value FROM ("
 			+ "SELECT actor_id, argMinMerge(first_state) AS state FROM actor_first_touch "
@@ -52,18 +40,8 @@ public final class ActorAcquisitionSql {
 	 * Builds the set of actors with a first-activity event visible at the pinned watermark. An entrant in this set
 	 * whose first touch is missing has an expected state that never arrived, so it is incomplete rather than unattributed.
 	 *
-	 * @param plan the plan, which names the first-activity events
-	 * @return a subquery yielding {@code actor_id} and {@code expected}, one row per actor
-	 */
-	static String entryExpected(ActorPlan plan) {
-		return entryExpected(plan.firstActivityNames());
-	}
-
-	/**
-	 * Builds the entrant set for the given first-activity event names. See {@link #entryExpected(ActorPlan)}.
-	 *
 	 * @param firstActivityNames the pack's first-activity event names
-	 * @return the subquery
+	 * @return a subquery yielding {@code actor_id} and {@code expected}, one row per actor
 	 */
 	static String entryExpected(List<String> firstActivityNames) {
 		if (firstActivityNames.isEmpty()) {
@@ -83,16 +61,15 @@ public final class ActorAcquisitionSql {
 	 * actors with no value for the dimension. The value is bound as a parameter, never interpolated.
 	 *
 	 * @param plan the plan, whose acquisition value names the group
-	 * @param scan the day bounds and the pinned revision
 	 * @return a subquery yielding one {@code actor_id} per selected actor
 	 */
-	static String selectorRelation(ActorPlan plan, ActorScan scan) {
+	static String selectorRelation(ActorPlan plan) {
 		ActorAcquisitionValue selected = plan.acquisitionValue();
 		if (selected.present()) {
-			return "SELECT actor_id FROM (" + relation(plan, scan) + ") "
+			return "SELECT actor_id FROM (" + relation(plan.acquisitionDimension()) + ") "
 				+ "WHERE present = 1 AND value = {acquisitionValue:String}";
 		}
-		return "SELECT DISTINCT actor_id FROM (" + ActorSql.membership(plan, scan) + ") WHERE actor_id NOT IN (SELECT actor_id FROM ("
-			+ relation(plan, scan) + ") WHERE present = 1)";
+		return "SELECT DISTINCT actor_id FROM (" + ActorSql.membership(plan) + ") WHERE actor_id NOT IN (SELECT actor_id FROM ("
+			+ relation(plan.acquisitionDimension()) + ") WHERE present = 1)";
 	}
 }

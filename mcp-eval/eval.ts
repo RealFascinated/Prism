@@ -26,10 +26,8 @@ interface SavedDashboard {
 }
 
 interface PromptResult {
-	prompt: string;
 	toolCalls: number;
 	toolErrors: number;
-	saved: SavedDashboard | undefined;
 	valid: boolean;
 	detail: string;
 }
@@ -74,10 +72,10 @@ async function verify(client: Client, saved: SavedDashboard): Promise<{ valid: b
 	if (validation.isError) {
 		return { valid: false, detail: `validate_dashboard failed: ${validation.text.slice(0, 200)}` };
 	}
-	const parsed = JSON.parse(validation.text) as { valid: boolean; problems?: { path: string; problem: string }[] };
+	const parsed = JSON.parse(validation.text) as { valid: boolean; problems?: { path: string; reason: string }[] };
 	if (!parsed.valid) {
 		const first = parsed.problems?.[0];
-		return { valid: false, detail: first ? `${first.path}: ${first.problem}` : "invalid" };
+		return { valid: false, detail: first ? `${first.path}: ${first.reason}` : "invalid" };
 	}
 	return { valid: true, detail: `${outline.definition.panels?.length ?? 0} panels` };
 }
@@ -135,10 +133,10 @@ async function runPrompt(
 	}
 
 	if (!saved) {
-		return { prompt, toolCalls, toolErrors, saved, valid: false, detail: "no dashboard was saved" };
+		return { toolCalls, toolErrors, valid: false, detail: "no dashboard was saved" };
 	}
 	const verdict = await verify(client, saved);
-	return { prompt, toolCalls, toolErrors, saved, ...verdict };
+	return { toolCalls, toolErrors, ...verdict };
 }
 
 async function main(): Promise<void> {

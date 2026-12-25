@@ -23,14 +23,6 @@ final class HistogramBuckets {
 	}
 
 	/**
-	 * @param index a bucket index
-	 * @return the value the bucket stands for, within 1% of every value inside it
-	 */
-	static double representative(int index) {
-		return 2 * Math.pow(GAMMA, index) / (GAMMA + 1);
-	}
-
-	/**
 	 * Folds the lowest buckets into the lowest bucket that is kept, so at most {@code maxBuckets}
 	 * remain. Accuracy is lost only for the smallest values.
 	 *

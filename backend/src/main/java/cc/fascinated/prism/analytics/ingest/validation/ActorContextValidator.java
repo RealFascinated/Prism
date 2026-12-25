@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.ingest.validation;
 
 import cc.fascinated.prism.common.validation.DomainNames;
+import cc.fascinated.prism.common.validation.SchemaErrors;
 import cc.fascinated.prism.common.validation.TextFormats;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.ActivityWindow;
@@ -16,7 +17,6 @@ import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventField;
 import com.networknt.schema.Error;
 import com.networknt.schema.Schema;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -192,7 +192,7 @@ public class ActorContextValidator {
 		}
 		List<Error> errors = schema.validate(PROPERTY_MAPPER.valueToTree(context));
 		if (!errors.isEmpty()) {
-			Error first = errors.stream().min(Comparator.comparing((error) -> error.getInstanceLocation().toString()))
+			Error first = errors.stream().min(SchemaErrors.BY_INSTANCE_LOCATION)
 				.orElseThrow();
 			throw invalidContext(eventName + ": " + first.getMessage());
 		}

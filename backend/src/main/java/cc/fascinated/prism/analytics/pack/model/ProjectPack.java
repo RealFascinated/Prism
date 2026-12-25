@@ -2,7 +2,6 @@ package cc.fascinated.prism.analytics.pack.model;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.networknt.schema.Schema;
 import java.util.List;
@@ -41,6 +40,10 @@ public record ProjectPack(String type, String label, List<String> pageIds, List<
 		defaultPresets = defaultPresets == null ? List.of() : defaultPresets;
 	}
 
+	public List<String> firstActivityNames() {
+		return events.stream().filter(EventDescriptor::firstActivity).map(EventDescriptor::name).toList();
+	}
+
 	/**
 	 * An event the pack describes.
 	 *
@@ -54,7 +57,6 @@ public record ProjectPack(String type, String label, List<String> pageIds, List<
 	 * @param transientFields the top-level SECRET fields the event may carry only to be read at ingest and never stored
 	 * @param schema a JSON Schema (draft 2020-12) the event's properties must satisfy, or {@code null} for none
 	 */
-	@JsonIgnoreProperties(ignoreUnknown = false)
 	public record EventDescriptor(String name, String label, List<String> layers, boolean firstActivity,
 		List<EventField> fields, List<String> enriched, @JsonProperty("transient") List<String> transientFields,
 		JsonNode schema) {
@@ -74,7 +76,6 @@ public record ProjectPack(String type, String label, List<String> pageIds, List<
 	 * @param format the format of the value
 	 * @param values the accepted values, exact match, present only with {@link ValueFormat#ENUM}
 	 */
-	@JsonIgnoreProperties(ignoreUnknown = false)
 	public record EventField(String key, ValueFormat format, List<String> values) {
 	}
 
@@ -85,7 +86,6 @@ public record ProjectPack(String type, String label, List<String> pageIds, List<
 	 * @param label the display name
 	 * @param labels the label keys the metric is reported with
 	 */
-	@JsonIgnoreProperties(ignoreUnknown = false)
 	public record MetricDescriptor(String name, String label, List<String> labels) {
 	}
 
@@ -98,7 +98,6 @@ public record ProjectPack(String type, String label, List<String> pageIds, List<
 	 * @param owner the event property that must hold the ID of the entity's owner, such as the server that reports a vote
 	 *              site, or {@code null} when the value has no owner to check
 	 */
-	@JsonIgnoreProperties(ignoreUnknown = false)
 	public record ManagedKey(String key, String registry, String owner) {
 	}
 }

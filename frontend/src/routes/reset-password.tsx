@@ -16,12 +16,8 @@ import {
 import { Input } from "@/components/ui/input"
 import { api } from "@/lib/api"
 import { resetPasswordSchema } from "@/lib/auth-schemas"
-import {
-	ApiError,
-	errorMessage,
-	invalidLinkMessage,
-	toApiError,
-} from "@/lib/api-error"
+import { ApiError, errorMessage, invalidLinkMessage } from "@/lib/api-error"
+import { requireOk } from "@/lib/api-request"
 import { pageTitle } from "@/lib/page-title"
 import { tokenSearchSchema } from "@/lib/session"
 
@@ -58,13 +54,11 @@ function ResetPasswordForm({ token }: { token: string }) {
 
 	const resetPassword = useMutation({
 		mutationFn: async (values: ResetValues) => {
-			const { error, response } = await api.POST(
-				"/api/v1/auth/reset-password",
-				{ body: { token, newPassword: values.newPassword } }
+			requireOk(
+				await api.POST("/api/v1/auth/reset-password", {
+					body: { token, newPassword: values.newPassword },
+				})
 			)
-			if (!response.ok) {
-				throw toApiError(error, response)
-			}
 		},
 		onSuccess: async () => {
 			queryClient.clear()

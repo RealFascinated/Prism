@@ -16,11 +16,6 @@ final class InactivityTrack {
 	private final List<Visit> finalized = new ArrayList<>();
 	private Visit current;
 
-	/**
-	 * Creates the visit splitter.
-	 *
-	 * @param gapMillis the silence that ends a visit
-	 */
 	InactivityTrack(long gapMillis) {
 		this.gapMillis = gapMillis;
 	}

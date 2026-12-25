@@ -126,9 +126,7 @@ public class ActorPresenceService {
 		String kindName = ActorQueryService.requireActorKind(request);
 		ActorQueryService.rejectUnsupportedFields(request);
 		rejectFieldsOutsidePresence(request);
-		if (!actorKindService.resolve(projectId, List.of(kindName)).containsKey(kindName)) {
-			throw ActorQueryService.unknownActorKind();
-		}
+		actorKindService.require(projectId, kindName);
 		QueryPresence options = request.presence();
 		PresenceMeasure measure = WireNamed.parse(PresenceMeasure.class, options.measure(), "measure");
 		Instant from = QueryWindows.parseInstant(request.from(), "from");
@@ -173,8 +171,7 @@ public class ActorPresenceService {
 		}
 
 		Frame frame = frame(measure, from, asOf, raw, snapshot.publishedRevision());
-		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties.maxExecutionTime(),
-			this.queryProperties.maxMemoryUsage(), this.queryProperties.maxRowsToRead());
+		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties);
 		PresenceResult result = switch (measure) {
 			case RETAINED_REACH, FIRST_OBSERVED_COUNT -> reach(plan, compiled.scan(), settings, frame);
 			case PRESENCE_SERIES -> series(plan, compiled.scan(), settings, frame);
@@ -196,11 +193,7 @@ public class ActorPresenceService {
 		unsupported.put("stream", request.stream() != null);
 		unsupported.put("horizon_days", request.horizonDays() != null && !request.horizonDays().isEmpty());
 		unsupported.put("acquisition_value", request.acquisitionValue() != null);
-		for (Map.Entry<String, Boolean> entry : unsupported.entrySet()) {
-			if (entry.getValue()) {
-				throw QueryErrors.invalid(entry.getKey() + " is not available with presence");
-			}
-		}
+		ActorRequestFields.rejectUnsupported(unsupported, "presence");
 	}
 
 	/**

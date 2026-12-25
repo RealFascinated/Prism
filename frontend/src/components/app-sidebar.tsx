@@ -32,6 +32,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { CreateDashboardDialog } from "@/components/create-dashboard-dialog"
+import { shortId } from "@/components/games/minecraft/server-labels"
 import { projectCanEditDashboards } from "@/lib/entities"
 import { findPackPage } from "@/lib/pack-pages"
 import {
@@ -293,7 +294,7 @@ function MinecraftServerLinks({
 		>
 			{servers.map((server) => {
 				const label = duplicates.has(server.name)
-					? `${server.name} · ${server.id.slice(-8)}`
+					? `${server.name} · ${shortId(server.id)}`
 					: server.name
 				return (
 					<SidebarMenuItem

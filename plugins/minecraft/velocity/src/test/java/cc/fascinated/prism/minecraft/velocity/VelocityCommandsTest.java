@@ -57,14 +57,6 @@ final class VelocityCommandsTest {
 		Assertions.assertTrue(player.replies.stream().anyMatch((line) -> line.contains("Server: Survival")), player.replies.toString());
 	}
 
-	@Test
-	void testPrismStatusIsUnknownOnVelocity() {
-		FakeSource player = new FakeSource();
-
-		Assertions.assertThrows(CommandSyntaxException.class, () -> dispatcher.execute("prism status", player.source()));
-		Assertions.assertTrue(player.replies.isEmpty());
-	}
-
 	private InvocationHandler commandManagerHandler() {
 		return (commandManager, method, args) -> switch (method.getName()) {
 			case "metaBuilder" -> fake(CommandMeta.Builder.class, metaBuilderHandler());

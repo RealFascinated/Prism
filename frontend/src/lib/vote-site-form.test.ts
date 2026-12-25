@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import {
 	buildVoteSiteRequest,
-	buildVoteSiteUpdateRequest,
-	isListedVoteSite,
 	isVoteSiteValid,
 	validateVoteSiteForm,
 	type VoteSiteFormValues,
@@ -67,30 +65,5 @@ describe("vote site request building", () => {
 			reporter_id: reporterId,
 			enabled: true,
 		})
-	})
-
-	test("an update carries the revision and leaves the site out", () => {
-		expect(buildVoteSiteUpdateRequest(values({ enabled: false }), 4)).toEqual({
-			name: "Example Vote List",
-			reporter_id: reporterId,
-			enabled: false,
-			expected_revision: 4,
-		})
-	})
-
-	test("a site without a reporter is not editable", () => {
-		const complete = {
-			id: "a",
-			site: "example-vote-list",
-			name: "Example Vote List",
-			reporter_id: reporterId,
-			enabled: true,
-			revision: 1,
-			updated_at: "2026-12-01T00:00:00Z",
-		}
-		expect(isListedVoteSite(complete)).toBe(true)
-		expect(isListedVoteSite({ ...complete, reporter_id: undefined })).toBe(
-			false
-		)
 	})
 })

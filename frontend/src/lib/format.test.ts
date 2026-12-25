@@ -1,10 +1,19 @@
-import { describe, expect, test } from "bun:test"
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import {
 	bucketNeedsSeconds,
 	formatDate,
 	formatRelativeTime,
 	formatTooltipTime,
 } from "./format"
+
+// Bun runs tests in UTC by default, which would hide code that reads local time.
+const originalTimeZone = process.env.TZ
+beforeAll(() => {
+	process.env.TZ = "America/Los_Angeles"
+})
+afterAll(() => {
+	process.env.TZ = originalTimeZone ?? "UTC"
+})
 
 const instant = Date.UTC(2026, 11, 9, 23, 30)
 

@@ -1,5 +1,8 @@
 package cc.fascinated.prism.analytics.metrics.service;
 
+import static cc.fascinated.prism.analytics.metrics.service.MetricErrors.metricNotFound;
+import static cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors.invalid;
+
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.service.MetricSeriesResolver;
 import cc.fascinated.prism.analytics.metrics.dto.MetricCardinalityEntry;
@@ -12,6 +15,7 @@ import cc.fascinated.prism.analytics.metrics.dto.MetricSeriesResponse;
 import cc.fascinated.prism.analytics.query.service.ClickHouseRow;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;
 import cc.fascinated.prism.analytics.registry.config.RegistryProperties;
+import cc.fascinated.prism.analytics.registry.service.RegistryLimits;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.validation.PropertyKeys;
 import cc.fascinated.prism.identity.access.service.AccessService;
@@ -22,7 +26,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
@@ -68,12 +71,10 @@ public class MetricCatalogService {
 		UUID authorised = authorise(userId, projectId);
 		Map<String, Object> parameters = new LinkedHashMap<>();
 		parameters.put("projectId", authorised.toString());
-		parameters.put("limit", resolveLimit(limit));
+		parameters.put("limit", RegistryLimits.resolve(limit, registryProperties));
 		String prefixCondition = "";
 		if (prefix != null && !prefix.isEmpty()) {
-			if (prefix.length() > registryProperties.maxPrefixLength()) {
-				throw invalid("prefix can be at most " + registryProperties.maxPrefixLength() + " characters");
-			}
+			requireShortPrefix(prefix);
 			parameters.put("prefix", prefix);
 			prefixCondition = " AND startsWith(lowerUTF8(metric), lowerUTF8({prefix:String}))";
 		}
@@ -141,12 +142,10 @@ public class MetricCatalogService {
 		}
 		Map<String, Object> parameters = scoped(authorised, metric);
 		parameters.put("key", key);
-		parameters.put("limit", resolveLimit(limit));
+		parameters.put("limit", RegistryLimits.resolve(limit, registryProperties));
 		String prefixCondition = "";
 		if (prefix != null && !prefix.isEmpty()) {
-			if (prefix.length() > registryProperties.maxPrefixLength()) {
-				throw invalid("prefix can be at most " + registryProperties.maxPrefixLength() + " characters");
-			}
+			requireShortPrefix(prefix);
 			parameters.put("prefix", prefix);
 			prefixCondition = " AND startsWith(lowerUTF8(labels[{key:String}]), lowerUTF8({prefix:String}))";
 		}
@@ -177,7 +176,7 @@ public class MetricCatalogService {
 		Map<String, String> labels, Integer limit) {
 		UUID authorised = authorise(userId, projectId);
 		Map<String, Object> parameters = scoped(authorised, metric);
-		parameters.put("limit", resolveLimit(limit));
+		parameters.put("limit", RegistryLimits.resolve(limit, registryProperties));
 		StringBuilder conditions = new StringBuilder();
 		int index = 0;
 		for (Map.Entry<String, String> label : (labels == null ? Map.<String, String>of() : labels).entrySet()) {
@@ -220,7 +219,7 @@ public class MetricCatalogService {
 	 */
 	public MetricCardinalityResponse cardinality(UUID userId, UUID projectId, Integer limit) {
 		UUID authorised = authorise(userId, projectId);
-		int topLimit = resolveLimit(limit);
+		int topLimit = RegistryLimits.resolve(limit, registryProperties);
 		List<ClickHouseRow> rows = queryRunner.run("SELECT metric, toString(any(kind)) AS kind, " + SERIES_COUNT + ", "
 			+ OVERFLOW_SINCE + " FROM metric_series WHERE project_id = {projectId:UUID} GROUP BY metric "
 			+ "ORDER BY series_count DESC, metric", Map.of("projectId", authorised.toString()), Map.of());
@@ -262,21 +261,9 @@ public class MetricCatalogService {
 		return parameters;
 	}
 
-	private int resolveLimit(Integer limit) {
-		if (limit == null) {
-			return registryProperties.defaultLimit();
+	private void requireShortPrefix(String prefix) {
+		if (prefix.length() > registryProperties.maxPrefixLength()) {
+			throw invalid("prefix can be at most " + registryProperties.maxPrefixLength() + " characters");
 		}
-		if (limit < 1 || limit > registryProperties.maxLimit()) {
-			throw invalid("limit must be between 1 and " + registryProperties.maxLimit());
-		}
-		return limit;
-	}
-
-	private static ApiException metricNotFound(String metric) {
-		return new ApiException(HttpStatus.NOT_FOUND, "metric_not_found", "No metric named " + metric + " in this project");
-	}
-
-	private static ApiException invalid(String message) {
-		return new ApiException(HttpStatus.BAD_REQUEST, "invalid_query", message);
 	}
 }

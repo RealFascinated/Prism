@@ -201,10 +201,6 @@ public class ClickHouseStatsCollector implements PointCollector {
 		readOne("moves", InstanceQueries.MOVES_RUNNING, Map.of())
 			.ifPresent((row) -> points.gauge("clickhouse_moves_running", row.getDouble("moves")));
 		named(points, "tiered storage metrics", InstanceQueries.TIERED_STORAGE_METRICS, TIERED_METRIC_EVENTS);
-		collectCounterGrowth(points);
-	}
-
-	private void collectCounterGrowth(MetricPoints points) {
 		publishGrowth(points, "tiered storage counters", InstanceQueries.TIERED_STORAGE_EVENTS, TIERED_COUNTER_EVENTS,
 			tieredBaselines);
 	}

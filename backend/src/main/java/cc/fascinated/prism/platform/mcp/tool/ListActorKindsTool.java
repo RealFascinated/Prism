@@ -20,15 +20,11 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
-/**
- * Lists the actor kinds a project enables, with the pack they come from and the metrics an actors query can name.
- */
 @Component
 public class ListActorKindsTool {
 
 	/** The available metric names of each family, in family order, so an actors query can be checked against them. */
 	private static final Map<String, List<String>> METRIC_FAMILIES = Arrays.stream(ActorMetric.values())
-		.filter(ActorMetric::available)
 		.collect(Collectors.groupingBy((metric) -> metric.family().name().toLowerCase(Locale.ROOT),
 			LinkedHashMap::new, Collectors.mapping(ActorMetric::wireName, Collectors.toList())));
 
@@ -40,13 +36,6 @@ public class ListActorKindsTool {
 		this.projectService = projectService;
 	}
 
-	/**
-	 * Answers {@code list_actor_kinds} with the project's pack, the metric families and each enabled kind's rules.
-	 *
-	 * @param context the MCP transport context, which carries the caller
-	 * @param project the project id from {@code list_projects}
-	 * @return the result as a JSON object
-	 */
 	@RequiresScope(AccessTokenScope.DASHBOARDS_READ)
 	@McpTool(name = "list_actor_kinds", description = """
 		Lists the actor kinds a project enables, with its pack (the project type), the metric names of each family an \

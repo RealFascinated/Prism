@@ -3,7 +3,6 @@ import {
 	activeGroupFilter,
 	retentionSearchSchema,
 	retentionTemplate,
-	returnIntervalTemplate,
 } from "./retention"
 
 const serverId = "019b1d12-7947-7aff-8112-3ae88fabc922"
@@ -40,16 +39,6 @@ describe("retentionTemplate", () => {
 		expect(template.cohort_matrix?.split).toBe("join_host")
 		expect(template.server_scope).toBe(serverId)
 		expect(template).not.toHaveProperty("filters")
-	})
-})
-
-describe("returnIntervalTemplate", () => {
-	test("reads the network unless the server filter narrows it", () => {
-		expect(returnIntervalTemplate(undefined)).toEqual({
-			source: "actors",
-			actor_kind: "player",
-			aggregation: "average_return_interval",
-		})
 	})
 })
 

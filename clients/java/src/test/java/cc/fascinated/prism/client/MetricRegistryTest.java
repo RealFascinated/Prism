@@ -94,17 +94,6 @@ class MetricRegistryTest {
 	}
 
 	@Test
-	void representativeValueMatchesVectors() throws Exception {
-		JsonNode representative = vectors().get("representative");
-		double tolerance = representative.get("relativeTolerance").asDouble();
-		for (JsonNode testCase : representative.get("cases")) {
-			double expected = testCase.get("value").asDouble();
-			double actual = HistogramBuckets.representative(testCase.get("index").asInt());
-			assertTrue(Math.abs(actual - expected) / expected < tolerance, "index " + testCase.get("index"));
-		}
-	}
-
-	@Test
 	void collapseMatchesVectors() throws Exception {
 		for (JsonNode testCase : vectors().get("collapse")) {
 			Map<Integer, Long> actual = HistogramBuckets.collapse(toBuckets(testCase.get("input")), testCase.get("maxBuckets").asInt());
@@ -261,13 +250,10 @@ class MetricRegistryTest {
 		histogram.time(() -> {
 		});
 		assertEquals("done", histogram.timeResult(() -> "done"));
-		try {
-			histogram.time(() -> {
-				throw new IllegalStateException("boom");
-			});
-		} catch (IllegalStateException expected) {
-			assertEquals("boom", expected.getMessage());
-		}
+		IllegalStateException thrown = assertThrows(IllegalStateException.class, () -> histogram.time(() -> {
+			throw new IllegalStateException("boom");
+		}));
+		assertEquals("boom", thrown.getMessage());
 		IngestHistogram data = registry.collect(2_000).get(0).getHistogram();
 		assertEquals(4, data.getCount());
 		assertTrue(data.getMax() >= 5);

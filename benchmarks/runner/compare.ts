@@ -122,7 +122,6 @@ export function renderComparison(comparison: Comparison): string {
 	return lines.join("\n");
 }
 
-/** The result directories directly inside `afterDirectory`. */
 export function resultDirectoriesIn(afterDirectory: string): string[] {
 	return readdirSync(afterDirectory, { withFileTypes: true })
 		.filter((entry) => entry.isDirectory())

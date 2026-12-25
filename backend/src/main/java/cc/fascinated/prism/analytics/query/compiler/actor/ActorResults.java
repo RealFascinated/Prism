@@ -9,19 +9,9 @@ import java.util.Map;
  * Turns the raw statement rows into the reported values, and decides where a value must be null rather than zero.
  * <p>
  * A value is null when it cannot be known: the day or the rolling window starts before the retained history, the
- * outcome day is not settled at the watermark, or a ratio's denominator is zero. An observed zero stays zero. Days
- * not yet settled are returned with {@code provisional} set, since late events may still change them.
+ * outcome day is not settled at the watermark, or a ratio's denominator is zero. An observed zero stays zero.
  */
 public final class ActorResults {
-
-	/** Length of the weekly rolling window, in days. */
-	private static final int WEEK_DAYS = 7;
-
-	/** Length of the monthly rolling window, in days. */
-	private static final int MONTH_DAYS = 30;
-
-	/** The group that holds every resolved entrant; churn is only reported for it. */
-	private static final String ALL_GROUP = "all";
 
 	/**
 	 * Builds one result per UTC day from {@code scan.firstDay()} through {@code scan.lastDay()}.
@@ -36,15 +26,15 @@ public final class ActorResults {
 		for (LocalDate day = scan.firstDay(); !day.isAfter(scan.lastDay()); day = day.plusDays(1)) {
 			boolean observed = !day.isBefore(scan.scanFrom());
 			Long dau = count(counts.dau(), day, observed);
-			Long wau = count(counts.wau(), day, rollingComplete(day, WEEK_DAYS, scan, coverage));
-			Long mau = count(counts.mau(), day, rollingComplete(day, MONTH_DAYS, scan, coverage));
+			Long wau = count(counts.wau(), day, rollingComplete(day, ActorSql.WEEK_DAYS, scan, coverage));
+			Long mau = count(counts.mau(), day, rollingComplete(day, ActorSql.MONTH_DAYS, scan, coverage));
 			Double stickiness = dau == null || mau == null || mau == 0 ? null : (double) dau / mau;
 			Long entries = count(counts.entriesTotal(), day, observed);
 			Long newEntries = count(counts.newEntries(), day, observed);
 			Long returningEntries = entries == null || newEntries == null ? null : entries - newEntries;
 			results.add(new ActorDayResult(day, dau, wau, mau, stickiness,
 				count(counts.newActors(), day, observed), count(counts.returningActors(), day, observed),
-				newEntries, returningEntries, !coverage.settled(day)));
+				newEntries, returningEntries));
 		}
 		return results;
 	}
@@ -66,12 +56,12 @@ public final class ActorResults {
 			Long cohortSize = observed ? cell.entrants() : null;
 			Long retained = observed && outcomeSettled ? cell.returnedActors() : null;
 			Double retention = retained == null || cell.entrants() == 0 ? null : (double) retained / cell.entrants();
-			boolean allGroup = ALL_GROUP.equals(cell.groupState());
+			boolean allGroup = ActorSql.ALL_GROUP.equals(cell.groupState());
 			Double churn = allGroup && observed && outcomeSettled && cell.baseline() > 0
 				? (double) cell.churned() / cell.baseline()
 				: null;
 			results.add(new ActorCohortResult(day, cell.horizon(), cell.groupState(), cell.groupValue(), cohortSize,
-				retained, retention, churn, !coverage.settled(day)));
+				retained, retention, churn));
 		}
 		return results;
 	}

@@ -1,16 +1,17 @@
 import type { components } from "@/api/schema"
 import type { ActorProfile, PlayerActivity, PlayerVisit } from "./actor-profile"
+import { unitMs } from "../time-range"
 
 /**
  * What the activity block of a profile can say. `none` when the actor has no sessions, `building`
  * or `partial` when the retained history cannot give complete figures, and `ok` when every figure
  * is read.
  */
-export type ProfileActivityState =
+type ProfileActivityState =
 	components["schemas"]["ActorProfileActivity"]["status"] | "none"
 
 /** The session figures of an actor. Each one is null when the answer does not give it. */
-export type ProfileActivityFigures = {
+type ProfileActivityFigures = {
 	firstSeen: string | null
 	lastSeen: string | null
 	sessions: number | null
@@ -63,7 +64,6 @@ export function profileActivityOf(profile: ActorProfile): ProfileActivity {
 /** The text of a trait with no value, or of a figure the answer does not give. */
 export const unknownTraitText = "–"
 
-/** One trait of the snapshot as text, ready to show. */
 export type TraitRow = {
 	key: string
 	value: string
@@ -100,9 +100,6 @@ function traitTextOf(value: unknown): string {
 	return String(value)
 }
 
-const hourMs = 3_600_000
-const dayMs = 24 * hourMs
-
 function dayStreaks(days: Iterable<number>, to: number) {
 	let longest = 0
 	let streak = 0
@@ -113,13 +110,15 @@ function dayStreaks(days: Iterable<number>, to: number) {
 		last = day
 	}
 	const current =
-		last !== undefined && last >= Math.floor((to - 1) / dayMs) - 1 ? streak : 0
+		last !== undefined && last >= Math.floor((to - 1) / unitMs.d) - 1
+			? streak
+			: 0
 	return { current, longest }
 }
 
 export function voteStreaks(dates: string[], to: string) {
 	return dayStreaks(
-		dates.map((date) => Date.parse(date) / dayMs),
+		dates.map((date) => Date.parse(date) / unitMs.d),
 		Date.parse(to)
 	)
 }
@@ -129,7 +128,7 @@ export function playtimeOf(
 ) {
 	const from = Date.parse(activity.from)
 	const to = Date.parse(activity.to)
-	const width = to - from <= 2 * dayMs ? hourMs : dayMs
+	const width = to - from <= 2 * unitMs.d ? unitMs.h : unitMs.d
 	const first = Math.floor(from / width) * width
 	const timestamps = Array.from(
 		{ length: Math.ceil((to - first) / width) },
@@ -147,7 +146,7 @@ export function playtimeOf(
 			active[index] = (active[index] ?? 0) + hour.active_ms
 		}
 		if (hour.connected_ms > 0) {
-			days.add(Math.floor(date.getTime() / dayMs))
+			days.add(Math.floor(date.getTime() / unitMs.d))
 			weekdays[(date.getUTCDay() + 6) % 7][date.getUTCHours()] +=
 				hour.connected_ms
 		}

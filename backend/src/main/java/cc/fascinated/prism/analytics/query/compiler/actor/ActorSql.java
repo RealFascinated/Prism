@@ -15,6 +15,17 @@ import java.util.stream.Collectors;
  */
 public final class ActorSql {
 
+	/** One UTC day in milliseconds. */
+	static final long DAY_MILLIS = 86_400_000L;
+
+	/** Length of the weekly rolling window, in days. */
+	static final int WEEK_DAYS = 7;
+
+	/** Length of the monthly rolling window, in days. */
+	static final int MONTH_DAYS = 30;
+
+	/** The group that holds every resolved entrant; churn is only reported for it. */
+	public static final String ALL_GROUP = "all";
 
 	/**
 	 * Builds an {@code AND column IN (...)} filter over event names.
@@ -79,29 +90,27 @@ public final class ActorSql {
 	 * does not carry partition properties.
 	 *
 	 * @param plan  the plan, for the kind, names and partition
-	 * @param scan  the day bounds
 	 * @return a subquery yielding {@code actor_id}, {@code day}, {@code observed_first_ms} and {@code observed_last_ms},
 	 *         distinct per actor and day
 	 */
-	static String membership(ActorPlan plan, ActorScan scan) {
+	static String membership(ActorPlan plan) {
 		return membership(plan.qualifyingNames(), plan.partitionKey(), plan.partitionValue(), plan.partitionNames(),
-			plan.segmentCondition(), scan);
+			plan.segmentCondition());
 	}
 
 	/**
 	 * Builds the membership relation from its parts, so a query that has no {@link ActorPlan} can read the same rows.
-	 * See {@link #membership(ActorPlan, ActorScan)} for what the rows hold.
+	 * See {@link #membership(ActorPlan)} for what the rows hold.
 	 *
 	 * @param names          the qualifying event names; empty counts every event of the kind
 	 * @param partitionKey   the partition property key, or {@code null} when the partition is not filtered
 	 * @param partitionValue the partition value, or {@code null} for every partition
 	 * @param partitionNames the alternate names routed to the partition, empty when there are none
 	 * @param segmentCondition the segment predicate over {@code actor_id}, or {@code null} to keep every actor
-	 * @param scan           the day bounds
 	 * @return the subquery
 	 */
 	static String membership(List<String> names, String partitionKey, String partitionValue,
-		List<String> partitionNames, String segmentCondition, ActorScan scan) {
+		List<String> partitionNames, String segmentCondition) {
 		String rows = sourceRows(names, partitionKey, partitionValue, partitionNames, null, true, "{scanFrom:Date}",
 			"{completeEndMs:Int64}");
 		String segmentFilter = segmentCondition == null ? "" : " WHERE " + segmentCondition;
@@ -209,9 +218,6 @@ public final class ActorSql {
 		parameters.put("receiptMs", scan.receiptUntil().toEpochMilli());
 		parameters.put("revision", scan.publishedRevision());
 		parameters.put("rulesRevision", scan.publishedRulesRevision());
-		if (plan.acquisitionDimension() != null) {
-			parameters.put("acquisitionDimension", plan.acquisitionDimension());
-		}
 		if (plan.acquisitionValue() != null && plan.acquisitionValue().present()) {
 			parameters.put("acquisitionValue", plan.acquisitionValue().value());
 		}

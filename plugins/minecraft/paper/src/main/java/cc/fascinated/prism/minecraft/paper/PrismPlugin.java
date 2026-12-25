@@ -6,6 +6,7 @@ import cc.fascinated.prism.minecraft.config.DiskConfigStore;
 import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.destination.PrismClientDestination;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
+import cc.fascinated.prism.minecraft.entry.ProxyLinkMessage;
 import cc.fascinated.prism.minecraft.lifecycle.BackendLifecycle;
 import cc.fascinated.prism.minecraft.lifecycle.PluginActivity;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
@@ -16,11 +17,11 @@ import cc.fascinated.prism.minecraft.paper.entry.ProxyLink;
 import cc.fascinated.prism.minecraft.paper.listener.ActivityListener;
 import cc.fascinated.prism.minecraft.paper.listener.PlayerListener;
 import cc.fascinated.prism.minecraft.paper.listener.WorldListener;
-import cc.fascinated.prism.minecraft.paper.platform.PaperLog;
 import cc.fascinated.prism.minecraft.paper.scheduler.ServerTasks;
 import cc.fascinated.prism.minecraft.paper.update.PaperUpdateInstaller;
 import cc.fascinated.prism.minecraft.paper.vote.NuVotifierVotes;
 import cc.fascinated.prism.minecraft.paper.vote.VotePlayers;
+import cc.fascinated.prism.minecraft.platform.JavaUtilLog;
 import cc.fascinated.prism.minecraft.platform.PluginPlatform;
 import cc.fascinated.prism.minecraft.update.PluginUpdates;
 import cc.fascinated.prism.minecraft.update.RunningJar;
@@ -66,12 +67,12 @@ public final class PrismPlugin extends JavaPlugin {
 	public void onEnable() {
 		tasks = ServerTasks.create(this);
 		DiskConfigStore configStore = new DiskConfigStore(getDataFolder().toPath().resolve("config.yml"));
-		PaperLog log = new PaperLog(getLogger());
+		JavaUtilLog log = new JavaUtilLog(getLogger());
 		voteRecorder = new VoteRecorder(VotePlayers::resolve, (point) -> runtime.reportBackendPoint(point));
 		WorldTally worldTally = new WorldTally();
 		WorldListener worldListener = new WorldListener(worldTally);
 		worldListener.registerLoadedWorlds();
-		serverCollectors = new ServerCollectors(worldTally, ServerCollectors.tickReaderFor(this), () -> runtime == null ? 0 : runtime.trackedPlayers());
+		serverCollectors = new ServerCollectors(worldTally, ServerCollectors.tickReaderFor(this), () -> runtime.trackedPlayers());
 		pingCollector = new PingCollector();
 		PluginPlatform<PaperConfig> platform = new PluginPlatform<>(
 			PaperConfig.class,
@@ -81,7 +82,7 @@ public final class PrismPlugin extends JavaPlugin {
 			(destination, config) -> new BackendLifecycle(destination, config.sessions(), pingCollector::heartbeatProperties),
 			log,
 			Clock.systemUTC(),
-			() -> runtime == null ? PluginActivity.NONE : new PluginActivity(runtime.trackedPlayers(), Map.of(), voteTally()),
+			() -> new PluginActivity(runtime.trackedPlayers(), Map.of(), voteTally()),
 			ServerSoftware.name(),
 			Bukkit.getMinecraftVersion(),
 			getPluginMeta().getVersion(),
@@ -95,7 +96,7 @@ public final class PrismPlugin extends JavaPlugin {
 		// Decided before the listeners are registered, so no join is handled while the decision is still missing.
 		entryOwnership.resolve();
 
-		Bukkit.getMessenger().registerIncomingPluginChannel(this, ProxyLink.CHANNEL, (channel, player, message) -> proxyLink.acceptMessage(message));
+		Bukkit.getMessenger().registerIncomingPluginChannel(this, ProxyLinkMessage.CHANNEL, (channel, player, message) -> proxyLink.acceptMessage(message));
 		PlayerListener playerListener = new PlayerListener(runtime, entryOwnership, proxyLink, tasks,
 			BedrockDetector.create(getServer().getPluginManager(), log), pingCollector);
 		getServer().getPluginManager().registerEvents(playerListener, this);
@@ -121,7 +122,7 @@ public final class PrismPlugin extends JavaPlugin {
 	 *
 	 * @param log receives update problems
 	 */
-	private void startUpdates(PaperLog log) {
+	private void startUpdates(JavaUtilLog log) {
 		Path pluginsDirectory = getDataFolder().getAbsoluteFile().getParentFile().toPath();
 		PaperUpdateInstaller installer = new PaperUpdateInstaller(RunningJar.locate(PrismPlugin.class), pluginsDirectory);
 		updateService = PluginUpdates.start(runtime.config(), tasks, log, getDataFolder().toPath(), installer, "paper",
@@ -136,7 +137,7 @@ public final class PrismPlugin extends JavaPlugin {
 	 * @param log receives connection problems
 	 * @return the connection
 	 */
-	private PrismDestination openDestination(PaperConfig config, PaperLog log) {
+	private PrismDestination openDestination(PaperConfig config, JavaUtilLog log) {
 		PrismClientDestination destination = PrismClientDestination.open(config, (error) -> log.warn("Prism connection problem: " + error.message()));
 		CollectorScheduler collectors = destination.collectors();
 		serverCollectors.install(collectors, destination.histogram(ServerCollectors.MSPT, Map.of()), config.collectors);

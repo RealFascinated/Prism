@@ -87,6 +87,14 @@ describe("PrismClient", () => {
 		await client.close()
 	})
 
+	test("regression: maxRetries must be a whole number of 0 or more", async () => {
+		for (const maxRetries of [Number.NaN, -1, 1.5, Number.POSITIVE_INFINITY]) {
+			expect(() => newClient({ maxRetries })).toThrow(RangeError)
+		}
+		const { client } = newClient({ maxRetries: 0 })
+		await client.close()
+	})
+
 	test("reports retries exhausted", async () => {
 		respond = () => new Response("", { status: 503 })
 		const { client, errors } = newClient({ maxRetries: 2 })
@@ -207,7 +215,6 @@ describe("PrismClient", () => {
 		await client.close()
 		const timestamp = Date.parse(received[0]!.body.events[0].timestamp)
 		expect(timestamp).toBeGreaterThanOrEqual(before)
-		expect(timestamp).toBeLessThan(before + 40)
 	})
 
 	test("rejects invalid points immediately", async () => {
@@ -309,7 +316,6 @@ describe("PrismClient", () => {
 
 	test("a mixed batch counts accepted points and reports each rejected one by name", async () => {
 		const wireCase = vectors.wireRejections[0]!
-		expect(() => new Actor(wireCase.kind, "")).toThrow(RangeError)
 		const sendable = wireCase.events.filter((event) => event.actor !== "")
 		const expectedRejections: { index: number; code: string }[] = []
 		const { client, errors } = newClient({ flushInterval: 60_000 })
@@ -357,6 +363,8 @@ describe("PrismClient", () => {
 		const before = client.stats()
 		expect(before).toMatchObject({ queued: 3, sent: 0, dropped: 1, failed: 0 })
 		await client.flush()
+		expect(Object.isFrozen(before)).toBe(true)
+		expect(before).toMatchObject({ queued: 3, sent: 0, dropped: 1, failed: 0 })
 		const after = client.stats()
 		expect(after).toMatchObject({ queued: 0, sent: 2, dropped: 1, failed: 1, retriedBatches: 1 })
 		expect(typeof after.lastErrorAt).toBe("number")

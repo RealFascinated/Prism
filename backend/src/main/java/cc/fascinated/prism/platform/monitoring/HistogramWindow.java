@@ -2,7 +2,6 @@ package cc.fascinated.prism.platform.monitoring;
 
 import cc.fascinated.prism.analytics.ingest.validation.MetricBuckets;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedHistogram;
-import java.util.Map;
 import java.util.TreeMap;
 
 /**
@@ -87,9 +86,5 @@ final class HistogramWindow {
 	 */
 	synchronized ValidatedHistogram toHistogram(int maxBuckets) {
 		return new ValidatedHistogram(count, sum, min, max, zero, MetricBuckets.collapse(buckets, maxBuckets));
-	}
-
-	synchronized Map<Integer, Long> buckets() {
-		return new TreeMap<>(buckets);
 	}
 }

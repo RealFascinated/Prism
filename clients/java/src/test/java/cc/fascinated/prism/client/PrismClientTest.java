@@ -11,6 +11,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -28,6 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
+import static cc.fascinated.prism.client.Await.awaitTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -105,11 +107,7 @@ class PrismClientTest {
 	}
 
 	private void awaitRequests(int count) throws InterruptedException {
-		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-		while (requests.size() < count && System.nanoTime() < deadline) {
-			Thread.sleep(10);
-		}
-		assertTrue(requests.size() >= count, "expected " + count + " requests, got " + requests.size());
+		awaitTrue(() -> requests.size() >= count);
 	}
 
 	@Test
@@ -434,10 +432,15 @@ class PrismClientTest {
 		assertEquals(0, client.stats().dropped());
 	}
 
-	@Test
-	void serverDeletedReplyEndsDeliveryWithoutRetry() {
-		scriptedStatuses.add(410);
-		errorBody = "{\"code\":\"server_deleted\"}";
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void serverDeletedReplyEndsDeliveryWithoutRetry(boolean deletedInAcceptedReply) {
+		if (deletedInAcceptedReply) {
+			responseBody = "{\"accepted\":0,\"rejected\":[{\"index\":0,\"code\":\"server_deleted\",\"message\":\"gone\"}]}";
+		} else {
+			scriptedStatuses.add(410);
+			errorBody = "{\"code\":\"server_deleted\"}";
+		}
 		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
 		client.queuePoint(new Point("first"));
 		client.flush();
@@ -448,20 +451,6 @@ class PrismClientTest {
 		client.flush();
 		assertEquals(1, requests.size());
 		assertEquals(2, client.stats().dropped(), "the refused batch and the later point are both lost");
-	}
-
-	@Test
-	void serverDeletedCodeInsideAnAcceptedReplyEndsDelivery() {
-		responseBody = "{\"accepted\":0,\"rejected\":[{\"index\":0,\"code\":\"server_deleted\",\"message\":\"gone\"}]}";
-		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
-		client.queuePoint(new Point("first"));
-		client.flush();
-
-		assertEquals(ConnectionState.SERVER_DELETED, client.health().state());
-		assertEquals(1, requests.size());
-		assertFalse(client.queuePoint(new Point("later")));
-		client.flush();
-		assertEquals(1, requests.size());
 	}
 
 	@Test

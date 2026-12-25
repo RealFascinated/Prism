@@ -81,10 +81,7 @@ class MinecraftServerScopeQueryTests extends IntegrationTestBase {
 
 	private UUID minecraftProject(Account owner) throws Exception {
 		UUID orgId = accounts().createOrg(owner);
-		Reply created = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
-			"{\"name\":\"Network\",\"slug\":\"network\",\"type\":\"minecraft\"}");
-		assertThat(created.status()).isEqualTo(201);
-		return UUID.fromString(created.body().get("id").asString());
+		return ProjectFixtures.createProject(owner, orgId, "Network", "network", null, "minecraft");
 	}
 
 	private void register(String key, UUID serverId, String body) throws Exception {

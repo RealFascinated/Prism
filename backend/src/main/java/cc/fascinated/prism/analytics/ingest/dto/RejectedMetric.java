@@ -1,7 +1,5 @@
 package cc.fascinated.prism.analytics.ingest.dto;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 /**
  * A metric point that was excluded from the insert. Rejections are non-retryable.
  *
@@ -9,8 +7,5 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * @param code    stable rejection code, e.g. {@code invalid_window}
  * @param message human-readable explanation
  */
-public record RejectedMetric(
-	@JsonProperty("index") int index,
-	@JsonProperty("code") String code,
-	@JsonProperty("message") String message) {
+public record RejectedMetric(int index, String code, String message) {
 }

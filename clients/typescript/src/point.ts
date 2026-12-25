@@ -39,9 +39,6 @@ export function validatePoint(point: Point): void {
 	if (point.value !== undefined && !Number.isFinite(point.value)) {
 		throw new TypeError("value must be a finite number")
 	}
-	if (point.actor !== undefined) {
-		copyActor(point.actor)
-	}
 	if (point.properties !== undefined) {
 		validateProperties(point.properties)
 	}
@@ -85,7 +82,7 @@ export function mergeProperties(
 }
 
 /**
- * Checks default properties once at construction.
+ * Checks a properties object (defaults, traits or one point): its shape, its count and each key and value.
  *
  * @throws TypeError when the value is not a flat object or a value has the wrong type
  * @throws RangeError when a key or value breaks a limit

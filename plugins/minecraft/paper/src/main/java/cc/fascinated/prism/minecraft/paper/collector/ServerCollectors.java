@@ -6,7 +6,7 @@ import cc.fascinated.prism.client.collector.CollectorOptions;
 import cc.fascinated.prism.client.collector.CollectorScheduler;
 import cc.fascinated.prism.client.collector.HeapCollector;
 import cc.fascinated.prism.minecraft.config.PaperCollectorsSection;
-import cc.fascinated.prism.minecraft.paper.scheduler.ServerTasks;
+import cc.fascinated.prism.minecraft.paper.ServerSoftware;
 import java.time.Duration;
 import java.util.function.IntSupplier;
 import org.bukkit.plugin.Plugin;
@@ -56,7 +56,7 @@ public final class ServerCollectors {
 	 * @throws IllegalStateException when Folia is running but its reading cannot start
 	 */
 	public static TickReader tickReaderFor(Plugin plugin) {
-		if (!ServerTasks.isFolia()) {
+		if (!ServerSoftware.isFolia()) {
 			return new PaperTickReader();
 		}
 		try {
@@ -75,7 +75,7 @@ public final class ServerCollectors {
 	 * @param plugin the owning plugin, which the listeners are registered under
 	 */
 	public void registerListeners(Plugin plugin) {
-		if (!ServerTasks.isFolia()) {
+		if (!ServerSoftware.isFolia()) {
 			plugin.getServer().getPluginManager().registerEvents(tickDurations, plugin);
 		}
 	}

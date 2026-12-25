@@ -1,89 +1,46 @@
 name: prism-bench
 
+# Services come from compose.dev.yml; only host ports and the RustFS credentials differ.
 services:
   postgres:
-    image: postgres:19
-    environment:
-      POSTGRES_DB: prism
-      POSTGRES_USER: prism
-      POSTGRES_PASSWORD: prism
-    ports:
+    extends:
+      file: compose.dev.yml
+      service: postgres
+    ports: !override
       - "127.0.0.1:25432:5432"
-    volumes:
-      - postgres-data:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U prism -d prism"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
 
   clickhouse:
-    image: clickhouse/clickhouse-server:26.8
-    environment:
-      CLICKHOUSE_DB: prism
-      CLICKHOUSE_USER: prism
-      CLICKHOUSE_PASSWORD: prism
-      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
-    ports:
+    extends:
+      file: compose.dev.yml
+      service: clickhouse
+    ports: !override
       - "127.0.0.1:28123:8123"
       - "127.0.0.1:29000:9000"
-    volumes:
-      - clickhouse-data:/var/lib/clickhouse
-      - ./clickhouse/config.d/10-system-logs.xml:/etc/clickhouse-server/config.d/10-system-logs.xml:ro
-      - ./clickhouse/config.d/20-logger.xml:/etc/clickhouse-server/config.d/20-logger.xml:ro
-      - ./clickhouse/config.d/30-async-metrics.xml:/etc/clickhouse-server/config.d/30-async-metrics.xml:ro
-      - ./clickhouse/config.d/40-pools.xml:/etc/clickhouse-server/config.d/40-pools.xml:ro
-      - ./clickhouse/config.d/50-memory.xml:/etc/clickhouse-server/config.d/50-memory.xml:ro
-      - ./clickhouse/users.d/30-processors-profile.xml:/etc/clickhouse-server/users.d/30-processors-profile.xml:ro
-      - ./clickhouse/users.d/40-threads.xml:/etc/clickhouse-server/users.d/40-threads.xml:ro
-    mem_limit: 8g
-    ulimits:
-      nofile:
-        soft: 262144
-        hard: 262144
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping || exit 1"]
-      interval: 15s
-      timeout: 5s
-      retries: 10
 
   dragonfly:
-    image: docker.dragonflydb.io/dragonflydb/dragonfly:v2.2.0
-    command: ["dragonfly", "--requirepass=prism", "--dir=/data"]
-    ports:
+    extends:
+      file: compose.dev.yml
+      service: dragonfly
+    ports: !override
       - "127.0.0.1:26379:6379"
-    volumes:
-      - dragonfly-data:/data
-    healthcheck:
-      test: ["CMD-SHELL", "HEALTHCHECK_PASSWORD=prism /usr/local/bin/healthcheck.sh"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
 
   mailpit:
-    image: axllent/mailpit:v1.34
-    ports:
+    extends:
+      file: compose.dev.yml
+      service: mailpit
+    ports: !override
       - "127.0.0.1:21025:1025"
       - "127.0.0.1:28025:8025"
-    volumes:
-      - mailpit-data:/data
-    environment:
-      MP_DATABASE: /data/mailpit.db
-    healthcheck:
-      test: ["CMD", "/mailpit", "readyz"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
 
   s3:
-    image: rustfs/rustfs:1.0.7
+    extends:
+      file: compose.dev.yml
+      service: s3
     environment:
       RUSTFS_ACCESS_KEY: prism-bench
       RUSTFS_SECRET_KEY: prism-bench-secret
-    ports:
+    ports: !override
       - "127.0.0.1:29100:9000"
-    volumes:
-      - s3-data:/data
     healthcheck:
       test:
         - CMD-SHELL
@@ -92,9 +49,6 @@ services:
           http://127.0.0.1:9000/prism-bench -o /dev/null
           || curl -fsS -I --aws-sigv4 aws:amz:us-east-1:s3 --user prism-bench:prism-bench-secret
           http://127.0.0.1:9000/prism-bench -o /dev/null
-      interval: 5s
-      timeout: 5s
-      retries: 10
 
 volumes:
   postgres-data:

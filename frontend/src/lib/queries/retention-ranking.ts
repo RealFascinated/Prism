@@ -8,12 +8,10 @@ import { queryKeys } from "./keys"
 import { playerKind } from "./players"
 import { resolveAt } from "./server-analytics"
 
-export type RetentionRankingResponse =
-	components["schemas"]["RetentionRankingResponse"]
 export type RetentionRankingRow = components["schemas"]["RetentionRankingRow"]
 
 /** The most rows the Day 7 return ranking shows. */
-export const retentionRankingLimit = 10
+const retentionRankingLimit = 10
 
 /**
  * The acquisition groups ranked by day 7 return over a range, highest return rate first. The

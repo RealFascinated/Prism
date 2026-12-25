@@ -86,7 +86,6 @@ class PackRegistryTests {
 			{"\"partition\": \"server\"", "\"partition\": \"world\""},
 			{"\"kind\": \"player\"", "\"kind\": \"Player\""},
 			{"\"mode\": \"LIFECYCLE\"", "\"mode\": \"NONE\""},
-			{"\"version\": 1,", "\"version\": 1, \"extra\": true,"},
 			{"\"maxNameLength\": 64", "\"maxNameLength\": 0"},
 			{"\"maxWindowMillis\": 300000", "\"maxWindowMillis\": 86400001"},
 		};

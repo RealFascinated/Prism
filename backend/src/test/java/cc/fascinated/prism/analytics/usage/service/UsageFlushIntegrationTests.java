@@ -44,6 +44,7 @@ class UsageFlushIntegrationTests extends IntegrationTestBase {
 		counters.recordBatch(deleted, 99);
 		service.flush();
 		assertThat(usage(first)).isEqualTo(new long[] {3, 10, 1, 0, 5});
+		assertThat(counters.drain()).isEmpty();
 	}
 
 	private long[] usage(UUID projectId) {

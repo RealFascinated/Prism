@@ -134,7 +134,7 @@ export class NetworkRecorder {
  * One measured tab: fresh CDP session with throttling applied, instrumentation injected, network recorded.
  */
 export class Tab {
-	static async open(context, profile, { react = false, cookies = true, cookieJar } = {}) {
+	static async open(context, profile, { react = false, cookieJar } = {}) {
 		const page = await context.newPage()
 		const cdp = await page.createCDPSession()
 		const tab = new Tab(page, cdp, profile)
@@ -151,7 +151,7 @@ export class Tab {
 		if (profile.network) {
 			await cdp.send("Network.emulateNetworkConditions", { offline: false, ...profile.network })
 		}
-		if (cookies && cookieJar) {
+		if (cookieJar) {
 			await cdp.send("Network.setCookies", { cookies: cookieJar })
 		}
 		await page.evaluateOnNewDocument(instrumentation({ react }))
@@ -165,8 +165,8 @@ export class Tab {
 		this.profile = profile
 	}
 
-	async goto(url, { waitFor = "load" } = {}) {
-		await this.page.goto(BASE_URL + url, { waitUntil: waitFor, timeout: 300000 })
+	async goto(url) {
+		await this.page.goto(BASE_URL + url, { waitUntil: "load", timeout: 300000 })
 	}
 
 	/** Chrome's own counters: heap, DOM nodes, listeners, and the main thread time split. */

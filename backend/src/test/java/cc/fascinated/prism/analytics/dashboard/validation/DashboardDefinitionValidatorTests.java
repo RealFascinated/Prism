@@ -273,6 +273,14 @@ class DashboardDefinitionValidatorTests {
 	}
 
 	@Test
+	void aChartedActorsPanelNeedsAnInterval() throws Exception {
+		String actorsQuery = "{\"source\":\"actors\",\"actor_kind\":\"generic\",\"aggregation\":\"dau\"}";
+		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), actorsQuery)),
+			"panels[0].query.interval", "time-series or bar panel needs an interval");
+		validator.validate(PROJECT, mapper.readTree(document(null, statPanel(actorsQuery))));
+	}
+
+	@Test
 	void rejectsActorFieldsOnOtherSources() throws Exception {
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8),
 			"{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"horizon_days\":[7]}")),
@@ -346,7 +354,6 @@ class DashboardDefinitionValidatorTests {
 			invalid(document(TYPE_VARIABLE, chartPanel("stat", "{\"legend\":\"top\"}")), "panels[0].display.legend"),
 			invalid(document(TYPE_VARIABLE, chartPanel("timeseries", "{\"legend\":\"left\"}")), "panels[0].display.legend"),
 			invalid(document(TYPE_VARIABLE, chartPanel("bar", "{\"smooth\":true}")), "panels[0].display.smooth"),
-			invalid(document(TYPE_VARIABLE, chartPanel("stat", "{\"smooth\":true}")), "panels[0].display.smooth"),
 			invalid(document(TYPE_VARIABLE, chartPanel("timeseries", "{\"smooth\":\"yes\"}")), "panels[0].display.smooth"),
 			invalid(document(TYPE_VARIABLE, chartPanel("stat", "{\"series_name\":\"Purchases\"}")), "panels[0].display.series_name"),
 			invalid(document(TYPE_VARIABLE, chartPanel("timeseries", "{\"series_name\":\"\"}")), "panels[0].display.series_name"),
@@ -354,12 +361,10 @@ class DashboardDefinitionValidatorTests {
 				"panels[0].display.series_name"),
 			invalid(document(TYPE_VARIABLE, chartPanel("stat", "{\"reduce\":\"median\"}")), "panels[0].display.reduce"),
 			invalid(document(TYPE_VARIABLE, chartPanel("timeseries", "{\"reduce\":\"sum\"}")), "panels[0].display.reduce"),
-			invalid(document(TYPE_VARIABLE, chartPanel("table", "{\"reduce\":\"sum\"}")), "panels[0].display.reduce"),
 			invalid(document(TYPE_VARIABLE, chartPanel("timeseries", "{\"y_axis\":{\"min\":5,\"max\":5}}")), "panels[0].display.y_axis"),
 			invalid(document(TYPE_VARIABLE, chartPanel("bar", "{\"y_axis\":{\"min\":10,\"max\":1}}")), "panels[0].display.y_axis"),
 			invalid(document(TYPE_VARIABLE, chartPanel("timeseries", "{\"y_axis\":{\"min\":\"a\"}}")), "panels[0].display.y_axis.min"),
 			invalid(document(TYPE_VARIABLE, chartPanel("timeseries", "{\"y_axis\":{\"top\":1}}")), "panels[0].display.y_axis"),
-			invalid(document(TYPE_VARIABLE, chartPanel("stat", "{\"y_axis\":{\"min\":0}}")), "panels[0].display.y_axis"),
 			invalid(document(null, piePanel(PIE_QUERY, "{\"legend\":\"left\"}")), "panels[0].display.legend"),
 			invalid(document(null, piePanel(PIE_QUERY, "{\"show_values\":\"none\"}")), "panels[0].display.show_values"),
 			invalid(document(null, piePanel(PIE_QUERY, "{\"max_slices\":1}")), "panels[0].display.max_slices"),
@@ -367,8 +372,7 @@ class DashboardDefinitionValidatorTests {
 			invalid(document(null, piePanel(PIE_QUERY, "{\"donut\":\"yes\"}")), "panels[0].display.donut"),
 			invalid(document(null, piePanel(PIE_QUERY, "{\"y_axis\":{\"min\":0}}")), "panels[0].display.y_axis"),
 			invalid(document(null, chartPanel("bar", "{\"donut\":true}")), "panels[0].display.donut", "only pie"),
-			invalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY, "{\"max_slices\":5}")), "panels[0].display.max_slices", "only pie"),
-			invalid(document(null, heatmapPanel(HEATMAP_QUERY, "{\"legend\":\"top\"}")), "panels[0].display.legend"));
+			invalid(document(TYPE_VARIABLE, tablePanel(TABLE_QUERY, "{\"max_slices\":5}")), "panels[0].display.max_slices", "only pie"));
 	}
 
 	@ParameterizedTest

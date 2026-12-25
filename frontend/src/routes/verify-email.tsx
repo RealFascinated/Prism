@@ -5,7 +5,8 @@ import { AuthLink } from "@/components/auth-link"
 import { EmailForm } from "@/components/email-form"
 import { FormMessage } from "@/components/form-message"
 import { api } from "@/lib/api"
-import { errorMessage, invalidLinkMessage, toApiError } from "@/lib/api-error"
+import { errorMessage, invalidLinkMessage } from "@/lib/api-error"
+import { requireOk } from "@/lib/api-request"
 import { pageTitle } from "@/lib/page-title"
 import { tokenSearchSchema } from "@/lib/session"
 import { useResendVerification } from "@/lib/use-resend-verification"
@@ -23,15 +24,11 @@ function VerifyEmailPage() {
 		// Without a token there is nothing to verify, so no request is sent and the invalid-link state shows.
 		queryFn: token
 			? async () => {
-					const { error, response } = await api.POST(
-						"/api/v1/auth/verify-email",
-						{
+					requireOk(
+						await api.POST("/api/v1/auth/verify-email", {
 							body: { token },
-						}
+						})
 					)
-					if (!response.ok) {
-						throw toApiError(error, response)
-					}
 					return true
 				}
 			: skipToken,
@@ -78,7 +75,6 @@ function VerifyEmailPage() {
 				) : (
 					<EmailForm
 						submitLabel="Resend verification email"
-						pendingLabel="Sending…"
 						isPending={resend.isPending}
 						error={resend.error}
 						onSubmit={(email) => resend.mutate(email)}

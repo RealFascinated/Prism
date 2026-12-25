@@ -22,7 +22,7 @@ const southLatitude = -56
 /** The map's drawing area in SVG units: one unit per degree of longitude and of latitude. */
 export const mapViewBox = `0 0 360 ${northLatitude - southLatitude}`
 
-export const shadeClassCount = 5
+const shadeClassCount = 5
 
 export type CountryShape = {
 	code: string

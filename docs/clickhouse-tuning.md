@@ -8,7 +8,8 @@ Measured on a 16-thread machine with the bench stack (idle: 3 minute samples of 
 | --- | --- | --- |
 | baseline | none | 10.7 |
 | 1 system logs | `config.d/10-system-logs.xml` | 4.6 |
-| 3 async metrics, processors profile | `config.d/30-async-metrics.xml`, `users.d/30-processors-profile.xml` | 3.2 |
+| 2 logger | `config.d/20-logger.xml` | not recorded |
+| 3 async metrics | `config.d/30-async-metrics.xml` | 3.2 |
 | 4 pools | `config.d/40-pools.xml`, `users.d/40-threads.xml` | 1.6 |
 | 5 memory | `config.d/50-memory.xml` | 1.6 |
 
@@ -87,15 +88,13 @@ Old system log tables keep their old definition (no TTL) after the restart. Drop
 </clickhouse>
 ```
 
-## `users.d/30-processors-profile.xml`
+## `config.d/20-logger.xml`
 
 ```xml
 <clickhouse>
-	<profiles>
-		<default>
-			<log_processors_profiles>0</log_processors_profiles>
-		</default>
-	</profiles>
+	<logger>
+		<level>warning</level>
+	</logger>
 </clickhouse>
 ```
 
@@ -106,6 +105,7 @@ Old system log tables keep their old definition (no TTL) after the restart. Drop
 	<profiles>
 		<default>
 			<max_threads>8</max_threads>
+			<use_uncompressed_cache>1</use_uncompressed_cache>
 		</default>
 	</profiles>
 </clickhouse>

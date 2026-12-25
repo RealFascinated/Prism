@@ -1,22 +1,17 @@
 package cc.fascinated.prism.analytics.actor.service.maintenance;
 
+import static cc.fascinated.prism.support.Problems.assertApiError;
+import static cc.fascinated.prism.support.ActorFixtures.daysAgo;
 import static cc.fascinated.prism.support.SessionFixtures.KIND;
+import static cc.fascinated.prism.support.SessionFixtures.RULES;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.analytics.actor.config.ActorBuildProperties;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
-import cc.fascinated.prism.analytics.actor.model.ActorRules.Identity;
-import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
-import cc.fascinated.prism.analytics.actor.model.ActorRules.Stream;
-import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
-import cc.fascinated.prism.analytics.actor.model.ActorRules;
-import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
 import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
-import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseTimestamps;
-import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
 import cc.fascinated.prism.tenancy.project.service.ProjectCleanupService;
@@ -28,7 +23,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,7 +32,6 @@ import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -48,11 +41,6 @@ import tools.jackson.databind.ObjectMapper;
  * never at fixed dates, and the retention values stay within the 1825-day limit, so nothing depends on when it runs.
  */
 class ActorMaintenanceTests extends IntegrationTestBase {
-
-	private static final ActorRules RULES = new ActorRules(1, KIND, "Actor", Set.of(),
-		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE,
-		List.of(new Stream("backend", false, List.of("backend"), "player.join", "player.heartbeat", "player.quit", null,
-			60, new StreamKeys("server", null, 64, null, 300_000L, null))), null, List.of(), List.of(), null);
 
 	@Autowired
 	private ActorMaintenance actorMaintenance;
@@ -79,9 +67,6 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 	private ObjectMapper objectMapper;
 
 	@Autowired
-	private JdbcTemplate jdbcTemplate;
-
-	@Autowired
 	private Client client;
 
 	@Test
@@ -92,13 +77,9 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 		actorMaintenance.fence(projectId);
 		assertThat(kind(projectId).isFenced()).isTrue();
 		assertThat(kind(projectId).getEpoch()).isEqualTo(epoch + 1);
-		assertThatThrownBy(() -> actorMaintenance.requireOpen(projectId))
-			.isInstanceOfSatisfying(ApiException.class, (exception) -> assertThat(exception.getCode())
-				.isEqualTo("project_maintenance"));
+		assertApiError(() -> actorMaintenance.requireOpen(projectId), "project_maintenance");
 		for (Set<String> batchKinds : List.of(Set.<String>of(), Set.of("other"))) {
-			assertThatThrownBy(() -> actorKindService.resolveForIngest(projectId, batchKinds))
-				.isInstanceOfSatisfying(ApiException.class, (exception) -> assertThat(exception.getCode())
-					.isEqualTo("project_maintenance"));
+			assertApiError(() -> actorKindService.resolveForIngest(projectId, batchKinds), "project_maintenance");
 		}
 
 		actorMaintenance.fence(projectId);
@@ -167,12 +148,6 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 		assertThat(actorDayDigest(untouchedA) + actorDayDigest(untouchedB)).isEqualTo(untouchedBefore);
 	}
 
-	/**
-	 * Creates a project with one enabled actor kind and the given retention.
-	 *
-	 * @param retentionDays the project's retention in days
-	 * @return the project
-	 */
 	private UUID projectWithKind(int retentionDays) {
 		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, retentionDays, false);
 		String rules = objectMapper.writeValueAsString(RULES);
@@ -184,10 +159,6 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 
 	private ActorKindRow kind(UUID projectId) {
 		return actorKindRepository.findOfProject(projectId, KIND).orElseThrow();
-	}
-
-	private static long daysAgo(int days) {
-		return Instant.now().minus(days, ChronoUnit.DAYS).toEpochMilli();
 	}
 
 	private long eventCount(UUID projectId, String actorId) {
@@ -217,10 +188,7 @@ class ActorMaintenanceTests extends IntegrationTestBase {
 	}
 
 	private void insertEvent(UUID projectId, String eventName, String actorId, long timestampMillis, int retentionDays) {
-		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, received_at, "
-			+ "retention_days, properties) VALUES ('" + projectId + "', '" + KIND + "', '" + eventName + "', '" + actorId
-			+ "', '" + ClickHouseTimestamps.FORMATTER.format(Instant.ofEpochMilli(timestampMillis)) + "', '"
-			+ ClickHouseTimestamps.FORMATTER.format(Instant.ofEpochMilli(timestampMillis)) + "', " + retentionDays
-			+ ", '{\"server\":\"s1\"}')").join();
+		ActorFixtures.insertEvent(client, projectId, KIND, eventName, actorId, timestampMillis, timestampMillis,
+			"{\"server\":\"s1\"}", retentionDays);
 	}
 }

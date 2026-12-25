@@ -1,7 +1,7 @@
 package cc.fascinated.prism.analytics.ingest.parse;
 
-import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
 import cc.fascinated.prism.analytics.ingest.parse.ParsedBatch.Shape;
+import cc.fascinated.prism.common.validation.Identifier;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -217,7 +217,7 @@ public class IngestBatchParser {
 	private static Set<String> actorKindsOf(List<ParsedEvent> events) {
 		Set<String> kinds = new HashSet<>();
 		for (ParsedEvent event : events) {
-			if (event.actorKind() instanceof String kind && ActorKindNames.isWellFormed(kind)) {
+			if (event.actorKind() instanceof String kind && Identifier.isWellFormed(kind)) {
 				kinds.add(kind);
 			}
 		}

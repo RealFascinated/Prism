@@ -47,9 +47,6 @@ public record SessionRow(UUID projectId, String actorKind, String actorId, Strin
 	public record Key(Scope scope, String partitionKey, long startAt) {
 	}
 
-	/**
-	 * @return the key of this session
-	 */
 	public Key key() {
 		return new Key(scope, partitionKey, startAt);
 	}

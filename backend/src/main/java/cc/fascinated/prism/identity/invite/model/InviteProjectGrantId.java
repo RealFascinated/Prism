@@ -5,9 +5,6 @@ import jakarta.persistence.Embeddable;
 import java.io.Serializable;
 import java.util.UUID;
 
-/**
- * The composite primary key of {@code invite_project_grants}.
- */
 @Embeddable
 public record InviteProjectGrantId(
 	@Column(name = "invite_id") UUID inviteId,

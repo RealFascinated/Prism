@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query"
-import { queryOptions } from "@tanstack/react-query"
+import { queryOptions, useQuery } from "@tanstack/react-query"
+import { useMemo } from "react"
 import type { components } from "@/api/schema"
 import { api } from "../api"
 import { requireData, requireOk } from "../api-request"
@@ -20,6 +21,52 @@ export function minecraftServersQuery(projectId: string, archived: boolean) {
 }
 
 /**
+ * The project's servers with active and archived merged into one list. Both queries are returned
+ * too, for pages that show loading or error state or refetch both lists.
+ *
+ * @param projectId the project from the route
+ */
+export function useMinecraftServers(projectId: string) {
+	const active = useQuery(minecraftServersQuery(projectId, false))
+	const archived = useQuery(minecraftServersQuery(projectId, true))
+	const servers = useMemo(
+		() => [...(active.data ?? []), ...(archived.data ?? [])],
+		[active.data, archived.data]
+	)
+	return { servers, active, archived }
+}
+
+/**
+ * Loads the active and archived server lists and returns them merged, for route loaders that
+ * need the whole list before the page renders.
+ *
+ * @param queryClient the cache both lists are loaded into
+ * @param projectId the project from the route
+ */
+export async function ensureAllMinecraftServers(
+	queryClient: QueryClient,
+	projectId: string
+): Promise<MinecraftServer[]> {
+	const [active, archived] = await Promise.all([
+		queryClient.ensureQueryData(minecraftServersQuery(projectId, false)),
+		queryClient.ensureQueryData(minecraftServersQuery(projectId, true)),
+	])
+	return [...active, ...archived]
+}
+
+/**
+ * Refreshes the active and archived server lists, which an archive, a restore or a deletion changes.
+ */
+export function invalidateServerLists(
+	queryClient: QueryClient,
+	projectId: string
+): Promise<void> {
+	return queryClient.invalidateQueries({
+		queryKey: queryKeys.minecraftServerLists(projectId),
+	})
+}
+
+/**
  * Archives a server or restores it. The server's revision is sent so a page that is behind cannot
  * overwrite a newer change; the server's name and history stay as they are.
  *
@@ -36,27 +83,24 @@ export async function setMinecraftServerArchived(
 ): Promise<void> {
 	const serverId = server.id
 	const body = { expected_revision: server.revision }
-	if (archived) {
-		requireOk(
-			await api.POST(
-				"/api/v1/projects/{projectId}/minecraft/servers/{serverId}/archive",
-				{ params: { path: { projectId, serverId } }, body }
+	try {
+		if (archived) {
+			requireOk(
+				await api.POST(
+					"/api/v1/projects/{projectId}/minecraft/servers/{serverId}/archive",
+					{ params: { path: { projectId, serverId } }, body }
+				)
 			)
-		)
-	} else {
-		requireOk(
-			await api.POST(
-				"/api/v1/projects/{projectId}/minecraft/servers/{serverId}/restore",
-				{ params: { path: { projectId, serverId } }, body }
+		} else {
+			requireOk(
+				await api.POST(
+					"/api/v1/projects/{projectId}/minecraft/servers/{serverId}/restore",
+					{ params: { path: { projectId, serverId } }, body }
+				)
 			)
-		)
+		}
+	} finally {
+		// A failed request, such as a stale revision, still reloads the lists so the dialog gets the new revision.
+		await invalidateServerLists(queryClient, projectId)
 	}
-	await Promise.all([
-		queryClient.invalidateQueries({
-			queryKey: queryKeys.minecraftServers(projectId, false),
-		}),
-		queryClient.invalidateQueries({
-			queryKey: queryKeys.minecraftServers(projectId, true),
-		}),
-	])
 }

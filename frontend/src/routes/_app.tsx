@@ -13,6 +13,10 @@ import { orgsQuery } from "@/lib/queries/orgs"
 
 export const Route = createFileRoute("/_app")({
 	beforeLoad: async ({ context, location }) => {
+		if (import.meta.env.SSR) {
+			// Server-only: in the browser a 401 from orgs makes the API client send the visitor to login at the current path, which would skip this redirect.
+			void context.queryClient.prefetchQuery(orgsQuery)
+		}
 		const user = await context.queryClient.fetchQuery(currentUserQuery)
 		if (!user) {
 			const setupRequired =
@@ -42,7 +46,7 @@ function AppShell() {
 				email={user.email}
 				isInstanceAdmin={isInstanceAdmin(user)}
 			/>
-			<SidebarInset className="h-svh min-h-0 min-w-0 overflow-hidden md:h-[calc(100svh-1rem)]">
+			<SidebarInset className="h-svh min-h-0 min-w-0 overflow-hidden">
 				<AppHeader />
 				<div className="min-h-0 flex-1 overflow-y-auto p-3 md:p-4">
 					{fullWidth ? (

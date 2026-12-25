@@ -55,18 +55,17 @@ class ActorResultsTests {
 	}
 
 	@Test
-	void daysAfterTheSettledEdgeStayValuedButProvisional() {
+	void daysAfterTheSettledEdgeStayValued() {
 		ActorDailyCounts counts = counts(Map.of(day("2026-01-30"), 4L), Map.of(), Map.of());
 		ActorDayResult result = ActorResults.daily(scan("2025-12-01", "2026-01-30", "2026-01-30"), COVERAGE, counts)
 			.getFirst();
 
 		assertThat(result.dau()).isEqualTo(4);
-		assertThat(result.provisional()).isTrue();
 	}
 
 	@Test
 	void returningEntriesAreTheEntriesThatAreNotAnActorsFirst() {
-		ActorDailyCounts counts = counts(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(),
+		ActorDailyCounts counts = new ActorDailyCounts(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(),
 			Map.of(day("2026-01-02"), 3L), Map.of(day("2026-01-02"), 1L));
 		ActorDayResult result = ActorResults.daily(scan("2025-12-01", "2026-01-02", "2026-01-02"), COVERAGE, counts)
 			.getFirst();
@@ -172,13 +171,7 @@ class ActorResultsTests {
 	}
 
 	private static ActorDailyCounts counts(Map<LocalDate, Long> dau, Map<LocalDate, Long> wau, Map<LocalDate, Long> mau) {
-		return counts(dau, wau, mau, Map.of(), Map.of(), Map.of(), Map.of());
-	}
-
-	private static ActorDailyCounts counts(Map<LocalDate, Long> dau, Map<LocalDate, Long> wau, Map<LocalDate, Long> mau,
-		Map<LocalDate, Long> newActors, Map<LocalDate, Long> returningActors, Map<LocalDate, Long> entriesTotal,
-		Map<LocalDate, Long> newEntries) {
-		return new ActorDailyCounts(dau, wau, mau, newActors, returningActors, entriesTotal, newEntries);
+		return new ActorDailyCounts(dau, wau, mau, Map.of(), Map.of(), Map.of(), Map.of());
 	}
 
 	private static LocalDate day(String text) {

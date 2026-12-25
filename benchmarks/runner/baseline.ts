@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { extractEventCounts, extractRows, type K6Summary } from "./aggregate.ts";
 import type { ClickhouseStats } from "./clickhouse-stats.ts";
 import type { RunManifest } from "./manifest.ts";
-import { buildScenarioReport, renderMarkdown, type Report, type RunOutcome, type ScenarioReport } from "./report.ts";
+import { buildReport, buildScenarioReport, renderMarkdown, type Report, type RunOutcome, type ScenarioReport } from "./report.ts";
 import { SCENARIOS, windowSeconds } from "./scenarios.ts";
 import type { ServerStats } from "./server-stats.ts";
 
@@ -65,15 +65,10 @@ export function loadReport(resultDirectories: string[]): Report {
 		throw new Error("no scenario results found");
 	}
 	const order = SCENARIOS.map((definition) => definition.name);
-	return {
-		generatedAt: new Date().toISOString(),
-		gitSha: lastManifest.gitSha,
-		machine: lastManifest.machine,
-		jvmFlags: lastManifest.jvmFlags,
-		scenarios: [...scenarios.values()].sort(
-			(left, right) => order.indexOf(left.scenario) - order.indexOf(right.scenario) || left.size.localeCompare(right.size),
-		),
-	};
+	return buildReport(
+		[...scenarios.values()].sort((left, right) => order.indexOf(left.scenario) - order.indexOf(right.scenario) || left.size.localeCompare(right.size)),
+		lastManifest,
+	);
 }
 
 if (import.meta.main) {

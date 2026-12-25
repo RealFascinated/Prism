@@ -56,11 +56,10 @@ export async function loadOnce(context, profile, path, options = {}) {
 		await tab.cdp.send("Profiler.start")
 	}
 	const startedAt = Date.now()
-	await tab.goto(path, { waitFor: "load" })
+	await tab.goto(path)
 	const loadedAt = Date.now() - startedAt
 	await tab.settle({ expectFooters, quietMs: profile.network ? 1500 : 800 })
 	await sleep(tailMs)
-	const observedUntil = (await tab.page.evaluate(() => performance.now())) - 0
 	const page = await collectPage(tab)
 	const metricsBefore = await tab.metrics()
 	const metricsAfter = await tab.gcMetrics()
@@ -87,7 +86,7 @@ export async function loadOnce(context, profile, path, options = {}) {
 			jsUsed: jsRows.reduce((total, row) => total + row.used, 0),
 			cssTotal: cssRows.reduce((total, row) => total + row.total, 0),
 			cssUsed: cssRows.reduce((total, row) => total + row.used, 0),
-			js: jsRows.sort((a, b) => b.total - a.total).slice(0, 25),
+			js: jsRows.sort((first, second) => second.total - first.total).slice(0, 25),
 			css: cssRows,
 		}
 	}

@@ -5,13 +5,13 @@ import cc.fascinated.prism.minecraft.build.PluginVersion;
 import cc.fascinated.prism.minecraft.bungee.command.BungeeCommands;
 import cc.fascinated.prism.minecraft.bungee.listener.NetworkListener;
 import cc.fascinated.prism.minecraft.bungee.platform.BungeeScheduler;
-import cc.fascinated.prism.minecraft.config.BungeeConfig;
+import cc.fascinated.prism.minecraft.config.ProxyConfig;
 import cc.fascinated.prism.minecraft.config.DiskConfigStore;
 import cc.fascinated.prism.minecraft.destination.PrismClientDestination;
 import cc.fascinated.prism.minecraft.entry.ProxyLinkMessage;
 import cc.fascinated.prism.minecraft.lifecycle.PluginActivity;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
-import cc.fascinated.prism.minecraft.platform.PluginLog;
+import cc.fascinated.prism.minecraft.platform.JavaUtilLog;
 import cc.fascinated.prism.minecraft.platform.PluginPlatform;
 import cc.fascinated.prism.minecraft.proxy.ProxyOnlineCollector;
 import cc.fascinated.prism.minecraft.update.PluginUpdates;
@@ -21,7 +21,6 @@ import cc.fascinated.prism.minecraft.update.UpdateService;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
-import java.util.logging.Logger;
 import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.plugin.Plugin;
 
@@ -33,7 +32,7 @@ public final class PrismBungee extends Plugin {
 
 	static final String COMMAND_NAME = "prismb";
 
-	private PluginRuntime<BungeeConfig> runtime;
+	private PluginRuntime<ProxyConfig> runtime;
 	private NetworkListener network;
 	private volatile ProxyOnlineCollector online;
 	private volatile boolean shuttingDown;
@@ -42,10 +41,10 @@ public final class PrismBungee extends Plugin {
 	@Override
 	public void onEnable() {
 		ProxyServer proxy = getProxy();
-		BungeeLog log = new BungeeLog(getLogger());
+		JavaUtilLog log = new JavaUtilLog(getLogger());
 		BungeeScheduler scheduler = new BungeeScheduler(proxy.getScheduler(), this);
-		PluginPlatform<BungeeConfig> platform = new PluginPlatform<>(
-			BungeeConfig.class,
+		PluginPlatform<ProxyConfig> platform = new PluginPlatform<>(
+			ProxyConfig.class,
 			new DiskConfigStore(getDataFolder().toPath().resolve("config.yml")),
 			scheduler,
 			this::openDestination,
@@ -82,7 +81,7 @@ public final class PrismBungee extends Plugin {
 		runtime.disable().join();
 	}
 
-	private PrismClientDestination openDestination(BungeeConfig config) {
+	private PrismClientDestination openDestination(ProxyConfig config) {
 		PrismClientDestination destination = PrismClientDestination.open(config,
 			error -> getLogger().warning("Prism connection problem: " + error.message()));
 		ProxyOnlineCollector collector = new ProxyOnlineCollector(network::onlineCount, runtime::exportsEnabled);
@@ -96,18 +95,5 @@ public final class PrismBungee extends Plugin {
 		ProxyOnlineCollector collector = online;
 		return new PluginActivity(network.onlineCount(),
 			runtime.serverId() == null || collector == null ? Map.of() : collector.readings(), null);
-	}
-
-	private record BungeeLog(Logger logger) implements PluginLog {
-
-		@Override
-		public void info(String message) {
-			logger.info(message);
-		}
-
-		@Override
-		public void warn(String message) {
-			logger.warning(message);
-		}
 	}
 }

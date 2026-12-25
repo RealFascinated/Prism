@@ -29,7 +29,7 @@ class VersionCleanupTests extends SessionStoreTestBase {
 	private static final long SECOND = 1000L;
 	private static final long NOW = BASE + 600 * SECOND;
 	private static final ActorBuildProperties PROPERTIES = new ActorBuildProperties(Duration.ofSeconds(30),
-		Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofMinutes(5), Duration.ofHours(1), true);
+		Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofMinutes(5), Duration.ofHours(1));
 
 	private final UUID projectId = UUID.randomUUID();
 	private final UUID otherProjectId = UUID.randomUUID();
@@ -98,6 +98,28 @@ class VersionCleanupTests extends SessionStoreTestBase {
 		assertThat(revisionsOf(projectId, "bulk0")).containsExactly(2L);
 		assertThat(revisionsOf(projectId, "bulk399")).containsExactly(2L);
 		assertThat(countVersions(projectId)).isEqualTo(400L);
+	}
+
+	@Test
+	void regressionOpenSessionKeepsTheAnchorAndEverythingAfterIt() {
+		SessionFixtures.insertStoredSessions(client, List.of(
+			version(projectId, "open", 1L, false, BASE + 100 * SECOND, BASE),
+			version(projectId, "open", 2L, false, BASE + 100 * SECOND, BASE + 100 * SECOND),
+			version(projectId, "open", 3L, false, BASE + 100 * SECOND, BASE + 200 * SECOND),
+			version(projectId, "open", 4L, false, BASE + 100 * SECOND, NOW - 30 * SECOND)));
+		List<Long> pinnedAtAnchorBefore = visibleRevisions(3L);
+		List<Long> pinnedAtNewestBefore = visibleRevisions(4L);
+
+		cleanup.cleanup(projectId, KIND, () -> 4L, Instant.ofEpochMilli(NOW));
+
+		assertThat(revisionsOf(projectId, "open")).containsExactly(3L, 4L);
+		assertThat(visibleRevisions(3L)).isEqualTo(pinnedAtAnchorBefore);
+		assertThat(visibleRevisions(4L)).isEqualTo(pinnedAtNewestBefore);
+	}
+
+	private List<Long> visibleRevisions(long pinnedRevision) {
+		return reader.visibleSessions(projectId, KIND, pinnedRevision, BASE, BASE + 1000 * SECOND).stream()
+			.map(SessionRow::publishRevision).toList();
 	}
 
 	private long countVersions(UUID project) {

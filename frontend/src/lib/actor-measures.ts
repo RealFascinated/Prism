@@ -33,15 +33,16 @@ export const actorMeasureIds = [
 export type ActorMeasure = (typeof actorMeasureIds)[number]
 
 /** The query shape a measure computes; one panel mixes measures of one family only. */
-export const actorFamilies = [
+const actorFamilies = [
 	"daily",
 	"cohort",
 	"session",
 	"lifecycle",
+	"observed",
 ] as const
 export type ActorFamily = (typeof actorFamilies)[number]
 
-export const actorFamilyOfMeasure: Record<ActorMeasure, ActorFamily> = {
+const actorFamilyOfMeasure: Record<ActorMeasure, ActorFamily> = {
 	dau: "daily",
 	wau: "daily",
 	mau: "daily",
@@ -50,8 +51,8 @@ export const actorFamilyOfMeasure: Record<ActorMeasure, ActorFamily> = {
 	returning_actors: "daily",
 	new_entries: "daily",
 	returning_entries: "daily",
-	first_seen: "daily",
-	last_seen: "daily",
+	first_seen: "observed",
+	last_seen: "observed",
 	cohort_size: "cohort",
 	retained_actors: "cohort",
 	retention: "cohort",
@@ -114,6 +115,8 @@ export const actorMeasureFormats: Partial<Record<ActorMeasure, FormatId>> = {
 	median_session_ms: "duration_ms",
 	connected_ms: "duration_ms",
 	active_ms: "duration_ms",
+	first_seen: "datetime",
+	last_seen: "datetime",
 }
 
 export const minHorizonDays = 1
@@ -132,6 +135,45 @@ export function isActorMeasure(name: string | undefined): name is ActorMeasure {
 /** Whether an actor measure's daily values add up over a range; false for anything that is not an actor measure. */
 export function isAdditiveActorMeasure(name: string | undefined): boolean {
 	return isActorMeasure(name) && additiveActorMeasures.has(name)
+}
+
+/**
+ * Whether a family is one value over the whole range rather than a series: session and observed measures have no
+ * interval, so the editor hides the interval and the panel cannot be a time series or bar.
+ */
+export function isWholeRangeFamily(family: ActorFamily | undefined): boolean {
+	return family === "session" || family === "observed"
+}
+
+/**
+ * The format an actor column or panel should carry after its measure changes. A format the user picked by hand is
+ * kept; one that is still the default or the previous measure's format moves to the new measure's format, or back to
+ * the default when the new measure has none.
+ *
+ * @param currentFormat The format now selected, including the default choice
+ * @param previousMeasure The measure being replaced
+ * @param nextMeasure The measure being chosen
+ * @param defaultFormat The choice that means "no format"
+ * @returns The format to select
+ */
+export function formatAfterActorMeasureChange(
+	currentFormat: FormatId | "default",
+	previousMeasure: string | undefined,
+	nextMeasure: string,
+	defaultFormat: FormatId | "default"
+): FormatId | "default" {
+	const previousFormat = isActorMeasure(previousMeasure)
+		? actorMeasureFormats[previousMeasure]
+		: undefined
+	const isStale =
+		currentFormat === defaultFormat ||
+		(previousFormat !== undefined && currentFormat === previousFormat)
+	if (!isStale) {
+		return currentFormat
+	}
+	return isActorMeasure(nextMeasure)
+		? (actorMeasureFormats[nextMeasure] ?? defaultFormat)
+		: defaultFormat
 }
 
 /** The family of the measures, or undefined when they mix families or include a non-actor name. */

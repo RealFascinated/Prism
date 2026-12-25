@@ -3,10 +3,8 @@ package cc.fascinated.prism.platform.mail;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.support.IntegrationTestBase;
-import com.github.kagkarlsson.scheduler.SchedulerClient;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
-import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -20,10 +18,6 @@ class MailQueueTests extends IntegrationTestBase {
 	@Autowired
 	private Mailer mailer;
 	@Autowired
-	private SchedulerClient schedulerClient;
-	@Autowired
-	private MailPayloadCipher payloadCipher;
-	@Autowired
 	private PlatformTransactionManager transactionManager;
 
 	@AfterEach
@@ -31,33 +25,25 @@ class MailQueueTests extends IntegrationTestBase {
 		jdbcTemplate.update("DELETE FROM scheduled_tasks WHERE task_name = 'send-email'");
 	}
 
-	private int queuedRows(String instanceId) {
-		return jdbcTemplate.queryForObject(
-			"SELECT count(*) FROM scheduled_tasks WHERE task_name = 'send-email' AND task_instance = ?", Integer.class,
-			instanceId);
-	}
-
-	private void schedule(String instanceId) {
-		String to = "queue-" + instanceId + "@refused.test";
-		EmailJob job = new EmailJob(to, MailTemplate.PASSWORD_CHANGED, payloadCipher.encrypt(to, Map.of("name", "Q")));
-		schedulerClient.scheduleIfNotExists(MailTasks.SEND_EMAIL.instance(instanceId).data(job).build(),
-			Instant.now().plus(Duration.ofHours(1)));
+	private List<String> queuedMailIds() {
+		return jdbcTemplate.queryForList("SELECT task_instance FROM scheduled_tasks WHERE task_name = 'send-email'",
+			String.class);
 	}
 
 	@Test
-	void schedulingJoinsTheCallersTransaction() {
-		String rolledBack = UUID.randomUUID().toString();
-		String committed = UUID.randomUUID().toString();
+	void sendJoinsTheCallersTransaction() {
+		String refused = "joins@refused.test";
 		TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+		List<String> queuedBefore = queuedMailIds();
 
 		transaction.executeWithoutResult((status) -> {
-			schedule(rolledBack);
+			mailer.send(refused, MailTemplate.PASSWORD_CHANGED, Map.of("name", "Q"));
 			status.setRollbackOnly();
 		});
-		transaction.executeWithoutResult((status) -> schedule(committed));
+		assertThat(queuedBefore).containsAll(queuedMailIds());
 
-		assertThat(queuedRows(rolledBack)).isZero();
-		assertThat(queuedRows(committed)).isOne();
+		transaction.executeWithoutResult((status) -> mailer.send(refused, MailTemplate.PASSWORD_CHANGED, Map.of("name", "Q")));
+		assertThat(queuedMailIds()).filteredOn((id) -> !queuedBefore.contains(id)).hasSize(1);
 	}
 
 	@Test

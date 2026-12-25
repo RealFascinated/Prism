@@ -13,14 +13,12 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Reads the emails the application sent from Mailpit's HTTP API, so tests assert on what actually went through SMTP.
  */
 public final class MailpitClient {
 
-	private static final JsonMapper MAPPER = JsonMapper.builder().build();
 	private static final Pattern TOKEN = Pattern.compile("[?&]token=([\\w-]+)");
 
 	/**
@@ -101,6 +99,6 @@ public final class MailpitClient {
 	private JsonNode get(String path) throws Exception {
 		HttpResponse<String> response = client.send(HttpRequest.newBuilder(URI.create(baseUrl + path)).GET().build(),
 			HttpResponse.BodyHandlers.ofString());
-		return MAPPER.readTree(response.body());
+		return TestJson.MAPPER.readTree(response.body());
 	}
 }

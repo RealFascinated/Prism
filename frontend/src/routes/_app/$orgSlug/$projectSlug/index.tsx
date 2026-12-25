@@ -6,19 +6,16 @@ import { ProjectNotFound } from "@/components/project-not-found"
 import { ProjectOnboardingGate } from "@/components/project-onboarding"
 import { ProjectOverview } from "@/components/project-overview"
 import { projectIsAdmin } from "@/lib/entities"
-import type { DashboardViewSearch } from "@/lib/dashboards"
 import { guardPackPage } from "@/lib/pack-pages"
 import { dashboardSearchSchema } from "@/lib/queries/dashboard-page"
-import {
-	type GamePageSearch,
-	gamePageSearchSchema,
-} from "@/lib/queries/game-page"
+import { gamePageSearchSchema } from "@/lib/queries/game-page"
 import { overviewDashboardQuery } from "@/lib/queries/dashboards"
 import { projectPackQuery } from "@/lib/queries/packs"
 import { prefetchNetworkPage } from "@/lib/queries/minecraft-prefetch"
 import { prefetchPageData } from "@/lib/queries/prefetch"
 import { prefetchProjectOnboarding } from "@/lib/queries/project-onboarding"
 import { useProject } from "@/lib/use-project"
+import { replaceSearchPatcher } from "@/lib/replace-search"
 
 /**
  * The project root takes the dashboard view state and the Network page's server filter and
@@ -43,12 +40,9 @@ export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/")({
 				context.project.id,
 				"network"
 			)
-			await prefetchNetworkPage(
-				context.queryClient,
-				context.project.id,
-				deps,
-				now
-			)
+			await prefetchPageData([
+				prefetchNetworkPage(context.queryClient, context.project.id, deps, now),
+			])
 			return { now, packPage: packPage.label, network: true }
 		}
 		await prefetchPageData([
@@ -76,6 +70,7 @@ function ProjectPage() {
 	const { now, network } = Route.useLoaderData()
 	const search = Route.useSearch()
 	const navigate = useNavigate({ from: Route.fullPath })
+	const setSearch = replaceSearchPatcher(navigate)
 	const { project } = useProject(orgSlug, projectSlug)
 
 	if (!project) {
@@ -89,12 +84,7 @@ function ProjectPage() {
 					now={now}
 					search={search}
 					canEditSettings={projectIsAdmin(project)}
-					onSearchChange={(patch: Partial<GamePageSearch>) =>
-						void navigate({
-							search: (previous) => ({ ...previous, ...patch }),
-							replace: true,
-						})
-					}
+					onSearchChange={setSearch}
 				/>
 			</MinecraftOnboardingGate>
 		)
@@ -109,12 +99,7 @@ function ProjectPage() {
 				projectId={project.id}
 				now={now}
 				search={search}
-				onSearchChange={(patch: Partial<DashboardViewSearch>) =>
-					void navigate({
-						search: (previous) => ({ ...previous, ...patch }),
-						replace: true,
-					})
-				}
+				onSearchChange={setSearch}
 			/>
 		</ProjectOnboardingGate>
 	)

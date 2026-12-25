@@ -25,9 +25,10 @@ import {
 	SelectValue,
 } from "@/components/ui/select"
 import { api } from "@/lib/api"
-import { errorMessage, toApiError } from "@/lib/api-error"
+import { errorMessage } from "@/lib/api-error"
 import { requireOk } from "@/lib/api-request"
 import { formatDate } from "@/lib/format"
+import { projectRoles } from "@/lib/invites"
 import { orgMembersQuery, projectMembersQuery } from "@/lib/queries/settings"
 import { queryKeys } from "@/lib/queries/keys"
 
@@ -35,8 +36,6 @@ type ProjectRole = NonNullable<
 	components["schemas"]["ProjectMemberResponse"]["role"]
 >
 type ProjectMember = components["schemas"]["ProjectMemberResponse"]
-
-const projectRoles = ["VIEWER", "EDITOR", "ADMIN"] as const
 
 const roleHelp: Record<string, string> = {
 	VIEWER: "Can view data.",
@@ -151,11 +150,7 @@ export function MembersSection({
 			/>
 			<ConfirmDialog
 				open={removing !== undefined}
-				onOpenChange={(open) => {
-					if (!open) {
-						setRemoving(undefined)
-					}
-				}}
+				onOpenChange={() => setRemoving(undefined)}
 				title="Remove this member?"
 				description={`${removing?.displayName} loses access to this project. They stay in the organisation.`}
 				confirmLabel="Remove member"
@@ -203,16 +198,12 @@ function AddMemberDialog({
 
 	const mutation = useMutation({
 		mutationFn: async () => {
-			const { error, response } = await api.POST(
-				"/api/v1/projects/{projectId}/members",
-				{
+			requireOk(
+				await api.POST("/api/v1/projects/{projectId}/members", {
 					params: { path: { projectId } },
 					body: { userId: userId ?? "", role: role },
-				}
+				})
 			)
-			if (!response.ok) {
-				throw toApiError(error, response)
-			}
 		},
 		onSuccess: async () => {
 			await onAdded()

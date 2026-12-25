@@ -1,6 +1,5 @@
 package cc.fascinated.prism.client;
 
-import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
@@ -28,6 +27,5 @@ public record Actor(String kind, String id) {
 		if (id.length() > IngestLimits.MAX_ACTOR_ID_LENGTH) {
 			throw new IllegalArgumentException("actor id must be at most " + IngestLimits.MAX_ACTOR_ID_LENGTH + " characters");
 		}
-		Objects.requireNonNull(kind, "kind");
 	}
 }

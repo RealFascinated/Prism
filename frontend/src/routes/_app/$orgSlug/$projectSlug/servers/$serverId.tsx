@@ -6,17 +6,16 @@ import {
 } from "@tanstack/react-router"
 import { EntityNotFound } from "@/components/empty-state"
 import { NotFoundPage } from "@/components/error-page"
-import { minecraftServersQuery } from "@/lib/queries/servers"
+import { ensureAllMinecraftServers } from "@/lib/queries/servers"
 import { z } from "zod"
 import { ServerDetail } from "@/components/games/minecraft/server-detail"
 import { projectIsAdmin } from "@/lib/entities"
 import { pageTitle } from "@/lib/page-title"
 import { guardPackPage } from "@/lib/pack-pages"
-import {
-	type GamePageSearch,
-	gamePageSearchSchema,
-} from "@/lib/queries/game-page"
+import { gamePageSearchSchema } from "@/lib/queries/game-page"
 import { prefetchServerDetailPage } from "@/lib/queries/minecraft-prefetch"
+import { prefetchPageData } from "@/lib/queries/prefetch"
+import { replaceSearchPatcher } from "@/lib/replace-search"
 
 /** The server IDs are UUIDs; any other path segment is not a server of this project. */
 const serverIdSchema = z.uuid()
@@ -33,27 +32,23 @@ export const Route = createFileRoute(
 		if (!serverIdSchema.safeParse(params.serverId).success) {
 			throw notFound({ data: "server" })
 		}
-		const [active, archived] = await Promise.all([
-			context.queryClient.ensureQueryData(
-				minecraftServersQuery(context.project.id, false)
-			),
-			context.queryClient.ensureQueryData(
-				minecraftServersQuery(context.project.id, true)
-			),
-		])
-		const server = [...active, ...archived].find(
-			(candidate) => candidate.id === params.serverId
+		const servers = await ensureAllMinecraftServers(
+			context.queryClient,
+			context.project.id
 		)
+		const server = servers.find((candidate) => candidate.id === params.serverId)
 		if (!server) {
 			throw notFound({ data: "server" })
 		}
-		await prefetchServerDetailPage(
-			context.queryClient,
-			context.project.id,
-			params.serverId,
-			deps,
-			now
-		)
+		await prefetchPageData([
+			prefetchServerDetailPage(
+				context.queryClient,
+				context.project.id,
+				params.serverId,
+				deps,
+				now
+			),
+		])
 		return { now, name: server.name }
 	},
 	notFoundComponent: ({ data }) =>
@@ -70,6 +65,7 @@ function ServerDetailRoute() {
 	const { serverId } = Route.useParams()
 	const { project } = Route.useRouteContext()
 	const navigate = useNavigate({ from: Route.fullPath })
+	const setSearch = replaceSearchPatcher(navigate)
 	return (
 		<ServerDetail
 			projectId={project.id}
@@ -77,12 +73,7 @@ function ServerDetailRoute() {
 			search={search}
 			canEditSettings={projectIsAdmin(project)}
 			serverId={serverId}
-			onSearchChange={(patch: Partial<GamePageSearch>) =>
-				void navigate({
-					search: (previous) => ({ ...previous, ...patch }),
-					replace: true,
-				})
-			}
+			onSearchChange={setSearch}
 		/>
 	)
 }

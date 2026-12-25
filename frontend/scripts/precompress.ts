@@ -39,12 +39,17 @@ for (const entry of await readdir(clientDirectory, {
 		},
 	})
 	const gzip = zlib.gzipSync(content, { level: 9 })
+	let written = false
 	if (brotli.length < content.length) {
 		await Bun.write(`${filePath}.br`, brotli)
+		written = true
 	}
 	if (gzip.length < content.length) {
 		await Bun.write(`${filePath}.gz`, gzip)
+		written = true
 	}
-	compressedFiles++
+	if (written) {
+		compressedFiles++
+	}
 }
 console.log(`precompressed ${compressedFiles} files in ${clientDirectory}`)

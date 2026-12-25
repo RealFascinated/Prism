@@ -49,7 +49,7 @@ public class ClientIpResolver {
 	}
 
 	private boolean isTrustedProxy(String peer) {
-		if (trustedProxies.isEmpty() || peer == null) {
+		if (peer == null) {
 			return false;
 		}
 		return trustedProxies.stream().anyMatch((matcher) -> matcher.matches(peer));

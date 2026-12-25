@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.clickhouse.maintenance;
 
 import cc.fascinated.prism.analytics.clickhouse.rebuild.EventsRebuildGate;
+import cc.fascinated.prism.analytics.ingest.service.KnownSeriesCache;
 import com.clickhouse.client.api.Client;
 import java.util.List;
 import java.util.Map;
@@ -32,11 +33,14 @@ public class ProjectEventMaintenance {
 	private final Client client;
 	private final ClickHouseMutations mutations;
 	private final EventsRebuildGate rebuildGate;
+	private final KnownSeriesCache knownSeries;
 
-	public ProjectEventMaintenance(Client client, ClickHouseMutations mutations, EventsRebuildGate rebuildGate) {
+	public ProjectEventMaintenance(Client client, ClickHouseMutations mutations, EventsRebuildGate rebuildGate,
+		KnownSeriesCache knownSeries) {
 		this.client = client;
 		this.mutations = mutations;
 		this.rebuildGate = rebuildGate;
+		this.knownSeries = knownSeries;
 	}
 
 	/**
@@ -44,7 +48,7 @@ public class ProjectEventMaintenance {
 	 * stored anything, or a retry after a partial run, changes no part at all. Each delete is lightweight: it writes a
 	 * row mask for the parts holding the project instead of rewriting every column of those parts, which on the
 	 * time-partitioned tables would mean every part the project has rows in; the masked rows leave the disk when their
-	 * parts next merge. Safe to repeat.
+	 * parts next merge. Ingest forgets the project's remembered metric series. Safe to repeat.
 	 *
 	 * @param projectId the project
 	 */
@@ -55,6 +59,7 @@ public class ProjectEventMaintenance {
 				mutations.delete("DELETE FROM " + table + " WHERE project_id = {projectId:UUID}", parameters);
 			}
 		});
+		knownSeries.forgetProject(projectId);
 	}
 
 	/**

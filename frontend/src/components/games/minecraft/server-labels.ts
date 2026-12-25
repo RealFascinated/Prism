@@ -33,7 +33,8 @@ export function setServerLabels(servers: MinecraftServer[]) {
 	)
 }
 
-function shortId(id: string) {
+/** The last eight characters of a server ID, which tell apart servers that share a name. */
+export function shortId(id: string) {
 	return id.slice(-8)
 }
 

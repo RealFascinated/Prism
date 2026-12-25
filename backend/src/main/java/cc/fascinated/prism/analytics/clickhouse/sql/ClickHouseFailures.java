@@ -20,6 +20,9 @@ public final class ClickHouseFailures {
 	 */
 	private static final Set<Integer> SHARED_FAILURE_CODES = Set.of(159, 241, 242, 252, 202, 210, 209, 203, 394);
 
+	private static final String INGEST_UNAVAILABLE = "ingest_unavailable";
+	private static final String INGEST_DETAIL = "The data could not be saved. Try again with the same batch_id.";
+
 	/**
 	 * Tells whether a call failed because no pooled connection became free within the connection request timeout, as
 	 * opposed to ClickHouse itself failing. The first means overload and is answered with {@code 503 server_busy}.
@@ -74,6 +77,20 @@ public final class ClickHouseFailures {
 		}
 		logger.error(failedMessage, failure);
 		return serviceUnavailable(code, detail, failure);
+	}
+
+	/**
+	 * Maps a failed ClickHouse call made while saving or checking an ingest batch. The client may retry the same batch
+	 * with its {@code batch_id}, so the failure carries the ingest code and detail.
+	 *
+	 * @param logger        the caller's logger
+	 * @param failedMessage the error logged with the cause when ClickHouse itself failed
+	 * @param failure       what the client threw
+	 * @return the failure to throw
+	 */
+	public static ApiException ingestUnavailable(Logger logger, String failedMessage, Exception failure) {
+		return toApiException(logger, "ClickHouse ingest pool exhausted", failedMessage, INGEST_UNAVAILABLE,
+			INGEST_DETAIL, failure);
 	}
 
 	/**

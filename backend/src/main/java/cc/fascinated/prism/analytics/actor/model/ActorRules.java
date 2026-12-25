@@ -31,6 +31,11 @@ public record ActorRules(int version, String kind, String label, Set<ApiKeyKind>
 	Map<String, ValueFormat> required, String partition, Mode mode, List<Stream> streams, Integer inactivitySeconds,
 	List<String> activity, List<Acquisition> acquisition, List<String> splits) {
 
+	public boolean declaresAcquisition(String dimension) {
+		return dimension != null && acquisition != null
+			&& acquisition.stream().anyMatch((candidate) -> candidate.key().equals(dimension));
+	}
+
 	/**
 	 * How an actor's sessions are bounded.
 	 */

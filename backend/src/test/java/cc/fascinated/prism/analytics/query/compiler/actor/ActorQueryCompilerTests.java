@@ -1,14 +1,14 @@
 package cc.fascinated.prism.analytics.query.compiler.actor;
 
+import static cc.fascinated.prism.support.Problems.assertApiError;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
-import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
+import cc.fascinated.prism.support.TestProperties;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -35,7 +35,7 @@ class ActorQueryCompilerTests {
 	@ParameterizedTest
 	@MethodSource("invalidRequests")
 	void rejectsInvalidActorRequests(ActorRequest request) {
-		assertInvalid(request);
+		assertApiError(() -> plan(request, properties(1825)), "invalid_query");
 	}
 
 	static Stream<ActorRequest> invalidRequests() {
@@ -55,12 +55,6 @@ class ActorQueryCompilerTests {
 	void capsTheCohortProbeBudget() {
 		assertThat(plan(request(List.of(ActorMetric.RETENTION), null, null, window(90), range(30)), properties(1825))
 			.horizonDays()).hasSize(30);
-	}
-
-	@Test
-	void dauUsesTheKindsOnlyStream() {
-		assertThat(plan(request(List.of(ActorMetric.DAU), null, null, window(3), List.of()), properties(1825))
-			.qualifyingNames()).containsExactly("visit.join");
 	}
 
 	@Test
@@ -89,10 +83,8 @@ class ActorQueryCompilerTests {
 		ActorPlan plan = plan(request(List.of(ActorMetric.NEW_ACTORS), null, null, window(3), List.of()),
 			properties(30));
 
-		assertThatThrownBy(() -> ActorQueryCompiler.compile(plan,
-			new ActorCoverage(WATERMARK, FIRST.minusDays(60), true, LATENESS, 1L, 1L), properties(30)))
-			.isInstanceOfSatisfying(ApiException.class,
-				(exception) -> assertThat(exception.getCode()).isEqualTo("invalid_query"));
+		assertApiError(() -> ActorQueryCompiler.compile(plan,
+			new ActorCoverage(WATERMARK, FIRST.minusDays(60), true, LATENESS, 1L, 1L), properties(30)), "invalid_query");
 	}
 
 	@Test
@@ -103,12 +95,6 @@ class ActorQueryCompilerTests {
 			new ActorCoverage(WATERMARK, FIRST.minusDays(60), true, LATENESS, 1L, 1L), properties(1825));
 
 		assertThat(compiled.statements().getFirst().parameters()).containsEntry("scanFrom", "2026-01-03");
-	}
-
-	private static void assertInvalid(ActorRequest request) {
-		assertThatThrownBy(() -> plan(request, properties(1825)))
-			.isInstanceOfSatisfying(ApiException.class,
-				(exception) -> assertThat(exception.getCode()).isEqualTo("invalid_query"));
 	}
 
 	private static ActorPlan plan(ActorRequest request, QueryProperties properties) {
@@ -141,8 +127,6 @@ class ActorQueryCompilerTests {
 	}
 
 	private static QueryProperties properties(int maxRetainedLookbackDays) {
-		return new QueryProperties(Duration.ofDays(400), 2000, 720, 100, 50, 3, 10, 100, 1_000_000L,
-			Duration.ofSeconds(10), 2_147_483_648L, 1_000_000_000L, Duration.ofDays(7), 50, 100, 128,
-			Duration.ofMillis(500), 20, Duration.ofDays(maxRetainedLookbackDays), 2700, Duration.ofDays(1825), 250000L, 90);
+		return TestProperties.query(Map.of("prism.query.max-retained-lookback", maxRetainedLookbackDays + "d"));
 	}
 }

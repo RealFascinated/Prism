@@ -33,7 +33,7 @@ A query names metrics of one family only.
 - **Lifecycle** (needs `interval`): {{actor_metrics_lifecycle}}. Connected and active time per day, with online-now and peak counts.
 - **Retention matrix** (query endpoint only, not on dashboards): `aggregation` `retention_curve` with a `cohort_matrix` object (`period` day, week or month; `variant` exact, rolling or survival; `horizon_days`; `minimum_cohort`; optional `split` and `filters`), or `average_return_interval`, which returns the mean gap in milliseconds between an actor's active days.
 
-Not available yet: {{actor_metrics_unavailable}}.
+- **Observed** (no `interval`, one row): {{actor_metrics_observed}}. Over the actors active in the window: `first_seen` is the earliest time any of them was seen (within retained history, possibly before `from`), `last_seen` the latest up to the end of the window. Epoch milliseconds (format `datetime`), null when nobody was active. Stat or table only.
 
 ## Session distributions
 
@@ -80,7 +80,7 @@ Query endpoint only, not on dashboards. Set `source: "actors"`, `actor_kind`, an
 
 ## Segments
 
-Query endpoint only, not on dashboards. A saved segment is a named predicate over the project's actors. Set `segment` to its ID on a daily or cohort actor query, and the query counts only the actors that match it. A segment is for actors only and is not a dashboard filter.
+Query endpoint only, not on dashboards. A saved segment is a named predicate over the project's actors. Set `segment` to its ID on a daily, cohort or observed actor query, and the query counts only the actors that match it. A segment is for actors only and is not a dashboard filter.
 
 A predicate is a tree. A leaf counts events of one `event_name` in a date range (`from` and `to`, inclusive UTC days). A `not`, `all` or `any` node combines other nodes. The leaves are:
 

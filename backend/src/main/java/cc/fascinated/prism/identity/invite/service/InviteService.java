@@ -12,7 +12,6 @@ import cc.fascinated.prism.common.security.HashUtils;
 import cc.fascinated.prism.common.security.SecureTokens;
 import cc.fascinated.prism.common.time.Durations;
 import cc.fascinated.prism.common.web.PublicUrlProperties;
-import cc.fascinated.prism.identity.invite.config.InviteProperties;
 import cc.fascinated.prism.identity.invite.dto.InvitePreviewResponse;
 import cc.fascinated.prism.identity.invite.dto.InviteResponse;
 import cc.fascinated.prism.identity.invite.dto.ProjectGrantRequest;
@@ -40,6 +39,7 @@ import cc.fascinated.prism.identity.user.UserRole;
 import cc.fascinated.prism.identity.user.UserRow;
 import cc.fascinated.prism.identity.user.UserService;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -61,6 +61,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class InviteService {
 
+	private static final Duration INVITE_LIFETIME = Duration.ofDays(7);
+
 	private final InviteRepository inviteRepository;
 	private final InviteProjectGrantRepository grantRepository;
 	private final OrgRepository orgRepository;
@@ -73,14 +75,13 @@ public class InviteService {
 	private final PublicUrlProperties publicUrl;
 	private final PasswordEncoder passwordEncoder;
 	private final AuditService auditService;
-	private final InviteProperties properties;
 	private final Clock clock;
 
 	public InviteService(InviteRepository inviteRepository, InviteProjectGrantRepository grantRepository,
 		OrgRepository orgRepository, OrgMemberRepository orgMemberRepository, ProjectRepository projectRepository,
 		ProjectMemberRepository projectMemberRepository, UserService userService, AccessService accessService,
 		Mailer mailer, PublicUrlProperties publicUrl, PasswordEncoder passwordEncoder, AuditService auditService,
-		InviteProperties properties, Clock clock) {
+		Clock clock) {
 		this.inviteRepository = inviteRepository;
 		this.grantRepository = grantRepository;
 		this.orgRepository = orgRepository;
@@ -93,7 +94,6 @@ public class InviteService {
 		this.publicUrl = publicUrl;
 		this.passwordEncoder = passwordEncoder;
 		this.auditService = auditService;
-		this.properties = properties;
 		this.clock = clock;
 	}
 
@@ -131,7 +131,7 @@ public class InviteService {
 		inviteRepository.revokeOpenOfEmail(orgId, address, now);
 		String token = SecureTokens.generate();
 		InviteRow invite = inviteRepository.saveAndFlush(new InviteRow(orgId, address, role,
-			HashUtils.sha256(token), actorId, now.plus(properties.lifetime()), now));
+			HashUtils.sha256(token), actorId, now.plus(INVITE_LIFETIME), now));
 		for (ProjectGrantRequest grant : grants) {
 			grantRepository.save(new InviteProjectGrantRow(new InviteProjectGrantId(invite.getId(), grant.projectId()),
 				orgId, grant.role()));
@@ -187,7 +187,7 @@ public class InviteService {
 		accessService.requireCanManageMember(actorRole, OrgRole.MEMBER, invite.getOrgRole().toOrgRole());
 		requireNotMember(orgId, invite.getEmail());
 		String token = SecureTokens.generate();
-		Instant expiresAt = clock.instant().plus(properties.lifetime());
+		Instant expiresAt = clock.instant().plus(INVITE_LIFETIME);
 		if (inviteRepository.reissue(inviteId, HashUtils.sha256(token), expiresAt) == 0) {
 			throw inviteNotFound();
 		}
@@ -320,7 +320,7 @@ public class InviteService {
 		}
 		mailer.send(invite.getEmail(), MailTemplate.INVITE, Map.of("inviter", inviter,
 			"org", findOrg(invite.getOrgId()).getName(), "link", publicUrl.link("/accept-invite", "token", token),
-			"expiresIn", Durations.describe(properties.lifetime())));
+			"expiresIn", Durations.describe(INVITE_LIFETIME)));
 	}
 
 	private List<InviteResponse> toResponses(List<InviteRow> invites) {

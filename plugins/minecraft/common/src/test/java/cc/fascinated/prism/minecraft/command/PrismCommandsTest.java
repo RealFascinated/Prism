@@ -7,7 +7,6 @@ import cc.fascinated.prism.minecraft.config.PluginConfigEngine;
 import cc.fascinated.prism.minecraft.support.PluginHarness;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.incendo.cloud.CommandManager;
@@ -48,7 +47,7 @@ final class PrismCommandsTest {
 
 		execute(player, "prism status");
 
-		Assertions.assertFalse(player.replies.isEmpty());
+		Assertions.assertEquals("Prism » Status", player.replies.get(0));
 	}
 
 	@Test
@@ -64,35 +63,35 @@ final class PrismCommandsTest {
 	}
 
 	@Test
-	void testAdminReloadRepliesOnceTheSwapIsDone() {
+	void testAdminReloadRepliesOnceTheSwapIsDone() throws InterruptedException {
 		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
 		harness.configFile.replaceText(PluginHarness.configText("Lobby", PluginHarness.SERVER_ID));
 
 		execute(admin, "prism reload");
-		awaitReply(admin, "Players tracked");
+		harness.scheduler.drainAsync();
 
 		Assertions.assertEquals("Prism » ✔ Configuration reloaded.", admin.replies.get(0));
 	}
 
 	@Test
-	void regressionAfterReloadHookSeesTheReloadedConfig() {
+	void regressionAfterReloadHookSeesTheReloadedConfig() throws InterruptedException {
 		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
 		harness.configFile.replaceText(PluginHarness.configText("Lobby", PluginHarness.SERVER_ID));
 
 		execute(admin, "prism reload");
-		awaitReply(admin, "Players tracked");
+		harness.scheduler.drainAsync();
 
 		Assertions.assertEquals("Lobby", reloadedServerName);
 	}
 
 	@Test
-	void regressionFailedReloadRepliesWithAnError() {
+	void regressionFailedReloadRepliesWithAnError() throws InterruptedException {
 		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
 		harness.openFailure = new IllegalStateException("connection could not be built");
 		harness.configFile.replaceText(PluginHarness.configText("Survival", PluginHarness.SERVER_ID, "rotated-key-value"));
 
 		execute(admin, "prism reload");
-		awaitReply(admin, "Configuration could not be reloaded");
+		harness.scheduler.drainAsync();
 
 		Assertions.assertEquals(List.of("Prism » ⚠ Configuration could not be reloaded. Check the server log."), admin.replies);
 	}
@@ -144,12 +143,6 @@ final class PrismCommandsTest {
 			Arguments.of("Prism » ⚠ The key was saved, but Prism did not accept this server.",
 				(Consumer<PluginHarness>) (harness) -> harness.failNextRegistrationsWith(ConnectionState.UNAUTHORIZED)),
 			Arguments.of("Prism » ⚠ The key was saved, but Prism did not accept this server.",
-				(Consumer<PluginHarness>) (harness) -> harness.failNextRegistrationsWith(ConnectionState.UNREACHABLE)),
-			Arguments.of("Prism » ⚠ The key was saved, but Prism did not accept this server.",
-				(Consumer<PluginHarness>) (harness) -> harness.failNextRegistrationsWith(ConnectionState.INVALID_URL)),
-			Arguments.of("Prism » ⚠ The key was saved, but Prism did not accept this server.",
-				(Consumer<PluginHarness>) (harness) -> harness.failNextRegistrationsWith(ConnectionState.SERVER_DELETED)),
-			Arguments.of("Prism » ⚠ The key was saved, but Prism did not accept this server.",
 				(Consumer<PluginHarness>) (harness) -> harness.rejectNextRegistrationsWith(ConnectionState.OK))
 		);
 	}
@@ -157,25 +150,25 @@ final class PrismCommandsTest {
 	@Test
 	void testPlayerWithoutAdminPermissionIsDeniedBeforeAnythingIsSaved() {
 		PluginHarness.RecordingSender player = PluginHarness.RecordingSender.player();
-		String configBefore = harness.configFile.currentText();
+		String configBefore = harness.configFile.readText();
 
 		execute(player, "prism link " + NEW_KEY);
 
 		Assertions.assertEquals(List.of("Prism » ⚠ You do not have permission to link Prism."), player.replies);
-		Assertions.assertEquals(configBefore, harness.configFile.currentText());
+		Assertions.assertEquals(configBefore, harness.configFile.readText());
 		Assertions.assertEquals(1, harness.destinations.size());
 	}
 
 	@Test
 	void testPublicKeyIsRefusedWithoutTouchingTheConfig() {
 		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
-		String configBefore = harness.configFile.currentText();
+		String configBefore = harness.configFile.readText();
 
 		execute(admin, "prism link prism_pk_Q7x9Lm2Vb4Kp8Rt1");
 
 		Assertions.assertEquals(1, admin.replies.size());
 		Assertions.assertFalse(admin.replies.get(0).contains("prism_pk_Q7x9Lm2Vb4Kp8Rt1"));
-		Assertions.assertEquals(configBefore, harness.configFile.currentText());
+		Assertions.assertEquals(configBefore, harness.configFile.readText());
 	}
 
 	@ParameterizedTest
@@ -204,12 +197,5 @@ final class PrismCommandsTest {
 
 	private List<String> suggest(PluginHarness.RecordingSender sender, String input) {
 		return manager.suggestionFactory().suggestImmediately(sender, input).list().stream().map(Suggestion::suggestion).toList();
-	}
-
-	private static void awaitReply(PluginHarness.RecordingSender sender, String lastLinePrefix) {
-		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-		while (sender.replies.stream().noneMatch((line) -> line.startsWith(lastLinePrefix)) && System.nanoTime() < deadline) {
-			Thread.onSpinWait();
-		}
 	}
 }

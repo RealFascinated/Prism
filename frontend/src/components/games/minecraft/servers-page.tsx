@@ -28,11 +28,11 @@ import {
 	pinOf,
 	presenceQuery,
 } from "@/lib/queries/network"
+import { cardQueryState } from "@/lib/queries/card-state"
 import { playerScope } from "@/lib/queries/players"
 import {
 	buildServerRows,
 	countOptions,
-	isTelemetryTruncated,
 	latestByServer,
 	isProxySoftware,
 	proxyOnlineNowQuery,
@@ -50,8 +50,8 @@ import {
 	softwareLabel,
 } from "@/lib/queries/server-analytics"
 import {
+	useMinecraftServers,
 	type MinecraftServer,
-	minecraftServersQuery,
 	setMinecraftServerArchived,
 } from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
@@ -82,22 +82,18 @@ export function ServersPage({
 	const [statusChoice, setStatusChoice] = useState<string[]>([])
 	const [archiveTarget, setArchiveTarget] = useState<MinecraftServer>()
 
-	const activeServers = useQuery(minecraftServersQuery(projectId, false))
-	const archivedServers = useQuery(minecraftServersQuery(projectId, true))
-	const servers = [
-		...(activeServers.data ?? []),
-		...(archivedServers.data ?? []),
-	]
+	const {
+		active: activeServers,
+		archived: archivedServers,
+		servers,
+	} = useMinecraftServers(projectId)
 	// Labels are read while the rows render, so they must follow the list that was just loaded:
 	// an archived or renamed server otherwise keeps its old label until the next navigation.
-	useMemo(
-		() =>
-			setServerLabels([
-				...(activeServers.data ?? []),
-				...(archivedServers.data ?? []),
-			]),
-		[activeServers.data, archivedServers.data]
-	)
+	useMemo(() => setServerLabels(servers), [servers])
+	// Reads the target from the loaded list, so a refresh after a stale-revision failure gives the dialog the new revision.
+	const currentArchiveTarget =
+		archiveTarget &&
+		(servers.find((server) => server.id === archiveTarget.id) ?? archiveTarget)
 
 	const latestQueries = useServerQueries({
 		queries: telemetryMetrics.map((metric) => ({
@@ -309,7 +305,7 @@ export function ServersPage({
 	}))
 
 	const truncated = [...latestQueries, ...seriesQueries].some(
-		(query) => query.data !== undefined && isTelemetryTruncated(query.data)
+		(query) => query.data !== undefined && query.data.truncated === true
 	)
 	const tickNotices = [...(truncated ? ["Some servers are not shown."] : [])]
 	const instants = resolveAt(range, new Date(clock))
@@ -336,8 +332,6 @@ export function ServersPage({
 	const lowest = lowestTick(
 		chartRows.map((row) => ({
 			serverId: row.id,
-			current: null,
-			peak: null,
 			tick: row.tickValue,
 		}))
 	)
@@ -345,11 +339,7 @@ export function ServersPage({
 	const counted = rowsInScope.filter(
 		(row) => row.status === "reporting" || row.status === "stale"
 	)
-	const onlineState = {
-		pending: networkOnlineQuery.isPending || serverOnlineQuery.isPending,
-		failed:
-			networkOnlineQuery.error !== null || serverOnlineQuery.error !== null,
-	}
+	const onlineState = cardQueryState([networkOnlineQuery, serverOnlineQuery])
 	const busiest = rowsInScope
 		.filter((row) => !isProxySoftware(row.software))
 		.map((row) => ({
@@ -363,6 +353,16 @@ export function ServersPage({
 		.filter((row) => row.msptValue !== null)
 		.sort((first, second) => (second.msptValue ?? 0) - (first.msptValue ?? 0))
 		.at(0)
+
+	const comparisonChartProps = {
+		timestamps: comparisonTimestamps,
+		bucketSeconds: bucketSecondsOf(comparisonTimestamps, chartFrom, chartTo),
+		from: chartFrom,
+		to: chartTo,
+		compare,
+		decimals: 1,
+		locale,
+	}
 
 	return (
 		<PageColumn>
@@ -463,15 +463,15 @@ export function ServersPage({
 					}
 				}}
 				title="Archive this server?"
-				description={`${archiveTarget?.name ?? "This server"} leaves the active server list and stops reporting until you unarchive it.`}
+				description={`${currentArchiveTarget?.name ?? "This server"} leaves the active server list and stops reporting until you unarchive it.`}
 				confirmLabel="Archive"
 				onConfirm={() =>
-					archiveTarget === undefined
+					currentArchiveTarget === undefined
 						? Promise.resolve()
 						: setMinecraftServerArchived(
 								queryClient,
 								projectId,
-								archiveTarget,
+								currentArchiveTarget,
 								true
 							)
 				}
@@ -493,17 +493,19 @@ export function ServersPage({
 						{
 							label: "Most online",
 							pending: onlineState.pending,
-							value: onlineState.failed
+							value: onlineState.unavailable
 								? "–"
 								: figure(busiest?.online ?? null, "number", 0, locale),
-							detail: onlineStale ? (
+							detail: onlineState.unavailable ? (
+								"Could not load."
+							) : onlineStale ? (
 								<>
 									No data since <Timestamp value={onlinePin.asOf} />
 								</>
 							) : busiest === undefined ? undefined : (
 								serverRowLabel(busiest.row).name
 							),
-							warn: onlineStale,
+							warn: onlineState.unavailable || onlineStale,
 						},
 						{
 							label: "Lowest TPS",
@@ -536,7 +538,7 @@ export function ServersPage({
 					locale={locale}
 					pending={serverOnlineQuery.isPending}
 					error={serverOnlineQuery.error ?? networkOnlineQuery.error}
-					onRetry={() => void serverOnlineQuery.refetch()}
+					onRetry={onlineState.onRetry}
 					emptyMessage="No players online in this range."
 				/>
 			)}
@@ -561,19 +563,9 @@ export function ServersPage({
 			{showsTicks && (
 				<PanelGrid columns={2}>
 					<ServerComparison
+						{...comparisonChartProps}
 						title="TPS"
 						series={tickSeries}
-						timestamps={comparisonTimestamps}
-						bucketSeconds={bucketSecondsOf(
-							comparisonTimestamps,
-							chartFrom,
-							chartTo
-						)}
-						from={chartFrom}
-						to={chartTo}
-						compare={compare}
-						decimals={1}
-						locale={locale}
 						{...telemetryState(
 							telemetryMetrics.indexOf(
 								chartRows[0]?.tickMetric ?? serverMetric.tps
@@ -583,19 +575,9 @@ export function ServersPage({
 						notices={tickNotices}
 					/>
 					<ServerComparison
+						{...comparisonChartProps}
 						title="Average MSPT"
 						series={msptSeries}
-						timestamps={comparisonTimestamps}
-						bucketSeconds={bucketSecondsOf(
-							comparisonTimestamps,
-							chartFrom,
-							chartTo
-						)}
-						from={chartFrom}
-						to={chartTo}
-						compare={compare}
-						decimals={1}
-						locale={locale}
 						{...telemetryState(msptIndex)}
 						emptyMessage="No MSPT data in this range."
 					/>

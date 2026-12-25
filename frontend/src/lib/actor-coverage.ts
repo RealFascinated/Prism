@@ -37,8 +37,7 @@ export function actorCoverageNotes(
 		notes.push(`Provisional from ${coverage.provisional_from}`)
 	}
 	const missingDays = coverage.gaps.reduce(
-		(total, gap) =>
-			total + (Date.parse(gap.to) - Date.parse(gap.from)) / dayMs + 1,
+		(total, gap) => total + (Date.parse(gap.to) - Date.parse(gap.from)) / dayMs,
 		0
 	)
 	if (missingDays > 0) {

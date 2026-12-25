@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.ingest.commit;
 
+import static cc.fascinated.prism.support.Problems.assertApiError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -89,8 +90,7 @@ class IngestCommitterTests extends IntegrationTestBase {
 			() -> committer.commit(eventsBatch(UUID.randomUUID(), UUID.randomUUID(), 40)));
 		Thread.sleep(200);
 
-		assertThatThrownBy(() -> committer.commit(eventsBatch(UUID.randomUUID(), UUID.randomUUID(), 1)))
-			.isInstanceOfSatisfying(ApiException.class, (failure) -> assertThat(failure.getCode()).isEqualTo("server_busy"));
+		assertApiError(() -> committer.commit(eventsBatch(UUID.randomUUID(), UUID.randomUUID(), 1)), "server_busy");
 
 		first.get();
 		committer.stop();
@@ -108,8 +108,7 @@ class IngestCommitterTests extends IntegrationTestBase {
 		queued.get();
 
 		assertThat(eventCount(projectId)).isEqualTo(5);
-		assertThatThrownBy(() -> committer.commit(eventsBatch(UUID.randomUUID(), UUID.randomUUID(), 1)))
-			.isInstanceOfSatisfying(ApiException.class, (failure) -> assertThat(failure.getCode()).isEqualTo("server_busy"));
+		assertApiError(() -> committer.commit(eventsBatch(UUID.randomUUID(), UUID.randomUUID(), 1)), "server_busy");
 	}
 
 	@Test

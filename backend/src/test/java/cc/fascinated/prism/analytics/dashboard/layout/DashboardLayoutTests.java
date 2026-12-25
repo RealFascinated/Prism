@@ -2,6 +2,7 @@ package cc.fascinated.prism.analytics.dashboard.layout;
 
 import static cc.fascinated.prism.support.LayoutAssertions.assertGuarantees;
 import static cc.fascinated.prism.support.LayoutAssertions.grid;
+import static cc.fascinated.prism.support.LayoutAssertions.idsOf;
 import static cc.fascinated.prism.support.LayoutAssertions.panel;
 import static cc.fascinated.prism.support.LayoutAssertions.panelWithoutGrid;
 import static cc.fascinated.prism.support.LayoutAssertions.panels;
@@ -10,26 +11,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.common.exception.ApiException;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 
 class DashboardLayoutTests {
-
-	private static List<String> ids(ArrayNode panels) {
-		List<String> ids = new ArrayList<>();
-		for (JsonNode panel : panels) {
-			ids.add(panel.path("id").asString());
-		}
-		return ids;
-	}
 
 	static Stream<Arguments> rejectedLayoutEdits() {
 		ArrayNode start = panels(panel("a", "stat", 0, 0, 6, 4));
@@ -73,7 +63,7 @@ class DashboardLayoutTests {
 		ArrayNode placed = DashboardLayout.place(start, panelWithoutGrid("n", "stat"), "a");
 		assertThat(grid(placed, "n")).containsExactly(0, 8, 6, 4);
 		assertThat(grid(placed, "b")).containsExactly(0, 12, 12, 8);
-		assertThat(ids(placed)).containsExactly("a", "n", "b");
+		assertThat(idsOf(placed)).containsExactly("a", "n", "b");
 		assertGuarantees(placed);
 	}
 
@@ -126,7 +116,7 @@ class DashboardLayoutTests {
 		ArrayNode start = panels(row("r1", 0, false), panel("a", "stat", 0, 1, 6, 4), row("r2", 5, false),
 			panel("b", "stat", 0, 6, 6, 4));
 		ArrayNode kept = DashboardLayout.remove(start, "r2");
-		assertThat(ids(kept)).containsExactly("r1", "a", "b");
+		assertThat(idsOf(kept)).containsExactly("r1", "a", "b");
 		assertThat(grid(kept, "b")).containsExactly(0, 5, 6, 4);
 		assertGuarantees(kept);
 	}

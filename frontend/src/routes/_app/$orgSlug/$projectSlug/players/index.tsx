@@ -4,11 +4,10 @@ import { MinecraftOnboardingGate } from "@/components/games/minecraft/onboarding
 import { projectIsAdmin } from "@/lib/entities"
 import { pageTitle } from "@/lib/page-title"
 import { guardPackPage } from "@/lib/pack-pages"
-import {
-	type GamePageSearch,
-	gamePageSearchSchema,
-} from "@/lib/queries/game-page"
+import { gamePageSearchSchema } from "@/lib/queries/game-page"
 import { prefetchPlayersPage } from "@/lib/queries/minecraft-prefetch"
+import { prefetchPageData } from "@/lib/queries/prefetch"
+import { replaceSearchPatcher } from "@/lib/replace-search"
 
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/players/")({
 	validateSearch: gamePageSearchSchema,
@@ -22,12 +21,9 @@ export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/players/")({
 			context.project.id,
 			"players"
 		)
-		await prefetchPlayersPage(
-			context.queryClient,
-			context.project.id,
-			deps,
-			now
-		)
+		await prefetchPageData([
+			prefetchPlayersPage(context.queryClient, context.project.id, deps, now),
+		])
 		return { now, packPage: packPage.label }
 	},
 	component: PlayersRoute,
@@ -38,6 +34,7 @@ function PlayersRoute() {
 	const search = Route.useSearch()
 	const { project } = Route.useRouteContext()
 	const navigate = useNavigate({ from: Route.fullPath })
+	const setSearch = replaceSearchPatcher(navigate)
 	return (
 		<MinecraftOnboardingGate projectId={project.id}>
 			<PlayersPage
@@ -45,12 +42,7 @@ function PlayersRoute() {
 				now={now}
 				search={search}
 				canEditSettings={projectIsAdmin(project)}
-				onSearchChange={(patch: Partial<GamePageSearch>) =>
-					void navigate({
-						search: (previous) => ({ ...previous, ...patch }),
-						replace: true,
-					})
-				}
+				onSearchChange={setSearch}
 			/>
 		</MinecraftOnboardingGate>
 	)

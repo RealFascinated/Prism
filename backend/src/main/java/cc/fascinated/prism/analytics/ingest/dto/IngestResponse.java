@@ -15,8 +15,8 @@ import java.util.List;
  * @param rejectedMetrics    metric points that were not accepted
  */
 public record IngestResponse(
-	@JsonProperty("accepted") int accepted,
-	@JsonProperty("rejected") List<RejectedEvent> rejected,
+	int accepted,
+	List<RejectedEvent> rejected,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) @JsonProperty("accepted_metrics") int acceptedMetrics,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) @JsonProperty("overflowed_metrics") int overflowedMetrics,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) @JsonProperty("rejected_metrics") List<RejectedMetric> rejectedMetrics) {

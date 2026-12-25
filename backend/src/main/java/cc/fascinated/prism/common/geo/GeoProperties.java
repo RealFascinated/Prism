@@ -30,11 +30,6 @@ public record GeoProperties(@DefaultValue("true") boolean enabled,
 			+ ", licenseKey=" + SecretMask.describe(licenseKey) + "]";
 	}
 
-	/**
-	 * Whether a license key is configured.
-	 *
-	 * @return {@code true} when the license key is neither null nor blank
-	 */
 	public boolean hasLicenseKey() {
 		return licenseKey != null && !licenseKey.isBlank();
 	}

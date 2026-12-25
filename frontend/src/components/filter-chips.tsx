@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button"
 
-export type FilterChipOption = {
+type FilterChipOption = {
 	value: string
 	label: string
 	count: number

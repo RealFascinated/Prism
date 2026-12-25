@@ -6,8 +6,6 @@ import type { TimeAnchor } from "@/lib/time-anchor"
  * Refreshes a dashboard as a whole: the anchor moves to the present, then every panel that is on screen refetches in
  * one batch. Panels off screen are only marked stale and refetch when they come near the viewport. While `intervalMs`
  * is set the refresh repeats, except in a background tab, where it waits for the tab to come back.
- *
- * @returns the manual refresh
  */
 export function useDashboardRefresh(
 	panelsKey: readonly unknown[],

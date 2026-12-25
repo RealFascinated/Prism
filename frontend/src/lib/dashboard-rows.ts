@@ -39,44 +39,11 @@ export function groupIntoSections(panels: DashboardPanel[]): PanelSections {
 	return { leading, rows }
 }
 
-export type RowGuideSpan = { rowId: string; startY: number; endY: number }
-
-/**
- * The vertical extent of each open row's members, in grid rows: from the line
- * under the header to the bottom of the last member. Membership follows the
- * saved order; `placementOf` supplies the y and h to measure with, so a
- * narrower derived layout gets its own spans. Rows without members get none.
- */
-export function rowGuideSpans(
-	panels: DashboardPanel[],
-	placementOf: (panelId: string) => { y: number; h: number }
-): RowGuideSpan[] {
-	return groupIntoSections(panels).rows.flatMap(({ row, panels: members }) => {
-		if (members.length === 0) {
-			return []
-		}
-		const header = placementOf(row.id)
-		const endY = Math.max(
-			...members.map((member) => {
-				const placement = placementOf(member.id)
-				return placement.y + placement.h
-			})
-		)
-		return [{ rowId: row.id, startY: header.y + header.h, endY }]
-	})
-}
-
 /** The data panels that belong to a row; empty when the id is not a row. */
 export function rowMembers(panels: DashboardPanel[], rowId: string) {
 	return (
 		groupIntoSections(panels).rows.find((section) => section.row.id === rowId)
 			?.panels ?? []
-	)
-}
-
-export function savedCollapsedRows(panels: DashboardPanel[]): Set<string> {
-	return new Set(
-		panels.filter(isRow).flatMap((row) => (row.collapsed ? [row.id] : []))
 	)
 }
 

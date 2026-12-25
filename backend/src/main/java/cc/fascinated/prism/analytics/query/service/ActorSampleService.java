@@ -84,10 +84,7 @@ public class ActorSampleService {
 		String kindName = ActorQueryService.requireActorKind(request);
 		rejectOtherFields(request);
 		ActorSampleRequest sample = request.sample();
-		ActorRules rules = actorKindService.resolve(projectId, List.of(kindName)).get(kindName);
-		if (rules == null) {
-			throw ActorQueryService.unknownActorKind();
-		}
+		ActorRules rules = actorKindService.require(projectId, kindName);
 		ProjectPack pack = packRegistry.require(project.getType());
 		requireNumericProperty(pack, sample);
 		requireAcquisitionDimension(rules, sample.acquisitionDimension());
@@ -107,8 +104,7 @@ public class ActorSampleService {
 			return response(window, startedAt, answer.response(), emptySample(sample, answer.status()));
 		}
 		ActorScan scan = answer.scan();
-		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties.maxExecutionTime(),
-			this.queryProperties.maxMemoryUsage(), this.queryProperties.maxRowsToRead());
+		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties);
 		ActorStatement statement = ActorSampleSql.statement(sample.eventName(), sample.property(),
 			sample.acquisitionDimension(), queryProperties.maxGroups(), plan, scan, settings);
 		QueryResult<ClickHouseRow> rows = this.queryRunner.run(statement);

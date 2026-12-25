@@ -24,8 +24,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * Golden tests: the exact SQL and parameters for every aggregation, filter operator and table choice, plus the
- * attempts to smuggle SQL in through property names and values.
+ * Checks the SQL fragments and bound parameters compiled for each aggregation, filter operator and table choice, plus
+ * the attempts to smuggle SQL in through property names and values.
  */
 class QueryCompilerTests {
 

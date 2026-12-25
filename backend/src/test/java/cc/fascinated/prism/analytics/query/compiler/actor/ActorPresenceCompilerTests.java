@@ -3,11 +3,13 @@ package cc.fascinated.prism.analytics.query.compiler.actor;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
+import cc.fascinated.prism.support.TestProperties;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -23,9 +25,7 @@ class ActorPresenceCompilerTests {
 
 	@Test
 	void scanLongerThanTheBudgetAnswersOverBudget() {
-		QueryProperties tightBudget = new QueryProperties(Duration.ofDays(400), 2000, 720, 100, 50, 3, 10, 100,
-			1_000_000L, Duration.ofSeconds(10), 2_147_483_648L, 1_000_000_000L, Duration.ofDays(7), 50, 100, 128,
-			Duration.ofMillis(500), 20, Duration.ofDays(1825), 2700, Duration.ofDays(1), 250000L, 90);
+		QueryProperties tightBudget = TestProperties.query(Map.of("prism.query.retained-scan-budget", "1d"));
 		ActorPresencePlan plan = new ActorPresencePlan(PROJECT_ID, KIND, PresenceMeasure.RETAINED_REACH,
 			List.of("player.join"), List.of(), "server", null, false, Instant.parse(DAY_START),
 			Instant.parse(DAY_END), Instant.parse(DAY_START).toEpochMilli(), 0L, 0, null, false, 10, RETENTION_DAYS);
