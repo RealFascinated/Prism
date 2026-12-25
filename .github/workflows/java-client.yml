@@ -23,7 +23,7 @@ permissions:
 
 concurrency:
   group: java-client-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -40,6 +40,8 @@ jobs:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-cleanup: never
       - run: ./gradlew build
 
   publish:
