@@ -53,7 +53,53 @@ public final class VersionComparator {
 		if (left.suffix() == null || right.suffix() == null) {
 			return Boolean.compare(left.suffix() == null, right.suffix() == null);
 		}
-		return left.suffix().compareTo(right.suffix());
+		return compareSuffixes(left.suffix(), right.suffix());
+	}
+
+	/**
+	 * Compares two suffixes part by part, so the number in {@code rc9} is smaller than the one in {@code rc10}. Digit runs
+	 * compare by value and text runs compare alphabetically; a digit run sorts before a text run.
+	 */
+	private static int compareSuffixes(String left, String right) {
+		List<String> leftParts = suffixParts(left);
+		List<String> rightParts = suffixParts(right);
+		int partCount = Math.min(leftParts.size(), rightParts.size());
+		for (int index = 0; index < partCount; index++) {
+			int comparison = comparePart(leftParts.get(index), rightParts.get(index));
+			if (comparison != 0) {
+				return comparison;
+			}
+		}
+		return Integer.compare(leftParts.size(), rightParts.size());
+	}
+
+	private static List<String> suffixParts(String suffix) {
+		return List.of(suffix.split("(?<=\\d)(?=\\D)|(?<=\\D)(?=\\d)"));
+	}
+
+	private static int comparePart(String left, String right) {
+		boolean leftNumeric = Character.isDigit(left.charAt(0));
+		boolean rightNumeric = Character.isDigit(right.charAt(0));
+		if (leftNumeric && rightNumeric) {
+			String leftDigits = stripLeadingZeros(left);
+			String rightDigits = stripLeadingZeros(right);
+			if (leftDigits.length() != rightDigits.length()) {
+				return Integer.compare(leftDigits.length(), rightDigits.length());
+			}
+			return leftDigits.compareTo(rightDigits);
+		}
+		if (leftNumeric != rightNumeric) {
+			return leftNumeric ? -1 : 1;
+		}
+		return left.compareTo(right);
+	}
+
+	private static String stripLeadingZeros(String digits) {
+		int firstSignificant = 0;
+		while (firstSignificant < digits.length() - 1 && digits.charAt(firstSignificant) == '0') {
+			firstSignificant++;
+		}
+		return digits.substring(firstSignificant);
 	}
 
 	/**

@@ -127,6 +127,23 @@ final class CollectorTest {
 		Assertions.assertEquals(Map.of("world", 10L), sizes);
 	}
 
+	@Test
+	void regressionWorldSizeMeasuresOnlyTheWorldsThatFitTheSeriesCap(@TempDir Path root) throws IOException {
+		WorldTally tally = new WorldTally();
+		for (int index = 0; index <= WorldCollector.MAX_WORLDS; index++) {
+			String worldName = String.format("world%02d", index);
+			Path folder = Files.createDirectories(root.resolve(worldName));
+			writeBytes(folder.resolve("level.dat"), 10);
+			tally.worldLoaded(worldName, folder);
+		}
+
+		Map<String, Long> sizes = collect(new WorldSizeCollector(tally));
+
+		Assertions.assertEquals(WorldCollector.MAX_WORLDS, sizes.size());
+		Assertions.assertTrue(sizes.containsKey("world00"));
+		Assertions.assertFalse(sizes.containsKey(String.format("world%02d", WorldCollector.MAX_WORLDS)));
+	}
+
 	private static <T> T collect(Collector<T> collector) {
 		return collector.collect().toCompletableFuture().join();
 	}

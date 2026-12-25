@@ -123,9 +123,10 @@ public final class AdminNotifier {
 	String actionMessage(PluginFault fault) {
 		String reload = "then run /" + commandName + " reload.";
 		return switch (fault.kind()) {
-			case MISSING_SETTING, INVALID_SETTING, INVALID_SERVER_ID ->
-				"Fix " + fault.setting() + " in config.yml, " + reload;
-			case PERSISTENCE_FAILED -> "The server ID could not be saved. Make config.yml writable, " + reload;
+			case MISSING_SETTING, INVALID_SETTING, INVALID_SERVER_ID -> fault.setting() == null
+				? fault.detail() + " Fix config.yml, " + reload
+				: "Fix " + fault.setting() + " in config.yml, " + reload;
+			case PERSISTENCE_FAILED -> fault.detail() + " Fix it, " + reload;
 			case UNAUTHORIZED -> "Prism refused the secret key. Check prism.api-key in config.yml, " + reload;
 			case INVALID_URL -> "prism.url does not lead to a Prism API. Check it, " + reload;
 			case UNREACHABLE -> "Prism could not be reached. Check prism.url and the connection, " + reload;

@@ -73,6 +73,18 @@ final class AdminNotifierTest {
 	}
 
 	@Test
+	void regressionFaultWithoutSettingNeverPrintsNull() {
+		PluginHarness.RecordingLog log = new PluginHarness.RecordingLog();
+		AdminNotifier notifier = new AdminNotifier(log, new PluginHarness.MutableClock(Instant.EPOCH), "prism");
+
+		notifier.observe(status(new PluginFault(PluginFault.Kind.INVALID_SETTING, null, "The config file is not valid: the YAML syntax is broken.")));
+
+		Assertions.assertEquals(1, log.warnings.size());
+		Assertions.assertFalse(log.warnings.getFirst().contains("null"), log.warnings.getFirst());
+		Assertions.assertTrue(log.warnings.getFirst().contains("config.yml"), log.warnings.getFirst());
+	}
+
+	@Test
 	void testPlayersNeverReceiveAdminNotices() {
 		harness.start(PluginHarness.configText("Survival", PluginHarness.SERVER_ID, ""));
 		PluginHarness.RecordingSender player = PluginHarness.RecordingSender.player();

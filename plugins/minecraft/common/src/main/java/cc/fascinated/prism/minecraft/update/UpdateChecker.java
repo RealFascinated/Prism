@@ -47,8 +47,8 @@ public final class UpdateChecker {
 	}
 
 	/**
-	 * Checks for a newer build for one platform. Remote failures come back as {@link UpdateCheckResult.Unavailable} or
-	 * {@link UpdateCheckResult.Rejected} and never as exceptions.
+	 * Checks for a newer build for one platform. Remote failures come back as {@link UpdateCheckResult.Failed},
+	 * {@link UpdateCheckResult.Unavailable} or {@link UpdateCheckResult.Rejected} and never as exceptions.
 	 *
 	 * @param currentVersion the version the plugin is running
 	 * @param platform the platform key in the release, such as {@code paper}
@@ -58,7 +58,7 @@ public final class UpdateChecker {
 		try {
 			return checkOrFail(currentVersion, platform);
 		} catch (IOException | IllegalArgumentException exception) {
-			return new UpdateCheckResult.Unavailable("update check failed: " + exception.getMessage());
+			return new UpdateCheckResult.Failed(exception.getMessage());
 		}
 	}
 

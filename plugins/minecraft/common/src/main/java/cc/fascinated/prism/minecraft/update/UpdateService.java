@@ -40,6 +40,8 @@ public final class UpdateService {
 	/** Only touched by {@link #checkNow()}, which never overlaps with itself because checks are hours apart. */
 	private String stagedVersion;
 	private Path stagedJar;
+	/** Whether the previous check failed to reach the update server, so the next failure is not logged again. */
+	private boolean checkFailing;
 
 	/**
 	 * Creates the service. Nothing runs until {@link #start(Duration)}.
@@ -109,7 +111,18 @@ public final class UpdateService {
 		try {
 			boolean stagedFileExists = stagedJar != null && Files.exists(stagedJar);
 			String checkedVersion = stagedFileExists ? stagedVersion : pluginVersion;
-			switch (checker.check(checkedVersion, platform)) {
+			UpdateCheckResult result = checker.check(checkedVersion, platform);
+			if (result instanceof UpdateCheckResult.Failed failure) {
+				if (!checkFailing) {
+					log.warn("Prism update check failed: " + failure.reason());
+				}
+				checkFailing = true;
+			} else {
+				checkFailing = false;
+			}
+			switch (result) {
+				case UpdateCheckResult.Failed failure -> {
+				}
 				case UpdateCheckResult.Unavailable unavailable -> {
 				}
 				case UpdateCheckResult.UpToDate upToDate -> {
