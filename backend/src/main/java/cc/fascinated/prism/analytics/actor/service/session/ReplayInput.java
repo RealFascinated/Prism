@@ -12,6 +12,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -21,91 +22,133 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * Streams one actor's retained events into the replays of its kind, in replay order, one page at a time. Events are read
- * up to the receipt watermark and the event-time horizon, and a page never ends inside a group of equal timestamps: the
- * group is re-read whole in the next page, so ties are ordered by {@link ReplayEvent#ORDER} across page boundaries and
- * no event is fed twice.
+ * Streams the retained events of a batch of actors into the replays of their kind, in replay order, one page at a time.
+ * Events are read in ClickHouse's order of {@code (actor_id, timestamp)}, so one page holds a run of actors and each
+ * actor's events arrive in time order across pages. A page never ends inside a group of equal timestamps of one actor:
+ * that group is re-read whole in the next page, so ties are ordered by {@link ReplayEvent#ORDER} across page boundaries
+ * and no event is fed twice. Paging compares actor IDs only inside ClickHouse, so it follows ClickHouse's byte order.
  */
 @Component
 public class ReplayInput {
 
 	/**
-	 * Rows per page when the events of one actor are read. Every page scans the actor's remaining events again, so a small
-	 * page makes a long history slow, while a page is held in memory whole, so it cannot grow without limit.
+	 * Rows per page when a batch's events are read. Every page scans the batch's remaining events again, so a small page
+	 * makes a long history slow, while a page is held in memory whole, so it cannot grow without limit.
 	 */
 	static final int PAGE_SIZE_LIMIT = 50_000;
 
-	private static final String PAGE_QUERY_HEAD = "SELECT toUnixTimestamp64Milli(timestamp) AS at_ms, "
+	private static final String PAGE_QUERY_HEAD = "SELECT actor_id, toUnixTimestamp64Milli(timestamp) AS at_ms, "
 		+ "toUnixTimestamp64Milli(received_at) AS received_ms, event_name, ";
 
+	/**
+	 * The page query after its property expression. The cursor is exclusive: the page starts at the first event after
+	 * {@code (cursorActorId, cursorAt)}, and the start cursor sits one millisecond before the floor, so every actor's page
+	 * starts at the floor.
+	 */
 	private static final String PAGE_QUERY_TAIL = " AS properties_json "
 		+ "FROM events WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
-		+ "AND actor_id = {actorId:String} AND timestamp >= fromUnixTimestamp64Milli({from:Int64}) "
+		+ "AND actor_id IN {actorIds:Array(String)} "
+		+ "AND (actor_id > {cursorActorId:String} "
+		+ "OR (actor_id = {cursorActorId:String} AND timestamp > fromUnixTimestamp64Milli({cursorAt:Int64}))) "
+		+ "AND timestamp >= fromUnixTimestamp64Milli({floor:Int64}) "
 		+ "AND timestamp < fromUnixTimestamp64Milli({until:Int64}) "
 		+ "AND received_at < fromUnixTimestamp64Milli({horizon:Int64}) "
 		+ "AND (empty({names:Array(String)}) OR has({names:Array(String)}, event_name)) "
-		+ "ORDER BY timestamp LIMIT {limit:UInt64}";
+		+ "ORDER BY actor_id, timestamp LIMIT {limit:UInt64}";
 
 	private final Client client;
 	private final ObjectMapper objectMapper;
+	private final int pageRows;
 
 	/**
-	 * Creates the input.
+	 * Creates the input with the production page size.
 	 *
 	 * @param client the default ClickHouse client
 	 * @param objectMapper decodes the event properties
 	 */
+	@Autowired
 	public ReplayInput(Client client, ObjectMapper objectMapper) {
-		this.client = client;
-		this.objectMapper = objectMapper;
+		this(client, objectMapper, PAGE_SIZE_LIMIT);
 	}
 
 	/**
-	 * Replays every retained event of one actor under the kind's rules and returns one result per replay, in the order
-	 * the rules declare their streams. A kind with no mode has no replays and no results.
+	 * Creates the input with an explicit page size, so tests can cut pages inside actors, groups and between them.
 	 *
-	 * @param projectId the project the actor belongs to
+	 * @param client the default ClickHouse client
+	 * @param objectMapper decodes the event properties
+	 * @param pageRows the most rows one page reads, at least one
+	 */
+	ReplayInput(Client client, ObjectMapper objectMapper, int pageRows) {
+		this.client = client;
+		this.objectMapper = objectMapper;
+		this.pageRows = pageRows;
+	}
+
+	/**
+	 * Replays every retained event of each actor of a batch under the kind's rules, and returns each actor's replay
+	 * results in the order the rules declare their streams. An actor with no events still gets its results, and a kind
+	 * with no mode gives every actor an empty list.
+	 *
+	 * @param projectId the project the actors belong to
 	 * @param actorKind the actor kind
-	 * @param actorId the actor
+	 * @param actorIds the actors, each listed once
 	 * @param rules the rules to replay under
 	 * @param floor the oldest event time that is still retained, in epoch milliseconds
 	 * @param horizon the receipt watermark and event-time horizon, in epoch milliseconds; only events at or before it are
 	 *                replayed
-	 * @return the replay results, one per stream or one for an inactivity kind
+	 * @return the replay results of every actor, keyed by actor ID
 	 */
-	public List<SessionReplay.Result> replayActor(UUID projectId, String actorKind, String actorId, ActorRules rules,
-		long floor, long horizon) {
-		List<Lane> lanes = lanes(rules);
-		if (lanes.isEmpty()) {
-			return List.of();
+	public Map<String, List<SessionReplay.Result>> replayActors(UUID projectId, String actorKind, List<String> actorIds,
+		ActorRules rules, long floor, long horizon) {
+		Map<String, List<SessionReplay.Result>> resultsByActor = HashMap.newHashMap(actorIds.size());
+		List<Lane> templateLanes = lanes(rules);
+		if (templateLanes.isEmpty()) {
+			for (String actorId : actorIds) {
+				resultsByActor.put(actorId, List.of());
+			}
+			return resultsByActor;
 		}
-		List<String> filter = queriedNames(lanes);
-		String pageQuery = pageQuery(lanes);
+		List<String> filter = queriedNames(templateLanes);
+		String pageQuery = pageQuery(templateLanes);
+		Map<String, List<Lane>> lanesByActor = HashMap.newHashMap(actorIds.size());
+		for (String actorId : actorIds) {
+			lanesByActor.put(actorId, lanes(rules));
+		}
 
-		long cursor = floor;
+		Cursor cursor = new Cursor("", floor - 1);
 		while (true) {
-			List<Row> page = readPage(pageQuery, projectId, actorKind, actorId, filter, cursor, horizon + 1,
-				horizon, PAGE_SIZE_LIMIT);
-			if (page.size() < PAGE_SIZE_LIMIT) {
-				feed(lanes, page);
+			List<Row> page = readPage(pageQuery, projectId, actorKind, actorIds, filter, cursor, horizon + 1, floor,
+				horizon, pageRows);
+			if (page.size() < pageRows) {
+				feed(lanesByActor, page);
 				break;
 			}
-			long lastAt = page.getLast().at();
-			if (page.getFirst().at() == lastAt) {
-				List<Row> wholeGroup = readPage(pageQuery, projectId, actorKind, actorId, filter, lastAt, lastAt + 1,
-					horizon, Long.MAX_VALUE);
-				feed(lanes, wholeGroup);
-				cursor = lastAt + 1;
+			Row tail = page.getLast();
+			int completeCount = page.size();
+			while (completeCount > 0 && page.get(completeCount - 1).sameGroup(tail)) {
+				completeCount--;
+			}
+			if (completeCount == 0) {
+				List<Row> wholeGroup = readPage(pageQuery, projectId, actorKind, List.of(tail.actorId()), filter,
+					new Cursor(tail.actorId(), tail.at() - 1), tail.at() + 1, floor, horizon, Long.MAX_VALUE);
+				feed(lanesByActor, wholeGroup);
+				cursor = new Cursor(tail.actorId(), tail.at());
 				continue;
 			}
-			List<Row> complete = page.stream().filter((row) -> row.at() < lastAt).toList();
-			feed(lanes, complete);
-			cursor = lastAt;
+			List<Row> complete = page.subList(0, completeCount);
+			feed(lanesByActor, complete);
+			Row last = complete.getLast();
+			cursor = new Cursor(last.actorId(), last.at());
 		}
-		return lanes.stream().map((lane) -> lane.replay().finish(horizon)).toList();
+		for (Map.Entry<String, List<Lane>> entry : lanesByActor.entrySet()) {
+			resultsByActor.put(entry.getKey(), entry.getValue().stream().map((lane) -> lane.replay().finish(horizon))
+				.toList());
+		}
+		return resultsByActor;
 	}
 
 	/**
@@ -163,28 +206,63 @@ public class ReplayInput {
 		return "concat('{', arrayStringConcat([" + pairs + "], ','), '}')";
 	}
 
-	private List<Row> readPage(String pageQuery, UUID projectId, String actorKind, String actorId, List<String> names,
-		long from, long until, long horizon, long limit) {
+	/**
+	 * Reads one page of events of the actors after a cursor, in {@code (actor_id, timestamp)} order.
+	 *
+	 * @param pageQuery the page query for the keys the lanes read
+	 * @param projectId the project the actors belong to
+	 * @param actorKind the actor kind
+	 * @param actorIds the actors to read
+	 * @param names the event names to read, or an empty list for every event
+	 * @param cursor the exclusive position the page starts after
+	 * @param until the exclusive upper bound of event time, in epoch milliseconds
+	 * @param floor the oldest event time that is still retained, in epoch milliseconds
+	 * @param horizon the receipt watermark, in epoch milliseconds
+	 * @param limit the most rows to return
+	 * @return the rows of the page
+	 */
+	private List<Row> readPage(String pageQuery, UUID projectId, String actorKind, List<String> actorIds,
+		List<String> names, Cursor cursor, long until, long floor, long horizon, long limit) {
 		List<Row> rows = new ArrayList<>();
 		for (GenericRecord record : client.queryAll(pageQuery, Map.of("projectId", projectId.toString(),
-			"actorKind", actorKind, "actorId", actorId, "names", names, "from", from, "until", until,
-			"horizon", horizon, "limit", limit), ClickHouseQuerySettings.withoutStatistics())) {
-			rows.add(new Row(record.getLong("at_ms"), record.getLong("received_ms"), record.getString("event_name"),
+			"actorKind", actorKind, "actorIds", actorIds, "cursorActorId", cursor.actorId(), "cursorAt", cursor.at(),
+			"names", names, "until", until, "floor", floor, "horizon", horizon, "limit", limit),
+			ClickHouseQuerySettings.withoutStatistics())) {
+			rows.add(new Row(record.getString("actor_id"), record.getLong("at_ms"), record.getLong("received_ms"),
+				record.getString("event_name"),
 				ReplayEvent.canonicalProperties(decodeProperties(record.getString("properties_json")))));
 		}
 		return rows;
 	}
 
 	/**
-	 * Feeds one page of complete timestamp groups to every lane, each lane in replay order.
+	 * Feeds complete timestamp groups to the lanes of each actor in the rows, each lane in replay order. Rows of one actor
+	 * keep their time order, and actors do not share lanes. Every actor of the batch is fed, even with no rows in this page,
+	 * so each replay sees the same sequence of feeds however the pages fall.
 	 *
-	 * @param lanes the replays
-	 * @param page the rows, in timestamp order
+	 * @param lanesByActor the replays of every actor of the batch
+	 * @param rows the rows, in {@code (actor_id, timestamp)} order
 	 */
-	private static void feed(List<Lane> lanes, List<Row> page) {
+	private static void feed(Map<String, List<Lane>> lanesByActor, List<Row> rows) {
+		Map<String, List<Row>> rowsByActor = new HashMap<>();
+		for (Row row : rows) {
+			rowsByActor.computeIfAbsent(row.actorId(), (actorId) -> new ArrayList<>()).add(row);
+		}
+		for (Map.Entry<String, List<Lane>> entry : lanesByActor.entrySet()) {
+			feedActor(entry.getValue(), rowsByActor.getOrDefault(entry.getKey(), List.of()));
+		}
+	}
+
+	/**
+	 * Feeds one actor's rows to each of its lanes, in replay order.
+	 *
+	 * @param lanes the replays of the actor
+	 * @param rows the actor's rows, in time order
+	 */
+	private static void feedActor(List<Lane> lanes, List<Row> rows) {
 		for (Lane lane : lanes) {
 			List<ReplayEvent> events = new ArrayList<>();
-			for (Row row : page) {
+			for (Row row : rows) {
 				if (lane.accepts(row.name())) {
 					events.add(new ReplayEvent(row.at(), row.receivedAt(), lane.roleOf(row.name()),
 						lane.partitionOf(row.properties()), row.properties()));
@@ -318,13 +396,33 @@ public class ReplayInput {
 	}
 
 	/**
+	 * The position a page reads after: the last event already fed, identified by its actor and event time in milliseconds.
+	 *
+	 * @param actorId the actor of the last event fed
+	 * @param at the event time of the last event fed, in epoch milliseconds
+	 */
+	private record Cursor(String actorId, long at) {
+	}
+
+	/**
 	 * One stored event as the replay reads it.
 	 *
+	 * @param actorId the actor the event is for
 	 * @param at the event time in epoch milliseconds
 	 * @param receivedAt the receipt time in epoch milliseconds
 	 * @param name the event name
 	 * @param properties the decoded properties
 	 */
-	private record Row(long at, long receivedAt, String name, Map<String, Object> properties) {
+	private record Row(String actorId, long at, long receivedAt, String name, Map<String, Object> properties) {
+
+		/**
+		 * Tells whether two rows are the same timestamp group: one actor at one event time.
+		 *
+		 * @param other the row to compare with
+		 * @return whether both rows belong to the same actor and event time
+		 */
+		boolean sameGroup(Row other) {
+			return at == other.at && actorId.equals(other.actorId);
+		}
 	}
 }

@@ -242,10 +242,10 @@ public class SessionPublisher {
 			for (List<String> batch : SessionReader.readBatches(dirtyActors)) {
 				Map<String, List<SessionRow>> storedByActor = sessionReader.newestVersionsOfActors(projectId,
 					actorKind, batch);
+				Map<String, List<SessionReplay.Result>> replayedByActor = replayInput.replayActors(projectId, actorKind,
+					batch, rules, floor.toEpochMilli(), horizon.toEpochMilli());
 				for (String actorId : batch) {
-					List<SessionInterval> replayed = topology.build(projectId, rules,
-						replayInput.replayActor(projectId, actorKind, actorId, rules, floor.toEpochMilli(),
-							horizon.toEpochMilli()));
+					List<SessionInterval> replayed = topology.build(projectId, rules, replayedByActor.get(actorId));
 					if (replayed.stream().anyMatch(SessionInterval::isIncomplete)) {
 						openedActors.add(actorId);
 					} else {
