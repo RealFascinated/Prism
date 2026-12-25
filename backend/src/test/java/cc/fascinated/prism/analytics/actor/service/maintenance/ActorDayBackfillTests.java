@@ -11,6 +11,7 @@ import cc.fascinated.prism.analytics.clickhouse.maintenance.ClickHouseMutations;
 import cc.fascinated.prism.analytics.clickhouse.maintenance.ProjectEventMaintenance;
 import cc.fascinated.prism.analytics.clickhouse.rebuild.EventsRebuildGate;
 import cc.fascinated.prism.analytics.clickhouse.rebuild.EventsRebuildPhase;
+import cc.fascinated.prism.analytics.ingest.service.KnownSeriesCache;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import cc.fascinated.prism.support.EventFixtures;
 import cc.fascinated.prism.support.ClickHouseTestDatabase;
@@ -140,7 +141,8 @@ class ActorDayBackfillTests {
 		backfillRetained(projectB, "actor", TODAY);
 
 		new ProjectEventMaintenance(client, new ClickHouseMutations(client),
-			new EventsRebuildGate(() -> EventsRebuildPhase.DONE, () -> false)).updateRetention(projectA, 5);
+			new EventsRebuildGate(() -> EventsRebuildPhase.DONE, () -> false), new KnownSeriesCache())
+			.updateRetention(projectA, 5);
 
 		assertThat(retentionsOf(projectA)).containsExactly(5);
 		assertThat(retentionsOf(projectB)).containsExactly(30);

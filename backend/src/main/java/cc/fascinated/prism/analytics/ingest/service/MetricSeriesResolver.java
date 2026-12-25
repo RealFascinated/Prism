@@ -58,17 +58,20 @@ public class MetricSeriesResolver {
 	private final Client client;
 	private final IngestProperties properties;
 	private final MetricKindRegistry kindRegistry;
+	private final KnownSeriesCache knownSeries;
 
-	public MetricSeriesResolver(Client client, IngestProperties properties, MetricKindRegistry kindRegistry) {
+	public MetricSeriesResolver(Client client, IngestProperties properties, MetricKindRegistry kindRegistry,
+		KnownSeriesCache knownSeries) {
 		this.client = client;
 		this.properties = properties;
 		this.kindRegistry = kindRegistry;
+		this.knownSeries = knownSeries;
 	}
 
 	/**
-	 * Assigns every point to a series. Existing series are read with one query for the whole batch; the current series counts
-	 * are read only when the batch has a new series. Batches that run at the same time do not see each other's new series, so the limits can be
-	 * exceeded by the size of one batch.
+	 * Assigns every point to a series. Series that are not remembered are read with one query for the whole batch; the
+	 * current series counts are read only when the batch has a new series. Batches that run at the same time do not see
+	 * each other's new series, so the limits can be exceeded by the size of one batch.
 	 *
 	 * @param projectId the project the points belong to
 	 * @param points    validated points, may be empty
@@ -166,29 +169,41 @@ public class MetricSeriesResolver {
 	}
 
 	/**
-	 * Reads which of the batch's series exist. The series counts that enforce the limits are read, with a second query that
-	 * reads the series once for every metric and the project,
-	 * only when at least one series of the batch is new, because only a new series is checked against a limit. Only
-	 * series seen within the last {@value #ACTIVE_WINDOW_DAYS} days are counted, so series that stopped reporting free
-	 * their place, while the existence lookup still returns every stored series: a series that reappears keeps its
-	 * identity and is not checked against a limit. The writer stamps {@code last_seen} on every series of every batch,
-	 * which makes a reappearing series active again. The overflow series is left out of the counts so it never uses up
-	 * the limit.
+	 * Reads which of the batch's series exist, skipping the series {@link KnownSeriesCache} remembers, so a batch of
+	 * remembered series sends no query at all. The series counts that enforce the limits are read with a second query,
+	 * once for every metric and the project, only when at least one series of the batch is new, because only a new
+	 * series is checked against a limit. Only series seen within the last {@value #ACTIVE_WINDOW_DAYS} days are counted,
+	 * so series that stopped reporting free their place, while the existence lookup still returns every stored series: a
+	 * series that reappears keeps its identity and is not checked against a limit. The writer stamps {@code last_seen} on
+	 * every series of every batch, which makes a reappearing series active again. The overflow series is left out of the
+	 * counts so it never uses up the limit. The generation is read before the first lookup, so a series deleted while
+	 * the lookup runs is not remembered.
 	 */
 	private Known readKnown(UUID projectId, List<Fingerprinted> entries) {
+		long generation = knownSeries.generation();
 		Set<Long> distinctFingerprints = new HashSet<>();
 		List<String> metrics = new ArrayList<>();
 		List<BigInteger> fingerprints = new ArrayList<>();
+		Map<Long, MetricKind> kinds = new HashMap<>();
 		for (Fingerprinted entry : entries) {
 			if (distinctFingerprints.add(entry.fingerprint())) {
-				metrics.add(entry.point().name());
-				fingerprints.add(new BigInteger(Long.toUnsignedString(entry.fingerprint())));
+				MetricKind remembered = knownSeries.kindOf(projectId, entry.point().name(), entry.fingerprint());
+				if (remembered != null) {
+					kinds.put(entry.fingerprint(), remembered);
+				} else {
+					metrics.add(entry.point().name());
+					fingerprints.add(new BigInteger(Long.toUnsignedString(entry.fingerprint())));
+				}
 			}
 		}
-		Map<Long, MetricKind> kinds = new HashMap<>();
-		for (GenericRecord row : queryAll(EXISTING_SERIES, Map.of("project", projectId, "metrics", metrics,
-			"fingerprints", fingerprints))) {
-			kinds.put(Long.parseUnsignedLong(row.getString("fingerprint")), MetricKind.fromWireName(row.getString("kind")));
+		if (!metrics.isEmpty()) {
+			for (GenericRecord row : queryAll(EXISTING_SERIES, Map.of("project", projectId, "metrics", metrics,
+				"fingerprints", fingerprints))) {
+				long fingerprint = Long.parseUnsignedLong(row.getString("fingerprint"));
+				MetricKind kind = MetricKind.fromWireName(row.getString("kind"));
+				kinds.put(fingerprint, kind);
+				knownSeries.remember(generation, projectId, row.getString("metric"), fingerprint, kind);
+			}
 		}
 		Set<String> newNames = new LinkedHashSet<>();
 		for (Fingerprinted entry : entries) {

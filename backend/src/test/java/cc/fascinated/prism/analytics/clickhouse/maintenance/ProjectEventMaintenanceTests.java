@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.clickhouse.rebuild.EventsRebuildGate;
 import cc.fascinated.prism.analytics.clickhouse.rebuild.EventsRebuildPhase;
+import cc.fascinated.prism.analytics.ingest.service.KnownSeriesCache;
 import cc.fascinated.prism.support.ClickHouseTestDatabase;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
@@ -41,7 +42,7 @@ class ProjectEventMaintenanceTests {
 	void clearData() {
 		database.clear();
 		maintenance = new ProjectEventMaintenance(client, new ClickHouseMutations(client),
-			new EventsRebuildGate(() -> EventsRebuildPhase.DONE, () -> false));
+			new EventsRebuildGate(() -> EventsRebuildPhase.DONE, () -> false), new KnownSeriesCache());
 	}
 
 	@Test
