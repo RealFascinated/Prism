@@ -50,9 +50,10 @@ canonical_string() {
 }
 
 # Prints one platform's manifest entry as a JSON object.
-# Arguments: path of the jar relative to the manifest URL, sha256 hex digest, byte size.
+# Arguments: path of the jar relative to the manifest URL, sha256 hex digest, byte size, base64 signature.
 platform_entry() {
-	jq -n --arg file "$1" --arg sha256 "$2" --argjson size "$3" '{file: $file, sha256: $sha256, size: $size}'
+	jq -n --arg file "$1" --arg sha256 "$2" --argjson size "$3" --arg signature "$4" \
+		'{file: $file, sha256: $sha256, size: $size, signature: $signature}'
 }
 
 # Verifies one platform's signature as it appears in the manifest file, so the check covers the uploaded bytes and not
@@ -105,9 +106,12 @@ readonly VERIFY_CANONICAL_FILE="$WORK_DIRECTORY/verify.canonical"
 readonly VERIFY_SIGNATURE_FILE="$WORK_DIRECTORY/verify.sig.bin"
 mkdir "$STAGING_DIRECTORY"
 
-# Copies each shaded jar into staging under its published name and records its checksum and size.
-platform_ids=()
-platform_entries=()
+# The private key is written with printf (no argv exposure) and deleted as soon as every platform is signed.
+umask 077
+printf '%s\n' "$PLUGINS_SIGNING_KEY" >"$PRIVATE_KEY_FILE"
+
+# Stages each shaded jar under its published name, signs it, and adds its manifest entry.
+platforms_json='{}'
 for platform in $PLATFORMS; do
 	source_jar="$JARS_DIRECTORY/$platform-$VERSION-all.jar"
 	if [ ! -f "$source_jar" ]; then
@@ -119,35 +123,19 @@ for platform in $PLATFORMS; do
 	sha256="$(sha256sum "$STAGING_DIRECTORY/$published_name" | cut -d' ' -f1)"
 	size="$(wc -c <"$STAGING_DIRECTORY/$published_name" | tr -d ' ')"
 	# The manifest sits at minecraft/manifest.json, so each file path is relative to that and includes the version folder.
-	platform_ids+=("$platform")
-	platform_entries+=("$(platform_entry "$VERSION/$published_name" "$sha256" "$size")")
-done
-
-# The private key is written with printf (no argv exposure) and deleted as soon as every platform is signed.
-umask 077
-printf '%s\n' "$PLUGINS_SIGNING_KEY" >"$PRIVATE_KEY_FILE"
-for ((index = 0; index < ${#platform_ids[@]}; index++)); do
-	platform="${platform_ids[index]}"
-	entry="${platform_entries[index]}"
-	canonical_string "$platform" "$VERSION" "$(jq -r '.file' <<<"$entry")" "$(jq -r '.sha256' <<<"$entry")" \
-		"$(jq -r '.size' <<<"$entry")" >"$WORK_DIRECTORY/$platform.canonical"
+	file="$VERSION/$published_name"
+	canonical_string "$platform" "$VERSION" "$file" "$sha256" "$size" >"$WORK_DIRECTORY/$platform.canonical"
 	openssl pkeyutl -sign -rawin -inkey "$PRIVATE_KEY_FILE" -in "$WORK_DIRECTORY/$platform.canonical" -out "$SIGNATURE_BINARY"
 	# The published signature is the raw 64-byte Ed25519 signature as one line of base64.
 	signature="$(openssl base64 -A -in "$SIGNATURE_BINARY")"
-	platform_entries[index]="$(jq --arg signature "$signature" '. + {signature: $signature}' <<<"$entry")"
+	entry="$(platform_entry "$file" "$sha256" "$size" "$signature")"
+	platforms_json="$(jq --arg platform "$platform" --argjson entry "$entry" '. + {($platform): $entry}' <<<"$platforms_json")"
 done
 rm -f "$PRIVATE_KEY_FILE"
 
 released_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-platform_json="$(
-	args=()
-	for ((index = 0; index < ${#platform_ids[@]}; index++)); do
-		args+=(--argjson "${platform_ids[index]}" "${platform_entries[index]}")
-	done
-	jq -n "${args[@]}" --arg version "$VERSION" --arg releasedAt "$released_at" \
-		'{version: $version, releasedAt: $releasedAt, platforms: {paper: $paper, velocity: $velocity, bungeecord: $bungeecord}}'
-)"
-printf '%s\n' "$platform_json" >"$MANIFEST_FILE"
+jq -n --arg version "$VERSION" --arg releasedAt "$released_at" --argjson platforms "$platforms_json" \
+	'{version: $version, releasedAt: $releasedAt, platforms: $platforms}' >"$MANIFEST_FILE"
 
 for platform in $PLATFORMS; do
 	verify_platform_signature "$platform" "$MANIFEST_FILE"

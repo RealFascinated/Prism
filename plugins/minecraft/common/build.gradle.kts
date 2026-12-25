@@ -9,6 +9,8 @@ dependencies {
 	implementation(libs.configurate.yaml)
 	compileOnly(libs.adventure.api)
 	compileOnly(libs.adventure.plain)
+	compileOnly(libs.floodgate.api)
+	compileOnly(libs.geyser.api)
 	testFixturesApi(libs.prism.client)
 	testFixturesApi(libs.adventure.api)
 	testFixturesImplementation(libs.adventure.plain)

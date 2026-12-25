@@ -14,6 +14,7 @@ import cc.fascinated.prism.minecraft.paper.entry.EntryOwnership.Forwarding;
 import cc.fascinated.prism.minecraft.paper.entry.EntryOwnership.ForwardingFlags;
 import cc.fascinated.prism.minecraft.paper.support.PaperTestSupport;
 import cc.fascinated.prism.minecraft.support.MemoryConfigStore;
+import cc.fascinated.prism.minecraft.support.PluginHarness;
 import cc.fascinated.prism.minecraft.status.PluginFault;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -95,7 +96,7 @@ class EntryOwnershipTest {
 	void resolveReadsTheConfigAndShowsGuidanceWhenAutoCannotDecide() {
 		PaperTestSupport.FakeScheduler scheduler = new PaperTestSupport.FakeScheduler();
 		MemoryConfigStore configStore = new MemoryConfigStore(PaperTestSupport.configText(true));
-		PluginRuntime<PaperConfig> runtime = PaperTestSupport.runtime(scheduler, new PaperTestSupport.RecordingLog(), configStore);
+		PluginRuntime<PaperConfig> runtime = PaperTestSupport.runtime(scheduler, new PluginHarness.RecordingLog(), configStore);
 		runtime.reload();
 		EntryOwnership ownership = new EntryOwnership(runtime, scheduler, serverRoot);
 
@@ -115,7 +116,7 @@ class EntryOwnershipTest {
 	void resolveDisablesEntriesWhenTheConfigIsUnusable() {
 		PaperTestSupport.FakeScheduler scheduler = new PaperTestSupport.FakeScheduler();
 		MemoryConfigStore configStore = new MemoryConfigStore("prism:\n  url: \"https://analytics.example.com/api\"\n");
-		PluginRuntime<PaperConfig> runtime = PaperTestSupport.runtime(scheduler, new PaperTestSupport.RecordingLog(), configStore);
+		PluginRuntime<PaperConfig> runtime = PaperTestSupport.runtime(scheduler, new PluginHarness.RecordingLog(), configStore);
 		runtime.reload();
 		EntryOwnership ownership = new EntryOwnership(runtime, scheduler, serverRoot);
 

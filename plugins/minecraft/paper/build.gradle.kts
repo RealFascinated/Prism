@@ -37,8 +37,6 @@ dependencies {
 	implementation(libs.prism.client)
 	implementation(libs.configurate.yaml)
 	compileOnly(libs.paper.api)
-	compileOnly(libs.floodgate.api)
-	compileOnly(libs.geyser.api)
 	compileOnly(libs.viaversion.api)
 	compileOnly(libs.nuvotifier.api)
 	compileOnly(libs.nuvotifier.bukkit)

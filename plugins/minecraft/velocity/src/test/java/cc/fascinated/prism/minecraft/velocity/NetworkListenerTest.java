@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cc.fascinated.prism.client.Point;
+import cc.fascinated.prism.minecraft.entry.BedrockDetector;
 import cc.fascinated.prism.minecraft.entry.PlatformDetector;
 import cc.fascinated.prism.minecraft.entry.ProxyLinkMessage;
 import cc.fascinated.prism.minecraft.support.PluginHarness;
@@ -15,7 +16,6 @@ import com.velocitypowered.api.event.connection.PostLoginEvent;
 import com.velocitypowered.api.event.player.KickedFromServerEvent;
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
 import com.velocitypowered.api.network.ProtocolVersion;
-import com.velocitypowered.api.plugin.PluginManager;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
@@ -168,11 +168,7 @@ final class NetworkListenerTest {
 	}
 
 	private NetworkListener start(boolean geoEnabled) {
-		PluginManager plugins = fake(PluginManager.class, (proxy, method, arguments) -> {
-			assertEquals("getPlugin", method.getName());
-			return Optional.empty();
-		});
-		return start(geoEnabled, BedrockDetector.create(plugins, new PluginHarness.RecordingLog()));
+		return start(geoEnabled, BedrockDetector.create(false, false, new PluginHarness.RecordingLog()));
 	}
 
 	private NetworkListener start(boolean geoEnabled, PlatformDetector platformDetector) {

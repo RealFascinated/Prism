@@ -8,6 +8,7 @@ import cc.fascinated.prism.minecraft.bungee.platform.BungeeScheduler;
 import cc.fascinated.prism.minecraft.config.ProxyConfig;
 import cc.fascinated.prism.minecraft.config.DiskConfigStore;
 import cc.fascinated.prism.minecraft.destination.PrismClientDestination;
+import cc.fascinated.prism.minecraft.entry.BedrockDetector;
 import cc.fascinated.prism.minecraft.entry.ProxyLinkMessage;
 import cc.fascinated.prism.minecraft.lifecycle.PluginActivity;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
@@ -58,7 +59,8 @@ public final class PrismBungee extends Plugin {
 			COMMAND_NAME
 		);
 		runtime = new PluginRuntime<>(platform);
-		network = new NetworkListener(runtime, () -> shuttingDown, BedrockDetector.create(proxy.getPluginManager(), log));
+		network = new NetworkListener(runtime, () -> shuttingDown, BedrockDetector.create(proxy.getPluginManager().getPlugin("floodgate") != null,
+			proxy.getPluginManager().getPlugin("Geyser-BungeeCord") != null, log));
 		proxy.registerChannel(ProxyLinkMessage.CHANNEL);
 		proxy.getPluginManager().registerListener(this, network);
 		BungeeCommands.register(this, runtime, COMMAND_NAME);

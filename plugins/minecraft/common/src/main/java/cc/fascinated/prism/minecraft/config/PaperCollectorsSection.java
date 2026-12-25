@@ -1,7 +1,6 @@
 package cc.fascinated.prism.minecraft.config;
 
 import java.time.Duration;
-import java.util.Objects;
 
 /** The {@code collectors} section of a Paper backend: every server reading it sends. */
 @ConfigSection
@@ -27,23 +26,4 @@ public final class PaperCollectorsSection {
 
 	@ConfigKey(comment = "World size on disk.")
 	public WorldSizeSection worldSize = new WorldSizeSection();
-
-	@Override
-	public boolean equals(Object other) {
-		if (!(other instanceof PaperCollectorsSection otherCollectors)) {
-			return false;
-		}
-		return online.equals(otherCollectors.online)
-			&& ticks.equals(otherCollectors.ticks)
-			&& memory.equals(otherCollectors.memory)
-			&& gc.equals(otherCollectors.gc)
-			&& worlds.equals(otherCollectors.worlds)
-			&& mobs.equals(otherCollectors.mobs)
-			&& worldSize.equals(otherCollectors.worldSize);
-	}
-
-	@Override
-	public int hashCode() {
-		return Objects.hash(online, ticks, memory, gc, worlds, mobs, worldSize);
-	}
 }

@@ -7,7 +7,6 @@ import cc.fascinated.prism.minecraft.destination.PrismDestination;
 import cc.fascinated.prism.minecraft.lifecycle.BackendLifecycle;
 import cc.fascinated.prism.minecraft.lifecycle.PluginActivity;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
-import cc.fascinated.prism.minecraft.platform.PluginLog;
 import cc.fascinated.prism.minecraft.platform.PluginPlatform;
 import cc.fascinated.prism.minecraft.platform.PluginScheduler;
 import cc.fascinated.prism.minecraft.support.PluginHarness;
@@ -54,13 +53,13 @@ public final class PaperTestSupport {
 	 * @param configStore the config file the runtime loads
 	 * @return a runtime that has not been enabled
 	 */
-	public static PluginRuntime<PaperConfig> runtime(FakeScheduler scheduler, RecordingLog log, ConfigStore configStore) {
+	public static PluginRuntime<PaperConfig> runtime(FakeScheduler scheduler, PluginHarness.RecordingLog log, ConfigStore configStore) {
 		return runtime(scheduler, log, configStore, (config) -> new PluginHarness.FakeDestination(
 			config, ConnectionState.OK, PluginHarness.FakeDestination::accepted));
 	}
 
 	public static PluginRuntime<PaperConfig> runtime(
-		FakeScheduler scheduler, RecordingLog log, ConfigStore configStore, Function<PaperConfig, PrismDestination> destinationFactory
+		FakeScheduler scheduler, PluginHarness.RecordingLog log, ConfigStore configStore, Function<PaperConfig, PrismDestination> destinationFactory
 	) {
 		return new PluginRuntime<>(new PluginPlatform<>(
 			PaperConfig.class,
@@ -137,21 +136,6 @@ public final class PaperTestSupport {
 				this.interval = interval;
 				this.task = task;
 			}
-		}
-	}
-
-	/** A console that keeps every line it was given. */
-	public static final class RecordingLog implements PluginLog {
-
-		public final List<String> warnings = new ArrayList<>();
-
-		@Override
-		public void info(String message) {
-		}
-
-		@Override
-		public void warn(String message) {
-			warnings.add(message);
 		}
 	}
 }
