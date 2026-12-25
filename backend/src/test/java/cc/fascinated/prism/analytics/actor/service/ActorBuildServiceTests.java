@@ -281,7 +281,7 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void aKindWithoutSessionsAdvancesCoverageWithoutScanningItsReceipts() {
+	void anIdleKindWithoutSessionsKeepsAdvancingItsCoverageWithoutPublishing() {
 		UUID projectId = projectWithKind(NONE_RULES);
 		Instant firstAt = Instant.parse("2026-12-02T12:00:00Z");
 		buildAt(firstAt).runBatch(ALL_KINDS);
@@ -347,6 +347,7 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 		buildAt(switchAt.plus(buildProperties.readerLifetime()).plus(Duration.ofDays(1))).runBatch(ALL_KINDS);
 		assertThat(storedSessionRows(projectId)).isZero();
 	}
+
 	@Test
 	void anOpenActorIsTrackedAndKeepsPublishingAsItsSessionGrows() {
 		UUID projectId = projectWithKind();
