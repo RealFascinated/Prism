@@ -13,7 +13,8 @@ import java.util.concurrent.RejectedExecutionException;
  *
  * <p>A configuration fault (unauthorized, archived project, setup, wrong URL) makes the client discard the batch and
  * wait 60 seconds before the next real batch is tried as a probe; the wait doubles to 5 minutes while the fault repeats.
- * A transient fault (unreachable, temporarily unavailable) waits 30 seconds and doubles the same way. Any reply that
+ * A transient fault (unreachable, temporarily unavailable) waits 30 seconds for a batch given up on and doubles the same
+ * way; retries within one batch do not double it. Any reply that
  * is not a fault clears the fault and resets both waits; the history of the last success and error is kept.
  *
  * <p>A deleted server ({@link ConnectionState#SERVER_DELETED}) is terminal: it has no wait and nothing clears it.
@@ -96,7 +97,8 @@ public final class DeliveryMonitor implements AutoCloseable {
 	}
 
 	/**
-	 * Records a connection fault and sets the deadline of the next batch.
+	 * Records a connection fault that ends a batch, and sets the deadline of the next batch. Each call doubles the wait of
+	 * its kind, so the wait grows with every batch given up on, not with every retry of one batch.
 	 *
 	 * @param state the fault; must be one of the faults, not {@link ConnectionState#OK}
 	 * @param error the problem behind the fault
@@ -119,6 +121,25 @@ public final class DeliveryMonitor implements AutoCloseable {
 			transientWait = doubled(transientWait);
 		}
 		update(state, health.lastSuccessAt(), error, now.plus(wait), now);
+	}
+
+	/**
+	 * Records a transient fault on a batch that will be retried. It shows the state, the error and a deadline like
+	 * {@link #recordFault}, but the transient wait is not doubled: the wait grows only when a batch is given up on.
+	 *
+	 * @param state the transient fault, {@link ConnectionState#UNREACHABLE} or {@link ConnectionState#TEMPORARILY_UNAVAILABLE}
+	 * @param error the problem behind the fault
+	 * @throws IllegalArgumentException when the state is not a transient fault
+	 */
+	public synchronized void recordRetryingFault(ConnectionState state, DeliveryError error) {
+		if (!isFault(state) || isConfigurationFault(state)) {
+			throw new IllegalArgumentException("state " + state + " is not a transient connection fault");
+		}
+		if (isTerminal(health.state())) {
+			return;
+		}
+		Instant now = clock.instant();
+		update(state, health.lastSuccessAt(), error, now.plus(transientWait), now);
 	}
 
 	/**

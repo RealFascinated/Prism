@@ -79,7 +79,8 @@ linked to a proxy. Keep the `ServerIdentity` for the life of the server so later
 `health()` reports the connection state (`OK`, `UNAUTHORIZED`, `PROJECT_ARCHIVED`,
 `UNREACHABLE`, `TEMPORARILY_UNAVAILABLE`, `SERVER_DELETED`, ...), when the state last changed, the last success and error, and
 when the next attempt is due. Configuration problems wait 60 seconds before the next attempt, doubling up to
-5 minutes; transient problems wait 30 seconds, doubling up to 5 minutes. Pass `healthListener` on the builder
+5 minutes; transient problems wait 30 seconds, doubling up to 5 minutes. The wait doubles each time a batch is given up
+on, not on every retry within a batch. Pass `healthListener` on the builder
 to be told when the state changes.
 
 `SERVER_DELETED` means Prism deleted the server ID. It is final: nothing is retried, registered or sent with that

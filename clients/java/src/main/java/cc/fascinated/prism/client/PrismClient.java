@@ -800,11 +800,12 @@ public final class PrismClient implements AutoCloseable {
 				}
 				PrismError transientError = new PrismError(PrismError.Reason.RETRIES_EXHAUSTED,
 					"gave up after " + (attempt + 1) + " attempts", statusCode, batch.size(), exception);
-				monitor.recordFault(state, deliveryErrorOf(transientError));
 				if (attempt >= maxRetries || lastTryOnClose) {
+					monitor.recordFault(state, deliveryErrorOf(transientError));
 					failBatch(batch, transientError);
 					return false;
 				}
+				monitor.recordRetryingFault(state, deliveryErrorOf(rejection));
 				countBatch(retries, batch, 1);
 				if (!sleepBeforeRetry(attempt)) {
 					abandonBatch(batch, exception);

@@ -16,6 +16,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -206,6 +207,20 @@ class PrismClientTest {
 		assertEquals(1, errors.size());
 		assertEquals(PrismError.Reason.RETRIES_EXHAUSTED, errors.get(0).reason());
 		assertEquals(1, errors.get(0).pointCount());
+	}
+
+	@Test
+	void regressionGivenUpBatchWaitsTheFirstTransientWaitNotTheRetryDoublings() {
+		for (int i = 0; i < 6; i++) {
+			scriptedStatuses.add(503);
+		}
+		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
+		client.queuePoint(new Point("doomed"));
+		client.flush();
+
+		assertEquals(6, requests.size());
+		Duration wait = Duration.between(Instant.now(), client.health().nextAttemptAt());
+		assertTrue(wait.compareTo(Duration.ofSeconds(29)) > 0 && wait.compareTo(Duration.ofSeconds(30)) <= 0, wait.toString());
 	}
 
 	static Stream<Arguments> rejectedBatchResponses() {
