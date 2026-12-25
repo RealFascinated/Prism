@@ -73,6 +73,7 @@ import {
 	saveDashboardDefinition,
 } from "@/lib/dashboards"
 import { resolveDashboardView } from "@/lib/dashboard-variables"
+import { replaceSearchPatcher } from "@/lib/replace-search"
 
 type DashboardViewerProps = {
 	projectId: string
@@ -210,11 +211,7 @@ function Controls({
 	const saveError =
 		editing && saveFailure?.panels === draft.panels ? saveFailure : null
 
-	const setSearch = (patch: Partial<DashboardViewSearch>) =>
-		void navigate({
-			search: (previous) => ({ ...previous, ...patch }),
-			replace: true,
-		})
+	const setSearch = replaceSearchPatcher(navigate)
 
 	const enterEditing = () => {
 		draft.reset(

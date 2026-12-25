@@ -2,11 +2,11 @@ import { pageTitle } from "@/lib/page-title"
 import { useNavigate, createFileRoute } from "@tanstack/react-router"
 import { ProjectNotFound } from "@/components/project-not-found"
 import { ProjectOverview } from "@/components/project-overview"
-import type { DashboardViewSearch } from "@/lib/dashboards"
 import { dashboardSearchSchema } from "@/lib/queries/dashboard-page"
 import { overviewDashboardQuery } from "@/lib/queries/dashboards"
 import { prefetchPageData } from "@/lib/queries/prefetch"
 import { useProject } from "@/lib/use-project"
+import { replaceSearchPatcher } from "@/lib/replace-search"
 
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/overview")({
 	validateSearch: dashboardSearchSchema,
@@ -34,6 +34,7 @@ function OverviewRoute() {
 	const { now } = Route.useLoaderData()
 	const search = Route.useSearch()
 	const navigate = useNavigate({ from: Route.fullPath })
+	const setSearch = replaceSearchPatcher(navigate)
 	const { project } = useProject(orgSlug, projectSlug)
 
 	if (!project) {
@@ -44,12 +45,7 @@ function OverviewRoute() {
 			projectId={project.id}
 			now={now}
 			search={search}
-			onSearchChange={(patch: Partial<DashboardViewSearch>) =>
-				void navigate({
-					search: (previous) => ({ ...previous, ...patch }),
-					replace: true,
-				})
-			}
+			onSearchChange={setSearch}
 		/>
 	)
 }

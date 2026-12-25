@@ -5,12 +5,9 @@ import { actorProfileQuery } from "@/lib/queries/actor-profile"
 import { pageTitle } from "@/lib/page-title"
 import { playerKind } from "@/lib/queries/players"
 import { guardPackPage } from "@/lib/pack-pages"
-import {
-	type GamePageSearch,
-	gamePageSearchSchema,
-	resolveGameRange,
-} from "@/lib/queries/game-page"
+import { gamePageSearchSchema, resolveGameRange } from "@/lib/queries/game-page"
 import { prefetchActorProfilePage } from "@/lib/queries/minecraft-prefetch"
+import { replaceSearchPatcher } from "@/lib/replace-search"
 
 export const Route = createFileRoute(
 	"/_app/$orgSlug/$projectSlug/players/$actorId"
@@ -56,6 +53,7 @@ function ActorProfileRoute() {
 	const { actorId } = Route.useParams()
 	const { project } = Route.useRouteContext()
 	const navigate = useNavigate({ from: Route.fullPath })
+	const setSearch = replaceSearchPatcher(navigate)
 	return (
 		<MinecraftOnboardingGate projectId={project.id}>
 			<ActorProfilePage
@@ -63,12 +61,7 @@ function ActorProfileRoute() {
 				now={now}
 				search={search}
 				actorId={actorId}
-				onSearchChange={(patch: Partial<GamePageSearch>) =>
-					void navigate({
-						search: (previous) => ({ ...previous, ...patch }),
-						replace: true,
-					})
-				}
+				onSearchChange={setSearch}
 			/>
 		</MinecraftOnboardingGate>
 	)
