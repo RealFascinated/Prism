@@ -38,7 +38,8 @@ public final class EventFixtures {
 	 * @param rows the rows as SQL value tuples: project, actor kind, event name, actor ID, timestamp, retention in days
 	 */
 	public static void insertStoredEvents(Client client, String... rows) {
-		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, retention_days) VALUES "
+		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, retention_days) "
+			+ SharedClickHouse.SYNCHRONOUS_INSERT + "VALUES "
 			+ String.join(", ", rows)).join();
 	}
 }
