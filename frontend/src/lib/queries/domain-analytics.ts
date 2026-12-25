@@ -276,8 +276,8 @@ export function newPlayersByLabel(
 
 /**
  * The whole-range figures of one domain from its per-day values. A day is observed when its new
- * players are known and settled when its returns are known. Eligible counts every entrant, settled
- * or not; returned and the return fraction only count settled days.
+ * players are known and settled when its returns are known. Eligible and returned only count settled
+ * days, so an unsettled day cannot drag the rate down; eligible is null when no day has settled.
  *
  * @param newPlayers the new players of each entry date, null where the date is not observed
  * @param returned the day 7 returns of each entry date, null while the date is unsettled
@@ -286,8 +286,7 @@ function wholeRangeOf(
 	newPlayers: readonly (number | null)[],
 	returned: readonly (number | null)[]
 ): Pick<DomainRow, "eligible" | "returned" | "immature"> {
-	let observedDays = 0
-	let entrants = 0
+	let settledDays = 0
 	let settledEntrants = 0
 	let settledReturned = 0
 	let immature = 0
@@ -295,19 +294,18 @@ function wholeRangeOf(
 		if (count === null) {
 			continue
 		}
-		observedDays += 1
-		entrants += count
 		// A day past the end of the returned series has not settled, like a null day.
 		const dayReturned = returned.at(day) ?? null
 		if (dayReturned === null) {
 			immature += 1
 		} else {
+			settledDays += 1
 			settledEntrants += count
 			settledReturned += dayReturned
 		}
 	}
 	return {
-		eligible: observedDays > 0 ? entrants : null,
+		eligible: settledDays > 0 ? settledEntrants : null,
 		returned: settledEntrants > 0 ? settledReturned : null,
 		immature,
 	}

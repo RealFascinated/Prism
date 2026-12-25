@@ -114,14 +114,14 @@ describe("domain rows", () => {
 
 	test.each<DerivationCase>([
 		{
-			name: "an immature day counts as immature and stays out of the return",
-			days: { newPlayers: [10, 4], returned: [3, null] },
-			expected: { eligible: 14, returned: 3, immature: 1, retention: 3 / 14 },
-		},
-		{
-			name: "all immature days leave the return unknown",
+			name: "all immature days leave the eligible count and the return unknown",
 			days: { newPlayers: [10, 4], returned: [null, null] },
-			expected: { eligible: 14, returned: null, immature: 2, retention: null },
+			expected: {
+				eligible: null,
+				returned: null,
+				immature: 2,
+				retention: null,
+			},
 		},
 		{
 			name: "zero entrants give zero eligible and no return fraction",
@@ -137,6 +137,21 @@ describe("domain rows", () => {
 			immature: row.immature,
 			retention: row.retention,
 		}).toEqual(expected)
+	})
+
+	test("regression: unsettled days stay out of the eligible count and the return rate", () => {
+		// Settled days: 10 entrants, 3 returned and 6 entrants, 2 returned. Day 2 is unsettled with 4 entrants.
+		const [row] = domainRowsOf(
+			rangeAnswer({
+				"play.example": { newPlayers: [10, 4, 6], returned: [3, null, 2] },
+			}),
+			new Map()
+		)
+
+		expect(row.eligible).toBe(16)
+		expect(row.returned).toBe(5)
+		expect(row.immature).toBe(1)
+		expect(row.retention).toBeCloseTo(5 / 16, 10)
 	})
 
 	test("a raw host with no registered domain is a domain row", () => {
