@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 
+import cc.fascinated.prism.analytics.actor.config.ActorBuildProperties;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Acquisition;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Identity;
@@ -22,11 +23,13 @@ import cc.fascinated.prism.analytics.actor.service.maintenance.ActorReceiptScann
 import cc.fascinated.prism.analytics.actor.service.maintenance.FirstTouchMaintenance;
 import cc.fascinated.prism.analytics.actor.service.maintenance.VersionCleanup;
 import cc.fascinated.prism.analytics.actor.service.session.SessionPublisher;
+import cc.fascinated.prism.analytics.actor.service.session.SessionReader;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseTimestamps;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
 import com.clickhouse.client.api.Client;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -65,6 +68,8 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 		"player.heartbeat", "player.quit", null, 60, new StreamKeys("server", null, 64, null, 300_000L, null)));
 	private static final ActorRules RULES = new ActorRules(1, KIND, "Actor", Set.of(),
 		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE, STREAMS, null, List.of(), List.of(), null);
+	private static final ActorRules NONE_RULES = new ActorRules(1, KIND, "Actor", Set.of(),
+		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.NONE, null, null, List.of(), List.of(), null);
 	private static final ActorRules RULES_WITH_ACQUISITION = new ActorRules(2, KIND, "Actor", Set.of(),
 		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE, STREAMS, null, List.of(),
 		List.of(new Acquisition("join_host", ValueFormat.DNS, 253, null, null)), null);
@@ -98,6 +103,12 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 
 	@Autowired
 	private ActorOpenActorRepository openActorRepository;
+
+	@Autowired
+	private SessionReader sessionReader;
+
+	@Autowired
+	private ActorBuildProperties buildProperties;
 
 	@MockitoSpyBean
 	private FirstTouchMaintenance firstTouchMaintenance;
@@ -270,6 +281,73 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void aKindWithoutSessionsAdvancesCoverageWithoutScanningItsReceipts() {
+		UUID projectId = projectWithKind(NONE_RULES);
+		Instant firstAt = Instant.parse("2026-12-02T12:00:00Z");
+		buildAt(firstAt).runBatch(ALL_KINDS);
+		assertThat(kind(projectId).getPublishedRevision()).isEqualTo(1L);
+		long revision = kind(projectId).getPublishedRevision();
+		Instant previousWatermark = kind(projectId).getReceiptUntil();
+		insertEvent(projectId, "a-player", firstAt.minusSeconds(60).toEpochMilli());
+
+		Instant secondAt = firstAt.plusSeconds(30);
+		assertThat(buildAt(secondAt).runBatch(ALL_KINDS))
+			.filteredOn((result) -> result.projectId().equals(projectId)).singleElement()
+			.satisfies((result) -> assertThat(result.outcome())
+				.isEqualTo(SessionPublisher.PublicationResult.Outcome.NOTHING_TO_PUBLISH));
+		assertThat(kind(projectId).getPublishedRevision()).isEqualTo(revision);
+		assertThat(kind(projectId).getReceiptUntil()).isAfter(previousWatermark);
+		assertThat(kind(projectId).getBuiltAt()).isEqualTo(secondAt);
+	}
+
+	@Test
+	void switchingAKindFromNoSessionsToLifecycleReplaysItsWholeHistory() {
+		UUID projectId = projectWithKind(NONE_RULES);
+		Instant firstAt = Instant.parse("2026-12-02T12:00:00Z");
+		insertEvent(projectId, "a-player", firstAt.minusSeconds(3_600).toEpochMilli());
+		buildAt(firstAt).runBatch(ALL_KINDS);
+		buildAt(firstAt.plusSeconds(30)).runBatch(ALL_KINDS);
+		long revision = kind(projectId).getPublishedRevision();
+		String lifecycle = objectMapper.writeValueAsString(RULES);
+		long rulesRevision = kind(projectId).getRevision();
+		new TransactionTemplate(transactionManager).executeWithoutResult((status) -> actorKindRepository
+			.stagePendingRules(projectId, KIND, rulesRevision, lifecycle));
+
+		assertThat(buildAt(firstAt.plusSeconds(60)).runBatch(ALL_KINDS))
+			.filteredOn((result) -> result.projectId().equals(projectId)).singleElement()
+			.satisfies((result) -> {
+				assertThat(result.outcome()).isEqualTo(SessionPublisher.PublicationResult.Outcome.PUBLISHED);
+				assertThat(result.actorsReplayed()).isEqualTo(1);
+				assertThat(result.rowsWritten()).isEqualTo(1L);
+			});
+		assertThat(kind(projectId).getPublishedRevision()).isEqualTo(revision + 1);
+		assertThat(kind(projectId).getPendingRules()).isNull();
+	}
+
+	@Test
+	void switchingALifecycleKindToNoneRemovesItsSessionsOnceReadersPass() {
+		UUID projectId = projectWithKind();
+		Instant firstAt = Instant.parse("2026-12-02T12:00:00Z");
+		insertEvent(projectId, "a-player", firstAt.minusSeconds(100).toEpochMilli());
+		buildAt(firstAt).runBatch(ALL_KINDS);
+		long rulesRevision = kind(projectId).getRevision();
+		String none = objectMapper.writeValueAsString(NONE_RULES);
+		new TransactionTemplate(transactionManager).executeWithoutResult((status) -> actorKindRepository
+			.stagePendingRules(projectId, KIND, rulesRevision, none));
+
+		Instant switchAt = firstAt.plusSeconds(30);
+		assertThat(buildAt(switchAt).runBatch(ALL_KINDS))
+			.filteredOn((result) -> result.projectId().equals(projectId)).singleElement()
+			.satisfies((result) -> assertThat(result.outcome()).isEqualTo(SessionPublisher.PublicationResult.Outcome.PUBLISHED));
+		assertThat(kind(projectId).getPendingRules()).isNull();
+		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM actor_open_actors WHERE project_id = ?",
+			Integer.class, projectId)).isZero();
+		assertThat(storedSessionRows(projectId)).isPositive();
+
+		buildAt(switchAt.plus(buildProperties.readerLifetime()).plus(Duration.ofDays(1))).runBatch(ALL_KINDS);
+		assertThat(storedSessionRows(projectId)).isZero();
+	}
+	@Test
 	void anOpenActorIsTrackedAndKeepsPublishingAsItsSessionGrows() {
 		UUID projectId = projectWithKind();
 		Instant firstAt = Instant.parse("2026-12-02T12:00:00Z");
@@ -325,7 +403,7 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 
 	private ActorBuildService buildAt(Instant instant) {
 		return new ActorBuildService(actorKindRepository, openActorRepository, sessionPublisher, firstTouchMaintenance,
-			versionCleanup, receiptScanner, Clock.fixed(instant, ZoneOffset.UTC), transactionManager);
+			versionCleanup, receiptScanner, sessionReader, Clock.fixed(instant, ZoneOffset.UTC), transactionManager);
 	}
 
 	/**
@@ -334,8 +412,12 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 	 * @return the project
 	 */
 	private UUID projectWithKind() {
+		return projectWithKind(RULES);
+	}
+
+	private UUID projectWithKind(ActorRules rules) {
 		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 365, false);
-		enableKind(projectId, RULES);
+		enableKind(projectId, rules);
 		return projectId;
 	}
 
@@ -425,5 +507,17 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 			+ "AND actor_kind = {actorKind:String} AND publish_revision = {revision:UInt64}",
 			Map.of("projectId", projectId.toString(), "actorKind", KIND, "revision", revision)).getFirst()
 			.getLong("row_count");
+	}
+
+	/**
+	 * Counts every stored session version of the test kind, at any revision and tombstones included.
+	 *
+	 * @param projectId the project
+	 * @return the number of stored versions
+	 */
+	private long storedSessionRows(UUID projectId) {
+		return client.queryAll("SELECT count() AS row_count FROM actor_sessions WHERE project_id = {projectId:UUID} "
+			+ "AND actor_kind = {actorKind:String}", Map.of("projectId", projectId.toString(), "actorKind", KIND))
+			.getFirst().getLong("row_count");
 	}
 }

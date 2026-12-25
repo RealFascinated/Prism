@@ -65,6 +65,9 @@ public class SessionReader {
 	 */
 	private static final int ACTOR_ID_CHARS_PER_READ = 64 * 1024;
 
+	private static final String HAS_VERSIONS = "SELECT 1 FROM actor_sessions "
+		+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} LIMIT 1";
+
 	private final Client client;
 	private final ObjectMapper objectMapper;
 
@@ -77,6 +80,19 @@ public class SessionReader {
 	public SessionReader(Client client, ObjectMapper objectMapper) {
 		this.client = client;
 		this.objectMapper = objectMapper;
+	}
+
+	/**
+	 * Tells whether a kind has any stored session version at any revision, tombstones included. A kind that never had sessions,
+	 * or whose versions were all removed, has none, so its idle cleanup can be skipped.
+	 *
+	 * @param projectId the project
+	 * @param actorKind the actor kind
+	 * @return {@code true} when at least one version is stored
+	 */
+	public boolean hasStoredVersions(UUID projectId, String actorKind) {
+		return !client.queryAll(HAS_VERSIONS, Map.of("projectId", projectId.toString(), "actorKind", actorKind),
+			ClickHouseQuerySettings.withoutStatistics()).isEmpty();
 	}
 
 	/**
