@@ -9,6 +9,7 @@ import {
 	gamePageSearchSchema,
 } from "@/lib/queries/game-page"
 import { prefetchDomainsPage } from "@/lib/queries/minecraft-prefetch"
+import { prefetchPageData } from "@/lib/queries/prefetch"
 
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/domains")({
 	validateSearch: gamePageSearchSchema,
@@ -22,12 +23,9 @@ export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/domains")({
 			context.project.id,
 			"domains"
 		)
-		await prefetchDomainsPage(
-			context.queryClient,
-			context.project.id,
-			deps,
-			now
-		)
+		await prefetchPageData([
+			prefetchDomainsPage(context.queryClient, context.project.id, deps, now),
+		])
 		return { now, packPage: packPage.label }
 	},
 	component: DomainsRoute,
