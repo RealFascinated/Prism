@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.analytics.clickhouse.maintenance.ClickHouseMutations;
 import cc.fascinated.prism.analytics.clickhouse.maintenance.ProjectEventMaintenance;
+import cc.fascinated.prism.analytics.ingest.service.KnownSeriesCache;
 import cc.fascinated.prism.support.ClickHouseTestDatabase;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import com.clickhouse.client.api.Client;
@@ -108,7 +109,8 @@ class EventsRebuildTests extends IntegrationTestBase {
 		client.execute("OPTIMIZE TABLE events FINAL").join();
 		assertThat(count("SELECT count() AS total FROM events WHERE retention_days = 1")).isZero();
 
-		new ProjectEventMaintenance(client, new ClickHouseMutations(client), gate).deleteProjectRows(projectId);
+		new ProjectEventMaintenance(client, new ClickHouseMutations(client), gate,
+			new KnownSeriesCache()).deleteProjectRows(projectId);
 		assertThat(count("SELECT count() AS total FROM events")).isZero();
 	}
 
