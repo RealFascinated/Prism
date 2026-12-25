@@ -131,6 +131,12 @@ public final class PrismClient implements AutoCloseable {
 	private CompletableFuture<Void> closeFuture;
 	/** The fault deadline for which the one probe at saturation was already spent; read and written by the worker thread only. */
 	private Instant saturationProbeFor;
+	/**
+	 * Set when close starts while the connection already holds a transient fault. The next send is then the last try:
+	 * retry waits are cut short and a failure ends the queue at once. Any reply that shows the connection works again
+	 * clears it, including one that rejects only that batch.
+	 */
+	private volatile boolean lastTryOnClose;
 
 	/**
 	 * Creates a client with the default options.
@@ -471,6 +477,11 @@ public final class PrismClient implements AutoCloseable {
 	 * after that are abandoned and counted as dropped. The returned future completes once the background thread has
 	 * stopped. Calling it again returns the same future.
 	 *
+	 * <p>When the connection is already known to be failing (a transient fault such as an unreachable server or a 503),
+	 * close makes one last send without retries: a failed send ends the queue at once, and the points left in it are
+	 * dropped. A successful send carries on draining the queue as usual. A failure that starts during a close that began
+	 * on a working connection is retried as usual within the close timeout.
+	 *
 	 * @return the future that completes when the client has stopped
 	 */
 	public synchronized CompletableFuture<Void> closeAsync() {
@@ -487,6 +498,7 @@ public final class PrismClient implements AutoCloseable {
 		lock.lock();
 		try {
 			stopping = true;
+			lastTryOnClose = holdsTransientFault();
 			workerWakeup.signalAll();
 		} finally {
 			lock.unlock();
@@ -602,8 +614,9 @@ public final class PrismClient implements AutoCloseable {
 			while (true) {
 				awaitDue(flushDeadlineNanos);
 				Batch batch = takeBatch();
+				boolean lastTryFailed = false;
 				if (!batch.isEmpty()) {
-					sendBatch(batch);
+					lastTryFailed = !sendBatch(batch) && lastTryOnClose;
 				}
 				lock.lock();
 				try {
@@ -611,7 +624,7 @@ public final class PrismClient implements AutoCloseable {
 						flushRequested = false;
 					}
 					progress.signalAll();
-					if (stopping && queueDepth() == 0) {
+					if (stopping && (queueDepth() == 0 || lastTryFailed)) {
 						return;
 					}
 				} finally {
@@ -718,15 +731,15 @@ public final class PrismClient implements AutoCloseable {
 		}
 	}
 
-	private void sendBatch(Batch batch) {
+	private boolean sendBatch(Batch batch) {
 		countBatch(inFlight, batch, 1);
 		countBatch(queued, batch, -1);
 		try {
 			if (serverDeleted()) {
 				dropped.add(batch.events().size(), batch.metrics().size());
-			} else {
-				deliver(batch);
+				return false;
 			}
+			return deliver(batch);
 		} finally {
 			countBatch(inFlight, batch, -1);
 			settledCount.addAndGet(batch.size());
@@ -737,7 +750,13 @@ public final class PrismClient implements AutoCloseable {
 		counter.add(sign * batch.events().size(), sign * batch.metrics().size());
 	}
 
-	private void deliver(Batch batch) {
+	/**
+	 * Sends a batch, retrying temporary failures unless the client is closing on a known fault (see {@link #lastTryOnClose}).
+	 *
+	 * @param batch the batch to send
+	 * @return true when the server accepted the batch, false when it was failed, abandoned or refused
+	 */
+	private boolean deliver(Batch batch) {
 		IngestRequest request = new IngestRequest().batchId(UUID.randomUUID())
 			.events(batch.events().isEmpty() ? null : batch.events())
 			.metrics(batch.metrics().isEmpty() ? null : batch.metrics());
@@ -745,43 +764,45 @@ public final class PrismClient implements AutoCloseable {
 			request.sentAt(OffsetDateTime.now());
 			try {
 				acceptBatch(batch, ingest(request));
-				return;
+				lastTryOnClose = false;
+				return true;
 			} catch (ApiException exception) {
 				if (exception.getCause() instanceof InterruptedException) {
 					abandonBatch(batch, exception);
-					return;
+					return false;
 				}
 				int statusCode = exception.getCode();
 				String responseBody = exception.getResponseBody();
 				ConnectionState state = classify(statusCode, responseBody);
 				if (state == ConnectionState.SERVER_DELETED) {
 					enterServerDeleted(batch, statusCode, exception);
-					return;
+					return false;
 				}
 				PrismError rejection = new PrismError(PrismError.Reason.BATCH_REJECTED,
 					"server rejected the batch with status " + statusCode + " from " + ingestUrl
 						+ describeReply(responseBody, contentTypeOf(exception)), statusCode, batch.size(), exception);
 				if (state == null) {
 					monitor.recordReply();
+					lastTryOnClose = false;
 					failBatch(batch, rejection);
-					return;
+					return false;
 				}
 				if (DeliveryMonitor.isConfigurationFault(state)) {
 					monitor.recordFault(state, deliveryErrorOf(rejection));
 					failBatch(batch, rejection);
-					return;
+					return false;
 				}
 				PrismError transientError = new PrismError(PrismError.Reason.RETRIES_EXHAUSTED,
 					"gave up after " + (attempt + 1) + " attempts", statusCode, batch.size(), exception);
 				monitor.recordFault(state, deliveryErrorOf(transientError));
-				if (attempt >= maxRetries) {
+				if (attempt >= maxRetries || lastTryOnClose) {
 					failBatch(batch, transientError);
-					return;
+					return false;
 				}
 				countBatch(retries, batch, 1);
 				if (!sleepBeforeRetry(attempt)) {
 					abandonBatch(batch, exception);
-					return;
+					return false;
 				}
 			}
 		}
@@ -913,13 +934,35 @@ public final class PrismClient implements AutoCloseable {
 			delayMillis = delayMillis > maxMillis / 2 ? maxMillis : delayMillis * 2;
 		}
 		long jitteredMillis = delayMillis / 2 + ThreadLocalRandom.current().nextLong(delayMillis / 2 + 1);
+		long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(jitteredMillis);
+		lock.lock();
 		try {
-			Thread.sleep(jitteredMillis);
+			while (!lastTryOnClose) {
+				long remainingNanos = deadlineNanos - System.nanoTime();
+				if (remainingNanos <= 0) {
+					break;
+				}
+				workerWakeup.awaitNanos(remainingNanos);
+			}
 			return true;
 		} catch (InterruptedException interruptedException) {
 			Thread.currentThread().interrupt();
 			return false;
+		} finally {
+			lock.unlock();
 		}
+	}
+
+	/**
+	 * Tells whether the connection is in a transient fault with a next attempt time, the state a retry would wait out.
+	 * Configuration faults are not included: they are never retried, so they need no last try.
+	 *
+	 * @return true when a close started now would find delivery already failing
+	 */
+	private boolean holdsTransientFault() {
+		ConnectionHealth health = monitor.health();
+		return health.nextAttemptAt() != null && DeliveryMonitor.isFault(health.state())
+			&& !DeliveryMonitor.isConfigurationFault(health.state());
 	}
 
 	private void abandonQueuedPoints() {
