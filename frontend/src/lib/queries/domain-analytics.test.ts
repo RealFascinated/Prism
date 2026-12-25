@@ -17,35 +17,47 @@ const instants = {
 }
 const serverId = "01890a5d-ac96-774b-bcce-b302099a8057"
 
-const tableColumns = [
-	{ key: "join_host", type: "group" as const },
-	{ key: "horizon", type: "group" as const },
-	{ key: "eligible", type: "metric" as const },
-	{ key: "returned", type: "metric" as const },
-	{ key: "retention", type: "metric" as const },
-	{ key: "immature_cohorts", type: "metric" as const },
-	{ key: "truncated_cohorts", type: "metric" as const },
-]
-
-/** A table answer row: the label, the horizon, then the metric figures in column order. */
-function tableRow(
-	label: string,
-	eligible: number | null,
-	returned: number | null,
-	retention: number | null,
-	immature = 0
-) {
-	return [label, "7", eligible, returned, retention, immature, 0]
+/** The per-day new players and day 7 returns of one domain, one entry per entry date. */
+type DomainDays = {
+	newPlayers: (number | null)[]
+	returned: (number | null)[]
 }
 
-function tableAnswer(rows: unknown[][]): GameAnalyticsResponse {
+/** One whole-range derivation case: the per-day figures and the figures the row must show. */
+type DerivationCase = {
+	name: string
+	days: DomainDays
+	expected: Pick<DomainRow, "eligible" | "returned" | "immature" | "retention">
+}
+
+/**
+ * A range answer with one `new_players` and one `returned` series per domain at horizon 7, the shape
+ * the page's range request returns.
+ *
+ * @param domains the per-day figures of each domain label
+ */
+function rangeAnswer(
+	domains: Record<string, DomainDays>
+): GameAnalyticsResponse {
+	const series = Object.entries(domains).flatMap(([label, days]) => [
+		{
+			metric: "new_players",
+			group: { join_host: label, horizon: "7" },
+			values: days.newPlayers,
+		},
+		{
+			metric: "returned",
+			group: { join_host: label, horizon: "7" },
+			values: days.returned,
+		},
+	])
 	return {
 		from: "",
 		to: "",
 		elapsed_ms: 0,
-		columns: tableColumns,
-		rows,
-	}
+		timestamps: [],
+		series,
+	} as GameAnalyticsResponse
 }
 
 describe("domainTrendRequest", () => {
@@ -58,17 +70,16 @@ describe("domainTrendRequest", () => {
 
 describe("domain rows", () => {
 	test("keeps the unattributed and other rows beside a capped set of domains", () => {
-		const domains = Array.from({ length: 50 }, (_, index) =>
-			tableRow(`host-${index}.example`, 10, 5, 0.5)
-		)
-		const response = tableAnswer([
-			tableRow("all", 1000, 500, 0.5),
-			...domains,
-			tableRow("other", 40, 10, 0.25),
-			tableRow("unattributed", 30, 3, 0.1),
-		])
+		const domains: Record<string, DomainDays> = {
+			all: { newPlayers: [1000], returned: [500] },
+			other: { newPlayers: [40], returned: [10] },
+			unattributed: { newPlayers: [30], returned: [3] },
+		}
+		for (let index = 0; index < 50; index++) {
+			domains[`host-${index}.example`] = { newPlayers: [10], returned: [5] }
+		}
 
-		const rows = domainRowsOf(response, new Map())
+		const rows = domainRowsOf(rangeAnswer(domains), new Map())
 
 		expect(rows).toHaveLength(52)
 		expect(rows.find((row) => row.label === "unattributed")?.kind).toBe(
@@ -80,11 +91,11 @@ describe("domain rows", () => {
 
 	test("an immature domain shows a dash, a settled zero return shows 0% and an unknown new-player count stays null", () => {
 		const rows = domainRowsOf(
-			tableAnswer([
-				tableRow("play.example", 0, 0, null, 3),
-				tableRow("mc.example", 20, 5, 0.25),
-				tableRow("zero.example", 10, 0, 0),
-			]),
+			rangeAnswer({
+				"play.example": { newPlayers: [12], returned: [null] },
+				"mc.example": { newPlayers: [20], returned: [5] },
+				"zero.example": { newPlayers: [10], returned: [0] },
+			}),
 			new Map([["play.example", 12]])
 		)
 
@@ -101,6 +112,33 @@ describe("domain rows", () => {
 		expect(domainRetentionText(zero, "en")).toBe("0.0%")
 	})
 
+	test.each<DerivationCase>([
+		{
+			name: "an immature day counts as immature and stays out of the return",
+			days: { newPlayers: [10, 4], returned: [3, null] },
+			expected: { eligible: 14, returned: 3, immature: 1, retention: 3 / 14 },
+		},
+		{
+			name: "all immature days leave the return unknown",
+			days: { newPlayers: [10, 4], returned: [null, null] },
+			expected: { eligible: 14, returned: null, immature: 2, retention: null },
+		},
+		{
+			name: "zero entrants give zero eligible and no return fraction",
+			days: { newPlayers: [0, 0], returned: [0, 0] },
+			expected: { eligible: 0, returned: null, immature: 0, retention: null },
+		},
+	])("$name", ({ days, expected }) => {
+		const [row] = domainRowsOf(rangeAnswer({ "play.example": days }), new Map())
+
+		expect({
+			eligible: row.eligible,
+			returned: row.returned,
+			immature: row.immature,
+			retention: row.retention,
+		}).toEqual(expected)
+	})
+
 	test("a raw host with no registered domain is a domain row", () => {
 		expect(domainRowKindOf("play.example.com")).toBe("domain")
 		expect(domainRowKindOf("unknown")).toBe("unknown")
@@ -114,17 +152,35 @@ describe("trend lines", () => {
 		elapsed_ms: 0,
 		timestamps: [1, 2],
 		series: [
-			{ group: { horizon: "7", join_host: "all" }, values: [4, 6] },
-			{ group: { horizon: "7", join_host: "play.example" }, values: [3, null] },
 			{
+				metric: "new_players",
+				group: { horizon: "7", join_host: "all" },
+				values: [4, 6],
+			},
+			{
+				metric: "new_players",
+				group: { horizon: "7", join_host: "play.example" },
+				values: [3, null],
+			},
+			{
+				metric: "new_players",
 				group: { horizon: "7", join_host: "unattributed" },
 				values: [null, null],
 			},
-			{ group: { horizon: "30", join_host: "play.example" }, values: [9, 9] },
+			{
+				metric: "new_players",
+				group: { horizon: "30", join_host: "play.example" },
+				values: [9, 9],
+			},
+			{
+				metric: "returned",
+				group: { horizon: "7", join_host: "play.example" },
+				values: [1, 1],
+			},
 		],
 	} as GameAnalyticsResponse
 
-	test("skips the all group and other horizons", () => {
+	test("skips the all group, other horizons and other metrics", () => {
 		const lines = domainTrendLines(trend)
 		expect(lines.map((line) => line.label)).toEqual([
 			"play.example",
