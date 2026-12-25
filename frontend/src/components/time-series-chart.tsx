@@ -1,5 +1,5 @@
 import type { ECharts, EChartsCoreOption } from "echarts/core"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { cn } from "cn"
 import {
 	bindLegendStrikethrough,
@@ -550,6 +550,12 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 		() => new Set()
 	)
 	const [legendColors, setLegendColors] = useState<string[]>([])
+	// The legend is drawn from props, so its colours are set before the browser paints rather than when the lazy chart mounts.
+	useLayoutEffect(() => {
+		setLegendColors(
+			seriesPalette(seriesNames.length).map((color) => rgba(color))
+		)
+	}, [seriesNames.length])
 	const comparisonLegend =
 		hasComparison &&
 		props.legend !== "hidden" &&
@@ -592,14 +598,6 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 					(entry) => entry.previousOf !== undefined
 				)
 				const legendPlacement = legendPlacementFor(latest, height)
-				if (isComparison) {
-					const currentCount = latest.series.filter(
-						(entry) => entry.previousOf === undefined
-					).length
-					setLegendColors(
-						seriesPalette(currentCount).map((color) => rgba(color))
-					)
-				}
 				const showXLabels = height >= axisLabelsMinHeight
 				layout = `${legendPlacement}:${showXLabels}`
 				instance.setOption(

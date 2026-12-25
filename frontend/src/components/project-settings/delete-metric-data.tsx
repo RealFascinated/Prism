@@ -21,6 +21,7 @@ import {
 } from "@/lib/queries/metrics"
 import { metricDataPreviewQuery } from "@/lib/queries/settings"
 import { useDebounced } from "@/lib/registry"
+import { isCustomRangeEmpty, isLabelFilterReady } from "./metric-data-selection"
 
 type MetricDataSelection = components["schemas"]["MetricDataSelection"]
 type Range = "hour" | "day" | "custom" | "all"
@@ -80,6 +81,11 @@ export function DeleteMetricData({
 	const activeValue = valueNames.includes(labelValue)
 		? labelValue
 		: (valueNames[0] ?? "")
+	const labelFilterReady = isLabelFilterReady({
+		labelChosen: activeKey !== allLabels,
+		valuesLoaded: labelValues.isSuccess,
+		value: activeValue,
+	})
 
 	function buildSelection(): MetricDataSelection {
 		const now = Date.now()
@@ -106,22 +112,33 @@ export function DeleteMetricData({
 	}
 
 	const selection = buildSelection()
+	const customRangeEmpty =
+		range === "custom" && isCustomRangeEmpty(customFrom, customTo)
 	const rangeInvalid =
-		!!selection.from && !!selection.to && selection.from >= selection.to
+		customRangeEmpty ||
+		(!!selection.from && !!selection.to && selection.from >= selection.to)
 	const settled = useDebounced(JSON.stringify(selection), 400)
 	const preview = useQuery({
 		...metricDataPreviewQuery(
 			projectId,
 			JSON.parse(settled) as MetricDataSelection
 		),
-		enabled: !!metric && !rangeInvalid,
+		enabled: !!metric && !rangeInvalid && labelFilterReady,
 	})
 	const settling = settled !== JSON.stringify(selection) || preview.isFetching
 	const points = preview.data?.points ?? 0
 
 	let previewText = "Counting points…"
-	if (rangeInvalid) {
+	if (customRangeEmpty) {
+		previewText = "Choose a start or end time for the custom range."
+	} else if (rangeInvalid) {
 		previewText = "Choose a start time before the end time."
+	} else if (!labelFilterReady) {
+		previewText = labelValues.isError
+			? "Label values couldn't be loaded."
+			: labelValues.isSuccess
+				? "This label has no values."
+				: "Loading label values…"
 	} else if (preview.isError) {
 		previewText = errorMessage(preview.error)
 	} else if (preview.data && !settling) {
@@ -197,6 +214,18 @@ export function DeleteMetricData({
 							/>
 						)}
 					</div>
+					{labelValues.isError && (
+						<div className="flex flex-wrap items-center gap-2">
+							<FormMessage message={errorMessage(labelValues.error)} />
+							<Button
+								size="sm"
+								variant="outline"
+								onClick={() => void labelValues.refetch()}
+							>
+								Try again
+							</Button>
+						</div>
+					)}
 				</div>
 			</div>
 			<div className="flex flex-col gap-1.5">
@@ -253,7 +282,12 @@ export function DeleteMetricData({
 				<Button
 					variant="destructive"
 					disabled={
-						!canEdit || !metric || rangeInvalid || settling || points === 0
+						!canEdit ||
+						!metric ||
+						rangeInvalid ||
+						!labelFilterReady ||
+						settling ||
+						points === 0
 					}
 					onClick={() => setConfirmOpen(true)}
 				>

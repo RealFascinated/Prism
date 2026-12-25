@@ -90,6 +90,10 @@ export function ServersPage({
 	// Labels are read while the rows render, so they must follow the list that was just loaded:
 	// an archived or renamed server otherwise keeps its old label until the next navigation.
 	useMemo(() => setServerLabels(servers), [servers])
+	// Reads the target from the loaded list, so a refresh after a stale-revision failure gives the dialog the new revision.
+	const currentArchiveTarget =
+		archiveTarget &&
+		(servers.find((server) => server.id === archiveTarget.id) ?? archiveTarget)
 
 	const latestQueries = useServerQueries({
 		queries: telemetryMetrics.map((metric) => ({
@@ -459,15 +463,15 @@ export function ServersPage({
 					}
 				}}
 				title="Archive this server?"
-				description={`${archiveTarget?.name ?? "This server"} leaves the active server list and stops reporting until you unarchive it.`}
+				description={`${currentArchiveTarget?.name ?? "This server"} leaves the active server list and stops reporting until you unarchive it.`}
 				confirmLabel="Archive"
 				onConfirm={() =>
-					archiveTarget === undefined
+					currentArchiveTarget === undefined
 						? Promise.resolve()
 						: setMinecraftServerArchived(
 								queryClient,
 								projectId,
-								archiveTarget,
+								currentArchiveTarget,
 								true
 							)
 				}

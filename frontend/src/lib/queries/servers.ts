@@ -83,20 +83,24 @@ export async function setMinecraftServerArchived(
 ): Promise<void> {
 	const serverId = server.id
 	const body = { expected_revision: server.revision }
-	if (archived) {
-		requireOk(
-			await api.POST(
-				"/api/v1/projects/{projectId}/minecraft/servers/{serverId}/archive",
-				{ params: { path: { projectId, serverId } }, body }
+	try {
+		if (archived) {
+			requireOk(
+				await api.POST(
+					"/api/v1/projects/{projectId}/minecraft/servers/{serverId}/archive",
+					{ params: { path: { projectId, serverId } }, body }
+				)
 			)
-		)
-	} else {
-		requireOk(
-			await api.POST(
-				"/api/v1/projects/{projectId}/minecraft/servers/{serverId}/restore",
-				{ params: { path: { projectId, serverId } }, body }
+		} else {
+			requireOk(
+				await api.POST(
+					"/api/v1/projects/{projectId}/minecraft/servers/{serverId}/restore",
+					{ params: { path: { projectId, serverId } }, body }
+				)
 			)
-		)
+		}
+	} finally {
+		// A failed request, such as a stale revision, still reloads the lists so the dialog gets the new revision.
+		await invalidateServerLists(queryClient, projectId)
 	}
-	await invalidateServerLists(queryClient, projectId)
 }

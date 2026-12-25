@@ -20,6 +20,10 @@ describe("pickEncoding", () => {
 		expect(pickEncoding("br;q=0, gzip")).toBe("gzip")
 		expect(pickEncoding("br;q=0, gzip;q=0")).toBeNull()
 	})
+
+	test("regression: a wildcard does not bring back a refused gzip", () => {
+		expect(pickEncoding("gzip;q=0, *")).toBeNull()
+	})
 })
 
 describe("staticCacheControl", () => {
@@ -70,7 +74,10 @@ describe("deliverDocument", () => {
 		const body = Buffer.from(await response.arrayBuffer())
 		expect(zlib.brotliDecompressSync(body).toString()).toBe(html)
 
-		const untouched = deliverDocument(new Request("http://localhost/"), document())
+		const untouched = deliverDocument(
+			new Request("http://localhost/"),
+			document()
+		)
 		expect(untouched.headers.get("content-encoding")).toBeNull()
 		expect(await untouched.text()).toBe(html)
 	})

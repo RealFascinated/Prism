@@ -34,7 +34,7 @@ describe("actorCoverageNotes", () => {
 			"Observed since 2026-01-01",
 			"Earlier days not observed",
 			"Provisional from 2026-02-28",
-			"2 days missing",
+			"1 day missing",
 			"4 estimated",
 			"1 incomplete",
 		])
