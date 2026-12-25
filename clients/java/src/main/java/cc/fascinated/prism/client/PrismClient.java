@@ -59,7 +59,8 @@ import java.util.function.Consumer;
  *
  * <p>{@link #queuePoint(Point)} returns immediately, never throws and is safe to call from any thread. A single
  * daemon thread sends the queued points in batches, every flush interval or as soon as a full batch is waiting, and
- * retries temporary failures. Problems that lose points are reported to the error listener instead of being thrown.
+ * retries temporary failures, and keeps one batch whose retries ran out during an outage to send it again under the same
+ * batch ID. Problems that lose points are reported to the error listener instead of being thrown.
  * The connection state and the time of the next attempt are available from {@link #health()}.
  *
  * <pre>{@code
@@ -83,6 +84,11 @@ public final class PrismClient implements AutoCloseable {
 	private static final String SERVER_DELETED_CODE = "server_deleted";
 	private static final String NOT_PRISM_HINT = " - this does not look like a Prism response; check the configured endpoint URL";
 	private static final ObjectMapper PROBLEM_MAPPER = new ObjectMapper();
+	/**
+	 * Spacing of the probes sent while the queue is full during a fault. It keeps the request rate close to that of the
+	 * retry rounds it replaces, about one request every 2 seconds, and spaces the requests evenly. Not a setting.
+	 */
+	private static final Duration FULL_QUEUE_PROBE_INTERVAL = Duration.ofSeconds(2);
 	private static final int MAX_BODY_EXCERPT = 300;
 	private static final int MAX_MESSAGE_LENGTH = 512;
 	private static final int HTTP_UNAUTHORIZED = 401;
@@ -126,6 +132,7 @@ public final class PrismClient implements AutoCloseable {
 	private final Condition progress = lock.newCondition();
 	private final Thread worker;
 	private final DeliveryMonitor monitor;
+	private final Clock clock;
 	private final MetricRegistry metrics;
 	private final CollectorScheduler collectors;
 	private final List<ActorLifecycle> lifecycles = new CopyOnWriteArrayList<>();
@@ -134,14 +141,25 @@ public final class PrismClient implements AutoCloseable {
 	private boolean stopping;
 	private volatile boolean closed;
 	private CompletableFuture<Void> closeFuture;
-	/** The fault deadline for which the one probe at saturation was already spent; read and written by the worker thread only. */
-	private Instant saturationProbeFor;
+	/**
+	 * When the next probe may go out while the queue is full during a fault: at once, then at most one per
+	 * {@link #FULL_QUEUE_PROBE_INTERVAL}. Read and written by the worker thread only.
+	 */
+	private Instant nextSaturationProbeAt;
 	/**
 	 * Set when close starts while the connection already holds a transient fault. The next send is then the last try:
 	 * retry waits are cut short and a failure ends the queue at once. Any reply that shows the connection works again
 	 * clears it, including one that rejects only that batch.
 	 */
 	private volatile boolean lastTryOnClose;
+	/**
+	 * The one batch whose retries ran out during a temporary fault while the client was open. It is sent first again once
+	 * the fault's wait has passed, or at the next probe while the queue is full, with the same batch ID. Its points count
+	 * as queued; written by the worker thread only.
+	 */
+	private volatile Batch keptBatch;
+	/** Counts the batches kept so far, so {@link #flush()} can return when one is kept while it waits. */
+	private final AtomicLong keptCount = new AtomicLong();
 
 	/**
 	 * Creates a client with the default options.
@@ -150,10 +168,17 @@ public final class PrismClient implements AutoCloseable {
 	 * @param apiKey project API key
 	 */
 	public PrismClient(String baseUrl, String apiKey) {
-		this(new Builder().baseUrl(baseUrl).apiKey(apiKey));
+		this(new Builder().baseUrl(baseUrl).apiKey(apiKey), Clock.systemUTC());
 	}
 
-	private PrismClient(Builder builder) {
+	/**
+	 * Starts the client on the given clock. The clock decides when a fault's wait has passed, so tests replace it.
+	 *
+	 * @param builder the validated options
+	 * @param clock the time source for fault waits
+	 */
+	PrismClient(Builder builder, Clock clock) {
+		this.clock = clock;
 		String baseUrl = Objects.requireNonNull(builder.baseUrl, "baseUrl");
 		this.apiKey = Objects.requireNonNull(builder.apiKey, "apiKey");
 		this.apiClient = new ApiClient();
@@ -172,7 +197,7 @@ public final class PrismClient implements AutoCloseable {
 		this.errorListener = builder.errorListener;
 		this.defaultProperties = builder.defaultProperties;
 		this.queue = new LinkedBlockingQueue<>(builder.maxQueueSize);
-		this.monitor = new DeliveryMonitor(Clock.systemUTC(), builder.healthListener);
+		this.monitor = new DeliveryMonitor(clock, builder.healthListener);
 		this.metrics = new MetricRegistry(builder.maxSeriesPerMetric, builder.defaultLabels, (reason, message, metricName) ->
 			report(new PrismError(reason, message, 0, 0, null)), System.currentTimeMillis());
 		this.collectors = new CollectorScheduler(new RegistryMetricSink(metrics));
@@ -458,17 +483,22 @@ public final class PrismClient implements AutoCloseable {
 	}
 
 	/**
-	 * Sends everything queued so far, together with the metrics aggregated since the last flush,
-	 * and waits until it is done, including retries and any wait for the server to recover. Points queued while waiting are not waited for.
+	 * Sends everything queued so far, together with the metrics aggregated since the last flush, and waits until it is
+	 * done, including retries and any wait for the server to recover. Points queued while waiting are not waited for.
+	 *
+	 * <p>During an outage this does not wait for the outage to end: it returns as soon as a batch runs out of retries and
+	 * is kept for a later send, because the points behind it cannot go out until the server answers again. The kept points
+	 * are not lost; they are sent on the next attempt or dropped by {@link #close()}.
 	 */
 	public void flush() {
 		collectMetrics();
 		long target = enqueued.snapshot().total();
 		lock.lock();
 		try {
+			long keptBefore = keptCount.get();
 			flushRequested = true;
 			workerWakeup.signalAll();
-			while (settledCount.get() < target && worker.isAlive()) {
+			while (settledCount.get() < target && worker.isAlive() && keptBatch == null && keptCount.get() == keptBefore) {
 				progress.await(100, TimeUnit.MILLISECONDS);
 			}
 		} catch (InterruptedException interruptedException) {
@@ -486,7 +516,8 @@ public final class PrismClient implements AutoCloseable {
 	 * <p>When the connection is already known to be failing (a transient fault such as an unreachable server or a 503),
 	 * close makes one last send without retries: a failed send ends the queue at once, and the points left in it are
 	 * dropped. A successful send carries on draining the queue as usual. A failure that starts during a close that began
-	 * on a working connection is retried as usual within the close timeout.
+	 * on a working connection is retried as usual within the close timeout. A batch kept during an outage gets the same
+	 * one last send, under the same batch ID.
 	 *
 	 * @return the future that completes when the client has stopped
 	 */
@@ -549,7 +580,7 @@ public final class PrismClient implements AutoCloseable {
 			refuse(PrismError.Reason.QUEUE_FULL, "queue is full, " + description + " dropped", item.isMetric());
 			return false;
 		}
-		if (queue.size() >= maxBatchSize) {
+		if (queue.size() >= maxBatchSize || queue.remainingCapacity() == 0) {
 			lock.lock();
 			try {
 				workerWakeup.signalAll();
@@ -611,7 +642,21 @@ public final class PrismClient implements AutoCloseable {
 	}
 
 	private int queueDepth() {
-		return queue.size() + carried.size();
+		Batch kept = keptBatch;
+		return queue.size() + carried.size() + (kept == null ? 0 : kept.size());
+	}
+
+	/**
+	 * Wakes the worker so it checks the fault deadline against the clock again. Tests move a fake clock past a deadline
+	 * and call this instead of waiting out the real wait.
+	 */
+	void wakeWorker() {
+		lock.lock();
+		try {
+			workerWakeup.signalAll();
+		} finally {
+			lock.unlock();
+		}
 	}
 
 	private void runWorker() {
@@ -619,10 +664,11 @@ public final class PrismClient implements AutoCloseable {
 		try {
 			while (true) {
 				awaitDue(flushDeadlineNanos);
+				boolean resending = keptBatch != null;
 				Batch batch = takeBatch();
 				boolean lastTryFailed = false;
 				if (!batch.isEmpty()) {
-					lastTryFailed = !sendBatch(batch) && lastTryOnClose;
+					lastTryFailed = !sendBatch(batch, resending) && lastTryOnClose;
 				}
 				lock.lock();
 				try {
@@ -644,8 +690,10 @@ public final class PrismClient implements AutoCloseable {
 	}
 
 	/**
-	 * Waits until a batch should go out. While the monitor holds a fault deadline the wait runs to that deadline,
-	 * except for one probe when the queue is full: that probe goes out at once, and no other one before the deadline.
+	 * Waits until a batch should go out. During a fault with space left in the queue, the wait runs to the monitor's
+	 * {@code nextAttemptAt}. During a fault with the queue full, the waiting points cannot move on and a kept batch frees
+	 * no space, so the worker does not wait for {@code nextAttemptAt}, which can be minutes away: it tries at once, then at
+	 * most once per {@link #FULL_QUEUE_PROBE_INTERVAL}.
 	 *
 	 * @param flushDeadlineNanos the {@link System#nanoTime()} at which a partial batch is due
 	 * @throws InterruptedException when the worker is interrupted while waiting
@@ -657,16 +705,20 @@ public final class PrismClient implements AutoCloseable {
 				int pending = queueDepth();
 				long nowNanos = System.nanoTime();
 				Instant nextAttemptAt = monitor.nextAttemptAt();
-				boolean faultWait = pending > 0 && nextAttemptAt != null && Instant.now().isBefore(nextAttemptAt);
-				if (faultWait && queue.remainingCapacity() == 0 && !nextAttemptAt.equals(saturationProbeFor)) {
-					saturationProbeFor = nextAttemptAt;
-					faultWait = false;
-				}
-				if (faultWait) {
-					workerWakeup.awaitNanos(Duration.between(Instant.now(), nextAttemptAt).toNanos());
+				Instant now = clock.instant();
+				if (pending > 0 && nextAttemptAt != null && queue.remainingCapacity() == 0) {
+					if (nextSaturationProbeAt == null || !now.isBefore(nextSaturationProbeAt)) {
+						nextSaturationProbeAt = now.plus(FULL_QUEUE_PROBE_INTERVAL);
+						return;
+					}
+					workerWakeup.awaitNanos(Duration.between(now, nextSaturationProbeAt).toNanos());
 					continue;
 				}
-				boolean due = pending > 0 && (flushRequested || pending >= maxBatchSize || nowNanos >= flushDeadlineNanos);
+				if (pending > 0 && nextAttemptAt != null && now.isBefore(nextAttemptAt)) {
+					workerWakeup.awaitNanos(Duration.between(now, nextAttemptAt).toNanos());
+					continue;
+				}
+				boolean due = pending > 0 && (flushRequested || keptBatch != null || pending >= maxBatchSize || nowNanos >= flushDeadlineNanos);
 				boolean intervalElapsed = nowNanos >= flushDeadlineNanos;
 				if (due || intervalElapsed) {
 					return;
@@ -684,6 +736,11 @@ public final class PrismClient implements AutoCloseable {
 	 * @return the batch, possibly empty
 	 */
 	private Batch takeBatch() {
+		Batch kept = keptBatch;
+		if (kept != null) {
+			keptBatch = null;
+			return kept;
+		}
 		List<IngestEvent> events = new ArrayList<>();
 		List<IngestMetric> metricPoints = new ArrayList<>();
 		long requestBytes = ENVELOPE_BYTES;
@@ -710,7 +767,7 @@ public final class PrismClient implements AutoCloseable {
 				events.add((IngestEvent) wire);
 			}
 		}
-		return new Batch(events, metricPoints);
+		return new Batch(UUID.randomUUID(), events, metricPoints);
 	}
 
 	private static IngestEvent toEvent(QueuedItem queued) {
@@ -737,18 +794,26 @@ public final class PrismClient implements AutoCloseable {
 		}
 	}
 
-	private boolean sendBatch(Batch batch) {
+	private boolean sendBatch(Batch batch, boolean resending) {
 		countBatch(inFlight, batch, 1);
 		countBatch(queued, batch, -1);
+		Delivery outcome = Delivery.FAILED;
 		try {
 			if (serverDeleted()) {
 				dropped.add(batch.events().size(), batch.metrics().size());
 				return false;
 			}
-			return deliver(batch);
+			outcome = deliver(batch, resending);
+			return outcome == Delivery.ACCEPTED;
 		} finally {
 			countBatch(inFlight, batch, -1);
-			settledCount.addAndGet(batch.size());
+			if (outcome == Delivery.KEPT) {
+				keptBatch = batch;
+				keptCount.incrementAndGet();
+				countBatch(queued, batch, 1);
+			} else {
+				settledCount.addAndGet(batch.size());
+			}
 		}
 	}
 
@@ -757,13 +822,17 @@ public final class PrismClient implements AutoCloseable {
 	}
 
 	/**
-	 * Sends a batch, retrying temporary failures unless the client is closing on a known fault (see {@link #lastTryOnClose}).
+	 * Sends a batch, retrying temporary failures. When the retries run out during a temporary fault while the client is
+	 * open, the batch is kept instead of failed, so the server can still receive it under the same batch ID. A close
+	 * never keeps a batch: on a known fault it makes one last try (see {@link #lastTryOnClose}). A resent kept batch gets
+	 * one attempt only: it already had its retry round, and a second round would hold the queue for nothing.
 	 *
 	 * @param batch the batch to send
-	 * @return true when the server accepted the batch, false when it was failed, abandoned or refused
+	 * @param resending whether the batch is a kept one being sent again
+	 * @return how the batch ended
 	 */
-	private boolean deliver(Batch batch) {
-		IngestRequest request = new IngestRequest().batchId(UUID.randomUUID())
+	private Delivery deliver(Batch batch, boolean resending) {
+		IngestRequest request = new IngestRequest().batchId(batch.batchId())
 			.events(batch.events().isEmpty() ? null : batch.events())
 			.metrics(batch.metrics().isEmpty() ? null : batch.metrics());
 		for (int attempt = 0; ; attempt++) {
@@ -771,18 +840,18 @@ public final class PrismClient implements AutoCloseable {
 			try {
 				acceptBatch(batch, ingest(request));
 				lastTryOnClose = false;
-				return true;
+				return Delivery.ACCEPTED;
 			} catch (ApiException exception) {
 				if (exception.getCause() instanceof InterruptedException) {
 					abandonBatch(batch, exception);
-					return false;
+					return Delivery.FAILED;
 				}
 				int statusCode = exception.getCode();
 				String responseBody = exception.getResponseBody();
 				ConnectionState state = classify(statusCode, responseBody);
 				if (state == ConnectionState.SERVER_DELETED) {
 					enterServerDeleted(batch, statusCode, exception);
-					return false;
+					return Delivery.FAILED;
 				}
 				PrismError rejection = new PrismError(PrismError.Reason.BATCH_REJECTED,
 					"server rejected the batch with status " + statusCode + " from " + ingestUrl
@@ -791,25 +860,30 @@ public final class PrismClient implements AutoCloseable {
 					monitor.recordReply();
 					lastTryOnClose = false;
 					failBatch(batch, rejection);
-					return false;
+					return Delivery.FAILED;
 				}
 				if (DeliveryMonitor.isConfigurationFault(state)) {
 					monitor.recordFault(state, deliveryErrorOf(rejection));
 					failBatch(batch, rejection);
-					return false;
+					return Delivery.FAILED;
+				}
+				if (!resending && attempt < maxRetries && !lastTryOnClose) {
+					monitor.recordRetryingFault(state, deliveryErrorOf(rejection));
+					countBatch(retries, batch, 1);
+					if (!sleepBeforeRetry(attempt)) {
+						abandonBatch(batch, exception);
+						return Delivery.FAILED;
+					}
+					continue;
 				}
 				PrismError transientError = new PrismError(PrismError.Reason.RETRIES_EXHAUSTED,
 					"gave up after " + (attempt + 1) + " attempts", statusCode, batch.size(), exception);
 				monitor.recordFault(state, deliveryErrorOf(transientError));
-				if (attempt >= maxRetries || lastTryOnClose) {
+				if (closed) {
 					failBatch(batch, transientError);
-					return false;
+					return Delivery.FAILED;
 				}
-				countBatch(retries, batch, 1);
-				if (!sleepBeforeRetry(attempt)) {
-					abandonBatch(batch, exception);
-					return false;
-				}
+				return Delivery.KEPT;
 			}
 		}
 	}
@@ -972,21 +1046,26 @@ public final class PrismClient implements AutoCloseable {
 	}
 
 	private void abandonQueuedPoints() {
+		Batch kept = keptBatch;
+		keptBatch = null;
 		List<QueuedItem> abandoned = new ArrayList<>();
 		QueuedItem item;
 		while ((item = carried.pollFirst()) != null) {
 			abandoned.add(item);
 		}
 		queue.drainTo(abandoned);
-		if (abandoned.isEmpty()) {
+		long abandonedEvents = abandoned.stream().filter((queuedItem) -> !queuedItem.isMetric()).count();
+		long abandonedMetrics = abandoned.size() - abandonedEvents;
+		long events = abandonedEvents + (kept == null ? 0 : kept.events().size());
+		long metricPoints = abandonedMetrics + (kept == null ? 0 : kept.metrics().size());
+		if (events + metricPoints == 0) {
 			return;
 		}
-		long events = abandoned.stream().filter((queuedItem) -> !queuedItem.isMetric()).count();
-		long metricPoints = abandoned.size() - events;
 		dropped.add(events, metricPoints);
 		queued.add(-events, -metricPoints);
-		settledCount.addAndGet(abandoned.size());
-		report(new PrismError(PrismError.Reason.CLOSED, "client closed before the points could be sent", 0, abandoned.size(), null));
+		settledCount.addAndGet(events + metricPoints);
+		report(new PrismError(PrismError.Reason.CLOSED, "client closed before the points could be sent", 0,
+			(int) (events + metricPoints), null));
 	}
 
 	private void report(PrismError error) {
@@ -1173,10 +1252,11 @@ public final class PrismClient implements AutoCloseable {
 	/**
 	 * A batch ready to send: events and metric points, in the order they were queued.
 	 *
+	 * @param batchId the ID sent with every attempt, so a resend of a kept batch is deduplicated by the server
 	 * @param events the events
 	 * @param metrics the metric points
 	 */
-	private record Batch(List<IngestEvent> events, List<IngestMetric> metrics) {
+	private record Batch(UUID batchId, List<IngestEvent> events, List<IngestMetric> metrics) {
 
 		int size() {
 			return events.size() + metrics.size();
@@ -1185,6 +1265,15 @@ public final class PrismClient implements AutoCloseable {
 		boolean isEmpty() {
 			return size() == 0;
 		}
+	}
+
+	/**
+	 * How one batch ended a send. {@code KEPT} means the batch is not settled: it is queued again and sent first later.
+	 */
+	private enum Delivery {
+		ACCEPTED,
+		FAILED,
+		KEPT
 	}
 
 	/**
@@ -1304,7 +1393,8 @@ public final class PrismClient implements AutoCloseable {
 		}
 
 		/**
-		 * @param maxRetries how often a batch is retried after a temporary failure; default 5
+		 * @param maxRetries how often a batch is retried in a row after a temporary failure before it is kept until the server
+		 *     answers again; default 5
 		 * @throws IllegalArgumentException when the value is negative
 		 */
 		public Builder maxRetries(int maxRetries) {
@@ -1430,7 +1520,7 @@ public final class PrismClient implements AutoCloseable {
 		 * @throws NullPointerException when the base URL or API key was never set
 		 */
 		public PrismClient build() {
-			return new PrismClient(this);
+			return new PrismClient(this, Clock.systemUTC());
 		}
 	}
 }

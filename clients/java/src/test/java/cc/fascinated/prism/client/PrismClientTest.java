@@ -15,8 +15,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -26,6 +30,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
@@ -34,12 +39,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PrismClientTest {
 
-	private record ReceivedRequest(String authorization, String path, String contentEncoding, int wireBytes, JsonNode body) {
+	private record ReceivedRequest(String authorization, String path, String contentEncoding, int wireBytes, JsonNode body, Instant clockAt) {
 	}
 
 	private final ObjectMapper objectMapper = new ObjectMapper();
@@ -51,6 +57,23 @@ class PrismClientTest {
 	private volatile String errorBody = "{\"code\":\"error\"}";
 	private volatile String errorContentType = "application/json";
 	private volatile long responseDelayMillis;
+	private final AtomicReference<Instant> clockNow = new AtomicReference<>(Instant.parse("2026-01-01T00:00:00Z"));
+	private final Clock clock = new Clock() {
+		@Override
+		public ZoneOffset getZone() {
+			return ZoneOffset.UTC;
+		}
+
+		@Override
+		public Clock withZone(ZoneId zone) {
+			return this;
+		}
+
+		@Override
+		public Instant instant() {
+			return clockNow.get();
+		}
+	};
 	private HttpServer server;
 
 	@BeforeEach
@@ -63,7 +86,8 @@ class PrismClientTest {
 				exchange.getRequestURI().getPath() + " " + exchange.getRequestMethod(),
 				exchange.getRequestHeaders().getFirst("Content-Encoding"),
 				wireBody.length,
-				objectMapper.readTree(IngestBodies.inflate(exchange, wireBody))));
+				objectMapper.readTree(IngestBodies.inflate(exchange, wireBody)),
+				clockNow.get()));
 			if (responseDelayMillis > 0) {
 				try {
 					Thread.sleep(responseDelayMillis);
@@ -98,6 +122,13 @@ class PrismClientTest {
 
 	private PrismClient start(PrismClient.Builder builder) {
 		PrismClient client = builder.build();
+		clients.add(client);
+		return client;
+	}
+
+	/** Starts a client whose fault waits are measured on {@link #clockNow}, so a test moves past a wait without sleeping. */
+	private PrismClient startWithClock(PrismClient.Builder builder) {
+		PrismClient client = new PrismClient(builder, clock);
 		clients.add(client);
 		return client;
 	}
@@ -194,18 +225,107 @@ class PrismClientTest {
 	}
 
 	@Test
-	void reportsWhenRetriesRunOut() {
-		for (int i = 0; i < 10; i++) {
+	void keepsABatchWhenRetriesRunOutInsteadOfReportingItLost() {
+		for (int i = 0; i < 3; i++) {
 			scriptedStatuses.add(503);
 		}
 		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)).maxRetries(2));
-		client.queuePoint(new Point("doomed"));
+		client.queuePoint(new Point("kept"));
 		client.flush();
 
 		assertEquals(3, requests.size());
+		assertTrue(errors.isEmpty());
+		assertEquals(0, client.stats().failedBatches());
+		assertEquals(1, client.stats().queueDepth());
+	}
+
+	@Test
+	void regressionKeptBatchIsResentFirstWithSameBatchIdAndNothingIsLost() throws Exception {
+		for (int i = 0; i < 3; i++) {
+			scriptedStatuses.add(503);
+		}
+		PrismClient client = startWithClock(builder().flushInterval(Duration.ofHours(1)).maxRetries(2));
+		client.queuePoint(new Point("kept"));
+		client.flush();
+		clockNow.set(clockNow.get().plus(Duration.ofMinutes(1)));
+		client.wakeWorker();
+		awaitRequests(4);
+		client.close();
+
+		assertEquals(1, requests.stream().map((request) -> request.body().get("batch_id").asText()).distinct().count());
+		assertEquals(List.of(1, 1, 1, 1), requests.stream().map((request) -> request.body().get("events").size()).toList());
+		assertEquals(1, client.stats().sent());
+		assertEquals(0, client.stats().dropped());
+		assertEquals(0, client.stats().failedBatches());
+		assertTrue(errors.isEmpty());
+	}
+
+	@Test
+	void regressionFullQueueProbesAKeptBatchEveryTwoSecondsNotOnEveryNewDeadline() throws Exception {
+		for (int i = 0; i < 3; i++) {
+			scriptedStatuses.add(503);
+		}
+		Instant start = clockNow.get();
+		PrismClient client = startWithClock(builder().maxRetries(0).maxQueueSize(2));
+		client.queuePoint(new Point("first"));
+		client.queuePoint(new Point("second"));
+		client.flush();
+		client.queuePoint(new Point("third"));
+		client.queuePoint(new Point("fourth"));
+		awaitRequests(2);
+		clockNow.set(start.plus(Duration.ofSeconds(1)));
+		client.wakeWorker();
+		clockNow.set(start.plus(Duration.ofSeconds(2)));
+		client.wakeWorker();
+		awaitRequests(3);
+
+		assertEquals(List.of(start, start, start.plus(Duration.ofSeconds(2))),
+			requests.stream().map(ReceivedRequest::clockAt).toList());
+		assertTrue(errors.isEmpty());
+	}
+
+	@Test
+	void regressionCloseWithAKeptBatchMakesOneLastTry() {
+		for (int i = 0; i < 4; i++) {
+			scriptedStatuses.add(503);
+		}
+		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)).maxRetries(2));
+		client.queuePoint(new Point("kept"));
+		client.flush();
+		client.close();
+
+		assertEquals(4, requests.size());
 		assertEquals(1, errors.size());
 		assertEquals(PrismError.Reason.RETRIES_EXHAUSTED, errors.get(0).reason());
 		assertEquals(1, errors.get(0).pointCount());
+	}
+
+	@Test
+	void regressionFlushReturnsWhileTheBatchIsKeptWithoutReportingIt() {
+		for (int i = 0; i < 3; i++) {
+			scriptedStatuses.add(503);
+		}
+		PrismClient client = startWithClock(builder().flushInterval(Duration.ofHours(1)).maxRetries(2));
+		client.queuePoint(new Point("kept"));
+		client.flush();
+
+		assertTrue(errors.isEmpty());
+		assertEquals(1, client.stats().queueDepth());
+		assertNotNull(client.health().nextAttemptAt());
+	}
+
+	@Test
+	void regressionGivenUpBatchWaitsTheFirstTransientWaitNotTheRetryDoublings() {
+		for (int i = 0; i < 6; i++) {
+			scriptedStatuses.add(503);
+		}
+		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
+		client.queuePoint(new Point("doomed"));
+		client.flush();
+
+		assertEquals(6, requests.size());
+		Duration wait = Duration.between(Instant.now(), client.health().nextAttemptAt());
+		assertTrue(wait.compareTo(Duration.ofSeconds(29)) > 0 && wait.compareTo(Duration.ofSeconds(30)) <= 0, wait.toString());
 	}
 
 	static Stream<Arguments> rejectedBatchResponses() {
@@ -324,9 +444,9 @@ class PrismClientTest {
 		client.close();
 
 		assertEquals(3, requests.size());
-		assertEquals(2, client.stats().failedBatches());
-		assertEquals(3, client.deliveryStats().failed().total());
-		assertEquals(3, client.deliveryStats().dropped().total());
+		assertEquals(1, client.stats().failedBatches());
+		assertEquals(1, client.deliveryStats().failed().total());
+		assertEquals(5, client.deliveryStats().dropped().total());
 		assertEquals(0, client.stats().sent());
 	}
 
@@ -342,10 +462,10 @@ class PrismClientTest {
 		}
 		client.close();
 
-		assertEquals(5, client.stats().sent());
-		assertEquals(1, client.deliveryStats().failed().total());
+		assertEquals(6, client.stats().sent());
+		assertEquals(0, client.deliveryStats().failed().total());
 		assertEquals(0, client.deliveryStats().dropped().total());
-		assertEquals(5, requests.size());
+		assertEquals(6, requests.size());
 	}
 
 	@Test
@@ -361,7 +481,8 @@ class PrismClientTest {
 		}
 		client.close();
 
-		assertEquals(3, client.stats().sent());
+		assertEquals(5, client.stats().sent());
+		assertEquals(1, client.deliveryStats().failed().total());
 		assertEquals(0, client.deliveryStats().dropped().total());
 	}
 

@@ -79,7 +79,8 @@ linked to a proxy. Keep the `ServerIdentity` for the life of the server so later
 `health()` reports the connection state (`OK`, `UNAUTHORIZED`, `PROJECT_ARCHIVED`,
 `UNREACHABLE`, `TEMPORARILY_UNAVAILABLE`, `SERVER_DELETED`, ...), when the state last changed, the last success and error, and
 when the next attempt is due. Configuration problems wait 60 seconds before the next attempt, doubling up to
-5 minutes; transient problems wait 30 seconds, doubling up to 5 minutes. Pass `healthListener` on the builder
+5 minutes; transient problems wait 30 seconds, doubling up to 5 minutes. The wait doubles each time a batch is given up
+on, not on every retry within a batch. Pass `healthListener` on the builder
 to be told when the state changes.
 
 `SERVER_DELETED` means Prism deleted the server ID. It is final: nothing is retried, registered or sent with that
@@ -191,12 +192,27 @@ invalid values, so a bad reading cannot stop the heartbeat timer.
 ## Closing
 
 `close()` stops accepting points, sends what is queued and waits at most `closeTimeout`; anything left is
-counted as dropped. `closeAsync()` does the same without blocking, and returns the same future on every call.
+counted as dropped. A batch kept after an outage (see Outages) is sent in the same way. `closeAsync()` does the same without blocking, and returns the same future on every call.
 
 If the connection is already failing when close starts (Prism unreachable, or answering 503 or 429), close makes one
 last send without retries. If that send fails, the rest of the queue is dropped at once instead of waiting out
 `closeTimeout`. If it succeeds, the queue drains as usual. A failure that starts after a close began on a working
 connection is retried within `closeTimeout`.
+
+## Outages
+
+When a batch keeps failing with a temporary problem (unreachable, 503, 429), the client retries it `maxRetries`
+times. If it still fails, the client keeps that one batch and sends it again with the same batch ID once the wait in
+`health()` has passed, before any other points. The kept batch gets a single attempt each time it is sent again. Points
+stay queued and are not reported as lost, so a server that already stored the batch will not count it twice.
+`flush()` returns when a batch is kept, rather than waiting for the outage to end.
+
+While the queue is full during an outage, the client does not wait for the `health()` wait: it tries once straight away
+and then at most once every two seconds, because a kept batch frees no queue space. The kept batch itself sits outside
+`maxQueueSize`, like the batch in flight, so the client holds at most one batch more than `maxQueueSize`.
+
+A temporary outage drops points only when the queue is full or the client closes during it; a rejected batch or a
+configuration problem still drops its points at once, as before.
 
 ## Publishing
 
