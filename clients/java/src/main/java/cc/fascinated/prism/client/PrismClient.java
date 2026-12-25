@@ -92,6 +92,11 @@ public final class PrismClient implements AutoCloseable {
 	private static final System.Logger LOGGER = System.getLogger(PrismClient.class.getName());
 
 	private final ApiClient apiClient;
+	/**
+	 * Kept for the client's lifetime because {@link ApiClient#getObjectMapper()} returns a new copy with cold serializer
+	 * caches on every call.
+	 */
+	private final ObjectMapper objectMapper;
 	private final String apiKey;
 	private final String ingestUrl;
 	private final Duration requestTimeout;
@@ -155,6 +160,7 @@ public final class PrismClient implements AutoCloseable {
 		apiClient.updateBaseUri(baseUrl);
 		apiClient.setReadTimeout(builder.requestTimeout);
 		apiClient.setConnectTimeout(builder.requestTimeout);
+		this.objectMapper = apiClient.getObjectMapper();
 		this.ingestUrl = apiClient.getBaseUri() + "/v1/ingest";
 		this.requestTimeout = builder.requestTimeout;
 		this.flushInterval = builder.flushInterval;
@@ -725,7 +731,7 @@ public final class PrismClient implements AutoCloseable {
 
 	private long encodedBytes(Object wire) {
 		try {
-			return apiClient.getObjectMapper().writeValueAsBytes(wire).length + 1L;
+			return objectMapper.writeValueAsBytes(wire).length + 1L;
 		} catch (JsonProcessingException exception) {
 			throw new IllegalStateException("a queued point cannot be encoded", exception);
 		}
@@ -819,7 +825,7 @@ public final class PrismClient implements AutoCloseable {
 	private IngestResponse ingest(IngestRequest request) throws ApiException {
 		byte[] body;
 		try {
-			body = apiClient.getObjectMapper().writeValueAsBytes(request);
+			body = objectMapper.writeValueAsBytes(request);
 		} catch (JsonProcessingException exception) {
 			throw new ApiException(exception);
 		}
@@ -842,7 +848,7 @@ public final class PrismClient implements AutoCloseable {
 					throw new ApiException(statusCode, "ingest call failed with: " + statusCode + " - "
 						+ (reply == null || reply.isEmpty() ? "[no body]" : reply), response.headers(), reply);
 				}
-				return reply == null || reply.isBlank() ? null : apiClient.getObjectMapper().readValue(reply, IngestResponse.class);
+				return reply == null || reply.isBlank() ? null : objectMapper.readValue(reply, IngestResponse.class);
 			}
 		} catch (IOException exception) {
 			throw new ApiException(exception);
@@ -1061,7 +1067,7 @@ public final class PrismClient implements AutoCloseable {
 			body.put("proxy", link);
 		}
 		try {
-			return apiClient.getObjectMapper().writeValueAsString(body);
+			return objectMapper.writeValueAsString(body);
 		} catch (JsonProcessingException exception) {
 			throw new IllegalStateException("a server registration cannot be encoded", exception);
 		}
