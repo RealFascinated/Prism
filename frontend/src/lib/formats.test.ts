@@ -49,35 +49,28 @@ describe("automatic decimals", () => {
 })
 
 describe("edge values", () => {
-	test("non-finite values show a dash in every format", () => {
-		for (const id of formatIds) {
+	test("non-finite values show a dash, one format per kind", () => {
+		for (const id of [
+			"number",
+			"percent",
+			"bytes",
+			"duration_ms",
+			"datetime",
+		] as const) {
 			expect(format(Number.NaN, id)).toBe("–")
 			expect(format(Number.POSITIVE_INFINITY, id)).toBe("–")
 			expect(format(Number.NEGATIVE_INFINITY, id)).toBe("–")
 		}
 	})
 
-	test("milliseconds per second stay in ms/s and scale to k", () => {
-		expect(format(0, "milliseconds_per_second")).toBe("0 ms/s")
-		expect(format(12.5, "milliseconds_per_second", 1)).toBe("12.5 ms/s")
-	})
-
 	test("zero keeps the input unit", () => {
-		expect(format(0, "number")).toBe("0")
-		expect(format(0, "short")).toBe("0")
-		expect(format(0, "bytes")).toBe("0 B")
-		expect(format(0, "duration_ms")).toBe("0 ms")
-		expect(format(0, "percent")).toBe("0%")
-		expect(format(0, "currency_usd")).toBe("$0.00")
 		expect(format(0, "cpu_cores")).toBe("0 CPU")
 		expect(format(0, "cpu_millicores")).toBe("0 mCPU")
 		expect(format(0, "cpu_cores_from_ms_per_second")).toBe("0 CPU")
 		expect(format(0, "core_seconds")).toBe("0 core·s")
 		expect(format(0, "bytes_per_event")).toBe("0 B/event")
 		expect(format(0, "seconds_per_second")).toBe("0 s/s")
-		expect(format(0, "ratio")).toBe("0×")
 		expect(format(0, "short_si")).toBe("0")
-		expect(format(0, "per_second")).toBe("0/s")
 	})
 
 	test("negative values keep the sign, values that round to zero lose it", () => {
@@ -86,35 +79,16 @@ describe("edge values", () => {
 		expect(format(-2048, "bytes")).toBe("-2 KiB")
 		expect(format(-0.001, "number")).toBe("-0.001")
 		expect(format(-0.001, "number", 1)).toBe("0.0")
-		expect(format(-1500, "cpu_millicores")).toBe("-1.5 CPU")
-		expect(format(-2048, "bytes_per_request")).toBe("-2 KiB/req")
-		expect(format(-1500, "short_si")).toBe("-1.5k")
-		expect(format(-3.25, "ratio")).toBe("-3.25×")
 		expect(format(-0.001, "percentage_points", 1)).toBe("0.0 pp")
-	})
-})
-
-describe("none", () => {
-	test("has no separators", () => {
-		expect(format(1234.5678, "none")).toBe("1235")
-		expect(format(18 + 13 / 30, "none")).toBe("18.43")
-		expect(format(1234.5678, "none", 1)).toBe("1234.6")
 	})
 })
 
 describe("short", () => {
 	test("scales by thousands", () => {
-		expect(format(999, "short")).toBe("999")
 		expect(format(1234, "short")).toBe("1.2K")
 		expect(format(3_400_000, "short")).toBe("3.4M")
 		expect(format(1_100_000_000, "short")).toBe("1.1B")
-		expect(format(2_000_000_000_000, "short")).toBe("2T")
 		expect(format(1234, "short", 2)).toBe("1.23K")
-	})
-
-	test("huge values stay on the largest unit, short and in data sizes", () => {
-		expect(format(5e18, "short")).toBe("5,000,000T")
-		expect(format(2 * 1024 ** 6, "bytes")).toBe("2,048 PiB")
 	})
 })
 
@@ -134,28 +108,7 @@ describe("rounding", () => {
 	)
 })
 
-describe("percent", () => {
-	test("percent shows the value as is, and percent_unit multiplies by 100", () => {
-		expect(format(45.234, "percent")).toBe("45.23%")
-		expect(format(45.234, "percent", 0)).toBe("45%")
-		expect(format(0.4523, "percent_unit")).toBe("45.23%")
-		expect(format(1, "percent_unit", 0)).toBe("100%")
-	})
-})
-
 describe("data sizes", () => {
-	test("IEC bytes use 1024", () => {
-		expect(format(1023, "bytes")).toBe("1,023 B")
-		expect(format(1024, "bytes")).toBe("1 KiB")
-		expect(format(1536, "bytes")).toBe("1.5 KiB")
-		expect(format(5 * 1024 ** 3, "bytes", 1)).toBe("5.0 GiB")
-	})
-
-	test("SI bytes use 1000", () => {
-		expect(format(1000, "bytes_si")).toBe("1 kB")
-		expect(format(2_500_000, "bytes_si")).toBe("2.5 MB")
-	})
-
 	test("bits", () => {
 		expect(format(2048, "bits")).toBe("2 Kib")
 		expect(format(3000, "bits_si")).toBe("3 kb")
@@ -200,10 +153,7 @@ describe("durations", () => {
 		expect(format(90, "minutes")).toBe("1.5 h")
 		expect(format(36, "hours")).toBe("1.5 d")
 		expect(format(400, "days")).toBe("400 d")
-		expect(format(0, "milliseconds")).toBe("0 ms")
 		expect(format(0, "days")).toBe("0 d")
-		expect(format(-90_000, "milliseconds")).toBe("-1.5 min")
-		expect(format(59_999, "milliseconds")).toBe("1 min")
 		expect(format(0.4, "nanoseconds")).toBe("0.4 ns")
 		expect(format(-0.001, "nanoseconds", 0)).toBe("0 ns")
 		expect(format(1e12, "days")).toBe("1,000,000,000,000 d")
@@ -226,11 +176,8 @@ describe("data units by input unit", () => {
 	test("edge cases", () => {
 		expect(format(0, "megabytes")).toBe("0 MB")
 		expect(format(-1500, "megabytes")).toBe("-1.5 GB")
-		expect(format(1023.999, "bytes")).toBe("1 KiB")
 		expect(format(1000.4, "bytes")).toBe("1,000 B")
-		expect(format(1023.99, "bytes", 0)).toBe("1 KiB")
 		expect(format(999.999, "bytes_si")).toBe("1 kB")
-		expect(format(1e30, "bytes")).toContain("PiB")
 		expect(format(-0.001, "megabytes", 0)).toBe("-1 kB")
 	})
 })

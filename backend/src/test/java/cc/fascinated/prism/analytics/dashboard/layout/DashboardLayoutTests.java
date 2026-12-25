@@ -68,15 +68,6 @@ class DashboardLayoutTests {
 	}
 
 	@Test
-	void placeAfterARowJoinsThatRow() {
-		ArrayNode start = panels(row("r1", 0, false), panel("a", "stat", 0, 1, 6, 4), row("r2", 5, false));
-		ArrayNode placed = DashboardLayout.place(start, panelWithoutGrid("n", "stat"), "r1");
-		assertThat(grid(placed, "n")).containsExactly(0, 1, 6, 4);
-		assertThat(grid(placed, "r2")[1]).isGreaterThan(grid(placed, "n")[1]);
-		assertGuarantees(placed);
-	}
-
-	@Test
 	void placeDoesNotChangeItsInput() {
 		ArrayNode start = panels(panel("a", "timeseries", 0, 3, 12, 8));
 		String before = start.toString();

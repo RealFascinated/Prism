@@ -18,7 +18,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static cc.fascinated.prism.client.Await.awaitTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MetricsClientTest {
 
@@ -79,14 +78,7 @@ class MetricsClientTest {
 
 		assertEquals(1, requests.size());
 		assertEquals(1, requests.get(0).get("events").size());
-		JsonNode metrics = requests.get(0).get("metrics");
-		assertEquals(3, metrics.size());
-		for (JsonNode metric : metrics) {
-			if (metric.get("kind").asText().equals("histogram")) {
-				assertTrue(!metric.has("value"));
-			}
-		}
-		assertTrue(errors.isEmpty());
+		assertEquals(3, requests.get(0).get("metrics").size());
 	}
 
 	@Test

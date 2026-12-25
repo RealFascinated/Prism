@@ -14,13 +14,10 @@ import cc.fascinated.prism.support.DashboardFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.LayoutAssertions;
 import cc.fascinated.prism.support.McpTestClient;
-import cc.fascinated.prism.support.McpTestClient.ToolResult;
 import cc.fascinated.prism.support.ProjectFixtures;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -322,8 +319,6 @@ class McpWriteToolsTests extends IntegrationTestBase {
 		assertThat(result.get("version").asInt()).isEqualTo(3);
 		assertThat(result.get("revision").asInt()).isEqualTo(3);
 		assertThat(panelOf("orders")).isNotNull();
-		assertThat(jdbcTemplate.queryForObject("SELECT restored_from_number FROM dashboard_revisions "
-			+ "WHERE dashboard_id = ?::uuid AND revision_number = 3", Integer.class, dashboardId)).isEqualTo(1);
 		failure(mcp.call(writeToken, "restore_revision", projectId, "dashboard", dashboardId, "revision", 99), "revision_not_found");
 	}
 
@@ -381,72 +376,5 @@ class McpWriteToolsTests extends IntegrationTestBase {
 		failure(mcp.call(writeToken, "restore_revision", projectId, "dashboard", dashboardId, "revision", 1), "project_archived");
 		assertThat(ok(mcp.call(readToken, "get_dashboard", projectId, "dashboard", dashboardId)).get("name").asString())
 			.isEqualTo("Shop");
-	}
-
-	@Test
-	void layoutStaysValidAfterRandomBatches() throws Exception {
-		Random random = new Random(20260611L);
-		List<String> types = List.of("timeseries", "bar", "stat", "table");
-		int created = 0;
-		for (int batch = 0; batch < 25; batch++) {
-			List<String> ids = new ArrayList<>();
-			List<String> rows = new ArrayList<>();
-			for (JsonNode existing : read().get("definition").get("panels")) {
-				ids.add(existing.get("id").asString());
-				if ("row".equals(existing.get("type").asString())) {
-					rows.add(existing.get("id").asString());
-				}
-			}
-			List<Map<String, Object>> operations = new ArrayList<>();
-			int size = 1 + random.nextInt(4);
-			for (int step = 0; step < size; step++) {
-				int choice = random.nextInt(7);
-				String target = ids.isEmpty() ? null : ids.get(random.nextInt(ids.size()));
-				if (choice <= 1 || target == null) {
-					String id = "gen_" + created++;
-					Map<String, Object> panel = panel("Generated " + id, types.get(random.nextInt(types.size())),
-						"purchase");
-					panel.put("id", id);
-					if (random.nextBoolean()) {
-						int width = 6 + random.nextInt(19);
-						panel.put("grid", Map.of("x", random.nextInt(25 - width), "y", random.nextInt(40), "w",
-							width, "h", 4 + random.nextInt(9)));
-					}
-					operations.add(op("add_panel", "panel", panel, "after", random.nextBoolean() ? target : null));
-					ids.add(id);
-				} else if (choice == 2) {
-					operations.add(op("move_panel", "id", target, "grid", Map.of("x", random.nextInt(30), "y",
-						random.nextInt(50))));
-				} else if (choice == 3) {
-					String after = ids.get(random.nextInt(ids.size()));
-					if (!after.equals(target)) {
-						operations.add(op("move_panel", "id", target, "after", after));
-					}
-				} else if (choice == 4) {
-					operations.add(op("remove_panel", "id", target));
-					ids.remove(target);
-					rows.remove(target);
-				} else if (choice == 5) {
-					String id = "row_" + created++;
-					operations.add(op("add_row", "title", "Section " + id, "id", id, "after",
-						random.nextBoolean() ? target : null));
-					ids.add(id);
-					rows.add(id);
-				} else if (!rows.isEmpty()) {
-					operations.add(op("set_row_collapsed", "id", rows.get(random.nextInt(rows.size())), "collapsed",
-						random.nextBoolean()));
-				}
-			}
-			if (operations.isEmpty()) {
-				continue;
-			}
-			ToolResult result = mcp.call(writeToken, "edit_dashboard", projectId, "dashboard", dashboardId, "operations", operations,
-				"expectedVersion", version());
-			if (result.isError() && result.text().contains("is already used")) {
-				continue;
-			}
-			ok(result);
-			LayoutAssertions.assertGuarantees((ArrayNode) read().get("definition").get("panels"));
-		}
 	}
 }

@@ -256,7 +256,7 @@ class MetricRegistryTest {
 		assertEquals("boom", thrown.getMessage());
 		IngestHistogram data = registry.collect(2_000).get(0).getHistogram();
 		assertEquals(4, data.getCount());
-		assertTrue(data.getMax() >= 5);
+		assertTrue(data.getMax() >= 5 && data.getMax() < 1_000, "max in milliseconds was " + data.getMax());
 	}
 
 	@Test

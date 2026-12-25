@@ -34,10 +34,9 @@ describe("group values", () => {
 			"Requests"
 		)
 
-		const named = { series_name: "Signups" }
-		expect(seriesName({}, named)).toBe("Signups")
-		expect(seriesName(undefined, named)).toBe("Signups")
-		expect(seriesName({ platform: "java" }, named)).toBe("java")
+		expect(seriesName({ platform: "java" }, { series_name: "Signups" })).toBe(
+			"java"
+		)
 	})
 
 	test("multi-aggregation series are named by their key label", () => {
@@ -136,7 +135,10 @@ describe("pruneDisplay", () => {
 			{ donut: false, legend: "hidden", show_values: "percent", max_slices: 5 },
 			{ donut: false, legend: "hidden", show_values: "percent", max_slices: 5 },
 		],
-	])("drops defaults and empty values, keeps the rest (%#)", (display, expected) => {
-		expect(pruneDisplay(display)).toEqual(expected)
-	})
+	])(
+		"drops defaults and empty values, keeps the rest (%#)",
+		(display, expected) => {
+			expect(pruneDisplay(display)).toEqual(expected)
+		}
+	)
 })

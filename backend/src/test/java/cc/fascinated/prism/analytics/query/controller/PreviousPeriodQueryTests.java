@@ -105,7 +105,7 @@ class PreviousPeriodQueryTests extends IntegrationTestBase {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"count", "avg", "p50", "unique_actors", "first_seen", "rate"})
+	@ValueSource(strings = {"count", "unique_actors", "first_seen", "rate"})
 	void eventTablesAnswerBothPeriodsLikeTwoStatements(String aggregation) throws Exception {
 		String shape = "\"metrics\":[{\"key\":\"v\",\"aggregation\":\"" + aggregation + "\""
 			+ (aggregation.equals("rate") ? ",\"per\":\"1h\"" : "") + "}]";

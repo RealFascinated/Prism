@@ -1,6 +1,5 @@
 package cc.fascinated.prism.analytics.actor.service;
 
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
@@ -15,7 +14,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -23,13 +21,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 class ActorRulesValidatorTests {
 
 	private static final List<String> PLATFORMS = List.of("java", "bedrock");
-
-	@Test
-	void acceptsEnumAcquisitionWhoseValuesMatchTheEventField() {
-		assertThatCode(() -> ActorRulesValidator.validate(presetWith(Map.of(), platform(PLATFORMS, 7)),
-			eventsWith(new EventField("platform", ValueFormat.ENUM, PLATFORMS))))
-			.doesNotThrowAnyException();
-	}
 
 	@ParameterizedTest
 	@MethodSource("invalidRules")

@@ -15,7 +15,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -28,7 +29,9 @@ import org.springframework.beans.factory.annotation.Autowired;
  * day 0: p1 joins and quits on lobby, p2 joins and quits on survival
  * day 1: p1 joins and quits on survival
  * </pre>
+ * Every test only reads, so the fixture is seeded once for the class instead of once per query.
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class GameAnalyticsQueryTests extends IntegrationTestBase {
 
 	/**
@@ -56,7 +59,7 @@ class GameAnalyticsQueryTests extends IntegrationTestBase {
 	private UUID emptyProjectId;
 	private UUID populatedProjectId;
 
-	@BeforeEach
+	@BeforeAll
 	void seed() throws Exception {
 		accounts().reset();
 		owner = accounts().signUp();

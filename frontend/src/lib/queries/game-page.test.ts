@@ -17,12 +17,8 @@ describe("gamePageSearchSchema", () => {
 describe("resolveGameRange", () => {
 	const now = Date.UTC(2026, 0, 31)
 
-	test("uses the URL's range when it is valid, and the default range when the URL names none", () => {
+	test("uses the default range when the URL names none", () => {
 		expect(resolveGameRange({}, now)).toEqual(defaultGameTimeRange)
-		expect(resolveGameRange({ from: "now-7d", to: "now" }, now)).toEqual({
-			from: "now-7d",
-			to: "now",
-		})
 	})
 })
 

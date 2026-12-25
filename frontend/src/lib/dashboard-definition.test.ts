@@ -5,10 +5,9 @@ import { starterDefinition } from "./dashboards"
 import { dataPanel, rowPanel } from "./test-support"
 
 describe("parseDashboardDefinition", () => {
-	test("accepts a valid definition and returns the same object again", () => {
+	test("returns the same object when the same definition is parsed again", () => {
 		const raw = structuredClone(starterDefinition)
 		const first = parseDashboardDefinition(raw)
-		expect(first.panels).toHaveLength(1)
 		expect(parseDashboardDefinition(raw)).toBe(first)
 	})
 
@@ -56,9 +55,10 @@ describe("parseDashboardDefinition", () => {
 		],
 	})
 
-	test("parses the stored canonical shape", () => {
+	test("parses the stored canonical shape with its row and table panel", () => {
 		const { panels } = parseDashboardDefinition(storedShape())
 		expect(panels[0]).toMatchObject({ collapsed: false })
+		expect(panels[2]).toMatchObject({ type: "table" })
 	})
 })
 

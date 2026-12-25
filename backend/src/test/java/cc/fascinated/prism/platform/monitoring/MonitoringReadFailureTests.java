@@ -53,9 +53,9 @@ class MonitoringReadFailureTests {
 
 		List<ValidatedMetric> failures = failures(new PostgresStatsCollector(jdbcTemplate));
 
-		assertThat(failures).isNotEmpty();
 		assertThat(failures).extracting(ValidatedMetric::kind).containsOnly(MetricKind.COUNTER);
-		assertThat(failures).extracting((point) -> point.labels().get("figure")).doesNotContainNull();
+		assertThat(failures).extracting((point) -> point.labels().get("figure"))
+			.containsExactlyInAnyOrder("postgres statistics", "job queue");
 		assertThat(failures).extracting(ValidatedMetric::value).containsOnly(1.0);
 	}
 }

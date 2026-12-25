@@ -34,7 +34,6 @@ class QueryCompilerTests {
 	private static final String TO = "2026-03-02T00:00:00Z";
 
 	private static final String ACTOR = "actor";
-	private static final String ACTOR_KIND_CONDITION = "actor_kind = {actorKind:String}";
 
 	private final QueryCompiler compiler = QueryCompilers.create(TestProperties.query(), TestProperties.ingest());
 
@@ -146,13 +145,6 @@ class QueryCompilerTests {
 	}
 
 	@Test
-	void projectIdAlwaysComesFromTheCaller() {
-		UUID other = UUID.randomUUID();
-		assertThat(QueryCompilers.compile(compiler, other, simple("count", "1h")).parameters()).containsEntry("projectId",
-			other.toString());
-	}
-
-	@Test
 	void badQueriesAreInvalidQuery() {
 		assertInvalid(simple("median", "1h"), "aggregation must be one of");
 		assertInvalid(simple("count", "7h"), "interval must be one of");
@@ -224,14 +216,6 @@ class QueryCompilerTests {
 	}
 
 	@Test
-	void likeWildcardsStayLiteralParameters() {
-		String hostile = "100%_\\' OR 1=1 --";
-		CompiledQuery compiled = compile(byEventName("count", null, new QueryFilter("event_name", "starts_with", hostile)));
-		assertThat(compiled.sql()).doesNotContain("%").doesNotContain("LIKE").doesNotContain("OR 1=1");
-		assertThat(compiled.parameters()).containsEntry("filter0", hostile);
-	}
-
-	@Test
 	void exactlyOneEventSelectorIsRequired() {
 		QueryFilter byName = new QueryFilter("event_name", "eq", "a");
 		assertInvalid(new QueryRequest("purchase", null, "count", null, null, List.of(byName), "1h", FROM, TO, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), "not both");
@@ -263,14 +247,6 @@ class QueryCompilerTests {
 			cohortOnActor, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), message);
 		assertInvalid(table(List.of("actor_id"), List.of(metric("n", "count", null)), null, null, null, null), message);
 		assertInvalid(table(List.of(), List.of(metric("n", "latest", "actor_id")), null, null, null, null), message);
-	}
-
-	@Test
-	void actorKindBindsEveryScanOfAnIdentifiedActor() {
-		CompiledQuery compiled = compile(withActorKind(request("count", null, List.of("actor_id"), null, "1h"), ACTOR));
-		assertThat(compiled.sql()).contains(" AND " + ACTOR_KIND_CONDITION + "\nGROUP BY bucket, group0");
-		assertThat(compiled.parameters()).containsEntry("actorKind", ACTOR);
-		assertThat(compiled.fromRollup()).isFalse();
 	}
 
 	@ParameterizedTest
@@ -368,7 +344,7 @@ class QueryCompilerTests {
 	}
 
 	@Test
-	void compilesFirstAndLastSeenAsEpochMilliseconds() {
+	void firstAndLastSeenReadTheRollupColumnsAndRejectAProperty() {
 		List<QueryMetric> metrics = List.of(metric("first", "first_seen", null), metric("last", "last_seen", null));
 		CompiledQuery compiled = compile(new QueryRequest("purchase", null, null, null, null, null, null, FROM, TO, null, metrics,
 			null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null));

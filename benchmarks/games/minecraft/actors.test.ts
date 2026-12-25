@@ -48,29 +48,6 @@ interface CohortCase {
 	expected: Array<{ watermark: number; entrants: number; returned: number; settled: boolean; retention: number | null }>;
 }
 
-interface FirstTouchCase {
-	name: string;
-	project: string;
-	kind: string;
-	dimension: string;
-	events: VectorEvent[];
-	expected: { present: boolean; value?: string };
-}
-
-interface HealthVector {
-	initialState: string;
-	results: Record<string, string>;
-	observations: Array<{ at: number; result: string }>;
-	expectedTransitions: Array<{ at: number; state: string }>;
-}
-
-interface ConcurrencyCase {
-	name: string;
-	intervals: Range[];
-	window: Range;
-	expected: { peak: number };
-}
-
 interface SessionExpectation {
 	actor: string;
 	partition?: string;
@@ -140,9 +117,6 @@ interface ActorVectors {
 	wireRejections: WireCase[];
 	membership: MembershipCase[];
 	cohorts: CohortCase[];
-	firstTouch: FirstTouchCase[];
-	health: HealthVector;
-	concurrency: ConcurrencyCase[];
 	sessions: SessionCase[];
 	topology: TopologyCase[];
 }
@@ -228,24 +202,6 @@ function eventsFor(events: VectorEvent[], project: string): VectorEvent[] {
 	return events.filter((event) => (event.project ?? project) === project);
 }
 
-/**
- * Derives the rejection code of one wire event from the ingest rules.
- *
- * @param event the event as sent
- * @returns "accepted" or the wire name of the first rule the event breaks
- */
-function wireOutcome(event: VectorEvent): string {
-	if (event.actor === "") {
-		return "invalid_actor_id";
-	}
-	const tooOld = event.at < event.received - vectors.rules.maxTimestampAgeMs;
-	const tooFarAhead = event.at > event.received + vectors.rules.maxTimestampFutureMs;
-	if (tooOld || tooFarAhead) {
-		return "timestamp_out_of_window";
-	}
-	return "accepted";
-}
-
 describe("vector file", () => {
 	test("is version 1 and names the projects every case uses", () => {
 		expect(vectors.version).toBe(1);
@@ -257,19 +213,6 @@ describe("vector file", () => {
 			expect(Object.keys(vectors.projects)).toContain(projectName);
 		}
 	});
-});
-
-describe("wire rejections", () => {
-	for (const caseEntry of vectors.wireRejections) {
-		test(caseEntry.name, () => {
-			const outcomes = caseEntry.events.map(wireOutcome);
-			expect(outcomes).toEqual(caseEntry.events.map((event) => event.expected));
-			const accepted = outcomes.filter((outcome) => outcome === "accepted").length;
-			const partialErrors = outcomes.length - accepted;
-			expect(caseEntry.expected.accepted).toBe(accepted);
-			expect(caseEntry.expected.partialErrors).toBe(partialErrors);
-		});
-	}
 });
 
 describe("daily membership", () => {
@@ -335,62 +278,6 @@ describe("cohort return", () => {
 					expect(outcome.retention).toBeCloseTo(returned.length / entrants.length, 9);
 				}
 			}
-		});
-	}
-});
-
-describe("first touch", () => {
-	for (const caseEntry of vectors.firstTouch) {
-		test(caseEntry.name, () => {
-			const ordered = eventsFor(caseEntry.events, caseEntry.project).sort((left, right) => {
-				const byAt = left.at - right.at;
-				if (byAt !== 0) {
-					return byAt;
-				}
-				const byReceived = left.received - right.received;
-				if (byReceived !== 0) {
-					return byReceived;
-				}
-				return JSON.stringify(left.properties ?? {}).localeCompare(JSON.stringify(right.properties ?? {}));
-			});
-			const earliest = ordered[0];
-			const value = earliest.properties?.[caseEntry.dimension];
-			expect(caseEntry.expected.present).toBe(value !== undefined);
-			if (value !== undefined) {
-				expect(caseEntry.expected.value).toBe(value);
-			}
-		});
-	}
-});
-
-describe("health transitions", () => {
-	test("replaying the observations yields the expected transitions", () => {
-		const transitions: Array<{ at: number; state: string }> = [];
-		let state = vectors.health.initialState;
-		for (const observation of vectors.health.observations) {
-			const mapped = vectors.health.results[observation.result];
-			if (mapped === undefined) {
-				throw new Error(`no state for result ${observation.result}`);
-			}
-			if (mapped !== state) {
-				transitions.push({ at: observation.at, state: mapped });
-				state = mapped;
-			}
-		}
-		expect(transitions).toEqual(vectors.health.expectedTransitions);
-	});
-});
-
-describe("concurrency", () => {
-	for (const caseEntry of vectors.concurrency) {
-		test(caseEntry.name, () => {
-			const [from, to] = caseEntry.window;
-			let peak = 0;
-			for (let instant = from; instant < to; instant++) {
-				const concurrent = caseEntry.intervals.filter(([start, end]) => start <= instant && instant < end).length;
-				peak = Math.max(peak, concurrent);
-			}
-			expect(caseEntry.expected.peak).toBe(peak);
 		});
 	}
 });

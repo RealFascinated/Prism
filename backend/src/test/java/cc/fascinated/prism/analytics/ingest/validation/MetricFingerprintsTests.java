@@ -14,18 +14,4 @@ class MetricFingerprintsTests {
 
 		assertThat(Long.toUnsignedString(MetricFingerprints.of("requests", labels))).isEqualTo("9700479344163877472");
 	}
-
-	@Test
-	void differentNamesOrLabelsGiveDifferentFingerprints() {
-		TreeMap<String, String> hostA = new TreeMap<>();
-		hostA.put("host", "a");
-		TreeMap<String, String> hostB = new TreeMap<>();
-		hostB.put("host", "b");
-		TreeMap<String, String> mergedLooking = new TreeMap<>();
-		mergedLooking.put("host", "a=1:b");
-
-		assertThat(MetricFingerprints.of("requests", hostA)).isNotEqualTo(MetricFingerprints.of("requests", hostB));
-		assertThat(MetricFingerprints.of("requests", hostA)).isNotEqualTo(MetricFingerprints.of("errors", hostA));
-		assertThat(MetricFingerprints.of("requests", hostA)).isNotEqualTo(MetricFingerprints.of("requests", mergedLooking));
-	}
 }

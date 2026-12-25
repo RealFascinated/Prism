@@ -30,6 +30,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 class ActorAcquisitionSqlTests {
@@ -68,21 +69,25 @@ class ActorAcquisitionSqlTests {
 
 	@ParameterizedTest
 	@MethodSource("invalidDimensionRequests")
-	void rejectsBadDimensionRequests(ActorRequest request) {
+	void rejectsBadDimensionRequests(ActorRequest request, String messagePart) {
 		assertThatThrownBy(() -> ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, TestProperties.query()))
-			.isInstanceOf(ApiException.class);
+			.isInstanceOfSatisfying(ApiException.class, (exception) -> {
+				assertThat(exception.getCode()).isEqualTo("invalid_query");
+				assertThat(exception.getMessage()).contains(messagePart);
+			});
 	}
 
 	/**
-	 * Requests that the compiler must refuse: an undeclared dimension, and a dimension on a metric that is not a cohort.
+	 * Requests that the compiler must refuse, each with the message part that names its rule: an undeclared dimension,
+	 * and a dimension on a metric that is not a cohort.
 	 *
-	 * @return the invalid requests
+	 * @return the invalid requests and their expected message parts
 	 */
-	static Stream<ActorRequest> invalidDimensionRequests() {
+	static Stream<Arguments> invalidDimensionRequests() {
 		return Stream.of(
-			cohortRequest("plan"),
-			new ActorRequest(List.of(ActorMetric.SESSIONS), null, null, new ActorWindow(DAY_ONE, DAY_ONE), List.of(),
-				DIMENSION, null));
+			Arguments.of(cohortRequest("plan"), "must name a declared acquisition dimension"),
+			Arguments.of(new ActorRequest(List.of(ActorMetric.SESSIONS), null, null,
+				new ActorWindow(DAY_ONE, DAY_ONE), List.of(), DIMENSION, null), "applies to cohort metrics only"));
 	}
 
 	@Test

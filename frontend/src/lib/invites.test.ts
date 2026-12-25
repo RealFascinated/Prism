@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test"
 import { toProjectGrants } from "./invites"
 
 describe("toProjectGrants", () => {
-	test("lists each selected project with its role", () => {
-		expect(toProjectGrants("MEMBER", { a: "VIEWER", b: "EDITOR" })).toEqual([
+	test("lists each selected project with its role and skips projects without one", () => {
+		expect(
+			toProjectGrants("MEMBER", { a: "VIEWER", b: "EDITOR", c: undefined })
+		).toEqual([
 			{ projectId: "a", role: "VIEWER" },
 			{ projectId: "b", role: "EDITOR" },
 		])

@@ -12,7 +12,7 @@ The build produces one shadow jar per server platform: `paper/build/libs/paper-<
 
 The three jars are the plugin: `paper` (Paper and Folia), `velocity` and `bungeecord` (BungeeCord and Waterfall). Both bundle this repository's Java client, so a server only needs the jar for its platform.
 
-The expected results the plugin's events must produce are deterministic and checked in two places: `clients/test-vectors/actors.json` pins the actor rules (sessions, topology, membership, retention, wire windows), and `benchmarks/games/minecraft/actors.ts` holds the small page fixtures (direct, proxy-only, combined, web, D7 and late-event) whose figures are written by hand in `PAGE_FIXTURES`. `benchmarks/runner/game-pages.test.ts` recomputes those figures from the events, and `bun test runner` in `benchmarks/` runs it.
+The expected results the plugin's events must produce are pinned in `clients/test-vectors/actors.json` (sessions, topology, membership, retention, wire windows), which the backend tests replay.
 
 ## Smoke test
 

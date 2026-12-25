@@ -76,31 +76,6 @@ describe("reflowLayout", () => {
 	})
 
 	describe("stat runs leave no empty cells", () => {
-		const columns = 12
-		const perLine = 3
-		for (const count of [1, 5]) {
-			test(`${count} stat panels at ${columns} columns fill every line`, () => {
-				const stats = Array.from({ length: count }, (_, index) =>
-					panel(`s${index}`, (index % 4) * 6, Math.floor(index / 4) * 4, 6)
-				)
-				const placements = reflowLayout(
-					[...stats, panel("chart", 0, 100, 24, 8, "timeseries")],
-					columns
-				)
-				expectValid(placements, columns)
-				const lines = new Map<number, number>()
-				for (const stat of stats) {
-					const { y, w } = placements[stat.id]
-					lines.set(y, (lines.get(y) ?? 0) + w)
-				}
-				expect(lines.size).toBe(Math.ceil(count / perLine))
-				for (const filled of lines.values()) {
-					expect(filled).toBe(columns)
-				}
-				expect(placements.chart.w).toBe(columns)
-			})
-		}
-
 		test("each run of stat panels is filled separately", () => {
 			const placements = reflowLayout(
 				[
@@ -139,14 +114,18 @@ describe("reflowLayout", () => {
 		}
 	})
 
-	test("a panel never lands above the one before it", () => {
+	test("a panel never lands above the one before it, even beside a taller one", () => {
+		// At 12 columns: "tall" fills columns 0-5 down to y=8; "prior" is 7 wide so it
+		// sits below it at y=8 and leaves columns 7-11 open from y=0. "small" fits that
+		// gap, but it must still wait for "prior".
 		const panels = [
-			panel("tall", 0, 0, 24, 6, "timeseries"),
-			panel("small", 0, 6, 6, 2),
-			panel("next", 6, 6, 6, 2),
+			panel("tall", 0, 0, 12, 8, "timeseries"),
+			panel("prior", 0, 1, 14, 4, "timeseries"),
+			panel("small", 0, 2, 8, 4, "pie"),
 		]
 		const placements = reflowLayout(panels, 12)
-		expect(placements.small.y).toBe(6)
-		expect(placements.next.y).toBe(6)
+		expectValid(placements, 12)
+		expect(placements.prior.y).toBe(8)
+		expect(placements.small.y).toBe(8)
 	})
 })

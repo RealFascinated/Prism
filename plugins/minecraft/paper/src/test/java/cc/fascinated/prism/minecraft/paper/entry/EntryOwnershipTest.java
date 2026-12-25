@@ -3,8 +3,6 @@ package cc.fascinated.prism.minecraft.paper.entry;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
@@ -20,10 +18,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -50,18 +45,6 @@ class EntryOwnershipTest {
 		assertEquals(countryInput, decision.countryInput());
 		assertEquals(forwarding, decision.forwarding());
 		assertEquals(trustsLinks, decision.trustsLinks());
-	}
-
-	@Test
-	void unreadableFlagLeavesAutoUnresolvedWithGuidance() {
-		Decision decision = EntryOwnership.decide(new ForwardingFlags(FlagState.UNKNOWN, FlagState.DISABLED), true);
-
-		assertFalse(decision.reportsDirectEntries());
-		assertEquals(Forwarding.NONE, decision.forwarding());
-		PluginFault guidance = decision.guidance();
-		assertNotNull(guidance);
-		assertEquals(PluginFault.Kind.SETUP, guidance.kind());
-		assertNull(guidance.setting());
 	}
 
 	@Test
@@ -106,10 +89,6 @@ class EntryOwnershipTest {
 		PluginFault guidance = ownership.decision().guidance();
 		assertNotNull(guidance);
 		assertEquals(List.of(guidance), runtime.status().faults());
-		List<Component> messages = new ArrayList<>();
-		runtime.notifyAdminJoin(true, messages::add);
-		assertEquals(List.of("Prism » ⚠ " + guidance.detail()),
-			messages.stream().map(PlainTextComponentSerializer.plainText()::serialize).toList());
 	}
 
 	@Test

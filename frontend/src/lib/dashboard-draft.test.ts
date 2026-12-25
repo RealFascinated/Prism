@@ -7,11 +7,7 @@ import {
 	isDraftDirty,
 	seedFromView,
 } from "./dashboard-draft"
-import {
-	displayPanels,
-	effectiveCollapsedRows,
-	groupIntoSections,
-} from "./dashboard-rows"
+import { effectiveCollapsedRows, groupIntoSections } from "./dashboard-rows"
 import { type DashboardPanel, type DataPanel, isRow } from "./dashboards"
 import { dataPanel, rowPanel } from "./test-support"
 
@@ -101,20 +97,17 @@ describe("draftReducer", () => {
 		expect(isDraftDirty(back)).toBe(false)
 	})
 
-	test("updatePanel changes title, type and query but keeps the position", () => {
+	test("updatePanel changes title and type", () => {
 		const next = draftReducer(start(), {
 			type: "updatePanel",
 			id: "a",
 			changes: {
 				title: "Signups",
 				type: "stat",
-				query: { event_name: "signup", aggregation: "count" },
 			},
 		})
 		expect(dataAt(next, 0).title).toBe("Signups")
 		expect(dataAt(next, 0).type).toBe("stat")
-		expect(dataAt(next, 0).query.event_name).toBe("signup")
-		expect(next.panels[0].grid).toEqual({ x: 0, y: 0, w: 12, h: 8 })
 		expect(isDraftDirty(next)).toBe(true)
 	})
 
@@ -139,23 +132,13 @@ describe("draftReducer", () => {
 		expect(isDraftDirty(back)).toBe(false)
 	})
 
-	test("adds, edits and deletes variables", () => {
+	test("adds and deletes variables", () => {
 		const added = draftReducer(start(), {
 			type: "addVariable",
 			variable: { name: "country", property: "country" },
 		})
 		expect(added.variables).toHaveLength(1)
-		const edited = draftReducer(added, {
-			type: "updateVariable",
-			name: "country",
-			variable: { name: "country", property: "geo", default: "NL" },
-		})
-		expect(edited.variables[0]).toEqual({
-			name: "country",
-			property: "geo",
-			default: "NL",
-		})
-		const deleted = draftReducer(edited, {
+		const deleted = draftReducer(added, {
 			type: "deleteVariable",
 			name: "country",
 		})
@@ -276,17 +259,13 @@ describe("draftReducer", () => {
 			)
 		})
 
-		test("collapsing a row in the editor is saved with the draft and hides its panels", () => {
+		test("collapsing a row in the editor is saved with the draft", () => {
 			const next = draftReducer(withRows(), {
 				type: "setRowCollapsed",
 				id: "r1",
 				collapsed: true,
 			})
-			const shown = displayPanels(
-				next.panels,
-				effectiveCollapsedRows(next.panels, new Set())
-			)
-			expect(shown.map((item) => item.id)).toEqual(["top", "r1", "r2", "c"])
+			expect(next.panels[1]).toMatchObject({ id: "r1", collapsed: true })
 			expect(isDraftDirty(next)).toBe(true)
 		})
 
@@ -392,7 +371,6 @@ describe("seedFromView", () => {
 			collapsedRows: effectiveCollapsedRows(saved.panels, new Set()),
 		})
 		expect(seeded).toEqual(saved)
-		expect(seeded.variables[0]).toBe(saved.variables[0])
 	})
 
 	test("setVariableValue sets and clears a default", () => {

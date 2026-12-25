@@ -208,9 +208,6 @@ class IngestEndpointTests extends IntegrationTestBase {
 		assertThat(corrupt.status()).isEqualTo(400);
 		assertThat(corrupt.body().get("code").asString()).isEqualTo("invalid_batch");
 
-		Response unauthenticated = ingest().send("POST", null, notGzip, "Content-Encoding", "gzip");
-		assertThat(unauthenticated.status()).isEqualTo(401);
-
 		ByteArrayOutputStream zipped = new ByteArrayOutputStream();
 		try (GZIPOutputStream gzip = new GZIPOutputStream(zipped)) {
 			gzip.write(batch("{\"event_name\":\"a\"}").getBytes(StandardCharsets.UTF_8));

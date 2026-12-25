@@ -160,15 +160,15 @@ class ActorDailySqlTests {
 	}
 
 	@Test
-	void thirtyConsecutiveDatesForOneActorGiveAMonthOfOne() {
+	void monthOfActivityEndingOnDayThirtyOneExcludesDayOne() {
 		for (int offset = 0; offset < 30; offset++) {
 			insertView(alpha, "solo", LocalDate.parse("2026-01-01").plusDays(offset));
 		}
+		insertView(alpha, "edge", LocalDate.parse("2026-01-01"));
 		Map<String, Map<String, GenericRecord>> rows = run(plan(alpha, null,
-			List.of(ActorMetric.DAU, ActorMetric.MAU), window("2026-01-30", "2026-01-30")), WATERMARK_FAR_AHEAD);
+			List.of(ActorMetric.DAU, ActorMetric.MAU), window("2026-01-31", "2026-01-31")), WATERMARK_FAR_AHEAD);
 
-		assertThat(value(rows, "actor_days", "2026-01-30", "dau")).isEqualTo(1);
-		assertThat(value(rows, "actor_days", "2026-01-30", "mau")).isEqualTo(1);
+		assertThat(value(rows, "actor_days", "2026-01-31", "mau")).isEqualTo(1);
 	}
 
 	@Test

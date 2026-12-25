@@ -69,13 +69,18 @@ class SlowQueryRecorderTests {
 	}
 
 	@Test
-	void ignoresStatementsWithoutAProjectAndRecordsNothingWhenSelfMonitoringIsOff() {
-		SlowQueryRecorder projectless = recorder(true, 10);
-		projectless.record("SELECT 1", Map.of(), Duration.ofSeconds(5));
+	void ignoresStatementsWithoutAProject() {
+		SlowQueryRecorder recorder = recorder(true, 10);
+		recorder.record("SELECT 1", Map.of(), Duration.ofSeconds(5));
+
+		assertThat(recorder.drain()).isEmpty();
+	}
+
+	@Test
+	void recordsNothingWhenSelfMonitoringIsOff() {
 		SlowQueryRecorder disabled = recorder(false, 10);
 		disabled.record(TEMPLATE, PARAMETERS, Duration.ofSeconds(5));
 
-		assertThat(projectless.drain()).isEmpty();
 		assertThat(disabled.drain()).isEmpty();
 	}
 }

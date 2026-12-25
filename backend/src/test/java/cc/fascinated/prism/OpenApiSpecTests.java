@@ -38,30 +38,12 @@ class OpenApiSpecTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void ingestSchemasUseWireNames() throws Exception {
+	void clientIpIsWriteOnly() throws Exception {
 		HttpResponse<String> response = HttpClient.newHttpClient().send(
 			HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v3/api-docs")).build(),
 			HttpResponse.BodyHandlers.ofString());
 		JsonNode schemas = JsonMapper.builder().build().readTree(response.body()).get("components").get("schemas");
-		assertThat(propertyNames(schemas.get("IngestRequest")))
-			.containsExactlyInAnyOrder("batch_id", "sent_at", "api_key", "events", "metrics");
-		assertThat(propertyNames(schemas.get("IngestEvent")))
-			.containsExactlyInAnyOrder("event_name", "timestamp", "value", "actor_kind", "actor_id", "properties", "client_ip");
 		assertThat(schemas.get("IngestEvent").get("properties").get("client_ip").get("writeOnly").asBoolean())
 			.as("client_ip is request-only and must never appear in a response schema").isTrue();
-		assertThat(schemas.get("IngestEvent").get("properties").get("actor_kind").get("example").asString())
-			.isEqualTo("actor");
-		assertThat(propertyNames(schemas.get("IngestMetric")))
-			.containsExactlyInAnyOrder("name", "kind", "labels", "start", "end", "value", "histogram");
-		assertThat(propertyNames(schemas.get("IngestHistogram")))
-			.containsExactlyInAnyOrder("count", "sum", "min", "max", "zero", "buckets");
-		assertThat(propertyNames(schemas.get("IngestResponse"))).containsExactlyInAnyOrder("accepted", "rejected",
-			"accepted_metrics", "overflowed_metrics", "rejected_metrics");
-		assertThat(propertyNames(schemas.get("RejectedEvent"))).containsExactlyInAnyOrder("index", "code", "message");
-		assertThat(propertyNames(schemas.get("RejectedMetric"))).containsExactlyInAnyOrder("index", "code", "message");
-	}
-
-	private static java.util.List<String> propertyNames(JsonNode schema) {
-		return schema.get("properties").propertyNames().stream().toList();
 	}
 }

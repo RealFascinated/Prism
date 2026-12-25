@@ -133,6 +133,8 @@ class ActorReceiptScannerTests extends SessionStoreTestBase {
 
 		assertThat(scanner.cappedHorizon(Instant.ofEpochMilli(BASE + 10_000 * SECOND), previous))
 			.isEqualTo(previous.plus(Duration.ofHours(1)));
+		Instant withinCap = Instant.ofEpochMilli(BASE + 2_000 * SECOND);
+		assertThat(scanner.cappedHorizon(withinCap, previous)).isEqualTo(withinCap);
 	}
 
 	@Test

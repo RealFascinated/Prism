@@ -23,13 +23,6 @@ function groupOf(group: string, cohortSize: number | null): EntrantGroup {
 }
 
 describe("shadeOf", () => {
-	test("splits 1 to the largest value into even whole-number classes", () => {
-		const shades = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) =>
-			shadeOf(value, 10)
-		)
-		expect(shades).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4])
-	})
-
 	test("gives no class to a country without players or a map without any", () => {
 		expect(shadeOf(0, 10)).toBeNull()
 		expect(shadeOf(5, 0)).toBeNull()

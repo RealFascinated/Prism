@@ -83,16 +83,16 @@ class RetentionMatrixTests extends ActorAnswerTestBase {
 		assertThat(row.cells().get(2).returned()).isEqualTo(returnedOnDayTwo);
 		for (CohortMatrixCell cell : row.cells()) {
 			assertThat(cell.returned() + cell.lost() + cell.pending()).isEqualTo(row.entrants());
+			assertThat(cell.pending()).isZero();
 		}
 	}
 
 	@Test
-	void settledOutcomesLeaveNothingPendingAndKpisAreReported() {
+	void kpisReportTheReturnedFractionAtEachKpiOffset() {
 		seedCohortWithReturns();
 
 		CohortMatrix matrix = dayMatrix("exact", 7, 1);
 
-		assertThat(row(matrix, COHORT_DAY).cells()).allSatisfy(cell -> assertThat(cell.pending()).isZero());
 		assertThat(matrix.kpis()).extracting(CohortMatrixCell::offset).containsExactly(1, 7);
 		assertThat(matrix.kpis().getFirst().fraction()).isEqualTo(0.5);
 	}

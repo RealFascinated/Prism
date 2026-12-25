@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -86,9 +87,9 @@ class IngestCommitterTests extends IntegrationTestBase {
 		IngestCommitter committer = new IngestCommitter(new IngestCommitProperties(10_000, 1 << 24, 1000,
 			Duration.ofSeconds(1), 1000, Duration.ofMillis(50), 1, Duration.ofSeconds(5)), inserter, ledger);
 		committer.start();
-		CompletableFuture<Void> first = CompletableFuture.runAsync(
-			() -> committer.commit(eventsBatch(UUID.randomUUID(), UUID.randomUUID(), 40)));
-		Thread.sleep(200);
+		FutureTask<Void> first = new FutureTask<>(
+			() -> committer.commit(eventsBatch(UUID.randomUUID(), UUID.randomUUID(), 40)), null);
+		awaitQueued(Thread.ofPlatform().start(first));
 
 		assertApiError(() -> committer.commit(eventsBatch(UUID.randomUUID(), UUID.randomUUID(), 1)), "server_busy");
 
@@ -100,9 +101,8 @@ class IngestCommitterTests extends IntegrationTestBase {
 	void shuttingDownWritesTheQueuedRequestsAndRefusesNewOnes() throws Exception {
 		IngestCommitter committer = committer(1000, Duration.ofSeconds(60), 1 << 26);
 		UUID projectId = UUID.randomUUID();
-		CompletableFuture<Void> queued = CompletableFuture.runAsync(
-			() -> committer.commit(eventsBatch(projectId, UUID.randomUUID(), 5)));
-		Thread.sleep(200);
+		FutureTask<Void> queued = new FutureTask<>(() -> committer.commit(eventsBatch(projectId, UUID.randomUUID(), 5)), null);
+		awaitQueued(Thread.ofPlatform().start(queued));
 
 		committer.stop();
 		queued.get();
@@ -127,6 +127,22 @@ class IngestCommitterTests extends IntegrationTestBase {
 		committer.stop();
 
 		assertThat(eventCount(projectId)).isEqualTo(2);
+	}
+
+	/**
+	 * Waits until a commit thread has parked on its outcome. A commit parks only after its request is in the queue, so
+	 * the test knows the request holds its room. The deadline turns a commit that never queues into a failure, not a hang.
+	 *
+	 * @param commitThread the thread running the commit
+	 */
+	private static void awaitQueued(Thread commitThread) {
+		long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+		while (commitThread.isAlive() && commitThread.getState() != Thread.State.WAITING) {
+			if (System.nanoTime() > deadline) {
+				throw new AssertionError("The commit never reached the queue");
+			}
+			Thread.onSpinWait();
+		}
 	}
 
 	private IngestCommitter committer(int maxRequests, Duration linger, int queueBytes) {

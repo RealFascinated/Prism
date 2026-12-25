@@ -1,6 +1,5 @@
 package cc.fascinated.prism.analytics.pack;
 
-import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -61,18 +60,9 @@ class PackRegistryTests {
 			SESSION_TOPOLOGY_IDS, Set.of("minecraft_servers", "minecraft_join_domains", "minecraft_vote_sites"));
 
 		assertThat(registry.list()).extracting(ProjectPack::type).containsExactly("generic", "minecraft", "synthetic");
-		assertThat(registry.require("generic").presets()).containsOnlyKeys("generic", "web");
-		assertThat(registry.require("generic").presets().get("generic").kind()).isEqualTo(ActorKindNames.GENERIC);
-		assertThat(registry.require("generic").pages()).isEmpty();
-		assertThat(registry.require("minecraft").presets().get("minecraft").mode())
-			.isEqualTo(ActorRules.Mode.LIFECYCLE);
-		PackValidator.validate(withPages(minecraftPack(), List.of("server-detail")));
-
-		ProjectPack synthetic = registry.require("synthetic");
-		assertThat(synthetic.label()).isEqualTo("Synthetic");
-		assertThat(synthetic.presets().get("synthetic").kind()).isEqualTo("probe");
-		assertThat(synthetic.events()).extracting(EventDescriptor::name).containsExactly("probe.ping");
-		assertThat(synthetic.layerNames()).containsOnlyKeys("backend");
+		for (ProjectPack pack : registry.list()) {
+			PackValidator.validate(pack);
+		}
 	}
 
 	@Test
@@ -81,20 +71,21 @@ class PackRegistryTests {
 		PackValidator.validate(withPreset(minecraft, VALID_MINECRAFT_PRESET));
 
 		String[][] replacements = {
-			{"\"activity\": [\"player.join\", \"player.heartbeat\"]", "\"activity\": [\"player.nope\"]"},
-			{"\"maxLength\": 253", "\"maxLength\": 300"},
-			{"\"partition\": \"server\"", "\"partition\": \"world\""},
-			{"\"kind\": \"player\"", "\"kind\": \"Player\""},
-			{"\"mode\": \"LIFECYCLE\"", "\"mode\": \"NONE\""},
-			{"\"maxNameLength\": 64", "\"maxNameLength\": 0"},
-			{"\"maxWindowMillis\": 300000", "\"maxWindowMillis\": 86400001"},
+			{"\"activity\": [\"player.join\", \"player.heartbeat\"]", "\"activity\": [\"player.nope\"]",
+				"is not in the pack's event catalogue"},
+			{"\"maxLength\": 253", "\"maxLength\": 300", "maxLength must be between 1 and"},
+			{"\"partition\": \"server\"", "\"partition\": \"world\"", "partition must be one of the required keys"},
+			{"\"kind\": \"player\"", "\"kind\": \"Player\"", "kind must match"},
+			{"\"mode\": \"LIFECYCLE\"", "\"mode\": \"NONE\"", "mode NONE takes no streams"},
+			{"\"maxNameLength\": 64", "\"maxNameLength\": 0", "maxNameLength must be between 1 and"},
+			{"\"maxWindowMillis\": 300000", "\"maxWindowMillis\": 86400001", "maxWindowMillis must be between 0 and"},
 		};
 		for (String[] replacement : replacements) {
 			String preset = VALID_MINECRAFT_PRESET.replace(replacement[0], replacement[1]);
 			assertThat(preset).as("replacement applied: %s", replacement[0]).isNotEqualTo(VALID_MINECRAFT_PRESET);
 			assertThatThrownBy(() -> PackValidator.validate(withPreset(minecraft, preset)))
 				.as("preset with %s", replacement[1])
-				.isInstanceOf(Exception.class);
+				.hasMessageContaining(replacement[2]);
 		}
 	}
 

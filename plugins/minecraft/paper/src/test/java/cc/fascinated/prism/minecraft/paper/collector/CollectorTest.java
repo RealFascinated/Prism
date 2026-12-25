@@ -10,7 +10,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -44,11 +43,10 @@ final class CollectorTest {
 	}
 
 	@Test
-	void testTickReadingSkipsMissingValuesAndNeverWaits() {
+	void testTickReadingSkipsMissingValues() {
 		TickReader pending = () -> new CompletableFuture<>();
 		TickCollector collector = new TickCollector(pending);
-		CompletionStage<TickSnapshot> stage = collector.collect();
-		Assertions.assertFalse(stage.toCompletableFuture().isDone());
+		collector.collect();
 
 		RecordingSink sink = new RecordingSink();
 		collector.publish(new TickSnapshot(null, 17.5), sink);

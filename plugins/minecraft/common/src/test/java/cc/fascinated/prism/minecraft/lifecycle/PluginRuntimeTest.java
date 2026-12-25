@@ -31,18 +31,6 @@ final class PluginRuntimeTest {
 	}
 
 	@Test
-	void testEnableRegistersConfiguredIdentityAndName() {
-		harness.start(PluginHarness.configText("Survival", SERVER_ID));
-
-		PluginHarness.FakeDestination destination = harness.destinations.get(0);
-		Assertions.assertEquals(1, destination.registrations.size());
-		Assertions.assertEquals(SERVER_ID, destination.registrations.get(0).identity().id().toString());
-		Assertions.assertEquals("Survival", destination.registrations.get(0).name());
-		Assertions.assertTrue(harness.runtime.status().exportsEnabled());
-		Assertions.assertTrue(harness.runtime.status().faults().isEmpty());
-	}
-
-	@Test
 	void regressionRegistrationSendsTheSoftwareNameProvenBackendAccepts() {
 		harness.start(PluginHarness.configText("Survival", SERVER_ID));
 

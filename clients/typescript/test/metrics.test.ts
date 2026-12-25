@@ -162,7 +162,8 @@ describe("MetricRegistry", () => {
 		).toThrow("boom")
 		const [point] = registry.collect(2_000)
 		expect(point!.histogram!.count).toBe(3)
-		expect(point!.histogram!.min).toBeGreaterThan(0)
+		expect(point!.histogram!.sum).toBeGreaterThanOrEqual(8)
+		expect(point!.histogram!.max).toBeLessThan(1000)
 	})
 })
 

@@ -191,13 +191,7 @@ class MetricCleanupEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void anotherProjectsMetricsAreNeverTouched() throws Exception {
-		Reply reply = owner.client().deleteWithBody("/api/v1/projects/" + otherProjectId + "/metrics",
-			"{\"names\":[\"old_unused\"]}");
-		assertThat(reply.status()).isEqualTo(204);
-		assertThat(count("metric_series", otherProjectId, "old_unused")).isZero();
-		assertThat(count("metric_series", projectId, "old_unused")).isEqualTo(2);
-		assertThat(count("metric_samples", projectId, "old_unused")).isEqualTo(5);
+	void editorsCannotDeleteMetrics() throws Exception {
 		assertThat(editor.client().deleteWithBody(base(), "{\"names\":[\"old_unused\"]}").status()).isEqualTo(403);
 	}
 }

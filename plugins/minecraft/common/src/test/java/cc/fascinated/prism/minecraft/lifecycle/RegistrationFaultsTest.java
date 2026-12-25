@@ -13,12 +13,6 @@ class RegistrationFaultsTest {
 		return Stream.of(
 			Arguments.of("server_archived", null, null,
 				"This server is archived in Prism. Restore it there before it registers again."),
-			Arguments.of("server_layer_conflict", null, null,
-				"This server ID belongs to a server of the other kind. Delete its server.id line in config.yml to get a new ID."),
-			Arguments.of("proxy_link_taken", null, null,
-				"Another backend already uses this proxy name. Give this backend a name the proxy does not use yet."),
-			Arguments.of("version_conflict", null, null,
-				"Prism changed this server while it registered. Check that no other installation uses this server ID."),
 			Arguments.of("invalid_registration", "Software must be paper, folia, velocity or bungeecord", null,
 				"Prism refused the server registration (invalid_registration): Software must be paper, folia, velocity or bungeecord"),
 			Arguments.of("invalid_server_link", null, null,

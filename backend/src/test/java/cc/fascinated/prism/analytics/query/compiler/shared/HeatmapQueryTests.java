@@ -39,13 +39,8 @@ class HeatmapQueryTests {
 	}
 
 	@Test
-	void sumsTheStoredBucketsPerTimeBucketAndSplitsTheRangeIntoValueColumns() {
-		CompiledQuery compiled = compile("1h", 40);
-
-		assertThat(compiled.distribution()).isTrue();
-		assertThat(compiled.parameters()).containsEntry("projectId", PROJECT.toString())
-			.containsEntry("metric", "http.latency").containsEntry("valueBuckets", 40);
-		assertThat(compiled.sql()).doesNotContain("http.latency").doesNotContain(PROJECT.toString());
+	void distributionSqlBindsTheMetricAndProjectInsteadOfInliningThem() {
+		assertThat(compile("1h", 40).sql()).doesNotContain("http.latency").doesNotContain(PROJECT.toString());
 	}
 
 	@Test

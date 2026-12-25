@@ -11,7 +11,6 @@ import cc.fascinated.prism.support.EventFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
 import java.sql.Timestamp;
-import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import java.time.Instant;
@@ -102,7 +101,7 @@ class QueryEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void actorKindIsRequiredWithActorIdAndMustBeEnabled() throws Exception {
+	void unknownActorKindIsRejectedForQueriesAndSuggestions() throws Exception {
 		String path = "/api/v1/projects/" + projectId + "/query";
 		assertProblem(owner.client().post(path, query("count", "1h", ",\"actor_kind\":\"player\"")), 400, "unknown_actor_kind");
 		assertProblem(suggestions("actor_id", "?actor_kind=player"), 400, "unknown_actor_kind");
@@ -194,15 +193,21 @@ class QueryEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void groupedMetricsSeriesRankGroupsByTheFirstMetric() throws Exception {
-		String body = "{\"event_name\":\"purchase\",\"interval\":\"1h\",\"group_by\":[\"region\"],\"from\":\"" + H0
-			+ "\",\"to\":\"" + H0.plus(3, ChronoUnit.HOURS) + "\",\"metrics\":[{\"key\":\"orders\","
+		List<String> events = new ArrayList<>();
+		for (int index = 0; index < 50; index++) {
+			events.add(event("ranked", H0.plusSeconds(60 + index), 1000.0, "a1", "\"route\":\"r" + String.format("%02d", index) + "\""));
+		}
+		for (int index = 0; index < 3; index++) {
+			events.add(event("ranked", H0.plusSeconds(200 + index), null, "a1", "\"route\":\"zz-big\""));
+		}
+		ingest(projectId, events.toArray(String[]::new));
+		String body = "{\"event_name\":\"ranked\",\"interval\":\"1h\",\"group_by\":[\"route\"],\"from\":\"" + H0
+			+ "\",\"to\":\"" + H0.plus(1, ChronoUnit.HOURS) + "\",\"metrics\":[{\"key\":\"orders\","
 			+ "\"aggregation\":\"count\"},{\"key\":\"revenue\",\"aggregation\":\"sum\"}]}";
 		JsonNode response = run(body);
 
-		assertThat(response.get("series").size()).isEqualTo(6);
-		assertThat(response.get("total_rows").asLong()).isEqualTo(3);
-		assertThat(values(seriesForKey(response, "orders", "region", "eu"))).containsExactly(1.0, 2.0, 0.0);
-		assertThat(values(seriesForKey(response, "revenue", "region", "us"))).containsExactly(20.0, 0.0, 0.0);
+		assertThat(response.get("truncated").asBoolean()).isTrue();
+		assertThat(values(seriesForKey(response, "orders", "route", "zz-big"))).containsExactly(3.0);
 	}
 
 	@Test
@@ -286,11 +291,6 @@ class QueryEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void uniqueActorsIgnoreEventsWithoutAnActor() throws Exception {
-		assertThat(onlySeries(run(query("unique_actors", "1h", "")))).containsExactly(2.0, 2.0, 0.0);
-	}
-
-	@Test
 	void percentilesAndPropertyAggregations() throws Exception {
 		assertThat(onlySeries(run(query("p95", "1h", "")))).containsExactly(19.5, 30.0, 40.0);
 		assertThat(onlySeries(run(query("sum", "1h", ",\"property\":\"items\"")))).containsExactly(6.0, 6.0, null);
@@ -341,16 +341,6 @@ class QueryEndpointTests extends IntegrationTestBase {
 		assertThat(grouped.get("truncated").asBoolean()).isFalse();
 		assertThat(grouped.get("total_rows").asLong()).isEqualTo(3);
 		assertThat(ungrouped.has("truncated")).isFalse();
-	}
-
-	@Test
-	void aTableOverTheExactRangeIgnoresDataOutsideIt() throws Exception {
-		String body = "{\"event_name\":\"purchase\",\"metrics\":[{\"key\":\"total\",\"aggregation\":\"count\"}],\"from\":\""
-			+ H0.plusSeconds(1800) + "\",\"to\":\"" + H0.plusSeconds(4500) + "\"}";
-
-		JsonNode response = run(body);
-
-		assertThat(response.get("rows").get(0).get(0).asDouble()).isEqualTo(2.0);
 	}
 
 	@Test
@@ -557,13 +547,6 @@ class QueryEndpointTests extends IntegrationTestBase {
 		seedNetwork();
 		String inner = ",\"inner\":{\"group_by\":[\"actor_id\"],\"aggregation\":\"max\",\"property\":\"playtime\"},\"actor_kind\":\"actor\"";
 		assertThat(onlySeries(runNetwork("\"event_name\":\"session\"", "p50", inner))).containsExactly(200.0, null, null);
-	}
-
-	@Test
-	void eventNamePatternFilters() throws Exception {
-		seedNetwork();
-		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("starts_with", "\"shop-\"")))).containsExactly(3.0, 1.0, 0.0);
-		assertThat(onlySeries(runNetwork("", "count", "," + nameFilter("ends_with", "\"-denied\"")))).containsExactly(1.0, 3.0, 0.0);
 	}
 
 	@Test

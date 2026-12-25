@@ -57,6 +57,10 @@ describe("sorting", () => {
 	]
 
 	test("numbers go highest first, text lowest first, then back, then off", () => {
+		expect(nextSort(undefined, 0, "group")).toEqual({
+			column: 0,
+			direction: "asc",
+		})
 		const first = nextSort(undefined, 1, "metric")
 		expect(first).toEqual({ column: 1, direction: "desc" })
 		expect(nextSort(first, 1, "metric")).toEqual({
