@@ -25,9 +25,9 @@ import {
 	type DomainRowKind,
 	type DomainSortKey,
 	type DomainTrendLine,
+	domainRangeQuery,
 	domainRetentionText,
 	domainRowsOf,
-	domainTableQuery,
 	domainTrendLines,
 	domainTrendQuery,
 	isDomainBuilding,
@@ -162,12 +162,8 @@ export function DomainsOverview({
 		key: "newPlayers",
 		direction: "desc",
 	})
-	const trendQuery = useQuery({
-		...domainTrendQuery(projectId, range, serverId),
-		refetchInterval,
-	})
-	const tableQuery = useQuery({
-		...domainTableQuery(projectId, range, serverId),
+	const rangeQuery = useQuery({
+		...domainRangeQuery(projectId, range, serverId),
 		refetchInterval,
 	})
 	const previousQuery = useQuery({
@@ -176,17 +172,16 @@ export function DomainsOverview({
 	})
 	const domainsQuery = useQuery(minecraftDomainsQuery(projectId))
 
-	const building = [trendQuery.data, tableQuery.data].some(
-		(response) => response !== undefined && isDomainBuilding(response)
-	)
+	const building =
+		rangeQuery.data !== undefined && isDomainBuilding(rangeQuery.data)
 	const lines =
-		trendQuery.data && !building ? domainTrendLines(trendQuery.data) : []
+		rangeQuery.data && !building ? domainTrendLines(rangeQuery.data) : []
 	const comparing = compare && previousRange !== null
 	const previousLines =
 		comparing && previousQuery.data
 			? combineUnknownLines(domainTrendLines(previousQuery.data))
 			: []
-	const timestamps = trendQuery.data?.timestamps ?? []
+	const timestamps = rangeQuery.data?.timestamps ?? []
 	const listedDomains = domainsQuery.data ?? []
 	const listedByHost = new Map(
 		listedDomains.map((domain) => [domain.host, domain] as const)
@@ -194,9 +189,9 @@ export function DomainsOverview({
 	const hasNoDomains = domainsQuery.isSuccess && listedDomains.length === 0
 	const canManageDomains = canEdit && domainsQuery.isSuccess
 	const rows =
-		tableQuery.data && !building
+		rangeQuery.data && !building
 			? withListedDomains(
-					domainRowsOf(tableQuery.data, newPlayersByLabel(lines)),
+					domainRowsOf(rangeQuery.data, newPlayersByLabel(lines)),
 					listedDomains
 				)
 			: []
@@ -270,8 +265,7 @@ export function DomainsOverview({
 
 	const showChart = !(
 		hasNoDomains &&
-		trendQuery.isSuccess &&
-		tableQuery.isSuccess &&
+		rangeQuery.isSuccess &&
 		!building &&
 		lines.length === 0 &&
 		rows.length === 0 &&
@@ -297,9 +291,9 @@ export function DomainsOverview({
 						<GameQueryState
 							layout="chart"
 							className="min-h-0 flex-1"
-							pending={trendQuery.isPending && !building}
-							error={trendQuery.error}
-							onRetry={() => void trendQuery.refetch()}
+							pending={rangeQuery.isPending && !building}
+							error={rangeQuery.error}
+							onRetry={() => void rangeQuery.refetch()}
 							empty={building || lines.length === 0}
 							emptyMessage={
 								building
@@ -347,12 +341,12 @@ export function DomainsOverview({
 						{null}
 					</GameQueryState>
 				)}
-				{(domainsQuery.isSuccess || tableQuery.isError || rows.length > 0) && (
+				{(domainsQuery.isSuccess || rangeQuery.isError || rows.length > 0) && (
 					<GameQueryState
 						layout="table"
-						pending={tableQuery.isPending && !building}
-						error={tableQuery.error}
-						onRetry={() => void tableQuery.refetch()}
+						pending={rangeQuery.isPending && !building}
+						error={rangeQuery.error}
+						onRetry={() => void rangeQuery.refetch()}
 						empty={building || rows.length === 0}
 						emptyMessage={
 							building

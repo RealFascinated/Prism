@@ -70,19 +70,28 @@ function serverFilter(
 	}
 }
 
+/** The series key of the new players per entry date: `cohort_size` at the page horizon. */
+const newPlayersMetric = "new_players"
+
+/** The series key of the day 7 returns per entry date: `retained_actors` at the page horizon. */
+const returnedMetric = "returned"
+
 /**
- * The request for new players per entry date, one series per domain. `cohort_size` at horizon 7 is
- * the count of players whose first retained day falls on that date, which is the first-entry count.
+ * Builds the domain request over a range for the given metrics, one daily series per metric and domain.
  *
  * @param scope the range and the server filter
+ * @param metrics the metrics to read, each keyed by the series it produces
  */
-export function domainTrendRequest(scope: DomainScope): GameAnalyticsRequest {
+function domainRequest(
+	scope: DomainScope,
+	metrics: NonNullable<GameAnalyticsRequest["metrics"]>
+): GameAnalyticsRequest {
 	return {
 		source: "actors",
 		actor_kind: playerKind,
 		horizon_days: [domainHorizonDays],
 		acquisition_dimension: domainDimension,
-		metrics: [{ key: "new_players", aggregation: "cohort_size" }],
+		metrics,
 		interval: "1d",
 		from: scope.instants.from.toISOString(),
 		to: scope.instants.to.toISOString(),
@@ -91,33 +100,36 @@ export function domainTrendRequest(scope: DomainScope): GameAnalyticsRequest {
 }
 
 /**
- * The whole-range table: per domain, the eligible players (cohorts whose day 7 has settled), those
- * who returned on day 7 and the fraction. Immature cohorts are counted apart, never in the fraction.
+ * The request for new players per entry date, one series per domain. `cohort_size` at horizon 7 is
+ * the count of players whose first retained day falls on that date, which is the first-entry count.
  *
  * @param scope the range and the server filter
  */
-function domainTableRequest(scope: DomainScope): GameAnalyticsRequest {
-	return {
-		source: "actors",
-		actor_kind: playerKind,
-		horizon_days: [domainHorizonDays],
-		acquisition_dimension: domainDimension,
-		metrics: [
-			{ key: "eligible", aggregation: "cohort_size" },
-			{ key: "returned", aggregation: "retained_actors" },
-			{ key: "retention", aggregation: "retention" },
-		],
-		from: scope.instants.from.toISOString(),
-		to: scope.instants.to.toISOString(),
-		...serverFilter(scope.serverId),
-	}
+export function domainTrendRequest(scope: DomainScope): GameAnalyticsRequest {
+	return domainRequest(scope, [
+		{ key: newPlayersMetric, aggregation: "cohort_size" },
+	])
 }
 
 /**
- * The trend query for a range, resolved when it runs so a refresh reads the newest data.
+ * The request behind the page's trend and whole-range table: the new players and day 7 returns per
+ * entry date and domain. The table is derived from these days, so both read the same answer.
+ *
+ * @param scope the range and the server filter
+ */
+function domainRangeRequest(scope: DomainScope): GameAnalyticsRequest {
+	return domainRequest(scope, [
+		{ key: newPlayersMetric, aggregation: "cohort_size" },
+		{ key: returnedMetric, aggregation: "retained_actors" },
+	])
+}
+
+/**
+ * The new players per entry date for a range, resolved when it runs so a refresh reads the newest
+ * data. The previous period of the comparison only needs this trend.
  *
  * @param projectId the project from the route
- * @param range the page range, or the previous period for the comparison
+ * @param range the previous period for the comparison
  * @param serverId the server the page is scoped to, if any
  */
 export function domainTrendQuery(
@@ -129,18 +141,18 @@ export function domainTrendQuery(
 }
 
 /**
- * The whole-range table query for a range; see {@link domainTableRequest}.
+ * The page's domain query for a range: its trend and whole-range table come from this one answer.
  *
  * @param projectId the project from the route
  * @param range the page range
  * @param serverId the server the page is scoped to, if any
  */
-export function domainTableQuery(
+export function domainRangeQuery(
 	projectId: string,
 	range: TimeRange,
 	serverId: string | undefined
 ) {
-	return domainQuery(projectId, "table", range, serverId)
+	return domainQuery(projectId, "range", range, serverId)
 }
 
 /**
@@ -148,13 +160,13 @@ export function domainTableQuery(
  * query runs.
  *
  * @param projectId the project from the route
- * @param shape the trend series or the whole-range table
+ * @param shape the trend-only request or the page's range request
  * @param range the range to read
  * @param serverId the server the page is scoped to, if any
  */
 function domainQuery(
 	projectId: string,
-	shape: "trend" | "table",
+	shape: "trend" | "range",
 	range: TimeRange,
 	serverId: string | undefined
 ) {
@@ -171,7 +183,7 @@ function domainQuery(
 			const request =
 				shape === "trend"
 					? domainTrendRequest(scope)
-					: domainTableRequest(scope)
+					: domainRangeRequest(scope)
 			return fetchGameAnalytics(projectId, request, signal)
 		},
 	})
@@ -220,22 +232,34 @@ export function isDomainBuilding(response: GameAnalyticsResponse): boolean {
 export function domainTrendLines(
 	response: GameAnalyticsResponse
 ): DomainTrendLine[] {
-	const lines: DomainTrendLine[] = []
+	return [...domainValuesOf(response, newPlayersMetric)].map(
+		([label, values]) => ({ label, kind: domainRowKindOf(label), values })
+	)
+}
+
+/**
+ * The per-day values of one metric for each domain at the page horizon. The `all` group is left out.
+ *
+ * @param response a domain answer
+ * @param metric the series key of the metric to read
+ */
+function domainValuesOf(
+	response: GameAnalyticsResponse,
+	metric: string
+): Map<string, (number | null)[]> {
+	const valuesByLabel = new Map<string, (number | null)[]>()
 	for (const series of response.series ?? []) {
 		const label = series.group[domainDimension]
 		if (
+			series.metric !== metric ||
 			label === allGroupLabel ||
 			series.group.horizon !== String(domainHorizonDays)
 		) {
 			continue
 		}
-		lines.push({
-			label,
-			kind: domainRowKindOf(label),
-			values: series.values.map(numberOrNull),
-		})
+		valuesByLabel.set(label, series.values.map(numberOrNull))
 	}
-	return lines
+	return valuesByLabel
 }
 
 /**
@@ -251,43 +275,71 @@ export function newPlayersByLabel(
 }
 
 /**
- * The table rows of a whole-range answer, one per domain, the network's unattributed and other
- * groups included. The `all` group is left out.
+ * The whole-range figures of one domain from its per-day values. A day is observed when its new
+ * players are known and settled when its returns are known. Eligible counts every entrant, settled
+ * or not; returned and the return fraction only count settled days.
  *
- * @param response the whole-range table answer
- * @param newPlayers the new players of each label, from the trend answer
+ * @param newPlayers the new players of each entry date, null where the date is not observed
+ * @param returned the day 7 returns of each entry date, null while the date is unsettled
+ */
+function wholeRangeOf(
+	newPlayers: readonly (number | null)[],
+	returned: readonly (number | null)[]
+): Pick<DomainRow, "eligible" | "returned" | "immature"> {
+	let observedDays = 0
+	let entrants = 0
+	let settledEntrants = 0
+	let settledReturned = 0
+	let immature = 0
+	for (const [day, count] of newPlayers.entries()) {
+		if (count === null) {
+			continue
+		}
+		observedDays += 1
+		entrants += count
+		// A day past the end of the returned series has not settled, like a null day.
+		const dayReturned = returned.at(day) ?? null
+		if (dayReturned === null) {
+			immature += 1
+		} else {
+			settledEntrants += count
+			settledReturned += dayReturned
+		}
+	}
+	return {
+		eligible: observedDays > 0 ? entrants : null,
+		returned: settledEntrants > 0 ? settledReturned : null,
+		immature,
+	}
+}
+
+/**
+ * The table rows of a domain answer, one per domain, the network's unattributed and other groups
+ * included. The `all` group is left out.
+ *
+ * @param response the range answer carrying the new players and day 7 returns per entry date
+ * @param newPlayers the new players of each label, from the trend lines
  */
 export function domainRowsOf(
 	response: GameAnalyticsResponse,
 	newPlayers: ReadonlyMap<string, number | null>
 ): DomainRow[] {
-	const columns = response.columns ?? []
-	const indexOf = (key: string) =>
-		columns.findIndex((column) => column.key === key)
-	const horizonIndex = indexOf("horizon")
-	const eligibleIndex = indexOf("eligible")
-	const returnedIndex = indexOf("returned")
-	const immatureIndex = indexOf("immature_cohorts")
+	const returnedByLabel = domainValuesOf(response, returnedMetric)
 	const rowsByLabel = new Map<string, DomainRow>()
-	for (const row of response.rows ?? []) {
-		const label = row[0]
-		if (typeof label !== "string" || label === allGroupLabel) {
-			continue
-		}
-		if (row[horizonIndex] !== String(domainHorizonDays)) {
-			continue
-		}
+	for (const [label, newPlayerDays] of domainValuesOf(
+		response,
+		newPlayersMetric
+	)) {
 		const kind = domainRowKindOf(label)
 		// Entrants with no join domain are one row, whether the entry state was missing or held no host.
 		const rowLabel = kind === "unknown" ? unattributedRowLabel : label
+		const whole = wholeRangeOf(newPlayerDays, returnedByLabel.get(label) ?? [])
 		const next: DomainRow = {
 			label: rowLabel,
 			kind: domainRowKindOf(rowLabel),
 			newPlayers: newPlayers.get(label) ?? null,
-			eligible: numberAt(row, eligibleIndex),
-			returned: numberAt(row, returnedIndex),
+			...whole,
 			retention: null,
-			immature: numberAt(row, immatureIndex) ?? 0,
 		}
 		const existing = rowsByLabel.get(rowLabel)
 		rowsByLabel.set(
@@ -370,16 +422,6 @@ export function sortDomainRows(
 		}
 		return sign * (firstValue - secondValue)
 	})
-}
-
-/**
- * The number in one table cell, or null when the cell is not a number.
- *
- * @param row one answer row
- * @param index the column index, -1 when the answer has no such column
- */
-function numberAt(row: readonly unknown[], index: number): number | null {
-	return index < 0 ? null : numberOrNull(row[index])
 }
 
 /**

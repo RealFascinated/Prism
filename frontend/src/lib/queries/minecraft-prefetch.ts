@@ -5,7 +5,7 @@ import { isListedVoteSite } from "../vote-site-form"
 import { actorProfileQuery, playerActivityQuery } from "./actor-profile"
 import { prefetchPageData } from "./prefetch"
 import { actorKindsQuery } from "./actors"
-import { domainTableQuery, domainTrendQuery } from "./domain-analytics"
+import { domainRangeQuery, domainTrendQuery } from "./domain-analytics"
 import { minecraftDomainsQuery } from "./domains"
 import { type GamePageSearch, resolveGameRange } from "./game-page"
 import type { GameAnalyticsResponse } from "./game-analytics"
@@ -179,8 +179,7 @@ export function prefetchNetworkPage(
 		queryClient.prefetchQuery(
 			voteDailyQuery(projectId, range, serverId, undefined)
 		),
-		queryClient.prefetchQuery(domainTrendQuery(projectId, range, serverId)),
-		queryClient.prefetchQuery(domainTableQuery(projectId, range, serverId)),
+		queryClient.prefetchQuery(domainRangeQuery(projectId, range, serverId)),
 		...(compare && previousRange !== null
 			? [
 					queryClient.prefetchQuery(
@@ -625,10 +624,7 @@ export function prefetchDomainsPage(
 	const previousRange = shiftTimeRange(range, "back", new Date(now))
 	const tasks: Promise<unknown>[] = [
 		queryClient.prefetchQuery(
-			domainTrendQuery(projectId, range, search.server)
-		),
-		queryClient.prefetchQuery(
-			domainTableQuery(projectId, range, search.server)
+			domainRangeQuery(projectId, range, search.server)
 		),
 		queryClient.prefetchQuery(minecraftDomainsQuery(projectId)),
 	]
