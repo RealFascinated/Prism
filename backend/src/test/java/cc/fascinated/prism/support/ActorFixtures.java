@@ -81,7 +81,7 @@ public final class ActorFixtures {
 				+ "), " + retentionDays + ", '" + row.propertiesJson() + "')")
 			.collect(Collectors.joining(", "));
 		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, received_at, "
-			+ "retention_days, properties) VALUES " + values).join();
+			+ "retention_days, properties) " + SharedClickHouse.SYNCHRONOUS_INSERT + "VALUES " + values).join();
 	}
 
 	/**
