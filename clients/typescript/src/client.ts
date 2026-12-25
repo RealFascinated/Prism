@@ -149,7 +149,7 @@ export class PrismClient {
 		}
 		this.maxQueueSize = positive("maxQueueSize", options.maxQueueSize ?? 10_000)
 		this.requestTimeout = positive("requestTimeout", options.requestTimeout ?? 10_000)
-		this.maxRetries = options.maxRetries ?? 5
+		this.maxRetries = wholeNumberAtLeastZero("maxRetries", options.maxRetries ?? 5)
 		this.initialBackoff = positive("initialBackoff", options.initialBackoff ?? 500)
 		this.maxBackoff = positive("maxBackoff", options.maxBackoff ?? 30_000)
 		this.closeTimeout = positive("closeTimeout", options.closeTimeout ?? 10_000)
@@ -611,6 +611,13 @@ function encodedByteLength(text: string): number {
 
 function isRetryable(statusCode: number): boolean {
 	return statusCode === 0 || statusCode === 429 || statusCode >= 500
+}
+
+function wholeNumberAtLeastZero(name: string, optionValue: number): number {
+	if (!Number.isInteger(optionValue) || optionValue < 0) {
+		throw new RangeError(`${name} must be a whole number of 0 or more`)
+	}
+	return optionValue
 }
 
 function positive(name: string, optionValue: number): number {

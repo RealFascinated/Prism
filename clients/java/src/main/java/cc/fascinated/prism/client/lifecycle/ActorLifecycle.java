@@ -117,6 +117,7 @@ public final class ActorLifecycle implements AutoCloseable {
 		eventProperties.putAll(options.protectedContext());
 		eventProperties.put(PLAYER_UUID_KEY, actor.id());
 		eventProperties.put(REJOIN_GRACE_KEY, options.rejoinGrace().toMillis());
+		Point joinPoint = new Point(options.joinEvent(), null, eventProperties, actor);
 		shutdownLock.readLock().lock();
 		try {
 			if (closed) {
@@ -131,7 +132,7 @@ public final class ActorLifecycle implements AutoCloseable {
 					if (session.joined) {
 						return false;
 					}
-					boolean queued = eventSink.queue(new Point(options.joinEvent(), null, eventProperties, actor), clientIp);
+					boolean queued = eventSink.queue(joinPoint, clientIp);
 					if (!queued) {
 						retire(actor, session);
 						return false;

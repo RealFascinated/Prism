@@ -82,9 +82,20 @@ public final class IdleActivitySource implements ActivitySource {
 		}
 	}
 
+	/**
+	 * Starts the actor's measurement at the join. A mark taken before the join may have created the state already; its
+	 * window and spans from before the join are dropped so only time after the join is counted.
+	 *
+	 * @param actor the joined actor
+	 * @param nowNanos the monotonic clock at the join
+	 */
 	@Override
 	public void begin(Actor actor, long nowNanos) {
-		states.putIfAbsent(actor, new State(nowNanos));
+		State state = states.computeIfAbsent(actor, (key) -> new State(nowNanos));
+		synchronized (state) {
+			state.windowStartNanos = nowNanos;
+			trimBefore(state.spans, nowNanos);
+		}
 	}
 
 	/**
