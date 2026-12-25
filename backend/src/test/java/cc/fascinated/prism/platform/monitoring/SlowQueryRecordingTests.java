@@ -40,7 +40,6 @@ class SlowQueryRecordingTests extends IntegrationTestBase {
 		List<GenericRecord> rows = clickHouse.queryAll("SELECT toString(properties.sql) AS sql, "
 			+ "toString(properties.project_id) AS queried_project, toFloat64(value) AS duration FROM events "
 			+ "WHERE project_id = '" + projectId + "' AND event_name = 'query_slow'");
-		assertThat(rows).isNotEmpty();
 		GenericRecord recorded = rows.stream().filter((row) -> row.getString("sql").equals(TEMPLATE)).findFirst()
 			.orElseThrow();
 		assertThat(recorded.getString("queried_project")).isEqualTo(projectId.toString());

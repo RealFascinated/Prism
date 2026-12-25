@@ -3,35 +3,18 @@ package cc.fascinated.prism.analytics.query.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import cc.fascinated.prism.analytics.actor.model.ActorRules;
-import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
-import cc.fascinated.prism.analytics.actor.service.ActorKindService;
-import cc.fascinated.prism.analytics.actor.service.ActorSnapshotService;
-import cc.fascinated.prism.analytics.actor.service.maintenance.ActorDayBackfillService;
 import cc.fascinated.prism.analytics.actor.service.maintenance.FirstTouchMaintenance;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval;
 import cc.fascinated.prism.analytics.actor.service.session.SessionRow;
-import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
-import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryWindows;
-import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.PresenceResult;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
-import cc.fascinated.prism.analytics.query.dto.QueryResponse;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.time.TimeRanges.Range;
 import cc.fascinated.prism.support.ActorFixtures;
-import cc.fascinated.prism.support.IntegrationTestBase;
-import cc.fascinated.prism.support.ProjectFixtures;
+import cc.fascinated.prism.support.ActorKindFixtures;
 import cc.fascinated.prism.support.SessionFixtures;
-import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
-import com.clickhouse.client.api.Client;
-import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.YearMonth;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -42,55 +25,21 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-class ActorPresenceTests extends IntegrationTestBase {
+class ActorPresenceTests extends ActorAnswerTestBase {
 
 	private static final String KIND = "player";
 	private static final int RETENTION_DAYS = 30;
+	private static final int LONG_RETENTION_DAYS = 800;
 	private static final Instant HISTORY = Instant.parse("2026-12-02T00:00:00Z");
-	private static final Instant WATERMARK = Instant.parse("2026-12-10T12:00:00Z");
 	private static final Instant ACTIVITY = Instant.parse("2026-12-05T12:00:00Z");
 	private static final String DAY_START = "2026-12-05T00:00:00Z";
 	private static final String DAY_END = "2026-12-06T00:00:00Z";
 	private static final String NEXT_DAY_END = "2026-12-07T00:00:00Z";
 
 	@Autowired
-	private ActorKindService actorKinds;
-
-	@Autowired
-	private ActorSnapshotService snapshots;
-
-	@Autowired
-	private ActorDayBackfillService backfill;
-
-	@Autowired
-	private ActorActivityNames activityNames;
-
-	@Autowired
 	private FirstTouchMaintenance firstTouchMaintenance;
-
-	@Autowired
-	private PackRegistry packs;
-
-	@Autowired
-	private QueryRunner runner;
-
-	@Autowired
-	private QueryProperties queryProperties;
-
-	@Autowired
-	private IngestProperties ingestProperties;
-
-	@Autowired
-	private ProjectRepository projects;
-
-	@Autowired
-	private ObjectMapper mapper;
-
-	@Autowired
-	private Client client;
 
 	@Autowired
 	private QueryWindows queryWindows;
@@ -100,21 +49,11 @@ class ActorPresenceTests extends IntegrationTestBase {
 
 	@BeforeEach
 	void seedPublishedKind() {
-		Clock clock = Clock.fixed(WATERMARK, ZoneOffset.UTC);
 		presence = new ActorPresenceService(actorKinds, snapshots, backfill, packs, runner, queryProperties,
-			ingestProperties, clock, queryWindows, (resolvedProject, resolvedServer) -> Optional.empty());
-		projectId = ProjectFixtures.seedProject(jdbcTemplate, RETENTION_DAYS, false);
-		jdbcTemplate.update("UPDATE projects SET type = 'minecraft' WHERE id = ?", projectId);
-		ActorRules rules = packs.require("minecraft").presets().get("minecraft");
-		jdbcTemplate.update("""
-			INSERT INTO actor_kinds (project_id, kind, rules, published_revision, history_from, receipt_until, built_at)
-			VALUES (?, ?, CAST(? AS jsonb), 1, ?, ?, ?)
-			""", projectId, KIND, mapper.writeValueAsString(rules), Timestamp.from(HISTORY), Timestamp.from(WATERMARK),
-			Timestamp.from(WATERMARK));
-		activityNames.publish(projectId, KIND, 1, rules);
-		LocalDate today = LocalDate.ofInstant(WATERMARK, ZoneOffset.UTC);
-		backfill.backfillUnit(projectId, KIND, YearMonth.from(today.minusDays(RETENTION_DAYS)), today);
-		backfill.backfillUnit(projectId, KIND, YearMonth.from(today), today);
+			ingestProperties, watermarkClock(), queryWindows, (resolvedProject, resolvedServer) -> Optional.empty());
+		projectId = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
+			RETENTION_DAYS, HISTORY, WATERMARK);
+		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
 	}
 
 	@Test
@@ -139,6 +78,32 @@ class ActorPresenceTests extends IntegrationTestBase {
 
 		assertThat(inRange.firstObservedCount()).isEqualTo(2L);
 		assertThat(afterRange.firstObservedCount()).isZero();
+	}
+
+	@Test
+	void regressionRetainedReadsSpanHistoryOlderThanTheTimeRangeCap() {
+		Instant olderHistory = Instant.parse("2025-09-01T00:00:00Z");
+		Instant oldActivity = Instant.parse("2025-10-01T12:00:00Z");
+		projectId = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
+			LONG_RETENTION_DAYS, olderHistory, WATERMARK);
+		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, LONG_RETENTION_DAYS, WATERMARK);
+		insertActivityAt(oldActivity, "old-actor", "player.join", "{}");
+		insertActivityAt(oldActivity, "old-actor", "network.join",
+			mapper.writeValueAsString(Map.of("join_host", "old.example")));
+		firstTouchMaintenance.install(projectId);
+		String oldDay = "2025-10-01T00:00:00Z";
+		String oldNextDay = "2025-10-02T00:00:00Z";
+
+		PresenceResult reach = presence("retained_reach", oldDay, oldNextDay, "", "");
+		PresenceResult.Acquisition acquisition = presence("acquisition_breakdown", oldDay, oldNextDay,
+			"\"acquisition_dimension\":\"join_host\",", "").acquisition();
+		assertThat(reach.retainedReach()).isEqualTo(1L);
+		assertThat(acquisition.total()).isEqualTo(1L);
+
+		assertThatThrownBy(() -> presence("presence_series", "2025-09-01T00:00:00Z", WATERMARK.toString(),
+			"\"interval\":\"1d\",", ""))
+			.isInstanceOf(ApiException.class)
+			.hasMessageContaining("The time range can be at most 400 days");
 	}
 
 	@Test
@@ -256,16 +221,11 @@ class ActorPresenceTests extends IntegrationTestBase {
 	 */
 	private PresenceResult presence(String measure, String from, String to, String topLevelFields,
 		String presenceFields) {
-		return presenceResponse(measure, from, to, topLevelFields, presenceFields).presence();
-	}
-
-	private QueryResponse presenceResponse(String measure, String from, String to, String topLevelFields,
-		String presenceFields) {
 		String json = "{" + topLevelFields + "\"source\":\"actors\",\"actor_kind\":\"" + KIND + "\",\"from\":\""
 			+ from + "\",\"to\":\"" + to + "\",\"presence\":{\"measure\":\"" + measure + "\"" + presenceFields + "}}";
 		ObjectNode body = (ObjectNode) mapper.readTree(json);
 		QueryRequest request = mapper.treeToValue(body, QueryRequest.class);
-		return presence.query(projectId, projects.findById(projectId).orElseThrow(), request);
+		return presence.query(projectId, projects.findById(projectId).orElseThrow(), request).presence();
 	}
 
 	private void insertSession(SessionInterval.Scope scope, String serverId, long startMillis, long endMillis) {
@@ -281,7 +241,11 @@ class ActorPresenceTests extends IntegrationTestBase {
 	}
 
 	private void insertActivity(String actorId, String event, String properties) {
-		long at = ACTIVITY.toEpochMilli();
+		insertActivityAt(ACTIVITY, actorId, event, properties);
+	}
+
+	private void insertActivityAt(Instant when, String actorId, String event, String properties) {
+		long at = when.toEpochMilli();
 		ActorFixtures.insertEvent(client, projectId, KIND, event, actorId, at, at + 1_000, properties);
 	}
 }

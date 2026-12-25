@@ -60,17 +60,6 @@ public class LoginLockout {
 	}
 
 	/**
-	 * Refuses the attempt while the email and IP are locked.
-	 *
-	 * @param email the email being tried
-	 * @param ip the client address
-	 * @throws ApiException 429 {@code account_locked} with {@code Retry-After} while locked
-	 */
-	public void assertNotLocked(String email, String ip) {
-		assertNotLocked(Scope.PASSWORD, email, ip);
-	}
-
-	/**
 	 * Refuses the attempt while the email and IP are locked for the scope.
 	 *
 	 * @param scope what is being guarded

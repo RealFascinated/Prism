@@ -4,10 +4,9 @@ import { MinecraftOnboardingGate } from "@/components/games/minecraft/onboarding
 import { pageTitle } from "@/lib/page-title"
 import { guardPackPage } from "@/lib/pack-pages"
 import { prefetchRetentionPage } from "@/lib/queries/minecraft-prefetch"
-import {
-	type RetentionSearch,
-	retentionSearchSchema,
-} from "@/lib/queries/retention"
+import { prefetchPageData } from "@/lib/queries/prefetch"
+import { retentionSearchSchema } from "@/lib/queries/retention"
+import { replaceSearchPatcher } from "@/lib/replace-search"
 
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/retention")({
 	validateSearch: retentionSearchSchema,
@@ -21,12 +20,9 @@ export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/retention")({
 			context.project.id,
 			"retention"
 		)
-		await prefetchRetentionPage(
-			context.queryClient,
-			context.project.id,
-			deps,
-			now
-		)
+		await prefetchPageData([
+			prefetchRetentionPage(context.queryClient, context.project.id, deps, now),
+		])
 		return { now, packPage: packPage.label }
 	},
 	component: RetentionRoute,
@@ -37,18 +33,14 @@ function RetentionRoute() {
 	const search = Route.useSearch()
 	const { project } = Route.useRouteContext()
 	const navigate = useNavigate({ from: Route.fullPath })
+	const setSearch = replaceSearchPatcher(navigate)
 	return (
 		<MinecraftOnboardingGate projectId={project.id}>
 			<RetentionPage
 				projectId={project.id}
 				now={now}
 				search={search}
-				onSearchChange={(patch: Partial<RetentionSearch>) =>
-					void navigate({
-						search: (previous) => ({ ...previous, ...patch }),
-						replace: true,
-					})
-				}
+				onSearchChange={setSearch}
 			/>
 		</MinecraftOnboardingGate>
 	)

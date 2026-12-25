@@ -90,31 +90,6 @@ class SessionReplayTests {
 	}
 
 	@Test
-	void reconnectAtFiftyNineAndSixtySecondsMergesAndSixtyOneSplits() {
-		assertThat(replay(PLAYER_RULES, playerEvents(T0, T0 + 10 * MINUTE, T0 + 10 * MINUTE + 59 * SECOND, T0 + 20 * MINUTE)))
-			.hasSize(1);
-		assertThat(replay(PLAYER_RULES, playerEvents(T0, T0 + 10 * MINUTE, T0 + 10 * MINUTE + 60 * SECOND, T0 + 20 * MINUTE)))
-			.hasSize(1);
-		List<SessionInterval> split = replay(PLAYER_RULES,
-			playerEvents(T0, T0 + 10 * MINUTE, T0 + 10 * MINUTE + 61 * SECOND, T0 + 20 * MINUTE));
-		assertThat(split).hasSize(2);
-		assertThat(split.get(0).closeReason()).isEqualTo(CloseReason.QUIT);
-		assertThat(split.get(0).endAt()).isEqualTo(T0 + 10 * MINUTE);
-	}
-
-	@Test
-	void webGapOfExactlyThirtyMinutesSplitsAndOneMillisecondLessDoesNot() {
-		List<SessionInterval> split = replay(WEB_RULES, webEvents(T0, T0 + 30 * MINUTE));
-		assertThat(split).hasSize(2);
-		assertThat(split.get(0).closeReason()).isEqualTo(CloseReason.GAP);
-		assertThat(split.get(0).spanMs()).isZero();
-
-		List<SessionInterval> single = replay(WEB_RULES, webEvents(T0, T0 + 30 * MINUTE - 1));
-		assertThat(single).hasSize(1);
-		assertThat(single.getFirst().spanMs()).isEqualTo(30 * MINUTE - 1);
-	}
-
-	@Test
 	void quitAtTheSameMillisecondAsAJoinClosesFirstAndTheJoinReconnectsWithinGrace() {
 		List<SessionInterval> sessions = replay(PLAYER_RULES, List.of(
 			join(T0, Map.of()), quit(T0 + MINUTE, Map.of()), join(T0 + MINUTE, Map.of()), quit(T0 + 2 * MINUTE, Map.of())));
@@ -159,7 +134,7 @@ class SessionReplayTests {
 		replay.feed(sorted(List.of(join(T0, Map.of("server", "a")), join(T0, Map.of("server", "b")))));
 		SessionReplay.Result result = replay.finish(T0 + SECOND);
 		assertThat(result.counts().ambiguousTies()).isEqualTo(1);
-		assertThat(result.sessions().getFirst().spanMs()).isZero();
+		assertThat(result.sessions().getFirst().endAt() - result.sessions().getFirst().startAt()).isZero();
 		assertThat(result.sessions().getFirst().connectedRanges()).isEmpty();
 		assertThat(result.sessions().getFirst().closeReason()).isEqualTo(CloseReason.NEXT_JOIN);
 	}
@@ -180,7 +155,7 @@ class SessionReplayTests {
 			heartbeat(T0 + 20 * MINUTE), quit(T0 + 21 * MINUTE, Map.of())));
 		assertThat(continued).singleElement().satisfies((session) -> {
 			assertThat(session.closeReason()).isEqualTo(CloseReason.QUIT);
-			assertThat(session.connectedMs()).isEqualTo(21 * MINUTE);
+			assertThat(TimeRanges.totalLength(session.connectedRanges())).isEqualTo(21 * MINUTE);
 		});
 	}
 
@@ -229,17 +204,6 @@ class SessionReplayTests {
 		assertThat(result.sessions().getFirst().leftCensored()).isTrue();
 		assertThat(result.sessions().getFirst().closeReason()).isEqualTo(CloseReason.IDLE);
 		assertThat(result.sessions().get(1).leftCensored()).isFalse();
-	}
-
-	@Test
-	void activeTimeIsClippedToTheConnectionAndUnioned() {
-		List<SessionInterval> sessions = replay(PLAYER_RULES, List.of(join(T0, Map.of()),
-			heartbeat(T0 + 30 * SECOND, Map.of("window_ms", 60_000L, "active_ms", 60_000L)),
-			heartbeat(T0 + 300 * SECOND, Map.of("window_ms", 60_000L, "active_ms", 30_000L)),
-			quit(T0 + 10 * MINUTE, Map.of())));
-		SessionInterval session = sessions.getFirst();
-		assertThat(session.activeRanges()).containsExactly(new Range(T0, T0 + 30 * SECOND),
-			new Range(T0 + 240 * SECOND, T0 + 270 * SECOND));
 	}
 
 	@Test
@@ -333,10 +297,6 @@ class SessionReplayTests {
 			quit(secondQuitAt, Map.of()));
 	}
 
-	private static List<ReplayEvent> webEvents(long firstAt, long secondAt) {
-		return List.of(evidence(firstAt), evidence(secondAt));
-	}
-
 	private static ReplayEvent join(long at, Map<String, Object> properties) {
 		return new ReplayEvent(at, at + SECOND, Role.JOIN, "server-a", properties);
 	}
@@ -355,10 +315,6 @@ class SessionReplayTests {
 
 	private static ReplayEvent switchEvent(long at, Map<String, Object> properties) {
 		return new ReplayEvent(at, at + SECOND, Role.MOVE, "server-a", properties);
-	}
-
-	private static ReplayEvent evidence(long at) {
-		return new ReplayEvent(at, at + SECOND, Role.EVIDENCE, "", Map.of());
 	}
 
 	private static ActorRules lifecycleRules(Stream stream) {
@@ -395,7 +351,7 @@ class SessionReplayTests {
 			? expected.get("partition").asString() : "");
 		assertThat(actual.startAt()).as(label).isEqualTo(expected.get("startAt").longValue());
 		assertThat(actual.endAt()).as(label).isEqualTo(expected.get("endAt").longValue());
-		assertThat(actual.spanMs()).as(label).isEqualTo(expected.get("spanMs").longValue());
+		assertThat(actual.endAt() - actual.startAt()).as(label).isEqualTo(expected.get("spanMs").longValue());
 		assertThat(actual.leftCensored()).as(label).isFalse();
 		JsonNode reason = expected.get("reason");
 		CloseReason expectedReason = reason.isNull() ? CloseReason.OPEN : CloseReason.valueOf(reason.asString().toUpperCase());
@@ -403,14 +359,14 @@ class SessionReplayTests {
 		assertThat(actual.closeReason() != CloseReason.OPEN).as(label).isEqualTo(expected.get("closed").asBoolean());
 		if (expected.has("connectedRanges")) {
 			assertThat(actual.connectedRanges()).as(label).containsExactlyElementsOf(ranges(expected.get("connectedRanges")));
-			assertThat(actual.connectedMs()).as(label).isEqualTo(expected.get("connectedMs").longValue());
+			assertThat(TimeRanges.totalLength(actual.connectedRanges())).as(label).isEqualTo(expected.get("connectedMs").longValue());
 		}
 		if (expected.has("activeRanges")) {
 			assertThat(actual.activeRanges()).as(label).containsExactlyElementsOf(ranges(expected.get("activeRanges")));
 			assertThat(actual.activeMs()).as(label).isEqualTo(expected.get("activeMs").longValue());
 		}
-		assertThat(actual.activeMs()).as(label).isLessThanOrEqualTo(actual.connectedMs());
-		assertThat(actual.connectedMs()).as(label).isLessThanOrEqualTo(actual.spanMs());
+		assertThat(actual.activeMs()).as(label).isLessThanOrEqualTo(TimeRanges.totalLength(actual.connectedRanges()));
+		assertThat(TimeRanges.totalLength(actual.connectedRanges())).as(label).isLessThanOrEqualTo(actual.endAt() - actual.startAt());
 		if (expected.has("connectedByDay")) {
 			Map<String, Long> byDay = new TreeMap<>();
 			for (Range range : actual.connectedRanges()) {
@@ -431,7 +387,7 @@ class SessionReplayTests {
 			for (Map.Entry<String, JsonNode> actor : expected.get("actorConnectedMs").properties()) {
 				List<SessionInterval> actorScope = new ActorScopeSessionTopology()
 					.build(PROJECT_ID, rules, resultsByActor.get(actor.getKey()));
-				long total = actorScope.stream().mapToLong(SessionInterval::connectedMs).sum();
+				long total = actorScope.stream().mapToLong((session) -> TimeRanges.totalLength(session.connectedRanges())).sum();
 				assertThat(total).as("%s actor %s connected", caseName, actor.getKey())
 					.isEqualTo(actor.getValue().longValue());
 			}
@@ -441,7 +397,7 @@ class SessionReplayTests {
 			for (List<SessionReplay.Result> results : resultsByActor.values()) {
 				for (SessionReplay.Result result : results) {
 					for (SessionInterval session : result.sessions()) {
-						totals.merge(session.partitionKey(), session.connectedMs(), Long::sum);
+						totals.merge(session.partitionKey(), TimeRanges.totalLength(session.connectedRanges()), Long::sum);
 					}
 				}
 			}

@@ -1,97 +1,46 @@
 package cc.fascinated.prism.analytics.query.service;
 
+import static cc.fascinated.prism.support.Problems.assertApiError;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
-import cc.fascinated.prism.analytics.actor.model.ActorRules;
-import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
-import cc.fascinated.prism.analytics.actor.service.ActorKindService;
-import cc.fascinated.prism.analytics.actor.service.ActorSnapshotService;
-import cc.fascinated.prism.analytics.actor.service.maintenance.ActorDayBackfillService;
 import cc.fascinated.prism.analytics.actor.service.maintenance.FirstTouchMaintenance;
 import cc.fascinated.prism.analytics.actor.service.session.SessionPublisher;
-import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.metadata.service.SegmentService;
-import cc.fascinated.prism.analytics.pack.service.PackRegistry;
-import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.QueryColumn;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
 import cc.fascinated.prism.analytics.query.dto.QuerySeries;
-import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.support.ActorFixtures;
-import cc.fascinated.prism.support.IntegrationTestBase;
+import cc.fascinated.prism.support.ActorKindFixtures;
 import cc.fascinated.prism.support.ProjectFixtures;
-import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
-import com.clickhouse.client.api.Client;
 import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.YearMonth;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-class ActorQueryServiceTests extends IntegrationTestBase {
+class ActorQueryServiceTests extends ActorAnswerTestBase {
 
 	private static final String KIND = "player";
 	private static final int RETENTION_DAYS = 30;
 	private static final Instant HISTORY = Instant.parse("2026-12-02T00:00:00Z");
-	private static final Instant WATERMARK = Instant.parse("2026-12-10T12:00:00Z");
 	private static final Instant ACTIVITY = Instant.parse("2026-12-05T12:00:00Z");
 	private static final String WINDOW = "\"from\":\"2026-12-05T00:00:00Z\",\"to\":\"2026-12-06T00:00:00Z\"";
-
-	@Autowired
-	private ActorKindService actorKinds;
-
-	@Autowired
-	private ActorSnapshotService snapshots;
-
-	@Autowired
-	private ActorDayBackfillService backfill;
-
-	@Autowired
-	private ActorActivityNames activityNames;
 
 	@Autowired
 	private FirstTouchMaintenance firstTouchMaintenance;
 
 	@Autowired
 	private SessionPublisher publisher;
-
-	@Autowired
-	private PackRegistry packs;
-
-	@Autowired
-	private QueryRunner runner;
-
-	@Autowired
-	private QueryProperties queryProperties;
-
-	@Autowired
-	private IngestProperties ingestProperties;
-
-	@Autowired
-	private ProjectRepository projects;
-
-	@Autowired
-	private ObjectMapper mapper;
-
-	@Autowired
-	private Client client;
 
 	@Autowired
 	private SegmentService segments;
@@ -101,21 +50,11 @@ class ActorQueryServiceTests extends IntegrationTestBase {
 
 	@BeforeEach
 	void seedPublishedKind() {
-		Clock clock = Clock.fixed(WATERMARK, ZoneOffset.UTC);
 		queries = new ActorQueryService(actorKinds, snapshots, backfill, packs, runner, queryProperties, ingestProperties,
-			clock, projects, (resolvedProject, resolvedServer) -> Optional.empty(), segments);
-		projectId = ProjectFixtures.seedProject(jdbcTemplate, RETENTION_DAYS, false);
-		jdbcTemplate.update("UPDATE projects SET type = 'minecraft' WHERE id = ?", projectId);
-		ActorRules rules = packs.require("minecraft").presets().get("minecraft");
-		jdbcTemplate.update("""
-			INSERT INTO actor_kinds (project_id, kind, rules, published_revision, history_from, receipt_until, built_at)
-			VALUES (?, ?, CAST(? AS jsonb), 1, ?, ?, ?)
-			""", projectId, KIND, mapper.writeValueAsString(rules), Timestamp.from(HISTORY), Timestamp.from(WATERMARK),
-			Timestamp.from(WATERMARK));
-		activityNames.publish(projectId, KIND, 1, rules);
-		LocalDate today = LocalDate.ofInstant(WATERMARK, ZoneOffset.UTC);
-		backfill.backfillUnit(projectId, KIND, YearMonth.from(today.minusDays(RETENTION_DAYS)), today);
-		backfill.backfillUnit(projectId, KIND, YearMonth.from(today), today);
+			watermarkClock(), projects, (resolvedProject, resolvedServer) -> Optional.empty(), segments);
+		projectId = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
+			RETENTION_DAYS, HISTORY, WATERMARK);
+		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
 	}
 
 	@Test
@@ -145,8 +84,7 @@ class ActorQueryServiceTests extends IntegrationTestBase {
 	@ParameterizedTest
 	@MethodSource("queriesWithNullEntries")
 	void regressionNullEntriesAreInvalidQueries(String queryJson) {
-		assertThatThrownBy(() -> query(queryJson)).isInstanceOfSatisfying(ApiException.class,
-			(exception) -> assertThat(exception.getCode()).isEqualTo("invalid_query"));
+		assertApiError(() -> query(queryJson), "invalid_query");
 	}
 
 	static List<String> queriesWithNullEntries() {
@@ -190,7 +128,7 @@ class ActorQueryServiceTests extends IntegrationTestBase {
 		firstTouchMaintenance.install(projectId);
 		assertThat(groupedCohorts().series()).anyMatch(ActorQueryServiceTests::hasFirstTouchGroup);
 
-		SessionPublisher.PublicationResult publication = publisher.publish(projectId, KIND, WATERMARK.plusSeconds(900));
+		SessionPublisher.PublicationResult publication = publisher.publish(projectId, KIND, WATERMARK.plusSeconds(900), true);
 
 		assertThat(publication.outcome()).isEqualTo(SessionPublisher.PublicationResult.Outcome.PUBLISHED);
 		assertThat(publication.publishedRevision()).isEqualTo(2);
@@ -199,6 +137,27 @@ class ActorQueryServiceTests extends IntegrationTestBase {
 
 	private static boolean hasFirstTouchGroup(QuerySeries series) {
 		return "first.example".equals(series.group().get("join_host"));
+	}
+
+	@Test
+	void observedMetricsGiveTheWindowsFirstAndLastActiveTimesAndNullOnAQuietDay() {
+		Instant earlierBeforeWindow = Instant.parse("2026-12-03T08:00:00Z");
+		Instant lastInWindow = Instant.parse("2026-12-05T15:00:00Z");
+		insertAt(projectId, "actor-one", "player.join", earlierBeforeWindow, "{}");
+		insertAt(projectId, "actor-one", "player.join", lastInWindow, "{}");
+		insertAt(projectId, "actor-one", "player.join", Instant.parse("2026-12-06T01:00:00Z"), "{}");
+		insertAt(projectId, "actor-two", "player.join", Instant.parse("2026-12-05T09:00:00Z"), "{}");
+		String metrics = "\"metrics\":[{\"key\":\"first\",\"aggregation\":\"first_seen\"},"
+			+ "{\"key\":\"last\",\"aggregation\":\"last_seen\"}],";
+
+		QueryResponse active = query("{" + metrics + WINDOW + "}");
+		QueryResponse quiet = query("{" + metrics
+			+ "\"from\":\"2026-12-07T00:00:00Z\",\"to\":\"2026-12-08T00:00:00Z\"}");
+
+		assertThat(active.rows()).containsExactly(List.<Object>of((double) earlierBeforeWindow.toEpochMilli(),
+			(double) lastInWindow.toEpochMilli()));
+		assertThat(quiet.rows()).hasSize(1);
+		assertThat(quiet.rows().getFirst()).containsExactly(null, null);
 	}
 
 	@ParameterizedTest
@@ -247,8 +206,7 @@ class ActorQueryServiceTests extends IntegrationTestBase {
 			+ "\"event_name\":\"player.join\",\"min\":1,\"from\":\"2026-12-05\",\"to\":\"2026-12-05\"}]}");
 		String request = "{\"aggregation\":\"dau\",\"interval\":\"1d\",\"segment\":\"" + foreignSegmentId + "\"," + WINDOW + "}";
 
-		assertThatThrownBy(() -> query(request)).isInstanceOfSatisfying(ApiException.class,
-			(exception) -> assertThat(exception.getCode()).isEqualTo("invalid_query"));
+		assertApiError(() -> query(request), "invalid_query");
 	}
 
 	@Test
@@ -260,8 +218,7 @@ class ActorQueryServiceTests extends IntegrationTestBase {
 		body.put("source", "actors").put("actor_kind", KIND).put("stream", "backend");
 		QueryRequest request = mapper.treeToValue(body, QueryRequest.class);
 
-		assertThatThrownBy(() -> queries.checkDefinition(projectId, request)).isInstanceOfSatisfying(ApiException.class,
-			(exception) -> assertThat(exception.getCode()).isEqualTo("invalid_query"));
+		assertApiError(() -> queries.checkDefinition(projectId, request), "invalid_query");
 	}
 
 	private void insertEntrant(String actorId, String host) {

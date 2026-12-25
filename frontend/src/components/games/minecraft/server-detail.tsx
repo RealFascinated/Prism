@@ -1,11 +1,15 @@
 import { Link } from "@tanstack/react-router"
 import { Timestamp } from "@/components/timestamp"
-import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
-import { GamePageToolbar } from "@/components/game-page-toolbar"
+import { useQuery } from "@tanstack/react-query"
+import {
+	GamePageToolbar,
+	useGameAnalyticsRefresh,
+} from "@/components/game-page-toolbar"
 import { GameQueryState } from "@/components/game-query-state"
 import { useLocale } from "@/components/locale-provider"
 import { Badge } from "@/components/ui/badge"
 import type { PackPageProps } from "@/lib/pack-pages"
+import { useMinecraftServers } from "@/lib/queries/servers"
 import {
 	gameRefreshIntervalMs,
 	resolveGameRange,
@@ -23,11 +27,8 @@ import {
 	serverStatus,
 	softwareLabel,
 } from "@/lib/queries/server-analytics"
-import {
-	minecraftServersQuery,
-	type MinecraftServer,
-} from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
+import type { MinecraftServer } from "@/lib/queries/servers"
 import { playerMetric, tableFigures } from "@/lib/queries/players"
 import type { GameAnalyticsResponse } from "@/lib/queries/game-analytics"
 import { ProxyOnlineChart } from "./proxy-online-chart"
@@ -54,7 +55,6 @@ import { ServerStatusBadge } from "./server-status-badge"
 import { ServerWorlds } from "./server-worlds"
 import { serverVisitsQuery } from "@/lib/queries/server-visits"
 
-/** The props of the server detail page: the page's shared props and the server the route names. */
 export type ServerDetailProps = Pick<
 	PackPageProps,
 	"projectId" | "now" | "search" | "onSearchChange" | "canEditSettings"
@@ -78,17 +78,15 @@ export function ServerDetail({
 	serverId,
 }: ServerDetailProps) {
 	const locale = useLocale()
-	const queryClient = useQueryClient()
 	const range = resolveGameRange(search, now)
 	const previousRange = shiftTimeRange(range, "back", new Date(now))
 	const refetchInterval = gameRefreshIntervalMs(search)
 	const compare = search.compare === true
-	const activeServers = useQuery(minecraftServersQuery(projectId, false))
-	const archivedServers = useQuery(minecraftServersQuery(projectId, true))
-	const allServers = [
-		...(activeServers.data ?? []),
-		...(archivedServers.data ?? []),
-	]
+	const {
+		active: activeServers,
+		archived: archivedServers,
+		servers: allServers,
+	} = useMinecraftServers(projectId)
 	const server = allServers.find((candidate) => candidate.id === serverId)
 	// The status clock moves with the server list, so a refresh re-reads "stale" too.
 	const statusClock = Math.max(now, activeServers.dataUpdatedAt)
@@ -112,8 +110,7 @@ export function ServerDetail({
 		refetchInterval,
 	})
 
-	const gameAnalyticsKey = ["projects", projectId, "game-analytics"] as const
-	const loading = useIsFetching({ queryKey: gameAnalyticsKey }) > 0
+	const { loading, refresh } = useGameAnalyticsRefresh(projectId)
 	const listsPending = activeServers.isPending || archivedServers.isPending
 	const listError = activeServers.error ?? archivedServers.error
 	// A proxy has no ticks, heap readings or worlds, so those sections are left out for it.
@@ -157,9 +154,7 @@ export function ServerDetail({
 				search={search}
 				now={now}
 				loading={loading}
-				onRefresh={() =>
-					void queryClient.invalidateQueries({ queryKey: gameAnalyticsKey })
-				}
+				onRefresh={refresh}
 				onSearchChange={onSearchChange}
 			/>
 			{isProxy ? (
@@ -259,9 +254,7 @@ function visitStats(
 	},
 	locale: string
 ): StatItem[] {
-	const figures = query.data
-		? tableFigures(query.data)
-		: new Map<string, number | null>()
+	const figures = tableFigures(query.data)
 	const valueOf = (metric: string) => figures.get(metric) ?? null
 	const failed = query.error !== null && query.error !== undefined
 	const perPlayer = valueOf(playerMetric.sessionsPerActor)

@@ -1,3 +1,4 @@
+import { useIsFetching, useQueryClient } from "@tanstack/react-query"
 import type { ReactNode } from "react"
 import { CompareToggle } from "@/components/compare-toggle"
 import { PageTitle } from "@/components/page-header"
@@ -5,6 +6,7 @@ import { PageToolbar } from "@/components/page-toolbar"
 import { RefreshControl } from "@/components/refresh-control"
 import { TimeRangePicker } from "@/components/time-range-picker"
 import { refreshChoicesFor } from "@/lib/dashboards"
+import { queryKeys } from "@/lib/queries/keys"
 import {
 	defaultGameRefresh,
 	type GamePageSearch,
@@ -74,4 +76,18 @@ export function GamePageToolbar({
 			/>
 		</PageToolbar>
 	)
+}
+
+/**
+ * The refresh wiring of a game page: whether any game-analytics query is loading, and a refresh that
+ * reloads all of them.
+ *
+ * @param projectId the project the page shows
+ */
+export function useGameAnalyticsRefresh(projectId: string) {
+	const queryClient = useQueryClient()
+	const queryKey = queryKeys.gameAnalyticsAll(projectId)
+	const loading = useIsFetching({ queryKey }) > 0
+	const refresh = () => void queryClient.invalidateQueries({ queryKey })
+	return { loading, refresh }
 }

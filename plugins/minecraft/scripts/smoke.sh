@@ -9,6 +9,9 @@
 #
 # Exits non-zero when any check fails. Checks that need a real player are listed in plugins/minecraft/README.md.
 set -uo pipefail
+# A server that exited leaves its stdin FIFO without a reader. Writing to it must fail as an error the script can
+# record, not kill the script with SIGPIPE before the failure summary and stop_server run.
+trap '' PIPE
 
 readonly PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly WORK_ROOT="${TMPDIR:?TMPDIR must be set}/prism-smoke"

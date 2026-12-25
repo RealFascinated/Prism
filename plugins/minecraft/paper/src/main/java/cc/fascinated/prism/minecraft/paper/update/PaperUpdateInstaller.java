@@ -51,7 +51,7 @@ public final class PaperUpdateInstaller implements UpdateInstaller {
 			} finally {
 				Files.deleteIfExists(partial);
 			}
-			return new InstallOutcome.Installed(target);
+			return new InstallOutcome.Installed();
 		} catch (IOException exception) {
 			return new InstallOutcome.Failed("could not copy Prism " + version + " into " + updateDirectory + ": " + exception.getMessage());
 		}

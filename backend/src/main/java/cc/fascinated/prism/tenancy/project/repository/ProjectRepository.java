@@ -1,12 +1,8 @@
 package cc.fascinated.prism.tenancy.project.repository;
 
-import cc.fascinated.prism.identity.user.UserRow;
-import cc.fascinated.prism.tenancy.org.model.OrgMemberRow;
-import cc.fascinated.prism.tenancy.org.model.OrgRow;
 import cc.fascinated.prism.tenancy.project.dto.ProjectEntityAccessLookup;
 import cc.fascinated.prism.tenancy.project.dto.ProjectListing;
 import cc.fascinated.prism.tenancy.project.dto.ProjectResponse;
-import cc.fascinated.prism.tenancy.project.model.ProjectMemberRow;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
 import cc.fascinated.prism.tenancy.org.model.OrgRole;
 import java.util.Collection;

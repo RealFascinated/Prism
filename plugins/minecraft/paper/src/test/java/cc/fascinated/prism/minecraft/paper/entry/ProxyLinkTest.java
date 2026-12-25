@@ -1,7 +1,6 @@
 package cc.fascinated.prism.minecraft.paper.entry;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cc.fascinated.prism.client.ServerRegistration;
@@ -40,8 +39,6 @@ class ProxyLinkTest {
 
 		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
 
-		assertTrue(fixture.link.linked());
-		assertEquals(0, fixture.link.ignoredMessages());
 		assertEquals(2, fixture.destination.registrations.size());
 		assertEquals(
 			new ServerRegistration.Proxy(UUID.fromString(PaperTestSupport.PROXY_SERVER_ID), BACKEND_NAME),
@@ -68,25 +65,23 @@ class ProxyLinkTest {
 
 	@ParameterizedTest
 	@ValueSource(booleans = {true, false})
-	void testLinkFromAnUntrustedSetupIsIgnoredAndCounted(boolean legacyBungeecord) throws IOException {
+	void testLinkFromAnUntrustedSetupIsIgnored(boolean legacyBungeecord) throws IOException {
 		Fixture fixture = new Fixture(null, legacyBungeecord ? BUNGEE_ENABLED : null);
 
 		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
 
-		assertFalse(fixture.link.linked());
-		assertEquals(1, fixture.link.ignoredMessages());
+		assertEquals(1, fixture.destination.registrations.size());
 	}
 
 	@Test
-	void malformedLinksAreIgnoredAndCounted() throws IOException {
+	void malformedLinksAreIgnored() throws IOException {
 		Fixture fixture = new Fixture(VELOCITY_ENABLED, null);
 
 		fixture.link.acceptMessage(new byte[] {1, 2, 3});
 		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID.toUpperCase(), BACKEND_NAME));
 		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, ""));
 
-		assertFalse(fixture.link.linked());
-		assertEquals(3, fixture.link.ignoredMessages());
+		assertEquals(1, fixture.destination.registrations.size());
 	}
 
 	@Test

@@ -1,8 +1,8 @@
 package cc.fascinated.prism.minecraft.config;
 
-/** The config root of a Velocity proxy. It shares its sections with {@link PaperConfig} where the keys match. */
+/** The config root of the BungeeCord and Velocity proxies, which share one config layout. */
 @ConfigSection
-public final class VelocityConfig implements ConfigRoot {
+public final class ProxyConfig implements ConfigRoot {
 
 	@ConfigKey
 	public PrismSection prism = new PrismSection();

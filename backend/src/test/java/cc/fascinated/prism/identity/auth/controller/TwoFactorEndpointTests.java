@@ -4,6 +4,7 @@ import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.identity.auth.service.TwoFactorService;
+import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
@@ -13,7 +14,6 @@ import java.sql.Connection;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,21 +44,10 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 	private record Enrolled(String email, String secret, List<String> recoveryCodes, BrowserClient client) {
 	}
 
-	private String seedUser() {
-		String email = "user-" + UUID.randomUUID() + "@example.com";
-		jdbcTemplate.update("INSERT INTO users (email, email_verified_at, password_hash, display_name, role) "
-			+ "VALUES (?, now(), ?, 'Seed', 'USER')", email, passwordEncoder.encode(PASSWORD));
-		return email;
-	}
-
 	private BrowserClient signIn(String email) throws Exception {
 		BrowserClient client = anonymous();
-		assertThat(client.post("/api/v1/auth/login", credentials(email, PASSWORD)).status()).isEqualTo(200);
+		assertThat(client.post("/api/v1/auth/login", AccountFixtures.loginBody(email, PASSWORD)).status()).isEqualTo(200);
 		return client;
-	}
-
-	private static String credentials(String email, String password) {
-		return "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
 	}
 
 	private static String codeAt(String secret, long offsetSeconds) {
@@ -78,7 +67,7 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 	}
 
 	private Enrolled enrol() throws Exception {
-		String email = seedUser();
+		String email = accounts().seedUser(true);
 		BrowserClient client = signIn(email);
 		String secret = client.post("/api/v1/auth/2fa/setup", "{}").body().get("secret").asString();
 		Reply enabled = client.post("/api/v1/auth/2fa/enable", "{\"code\":\"" + codeAt(secret, -30) + "\"}");
@@ -93,7 +82,7 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 	}
 
 	private String challenge(BrowserClient client, String email) throws Exception {
-		Reply reply = client.post("/api/v1/auth/login", credentials(email, PASSWORD));
+		Reply reply = client.post("/api/v1/auth/login", AccountFixtures.loginBody(email, PASSWORD));
 		assertThat(reply.status()).isEqualTo(200);
 		assertThat(reply.body().get("twoFactorRequired").asBoolean()).isTrue();
 		return reply.body().get("challengeToken").asString();
@@ -105,7 +94,7 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void enrolmentStoresAnEncryptedSecretAndHashedRecoveryCodes() throws Exception {
-		String email = seedUser();
+		String email = accounts().seedUser(true);
 		BrowserClient client = signIn(email);
 		assertThat(client.get("/api/v1/auth/2fa").body().get("enabled").asBoolean()).isFalse();
 
@@ -143,7 +132,7 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void enablingEndsOtherSessionsButKeepsTheCurrentOne() throws Exception {
-		String email = seedUser();
+		String email = accounts().seedUser(true);
 		BrowserClient other = signIn(email);
 		BrowserClient current = signIn(email);
 		String secret = current.post("/api/v1/auth/2fa/setup", "{}").body().get("secret").asString();
@@ -209,7 +198,7 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 		assertThat(anonymous().post("/api/v1/auth/login/2fa",
 			second(challenge(enrolled.email()), "code", codeAt(enrolled.secret(), 30))).status()).isEqualTo(200);
 
-		String email = seedUser();
+		String email = accounts().seedUser(true);
 		BrowserClient client = signIn(email);
 		String secret = client.post("/api/v1/auth/2fa/setup", "{}").body().get("secret").asString();
 		String enablingCode = codeAt(secret, 0);
@@ -276,7 +265,7 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 			+ "AND totp_last_counter IS NULL FROM users WHERE email = ?", Boolean.class, enrolled.email())).isTrue();
 		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM user_recovery_codes", Integer.class)).isZero();
 
-		Reply login = anonymous().post("/api/v1/auth/login", credentials(enrolled.email(), PASSWORD));
+		Reply login = anonymous().post("/api/v1/auth/login", AccountFixtures.loginBody(enrolled.email(), PASSWORD));
 		assertThat(login.body().get("email").asString()).isEqualTo(enrolled.email());
 	}
 
@@ -314,7 +303,7 @@ class TwoFactorEndpointTests extends IntegrationTestBase {
 		assertThat(jdbcTemplate.queryForObject("SELECT totp_secret_encrypted IS NULL AND totp_enabled_at IS NULL "
 			+ "FROM users WHERE email = ?", Boolean.class, enrolled.email())).isTrue();
 		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM user_recovery_codes", Integer.class)).isZero();
-		Reply login = anonymous().post("/api/v1/auth/login", credentials(enrolled.email(), PASSWORD));
+		Reply login = anonymous().post("/api/v1/auth/login", AccountFixtures.loginBody(enrolled.email(), PASSWORD));
 		assertThat(login.status()).isEqualTo(200);
 		assertThat(login.body().get("email").asString()).isEqualTo(enrolled.email());
 	}

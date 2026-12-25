@@ -6,8 +6,6 @@ const { IngestRequest, IngestEvent, IngestResponse: IngestResponseSchema } = ope
 
 // Compile-time list of every wire field; the mapped type fails the typecheck when the type and this list drift.
 const requestFields: Record<keyof IngestRequest, true> = { batch_id: true, sent_at: true, events: true, metrics: true }
-// Hand-written until the server spec describes them; remove the entry once backend/openapi.json has `metrics`.
-const notInSpecYet = new Set(["metrics"])
 const eventFields: Record<keyof IngestEvent, true> = {
 	event_name: true,
 	timestamp: true,
@@ -29,7 +27,7 @@ test.each([
 	[
 		"IngestRequest",
 		// api_key is for PUBLIC keys in the body; this client always uses the Authorization header.
-		Object.keys(requestFields).filter((field) => !notInSpecYet.has(field) || field in IngestRequest.properties),
+		Object.keys(requestFields),
 		Object.keys(IngestRequest.properties).filter((field) => field !== "api_key"),
 	],
 	["IngestEvent", Object.keys(eventFields), Object.keys(IngestEvent.properties)],

@@ -11,7 +11,6 @@ import cc.fascinated.prism.common.persistence.ConstraintViolations;
 import cc.fascinated.prism.common.validation.DomainNames;
 import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.ProjectAccess;
-import cc.fascinated.prism.identity.access.service.ProjectPermission;
 import cc.fascinated.prism.platform.audit.model.AuditAction;
 import cc.fascinated.prism.platform.audit.model.AuditDetailKey;
 import cc.fascinated.prism.platform.audit.model.AuditEvent;
@@ -19,7 +18,6 @@ import cc.fascinated.prism.platform.audit.model.AuditTargetType;
 import cc.fascinated.prism.platform.audit.service.AuditService;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import java.time.Clock;
-import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -70,8 +68,7 @@ public class MinecraftDomainService {
 	 */
 	@Transactional(readOnly = true)
 	public List<MinecraftDomainResponse> list(UUID userId, UUID projectId) {
-		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW);
-		MinecraftProjects.require(access.project());
+		MinecraftProjects.requireView(accessService, userId, projectId);
 		return domainRepository.listOfProject(projectId, PageRequest.of(0, MAX_DOMAINS_PER_PROJECT)).stream()
 			.map(MinecraftDomainResponse::of).toList();
 	}
@@ -87,8 +84,7 @@ public class MinecraftDomainService {
 	 */
 	@Transactional(readOnly = true)
 	public MinecraftDomainResponse get(UUID userId, UUID projectId, UUID domainId) {
-		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW);
-		MinecraftProjects.require(access.project());
+		MinecraftProjects.requireView(accessService, userId, projectId);
 		return MinecraftDomainResponse.of(findDomain(projectId, domainId));
 	}
 
@@ -107,9 +103,7 @@ public class MinecraftDomainService {
 	 */
 	@Transactional
 	public MinecraftDomainResponse create(UUID userId, UUID projectId, MinecraftDomainRequest request) {
-		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
-			ProjectPermission.EDIT_SETTINGS);
-		MinecraftProjects.require(access.project());
+		ProjectAccess access = MinecraftProjects.requireEdit(accessService, userId, projectId);
 		String host = normalizeHost(request.host());
 		projectRepository.findByIdForUpdate(projectId);
 		if (domainRepository.countOfProject(projectId) >= MAX_DOMAINS_PER_PROJECT) {
@@ -146,9 +140,7 @@ public class MinecraftDomainService {
 	@Transactional
 	public MinecraftDomainResponse update(UUID userId, UUID projectId, UUID domainId,
 		MinecraftDomainUpdateRequest request) {
-		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
-			ProjectPermission.EDIT_SETTINGS);
-		MinecraftProjects.require(access.project());
+		ProjectAccess access = MinecraftProjects.requireEdit(accessService, userId, projectId);
 		findDomain(projectId, domainId);
 		String host = normalizeHost(request.host());
 		int changed;
@@ -160,7 +152,7 @@ public class MinecraftDomainService {
 				"This host is already listed");
 		}
 		if (changed == 0) {
-			throw versionConflict();
+			throw ApiException.versionConflict("domain");
 		}
 		auditService.record(AuditEvent.of(AuditAction.MINECRAFT_DOMAIN_UPDATED).actor(userId)
 			.org(access.project().getOrgId()).project(projectId)
@@ -180,12 +172,10 @@ public class MinecraftDomainService {
 	 */
 	@Transactional
 	public void delete(UUID userId, UUID projectId, UUID domainId, long expectedRevision) {
-		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
-			ProjectPermission.EDIT_SETTINGS);
-		MinecraftProjects.require(access.project());
+		ProjectAccess access = MinecraftProjects.requireEdit(accessService, userId, projectId);
 		MinecraftDomainRow current = findDomain(projectId, domainId);
 		if (domainRepository.deleteOfProject(projectId, domainId, expectedRevision) == 0) {
-			throw versionConflict();
+			throw ApiException.versionConflict("domain");
 		}
 		auditService.record(AuditEvent.of(AuditAction.MINECRAFT_DOMAIN_DELETED).actor(userId)
 			.org(access.project().getOrgId()).project(projectId)
@@ -218,10 +208,5 @@ public class MinecraftDomainService {
 			return null;
 		}
 		return value.strip();
-	}
-
-	private static ApiException versionConflict() {
-		return new ApiException(HttpStatus.CONFLICT, "version_conflict",
-			"The domain changed since it was read. Reload it and try again");
 	}
 }

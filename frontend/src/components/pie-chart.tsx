@@ -5,9 +5,10 @@ import {
 	bindLegendStrikethrough,
 	buildLegendOption,
 	chartFontFamily,
-	readToken,
 	rgba,
 	seriesPalette,
+	readChartColors,
+	transparentTooltipShell,
 } from "@/lib/chart-theme"
 import type { LegendPosition, PieValueLabel } from "@/lib/dashboards"
 import type { ValueFormat } from "@/lib/display"
@@ -46,10 +47,7 @@ function buildOption(
 	layout: PieLayout,
 	chart: ECharts
 ): EChartsCoreOption {
-	const foreground = rgba(readToken("--foreground"))
-	const muted = rgba(readToken("--muted-foreground"))
-	const border = readToken("--border")
-	const card = rgba(readToken("--card"))
+	const { foreground, muted, border, card } = readChartColors()
 	const palette = seriesPalette(slices.length).map((color) => rgba(color))
 	const formatAmount = (value: number) =>
 		formatValue(value, format?.id ?? "number", format?.decimals, locale)
@@ -73,10 +71,7 @@ function buildOption(
 		tooltip: {
 			trigger: "item",
 			...pointerTooltipOptions(chart),
-			padding: 0,
-			backgroundColor: "transparent",
-			borderWidth: 0,
-			extraCssText: "box-shadow: none;",
+			...transparentTooltipShell(),
 			formatter: (param: PieParam) => {
 				if (isTooltipSuppressed()) {
 					return ""

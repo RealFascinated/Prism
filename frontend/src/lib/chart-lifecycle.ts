@@ -27,8 +27,6 @@ type Entry = {
 	near: boolean
 	mounted: boolean
 	queued: boolean
-	/** The size changed while off screen or hidden and still has to be applied. */
-	stale: boolean
 	appliedWidth: number
 	appliedHeight: number
 	removed: boolean
@@ -161,10 +159,8 @@ function applySize(entry: Entry) {
 	const width = element.clientWidth
 	const height = element.clientHeight
 	if (width === 0 || height === 0) {
-		entry.stale = true
 		return
 	}
-	entry.stale = false
 	if (width !== entry.appliedWidth || height !== entry.appliedHeight) {
 		entry.appliedWidth = width
 		entry.appliedHeight = height
@@ -234,10 +230,8 @@ function flushResizes() {
 			continue
 		}
 		if (!entry.near || width === 0 || height === 0) {
-			entry.stale = true
 			continue
 		}
-		entry.stale = false
 		if (width !== entry.appliedWidth || height !== entry.appliedHeight) {
 			changed.push(measurement)
 		}
@@ -281,7 +275,6 @@ export function registerChart(handle: ChartHandle) {
 		near: false,
 		mounted: false,
 		queued: false,
-		stale: false,
 		appliedWidth: 0,
 		appliedHeight: 0,
 		removed: false,

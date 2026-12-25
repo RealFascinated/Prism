@@ -15,8 +15,7 @@ import java.time.LocalDate;
  * @param returningActors   actors active on the day who were seen on an earlier day
  * @param newEntries        actors whose first first-activity event is on the day
  * @param returningEntries  first-activity events on the day that are not an actor's first
- * @param provisional       whether the day is not yet settled at the watermark, so late events may still change it
  */
 public record ActorDayResult(LocalDate day, Long dau, Long wau, Long mau, Double stickiness, Long newActors,
-	Long returningActors, Long newEntries, Long returningEntries, boolean provisional) {
+	Long returningActors, Long newEntries, Long returningEntries) {
 }

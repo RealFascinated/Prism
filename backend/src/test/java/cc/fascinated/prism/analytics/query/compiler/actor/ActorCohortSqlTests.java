@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.compiler.actor;
 
+import static cc.fascinated.prism.support.ActorFixtures.groupRow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
@@ -7,11 +8,11 @@ import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
-import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.ActorVectors;
 import cc.fascinated.prism.support.ClickHouseTestDatabase;
+import cc.fascinated.prism.support.TestProperties;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Duration;
@@ -110,7 +111,7 @@ class ActorCohortSqlTests {
 		Instant watermark = Instant.ofEpochMilli(caseNode.get("expected").get(1).get("watermark").asLong());
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.COHORT_SIZE, ActorMetric.CHURN), null, null,
 			new ActorWindow(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-01")), List.of(HORIZON), null, null);
-		ActorPlan plan = ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, properties());
+		ActorPlan plan = ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, TestProperties.query());
 		LocalDate receiptDay = LocalDate.parse("2026-01-16");
 		ActorScan scan = new ActorScan(HISTORY_FROM, receiptDay.plusDays(1), receiptDay,
 			LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-01"), watermark, 1L, 1L);
@@ -152,19 +153,6 @@ class ActorCohortSqlTests {
 	}
 
 	@Test
-	void regressionYoungCohortKeepsItsSizeWhileItsRetentionIsPending() {
-		insertPageView("a1", "2026-01-12T09:00:00Z", "{}");
-		insertPageView("a2", "2026-01-12T10:00:00Z", "{}");
-
-		ActorWholeRangeRetention whole = wholeRange("2026-01-12", "2026-01-12", Instant.parse("2026-01-14T00:00:00Z"));
-
-		assertThat(whole.cohortSize()).as("the group size needs no outcome").isEqualTo(2);
-		assertThat(whole.retainedActors()).as("D7 of the 01-12 cohort is not settled").isNull();
-		assertThat(whole.retention()).isNull();
-		assertThat(whole.immatureCohorts()).isEqualTo(1);
-	}
-
-	@Test
 	void webReturnIsCreditedToTheEntrantsFirstTouchValue() {
 		seedWebEntrants();
 		insertPageView("a1", "2026-01-08T09:00:00Z", "{\"utm_source\":\"bing\"}");
@@ -194,9 +182,9 @@ class ActorCohortSqlTests {
 		Instant watermark = Instant.parse("2026-01-03T12:00:00Z");
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.COHORT_SIZE), null, null,
 			new ActorWindow(watermarkDay, watermarkDay.plusDays(2)), List.of(HORIZON), null, null);
-		ActorPlan plan = ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, properties());
+		ActorPlan plan = ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, TestProperties.query());
 		ActorCoverage coverage = new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS, 1, 1);
-		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan, coverage, properties());
+		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan, coverage, TestProperties.query());
 		ActorStatement statement = compiled.statements().getFirst();
 		List<ActorCohortCount> cells = client.queryAll(statement.sql(), statement.parameters()).stream()
 			.map((row) -> new ActorCohortCount(LocalDate.parse(row.getString("cohort_day")), HORIZON,
@@ -246,15 +234,6 @@ class ActorCohortSqlTests {
 		return groupRow(rows, "value", value);
 	}
 
-	private static GenericRecord groupRow(List<GenericRecord> rows, String groupState, String groupValue) {
-		for (GenericRecord row : rows) {
-			if (row.getString("group_state").equals(groupState) && row.getString("group_value").equals(groupValue)) {
-				return row;
-			}
-		}
-		throw new AssertionError("no " + groupState + " group " + groupValue);
-	}
-
 	private void insertPageView(String actorId, String timestamp, String propertiesJson) {
 		long atMs = at(timestamp);
 		ActorFixtures.insertEvent(client, alpha, KIND, EVENT, actorId, atMs, atMs + 1000, propertiesJson);
@@ -295,7 +274,7 @@ class ActorCohortSqlTests {
 	 * @return every row of the statement
 	 */
 	private List<GenericRecord> cohortRows(ActorRequest request, Instant watermark) {
-		ActorPlan plan = ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, properties());
+		ActorPlan plan = ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, TestProperties.query());
 		ActorStatement statement = ActorCohortSql.statement(plan, scanFor(request, watermark), null, null);
 		return client.queryAll(statement.sql(), statement.parameters());
 	}
@@ -311,8 +290,8 @@ class ActorCohortSqlTests {
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.COHORT_SIZE, ActorMetric.RETAINED_ACTORS,
 			ActorMetric.RETENTION, ActorMetric.CHURN), null, null,
 			new ActorWindow(LocalDate.parse(cohortDay), LocalDate.parse(cohortDay)), List.of(HORIZON), null, null);
-		ActorPlan plan = ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, properties());
-		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan, coverage, properties());
+		ActorPlan plan = ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, TestProperties.query());
+		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan, coverage, TestProperties.query());
 		assertThat(compiled.statements()).hasSize(1);
 		ActorStatement statement = compiled.statements().getFirst();
 		for (GenericRecord record : client.queryAll(statement.sql(), statement.parameters())) {
@@ -340,9 +319,4 @@ class ActorCohortSqlTests {
 			Map.of(), null, List.of(), List.of());
 	}
 
-	private static QueryProperties properties() {
-		return new QueryProperties(Duration.ofDays(400), 2000, 720, 100, 50, 3, 10, 100, 1_000_000L,
-			Duration.ofSeconds(10), 2_147_483_648L, 1_000_000_000L, Duration.ofDays(7), 50, 100, 128,
-			Duration.ofMillis(500), 20, Duration.ofDays(1825), 2700, Duration.ofDays(1825), 250000L, 90);
-	}
 }

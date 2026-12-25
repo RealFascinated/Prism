@@ -19,33 +19,6 @@ export function ratioOf(
 }
 
 /**
- * Whether the newest data point is older than the threshold. An unknown newest time is not
- * reported as stale, because nothing shows it is old.
- *
- * @param newestSeconds epoch seconds of the newest data point, or null when unknown
- * @param nowMilliseconds the time the page resolved its range at, epoch milliseconds
- * @param thresholdMilliseconds how old the newest data may be before it is stale
- */
-export function isStale(
-	newestSeconds: number | null,
-	nowMilliseconds: number,
-	thresholdMilliseconds: number
-): boolean {
-	if (newestSeconds === null) {
-		return false
-	}
-	return nowMilliseconds - newestSeconds * 1000 > thresholdMilliseconds
-}
-
-/** Whether the pack lists a preset ID; an absent preset is off, not zero. */
-export function hasPreset(
-	presets: readonly { id?: string }[],
-	presetId: string
-): boolean {
-	return presets.some((preset) => preset.id === presetId)
-}
-
-/**
  * The rows that match the selected filter values. Nothing selected keeps every row.
  *
  * @param getValue the filter value of a row, such as its server or domain

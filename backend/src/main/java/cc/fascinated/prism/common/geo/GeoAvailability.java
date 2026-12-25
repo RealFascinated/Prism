@@ -18,11 +18,6 @@ public enum GeoAvailability {
 		this.label = label;
 	}
 
-	/**
-	 * The text shown to administrators.
-	 *
-	 * @return the label
-	 */
 	@JsonValue
 	public String label() {
 		return label;

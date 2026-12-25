@@ -16,8 +16,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.BooleanSupplier;
-
+import static cc.fascinated.prism.client.Await.awaitTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -63,21 +62,10 @@ class CollectorSchedulerTest {
 		scheduler.close();
 	}
 
-	private static void awaitTrue(BooleanSupplier condition) throws InterruptedException {
-		long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-		while (!condition.getAsBoolean()) {
-			if (System.nanoTime() > deadline) {
-				throw new AssertionError("condition not met in time");
-			}
-			Thread.sleep(5);
-		}
-	}
-
 	private CollectorStatus status(String name) {
 		return scheduler.statuses().stream().filter((status) -> status.name().equals(name)).findFirst().orElseThrow();
 	}
 
-	/** A collector whose snapshot is a constant value and whose gauge is that value. */
 	private static Collector<Double> constant(double value) {
 		return new Collector<>() {
 			@Override

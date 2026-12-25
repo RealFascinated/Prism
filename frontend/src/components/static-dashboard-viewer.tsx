@@ -152,7 +152,6 @@ export function StaticDashboardViewer({
 				<DashboardGrid
 					panels={gridPanels}
 					editing={false}
-					layoutLocked={false}
 					onLayoutChange={ignoreLayout}
 					onRowMove={ignoreLayout}
 				>

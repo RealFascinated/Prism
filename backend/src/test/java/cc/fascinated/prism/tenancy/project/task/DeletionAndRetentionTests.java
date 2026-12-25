@@ -70,10 +70,6 @@ class DeletionAndRetentionTests extends IntegrationTestBase {
 		return created.body().get("key").asString();
 	}
 
-	private int ingestStatus(String key) throws Exception {
-		return new IngestClient(port).postSingleEvent(key, "ping").status();
-	}
-
 	@Test
 	void deletingAProjectRequiresArchiveAndRemovesOnlyItsData() throws Exception {
 		UUID orgId = accounts().createOrg(owner);
@@ -100,7 +96,7 @@ class DeletionAndRetentionTests extends IntegrationTestBase {
 		assertThat(owner.client().delete("/api/v1/projects/" + doomed).status()).isEqualTo(202);
 		assertThat(owner.client().get("/api/v1/projects/" + doomed).status()).isEqualTo(404);
 		assertThat(owner.client().delete("/api/v1/projects/" + doomed).status()).isEqualTo(404);
-		assertThat(ingestStatus(key)).isEqualTo(401);
+		assertThat(new IngestClient(port).postSingleEvent(key, "ping").status()).isEqualTo(401);
 
 		Await.untilAsserted(() -> {
 			assertThat(projectRowExists(doomed)).isFalse();

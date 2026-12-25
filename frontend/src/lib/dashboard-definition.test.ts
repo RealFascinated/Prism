@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { ApiError } from "./api-error"
 import { parseDashboardDefinition } from "./dashboard-definition"
-import { effectiveCollapsedRows } from "./dashboard-rows"
 import { starterDefinition } from "./dashboards"
 import { dataPanel, rowPanel } from "./test-support"
 
@@ -57,13 +56,9 @@ describe("parseDashboardDefinition", () => {
 		],
 	})
 
-	test("parses the stored canonical shape and a row can be toggled", () => {
+	test("parses the stored canonical shape", () => {
 		const { panels } = parseDashboardDefinition(storedShape())
 		expect(panels[0]).toMatchObject({ collapsed: false })
-		expect(effectiveCollapsedRows(panels, new Set())).toEqual(new Set())
-		expect(effectiveCollapsedRows(panels, new Set(["overview"]))).toEqual(
-			new Set(["overview"])
-		)
 	})
 })
 

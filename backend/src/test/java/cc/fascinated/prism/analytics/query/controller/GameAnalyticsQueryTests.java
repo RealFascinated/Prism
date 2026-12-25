@@ -8,6 +8,7 @@ import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
+import cc.fascinated.prism.support.ProjectFixtures;
 import com.clickhouse.client.api.Client;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -73,10 +74,7 @@ class GameAnalyticsQueryTests extends IntegrationTestBase {
 	}
 
 	private UUID minecraftProject(UUID orgId, String slug) throws Exception {
-		Reply created = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
-			"{\"name\":\"" + slug + "\",\"slug\":\"" + slug + "\",\"type\":\"" + MinecraftProjects.TYPE + "\"}");
-		assertThat(created.status()).as(String.valueOf(created.body())).isEqualTo(201);
-		return UUID.fromString(created.body().get("id").asString());
+		return ProjectFixtures.createProject(owner, orgId, slug, slug, null, MinecraftProjects.TYPE);
 	}
 
 	/**
@@ -186,11 +184,10 @@ class GameAnalyticsQueryTests extends IntegrationTestBase {
 	}
 
 	/**
-	 * Sends a query to a project and returns its answer, asserting the status first.
+	 * Sends a query to a project, asserting the status first.
 	 *
 	 * @param projectId the project the query reads
 	 * @param body the request body
-	 * @return the answer
 	 */
 	private void run(UUID projectId, String body) throws Exception {
 		Reply reply = owner.client().post("/api/v1/projects/" + projectId + "/query", body);

@@ -11,11 +11,6 @@ import java.lang.reflect.Field;
  */
 record ConfigEntry(Field field, String key, String comment) {
 
-	/**
-	 * Whether the field holds a nested section rather than a value.
-	 *
-	 * @return true for a section
-	 */
 	boolean isSection() {
 		return field.getType().isAnnotationPresent(ConfigSection.class);
 	}

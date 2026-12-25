@@ -1,13 +1,13 @@
 import { useEffect, useRef } from "react"
-import { cn } from "cn"
 import {
 	buildLegendOption,
 	chartGridInset,
 	legendHeight,
 	chartFontFamily,
-	readToken,
 	rgba,
 	seriesPalette,
+	readChartColors,
+	transparentTooltipShell,
 } from "@/lib/chart-theme"
 import { formatValue } from "@/lib/formats"
 import { linePointSymbol } from "@/lib/time-series-points"
@@ -34,7 +34,6 @@ type RetentionCurveProps = {
 	locale: string
 	/** Centred over the empty axes when there is no curve to draw yet. */
 	emptyMessage?: string
-	className?: string
 }
 
 /**
@@ -50,7 +49,6 @@ export function RetentionCurve({
 	lines,
 	locale,
 	emptyMessage,
-	className,
 }: RetentionCurveProps) {
 	const containerRef = useRef<HTMLDivElement>(null)
 	const latestRef = useRef({ horizon, lines, locale })
@@ -67,10 +65,7 @@ export function RetentionCurve({
 					{ length: latest.horizon + 1 },
 					(_, offset) => `Day ${offset}`
 				)
-				const foreground = rgba(readToken("--foreground"))
-				const muted = rgba(readToken("--muted-foreground"))
-				const border = readToken("--border")
-				const card = rgba(readToken("--card"))
+				const { foreground, muted, border, card } = readChartColors()
 				const palette = seriesPalette(latest.lines.length).map((color) =>
 					rgba(color)
 				)
@@ -98,10 +93,7 @@ export function RetentionCurve({
 						legend: buildLegendOption(showLegend, "top"),
 						tooltip: {
 							trigger: "axis",
-							padding: 0,
-							backgroundColor: "transparent",
-							borderWidth: 0,
-							extraCssText: "box-shadow: none;",
+							...transparentTooltipShell(),
 							axisPointer: {
 								type: "line",
 								lineStyle: { color: rgba(border, 0.9), width: 1 },
@@ -213,10 +205,7 @@ export function RetentionCurve({
 					.map((line) => line.name)
 					.join(", ")}.`
 			}
-			className={cn(
-				"relative h-full min-h-0 w-full overflow-hidden",
-				className
-			)}
+			className="relative h-full min-h-0 w-full overflow-hidden"
 		>
 			<div ref={containerRef} className="absolute inset-0 touch-pan-y" />
 			{emptyMessage !== undefined && (

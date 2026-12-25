@@ -9,11 +9,10 @@ export const retentionMinimumCohort = 20
 /** The horizons the page offers, in days. */
 export const retentionHorizonChoices = [7, 14, 30, 60, 90] as const
 
-/** The retention variants the matrix computes. */
-export const retentionVariants = ["exact", "rolling", "survival"] as const
+const retentionVariants = ["exact", "rolling", "survival"] as const
 
 /** The keys a cohort can be split by: the project type's split keys and the dropped-off state. */
-export const cohortSplitKeys = [
+const cohortSplitKeys = [
 	"join_host",
 	"country",
 	"platform",
@@ -21,7 +20,7 @@ export const cohortSplitKeys = [
 	"dropped_off",
 ] as const
 
-export const cohortSplitSchema = z.enum(cohortSplitKeys)
+const cohortSplitSchema = z.enum(cohortSplitKeys)
 
 export type CohortSplit = z.infer<typeof cohortSplitSchema>
 

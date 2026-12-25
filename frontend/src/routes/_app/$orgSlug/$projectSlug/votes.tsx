@@ -5,7 +5,9 @@ import { projectIsAdmin } from "@/lib/entities"
 import { pageTitle } from "@/lib/page-title"
 import { guardPackPage } from "@/lib/pack-pages"
 import { prefetchVotesPage } from "@/lib/queries/minecraft-prefetch"
-import { type VotesSearch, votesSearchSchema } from "@/lib/queries/votes"
+import { prefetchPageData } from "@/lib/queries/prefetch"
+import { votesSearchSchema } from "@/lib/queries/votes"
+import { replaceSearchPatcher } from "@/lib/replace-search"
 
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/votes")({
 	validateSearch: votesSearchSchema,
@@ -19,7 +21,9 @@ export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/votes")({
 			context.project.id,
 			"votes"
 		)
-		await prefetchVotesPage(context.queryClient, context.project.id, deps, now)
+		await prefetchPageData([
+			prefetchVotesPage(context.queryClient, context.project.id, deps, now),
+		])
 		return { now, packPage: packPage.label }
 	},
 	component: VotesRoute,
@@ -30,6 +34,7 @@ function VotesRoute() {
 	const search = Route.useSearch()
 	const { project } = Route.useRouteContext()
 	const navigate = useNavigate({ from: Route.fullPath })
+	const setSearch = replaceSearchPatcher(navigate)
 	return (
 		<MinecraftOnboardingGate projectId={project.id}>
 			<VotesPage
@@ -37,12 +42,7 @@ function VotesRoute() {
 				now={now}
 				search={search}
 				canEditSettings={projectIsAdmin(project) && !project.archivedAt}
-				onSearchChange={(patch: Partial<VotesSearch>) =>
-					void navigate({
-						search: (previous) => ({ ...previous, ...patch }),
-						replace: true,
-					})
-				}
+				onSearchChange={setSearch}
 			/>
 		</MinecraftOnboardingGate>
 	)

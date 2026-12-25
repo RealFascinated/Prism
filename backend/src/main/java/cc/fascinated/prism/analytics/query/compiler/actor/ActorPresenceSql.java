@@ -43,7 +43,7 @@ public final class ActorPresenceSql {
 				+ "max(toUInt8(range_start < {toMs:Int64} AND range_end > {fromMs:Int64})) AS in_window "
 				+ "FROM ranges GROUP BY actor_id)";
 		} else {
-			sql = "WITH " + networkActivity(plan, scan) + " "
+			sql = "WITH " + networkActivity(plan) + " "
 				+ "SELECT toInt64(countIf(reached = 1)) AS reach, "
 				+ "toInt64(countIf(member = 1 AND first_ms >= {fromMs:Int64} AND first_ms < {toMs:Int64})) "
 				+ "AS first_observed FROM activity";
@@ -138,10 +138,10 @@ public final class ActorPresenceSql {
 	 *         {@code incomplete}; no rows when the set is empty
 	 */
 	public static ActorStatement acquisition(ActorPresencePlan plan, ActorScan scan, QuerySettings settings) {
-		String sql = "WITH " + acquisitionMembers(plan, scan) + " "
+		String sql = "WITH " + acquisitionMembers(plan) + " "
 			+ "SELECT kind, label, n, total, incomplete FROM (SELECT kind, label, n, sum(n) OVER () AS total, "
 			+ "sumIf(n, kind = 'incomplete') OVER () AS incomplete FROM ("
-			+ "SELECT kind, label, toInt64(count()) AS n FROM (" + acquisitionRows(plan, scan) + ") GROUP BY kind, label)) "
+			+ "SELECT kind, label, toInt64(count()) AS n FROM (" + acquisitionRows(plan) + ") GROUP BY kind, label)) "
 			+ "ORDER BY kind = 'incomplete' ASC, n DESC, kind ASC, label ASC LIMIT " + (plan.limit() + 1);
 		return new ActorStatement("acquisition", sql, parameters(plan, scan, 0), settings);
 	}
@@ -150,7 +150,7 @@ public final class ActorPresenceSql {
 	 * Builds the actors of the scoped set. A windowed set keeps only actors active in the requested range, judged by the
 	 * same rule as reach; the retained set keeps every actor the scope has in history.
 	 */
-	private static String acquisitionMembers(ActorPresencePlan plan, ActorScan scan) {
+	private static String acquisitionMembers(ActorPresencePlan plan) {
 		if (plan.partitionScope()) {
 			String members = plan.windowMembership()
 				? "SELECT DISTINCT actor_id FROM ranges WHERE range_start < {toMs:Int64} AND range_end > {fromMs:Int64}"
@@ -160,7 +160,7 @@ public final class ActorPresenceSql {
 		String members = plan.windowMembership()
 			? "SELECT actor_id FROM activity WHERE reached = 1"
 			: "SELECT actor_id FROM activity WHERE member = 1";
-		return networkActivity(plan, scan) + ", members AS (" + members + ")";
+		return networkActivity(plan) + ", members AS (" + members + ")";
 	}
 
 	/**
@@ -168,12 +168,12 @@ public final class ActorPresenceSql {
 	 * value, {@code absent} when the entry has no value or was never observed, and {@code incomplete} when the entry is
 	 * expected but its first-touch state has not arrived.
 	 */
-	private static String acquisitionRows(ActorPresencePlan plan, ActorScan scan) {
+	private static String acquisitionRows(ActorPresencePlan plan) {
 		return "SELECT multiIf(a.has_state = 1 AND a.present = 1, 'value', a.has_state = 1, 'absent', "
 			+ "e.expected = 1, 'incomplete', 'absent') AS kind, "
 			+ "if(a.has_state = 1 AND a.present = 1, a.value, '') AS label "
 			+ "FROM members AS m "
-			+ "LEFT JOIN (" + ActorAcquisitionSql.relation(plan.acquisitionDimension(), scan) + ") AS a "
+			+ "LEFT JOIN (" + ActorAcquisitionSql.relation(plan.acquisitionDimension()) + ") AS a "
 			+ "ON m.actor_id = a.actor_id "
 			+ "LEFT JOIN (" + ActorAcquisitionSql.entryExpected(plan.firstActivityNames()) + ") AS e "
 			+ "ON m.actor_id = e.actor_id";
@@ -186,7 +186,7 @@ public final class ActorPresenceSql {
 	 * partial first and last days come from raw events inside the exact range. Both sets of events are one scan, told apart
 	 * by flags.
 	 */
-	private static String networkActivity(ActorPresencePlan plan, ActorScan scan) {
+	private static String networkActivity(ActorPresencePlan plan) {
 		String nameFilter = ActorSql.nameFilter(plan.qualifyingNames(), "event_name");
 		List<String> partialDays = partialDays(plan);
 		String fullDay = "day >= {" + FULL_FROM + ":Date} AND day < {fullTo:Date}";
@@ -253,11 +253,11 @@ public final class ActorPresenceSql {
 			+ ", " + width + "), toInt64(-1)), ts, level, toUInt8(0), toUInt8(" + inExact + "), toUInt8(" + isCurrent + "))], "
 			+ empty + ")";
 		String carry = "arrayMap(bucket -> (toInt64(bucket), " + origin + " + toInt64(bucket) * " + width
-			+ ", level, toUInt8(1), toUInt8(0), toUInt8(0)), range(" + bucketIndex("ts", plan, 0) + ", "
-			+ bucketIndex("least(next_ts, {windowEndMs:Int64})", plan, plan.bucketCount()) + "))";
+			+ ", level, toUInt8(1), toUInt8(0), toUInt8(0)), range(" + bucketIndex("ts", 0) + ", "
+			+ bucketIndex("least(next_ts, {windowEndMs:Int64})", plan.bucketCount()) + "))";
 		String before = "if(position = 1, arrayMap(bucket -> (toInt64(bucket), " + origin + " + toInt64(bucket) * " + width
 			+ ", toInt64(0), toUInt8(1), toUInt8(0), toUInt8(0)), range(toUInt64(0), "
-			+ bucketIndex("ts", plan, plan.bucketCount()) + ")), " + empty + ")";
+			+ bucketIndex("ts", plan.bucketCount()) + ")), " + empty + ")";
 		String exactStart = "if(position = 1 AND {fromMs:Int64} < ts, [(toInt64(-1), {fromMs:Int64}, toInt64(0), toUInt8(0), "
 			+ "toUInt8(1), toUInt8(0))], if(ts <= {fromMs:Int64} AND {fromMs:Int64} < next_ts, [(toInt64(-1), {fromMs:Int64}, "
 			+ "level, toUInt8(0), toUInt8(1), toUInt8(0))], " + empty + "))";
@@ -268,7 +268,7 @@ public final class ActorPresenceSql {
 	 * @return the index of the first bucket that starts at or after the instant, as an unsigned value within {@code 0} and
 	 *         {@code limit}; with a limit of 0 only the lower clamp applies
 	 */
-	private static String bucketIndex(String instant, ActorPresencePlan plan, int limit) {
+	private static String bucketIndex(String instant, int limit) {
 		String index = "intDiv(" + instant + " - {bucketFromMs:Int64} + {bucketWidthMs:Int64} - 1, {bucketWidthMs:Int64})";
 		return limit == 0 ? "toUInt64(greatest(0, " + index + "))" : "toUInt64(greatest(0, least(" + limit + ", " + index + ")))";
 	}
@@ -312,9 +312,6 @@ public final class ActorPresenceSql {
 		parameters.put("fullTo", toDay.toString());
 		if (plan.partitionValue() != null) {
 			parameters.put("partitionValue", plan.partitionValue());
-		}
-		if (plan.acquisitionDimension() != null) {
-			parameters.put("acquisitionDimension", plan.acquisitionDimension());
 		}
 		return Map.copyOf(parameters);
 	}

@@ -25,18 +25,14 @@ final class SecretKeyFormatTest {
 		Assertions.assertNotNull(SecretKeyFormat.problemWith(key));
 	}
 
-	@Test
-	void testPublicKeyIsRefused() {
-		Assertions.assertNotNull(SecretKeyFormat.problemWith("prism_pk_Q7x9Lm2Vb4Kp8Rt1"));
-	}
-
 	@ParameterizedTest
 	@ValueSource(strings = {
 		"Q7x9Lm2Vb4Kp8Rt1",
 		"prism_Q7x9Lm2Vb4Kp8Rt1",
 		"prism_sk_",
 		"prism_sk_Q7x9 Lm2Vb4",
-		"prism_sk_Q7x9Lm2Vb4!"
+		"prism_sk_Q7x9Lm2Vb4!",
+		"prism_pk_Q7x9Lm2Vb4Kp8Rt1"
 	})
 	void testMalformedKeyIsRefused(String key) {
 		Assertions.assertNotNull(SecretKeyFormat.problemWith(key));

@@ -106,6 +106,14 @@ class GeoDatabaseUpdaterTests {
 		return new CountryDatabase(new GeoProperties(true, directory, "1", "key"), NOW);
 	}
 
+	/**
+	 * A source serving a database that is current for the test clock, so the updater downloads and installs it.
+	 */
+	private FakeArchiveSource currentArchiveSource() throws Exception {
+		byte[] archive = archiveWithDatabase(CountryDatabase.EDITION, Instant.parse("2026-12-10T00:00:00Z").getEpochSecond());
+		return new FakeArchiveSource(archive, sha256(archive));
+	}
+
 	private FakeArchiveSource badSource(BadDownload kind) throws Exception {
 		Instant recent = Instant.parse("2026-12-10T00:00:00Z");
 		return switch (kind) {
@@ -129,15 +137,12 @@ class GeoDatabaseUpdaterTests {
 	}
 
 	private GeoDatabaseStartup startup(GeoArchiveSource source, CountryDatabase database, boolean withKey) {
-		GeoProperties properties = new GeoProperties(true, directory, withKey ? "1" : null, withKey ? "key" : null);
-		GeoDatabaseUpdater updater = new GeoDatabaseUpdater(properties, source, database, NOW);
-		return new GeoDatabaseStartup(database, updater);
+		return new GeoDatabaseStartup(database, updater(source, database, withKey));
 	}
 
 	@Test
 	void startupDownloadsWhenTheDatabaseIsMissing() throws Exception {
-		byte[] archive = archiveWithDatabase(CountryDatabase.EDITION, Instant.parse("2026-12-10T00:00:00Z").getEpochSecond());
-		FakeArchiveSource source = new FakeArchiveSource(archive, sha256(archive));
+		FakeArchiveSource source = currentArchiveSource();
 		CountryDatabase database = database();
 
 		startup(source, database, true).refreshIfUnavailable();
@@ -154,8 +159,7 @@ class GeoDatabaseUpdaterTests {
 			Instant.parse("2026-06-01T00:00:00Z").getEpochSecond(),
 			List.of(new Network("8.8.8.0/24", "US")));
 		database.reload();
-		byte[] archive = archiveWithDatabase(CountryDatabase.EDITION, Instant.parse("2026-12-10T00:00:00Z").getEpochSecond());
-		FakeArchiveSource source = new FakeArchiveSource(archive, sha256(archive));
+		FakeArchiveSource source = currentArchiveSource();
 
 		startup(source, database, true).refreshIfUnavailable();
 
@@ -165,8 +169,7 @@ class GeoDatabaseUpdaterTests {
 
 	@Test
 	void startupLeavesACurrentDatabaseAlone() throws Exception {
-		byte[] archive = archiveWithDatabase(CountryDatabase.EDITION, Instant.parse("2026-12-10T00:00:00Z").getEpochSecond());
-		FakeArchiveSource source = new FakeArchiveSource(archive, sha256(archive));
+		FakeArchiveSource source = currentArchiveSource();
 		CountryDatabase database = database();
 		updater(source, database, true).refresh();
 		source.checksumChecks.set(0);
@@ -180,8 +183,7 @@ class GeoDatabaseUpdaterTests {
 
 	@Test
 	void startupSkipsWhenTheLicenseKeyIsMissing() throws Exception {
-		byte[] archive = archiveWithDatabase(CountryDatabase.EDITION, Instant.parse("2026-12-10T00:00:00Z").getEpochSecond());
-		FakeArchiveSource source = new FakeArchiveSource(archive, sha256(archive));
+		FakeArchiveSource source = currentArchiveSource();
 		CountryDatabase database = new CountryDatabase(new GeoProperties(true, directory, null, null), NOW);
 
 		startup(source, database, false).refreshIfUnavailable();
@@ -193,8 +195,7 @@ class GeoDatabaseUpdaterTests {
 
 	@Test
 	void downloadsVerifiesAndInstallsTheDatabase() throws Exception {
-		byte[] archive = archiveWithDatabase(CountryDatabase.EDITION, Instant.parse("2026-12-10T00:00:00Z").getEpochSecond());
-		FakeArchiveSource source = new FakeArchiveSource(archive, sha256(archive));
+		FakeArchiveSource source = currentArchiveSource();
 		CountryDatabase database = database();
 
 		updater(source, database, true).refresh();
@@ -207,8 +208,7 @@ class GeoDatabaseUpdaterTests {
 
 	@Test
 	void skipsTheDownloadWhenTheChecksumIsUnchanged() throws Exception {
-		byte[] archive = archiveWithDatabase(CountryDatabase.EDITION, Instant.parse("2026-12-10T00:00:00Z").getEpochSecond());
-		FakeArchiveSource source = new FakeArchiveSource(archive, sha256(archive));
+		FakeArchiveSource source = currentArchiveSource();
 		CountryDatabase database = database();
 		GeoDatabaseUpdater updater = updater(source, database, true);
 

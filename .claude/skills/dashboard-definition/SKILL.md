@@ -31,7 +31,7 @@ Every stored dashboard is canonical: the validator returns the document with eve
 3. `dashboard/migration/`: add `XxxMigration implements DashboardMigration` annotated `@Component` with `fromVersion()` = the old version. Spring collects it into `DashboardMigrator`; no manual registration.
 4. `DashboardMigrator.CURRENT_VERSION`: raise by one. The constructor fails at startup unless steps cover `1..CURRENT_VERSION-1` once each.
 5. Backend tests (`backend/src/test/java/cc/fascinated/prism/analytics/dashboard/`):
-   - `migration/DashboardMigratorTests`: construct `new DashboardMigrator(List.of(new ColumnFormatMigration(), new YourMigration()))`, add a test for the step. Update version literals in existing tests (`migrate(document, 1)` expectations, `schema_version` assertions, `rejectsUnknownVersions`). `schemaConstantMatchesTheCurrentVersion` guards the schema const.
+   - `migration/DashboardMigratorTests`: construct `new DashboardMigrator(List.of(new ColumnFormatMigration(), new YourMigration()))`, add a test for the step. Update version literals in existing tests (`migrate(document, 1)` expectations, `schema_version` assertions, `rejectsUnknownVersions`).
    - `validation/DashboardDefinitionValidatorTests`: valid and invalid cases via `assertInvalid(json, "panels[0]")`; fixtures declare the current `schema_version`.
    - `migration/DashboardUpgradeRunnerTests` and `controller/DashboardEndpointTests` if they hard-code versions.
 6. Frontend `frontend/src/lib/dashboards.ts`: raise `DASHBOARD_SCHEMA_VERSION`, update `DashboardDefinition`, `PanelDisplay` and panel types by hand (they are not generated from the schema); keep `starterDefinition` valid.

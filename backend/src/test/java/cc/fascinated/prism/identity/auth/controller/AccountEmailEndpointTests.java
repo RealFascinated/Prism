@@ -4,6 +4,7 @@ import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.common.security.HashUtils;
+import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
@@ -31,14 +32,6 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 		redisConnectionFactory.getConnection().serverCommands().flushAll();
 	}
 
-	private String seedUser(boolean verified) {
-		String email = "user-" + UUID.randomUUID() + "@example.com";
-		jdbcTemplate.update("INSERT INTO users (email, email_verified_at, password_hash, display_name, role) "
-			+ "VALUES (?, " + (verified ? "now()" : "NULL") + ", ?, 'Seed', 'USER')", email,
-			passwordEncoder.encode(PASSWORD));
-		return email;
-	}
-
 	private static String json(String... pairs) {
 		StringBuilder body = new StringBuilder("{");
 		for (int i = 0; i < pairs.length; i += 2) {
@@ -48,7 +41,7 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 	}
 
 	private Reply login(BrowserClient client, String email, String password) throws Exception {
-		return client.post("/api/v1/auth/login", json("email", email, "password", password));
+		return client.post("/api/v1/auth/login", AccountFixtures.loginBody(email, password));
 	}
 
 	private String requestToken(String path, String email, int mailCount) throws Exception {
@@ -60,7 +53,7 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void unverifiedUserCannotLogInUntilTheEmailIsVerified() throws Exception {
-		String email = seedUser(false);
+		String email = accounts().seedUser(false);
 
 		assertProblem(login(anonymous(), email, PASSWORD), 403, "email_not_verified");
 		assertProblem(login(anonymous(), email, "wrong-password-here"), 401, "invalid_credentials");
@@ -75,7 +68,7 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void onlyTheTokenHashIsStored() throws Exception {
-		String email = seedUser(false);
+		String email = accounts().seedUser(false);
 		String token = requestToken("/api/v1/auth/resend-verification", email, 1);
 
 		List<byte[]> hashes = jdbcTemplate.query("SELECT token_hash FROM user_tokens",
@@ -86,7 +79,7 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void aTokenWorksOnce() throws Exception {
-		String email = seedUser(false);
+		String email = accounts().seedUser(false);
 		String token = requestToken("/api/v1/auth/resend-verification", email, 1);
 
 		assertThat(anonymous().post("/api/v1/auth/verify-email", json("token", token)).status()).isEqualTo(204);
@@ -95,7 +88,7 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void anExpiredTokenIsRejectedWithItsOwnCode() throws Exception {
-		String email = seedUser(false);
+		String email = accounts().seedUser(false);
 		String token = requestToken("/api/v1/auth/resend-verification", email, 1);
 		jdbcTemplate.update("UPDATE user_tokens SET expires_at = now() - interval '1 minute'");
 
@@ -106,7 +99,7 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void issuingANewTokenInvalidatesTheOlderOne() throws Exception {
-		String email = seedUser(false);
+		String email = accounts().seedUser(false);
 		String first = requestToken("/api/v1/auth/resend-verification", email, 1);
 		String second = requestToken("/api/v1/auth/resend-verification", email, 2);
 
@@ -117,7 +110,7 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void aTokenOfAnotherKindIsRejected() throws Exception {
-		String email = seedUser(true);
+		String email = accounts().seedUser(true);
 		String resetToken = requestToken("/api/v1/auth/forgot-password", email, 1);
 
 		assertProblem(anonymous().post("/api/v1/auth/verify-email", json("token", resetToken)), 400, "invalid_token");
@@ -127,7 +120,7 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void requestsLookTheSameForUnknownAndKnownAddresses() throws Exception {
-		String known = seedUser(true);
+		String known = accounts().seedUser(true);
 		String unknown = "nobody-" + UUID.randomUUID() + "@example.com";
 
 		for (String path : List.of("/api/v1/auth/forgot-password", "/api/v1/auth/resend-verification")) {
@@ -143,7 +136,7 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void resetChangesThePasswordEndsEverySessionAndLiftsTheLockout() throws Exception {
-		String email = seedUser(true);
+		String email = accounts().seedUser(true);
 		BrowserClient firstDevice = anonymous();
 		BrowserClient secondDevice = anonymous();
 		assertThat(login(firstDevice, email, PASSWORD).status()).isEqualTo(200);
@@ -166,7 +159,7 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void anExpiredResetLinkIsRejected() throws Exception {
-		String email = seedUser(true);
+		String email = accounts().seedUser(true);
 		String token = requestToken("/api/v1/auth/forgot-password", email, 1);
 		jdbcTemplate.update("UPDATE user_tokens SET expires_at = now() - interval '1 second'");
 
@@ -177,7 +170,7 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void resettingAnUnverifiedAccountProvesTheMailbox() throws Exception {
-		String email = seedUser(false);
+		String email = accounts().seedUser(false);
 		String token = requestToken("/api/v1/auth/forgot-password", email, 1);
 
 		assertThat(anonymous().post("/api/v1/auth/reset-password", json("token", token, "newPassword", NEW_PASSWORD))
@@ -187,7 +180,7 @@ class AccountEmailEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void repeatedRequestsForOneAddressAreThrottled() throws Exception {
-		String email = seedUser(true);
+		String email = accounts().seedUser(true);
 		for (int i = 0; i < 3; i++) {
 			assertThat(anonymous().post("/api/v1/auth/forgot-password", json("email", email)).status()).isEqualTo(202);
 		}

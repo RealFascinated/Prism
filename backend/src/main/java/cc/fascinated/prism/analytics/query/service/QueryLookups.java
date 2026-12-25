@@ -1,10 +1,9 @@
 package cc.fascinated.prism.analytics.query.service;
 
+import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
-import cc.fascinated.prism.common.exception.ApiException;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.http.HttpStatus;
 
 /**
  * What the queries of one request need to know about their project, read once so that a batch does not repeat the
@@ -20,11 +19,11 @@ public record QueryLookups(Map<String, MetricKind> metricKinds, Set<String> enab
 	 * reported as such first; a kind the project does not enable is rejected rather than answered with no rows.
 	 *
 	 * @param actorKind the kind from the request, or {@code null} when it names none
-	 * @throws ApiException 400 {@code unknown_actor_kind} when the project does not enable the kind
+	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code unknown_actor_kind} when the project does not enable the kind
 	 */
 	void requireEnabledActorKind(String actorKind) {
 		if (actorKind != null && !enabledActorKinds.contains(actorKind)) {
-			throw new ApiException(HttpStatus.BAD_REQUEST, "unknown_actor_kind", "actor_kind is not enabled for this project");
+			throw ActorKindService.unknownActorKind();
 		}
 	}
 }

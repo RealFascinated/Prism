@@ -2,6 +2,7 @@ package cc.fascinated.prism.platform.mcp.tool;
 
 import static cc.fascinated.prism.support.McpTestClient.ok;
 import static org.assertj.core.api.Assertions.assertThat;
+import static cc.fascinated.prism.support.TestJson.texts;
 
 import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
 import cc.fascinated.prism.support.AccountFixtures.Account;
@@ -57,12 +58,6 @@ class McpMetricToolsTests extends IntegrationTestBase {
 		IngestClient.Response response = new IngestClient(port)
 			.post(ingestKey, MetricFixtures.batch(Arrays.asList(points)));
 		assertThat(response.status()).isEqualTo(200);
-	}
-
-	private static List<String> texts(JsonNode array, String field) {
-		List<String> values = new ArrayList<>();
-		array.forEach((element) -> values.add(element.get(field).asString()));
-		return values;
 	}
 
 	private static Object panel(String query) {

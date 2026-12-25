@@ -33,6 +33,32 @@ export function rgba(color: Rgb, alpha = 1): string {
 	return `rgba(${color.red}, ${color.green}, ${color.blue}, ${alpha})`
 }
 
+/**
+ * Reads the four theme tokens every chart paints with, at call time so they follow the active theme.
+ * `border` stays RGB so callers can set its alpha.
+ */
+export function readChartColors() {
+	return {
+		foreground: rgba(readToken("--foreground")),
+		muted: rgba(readToken("--muted-foreground")),
+		border: readToken("--border"),
+		card: rgba(readToken("--card")),
+	}
+}
+
+/**
+ * The tooltip box of an ECharts chart with no padding, background, border or shadow, so the tooltip
+ * HTML draws its own card.
+ */
+export function transparentTooltipShell() {
+	return {
+		padding: 0,
+		backgroundColor: "transparent",
+		borderWidth: 0,
+		extraCssText: "box-shadow: none;",
+	}
+}
+
 const tokenCache = new Map<string, Rgb>()
 
 /**
@@ -184,7 +210,7 @@ export function buildLegendOption(
  * Draws a line through the text with U+0336 on every character; ECharts text
  * has no text-decoration, so this is the only way to strike a legend label.
  */
-export function strikeThrough(text: string): string {
+function strikeThrough(text: string): string {
 	return Array.from(text, (character) => `${character}\u0336`).join("")
 }
 

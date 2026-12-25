@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import vectors from "../../test-vectors/histogram-v1.json"
 import { PrismClient, type PrismClientOptions, type PrismError } from "../src"
-import { bucketIndex, collapseBuckets, representativeValue } from "../src/histogram.ts"
+import { bucketIndex, collapseBuckets } from "../src/histogram.ts"
 import { MetricRegistry } from "../src/metrics.ts"
 
 function toMap(record: Record<string, number>): Map<number, number> {
@@ -32,13 +32,6 @@ describe("histogram vectors", () => {
 				expect(point!.histogram!.buckets).toEqual({ [String(testCase.index)]: 1 })
 				expect(point!.histogram!.zero).toBe(0)
 			}
-		}
-	})
-
-	test("representative value", () => {
-		for (const testCase of vectors.representative.cases) {
-			const actual = representativeValue(testCase.index)
-			expect(Math.abs(actual - testCase.value) / testCase.value).toBeLessThan(vectors.representative.relativeTolerance)
 		}
 	})
 

@@ -1,11 +1,12 @@
 package cc.fascinated.prism.analytics.clickhouse.maintenance;
 
+import cc.fascinated.prism.analytics.ingest.service.KnownSeriesCache;
 import com.clickhouse.client.api.Client;
-import com.clickhouse.client.api.query.GenericRecord;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,12 +22,17 @@ public class MetricDataMaintenance {
 	private static final List<String> ROLLUP_TABLES = List.of("metric_samples_5m", "metric_samples_1h",
 		"metric_samples_1d", "metric_buckets_5m", "metric_buckets_1h", "metric_buckets_1d");
 
+	private static final List<String> METRIC_TABLES = Stream.of(List.of("metric_series"), RAW_TABLES, ROLLUP_TABLES)
+		.flatMap(List::stream).toList();
+
 	private final Client client;
 	private final ClickHouseMutations mutations;
+	private final KnownSeriesCache knownSeries;
 
-	public MetricDataMaintenance(Client client, ClickHouseMutations mutations) {
+	public MetricDataMaintenance(Client client, ClickHouseMutations mutations, KnownSeriesCache knownSeries) {
 		this.client = client;
 		this.mutations = mutations;
+		this.knownSeries = knownSeries;
 	}
 
 	/**
@@ -73,8 +79,8 @@ public class MetricDataMaintenance {
 	}
 
 	/**
-	 * Deletes the series whose label has a value. Run it after their points are gone: a series row is what maps a
-	 * fingerprint to its labels.
+	 * Deletes the series whose label has a value, and makes ingest forget every series of the project. Run it after
+	 * their points are gone: a series row is what maps a fingerprint to its labels.
 	 *
 	 * @param projectId the project
 	 * @param labelKey the label that selects the series
@@ -83,6 +89,7 @@ public class MetricDataMaintenance {
 	public void deleteSeries(UUID projectId, String labelKey, String labelValue) {
 		mutations.run("ALTER TABLE metric_series DELETE WHERE project_id = {projectId:UUID} "
 			+ "AND labels[{labelKey:String}] = {labelValue:String}", seriesParameters(projectId, labelKey, labelValue));
+		knownSeries.forgetProject(projectId);
 	}
 
 	/**
@@ -112,16 +119,21 @@ public class MetricDataMaintenance {
 	}
 
 	/**
-	 * Deletes metrics completely: their series, points and rollups.
+	 * Deletes metrics completely: their series, points and rollups, and makes ingest forget their series
+	 * even when a delete fails partway.
 	 *
 	 * @param projectId the project
 	 * @param metrics the metric names to delete
 	 */
 	public void deleteMetrics(UUID projectId, List<String> metrics) {
 		Map<String, Object> parameters = Map.of("projectId", projectId.toString(), "metrics", metrics);
-		for (String table : tables(true)) {
-			mutations.run("ALTER TABLE " + table
-				+ " DELETE WHERE project_id = {projectId:UUID} AND metric IN {metrics:Array(String)}", parameters);
+		try {
+			for (String table : METRIC_TABLES) {
+				mutations.run("ALTER TABLE " + table
+					+ " DELETE WHERE project_id = {projectId:UUID} AND metric IN {metrics:Array(String)}", parameters);
+			}
+		} finally {
+			knownSeries.forgetMetrics(projectId, metrics);
 		}
 	}
 
@@ -138,15 +150,5 @@ public class MetricDataMaintenance {
 		for (String table : ROLLUP_TABLES) {
 			mutations.run("ALTER TABLE " + table + " DELETE WHERE " + filter.rollupCondition(), filter.parameters());
 		}
-	}
-
-	private static List<String> tables(boolean withSeries) {
-		List<String> tables = new ArrayList<>();
-		if (withSeries) {
-			tables.add("metric_series");
-		}
-		tables.addAll(RAW_TABLES);
-		tables.addAll(ROLLUP_TABLES);
-		return tables;
 	}
 }

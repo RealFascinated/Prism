@@ -7,6 +7,7 @@ import { parseDashboardDefinition } from "@/lib/dashboard-definition"
 import { pageTitle } from "@/lib/page-title"
 import { adminMetricsQuery } from "@/lib/queries/admin"
 import { dashboardSearchSchema } from "@/lib/queries/dashboard-page"
+import { replaceSearchPatcher } from "@/lib/replace-search"
 
 export const Route = createFileRoute("/_app/admin/metrics")({
 	validateSearch: dashboardSearchSchema,
@@ -38,6 +39,7 @@ function MetricsPage() {
 	const { metrics, now } = Route.useLoaderData()
 	const search = Route.useSearch()
 	const navigate = useNavigate({ from: Route.fullPath })
+	const setSearch = replaceSearchPatcher(navigate)
 
 	if (!metrics) {
 		return (
@@ -56,12 +58,7 @@ function MetricsPage() {
 				scopeKey="admin-metrics"
 				now={now}
 				search={search}
-				onSearchChange={(patch) =>
-					void navigate({
-						search: (previous) => ({ ...previous, ...patch }),
-						replace: true,
-					})
-				}
+				onSearchChange={setSearch}
 			/>
 		</div>
 	)

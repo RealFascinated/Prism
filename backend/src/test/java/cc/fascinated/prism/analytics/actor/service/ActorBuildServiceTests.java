@@ -1,6 +1,9 @@
 package cc.fascinated.prism.analytics.actor.service;
 
+import static cc.fascinated.prism.support.ActorFixtures.bindingRows;
+import static cc.fascinated.prism.support.ActorFixtures.daysAgo;
 import static cc.fascinated.prism.support.SessionFixtures.KIND;
+import static cc.fascinated.prism.support.SessionFixtures.RULES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -12,8 +15,6 @@ import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Acquisition;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Identity;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
-import cc.fascinated.prism.analytics.actor.model.ActorRules.Stream;
-import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
@@ -24,7 +25,7 @@ import cc.fascinated.prism.analytics.actor.service.maintenance.FirstTouchMainten
 import cc.fascinated.prism.analytics.actor.service.maintenance.VersionCleanup;
 import cc.fascinated.prism.analytics.actor.service.session.SessionPublisher;
 import cc.fascinated.prism.analytics.actor.service.session.SessionReader;
-import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseTimestamps;
+import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
 import com.clickhouse.client.api.Client;
@@ -32,7 +33,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -49,7 +49,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -64,14 +63,10 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 
 	private static final int ALL_KINDS = 1_000;
 	private static final String JOIN_EVENT = "player.join";
-	private static final List<Stream> STREAMS = List.of(new Stream("backend", false, List.of("backend"), "player.join",
-		"player.heartbeat", "player.quit", null, 60, new StreamKeys("server", null, 64, null, 300_000L, null)));
-	private static final ActorRules RULES = new ActorRules(1, KIND, "Actor", Set.of(),
-		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE, STREAMS, null, List.of(), List.of(), null);
 	private static final ActorRules NONE_RULES = new ActorRules(1, KIND, "Actor", Set.of(),
 		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.NONE, null, null, List.of(), List.of(), null);
 	private static final ActorRules RULES_WITH_ACQUISITION = new ActorRules(2, KIND, "Actor", Set.of(),
-		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE, STREAMS, null, List.of(),
+		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE, RULES.streams(), null, List.of(),
 		List.of(new Acquisition("join_host", ValueFormat.DNS, 253, null, null)), null);
 
 	@Autowired
@@ -85,9 +80,6 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 
 	@Autowired
 	private ObjectMapper objectMapper;
-
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
 
 	@MockitoSpyBean
 	private Client client;
@@ -157,7 +149,7 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 			.satisfies((build) -> assertThat(build.failed()).isFalse());
 		assertThat(kind(projectId).getPendingRules()).isNull();
 		assertThat(kind(projectId).getPublishedRevision()).isEqualTo(1L);
-		assertThat(bindingRows(projectId)).isPositive();
+		assertThat(bindingRows(client, projectId)).isPositive();
 	}
 
 	/**
@@ -281,14 +273,14 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void anIdleKindWithoutSessionsKeepsAdvancingItsCoverageWithoutPublishing() {
+	void aKindWithoutSessionsKeepsAdvancingItsCoverageWithoutPublishing() {
 		UUID projectId = projectWithKind(NONE_RULES);
 		Instant firstAt = Instant.parse("2026-12-02T12:00:00Z");
 		buildAt(firstAt).runBatch(ALL_KINDS);
 		assertThat(kind(projectId).getPublishedRevision()).isEqualTo(1L);
 		long revision = kind(projectId).getPublishedRevision();
 		Instant previousWatermark = kind(projectId).getReceiptUntil();
-		insertEvent(projectId, "a-player", firstAt.minusSeconds(60).toEpochMilli());
+		insertEvent(projectId, "a-player", firstAt.plusSeconds(10).toEpochMilli());
 
 		Instant secondAt = firstAt.plusSeconds(30);
 		assertThat(buildAt(secondAt).runBatch(ALL_KINDS))
@@ -387,7 +379,7 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 
 		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
 			Future<SessionPublisher.PublicationResult> winner =
-				executor.submit(() -> sessionPublisher.publish(projectId, KIND, publishAt));
+				executor.submit(() -> sessionPublisher.publish(projectId, KIND, publishAt, true));
 			try {
 				assertThat(staged.await(30, TimeUnit.SECONDS)).isTrue();
 				assertThat(sessionRows(projectId, 1)).isEqualTo(1);
@@ -407,11 +399,6 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 			versionCleanup, receiptScanner, sessionReader, Clock.fixed(instant, ZoneOffset.UTC), transactionManager);
 	}
 
-	/**
-	 * Creates a generic project with one enabled actor kind and no events.
-	 *
-	 * @return the project
-	 */
 	private UUID projectWithKind() {
 		return projectWithKind(RULES);
 	}
@@ -441,12 +428,6 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 		return projectId;
 	}
 
-	/**
-	 * Enables the test kind of a project with the given rules and no events.
-	 *
-	 * @param projectId the project
-	 * @param rules the rules to enable the kind with
-	 */
 	private void enableKind(UUID projectId, ActorRules rules) {
 		String json = objectMapper.writeValueAsString(rules);
 		new TransactionTemplate(transactionManager).executeWithoutResult(
@@ -457,28 +438,9 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 		return actorKindRepository.findOfProject(projectId, KIND).orElseThrow();
 	}
 
-	private static long daysAgo(int days) {
-		return Instant.now().minus(days, ChronoUnit.DAYS).toEpochMilli();
-	}
-
-	/**
-	 * Inserts one join event of the test kind for a single actor, under the project's 365 day retention.
-	 *
-	 * @param projectId the project
-	 * @param actorId the actor
-	 * @param timestampMillis the event time
-	 */
 	private void insertEvent(UUID projectId, String actorId, long timestampMillis) {
-		String timestamp = ClickHouseTimestamps.FORMATTER.format(Instant.ofEpochMilli(timestampMillis));
-		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, received_at, "
-			+ "retention_days, properties) VALUES ('" + projectId + "', '" + KIND + "', '" + JOIN_EVENT + "', '"
-			+ actorId + "', '" + timestamp + "', '" + timestamp + "', 365, '{\"server\":\"s1\"}')").join();
-	}
-
-	private long bindingRows(UUID projectId) {
-		return client.queryAll("SELECT count() AS row_count FROM actor_touch_bindings "
-			+ "WHERE project_id = {projectId:UUID}", Map.of("projectId", projectId.toString())).getFirst()
-			.getLong("row_count");
+		ActorFixtures.insertEvent(client, projectId, KIND, JOIN_EVENT, actorId, timestampMillis, timestampMillis,
+			"{\"server\":\"s1\"}", 365);
 	}
 
 	/**

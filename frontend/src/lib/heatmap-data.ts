@@ -39,14 +39,6 @@ export function toHeatmapData(
 	}
 }
 
-/** The lower and upper edge of a value column. */
-export function columnRange(
-	bounds: number[],
-	column: number
-): [number, number] {
-	return [bounds[column], bounds[column + 1]]
-}
-
 /** Opaque RGB of the strongest cell; weaker cells fade towards the panel background. */
 export const colorScaleRgb: Record<
 	ColorScale,

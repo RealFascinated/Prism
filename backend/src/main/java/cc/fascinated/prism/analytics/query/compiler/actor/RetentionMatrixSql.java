@@ -27,9 +27,6 @@ public final class RetentionMatrixSql {
 	/** The most value groups a split reports before the rest fold into {@code other}. */
 	private static final int MAX_VALUE_GROUPS = ActorAcquisitionSql.MAX_VALUE_GROUPS;
 
-	/** One UTC day in milliseconds. */
-	private static final long DAY_MILLIS = 86_400_000L;
-
 	/**
 	 * Counts the cells a matrix would compute, which bounds the work before any read. A split on an acquisition key has its
 	 * ranked values, {@code other}, {@code none} and {@code unknown} as groups; {@code dropped_off} has three states.
@@ -92,11 +89,11 @@ public final class RetentionMatrixSql {
 		}
 
 		List<String> tables = new ArrayList<>();
-		tables.add("membership_rows AS (" + ActorSql.membership(plan, scan) + ")");
+		tables.add("membership_rows AS (" + ActorSql.membership(plan) + ")");
 		tables.add("actor_days AS (SELECT actor_id, min(day) AS first_day, groupArray(day) AS days "
 			+ "FROM membership_rows GROUP BY actor_id HAVING " + cohortRange(spec, periodStarts) + ")");
 		for (int keyIndex = 0; keyIndex < acquisitionKeys.size(); keyIndex++) {
-			tables.add("acq_" + keyIndex + " AS (" + ActorAcquisitionSql.relation(acquisitionKeys.get(keyIndex), scan) + ")");
+			tables.add("acq_" + keyIndex + " AS (" + ActorAcquisitionSql.relation(acquisitionKeys.get(keyIndex)) + ")");
 		}
 		if (sessionsNeeded) {
 			tables.add(ActorSessionSql.versions(plan, "scanFromMs", "reportToMs",
@@ -108,7 +105,7 @@ public final class RetentionMatrixSql {
 		}
 		tables.add(cohortBase(spec, acquisitionKeys, sessionsNeeded, filterConditions));
 		tables.addAll(groupTables(spec, acquisitionKeys));
-		tables.addAll(outcomeTables(spec, scan, latenessMillis));
+		tables.addAll(outcomeTables(spec, latenessMillis));
 
 		String sql = "WITH " + String.join(", ", tables) + " "
 			+ "SELECT period_start, group_state, group_value, toInt64(day_offset) AS day_offset, entrants, "
@@ -131,7 +128,7 @@ public final class RetentionMatrixSql {
 	 *         actor returned
 	 */
 	public static ActorStatement returnInterval(ActorPlan plan, ActorScan scan, QuerySettings settings) {
-		String sql = "WITH membership_rows AS (" + ActorSql.membership(plan, scan) + ") "
+		String sql = "WITH membership_rows AS (" + ActorSql.membership(plan) + ") "
 			+ "SELECT toInt64(count()) AS returning_actors, if(count() = 0, NULL, avg(mean_gap_days)) AS mean_gap_days FROM ("
 			+ "SELECT actor_id, arrayAvg(arraySlice(arrayDifference(arraySort(groupArray(toInt64(day)))), 2)) "
 			+ "AS mean_gap_days FROM membership_rows WHERE day >= {fromDay:Date} AND day <= {lastDay:Date} "
@@ -161,9 +158,7 @@ public final class RetentionMatrixSql {
 			columns.add(droppedState() + " AS dropped_state");
 			joins += " LEFT JOIN session_first AS sf ON sf.actor_id = a.actor_id";
 		}
-		List<String> where = new ArrayList<>();
-		where.addAll(filterConditions);
-		String filter = where.isEmpty() ? "" : " WHERE " + String.join(" AND ", where);
+		String filter = filterConditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", filterConditions);
 		return "cohort_base AS (SELECT " + String.join(", ", columns) + " FROM actor_days AS a" + joins + filter + ")";
 	}
 
@@ -230,7 +225,7 @@ public final class RetentionMatrixSql {
 	 *
 	 * @return the tables {@code offset_rows}, {@code per_day}, {@code cells} and {@code totals}, the last with one row per period and group
 	 */
-	private static List<String> outcomeTables(RetentionMatrixSpec spec, ActorScan scan, long latenessMillis) {
+	private static List<String> outcomeTables(RetentionMatrixSpec spec, long latenessMillis) {
 		int horizon = spec.horizonDays();
 		String range = "range(" + (horizon + 1) + ")";
 		String settleOffset = spec.variant() == RetentionVariant.ROLLING ? "toInt64(" + horizon + ")" : "toInt64(k)";
@@ -239,7 +234,7 @@ public final class RetentionMatrixSql {
 			case ROLLING -> "arrayMap(k -> toUInt8(k <= last_offset), " + range + ")";
 			case SURVIVAL -> "arrayMap(k -> toUInt8(k < if(first_gap = 0, " + (horizon + 1) + ", first_gap - 1)), " + range + ")";
 		};
-		String settled = "toUInt8((toInt64(first_day) + " + settleOffset + " + 1) * " + DAY_MILLIS + " + " + latenessMillis
+		String settled = "toUInt8((toInt64(first_day) + " + settleOffset + " + 1) * " + ActorSql.DAY_MILLIS + " + " + latenessMillis
 			+ " <= {receiptMs:Int64})";
 		return List.of(
 			"offset_rows AS (SELECT period_start, group_state, group_value, first_day, "

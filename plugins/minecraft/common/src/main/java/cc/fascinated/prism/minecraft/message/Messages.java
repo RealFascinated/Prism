@@ -15,65 +15,22 @@ public final class Messages {
 	private static final Component PREFIX = Component.text("Prism").style(Style.style(MessageColors.BRAND, TextDecoration.BOLD))
 		.append(Component.text(" » ", MessageColors.SEPARATOR));
 
-	/**
-	 * Adds the brand prefix to a message body.
-	 *
-	 * @param body the styled message body
-	 * @return the prefixed line
-	 */
 	public static Component prefixed(Component body) {
 		return PREFIX.append(body);
 	}
 
-	/**
-	 * Builds a success line with a green check.
-	 *
-	 * @param text the outcome to report
-	 * @return the prefixed success line
-	 */
 	public static Component success(String text) {
 		return prefixed(Component.text("✔ ", MessageColors.SUCCESS).append(Component.text(text, MessageColors.SUCCESS)));
 	}
 
-	/**
-	 * Builds an error line with a red warning mark.
-	 *
-	 * @param text what went wrong
-	 * @return the prefixed error line
-	 */
 	public static Component error(String text) {
 		return prefixed(Component.text("⚠ ", MessageColors.ERROR).append(Component.text(text, MessageColors.ERROR)));
 	}
 
-	/**
-	 * Builds an error line whose offending value is highlighted in white after the red message.
-	 *
-	 * @param text what went wrong
-	 * @param offendingValue the value to highlight
-	 * @return the prefixed error line
-	 */
-	public static Component error(String text, String offendingValue) {
-		return prefixed(Component.text("⚠ ", MessageColors.ERROR)
-			.append(Component.text(text, MessageColors.ERROR))
-			.append(Component.text(offendingValue, MessageColors.VALUE)));
-	}
-
-	/**
-	 * Builds a warning line in gold.
-	 *
-	 * @param text the warning to show
-	 * @return the prefixed warning line
-	 */
 	public static Component warning(String text) {
 		return prefixed(Component.text("⚠ ", MessageColors.WARNING).append(Component.text(text, MessageColors.WARNING)));
 	}
 
-	/**
-	 * Builds a neutral information line.
-	 *
-	 * @param text the information to show
-	 * @return the prefixed information line
-	 */
 	public static Component info(String text) {
 		return prefixed(Component.text(text, MessageColors.TEXT));
 	}

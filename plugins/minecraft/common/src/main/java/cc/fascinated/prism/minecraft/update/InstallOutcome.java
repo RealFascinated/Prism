@@ -1,16 +1,12 @@
 package cc.fascinated.prism.minecraft.update;
 
-import java.nio.file.Path;
-
 /**
- * Result of putting a verified jar where the server will load it. The two cases carry what the caller needs next.
+ * Result of putting a verified jar where the server will load it. A failure carries the reason for the console.
  */
 public sealed interface InstallOutcome permits InstallOutcome.Installed, InstallOutcome.Failed {
 
-	/**
-	 * @param installedJar where the jar now sits, so the server finds it on its next start
-	 */
-	record Installed(Path installedJar) implements InstallOutcome {}
+	/** The jar is in place, so the server loads it on its next start. */
+	record Installed() implements InstallOutcome {}
 
 	/**
 	 * @param reason what went wrong, in plain words for the console

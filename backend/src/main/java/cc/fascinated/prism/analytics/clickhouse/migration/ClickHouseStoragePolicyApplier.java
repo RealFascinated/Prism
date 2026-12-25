@@ -1,7 +1,6 @@
 package cc.fascinated.prism.analytics.clickhouse.migration;
 
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseSql;
-import cc.fascinated.prism.common.validation.Identifier;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.util.List;

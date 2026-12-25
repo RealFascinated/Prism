@@ -100,17 +100,6 @@ public final class RowBinaryBuffer {
 	}
 
 	/**
-	 * Writes bytes that were encoded earlier, such as a batch-wide value.
-	 *
-	 * @param source the bytes
-	 */
-	public void writeBytes(byte[] source) {
-		ensure(source.length);
-		System.arraycopy(source, 0, bytes, length, source.length);
-		length += source.length;
-	}
-
-	/**
 	 * Writes a {@code String}, replacing an unpaired surrogate with U+FFFD, which UTF-8 cannot carry.
 	 *
 	 * @param value the text

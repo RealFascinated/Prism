@@ -1,3 +1,4 @@
+import type { components } from "@/api/schema"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { toast } from "sonner"
@@ -15,7 +16,7 @@ import { requireData, requireOk } from "@/lib/api-request"
 import { twoFactorStatusQuery } from "@/lib/queries/auth"
 import { queryKeys } from "@/lib/queries/keys"
 
-type Setup = { secret: string; otpauthUri: string }
+type Setup = components["schemas"]["TwoFactorSetupResponse"]
 
 export function TwoFactorSection() {
 	const queryClient = useQueryClient()
@@ -32,13 +33,8 @@ export function TwoFactorSection() {
 		queryClient.invalidateQueries({ queryKey: queryKeys.twoFactor() })
 
 	const startSetup = useMutation({
-		mutationFn: async () => {
-			const response = requireData(await api.POST("/api/v1/auth/2fa/setup"))
-			return {
-				secret: response.secret,
-				otpauthUri: response.otpauthUri,
-			}
-		},
+		mutationFn: async () =>
+			requireData(await api.POST("/api/v1/auth/2fa/setup")),
 		onSuccess: setSetup,
 	})
 

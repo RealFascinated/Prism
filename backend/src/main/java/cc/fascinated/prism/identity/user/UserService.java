@@ -34,11 +34,6 @@ public class UserService {
 		return userRepository.findByEmail(email);
 	}
 
-	/**
-	 * Marks a user's email as verified.
-	 *
-	 * @param id the user id
-	 */
 	@Transactional
 	public void markEmailVerified(UUID id) {
 		userRepository.findById(id).ifPresent((user) -> user.verifyEmail(clock.instant()));

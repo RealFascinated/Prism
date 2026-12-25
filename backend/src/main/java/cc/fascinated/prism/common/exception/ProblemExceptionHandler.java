@@ -18,10 +18,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
-import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
-import org.springframework.web.servlet.NoHandlerFoundException;
-import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
@@ -102,15 +99,12 @@ public class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
 
 	private static String codeFor(Exception exception, HttpStatusCode status) {
 		return switch (exception) {
-			case MethodArgumentTypeMismatchException ignored -> "invalid_parameter";
 			case TypeMismatchException ignored -> "invalid_parameter";
 			case MissingServletRequestParameterException ignored -> "missing_parameter";
 			case MissingServletRequestPartException ignored -> "missing_part";
 			case HttpRequestMethodNotSupportedException ignored -> "method_not_allowed";
 			case HttpMediaTypeNotSupportedException ignored -> "unsupported_media_type";
 			case HttpMediaTypeNotAcceptableException ignored -> "not_acceptable";
-			case NoResourceFoundException ignored -> "not_found";
-			case NoHandlerFoundException ignored -> "not_found";
 			case HandlerMethodValidationException ignored -> "validation_failed";
 			default -> defaultCode(status);
 		};

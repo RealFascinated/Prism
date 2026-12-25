@@ -13,7 +13,7 @@ import { aggregateClickhouse, type ClickhouseStats } from "./clickhouse-stats.ts
 import type { RunManifest } from "./manifest.ts";
 import type { ServerStats } from "./server-stats.ts";
 
-export interface RunReport {
+interface RunReport {
 	run: number;
 	ok: boolean;
 	failureReason?: string;
@@ -43,8 +43,19 @@ export interface Report {
 	scenarios: ScenarioReport[];
 }
 
+/** The run-level report: the scenario reports plus the environment of the manifest they ran under. */
+export function buildReport(scenarios: ScenarioReport[], manifest: RunManifest): Report {
+	return {
+		generatedAt: new Date().toISOString(),
+		gitSha: manifest.gitSha,
+		machine: manifest.machine,
+		jvmFlags: manifest.jvmFlags,
+		scenarios,
+	};
+}
+
 /** Server-side numbers of several runs: the median of each run's value, with the spread across runs. */
-export function aggregateServerStats(runs: ServerStats[]): Pick<ScenarioReport, "server" | "gcCycles" | "samplingErrors"> {
+function aggregateServerStats(runs: ServerStats[]): Pick<ScenarioReport, "server" | "gcCycles" | "samplingErrors"> {
 	const names = new Set(runs.flatMap((run) => Object.keys(run.summary)));
 	const server: Record<string, Spread> = {};
 	for (const name of names) {

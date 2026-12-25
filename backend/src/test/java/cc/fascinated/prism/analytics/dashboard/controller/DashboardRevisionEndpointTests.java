@@ -61,7 +61,7 @@ class DashboardRevisionEndpointTests extends IntegrationTestBase {
 		int version = save(editor, id, "Overview", DEFINITION, 1);
 		assertThat(viewer.client().get(path + "/" + id + "/revisions").body().get("revisions")).hasSize(1);
 		version = save(editor, id, "Overview", definitionWithRefresh("5m"), version);
-		version = save(owner, id, "Renamed", definitionWithRefresh("5m"), version);
+		save(owner, id, "Renamed", definitionWithRefresh("5m"), version);
 
 		Reply list = viewer.client().get(path + "/" + id + "/revisions");
 		assertThat(list.body().get("revisions")).hasSize(3);

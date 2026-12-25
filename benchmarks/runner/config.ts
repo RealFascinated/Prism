@@ -1,9 +1,15 @@
+import { createClient } from "@clickhouse/client";
 import { resolve } from "node:path";
 import { API_URL, BENCH_DIRECTORY, CLICKHOUSE, SEED_FILE, type ProjectSize } from "../seed/config.ts";
 
-export { API_URL, BENCH_DIRECTORY, CLICKHOUSE, SEED_FILE, type ProjectSize };
+export { API_URL, CLICKHOUSE, SEED_FILE };
 
-export const BENCH_ROOT = resolve(import.meta.dir, "..");
+/** A new ClickHouse client for the bench's own reads; the caller closes it when done. */
+export function createBenchClient() {
+	return createClient({ url: CLICKHOUSE.url, username: CLICKHOUSE.username, password: CLICKHOUSE.password, database: CLICKHOUSE.database });
+}
+
+const BENCH_ROOT = resolve(import.meta.dir, "..");
 export const REPOSITORY_ROOT = resolve(BENCH_ROOT, "..");
 export const K6_BINARY = resolve(BENCH_ROOT, "bin/k6");
 export const K6_SCRIPTS = resolve(BENCH_ROOT, "k6/scenarios");

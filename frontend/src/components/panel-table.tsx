@@ -51,6 +51,14 @@ export function PanelTable({ data, display, onRenameColumn }: PanelTableProps) {
 							const label = columnLabel(column.key, display)
 							const isMetric = column.type === "metric"
 							const active = sort?.column === index
+							const sortButton = (
+								<SortButton
+									label={label}
+									active={active}
+									direction={sort?.direction}
+									onClick={() => setSort(nextSort(sort, index, column.type))}
+								/>
+							)
 							return (
 								<TableHead
 									key={column.key}
@@ -75,24 +83,10 @@ export function PanelTable({ data, display, onRenameColumn }: PanelTableProps) {
 												current={display?.columns?.[column.key]?.label ?? ""}
 												onRename={(name) => onRenameColumn(column.key, name)}
 											>
-												<SortButton
-													label={label}
-													active={active}
-													direction={sort?.direction}
-													onClick={() =>
-														setSort(nextSort(sort, index, column.type))
-													}
-												/>
+												{sortButton}
 											</RenamePopover>
 										) : (
-											<SortButton
-												label={label}
-												active={active}
-												direction={sort?.direction}
-												onClick={() =>
-													setSort(nextSort(sort, index, column.type))
-												}
-											/>
+											sortButton
 										)}
 									</span>
 								</TableHead>

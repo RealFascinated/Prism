@@ -1,5 +1,6 @@
 package cc.fascinated.prism.platform.mcp.support;
 
+import static cc.fascinated.prism.support.Problems.assertApiError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -26,10 +27,8 @@ class McpPagingTests {
 	@Test
 	void rejectsBadPagingInput() {
 		assertThat(McpPaging.limit(null)).isEqualTo(20);
-		assertThatThrownBy(() -> McpPaging.limit(0)).isInstanceOfSatisfying(ApiException.class,
-			(exception) -> assertThat(exception.getCode()).isEqualTo("invalid_limit"));
+		assertApiError(() -> McpPaging.limit(0), "invalid_limit");
 		assertThatThrownBy(() -> McpPaging.limit(51)).isInstanceOf(ApiException.class);
-		assertThatThrownBy(() -> McpPaging.slice(NUMBERS, 2, "abc")).isInstanceOfSatisfying(ApiException.class,
-			(exception) -> assertThat(exception.getCode()).isEqualTo("invalid_cursor"));
+		assertApiError(() -> McpPaging.slice(NUMBERS, 2, "abc"), "invalid_cursor");
 	}
 }

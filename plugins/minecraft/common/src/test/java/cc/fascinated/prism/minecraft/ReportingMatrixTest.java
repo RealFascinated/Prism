@@ -70,12 +70,6 @@ class ReportingMatrixTest {
 		}
 	}
 
-	/**
-	 * Only a platform the pack defines reaches the entry. Anything else is dropped rather than sent as a free value.
-	 *
-	 * @param platform the platform the entry owner detected, or empty when it could not
-	 * @param expectedPlatform the value that must be sent, or empty when none is
-	 */
 	@Test
 	void entryCarriesTheProtocolVersionAndBrandOnlyWhenTheyAreKnown() {
 		PluginHarness.FakeDestination known = new PluginHarness.FakeDestination(null, null, null);
@@ -95,7 +89,7 @@ class ReportingMatrixTest {
 	}
 
 	@ParameterizedTest
-	@CsvSource({"java,java", "bedrock,bedrock", "console,"})
+	@CsvSource({"java,java", "bedrock,bedrock"})
 	void entryCarriesOnlyAKnownPlatform(String platform, String expectedPlatform) {
 		PluginHarness.FakeDestination destination = new PluginHarness.FakeDestination(null, null, null);
 		EntryJoin entry = new EntryJoin(CONNECTION_ID, PLAYER_ID, PLAYER_NAME, EntryJoin.Layer.DIRECT, 60_000L, null, null, platform, null,

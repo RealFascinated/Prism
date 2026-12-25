@@ -9,10 +9,7 @@ import {
 	type K6Summary,
 	type Row,
 } from "./aggregate.ts";
-
-function metric(values: Record<string, number>) {
-	return { type: "trend", values };
-}
+import { metric } from "./test-support.ts";
 
 function summaryFor(selector: string, requests: number, p99: number, failed: number): K6Summary {
 	return {

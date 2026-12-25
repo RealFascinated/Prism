@@ -8,7 +8,7 @@ import { queryKeys } from "./keys"
 export const setupStatusQuery = queryOptions({
 	queryKey: queryKeys.setupStatus(),
 	queryFn: async () =>
-		requireData(await api.GET("/api/v1/setup/status")).setupRequired === true,
+		requireData(await api.GET("/api/v1/setup/status")).setupRequired,
 	staleTime: 0,
 })
 
@@ -40,7 +40,7 @@ export const twoFactorStatusQuery = queryOptions({
 	queryFn: async () => {
 		const status = requireData(await api.GET("/api/v1/auth/2fa"))
 		return {
-			enabled: status.enabled === true,
+			enabled: status.enabled,
 			recoveryCodesRemaining: status.recoveryCodesRemaining,
 		}
 	},

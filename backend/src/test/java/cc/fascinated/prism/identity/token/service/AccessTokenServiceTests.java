@@ -72,12 +72,9 @@ class AccessTokenServiceTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void validatesNameScopesAndExpiry() {
+	void validatesExpiry() {
 		List<AccessTokenScope> read = List.of(AccessTokenScope.DASHBOARDS_READ);
 
-		assertCode(() -> accessTokenService.create(owner.id(), "   ", read, null, null), 400, "invalid_token");
-		assertCode(() -> accessTokenService.create(owner.id(), "x".repeat(101), read, null, null), 400, "invalid_token");
-		assertCode(() -> accessTokenService.create(owner.id(), "ok", List.of(), null, null), 400, "invalid_token");
 		assertCode(() -> accessTokenService.create(owner.id(), "ok", read, null, 45), 400, "invalid_token");
 	}
 

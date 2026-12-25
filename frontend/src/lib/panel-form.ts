@@ -17,6 +17,7 @@ import {
 	maxHorizonDays,
 	minHorizonDays,
 	singleActorFamily,
+	isWholeRangeFamily,
 } from "./actor-measures"
 import {
 	allEventsFilter,
@@ -39,7 +40,13 @@ import {
 } from "./dashboards"
 import { queryReadsActorId, variableNameIn } from "./dashboard-variables"
 import { pruneDisplay } from "./display"
-import { builtInFields, keyPattern, maxKeyLength } from "./property-keys"
+import {
+	builtInFields,
+	isPropertyKey,
+	keyPattern,
+	maxKeyLength,
+	propertyKeyMessage,
+} from "./property-keys"
 import { formatIds, maxDecimals } from "./formats"
 import {
 	defaultMetricAggregation,
@@ -70,10 +77,10 @@ export const colorScaleLabels: Record<(typeof colorScales)[number], string> = {
 	gray: "Gray",
 }
 
-export const minValueBuckets = 2
+const minValueBuckets = 2
 /** Matches the backend's default `max-value-buckets`. */
 export const maxValueBuckets = 100
-export const defaultValueBuckets = 40
+const defaultValueBuckets = 40
 
 /** Where a panel's numbers come from. */
 export const panelSources = ["events", "metrics", "actors"] as const
@@ -92,8 +99,7 @@ const measureIds = [...aggregations, ...actorMeasureIds] as [
 	...Measure[],
 ]
 
-/** The label of an event, metric or actor measure. */
-export function measureLabel(measure: Measure): string {
+function measureLabel(measure: Measure): string {
 	return isActorMeasure(measure)
 		? actorMeasureLabels[measure]
 		: aggregationLabels[measure]
@@ -104,7 +110,7 @@ export function measureLabel(measure: Measure): string {
  * whose value is typed in `acquisitionValue`. Kept apart from the saved `acquisition_value` object, which needs a
  * present flag.
  */
-export const acquisitionGroups = ["all", "none", "value"] as const
+const acquisitionGroups = ["all", "none", "value"] as const
 export type AcquisitionGroup = (typeof acquisitionGroups)[number]
 
 const metricNamePattern = /^[A-Za-z_][A-Za-z0-9_.]*$/
@@ -131,7 +137,7 @@ export const operatorLabels: Record<FilterOperator, string> = {
 	lt: "is less than",
 }
 
-export const intervals = [
+const intervals = [
 	"auto",
 	"1s",
 	"2s",
@@ -186,7 +192,6 @@ export const ratePerLabels: Record<RatePer, string> = {
 
 const defaultRatePer: RatePer = "1m"
 
-/** A minimum interval is any fixed interval, or none. */
 type MinIntervalChoice = "none" | Exclude<Interval, "auto">
 
 const minIntervalChoices = [
@@ -214,7 +219,7 @@ const fieldSchema = z
 		(value) =>
 			(builtInFields as readonly string[]).includes(value) ||
 			keyPattern.test(value),
-		"Use letters, digits and underscores, not starting with a digit."
+		propertyKeyMessage
 	)
 
 const filterSchema = z
@@ -228,33 +233,17 @@ const filterSchema = z
 		const isVariable = variableNameIn(value) !== null
 		if (filter.op === "gt" || filter.op === "lt") {
 			if (!isVariable && (value === "" || Number.isNaN(Number(value)))) {
-				context.addIssue({
-					code: "custom",
-					path: ["value"],
-					message: "Enter a number.",
-				})
+				issue(context, ["value"], "Enter a number.")
 			}
 			if (filter.property === "event_name") {
-				context.addIssue({
-					code: "custom",
-					path: ["property"],
-					message: "Choose a property that holds numbers.",
-				})
+				issue(context, ["property"], "Choose a property that holds numbers.")
 			}
 		} else if (filter.op === "in" && !isVariable) {
 			const count = splitList(value).length
 			if (count === 0) {
-				context.addIssue({
-					code: "custom",
-					path: ["value"],
-					message: "Enter at least one value.",
-				})
+				issue(context, ["value"], "Enter at least one value.")
 			} else if (count > maxInValues) {
-				context.addIssue({
-					code: "custom",
-					path: ["value"],
-					message: `Use at most ${maxInValues} values.`,
-				})
+				issue(context, ["value"], `Use at most ${maxInValues} values.`)
 			}
 		}
 	})
@@ -416,11 +405,7 @@ export const panelFormSchema = z
 	})
 	.superRefine((values, context) => {
 		if (formReadsActorId(values) && values.actorKind === "") {
-			context.addIssue({
-				code: "custom",
-				path: ["actorKind"],
-				message: "Choose the actor kind.",
-			})
+			issue(context, ["actorKind"], "Choose the actor kind.")
 		}
 		const isMetrics = values.source === "metrics"
 		if (isMetrics) {
@@ -446,11 +431,11 @@ export const panelFormSchema = z
 			!usesColumns(values) &&
 			values.aggregation === "share_of_cohort"
 		) {
-			context.addIssue({
-				code: "custom",
-				path: ["aggregation"],
-				message: "Share of cohort is only available in tables, stats and pies.",
-			})
+			issue(
+				context,
+				["aggregation"],
+				"Share of cohort is only available in tables, stats and pies."
+			)
 		}
 		if (
 			!isMetrics &&
@@ -458,16 +443,8 @@ export const panelFormSchema = z
 			acceptsProperty(values.aggregation) &&
 			values.property !== ""
 		) {
-			if (
-				!keyPattern.test(values.property) ||
-				values.property.length > maxKeyLength
-			) {
-				context.addIssue({
-					code: "custom",
-					path: ["property"],
-					message:
-						"Use letters, digits and underscores, not starting with a digit.",
-				})
+			if (!isPropertyKey(values.property)) {
+				issue(context, ["property"], propertyKeyMessage)
 			}
 		}
 		if (
@@ -476,11 +453,11 @@ export const panelFormSchema = z
 			requiresProperty(values.aggregation) &&
 			values.property === ""
 		) {
-			context.addIssue({
-				code: "custom",
-				path: ["property"],
-				message: "Choose the property to count unique values of.",
-			})
+			issue(
+				context,
+				["property"],
+				"Choose the property to count unique values of."
+			)
 		}
 		if (values.type === "stat" && values.aggregation !== "share_of_cohort") {
 			const problem = statReduceProblem(
@@ -488,7 +465,7 @@ export const panelFormSchema = z
 				values.reduce
 			)
 			if (problem) {
-				context.addIssue({ code: "custom", path: ["reduce"], message: problem })
+				issue(context, ["reduce"], problem)
 			}
 		}
 		if (
@@ -499,70 +476,67 @@ export const panelFormSchema = z
 			values.minInterval !== "none" &&
 			intervals.indexOf(values.interval) < intervals.indexOf(values.minInterval)
 		) {
-			context.addIssue({
-				code: "custom",
-				path: ["minInterval"],
-				message: "The minimum interval cannot be longer than the interval.",
-			})
+			issue(
+				context,
+				["minInterval"],
+				"The minimum interval cannot be longer than the interval."
+			)
 		}
 		validateYAxis(values, context)
 		if (values.type !== "table") {
 			validateDecimals(values, context)
 		}
 		if (new Set(values.groupBy).size !== values.groupBy.length) {
-			context.addIssue({
-				code: "custom",
-				path: ["groupBy"],
-				message: "Each group-by property can be used once.",
-			})
+			issue(context, ["groupBy"], "Each group-by property can be used once.")
 		}
 		if (isMetrics) {
-			if (values.filters.length > maxFilters) {
-				context.addIssue({
-					code: "custom",
-					path: ["filters"],
-					message: `Use at most ${maxFilters} filters.`,
-				})
-			}
 			return
 		}
 		if (values.filters.length + values.cohortFilters.length > maxFilters) {
-			context.addIssue({
-				code: "custom",
-				path: ["filters"],
-				message: `Use at most ${maxFilters} filters, counting the cohort's.`,
-			})
+			issue(
+				context,
+				["filters"],
+				`Use at most ${maxFilters} filters, counting the cohort's.`
+			)
 		}
 		if (values.cohortEvent === "" && values.cohortFilters.length > 0) {
-			context.addIssue({
-				code: "custom",
-				path: ["cohortEvent"],
-				message: "Choose the event, or remove the cohort filters.",
-			})
+			issue(
+				context,
+				["cohortEvent"],
+				"Choose the event, or remove the cohort filters."
+			)
 		}
 		values.cohortFilters.forEach((filter, index) => {
 			if (filter.property === "event_name") {
-				context.addIssue({
-					code: "custom",
-					path: ["cohortFilters", index, "property"],
-					message: "Choose a property.",
-				})
+				issue(
+					context,
+					["cohortFilters", index, "property"],
+					"Choose a property."
+				)
 			}
 		})
 		if (
 			values.eventName !== "" &&
 			values.filters.some((filter) => filter.property === "event_name")
 		) {
-			context.addIssue({
-				code: "custom",
-				path: ["eventName"],
-				message: "Clear the event name or remove the event_name filter.",
-			})
+			issue(
+				context,
+				["eventName"],
+				"Clear the event name or remove the event_name filter."
+			)
 		}
 	})
 
 export type PanelFormValues = z.infer<typeof panelFormSchema>
 type MetricFormValues = PanelFormValues["metrics"][number]
+
+function issue(
+	context: z.RefinementCtx,
+	path: (string | number)[],
+	message: string
+) {
+	context.addIssue({ code: "custom", path, message })
+}
 
 /** The metric name and aggregations of a metrics panel; the kind-specific rules need the metric, so the editor offers only fitting ones. */
 function validateMetricSource(
@@ -571,18 +545,13 @@ function validateMetricSource(
 ) {
 	const supported: readonly Measure[] = metricAggregationsFor(undefined)
 	if (values.metric === "") {
-		context.addIssue({
-			code: "custom",
-			path: ["metric"],
-			message: "Choose a metric.",
-		})
+		issue(context, ["metric"], "Choose a metric.")
 	} else if (!metricNamePattern.test(values.metric)) {
-		context.addIssue({
-			code: "custom",
-			path: ["metric"],
-			message:
-				"Use letters, digits, underscores and dots, not starting with a digit.",
-		})
+		issue(
+			context,
+			["metric"],
+			"Use letters, digits, underscores and dots, not starting with a digit."
+		)
 	}
 	if (values.type === "heatmap") {
 		return
@@ -590,19 +559,19 @@ function validateMetricSource(
 	if (usesColumns(values)) {
 		values.metrics.forEach((column, index) => {
 			if (!supported.includes(column.aggregation)) {
-				context.addIssue({
-					code: "custom",
-					path: ["metrics", index, "aggregation"],
-					message: "Choose an aggregation that metrics support.",
-				})
+				issue(
+					context,
+					["metrics", index, "aggregation"],
+					"Choose an aggregation that metrics support."
+				)
 			}
 		})
 	} else if (!supported.includes(values.aggregation)) {
-		context.addIssue({
-			code: "custom",
-			path: ["aggregation"],
-			message: "Choose an aggregation that metrics support.",
-		})
+		issue(
+			context,
+			["aggregation"],
+			"Choose an aggregation that metrics support."
+		)
 	}
 }
 
@@ -621,21 +590,20 @@ function validateActorSource(
 	values: PanelFormValues,
 	context: z.RefinementCtx
 ) {
-	const issue = (path: (string | number)[], message: string) =>
-		context.addIssue({ code: "custom", path, message })
 	if (values.actorKind === "") {
-		issue(["actorKind"], "Choose the actor kind.")
+		issue(context, ["actorKind"], "Choose the actor kind.")
 	}
 	if (values.eventName !== "") {
-		issue(["eventName"], "Actor panels do not use events.")
+		issue(context, ["eventName"], "Actor panels do not use events.")
 	}
 	if (values.cohortEvent !== "") {
-		issue(["cohortEvent"], "Actor panels do not use cohorts.")
+		issue(context, ["cohortEvent"], "Actor panels do not use cohorts.")
 	}
 	const measures = measuresOf(values)
 	measures.forEach((measure, index) => {
 		if (!isActorMeasure(measure)) {
 			issue(
+				context,
 				usesColumns(values)
 					? ["metrics", index, "aggregation"]
 					: ["aggregation"],
@@ -646,12 +614,23 @@ function validateActorSource(
 	if (measures.every(isActorMeasure) && measures.length > 0) {
 		if (singleActorFamily(measures) === undefined) {
 			issue(
+				context,
 				usesColumns(values) ? ["metrics"] : ["aggregation"],
-				"Choose measures from one family: daily, cohort, session or lifecycle."
+				"Choose measures from one family: daily, cohort, session, lifecycle or observed."
 			)
 		}
 	}
 	const family = singleActorFamily(measures)
+	if (
+		isWholeRangeFamily(family) &&
+		(values.type === "timeseries" || values.type === "bar")
+	) {
+		issue(
+			context,
+			usesColumns(values) ? ["metrics"] : ["aggregation"],
+			"This measure is one value over the range: use a stat or table panel."
+		)
+	}
 	if (family === "cohort") {
 		const horizon = Number(values.horizonDays)
 		if (
@@ -660,50 +639,53 @@ function validateActorSource(
 			horizon > maxHorizonDays
 		) {
 			issue(
+				context,
 				["horizonDays"],
 				`Enter a whole number of days from ${minHorizonDays} to ${maxHorizonDays}.`
 			)
 		}
 	} else if (values.horizonDays !== "") {
-		issue(["horizonDays"], "Horizons apply to cohort measures only.")
+		issue(context, ["horizonDays"], "Horizons apply to cohort measures only.")
 	}
 	if (family !== "cohort" && values.acquisitionDimension !== "") {
 		issue(
+			context,
 			["acquisitionDimension"],
 			"Acquisition applies to cohort measures only."
 		)
 	}
 	if (values.acquisitionDimension === "" && values.acquisitionGroup !== "all") {
-		issue(["acquisitionDimension"], "Choose the acquisition dimension.")
+		issue(
+			context,
+			["acquisitionDimension"],
+			"Choose the acquisition dimension."
+		)
 	}
 	if (values.acquisitionGroup === "value" && values.acquisitionValue === "") {
-		issue(["acquisitionValue"], "Enter the acquisition value.")
+		issue(context, ["acquisitionValue"], "Enter the acquisition value.")
 	}
 	if (
+		!isWholeRangeFamily(family) &&
 		values.interval !== "auto" &&
 		!(actorIntervals as readonly string[]).includes(values.interval)
 	) {
-		issue(["interval"], "Actor series are daily: choose Automatic or 1 day.")
+		issue(
+			context,
+			["interval"],
+			"Actor series are daily: choose Automatic or 1 day."
+		)
 	}
 }
 
 function validateDecimals(values: PanelFormValues, context: z.RefinementCtx) {
 	if (values.decimals !== "" && !decimalsPattern.test(values.decimals)) {
-		context.addIssue({
-			code: "custom",
-			path: ["decimals"],
-			message: decimalsMessage,
-		})
+		issue(context, ["decimals"], decimalsMessage)
 	}
 }
 
 function validateHeatmap(values: PanelFormValues, context: z.RefinementCtx) {
 	if (values.source !== "metrics") {
-		context.addIssue({
-			code: "custom",
-			path: ["source"],
-			message: "A heatmap shows a metric.",
-		})
+		issue(context, ["source"], "A heatmap shows a metric.")
 	}
 	const columns = Number(values.valueBuckets)
 	if (
@@ -711,21 +693,21 @@ function validateHeatmap(values: PanelFormValues, context: z.RefinementCtx) {
 		columns < minValueBuckets ||
 		columns > maxValueBuckets
 	) {
-		context.addIssue({
-			code: "custom",
-			path: ["valueBuckets"],
-			message: `Use a whole number from ${minValueBuckets} to ${maxValueBuckets}.`,
-		})
+		issue(
+			context,
+			["valueBuckets"],
+			`Use a whole number from ${minValueBuckets} to ${maxValueBuckets}.`
+		)
 	}
 }
 
 function validatePie(values: PanelFormValues, context: z.RefinementCtx) {
 	if (values.groupBy.length !== 1) {
-		context.addIssue({
-			code: "custom",
-			path: ["groupBy"],
-			message: "Group by exactly one property: each value is a slice.",
-		})
+		issue(
+			context,
+			["groupBy"],
+			"Group by exactly one property: each value is a slice."
+		)
 	}
 	validateOrderAndLimit(
 		values,
@@ -739,11 +721,11 @@ function validatePie(values: PanelFormValues, context: z.RefinementCtx) {
 			slices < minMaxSlices ||
 			slices > maxMaxSlices)
 	) {
-		context.addIssue({
-			code: "custom",
-			path: ["maxSlices"],
-			message: `Use a whole number from ${minMaxSlices} to ${maxMaxSlices}.`,
-		})
+		issue(
+			context,
+			["maxSlices"],
+			`Use a whole number from ${minMaxSlices} to ${maxMaxSlices}.`
+		)
 	}
 }
 
@@ -751,18 +733,10 @@ function validateYAxis(values: PanelFormValues, context: z.RefinementCtx) {
 	const isNumber = (text: string) =>
 		text === "" || Number.isFinite(Number(text))
 	if (!isNumber(values.yMin)) {
-		context.addIssue({
-			code: "custom",
-			path: ["yMin"],
-			message: "Enter a number.",
-		})
+		issue(context, ["yMin"], "Enter a number.")
 	}
 	if (!isNumber(values.yMax)) {
-		context.addIssue({
-			code: "custom",
-			path: ["yMax"],
-			message: "Enter a number.",
-		})
+		issue(context, ["yMax"], "Enter a number.")
 	}
 	if (
 		values.yMin !== "" &&
@@ -771,11 +745,7 @@ function validateYAxis(values: PanelFormValues, context: z.RefinementCtx) {
 		isNumber(values.yMax) &&
 		Number(values.yMin) >= Number(values.yMax)
 	) {
-		context.addIssue({
-			code: "custom",
-			path: ["yMax"],
-			message: "Enter a maximum above the minimum.",
-		})
+		issue(context, ["yMax"], "Enter a maximum above the minimum.")
 	}
 }
 
@@ -796,10 +766,9 @@ function usesColumns(values: Pick<PanelFormValues, "type" | "multiSeries">) {
 
 /** Checks the named columns or series and returns their keys. */
 function validateColumns(values: PanelFormValues, context: z.RefinementCtx) {
-	const issue = (path: (string | number)[], message: string) =>
-		context.addIssue({ code: "custom", path, message })
 	if (values.metrics.length === 0) {
 		issue(
+			context,
 			["metrics"],
 			isMultiSeries(values)
 				? "Add at least one series."
@@ -815,6 +784,7 @@ function validateColumns(values: PanelFormValues, context: z.RefinementCtx) {
 			values.groupBy.includes(metric.key)
 		) {
 			issue(
+				context,
 				["metrics", index, "label"],
 				"Use a different name for this column."
 			)
@@ -822,6 +792,7 @@ function validateColumns(values: PanelFormValues, context: z.RefinementCtx) {
 		keys.add(metric.key)
 		if (isMultiSeries(values) && isTableOnly(metric.aggregation)) {
 			issue(
+				context,
 				["metrics", index, "aggregation"],
 				"Choose an aggregation a time series supports."
 			)
@@ -832,14 +803,8 @@ function validateColumns(values: PanelFormValues, context: z.RefinementCtx) {
 			metric.property !== "" &&
 			acceptsProperty(metric.aggregation)
 		) {
-			if (
-				!keyPattern.test(metric.property) ||
-				metric.property.length > maxKeyLength
-			) {
-				issue(
-					["metrics", index, "property"],
-					"Use letters, digits and underscores, not starting with a digit."
-				)
+			if (!isPropertyKey(metric.property)) {
+				issue(context, ["metrics", index, "property"], propertyKeyMessage)
 			}
 		}
 		if (
@@ -847,10 +812,10 @@ function validateColumns(values: PanelFormValues, context: z.RefinementCtx) {
 			requiresProperty(metric.aggregation) &&
 			metric.property === ""
 		) {
-			issue(["metrics", index, "property"], "Choose a property.")
+			issue(context, ["metrics", index, "property"], "Choose a property.")
 		}
 		if (metric.decimals !== "" && !decimalsPattern.test(metric.decimals)) {
-			issue(["metrics", index, "decimals"], decimalsMessage)
+			issue(context, ["metrics", index, "decimals"], decimalsMessage)
 		}
 	})
 	return keys
@@ -862,19 +827,17 @@ function validateOrderAndLimit(
 	context: z.RefinementCtx,
 	metricKeys: ReadonlySet<string>
 ) {
-	const issue = (path: (string | number)[], message: string) =>
-		context.addIssue({ code: "custom", path, message })
 	if (
 		values.orderBy !== "" &&
 		!metricKeys.has(values.orderBy) &&
 		!values.groupBy.includes(values.orderBy)
 	) {
-		issue(["orderBy"], "Choose a column or a group.")
+		issue(context, ["orderBy"], "Choose a column or a group.")
 	}
 	if (values.limit !== "") {
 		const limit = Number(values.limit)
 		if (!Number.isInteger(limit) || limit < 1 || limit > maxRowLimit) {
-			issue(["limit"], `Use a whole number from 1 to ${maxRowLimit}.`)
+			issue(context, ["limit"], `Use a whole number from 1 to ${maxRowLimit}.`)
 		}
 	}
 }
@@ -1302,11 +1265,6 @@ function displayOf(
 }
 
 /**
- * Turns valid form values into the part of a panel the editor owns. Without an
- * event name the query counts every event through a filter on `event_name`, as
- * the backend wants exactly one of the two.
- */
-/**
  * Whether the form's group-by, property, metric columns, filters or cohort filters read `actor_id`,
  * so the panel needs the actor kind those ids belong to.
  */
@@ -1314,6 +1272,11 @@ export function formReadsActorId(values: PanelFormValues): boolean {
 	return queryReadsActorId(formToPanelChanges(values).query)
 }
 
+/**
+ * Turns valid form values into the part of a panel the editor owns. Without an
+ * event name the query counts every event through a filter on `event_name`, as
+ * the backend wants exactly one of the two.
+ */
 export function formToPanelChanges(
 	values: PanelFormValues,
 	existing?: PanelQuery
@@ -1399,11 +1362,16 @@ export function formToPanelChanges(
 		]
 	} else {
 		query.aggregation = values.aggregation
-		query.interval = values.interval
+		if (!(isActors && isWholeRangeFamily(actorFamily))) {
+			query.interval = values.interval
+		}
 		if (values.aggregation === "rate") {
 			query.per = values.per
 		}
-		if (values.minInterval !== "none") {
+		if (
+			values.minInterval !== "none" &&
+			!(isActors && isWholeRangeFamily(actorFamily))
+		) {
 			query.min_interval = values.minInterval
 		}
 	}

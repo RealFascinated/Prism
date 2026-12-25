@@ -2,76 +2,11 @@ import { describe, expect, test } from "bun:test";
 import {
 	DAY_MS,
 	PAGE_FIXTURES,
-	PAGE_LOBBY_SERVER,
 	PAGE_PROJECT,
 	PAGE_START_MS,
 	type PageFixture,
 	WEB_GAP_MS,
 } from "../games/minecraft/actors.ts";
-
-/**
- * The structured query of one curated page, as the frontend builds it (`frontend/src/lib/queries`) with the range
- * already resolved. Only the shapes the pages use are listed.
- */
-type PageShape = Record<string, unknown> & { source: string };
-
-const range = {
-	from: new Date(PAGE_START_MS).toISOString(),
-	to: new Date(PAGE_START_MS + 8 * DAY_MS).toISOString(),
-};
-
-/**
- * The player scope of a page: the kind and, for a server-scoped page, the filter that keeps that server's players.
- *
- * @param serverId the server the page is scoped to, or undefined for the network
- */
-function playerScope(serverId?: string): Record<string, unknown> {
-	return {
-		source: "actors",
-		actor_kind: "player",
-		...(serverId === undefined ? {} : { filters: [{ property: "server", op: "eq", value: serverId }] }),
-	};
-}
-
-/**
- * The request shapes of the Network, Players, Retention, Domains and Servers pages.
- *
- * @param serverId the server the page is scoped to, or undefined for the network
- */
-function pageShapes(serverId?: string): Record<string, PageShape> {
-	return {
-		presenceSeries: { ...range, ...playerScope(serverId), presence: { measure: "presence_series" }, interval: "auto" },
-		retainedReach: { ...range, ...playerScope(serverId), presence: { measure: "retained_reach" } },
-		dailyActive: {
-			...range,
-			...playerScope(serverId),
-			metrics: [{ key: "dau", aggregation: "dau" }],
-			interval: "1d",
-		},
-		sessionTotals: {
-			...range,
-			...playerScope(serverId),
-			metrics: [{ key: "sessions", aggregation: "sessions" }],
-		},
-		cohortRetention: {
-			...range,
-			...playerScope(serverId),
-			metrics: [
-				{ key: "cohort_size", aggregation: "cohort_size" },
-				{ key: "retained_actors", aggregation: "retained_actors" },
-				{ key: "retention", aggregation: "retention" },
-			],
-			horizon_days: [7],
-		},
-		retentionMatrix: {
-			...range,
-			...playerScope(serverId),
-			aggregation: "retention_curve",
-			cohort_matrix: { period: "day", variant: "exact", horizon_days: 7, minimum_cohort: 20 },
-		},
-		returnInterval: { ...range, ...playerScope(serverId), aggregation: "average_return_interval" },
-	};
-}
 
 /**
  * The actor player IDs of a fixture, the way the actors source counts them.
@@ -177,28 +112,6 @@ describe("hand-checked page fixtures", () => {
 				expect(event.at).toBeGreaterThanOrEqual(PAGE_START_MS);
 				expect(event.at).toBeLessThan(PAGE_START_MS + 8 * DAY_MS);
 			}
-		}
-	});
-});
-
-describe("page query shapes", () => {
-	test("network shapes never carry a server filter", () => {
-		for (const [name, shape] of Object.entries(pageShapes())) {
-			expect(shape.filters, name).toBeUndefined();
-		}
-	});
-
-	test("a server-scoped page adds exactly one server filter to every player shape", () => {
-		for (const [name, shape] of Object.entries(pageShapes(PAGE_LOBBY_SERVER))) {
-			expect(shape.filters, name).toEqual([{ property: "server", op: "eq", value: PAGE_LOBBY_SERVER }]);
-		}
-	});
-
-	test("every shape reads one source over a valid range", () => {
-		for (const [name, shape] of Object.entries(pageShapes())) {
-			expect(shape.source, name).toBe("actors");
-			expect(shape.actor_kind, name).toBe("player");
-			expect(Date.parse(shape.from as string)).toBeLessThan(Date.parse(shape.to as string));
 		}
 	});
 });

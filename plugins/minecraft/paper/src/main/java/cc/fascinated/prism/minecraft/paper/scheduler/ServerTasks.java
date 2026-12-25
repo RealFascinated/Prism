@@ -32,7 +32,7 @@ public final class ServerTasks implements PluginScheduler {
 	 * @throws IllegalStateException when Folia is detected but its scheduler cannot be created
 	 */
 	public static ServerTasks create(Plugin plugin) {
-		if (isFolia()) {
+		if (ServerSoftware.isFolia()) {
 			return new ServerTasks(loadFoliaBackend(plugin));
 		}
 		return new ServerTasks(new PaperBackend(plugin));
@@ -75,15 +75,6 @@ public final class ServerTasks implements PluginScheduler {
 	 */
 	public static long toTicks(Duration interval) {
 		return Math.max(1L, interval.toMillis() / MILLISECONDS_PER_TICK);
-	}
-
-	/**
-	 * Whether the running server is Folia, detected by its own class.
-	 *
-	 * @return true on Folia
-	 */
-	public static boolean isFolia() {
-		return ServerSoftware.isFolia();
 	}
 
 	private static Backend loadFoliaBackend(Plugin plugin) {

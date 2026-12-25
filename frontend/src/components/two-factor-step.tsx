@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { api } from "@/lib/api"
-import { ApiError, errorMessage, toApiError } from "@/lib/api-error"
+import { ApiError, errorMessage } from "@/lib/api-error"
+import { requireOk } from "@/lib/api-request"
 import {
 	isCompleteTwoFactorCode,
 	normalizeTwoFactorCode,
@@ -30,12 +31,11 @@ export function TwoFactorStep({
 		mutationFn: async (
 			credential: { code: string } | { recoveryCode: string }
 		) => {
-			const { error, response } = await api.POST("/api/v1/auth/login/2fa", {
-				body: { challengeToken, ...credential },
-			})
-			if (!response.ok) {
-				throw toApiError(error, response)
-			}
+			requireOk(
+				await api.POST("/api/v1/auth/login/2fa", {
+					body: { challengeToken, ...credential },
+				})
+			)
 		},
 		onSuccess,
 		onError: (error) => {

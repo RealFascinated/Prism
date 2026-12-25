@@ -1,12 +1,13 @@
 package cc.fascinated.prism.analytics.dashboard.layout;
 
 import static cc.fascinated.prism.support.LayoutAssertions.assertGuarantees;
+import static cc.fascinated.prism.support.LayoutAssertions.idsOf;
 import static cc.fascinated.prism.support.LayoutAssertions.panel;
 import static cc.fascinated.prism.support.LayoutAssertions.panelWithoutGrid;
 import static cc.fascinated.prism.support.LayoutAssertions.rowIdsTopToBottom;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.support.LayoutAssertions;
+import cc.fascinated.prism.support.TestJson;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -25,7 +26,7 @@ class DashboardLayoutPropertyTests {
 	void everyOperationKeepsTheGuarantees() {
 		Random random = new Random(20260610L);
 		for (int sequence = 0; sequence < SEQUENCES; sequence++) {
-			ArrayNode panels = LayoutAssertions.MAPPER.createArrayNode();
+			ArrayNode panels = TestJson.MAPPER.createArrayNode();
 			int nextId = 0;
 			for (int step = 0; step < OPERATIONS; step++) {
 				List<String> ids = idsOf(panels);
@@ -65,9 +66,6 @@ class DashboardLayoutPropertyTests {
 				panels = next;
 				assertGuarantees(panels);
 				List<String> rowsAfter = rowIdsTopToBottom(panels);
-				if (choice == 4) {
-					rowsAfter.remove(newId);
-				}
 				if (!rowsMayReorder && choice != 6) {
 					assertThat(rowsAfter).as(description).isEqualTo(expectedRows);
 				}
@@ -80,7 +78,7 @@ class DashboardLayoutPropertyTests {
 	void compactAndCollapseKeepEveryRowsMembers() {
 		Random random = new Random(7L);
 		for (int sequence = 0; sequence < SEQUENCES; sequence++) {
-			ArrayNode panels = LayoutAssertions.MAPPER.createArrayNode();
+			ArrayNode panels = TestJson.MAPPER.createArrayNode();
 			for (int step = 0; step < OPERATIONS; step++) {
 				String newId = "p" + step;
 				panels = random.nextInt(4) == 0 ? DashboardLayout.addRow(panels, panelWithoutGrid(newId, "row"), pick(random, idsOf(panels), true))
@@ -119,7 +117,7 @@ class DashboardLayoutPropertyTests {
 	 * overlaps and gaps in arbitrary input. Rows keep their full-width grid.
 	 */
 	private static ArrayNode scramble(Random random, ArrayNode panels) {
-		ArrayNode scrambled = LayoutAssertions.MAPPER.createArrayNode();
+		ArrayNode scrambled = TestJson.MAPPER.createArrayNode();
 		for (JsonNode node : panels) {
 			ObjectNode copy = ((ObjectNode) node).deepCopy();
 			ObjectNode grid = (ObjectNode) copy.get("grid");
@@ -129,14 +127,6 @@ class DashboardLayoutPropertyTests {
 			scrambled.add(copy);
 		}
 		return scrambled;
-	}
-
-	private static List<String> idsOf(ArrayNode panels) {
-		List<String> ids = new ArrayList<>();
-		for (JsonNode panel : panels) {
-			ids.add(panel.path("id").asString());
-		}
-		return ids;
 	}
 
 	/** Each data panel paired with the row it sits under, in a stable order. */

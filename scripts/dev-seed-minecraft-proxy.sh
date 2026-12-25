@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Seeds a second dev project, "Minecraft Proxy Network": a Velocity-style proxy registration with two Paper backends
 # linked to it (lobby and survival), one backend name the proxy routes to that no server registers (creative), twenty-four
-# synthetic players over seven days with network.join/heartbeat/switch/quit on the proxy, backend player.* events for
+# synthetic players over eight days with network.join/heartbeat/switch/quit on the proxy, backend player.* events for
 # the registered backends, returning players for Retention, and gauges for the backends and the proxy.
 # Everything goes through the real API, like dev-seed-minecraft.sh, and runs once per project: the script stops when
 # the project slug already exists. Re-seed by archiving and deleting the project first.
@@ -39,7 +39,7 @@ seed_register_server "$KEY" "$LOBBY_ID" "$(jq -n --arg p "$PROXY_ID" '{name:"lob
 seed_register_server "$KEY" "$SURVIVAL_ID" "$(jq -n --arg p "$PROXY_ID" '{name:"survival-1",software:"paper",plugin_version:"dev-seed",game_version:"1.21.8",proxy:{id:$p,backend:"survival"}}')"
 
 # Each line of the generator output is one ingest batch (events or gauges).
-echo "Generating and ingesting seven days of proxy sessions and gauges"
+echo "Generating and ingesting eight days of proxy sessions and gauges"
 python3 - "$PROXY_ID" "$LOBBY_ID" "$SURVIVAL_ID" >"$SEED_BATCHES" <<'PY'
 import datetime
 import json
@@ -57,6 +57,8 @@ PLAYER_NAMES = [
     "GlimmerMoth", "HazelHare", "IndigoOwl", "JasperLynx", "KestrelFin", "LumenRay", "MossBear", "NovaQuill",
 ]
 BEDROCK_PLAYER = "vesper"
+# Day 0 is the first seeded day and day 7 the last, so a day-0 player can return on D7 for Retention.
+LAST_DAY = 7
 BATCH_SIZE = 500
 GAUGE_INTERVAL = datetime.timedelta(minutes=15)
 HEARTBEAT_INTERVAL = datetime.timedelta(minutes=5)
@@ -70,7 +72,7 @@ KICK_CHANCE = 0.05
 rng = random.Random(20260918)
 now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
 # Day 0 starts at UTC midnight so a cohort lands on one calendar day, the way Retention groups players.
-start = now.replace(hour=0, minute=0, second=0) - datetime.timedelta(days=6)
+start = now.replace(hour=0, minute=0, second=0) - datetime.timedelta(days=LAST_DAY)
 
 
 def iso(moment):
@@ -93,9 +95,9 @@ def active_days(first_day):
     # Returns on D1, D3 and D7 after the first day, so Retention has data for every window.
     days = {first_day}
     for offset in (1, 3, 7):
-        if first_day + offset <= 6 and rng.random() < 0.7:
+        if first_day + offset <= LAST_DAY and rng.random() < 0.7:
             days.add(first_day + offset)
-    for day in range(first_day + 1, 7):
+    for day in range(first_day + 1, LAST_DAY + 1):
         if rng.random() < 0.15:
             days.add(day)
     return sorted(days)

@@ -29,13 +29,11 @@ const toggleVariants = cva(
 const ToggleGroupContext = React.createContext<
 	VariantProps<typeof toggleVariants> & {
 		spacing?: number
-		orientation?: "horizontal" | "vertical"
 	}
 >({
 	size: "default",
 	variant: "default",
 	spacing: 2,
-	orientation: "horizontal",
 })
 
 function ToggleGroup({
@@ -43,13 +41,11 @@ function ToggleGroup({
 	variant,
 	size,
 	spacing = 2,
-	orientation = "horizontal",
 	children,
 	...props
 }: ToggleGroupPrimitive.Props &
 	VariantProps<typeof toggleVariants> & {
 		spacing?: number
-		orientation?: "horizontal" | "vertical"
 	}) {
 	return (
 		<ToggleGroupPrimitive
@@ -57,7 +53,6 @@ function ToggleGroup({
 			data-variant={variant}
 			data-size={size}
 			data-spacing={spacing}
-			data-orientation={orientation}
 			style={{ "--gap": spacing } as React.CSSProperties}
 			className={cn(
 				"group/toggle-group flex w-fit flex-row items-center gap-[--spacing(var(--gap))] data-[spacing=0]:data-[variant=outline]:rounded-md data-vertical:flex-col data-vertical:items-stretch",
@@ -65,9 +60,7 @@ function ToggleGroup({
 			)}
 			{...props}
 		>
-			<ToggleGroupContext.Provider
-				value={{ variant, size, spacing, orientation }}
-			>
+			<ToggleGroupContext.Provider value={{ variant, size, spacing }}>
 				{children}
 			</ToggleGroupContext.Provider>
 		</ToggleGroupPrimitive>

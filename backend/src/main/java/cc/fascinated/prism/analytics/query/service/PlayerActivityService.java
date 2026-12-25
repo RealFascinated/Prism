@@ -62,10 +62,7 @@ public class PlayerActivityService {
 		ProjectView project = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW).project();
 		MinecraftProjects.require(project);
 		windows.checkRange(from, to);
-		ActorRules rules = actorKinds.resolve(project.getId(), List.of(PLAYER_KIND)).get(PLAYER_KIND);
-		if (rules == null) {
-			throw ActorQueryService.unknownActorKind();
-		}
+		ActorRules rules = actorKinds.require(project.getId(), PLAYER_KIND);
 		ActorWindow window = ActorQueryService.windowOf(from, to);
 		ActorPlan plan = ActorQueryCompiler.planProfileActivity(project.getId(), rules, playerId.toString(), window,
 			project.getRetentionDays());
@@ -78,8 +75,7 @@ public class PlayerActivityService {
 		if (start >= end) {
 			return new PlayerActivityResponse("partial", from, to, false, List.of(), List.of(), List.of(), null, List.of());
 		}
-		QuerySettings settings = ClickHouseQuerySettings.guardrails(properties.maxExecutionTime(), properties.maxMemoryUsage(),
-			properties.maxRowsToRead());
+		QuerySettings settings = ClickHouseQuerySettings.guardrails(properties);
 		ActorStatement statement = PlayerActivitySql.sessions(plan, answer.scan(), start, end, settings);
 		QueryResult<ClickHouseRow> rows = runner.run(statement);
 		List<PlayerVisit> sessions = new ArrayList<>();

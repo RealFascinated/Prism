@@ -12,7 +12,6 @@ import cc.fascinated.prism.tenancy.project.model.ProjectRow;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import com.clickhouse.client.api.Client;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -187,13 +186,10 @@ public class FirstTouchMaintenance {
 	 * @param install the kind, its rules revision and the bindings to write
 	 */
 	private void installBindings(UUID projectId, KindInstall install) {
-		Map<String, Object> parameters = new HashMap<>();
-		parameters.put("projectId", projectId.toString());
-		parameters.put("actorKind", install.kind());
-		parameters.put("revision", install.revision());
-		parameters.put("eventNames", install.bindings().stream().map(Binding::eventName).toList());
-		parameters.put("dimensions", install.bindings().stream().map(Binding::dimension).toList());
-		client.execute(INSTALL_BINDINGS, parameters).join();
+		client.execute(INSTALL_BINDINGS, Map.of("projectId", projectId.toString(), "actorKind", install.kind(),
+			"revision", install.revision(),
+			"eventNames", install.bindings().stream().map(Binding::eventName).toList(),
+			"dimensions", install.bindings().stream().map(Binding::dimension).toList())).join();
 	}
 
 	/**
@@ -204,11 +200,8 @@ public class FirstTouchMaintenance {
 	 * @param revision the rules revision
 	 */
 	private void backfill(UUID projectId, String kind, long revision) {
-		Map<String, Object> parameters = new HashMap<>();
-		parameters.put("projectId", projectId.toString());
-		parameters.put("actorKind", kind);
-		parameters.put("revision", revision);
-		client.execute(BACKFILL_KIND, parameters).join();
+		client.execute(BACKFILL_KIND, Map.of("projectId", projectId.toString(), "actorKind", kind,
+			"revision", revision)).join();
 	}
 
 	private record Binding(String eventName, String dimension) {

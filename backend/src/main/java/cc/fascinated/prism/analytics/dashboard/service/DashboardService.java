@@ -21,7 +21,6 @@ import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -159,17 +158,9 @@ public class DashboardService {
 		String strippedName = name.strip();
 		boolean changed = !current.getName().equals(strippedName)
 			|| !jsonMapper.readTree(current.getDefinition()).equals(jsonMapper.readTree(validated.json()));
-		int updated;
-		try {
-			updated = dashboardRepository.updateIfVersion(dashboardId, authorisedProjectId, version, strippedName,
-				validated.json(), validated.schemaVersion(), clock.instant());
-		} catch (DataIntegrityViolationException exception) {
-			throw DashboardErrors.nameTakenOrRethrow(exception);
-		}
-		if (updated == 0) {
-			throw new ApiException(HttpStatus.CONFLICT, "version_conflict",
-				"The dashboard was changed by someone else. Reload it and apply your changes again");
-		}
+		DashboardWriter.updateIfVersion(dashboardRepository, dashboardId, authorisedProjectId, version, strippedName,
+			validated.json(), validated.schemaVersion(), clock.instant(),
+			"The dashboard was changed by someone else. Reload it and apply your changes again");
 		if (changed) {
 			revisionService.record(dashboardId, strippedName, validated.json(), validated.schemaVersion(), userId, null,
 				origin);

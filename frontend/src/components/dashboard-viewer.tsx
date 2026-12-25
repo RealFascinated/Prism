@@ -73,6 +73,7 @@ import {
 	saveDashboardDefinition,
 } from "@/lib/dashboards"
 import { resolveDashboardView } from "@/lib/dashboard-variables"
+import { replaceSearchPatcher } from "@/lib/replace-search"
 
 type DashboardViewerProps = {
 	projectId: string
@@ -210,11 +211,7 @@ function Controls({
 	const saveError =
 		editing && saveFailure?.panels === draft.panels ? saveFailure : null
 
-	const setSearch = (patch: Partial<DashboardViewSearch>) =>
-		void navigate({
-			search: (previous) => ({ ...previous, ...patch }),
-			replace: true,
-		})
+	const setSearch = replaceSearchPatcher(navigate)
 
 	const enterEditing = () => {
 		draft.reset(
@@ -328,10 +325,6 @@ function Controls({
 			return
 		}
 		setEditPanelId(draft.addPanel(type, names[0]?.name))
-	}
-
-	const addRow = () => {
-		draft.addRow()
 	}
 
 	const { duplicatePanel, renameColumn } = draft
@@ -457,7 +450,7 @@ function Controls({
 							<PlusIcon />
 							Add panel
 						</Button>
-						<Button variant="outline" onClick={addRow}>
+						<Button variant="outline" onClick={() => draft.addRow()}>
 							<RowsIcon />
 							Add row
 						</Button>
@@ -577,11 +570,11 @@ function Controls({
 				onRestored={(restored) => {
 					draft.reset(
 						contentOf(
-							restored.name ?? "",
+							restored.name,
 							parseDashboardDefinition(restored.definition)
 						)
 					)
-					setBaseVersion(restored.version ?? 0)
+					setBaseVersion(restored.version)
 					setSettingsOpen(false)
 				}}
 				onSetName={draft.setName}

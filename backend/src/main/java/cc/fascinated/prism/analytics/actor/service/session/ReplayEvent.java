@@ -10,19 +10,20 @@ import java.util.TreeMap;
 
 /**
  * One event of one actor on one stream, reduced to what the replay needs. Equal timestamps are ordered by role, then
- * receipt, then payload, so every run replays the same order regardless of how pages were cut.
+ * receipt, then the properties the replay reads, so every run replays the same order regardless of how pages were cut.
  *
  * @param at event time in epoch milliseconds
  * @param receivedAt receipt time in epoch milliseconds, used only to break ties
  * @param role what the event means to its stream
  * @param partitionKey the partition the event belongs to, or the empty string for unpartitioned kinds
- * @param properties the event's flat properties, with numbers as {@link Number}
+ * @param properties the event properties the replay reads, with numbers as {@link Number}; {@link ReplayInput} reads
+ *                   only the keys its lanes use
  */
 public record ReplayEvent(long at, long receivedAt, Role role, String partitionKey, Map<String, Object> properties) {
 
 	/**
-	 * Replay order: time, then role, then receipt, then payload. The declared order of {@link Role} puts a quit before a
-	 * join at the same millisecond, so the quit closes the earlier connection first.
+	 * Replay order: time, then role, then receipt, then the properties the replay reads. The declared order of
+	 * {@link Role} puts a quit before a join at the same millisecond, so the quit closes the earlier connection first.
 	 */
 	public static final Comparator<ReplayEvent> ORDER = Comparator
 		.comparingLong(ReplayEvent::at)

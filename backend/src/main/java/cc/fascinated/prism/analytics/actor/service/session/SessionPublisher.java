@@ -1,6 +1,5 @@
 package cc.fascinated.prism.analytics.actor.service.session;
 
-import cc.fascinated.prism.analytics.actor.config.ActorBuildProperties;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
@@ -88,7 +87,6 @@ public class SessionPublisher {
 	private final Client client;
 	private final ClickHouseMutations mutations;
 	private final ObjectMapper objectMapper;
-	private final ActorBuildProperties properties;
 	private final TransactionTemplate transactionTemplate;
 
 	/**
@@ -110,14 +108,13 @@ public class SessionPublisher {
 	 * @param client the default ClickHouse client, for the staged-write verification
 	 * @param mutations removes the orphaned versions of failed attempts before a new one stages
 	 * @param objectMapper encodes the rows for the inserter
-	 * @param properties the build timing
 	 */
 	public SessionPublisher(ActorKindRepository actorKindRepository, ActorOpenActorRepository openActorRepository,
 		ActorSnapshotService actorSnapshotService, ProjectRepository projectRepository, PackRegistry packRegistry,
 		SessionTopologies sessionTopologies, ActorKindService actorKindService, ActorActivityNames actorActivityNames,
 		ActorMaintenance actorMaintenance, ActorReceiptScanner receiptScanner, ReplayInput replayInput,
 		SessionReader sessionReader, ClickHouseInserter inserter, Client client, ClickHouseMutations mutations,
-		ObjectMapper objectMapper, ActorBuildProperties properties, PlatformTransactionManager transactionManager) {
+		ObjectMapper objectMapper, PlatformTransactionManager transactionManager) {
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
 		this.actorKindRepository = actorKindRepository;
 		this.openActorRepository = openActorRepository;
@@ -135,35 +132,20 @@ public class SessionPublisher {
 		this.client = client;
 		this.mutations = mutations;
 		this.objectMapper = objectMapper;
-		this.properties = properties;
 	}
 
 	/**
-	 * Publishes one kind under the kind's publication lock. A rival publication of the same kind is not waited for: it
-	 * returns {@link PublicationResult.Outcome#BUSY} with nothing written. The receipt watermark is the build time less the
-	 * flush allowance and the safety margin, so the publication never reads an event whose insert may still be in flight.
-	 * A kind whose watermark would not move publishes nothing.
+	 * Publishes one kind under the kind's publication lock. The receipt watermark is the build time less the flush allowance
+	 * and the safety margin, so the publication never reads an event whose insert may still be in flight. A kind whose
+	 * watermark would not move publishes nothing. If the kind still needs its first-touch bindings installed and the caller
+	 * has not installed them, nothing is written and {@link PublicationResult.Outcome#INSTALL_REQUIRED} is returned, so the
+	 * caller installs outside any lock and publishes again. A build that cannot take the lock returns
+	 * {@link PublicationResult.Outcome#BUSY} without ever installing, so it fences nothing and cannot invalidate the
+	 * publication that holds the lock.
 	 *
 	 * @param projectId the project, from the build job
 	 * @param actorKind the actor kind
 	 * @param publishAt the build time, frozen by the caller so every step of one publication uses the same instant
-	 * @return what the publication did; a guard that failed is reported, not thrown
-	 * @throws ApiException 404 {@code actor_kind_not_found} when the project has not enabled the kind
-	 */
-	public PublicationResult publish(UUID projectId, String actorKind, Instant publishAt) {
-		return publish(projectId, actorKind, publishAt, true);
-	}
-
-	/**
-	 * Publishes one kind like {@link #publish(UUID, String, Instant)}, but first checks under the kind's lock whether the
-	 * kind still needs its first-touch bindings installed. When it does and the caller has not installed them, nothing is
-	 * written and {@link PublicationResult.Outcome#INSTALL_REQUIRED} is returned, so the caller installs outside any lock and
-	 * publishes again. A build that cannot take the lock returns {@link PublicationResult.Outcome#BUSY} without ever
-	 * installing, so it fences nothing and cannot invalidate the publication that holds the lock.
-	 *
-	 * @param projectId the project, from the build job
-	 * @param actorKind the actor kind
-	 * @param publishAt the build time, frozen by the caller
 	 * @param firstTouchInstalled whether the caller has installed the first-touch bindings for this attempt
 	 * @return what the publication did; a guard that failed is reported, not thrown
 	 * @throws ApiException 404 {@code actor_kind_not_found} when the project has not enabled the kind
@@ -172,7 +154,7 @@ public class SessionPublisher {
 		return transactionTemplate.execute((status) -> {
 			ActorKindRow row = actorKindRepository.findOfProject(projectId, actorKind).orElseThrow(
 				() -> new ApiException(HttpStatus.NOT_FOUND, "actor_kind_not_found", "Actor kind not found"));
-			if (!actorKindRepository.tryLockPublication(projectId + ":" + actorKind)) {
+			if (!actorKindRepository.tryLockPublication(projectId, actorKind)) {
 				return PublicationResult.stopped(PublicationResult.Outcome.BUSY, row.getPublishedRevision());
 			}
 			if (!firstTouchInstalled && (row.getPendingRules() != null || row.getPublishedRevision() == 0)) {
@@ -288,7 +270,7 @@ public class SessionPublisher {
 		}
 		updateOpenActors(projectId, actorKind, openedActors, closedActors);
 		return new PublicationResult(PublicationResult.Outcome.PUBLISHED, newRevision, dirtyActors.size(),
-			staged.rowsWritten, Set.copyOf(staged.touchedDays));
+			staged.rowsWritten);
 	}
 
 	/**
@@ -362,8 +344,8 @@ public class SessionPublisher {
 	}
 
 	/**
-	 * Holds the rows of a publication until they are written in insert-sized batches, and tracks what the verification and
-	 * the caller need: the row count, the latest end and the UTC days the rows touch.
+	 * Holds the rows of a publication until they are written in insert-sized batches, and tracks what the verification needs:
+	 * the row count and the latest end.
 	 */
 	private final class StagedWrites {
 
@@ -371,7 +353,6 @@ public class SessionPublisher {
 		private final String actorKind;
 		private final long epoch;
 		private final List<SessionRow> pending = new ArrayList<>();
-		private final Set<LocalDate> touchedDays = new TreeSet<>();
 		private final Set<String> actorIds = new TreeSet<>();
 		private long rowsWritten;
 		private long tombstonesWritten;
@@ -387,7 +368,6 @@ public class SessionPublisher {
 		void add(List<SessionRow> rows) {
 			for (SessionRow row : rows) {
 				pending.add(row);
-				touchedDays.add(Instant.ofEpochMilli(row.startAt()).atZone(ZoneOffset.UTC).toLocalDate());
 				maxEndMillis = Math.max(maxEndMillis, row.endAt());
 			}
 			if (pending.size() >= ROWS_PER_INSERT) {
@@ -476,10 +456,8 @@ public class SessionPublisher {
 	 * @param publishedRevision the published revision after the call
 	 * @param actorsReplayed how many dirty actors were replayed
 	 * @param rowsWritten how many versions and tombstones were staged
-	 * @param touchedDays the UTC days whose rows were written or tombstoned, so the day rollups can be refreshed
 	 */
-	public record PublicationResult(Outcome outcome, long publishedRevision, int actorsReplayed, long rowsWritten,
-		Set<LocalDate> touchedDays) {
+	public record PublicationResult(Outcome outcome, long publishedRevision, int actorsReplayed, long rowsWritten) {
 
 		/**
 		 * Builds the result of a publication that stopped before it published.
@@ -489,12 +467,9 @@ public class SessionPublisher {
 		 * @return the result, with nothing written
 		 */
 		static PublicationResult stopped(Outcome outcome, long publishedRevision) {
-			return new PublicationResult(outcome, publishedRevision, 0, 0, Set.of());
+			return new PublicationResult(outcome, publishedRevision, 0, 0);
 		}
 
-		/**
-		 * What a publication ended with.
-		 */
 		public enum Outcome {
 			PUBLISHED,
 			NOTHING_TO_PUBLISH,

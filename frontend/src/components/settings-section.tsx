@@ -1,12 +1,10 @@
 import type { ReactNode } from "react"
-import { cn } from "cn"
 
 type SettingsSectionProps = {
 	title: string
 	description?: string
 	action?: ReactNode
 	children: ReactNode
-	className?: string
 }
 
 export function SettingsSection({
@@ -14,10 +12,9 @@ export function SettingsSection({
 	description,
 	action,
 	children,
-	className,
 }: SettingsSectionProps) {
 	return (
-		<section className={cn("flex flex-col gap-4", className)}>
+		<section className="flex flex-col gap-4">
 			<div className="flex items-start justify-between gap-3">
 				<div className="flex min-w-0 flex-col gap-0.5">
 					<h2 className="text-[15px] font-semibold">{title}</h2>

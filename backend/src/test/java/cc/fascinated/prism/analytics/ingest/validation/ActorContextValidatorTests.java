@@ -72,13 +72,13 @@ class ActorContextValidatorTests {
 			Arguments.of(playerEvent("player.quit", "backend", "\"active_ms\":1,\"window_ms\":2,\"reason\":\"x\",\"join_host\":\"example.com\""), "invalid_actor_context"),
 			Arguments.of(playerEvent("player.join", "backend", "\"join_host\":\"example.com\""), "invalid_actor_context"),
 			Arguments.of(playerEvent("player.join", "backend", "\"country\":\"DE\""), "invalid_actor_context"),
-			Arguments.of(networkEvent("network.join", "direct", ""), "accepted"),
-			Arguments.of(networkEvent("network.join", "backend", ""), "invalid_actor_context"),
-			Arguments.of(networkEvent("network.join", "proxy", "\"platform\":\"java\""), "accepted"),
-			Arguments.of(networkEvent("network.join", "proxy", "\"platform\":\"xbox\""), "invalid_actor_context"),
-			Arguments.of(networkEvent("network.join", "proxy", "\"country\":\"DE\""), "invalid_actor_context"),
-			Arguments.of(networkEvent("network.switch", "proxy", "\"from_server\":\"" + "b".repeat(65) + "\""), "invalid_actor_context"),
-			Arguments.of(networkEvent("network.heartbeat", "direct", ""), "invalid_actor_context"),
+			Arguments.of(playerEvent("network.join", "direct", ""), "accepted"),
+			Arguments.of(playerEvent("network.join", "backend", ""), "invalid_actor_context"),
+			Arguments.of(playerEvent("network.join", "proxy", "\"platform\":\"java\""), "accepted"),
+			Arguments.of(playerEvent("network.join", "proxy", "\"platform\":\"xbox\""), "invalid_actor_context"),
+			Arguments.of(playerEvent("network.join", "proxy", "\"country\":\"DE\""), "invalid_actor_context"),
+			Arguments.of(playerEvent("network.switch", "proxy", "\"from_server\":\"" + "b".repeat(65) + "\""), "invalid_actor_context"),
+			Arguments.of(playerEvent("network.heartbeat", "direct", ""), "invalid_actor_context"),
 			Arguments.of(rawPlayer(PLAYER_UUID, "Steve", null), "invalid_actor_context"),
 			Arguments.of(playerEvent("prism.actor_traits", "backend", "\"trait_revision\":\"" + TRAIT_REVISION + "\""), "accepted"),
 			Arguments.of(playerEvent("prism.actor_traits", "proxy", "\"trait_revision\":\"" + TRAIT_REVISION + "\""), "accepted"),
@@ -116,7 +116,7 @@ class ActorContextValidatorTests {
 	@Test
 	void acceptsProxyNetworkJoinAndNormalisesItsHost() throws Exception {
 		ActorBatchContext batch = minecraftBatch();
-		String join = networkEvent("network.join", "proxy", "\"join_host\":\"Play.Example.COM.\",\"platform\":\"bedrock\","
+		String join = playerEvent("network.join", "proxy", "\"join_host\":\"Play.Example.COM.\",\"platform\":\"bedrock\","
 			+ "\"to_server\":\"lobby-1\",\"rejoin_grace_ms\":60000");
 		ValidationResult result = VALIDATOR.validate(events(join), Instant.now(), Duration.ZERO,
 			batch);
@@ -134,7 +134,7 @@ class ActorContextValidatorTests {
 	@ValueSource(strings = {"1.2.3.4", "example..com", "user@example.com"})
 	void dropsAMalformedJoinHostAndStillAcceptsTheJoin(String host) throws Exception {
 		ValidationResult result = VALIDATOR.validate(
-			events(networkEvent("network.join", "proxy", "\"join_host\":\"" + host + "\"")),
+			events(playerEvent("network.join", "proxy", "\"join_host\":\"" + host + "\"")),
 			Instant.now(), Duration.ZERO, minecraftBatch());
 
 		assertThat(result.rejected()).isEmpty();
@@ -157,6 +157,10 @@ class ActorContextValidatorTests {
 			.isEqualTo("invalid_actor_context");
 	}
 
+	private static List<ParsedEvent> events(String event) {
+		return PARSER.parse(("{\"events\":[" + event + "]}").getBytes(StandardCharsets.UTF_8)).events();
+	}
+
 	/**
 	 * Runs one event through the validator and names the outcome: {@code accepted} or the rejection code.
 	 *
@@ -165,10 +169,6 @@ class ActorContextValidatorTests {
 	 * @return {@code accepted} or the wire code of the rejection
 	 * @throws Exception when the event is not JSON
 	 */
-	private static List<ParsedEvent> events(String event) {
-		return PARSER.parse(("{\"events\":[" + event + "]}").getBytes(StandardCharsets.UTF_8)).events();
-	}
-
 	private static String outcome(String event, ActorBatchContext batch) throws Exception {
 		ValidationResult result = VALIDATOR.validate(events(event), Instant.now(), Duration.ZERO,
 			batch);
@@ -176,11 +176,6 @@ class ActorContextValidatorTests {
 	}
 
 	private static String playerEvent(String name, String layer, String extraProperties) {
-		return "{\"event_name\":\"" + name + "\",\"actor_kind\":\"player\",\"actor_id\":\"" + PLAYER_UUID
-			+ "\",\"properties\":" + properties(layer, extraProperties) + "}";
-	}
-
-	private static String networkEvent(String name, String layer, String extraProperties) {
 		return "{\"event_name\":\"" + name + "\",\"actor_kind\":\"player\",\"actor_id\":\"" + PLAYER_UUID
 			+ "\",\"properties\":" + properties(layer, extraProperties) + "}";
 	}

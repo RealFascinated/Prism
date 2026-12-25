@@ -98,16 +98,10 @@ public final class ClickHouseTestDatabase implements AutoCloseable {
 			.build();
 	}
 
-	/**
-	 * The name of this database on its server.
-	 */
 	public String name() {
 		return database;
 	}
 
-	/**
-	 * The client bound to this database.
-	 */
 	public Client client() {
 		return client;
 	}

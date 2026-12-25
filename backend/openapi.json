@@ -8754,7 +8754,7 @@
           "segment" : {
             "type" : "string",
             "format" : "uuid",
-            "description" : "Source `actors` with a daily or cohort metric only. Counts only the actors that match this saved segment of the project. Not allowed on dashboards."
+            "description" : "Source `actors` with a daily, cohort or observed metric only. Counts only the actors that match this saved segment of the project. Not allowed on dashboards."
           },
           "segment_comparison" : {
             "$ref" : "#/components/schemas/SegmentComparisonRequest",

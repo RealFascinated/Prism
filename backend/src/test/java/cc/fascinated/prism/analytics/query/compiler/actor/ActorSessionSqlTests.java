@@ -13,12 +13,12 @@ import cc.fascinated.prism.analytics.actor.service.session.SessionReplay;
 import cc.fascinated.prism.analytics.actor.service.session.SessionRow;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
-import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.common.time.TimeRanges.Range;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import cc.fascinated.prism.support.ActorVectors;
-import cc.fascinated.prism.support.SessionFixtures;
 import cc.fascinated.prism.support.ClickHouseTestDatabase;
+import cc.fascinated.prism.support.SessionFixtures;
+import cc.fascinated.prism.support.TestProperties;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Duration;
@@ -225,9 +225,9 @@ class ActorSessionSqlTests {
 
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.AVG_SESSION_MS, ActorMetric.MEDIAN_SESSION_MS),
 			null, null, new ActorWindow(DAY_ONE, DAY_ONE), List.of(), null, null);
-		ActorPlan plan = ActorQueryCompiler.plan(alpha, genericPack, visitor, request, RETENTION_DAYS, properties());
+		ActorPlan plan = ActorQueryCompiler.plan(alpha, genericPack, visitor, request, RETENTION_DAYS, TestProperties.query());
 		ActorCoverage coverage = new ActorCoverage(WATERMARK, HISTORY_FROM, true, LATENESS, 1, 1);
-		GenericRecord totals = run(ActorQueryCompiler.compile(plan, coverage, properties()).statements().getFirst())
+		GenericRecord totals = run(ActorQueryCompiler.compile(plan, coverage, TestProperties.query()).statements().getFirst())
 			.getFirst();
 
 		assertThat(totals.getLong("sessions")).isEqualTo(1);
@@ -268,9 +268,9 @@ class ActorSessionSqlTests {
 	}
 
 	private List<ActorStatement> compile(ActorRequest request, long revision) {
-		ActorPlan plan = ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, properties());
+		ActorPlan plan = ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, TestProperties.query());
 		ActorCoverage coverage = new ActorCoverage(WATERMARK, HISTORY_FROM, true, LATENESS, revision, revision);
-		return ActorQueryCompiler.compile(plan, coverage, properties()).statements();
+		return ActorQueryCompiler.compile(plan, coverage, TestProperties.query()).statements();
 	}
 
 	private static List<GenericRecord> run(ActorStatement statement) {
@@ -294,9 +294,4 @@ class ActorSessionSqlTests {
 			Map.of(), null, List.of(), List.of());
 	}
 
-	private static QueryProperties properties() {
-		return new QueryProperties(Duration.ofDays(400), 2000, 720, 100, 50, 3, 10, 100, 1_000_000L,
-			Duration.ofSeconds(10), 2_147_483_648L, 1_000_000_000L, Duration.ofDays(7), 50, 100, 128,
-			Duration.ofMillis(500), 20, Duration.ofDays(1825), 2700, Duration.ofDays(1825), 250000L, 90);
-	}
 }

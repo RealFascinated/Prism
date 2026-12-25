@@ -24,9 +24,6 @@ import java.util.stream.Collectors;
  */
 public final class ActorCohortSql {
 
-	/** The group that holds every resolved entrant, and the only group churn is reported for. */
-	private static final String ALL_GROUP = "all";
-
 	/** Item kinds of the per-actor stream, and the base each kind adds to a cell key. */
 	private static final int ENTRANT = 0;
 	private static final int RETURNED = 1;
@@ -63,8 +60,8 @@ public final class ActorCohortSql {
 			? "actors AS (SELECT p.actor_id AS actor_id, p.days AS days, "
 				+ "multiIf(a.has_state = 1 AND a.present = 1, 'value', a.has_state = 1, 'unknown', "
 				+ "e.expected = 1, 'incomplete', 'unattributed') AS raw_state, if(a.present = 1, a.value, '') AS raw_value "
-				+ "FROM per_actor AS p LEFT JOIN (" + ActorAcquisitionSql.relation(plan, scan) + ") AS a "
-				+ "ON a.actor_id = p.actor_id LEFT JOIN (" + ActorAcquisitionSql.entryExpected(plan) + ") AS e "
+				+ "FROM per_actor AS p LEFT JOIN (" + ActorAcquisitionSql.relation(plan.acquisitionDimension()) + ") AS a "
+				+ "ON a.actor_id = p.actor_id LEFT JOIN (" + ActorAcquisitionSql.entryExpected(plan.firstActivityNames()) + ") AS e "
 				+ "ON e.actor_id = p.actor_id)"
 			: "actors AS (SELECT actor_id, days, '' AS raw_state, '' AS raw_value FROM per_actor)";
 		String fromDay = "toInt32({fromDay:Date})";
@@ -97,12 +94,12 @@ public final class ActorCohortSql {
 				+ ", 'value', 'other') AS group_state, if(item_state = 'value' AND value_rank <= "
 				+ ActorAcquisitionSql.MAX_VALUE_GROUPS + ", item_value, '') AS group_value FROM ranked), "
 				+ "placed AS (SELECT kind, day_index, extra, n, placement.1 AS group_state, placement.2 AS group_value FROM ("
-				+ "SELECT kind, day_index, extra, n, arrayJoin(multiIf(kind = " + CHURN + ", [('" + ALL_GROUP + "', '')], "
+				+ "SELECT kind, day_index, extra, n, arrayJoin(multiIf(kind = " + CHURN + ", [('" + ActorSql.ALL_GROUP + "', '')], "
 				+ "group_state = 'incomplete', [(group_state, group_value)], "
-				+ "[(group_state, group_value), ('" + ALL_GROUP + "', '')])) AS placement FROM grouped_items))"
-			: "placed AS (SELECT kind, day_index, extra, n, '" + ALL_GROUP + "' AS group_state, '' AS group_value "
+				+ "[(group_state, group_value), ('" + ActorSql.ALL_GROUP + "', '')])) AS placement FROM grouped_items))"
+			: "placed AS (SELECT kind, day_index, extra, n, '" + ActorSql.ALL_GROUP + "' AS group_state, '' AS group_value "
 				+ "FROM counted)";
-		String groupColumns = grouped ? "group_state, group_value" : "'" + ALL_GROUP + "' AS group_state, '' AS group_value";
+		String groupColumns = grouped ? "group_state, group_value" : "'" + ActorSql.ALL_GROUP + "' AS group_state, '' AS group_value";
 		String cells = "cells AS (SELECT " + groupColumns + ", sumIf(n, kind = " + ENTRANT + ") AS entrant_rows, "
 			+ "sumMap(mapFromArrays(cell_keys, cell_values)) AS cell_map FROM (SELECT group_state, group_value, kind, n, "
 			+ "if(kind = " + CHURN + ", arrayConcat(arrayMap(index -> toInt64(" + CHURN * KIND_STRIDE + " + day_index * "

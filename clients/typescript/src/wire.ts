@@ -15,13 +15,7 @@ export interface IngestRequest {
 	metrics?: IngestMetric[]
 }
 
-export interface RejectedEvent {
-	index?: number
-	code?: string
-	message?: string
-}
-
-export interface RejectedMetric {
+interface RejectedItem {
 	index?: number
 	code?: string
 	message?: string
@@ -29,15 +23,15 @@ export interface RejectedMetric {
 
 export interface IngestResponse {
 	accepted?: number
-	rejected: RejectedEvent[]
+	rejected: RejectedItem[]
 	accepted_metrics: number
 	overflowed_metrics: number
-	rejected_metrics: RejectedMetric[]
+	rejected_metrics: RejectedItem[]
 }
 
 export type MetricKind = "counter" | "gauge" | "histogram"
 
-export interface IngestHistogram {
+interface IngestHistogram {
 	count: number
 	sum: number
 	min: number

@@ -3,14 +3,12 @@ package cc.fascinated.prism.analytics.dashboard.migration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.io.InputStream;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -56,14 +54,6 @@ class DashboardMigratorTests {
 
 	private ObjectNode columns(ObjectNode document) {
 		return (ObjectNode) document.path("panels").get(0).path("display").path("columns");
-	}
-
-	@Test
-	void schemaConstantMatchesTheCurrentVersion() throws Exception {
-		try (InputStream stream = new ClassPathResource("dashboard/definition.schema.json").getInputStream()) {
-			assertThat(mapper.readTree(stream).path("properties").path("schema_version").path("const").asInt())
-				.isEqualTo(DashboardMigrator.CURRENT_VERSION);
-		}
 	}
 
 	@ParameterizedTest

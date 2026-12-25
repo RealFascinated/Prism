@@ -1,3 +1,4 @@
+import type { components } from "@/api/schema"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { CopyIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { useMemo, useState } from "react"
@@ -55,11 +56,7 @@ type DashboardSettingsSheetProps = {
 	dashboardId: string
 	canRestore: boolean
 	content: DraftContent
-	onRestored: (dashboard: {
-		name?: string
-		definition?: unknown
-		version?: number
-	}) => void
+	onRestored: (dashboard: components["schemas"]["DashboardResponse"]) => void
 	onSetName: (name: string) => void
 	onSetTime: (time: { from: string; to: string }) => void
 	onSetRefresh: (refresh: string) => void
@@ -288,28 +285,45 @@ export function DashboardSettingsSheet({
 	)
 }
 
-type PanelTitleInputProps = { title: string; onCommit: (title: string) => void }
+type CommitInputProps = {
+	ariaLabel: string
+	placeholder?: string
+	maxLength: number
+	/** The saved value, shown until the user starts typing. */
+	current: string
+	/** When false, an empty result is dropped and the saved value stays. */
+	allowEmpty: boolean
+	onCommit: (value: string) => void
+}
 
-/** Renames on Enter or when focus leaves; an empty title goes back to the old one. */
-function PanelTitleInput({ title, onCommit }: PanelTitleInputProps) {
-	const [text, setText] = useState(title)
+/** Saves on Enter or when focus leaves, so each edit is one save; the text is trimmed and cut to maxLength. */
+function CommitInput({
+	ariaLabel,
+	placeholder,
+	maxLength,
+	current,
+	allowEmpty,
+	onCommit,
+}: CommitInputProps) {
+	const [text, setText] = useState(current)
 	const [editing, setEditing] = useState(false)
-	const shown = editing ? text : title
+	const shown = editing ? text : current
 	const commit = () => {
 		setEditing(false)
-		const next = text.trim().slice(0, 100)
-		if (next !== "" && next !== title) {
+		const next = text.trim().slice(0, maxLength)
+		if ((allowEmpty || next !== "") && next !== current) {
 			onCommit(next)
 		}
 	}
 	return (
 		<Input
-			aria-label={`Title of ${title}`}
+			aria-label={ariaLabel}
+			placeholder={placeholder}
 			autoComplete="off"
-			maxLength={100}
+			maxLength={maxLength}
 			value={shown}
 			onFocus={() => {
-				setText(title)
+				setText(current)
 				setEditing(true)
 			}}
 			onChange={(event) => setText(event.target.value)}
@@ -319,6 +333,21 @@ function PanelTitleInput({ title, onCommit }: PanelTitleInputProps) {
 					event.currentTarget.blur()
 				}
 			}}
+		/>
+	)
+}
+
+type PanelTitleInputProps = { title: string; onCommit: (title: string) => void }
+
+/** Renames on Enter or when focus leaves; an empty title goes back to the old one. */
+function PanelTitleInput({ title, onCommit }: PanelTitleInputProps) {
+	return (
+		<CommitInput
+			ariaLabel={`Title of ${title}`}
+			maxLength={100}
+			current={title}
+			allowEmpty={false}
+			onCommit={onCommit}
 		/>
 	)
 }
@@ -335,34 +364,14 @@ function PanelDescriptionInput({
 	description,
 	onCommit,
 }: PanelDescriptionInputProps) {
-	const [text, setText] = useState(description)
-	const [editing, setEditing] = useState(false)
-	const shown = editing ? text : description
-	const commit = () => {
-		setEditing(false)
-		const next = text.trim()
-		if (next !== description) {
-			onCommit(next)
-		}
-	}
 	return (
-		<Input
-			aria-label={`Description of ${title}`}
+		<CommitInput
+			ariaLabel={`Description of ${title}`}
 			placeholder="Description"
-			autoComplete="off"
 			maxLength={300}
-			value={shown}
-			onFocus={() => {
-				setText(description)
-				setEditing(true)
-			}}
-			onChange={(event) => setText(event.target.value)}
-			onBlur={commit}
-			onKeyDown={(event) => {
-				if (event.key === "Enter") {
-					event.currentTarget.blur()
-				}
-			}}
+			current={description}
+			allowEmpty={true}
+			onCommit={onCommit}
 		/>
 	)
 }

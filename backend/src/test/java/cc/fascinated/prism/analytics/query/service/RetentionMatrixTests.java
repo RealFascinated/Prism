@@ -1,39 +1,23 @@
 package cc.fascinated.prism.analytics.query.service;
 
-import static cc.fascinated.prism.support.SessionFixtures.quitSession;
+import static cc.fascinated.prism.support.Problems.assertApiError;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
-import cc.fascinated.prism.analytics.actor.model.ActorRules;
-import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
-import cc.fascinated.prism.analytics.actor.service.ActorKindService;
-import cc.fascinated.prism.analytics.actor.service.ActorSnapshotService;
-import cc.fascinated.prism.analytics.actor.service.maintenance.ActorDayBackfillService;
 import cc.fascinated.prism.analytics.actor.service.session.SessionDiff;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval;
-import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
-import cc.fascinated.prism.analytics.pack.service.PackRegistry;
-import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.CohortMatrix;
 import cc.fascinated.prism.analytics.query.dto.CohortMatrixCell;
 import cc.fascinated.prism.analytics.query.dto.CohortMatrixRow;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
 import cc.fascinated.prism.analytics.query.dto.ReturnInterval;
-import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.time.TimeRanges;
 import cc.fascinated.prism.support.ActorFixtures;
-import cc.fascinated.prism.support.IntegrationTestBase;
-import cc.fascinated.prism.support.ProjectFixtures;
+import cc.fascinated.prism.support.ActorKindFixtures;
 import cc.fascinated.prism.support.SessionFixtures;
-import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
-import com.clickhouse.client.api.Client;
-import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
@@ -47,15 +31,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.beans.factory.annotation.Autowired;
-import tools.jackson.databind.ObjectMapper;
 
-class RetentionMatrixTests extends IntegrationTestBase {
+class RetentionMatrixTests extends ActorAnswerTestBase {
 
 	private static final String KIND = "player";
 	private static final int RETENTION_DAYS = 90;
 	private static final Instant HISTORY = Instant.parse("2026-10-01T00:00:00Z");
-	private static final Instant WATERMARK = Instant.parse("2026-12-10T12:00:00Z");
 	private static final long DAY_MILLIS = 86_400_000L;
 	private static final LocalDate COHORT_DAY = LocalDate.of(2026, 10, 5);
 	private static final LocalDate OCTOBER = LocalDate.of(2026, 10, 1);
@@ -72,48 +53,15 @@ class RetentionMatrixTests extends IntegrationTestBase {
 	private static final String PENDING_FROM = "2026-12-01T00:00:00Z";
 	private static final String PENDING_TO = "2026-12-10T00:00:00Z";
 
-	@Autowired
-	private ActorKindService actorKinds;
-
-	@Autowired
-	private ActorSnapshotService snapshots;
-
-	@Autowired
-	private ActorDayBackfillService backfill;
-
-	@Autowired
-	private ActorActivityNames activityNames;
-
-	@Autowired
-	private PackRegistry packs;
-
-	@Autowired
-	private QueryRunner runner;
-
-	@Autowired
-	private QueryProperties queryProperties;
-
-	@Autowired
-	private IngestProperties ingestProperties;
-
-	@Autowired
-	private ProjectRepository projects;
-
-	@Autowired
-	private ObjectMapper mapper;
-
-	@Autowired
-	private Client client;
-
 	private ActorRetentionService retention;
 	private UUID projectId;
 
 	@BeforeEach
 	void createRetentionService() {
-		Clock clock = Clock.fixed(WATERMARK, ZoneOffset.UTC);
 		retention = new ActorRetentionService(actorKinds, snapshots, backfill, packs, runner, queryProperties,
-			ingestProperties, clock, (resolvedProject, resolvedServer) -> Optional.empty());
-		projectId = seedKindProject();
+			ingestProperties, watermarkClock(), (resolvedProject, resolvedServer) -> Optional.empty());
+		projectId = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
+			RETENTION_DAYS, HISTORY, WATERMARK);
 	}
 
 	static Stream<Arguments> variantReturns() {
@@ -154,7 +102,7 @@ class RetentionMatrixTests extends IntegrationTestBase {
 		seedActiveDays(projectId, "late-one", PENDING_COHORT_DAY, 0);
 		seedActiveDays(projectId, "late-two", PENDING_COHORT_DAY, 0);
 		seedActiveDays(projectId, "late-three", PENDING_COHORT_DAY, 0, 2);
-		backfillActivityMonths(projectId);
+		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
 
 		CohortMatrix matrix = query(projectId, "retention_curve", PENDING_FROM, PENDING_TO,
 			matrixJson("day", "exact", 30, 1)).cohortMatrix();
@@ -214,7 +162,7 @@ class RetentionMatrixTests extends IntegrationTestBase {
 		seedActiveDays(projectId, "week-sunday", WEEK_OF_OCT_5.plusDays(6), 0);
 		seedActiveDays(projectId, "next-monday", WEEK_OF_OCT_12, 0);
 		seedActiveDays(projectId, "incomplete-week", WEEK_OF_OCT_19, 0);
-		backfillActivityMonths(projectId);
+		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
 
 		CohortMatrix matrix = query(projectId, "retention_curve", WINDOW_FROM, WEEKLY_TO,
 			matrixJson("week", "exact", 7, 1)).cohortMatrix();
@@ -230,7 +178,8 @@ class RetentionMatrixTests extends IntegrationTestBase {
 		seedCohortWithReturns(projectId);
 		CohortMatrixRow before = row(dayMatrix("exact", 7, 1), COHORT_DAY);
 
-		UUID otherProject = seedKindProject();
+		UUID otherProject = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
+			RETENTION_DAYS, HISTORY, WATERMARK);
 		seedCohortWithReturns(otherProject);
 
 		CohortMatrixRow after = row(dayMatrix("exact", 7, 1), COHORT_DAY);
@@ -247,7 +196,7 @@ class RetentionMatrixTests extends IntegrationTestBase {
 		seedActiveDays(projectId, "exact-threshold", COHORT_DAY, 0);
 		publishFirstSession(projectId, "exact-threshold", cohortStart, 600_000L);
 		seedActiveDays(projectId, "no-session", COHORT_DAY, 0);
-		backfillActivityMonths(projectId);
+		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
 
 		CohortMatrix matrix = query(projectId, "retention_curve", WINDOW_FROM, WINDOW_TO,
 			matrixJson("day", "exact", 7, 1, "dropped_off")).cohortMatrix();
@@ -272,7 +221,7 @@ class RetentionMatrixTests extends IntegrationTestBase {
 			List.of(new TimeRanges.Range(cohortStart, cohortStart + 2 * minute)));
 		publishSession(projectId, "censored-first", false, cohortStart + 60 * minute, cohortStart + 90 * minute,
 			List.of(new TimeRanges.Range(cohortStart + 60 * minute, cohortStart + 90 * minute)));
-		backfillActivityMonths(projectId);
+		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
 
 		CohortMatrix matrix = query(projectId, "retention_curve", WINDOW_FROM, WINDOW_TO,
 			matrixJson("day", "exact", 7, 1, "dropped_off")).cohortMatrix();
@@ -295,28 +244,8 @@ class RetentionMatrixTests extends IntegrationTestBase {
 
 	@Test
 	void matrixOverTheCellBudgetIsRejected() {
-		assertThatThrownBy(() -> query("retention_curve", "2024-01-01T00:00:00Z", "2026-12-01T00:00:00Z",
-			matrixJson("day", "exact", 365, 1)))
-			.isInstanceOfSatisfying(ApiException.class,
-				exception -> assertThat(exception.getCode()).isEqualTo("invalid_query"));
-	}
-
-	/**
-	 * Creates a project with the kind enabled and its rules published, so the retention answers can read it.
-	 *
-	 * @return the new project's id
-	 */
-	private UUID seedKindProject() {
-		UUID project = ProjectFixtures.seedProject(jdbcTemplate, RETENTION_DAYS, false);
-		jdbcTemplate.update("UPDATE projects SET type = 'minecraft' WHERE id = ?", project);
-		ActorRules rules = packs.require("minecraft").presets().get("minecraft");
-		jdbcTemplate.update("""
-			INSERT INTO actor_kinds (project_id, kind, rules, published_revision, history_from, receipt_until, built_at)
-			VALUES (?, ?, CAST(? AS jsonb), 1, ?, ?, ?)
-			""", project, KIND, mapper.writeValueAsString(rules), Timestamp.from(HISTORY), Timestamp.from(WATERMARK),
-			Timestamp.from(WATERMARK));
-		activityNames.publish(project, KIND, 1, rules);
-		return project;
+		assertApiError(() -> query("retention_curve", "2024-01-01T00:00:00Z", "2026-12-01T00:00:00Z",
+			matrixJson("day", "exact", 365, 1)), "invalid_query");
 	}
 
 	private void seedCohortWithReturns() {
@@ -328,7 +257,7 @@ class RetentionMatrixTests extends IntegrationTestBase {
 		seedActiveDays(project, "actor-two", COHORT_DAY, 0);
 		seedActiveDays(project, "actor-three", COHORT_DAY, 0, 2);
 		seedActiveDays(project, "actor-four", COHORT_DAY, 0, 1);
-		backfillActivityMonths(project);
+		ActorKindFixtures.backfillActivityMonths(backfill, project, KIND, RETENTION_DAYS, WATERMARK);
 	}
 
 	/**
@@ -346,11 +275,7 @@ class RetentionMatrixTests extends IntegrationTestBase {
 	 * Stores the actor's first session as published at revision 1, closed by a quit of the given length.
 	 */
 	private void publishFirstSession(UUID project, String actorId, long startMillis, long lengthMillis) {
-		SessionInterval visit = quitSession(startMillis - SessionFixtures.BASE,
-			startMillis + lengthMillis - SessionFixtures.BASE);
-		SessionDiff.Target target = new SessionDiff.Target(project, KIND, actorId, 1L, SessionFixtures.RETENTION_DAYS,
-			WATERMARK.toEpochMilli());
-		SessionFixtures.insertStoredSessions(client, SessionDiff.diff(target, List.of(visit), List.of()));
+		SessionFixtures.publishQuitSession(client, project, KIND, actorId, startMillis, lengthMillis, WATERMARK.toEpochMilli());
 	}
 
 	private void publishSession(UUID project, String actorId, boolean leftCensored, long startMillis, long endMillis,
@@ -361,15 +286,6 @@ class RetentionMatrixTests extends IntegrationTestBase {
 		SessionDiff.Target target = new SessionDiff.Target(project, KIND, actorId, 1L, SessionFixtures.RETENTION_DAYS,
 			WATERMARK.toEpochMilli());
 		SessionFixtures.insertStoredSessions(client, SessionDiff.diff(target, List.of(visit), List.of()));
-	}
-
-	private void backfillActivityMonths(UUID project) {
-		LocalDate today = LocalDate.ofInstant(WATERMARK, ZoneOffset.UTC);
-		YearMonth lastMonth = YearMonth.from(today);
-		for (YearMonth month = YearMonth.from(today.minusDays(RETENTION_DAYS)); !month.isAfter(lastMonth);
-			month = month.plusMonths(1)) {
-			backfill.backfillUnit(project, KIND, month, today);
-		}
 	}
 
 	private CohortMatrix dayMatrix(String variant, int horizonDays, int minimumCohort) {

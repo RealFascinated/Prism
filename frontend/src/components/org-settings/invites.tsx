@@ -24,6 +24,7 @@ import { errorMessage } from "@/lib/api-error"
 import { requireData, requireOk } from "@/lib/api-request"
 import { formatDate } from "@/lib/format"
 import {
+	projectRoles,
 	toProjectGrants,
 	type InviteOrgRole,
 	type ProjectAccess,
@@ -36,7 +37,6 @@ import { orgInvitesQuery } from "@/lib/queries/settings"
 type Invite = components["schemas"]["InviteResponse"]
 
 const inviteRoles = ["ADMIN", "MEMBER"] as const
-const projectRoles = ["VIEWER", "EDITOR", "ADMIN"] as const
 
 export function OrgInvitesSection({ orgId }: { orgId: string }) {
 	const invites = useSuspenseQuery(orgInvitesQuery(orgId))
@@ -120,11 +120,7 @@ export function OrgInvitesSection({ orgId }: { orgId: string }) {
 			/>
 			<ConfirmDialog
 				open={revoking !== undefined}
-				onOpenChange={(open) => {
-					if (!open) {
-						setRevoking(undefined)
-					}
-				}}
+				onOpenChange={() => setRevoking(undefined)}
 				title="Revoke this invite?"
 				description={`${revoking?.email} can no longer join with this invite.`}
 				confirmLabel="Revoke invite"

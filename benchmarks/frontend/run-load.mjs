@@ -8,7 +8,7 @@ import { launchBrowser, sessionCookies } from "./lib/browser.mjs"
 import { loadOnce, saveJson } from "./lib/load.mjs"
 import { summarizeRuns } from "./lib/stats.mjs"
 
-const { values } = parseArgs({ options: { profile: { type: "string", default: "desktop" }, pages: { type: "string", default: "login,dashboard" }, runs: { type: "string", default: "3" }, gpu: { type: "string", default: "software" }, tag: { type: "string", default: "" }, authed: { type: "boolean", default: true } } })
+const { values } = parseArgs({ options: { profile: { type: "string", default: "desktop" }, pages: { type: "string", default: "login,dashboard" }, runs: { type: "string", default: "3" }, gpu: { type: "string", default: "software" }, tag: { type: "string", default: "" } } })
 const profile = PROFILES[values.profile]
 const runs = Number(values.runs)
 const pages = values.pages.split(",")

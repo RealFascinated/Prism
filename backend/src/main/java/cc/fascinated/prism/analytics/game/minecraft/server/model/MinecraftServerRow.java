@@ -77,6 +77,10 @@ public class MinecraftServerRow {
 	@Column(name = "deletion_job_id")
 	private UUID deletionJobId;
 
+	public boolean isActive() {
+		return deletionState == MinecraftServerDeletionState.ACTIVE && archivedAt == null;
+	}
+
 	@Column(name = "deleted_at")
 	private Instant deletedAt;
 }

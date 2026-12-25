@@ -10,15 +10,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Talks to the real {@code /api/mcp} endpoint the way an MCP client does: JSON-RPC over HTTP POST, with an optional
  * bearer token and an optional raw cookie header.
  */
 public final class McpTestClient {
-
-	private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
 	public record Reply(int status, String wwwAuthenticate, String contentType, String body) {
 
@@ -33,14 +30,14 @@ public final class McpTestClient {
 					break;
 				}
 			}
-			return MAPPER.readTree(content);
+			return TestJson.MAPPER.readTree(content);
 		}
 	}
 
 	public record ToolResult(boolean isError, String text) {
 
 		public JsonNode json() {
-			return MAPPER.readTree(text);
+			return TestJson.MAPPER.readTree(text);
 		}
 	}
 
@@ -61,7 +58,7 @@ public final class McpTestClient {
 		throws Exception {
 		HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url))
 			.header("Content-Type", "application/json").header("Accept", "application/json, text/event-stream")
-			.POST(HttpRequest.BodyPublishers.ofString(MAPPER.writeValueAsString(
+			.POST(HttpRequest.BodyPublishers.ofString(TestJson.MAPPER.writeValueAsString(
 				Map.of("jsonrpc", "2.0", "id", 1, "method", method, "params", params))));
 		if (bearerToken != null) {
 			builder.header("Authorization", "Bearer " + bearerToken);

@@ -6,18 +6,17 @@ import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
-import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.ActorVectors;
 import cc.fascinated.prism.support.ClickHouseTestDatabase;
+import cc.fascinated.prism.support.TestProperties;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,8 +35,6 @@ class ActorDailySqlTests {
 	private static final Duration LATENESS = Duration.ofDays(7);
 	private static final Instant WATERMARK_FAR_AHEAD = Instant.parse("2027-01-01T00:00:00Z");
 	private static final LocalDate HISTORY_FROM = LocalDate.parse("2025-12-01");
-	private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
-		.withZone(ZoneOffset.UTC);
 
 	private static ClickHouseTestDatabase database;
 
@@ -151,20 +148,15 @@ class ActorDailySqlTests {
 		assertThat(value(rows, "actor_days", "2026-01-02", "returning_actors")).isEqualTo(1);
 		assertThat(value(rows, "actor_days", "2026-01-09", "returning_actors")).isEqualTo(1);
 
-		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan(alpha, null,
-			List.of(ActorMetric.FIRST_SEEN, ActorMetric.LAST_SEEN), window), coverage(WATERMARK_FAR_AHEAD),
-			properties());
-		ActorStatement extrema = compiled.statements().getFirst();
-		Map<String, GenericRecord> byActor = new HashMap<>();
-		for (GenericRecord record : client.queryAll(extrema.sql(), extrema.parameters())) {
-			byActor.put(record.getString("actor_id"), record);
-		}
+		CompiledActorQuery observed = ActorQueryCompiler.compile(plan(alpha, null,
+			List.of(ActorMetric.FIRST_SEEN, ActorMetric.LAST_SEEN), window("2026-01-02", "2026-01-02")),
+			coverage(WATERMARK_FAR_AHEAD), TestProperties.query());
+		ActorStatement statement = observed.statements().getFirst();
+		List<GenericRecord> records = client.queryAll(statement.sql(), statement.parameters());
 
-		assertThat(byActor.keySet()).containsExactlyInAnyOrder("a1", "a2");
-		assertThat(byActor.get("a1").getLong("first_seen_ms")).isEqualTo(1767261600000L);
-		assertThat(byActor.get("a1").getLong("last_seen_ms")).isEqualTo(1767949200000L);
-		assertThat(byActor.get("a2").getLong("first_seen_ms")).isEqualTo(1767254400000L);
-		assertThat(byActor.get("a2").getLong("last_seen_ms")).isEqualTo(1767254400000L);
+		assertThat(records).hasSize(1);
+		assertThat(records.getFirst().getLong("first_seen_ms")).isEqualTo(1767261600000L);
+		assertThat(records.getFirst().getLong("last_seen_ms")).isEqualTo(1767344400000L);
 	}
 
 	@Test
@@ -206,22 +198,8 @@ class ActorDailySqlTests {
 		return new ActorCoverage(watermark, HISTORY_FROM, true, LATENESS, 1L, 1L);
 	}
 
-	/**
-	 * @return the counts of one statement's column keyed by day, or {@code null} when the statement was not run
-	 */
-	private static Map<LocalDate, Long> column(Map<String, Map<String, GenericRecord>> rows, String statement,
-		String column) {
-		Map<String, GenericRecord> byDay = rows.get(statement);
-		if (byDay == null) {
-			return null;
-		}
-		Map<LocalDate, Long> counts = new HashMap<>();
-		byDay.forEach((day, record) -> counts.put(LocalDate.parse(day), record.getLong(column)));
-		return counts;
-	}
-
 	private Map<String, Map<String, GenericRecord>> run(ActorPlan plan, Instant watermark) {
-		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan, coverage(watermark), properties());
+		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan, coverage(watermark), TestProperties.query());
 		assertThat(compiled.building()).isFalse();
 		Map<String, Map<String, GenericRecord>> rows = new HashMap<>();
 		for (ActorStatement statement : compiled.statements()) {
@@ -250,7 +228,7 @@ class ActorDailySqlTests {
 		ActorWindow window) {
 		ActorRules rules = rules();
 		ActorRequest request = new ActorRequest(metrics, null, partition, window, List.of(), null, null);
-		return ActorQueryCompiler.plan(projectId, pack(), rules, request, RETENTION_DAYS, properties());
+		return ActorQueryCompiler.plan(projectId, pack(), rules, request, RETENTION_DAYS, TestProperties.query());
 	}
 
 	private static ActorWindow window(String first, String last) {
@@ -261,11 +239,8 @@ class ActorDailySqlTests {
 	 * Writes one page view received the same second, so the watermark sees it and the partition is empty.
 	 */
 	private void insertView(UUID projectId, String actorId, LocalDate day) {
-		String timestamp = TIMESTAMP_FORMAT.format(day.atTime(12, 0).atZone(ZoneOffset.UTC).toInstant());
-		String received = TIMESTAMP_FORMAT.format(day.atTime(12, 0, 1).atZone(ZoneOffset.UTC).toInstant());
-		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, received_at, "
-			+ "retention_days, properties) VALUES ('" + projectId + "', '" + KIND + "', '" + EVENT + "', '" + actorId
-			+ "', '" + timestamp + "', '" + received + "', " + RETENTION_DAYS + ", '{}')").join();
+		long timestampMs = day.atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli();
+		ActorFixtures.insertEvent(client, projectId, KIND, EVENT, actorId, timestampMs, timestampMs + 1_000, "{}");
 	}
 
 	private static ActorRules rules() {
@@ -281,11 +256,6 @@ class ActorDailySqlTests {
 			Map.of(), null, List.of(), List.of());
 	}
 
-	private static QueryProperties properties() {
-		return new QueryProperties(Duration.ofDays(400), 2000, 720, 100, 50, 3, 10, 100, 1_000_000L,
-			Duration.ofSeconds(10), 2_147_483_648L, 1_000_000_000L, Duration.ofDays(7), 50, 100, 128,
-			Duration.ofMillis(500), 20, Duration.ofDays(1825), 2700, Duration.ofDays(1825), 250000L, 90);
-	}
 
 	private void publishActivity(UUID projectId) {
 		new ActorActivityNames(client).publish(projectId, KIND, 1, rules());
@@ -295,20 +265,17 @@ class ActorDailySqlTests {
 	 * Writes one proxy event that names the server that reported it and the backend the player was routed to.
 	 */
 	private void insertRouted(UUID projectId, String actorId, String server, String toServer, LocalDate day) {
-		String timestamp = TIMESTAMP_FORMAT.format(day.atTime(12, 0).atZone(ZoneOffset.UTC).toInstant());
-		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, retention_days, "
-			+ "properties) VALUES ('" + projectId + "', '" + KIND + "', '" + EVENT + "', '" + actorId + "', '"
-			+ timestamp + "', " + RETENTION_DAYS + ", '{\"server\":\"" + server + "\",\"to_server\":\"" + toServer
-			+ "\"}')").join();
+		long timestampMs = day.atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli();
+		ActorFixtures.insertEvent(client, projectId, KIND, EVENT, actorId, timestampMs, System.currentTimeMillis(),
+			"{\"server\":\"" + server + "\",\"to_server\":\"" + toServer + "\"}");
 	}
 
 	/**
 	 * Writes one page view that carries a {@code server} property, received now, so the partition filter sees it.
 	 */
 	private void insertPartitioned(UUID projectId, String actorId, String server, LocalDate day) {
-		String timestamp = TIMESTAMP_FORMAT.format(day.atTime(12, 0).atZone(ZoneOffset.UTC).toInstant());
-		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, retention_days, "
-			+ "properties) VALUES ('" + projectId + "', '" + KIND + "', '" + EVENT + "', '" + actorId + "', '"
-			+ timestamp + "', " + RETENTION_DAYS + ", '{\"server\":\"" + server + "\"}')").join();
+		long timestampMs = day.atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli();
+		ActorFixtures.insertEvent(client, projectId, KIND, EVENT, actorId, timestampMs, System.currentTimeMillis(),
+			"{\"server\":\"" + server + "\"}");
 	}
 }

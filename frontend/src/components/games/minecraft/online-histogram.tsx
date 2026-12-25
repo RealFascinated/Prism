@@ -7,7 +7,7 @@ import { playerScope } from "@/lib/queries/players"
 import { bucketSecondsOf } from "@/lib/network-stats"
 import type { TimeRange } from "@/lib/time-range"
 import { ChartPanel, FigureBar, type StatItem } from "./page-kit"
-import { presenceStateProps } from "./network-stats"
+import { presenceStateProps, type PresenceQueryState } from "./network-stats"
 
 export type OnlineChartProps = {
 	projectId: string
@@ -15,11 +15,7 @@ export type OnlineChartProps = {
 	pin: PresencePin
 	/** The page's presence series for the range, which holds the chart's bucket values. */
 	answer: GameAnalyticsResponse | undefined
-	query: {
-		isPending: boolean
-		error: unknown
-		refetch: () => unknown
-	}
+	query: PresenceQueryState
 	range: TimeRange
 	/** The period before `range`, read for the comparison overlay; null when it has none. */
 	previousRange: TimeRange | null
@@ -57,6 +53,7 @@ export function OnlineChartCard(props: OnlineChartProps) {
 	const state = presenceStateProps(props.query, props.answer, ccu.length > 0)
 	const fromMilliseconds = Date.parse(props.answer?.from ?? props.pin.asOf)
 	const toMilliseconds = Date.parse(props.answer?.to ?? props.pin.asOf)
+	const timestampSeconds = timestamps.map((milliseconds) => milliseconds / 1000)
 	return (
 		<ChartPanel
 			title="Players online"
@@ -67,15 +64,15 @@ export function OnlineChartCard(props: OnlineChartProps) {
 				)
 			}
 		>
-			<GameQueryState {...state} notices={[]} layout="chart">
+			<GameQueryState {...state} layout="chart">
 				<TimeSeriesChart
 					label="Players online"
 					className="h-full w-full"
 					areaFill="flat"
 					yAxis={{ min: 0 }}
-					timestamps={timestamps.map((milliseconds) => milliseconds / 1000)}
+					timestamps={timestampSeconds}
 					bucketSeconds={bucketSecondsOf(
-						timestamps.map((milliseconds) => milliseconds / 1000),
+						timestampSeconds,
 						fromMilliseconds / 1000,
 						toMilliseconds / 1000
 					)}

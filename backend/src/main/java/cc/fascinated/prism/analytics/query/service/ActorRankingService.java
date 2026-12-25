@@ -106,11 +106,8 @@ public class ActorRankingService {
 		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW);
 		ProjectView project = access.project();
 		UUID authorisedProjectId = project.getId();
-		int rowLimit = rowLimit(limit);
-		ActorRules rules = actorKindService.resolve(authorisedProjectId, List.of(kind)).get(kind);
-		if (rules == null) {
-			throw ActorQueryService.unknownActorKind();
-		}
+		int rowLimit = rowLimit(limit, DEFAULT_LIMIT);
+		ActorRules rules = actorKindService.require(authorisedProjectId, kind);
 		ActorWindow window = ActorQueryService.windowOf(from, to);
 		ActorPlan plan = ActorQueryCompiler.plan(authorisedProjectId, packRegistry.require(project.getType()), rules,
 			new ActorRequest(List.of(ActorMetric.SESSIONS), null,
@@ -122,8 +119,7 @@ public class ActorRankingService {
 			return new PlaytimeRankingResponse(answer.status(), answer.response(), null);
 		}
 		ActorStatement statement = ActorSessionSql.ranking(plan, answer.scan(), rowLimit,
-			ClickHouseQuerySettings.guardrails(queryProperties.maxExecutionTime(), queryProperties.maxMemoryUsage(),
-				queryProperties.maxRowsToRead()));
+			ClickHouseQuerySettings.guardrails(queryProperties));
 		QueryResult<ClickHouseRow> records = queryRunner.run(statement);
 		int actorIdColumn = records.column("actor_id");
 		int sessions = records.column("sessions");
@@ -142,12 +138,13 @@ public class ActorRankingService {
 	 * Reads the row limit a caller asked for.
 	 *
 	 * @param limit the requested limit, or {@code null} for the default
+	 * @param defaultLimit the limit to use when the caller names none
 	 * @return the limit, from 1 to {@link #MAX_LIMIT}
 	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code invalid_query} when the limit is outside that range
 	 */
-	static int rowLimit(Integer limit) {
+	static int rowLimit(Integer limit, int defaultLimit) {
 		if (limit == null) {
-			return DEFAULT_LIMIT;
+			return defaultLimit;
 		}
 		if (limit < 1 || limit > MAX_LIMIT) {
 			throw QueryErrors.invalid("limit must be from 1 to " + MAX_LIMIT);

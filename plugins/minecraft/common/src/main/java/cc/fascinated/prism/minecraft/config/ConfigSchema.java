@@ -87,7 +87,7 @@ final class ConfigSchema {
 		}
 		checkType(field);
 		field.setAccessible(true);
-		String key = configKey.name().isEmpty() ? kebabCase(field.getName()) : configKey.name();
+		String key = kebabCase(field.getName());
 		return new ConfigEntry(field, key, configKey.comment());
 	}
 

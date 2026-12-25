@@ -68,7 +68,7 @@ public final class ActorVectors {
 				.append("), ").append(retentionDays).append(")");
 		}
 		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, received_at, "
-			+ "retention_days) VALUES " + rows).join();
+			+ "retention_days) " + SharedClickHouse.SYNCHRONOUS_INSERT + "VALUES " + rows).join();
 	}
 
 	private static JsonNode load() {

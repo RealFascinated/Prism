@@ -27,7 +27,6 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 	private static final LocalDate DAY = LocalDate.now(ZoneOffset.UTC).minusDays(10);
 
 	private Account owner;
-	private UUID orgId;
 	private UUID projectId;
 	private UUID otherProjectId;
 
@@ -35,7 +34,7 @@ class UsageQueryEndpointTests extends IntegrationTestBase {
 	void seed() throws Exception {
 		accounts().reset();
 		owner = accounts().signUp();
-		orgId = accounts().createOrg(owner);
+		UUID orgId = accounts().createOrg(owner);
 		projectId = ProjectFixtures.createProject(owner, orgId, "web");
 		otherProjectId = ProjectFixtures.createProject(owner, orgId, "other");
 		UsageFixtures.projectUsage(jdbcTemplate, projectId, DAY.plusDays(1), 100, 1000, 10, 1);

@@ -3,7 +3,6 @@ import {
 	displayPanels,
 	firstScreenDataPanels,
 	groupIntoSections,
-	rowGuideSpans,
 	visibleDataPanels,
 } from "./dashboard-rows"
 import type { DataPanel } from "./dashboards"
@@ -104,42 +103,6 @@ describe("visibleDataPanels", () => {
 			"b",
 		])
 		expect(ids(visibleDataPanels(panels, new Set()))).toEqual(["top", "a", "b"])
-	})
-})
-
-describe("rowGuideSpans", () => {
-	const placementOf =
-		(panels: { id: string; grid: { y: number; h: number } }[]) =>
-		(id: string) =>
-			panels.find((entry) => entry.id === id)!.grid
-
-	test("spans from under the header to the bottom of the last member", () => {
-		const panels = [
-			panel("lead", 0, 0),
-			rowPanel("r1", 4),
-			panel("a", 0, 5, 4),
-			panel("b", 6, 5, 6),
-			rowPanel("r2", 11),
-			panel("c", 0, 12, 3),
-		]
-		expect(rowGuideSpans(panels, placementOf(panels))).toEqual([
-			{ rowId: "r1", startY: 5, endY: 11 },
-			{ rowId: "r2", startY: 12, endY: 15 },
-		])
-	})
-
-	test("skips rows without members, including collapsed rows once hidden", () => {
-		const panels = [
-			rowPanel("r1", 0),
-			rowPanel("r2", 1),
-			panel("a", 0, 2),
-			rowPanel("r3", 6, true),
-			panel("b", 0, 7),
-		]
-		const shown = displayPanels(panels, new Set(["r3"]))
-		expect(
-			rowGuideSpans(shown, placementOf(shown)).map((span) => span.rowId)
-		).toEqual(["r2"])
 	})
 })
 

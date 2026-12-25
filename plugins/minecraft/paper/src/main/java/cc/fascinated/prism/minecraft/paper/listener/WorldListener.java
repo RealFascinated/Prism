@@ -4,7 +4,6 @@ import cc.fascinated.prism.minecraft.paper.collector.WorldTally;
 import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent;
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import org.bukkit.Bukkit;
-import org.bukkit.Chunk;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Mob;
@@ -44,24 +43,24 @@ public final class WorldListener implements Listener {
 
 	@EventHandler
 	public void onChunkLoad(ChunkLoadEvent event) {
-		tally.chunkLoaded(worldName(event.getChunk()));
+		tally.chunkLoaded(event.getChunk().getWorld().getName());
 	}
 
 	@EventHandler
 	public void onChunkUnload(ChunkUnloadEvent event) {
-		tally.chunkUnloaded(worldName(event.getChunk()));
+		tally.chunkUnloaded(event.getChunk().getWorld().getName());
 	}
 
 	@EventHandler
 	public void onEntityAdd(EntityAddToWorldEvent event) {
 		Entity entity = event.getEntity();
-		tally.entityAdded(worldName(entity.getWorld()), mobType(entity));
+		tally.entityAdded(entity.getWorld().getName(), mobType(entity));
 	}
 
 	@EventHandler
 	public void onEntityRemove(EntityRemoveFromWorldEvent event) {
 		Entity entity = event.getEntity();
-		tally.entityRemoved(worldName(entity.getWorld()), mobType(entity));
+		tally.entityRemoved(entity.getWorld().getName(), mobType(entity));
 	}
 
 	/**
@@ -71,14 +70,6 @@ public final class WorldListener implements Listener {
 		for (World world : Bukkit.getWorlds()) {
 			tally.worldLoaded(world.getName(), world.getWorldFolder().toPath());
 		}
-	}
-
-	private static String worldName(Chunk chunk) {
-		return worldName(chunk.getWorld());
-	}
-
-	private static String worldName(World world) {
-		return world.getName();
 	}
 
 	/**

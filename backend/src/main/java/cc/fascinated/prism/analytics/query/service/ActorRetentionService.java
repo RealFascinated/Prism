@@ -23,6 +23,7 @@ import cc.fascinated.prism.analytics.query.compiler.actor.RetentionPeriod;
 import cc.fascinated.prism.analytics.query.compiler.actor.RetentionVariant;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
 import cc.fascinated.prism.analytics.query.compiler.shared.ServerScopeResolver;
+import cc.fascinated.prism.analytics.query.compiler.shared.WireNamed;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.ActorCoverageResponse;
 import cc.fascinated.prism.analytics.query.dto.CohortMatrix;
@@ -45,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import org.springframework.stereotype.Service;
 
 /**
@@ -69,9 +71,6 @@ public class ActorRetentionService {
 
 	/** The states a {@code dropped_off} filter may name. */
 	private static final Set<String> DROPPED_STATES = Set.of("dropped", "stayed", "unknown");
-
-	/** One UTC day in milliseconds, which converts the gap between an actor's active days into milliseconds. */
-	private static final long DAY_MILLIS = 86_400_000L;
 
 	private final ActorKindService actorKindService;
 	private final ActorSnapshotService actorSnapshotService;
@@ -138,10 +137,7 @@ public class ActorRetentionService {
 		long startedAt = System.nanoTime();
 		String kindName = ActorQueryService.requireActorKind(request);
 		rejectUnsupportedFields(request);
-		ActorRules rules = this.actorKindService.resolve(projectId, List.of(kindName)).get(kindName);
-		if (rules == null) {
-			throw ActorQueryService.unknownActorKind();
-		}
+		ActorRules rules = this.actorKindService.require(projectId, kindName);
 		boolean matrix = RETENTION_CURVE.equals(request.aggregation());
 		if (!matrix && !AVERAGE_RETURN_INTERVAL.equals(request.aggregation())) {
 			throw QueryErrors.invalid("aggregation must be retention_curve or average_return_interval");
@@ -187,13 +183,12 @@ public class ActorRetentionService {
 		ActorScan scan = compiled.scan();
 		ActorCoverageResponse coverageResponse = ActorQueryService.coverageResponse(raw, coverage, scan, window, null, null,
 			null);
-		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties.maxExecutionTime(),
-			this.queryProperties.maxMemoryUsage(), this.queryProperties.maxRowsToRead());
+		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties);
 		if (!matrix) {
 			return averageReturnInterval(plan, scan, settings, window, startedAt, coverageResponse);
 		}
 		List<LocalDate> periodStarts = RetentionMatrixShaper.periodStarts(spec.period(),
-			max(window.firstDay(), scan.scanFrom()), window.lastDay());
+			UtcDays.max(window.firstDay(), scan.scanFrom()), window.lastDay());
 		if (periodStarts.isEmpty()) {
 			return emptyAnswer(true, spec, window, startedAt, coverageResponse, "partial", historyFrom);
 		}
@@ -211,7 +206,7 @@ public class ActorRetentionService {
 		long startedAt, ActorCoverageResponse coverageResponse) {
 		ClickHouseRow row = this.queryRunner.run(RetentionMatrixSql.returnInterval(plan, scan, settings)).getFirst();
 		long returningActors = row.getLong("returning_actors");
-		Double averageMillis = returningActors == 0 ? null : row.getDouble("mean_gap_days") * DAY_MILLIS;
+		Double averageMillis = returningActors == 0 ? null : row.getDouble("mean_gap_days") * TimeUnit.DAYS.toMillis(1);
 		return response(window, startedAt, coverageResponse, null,
 			new ReturnInterval("ok", averageMillis, returningActors));
 	}
@@ -260,8 +255,8 @@ public class ActorRetentionService {
 	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code invalid_query} for any value the request may not use
 	 */
 	private static RetentionMatrixSpec parseSpec(CohortMatrixRequest matrix, ActorRules rules) {
-		RetentionPeriod period = RetentionPeriod.parse(matrix.period());
-		RetentionVariant variant = RetentionVariant.parse(matrix.variant());
+		RetentionPeriod period = WireNamed.parse(RetentionPeriod.class, matrix.period(), "period");
+		RetentionVariant variant = WireNamed.parse(RetentionVariant.class, matrix.variant(), "variant");
 		Integer horizonDays = matrix.horizonDays();
 		if (horizonDays == null || horizonDays < 1 || horizonDays > ActorQueryCompiler.MAX_HORIZON_DAYS) {
 			throw QueryErrors.invalid("horizon_days must be integers from 1 to " + ActorQueryCompiler.MAX_HORIZON_DAYS);
@@ -324,14 +319,6 @@ public class ActorRetentionService {
 		unsupported.put("acquisition_dimension", request.acquisitionDimension() != null);
 		unsupported.put("acquisition_value", request.acquisitionValue() != null);
 		unsupported.put("presence", request.presence() != null);
-		for (Map.Entry<String, Boolean> entry : unsupported.entrySet()) {
-			if (entry.getValue()) {
-				throw QueryErrors.invalid(entry.getKey() + " is not available with retention answers");
-			}
-		}
-	}
-
-	private static LocalDate max(LocalDate first, LocalDate second) {
-		return first.isAfter(second) ? first : second;
+		ActorRequestFields.rejectUnsupported(unsupported, "retention answers");
 	}
 }

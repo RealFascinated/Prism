@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ActorLifecycleTest {
@@ -201,6 +202,29 @@ class ActorLifecycleTest {
 		assertFalse(lifecycle.join(PLAYER, JOIN_PROPERTIES));
 		accept.set(true);
 		assertTrue(lifecycle.join(PLAYER, JOIN_PROPERTIES));
+	}
+
+	@Test
+	void regressionAJoinThatFailsValidationLeavesNoSessionBehind() {
+		ActorLifecycle lifecycle = backend(Duration.ofSeconds(60));
+		assertThrows(IllegalArgumentException.class, () -> lifecycle.join(PLAYER, Map.of("player_name", "Steve", "1bad", "x")));
+		assertTrue(lifecycle.join(PLAYER, Map.of("player_name", "Alex")));
+		assertTrue(lifecycle.quit(PLAYER, "left"));
+		assertEquals("Alex", eventsNamed("player.quit").get(0).point().properties().get("player_name"));
+	}
+
+	@Test
+	void regressionActivityBeforeTheJoinIsNotCountedInTheFirstWindow() {
+		IdleActivitySource source = new IdleActivitySource(Duration.ofSeconds(60), nanos::get);
+		ActorLifecycle lifecycle = lifecycle(LifecycleOptions.backend(SERVER), source);
+		source.markActive(PLAYER);
+		nanos.set(seconds(100));
+		assertTrue(lifecycle.join(PLAYER, JOIN_PROPERTIES));
+		nanos.set(seconds(130));
+		assertTrue(lifecycle.quit(PLAYER, "left"));
+		Point quit = eventsNamed("player.quit").get(0).point();
+		assertEquals(30_000L, quit.properties().get("window_ms"));
+		assertEquals(0L, quit.properties().get("active_ms"));
 	}
 
 	@Test

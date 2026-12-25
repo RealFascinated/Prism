@@ -10,7 +10,6 @@ import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -95,19 +94,6 @@ public class ActorReceiptScanner {
 	 */
 	public record ScanWindow(Instant publishAt, Instant horizon, Instant previousHorizon, int retentionDays,
 		boolean openActorsInitialized) {
-
-		/**
-		 * Builds a window for a kind whose open actor tracking is not initialized, which reads the stored session
-		 * versions for open actors.
-		 *
-		 * @param publishAt the build time the publication freezes
-		 * @param horizon the receipt watermark the publication advances to, exclusive
-		 * @param previousHorizon the watermark the kind is at, or {@code null} before the first build
-		 * @param retentionDays the project retention; events older than it are not replayed
-		 */
-		public ScanWindow(Instant publishAt, Instant horizon, Instant previousHorizon, int retentionDays) {
-			this(publishAt, horizon, previousHorizon, retentionDays, false);
-		}
 
 		public ScanWindow {
 			Objects.requireNonNull(publishAt, "publishAt");
@@ -296,11 +282,7 @@ public class ActorReceiptScanner {
 		}
 		List<GenericRecord> records = client.queryAll(query.formatted(timePredicate), parameters,
 			ClickHouseQuerySettings.withoutStatistics());
-		List<String> actors = new ArrayList<>(records.size());
-		for (GenericRecord record : records) {
-			actors.add(record.getString("actor_id"));
-		}
-		return actors;
+		return records.stream().map((record) -> record.getString("actor_id")).toList();
 	}
 
 	private Map<String, Object> scanParameters(UUID projectId, String actorKind, List<String> heartbeats) {
@@ -318,9 +300,6 @@ public class ActorReceiptScanner {
 	 * @return the heartbeat names of every lifecycle stream, empty for other modes
 	 */
 	static List<String> heartbeatNames(ActorRules rules) {
-		if (rules.streams() == null) {
-			return List.of();
-		}
 		return rules.streams().stream().map(ActorRules.Stream::heartbeat).filter(Objects::nonNull).distinct().toList();
 	}
 }

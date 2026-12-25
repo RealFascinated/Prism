@@ -108,10 +108,7 @@ public class SegmentComparisonService {
 		LocalDate baselineDay = baselineDay(comparison.baselineDay());
 		requireEvent("segment_comparison.baseline", comparison.baseline());
 		requireEvent("segment_comparison.split", comparison.split());
-		ActorRules rules = actorKindService.resolve(projectId, List.of(kindName)).get(kindName);
-		if (rules == null) {
-			throw ActorQueryService.unknownActorKind();
-		}
+		ActorRules rules = actorKindService.require(projectId, kindName);
 		LocalDate outcomeDay = baselineDay.plusDays(SegmentComparisonSql.OUTCOME_DAY_OFFSET);
 		ActorWindow window = new ActorWindow(baselineDay, outcomeDay);
 		ActorPlan plan = ActorQueryCompiler.plan(projectId, packRegistry.require(project.getType()), rules,
@@ -133,8 +130,7 @@ public class SegmentComparisonService {
 					ActorRetentionService.DEFAULT_MINIMUM_COHORT, List.of()));
 		}
 		ActorScan scan = answer.scan();
-		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties.maxExecutionTime(),
-			this.queryProperties.maxMemoryUsage(), this.queryProperties.maxRowsToRead());
+		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties);
 		ActorStatement statement = SegmentComparisonSql.statement(plan, scan, baselineDay, comparison.baseline(),
 			comparison.split(), settings);
 		QueryResult<ClickHouseRow> rows = this.queryRunner.run(statement);

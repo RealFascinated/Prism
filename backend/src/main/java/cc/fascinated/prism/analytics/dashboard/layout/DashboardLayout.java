@@ -108,7 +108,7 @@ public final class DashboardLayout {
 	 */
 	public static ArrayNode remove(ArrayNode panels, String id) {
 		List<ObjectNode> list = packed(panels);
-		requirePanel(list, id);
+		find(list, id);
 		list.removeIf((candidate) -> id(candidate).equals(id));
 		return finish(list, null);
 	}
@@ -361,20 +361,6 @@ public final class DashboardLayout {
 			throw invalid(DashboardPanels.MISSING_PANEL + id);
 		}
 		return panel;
-	}
-
-	/**
-	 * Fails the same way as {@link #find} when the layout has no panel with that id, for an operation that only needs
-	 * to know the panel exists.
-	 *
-	 * @param list the panels to search
-	 * @param id the id the layout must contain
-	 * @throws ApiException 400 {@code invalid_dashboard} when no panel has that id
-	 */
-	private static void requirePanel(List<ObjectNode> list, String id) {
-		if (DashboardPanels.find(list, id) == null) {
-			throw invalid(DashboardPanels.MISSING_PANEL + id);
-		}
 	}
 
 	private static void requireNewId(List<ObjectNode> list, ObjectNode panel) {

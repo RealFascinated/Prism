@@ -9,18 +9,18 @@ import {
 } from "./game-analytics"
 import { queryKeys } from "./keys"
 import { resolveAt } from "./server-analytics"
+import { ratioOf } from "../game-values"
+import { numberOrNull } from "../numbers"
+import { playerKind } from "./players"
 
 /** The first-touch dimension that names a domain. Only network.join carries it. */
-export const domainDimension = "join_host"
-
-/** The actor kind every domain figure counts. */
-export const domainActorKind = "player"
+const domainDimension = "join_host"
 
 /** The actor partition the server filter narrows on. */
 const serverPartition = "server"
 
 /** The retention horizon the page reads, in days. */
-export const domainHorizonDays = 7
+const domainHorizonDays = 7
 
 /** The group the query reports for every entrant; the page does not show it as a row. */
 const allGroupLabel = "all"
@@ -49,7 +49,6 @@ export function domainRowKindOf(label: string): DomainRowKind {
 	return reservedKinds[label] ?? "domain"
 }
 
-/** The page-level scope every domain request shares: the range and the optional server filter. */
 type DomainScope = {
 	instants: { from: Date; to: Date }
 	serverId?: string
@@ -80,7 +79,7 @@ function serverFilter(
 export function domainTrendRequest(scope: DomainScope): GameAnalyticsRequest {
 	return {
 		source: "actors",
-		actor_kind: domainActorKind,
+		actor_kind: playerKind,
 		horizon_days: [domainHorizonDays],
 		acquisition_dimension: domainDimension,
 		metrics: [{ key: "new_players", aggregation: "cohort_size" }],
@@ -97,10 +96,10 @@ export function domainTrendRequest(scope: DomainScope): GameAnalyticsRequest {
  *
  * @param scope the range and the server filter
  */
-export function domainTableRequest(scope: DomainScope): GameAnalyticsRequest {
+function domainTableRequest(scope: DomainScope): GameAnalyticsRequest {
 	return {
 		source: "actors",
-		actor_kind: domainActorKind,
+		actor_kind: playerKind,
 		horizon_days: [domainHorizonDays],
 		acquisition_dimension: domainDimension,
 		metrics: [
@@ -233,7 +232,7 @@ export function domainTrendLines(
 		lines.push({
 			label,
 			kind: domainRowKindOf(label),
-			values: series.values.map(finiteOrNull),
+			values: series.values.map(numberOrNull),
 		})
 	}
 	return lines
@@ -321,21 +320,6 @@ function mergeRows(first: DomainRow, second: DomainRow): DomainRow {
 }
 
 /**
- * A returned share over its eligible base, null when the base is unknown or empty.
- *
- * @param returned players who returned
- * @param eligible players whose day 7 has settled
- */
-function ratioOf(
-	returned: number | null,
-	eligible: number | null
-): number | null {
-	return returned === null || eligible === null || eligible === 0
-		? null
-		: returned / eligible
-}
-
-/**
  * The day 7 return cell text: the percentage when the cohorts are settled, or a dash while they are
  * immature or nobody is eligible.
  *
@@ -351,7 +335,6 @@ export function domainRetentionText(
 		: formatValue(row.retention, "percent_unit", 1, locale)
 }
 
-/** The columns of the sortable table. */
 export type DomainSortKey = "name" | "newPlayers" | "retention"
 
 /**
@@ -390,22 +373,13 @@ export function sortDomainRows(
 }
 
 /**
- * A finite number, or null when the answer holds no usable value.
- *
- * @param value one answer entry
- */
-function finiteOrNull(value: unknown): number | null {
-	return typeof value === "number" && Number.isFinite(value) ? value : null
-}
-
-/**
  * The number in one table cell, or null when the cell is not a number.
  *
  * @param row one answer row
  * @param index the column index, -1 when the answer has no such column
  */
 function numberAt(row: readonly unknown[], index: number): number | null {
-	return index < 0 ? null : finiteOrNull(row[index])
+	return index < 0 ? null : numberOrNull(row[index])
 }
 
 /**

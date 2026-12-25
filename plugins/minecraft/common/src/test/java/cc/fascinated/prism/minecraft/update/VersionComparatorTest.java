@@ -20,4 +20,13 @@ final class VersionComparatorTest {
 	void testIsNewer(String current, String candidate, boolean expectedNewer) {
 		assertEquals(expectedNewer, VersionComparator.isNewer(current, candidate));
 	}
+
+	@ParameterizedTest(name = "current {0}, candidate {1} -> newer {2}")
+	@CsvSource({
+		"1.2.3-rc9, 1.2.3-rc10, true",
+		"1.2.3-rc10, 1.2.3-rc9, false",
+	})
+	void regressionNumberedSuffixesCompareAsNumbers(String current, String candidate, boolean expectedNewer) {
+		assertEquals(expectedNewer, VersionComparator.isNewer(current, candidate));
+	}
 }

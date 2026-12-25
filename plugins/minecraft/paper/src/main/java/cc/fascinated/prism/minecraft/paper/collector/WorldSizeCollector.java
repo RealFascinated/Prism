@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.stream.Collectors;
 
 /**
  * Publishes {@code minecraft.world_size_bytes} for each world folder. The walk runs on a collector worker and never
@@ -41,7 +42,20 @@ final class WorldSizeCollector implements Collector<Map<String, Long>> {
 
 	@Override
 	public CompletionStage<Map<String, Long>> collect() {
-		return CompletableFuture.completedFuture(measure(tally.worldFolders()));
+		return CompletableFuture.completedFuture(measure(firstWorlds(tally.worldFolders())));
+	}
+
+	/**
+	 * Keeps the first {@link WorldCollector#MAX_WORLDS} worlds by name. The series budget only holds that many, so measuring
+	 * more would walk folders whose gauges are dropped anyway.
+	 *
+	 * @param folders the folder of each loaded world
+	 * @return the folders of the chosen worlds, sorted by name
+	 */
+	static Map<String, Path> firstWorlds(Map<String, Path> folders) {
+		return new TreeMap<>(folders).entrySet().stream()
+			.limit(WorldCollector.MAX_WORLDS)
+			.collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (first, second) -> first, TreeMap::new));
 	}
 
 	@Override

@@ -1,12 +1,10 @@
 package cc.fascinated.prism.tenancy.org.repository;
 
-import cc.fascinated.prism.identity.user.UserRow;
 import cc.fascinated.prism.tenancy.org.dto.OrgMemberResponse;
 import cc.fascinated.prism.tenancy.org.dto.OrgResponse;
 import cc.fascinated.prism.tenancy.org.model.OrgMemberId;
 import cc.fascinated.prism.tenancy.org.model.OrgMemberRow;
 import cc.fascinated.prism.tenancy.org.model.OrgRole;
-import cc.fascinated.prism.tenancy.org.model.OrgRow;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;

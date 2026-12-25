@@ -2,6 +2,7 @@ package cc.fascinated.prism.platform.mcp.tool;
 
 import static cc.fascinated.prism.support.McpTestClient.ok;
 import static org.assertj.core.api.Assertions.assertThat;
+import static cc.fascinated.prism.support.TestJson.texts;
 
 import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
 import cc.fascinated.prism.analytics.registry.service.PropertyRegistryService;
@@ -77,12 +78,6 @@ class McpReadToolsTests extends IntegrationTestBase {
 	private static String event(String name, String properties) {
 		return "{\"event_name\":\"" + name + "\",\"timestamp\":\"" + Instant.now().minusSeconds(60)
 			+ "\",\"properties\":{" + properties + "}}";
-	}
-
-	private static List<String> texts(JsonNode array, String field) {
-		List<String> values = new ArrayList<>();
-		array.forEach((element) -> values.add(element.get(field).asString()));
-		return values;
 	}
 
 	private static Object panel(String json) {

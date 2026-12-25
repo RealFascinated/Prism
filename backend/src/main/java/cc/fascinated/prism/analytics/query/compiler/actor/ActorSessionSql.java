@@ -24,9 +24,6 @@ import java.util.stream.Collectors;
  */
 public final class ActorSessionSql {
 
-	/** One UTC day in milliseconds. */
-	private static final long DAY_MILLIS = 86_400_000L;
-
 	/** The connected length of a session in milliseconds, from its connected ranges. */
 	static final String CONNECTED_LENGTH =
 		"arraySum(r -> toInt64(tupleElement(r, 2)) - toInt64(tupleElement(r, 1)), connected_ranges)";
@@ -176,22 +173,22 @@ public final class ActorSessionSql {
 			+ "day_totals AS (SELECT day_index, sumIf(overlap_ms, kind = 0) AS connected_ms, "
 			+ "sumIf(overlap_ms, kind = 1) AS active_ms, toInt64(countIf(kind = 0 AND is_activity = 1)) AS activity_ranges "
 			+ "FROM (SELECT kind, is_activity, day_index, greatest(toInt64(0), least(range_end, " + origin
-			+ " + (day_index + 1) * " + DAY_MILLIS + ") - greatest(range_start, " + origin + " + day_index * " + DAY_MILLIS
+			+ " + (day_index + 1) * " + ActorSql.DAY_MILLIS + ") - greatest(range_start, " + origin + " + day_index * " + ActorSql.DAY_MILLIS
 			+ ")) AS overlap_ms FROM (SELECT kind, is_activity, range_start, range_end, "
 			+ "toInt64(arrayJoin(range(first_index, last_index + 1))) AS day_index FROM (SELECT kind, is_activity, "
-			+ "range_start, range_end, intDiv(greatest(range_start, " + origin + ") - " + origin + ", " + DAY_MILLIS
-			+ ") AS first_index, intDiv(least(range_end, {reportToMs:Int64}) - 1 - " + origin + ", " + DAY_MILLIS
+			+ "range_start, range_end, intDiv(greatest(range_start, " + origin + ") - " + origin + ", " + ActorSql.DAY_MILLIS
+			+ ") AS first_index, intDiv(least(range_end, {reportToMs:Int64}) - 1 - " + origin + ", " + ActorSql.DAY_MILLIS
 			+ ") AS last_index FROM segments WHERE range_end > range_start AND range_end > " + origin
 			+ " AND range_start < {reportToMs:Int64}))) GROUP BY day_index), "
 			+ "points AS (SELECT point.1 AS ts, sum(point.2) AS net FROM (SELECT arrayJoin([(range_start, toInt64(1)), "
 			+ "(range_end, toInt64(-1))]) AS point FROM segments WHERE kind = 0) GROUP BY ts), "
 			+ "levels AS (SELECT toUInt8(1) AS k, ts, sum(net) OVER (ORDER BY ts ROWS BETWEEN UNBOUNDED PRECEDING "
 			+ "AND CURRENT ROW) AS level FROM points), "
-			+ "peaks AS (SELECT intDiv(ts - " + origin + ", " + DAY_MILLIS + ") AS day_index, "
+			+ "peaks AS (SELECT intDiv(ts - " + origin + ", " + ActorSql.DAY_MILLIS + ") AS day_index, "
 			+ "max(level) AS peak FROM levels WHERE ts >= " + origin + " AND ts < {reportToMs:Int64} "
 			+ "GROUP BY day_index), "
 			+ "days AS (SELECT toUInt8(1) AS k, toInt64(number) AS day_index, "
-			+ "toInt64(" + origin + ") + toInt64(number) * " + DAY_MILLIS + " AS start_ms "
+			+ "toInt64(" + origin + ") + toInt64(number) * " + ActorSql.DAY_MILLIS + " AS start_ms "
 			+ "FROM numbers(" + dayCount + ")) "
 			+ "SELECT d.day_index AS day_index, d.start_ms AS start_ms, ifNull(t.connected_ms, 0) AS connected_ms, "
 			+ "if(ifNull(t.activity_ranges, 0) > 0 OR ifNull(t.active_ms, 0) > 0, ifNull(t.active_ms, 0), NULL) AS active_ms, "
@@ -202,19 +199,6 @@ public final class ActorSessionSql {
 			+ "LEFT JOIN day_totals AS t ON t.day_index = d.day_index "
 			+ "ORDER BY day_index";
 		return new ActorStatement("lifecycle", sql, Map.copyOf(parameters), settings);
-	}
-
-	/**
-	 * Builds the newest version of every session of the plan's scope as {@code visible_sessions}, read at the pinned
-	 * revision from the retained start. A version above the pinned revision is not visible, so a publication in flight
-	 * changes nothing. The relation reads every column the plan's callers use and nothing else.
-	 *
-	 * @return the CTEs that select the winning version, then filter its stream and remove tombstones
-	 */
-	static String versions(ActorPlan plan, String untilParameter) {
-		return versions(plan, "scanFromMs", untilParameter,
-			List.of("stream_id", "estimated", "incomplete", "left_censored", "close_reason", "connected_ranges",
-				"active_ranges", "active_ms"));
 	}
 
 	/**
@@ -254,8 +238,7 @@ public final class ActorSessionSql {
 			+ "toUnixTimestamp64Milli(ended_at) AS end_ms");
 		for (String column : columns) {
 			if (!(inactivity && column.equals("connected_ranges"))) {
-				int split = column.lastIndexOf(" AS ");
-				select.append(", ").append(split < 0 ? column : column.substring(split + 4));
+				select.append(", ").append(ActorSessionVersions.alias(column));
 			}
 		}
 		if (inactivity && columns.contains("connected_ranges")) {

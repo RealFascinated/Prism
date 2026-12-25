@@ -3,7 +3,6 @@ package cc.fascinated.prism.analytics.ingest.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
-import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IngestClient;
 import cc.fascinated.prism.support.IngestClient.Response;
@@ -86,9 +85,7 @@ class IngestGeoTests extends IntegrationTestBase {
 			seeded.projectId(), rules.kind(), jsonMapper.writeValueAsString(rules));
 		String secretKey = ProjectFixtures.apiKey(jdbcTemplate, seeded.projectId(), null, "SECRET", false,
 			new String[0]).key();
-		Reply registered = new BrowserClient(port).withHeader("Authorization", "Bearer " + secretKey)
-			.put("/api/v1/servers/" + SERVER_ID + "/registration",
-				"{\"name\":\"lobby\",\"software\":\"paper\",\"plugin_version\":\"1.0.0\",\"game_version\":\"1.21.4\"}");
+		Reply registered = ProjectFixtures.registerServer(port, secretKey, SERVER_ID);
 		assertThat(registered.status()).as(String.valueOf(registered.body())).isEqualTo(200);
 		return seeded;
 	}

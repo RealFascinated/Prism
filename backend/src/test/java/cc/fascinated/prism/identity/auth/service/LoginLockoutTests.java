@@ -1,12 +1,11 @@
 package cc.fascinated.prism.identity.auth.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.identity.auth.config.AuthProperties;
+import cc.fascinated.prism.identity.auth.service.LoginLockout.Scope;
 import cc.fascinated.prism.common.exception.ApiException;
-import cc.fascinated.prism.support.Await;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -16,6 +15,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,20 +53,20 @@ class LoginLockoutTests extends IntegrationTestBase {
 	@Test
 	void rotatingIpsStillLocksTheAccount() {
 		for (int i = 0; i < ACCOUNT_MAX_ATTEMPTS; i++) {
-			lockout.recordFailure(EMAIL, "198.51.100." + i);
+			lockout.recordFailure(Scope.PASSWORD, EMAIL, "198.51.100." + i);
 		}
-		assertThatThrownBy(() -> lockout.assertNotLocked(EMAIL, "203.0.113.200")).isInstanceOf(ApiException.class);
-		lockout.assertNotLocked("other@example.com", "203.0.113.200");
+		assertThatThrownBy(() -> lockout.assertNotLocked(Scope.PASSWORD, EMAIL, "203.0.113.200")).isInstanceOf(ApiException.class);
+		lockout.assertNotLocked(Scope.PASSWORD, "other@example.com", "203.0.113.200");
 	}
 
 	@Test
 	void lockExpires() {
 		for (int i = 0; i < MAX_ATTEMPTS; i++) {
-			lockout.recordFailure(EMAIL, IP);
+			lockout.recordFailure(Scope.PASSWORD, EMAIL, IP);
 		}
-		assertThatThrownBy(() -> lockout.assertNotLocked(EMAIL, IP)).isInstanceOf(ApiException.class);
-		Await.untilAsserted(() -> assertThatCode(() -> lockout.assertNotLocked(EMAIL, IP)).doesNotThrowAnyException());
-		assertThat(keys("lock")).isEmpty();
+		assertThatThrownBy(() -> lockout.assertNotLocked(Scope.PASSWORD, EMAIL, IP)).isInstanceOf(ApiException.class);
+		String lockKey = keys("lock").stream().filter((key) -> !key.endsWith(":any")).findFirst().orElseThrow();
+		assertThat(redis.getExpire(lockKey, TimeUnit.MILLISECONDS)).isPositive().isLessThanOrEqualTo(LOCK_DURATION.toMillis());
 	}
 
 	@Test
@@ -78,7 +78,7 @@ class LoginLockoutTests extends IntegrationTestBase {
 		for (int i = 0; i < threads; i++) {
 			futures.add(executor.submit(() -> {
 				start.await();
-				lockout.recordFailure(EMAIL, IP);
+				lockout.recordFailure(Scope.PASSWORD, EMAIL, IP);
 				return null;
 			}));
 		}

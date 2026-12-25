@@ -3,7 +3,8 @@ import { CopyButton } from "@/components/copy-button"
 import { TimeSeriesChart } from "@/components/time-series-chart"
 import { countryName, platformName } from "@/lib/game-values"
 import { humanize } from "@/lib/display"
-import { minecraftServersQuery } from "@/lib/queries/servers"
+import { queryKeys } from "@/lib/queries/keys"
+import { useMinecraftServers } from "@/lib/queries/servers"
 import { serverOptionsOf } from "./server-select"
 import { WeekGrid } from "./activity-grid"
 import { deathCauseLabel, PlayerHistory } from "./player-history"
@@ -50,7 +51,6 @@ import {
 /** The API code of a player with no retained profile in the project. */
 const profileNotFoundCode = "actor_profile_not_found"
 
-/** The props of the player profile page: the page's shared props and the player the route names. */
 export type ActorProfilePageProps = Pick<
 	PackPageProps,
 	"projectId" | "now" | "search" | "onSearchChange"
@@ -81,7 +81,7 @@ export function ActorProfilePage({
 		refetchInterval: gameRefreshIntervalMs(search),
 	})
 	const playerName = query.data?.traits.player_name
-	const profileKey = ["projects", projectId, "actor-profile"] as const
+	const profileKey = queryKeys.actorProfileAll(projectId)
 	const loading = useIsFetching({ queryKey: profileKey }) > 0
 	const missingTraits =
 		query.error instanceof ApiError && query.error.code === profileNotFoundCode
@@ -150,12 +150,8 @@ function ProfileBody({
 	projectId: string
 	locale: string
 }) {
-	const activeServers = useQuery(minecraftServersQuery(projectId, false))
-	const archivedServers = useQuery(minecraftServersQuery(projectId, true))
-	const servers = serverOptionsOf([
-		...(activeServers.data ?? []),
-		...(archivedServers.data ?? []),
-	])
+	const { servers: allServers } = useMinecraftServers(projectId)
+	const servers = serverOptionsOf(allServers)
 	const stats = activity.statistics
 	const protocols = useQuery({
 		...protocolVersionsQuery(),

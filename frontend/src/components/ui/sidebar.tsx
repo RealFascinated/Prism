@@ -20,8 +20,6 @@ import {
 } from "@/components/ui/tooltip"
 import { PanelLeftIcon } from "lucide-react"
 
-const SIDEBAR_COOKIE_NAME = "sidebar_state"
-const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
 const SIDEBAR_WIDTH = "14rem"
 const SIDEBAR_WIDTH_MOBILE = "18rem"
 const SIDEBAR_WIDTH_ICON = "3rem"
@@ -49,36 +47,14 @@ function useSidebar() {
 }
 
 function SidebarProvider({
-	defaultOpen = true,
-	open: openProp,
-	onOpenChange: setOpenProp,
 	className,
 	style,
 	children,
 	...props
-}: React.ComponentProps<"div"> & {
-	defaultOpen?: boolean
-	open?: boolean
-	onOpenChange?: (open: boolean) => void
-}) {
+}: React.ComponentProps<"div">) {
 	const isMobile = useIsMobile()
 	const [openMobile, setOpenMobile] = React.useState(false)
-
-	const [_open, _setOpen] = React.useState(defaultOpen)
-	const open = openProp ?? _open
-	const setOpen = React.useCallback(
-		(value: boolean | ((value: boolean) => boolean)) => {
-			const openState = typeof value === "function" ? value(open) : value
-			if (setOpenProp) {
-				setOpenProp(openState)
-			} else {
-				_setOpen(openState)
-			}
-
-			document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`
-		},
-		[setOpenProp, open]
-	)
+	const [open, setOpen] = React.useState(true)
 
 	const toggleSidebar = React.useCallback(() => {
 		return isMobile
@@ -127,10 +103,7 @@ function SidebarProvider({
 						...style,
 					} as React.CSSProperties
 				}
-				className={cn(
-					"group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar",
-					className
-				)}
+				className={cn("group/sidebar-wrapper flex min-h-svh w-full", className)}
 				{...props}
 			>
 				{children}
@@ -141,7 +114,6 @@ function SidebarProvider({
 
 function Sidebar({
 	side = "left",
-	variant = "sidebar",
 	collapsible = "offcanvas",
 	className,
 	children,
@@ -149,25 +121,9 @@ function Sidebar({
 	...props
 }: React.ComponentProps<"div"> & {
 	side?: "left" | "right"
-	variant?: "sidebar" | "floating" | "inset"
-	collapsible?: "offcanvas" | "icon" | "none"
+	collapsible?: "offcanvas" | "icon"
 }) {
 	const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
-
-	if (collapsible === "none") {
-		return (
-			<div
-				data-slot="sidebar"
-				className={cn(
-					"flex h-full w-(--sidebar-width) flex-col bg-sidebar text-sidebar-foreground",
-					className
-				)}
-				{...props}
-			>
-				{children}
-			</div>
-		)
-	}
 
 	if (isMobile) {
 		return (
@@ -200,7 +156,6 @@ function Sidebar({
 			className="group peer hidden text-sidebar-foreground md:block"
 			data-state={state}
 			data-collapsible={state === "collapsed" ? collapsible : ""}
-			data-variant={variant}
 			data-side={side}
 			data-slot="sidebar"
 		>
@@ -211,9 +166,7 @@ function Sidebar({
 					"relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear",
 					"group-data-[collapsible=offcanvas]:w-0",
 					"group-data-[side=right]:rotate-180",
-					variant === "floating" || variant === "inset"
-						? "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
-						: "group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
+					"group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
 				)}
 			/>
 			<div
@@ -221,9 +174,7 @@ function Sidebar({
 				data-side={side}
 				className={cn(
 					"fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
-					variant === "floating" || variant === "inset"
-						? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
-						: "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
+					"group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
 					className
 				)}
 				{...props}
@@ -231,7 +182,7 @@ function Sidebar({
 				<div
 					data-sidebar="sidebar"
 					data-slot="sidebar-inner"
-					className="flex size-full flex-col bg-sidebar group-data-[variant=floating]:rounded-md group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
+					className="flex size-full flex-col bg-sidebar"
 				>
 					{children}
 				</div>
@@ -309,7 +260,7 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
 		<main
 			data-slot="sidebar-inset"
 			className={cn(
-				"relative flex w-full flex-1 flex-col bg-background md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-md md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
+				"relative flex w-full flex-1 flex-col bg-background",
 				className
 			)}
 			{...props}
@@ -454,12 +405,9 @@ const sidebarMenuButtonVariants = cva(
 		variants: {
 			variant: {
 				default: "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-				outline:
-					"bg-background shadow-[0_0_0_1px_hsl(var(--sidebar-border))] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:shadow-[0_0_0_1px_hsl(var(--sidebar-accent))]",
 			},
 			size: {
 				default: "h-7 text-[13px]",
-				sm: "h-7 text-xs",
 				lg: "h-12 px-3 text-sm group-data-[collapsible=icon]:p-0!",
 			},
 		},
@@ -481,7 +429,7 @@ function SidebarMenuButton({
 }: useRender.ComponentProps<"button"> &
 	React.ComponentProps<"button"> & {
 		isActive?: boolean
-		tooltip?: string | React.ComponentProps<typeof TooltipContent>
+		tooltip?: string
 	} & VariantProps<typeof sidebarMenuButtonVariants>) {
 	const { isMobile, state } = useSidebar()
 	const comp = useRender({
@@ -505,12 +453,6 @@ function SidebarMenuButton({
 		return comp
 	}
 
-	if (typeof tooltip === "string") {
-		tooltip = {
-			children: tooltip,
-		}
-	}
-
 	return (
 		<Tooltip>
 			{comp}
@@ -518,8 +460,9 @@ function SidebarMenuButton({
 				side="right"
 				align="center"
 				hidden={state !== "collapsed" || isMobile}
-				{...tooltip}
-			/>
+			>
+				{tooltip}
+			</TooltipContent>
 		</Tooltip>
 	)
 }

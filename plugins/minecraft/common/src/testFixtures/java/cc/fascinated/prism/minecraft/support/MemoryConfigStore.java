@@ -34,15 +34,6 @@ public final class MemoryConfigStore implements ConfigStore {
 	}
 
 	/**
-	 * Returns the content as it is now, without counting as a read.
-	 *
-	 * @return the current text, or null when the file does not exist
-	 */
-	public String currentText() {
-		return text;
-	}
-
-	/**
 	 * Replaces the content as an admin editing the file would, without counting as a write.
 	 *
 	 * @param newText the new content

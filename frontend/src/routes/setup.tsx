@@ -15,7 +15,8 @@ import {
 import { Input } from "@/components/ui/input"
 import { api } from "@/lib/api"
 import { emailSchema, passwordSchema } from "@/lib/auth-schemas"
-import { errorMessage, toApiError } from "@/lib/api-error"
+import { errorMessage } from "@/lib/api-error"
+import { requireOk } from "@/lib/api-request"
 import { pageTitle } from "@/lib/page-title"
 import { setupStatusQuery } from "@/lib/queries/auth"
 
@@ -50,12 +51,11 @@ function SetupPage() {
 
 	const setup = useMutation({
 		mutationFn: async (values: SetupValues) => {
-			const { error, response } = await api.POST("/api/v1/setup", {
-				body: values,
-			})
-			if (!response.ok) {
-				throw toApiError(error, response)
-			}
+			requireOk(
+				await api.POST("/api/v1/setup", {
+					body: values,
+				})
+			)
 		},
 		onSuccess: async () => {
 			queryClient.clear()
