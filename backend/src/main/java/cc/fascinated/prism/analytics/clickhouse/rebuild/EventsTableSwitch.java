@@ -20,7 +20,6 @@ public final class EventsTableSwitch {
 
 	static final String EVENTS = "events";
 	static final String REBUILT = "events_v2";
-	static final String REPLACED = "events_old";
 
 	private static final String TARGET_SORTING_KEY = "project_id, event_name, timestamp";
 	private static final List<String> VIEWS = List.of("events_hourly_mv", "actor_day_mv", "actor_first_touch_mv",

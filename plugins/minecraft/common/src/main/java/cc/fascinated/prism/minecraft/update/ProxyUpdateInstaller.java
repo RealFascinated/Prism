@@ -58,7 +58,7 @@ public final class ProxyUpdateInstaller implements UpdateInstaller {
 			shutdownHook = new Thread(this::swapAtShutdown, "prism-update-swap");
 			shutdownHooks.accept(shutdownHook);
 		}
-		return new InstallOutcome.Installed(runningJar);
+		return new InstallOutcome.Installed();
 	}
 
 	/**

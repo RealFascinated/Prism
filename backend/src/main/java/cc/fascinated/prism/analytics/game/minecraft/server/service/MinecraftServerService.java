@@ -18,7 +18,6 @@ import cc.fascinated.prism.common.persistence.ConstraintViolations;
 import cc.fascinated.prism.common.validation.TextFormats;
 import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.ProjectAccess;
-import cc.fascinated.prism.identity.access.service.ProjectPermission;
 import cc.fascinated.prism.platform.audit.model.AuditAction;
 import cc.fascinated.prism.platform.audit.model.AuditDetailKey;
 import cc.fascinated.prism.platform.audit.model.AuditEvent;
@@ -82,11 +81,6 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 		return serverIds.size() == 1 ? Optional.of(serverIds.getFirst()) : Optional.empty();
 	}
 
-	@Override
-	public Optional<UUID> resolvePartition(UUID projectId, String partitionName) {
-		return resolveProxyBackend(projectId, partitionName);
-	}
-
 	/**
 	 * Resolves several distinct proxy backend names of one project in one lookup. A name linked to no server or to two
 	 * servers is left out, so it stays unattributed exactly as {@link #resolveProxyBackend} decides.
@@ -148,8 +142,7 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 	 */
 	@Transactional(readOnly = true)
 	public List<MinecraftServerResponse> list(UUID userId, UUID projectId, boolean archived) {
-		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW);
-		MinecraftProjects.require(access.project());
+		MinecraftProjects.requireView(accessService, userId, projectId);
 		return serverRepository.listOfProject(projectId, archived, PageRequest.of(0, MAX_LISTED_SERVERS)).stream()
 			.map(MinecraftServerResponse::of).toList();
 	}
@@ -165,8 +158,7 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 	 */
 	@Transactional(readOnly = true)
 	public MinecraftServerResponse get(UUID userId, UUID projectId, UUID serverId) {
-		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW);
-		MinecraftProjects.require(access.project());
+		MinecraftProjects.requireView(accessService, userId, projectId);
 		return MinecraftServerResponse.of(findServer(projectId, serverId));
 	}
 
@@ -219,7 +211,7 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 		}
 		if (written == 0) {
 			requireRegistrable(findServer(projectId, serverId), software);
-			throw versionConflict();
+			throw ApiException.versionConflict("server");
 		}
 		if (linkChanged) {
 			eventPublisher.publishEvent(new ProxyLinksChanged(projectId));
@@ -240,16 +232,14 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 	 */
 	@Transactional
 	public MinecraftServerResponse archive(UUID userId, UUID projectId, UUID serverId, long expectedRevision) {
-		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
-			ProjectPermission.EDIT_SETTINGS);
-		MinecraftProjects.require(access.project());
+		ProjectAccess access = MinecraftProjects.requireEdit(accessService, userId, projectId);
 		MinecraftServerRow current = findServer(projectId, serverId);
 		requireNotDeleted(current);
 		if (current.getArchivedAt() != null) {
 			throw new ApiException(HttpStatus.CONFLICT, "server_archived", "This server is already archived");
 		}
 		if (serverRepository.archive(projectId, serverId, expectedRevision, clock.instant()) == 0) {
-			throw versionConflict();
+			throw ApiException.versionConflict("server");
 		}
 		recordServer(AuditAction.MINECRAFT_SERVER_ARCHIVED, userId, access, serverId, current.getName());
 		return MinecraftServerResponse.of(findServer(projectId, serverId));
@@ -268,16 +258,14 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 	 */
 	@Transactional
 	public MinecraftServerResponse restore(UUID userId, UUID projectId, UUID serverId, long expectedRevision) {
-		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
-			ProjectPermission.EDIT_SETTINGS);
-		MinecraftProjects.require(access.project());
+		ProjectAccess access = MinecraftProjects.requireEdit(accessService, userId, projectId);
 		MinecraftServerRow current = findServer(projectId, serverId);
 		requireNotDeleted(current);
 		if (current.getArchivedAt() == null) {
 			throw new ApiException(HttpStatus.CONFLICT, "server_not_archived", "This server is not archived");
 		}
 		if (serverRepository.restore(projectId, serverId, expectedRevision) == 0) {
-			throw versionConflict();
+			throw ApiException.versionConflict("server");
 		}
 		recordServer(AuditAction.MINECRAFT_SERVER_RESTORED, userId, access, serverId, current.getName());
 		return MinecraftServerResponse.of(findServer(projectId, serverId));
@@ -356,9 +344,7 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 	@Transactional
 	public MinecraftServerRow requestDeletion(UUID userId, UUID projectId, UUID serverId,
 		DeleteMinecraftServerRequest request) {
-		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
-			ProjectPermission.EDIT_SETTINGS);
-		MinecraftProjects.require(access.project());
+		ProjectAccess access = MinecraftProjects.requireEdit(accessService, userId, projectId);
 		MinecraftServerRow current = findServer(projectId, serverId);
 		if (current.getDeletionState() != MinecraftServerDeletionState.ACTIVE) {
 			return current;
@@ -373,7 +359,7 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 		if (serverRepository.markDeleting(projectId, serverId, request.expectedRevision(), request.name(), jobId, now,
 			MinecraftServerDeletionState.DELETING, MinecraftServerDeletionState.ACTIVE,
 			MinecraftServerDeletionStage.DRAINING_INGEST, firstStageUnits) == 0) {
-			throw versionConflict();
+			throw ApiException.versionConflict("server");
 		}
 		auditService.record(AuditEvent.of(AuditAction.MINECRAFT_SERVER_DELETION_REQUESTED).actor(userId)
 			.org(access.project().getOrgId()).project(projectId)
@@ -394,10 +380,5 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 	private static ApiException invalidLink() {
 		return new ApiException(HttpStatus.BAD_REQUEST, "invalid_server_link",
 			"The proxy must be an active proxy of this project");
-	}
-
-	private static ApiException versionConflict() {
-		return new ApiException(HttpStatus.CONFLICT, "version_conflict",
-			"The server changed since it was read. Reload it and try again");
 	}
 }

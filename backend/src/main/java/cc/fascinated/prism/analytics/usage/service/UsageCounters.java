@@ -101,13 +101,7 @@ public class UsageCounters {
 		});
 	}
 
-	/**
-	 * Tells whether nothing was counted.
-	 *
-	 * @param totals the counts to check
-	 * @return true when every count is zero
-	 */
-	public static boolean isEmpty(UsageTotals totals) {
+	private static boolean isEmpty(UsageTotals totals) {
 		return totals.events() == 0 && totals.rawBytes() == 0 && totals.batches() == 0 && totals.rejectedEvents() == 0
 			&& totals.metrics() == 0;
 	}

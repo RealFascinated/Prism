@@ -1,7 +1,6 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query"
-import { type DataPanel } from "../dashboards"
+import { defaultStatReduction, type DataPanel } from "../dashboards"
 import { substituteVariables } from "../dashboard-variables"
-import { defaultStatReduction } from "../dashboards"
 import { showsComparison } from "../stat"
 import { singleValueKey } from "../table-data"
 import type { TimeAnchor } from "../time-anchor"

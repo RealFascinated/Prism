@@ -48,7 +48,6 @@ function cellText(
 	return `${time}: ${average} active players on average over ${cell.observedHours} observed hours`
 }
 
-/** Hours that get a label along the top of the grid. */
 const labelledHours = new Set([0, 6, 12, 18])
 
 export function WeekGrid({

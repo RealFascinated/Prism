@@ -3,7 +3,6 @@ package cc.fascinated.prism.analytics.game.minecraft.vote.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.support.AccountFixtures.Account;
-import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IngestClient;
 import cc.fascinated.prism.support.IntegrationTestBase;
@@ -32,17 +31,11 @@ class MinecraftVoteIngestTests extends IntegrationTestBase {
 
 	private UUID minecraftProject(Account owner, String slug) throws Exception {
 		UUID orgId = accounts().createOrg(owner);
-		Reply created = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
-			"{\"name\":\"Network\",\"slug\":\"" + slug + "\",\"type\":\"minecraft\"}");
-		assertThat(created.status()).isEqualTo(201);
-		return UUID.fromString(created.body().get("id").asString());
+		return ProjectFixtures.createProject(owner, orgId, "Network", slug, null, "minecraft");
 	}
 
 	private void registerServer(UUID projectId, String serverId) throws Exception {
-		String key = ProjectFixtures.secretKey(jdbcTemplate, projectId);
-		Reply registered = new BrowserClient(port).withHeader("Authorization", "Bearer " + key)
-			.put("/api/v1/servers/" + serverId + "/registration", "{\"name\":\"lobby\",\"software\":\"paper\","
-				+ "\"plugin_version\":\"1.0.0\",\"game_version\":\"1.21.4\"}");
+		Reply registered = ProjectFixtures.registerServer(port, ProjectFixtures.secretKey(jdbcTemplate, projectId), serverId);
 		assertThat(registered.status()).isEqualTo(200);
 	}
 

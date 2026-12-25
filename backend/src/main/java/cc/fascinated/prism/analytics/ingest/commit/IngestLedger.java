@@ -59,9 +59,7 @@ public class IngestLedger {
 				stored.put(BatchKey.of(new BigInteger(row.getString("key"))), row.getInteger("tables"));
 			}
 		} catch (Exception exception) {
-			throw ClickHouseFailures.toApiException(LOGGER, "ClickHouse ingest pool exhausted",
-				"ClickHouse ingest ledger lookup failed", "ingest_unavailable",
-				"The data could not be saved. Try again with the same batch_id.", exception);
+			throw ClickHouseFailures.ingestUnavailable(LOGGER, "ClickHouse ingest ledger lookup failed", exception);
 		}
 		return stored;
 	}

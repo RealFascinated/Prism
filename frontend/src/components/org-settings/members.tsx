@@ -119,11 +119,7 @@ export function OrgMembersSection({ orgId, myRole }: MembersSectionProps) {
 			</SettingsList>
 			<ConfirmDialog
 				open={removing !== undefined}
-				onOpenChange={(open) => {
-					if (!open) {
-						setRemoving(undefined)
-					}
-				}}
+				onOpenChange={() => setRemoving(undefined)}
 				title={
 					removingSelf ? "Leave this organisation?" : "Remove this member?"
 				}

@@ -9,7 +9,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -18,10 +17,8 @@ import tools.jackson.databind.node.ObjectNode;
  */
 public final class LayoutAssertions {
 
-	public static final JsonMapper MAPPER = JsonMapper.builder().build();
-
 	public static ObjectNode panel(String id, String type, int x, int y, int w, int h) {
-		ObjectNode panel = MAPPER.createObjectNode();
+		ObjectNode panel = TestJson.MAPPER.createObjectNode();
 		panel.put("id", id);
 		panel.put("title", id);
 		panel.put("type", type);
@@ -46,7 +43,7 @@ public final class LayoutAssertions {
 	}
 
 	public static ArrayNode panels(ObjectNode... panels) {
-		ArrayNode array = MAPPER.createArrayNode();
+		ArrayNode array = TestJson.MAPPER.createArrayNode();
 		for (ObjectNode panel : panels) {
 			array.add(panel);
 		}
@@ -65,6 +62,14 @@ public final class LayoutAssertions {
 	public static int[] grid(ArrayNode panels, String id) {
 		JsonNode grid = byId(panels, id).path("grid");
 		return new int[] { grid.path("x").asInt(), grid.path("y").asInt(), grid.path("w").asInt(), grid.path("h").asInt() };
+	}
+
+	public static List<String> idsOf(ArrayNode panels) {
+		List<String> ids = new ArrayList<>();
+		for (JsonNode panel : panels) {
+			ids.add(panel.path("id").asString());
+		}
+		return ids;
 	}
 
 	public static List<String> rowIdsTopToBottom(ArrayNode panels) {

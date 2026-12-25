@@ -22,16 +22,10 @@ public final class UpdateUrls {
 		return URI.create(prismApiUrl + BACKEND_UPDATE_PATH);
 	}
 
-	/**
-	 * Tells whether the URI uses https.
-	 */
 	public static boolean isHttps(URI uri) {
 		return HTTPS_SCHEME.equalsIgnoreCase(uri.getScheme());
 	}
 
-	/**
-	 * Tells whether the URI uses http or https.
-	 */
 	public static boolean isHttpOrHttps(URI uri) {
 		return isHttps(uri) || HTTP_SCHEME.equalsIgnoreCase(uri.getScheme());
 	}

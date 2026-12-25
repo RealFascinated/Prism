@@ -104,10 +104,7 @@ public class ActorDistributionService {
 		ActorDistributionMeasure measure = WireNamed.parse(ActorDistributionMeasure.class,
 			request.distribution().measure(), "distribution.measure");
 		String eventName = eventName(measure, request.distribution().eventName());
-		ActorRules rules = actorKindService.resolve(projectId, List.of(kindName)).get(kindName);
-		if (rules == null) {
-			throw ActorQueryService.unknownActorKind();
-		}
+		ActorRules rules = actorKindService.require(projectId, kindName);
 		ActorWindow window = ActorQueryService.window(request);
 		if (window.dayCount() > queryProperties.maxDistributionDays()) {
 			throw QueryErrors.invalid("a distribution may span at most " + queryProperties.maxDistributionDays()
@@ -124,8 +121,7 @@ public class ActorDistributionService {
 			return response(window, startedAt, answer.response(), emptyDistribution(measure, answer.status()));
 		}
 		ActorScan scan = answer.scan();
-		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties.maxExecutionTime(),
-			this.queryProperties.maxMemoryUsage(), this.queryProperties.maxRowsToRead());
+		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties);
 		ActorStatement statement = ActorDistributionSql.statement(measure, eventName, plan, scan, answer.coverage(),
 			settings);
 		QueryResult<ClickHouseRow> rows = this.queryRunner.run(statement);
@@ -256,10 +252,6 @@ public class ActorDistributionService {
 		unsupported.put("acquisition_value", request.acquisitionValue() != null);
 		unsupported.put("presence", request.presence() != null);
 		unsupported.put("cohort_matrix", request.cohortMatrix() != null);
-		for (Map.Entry<String, Boolean> entry : unsupported.entrySet()) {
-			if (entry.getValue()) {
-				throw QueryErrors.invalid(entry.getKey() + " is not available with distributions");
-			}
-		}
+		ActorRequestFields.rejectUnsupported(unsupported, "distributions");
 	}
 }

@@ -1,7 +1,5 @@
 package cc.fascinated.prism.analytics.ingest.parse;
 
-import java.util.Map;
-
 /**
  * One element of a batch's {@code events} array as the streaming parser read it: the fields the validator judges, typed
  * but not yet checked, so the validator can report the first failing check in its fixed order whatever order the client
@@ -37,14 +35,4 @@ public record ParsedEvent(boolean object, boolean hasProjectId, String eventName
 	/** The element of an {@code events} array that is not an object. */
 	public static final ParsedEvent NOT_AN_EVENT = new ParsedEvent(false, false, null, null, null, false, null, null,
 		null, null);
-
-	/**
-	 * Returns the sent properties as an ordered map.
-	 *
-	 * @return the properties, which the caller owns and may change
-	 */
-	@SuppressWarnings("unchecked")
-	public Map<String, Object> propertyMap() {
-		return (Map<String, Object>) properties;
-	}
 }

@@ -28,7 +28,7 @@ final class PaperUpdateInstallerTest {
 		InstallOutcome outcome = new PaperUpdateInstaller(runningJar, pluginsDirectory).install("1.2.0", verifiedJar);
 
 		Path installed = updateDirectory.resolve("prism-paper-1.1.0.jar");
-		Assertions.assertEquals(new InstallOutcome.Installed(installed), outcome);
+		Assertions.assertInstanceOf(InstallOutcome.Installed.class, outcome);
 		Assertions.assertEquals("new jar", Files.readString(installed));
 		try (var files = Files.list(updateDirectory)) {
 			Assertions.assertEquals(List.of(installed), files.toList());

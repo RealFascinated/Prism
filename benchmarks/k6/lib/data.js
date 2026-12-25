@@ -85,7 +85,3 @@ export function buildBatchWithInvalidCount(size, invalidRatio = 0) {
 	return { batch: { batch_id: uuidV4(), sent_at: new Date().toISOString(), events }, invalidCount };
 }
 
-/** A batch of `size` events; `invalidRatio` of them are invalid on average. */
-export function buildBatch(size, invalidRatio = 0) {
-	return buildBatchWithInvalidCount(size, invalidRatio).batch;
-}

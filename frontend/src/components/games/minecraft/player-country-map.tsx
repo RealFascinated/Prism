@@ -33,7 +33,11 @@ import {
 	processingMessage,
 	TablePanel,
 } from "./page-kit"
-import { type PlayerSectionProps, sectionQueryState } from "./player-activity"
+import {
+	type PlayerSectionProps,
+	sectionQueryOptions,
+	sectionQueryState,
+} from "./player-activity"
 
 /** The fill of each colour class, lowest first; a country with no players uses the muted fill. */
 const shadeClassNames = [
@@ -69,8 +73,7 @@ export function CountryMapCard({ section }: { section: PlayerSectionProps }) {
 			cohortTemplate(section.serverId, "country"),
 			section.range
 		),
-		enabled: section.ready && section.disabledMessage === undefined,
-		refetchInterval: section.refetchInterval,
+		...sectionQueryOptions(section),
 	})
 	const groups = query.data
 		? orderedGroups(entrantGroups(query.data, "country"))

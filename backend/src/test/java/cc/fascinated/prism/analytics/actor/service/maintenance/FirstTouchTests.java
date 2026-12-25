@@ -2,16 +2,14 @@ package cc.fascinated.prism.analytics.actor.service.maintenance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.tenancy.project.model.ProjectRetention;
 import cc.fascinated.prism.support.ClickHouseTestDatabase;
 import com.clickhouse.client.api.Client;
-import com.clickhouse.client.api.query.GenericRecord;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
@@ -39,7 +37,6 @@ class FirstTouchTests {
 	@BeforeAll
 	static void startContainer() {
 		database = ClickHouseTestDatabase.shared();
-		database.clear();
 		client = database.client();
 	}
 
@@ -57,7 +54,7 @@ class FirstTouchTests {
 		insertEvents(row(projectA, "a1", EARLY, "{}"), row(projectA, "a1", LATE,
 			"{\"join_host\":\"late.example\",\"country\":\"GB\"}"));
 
-		Map<String, String> touches = touches(projectA, "a1");
+		Map<String, String> touches = ActorFixtures.firstTouches(client, projectA, KIND, "a1");
 		assertThat(touches.get("join_host")).isEqualTo("0:");
 		assertThat(touches.get("country")).isEqualTo("0:");
 	}
@@ -70,7 +67,7 @@ class FirstTouchTests {
 		insertEvents(row(projectA, "a2", LATE, "{\"join_host\":\"second.example\"}"));
 		insertEvents(row(projectA, "a2", EARLY, "{\"join_host\":\"first.example\"}"));
 
-		assertThat(touches(projectA, "a2").get("join_host")).isEqualTo("1:first.example");
+		assertThat(ActorFixtures.firstTouches(client, projectA, KIND, "a2").get("join_host")).isEqualTo("1:first.example");
 	}
 
 	/**
@@ -85,8 +82,8 @@ class FirstTouchTests {
 		insertEvents(row(projectA, "a3", EARLY, "{\"join_host\":\"two.example\"}"));
 		insertEvents(row(projectA, "a4", EARLY, "{\"join_host\":\"one.example\"}"));
 
-		String forward = touches(projectA, "a3").get("join_host");
-		String reverse = touches(projectA, "a4").get("join_host");
+		String forward = ActorFixtures.firstTouches(client, projectA, KIND, "a3").get("join_host");
+		String reverse = ActorFixtures.firstTouches(client, projectA, KIND, "a4").get("join_host");
 		assertThat(forward).startsWith("1:");
 		assertThat(reverse).isEqualTo(forward);
 	}
@@ -100,9 +97,9 @@ class FirstTouchTests {
 		insertEvents(event);
 		insertEvents(event);
 
-		Map<String, String> beforeMerge = touches(projectA, "a5");
+		Map<String, String> beforeMerge = ActorFixtures.firstTouches(client, projectA, KIND, "a5");
 		client.execute("OPTIMIZE TABLE actor_first_touch FINAL").join();
-		Map<String, String> afterMerge = touches(projectA, "a5");
+		Map<String, String> afterMerge = ActorFixtures.firstTouches(client, projectA, KIND, "a5");
 
 		assertThat(beforeMerge.get("join_host")).isEqualTo("1:dup.example");
 		assertThat(afterMerge).isEqualTo(beforeMerge);
@@ -122,17 +119,8 @@ class FirstTouchTests {
 	}
 
 	private static String row(UUID projectId, String actorId, String timestamp, String properties) {
-		return row(projectId, actorId, timestamp, properties, KIND, RETENTION_DAYS);
-	}
-
-	private static String row(UUID projectId, String actorId, String timestamp, String properties, String kind) {
-		return row(projectId, actorId, timestamp, properties, kind, RETENTION_DAYS);
-	}
-
-	private static String row(UUID projectId, String actorId, String timestamp, String properties, String kind,
-		int retentionDays) {
-		return "('" + projectId + "', '" + kind + "', '" + TRIGGER + "', '" + actorId + "', '" + timestamp + "', '"
-			+ RECEIVED + "', " + retentionDays + ", '" + properties + "')";
+		return "('" + projectId + "', '" + KIND + "', '" + TRIGGER + "', '" + actorId + "', '" + timestamp + "', '"
+			+ RECEIVED + "', " + RETENTION_DAYS + ", '" + properties + "')";
 	}
 
 	private static void insertEvents(String... rows) {
@@ -140,21 +128,4 @@ class FirstTouchTests {
 			+ "retention_days, properties) VALUES " + String.join(", ", rows)).join();
 	}
 
-	/**
-	 * Reads the merged first touch of each dimension for one actor, as {@code present:value}, through the aggregate
-	 * merge that readers use.
-	 */
-	private static Map<String, String> touches(UUID projectId, String actorId) {
-		List<GenericRecord> records = client.queryAll("SELECT dimension, "
-			+ "concat(toString(tupleElement(argMinMerge(first_state), 1)), ':', tupleElement(argMinMerge(first_state), 2)) "
-			+ "AS touch FROM actor_first_touch "
-			+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} AND actor_id = {actorId:String} "
-			+ "AND revision = 1 GROUP BY dimension",
-			Map.of("projectId", projectId.toString(), "actorKind", KIND, "actorId", actorId));
-		Map<String, String> touches = new HashMap<>();
-		for (GenericRecord record : records) {
-			touches.put(record.getString("dimension"), record.getString("touch"));
-		}
-		return touches;
-	}
 }

@@ -12,6 +12,7 @@ import { previousPeriodSeries } from "@/lib/previous-period"
 import type { TimeRange } from "@/lib/time-range"
 import { bucketSecondsOf } from "@/lib/network-stats"
 import { ChartPanel, PanelGrid } from "./page-kit"
+import { numberOrNull } from "@/lib/numbers"
 
 export type ServerHealthProps = {
 	projectId: string
@@ -33,9 +34,7 @@ export type ServerHealthProps = {
 function valuesOf(
 	response: GameAnalyticsResponse | undefined
 ): (number | null)[] {
-	return (response?.series?.[0]?.values ?? []).map((value) =>
-		typeof value === "number" && Number.isFinite(value) ? value : null
-	)
+	return (response?.series?.[0]?.values ?? []).map(numberOrNull)
 }
 
 /**
@@ -50,8 +49,8 @@ export function ServerHealth(props: ServerHealthProps) {
 	// Every line is its own query: one metric can be drawn with several aggregations.
 	const lines = charts.flatMap((chart) => chart.lines)
 	const comparing = props.compare && props.previousRange !== null
-	const queries = useServerQueries({
-		queries: lines.map((line) => ({
+	const lineQueries = (range: TimeRange) =>
+		lines.map((line) => ({
 			...serverAnalyticsQuery(
 				props.projectId,
 				serverGaugeSeriesTemplate(
@@ -59,25 +58,16 @@ export function ServerHealth(props: ServerHealthProps) {
 					line.metric,
 					line.aggregation
 				),
-				props.range
+				range
 			),
 			refetchInterval: props.refetchInterval,
-		})),
-	})
+		}))
+	const queries = useServerQueries({ queries: lineQueries(props.range) })
 	// A second hook call: its placeholder data is keyed by the same scopes as the current lines.
 	const previousQueries = useServerQueries({
-		queries: lines.map((line) => ({
-			...serverAnalyticsQuery(
-				props.projectId,
-				serverGaugeSeriesTemplate(
-					props.serverId,
-					line.metric,
-					line.aggregation
-				),
-				props.previousRange ?? props.range
-			),
+		queries: lineQueries(props.previousRange ?? props.range).map((query) => ({
+			...query,
 			enabled: comparing,
-			refetchInterval: props.refetchInterval,
 		})),
 	})
 	const timeline = queries.find((query) => query.data)?.data

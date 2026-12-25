@@ -21,12 +21,6 @@ public class ActorSnapshotService {
 	private final ActorKindRepository actorKindRepository;
 	private final ActorKindService actorKindService;
 
-	/**
-	 * Creates the service.
-	 *
-	 * @param actorKindRepository reads the kind row
-	 * @param actorKindService parses the published rules of the row
-	 */
 	public ActorSnapshotService(ActorKindRepository actorKindRepository, ActorKindService actorKindService) {
 		this.actorKindRepository = actorKindRepository;
 		this.actorKindService = actorKindService;
@@ -51,9 +45,7 @@ public class ActorSnapshotService {
 		ActorKindRow row = actorKindRepository.findOfProject(projectId, kind).orElseThrow(
 			() -> new ApiException(HttpStatus.NOT_FOUND, "actor_kind_not_found", "Actor kind not found"));
 		ActorRules rules = actorKindService.publishedRules(row);
-		return new ActorSnapshot(rules, row.getEpoch(), row.getRevision(), row.getPublishedRevision(),
-			row.publishedRulesRevision(),
-			coverage(row, from, to));
+		return new ActorSnapshot(rules, row.getPublishedRevision(), row.publishedRulesRevision(), coverage(row));
 	}
 
 	/**
@@ -71,41 +63,33 @@ public class ActorSnapshotService {
 	}
 
 	/**
-	 * Decides whether the kind's data covers a window. A kind that is unbuilt or fenced has no usable results, and a
-	 * window reaching past the receipt watermark is not covered.
+	 * Reports the build and fence state of the kind's data. Query services compare the window with the watermarks.
 	 */
-	private static SessionCoverage coverage(ActorKindRow row, Instant from, Instant to) {
-		boolean built = row.getBuiltAt() != null && row.getReceiptUntil() != null && row.getHistoryFrom() != null;
-		boolean usable = built && !row.isFenced() && !row.getHistoryFrom().isAfter(from)
-			&& !to.isAfter(row.getReceiptUntil());
-		return new SessionCoverage(usable, row.isFenced(), row.getHistoryFrom(), row.getReceiptUntil(), row.getBuiltAt());
+	private static SessionCoverage coverage(ActorKindRow row) {
+		return new SessionCoverage(row.isFenced(), row.getHistoryFrom(), row.getReceiptUntil(), row.getBuiltAt());
 	}
 
 	/**
 	 * What one kind's snapshot holds.
 	 *
 	 * @param rules the published rules
-	 * @param epoch the kind's epoch
-	 * @param revision the rules revision the kind is at, which may be ahead of the published one while an edit waits
 	 * @param publishedRevision the revision readers pin for session reads
 	 * @param publishedRulesRevision the rules revision readers pin for first-touch reads
 	 * @param coverage how much of the window the kind's data covers
 	 */
-	public record ActorSnapshot(ActorRules rules, long epoch, long revision, long publishedRevision,
-		long publishedRulesRevision,
+	public record ActorSnapshot(ActorRules rules, long publishedRevision, long publishedRulesRevision,
 		SessionCoverage coverage) {
 	}
 
 	/**
 	 * How the kind's data covers a window.
 	 *
-	 * @param usable whether the window is fully covered by built, unfenced data
 	 * @param fenced whether maintenance has suspended reads of the kind
 	 * @param historyFrom the first instant the kind's history covers, or {@code null} before the first build
 	 * @param receiptUntil the exclusive receipt watermark the data covers up to, or {@code null} before the first build
 	 * @param builtAt when the data was last built, or {@code null} before the first build
 	 */
-	public record SessionCoverage(boolean usable, boolean fenced, Instant historyFrom, Instant receiptUntil, Instant builtAt) {
+	public record SessionCoverage(boolean fenced, Instant historyFrom, Instant receiptUntil, Instant builtAt) {
 	}
 
 	/**

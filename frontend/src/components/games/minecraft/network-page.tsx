@@ -1,9 +1,12 @@
 import { isProxySoftware } from "@/lib/queries/server-analytics"
 import { ProxyOnlineChart } from "./proxy-online-chart"
-import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Clock3, Users, type LucideIcon } from "lucide-react"
 import { useEffect } from "react"
-import { GamePageToolbar } from "@/components/game-page-toolbar"
+import {
+	GamePageToolbar,
+	useGameAnalyticsRefresh,
+} from "@/components/game-page-toolbar"
 import { GameQueryState } from "@/components/game-query-state"
 import { useLocale } from "@/components/locale-provider"
 import {
@@ -18,7 +21,7 @@ import {
 	presenceQueryKey,
 	thirtyDayPeakOptions,
 } from "@/lib/queries/network"
-import { minecraftServersQuery } from "@/lib/queries/servers"
+import { useMinecraftServers } from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
 import type { PackPageProps } from "@/lib/pack-pages"
 import { DomainsOverview } from "./domains-overview"
@@ -66,12 +69,11 @@ export function NetworkPage({
 	const serverId = search.server
 	const refetchInterval = gameRefreshIntervalMs(search)
 	const compare = search.compare === true
-	const activeServers = useQuery(minecraftServersQuery(projectId, false))
-	const archivedServers = useQuery(minecraftServersQuery(projectId, true))
-	const servers = [
-		...(activeServers.data ?? []),
-		...(archivedServers.data ?? []),
-	]
+	const {
+		servers,
+		active: activeServers,
+		archived: archivedServers,
+	} = useMinecraftServers(projectId)
 
 	const proxy = servers.find(
 		(server) => server.id === serverId && isProxySoftware(server.software)
@@ -101,8 +103,7 @@ export function NetworkPage({
 		[queryClient, pinKeyText]
 	)
 
-	const gameAnalyticsKey = ["projects", projectId, "game-analytics"] as const
-	const loading = useIsFetching({ queryKey: gameAnalyticsKey }) > 0
+	const { loading, refresh } = useGameAnalyticsRefresh(projectId)
 	const listPending = activeServers.isPending || archivedServers.isPending
 	const listError = activeServers.error ?? archivedServers.error
 	const onRetryList = () => {
@@ -141,9 +142,7 @@ export function NetworkPage({
 				search={search}
 				now={now}
 				loading={loading}
-				onRefresh={() =>
-					void queryClient.invalidateQueries({ queryKey: gameAnalyticsKey })
-				}
+				onRefresh={refresh}
 				onSearchChange={onSearchChange}
 			/>
 			{proxy !== undefined ? (
@@ -240,7 +239,6 @@ export function NetworkPage({
 						compare={compare}
 						refetchInterval={refetchInterval}
 						locale={locale}
-						tableTitle="Domain stats"
 						chartSize="default"
 					/>
 				</>

@@ -2160,7 +2160,7 @@ export interface components {
 			server_scope?: string
 			/**
 			 * Format: uuid
-			 * @description Source `actors` with a daily or cohort metric only. Counts only the actors that match this saved segment of the project. Not allowed on dashboards.
+			 * @description Source `actors` with a daily, cohort or observed metric only. Counts only the actors that match this saved segment of the project. Not allowed on dashboards.
 			 */
 			segment?: string
 			/** @description Source `actors` with no metric, aggregation or distribution only. Splits the baseline actors of one day by a split event on that day, and reads each group's return on the seventh day after and connected time over days one to seven. Not allowed on dashboards. */

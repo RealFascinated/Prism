@@ -10,7 +10,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public final class TestJson {
 
-	private static final JsonMapper MAPPER = JsonMapper.builder().build();
+	public static final JsonMapper MAPPER = JsonMapper.builder().build();
 
 	/**
 	 * Serialises a value to a JSON string.
@@ -20,6 +20,21 @@ public final class TestJson {
 	 */
 	public static String write(Object value) {
 		return MAPPER.writeValueAsString(value);
+	}
+
+	/**
+	 * Reads one string field from every element of a JSON array, in order.
+	 *
+	 * @param array the array of objects
+	 * @param field the field to read from each object
+	 * @return the field values
+	 */
+	public static List<String> texts(JsonNode array, String field) {
+		List<String> texts = new ArrayList<>();
+		for (JsonNode element : array) {
+			texts.add(element.get(field).asString());
+		}
+		return texts;
 	}
 
 	/**

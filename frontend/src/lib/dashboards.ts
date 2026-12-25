@@ -261,8 +261,7 @@ export function newPanel(
 export function sortDashboards(dashboards: DashboardSummary[]) {
 	return [...dashboards].sort(
 		(a, b) =>
-			Number(b.starred) - Number(a.starred) ||
-			a.name.localeCompare(b.name)
+			Number(b.starred) - Number(a.starred) || a.name.localeCompare(b.name)
 	)
 }
 
@@ -346,12 +345,10 @@ export async function setDashboardStar(
 
 const refreshOptions = ["off", "10s", "30s", "1m", "5m", "15m", "1h"]
 
-/** Menu text for an auto-refresh interval; "off" is shown capitalised, other values as-is. */
 export function refreshLabel(interval: string): string {
 	return interval === "off" ? "Off" : interval
 }
 
-/** Labels for every built-in refresh option, keyed by interval, for option pickers. */
 export const refreshOptionLabels: Record<string, string> = Object.fromEntries(
 	refreshOptions.map((option) => [option, refreshLabel(option)])
 )

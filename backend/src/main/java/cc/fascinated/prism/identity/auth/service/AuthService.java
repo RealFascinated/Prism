@@ -1,6 +1,7 @@
 package cc.fascinated.prism.identity.auth.service;
 
 import cc.fascinated.prism.identity.auth.config.AuthProperties;
+import cc.fascinated.prism.identity.auth.service.LoginLockout.Scope;
 import cc.fascinated.prism.platform.audit.model.AuditAction;
 import cc.fascinated.prism.platform.audit.model.AuditDetailKey;
 import cc.fascinated.prism.platform.audit.model.AuditEvent;
@@ -56,7 +57,7 @@ public class AuthService {
 	 */
 	public UserRow authenticate(String email, String password, String ip) {
 		try {
-			loginLockout.assertNotLocked(email, ip);
+			loginLockout.assertNotLocked(Scope.PASSWORD, email, ip);
 		} catch (ApiException exception) {
 			recordLogin("locked");
 			throw exception;
@@ -64,7 +65,7 @@ public class AuthService {
 		Optional<UserRow> found = userService.findByEmail(email.strip()).filter((user) -> !user.isDisabled());
 		boolean matches = passwordEncoder.matches(password, found.map(UserRow::getPasswordHash).orElse(dummyHash));
 		if (found.isEmpty() || !matches) {
-			loginLockout.recordFailure(email, ip);
+			loginLockout.recordFailure(Scope.PASSWORD, email, ip);
 			recordLogin("failure");
 			if (shouldAuditFailure(email, ip)) {
 				auditService.recordIndependently(AuditEvent.of(AuditAction.USER_LOGIN_FAILED)
@@ -72,7 +73,7 @@ public class AuthService {
 			}
 			throw new ApiException(HttpStatus.UNAUTHORIZED, "invalid_credentials", "Invalid email or password");
 		}
-		loginLockout.reset(email, ip);
+		loginLockout.reset(Scope.PASSWORD, email, ip);
 		recordLogin("success");
 		if (!found.get().isEmailVerified()) {
 			throw new ApiException(HttpStatus.FORBIDDEN, "email_not_verified", "Verify your email to sign in");

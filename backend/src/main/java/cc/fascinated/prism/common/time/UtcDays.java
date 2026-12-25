@@ -19,4 +19,12 @@ public final class UtcDays {
 	public static Instant startOfDay(LocalDate day) {
 		return day.atStartOfDay(ZoneOffset.UTC).toInstant();
 	}
+
+	public static LocalDate min(LocalDate first, LocalDate second) {
+		return first.isBefore(second) ? first : second;
+	}
+
+	public static LocalDate max(LocalDate first, LocalDate second) {
+		return first.isAfter(second) ? first : second;
+	}
 }

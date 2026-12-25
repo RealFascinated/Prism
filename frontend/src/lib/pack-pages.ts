@@ -17,7 +17,7 @@ export type PackPageProps = {
 }
 
 /** A dedicated project route a curated page is served from, such as the servers page. */
-export type PackPageRoute = keyof FileRoutesByTo
+type PackPageRoute = keyof FileRoutesByTo
 
 /** A page a game folder registers for one project type. */
 export type PackPage = {

@@ -4,7 +4,6 @@
 			"id": "tiered_storage",
 			"title": "Tiered storage",
 			"type": "row",
-			"collapsed": false,
 			"grid": {
 				"x": 0,
 				"y": 0,
@@ -32,7 +31,6 @@
 				"min_interval": "15s"
 			},
 			"display": {
-				"reduce": "last",
 				"format": "percent_unit",
 				"thresholds": [
 					{
@@ -62,7 +60,6 @@
 				"min_interval": "15s"
 			},
 			"display": {
-				"reduce": "last",
 				"format": "bytes"
 			},
 			"grid": {
@@ -85,8 +82,6 @@
 				"min_interval": "15s"
 			},
 			"display": {
-				"reduce": "last",
-				"format": "number"
 			},
 			"grid": {
 				"x": 12,
@@ -108,8 +103,6 @@
 				"min_interval": "15s"
 			},
 			"display": {
-				"reduce": "last",
-				"format": "number"
 			},
 			"grid": {
 				"x": 18,
@@ -159,7 +152,6 @@
 				"min_interval": "15s"
 			},
 			"display": {
-				"format": "number"
 			},
 			"grid": {
 				"x": 12,
@@ -229,7 +221,6 @@
 				"min_interval": "15s"
 			},
 			"display": {
-				"format": "number",
 				"series_name": "Entries"
 			},
 			"grid": {

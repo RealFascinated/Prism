@@ -22,7 +22,6 @@ import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -51,7 +50,7 @@ public class AccountEmailService {
 	public AccountEmailService(UserService userService, UserTokenService userTokenService, Mailer mailer,
 		SessionManager sessionManager, LoginLockout loginLockout, PasswordEncoder passwordEncoder,
 		PublicUrlProperties publicUrl, @Qualifier("applicationTaskExecutor") AsyncTaskExecutor backgroundExecutor,
-		PlatformTransactionManager transactionManager, AuditService auditService, AttemptThrottle attemptThrottle,
+		TransactionTemplate transactionTemplate, AuditService auditService, AttemptThrottle attemptThrottle,
 		AuthProperties authProperties) {
 		this.userService = userService;
 		this.userTokenService = userTokenService;
@@ -64,7 +63,7 @@ public class AccountEmailService {
 		this.auditService = auditService;
 		this.attemptThrottle = attemptThrottle;
 		this.throttle = authProperties.throttle();
-		this.transactionTemplate = new TransactionTemplate(transactionManager);
+		this.transactionTemplate = transactionTemplate;
 	}
 
 	/**

@@ -192,8 +192,6 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 		List<ValidatedMetric> events = collect(new ClickHouseStatsCollector(queryRunner, properties, clickHouseProperties), Instant.now());
 		sleeper.join();
 
-		assertThat(value(events, "clickhouse_queries_running")).isGreaterThanOrEqualTo(1.0);
-		assertThat(clickHouse.queryAll("SELECT value FROM system.metrics WHERE metric = 'Query'").getFirst()
-			.getLong(1)).as("a bare read counts itself").isGreaterThanOrEqualTo(1);
+		assertThat(value(events, "clickhouse_queries_running")).isEqualTo(1.0);
 	}
 }

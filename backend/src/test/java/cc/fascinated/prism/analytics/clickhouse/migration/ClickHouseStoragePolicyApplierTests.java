@@ -6,25 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import cc.fascinated.prism.support.ClickHouseTestDatabase;
 import cc.fascinated.prism.support.SharedClickHouse;
 import com.clickhouse.client.api.Client;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 class ClickHouseStoragePolicyApplierTests {
-
-	private static ClickHouseTestDatabase database;
-	private static Client client;
-
-	@BeforeAll
-	static void migrateOnce() {
-		database = ClickHouseTestDatabase.migrated(SharedClickHouse.tiered());
-		client = database.client();
-	}
-
-	@AfterAll
-	static void dropDatabase() {
-		database.close();
-	}
 
 	private static String policyOf(Client client, String table) {
 		return client.queryAll("SELECT storage_policy FROM system.tables WHERE database = currentDatabase() "
@@ -45,7 +29,8 @@ class ClickHouseStoragePolicyApplierTests {
 
 	@Test
 	void rejectsInvalidName() {
-		assertThatThrownBy(() -> new ClickHouseStoragePolicyApplier(client, "x'; DROP TABLE events").apply())
+		assertThatThrownBy(() -> new ClickHouseStoragePolicyApplier(ClickHouseTestDatabase.shared().client(),
+			"x'; DROP TABLE events").apply())
 			.isInstanceOf(IllegalStateException.class)
 			.hasMessageContaining("prism.clickhouse.storage-policy");
 	}

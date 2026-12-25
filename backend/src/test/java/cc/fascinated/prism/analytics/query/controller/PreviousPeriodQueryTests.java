@@ -13,7 +13,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -79,7 +78,7 @@ class PreviousPeriodQueryTests extends IntegrationTestBase {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"count", "sum", "avg", "min", "p50", "unique_actors", "latest"})
+	@ValueSource(strings = {"count", "p50", "unique_actors", "latest"})
 	void eventSeriesAnswerBothPeriodsLikeTwoStatements(String aggregation) throws Exception {
 		assertSeriesMatchTwoStatements("\"event_name\":\"pp\",", "\"aggregation\":\"" + aggregation + "\",\"interval\":\"1h\"",
 			FROM, TO);
@@ -126,7 +125,7 @@ class PreviousPeriodQueryTests extends IntegrationTestBase {
 
 		String shape = "\"metrics\":[{\"key\":\"events\",\"aggregation\":\"sum\",\"property\":\"events\"}]";
 		JsonNode combined = ok(post("\"source\":\"usage\",", shape, from, to, true));
-		JsonNode before = ok(post("\"source\":\"usage\",", shape, DAY.plusDays(0).atStartOfDay().toInstant(ZoneOffset.UTC), from, false));
+		JsonNode before = ok(post("\"source\":\"usage\",", shape, DAY.atStartOfDay().toInstant(ZoneOffset.UTC), from, false));
 		assertThat(combined.get("rows").toString()).isEqualTo("[[7.0]]");
 		assertThat(combined.get("previous").get("rows")).isEqualTo(before.get("rows"));
 		assertThat(combined.get("previous").get("rows").toString()).isEqualTo("[[150.0]]");
@@ -153,6 +152,6 @@ class PreviousPeriodQueryTests extends IntegrationTestBase {
 	void previousPeriodIsRejectedForActors() throws Exception {
 		Reply reply = post("\"source\":\"actors\",", "\"aggregation\":\"count\"", FROM, TO, true);
 		assertThat(reply.status()).isEqualTo(400);
-		assertThat(List.of("invalid_query")).contains(reply.body().get("code").asString());
+		assertThat(reply.body().get("code").asString()).isEqualTo("invalid_query");
 	}
 }

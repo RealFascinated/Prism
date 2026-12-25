@@ -4,7 +4,7 @@ import { AuthCard } from "@/components/auth-card"
 import { AuthLink } from "@/components/auth-link"
 import { EmailForm } from "@/components/email-form"
 import { api } from "@/lib/api"
-import { toApiError } from "@/lib/api-error"
+import { requireOk } from "@/lib/api-request"
 import { pageTitle } from "@/lib/page-title"
 
 export const Route = createFileRoute("/forgot-password")({
@@ -15,13 +15,9 @@ export const Route = createFileRoute("/forgot-password")({
 function ForgotPasswordPage() {
 	const forgotPassword = useMutation({
 		mutationFn: async (email: string) => {
-			const { error, response } = await api.POST(
-				"/api/v1/auth/forgot-password",
-				{ body: { email } }
+			requireOk(
+				await api.POST("/api/v1/auth/forgot-password", { body: { email } })
 			)
-			if (!response.ok) {
-				throw toApiError(error, response)
-			}
 		},
 	})
 
@@ -42,7 +38,6 @@ function ForgotPasswordPage() {
 			) : (
 				<EmailForm
 					submitLabel="Send reset link"
-					pendingLabel="Sending…"
 					isPending={forgotPassword.isPending}
 					error={forgotPassword.error}
 					onSubmit={(email) => forgotPassword.mutate(email)}

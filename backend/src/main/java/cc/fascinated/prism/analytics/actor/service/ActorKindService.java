@@ -17,11 +17,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -113,6 +113,29 @@ public class ActorKindService {
 	}
 
 	/**
+	 * @return the error for an actor kind the project does not enable
+	 */
+	public static ApiException unknownActorKind() {
+		return new ApiException(HttpStatus.BAD_REQUEST, "unknown_actor_kind", "actor_kind is not enabled for this project");
+	}
+
+	/**
+	 * Reads the published rules of one kind, which the project must enable.
+	 *
+	 * @param projectId the project, which must come from the authenticated session, never the request
+	 * @param kind the kind name to read
+	 * @return the published rules of the kind
+	 * @throws ApiException 400 {@code unknown_actor_kind} when the project does not enable the kind
+	 */
+	public ActorRules require(UUID projectId, String kind) {
+		ActorRules rules = resolve(projectId, List.of(kind)).get(kind);
+		if (rules == null) {
+			throw unknownActorKind();
+		}
+		return rules;
+	}
+
+	/**
 	 * Reads the published rules of the requested kinds. Kinds the project has not enabled are left out of the result.
 	 *
 	 * @param projectId the project, which must come from the authenticated session, never the request
@@ -185,14 +208,6 @@ public class ActorKindService {
 
 	private ActorKindResponse toResponse(ActorKindRow row) {
 		return ActorKindResponse.of(row, readRules(row.getRules()));
-	}
-
-	private ActorRules readRules(JsonNode rules) {
-		try {
-			return objectMapper.treeToValue(rules, ActorRules.class);
-		} catch (JacksonException exception) {
-			throw new IllegalStateException("Stored actor rules cannot be read", exception);
-		}
 	}
 
 	private ActorRules readRules(String rulesJson) {

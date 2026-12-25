@@ -26,7 +26,7 @@ final class ProxyUpdateInstallerTest {
 
 		InstallOutcome outcome = new ProxyUpdateInstaller(runningJar, log, hooks::add).install("1.2.0", verifiedJar);
 
-		Assertions.assertEquals(new InstallOutcome.Installed(runningJar), outcome);
+		Assertions.assertInstanceOf(InstallOutcome.Installed.class, outcome);
 		Assertions.assertEquals("old jar", Files.readString(runningJar));
 		Assertions.assertEquals(1, hooks.size());
 		hooks.getFirst().run();

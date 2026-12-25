@@ -12,9 +12,6 @@ import java.util.Map;
  */
 public final class ActorSampleSql {
 
-	private ActorSampleSql() {
-	}
-
 	/**
 	 * Builds the sample statement. It returns the largest groups by sample count, with each group's known flag and value,
 	 * its distinct actor count, its sample count and the median and 95th percentile of the values. The Unknown group is
@@ -35,7 +32,7 @@ public final class ActorSampleSql {
 		Map<String, Object> parameters = new HashMap<>(ActorSql.parameters(plan, scan));
 		parameters.put("sampleEventName", eventName);
 		parameters.put("maxGroups", maxGroups);
-		String sql = "WITH acquisition AS (" + ActorAcquisitionSql.relation(dimension, scan) + "), "
+		String sql = "WITH acquisition AS (" + ActorAcquisitionSql.relation(dimension) + "), "
 			+ "samples AS (SELECT actor_id, accurateCastOrNull(properties." + ClickHouseSql.quoteIdentifier(property)
 			+ ", 'Float64') AS sample_value FROM events "
 			+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "

@@ -3,7 +3,6 @@ import { api } from "../api"
 import { requireData } from "../api-request"
 import { queryKeys } from "./keys"
 
-/** Metrics of the project whose name starts with `prefix`. */
 export function metricsQuery(projectId: string, prefix = "", limit = 200) {
 	return queryOptions({
 		queryKey: queryKeys.metrics(projectId, prefix, limit),
@@ -34,7 +33,6 @@ export function metricLabelsQuery(projectId: string, metric: string) {
 	})
 }
 
-/** Values of one label of a metric that start with `prefix`. */
 export function metricLabelValuesQuery(
 	projectId: string,
 	metric: string,

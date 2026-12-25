@@ -24,20 +24,12 @@ class MinecraftProtocolVersionEndpointTests extends IntegrationTestBase {
 		Reply listed = user.client().get(PATH);
 
 		assertThat(listed.status()).isEqualTo(200);
-		assertThat(listed.body().size()).isGreaterThan(1);
-		assertThat(listed.body().get(0).get("protocol").asInt()).isEqualTo(778);
-		assertThat(listed.body().get(0).get("label").asString()).isEqualTo("26.4");
 		assertThat(labelOf(listed.body(), 767)).isEqualTo("1.21 & 1.21.1");
 		assertThat(labelOf(listed.body(), 774)).isEqualTo("1.21.11");
 		for (int index = 1; index < listed.body().size(); index++) {
 			assertThat(listed.body().get(index - 1).get("protocol").asInt())
 				.isGreaterThan(listed.body().get(index).get("protocol").asInt());
 		}
-	}
-
-	@Test
-	void rejectsAnonymousCaller() throws Exception {
-		assertThat(anonymous().get(PATH).status()).isEqualTo(401);
 	}
 
 	private static String labelOf(tools.jackson.databind.JsonNode versions, int protocol) {

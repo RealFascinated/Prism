@@ -3,10 +3,12 @@ import { SettingsRow } from "@/components/settings-row"
 import { Link, useParams } from "@tanstack/react-router"
 import { CheckIcon, LoaderIcon } from "lucide-react"
 import type { ReactNode } from "react"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { CopyButton } from "@/components/copy-button"
-import { CreateApiKeyDialog } from "@/components/create-api-key-dialog"
-import { SecretRevealDialog } from "@/components/secret-reveal-dialog"
+import {
+	ApiKeyCreation,
+	useApiKeyCreation,
+} from "@/components/api-key-creation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import {
@@ -14,7 +16,6 @@ import {
 	pluginPlatforms,
 } from "@/components/games/minecraft/plugin-downloads"
 import { useMinecraftOnboarding } from "@/lib/queries/minecraft-onboarding"
-import { projectIsAdmin } from "@/lib/entities"
 import { useProject } from "@/lib/use-project"
 
 function Step({ number, children }: { number: number; children: ReactNode }) {
@@ -36,19 +37,22 @@ function Step({ number, children }: { number: number; children: ReactNode }) {
  *
  * @param props.connected true once a server has registered with the project
  */
-export function OnboardingCard({ connected }: { connected: boolean }) {
+function OnboardingCard({ connected }: { connected: boolean }) {
 	const { orgSlug, projectSlug } = useParams({
 		from: "/_app/$orgSlug/$projectSlug",
 	})
 	const { project } = useProject(orgSlug, projectSlug)
-	const [createOpen, setCreateOpen] = useState(false)
-	const [createdKey, setCreatedKey] = useState<string>()
-	const [apiKey, setApiKey] = useState<string>()
+	const {
+		archived,
+		canCreateKey,
+		createOpen,
+		setCreateOpen,
+		apiKey,
+		setApiKey,
+	} = useApiKeyCreation(project)
 	if (!project) {
 		return null
 	}
-	const archived = !!project.archivedAt
-	const canCreateKey = projectIsAdmin(project) && !archived
 	const placeholder = apiKey ?? "<api_key>"
 	return (
 		<Card>
@@ -133,22 +137,12 @@ export function OnboardingCard({ connected }: { connected: boolean }) {
 					</Step>
 				</ol>
 			</CardContent>
-			<CreateApiKeyDialog
+			<ApiKeyCreation
 				projectId={project.id}
 				open={createOpen}
 				onOpenChange={setCreateOpen}
-				onCreated={(key) => {
-					setCreatedKey(key)
-					setApiKey(key)
-				}}
+				onCreated={setApiKey}
 				defaultName="Minecraft plugin"
-				defaultKind="SECRET"
-			/>
-			<SecretRevealDialog
-				title="Your new API key"
-				secret={createdKey}
-				copyLabel="Copy key"
-				onClose={() => setCreatedKey(undefined)}
 			/>
 		</Card>
 	)
@@ -171,11 +165,9 @@ export function MinecraftOnboardingGate({
 }) {
 	const { isNew, hasServer } = useMinecraftOnboarding(projectId)
 	const [showedCard, setShowedCard] = useState(false)
-	useEffect(() => {
-		if (isNew) {
-			setShowedCard(true)
-		}
-	}, [isNew])
+	if (isNew && !showedCard) {
+		setShowedCard(true)
+	}
 	if (!isNew && !showedCard) {
 		return children
 	}

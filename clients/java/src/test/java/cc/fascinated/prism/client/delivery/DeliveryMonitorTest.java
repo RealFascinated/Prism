@@ -62,9 +62,6 @@ class DeliveryMonitorTest {
 		return Duration.between(now.get(), monitor.nextAttemptAt());
 	}
 
-	/**
-	 * Each repeated fault doubles the wait from the state's base, capped at five minutes.
-	 */
 	@ParameterizedTest
 	@CsvSource({"UNAUTHORIZED,60", "INVALID_URL,60", "UNREACHABLE,30", "TEMPORARILY_UNAVAILABLE,30"})
 	void repeatedFaultsDoubleTheWaitUpToFiveMinutes(ConnectionState state, long baseSeconds) {

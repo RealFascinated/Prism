@@ -1,11 +1,7 @@
 import { DownloadIcon } from "lucide-react"
 import { CopyButton } from "@/components/copy-button"
 import { Button } from "@/components/ui/button"
-import {
-	recoveryCodesFileName,
-	recoveryCodesFileText,
-	recoveryCodesText,
-} from "@/lib/two-factor"
+import { recoveryCodesFileName, recoveryCodesFileText } from "@/lib/two-factor"
 
 function downloadCodes(codes: string[]) {
 	const url = URL.createObjectURL(
@@ -27,7 +23,7 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
 				))}
 			</ul>
 			<div className="flex gap-2">
-				<CopyButton text={recoveryCodesText(codes)} label="Copy" />
+				<CopyButton text={codes.join("\n")} label="Copy" />
 				<Button
 					type="button"
 					variant="outline"

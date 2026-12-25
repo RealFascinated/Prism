@@ -71,11 +71,7 @@ export function ApiKeysSection({ projectId, canEdit }: ApiKeysSectionProps) {
 			/>
 			<ConfirmDialog
 				open={revoking !== undefined}
-				onOpenChange={(open) => {
-					if (!open) {
-						setRevoking(undefined)
-					}
-				}}
+				onOpenChange={() => setRevoking(undefined)}
 				title="Revoke this key?"
 				description={`Apps using "${revoking?.name}" stop being able to send events right away. This cannot be undone.`}
 				confirmLabel="Revoke key"

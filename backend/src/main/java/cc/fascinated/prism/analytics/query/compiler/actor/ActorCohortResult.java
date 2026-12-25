@@ -14,8 +14,7 @@ import java.time.LocalDate;
  * @param retainedActors cohort members active exactly {@code horizon} days after the day
  * @param retention      retained actors divided by the cohort size, in [0, 1]
  * @param churn          baseline actors absent through the horizon divided by the baseline; only for the {@code all} group
- * @param provisional    whether the day is not yet settled at the watermark
  */
 public record ActorCohortResult(LocalDate day, int horizon, String groupState, String groupValue, Long cohortSize,
-	Long retainedActors, Double retention, Double churn, boolean provisional) {
+	Long retainedActors, Double retention, Double churn) {
 }

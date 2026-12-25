@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { CreateNamedDialog } from "@/components/create-named-dialog"
 import { api } from "@/lib/api"
-import { toApiError } from "@/lib/api-error"
+import { requireData } from "@/lib/api-request"
 import { queryKeys } from "@/lib/queries/keys"
 
 type CreateOrgDialogProps = {
@@ -22,12 +22,11 @@ export function CreateOrgDialog({ open, onOpenChange }: CreateOrgDialogProps) {
 			description="Organisations group your projects and people."
 			submitLabel="Create organisation"
 			create={async (values) => {
-				const { data, error, response } = await api.POST("/api/v1/orgs", {
-					body: values,
-				})
-				if (!data) {
-					throw toApiError(error, response)
-				}
+				const data = requireData(
+					await api.POST("/api/v1/orgs", {
+						body: values,
+					})
+				)
 				await queryClient.invalidateQueries({ queryKey: queryKeys.orgs() })
 				return { slug: data.slug }
 			}}

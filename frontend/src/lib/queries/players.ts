@@ -1,7 +1,7 @@
 import { gamePlaceholder } from "./game-placeholder"
 import { queryOptions } from "@tanstack/react-query"
 import type { components } from "@/api/schema"
-import { type TimeRange } from "../time-range"
+import { type TimeRange, unitMs } from "../time-range"
 import {
 	fetchGameAnalytics,
 	type GameAnalyticsRequest,
@@ -11,12 +11,12 @@ import { api } from "../api"
 import { requireData } from "../api-request"
 import { queryKeys } from "./keys"
 import { resolveAt } from "./server-analytics"
+import { numberOrNull } from "../numbers"
 
-/** The actor kind a player is stored as. */
 export const playerKind = "player"
 
 /** The horizon of the retention card: how many players came back by day 7 after their first entry. */
-export const retentionHorizonDays = 7
+const retentionHorizonDays = 7
 
 /** Bucket width of the daily series, in seconds. */
 export const dailyBucketSeconds = 86_400
@@ -51,7 +51,7 @@ export type PlayerMetric = (typeof playerMetric)[keyof typeof playerMetric]
  */
 export const unknownGroup = "unknown"
 export const unattributedGroup = "unattributed"
-export const otherGroup = "other"
+const otherGroup = "other"
 
 /**
  * A query without its range: the page resolves the range when the query runs, so a refresh reads
@@ -192,16 +192,6 @@ export function playerQuery(
 }
 
 /**
- * A number from an answer, or null when the value is missing or not finite. Unknown values stay
- * unknown: they are never read as zero.
- *
- * @param value one cell or point of an answer
- */
-export function numberOrNull(value: unknown): number | null {
-	return typeof value === "number" && Number.isFinite(value) ? value : null
-}
-
-/**
  * The values of one metric's series, one per bucket, oldest first. Empty when the answer has no
  * series for the metric.
  *
@@ -210,7 +200,7 @@ export function numberOrNull(value: unknown): number | null {
  */
 export function seriesValues(
 	response: GameAnalyticsResponse,
-	metric: PlayerMetric
+	metric: string
 ): (number | null)[] {
 	const series = response.series?.find((line) => line.metric === metric)
 	return series ? series.values.map(numberOrNull) : []
@@ -220,12 +210,15 @@ export function seriesValues(
  * The figures of a whole-range table with one row: a map from column key to value. Missing rows
  * give null figures, not zeros.
  *
- * @param response a table answer without groups
+ * @param response a table answer without groups, or undefined while it loads
  */
 export function tableFigures(
-	response: GameAnalyticsResponse
+	response: GameAnalyticsResponse | undefined
 ): Map<string, number | null> {
 	const figures = new Map<string, number | null>()
+	if (!response) {
+		return figures
+	}
 	const row = response.rows?.[0] ?? []
 	;(response.columns ?? []).forEach((column, index) => {
 		figures.set(column.key, numberOrNull(row[index]))
@@ -233,7 +226,6 @@ export function tableFigures(
 	return figures
 }
 
-/** One group of an acquisition table: an entrant group with its cohort figures. */
 export type EntrantGroup = {
 	/** The group as the answer names it: a value, or one of the group states above. */
 	group: string
@@ -318,36 +310,6 @@ export function groupLabelOf(group: string): string {
 	return group
 }
 
-/** What a retention figure shows: a value, a pending figure for an immature cohort, or unknown. */
-export type RetentionFigure =
-	| { state: "value"; value: number }
-	| { state: "pending" }
-	| { state: "unknown" }
-
-/**
- * The retention of one group. A cohort whose horizon has not passed is pending, and an empty or
- * unknown cohort is unknown; neither is shown as 0%.
- *
- * @param group the group's cohort figures
- */
-export function retentionFigure(group: {
-	cohortSize: number | null
-	retention: number | null
-	immatureCohorts: number | null
-}): RetentionFigure {
-	if (
-		group.retention !== null &&
-		group.cohortSize !== null &&
-		group.cohortSize > 0
-	) {
-		return { state: "value", value: group.retention }
-	}
-	if (group.immatureCohorts !== null && group.immatureCohorts > 0) {
-		return { state: "pending" }
-	}
-	return { state: "unknown" }
-}
-
 /**
  * Whether the answer's history is still being built, so its figures are not complete yet.
  *
@@ -381,7 +343,6 @@ export const distributionMeasure = {
 export type DistributionMeasure =
 	(typeof distributionMeasure)[keyof typeof distributionMeasure]
 
-/** One answer of a distribution query. */
 export type ActorDistribution = NonNullable<
 	GameAnalyticsResponse["distribution"]
 >
@@ -390,10 +351,10 @@ export type ActorDistribution = NonNullable<
 export type ActivityGridCell = NonNullable<ActorDistribution["grid"]>[number]
 
 /** The weekdays of the activity grid, Monday first, ISO numbered from 1. */
-export const weekdayCount = 7
+const weekdayCount = 7
 
 /** The UTC hours of the activity grid. */
-export const hourCount = 24
+const hourCount = 24
 
 /**
  * A distribution query of the page: the measure over the player scope. A distribution takes no
@@ -497,7 +458,7 @@ export function activityMatrix(
 }
 
 /** The join event: each visit's entry, where the entry owner reports the client facts. */
-export const joinEvent = "network.join"
+const joinEvent = "network.join"
 
 /** The join property holding the protocol number of the client. Absent when unknown. */
 export const clientVersionProperty = "version"
@@ -506,11 +467,11 @@ export const clientVersionProperty = "version"
 export const clientBrandProperty = "client_brand"
 
 /** The heartbeat event that carries the sampled ping, and the numeric property it samples. */
-export const pingEvent = "player.heartbeat"
-export const pingProperty = "ping_ms"
+const pingEvent = "player.heartbeat"
+const pingProperty = "ping_ms"
 
 /** The acquisition dimension the ping sample groups players by. */
-export const pingDimension = "country"
+const pingDimension = "country"
 
 /**
  * The fewest ping samples a group needs before its percentiles are shown. A thinner group reads
@@ -559,12 +520,11 @@ export function pingTemplate(
 	}
 }
 
-/** A protocol version the backend names: its protocol number and its release label. */
 export type ProtocolVersion =
 	components["schemas"]["MinecraftProtocolVersionResponse"]
 
 /** The static protocol version list changes only with a server release, so it is kept for a day. */
-const protocolVersionsStaleMs = 24 * 60 * 60 * 1000
+const protocolVersionsStaleMs = unitMs.d
 
 /**
  * The protocol versions the backend knows, newest first. The list is the same for every project.
@@ -652,11 +612,9 @@ export function protocolLabelOf(
 	)
 }
 
-/** The sample answer of a ping query, and one acquisition group of it. */
 type ActorSample = components["schemas"]["ActorSample"]
 type ActorSampleGroup = components["schemas"]["ActorSampleGroup"]
 
-/** The state of a ping sample: still building, nothing to show, or groups to show. */
 export type PingState = "processing" | "empty" | "ready"
 
 /**
@@ -675,7 +633,6 @@ export function pingStateOf(sample: ActorSample): PingState {
 	return "ready"
 }
 
-/** What a ping group shows: its median and 95th percentile, too few samples, or unknown. */
 export type PingFigure =
 	| { state: "value"; median: number; p95: number }
 	| { state: "too_few" }
@@ -703,7 +660,6 @@ export function pingFigureOf(group: ActorSampleGroup): PingFigure {
 	return { state: "value", median, p95 }
 }
 
-/** One row of the ping table: its group, its players, its samples and its figure. */
 export type PingRow = {
 	value: string | null
 	actors: number

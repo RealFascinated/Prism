@@ -1,5 +1,7 @@
 package cc.fascinated.prism.analytics.actor.service.maintenance;
 
+import static cc.fascinated.prism.support.ActorFixtures.bindingRows;
+import static cc.fascinated.prism.support.ActorFixtures.daysAgo;
 import static cc.fascinated.prism.support.SessionFixtures.KIND;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -14,22 +16,17 @@ import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
 import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
 import cc.fascinated.prism.analytics.clickhouse.maintenance.ClickHouseMutations;
-import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseTimestamps;
+import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
 import cc.fascinated.prism.tenancy.project.service.ProjectCleanupService;
 import com.clickhouse.client.api.Client;
-import com.clickhouse.client.api.query.GenericRecord;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -63,9 +60,6 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 	private ObjectMapper objectMapper;
 
 	@Autowired
-	private JdbcTemplate jdbcTemplate;
-
-	@Autowired
 	private Client client;
 
 	/**
@@ -79,10 +73,10 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 
 		firstTouchMaintenance.install(projectId);
 
-		Map<String, String> touches = touches(projectId, KIND, "a1");
+		Map<String, String> touches = ActorFixtures.firstTouches(client, projectId, KIND, "a1");
 		assertThat(touches.get("join_host")).isEqualTo("1:first.example");
 		assertThat(touches.get("country")).isEqualTo("1:GB");
-		assertThat(bindingRows(projectId)).isEqualTo(2L);
+		assertThat(bindingRows(client, projectId)).isEqualTo(2L);
 	}
 
 	/**
@@ -94,12 +88,12 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 		UUID projectId = minecraftProject(365);
 		insertJoin(projectId, KIND, "a7", daysAgo(5), 365, "{\"join_host\":\"later.example\"}");
 		firstTouchMaintenance.install(projectId);
-		assertThat(touches(projectId, KIND, "a7").get("join_host")).isEqualTo("1:later.example");
+		assertThat(ActorFixtures.firstTouches(client, projectId, KIND, "a7").get("join_host")).isEqualTo("1:later.example");
 
 		insertJoin(projectId, KIND, "a7", daysAgo(10), 365, "{\"join_host\":\"earlier.example\"}");
 		firstTouchMaintenance.install(projectId);
 
-		assertThat(touches(projectId, KIND, "a7").get("join_host")).isEqualTo("1:earlier.example");
+		assertThat(ActorFixtures.firstTouches(client, projectId, KIND, "a7").get("join_host")).isEqualTo("1:earlier.example");
 	}
 
 	/**
@@ -115,8 +109,8 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 
 		firstTouchMaintenance.install(projectId);
 
-		assertThat(touches(projectId, KIND, "a9").get("join_host")).isEqualTo("1:mine.example");
-		assertThat(touches(projectId, OTHER_KIND, "a9").get("join_host")).isEqualTo("1:theirs.example");
+		assertThat(ActorFixtures.firstTouches(client, projectId, KIND, "a9").get("join_host")).isEqualTo("1:mine.example");
+		assertThat(ActorFixtures.firstTouches(client, projectId, OTHER_KIND, "a9").get("join_host")).isEqualTo("1:theirs.example");
 	}
 
 	/**
@@ -128,12 +122,12 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 		insertJoin(projectId, KIND, "a3", daysAgo(40), 365, "{\"join_host\":\"old.example\"}");
 		insertJoin(projectId, KIND, "a3", daysAgo(10), 365, "{\"join_host\":\"kept.example\"}");
 		firstTouchMaintenance.install(projectId);
-		assertThat(touches(projectId, KIND, "a3").get("join_host")).isEqualTo("1:old.example");
+		assertThat(ActorFixtures.firstTouches(client, projectId, KIND, "a3").get("join_host")).isEqualTo("1:old.example");
 
 		jdbcTemplate.update("UPDATE projects SET retention_days = 30 WHERE id = ?", projectId);
 		projectCleanupService.applyRetention(projectId);
 
-		assertThat(touches(projectId, KIND, "a3").get("join_host")).isEqualTo("1:kept.example");
+		assertThat(ActorFixtures.firstTouches(client, projectId, KIND, "a3").get("join_host")).isEqualTo("1:kept.example");
 	}
 
 	/**
@@ -146,12 +140,12 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 		firstTouchMaintenance.install(projectId);
 		new ClickHouseMutations(client).run("ALTER TABLE actor_first_touch DELETE WHERE project_id = "
 			+ "{projectId:UUID}", Map.of("projectId", projectId.toString()));
-		assertThat(touches(projectId, KIND, "a4")).isEmpty();
+		assertThat(ActorFixtures.firstTouches(client, projectId, KIND, "a4")).isEmpty();
 
 		jdbcTemplate.update("UPDATE projects SET retention_days = 365 WHERE id = ?", projectId);
 		projectCleanupService.applyRetention(projectId);
 
-		assertThat(touches(projectId, KIND, "a4")).isEmpty();
+		assertThat(ActorFixtures.firstTouches(client, projectId, KIND, "a4")).isEmpty();
 	}
 
 	/**
@@ -172,7 +166,7 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 		ActorKindRow row = actorKindRepository.findOfProject(projectId, KIND).orElseThrow();
 		assertThat(row.isFenced()).isFalse();
 		assertThat(row.getEpoch()).isEqualTo(epochBefore);
-		assertThat(bindingRows(projectId)).isZero();
+		assertThat(bindingRows(client, projectId)).isZero();
 	}
 
 	/**
@@ -216,10 +210,6 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 				new Acquisition("country", ValueFormat.ISO_ALPHA2, 2, null, null)), null);
 	}
 
-	private static long daysAgo(int days) {
-		return Instant.now().minus(days, ChronoUnit.DAYS).toEpochMilli();
-	}
-
 	/**
 	 * Inserts a first-activity event with an explicit receipt time, so two events can tie on both times.
 	 *
@@ -232,37 +222,7 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 	 */
 	private void insertJoin(UUID projectId, String actorKind, String actorId, long timestampMillis, int retentionDays,
 		String properties) {
-		String timestamp = ClickHouseTimestamps.FORMATTER.format(Instant.ofEpochMilli(timestampMillis));
-		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, received_at, "
-			+ "retention_days, properties) VALUES ('" + projectId + "', '" + actorKind + "', '" + FIRST_ACTIVITY_EVENT
-			+ "', '" + actorId + "', '" + timestamp + "', '" + timestamp + "', " + retentionDays + ", '" + properties
-			+ "')").join();
-	}
-
-	private long bindingRows(UUID projectId) {
-		return client.queryAll("SELECT count() AS row_count FROM actor_touch_bindings "
-			+ "WHERE project_id = {projectId:UUID}", Map.of("projectId", projectId.toString())).getFirst()
-			.getLong("row_count");
-	}
-
-	/**
-	 * Reads the merged first touch of each dimension for one actor, as {@code present:value}.
-	 *
-	 * @param projectId the project
-	 * @param actorKind the actor kind
-	 * @param actorId the actor
-	 * @return the touch per dimension, empty when the actor has none
-	 */
-	private Map<String, String> touches(UUID projectId, String actorKind, String actorId) {
-		List<GenericRecord> records = client.queryAll("SELECT dimension, "
-			+ "concat(toString(tupleElement(argMinMerge(first_state), 1)), ':', tupleElement(argMinMerge(first_state), 2)) "
-			+ "AS touch FROM actor_first_touch WHERE project_id = {projectId:UUID} "
-			+ "AND actor_kind = {actorKind:String} AND actor_id = {actorId:String} AND revision = 1 GROUP BY dimension",
-			Map.of("projectId", projectId.toString(), "actorKind", actorKind, "actorId", actorId));
-		Map<String, String> touches = new HashMap<>();
-		for (GenericRecord record : records) {
-			touches.put(record.getString("dimension"), record.getString("touch"));
-		}
-		return touches;
+		ActorFixtures.insertEvent(client, projectId, actorKind, FIRST_ACTIVITY_EVENT, actorId, timestampMillis,
+			timestampMillis, properties, retentionDays);
 	}
 }

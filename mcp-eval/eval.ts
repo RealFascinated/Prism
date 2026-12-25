@@ -26,10 +26,8 @@ interface SavedDashboard {
 }
 
 interface PromptResult {
-	prompt: string;
 	toolCalls: number;
 	toolErrors: number;
-	saved: SavedDashboard | undefined;
 	valid: boolean;
 	detail: string;
 }
@@ -135,10 +133,10 @@ async function runPrompt(
 	}
 
 	if (!saved) {
-		return { prompt, toolCalls, toolErrors, saved, valid: false, detail: "no dashboard was saved" };
+		return { toolCalls, toolErrors, valid: false, detail: "no dashboard was saved" };
 	}
 	const verdict = await verify(client, saved);
-	return { prompt, toolCalls, toolErrors, saved, ...verdict };
+	return { toolCalls, toolErrors, ...verdict };
 }
 
 async function main(): Promise<void> {

@@ -41,11 +41,11 @@ class ApiKeyEndpointTests extends IntegrationTestBase {
 		assertThat(created.status()).isEqualTo(201);
 		String key = created.body().get("key").asString();
 		assertThat(key).startsWith("prism_sk_").hasSizeGreaterThan(40);
-		JsonKey details = new JsonKey(created.body().get("apiKey"));
-		assertThat(key).startsWith(details.prefix());
+		tools.jackson.databind.JsonNode details = created.body().get("apiKey");
+		assertThat(key).startsWith(details.get("keyPrefix").asString());
 
 		byte[] storedHash = jdbcTemplate.queryForObject("SELECT key_hash FROM api_keys WHERE id = ?", byte[].class,
-			UUID.fromString(details.id()));
+			UUID.fromString(details.get("id").asString()));
 		assertThat(Arrays.equals(storedHash, HashUtils.sha256(key))).isTrue();
 
 		Reply list = owner.client().get(keysPath());
@@ -115,16 +115,5 @@ class ApiKeyEndpointTests extends IntegrationTestBase {
 		assertThat(ingestStatus(key)).isEqualTo(403);
 		owner.client().post("/api/v1/projects/" + projectId + "/unarchive", null);
 		assertThat(ingestStatus(key)).isEqualTo(200);
-	}
-
-	private record JsonKey(tools.jackson.databind.JsonNode node) {
-
-		String id() {
-			return node.get("id").asString();
-		}
-
-		String prefix() {
-			return node.get("keyPrefix").asString();
-		}
 	}
 }

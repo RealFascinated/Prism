@@ -81,9 +81,6 @@ public class RecoveryCodeService {
 		return recoveryCodeRepository.countUnused(userId);
 	}
 
-	/**
-	 * Deletes every recovery code of a user.
-	 */
 	@Transactional
 	public void deleteAll(UUID userId) {
 		recoveryCodeRepository.deleteAllOfUser(userId);

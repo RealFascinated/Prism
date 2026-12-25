@@ -21,7 +21,6 @@ const tileColors = [
 type ProjectIconProps = {
 	project: { id?: string; name?: string; iconUpdatedAt?: string }
 	size?: keyof typeof sizeClasses
-	className?: string
 }
 
 function initialsOf(name: string | undefined) {
@@ -43,21 +42,13 @@ function tileColorOf(id: string | undefined) {
 	return tileColors[hash % tileColors.length]
 }
 
-export function ProjectIcon({
-	project,
-	size = "md",
-	className,
-}: ProjectIconProps) {
+export function ProjectIcon({ project, size = "md" }: ProjectIconProps) {
 	if (project.iconUpdatedAt) {
 		return (
 			<img
 				src={`/api/v1/projects/${project.id}/icon?v=${encodeURIComponent(project.iconUpdatedAt)}`}
 				alt=""
-				className={cn(
-					"shrink-0 bg-muted object-cover",
-					sizeClasses[size],
-					className
-				)}
+				className={cn("shrink-0 bg-muted object-cover", sizeClasses[size])}
 			/>
 		)
 	}
@@ -67,8 +58,7 @@ export function ProjectIcon({
 			className={cn(
 				"flex shrink-0 items-center justify-center font-semibold",
 				tileColorOf(project.id),
-				sizeClasses[size],
-				className
+				sizeClasses[size]
 			)}
 		>
 			{initialsOf(project.name)}

@@ -1,9 +1,8 @@
 package cc.fascinated.prism.common.time;
 
+import static cc.fascinated.prism.support.Problems.assertApiError;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import cc.fascinated.prism.common.exception.ApiException;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +20,6 @@ class RelativeTimesTests {
 
 	@Test
 	void rejectsOtherText() {
-		assertThatThrownBy(() -> RelativeTimes.resolve("yesterday", NOW)).isInstanceOfSatisfying(ApiException.class,
-			(exception) -> assertThat(exception.getCode()).isEqualTo("invalid_time"));
+		assertApiError(() -> RelativeTimes.resolve("yesterday", NOW), "invalid_time");
 	}
 }

@@ -7,7 +7,7 @@ import { eventNamesQuery, recentEventCountQuery } from "./events"
 import { metricsQuery } from "./metrics"
 
 /** How often a project with no data re-checks for its first event. */
-export const firstEventPollIntervalMs = 10_000
+const firstEventPollIntervalMs = 10_000
 
 /** The answers the onboarding check reads; undefined while one is still loading. */
 export type ProjectOnboardingAnswers = {

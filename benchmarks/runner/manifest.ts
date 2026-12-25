@@ -1,8 +1,8 @@
-import { createClient } from "@clickhouse/client";
 import { existsSync, readFileSync } from "node:fs";
 import { cpus, release, totalmem } from "node:os";
-import { API_URL, BACKEND_PID_FILE, CLICKHOUSE, REPOSITORY_ROOT, type RunParameters } from "./config.ts";
+import { API_URL, BACKEND_PID_FILE, REPOSITORY_ROOT, type RunParameters } from "./config.ts";
 import { COUNT_PROJECT_EVENTS } from "../seed/sql.ts";
+import { queryTotal } from "../seed/clickhouse.ts";
 import type { SeedFile } from "../seed/seed-file.ts";
 import type { RunEventCounts } from "./aggregate.ts";
 
@@ -34,29 +34,13 @@ async function git(...args: string[]): Promise<string> {
 }
 
 /** JVM arguments of the running backend, taken from its command line (everything before `-jar`). */
-export function jvmFlags(): string[] {
+function jvmFlags(): string[] {
 	if (!existsSync(BACKEND_PID_FILE)) {
 		return [];
 	}
 	const pid = readFileSync(BACKEND_PID_FILE, "utf8").trim();
 	const arguments_ = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").filter(Boolean);
 	return arguments_.slice(1, arguments_.indexOf("-jar"));
-}
-
-async function projectEvents(projectId: string): Promise<number> {
-	const client = createClient({
-		url: CLICKHOUSE.url,
-		username: CLICKHOUSE.username,
-		password: CLICKHOUSE.password,
-		database: CLICKHOUSE.database,
-	});
-	try {
-		const result = await client.query({ query: COUNT_PROJECT_EVENTS, query_params: { projectId }, format: "JSONEachRow" });
-		const [row] = await result.json<{ total: string }>();
-		return Number(row.total);
-	} finally {
-		await client.close();
-	}
 }
 
 async function k6Version(k6Binary: string): Promise<string> {
@@ -77,7 +61,7 @@ export async function buildManifest(
 	const [gitSha, status, events, k6] = await Promise.all([
 		git("rev-parse", "HEAD"),
 		git("status", "--porcelain", "--", "backend"),
-		projectEvents(seed.projects[parameters.size].id),
+		queryTotal(COUNT_PROJECT_EVENTS, seed.projects[parameters.size].id),
 		k6Version(k6Binary),
 	]);
 	return {

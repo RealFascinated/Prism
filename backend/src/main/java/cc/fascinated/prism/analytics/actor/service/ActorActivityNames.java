@@ -3,7 +3,6 @@ package cc.fascinated.prism.analytics.actor.service;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -36,11 +35,6 @@ public class ActorActivityNames {
 
 	private final Client client;
 
-	/**
-	 * Creates the writer.
-	 *
-	 * @param client the default ClickHouse client
-	 */
 	public ActorActivityNames(Client client) {
 		this.client = client;
 	}
@@ -82,12 +76,7 @@ public class ActorActivityNames {
 	 * @param removedNames the names that were active before and are not now
 	 */
 	private void write(UUID projectId, String kind, long revision, List<String> addedNames, List<String> removedNames) {
-		Map<String, Object> parameters = new HashMap<>();
-		parameters.put("projectId", projectId.toString());
-		parameters.put("actorKind", kind);
-		parameters.put("revision", revision);
-		parameters.put("addedNames", addedNames);
-		parameters.put("removedNames", removedNames);
-		client.execute(WRITE_NAMES, parameters).join();
+		client.execute(WRITE_NAMES, Map.of("projectId", projectId.toString(), "actorKind", kind, "revision", revision,
+			"addedNames", addedNames, "removedNames", removedNames)).join();
 	}
 }

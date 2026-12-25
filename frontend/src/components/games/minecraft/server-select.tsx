@@ -12,6 +12,29 @@ import type { MinecraftServer } from "@/lib/queries/servers"
 export const allServers = "all"
 
 /**
+ * The labels of the servers by ID, without the "All servers" entry. Two servers that share a name
+ * are told apart by the start of their ID.
+ *
+ * @param servers the servers to label
+ */
+export function namedServerOptionsOf(
+	servers: readonly MinecraftServer[]
+): Record<string, string> {
+	const nameCounts = new Map<string, number>()
+	for (const server of servers) {
+		const name = server.name
+		nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1)
+	}
+	const options: Record<string, string> = {}
+	for (const server of servers) {
+		const name = server.name
+		const shared = (nameCounts.get(name) ?? 0) > 1
+		options[server.id] = shared ? `${name} (${server.id.slice(0, 8)})` : name
+	}
+	return options
+}
+
+/**
  * The server filter options: every active and archived server, by name. Two servers that share a
  * name are told apart by the start of their ID.
  *
@@ -20,18 +43,7 @@ export const allServers = "all"
 export function serverOptionsOf(
 	servers: readonly MinecraftServer[]
 ): Record<string, string> {
-	const nameCounts = new Map<string, number>()
-	for (const server of servers) {
-		const name = server.name
-		nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1)
-	}
-	const options: Record<string, string> = { [allServers]: "All servers" }
-	for (const server of servers) {
-		const name = server.name
-		const shared = (nameCounts.get(name) ?? 0) > 1
-		options[server.id] = shared ? `${name} (${server.id.slice(0, 8)})` : name
-	}
-	return options
+	return { [allServers]: "All servers", ...namedServerOptionsOf(servers) }
 }
 
 export function ServerSelect({

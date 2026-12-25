@@ -64,11 +64,11 @@ public class ObjectStorage {
 	 * @param key the object key
 	 * @return the object, or empty when the key does not exist
 	 */
-	public Optional<StoredObject> get(String key) {
+	public Optional<byte[]> get(String key) {
 		try {
 			ResponseBytes<GetObjectResponse> response = client
 				.getObjectAsBytes(GetObjectRequest.builder().bucket(bucket).key(key).build());
-			return Optional.of(new StoredObject(response.asByteArray()));
+			return Optional.of(response.asByteArray());
 		} catch (NoSuchKeyException exception) {
 			return Optional.empty();
 		}

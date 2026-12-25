@@ -4,8 +4,7 @@ import { toApiError } from "./api-error"
 import { api } from "./api"
 
 /** Shown when the backend has no plugin manifest configured, so downloads are switched off. */
-export const downloadsUnavailableMessage =
-	"Downloads aren't available right now."
+const downloadsUnavailableMessage = "Downloads aren't available right now."
 
 const genericManifestErrorMessage = "Couldn't load the download. Try again."
 

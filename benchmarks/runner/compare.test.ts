@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import type { AggregatedRow } from "./aggregate.ts";
 import { compareReports, renderComparison, runCompare } from "./compare.ts";
 import type { Report } from "./report.ts";
+import { writeRun } from "./test-support.ts";
 
 function spreadOf(value: number) {
 	return { median: value, min: value, max: value };
@@ -57,46 +58,18 @@ describe("compareReports", () => {
 	});
 });
 
-function writeRun(directory: string, requests: number): void {
-	mkdirSync(directory, { recursive: true });
-	writeFileSync(
-		resolve(directory, "manifest.json"),
-		JSON.stringify({
-			gitSha: "bbb",
-			jvmFlags: [],
-			machine: { cpuModel: "cpu", logicalCores: 1, memoryGigabytes: 1, kernel: "", bun: "", k6: "" },
-			parameters: { size: "medium", smoke: false, durationSeconds: 10, stepSeconds: 30, rampSeconds: 1, extra: {} },
-			k6ExitCode: 0,
-		}),
-	);
-	writeFileSync(resolve(directory, "server-stats.json"), JSON.stringify({ summary: {}, errors: [] }));
-	const metric = (values: Record<string, number>) => ({ type: "trend", values });
-	writeFileSync(
-		resolve(directory, "summary.json"),
-		JSON.stringify({
-			metrics: {
-				"http_reqs{scenario:level1}": metric({ count: requests }),
-				"http_req_duration{scenario:level1}": metric({ med: 4, "p(95)": 8, "p(99)": 10 }),
-				"http_req_failed{scenario:level1}": metric({ rate: 0 }),
-			},
-		}),
-	);
-}
-
 describe("runCompare", () => {
 	test("compares two directories of result directories and writes the four files", () => {
 		const baselineDirectory = mkdtempSync(resolve(tmpdir(), "compare-base-"));
 		const afterDirectory = mkdtempSync(resolve(tmpdir(), "compare-after-"));
 		const outputDirectory = mkdtempSync(resolve(tmpdir(), "compare-out-"));
-		writeRun(resolve(baselineDirectory, "20260101T000000Z", "metadata", "medium", "run-1"), 100);
-		writeRun(resolve(afterDirectory, "20260102T000000Z", "metadata", "medium", "run-1"), 200);
+		writeRun(resolve(baselineDirectory, "20260101T000000Z", "metadata", "medium", "run-1"), { requests: 100 });
+		writeRun(resolve(afterDirectory, "20260102T000000Z", "metadata", "medium", "run-1"), { requests: 200 });
 		const comparison = runCompare(baselineDirectory, afterDirectory, outputDirectory);
 		expect(comparison.rows).toHaveLength(1);
 		expect(comparison.rows[0].throughput.before).toBe(10);
 		expect(comparison.rows[0].throughput.after).toBe(20);
 		expect(comparison.rows[0].throughput.changePercent).toBe(100);
-		for (const name of ["after.json", "after.md", "compare.json", "compare.md"]) {
-			expect(readFileSync(resolve(outputDirectory, name), "utf8").length).toBeGreaterThan(0);
-		}
+		expect(readdirSync(outputDirectory).sort()).toEqual(["after.json", "after.md", "compare.json", "compare.md"]);
 	});
 });

@@ -7,13 +7,13 @@ const compressibleType =
 	/^(text\/|application\/(javascript|json|xml|manifest\+json|.*\+json|.*\+xml)|image\/(svg\+xml|x-icon|vnd\.microsoft\.icon))/
 
 /** Hashed build output under `/assets/` never changes for a given URL. */
-export const immutableCacheControl = "public, max-age=31536000, immutable"
+const immutableCacheControl = "public, max-age=31536000, immutable"
 
 /** Other static files keep a stable URL, so they are revalidated on every use. */
-export const revalidateCacheControl = "public, no-cache"
+const revalidateCacheControl = "public, no-cache"
 
 /** Flags and logos change rarely: a replaced file can stay stale for up to a day. */
-export const dailyCacheControl = "public, max-age=86400"
+const dailyCacheControl = "public, max-age=86400"
 
 const dailyCachedPaths = new Set([
 	"/prism.svg",
@@ -22,7 +22,7 @@ const dailyCachedPaths = new Set([
 ])
 
 /** Documents depend on the session cookie, so shared caches must not store them. */
-export const documentCacheControl = "private, no-cache"
+const documentCacheControl = "private, no-cache"
 
 /**
  * Cache policy for a static file that exists on disk. A missing file under
@@ -38,7 +38,7 @@ export function staticCacheControl(pathname: string): string {
 	return revalidateCacheControl
 }
 
-export function isCompressible(contentType: string | null): boolean {
+function isCompressible(contentType: string | null): boolean {
 	return !!contentType && compressibleType.test(contentType)
 }
 

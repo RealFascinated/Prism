@@ -96,7 +96,7 @@ public class ProjectIconService {
 		}
 		String etag = "\"" + ChronoUnit.MICROS.between(Instant.EPOCH, updatedAt) + "\"";
 		return new IconDownload(etag, () -> objectStorage.get(objectKey(projectId)).orElseThrow(
-			ProjectIconService::iconNotFound).content());
+			ProjectIconService::iconNotFound));
 	}
 
 	/**

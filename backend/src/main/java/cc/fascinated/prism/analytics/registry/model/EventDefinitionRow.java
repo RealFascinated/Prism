@@ -5,7 +5,6 @@ import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.time.Instant;
-import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
@@ -13,7 +12,6 @@ import lombok.NoArgsConstructor;
  */
 @Entity
 @Table(name = "event_definitions")
-@Getter
 @NoArgsConstructor
 public class EventDefinitionRow {
 

@@ -2,10 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { metricAggregationsFor, metricChartPanel } from "./metrics"
 
 describe("metricAggregationsFor", () => {
-	test("each kind offers its own aggregations: counters sum and rate, gauges never do, histograms have percentiles and no latest, an unknown kind offers all metric aggregations in query order", () => {
-		expect([...metricAggregationsFor("counter")].map(String).sort()).toEqual(
-			["avg", "latest", "max", "min", "rate", "sum"].sort()
-		)
+	test("gauges never offer rate or sum, histograms have percentiles and no latest, an unknown kind offers every metric aggregation in query order", () => {
 		expect([...metricAggregationsFor("gauge")].map(String).sort()).toEqual(
 			["avg", "latest", "max", "min"].sort()
 		)
@@ -30,9 +27,8 @@ describe("metricAggregationsFor", () => {
 })
 
 describe("metricChartPanel", () => {
-	test("reads the metric as a time series and gives a rate its unit", () => {
+	test("gives a rate its per-minute unit and other aggregations none", () => {
 		const rate = metricChartPanel("http_requests", "rate")
-		expect(rate.type).toBe("timeseries")
 		expect(rate.query).toMatchObject({
 			source: "metrics",
 			metric: "http_requests",

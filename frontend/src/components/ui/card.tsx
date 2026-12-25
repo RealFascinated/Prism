@@ -32,16 +32,6 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
 	)
 }
 
-function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
-	return (
-		<div
-			data-slot="card-title"
-			className={cn("font-heading text-[15px] font-semibold", className)}
-			{...props}
-		/>
-	)
-}
-
 function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
@@ -62,4 +52,4 @@ function CardContent({ className, ...props }: React.ComponentProps<"div">) {
 	)
 }
 
-export { Card, CardHeader, CardTitle, CardDescription, CardContent }
+export { Card, CardHeader, CardDescription, CardContent }

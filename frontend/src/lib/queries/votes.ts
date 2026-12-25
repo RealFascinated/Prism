@@ -10,27 +10,25 @@ import {
 } from "./game-analytics"
 import { gamePageSearchSchema } from "./game-page"
 import { queryKeys } from "./keys"
-import { numberOrNull, playerKind, tableFigures } from "./players"
+import { playerKind, tableFigures } from "./players"
+import { numberOrNull } from "../numbers"
 import { resolveAt } from "./server-analytics"
 import type { MinecraftVoteSite } from "./vote-sites"
 
-/** The search state of the Votes page, on top of the shared game page state. */
 export const votesSearchSchema = gamePageSearchSchema.extend({
 	site: z.string().min(1).max(64).optional().catch(undefined),
 })
 
 export type VotesSearch = z.infer<typeof votesSearchSchema>
 
-/** The event a recorded vote is sent as. */
-export const voteEvent = "player.vote"
+const voteEvent = "player.vote"
 
 /** The activity event a player is counted as active on for the voter comparison baseline. */
-export const voteBaselineEvent = "player.join"
+const voteBaselineEvent = "player.join"
 
 /** The site choice that leaves votes across every configured site; not a valid service name. */
 export const allSites = "__all"
 
-/** The metric keys the vote tables and series read their figures under. */
 export const voteMetric = {
 	votes: "votes",
 	voters: "voters",
@@ -56,26 +54,16 @@ export const voteStreakBucketLabels = [
 	"31 days or more",
 ] as const
 
-/** The distribution measures that answer vote depth. */
 export type VoteDepthMeasure =
 	"event_count_per_actor_buckets" | "event_streak_days_buckets"
 
-/** The page-level scope a vote request shares: the range, optional server and optional site. */
 export type VoteScope = {
 	instants: { from: Date; to: Date }
 	serverId?: string
 	site?: string
 }
 
-/** A scope that narrows only by server, for requests that take no other filter. */
 type VoteServerScope = Pick<VoteScope, "instants" | "serverId">
-
-function voteMetrics(): NonNullable<GameAnalyticsRequest["metrics"]> {
-	return [
-		{ key: voteMetric.votes, aggregation: "count" },
-		{ key: voteMetric.voters, aggregation: "unique_actors" },
-	]
-}
 
 function voteRequest(
 	scope: VoteScope,
@@ -85,7 +73,10 @@ function voteRequest(
 		source: "events",
 		event_name: voteEvent,
 		actor_kind: playerKind,
-		metrics: voteMetrics(),
+		metrics: [
+			{ key: voteMetric.votes, aggregation: "count" },
+			{ key: voteMetric.voters, aggregation: "unique_actors" },
+		],
 		from: scope.instants.from.toISOString(),
 		to: scope.instants.to.toISOString(),
 		...(scope.serverId === undefined ? {} : { server_scope: scope.serverId }),
@@ -219,7 +210,6 @@ function voteQuery(
 	})
 }
 
-/** The whole-range vote totals query for the page's scope. */
 export function voteSummaryQuery(
 	projectId: string,
 	range: TimeRange,
@@ -236,7 +226,6 @@ export function voteSummaryQuery(
 	)
 }
 
-/** The daily votes and voters query for the page's scope. */
 export function voteDailyQuery(
 	projectId: string,
 	range: TimeRange,
@@ -246,7 +235,6 @@ export function voteDailyQuery(
 	return voteQuery(projectId, "daily", range, serverId, site, voteDailyRequest)
 }
 
-/** The per-site votes and voters query for the page's scope. */
 export function voteSiteRowsQuery(
 	projectId: string,
 	range: TimeRange,
@@ -268,7 +256,6 @@ export function voterComparisonQuery(
 	)
 }
 
-/** One vote depth histogram over the page range and server. */
 export function voteDepthQuery(
 	projectId: string,
 	range: TimeRange,
@@ -309,27 +296,8 @@ export function voteSummaryOf(response: GameAnalyticsResponse): VoteSummary {
 	}
 }
 
-/**
- * Whether the range has any reported votes.
- *
- * @param summary the range's headline figures
- */
 export function hasVotes(summary: VoteSummary): boolean {
 	return summary.votes !== null && summary.votes > 0
-}
-
-/**
- * One metric's daily values of a vote answer.
- *
- * @param response the daily answer
- * @param metric the metric key to read
- */
-export function voteSeriesValues(
-	response: GameAnalyticsResponse,
-	metric: (typeof voteMetric)[keyof typeof voteMetric]
-): (number | null)[] {
-	const series = response.series?.find((line) => line.metric === metric)
-	return series ? series.values.map(numberOrNull) : []
 }
 
 /**
@@ -342,7 +310,6 @@ export function voteSiteLabel(site: MinecraftVoteSite): string {
 	return name === "" ? site.site : name
 }
 
-/** One row of the top sites table. */
 export type VoteSiteRow = {
 	site: string
 	label: string
@@ -399,7 +366,6 @@ export function voteSiteRowsOf(
 	})
 }
 
-/** One row of the voter and non-voter comparison table. */
 export type VoteComparisonRow = {
 	key: "matched" | "unmatched"
 	label: string
@@ -468,7 +434,6 @@ export function comparisonStateOf(
 	return comparison.groups.length === 0 ? "empty" : "ready"
 }
 
-/** One bucket of a vote depth histogram. */
 export type VoteDepthBucket = {
 	label: string
 	actors: number

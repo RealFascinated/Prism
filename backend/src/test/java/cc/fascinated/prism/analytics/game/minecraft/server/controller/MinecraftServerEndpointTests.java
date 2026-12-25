@@ -38,10 +38,7 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 	private MinecraftProject minecraftProject(String slug) throws Exception {
 		Account owner = accounts().signUp();
 		UUID orgId = accounts().createOrg(owner);
-		Reply created = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
-			"{\"name\":\"Network\",\"slug\":\"" + slug + "\",\"type\":\"minecraft\"}");
-		assertThat(created.status()).isEqualTo(201);
-		UUID projectId = UUID.fromString(created.body().get("id").asString());
+		UUID projectId = ProjectFixtures.createProject(owner, orgId, "Network", slug, null, "minecraft");
 		String key = ProjectFixtures.apiKey(jdbcTemplate, projectId, null, "SECRET", false, new String[0]).key();
 		return new MinecraftProject(owner, orgId, projectId, key);
 	}

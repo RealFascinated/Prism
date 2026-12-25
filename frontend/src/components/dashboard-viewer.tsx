@@ -330,10 +330,6 @@ function Controls({
 		setEditPanelId(draft.addPanel(type, names[0]?.name))
 	}
 
-	const addRow = () => {
-		draft.addRow()
-	}
-
 	const { duplicatePanel, renameColumn } = draft
 	const panelEditor = useMemo(
 		() =>
@@ -457,7 +453,7 @@ function Controls({
 							<PlusIcon />
 							Add panel
 						</Button>
-						<Button variant="outline" onClick={addRow}>
+						<Button variant="outline" onClick={() => draft.addRow()}>
 							<RowsIcon />
 							Add row
 						</Button>
@@ -577,11 +573,11 @@ function Controls({
 				onRestored={(restored) => {
 					draft.reset(
 						contentOf(
-							restored.name ?? "",
+							restored.name,
 							parseDashboardDefinition(restored.definition)
 						)
 					)
-					setBaseVersion(restored.version ?? 0)
+					setBaseVersion(restored.version)
 					setSettingsOpen(false)
 				}}
 				onSetName={draft.setName}

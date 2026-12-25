@@ -4,6 +4,7 @@ import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
+import cc.fascinated.prism.common.time.UtcDays;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -54,17 +55,12 @@ public final class ActorPresenceCompiler {
 				throw QueryErrors.invalid("group_by server cannot be combined with a server filter");
 			}
 		}
-		if (request.partitionValue() != null && rules.partition() == null) {
-			throw QueryErrors.invalid("this actor kind has no partition");
-		}
-		if (request.byServer() && rules.partition() == null) {
+		if ((request.partitionValue() != null || request.byServer()) && rules.partition() == null) {
 			throw QueryErrors.invalid("this actor kind has no partition");
 		}
 		String dimension = request.acquisitionDimension();
 		if (request.measure() == PresenceMeasure.ACQUISITION_BREAKDOWN) {
-			boolean declared = dimension != null && rules.acquisition() != null && rules.acquisition().stream()
-				.anyMatch((candidate) -> candidate.key().equals(dimension));
-			if (!declared) {
+			if (!rules.declaresAcquisition(dimension)) {
 				throw QueryErrors.invalid("acquisition_dimension must name a declared acquisition dimension of this actor kind");
 			}
 		} else if (dimension != null) {
@@ -85,10 +81,7 @@ public final class ActorPresenceCompiler {
 			? (rules.activity() == null ? List.of() : List.copyOf(rules.activity()))
 			: rules.streams().stream().flatMap((stream) -> Stream.of(stream.join(), stream.heartbeat()))
 				.distinct().toList();
-		List<String> firstActivityNames = pack.events().stream()
-			.filter(ProjectPack.EventDescriptor::firstActivity)
-			.map(ProjectPack.EventDescriptor::name)
-			.toList();
+		List<String> firstActivityNames = pack.firstActivityNames();
 		return new ActorPresencePlan(projectId, rules.kind(), request.measure(), qualifyingNames, firstActivityNames,
 			rules.partition(), request.partitionValue(), request.byServer(), request.from(), request.to(), bucketFrom,
 			bucketWidth, bucketCount, dimension, request.windowMembership(), limit, retentionDays);
@@ -110,13 +103,12 @@ public final class ActorPresenceCompiler {
 			return new CompiledActorPresence(CompiledActorPresence.BUILDING, null);
 		}
 		LocalDate asOfDay = LocalDate.ofInstant(asOf, ZoneOffset.UTC);
-		LocalDate retentionFloor = asOfDay.minusDays(plan.retentionDays());
 		LocalDate historyFrom = coverage.historyFromDay();
-		LocalDate scanFrom = retentionFloor.isBefore(historyFrom) ? historyFrom : retentionFloor.plusDays(1);
+		LocalDate scanFrom = ActorQueryCompiler.scanFrom(asOfDay, plan.retentionDays(), historyFrom);
 		LocalDate relationEnd = asOfDay.plusDays(1);
 		long scanDays = ChronoUnit.DAYS.between(scanFrom, relationEnd);
 		LocalDate completeEnd = plan.partitionValue() == null && !plan.byServer()
-			? max(scanFrom, min(coverage.provisionalFrom(), relationEnd))
+			? UtcDays.max(scanFrom, UtcDays.min(coverage.provisionalFrom(), relationEnd))
 			: scanFrom;
 		ActorScan scan = new ActorScan(scanFrom, relationEnd, completeEnd, LocalDate.ofInstant(plan.from(), ZoneOffset.UTC),
 			LocalDate.ofInstant(plan.to(), ZoneOffset.UTC), asOf, coverage.publishedRevision(),
@@ -125,13 +117,5 @@ public final class ActorPresenceCompiler {
 			return new CompiledActorPresence(CompiledActorPresence.OVER_BUDGET, scan);
 		}
 		return new CompiledActorPresence(CompiledActorPresence.OK, scan);
-	}
-
-	private static LocalDate min(LocalDate first, LocalDate second) {
-		return first.isBefore(second) ? first : second;
-	}
-
-	private static LocalDate max(LocalDate first, LocalDate second) {
-		return first.isAfter(second) ? first : second;
 	}
 }

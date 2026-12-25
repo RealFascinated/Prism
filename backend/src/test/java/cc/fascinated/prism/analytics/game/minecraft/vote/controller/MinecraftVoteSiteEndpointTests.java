@@ -4,10 +4,10 @@ import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.support.AccountFixtures.Account;
-import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
+import cc.fascinated.prism.support.ProjectFixtures.Tenant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,27 +21,18 @@ class MinecraftVoteSiteEndpointTests extends IntegrationTestBase {
 		accounts().reset();
 	}
 
-	private record Tenant(Account owner, UUID orgId, UUID projectId) {
-	}
-
 	private Tenant project(String slug, String type) throws Exception {
 		Account owner = accounts().signUp();
 		UUID orgId = accounts().createOrg(owner);
-		String typeField = type == null ? "" : ",\"type\":\"" + type + "\"";
-		Reply created = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
-			"{\"name\":\"Network\",\"slug\":\"" + slug + "\"" + typeField + "}");
-		assertThat(created.status()).isEqualTo(201);
-		return new Tenant(owner, orgId, UUID.fromString(created.body().get("id").asString()));
+		return new Tenant(owner, orgId, ProjectFixtures.createProject(owner, orgId, "Network", slug, null, type));
 	}
 
 	/**
 	 * Registers a server of the tenant's project, so it can be chosen as a vote site's reporter.
 	 */
 	private void registerServer(Tenant tenant, String serverId) throws Exception {
-		String key = ProjectFixtures.secretKey(jdbcTemplate, tenant.projectId());
-		Reply registered = new BrowserClient(port).withHeader("Authorization", "Bearer " + key)
-			.put("/api/v1/servers/" + serverId + "/registration", "{\"name\":\"lobby\",\"software\":\"paper\","
-				+ "\"plugin_version\":\"1.0.0\",\"game_version\":\"1.21.4\"}");
+		Reply registered = ProjectFixtures.registerServer(port, ProjectFixtures.secretKey(jdbcTemplate, tenant.projectId()),
+			serverId);
 		assertThat(registered.status()).isEqualTo(200);
 	}
 

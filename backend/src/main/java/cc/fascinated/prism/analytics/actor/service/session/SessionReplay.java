@@ -2,7 +2,6 @@ package cc.fascinated.prism.analytics.actor.service.session;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
-import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.CloseReason;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -90,9 +89,6 @@ public final class SessionReplay {
 		finished = true;
 		if (previous != null && previous.at() > watermark) {
 			throw new IllegalArgumentException("an event is later than the watermark");
-		}
-		if (rules.mode() == Mode.NONE) {
-			return new Result(null, List.of(), new Counts(0, 0, 0, 0, 0));
 		}
 		List<SessionInterval> sessions = new ArrayList<>();
 		long orphanQuits = 0;

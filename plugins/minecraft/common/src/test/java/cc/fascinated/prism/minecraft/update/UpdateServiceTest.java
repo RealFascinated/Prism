@@ -42,7 +42,7 @@ final class UpdateServiceTest {
 		UpdateService service = new UpdateService(new PluginHarness.ManualScheduler(), checker,
 			(version, verifiedJar) -> {
 				installedVersions.add(version);
-				return new InstallOutcome.Installed(verifiedJar);
+				return new InstallOutcome.Installed();
 			},
 			new PluginHarness.RecordingLog(), Clock.systemUTC(), stagingDirectory, "paper", "1.1.0", announcedVersions::add);
 

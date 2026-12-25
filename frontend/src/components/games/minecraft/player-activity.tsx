@@ -53,6 +53,19 @@ export type PlayerSectionProps = {
 }
 
 /**
+ * The query options every players section shares: it queries only once the project's actor kinds
+ * have loaded and players are enabled, and it follows the page's auto-refresh.
+ *
+ * @param section the section's readiness and refresh state
+ */
+export function sectionQueryOptions(section: PlayerSectionProps) {
+	return {
+		enabled: section.ready && section.disabledMessage === undefined,
+		refetchInterval: section.refetchInterval,
+	}
+}
+
+/**
  * The loading and failure state of a players section's queries. The section waits on the actor
  * kinds, so a failed kinds query ends the loading state of every section that reads it.
  *
@@ -359,9 +372,7 @@ export function PlayerEngagement(props: PlayerSectionProps) {
 		valuesOf(daily.data, metric)
 			.filter((value) => value !== null)
 			.at(-1) ?? null
-	const sessionFigures = sessions.data
-		? tableFigures(sessions.data)
-		: new Map<string, number | null>()
+	const sessionFigures = tableFigures(sessions.data)
 	const session = (metric: PlayerMetric) => sessionFigures.get(metric) ?? null
 	const { locale } = props
 	const items = [

@@ -5,6 +5,7 @@ import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
+import cc.fascinated.prism.common.time.UtcDays;
 import com.clickhouse.client.api.query.QuerySettings;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -90,10 +91,7 @@ public final class ActorQueryCompiler {
 			throw QueryErrors.invalid("the window may span at most " + maxWindowDays + " days");
 		}
 		List<Integer> horizonDays = horizons(family, request.horizonDays(), window, properties.maxCohortProbes());
-		List<String> firstActivityNames = pack.events().stream()
-			.filter(ProjectPack.EventDescriptor::firstActivity)
-			.map(ProjectPack.EventDescriptor::name)
-			.toList();
+		List<String> firstActivityNames = pack.firstActivityNames();
 		if ((metrics.contains(ActorMetric.NEW_ENTRIES) || metrics.contains(ActorMetric.RETURNING_ENTRIES))
 			&& firstActivityNames.isEmpty()) {
 			throw QueryErrors.invalid("this project type declares no first-activity event, so entries cannot be counted");
@@ -127,8 +125,8 @@ public final class ActorQueryCompiler {
 	}
 
 	/**
-	 * Limits a daily or cohort plan to the actors a segment predicate matches. Other shapes read sessions and lifecycle
-	 * that the predicate does not cover, so they refuse it rather than ignore it.
+	 * Limits a daily, cohort or observed plan to the actors a segment predicate matches. Other shapes read sessions and
+	 * lifecycle that the predicate does not cover, so they refuse it rather than ignore it.
 	 *
 	 * @param plan      the validated plan
 	 * @param condition the predicate compiled by {@link SegmentCompiler#condition}
@@ -136,8 +134,9 @@ public final class ActorQueryCompiler {
 	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code invalid_query} for a session or lifecycle plan
 	 */
 	public static ActorPlan withSegment(ActorPlan plan, String condition) {
-		if (plan.family() != ActorFamily.DAILY && plan.family() != ActorFamily.COHORT) {
-			throw QueryErrors.invalid("segment applies to daily and cohort actor metrics only");
+		if (plan.family() != ActorFamily.DAILY && plan.family() != ActorFamily.COHORT
+			&& plan.family() != ActorFamily.OBSERVED) {
+			throw QueryErrors.invalid("segment applies to daily, cohort and observed actor metrics only");
 		}
 		return new ActorPlan(plan.projectId(), plan.kind(), plan.metrics(), plan.qualifyingNames(),
 			plan.firstActivityNames(), plan.partitionKey(), plan.partitionValue(), plan.partitionNames(), plan.window(),
@@ -165,32 +164,32 @@ public final class ActorQueryCompiler {
 		}
 		// Session and lifecycle reads pin one published revision, so they never see a half-written publication.
 		LocalDate receiptDay = LocalDate.ofInstant(coverage.receiptUntil(), ZoneOffset.UTC);
-		LocalDate lastDay = min(plan.window().lastDay(), receiptDay);
+		LocalDate lastDay = UtcDays.min(plan.window().lastDay(), receiptDay);
 		if (plan.window().firstDay().isAfter(lastDay)) {
 			return new CompiledActorQuery(List.of(), false, null, coverage);
 		}
-		LocalDate retentionFloor = receiptDay.minusDays(plan.retentionDays());
 		LocalDate historyFrom = coverage.historyFromDay();
 		// A floor on or after the first history day cuts through that history, so the floor day is partial and is
 		// dropped: retained history starts the day after it.
-		LocalDate scanFrom = retentionFloor.isBefore(historyFrom) ? historyFrom : retentionFloor.plusDays(1);
+		LocalDate scanFrom = scanFrom(receiptDay, plan.retentionDays(), historyFrom);
 		long lookbackDays = ChronoUnit.DAYS.between(scanFrom, plan.window().firstDay());
 		if (lookbackDays > properties.maxRetainedLookback().toDays()) {
 			throw QueryErrors.invalid("the window reaches back further than the query may scan");
 		}
-		boolean daily = plan.family() == ActorFamily.DAILY;
-		LocalDate relationEnd = daily ? lastDay.plusDays(1) : receiptDay.plusDays(1);
+		// Daily and observed reads stop at the window's end, so last_seen cannot read past it.
+		boolean endsWithWindow = plan.family() == ActorFamily.DAILY || plan.family() == ActorFamily.OBSERVED;
+		LocalDate relationEnd = endsWithWindow ? lastDay.plusDays(1) : receiptDay.plusDays(1);
 		LocalDate completeEnd = plan.partitionValue() == null
-			? max(scanFrom, min(coverage.provisionalFrom(), relationEnd))
+			? UtcDays.max(scanFrom, UtcDays.min(coverage.provisionalFrom(), relationEnd))
 			: scanFrom;
 		ActorScan scan = new ActorScan(scanFrom, relationEnd, completeEnd, plan.window().firstDay(), lastDay,
 			coverage.receiptUntil(), coverage.publishedRevision(), coverage.publishedRulesRevision());
-		QuerySettings settings = ClickHouseQuerySettings.guardrails(properties.maxExecutionTime(),
-			properties.maxMemoryUsage(), properties.maxRowsToRead());
+		QuerySettings settings = ClickHouseQuerySettings.guardrails(properties);
 		List<ActorStatement> statements = switch (plan.family()) {
 			case DAILY -> ActorDailySql.statements(plan, scan, settings);
+			case OBSERVED -> List.of(ActorDailySql.observed(plan, scan, settings));
 			case COHORT -> List.of(ActorCohortSql.statement(plan, scan,
-				plan.acquisitionValue() == null ? null : ActorAcquisitionSql.selectorRelation(plan, scan), settings));
+				plan.acquisitionValue() == null ? null : ActorAcquisitionSql.selectorRelation(plan), settings));
 			case SESSION -> List.of(ActorSessionSql.totals(plan, scan, settings));
 			case LIFECYCLE -> List.of(ActorSessionSql.lifecycle(plan, scan, settings));
 		};
@@ -294,9 +293,7 @@ public final class ActorQueryCompiler {
 		if (family != ActorFamily.COHORT) {
 			throw QueryErrors.invalid("acquisition_dimension applies to cohort metrics only");
 		}
-		boolean declared = rules.acquisition() != null && rules.acquisition().stream()
-			.anyMatch((candidate) -> candidate.key().equals(dimension));
-		if (!declared) {
+		if (!rules.declaresAcquisition(dimension)) {
 			throw QueryErrors.invalid("acquisition_dimension must name a declared acquisition dimension of this actor kind");
 		}
 		return dimension;
@@ -357,11 +354,17 @@ public final class ActorQueryCompiler {
 		return key;
 	}
 
-	private static LocalDate min(LocalDate first, LocalDate second) {
-		return first.isBefore(second) ? first : second;
-	}
-
-	private static LocalDate max(LocalDate first, LocalDate second) {
-		return first.isAfter(second) ? first : second;
+	/**
+	 * Picks the first day a retained scan reads. The retention floor day is partial, so the scan starts the day after it,
+	 * or at the first history day when retention has cut into history.
+	 *
+	 * @param anchorDay     the last day the answer is current at
+	 * @param retentionDays the project's retention in days
+	 * @param historyFrom   the first history day the snapshot keeps
+	 * @return the first day the scan reads
+	 */
+	static LocalDate scanFrom(LocalDate anchorDay, int retentionDays, LocalDate historyFrom) {
+		LocalDate retentionFloor = anchorDay.minusDays(retentionDays);
+		return retentionFloor.isBefore(historyFrom) ? historyFrom : retentionFloor.plusDays(1);
 	}
 }

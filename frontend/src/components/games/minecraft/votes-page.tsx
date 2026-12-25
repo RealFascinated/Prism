@@ -1,5 +1,8 @@
-import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
-import { GamePageToolbar } from "@/components/game-page-toolbar"
+import { useQuery } from "@tanstack/react-query"
+import {
+	GamePageToolbar,
+	useGameAnalyticsRefresh,
+} from "@/components/game-page-toolbar"
 import { GameQueryState } from "@/components/game-query-state"
 import { useLocale } from "@/components/locale-provider"
 import { OptionSelect } from "@/components/option-select"
@@ -12,6 +15,7 @@ import {
 	TableRow,
 } from "@/components/ui/table"
 import { formatValue } from "@/lib/formats"
+import { useMinecraftServers } from "@/lib/queries/servers"
 import {
 	gameRefreshIntervalMs,
 	resolveGameRange,
@@ -37,7 +41,6 @@ import {
 	voteSummaryQuery,
 } from "@/lib/queries/votes"
 import type { GameAnalyticsResponse } from "@/lib/queries/game-analytics"
-import { minecraftServersQuery } from "@/lib/queries/servers"
 import { shiftTimeRange, type TimeRange } from "@/lib/time-range"
 import { VoteComparisonCard } from "./vote-comparison"
 import { VoteOverviewCard } from "./vote-overview"
@@ -78,25 +81,19 @@ export function VotesPage({
 	canEditSettings,
 }: VotesPageProps) {
 	const locale = useLocale()
-	const queryClient = useQueryClient()
 	const range = resolveGameRange(search, now)
 	const refreshInterval = gameRefreshIntervalMs(search)
 	const sitesQuery = useQuery(minecraftVoteSitesQuery(projectId))
-	const activeServers = useQuery(minecraftServersQuery(projectId, false))
-	const archivedServers = useQuery(minecraftServersQuery(projectId, true))
+	const { servers } = useMinecraftServers(projectId)
 	const listedSites = (sitesQuery.data ?? []).filter(isListedVoteSite)
-	const serverOptions = serverOptionsOf([
-		...(activeServers.data ?? []),
-		...(archivedServers.data ?? []),
-	])
+	const serverOptions = serverOptionsOf(servers)
 	const siteOptions: Record<string, string> = {
 		[allSites]: "All sites",
 		...Object.fromEntries(
 			listedSites.map((site) => [site.site, voteSiteLabel(site)] as const)
 		),
 	}
-	const gameAnalyticsKey = ["projects", projectId, "game-analytics"] as const
-	const loading = useIsFetching({ queryKey: gameAnalyticsKey }) > 0
+	const { loading, refresh } = useGameAnalyticsRefresh(projectId)
 	const noSites = sitesQuery.isSuccess && listedSites.length === 0
 	const previousRange = shiftTimeRange(range, "back", new Date(now))
 
@@ -127,9 +124,7 @@ export function VotesPage({
 				search={search}
 				now={now}
 				loading={loading}
-				onRefresh={() =>
-					void queryClient.invalidateQueries({ queryKey: gameAnalyticsKey })
-				}
+				onRefresh={refresh}
 				onSearchChange={onSearchChange}
 			/>
 			{sitesQuery.isSuccess && !noSites && (
@@ -312,7 +307,6 @@ type VoteDepthPanelProps = {
 	locale: string
 }
 
-/** One vote depth histogram panel with its buckets, actor counts and shares. */
 function VoteDepthPanel({
 	title,
 	columnTitle,

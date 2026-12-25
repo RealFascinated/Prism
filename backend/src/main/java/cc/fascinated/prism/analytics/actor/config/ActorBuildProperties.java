@@ -16,8 +16,6 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *                       least this long after it was written
  * @param maxHorizonSpan the most receipt watermark one publication advances over; a longer backlog is published over
  *                       several passes, and the rotating pass re-reads this span of older receipts per slot
- * @param enabled whether the recurring actor build task is registered and runs on the scheduler; the build service
- *                stays available for direct calls either way
  */
 @ConfigurationProperties("prism.actor-build")
 public record ActorBuildProperties(
@@ -25,6 +23,5 @@ public record ActorBuildProperties(
 	@DefaultValue("5s") Duration safetyMargin,
 	@DefaultValue("10s") Duration flushWindow,
 	@DefaultValue("5m") Duration readerLifetime,
-	@DefaultValue("1h") Duration maxHorizonSpan,
-	@DefaultValue("true") boolean enabled) {
+	@DefaultValue("1h") Duration maxHorizonSpan) {
 }

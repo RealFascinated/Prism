@@ -2,21 +2,19 @@ package cc.fascinated.prism.analytics.query.compiler.shared;
 
 import static cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors.invalid;
 
-import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseSql;
 import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
 import cc.fascinated.prism.analytics.query.compiler.metric.MetricQueryCompiler;
 import cc.fascinated.prism.analytics.query.compiler.metric.SeriesRanking;
 import cc.fascinated.prism.analytics.query.compiler.metric.UsageMetric;
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.common.validation.Identifier;
 import cc.fascinated.prism.common.validation.PropertyKeys;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.QueryCohort;
 import cc.fascinated.prism.analytics.query.dto.QueryFilter;
 import cc.fascinated.prism.analytics.query.dto.QueryInner;
-import cc.fascinated.prism.analytics.query.dto.QueryMetric;
-import cc.fascinated.prism.analytics.query.dto.QueryOrder;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import java.time.Clock;
 import java.time.Duration;
@@ -412,13 +410,8 @@ public class QueryCompiler {
 	private CompiledQuery compileMultiSeries(List<String> groupBy, List<TableColumns.Column> metrics, String scopeFilter,
 		List<String> conditions, QueryWindow window, Map<String, Object> parameters, boolean fromRollup) {
 		List<String> select = new ArrayList<>();
-		select.add(QueryColumns.bucketExpression(fromRollup ? "toUnixTimestamp(hour)" : "toUnixTimestamp(timestamp)",
-			window.interval().seconds()) + " AS " + QueryColumns.BUCKET);
 		List<String> groupAliases = new ArrayList<>();
-		for (int index = 0; index < groupBy.size(); index++) {
-			groupAliases.add(QueryColumns.groupAlias(index));
-			select.add(textExpression(groupBy.get(index), "group_by") + " AS " + QueryColumns.groupAlias(index));
-		}
+		addBucketAndGroupColumns(select, groupAliases, groupBy, window, fromRollup);
 		for (int index = 0; index < metrics.size(); index++) {
 			TableColumns.Column metric = metrics.get(index);
 			String reduced = fromRollup ? RollupSql.seriesMetric(metric.aggregation())
@@ -567,7 +560,7 @@ public class QueryCompiler {
 		if (actorKind == null) {
 			return null;
 		}
-		if (!ActorKindNames.isWellFormed(actorKind)) {
+		if (!Identifier.isWellFormed(actorKind)) {
 			throw invalid("actor_kind must be lowercase letters, digits and underscores, starting with a letter, at most 32 characters");
 		}
 		return actorKind;
@@ -843,13 +836,8 @@ public class QueryCompiler {
 		where.addAll(conditions);
 
 		List<String> select = new ArrayList<>();
-		select.add(QueryColumns.bucketExpression(fromRollup ? "toUnixTimestamp(hour)" : "toUnixTimestamp(timestamp)",
-			window.interval().seconds()) + " AS " + QueryColumns.BUCKET);
 		List<String> groupAliases = new ArrayList<>();
-		for (int index = 0; index < groupBy.size(); index++) {
-			groupAliases.add(QueryColumns.groupAlias(index));
-			select.add(textExpression(groupBy.get(index), "group_by") + " AS " + QueryColumns.groupAlias(index));
-		}
+		addBucketAndGroupColumns(select, groupAliases, groupBy, window, fromRollup);
 		List<String> innerAliases = new ArrayList<>();
 		if (inner == null) {
 			String reduced = fromRollup ? RollupSql.seriesMetric(aggregation) : metric(aggregation, valueProperty, null);
@@ -904,6 +892,22 @@ public class QueryCompiler {
 				"serverScopeName", parameters));
 		}
 		return "(" + String.join(" OR ", branches) + ")";
+	}
+
+	/**
+	 * Adds the bucket column and one column per group to a series select list, recording each group's alias.
+	 *
+	 * @param select       the select list to append to
+	 * @param groupAliases the group aliases to append to, in the order of {@code groupBy}
+	 */
+	private void addBucketAndGroupColumns(List<String> select, List<String> groupAliases, List<String> groupBy,
+		QueryWindow window, boolean fromRollup) {
+		select.add(QueryColumns.bucketExpression(fromRollup ? "toUnixTimestamp(hour)" : "toUnixTimestamp(timestamp)",
+			window.interval().seconds()) + " AS " + QueryColumns.BUCKET);
+		for (int index = 0; index < groupBy.size(); index++) {
+			groupAliases.add(QueryColumns.groupAlias(index));
+			select.add(textExpression(groupBy.get(index), "group_by") + " AS " + QueryColumns.groupAlias(index));
+		}
 	}
 
 	/**

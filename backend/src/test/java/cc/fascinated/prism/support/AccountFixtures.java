@@ -48,13 +48,48 @@ public final class AccountFixtures {
 		return signUp("ADMIN");
 	}
 
+	/**
+	 * Seeds a user with the shared test password and no session, so a test can sign in as it.
+	 *
+	 * @param verified whether the email is already verified; an unverified user cannot sign in
+	 * @return the generated email
+	 */
+	public String seedUser(boolean verified) {
+		return seedUser("user-" + UUID.randomUUID() + "@example.com", verified);
+	}
+
+	/**
+	 * Seeds a user with the shared test password and no session, so a test can sign in as it.
+	 *
+	 * @param email the user's email
+	 * @param verified whether the email is already verified; an unverified user cannot sign in
+	 * @return the email
+	 */
+	public String seedUser(String email, boolean verified) {
+		jdbcTemplate.update("INSERT INTO users (email, email_verified_at, password_hash, display_name, role) "
+			+ "VALUES (?, " + (verified ? "now()" : "NULL") + ", ?, 'Seed', 'USER')", email,
+			passwordEncoder.encode(PASSWORD));
+		return email;
+	}
+
+	/**
+	 * The JSON body the login endpoint takes for the given credentials.
+	 *
+	 * @param email the email to sign in with
+	 * @param password the password to sign in with
+	 * @return the request body
+	 */
+	public static String loginBody(String email, String password) {
+		return "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
+	}
+
 	private Account signUp(String role) throws Exception {
 		String email = "user-" + UUID.randomUUID() + "@example.com";
 		UUID id = jdbcTemplate.queryForObject("INSERT INTO users (email, email_verified_at, password_hash, display_name, role) "
 			+ "VALUES (?, now(), ?, 'Seed', ?) RETURNING id", UUID.class, email, passwordEncoder.encode(PASSWORD), role);
 		BrowserClient client = new BrowserClient(port);
 		client.get("/api/v1/setup/status");
-		Reply login = client.post("/api/v1/auth/login", "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\"}");
+		Reply login = client.post("/api/v1/auth/login", loginBody(email, PASSWORD));
 		assertThat(login.status()).isEqualTo(200);
 		return new Account(id, client);
 	}

@@ -1,6 +1,6 @@
 # MCP eval
 
-Gives a Claude model twelve dashboard-building requests (active sessions over time, top 5 events table, share pie, p95 latency stat with thresholds, and so on) and lets it work through the Prism MCP tools. Afterwards it reads each saved dashboard back, validates it with the server, and reports:
+Gives a Claude model a set of dashboard-building requests (active sessions over time, top 5 events table, share pie, p95 latency stat with thresholds, and so on) and lets it work through the Prism MCP tools. Afterwards it reads each saved dashboard back, validates it with the server, and reports:
 
 - the rate of valid dashboards
 - tool calls per dashboard

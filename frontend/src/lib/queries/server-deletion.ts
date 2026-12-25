@@ -2,20 +2,19 @@ import type { QueryClient } from "@tanstack/react-query"
 import { api } from "../api"
 import { requireData } from "../api-request"
 import { queryKeys } from "./keys"
-import type { MinecraftServer } from "./servers"
+import { type MinecraftServer, invalidateServerLists } from "./servers"
 
 type DeletionStage = NonNullable<MinecraftServer["deletion_stage"]>
 
 /** The deletion stages in the order the job runs them. */
-export const deletionStages: readonly DeletionStage[] = [
+const deletionStages: readonly DeletionStage[] = [
 	"DRAINING_INGEST",
 	"DELETING_EVENTS",
 	"DELETING_METRICS",
 	"DELETING_SERIES",
 ]
 
-/** The stage names the deletion progress lists. */
-export const deletionStageLabels: Record<DeletionStage, string> = {
+const deletionStageLabels: Record<DeletionStage, string> = {
 	DRAINING_INGEST: "Finishing received data",
 	DELETING_EVENTS: "Deleting events",
 	DELETING_METRICS: "Deleting metrics",
@@ -143,14 +142,9 @@ export async function invalidateServerDeletionQueries(
 	projectId: string
 ): Promise<void> {
 	await Promise.all([
+		invalidateServerLists(queryClient, projectId),
 		queryClient.invalidateQueries({
-			queryKey: queryKeys.minecraftServers(projectId, false),
-		}),
-		queryClient.invalidateQueries({
-			queryKey: queryKeys.minecraftServers(projectId, true),
-		}),
-		queryClient.invalidateQueries({
-			queryKey: ["projects", projectId, "game-analytics"],
+			queryKey: queryKeys.gameAnalyticsAll(projectId),
 		}),
 	])
 }

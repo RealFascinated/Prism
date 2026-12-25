@@ -59,8 +59,7 @@ public class QueryRunner {
 	 *                      {@code server_busy} when every query connection is in use
 	 */
 	public QueryResult<ClickHouseRow> run(String sql, Map<String, Object> parameters, Map<String, String> extraSettings) {
-		QuerySettings settings = ClickHouseQuerySettings.guardrails(properties.maxExecutionTime(),
-			properties.maxMemoryUsage(), properties.maxRowsToRead());
+		QuerySettings settings = ClickHouseQuerySettings.guardrails(properties);
 		extraSettings.forEach(settings::serverSetting);
 		return execute(sql, parameters, settings);
 	}

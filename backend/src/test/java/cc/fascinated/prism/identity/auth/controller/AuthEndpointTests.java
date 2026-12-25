@@ -3,6 +3,7 @@ package cc.fascinated.prism.identity.auth.controller;
 import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import cc.fascinated.prism.support.AccountFixtures;
 import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
@@ -28,17 +29,6 @@ class AuthEndpointTests extends IntegrationTestBase {
 		jdbcTemplate.update("DELETE FROM users");
 		jdbcTemplate.update("DELETE FROM spring_session");
 		redisConnectionFactory.getConnection().serverCommands().flushAll();
-	}
-
-	private String seedUser(String email) {
-		jdbcTemplate.update("INSERT INTO users (email, email_verified_at, password_hash, display_name, role) "
-			+ "VALUES (?, now(), ?, 'Seed', 'USER')",
-			email, passwordEncoder.encode(PASSWORD));
-		return email;
-	}
-
-	private static String login(String email, String password) {
-		return "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
 	}
 
 	private static String setupBody(String email) {
@@ -95,10 +85,10 @@ class AuthEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void loginSucceedsCaseInsensitivelyAndSessionWorks() throws Exception {
-		String email = seedUser("Mixed.Case@Example.com");
+		String email = accounts().seedUser("Mixed.Case@Example.com", true);
 		BrowserClient client = anonymous();
 
-		Reply reply = client.post("/api/v1/auth/login", login("mixed.CASE@example.COM", PASSWORD));
+		Reply reply = client.post("/api/v1/auth/login", AccountFixtures.loginBody("mixed.CASE@example.COM", PASSWORD));
 		assertThat(reply.status()).isEqualTo(200);
 		assertThat(reply.body().get("email").asString()).isEqualTo(email);
 		assertThat(client.cookie("SESSION")).isNotBlank();
@@ -108,11 +98,11 @@ class AuthEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void unknownEmailAndWrongPasswordAreIndistinguishable() throws Exception {
-		String email = seedUser(uniqueEmail());
+		String email = accounts().seedUser(uniqueEmail(), true);
 		BrowserClient client = anonymous();
 
-		Reply wrongPassword = client.post("/api/v1/auth/login", login(email, "wrong-password-123"));
-		Reply unknownEmail = client.post("/api/v1/auth/login", login(uniqueEmail(), "wrong-password-123"));
+		Reply wrongPassword = client.post("/api/v1/auth/login", AccountFixtures.loginBody(email, "wrong-password-123"));
+		Reply unknownEmail = client.post("/api/v1/auth/login", AccountFixtures.loginBody(uniqueEmail(), "wrong-password-123"));
 
 		assertThat(wrongPassword.status()).isEqualTo(401);
 		assertThat(unknownEmail.status()).isEqualTo(401);
@@ -122,37 +112,37 @@ class AuthEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void repeatedFailuresLockWithRetryAfter() throws Exception {
-		String email = seedUser(uniqueEmail());
+		String email = accounts().seedUser(uniqueEmail(), true);
 		BrowserClient client = anonymous();
 
 		for (int i = 0; i < 5; i++) {
-			assertThat(client.post("/api/v1/auth/login", login(email, "wrong-password-123")).status()).isEqualTo(401);
+			assertThat(client.post("/api/v1/auth/login", AccountFixtures.loginBody(email, "wrong-password-123")).status()).isEqualTo(401);
 		}
-		Reply locked = client.post("/api/v1/auth/login", login(email, PASSWORD));
+		Reply locked = client.post("/api/v1/auth/login", AccountFixtures.loginBody(email, PASSWORD));
 		assertThat(locked.status()).isEqualTo(429);
 		assertThat(locked.body().get("code").asString()).isEqualTo("account_locked");
 		assertThat(Long.parseLong(locked.retryAfter())).isBetween(1L, 900L);
 
-		Reply unknownLocked = client.post("/api/v1/auth/login", login("ghost@example.com", "x"));
+		Reply unknownLocked = client.post("/api/v1/auth/login", AccountFixtures.loginBody("ghost@example.com", "x"));
 		assertThat(unknownLocked.status()).isEqualTo(401);
 		for (int i = 0; i < 5; i++) {
-			client.post("/api/v1/auth/login", login("ghost@example.com", "x"));
+			client.post("/api/v1/auth/login", AccountFixtures.loginBody("ghost@example.com", "x"));
 		}
-		assertThat(client.post("/api/v1/auth/login", login("ghost@example.com", "x")).body().get("code").asString())
+		assertThat(client.post("/api/v1/auth/login", AccountFixtures.loginBody("ghost@example.com", "x")).body().get("code").asString())
 			.isEqualTo("account_locked");
 	}
 
 	@Test
 	void lockoutIsTrackedPerClientIpHeader() throws Exception {
-		String email = seedUser(uniqueEmail());
+		String email = accounts().seedUser(uniqueEmail(), true);
 		BrowserClient first = anonymous().withHeader("CF-Connecting-IP", "203.0.113.10");
 		BrowserClient second = anonymous().withHeader("CF-Connecting-IP", "203.0.113.11");
 
 		for (int i = 0; i < 5; i++) {
-			assertThat(first.post("/api/v1/auth/login", login(email, "wrong-password-123")).status()).isEqualTo(401);
+			assertThat(first.post("/api/v1/auth/login", AccountFixtures.loginBody(email, "wrong-password-123")).status()).isEqualTo(401);
 		}
-		assertThat(first.post("/api/v1/auth/login", login(email, PASSWORD)).status()).isEqualTo(429);
-		assertThat(second.post("/api/v1/auth/login", login(email, PASSWORD)).status()).isEqualTo(200);
+		assertThat(first.post("/api/v1/auth/login", AccountFixtures.loginBody(email, PASSWORD)).status()).isEqualTo(429);
+		assertThat(second.post("/api/v1/auth/login", AccountFixtures.loginBody(email, PASSWORD)).status()).isEqualTo(200);
 	}
 
 	@Test
@@ -161,16 +151,16 @@ class AuthEndpointTests extends IntegrationTestBase {
 		String countSql = "SELECT count(*) FROM audit_events WHERE action = 'user.login_failed'";
 		int before = jdbcTemplate.queryForObject(countSql, Integer.class);
 		for (int i = 0; i < 25; i++) {
-			client.post("/api/v1/auth/login", login(uniqueEmail(), "wrong-password-123"));
+			client.post("/api/v1/auth/login", AccountFixtures.loginBody(uniqueEmail(), "wrong-password-123"));
 		}
 		assertThat(jdbcTemplate.queryForObject(countSql, Integer.class) - before).isEqualTo(20);
 	}
 
 	@Test
 	void logoutInvalidatesSession() throws Exception {
-		String email = seedUser(uniqueEmail());
+		String email = accounts().seedUser(uniqueEmail(), true);
 		BrowserClient client = anonymous();
-		client.post("/api/v1/auth/login", login(email, PASSWORD));
+		client.post("/api/v1/auth/login", AccountFixtures.loginBody(email, PASSWORD));
 		assertThat(client.get("/api/v1/auth/me").status()).isEqualTo(200);
 
 		assertThat(client.post("/api/v1/auth/logout", "{}").status()).isEqualTo(204);
@@ -181,9 +171,9 @@ class AuthEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void stateChangingSessionEndpointRequiresCsrfToken() throws Exception {
-		String email = seedUser(uniqueEmail());
+		String email = accounts().seedUser(uniqueEmail(), true);
 		BrowserClient client = anonymous();
-		client.post("/api/v1/auth/login", login(email, PASSWORD));
+		client.post("/api/v1/auth/login", AccountFixtures.loginBody(email, PASSWORD));
 
 		Reply withoutToken = client.post("/api/v1/auth/logout", "{}", false);
 		assertThat(withoutToken.status()).isEqualTo(403);
@@ -198,9 +188,9 @@ class AuthEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void disabledUserIsRejectedOnEveryEndpoint() throws Exception {
-		String email = seedUser(uniqueEmail());
+		String email = accounts().seedUser(uniqueEmail(), true);
 		BrowserClient client = anonymous();
-		assertThat(client.post("/api/v1/auth/login", login(email, PASSWORD)).status()).isEqualTo(200);
+		assertThat(client.post("/api/v1/auth/login", AccountFixtures.loginBody(email, PASSWORD)).status()).isEqualTo(200);
 		assertThat(client.get("/api/v1/orgs").status()).isEqualTo(200);
 
 		jdbcTemplate.update("UPDATE users SET disabled_at = now() WHERE email = ?", email);
@@ -212,12 +202,12 @@ class AuthEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void loginRotatesTheCsrfToken() throws Exception {
-		String email = seedUser(uniqueEmail());
+		String email = accounts().seedUser(uniqueEmail(), true);
 		BrowserClient client = anonymous();
 		String tokenBeforeLogin = client.cookie("XSRF-TOKEN");
 		assertThat(tokenBeforeLogin).isNotBlank();
 
-		assertThat(client.post("/api/v1/auth/login", login(email, PASSWORD)).status()).isEqualTo(200);
+		assertThat(client.post("/api/v1/auth/login", AccountFixtures.loginBody(email, PASSWORD)).status()).isEqualTo(200);
 
 		String tokenAfterLogin = client.cookie("XSRF-TOKEN");
 		assertThat(tokenAfterLogin).isNotBlank().isNotEqualTo(tokenBeforeLogin);

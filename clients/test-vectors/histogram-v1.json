@@ -80,44 +80,6 @@
 			}
 		]
 	},
-	"representative": {
-		"formula": "2 * gamma^index / (gamma + 1)",
-		"relativeTolerance": 1e-9,
-		"cases": [
-			{
-				"index": -1000,
-				"value": 2.486032857244067e-9
-			},
-			{
-				"index": -100,
-				"value": 0.13666630415618358
-			},
-			{
-				"index": -1,
-				"value": 0.9706853038245
-			},
-			{
-				"index": 0,
-				"value": 0.9900990099009901
-			},
-			{
-				"index": 1,
-				"value": 1.00990099009901
-			},
-			{
-				"index": 50,
-				"value": 2.6649386426471335
-			},
-			{
-				"index": 349,
-				"value": 993.4329743148062
-			},
-			{
-				"index": 1000,
-				"value": 394321437.2852746
-			}
-		]
-	},
 	"collapse": [
 		{
 			"name": "four buckets into two",

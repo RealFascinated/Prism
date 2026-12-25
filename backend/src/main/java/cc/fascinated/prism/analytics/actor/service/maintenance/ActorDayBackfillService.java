@@ -53,11 +53,6 @@ public class ActorDayBackfillService {
 
 	private final Client client;
 
-	/**
-	 * Creates the service.
-	 *
-	 * @param client the default ClickHouse client
-	 */
 	public ActorDayBackfillService(Client client) {
 		this.client = client;
 	}

@@ -11,7 +11,6 @@ import {
 	displayPanels,
 	effectiveCollapsedRows,
 	groupIntoSections,
-	savedCollapsedRows,
 } from "./dashboard-rows"
 import { type DashboardPanel, type DataPanel, isRow } from "./dashboards"
 import { dataPanel, rowPanel } from "./test-support"
@@ -283,7 +282,10 @@ describe("draftReducer", () => {
 				id: "r1",
 				collapsed: true,
 			})
-			const shown = displayPanels(next.panels, savedCollapsedRows(next.panels))
+			const shown = displayPanels(
+				next.panels,
+				effectiveCollapsedRows(next.panels, new Set())
+			)
 			expect(shown.map((item) => item.id)).toEqual(["top", "r1", "r2", "c"])
 			expect(isDraftDirty(next)).toBe(true)
 		})

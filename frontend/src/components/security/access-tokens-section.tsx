@@ -41,7 +41,6 @@ import { accessTokensQuery } from "@/lib/queries/settings"
 import { Timestamp } from "@/components/timestamp"
 
 type AccessToken = components["schemas"]["AccessTokenResponse"]
-type CreatedToken = { token: string }
 
 const rootRoute = getRouteApi("__root__")
 
@@ -49,7 +48,7 @@ export function AccessTokensSection() {
 	const tokens = useSuspenseQuery(accessTokensQuery)
 	const queryClient = useQueryClient()
 	const [createOpen, setCreateOpen] = useState(false)
-	const [created, setCreated] = useState<CreatedToken>()
+	const [created, setCreated] = useState<string>()
 	const [revoking, setRevoking] = useState<AccessToken>()
 
 	return (
@@ -82,10 +81,10 @@ export function AccessTokensSection() {
 			<CreateTokenDialog
 				open={createOpen}
 				onOpenChange={setCreateOpen}
-				onCreated={(token) => setCreated({ token })}
+				onCreated={setCreated}
 			/>
 			<CreatedTokenDialog
-				token={created?.token}
+				token={created}
 				onClose={() => setCreated(undefined)}
 			/>
 			<ConfirmDialog

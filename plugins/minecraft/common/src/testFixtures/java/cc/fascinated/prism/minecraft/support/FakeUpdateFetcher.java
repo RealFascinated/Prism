@@ -27,9 +27,6 @@ public final class FakeUpdateFetcher implements UpdateFetcher {
 		return this;
 	}
 
-	/**
-	 * @return how many downloads were started
-	 */
 	public int downloadCount() {
 		return downloadCount;
 	}

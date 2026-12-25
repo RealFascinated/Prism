@@ -11,7 +11,6 @@ const MAX_PATH_LENGTH = 1024
 const MAX_UTM_SOURCE_LENGTH = 128
 const INTERACTION_EVENTS = ["pointerdown", "keydown", "scroll", "wheel"] as const
 
-/** Options for `startBrowser`. */
 export interface BrowserTrackerOptions {
 	/** Prism API base URL, for example `https://prism.example.com/api`. */
 	baseUrl: string
@@ -29,7 +28,6 @@ export interface BrowserTrackerOptions {
 	onError?: PrismClientOptions["onError"]
 }
 
-/** Options for `BrowserTracker.pageView`. */
 export interface PageViewOptions {
 	/** Campaign source from the page's own marketing link, printable text of at most 128 characters. */
 	utmSource?: string

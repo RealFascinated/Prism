@@ -7,9 +7,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/**
- * Checks which message an admin sees for each kind of refused registration.
- */
 class RegistrationFaultsTest {
 
 	static Stream<Arguments> refusals() {

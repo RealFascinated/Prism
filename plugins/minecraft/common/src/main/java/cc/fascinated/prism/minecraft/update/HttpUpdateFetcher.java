@@ -63,7 +63,9 @@ public final class HttpUpdateFetcher implements UpdateFetcher {
 	 * @return the final response, not yet checked for status
 	 */
 	private HttpResponse<InputStream> sendFollowingRedirects(URI originalUri) throws IOException {
-		requireHttpOrHttps(originalUri);
+		if (!UpdateUrls.isHttpOrHttps(originalUri)) {
+			throw new IOException("update URLs must use http or https");
+		}
 		URI currentUri = originalUri;
 		int redirectCount = 0;
 		while (true) {
@@ -94,12 +96,6 @@ public final class HttpUpdateFetcher implements UpdateFetcher {
 		} catch (InterruptedException exception) {
 			Thread.currentThread().interrupt();
 			throw new InterruptedIOException("update request was interrupted");
-		}
-	}
-
-	private static void requireHttpOrHttps(URI uri) throws IOException {
-		if (!UpdateUrls.isHttpOrHttps(uri)) {
-			throw new IOException("update URLs must use http or https");
 		}
 	}
 

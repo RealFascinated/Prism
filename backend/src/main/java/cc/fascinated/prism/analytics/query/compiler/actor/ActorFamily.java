@@ -9,5 +9,7 @@ public enum ActorFamily {
 	/** Session totals over a window: counts, starters and closed-session lengths. */
 	SESSION,
 	/** Per-day lifecycle series: connected and active time, online now and peak. */
-	LIFECYCLE
+	LIFECYCLE,
+	/** One row over the whole window: each actor's first and last observed time, clipped to the window's end. */
+	OBSERVED
 }

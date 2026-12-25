@@ -6,9 +6,8 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 
 /**
- * Formats the numbers and timestamps shown in plugin messages. Relative times follow the compact unit style and
- * two-unit rounding used across WildNetworkCore's time formatting: just the largest fitting unit, plus the next
- * smaller unit when it has a non-zero remainder.
+ * Formats the numbers and timestamps shown in plugin messages. Relative times show the largest fitting unit, plus the
+ * next smaller unit when it has a non-zero remainder.
  */
 public final class Formatting {
 

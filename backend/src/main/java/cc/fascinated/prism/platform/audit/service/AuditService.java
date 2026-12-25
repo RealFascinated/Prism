@@ -106,15 +106,12 @@ public class AuditService {
 	 * @param orgId the org whose events are listed
 	 * @param query the filters and page position
 	 * @return one page and the cursor of the next one
-	 * @throws ApiException 400 {@code invalid_audit_query} for a bad limit, prefix, time range or cursor
+	 * @throws ApiException 400 {@code invalid_audit_query} for a bad limit, time range or cursor
 	 */
 	private AuditEventPage list(UUID orgId, AuditQuery query) {
 		int limit = query.limit() == null ? properties.defaultLimit() : query.limit();
 		if (limit < 1 || limit > properties.maxLimit()) {
 			throw invalidQuery("The limit must be between 1 and " + properties.maxLimit());
-		}
-		if (query.actionPrefix() != null && query.actionPrefix().length() > properties.maxPrefixLength()) {
-			throw invalidQuery("The action prefix is too long");
 		}
 		if (query.from() != null && query.to() != null && !query.from().isBefore(query.to())) {
 			throw invalidQuery("The start time must be before the end time");

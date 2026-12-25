@@ -1,7 +1,5 @@
 package cc.fascinated.prism.analytics.game.minecraft;
 
-import java.util.Optional;
-
 /**
  * The Minecraft game versions Prism can name from a client's protocol number. The number is what a client reports and
  * is stored as is; the label is only for display. A number not listed here has no name, and is never rounded to one.
@@ -81,20 +79,5 @@ public enum MinecraftProtocolVersion {
 	 */
 	public String label() {
 		return this.label;
-	}
-
-	/**
-	 * Finds the version a protocol number names.
-	 *
-	 * @param protocol the protocol number a client reported
-	 * @return the version, or empty when the number is not one this enum lists
-	 */
-	public static Optional<MinecraftProtocolVersion> byProtocol(int protocol) {
-		for (MinecraftProtocolVersion version : values()) {
-			if (version.protocol == protocol) {
-				return Optional.of(version);
-			}
-		}
-		return Optional.empty();
 	}
 }

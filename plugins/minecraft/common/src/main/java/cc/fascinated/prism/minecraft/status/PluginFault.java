@@ -9,7 +9,6 @@ package cc.fascinated.prism.minecraft.status;
  */
 public record PluginFault(Kind kind, String setting, String detail) {
 
-	/** The kinds of fault a runtime reports. */
 	public enum Kind {
 		MISSING_SETTING,
 		INVALID_SETTING,

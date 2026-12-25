@@ -1,6 +1,5 @@
 package cc.fascinated.prism.analytics.game.minecraft.vote.service;
 
-import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerDeletionState;
 import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerRow;
 import cc.fascinated.prism.analytics.game.minecraft.server.repository.MinecraftServerRepository;
 import cc.fascinated.prism.analytics.game.minecraft.vote.model.MinecraftVoteSiteRow;
@@ -76,7 +75,7 @@ public class MinecraftVoteSiteRegistry implements ManagedKeyRegistry {
 		}
 		Set<UUID> activeServers = new HashSet<>();
 		for (MinecraftServerRow server : serverRepository.findIngestStates(projectId, serverIds)) {
-			if (server.getDeletionState() == MinecraftServerDeletionState.ACTIVE && server.getArchivedAt() == null) {
+			if (server.isActive()) {
 				activeServers.add(server.getId().id());
 			}
 		}

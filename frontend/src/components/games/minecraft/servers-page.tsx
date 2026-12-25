@@ -33,7 +33,6 @@ import { playerScope } from "@/lib/queries/players"
 import {
 	buildServerRows,
 	countOptions,
-	isTelemetryTruncated,
 	latestByServer,
 	isProxySoftware,
 	proxyOnlineNowQuery,
@@ -51,8 +50,8 @@ import {
 	softwareLabel,
 } from "@/lib/queries/server-analytics"
 import {
+	useMinecraftServers,
 	type MinecraftServer,
-	minecraftServersQuery,
 	setMinecraftServerArchived,
 } from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
@@ -83,22 +82,14 @@ export function ServersPage({
 	const [statusChoice, setStatusChoice] = useState<string[]>([])
 	const [archiveTarget, setArchiveTarget] = useState<MinecraftServer>()
 
-	const activeServers = useQuery(minecraftServersQuery(projectId, false))
-	const archivedServers = useQuery(minecraftServersQuery(projectId, true))
-	const servers = [
-		...(activeServers.data ?? []),
-		...(archivedServers.data ?? []),
-	]
+	const {
+		active: activeServers,
+		archived: archivedServers,
+		servers,
+	} = useMinecraftServers(projectId)
 	// Labels are read while the rows render, so they must follow the list that was just loaded:
 	// an archived or renamed server otherwise keeps its old label until the next navigation.
-	useMemo(
-		() =>
-			setServerLabels([
-				...(activeServers.data ?? []),
-				...(archivedServers.data ?? []),
-			]),
-		[activeServers.data, archivedServers.data]
-	)
+	useMemo(() => setServerLabels(servers), [servers])
 
 	const latestQueries = useServerQueries({
 		queries: telemetryMetrics.map((metric) => ({
@@ -310,7 +301,7 @@ export function ServersPage({
 	}))
 
 	const truncated = [...latestQueries, ...seriesQueries].some(
-		(query) => query.data !== undefined && isTelemetryTruncated(query.data)
+		(query) => query.data !== undefined && query.data.truncated === true
 	)
 	const tickNotices = [...(truncated ? ["Some servers are not shown."] : [])]
 	const instants = resolveAt(range, new Date(clock))
@@ -337,8 +328,6 @@ export function ServersPage({
 	const lowest = lowestTick(
 		chartRows.map((row) => ({
 			serverId: row.id,
-			current: null,
-			peak: null,
 			tick: row.tickValue,
 		}))
 	)
@@ -360,6 +349,16 @@ export function ServersPage({
 		.filter((row) => row.msptValue !== null)
 		.sort((first, second) => (second.msptValue ?? 0) - (first.msptValue ?? 0))
 		.at(0)
+
+	const comparisonChartProps = {
+		timestamps: comparisonTimestamps,
+		bucketSeconds: bucketSecondsOf(comparisonTimestamps, chartFrom, chartTo),
+		from: chartFrom,
+		to: chartTo,
+		compare,
+		decimals: 1,
+		locale,
+	}
 
 	return (
 		<PageColumn>
@@ -560,19 +559,9 @@ export function ServersPage({
 			{showsTicks && (
 				<PanelGrid columns={2}>
 					<ServerComparison
+						{...comparisonChartProps}
 						title="TPS"
 						series={tickSeries}
-						timestamps={comparisonTimestamps}
-						bucketSeconds={bucketSecondsOf(
-							comparisonTimestamps,
-							chartFrom,
-							chartTo
-						)}
-						from={chartFrom}
-						to={chartTo}
-						compare={compare}
-						decimals={1}
-						locale={locale}
 						{...telemetryState(
 							telemetryMetrics.indexOf(
 								chartRows[0]?.tickMetric ?? serverMetric.tps
@@ -582,19 +571,9 @@ export function ServersPage({
 						notices={tickNotices}
 					/>
 					<ServerComparison
+						{...comparisonChartProps}
 						title="Average MSPT"
 						series={msptSeries}
-						timestamps={comparisonTimestamps}
-						bucketSeconds={bucketSecondsOf(
-							comparisonTimestamps,
-							chartFrom,
-							chartTo
-						)}
-						from={chartFrom}
-						to={chartTo}
-						compare={compare}
-						decimals={1}
-						locale={locale}
 						{...telemetryState(msptIndex)}
 						emptyMessage="No MSPT data in this range."
 					/>

@@ -39,13 +39,6 @@ public class MinecraftDomainController {
 		this.domainService = domainService;
 	}
 
-	/**
-	 * Lists the project's join domains.
-	 *
-	 * @param currentUser the caller
-	 * @param projectId the project
-	 * @return the domains, in host order
-	 */
 	@Operation(summary = "List join domains")
 	@ApiResponse(responseCode = "404")
 	@SessionRequired
@@ -55,14 +48,6 @@ public class MinecraftDomainController {
 		return domainService.list(currentUser.id(), projectId);
 	}
 
-	/**
-	 * Reads one join domain.
-	 *
-	 * @param currentUser the caller
-	 * @param projectId the project
-	 * @param domainId the domain's ID
-	 * @return the domain
-	 */
 	@Operation(summary = "Get a join domain")
 	@ApiResponse(responseCode = "404")
 	@SessionRequired
@@ -72,14 +57,6 @@ public class MinecraftDomainController {
 		return domainService.get(currentUser.id(), projectId, domainId);
 	}
 
-	/**
-	 * Adds a host to the join domain list.
-	 *
-	 * @param currentUser the caller
-	 * @param projectId the project
-	 * @param request the host and label
-	 * @return the new domain
-	 */
 	@Operation(summary = "Add a join domain")
 	@ApiResponse(responseCode = "201")
 	@ApiResponse(responseCode = "400")
@@ -93,15 +70,6 @@ public class MinecraftDomainController {
 		return domainService.create(currentUser.id(), projectId, request);
 	}
 
-	/**
-	 * Changes a join domain's host, display name and notes.
-	 *
-	 * @param currentUser the caller
-	 * @param projectId the project
-	 * @param domainId the domain's ID
-	 * @param request the host, the revision read, and the new name and notes
-	 * @return the domain after the change
-	 */
 	@Operation(summary = "Update a join domain")
 	@ApiResponse(responseCode = "400")
 	@ApiResponse(responseCode = "404")

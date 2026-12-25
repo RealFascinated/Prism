@@ -14,7 +14,6 @@ import cc.fascinated.prism.analytics.query.compiler.metric.UsageMetric;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -64,13 +63,10 @@ final class GuidePlaceholders {
 		values.put("actor_metrics_cohort", actorMetrics(ActorFamily.COHORT));
 		values.put("actor_metrics_session", actorMetrics(ActorFamily.SESSION));
 		values.put("actor_metrics_lifecycle", actorMetrics(ActorFamily.LIFECYCLE));
+		values.put("actor_metrics_observed", actorMetrics(ActorFamily.OBSERVED));
 		values.put("actor_horizon_max", String.valueOf(ActorQueryCompiler.MAX_HORIZON_DAYS));
 		values.put("actor_max_cohort_probes", String.valueOf(queryProperties.maxCohortProbes()));
 		values.put("actor_max_distribution_days", String.valueOf(queryProperties.maxDistributionDays()));
-		values.put("actor_metrics_unavailable", Arrays.stream(ActorMetric.values())
-			.filter((metric) -> !metric.available())
-			.map((metric) -> "`" + metric.wireName() + "`")
-			.collect(Collectors.joining(", ")));
 		values.put("max_group_by", String.valueOf(queryProperties.maxGroupBy()));
 		values.put("max_filters", String.valueOf(queryProperties.maxFilters()));
 		values.put("max_in_values", String.valueOf(queryProperties.maxInValues()));
@@ -82,22 +78,25 @@ final class GuidePlaceholders {
 	}
 
 	/**
-	 * @return the metrics of one actor query shape that the query path computes, as code spans
+	 * Lists the metrics of one actor family so the guide names exactly the ones a query can ask for.
+	 *
+	 * @param family the family whose metrics are listed
+	 * @return the metric names of the family as code spans, separated by commas
 	 */
 	private static String actorMetrics(ActorFamily family) {
 		return Arrays.stream(ActorMetric.values())
-			.filter((metric) -> metric.family() == family && metric.available())
+			.filter((metric) -> metric.family() == family)
 			.map((metric) -> "`" + metric.wireName() + "`")
 			.collect(Collectors.joining(", "));
 	}
 
-	private static String schemaList(JsonNode schema, String pointer, String... excluded) {
+	private static String schemaList(JsonNode schema, String pointer) {
 		JsonNode values = schema.at(pointer);
 		if (!values.isArray()) {
 			throw new IllegalStateException("The dashboard schema has no list at " + pointer);
 		}
 		return StreamSupport.stream(values.spliterator(), false).map(JsonNode::asString)
-			.filter((value) -> !List.of(excluded).contains(value)).map((value) -> "`" + value + "`")
+			.map((value) -> "`" + value + "`")
 			.collect(Collectors.joining(", "));
 	}
 

@@ -11,7 +11,9 @@ import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope
 import cc.fascinated.prism.analytics.game.minecraft.server.repository.MinecraftServerRepository;
 import cc.fascinated.prism.analytics.game.minecraft.server.service.MinecraftServerService;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
+import cc.fascinated.prism.common.time.TimeRanges;
 import cc.fascinated.prism.support.IntegrationTestBase;
+import cc.fascinated.prism.support.MinecraftFixtures;
 import cc.fascinated.prism.support.ProjectFixtures;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -110,9 +112,9 @@ class MinecraftSessionTopologyTests extends IntegrationTestBase {
 	@Test
 	void unresolvedAndAmbiguousProxyNamesStayUnattributedWithTheUnknownServerKey() {
 		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 90, false);
-		insertServer(projectId, "lobby-a", "lobby");
-		insertServer(projectId, "lobby-b", "lobby");
-		insertServer(projectId, "lobby-c", "lobby-c");
+		MinecraftFixtures.insertServer(jdbcTemplate, projectId, "lobby-a", UUID.randomUUID(), "lobby", null);
+		MinecraftFixtures.insertServer(jdbcTemplate, projectId, "lobby-b", UUID.randomUUID(), "lobby", null);
+		MinecraftFixtures.insertServer(jdbcTemplate, projectId, "lobby-c", UUID.randomUUID(), "lobby-c", null);
 
 		Output output = run(projectId, List.of(
 			proxy("p3", "network.join", T0, Map.of("to_server", "lobby")),
@@ -157,12 +159,12 @@ class MinecraftSessionTopologyTests extends IntegrationTestBase {
 			for (SessionInterval session : topology.build(projectId, rules, results)) {
 				String source = session.streamId().equals(proxyStream.id()) ? PROXY : BACKEND;
 				if (session.scope() == Scope.ACTOR) {
-					networkRows.add(new Row(actor, "", source, session.startAt(), session.endAt(), session.connectedMs(),
+					networkRows.add(new Row(actor, "", source, session.startAt(), session.endAt(), TimeRanges.totalLength(session.connectedRanges()),
 						session.closeReason().wireValue()));
 				} else {
 					String server = serverNames.getOrDefault(session.partitionKey(), session.partitionKey());
 					visitRows.add(new Row(actor, server, source, session.startAt(), session.endAt(),
-						session.connectedMs(), null));
+						TimeRanges.totalLength(session.connectedRanges()), null));
 				}
 			}
 		}
@@ -192,7 +194,7 @@ class MinecraftSessionTopologyTests extends IntegrationTestBase {
 	}
 
 	private String serverKey(UUID projectId, String partitionName) {
-		return serverService.resolvePartition(projectId, partitionName).map(UUID::toString).orElse(partitionName);
+		return serverService.resolveProxyBackend(projectId, partitionName).map(UUID::toString).orElse(partitionName);
 	}
 
 	private static ActorRules.Stream streamFor(ActorRules rules, boolean movesPartition) {
@@ -229,14 +231,8 @@ class MinecraftSessionTopologyTests extends IntegrationTestBase {
 
 	private void seedServers(UUID projectId, Set<String> names) {
 		for (String name : names) {
-			insertServer(projectId, name, name);
+			MinecraftFixtures.insertServer(jdbcTemplate, projectId, name, UUID.randomUUID(), name, null);
 		}
-	}
-
-	private void insertServer(UUID projectId, String name, String proxyBackend) {
-		jdbcTemplate.update("INSERT INTO minecraft_servers (project_id, id, name, software, plugin_version, game_version, "
-				+ "first_seen, last_seen, proxy_id, proxy_backend) VALUES (?, ?, ?, 'paper', '1.0.0', '1.21.4', now(), now(), ?, ?)",
-			projectId, UUID.randomUUID(), name, UUID.randomUUID(), proxyBackend);
 	}
 
 	/**
@@ -303,13 +299,6 @@ class MinecraftSessionTopologyTests extends IntegrationTestBase {
 		return new Event(BACKEND, actor, server, name, at, at + SECOND, properties);
 	}
 
-	/**
-	 * The rows the topology produced for one run.
-	 *
-	 * @param networkRows the network sessions of every actor
-	 * @param visitRows the per-server visits of every actor
-	 * @param distinctPlayers the number of actors with a network session
-	 */
 	private record Output(List<Row> networkRows, List<Row> visitRows, long distinctPlayers) {
 	}
 }

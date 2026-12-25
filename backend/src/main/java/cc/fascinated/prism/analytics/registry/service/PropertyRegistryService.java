@@ -1,5 +1,7 @@
 package cc.fascinated.prism.analytics.registry.service;
 
+import static cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors.invalid;
+
 import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.ProjectPermission;
 import cc.fascinated.prism.common.exception.ApiException;
@@ -22,7 +24,6 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
@@ -100,9 +101,6 @@ public class PropertyRegistryService {
 	}
 
 	private void upsertProperties(UUID projectId, List<ScannedProperty> page) {
-		if (page.isEmpty()) {
-			return;
-		}
 		propertyRepository.upsertAll(projectId, page.stream().map(ScannedProperty::eventName).toArray(String[]::new),
 			page.stream().map(ScannedProperty::key).toArray(String[]::new),
 			page.stream().map((property) -> String.join(",", observedTypes(property.types()))).toArray(String[]::new),
@@ -124,7 +122,7 @@ public class PropertyRegistryService {
 		UUID authorisedProjectId = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW)
 			.project().getId();
 		return propertyRepository.findOfProject(authorisedProjectId, eventName == null ? "" : eventName,
-			PageRequest.of(0, resolveLimit(limit)));
+			PageRequest.of(0, RegistryLimits.resolve(limit, properties)));
 	}
 
 	/**
@@ -144,17 +142,7 @@ public class PropertyRegistryService {
 			throw invalid("prefix can be at most " + properties.maxPrefixLength() + " characters");
 		}
 		return eventRepository.findByPrefix(authorisedProjectId, prefix == null ? "" : prefix,
-			PageRequest.of(0, resolveLimit(limit)));
-	}
-
-	private int resolveLimit(Integer limit) {
-		if (limit == null) {
-			return properties.defaultLimit();
-		}
-		if (limit < 1 || limit > properties.maxLimit()) {
-			throw invalid("limit must be between 1 and " + properties.maxLimit());
-		}
-		return limit;
+			PageRequest.of(0, RegistryLimits.resolve(limit, properties)));
 	}
 
 	/**
@@ -186,9 +174,5 @@ public class PropertyRegistryService {
 			return "array";
 		}
 		return clickHouseType.toLowerCase(Locale.ROOT);
-	}
-
-	private static ApiException invalid(String message) {
-		return new ApiException(HttpStatus.BAD_REQUEST, "invalid_query", message);
 	}
 }

@@ -112,10 +112,6 @@ function ProjectSettingsPage() {
 					<GeneralSection
 						orgSlug={orgSlug}
 						project={project}
-						projectId={project.id}
-						name={project.name}
-						slug={project.slug}
-						retentionDays={project.retentionDays}
 						canEdit={canEdit}
 					/>
 				)}

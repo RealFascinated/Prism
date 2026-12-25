@@ -36,14 +36,7 @@ function MetricPage() {
 	if (!project) {
 		return <ProjectNotFound />
 	}
-	return (
-		<MetricDetail
-			orgSlug={orgSlug}
-			projectSlug={projectSlug}
-			projectId={project.id}
-			metric={metric}
-		/>
-	)
+	return <MetricDetail projectId={project.id} metric={metric} />
 }
 
 function MetricNotFound() {

@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.ToLongFunction;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,8 +49,9 @@ public class UsageFlushService {
 			List<Map.Entry<UUID, UsageTotals>> chunk = entries.subList(start,
 				Math.min(start + PROJECTS_PER_WRITE, entries.size()));
 			try {
-				repository.addAll(day, projectIds(chunk), events(chunk), rawBytes(chunk), batches(chunk),
-					rejectedEvents(chunk), metrics(chunk));
+				repository.addAll(day, projectIds(chunk), column(chunk, UsageTotals::events),
+					column(chunk, UsageTotals::rawBytes), column(chunk, UsageTotals::batches),
+					column(chunk, UsageTotals::rejectedEvents), column(chunk, UsageTotals::metrics));
 			} catch (RuntimeException exception) {
 				for (Map.Entry<UUID, UsageTotals> entry : chunk) {
 					LOGGER.warn("Could not store usage of project {}, will retry", entry.getKey(), exception);
@@ -63,24 +65,8 @@ public class UsageFlushService {
 		return chunk.stream().map(Map.Entry::getKey).toArray(UUID[]::new);
 	}
 
-	private static long[] events(List<Map.Entry<UUID, UsageTotals>> chunk) {
-		return chunk.stream().mapToLong((entry) -> entry.getValue().events()).toArray();
-	}
-
-	private static long[] rawBytes(List<Map.Entry<UUID, UsageTotals>> chunk) {
-		return chunk.stream().mapToLong((entry) -> entry.getValue().rawBytes()).toArray();
-	}
-
-	private static long[] batches(List<Map.Entry<UUID, UsageTotals>> chunk) {
-		return chunk.stream().mapToLong((entry) -> entry.getValue().batches()).toArray();
-	}
-
-	private static long[] rejectedEvents(List<Map.Entry<UUID, UsageTotals>> chunk) {
-		return chunk.stream().mapToLong((entry) -> entry.getValue().rejectedEvents()).toArray();
-	}
-
-	private static long[] metrics(List<Map.Entry<UUID, UsageTotals>> chunk) {
-		return chunk.stream().mapToLong((entry) -> entry.getValue().metrics()).toArray();
+	private static long[] column(List<Map.Entry<UUID, UsageTotals>> chunk, ToLongFunction<UsageTotals> accessor) {
+		return chunk.stream().mapToLong((entry) -> accessor.applyAsLong(entry.getValue())).toArray();
 	}
 
 	/**

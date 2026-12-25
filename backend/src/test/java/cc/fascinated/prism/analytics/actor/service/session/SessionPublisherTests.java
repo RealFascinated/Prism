@@ -2,14 +2,10 @@ package cc.fascinated.prism.analytics.actor.service.session;
 
 import static cc.fascinated.prism.support.SessionFixtures.BASE;
 import static cc.fascinated.prism.support.SessionFixtures.KIND;
+import static cc.fascinated.prism.support.SessionFixtures.RULES;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
-import cc.fascinated.prism.analytics.actor.model.ActorRules.Identity;
-import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
-import cc.fascinated.prism.analytics.actor.model.ActorRules.Stream;
-import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
-import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.actor.service.ActorSnapshotService;
@@ -17,29 +13,23 @@ import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Close
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope;
 import cc.fascinated.prism.analytics.actor.service.session.SessionPublisher.PublicationResult.Outcome;
 import cc.fascinated.prism.analytics.actor.service.session.SessionPublisher.PublicationResult;
-import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseTimestamps;
 import cc.fascinated.prism.analytics.game.minecraft.session.MinecraftSessionTopology;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
-import cc.fascinated.prism.common.time.TimeRanges.Range;
 import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
-import cc.fascinated.prism.support.SessionFixtures;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -53,10 +43,6 @@ class SessionPublisherTests extends IntegrationTestBase {
 	/** The build time of the first publication; its watermark is 35 seconds earlier. */
 	private static final long FIRST_PUBLISH_AT = BASE + 3_600 * SECOND;
 	private static final long SECOND_PUBLISH_AT = BASE + 7_200 * SECOND;
-	private static final ActorRules RULES = new ActorRules(1, KIND, "Actor", Set.of(),
-		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE,
-		List.of(new Stream("backend", false, List.of("backend"), "player.join", "player.heartbeat", "player.quit", null,
-			60, new StreamKeys("server", null, 64, null, 300_000L, null))), null, List.of(), List.of(), null);
 
 	@Autowired
 	private PackRegistry packRegistry;
@@ -83,9 +69,6 @@ class SessionPublisherTests extends IntegrationTestBase {
 	private ObjectMapper objectMapper;
 
 	@Autowired
-	private JdbcTemplate jdbcTemplate;
-
-	@Autowired
 	private Client client;
 
 	@Test
@@ -95,14 +78,14 @@ class SessionPublisherTests extends IntegrationTestBase {
 		insertEvent(projectId, "player.quit", "x1", BASE + 200 * SECOND, BASE + 200 * SECOND);
 		insertEvent(projectId, "player.join", "x2", BASE + 300 * SECOND, BASE + 300 * SECOND);
 		insertEvent(projectId, "player.quit", "x2", BASE + 400 * SECOND, BASE + 400 * SECOND);
-		PublicationResult first = publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT));
+		PublicationResult first = publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT), true);
 		assertThat(first.outcome()).isEqualTo(Outcome.PUBLISHED);
 		assertThat(first.publishedRevision()).isEqualTo(1L);
 		assertThat(first.rowsWritten()).isEqualTo(2L);
 
 		insertEvent(projectId, "player.join", "x1", BASE + 1_000 * SECOND, FIRST_PUBLISH_AT);
 		insertEvent(projectId, "player.quit", "x1", BASE + 1_100 * SECOND, FIRST_PUBLISH_AT);
-		PublicationResult second = publisher.publish(projectId, KIND, Instant.ofEpochMilli(SECOND_PUBLISH_AT));
+		PublicationResult second = publisher.publish(projectId, KIND, Instant.ofEpochMilli(SECOND_PUBLISH_AT), true);
 
 		assertThat(second.outcome()).isEqualTo(Outcome.PUBLISHED);
 		assertThat(second.publishedRevision()).isEqualTo(2L);
@@ -114,10 +97,10 @@ class SessionPublisherTests extends IntegrationTestBase {
 	@Test
 	void aPublicationThatDoesNotMoveTheWatermarkPublishesNothing() {
 		UUID projectId = projectWithKind();
-		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT)).outcome())
+		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT), true).outcome())
 			.isEqualTo(Outcome.PUBLISHED);
 
-		PublicationResult repeated = publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT));
+		PublicationResult repeated = publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT), true);
 
 		assertThat(repeated.outcome()).isEqualTo(Outcome.NOTHING_TO_PUBLISH);
 		assertThat(repeated.publishedRevision()).isEqualTo(1L);
@@ -130,7 +113,7 @@ class SessionPublisherTests extends IntegrationTestBase {
 		insertEvent(projectId, "player.join", "held", BASE + 100 * SECOND, BASE + 100 * SECOND);
 		jdbcTemplate.update(unavailableSql, projectId);
 
-		PublicationResult result = publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT));
+		PublicationResult result = publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT), true);
 
 		assertThat(result.outcome()).isEqualTo(expectedOutcome);
 		assertThat(rowCount(projectId, "held", 1L)).isZero();
@@ -145,7 +128,7 @@ class SessionPublisherTests extends IntegrationTestBase {
 	@Test
 	void aStaleGuardLosesAndLeavesThePublishedRevisionAlone() {
 		UUID projectId = projectWithKind();
-		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT)).outcome())
+		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT), true).outcome())
 			.isEqualTo(Outcome.PUBLISHED);
 		long epoch = actorKindRepository.findOfProject(projectId, KIND).orElseThrow().getEpoch();
 
@@ -166,16 +149,14 @@ class SessionPublisherTests extends IntegrationTestBase {
 		long quitAt = midnight + 5 * SECOND;
 		long firstHorizon = midnight + 10 * SECOND;
 		insertEvent(projectId, "player.join", "night", joinAt, joinAt);
-		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(firstHorizon + 35 * SECOND)).outcome())
+		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(firstHorizon + 35 * SECOND), true).outcome())
 			.isEqualTo(Outcome.PUBLISHED);
 		insertEvent(projectId, "player.quit", "night", quitAt, midnight + 60 * SECOND);
 
-		PublicationResult correction = publisher.publish(projectId, KIND, Instant.ofEpochMilli(midnight + 12 * HOUR));
+		PublicationResult correction = publisher.publish(projectId, KIND, Instant.ofEpochMilli(midnight + 12 * HOUR), true);
 
 		assertThat(correction.outcome()).isEqualTo(Outcome.PUBLISHED);
 		assertThat(correction.rowsWritten()).isEqualTo(1L);
-		assertThat(correction.touchedDays())
-			.containsExactly(Instant.ofEpochMilli(joinAt).atZone(ZoneOffset.UTC).toLocalDate());
 		assertThat(visible(projectId, 2L)).singleElement()
 			.satisfies((row) -> assertThat(row.endAt()).isEqualTo(quitAt));
 	}
@@ -194,7 +175,7 @@ class SessionPublisherTests extends IntegrationTestBase {
 		insertPlayerEvent(projectId, "network.quit", quitAt, proxy, "proxy",
 			Map.of("from_server", "survival", "reason", "disconnect"));
 
-		assertThat(publisher.publish(projectId, "player", Instant.ofEpochMilli(FIRST_PUBLISH_AT)).outcome())
+		assertThat(publisher.publish(projectId, "player", Instant.ofEpochMilli(FIRST_PUBLISH_AT), true).outcome())
 			.isEqualTo(Outcome.PUBLISHED);
 		List<SessionRow> rows = reader.visibleSessions(projectId, "player", 1, BASE, FIRST_PUBLISH_AT);
 
@@ -220,7 +201,7 @@ class SessionPublisherTests extends IntegrationTestBase {
 		insertPlayerEvent(projectId, "player.quit", BASE + 300 * SECOND, firstServer, "backend", quit);
 		insertPlayerEvent(projectId, "player.quit", BASE + 400 * SECOND, secondServer, "backend", quit);
 
-		assertThat(publisher.publish(projectId, "player", Instant.ofEpochMilli(FIRST_PUBLISH_AT)).outcome())
+		assertThat(publisher.publish(projectId, "player", Instant.ofEpochMilli(FIRST_PUBLISH_AT), true).outcome())
 			.isEqualTo(Outcome.PUBLISHED);
 		List<SessionRow> rows = reader.visibleSessions(projectId, "player", 1, BASE, FIRST_PUBLISH_AT);
 
@@ -237,7 +218,7 @@ class SessionPublisherTests extends IntegrationTestBase {
 		long timestamp = BASE + 100 * SECOND;
 		ActorFixtures.insertEvent(client, projectId, KIND, "purchase", "generic-actor", timestamp, timestamp, "{}");
 
-		PublicationResult result = publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT));
+		PublicationResult result = publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT), true);
 
 		assertThat(result.outcome()).isEqualTo(Outcome.PUBLISHED);
 		assertThat(result.actorsReplayed()).isEqualTo(1);
@@ -292,9 +273,6 @@ class SessionPublisherTests extends IntegrationTestBase {
 		return actorKindRepository.findOfProject(projectId, KIND).orElseThrow().getReceiptUntil();
 	}
 
-	/**
-	 * Enables the test kind for a new project with the lifecycle rules above.
-	 */
 	private UUID projectWithKind() {
 		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 365, false);
 		String rules = objectMapper.writeValueAsString(RULES);
@@ -311,10 +289,7 @@ class SessionPublisherTests extends IntegrationTestBase {
 	}
 
 	private void insertEvent(UUID projectId, String eventName, String actorId, long timestamp, long receivedAt) {
-		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, received_at, "
-			+ "retention_days, properties) VALUES ('" + projectId + "', '" + KIND + "', '" + eventName + "', '" + actorId
-			+ "', '" + ClickHouseTimestamps.FORMATTER.format(Instant.ofEpochMilli(timestamp)) + "', '"
-			+ ClickHouseTimestamps.FORMATTER.format(Instant.ofEpochMilli(receivedAt)) + "', 365, '{\"server\":\"s1\"}')")
-			.join();
+		ActorFixtures.insertEvent(client, projectId, KIND, eventName, actorId, timestamp, receivedAt,
+			"{\"server\":\"s1\"}", 365);
 	}
 }

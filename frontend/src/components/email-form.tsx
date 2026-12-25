@@ -18,13 +18,11 @@ type EmailValues = z.infer<typeof emailFormSchema>
 
 export function EmailForm({
 	submitLabel,
-	pendingLabel,
 	isPending,
 	error,
 	onSubmit,
 }: {
 	submitLabel: string
-	pendingLabel: string
 	isPending: boolean
 	error: unknown
 	onSubmit: (email: string) => void
@@ -55,7 +53,7 @@ export function EmailForm({
 				</Field>
 				{error ? <FormMessage message={errorMessage(error)} /> : null}
 				<Button type="submit" disabled={isPending}>
-					{isPending ? pendingLabel : submitLabel}
+					{isPending ? "Sending…" : submitLabel}
 				</Button>
 			</FieldGroup>
 		</form>

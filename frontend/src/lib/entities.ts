@@ -73,7 +73,6 @@ type CurrentUser = WithRequired<
 /** Where the instance metrics dashboard lives; its definition arrives with the location. */
 type MetricsLocation = {
 	projectId: string
-	projectSlug: string
 	definition: unknown
 }
 
@@ -103,11 +102,7 @@ export function projectCanEditDashboards(project: Pick<Project, "role">) {
 export function toMetricsLocation(
 	response: Schemas["MetricsLocationResponse"]
 ): MetricsLocation {
-	return requireFields(response, [
-		"projectId",
-		"projectSlug",
-		"definition",
-	] as const)
+	return requireFields(response, ["projectId", "definition"] as const)
 }
 
 export function toOrg(response: Schemas["OrgResponse"]): Org {

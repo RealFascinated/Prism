@@ -1,5 +1,4 @@
-import { createClient } from "@clickhouse/client";
-import { CLICKHOUSE } from "./config.ts";
+import { createBenchClient, CLICKHOUSE } from "./config.ts";
 import { spread, type Spread } from "./aggregate.ts";
 
 /** Start and end of one scenario run; every log figure is taken from the rows inside this window. */
@@ -8,7 +7,7 @@ export interface RunWindow {
 	end: Date;
 }
 
-export interface QueryKindStats {
+interface QueryKindStats {
 	queries: number;
 	failed: number;
 	durationP50Ms: number;
@@ -22,14 +21,14 @@ export interface QueryKindStats {
 	osReadBytes: number;
 }
 
-export interface AsyncInsertStats {
+interface AsyncInsertStats {
 	flushes: number;
 	insertedRows: number;
 	/** Mean time from an insert being acknowledged to its buffer being flushed. */
 	averageLagMs: number;
 }
 
-export interface PartStats {
+interface PartStats {
 	created: number;
 	merges: number;
 	mergedRows: number;
@@ -37,7 +36,7 @@ export interface PartStats {
 	mergedBytes: number;
 }
 
-export interface TableStats {
+interface TableStats {
 	parts: number;
 	rows: number;
 	bytesOnDisk: number;
@@ -165,12 +164,7 @@ interface TableRow {
  * `errors` rather than thrown, so a missing log never aborts a benchmark run.
  */
 export async function collectClickhouseStats(window: RunWindow): Promise<ClickhouseStats> {
-	const client = createClient({
-		url: CLICKHOUSE.url,
-		username: CLICKHOUSE.username,
-		password: CLICKHOUSE.password,
-		database: CLICKHOUSE.database,
-	});
+	const client = createBenchClient();
 	const parameters = {
 		windowStart: timestampParameter(window.start),
 		windowEnd: timestampParameter(window.end),
@@ -232,7 +226,7 @@ function toQueryStats(row: QueryRow): QueryKindStats {
 }
 
 /** One flat figure per name, e.g. `queries.Select.durationP95Ms` or `tables.events.bytesOnDisk`, so runs compare key by key. */
-export function flattenClickhouseStats(stats: ClickhouseStats): Record<string, number> {
+function flattenClickhouseStats(stats: ClickhouseStats): Record<string, number> {
 	const figures: Record<string, number> = {};
 	for (const [kind, kindStats] of Object.entries(stats.queries)) {
 		for (const [figure, value] of Object.entries(kindStats)) {

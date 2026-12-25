@@ -1,7 +1,7 @@
 package cc.fascinated.prism.analytics.query.compiler.actor;
 
+import cc.fascinated.prism.common.time.UtcDays;
 import com.clickhouse.client.api.query.QuerySettings;
-import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -12,17 +12,11 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Builds the daily statements: the per-day distinct actor counts, the entries and the per-actor extrema. The actor counts
- * come from one statement that reads each active day once and derives every requested series from each actor's sorted
- * days; the caller joins the day rows and {@link ActorResults} derives stickiness, returning entries and the nulls.
+ * Builds the daily statements: the per-day distinct actor counts and the entries. The actor counts come from one statement
+ * that reads each active day once and derives every requested series from each actor's sorted days; the caller joins the
+ * day rows and {@link ActorResults} derives stickiness, returning entries and the nulls.
  */
 public final class ActorDailySql {
-
-	/** Length of the weekly rolling window, in days. */
-	private static final int WEEK_DAYS = 7;
-
-	/** Length of the monthly rolling window, in days. */
-	private static final int MONTH_DAYS = 30;
 
 	/** Stands for "no active day before or after", far enough from any real day that no gap is shorter than a window. */
 	private static final int NO_NEIGHBOUR_GAP = 1_000_000;
@@ -52,7 +46,7 @@ public final class ActorDailySql {
 			Map<String, Object> parameters = new HashMap<>(ActorSql.parameters(plan, scan));
 			// A first day needs the whole retained history; the rolling windows need only the month before the report.
 			ActorSql.bindReadFrom(parameters, scan, first ? scan.scanFrom()
-				: laterOf(scan.scanFrom(), scan.firstDay().minusDays(MONTH_DAYS - 1L)));
+				: UtcDays.max(scan.scanFrom(), scan.firstDay().minusDays(ActorSql.MONTH_DAYS - 1L)));
 			statements.add(new ActorStatement("actor_days", actorDaysSql(plan, scan, daily, weekly, monthly, first),
 				Map.copyOf(parameters), settings));
 		}
@@ -61,12 +55,23 @@ public final class ActorDailySql {
 			statements.add(new ActorStatement("entries_total", entriesTotalSql(plan), parameters, settings));
 			statements.add(new ActorStatement("entry_first_days", entryFirstDaysSql(plan), parameters, settings));
 		}
-		if (anyOf(metrics, ActorMetric.FIRST_SEEN, ActorMetric.LAST_SEEN)) {
-			Map<String, Object> extremaParameters = new HashMap<>(parameters);
-			ActorSql.bindReadFrom(extremaParameters, scan, scan.scanFrom());
-			statements.add(new ActorStatement("actor_extrema", extremaSql(plan), Map.copyOf(extremaParameters), settings));
-		}
 		return List.copyOf(statements);
+	}
+
+	/**
+	 * Builds the single statement of an observed plan: one row over the whole window with the earliest and latest
+	 * observed millisecond of the actors active inside it. Each actor's first time reads its retained history, so it can
+	 * predate the window, while its last time is clipped to the window's end by the statement's read bounds.
+	 *
+	 * @param plan     the observed plan
+	 * @param scan     the day bounds bound to the snapshot
+	 * @param settings the read guardrails the statement runs under
+	 * @return the statement, named {@code observed}
+	 */
+	static ActorStatement observed(ActorPlan plan, ActorScan scan, QuerySettings settings) {
+		Map<String, Object> parameters = new HashMap<>(ActorSql.parameters(plan, scan));
+		ActorSql.bindReadFrom(parameters, scan, scan.scanFrom());
+		return new ActorStatement("observed", observedSql(plan), Map.copyOf(parameters), settings);
 	}
 
 	/**
@@ -86,10 +91,10 @@ public final class ActorDailySql {
 			items.add("arrayMap(day -> " + item("day", SERIES_DAILY, 1) + ", days)");
 		}
 		if (weekly) {
-			items.addAll(runItems("week", WEEK_DAYS, SERIES_WEEKLY));
+			items.addAll(runItems("week", ActorSql.WEEK_DAYS, SERIES_WEEKLY));
 		}
 		if (monthly) {
-			items.addAll(runItems("month", MONTH_DAYS, SERIES_MONTHLY));
+			items.addAll(runItems("month", ActorSql.MONTH_DAYS, SERIES_MONTHLY));
 		}
 		if (first) {
 			items.add("[" + item("days[1]", SERIES_FIRST, 1) + "]");
@@ -100,10 +105,10 @@ public final class ActorDailySql {
 		columns.add("arrayPushFront(arrayPopBack(days), toInt32(-" + NO_NEIGHBOUR_GAP + ")) AS previous_days");
 		columns.add("arrayPushBack(arrayPopFront(days), toInt32(" + NO_NEIGHBOUR_GAP + ")) AS next_days");
 		if (weekly) {
-			columns.addAll(runColumns("week", WEEK_DAYS));
+			columns.addAll(runColumns("week", ActorSql.WEEK_DAYS));
 		}
 		if (monthly) {
-			columns.addAll(runColumns("month", MONTH_DAYS));
+			columns.addAll(runColumns("month", ActorSql.MONTH_DAYS));
 		}
 		String select = "SELECT toDate(grid.day) AS day";
 		String from = "FROM (SELECT toInt32({fromDay:Date}) + toInt32(number) AS day FROM numbers(" + dayCount + ")) AS grid "
@@ -165,13 +170,16 @@ public final class ActorDailySql {
 	}
 
 	/**
-	 * The earliest and latest observed epoch millisecond of every actor active inside the window, read through the
-	 * range end. One row per actor.
+	 * Reduces each actor active inside the window to its earliest and latest observed millisecond, then takes the earliest
+	 * of those firsts and the latest of those lasts. The population is every actor with an observation in the window, so an
+	 * empty window gives NULL for both.
 	 */
-	private static String extremaSql(ActorPlan plan) {
-		return "SELECT actor_id, min(first_ms) AS first_seen_ms, max(last_ms) AS last_seen_ms FROM ("
+	private static String observedSql(ActorPlan plan) {
+		return "SELECT if(count() = 0, NULL, min(actor_first_ms)) AS first_seen_ms, "
+			+ "if(count() = 0, NULL, max(actor_last_ms)) AS last_seen_ms FROM ("
+			+ "SELECT min(first_ms) AS actor_first_ms, max(last_ms) AS actor_last_ms FROM ("
 			+ ActorSql.observedDays(plan) + ") GROUP BY actor_id "
-			+ "HAVING countIf(day >= {fromDay:Date} AND day <= {lastDay:Date}) > 0";
+			+ "HAVING countIf(day >= {fromDay:Date} AND day <= {lastDay:Date}) > 0)";
 	}
 
 	/** Every first-activity event in the window, per UTC day. */
@@ -210,10 +218,6 @@ public final class ActorDailySql {
 	 */
 	private static String segmentFilter(ActorPlan plan) {
 		return plan.segmentCondition() == null ? "" : " AND (" + plan.segmentCondition() + ")";
-	}
-
-	private static LocalDate laterOf(LocalDate first, LocalDate second) {
-		return first.isAfter(second) ? first : second;
 	}
 
 	private static boolean anyOf(Collection<ActorMetric> metrics, ActorMetric... candidates) {

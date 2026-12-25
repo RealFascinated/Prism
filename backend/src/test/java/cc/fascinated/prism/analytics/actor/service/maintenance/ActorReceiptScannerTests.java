@@ -17,7 +17,7 @@ import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Close
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope;
 import cc.fascinated.prism.common.time.TimeRanges.Range;
 import cc.fascinated.prism.analytics.actor.service.session.SessionRow;
-import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseTimestamps;
+import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.SessionFixtures;
 import java.time.Duration;
 import java.time.Instant;
@@ -41,7 +41,7 @@ class ActorReceiptScannerTests extends SessionStoreTestBase {
 		List.of(new Stream("backend", false, List.of("backend"), "player.join", "player.heartbeat", "player.quit", null,
 			60, null)), null, List.of(), List.of(), null);
 	private static final ActorBuildProperties PROPERTIES = new ActorBuildProperties(Duration.ofSeconds(30),
-		Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofMinutes(5), Duration.ofHours(1), true);
+		Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofMinutes(5), Duration.ofHours(1));
 
 	private final UUID projectId = UUID.randomUUID();
 	private final UUID otherProjectId = UUID.randomUUID();
@@ -92,7 +92,7 @@ class ActorReceiptScannerTests extends SessionStoreTestBase {
 		insertEvent(projectId, "player.join", "expired", BASE - 2 * 86_400 * SECOND, BASE - 2 * 86_400 * SECOND);
 		insertEvent(otherProjectId, "player.join", "other", BASE, BASE);
 
-		ScanWindow firstRun = new ScanWindow(Instant.ofEpochMilli(PUBLISH_AT), Instant.ofEpochMilli(HORIZON), null, 1);
+		ScanWindow firstRun = new ScanWindow(Instant.ofEpochMilli(PUBLISH_AT), Instant.ofEpochMilli(HORIZON), null, 1, false);
 		List<String> dirty = scanner.scan(projectId, KIND, RULES, 0L, firstRun);
 
 		assertThat(dirty).containsExactly("recent");
@@ -121,9 +121,9 @@ class ActorReceiptScannerTests extends SessionStoreTestBase {
 		insertEvent(projectId, "player.join", "aged", BASE + 1_000 * SECOND, BASE + 1_000 * SECOND);
 		insertEvent(projectId, "player.join", "fresh", BASE + 86_500 * SECOND, BASE + 86_500 * SECOND);
 
-		ScanWindow oneDay = new ScanWindow(Instant.ofEpochMilli(publishAt), Instant.ofEpochMilli(horizon), null, 1);
+		ScanWindow oneDay = new ScanWindow(Instant.ofEpochMilli(publishAt), Instant.ofEpochMilli(horizon), null, 1, false);
 		assertThat(scanner.scan(projectId, KIND, RULES, 0L, oneDay)).containsExactly("fresh");
-		ScanWindow tenDays = new ScanWindow(Instant.ofEpochMilli(publishAt), Instant.ofEpochMilli(horizon), null, 10);
+		ScanWindow tenDays = new ScanWindow(Instant.ofEpochMilli(publishAt), Instant.ofEpochMilli(horizon), null, 10, false);
 		assertThat(scanner.scan(projectId, KIND, RULES, 0L, tenDays)).containsExactly("aged", "fresh");
 	}
 
@@ -151,7 +151,7 @@ class ActorReceiptScannerTests extends SessionStoreTestBase {
 
 	private List<String> scan(UUID scannedProject, long publishedRevision, long previousHorizon, long horizon) {
 		ScanWindow window = new ScanWindow(Instant.ofEpochMilli(horizon + 35 * SECOND),
-			Instant.ofEpochMilli(horizon), Instant.ofEpochMilli(previousHorizon), RETENTION_DAYS);
+			Instant.ofEpochMilli(horizon), Instant.ofEpochMilli(previousHorizon), RETENTION_DAYS, false);
 		return scanner.scan(scannedProject, KIND, RULES, publishedRevision, window);
 	}
 
@@ -162,10 +162,6 @@ class ActorReceiptScannerTests extends SessionStoreTestBase {
 	}
 
 	private static void insertEvent(UUID project, String eventName, String actorId, long timestamp, long receivedAt) {
-		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, received_at, "
-			+ "retention_days, properties) VALUES ('" + project + "', '" + KIND + "', '" + eventName + "', '" + actorId
-			+ "', '" + ClickHouseTimestamps.FORMATTER.format(Instant.ofEpochMilli(timestamp)) + "', '"
-			+ ClickHouseTimestamps.FORMATTER.format(Instant.ofEpochMilli(receivedAt)) + "', " + RETENTION_DAYS + ", '{}')")
-			.join();
+		ActorFixtures.insertEvent(client, project, KIND, eventName, actorId, timestamp, receivedAt, "{}", RETENTION_DAYS);
 	}
 }

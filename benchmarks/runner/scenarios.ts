@@ -1,7 +1,7 @@
 import type { ProjectSize } from "../seed/config.ts";
 import type { RunParameters } from "./config.ts";
 
-export type ScenarioKind = "ladder" | "windowed";
+type ScenarioKind = "ladder" | "windowed";
 
 export interface ScenarioDefinition {
 	name: string;
@@ -77,7 +77,7 @@ export const SCENARIOS: ScenarioDefinition[] = [
 	WINDOWED("mixed", "80% ingest, 15% dashboard queries, 5% light reads", 600, 10, 60, "medium"),
 ];
 
-export const SUITES: Record<string, string[]> = {
+const SUITES: Record<string, string[]> = {
 	ingest: ["ingest-batch", "ingest-public", "ingest-mixed-invalid"],
 	/** Everything the standard quick check leaves out unless `--all-groups` is given. */
 	others: ["metadata", "dashboards-crud", "orgs-crud", "auth", "mixed"],

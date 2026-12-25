@@ -3,12 +3,10 @@ import type { components } from "@/api/schema"
 export type CohortMatrixRow = components["schemas"]["CohortMatrixRow"]
 export type CohortMatrixCell = components["schemas"]["CohortMatrixCell"]
 
-/** The acquisition periods a retention matrix groups players by. */
 export const cohortPeriods = ["day", "week", "month"] as const
 
 export type CohortPeriod = (typeof cohortPeriods)[number]
 
-/** The day offsets the return KPIs report. */
 export const kpiOffsets = [1, 7, 30] as const
 
 /** Milliseconds in one UTC day, which converts the matrix's day gaps into the interval's unit. */
@@ -153,7 +151,6 @@ export function rowsOfGroup(
 	return rows.filter((row) => row.group === group)
 }
 
-/** A group with the players it entered with across the reported periods. */
 export type CohortGroupSummary = {
 	group: string
 	entrants: number
@@ -181,13 +178,6 @@ export function groupSummaries(
 	return [...summaries].map(([group, entrants]) => ({ group, entrants }))
 }
 
-/**
- * The state of the whole matrix. The page explains each state instead of drawing an empty table.
- *
- * @param status the matrix's coverage status
- * @param rows the cohort rows
- * @param enteredPlayers players who entered in the range, or null while unknown
- */
 export type MatrixPageState =
 	"building" | "no-entrants" | "insufficient-sample" | "ready"
 

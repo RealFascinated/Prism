@@ -186,7 +186,7 @@ export class PrismClient {
 	/**
 	 * Queues a point for sending and returns immediately. The time of the point is taken now.
 	 * Returns false, and tells `onError`, when the point was not queued: the queue is full, the
-	 * client is closed or the point and the default properties together have more than 64
+	 * client is closed or the point and the default properties together have more than 64 properties
 	 *
 	 * @return true when the point was queued
 	 * @throws TypeError when a field has the wrong type
@@ -199,6 +199,7 @@ export class PrismClient {
 			return false
 		}
 		validatePoint(point)
+		const actor = point.actor === undefined ? undefined : copyActor(point.actor)
 		const properties = mergeProperties(this.defaultProperties, point.properties)
 		if (properties === null) {
 			this.droppedBecause(
@@ -212,7 +213,6 @@ export class PrismClient {
 			this.droppedBecause("queue_full", `queue is full, point '${pointName}' dropped`, pointName)
 			return false
 		}
-		const actor = point.actor === undefined ? undefined : copyActor(point.actor)
 		this.queue.push({ kind: "event", point: { ...point, actor, properties }, timestamp: new Date().toISOString() })
 		if (this.queue.length >= this.maxBatchSize) {
 			void this.send()

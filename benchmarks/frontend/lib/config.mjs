@@ -7,9 +7,9 @@ export const CHROMIUM = process.env.CHROMIUM ?? "/usr/bin/chromium"
 const seedFile = `${process.env.BENCH_DIR ?? "/mnt/data/liam/claude/temp/bench-fe"}/seed.json`
 const seed = JSON.parse(readFileSync(seedFile, "utf8"))
 export const ADMIN = seed.admin
-export const ORG_SLUG = "bench"
-export const PROJECT_SLUG = "bench-large"
-export const IDS = JSON.parse(readFileSync(new URL("./ids.json", import.meta.url), "utf8"))
+const ORG_SLUG = "bench"
+const PROJECT_SLUG = "bench-large"
+const IDS = JSON.parse(readFileSync(new URL("./ids.json", import.meta.url), "utf8"))
 
 export const PATHS = {
 	login: "/login",

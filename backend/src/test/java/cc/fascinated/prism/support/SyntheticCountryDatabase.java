@@ -28,9 +28,6 @@ public final class SyntheticCountryDatabase {
 	private static final int IPV6_BITS = 128;
 	private static final int IPV4_PREFIX_OFFSET = 96;
 
-	private SyntheticCountryDatabase() {
-	}
-
 	/**
 	 * Writes a database file.
 	 *
@@ -204,13 +201,11 @@ public final class SyntheticCountryDatabase {
 		for (long remaining = value; remaining > 0; remaining >>= 8) {
 			size++;
 		}
-		if (type == 5 || type == 6 || type == 9) {
-			if (type == 9) {
-				out.write((0 << 5) | size);
-				out.write(type - 7);
-			} else {
-				out.write((type << 5) | size);
-			}
+		if (type == 9) {
+			out.write((0 << 5) | size);
+			out.write(type - 7);
+		} else {
+			out.write((type << 5) | size);
 		}
 		for (int shift = (size - 1) * 8; shift >= 0; shift -= 8) {
 			out.write((int) (value >> shift) & 0xFF);

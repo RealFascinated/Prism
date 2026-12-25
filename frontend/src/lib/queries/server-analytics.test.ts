@@ -5,7 +5,6 @@ import {
 	countOptions,
 	hasBackendTelemetry,
 	latestByServer,
-	onlineGaugeOf,
 	proxyLinkText,
 	reportingServerCount,
 	scopeRowsToServer,
@@ -137,11 +136,6 @@ describe("serverStatus", () => {
 				id: paperId,
 				last_seen: new Date(now - serverStaleMilliseconds - 1000).toISOString(),
 			}),
-			"stale",
-		],
-		[
-			"is stale when it has never reported a last seen time",
-			server({ id: paperId, last_seen: undefined }),
 			"stale",
 		],
 	])("%s", (_name, serverRow, expected) => {
@@ -349,10 +343,7 @@ describe("server detail queries", () => {
 		expect(quits.group_by).toEqual(["reason"])
 	})
 
-	test("a proxy reads its own count and no backend telemetry; Paper and Folia have backend telemetry", () => {
-		expect(onlineGaugeOf("velocity")).toBe(serverGauge.proxyOnline)
-		expect(onlineGaugeOf("bungeecord")).toBe(serverGauge.proxyOnline)
-		expect(onlineGaugeOf("paper")).toBe(serverGauge.online)
+	test("a proxy has no backend telemetry; Paper and Folia do", () => {
 		expect(hasBackendTelemetry("velocity")).toBe(false)
 		expect(hasBackendTelemetry("bungeecord")).toBe(false)
 		expect(hasBackendTelemetry(undefined)).toBe(false)

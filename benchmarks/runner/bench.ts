@@ -7,9 +7,10 @@ import { collectClickhouseStats, type ClickhouseStats } from "./clickhouse-stats
 import { startRecording, stopRecording } from "./jfr.ts";
 import { runK6 } from "./k6.ts";
 import { buildManifest, type RunManifest } from "./manifest.ts";
-import { buildScenarioReport, renderMarkdown, type Report, type ScenarioReport } from "./report.ts";
+import { buildReport, buildScenarioReport, renderMarkdown, type ScenarioReport } from "./report.ts";
 import { ingestsEvents, resolveTargets, sizesFor, windowSeconds, type ScenarioDefinition } from "./scenarios.ts";
 import { ServerSampler, type ServerStats } from "./server-stats.ts";
+import { clickhouse as seedClickhouse } from "../seed/clickhouse.ts";
 import type { ProjectSize } from "../seed/config.ts";
 import type { SeedFile } from "../seed/seed-file.ts";
 
@@ -141,16 +142,14 @@ async function main(): Promise<void> {
 		}
 	}
 
-	const report: Report = {
-		generatedAt: new Date().toISOString(),
-		gitSha: lastManifest?.gitSha ?? "unknown",
-		machine: lastManifest?.machine ?? { cpuModel: "unknown", logicalCores: 0, memoryGigabytes: 0, kernel: "", bun: "", k6: "" },
-		jvmFlags: lastManifest?.jvmFlags ?? [],
-		scenarios: scenarioReports,
-	};
+	if (!lastManifest) {
+		throw new Error("no run executed");
+	}
+	const report = buildReport(scenarioReports, lastManifest);
 	writeFileSync(resolve(resultsDirectory, "report.json"), JSON.stringify(report, null, 2));
 	writeFileSync(resolve(resultsDirectory, "report.md"), renderMarkdown(report));
 	log(`report: ${resolve(resultsDirectory, "report.md")}`);
+	await seedClickhouse.close();
 	if (scenarioReports.some((scenario) => scenario.failedRuns > 0)) {
 		process.exitCode = 1;
 	}
