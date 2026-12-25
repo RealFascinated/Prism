@@ -203,6 +203,7 @@ public final class PluginHarness {
 		public Instant lastSuccessAt;
 		public boolean closed;
 		private final ConnectionState state;
+		public ActivitySource activitySource;
 
 		public FakeDestination(PaperConfig config, ConnectionState state, Function<ServerRegistration, ServerRegistrationResult> responder) {
 			this.config = config;
@@ -265,6 +266,7 @@ public final class PluginHarness {
 
 		@Override
 		public ActorLifecycle lifecycle(LifecycleOptions options, ActivitySource activitySource) {
+			this.activitySource = activitySource;
 			return new ActorLifecycle((point, clientIp) -> points.add(point), options, activitySource, System::nanoTime);
 		}
 

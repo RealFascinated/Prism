@@ -5,6 +5,7 @@ import cc.fascinated.prism.minecraft.build.PluginVersion;
 import cc.fascinated.prism.minecraft.config.DiskConfigStore;
 import cc.fascinated.prism.minecraft.config.ProxyConfig;
 import cc.fascinated.prism.minecraft.destination.PrismClientDestination;
+import cc.fascinated.prism.minecraft.entry.BedrockDetector;
 import cc.fascinated.prism.minecraft.lifecycle.PluginActivity;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.platform.PluginLog;
@@ -74,7 +75,8 @@ public final class PrismVelocity {
 			COMMAND_NAME
 		);
 		runtime = new PluginRuntime<>(platform);
-		network = new NetworkListener(runtime, proxy::isShuttingDown, BedrockDetector.create(proxy.getPluginManager(), log));
+		network = new NetworkListener(runtime, proxy::isShuttingDown, BedrockDetector.create(proxy.getPluginManager().getPlugin("floodgate").isPresent(),
+			proxy.getPluginManager().getPlugin("geyser").isPresent(), log));
 		proxy.getChannelRegistrar().register(NetworkListener.LINK_CHANNEL);
 		proxy.getEventManager().register(this, network);
 		VelocityCommands.register(proxy.getPluginManager().ensurePluginContainer(this), proxy, runtime, COMMAND_NAME);

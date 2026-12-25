@@ -1,4 +1,4 @@
-package cc.fascinated.prism.minecraft.velocity;
+package cc.fascinated.prism.minecraft.entry;
 
 import cc.fascinated.prism.minecraft.support.BridgeIsolation;
 import java.io.IOException;

@@ -8,14 +8,4 @@ public final class ProxyCollectorsSection {
 
 	@ConfigKey(comment = "Players connected to this proxy.")
 	public ReadingSection online = new ReadingSection(true, Duration.ofSeconds(1));
-
-	@Override
-	public boolean equals(Object other) {
-		return other instanceof ProxyCollectorsSection otherCollectors && online.equals(otherCollectors.online);
-	}
-
-	@Override
-	public int hashCode() {
-		return online.hashCode();
-	}
 }

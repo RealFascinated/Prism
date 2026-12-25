@@ -12,8 +12,6 @@ dependencies {
 	implementation(libs.adventure.api)
 	implementation(libs.adventure.plain)
 	compileOnly(libs.bungeecord.api)
-	compileOnly(libs.floodgate.api)
-	compileOnly(libs.geyser.api)
 	testImplementation(testFixtures(project(":common")))
 	testImplementation(libs.bungeecord.api)
 	testImplementation(platform(libs.junit.bom))

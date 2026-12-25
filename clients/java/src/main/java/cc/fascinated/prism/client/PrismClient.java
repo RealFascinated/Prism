@@ -1356,25 +1356,7 @@ public final class PrismClient implements AutoCloseable {
 		 */
 		public Builder defaultLabels(Map<String, String> defaultLabels) {
 			Objects.requireNonNull(defaultLabels, "defaultLabels");
-			if (defaultLabels.size() > IngestLimits.MAX_METRIC_LABELS) {
-				throw new IllegalArgumentException("defaultLabels can have at most " + IngestLimits.MAX_METRIC_LABELS + " labels");
-			}
-			Map<String, String> copy = new LinkedHashMap<>();
-			for (Map.Entry<String, String> label : defaultLabels.entrySet()) {
-				String key = label.getKey();
-				String value = label.getValue();
-				if (key == null || key.isEmpty() || key.length() > IngestLimits.MAX_LABEL_KEY_LENGTH) {
-					throw new IllegalArgumentException("default label keys must be 1 to " + IngestLimits.MAX_LABEL_KEY_LENGTH + " characters");
-				}
-				if (IngestLimits.OVERFLOW_LABEL_KEY.equals(key)) {
-					throw new IllegalArgumentException("default label '" + key + "' is reserved");
-				}
-				if (value == null || value.length() > IngestLimits.MAX_LABEL_VALUE_LENGTH) {
-					throw new IllegalArgumentException("default label '" + key + "' must be a string of at most " + IngestLimits.MAX_LABEL_VALUE_LENGTH + " characters");
-				}
-				copy.put(key, value);
-			}
-			this.defaultLabels = Map.copyOf(copy);
+			this.defaultLabels = MetricRegistry.checkLabels("defaultLabels", defaultLabels);
 			return this;
 		}
 
