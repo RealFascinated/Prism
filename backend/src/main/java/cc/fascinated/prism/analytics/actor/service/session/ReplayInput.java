@@ -29,8 +29,12 @@ import org.springframework.stereotype.Component;
 @Component
 public class ReplayInput {
 
-	/** Rows per page when the events of one actor are read. */
-	static final int PAGE_SIZE_LIMIT = 10_000;
+	/**
+	 * Rows per page when the events of one actor are read. A page is held as decoded rows at about 1.6 KB per event
+	 * with large properties, so 50k bounds one page to about 80 MB of heap. It is large enough that an actor of 35k
+	 * events is read in one query instead of four, which removes the repeated re-read of the table tail.
+	 */
+	static final int PAGE_SIZE_LIMIT = 50_000;
 
 	private static final String PAGE_QUERY = "SELECT toUnixTimestamp64Milli(timestamp) AS at_ms, "
 		+ "toUnixTimestamp64Milli(received_at) AS received_ms, event_name, toJSONString(properties) AS properties_json "
