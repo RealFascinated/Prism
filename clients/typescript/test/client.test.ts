@@ -87,6 +87,14 @@ describe("PrismClient", () => {
 		await client.close()
 	})
 
+	test("regression: maxRetries must be a whole number of 0 or more", async () => {
+		for (const maxRetries of [Number.NaN, -1, 1.5, Number.POSITIVE_INFINITY]) {
+			expect(() => newClient({ maxRetries })).toThrow(RangeError)
+		}
+		const { client } = newClient({ maxRetries: 0 })
+		await client.close()
+	})
+
 	test("reports retries exhausted", async () => {
 		respond = () => new Response("", { status: 503 })
 		const { client, errors } = newClient({ maxRetries: 2 })

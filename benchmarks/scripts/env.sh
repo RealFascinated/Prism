@@ -8,7 +8,7 @@ BENCH_PID_FILE="$BENCH_DIR/backend.pid"
 BENCH_LOG_FILE="$BENCH_DIR/backend.log"
 BENCH_JAR="$BENCH_DIR/prism.jar"
 BENCH_API_URL="http://127.0.0.1:18080"
-BENCH_GRADLE_LOCK="/mnt/data/liam/claude/temp/gradle.lock"
+BENCH_GRADLE_LOCK="${PRISM_GRADLE_LOCK:-${TMPDIR:-/mnt/data/liam/claude/temp}/gradle.lock}"
 BENCH_SNAPSHOT_DIR="$BENCH_DIR/snapshots"
 
 # Realistic production-like JVM flags: ZGC (generational only on JDK 25), fixed 4 GiB heap that is pre-touched so
