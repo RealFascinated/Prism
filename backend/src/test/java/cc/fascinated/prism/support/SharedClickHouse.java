@@ -22,10 +22,21 @@ public final class SharedClickHouse {
 	 */
 	public static final String SYNCHRONOUS_INSERT = "SETTINGS async_insert = 0 ";
 
-	private static final ClickHouseContainer PLAIN = new ClickHouseContainer(TestImages.CLICKHOUSE);
-	private static final ClickHouseContainer TIERED = new ClickHouseContainer(TestImages.CLICKHOUSE)
+	private static final ClickHouseContainer PLAIN = create();
+	private static final ClickHouseContainer TIERED = create()
 		.withCopyFileToContainer(MountableFile.forClasspathResource("clickhouse/tiered-storage.xml"),
 			"/etc/clickhouse-server/config.d/tiered-storage.xml");
+
+	/**
+	 * Creates a server, not yet started, with the system logs no test reads turned off and the query log flushed often.
+	 *
+	 * @return the new server, for a test that cannot share one; the caller starts and stops it
+	 */
+	public static ClickHouseContainer create() {
+		return new ClickHouseContainer(TestImages.CLICKHOUSE)
+			.withCopyFileToContainer(MountableFile.forClasspathResource("clickhouse/test-server.xml"),
+				"/etc/clickhouse-server/config.d/test-server.xml");
+	}
 
 	/**
 	 * The default server.
