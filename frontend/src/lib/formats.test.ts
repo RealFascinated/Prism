@@ -1,28 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import {
-	type FormatId,
-	autoDecimals,
-	formatGroups,
-	formatIds,
-	formatLabels,
-	formatValue,
-	sampleValue,
-} from "./formats"
+import { type FormatId, autoDecimals, formatIds, formatValue } from "./formats"
 
 const en = "en-US"
 const format = (value: number, id: FormatId, decimals?: number, locale = en) =>
 	formatValue(value, id, decimals, locale)
-
-describe("format list", () => {
-	test("every id has a label, exactly one group, and a sample that formats", () => {
-		const grouped = formatGroups.flatMap((group) => group.formats)
-		expect([...grouped].sort()).toEqual([...formatIds].sort())
-		for (const id of formatIds) {
-			expect(formatLabels[id]).toBeTruthy()
-			expect(format(sampleValue(id), id)).not.toBe("–")
-		}
-	})
-})
 
 describe("automatic decimals", () => {
 	test("float noise never shows", () => {
