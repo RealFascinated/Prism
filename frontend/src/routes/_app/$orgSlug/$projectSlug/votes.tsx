@@ -5,6 +5,7 @@ import { projectIsAdmin } from "@/lib/entities"
 import { pageTitle } from "@/lib/page-title"
 import { guardPackPage } from "@/lib/pack-pages"
 import { prefetchVotesPage } from "@/lib/queries/minecraft-prefetch"
+import { prefetchPageData } from "@/lib/queries/prefetch"
 import { type VotesSearch, votesSearchSchema } from "@/lib/queries/votes"
 
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/votes")({
@@ -19,7 +20,9 @@ export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/votes")({
 			context.project.id,
 			"votes"
 		)
-		await prefetchVotesPage(context.queryClient, context.project.id, deps, now)
+		await prefetchPageData([
+			prefetchVotesPage(context.queryClient, context.project.id, deps, now),
+		])
 		return { now, packPage: packPage.label }
 	},
 	component: VotesRoute,

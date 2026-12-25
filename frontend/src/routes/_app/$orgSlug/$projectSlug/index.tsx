@@ -43,12 +43,9 @@ export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/")({
 				context.project.id,
 				"network"
 			)
-			await prefetchNetworkPage(
-				context.queryClient,
-				context.project.id,
-				deps,
-				now
-			)
+			await prefetchPageData([
+				prefetchNetworkPage(context.queryClient, context.project.id, deps, now),
+			])
 			return { now, packPage: packPage.label, network: true }
 		}
 		await prefetchPageData([
