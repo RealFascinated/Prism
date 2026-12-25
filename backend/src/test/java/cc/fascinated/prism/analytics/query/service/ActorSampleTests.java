@@ -24,6 +24,7 @@ import com.clickhouse.client.api.Client;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -127,17 +128,19 @@ class ActorSampleTests extends IntegrationTestBase {
 	void regressionSampleKeepsTheLargestGroupsAndTheUnknownGroupWhenThereAreTooMany() {
 		long received = MONDAY_NOON.plusSeconds(60).toEpochMilli();
 		int groupCount = queryProperties.maxGroups() + 2;
+		List<ActorFixtures.EventRow> rows = new ArrayList<>();
 		for (int index = 0; index < groupCount; index++) {
 			String actor = "actor-" + index;
 			ActorFixtures.seedFirstTouch(client, projectId, KIND, "country", actor, true, "C" + index,
 				MONDAY_NOON.toEpochMilli());
 			for (int sample = 0; sample <= index; sample++) {
-				ActorFixtures.insertEvent(client, projectId, KIND, "player.heartbeat", actor, MONDAY_NOON.toEpochMilli(),
-					received, "{\"ping_ms\":" + (10 + sample) + "}");
+				rows.add(new ActorFixtures.EventRow(projectId, KIND, "player.heartbeat", actor, MONDAY_NOON.toEpochMilli(),
+					received, "{\"ping_ms\":" + (10 + sample) + "}"));
 			}
 		}
-		ActorFixtures.insertEvent(client, projectId, KIND, "player.heartbeat", "nobody-recorded",
-			MONDAY_NOON.toEpochMilli(), received, "{\"ping_ms\":50}");
+		rows.add(new ActorFixtures.EventRow(projectId, KIND, "player.heartbeat", "nobody-recorded",
+			MONDAY_NOON.toEpochMilli(), received, "{\"ping_ms\":50}"));
+		ActorFixtures.insertEvents(client, rows);
 
 		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
 		ActorSample answer = sample(projectId, "player.heartbeat", "ping_ms", "country").sample();

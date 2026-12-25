@@ -25,6 +25,7 @@ import cc.fascinated.prism.analytics.actor.service.session.SessionPublisher;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseTimestamps;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
+import cc.fascinated.prism.support.SharedClickHouse;
 import com.clickhouse.client.api.Client;
 import java.time.Clock;
 import java.time.Instant;
@@ -388,7 +389,8 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 	private void insertEvent(UUID projectId, String actorId, long timestampMillis) {
 		String timestamp = ClickHouseTimestamps.FORMATTER.format(Instant.ofEpochMilli(timestampMillis));
 		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, received_at, "
-			+ "retention_days, properties) VALUES ('" + projectId + "', '" + KIND + "', '" + JOIN_EVENT + "', '"
+			+ "retention_days, properties) " + SharedClickHouse.SYNCHRONOUS_INSERT
+			+ "VALUES ('" + projectId + "', '" + KIND + "', '" + JOIN_EVENT + "', '"
 			+ actorId + "', '" + timestamp + "', '" + timestamp + "', 365, '{\"server\":\"s1\"}')").join();
 	}
 

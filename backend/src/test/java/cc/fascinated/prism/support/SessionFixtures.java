@@ -66,7 +66,8 @@ public final class SessionFixtures {
 		String values = rows.stream().map(SessionFixtures::valueTuple).collect(Collectors.joining(", "));
 		client.execute("INSERT INTO actor_sessions (project_id, actor_kind, actor_id, stream_id, scope, partition_key, "
 			+ "publish_revision, superseded, started_at, ended_at, written_at, connected_ranges, active_ranges, "
-			+ "active_ms, close_reason, left_censored, estimated, incomplete, context, retention_days) VALUES " + values)
+			+ "active_ms, close_reason, left_censored, estimated, incomplete, context, retention_days) "
+			+ SharedClickHouse.SYNCHRONOUS_INSERT + "VALUES " + values)
 			.join();
 	}
 

@@ -1,7 +1,9 @@
 package cc.fascinated.prism.support;
 
 import com.clickhouse.client.api.Client;
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Writes actor events and first-touch states straight into ClickHouse, so the query compiler's tests can place each row at
@@ -27,10 +29,37 @@ public final class ActorFixtures {
 	 */
 	public static void insertEvent(Client client, UUID projectId, String actorKind, String eventName, String actorId,
 		long timestampMs, long receivedMs, String propertiesJson) {
+		insertEvents(client, List.of(new EventRow(projectId, actorKind, eventName, actorId, timestampMs, receivedMs,
+			propertiesJson)));
+	}
+
+	/**
+	 * Writes many stored events in one statement, for tests that seed many rows: each statement costs a round trip, so
+	 * one row at a time is slow. Does nothing for an empty list.
+	 *
+	 * @param client the ClickHouse client
+	 * @param rows   the events, each written as {@link #insertEvent} would write it
+	 */
+	public static void insertEvents(Client client, List<EventRow> rows) {
+		if (rows.isEmpty()) {
+			return;
+		}
+		String values = rows.stream().map(ActorFixtures::eventValues).collect(Collectors.joining(", "));
 		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, received_at, "
-			+ "retention_days, properties) VALUES ('" + projectId + "', '" + actorKind + "', '" + eventName + "', '"
-			+ actorId + "', fromUnixTimestamp64Milli(" + timestampMs + "), fromUnixTimestamp64Milli(" + receivedMs + "), "
-			+ RETENTION_DAYS + ", '" + propertiesJson + "')").join();
+			+ "retention_days, properties) " + SharedClickHouse.SYNCHRONOUS_INSERT + "VALUES " + values).join();
+	}
+
+	private static String eventValues(EventRow row) {
+		return "('" + row.projectId() + "', '" + row.actorKind() + "', '" + row.eventName() + "', '" + row.actorId()
+			+ "', fromUnixTimestamp64Milli(" + row.timestampMs() + "), fromUnixTimestamp64Milli(" + row.receivedMs() + "), "
+			+ RETENTION_DAYS + ", '" + row.propertiesJson() + "')";
+	}
+
+	/**
+	 * One stored event for {@link #insertEvents}. Times are epoch milliseconds.
+	 */
+	public record EventRow(UUID projectId, String actorKind, String eventName, String actorId, long timestampMs,
+		long receivedMs, String propertiesJson) {
 	}
 
 	/**

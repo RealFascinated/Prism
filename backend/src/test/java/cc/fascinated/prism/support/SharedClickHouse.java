@@ -15,6 +15,13 @@ import org.testcontainers.utility.MountableFile;
  */
 public final class SharedClickHouse {
 
+	/**
+	 * Goes between the column list and {@code VALUES} of a seeding insert. The server buffers inserts by default and
+	 * answers only when the buffer flushes, which costs about 60 ms per statement and dominates tests that write many
+	 * rows one at a time.
+	 */
+	public static final String SYNCHRONOUS_INSERT = "SETTINGS async_insert = 0 ";
+
 	private static final ClickHouseContainer PLAIN = new ClickHouseContainer(TestImages.CLICKHOUSE);
 	private static final ClickHouseContainer TIERED = new ClickHouseContainer(TestImages.CLICKHOUSE)
 		.withCopyFileToContainer(MountableFile.forClasspathResource("clickhouse/tiered-storage.xml"),
