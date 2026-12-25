@@ -33,21 +33,40 @@ type Entry = {
 }
 
 let echartsModule: EchartsModule | undefined
-let echartsPromise: Promise<EchartsModule> | undefined
+let echartsLoading = false
+
+const longestRetryDelay = 60_000
 
 /**
  * Loads ECharts once, in its own chunk; pages without a chart never request it. The font is loaded
  * first because a canvas keeps the fallback font it was drawn with; without it charts still draw.
+ * A failed load is tried again, less and less often, while there are charts on the page, so a dropped
+ * connection does not leave them blank until a reload.
+ *
+ * @param retryDelay milliseconds to wait before the next try if this one fails
  */
-export function loadEcharts() {
-	echartsPromise ??= Promise.all([
+function loadEcharts(retryDelay = 2_000) {
+	if (echartsLoading || echartsModule) {
+		return
+	}
+	echartsLoading = true
+	Promise.all([
 		import("@/lib/echarts"),
 		document.fonts.load(`12px ${chartFontFamily}`).catch(() => []),
-	]).then(([module]) => {
-		echartsModule = module
-		return module
-	})
-	return echartsPromise
+	]).then(
+		([module]) => {
+			echartsModule = module
+			schedulePump()
+		},
+		() => {
+			setTimeout(() => {
+				echartsLoading = false
+				if (entries.size > 0) {
+					loadEcharts(Math.min(retryDelay * 2, longestRetryDelay))
+				}
+			}, retryDelay)
+		}
+	)
 }
 
 const entries = new Map<Element, Entry>()
@@ -280,7 +299,7 @@ export function registerChart(handle: ChartHandle) {
 		removed: false,
 	}
 	entries.set(handle.element, entry)
-	void loadEcharts().then(schedulePump)
+	loadEcharts()
 	const visibilityObserver = visibilityObserverFor(scrollParent(handle.element))
 	visibilityObserver.observe(handle.element)
 	sizeObserver ??= new ResizeObserver(onResize)
