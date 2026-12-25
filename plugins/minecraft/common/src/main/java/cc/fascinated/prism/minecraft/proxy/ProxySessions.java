@@ -1,6 +1,7 @@
 package cc.fascinated.prism.minecraft.proxy;
 
 import cc.fascinated.prism.client.ClientIp;
+import cc.fascinated.prism.minecraft.config.ConfigRoot;
 import cc.fascinated.prism.minecraft.entry.ClientBrand;
 import cc.fascinated.prism.minecraft.entry.EntryAddress;
 import cc.fascinated.prism.minecraft.entry.EntryHostNormalizer;
@@ -139,9 +140,10 @@ public final class ProxySessions<P> {
 	}
 
 	private void reportEntry(Connection connection, String backend, String clientBrand) {
-		if (runtime.config() != null) {
+		ConfigRoot config = runtime.config();
+		if (config != null) {
 			runtime.reportProxyJoin(new EntryJoin(connection.id, connection.playerUuid, connection.playerName,
-				EntryJoin.Layer.PROXY, runtime.config().sessions().rejoinGrace.toMillis(), backend, connection.host,
+				EntryJoin.Layer.PROXY, config.sessions().rejoinGrace.toMillis(), backend, connection.host,
 				platformDetector.detect(connection.playerUuid), connection.address, connection.protocolVersion, clientBrand));
 		}
 		connection.host = null;

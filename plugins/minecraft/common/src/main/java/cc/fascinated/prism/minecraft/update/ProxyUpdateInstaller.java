@@ -2,11 +2,14 @@ package cc.fascinated.prism.minecraft.update;
 
 import cc.fascinated.prism.minecraft.platform.PluginLog;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Installs an update on a proxy, which cannot replace the jar it runs from. The verified jar is copied beside the running
@@ -19,6 +22,8 @@ public final class ProxyUpdateInstaller implements UpdateInstaller {
 	private static final String SWAP_PREFIX = "prism-swap-";
 	private static final String SWAP_SUFFIX = ".part";
 	private static final String JAR_SUFFIX = ".jar";
+	/** Matches the names {@link Files#createTempFile} gives a swap copy: the prefix, a number, then the suffix. */
+	private static final Pattern SWAP_FILE_PATTERN = Pattern.compile(Pattern.quote(SWAP_PREFIX) + "\\d+" + Pattern.quote(SWAP_SUFFIX));
 
 	private final Path runningJar;
 	private final PluginLog log;
@@ -35,6 +40,21 @@ public final class ProxyUpdateInstaller implements UpdateInstaller {
 		this.runningJar = runningJar.toAbsolutePath();
 		this.log = log;
 		this.shutdownHooks = shutdownHooks;
+		removeLeftoverSwapCopies();
+	}
+
+	/**
+	 * Deletes swap copies that a run which crashed before its shutdown hook left in the plugins folder. Only files named
+	 * exactly like this installer's copies are touched, and nothing is pending at startup, so none of them is still needed.
+	 */
+	private void removeLeftoverSwapCopies() {
+		Path pluginsFolder = runningJar.getParent();
+		try (Stream<Path> files = Files.list(pluginsFolder)) {
+			files.filter((file) -> SWAP_FILE_PATTERN.matcher(file.getFileName().toString()).matches())
+				.forEach(this::deleteQuietly);
+		} catch (IOException | UncheckedIOException exception) {
+			log.warn("Prism could not look for leftover update copies in " + pluginsFolder + ": " + exception.getMessage());
+		}
 	}
 
 	@Override

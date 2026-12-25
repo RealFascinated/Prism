@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -65,6 +66,18 @@ final class ProxyUpdateInstallerTest {
 		Assertions.assertEquals("new jar", Files.readString(copy));
 		Assertions.assertEquals(1, log.warnings.size());
 		Assertions.assertTrue(log.warnings.getFirst().contains(copy.toString()), log.warnings.getFirst());
+	}
+
+	@Test
+	void regressionStartupRemovesOnlyLeftoverSwapCopies() throws IOException {
+		Path plugins = Files.createDirectories(root.resolve("plugins"));
+		Files.writeString(plugins.resolve("prism-velocity.jar"), "running jar");
+		Files.writeString(plugins.resolve("prism-swap-1234567890.part"), "copy from a crashed run");
+		Files.writeString(plugins.resolve("prism-swap-notes.part"), "not an installer copy");
+
+		new ProxyUpdateInstaller(plugins.resolve("prism-velocity.jar"), new PluginHarness.RecordingLog(), (hook) -> {});
+
+		Assertions.assertEquals(Set.of("prism-velocity.jar", "prism-swap-notes.part"), Set.copyOf(fileNames(plugins)));
 	}
 
 	private static List<String> fileNames(Path directory) throws IOException {
