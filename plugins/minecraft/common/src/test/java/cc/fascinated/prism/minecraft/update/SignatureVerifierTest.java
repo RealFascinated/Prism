@@ -30,4 +30,11 @@ final class SignatureVerifierTest {
 
 		assertFalse(verifier.verify(SIGNED_MESSAGE, signature));
 	}
+
+	@Test
+	void testRejectsMalformedSignature() {
+		SignatureVerifier verifier = new SignatureVerifier(TRUSTED_KEYS.getPublic());
+
+		assertFalse(verifier.verify(SIGNED_MESSAGE, "!!not-base64!!"));
+	}
 }

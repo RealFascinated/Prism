@@ -19,14 +19,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.node.ObjectNode;
 
+/**
+ * Tests that only read share one seeded project. A test that writes seeds its own, so its rows cannot change the
+ * answer another test reads.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ActorPresenceTests extends ActorAnswerTestBase {
 
 	private static final String KIND = "player";
@@ -45,23 +51,37 @@ class ActorPresenceTests extends ActorAnswerTestBase {
 	private QueryWindows queryWindows;
 
 	private ActorPresenceService presence;
-	private UUID projectId;
+	private UUID readOnlyProjectId;
 
-	@BeforeEach
-	void seedPublishedKind() {
+	/**
+	 * Builds the presence service at the watermark's clock and seeds the project the read-only tests share.
+	 */
+	@BeforeAll
+	void seedSharedProject() {
 		presence = new ActorPresenceService(actorKinds, snapshots, backfill, packs, runner, queryProperties,
 			ingestProperties, watermarkClock(), queryWindows, (resolvedProject, resolvedServer) -> Optional.empty());
-		projectId = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
+		readOnlyProjectId = seedProject();
+	}
+
+	/**
+	 * Creates a minecraft project with a published player kind, backfilled through the watermark's day.
+	 *
+	 * @return the project ID
+	 */
+	private UUID seedProject() {
+		UUID projectId = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
 			RETENTION_DAYS, HISTORY, WATERMARK);
 		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
+		return projectId;
 	}
 
 	@Test
 	void retainedReachCountsDistinctActorsActiveInTheRange() {
-		insertActivity("actor-one", "player.join", "{}");
-		insertActivity("actor-two", "player.join", "{}");
+		UUID projectId = seedProject();
+		insertActivity(projectId, "actor-one", "player.join", "{}");
+		insertActivity(projectId, "actor-two", "player.join", "{}");
 
-		PresenceResult result = presence("retained_reach", DAY_START, DAY_END, "", "");
+		PresenceResult result = presence(projectId, "retained_reach", DAY_START, DAY_END, "", "");
 
 		assertThat(result.status()).isEqualTo("ok");
 		assertThat(result.retainedReach()).isEqualTo(2L);
@@ -70,11 +90,12 @@ class ActorPresenceTests extends ActorAnswerTestBase {
 
 	@Test
 	void firstObservedCountOnlyCountsActorsFirstSeenInTheRange() {
-		insertActivity("actor-one", "player.join", "{}");
-		insertActivity("actor-two", "player.join", "{}");
+		UUID projectId = seedProject();
+		insertActivity(projectId, "actor-one", "player.join", "{}");
+		insertActivity(projectId, "actor-two", "player.join", "{}");
 
-		PresenceResult inRange = presence("first_observed_count", DAY_START, DAY_END, "", "");
-		PresenceResult afterRange = presence("first_observed_count", DAY_END, NEXT_DAY_END, "", "");
+		PresenceResult inRange = presence(projectId, "first_observed_count", DAY_START, DAY_END, "", "");
+		PresenceResult afterRange = presence(projectId, "first_observed_count", DAY_END, NEXT_DAY_END, "", "");
 
 		assertThat(inRange.firstObservedCount()).isEqualTo(2L);
 		assertThat(afterRange.firstObservedCount()).isZero();
@@ -84,31 +105,32 @@ class ActorPresenceTests extends ActorAnswerTestBase {
 	void regressionRetainedReadsSpanHistoryOlderThanTheTimeRangeCap() {
 		Instant olderHistory = Instant.parse("2025-09-01T00:00:00Z");
 		Instant oldActivity = Instant.parse("2025-10-01T12:00:00Z");
-		projectId = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
+		UUID projectId = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
 			LONG_RETENTION_DAYS, olderHistory, WATERMARK);
 		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, LONG_RETENTION_DAYS, WATERMARK);
-		insertActivityAt(oldActivity, "old-actor", "player.join", "{}");
-		insertActivityAt(oldActivity, "old-actor", "network.join",
+		insertActivityAt(projectId, oldActivity, "old-actor", "player.join", "{}");
+		insertActivityAt(projectId, oldActivity, "old-actor", "network.join",
 			mapper.writeValueAsString(Map.of("join_host", "old.example")));
 		firstTouchMaintenance.install(projectId);
 		String oldDay = "2025-10-01T00:00:00Z";
 		String oldNextDay = "2025-10-02T00:00:00Z";
 
-		PresenceResult reach = presence("retained_reach", oldDay, oldNextDay, "", "");
-		PresenceResult.Acquisition acquisition = presence("acquisition_breakdown", oldDay, oldNextDay,
+		PresenceResult reach = presence(projectId, "retained_reach", oldDay, oldNextDay, "", "");
+		PresenceResult.Acquisition acquisition = presence(projectId, "acquisition_breakdown", oldDay, oldNextDay,
 			"\"acquisition_dimension\":\"join_host\",", "").acquisition();
 		assertThat(reach.retainedReach()).isEqualTo(1L);
 		assertThat(acquisition.total()).isEqualTo(1L);
 
-		assertThatThrownBy(() -> presence("presence_series", "2025-09-01T00:00:00Z", WATERMARK.toString(),
-			"\"interval\":\"1d\",", ""))
+		assertThatThrownBy(() -> presence(projectId, "presence_series", "2025-09-01T00:00:00Z",
+			WATERMARK.toString(), "\"interval\":\"1d\",", ""))
 			.isInstanceOf(ApiException.class)
 			.hasMessageContaining("The time range can be at most 400 days");
 	}
 
 	@Test
 	void presenceSeriesIsZeroForCoveredBucketsWithoutSessionsAndNullOutsideHistory() {
-		PresenceResult result = presence("presence_series", "2026-12-01T22:00:00Z", DAY_END, "\"interval\":\"1h\",", "");
+		PresenceResult result = presence(readOnlyProjectId, "presence_series", "2026-12-01T22:00:00Z", DAY_END,
+			"\"interval\":\"1h\",", "");
 
 		assertThat(result.timestamps()).hasSize(98);
 		assertThat(result.series()).hasSize(1);
@@ -124,11 +146,12 @@ class ActorPresenceTests extends ActorAnswerTestBase {
 
 	@Test
 	void networkPresenceCombinesTouchingVisitsAtTheSameInstant() {
+		UUID projectId = seedProject();
 		long start = ACTIVITY.toEpochMilli();
-		insertSession(SessionInterval.Scope.ACTOR, "", start, start + 1_000L);
-		insertSession(SessionInterval.Scope.ACTOR, "", start + 1_000L, start + 2_000L);
+		insertSession(projectId, SessionInterval.Scope.ACTOR, "", start, start + 1_000L);
+		insertSession(projectId, SessionInterval.Scope.ACTOR, "", start + 1_000L, start + 2_000L);
 
-		PresenceResult result = presence("presence_series", DAY_START, DAY_END, "\"interval\":\"1h\",", "");
+		PresenceResult result = presence(projectId, "presence_series", DAY_START, DAY_END, "\"interval\":\"1h\",", "");
 
 		assertThat(result.series().getFirst().peak()).isEqualTo(1L);
 		assertThat(result.series().getFirst().peakTime()).isEqualTo(start);
@@ -136,11 +159,12 @@ class ActorPresenceTests extends ActorAnswerTestBase {
 
 	@Test
 	void regressionServerFilteredSeriesReportsThatServersPeak() {
+		UUID projectId = seedProject();
 		long start = ACTIVITY.toEpochMilli();
-		insertSession(SessionInterval.Scope.PARTITION, "server-one", start, start + 3_600_000L);
-		insertSession(SessionInterval.Scope.PARTITION, "server-one", start + 1_000L, start + 2_000L);
+		insertSession(projectId, SessionInterval.Scope.PARTITION, "server-one", start, start + 3_600_000L);
+		insertSession(projectId, SessionInterval.Scope.PARTITION, "server-one", start + 1_000L, start + 2_000L);
 
-		PresenceResult result = presence("presence_series", DAY_START, DAY_END, "\"interval\":\"1h\","
+		PresenceResult result = presence(projectId, "presence_series", DAY_START, DAY_END, "\"interval\":\"1h\","
 			+ "\"filters\":[{\"property\":\"server\",\"op\":\"eq\",\"value\":\"server-one\"}],", "");
 
 		assertThat(result.series()).hasSize(1);
@@ -149,11 +173,12 @@ class ActorPresenceTests extends ActorAnswerTestBase {
 
 	@Test
 	void acquisitionBreakdownGroupsActorsByTheirFirstTouchValue() {
-		insertEntrant("actor-one", "first.example");
-		insertEntrant("actor-two", "second.example");
+		UUID projectId = seedProject();
+		insertEntrant(projectId, "actor-one", "first.example");
+		insertEntrant(projectId, "actor-two", "second.example");
 		firstTouchMaintenance.install(projectId);
 
-		PresenceResult result = presence("acquisition_breakdown", DAY_START, DAY_END,
+		PresenceResult result = presence(projectId, "acquisition_breakdown", DAY_START, DAY_END,
 			"\"acquisition_dimension\":\"join_host\",", ",\"membership\":\"window\"");
 
 		PresenceResult.Acquisition acquisition = result.acquisition();
@@ -166,12 +191,13 @@ class ActorPresenceTests extends ActorAnswerTestBase {
 
 	@Test
 	void regressionAbsentFirstTouchValueIsNotMergedWithALiteralUnknownValue() {
-		insertEntrant("literal-unknown", "Unknown");
-		insertActivity("no-host", "network.join", "{}");
-		insertActivity("no-host", "player.join", "{}");
+		UUID projectId = seedProject();
+		insertEntrant(projectId, "literal-unknown", "Unknown");
+		insertActivity(projectId, "no-host", "network.join", "{}");
+		insertActivity(projectId, "no-host", "player.join", "{}");
 		firstTouchMaintenance.install(projectId);
 
-		PresenceResult.Acquisition acquisition = presence("acquisition_breakdown", DAY_START, DAY_END,
+		PresenceResult.Acquisition acquisition = presence(projectId, "acquisition_breakdown", DAY_START, DAY_END,
 			"\"acquisition_dimension\":\"join_host\",", ",\"membership\":\"window\"").acquisition();
 
 		assertThat(acquisition.groups()).extracting(PresenceResult.Group::value).containsExactlyInAnyOrder("Unknown", null);
@@ -181,7 +207,7 @@ class ActorPresenceTests extends ActorAnswerTestBase {
 	@ParameterizedTest
 	@MethodSource("rejectedPresenceRequests")
 	void rejectsBadPresenceRequests(String presenceFields, String expectedMessage) {
-		assertThatThrownBy(() -> presence("retained_reach", DAY_START, DAY_END, "", presenceFields))
+		assertThatThrownBy(() -> presence(readOnlyProjectId, "retained_reach", DAY_START, DAY_END, "", presenceFields))
 			.isInstanceOf(ApiException.class)
 			.hasMessageContaining(expectedMessage);
 	}
@@ -194,7 +220,8 @@ class ActorPresenceTests extends ActorAnswerTestBase {
 
 	@Test
 	void changedSnapshotRevisionIsConflict() {
-		assertThatThrownBy(() -> presence("retained_reach", DAY_START, DAY_END, "", ",\"snapshot_revision\":99"))
+		assertThatThrownBy(() -> presence(readOnlyProjectId, "retained_reach", DAY_START, DAY_END, "",
+			",\"snapshot_revision\":99"))
 			.isInstanceOf(ApiException.class)
 			.satisfies((exception) -> assertThat(((ApiException) exception).getCode())
 				.isEqualTo("presence_snapshot_moved"));
@@ -202,9 +229,9 @@ class ActorPresenceTests extends ActorAnswerTestBase {
 
 	@Test
 	void answerExactlyAtTheStaleThresholdIsFresh() {
-		PresenceResult atThreshold = presence("retained_reach", DAY_START, DAY_END, "",
+		PresenceResult atThreshold = presence(readOnlyProjectId, "retained_reach", DAY_START, DAY_END, "",
 			",\"as_of\":\"" + WATERMARK.minusSeconds(150) + "\"");
-		PresenceResult pastThreshold = presence("retained_reach", DAY_START, DAY_END, "",
+		PresenceResult pastThreshold = presence(readOnlyProjectId, "retained_reach", DAY_START, DAY_END, "",
 			",\"as_of\":\"" + WATERMARK.minusSeconds(151) + "\"");
 
 		assertThat(atThreshold.stale()).isFalse();
@@ -214,12 +241,13 @@ class ActorPresenceTests extends ActorAnswerTestBase {
 	}
 
 	/**
-	 * Runs a presence query and returns its presence answer.
+	 * Runs a presence query against a project and returns its presence answer.
 	 *
+	 * @param projectId the project the query reads
 	 * @param topLevelFields request fields outside the presence block, each followed by a comma, or empty
 	 * @param presenceFields extra presence fields, each preceded by a comma, or empty
 	 */
-	private PresenceResult presence(String measure, String from, String to, String topLevelFields,
+	private PresenceResult presence(UUID projectId, String measure, String from, String to, String topLevelFields,
 		String presenceFields) {
 		String json = "{" + topLevelFields + "\"source\":\"actors\",\"actor_kind\":\"" + KIND + "\",\"from\":\""
 			+ from + "\",\"to\":\"" + to + "\",\"presence\":{\"measure\":\"" + measure + "\"" + presenceFields + "}}";
@@ -228,23 +256,24 @@ class ActorPresenceTests extends ActorAnswerTestBase {
 		return presence.query(projectId, projects.findById(projectId).orElseThrow(), request).presence();
 	}
 
-	private void insertSession(SessionInterval.Scope scope, String serverId, long startMillis, long endMillis) {
+	private void insertSession(UUID projectId, SessionInterval.Scope scope, String serverId, long startMillis,
+		long endMillis) {
 		SessionRow row = new SessionRow(projectId, KIND, "actor-one", "backend", scope,
 			serverId, 1L, false, startMillis, endMillis, endMillis, List.of(new Range(startMillis, endMillis)), List.of(),
 			0L, SessionInterval.CloseReason.QUIT, false, false, false, Map.of(), RETENTION_DAYS);
 		SessionFixtures.insertStoredSessions(client, List.of(row));
 	}
 
-	private void insertEntrant(String actorId, String host) {
-		insertActivity(actorId, "network.join", mapper.writeValueAsString(Map.of("join_host", host)));
-		insertActivity(actorId, "player.join", "{}");
+	private void insertEntrant(UUID projectId, String actorId, String host) {
+		insertActivity(projectId, actorId, "network.join", mapper.writeValueAsString(Map.of("join_host", host)));
+		insertActivity(projectId, actorId, "player.join", "{}");
 	}
 
-	private void insertActivity(String actorId, String event, String properties) {
-		insertActivityAt(ACTIVITY, actorId, event, properties);
+	private void insertActivity(UUID projectId, String actorId, String event, String properties) {
+		insertActivityAt(projectId, ACTIVITY, actorId, event, properties);
 	}
 
-	private void insertActivityAt(Instant when, String actorId, String event, String properties) {
+	private void insertActivityAt(UUID projectId, Instant when, String actorId, String event, String properties) {
 		long at = when.toEpochMilli();
 		ActorFixtures.insertEvent(client, projectId, KIND, event, actorId, at, at + 1_000, properties);
 	}

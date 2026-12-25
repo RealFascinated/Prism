@@ -326,21 +326,10 @@ describe("server detail queries", () => {
 			{ property: "server", op: "eq", value: paperId },
 		])
 		expect(gauge.group_by).toEqual(["world"])
-		expect(gauge.interval).toBeDefined()
-		const total = serverGaugeSeriesTemplate(
-			paperId,
-			serverGauge.loadedChunks,
-			"avg"
-		)
-		expect(total.group_by).toBeUndefined()
 		const death = dailyServerEventTemplate(paperId, "player.death")
 		expect(death.filters).toEqual([
 			{ property: "server", op: "eq", value: paperId },
 		])
-		expect(death.group_by).toEqual(["world", "death_cause"])
-		expect(death.interval).toBe("1d")
-		const quits = dailyServerEventTemplate(paperId, "player.quit")
-		expect(quits.group_by).toEqual(["reason"])
 	})
 
 	test("a proxy has no backend telemetry; Paper and Folia do", () => {

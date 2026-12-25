@@ -15,7 +15,9 @@ import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -28,12 +30,13 @@ class ClickHouseInserterTests {
 	@Test
 	void regressionAnInsertThatTimedOutDoesNotBlockTheNextOneOnTheSameConnection() throws IOException {
 		AtomicInteger requests = new AtomicInteger();
+		CountDownLatch timedOut = new CountDownLatch(1);
 		HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 		server.createContext("/", (exchange) -> {
 			exchange.getRequestBody().readAllBytes();
 			if (requests.incrementAndGet() == 1) {
 				try {
-					Thread.sleep(3000);
+					timedOut.await(10, TimeUnit.SECONDS);
 				} catch (InterruptedException exception) {
 					Thread.currentThread().interrupt();
 				}
@@ -53,6 +56,7 @@ class ClickHouseInserterTests {
 
 			assertThatThrownBy(() -> inserter.insertGroup("t", ClickHouseFormat.JSONEachRow, List.of(), rows, ""))
 				.isInstanceOf(ApiException.class);
+			timedOut.countDown();
 			inserter.insertGroup("t", ClickHouseFormat.JSONEachRow, List.of(), rows, "");
 
 			assertThat(requests.get()).isEqualTo(2);

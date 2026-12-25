@@ -48,7 +48,7 @@ final class VoteRecorderTest {
 	@Test
 	void testCountsInvalidSiteWithoutLookingUpThePlayer() {
 		List<Point> queued = new ArrayList<>();
-		VoteRecorder recorder = new VoteRecorder(knownPlayers(Map.of("Steve", STEVE_ID)), (point) -> queued.add(point));
+		VoteRecorder recorder = new VoteRecorder(knownPlayers(Map.of()), (point) -> queued.add(point));
 
 		recorder.record("bad/site", "Steve");
 

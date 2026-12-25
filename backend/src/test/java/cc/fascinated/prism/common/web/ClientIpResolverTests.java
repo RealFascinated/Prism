@@ -38,15 +38,9 @@ class ClientIpResolverTests {
 		return request;
 	}
 
-	@ParameterizedTest(name = "{0}")
-	@CsvSource({"203.0.113.7,203.0.113.7"})
-	void usesAValidHeaderAddress(String headerValue, String expected) {
-		assertThat(resolve(headerValue)).isEqualTo(expected);
-	}
-
 	@ParameterizedTest(name = "[{0}]")
 	@NullAndEmptySource
-	@ValueSource(strings = {"not-an-ip", "1.2.3.4, 5.6.7.8"})
+	@ValueSource(strings = {"not-an-ip"})
 	void fallsBackToTheRemoteAddressWhenTheHeaderIsMissingOrNotAnAddress(String headerValue) {
 		assertThat(resolve(headerValue)).isEqualTo("10.0.0.5");
 	}

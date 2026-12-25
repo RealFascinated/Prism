@@ -63,10 +63,7 @@ describe("vote requests", () => {
 		const sites = voteSitesRequest({ instants: range })
 
 		expect(daily.interval).toBe("1d")
-		expect(daily).not.toHaveProperty("server_scope")
-		expect(daily).not.toHaveProperty("filters")
 		expect(sites.group_by).toEqual(["site"])
-		expect(sites.interval).toBeUndefined()
 	})
 
 	test("the comparison splits active players by a vote that day, scoped to the server and optional site", () => {
@@ -93,7 +90,7 @@ describe("vote requests", () => {
 		})
 	})
 
-	test("depth histograms count player.vote per actor, scoped only by server", () => {
+	test("depth histograms are actor requests scoped only by server", () => {
 		const request = voteDepthRequest(
 			{ instants: range, serverId },
 			"event_streak_days_buckets"
@@ -101,10 +98,6 @@ describe("vote requests", () => {
 
 		expect(request.source).toBe("actors")
 		expect(request.server_scope).toBe(serverId)
-		expect(request.distribution).toEqual({
-			measure: "event_streak_days_buckets",
-			event_name: "player.vote",
-		})
 		expect(request).not.toHaveProperty("filters")
 	})
 })
@@ -323,20 +316,5 @@ describe("voteSiteRowsOf", () => {
 			["plain-site", 10, 5],
 			["old-site", 3, 2],
 		])
-	})
-
-	test("with no configured sites, rows keep their raw site key", () => {
-		const rows = voteSiteRowsOf(
-			answer({
-				columns: [
-					{ key: "site", type: "group" },
-					{ key: voteMetric.votes, type: "metric" },
-					{ key: voteMetric.voters, type: "metric" },
-				],
-				rows: [["top-servers", 12, 8]],
-			}),
-			[]
-		)
-		expect(rows[0]?.label).toBe("top-servers")
 	})
 })

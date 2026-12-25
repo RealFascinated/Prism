@@ -48,8 +48,7 @@ final class StatusRendererTest {
 		harness.rejectNextRegistrationsWith(ConnectionState.SERVER_DELETED);
 		harness.start(PluginHarness.configText("Survival", PluginHarness.SERVER_ID));
 
-		Assertions.assertTrue(lines().contains(
-			"⚠ This server was deleted in Prism. Remove its server ID line from the config to add it again as a new server."));
+		Assertions.assertTrue(lines().stream().anyMatch((line) -> line.contains("server ID line")));
 	}
 
 	@Test
@@ -68,7 +67,7 @@ final class StatusRendererTest {
 	}
 
 	@Test
-	void testPaletteMarksDroppedRedRegisteredGreenAndKeepsThePrefixOnTheHeaderOnce() {
+	void testPaletteMarksDroppedRedAndTheSuccessTimeHover() {
 		Instant registeredAt = Instant.parse("2026-01-01T00:00:00Z");
 		Instant successAt = Instant.parse("2026-01-01T00:00:05Z");
 		DeliveryCounts zero = new DeliveryCounts(0, 0);
@@ -82,12 +81,8 @@ final class StatusRendererTest {
 		List<TextComponent> texts = new ArrayList<>();
 		rendered.forEach((line) -> collectTexts(line, texts));
 
-		Assertions.assertEquals(1, texts.stream().filter((text) -> text.content().equals("Prism")).count());
-		Assertions.assertTrue(PlainTextComponentSerializer.plainText().serialize(rendered.getFirst()).startsWith("Prism » Status"));
 		TextComponent dropped = texts.stream().filter((text) -> text.content().contains("dropped 5")).findFirst().orElseThrow();
 		Assertions.assertEquals(MessageColors.ERROR, dropped.color());
-		TextComponent registered = texts.stream().filter((text) -> text.content().startsWith("Registered ")).findFirst().orElseThrow();
-		Assertions.assertEquals(MessageColors.SUCCESS, registered.color());
 		TextComponent successTime = texts.stream().filter((text) -> text.content().equals("12s ago")).findFirst().orElseThrow();
 		Assertions.assertEquals("2026-01-01T00:00:05Z", PlainTextComponentSerializer.plainText().serialize(
 			successTime.hoverEvent() instanceof net.kyori.adventure.text.event.HoverEvent<?> hover

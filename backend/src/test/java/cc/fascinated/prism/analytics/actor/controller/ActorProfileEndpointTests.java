@@ -216,13 +216,24 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 		UUID project = ProjectFixtures.createProject(owner, orgId, "history", "history", null, "minecraft");
 		buildActivityCoverage(project);
 		Instant boundary = now.truncatedTo(ChronoUnit.HOURS).minus(2, ChronoUnit.HOURS);
-		Instant start = boundary.minusSeconds(3600);
-		Instant end = boundary.plusSeconds(3600);
-		List<Range> active = List.of(new Range(start.toEpochMilli(), boundary.plusSeconds(60).toEpochMilli()));
-		SessionFixtures.insertStoredSessions(client, List.of(
-			session(project, PLAYER_UUID, "backend", Scope.ACTOR, "", start, end, active),
-			session(project, PLAYER_UUID, "backend", Scope.PARTITION, SERVER_UUID, start, end, active),
-			session(project, QUIET_UUID, "backend", Scope.ACTOR, "", start, end, active)));
+		insertHistorySessions(project, boundary);
+		Reply reply = owner.client().get("/api/v1/projects/" + project + "/actors/players/" + PLAYER_UUID
+			+ "/activity?from=" + boundary.minusSeconds(600) + "&to=" + boundary.plusSeconds(600));
+		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
+		JsonNode history = reply.body();
+		assertThat(history.get("sessions").size()).isEqualTo(1);
+		assertThat(history.get("sessions").get(0).get("connected_ms").asLong()).isEqualTo(TWENTY_MINUTES_MILLIS);
+		assertThat(history.get("visits").get(0).get("server").asString()).isEqualTo(SERVER_UUID);
+		assertThat(history.get("hours").get(0).get("connected_ms").asLong()).isEqualTo(600_000);
+		assertThat(history.get("hours").get(1).get("active_ms").asLong()).isEqualTo(60_000);
+	}
+
+	@Test
+	void playerHistoryStatisticsAndEventsAreReadFromTheWindow() throws Exception {
+		UUID project = ProjectFixtures.createProject(owner, orgId, "statistics", "statistics", null, "minecraft");
+		buildActivityCoverage(project);
+		Instant boundary = now.truncatedTo(ChronoUnit.HOURS).minus(2, ChronoUnit.HOURS);
+		insertHistorySessions(project, boundary);
 		client.execute("""
 			INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, received_at, retention_days, properties)
 			SELECT '%s', 'player', name, player, fromUnixTimestamp64Milli(%d), fromUnixTimestamp64Milli(%d), 30, data::JSON
@@ -233,21 +244,15 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 				('player.vote', '%s', '{"site":"test"}'))
 			""".formatted(project, boundary.toEpochMilli(), boundary.toEpochMilli(), PLAYER_UUID, PLAYER_UUID,
 				PLAYER_UUID, QUIET_UUID)).join();
-		Reply reply = owner.client().get("/api/v1/projects/" + project + "/actors/players/" + PLAYER_UUID
-			+ "/activity?from=" + boundary.minusSeconds(600) + "&to=" + boundary.plusSeconds(600));
-		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
-		JsonNode history = reply.body();
-		assertThat(history.get("sessions").size()).isEqualTo(1);
-		assertThat(history.get("sessions").get(0).get("connected_ms").asLong()).isEqualTo(TWENTY_MINUTES_MILLIS);
-		assertThat(history.get("visits").get(0).get("server").asString()).isEqualTo(SERVER_UUID);
-		assertThat(history.get("hours").get(0).get("connected_ms").asLong()).isEqualTo(600_000);
-		assertThat(history.get("hours").get(1).get("active_ms").asLong()).isEqualTo(60_000);
+		String window = "/activity?from=" + boundary.minusSeconds(600) + "&to=" + boundary.plusSeconds(600);
+		JsonNode history = owner.client().get("/api/v1/projects/" + project + "/actors/players/" + PLAYER_UUID + window)
+			.body();
 		assertThat(history.get("statistics").get("ping_ms").asDouble()).isEqualTo(42);
 		assertThat(history.get("statistics").get("cause").asString()).isEqualTo("minecraft:fall");
 		assertThat(history.get("statistics").get("votes").asLong()).isZero();
 		assertThat(history.get("events").size()).isEqualTo(2);
-		JsonNode voter = owner.client().get("/api/v1/projects/" + project + "/actors/players/" + QUIET_UUID
-			+ "/activity?from=" + boundary.minusSeconds(600) + "&to=" + boundary.plusSeconds(600)).body().get("statistics");
+		JsonNode voter = owner.client().get("/api/v1/projects/" + project + "/actors/players/" + QUIET_UUID + window)
+			.body().get("statistics");
 		assertThat(voter.get("vote_days").get(0).asString()).isEqualTo(boundary.atZone(ZoneOffset.UTC).toLocalDate().toString());
 		assertThat(voter.get("ping_ms")).isNull();
 	}
@@ -408,6 +413,16 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 			+ "WHERE project_id = ? AND kind = 'player'", Timestamp.from(now.minus(retentionDays, ChronoUnit.DAYS)),
 			watermark, watermark, minecraftProjectId);
 		ActorKindFixtures.backfillActivityMonths(backfill, minecraftProjectId, "player", retentionDays, now);
+	}
+
+	private void insertHistorySessions(UUID project, Instant boundary) {
+		Instant start = boundary.minusSeconds(3600);
+		Instant end = boundary.plusSeconds(3600);
+		List<Range> active = List.of(new Range(start.toEpochMilli(), boundary.plusSeconds(60).toEpochMilli()));
+		SessionFixtures.insertStoredSessions(client, List.of(
+			session(project, PLAYER_UUID, "backend", Scope.ACTOR, "", start, end, active),
+			session(project, PLAYER_UUID, "backend", Scope.PARTITION, SERVER_UUID, start, end, active),
+			session(project, QUIET_UUID, "backend", Scope.ACTOR, "", start, end, active)));
 	}
 
 	private static SessionRow session(UUID projectId, String playerId, String streamId, Scope scope, String partitionKey,

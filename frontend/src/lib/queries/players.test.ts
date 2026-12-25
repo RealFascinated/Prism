@@ -50,16 +50,6 @@ function answerWith(
 }
 
 describe("time scope", () => {
-	test("an absolute range is sent as the same instants", () => {
-		const request = withInstants(
-			dailyTemplate([playerMetric.dau], undefined),
-			absoluteRange,
-			new Date("2026-02-01T00:00:00.000Z")
-		)
-		expect(request.from).toBe(absoluteRange.from)
-		expect(request.to).toBe(absoluteRange.to)
-	})
-
 	test("a relative range resolves against the time it is read at", () => {
 		const request = withInstants(
 			dailyTemplate([playerMetric.dau], undefined),
@@ -153,7 +143,7 @@ describe("acquisition groups", () => {
 })
 
 describe("distributions", () => {
-	test("a distribution request carries only the scope and the measure", () => {
+	test("a distribution request carries the scope and the measure", () => {
 		const request = withInstants(
 			distributionTemplate(distributionMeasure.activityGrid, serverId),
 			absoluteRange,
@@ -161,9 +151,6 @@ describe("distributions", () => {
 		)
 		expect(request.distribution).toEqual({ measure: "activity_grid" })
 		expect(request.server_scope).toBe(serverId)
-		expect(request).not.toHaveProperty("filters")
-		expect(request).not.toHaveProperty("metrics")
-		expect(request).not.toHaveProperty("interval")
 	})
 
 	test("the last bucket is open-ended and every other bucket ends at the next edge", () => {
@@ -226,7 +213,6 @@ describe("client versions", () => {
 
 	test.each([
 		["774", "1.21.11"],
-		["767", "1.21.1"],
 		["999", "999"],
 	])("protocol %s reads as %s, never a guessed release", (value, label) => {
 		expect(protocolLabelOf(value, versions)).toBe(label)

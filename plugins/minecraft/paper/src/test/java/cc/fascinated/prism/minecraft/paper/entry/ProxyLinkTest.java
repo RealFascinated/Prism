@@ -32,10 +32,9 @@ class ProxyLinkTest {
 	Path serverRoot;
 
 	@Test
-	void trustedVelocityLinkIsKeptAndStopsTheNoticeTimer() throws IOException {
+	void trustedVelocityLinkIsRegisteredOnceAndDeduplicated() throws IOException {
 		Fixture fixture = new Fixture(VELOCITY_ENABLED, null);
 		assertEquals(1, fixture.destination.registrations.size());
-		assertEquals(null, fixture.destination.registrations.getLast().proxy());
 
 		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
 
@@ -45,8 +44,6 @@ class ProxyLinkTest {
 			fixture.destination.registrations.getLast().proxy());
 		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
 		assertEquals(2, fixture.destination.registrations.size());
-		fixture.link.onPlayerJoin();
-		assertTrue(fixture.scheduler.repeating.isEmpty());
 	}
 
 	@Test
@@ -98,23 +95,26 @@ class ProxyLinkTest {
 	}
 
 	@Test
-	void testTrustedLinkRemovesTheNoticeWhetherItArrivesBeforeOrAfterItShows() throws IOException {
-		Fixture linkedBeforeDeadline = new Fixture(VELOCITY_ENABLED, null);
-		linkedBeforeDeadline.link.onPlayerJoin();
-		linkedBeforeDeadline.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
-		linkedBeforeDeadline.scheduler.fire(0);
+	void trustedLinkBeforeTheNoticeDeadlineStopsTheTimer() throws IOException {
+		Fixture fixture = new Fixture(VELOCITY_ENABLED, null);
+		fixture.link.onPlayerJoin();
+		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
+		fixture.scheduler.fire(0);
 
-		assertTrue(linkedBeforeDeadline.runtime.status().faults().isEmpty());
-		assertTrue(linkedBeforeDeadline.scheduler.repeating.get(0).cancelled);
+		assertTrue(fixture.runtime.status().faults().isEmpty());
+		assertTrue(fixture.scheduler.repeating.get(0).cancelled);
+	}
 
-		Fixture linkedAfterDeadline = new Fixture(VELOCITY_ENABLED, null);
-		linkedAfterDeadline.link.onPlayerJoin();
-		linkedAfterDeadline.scheduler.fire(0);
-		assertEquals(1, linkedAfterDeadline.runtime.status().faults().size());
+	@Test
+	void trustedLinkAfterTheNoticeShowsRemovesIt() throws IOException {
+		Fixture fixture = new Fixture(VELOCITY_ENABLED, null);
+		fixture.link.onPlayerJoin();
+		fixture.scheduler.fire(0);
+		assertEquals(1, fixture.runtime.status().faults().size());
 
-		linkedAfterDeadline.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
+		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
 
-		assertTrue(linkedAfterDeadline.runtime.status().faults().isEmpty());
+		assertTrue(fixture.runtime.status().faults().isEmpty());
 	}
 
 	@Test

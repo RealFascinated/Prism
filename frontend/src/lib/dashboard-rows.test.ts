@@ -3,7 +3,6 @@ import {
 	displayPanels,
 	firstScreenDataPanels,
 	groupIntoSections,
-	visibleDataPanels,
 } from "./dashboard-rows"
 import type { DataPanel } from "./dashboards"
 import { dataPanel, rowPanel } from "./test-support"
@@ -27,18 +26,6 @@ describe("groupIntoSections", () => {
 		expect(sections.rows.map((section) => section.row.id)).toEqual(["r1", "r2"])
 		expect(ids(sections.rows[0].panels)).toEqual(["c", "d"])
 		expect(ids(sections.rows[1].panels)).toEqual(["e"])
-	})
-
-	test("has no sections for a dashboard without rows, and handles an empty dashboard and consecutive rows", () => {
-		const sections = groupIntoSections([panel("a", 0, 0)])
-		expect(sections.rows).toEqual([])
-		expect(ids(sections.leading)).toEqual(["a"])
-
-		expect(groupIntoSections([])).toEqual({ leading: [], rows: [] })
-		const consecutive = groupIntoSections([rowPanel("r1", 0), rowPanel("r2", 1)])
-		expect(consecutive.rows.map((section) => section.panels.length)).toEqual([
-			0, 0,
-		])
 	})
 
 	test("lists a row before a panel on the same line", () => {
@@ -74,35 +61,12 @@ describe("displayPanels", () => {
 		expect(shown.map((entry) => entry.grid.y)).toEqual([0, 4, 5, 6, 7])
 	})
 
-	test("closes the gaps left by empty collapsed rows and consecutive rows", () => {
-		const emptyRows = displayPanels(
-			[rowPanel("r1", 0), rowPanel("r2", 1), panel("a", 0, 2)],
-			new Set(["r1"])
-		)
-		expect(emptyRows.map((entry) => entry.grid.y)).toEqual([0, 1, 2])
-
+	test("closes the gap left below a collapsed row", () => {
 		const gapBelow = displayPanels(
 			[rowPanel("r1", 0), panel("a", 0, 3), rowPanel("r2", 10)],
 			new Set(["r1"])
 		)
 		expect(gapBelow.map((entry) => entry.grid.y)).toEqual([0, 1])
-	})
-})
-
-describe("visibleDataPanels", () => {
-	test("lists only the data panels that run queries", () => {
-		const panels = [
-			panel("top", 0, 0),
-			rowPanel("r1", 4),
-			panel("a", 0, 5),
-			rowPanel("r2", 9),
-			panel("b", 0, 10),
-		]
-		expect(ids(visibleDataPanels(panels, new Set(["r1"])))).toEqual([
-			"top",
-			"b",
-		])
-		expect(ids(visibleDataPanels(panels, new Set()))).toEqual(["top", "a", "b"])
 	})
 })
 

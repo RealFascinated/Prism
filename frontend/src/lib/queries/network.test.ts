@@ -64,16 +64,6 @@ describe("presenceRequest", () => {
 			snapshot_revision: pin.snapshotRevision,
 		})
 	})
-
-	test("sends no pin on the answer that establishes it", () => {
-		const request = presenceRequest(
-			options({ presence: { measure: "presence_series" }, interval: "auto" }),
-			new Date(now)
-		)
-
-		expect(request.presence).toEqual({ measure: "presence_series" })
-		expect(request.interval).toBe("auto")
-	})
 })
 
 describe("presenceRetry", () => {

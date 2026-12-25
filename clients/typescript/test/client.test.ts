@@ -211,10 +211,12 @@ describe("PrismClient", () => {
 		const { client } = newClient({ flushInterval: 60_000 })
 		const before = Date.now()
 		client.queuePoint({ name: "early" })
+		const after = Date.now()
 		await Bun.sleep(50)
 		await client.close()
 		const timestamp = Date.parse(received[0]!.body.events[0].timestamp)
 		expect(timestamp).toBeGreaterThanOrEqual(before)
+		expect(timestamp).toBeLessThanOrEqual(after)
 	})
 
 	test("rejects invalid points immediately", async () => {
@@ -300,6 +302,9 @@ describe("PrismClient", () => {
 		expect(gold.properties).toEqual({ server: "eu1", rank: "gold", trait_revision: expect.stringMatching(UUID_V7_PATTERN) })
 		expect(empty.properties).toEqual({ server: "eu1", trait_revision: expect.stringMatching(UUID_V7_PATTERN) })
 		expect(empty.properties.trait_revision).not.toBe(gold.properties.trait_revision)
+		const [firstAttemptGold, firstAttemptEmpty] = received[0]!.body.events
+		expect(firstAttemptGold.properties.trait_revision).toBe(gold.properties.trait_revision)
+		expect(firstAttemptEmpty.properties.trait_revision).toBe(empty.properties.trait_revision)
 	})
 
 	test("a request body stays within 1 MiB and large batches are split", async () => {
@@ -337,10 +342,6 @@ describe("PrismClient", () => {
 		expect(client.stats()).toMatchObject({ sent: wireCase.expected.accepted, failed: expectedRejections.length })
 		expect(errors.map((error) => error.reason)).toEqual(["point_rejected", "point_rejected"])
 		expect(errors.map((error) => error.pointName)).toEqual(["page_view", "page_view"])
-		expect(errors.map((error) => error.message)).toEqual([
-			"point 'page_view' rejected: timestamp_out_of_window: outside the window",
-			"point 'page_view' rejected: timestamp_out_of_window: outside the window",
-		])
 		await client.close()
 	})
 

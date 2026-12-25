@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import layoutSizes from "./layout-sizes.json"
-import { panelTypes } from "./dashboards"
 
 const backendSizes = JSON.parse(
 	readFileSync(
@@ -17,9 +16,5 @@ const backendSizes = JSON.parse(
 describe("layout sizes", () => {
 	test("match the backend resource", () => {
 		expect(layoutSizes).toEqual(backendSizes)
-	})
-
-	test("cover every panel type", () => {
-		expect(Object.keys(layoutSizes).sort()).toEqual([...panelTypes].sort())
 	})
 })

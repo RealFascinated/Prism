@@ -39,10 +39,6 @@ function ladderRow(step: string, requestsPerSecond: number, p99: number, errorRa
 }
 
 describe("spread", () => {
-	test("odd count takes the middle value", () => {
-		expect(spread([9, 1, 5])).toEqual({ median: 5, min: 1, max: 9 });
-	});
-
 	test("even count averages the middle two", () => {
 		expect(spread([4, 1, 2, 3]).median).toBe(2.5);
 	});

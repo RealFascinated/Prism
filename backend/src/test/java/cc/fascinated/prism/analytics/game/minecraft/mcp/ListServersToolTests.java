@@ -34,12 +34,15 @@ class ListServersToolTests extends IntegrationTestBase {
 	void listsOnlyTheActiveServersOfTheProject() throws Exception {
 		UUID lobby = MinecraftFixtures.insertServer(jdbcTemplate, minecraftProjectId, "lobby", null, null, null);
 		MinecraftFixtures.insertServer(jdbcTemplate, minecraftProjectId, "old-survival", null, null, Instant.now());
+		UUID otherProjectId = ProjectFixtures.createProject(owner, orgId, "other", "other", null, "minecraft");
+		UUID otherProjectServer = MinecraftFixtures.insertServer(jdbcTemplate, otherProjectId, "other-network", null, null,
+			null);
 		String token = accounts().createAccessToken(owner, "t-" + UUID.randomUUID(), "[\"dashboards:read\"]", null);
 
 		ToolResult result = mcp.call(token, "list_servers", Map.of("project", minecraftProjectId.toString()));
 
 		assertThat(result.isError()).as(result.text()).isFalse();
 		assertThat(result.text()).contains(lobby.toString(), "\"name\":\"lobby\"", "\"software\":\"paper\"")
-			.doesNotContain("old-survival");
+			.doesNotContain("old-survival", otherProjectServer.toString());
 	}
 }

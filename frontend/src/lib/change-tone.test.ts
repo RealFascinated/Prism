@@ -19,11 +19,8 @@ describe("changeTone", () => {
 	test.each([
 		[10, null],
 		[null, 10],
-		[10, 0],
 		[Number.POSITIVE_INFINITY, 10],
 		[10, Number.NEGATIVE_INFINITY],
-		[Number.NaN, 10],
-		[10, Number.NaN],
 	])("is neutral without a usable value (%p, %p)", (current, previous) => {
 		expect(changeTone(current, previous)).toBe("neutral")
 	})

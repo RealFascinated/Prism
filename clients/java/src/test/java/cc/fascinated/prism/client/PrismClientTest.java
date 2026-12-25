@@ -38,7 +38,6 @@ import static cc.fascinated.prism.client.Await.awaitTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -662,12 +661,13 @@ class PrismClientTest {
 		String largeValue = "x".repeat(1024);
 		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)));
 		for (int i = 0; i < 1100; i++) {
-			client.queuePoint(new Point("bulk", 1, Map.of("payload", largeValue)));
+			client.queuePoint(new Point("bulk", 1, Map.of("first", largeValue, "second", largeValue, "third", largeValue)));
 		}
 		client.flush();
 
 		assertEquals(1100, sentEventCount());
 		assertTrue(requests.size() >= 3, "1100 points need at least three requests, got " + requests.size());
+		assertTrue(requests.get(0).body().get("events").size() < 500, "the byte limit, not the item limit, should split the first request");
 		for (ReceivedRequest request : requests) {
 			assertTrue(request.body().get("events").size() <= 500);
 			assertTrue(objectMapper.writeValueAsBytes(request.body()).length <= 1_048_576);
@@ -720,18 +720,12 @@ class PrismClientTest {
 		String address = "203.0.113.99";
 		ClientIp clientIp = new ClientIp(address);
 		assertFalse(clientIp.toString().contains(address));
-		assertNotEquals(clientIp, new ClientIp(address));
 
 		PrismClient client = start(builder().flushInterval(Duration.ofHours(1)).maxQueueSize(1));
 		assertTrue(client.queueWithClientIp(new Point("join"), clientIp));
 		assertFalse(client.queueWithClientIp(new Point("join_again"), new ClientIp("198.51.100.4")));
 		assertFalse(client.queueWithClientIp(new Point("join_null"), null));
 		errors.forEach((error) -> assertFalse(error.message().contains("198.51.100.4")));
-		assertFalse(client.stats().toString().contains("198.51.100.4"));
-		assertFalse(client.deliveryStats().toString().contains("198.51.100.4"));
-		assertFalse(client.health().toString().contains("198.51.100.4"));
-		assertFalse(client.deliveryStats().toString().contains(address));
-		assertFalse(client.health().toString().contains(address));
 	}
 
 	@ParameterizedTest

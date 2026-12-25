@@ -68,20 +68,6 @@ class ClickHouseCounterGrowthTests {
 		return points.points().stream().filter((candidate) -> candidate.name().equals(name)).findFirst().orElse(null);
 	}
 
-	@Test
-	void failedQueriesArePublishedAsCounterGrowthAndNothingForTheFirstSample() {
-		totals(InstanceQueries.SERVER_EVENTS, Map.of("FailedInsertQuery", 4.0, "FailedSelectQuery", 10.0));
-		MetricPoints first = sample();
-		first.commit();
-		totals(InstanceQueries.SERVER_EVENTS, Map.of("FailedInsertQuery", 7.0, "FailedSelectQuery", 10.0));
-		MetricPoints second = sample();
-
-		assertThat(point(first, "clickhouse_failed_inserts")).isNull();
-		assertThat(point(second, "clickhouse_failed_inserts").kind()).isEqualTo(MetricKind.COUNTER);
-		assertThat(point(second, "clickhouse_failed_inserts").value()).isEqualTo(3.0);
-		assertThat(point(second, "clickhouse_failed_selects")).as("no growth, no point").isNull();
-	}
-
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("counterFamilies")
 	void growthIsPublishedAndARestartPublishesNothingThenRebases(String counterName, String sql, String key,

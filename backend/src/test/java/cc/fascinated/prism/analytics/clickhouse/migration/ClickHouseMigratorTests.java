@@ -99,9 +99,9 @@ class ClickHouseMigratorTests {
 	}
 
 	private void insertEvent(long timestampMillis) {
-		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, retention_days) VALUES "
-			+ "('00000000-0000-0000-0000-000000000001', 'web', 'purchase', 'actor', fromUnixTimestamp64Milli("
-			+ timestampMillis + "), 30)").join();
+		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, retention_days) "
+			+ SharedClickHouse.SYNCHRONOUS_INSERT + "VALUES ('00000000-0000-0000-0000-000000000001', 'web', "
+			+ "'purchase', 'actor', fromUnixTimestamp64Milli(" + timestampMillis + "), 30)").join();
 	}
 
 	@Test

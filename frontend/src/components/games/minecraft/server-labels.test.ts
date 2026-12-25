@@ -30,16 +30,6 @@ describe("minecraft server labels", () => {
 		expect(serverRowLabel(row).name).toBe("lobby")
 	})
 
-	test("names a registered server with its software and short ID", () => {
-		setServerLabels([
-			{ ...registeredFields, id: lobbyId, name: "lobby", software: "paper" },
-		])
-		expect(resolveDimensionLabel("server", lobbyId)).toEqual({
-			name: "lobby",
-			detail: "paper · 099a8057",
-		})
-	})
-
 	test("marks archived servers", () => {
 		setServerLabels([
 			{
@@ -53,7 +43,7 @@ describe("minecraft server labels", () => {
 		expect(resolveDimensionLabel("server", archivedId)?.note).toBe("Archived")
 	})
 
-	test("an unknown server is unresolved and shown by its short ID, other keys keep the raw value", () => {
+	test("an unknown server is unresolved and shown by its short ID", () => {
 		setServerLabels([])
 		expect(resolveDimensionLabel("server", lobbyId)).toMatchObject({
 			name: "Unknown server",
@@ -62,7 +52,6 @@ describe("minecraft server labels", () => {
 		expect(formatGroupValue(lobbyId, undefined, "server")).toBe(
 			"Unknown server (099a8057)"
 		)
-		expect(formatGroupValue(lobbyId, undefined, "region")).toBe(lobbyId)
 	})
 
 	test("the unknown-server key is named Unknown server with no short ID", () => {

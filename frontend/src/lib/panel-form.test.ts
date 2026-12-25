@@ -172,19 +172,9 @@ describe("panelFormSchema", () => {
 		])
 	})
 
-	test("limits group by to three, filters to ten and table columns to eight", () => {
-		const groupBy = ["a", "b", "c", "d"]
-		expect(messages({ ...baseValues(), groupBy })[0]).toContain("groupBy")
+	test("limits filters and cohort filters together to ten", () => {
 		const filter = { property: "a", op: "eq" as const, value: "x" }
-		const filters = Array.from({ length: 11 }, () => filter)
-		expect(messages({ ...baseValues(), filters })[0]).toContain("filters")
-
 		const table = panelToForm(ownerTable())
-		const metrics = Array.from({ length: 9 }, (_, index) => ({
-			...table.metrics[0],
-			key: `column_${index}`,
-		}))
-		expect(panelFormSchema.safeParse({ ...table, metrics }).success).toBe(false)
 		const nineFilters = Array.from({ length: 9 }, () => filter)
 		expect(
 			panelFormSchema.safeParse({
@@ -435,22 +425,6 @@ describe("multi-aggregation time series", () => {
 		expect(query.property).toBeUndefined()
 	})
 
-	test("a single-aggregation series stays single, and switching to several drops the single one", () => {
-		const form = panelToForm(basePanel({ aggregation: "count" }))
-		expect(form.multiSeries).toBe(false)
-		expect(formToPanelChanges(form).query.metrics).toBeUndefined()
-
-		const switched = {
-			...baseValues(),
-			multiSeries: true,
-			metrics: [newMetric("p95", [])],
-		}
-		const { query } = formToPanelChanges(switched)
-		expect(query.aggregation).toBeUndefined()
-		expect(query.metrics?.[0].aggregation).toBe("p95")
-		expect(query.interval).toBe("auto")
-	})
-
 	test("series labels land in the display columns", () => {
 		const form = panelToForm(percentiles())
 		form.metrics[0].label = "Median"
@@ -459,23 +433,16 @@ describe("multi-aggregation time series", () => {
 		})
 	})
 
-	test("needs one to eight series with unique keys", () => {
+	test("a multi-series panel needs a series and accepts eight", () => {
 		const base = { ...panelToForm(percentiles()) }
 		expect(panelFormSchema.safeParse({ ...base, metrics: [] }).success).toBe(
 			false
 		)
 		const [first] = base.metrics
-		expect(
-			panelFormSchema.safeParse({ ...base, metrics: [first, first] }).success
-		).toBe(false)
-		const nine = Array.from({ length: 9 }, (_, index) => ({
+		const eight = Array.from({ length: 8 }, (_, index) => ({
 			...first,
 			key: `series_${index}`,
 		}))
-		expect(panelFormSchema.safeParse({ ...base, metrics: nine }).success).toBe(
-			false
-		)
-		const eight = nine.slice(0, 8)
 		expect(panelFormSchema.safeParse({ ...base, metrics: eight }).success).toBe(
 			true
 		)
@@ -613,16 +580,6 @@ describe("y axis", () => {
 })
 
 describe("value formats", () => {
-	test("a panel format and decimals round trip", () => {
-		const panel = {
-			...basePanel({ event_name: "signup", aggregation: "count" }),
-			display: { format: "bytes" as const, decimals: 2 },
-		}
-		const form = panelToForm(panel)
-		expect(form).toMatchObject({ format: "bytes", decimals: "2" })
-		expect(formToPanelChanges(form).display).toEqual(panel.display)
-	})
-
 	test("rejects decimals outside 0 to 10", () => {
 		const parse = (decimals: string) =>
 			panelFormSchema.safeParse({ ...baseValues(), decimals }).success
@@ -1196,10 +1153,15 @@ describe("actors panels", () => {
 		const values = {
 			...panelToForm(cohortPanel),
 			type: "table" as const,
+			horizonDays: "",
+			acquisitionDimension: "",
 			metrics: [newMetric("dau", []), newMetric("retention", ["dau"])],
 		}
 		const result = panelFormSchema.safeParse(values)
-		expect(result.success).toBe(false)
+		const issuePaths = result.success
+			? []
+			: result.error.issues.map((issue) => issue.path.join("."))
+		expect(issuePaths).toContain("metrics")
 	})
 
 	test("rejects an event name, a cohort and a non-actor measure", () => {

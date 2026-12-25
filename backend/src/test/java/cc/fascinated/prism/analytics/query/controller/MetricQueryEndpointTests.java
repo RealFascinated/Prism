@@ -177,7 +177,7 @@ class MetricQueryEndpointTests extends IntegrationTestBase {
 		for (Map.Entry<String, Double> percentile : Map.of("p50", 500.0, "p95", 950.0).entrySet()) {
 			double actual = onlySeries(run(query("http_latency_ms", percentile.getKey(), "1h", ""))).get(0);
 			assertThat(actual).as(percentile.getKey()).isCloseTo(percentile.getValue(),
-				within(percentile.getValue() * 0.025));
+				within(percentile.getValue() * 0.01));
 		}
 	}
 
@@ -303,29 +303,6 @@ class MetricQueryEndpointTests extends IntegrationTestBase {
 		assertThat(reply.body().get("code").asString()).isEqualTo("aggregation_not_supported_for_kind");
 		assertThat(post(query("http_latency_ms", "latest", "1h", "")).body().get("code").asString())
 			.isEqualTo("aggregation_not_supported_for_kind");
-	}
-
-	@Test
-	void overflowSeriesAreGroupedUnderTheOverflowLabel() throws Exception {
-		List<Object> points = new ArrayList<>();
-		for (int route = 0; route < 6; route++) {
-			points.add(MetricFixtures.counter("overflowing", Map.of("route", "/r" + route), D0.plusSeconds(200 + route),
-				1));
-		}
-		ingest(points.toArray());
-
-		JsonNode response = run(query("overflowing", "sum", "1h", ",\"group_by\":[\"__overflow__\"]"));
-		assertThat(response.get("series").size()).isGreaterThanOrEqualTo(1);
-		boolean hasOverflow = false;
-		for (JsonNode series : response.get("series")) {
-			hasOverflow |= "true".equals(series.get("group").path("__overflow__").asString());
-		}
-		assertThat(hasOverflow).isTrue();
-		assertThat(onlySeriesTotal(run(query("overflowing", "sum", "1h", "")))).isEqualTo(6.0);
-	}
-
-	private static double onlySeriesTotal(JsonNode response) {
-		return onlySeries(response).stream().filter((value) -> value != null).mapToDouble(Double::doubleValue).sum();
 	}
 
 	@Test

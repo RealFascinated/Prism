@@ -120,7 +120,7 @@ public abstract class IntegrationTestBase {
 		registry.add("prism.storage.access-key", () -> S3_ACCESS_KEY);
 		registry.add("prism.storage.secret-key", () -> S3_SECRET_KEY);
 		registry.add("prism.storage.path-style", () -> "true");
-		registry.add("db-scheduler.polling-interval", () -> "1s");
+		registry.add("db-scheduler.polling-interval", () -> "100ms");
 		registry.add("prism.actor-build.async-flush-allowance", () -> "200ms");
 		registry.add("prism.ingest.commit.linger", () -> "5ms");
 		registry.add("prism.clickhouse.buffered-insert-busy-timeout", () -> "10m");

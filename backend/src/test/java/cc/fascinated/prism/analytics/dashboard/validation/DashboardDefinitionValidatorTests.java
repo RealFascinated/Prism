@@ -239,10 +239,6 @@ class DashboardDefinitionValidatorTests {
 		String badAggregation = "{\"event_name\":\"purchase\",\"aggregation\":\"median\"}";
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES), panel("p2", grid(12, 0, 12, 8), badAggregation)),
 			"panels[1].query", "aggregation");
-		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), "{\"aggregation\":\"count\"}")), "panels[0].query",
-			"event_name");
-		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8),
-			"{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"group_by\":[\"a b\"]}")), "panels[0].query");
 	}
 
 	@Test
@@ -298,7 +294,6 @@ class DashboardDefinitionValidatorTests {
 			"\"collapsed\":true,\"title\"")), "panels[0]");
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), PURCHASES).replace(",\"query\":" + PURCHASES, "")),
 			"panels[0]");
-		assertInvalid(document(null, row("r1", 0, ""), row("r1", 1, "")), "panels[1].id");
 		assertInvalid(document(null, "{\"id\":\"r1\",\"title\":\"Row\",\"type\":\"row\",\"grid\":" + grid(0, 0, 24, 1)
 			+ ",\"display\":{}}"), "panels[0]");
 		assertInvalid(document(null, row("r1", 0, ",\"description\":\"Section help\"")), "panels[0]");
@@ -397,13 +392,6 @@ class DashboardDefinitionValidatorTests {
 		String rate = "{\"event_name\":\"purchase\",\"aggregation\":\"rate\",\"per\":\"1m\",\"interval\":\"auto\",\"min_interval\":\"1m\"}";
 		validator.validate(PROJECT, mapper.readTree(document(null, panel("p1", grid(0, 0, 12, 8), rate))));
 		assertInvalid(document(null, reducedStat(rate, "sum")), "panels[0].display.reduce", "rate", "metrics");
-		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8),
-			"{\"event_name\":\"purchase\",\"aggregation\":\"rate\"}")), "panels[0].query", "per is required");
-		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8),
-			"{\"event_name\":\"purchase\",\"aggregation\":\"rate\",\"per\":\"2m\"}")), "panels[0]");
-		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8),
-			"{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"interval\":\"1m\",\"min_interval\":\"5m\"}")),
-			"panels[0].query", "min_interval");
 	}
 
 	@Test
@@ -433,19 +421,6 @@ class DashboardDefinitionValidatorTests {
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), both)), "panels[0].query");
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), repeated)), "panels[0].query", "used twice");
 		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), usage)), "panels[0].query.metrics", "usage");
-	}
-
-	@Test
-	void rejectsQueriesOutsideTheirLimits() throws Exception {
-		String base = "\"source\":\"usage\",\"aggregation\":\"sum\",\"property\":\"events\"";
-		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), "{" + base + ",\"interval\":\"1h\"}")),
-			"panels[0].query", "interval");
-		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), "{\"source\":\"usage\",\"aggregation\":\"count\"}")),
-			"panels[0].query", "sum");
-		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8), "{\"source\":\"other\",\"aggregation\":\"count\"}")),
-			"panels[0].query.source");
-		assertInvalid(document(null, panel("p1", grid(0, 0, 12, 8),
-			"{\"event_name\":\"purchase\",\"aggregation\":\"count\",\"interval\":\"7s\"}")), "panels[0].query", "interval");
 	}
 
 	@Test

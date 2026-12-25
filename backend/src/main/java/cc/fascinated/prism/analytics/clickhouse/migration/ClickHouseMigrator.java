@@ -341,9 +341,10 @@ public class ClickHouseMigrator {
 			LOGGER.info("Applying ClickHouse migration {}", migration.fileName());
 			applyStatement(migration);
 			// Version and checksum are an integer and a hex string, so inlining them is injection-safe.
+			// A buffered insert is only acknowledged when the buffer flushes, which would dominate a run of many migrations.
 			try {
-				client.execute("INSERT INTO schema_migrations (version, checksum) VALUES (" + migration.version()
-					+ ", '" + migration.checksum() + "')").join();
+				client.execute("INSERT INTO schema_migrations (version, checksum) SETTINGS async_insert = 0 VALUES ("
+					+ migration.version() + ", '" + migration.checksum() + "')").join();
 			} catch (RuntimeException exception) {
 				throw failure(migration, exception);
 			}

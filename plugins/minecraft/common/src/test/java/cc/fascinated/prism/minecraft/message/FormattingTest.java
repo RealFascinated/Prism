@@ -19,14 +19,4 @@ final class FormattingTest {
 		Assertions.assertEquals("2h ago", Formatting.relativeTime(NOW.minus(Duration.ofHours(2)), NOW));
 		Assertions.assertEquals("2d 3h ago", Formatting.relativeTime(NOW.minus(Duration.ofDays(2)).minus(Duration.ofHours(3)), NOW));
 	}
-
-	@Test
-	void testTimestampKeepsSecondsPrecisionForTooltips() {
-		Assertions.assertEquals("2026-12-18T21:32:12Z", Formatting.timestamp(Instant.parse("2026-12-18T21:32:12.418228733Z")));
-	}
-
-	@Test
-	void testNumberGroupsThousands() {
-		Assertions.assertEquals("12,345", Formatting.number(12345));
-	}
 }

@@ -92,12 +92,10 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 		collect(clickHouseStats, Instant.now().minusSeconds(2));
 		clickHouseStats.rollback();
 
-		assertThat(names(collect(clickHouseStats, Instant.now().minusSeconds(2)))).as("the cursor is back to unset")
-			.doesNotContain("clickhouse_query_cpu_percent");
 		queryRunner.run("SELECT sum(cityHash64(number)) FROM numbers(2000000)", Map.of(), Map.of());
 		clickHouse.execute("SYSTEM FLUSH LOGS").get();
-		assertThat(names(collect(clickHouseStats, Instant.now().plusSeconds(20)))).as("a staged cursor is used at once")
-			.contains("clickhouse_query_cpu_percent");
+		assertThat(names(collect(clickHouseStats, Instant.now().plusSeconds(60)))).as("the rolled-back cursor is unset")
+			.doesNotContain("clickhouse_query_cpu_percent");
 	}
 
 	@Test
@@ -189,9 +187,9 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 		Await.untilAsserted(() -> assertThat(clickHouse.queryAll("SELECT count() FROM system.processes WHERE query "
 			+ "LIKE 'SELECT sleep(3)%'").getFirst().getLong(1)).isPositive());
 
-		List<ValidatedMetric> events = collect(new ClickHouseStatsCollector(queryRunner, properties, clickHouseProperties), Instant.now());
+		ClickHouseStatsCollector collector = new ClickHouseStatsCollector(queryRunner, properties, clickHouseProperties);
+		Await.untilAsserted(() -> assertThat(value(collect(collector, Instant.now()), "clickhouse_queries_running"))
+			.as("only the sleeping query").isEqualTo(1.0));
 		sleeper.join();
-
-		assertThat(value(events, "clickhouse_queries_running")).isEqualTo(1.0);
 	}
 }

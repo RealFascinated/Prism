@@ -11,7 +11,7 @@ import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;
 import cc.fascinated.prism.support.Await;
-import cc.fascinated.prism.support.TestImages;
+import cc.fascinated.prism.support.SharedClickHouse;
 import cc.fascinated.prism.support.TestProperties;
 import com.clickhouse.client.api.Client;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -32,7 +32,7 @@ import org.testcontainers.clickhouse.ClickHouseContainer;
  */
 class ClickHouseCpuWindowTests {
 
-	private static final ClickHouseContainer CLICKHOUSE = new ClickHouseContainer(TestImages.CLICKHOUSE);
+	private static final ClickHouseContainer CLICKHOUSE = SharedClickHouse.create();
 	private static Client client;
 	private static QueryRunner queryRunner;
 	private static MonitoringProperties monitoringProperties;

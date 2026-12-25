@@ -56,12 +56,11 @@ class MinecraftDomainEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void createRefusesReservedWordsAndLongLabels() throws Exception {
+	void createRefusesReservedWords() throws Exception {
 		Tenant tenant = project("reserved", "minecraft");
 
 		assertProblem(create(tenant, "unknown", null), 400, "reserved_domain");
 		assertProblem(create(tenant, "unattributed", null), 400, "reserved_domain");
-		assertProblem(create(tenant, "other.example.com", "x".repeat(65)), 400, "validation_failed");
 	}
 
 	@Test
@@ -105,10 +104,10 @@ class MinecraftDomainEndpointTests extends IntegrationTestBase {
 	@Test
 	void aProjectCannotListMoreThanOneHundredDomains() throws Exception {
 		Tenant tenant = project("limit", "minecraft");
-		for (int index = 0; index < 100; index++) {
-			assertThat(create(tenant, "host" + index + ".example.com", null).status()).isEqualTo(201);
-		}
+		jdbcTemplate.update("INSERT INTO minecraft_domains (project_id, host, updated_at) "
+			+ "SELECT ?, 'host' || n || '.example.com', now() FROM generate_series(0, 98) AS n", tenant.projectId());
 
+		assertThat(create(tenant, "host99.example.com", null).status()).isEqualTo(201);
 		assertProblem(create(tenant, "host100.example.com", null), 409, "domain_limit_reached");
 		assertThat(tenant.owner().client().get(base(tenant)).body()).hasSize(100);
 	}

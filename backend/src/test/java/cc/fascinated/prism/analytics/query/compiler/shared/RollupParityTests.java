@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -40,18 +39,17 @@ class RollupParityTests {
 
 	private static ClickHouseTestDatabase database;
 	private static Client client;
-	private final UUID project = UUID.randomUUID();
+	private static final UUID PROJECT = UUID.randomUUID();
 	private final QueryCompiler compiler = QueryCompilers.create(TestProperties.query(Duration.ofDays(400)),
 		TestProperties.ingest(), Clock.systemUTC());
 
+	/**
+	 * Writes the shared fixture once: every case only reads it, so the rows are not rewritten per case.
+	 */
 	@BeforeAll
-	static void startContainer() {
+	static void insertEvents() {
 		database = ClickHouseTestDatabase.shared();
 		client = database.client();
-	}
-
-	@BeforeEach
-	void insertEvents() {
 		database.clear();
 		insert("a", minutes(10), "1");
 		insert("a", minutes(50), "3");
@@ -69,9 +67,9 @@ class RollupParityTests {
 		return FIRST_HOUR.toEpochMilli() + count * 60_000L;
 	}
 
-	private void insert(String eventName, long timestampMillis, String value) {
+	private static void insert(String eventName, long timestampMillis, String value) {
 		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, value, retention_days) "
-			+ "VALUES ('" + project + "', 'web', '" + eventName + "', 'actor', fromUnixTimestamp64Milli(" + timestampMillis
+			+ "VALUES ('" + PROJECT + "', 'web', '" + eventName + "', 'actor', fromUnixTimestamp64Milli(" + timestampMillis
 			+ "), " + value + ", " + RETENTION_DAYS + ")").join();
 	}
 
@@ -112,7 +110,7 @@ class RollupParityTests {
 	}
 
 	private List<List<String>> run(QueryRequest request, boolean expectRollup) {
-		CompiledQuery compiled = QueryCompilers.compile(compiler, project, request, RETENTION_DAYS);
+		CompiledQuery compiled = QueryCompilers.compile(compiler, PROJECT, request, RETENTION_DAYS);
 		assertThat(compiled.fromRollup()).isEqualTo(expectRollup);
 		QuerySettings settings = new QuerySettings();
 		compiled.serverSettings().forEach(settings::serverSetting);

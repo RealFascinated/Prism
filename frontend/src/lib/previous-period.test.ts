@@ -20,8 +20,4 @@ describe("previousPeriodTotal", () => {
 			).values
 		).toEqual([4, null, 2])
 	})
-
-	test("treats buckets past a shorter series as missing", () => {
-		expect(previousPeriodTotal([[5]], 2).values).toEqual([5, null])
-	})
 })

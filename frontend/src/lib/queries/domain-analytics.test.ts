@@ -61,32 +61,38 @@ function rangeAnswer(
 }
 
 describe("domainTrendRequest", () => {
-	test("narrows to the server's visits with an equality filter on the partition", () => {
+	test("narrows the trend to the server's visits, and leaves it network-wide without one", () => {
 		expect(domainTrendRequest({ instants, serverId }).filters).toEqual([
 			{ property: "server", op: "eq", value: serverId },
 		])
+		expect(domainTrendRequest({ instants })).not.toHaveProperty("filters")
 	})
 })
 
 describe("domain rows", () => {
-	test("keeps the unattributed and other rows beside a capped set of domains", () => {
+	test("keeps the other and unattributed rows, folds unknown into unattributed and drops the all row", () => {
 		const domains: Record<string, DomainDays> = {
 			all: { newPlayers: [1000], returned: [500] },
+			"host-0.example": { newPlayers: [10], returned: [5] },
+			"host-1.example": { newPlayers: [10], returned: [5] },
 			other: { newPlayers: [40], returned: [10] },
 			unattributed: { newPlayers: [30], returned: [3] },
-		}
-		for (let index = 0; index < 50; index++) {
-			domains[`host-${index}.example`] = { newPlayers: [10], returned: [5] }
+			unknown: { newPlayers: [5], returned: [1] },
 		}
 
 		const rows = domainRowsOf(rangeAnswer(domains), new Map())
 
-		expect(rows).toHaveLength(52)
-		expect(rows.find((row) => row.label === "unattributed")?.kind).toBe(
-			"unattributed"
+		expect(rows).toHaveLength(4)
+		expect(rows.find((row) => row.label === "host-0.example")?.kind).toBe(
+			"domain"
 		)
 		expect(rows.find((row) => row.label === "other")?.kind).toBe("other")
+		const unattributed = rows.find((row) => row.label === "unattributed")
+		expect(unattributed?.kind).toBe("unattributed")
+		expect(unattributed?.eligible).toBe(35)
+		expect(unattributed?.returned).toBe(4)
 		expect(rows.some((row) => row.label === "all")).toBe(false)
+		expect(domainRowKindOf("unknown")).toBe("unknown")
 	})
 
 	test("an immature domain shows a dash, a settled zero return shows 0% and an unknown new-player count stays null", () => {
@@ -152,11 +158,6 @@ describe("domain rows", () => {
 		expect(row.returned).toBe(5)
 		expect(row.immature).toBe(1)
 		expect(row.retention).toBeCloseTo(5 / 16, 10)
-	})
-
-	test("a raw host with no registered domain is a domain row", () => {
-		expect(domainRowKindOf("play.example.com")).toBe("domain")
-		expect(domainRowKindOf("unknown")).toBe("unknown")
 	})
 })
 

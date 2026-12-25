@@ -104,6 +104,7 @@ class DashboardMigratorTests {
 		assertThat(reduceOf(document, 3)).isEqualTo("max");
 		assertThat(reduceOf(document, 4)).isEqualTo("avg");
 		assertThat(reduceOf(document, 5)).isEqualTo("first");
+		assertThat(document.path("panels").get(6).path("display").has("reduce")).isFalse();
 	}
 
 	private ObjectNode versionSixPie(String query, String display) {

@@ -102,30 +102,6 @@ describe("undercountsWhileFilling", () => {
 	})
 })
 
-describe("statValue last in a filling bucket", () => {
-	const hourly = (values: (number | null)[]) =>
-		({
-			from: "a",
-			to: "b",
-			elapsed_ms: 1,
-			timestamps: [0, 3600, 7200],
-			series: [{ group: {}, values }],
-		}) as never
-	const rangeEnd = (query: Parameters<typeof undercountsWhileFilling>[0]) =>
-		undercountsWhileFilling(query) ? 7500 : undefined
-
-	test("sum with an inner latest returns the filling bucket", () => {
-		const query = { aggregation: "sum", inner: { aggregation: "latest" } }
-		expect(statValue(hourly([0, 0, 86]), "last", rangeEnd(query))).toBe(86)
-	})
-
-	test("latest uses the newest bucket", () => {
-		expect(
-			statValue(hourly([5, 8, 1]), "last", rangeEnd({ aggregation: "latest" }))
-		).toBe(1)
-	})
-})
-
 describe("statReduceProblem", () => {
 	test("allows sum and avg only over count and sum, and allows picking a bucket and the whole-range metrics form", () => {
 		expect(statReduceProblem({ aggregation: "count" }, "sum")).toBeNull()

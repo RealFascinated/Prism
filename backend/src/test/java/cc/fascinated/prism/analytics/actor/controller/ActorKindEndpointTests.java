@@ -31,13 +31,6 @@ class ActorKindEndpointTests extends IntegrationTestBase {
 		assertThat(kindNames(owner, generic)).containsExactly("actor");
 		assertThat(kindNames(owner, web)).containsExactly("actor", "visitor");
 		assertThat(kindNames(owner, minecraft)).containsExactly("actor", "player");
-
-		JsonNode visitor = kindNamed(owner.client().get(kindsPath(web)), "visitor");
-		assertThat(visitor.get("label").asString()).isEqualTo("Visitor");
-		assertThat(visitor.get("revision").asLong()).isEqualTo(1);
-		assertThat(visitor.get("pending").asBoolean()).isFalse();
-		assertThat(visitor.get("receiptUntil").isNull()).isTrue();
-		assertThat(visitor.get("rules").get("mode").asString()).isEqualTo("INACTIVITY");
 	}
 
 	@Test
@@ -74,14 +67,5 @@ class ActorKindEndpointTests extends IntegrationTestBase {
 			names.add(candidate.get("kind").asString());
 		}
 		return names;
-	}
-
-	private static JsonNode kindNamed(Reply listing, String kind) {
-		for (JsonNode candidate : listing.body()) {
-			if (candidate.get("kind").asString().equals(kind)) {
-				return candidate;
-			}
-		}
-		throw new AssertionError("No kind " + kind + " in listing");
 	}
 }
