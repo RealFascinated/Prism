@@ -31,6 +31,7 @@ class ActorPresenceTests extends ActorAnswerTestBase {
 
 	private static final String KIND = "player";
 	private static final int RETENTION_DAYS = 30;
+	private static final int LONG_RETENTION_DAYS = 800;
 	private static final Instant HISTORY = Instant.parse("2026-12-02T00:00:00Z");
 	private static final Instant ACTIVITY = Instant.parse("2026-12-05T12:00:00Z");
 	private static final String DAY_START = "2026-12-05T00:00:00Z";
@@ -77,6 +78,32 @@ class ActorPresenceTests extends ActorAnswerTestBase {
 
 		assertThat(inRange.firstObservedCount()).isEqualTo(2L);
 		assertThat(afterRange.firstObservedCount()).isZero();
+	}
+
+	@Test
+	void regressionRetainedReadsSpanHistoryOlderThanTheTimeRangeCap() {
+		Instant olderHistory = Instant.parse("2025-09-01T00:00:00Z");
+		Instant oldActivity = Instant.parse("2025-10-01T12:00:00Z");
+		projectId = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
+			LONG_RETENTION_DAYS, olderHistory, WATERMARK);
+		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, LONG_RETENTION_DAYS, WATERMARK);
+		insertActivityAt(oldActivity, "old-actor", "player.join", "{}");
+		insertActivityAt(oldActivity, "old-actor", "network.join",
+			mapper.writeValueAsString(Map.of("join_host", "old.example")));
+		firstTouchMaintenance.install(projectId);
+		String oldDay = "2025-10-01T00:00:00Z";
+		String oldNextDay = "2025-10-02T00:00:00Z";
+
+		PresenceResult reach = presence("retained_reach", oldDay, oldNextDay, "", "");
+		PresenceResult.Acquisition acquisition = presence("acquisition_breakdown", oldDay, oldNextDay,
+			"\"acquisition_dimension\":\"join_host\",", "").acquisition();
+		assertThat(reach.retainedReach()).isEqualTo(1L);
+		assertThat(acquisition.total()).isEqualTo(1L);
+
+		assertThatThrownBy(() -> presence("presence_series", "2025-09-01T00:00:00Z", WATERMARK.toString(),
+			"\"interval\":\"1d\",", ""))
+			.isInstanceOf(ApiException.class)
+			.hasMessageContaining("The time range can be at most 400 days");
 	}
 
 	@Test
@@ -214,7 +241,11 @@ class ActorPresenceTests extends ActorAnswerTestBase {
 	}
 
 	private void insertActivity(String actorId, String event, String properties) {
-		long at = ACTIVITY.toEpochMilli();
+		insertActivityAt(ACTIVITY, actorId, event, properties);
+	}
+
+	private void insertActivityAt(Instant when, String actorId, String event, String properties) {
+		long at = when.toEpochMilli();
 		ActorFixtures.insertEvent(client, projectId, KIND, event, actorId, at, at + 1_000, properties);
 	}
 }

@@ -44,7 +44,8 @@ public final class ActorPresenceCompiler {
 		if (!request.from().isBefore(request.to())) {
 			throw QueryErrors.invalid("from must be before to");
 		}
-		if (Duration.between(request.from(), request.to()).compareTo(properties.maxTimeRange()) > 0) {
+		if (capsTimeRange(request)
+			&& Duration.between(request.from(), request.to()).compareTo(properties.maxTimeRange()) > 0) {
 			throw QueryErrors.invalid("The time range can be at most " + properties.maxTimeRange().toDays() + " days");
 		}
 		if (request.byServer()) {
@@ -85,6 +86,21 @@ public final class ActorPresenceCompiler {
 		return new ActorPresencePlan(projectId, rules.kind(), request.measure(), qualifyingNames, firstActivityNames,
 			rules.partition(), request.partitionValue(), request.byServer(), request.from(), request.to(), bucketFrom,
 			bucketWidth, bucketCount, dimension, request.windowMembership(), limit, retentionDays);
+	}
+
+	/**
+	 * Decides whether the request's range must fit the time range cap. Retained reach and retained acquisition read the
+	 * whole retained history rather than the requested range, so the range only bounds the answer's window for the
+	 * other measures and for acquisition limited to the window.
+	 *
+	 * @param request the parsed presence options
+	 * @return {@code true} when the range is capped
+	 */
+	private static boolean capsTimeRange(ActorPresenceRequest request) {
+		if (request.measure() == PresenceMeasure.RETAINED_REACH) {
+			return false;
+		}
+		return request.measure() != PresenceMeasure.ACQUISITION_BREAKDOWN || request.windowMembership();
 	}
 
 	/**
