@@ -18,7 +18,7 @@ import {
 	protocolVersionsQuery,
 } from "@/lib/queries/players"
 import { figure, panelTableClassName, TablePanel } from "./page-kit"
-import type { PlayerSectionProps } from "./player-activity"
+import { type PlayerSectionProps, sectionQueryState } from "./player-activity"
 
 const clientUnavailableMessage =
 	"Install the Prism plugin on your proxy or server to see client versions and brands."
@@ -69,20 +69,18 @@ function ClientShareCard({
 		}
 		return isVersion ? protocolLabelOf(value, protocols.data ?? []) : value
 	}
+	const queryState = sectionQueryState(
+		section,
+		query,
+		...(isVersion ? [protocols] : [])
+	)
 	return (
 		<TablePanel title={title}>
 			<GameQueryState
 				layout="table"
-				pending={
-					!section.ready ||
-					query.isPending ||
-					(isVersion && protocols.isPending)
-				}
-				error={query.error ?? (isVersion ? protocols.error : null)}
-				onRetry={() => {
-					void query.refetch()
-					void protocols.refetch()
-				}}
+				pending={queryState.pending}
+				error={queryState.error}
+				onRetry={queryState.onRetry}
 				disabledMessage={section.disabledMessage}
 				unavailableMessage={
 					query.isSuccess && rows.length > 0 && !reported

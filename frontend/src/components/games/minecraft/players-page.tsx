@@ -103,6 +103,7 @@ export function PlayersPage({
 		range,
 		serverId: search.server,
 		refetchInterval: gameRefreshIntervalMs(search),
+		kinds,
 		ready: kinds.isSuccess,
 		disabledMessage: playersOff ? playersDisabledMessage : undefined,
 		locale,
