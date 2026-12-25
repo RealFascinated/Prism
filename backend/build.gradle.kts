@@ -81,6 +81,25 @@ tasks.withType<Test> {
 	maxParallelForks = 6
 }
 
+tasks.test {
+	// Tests read these outside the classpath. Undeclared, Gradle would replay a cached pass after they change.
+	inputs.file("openapi.json").withPropertyName("committedOpenApiSpec").withPathSensitivity(PathSensitivity.RELATIVE)
+	inputs.dir(file("../clients/test-vectors")).withPropertyName("clientTestVectors")
+		.withPathSensitivity(PathSensitivity.RELATIVE)
+	// Spring Boot binds these environment variables into the test context: the prefixes cover the properties
+	// application.yml resolves and Spring's own relaxed binding, the exact names cover the rest.
+	val environmentPrefixes = listOf(
+		"PRISM_", "SPRING_", "SERVER_", "LOGGING_", "MANAGEMENT_", "SPRINGDOC_", "DB_SCHEDULER_", "CLICKHOUSE_",
+		"CLIENT_IP_", "GEO_", "SMTP_", "S3_", "POSTGRES_", "DRAGONFLY_", "TOTP_", "MAIL_",
+	)
+	environmentPrefixes.forEach { prefix ->
+		inputs.property("environment.prefix.$prefix", providers.environmentVariablesPrefixedBy(prefix))
+	}
+	listOf("PUBLIC_BASE_URL", "TZ", "LANG", "LC_ALL", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS").forEach { name ->
+		inputs.property("environment.$name", providers.environmentVariable(name).orElse(""))
+	}
+}
+
 // Regenerates the committed openapi.json from the running application (booted against Testcontainers).
 tasks.register<Test>("exportOpenApi") {
 	description = "Writes backend/openapi.json from the springdoc output."
@@ -89,5 +108,7 @@ tasks.register<Test>("exportOpenApi") {
 	classpath = sourceSets["test"].runtimeClasspath
 	filter.includeTestsMatching("cc.fascinated.prism.OpenApiSpecTests")
 	systemProperty("prism.openapi.export", "true")
+	// Writes backend/openapi.json as a side effect and declares no outputs, so it must never be skipped or restored from cache.
 	outputs.upToDateWhen { false }
+	outputs.cacheIf { false }
 }
