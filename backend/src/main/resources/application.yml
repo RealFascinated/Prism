@@ -71,6 +71,11 @@ spring:
       initialize-schema: never
       cleanup-cron: "0 0 * * * *"
 
+db-scheduler:
+  # A killed run's task stays picked for heartbeat x missed-heartbeats-limit (4 min here) before another instance can take it.
+  heartbeat-interval: 1m
+  missed-heartbeats-limit: 4
+
 management:
   endpoints:
     web:
