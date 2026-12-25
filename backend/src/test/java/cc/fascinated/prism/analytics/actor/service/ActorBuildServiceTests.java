@@ -64,7 +64,7 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 	private static final int ALL_KINDS = 1_000;
 	private static final String JOIN_EVENT = "player.join";
 	private static final ActorRules NONE_RULES = new ActorRules(1, KIND, "Actor", Set.of(),
-		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.NONE, null, null, List.of(), List.of(), null);
+		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.NONE, List.of(), null, List.of(), List.of(), null);
 	private static final ActorRules RULES_WITH_ACQUISITION = new ActorRules(2, KIND, "Actor", Set.of(),
 		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE, RULES.streams(), null, List.of(),
 		List.of(new Acquisition("join_host", ValueFormat.DNS, 253, null, null)), null);
