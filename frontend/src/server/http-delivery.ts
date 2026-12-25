@@ -60,11 +60,14 @@ export function pickEncoding(
 			.find((match) => match)?.[1]
 		accepted.set(name, quality === undefined ? 1 : Number(quality))
 	}
-	const allowed = (name: string) => (accepted.get(name) ?? 0) > 0
-	if (allowed("br")) {
+	if ((accepted.get("br") ?? 0) > 0) {
 		return "br"
 	}
-	if (allowed("gzip") || (accepted.get("*") ?? 0) > 0) {
+	// A listed gzip overrides the `*` wildcard, so `gzip;q=0, *` refuses gzip.
+	const gzipQuality = accepted.has("gzip")
+		? accepted.get("gzip")
+		: accepted.get("*")
+	if ((gzipQuality ?? 0) > 0) {
 		return "gzip"
 	}
 	return null

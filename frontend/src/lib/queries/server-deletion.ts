@@ -117,17 +117,20 @@ export async function requestMinecraftServerDeletion(
 	name: string
 ): Promise<MinecraftServer> {
 	const serverId = server.id
-	const deletion = requireData(
-		await api.POST(
-			"/api/v1/projects/{projectId}/minecraft/servers/{serverId}/deletion",
-			{
-				params: { path: { projectId, serverId } },
-				body: { name, expected_revision: server.revision },
-			}
+	try {
+		return requireData(
+			await api.POST(
+				"/api/v1/projects/{projectId}/minecraft/servers/{serverId}/deletion",
+				{
+					params: { path: { projectId, serverId } },
+					body: { name, expected_revision: server.revision },
+				}
+			)
 		)
-	)
-	await invalidateServerDeletionQueries(queryClient, projectId)
-	return deletion
+	} finally {
+		// A failed request, such as a stale revision, still reloads the lists so the page gets the new revision.
+		await invalidateServerDeletionQueries(queryClient, projectId)
+	}
 }
 
 /**

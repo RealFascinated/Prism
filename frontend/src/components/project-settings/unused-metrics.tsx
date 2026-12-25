@@ -36,9 +36,7 @@ export function UnusedMetrics({ projectId, canEdit }: UnusedMetricsProps) {
 	const [confirmOpen, setConfirmOpen] = useState(false)
 
 	const rows = unused.data ?? []
-	const names = rows
-		.map((row) => row.name)
-		.filter((name) => selected.has(name) && !pending.has(name))
+	const names = rows.map((row) => row.name).filter((name) => selected.has(name))
 	const selectedPoints = rows
 		.filter((row) => names.includes(row.name))
 		.reduce((total, row) => total + row.points, 0)
@@ -58,7 +56,6 @@ export function UnusedMetrics({ projectId, canEdit }: UnusedMetricsProps) {
 	async function deleteSelected() {
 		const targets = names
 		setPending((current) => new Set([...current, ...targets]))
-		setSelected(new Set())
 		try {
 			requireOk(
 				await api.DELETE("/api/v1/projects/{projectId}/metrics", {
@@ -66,6 +63,13 @@ export function UnusedMetrics({ projectId, canEdit }: UnusedMetricsProps) {
 					body: { names: targets },
 				})
 			)
+			setSelected((current) => {
+				const next = new Set(current)
+				for (const name of targets) {
+					next.delete(name)
+				}
+				return next
+			})
 			await queryClient.invalidateQueries({
 				queryKey: queryKeys.projectMetrics(projectId),
 			})
@@ -74,9 +78,6 @@ export function UnusedMetrics({ projectId, canEdit }: UnusedMetricsProps) {
 					? "Metric deleted."
 					: `${targets.length.toLocaleString(locale)} metrics deleted.`
 			)
-		} catch (error) {
-			setSelected(new Set(targets))
-			throw error
 		} finally {
 			setPending((current) => {
 				const next = new Set(current)

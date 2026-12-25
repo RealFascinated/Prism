@@ -162,3 +162,12 @@ describe("isStorableTimePoint", () => {
 		expect(isStorableTimePoint("tomorrow")).toBe(false)
 	})
 })
+
+describe("regression: relative times that overflow the date range", () => {
+	test("are rejected instead of becoming an invalid date", () => {
+		expect(parseTimePoint("now-999999999999999d", now)).toBeNull()
+		expect(
+			validateTimeRange({ from: "now-999999999999999d", to: "now" }, now).from
+		).toBeDefined()
+	})
+})

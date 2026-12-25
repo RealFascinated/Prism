@@ -52,9 +52,12 @@ export function NetworkServersTable(props: NetworkServersTableProps) {
 		}),
 		enabled: props.pin !== undefined,
 	})
+	const hasProxy = props.servers.some((server) =>
+		isProxySoftware(server.software)
+	)
 	const proxyOnline = useQuery({
 		...proxyOnlineNowQuery(props.projectId),
-		enabled: props.servers.some((server) => isProxySoftware(server.software)),
+		enabled: hasProxy,
 		refetchInterval: props.refetchInterval,
 	})
 	const telemetry: ServerTelemetry = { latest: {}, series: {} }
@@ -75,11 +78,13 @@ export function NetworkServersTable(props: NetworkServersTableProps) {
 	const pending =
 		props.listPending ||
 		latestQueries.some((query) => query.isPending) ||
-		(props.pin !== undefined && onlineQuery.isPending)
+		(props.pin !== undefined && onlineQuery.isPending) ||
+		(hasProxy && proxyOnline.isPending)
 	const error =
 		props.listError ??
 		latestQueries.find((query) => query.error)?.error ??
-		onlineQuery.error
+		onlineQuery.error ??
+		proxyOnline.error
 	const retry = () => {
 		props.onRetryList()
 		for (const query of latestQueries) {
@@ -89,6 +94,9 @@ export function NetworkServersTable(props: NetworkServersTableProps) {
 		}
 		if (onlineQuery.error) {
 			void onlineQuery.refetch()
+		}
+		if (proxyOnline.error) {
+			void proxyOnline.refetch()
 		}
 	}
 	return (

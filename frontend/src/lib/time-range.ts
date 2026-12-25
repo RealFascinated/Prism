@@ -71,6 +71,9 @@ export function parseTimePoint(text: string, now: Date): Date | null {
 				now.getTime() - Number(relative[1]) * unitMs[relative[2] as TimeUnit]
 			)
 		}
+		if (Number.isNaN(point.getTime())) {
+			return null
+		}
 		return relative[3] ? startOf(point, relative[3] as TimeUnit) : point
 	}
 	const local = localPattern.exec(value)

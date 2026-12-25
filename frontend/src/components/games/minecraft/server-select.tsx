@@ -7,6 +7,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select"
 import type { MinecraftServer } from "@/lib/queries/servers"
+import { shortId } from "./server-labels"
 
 /** The server choice that clears the server filter. */
 export const allServers = "all"
@@ -29,7 +30,7 @@ export function namedServerOptionsOf(
 	for (const server of servers) {
 		const name = server.name
 		const shared = (nameCounts.get(name) ?? 0) > 1
-		options[server.id] = shared ? `${name} (${server.id.slice(0, 8)})` : name
+		options[server.id] = shared ? `${name} (${shortId(server.id)})` : name
 	}
 	return options
 }

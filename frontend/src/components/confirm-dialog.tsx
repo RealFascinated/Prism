@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query"
-import { useId, useState, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { FormDialog } from "@/components/form-dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -33,6 +33,15 @@ export function ConfirmDialog({
 		mutationFn: onConfirm,
 		onSuccess: () => onOpenChange(false),
 	})
+	const content = { title, description, confirmLabel, confirmText, destructive }
+	const lastOpenContent = useRef(content)
+	useEffect(() => {
+		if (open) {
+			lastOpenContent.current = content
+		}
+	})
+	// Callers clear the state behind the dialog on close; the exit animation keeps showing what was open.
+	const shown = open ? content : lastOpenContent.current
 
 	return (
 		<FormDialog
@@ -42,20 +51,21 @@ export function ConfirmDialog({
 				setTyped("")
 				mutation.reset()
 			}}
-			title={title}
-			description={description}
+			title={shown.title}
+			description={shown.description}
 			onSubmit={() => mutation.mutate()}
 			error={mutation.error}
 			pending={mutation.isPending}
-			submitLabel={confirmLabel}
+			submitLabel={shown.confirmLabel}
 			pendingLabel="Working…"
-			submitDisabled={!!confirmText && typed !== confirmText}
-			destructive={destructive}
+			submitDisabled={!!shown.confirmText && typed !== shown.confirmText}
+			destructive={shown.destructive}
 		>
-			{confirmText && (
+			{shown.confirmText && (
 				<Field>
 					<FieldLabel htmlFor={confirmInputId}>
-						Type <span className="font-semibold">{confirmText}</span> to confirm
+						Type <span className="font-semibold">{shown.confirmText}</span> to
+						confirm
 					</FieldLabel>
 					<Input
 						id={confirmInputId}
