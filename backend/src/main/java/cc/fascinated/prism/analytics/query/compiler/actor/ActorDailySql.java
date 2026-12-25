@@ -44,9 +44,9 @@ public final class ActorDailySql {
 		List<ActorStatement> statements = new ArrayList<>();
 		if (daily || weekly || monthly || first) {
 			Map<String, Object> parameters = new HashMap<>(ActorSql.parameters(plan, scan));
-			// A first day needs the whole retained history; the rolling windows need only the month before the report.
+			// A first day needs the whole history; rolling windows need only the days their longest window reaches back.
 			ActorSql.bindReadFrom(parameters, scan, first ? scan.scanFrom()
-				: UtcDays.max(scan.scanFrom(), scan.firstDay().minusDays(ActorSql.MONTH_DAYS - 1L)));
+				: UtcDays.max(scan.scanFrom(), scan.firstDay().minusDays(lookbackDays(weekly, monthly))));
 			statements.add(new ActorStatement("actor_days", actorDaysSql(plan, scan, daily, weekly, monthly, first),
 				Map.copyOf(parameters), settings));
 		}
@@ -218,6 +218,24 @@ public final class ActorDailySql {
 	 */
 	private static String segmentFilter(ActorPlan plan) {
 		return plan.segmentCondition() == null ? "" : " AND (" + plan.segmentCondition() + ")";
+	}
+
+	/**
+	 * A rolling window of {@code w} days counts an actor active on {@code [day - w + 1, day]}, so the first report day needs
+	 * {@code w - 1} days before it: the longest window requested decides.
+	 *
+	 * @param weekly  whether WAU is requested
+	 * @param monthly whether MAU or stickiness is requested
+	 * @return the number of days before the first report day the statement must read
+	 */
+	private static int lookbackDays(boolean weekly, boolean monthly) {
+		if (monthly) {
+			return ActorSql.MONTH_DAYS - 1;
+		}
+		if (weekly) {
+			return ActorSql.WEEK_DAYS - 1;
+		}
+		return 0;
 	}
 
 	private static boolean anyOf(Collection<ActorMetric> metrics, ActorMetric... candidates) {
