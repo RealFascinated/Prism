@@ -14,8 +14,9 @@ import java.util.concurrent.RejectedExecutionException;
  * <p>A configuration fault (unauthorized, archived project, setup, wrong URL) makes the client discard the batch and
  * wait 60 seconds before the next real batch is tried as a probe; the wait doubles to 5 minutes while the fault repeats.
  * A transient fault (unreachable, temporarily unavailable) waits 30 seconds for a batch given up on and doubles the same
- * way; retries within one batch do not double it. Any reply that
- * is not a fault clears the fault and resets both waits; the history of the last success and error is kept.
+ * way; retries within one batch do not double it. The batch given up on is kept and sent again once the wait has passed,
+ * or sooner while the queue is full (see {@code PrismClient}).
+ * Any reply that is not a fault clears the fault and resets both waits; the history of the last success and error is kept.
  *
  * <p>A deleted server ({@link ConnectionState#SERVER_DELETED}) is terminal: it has no wait and nothing clears it.
  */
