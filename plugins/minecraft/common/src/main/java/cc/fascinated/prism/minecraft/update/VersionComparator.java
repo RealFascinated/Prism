@@ -23,9 +23,6 @@ public final class VersionComparator {
 		return compare(parse(candidate), parse(current)) > 0;
 	}
 
-	/**
-	 * Tells whether the string is a version this comparator accepts.
-	 */
 	public static boolean isValid(String version) {
 		return version != null && VERSION_PATTERN.matcher(version).matches();
 	}

@@ -25,7 +25,6 @@ import java.util.function.BooleanSupplier;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -56,7 +55,7 @@ public class TwoFactorService {
 	public TwoFactorService(UserService userService, TotpService totpService, TotpSecretCipher cipher,
 		RecoveryCodeService recoveryCodeService, UserTokenService userTokenService, SessionManager sessionManager,
 		LoginLockout loginLockout, PasswordEncoder passwordEncoder, Mailer mailer, PublicUrlProperties publicUrl,
-		AuditService auditService, PlatformTransactionManager transactionManager, Clock clock) {
+		AuditService auditService, TransactionTemplate transactionTemplate, Clock clock) {
 		this.userService = userService;
 		this.totpService = totpService;
 		this.cipher = cipher;
@@ -68,7 +67,7 @@ public class TwoFactorService {
 		this.mailer = mailer;
 		this.publicUrl = publicUrl;
 		this.auditService = auditService;
-		this.transactionTemplate = new TransactionTemplate(transactionManager);
+		this.transactionTemplate = transactionTemplate;
 		this.clock = clock;
 	}
 

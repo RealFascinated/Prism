@@ -1,6 +1,5 @@
 package cc.fascinated.prism.analytics.actor.service;
 
-import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.ActivityWindow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Acquisition;
@@ -51,7 +50,7 @@ public final class ActorRulesValidator {
 		if (rules.version() != 1) {
 			throw reject("version must be 1");
 		}
-		if (!ActorKindNames.isWellFormed(rules.kind())) {
+		if (!Identifier.isWellFormed(rules.kind())) {
 			throw reject("kind must match " + Identifier.PATTERN);
 		}
 		requireLabel(rules.label());
@@ -140,9 +139,6 @@ public final class ActorRulesValidator {
 				throw reject("activity lists " + eventName + " twice");
 			}
 		}
-		if (rules.streams() == null) {
-			return;
-		}
 		Set<String> seenStreams = new HashSet<>();
 		for (Stream stream : rules.streams()) {
 			validateStream(stream, eventsByName, seenStreams);
@@ -154,7 +150,7 @@ public final class ActorRulesValidator {
 		if (!Identifier.isWellFormed(stream.id()) || !seenStreams.add(stream.id())) {
 			throw reject("each stream needs a unique id matching " + Identifier.PATTERN);
 		}
-		validateStreamLayers(stream, eventsByName);
+		validateStreamLayers(stream);
 		if (stream.graceSeconds() < 1 || stream.graceSeconds() > MAX_GRACE_SECONDS) {
 			throw reject("graceSeconds must be between 1 and " + MAX_GRACE_SECONDS);
 		}
@@ -170,7 +166,7 @@ public final class ActorRulesValidator {
 		}
 	}
 
-	private static void validateStreamLayers(Stream stream, Map<String, EventDescriptor> eventsByName) {
+	private static void validateStreamLayers(Stream stream) {
 		if (stream.layers() == null || stream.layers().isEmpty()) {
 			throw reject("stream " + stream.id() + " needs at least one layer");
 		}

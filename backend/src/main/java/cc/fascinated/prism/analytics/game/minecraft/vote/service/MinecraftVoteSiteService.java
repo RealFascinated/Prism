@@ -1,8 +1,6 @@
 package cc.fascinated.prism.analytics.game.minecraft.vote.service;
 
 import cc.fascinated.prism.analytics.game.minecraft.MinecraftProjects;
-import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerDeletionState;
-import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerRow;
 import cc.fascinated.prism.analytics.game.minecraft.server.repository.MinecraftServerRepository;
 import cc.fascinated.prism.analytics.game.minecraft.vote.dto.MinecraftVoteSiteRequest;
 import cc.fascinated.prism.analytics.game.minecraft.vote.dto.MinecraftVoteSiteResponse;
@@ -13,7 +11,6 @@ import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.persistence.ConstraintViolations;
 import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.ProjectAccess;
-import cc.fascinated.prism.identity.access.service.ProjectPermission;
 import cc.fascinated.prism.platform.audit.model.AuditAction;
 import cc.fascinated.prism.platform.audit.model.AuditDetailKey;
 import cc.fascinated.prism.platform.audit.model.AuditEvent;
@@ -21,7 +18,6 @@ import cc.fascinated.prism.platform.audit.model.AuditTargetType;
 import cc.fascinated.prism.platform.audit.service.AuditService;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import java.time.Clock;
-import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -75,8 +71,7 @@ public class MinecraftVoteSiteService {
 	 */
 	@Transactional(readOnly = true)
 	public List<MinecraftVoteSiteResponse> list(UUID userId, UUID projectId) {
-		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW);
-		MinecraftProjects.require(access.project());
+		MinecraftProjects.requireView(accessService, userId, projectId);
 		return siteRepository.listOfProject(projectId, PageRequest.of(0, MAX_VOTE_SITES_PER_PROJECT)).stream()
 			.map(MinecraftVoteSiteResponse::of).toList();
 	}
@@ -92,8 +87,7 @@ public class MinecraftVoteSiteService {
 	 */
 	@Transactional(readOnly = true)
 	public MinecraftVoteSiteResponse get(UUID userId, UUID projectId, UUID siteId) {
-		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW);
-		MinecraftProjects.require(access.project());
+		MinecraftProjects.requireView(accessService, userId, projectId);
 		return MinecraftVoteSiteResponse.of(findSite(projectId, siteId));
 	}
 
@@ -111,9 +105,7 @@ public class MinecraftVoteSiteService {
 	 */
 	@Transactional
 	public MinecraftVoteSiteResponse create(UUID userId, UUID projectId, MinecraftVoteSiteRequest request) {
-		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
-			ProjectPermission.EDIT_SETTINGS);
-		MinecraftProjects.require(access.project());
+		ProjectAccess access = MinecraftProjects.requireEdit(accessService, userId, projectId);
 		String site = normalizeSite(request.site());
 		requireActiveReporter(projectId, request.reporterId());
 		projectRepository.findByIdForUpdate(projectId);
@@ -163,14 +155,12 @@ public class MinecraftVoteSiteService {
 	@Transactional
 	public MinecraftVoteSiteResponse update(UUID userId, UUID projectId, UUID siteId,
 		MinecraftVoteSiteUpdateRequest request) {
-		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
-			ProjectPermission.EDIT_SETTINGS);
-		MinecraftProjects.require(access.project());
+		ProjectAccess access = MinecraftProjects.requireEdit(accessService, userId, projectId);
 		MinecraftVoteSiteRow current = findSite(projectId, siteId);
 		requireActiveReporter(projectId, request.reporterId());
 		if (siteRepository.updateOfProject(projectId, siteId, request.expectedRevision(), request.name().strip(),
 			request.reporterId(), request.enabled(), clock.instant()) == 0) {
-			throw versionConflict();
+			throw ApiException.versionConflict("vote site");
 		}
 		auditService.record(AuditEvent.of(AuditAction.MINECRAFT_VOTE_SITE_UPDATED).actor(userId)
 			.org(access.project().getOrgId()).project(projectId)
@@ -191,12 +181,10 @@ public class MinecraftVoteSiteService {
 	 */
 	@Transactional
 	public void delete(UUID userId, UUID projectId, UUID siteId, long expectedRevision) {
-		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
-			ProjectPermission.EDIT_SETTINGS);
-		MinecraftProjects.require(access.project());
+		ProjectAccess access = MinecraftProjects.requireEdit(accessService, userId, projectId);
 		MinecraftVoteSiteRow current = findSite(projectId, siteId);
 		if (siteRepository.deleteOfProject(projectId, siteId, expectedRevision, clock.instant()) == 0) {
-			throw versionConflict();
+			throw ApiException.versionConflict("vote site");
 		}
 		auditService.record(AuditEvent.of(AuditAction.MINECRAFT_VOTE_SITE_DELETED).actor(userId)
 			.org(access.project().getOrgId()).project(projectId)
@@ -230,15 +218,11 @@ public class MinecraftVoteSiteService {
 	 */
 	private void requireActiveReporter(UUID projectId, UUID reporterId) {
 		boolean active = serverRepository.findIngestStates(projectId, Set.of(reporterId)).stream()
-			.anyMatch((server) -> isActive(server));
+			.anyMatch((server) -> server.isActive());
 		if (!active) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_reporter",
 				"Choose a server of this project that is not archived or deleted");
 		}
-	}
-
-	private static boolean isActive(MinecraftServerRow server) {
-		return server.getDeletionState() == MinecraftServerDeletionState.ACTIVE && server.getArchivedAt() == null;
 	}
 
 	/**
@@ -263,10 +247,5 @@ public class MinecraftVoteSiteService {
 
 	private static ApiException voteSiteExists() {
 		return new ApiException(HttpStatus.CONFLICT, "vote_site_exists", "This vote site is already configured");
-	}
-
-	private static ApiException versionConflict() {
-		return new ApiException(HttpStatus.CONFLICT, "version_conflict",
-			"The vote site changed since it was read. Reload it and try again");
 	}
 }

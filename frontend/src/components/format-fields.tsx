@@ -37,7 +37,6 @@ type FormatSelectProps = {
 	onValueChange: (value: FormatChoice) => void
 	defaultLabel: string
 	"aria-label": string
-	id?: string
 }
 
 type FormatItem = { value: FormatChoice; label: string }
@@ -49,7 +48,6 @@ function FormatSelect({
 	onValueChange,
 	defaultLabel,
 	"aria-label": ariaLabel,
-	id,
 }: FormatSelectProps) {
 	const groups = useMemo<FormatItemGroup[]>(
 		() => [
@@ -78,7 +76,6 @@ function FormatSelect({
 			onValueChange={(next) => next && onValueChange(next.value)}
 		>
 			<ComboboxInput
-				id={id}
 				aria-label={ariaLabel}
 				placeholder="Search formats"
 				className="w-full"

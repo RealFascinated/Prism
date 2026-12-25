@@ -30,17 +30,11 @@ public final class SegmentCompiler {
 	/** Largest event count a leaf may compare against. */
 	public static final int MAX_COUNT = 10_000;
 
-	/** Longest event name a leaf may name, in characters. */
-	public static final int MAX_EVENT_NAME_LENGTH = 128;
-
 	/** Longest property value a leaf may compare, in characters. */
 	public static final int MAX_VALUE_LENGTH = 256;
 
 	/** Longest property key a leaf may name, in characters. */
 	public static final int MAX_PROPERTY_KEY_LENGTH = 64;
-
-	private SegmentCompiler() {
-	}
 
 	/**
 	 * Checks a predicate's shape and bounds. Event names are checked against the project separately, since that needs
@@ -148,8 +142,8 @@ public final class SegmentCompiler {
 	}
 
 	private static void validateEventName(String eventName) {
-		if (eventName == null || eventName.isBlank() || eventName.length() > MAX_EVENT_NAME_LENGTH) {
-			throw invalid("event_name must be from 1 to " + MAX_EVENT_NAME_LENGTH + " characters");
+		if (eventName == null || eventName.isBlank() || eventName.length() > ActorQueryCompiler.MAX_EVENT_NAME_LENGTH) {
+			throw invalid("event_name must be from 1 to " + ActorQueryCompiler.MAX_EVENT_NAME_LENGTH + " characters");
 		}
 	}
 
@@ -162,40 +156,24 @@ public final class SegmentCompiler {
 		}
 	}
 
-	private static int depth(SegmentNode node) {
-		return 1 + switch (node) {
-			case SegmentNode.All all -> maxDepth(all.nodes());
-			case SegmentNode.Any any -> maxDepth(any.nodes());
-			case SegmentNode.Not not -> not.node() == null ? 0 : depth(not.node());
-			case SegmentNode.EventCount count -> 0;
-			case SegmentNode.FirstOccurrence first -> 0;
-			case SegmentNode.PropertyEquals property -> 0;
+	private static List<SegmentNode> children(SegmentNode node) {
+		List<SegmentNode> children = switch (node) {
+			case SegmentNode.All all -> all.nodes();
+			case SegmentNode.Any any -> any.nodes();
+			case SegmentNode.Not not -> not.node() == null ? null : List.of(not.node());
+			case SegmentNode.EventCount count -> null;
+			case SegmentNode.FirstOccurrence first -> null;
+			case SegmentNode.PropertyEquals property -> null;
 		};
+		return children == null ? List.of() : children.stream().filter(Objects::nonNull).toList();
 	}
 
-	private static int maxDepth(List<SegmentNode> children) {
-		if (children == null) {
-			return 0;
-		}
-		return children.stream().filter(Objects::nonNull).mapToInt(SegmentCompiler::depth).max().orElse(0);
+	private static int depth(SegmentNode node) {
+		return 1 + children(node).stream().mapToInt(SegmentCompiler::depth).max().orElse(0);
 	}
 
 	private static int size(SegmentNode node) {
-		return 1 + switch (node) {
-			case SegmentNode.All all -> sizeOf(all.nodes());
-			case SegmentNode.Any any -> sizeOf(any.nodes());
-			case SegmentNode.Not not -> not.node() == null ? 0 : size(not.node());
-			case SegmentNode.EventCount count -> 0;
-			case SegmentNode.FirstOccurrence first -> 0;
-			case SegmentNode.PropertyEquals property -> 0;
-		};
-	}
-
-	private static int sizeOf(List<SegmentNode> children) {
-		if (children == null) {
-			return 0;
-		}
-		return children.stream().filter(Objects::nonNull).mapToInt(SegmentCompiler::size).sum();
+		return 1 + children(node).stream().mapToInt(SegmentCompiler::size).sum();
 	}
 
 	private static void collectEventNames(SegmentNode node, Set<String> names) {

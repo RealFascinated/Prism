@@ -16,9 +16,6 @@ import java.time.Duration;
  */
 public final class ProxyLink {
 
-	/** The plugin message channel the proxy sends its link on. */
-	public static final String CHANNEL = ProxyLinkMessage.CHANNEL;
-
 	/** How long after the first player join a forwarding proxy may stay silent before admins are told. */
 	public static final Duration NOTICE_DELAY = Duration.ofSeconds(10);
 
@@ -32,7 +29,6 @@ public final class ProxyLink {
 	private boolean noticeShown;
 	private Runnable stopNoticeTimer;
 	private ProxyLinkMessage link;
-	private long ignoredMessages;
 
 	/**
 	 * Creates the listener. Link messages are only trusted once the entry decision says the proxy forwards players.
@@ -69,7 +65,7 @@ public final class ProxyLink {
 
 	/**
 	 * Handles one {@code prism:link} message. A trusted, well-formed link is kept until registration sends it and clears
-	 * any proxy notice. Anything else is ignored and counted.
+	 * any proxy notice. Anything else is ignored.
 	 *
 	 * @param message the raw message body
 	 */
@@ -77,7 +73,6 @@ public final class ProxyLink {
 		EntryOwnership.Decision current = entryOwnership.decision();
 		ProxyLinkMessage parsed = ProxyLinkMessage.decode(message);
 		if (parsed == null || current == null || !current.trustsLinks()) {
-			ignoredMessages++;
 			return;
 		}
 		boolean changed = !parsed.equals(link);
@@ -93,24 +88,6 @@ public final class ProxyLink {
 		if (changed) {
 			runtime.setProxyLink(new ServerRegistration.Proxy(parsed.proxyServerId(), parsed.backendName()));
 		}
-	}
-
-	/**
-	 * Tells whether a trusted link has been received.
-	 *
-	 * @return true once a trusted link arrived
-	 */
-	public synchronized boolean linked() {
-		return link != null;
-	}
-
-	/**
-	 * Returns how many link messages were ignored because they were malformed or untrusted.
-	 *
-	 * @return the ignored count since start
-	 */
-	public synchronized long ignoredMessages() {
-		return ignoredMessages;
 	}
 
 	private synchronized void onNoticeDue() {

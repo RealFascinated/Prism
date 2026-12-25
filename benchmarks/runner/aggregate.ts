@@ -228,7 +228,7 @@ export function aggregateRuns(runs: Row[][]): AggregatedRow[] {
 }
 
 /** Parses a ladder step tag (`eps20000`) into its target events per second. */
-export function targetEventsPerSecond(step: string): number {
+function targetEventsPerSecond(step: string): number {
 	return Number(step.replace("eps", ""));
 }
 

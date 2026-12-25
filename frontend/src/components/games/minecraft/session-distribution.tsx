@@ -13,7 +13,11 @@ import {
 	playerQuery,
 } from "@/lib/queries/players"
 import { ChartPanel, FigureBar, figure, processingMessage } from "./page-kit"
-import type { PlayerSectionProps } from "./player-activity"
+import {
+	type PlayerSectionProps,
+	sectionStateProps,
+	sectionQueryOptions,
+} from "./player-activity"
 
 /**
  * A distribution query of the Players page over the page range, narrowed by the server filter. It
@@ -32,8 +36,7 @@ export function useDistributionQuery(
 			distributionTemplate(measure, section.serverId),
 			section.range
 		),
-		enabled: section.ready && section.disabledMessage === undefined,
-		refetchInterval: section.refetchInterval,
+		...sectionQueryOptions(section),
 	})
 }
 
@@ -64,7 +67,6 @@ function durationLabel(milliseconds: number, locale: string): string {
 		: formatValue(milliseconds, "duration_ms", 0, locale)
 }
 
-/** The props of one bar of a bucket chart. */
 type DistributionBarsProps = {
 	ranges: readonly BucketRange[]
 	counts: readonly (number | null)[]
@@ -126,12 +128,10 @@ function DistributionBars({
 	)
 }
 
-/** The message a distribution card shows instead of its chart. */
 function stateMessage(state: DistributionState, emptyMessage: string): string {
 	return state === "processing" ? processingMessage : emptyMessage
 }
 
-/** The props of a bucket card: the page's section props and its title. */
 type BucketCardProps = {
 	section: PlayerSectionProps
 	title: string
@@ -164,10 +164,7 @@ function BucketCard({
 		<ChartPanel title={title} figures={figures}>
 			<GameQueryState
 				layout="chart"
-				pending={!section.ready || query.isPending}
-				error={query.error}
-				onRetry={() => void query.refetch()}
-				disabledMessage={section.disabledMessage}
+				{...sectionStateProps(section, query)}
 				empty={state !== "ready"}
 				emptyMessage={stateMessage(state, emptyMessage)}
 			>

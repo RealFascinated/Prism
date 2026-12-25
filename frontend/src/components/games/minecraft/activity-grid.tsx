@@ -7,7 +7,7 @@ import {
 	observedGridHours,
 } from "@/lib/queries/players"
 import { ChartPanel, processingMessage } from "./page-kit"
-import type { PlayerSectionProps } from "./player-activity"
+import { type PlayerSectionProps, sectionStateProps } from "./player-activity"
 import { useDistributionQuery } from "./session-distribution"
 
 /** A Monday in UTC; the weekday names are read from the days that follow it. */
@@ -48,7 +48,6 @@ function cellText(
 	return `${time}: ${average} active players on average over ${cell.observedHours} observed hours`
 }
 
-/** Hours that get a label along the top of the grid. */
 const labelledHours = new Set([0, 6, 12, 18])
 
 export function WeekGrid({
@@ -131,10 +130,7 @@ export function ActivityGridCard({ section }: { section: PlayerSectionProps }) {
 		<ChartPanel title="Activity by weekday and hour (UTC)">
 			<GameQueryState
 				layout="chart"
-				pending={!section.ready || query.isPending}
-				error={query.error}
-				onRetry={() => void query.refetch()}
-				disabledMessage={section.disabledMessage}
+				{...sectionStateProps(section, query)}
 				empty={empty}
 				emptyMessage={
 					answer !== undefined && answer.status !== "ok"

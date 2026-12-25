@@ -125,20 +125,10 @@ public final class PluginHarness {
 		);
 	}
 
-	/**
-	 * Returns the connection opened most recently.
-	 *
-	 * @return the last destination
-	 */
 	public FakeDestination last() {
 		return destinations.get(destinations.size() - 1);
 	}
 
-	/**
-	 * Returns the connections that are still open.
-	 *
-	 * @return the destinations that were not closed
-	 */
 	public List<FakeDestination> open() {
 		return destinations.stream().filter((destination) -> !destination.closed).toList();
 	}
@@ -292,12 +282,10 @@ public final class PluginHarness {
 
 		public final List<Runnable> tasks = new ArrayList<>();
 		public final List<Thread> asyncThreads = new CopyOnWriteArrayList<>();
-		public int scheduleCount;
 		public boolean cancelled;
 
 		@Override
 		public Runnable scheduleRepeating(Duration interval, Runnable task) {
-			scheduleCount++;
 			tasks.add(task);
 			return () -> cancelled = true;
 		}

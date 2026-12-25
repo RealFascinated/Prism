@@ -46,9 +46,6 @@ public record SessionInterval(String streamId, Scope scope, String partitionKey,
 		}
 	}
 
-	/**
-	 * The level a session counts at.
-	 */
 	public enum Scope {
 		ACTOR,
 		PARTITION;
@@ -95,24 +92,10 @@ public record SessionInterval(String streamId, Scope scope, String partitionKey,
 	}
 
 	/**
-	 * @return the milliseconds the actor was connected
-	 */
-	public long connectedMs() {
-		return TimeRanges.totalLength(connectedRanges);
-	}
-
-	/**
-	 * @return the milliseconds the actor was active, never more than {@link #connectedMs()}
+	 * @return the milliseconds the actor was active, never more than the connected time of the session
 	 */
 	public long activeMs() {
 		return TimeRanges.totalLength(activeRanges);
-	}
-
-	/**
-	 * @return the elapsed time from start to end, which bounds {@link #connectedMs()}
-	 */
-	public long spanMs() {
-		return endAt - startAt;
 	}
 
 	/**

@@ -1,11 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import {
-	type DataPanel,
-	type PanelDisplay,
-	isRow,
-	newPanel,
-} from "./dashboards"
-import { countVariableUses, renameVariableUses } from "./dashboard-variables"
+import { type DataPanel, type PanelDisplay, newPanel } from "./dashboards"
 import {
 	formToPanelChanges,
 	metricKeyFor,
@@ -69,6 +63,12 @@ const baseValues = (): PanelFormValues => ({
 	colorScale: "blue",
 	valueLabels: [],
 })
+
+function issuePaths(values: unknown) {
+	return panelFormSchema
+		.safeParse(values)
+		.error?.issues.map((issue) => issue.path[0])
+}
 
 describe("panelToForm and formToPanelChanges", () => {
 	test("round trips a panel with an event name", () => {
@@ -512,46 +512,6 @@ describe("column keys", () => {
 	})
 })
 
-describe("variable helpers", () => {
-	const panels = [
-		basePanel({
-			event_name: "x",
-			aggregation: "count",
-			filters: [{ property: "country", op: "eq", value: "${country}" }],
-		}),
-		basePanel({ event_name: "y", aggregation: "count" }),
-	]
-	const cohortPanel = (): DataPanel =>
-		basePanel({
-			event_name: "purchase",
-			aggregation: "count",
-			cohort: {
-				event_name: "signup",
-				filters: [{ property: "region", op: "eq", value: "${region}" }],
-			},
-		})
-
-	test("counts variables read by filters and cohort filters, and renames them there", () => {
-		expect(countVariableUses(panels, "country")).toBe(1)
-		expect(countVariableUses(panels, "other")).toBe(0)
-		expect(countVariableUses([cohortPanel()], "region")).toBe(1)
-		const [renamed] = renameVariableUses([cohortPanel()], "region", "area")
-		expect(
-			isRow(renamed) ? null : renamed.query.cohort?.filters?.[0].value
-		).toBe("${area}")
-	})
-
-	test("renames references", () => {
-		const next = renameVariableUses(panels, "country", "region")
-		const first = next[0]
-		if (isRow(first)) {
-			throw new Error("expected a data panel")
-		}
-		expect(first.query.filters?.[0].value).toBe("${region}")
-		expect(next[1]).toBe(panels[1])
-	})
-})
-
 describe("thresholds", () => {
 	const rules = [
 		{ op: "lt" as const, value: 15, color: "red" as const },
@@ -607,9 +567,9 @@ describe("y axis", () => {
 		expect(form).toMatchObject({ yMin: "0", yMax: "50.5" })
 		expect(formToPanelChanges(form).display).toEqual(panel.display)
 
-		expect(
-			formToPanelChanges({ ...baseValues(), yMin: "-5" }).display
-		).toEqual({ y_axis: { min: -5 } })
+		expect(formToPanelChanges({ ...baseValues(), yMin: "-5" }).display).toEqual(
+			{ y_axis: { min: -5 } }
+		)
 		expect(formToPanelChanges(baseValues()).display).toBeUndefined()
 		expect(
 			formToPanelChanges({
@@ -622,9 +582,7 @@ describe("y axis", () => {
 
 	test("rejects non-numbers and a minimum that is not below the maximum", () => {
 		const issues = (yMin: string, yMax: string) =>
-			panelFormSchema
-				.safeParse({ ...baseValues(), yMin, yMax })
-				.error?.issues.map((issue) => issue.path[0]) ?? []
+			issuePaths({ ...baseValues(), yMin, yMax }) ?? []
 		expect(issues("a", "")).toEqual(["yMin"])
 		expect(issues("", "x")).toEqual(["yMax"])
 		expect(issues("5", "5")).toEqual(["yMax"])
@@ -755,17 +713,13 @@ describe("pie panels", () => {
 
 	test("a pie limit and most slices are whole numbers within range", () => {
 		const limitIssues = (limit: string) =>
-			panelFormSchema
-				.safeParse({ ...panelToForm(piePanel()), limit })
-				.error?.issues.map((issue) => issue.path[0])
+			issuePaths({ ...panelToForm(piePanel()), limit })
 		expect(limitIssues("0")).toEqual(["limit"])
 		expect(limitIssues("1000")).toEqual(["limit"])
 		expect(limitIssues("10")).toBeUndefined()
 
 		const slicesIssues = (maxSlices: string) =>
-			panelFormSchema
-				.safeParse({ ...panelToForm(piePanel()), maxSlices })
-				.error?.issues.map((issue) => issue.path[0])
+			issuePaths({ ...panelToForm(piePanel()), maxSlices })
 		expect(slicesIssues("1")).toEqual(["maxSlices"])
 		expect(slicesIssues("21")).toEqual(["maxSlices"])
 		expect(slicesIssues("2.5")).toEqual(["maxSlices"])
@@ -822,9 +776,7 @@ describe("pie panels", () => {
 
 	test("a pie needs exactly one group-by", () => {
 		const issues = (groupBy: string[]) =>
-			panelFormSchema
-				.safeParse({ ...panelToForm(piePanel()), groupBy })
-				.error?.issues.map((issue) => issue.path[0])
+			issuePaths({ ...panelToForm(piePanel()), groupBy })
 		expect(issues([])).toEqual(["groupBy"])
 		expect(issues(["plan", "country"])).toEqual(["groupBy"])
 		expect(issues(["plan"])).toBeUndefined()
@@ -862,9 +814,7 @@ describe("heatmap panels", () => {
 
 	test("needs a metric and a whole number of ranges within the limits", () => {
 		const issues = (changes: object) =>
-			panelFormSchema
-				.safeParse({ ...panelToForm(heatmapPanel()), ...changes })
-				.error?.issues.map((issue) => issue.path[0])
+			issuePaths({ ...panelToForm(heatmapPanel()), ...changes })
 		expect(issues({ valueBuckets: "1" })).toEqual(["valueBuckets"])
 		expect(issues({ valueBuckets: "101" })).toEqual(["valueBuckets"])
 		expect(issues({ valueBuckets: "2.5" })).toEqual(["valueBuckets"])
@@ -1098,10 +1048,7 @@ describe("metrics panels", () => {
 	})
 
 	test("needs a valid metric name and a metric aggregation, and table columns must use metric aggregations", () => {
-		const issues = (values: PanelFormValues) =>
-			panelFormSchema
-				.safeParse(values)
-				.error?.issues.map((issue) => issue.path[0])
+		const issues = (values: PanelFormValues) => issuePaths(values)
 		expect(issues(metricValues())).toBeUndefined()
 		expect(issues({ ...metricValues(), metric: "" })).toContain("metric")
 		expect(issues({ ...metricValues(), metric: "1bad name" })).toContain(
@@ -1298,6 +1245,27 @@ describe("actors panels", () => {
 		}
 		expect(switchedToActors.aggregation).toBe("dau")
 		expect(switchedToActors.stream).toBe("")
+	})
+
+	test("a stat with first_seen saves without an interval, and a time series or bar with it is rejected", () => {
+		const values = {
+			...panelToForm(cohortPanel),
+			aggregation: "first_seen" as const,
+			horizonDays: "",
+			acquisitionDimension: "",
+			acquisitionGroup: "all" as const,
+			interval: "1h" as const,
+		}
+		const changes = formToPanelChanges(values, cohortPanel.query)
+		expect(changes.query.interval).toBeUndefined()
+		expect(changes.query.min_interval).toBeUndefined()
+		expect(panelFormSchema.safeParse(values).success).toBe(true)
+		expect(
+			panelFormSchema.safeParse({ ...values, type: "timeseries" }).success
+		).toBe(false)
+		expect(panelFormSchema.safeParse({ ...values, type: "bar" }).success).toBe(
+			false
+		)
 	})
 
 	test("a daily measure drops the horizon when a cohort measure is replaced", () => {

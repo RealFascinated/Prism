@@ -19,7 +19,7 @@ import type { TimeRange } from "@/lib/time-range"
 import { AcquisitionCard } from "./network-rankings"
 import { ChartPanel, PanelGrid, SectionHeading } from "./page-kit"
 
-export const visitNotice =
+const visitNotice =
 	"Install the Prism proxy plugin (Velocity or BungeeCord) to count network sessions."
 
 export type ServerSessionsProps = {

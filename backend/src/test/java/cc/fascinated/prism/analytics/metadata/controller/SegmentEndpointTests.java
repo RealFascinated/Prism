@@ -7,6 +7,7 @@ import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
+import cc.fascinated.prism.support.ProjectFixtures.Tenant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,9 +20,6 @@ class SegmentEndpointTests extends IntegrationTestBase {
 	@BeforeEach
 	void resetState() {
 		accounts().reset();
-	}
-
-	private record Tenant(Account owner, UUID orgId, UUID projectId) {
 	}
 
 	private Tenant project(String slug) throws Exception {

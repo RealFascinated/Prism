@@ -173,7 +173,6 @@ export function PanelTypePicker({
 	return (
 		<ToggleGroup
 			variant="outline"
-			spacing={2}
 			aria-label="Panel type"
 			className="grid w-full grid-cols-2 sm:grid-cols-3"
 			value={value ? [value] : []}

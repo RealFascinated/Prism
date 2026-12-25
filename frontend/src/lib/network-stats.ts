@@ -2,13 +2,7 @@ import type { PresenceAcquisition } from "./queries/network"
 import type { TimeRange } from "./time-range"
 
 /** How old a presence answer may be before the page calls it stale. */
-export const presenceStaleMilliseconds = 150_000
-
-/**
- * How recent a window must end to be provisional: events for the last day still arrive late, so
- * their counts can still grow.
- */
-export const provisionalWindowMilliseconds = 24 * 60 * 60 * 1000
+const presenceStaleMilliseconds = 150_000
 
 /** The change of a fixed window against the window before it. */
 export type WindowChange =
@@ -28,19 +22,6 @@ export function isPresenceStale(
 	nowMilliseconds: number
 ): boolean {
 	return nowMilliseconds - asOfMilliseconds > presenceStaleMilliseconds
-}
-
-/**
- * Whether a window ends recently enough that its count can still change as late events arrive.
- *
- * @param windowEndMilliseconds the window's end, epoch milliseconds
- * @param nowMilliseconds the time the page resolved at, epoch milliseconds
- */
-export function isWindowProvisional(
-	windowEndMilliseconds: number,
-	nowMilliseconds: number
-): boolean {
-	return nowMilliseconds - windowEndMilliseconds < provisionalWindowMilliseconds
 }
 
 /**
@@ -143,11 +124,9 @@ export function bucketSecondsOf(
 	return to - from
 }
 
-/** A server's figures for the Servers table. Unknown figures are null, never zero. */
-export type ServerFigures = {
+/** A server's tick rate for the Servers table. An unknown tick is null, never zero. */
+export type ServerTick = {
 	serverId: string
-	current: number | null
-	peak: number | null
 	tick: number | null
 }
 
@@ -158,9 +137,9 @@ export type ServerFigures = {
  * @param rows the servers in table order
  */
 export function lowestTick(
-	rows: readonly ServerFigures[]
-): ServerFigures | undefined {
-	let lowest: ServerFigures | undefined
+	rows: readonly ServerTick[]
+): ServerTick | undefined {
+	let lowest: ServerTick | undefined
 	for (const row of rows) {
 		if (row.tick === null) {
 			continue

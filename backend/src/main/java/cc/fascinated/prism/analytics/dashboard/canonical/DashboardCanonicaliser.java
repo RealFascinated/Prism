@@ -2,6 +2,8 @@ package cc.fascinated.prism.analytics.dashboard.canonical;
 
 import cc.fascinated.prism.analytics.dashboard.layout.DashboardPanels;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.BooleanNode;
+import tools.jackson.databind.node.IntNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -38,9 +40,7 @@ public final class DashboardCanonicaliser {
 	private static void fillPanel(ObjectNode panel) {
 		String type = panel.path("type").asString();
 		if (DashboardPanels.ROW.equals(type)) {
-			if (!panel.has("collapsed")) {
-				panel.put("collapsed", false);
-			}
+			panel.putIfAbsent("collapsed", BooleanNode.FALSE);
 			return;
 		}
 		if (panel.path("query") instanceof ObjectNode query) {
@@ -52,13 +52,9 @@ public final class DashboardCanonicaliser {
 			case DashboardPanels.STAT -> putIfAbsent(display, "reduce", "last");
 			case DashboardPanels.TIME_SERIES, DashboardPanels.BAR -> putIfAbsent(display, "legend", "top");
 			case DashboardPanels.PIE -> {
-				if (!display.has("donut")) {
-					display.put("donut", true);
-				}
+				display.putIfAbsent("donut", BooleanNode.TRUE);
 				putIfAbsent(display, "legend", "bottom");
-				if (!display.has("max_slices")) {
-					display.put("max_slices", 8);
-				}
+				display.putIfAbsent("max_slices", IntNode.valueOf(8));
 			}
 			case DashboardPanels.HEATMAP -> putIfAbsent(display, "color_scale", "blue");
 			default -> {

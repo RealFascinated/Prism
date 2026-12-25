@@ -25,11 +25,6 @@ export function isCompleteTwoFactorCode(code: string): boolean {
 	return code.length === TWO_FACTOR_CODE_LENGTH
 }
 
-/** One code per line, as shown on screen and copied. */
-export function recoveryCodesText(codes: string[]): string {
-	return codes.join("\n")
-}
-
 export function recoveryCodesFileText(codes: string[]): string {
 	return [
 		"Prism recovery codes",

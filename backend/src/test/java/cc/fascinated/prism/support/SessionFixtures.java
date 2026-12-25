@@ -1,5 +1,11 @@
 package cc.fascinated.prism.support;
 
+import cc.fascinated.prism.analytics.actor.model.ActorRules;
+import cc.fascinated.prism.analytics.actor.model.ActorRules.Identity;
+import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
+import cc.fascinated.prism.analytics.actor.model.ActorRules.Stream;
+import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
+import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.service.session.SessionDiff;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.CloseReason;
@@ -11,6 +17,7 @@ import com.clickhouse.client.api.Client;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -26,6 +33,11 @@ public final class SessionFixtures {
 	public static final String KIND = "actor";
 	/** Long enough that no TTL can expire a test row, whatever the wall clock says. */
 	public static final int RETENTION_DAYS = 3650;
+	/** The test kind's rules: one lifecycle stream keyed by server, with join, heartbeat and quit events. */
+	public static final ActorRules RULES = new ActorRules(1, KIND, "Actor", Set.of(),
+		new Identity("actor_id", ValueFormat.TEXT), Map.of(), null, Mode.LIFECYCLE,
+		List.of(new Stream("backend", false, List.of("backend"), "player.join", "player.heartbeat", "player.quit", null,
+			60, new StreamKeys("server", null, 64, null, 300_000L, null))), null, List.of(), List.of(), null);
 
 	/**
 	 * Builds an actor-scope session connected for one range, closed by a quit.
@@ -50,6 +62,24 @@ public final class SessionFixtures {
 	 */
 	public static SessionDiff.Target target(UUID projectId, String actorId, long revision) {
 		return new SessionDiff.Target(projectId, KIND, actorId, revision, RETENTION_DAYS, BASE + revision);
+	}
+
+	/**
+	 * Publishes one actor's session, closed by a quit, as revision 1 of that actor's versions.
+	 *
+	 * @param client the ClickHouse client
+	 * @param project the project the actor belongs to
+	 * @param kind the actor kind
+	 * @param actorId the actor
+	 * @param startMillis the session's first millisecond, in epoch millis
+	 * @param lengthMillis the session's length in milliseconds
+	 * @param watermarkMillis the publication time, in epoch millis
+	 */
+	public static void publishQuitSession(Client client, UUID project, String kind, String actorId, long startMillis,
+		long lengthMillis, long watermarkMillis) {
+		SessionInterval visit = quitSession(startMillis - BASE, startMillis + lengthMillis - BASE);
+		SessionDiff.Target target = new SessionDiff.Target(project, kind, actorId, 1L, RETENTION_DAYS, watermarkMillis);
+		insertStoredSessions(client, SessionDiff.diff(target, List.of(visit), List.of()));
 	}
 
 	/**

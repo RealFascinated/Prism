@@ -1,13 +1,13 @@
 import { getRouteApi } from "@tanstack/react-router"
 import { LoaderIcon } from "lucide-react"
-import { useState } from "react"
 import { CopyButton } from "@/components/copy-button"
-import { CreateApiKeyDialog } from "@/components/create-api-key-dialog"
-import { SecretRevealDialog } from "@/components/secret-reveal-dialog"
+import {
+	ApiKeyCreation,
+	useApiKeyCreation,
+} from "@/components/api-key-creation"
 import { SettingsSection } from "@/components/settings-section"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { projectIsAdmin } from "@/lib/entities"
 import { useProject } from "@/lib/use-project"
 
 type Snippet = { label: string; code: string }
@@ -155,12 +155,14 @@ export function SendEventsGuide({
 }: SendEventsGuideProps) {
 	const { origin: url } = getRouteApi("__root__").useLoaderData()
 	const { project } = useProject(orgSlug, projectSlug)
-	const [createOpen, setCreateOpen] = useState(false)
-	const [createdKey, setCreatedKey] = useState<string>()
-	const [apiKey, setApiKey] = useState<string>()
-	const archived = !!project?.archivedAt
-	const canCreateKey =
-		project !== undefined && projectIsAdmin(project) && !archived
+	const {
+		archived,
+		canCreateKey,
+		createOpen,
+		setCreateOpen,
+		apiKey,
+		setApiKey,
+	} = useApiKeyCreation(project)
 	const snippetKey = apiKey ?? apiKeyPlaceholder
 	const languages: Array<Language> = [
 		{
@@ -240,25 +242,13 @@ export function SendEventsGuide({
 				</div>
 			)}
 			{project && (
-				<>
-					<CreateApiKeyDialog
-						projectId={project.id}
-						open={createOpen}
-						onOpenChange={setCreateOpen}
-						onCreated={(key) => {
-							setCreatedKey(key)
-							setApiKey(key)
-						}}
-						defaultName="Event client"
-						defaultKind="SECRET"
-					/>
-					<SecretRevealDialog
-						title="Your new API key"
-						secret={createdKey}
-						copyLabel="Copy key"
-						onClose={() => setCreatedKey(undefined)}
-					/>
-				</>
+				<ApiKeyCreation
+					projectId={project.id}
+					open={createOpen}
+					onOpenChange={setCreateOpen}
+					onCreated={setApiKey}
+					defaultName="Event client"
+				/>
 			)}
 		</div>
 	)

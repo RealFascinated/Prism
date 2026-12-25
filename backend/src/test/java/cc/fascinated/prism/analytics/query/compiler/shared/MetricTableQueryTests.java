@@ -62,27 +62,4 @@ class MetricTableQueryTests {
 
 		assertThat(compiled.sql()).contains("FROM metric_samples\n");
 	}
-
-	private CompiledQuery compileRateSeries(String interval) {
-		QueryRequest request = new QueryRequest(null, "http.requests", "rate", null, null, null, interval,
-			"2026-03-01T00:00:00Z", "2026-03-01T06:00:00Z", null, null, null, null, null, "metrics", "1s", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
-		return QueryCompilers.compile(compiler, PROJECT, request);
-	}
-
-	@Test
-	void aRateDividesByTheSecondsThePointsCoverNotTheTimeElapsedInTheBucket() {
-		String rawRate = "(sum(value) * 1 / greatest(0.001, sum(duration_ms) / 1000 / greatest(1, uniqExact(fingerprint))))";
-		String rollupRate = "(sum(value_sum) * 1 / greatest(0.001, sum(window_seconds) / greatest(1, uniqExact(fingerprint))))";
-
-		assertThat(compileRateSeries("30s").sql()).contains(rawRate).doesNotContain("now()");
-		assertThat(compileRateSeries("5m").sql()).contains(rollupRate).doesNotContain("now()");
-		assertThat(compileRateSeries("1h").sql()).contains(rollupRate).doesNotContain("now()");
-
-		QueryRequest tableRate = new QueryRequest(null, "http.requests", null, null, null, null, null,
-			"2026-03-01T00:00:30Z", "2026-03-02T00:00:00Z", null, List.of(new QueryMetric("rate", "rate", null, "1m")),
-			null, null, null, "metrics", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
-		assertThat(QueryCompilers.compile(compiler, PROJECT, tableRate).sql())
-			.contains("(sum(value) * 60 / greatest(0.001, sum(duration_ms) / 1000 / greatest(1, uniqExact(fingerprint))))")
-			.doesNotContain("now()");
-	}
 }

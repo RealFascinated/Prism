@@ -1,6 +1,7 @@
 import type { components } from "@/api/schema"
 import { useLocale } from "@/components/locale-provider"
 import { formatDate, formatDateTime } from "@/lib/format"
+import { humanize } from "@/lib/display"
 
 type GeoStatus = components["schemas"]["GeoStatusResponse"]
 type Availability = NonNullable<GeoStatus["availability"]>
@@ -31,9 +32,7 @@ export function GeoStatusPanel({ status }: { status: GeoStatus }) {
 			</h2>
 			<dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
 				<dt className="text-muted-foreground">Status</dt>
-				<dd>
-					{status.availability[0].toUpperCase() + status.availability.slice(1)}
-				</dd>
+				<dd>{humanize(status.availability)}</dd>
 				<dt className="text-muted-foreground">Edition</dt>
 				<dd>{status.edition ?? "None"}</dd>
 				<dt className="text-muted-foreground">Build date</dt>

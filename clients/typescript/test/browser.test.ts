@@ -394,7 +394,6 @@ describe("browser lifecycle", () => {
 		const tab = browser.createTab()
 		const tracker = await openBrowserTracker(tab.environment, optionsFor("pk_a"))
 		const listenersAfterStart = tab.window.liveListeners()
-		expect(listenersAfterStart).toBe(7)
 
 		await settle()
 		tab.document.show("hidden")

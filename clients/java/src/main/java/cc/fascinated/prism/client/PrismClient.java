@@ -308,7 +308,7 @@ public final class PrismClient implements AutoCloseable {
 	 * @return the lifecycle, already running its heartbeats
 	 */
 	public ActorLifecycle lifecycle(LifecycleOptions options, ActivitySource activitySource) {
-		ActorLifecycle lifecycle = new ActorLifecycle(this::queueLifecycleEvent, options, activitySource, System::nanoTime);
+		ActorLifecycle lifecycle = new ActorLifecycle(this::queueEvent, options, activitySource, System::nanoTime);
 		lifecycles.add(lifecycle);
 		return lifecycle;
 	}
@@ -321,17 +321,6 @@ public final class PrismClient implements AutoCloseable {
 	 */
 	public CollectorScheduler collectors() {
 		return collectors;
-	}
-
-	/**
-	 * Queues a lifecycle event, with the address when the join carries one. Refusals are reported like other points.
-	 *
-	 * @param point the event
-	 * @param clientIp the player's address, or null
-	 * @return true when the event was queued
-	 */
-	private boolean queueLifecycleEvent(Point point, ClientIp clientIp) {
-		return clientIp == null ? queuePoint(point) : queueWithClientIp(point, clientIp);
 	}
 
 	/**
@@ -771,19 +760,17 @@ public final class PrismClient implements AutoCloseable {
 					enterServerDeleted(batch, statusCode, exception);
 					return;
 				}
+				PrismError rejection = new PrismError(PrismError.Reason.BATCH_REJECTED,
+					"server rejected the batch with status " + statusCode + " from " + ingestUrl
+						+ describeReply(responseBody, contentTypeOf(exception)), statusCode, batch.size(), exception);
 				if (state == null) {
 					monitor.recordReply();
-					failBatch(batch, new PrismError(PrismError.Reason.BATCH_REJECTED,
-						"server rejected the batch with status " + statusCode + " from " + ingestUrl
-							+ describeReply(responseBody, contentTypeOf(exception)), statusCode, batch.size(), exception));
+					failBatch(batch, rejection);
 					return;
 				}
 				if (DeliveryMonitor.isConfigurationFault(state)) {
-					PrismError error = new PrismError(PrismError.Reason.BATCH_REJECTED,
-						"server rejected the batch with status " + statusCode + " from " + ingestUrl
-							+ describeReply(responseBody, contentTypeOf(exception)), statusCode, batch.size(), exception);
-					monitor.recordFault(state, deliveryErrorOf(error));
-					failBatch(batch, error);
+					monitor.recordFault(state, deliveryErrorOf(rejection));
+					failBatch(batch, rejection);
 					return;
 				}
 				PrismError transientError = new PrismError(PrismError.Reason.RETRIES_EXHAUSTED,

@@ -36,8 +36,6 @@ const defaultRange = { from: "now-24h", to: "now" }
 const scopeKey = "metrics"
 
 type MetricDetailProps = {
-	orgSlug: string
-	projectSlug: string
 	projectId: string
 	metric: string
 }

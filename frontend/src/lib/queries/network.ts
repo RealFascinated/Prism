@@ -2,7 +2,7 @@ import { gamePlaceholder } from "./game-placeholder"
 import { queryOptions } from "@tanstack/react-query"
 import type { components } from "@/api/schema"
 import { ApiError } from "../api-error"
-import type { TimeRange } from "../time-range"
+import { type TimeRange, unitMs } from "../time-range"
 import {
 	fetchGameAnalytics,
 	type GameAnalyticsRequest,
@@ -12,9 +12,7 @@ import { queryKeys } from "./keys"
 import { type PlayerQueryTemplate, playerScope } from "./players"
 import { resolveAt } from "./server-analytics"
 
-export type PresenceOptions = components["schemas"]["QueryPresence"]
-export type PresenceResult = components["schemas"]["PresenceResult"]
-export type PresenceSeries = components["schemas"]["Series"]
+type PresenceOptions = components["schemas"]["QueryPresence"]
 export type PresenceAcquisition = components["schemas"]["PresenceAcquisition"]
 
 /**
@@ -29,7 +27,6 @@ export type PresencePin = {
 	snapshotRevision: number
 }
 
-/** The options of one presence request, without its pin and range resolution. */
 export type PresenceRequestOptions = {
 	template: PlayerQueryTemplate
 	range: TimeRange
@@ -120,7 +117,7 @@ export function thirtyDayPeakOptions(
 	serverId: string | undefined,
 	pin: PresencePin
 ): PresenceRequestOptions {
-	const start = Date.parse(pin.asOf) - 30 * 86_400_000
+	const start = Date.parse(pin.asOf) - 30 * unitMs.d
 	return {
 		...networkSeriesOptions(serverId, {
 			from: new Date(start).toISOString(),

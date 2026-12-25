@@ -35,7 +35,7 @@ ensureDir("traces")
 const scrollContainer = async (tab) =>
 	tab.page.evaluate(() => {
 		const candidates = [...document.querySelectorAll("*")].filter((element) => ["auto", "scroll"].includes(getComputedStyle(element).overflowY) && element.scrollHeight > element.clientHeight + 100)
-		const best = candidates.sort((a, b) => b.scrollHeight - b.clientHeight - (a.scrollHeight - a.clientHeight))[0]
+		const best = candidates.sort((first, second) => second.scrollHeight - second.clientHeight - (first.scrollHeight - first.clientHeight))[0]
 		best.setAttribute("data-bench-scroll", "1")
 		const rect = best.getBoundingClientRect()
 		return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, scrollable: best.scrollHeight - best.clientHeight, height: best.clientHeight }
@@ -105,7 +105,7 @@ async function resizeStep(tab, tracePath) {
 	await tab.cdp.send("Emulation.setDeviceMetricsOverride", { width: profile.width, height: profile.height, deviceScaleFactor: profile.deviceScaleFactor, mobile: profile.mobile })
 	await waitRenderQuiet(tab)
 	result.stepSettle = stepSettle
-	result.stepSettleMedianMs = stepSettle.map((entry) => entry.settleMs).sort((a, b) => a - b)[Math.floor(stepSettle.length / 2)]
+	result.stepSettleMedianMs = stepSettle.map((entry) => entry.settleMs).sort((first, second) => first - second)[Math.floor(stepSettle.length / 2)]
 	result.stepSettleMaxMs = Math.max(...stepSettle.map((entry) => entry.settleMs))
 	return result
 }
@@ -154,10 +154,7 @@ for (let run = 1; run <= Number(values.runs); run++) {
 	await tab.goto(PATHS.dashboard)
 	await tab.settle({ expectFooters: HEAVY_DATA_PANELS, quietMs: profile.network ? 1500 : 800 })
 	await sleep(1500)
-	const tracePath = (name) => (values.trace ? `${OUT_DIR}/traces/${values.profile}${values.tag}-${gpuTag()}-${name}-${run}.json` : undefined)
-	function gpuTag() {
-		return values.gpu
-	}
+	const tracePath = (name) => (values.trace ? `${OUT_DIR}/traces/${values.profile}${values.tag}-${values.gpu}-${name}-${run}.json` : undefined)
 	for (const step of steps) {
 		try {
 			if (step === "idle") {

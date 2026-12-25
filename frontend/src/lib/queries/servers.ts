@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query"
-import { queryOptions } from "@tanstack/react-query"
+import { queryOptions, useQuery } from "@tanstack/react-query"
+import { useMemo } from "react"
 import type { components } from "@/api/schema"
 import { api } from "../api"
 import { requireData, requireOk } from "../api-request"
@@ -16,6 +17,52 @@ export function minecraftServersQuery(projectId: string, archived: boolean) {
 					params: { path: { projectId }, query: { archived } },
 				})
 			),
+	})
+}
+
+/**
+ * The project's servers with active and archived merged into one list. Both queries are returned
+ * too, for pages that show loading or error state or refetch both lists.
+ *
+ * @param projectId the project from the route
+ */
+export function useMinecraftServers(projectId: string) {
+	const active = useQuery(minecraftServersQuery(projectId, false))
+	const archived = useQuery(minecraftServersQuery(projectId, true))
+	const servers = useMemo(
+		() => [...(active.data ?? []), ...(archived.data ?? [])],
+		[active.data, archived.data]
+	)
+	return { servers, active, archived }
+}
+
+/**
+ * Loads the active and archived server lists and returns them merged, for route loaders that
+ * need the whole list before the page renders.
+ *
+ * @param queryClient the cache both lists are loaded into
+ * @param projectId the project from the route
+ */
+export async function ensureAllMinecraftServers(
+	queryClient: QueryClient,
+	projectId: string
+): Promise<MinecraftServer[]> {
+	const [active, archived] = await Promise.all([
+		queryClient.ensureQueryData(minecraftServersQuery(projectId, false)),
+		queryClient.ensureQueryData(minecraftServersQuery(projectId, true)),
+	])
+	return [...active, ...archived]
+}
+
+/**
+ * Refreshes the active and archived server lists, which an archive, a restore or a deletion changes.
+ */
+export function invalidateServerLists(
+	queryClient: QueryClient,
+	projectId: string
+): Promise<void> {
+	return queryClient.invalidateQueries({
+		queryKey: queryKeys.minecraftServerLists(projectId),
 	})
 }
 
@@ -51,12 +98,5 @@ export async function setMinecraftServerArchived(
 			)
 		)
 	}
-	await Promise.all([
-		queryClient.invalidateQueries({
-			queryKey: queryKeys.minecraftServers(projectId, false),
-		}),
-		queryClient.invalidateQueries({
-			queryKey: queryKeys.minecraftServers(projectId, true),
-		}),
-	])
+	await invalidateServerLists(queryClient, projectId)
 }

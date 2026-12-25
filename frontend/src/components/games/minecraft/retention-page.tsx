@@ -1,6 +1,9 @@
-import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { FilterChips } from "@/components/filter-chips"
-import { GamePageToolbar } from "@/components/game-page-toolbar"
+import {
+	GamePageToolbar,
+	useGameAnalyticsRefresh,
+} from "@/components/game-page-toolbar"
 import { useLocale } from "@/components/locale-provider"
 import { OptionSelect } from "@/components/option-select"
 import { GameQueryState } from "@/components/game-query-state"
@@ -16,7 +19,7 @@ import {
 	rowsOfGroup,
 	weightedCurve,
 } from "@/lib/cohort-table"
-import { countryName } from "@/lib/game-values"
+import { countryName, unattributedLabel } from "@/lib/game-values"
 import { formatValue } from "@/lib/formats"
 import { actorKindsQuery } from "@/lib/queries/actors"
 import {
@@ -28,11 +31,11 @@ import {
 	cohortTemplate,
 	groupLabelOf,
 	isPlayerKindEnabled,
-	numberOrNull,
 	playerMetric,
 	playerQuery,
 	tableFigures,
 } from "@/lib/queries/players"
+import { numberOrNull } from "@/lib/numbers"
 import {
 	activeGroupFilter,
 	type CohortSplit,
@@ -42,10 +45,7 @@ import {
 	retentionTemplate,
 	returnIntervalTemplate,
 } from "@/lib/queries/retention"
-import {
-	type MinecraftServer,
-	minecraftServersQuery,
-} from "@/lib/queries/servers"
+import { useMinecraftServers } from "@/lib/queries/servers"
 import { CohortTable } from "./cohort-table"
 import { type CurveLine, RetentionCurve } from "./retention-curve"
 import {
@@ -58,8 +58,6 @@ import {
 	processingMessage,
 } from "./page-kit"
 import { ServerSelect, serverOptionsOf } from "./server-select"
-
-/** The text every section shows when the project does not enable players. */
 
 /** The split choice that turns splitting off. */
 const noSplit = "none"
@@ -106,7 +104,7 @@ function groupLabelOfSplit(
 	group: string,
 	locale: string
 ): string {
-	if (group === "none" || groupLabelOf(group) === "Unattributed") {
+	if (group === "none" || groupLabelOf(group) === unattributedLabel) {
 		return "Unknown"
 	}
 	if (split === "country") {
@@ -143,16 +141,10 @@ export function RetentionPage({
 	onSearchChange: (patch: Partial<RetentionSearch>) => void
 }) {
 	const locale = useLocale()
-	const queryClient = useQueryClient()
 	const range = resolveGameRange(search, now)
 	const refetchInterval = gameRefreshIntervalMs(search)
 	const kinds = useQuery(actorKindsQuery(projectId))
-	const activeServers = useQuery(minecraftServersQuery(projectId, false))
-	const archivedServers = useQuery(minecraftServersQuery(projectId, true))
-	const servers: MinecraftServer[] = [
-		...(activeServers.data ?? []),
-		...(archivedServers.data ?? []),
-	]
+	const { servers } = useMinecraftServers(projectId)
 	const playersOff =
 		kinds.data !== undefined && !isPlayerKindEnabled(kinds.data)
 	const enabled = kinds.isSuccess && !playersOff
@@ -171,8 +163,7 @@ export function RetentionPage({
 		enabled,
 		refetchInterval,
 	})
-	const gameAnalyticsKey = ["projects", projectId, "game-analytics"] as const
-	const loading = useIsFetching({ queryKey: gameAnalyticsKey }) > 0
+	const { loading, refresh } = useGameAnalyticsRefresh(projectId)
 
 	const matrix = matrixQuery.data?.cohort_matrix
 	const entered =
@@ -231,12 +222,7 @@ export function RetentionPage({
 		empty: pageState !== "ready" || reportedRows.length === 0,
 		emptyMessage: emptyMessageOf(pageState),
 	}
-	const intervalSection = {
-		pending: kinds.isPending || intervalQuery.isPending,
-		error: kinds.error ?? intervalQuery.error,
-		onRetry: () => void intervalQuery.refetch(),
-		disabledMessage: playersOff ? playersDisabledMessage : undefined,
-	}
+	const intervalPending = kinds.isPending || intervalQuery.isPending
 	const interval = intervalQuery.data?.return_interval
 	const intervalDays = returnIntervalDays(
 		interval?.average_return_interval_ms ?? null
@@ -267,7 +253,7 @@ export function RetentionPage({
 			detail: intervalEmpty
 				? undefined
 				: `${formatValue(interval.returning_actors, "number", 0, locale)} returning players`,
-			pending: intervalSection.pending,
+			pending: intervalPending,
 		},
 	]
 
@@ -328,9 +314,7 @@ export function RetentionPage({
 				search={search}
 				now={now}
 				loading={loading}
-				onRefresh={() =>
-					void queryClient.invalidateQueries({ queryKey: gameAnalyticsKey })
-				}
+				onRefresh={refresh}
 				onSearchChange={onSearchChange}
 			/>
 			<ChartPanel size="main" figures={<FigureBar items={figures} />}>

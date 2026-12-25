@@ -9,7 +9,7 @@ import { cn } from "cn"
  * so charts in one row keep equal heights in every state; `table` keeps the table flush with the
  * card edges and pads only the messages; `block` pads nothing.
  */
-export type GameQueryLayout = "block" | "chart" | "table"
+type GameQueryLayout = "block" | "chart" | "table"
 
 type GameQueryStateProps = {
 	/** The section's first load is running. */
@@ -28,8 +28,6 @@ type GameQueryStateProps = {
 	unavailableMessage?: string
 	/** Plain-language notes on the data: partial, lagging, truncated, immature or missing observations. */
 	notices?: string[]
-	/** The newest data is older than the stale threshold; the caller decides, the section only shows it. */
-	stale?: boolean
 	layout?: GameQueryLayout
 	children: ReactNode
 	className?: string
@@ -50,7 +48,6 @@ export function GameQueryState({
 	disabledMessage,
 	unavailableMessage,
 	notices = [],
-	stale = false,
 	layout = "block",
 	children,
 	className,
@@ -107,21 +104,16 @@ export function GameQueryState({
 	if (empty) {
 		return message(sentence(emptyMessage))
 	}
-	const notes = [
-		...(stale ? ["The newest data is older than expected."] : []),
-		...notices,
-	]
 	return (
 		<div className={cn("flex flex-col gap-2", frame)}>
-			{notes.length > 0 && (
+			{notices.length > 0 && (
 				<div
 					className={cn(
 						"flex flex-col gap-0.5 text-xs text-muted-foreground",
-						layout === "table" && "px-4 pt-3",
-						stale && "[&>p:first-child]:text-destructive"
+						layout === "table" && "px-4 pt-3"
 					)}
 				>
-					{notes.map((note) => (
+					{notices.map((note) => (
 						<p key={note}>{note}</p>
 					))}
 				</div>

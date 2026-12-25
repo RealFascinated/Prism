@@ -1,6 +1,6 @@
 {
 	"version": 1,
-	"description": "Actor analytics reference vectors. Every expected value is derived by hand from the rules in docs/plans/game-analytics; the TypeScript oracle in benchmarks/runner/actors.test.ts checks them by enumeration. Later Java and TypeScript suites load this file by path.",
+	"description": "Actor analytics reference vectors. Every expected value is derived by hand from the rules in docs/plans/game-analytics; the TypeScript oracle in benchmarks/games/minecraft/actors.test.ts checks them by enumeration. Later Java and TypeScript suites load this file by path.",
 	"units": {
 		"time": "UTC epoch milliseconds. Ranges are half-open [start, end).",
 		"date": "UTC calendar date YYYY-MM-DD, used for daily membership and cohort days.",

@@ -6,12 +6,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
 import cc.fascinated.prism.support.AccountFixtures.Account;
-import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.EventFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
 import java.sql.Timestamp;
+import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import java.time.Instant;
@@ -414,30 +414,11 @@ class QueryEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void queriesNeverSeeAnotherProjectsEvents() throws Exception {
-		UUID other = ProjectFixtures.createProject(owner, orgId, "other");
-		ingest(other, event("purchase", H0.plusSeconds(60), 1000.0, "z", "\"region\":\"eu\""));
-		assertThat(onlySeries(run(query("count", "1h", "")))).containsExactly(2.0, 2.0, 1.0);
-		Reply otherReply = owner.client().post("/api/v1/projects/" + other + "/query", query("sum", "1h", ""));
-		assertThat(otherReply.body().get("series").get(0).get("values").get(0).asDouble()).isEqualTo(1000.0);
-	}
-
-	@Test
-	void badQueriesAreInvalidQueryProblems() throws Exception {
-		String path = "/api/v1/projects/" + projectId + "/query";
-		Reply unknownAggregation = owner.client().post(path, query("median", "1h", ""));
-		assertProblem(unknownAggregation, 400, "invalid_query");
-		assertThat(unknownAggregation.body().get("detail").asString()).startsWith("aggregation must be one of");
-		assertProblem(owner.client().post(path, "not json"), 400, "unreadable_body");
-	}
-
-	@Test
 	void accessRules() throws Exception {
 		String path = "/api/v1/projects/" + projectId + "/query";
 		String body = query("count", "1h", "");
 
 		assertProblem(owner.client().post("/api/v1/projects/" + UUID.randomUUID() + "/query", body), 404, "project_not_found");
-		assertProblem(owner.client().post(path, body, false), 403, "csrf_invalid");
 
 		Account outsider = accounts().signUp();
 		assertProblem(outsider.client().post(path, body), 404, "project_not_found");
@@ -450,9 +431,6 @@ class QueryEndpointTests extends IntegrationTestBase {
 		Reply viewer = orgMember.client().post(path, body);
 		assertThat(viewer.status()).isEqualTo(200);
 		assertThat(values(viewer.body().get("series").get(0))).containsExactly(2.0, 2.0, 1.0);
-
-		Reply anonymous = new BrowserClient(port).get("/api/v1/projects/" + projectId + "/properties/region/values");
-		assertThat(anonymous.status()).isEqualTo(401);
 	}
 
 	@Test

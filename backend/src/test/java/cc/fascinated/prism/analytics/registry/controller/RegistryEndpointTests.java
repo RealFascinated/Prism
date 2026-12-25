@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.registry.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static cc.fascinated.prism.support.TestJson.texts;
 
 import cc.fascinated.prism.analytics.registry.service.PropertyRegistryService;
 import cc.fascinated.prism.support.AccountFixtures.Account;
@@ -9,8 +10,6 @@ import cc.fascinated.prism.support.EventFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,14 +56,6 @@ class RegistryEndpointTests extends IntegrationTestBase {
 		Reply reply = owner.client().get("/api/v1/projects/" + projectId + path);
 		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
 		return reply.body();
-	}
-
-	private static List<String> texts(JsonNode array, String field) {
-		List<String> values = new ArrayList<>();
-		for (JsonNode element : array) {
-			values.add(element.get(field).asString());
-		}
-		return values;
 	}
 
 	@Test

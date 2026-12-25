@@ -3,7 +3,7 @@ package cc.fascinated.prism.minecraft.velocity;
 import cc.fascinated.prism.client.collector.CollectorOptions;
 import cc.fascinated.prism.minecraft.build.PluginVersion;
 import cc.fascinated.prism.minecraft.config.DiskConfigStore;
-import cc.fascinated.prism.minecraft.config.VelocityConfig;
+import cc.fascinated.prism.minecraft.config.ProxyConfig;
 import cc.fascinated.prism.minecraft.destination.PrismClientDestination;
 import cc.fascinated.prism.minecraft.lifecycle.PluginActivity;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
@@ -43,7 +43,7 @@ public final class PrismVelocity {
 	private final ProxyServer proxy;
 	private final Logger logger;
 	private final Path dataDirectory;
-	private PluginRuntime<VelocityConfig> runtime;
+	private PluginRuntime<ProxyConfig> runtime;
 	private NetworkListener network;
 	private volatile ProxyOnlineCollector online;
 	private UpdateService updates;
@@ -59,8 +59,8 @@ public final class PrismVelocity {
 	public void onInitialize(ProxyInitializeEvent event) {
 		VelocityLog log = new VelocityLog(logger);
 		VelocityScheduler scheduler = new VelocityScheduler(proxy.getScheduler(), this);
-		PluginPlatform<VelocityConfig> platform = new PluginPlatform<>(
-			VelocityConfig.class,
+		PluginPlatform<ProxyConfig> platform = new PluginPlatform<>(
+			ProxyConfig.class,
 			new DiskConfigStore(dataDirectory.resolve("config.yml")),
 			scheduler,
 			this::openDestination,
@@ -96,7 +96,7 @@ public final class PrismVelocity {
 		return EventTask.resumeWhenComplete(runtime.disable());
 	}
 
-	private PrismClientDestination openDestination(VelocityConfig config) {
+	private PrismClientDestination openDestination(ProxyConfig config) {
 		PrismClientDestination destination = PrismClientDestination.open(config,
 			error -> logger.warn("Prism connection problem: {}", error.message()));
 		ProxyOnlineCollector collector = new ProxyOnlineCollector(network::onlineCount, runtime::exportsEnabled);

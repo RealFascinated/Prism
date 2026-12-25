@@ -37,7 +37,6 @@ public class ReplayInput {
 		+ "FROM events WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
 		+ "AND actor_id = {actorId:String} AND timestamp >= fromUnixTimestamp64Milli({from:Int64}) "
 		+ "AND timestamp < fromUnixTimestamp64Milli({until:Int64}) "
-		+ "AND timestamp >= fromUnixTimestamp64Milli({floor:Int64}) "
 		+ "AND received_at < fromUnixTimestamp64Milli({horizon:Int64}) "
 		+ "AND (empty({names:Array(String)}) OR has({names:Array(String)}, event_name)) "
 		+ "ORDER BY timestamp LIMIT {limit:UInt64}";
@@ -79,16 +78,15 @@ public class ReplayInput {
 
 		long cursor = floor;
 		while (true) {
-			List<Row> page = readPage(projectId, actorKind, actorId, filter, cursor, horizon + 1, floor, horizon,
-				PAGE_SIZE_LIMIT);
+			List<Row> page = readPage(projectId, actorKind, actorId, filter, cursor, horizon + 1, horizon, PAGE_SIZE_LIMIT);
 			if (page.size() < PAGE_SIZE_LIMIT) {
 				feed(lanes, page);
 				break;
 			}
 			long lastAt = page.getLast().at();
 			if (page.getFirst().at() == lastAt) {
-				List<Row> wholeGroup = readPage(projectId, actorKind, actorId, filter, lastAt, lastAt + 1, floor,
-					horizon, Long.MAX_VALUE);
+				List<Row> wholeGroup = readPage(projectId, actorKind, actorId, filter, lastAt, lastAt + 1, horizon,
+					Long.MAX_VALUE);
 				feed(lanes, wholeGroup);
 				cursor = lastAt + 1;
 				continue;
@@ -119,10 +117,10 @@ public class ReplayInput {
 	}
 
 	private List<Row> readPage(UUID projectId, String actorKind, String actorId, List<String> names, long from,
-		long until, long floor, long horizon, long limit) {
+		long until, long horizon, long limit) {
 		List<Row> rows = new ArrayList<>();
 		for (GenericRecord record : client.queryAll(PAGE_QUERY, Map.of("projectId", projectId.toString(),
-			"actorKind", actorKind, "actorId", actorId, "names", names, "from", from, "until", until, "floor", floor,
+			"actorKind", actorKind, "actorId", actorId, "names", names, "from", from, "until", until,
 			"horizon", horizon, "limit", limit), ClickHouseQuerySettings.withoutStatistics())) {
 			rows.add(new Row(record.getLong("at_ms"), record.getLong("received_ms"), record.getString("event_name"),
 				ReplayEvent.canonicalProperties(decodeProperties(record.getString("properties_json")))));

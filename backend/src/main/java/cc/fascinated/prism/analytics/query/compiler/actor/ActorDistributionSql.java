@@ -20,9 +20,6 @@ public final class ActorDistributionSql {
 	/** Days after a first session ends that its follow-up is watched for a second session. */
 	public static final long FOLLOW_UP_DAYS = 7L;
 
-	/** One UTC day in milliseconds. */
-	private static final long DAY_MILLIS = 86_400_000L;
-
 	/** One UTC hour in milliseconds, the unit of the activity grid. */
 	private static final long HOUR_MILLIS = 3_600_000L;
 
@@ -40,8 +37,10 @@ public final class ActorDistributionSql {
 		+ "SELECT actor_id, argMin((left_censored, incomplete, close_reason, estimated, connected_ms), "
 		+ "(start_ms, stream_id)) AS first FROM visible_sessions GROUP BY actor_id))";
 
-	private ActorDistributionSql() {
-	}
+	/** The first-session counts that every first-session statement starts its select list with. */
+	private static final String FIRST_SESSION_COUNTS = "SELECT toInt64(countIf(left_censored = 1)) AS censored, "
+		+ "toInt64(countIf(is_settled = 0 AND left_censored = 0)) AS pending, "
+		+ "toInt64(countIf(is_settled = 1)) AS eligible, toInt64(countIf(is_settled = 1 AND estimated = 1)) AS estimated";
 
 	/**
 	 * Builds the statement of one distribution for a bound plan. The statement returns one row for the duration measures
@@ -77,9 +76,7 @@ public final class ActorDistributionSql {
 	 */
 	private static String firstSessionBuckets(ActorPlan plan, List<Long> edges) {
 		return "WITH " + ActorSessionSql.versions(plan, "reportFromMs", "reportToMs", FIRST_SESSION_COLUMNS) + ", "
-			+ SETTLED_FIRSTS + " SELECT toInt64(countIf(left_censored = 1)) AS censored, "
-			+ "toInt64(countIf(is_settled = 0 AND left_censored = 0)) AS pending, "
-			+ "toInt64(countIf(is_settled = 1)) AS eligible, toInt64(countIf(is_settled = 1 AND estimated = 1)) AS estimated"
+			+ SETTLED_FIRSTS + " " + FIRST_SESSION_COUNTS
 			+ bucketColumns(edges, "is_settled = 1", "connected_ms")
 			+ " FROM first_sessions";
 	}
@@ -89,9 +86,7 @@ public final class ActorDistributionSql {
 	 */
 	private static String earlyDropoff(ActorPlan plan) {
 		return "WITH " + ActorSessionSql.versions(plan, "reportFromMs", "reportToMs", FIRST_SESSION_COLUMNS) + ", "
-			+ SETTLED_FIRSTS + " SELECT toInt64(countIf(left_censored = 1)) AS censored, "
-			+ "toInt64(countIf(is_settled = 0 AND left_censored = 0)) AS pending, "
-			+ "toInt64(countIf(is_settled = 1)) AS eligible, toInt64(countIf(is_settled = 1 AND estimated = 1)) AS estimated, "
+			+ SETTLED_FIRSTS + " " + FIRST_SESSION_COUNTS + ", "
 			+ "toInt64(countIf(is_settled = 1 AND connected_ms < " + RetentionMatrixSql.DROPPED_OFF_MILLIS + ")) AS dropped "
 			+ "FROM first_sessions";
 	}
@@ -104,7 +99,7 @@ public final class ActorDistributionSql {
 	 *         from them, so a zero-length session never follows itself.
 	 */
 	private static String secondSessionGap(ActorPlan plan, List<Long> edges) {
-		String followUpSpan = String.valueOf(FOLLOW_UP_DAYS * DAY_MILLIS);
+		String followUpSpan = String.valueOf(FOLLOW_UP_DAYS * ActorSql.DAY_MILLIS);
 		return "WITH " + ActorSessionSql.versions(plan, "reportFromMs", "followToMs",
 				List.of("stream_id", "left_censored", "incomplete", "close_reason")) + ", "
 			+ "per_actor AS (SELECT actor_id, arraySort(groupArray(start_ms)) AS starts, "

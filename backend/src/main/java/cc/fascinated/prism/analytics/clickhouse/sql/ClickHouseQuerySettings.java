@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.clickhouse.sql;
 
+import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import com.clickhouse.client.api.query.QuerySettings;
 import com.clickhouse.data.ClickHouseFormat;
 import java.time.Duration;
@@ -34,6 +35,17 @@ public final class ClickHouseQuerySettings {
 			.serverSetting("max_rows_to_read", Long.toString(maxRowsToRead))
 			.serverSetting("wait_end_of_query", "1")
 			.serverSetting("log_comment", QUERY_LOG_COMMENT);
+	}
+
+	/**
+	 * Builds the guardrails from the configured query limits.
+	 *
+	 * @param properties the configured query limits
+	 * @return the settings to run one read with
+	 * @see #guardrails(Duration, long, long)
+	 */
+	public static QuerySettings guardrails(QueryProperties properties) {
+		return guardrails(properties.maxExecutionTime(), properties.maxMemoryUsage(), properties.maxRowsToRead());
 	}
 
 	/**

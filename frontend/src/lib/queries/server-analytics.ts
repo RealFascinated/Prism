@@ -9,6 +9,7 @@ import {
 import { queryKeys } from "./keys"
 import { isDeletedServer } from "./server-deletion"
 import type { MinecraftServer } from "./servers"
+import { numberOrNull } from "../numbers"
 
 /** Two missed registrations, five minutes apart, make a server stale. */
 export const serverStaleMilliseconds = 10 * 60 * 1000
@@ -34,9 +35,7 @@ export const telemetryMetrics: ServerMetric[] = [
 	serverMetric.mspt,
 ]
 
-export function onlineCountsByServer(
-	answer: GameAnalyticsResponse | undefined
-) {
+function onlineCountsByServer(answer: GameAnalyticsResponse | undefined) {
 	const counts = new Map<string, number | null>()
 	for (const series of answer?.presence?.series ?? []) {
 		const serverId = series.group?.server
@@ -192,11 +191,6 @@ export function resolveAt(
 	return resolved
 }
 
-/** A finite number, or null when the answer holds no usable value for the bucket or server. */
-function finiteOrNull(value: unknown): number | null {
-	return typeof value === "number" && Number.isFinite(value) ? value : null
-}
-
 /**
  * The latest value of each server in a table answer, keyed by server ID. A server the answer
  * leaves out is absent from the map, so callers show it as unknown.
@@ -210,7 +204,7 @@ export function latestByServer(
 	for (const row of response.rows ?? []) {
 		const [serverId, value] = row
 		if (typeof serverId === "string") {
-			latest.set(serverId, finiteOrNull(value))
+			latest.set(serverId, numberOrNull(value))
 		}
 	}
 	return latest
@@ -230,20 +224,10 @@ export function seriesByServer(
 		// The schema types every group key as present; a series from a query without `server` has none.
 		const serverId = series.group.server as string | undefined
 		if (serverId !== undefined) {
-			byServer.set(serverId, series.values.map(finiteOrNull))
+			byServer.set(serverId, series.values.map(numberOrNull))
 		}
 	}
 	return byServer
-}
-
-/**
- * Whether the answer left some servers out because the query hit its group cap. The page says so
- * instead of showing those servers as having no telemetry.
- *
- * @param response a telemetry answer
- */
-export function isTelemetryTruncated(response: GameAnalyticsResponse): boolean {
-	return response.truncated === true
 }
 
 /**
@@ -263,9 +247,7 @@ export function serverStatus(
 	if (server.archived_at) {
 		return "archived"
 	}
-	const lastSeenMilliseconds = server.last_seen
-		? Date.parse(server.last_seen)
-		: Number.NaN
+	const lastSeenMilliseconds = Date.parse(server.last_seen)
 	if (
 		!Number.isFinite(lastSeenMilliseconds) ||
 		nowMilliseconds - lastSeenMilliseconds > serverStaleMilliseconds
@@ -323,10 +305,7 @@ export function buildServerRows(
 	nowMilliseconds: number,
 	telemetry: ServerTelemetry
 ): ServerRow[] {
-	return servers.flatMap((server) => {
-		if (!server.id) {
-			return []
-		}
+	return servers.map((server) => {
 		const tickMetric = tickMetricOf(server.software)
 		const row: ServerRow = {
 			id: server.id,
@@ -346,7 +325,7 @@ export function buildServerRows(
 				? (telemetry.series[tickMetric]?.get(server.id) ?? [])
 				: [],
 		}
-		return [row]
+		return row
 	})
 }
 
@@ -394,7 +373,6 @@ export function softwareLabel(software: string): string {
 	return softwareLabels[software] ?? software
 }
 
-/** Labels of the status values the chips show. */
 export const serverStatusLabels: Record<ServerStatus, string> = {
 	reporting: "Reporting",
 	stale: "Stale",
@@ -592,12 +570,12 @@ export function serverAnalyticsQuery(
  *
  * @param response a table answer
  */
-export function tableRows(
+function tableRows(
 	response: GameAnalyticsResponse
 ): { keys: unknown[]; value: number | null }[] {
 	return (response.rows ?? []).map((row) => ({
 		keys: row.slice(0, -1),
-		value: finiteOrNull(row[row.length - 1]),
+		value: numberOrNull(row[row.length - 1]),
 	}))
 }
 
@@ -635,18 +613,6 @@ export function showsVisitNotice(
  */
 export function reportingServerCount(response: GameAnalyticsResponse): number {
 	return tableRows(response).filter((row) => (row.value ?? 0) > 0).length
-}
-
-/**
- * The online gauge a server's own telemetry reads: a proxy reports its proxy count, a backend its
- * player count.
- *
- * @param software the software the server registered with
- */
-export function onlineGaugeOf(software: string | undefined): string {
-	return isProxySoftware(software)
-		? serverGauge.proxyOnline
-		: serverGauge.online
 }
 
 /**

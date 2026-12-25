@@ -15,7 +15,6 @@ import cc.fascinated.prism.common.time.TimeRanges.Range;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.ActorKindFixtures;
-import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.EventFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
@@ -78,8 +77,8 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void playerSearchRanksExactNamesAndScopesPartialNamesAndIdsToTheProject() throws Exception {
-		UUID project = createMinecraftProject("search");
-		UUID other = createMinecraftProject("other");
+		UUID project = ProjectFixtures.createProject(owner, orgId, "search", "search", null, "minecraft");
+		UUID other = ProjectFixtures.createProject(owner, orgId, "other", "other", null, "minecraft");
 		registerServer(project, SERVER_UUID);
 		registerServer(other, SERVER_UUID);
 		Instant observed = now.minus(1, ChronoUnit.HOURS);
@@ -143,7 +142,7 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void thePartitionKeyAndRevisionAreLeftOutOfTheTraits() throws Exception {
-		UUID minecraftProjectId = createMinecraftProject("minecraft");
+		UUID minecraftProjectId = ProjectFixtures.createProject(owner, orgId, "minecraft", "minecraft", null, "minecraft");
 		registerServer(minecraftProjectId, SERVER_UUID);
 		ingest(minecraftProjectId, playerTrait(PLAYER_UUID, now.minus(1, ChronoUnit.HOURS)));
 
@@ -154,8 +153,8 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void theActivityIsReadFromTheActorsSessionsAndAbsentWithoutThem() throws Exception {
-		UUID minecraftProjectId = createMinecraftProject("activity");
-		UUID otherProjectId = createMinecraftProject("other-activity");
+		UUID minecraftProjectId = ProjectFixtures.createProject(owner, orgId, "activity", "activity", null, "minecraft");
+		UUID otherProjectId = ProjectFixtures.createProject(owner, orgId, "other-activity", "other-activity", null, "minecraft");
 		registerServer(minecraftProjectId, SERVER_UUID);
 		ingest(minecraftProjectId, playerTrait(PLAYER_UUID, now.minus(1, ChronoUnit.HOURS)),
 			playerTrait(QUIET_UUID, now.minus(1, ChronoUnit.HOURS)));
@@ -193,7 +192,7 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void regressionPlayerHistoryDropsDuplicateProxyVisitsButKeepsSwitches() throws Exception {
-		UUID project = createMinecraftProject("switches");
+		UUID project = ProjectFixtures.createProject(owner, orgId, "switches", "switches", null, "minecraft");
 		buildActivityCoverage(project);
 		Instant start = now.minus(2, ChronoUnit.HOURS);
 		Instant transfer = start.plusSeconds(600);
@@ -214,7 +213,7 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void playerHistoryClipsBothEndsAndKeepsServerVisitsOutOfNetworkHours() throws Exception {
-		UUID project = createMinecraftProject("history");
+		UUID project = ProjectFixtures.createProject(owner, orgId, "history", "history", null, "minecraft");
 		buildActivityCoverage(project);
 		Instant boundary = now.truncatedTo(ChronoUnit.HOURS).minus(2, ChronoUnit.HOURS);
 		Instant start = boundary.minusSeconds(3600);
@@ -255,8 +254,8 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void thePlaytimeRankingOrdersByConnectedTimeLimitsAndNarrowsToAServer() throws Exception {
-		UUID minecraftProjectId = createMinecraftProject("ranking");
-		UUID otherProjectId = createMinecraftProject("other-ranking");
+		UUID minecraftProjectId = ProjectFixtures.createProject(owner, orgId, "ranking", "ranking", null, "minecraft");
+		UUID otherProjectId = ProjectFixtures.createProject(owner, orgId, "other-ranking", "other-ranking", null, "minecraft");
 		registerServer(minecraftProjectId, SERVER_UUID);
 		ingest(minecraftProjectId, playerTrait(PLAYER_UUID, now.minus(1, ChronoUnit.HOURS)),
 			playerTrait(QUIET_UUID, now.minus(1, ChronoUnit.HOURS)));
@@ -304,7 +303,7 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 
 	@Test
 	void theRetentionRankingOrdersGroupsLimitsAndRejectsABadLimit() throws Exception {
-		UUID minecraftProjectId = createMinecraftProject("retention-ranking");
+		UUID minecraftProjectId = ProjectFixtures.createProject(owner, orgId, "retention-ranking", "retention-ranking", null, "minecraft");
 		activityNames.publish(minecraftProjectId, "player", 1, packs.require("minecraft").presets().get("minecraft"));
 		LocalDate cohortDay = LocalDate.ofInstant(now, ZoneOffset.UTC).minusDays(20);
 		seedCountryEntrants(minecraftProjectId, "FR", 20, 12, cohortDay);
@@ -381,19 +380,10 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 			"{}");
 	}
 
-	private UUID createMinecraftProject(String slug) throws Exception {
-		Reply created = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
-			"{\"name\":\"" + slug + "\",\"slug\":\"" + slug + "\",\"type\":\"minecraft\"}");
-		assertThat(created.status()).isEqualTo(201);
-		return UUID.fromString(created.body().get("id").asString());
-	}
-
 	private void registerServer(UUID minecraftProjectId, String serverId) throws Exception {
 		String serverKey = ProjectFixtures.apiKey(jdbcTemplate, minecraftProjectId, null, "SECRET", false,
 			new String[0]).key();
-		Reply registered = new BrowserClient(port).withHeader("Authorization", "Bearer " + serverKey)
-			.put("/api/v1/servers/" + serverId + "/registration",
-				"{\"name\":\"lobby\",\"software\":\"paper\",\"plugin_version\":\"1.0.0\",\"game_version\":\"1.21.4\"}");
+		Reply registered = ProjectFixtures.registerServer(port, serverKey, serverId);
 		assertThat(registered.status()).as(String.valueOf(registered.body())).isEqualTo(200);
 	}
 
@@ -420,19 +410,6 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 		ActorKindFixtures.backfillActivityMonths(backfill, minecraftProjectId, "player", retentionDays, now);
 	}
 
-	/**
-	 * Builds one stored session version of a player at revision one, connected for its whole length and closed by a quit.
-	 *
-	 * @param projectId   the project the session belongs to
-	 * @param playerId    the player
-	 * @param streamId    the stream the session came from
-	 * @param scope       the scope the session counts at
-	 * @param partitionKey the partition, or the empty string at actor scope
-	 * @param start       the session start
-	 * @param end         the session end
-	 * @param activeRanges the ranges the player was active within the session
-	 * @return the stored version
-	 */
 	private static SessionRow session(UUID projectId, String playerId, String streamId, Scope scope, String partitionKey,
 		Instant start, Instant end, List<Range> activeRanges) {
 		List<Range> connectedRanges = List.of(new Range(start.toEpochMilli(), end.toEpochMilli()));

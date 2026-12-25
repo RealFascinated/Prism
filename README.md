@@ -6,11 +6,11 @@ A personal, self-hosted analytics app. Clients send events to Prism, which store
 
 - `backend/`: Spring Boot app (Gradle, Java 25)
 - `frontend/`: TanStack Start SSR app (bun)
-- `clients/`: generated TypeScript client and the ingest-only Java client
-- `docker/`: Dockerfiles and `compose.dev.yml`
+- `clients/`: the TypeScript and ingest-only Java clients, with shared test vectors
+- `docker/`: `compose.dev.yml`, bench and seed compose files, and ClickHouse config (the Dockerfiles live in `backend/` and `frontend/`)
 - `benchmarks/`: load and data generator, benchmark suite
 - `mcp-eval/`: eval script for the MCP server (not part of CI)
-- `plans/`: design docs
+- `docs/plans/`: design docs
 
 ## Local development
 
@@ -25,4 +25,4 @@ Connect an AI assistant to Prism with the [MCP server](docs/mcp.md).
 
 Move old events to S3 with [tiered ClickHouse storage](docs/clickhouse-storage.md).
 
-Design docs start at [plans/overview.md](plans/overview.md).
+Design docs start at [docs/plans/game-analytics](docs/plans/game-analytics/00-index.md).

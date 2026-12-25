@@ -84,9 +84,13 @@ export function parseArguments(argv: string[]): BenchArguments {
 	}
 	const smoke = values.smoke;
 	const quick = values.quick;
+	const runs = numberOption(values.runs, "runs") ?? (quick ? QUICK.runs : smoke ? 1 : 3);
+	if (!Number.isInteger(runs)) {
+		throw new Error("--runs must be a whole number");
+	}
 	return {
 		target: positionals[0],
-		runs: numberOption(values.runs, "runs") ?? (quick ? QUICK.runs : smoke ? 1 : 3),
+		runs,
 		cooldownSeconds: numberOption(values.cooldown, "cooldown") ?? (quick ? QUICK.cooldownSeconds : smoke ? 2 : 30),
 		sizes: quick ? [QUICK.size] : values.size === "all" ? PROJECT_SIZES : [values.size as ProjectSize],
 		quick,

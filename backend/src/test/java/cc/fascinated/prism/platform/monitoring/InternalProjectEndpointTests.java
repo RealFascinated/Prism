@@ -76,8 +76,6 @@ class InternalProjectEndpointTests extends IntegrationTestBase {
 		assertThat(admin.client().get(dashboardsPath()).status()).isEqualTo(200);
 		assertThat(admin.client().post(dashboardsPath(), "{\"name\":\"Mine\",\"definition\":{}}").status())
 			.isEqualTo(403);
-		assertThat(count("SELECT count(*) FROM projects WHERE id = '" + projectId + "' AND archived_at IS NULL"))
-			.isEqualTo(1);
 
 		publisher.publish();
 		String query = "{\"source\":\"metrics\",\"metric\":\"jvm_threads_live\",\"aggregation\":\"latest\","

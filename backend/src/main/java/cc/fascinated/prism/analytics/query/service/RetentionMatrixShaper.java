@@ -27,9 +27,6 @@ final class RetentionMatrixShaper {
 	/** The group state of the value split's ranked values; the value itself names the group. */
 	private static final String VALUE_STATE = "value";
 
-	private RetentionMatrixShaper() {
-	}
-
 	/**
 	 * Lists the acquisition periods that lie wholly inside the range. A week starts on Monday and a month on its first day;
 	 * a period that begins before {@code firstDay} or ends after {@code lastDay} is left out, so a partial period is never

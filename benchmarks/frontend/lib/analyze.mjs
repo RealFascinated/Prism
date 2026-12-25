@@ -5,12 +5,24 @@ const compressibleMime = /^(text\/|application\/(javascript|json|.*\+json|xml)|i
 const shortUrl = (url) => url.replace(/^https?:\/\/[^/]+/, "").slice(0, 90)
 
 function resourceKind(request) {
-	if (request.type === "Document") return "document"
-	if (request.type === "Script") return "script"
-	if (request.type === "Stylesheet") return "stylesheet"
-	if (request.type === "Font") return "font"
-	if (request.type === "Image") return "image"
-	if (request.type === "Fetch" || request.type === "XHR") return "api"
+	if (request.type === "Document") {
+		return "document"
+	}
+	if (request.type === "Script") {
+		return "script"
+	}
+	if (request.type === "Stylesheet") {
+		return "stylesheet"
+	}
+	if (request.type === "Font") {
+		return "font"
+	}
+	if (request.type === "Image") {
+		return "image"
+	}
+	if (request.type === "Fetch" || request.type === "XHR") {
+		return "api"
+	}
 	return "other"
 }
 
@@ -72,7 +84,7 @@ export function summarizeNetwork(requestMap, originSeconds) {
 	}
 	const duplicates = [...groups.values()].filter((group) => group.length > 1).map((group) => ({ path: group[0].path, count: group.length }))
 	const queryCalls = api.filter((call) => call.path.includes("/query"))
-	const sortedStarts = api.map((call) => call.startMs).sort((a, b) => a - b)
+	const sortedStarts = api.map((call) => call.startMs).sort((first, second) => first - second)
 	let waves = sortedStarts.length ? 1 : 0
 	for (let index = 1; index < sortedStarts.length; index++) {
 		if (sortedStarts[index] - sortedStarts[index - 1] > 300) {
@@ -118,7 +130,7 @@ export function computeTti({ fcp, longTasks, requests, observedUntil }) {
 	}
 	const intervals = requests.filter((request) => request.endMs != null).map((request) => [request.startMs, request.endMs])
 	const inflightAt = (time) => intervals.filter(([start, end]) => start <= time && end > time).length
-	const tasks = [...longTasks].sort((a, b) => a.start - b.start)
+	const tasks = [...longTasks].sort((first, second) => first.start - second.start)
 	let candidate = fcp
 	for (;;) {
 		const windowEnd = candidate + 5000
@@ -147,14 +159,22 @@ const SCRIPT = new Set(["FunctionCall", "EvaluateScript", "v8.compile", "v8.run"
 const RENDER = new Set(["UpdateLayoutTree", "Layout", "ScheduleStyleRecalculation", "RecalculateStyles", "LocalFrameView::performLayout", "LocalFrameView::RunPrePaintLifecyclePhase", "IntersectionObserverController::computeIntersections", "ResizeObserver", "UpdateLayer", "ComputeIntersections"])
 const PAINT = new Set(["PrePaint", "Paint", "Layerize", "Commit", "CompositeLayers", "UpdateLayoutTreePaint", "RasterTask", "Decode Image", "ImageDecodeTask", "Layout.PaintAndUpdateAfterNative"])
 const LOADING = new Set(["ParseHTML", "ResourceReceiveResponse", "ResourceReceivedData", "ResourceSendRequest", "XHRReadyStateChange", "ParseAuthorStyleSheet", "ResourceChangePriority", "ResourceWillSendRequest"])
-const GC = new Set(["MinorGC", "MajorGC", "V8.GC_MC_BACKGROUND_MARKING", "BlinkGC.AtomicPhase", "V8.GCScavenger"])
-
 function categoryOf(name) {
-	if (GC.has(name) || name.startsWith("V8.GC") || name.includes("GC")) return "gc"
-	if (SCRIPT.has(name)) return "scripting"
-	if (RENDER.has(name)) return "rendering"
-	if (PAINT.has(name)) return "painting"
-	if (LOADING.has(name)) return "loading"
+	if (name.includes("GC")) {
+		return "gc"
+	}
+	if (SCRIPT.has(name)) {
+		return "scripting"
+	}
+	if (RENDER.has(name)) {
+		return "rendering"
+	}
+	if (PAINT.has(name)) {
+		return "painting"
+	}
+	if (LOADING.has(name)) {
+		return "loading"
+	}
 	return "other"
 }
 
@@ -165,8 +185,12 @@ export function analyzeTrace(path, { fromTs, toTs } = {}) {
 	const processNames = new Map()
 	const threadNames = new Map()
 	for (const event of events) {
-		if (event.ph === "M" && event.name === "process_name") processNames.set(event.pid, event.args.name)
-		if (event.ph === "M" && event.name === "thread_name") threadNames.set(`${event.pid}:${event.tid}`, event.args.name)
+		if (event.ph === "M" && event.name === "process_name") {
+			processNames.set(event.pid, event.args.name)
+		}
+		if (event.ph === "M" && event.name === "thread_name") {
+			threadNames.set(`${event.pid}:${event.tid}`, event.args.name)
+		}
 	}
 	const inWindow = (event) => (fromTs == null || event.ts >= fromTs) && (toTs == null || event.ts <= toTs)
 	const complete = events.filter((event) => event.ph === "X" && inWindow(event))
@@ -176,10 +200,10 @@ export function analyzeTrace(path, { fromTs, toTs } = {}) {
 			rendererMain.set(event.pid, (rendererMain.get(event.pid) ?? 0) + 1)
 		}
 	}
-	const rendererPid = [...rendererMain.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
+	const rendererPid = [...rendererMain.entries()].sort((first, second) => second[1] - first[1])[0]?.[0]
 	const onMain = complete.filter((event) => event.pid === rendererPid && threadNames.get(`${event.pid}:${event.tid}`) === "CrRendererMain")
 	const taskUs = onMain.filter((event) => event.name === "ThreadControllerImpl::RunTask").reduce((sum, event) => sum + event.dur, 0)
-	const mainEvents = onMain.filter((event) => event.name !== "ThreadControllerImpl::RunTask" && event.cat !== "toplevel" && !event.cat.includes("toplevel")).sort((a, b) => a.ts - b.ts || b.dur - a.dur)
+	const mainEvents = onMain.filter((event) => event.name !== "ThreadControllerImpl::RunTask" && event.cat !== "toplevel" && !event.cat.includes("toplevel")).sort((first, second) => first.ts - second.ts || second.dur - first.dur)
 	const nameTotals = {}
 
 	const selfMs = { scripting: 0, rendering: 0, painting: 0, loading: 0, gc: 0, other: 0 }
@@ -223,15 +247,15 @@ export function analyzeTrace(path, { fromTs, toTs } = {}) {
 	const browserPid = [...processNames.entries()].find(([, name]) => name === "Browser")?.[0]
 	const browserThreads = browserPid ? threadBusy(browserPid, (name) => /CrBrowserMain|Viz|Compositor/.test(name)) : {}
 
-	const drawTimes = events.filter((event) => inWindow(event) && (event.name === "Display::DrawAndSwap" || event.name === "DrawFrame") && event.ph !== "M").map((event) => event.ts).sort((a, b) => a - b)
-	const drawAndSwap = events.filter((event) => inWindow(event) && event.name === "Display::DrawAndSwap").map((event) => event.ts).sort((a, b) => a - b)
+	const drawTimes = events.filter((event) => inWindow(event) && (event.name === "Display::DrawAndSwap" || event.name === "DrawFrame") && event.ph !== "M").map((event) => event.ts).sort((first, second) => first - second)
+	const drawAndSwap = events.filter((event) => inWindow(event) && event.name === "Display::DrawAndSwap").map((event) => event.ts).sort((first, second) => first - second)
 	const frameTimes = drawAndSwap.length > 2 ? drawAndSwap : drawTimes
 	const gaps = frameTimes.slice(1).map((time, index) => (time - frameTimes[index]) / 1000)
 	const spanS = frameTimes.length > 1 ? (frameTimes.at(-1) - frameTimes[0]) / 1e6 : 0
 	const sum = (object) => Object.values(object).reduce((total, value) => total + value, 0)
 	return {
 		rendererMainBusyMs: taskUs / 1000,
-		otherTop: Object.entries(nameTotals).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, ms]) => [name, Math.round(ms)]),
+		otherTop: Object.entries(nameTotals).sort((first, second) => second[1] - first[1]).slice(0, 8).map(([name, ms]) => [name, Math.round(ms)]),
 		mainThreadSelfMs: selfMs,
 		gpuProcessBusyMs: sum(gpuThreads),
 		gpuThreadsMs: gpuThreads,
@@ -242,7 +266,7 @@ export function analyzeTrace(path, { fromTs, toTs } = {}) {
 		frameGapP95Ms: percentile(gaps, 0.95),
 		frameGapMaxMs: gaps.length ? Math.max(...gaps) : null,
 		gapsOver34ms: gaps.filter((gap) => gap > 34).length,
-		processes: Object.fromEntries([...processNames.entries()].map(([pid, name]) => [pid, name])),
+		processes: Object.fromEntries(processNames),
 		eventCount: events.length,
 	}
 }

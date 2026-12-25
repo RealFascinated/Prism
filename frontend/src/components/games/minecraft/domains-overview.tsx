@@ -19,7 +19,6 @@ import {
 	TableRow,
 } from "@/components/ui/table"
 import { withListedDomains } from "@/lib/domain-form"
-import { formatValue } from "@/lib/formats"
 import { unknownLabel } from "@/lib/game-values"
 import {
 	type DomainRow,
@@ -44,6 +43,7 @@ import type { TimeRange } from "@/lib/time-range"
 import {
 	ChartPanel,
 	TablePanel,
+	figure,
 	panelTableClassName,
 	processingMessage,
 } from "./page-kit"
@@ -133,7 +133,6 @@ export type DomainsOverviewProps = {
 	onAdd?: (host?: string) => void
 	onEdit?: (domainId: string) => void
 	onRemove?: (domainId: string) => void
-	tableTitle?: string
 	chartSize?: "main" | "default"
 }
 
@@ -157,7 +156,6 @@ export function DomainsOverview({
 	onAdd,
 	onEdit,
 	onRemove,
-	tableTitle = "Domain stats",
 	chartSize = "main",
 }: DomainsOverviewProps) {
 	const [sort, setSort] = useState<DomainSort>({
@@ -270,9 +268,6 @@ export function DomainsOverview({
 		)
 	}
 
-	const figure = (value: number | null) =>
-		value === null ? "–" : formatValue(value, "number", 0, locale)
-
 	const showChart = !(
 		hasNoDomains &&
 		trendQuery.isSuccess &&
@@ -331,7 +326,7 @@ export function DomainsOverview({
 			)}
 
 			<TablePanel
-				title={tableTitle}
+				title="Domain stats"
 				action={
 					canManageDomains && onAdd !== undefined ? (
 						<Button size="sm" onClick={() => onAdd()}>
@@ -407,14 +402,14 @@ export function DomainsOverview({
 												)}
 											</TableCell>
 											<TableCell className="text-right tabular-nums">
-												{figure(row.newPlayers)}
+												{figure(row.newPlayers, "number", 0, locale)}
 											</TableCell>
 											<TableCell className="text-right tabular-nums">
 												{row.retention === null ? (
 													<span>{domainRetentionText(row, locale)}</span>
 												) : (
 													<Hint
-														content={`${figure(row.returned)} of ${figure(row.eligible)} returned`}
+														content={`${figure(row.returned, "number", 0, locale)} of ${figure(row.eligible, "number", 0, locale)} returned`}
 													>
 														<span>{domainRetentionText(row, locale)}</span>
 													</Hint>

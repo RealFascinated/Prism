@@ -43,7 +43,7 @@ export type NetworkSectionProps = {
 }
 
 /** The query state a presence card passes to its GameQueryState. */
-type PresenceQueryState = {
+export type PresenceQueryState = {
 	isPending: boolean
 	error: unknown
 	refetch: () => unknown
@@ -89,7 +89,7 @@ export function presenceStateProps(
  * @param detail the line under a known figure
  * @param locale the page locale
  */
-export function presenceStat(
+function presenceStat(
 	label: string,
 	query: PresenceQueryState,
 	answer: GameAnalyticsResponse | undefined,
@@ -261,9 +261,7 @@ export function useSessionActivityStats(
 		),
 		refetchInterval: props.refetchInterval,
 	})
-	const figures = query.data
-		? tableFigures(query.data)
-		: new Map<string, number | null>()
+	const figures = tableFigures(query.data)
 	const valueOf = (metric: string) => figures.get(metric) ?? null
 	const item = (
 		label: string,

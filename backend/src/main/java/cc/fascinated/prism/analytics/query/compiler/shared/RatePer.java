@@ -26,10 +26,6 @@ public enum RatePer implements WireNamed {
 		return wireName;
 	}
 
-	public long seconds() {
-		return seconds;
-	}
-
 	/**
 	 * Checks {@code per}: it is required for a rate and meaningless for any other aggregation.
 	 *

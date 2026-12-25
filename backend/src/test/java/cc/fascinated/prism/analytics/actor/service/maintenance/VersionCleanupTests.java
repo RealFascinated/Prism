@@ -29,7 +29,7 @@ class VersionCleanupTests extends SessionStoreTestBase {
 	private static final long SECOND = 1000L;
 	private static final long NOW = BASE + 600 * SECOND;
 	private static final ActorBuildProperties PROPERTIES = new ActorBuildProperties(Duration.ofSeconds(30),
-		Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofMinutes(5), Duration.ofHours(1), true);
+		Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofMinutes(5), Duration.ofHours(1));
 
 	private final UUID projectId = UUID.randomUUID();
 	private final UUID otherProjectId = UUID.randomUUID();

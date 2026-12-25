@@ -17,13 +17,14 @@ export const queryKeys = {
 		["orgs", orgId, "audit-events", filters] as const,
 	adminMetrics: () => ["admin", "metrics"] as const,
 	adminGeo: () => ["admin", "geo"] as const,
-	project: (projectId: string) => ["projects", projectId] as const,
 	playerSearch: (projectId: string, query: string) =>
 		["projects", projectId, "player-search", query] as const,
 	actorKinds: (projectId: string) =>
 		["projects", projectId, "actor-kinds"] as const,
+	actorProfileAll: (projectId: string) =>
+		["projects", projectId, "actor-profile"] as const,
 	actorProfile: (projectId: string, kind: string, id: string) =>
-		["projects", projectId, "actor-profile", kind, id] as const,
+		[...queryKeys.actorProfileAll(projectId), kind, id] as const,
 	playerActivity: (projectId: string, playerId: string, range: unknown) =>
 		[
 			...queryKeys.actorProfile(projectId, "player", playerId),
@@ -37,6 +38,8 @@ export const queryKeys = {
 	projectMembers: (projectId: string) =>
 		["projects", projectId, "members"] as const,
 	projectPack: (projectId: string) => ["projects", projectId, "pack"] as const,
+	minecraftServerLists: (projectId: string) =>
+		["projects", projectId, "minecraft", "servers"] as const,
 	minecraftServers: (projectId: string, archived: boolean) =>
 		["projects", projectId, "minecraft", "servers", archived] as const,
 	minecraftProtocolVersions: () => ["minecraft", "protocol-versions"] as const,
@@ -105,8 +108,10 @@ export const queryKeys = {
 		["projects", projectId, "overview-dashboard"] as const,
 	dashboardPanels: (projectId: string, scopeKey: string) =>
 		["projects", projectId, "panels", scopeKey] as const,
+	gameAnalyticsAll: (projectId: string) =>
+		["projects", projectId, "game-analytics"] as const,
 	gameAnalytics: (projectId: string, request: unknown) =>
-		["projects", projectId, "game-analytics", request] as const,
+		[...queryKeys.gameAnalyticsAll(projectId), request] as const,
 	panel: (
 		projectId: string,
 		scopeKey: string,

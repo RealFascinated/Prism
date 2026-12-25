@@ -1,6 +1,9 @@
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { GamePageToolbar } from "@/components/game-page-toolbar"
+import {
+	GamePageToolbar,
+	useGameAnalyticsRefresh,
+} from "@/components/game-page-toolbar"
 import { useLocale } from "@/components/locale-provider"
 import type { PackPageProps } from "@/lib/pack-pages"
 import { minecraftDomainsQuery } from "@/lib/queries/domains"
@@ -9,14 +12,13 @@ import {
 	resolveGameRange,
 } from "@/lib/queries/game-page"
 import { queryKeys } from "@/lib/queries/keys"
-import { minecraftServersQuery } from "@/lib/queries/servers"
+import { useMinecraftServers } from "@/lib/queries/servers"
 import { shiftTimeRange } from "@/lib/time-range"
 import { DomainDialog, DomainRemoveDialog } from "./domain-dialog"
 import { DomainsOverview } from "./domains-overview"
 import { PageColumn } from "./page-kit"
 import { ServerSelect, serverOptionsOf } from "./server-select"
 
-/** The dialog open on the page: adding a domain for a host, or editing a listed domain. */
 type DomainDialogTarget =
 	{ kind: "add"; host: string } | { kind: "edit"; domainId: string }
 
@@ -47,12 +49,8 @@ export function DomainsPage({
 	const [removingId, setRemovingId] = useState<string | null>(null)
 
 	const domainsQuery = useQuery(minecraftDomainsQuery(projectId))
-	const activeServers = useQuery(minecraftServersQuery(projectId, false))
-	const archivedServers = useQuery(minecraftServersQuery(projectId, true))
-	const serverOptions = serverOptionsOf([
-		...(activeServers.data ?? []),
-		...(archivedServers.data ?? []),
-	])
+	const { servers } = useMinecraftServers(projectId)
+	const serverOptions = serverOptionsOf(servers)
 	const listedDomains = domainsQuery.data ?? []
 	const editedDomain =
 		dialogTarget?.kind === "edit"
@@ -62,13 +60,13 @@ export function DomainsPage({
 		(domain) => domain.id === removingId
 	)
 
-	const gameAnalyticsKey = ["projects", projectId, "game-analytics"] as const
-	const analyticsFetching = useIsFetching({ queryKey: gameAnalyticsKey }) > 0
+	const { loading: analyticsFetching, refresh: refreshAnalytics } =
+		useGameAnalyticsRefresh(projectId)
 	const domainsFetching =
 		useIsFetching({ queryKey: queryKeys.minecraftDomains(projectId) }) > 0
 	const loading = analyticsFetching || domainsFetching
 	const refreshAll = () => {
-		void queryClient.invalidateQueries({ queryKey: gameAnalyticsKey })
+		refreshAnalytics()
 		void queryClient.invalidateQueries({
 			queryKey: queryKeys.minecraftDomains(projectId),
 		})

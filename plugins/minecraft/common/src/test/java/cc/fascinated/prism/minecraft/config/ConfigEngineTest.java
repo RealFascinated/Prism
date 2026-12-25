@@ -1,10 +1,9 @@
 package cc.fascinated.prism.minecraft.config;
 
-import cc.fascinated.prism.minecraft.platform.PluginLog;
 import cc.fascinated.prism.minecraft.status.PluginFault;
-import java.io.IOException;
+import cc.fascinated.prism.minecraft.support.MemoryConfigStore;
+import cc.fascinated.prism.minecraft.support.PluginHarness;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -33,53 +32,53 @@ final class ConfigEngineTest {
 
 	@Test
 	void testMissingKeysAreInsertedWithTheirCommentsAndRequiredOnesReported() {
-		MemoryStore store = new MemoryStore(null);
+		MemoryConfigStore store = new MemoryConfigStore(null);
 
-		ConfigLoad<PaperConfig> load = PluginConfigEngine.load(PaperConfig.class, store, new RecordingLog());
+		ConfigLoad<PaperConfig> load = PluginConfigEngine.load(PaperConfig.class, store, new PluginHarness.RecordingLog());
 
 		Assertions.assertNull(load.root());
 		Assertions.assertEquals(List.of("prism.api-key", "server.name"), load.faults().stream().map(PluginFault::setting).toList());
 		Assertions.assertTrue(load.faults().stream().allMatch((fault) -> fault.kind() == PluginFault.Kind.MISSING_SETTING));
-		Assertions.assertTrue(store.text().contains("  # Estimate each player's country on entry. Set to false to turn this off.\n  enabled: true\n"), store::text);
+		Assertions.assertTrue(store.readText().contains("  # Estimate each player's country on entry. Set to false to turn this off.\n  enabled: true\n"), store::readText);
 	}
 
 	@Test
 	void testStaleKeysAreRemovedAndLoggedInOneLine() {
 		String text = paperConfig("Survival", SERVER_ID)
 			.replace("  count-input: false\n", "  count-input: false\n  heartbeat: 30s\n") + "retries: 3\n";
-		MemoryStore store = new MemoryStore(text);
-		RecordingLog log = new RecordingLog();
+		MemoryConfigStore store = new MemoryConfigStore(text);
+		PluginHarness.RecordingLog log = new PluginHarness.RecordingLog();
 
 		ConfigLoad<PaperConfig> load = PluginConfigEngine.load(PaperConfig.class, store, log);
 
 		Assertions.assertNotNull(load.root());
-		Assertions.assertFalse(store.text().contains("heartbeat"));
-		Assertions.assertFalse(store.text().contains("retries"));
-		Assertions.assertEquals(1, log.infoLines().size());
-		Assertions.assertTrue(log.infoLines().get(0).contains("sessions.heartbeat"));
-		Assertions.assertTrue(log.infoLines().get(0).contains("retries"));
+		Assertions.assertFalse(store.readText().contains("heartbeat"));
+		Assertions.assertFalse(store.readText().contains("retries"));
+		Assertions.assertEquals(1, log.infos.size());
+		Assertions.assertTrue(log.infos.get(0).contains("sessions.heartbeat"));
+		Assertions.assertTrue(log.infos.get(0).contains("retries"));
 	}
 
 	@Test
 	void testUserValuesAreKeptAndCommentsAreRewrittenFromCode() {
 		String text = paperConfig("Survival", SERVER_ID).replace("  name: \"Survival\"", "  # my own note\n  name: \"Survival\"");
-		MemoryStore store = new MemoryStore(text);
+		MemoryConfigStore store = new MemoryConfigStore(text);
 
-		ConfigLoad<PaperConfig> load = PluginConfigEngine.load(PaperConfig.class, store, new RecordingLog());
+		ConfigLoad<PaperConfig> load = PluginConfigEngine.load(PaperConfig.class, store, new PluginHarness.RecordingLog());
 
 		Assertions.assertEquals("Survival", load.root().server.name);
 		Assertions.assertEquals(SERVER_ID, load.root().server.id);
-		Assertions.assertFalse(store.text().contains("my own note"));
-		Assertions.assertTrue(store.text().contains(NAME_COMMENT + "\n  name: "), store::text);
+		Assertions.assertFalse(store.readText().contains("my own note"));
+		Assertions.assertTrue(store.readText().contains(NAME_COMMENT + "\n  name: "), store::readText);
 	}
 
 	@Test
 	void testTopLevelSectionsAreSeparatedByOneBlankLine() {
-		MemoryStore store = new MemoryStore(paperConfig("Survival", SERVER_ID));
+		MemoryConfigStore store = new MemoryConfigStore(paperConfig("Survival", SERVER_ID));
 
-		PluginConfigEngine.load(PaperConfig.class, store, new RecordingLog());
+		PluginConfigEngine.load(PaperConfig.class, store, new PluginHarness.RecordingLog());
 
-		List<String> lines = store.text().lines().toList();
+		List<String> lines = store.readText().lines().toList();
 		boolean firstKey = true;
 		for (int index = 0; index < lines.size(); index++) {
 			if (!isTopLevelKey(lines.get(index))) {
@@ -94,16 +93,16 @@ final class ConfigEngineTest {
 			}
 			firstKey = false;
 		}
-		Assertions.assertFalse(store.text().contains("\n\n\n"));
+		Assertions.assertFalse(store.readText().contains("\n\n\n"));
 	}
 
 	@Test
 	void testKeysAreWrittenInFieldDeclarationOrder() {
-		MemoryStore store = new MemoryStore(null);
+		MemoryConfigStore store = new MemoryConfigStore(null);
 
-		PluginConfigEngine.load(PaperConfig.class, store, new RecordingLog());
+		PluginConfigEngine.load(PaperConfig.class, store, new PluginHarness.RecordingLog());
 
-		List<String> keys = store.text().lines()
+		List<String> keys = store.readText().lines()
 			.filter((line) -> line.matches("\\s*[a-z][a-z-]*:.*"))
 			.map((line) -> line.strip().substring(0, line.strip().indexOf(':')))
 			.toList();
@@ -126,16 +125,16 @@ final class ConfigEngineTest {
 
 	@Test
 	void testPaperAndVelocityWriteTheirOwnShapes() {
-		MemoryStore paperStore = new MemoryStore(null);
-		MemoryStore velocityStore = new MemoryStore(null);
+		MemoryConfigStore paperStore = new MemoryConfigStore(null);
+		MemoryConfigStore velocityStore = new MemoryConfigStore(null);
 
-		PluginConfigEngine.load(PaperConfig.class, paperStore, new RecordingLog());
-		PluginConfigEngine.load(VelocityConfig.class, velocityStore, new RecordingLog());
+		PluginConfigEngine.load(PaperConfig.class, paperStore, new PluginHarness.RecordingLog());
+		PluginConfigEngine.load(ProxyConfig.class, velocityStore, new PluginHarness.RecordingLog());
 
-		Assertions.assertTrue(paperStore.text().contains("max-types: 64"));
-		Assertions.assertFalse(velocityStore.text().contains("mobs:"));
-		Assertions.assertFalse(velocityStore.text().contains("afk-timeout"));
-		Assertions.assertTrue(velocityStore.text().contains("online:"));
+		Assertions.assertTrue(paperStore.readText().contains("max-types: 64"));
+		Assertions.assertFalse(velocityStore.readText().contains("mobs:"));
+		Assertions.assertFalse(velocityStore.readText().contains("afk-timeout"));
+		Assertions.assertTrue(velocityStore.readText().contains("online:"));
 	}
 
 	@ParameterizedTest
@@ -143,7 +142,7 @@ final class ConfigEngineTest {
 	void testEachValidationRuleBlocksTheConfig(String original, String replacement, String setting, PluginFault.Kind kind) {
 		String text = paperConfig("Survival", SERVER_ID).replace(original, replacement);
 
-		ConfigLoad<PaperConfig> load = PluginConfigEngine.load(PaperConfig.class, new MemoryStore(text), new RecordingLog());
+		ConfigLoad<PaperConfig> load = PluginConfigEngine.load(PaperConfig.class, new MemoryConfigStore(text), new PluginHarness.RecordingLog());
 
 		Assertions.assertNull(load.root());
 		Assertions.assertTrue(load.faults().stream().anyMatch((fault) -> fault.kind() == kind && setting.equals(fault.setting())));
@@ -152,22 +151,22 @@ final class ConfigEngineTest {
 	@Test
 	void testAbsentServerIdIsGeneratedAsUuidV7AndSaved() {
 		String text = paperConfig("Survival", SERVER_ID).replace("  id: \"" + SERVER_ID + "\"\n", "");
-		MemoryStore store = new MemoryStore(text);
+		MemoryConfigStore store = new MemoryConfigStore(text);
 
-		ConfigLoad<PaperConfig> load = PluginConfigEngine.load(PaperConfig.class, store, new RecordingLog());
+		ConfigLoad<PaperConfig> load = PluginConfigEngine.load(PaperConfig.class, store, new PluginHarness.RecordingLog());
 
 		Assertions.assertNotNull(load.root());
 		UUID generated = UUID.fromString(load.root().server.id);
 		Assertions.assertEquals(7, generated.version());
-		Assertions.assertTrue(store.text().contains(generated.toString()));
+		Assertions.assertTrue(store.readText().contains(generated.toString()));
 	}
 
 	@ParameterizedTest
 	@ValueSource(strings = {"", "3f1c2b4a-1234-4abc-8def-0123456789ab", "0190F2A4-7C1E-7D2A-8B3C-4D5E6F708192"})
 	void testMalformedServerIdIsReported(String presentId) {
-		MemoryStore store = new MemoryStore(paperConfig("Survival", presentId));
+		MemoryConfigStore store = new MemoryConfigStore(paperConfig("Survival", presentId));
 
-		ConfigLoad<PaperConfig> load = PluginConfigEngine.load(PaperConfig.class, store, new RecordingLog());
+		ConfigLoad<PaperConfig> load = PluginConfigEngine.load(PaperConfig.class, store, new PluginHarness.RecordingLog());
 
 		Assertions.assertNull(load.root());
 		Assertions.assertTrue(load.faults().stream().anyMatch((fault) -> fault.kind() == PluginFault.Kind.INVALID_SERVER_ID && "server.id".equals(fault.setting())));
@@ -175,11 +174,11 @@ final class ConfigEngineTest {
 
 	@Test
 	void testSecondSyncOfSyncedTextWritesNothing() {
-		MemoryStore store = new MemoryStore(paperConfig("Survival", SERVER_ID));
-		PluginConfigEngine.load(PaperConfig.class, store, new RecordingLog());
+		MemoryConfigStore store = new MemoryConfigStore(paperConfig("Survival", SERVER_ID));
+		PluginConfigEngine.load(PaperConfig.class, store, new PluginHarness.RecordingLog());
 		int writesAfterFirstLoad = store.writeCount();
 
-		PluginConfigEngine.load(PaperConfig.class, store, new RecordingLog());
+		PluginConfigEngine.load(PaperConfig.class, store, new PluginHarness.RecordingLog());
 
 		Assertions.assertEquals(1, writesAfterFirstLoad);
 		Assertions.assertEquals(writesAfterFirstLoad, store.writeCount());
@@ -187,10 +186,10 @@ final class ConfigEngineTest {
 
 	@Test
 	void testFailedSaveReportsFaultAndKeepsConfigUsable() {
-		MemoryStore store = new MemoryStore(paperConfig("Survival", SERVER_ID));
+		MemoryConfigStore store = new MemoryConfigStore(paperConfig("Survival", SERVER_ID));
 		store.failWrites();
 
-		ConfigLoad<PaperConfig> load = PluginConfigEngine.load(PaperConfig.class, store, new RecordingLog());
+		ConfigLoad<PaperConfig> load = PluginConfigEngine.load(PaperConfig.class, store, new PluginHarness.RecordingLog());
 
 		Assertions.assertNotNull(load.root());
 		Assertions.assertEquals("Survival", load.root().server.name);
@@ -199,28 +198,28 @@ final class ConfigEngineTest {
 
 	@Test
 	void testSetSettingWritesTheValueAndKeepsCommentsAndOtherValues() {
-		MemoryStore store = new MemoryStore(paperConfig("Survival", SERVER_ID));
+		MemoryConfigStore store = new MemoryConfigStore(paperConfig("Survival", SERVER_ID));
 
-		List<PluginFault> faults = PluginConfigEngine.setSetting(PaperConfig.class, store, new RecordingLog(),
+		List<PluginFault> faults = PluginConfigEngine.setSetting(PaperConfig.class, store, new PluginHarness.RecordingLog(),
 			"prism_sk_Q7x9Lm2Vb4Kp8Rt1", "prism", "api-key");
 
-		ConfigLoad<PaperConfig> load = PluginConfigEngine.load(PaperConfig.class, store, new RecordingLog());
+		ConfigLoad<PaperConfig> load = PluginConfigEngine.load(PaperConfig.class, store, new PluginHarness.RecordingLog());
 		Assertions.assertTrue(faults.isEmpty());
 		Assertions.assertEquals("prism_sk_Q7x9Lm2Vb4Kp8Rt1", load.root().prism.apiKey);
 		Assertions.assertEquals("Survival", load.root().server.name);
-		Assertions.assertTrue(store.text().contains("  # Enter a secret key for your project. Keep it private.\n  api-key: "), store::text);
+		Assertions.assertTrue(store.readText().contains("  # Enter a secret key for your project. Keep it private.\n  api-key: "), store::readText);
 	}
 
 	@Test
 	void testMissingUpdatesSectionGetsDefaults() {
 		String text = paperConfig("Survival", SERVER_ID).replace("updates:\n  enabled: true\n  check-interval: 360m\n", "");
-		MemoryStore store = new MemoryStore(text);
+		MemoryConfigStore store = new MemoryConfigStore(text);
 
-		ConfigLoad<PaperConfig> load = PluginConfigEngine.load(PaperConfig.class, store, new RecordingLog());
+		ConfigLoad<PaperConfig> load = PluginConfigEngine.load(PaperConfig.class, store, new PluginHarness.RecordingLog());
 
 		Assertions.assertTrue(load.root().updates.enabled);
 		Assertions.assertEquals(Duration.ofMinutes(360), load.root().updates.checkInterval);
-		Assertions.assertTrue(store.text().contains("  check-interval: 360m\n"), store::text);
+		Assertions.assertTrue(store.readText().contains("  check-interval: 360m\n"), store::readText);
 	}
 
 	private static boolean isTopLevelKey(String line) {
@@ -268,60 +267,5 @@ final class ConfigEngineTest {
 			"  enabled: true",
 			"  check-interval: 360m",
 			"");
-	}
-
-	private static final class MemoryStore implements ConfigStore {
-
-		private String text;
-		private int writeCount;
-		private boolean writesFail;
-
-		private MemoryStore(String text) {
-			this.text = text;
-		}
-
-		@Override
-		public String readText() {
-			return text;
-		}
-
-		@Override
-		public void writeText(String newText) throws IOException {
-			if (writesFail) {
-				throw new IOException("disk is read-only");
-			}
-			text = newText;
-			writeCount++;
-		}
-
-		private String text() {
-			return text;
-		}
-
-		private int writeCount() {
-			return writeCount;
-		}
-
-		private void failWrites() {
-			writesFail = true;
-		}
-	}
-
-	private static final class RecordingLog implements PluginLog {
-
-		private final List<String> infoLines = new ArrayList<>();
-
-		@Override
-		public void info(String message) {
-			infoLines.add(message);
-		}
-
-		@Override
-		public void warn(String message) {
-		}
-
-		private List<String> infoLines() {
-			return infoLines;
-		}
 	}
 }

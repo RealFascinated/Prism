@@ -1,9 +1,6 @@
-import { gamePlaceholder } from "./game-placeholder"
-import { queryOptions } from "@tanstack/react-query"
 import type { components } from "@/api/schema"
 import { api } from "../api"
 import { requireData } from "../api-request"
-import { queryKeys } from "./keys"
 
 /**
  * A structured query over one range. The range is `from` and `to` as ISO-8601 instants; every
@@ -36,28 +33,4 @@ export async function fetchGameAnalytics(
 			signal,
 		})
 	)
-}
-
-/**
- * The query for one request. The key holds the project and the whole request, so one project's
- * results never serve another and a changed range, filter, stream, kind, horizon or measure
- * loads again.
- *
- * @param projectId the project from the route
- * @param request the structured query, including its range
- */
-export function gameAnalyticsQuery(
-	projectId: string,
-	request: GameAnalyticsRequest
-) {
-	return queryOptions({
-		...gamePlaceholder(
-			projectId,
-			request.source,
-			request.server_scope,
-			request.filters
-		),
-		queryKey: queryKeys.gameAnalytics(projectId, request),
-		queryFn: ({ signal }) => fetchGameAnalytics(projectId, request, signal),
-	})
 }

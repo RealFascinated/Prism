@@ -143,7 +143,6 @@ final class LifecycleTrack {
 		}
 		open.lastEventAt = event.at();
 		if (event.role() == Role.MOVE) {
-			open.switchCount++;
 			String partition = keyValue(event, stream.keys().partitionTo());
 			if (stream.movesPartition() && partition == null) {
 				throw new IllegalStateException("Move event of stream " + stream.id() + " has no "
@@ -268,7 +267,6 @@ final class LifecycleTrack {
 		private long quitAt;
 		private long endAt;
 		private long graceMillis;
-		private long switchCount;
 		private CloseReason closeReason;
 
 		private Session(long startAt, boolean leftCensored) {

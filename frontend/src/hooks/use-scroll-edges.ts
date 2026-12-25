@@ -1,12 +1,10 @@
 import { type CSSProperties, type RefObject, useEffect, useState } from "react"
 
-/** Which horizontal edges of a scroll container still hide content. */
 export type ScrollEdges = {
 	start: boolean
 	end: boolean
 }
 
-/** Width of the fade drawn on an edge that hides content. */
 const FADE_WIDTH = "24px"
 
 /**

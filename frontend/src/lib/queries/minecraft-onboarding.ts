@@ -3,10 +3,10 @@ import { eventNamesQuery } from "./events"
 import { minecraftServersQuery } from "./servers"
 
 /** How often a project with no server re-checks for the first one to register. */
-export const firstServerPollIntervalMs = 10_000
+const firstServerPollIntervalMs = 10_000
 
 /** The answers the onboarding check reads; undefined while a list is still loading. */
-export type OnboardingAnswers = {
+type OnboardingAnswers = {
 	activeServers: readonly unknown[] | undefined
 	archivedServers: readonly unknown[] | undefined
 	eventNames: readonly unknown[] | undefined

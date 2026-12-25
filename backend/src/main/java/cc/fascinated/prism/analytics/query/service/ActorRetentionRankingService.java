@@ -28,13 +28,9 @@ public class ActorRetentionRankingService {
 	/** The rows a retention ranking returns when the caller names no limit. */
 	public static final int DEFAULT_LIMIT = 10;
 
-	/** The most rows a retention ranking returns. */
-	public static final int MAX_LIMIT = 50;
-
 	/** The retention horizon the ranking reports, in days. */
 	private static final int HORIZON_DAYS = 7;
 
-	private static final String ACQUISITION_STATE = "acquisition_state";
 	private static final String TOTAL_STATE = "all";
 	private static final String COHORT_SIZE = "cohort_size";
 	private static final String RETENTION = "retention";
@@ -67,7 +63,7 @@ public class ActorRetentionRankingService {
 	 * @param limit              the most rows to return, or {@code null} for {@link #DEFAULT_LIMIT}
 	 * @return the status, the coverage, and the ranked rows when the status is {@code ok}
 	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code invalid_query} for a bad range, a missing
-	 *                       dimension, a limit outside 1 to {@link #MAX_LIMIT}, or a server the project does not have,
+	 *                       dimension, a limit outside 1 to {@link ActorRankingService#MAX_LIMIT}, or a server the project does not have,
 	 *                       400 {@code unknown_actor_kind} when the project does not enable the kind, 503
 	 *                       {@code query_unavailable} when ClickHouse cannot answer
 	 */
@@ -75,7 +71,7 @@ public class ActorRetentionRankingService {
 		Instant from, Instant to, String serverScope, Integer limit) {
 		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW);
 		ProjectView project = access.project();
-		int rowLimit = rowLimit(limit);
+		int rowLimit = ActorRankingService.rowLimit(limit, DEFAULT_LIMIT);
 		if (acquisitionDimension == null || acquisitionDimension.isBlank()) {
 			throw QueryErrors.invalid("acquisition_dimension is required");
 		}
@@ -86,23 +82,6 @@ public class ActorRetentionRankingService {
 		}
 		List<RetentionRankingRow> rows = RetentionRanking.rank(groups(answer.response(), acquisitionDimension), rowLimit);
 		return new RetentionRankingResponse("ok", answer.response().coverage(), rows);
-	}
-
-	/**
-	 * Reads the row limit a caller asked for.
-	 *
-	 * @param limit the requested limit, or {@code null} for the default
-	 * @return the limit, from 1 to {@link #MAX_LIMIT}
-	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code invalid_query} when the limit is outside that range
-	 */
-	static int rowLimit(Integer limit) {
-		if (limit == null) {
-			return DEFAULT_LIMIT;
-		}
-		if (limit < 1 || limit > MAX_LIMIT) {
-			throw QueryErrors.invalid("limit must be from 1 to " + MAX_LIMIT);
-		}
-		return limit;
 	}
 
 	/**
@@ -139,8 +118,8 @@ public class ActorRetentionRankingService {
 	 */
 	private static List<RetentionRanking.GroupFigures> groups(QueryResponse response, String dimension) {
 		List<QueryColumn> columns = response.columns() == null ? List.of() : response.columns();
-		int groupIndex = indexOf(columns, acquisitionColumn(dimension));
-		int stateIndex = indexOf(columns, ACQUISITION_STATE);
+		int groupIndex = indexOf(columns, ActorQueryService.acquisitionColumn(dimension));
+		int stateIndex = indexOf(columns, ActorQueryService.ACQUISITION_STATE_KEY);
 		int sizeIndex = indexOf(columns, COHORT_SIZE);
 		int retentionIndex = indexOf(columns, RETENTION);
 		int immatureIndex = indexOf(columns, IMMATURE_COHORTS);
@@ -156,19 +135,6 @@ public class ActorRetentionRankingService {
 				doubleOrNull(row.get(retentionIndex)), longOrNull(row.get(immatureIndex))));
 		}
 		return groups;
-	}
-
-	/**
-	 * The column key of an acquisition dimension in a cohort answer.
-	 *
-	 * @param dimension the first-touch dimension
-	 * @return the column key
-	 */
-	private static String acquisitionColumn(String dimension) {
-		if ("horizon".equals(dimension) || ACQUISITION_STATE.equals(dimension)) {
-			return "acquisition:" + dimension;
-		}
-		return dimension;
 	}
 
 	private static int indexOf(List<QueryColumn> columns, String key) {

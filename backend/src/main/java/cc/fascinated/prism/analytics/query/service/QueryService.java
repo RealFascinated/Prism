@@ -37,7 +37,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
@@ -152,33 +151,29 @@ public class QueryService {
 	public QueryResponse run(ProjectView project, QueryRequest request, QueryLookups lookups) {
 		UUID authorisedProjectId = project.getId();
 		QuerySource source = QuerySource.of(request.source());
-		if (request.presence() != null && source != QuerySource.ACTORS) {
-			throw QueryErrors.invalid("presence is available with the actors source only");
-		}
-		if (request.cohortMatrix() != null && source != QuerySource.ACTORS) {
-			throw QueryErrors.invalid("cohort_matrix is available with the actors source only");
-		}
-		if (request.distribution() != null && source != QuerySource.ACTORS) {
-			throw QueryErrors.invalid("distribution is available with the actors source only");
+		if (source != QuerySource.ACTORS) {
+			Map<String, Boolean> actorsOnly = new LinkedHashMap<>();
+			actorsOnly.put("presence", request.presence() != null);
+			actorsOnly.put("cohort_matrix", request.cohortMatrix() != null);
+			actorsOnly.put("distribution", request.distribution() != null);
+			actorsOnly.put("sample", request.sample() != null);
+			actorsOnly.put("segment", request.segment() != null);
+			actorsOnly.put("segment_comparison", request.segmentComparison() != null);
+			for (Map.Entry<String, Boolean> entry : actorsOnly.entrySet()) {
+				if (entry.getValue()) {
+					throw QueryErrors.invalid(entry.getKey() + " is available with the actors source only");
+				}
+			}
 		}
 		if (request.distribution() != null && request.cohortMatrix() != null) {
 			throw QueryErrors.invalid("distribution cannot be combined with cohort_matrix");
 		}
-		if (request.sample() != null && source != QuerySource.ACTORS) {
-			throw QueryErrors.invalid("sample is available with the actors source only");
-		}
 		if (request.sample() != null && (request.distribution() != null || request.cohortMatrix() != null)) {
 			throw QueryErrors.invalid("sample cannot be combined with distribution or cohort_matrix");
 		}
-		if (request.segment() != null && source != QuerySource.ACTORS) {
-			throw QueryErrors.invalid("segment is available with the actors source only");
-		}
 		if (request.segment() != null && (request.presence() != null || ActorDistributionService.handles(request)
 			|| ActorSampleService.handles(request) || ActorRetentionService.handles(request))) {
-			throw QueryErrors.invalid("segment is available with daily and cohort actor metrics only");
-		}
-		if (request.segmentComparison() != null && source != QuerySource.ACTORS) {
-			throw QueryErrors.invalid("segment_comparison is available with the actors source only");
+			throw QueryErrors.invalid("segment is available with daily, cohort and observed actor metrics only");
 		}
 		if (source == QuerySource.ACTORS) {
 			QueryCompiler.requireSourceFields(source, request);
@@ -396,8 +391,7 @@ public class QueryService {
 			long bucketOffset = bucket - gridStart;
 			long position = bucketOffset / step;
 			if (bucketOffset < 0 || position >= size) {
-				throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_query",
-					"The query returned data outside its time range");
+				throw QueryErrors.invalid("The query returned data outside its time range");
 			}
 			return (int) position;
 		}
@@ -547,7 +541,9 @@ public class QueryService {
 		CompiledSuggestions compiled = compiler.compileValueSuggestions(authorisedProjectId, key, eventName, prefix,
 			limit == null ? properties.suggestionDefaultLimit() : limit, now.minus(properties.suggestionWindow()), now,
 			actorKind);
-		requireEnabledActorKind(authorisedProjectId, actorKind);
+		if (actorKind != null) {
+			actorKindService.require(authorisedProjectId, actorKind);
+		}
 		QueryResult<ClickHouseRow> rows = queryRunner.run(compiled.sql(), compiled.parameters(), Map.of());
 		int suggestionColumn = rows.column(QueryColumns.SUGGESTION);
 		int occurrencesColumn = rows.column(QueryColumns.OCCURRENCES);
@@ -556,19 +552,5 @@ public class QueryService {
 			values.add(new PropertyValue(row.getString(suggestionColumn), row.getLong(occurrencesColumn)));
 		}
 		return new PropertyValuesResponse(values);
-	}
-
-	/**
-	 * Checks that the project enables the actor kind a query names. Runs after the query compiled, so a malformed kind is
-	 * reported as such first; a kind the project does not enable is rejected rather than answered with no rows.
-	 *
-	 * @param projectId the authorised project
-	 * @param actorKind the kind from the request, or {@code null} when it names none
-	 * @throws ApiException 400 {@code unknown_actor_kind} when the project does not enable the kind
-	 */
-	private void requireEnabledActorKind(UUID projectId, String actorKind) {
-		if (actorKind != null && !actorKindService.resolve(projectId, List.of(actorKind)).containsKey(actorKind)) {
-			throw new ApiException(HttpStatus.BAD_REQUEST, "unknown_actor_kind", "actor_kind is not enabled for this project");
-		}
 	}
 }

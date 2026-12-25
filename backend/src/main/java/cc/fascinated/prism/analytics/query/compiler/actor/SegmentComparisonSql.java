@@ -26,9 +26,6 @@ public final class SegmentComparisonSql {
 	/** Day after the outcome day, the exclusive end of the connected time. */
 	private static final long CONNECTED_TO_OFFSET = OUTCOME_DAY_OFFSET + 1L;
 
-	private SegmentComparisonSql() {
-	}
-
 	/**
 	 * Builds the statement. It returns one row per matched flag, carrying the group's size, its returns and its connected
 	 * milliseconds; a group with no actors returns no row.
@@ -49,10 +46,12 @@ public final class SegmentComparisonSql {
 		parameters.put("outcomeDay", baselineDay.plusDays(OUTCOME_DAY_OFFSET).toString());
 		parameters.put("connectedFromMs", ActorSql.dayStartMillis(baselineDay.plusDays(CONNECTED_FROM_OFFSET)));
 		parameters.put("connectedToMs", ActorSql.dayStartMillis(baselineDay.plusDays(CONNECTED_TO_OFFSET)));
-		String sql = "WITH " + ActorSessionSql.versions(plan, "connectedToMs") + ", "
+		String sql = "WITH " + ActorSessionSql.versions(plan, "scanFromMs", "connectedToMs",
+			List.of("stream_id", "estimated", "incomplete", "left_censored", "close_reason", "connected_ranges",
+				"active_ranges", "active_ms")) + ", "
 			+ "baseline_ids AS (" + eventActors(plan, baseline) + "), "
 			+ "matched_ids AS (" + eventActors(plan, split) + "), "
-			+ "returned_ids AS (SELECT DISTINCT actor_id FROM (" + ActorSql.membership(plan, scan) + ") "
+			+ "returned_ids AS (SELECT DISTINCT actor_id FROM (" + ActorSql.membership(plan) + ") "
 			+ "WHERE day = {outcomeDay:Date}), "
 			+ "sessions_in_window AS (SELECT actor_id, connected_ranges FROM visible_sessions "
 			+ "WHERE end_ms > {connectedFromMs:Int64} AND start_ms < {connectedToMs:Int64}), "

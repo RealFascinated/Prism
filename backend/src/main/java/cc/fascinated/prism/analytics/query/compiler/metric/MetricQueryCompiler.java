@@ -53,7 +53,7 @@ public class MetricQueryCompiler {
 	private static final List<Aggregation> METRIC_AGGREGATIONS = List.of(Aggregation.SUM, Aggregation.RATE,
 		Aggregation.AVG, Aggregation.MIN, Aggregation.MAX, Aggregation.LATEST, Aggregation.P50, Aggregation.P90,
 		Aggregation.P95, Aggregation.P99);
-	private static final Map<MetricKind, Set<Aggregation>> KIND_AGGREGATIONS = Map.of(
+	public static final Map<MetricKind, Set<Aggregation>> KIND_AGGREGATIONS = Map.of(
 		MetricKind.COUNTER, EnumSet.of(Aggregation.SUM, Aggregation.RATE, Aggregation.AVG, Aggregation.MIN,
 			Aggregation.MAX, Aggregation.LATEST),
 		MetricKind.GAUGE, EnumSet.of(Aggregation.LATEST, Aggregation.AVG, Aggregation.MIN, Aggregation.MAX),
@@ -66,6 +66,12 @@ public class MetricQueryCompiler {
 	private static final long MAX_SPREAD_BUCKETS = 60;
 	private static final String VALUE_COLUMN = "bucket_value";
 	private static final String WEIGHT_COLUMN = "bucket_weight";
+
+	/**
+	 * The server settings of every metric read. Estimating selectivity costs more than it saves on these fixed-shape charts.
+	 */
+	private static final Map<String, String> SERVER_SETTINGS = Map.of("prefer_column_name_to_alias", "1",
+		"join_use_nulls", "1", "use_statistics", "0");
 	private static final String SERIES_SCOPE = "project_id = {projectId:UUID} AND metric = {metric:String}";
 	private static final String BUCKET_VALUE = "2 * pow(" + MetricBuckets.GAMMA + ", idx) / (" + MetricBuckets.GAMMA
 		+ " + 1)";
@@ -182,23 +188,16 @@ public class MetricQueryCompiler {
 		parameters.put("from", readFromMillis);
 		parameters.put("to", window.readToMillis());
 		Scope scope = new Scope(parameters, groupBy);
-		for (int index = 0; index < filters.size(); index++) {
-			scope.conditions.add(filterSql.compile(filters.get(index), "filter" + index, parameters,
-				(field) -> scope.label(requireLabelKey(field, "filters[].property")),
-				(field) -> "accurateCastOrNull(" + scope.label(requireLabelKey(field, "filters[].property"))
-					+ ", 'Float64')"));
-		}
-		Map<String, String> serverSettings = Map.of("prefer_column_name_to_alias", "1", "join_use_nulls", "1",
-			"use_statistics", "0"); // Estimating selectivity costs more than it saves on these fixed-shape charts.
+		addFilterConditions(scope, filters, parameters);
 		if (table) {
-			return compileTable(request, groupBy, plan, kind, scope, rollup, window, serverSettings);
+			return compileTable(request, groupBy, plan, kind, scope, rollup, window, SERVER_SETTINGS);
 		}
 		if (series) {
-			return compileMultiSeries(groupBy, columns, kind, scope, rollup, window, serverSettings);
+			return compileMultiSeries(groupBy, columns, kind, scope, rollup, window, SERVER_SETTINGS);
 		}
 		String sql = seriesSql(aggregation, ratePer, kind, scope, rollup, window, difference);
 		return new CompiledQuery(sql, parameters, window.fromMillis(), window.toMillis(), window.interval(), aggregation,
-			groupBy, rollup.rolledUp(), serverSettings, List.of(), List.of(), 0, QuerySource.METRICS, false, window.previous());
+			groupBy, rollup.rolledUp(), SERVER_SETTINGS, List.of(), List.of(), 0, QuerySource.METRICS, false, window.previous());
 	}
 
 	/**
@@ -232,19 +231,14 @@ public class MetricQueryCompiler {
 		parameters.put("to", window.toMillis());
 		parameters.put("valueBuckets", valueBuckets);
 		Scope scope = new Scope(parameters, groupBy);
-		for (int index = 0; index < filters.size(); index++) {
-			scope.conditions.add(filterSql.compile(filters.get(index), "filter" + index, parameters,
-				(field) -> scope.label(requireLabelKey(field, "filters[].property")),
-				(field) -> "accurateCastOrNull(" + scope.label(requireLabelKey(field, "filters[].property"))
-					+ ", 'Float64')"));
-		}
-		String bucket = QueryColumns.bucketExpression("toUnixTimestamp(" + rollup.timeColumn() + ")",
+		addFilterConditions(scope, filters, parameters);
+		String bucket = QueryColumns.bucketExpression("toUnixTimestamp(" + rollup.timeColumn + ")",
 			window.interval().seconds());
-		String sums = "SELECT " + bucket + " AS " + QueryColumns.BUCKET + ", idx, sum(" + rollup.bucketCount() + ") AS "
-			+ WEIGHT_COLUMN + "\n" + scope.from(rollup.buckets(), rollup, List.of()) + "\nGROUP BY "
+		String sums = "SELECT " + bucket + " AS " + QueryColumns.BUCKET + ", idx, sum(" + rollup.bucketCountColumn + ") AS "
+			+ WEIGHT_COLUMN + "\n" + scope.from(rollup.buckets, rollup, List.of()) + "\nGROUP BY "
 			+ QueryColumns.BUCKET + ", idx\nUNION ALL\nSELECT " + bucket + " AS " + QueryColumns.BUCKET
-			+ ", CAST(NULL AS Nullable(Int32)) AS idx, sum(" + rollup.zeroCount() + ") AS " + WEIGHT_COLUMN + "\n"
-			+ scope.from(rollup.samples(), rollup, List.of(rollup.zeroCount() + " > 0")) + "\nGROUP BY "
+			+ ", CAST(NULL AS Nullable(Int32)) AS idx, sum(" + rollup.zeroColumn + ") AS " + WEIGHT_COLUMN + "\n"
+			+ scope.from(rollup.samples, rollup, List.of(rollup.zeroColumn + " > 0")) + "\nGROUP BY "
 			+ QueryColumns.BUCKET;
 		String ranged = "SELECT " + QueryColumns.BUCKET + ", idx, " + WEIGHT_COLUMN + ", min(idx) OVER () AS "
 			+ QueryColumns.FIRST_INDEX + ", intDiv(max(idx) OVER () - min(idx) OVER (), {valueBuckets:UInt32}) + 1 AS "
@@ -256,8 +250,20 @@ public class MetricQueryCompiler {
 			+ "\n)\nGROUP BY " + QueryColumns.BUCKET + ", " + QueryColumns.VALUE_BUCKET + "\nORDER BY "
 			+ QueryColumns.BUCKET + ", " + QueryColumns.VALUE_BUCKET;
 		return new CompiledQuery(sql, parameters, window.fromMillis(), window.toMillis(), window.interval(), null, groupBy,
-			rollup.rolledUp(), Map.of("prefer_column_name_to_alias", "1", "join_use_nulls", "1", "use_statistics", "0"),
+			rollup.rolledUp(), SERVER_SETTINGS,
 			List.of(), List.of(), 0, QuerySource.METRICS, true, window.previous());
+	}
+
+	/**
+	 * Adds the compiled label filters to the scope, binding their values into {@code parameters}.
+	 */
+	private void addFilterConditions(Scope scope, List<QueryFilter> filters, Map<String, Object> parameters) {
+		for (int index = 0; index < filters.size(); index++) {
+			scope.conditions.add(filterSql.compile(filters.get(index), "filter" + index, parameters,
+				(field) -> scope.label(requireLabelKey(field, "filters[].property")),
+				(field) -> "accurateCastOrNull(" + scope.label(requireLabelKey(field, "filters[].property"))
+					+ ", 'Float64')"));
+		}
 	}
 
 	private static void rejectUnsupported(QueryRequest request) {
@@ -346,14 +352,14 @@ public class MetricQueryCompiler {
 	private static String aggregate(Aggregation aggregation, RatePer per, MetricKind kind, Rollup rollup,
 		boolean table, boolean spread) {
 		String reduced = switch (aggregation) {
-			case SUM -> rollup.sumValue();
-			case RATE -> per.scale(kind == MetricKind.HISTOGRAM ? rollup.sumObservations() : rollup.sumValue(),
+			case SUM -> rollup.sumValue;
+			case RATE -> per.scale(kind == MetricKind.HISTOGRAM ? rollup.sumObservations : rollup.sumValue,
 				rollup.coveredSeconds());
-			case AVG -> "if(" + rollup.sumObservations() + " = 0, NULL, " + rollup.sumValue() + " / "
-				+ rollup.sumObservations() + ")";
-			case MIN -> rollup.minValue();
-			case MAX -> rollup.maxValue();
-			case LATEST -> spread ? "argMax(point_value, point_timestamp)" : rollup.lastValue();
+			case AVG -> "if(" + rollup.sumObservations + " = 0, NULL, " + rollup.sumValue + " / "
+				+ rollup.sumObservations + ")";
+			case MIN -> rollup.minValue;
+			case MAX -> rollup.maxValue;
+			case LATEST -> spread ? "argMax(point_value, point_timestamp)" : rollup.lastValue;
 			default -> throw new IllegalStateException("not a sample aggregation: " + aggregation);
 		};
 		boolean noNeutralValue = aggregation == Aggregation.MIN || aggregation == Aggregation.MAX
@@ -372,7 +378,7 @@ public class MetricQueryCompiler {
 	private String seriesSql(Aggregation aggregation, RatePer per, MetricKind kind, Scope scope, Rollup rollup,
 		QueryWindow window, boolean difference) {
 		List<String> groupColumns = scope.groupColumns();
-		String bucket = QueryColumns.bucketExpression("toUnixTimestamp(" + rollup.timeColumn() + ")",
+		String bucket = QueryColumns.bucketExpression("toUnixTimestamp(" + rollup.timeColumn + ")",
 			window.interval().seconds());
 		List<String> groupByColumns = new ArrayList<>(groupColumns);
 		groupByColumns.addFirst(QueryColumns.BUCKET);
@@ -389,7 +395,7 @@ public class MetricQueryCompiler {
 			select.addAll(groupColumns);
 			select.add(reduced + " AS " + QueryColumns.METRIC);
 			sql = "SELECT " + String.join(", ", select) + "\n"
-				+ scope.from(spread ? spreadSamples(window) : rollup.samples(), rollup, List.of())
+				+ scope.from(spread ? spreadSamples(window) : rollup.samples, rollup, List.of())
 				+ "\nGROUP BY " + String.join(", ", groupByColumns);
 		}
 		if (difference) {
@@ -475,10 +481,10 @@ public class MetricQueryCompiler {
 		}
 		prefix.addAll(scope.groupColumns());
 		String lead = prefix.isEmpty() ? "" : String.join(", ", prefix) + ", ";
-		return "SELECT " + lead + BUCKET_VALUE + " AS " + VALUE_COLUMN + ", " + rollup.bucketCount() + " AS "
-			+ WEIGHT_COLUMN + "\n" + scope.from(rollup.buckets(), rollup, List.of())
-			+ "\nUNION ALL\nSELECT " + lead + "toFloat64(0) AS " + VALUE_COLUMN + ", " + rollup.zeroCount() + " AS "
-			+ WEIGHT_COLUMN + "\n" + scope.from(rollup.samples(), rollup, List.of(rollup.zeroCount() + " > 0"));
+		return "SELECT " + lead + BUCKET_VALUE + " AS " + VALUE_COLUMN + ", " + rollup.bucketCountColumn + " AS "
+			+ WEIGHT_COLUMN + "\n" + scope.from(rollup.buckets, rollup, List.of())
+			+ "\nUNION ALL\nSELECT " + lead + "toFloat64(0) AS " + VALUE_COLUMN + ", " + rollup.zeroColumn + " AS "
+			+ WEIGHT_COLUMN + "\n" + scope.from(rollup.samples, rollup, List.of(rollup.zeroColumn + " > 0"));
 	}
 
 	/**
@@ -491,15 +497,15 @@ public class MetricQueryCompiler {
 		List<String> groups = scope.groupColumns();
 		String range = " WHERE " + SERIES_SCOPE + " AND " + timeRange(rollup);
 		return "SELECT " + String.join(", ", groups) + ", " + VALUE_COLUMN + ", " + WEIGHT_COLUMN + " FROM (\n"
-			+ "SELECT fingerprint, " + BUCKET_VALUE + " AS " + VALUE_COLUMN + ", sum(" + rollup.bucketCount() + ") AS "
-			+ WEIGHT_COLUMN + " FROM " + rollup.buckets() + range + " GROUP BY fingerprint, idx"
-			+ "\nUNION ALL\nSELECT fingerprint, toFloat64(0) AS " + VALUE_COLUMN + ", sum(" + rollup.zeroCount()
-			+ ") AS " + WEIGHT_COLUMN + " FROM " + rollup.samples() + range + " AND " + rollup.zeroCount() + " > 0"
+			+ "SELECT fingerprint, " + BUCKET_VALUE + " AS " + VALUE_COLUMN + ", sum(" + rollup.bucketCountColumn + ") AS "
+			+ WEIGHT_COLUMN + " FROM " + rollup.buckets + range + " GROUP BY fingerprint, idx"
+			+ "\nUNION ALL\nSELECT fingerprint, toFloat64(0) AS " + VALUE_COLUMN + ", sum(" + rollup.zeroColumn
+			+ ") AS " + WEIGHT_COLUMN + " FROM " + rollup.samples + range + " AND " + rollup.zeroColumn + " > 0"
 			+ " GROUP BY fingerprint\n) AS buckets" + scope.seriesJoin(scope.seriesWhere());
 	}
 
 	private static String timeRange(Rollup rollup) {
-		return rollup.timeColumn() + " >= fromUnixTimestamp64Milli({from:Int64}) AND " + rollup.timeColumn()
+		return rollup.timeColumn + " >= fromUnixTimestamp64Milli({from:Int64}) AND " + rollup.timeColumn
 			+ " < fromUnixTimestamp64Milli({to:Int64})";
 	}
 
@@ -512,7 +518,7 @@ public class MetricQueryCompiler {
 		Scope scope, Rollup rollup, QueryWindow window, Map<String, String> serverSettings) {
 		List<String> groupColumns = scope.groupColumns();
 		long step = window.interval().seconds();
-		String bucket = QueryColumns.bucketExpression("toUnixTimestamp(" + rollup.timeColumn() + ")", step);
+		String bucket = QueryColumns.bucketExpression("toUnixTimestamp(" + rollup.timeColumn + ")", step);
 		List<String> keyColumns = new ArrayList<>(groupColumns);
 		keyColumns.addFirst(QueryColumns.BUCKET);
 		List<String> sampleSelect = new ArrayList<>(keyColumns);
@@ -534,7 +540,7 @@ public class MetricQueryCompiler {
 		}
 		String groupClause = "\nGROUP BY " + String.join(", ", keyColumns);
 		String samples = !anySample ? null : "SELECT " + String.join(", ", sampleSelect) + "\n"
-			+ scope.from(spread ? spreadSamples(window) : rollup.samples(), rollup, List.of()) + groupClause;
+			+ scope.from(spread ? spreadSamples(window) : rollup.samples, rollup, List.of()) + groupClause;
 		String percentiles = !anyPercentile ? null : "SELECT " + String.join(", ", percentileSelect) + "\nFROM (\n"
 			+ bucketRows(scope, rollup, bucket + " AS " + QueryColumns.BUCKET) + "\n)" + groupClause;
 		List<String> outer = new ArrayList<>(keyColumns);
@@ -580,7 +586,7 @@ public class MetricQueryCompiler {
 		}
 		String groupClause = groupColumns.isEmpty() ? "" : "\nGROUP BY " + String.join(", ", groupColumns);
 		String samples = sampleSelect.size() == groupColumns.size() ? null
-			: "SELECT " + String.join(", ", sampleSelect) + "\n" + scope.from(rollup.samples(), rollup, List.of())
+			: "SELECT " + String.join(", ", sampleSelect) + "\n" + scope.from(rollup.samples, rollup, List.of())
 				+ groupClause;
 		String percentiles = null;
 		if (percentileSelect.size() > groupColumns.size()) {
@@ -709,7 +715,9 @@ public class MetricQueryCompiler {
 		private final String minValue;
 		private final String maxValue;
 		private final String lastValue;
+		/** The weight of one bucket row: the plain count column, to be summed by the caller's grouping. */
 		private final String bucketCountColumn;
+		/** The raw column holding observations that were not above zero, never aggregated. */
 		private final String zeroColumn;
 		private final String sumSeconds;
 
@@ -734,43 +742,6 @@ public class MetricQueryCompiler {
 			return this != RAW;
 		}
 
-		private String samples() {
-			return samples;
-		}
-
-		private String buckets() {
-			return buckets;
-		}
-
-		private String timeColumn() {
-			return timeColumn;
-		}
-
-		private String sumValue() {
-			return sumValue;
-		}
-
-		private String sumObservations() {
-			return sumObservations;
-		}
-
-		private String minValue() {
-			return minValue;
-		}
-
-		private String maxValue() {
-			return maxValue;
-		}
-
-		private String lastValue() {
-			return lastValue;
-		}
-
-		/** The weight of one bucket row: the plain count column, to be summed by the caller's grouping. */
-		private String bucketCount() {
-			return bucketCountColumn;
-		}
-
 		/**
 		 * The seconds the grouped points cover, for a rate. Points are stamped at the end of their window, so the time
 		 * since the bucket start says nothing about what a partial bucket covers; the stored window lengths do. Series
@@ -779,11 +750,6 @@ public class MetricQueryCompiler {
 		 */
 		private String coveredSeconds() {
 			return "greatest(0.001, " + sumSeconds + " / greatest(1, uniqExact(fingerprint)))";
-		}
-
-		/** The raw column holding observations that were not above zero, never aggregated. */
-		private String zeroCount() {
-			return zeroColumn;
 		}
 	}
 }

@@ -1,7 +1,11 @@
 package cc.fascinated.prism.analytics.game.minecraft;
 
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.identity.access.service.AccessService;
+import cc.fascinated.prism.identity.access.service.ProjectAccess;
+import cc.fascinated.prism.identity.access.service.ProjectPermission;
 import cc.fascinated.prism.tenancy.project.model.ProjectView;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -37,5 +41,36 @@ public final class MinecraftProjects {
 			throw new ApiException(HttpStatus.NOT_FOUND, "minecraft_not_enabled",
 				"This project is not a Minecraft project");
 		}
+	}
+
+	/**
+	 * Checks that the user can view a Minecraft project.
+	 *
+	 * @param accessService resolves the user's access to the project
+	 * @param userId the user making the request
+	 * @param projectId the project the request is scoped to
+	 * @return the user's access to the project
+	 * @throws ApiException 404 {@code minecraft_not_enabled} when the project is not a Minecraft project
+	 */
+	public static ProjectAccess requireView(AccessService accessService, UUID userId, UUID projectId) {
+		ProjectAccess access = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW);
+		require(access.project());
+		return access;
+	}
+
+	/**
+	 * Checks that the user can edit the settings of an active Minecraft project.
+	 *
+	 * @param accessService resolves the user's access to the project
+	 * @param userId the user making the request
+	 * @param projectId the project the request is scoped to
+	 * @return the user's access to the project
+	 * @throws ApiException 404 {@code minecraft_not_enabled} when the project is not a Minecraft project
+	 */
+	public static ProjectAccess requireEdit(AccessService accessService, UUID userId, UUID projectId) {
+		ProjectAccess access = accessService.requireActiveProjectPermission(userId, projectId,
+			ProjectPermission.EDIT_SETTINGS);
+		require(access.project());
+		return access;
 	}
 }

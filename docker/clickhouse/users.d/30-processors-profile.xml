@@ -1,7 +1,0 @@
-<clickhouse>
-	<profiles>
-		<default>
-			<log_processors_profiles>0</log_processors_profiles>
-		</default>
-	</profiles>
-</clickhouse>

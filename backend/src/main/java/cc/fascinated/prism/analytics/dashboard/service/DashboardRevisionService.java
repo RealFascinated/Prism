@@ -24,7 +24,6 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -40,6 +39,9 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Service
 public class DashboardRevisionService {
+
+	private static final int DEFAULT_LIMIT = 20;
+	private static final int MAX_LIMIT = 100;
 
 	private final AccessService accessService;
 	private final DashboardRepository dashboardRepository;
@@ -101,9 +103,9 @@ public class DashboardRevisionService {
 		UUID authorisedProjectId = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW)
 			.project().getId();
 		requireDashboard(dashboardId, authorisedProjectId);
-		int pageSize = limit == null ? properties.revisionsDefaultLimit() : limit;
-		if (pageSize < 1 || pageSize > properties.revisionsMaxLimit()) {
-			throw invalidQuery("The limit must be between 1 and " + properties.revisionsMaxLimit());
+		int pageSize = limit == null ? DEFAULT_LIMIT : limit;
+		if (pageSize < 1 || pageSize > MAX_LIMIT) {
+			throw invalidQuery("The limit must be between 1 and " + MAX_LIMIT);
 		}
 		List<DashboardRevisionSummaryResponse> revisions = new ArrayList<>(revisionRepository.findSummaries(
 			dashboardId, decodeCursor(cursor), PageRequest.of(0, pageSize + 1)));
@@ -163,17 +165,9 @@ public class DashboardRevisionService {
 			throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "revision_not_restorable",
 				"This revision can no longer be restored: " + invalid.getMessage());
 		}
-		int updated;
-		try {
-			updated = dashboardRepository.updateIfVersion(dashboardId, authorisedProjectId, dashboard.getVersion(),
-				revision.getName(), validated.json(), validated.schemaVersion(), clock.instant());
-		} catch (DataIntegrityViolationException exception) {
-			throw DashboardErrors.nameTakenOrRethrow(exception);
-		}
-		if (updated == 0) {
-			throw new ApiException(HttpStatus.CONFLICT, "version_conflict",
-				"The dashboard was changed by someone else. Reload it and try again");
-		}
+		DashboardWriter.updateIfVersion(dashboardRepository, dashboardId, authorisedProjectId, dashboard.getVersion(),
+			revision.getName(), validated.json(), validated.schemaVersion(), clock.instant(),
+			"The dashboard was changed by someone else. Reload it and try again");
 		record(dashboardId, revision.getName(), validated.json(), validated.schemaVersion(), userId, revisionNumber,
 			origin);
 		AuditEvent event = AuditEvent.of(AuditAction.DASHBOARD_RESTORED).actor(userId)

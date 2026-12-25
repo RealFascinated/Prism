@@ -160,7 +160,7 @@ public class SegmentService {
 				"A segment with this name already exists");
 		}
 		if (changed == 0) {
-			throw versionConflict();
+			throw ApiException.versionConflict("segment");
 		}
 		auditService.record(AuditEvent.of(AuditAction.SEGMENT_UPDATED).actor(userId)
 			.org(access.project().getOrgId()).project(projectId)
@@ -184,7 +184,7 @@ public class SegmentService {
 			ProjectPermission.EDIT_SETTINGS);
 		SegmentRow current = findSegment(projectId, segmentId);
 		if (segmentRepository.deleteOfProject(projectId, segmentId, expectedRevision) == 0) {
-			throw versionConflict();
+			throw ApiException.versionConflict("segment");
 		}
 		auditService.record(AuditEvent.of(AuditAction.SEGMENT_DELETED).actor(userId)
 			.org(access.project().getOrgId()).project(projectId)
@@ -234,10 +234,5 @@ public class SegmentService {
 	private SegmentResponse toResponse(SegmentRow row) {
 		return new SegmentResponse(row.getId(), row.getName(), row.getRevision(), row.getUpdatedAt(),
 			readPredicate(row));
-	}
-
-	private static ApiException versionConflict() {
-		return new ApiException(HttpStatus.CONFLICT, "version_conflict",
-			"The segment changed since it was read. Reload it and try again");
 	}
 }

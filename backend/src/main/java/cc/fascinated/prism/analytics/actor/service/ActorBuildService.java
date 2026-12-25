@@ -124,11 +124,11 @@ public class ActorBuildService {
 		List<Instant> idleTargets = new ArrayList<>();
 		for (BuildCandidate candidate : candidates) {
 			String key = candidateKey(candidate);
-			if (forcedActive.contains(key) || openKinds.contains(key) || changed.contains(key)) {
+			if (forcedActive.contains(key) || changed.contains(key)) {
 				continue;
 			}
 			Instant horizon = idleHorizons.get(key);
-			if (horizon != null && horizon.isAfter(candidate.getReceiptUntil())) {
+			if (horizon.isAfter(candidate.getReceiptUntil())) {
 				idleProjects.add(candidate.getProjectId());
 				idleKinds.add(candidate.getKind());
 				idleExpected.add(candidate.getReceiptUntil());
@@ -146,7 +146,7 @@ public class ActorBuildService {
 		List<KindBuild> builds = new ArrayList<>(candidates.size());
 		for (BuildCandidate candidate : candidates) {
 			String key = candidateKey(candidate);
-			if (forcedActive.contains(key) || openKinds.contains(key) || changed.contains(key)) {
+			if (forcedActive.contains(key) || changed.contains(key)) {
 				builds.add(buildKind(candidate, publishAt));
 				continue;
 			}
@@ -184,7 +184,7 @@ public class ActorBuildService {
 			}
 			if (result.outcome() != SessionPublisher.PublicationResult.Outcome.BUSY) {
 				transactionTemplate.executeWithoutResult((status) -> {
-					if (actorKindRepository.tryLockPublication(projectId + ":" + kindName)) {
+					if (actorKindRepository.tryLockPublication(projectId, kindName)) {
 						versionCleanup.cleanup(projectId, kindName, () -> publishedRevision(projectId, kindName), clock.instant());
 					}
 				});
@@ -214,16 +214,16 @@ public class ActorBuildService {
 			.orElseThrow(() -> new IllegalStateException("Actor kind " + kindName + " no longer exists"));
 	}
 
+	private static String candidateKey(BuildCandidate candidate) {
+		return candidate.getProjectId() + ":" + candidate.getKind();
+	}
+
 	/**
 	 * Writes the build diagnostics. A publication is logged at INFO with its lag and quality counts; the stopped outcomes
 	 * are routine and logged at DEBUG.
 	 *
 	 * @param build the outcome to log
 	 */
-	private static String candidateKey(BuildCandidate candidate) {
-		return candidate.getProjectId() + ":" + candidate.getKind();
-	}
-
 	private static void logBuild(KindBuild build) {
 		if (build.outcome() != SessionPublisher.PublicationResult.Outcome.PUBLISHED) {
 			LOGGER.debug("Actor kind {} of project {} did not publish: {}", build.kind(), build.projectId(),

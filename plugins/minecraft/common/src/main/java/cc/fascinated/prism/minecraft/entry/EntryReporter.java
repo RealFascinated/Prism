@@ -20,7 +20,6 @@ public final class EntryReporter {
 
 	private static final String EVENT_NAME = "network.join";
 	private static final String ACTOR_KIND = "player";
-	private static final Set<String> PLATFORMS = Set.of("java", "bedrock");
 
 	private final Set<UUID> reportedConnections = ConcurrentHashMap.newKeySet();
 
@@ -58,7 +57,7 @@ public final class EntryReporter {
 		if (host != null) {
 			properties.put("join_host", host);
 		}
-		if (join.platform() != null && PLATFORMS.contains(join.platform())) {
+		if (join.platform() != null) {
 			properties.put("platform", join.platform());
 		}
 		if (join.protocolVersion().isPresent() && join.protocolVersion().getAsInt() > 0) {

@@ -22,8 +22,6 @@ public interface AccessTokenRepository extends JpaRepository<AccessTokenRow, UUI
 
 	long countByUserId(UUID userId);
 
-	boolean existsByUserIdAndName(UUID userId, String name);
-
 	/**
 	 * Stamps {@code last_used_at} unless another request already did within the interval. The condition lives in the
 	 * statement so concurrent requests cannot both write.

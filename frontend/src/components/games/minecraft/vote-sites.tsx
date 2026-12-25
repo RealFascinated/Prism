@@ -9,14 +9,11 @@ import {
 	DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import { isListedVoteSite, type ListedVoteSite } from "@/lib/vote-site-form"
-import {
-	minecraftServersQuery,
-	type MinecraftServer,
-} from "@/lib/queries/servers"
+import { useMinecraftServers } from "@/lib/queries/servers"
 import { minecraftVoteSitesQuery } from "@/lib/queries/vote-sites"
 import { VoteSiteDialog, VoteSiteRemoveDialog } from "./vote-site-dialog"
 import { TablePanel, panelTableClassName } from "./page-kit"
-import { allServers, serverOptionsOf } from "./server-select"
+import { namedServerOptionsOf, serverOptionsOf } from "./server-select"
 
 type VoteSitesSectionProps = {
 	projectId: string
@@ -26,22 +23,6 @@ type VoteSitesSectionProps = {
 
 /** The dialog open in the section: adding a site, or editing one by ID. */
 type VoteSiteDialogTarget = { kind: "add" } | { kind: "edit"; siteId: string }
-
-/**
- * The server options a vote site can pick as its reporter: only active servers, since archived ones
- * cannot receive votes.
- *
- * @param activeServers the project's active servers
- */
-function reporterOptionsOf(
-	activeServers: readonly MinecraftServer[]
-): Record<string, string> {
-	return Object.fromEntries(
-		Object.entries(serverOptionsOf(activeServers)).filter(
-			([serverId]) => serverId !== allServers
-		)
-	)
-}
 
 /**
  * The vote sites list on the Votes page: each configured vote service, the server that receives
@@ -56,24 +37,22 @@ export function VoteSitesSection({
 	canEdit,
 }: VoteSitesSectionProps) {
 	const sitesQuery = useQuery(minecraftVoteSitesQuery(projectId))
-	const activeServers = useQuery(minecraftServersQuery(projectId, false))
-	const archivedServers = useQuery(minecraftServersQuery(projectId, true))
+	const { active: activeServers, servers } = useMinecraftServers(projectId)
 	const [dialogTarget, setDialogTarget] = useState<VoteSiteDialogTarget | null>(
 		null
 	)
 	const [removingId, setRemovingId] = useState<string | null>(null)
 
 	const listedSites = (sitesQuery.data ?? []).filter(isListedVoteSite)
-	const serverNames = serverOptionsOf([
-		...(activeServers.data ?? []),
-		...(archivedServers.data ?? []),
-	])
-	const reporterOptions = reporterOptionsOf(activeServers.data ?? [])
+	const serverNames = serverOptionsOf(servers)
+	// Archived servers cannot receive votes, so only active servers can be picked as a reporter.
+	const reporterOptions = namedServerOptionsOf(activeServers.data ?? [])
 	const editedSite =
 		dialogTarget?.kind === "edit"
 			? listedSites.find((site) => site.id === dialogTarget.siteId)
 			: undefined
 	const removingSite = listedSites.find((site) => site.id === removingId)
+	const closeDialog = () => setDialogTarget(null)
 	const dialogs = (
 		<>
 			{dialogTarget?.kind === "add" && (
@@ -81,11 +60,7 @@ export function VoteSitesSection({
 					key="add"
 					projectId={projectId}
 					reporterOptions={reporterOptions}
-					onOpenChange={(open) => {
-						if (!open) {
-							setDialogTarget(null)
-						}
-					}}
+					onOpenChange={closeDialog}
 				/>
 			)}
 			{editedSite !== undefined && (
@@ -94,11 +69,7 @@ export function VoteSitesSection({
 					projectId={projectId}
 					site={editedSite}
 					reporterOptions={reporterOptions}
-					onOpenChange={(open) => {
-						if (!open) {
-							setDialogTarget(null)
-						}
-					}}
+					onOpenChange={closeDialog}
 				/>
 			)}
 			{removingSite !== undefined && (
@@ -106,11 +77,7 @@ export function VoteSitesSection({
 					key={removingSite.id}
 					projectId={projectId}
 					site={removingSite}
-					onOpenChange={(open) => {
-						if (!open) {
-							setRemovingId(null)
-						}
-					}}
+					onOpenChange={() => setRemovingId(null)}
 				/>
 			)}
 		</>

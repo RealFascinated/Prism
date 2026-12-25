@@ -29,6 +29,7 @@ import {
 	pingTemplate,
 	playerMetric,
 	playerQuery,
+	playerKind,
 	playerScope,
 	protocolVersionsQuery,
 	sessionTemplate,
@@ -74,6 +75,24 @@ function pinAt(
 ): PresencePin | undefined {
 	const response = queryClient.getQueryData<GameAnalyticsResponse>(key)
 	return response === undefined ? undefined : pinOf(response)
+}
+
+function prefetchWhenPlayersEnabled(
+	queryClient: QueryClient,
+	projectId: string,
+	prefetchPlayers: () => Promise<unknown>
+): Promise<void> {
+	const kindsOptions = actorKindsQuery(projectId)
+	const kindsPrefetch = queryClient.prefetchQuery(kindsOptions)
+	const work = (async () => {
+		await kindsPrefetch
+		const kinds = queryClient.getQueryData(kindsOptions.queryKey)
+		if (!kinds || !isPlayerKindEnabled(kinds)) {
+			return
+		}
+		await prefetchPlayers()
+	})()
+	return Promise.all([kindsPrefetch, work]).then(() => undefined)
 }
 
 function prefetchPinnedServerOnline(
@@ -306,15 +325,7 @@ export function prefetchServersPage(
 		]
 		if (compare && previousRange !== null) {
 			tasks.push(
-				queryClient.prefetchQuery(
-					presenceQuery(projectId, {
-						template: playerScope(undefined),
-						range: previousRange,
-						presence: { measure: "presence_series", group_by: "server" },
-						interval: "auto",
-						pin,
-					})
-				)
+				prefetchPinnedServerOnline(queryClient, projectId, previousRange, pin)
 			)
 		}
 		await Promise.all(tasks)
@@ -506,14 +517,7 @@ export function prefetchPlayersPage(
 	const previousRange = shiftTimeRange(range, "back", new Date(now))
 	const serverId = search.server
 	const compare = search.compare === true
-	const kindsOptions = actorKindsQuery(projectId)
-	const kindsPrefetch = queryClient.prefetchQuery(kindsOptions)
-	const work = (async () => {
-		await kindsPrefetch
-		const kinds = queryClient.getQueryData(kindsOptions.queryKey)
-		if (!kinds || !isPlayerKindEnabled(kinds)) {
-			return
-		}
+	return prefetchWhenPlayersEnabled(queryClient, projectId, async () => {
 		const tasks: Promise<unknown>[] = []
 		const activityTemplate = dailyTemplate(
 			[
@@ -600,8 +604,7 @@ export function prefetchPlayersPage(
 			)
 		}
 		await Promise.all(tasks)
-	})()
-	return Promise.all([kindsPrefetch, work]).then(() => undefined)
+	})
 }
 
 /**
@@ -655,14 +658,7 @@ export function prefetchRetentionPage(
 	now: number
 ): Promise<void> {
 	const range = resolveGameRange(search, now)
-	const kindsOptions = actorKindsQuery(projectId)
-	const kindsPrefetch = queryClient.prefetchQuery(kindsOptions)
-	const work = (async () => {
-		await kindsPrefetch
-		const kinds = queryClient.getQueryData(kindsOptions.queryKey)
-		if (!kinds || !isPlayerKindEnabled(kinds)) {
-			return
-		}
+	return prefetchWhenPlayersEnabled(queryClient, projectId, async () => {
 		await Promise.all([
 			queryClient.prefetchQuery(
 				playerQuery(projectId, retentionTemplate(search), range)
@@ -674,8 +670,7 @@ export function prefetchRetentionPage(
 				playerQuery(projectId, returnIntervalTemplate(search.server), range)
 			),
 		])
-	})()
-	return Promise.all([kindsPrefetch, work]).then(() => undefined)
+	})
 }
 
 /**
@@ -778,7 +773,9 @@ export async function prefetchActorProfilePage(
 	range: TimeRange
 ) {
 	await prefetchPageData([
-		queryClient.prefetchQuery(actorProfileQuery(projectId, "player", actorId)),
+		queryClient.prefetchQuery(
+			actorProfileQuery(projectId, playerKind, actorId)
+		),
 		queryClient.prefetchQuery(playerActivityQuery(projectId, actorId, range)),
 		queryClient.prefetchQuery(minecraftServersQuery(projectId, false)),
 		queryClient.prefetchQuery(minecraftServersQuery(projectId, true)),

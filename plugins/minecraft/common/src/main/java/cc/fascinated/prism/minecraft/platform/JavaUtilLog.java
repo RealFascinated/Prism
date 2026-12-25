@@ -1,19 +1,18 @@
-package cc.fascinated.prism.minecraft.paper.platform;
+package cc.fascinated.prism.minecraft.platform;
 
-import cc.fascinated.prism.minecraft.platform.PluginLog;
 import java.util.logging.Logger;
 
-/** The server console, through the plugin's logger. */
-public final class PaperLog implements PluginLog {
+/** Writes plugin log lines to a java.util.logging logger, which Paper and BungeeCord both provide. */
+public final class JavaUtilLog implements PluginLog {
 
 	private final Logger logger;
 
 	/**
-	 * Creates the console log.
+	 * Creates the log.
 	 *
 	 * @param logger the plugin's logger
 	 */
-	public PaperLog(Logger logger) {
+	public JavaUtilLog(Logger logger) {
 		this.logger = logger;
 	}
 

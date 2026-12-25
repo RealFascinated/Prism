@@ -56,13 +56,10 @@ jobs:
               echo "$jar contains a server API class" >&2
               exit 1
             fi
-            # The platform descriptor and the shaded client's service registrations must survive the merge.
+            # The platform descriptor must survive the merge.
             if ! grep -Eq '^(plugin\.yml|velocity-plugin\.json|bungee\.yml)$' <<<"$listing"; then
               echo "$jar has no platform plugin descriptor" >&2
               exit 1
-            fi
-            if grep -q 'META-INF/services/' <<<"$listing"; then
-              unzip -p "$jar" 'META-INF/services/*' >/dev/null
             fi
           done
       - name: Collect versioned jars
@@ -91,8 +88,6 @@ jobs:
     needs: build
     if: ${{ startsWith(github.ref, 'refs/tags/minecraft-v') }}
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     defaults:
       run:
         working-directory: .

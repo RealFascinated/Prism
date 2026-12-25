@@ -31,7 +31,7 @@ public class QueryConfiguration {
 		return (openApi) -> {
 			List<String> aggregationNames = Stream.concat(
 				Arrays.stream(Aggregation.values()).map(Aggregation::wireName),
-				Arrays.stream(ActorMetric.values()).filter(ActorMetric::available).map(ActorMetric::wireName)
+				Arrays.stream(ActorMetric.values()).map(ActorMetric::wireName)
 			).distinct().toList();
 			List<String> actorAnswerNames = List.of(ActorRetentionService.RETENTION_CURVE,
 				ActorRetentionService.AVERAGE_RETURN_INTERVAL);

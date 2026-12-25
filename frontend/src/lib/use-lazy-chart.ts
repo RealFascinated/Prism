@@ -1,5 +1,5 @@
 import type { ECharts } from "echarts/core"
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
+import { type RefObject, useCallback, useEffect, useRef } from "react"
 import {
 	type EchartsModule,
 	registerChart,
@@ -24,7 +24,6 @@ export type ChartSession = {
  * @param createSession builds the chart inside the container; always the latest
  * closure is used
  * @param inputs everything the option is built from
- * @returns the chart once created, for effects that attach to it
  */
 export function useLazyChart(
 	containerRef: RefObject<HTMLDivElement | null>,
@@ -34,7 +33,6 @@ export function useLazyChart(
 	) => ChartSession,
 	inputs: readonly unknown[]
 ) {
-	const [chart, setChart] = useState<ECharts>()
 	const sessionRef = useRef<ChartSession | undefined>(undefined)
 	const nearRef = useRef(false)
 	const staleRef = useRef(false)
@@ -67,7 +65,6 @@ export function useLazyChart(
 				sessionRef.current = session
 				nearRef.current = true
 				session.update()
-				setChart(session.chart)
 			},
 			resize: (width, height) => sessionRef.current?.resize(width, height),
 			nearChanged: (near) => {
@@ -86,11 +83,8 @@ export function useLazyChart(
 			sessionRef.current = undefined
 			nearRef.current = false
 			staleRef.current = false
-			setChart(undefined)
 		}
 	}, [containerRef, refresh])
 
 	useEffect(refresh, inputs)
-
-	return chart
 }

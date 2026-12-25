@@ -150,7 +150,7 @@ final class PluginRuntimeTest {
 		Assertions.assertFalse(status.exportsEnabled());
 		Assertions.assertEquals(PluginFault.Kind.REJECTED, status.faults().get(0).kind());
 		Assertions.assertEquals(SERVER_ID, harness.destinations.get(0).registrations.get(0).identity().id().toString());
-		Assertions.assertTrue(harness.configFile.currentText().contains(SERVER_ID));
+		Assertions.assertTrue(harness.configFile.readText().contains(SERVER_ID));
 	}
 
 	@Test

@@ -10,15 +10,12 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Sends requests to the ingest endpoint the way a client would, so tests share one place for the bearer key, the JSON
  * body and the CORS headers.
  */
 public final class IngestClient {
-
-	private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
 	/**
 	 * An ingest reply; {@code body} is null when the endpoint sent no content.
@@ -108,6 +105,6 @@ public final class IngestClient {
 	private static Response reply(HttpResponse<String> response) {
 		String text = response.body();
 		return new Response(response.statusCode(), response.headers().firstValue("Content-Type").orElse(""),
-			text == null || text.isBlank() ? null : MAPPER.readTree(text), response.headers());
+			text == null || text.isBlank() ? null : TestJson.MAPPER.readTree(text), response.headers());
 	}
 }

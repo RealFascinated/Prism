@@ -48,6 +48,21 @@ public final class ProjectFixtures {
 	}
 
 	/**
+	 * Registers a Paper server through the registration API with a project's secret key. The reply is returned unchecked,
+	 * so callers can assert the accepted or refused outcome they expect.
+	 *
+	 * @param port the port the app listens on
+	 * @param key the plaintext secret key of the server's project
+	 * @param serverId the server id in the path
+	 * @return the registration reply
+	 */
+	public static Reply registerServer(int port, String key, String serverId) throws Exception {
+		return new BrowserClient(port).withHeader("Authorization", "Bearer " + key)
+			.put("/api/v1/servers/" + serverId + "/registration", "{\"name\":\"lobby\",\"software\":\"paper\","
+				+ "\"plugin_version\":\"1.0.0\",\"game_version\":\"1.21.4\"}");
+	}
+
+	/**
 	 * Adds an account to a project with a role, bypassing the invite flow.
 	 */
 	public static void addProjectMember(JdbcTemplate jdbcTemplate, UUID projectId, UUID orgId, Account account, String role) {
@@ -88,6 +103,9 @@ public final class ProjectFixtures {
 	}
 
 	public record ApiKey(UUID id, String key) {
+	}
+
+	public record Tenant(Account owner, UUID orgId, UUID projectId) {
 	}
 
 	/**

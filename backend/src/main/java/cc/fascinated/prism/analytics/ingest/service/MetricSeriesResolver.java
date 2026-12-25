@@ -53,8 +53,7 @@ public class MetricSeriesResolver {
 		+ "AND NOT mapContains(labels, '" + OVERFLOW_LABEL + "') "
 		+ "AND last_seen >= now64(3) - toIntervalDay(" + ACTIVE_WINDOW_DAYS + ") "
 		+ "GROUP BY GROUPING SETS ((metric), ()) HAVING is_project = 1 OR metric IN {names:Array(String)}";
-	private static final String INGEST_UNAVAILABLE = "ingest_unavailable";
-	private static final String INGEST_DETAIL = "The data could not be saved. Try again with the same batch_id.";
+
 
 	private final Client client;
 	private final IngestProperties properties;
@@ -216,8 +215,7 @@ public class MetricSeriesResolver {
 		try {
 			return client.queryAll(sql, parameters);
 		} catch (Exception exception) {
-			throw ClickHouseFailures.toApiException(LOGGER, "ClickHouse ingest pool exhausted",
-				"ClickHouse series lookup failed", INGEST_UNAVAILABLE, INGEST_DETAIL, exception);
+			throw ClickHouseFailures.ingestUnavailable(LOGGER, "ClickHouse series lookup failed", exception);
 		}
 	}
 

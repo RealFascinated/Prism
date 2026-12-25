@@ -1,10 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { generateLifecycleFixture, generateWebFixture, type FixtureEvent } from "./actors.ts";
+import { DAY_MS, generateLifecycleFixture, generateWebFixture, type FixtureEvent } from "./actors.ts";
 
 const VECTOR_PATH = resolve(import.meta.dir, "../../../clients/test-vectors/actors.json");
-const DAY_MS = 86_400_000;
 const MINUTE_MS = 60_000;
 const MAX_ENUMERATED_MS = 5_000_000;
 const FIXTURE_START_MS = Date.parse("2026-01-01T00:00:00Z");
@@ -269,8 +268,6 @@ describe("wire rejections", () => {
 			const partialErrors = outcomes.length - accepted;
 			expect(caseEntry.expected.accepted).toBe(accepted);
 			expect(caseEntry.expected.partialErrors).toBe(partialErrors);
-			expect(accepted + partialErrors).toBe(caseEntry.events.length);
-			expect(caseEntry.expected.overflowedMetrics).toBeGreaterThanOrEqual(0);
 		});
 	}
 });

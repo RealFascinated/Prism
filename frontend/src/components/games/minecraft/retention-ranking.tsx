@@ -2,8 +2,11 @@ import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import { GameQueryState } from "@/components/game-query-state"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { unknownLabel } from "@/lib/game-values"
-import { minecraftDomainsQuery } from "@/lib/queries/domains"
+import { unattributedLabel, unknownLabel } from "@/lib/game-values"
+import {
+	domainDisplayNames,
+	minecraftDomainsQuery,
+} from "@/lib/queries/domains"
 import { groupLabelOf } from "@/lib/queries/players"
 import {
 	type RetentionRankingRow,
@@ -16,7 +19,7 @@ import {
 	processingMessage,
 	ListPanel,
 } from "./page-kit"
-import type { PlayerSectionProps } from "./player-activity"
+import { type PlayerSectionProps, sectionStateProps } from "./player-activity"
 import { domainLabel } from "./network-rankings"
 
 /** The acquisition groups the ranking compares: the first-touch country or join domain. */
@@ -67,19 +70,15 @@ export function RetentionRankingCard({
 		...minecraftDomainsQuery(section.projectId),
 		enabled: enabled && dimension === "join_host",
 	})
-	const displayNames = new Map(
-		(domains.data ?? []).flatMap((domain): [string, string][] =>
-			domain.display_name === undefined
-				? []
-				: [[domain.host, domain.display_name]]
-		)
-	)
+	const displayNames = domainDisplayNames(domains.data ?? [])
 	const rows = query.data?.rows ?? []
 	const building = query.data !== undefined && query.data.status !== "ok"
 	const labelOf = (group: string) => {
 		const groupLabel = groupLabelOf(group)
 		const value =
-			group === "" || groupLabel === "Unattributed" ? unknownLabel : groupLabel
+			group === "" || groupLabel === unattributedLabel
+				? unknownLabel
+				: groupLabel
 		if (dimension === "join_host") {
 			return domainLabel(value, displayNames)
 		}
@@ -104,10 +103,7 @@ export function RetentionRankingCard({
 			}
 		>
 			<GameQueryState
-				pending={!section.ready || query.isPending}
-				error={query.error}
-				onRetry={() => void query.refetch()}
-				disabledMessage={section.disabledMessage}
+				{...sectionStateProps(section, query)}
 				notices={building ? [processingMessage] : []}
 				empty={rows.length === 0}
 				emptyMessage="No new players in this range."

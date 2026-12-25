@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
 import cc.fascinated.prism.analytics.dashboard.builtin.BuiltinDashboards;
+import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
+import cc.fascinated.prism.analytics.query.compiler.metric.MetricQueryCompiler;
+import cc.fascinated.prism.analytics.query.compiler.shared.Aggregation;
 import cc.fascinated.prism.analytics.query.service.QueryRunner;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.TestProperties;
@@ -17,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
@@ -27,11 +31,6 @@ import tools.jackson.databind.json.JsonMapper;
  * meter specs or the stats collectors write, and every aggregation must be one the kind of that metric supports.
  */
 class PrismMetricsDashboardTests extends IntegrationTestBase {
-
-	private static final Set<String> COUNTER_AGGREGATIONS = Set.of("sum", "rate", "avg", "min", "max", "latest");
-	private static final Set<String> GAUGE_AGGREGATIONS = Set.of("latest", "avg", "min", "max");
-	private static final Set<String> HISTOGRAM_AGGREGATIONS = Set.of("p50", "p90", "p95", "p99", "avg", "min", "max",
-		"sum", "rate");
 
 	@Autowired
 	private QueryRunner queryRunner;
@@ -119,11 +118,8 @@ class PrismMetricsDashboardTests extends IntegrationTestBase {
 		for (Reading reading : readings) {
 			Kind kind = published.get(reading.metric());
 			assertThat(kind).as("panel %s reads unknown metric %s", reading.panel(), reading.metric()).isNotNull();
-			Set<String> allowed = switch (kind) {
-				case COUNTER -> COUNTER_AGGREGATIONS;
-				case GAUGE -> GAUGE_AGGREGATIONS;
-				case HISTOGRAM -> HISTOGRAM_AGGREGATIONS;
-			};
+			Set<String> allowed = MetricQueryCompiler.KIND_AGGREGATIONS.get(MetricKind.valueOf(kind.name())).stream()
+				.map(Aggregation::wireName).collect(Collectors.toSet());
 			if ("heatmap".equals(reading.aggregation())) {
 				assertThat(kind).as("heatmap %s reads %s", reading.panel(), reading.metric()).isEqualTo(Kind.HISTOGRAM);
 			} else {

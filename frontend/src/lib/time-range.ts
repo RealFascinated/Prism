@@ -5,7 +5,7 @@ export type TimeRange = { from: string; to: string }
 
 type TimeUnit = "m" | "h" | "d" | "w"
 
-const unitMs: Record<TimeUnit, number> = {
+export const unitMs: Record<TimeUnit, number> = {
 	m: 60_000,
 	h: 3_600_000,
 	d: 86_400_000,
@@ -112,7 +112,7 @@ export function isStorableTimePoint(text: string): boolean {
 	return isoPattern.test(text) && !Number.isNaN(new Date(text).getTime())
 }
 
-export function isRelative(text: string): boolean {
+function isRelative(text: string): boolean {
 	return relativePattern.test(text.trim())
 }
 
@@ -229,13 +229,9 @@ export function formatTimeRange(
 	return `${from} → ${to} UTC`
 }
 
-function pad(value: number): string {
-	return String(value).padStart(2, "0")
-}
-
 /** UTC `YYYY-MM-DD HH:mm`, the absolute form the picker's inputs accept. */
 export function formatUtcInput(date: Date): string {
-	return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`
+	return date.toISOString().slice(0, 16).replace("T", " ")
 }
 
 /** The text a range end shows in the picker's inputs: relative forms stay as written. */

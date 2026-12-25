@@ -22,9 +22,6 @@ public final class LoginSessionContext {
 	private static final List<GrantedAuthority> USER_AUTHORITIES = List.of(new SimpleGrantedAuthority("ROLE_USER"));
 	private static final int ENCODED_LENGTH = 1 + 2 * Long.BYTES;
 
-	private LoginSessionContext() {
-	}
-
 	/**
 	 * Creates the context of a signed-in user.
 	 *

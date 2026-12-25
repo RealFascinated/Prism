@@ -7,7 +7,7 @@ import { projectPackQuery, projectTypesQuery } from "@/lib/queries/packs"
 import { dashboardsQuery } from "@/lib/queries/dashboards"
 import { projectsQuery } from "@/lib/queries/orgs"
 import { eventNamesQuery } from "@/lib/queries/events"
-import { minecraftServersQuery } from "@/lib/queries/servers"
+import { ensureAllMinecraftServers } from "@/lib/queries/servers"
 
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug")({
 	beforeLoad: async ({ context, params }) => {
@@ -44,12 +44,9 @@ async function loadMinecraftServers(
 	queryClient: QueryClient,
 	projectId: string
 ): Promise<void> {
-	const [activeServers, archivedServers] = await Promise.all([
-		queryClient.ensureQueryData(minecraftServersQuery(projectId, false)),
-		queryClient.ensureQueryData(minecraftServersQuery(projectId, true)),
-	])
-	if (activeServers.length === 0 && archivedServers.length === 0) {
+	const servers = await ensureAllMinecraftServers(queryClient, projectId)
+	if (servers.length === 0) {
 		await queryClient.prefetchQuery(eventNamesQuery(projectId))
 	}
-	setServerLabels([...activeServers, ...archivedServers])
+	setServerLabels(servers)
 }

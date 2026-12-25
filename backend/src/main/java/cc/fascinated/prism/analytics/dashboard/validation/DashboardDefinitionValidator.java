@@ -4,6 +4,7 @@ import cc.fascinated.prism.analytics.query.service.ActorRetentionService;
 import cc.fascinated.prism.analytics.query.compiler.shared.Aggregation;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.validation.PropertyKeys;
+import cc.fascinated.prism.common.validation.SchemaErrors;
 import cc.fascinated.prism.common.validation.VariableReferences;
 import cc.fascinated.prism.analytics.dashboard.canonical.DashboardCanonicaliser;
 import cc.fascinated.prism.analytics.dashboard.layout.DashboardPanels;
@@ -25,7 +26,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -154,7 +154,7 @@ public class DashboardDefinitionValidator {
 		List<DashboardProblem> problems = new ArrayList<>();
 		Set<String> brokenElements = new HashSet<>();
 		List<Error> errors = schema.validate(definition).stream()
-			.sorted(Comparator.comparing((error) -> error.getInstanceLocation().toString())).toList();
+			.sorted(SchemaErrors.BY_INSTANCE_LOCATION).toList();
 		for (Error error : errors) {
 			DashboardProblem problem = DashboardProblem.of(describe(error));
 			if (!problems.contains(problem)) {
@@ -197,7 +197,7 @@ public class DashboardDefinitionValidator {
 				List<Error> errors = schema.validate(definition);
 				if (!errors.isEmpty()) {
 					Error first = errors.stream()
-						.min(Comparator.comparing((error) -> error.getInstanceLocation().toString())).orElseThrow();
+						.min(SchemaErrors.BY_INSTANCE_LOCATION).orElseThrow();
 					throw invalid(describe(first));
 				}
 			});
@@ -292,6 +292,11 @@ public class DashboardDefinitionValidator {
 			checkActorOnlyFields(query, prefix);
 			checkVariableKinds(query, actorVariableKinds, prefix);
 			if (ACTORS_SOURCE.equals(query.path("source").asString())) {
+				boolean charted = DashboardPanels.TIME_SERIES.equals(type) || DashboardPanels.BAR.equals(type);
+				if (charted && !query.hasNonNull("interval")) {
+					throw invalid(prefix + ".query.interval: a time-series or bar panel needs an interval; "
+						+ "use a stat or table panel for one value over the range");
+				}
 				checkActorQuery(projectId, probeRequest(query, variableNames, prefix), prefix);
 				return;
 			}

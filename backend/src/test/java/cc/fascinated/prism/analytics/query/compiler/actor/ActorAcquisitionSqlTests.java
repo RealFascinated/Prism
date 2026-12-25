@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.compiler.actor;
 
+import static cc.fascinated.prism.support.ActorFixtures.groupRow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -7,12 +8,12 @@ import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
-import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.ActorVectors;
 import cc.fascinated.prism.support.ClickHouseTestDatabase;
+import cc.fascinated.prism.support.TestProperties;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Duration;
@@ -68,7 +69,7 @@ class ActorAcquisitionSqlTests {
 	@ParameterizedTest
 	@MethodSource("invalidDimensionRequests")
 	void rejectsBadDimensionRequests(ActorRequest request) {
-		assertThatThrownBy(() -> ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, properties()))
+		assertThatThrownBy(() -> ActorQueryCompiler.plan(alpha, pack(), rules(), request, RETENTION_DAYS, TestProperties.query()))
 			.isInstanceOf(ApiException.class);
 	}
 
@@ -184,7 +185,7 @@ class ActorAcquisitionSqlTests {
 		ActorPartition partition = partitionValue == null ? null : new ActorPartition(partitionValue, List.of());
 		ActorRequest request = new ActorRequest(List.of(ActorMetric.COHORT_SIZE), null, partition,
 			new ActorWindow(DAY_ONE, DAY_ONE.plusDays(6)), List.of(7), DIMENSION, null);
-		return ActorQueryCompiler.plan(projectId, pack(), rules(PARTITION_KEY), request, RETENTION_DAYS, properties());
+		return ActorQueryCompiler.plan(projectId, pack(), rules(PARTITION_KEY), request, RETENTION_DAYS, TestProperties.query());
 	}
 
 	/**
@@ -195,7 +196,7 @@ class ActorAcquisitionSqlTests {
 	 */
 	private List<GenericRecord> cohortRows(ActorPlan plan) {
 		ActorCoverage coverage = new ActorCoverage(WATERMARK, HISTORY_FROM, true, LATENESS, 1L, 1L);
-		ActorStatement statement = ActorQueryCompiler.compile(plan, coverage, properties()).statements().getFirst();
+		ActorStatement statement = ActorQueryCompiler.compile(plan, coverage, TestProperties.query()).statements().getFirst();
 		List<GenericRecord> rows = new ArrayList<>();
 		for (GenericRecord row : client.queryAll(statement.sql(), statement.parameters())) {
 			if (row.getString("cohort_day").equals(DAY_ONE.toString()) && row.getLong("horizon") == 7) {
@@ -203,15 +204,6 @@ class ActorAcquisitionSqlTests {
 			}
 		}
 		return rows;
-	}
-
-	private static GenericRecord groupRow(List<GenericRecord> rows, String groupState, String groupValue) {
-		for (GenericRecord row : rows) {
-			if (row.getString("group_state").equals(groupState) && row.getString("group_value").equals(groupValue)) {
-				return row;
-			}
-		}
-		throw new AssertionError("no " + groupState + " group " + groupValue);
 	}
 
 	private void insertJoin(String actorId, long atMs, String propertiesJson) {
@@ -224,14 +216,14 @@ class ActorAcquisitionSqlTests {
 
 	private List<GenericRecord> relation(UUID projectId, ActorScan scan) {
 		ActorPlan plan = plan(projectId);
-		String sql = "SELECT actor_id, present, value FROM (" + ActorAcquisitionSql.relation(plan, scan)
+		String sql = "SELECT actor_id, present, value FROM (" + ActorAcquisitionSql.relation(plan.acquisitionDimension())
 			+ ") ORDER BY actor_id";
 		return client.queryAll(sql, ActorSql.parameters(plan, scan));
 	}
 
 	private ActorPlan plan(UUID projectId) {
 		return ActorQueryCompiler.plan(projectId, pack(), rules(), cohortRequest(DIMENSION), RETENTION_DAYS,
-			properties());
+			TestProperties.query());
 	}
 
 	private static ActorScan scan(LocalDate scanFrom) {
@@ -262,9 +254,4 @@ class ActorAcquisitionSqlTests {
 			Map.of(), null, List.of(), List.of());
 	}
 
-	private static QueryProperties properties() {
-		return new QueryProperties(Duration.ofDays(400), 2000, 720, 100, 50, 3, 10, 100, 1_000_000L,
-			Duration.ofSeconds(10), 2_147_483_648L, 1_000_000_000L, Duration.ofDays(7), 50, 100, 128,
-			Duration.ofMillis(500), 20, Duration.ofDays(1825), 2700, Duration.ofDays(1825), 250000L, 90);
-	}
 }

@@ -1,10 +1,8 @@
 package cc.fascinated.prism.analytics.query.compiler.actor;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static cc.fascinated.prism.support.Problems.assertApiError;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import cc.fascinated.prism.common.exception.ApiException;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -21,8 +19,7 @@ class SegmentCompilerTests {
 	@ParameterizedTest
 	@MethodSource("malformedPredicates")
 	void validateRefusesPredicatesOutsideTheBounds(SegmentNode predicate) {
-		assertThatThrownBy(() -> SegmentCompiler.validate(predicate)).isInstanceOfSatisfying(ApiException.class,
-			(exception) -> assertThat(exception.getCode()).isEqualTo("invalid_segment"));
+		assertApiError(() -> SegmentCompiler.validate(predicate), "invalid_segment");
 	}
 
 	static Stream<SegmentNode> malformedPredicates() {

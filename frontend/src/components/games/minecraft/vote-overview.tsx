@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query"
 import { GameQueryState } from "@/components/game-query-state"
 import { TimeSeriesChart } from "@/components/time-series-chart"
-import { dailyBucketSeconds } from "@/lib/queries/players"
+import { dailyBucketSeconds, seriesValues } from "@/lib/queries/players"
 import {
 	voteDailyQuery,
 	voteMetric,
-	voteSeriesValues,
 	voteSummaryOf,
 	voteSummaryQuery,
 } from "@/lib/queries/votes"
@@ -21,7 +20,6 @@ export type VoteOverviewProps = {
 	compare: boolean
 	refetchInterval: number | false
 	locale: string
-	title?: string
 	size?: "main" | "default"
 }
 
@@ -41,7 +39,6 @@ export function VoteOverviewCard({
 	compare,
 	refetchInterval,
 	locale,
-	title = "Votes by day",
 	size = "main",
 }: VoteOverviewProps) {
 	const summaryQuery = useQuery({
@@ -77,13 +74,13 @@ export function VoteOverviewCard({
 	]
 	const daily = dailyQuery.data
 	const timestamps = daily?.timestamps ?? []
-	const votesValues = daily ? voteSeriesValues(daily, voteMetric.votes) : []
-	const votersValues = daily ? voteSeriesValues(daily, voteMetric.voters) : []
+	const votesValues = daily ? seriesValues(daily, voteMetric.votes) : []
+	const votersValues = daily ? seriesValues(daily, voteMetric.voters) : []
 	const previous = previousDailyQuery.data
 	const previousValues = (
 		metric: (typeof voteMetric)[keyof typeof voteMetric]
 	) => {
-		const values = previous ? voteSeriesValues(previous, metric) : []
+		const values = previous ? seriesValues(previous, metric) : []
 		return Array.from(
 			{ length: timestamps.length },
 			(_, bucket) => values[bucket] ?? null
@@ -113,7 +110,7 @@ export function VoteOverviewCard({
 	return (
 		<ChartPanel
 			size={size}
-			title={title}
+			title="Votes by day"
 			figures={<FigureBar items={figures} />}
 		>
 			<GameQueryState

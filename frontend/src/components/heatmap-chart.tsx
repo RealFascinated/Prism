@@ -1,7 +1,12 @@
 import type { ECharts, EChartsCoreOption } from "echarts/core"
 import { useEffect, useRef } from "react"
 import { cn } from "cn"
-import { chartFontFamily, readToken, rgba } from "@/lib/chart-theme"
+import {
+	chartFontFamily,
+	rgba,
+	readChartColors,
+	transparentTooltipShell,
+} from "@/lib/chart-theme"
 import {
 	claimTooltip,
 	isTooltipSuppressed,
@@ -11,11 +16,7 @@ import type { ColorScale } from "@/lib/dashboards"
 import type { ValueFormat } from "@/lib/display"
 import { formatClockTime, formatDate, formatTooltipTime } from "@/lib/format"
 import { formatValue } from "@/lib/formats"
-import {
-	colorScaleRgb,
-	columnRange,
-	type HeatmapData,
-} from "@/lib/heatmap-data"
+import { colorScaleRgb, type HeatmapData } from "@/lib/heatmap-data"
 import { pointerTooltipOptions } from "@/lib/tooltip-layout"
 import { tooltipHtml } from "@/lib/tooltip-rows"
 import { type ChartSession, useLazyChart } from "@/lib/use-lazy-chart"
@@ -41,10 +42,7 @@ function buildOption(
 	{ data, colorScale, format, locale }: HeatmapChartProps,
 	chart: ECharts
 ): EChartsCoreOption {
-	const foreground = rgba(readToken("--foreground"))
-	const muted = rgba(readToken("--muted-foreground"))
-	const border = readToken("--border")
-	const card = rgba(readToken("--card"))
+	const { foreground, muted, border, card } = readChartColors()
 	const color = colorScaleRgb[colorScale]
 	const seconds = bucketLength(data.timestamps)
 	const formatBound = (value: number) =>
@@ -67,17 +65,15 @@ function buildOption(
 		tooltip: {
 			trigger: "item",
 			...pointerTooltipOptions(chart),
-			padding: 0,
-			backgroundColor: "transparent",
-			borderWidth: 0,
-			extraCssText: "box-shadow: none;",
+			...transparentTooltipShell(),
 			formatter: (param: HeatmapParam) => {
 				if (isTooltipSuppressed() || !param.data) {
 					return ""
 				}
 				claimTooltip(chart)
 				const [timeIndex, column, observations] = param.data
-				const [lower, upper] = columnRange(data.bounds, column)
+				const lower = data.bounds[column]
+				const upper = data.bounds[column + 1]
 				return tooltipHtml(
 					formatTooltipTime(data.timestamps[timeIndex] * 1000, locale, seconds),
 					[

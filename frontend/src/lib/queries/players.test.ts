@@ -15,20 +15,18 @@ import {
 	distributionTemplate,
 	entrantGroups,
 	groupLabelOf,
-	isPlayerKindEnabled,
-	numberOrNull,
 	pingFigureOf,
 	pingRowsOf,
 	pingSampleFloor,
 	pingStateOf,
 	playerMetric,
 	protocolLabelOf,
-	retentionFigure,
 	seriesValues,
 	sessionTemplate,
 	tableFigures,
 	withInstants,
 } from "./players"
+import { numberOrNull } from "../numbers"
 
 const absoluteRange = {
 	from: "2026-01-01T00:00:00.000Z",
@@ -95,13 +93,6 @@ describe("server scope", () => {
 	})
 })
 
-describe("disabled preset", () => {
-	test("a project that does not enable players has no player kind", () => {
-		expect(isPlayerKindEnabled([{ kind: "bot" }])).toBe(false)
-		expect(isPlayerKindEnabled([])).toBe(false)
-	})
-})
-
 describe("null ratios and unknown values", () => {
 	test("an unknown figure is null, never zero, and a series keeps unknown buckets as null", () => {
 		expect(numberOrNull(undefined)).toBeNull()
@@ -118,32 +109,6 @@ describe("null ratios and unknown values", () => {
 			],
 		})
 		expect(seriesValues(response, playerMetric.dau)).toEqual([12, null, 7])
-	})
-
-	test.each<
-		[
-			string,
-			Parameters<typeof retentionFigure>[0],
-			ReturnType<typeof retentionFigure>,
-		]
-	>([
-		[
-			"an empty cohort has unknown retention, not 0%",
-			{ cohortSize: 0, retention: null, immatureCohorts: 0 },
-			{ state: "unknown" },
-		],
-		[
-			"an immature cohort is pending, not 0%",
-			{ cohortSize: 40, retention: null, immatureCohorts: 2 },
-			{ state: "pending" },
-		],
-		[
-			"a mature cohort shows its return rate",
-			{ cohortSize: 4, retention: 0.5, immatureCohorts: 0 },
-			{ state: "value", value: 0.5 },
-		],
-	])("%s", (_name, figure, expected) => {
-		expect(retentionFigure(figure)).toEqual(expected)
 	})
 })
 

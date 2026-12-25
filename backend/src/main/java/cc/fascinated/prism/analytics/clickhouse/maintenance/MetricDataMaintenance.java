@@ -1,11 +1,11 @@
 package cc.fascinated.prism.analytics.clickhouse.maintenance;
 
 import com.clickhouse.client.api.Client;
-import com.clickhouse.client.api.query.GenericRecord;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,6 +20,9 @@ public class MetricDataMaintenance {
 	private static final List<String> RAW_TABLES = List.of("metric_samples", "metric_buckets");
 	private static final List<String> ROLLUP_TABLES = List.of("metric_samples_5m", "metric_samples_1h",
 		"metric_samples_1d", "metric_buckets_5m", "metric_buckets_1h", "metric_buckets_1d");
+
+	private static final List<String> METRIC_TABLES = Stream.of(List.of("metric_series"), RAW_TABLES, ROLLUP_TABLES)
+		.flatMap(List::stream).toList();
 
 	private final Client client;
 	private final ClickHouseMutations mutations;
@@ -119,7 +122,7 @@ public class MetricDataMaintenance {
 	 */
 	public void deleteMetrics(UUID projectId, List<String> metrics) {
 		Map<String, Object> parameters = Map.of("projectId", projectId.toString(), "metrics", metrics);
-		for (String table : tables(true)) {
+		for (String table : METRIC_TABLES) {
 			mutations.run("ALTER TABLE " + table
 				+ " DELETE WHERE project_id = {projectId:UUID} AND metric IN {metrics:Array(String)}", parameters);
 		}
@@ -138,15 +141,5 @@ public class MetricDataMaintenance {
 		for (String table : ROLLUP_TABLES) {
 			mutations.run("ALTER TABLE " + table + " DELETE WHERE " + filter.rollupCondition(), filter.parameters());
 		}
-	}
-
-	private static List<String> tables(boolean withSeries) {
-		List<String> tables = new ArrayList<>();
-		if (withSeries) {
-			tables.add("metric_series");
-		}
-		tables.addAll(RAW_TABLES);
-		tables.addAll(ROLLUP_TABLES);
-		return tables;
 	}
 }

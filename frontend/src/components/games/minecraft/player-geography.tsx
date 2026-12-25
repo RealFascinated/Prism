@@ -20,7 +20,11 @@ import {
 	pingTemplate,
 	playerQuery,
 } from "@/lib/queries/players"
-import type { PlayerSectionProps } from "./player-activity"
+import {
+	type PlayerSectionProps,
+	sectionStateProps,
+	sectionQueryOptions,
+} from "./player-activity"
 import { countryName, platformName } from "@/lib/game-values"
 import {
 	BarList,
@@ -44,8 +48,7 @@ export function NewPlayerSources({ section }: { section: PlayerSectionProps }) {
 			cohortTemplate(section.serverId, "platform"),
 			section.range
 		),
-		enabled: section.ready && section.disabledMessage === undefined,
-		refetchInterval: section.refetchInterval,
+		...sectionQueryOptions(section),
 	})
 	const groups = query.data
 		? orderedGroups(entrantGroups(query.data, "platform"))
@@ -55,10 +58,7 @@ export function NewPlayerSources({ section }: { section: PlayerSectionProps }) {
 	return (
 		<ListPanel title="New players by platform" className="h-full">
 			<GameQueryState
-				pending={!section.ready || query.isPending}
-				error={query.error}
-				onRetry={() => void query.refetch()}
-				disabledMessage={section.disabledMessage}
+				{...sectionStateProps(section, query)}
 				empty={groups.length === 0}
 				emptyMessage="No new players in this range."
 			>
@@ -104,10 +104,7 @@ export function PingByCountryCard({
 		<TablePanel title="Ping by country">
 			<GameQueryState
 				layout="table"
-				pending={!section.ready || query.isPending}
-				error={query.error}
-				onRetry={() => void query.refetch()}
-				disabledMessage={section.disabledMessage}
+				{...sectionStateProps(section, query)}
 				notices={sample?.status === "partial" ? [processingMessage] : []}
 				empty={state !== "ready"}
 				emptyMessage={
@@ -169,7 +166,7 @@ export function PingByCountryCard({
 /**
  * The text of one ping cell: its figure in milliseconds, or why there is none.
  *
- * @param figure the row's ping figure
+ * @param figureOf the row's ping figure
  * @param which the percentile the cell shows
  * @param locale the page locale
  */

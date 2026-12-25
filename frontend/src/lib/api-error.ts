@@ -13,7 +13,7 @@ export const invalidLinkMessage = "This link is invalid or already used."
 
 export const invalidDomainMessage = "Enter a host like play.example.com."
 
-export const invalidVoteSiteMessage =
+const invalidVoteSiteMessage =
 	"Use the service name from NuVotifier: letters, numbers, spaces, dots, dashes or underscores."
 
 export function toApiError(error: unknown, response: Response): ApiError {

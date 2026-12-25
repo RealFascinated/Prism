@@ -1,6 +1,5 @@
 package cc.fascinated.prism.analytics.pack.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.List;
 import java.util.Map;
 
@@ -19,7 +18,6 @@ import java.util.Map;
  * @param sessionTopology the id of the session topology the type declares
  * @param managedKeys the keys whose values must name registered entities
  */
-@JsonIgnoreProperties(ignoreUnknown = false)
 public record PackManifest(String type, String label, List<String> pageIds, List<String> pages, List<String> presets,
 	List<String> defaultPresets,
 	Map<String, List<String>> layerNames, List<ProjectPack.EventDescriptor> events,

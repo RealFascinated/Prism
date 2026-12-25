@@ -89,4 +89,4 @@ A stat panel colours its value; a table colours cells of the column.
 
 ## Actor counts
 
-An `actors` query (see actors) returns counts and shares. Daily counts (`dau`, `wau`, `mau`, `new_actors`, `returning_actors`, `sessions`, `starters`, `ccu`, `pcu`) use `number`. Shares are 0 to 100: `retention`, `churn` and `stickiness` use `percent`.
+An `actors` query (see actors) returns counts and shares. Daily counts (`dau`, `wau`, `mau`, `new_actors`, `returning_actors`, `sessions`, `starters`, `ccu`, `pcu`) use `number`. Shares are 0 to 100: `retention`, `churn` and `stickiness` use `percent`. `first_seen` and `last_seen` use `datetime`.

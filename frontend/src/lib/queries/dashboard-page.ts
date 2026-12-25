@@ -3,7 +3,10 @@ import { notFound } from "@tanstack/react-router"
 import { z } from "zod"
 import { ApiError } from "@/lib/api-error"
 import { parseDashboardDefinition } from "@/lib/dashboard-definition"
-import { firstScreenDataPanels, savedCollapsedRows } from "@/lib/dashboard-rows"
+import {
+	effectiveCollapsedRows,
+	firstScreenDataPanels,
+} from "@/lib/dashboard-rows"
 import { resolveDashboardView } from "@/lib/dashboard-variables"
 import { panelQuery } from "@/lib/queries/analytics"
 import { dashboardQuery } from "@/lib/queries/dashboards"
@@ -55,7 +58,7 @@ export async function loadDashboardPage(
 	await prefetchPageData(
 		firstScreenDataPanels(
 			definition.panels,
-			savedCollapsedRows(definition.panels)
+			effectiveCollapsedRows(definition.panels, new Set())
 		).map((panel) =>
 			queryClient.prefetchQuery(panelQuery({ ...queryInput, panel }))
 		)

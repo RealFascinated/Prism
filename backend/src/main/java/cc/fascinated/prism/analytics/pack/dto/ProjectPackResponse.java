@@ -19,13 +19,6 @@ public record ProjectPackResponse(String type, String label, List<String> pages,
 				.map((metric) -> new PackMetricResponse(metric.name(), metric.label(), metric.labels())).toList());
 	}
 
-	/**
-	 * An actor preset the project's type offers.
-	 *
-	 * @param id the preset ID
-	 * @param kind the actor kind the preset creates
-	 * @param label the display name of the kind
-	 */
 	public record PresetResponse(String id, String kind, String label) {
 	}
 

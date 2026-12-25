@@ -14,12 +14,15 @@ import {
 	presenceQuery,
 	type PresencePin,
 } from "@/lib/queries/network"
-import { minecraftDomainsQuery } from "@/lib/queries/domains"
+import {
+	domainDisplayNames,
+	minecraftDomainsQuery,
+} from "@/lib/queries/domains"
 import { playerScope } from "@/lib/queries/players"
 import type { TimeRange } from "@/lib/time-range"
 
 /** The first-touch dimensions the acquisition cards break the retained players down by. */
-export type AcquisitionDimension = "platform" | "country" | "join_host"
+type AcquisitionDimension = "platform" | "country" | "join_host"
 
 /** The label of the remainder row: the players in groups the card does not list. */
 const otherLabel = "Other"
@@ -38,7 +41,6 @@ export function domainLabel(
 	return displayNames.get(host) ?? host
 }
 
-/** The props of an acquisition card. */
 type AcquisitionCardProps = {
 	projectId: string
 	serverId: string | undefined
@@ -53,7 +55,6 @@ type AcquisitionCardProps = {
 	labelOf?: (value: string) => string
 }
 
-/** The title of each dimension's label column. */
 const columnTitles: Record<AcquisitionDimension, string> = {
 	platform: "Platform",
 	country: "Country",
@@ -122,7 +123,6 @@ export function AcquisitionCard(props: AcquisitionCardProps) {
 	)
 }
 
-/** The props of the acquisition section: the page's network pin and filters. */
 export type NetworkRankingsProps = {
 	projectId: string
 	serverId: string | undefined
@@ -138,13 +138,7 @@ export type NetworkRankingsProps = {
  */
 export function NetworkRankings(props: NetworkRankingsProps) {
 	const domains = useQuery(minecraftDomainsQuery(props.projectId))
-	const displayNames = new Map(
-		(domains.data ?? []).flatMap((domain): [string, string][] =>
-			domain.display_name === undefined
-				? []
-				: [[domain.host, domain.display_name]]
-		)
-	)
+	const displayNames = domainDisplayNames(domains.data ?? [])
 	const shared = {
 		projectId: props.projectId,
 		serverId: props.serverId,

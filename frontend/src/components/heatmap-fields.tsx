@@ -19,7 +19,6 @@ type HeatmapFieldsProps = {
 	errors: FieldErrors<PanelFormValues>
 }
 
-/** Heatmap options: how many value ranges the metric is split into. */
 export function HeatmapFields({ control, errors }: HeatmapFieldsProps) {
 	return (
 		<Field data-invalid={!!errors.valueBuckets}>

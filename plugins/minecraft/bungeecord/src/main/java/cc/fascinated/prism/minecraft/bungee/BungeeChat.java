@@ -7,7 +7,6 @@ import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.Style;
-import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.md_5.bungee.api.ChatColor;
 import net.md_5.bungee.api.CommandSender;
@@ -42,7 +41,7 @@ public final class BungeeChat {
 	}
 
 	private static void collect(Component component, Style inherited, List<StyledRun> runs) {
-		Style style = merge(inherited, component.style());
+		Style style = component.style().merge(inherited, Style.Merge.Strategy.IF_ABSENT_ON_TARGET);
 		String content = component instanceof TextComponent textComponent ? textComponent.content() : "";
 		if (!content.isEmpty()) {
 			runs.add(new StyledRun(content, style));
@@ -50,44 +49,6 @@ public final class BungeeChat {
 		for (Component child : component.children()) {
 			collect(child, style, runs);
 		}
-	}
-
-	private static Style merge(Style parent, Style child) {
-		Style.Builder builder = Style.style();
-		TextColor color = child.color() != null ? child.color() : parent.color();
-		if (color != null) {
-			builder.color(color);
-		}
-		if (child.font() != null) {
-			builder.font(child.font());
-		} else if (parent.font() != null) {
-			builder.font(parent.font());
-		}
-		for (TextDecoration decoration : TextDecoration.values()) {
-			TextDecoration.State state = child.decoration(decoration);
-			if (state == TextDecoration.State.NOT_SET) {
-				state = parent.decoration(decoration);
-			}
-			if (state != TextDecoration.State.NOT_SET) {
-				builder.decoration(decoration, state);
-			}
-		}
-		if (child.clickEvent() != null) {
-			builder.clickEvent(child.clickEvent());
-		} else if (parent.clickEvent() != null) {
-			builder.clickEvent(parent.clickEvent());
-		}
-		if (child.hoverEvent() != null) {
-			builder.hoverEvent(child.hoverEvent());
-		} else if (parent.hoverEvent() != null) {
-			builder.hoverEvent(parent.hoverEvent());
-		}
-		if (child.insertion() != null) {
-			builder.insertion(child.insertion());
-		} else if (parent.insertion() != null) {
-			builder.insertion(parent.insertion());
-		}
-		return builder.build();
 	}
 
 	private static void applyStyle(net.md_5.bungee.api.chat.TextComponent part, Style style) {

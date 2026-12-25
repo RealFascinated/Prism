@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-router"
 import { EntityNotFound } from "@/components/empty-state"
 import { NotFoundPage } from "@/components/error-page"
-import { minecraftServersQuery } from "@/lib/queries/servers"
+import { ensureAllMinecraftServers } from "@/lib/queries/servers"
 import { z } from "zod"
 import { ServerDetail } from "@/components/games/minecraft/server-detail"
 import { projectIsAdmin } from "@/lib/entities"
@@ -33,17 +33,11 @@ export const Route = createFileRoute(
 		if (!serverIdSchema.safeParse(params.serverId).success) {
 			throw notFound({ data: "server" })
 		}
-		const [active, archived] = await Promise.all([
-			context.queryClient.ensureQueryData(
-				minecraftServersQuery(context.project.id, false)
-			),
-			context.queryClient.ensureQueryData(
-				minecraftServersQuery(context.project.id, true)
-			),
-		])
-		const server = [...active, ...archived].find(
-			(candidate) => candidate.id === params.serverId
+		const servers = await ensureAllMinecraftServers(
+			context.queryClient,
+			context.project.id
 		)
+		const server = servers.find((candidate) => candidate.id === params.serverId)
 		if (!server) {
 			throw notFound({ data: "server" })
 		}

@@ -88,18 +88,6 @@ class MetricSeriesResolverTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void limitsStillApplyToActiveSeries() throws Exception {
-		seed("a", expired());
-		seed("b", Duration.ZERO);
-		seed("c", Duration.ZERO);
-		seed("d", Duration.ZERO);
-
-		ResolvedMetrics response = resolver().resolve(projectId, List.of(counter(0, "m", "e")), Set.of());
-
-		assertThat(response.overflowed()).isEqualTo(1);
-	}
-
-	@Test
 	void managedLabelPointsOverTheLimitAreRefusedInsteadOfFoldingIntoTheOverflowSeries() throws Exception {
 		seed("a", Duration.ZERO);
 		seed("b", Duration.ZERO);

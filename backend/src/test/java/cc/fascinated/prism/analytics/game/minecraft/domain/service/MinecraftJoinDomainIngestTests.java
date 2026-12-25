@@ -3,7 +3,6 @@ package cc.fascinated.prism.analytics.game.minecraft.domain.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.support.AccountFixtures.Account;
-import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.EventFixtures;
 import cc.fascinated.prism.support.ProjectFixtures;
@@ -29,20 +28,14 @@ class MinecraftJoinDomainIngestTests extends IntegrationTestBase {
 
 	private UUID minecraftProject(Account owner, String slug) throws Exception {
 		UUID orgId = accounts().createOrg(owner);
-		Reply created = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
-			"{\"name\":\"Network\",\"slug\":\"" + slug + "\",\"type\":\"minecraft\"}");
-		assertThat(created.status()).isEqualTo(201);
-		return UUID.fromString(created.body().get("id").asString());
+		return ProjectFixtures.createProject(owner, orgId, "Network", slug, null, "minecraft");
 	}
 
 	/**
 	 * Registers the server the joins name, so the server managed key accepts them.
 	 */
 	private void registerServer(UUID projectId) throws Exception {
-		String key = ProjectFixtures.secretKey(jdbcTemplate, projectId);
-		Reply registered = new BrowserClient(port).withHeader("Authorization", "Bearer " + key)
-			.put("/api/v1/servers/" + SERVER + "/registration", "{\"name\":\"lobby\",\"software\":\"paper\","
-				+ "\"plugin_version\":\"1.0.0\",\"game_version\":\"1.21.4\"}");
+		Reply registered = ProjectFixtures.registerServer(port, ProjectFixtures.secretKey(jdbcTemplate, projectId), SERVER);
 		assertThat(registered.status()).isEqualTo(200);
 	}
 

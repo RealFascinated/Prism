@@ -66,8 +66,8 @@ With a policy set, the Prism metrics dashboard gets a "Tiered storage" row at th
 - **Local free space**: share of the local disk that is free; turns red under 20%.
 - **Cache size**, **Moves running**, **Move tasks**: the local cache, and parts being moved to S3 now.
 - **Data per disk**, **Parts per disk**: size and part count of the events table on each disk.
-- **Cache reads**: bytes read from the cache against bytes read from S3. A high share from S3 means the cache is too small.
-- **Cache entries**, **S3 requests**, **S3 errors**: cached segments, and S3 reads and writes per interval. Errors should stay at zero.
+- **Reads from cache**, **Reads from S3**: bytes read from the cache against bytes read from S3. A high share from S3 means the cache is too small.
+- **S3 reads**, **S3 writes**, **S3 read errors**, **S3 write errors**: S3 requests and failures per interval. Errors should stay at zero.
 
 ## Risks
 

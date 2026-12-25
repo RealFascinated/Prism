@@ -13,7 +13,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { api } from "@/lib/api"
-import { toApiError } from "@/lib/api-error"
+import { requireData } from "@/lib/api-request"
 import { queryKeys } from "@/lib/queries/keys"
 
 const originPattern = /^https?:\/\/[a-z0-9.-]+(:[0-9]{1,5})?$/
@@ -79,7 +79,7 @@ function parseOrigins(text: string) {
 	]
 }
 
-export type CreateApiKeyDialogProps = {
+type CreateApiKeyDialogProps = {
 	projectId: string
 	open: boolean
 	onOpenChange: (open: boolean) => void
@@ -112,9 +112,8 @@ export function CreateApiKeyDialog({
 
 	const mutation = useMutation({
 		mutationFn: async (values: Values) => {
-			const { data, error, response } = await api.POST(
-				"/api/v1/projects/{projectId}/api-keys",
-				{
+			const data = requireData(
+				await api.POST("/api/v1/projects/{projectId}/api-keys", {
 					params: { path: { projectId } },
 					body: {
 						name: values.name,
@@ -122,11 +121,8 @@ export function CreateApiKeyDialog({
 						allowedOrigins:
 							values.kind === "PUBLIC" ? parseOrigins(values.origins) : [],
 					},
-				}
+				})
 			)
-			if (!data) {
-				throw toApiError(error, response)
-			}
 			return data
 		},
 		onSuccess: async (created) => {

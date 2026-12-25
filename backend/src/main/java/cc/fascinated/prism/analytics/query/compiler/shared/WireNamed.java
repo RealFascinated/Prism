@@ -4,7 +4,6 @@ import cc.fascinated.prism.common.exception.ApiException;
 import com.fasterxml.jackson.annotation.JsonValue;
 import java.util.Arrays;
 import java.util.stream.Collectors;
-import org.springframework.http.HttpStatus;
 
 /**
  * An enum whose JSON form is a fixed lowercase name. Request fields arrive as strings and are parsed here, so an
@@ -30,7 +29,7 @@ public interface WireNamed {
 				return constant;
 			}
 		}
-		throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_query", field + " must be one of: "
+		throw QueryErrors.invalid(field + " must be one of: "
 			+ Arrays.stream(type.getEnumConstants()).map(WireNamed::wireName).collect(Collectors.joining(", ")));
 	}
 }

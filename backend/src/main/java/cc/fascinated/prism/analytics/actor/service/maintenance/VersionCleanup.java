@@ -114,11 +114,8 @@ public class VersionCleanup {
 	}
 
 	private List<String> actorIds(String statement, Map<String, Object> parameters) {
-		List<String> actors = new ArrayList<>();
-		for (GenericRecord record : client.queryAll(statement, parameters, ClickHouseQuerySettings.withoutStatistics())) {
-			actors.add(record.getString("actor_id"));
-		}
-		return actors;
+		return client.queryAll(statement, parameters, ClickHouseQuerySettings.withoutStatistics()).stream()
+			.map((record) -> record.getString("actor_id")).toList();
 	}
 
 	private List<Version> readRemovable(UUID projectId, String actorKind, long published, long cutoffMillis) {

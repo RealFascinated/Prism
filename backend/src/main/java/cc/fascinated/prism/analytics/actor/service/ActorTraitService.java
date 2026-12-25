@@ -30,10 +30,6 @@ public class ActorTraitService {
 	private final ActorTraitRepository actorTraitRepository;
 	private final JsonMapper jsonMapper;
 
-	/**
-	 * @param actorTraitRepository writes the latest snapshot rows
-	 * @param jsonMapper serialises the trait object
-	 */
 	public ActorTraitService(ActorTraitRepository actorTraitRepository, JsonMapper jsonMapper) {
 		this.actorTraitRepository = actorTraitRepository;
 		this.jsonMapper = jsonMapper;

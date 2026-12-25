@@ -31,7 +31,7 @@ public final class UpdateReleaseParser {
 		} catch (IOException exception) {
 			throw new IllegalArgumentException("update is not valid JSON: " + exception.getMessage(), exception);
 		}
-		if (root == null || !root.isObject()) {
+		if (!root.isObject()) {
 			throw new IllegalArgumentException("update is not a JSON object");
 		}
 		String version = requireText(root, "version", "update");
@@ -75,9 +75,6 @@ public final class UpdateReleaseParser {
 		return new UpdateRelease.PlatformBuild(downloadUri, file, sha256, sizeNode.longValue(), signature);
 	}
 
-	/**
-	 * Returns a required non-blank text field.
-	 */
 	private static String requireText(JsonNode parentNode, String fieldName, String context) {
 		JsonNode fieldNode = parentNode.get(fieldName);
 		if (fieldNode == null || !fieldNode.isTextual() || fieldNode.asText().isBlank()) {

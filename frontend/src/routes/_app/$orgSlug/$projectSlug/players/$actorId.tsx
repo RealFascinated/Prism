@@ -3,6 +3,7 @@ import { ActorProfilePage } from "@/components/games/minecraft/actor-profile"
 import { MinecraftOnboardingGate } from "@/components/games/minecraft/onboarding-card"
 import { actorProfileQuery } from "@/lib/queries/actor-profile"
 import { pageTitle } from "@/lib/page-title"
+import { playerKind } from "@/lib/queries/players"
 import { guardPackPage } from "@/lib/pack-pages"
 import {
 	type GamePageSearch,
@@ -22,7 +23,7 @@ export const Route = createFileRoute(
 		await guardPackPage(context.queryClient, context.project.id, "players")
 		const profileOptions = actorProfileQuery(
 			context.project.id,
-			"player",
+			playerKind,
 			params.actorId
 		)
 		const [profile] = await Promise.all([

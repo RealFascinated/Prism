@@ -6,7 +6,7 @@ Repeatable browser measurements of the production frontend build: page loads, Co
 
 - The isolated bench stack (`prism-bench`, see `../README.md`) with the backend on `:18080` and data from `../scripts/seed.sh`. When the docker bridge cannot create veth pairs, use the host-networked variant of the same stack: `docker compose -f compose.host.yml up -d` (same project name, volumes and ports).
 - The production build: `cd ../../frontend && bun install --frozen-lockfile && bun run build`.
-- `bun install` in this directory (puppeteer-core, lighthouse, source-map-explorer), Chromium at `/usr/bin/chromium` (`CHROMIUM=` overrides), `node` 22+.
+- `bun install` in this directory (puppeteer-core, lighthouse, source-map), Chromium at `/usr/bin/chromium` (`CHROMIUM=` overrides), `node` 22+.
 
 Scratch data lives in `/mnt/data/liam/claude/temp/bench-fe` (`BENCH_DIR`, holds `seed.json`), results in `/mnt/data/liam/claude/temp/frontend-bench` (`BENCH_OUT`).
 

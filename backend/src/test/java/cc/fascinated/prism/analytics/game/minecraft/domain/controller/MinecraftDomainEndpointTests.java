@@ -7,6 +7,7 @@ import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
+import cc.fascinated.prism.support.ProjectFixtures.Tenant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,17 +21,10 @@ class MinecraftDomainEndpointTests extends IntegrationTestBase {
 		accounts().reset();
 	}
 
-	private record Tenant(Account owner, UUID orgId, UUID projectId) {
-	}
-
 	private Tenant project(String slug, String type) throws Exception {
 		Account owner = accounts().signUp();
 		UUID orgId = accounts().createOrg(owner);
-		String typeField = type == null ? "" : ",\"type\":\"" + type + "\"";
-		Reply created = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
-			"{\"name\":\"Network\",\"slug\":\"" + slug + "\"" + typeField + "}");
-		assertThat(created.status()).isEqualTo(201);
-		return new Tenant(owner, orgId, UUID.fromString(created.body().get("id").asString()));
+		return new Tenant(owner, orgId, ProjectFixtures.createProject(owner, orgId, "Network", slug, null, type));
 	}
 
 	private static String base(Tenant tenant) {

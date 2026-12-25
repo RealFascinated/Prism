@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
+import cc.fascinated.prism.support.ProjectFixtures;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -23,9 +24,9 @@ class ActorKindEndpointTests extends IntegrationTestBase {
 	void newProjectsEnableTheKindsTheirTypeDefaultsTo() throws Exception {
 		Account owner = accounts().signUp();
 		UUID orgId = accounts().createOrg(owner);
-		UUID generic = createProject(owner, orgId, "generic", "generic");
-		UUID web = createProject(owner, orgId, "web", "web");
-		UUID minecraft = createProject(owner, orgId, "minecraft", "minecraft");
+		UUID generic = ProjectFixtures.createProject(owner, orgId, "generic", "generic", null, "generic");
+		UUID web = ProjectFixtures.createProject(owner, orgId, "web", "web", null, "web");
+		UUID minecraft = ProjectFixtures.createProject(owner, orgId, "minecraft", "minecraft", null, "minecraft");
 
 		assertThat(kindNames(owner, generic)).containsExactly("actor");
 		assertThat(kindNames(owner, web)).containsExactly("actor", "visitor");
@@ -42,7 +43,7 @@ class ActorKindEndpointTests extends IntegrationTestBase {
 	@Test
 	void regressionNewMinecraftProjectAnswersPresenceAndRetentionBeforeAnyEvent() throws Exception {
 		Account owner = accounts().signUp();
-		UUID projectId = createProject(owner, accounts().createOrg(owner), "minecraft", "minecraft");
+		UUID projectId = ProjectFixtures.createProject(owner, accounts().createOrg(owner), "minecraft", "minecraft", null, "minecraft");
 		String window = "\"from\":\"2026-12-01T00:00:00Z\",\"to\":\"2026-12-08T00:00:00Z\"";
 
 		Reply presence = owner.client().post(queryPath(projectId), "{\"source\":\"actors\",\"actor_kind\":\"player\","
@@ -63,13 +64,6 @@ class ActorKindEndpointTests extends IntegrationTestBase {
 
 	private static String queryPath(UUID projectId) {
 		return "/api/v1/projects/" + projectId + "/query";
-	}
-
-	private UUID createProject(Account owner, UUID orgId, String slug, String type) throws Exception {
-		Reply reply = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
-			"{\"name\":\"" + slug + "\",\"slug\":\"" + slug + "\",\"type\":\"" + type + "\"}");
-		assertThat(reply.status()).isEqualTo(201);
-		return UUID.fromString(reply.body().get("id").asString());
 	}
 
 	private static List<String> kindNames(Account owner, UUID projectId) throws Exception {

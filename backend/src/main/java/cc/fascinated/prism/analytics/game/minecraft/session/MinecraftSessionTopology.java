@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import org.springframework.stereotype.Component;
 
 /**
@@ -66,8 +67,8 @@ public class MinecraftSessionTopology implements SessionTopology {
 		ActorRules.Stream backendStream = onlyStream(rules, false);
 		List<SessionInterval> proxySessions = sessionsOf(results, proxyStream.id());
 		List<SessionInterval> backendVisits = sessionsOf(results, backendStream.id());
-		List<Range> proxyConnected = normalizeConnected(proxySessions);
-		List<Range> backendActive = normalizeActive(backendVisits);
+		List<Range> proxyConnected = normalizeRanges(proxySessions, SessionInterval::connectedRanges);
+		List<Range> backendActive = normalizeRanges(backendVisits, SessionInterval::activeRanges);
 		Map<String, List<Range>> backendByPartition = connectedByPartition(backendVisits);
 		Map<String, UUID> resolvedPartitions = partitionResolver.resolvePartitions(projectId,
 			segmentPartitionNames(proxySessions));
@@ -164,18 +165,11 @@ public class MinecraftSessionTopology implements SessionTopology {
 		return ranges != null && overlaps(ranges, connected);
 	}
 
-	private static List<Range> normalizeConnected(List<SessionInterval> sessions) {
+	private static List<Range> normalizeRanges(List<SessionInterval> sessions,
+		Function<SessionInterval, List<Range>> rangesOf) {
 		List<Range> ranges = new ArrayList<>();
 		for (SessionInterval session : sessions) {
-			ranges.addAll(session.connectedRanges());
-		}
-		return TimeRanges.normalize(ranges);
-	}
-
-	private static List<Range> normalizeActive(List<SessionInterval> sessions) {
-		List<Range> ranges = new ArrayList<>();
-		for (SessionInterval session : sessions) {
-			ranges.addAll(session.activeRanges());
+			ranges.addAll(rangesOf.apply(session));
 		}
 		return TimeRanges.normalize(ranges);
 	}

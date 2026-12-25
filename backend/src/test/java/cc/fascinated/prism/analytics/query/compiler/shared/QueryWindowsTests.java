@@ -9,8 +9,6 @@ import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.support.TestProperties;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.context.properties.bind.Binder;
-import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 
 class QueryWindowsTests {
 
@@ -39,7 +37,7 @@ class QueryWindowsTests {
 
 	@Test
 	void autoWidensWhenAlignmentPushesTheRangeOverTheCap() {
-		QueryProperties tight = limits(Map.of("prism.query.max-buckets", 10, "prism.query.auto-target-points", 10));
+		QueryProperties tight = TestProperties.query(Map.of("prism.query.max-buckets", 10, "prism.query.auto-target-points", 10));
 		QueryWindow window = new QueryWindows(tight).resolve(request("auto", null, "2026-03-01T00:00:30Z",
 			"2026-03-01T00:10:30Z"), false);
 		assertThat(buckets(window)).isLessThanOrEqualTo(10);
@@ -48,7 +46,7 @@ class QueryWindowsTests {
 
 	@Test
 	void autoRespectsMinIntervalWhenWidening() {
-		QueryProperties tight = limits(Map.of("prism.query.max-buckets", 100));
+		QueryProperties tight = TestProperties.query(Map.of("prism.query.max-buckets", 100));
 		QueryWindow window = new QueryWindows(tight).resolve(request("auto", "5m", "2026-03-01T00:00:00Z",
 			"2026-03-01T06:00:00Z"), false);
 		assertThat(window.interval().seconds()).isGreaterThanOrEqualTo(300);
@@ -63,12 +61,8 @@ class QueryWindowsTests {
 
 	@Test
 	void autoStillFailsWhenEvenTheWidestIntervalIsTooNarrow() {
-		QueryProperties tight = limits(Map.of("prism.query.max-buckets", 5));
+		QueryProperties tight = TestProperties.query(Map.of("prism.query.max-buckets", 5));
 		assertThatThrownBy(() -> new QueryWindows(tight).resolve(request("auto", null, "2026-03-01T00:00:00Z",
 			"2026-03-20T00:00:00Z"), false)).isInstanceOf(ApiException.class);
-	}
-
-	private static QueryProperties limits(Map<String, Object> values) {
-		return new Binder(new MapConfigurationPropertySource(values)).bindOrCreate("prism.query", QueryProperties.class);
 	}
 }

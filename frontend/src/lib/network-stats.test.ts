@@ -4,7 +4,6 @@ import {
 	bucketSecondsOf,
 	isPresenceStale,
 	isWindowComplete,
-	isWindowProvisional,
 	lowestTick,
 	windowChange,
 } from "./network-stats"
@@ -15,13 +14,6 @@ describe("isPresenceStale", () => {
 	test("turns stale only after 150 seconds without a newer answer", () => {
 		expect(isPresenceStale(now - 150_000, now)).toBe(false)
 		expect(isPresenceStale(now - 150_001, now)).toBe(true)
-	})
-})
-
-describe("isWindowProvisional", () => {
-	test("marks a window that ended within the last day as provisional", () => {
-		expect(isWindowProvisional(now - 23 * 3_600_000, now)).toBe(true)
-		expect(isWindowProvisional(now - 25 * 3_600_000, now)).toBe(false)
 	})
 })
 
@@ -130,17 +122,15 @@ describe("bucketSecondsOf", () => {
 describe("lowestTick", () => {
 	test("skips servers without a reading and keeps the first of a tie", () => {
 		const lowest = lowestTick([
-			{ serverId: "a", current: 10, peak: 12, tick: null },
-			{ serverId: "b", current: 8, peak: 9, tick: 18.2 },
-			{ serverId: "c", current: 5, peak: 6, tick: 18.2 },
+			{ serverId: "a", tick: null },
+			{ serverId: "b", tick: 18.2 },
+			{ serverId: "c", tick: 18.2 },
 		])
 
 		expect(lowest?.serverId).toBe("b")
 	})
 
 	test("is undefined when no server reports a tick rate", () => {
-		expect(
-			lowestTick([{ serverId: "a", current: 1, peak: 1, tick: null }])
-		).toBeUndefined()
+		expect(lowestTick([{ serverId: "a", tick: null }])).toBeUndefined()
 	})
 })

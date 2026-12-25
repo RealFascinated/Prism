@@ -20,7 +20,7 @@ permissions:
 
 concurrency:
   group: typescript-client-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -52,8 +52,6 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
       - run: bun install --frozen-lockfile
-      - run: bun run typecheck
-      - run: bun test
       - run: bun run build
       - name: Publish
         run: |

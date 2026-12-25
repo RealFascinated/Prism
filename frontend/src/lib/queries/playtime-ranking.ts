@@ -1,20 +1,14 @@
 import { gamePlaceholder } from "./game-placeholder"
 import { queryOptions } from "@tanstack/react-query"
-import type { components } from "@/api/schema"
 import { api } from "../api"
 import { requireData } from "../api-request"
 import type { TimeRange } from "../time-range"
 import { queryKeys } from "./keys"
 import { resolveAt } from "./server-analytics"
-
-export type PlaytimeRanking = components["schemas"]["PlaytimeRankingResponse"]
-export type PlaytimeRankingRow = components["schemas"]["PlaytimeRankingRow"]
-
-/** The actor kind the Players page ranks: Minecraft players. */
-const rankedKind = "player"
+import { playerKind } from "./players"
 
 /** The most rows the Players page's playtime ranking shows. */
-export const playtimeRankingLimit = 10
+const playtimeRankingLimit = 10
 
 /**
  * The players ranked by connected time over a range, longest first. The key holds the range, so a
@@ -31,7 +25,7 @@ export function playtimeRankingQuery(
 	serverScope: string | undefined
 ) {
 	const request = {
-		kind: rankedKind,
+		kind: playerKind,
 		range,
 		serverScope,
 		limit: playtimeRankingLimit,

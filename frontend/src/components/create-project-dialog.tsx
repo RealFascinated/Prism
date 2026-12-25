@@ -7,7 +7,8 @@ import { FormMessage } from "@/components/form-message"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { api } from "@/lib/api"
-import { toApiError, errorMessage } from "@/lib/api-error"
+import { errorMessage } from "@/lib/api-error"
+import { requireData } from "@/lib/api-request"
 import { defaultProjectType, projectTypesQuery } from "@/lib/queries/packs"
 import { queryKeys } from "@/lib/queries/keys"
 
@@ -81,13 +82,12 @@ export function CreateProjectDialog({
 				)
 			}
 			create={async (values) => {
-				const { data, error, response } = await api.POST(
-					"/api/v1/orgs/{orgId}/projects",
-					{ params: { path: { orgId } }, body: { ...values, type } }
+				const data = requireData(
+					await api.POST("/api/v1/orgs/{orgId}/projects", {
+						params: { path: { orgId } },
+						body: { ...values, type },
+					})
 				)
-				if (!data) {
-					throw toApiError(error, response)
-				}
 				await queryClient.invalidateQueries({
 					queryKey: queryKeys.orgProjects(orgId),
 				})

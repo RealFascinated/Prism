@@ -12,9 +12,6 @@ import java.util.Base64;
  */
 public final class Ed25519TestKeys {
 
-	/**
-	 * Creates a new random Ed25519 key pair.
-	 */
 	public static KeyPair generateKeyPair() {
 		try {
 			return KeyPairGenerator.getInstance("Ed25519").generateKeyPair();

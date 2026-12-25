@@ -4,14 +4,12 @@ import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doThrow;
 
 import cc.fascinated.prism.analytics.clickhouse.maintenance.MetricDataMaintenance;
 import cc.fascinated.prism.analytics.game.minecraft.server.service.MinecraftServerDeletionService;
 import cc.fascinated.prism.analytics.game.minecraft.server.task.MinecraftServerDeletionTasks;
 import cc.fascinated.prism.support.AccountFixtures.Account;
-import cc.fascinated.prism.support.BrowserClient;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IngestClient;
 import cc.fascinated.prism.support.IngestClient.Response;
@@ -55,18 +53,13 @@ class MinecraftServerDeletionTests extends IntegrationTestBase {
 	private MinecraftProject minecraftProject(String slug) throws Exception {
 		Account owner = accounts().signUp();
 		UUID orgId = accounts().createOrg(owner);
-		Reply created = owner.client().post("/api/v1/orgs/" + orgId + "/projects",
-			"{\"name\":\"Network\",\"slug\":\"" + slug + "\",\"type\":\"minecraft\"}");
-		assertThat(created.status()).isEqualTo(201);
-		UUID projectId = UUID.fromString(created.body().get("id").asString());
+		UUID projectId = ProjectFixtures.createProject(owner, orgId, "Network", slug, null, "minecraft");
 		String key = ProjectFixtures.apiKey(jdbcTemplate, projectId, null, "SECRET", false, new String[0]).key();
 		return new MinecraftProject(owner, projectId, key);
 	}
 
 	private Reply register(MinecraftProject project, String serverId) throws Exception {
-		return new BrowserClient(port).withHeader("Authorization", "Bearer " + project.key())
-			.put("/api/v1/servers/" + serverId + "/registration", "{\"name\":\"lobby\",\"software\":\"paper\","
-				+ "\"plugin_version\":\"1.0.0\",\"game_version\":\"1.21.4\"}");
+		return ProjectFixtures.registerServer(port, project.key(), serverId);
 	}
 
 	private static String deletionPath(MinecraftProject project, String serverId) {

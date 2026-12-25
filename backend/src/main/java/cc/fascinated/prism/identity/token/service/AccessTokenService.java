@@ -74,19 +74,16 @@ public class AccessTokenService {
 	 * @param projectIds the projects the token is limited to, or {@code null} for all the user's projects
 	 * @param expiresInDays 30, 90 or 365, or {@code null} for a token that never expires
 	 * @return the token's details and the full token
-	 * @throws ApiException 400 {@code invalid_token} for a bad name, scope list or expiry, 404
+	 * @throws ApiException 400 {@code invalid_token} for a blank name or bad expiry, 404
 	 * {@code project_not_found} for a project the user cannot access, 409 {@code name_taken} or
 	 * {@code token_limit_reached}
 	 */
 	@Transactional
 	public CreatedAccessTokenResponse create(UUID userId, String name, List<AccessTokenScope> scopes,
 		List<UUID> projectIds, Integer expiresInDays) {
-		String label = name == null ? "" : name.strip();
-		if (label.isEmpty() || label.length() > 100) {
+		String label = name.strip();
+		if (label.isEmpty()) { // @NotBlank lets Unicode-only whitespace through
 			throw invalid("The name must be 1 to 100 characters");
-		}
-		if (scopes == null || scopes.isEmpty()) {
-			throw invalid("Pick at least one scope");
 		}
 		if (expiresInDays != null && !ALLOWED_EXPIRY_DAYS.contains(expiresInDays)) {
 			throw invalid("Expiry must be 30, 90 or 365 days");
@@ -100,9 +97,6 @@ public class AccessTokenService {
 		if (accessTokenRepository.countByUserId(userId) >= MAX_TOKENS_PER_USER) {
 			throw new ApiException(HttpStatus.CONFLICT, "token_limit_reached",
 				"You can have at most " + MAX_TOKENS_PER_USER + " tokens. Revoke one first");
-		}
-		if (accessTokenRepository.existsByUserIdAndName(userId, label)) {
-			throw nameTaken();
 		}
 		String token = TOKEN_PREFIX + SecureTokens.generate();
 		Instant now = clock.instant();

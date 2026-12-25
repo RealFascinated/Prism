@@ -26,7 +26,7 @@ cd backend && ./gradlew bootRun
 cd frontend && bun install && bun run dev
 ```
 
-`bun run dev` proxies `/api` to `http://localhost:8080` and uses the same address for server-side rendering. The production frontend (`bun server.ts`, the Docker image) requires `PRISM_API_URL`, the backend base URL reachable from the frontend container (for example `http://backend:8080`); it has no default and the server refuses to start without it. Pages are rendered on the server with the visitor's session cookie forwarded to that address.
+`bun run dev` proxies `/api` to `http://localhost:8080` and uses the same address for server-side rendering. The production frontend (`bun server.ts`, the Docker image) requires `PRISM_API_URL`, the base URL the web server calls the API at (in Coolify, the public hostname, see [deploy.md](deploy.md)); it has no default and the server refuses to start without it. Pages are rendered on the server with the visitor's session cookie forwarded to that address.
 
 `bootRun` activates the `dev` profile (`application-dev.yml`), whose values match the compose stack. `application.yml` has no defaults for connections or secrets, so any other launch (for example `java -jar`) must supply every variable below or startup fails naming the missing one.
 

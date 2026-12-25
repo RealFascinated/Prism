@@ -35,7 +35,6 @@ services:
       - ./clickhouse/config.d/30-async-metrics.xml:/etc/clickhouse-server/config.d/30-async-metrics.xml:ro
       - ./clickhouse/config.d/40-pools.xml:/etc/clickhouse-server/config.d/40-pools.xml:ro
       - ./clickhouse/config.d/50-memory.xml:/etc/clickhouse-server/config.d/50-memory.xml:ro
-      - ./clickhouse/users.d/30-processors-profile.xml:/etc/clickhouse-server/users.d/30-processors-profile.xml:ro
       - ./clickhouse/users.d/40-threads.xml:/etc/clickhouse-server/users.d/40-threads.xml:ro
     mem_limit: 8g
     ulimits:

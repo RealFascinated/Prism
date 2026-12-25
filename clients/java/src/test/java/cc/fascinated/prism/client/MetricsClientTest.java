@@ -14,8 +14,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.TimeUnit;
 
+import static cc.fascinated.prism.client.Await.awaitTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -93,15 +93,12 @@ class MetricsClientTest {
 	void theIntervalTurnsMetricsIntoPointsOnItsOwn() throws Exception {
 		PrismClient client = start(PrismClient.builder().metricsFlushInterval(Duration.ofMillis(50)));
 		client.counter("ticks").add();
-		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-		while (sentMetrics().isEmpty() && System.nanoTime() < deadline) {
-			Thread.sleep(10);
-		}
+		awaitTrue(() -> !sentMetrics().isEmpty());
 		assertEquals(1, sentMetrics().size());
 	}
 
 	@Test
-	void closeSendsPendingMetricsAndEmptyWindowsSendNothing() {
+	void closeSendsPendingMetrics() {
 		PrismClient client = start(PrismClient.builder().metricsFlushInterval(Duration.ofHours(1)));
 		client.counter("last").add(7);
 		client.close();
@@ -139,10 +136,7 @@ class MetricsClientTest {
 		PrismClient client = start(PrismClient.builder().metricsFlushInterval(Duration.ofHours(1)));
 		client.collectors().register("heap", new cc.fascinated.prism.client.collector.HeapCollector("jvm.heap_used_bytes"),
 			new cc.fascinated.prism.client.collector.CollectorOptions(true, Duration.ofHours(1), Duration.ofSeconds(5), 10));
-		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-		while (client.collectors().statuses().get(0).lastSuccessAt() == null && System.nanoTime() < deadline) {
-			Thread.sleep(10);
-		}
+		awaitTrue(() -> client.collectors().statuses().get(0).lastSuccessAt() != null);
 		client.flush();
 		client.flush();
 		List<JsonNode> heap = sentMetrics().stream().filter((metric) -> metric.get("name").asText().equals("jvm.heap_used_bytes")).toList();

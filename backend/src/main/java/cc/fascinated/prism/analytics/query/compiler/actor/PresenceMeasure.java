@@ -18,9 +18,6 @@ public enum PresenceMeasure implements WireNamed {
 
 	private final String wireName;
 
-	/**
-	 * @param wireName the name the query uses
-	 */
 	PresenceMeasure(String wireName) {
 		this.wireName = wireName;
 	}

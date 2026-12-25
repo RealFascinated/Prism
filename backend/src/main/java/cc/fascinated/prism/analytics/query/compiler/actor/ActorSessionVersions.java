@@ -25,7 +25,7 @@ final class ActorSessionVersions {
 	static String visible(String name, String scope, String extraFilter, String fromParameter,
 		String untilParameter, List<String> columns) {
 		String carried = columns.isEmpty() ? "" : ", " + columns.stream()
-			.map((column) -> column.contains(" AS ") ? column.substring(0, column.lastIndexOf(" AS ")) : column)
+			.map(ActorSessionVersions::expression)
 			.collect(java.util.stream.Collectors.joining(", "));
 		String unpacked = IntStream.range(0, columns.size())
 			.mapToObj((index) -> ", tupleElement(winner, " + (index + 2) + ") AS " + alias(columns.get(index)))
@@ -39,7 +39,11 @@ final class ActorSessionVersions {
 			+ "GROUP BY actor_id, partition_key, started_at HAVING tupleElement(winner, 1) = 0))";
 	}
 
-	private static String alias(String column) {
+	static String expression(String column) {
+		return column.contains(" AS ") ? column.substring(0, column.lastIndexOf(" AS ")) : column;
+	}
+
+	static String alias(String column) {
 		int split = column.lastIndexOf(" AS ");
 		return split < 0 ? column : column.substring(split + 4);
 	}

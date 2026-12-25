@@ -1,4 +1,5 @@
 import type { components } from "@/api/schema"
+import { humanize } from "@/lib/display"
 import { resolveTimeRange, type TimeRange } from "@/lib/time-range"
 
 export type AuditEvent = components["schemas"]["AuditEventResponse"]
@@ -81,11 +82,6 @@ export function auditDetailEntries(
 			{ key, label: detailLabels[key] ?? humanize(key), value: String(value) },
 		]
 	})
-}
-
-function humanize(text: string) {
-	const spaced = text.replaceAll(/[._]+/g, " ").trim()
-	return spaced.charAt(0).toUpperCase() + spaced.slice(1)
 }
 
 function field(detail: unknown, key: string): string | undefined {

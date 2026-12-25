@@ -341,8 +341,12 @@ public class ClickHouseMigrator {
 			LOGGER.info("Applying ClickHouse migration {}", migration.fileName());
 			applyStatement(migration);
 			// Version and checksum are an integer and a hex string, so inlining them is injection-safe.
-			execute(migration, "INSERT INTO schema_migrations (version, checksum) VALUES (" + migration.version()
-				+ ", '" + migration.checksum() + "')");
+			try {
+				client.execute("INSERT INTO schema_migrations (version, checksum) VALUES (" + migration.version()
+					+ ", '" + migration.checksum() + "')").join();
+			} catch (RuntimeException exception) {
+				throw failure(migration, exception);
+			}
 		}
 	}
 
@@ -364,10 +368,7 @@ public class ClickHouseMigrator {
 				LOGGER.info("ClickHouse migration {} already applied: the table has no TTL to remove", migration.fileName());
 				return;
 			}
-			Throwable cause = exception instanceof CompletionException && exception.getCause() != null
-				? exception.getCause() : exception;
-			throw new IllegalStateException("ClickHouse migration " + migration.fileName() + " failed: "
-				+ cause.getMessage(), cause);
+			throw failure(migration, exception);
 		}
 	}
 
@@ -384,15 +385,11 @@ public class ClickHouseMigrator {
 		return false;
 	}
 
-	private void execute(Migration migration, String sql) {
-		try {
-			client.execute(sql).join();
-		} catch (RuntimeException exception) {
-			Throwable cause = exception instanceof CompletionException && exception.getCause() != null
-				? exception.getCause() : exception;
-			throw new IllegalStateException("ClickHouse migration " + migration.fileName() + " failed: "
-				+ cause.getMessage(), cause);
-		}
+	private static IllegalStateException failure(Migration migration, RuntimeException exception) {
+		Throwable cause = exception instanceof CompletionException && exception.getCause() != null
+			? exception.getCause() : exception;
+		return new IllegalStateException("ClickHouse migration " + migration.fileName() + " failed: "
+			+ cause.getMessage(), cause);
 	}
 
 	private Map<Integer, Migration> loadMigrations() {

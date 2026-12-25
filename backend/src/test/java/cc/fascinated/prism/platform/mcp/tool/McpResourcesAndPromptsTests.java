@@ -1,13 +1,12 @@
 package cc.fascinated.prism.platform.mcp.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static cc.fascinated.prism.support.TestJson.texts;
 
 import cc.fascinated.prism.platform.mcp.guide.GuideTopic;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.McpTestClient;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,12 +35,6 @@ class McpResourcesAndPromptsTests extends IntegrationTestBase {
 		return body.get("result");
 	}
 
-	private static List<String> values(JsonNode array, String field) {
-		List<String> values = new ArrayList<>();
-		array.forEach((element) -> values.add(element.get(field).asString()));
-		return values;
-	}
-
 	@Test
 	void resourcesServeWhatTheToolsServe() throws Exception {
 		JsonNode contents = result("resources/read", Map.of("uri", "prism://schema/dashboard")).get("contents").get(0);
@@ -58,7 +51,7 @@ class McpResourcesAndPromptsTests extends IntegrationTestBase {
 	@Test
 	void eachPromptIsListedAndReturnsMessagesContainingItsArgument() throws Exception {
 		JsonNode prompts = result("prompts/list", Map.of()).get("prompts");
-		assertThat(values(prompts, "name")).containsExactlyInAnyOrder("build_dashboard", "review_dashboard",
+		assertThat(texts(prompts, "name")).containsExactlyInAnyOrder("build_dashboard", "review_dashboard",
 			"instrument_service");
 
 		for (JsonNode prompt : prompts) {

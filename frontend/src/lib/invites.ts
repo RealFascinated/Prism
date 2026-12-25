@@ -4,6 +4,7 @@ type Schemas = components["schemas"]
 
 export type InviteOrgRole = Schemas["CreateInviteRequest"]["orgRole"]
 export type ProjectGrantRole = Schemas["ProjectGrantRequest"]["role"]
+export const projectRoles = ["VIEWER", "EDITOR", "ADMIN"] as const
 
 /** Project id to the role the invitee gets there; a project missing from the map gets no access. */
 export type ProjectAccess = Partial<Record<string, ProjectGrantRole>>

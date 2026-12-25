@@ -1,4 +1,4 @@
-export type FixtureKind = "web" | "player";
+type FixtureKind = "web" | "player";
 
 export interface FixtureEvent {
 	project: string;
@@ -40,7 +40,7 @@ const HOSTS = ["example.com", "news.example", "shop.example"];
  * @param seed starting state
  * @returns a function returning floats in [0, 1)
  */
-export function createRandom(seed: number): () => number {
+function createRandom(seed: number): () => number {
 	let state = seed >>> 0;
 	return () => {
 		state = (state + 0x6d2b79f5) >>> 0;
@@ -182,17 +182,17 @@ function assignBatches(events: FixtureEvent[], project: string, kind: FixtureKin
 
 export const PAGE_PROJECT = "alpha";
 export const PAGE_LOBBY_SERVER = "0190d7c2-6b1e-7a3f-8c00-000000000001";
-export const PAGE_SURVIVAL_SERVER = "0190d7c2-6b1e-7a3f-8c00-000000000002";
-export const PAGE_PROXY_SERVER = "0190d7c2-6b1e-7a3f-8c00-0000000000f0";
+const PAGE_SURVIVAL_SERVER = "0190d7c2-6b1e-7a3f-8c00-000000000002";
+const PAGE_PROXY_SERVER = "0190d7c2-6b1e-7a3f-8c00-0000000000f0";
 export const PAGE_START_MS = Date.parse("2026-01-01T00:00:00Z");
 export const DAY_MS = 24 * 60 * MINUTE_MS;
-export const HOUR_MS = 60 * MINUTE_MS;
+const HOUR_MS = 60 * MINUTE_MS;
 export const WEB_GAP_MS = 30 * MINUTE_MS;
 
 /**
  * What a page fixture must yield, written by hand from its events. Only the figures a page card shows are listed.
  */
-export interface PageExpectation {
+interface PageExpectation {
 	/** Distinct player actors across the whole fixture. */
 	players?: number;
 	/** Players with an event on each UTC day, keyed by day number from the fixture start. */

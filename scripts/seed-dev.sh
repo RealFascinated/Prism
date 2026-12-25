@@ -16,16 +16,8 @@ PASSWORD="prism-dev-password"
 COOKIES="$(mktemp)"
 trap 'rm -f "$COOKIES"' EXIT
 
-call() {
-	local method="$1" path="$2" body="${3:-}"
-	local xsrf
-	xsrf=$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$COOKIES" 2>/dev/null | tail -1)
-	local args=(-sS --fail-with-body -X "$method" -b "$COOKIES" -c "$COOKIES" -H 'content-type: application/json' -H "X-XSRF-TOKEN: $xsrf" "$API$path")
-	if [[ -n "$body" ]]; then
-		args+=(-d "$body")
-	fi
-	curl "${args[@]}"
-}
+# shellcheck source=scripts/dev-seed-common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/dev-seed-common.sh"
 
 echo "Creating instance admin"
 curl -sS -f -c "$COOKIES" "$API/setup/status" >/dev/null

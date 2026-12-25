@@ -9,14 +9,12 @@ import {
 	tickMetricOf,
 } from "./server-analytics"
 
-/** One line of a health chart: a metric reduced by an aggregation per bucket. */
-export type HealthLine = {
+type HealthLine = {
 	name: string
 	metric: string
 	aggregation: ServerAggregation
 }
 
-/** One health chart: the lines it draws and its shared formatting. */
 export type HealthChart = {
 	id: string
 	title: string

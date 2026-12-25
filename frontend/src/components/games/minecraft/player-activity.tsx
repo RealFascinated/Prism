@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { type UseQueryResult, useQuery } from "@tanstack/react-query"
 import {
 	CalendarDays,
 	CalendarRange,
@@ -47,6 +47,37 @@ export type PlayerSectionProps = {
 	/** Set when the project does not enable players: every section shows it and loads nothing. */
 	disabledMessage: string | undefined
 	locale: string
+}
+
+/**
+ * The query options every players section shares: it queries only once the project's actor kinds
+ * have loaded and players are enabled, and it follows the page's auto-refresh.
+ *
+ * @param section the section's readiness and refresh state
+ */
+export function sectionQueryOptions(section: PlayerSectionProps) {
+	return {
+		enabled: section.ready && section.disabledMessage === undefined,
+		refetchInterval: section.refetchInterval,
+	}
+}
+
+/**
+ * The loading, error, retry and disabled props every players section passes to its state wrapper.
+ *
+ * @param section the section's readiness and disabled message
+ * @param query the section's query, whose state and refetch the wrapper shows
+ */
+export function sectionStateProps(
+	section: PlayerSectionProps,
+	query: Pick<UseQueryResult, "isPending" | "error" | "refetch">
+) {
+	return {
+		pending: !section.ready || query.isPending,
+		error: query.error,
+		onRetry: () => void query.refetch(),
+		disabledMessage: section.disabledMessage,
+	}
 }
 
 /** The daily player counts; they answer in one query shape. */
@@ -270,10 +301,7 @@ export function PlayerTrends({
 		>
 			<GameQueryState
 				layout="chart"
-				pending={!section.ready || selectedQuery.isPending}
-				error={selectedQuery.error}
-				onRetry={() => void selectedQuery.refetch()}
-				disabledMessage={section.disabledMessage}
+				{...sectionStateProps(section, selectedQuery)}
 				empty={building || !values.some((value) => value !== null)}
 				emptyMessage={building ? processingMessage : undefined}
 			>
@@ -336,9 +364,7 @@ export function PlayerEngagement(props: PlayerSectionProps) {
 		valuesOf(daily.data, metric)
 			.filter((value) => value !== null)
 			.at(-1) ?? null
-	const sessionFigures = sessions.data
-		? tableFigures(sessions.data)
-		: new Map<string, number | null>()
+	const sessionFigures = tableFigures(sessions.data)
 	const session = (metric: PlayerMetric) => sessionFigures.get(metric) ?? null
 	const { locale } = props
 	const items = [

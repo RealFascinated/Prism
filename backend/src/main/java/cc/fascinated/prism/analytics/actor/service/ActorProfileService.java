@@ -106,10 +106,7 @@ public class ActorProfileService {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_actor_profile",
 				"id must be 1 to " + ingestProperties.maxStringLength() + " characters");
 		}
-		ActorRules rules = actorKindService.resolve(authorisedProjectId, List.of(kind)).get(kind);
-		if (rules == null) {
-			throw new ApiException(HttpStatus.BAD_REQUEST, "unknown_actor_kind", "actor_kind is not enabled for this project");
-		}
+		ActorRules rules = actorKindService.require(authorisedProjectId, kind);
 		ActorTraitRow trait = actorTraitRepository.findByProjectIdAndActorKindAndActorId(authorisedProjectId, kind, actorId)
 			.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "actor_profile_not_found",
 				"No profile is stored for this actor"));
@@ -136,8 +133,8 @@ public class ActorProfileService {
 		if (!answer.ready()) {
 			return new ActorProfileActivity(answer.status(), null, null, null, null, null);
 		}
-		ActorStatement statement = ActorSessionSql.activity(plan, answer.scan(), asOf, ClickHouseQuerySettings.guardrails(
-			queryProperties.maxExecutionTime(), queryProperties.maxMemoryUsage(), queryProperties.maxRowsToRead()));
+		ActorStatement statement = ActorSessionSql.activity(plan, answer.scan(), asOf,
+			ClickHouseQuerySettings.guardrails(queryProperties));
 		ClickHouseRow row = queryRunner.run(statement).getFirst();
 		long sessions = row.getLong("sessions");
 		if (sessions == 0) {

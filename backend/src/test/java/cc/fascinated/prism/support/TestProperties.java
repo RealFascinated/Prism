@@ -45,6 +45,15 @@ public final class TestProperties {
 	}
 
 	/**
+	 * Query limits matching the production defaults, with some properties overridden.
+	 *
+	 * @param overrides values keyed by full property name, such as {@code prism.query.max-buckets}
+	 */
+	public static QueryProperties query(Map<String, Object> overrides) {
+		return new Binder(new MapConfigurationPropertySource(overrides)).bindOrCreate("prism.query", QueryProperties.class);
+	}
+
+	/**
 	 * Ingest limits matching the production defaults.
 	 */
 	public static IngestProperties ingest() {
