@@ -51,7 +51,6 @@ export function NetworkServersTable(props: NetworkServersTableProps) {
 			pin: props.pin,
 		}),
 		enabled: props.pin !== undefined,
-		refetchInterval: props.refetchInterval,
 	})
 	const proxyOnline = useQuery({
 		...proxyOnlineNowQuery(props.projectId),

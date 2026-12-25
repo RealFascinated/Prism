@@ -9,7 +9,6 @@ import cc.fascinated.prism.client.delivery.DeliveryStats;
 import cc.fascinated.prism.client.collector.CollectorScheduler;
 import cc.fascinated.prism.client.generated.ApiClient;
 import cc.fascinated.prism.client.generated.ApiException;
-import cc.fascinated.prism.client.generated.api.IngestControllerApi;
 import cc.fascinated.prism.client.generated.model.IngestEvent;
 import cc.fascinated.prism.client.generated.model.IngestMetric;
 import cc.fascinated.prism.client.generated.model.IngestRequest;
@@ -23,11 +22,13 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -91,7 +92,6 @@ public final class PrismClient implements AutoCloseable {
 	private static final System.Logger LOGGER = System.getLogger(PrismClient.class.getName());
 
 	private final ApiClient apiClient;
-	private final IngestControllerApi ingestApi;
 	private final String apiKey;
 	private final String ingestUrl;
 	private final Duration requestTimeout;
@@ -149,8 +149,6 @@ public final class PrismClient implements AutoCloseable {
 		apiClient.updateBaseUri(baseUrl);
 		apiClient.setReadTimeout(builder.requestTimeout);
 		apiClient.setConnectTimeout(builder.requestTimeout);
-		apiClient.setRequestInterceptor((request) -> request.header("Authorization", "Bearer " + apiKey));
-		this.ingestApi = new IngestControllerApi(apiClient);
 		this.ingestUrl = apiClient.getBaseUri() + "/v1/ingest";
 		this.requestTimeout = builder.requestTimeout;
 		this.flushInterval = builder.flushInterval;
@@ -757,7 +755,7 @@ public final class PrismClient implements AutoCloseable {
 		for (int attempt = 0; ; attempt++) {
 			request.sentAt(OffsetDateTime.now());
 			try {
-				acceptBatch(batch, ingestApi.ingest(request));
+				acceptBatch(batch, ingest(request));
 				return;
 			} catch (ApiException exception) {
 				if (exception.getCause() instanceof InterruptedException) {
@@ -799,6 +797,50 @@ public final class PrismClient implements AutoCloseable {
 					return;
 				}
 			}
+		}
+	}
+
+	/**
+	 * Posts one ingest request. The body is serialised on every call, so each attempt carries a fresh {@code sent_at}, and
+	 * gzip-compressed from {@link RequestCompression#MIN_COMPRESSED_BYTES} up. Runs on the delivery thread only.
+	 *
+	 * @param request the batch to send
+	 * @return the parsed reply of a 2xx answer
+	 * @throws ApiException when the server answers with another status, or the request cannot be completed
+	 */
+	private IngestResponse ingest(IngestRequest request) throws ApiException {
+		byte[] body;
+		try {
+			body = apiClient.getObjectMapper().writeValueAsBytes(request);
+		} catch (JsonProcessingException exception) {
+			throw new ApiException(exception);
+		}
+		HttpRequest.Builder httpRequest = HttpRequest.newBuilder(URI.create(ingestUrl))
+			.timeout(requestTimeout)
+			.header("Authorization", "Bearer " + apiKey)
+			.header("Content-Type", "application/json")
+			.header("Accept", "application/json, application/problem+json");
+		if (RequestCompression.shouldCompress(body.length)) {
+			body = RequestCompression.gzip(body);
+			httpRequest.header("Content-Encoding", "gzip");
+		}
+		try {
+			HttpResponse<InputStream> response = apiClient.getHttpClient()
+				.send(httpRequest.POST(BodyPublishers.ofByteArray(body)).build(), BodyHandlers.ofInputStream());
+			try (InputStream replyStream = ApiClient.getResponseBody(response)) {
+				String reply = replyStream == null ? null : new String(replyStream.readAllBytes(), StandardCharsets.UTF_8);
+				int statusCode = response.statusCode();
+				if (statusCode / 100 != 2) {
+					throw new ApiException(statusCode, "ingest call failed with: " + statusCode + " - "
+						+ (reply == null || reply.isEmpty() ? "[no body]" : reply), response.headers(), reply);
+				}
+				return reply == null || reply.isBlank() ? null : apiClient.getObjectMapper().readValue(reply, IngestResponse.class);
+			}
+		} catch (IOException exception) {
+			throw new ApiException(exception);
+		} catch (InterruptedException exception) {
+			Thread.currentThread().interrupt();
+			throw new ApiException(exception);
 		}
 	}
 

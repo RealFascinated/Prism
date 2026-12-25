@@ -48,7 +48,6 @@ type AcquisitionCardProps = {
 	membership: "retained" | "window"
 	dimension: AcquisitionDimension
 	title: string
-	refetchInterval: number | false
 	locale: string
 	/** Names a value; platforms and countries are named without it. */
 	labelOf?: (value: string) => string
@@ -80,7 +79,6 @@ export function AcquisitionCard(props: AcquisitionCardProps) {
 			acquisitionDimension: props.dimension,
 			pin: props.pin,
 		}),
-		refetchInterval: props.refetchInterval,
 	})
 	const response = query.data
 	const acquisition =
@@ -129,7 +127,6 @@ export type NetworkRankingsProps = {
 	projectId: string
 	serverId: string | undefined
 	pin: PresencePin
-	refetchInterval: number | false
 	locale: string
 }
 
@@ -137,7 +134,7 @@ export type NetworkRankingsProps = {
  * The Acquisition section: platform, country and join domain of the retained players. The domain
  * names are read only to label the rows; the counts come from the breakdown itself.
  *
- * @param props the section's pin, filter and refresh state
+ * @param props the section's pin and filter
  */
 export function NetworkRankings(props: NetworkRankingsProps) {
 	const domains = useQuery(minecraftDomainsQuery(props.projectId))
@@ -154,7 +151,6 @@ export function NetworkRankings(props: NetworkRankingsProps) {
 		pin: props.pin,
 		range: { from: props.pin.historyFrom, to: props.pin.asOf },
 		membership: "retained" as const,
-		refetchInterval: props.refetchInterval,
 		locale: props.locale,
 	}
 	return (
