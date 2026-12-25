@@ -7,7 +7,7 @@ export function AuthLink({
 	...linkProps
 }: ComponentProps<typeof Link> & { className?: string }) {
 	const baseClassName =
-		"underline underline-offset-4 max-md:-my-2.5 max-md:inline-block max-md:py-2.5"
+		"text-primary underline underline-offset-4 max-md:-my-2.5 max-md:inline-block max-md:py-2.5"
 	return (
 		<Link
 			{...linkProps}

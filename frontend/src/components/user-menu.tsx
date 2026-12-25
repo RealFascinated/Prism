@@ -57,7 +57,7 @@ export function UserMenu({ displayName, email }: UserMenuProps) {
 							/>
 						}
 					>
-						<span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-sidebar-accent text-[10px] font-semibold text-sidebar-accent-foreground">
+						<span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-sidebar-accent text-[10px] font-semibold text-sidebar-accent-foreground">
 							{displayName.slice(0, 2).toUpperCase()}
 						</span>
 						<span className="flex min-w-0 flex-1 flex-col leading-tight">

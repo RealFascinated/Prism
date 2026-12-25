@@ -413,7 +413,7 @@ function OverviewItem({
 	return (
 		<SidebarMenuItem>
 			<SidebarMenuButton
-				isActive={networkRoot ? overviewActive : rootActive}
+				isActive={overviewActive || rootActive}
 				tooltip="Overview"
 				render={overviewLink}
 			>

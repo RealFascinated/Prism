@@ -1,9 +1,9 @@
 import { cn } from "cn"
 
 const sizeClasses = {
-	sm: "size-5 rounded-md text-[9px]",
-	md: "size-7 rounded-md text-[11px]",
-	lg: "size-16 rounded-lg text-xl",
+	sm: "size-5 rounded-full text-[9px]",
+	md: "size-7 rounded-full text-[11px]",
+	lg: "size-16 rounded-full text-xl",
 } as const
 
 /**
@@ -11,10 +11,10 @@ const sizeClasses = {
  * 5:1 contrast in that theme (measured from the OKLCH tokens in styles.css).
  */
 const tileColors = [
-	"bg-chart-1 text-black",
-	"bg-chart-2 text-white dark:text-black",
+	"bg-chart-1 text-white dark:text-black",
+	"bg-chart-2 text-black",
 	"bg-chart-3 text-black",
-	"bg-chart-4 text-white dark:text-black",
+	"bg-chart-4 text-black",
 	"bg-chart-5 text-white dark:text-black",
 ] as const
 
