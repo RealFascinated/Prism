@@ -6,6 +6,7 @@ import cc.fascinated.prism.minecraft.config.DiskConfigStore;
 import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.destination.PrismClientDestination;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
+import cc.fascinated.prism.minecraft.entry.BedrockDetector;
 import cc.fascinated.prism.minecraft.entry.ProxyLinkMessage;
 import cc.fascinated.prism.minecraft.lifecycle.BackendLifecycle;
 import cc.fascinated.prism.minecraft.lifecycle.PluginActivity;
@@ -98,7 +99,8 @@ public final class PrismPlugin extends JavaPlugin {
 
 		Bukkit.getMessenger().registerIncomingPluginChannel(this, ProxyLinkMessage.CHANNEL, (channel, player, message) -> proxyLink.acceptMessage(message));
 		PlayerListener playerListener = new PlayerListener(runtime, entryOwnership, proxyLink, tasks,
-			BedrockDetector.create(getServer().getPluginManager(), log), pingCollector);
+			BedrockDetector.create(getServer().getPluginManager().getPlugin("floodgate") != null,
+			getServer().getPluginManager().getPlugin("Geyser-Spigot") != null, log), pingCollector);
 		getServer().getPluginManager().registerEvents(playerListener, this);
 		serverCollectors.registerListeners(this);
 		getServer().getPluginManager().registerEvents(new ActivityListener(runtime), this);

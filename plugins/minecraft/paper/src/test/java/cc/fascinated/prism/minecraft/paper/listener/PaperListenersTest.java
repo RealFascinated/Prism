@@ -5,21 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cc.fascinated.prism.client.Actor;
-import cc.fascinated.prism.client.ClientIp;
 import cc.fascinated.prism.client.Point;
-import cc.fascinated.prism.client.ServerRegistration;
-import cc.fascinated.prism.client.ServerRegistrationResult;
-import cc.fascinated.prism.client.delivery.ConnectionHealth;
 import cc.fascinated.prism.client.delivery.ConnectionState;
-import cc.fascinated.prism.client.delivery.DeliveryCounts;
-import cc.fascinated.prism.client.delivery.DeliveryStats;
-import cc.fascinated.prism.client.lifecycle.ActivitySource;
 import cc.fascinated.prism.client.lifecycle.ActivityWindow;
-import cc.fascinated.prism.client.lifecycle.ActorLifecycle;
-import cc.fascinated.prism.client.lifecycle.LifecycleOptions;
 import cc.fascinated.prism.minecraft.config.DiskConfigStore;
 import cc.fascinated.prism.minecraft.config.PaperConfig;
-import cc.fascinated.prism.minecraft.destination.PrismDestination;
 import cc.fascinated.prism.minecraft.entry.PlatformDetector;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.paper.PingCollector;
@@ -27,16 +17,14 @@ import cc.fascinated.prism.minecraft.paper.entry.EntryOwnership;
 import cc.fascinated.prism.minecraft.paper.entry.ProxyLink;
 import cc.fascinated.prism.minecraft.paper.scheduler.ServerTasks;
 import cc.fascinated.prism.minecraft.paper.support.PaperTestSupport;
+import cc.fascinated.prism.minecraft.support.PluginHarness;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -65,12 +53,11 @@ final class PaperListenersTest {
 
 	private ServerMock server;
 	private PluginRuntime<PaperConfig> runtime;
-	private RecordingDestination destination;
+	private PluginHarness.FakeDestination destination;
 
 	@BeforeEach
 	void setUp() {
 		server = MockBukkit.mock();
-		destination = new RecordingDestination();
 	}
 
 	@AfterEach
@@ -111,7 +98,7 @@ final class PaperListenersTest {
 		PlatformDetector detector = PlatformDetector.forDeployment(null, playerId -> {
 			classifiedPlayer.set(playerId);
 			return true;
-		}, new PaperTestSupport.RecordingLog());
+		}, new PluginHarness.RecordingLog());
 
 		PlayerMock player = joinPlayer(false, "Prefix_Alex", detector);
 
@@ -129,7 +116,7 @@ final class PaperListenersTest {
 		writeForwardingSettings(true);
 		PlatformDetector detector = PlatformDetector.forDeployment(playerId -> {
 			throw new AssertionError("Velocity owns entry");
-		}, null, new PaperTestSupport.RecordingLog());
+		}, null, new PluginHarness.RecordingLog());
 
 		PlayerMock player = joinPlayer(false, "Prefix_Alex", detector);
 
@@ -198,7 +185,7 @@ final class PaperListenersTest {
 	}
 
 	private PlayerMock joinPlayer(boolean countInput) throws IOException {
-		return joinPlayer(countInput, "Alex", PlatformDetector.forDeployment(null, null, new PaperTestSupport.RecordingLog()));
+		return joinPlayer(countInput, "Alex", PlatformDetector.forDeployment(null, null, new PluginHarness.RecordingLog()));
 	}
 
 	private PlayerMock joinPlayer(boolean countInput, String playerName, PlatformDetector platformDetector) throws IOException {
@@ -211,7 +198,8 @@ final class PaperListenersTest {
 				""".formatted(countInput)
 		);
 		PaperTestSupport.FakeScheduler scheduler = new PaperTestSupport.FakeScheduler();
-		runtime = PaperTestSupport.runtime(scheduler, new PaperTestSupport.RecordingLog(), new DiskConfigStore(configFile), (config) -> destination);
+		runtime = PaperTestSupport.runtime(scheduler, new PluginHarness.RecordingLog(), new DiskConfigStore(configFile),
+			(config) -> destination = new PluginHarness.FakeDestination(config, ConnectionState.OK, PluginHarness.FakeDestination::accepted));
 		runtime.enable();
 		assertTrue(runtime.status().exportsEnabled(), () -> runtime.status().faults().toString());
 		EntryOwnership ownership = new EntryOwnership(runtime, scheduler, serverRoot);
@@ -245,51 +233,4 @@ final class PaperListenersTest {
 		return destination.activitySource.drain(actor(player), windowEnd).stream().mapToLong(ActivityWindow::activeMillis).sum();
 	}
 
-	private static final class RecordingDestination implements PrismDestination {
-
-		private final List<Point> points = new CopyOnWriteArrayList<>();
-		private ActivitySource activitySource;
-
-		@Override
-		public CompletableFuture<ServerRegistrationResult> registerServer(ServerRegistration registration) {
-			return CompletableFuture.completedFuture(new ServerRegistrationResult.Registered(registration.identity(), Instant.EPOCH));
-		}
-
-		@Override
-		public boolean queuePoint(Point point) {
-			return points.add(point);
-		}
-
-		@Override
-		public boolean queuePointWithClientIp(Point point, ClientIp clientIp) {
-			throw new AssertionError("Entry reporting is disabled for these tests.");
-		}
-
-		@Override
-		public ConnectionHealth health() {
-			return new ConnectionHealth(ConnectionState.OK, null, null, null, null);
-		}
-
-		@Override
-		public DeliveryStats deliveryStats() {
-			DeliveryCounts none = new DeliveryCounts(0, 0);
-			return new DeliveryStats(none, none, none, none, none, none, none, 0, null, null, null, "v1");
-		}
-
-		@Override
-		public CompletableFuture<Void> closeAsync() {
-			return CompletableFuture.completedFuture(null);
-		}
-
-		@Override
-		public ActorLifecycle lifecycle(LifecycleOptions options, ActivitySource source) {
-			activitySource = source;
-			return new ActorLifecycle((point, clientIp) -> queuePoint(point), options, source, System::nanoTime);
-		}
-
-		@Override
-		public boolean traits(Actor actor, Map<String, Object> traits) {
-			return true;
-		}
-	}
 }

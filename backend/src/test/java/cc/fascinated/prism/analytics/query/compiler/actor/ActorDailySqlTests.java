@@ -172,6 +172,24 @@ class ActorDailySqlTests {
 	}
 
 	@Test
+	void rollingWindowsCountAnActorOnlyWhileItsWindowReachesTheDay() {
+		LocalDate reportDay = LocalDate.parse("2026-02-15");
+		insertView(alpha, "week-edge", reportDay.minusDays(6));
+		insertView(alpha, "week-past", reportDay.minusDays(7));
+		insertView(alpha, "month-edge", reportDay.minusDays(29));
+		insertView(alpha, "month-past", reportDay.minusDays(30));
+		String day = reportDay.toString();
+
+		Map<String, Map<String, GenericRecord>> weekRows = run(plan(alpha, null, List.of(ActorMetric.WAU),
+			window(day, day)), WATERMARK_FAR_AHEAD);
+		Map<String, Map<String, GenericRecord>> monthRows = run(plan(alpha, null, List.of(ActorMetric.MAU),
+			window(day, day)), WATERMARK_FAR_AHEAD);
+
+		assertThat(value(weekRows, "actor_days", day, "wau")).isEqualTo(1);
+		assertThat(value(monthRows, "actor_days", day, "mau")).isEqualTo(3);
+	}
+
+	@Test
 	void regressionCompleteDayMembershipHonorsThePinnedReceiptWatermark() {
 		Instant watermark = Instant.parse("2026-01-03T12:00:00Z");
 		Instant eventAt = Instant.parse("2026-01-02T12:00:00Z");

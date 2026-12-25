@@ -96,6 +96,18 @@ final class PluginRuntimeTest {
 	}
 
 	@Test
+	void testChangedMobTypeCapRebuildsTheConnection() {
+		harness.start(PluginHarness.configText("Survival", SERVER_ID));
+
+		harness.configFile.replaceText(PluginHarness.configText("Survival", SERVER_ID) + "collectors:\n  mobs:\n    max-types: 10\n");
+		harness.runtime.reload();
+
+		Assertions.assertEquals(2, harness.destinations.size());
+		Assertions.assertTrue(harness.destinations.get(0).closed);
+		Assertions.assertEquals(10, harness.last().config.collectors.mobs.maxTypes);
+	}
+
+	@Test
 	void testChangedKeyOpensNewConnectionAndClosesOld() {
 		harness.start(PluginHarness.configText("Survival", SERVER_ID));
 

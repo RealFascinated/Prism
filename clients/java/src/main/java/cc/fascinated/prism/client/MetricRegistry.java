@@ -116,7 +116,7 @@ final class MetricRegistry {
 			warnOnce(PrismError.Reason.INVALID_METRIC, invalidNameMessage(name), String.valueOf(name));
 			return false;
 		}
-		Map<String, String> checked = checkLabels(name, withDefaults(name, labels));
+		Map<String, String> checked = checkLabels("metric '" + name + "'", withDefaults(name, labels));
 		Family family = families.computeIfAbsent(name, (familyName) -> new Family(IngestMetric.KindEnum.GAUGE));
 		if (family.kind != IngestMetric.KindEnum.GAUGE) {
 			warnOnce(PrismError.Reason.INVALID_METRIC, "metric '" + name + "' is already a " + family.kind.getValue() + ", not a gauge", name);
@@ -206,7 +206,7 @@ final class MetricRegistry {
 			warnOnce(PrismError.Reason.INVALID_METRIC, invalidNameMessage(name), String.valueOf(name));
 			return create.get();
 		}
-		Map<String, String> checked = checkLabels(name, withDefaults(name, labels));
+		Map<String, String> checked = checkLabels("metric '" + name + "'", withDefaults(name, labels));
 		Family family = families.computeIfAbsent(name, (familyName) -> new Family(kind));
 		if (family.kind != kind) {
 			warnOnce(PrismError.Reason.INVALID_METRIC, "metric '" + name + "' is already a "
@@ -286,28 +286,28 @@ final class MetricRegistry {
 	 * Validates the labels of a series. Labels are part of the series identity, so a bad label throws instead of
 	 * being dropped.
 	 *
-	 * @param name the metric the labels belong to
+	 * @param subject what the labels belong to, named in the message, such as {@code metric 'cpu'} or {@code defaultLabels}
 	 * @param labels the merged labels, never null
 	 * @return an unmodifiable copy
 	 * @throws IllegalArgumentException when a label key or value breaks a limit, the reserved key is used, or the label set is too large
 	 */
-	private static Map<String, String> checkLabels(String name, Map<String, String> labels) {
+	static Map<String, String> checkLabels(String subject, Map<String, String> labels) {
 		if (labels.size() > IngestLimits.MAX_METRIC_LABELS) {
-			throw new IllegalArgumentException("metric '" + name + "' can have at most " + IngestLimits.MAX_METRIC_LABELS + " labels");
+			throw new IllegalArgumentException(subject + " can have at most " + IngestLimits.MAX_METRIC_LABELS + " labels");
 		}
 		for (Map.Entry<String, String> label : labels.entrySet()) {
 			String labelKey = label.getKey();
 			String labelValue = label.getValue();
 			if (labelKey == null || labelKey.isEmpty() || labelKey.length() > IngestLimits.MAX_LABEL_KEY_LENGTH) {
-				throw new IllegalArgumentException("label key '" + labelKey + "' of metric '" + name
-					+ "' must be 1 to " + IngestLimits.MAX_LABEL_KEY_LENGTH + " characters");
+				throw new IllegalArgumentException("label key '" + labelKey + "' of " + subject
+					+ " must be 1 to " + IngestLimits.MAX_LABEL_KEY_LENGTH + " characters");
 			}
 			if (IngestLimits.OVERFLOW_LABEL_KEY.equals(labelKey)) {
-				throw new IllegalArgumentException("label '" + labelKey + "' of metric '" + name + "' is reserved for the server");
+				throw new IllegalArgumentException("label '" + labelKey + "' of " + subject + " is reserved for the server");
 			}
 			if (labelValue == null || labelValue.length() > IngestLimits.MAX_LABEL_VALUE_LENGTH) {
-				throw new IllegalArgumentException("label '" + labelKey + "' of metric '" + name
-					+ "' must be a string of at most " + IngestLimits.MAX_LABEL_VALUE_LENGTH + " characters");
+				throw new IllegalArgumentException("label '" + labelKey + "' of " + subject
+					+ " must be a string of at most " + IngestLimits.MAX_LABEL_VALUE_LENGTH + " characters");
 			}
 		}
 		return Map.copyOf(labels);

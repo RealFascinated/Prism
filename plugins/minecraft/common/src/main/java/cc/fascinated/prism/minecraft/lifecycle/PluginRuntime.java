@@ -9,6 +9,7 @@ import cc.fascinated.prism.client.delivery.DeliveryStats;
 import cc.fascinated.prism.client.ServerIdentity;
 import cc.fascinated.prism.minecraft.config.ConfigLoad;
 import cc.fascinated.prism.minecraft.config.ConfigRoot;
+import cc.fascinated.prism.minecraft.config.ConfigSections;
 import cc.fascinated.prism.minecraft.config.PluginConfigEngine;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
 import cc.fascinated.prism.minecraft.entry.EntryJoin;
@@ -529,7 +530,7 @@ public final class PluginRuntime<T extends ConfigRoot> {
 			&& previous.prism().url.equals(next.prism().url)
 			&& previous.prism().apiKey.equals(next.prism().apiKey)
 			&& previous.server().id.equals(next.server().id)
-			&& Objects.equals(previous.collectors(), next.collectors());
+			&& ConfigSections.sameValues(previous.collectors(), next.collectors());
 	}
 
 	/**

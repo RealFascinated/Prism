@@ -182,7 +182,7 @@ class ProxyLinkTest {
 			}
 			MemoryConfigStore configStore = new MemoryConfigStore(PaperTestSupport.configText(true));
 			PluginHarness.FakeDestination[] created = new PluginHarness.FakeDestination[1];
-			this.runtime = PaperTestSupport.runtime(scheduler, new PaperTestSupport.RecordingLog(), configStore,
+			this.runtime = PaperTestSupport.runtime(scheduler, new PluginHarness.RecordingLog(), configStore,
 				(configuration) -> {
 					PluginHarness.FakeDestination fake = new PluginHarness.FakeDestination(configuration, ConnectionState.OK,
 						PluginHarness.FakeDestination::accepted);

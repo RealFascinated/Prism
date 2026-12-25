@@ -32,8 +32,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class ReplayInput {
 
-	/** Rows per page when the events of one actor are read. */
-	static final int PAGE_SIZE_LIMIT = 10_000;
+	/**
+	 * Rows per page when the events of one actor are read. Every page scans the actor's remaining events again, so a small
+	 * page makes a long history slow, while a page is held in memory whole, so it cannot grow without limit.
+	 */
+	static final int PAGE_SIZE_LIMIT = 50_000;
 
 	private static final String PAGE_QUERY_HEAD = "SELECT toUnixTimestamp64Milli(timestamp) AS at_ms, "
 		+ "toUnixTimestamp64Milli(received_at) AS received_ms, event_name, ";
