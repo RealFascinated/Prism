@@ -14,6 +14,11 @@ const modulePath = (pattern: string) => new RegExp(`[\\\\/]${pattern}`)
  * the login and list pages. These groups give that code its own chunks, which
  * only load with the routes that use them. Dependencies are not pulled along
  * so a group never drags unrelated modules back in.
+ *
+ * A group must not match a module the entry or the app layout imports, such as
+ * the shared `lib` helpers, the dashboard form dialog or the star button: one
+ * such module makes every page load the whole group, and ties the entry into an
+ * import cycle in which module-level reads can be undefined at startup.
  */
 const codeSplittingGroups = [
 	{
@@ -31,7 +36,7 @@ const codeSplittingGroups = [
 	{
 		name: "dashboard-ui",
 		test: modulePath(
-			"src[\\\\/](components[\\\\/](dashboard-|static-dashboard|time-series|pie-chart|panel-|time-range|refresh-control|variable-combobox|fit-text|legend|format-fields|display-fields|axis-|pie-fields|table-fields|threshold|series-name|filter-fields|source-picker|registry-inputs|add-panel|metric-detail)|lib[\\\\/](aggregations|metrics|formats|display|chart-|time-series|tooltip-layout|pie-|thresholds|stat|panel-|dashboard-(draft|responsive|settings)|bar-width|touch-gesture))"
+			"src[\\\\/](components[\\\\/](dashboard-(?!form-dialog|star-button)|static-dashboard|time-series|pie-chart|panel-|time-range|refresh-control|variable-combobox|fit-text|legend|format-fields|display-fields|axis-|pie-fields|table-fields|threshold|series-name|filter-fields|source-picker|registry-inputs|add-panel|metric-detail))"
 		),
 	},
 ].map((group) => ({ ...group, includeDependenciesRecursively: false }))
