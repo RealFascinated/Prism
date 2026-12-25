@@ -28,6 +28,7 @@ import {
 	pinOf,
 	presenceQuery,
 } from "@/lib/queries/network"
+import { cardQueryState } from "@/lib/queries/card-state"
 import { playerScope } from "@/lib/queries/players"
 import {
 	buildServerRows,
@@ -345,11 +346,7 @@ export function ServersPage({
 	const counted = rowsInScope.filter(
 		(row) => row.status === "reporting" || row.status === "stale"
 	)
-	const onlineState = {
-		pending: networkOnlineQuery.isPending || serverOnlineQuery.isPending,
-		failed:
-			networkOnlineQuery.error !== null || serverOnlineQuery.error !== null,
-	}
+	const onlineState = cardQueryState([networkOnlineQuery, serverOnlineQuery])
 	const busiest = rowsInScope
 		.filter((row) => !isProxySoftware(row.software))
 		.map((row) => ({
@@ -493,17 +490,19 @@ export function ServersPage({
 						{
 							label: "Most online",
 							pending: onlineState.pending,
-							value: onlineState.failed
+							value: onlineState.unavailable
 								? "–"
 								: figure(busiest?.online ?? null, "number", 0, locale),
-							detail: onlineStale ? (
+							detail: onlineState.unavailable ? (
+								"Could not load."
+							) : onlineStale ? (
 								<>
 									No data since <Timestamp value={onlinePin.asOf} />
 								</>
 							) : busiest === undefined ? undefined : (
 								serverRowLabel(busiest.row).name
 							),
-							warn: onlineStale,
+							warn: onlineState.unavailable || onlineStale,
 						},
 						{
 							label: "Lowest TPS",
@@ -536,7 +535,7 @@ export function ServersPage({
 					locale={locale}
 					pending={serverOnlineQuery.isPending}
 					error={serverOnlineQuery.error ?? networkOnlineQuery.error}
-					onRetry={() => void serverOnlineQuery.refetch()}
+					onRetry={onlineState.onRetry}
 					emptyMessage="No players online in this range."
 				/>
 			)}

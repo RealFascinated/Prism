@@ -33,7 +33,7 @@ import {
 	processingMessage,
 	TablePanel,
 } from "./page-kit"
-import type { PlayerSectionProps } from "./player-activity"
+import { type PlayerSectionProps, sectionQueryState } from "./player-activity"
 
 /** The fill of each colour class, lowest first; a country with no players uses the muted fill. */
 const shadeClassNames = [
@@ -91,9 +91,7 @@ export function CountryMapCard({ section }: { section: PlayerSectionProps }) {
 		<TablePanel title="New players by country">
 			<GameQueryState
 				layout="table"
-				pending={!section.ready || query.isPending}
-				error={query.error}
-				onRetry={() => void query.refetch()}
+				{...sectionQueryState(section, query)}
 				disabledMessage={section.disabledMessage}
 				notices={building ? [processingMessage] : []}
 				empty={groups.length === 0}

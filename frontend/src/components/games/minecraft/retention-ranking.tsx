@@ -16,7 +16,7 @@ import {
 	processingMessage,
 	ListPanel,
 } from "./page-kit"
-import type { PlayerSectionProps } from "./player-activity"
+import { type PlayerSectionProps, sectionQueryState } from "./player-activity"
 import { domainLabel } from "./network-rankings"
 
 /** The acquisition groups the ranking compares: the first-touch country or join domain. */
@@ -104,9 +104,7 @@ export function RetentionRankingCard({
 			}
 		>
 			<GameQueryState
-				pending={!section.ready || query.isPending}
-				error={query.error}
-				onRetry={() => void query.refetch()}
+				{...sectionQueryState(section, query)}
 				disabledMessage={section.disabledMessage}
 				notices={building ? [processingMessage] : []}
 				empty={rows.length === 0}
