@@ -11,7 +11,9 @@ import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import com.clickhouse.client.api.Client;
+import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,8 +26,8 @@ import org.springframework.stereotype.Service;
  * event, or the pack's first-activity event when it names none. One row per pair at the kind's rules revision. A
  * project-type pack without a first-activity event installs none for dimensions that name none.
  * <p>
- * Writes run under the project's fence from {@link ActorMaintenance}, so ingest and publication wait for them. Every
- * write is merge-safe: a first touch is an {@code argMin} over the same events, so a repeated fill yields the same state.
+ * Ingest keeps running during an install: every write is merge-safe, because a first touch is an {@code argMin} over the
+ * same events, so an event that both the view and the fill read yields the same state.
  */
 @Service
 public class FirstTouchMaintenance {
@@ -60,21 +62,23 @@ public class FirstTouchMaintenance {
 	private final ProjectRepository projectRepository;
 	private final PackRegistry packRegistry;
 	private final Client client;
+	private final Clock clock;
 
 	/**
 	 * Creates the service.
 	 *
 	 * @param actorKindRepository lists the kinds of a project and their rules revisions
-	 * @param actorMaintenance fences the project around the writes
+	 * @param actorMaintenance waits for the writes in flight to be stored
 	 * @param actorKindService reads the published and staged rules of a kind
 	 * @param eventMaintenance tells whether a retention change shrinks the stored events
 	 * @param projectRepository reads the project's type, which selects its pack
 	 * @param packRegistry resolves the pack that declares the first-activity event
 	 * @param client the default ClickHouse client
+	 * @param clock the time the wait for in-flight writes is measured from
 	 */
 	public FirstTouchMaintenance(ActorKindRepository actorKindRepository, ActorMaintenance actorMaintenance,
 		ActorKindService actorKindService, ProjectEventMaintenance eventMaintenance,
-		ProjectRepository projectRepository, PackRegistry packRegistry, Client client) {
+		ProjectRepository projectRepository, PackRegistry packRegistry, Client client, Clock clock) {
 		this.actorKindRepository = actorKindRepository;
 		this.actorMaintenance = actorMaintenance;
 		this.actorKindService = actorKindService;
@@ -82,18 +86,20 @@ public class FirstTouchMaintenance {
 		this.projectRepository = projectRepository;
 		this.packRegistry = packRegistry;
 		this.client = client;
+		this.clock = clock;
 	}
 
 	/**
 	 * Installs the first touches of each kind of a project: the bindings of every kind at its current rules revision, then the first touches filled from the retained
-	 * events. The project is fenced for the whole install, so no event is written or published against a half-installed
-	 * revision. A failure lifts the fence again when this install raised it, so the next build retries the kind instead of
-	 * finding it fenced forever. Safe to repeat. The caller runs it only after the publisher reported that the kind needs it, never from a build that lost the publication lock.
+	 * events. The bindings go in first, so {@code actor_first_touch_mv} covers every event written from then on; the fill
+	 * waits for the writes already in flight, which the view may have missed, to be stored. Safe to repeat. The caller runs it only after the publisher reported that the kind needs it, never from a build that lost the publication lock.
 	 *
 	 * @param projectId the project
+	 * @return the rules revision each kind was installed at, keyed by kind, including kinds that need no bindings. Rules
+	 * staged during the install have a later revision, which is not covered.
 	 * @throws IllegalStateException when the project does not exist, so the caller's task is retried rather than skipped
 	 */
-	public void install(UUID projectId) {
+	public Map<String, Long> install(UUID projectId) {
 		ProjectRow project = projectRepository.findById(projectId)
 			.orElseThrow(() -> new IllegalStateException("Project " + projectId + " does not exist"));
 		ProjectPack pack = packRegistry.require(project.getType());
@@ -102,29 +108,25 @@ public class FirstTouchMaintenance {
 			.map(ProjectPack.EventDescriptor::name)
 			.findFirst();
 		List<KindInstall> installs = new ArrayList<>();
+		Map<String, Long> revisions = new HashMap<>();
 		for (ActorKindRow kind : actorKindRepository.findAllOfProject(projectId)) {
+			revisions.put(kind.getKind(), kind.getRevision());
 			List<Binding> bindings = bindingsOf(currentRules(kind), firstActivityEvent);
 			if (!bindings.isEmpty()) {
 				installs.add(new KindInstall(kind.getKind(), kind.getRevision(), bindings));
 			}
 		}
 		if (installs.isEmpty()) {
-			return;
+			return revisions;
 		}
-		boolean raisesFence = !actorMaintenance.isFenced(projectId);
-		actorMaintenance.fence(projectId);
-		try {
-			for (KindInstall install : installs) {
-				installBindings(projectId, install);
-				backfill(projectId, install.kind(), install.revision());
-			}
-		} catch (RuntimeException exception) {
-			if (raisesFence) {
-				actorMaintenance.unfence(projectId);
-			}
-			throw exception;
+		for (KindInstall install : installs) {
+			installBindings(projectId, install);
 		}
-		actorMaintenance.unfence(projectId);
+		actorMaintenance.awaitDrain(clock.instant());
+		for (KindInstall install : installs) {
+			backfill(projectId, install.kind(), install.revision());
+		}
+		return revisions;
 	}
 
 	/**

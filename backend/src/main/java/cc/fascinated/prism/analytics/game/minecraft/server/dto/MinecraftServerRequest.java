@@ -18,13 +18,16 @@ import java.util.UUID;
  * @param pluginVersion the version of the Prism plugin running on the server
  * @param gameVersion the game version the server runs, required for backends
  * @param proxy the proxy this backend is reached through, or empty
+ * @param instanceId the ID of the running process, or empty; it tells two installations sharing one server ID apart
  */
 public record MinecraftServerRequest(
 	@NotBlank @Size(max = 64) @Schema(example = "lobby-1") String name,
 	@NotBlank @Size(max = 32) @Schema(example = "paper") String software,
 	@JsonProperty("plugin_version") @NotBlank @Size(max = 64) String pluginVersion,
 	@OptionalProperty @JsonProperty("game_version") @Size(max = 32) String gameVersion,
-	@OptionalProperty @Valid ProxyLink proxy) {
+	@OptionalProperty @Valid ProxyLink proxy,
+	@OptionalProperty @JsonProperty("instance_id")
+	@Schema(description = "Random ID picked when the process starts, sent unchanged until it stops") UUID instanceId) {
 
 	/**
 	 * The proxy a backend is linked to and the name that proxy uses for the backend.

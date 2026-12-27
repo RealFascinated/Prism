@@ -22,7 +22,7 @@ The expected results the plugin's events must produce are pinned in `clients/tes
 PRISM_API_KEY=<secret project key> PRISM_URL=https://prism.example.com/api bash scripts/smoke.sh
 ```
 
-`PRISM_URL` defaults to `http://localhost:8080/api`. `SMOKE_PLATFORMS` limits the run to a subset of `paper folia velocity bungeecord`. The script downloads the pinned runtimes (Paper 1.21.11 build 133, Folia 1.21.11 build 14, Velocity 3.4.0 build 566, Waterfall 1.21 build 615) from the PaperMC fill API into `$TMPDIR/prism-smoke/cache`, checks each SHA-256, accepts the EULA in its own run directory and starts each server offline. For each platform it checks that the plugin loads without Floodgate or Geyser, writes its config sections, reports Healthy through `/prism status` (`/prismv status` on Velocity, `/prismb status` on BungeeCord), applies `reload`, shows a last error for an unreachable backend and a rejected key, recovers after the key is restored, keeps the key out of the server log, shows no plugin errors or tick-lag warnings, and exits cleanly on `stop` (`shutdown` on Velocity, `end` on BungeeCord). It does not connect a player, so the join, region transfer, deleted-server and admin join notice paths are not covered by it; the unit tests in `common`, `paper` and `velocity` cover those.
+`PRISM_URL` defaults to `http://localhost:8080/api`. `SMOKE_PLATFORMS` limits the run to a subset of `paper folia velocity bungeecord`. The script downloads the pinned runtimes (Paper 1.21.11 build 133, Folia 1.21.11 build 14, Velocity 3.4.0 build 566, Waterfall 1.21 build 615) from the PaperMC fill API into `$TMPDIR/prism-smoke/cache`, checks each SHA-256, accepts the EULA in its own run directory and starts each server offline. For each platform it checks that the plugin loads without Floodgate or Geyser, writes its config sections, reports Healthy through `/prism status` (`/prismv status` on Velocity, `/prismb status` on BungeeCord), applies `reload`, shows a last error for an unreachable backend and a rejected key, recovers after the key is restored, keeps the key out of the server log, shows no plugin errors or tick-lag warnings, and exits cleanly on `stop` (`shutdown` on Velocity, `end` on BungeeCord). It does not connect a player, so the join, region transfer, deleted-server and admin join notice paths are not covered by it; the unit tests in `common`, `paper`, `velocity` and `bungeecord` cover those.
 
 ## Modules
 
@@ -149,7 +149,7 @@ The `server.id` line is written on first start and is unique to that installatio
 
 ### Cloned configuration
 
-Copying a whole `plugins/prism` folder to a second server copies its `server.id` too. Two installations with one ID write into the same Prism server record, so their events and metrics merge and one of them is rejected at registration. Delete the `server.id` line on the copy (or give it a new server name) and restart or run `/prism reload` (`/prismv reload` on Velocity): the copy gets a fresh ID. Never keep one ID on two installations.
+Copying a whole `plugins/prism` folder to a second server copies its `server.id` too, and both installations would write into the same Prism server. Prism notices this once both are running: one of them is refused at registration, stops sending and reports that its server ID is in use. This can take up to five minutes. Delete the `server.id` line on the copy and restart it or run `/prism reload` (`/prismv reload` on Velocity, `/prismb reload` on BungeeCord), and it gets a fresh ID. Renaming a server does not change its ID. If the refused server is the original, restart it after fixing the copy.
 
 ## Bedrock players
 
@@ -167,7 +167,7 @@ Coverage limit: a standalone or remote Geyser without Floodgate cannot be told a
 
 Paper and Folia record votes that [NuVotifier](https://github.com/NuVotifier/NuVotifier) receives. Install NuVotifier (its plugin name is `Votifier`) on the Paper server that should record them; there is no Prism setting for it. Without it, vote tracking stays idle and `/prism status` says so. Velocity and BungeeCord do not record votes.
 
-Each vote becomes a `player.vote` event for the player it names, tagged with the vote site's name. Create the vote site in Prism and set this server as its reporter, or Prism discards the votes. Only the site name and the voting player's name are read; the voter's address is never read or sent.
+Each vote becomes a `player.vote` event for the player it names, tagged with the vote site's name. You do not need to set the site up first: its first vote adds it in Prism, with this server as its reporter. Votes are discarded while the site is disabled or removed, or when they come from a server other than its reporter. Site names match exactly, including letter case, so `testsite` and `TestSite` are two sites; if you add a site yourself, type the name as the vote list sends it. Only the site name and the voting player's name are read; the voter's address is never read or sent.
 
 A vote is matched only to a player who is online or already cached by this server, and the name must match exactly, including letter case. Other votes are skipped and counted in `/prism status`. Prism does not deduplicate votes, because NuVotifier gives no unique vote ID: a vote site that repeats a callback is recorded again.
 
@@ -184,7 +184,7 @@ On Velocity, use `/prismv link <api_key>`. On BungeeCord, use `/prismb link <api
 ## Commands and admin notices
 
 - `/prism status` on Paper, or `/prismv status` on Velocity, shows the version, the server name, the connection state, the last success and error, event and metric counts, queued, in-flight and dropped items, tracked players, vote counts, collector readings, and every current problem.
-- `/prism reload` on Paper, `/prismv reload` on Velocity or `/prismb reload` on BungeeCord (console or `prism.admin`), reads `config.yml` again. Changing the key or URL opens a new connection and abandons anything still queued on the old one, which is counted in the status.
+- `/prism reload` on Paper, `/prismv reload` on Velocity or `/prismb reload` on BungeeCord (console or `prism.admin`), reads `config.yml` again. Changing the key or URL opens a new connection and abandons anything still queued on the old one, which is counted in the status. Online players stay tracked and no quit or join is sent. If the new key or URL points to another project, the old one ends their sessions as idle and the new one starts them at their next heartbeat.
 - Admins see the one problem that needs action when they join. On Paper, admins already online are told about a proxy link problem as soon as it appears. The console reports a problem when it appears and again every five minutes while it lasts, and says when delivery recovers.
 
 Commands and notices work even while sending is off, so a broken setting can always be found and fixed in place.

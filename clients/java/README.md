@@ -64,6 +64,8 @@ prismClient.traits(new Actor("player", playerUuid), Map.of("rank", "gold", "regi
 
 `registerServer` tells Prism about this server's name, software and plugin version. It is a single request
 without retries, and its future completes with `Registered` or `Failed`; it never throws.
+Each registration also carries an ID picked per process, so two installations sharing one server ID are detected and
+one is refused with `server_id_conflict`.
 
 ```java
 ServerIdentity identity = ServerIdentity.generate(); // store it and reuse it on every start

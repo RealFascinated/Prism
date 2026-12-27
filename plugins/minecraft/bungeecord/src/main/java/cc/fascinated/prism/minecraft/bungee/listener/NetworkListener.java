@@ -7,8 +7,10 @@ import cc.fascinated.prism.minecraft.entry.ProxyLinkMessage;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
 import cc.fascinated.prism.minecraft.proxy.ProxySessions;
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.OptionalInt;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.connection.Server;
 import net.md_5.bungee.api.event.PlayerDisconnectEvent;
@@ -25,11 +27,25 @@ import net.md_5.bungee.event.EventHandler;
  */
 public final class NetworkListener implements Listener {
 
+	private static final String BRAND_CHANNEL = "minecraft:brand";
+	private static final String LEGACY_BRAND_CHANNEL = "MC|Brand";
+
 	private final PluginRuntime<?> runtime;
 	private final ProxySessions<ProxiedPlayer> sessions;
+	private final Consumer<Runnable> brandTimeout;
 
-	public NetworkListener(PluginRuntime<?> runtime, BooleanSupplier shuttingDown, PlatformDetector platformDetector) {
+	/**
+	 * Creates the listener.
+	 *
+	 * @param runtime receives the entries, switches and quits
+	 * @param shuttingDown whether the proxy is stopping
+	 * @param platformDetector classifies each entering player as Java or Bedrock
+	 * @param brandTimeout runs a task once, after the time a client gets to send its brand
+	 */
+	public NetworkListener(PluginRuntime<?> runtime, BooleanSupplier shuttingDown, PlatformDetector platformDetector,
+		Consumer<Runnable> brandTimeout) {
 		this.runtime = runtime;
+		this.brandTimeout = brandTimeout;
 		this.sessions = new ProxySessions<>(runtime, shuttingDown, platformDetector);
 	}
 
@@ -61,6 +77,7 @@ public final class NetworkListener implements Listener {
 
 	/**
 	 * BungeeCord fires this for a first connect and for every switch. A switch without a previous backend is the entry.
+	 * It usually fires before the client has sent its brand, so that entry waits for the brand.
 	 *
 	 * @param event the player's new backend
 	 */
@@ -73,6 +90,11 @@ public final class NetworkListener implements Listener {
 		}
 		String backend = current.getInfo().getName();
 		if (!ProxyLinkMessage.validBackendName(backend)) {
+			return;
+		}
+		if (event.getFrom() == null && player.getClientBrand() == null) {
+			sessions.onEntryBeforeBrand(player, backend);
+			brandTimeout.accept(() -> sessions.onClientBrand(player, player.getClientBrand()));
 			return;
 		}
 		sessions.onBackendConnected(player, backend, event.getFrom() == null, player.getClientBrand());
@@ -95,15 +117,34 @@ public final class NetworkListener implements Listener {
 	}
 
 	/**
-	 * Keeps the link channel to the proxy, as Velocity does: a player's own message on it is never passed to a backend.
+	 * Reports a held entry once the player's brand message arrives. It also keeps the link channel to the proxy, as
+	 * Velocity does: a player's own message on it is never passed to a backend. The brand is read from the message
+	 * because BungeeCord stores it on the player only after this event.
 	 *
-	 * @param event the plugin message on the link channel
+	 * @param event a plugin message passing through the proxy
 	 */
 	@EventHandler
 	public void onPluginMessage(PluginMessageEvent event) {
-		if (ProxyLinkMessage.CHANNEL.equals(event.getTag()) && event.getSender() instanceof ProxiedPlayer) {
-			event.setCancelled(true);
+		if (!(event.getSender() instanceof ProxiedPlayer player)) {
+			return;
 		}
+		if (ProxyLinkMessage.CHANNEL.equals(event.getTag())) {
+			event.setCancelled(true);
+		} else if (BRAND_CHANNEL.equals(event.getTag()) || LEGACY_BRAND_CHANNEL.equals(event.getTag())) {
+			sessions.onClientBrand(player, brandOf(event.getData()));
+		}
+	}
+
+	/**
+	 * Skips the VarInt length that precedes the brand in its message.
+	 */
+	private static String brandOf(byte[] data) {
+		int start = 0;
+		while (start < data.length && (data[start] & 0x80) != 0) {
+			start++;
+		}
+		start = Math.min(start + 1, data.length);
+		return new String(data, start, data.length - start, StandardCharsets.UTF_8);
 	}
 
 	public int onlineCount() {

@@ -154,7 +154,7 @@ for session in sessions:
             continue
         backend_base = {"layer": "backend", "player_uuid": actor["actor_id"], "player_name": name, "server": server_id}
         backend_events.append({**actor, "event_name": "player.join", "timestamp": iso(segment_start),
-                               "properties": backend_base})
+                               "properties": {**backend_base, "damage_type": rng.choice(["minecraft:mob_attack", "minecraft:fall", "minecraft:player_attack"])}})
         beat = segment_start + HEARTBEAT_INTERVAL
         while beat < segment_end:
             backend_events.append({**actor, "event_name": "player.heartbeat", "timestamp": iso(beat),
@@ -163,7 +163,7 @@ for session in sessions:
         if rng.random() < DEATH_CHANCE:
             death_moment = segment_start + (segment_end - segment_start) * rng.random()
             backend_events.append({**actor, "event_name": "player.death", "timestamp": iso(death_moment),
-                                   "properties": backend_base})
+                                   "properties": {**backend_base, "damage_type": rng.choice(["minecraft:mob_attack", "minecraft:fall", "minecraft:player_attack"])}})
         leave_reason = "switched" if segment_end < session["end"] else "disconnect"
         backend_events.append({**actor, "event_name": "player.quit", "timestamp": iso(segment_end),
                                "properties": {**backend_base, "reason": leave_reason,

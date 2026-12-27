@@ -1,6 +1,7 @@
 package cc.fascinated.prism.minecraft.paper;
 
 import cc.fascinated.prism.client.collector.CollectorScheduler;
+import cc.fascinated.prism.client.lifecycle.IdleActivitySource;
 import cc.fascinated.prism.minecraft.command.PrismCommands;
 import cc.fascinated.prism.minecraft.config.DiskConfigStore;
 import cc.fascinated.prism.minecraft.config.PaperConfig;
@@ -81,7 +82,8 @@ public final class PrismPlugin extends JavaPlugin {
 			configStore,
 			tasks,
 			(config) -> openDestination(config, log),
-			(destination, config) -> new BackendLifecycle(destination, config.sessions(), pingCollector::heartbeatProperties),
+			(destination, config) -> new BackendLifecycle(destination, new IdleActivitySource(config.sessions().afkTimeout),
+				config.sessions().rejoinGrace, pingCollector::heartbeatProperties),
 			log,
 			Clock.systemUTC(),
 			() -> new PluginActivity(runtime.trackedPlayers(), Map.of(), voteTally()),

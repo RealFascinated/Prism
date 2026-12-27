@@ -91,6 +91,7 @@ class ServerRegistrationContractTest {
 
 		client.registerServer(new ServerRegistration(identity, "lobby-1", "paper", "1.2.3", "1.21", null))
 			.get(5, TimeUnit.SECONDS);
+		assertEquals(body.get("instance_id"), receivedBody.get().get("instance_id"), "one process sends one instance ID");
 
 		JsonNode unlinked = receivedBody.get();
 		assertTrue(!unlinked.has("proxy"), "an unlinked registration must omit the proxy");
