@@ -71,9 +71,24 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 		assertThat(first.status()).isEqualTo(200);
 		Reply second = register(project.key(), PAPER_ID, backendBody("lobby-2", null, null));
 		assertThat(second.status()).isEqualTo(200);
+		assertThat(second.body().get("name").asString()).isEqualTo("lobby-2");
 
 		assertThat(serverRowCount(project.projectId(), PAPER_ID)).isEqualTo(1);
 		assertThat(second.body().get("first_seen").asString()).isEqualTo(first.body().get("first_seen").asString());
+	}
+
+	@Test
+	void renamedServerKeepsItsDisplayNameAcrossRegistrationsAndRejectsStaleEdits() throws Exception {
+		MinecraftProject project = minecraftProject("rename");
+		String path = "/api/v1/projects/" + project.projectId() + "/minecraft/servers/" + PAPER_ID + "/rename";
+		register(project.key(), PAPER_ID, backendBody("lobby", null, null));
+		BrowserClient client = project.owner().client();
+		Reply renamed = client.post(path, "{\"expected_revision\":1,\"name\":\"Main Lobby\"}");
+		assertThat(renamed.status()).isEqualTo(200);
+		assertProblem(client.post(path, "{\"expected_revision\":1,\"name\":\"Stale\"}"), 409, "version_conflict");
+
+		Reply refreshed = register(project.key(), PAPER_ID, backendBody("plugin-name", null, null));
+		assertThat(refreshed.body().get("name").asString()).isEqualTo("Main Lobby");
 	}
 
 	@Test

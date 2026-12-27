@@ -100,7 +100,7 @@ public interface MinecraftServerRepository extends JpaRepository<MinecraftServer
 		VALUES (:projectId, :serverId, :name, :software, :pluginVersion, :gameVersion, :now, :now, 1, :proxyId,
 			:proxyBackend, :instanceId)
 		ON CONFLICT (project_id, id) DO UPDATE SET
-			name = EXCLUDED.name,
+			name = CASE WHEN minecraft_servers.name_overridden THEN minecraft_servers.name ELSE EXCLUDED.name END,
 			software = EXCLUDED.software,
 			plugin_version = EXCLUDED.plugin_version,
 			game_version = EXCLUDED.game_version,
@@ -124,6 +124,14 @@ public interface MinecraftServerRepository extends JpaRepository<MinecraftServer
 		@Param("gameVersion") String gameVersion, @Param("now") Instant now, @Param("proxyId") UUID proxyId,
 		@Param("proxyBackend") String proxyBackend, @Param("proxySoftware") Collection<String> proxySoftware,
 		@Param("proxy") boolean proxy, @Param("instanceId") UUID instanceId);
+
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(value = """
+		UPDATE minecraft_servers SET name = :name, name_overridden = true, revision = revision + 1
+		WHERE project_id = :projectId AND id = :serverId AND revision = :expectedRevision AND deletion_state = 'ACTIVE'
+		""", nativeQuery = true)
+	int rename(@Param("projectId") UUID projectId, @Param("serverId") UUID serverId,
+		@Param("expectedRevision") long expectedRevision, @Param("name") String name);
 
 	/**
 	 * Archives a server, only when it is active and still at the expected revision. Its names and facts stay.

@@ -1,3 +1,7 @@
+import { useState } from "react"
+import { PencilIcon } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { ServerRenameDialog } from "./server-rename-dialog"
 import { Link } from "@tanstack/react-router"
 import { Timestamp } from "@/components/timestamp"
 import { useQuery } from "@tanstack/react-query"
@@ -78,6 +82,7 @@ export function ServerDetail({
 	serverId,
 }: ServerDetailProps) {
 	const locale = useLocale()
+	const [renameTarget, setRenameTarget] = useState<MinecraftServer>()
 	const range = resolveGameRange(search, now)
 	const previousRange = shiftTimeRange(range, "back", new Date(now))
 	const refetchInterval = gameRefreshIntervalMs(search)
@@ -132,6 +137,17 @@ export function ServerDetail({
 				titleAccessory={
 					server === undefined ? undefined : (
 						<div className="flex min-w-0 flex-wrap items-center gap-2">
+							{canEditSettings && server.deletion_state === "ACTIVE" && (
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									aria-label="Rename server"
+									title="Rename server"
+									onClick={() => setRenameTarget(server)}
+								>
+									<PencilIcon />
+								</Button>
+							)}
 							<ServerStatusBadge status={serverStatus(server, statusClock)} />
 							<Badge variant="secondary">
 								{softwareLabel(server.software)}
@@ -233,6 +249,13 @@ export function ServerDetail({
 					projectId={projectId}
 					server={server}
 					canEditSettings={canEditSettings}
+				/>
+			)}
+			{renameTarget && renameTarget.id === serverId && (
+				<ServerRenameDialog
+					projectId={projectId}
+					server={renameTarget}
+					onClose={() => setRenameTarget(undefined)}
 				/>
 			)}
 		</PageColumn>

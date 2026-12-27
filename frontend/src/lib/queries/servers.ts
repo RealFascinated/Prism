@@ -104,3 +104,24 @@ export async function setMinecraftServerArchived(
 		await invalidateServerLists(queryClient, projectId)
 	}
 }
+
+export async function renameMinecraftServer(
+	queryClient: QueryClient,
+	projectId: string,
+	server: MinecraftServer,
+	name: string
+): Promise<void> {
+	try {
+		requireOk(
+			await api.POST(
+				"/api/v1/projects/{projectId}/minecraft/servers/{serverId}/rename",
+				{
+					params: { path: { projectId, serverId: server.id } },
+					body: { name, expected_revision: server.revision },
+				}
+			)
+		)
+	} finally {
+		await invalidateServerLists(queryClient, projectId)
+	}
+}

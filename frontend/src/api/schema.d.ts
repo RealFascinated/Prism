@@ -282,6 +282,26 @@ export interface paths {
 		patch?: never
 		trace?: never
 	}
+	"/api/v1/projects/{projectId}/minecraft/servers/{serverId}/rename": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		get?: never
+		put?: never
+		/**
+		 * Rename a server
+		 * @description The new name takes precedence over the plugin configuration.
+		 */
+		post: operations["rename"]
+		delete?: never
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
 	"/api/v1/projects/{projectId}/minecraft/servers/{serverId}/deletion": {
 		parameters: {
 			query?: never
@@ -1524,6 +1544,11 @@ export interface components {
 			plugin_version: string
 			game_version?: string
 			proxy?: components["schemas"]["ProxyLink"]
+			/**
+			 * Format: uuid
+			 * @description Random ID picked when the process starts, sent unchanged until it stops
+			 */
+			instance_id?: string
 		}
 		ProxyLink: {
 			/** Format: uuid */
@@ -2562,6 +2587,11 @@ export interface components {
 			enabled: boolean
 		}
 		MinecraftServerArchiveRequest: {
+			/** Format: int64 */
+			expected_revision: number
+		}
+		MinecraftServerRenameRequest: {
+			name: string
 			/** Format: int64 */
 			expected_revision: number
 		}
@@ -5006,6 +5036,72 @@ export interface operations {
 			}
 		}
 		responses: {
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	rename: {
+		parameters: {
+			query?: never
+			header?: {
+				/** @description Copy of the XSRF-TOKEN cookie */
+				"X-XSRF-TOKEN"?: string
+			}
+			path: {
+				projectId: string
+				serverId: string
+			}
+			cookie?: never
+		}
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["MinecraftServerRenameRequest"]
+			}
+		}
+		responses: {
+			/** @description Bad Request */
+			400: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
 			/** @description Unauthorized */
 			401: {
 				headers: {

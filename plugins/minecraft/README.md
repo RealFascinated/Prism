@@ -51,6 +51,8 @@ Place a Paper server jar in `test-server/paper/` and start it there with `java -
 
 On first start, Prism writes `config.yml` into the plugin's data folder (`plugins/Prism/` on Paper, the plugin's data directory on Velocity). Every setting is written with a comment that says what it does and the values it accepts. Enter your project key and a server name before first use. Update `prism.url` if you run your own Prism instance. Keys you remove are added back on the next start, and keys you no longer use are removed with a log line.
 
+To change the display name in Prism, open **Servers**, open the server’s menu and choose **Rename**. This keeps the server ID and history. Once you rename a server in Prism, changes to `server.name` in the plugin configuration no longer change its display name.
+
 Velocity and BungeeCord report network joins and proxy online counts. Both proxies accept the same keys. Its config accepts rejoin grace and online collection settings. Paper also accepts activity and server performance settings. Paper reports network joins automatically when both proxy forwarding flags are disabled. If a flag cannot be read and neither confirms forwarding, `/prism status` and the admin notice explain which settings to check.
 
 Backends behind BungeeCord or legacy Velocity forwarding only link to their proxy when `prism.api-key` is the same on every such backend and on all proxies. Update the Prism plugin on the backends and the proxies together, and keep the backend ports firewalled so players can only connect through a proxy.

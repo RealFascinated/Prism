@@ -38,6 +38,7 @@ public enum AuditAction {
 	DASHBOARD_RESTORED("dashboard.restored"),
 	METRIC_DELETED("metric.deleted"),
 	METRIC_DATA_DELETED("metric.data_deleted"),
+	MINECRAFT_SERVER_RENAMED("minecraft_server.renamed"),
 	MINECRAFT_SERVER_ARCHIVED("minecraft_server.archived"),
 	MINECRAFT_SERVER_RESTORED("minecraft_server.restored"),
 	MINECRAFT_SERVER_DELETION_REQUESTED("minecraft_server.deletion_requested"),

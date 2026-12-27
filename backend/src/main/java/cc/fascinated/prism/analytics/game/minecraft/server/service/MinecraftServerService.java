@@ -227,6 +227,32 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 	}
 
 	/**
+	 * Sets the display name independently of future plugin registrations.
+	 *
+	 * @param userId the caller
+	 * @param projectId the project
+	 * @param serverId the server's ID
+	 * @param expectedRevision the revision the caller read
+	 * @param name the new display name
+	 * @throws ApiException 400 {@code invalid_server_name}, 404 {@code server_not_found}, 409 {@code server_deleted}
+	 *                      or {@code version_conflict}
+	 */
+	@Transactional
+	public MinecraftServerResponse rename(UUID userId, UUID projectId, UUID serverId, long expectedRevision, String name) {
+		ProjectAccess access = MinecraftProjects.requireEdit(accessService, userId, projectId);
+		requireNotDeleted(findServer(projectId, serverId));
+		if (!TextFormats.isUsableText(name)) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_server_name", "Name must be printable text");
+		}
+		String displayName = name.strip();
+		if (serverRepository.rename(projectId, serverId, expectedRevision, displayName) == 0) {
+			throw ApiException.versionConflict("server");
+		}
+		recordServer(AuditAction.MINECRAFT_SERVER_RENAMED, userId, access, serverId, displayName);
+		return MinecraftServerResponse.of(findServer(projectId, serverId));
+	}
+
+	/**
 	 * Archives a server. Its name and facts stay, but it leaves the active list and stops accepting registrations.
 	 *
 	 * @param userId the caller

@@ -1,3 +1,4 @@
+import { ServerRenameDialog } from "./server-rename-dialog"
 import { useServerQueries } from "./use-server-queries"
 import { Timestamp } from "@/components/timestamp"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -74,6 +75,7 @@ export function ServersPage({
 	canEditSettings,
 }: PackPageProps) {
 	const locale = useLocale()
+	const [renameTarget, setRenameTarget] = useState<MinecraftServer>()
 	const queryClient = useQueryClient()
 	const range = resolveGameRange(search, now)
 	const refreshInterval = gameRefreshIntervalMs(search)
@@ -431,18 +433,27 @@ export function ServersPage({
 								? (row) => {
 										const archived = row.status === "archived"
 										return (
-											<DropdownMenuItem
-												disabled={archived && unarchiveMutation.isPending}
-												onClick={() => {
-													if (archived) {
-														unarchiveMutation.mutate(row.server)
-													} else {
-														setArchiveTarget(row.server)
-													}
-												}}
-											>
-												{archived ? "Unarchive" : "Archive"}
-											</DropdownMenuItem>
+											<>
+												{row.server.deletion_state === "ACTIVE" && (
+													<DropdownMenuItem
+														onClick={() => setRenameTarget(row.server)}
+													>
+														Rename
+													</DropdownMenuItem>
+												)}
+												<DropdownMenuItem
+													disabled={archived && unarchiveMutation.isPending}
+													onClick={() => {
+														if (archived) {
+															unarchiveMutation.mutate(row.server)
+														} else {
+															setArchiveTarget(row.server)
+														}
+													}}
+												>
+													{archived ? "Unarchive" : "Archive"}
+												</DropdownMenuItem>
+											</>
 										)
 									}
 								: undefined
@@ -582,6 +593,13 @@ export function ServersPage({
 						emptyMessage="No MSPT data in this range."
 					/>
 				</PanelGrid>
+			)}
+			{renameTarget && (
+				<ServerRenameDialog
+					projectId={projectId}
+					server={renameTarget}
+					onClose={() => setRenameTarget(undefined)}
+				/>
 			)}
 		</PageColumn>
 	)

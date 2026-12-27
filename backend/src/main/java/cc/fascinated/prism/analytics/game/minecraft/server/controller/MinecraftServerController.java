@@ -2,6 +2,7 @@ package cc.fascinated.prism.analytics.game.minecraft.server.controller;
 
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.DeleteMinecraftServerRequest;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerArchiveRequest;
+import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerRenameRequest;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerResponse;
 import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerRow;
 import cc.fascinated.prism.analytics.game.minecraft.server.service.MinecraftServerDeletionScheduler;
@@ -26,7 +27,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Servers of a Minecraft project as its members see them. Reads need view access; archiving, restoring and deleting need
+ * Servers of a Minecraft project as its members see them. Reads need view access; changes need
  * settings access and a live project.
  */
 @RestController
@@ -76,6 +77,18 @@ public class MinecraftServerController {
 	public MinecraftServerResponse get(@CurrentUser AuthenticatedUser currentUser, @PathVariable UUID projectId,
 		@PathVariable UUID serverId) {
 		return serverService.get(currentUser.id(), projectId, serverId);
+	}
+
+	@Operation(summary = "Rename a server", description = "The new name takes precedence over the plugin configuration.")
+	@ApiResponse(responseCode = "400")
+	@ApiResponse(responseCode = "404")
+	@ApiResponse(responseCode = "409")
+	@SessionRequired
+	@CsrfHeader
+	@PostMapping("/{serverId}/rename")
+	public MinecraftServerResponse rename(@CurrentUser AuthenticatedUser currentUser, @PathVariable UUID projectId,
+		@PathVariable UUID serverId, @Valid @RequestBody MinecraftServerRenameRequest request) {
+		return serverService.rename(currentUser.id(), projectId, serverId, request.expectedRevision(), request.name());
 	}
 
 	/**
