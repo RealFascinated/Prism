@@ -7,9 +7,9 @@
     "generate-routes": "tsr generate",
     "build": "vite build && bun scripts/precompress.ts",
     "start": "bun server.ts",
-    "lint": "eslint",
-    "format": "prettier --write \"**/*.{ts,tsx,js,jsx}\"",
-    "check": "prettier --check \"**/*.{ts,tsx,js,jsx}\"",
+    "lint": "bun lint --no-script",
+    "format": "bun fmt \"**/*.{ts,tsx,js,jsx}\"",
+    "check": "bun fmt --check \"**/*.{ts,tsx,js,jsx}\"",
     "typecheck": "tsc --noEmit",
     "generate:api": "openapi-typescript ../backend/openapi.json --default-non-nullable false -o src/api/schema.d.ts",
     "test": "bun test src"
@@ -58,8 +58,6 @@
     "@vitejs/plugin-react": "^6",
     "eslint": "^10",
     "openapi-typescript": "^7.13.0",
-    "prettier": "^3.10.1",
-    "prettier-plugin-tailwindcss": "^0.8.1",
     "typescript": "^6.0.2",
     "vite": "^8"
   }
