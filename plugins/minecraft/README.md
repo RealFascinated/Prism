@@ -49,7 +49,7 @@ Place a Paper server jar in `test-server/paper/` and start it there with `java -
 
 ## Configuration
 
-On first start, Prism writes `config.yml` into the plugin's data folder (`plugins/prism/` on Paper, the plugin's data directory on Velocity). Every setting is written with a comment that says what it does and the values it accepts. Enter your project key and a server name before first use. Update `prism.url` if you run your own Prism instance. Keys you remove are added back on the next start, and keys you no longer use are removed with a log line.
+On first start, Prism writes `config.yml` into the plugin's data folder (`plugins/Prism/` on Paper, the plugin's data directory on Velocity). Every setting is written with a comment that says what it does and the values it accepts. Enter your project key and a server name before first use. Update `prism.url` if you run your own Prism instance. Keys you remove are added back on the next start, and keys you no longer use are removed with a log line.
 
 Velocity and BungeeCord report network joins and proxy online counts. Both proxies accept the same keys. Its config accepts rejoin grace and online collection settings. Paper also accepts activity and server performance settings. Paper reports network joins automatically when both proxy forwarding flags are disabled. If a flag cannot be read and neither confirms forwarding, `/prism status` and the admin notice explain which settings to check.
 
@@ -149,7 +149,7 @@ The `server.id` line is written on first start and is unique to that installatio
 
 ### Cloned configuration
 
-Copying a whole `plugins/prism` folder to a second server copies its `server.id` too. Two installations with one ID write into the same Prism server record, so their events and metrics merge and one of them is rejected at registration. Delete the `server.id` line on the copy (or give it a new server name) and restart or run `/prism reload` (`/prismv reload` on Velocity): the copy gets a fresh ID. Never keep one ID on two installations.
+Copying a whole `plugins/Prism` folder to a second server copies its `server.id` too. Two installations with one ID write into the same Prism server record, so their events and metrics merge and one of them is rejected at registration. Delete the `server.id` line on the copy (or give it a new server name) and restart or run `/prism reload` (`/prismv reload` on Velocity): the copy gets a fresh ID. Never keep one ID on two installations.
 
 ## Bedrock players
 
