@@ -95,15 +95,42 @@ public final class ProxySessions<P> {
 		}
 		if (connection.backend == null) {
 			if (firstConnect) {
-				connection.backend = backend;
-				onlineCount++;
-				reportEntry(connection, backend, ClientBrand.normalize(clientBrand));
+				enter(connection, backend);
+				reportEntry(connection, clientBrand);
 			}
 			return;
 		}
 		if (!connection.backend.equals(backend)) {
+			reportEntry(connection, null);
 			runtime.reportProxySwitch(connection.playerUuid, connection.id, connection.playerName, connection.backend, backend);
 			connection.backend = backend;
+		}
+	}
+
+	/**
+	 * Handles a player who reached their first backend before the proxy learned their client brand. The entry is held
+	 * until {@link #onClientBrand}, and a switch or quit before then reports it first, without a brand.
+	 *
+	 * @param player the proxy's player object
+	 * @param backend the backend the player is now on, already checked with {@link ProxyLinkMessage#validBackendName}
+	 */
+	public synchronized void onEntryBeforeBrand(P player, String backend) {
+		Connection connection = connections.get(player);
+		if (connection != null && connection.backend == null) {
+			enter(connection, backend);
+		}
+	}
+
+	/**
+	 * Reports the entry held by {@link #onEntryBeforeBrand}. Does nothing when no entry is held.
+	 *
+	 * @param player the proxy's player object
+	 * @param clientBrand the brand the player's client reported, or null to report the entry without one
+	 */
+	public synchronized void onClientBrand(P player, String clientBrand) {
+		Connection connection = connections.get(player);
+		if (connection != null) {
+			reportEntry(connection, clientBrand);
 		}
 	}
 
@@ -131,6 +158,7 @@ public final class ProxySessions<P> {
 		if (connection == null || connection.backend == null) {
 			return;
 		}
+		reportEntry(connection, null);
 		onlineCount--;
 		runtime.reportProxyQuit(connection.playerUuid, connection.id, quitReason(connection, conflictingLogin));
 	}
@@ -144,13 +172,23 @@ public final class ProxySessions<P> {
 		return onlineCount;
 	}
 
-	private void reportEntry(Connection connection, String backend, String clientBrand) {
+	private void enter(Connection connection, String backend) {
+		connection.backend = backend;
+		connection.entryBackend = backend;
+		onlineCount++;
+	}
+
+	private void reportEntry(Connection connection, String clientBrand) {
+		if (connection.entryBackend == null) {
+			return;
+		}
 		ConfigRoot config = runtime.config();
 		if (config != null) {
 			runtime.reportProxyJoin(new EntryJoin(connection.id, connection.playerUuid, connection.playerName,
-				EntryJoin.Layer.PROXY, config.sessions().rejoinGrace.toMillis(), backend, connection.host,
-				platformDetector.detect(connection.playerUuid), connection.address, connection.protocolVersion, clientBrand));
+				EntryJoin.Layer.PROXY, config.sessions().rejoinGrace.toMillis(), connection.entryBackend, connection.host,
+				platformDetector.detect(connection.playerUuid), connection.address, connection.protocolVersion, ClientBrand.normalize(clientBrand)));
 		}
+		connection.entryBackend = null;
 		connection.host = null;
 		connection.address = null;
 	}
@@ -174,6 +212,7 @@ public final class ProxySessions<P> {
 		private ClientIp address;
 		private final OptionalInt protocolVersion;
 		private String backend;
+		private String entryBackend;
 		private boolean kicked;
 
 		private Connection(UUID playerUuid, String playerName, String host, ClientIp address, OptionalInt protocolVersion) {

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import { GameQueryState } from "@/components/game-query-state"
 import { TimeSeriesChart } from "@/components/time-series-chart"
 import { humanize } from "@/lib/display"
+import { deathCauseLabel } from "./player-history"
 import { dailyBucketSeconds } from "@/lib/queries/players"
 import type { PresencePin } from "@/lib/queries/network"
 import {
@@ -143,7 +144,7 @@ function DailyEvents({
 	const series = (response?.series ?? []).map(({ group, values }) => ({
 		name: quits
 			? humanize(group.reason || "Unknown reason")
-			: [group.world, humanize(group.death_cause || "Unknown cause")]
+			: [group.world, deathCauseLabel(group.damage_type || "Unknown cause")]
 					.filter(Boolean)
 					.join(" · "),
 		values,

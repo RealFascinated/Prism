@@ -77,6 +77,9 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 	private ActorKindRepository actorKindRepository;
 
 	@Autowired
+	private ActorKindService actorKindService;
+
+	@Autowired
 	private PlatformTransactionManager transactionManager;
 
 	@Autowired
@@ -226,7 +229,7 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void regressionBuildRetriesAnInstallThatFailedAfterFencing() {
+	void regressionBuildRetriesAFailedInstall() {
 		UUID projectId = projectWithStagedFirstTouchKind();
 		AtomicBoolean faulted = new AtomicBoolean();
 		doAnswer((invocation) -> {
@@ -235,8 +238,7 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 			if (query.startsWith("INSERT INTO actor_touch_bindings")
 				&& projectId.toString().equals(parameters.get("projectId"))
 				&& faulted.compareAndSet(false, true)) {
-				assertThat(kind(projectId).isFenced()).isTrue();
-				throw new IllegalStateException("injected first-touch failure after fencing");
+				throw new IllegalStateException("injected first-touch failure");
 			}
 			return invocation.callRealMethod();
 		}).when(client).execute(anyString(), anyMap());
@@ -249,8 +251,39 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 
 		assertThat(build.runBatch(ALL_KINDS)).filteredOn((result) -> result.projectId().equals(projectId))
 			.singleElement().satisfies((result) -> assertThat(result.failed()).isFalse());
-		assertThat(kind(projectId).isFenced()).isFalse();
 		assertThat(kind(projectId).getPendingRules()).isNull();
+	}
+
+	/**
+	 * A republish that lands while the bindings are being installed moves the rules to a revision the install did not
+	 * cover, so that revision must not go live without its own bindings.
+	 */
+	@Test
+	void regressionRulesStagedDuringAnInstallGetTheirOwnBindings() {
+		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 365, false);
+		jdbcTemplate.update("UPDATE projects SET type = 'minecraft' WHERE id = ?", projectId);
+		enableKind(projectId, RULES_WITH_ACQUISITION);
+		AtomicBoolean republished = new AtomicBoolean();
+		doAnswer((invocation) -> {
+			Object response = invocation.callRealMethod();
+			String query = invocation.getArgument(0, String.class);
+			Map<?, ?> parameters = invocation.getArgument(1);
+			if (query.startsWith("INSERT INTO actor_touch_bindings")
+				&& projectId.toString().equals(parameters.get("projectId"))
+				&& republished.compareAndSet(false, true)) {
+				actorKindService.republish(projectId, KIND);
+			}
+			return response;
+		}).when(client).execute(anyString(), anyMap());
+
+		buildService.runBatch(ALL_KINDS);
+		buildService.runBatch(ALL_KINDS);
+
+		assertThat(republished).isTrue();
+		assertThat(kind(projectId).getPendingRules()).isNull();
+		assertThat(client.queryAll("SELECT 1 FROM actor_touch_bindings WHERE project_id = {projectId:UUID} "
+			+ "AND revision = {revision:UInt64}",
+			Map.of("projectId", projectId.toString(), "revision", kind(projectId).getRevision()))).isNotEmpty();
 	}
 
 	@Test
@@ -380,7 +413,7 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 
 		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
 			Future<SessionPublisher.PublicationResult> winner =
-				executor.submit(() -> sessionPublisher.publish(projectId, KIND, publishAt, true));
+				executor.submit(() -> sessionPublisher.publish(projectId, KIND, publishAt, 1L));
 			try {
 				assertThat(staged.await(30, TimeUnit.SECONDS)).isTrue();
 				assertThat(sessionRows(projectId, 1)).isEqualTo(1);

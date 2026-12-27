@@ -51,7 +51,6 @@ public final class PluginRuntime<T extends ConfigRoot> {
 
 	private static final String SETTING_URL = "prism.url";
 	private static final String SETTING_API_KEY = "prism.api-key";
-	private static final String DISCONNECTED_REASON = "disconnected";
 	private static final String SERVER_DELETED_NOTICE =
 		"This server was deleted in Prism. Remove its server ID line from the config to add it again as a new server.";
 
@@ -230,7 +229,6 @@ public final class PluginRuntime<T extends ConfigRoot> {
 			cancelTimer = null;
 		}
 		if (backendLifecycle != null) {
-			backendLifecycle.quitAll(DISCONNECTED_REASON);
 			backendLifecycle.close();
 			backendLifecycle = null;
 		}

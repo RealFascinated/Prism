@@ -5,7 +5,6 @@ import static cc.fascinated.prism.support.ActorFixtures.daysAgo;
 import static cc.fascinated.prism.support.SessionFixtures.KIND;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Acquisition;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Identity;
@@ -149,24 +148,16 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 	}
 
 	/**
-	 * A kind with no acquisition dimensions needs no bindings, so installing it leaves the fence and epoch alone and
-	 * writes no bindings.
+	 * The epoch counts every fence raised and lifted, so an unchanged epoch shows ingest was never refused.
 	 */
 	@Test
-	void installSkipsFenceWhenThereAreNoBindings() {
-		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 30, false);
-		ActorRules rules = new ActorRules(1, KIND, "Player", Set.of(), new Identity("actor_id", ValueFormat.TEXT),
-			Map.of(), null, Mode.NONE, List.of(), null, List.of(), List.of(), null);
-		new TransactionTemplate(transactionManager).executeWithoutResult(
-			(status) -> actorKindRepository.insertIfAbsent(projectId, KIND, objectMapper.writeValueAsString(rules)));
+	void regressionInstallDoesNotPauseIngest() {
+		UUID projectId = minecraftProject(365);
 		long epochBefore = actorKindRepository.findOfProject(projectId, KIND).orElseThrow().getEpoch();
 
 		firstTouchMaintenance.install(projectId);
 
-		ActorKindRow row = actorKindRepository.findOfProject(projectId, KIND).orElseThrow();
-		assertThat(row.isFenced()).isFalse();
-		assertThat(row.getEpoch()).isEqualTo(epochBefore);
-		assertThat(bindingRows(client, projectId)).isZero();
+		assertThat(actorKindRepository.findOfProject(projectId, KIND).orElseThrow().getEpoch()).isEqualTo(epochBefore);
 	}
 
 	/**

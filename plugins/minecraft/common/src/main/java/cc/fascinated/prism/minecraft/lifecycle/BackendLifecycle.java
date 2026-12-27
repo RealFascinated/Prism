@@ -112,17 +112,6 @@ public final class BackendLifecycle {
 	}
 
 	/**
-	 * Quits every joined player with one reason, used when the server stops.
-	 *
-	 * @param reason why the players left
-	 */
-	public void quitAll(String reason) {
-		for (UUID playerUuid : joinedPlayers.keySet()) {
-			quit(playerUuid, reason);
-		}
-	}
-
-	/**
 	 * Returns how many players are joined right now.
 	 *
 	 * @return the joined player count
@@ -132,8 +121,7 @@ public final class BackendLifecycle {
 	}
 
 	/**
-	 * Stops the heartbeats and quits the players still joined with the reason {@code shutdown}. Call {@link #quitAll}
-	 * first to give them a real reason.
+	 * Stops the heartbeats and quits the players still joined with the reason {@code shutdown}.
 	 */
 	public void close() {
 		lifecycle.close();

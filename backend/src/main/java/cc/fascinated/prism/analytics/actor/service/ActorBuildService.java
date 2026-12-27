@@ -192,10 +192,11 @@ public class ActorBuildService {
 		String kindName = kind.getKind();
 		Duration lag = kind.getReceiptUntil() == null ? null : Duration.between(kind.getReceiptUntil(), publishAt);
 		try {
-			SessionPublisher.PublicationResult result = sessionPublisher.publish(projectId, kindName, publishAt, false);
+			SessionPublisher.PublicationResult result = sessionPublisher.publish(projectId, kindName, publishAt, 0);
 			if (result.outcome() == SessionPublisher.PublicationResult.Outcome.INSTALL_REQUIRED) {
-				firstTouchMaintenance.install(projectId);
-				result = sessionPublisher.publish(projectId, kindName, publishAt, true);
+				Map<String, Long> installedRevisions = firstTouchMaintenance.install(projectId);
+				result = sessionPublisher.publish(projectId, kindName, publishAt,
+					installedRevisions.getOrDefault(kindName, 0L));
 			}
 			if (result.outcome() != SessionPublisher.PublicationResult.Outcome.BUSY) {
 				cleanUpVersions(projectId, kindName);
