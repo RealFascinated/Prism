@@ -13,6 +13,7 @@ import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import com.clickhouse.client.api.Client;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -94,9 +95,11 @@ public class FirstTouchMaintenance {
 	 * waits for the writes already in flight, which the view may have missed, to be stored. Safe to repeat. The caller runs it only after the publisher reported that the kind needs it, never from a build that lost the publication lock.
 	 *
 	 * @param projectId the project
+	 * @return the rules revision each kind was installed at, keyed by kind, including kinds that need no bindings. Rules
+	 * staged during the install have a later revision, which is not covered.
 	 * @throws IllegalStateException when the project does not exist, so the caller's task is retried rather than skipped
 	 */
-	public void install(UUID projectId) {
+	public Map<String, Long> install(UUID projectId) {
 		ProjectRow project = projectRepository.findById(projectId)
 			.orElseThrow(() -> new IllegalStateException("Project " + projectId + " does not exist"));
 		ProjectPack pack = packRegistry.require(project.getType());
@@ -105,14 +108,16 @@ public class FirstTouchMaintenance {
 			.map(ProjectPack.EventDescriptor::name)
 			.findFirst();
 		List<KindInstall> installs = new ArrayList<>();
+		Map<String, Long> revisions = new HashMap<>();
 		for (ActorKindRow kind : actorKindRepository.findAllOfProject(projectId)) {
+			revisions.put(kind.getKind(), kind.getRevision());
 			List<Binding> bindings = bindingsOf(currentRules(kind), firstActivityEvent);
 			if (!bindings.isEmpty()) {
 				installs.add(new KindInstall(kind.getKind(), kind.getRevision(), bindings));
 			}
 		}
 		if (installs.isEmpty()) {
-			return;
+			return revisions;
 		}
 		for (KindInstall install : installs) {
 			installBindings(projectId, install);
@@ -121,6 +126,7 @@ public class FirstTouchMaintenance {
 		for (KindInstall install : installs) {
 			backfill(projectId, install.kind(), install.revision());
 		}
+		return revisions;
 	}
 
 	/**
