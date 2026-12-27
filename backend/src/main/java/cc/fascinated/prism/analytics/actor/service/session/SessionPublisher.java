@@ -144,8 +144,8 @@ public class SessionPublisher {
 	 * watermark would not move publishes nothing. If the kind still needs its first-touch bindings installed and the caller
 	 * has not installed them, nothing is written and {@link PublicationResult.Outcome#INSTALL_REQUIRED} is returned, so the
 	 * caller installs outside any lock and publishes again. A build that cannot take the lock returns
-	 * {@link PublicationResult.Outcome#BUSY} without ever installing, so it fences nothing and cannot invalidate the
-	 * publication that holds the lock.
+	 * {@link PublicationResult.Outcome#BUSY} without ever installing, so it writes nothing while another publication
+	 * holds the lock.
 	 *
 	 * @param projectId the project, from the build job
 	 * @param actorKind the actor kind
