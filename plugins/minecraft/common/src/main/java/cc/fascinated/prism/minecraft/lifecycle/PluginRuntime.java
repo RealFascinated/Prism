@@ -275,12 +275,12 @@ public final class PluginRuntime<T extends ConfigRoot> {
 	}
 
 	/**
-	 * Shows a joining admin the one problem that needs action, if any.
+	 * Shows an admin the one problem that needs action, if any.
 	 *
-	 * @param hasAdminPermission whether the joining player holds the admin permission
+	 * @param hasAdminPermission whether the player holds the admin permission
 	 * @param reply delivers the notice to the player
 	 */
-	public synchronized void notifyAdminJoin(boolean hasAdminPermission, Consumer<Component> reply) {
+	public synchronized void notifyAdmin(boolean hasAdminPermission, Consumer<Component> reply) {
 		if (hasAdminPermission) {
 			adminNotifier.joinMessage(status()).ifPresent(reply);
 		}

@@ -106,6 +106,17 @@ class ProxyLinkTest {
 	}
 
 	@Test
+	void regressionOnlineAdminsHearOfAKeyMismatchOnce() throws IOException {
+		Fixture fixture = new Fixture(null, BUNGEE_ENABLED);
+		byte[] wronglySigned = PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME, "other-key");
+
+		fixture.link.acceptMessage(wronglySigned);
+		fixture.link.acceptMessage(wronglySigned);
+
+		assertEquals(1, fixture.adminNotices);
+	}
+
+	@Test
 	void malformedLinksAreIgnored() throws IOException {
 		Fixture fixture = new Fixture(VELOCITY_ENABLED, null);
 
@@ -186,6 +197,7 @@ class ProxyLinkTest {
 		final PluginHarness.FakeDestination destination;
 		final EntryOwnership ownership;
 		final ProxyLink link;
+		int adminNotices;
 
 		/**
 		 * Writes whichever settings are given and resolves the ownership from them; an absent one is written as false, so
@@ -230,7 +242,7 @@ class ProxyLinkTest {
 			if (resolveNow) {
 				ownership.resolve();
 			}
-			this.link = new ProxyLink(runtime, scheduler, ownership);
+			this.link = new ProxyLink(runtime, scheduler, ownership, () -> adminNotices++);
 		}
 	}
 }

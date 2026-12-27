@@ -40,7 +40,7 @@ public final class NetworkListener {
 		sessions.onLogin(player, player.getUniqueId(), player.getUsername(),
 			player.getVirtualHost().map(InetSocketAddress::getHostString).orElse(null), player::getRemoteAddress,
 			protocolVersion(player));
-		runtime.notifyAdminJoin(player.hasPermission(PrismCommands.ADMIN_PERMISSION), player::sendMessage);
+		runtime.notifyAdmin(player.hasPermission(PrismCommands.ADMIN_PERMISSION), player::sendMessage);
 	}
 
 	/**

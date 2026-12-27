@@ -39,6 +39,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.command.ConsoleCommandSender;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.incendo.cloud.SenderMapper;
 import org.incendo.cloud.execution.ExecutionCoordinator;
@@ -91,7 +92,7 @@ public final class PrismPlugin extends JavaPlugin {
 		);
 		runtime = new PluginRuntime<>(platform);
 		entryOwnership = new EntryOwnership(runtime, tasks, serverRoot());
-		proxyLink = new ProxyLink(runtime, tasks, entryOwnership);
+		proxyLink = new ProxyLink(runtime, tasks, entryOwnership, this::tellOnlineAdmins);
 
 		runtime.enable();
 		// Decided before the listeners are registered, so no join is handled while the decision is still missing.
@@ -116,6 +117,13 @@ public final class PrismPlugin extends JavaPlugin {
 		playerListener.reconcileOnlinePlayers();
 		cancelPingReadings = pingCollector.start(tasks);
 		startUpdates(log);
+	}
+
+	private void tellOnlineAdmins() {
+		for (Player player : Bukkit.getOnlinePlayers()) {
+			tasks.runOnSenderThread(player, () -> runtime.notifyAdmin(player.hasPermission(PrismCommands.ADMIN_PERMISSION),
+				player::sendMessage));
+		}
 	}
 
 	/**

@@ -40,7 +40,7 @@ public final class NetworkListener implements Listener {
 		sessions.onLogin(player, player.getUniqueId(), player.getName(),
 			virtualHost == null ? null : virtualHost.getHostString(), player::getAddress,
 			OptionalInt.of(player.getPendingConnection().getVersion()));
-		runtime.notifyAdminJoin(player.hasPermission(PrismCommands.ADMIN_PERMISSION),
+		runtime.notifyAdmin(player.hasPermission(PrismCommands.ADMIN_PERMISSION),
 			(message) -> BungeeChat.send(player, message));
 	}
 
