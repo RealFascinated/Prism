@@ -18,6 +18,8 @@ import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
+import cc.fascinated.prism.support.SessionFixtures;
+import cc.fascinated.prism.support.SessionFixtures.VisibleSession;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import java.time.Instant;
@@ -177,14 +179,14 @@ class SessionPublisherTests extends IntegrationTestBase {
 
 		assertThat(publisher.publish(projectId, "player", Instant.ofEpochMilli(FIRST_PUBLISH_AT), 1L).outcome())
 			.isEqualTo(Outcome.PUBLISHED);
-		List<SessionRow> rows = reader.visibleSessions(projectId, "player", 1, BASE, FIRST_PUBLISH_AT);
+		List<VisibleSession> rows = SessionFixtures.visibleSessions(client, projectId, "player", 1, BASE, FIRST_PUBLISH_AT);
 
 		assertThat(rows).filteredOn((row) -> row.scope() == Scope.ACTOR).singleElement().satisfies((row) -> {
 			assertThat(row.startAt()).isEqualTo(joinedAt);
 			assertThat(row.endAt()).isEqualTo(quitAt);
 			assertThat(row.closeReason()).isEqualTo(CloseReason.QUIT);
 		});
-		assertThat(rows).filteredOn((row) -> row.scope() == Scope.PARTITION).extracting(SessionRow::partitionKey)
+		assertThat(rows).filteredOn((row) -> row.scope() == Scope.PARTITION).extracting(VisibleSession::partitionKey)
 			.containsOnly(MinecraftSessionTopology.UNKNOWN_SERVER_PARTITION);
 		assertThat(rows).filteredOn((row) -> row.scope() == Scope.PARTITION).hasSize(2);
 	}
@@ -203,10 +205,10 @@ class SessionPublisherTests extends IntegrationTestBase {
 
 		assertThat(publisher.publish(projectId, "player", Instant.ofEpochMilli(FIRST_PUBLISH_AT), 1L).outcome())
 			.isEqualTo(Outcome.PUBLISHED);
-		List<SessionRow> rows = reader.visibleSessions(projectId, "player", 1, BASE, FIRST_PUBLISH_AT);
+		List<VisibleSession> rows = SessionFixtures.visibleSessions(client, projectId, "player", 1, BASE, FIRST_PUBLISH_AT);
 
 		assertThat(rows).filteredOn((row) -> row.scope() == Scope.PARTITION)
-			.extracting(SessionRow::partitionKey).containsExactlyInAnyOrder(firstServer.toString(), secondServer.toString());
+			.extracting(VisibleSession::partitionKey).containsExactlyInAnyOrder(firstServer.toString(), secondServer.toString());
 		assertThat(rows).filteredOn((row) -> row.scope() == Scope.PARTITION)
 			.allSatisfy((row) -> assertThat(row.closeReason()).isEqualTo(CloseReason.QUIT));
 	}
@@ -229,7 +231,7 @@ class SessionPublisherTests extends IntegrationTestBase {
 
 		assertThat(publisher.publish(projectId, "player", Instant.ofEpochMilli(FIRST_PUBLISH_AT), 1L).outcome())
 			.isEqualTo(Outcome.PUBLISHED);
-		List<SessionRow> rows = reader.visibleSessions(projectId, "player", 1, BASE, FIRST_PUBLISH_AT);
+		List<VisibleSession> rows = SessionFixtures.visibleSessions(client, projectId, "player", 1, BASE, FIRST_PUBLISH_AT);
 
 		assertThat(rows).filteredOn((row) -> row.scope() == Scope.ACTOR).singleElement().satisfies((row) -> {
 			assertThat(row.endAt()).isEqualTo(quitAt);
@@ -291,8 +293,8 @@ class SessionPublisherTests extends IntegrationTestBase {
 	 * @param revision the pinned revision
 	 * @return the visible versions
 	 */
-	private List<SessionRow> visible(UUID projectId, long revision) {
-		return reader.visibleSessions(projectId, KIND, revision, 0L, BASE + 200_000 * SECOND);
+	private List<VisibleSession> visible(UUID projectId, long revision) {
+		return SessionFixtures.visibleSessions(client, projectId, KIND, revision, 0L, BASE + 200_000 * SECOND);
 	}
 
 	private Instant receiptUntil(UUID projectId) {

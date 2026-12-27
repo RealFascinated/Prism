@@ -208,10 +208,6 @@ public class AccessTokenService {
 		return new ApiException(HttpStatus.BAD_REQUEST, "invalid_token", detail);
 	}
 
-	private static ApiException nameTaken() {
-		return new ApiException(HttpStatus.CONFLICT, NAME_TAKEN_CODE, NAME_TAKEN_DETAIL);
-	}
-
 	private static ApiException invalidToken() {
 		return new ApiException(HttpStatus.UNAUTHORIZED, "invalid_token", "The access token is not valid");
 	}

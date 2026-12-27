@@ -132,7 +132,7 @@ public class IngestService {
 	public ApiKeyPrincipal authenticateHeader(String authorization, String origin) {
 		if (authorization == null) {
 			if (origin == null || origin.isBlank()) {
-				throw invalidKey();
+				throw ApiKeyAuthenticator.invalidKey();
 			}
 			return null;
 		}
@@ -335,7 +335,7 @@ public class IngestService {
 
 	private ApiKeyPrincipal authenticate(String key, boolean keyFromBody, String origin) {
 		if (!ApiKeyGenerator.looksLikeKey(key)) {
-			throw invalidKey();
+			throw ApiKeyAuthenticator.invalidKey();
 		}
 		return authenticator.authenticate(key, keyFromBody, origin);
 	}
@@ -357,10 +357,6 @@ public class IngestService {
 			return null;
 		}
 		return null;
-	}
-
-	private static ApiException invalidKey() {
-		return new ApiException(HttpStatus.UNAUTHORIZED, "invalid_key", "The API key is not valid for this request");
 	}
 
 	private static UUID parseBatchId(String text) {

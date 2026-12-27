@@ -6,7 +6,6 @@ import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorMetric;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorPlan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorRequest;
 import cc.fascinated.prism.analytics.query.compiler.actor.acquisition.ActorSampleSql;
@@ -92,24 +91,19 @@ public class ActorSampleService {
 		requireNumericProperty(pack, sample);
 		requireAcquisitionDimension(rules, sample.acquisitionDimension());
 		ActorWindow window = ActorQueryService.window(request);
-		if (window.dayCount() > queryProperties.maxDistributionDays()) {
-			throw QueryErrors.invalid("a sample may span at most " + queryProperties.maxDistributionDays()
-				+ " days; narrow the window");
-		}
-		ActorPlan plan = ActorQueryCompiler.plan(projectId, pack, rules,
-			new ActorRequest(List.of(ActorMetric.SESSIONS), null, ActorPartitions.select(this.serverScopeResolver, projectId,
-				rules, request), window, List.of(), null, null),
-			project.getRetentionDays(), queryProperties);
-
+		ActorRequestFields.requireSpan(window, queryProperties.maxDistributionDays(), "a sample");
 		ActorAnswerCoverageResolver.ActorAnswerCoverage answer = this.coverageResolver.resolve(projectId, project, kindName,
-			window, plan);
+			window, (snapshotRules) -> ActorQueryCompiler.plan(projectId, pack, snapshotRules,
+				new ActorRequest(List.of(ActorMetric.SESSIONS), null, ActorPartitions.select(this.serverScopeResolver,
+					projectId, snapshotRules, request), window, List.of(), null, null),
+				project.getRetentionDays(), queryProperties));
 		if (!answer.ready()) {
 			return response(window, startedAt, answer.response(), emptySample(sample, answer.status()));
 		}
 		ActorScan scan = answer.scan();
 		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties);
 		ActorStatement statement = ActorSampleSql.statement(sample.eventName(), sample.property(),
-			sample.acquisitionDimension(), queryProperties.maxGroups(), plan, scan, settings);
+			sample.acquisitionDimension(), queryProperties.maxGroups(), answer.plan(), scan, settings);
 		QueryResult<ClickHouseRow> rows = this.queryRunner.run(statement);
 		int groupKnown = rows.column("group_known");
 		int groupValue = rows.column("group_value");
@@ -195,7 +189,7 @@ public class ActorSampleService {
 	private static QueryResponse response(ActorWindow window, long startedAt, ActorCoverageResponse coverage,
 		ActorSample sample) {
 		long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
-		return new QueryResponse(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
-			elapsedMs, null, null, null, null, null, null, null, null, null, coverage, null, null, null, null, sample, null, null);
+		return QueryResponse.forWindow(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
+			elapsedMs, coverage).sample(sample).build();
 	}
 }

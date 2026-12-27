@@ -117,7 +117,7 @@ public class ActorRetentionRankingService {
 	 * @return one entry per acquisition group
 	 */
 	private static List<RetentionRanking.GroupFigures> groups(QueryResponse response, String dimension) {
-		List<QueryColumn> columns = response.columns() == null ? List.of() : response.columns();
+		List<QueryColumn> columns = response.columns();
 		int groupIndex = indexOf(columns, ActorQueryService.acquisitionColumn(dimension));
 		int stateIndex = indexOf(columns, ActorQueryService.ACQUISITION_STATE_KEY);
 		int sizeIndex = indexOf(columns, COHORT_SIZE);
@@ -127,7 +127,7 @@ public class ActorRetentionRankingService {
 			return List.of();
 		}
 		List<RetentionRanking.GroupFigures> groups = new ArrayList<>();
-		for (List<Object> row : response.rows() == null ? List.<List<Object>>of() : response.rows()) {
+		for (List<Object> row : response.rows()) {
 			if (stateIndex >= 0 && TOTAL_STATE.equals(row.get(stateIndex))) {
 				continue;
 			}

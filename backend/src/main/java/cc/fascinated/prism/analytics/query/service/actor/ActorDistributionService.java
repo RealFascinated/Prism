@@ -1,13 +1,12 @@
 package cc.fascinated.prism.analytics.query.service.actor;
 
-import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
+import cc.fascinated.prism.analytics.query.service.actor.ActorRequestFields.Field;
 import cc.fascinated.prism.analytics.query.compiler.actor.session.ActorDistributionMeasure;
 import cc.fascinated.prism.analytics.query.compiler.actor.session.ActorDistributionSql;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorMetric;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorPlan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorRequest;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorScan;
@@ -30,8 +29,8 @@ import cc.fascinated.prism.common.time.UtcDays;
 import cc.fascinated.prism.tenancy.project.model.ProjectView;
 import com.clickhouse.client.api.query.QuerySettings;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -108,25 +107,20 @@ public class ActorDistributionService {
 		ActorDistributionMeasure measure = WireNamed.parse(ActorDistributionMeasure.class,
 			request.distribution().measure(), "distribution.measure");
 		String eventName = eventName(measure, request.distribution().eventName());
-		ActorRules rules = actorKindService.require(projectId, kindName);
+		actorKindService.require(projectId, kindName);
 		ActorWindow window = ActorQueryService.window(request);
-		if (window.dayCount() > queryProperties.maxDistributionDays()) {
-			throw QueryErrors.invalid("a distribution may span at most " + queryProperties.maxDistributionDays()
-				+ " days; narrow the window");
-		}
-		ActorPlan plan = ActorQueryCompiler.plan(projectId, packRegistry.require(project.getType()), rules,
-			new ActorRequest(List.of(ActorMetric.SESSIONS), request.stream(),
-				ActorPartitions.select(this.serverScopeResolver, projectId, rules, request), window, List.of(), null, null),
-			project.getRetentionDays(), queryProperties);
-
+		ActorRequestFields.requireSpan(window, queryProperties.maxDistributionDays(), "a distribution");
 		ActorAnswerCoverageResolver.ActorAnswerCoverage answer = this.coverageResolver.resolve(projectId, project, kindName,
-			window, plan);
+			window, (rules) -> ActorQueryCompiler.plan(projectId, packRegistry.require(project.getType()), rules,
+				new ActorRequest(List.of(ActorMetric.SESSIONS), request.stream(),
+					ActorPartitions.select(this.serverScopeResolver, projectId, rules, request), window, List.of(), null, null),
+				project.getRetentionDays(), queryProperties));
 		if (!answer.ready()) {
 			return response(window, startedAt, answer.response(), emptyDistribution(measure, answer.status()));
 		}
 		ActorScan scan = answer.scan();
 		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties);
-		ActorStatement statement = ActorDistributionSql.statement(measure, eventName, plan, scan, answer.coverage(),
+		ActorStatement statement = ActorDistributionSql.statement(measure, eventName, answer.plan(), scan, answer.coverage(),
 			settings);
 		QueryResult<ClickHouseRow> rows = this.queryRunner.run(statement);
 		return response(window, startedAt, answer.response(), shape(measure, rows));
@@ -225,8 +219,8 @@ public class ActorDistributionService {
 	private static QueryResponse response(ActorWindow window, long startedAt, ActorCoverageResponse coverage,
 		ActorDistribution distribution) {
 		long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
-		return new QueryResponse(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
-			elapsedMs, null, null, null, null, null, null, null, null, null, coverage, null, null, null, distribution, null, null, null);
+		return QueryResponse.forWindow(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
+			elapsedMs, coverage).distribution(distribution).build();
 	}
 
 	/**
@@ -236,26 +230,7 @@ public class ActorDistributionService {
 	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code invalid_query} naming the first field not accepted
 	 */
 	static void rejectUnsupportedFields(QueryRequest request) {
-		Map<String, Boolean> unsupported = new LinkedHashMap<>();
-		unsupported.put("aggregation", request.aggregation() != null);
-		unsupported.put("metric", request.metric() != null);
-		unsupported.put("metrics", request.metrics() != null && !request.metrics().isEmpty());
-		unsupported.put("event_name", request.eventName() != null);
-		unsupported.put("property", request.property() != null);
-		unsupported.put("group_by", request.groupBy() != null && !request.groupBy().isEmpty());
-		unsupported.put("inner", request.inner() != null);
-		unsupported.put("cohort", request.cohort() != null);
-		unsupported.put("per", request.per() != null);
-		unsupported.put("value_buckets", request.valueBuckets() != null);
-		unsupported.put("order_by", request.orderBy() != null);
-		unsupported.put("limit", request.limit() != null);
-		unsupported.put("min_interval", request.minInterval() != null);
-		unsupported.put("interval", request.interval() != null);
-		unsupported.put("horizon_days", request.horizonDays() != null && !request.horizonDays().isEmpty());
-		unsupported.put("acquisition_dimension", request.acquisitionDimension() != null);
-		unsupported.put("acquisition_value", request.acquisitionValue() != null);
-		unsupported.put("presence", request.presence() != null);
-		unsupported.put("cohort_matrix", request.cohortMatrix() != null);
-		ActorRequestFields.rejectUnsupported(unsupported, "distributions");
+		ActorRequestFields.rejectAllExcept(request, "distributions", EnumSet.of(
+			Field.STREAM, Field.FILTERS, Field.DISTRIBUTION, Field.SAMPLE, Field.DIFFERENCE));
 	}
 }

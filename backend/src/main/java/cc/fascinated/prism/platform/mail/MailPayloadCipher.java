@@ -1,12 +1,10 @@
 package cc.fascinated.prism.platform.mail;
 
+import cc.fascinated.prism.common.security.crypto.AesGcm;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.SecureRandom;
 import java.util.Map;
-import javax.crypto.Cipher;
-import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -21,12 +19,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class MailPayloadCipher {
 
-	private static final int IV_BYTES = 12;
-	private static final int TAG_BITS = 128;
 	private static final TypeReference<Map<String, String>> VARIABLES = new TypeReference<>() {
 	};
 
-	private final SecureRandom random = new SecureRandom();
 	private final SecretKeySpec key;
 	private final JsonMapper jsonMapper;
 
@@ -43,14 +38,8 @@ public class MailPayloadCipher {
 	 * @return the blob to store
 	 */
 	byte[] encrypt(String to, Map<String, String> variables) {
-		byte[] iv = new byte[IV_BYTES];
-		random.nextBytes(iv);
 		try {
-			Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-			cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
-			cipher.updateAAD(to.getBytes(StandardCharsets.UTF_8));
-			byte[] encrypted = cipher.doFinal(jsonMapper.writeValueAsBytes(variables));
-			return ByteBuffer.allocate(IV_BYTES + encrypted.length).put(iv).put(encrypted).array();
+			return AesGcm.seal(key, to.getBytes(StandardCharsets.UTF_8), jsonMapper.writeValueAsBytes(variables));
 		} catch (GeneralSecurityException | JacksonException exception) {
 			throw new IllegalStateException("Could not encrypt the queued email", exception);
 		}
@@ -65,16 +54,9 @@ public class MailPayloadCipher {
 	 * @throws IllegalStateException when the blob was made with another key or for another recipient
 	 */
 	Map<String, String> decrypt(String to, byte[] blob) {
-		ByteBuffer buffer = ByteBuffer.wrap(blob);
-		byte[] iv = new byte[IV_BYTES];
-		buffer.get(iv);
-		byte[] encrypted = new byte[buffer.remaining()];
-		buffer.get(encrypted);
 		try {
-			Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-			cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
-			cipher.updateAAD(to.getBytes(StandardCharsets.UTF_8));
-			return jsonMapper.readValue(cipher.doFinal(encrypted), VARIABLES);
+			return jsonMapper.readValue(
+				AesGcm.open(key, to.getBytes(StandardCharsets.UTF_8), ByteBuffer.wrap(blob)), VARIABLES);
 		} catch (GeneralSecurityException | JacksonException exception) {
 			throw new IllegalStateException("Could not decrypt the queued email", exception);
 		}

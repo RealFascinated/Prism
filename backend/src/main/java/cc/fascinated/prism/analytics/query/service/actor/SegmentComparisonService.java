@@ -1,17 +1,16 @@
 package cc.fascinated.prism.analytics.query.service.actor;
 
-import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorMetric;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorPlan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorRequest;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorScan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorWindow;
 import cc.fascinated.prism.analytics.query.compiler.actor.segment.SegmentComparisonSql;
+import cc.fascinated.prism.analytics.query.compiler.actor.segment.SegmentCompiler;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
 import cc.fascinated.prism.analytics.query.compiler.shared.server.ServerScopeResolver;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
@@ -42,9 +41,6 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class SegmentComparisonService {
-
-	/** Longest property key a comparison may name, in characters. */
-	private static final int MAX_PROPERTY_KEY_LENGTH = 64;
 
 	/** Longest property value a comparison may name, in characters. */
 	private static final int MAX_PROPERTY_VALUE_LENGTH = 256;
@@ -111,16 +107,14 @@ public class SegmentComparisonService {
 		LocalDate baselineDay = baselineDay(comparison.baselineDay());
 		requireEvent("segment_comparison.baseline", comparison.baseline());
 		requireEvent("segment_comparison.split", comparison.split());
-		ActorRules rules = actorKindService.require(projectId, kindName);
+		actorKindService.require(projectId, kindName);
 		LocalDate outcomeDay = baselineDay.plusDays(SegmentComparisonSql.OUTCOME_DAY_OFFSET);
 		ActorWindow window = new ActorWindow(baselineDay, outcomeDay);
-		ActorPlan plan = ActorQueryCompiler.plan(projectId, packRegistry.require(project.getType()), rules,
-			new ActorRequest(List.of(ActorMetric.DAU), null,
-				ActorPartitions.select(this.serverScopeResolver, projectId, rules, request), window, List.of(), null, null),
-			project.getRetentionDays(), this.queryProperties);
-
 		ActorAnswerCoverageResolver.ActorAnswerCoverage answer = this.coverageResolver.resolve(projectId, project, kindName,
-			window, plan);
+			window, (rules) -> ActorQueryCompiler.plan(projectId, packRegistry.require(project.getType()), rules,
+				new ActorRequest(List.of(ActorMetric.DAU), null,
+					ActorPartitions.select(this.serverScopeResolver, projectId, rules, request), window, List.of(), null, null),
+				project.getRetentionDays(), this.queryProperties));
 		if (!answer.ready()) {
 			return response(window, startedAt, answer.response(),
 				new SegmentComparison(answer.status(), baselineDay.toString(), outcomeDay.toString(),
@@ -134,7 +128,7 @@ public class SegmentComparisonService {
 		}
 		ActorScan scan = answer.scan();
 		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties);
-		ActorStatement statement = SegmentComparisonSql.statement(plan, scan, baselineDay, comparison.baseline(),
+		ActorStatement statement = SegmentComparisonSql.statement(answer.plan(), scan, baselineDay, comparison.baseline(),
 			comparison.split(), settings);
 		QueryResult<ClickHouseRow> rows = this.queryRunner.run(statement);
 		return response(window, startedAt, answer.response(), new SegmentComparison("ok", baselineDay.toString(),
@@ -219,7 +213,7 @@ public class SegmentComparisonService {
 		if (event.property() == null) {
 			return;
 		}
-		if (!PropertyKeys.isValid(event.property(), MAX_PROPERTY_KEY_LENGTH)) {
+		if (!PropertyKeys.isValid(event.property(), SegmentCompiler.MAX_PROPERTY_KEY_LENGTH)) {
 			throw QueryErrors.invalid(field + ".property must be a key of letters, digits and underscores");
 		}
 		if (event.value().isEmpty() || event.value().length() > MAX_PROPERTY_VALUE_LENGTH) {
@@ -257,8 +251,7 @@ public class SegmentComparisonService {
 	private static QueryResponse response(ActorWindow window, long startedAt, ActorCoverageResponse coverage,
 		SegmentComparison comparison) {
 		long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
-		return new QueryResponse(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
-			elapsedMs, null, null, null, null, null, null, null, null, null, coverage, null, null, null, null, null,
-			comparison, null);
+		return QueryResponse.forWindow(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
+			elapsedMs, coverage).segmentComparison(comparison).build();
 	}
 }

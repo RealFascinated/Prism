@@ -2,7 +2,6 @@ package cc.fascinated.prism.platform.storage;
 
 import cc.fascinated.prism.common.security.crypto.SecretMask;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
  * Connection settings for the S3-compatible object store, bound from {@code prism.storage}.
@@ -16,7 +15,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  */
 @ConfigurationProperties("prism.storage")
 public record StorageProperties(String endpoint, String region, String bucket, String accessKey, String secretKey,
-	@DefaultValue("false") boolean pathStyle) {
+	boolean pathStyle) {
 
 	/**
 	 * Hides the secret key, so a logged or printed settings object never exposes it.

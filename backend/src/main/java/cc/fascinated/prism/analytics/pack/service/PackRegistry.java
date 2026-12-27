@@ -100,7 +100,7 @@ public class PackRegistry {
 	 * @throws ApiException 400 {@code invalid_project_type} when no pack has that type
 	 */
 	public ProjectPack require(String type) {
-		ProjectPack pack = type == null ? null : packsByType.get(type);
+		ProjectPack pack = packsByType.get(type);
 		if (pack == null) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_project_type",
 				"Choose a project type from the list");

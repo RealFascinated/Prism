@@ -5,9 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
-import java.io.Serializable;
 import java.time.Instant;
-import java.util.Objects;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -20,7 +18,7 @@ import org.hibernate.type.SqlTypes;
  */
 @Entity
 @Table(name = "actor_traits")
-@IdClass(ActorTraitRow.Key.class)
+@IdClass(ActorKey.class)
 @Getter
 @NoArgsConstructor
 public class ActorTraitRow {
@@ -43,39 +41,4 @@ public class ActorTraitRow {
 
 	@Column(name = "observed_at", nullable = false)
 	private Instant observedAt;
-
-	/**
-	 * The composite identity of one actor's trait row.
-	 */
-	@NoArgsConstructor
-	public static class Key implements Serializable {
-
-		private static final long serialVersionUID = 1L;
-		private UUID projectId;
-		private String actorKind;
-		private String actorId;
-
-		public Key(UUID projectId, String actorKind, String actorId) {
-			this.projectId = projectId;
-			this.actorKind = actorKind;
-			this.actorId = actorId;
-		}
-
-		@Override
-		public boolean equals(Object other) {
-			if (this == other) {
-				return true;
-			}
-			if (!(other instanceof Key key)) {
-				return false;
-			}
-			return Objects.equals(projectId, key.projectId) && Objects.equals(actorKind, key.actorKind)
-				&& Objects.equals(actorId, key.actorId);
-		}
-
-		@Override
-		public int hashCode() {
-			return Objects.hash(projectId, actorKind, actorId);
-		}
-	}
 }

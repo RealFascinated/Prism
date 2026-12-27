@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.actor.repository;
 
+import cc.fascinated.prism.analytics.actor.model.ActorKey;
 import cc.fascinated.prism.analytics.actor.model.ActorOpenActorRow;
 import java.util.Collection;
 import java.util.List;
@@ -13,7 +14,7 @@ import org.springframework.data.repository.query.Param;
  * Reads and writes the open or pending actor set of each published kind. The rows belong to the publication
  * transaction, so a rolled-back publication leaves the previous set untouched.
  */
-public interface ActorOpenActorRepository extends JpaRepository<ActorOpenActorRow, ActorOpenActorRow.Key> {
+public interface ActorOpenActorRepository extends JpaRepository<ActorOpenActorRow, ActorKey> {
 
 	/**
 	 * Lists the actors of one kind that currently have an open or pending session, ordered by actor ID.

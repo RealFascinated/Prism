@@ -1,13 +1,11 @@
 package cc.fascinated.prism.analytics.query.service.actor;
 
-import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorTraitRow;
 import cc.fascinated.prism.analytics.actor.repository.ActorTraitRepository;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorMetric;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorPlan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorRequest;
 import cc.fascinated.prism.analytics.query.compiler.actor.session.ActorSessionSql;
@@ -110,18 +108,18 @@ public class ActorRankingService {
 		ProjectView project = access.project();
 		UUID authorisedProjectId = project.getId();
 		int rowLimit = rowLimit(limit, DEFAULT_LIMIT);
-		ActorRules rules = actorKindService.require(authorisedProjectId, kind);
+		actorKindService.require(authorisedProjectId, kind);
 		ActorWindow window = ActorQueryService.windowOf(from, to);
-		ActorPlan plan = ActorQueryCompiler.plan(authorisedProjectId, packRegistry.require(project.getType()), rules,
-			new ActorRequest(List.of(ActorMetric.SESSIONS), null,
-				ActorPartitions.selectServer(serverScopeResolver, authorisedProjectId, serverScope), window, List.of(), null,
-				null),
-			project.getRetentionDays(), queryProperties);
-		ActorAnswerCoverage answer = coverageResolver.resolve(authorisedProjectId, project, kind, window, plan);
+		ActorAnswerCoverage answer = coverageResolver.resolve(authorisedProjectId, project, kind, window,
+			(rules) -> ActorQueryCompiler.plan(authorisedProjectId, packRegistry.require(project.getType()), rules,
+				new ActorRequest(List.of(ActorMetric.SESSIONS), null,
+					ActorPartitions.selectServer(serverScopeResolver, authorisedProjectId, serverScope), window, List.of(), null,
+					null),
+				project.getRetentionDays(), queryProperties));
 		if (!answer.ready()) {
 			return new PlaytimeRankingResponse(answer.status(), answer.response(), null);
 		}
-		ActorStatement statement = ActorSessionSql.ranking(plan, answer.scan(), rowLimit,
+		ActorStatement statement = ActorSessionSql.ranking(answer.plan(), answer.scan(), rowLimit,
 			ClickHouseQuerySettings.guardrails(queryProperties));
 		QueryResult<ClickHouseRow> records = queryRunner.run(statement);
 		int actorIdColumn = records.column("actor_id");

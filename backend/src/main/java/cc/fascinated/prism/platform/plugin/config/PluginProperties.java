@@ -19,7 +19,6 @@ public record PluginProperties(String s3Url, String bucket, Minecraft minecraft)
 	public PluginProperties {
 		s3Url = normalizeS3Url(s3Url);
 		bucket = normalizeKeyPart(bucket, "prism.plugins.bucket");
-		minecraft = minecraft == null ? new Minecraft(null) : minecraft;
 		if (s3Url != null) {
 			requireKeyPart(bucket, "prism.plugins.bucket");
 			requireKeyPart(minecraft.path(), "prism.plugins.minecraft.path");

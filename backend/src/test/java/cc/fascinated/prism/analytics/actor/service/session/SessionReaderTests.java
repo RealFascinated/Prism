@@ -22,15 +22,9 @@ class SessionReaderTests extends SessionStoreTestBase {
 	private final SessionInterval session = quitSession(0, 60_000);
 
 	@Test
-	void pinnedReadSeesTheNewestVersionAtOrBelowTheRevision() {
+	void newestVersionOfASupersededSessionIsItsTombstone() {
 		publish(target(projectId, "a1", 1), List.of(session), List.of());
-		publish(target(projectId, "a1", 2), List.of(quitSession(0, 90_000)),
-			newest(projectId, "a1"));
-		publish(target(projectId, "a1", 3), List.of(), newest(projectId, "a1"));
-
-		assertThat(visibleEnds(1)).containsExactly(BASE + 60_000);
-		assertThat(visibleEnds(2)).containsExactly(BASE + 90_000);
-		assertThat(visibleEnds(3)).isEmpty();
+		publish(target(projectId, "a1", 2), List.of(), newest(projectId, "a1"));
 
 		List<SessionRow> newest = newest(projectId, "a1");
 		assertThat(newest).hasSize(1);
@@ -43,8 +37,6 @@ class SessionReaderTests extends SessionStoreTestBase {
 		publish(target(otherProjectId, "a1", 1), List.of(quitSession(0, 120_000)), List.of());
 		SessionFixtures.insertStoredSessions(client, SessionDiff.diff(
 			new SessionDiff.Target(projectId, "other", "a1", 1, RETENTION_DAYS, BASE), List.of(session), List.of()));
-
-		assertThat(visibleEnds(1)).containsExactly(BASE + 60_000);
 
 		publish(target(projectId, "a2", 1), List.of(quitSession(0, 30_000), quitSession(60_000, 90_000)), List.of());
 		Map<String, List<SessionRow>> newestByActor = reader.newestVersionsOfActors(projectId, KIND,
@@ -64,29 +56,6 @@ class SessionReaderTests extends SessionStoreTestBase {
 			.toList();
 		assertThat(SessionReader.readBatches(longIds)).extracting(List::size).containsExactly(64, 64, 2);
 		assertThat(SessionReader.readBatches(List.of())).isEmpty();
-	}
-
-	@Test
-	void windowExcludesASessionThatEndsAtItsStartAndIncludesOneThatCrossesIt() {
-		publish(target(projectId, "a1", 1), List.of(session), List.of());
-
-		assertThat(reader.visibleSessions(projectId, KIND, 1, BASE + 60_000, BASE + 120_000)).isEmpty();
-		assertThat(reader.visibleSessions(projectId, KIND, 1, BASE + 59_999, BASE + 120_000)).hasSize(1);
-		assertThat(reader.visibleSessions(projectId, KIND, 1, BASE, BASE)).isEmpty();
-	}
-
-	@Test
-	void newestVersionEndDecidesOverlapEvenWhenAnOlderVersionEndedLater() {
-		publish(target(projectId, "a1", 1), List.of(quitSession(0, 120_000)), List.of());
-		publish(target(projectId, "a1", 2), List.of(quitSession(0, 30_000)),
-			newest(projectId, "a1"));
-
-		assertThat(reader.visibleSessions(projectId, KIND, 2, BASE + 60_000, BASE + 120_000)).isEmpty();
-	}
-
-	private List<Long> visibleEnds(long revision) {
-		return reader.visibleSessions(projectId, KIND, revision, BASE, BASE + 1_000_000).stream()
-			.map(SessionRow::endAt).toList();
 	}
 
 	private List<SessionRow> newest(UUID owner, String actorId) {

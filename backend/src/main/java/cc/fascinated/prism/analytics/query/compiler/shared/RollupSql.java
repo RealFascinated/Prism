@@ -200,9 +200,7 @@ final class RollupSql {
 		}
 		List<String> where = new ArrayList<>();
 		where.add(scope);
-		if (timeCondition != null) {
-			where.add(timeCondition);
-		}
+		where.add(timeCondition);
 		where.addAll(conditions);
 		return "SELECT " + String.join(", ", select) + "\nFROM " + table + "\nWHERE " + String.join(" AND ", where)
 			+ (grouped ? "\nGROUP BY " + QueryColumns.groupAlias(0) : "");

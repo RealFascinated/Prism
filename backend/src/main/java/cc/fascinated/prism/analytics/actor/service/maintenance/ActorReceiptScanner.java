@@ -96,8 +96,6 @@ public class ActorReceiptScanner {
 		boolean openActorsInitialized) {
 
 		public ScanWindow {
-			Objects.requireNonNull(publishAt, "publishAt");
-			Objects.requireNonNull(horizon, "horizon");
 			if (!horizon.isBefore(publishAt)) {
 				throw new IllegalArgumentException("the receipt watermark must trail the build time");
 			}

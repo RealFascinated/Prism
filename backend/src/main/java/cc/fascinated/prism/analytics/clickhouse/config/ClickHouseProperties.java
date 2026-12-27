@@ -43,5 +43,5 @@ public record ClickHouseProperties(String url, String user, String password, Str
 	@DefaultValue("20s") Duration insertTimeout,
 	@DefaultValue("15s") Duration bufferedInsertBusyTimeout,
 	@DefaultValue("10MB") DataSize bufferedInsertMaxDataSize,
-	@DefaultValue("") String storagePolicy) {
+	String storagePolicy) {
 }

@@ -22,10 +22,6 @@ import tools.jackson.databind.ObjectMapper;
  * Reads {@code actor_sessions} at a pinned revision. A session key resolves to its newest version at or below the pinned
  * revision, and a superseded version hides the session. Every query binds the project and the actor kind, and no query
  * takes SQL from its caller.
- * <p>
- * The window filter on {@code started_at} runs before the newest-version pick, because the key contains it and every
- * version of a session shares it. The end filter runs after the pick: an older version may have ended later than the
- * newest one, and only the newest one describes the session.
  */
 @Component
 public class SessionReader {
@@ -47,14 +43,10 @@ public class SessionReader {
 			+ "LIMIT 1 BY actor_id, scope, partition_key, started_at";
 	}
 
-	private static final String VISIBLE_FILTER = " AND publish_revision <= {revision:UInt64} "
-		+ "AND started_at < fromUnixTimestamp64Milli({to:Int64})";
 	private static final String REVISION_FILTER = " AND publish_revision <= {revision:UInt64}";
 	private static final String OPEN_ACTORS = "SELECT DISTINCT actor_id FROM (" + newestVersions(REVISION_FILTER) + ") "
 		+ "WHERE superseded_flag = 0 AND close_reason IN ('open', 'pending') ORDER BY actor_id";
 	private static final String ACTORS_FILTER = " AND actor_id IN {actorIds:Array(String)}";
-	private static final String VISIBLE_SESSIONS = "SELECT * FROM (" + newestVersions(VISIBLE_FILTER) + ") "
-		+ "WHERE superseded_flag = 0 AND ended_ms > {from:Int64} ORDER BY started_ms, partition_key";
 	private static final String NEWEST_OF_ACTORS = "SELECT * FROM (" + newestVersions(ACTORS_FILTER) + ") "
 		+ "ORDER BY actor_id, started_ms, partition_key";
 	/** The most actors one read of stored versions names, which bounds the rows it holds at once. */
@@ -93,23 +85,6 @@ public class SessionReader {
 	public boolean hasStoredVersions(UUID projectId, String actorKind) {
 		return !client.queryAll(HAS_VERSIONS, Map.of("projectId", projectId.toString(), "actorKind", actorKind),
 			ClickHouseQuerySettings.withoutStatistics()).isEmpty();
-	}
-
-	/**
-	 * Lists the sessions of one kind that overlap a window, as they stand at a pinned revision. A session that ends at
-	 * {@code from} does not overlap it.
-	 *
-	 * @param projectId the project, from the authenticated session
-	 * @param actorKind the actor kind
-	 * @param pinnedRevision the published revision the caller pinned
-	 * @param from the window start, in epoch milliseconds (inclusive)
-	 * @param to the window end, in epoch milliseconds (exclusive)
-	 * @return the visible versions, ordered by start and partition
-	 */
-	public List<SessionRow> visibleSessions(UUID projectId, String actorKind, long pinnedRevision, long from, long to) {
-		return client.queryAll(VISIBLE_SESSIONS, Map.of("projectId", projectId.toString(), "actorKind", actorKind,
-				"revision", pinnedRevision, "from", from, "to", to), ClickHouseQuerySettings.withoutStatistics()).stream()
-			.map((record) -> toRow(record, projectId, actorKind)).toList();
 	}
 
 	/**

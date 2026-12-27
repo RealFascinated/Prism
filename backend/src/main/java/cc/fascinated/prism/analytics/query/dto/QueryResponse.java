@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.dto;
 
+import lombok.Builder;
 import cc.fascinated.prism.analytics.query.compiler.shared.model.QueryInterval;
 import cc.fascinated.prism.analytics.query.dto.actor.ActorCoverageResponse;
 import cc.fascinated.prism.analytics.query.dto.actor.ActorDistribution;
@@ -40,6 +41,7 @@ import java.util.List;
  * @param segmentComparison segment comparison answers only: the groups with their returns and mean connected time
  * @param previous    only when the request set {@code previous_period}: the period before the range
  */
+@Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record QueryResponse(
 	@JsonProperty("from") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant from,
@@ -62,6 +64,19 @@ public record QueryResponse(
 	@OptionalProperty @JsonProperty("sample") @Schema(description = "Numeric sample answers only.") ActorSample sample,
 	@OptionalProperty @JsonProperty("segment_comparison") @Schema(description = "Segment comparison answers only.") SegmentComparison segmentComparison,
 	@OptionalProperty @JsonProperty("previous") @Schema(description = "Only with `previous_period`: the period of the same length before the range.") QueryPreviousPeriod previous) {
+
+	/**
+	 * Starts the response of an actor answer over a window; the caller adds the fields of its answer.
+	 *
+	 * @param from      start of the range
+	 * @param to        end of the range, exclusive
+	 * @param elapsedMs how long the database took to answer
+	 * @param coverage  what the actor data behind the answer covers
+	 * @return the builder
+	 */
+	public static QueryResponseBuilder forWindow(Instant from, Instant to, long elapsedMs, ActorCoverageResponse coverage) {
+		return builder().from(from).to(to).elapsedMs(elapsedMs).coverage(coverage);
+	}
 
 	/**
 	 * Builds the response of a presence query, which carries its values in {@code presence} and no series or table.

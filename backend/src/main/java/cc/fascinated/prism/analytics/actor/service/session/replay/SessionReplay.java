@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.TreeMap;
 
 /**
@@ -39,7 +38,7 @@ public final class SessionReplay {
 	 * @param stream the lifecycle stream, required for {@link Mode#LIFECYCLE} and {@code null} otherwise
 	 */
 	public SessionReplay(ActorRules rules, ActorRules.Stream stream) {
-		this.rules = Objects.requireNonNull(rules, "rules");
+		this.rules = rules;
 		this.stream = stream;
 		if ((rules.mode() == Mode.LIFECYCLE) != (stream != null)) {
 			throw new IllegalArgumentException("a lifecycle kind replays one stream, and no other kind takes one");

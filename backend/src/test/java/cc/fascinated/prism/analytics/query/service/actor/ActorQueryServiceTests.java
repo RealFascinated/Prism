@@ -50,8 +50,8 @@ class ActorQueryServiceTests extends ActorAnswerTestBase {
 
 	@BeforeEach
 	void seedPublishedKind() {
-		queries = new ActorQueryService(actorKinds, snapshots, backfill, packs, runner, queryProperties, ingestProperties,
-			watermarkClock(), projects, (resolvedProject, resolvedServer) -> Optional.empty(), segments);
+		queries = new ActorQueryService(actorKinds, coverage(), packs, runner, queryProperties,
+			projects, (resolvedProject, resolvedServer) -> Optional.empty(), segments);
 		projectId = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
 			RETENTION_DAYS, HISTORY, WATERMARK);
 		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);

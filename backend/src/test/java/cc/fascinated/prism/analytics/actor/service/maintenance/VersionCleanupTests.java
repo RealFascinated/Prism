@@ -5,6 +5,7 @@ import static cc.fascinated.prism.support.SessionFixtures.KIND;
 import static cc.fascinated.prism.support.SessionFixtures.RETENTION_DAYS;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import cc.fascinated.prism.support.SessionFixtures.VisibleSession;
 import cc.fascinated.prism.support.SessionStoreTestBase;
 import cc.fascinated.prism.analytics.actor.config.ActorBuildProperties;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.CloseReason;
@@ -118,8 +119,8 @@ class VersionCleanupTests extends SessionStoreTestBase {
 	}
 
 	private List<Long> visibleRevisions(long pinnedRevision) {
-		return reader.visibleSessions(projectId, KIND, pinnedRevision, BASE, BASE + 1000 * SECOND).stream()
-			.map(SessionRow::publishRevision).toList();
+		return SessionFixtures.visibleSessions(client, projectId, KIND, pinnedRevision, BASE, BASE + 1000 * SECOND).stream()
+			.map(VisibleSession::publishRevision).toList();
 	}
 
 	private long countVersions(UUID project) {

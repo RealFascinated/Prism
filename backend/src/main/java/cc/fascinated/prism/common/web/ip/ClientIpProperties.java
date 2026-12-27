@@ -12,6 +12,6 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * is never trusted and the socket address is used
  */
 @ConfigurationProperties("prism.client-ip")
-public record ClientIpProperties(@DefaultValue("CF-Connecting-IP") String header,
+public record ClientIpProperties(String header,
 	@DefaultValue List<String> trustedProxies) {
 }

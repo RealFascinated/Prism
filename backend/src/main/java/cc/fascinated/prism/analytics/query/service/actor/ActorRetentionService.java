@@ -2,20 +2,16 @@ package cc.fascinated.prism.analytics.query.service.actor;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
-import cc.fascinated.prism.analytics.actor.service.ActorSnapshotService;
-import cc.fascinated.prism.analytics.actor.service.maintenance.ActorDayBackfillService;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorCoverage;
+import cc.fascinated.prism.analytics.query.service.actor.ActorRequestFields.Field;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorMetric;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorPartition;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorPlan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorRequest;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorScan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorWindow;
-import cc.fascinated.prism.analytics.query.compiler.actor.CompiledActorQuery;
 import cc.fascinated.prism.analytics.query.compiler.actor.retention.RetentionFilter;
 import cc.fascinated.prism.analytics.query.compiler.actor.retention.RetentionMatrixSpec;
 import cc.fascinated.prism.analytics.query.compiler.actor.retention.RetentionMatrixSql;
@@ -38,15 +34,11 @@ import cc.fascinated.prism.analytics.query.service.execution.QueryRunner;
 import cc.fascinated.prism.common.time.UtcDays;
 import cc.fascinated.prism.tenancy.project.model.ProjectView;
 import com.clickhouse.client.api.query.QuerySettings;
-import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -76,40 +68,33 @@ public class ActorRetentionService {
 	private static final Set<String> DROPPED_STATES = Set.of("dropped", "stayed", "unknown");
 
 	private final ActorKindService actorKindService;
-	private final ActorSnapshotService actorSnapshotService;
-	private final ActorDayBackfillService actorDayBackfillService;
+	private final ActorAnswerCoverageResolver coverageResolver;
 	private final PackRegistry packRegistry;
 	private final QueryRunner queryRunner;
 	private final QueryProperties queryProperties;
 	private final IngestProperties ingestProperties;
-	private final Clock clock;
 	private final ServerScopeResolver serverScopeResolver;
 
 	/**
 	 * Creates the service.
 	 *
 	 * @param actorKindService        reads the enabled kinds and their rules
-	 * @param actorSnapshotService    pins the kind's snapshot for one query
-	 * @param actorDayBackfillService reports whether the retained history is complete
+	 * @param coverageResolver        pins the actor snapshot and reports the answer's coverage
 	 * @param packRegistry            supplies the project type's first-activity events
 	 * @param queryRunner             runs the compiled statements
 	 * @param queryProperties         the query limits
 	 * @param ingestProperties        the lateness allowance of the ingest, which decides when an outcome is settled
-	 * @param clock                   the clock that dates the backfill's retention
 	 * @param serverScopeResolver     resolves a {@code server_scope} to its server and the names routed to it
 	 */
-	public ActorRetentionService(ActorKindService actorKindService, ActorSnapshotService actorSnapshotService,
-		ActorDayBackfillService actorDayBackfillService, PackRegistry packRegistry, QueryRunner queryRunner,
-		QueryProperties queryProperties, IngestProperties ingestProperties, Clock clock,
-		ServerScopeResolver serverScopeResolver) {
+	public ActorRetentionService(ActorKindService actorKindService, ActorAnswerCoverageResolver coverageResolver,
+		PackRegistry packRegistry, QueryRunner queryRunner, QueryProperties queryProperties,
+		IngestProperties ingestProperties, ServerScopeResolver serverScopeResolver) {
 		this.actorKindService = actorKindService;
-		this.actorSnapshotService = actorSnapshotService;
-		this.actorDayBackfillService = actorDayBackfillService;
+		this.coverageResolver = coverageResolver;
 		this.packRegistry = packRegistry;
 		this.queryRunner = queryRunner;
 		this.queryProperties = queryProperties;
 		this.ingestProperties = ingestProperties;
-		this.clock = clock;
 		this.serverScopeResolver = serverScopeResolver;
 	}
 
@@ -155,37 +140,19 @@ public class ActorRetentionService {
 		if (matrix) {
 			checkCellBudget(spec, window);
 		}
-		ActorPartition partition = ActorPartitions.select(this.serverScopeResolver, projectId, rules, request);
-		ActorPlan plan = ActorQueryCompiler.planActivity(projectId, this.packRegistry.require(project.getType()), rules,
-			new ActorRequest(List.of(ActorMetric.COHORT_SIZE), null, partition, window, List.of(1), null, null),
-			project.getRetentionDays(), this.queryProperties);
-
-		Instant windowStart = UtcDays.startOfDay(window.firstDay());
-		Instant windowEnd = UtcDays.startOfDay(window.lastDay().plusDays(1));
-		ActorSnapshotService.ActorSnapshot snapshot = this.actorSnapshotService.snapshot(projectId, kindName, windowStart,
-			windowEnd);
-		ActorSnapshotService.SessionCoverage raw = snapshot.coverage();
-		if (raw.builtAt() == null || raw.receiptUntil() == null || raw.historyFrom() == null) {
-			ActorCoverageResponse coverage = ActorQueryService.coverageResponse(raw, null, snapshot.publishedRevision(),
-				"building", List.of(), null, null, null);
-			return emptyAnswer(matrix, spec, window, startedAt, coverage, "building", null);
+		ActorAnswerCoverageResolver.ActorAnswerCoverage answer = this.coverageResolver.resolve(projectId, project, kindName,
+			window, (snapshotRules) -> ActorQueryCompiler.planActivity(projectId, this.packRegistry.require(project.getType()),
+				snapshotRules, new ActorRequest(List.of(ActorMetric.COHORT_SIZE), null,
+					ActorPartitions.select(this.serverScopeResolver, projectId, snapshotRules, request), window, List.of(1), null,
+					null),
+				project.getRetentionDays(), this.queryProperties));
+		if (answer.scan() == null) {
+			return emptyAnswer(matrix, spec, window, startedAt, answer.response(), answer.status(), answer.historyFrom());
 		}
-		LocalDate today = LocalDate.ofInstant(this.clock.instant(), ZoneOffset.UTC);
-		boolean backfilled = !raw.fenced()
-			&& this.actorDayBackfillService.isBackfilled(projectId, kindName, project.getRetentionDays(), today);
-		LocalDate historyFrom = LocalDate.ofInstant(raw.historyFrom(), ZoneOffset.UTC);
-		ActorCoverage coverage = new ActorCoverage(raw.receiptUntil(), historyFrom, backfilled,
-			this.ingestProperties.maxTimestampAge(), snapshot.publishedRevision(), snapshot.publishedRulesRevision());
-		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan, coverage, this.queryProperties);
-		if (compiled.building() || compiled.scan() == null) {
-			String status = compiled.building() ? "building" : "partial";
-			ActorCoverageResponse coverageResponse = ActorQueryService.coverageResponse(raw, coverage,
-				snapshot.publishedRevision(), status, List.of(), null, null, null);
-			return emptyAnswer(matrix, spec, window, startedAt, coverageResponse, status, historyFrom);
-		}
-		ActorScan scan = compiled.scan();
-		ActorCoverageResponse coverageResponse = ActorQueryService.coverageResponse(raw, coverage, scan, window, null, null,
-			null);
+		ActorPlan plan = answer.plan();
+		ActorScan scan = answer.scan();
+		ActorCoverageResponse coverageResponse = answer.response();
+		LocalDate historyFrom = answer.historyFrom();
 		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties);
 		if (!matrix) {
 			return averageReturnInterval(plan, scan, settings, window, startedAt, coverageResponse);
@@ -232,8 +199,9 @@ public class ActorRetentionService {
 	private static QueryResponse response(ActorWindow window, long startedAt, ActorCoverageResponse coverage,
 		CohortMatrix cohortMatrix, ReturnInterval returnInterval) {
 		long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
-		return new QueryResponse(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
-			elapsedMs, null, null, null, null, null, null, null, null, null, coverage, null, cohortMatrix, returnInterval, null, null, null, null);
+		return QueryResponse.forWindow(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
+			elapsedMs, coverage).cohortMatrix(cohortMatrix)
+			.returnInterval(returnInterval).build();
 	}
 
 	/**
@@ -302,26 +270,7 @@ public class ActorRetentionService {
 	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code invalid_query} naming the first field not accepted
 	 */
 	private static void rejectUnsupportedFields(QueryRequest request) {
-		Map<String, Boolean> unsupported = new LinkedHashMap<>();
-		unsupported.put("event_name", request.eventName() != null);
-		unsupported.put("metric", request.metric() != null);
-		unsupported.put("metrics", request.metrics() != null && !request.metrics().isEmpty());
-		unsupported.put("property", request.property() != null);
-		unsupported.put("group_by", request.groupBy() != null && !request.groupBy().isEmpty());
-		unsupported.put("inner", request.inner() != null);
-		unsupported.put("cohort", request.cohort() != null);
-		unsupported.put("per", request.per() != null);
-		unsupported.put("value_buckets", request.valueBuckets() != null);
-		unsupported.put("order_by", request.orderBy() != null);
-		unsupported.put("limit", request.limit() != null);
-		unsupported.put("min_interval", request.minInterval() != null);
-		unsupported.put("interval", request.interval() != null);
-		unsupported.put("stream", request.stream() != null);
-		unsupported.put("filters", request.filters() != null && !request.filters().isEmpty());
-		unsupported.put("horizon_days", request.horizonDays() != null && !request.horizonDays().isEmpty());
-		unsupported.put("acquisition_dimension", request.acquisitionDimension() != null);
-		unsupported.put("acquisition_value", request.acquisitionValue() != null);
-		unsupported.put("presence", request.presence() != null);
-		ActorRequestFields.rejectUnsupported(unsupported, "retention answers");
+		ActorRequestFields.rejectAllExcept(request, "retention answers", EnumSet.of(
+			Field.AGGREGATION, Field.COHORT_MATRIX, Field.DISTRIBUTION, Field.SAMPLE, Field.DIFFERENCE));
 	}
 }

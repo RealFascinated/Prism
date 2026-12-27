@@ -58,8 +58,8 @@ class RetentionMatrixTests extends ActorAnswerTestBase {
 
 	@BeforeEach
 	void createRetentionService() {
-		retention = new ActorRetentionService(actorKinds, snapshots, backfill, packs, runner, queryProperties,
-			ingestProperties, watermarkClock(), (resolvedProject, resolvedServer) -> Optional.empty());
+		retention = new ActorRetentionService(actorKinds, coverage(), packs, runner, queryProperties,
+			ingestProperties, (resolvedProject, resolvedServer) -> Optional.empty());
 		projectId = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
 			RETENTION_DAYS, HISTORY, WATERMARK);
 	}

@@ -71,7 +71,7 @@ public class ApiKeyAuthenticator {
 		return principal;
 	}
 
-	private static ApiException invalidKey() {
+	public static ApiException invalidKey() {
 		return new ApiException(HttpStatus.UNAUTHORIZED, "invalid_key", "The API key is not valid for this request");
 	}
 }

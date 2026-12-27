@@ -1,14 +1,12 @@
 package cc.fascinated.prism.identity.auth.service.twofactor;
 
+import cc.fascinated.prism.common.security.crypto.AesGcm;
 import cc.fascinated.prism.identity.auth.config.TotpProperties;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.UUID;
-import javax.crypto.Cipher;
-import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.stereotype.Component;
 
@@ -20,10 +18,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class TotpSecretCipher {
 
-	private static final int IV_BYTES = 12;
-	private static final int TAG_BITS = 128;
-
-	private final SecureRandom random = new SecureRandom();
 	private final SecretKeySpec key;
 	private final byte[] keyId;
 
@@ -40,15 +34,10 @@ public class TotpSecretCipher {
 	 * @return the blob to store
 	 */
 	public byte[] encrypt(UUID userId, String secret) {
-		byte[] iv = new byte[IV_BYTES];
-		random.nextBytes(iv);
 		try {
-			Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-			cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
-			cipher.updateAAD(aad(userId));
-			byte[] encrypted = cipher.doFinal(secret.getBytes(StandardCharsets.UTF_8));
-			return ByteBuffer.allocate(1 + keyId.length + IV_BYTES + encrypted.length).put((byte) keyId.length)
-				.put(keyId).put(iv).put(encrypted).array();
+			byte[] sealed = AesGcm.seal(key, aad(userId), secret.getBytes(StandardCharsets.UTF_8));
+			return ByteBuffer.allocate(1 + keyId.length + sealed.length).put((byte) keyId.length).put(keyId).put(sealed)
+				.array();
 		} catch (GeneralSecurityException exception) {
 			throw new IllegalStateException("Could not encrypt the TOTP secret", exception);
 		}
@@ -70,15 +59,8 @@ public class TotpSecretCipher {
 			throw new IllegalStateException("The TOTP secret was encrypted with key '"
 				+ new String(storedKeyId, StandardCharsets.UTF_8) + "', which is not the configured key");
 		}
-		byte[] iv = new byte[IV_BYTES];
-		buffer.get(iv);
-		byte[] encrypted = new byte[buffer.remaining()];
-		buffer.get(encrypted);
 		try {
-			Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-			cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
-			cipher.updateAAD(aad(userId));
-			return new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
+			return new String(AesGcm.open(key, aad(userId), buffer), StandardCharsets.UTF_8);
 		} catch (GeneralSecurityException exception) {
 			throw new IllegalStateException("Could not decrypt the TOTP secret", exception);
 		}

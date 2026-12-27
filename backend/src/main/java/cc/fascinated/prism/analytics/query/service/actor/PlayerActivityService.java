@@ -2,12 +2,10 @@ package cc.fascinated.prism.analytics.query.service.actor;
 
 import static cc.fascinated.prism.analytics.game.minecraft.MinecraftProjects.PLAYER_KIND;
 
-import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.game.minecraft.MinecraftProjects;
 import cc.fascinated.prism.analytics.game.minecraft.session.MinecraftSessionTopology;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorPlan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorWindow;
@@ -65,11 +63,11 @@ public class PlayerActivityService {
 		ProjectView project = accessService.requireProjectPermission(userId, projectId, ProjectPermission.VIEW).project();
 		MinecraftProjects.require(project);
 		windows.checkRange(from, to);
-		ActorRules rules = actorKinds.require(project.getId(), PLAYER_KIND);
+		actorKinds.require(project.getId(), PLAYER_KIND);
 		ActorWindow window = ActorQueryService.windowOf(from, to);
-		ActorPlan plan = ActorQueryCompiler.planProfileActivity(project.getId(), rules, playerId.toString(), window,
-			project.getRetentionDays());
-		ActorAnswerCoverage answer = coverage.resolve(project.getId(), project, PLAYER_KIND, window, plan);
+		ActorAnswerCoverage answer = coverage.resolve(project.getId(), project, PLAYER_KIND, window,
+			(rules) -> ActorQueryCompiler.planProfileActivity(project.getId(), rules, playerId.toString(), window,
+				project.getRetentionDays()));
 		if (!answer.ready()) {
 			return new PlayerActivityResponse(answer.status(), from, to, false, List.of(), List.of(), List.of(), null, List.of());
 		}
@@ -79,18 +77,18 @@ public class PlayerActivityService {
 			return new PlayerActivityResponse("partial", from, to, false, List.of(), List.of(), List.of(), null, List.of());
 		}
 		QuerySettings settings = ClickHouseQuerySettings.guardrails(properties);
-		ActorStatement statement = PlayerActivitySql.sessions(plan, answer.scan(), start, end, settings);
+		ActorStatement statement = PlayerActivitySql.sessions(answer.plan(), answer.scan(), start, end, settings);
 		QueryResult<ClickHouseRow> rows = runner.run(statement);
 		List<PlayerVisit> sessions = new ArrayList<>();
 		List<PlayerVisit> visits = new ArrayList<>();
 		Map<Long, Hour> hours = new TreeMap<>();
 		List<ClickHouseRow> history = rows.subList(0, Math.min(rows.size(), PlayerActivitySql.MAX_VISITS));
 		int connectedColumn = rows.column("connected");
-		List<Range> backend = backendCoverage(history, connectedColumn, plan.activityStreamIds());
+		List<Range> backend = backendCoverage(history, connectedColumn, answer.plan().activityStreamIds());
 		for (ClickHouseRow row : history) {
 			String server = row.getString("partition_key");
 			Map<Long, Hour> timeline = server.isEmpty() ? hours : null;
-			boolean measured = plan.activityStreamIds().contains(row.getString("stream_id"));
+			boolean measured = answer.plan().activityStreamIds().contains(row.getString("stream_id"));
 			long[] ranges = row.getLongs(connectedColumn);
 			if (MinecraftSessionTopology.UNKNOWN_SERVER_PARTITION.equals(server) && duplicatesBackend(ranges, backend)) {
 				continue;

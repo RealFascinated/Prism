@@ -8,7 +8,6 @@ import cc.fascinated.prism.analytics.actor.model.ActorTraitRow;
 import cc.fascinated.prism.analytics.actor.repository.ActorTraitRepository;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorPlan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
 import cc.fascinated.prism.analytics.query.compiler.actor.session.ActorSessionSql;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
@@ -127,13 +126,13 @@ public class ActorProfileService {
 	private ActorProfileActivity activity(ProjectView project, ActorRules rules, String actorId, Instant asOf) {
 		LocalDate asOfDay = LocalDate.ofInstant(asOf, ZoneOffset.UTC);
 		ActorWindow window = new ActorWindow(asOfDay.minusDays(project.getRetentionDays()), asOfDay);
-		ActorPlan plan = ActorQueryCompiler.planProfileActivity(project.getId(), rules, actorId, window,
-			project.getRetentionDays());
-		ActorAnswerCoverage answer = coverageResolver.resolve(project.getId(), project, rules.kind(), window, plan);
+		ActorAnswerCoverage answer = coverageResolver.resolve(project.getId(), project, rules.kind(), window,
+			(snapshotRules) -> ActorQueryCompiler.planProfileActivity(project.getId(), snapshotRules, actorId, window,
+				project.getRetentionDays()));
 		if (!answer.ready()) {
 			return new ActorProfileActivity(answer.status(), null, null, null, null, null);
 		}
-		ActorStatement statement = ActorSessionSql.activity(plan, answer.scan(), asOf,
+		ActorStatement statement = ActorSessionSql.activity(answer.plan(), answer.scan(), asOf,
 			ClickHouseQuerySettings.guardrails(queryProperties));
 		ClickHouseRow row = queryRunner.run(statement).getFirst();
 		long sessions = row.getLong("sessions");
