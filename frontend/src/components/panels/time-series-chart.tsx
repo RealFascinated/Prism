@@ -426,6 +426,7 @@ function buildOption(
 				partialBucket !== undefined &&
 				range.positions[partialBucket] * 1000 === lastPoint?.value[0]
 			const segmentStart = hasPartialEnd ? points.at(-2)?.value : undefined
+			const linePoints = lineDataWithPartialEnd(points, hasPartialEnd)
 			return {
 				name: entry.name,
 				type: seriesType,
@@ -433,7 +434,13 @@ function buildOption(
 				smooth: seriesType === "line" && smooth,
 				showSymbol: seriesType === "line",
 				symbol:
-					seriesType === "line" ? linePointSymbol(points.length) : undefined,
+					seriesType === "line"
+						? (_value: unknown, params: { dataIndex: number }) =>
+								linePointSymbol(
+									linePoints[params.dataIndex - 1]?.[1] == null &&
+										linePoints[params.dataIndex + 1]?.[1] == null
+								)
+						: undefined,
 				symbolSize: 6,
 				lineStyle: {
 					width: 2,
@@ -517,7 +524,7 @@ function buildOption(
 									? { value, itemStyle: { opacity: partialOpacity } }
 									: value
 							})
-						: lineDataWithPartialEnd(points, hasPartialEnd),
+						: linePoints,
 			}
 		}),
 	}

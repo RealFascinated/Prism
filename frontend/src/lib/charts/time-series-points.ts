@@ -25,21 +25,15 @@ export function populatedPoints(
 	return points
 }
 
-const sparsePointLimit = 12
-
 /**
- * Whether a line draws a dot on a point: every point while the series is sparse, otherwise only
- * points cut off from their neighbours, so a dense line reads as a line.
+ * The ECharts symbol for one line point. Only a point with no line running into it from either side
+ * gets a dot, since otherwise the line itself already shows where the point is.
  *
- * @param pointCount populated points of the series
  * @param isolated whether the line does not reach the point from either side
  * @return the ECharts symbol name
  */
-export function linePointSymbol(
-	pointCount: number,
-	isolated = false
-): "circle" | "none" {
-	return pointCount <= sparsePointLimit || isolated ? "circle" : "none"
+export function linePointSymbol(isolated: boolean): "circle" | "none" {
+	return isolated ? "circle" : "none"
 }
 
 /**

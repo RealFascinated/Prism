@@ -155,16 +155,12 @@ export function RetentionCurve({
 							splitLine: { lineStyle: { color: rgba(border, 0.6) } },
 						},
 						series: latest.lines.map((line, index) => {
-							const pointCount = line.values.filter(
-								(value) => value !== null
-							).length
 							return {
 								name: line.name,
 								type: "line",
 								data: line.values,
 								symbol: (_value: unknown, params: { dataIndex: number }) =>
 									linePointSymbol(
-										pointCount,
 										line.values[params.dataIndex - 1] == null &&
 											line.values[params.dataIndex + 1] == null
 									),

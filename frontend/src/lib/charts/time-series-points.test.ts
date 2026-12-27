@@ -3,7 +3,6 @@ import {
 	capTooltipRows,
 	isWithinSnapReach,
 	lineDataWithPartialEnd,
-	linePointSymbol,
 	pickHoveredSeries,
 	populatedPoints,
 	stackSpans,
@@ -16,14 +15,6 @@ describe("populatedPoints", () => {
 			{ value: [30000, 3] },
 		])
 		expect(populatedPoints([1, 2], [4])).toEqual([{ value: [1000, 4] }])
-	})
-})
-
-describe("linePointSymbol", () => {
-	test("draws every point of a sparse line and only isolated points of a dense one", () => {
-		expect(linePointSymbol(12)).toBe("circle")
-		expect(linePointSymbol(13)).toBe("none")
-		expect(linePointSymbol(13, true)).toBe("circle")
 	})
 })
 
