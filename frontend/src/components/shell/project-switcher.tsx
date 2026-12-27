@@ -14,6 +14,7 @@ import { ProjectIcon } from "@/components/project/project-icon"
 import { Button } from "@/components/ui/button"
 import {
 	Combobox,
+	ComboboxAction,
 	ComboboxCollection,
 	ComboboxContent,
 	ComboboxEmpty,
@@ -130,7 +131,7 @@ export function ProjectSwitcher() {
 							</span>
 							<ChevronsUpDownIcon className="text-muted-foreground" />
 						</ComboboxPrimitive.Trigger>
-						<ComboboxContent className="w-64">
+						<ComboboxContent className="w-(--anchor-width) min-w-56">
 							<ComboboxInput
 								showTrigger={false}
 								aria-label="Find project or organisation"
@@ -147,7 +148,7 @@ export function ProjectSwitcher() {
 											<Button
 												variant="ghost"
 												size="icon-xs"
-												className="text-muted-foreground"
+												className="mr-1 text-muted-foreground hover:bg-foreground/10 dark:hover:bg-foreground/10"
 												aria-label={`${group.org.name} settings`}
 												onClick={() => setOpen(false)}
 												nativeButton={false}
@@ -201,33 +202,27 @@ export function ProjectSwitcher() {
 									</ComboboxGroup>
 								)}
 							</ComboboxList>
-							<div className="flex flex-col border-t border-foreground/5 p-1">
+							<div className="border-t p-1">
 								{org && (
-									<Button
-										variant="ghost"
-										size="sm"
-										className="justify-start font-normal"
+									<ComboboxAction
 										onClick={() => {
 											setOpen(false)
 											setCreateProjectOpen(true)
 										}}
 									>
-										<PlusIcon />
+										<PlusIcon className="mx-0.5" />
 										Create project
-									</Button>
+									</ComboboxAction>
 								)}
-								<Button
-									variant="ghost"
-									size="sm"
-									className="justify-start font-normal"
+								<ComboboxAction
 									onClick={() => {
 										setOpen(false)
 										setCreateOrgOpen(true)
 									}}
 								>
-									<PlusIcon />
+									<PlusIcon className="mx-0.5" />
 									Create organisation
-								</Button>
+								</ComboboxAction>
 							</div>
 						</ComboboxContent>
 					</Combobox>

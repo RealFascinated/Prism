@@ -12,11 +12,11 @@ const sizeClasses = {
  * 5:1 contrast in that theme (measured from the OKLCH tokens in styles.css).
  */
 const tileColors = [
-	"bg-chart-1 text-white dark:text-black",
-	"bg-chart-2 text-black",
-	"bg-chart-3 text-black",
-	"bg-chart-4 text-black",
-	"bg-chart-5 text-white dark:text-black",
+	"bg-chart-1 text-white! dark:text-black!",
+	"bg-chart-2 text-black!",
+	"bg-chart-3 text-black!",
+	"bg-chart-4 text-black!",
+	"bg-chart-5 text-white! dark:text-black!",
 ] as const
 
 type ProjectIconProps = {
