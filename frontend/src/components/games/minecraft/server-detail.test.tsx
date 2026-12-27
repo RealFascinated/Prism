@@ -44,7 +44,8 @@ test.each(["velocity", "bungeecord"])(
 				from,
 				to,
 				elapsed_ms: 0,
-				rows: [[37]],
+				timestamps: [Date.parse(to) / 1000 - 60],
+				series: [{ group: { server: serverId }, values: [37] }],
 			}
 		)
 		queryClient.setQueryData(
