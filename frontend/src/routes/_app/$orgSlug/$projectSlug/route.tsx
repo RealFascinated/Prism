@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query"
 import { createFileRoute, notFound } from "@tanstack/react-router"
+import "@/components/games/minecraft"
 import { ProjectNotFound } from "@/components/shell/project-not-found"
 import { setServerLabels } from "@/components/games/minecraft/servers/server-labels"
 import { findBySlug } from "@/lib/project/project-lookup"

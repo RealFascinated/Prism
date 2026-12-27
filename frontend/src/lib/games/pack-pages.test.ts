@@ -5,6 +5,7 @@ import { ListIcon } from "lucide-react"
 import type { ProjectPack } from "@/lib/project/entities"
 import {
 	type PackPage,
+	findPackPage,
 	guardPackPage,
 	registerPackPages,
 } from "@/lib/games/pack-pages"
@@ -65,4 +66,9 @@ describe("guardPackPage", () => {
 		})
 		expect(await guardPackPage(client, "project-b", "overview")).toBe(testPage)
 	})
+})
+
+test("regression: the project route registers the Minecraft pages", async () => {
+	await import("@/routes/_app/$orgSlug/$projectSlug/route")
+	expect(findPackPage("minecraft", "network")).toBeDefined()
 })
