@@ -137,32 +137,28 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void movedProxyLinkResolvesToTheNewProxyAndKeepsOnePendingPlayerRepublish() throws Exception {
+	void regressionOnlyAChangedBackendNameRepublishesPlayerSessions() throws Exception {
 		MinecraftProject project = minecraftProject("moved");
 		assertThat(register(project.key(), VELOCITY_ID, proxyBody("proxy")).status()).isEqualTo(200);
 		assertThat(register(project.key(), SECOND_VELOCITY_ID, proxyBody("proxy-2")).status()).isEqualTo(200);
+		String revision = "SELECT revision FROM actor_kinds WHERE project_id = ? AND kind = 'player'";
 
 		assertThat(register(project.key(), PAPER_ID, backendBody("lobby", VELOCITY_ID, "lobby-1")).status())
 			.isEqualTo(200);
-		Long revisionAfterLink = jdbcTemplate.queryForObject("SELECT revision FROM actor_kinds WHERE project_id = ? "
-			+ "AND kind = 'player'", Long.class, project.projectId());
-		assertThat(revisionAfterLink).isEqualTo(2L);
+		assertThat(jdbcTemplate.queryForObject(revision, Long.class, project.projectId())).isEqualTo(2L);
+		// A waiting republish absorbs later ones, so it is cleared to make the next one visible.
+		jdbcTemplate.update("UPDATE actor_kinds SET pending_rules = NULL WHERE project_id = ?", project.projectId());
 
 		assertThat(register(project.key(), PAPER_ID, backendBody("lobby", SECOND_VELOCITY_ID, "lobby-1")).status())
 			.isEqualTo(200);
-		// The first link's pending republish has not been published yet, so the move does not stage a second one; that
-		// publication reads the moved link when it runs.
-		Long revisionAfterMove = jdbcTemplate.queryForObject("SELECT revision FROM actor_kinds WHERE project_id = ? "
-			+ "AND kind = 'player'", Long.class, project.projectId());
-		assertThat(revisionAfterMove).isEqualTo(2L);
-
 		assertThat(register(project.key(), PAPER_ID, backendBody("lobby", null, null)).status()).isEqualTo(200);
-		Long revisionAfterPlainRegistration = jdbcTemplate.queryForObject("SELECT revision FROM actor_kinds WHERE "
-			+ "project_id = ? AND kind = 'player'", Long.class, project.projectId());
-		assertThat(revisionAfterPlainRegistration).isEqualTo(2L);
-		String linkedBackend = jdbcTemplate.queryForObject("SELECT proxy_backend FROM minecraft_servers WHERE "
-			+ "project_id = ? AND id = ?", String.class, project.projectId(), UUID.fromString(PAPER_ID));
-		assertThat(linkedBackend).isEqualTo("lobby-1");
+		assertThat(jdbcTemplate.queryForObject(revision, Long.class, project.projectId())).isEqualTo(2L);
+		assertThat(jdbcTemplate.queryForObject("SELECT proxy_id FROM minecraft_servers WHERE project_id = ? AND id = ?",
+			UUID.class, project.projectId(), UUID.fromString(PAPER_ID))).isEqualTo(UUID.fromString(SECOND_VELOCITY_ID));
+
+		assertThat(register(project.key(), PAPER_ID, backendBody("lobby", SECOND_VELOCITY_ID, "lobby-2")).status())
+			.isEqualTo(200);
+		assertThat(jdbcTemplate.queryForObject(revision, Long.class, project.projectId())).isEqualTo(3L);
 	}
 
 	@Test
