@@ -4,9 +4,12 @@ import static cc.fascinated.prism.support.McpTestClient.ok;
 import static org.assertj.core.api.Assertions.assertThat;
 import static cc.fascinated.prism.support.TestJson.texts;
 
+import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
 import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
+import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.registry.service.PropertyRegistryService;
 import cc.fascinated.prism.support.AccountFixtures.Account;
+import cc.fascinated.prism.support.ActorKindFixtures;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.DashboardFixtures;
 import cc.fascinated.prism.support.EventFixtures;
@@ -14,6 +17,7 @@ import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.McpTestClient;
 import cc.fascinated.prism.support.McpTestClient.ToolResult;
 import cc.fascinated.prism.support.ProjectFixtures;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -45,6 +49,12 @@ class McpReadToolsTests extends IntegrationTestBase {
 
 	@Autowired
 	private PropertyRegistryService registryService;
+
+	@Autowired
+	private PackRegistry packRegistry;
+
+	@Autowired
+	private ActorActivityNames activityNames;
 
 	private McpTestClient mcp;
 	private Account owner;
@@ -218,6 +228,20 @@ class McpReadToolsTests extends IntegrationTestBase {
 		JsonNode preview = ok(mcp.call(token, "preview_panel", projectId, "panel", panel(table)));
 
 		assertThat(preview.get("totalRows").asInt()).isEqualTo(2);
+	}
+
+	@Test
+	void regressionPreviewOfAnActorsPanelReportsItsCoverage() throws Exception {
+		Instant now = Instant.now();
+		UUID game = ActorKindFixtures.seedKindProject(jdbcTemplate, MAPPER, packRegistry, activityNames, "minecraft", 90,
+			now.minus(Duration.ofDays(30)), now);
+		jdbcTemplate.update("UPDATE projects SET org_id = ? WHERE id = ?", jdbcOrgOf(projectId), game);
+		String stat = "{\"type\":\"stat\",\"query\":{\"source\":\"actors\",\"actor_kind\":\"minecraft\","
+			+ "\"aggregation\":\"dau\",\"interval\":\"1d\"}}";
+
+		JsonNode preview = ok(mcp.call(token, "preview_panel", game, "panel", panel(stat)));
+
+		assertThat(preview.path("coverage").path("status").asString()).isIn("building", "partial", "ready");
 	}
 
 	@Test
