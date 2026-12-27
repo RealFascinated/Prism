@@ -2,6 +2,7 @@ package cc.fascinated.prism.analytics.game.minecraft.server.controller;
 
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.DeleteMinecraftServerRequest;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerArchiveRequest;
+import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerOrderRequest;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerRenameRequest;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerResponse;
 import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerRow;
@@ -20,6 +21,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -89,6 +91,26 @@ public class MinecraftServerController {
 	public MinecraftServerResponse rename(@CurrentUser AuthenticatedUser currentUser, @PathVariable UUID projectId,
 		@PathVariable UUID serverId, @Valid @RequestBody MinecraftServerRenameRequest request) {
 		return serverService.rename(currentUser.id(), projectId, serverId, request.expectedRevision(), request.name());
+	}
+
+	/**
+	 * Saves the display order of the project's servers. The list index of each server ID becomes its position.
+	 *
+	 * @param currentUser the caller
+	 * @param projectId the project
+	 * @param request the server IDs in display order
+	 */
+	@Operation(summary = "Reorder servers")
+	@ApiResponse(responseCode = "400")
+	@ApiResponse(responseCode = "403")
+	@ApiResponse(responseCode = "404")
+	@SessionRequired
+	@CsrfHeader
+	@PutMapping("/order")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void reorder(@CurrentUser AuthenticatedUser currentUser, @PathVariable UUID projectId,
+		@Valid @RequestBody MinecraftServerOrderRequest request) {
+		serverService.reorder(currentUser.id(), projectId, request.serverIds());
 	}
 
 	/**

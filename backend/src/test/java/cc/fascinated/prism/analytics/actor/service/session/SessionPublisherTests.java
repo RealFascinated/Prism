@@ -267,8 +267,8 @@ class SessionPublisherTests extends IntegrationTestBase {
 	private UUID registerServer(UUID projectId, String rawId, String name, String software) {
 		UUID serverId = UUID.fromString(rawId);
 		jdbcTemplate.update("""
-			INSERT INTO minecraft_servers (project_id, id, name, software, plugin_version, game_version, first_seen, last_seen)
-			VALUES (?, ?, ?, ?, '1.0.0', '1.21.4', TIMESTAMPTZ '2027-01-01 00:00:00+00', TIMESTAMPTZ '2027-01-01 00:00:00+00')
+			INSERT INTO minecraft_servers (project_id, id, name, software, plugin_version, game_version, first_seen, last_seen, position)
+			VALUES (?, ?, ?, ?, '1.0.0', '1.21.4', TIMESTAMPTZ '2027-01-01 00:00:00+00', TIMESTAMPTZ '2027-01-01 00:00:00+00', 0)
 			""", projectId, serverId, name, software);
 		return serverId;
 	}

@@ -1,5 +1,24 @@
 import { PrismLogo } from "@/components/prism-logo"
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
+import {
+	DndContext,
+	type DragEndEvent,
+	MouseSensor,
+	TouchSensor,
+	useSensor,
+	useSensors,
+} from "@dnd-kit/core"
+import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
+import {
+	arrayMove,
+	SortableContext,
+	useSortable,
+	verticalListSortingStrategy,
+} from "@dnd-kit/sortable"
+import {
+	useMutation,
+	useQueryClient,
+	useSuspenseQuery,
+} from "@tanstack/react-query"
 import {
 	Link,
 	useMatch,
@@ -21,7 +40,8 @@ import {
 	StarIcon,
 	Trash2Icon,
 } from "lucide-react"
-import { memo, useEffect, useState } from "react"
+import { memo, useEffect, useRef, useState } from "react"
+import { toast } from "sonner"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DashboardFormDialog } from "@/components/dashboard-form-dialog"
 import {
@@ -34,7 +54,7 @@ import {
 import { CreateDashboardDialog } from "@/components/create-dashboard-dialog"
 import { ServerSoftwareIcon } from "@/components/games/minecraft/server-software-icon"
 import { shortId } from "@/components/games/minecraft/server-labels"
-import { projectCanEditDashboards } from "@/lib/entities"
+import { projectCanEditDashboards, projectIsAdmin } from "@/lib/entities"
 import { findPackPage } from "@/lib/pack-pages"
 import {
 	projectPackQuery,
@@ -42,7 +62,11 @@ import {
 	projectTypesQuery,
 } from "@/lib/queries/packs"
 import { isDeletedServer } from "@/lib/queries/server-deletion"
-import { minecraftServersQuery } from "@/lib/queries/servers"
+import {
+	type MinecraftServer,
+	minecraftServersQuery,
+	reorderMinecraftServers,
+} from "@/lib/queries/servers"
 import { useSelectedProject } from "@/lib/selected-project"
 import { ProjectSwitcher } from "@/components/project-switcher"
 import {
@@ -265,15 +289,96 @@ type PackPagesGroupProps = {
 	orgSlug: string
 	projectSlug: string
 	projectId: string
+	/** Admins can rename servers, and only they can change the server order. */
+	canReorderServers: boolean
+}
+
+/** Pointer distance a press must travel before a server row starts dragging; shorter presses stay clicks. */
+const SERVER_DRAG_DISTANCE_PX = 5
+/** Touch must be held this long before a row drags, so a swipe still scrolls the sidebar. */
+const SERVER_TOUCH_DELAY_MS = 250
+const SERVER_ROW_CLASS =
+	"pt-0.5 pl-8 before:absolute before:top-[calc(50%-5px)] before:bottom-0 before:left-4 before:border-l before:border-sidebar-foreground/20 after:absolute after:top-0 after:left-4 after:h-[calc(50%+1px)] after:w-3 after:rounded-bl-md after:border-b after:border-l after:border-sidebar-foreground/20 last:before:hidden"
+
+type SortableServerLinkProps = {
+	server: MinecraftServer
+	label: string
+	active: boolean
+	orgSlug: string
+	projectSlug: string
+	disabled: boolean
+}
+
+/**
+ * A server row that moves vertically with the pointer. The whole row is the drag surface, so no
+ * handle is shown and the row's tree lines travel with it.
+ */
+function SortableServerLink({
+	server,
+	label,
+	active,
+	orgSlug,
+	projectSlug,
+	disabled,
+}: SortableServerLinkProps) {
+	const { setNodeRef, listeners, transform, transition, isDragging } =
+		useSortable({ id: server.id, disabled })
+	return (
+		<SidebarMenuItem
+			ref={setNodeRef}
+			{...listeners}
+			style={{
+				transform: transform
+					? `translate3d(0, ${transform.y}px, 0)`
+					: undefined,
+				transition,
+			}}
+			className={isDragging ? `${SERVER_ROW_CLASS} z-10` : SERVER_ROW_CLASS}
+		>
+			<SidebarMenuButton
+				isActive={active}
+				title={label}
+				render={
+					<Link
+						to="/$orgSlug/$projectSlug/servers/$serverId"
+						params={{ orgSlug, projectSlug, serverId: server.id }}
+					/>
+				}
+			>
+				<ServerSoftwareIcon software={server.software} />
+				<span>{label}</span>
+			</SidebarMenuButton>
+		</SidebarMenuItem>
+	)
 }
 
 function MinecraftServerLinks({
 	orgSlug,
 	projectSlug,
 	projectId,
+	canReorderServers,
 }: PackPagesGroupProps) {
+	const queryClient = useQueryClient()
 	const { data } = useSuspenseQuery(minecraftServersQuery(projectId, false))
 	const { serverId } = useParams({ strict: false })
+	const reorder = useMutation({
+		mutationFn: (serverIds: string[]) =>
+			reorderMinecraftServers(queryClient, projectId, serverIds),
+		onError: () => toast.error("Couldn't save the server order. Try again."),
+	})
+	const sensors = useSensors(
+		useSensor(MouseSensor, {
+			activationConstraint: { distance: SERVER_DRAG_DISTANCE_PX },
+		}),
+		useSensor(TouchSensor, {
+			activationConstraint: {
+				delay: SERVER_TOUCH_DELAY_MS,
+				tolerance: SERVER_DRAG_DISTANCE_PX,
+			},
+		})
+	)
+	// Set when a drag ends; the click that follows the release must not navigate.
+	const suppressClickRef = useRef(false)
 	const servers = data.filter((server) => !isDeletedServer(server))
 	if (!servers.length) {
 		return null
@@ -288,37 +393,59 @@ function MinecraftServerLinks({
 		names.add(server.name)
 	}
 
+	const serverIds = servers.map((server) => server.id)
+
+	const handleDragEnd = ({ active, over }: DragEndEvent) => {
+		suppressClickRef.current = true
+		window.setTimeout(() => {
+			suppressClickRef.current = false
+		}, 0)
+		if (!over || active.id === over.id) {
+			return
+		}
+		const fromIndex = serverIds.indexOf(String(active.id))
+		const toIndex = serverIds.indexOf(String(over.id))
+		reorder.mutate(arrayMove(serverIds, fromIndex, toIndex))
+	}
+
 	return (
-		<SidebarMenu
-			className="gap-0 group-data-[collapsible=icon]:hidden"
-			aria-label="Minecraft servers"
+		<DndContext
+			sensors={sensors}
+			modifiers={[restrictToVerticalAxis]}
+			onDragEnd={handleDragEnd}
 		>
-			{servers.map((server) => {
-				const label = duplicates.has(server.name)
-					? `${server.name} · ${shortId(server.id)}`
-					: server.name
-				return (
-					<SidebarMenuItem
-						key={server.id}
-						className="pt-0.5 pl-8 before:absolute before:top-[calc(50%-5px)] before:bottom-0 before:left-4 before:border-l before:border-sidebar-foreground/20 after:absolute after:top-0 after:left-4 after:h-[calc(50%+1px)] after:w-3 after:rounded-bl-md after:border-b after:border-l after:border-sidebar-foreground/20 last:before:hidden"
-					>
-						<SidebarMenuButton
-							isActive={serverId === server.id}
-							title={label}
-							render={
-								<Link
-									to="/$orgSlug/$projectSlug/servers/$serverId"
-									params={{ orgSlug, projectSlug, serverId: server.id }}
-								/>
-							}
-						>
-							<ServerSoftwareIcon software={server.software} />
-							<span>{label}</span>
-						</SidebarMenuButton>
-					</SidebarMenuItem>
-				)
-			})}
-		</SidebarMenu>
+			<SortableContext items={serverIds} strategy={verticalListSortingStrategy}>
+				<SidebarMenu
+					className="gap-0 group-data-[collapsible=icon]:hidden"
+					aria-label="Minecraft servers"
+					// A link dragged natively would leave the sidebar's own drag behind.
+					onDragStart={(event) => event.preventDefault()}
+					onClickCapture={(event) => {
+						if (suppressClickRef.current) {
+							event.preventDefault()
+							event.stopPropagation()
+						}
+					}}
+				>
+					{servers.map((server) => {
+						const label = duplicates.has(server.name)
+							? `${server.name} · ${shortId(server.id)}`
+							: server.name
+						return (
+							<SortableServerLink
+								key={server.id}
+								server={server}
+								label={label}
+								active={serverId === server.id}
+								orgSlug={orgSlug}
+								projectSlug={projectSlug}
+								disabled={!canReorderServers || reorder.isPending}
+							/>
+						)
+					})}
+				</SidebarMenu>
+			</SortableContext>
+		</DndContext>
 	)
 }
 
@@ -327,6 +454,7 @@ function PackPagesGroup({
 	orgSlug,
 	projectSlug,
 	projectId,
+	canReorderServers,
 }: PackPagesGroupProps) {
 	const { data: pack } = useSuspenseQuery(projectPackQuery(projectId))
 	const { data: projectTypes } = useSuspenseQuery(projectTypesQuery)
@@ -370,6 +498,7 @@ function PackPagesGroup({
 										orgSlug={orgSlug}
 										projectSlug={projectSlug}
 										projectId={projectId}
+										canReorderServers={canReorderServers}
 									/>
 								)}
 							</li>
@@ -551,6 +680,7 @@ export function AppSidebar({
 						orgSlug={orgSlug}
 						projectSlug={projectSlug}
 						projectId={project.id}
+						canReorderServers={projectIsAdmin(project)}
 					/>
 				)}
 				{org && project && (

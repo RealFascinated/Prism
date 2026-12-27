@@ -526,6 +526,84 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/minecraft/servers/order" : {
+      "put" : {
+        "tags" : [ "minecraft-server-controller" ],
+        "summary" : "Reorder servers",
+        "operationId" : "reorder",
+        "parameters" : [ {
+          "name" : "projectId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "X-XSRF-TOKEN",
+          "in" : "header",
+          "description" : "Copy of the XSRF-TOKEN cookie",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MinecraftServerOrderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "400" : {
+            "description" : "Bad Request",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not Found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Unauthorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "204" : {
+            "description" : "No Content"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{projectId}/minecraft/domains/{domainId}" : {
       "get" : {
         "tags" : [ "minecraft-domain-controller" ],
@@ -8181,6 +8259,19 @@
           }
         },
         "required" : [ "enabled", "id", "name", "revision", "site", "updated_at" ]
+      },
+      "MinecraftServerOrderRequest" : {
+        "type" : "object",
+        "properties" : {
+          "server_ids" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        },
+        "required" : [ "server_ids" ]
       },
       "MinecraftDomainUpdateRequest" : {
         "type" : "object",

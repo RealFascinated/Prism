@@ -11,6 +11,7 @@ import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.MetricFixtures;
 import cc.fascinated.prism.support.ProjectFixtures;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -19,6 +20,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 
 class MinecraftServerEndpointTests extends IntegrationTestBase {
 
@@ -89,6 +91,56 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 
 		Reply refreshed = register(project.key(), PAPER_ID, backendBody("plugin-name", null, null));
 		assertThat(refreshed.body().get("name").asString()).isEqualTo("Main Lobby");
+	}
+
+	private String serversPath(MinecraftProject project) {
+		return "/api/v1/projects/" + project.projectId() + "/minecraft/servers";
+	}
+
+	private static String orderBody(String... serverIds) {
+		return "{\"server_ids\":[\"" + String.join("\",\"", serverIds) + "\"]}";
+	}
+
+	private static List<String> names(JsonNode servers) {
+		List<String> names = new ArrayList<>();
+		servers.forEach((server) -> names.add(server.get("name").asString()));
+		return names;
+	}
+
+	@Test
+	void reorderedServersAreListedInTheSavedOrder() throws Exception {
+		MinecraftProject project = minecraftProject("order");
+		register(project.key(), PAPER_ID, backendBody("alpha", null, null));
+		register(project.key(), SECOND_PAPER_ID, backendBody("beta", null, null));
+		BrowserClient client = project.owner().client();
+
+		Reply reordered = client.put(serversPath(project) + "/order", orderBody(SECOND_PAPER_ID, PAPER_ID));
+
+		assertThat(reordered.status()).isEqualTo(204);
+		assertThat(names(client.get(serversPath(project)).body())).containsExactly("beta", "alpha");
+	}
+
+	@Test
+	void reorderRejectsServersOfAnotherProjectAndRepeatedIds() throws Exception {
+		MinecraftProject project = minecraftProject("order-own");
+		MinecraftProject other = minecraftProject("order-foreign");
+		register(project.key(), PAPER_ID, backendBody("alpha", null, null));
+		register(other.key(), SECOND_PAPER_ID, backendBody("beta", null, null));
+		BrowserClient client = project.owner().client();
+
+		assertProblem(client.put(serversPath(project) + "/order", orderBody(PAPER_ID, SECOND_PAPER_ID)), 400,
+			"invalid_server_order");
+		assertProblem(client.put(serversPath(project) + "/order", orderBody(PAPER_ID, PAPER_ID)), 400,
+			"invalid_server_order");
+	}
+
+	@Test
+	void serverRegisteredLaterIsListedAfterTheExistingOnes() throws Exception {
+		MinecraftProject project = minecraftProject("order-new");
+		register(project.key(), PAPER_ID, backendBody("zeta", null, null));
+		register(project.key(), SECOND_PAPER_ID, backendBody("alpha", null, null));
+
+		assertThat(names(project.owner().client().get(serversPath(project)).body())).containsExactly("zeta", "alpha");
 	}
 
 	@Test

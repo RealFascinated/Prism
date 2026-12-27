@@ -26,8 +26,8 @@ public final class MinecraftFixtures {
 		String proxyBackend, Instant archivedAt) {
 		UUID serverId = UUID.randomUUID();
 		jdbcTemplate.update("INSERT INTO minecraft_servers (project_id, id, name, software, plugin_version, game_version, "
-				+ "first_seen, last_seen, archived_at, proxy_id, proxy_backend) "
-				+ "VALUES (?, ?, ?, 'paper', '1.0.0', '1.21.4', now(), now(), ?, ?, ?)",
+				+ "first_seen, last_seen, archived_at, proxy_id, proxy_backend, position) "
+				+ "VALUES (?, ?, ?, 'paper', '1.0.0', '1.21.4', now(), now(), ?, ?, ?, 0)",
 			projectId, serverId, name, archivedAt == null ? null : Timestamp.from(archivedAt), proxyId, proxyBackend);
 		return serverId;
 	}

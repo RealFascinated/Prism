@@ -58,7 +58,8 @@ public interface MinecraftServerRepository extends JpaRepository<MinecraftServer
 		@Param("serverIds") Collection<UUID> serverIds);
 
 	/**
-	 * Lists a project's servers in name order, either the active ones or the archived ones.
+	 * Lists a project's servers in their saved order, either the active ones or the archived ones. Ties in position fall
+	 * back to name order.
 	 *
 	 * @param projectId the project
 	 * @param archived whether to list the archived servers instead of the active ones
@@ -67,9 +68,35 @@ public interface MinecraftServerRepository extends JpaRepository<MinecraftServer
 	 */
 	@Query("SELECT s FROM MinecraftServerRow s WHERE s.id.projectId = :projectId "
 		+ "AND ((:archived = true AND s.archivedAt IS NOT NULL) OR (:archived = false AND s.archivedAt IS NULL)) "
-		+ "ORDER BY s.name, s.id.id")
+		+ "ORDER BY s.position, s.name, s.id.id")
 	List<MinecraftServerRow> listOfProject(@Param("projectId") UUID projectId, @Param("archived") boolean archived,
 		Pageable pageable);
+
+	/**
+	 * Lists the IDs of a project's servers in the given deletion state, archived ones included.
+	 *
+	 * @param projectId the project
+	 * @param deletionState the deletion state to match
+	 * @return the matching server IDs
+	 */
+	@Query("SELECT s.id.id FROM MinecraftServerRow s WHERE s.id.projectId = :projectId AND s.deletionState = :deletionState")
+	List<UUID> findIdsByDeletionState(@Param("projectId") UUID projectId,
+		@Param("deletionState") MinecraftServerDeletionState deletionState);
+
+	/**
+	 * Sets the saved order position of one server. The revision is not changed, so a reorder does not invalidate edits
+	 * that were read before it.
+	 *
+	 * @param projectId the project
+	 * @param serverId the server's ID
+	 * @param position the zero-based position in the saved order
+	 * @return 1 when the server was updated, 0 when it does not exist in the project
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("UPDATE MinecraftServerRow s SET s.position = :position "
+		+ "WHERE s.id.projectId = :projectId AND s.id.id = :serverId")
+	int updatePosition(@Param("projectId") UUID projectId, @Param("serverId") UUID serverId,
+		@Param("position") int position);
 
 	/**
 	 * Registers a server, or refreshes a known one, in one statement. A new server is stored with the server clock as its
@@ -96,9 +123,11 @@ public interface MinecraftServerRepository extends JpaRepository<MinecraftServer
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(value = """
 		INSERT INTO minecraft_servers (project_id, id, name, software, plugin_version, game_version, first_seen,
-			last_seen, revision, proxy_id, proxy_backend, instance_id)
+			last_seen, revision, proxy_id, proxy_backend, instance_id, position)
 		VALUES (:projectId, :serverId, :name, :software, :pluginVersion, :gameVersion, :now, :now, 1, :proxyId,
-			:proxyBackend, :instanceId)
+			:proxyBackend, :instanceId,
+			(SELECT COALESCE(MAX(existing.position) + 1, 0) FROM minecraft_servers existing
+				WHERE existing.project_id = :projectId))
 		ON CONFLICT (project_id, id) DO UPDATE SET
 			name = CASE WHEN minecraft_servers.name_overridden THEN minecraft_servers.name ELSE EXCLUDED.name END,
 			software = EXCLUDED.software,

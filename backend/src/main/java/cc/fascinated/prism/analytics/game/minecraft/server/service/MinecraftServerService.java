@@ -253,6 +253,33 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 	}
 
 	/**
+	 * Saves the display order of a project's servers. Each listed server takes its index as its position. Servers that are
+	 * not listed, such as archived ones, keep their position, and no server's revision changes.
+	 *
+	 * @param userId the caller
+	 * @param projectId the project
+	 * @param serverIds the server IDs in display order
+	 * @throws ApiException 400 {@code invalid_server_order} when an ID is not a server of the project or appears twice, 403
+	 *                      {@code forbidden}
+	 */
+	@Transactional
+	public void reorder(UUID userId, UUID projectId, List<UUID> serverIds) {
+		ProjectAccess access = MinecraftProjects.requireEdit(accessService, userId, projectId);
+		Set<UUID> requestedIds = new HashSet<>(serverIds);
+		Set<UUID> knownIds = new HashSet<>(serverRepository.findIdsByDeletionState(projectId,
+			MinecraftServerDeletionState.ACTIVE));
+		if (requestedIds.size() != serverIds.size() || !knownIds.containsAll(requestedIds)) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_server_order",
+				"List each server of this project once");
+		}
+		for (int position = 0; position < serverIds.size(); position++) {
+			serverRepository.updatePosition(projectId, serverIds.get(position), position);
+		}
+		auditService.record(AuditEvent.of(AuditAction.MINECRAFT_SERVERS_REORDERED).actor(userId)
+			.org(access.project().getOrgId()).project(access.project().getId()));
+	}
+
+	/**
 	 * Archives a server. Its name and facts stay, but it leaves the active list and stops accepting registrations.
 	 *
 	 * @param userId the caller

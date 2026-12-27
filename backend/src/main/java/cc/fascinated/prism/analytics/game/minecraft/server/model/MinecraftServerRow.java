@@ -27,6 +27,9 @@ public class MinecraftServerRow {
 	@Column(name = "name", nullable = false)
 	private String name;
 
+	@Column(name = "position", nullable = false)
+	private int position;
+
 	@Column(name = "software", nullable = false)
 	private String software;
 
