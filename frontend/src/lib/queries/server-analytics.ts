@@ -526,7 +526,7 @@ export function dailyServerEventTemplate(
 		interval: "1d",
 		filters: [{ property: "server", op: "eq", value: serverId }],
 		group_by:
-			eventName === "player.quit" ? ["reason"] : ["world", "death_cause"],
+			eventName === "player.quit" ? ["reason"] : ["world", "damage_type"],
 	}
 }
 
