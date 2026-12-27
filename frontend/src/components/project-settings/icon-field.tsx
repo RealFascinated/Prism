@@ -5,6 +5,7 @@ import { FormMessage } from "@/components/shared/form-message"
 import { ProjectIcon } from "@/components/project/project-icon"
 import { Button } from "@/components/ui/button"
 import { errorMessage } from "@/lib/http/api-error"
+import type { Project } from "@/lib/project/entities"
 import {
 	ICON_TYPES,
 	iconFileProblem,
@@ -14,7 +15,7 @@ import {
 import { queryKeys } from "@/lib/queries/keys"
 
 type IconFieldProps = {
-	project: { id?: string; name?: string; iconUpdatedAt?: string }
+	project: Pick<Project, "id" | "name" | "iconUpdatedAt">
 	canEdit: boolean
 }
 
@@ -22,12 +23,11 @@ export function IconField({ project, canEdit }: IconFieldProps) {
 	const queryClient = useQueryClient()
 	const fileInput = useRef<HTMLInputElement>(null)
 	const [problem, setProblem] = useState<string>()
-	const projectId = project.id ?? ""
 
 	const refresh = () =>
 		queryClient.invalidateQueries({ queryKey: queryKeys.orgs() })
 	const upload = useMutation({
-		mutationFn: (file: File) => uploadProjectIcon(projectId, file),
+		mutationFn: (file: File) => uploadProjectIcon(project.id, file),
 		onSuccess: async () => {
 			await refresh()
 			toast.success("Icon updated.")
@@ -35,7 +35,7 @@ export function IconField({ project, canEdit }: IconFieldProps) {
 		onError: (error) => setProblem(errorMessage(error)),
 	})
 	const remove = useMutation({
-		mutationFn: () => removeProjectIcon(projectId),
+		mutationFn: () => removeProjectIcon(project.id),
 		onSuccess: async () => {
 			await refresh()
 			toast.success("Icon removed.")

@@ -18,7 +18,7 @@ import { formatValue } from "@/lib/format/formats"
 import { useMinecraftServers } from "@/lib/queries/servers/servers"
 import {
 	gameRefreshIntervalMs,
-	resolveGameRange,
+	resolveGameRanges,
 } from "@/lib/queries/games/game-page"
 import {
 	minecraftVoteSitesQuery,
@@ -41,7 +41,7 @@ import {
 	voteSummaryQuery,
 } from "@/lib/queries/servers/votes"
 import type { GameAnalyticsResponse } from "@/lib/queries/games/game-analytics"
-import { shiftTimeRange, type TimeRange } from "@/lib/format/time-range"
+import type { TimeRange } from "@/lib/format/time-range"
 import { VoteComparisonCard } from "@/components/games/minecraft/votes/vote-comparison"
 import { VoteOverviewCard } from "@/components/games/minecraft/votes/vote-overview"
 import { VoteSitesSection } from "@/components/games/minecraft/votes/vote-sites"
@@ -84,7 +84,7 @@ export function VotesPage({
 	canEditSettings,
 }: VotesPageProps) {
 	const locale = useLocale()
-	const range = resolveGameRange(search, now)
+	const { range, previousRange, compare } = resolveGameRanges(search, now)
 	const refreshInterval = gameRefreshIntervalMs(search)
 	const sitesQuery = useQuery(minecraftVoteSitesQuery(projectId))
 	const { servers } = useMinecraftServers(projectId)
@@ -98,7 +98,6 @@ export function VotesPage({
 	}
 	const { loading, refresh } = useGameAnalyticsRefresh(projectId)
 	const noSites = sitesQuery.isSuccess && listedSites.length === 0
-	const previousRange = shiftTimeRange(range, "back", new Date(now))
 
 	return (
 		<PageColumn>
@@ -138,7 +137,7 @@ export function VotesPage({
 					serverId={search.server}
 					site={search.site}
 					sites={listedSites}
-					compare={search.compare === true}
+					compare={compare}
 					refetchInterval={refreshInterval}
 					locale={locale}
 				/>

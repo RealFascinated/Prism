@@ -14,7 +14,7 @@ import {
 	SettingsList,
 	SettingsSection,
 } from "@/components/shared/settings-section"
-import { SettingsRow } from "@/components/shared/settings-row"
+import { SettingsIdentity, SettingsRow } from "@/components/shared/settings-row"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/http/api"
@@ -79,20 +79,25 @@ export function OrgMembersSection({ orgId, myRole }: MembersSectionProps) {
 					const manageable = !isMe && canManage(myRole, member.role)
 					return (
 						<SettingsRow key={member.userId}>
-							<div className="flex min-w-0 flex-1 flex-col leading-tight max-sm:basis-full">
-								<span className="truncate font-medium">
-									{member.displayName}
-									{isMe && (
-										<span className="font-normal text-muted-foreground">
-											{" "}
-											(you)
-										</span>
-									)}
-								</span>
-								<span className="truncate text-xs text-muted-foreground">
-									{member.email} · Joined {formatDate(member.joinedAt, locale)}
-								</span>
-							</div>
+							<SettingsIdentity
+								title={
+									<>
+										{member.displayName}
+										{isMe && (
+											<span className="font-normal text-muted-foreground">
+												{" "}
+												(you)
+											</span>
+										)}
+									</>
+								}
+								detail={
+									<>
+										{member.email} · Joined{" "}
+										{formatDate(member.joinedAt, locale)}
+									</>
+								}
+							/>
 							{manageable ? (
 								<RoleSelect
 									aria-label={`Role of ${member.displayName}`}

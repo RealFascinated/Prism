@@ -3,8 +3,7 @@ import { useMutation } from "@tanstack/react-query"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 import { FormDialog } from "@/components/shared/form-dialog"
-import { Field, FieldError, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import { TextField } from "@/components/shared/text-field"
 import { nameSchema } from "@/lib/format/slug"
 
 const schema = z.object({
@@ -61,16 +60,13 @@ export function DashboardFormDialog({
 			submitLabel={submitLabel}
 			pendingLabel="Saving…"
 		>
-			<Field data-invalid={!!errors.name}>
-				<FieldLabel htmlFor="dashboard-name">Name</FieldLabel>
-				<Input
-					id="dashboard-name"
-					autoComplete="off"
-					aria-invalid={!!errors.name}
-					{...form.register("name")}
-				/>
-				<FieldError errors={[errors.name]} />
-			</Field>
+			<TextField
+				id="dashboard-name"
+				label="Name"
+				error={errors.name}
+				autoComplete="off"
+				{...form.register("name")}
+			/>
 		</FormDialog>
 	)
 }

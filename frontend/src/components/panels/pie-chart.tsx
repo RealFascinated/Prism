@@ -27,6 +27,7 @@ import {
 	pieLayout,
 	pieSliceLabel,
 } from "@/lib/panels/pie-layout"
+import { hoveredItemLocator } from "@/lib/charts/locate-item"
 
 type PieChartProps = {
 	slices: PieSlice[]
@@ -36,7 +37,7 @@ type PieChartProps = {
 	format?: ValueFormat
 	locale: string
 	className?: string
-	label?: string
+	label: string
 }
 
 type PieParam = {
@@ -149,13 +150,7 @@ export function PieChart(props: PieChartProps) {
 			const chart = echarts.init(container)
 			bindLegendStrikethrough(chart)
 			const unregisterTooltip = registerTooltipChart(chart, {
-				locateItem: ({ x, y }) => {
-					const target = chart.getZr().findHover(x, y)?.target
-					const data = target ? echarts.helper.getECData(target) : undefined
-					return data?.seriesIndex == null || data.dataIndex == null
-						? undefined
-						: { seriesIndex: data.seriesIndex, dataIndex: data.dataIndex }
-				},
+				locateItem: hoveredItemLocator(chart, echarts),
 			})
 			let width = container.clientWidth
 			let height = container.clientHeight
@@ -208,7 +203,7 @@ export function PieChart(props: PieChartProps) {
 				ref={containerRef}
 				className="absolute inset-0"
 				role="img"
-				aria-label={`${props.label ?? (props.donut ? "Donut chart" : "Pie chart")}. ${props.slices.length} categories.`}
+				aria-label={`${props.label}. ${props.slices.length} categories.`}
 				aria-description={props.slices
 					.slice(0, 5)
 					.map(

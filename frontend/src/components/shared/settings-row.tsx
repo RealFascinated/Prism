@@ -37,3 +37,19 @@ export function SettingsActionRow({
 		</SettingsRow>
 	)
 }
+
+/** The leading cell of a settings row: who or what the row is about, with a muted line under it. */
+export function SettingsIdentity({
+	title,
+	detail,
+}: {
+	title: ReactNode
+	detail: ReactNode
+}) {
+	return (
+		<div className="flex min-w-0 flex-1 flex-col leading-tight max-sm:basis-full">
+			<span className="truncate font-medium">{title}</span>
+			<span className="truncate text-xs text-muted-foreground">{detail}</span>
+		</div>
+	)
+}

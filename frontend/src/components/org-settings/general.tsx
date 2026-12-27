@@ -7,14 +7,8 @@ import { z } from "zod"
 import { FormMessage } from "@/components/shared/form-message"
 import { SettingsSection } from "@/components/shared/settings-section"
 import { Button } from "@/components/ui/button"
-import {
-	Field,
-	FieldDescription,
-	FieldError,
-	FieldGroup,
-	FieldLabel,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import { FieldGroup } from "@/components/ui/field"
+import { TextField } from "@/components/shared/text-field"
 import { api } from "@/lib/http/api"
 import { errorMessage } from "@/lib/http/api-error"
 import { requireOk } from "@/lib/http/api-request"
@@ -77,32 +71,23 @@ export function OrgGeneralSection({
 				onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
 			>
 				<FieldGroup>
-					<Field data-invalid={!!errors.name}>
-						<FieldLabel htmlFor="org-name">Name</FieldLabel>
-						<Input
-							id="org-name"
-							autoComplete="off"
-							disabled={!canEdit}
-							aria-invalid={!!errors.name}
-							{...form.register("name")}
-						/>
-						<FieldError errors={[errors.name]} />
-					</Field>
-					<Field data-invalid={!!errors.slug}>
-						<FieldLabel htmlFor="org-slug">Slug</FieldLabel>
-						<Input
-							id="org-slug"
-							autoComplete="off"
-							disabled={!canEdit}
-							aria-invalid={!!errors.slug}
-							{...form.register("slug")}
-						/>
-						<FieldDescription>
-							Used in your organisation's address. Changing it changes every
-							link.
-						</FieldDescription>
-						<FieldError errors={[errors.slug]} />
-					</Field>
+					<TextField
+						id="org-name"
+						label="Name"
+						error={errors.name}
+						autoComplete="off"
+						disabled={!canEdit}
+						{...form.register("name")}
+					/>
+					<TextField
+						id="org-slug"
+						label="Slug"
+						error={errors.slug}
+						description="Used in your organisation's address. Changing it changes every link."
+						autoComplete="off"
+						disabled={!canEdit}
+						{...form.register("slug")}
+					/>
 					{mutation.error && (
 						<FormMessage message={errorMessage(mutation.error)} />
 					)}

@@ -9,11 +9,10 @@ import type { PackPageProps } from "@/lib/games/pack-pages"
 import { minecraftDomainsQuery } from "@/lib/queries/servers/domains"
 import {
 	gameRefreshIntervalMs,
-	resolveGameRange,
+	resolveGameRanges,
 } from "@/lib/queries/games/game-page"
 import { queryKeys } from "@/lib/queries/keys"
 import { useMinecraftServers } from "@/lib/queries/servers/servers"
-import { shiftTimeRange } from "@/lib/format/time-range"
 import {
 	DomainDialog,
 	DomainRemoveDialog,
@@ -45,10 +44,8 @@ export function DomainsPage({
 }: PackPageProps) {
 	const locale = useLocale()
 	const queryClient = useQueryClient()
-	const range = resolveGameRange(search, now)
+	const { range, previousRange, compare } = resolveGameRanges(search, now)
 	const refreshInterval = gameRefreshIntervalMs(search)
-	const compare = search.compare === true
-	const previousRange = shiftTimeRange(range, "back", new Date(now))
 	const [dialogTarget, setDialogTarget] = useState<DomainDialogTarget | null>(
 		null
 	)

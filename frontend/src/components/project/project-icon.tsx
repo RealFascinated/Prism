@@ -1,4 +1,5 @@
 import { cn } from "cn"
+import type { Project } from "@/lib/project/entities"
 
 const sizeClasses = {
 	sm: "size-5 rounded-full text-[9px]",
@@ -19,12 +20,12 @@ const tileColors = [
 ] as const
 
 type ProjectIconProps = {
-	project: { id?: string; name?: string; iconUpdatedAt?: string }
+	project: Pick<Project, "id" | "name" | "iconUpdatedAt">
 	size?: keyof typeof sizeClasses
 }
 
-function initialsOf(name: string | undefined) {
-	const words = (name ?? "").trim().split(/\s+/).filter(Boolean)
+function initialsOf(name: string) {
+	const words = name.trim().split(/\s+/).filter(Boolean)
 	if (words.length === 0) {
 		return "?"
 	}
@@ -34,9 +35,9 @@ function initialsOf(name: string | undefined) {
 }
 
 /** Picks the same tile colour for a project on every render by hashing its id. */
-function tileColorOf(id: string | undefined) {
+function tileColorOf(id: string) {
 	let hash = 0
-	for (const character of id ?? "") {
+	for (const character of id) {
 		hash = (hash * 31 + character.charCodeAt(0)) >>> 0
 	}
 	return tileColors[hash % tileColors.length]

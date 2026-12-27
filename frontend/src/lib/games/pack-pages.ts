@@ -3,6 +3,7 @@ import { notFound } from "@tanstack/react-router"
 import type { LucideIcon } from "lucide-react"
 import type { FileRoutesByTo } from "@/routeTree.gen"
 import type { GamePageSearch } from "@/lib/queries/games/game-page"
+import { prefetchPageData } from "@/lib/queries/prefetch"
 import { projectPackQuery } from "@/lib/queries/workspace/packs"
 
 /** What every curated page component receives from its route. */
@@ -72,4 +73,23 @@ export async function guardPackPage(
 		throw notFound()
 	}
 	return page
+}
+
+/**
+ * The loader of a dedicated page route: guards the page, then warms its data at the instant the
+ * component renders with.
+ *
+ * @param prefetch warms the page's queries for the range resolved at `now`
+ * @throws notFound as `guardPackPage` does
+ */
+export async function loadPackPage(
+	queryClient: QueryClient,
+	projectId: string,
+	pageId: string,
+	prefetch: (now: number) => Promise<unknown>
+): Promise<{ now: number; packPage: string }> {
+	const now = Date.now()
+	const page = await guardPackPage(queryClient, projectId, pageId)
+	await prefetchPageData([prefetch(now)])
+	return { now, packPage: page.label }
 }

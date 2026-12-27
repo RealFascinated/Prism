@@ -16,7 +16,7 @@ import {
 	SettingsList,
 	SettingsSection,
 } from "@/components/shared/settings-section"
-import { SettingsRow } from "@/components/shared/settings-row"
+import { SettingsIdentity, SettingsRow } from "@/components/shared/settings-row"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -85,16 +85,18 @@ export function OrgInvitesSection({ orgId }: { orgId: string }) {
 				<SettingsList>
 					{invites.data.map((invite) => (
 						<SettingsRow key={invite.id}>
-							<div className="flex min-w-0 flex-1 flex-col leading-tight max-sm:basis-full">
-								<span className="truncate font-medium">{invite.email}</span>
-								<span className="truncate text-xs text-muted-foreground">
-									{invite.expired
-										? "Expired"
-										: `Expires ${formatDate(invite.expiresAt, locale)}`}
-									{invite.invitedByName &&
-										` · Invited by ${invite.invitedByName}`}
-								</span>
-							</div>
+							<SettingsIdentity
+								title={invite.email}
+								detail={
+									<>
+										{invite.expired
+											? "Expired"
+											: `Expires ${formatDate(invite.expiresAt, locale)}`}
+										{invite.invitedByName &&
+											` · Invited by ${invite.invitedByName}`}
+									</>
+								}
+							/>
 							<Badge variant="secondary">{roleLabel(invite.orgRole)}</Badge>
 							<Button
 								variant="outline"

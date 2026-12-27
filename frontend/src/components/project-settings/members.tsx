@@ -16,7 +16,7 @@ import {
 	SettingsList,
 	SettingsSection,
 } from "@/components/shared/settings-section"
-import { SettingsRow } from "@/components/shared/settings-row"
+import { SettingsIdentity, SettingsRow } from "@/components/shared/settings-row"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -109,14 +109,14 @@ export function MembersSection({
 				<SettingsList>
 					{members.data.map((member) => (
 						<SettingsRow key={member.userId}>
-							<div className="flex min-w-0 flex-1 flex-col leading-tight max-sm:basis-full">
-								<span className="truncate font-medium">
-									{member.displayName}
-								</span>
-								<span className="truncate text-xs text-muted-foreground">
-									{member.email} · Added {formatDate(member.addedAt, locale)}
-								</span>
-							</div>
+							<SettingsIdentity
+								title={member.displayName}
+								detail={
+									<>
+										{member.email} · Added {formatDate(member.addedAt, locale)}
+									</>
+								}
+							/>
 							{canEdit ? (
 								<>
 									<RoleSelect

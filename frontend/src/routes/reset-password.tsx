@@ -7,13 +7,8 @@ import { AuthCard } from "@/components/auth/auth-card"
 import { AuthLink } from "@/components/auth/auth-link"
 import { FormMessage } from "@/components/shared/form-message"
 import { Button } from "@/components/ui/button"
-import {
-	Field,
-	FieldError,
-	FieldGroup,
-	FieldLabel,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import { FieldGroup } from "@/components/ui/field"
+import { TextField } from "@/components/shared/text-field"
 import { api } from "@/lib/http/api"
 import { resetPasswordSchema } from "@/lib/account/auth-schemas"
 import {
@@ -96,28 +91,22 @@ function ResetPasswordForm({ token }: { token: string }) {
 				onSubmit={form.handleSubmit((values) => resetPassword.mutate(values))}
 			>
 				<FieldGroup>
-					<Field data-invalid={!!errors.newPassword}>
-						<FieldLabel htmlFor="newPassword">New password</FieldLabel>
-						<Input
-							id="newPassword"
-							type="password"
-							autoComplete="new-password"
-							aria-invalid={!!errors.newPassword}
-							{...form.register("newPassword")}
-						/>
-						<FieldError errors={[errors.newPassword]} />
-					</Field>
-					<Field data-invalid={!!errors.confirmPassword}>
-						<FieldLabel htmlFor="confirmPassword">Confirm password</FieldLabel>
-						<Input
-							id="confirmPassword"
-							type="password"
-							autoComplete="new-password"
-							aria-invalid={!!errors.confirmPassword}
-							{...form.register("confirmPassword")}
-						/>
-						<FieldError errors={[errors.confirmPassword]} />
-					</Field>
+					<TextField
+						id="newPassword"
+						label="New password"
+						error={errors.newPassword}
+						type="password"
+						autoComplete="new-password"
+						{...form.register("newPassword")}
+					/>
+					<TextField
+						id="confirmPassword"
+						label="Confirm password"
+						error={errors.confirmPassword}
+						type="password"
+						autoComplete="new-password"
+						{...form.register("confirmPassword")}
+					/>
 					{resetPassword.error && (
 						<FormMessage message={errorMessage(resetPassword.error)} />
 					)}

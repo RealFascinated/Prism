@@ -4,8 +4,7 @@ import { useId, type ReactNode } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 import { FormDialog } from "@/components/shared/form-dialog"
-import { Field, FieldError, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import { TextField } from "@/components/shared/text-field"
 import { nameSchema, slugSchema, slugify } from "@/lib/format/slug"
 
 const schema = z.object({ name: nameSchema, slug: slugSchema })
@@ -73,34 +72,28 @@ export function CreateNamedDialog({
 			pendingLabel="Creating…"
 			submitDisabled={submitDisabled}
 		>
-			<Field data-invalid={!!errors.name}>
-				<FieldLabel htmlFor={`${formId}-name`}>Name</FieldLabel>
-				<Input
-					id={`${formId}-name`}
-					autoComplete="off"
-					aria-invalid={!!errors.name}
-					{...nameField}
-					onChange={(event) => {
-						void nameField.onChange(event)
-						if (!form.getFieldState("slug").isDirty) {
-							form.setValue("slug", slugify(event.target.value), {
-								shouldValidate: form.formState.isSubmitted,
-							})
-						}
-					}}
-				/>
-				<FieldError errors={[errors.name]} />
-			</Field>
-			<Field data-invalid={!!errors.slug}>
-				<FieldLabel htmlFor={`${formId}-slug`}>Slug</FieldLabel>
-				<Input
-					id={`${formId}-slug`}
-					autoComplete="off"
-					aria-invalid={!!errors.slug}
-					{...form.register("slug")}
-				/>
-				<FieldError errors={[errors.slug]} />
-			</Field>
+			<TextField
+				id={`${formId}-name`}
+				label="Name"
+				error={errors.name}
+				autoComplete="off"
+				{...nameField}
+				onChange={(event) => {
+					void nameField.onChange(event)
+					if (!form.getFieldState("slug").isDirty) {
+						form.setValue("slug", slugify(event.target.value), {
+							shouldValidate: form.formState.isSubmitted,
+						})
+					}
+				}}
+			/>
+			<TextField
+				id={`${formId}-slug`}
+				label="Slug"
+				error={errors.slug}
+				autoComplete="off"
+				{...form.register("slug")}
+			/>
 			{extraFields}
 		</FormDialog>
 	)

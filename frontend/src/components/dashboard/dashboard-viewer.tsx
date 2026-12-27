@@ -49,7 +49,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { TimeRangePicker } from "@/components/shared/time-range-picker"
-import { VariableCombobox } from "@/components/dashboard/variable-combobox"
+import { VariableControls } from "@/components/dashboard/dashboard-variables"
 import { useDashboardRefresh } from "@/hooks/use-dashboard-refresh"
 import { useTimeAnchor } from "@/hooks/use-time-anchor"
 import { useRowCollapse } from "@/lib/dashboard/use-row-collapse"
@@ -411,22 +411,16 @@ function Controls({
 				start={
 					<>
 						<PageTitle>{name}</PageTitle>
-						{variables.map((variable) => (
-							<VariableCombobox
-								key={variable.name}
-								projectId={projectId}
-								label={variable.label ?? variable.name}
-								property={variable.property}
-								actorKind={variable.actor_kind}
-								dimensionKey={variable.property}
-								value={variableValues[variable.name]}
-								onValueChange={(next) =>
-									editing
-										? draft.setVariableValue(variable.name, next)
-										: setSearch({ vars: { ...chosen, [variable.name]: next } })
-								}
-							/>
-						))}
+						<VariableControls
+							projectId={projectId}
+							variables={variables}
+							values={variableValues}
+							onValueChange={(variableName, next) =>
+								editing
+									? draft.setVariableValue(variableName, next)
+									: setSearch({ vars: { ...chosen, [variableName]: next } })
+							}
+						/>
 					</>
 				}
 			>

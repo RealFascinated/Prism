@@ -2,6 +2,7 @@ import { z } from "zod"
 import { refreshIntervalMs } from "@/lib/dashboard/dashboards"
 import {
 	rangeFromSearch,
+	shiftTimeRange,
 	type TimeRange,
 	timeRangeSearchSchema,
 } from "@/lib/format/time-range"
@@ -34,6 +35,22 @@ export function resolveGameRange(
 	now: number
 ): TimeRange {
 	return rangeFromSearch(search, defaultGameTimeRange, new Date(now))
+}
+
+/**
+ * The page range with what comparing needs. Loaders and components both resolve through this, so
+ * their query keys match.
+ *
+ * @param now the epoch milliseconds the page resolved its range at
+ * @return `previousRange` is null when the range has no period before it
+ */
+export function resolveGameRanges(search: GamePageSearch, now: number) {
+	const range = resolveGameRange(search, now)
+	return {
+		range,
+		previousRange: shiftTimeRange(range, "back", new Date(now)),
+		compare: search.compare === true,
+	}
 }
 
 /** The auto-refresh interval the URL asks for, as the page's queries poll at it; false when off. */

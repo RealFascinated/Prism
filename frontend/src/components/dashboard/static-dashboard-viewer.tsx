@@ -8,7 +8,7 @@ import { PageTitle } from "@/components/shell/page-header"
 import { PageToolbar } from "@/components/shell/page-toolbar"
 import { RefreshControl } from "@/components/dashboard/refresh-control"
 import { TimeRangePicker } from "@/components/shared/time-range-picker"
-import { VariableCombobox } from "@/components/dashboard/variable-combobox"
+import { VariableControls } from "@/components/dashboard/dashboard-variables"
 import {
 	type DashboardDefinition,
 	type DashboardPanel as DashboardPanelDefinition,
@@ -114,20 +114,14 @@ export function StaticDashboardViewer({
 				start={
 					<>
 						<PageTitle>{title}</PageTitle>
-						{variables.map((variable) => (
-							<VariableCombobox
-								key={variable.name}
-								projectId={projectId}
-								label={variable.label ?? variable.name}
-								property={variable.property}
-								actorKind={variable.actor_kind}
-								dimensionKey={variable.property}
-								value={variableValues[variable.name]}
-								onValueChange={(next) =>
-									onSearchChange({ vars: { ...chosen, [variable.name]: next } })
-								}
-							/>
-						))}
+						<VariableControls
+							projectId={projectId}
+							variables={variables}
+							values={variableValues}
+							onValueChange={(variableName, next) =>
+								onSearchChange({ vars: { ...chosen, [variableName]: next } })
+							}
+						/>
 					</>
 				}
 			>

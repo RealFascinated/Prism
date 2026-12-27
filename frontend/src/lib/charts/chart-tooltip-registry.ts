@@ -152,21 +152,19 @@ function unlisten() {
  * of them close on page scroll or a touch outside any chart; touch devices have
  * no mouseout, so tooltips would otherwise stay stuck over other content.
  *
- * @param tapHandler how the chart shows its tooltip for a tap; by default the
- * tooltip is shown at the tapped position, which suits axis tooltips
+ * @param tapHandler how the chart shows its tooltip for a tap; without
+ * `locateItem` the tooltip is shown at the tapped position, which suits axis tooltips
  * @returns a function that unregisters the chart
  */
 export function registerTooltipChart(
 	chart: TooltipChart,
-	tapHandler?: TapHandler
+	tapHandler: TapHandler
 ) {
 	if (charts.size === 0) {
 		listen()
 	}
 	charts.add(chart)
-	if (tapHandler) {
-		tapHandlers.set(chart, tapHandler)
-	}
+	tapHandlers.set(chart, tapHandler)
 	return () => {
 		charts.delete(chart)
 		tapHandlers.delete(chart)

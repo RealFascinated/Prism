@@ -7,13 +7,8 @@ import { AuthCard } from "@/components/auth/auth-card"
 import { AuthLink } from "@/components/auth/auth-link"
 import { FormMessage } from "@/components/shared/form-message"
 import { Button } from "@/components/ui/button"
-import {
-	Field,
-	FieldError,
-	FieldGroup,
-	FieldLabel,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import { FieldGroup } from "@/components/ui/field"
+import { TextField } from "@/components/shared/text-field"
 import { api } from "@/lib/http/api"
 import {
 	ApiError,
@@ -143,27 +138,21 @@ function NewAccountForm({ token }: { token: string }) {
 			onSubmit={form.handleSubmit((values) => accept.mutate(values))}
 		>
 			<FieldGroup>
-				<Field data-invalid={!!errors.name}>
-					<FieldLabel htmlFor="name">Name (optional)</FieldLabel>
-					<Input
-						id="name"
-						autoComplete="name"
-						aria-invalid={!!errors.name}
-						{...form.register("name")}
-					/>
-					<FieldError errors={[errors.name]} />
-				</Field>
-				<Field data-invalid={!!errors.password}>
-					<FieldLabel htmlFor="password">Password</FieldLabel>
-					<Input
-						id="password"
-						type="password"
-						autoComplete="new-password"
-						aria-invalid={!!errors.password}
-						{...form.register("password")}
-					/>
-					<FieldError errors={[errors.password]} />
-				</Field>
+				<TextField
+					id="name"
+					label="Name (optional)"
+					error={errors.name}
+					autoComplete="name"
+					{...form.register("name")}
+				/>
+				<TextField
+					id="password"
+					label="Password"
+					error={errors.password}
+					type="password"
+					autoComplete="new-password"
+					{...form.register("password")}
+				/>
 				{accept.error && <FormMessage message={errorMessage(accept.error)} />}
 				<Button type="submit" disabled={accept.isPending}>
 					{accept.isPending ? "Joining…" : "Create account and join"}

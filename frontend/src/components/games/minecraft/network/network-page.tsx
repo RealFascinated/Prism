@@ -11,7 +11,7 @@ import { GameQueryState } from "@/components/games/game-query-state"
 import { useLocale } from "@/components/providers/locale-provider"
 import {
 	gameRefreshIntervalMs,
-	resolveGameRange,
+	resolveGameRanges,
 } from "@/lib/queries/games/game-page"
 import {
 	isSnapshotMoved,
@@ -22,7 +22,6 @@ import {
 	thirtyDayPeakOptions,
 } from "@/lib/queries/servers/network"
 import { useMinecraftServers } from "@/lib/queries/servers/servers"
-import { shiftTimeRange } from "@/lib/format/time-range"
 import type { PackPageProps } from "@/lib/games/pack-pages"
 import { DomainsOverview } from "@/components/games/minecraft/domains/domains-overview"
 import {
@@ -70,11 +69,9 @@ export function NetworkPage({
 }: PackPageProps) {
 	const locale = useLocale()
 	const queryClient = useQueryClient()
-	const range = resolveGameRange(search, now)
-	const previousRange = shiftTimeRange(range, "back", new Date(now))
+	const { range, previousRange, compare } = resolveGameRanges(search, now)
 	const serverId = search.server
 	const refetchInterval = gameRefreshIntervalMs(search)
-	const compare = search.compare === true
 	const {
 		servers,
 		active: activeServers,

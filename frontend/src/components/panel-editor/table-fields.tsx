@@ -49,9 +49,9 @@ type TableFieldsProps = {
 	/** Whether a column can read an event property; metric columns cannot. */
 	columnsReadProperty: boolean
 	/** What the entries are called: the table's columns or a time series' series. */
-	noun?: "Column" | "Series"
+	noun: "Column" | "Series"
 	/** Whether to offer row order, row limit and per-column format and colours (tables only). */
-	tableOptions?: boolean
+	tableOptions: boolean
 }
 
 /** Columns, row order and row limit of a table panel; for a time series, its named series. */
@@ -65,8 +65,8 @@ export function TableFields({
 	aggregationOptions,
 	newColumnAggregation,
 	columnsReadProperty,
-	noun = "Column",
-	tableOptions = true,
+	noun,
+	tableOptions,
 }: TableFieldsProps) {
 	const lowerNoun = noun.toLowerCase()
 	const columns = useFieldArray({ control, name: "metrics" })

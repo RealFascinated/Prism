@@ -4,22 +4,16 @@ import { useNavigate } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { z } from "zod"
-import type { components } from "@/api/schema"
 import { FormMessage } from "@/components/shared/form-message"
 import { IconField } from "@/components/project-settings/icon-field"
 import { SettingsSection } from "@/components/shared/settings-section"
 import { Button } from "@/components/ui/button"
-import {
-	Field,
-	FieldDescription,
-	FieldError,
-	FieldGroup,
-	FieldLabel,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import { FieldGroup } from "@/components/ui/field"
+import { TextField } from "@/components/shared/text-field"
 import { api } from "@/lib/http/api"
 import { requireOk } from "@/lib/http/api-request"
 import { errorMessage } from "@/lib/http/api-error"
+import type { Project } from "@/lib/project/entities"
 import { nameSchema, slugSchema } from "@/lib/format/slug"
 import { queryKeys } from "@/lib/queries/keys"
 
@@ -36,7 +30,7 @@ type Values = z.infer<typeof schema>
 
 type GeneralSectionProps = {
 	orgSlug: string
-	project: components["schemas"]["ProjectResponse"]
+	project: Project
 	canEdit: boolean
 }
 
@@ -87,51 +81,35 @@ export function GeneralSection({
 				onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
 			>
 				<FieldGroup>
-					<Field data-invalid={!!errors.name}>
-						<FieldLabel htmlFor="project-name">Name</FieldLabel>
-						<Input
-							id="project-name"
-							autoComplete="off"
-							disabled={!canEdit}
-							aria-invalid={!!errors.name}
-							{...form.register("name")}
-						/>
-						<FieldError errors={[errors.name]} />
-					</Field>
-					<Field data-invalid={!!errors.slug}>
-						<FieldLabel htmlFor="project-slug">Slug</FieldLabel>
-						<Input
-							id="project-slug"
-							autoComplete="off"
-							disabled={!canEdit}
-							aria-invalid={!!errors.slug}
-							{...form.register("slug")}
-						/>
-						<FieldDescription>
-							Used in the project address. Changing it changes the link.
-						</FieldDescription>
-						<FieldError errors={[errors.slug]} />
-					</Field>
-					<Field data-invalid={!!errors.retentionDays}>
-						<FieldLabel htmlFor="project-retention">
-							Keep events for (days)
-						</FieldLabel>
-						<Input
-							id="project-retention"
-							type="number"
-							inputMode="numeric"
-							min={1}
-							max={1825}
-							disabled={!canEdit}
-							aria-invalid={!!errors.retentionDays}
-							{...form.register("retentionDays", { valueAsNumber: true })}
-						/>
-						<FieldDescription>
-							Older events are deleted, including existing ones if you lower
-							this. Between 1 and 1825 days.
-						</FieldDescription>
-						<FieldError errors={[errors.retentionDays]} />
-					</Field>
+					<TextField
+						id="project-name"
+						label="Name"
+						error={errors.name}
+						autoComplete="off"
+						disabled={!canEdit}
+						{...form.register("name")}
+					/>
+					<TextField
+						id="project-slug"
+						label="Slug"
+						error={errors.slug}
+						description="Used in the project address. Changing it changes the link."
+						autoComplete="off"
+						disabled={!canEdit}
+						{...form.register("slug")}
+					/>
+					<TextField
+						id="project-retention"
+						label="Keep events for (days)"
+						error={errors.retentionDays}
+						description="Older events are deleted, including existing ones if you lower this. Between 1 and 1825 days."
+						type="number"
+						inputMode="numeric"
+						min={1}
+						max={1825}
+						disabled={!canEdit}
+						{...form.register("retentionDays", { valueAsNumber: true })}
+					/>
 					{mutation.error && (
 						<FormMessage message={errorMessage(mutation.error)} />
 					)}

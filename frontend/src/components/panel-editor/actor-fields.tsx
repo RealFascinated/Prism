@@ -1,12 +1,4 @@
-import { Controller, type Control, type FieldErrors } from "react-hook-form"
-import { OptionSelect } from "@/components/shared/option-select"
-import {
-	Field,
-	FieldDescription,
-	FieldError,
-	FieldLabel,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import type { Control, FieldErrors } from "react-hook-form"
 import type { ActorKind } from "@/lib/queries/actors"
 import {
 	type ActorFamily,
@@ -14,6 +6,10 @@ import {
 	minHorizonDays,
 } from "@/lib/panels/actor-measures"
 import type { AcquisitionGroup, PanelFormValues } from "@/lib/panels/panel-form"
+import {
+	InputField,
+	SelectField,
+} from "@/components/panel-editor/controlled-fields"
 
 /** Menu key for "no stream": the stream field itself holds an empty string, which a select cannot key on. */
 const allStreamsKey = "__all__"
@@ -67,110 +63,60 @@ export function ActorFields({
 	return (
 		<>
 			{streams.length > 0 && (
-				<Field data-invalid={!!errors.stream}>
-					<FieldLabel htmlFor="panel-stream">Stream</FieldLabel>
-					<Controller
-						control={control}
-						name="stream"
-						render={({ field }) => (
-							<OptionSelect
-								id="panel-stream"
-								value={field.value === "" ? allStreamsKey : field.value}
-								onValueChange={(next) =>
-									field.onChange(next === allStreamsKey ? "" : next)
-								}
-								options={streamOptions}
-								className="w-full"
-							/>
-						)}
-					/>
-					<FieldDescription>
-						Actors count as active on the events of this stream.
-					</FieldDescription>
-				</Field>
+				<SelectField
+					control={control}
+					name="stream"
+					id="panel-stream"
+					label="Stream"
+					options={streamOptions}
+					emptyKey={allStreamsKey}
+					invalid={!!errors.stream}
+					description="Actors count as active on the events of this stream."
+				/>
 			)}
 			{family === "cohort" && (
-				<Field data-invalid={!!errors.horizonDays}>
-					<FieldLabel htmlFor="panel-horizon">Horizon (days)</FieldLabel>
-					<Controller
-						control={control}
-						name="horizonDays"
-						render={({ field }) => (
-							<Input
-								id="panel-horizon"
-								inputMode="numeric"
-								autoComplete="off"
-								placeholder={`${minHorizonDays} to ${maxHorizonDays}`}
-								aria-invalid={!!errors.horizonDays}
-								value={field.value}
-								onChange={(event) => field.onChange(event.target.value)}
-							/>
-						)}
-					/>
-					<FieldError errors={[errors.horizonDays]} />
-				</Field>
+				<InputField
+					control={control}
+					name="horizonDays"
+					id="panel-horizon"
+					label="Horizon (days)"
+					error={errors.horizonDays}
+					inputMode="numeric"
+					placeholder={`${minHorizonDays} to ${maxHorizonDays}`}
+				/>
 			)}
 			{family === "cohort" && dimensions.length > 0 && (
-				<Field data-invalid={!!errors.acquisitionDimension}>
-					<FieldLabel htmlFor="panel-acquisition">Acquisition</FieldLabel>
-					<Controller
-						control={control}
-						name="acquisitionDimension"
-						render={({ field }) => (
-							<OptionSelect
-								id="panel-acquisition"
-								value={field.value === "" ? noAcquisitionKey : field.value}
-								onValueChange={(next) =>
-									field.onChange(next === noAcquisitionKey ? "" : next)
-								}
-								options={dimensionOptions}
-								className="w-full"
-							/>
-						)}
-					/>
-					<FieldError errors={[errors.acquisitionDimension]} />
-				</Field>
+				<SelectField
+					control={control}
+					name="acquisitionDimension"
+					id="panel-acquisition"
+					label="Acquisition"
+					options={dimensionOptions}
+					emptyKey={noAcquisitionKey}
+					invalid={!!errors.acquisitionDimension}
+					error={errors.acquisitionDimension}
+				/>
 			)}
 			{family === "cohort" && acquisitionDimension !== "" && (
-				<Field data-invalid={!!errors.acquisitionGroup}>
-					<FieldLabel htmlFor="panel-acquisition-group">
-						Acquisition group
-					</FieldLabel>
-					<Controller
-						control={control}
-						name="acquisitionGroup"
-						render={({ field }) => (
-							<OptionSelect
-								id="panel-acquisition-group"
-								value={field.value}
-								onValueChange={field.onChange}
-								options={acquisitionGroupLabels}
-								className="w-full"
-							/>
-						)}
-					/>
-				</Field>
+				<SelectField
+					control={control}
+					name="acquisitionGroup"
+					id="panel-acquisition-group"
+					label="Acquisition group"
+					options={acquisitionGroupLabels}
+					invalid={!!errors.acquisitionGroup}
+				/>
 			)}
 			{family === "cohort" &&
 				acquisitionDimension !== "" &&
 				acquisitionGroup === "value" && (
-					<Field data-invalid={!!errors.acquisitionValue}>
-						<FieldLabel htmlFor="panel-acquisition-value">Value</FieldLabel>
-						<Controller
-							control={control}
-							name="acquisitionValue"
-							render={({ field }) => (
-								<Input
-									id="panel-acquisition-value"
-									autoComplete="off"
-									aria-invalid={!!errors.acquisitionValue}
-									value={field.value}
-									onChange={(event) => field.onChange(event.target.value)}
-								/>
-							)}
-						/>
-						<FieldError errors={[errors.acquisitionValue]} />
-					</Field>
+					<InputField
+						control={control}
+						name="acquisitionValue"
+						id="panel-acquisition-value"
+						label="Value"
+						error={errors.acquisitionValue}
+					/>
 				)}
 		</>
 	)

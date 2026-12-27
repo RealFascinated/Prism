@@ -12,8 +12,6 @@ import { DisplayFields } from "@/components/panel-editor/display-fields"
 import { ThresholdFields } from "@/components/panel-editor/threshold-fields"
 import { FilterFields } from "@/components/panel-editor/filter-fields"
 import { OptionSelect } from "@/components/shared/option-select"
-import { LegendField } from "@/components/panel-editor/legend-field"
-import { SmoothField } from "@/components/panel-editor/smooth-field"
 import {
 	ColorScaleField,
 	HeatmapFields,
@@ -93,6 +91,7 @@ import {
 	ratePerLabels,
 	seriesModeLabels,
 	statReductionLabels,
+	legendLabels,
 } from "@/lib/panels/panel-form"
 import {
 	useDebounced,
@@ -101,6 +100,10 @@ import {
 } from "@/lib/panels/registry"
 import { statReduceProblem } from "@/lib/panels/stat"
 import type { TimeRange } from "@/lib/format/time-range"
+import {
+	SelectField,
+	SwitchField,
+} from "@/components/panel-editor/controlled-fields"
 
 type PanelEditorSheetProps = {
 	projectId: string
@@ -482,22 +485,13 @@ function PanelEditorForm({
 								/>
 							</Field>
 							{aggregation === "rate" && (
-								<Field>
-									<FieldLabel htmlFor="panel-per">Per</FieldLabel>
-									<Controller
-										control={form.control}
-										name="per"
-										render={({ field }) => (
-											<OptionSelect
-												id="panel-per"
-												value={field.value}
-												onValueChange={field.onChange}
-												options={ratePerLabels}
-												className="w-full"
-											/>
-										)}
-									/>
-								</Field>
+								<SelectField
+									control={form.control}
+									name="per"
+									id="panel-per"
+									label="Per"
+									options={ratePerLabels}
+								/>
 							)}
 							{!isMetrics && acceptsProperty(aggregation) && (
 								<Field data-invalid={!!errors.property}>
@@ -721,53 +715,34 @@ function PanelEditorForm({
 					{!isTable &&
 						!isPie &&
 						!(isActors && isWholeRangeFamily(actorFamily)) && (
-							<Field>
-								<FieldLabel htmlFor="panel-interval">Interval</FieldLabel>
-								<Controller
-									control={form.control}
-									name="interval"
-									render={({ field }) => (
-										<OptionSelect
-											id="panel-interval"
-											value={field.value}
-											onValueChange={field.onChange}
-											options={
-												isActors
-													? (Object.fromEntries(
-															actorIntervals.map((interval) => [
-																interval,
-																intervalLabels[interval],
-															])
-														) as Record<string, string>)
-													: intervalLabels
-											}
-											className="w-full"
-										/>
-									)}
-								/>
-							</Field>
+							<SelectField
+								control={form.control}
+								name="interval"
+								id="panel-interval"
+								label="Interval"
+								options={
+									isActors
+										? Object.fromEntries(
+												actorIntervals.map((interval) => [
+													interval,
+													intervalLabels[interval],
+												])
+											)
+										: intervalLabels
+								}
+							/>
 						)}
 					{!isTable && !isPie && !isActors && (
-						<Field data-invalid={!!errors.minInterval}>
-							<FieldLabel htmlFor="panel-min-interval">Min interval</FieldLabel>
-							<Controller
-								control={form.control}
-								name="minInterval"
-								render={({ field }) => (
-									<OptionSelect
-										id="panel-min-interval"
-										value={field.value}
-										onValueChange={field.onChange}
-										options={minIntervalLabels}
-										className="w-full"
-									/>
-								)}
-							/>
-							<FieldDescription>
-								The automatic interval is never narrower than this.
-							</FieldDescription>
-							<FieldError errors={[errors.minInterval]} />
-						</Field>
+						<SelectField
+							control={form.control}
+							name="minInterval"
+							id="panel-min-interval"
+							label="Min interval"
+							options={minIntervalLabels}
+							invalid={!!errors.minInterval}
+							description="The automatic interval is never narrower than this."
+							error={errors.minInterval}
+						/>
 					)}
 					{values.type && (
 						<Field>
@@ -782,25 +757,14 @@ function PanelEditorForm({
 						</Field>
 					)}
 					{values.type === "stat" && (
-						<Field>
-							<FieldLabel htmlFor="panel-reduce">Value</FieldLabel>
-							<Controller
-								control={form.control}
-								name="reduce"
-								render={({ field }) => (
-									<OptionSelect
-										id="panel-reduce"
-										value={field.value}
-										onValueChange={field.onChange}
-										options={allowedReductions}
-										className="w-full"
-									/>
-								)}
-							/>
-							<FieldDescription>
-								How the values in the time range become the one number shown.
-							</FieldDescription>
-						</Field>
+						<SelectField
+							control={form.control}
+							name="reduce"
+							id="panel-reduce"
+							label="Value"
+							options={allowedReductions}
+							description="How the values in the time range become the one number shown."
+						/>
 					)}
 					{values.type === "stat" && (
 						<Field>
@@ -826,10 +790,21 @@ function PanelEditorForm({
 						<AxisFields control={form.control} errors={errors} />
 					)}
 					{values.type === "timeseries" && (
-						<SmoothField control={form.control} />
+						<SwitchField
+							control={form.control}
+							name="smooth"
+							id="panel-smooth"
+							label="Smooth lines"
+						/>
 					)}
 					{values.type && hasLegend(values.type) && (
-						<LegendField control={form.control} />
+						<SelectField
+							control={form.control}
+							name="legend"
+							id="panel-legend"
+							label="Legend"
+							options={legendLabels}
+						/>
 					)}
 					{isPie && <PieFields control={form.control} errors={errors} />}
 					{isHeatmap && <ColorScaleField control={form.control} />}

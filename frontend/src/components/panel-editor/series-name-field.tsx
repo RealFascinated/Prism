@@ -1,13 +1,7 @@
-import { type Control, Controller, type FieldErrors } from "react-hook-form"
-import {
-	Field,
-	FieldDescription,
-	FieldError,
-	FieldLabel,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import type { Control, FieldErrors } from "react-hook-form"
 import { defaultSeriesName } from "@/lib/panels/display"
 import type { PanelFormValues } from "@/lib/panels/panel-form"
+import { InputField } from "@/components/panel-editor/controlled-fields"
 
 type SeriesNameFieldProps = {
 	control: Control<PanelFormValues>
@@ -22,24 +16,14 @@ export function SeriesNameField({
 	placeholder = defaultSeriesName,
 }: SeriesNameFieldProps) {
 	return (
-		<Field data-invalid={!!errors.seriesName}>
-			<FieldLabel htmlFor="panel-series-name">Display name</FieldLabel>
-			<Controller
-				control={control}
-				name="seriesName"
-				render={({ field }) => (
-					<Input
-						id="panel-series-name"
-						autoComplete="off"
-						placeholder={placeholder}
-						aria-invalid={!!errors.seriesName}
-						value={field.value}
-						onChange={field.onChange}
-					/>
-				)}
-			/>
-			<FieldDescription>Name shown in the legend and tooltip.</FieldDescription>
-			<FieldError errors={[errors.seriesName]} />
-		</Field>
+		<InputField
+			control={control}
+			name="seriesName"
+			id="panel-series-name"
+			label="Display name"
+			description="Name shown in the legend and tooltip."
+			error={errors.seriesName}
+			placeholder={placeholder}
+		/>
 	)
 }

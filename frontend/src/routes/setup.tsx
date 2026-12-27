@@ -6,13 +6,8 @@ import { z } from "zod"
 import { AuthCard } from "@/components/auth/auth-card"
 import { FormMessage } from "@/components/shared/form-message"
 import { Button } from "@/components/ui/button"
-import {
-	Field,
-	FieldError,
-	FieldGroup,
-	FieldLabel,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import { FieldGroup } from "@/components/ui/field"
+import { TextField } from "@/components/shared/text-field"
 import { api } from "@/lib/http/api"
 import { emailSchema, passwordSchema } from "@/lib/account/auth-schemas"
 import { errorMessage } from "@/lib/http/api-error"
@@ -76,38 +71,29 @@ function SetupPage() {
 				onSubmit={form.handleSubmit((values) => setup.mutate(values))}
 			>
 				<FieldGroup>
-					<Field data-invalid={!!errors.displayName}>
-						<FieldLabel htmlFor="displayName">Name</FieldLabel>
-						<Input
-							id="displayName"
-							autoComplete="name"
-							aria-invalid={!!errors.displayName}
-							{...form.register("displayName")}
-						/>
-						<FieldError errors={[errors.displayName]} />
-					</Field>
-					<Field data-invalid={!!errors.email}>
-						<FieldLabel htmlFor="email">Email</FieldLabel>
-						<Input
-							id="email"
-							type="email"
-							autoComplete="email"
-							aria-invalid={!!errors.email}
-							{...form.register("email")}
-						/>
-						<FieldError errors={[errors.email]} />
-					</Field>
-					<Field data-invalid={!!errors.password}>
-						<FieldLabel htmlFor="password">Password</FieldLabel>
-						<Input
-							id="password"
-							type="password"
-							autoComplete="new-password"
-							aria-invalid={!!errors.password}
-							{...form.register("password")}
-						/>
-						<FieldError errors={[errors.password]} />
-					</Field>
+					<TextField
+						id="displayName"
+						label="Name"
+						error={errors.displayName}
+						autoComplete="name"
+						{...form.register("displayName")}
+					/>
+					<TextField
+						id="email"
+						label="Email"
+						error={errors.email}
+						type="email"
+						autoComplete="email"
+						{...form.register("email")}
+					/>
+					<TextField
+						id="password"
+						label="Password"
+						error={errors.password}
+						type="password"
+						autoComplete="new-password"
+						{...form.register("password")}
+					/>
 					{setup.error && <FormMessage message={errorMessage(setup.error)} />}
 					<Button type="submit" disabled={setup.isPending}>
 						{setup.isPending ? "Creating…" : "Create account"}

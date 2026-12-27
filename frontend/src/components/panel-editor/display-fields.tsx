@@ -10,12 +10,12 @@ import {
 	FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { OptionSelect } from "@/components/shared/option-select"
 import {
 	maxValueLabels,
 	type PanelFormValues,
 	valueFormatLabels,
 } from "@/lib/panels/panel-form"
+import { SelectField } from "@/components/panel-editor/controlled-fields"
 
 type DisplayFieldsProps = {
 	control: Control<PanelFormValues>
@@ -40,25 +40,14 @@ export function DisplayFields({
 	const labels = useFieldArray({ control, name: "valueLabels" })
 	return (
 		<>
-			<Field>
-				<FieldLabel htmlFor="panel-value-format">Group values</FieldLabel>
-				<Controller
-					control={control}
-					name="valueFormat"
-					render={({ field }) => (
-						<OptionSelect
-							id="panel-value-format"
-							value={field.value}
-							onValueChange={field.onChange}
-							options={valueFormatLabels}
-							className="w-full"
-						/>
-					)}
-				/>
-				<FieldDescription>
-					Readable text turns daily_claim into Daily claim.
-				</FieldDescription>
-			</Field>
+			<SelectField
+				control={control}
+				name="valueFormat"
+				id="panel-value-format"
+				label="Group values"
+				options={valueFormatLabels}
+				description="Readable text turns daily_claim into Daily claim."
+			/>
 			<Field>
 				<FieldLabel>Renamed values</FieldLabel>
 				<div className="flex flex-col gap-2">

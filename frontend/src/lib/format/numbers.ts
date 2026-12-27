@@ -7,3 +7,11 @@
 export function numberOrNull(value: unknown): number | null {
 	return typeof value === "number" && Number.isFinite(value) ? value : null
 }
+
+/** The sum of the known values, or null when none is known, so missing data never reads as zero. */
+export function sumOrNull(values: readonly (number | null)[]): number | null {
+	const known = values.filter((value): value is number => value !== null)
+	return known.length === 0
+		? null
+		: known.reduce((total, value) => total + value, 0)
+}

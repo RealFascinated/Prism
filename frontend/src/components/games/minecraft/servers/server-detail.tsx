@@ -16,7 +16,7 @@ import type { PackPageProps } from "@/lib/games/pack-pages"
 import { useMinecraftServers } from "@/lib/queries/servers/servers"
 import {
 	gameRefreshIntervalMs,
-	resolveGameRange,
+	resolveGameRanges,
 } from "@/lib/queries/games/game-page"
 import {
 	networkSeriesOptions,
@@ -31,7 +31,6 @@ import {
 	serverStatus,
 	softwareLabel,
 } from "@/lib/queries/servers/server-analytics"
-import { shiftTimeRange } from "@/lib/format/time-range"
 import type { MinecraftServer } from "@/lib/queries/servers/servers"
 import { playerMetric, tableFigures } from "@/lib/queries/players/players"
 import type { GameAnalyticsResponse } from "@/lib/queries/games/game-analytics"
@@ -83,10 +82,8 @@ export function ServerDetail({
 }: ServerDetailProps) {
 	const locale = useLocale()
 	const [renameTarget, setRenameTarget] = useState<MinecraftServer>()
-	const range = resolveGameRange(search, now)
-	const previousRange = shiftTimeRange(range, "back", new Date(now))
+	const { range, previousRange, compare } = resolveGameRanges(search, now)
 	const refetchInterval = gameRefreshIntervalMs(search)
-	const compare = search.compare === true
 	const {
 		active: activeServers,
 		archived: archivedServers,

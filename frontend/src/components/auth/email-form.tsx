@@ -3,13 +3,8 @@ import { useForm } from "react-hook-form"
 import { z } from "zod"
 import { FormMessage } from "@/components/shared/form-message"
 import { Button } from "@/components/ui/button"
-import {
-	Field,
-	FieldError,
-	FieldGroup,
-	FieldLabel,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import { FieldGroup } from "@/components/ui/field"
+import { TextField } from "@/components/shared/text-field"
 import { errorMessage } from "@/lib/http/api-error"
 import { emailSchema } from "@/lib/account/auth-schemas"
 
@@ -40,17 +35,14 @@ export function EmailForm({
 			onSubmit={form.handleSubmit((values) => onSubmit(values.email))}
 		>
 			<FieldGroup>
-				<Field data-invalid={!!errors.email}>
-					<FieldLabel htmlFor="email">Email</FieldLabel>
-					<Input
-						id="email"
-						type="email"
-						autoComplete="email"
-						aria-invalid={!!errors.email}
-						{...form.register("email")}
-					/>
-					<FieldError errors={[errors.email]} />
-				</Field>
+				<TextField
+					id="email"
+					label="Email"
+					error={errors.email}
+					type="email"
+					autoComplete="email"
+					{...form.register("email")}
+				/>
 				{error ? <FormMessage message={errorMessage(error)} /> : null}
 				<Button type="submit" disabled={isPending}>
 					{isPending ? "Sending…" : submitLabel}

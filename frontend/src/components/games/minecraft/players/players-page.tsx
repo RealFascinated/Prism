@@ -15,11 +15,10 @@ import type { PackPageProps } from "@/lib/games/pack-pages"
 import { actorKindsQuery } from "@/lib/queries/actors"
 import {
 	gameRefreshIntervalMs,
-	resolveGameRange,
+	resolveGameRanges,
 } from "@/lib/queries/games/game-page"
 import { isPlayerKindEnabled } from "@/lib/queries/players/players"
 import { useMinecraftServers } from "@/lib/queries/servers/servers"
-import { shiftTimeRange } from "@/lib/format/time-range"
 import { EmptyState } from "@/components/shared/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
@@ -99,8 +98,7 @@ export function PlayersPage({
 	onSearchChange,
 }: PackPageProps) {
 	const locale = useLocale()
-	const range = resolveGameRange(search, now)
-	const previousRange = shiftTimeRange(range, "back", new Date(now))
+	const { range, previousRange, compare } = resolveGameRanges(search, now)
 	const kinds = useQuery(actorKindsQuery(projectId))
 	const { servers } = useMinecraftServers(projectId)
 	const playersOff =
@@ -118,7 +116,6 @@ export function PlayersPage({
 	}
 	const { loading, refresh } = useGameAnalyticsRefresh(projectId)
 	const serverOptions = serverOptionsOf(servers)
-	const compare = search.compare === true
 
 	return (
 		<PageColumn>

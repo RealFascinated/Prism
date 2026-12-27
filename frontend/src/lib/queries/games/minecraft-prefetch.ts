@@ -1,6 +1,6 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query"
 import { newPlayerWindows } from "@/lib/games/network-stats"
-import { shiftTimeRange, type TimeRange } from "@/lib/format/time-range"
+import type { TimeRange } from "@/lib/format/time-range"
 import { isListedVoteSite } from "@/lib/games/vote-site-form"
 import {
 	actorProfileQuery,
@@ -16,6 +16,7 @@ import { minecraftDomainsQuery } from "@/lib/queries/servers/domains"
 import {
 	type GamePageSearch,
 	resolveGameRange,
+	resolveGameRanges,
 } from "@/lib/queries/games/game-page"
 import type { GameAnalyticsResponse } from "@/lib/queries/games/game-analytics"
 import {
@@ -179,10 +180,8 @@ export function prefetchNetworkPage(
 	search: GamePageSearch,
 	now: number
 ): Promise<void> {
-	const range = resolveGameRange(search, now)
-	const previousRange = shiftTimeRange(range, "back", new Date(now))
+	const { range, previousRange, compare } = resolveGameRanges(search, now)
 	const serverId = search.server
-	const compare = search.compare === true
 	const seriesOptions = networkSeriesOptions(serverId, range)
 	const seriesKey = presenceQueryKey(projectId, seriesOptions)
 	const seriesPrefetch = queryClient.prefetchQuery(
@@ -315,9 +314,7 @@ export function prefetchServersPage(
 	search: GamePageSearch,
 	now: number
 ): Promise<void> {
-	const range = resolveGameRange(search, now)
-	const previousRange = shiftTimeRange(range, "back", new Date(now))
-	const compare = search.compare === true
+	const { range, previousRange, compare } = resolveGameRanges(search, now)
 	const seriesOptions = networkSeriesOptions(undefined, range)
 	const seriesKey = presenceQueryKey(projectId, seriesOptions)
 	const seriesPrefetch = queryClient.prefetchQuery(
@@ -369,9 +366,7 @@ export function prefetchServerDetailPage(
 	search: GamePageSearch,
 	now: number
 ): Promise<void> {
-	const range = resolveGameRange(search, now)
-	const previousRange = shiftTimeRange(range, "back", new Date(now))
-	const compare = search.compare === true
+	const { range, previousRange, compare } = resolveGameRanges(search, now)
 	const seriesOptions = networkSeriesOptions(serverId, range)
 	const seriesKey = presenceQueryKey(projectId, seriesOptions)
 	const prefetchVisits = () =>
@@ -531,10 +526,8 @@ export function prefetchPlayersPage(
 	search: GamePageSearch,
 	now: number
 ): Promise<void> {
-	const range = resolveGameRange(search, now)
-	const previousRange = shiftTimeRange(range, "back", new Date(now))
+	const { range, previousRange, compare } = resolveGameRanges(search, now)
 	const serverId = search.server
-	const compare = search.compare === true
 	return prefetchWhenPlayersEnabled(queryClient, projectId, async () => {
 		const tasks: Promise<unknown>[] = []
 		const activityTemplate = dailyTemplate(
@@ -639,15 +632,14 @@ export function prefetchDomainsPage(
 	search: GamePageSearch,
 	now: number
 ): Promise<void> {
-	const range = resolveGameRange(search, now)
-	const previousRange = shiftTimeRange(range, "back", new Date(now))
+	const { range, previousRange, compare } = resolveGameRanges(search, now)
 	const tasks: Promise<unknown>[] = [
 		queryClient.prefetchQuery(
 			domainRangeQuery(projectId, range, search.server)
 		),
 		queryClient.prefetchQuery(minecraftDomainsQuery(projectId)),
 	]
-	if (search.compare === true && previousRange !== null) {
+	if (compare && previousRange !== null) {
 		tasks.push(
 			queryClient.prefetchQuery(
 				domainTrendQuery(projectId, previousRange, search.server)
@@ -703,8 +695,7 @@ export function prefetchVotesPage(
 	search: VotesSearch,
 	now: number
 ): Promise<void> {
-	const range = resolveGameRange(search, now)
-	const previousRange = shiftTimeRange(range, "back", new Date(now))
+	const { range, previousRange, compare } = resolveGameRanges(search, now)
 	const sitesOptions = minecraftVoteSitesQuery(projectId)
 	const sitesPrefetch = queryClient.prefetchQuery(sitesOptions)
 	const work = (async () => {
@@ -738,7 +729,7 @@ export function prefetchVotesPage(
 				voterComparisonQuery(projectId, range, search.server, search.site)
 			),
 		]
-		if (search.compare === true && previousRange !== null) {
+		if (compare && previousRange !== null) {
 			tasks.push(
 				queryClient.prefetchQuery(
 					voteDailyQuery(projectId, previousRange, search.server, search.site)

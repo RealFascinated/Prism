@@ -47,6 +47,7 @@ import {
 	panelTableClassName,
 	processingMessage,
 } from "@/components/games/minecraft/page-kit"
+import { sumOrNull } from "@/lib/format/numbers"
 
 /** The name a row shows, and the detail beside it: the raw host when the domain has a name. */
 type DomainName = {
@@ -105,12 +106,9 @@ function combineUnknownLines(lines: DomainTrendLine[]): DomainTrendLine[] {
 		return lines
 	}
 	const bucketCount = Math.max(...unknown.map((line) => line.values.length))
-	const values = Array.from({ length: bucketCount }, (_, bucket) => {
-		const counts = unknown.flatMap((line) => line.values[bucket] ?? [])
-		return counts.length
-			? counts.reduce((total, count) => total + count, 0)
-			: null
-	})
+	const values = Array.from({ length: bucketCount }, (_, bucket) =>
+		sumOrNull(unknown.map((line) => line.values[bucket] ?? null))
+	)
 	return [
 		{ label: unknownLabel, kind: "unknown", values },
 		...lines.filter(

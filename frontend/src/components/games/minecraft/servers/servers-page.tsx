@@ -22,7 +22,7 @@ import type { GameAnalyticsResponse } from "@/lib/queries/games/game-analytics"
 import type { PackPageProps } from "@/lib/games/pack-pages"
 import {
 	gameRefreshIntervalMs,
-	resolveGameRange,
+	resolveGameRanges,
 } from "@/lib/queries/games/game-page"
 import {
 	networkSeriesOptions,
@@ -41,6 +41,7 @@ import {
 	serverOnlineCounts,
 	resolveAt,
 	telemetryMetrics,
+	type ServerMetric,
 	type ServerRow,
 	type ServerTelemetry,
 	scopeRowsToServer,
@@ -55,7 +56,6 @@ import {
 	type MinecraftServer,
 	setMinecraftServerArchived,
 } from "@/lib/queries/servers/servers"
-import { shiftTimeRange } from "@/lib/format/time-range"
 import {
 	ServerComparison,
 	type ComparisonSeries,
@@ -88,9 +88,8 @@ export function ServersPage({
 	const locale = useLocale()
 	const [renameTarget, setRenameTarget] = useState<MinecraftServer>()
 	const queryClient = useQueryClient()
-	const range = resolveGameRange(search, now)
+	const { range, previousRange, compare } = resolveGameRanges(search, now)
 	const refreshInterval = gameRefreshIntervalMs(search)
-	const compare = search.compare === true
 	const [softwareChoice, setSoftwareChoice] = useState<string[]>([])
 	const [statusChoice, setStatusChoice] = useState<string[]>([])
 	const [archiveTarget, setArchiveTarget] = useState<MinecraftServer>()
@@ -150,7 +149,6 @@ export function ServersPage({
 		serverOnlineQuery.data,
 		proxyOnline.data
 	)
-	const previousRange = shiftTimeRange(range, "back", new Date(now))
 	const previousQueries = useServerQueries({
 		queries: telemetryMetrics.map((metric) => ({
 			...serverTelemetryQuery(
@@ -250,15 +248,16 @@ export function ServersPage({
 
 	const comparisonTimestamps =
 		seriesQueries.find((query) => query.data)?.data?.timestamps ?? []
-	const chartRows = rowsInScope.filter((row) => row.tickMetric !== undefined)
+	const chartRows = rowsInScope.filter(
+		(row): row is ServerRow & { tickMetric: ServerMetric } =>
+			row.tickMetric !== undefined
+	)
 	const bucketCount = comparisonTimestamps.length
 	const tickSeries: ComparisonSeries[] = chartRows.map((row) => ({
 		name: serverRowLabel(row).name,
 		values: row.tickSeries,
 		previousValues: alignedValues(
-			previousQueries[
-				telemetryMetrics.indexOf(row.tickMetric ?? serverMetric.tps)
-			]?.data,
+			previousQueries[telemetryMetrics.indexOf(row.tickMetric)]?.data,
 			row.id,
 			bucketCount
 		),

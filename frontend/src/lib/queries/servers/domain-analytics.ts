@@ -10,7 +10,7 @@ import {
 import { queryKeys } from "@/lib/queries/keys"
 import { resolveAt } from "@/lib/queries/servers/server-analytics"
 import { ratioOf } from "@/lib/games/game-values"
-import { numberOrNull } from "@/lib/format/numbers"
+import { numberOrNull, sumOrNull } from "@/lib/format/numbers"
 import { playerKind } from "@/lib/queries/players/players"
 
 /** The first-touch dimension that names a domain. Only network.join carries it. */
@@ -420,16 +420,4 @@ export function sortDomainRows(
 		}
 		return sign * (firstValue - secondValue)
 	})
-}
-
-/**
- * The sum of the known points, or null when none is known.
- *
- * @param values one point per bucket
- */
-function sumOrNull(values: readonly (number | null)[]): number | null {
-	const known = values.filter((value): value is number => value !== null)
-	return known.length === 0
-		? null
-		: known.reduce((total, value) => total + value, 0)
 }

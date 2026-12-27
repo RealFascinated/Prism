@@ -24,6 +24,7 @@ import { colorScaleRgb, type HeatmapData } from "@/lib/panels/heatmap-data"
 import { pointerTooltipOptions } from "@/lib/charts/tooltip-layout"
 import { tooltipHtml } from "@/lib/charts/tooltip-rows"
 import { type ChartSession, useLazyChart } from "@/lib/charts/use-lazy-chart"
+import { hoveredItemLocator } from "@/lib/charts/locate-item"
 
 type HeatmapChartProps = {
 	data: HeatmapData
@@ -31,7 +32,7 @@ type HeatmapChartProps = {
 	format?: ValueFormat
 	locale: string
 	className?: string
-	label?: string
+	label: string
 }
 
 type HeatmapParam = { data?: [number, number, number] }
@@ -149,13 +150,7 @@ export function HeatmapChart(props: HeatmapChartProps) {
 		(container, echarts): ChartSession => {
 			const chart = echarts.init(container)
 			const unregisterTooltip = registerTooltipChart(chart, {
-				locateItem: ({ x, y }) => {
-					const target = chart.getZr().findHover(x, y)?.target
-					const found = target ? echarts.helper.getECData(target) : undefined
-					return found?.seriesIndex == null || found.dataIndex == null
-						? undefined
-						: { seriesIndex: found.seriesIndex, dataIndex: found.dataIndex }
-				},
+				locateItem: hoveredItemLocator(chart, echarts),
 			})
 			const update = () => {
 				chart.setOption(buildOption(propsRef.current, chart), {
@@ -193,7 +188,7 @@ export function HeatmapChart(props: HeatmapChartProps) {
 				ref={containerRef}
 				className="absolute inset-0"
 				role="img"
-				aria-label={props.label ?? "Distribution over time"}
+				aria-label={props.label}
 				aria-description={`${props.data.timestamps.length} time buckets and ${props.data.bounds.length - 1} value ranges. More saturated cells show more observations.`}
 			/>
 		</div>

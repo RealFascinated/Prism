@@ -49,6 +49,10 @@ type DeleteMetricDataProps = {
 	canEdit: boolean
 }
 
+function pointCount(points: number, locale: string) {
+	return `${points.toLocaleString(locale)} ${points === 1 ? "point" : "points"}`
+}
+
 export function DeleteMetricData({
 	projectId,
 	canEdit,
@@ -148,7 +152,7 @@ export function DeleteMetricData({
 		previewText =
 			points === 0
 				? "No matching points"
-				: `${points.toLocaleString(locale)} ${points === 1 ? "point" : "points"} will be deleted`
+				: `${pointCount(points, locale)} will be deleted`
 	}
 
 	async function deleteData() {
@@ -161,9 +165,7 @@ export function DeleteMetricData({
 		await queryClient.invalidateQueries({
 			queryKey: queryKeys.projectMetrics(projectId),
 		})
-		toast.success(
-			`${points.toLocaleString(locale)} ${points === 1 ? "point" : "points"} deleted.`
-		)
+		toast.success(`${pointCount(points, locale)} deleted.`)
 	}
 
 	if (metrics.isSuccess && metricNames.length === 0) {
@@ -301,7 +303,7 @@ export function DeleteMetricData({
 				open={confirmOpen}
 				onOpenChange={setConfirmOpen}
 				title="Delete matching points?"
-				description={`This permanently deletes ${points.toLocaleString(locale)} ${points === 1 ? "point" : "points"} from ${metric}. It cannot be undone.`}
+				description={`This permanently deletes ${pointCount(points, locale)} from ${metric}. It cannot be undone.`}
 				confirmLabel="Delete points"
 				confirmText={metric}
 				destructive

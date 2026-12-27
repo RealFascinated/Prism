@@ -25,6 +25,7 @@ import {
 } from "@/lib/queries/workspace/auth"
 import { loginSearchSchema } from "@/lib/account/session"
 import { TwoFactorStep } from "@/components/auth/two-factor-step"
+import { TextField } from "@/components/shared/text-field"
 import { twoFactorChallengeToken } from "@/lib/account/two-factor"
 import { useResendVerification } from "@/lib/account/use-resend-verification"
 
@@ -132,17 +133,14 @@ function LoginPage() {
 						</p>
 					)}
 					{expiredNotice && <FormMessage message={expiredNotice} />}
-					<Field data-invalid={!!form.formState.errors.email}>
-						<FieldLabel htmlFor="email">Email</FieldLabel>
-						<Input
-							id="email"
-							type="email"
-							autoComplete="email"
-							aria-invalid={!!form.formState.errors.email}
-							{...form.register("email")}
-						/>
-						<FieldError errors={[form.formState.errors.email]} />
-					</Field>
+					<TextField
+						id="email"
+						label="Email"
+						error={form.formState.errors.email}
+						type="email"
+						autoComplete="email"
+						{...form.register("email")}
+					/>
 					<Field data-invalid={!!form.formState.errors.password}>
 						<div className="flex items-center justify-between">
 							<FieldLabel htmlFor="password">Password</FieldLabel>
