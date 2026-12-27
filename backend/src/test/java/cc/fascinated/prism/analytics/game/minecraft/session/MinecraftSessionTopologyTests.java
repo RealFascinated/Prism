@@ -133,6 +133,30 @@ class MinecraftSessionTopologyTests extends IntegrationTestBase {
 	}
 
 	/**
+	 * A join with no later event replays as a session of zero length, which no overlap check sees. Two rows with the
+	 * same scope, partition and start make publication fail for the whole project.
+	 */
+	@Test
+	void regressionJoinsInTheSameMillisecondPublishOneSessionPerKey() {
+		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 90, false);
+		seedServers(projectId, Set.of("lobby"));
+
+		Output output = run(projectId, List.of(
+			proxy("silent", "network.join", T0, Map.of("to_server", "lobby")),
+			backend("silent", "lobby", "player.join", T0, Map.of()),
+			proxy("silentBackend", "network.join", T0, Map.of("to_server", "lobby")),
+			proxy("silentBackend", "network.quit", T0 + MINUTE, Map.of("from_server", "lobby", "reason", "disconnect")),
+			backend("silentBackend", "lobby", "player.join", T0, Map.of())));
+
+		assertThat(output.networkRows()).containsExactlyInAnyOrder(
+			new Row("silent", "", PROXY, T0, T0, 0, "idle"),
+			new Row("silentBackend", "", PROXY, T0, T0 + MINUTE, MINUTE, "quit"));
+		assertThat(output.visitRows()).containsExactlyInAnyOrder(
+			new Row("silent", "lobby", BACKEND, T0, T0, 0, null),
+			new Row("silentBackend", "lobby", PROXY, T0, T0 + MINUTE, MINUTE, null));
+	}
+
+	/**
 	 * Replays each stream of each actor and runs the topology over the results.
 	 *
 	 * @param projectId the project the events were sent to
