@@ -12,7 +12,8 @@ import net.kyori.adventure.text.format.TextDecoration;
  */
 public final class Messages {
 
-	private static final Component PREFIX = Component.text("Prism").style(Style.style(MessageColors.BRAND, TextDecoration.BOLD))
+	private static final Component PREFIX = Component.empty()
+		.append(Component.text("Prism").style(Style.style(MessageColors.BRAND, TextDecoration.BOLD)))
 		.append(Component.text(" » ", MessageColors.SEPARATOR));
 
 	public static Component prefixed(Component body) {
