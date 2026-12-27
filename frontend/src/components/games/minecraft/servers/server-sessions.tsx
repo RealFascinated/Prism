@@ -85,7 +85,6 @@ export function ServerSessions(props: ServerSessionsProps) {
 		pin: props.pin,
 		range: props.range,
 		membership: "window" as const,
-		refetchInterval: props.refetchInterval,
 		locale: props.locale,
 	}
 	return (

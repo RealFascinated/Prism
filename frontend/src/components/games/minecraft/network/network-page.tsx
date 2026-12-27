@@ -1,8 +1,7 @@
 import { isProxySoftware } from "@/lib/queries/servers/server-analytics"
 import { ProxyOnlineChart } from "@/components/games/minecraft/network/proxy-online-chart"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { Clock3, Users, type LucideIcon } from "lucide-react"
-import { useEffect } from "react"
 import {
 	GamePageToolbar,
 	useGameAnalyticsRefresh,
@@ -14,12 +13,11 @@ import {
 	resolveGameRanges,
 } from "@/lib/queries/games/game-page"
 import {
-	isSnapshotMoved,
 	networkSeriesOptions,
 	pinOf,
 	presenceQuery,
-	presenceQueryKey,
 	thirtyDayPeakOptions,
+	useSnapshotMovedRecovery,
 } from "@/lib/queries/servers/network"
 import { useMinecraftServers } from "@/lib/queries/servers/servers"
 import type { PackPageProps } from "@/lib/games/pack-pages"
@@ -68,7 +66,6 @@ export function NetworkPage({
 	onSearchChange,
 }: PackPageProps) {
 	const locale = useLocale()
-	const queryClient = useQueryClient()
 	const { range, previousRange, compare } = resolveGameRanges(search, now)
 	const serverId = search.server
 	const refetchInterval = gameRefreshIntervalMs(search)
@@ -90,21 +87,7 @@ export function NetworkPage({
 	const pin =
 		seriesQuery.data === undefined ? undefined : pinOf(seriesQuery.data)
 
-	const pinKeyText = JSON.stringify(presenceQueryKey(projectId, seriesOptions))
-	useEffect(
-		() =>
-			queryClient.getQueryCache().subscribe((event) => {
-				if (
-					event.type === "updated" &&
-					isSnapshotMoved(event.query.state.error)
-				) {
-					void queryClient.invalidateQueries({
-						predicate: (query) => JSON.stringify(query.queryKey) === pinKeyText,
-					})
-				}
-			}),
-		[queryClient, pinKeyText]
-	)
+	useSnapshotMovedRecovery(projectId, seriesOptions)
 
 	const { loading, refresh } = useGameAnalyticsRefresh(projectId)
 	const listPending = activeServers.isPending || archivedServers.isPending
@@ -192,7 +175,6 @@ export function NetworkPage({
 								range,
 								previousRange,
 								compare,
-								refetchInterval,
 								locale,
 							}}
 						/>

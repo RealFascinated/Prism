@@ -22,6 +22,7 @@ import {
 	networkSeriesOptions,
 	pinOf,
 	presenceQuery,
+	useSnapshotMovedRecovery,
 } from "@/lib/queries/servers/network"
 import {
 	hasBackendTelemetry,
@@ -104,6 +105,7 @@ export function ServerDetail({
 		enabled: server !== undefined && !isProxy,
 		refetchInterval,
 	})
+	useSnapshotMovedRecovery(projectId, seriesOptions)
 	const pin =
 		seriesQuery.data === undefined ? undefined : pinOf(seriesQuery.data)
 	const visits = useQuery({
@@ -217,7 +219,6 @@ export function ServerDetail({
 						range={range}
 						previousRange={previousRange}
 						compare={compare}
-						refetchInterval={refetchInterval}
 						locale={locale}
 					/>
 					{backend && (

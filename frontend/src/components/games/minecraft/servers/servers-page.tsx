@@ -28,6 +28,7 @@ import {
 	networkSeriesOptions,
 	pinOf,
 	presenceQuery,
+	useSnapshotMovedRecovery,
 } from "@/lib/queries/servers/network"
 import { cardQueryState } from "@/lib/queries/games/card-state"
 import { playerScope } from "@/lib/queries/players/players"
@@ -123,6 +124,7 @@ export function ServersPage({
 		...presenceQuery(projectId, networkSeriesOptions(undefined, range)),
 		refetchInterval: refreshInterval,
 	})
+	useSnapshotMovedRecovery(projectId, networkSeriesOptions(undefined, range))
 	const onlinePin =
 		networkOnlineQuery.data === undefined
 			? undefined
@@ -137,7 +139,6 @@ export function ServersPage({
 			pin: onlinePin,
 		}),
 		enabled: onlinePin !== undefined,
-		refetchInterval: refreshInterval,
 	})
 	const proxyOnline = useQuery({
 		...proxyOnlineNowQuery(projectId),

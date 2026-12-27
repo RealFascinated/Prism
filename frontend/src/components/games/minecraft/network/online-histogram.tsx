@@ -27,7 +27,6 @@ export type OnlineChartProps = {
 	/** The period before `range`, read for the comparison overlay; null when it has none. */
 	previousRange: TimeRange | null
 	compare: boolean
-	refetchInterval: number | false
 	locale: string
 	/** The page's headline figures, shown across the top of the panel. */
 	figures?: StatItem[]
@@ -49,7 +48,6 @@ export function OnlineChartCard(props: OnlineChartProps) {
 			pin: props.pin,
 		}),
 		enabled: props.compare && props.previousRange !== null,
-		refetchInterval: props.refetchInterval,
 	})
 	const presence = props.answer?.presence
 	const timestamps = presence?.timestamps ?? []

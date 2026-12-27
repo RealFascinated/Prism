@@ -106,6 +106,22 @@ describe("pinOf", () => {
 	})
 })
 
+test("regression: a refresh leaves a pinned answer alone, so it never re-reads a moved snapshot", () => {
+	const client = new QueryClient()
+	const pinned = presenceQuery("project", thirtyDayPeakOptions(serverId, pin))
+	client.setQueryData(pinned.queryKey, {
+		from: pin.historyFrom,
+		to: pin.asOf,
+		elapsed_ms: 10,
+	})
+	const observer = new QueryObserver(client, pinned)
+	const unsubscribe = observer.subscribe(() => undefined)
+	void client.invalidateQueries({ queryKey: pinned.queryKey })
+	expect(client.getQueryState(pinned.queryKey)?.fetchStatus).toBe("idle")
+	unsubscribe()
+	client.clear()
+})
+
 test("regression: a snapshot refresh keeps the last peak visible only within its server and project", () => {
 	const client = new QueryClient()
 	const initial = presenceQuery("project", thirtyDayPeakOptions(serverId, pin))

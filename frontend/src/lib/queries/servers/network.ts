@@ -1,5 +1,6 @@
 import { gamePlaceholder } from "@/lib/queries/games/game-placeholder"
-import { queryOptions } from "@tanstack/react-query"
+import { queryOptions, useQueryClient } from "@tanstack/react-query"
+import { useEffect } from "react"
 import type { components } from "@/api/schema"
 import { ApiError } from "@/lib/http/api-error"
 import { type TimeRange, unitMs } from "@/lib/format/time-range"
@@ -146,8 +147,10 @@ export function presenceQueryKey(
 }
 
 /**
- * A presence answer for a project. Pass the pin of an earlier answer to read the same snapshot;
- * the query stays disabled until the pin is known, so no card reads a different instant.
+ * A presence answer for a project. Pass the pin of an earlier answer to read the same snapshot.
+ * A pinned answer is static: refreshes and polling leave it alone, and it reloads under its new
+ * key when the pin changes. The query stays disabled until the pin is known, so no card reads a
+ * different instant.
  *
  * @param projectId the project from the route
  * @param options the request options
@@ -172,9 +175,40 @@ export function presenceQuery(
 				presenceRequest(options, new Date()),
 				signal
 			),
+		...(options.pin === undefined ? {} : { staleTime: "static" as const }),
 		refetchOnWindowFocus: options.pin === undefined,
 		retry: presenceRetry,
 	})
+}
+
+/**
+ * Re-reads the pin-producing presence answer when a pinned answer reports that the data moved past
+ * its snapshot. The producer's refetch lands a new pin, and every pinned answer then loads under its
+ * new key. Pinned answers are static, so invalidating them directly would not reload them.
+ *
+ * @param projectId the project from the route
+ * @param seriesOptions the request options of the answer that establishes the pin
+ */
+export function useSnapshotMovedRecovery(
+	projectId: string,
+	seriesOptions: PresenceRequestOptions
+) {
+	const queryClient = useQueryClient()
+	const pinKeyText = JSON.stringify(presenceQueryKey(projectId, seriesOptions))
+	useEffect(
+		() =>
+			queryClient.getQueryCache().subscribe((event) => {
+				if (
+					event.type === "updated" &&
+					isSnapshotMoved(event.query.state.error)
+				) {
+					void queryClient.invalidateQueries({
+						predicate: (query) => JSON.stringify(query.queryKey) === pinKeyText,
+					})
+				}
+			}),
+		[queryClient, pinKeyText]
+	)
 }
 
 /**
