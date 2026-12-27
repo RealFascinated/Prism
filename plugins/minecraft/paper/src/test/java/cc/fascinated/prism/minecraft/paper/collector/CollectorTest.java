@@ -1,15 +1,22 @@
 package cc.fascinated.prism.minecraft.paper.collector;
 
 import cc.fascinated.prism.client.collector.Collector;
+import cc.fascinated.prism.client.collector.CollectorOptions;
+import cc.fascinated.prism.client.collector.CollectorScheduler;
 import cc.fascinated.prism.client.collector.MetricSink;
 import com.destroystokyo.paper.event.server.ServerTickEndEvent;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -50,6 +57,34 @@ final class CollectorTest {
 
 		RecordingSink sink = new RecordingSink();
 		collector.publish(new TickSnapshot(null, 17.5), sink);
+
+		Assertions.assertEquals(List.of("minecraft.region_tps_min"), sink.names());
+	}
+
+	@Test
+	void regressionARegionSampleThatStopsIsNotReportedAsZero() throws InterruptedException {
+		AtomicInteger reads = new AtomicInteger();
+		TickCollector ticks = new TickCollector(() -> CompletableFuture.completedFuture(
+			new TickSnapshot(null, reads.getAndIncrement() == 0 ? 17.5 : null)));
+		CountDownLatch thirdPublish = new CountDownLatch(3);
+		RecordingSink sink = new RecordingSink();
+		Collector<TickSnapshot> counted = new Collector<>() {
+			@Override
+			public CompletionStage<TickSnapshot> collect() {
+				return ticks.collect();
+			}
+
+			@Override
+			public void publish(TickSnapshot snapshot, MetricSink roundSink) {
+				ticks.publish(snapshot, roundSink);
+				thirdPublish.countDown();
+			}
+		};
+
+		try (CollectorScheduler scheduler = new CollectorScheduler(sink)) {
+			scheduler.register("ticks", counted, new CollectorOptions(true, Duration.ofMillis(1), Duration.ofSeconds(5), 2));
+			Assertions.assertTrue(thirdPublish.await(5, TimeUnit.SECONDS));
+		}
 
 		Assertions.assertEquals(List.of("minecraft.region_tps_min"), sink.names());
 	}

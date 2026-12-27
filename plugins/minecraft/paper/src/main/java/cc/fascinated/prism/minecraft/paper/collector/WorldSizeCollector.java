@@ -61,7 +61,7 @@ final class WorldSizeCollector implements Collector<Map<String, Long>> {
 	@Override
 	public void publish(Map<String, Long> sizes, MetricSink sink) {
 		for (Map.Entry<String, Long> entry : sizes.entrySet()) {
-			sink.gauge(WORLD_SIZE, Map.of(WORLD_LABEL, entry.getKey()), entry.getValue());
+			sink.reading(WORLD_SIZE, Map.of(WORLD_LABEL, entry.getKey()), entry.getValue());
 		}
 	}
 
