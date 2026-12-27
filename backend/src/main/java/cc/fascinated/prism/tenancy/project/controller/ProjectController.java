@@ -101,6 +101,18 @@ public class ProjectController {
 		projectService.deleteProject(currentUser.id(), projectId);
 	}
 
+	@Operation(summary = "Delete a project's data", description = "Deletes every event, metric, actor and definition of the "
+		+ "project. The project, its members, keys, dashboards and actor kind rules are kept. Completes asynchronously")
+	@SessionRequired
+	@CsrfHeader
+	@ApiResponse(responseCode = "202", description = "Data deletion started")
+	@ApiResponse(responseCode = "404")
+	@DeleteMapping("/projects/{projectId}/data")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	public void deleteData(@CurrentUser AuthenticatedUser currentUser, @PathVariable UUID projectId) {
+		projectService.deleteProjectData(currentUser.id(), projectId);
+	}
+
 	@Operation(summary = "Unarchive a project")
 	@SessionRequired
 	@CsrfHeader

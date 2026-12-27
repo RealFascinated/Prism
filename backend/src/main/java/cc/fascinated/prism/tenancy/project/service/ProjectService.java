@@ -227,6 +227,24 @@ public class ProjectService {
 			cleanupService.deletionStartsAt(now));
 	}
 
+	/**
+	 * Requests the removal of every stored event, metric, actor and definition of a project. The project keeps its members,
+	 * keys, dashboards, saved segments, icon and actor kind rules. The removal runs in the background; a request made while
+	 * one is already scheduled changes nothing.
+	 *
+	 * @param userId the acting user
+	 * @param projectId the project
+	 * @throws ApiException 404 {@code project_not_found}, 403 {@code forbidden}
+	 */
+	@Transactional
+	public void deleteProjectData(UUID userId, UUID projectId) {
+		ProjectEntityAccess access = accessService.requireProjectEntityPermission(userId, projectId,
+			ProjectPermission.DELETE);
+		schedulerClient.scheduleIfNotExists(
+			ProjectTasks.WIPE_PROJECT_DATA.instance(projectId.toString()).data(projectId).build(), clock.instant());
+		recordProject(AuditAction.PROJECT_DATA_DELETED, userId, access.project());
+	}
+
 	private void recordProject(AuditAction action, UUID userId, ProjectRow project) {
 		auditService.record(AuditEvent.of(action).actor(userId).org(project.getOrgId()).project(project.getId())
 			.target(AuditTargetType.PROJECT, project.getId()).detail(AuditDetailKey.NAME, project.getName()));

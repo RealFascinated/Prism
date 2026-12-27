@@ -20,6 +20,9 @@ public class ProjectTasks {
 	/** Deletes a project's events, then the project. Instance id: the project id. */
 	public static final TaskDescriptor<UUID> DELETE_PROJECT = TaskDescriptor.of("delete-project", UUID.class);
 
+	/** Removes a project's stored data and definitions, keeping the project. Instance id: the project id. */
+	public static final TaskDescriptor<UUID> WIPE_PROJECT_DATA = TaskDescriptor.of("wipe-project-data", UUID.class);
+
 	/** Applies the project's current retention to its stored events. Instance id: random, one per change. */
 	public static final TaskDescriptor<UUID> UPDATE_RETENTION = TaskDescriptor.of("update-retention", UUID.class);
 
@@ -29,6 +32,12 @@ public class ProjectTasks {
 	public OneTimeTask<UUID> deleteProjectTask(ProjectCleanupService cleanupService) {
 		return Tasks.oneTime(DELETE_PROJECT).onFailure(new FailureHandler.OnFailureRetryLater<>(RETRY_DELAY))
 			.execute((instance, context) -> cleanupService.deleteProject(instance.getData()));
+	}
+
+	@Bean
+	public OneTimeTask<UUID> wipeProjectDataTask(ProjectCleanupService cleanupService) {
+		return Tasks.oneTime(WIPE_PROJECT_DATA).onFailure(new FailureHandler.OnFailureRetryLater<>(RETRY_DELAY))
+			.execute((instance, context) -> cleanupService.wipeProjectData(instance.getData()));
 	}
 
 	@Bean

@@ -32,6 +32,7 @@ export function DangerZone({
 	const navigate = useNavigate()
 	const [archiveOpen, setArchiveOpen] = useState(false)
 	const [deleteOpen, setDeleteOpen] = useState(false)
+	const [deleteDataOpen, setDeleteDataOpen] = useState(false)
 
 	return (
 		<SettingsSection title="Danger zone">
@@ -66,6 +67,18 @@ export function DangerZone({
 						onClick={() => setDeleteOpen(true)}
 					>
 						Delete
+					</Button>
+				</SettingsActionRow>
+				<SettingsActionRow
+					title="Delete all data"
+					description="Remove all events, metrics, sessions and stats. Settings, dashboards, API keys, servers, vote sites and domains are kept."
+				>
+					<Button
+						variant="destructive"
+						disabled={!canEdit}
+						onClick={() => setDeleteDataOpen(true)}
+					>
+						Delete data
 					</Button>
 				</SettingsActionRow>
 			</SettingsList>
@@ -109,6 +122,26 @@ export function DangerZone({
 					await navigate({ to: "/$orgSlug", params: { orgSlug } })
 					await queryClient.invalidateQueries({ queryKey: queryKeys.orgs() })
 					toast.success("Project deleted.")
+				}}
+			/>
+			<ConfirmDialog
+				open={deleteDataOpen}
+				onOpenChange={setDeleteDataOpen}
+				title="Delete all data in this project?"
+				description="This removes all events, metrics, sessions and stats. Settings, dashboards, API keys, servers, vote sites and domains are kept. It cannot be undone."
+				confirmLabel="Delete all data"
+				confirmText={projectName}
+				destructive
+				onConfirm={async () => {
+					requireOk(
+						await api.DELETE("/api/v1/projects/{projectId}/data", {
+							params: { path: { projectId } },
+						})
+					)
+					await queryClient.invalidateQueries({
+						queryKey: queryKeys.project(projectId),
+					})
+					toast.success("Data deletion has started.")
 				}}
 			/>
 		</SettingsSection>

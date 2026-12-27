@@ -25,6 +25,7 @@ public enum AuditAction {
 	PROJECT_ARCHIVED("project.archived"),
 	PROJECT_UNARCHIVED("project.unarchived"),
 	PROJECT_DELETED("project.deleted"),
+	PROJECT_DATA_DELETED("project.data_deleted"),
 	PROJECT_MEMBER_ADDED("project.member_added"),
 	PROJECT_MEMBER_CHANGED("project.member_changed"),
 	PROJECT_MEMBER_REMOVED("project.member_removed"),

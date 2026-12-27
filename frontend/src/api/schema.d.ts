@@ -1515,6 +1515,26 @@ export interface paths {
 		patch?: never
 		trace?: never
 	}
+	"/api/v1/projects/{projectId}/data": {
+		parameters: {
+			query?: never
+			header?: never
+			path?: never
+			cookie?: never
+		}
+		get?: never
+		put?: never
+		post?: never
+		/**
+		 * Delete a project's data
+		 * @description Deletes every event, metric, actor and definition of the project. The project, its members, keys, dashboards and actor kind rules are kept. Completes asynchronously
+		 */
+		delete: operations["deleteData_1"]
+		options?: never
+		head?: never
+		patch?: never
+		trace?: never
+	}
 	"/api/v1/projects/{projectId}/api-keys/{keyId}": {
 		parameters: {
 			query?: never
@@ -9375,6 +9395,56 @@ export interface operations {
 			}
 			/** @description Conflict */
 			409: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+		}
+	}
+	deleteData_1: {
+		parameters: {
+			query?: never
+			header?: {
+				/** @description Copy of the XSRF-TOKEN cookie */
+				"X-XSRF-TOKEN"?: string
+			}
+			path: {
+				projectId: string
+			}
+			cookie?: never
+		}
+		requestBody?: never
+		responses: {
+			/** @description Data deletion started */
+			202: {
+				headers: {
+					[name: string]: unknown
+				}
+				content?: never
+			}
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/problem+json": components["schemas"]["ProblemDetail"]
+				}
+			}
+			/** @description Not Found */
+			404: {
 				headers: {
 					[name: string]: unknown
 				}

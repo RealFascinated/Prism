@@ -21,7 +21,7 @@ public enum ProjectPermission {
 	MANAGE_API_KEYS(Set.of(ProjectRole.ADMIN)),
 	/** Archive and unarchive the project. */
 	ARCHIVE(Set.of(ProjectRole.ADMIN)),
-	/** Delete an archived project and all its events. */
+	/** Delete an archived project and all its events, or wipe a project's stored data. */
 	DELETE(Set.of(ProjectRole.ADMIN));
 
 	private final Set<ProjectRole> grantedTo;

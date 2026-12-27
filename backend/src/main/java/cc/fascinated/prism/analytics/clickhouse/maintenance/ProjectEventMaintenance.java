@@ -5,30 +5,31 @@ import cc.fascinated.prism.analytics.ingest.service.KnownSeriesCache;
 import com.clickhouse.client.api.Client;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
- * Bulk changes to one project's stored rows: deleting all of them when the project is deleted, and the retention
- * rewrites of {@code events} and the tables derived from it. Every statement waits until it has finished on every
- * replica, and takes the project id as a query parameter.
+ * Bulk changes to one project's stored rows: deleting all of them when the project is deleted or its data is wiped, and
+ * the retention rewrites of {@code events} and the tables derived from it. Every statement waits until it has finished
+ * on every replica, and takes the project id as a query parameter.
  */
 @Component
 public class ProjectEventMaintenance {
 
-	/** Every table holding rows of a project; each one's sort key starts with {@code project_id}. */
+	/**
+	 * Every table holding rows of a project; each one's sort key starts with {@code project_id}. {@code events_v2} and
+	 * {@code events_old} are the tables of an {@code events} rebuild, which exist only while it runs or when a rebuild
+	 * kept its previous table, so they are looked up before each use.
+	 */
 	private static final List<String> PROJECT_TABLES = List.of("events", "events_hourly", "events_received_minute",
 		"actor_day", "actor_day_backfill_progress", "actor_receipts", "actor_sessions", "actor_touch_bindings",
 		"actor_first_touch", "actor_activity_names", "metric_series", "metric_samples", "metric_buckets",
 		"metric_samples_5m", "metric_buckets_5m", "metric_samples_1h", "metric_buckets_1h", "metric_samples_1d",
-		"metric_buckets_1d");
+		"metric_buckets_1d", "events_v2", "events_old");
 	private static final List<String> RETENTION_TABLES = List.of("events", "events_hourly", "events_received_minute",
 		"actor_day", "actor_sessions", "actor_first_touch");
-	private static final String TABLES_WITH_ROWS = PROJECT_TABLES.stream()
-		.map((table) -> "(SELECT '" + table + "' AS table_name FROM " + table
-			+ " WHERE project_id = {projectId:UUID} LIMIT 1)")
-		.collect(Collectors.joining(" UNION ALL "));
 
 	private final Client client;
 	private final ClickHouseMutations mutations;
@@ -70,9 +71,30 @@ public class ProjectEventMaintenance {
 	 * @return the table names, empty when nothing is left
 	 */
 	public List<String> tablesWithRows(UUID projectId) {
-		return client.queryAll(TABLES_WITH_ROWS, Map.of("projectId", projectId.toString())).stream()
+		List<String> tables = existingProjectTables();
+		if (tables.isEmpty()) {
+			return List.of();
+		}
+		String union = tables.stream()
+			.map((table) -> "(SELECT '" + table + "' AS table_name FROM " + table
+				+ " WHERE project_id = {projectId:UUID} LIMIT 1)")
+			.collect(Collectors.joining(" UNION ALL "));
+		return client.queryAll(union, Map.of("projectId", projectId.toString())).stream()
 			.map((row) -> row.getString("table_name"))
 			.toList();
+	}
+
+	/**
+	 * Lists the project tables that exist in the database, so the rebuild tables are only queried when they are there.
+	 *
+	 * @return the existing project tables, in {@link #PROJECT_TABLES} order
+	 */
+	private List<String> existingProjectTables() {
+		Set<String> stored = client.queryAll("SELECT name FROM system.tables WHERE database = currentDatabase()")
+			.stream()
+			.map((row) -> row.getString("name"))
+			.collect(Collectors.toSet());
+		return PROJECT_TABLES.stream().filter(stored::contains).toList();
 	}
 
 	/**

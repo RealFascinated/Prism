@@ -101,6 +101,16 @@ public class UsageCounters {
 		});
 	}
 
+	/**
+	 * Drops a project's counts that were not flushed yet, when its stored data is wiped, so no usage is written for data
+	 * that no longer exists.
+	 *
+	 * @param projectId the project
+	 */
+	public void forgetProject(UUID projectId) {
+		countersByProject.remove(projectId);
+	}
+
 	private static boolean isEmpty(UsageTotals totals) {
 		return totals.events() == 0 && totals.rawBytes() == 0 && totals.batches() == 0 && totals.rejectedEvents() == 0
 			&& totals.metrics() == 0;

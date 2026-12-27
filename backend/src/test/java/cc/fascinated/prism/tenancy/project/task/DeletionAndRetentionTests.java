@@ -2,6 +2,8 @@ package cc.fascinated.prism.tenancy.project.task;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import cc.fascinated.prism.analytics.registry.service.PropertyRegistryService;
+import cc.fascinated.prism.analytics.usage.service.UsageFlushService;
 import cc.fascinated.prism.platform.storage.ObjectStorage;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.Await;
@@ -9,8 +11,12 @@ import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IconFixtures;
 import cc.fascinated.prism.support.IngestClient;
 import cc.fascinated.prism.support.IntegrationTestBase;
+import cc.fascinated.prism.support.MetricFixtures;
+import cc.fascinated.prism.support.MinecraftFixtures;
 import cc.fascinated.prism.support.ProjectFixtures;
 import com.clickhouse.client.api.Client;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +29,10 @@ class DeletionAndRetentionTests extends IntegrationTestBase {
 	private Client clickHouse;
 	@Autowired
 	private ObjectStorage objectStorage;
+	@Autowired
+	private UsageFlushService usageFlushService;
+	@Autowired
+	private PropertyRegistryService propertyRegistryService;
 
 	private Account owner;
 
@@ -145,6 +155,72 @@ class DeletionAndRetentionTests extends IntegrationTestBase {
 		assertThat(objectStorage.get(iconKey(untouched))).isPresent();
 		assertThat(count("events", untouched)).isEqualTo(2);
 		assertThat(owner.client().get("/api/v1/orgs/" + otherOrgId).status()).isEqualTo(200);
+	}
+
+	private long postgresCount(String table, UUID projectId) {
+		return jdbcTemplate.queryForObject("SELECT count(*) FROM " + table + " WHERE project_id = ?", Long.class,
+			projectId);
+	}
+
+	private String actorKindsSnapshot(UUID projectId) {
+		return jdbcTemplate.queryForObject("SELECT string_agg(kind || ':' || rules::text, ',' ORDER BY kind) "
+			+ "FROM actor_kinds WHERE project_id = ?", String.class, projectId);
+	}
+
+	@Test
+	void wipingProjectDataRemovesStoredRowsButKeepsTheProjectAndItsRegistrations() throws Exception {
+		UUID orgId = accounts().createOrg(owner);
+		UUID wiped = ProjectFixtures.createProject(owner, orgId, "Network", "wiped", 90, "minecraft");
+		UUID survivor = ProjectFixtures.createProject(owner, orgId, "Web", "survivor", 90);
+		String wipedKey = createKey(wiped);
+		String survivorKey = createKey(survivor);
+		UUID serverId = MinecraftFixtures.insertServer(jdbcTemplate, wiped, "lobby", null, null, null);
+		String rulesBefore = actorKindsSnapshot(wiped);
+
+		assertThat(new IngestClient(port).postSingleEvent(wipedKey, "ping").status()).isEqualTo(200);
+		assertThat(new IngestClient(port).post(wipedKey, MetricFixtures.batch(List.of(
+			MetricFixtures.counter("players", Map.of("server", serverId.toString()), Instant.now(), 3))))
+			.status()).isEqualTo(200);
+		assertThat(new IngestClient(port).postSingleEvent(survivorKey, "ping").status()).isEqualTo(200);
+		Await.untilAsserted(() -> {
+			assertThat(count("events", wiped)).isPositive();
+			assertThat(count("events", survivor)).isPositive();
+		});
+		propertyRegistryService.refreshProject(wiped);
+		propertyRegistryService.refreshProject(survivor);
+		usageFlushService.flush();
+		Await.untilAsserted(() -> {
+			assertThat(postgresCount("event_definitions", wiped)).isPositive();
+			assertThat(postgresCount("project_usage", wiped)).isPositive();
+		});
+		long survivorEvents = count("events", survivor);
+		long survivorDefinitions = postgresCount("event_definitions", survivor);
+
+		assertThat(owner.client().delete("/api/v1/projects/" + wiped + "/data").status()).isEqualTo(202);
+		assertThat(owner.client().delete("/api/v1/projects/" + wiped + "/data").status()).isEqualTo(202);
+
+		Await.untilAsserted(() -> {
+			assertThat(count("events", wiped)).isZero();
+			assertThat(count("events_hourly", wiped)).isZero();
+			assertThat(count("metric_series", wiped)).isZero();
+			assertThat(count("metric_samples", wiped)).isZero();
+			assertThat(postgresCount("event_definitions", wiped)).isZero();
+			assertThat(postgresCount("metric_kinds", wiped)).isZero();
+			assertThat(postgresCount("project_usage", wiped)).isZero();
+			assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM actor_kinds WHERE project_id = ? "
+				+ "AND built_at IS NULL AND open_actors_initialized = FALSE", Long.class, wiped))
+				.isEqualTo(postgresCount("actor_kinds", wiped));
+		});
+		assertThat(postgresCount("minecraft_servers", wiped)).isEqualTo(1);
+		assertThat(actorKindsSnapshot(wiped)).isEqualTo(rulesBefore);
+		assertThat(owner.client().get("/api/v1/projects/" + wiped).status()).isEqualTo(200);
+		assertThat(count("events", survivor)).isEqualTo(survivorEvents);
+		assertThat(postgresCount("event_definitions", survivor)).isEqualTo(survivorDefinitions);
+
+		assertThat(new IngestClient(port).postSingleEvent(wipedKey, "ping").status()).isEqualTo(200);
+		Await.untilAsserted(() -> assertThat(count("events", wiped)).isPositive());
+		propertyRegistryService.refreshProject(wiped);
+		assertThat(postgresCount("event_definitions", wiped)).isPositive();
 	}
 
 	@Test

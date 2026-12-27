@@ -3,7 +3,9 @@ package cc.fascinated.prism.tenancy.project.service;
 import cc.fascinated.prism.analytics.actor.service.maintenance.ActorMaintenance;
 import cc.fascinated.prism.analytics.actor.service.maintenance.FirstTouchMaintenance;
 import cc.fascinated.prism.analytics.clickhouse.maintenance.ProjectEventMaintenance;
+import cc.fascinated.prism.analytics.usage.service.UsageCounters;
 import cc.fascinated.prism.tenancy.project.icon.ProjectIconService;
+import cc.fascinated.prism.tenancy.project.repository.ProjectDataRepository;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -15,10 +17,12 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The background work behind deleting a project and changing its retention. Both operations are idempotent, so the
- * scheduler can retry them after any failure or crash.
+ * The background work behind deleting a project, wiping its data and changing its retention. Every operation is
+ * idempotent, so the scheduler can retry it after any failure or crash.
  */
 @Service
 public class ProjectCleanupService {
@@ -26,30 +30,40 @@ public class ProjectCleanupService {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ProjectCleanupService.class);
 
 	private final ProjectRepository projectRepository;
+	private final ProjectDataRepository projectDataRepository;
 	private final ProjectEventMaintenance eventMaintenance;
 	private final ProjectIconService iconService;
 	private final ActorMaintenance actorMaintenance;
 	private final FirstTouchMaintenance firstTouchMaintenance;
+	private final UsageCounters usageCounters;
+	private final TransactionTemplate transactionTemplate;
 	private final Clock clock;
 
 	/**
 	 * Creates the service.
 	 *
 	 * @param projectRepository reads and removes the project
+	 * @param projectDataRepository wipes and resets the project's Postgres data
 	 * @param eventMaintenance deletes and rewrites the project's stored rows
 	 * @param iconService removes the project's icon object
 	 * @param actorMaintenance fences the project's actor data around a mutation and reconciles its derived rows
 	 * @param firstTouchMaintenance repairs the project's first touches after a retention change
+	 * @param usageCounters drops the project's usage counts that were not flushed yet
+	 * @param transactionManager runs the Postgres wipe in one transaction
 	 * @param clock the time retention is measured from
 	 */
-	public ProjectCleanupService(ProjectRepository projectRepository, ProjectEventMaintenance eventMaintenance,
-		ProjectIconService iconService, ActorMaintenance actorMaintenance, FirstTouchMaintenance firstTouchMaintenance,
-		Clock clock) {
+	public ProjectCleanupService(ProjectRepository projectRepository, ProjectDataRepository projectDataRepository,
+		ProjectEventMaintenance eventMaintenance, ProjectIconService iconService, ActorMaintenance actorMaintenance,
+		FirstTouchMaintenance firstTouchMaintenance, UsageCounters usageCounters,
+		PlatformTransactionManager transactionManager, Clock clock) {
 		this.projectRepository = projectRepository;
+		this.projectDataRepository = projectDataRepository;
 		this.eventMaintenance = eventMaintenance;
 		this.iconService = iconService;
 		this.actorMaintenance = actorMaintenance;
 		this.firstTouchMaintenance = firstTouchMaintenance;
+		this.usageCounters = usageCounters;
+		this.transactionTemplate = new TransactionTemplate(transactionManager);
 		this.clock = clock;
 	}
 
@@ -77,6 +91,42 @@ public class ProjectCleanupService {
 		}
 		iconService.deleteObject(projectId);
 		projectRepository.deleteRequestedProject(projectId);
+	}
+
+	/**
+	 * Removes every stored event, metric, actor and definition of a project, and resets what they were built from, while
+	 * keeping the project itself with its members, keys, dashboards, saved segments, icon, actor kind rules and its
+	 * Minecraft server and vote site registrations. The fence holds ingest back for the whole wipe, and the ClickHouse rows
+	 * are verified gone before the Postgres data is removed, so a retry after a failure repeats only what is left. Ingest
+	 * accepts the project again afterwards, and it registers the event names and property keys it receives anew. A project
+	 * that no longer exists, or is marked for deletion, is skipped.
+	 *
+	 * @param projectId the project
+	 * @throws IllegalStateException when rows are still present after the delete, so the task is retried
+	 */
+	public void wipeProjectData(UUID projectId) {
+		if (projectRepository.findById(projectId).isEmpty()) {
+			LOGGER.warn("Skipping data wipe of project {}: not found or marked for deletion", projectId);
+			return;
+		}
+		actorMaintenance.fence(projectId);
+		eventMaintenance.deleteProjectRows(projectId);
+		List<String> remaining = eventMaintenance.tablesWithRows(projectId);
+		if (!remaining.isEmpty()) {
+			throw new IllegalStateException("Project " + projectId + " still has rows in " + remaining);
+		}
+		usageCounters.forgetProject(projectId);
+		transactionTemplate.executeWithoutResult((status) -> {
+			projectDataRepository.deleteEventDefinitions(projectId);
+			projectDataRepository.deletePropertyDefinitions(projectId);
+			projectDataRepository.deleteMetricKinds(projectId);
+			projectDataRepository.deleteUsage(projectId);
+			projectDataRepository.deleteActorTraits(projectId);
+			projectDataRepository.deleteOpenActors(projectId);
+			projectDataRepository.resetActorKindBuildState(projectId);
+			projectDataRepository.resetRegistryWatermark(projectId);
+		});
+		actorMaintenance.unfence(projectId);
 	}
 
 	/**
