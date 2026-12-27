@@ -16,7 +16,7 @@ import {
 } from "@/lib/charts/chart-theme"
 import type { LegendPosition } from "@/lib/dashboard/dashboards"
 import type { ValueFormat } from "@/lib/panels/display"
-import { formatTooltipTime } from "@/lib/format/format"
+import { formatAxisTime, formatTooltipTime } from "@/lib/format/format"
 import {
 	formatAxisValue,
 	formatValue,
@@ -32,6 +32,7 @@ import {
 	stackSpans,
 } from "@/lib/charts/time-series-points"
 import { chartRange } from "@/lib/charts/time-series-range"
+import { axisNeedsYear, timeAxisStep } from "@/lib/charts/time-axis"
 import {
 	claimTooltip,
 	isTooltipSuppressed,
@@ -149,6 +150,7 @@ function buildOption(
 	legendPlacement: "top" | "bottom" | "right" | undefined,
 	showXLabels: boolean,
 	chart: ECharts,
+	width: number,
 	getPointer: () => Pointer | undefined,
 	hiddenSeries: ReadonlySet<string>
 ): EChartsCoreOption {
@@ -203,15 +205,20 @@ function buildOption(
 		range.positions.map((position, bucket) => [position * 1000, bucket])
 	)
 
-	const spanSeconds =
-		range.min === undefined || range.max === undefined
-			? 0
-			: range.max - range.min
-	const barWidth = barWidthPixels(
-		chart.getWidth() - chartGridInset - timeLabelInset,
+	const spanSeconds = range.max - range.min
+	const plotWidth =
+		width -
+		chartGridInset -
+		timeLabelInset -
+		(legendPlacement === "right" ? legendRightWidth : 0)
+	const barWidth = barWidthPixels(plotWidth, spanSeconds, bucketSeconds)
+	const startsOnBucket = timestamps.length > 1 && range.min === timestamps[0]
+	const tickStep = timeAxisStep(
+		plotWidth,
 		spanSeconds,
-		bucketSeconds
+		startsOnBucket ? bucketSeconds : 0
 	)
+	const withYear = axisNeedsYear(spanSeconds)
 
 	const rowsByBucket = new Map<number, TooltipRow[]>()
 	const cachedTooltips = new Map<string, string>()
@@ -349,12 +356,13 @@ function buildOption(
 				])
 			),
 		},
-		useUTC: true,
 		xAxis: {
-			type: "time",
-			// Pinned so dropping empty buckets from the data doesn't shrink the visible range.
-			min: range.min === undefined ? undefined : range.min * 1000,
-			max: range.max === undefined ? undefined : range.max * 1000,
+			type: "value",
+			min: range.min * 1000,
+			max: range.max * 1000,
+			// Equal bounds fix the step while ticks stay on its multiples; `interval` would count from `min`.
+			minInterval: tickStep * 1000,
+			maxInterval: tickStep * 1000,
 			axisLine: { show: false },
 			axisTick: {
 				show: showXLabels,
@@ -365,20 +373,19 @@ function buildOption(
 				show: showXLabels,
 				color: muted,
 				hideOverlap: true,
-				alignMinLabel: "left",
-				alignMaxLabel: "right",
+				// ECharts also puts a tick on each end of the axis, even between two steps.
+				showMinLabel: range.min % tickStep === 0,
+				showMaxLabel: range.max % tickStep === 0,
 				margin: 10,
-				formatter: {
-					year: "{yyyy}",
-					month: "{MMM} {d}",
-					day: "{MMM} {d}",
-					hour: "{HH}:{mm}",
-					minute: "{HH}:{mm}",
-					second: "{HH}:{mm}:{ss}",
-					millisecond: "{HH}:{mm}:{ss}",
-				},
+				formatter: (value: number) =>
+					formatAxisTime(value, locale, tickStep, withYear),
 			},
-			splitLine: { show: true, lineStyle: { color: rgba(border, 0.35) } },
+			splitLine: {
+				show: true,
+				showMinLine: range.min % tickStep === 0,
+				showMaxLine: range.max % tickStep === 0,
+				lineStyle: { color: rgba(border, 0.35) },
+			},
 		},
 		yAxis: {
 			type: "value",
@@ -590,8 +597,8 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 					pointer.active = true
 				},
 			})
+			let width = container.clientWidth
 			let height = container.clientHeight
-			let layout = ""
 			const update = () => {
 				const { props: latest, hiddenSeries: hidden } = propsRef.current
 				const isComparison = latest.series.some(
@@ -599,13 +606,13 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 				)
 				const legendPlacement = legendPlacementFor(latest, height)
 				const showXLabels = height >= axisLabelsMinHeight
-				layout = `${legendPlacement}:${showXLabels}`
 				instance.setOption(
 					buildOption(
 						latest,
 						legendPlacement,
 						showXLabels,
 						instance,
+						width,
 						() => (pointer.active ? pointer : undefined),
 						isComparison ? hidden : new Set()
 					),
@@ -615,16 +622,12 @@ export function TimeSeriesChart(props: TimeSeriesChartProps) {
 			return {
 				chart: instance,
 				update,
-				resize: (width, nextHeight) => {
-					instance.resize({ width, height: nextHeight })
+				resize: (nextWidth, nextHeight) => {
+					width = nextWidth
 					height = nextHeight
-					const latest = propsRef.current.props
-					const legendPlacement = legendPlacementFor(latest, height)
-					if (
-						layout !== `${legendPlacement}:${height >= axisLabelsMinHeight}`
-					) {
-						update()
-					}
+					// The update is lazy, so the resize draws the new option and size in one pass.
+					update()
+					instance.resize({ width, height })
 				},
 				dispose: () => {
 					unregisterTooltip()

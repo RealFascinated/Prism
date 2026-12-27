@@ -83,6 +83,32 @@ export function formatTooltipTime(
 	}).format(milliseconds)
 }
 
+/**
+ * A tick label of a chart's time axis: the date at midnight, the time of day otherwise.
+ *
+ * @param stepSeconds distance between two ticks; seconds are shown when it is under a minute
+ */
+export function formatAxisTime(
+	milliseconds: number,
+	locale: string,
+	stepSeconds: number,
+	withYear: boolean
+) {
+	if (milliseconds % 86_400_000 === 0) {
+		return dateFormat(locale, {
+			month: "short",
+			day: "numeric",
+			...(withYear && { year: "numeric" }),
+		}).format(milliseconds)
+	}
+	return dateFormat(locale, {
+		hour: "2-digit",
+		minute: "2-digit",
+		...(bucketNeedsSeconds(stepSeconds) && { second: "2-digit" }),
+		hourCycle: "h23",
+	}).format(milliseconds)
+}
+
 /** Times newer than this read as relative ("5 minutes ago"); older ones show their date. */
 const relativeWindowMs = 30 * 86_400_000
 

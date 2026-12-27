@@ -1,7 +1,7 @@
 /** Where a time series is drawn; all values are epoch seconds. */
 export type ChartRange = {
-	min: number | undefined
-	max: number | undefined
+	min: number
+	max: number
 	/** Drawn x of each bucket, lined up with the bucket starts. */
 	positions: number[]
 }
@@ -11,7 +11,8 @@ export type ChartRange = {
  * (a 1d bucket on a 30 minute range) the first bucket starts long before the range and the data
  * extent says nothing about what was asked. When the range holds fewer than two buckets the axis is
  * the requested range and each bucket is drawn at the middle of its visible part, so it stays inside
- * the axis; otherwise the axis spans the first to the last bucket start.
+ * the axis; otherwise the axis spans the first to the last bucket start. With fewer than two buckets
+ * there is no such span, so the axis is the requested range, widened to hold the bucket start.
  *
  * @param timestamps bucket starts
  * @param stepSeconds bucket width
@@ -24,10 +25,14 @@ export function chartRange(
 	from: number,
 	to: number
 ): ChartRange {
-	if (timestamps.length === 0) {
-		return { min: undefined, max: undefined, positions: [] }
-	}
 	if (to - from >= 2 * stepSeconds) {
+		if (timestamps.length < 2) {
+			return {
+				min: Math.min(from, ...timestamps),
+				max: Math.max(to, ...timestamps),
+				positions: timestamps,
+			}
+		}
 		return {
 			min: timestamps[0],
 			max: timestamps[timestamps.length - 1],
