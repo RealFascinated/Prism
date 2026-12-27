@@ -109,6 +109,23 @@ describe("answer readers", () => {
 		expect(counts.get(archivedId)).toBeNull()
 	})
 
+	test.each<[string, object, number | undefined]>([
+		["a complete answer", { status: "ok", truncated: false }, 0],
+		["a capped answer", { status: "ok", truncated: true }, undefined],
+		["an answer still building", { status: "building" }, undefined],
+	])(
+		"regression: a backend left out of %s for the servers list",
+		(_name, presence, expected) => {
+			const counts = serverOnlineCounts(
+				[server({ id: paperId })],
+				{ ...latestResponse, presence } as GameAnalyticsResponse,
+				undefined
+			)
+
+			expect(counts.get(paperId)).toBe(expected)
+		}
+	)
+
 	const minute = (index: number) => Date.UTC(2026, 11, 10, 12, index) / 1000
 
 	test.each<[string, number[], number, number | undefined]>([
