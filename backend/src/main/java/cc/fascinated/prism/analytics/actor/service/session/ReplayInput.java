@@ -5,6 +5,7 @@ import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
 import cc.fascinated.prism.analytics.actor.service.session.ReplayEvent.Role;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseSql;
+import cc.fascinated.prism.analytics.ingest.validation.ActorContextValidator;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;
 import tools.jackson.core.JacksonException;
@@ -263,7 +264,7 @@ public class ReplayInput {
 		for (Lane lane : lanes) {
 			List<ReplayEvent> events = new ArrayList<>();
 			for (Row row : rows) {
-				if (lane.accepts(row.name())) {
+				if (lane.accepts(row)) {
 					events.add(new ReplayEvent(row.at(), row.receivedAt(), lane.roleOf(row.name()),
 						lane.partitionOf(row.properties()), row.properties()));
 				}
@@ -345,7 +346,8 @@ public class ReplayInput {
 			ActorRules.ActivityWindow window = keys.activity();
 			Stream<String> activityKeys = window == null ? Stream.empty()
 				: Stream.of(window.activeKey(), window.windowKey());
-			return Stream.concat(Stream.of(partition, keys.partitionTo(), keys.grace()), activityKeys)
+			return Stream.concat(Stream.of(ActorContextValidator.LAYER_KEY, partition, keys.partitionTo(), keys.grace()),
+					activityKeys)
 				.filter(Objects::nonNull)
 				.collect(Collectors.toCollection(TreeSet::new));
 		}
@@ -366,8 +368,19 @@ public class ReplayInput {
 			return names;
 		}
 
-		boolean accepts(String name) {
-			return takesEveryEvent || names.contains(name);
+		/**
+		 * A stream reads none of the events another layer reported, even under one of its names: a server without a proxy
+		 * sends {@code network.join} for its own joins, which must not open a proxy session.
+		 *
+		 * @param row the stored event
+		 * @return whether the replay takes it
+		 */
+		boolean accepts(Row row) {
+			if (!takesEveryEvent && !names.contains(row.name())) {
+				return false;
+			}
+			Object layer = row.properties().get(ActorContextValidator.LAYER_KEY);
+			return stream == null || layer == null || stream.layers().contains(layer.toString());
 		}
 
 		Role roleOf(String name) {

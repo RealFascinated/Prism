@@ -82,16 +82,12 @@ public class MinecraftSessionTopology implements SessionTopology {
 	/**
 	 * Builds the network sessions of one actor. A proxy session is authoritative; a backend visit becomes a network
 	 * session only where no proxy session covers its connected time, and overlapping rows count each millisecond once.
-	 * A bare entry is left to the backend visit it opened.
 	 */
 	private List<SessionInterval> networkSessions(UUID projectId, ActorRules rules, ActorRules.Stream proxyStream,
 		ActorRules.Stream backendStream, List<SessionInterval> proxySessions, List<SessionInterval> backendVisits,
 		List<Range> proxyConnected, List<Range> backendActive) {
 		List<SessionInterval> candidates = new ArrayList<>();
 		for (SessionInterval proxySession : proxySessions) {
-			if (isBareEntry(proxySession, backendVisits)) {
-				continue;
-			}
 			candidates.add(candidate(proxyStream, "", proxySession,
 				TimeRanges.intersect(backendActive, proxySession.connectedRanges())));
 		}
@@ -104,19 +100,6 @@ public class MinecraftSessionTopology implements SessionTopology {
 		SessionReplay.Result candidateResult = new SessionReplay.Result(null, candidates,
 			new SessionReplay.Counts(0, 0, 0, 0, 0));
 		return new ActorScopeSessionTopology().build(projectId, rules, List.of(candidateResult));
-	}
-
-	/**
-	 * Tells whether a proxy session is only a join that a backend visit accounts for. A server without a proxy reports
-	 * each entry this way, just before its own join and with no heartbeat or quit to follow. The visit may have started
-	 * earlier, when a rejoin within grace continued it. An entry at the very start of a visit is left to
-	 * {@link SessionInterval#longestPerKey}.
-	 */
-	private static boolean isBareEntry(SessionInterval proxySession, List<SessionInterval> backendVisits) {
-		long enteredAt = proxySession.startAt();
-		return proxySession.connectedRanges().isEmpty() && backendVisits.stream()
-			.anyMatch((visit) -> visit.endAt() > enteredAt
-				&& visit.startAt() - enteredAt < SessionReplay.IDLE_TIMEOUT_MILLIS);
 	}
 
 	/**

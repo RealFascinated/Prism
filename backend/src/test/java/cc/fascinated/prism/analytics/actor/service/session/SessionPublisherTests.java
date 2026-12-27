@@ -211,6 +211,32 @@ class SessionPublisherTests extends IntegrationTestBase {
 			.allSatisfy((row) -> assertThat(row.closeReason()).isEqualTo(CloseReason.QUIT));
 	}
 
+	/**
+	 * A server without a proxy sends a lone {@code network.join} beside {@code player.join}. The publication runs before
+	 * that entry is old enough to idle out, so it must not hold the player online.
+	 */
+	@Test
+	void regressionDirectJoinDoesNotKeepThePlayerOnlineAfterQuit() {
+		UUID projectId = minecraftProject();
+		enableKind(projectId, packRegistry.require("minecraft").presets().get("minecraft"));
+		UUID server = registerServer(projectId, "01930000-0000-7000-8000-000000000001", "lobby", "paper");
+		long enteredAt = FIRST_PUBLISH_AT - 135 * SECOND;
+		long quitAt = enteredAt + 60 * SECOND;
+		insertPlayerEvent(projectId, "network.join", enteredAt, server, "direct", Map.of());
+		insertPlayerEvent(projectId, "player.join", enteredAt + 4, server, "backend", Map.of());
+		insertPlayerEvent(projectId, "player.quit", quitAt, server, "backend",
+			Map.of("reason", "disconnect", "active_ms", 0, "window_ms", 1000));
+
+		assertThat(publisher.publish(projectId, "player", Instant.ofEpochMilli(FIRST_PUBLISH_AT), 1L).outcome())
+			.isEqualTo(Outcome.PUBLISHED);
+		List<SessionRow> rows = reader.visibleSessions(projectId, "player", 1, BASE, FIRST_PUBLISH_AT);
+
+		assertThat(rows).filteredOn((row) -> row.scope() == Scope.ACTOR).singleElement().satisfies((row) -> {
+			assertThat(row.endAt()).isEqualTo(quitAt);
+			assertThat(row.closeReason()).isEqualTo(CloseReason.QUIT);
+		});
+	}
+
 	@Test
 	void regressionMinecraftPublishesCoverageForTheGenericKindWithEvents() {
 		UUID projectId = minecraftProject();
