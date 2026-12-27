@@ -3,7 +3,6 @@ import { bucketSecondsOf } from "@/lib/network-stats"
 import {
 	proxyOnlineNowQuery,
 	proxyOnlineSeriesQuery,
-	singleValue,
 } from "@/lib/queries/server-analytics"
 import type { TimeRange } from "@/lib/time-range"
 import { figure } from "./page-kit"
@@ -60,7 +59,7 @@ export function ProxyOnlineChart({
 					label: "Online now",
 					pending: current.isPending,
 					value: figure(
-						current.data ? singleValue(current.data) : null,
+						current.data?.get(serverId) ?? null,
 						"number",
 						0,
 						locale

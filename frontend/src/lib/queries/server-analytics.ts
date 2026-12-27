@@ -463,20 +463,65 @@ export function proxyOnlineSeriesQuery(
 	)
 }
 
-/** Only recent reports represent current presence. Proxies can report as infrequently as every five minutes. */
+/** A proxy that has let this many of its own report intervals pass has stopped reporting. */
+const missedReportsBeforeStale = 3
+
+/** The longest report interval the plugin can be set to, assumed until a proxy has reported twice. */
+const longestReportSeconds = 5 * 60
+
+/**
+ * The online count of each proxy that is still reporting. A proxy's report interval is configurable, so it is
+ * read from the median gap between its own recent reports; a proxy that has stopped is left out rather than
+ * keeping its last count.
+ *
+ * @param response the per-server series of recent reports, one bucket per minute
+ */
+export function currentProxyCounts(
+	response: GameAnalyticsResponse
+): Map<string, number> {
+	const now = Date.parse(response.to) / 1000
+	const counts = new Map<string, number>()
+	for (const [serverId, values] of seriesByServer(response)) {
+		const reports = values.flatMap((count, index) =>
+			count === null ? [] : [{ count, at: response.timestamps?.[index] ?? 0 }]
+		)
+		const last = reports.at(-1)
+		const gaps = reports
+			.slice(1)
+			.map((report, index) => report.at - reports[index].at)
+			.sort((first, second) => first - second)
+		const interval = gaps[Math.floor(gaps.length / 2)] ?? longestReportSeconds
+		if (last && now - last.at <= missedReportsBeforeStale * interval) {
+			counts.set(serverId, last.count)
+		}
+	}
+	return counts
+}
+
+/**
+ * The current online count of each proxy. The window holds several reports even at the longest interval.
+ *
+ * @param projectId the project from the route
+ * @param serverId the one proxy to read, or every proxy when omitted
+ */
 export function proxyOnlineNowQuery(projectId: string, serverId?: string) {
-	return serverAnalyticsQuery(
-		projectId,
-		{
-			source: "metrics",
-			metric: serverGauge.proxyOnline,
-			metrics: [{ key: "value", aggregation: "latest" }],
-			...(serverId === undefined
-				? { group_by: ["server"] }
-				: { filters: [{ property: "server", op: "eq", value: serverId }] }),
-		},
-		{ from: "now-10m", to: "now" }
-	)
+	return queryOptions({
+		...serverAnalyticsQuery(
+			projectId,
+			{
+				source: "metrics",
+				metric: serverGauge.proxyOnline,
+				aggregation: "latest",
+				interval: "1m",
+				group_by: ["server"],
+				...(serverId === undefined
+					? {}
+					: { filters: [{ property: "server", op: "eq", value: serverId }] }),
+			},
+			{ from: "now-30m", to: "now" }
+		),
+		select: currentProxyCounts,
+	})
 }
 
 export function proxyOnlineComparisonQuery(
@@ -499,15 +544,12 @@ export function proxyOnlineComparisonQuery(
 export function serverOnlineCounts(
 	servers: readonly MinecraftServer[],
 	presence: GameAnalyticsResponse | undefined,
-	proxyReadings: GameAnalyticsResponse | undefined
+	proxyCounts: ReadonlyMap<string, number> | undefined
 ) {
 	const counts = onlineCountsByServer(presence)
-	const proxies = proxyReadings
-		? latestByServer(proxyReadings)
-		: new Map<string, number | null>()
 	for (const server of servers) {
 		if (isProxySoftware(server.software)) {
-			counts.set(server.id, proxies.get(server.id) ?? null)
+			counts.set(server.id, proxyCounts?.get(server.id) ?? null)
 		}
 	}
 	return counts
