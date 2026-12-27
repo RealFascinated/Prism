@@ -19,6 +19,7 @@ import net.md_5.bungee.api.config.ServerInfo;
 import net.md_5.bungee.api.connection.PendingConnection;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.connection.Server;
+import net.md_5.bungee.api.event.PlayerDisconnectEvent;
 import net.md_5.bungee.api.event.PluginMessageEvent;
 import net.md_5.bungee.api.event.PostLoginEvent;
 import net.md_5.bungee.api.event.ServerSwitchEvent;
@@ -31,6 +32,7 @@ final class NetworkListenerTest {
 
 	private final PluginHarness harness = new PluginHarness();
 	private final List<Runnable> timeouts = new ArrayList<>();
+	private final StoppableProxy proxy = new StoppableProxy();
 
 	@AfterEach
 	void stopRuntime() {
@@ -66,9 +68,22 @@ final class NetworkListenerTest {
 		assertFalse(points().getFirst().properties().containsKey("client_brand"));
 	}
 
+	@Test
+	void regressionQuitWhileTheProxyStopsReportsEntryThenProxyShutdown() {
+		NetworkListener listener = start();
+		ProxiedPlayer player = player();
+		enter(listener, player);
+
+		proxy.isRunning = false;
+		listener.onPlayerDisconnect(new PlayerDisconnectEvent(player));
+
+		assertEquals(List.of("network.join", "network.quit"), points().stream().map(Point::name).toList());
+		assertEquals("proxy_shutdown", points().getLast().properties().get("reason"));
+	}
+
 	private NetworkListener start() {
 		harness.start(PluginHarness.configText("Proxy", PluginHarness.SERVER_ID));
-		return new NetworkListener(harness.runtime, () -> false,
+		return new NetworkListener(harness.runtime, ProxyShutdown.detector(proxy),
 			BedrockDetector.create(false, false, new PluginHarness.RecordingLog()), timeouts::add);
 	}
 
@@ -103,5 +118,11 @@ final class NetworkListenerTest {
 
 	private static <Type> Type fake(Class<Type> type, InvocationHandler handler) {
 		return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, handler));
+	}
+
+	/** Stands in for the proxy server class, which is not part of the plugin API. */
+	public static final class StoppableProxy {
+
+		public volatile boolean isRunning = true;
 	}
 }
