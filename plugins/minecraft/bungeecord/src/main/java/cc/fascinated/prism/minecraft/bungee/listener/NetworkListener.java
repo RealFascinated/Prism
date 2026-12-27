@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.OptionalInt;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import net.md_5.bungee.api.chat.TranslatableComponent;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.connection.Server;
 import net.md_5.bungee.api.event.PlayerDisconnectEvent;
@@ -108,7 +109,8 @@ public final class NetworkListener implements Listener {
 	@EventHandler
 	public void onServerKick(ServerKickEvent event) {
 		boolean redirected = event.isCancelled() && event.getCancelServer() != null;
-		sessions.onKick(event.getPlayer(), !redirected);
+		String translationKey = event.getReason() instanceof TranslatableComponent reason ? reason.getTranslate() : null;
+		sessions.onKick(event.getPlayer(), !redirected, translationKey);
 	}
 
 	@EventHandler

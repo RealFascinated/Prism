@@ -26,6 +26,8 @@ import java.util.function.Supplier;
  */
 public final class ProxySessions<P> {
 
+	private static final String TIMEOUT_KICK_KEY = "disconnect.timeout";
+
 	private final PluginRuntime<?> runtime;
 	private final BooleanSupplier shuttingDown;
 	private final PlatformDetector platformDetector;
@@ -139,11 +141,14 @@ public final class ProxySessions<P> {
 	 *
 	 * @param player the proxy's player object
 	 * @param disconnected whether the kick ended the player's connection rather than sending them to another backend
+	 * @param translationKey the translation key of the backend's kick reason, or null when the reason is not translatable;
+	 * the game's timeout key is reported as a timeout, as the backend reports it. A timeout of the proxy's own connection
+	 * to the client fires no kick on either proxy, so that quit stays {@code disconnected}
 	 */
-	public synchronized void onKick(P player, boolean disconnected) {
+	public synchronized void onKick(P player, boolean disconnected, String translationKey) {
 		Connection connection = connections.get(player);
 		if (connection != null && disconnected) {
-			connection.kicked = true;
+			connection.kickReason = TIMEOUT_KICK_KEY.equals(translationKey) ? "timed_out" : "kicked";
 		}
 	}
 
@@ -200,7 +205,7 @@ public final class ProxySessions<P> {
 		if (conflictingLogin) {
 			return "conflicting_login";
 		}
-		return connection.kicked ? "kicked" : "disconnected";
+		return connection.kickReason == null ? "disconnected" : connection.kickReason;
 	}
 
 	private static final class Connection {
@@ -213,7 +218,7 @@ public final class ProxySessions<P> {
 		private final OptionalInt protocolVersion;
 		private String backend;
 		private String entryBackend;
-		private boolean kicked;
+		private String kickReason;
 
 		private Connection(UUID playerUuid, String playerName, String host, ClientIp address, OptionalInt protocolVersion) {
 			this.playerUuid = playerUuid;
