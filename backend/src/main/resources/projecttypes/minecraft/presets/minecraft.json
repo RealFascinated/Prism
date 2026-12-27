@@ -29,7 +29,7 @@
 		{
 			"id": "network",
 			"movesPartition": true,
-			"layers": ["proxy", "direct"],
+			"layers": ["proxy"],
 			"join": "network.join",
 			"heartbeat": "network.heartbeat",
 			"quit": "network.quit",
