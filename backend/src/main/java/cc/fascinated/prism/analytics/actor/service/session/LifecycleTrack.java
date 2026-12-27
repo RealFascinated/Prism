@@ -134,6 +134,7 @@ final class LifecycleTrack {
 		session.quitAt = event.at();
 		session.endAt = event.at();
 		closePartitionSegment(session, event.at());
+		recordActivity(event, session);
 		pending = session;
 	}
 
