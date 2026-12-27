@@ -65,13 +65,18 @@ public final class ProxySessions<P> {
 	/**
 	 * Returns the plugin message that tells a backend its proxy's ID and its own name, so the backend can register
 	 * itself under this proxy.
+	 * It is signed with this proxy's API key.
 	 *
 	 * @param backend the backend the player was connected to
-	 * @return the message body, or empty while the server has no registered ID
+	 * @return the message body, or empty while the server has no registered ID or no usable config
 	 */
 	public Optional<byte[]> linkMessage(String backend) {
 		UUID proxyId = runtime.serverId();
-		return proxyId == null ? Optional.empty() : Optional.of(new ProxyLinkMessage(proxyId, backend).encode());
+		ConfigRoot config = runtime.config();
+		if (proxyId == null || config == null) {
+			return Optional.empty();
+		}
+		return Optional.of(ProxyLinkMessage.signed(proxyId, backend, config.prism().apiKey).encode());
 	}
 
 	/**

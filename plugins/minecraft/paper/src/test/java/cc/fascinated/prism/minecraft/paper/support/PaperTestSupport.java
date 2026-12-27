@@ -4,6 +4,7 @@ import cc.fascinated.prism.client.delivery.ConnectionState;
 import cc.fascinated.prism.minecraft.config.ConfigStore;
 import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
+import cc.fascinated.prism.minecraft.entry.ProxyLinkMessage;
 import cc.fascinated.prism.minecraft.lifecycle.BackendLifecycle;
 import cc.fascinated.prism.minecraft.lifecycle.PluginActivity;
 import cc.fascinated.prism.minecraft.lifecycle.PluginRuntime;
@@ -20,6 +21,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
 
 /** Fakes and fixtures shared by the Paper tests. None of them touch Bukkit, so the tests run without a server. */
@@ -27,10 +29,12 @@ public final class PaperTestSupport {
 
 	public static final String PROXY_SERVER_ID = "0195f0a4-0000-7000-8000-0000000000aa";
 
+	public static final String API_KEY = "secret-key";
+
 	private static final String CONFIG_TEMPLATE = """
 		prism:
 		  url: "https://analytics.example.com/api"
-		  api-key: "secret-key"
+		  api-key: "%s"
 		server:
 		  name: "Survival"
 		  id: "0195f0a4-0000-7000-8000-000000000001"
@@ -42,7 +46,7 @@ public final class PaperTestSupport {
 	}
 
 	public static String configText(boolean geoEnabled) {
-		return CONFIG_TEMPLATE.formatted(geoEnabled);
+		return CONFIG_TEMPLATE.formatted(API_KEY, geoEnabled);
 	}
 
 	/**
@@ -82,14 +86,16 @@ public final class PaperTestSupport {
 	 *
 	 * @param proxyServerId the proxy's server ID
 	 * @param backendName the backend name the proxy routes this server under
+	 * @param apiKey the key the proxy signs with
 	 * @return the message body
 	 * @throws IOException never, the buffer is in memory
 	 */
-	public static byte[] linkMessage(String proxyServerId, String backendName) throws IOException {
+	public static byte[] linkMessage(String proxyServerId, String backendName, String apiKey) throws IOException {
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
 		try (DataOutputStream output = new DataOutputStream(bytes)) {
 			output.writeUTF(proxyServerId);
 			output.writeUTF(backendName);
+			output.writeUTF(ProxyLinkMessage.signed(UUID.fromString(proxyServerId), backendName, apiKey).signature());
 		}
 		return bytes.toByteArray();
 	}

@@ -1,6 +1,7 @@
 package cc.fascinated.prism.minecraft.paper.entry;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cc.fascinated.prism.client.ServerRegistration;
@@ -20,7 +21,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class ProxyLinkTest {
 
@@ -36,13 +37,13 @@ class ProxyLinkTest {
 		Fixture fixture = new Fixture(VELOCITY_ENABLED, null);
 		assertEquals(1, fixture.destination.registrations.size());
 
-		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
+		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME, PaperTestSupport.API_KEY));
 
 		assertEquals(2, fixture.destination.registrations.size());
 		assertEquals(
 			new ServerRegistration.Proxy(UUID.fromString(PaperTestSupport.PROXY_SERVER_ID), BACKEND_NAME),
 			fixture.destination.registrations.getLast().proxy());
-		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
+		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME, PaperTestSupport.API_KEY));
 		assertEquals(2, fixture.destination.registrations.size());
 	}
 
@@ -51,8 +52,8 @@ class ProxyLinkTest {
 		Fixture fixture = new Fixture(VELOCITY_ENABLED, null);
 		String otherProxyId = "0195f0a4-0000-7000-8000-0000000000bb";
 
-		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
-		fixture.link.acceptMessage(PaperTestSupport.linkMessage(otherProxyId, "lobby"));
+		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME, PaperTestSupport.API_KEY));
+		fixture.link.acceptMessage(PaperTestSupport.linkMessage(otherProxyId, "lobby", PaperTestSupport.API_KEY));
 
 		assertEquals(3, fixture.destination.registrations.size());
 		assertEquals(
@@ -61,13 +62,47 @@ class ProxyLinkTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(booleans = {true, false})
-	void testLinkFromAnUntrustedSetupIsIgnored(boolean legacyBungeecord) throws IOException {
-		Fixture fixture = new Fixture(null, legacyBungeecord ? BUNGEE_ENABLED : null);
+	@CsvSource({
+		"LEGACY, secret-key, true",
+		"LEGACY, other-key, false",
+		"MODERN, other-key, true",
+		"DIRECT, secret-key, false"
+	})
+	void testForwardingDecidesWhetherTheSignatureMatters(String setup, String proxyKey, boolean links) throws IOException {
+		Fixture fixture = new Fixture(setup.equals("MODERN") ? VELOCITY_ENABLED : null, setup.equals("LEGACY") ? BUNGEE_ENABLED : null);
 
-		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
+		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME, proxyKey));
 
-		assertEquals(1, fixture.destination.registrations.size());
+		assertEquals(links ? 2 : 1, fixture.destination.registrations.size());
+	}
+
+	@Test
+	void regressionLegacyLinkClearsTheInstallNotice() throws IOException {
+		Fixture fixture = new Fixture(null, BUNGEE_ENABLED);
+		fixture.link.onPlayerJoin();
+		fixture.scheduler.fire(0);
+		assertEquals(1, fixture.runtime.status().faults().size());
+
+		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME, PaperTestSupport.API_KEY));
+
+		assertTrue(fixture.runtime.status().faults().isEmpty());
+	}
+
+	@Test
+	void aWronglySignedLinkReportsTheKeyMismatchInsteadOfASilentProxy() throws IOException {
+		Fixture silent = new Fixture(null, BUNGEE_ENABLED);
+		silent.link.onPlayerJoin();
+		silent.scheduler.fire(0);
+		PluginFault silentNotice = onlyFault(silent.runtime.status());
+
+		Fixture fixture = new Fixture(null, BUNGEE_ENABLED);
+		fixture.link.onPlayerJoin();
+		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME, "other-key"));
+		fixture.scheduler.fire(0);
+
+		assertNotEquals(silentNotice, onlyFault(fixture.runtime.status()));
+		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME, PaperTestSupport.API_KEY));
+		assertTrue(fixture.runtime.status().faults().isEmpty());
 	}
 
 	@Test
@@ -75,8 +110,8 @@ class ProxyLinkTest {
 		Fixture fixture = new Fixture(VELOCITY_ENABLED, null);
 
 		fixture.link.acceptMessage(new byte[] {1, 2, 3});
-		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID.toUpperCase(), BACKEND_NAME));
-		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, ""));
+		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID.toUpperCase(), BACKEND_NAME, PaperTestSupport.API_KEY));
+		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, "", PaperTestSupport.API_KEY));
 
 		assertEquals(1, fixture.destination.registrations.size());
 	}
@@ -98,7 +133,7 @@ class ProxyLinkTest {
 	void trustedLinkBeforeTheNoticeDeadlineStopsTheTimer() throws IOException {
 		Fixture fixture = new Fixture(VELOCITY_ENABLED, null);
 		fixture.link.onPlayerJoin();
-		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
+		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME, PaperTestSupport.API_KEY));
 		fixture.scheduler.fire(0);
 
 		assertTrue(fixture.runtime.status().faults().isEmpty());
@@ -112,7 +147,7 @@ class ProxyLinkTest {
 		fixture.scheduler.fire(0);
 		assertEquals(1, fixture.runtime.status().faults().size());
 
-		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME));
+		fixture.link.acceptMessage(PaperTestSupport.linkMessage(PaperTestSupport.PROXY_SERVER_ID, BACKEND_NAME, PaperTestSupport.API_KEY));
 
 		assertTrue(fixture.runtime.status().faults().isEmpty());
 	}
