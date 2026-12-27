@@ -541,15 +541,29 @@ export function proxyOnlineComparisonQuery(
 	)
 }
 
+/**
+ * The current online count of each server: proxies from their own reports, backends from the presence answer.
+ * A presence answer lists only servers that had players, so a backend it leaves out has none online, unless
+ * the answer is unavailable or was cut short.
+ *
+ * @param servers the registered servers
+ * @param presence the presence series grouped by server, once loaded
+ * @param proxyCounts the count of each proxy that is still reporting, once loaded
+ * @returns counts by server id; a null or missing count is unknown
+ */
 export function serverOnlineCounts(
 	servers: readonly MinecraftServer[],
 	presence: GameAnalyticsResponse | undefined,
 	proxyCounts: ReadonlyMap<string, number> | undefined
 ) {
 	const counts = onlineCountsByServer(presence)
+	const complete =
+		presence?.presence?.status === "ok" && presence.presence.truncated !== true
 	for (const server of servers) {
 		if (isProxySoftware(server.software)) {
 			counts.set(server.id, proxyCounts?.get(server.id) ?? null)
+		} else if (complete && !counts.has(server.id)) {
+			counts.set(server.id, 0)
 		}
 	}
 	return counts
