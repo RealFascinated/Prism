@@ -77,6 +77,7 @@ public final class PrismClient implements AutoCloseable {
 	static final String TRAITS_EVENT_NAME = "prism.actor_traits";
 	/** The property the client owns on every traits snapshot. */
 	static final String TRAIT_REVISION_KEY = "trait_revision";
+	private static final UUID PROCESS_INSTANCE_ID = UUID.randomUUID();
 	private static final String API_VERSION = "v1";
 	/** Bytes reserved for the request fields other than the items. */
 	private static final long ENVELOPE_BYTES = 512L;
@@ -1125,7 +1126,7 @@ public final class PrismClient implements AutoCloseable {
 
 	/**
 	 * Builds the registration body. Only the fields the server takes are sent, and an absent game version or proxy link
-	 * is left out.
+	 * is left out. The instance ID is one per process, so Prism can tell two installations sharing a server ID apart.
 	 *
 	 * @param registration the registration
 	 * @return the JSON body
@@ -1145,6 +1146,7 @@ public final class PrismClient implements AutoCloseable {
 			link.put("backend", proxy.backend());
 			body.put("proxy", link);
 		}
+		body.put("instance_id", PROCESS_INSTANCE_ID);
 		try {
 			return objectMapper.writeValueAsString(body);
 		} catch (JsonProcessingException exception) {
