@@ -1,8 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import {
-	isAdditiveActorMeasure,
-	singleActorFamily,
-} from "./actor-measures"
+import { isAdditiveActorMeasure, singleActorFamily } from "./actor-measures"
 import { isAdditive } from "./aggregations"
 
 describe("actor measures", () => {

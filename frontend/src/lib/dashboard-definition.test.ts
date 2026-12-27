@@ -12,7 +12,10 @@ describe("parseDashboardDefinition", () => {
 	})
 
 	test("rejects a wrong schema version or a query field the schema does not declare", () => {
-		const wrongVersion = { ...structuredClone(starterDefinition), schema_version: 1 }
+		const wrongVersion = {
+			...structuredClone(starterDefinition),
+			schema_version: 1,
+		}
 		expect(() => parseDashboardDefinition(wrongVersion)).toThrow(ApiError)
 
 		const raw = structuredClone(starterDefinition)

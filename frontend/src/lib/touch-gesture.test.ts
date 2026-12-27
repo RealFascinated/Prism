@@ -13,9 +13,12 @@ describe("classifyTouchMove", () => {
 		[-30, 10, "scrub"],
 		[2, 20, "scroll"],
 		[10, -10, "scroll"],
-	] as const)("classifies a move of (%i, %i) as %s", (deltaX, deltaY, expected) => {
-		expect(classifyTouchMove(deltaX, deltaY)).toBe(expected)
-	})
+	] as const)(
+		"classifies a move of (%i, %i) as %s",
+		(deltaX, deltaY, expected) => {
+			expect(classifyTouchMove(deltaX, deltaY)).toBe(expected)
+		}
+	)
 })
 
 describe("hasScrollSettled", () => {

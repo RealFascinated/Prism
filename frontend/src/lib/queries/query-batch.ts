@@ -37,18 +37,17 @@ function batcherOf(client: QueryClient, projectId: string): Batcher {
 						signal,
 					})
 				)
-				return results.map(
-					(result): BatchOutcome<QueryResponse> =>
-						result.response
-							? { ok: true, value: result.response }
-							: {
-									ok: false,
-									error: new ApiError(
-										result.error?.status ?? 500,
-										result.error?.code,
-										result.error?.detail ?? "Something went wrong. Try again."
-									),
-								}
+				return results.map((result): BatchOutcome<QueryResponse> =>
+					result.response
+						? { ok: true, value: result.response }
+						: {
+								ok: false,
+								error: new ApiError(
+									result.error?.status ?? 500,
+									result.error?.code,
+									result.error?.detail ?? "Something went wrong. Try again."
+								),
+							}
 				)
 			},
 		})

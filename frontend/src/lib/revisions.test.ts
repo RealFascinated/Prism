@@ -15,7 +15,10 @@ describe("revisionAuthor", () => {
 			{ name: "ada@example.com", email: undefined },
 		],
 		[{}, null],
-	])("shows the name with the email beneath, falls back to the email, and is null when the account is gone (%#)", (author, expected) => {
-		expect(revisionAuthor(author)).toEqual(expected)
-	})
+	])(
+		"shows the name with the email beneath, falls back to the email, and is null when the account is gone (%#)",
+		(author, expected) => {
+			expect(revisionAuthor(author)).toEqual(expected)
+		}
+	)
 })

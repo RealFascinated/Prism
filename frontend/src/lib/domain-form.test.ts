@@ -53,7 +53,6 @@ describe("domain request building", () => {
 			expected_revision: 7,
 		})
 	})
-
 })
 
 describe("domain table rows", () => {

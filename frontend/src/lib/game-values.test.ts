@@ -7,9 +7,12 @@ describe("ratioOf", () => {
 		[5, null, null],
 		[0, 0, null],
 		[1, 4, 0.25],
-	])("divides known counts and is null otherwise (%p / %p)", (numerator, denominator, expected) => {
-		expect(ratioOf(numerator, denominator)).toBe(expected)
-	})
+	])(
+		"divides known counts and is null otherwise (%p / %p)",
+		(numerator, denominator, expected) => {
+			expect(ratioOf(numerator, denominator)).toBe(expected)
+		}
+	)
 })
 
 describe("narrowRows", () => {

@@ -1,7 +1,6 @@
 /** What one batched item came back with: its value, or the error that failed only that item. */
 export type BatchOutcome<TOutput> =
-	| { ok: true; value: TOutput }
-	| { ok: false; error: unknown }
+	{ ok: true; value: TOutput } | { ok: false; error: unknown }
 
 type Pending<TInput, TOutput> = {
 	input: TInput

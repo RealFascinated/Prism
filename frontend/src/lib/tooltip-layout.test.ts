@@ -67,11 +67,12 @@ describe("placeTooltip in a zoomed or scrolled viewport", () => {
 
 	test("keeps the same distance from the pointer wherever the viewport sits, and respects a pinch-zoom offset", () => {
 		const baselineGap =
-			placeTooltip(
-				{ x: 300, y: 300 },
-				content,
-				{ x: 0, y: 0, width: 1000, height: 800 }
-			).x - 300
+			placeTooltip({ x: 300, y: 300 }, content, {
+				x: 0,
+				y: 0,
+				width: 1000,
+				height: 800,
+			}).x - 300
 		for (const offset of [0, 400, 5000]) {
 			const viewport = { x: offset, y: offset, width: 1000, height: 800 }
 			const pointer = { x: offset + 300, y: offset + 300 }
@@ -81,7 +82,11 @@ describe("placeTooltip in a zoomed or scrolled viewport", () => {
 		}
 
 		const zoomed = { x: 300, y: 200, width: 400, height: 400 }
-		const placed = placeTooltip({ x: 310, y: 210 }, { width: 200, height: 300 }, zoomed)
+		const placed = placeTooltip(
+			{ x: 310, y: 210 },
+			{ width: 200, height: 300 },
+			zoomed
+		)
 		expect(placed.x).toBe(324)
 		expect(placed.y).toBe(208)
 	})

@@ -178,7 +178,10 @@ export function moveRowBlock(
 	})
 }
 
-function withY<TPanel extends DashboardPanel>(panel: TPanel, y: number): TPanel {
+function withY<TPanel extends DashboardPanel>(
+	panel: TPanel,
+	y: number
+): TPanel {
 	if (panel.grid.y === y) {
 		return panel
 	}

@@ -129,7 +129,10 @@ describe("pieSliceLabel", () => {
 		[undefined, false, "Fabric\n100.0%"],
 		["both", false, "Fabric\n5 (100.0%)"],
 		["value", true, "5"],
-	])("shows the chosen figure, or name and percent when the legend is off (%s, legend %s)", (figure, legendShown, expected) => {
-		expect(pieSliceLabel(figure, legendShown, parts)).toBe(expected)
-	})
+	])(
+		"shows the chosen figure, or name and percent when the legend is off (%s, legend %s)",
+		(figure, legendShown, expected) => {
+			expect(pieSliceLabel(figure, legendShown, parts)).toBe(expected)
+		}
+	)
 })

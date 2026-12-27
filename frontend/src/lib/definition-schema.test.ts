@@ -49,11 +49,22 @@ describe("definition schema", () => {
 		["legend positions", legendPositions, displayProperties.legend.enum],
 		["pie value labels", pieValueLabels, displayProperties.show_values.enum],
 		["stat reductions", statReductions, displayProperties.reduce.enum],
-		["refresh options", Object.keys(refreshOptionLabels), schema.properties.refresh.enum],
-		["threshold colors", thresholdColors, definitions.thresholds.items.properties.color.enum],
-	])("the editor's %s match the schema enum", (_name, editorValues, schemaValues) => {
-		expect(sortedItems(editorValues)).toEqual(sortedItems(schemaValues))
-	})
+		[
+			"refresh options",
+			Object.keys(refreshOptionLabels),
+			schema.properties.refresh.enum,
+		],
+		[
+			"threshold colors",
+			thresholdColors,
+			definitions.thresholds.items.properties.color.enum,
+		],
+	])(
+		"the editor's %s match the schema enum",
+		(_name, editorValues, schemaValues) => {
+			expect(sortedItems(editorValues)).toEqual(sortedItems(schemaValues))
+		}
+	)
 
 	test("editor limits and patterns match the schema", () => {
 		expect(defaultMaxSlices).toBe(displayProperties.max_slices.default)

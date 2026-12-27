@@ -1,8 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import {
-	normalizeTwoFactorCode,
-	twoFactorChallengeToken,
-} from "./two-factor"
+import { normalizeTwoFactorCode, twoFactorChallengeToken } from "./two-factor"
 
 describe("twoFactorChallengeToken", () => {
 	test("returns the token when a second step is required, and nothing for a normal login", () => {
