@@ -149,6 +149,21 @@ final class NetworkListenerTest {
 	}
 
 	@Test
+	void regressionABackendTimeoutKickIsReportedAsTimedOut() {
+		NetworkListener listener = start(false);
+		FakeConnection player = new FakeConnection(null);
+		listener.onPostLogin(new PostLoginEvent(player.player));
+		player.connect(listener, "lobby");
+		Component reason = Component.translatable("disconnect.timeout");
+
+		listener.onKick(new KickedFromServerEvent(player.player, player.current, reason,
+			false, KickedFromServerEvent.DisconnectPlayer.create(reason)));
+		player.disconnect(listener, DisconnectEvent.LoginStatus.SUCCESSFUL_LOGIN);
+
+		assertEquals("timed_out", points().getLast().properties().get("reason"));
+	}
+
+	@Test
 	void conflictingConnectionDoesNotCloseTheReplacement() {
 		NetworkListener listener = start(false);
 		FakeConnection original = new FakeConnection(null);

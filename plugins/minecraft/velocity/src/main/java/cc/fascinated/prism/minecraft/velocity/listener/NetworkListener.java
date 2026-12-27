@@ -18,6 +18,7 @@ import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
 import java.net.InetSocketAddress;
 import java.util.OptionalInt;
 import java.util.function.BooleanSupplier;
+import net.kyori.adventure.text.TranslatableComponent;
 
 /**
  * Translates Velocity's player events into the shared proxy session tracking.
@@ -78,7 +79,8 @@ public final class NetworkListener {
 
 	@Subscribe(priority = Short.MIN_VALUE)
 	public void onKick(KickedFromServerEvent event) {
-		sessions.onKick(event.getPlayer(), event.getResult() instanceof KickedFromServerEvent.DisconnectPlayer);
+		String translationKey = event.getServerKickReason().orElse(null) instanceof TranslatableComponent reason ? reason.key() : null;
+		sessions.onKick(event.getPlayer(), event.getResult() instanceof KickedFromServerEvent.DisconnectPlayer, translationKey);
 	}
 
 	@Subscribe

@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import net.md_5.bungee.api.chat.TranslatableComponent;
 import net.md_5.bungee.api.config.ServerInfo;
 import net.md_5.bungee.api.connection.PendingConnection;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
@@ -22,6 +23,7 @@ import net.md_5.bungee.api.connection.Server;
 import net.md_5.bungee.api.event.PlayerDisconnectEvent;
 import net.md_5.bungee.api.event.PluginMessageEvent;
 import net.md_5.bungee.api.event.PostLoginEvent;
+import net.md_5.bungee.api.event.ServerKickEvent;
 import net.md_5.bungee.api.event.ServerSwitchEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -79,6 +81,19 @@ final class NetworkListenerTest {
 
 		assertEquals(List.of("network.join", "network.quit"), points().stream().map(Point::name).toList());
 		assertEquals("proxy_shutdown", points().getLast().properties().get("reason"));
+	}
+
+	@Test
+	void regressionABackendTimeoutKickIsReportedAsTimedOut() {
+		NetworkListener listener = start();
+		ProxiedPlayer player = player();
+		enter(listener, player);
+
+		listener.onServerKick(new ServerKickEvent(player, null, new TranslatableComponent("disconnect.timeout"), null,
+			ServerKickEvent.State.CONNECTED));
+		listener.onPlayerDisconnect(new PlayerDisconnectEvent(player));
+
+		assertEquals("timed_out", points().getLast().properties().get("reason"));
 	}
 
 	private NetworkListener start() {
