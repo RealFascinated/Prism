@@ -16,9 +16,9 @@ import cc.fascinated.prism.analytics.clickhouse.maintenance.ProjectEventMaintena
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.dto.RejectedMetric;
 import cc.fascinated.prism.analytics.ingest.model.ResolvedMetrics;
-import cc.fascinated.prism.analytics.ingest.validation.MetricFingerprints;
-import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
-import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
+import cc.fascinated.prism.analytics.ingest.validation.metric.MetricFingerprints;
+import cc.fascinated.prism.analytics.ingest.validation.metric.MetricKind;
+import cc.fascinated.prism.analytics.ingest.validation.metric.ValidatedMetric;
 import cc.fascinated.prism.analytics.metrics.service.MetricKindRegistry;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import com.clickhouse.client.api.Client;

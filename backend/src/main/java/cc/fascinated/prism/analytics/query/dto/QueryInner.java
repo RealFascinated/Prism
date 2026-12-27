@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.query.dto;
 
-import cc.fascinated.prism.analytics.query.compiler.shared.Aggregation;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.Aggregation;
 import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;

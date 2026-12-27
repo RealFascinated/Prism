@@ -2,9 +2,9 @@ package cc.fascinated.prism.platform.mcp.config;
 
 import cc.fascinated.prism.identity.token.service.AccessTokenService;
 import cc.fascinated.prism.platform.mcp.auth.McpAuthFilter;
-import cc.fascinated.prism.platform.mcp.support.McpAuth;
-import cc.fascinated.prism.platform.mcp.support.McpScopeEnforcement;
-import cc.fascinated.prism.platform.mcp.support.McpToolVisibility;
+import cc.fascinated.prism.platform.mcp.auth.McpAuth;
+import cc.fascinated.prism.platform.mcp.auth.McpScopeEnforcement;
+import cc.fascinated.prism.platform.mcp.auth.McpToolVisibility;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;

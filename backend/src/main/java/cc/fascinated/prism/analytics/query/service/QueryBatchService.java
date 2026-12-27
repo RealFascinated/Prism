@@ -2,10 +2,10 @@ package cc.fascinated.prism.analytics.query.service;
 
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
 import cc.fascinated.prism.analytics.query.config.QueryBatchProperties;
-import cc.fascinated.prism.analytics.query.dto.BatchQueryError;
-import cc.fascinated.prism.analytics.query.dto.BatchQueryRequest;
-import cc.fascinated.prism.analytics.query.dto.BatchQueryResponse;
-import cc.fascinated.prism.analytics.query.dto.BatchQueryResult;
+import cc.fascinated.prism.analytics.query.dto.batch.BatchQueryError;
+import cc.fascinated.prism.analytics.query.dto.batch.BatchQueryRequest;
+import cc.fascinated.prism.analytics.query.dto.batch.BatchQueryResponse;
+import cc.fascinated.prism.analytics.query.dto.batch.BatchQueryResult;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.tenancy.project.model.ProjectView;

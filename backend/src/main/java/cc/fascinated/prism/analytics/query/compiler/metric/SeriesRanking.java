@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.query.compiler.metric;
 
-import cc.fascinated.prism.analytics.query.compiler.shared.Aggregation;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.Aggregation;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryColumns;
 import java.util.ArrayList;
 import java.util.List;

@@ -1,13 +1,16 @@
 import type { QueryClient } from "@tanstack/react-query"
 import { createFileRoute, notFound } from "@tanstack/react-router"
-import { ProjectNotFound } from "@/components/project-not-found"
-import { setServerLabels } from "@/components/games/minecraft"
-import { findBySlug } from "@/lib/project-lookup"
-import { projectPackQuery, projectTypesQuery } from "@/lib/queries/packs"
-import { dashboardsQuery } from "@/lib/queries/dashboards"
-import { projectsQuery } from "@/lib/queries/orgs"
+import { ProjectNotFound } from "@/components/shell/project-not-found"
+import { setServerLabels } from "@/components/games/minecraft/servers/server-labels"
+import { findBySlug } from "@/lib/project/project-lookup"
+import {
+	projectPackQuery,
+	projectTypesQuery,
+} from "@/lib/queries/workspace/packs"
+import { dashboardsQuery } from "@/lib/queries/dashboard/dashboards"
+import { projectsQuery } from "@/lib/queries/workspace/orgs"
 import { eventNamesQuery } from "@/lib/queries/events"
-import { ensureAllMinecraftServers } from "@/lib/queries/servers"
+import { ensureAllMinecraftServers } from "@/lib/queries/servers/servers"
 
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug")({
 	beforeLoad: async ({ context, params }) => {

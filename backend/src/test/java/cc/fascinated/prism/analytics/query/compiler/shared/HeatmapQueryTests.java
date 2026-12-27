@@ -3,7 +3,8 @@ package cc.fascinated.prism.analytics.query.compiler.shared;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
+import cc.fascinated.prism.analytics.ingest.validation.metric.MetricKind;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.QuerySource;
 import cc.fascinated.prism.analytics.query.dto.QueryFilter;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.common.exception.ApiException;

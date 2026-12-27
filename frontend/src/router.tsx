@@ -1,7 +1,7 @@
 import { defaultShouldDehydrateQuery, QueryClient } from "@tanstack/react-query"
 import { createRouter as createTanStackRouter } from "@tanstack/react-router"
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query"
-import { ErrorPage, NotFoundPage } from "./components/error-page"
+import { ErrorPage, NotFoundPage } from "@/components/shell/error-page"
 import { routeTree } from "./routeTree.gen"
 
 /** Data fetched on the server is dehydrated into the page and counts as fresh for this long, so the first client render does not refetch it. */

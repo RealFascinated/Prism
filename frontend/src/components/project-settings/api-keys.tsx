@@ -2,19 +2,22 @@ import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import { toast } from "sonner"
 import type { components } from "@/api/schema"
-import { ConfirmDialog } from "@/components/confirm-dialog"
-import { CreateApiKeyDialog } from "@/components/create-api-key-dialog"
-import { SecretRevealDialog } from "@/components/secret-reveal-dialog"
-import { EmptyState } from "@/components/empty-state"
-import { SettingsList, SettingsSection } from "@/components/settings-section"
-import { SettingsRow } from "@/components/settings-row"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { CreateApiKeyDialog } from "@/components/project/create-api-key-dialog"
+import { SecretRevealDialog } from "@/components/shared/secret-reveal-dialog"
+import { EmptyState } from "@/components/shared/empty-state"
+import {
+	SettingsList,
+	SettingsSection,
+} from "@/components/shared/settings-section"
+import { SettingsRow } from "@/components/shared/settings-row"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { api } from "@/lib/api"
-import { requireOk } from "@/lib/api-request"
-import { apiKeysQuery } from "@/lib/queries/settings"
+import { api } from "@/lib/http/api"
+import { requireOk } from "@/lib/http/api-request"
+import { apiKeysQuery } from "@/lib/queries/workspace/settings"
 import { queryKeys } from "@/lib/queries/keys"
-import { Timestamp } from "@/components/timestamp"
+import { Timestamp } from "@/components/shared/timestamp"
 
 type ApiKey = components["schemas"]["ApiKeyResponse"]
 

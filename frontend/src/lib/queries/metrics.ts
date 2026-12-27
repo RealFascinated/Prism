@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query"
-import { api } from "../api"
-import { requireData } from "../api-request"
+import { api } from "@/lib/http/api"
+import { requireData } from "@/lib/http/api-request"
 import { queryKeys } from "./keys"
 
 export function metricsQuery(projectId: string, prefix = "", limit = 200) {

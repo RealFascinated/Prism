@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { useCallback, useEffect } from "react"
-import type { TimeAnchor } from "@/lib/time-anchor"
+import type { TimeAnchor } from "@/lib/format/time-anchor"
 
 /**
  * Refreshes a dashboard as a whole: the anchor moves to the present, then every panel that is on screen refetches in

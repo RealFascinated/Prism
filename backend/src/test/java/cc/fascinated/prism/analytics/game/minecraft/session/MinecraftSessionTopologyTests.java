@@ -3,10 +3,10 @@ package cc.fascinated.prism.analytics.game.minecraft.session;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
-import cc.fascinated.prism.analytics.actor.service.session.ReplayEvent;
-import cc.fascinated.prism.analytics.actor.service.session.ReplayEvent.Role;
+import cc.fascinated.prism.analytics.actor.service.session.replay.ReplayEvent;
+import cc.fascinated.prism.analytics.actor.service.session.replay.ReplayEvent.Role;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval;
-import cc.fascinated.prism.analytics.actor.service.session.SessionReplay;
+import cc.fascinated.prism.analytics.actor.service.session.replay.SessionReplay;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope;
 import cc.fascinated.prism.analytics.game.minecraft.server.repository.MinecraftServerRepository;
 import cc.fascinated.prism.analytics.game.minecraft.server.service.MinecraftServerService;

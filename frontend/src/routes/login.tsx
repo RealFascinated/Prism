@@ -4,9 +4,9 @@ import { createFileRoute, redirect, useRouter } from "@tanstack/react-router"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
-import { AuthCard } from "@/components/auth-card"
-import { AuthLink } from "@/components/auth-link"
-import { FormMessage } from "@/components/form-message"
+import { AuthCard } from "@/components/auth/auth-card"
+import { AuthLink } from "@/components/auth/auth-link"
+import { FormMessage } from "@/components/shared/form-message"
 import { Button } from "@/components/ui/button"
 import {
 	Field,
@@ -15,15 +15,18 @@ import {
 	FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { api } from "@/lib/api"
-import { ApiError, errorMessage } from "@/lib/api-error"
-import { requireData } from "@/lib/api-request"
+import { api } from "@/lib/http/api"
+import { ApiError, errorMessage } from "@/lib/http/api-error"
+import { requireData } from "@/lib/http/api-request"
 import { pageTitle } from "@/lib/page-title"
-import { currentUserQuery, setupStatusQuery } from "@/lib/queries/auth"
-import { loginSearchSchema } from "@/lib/session"
-import { TwoFactorStep } from "@/components/two-factor-step"
-import { twoFactorChallengeToken } from "@/lib/two-factor"
-import { useResendVerification } from "@/lib/use-resend-verification"
+import {
+	currentUserQuery,
+	setupStatusQuery,
+} from "@/lib/queries/workspace/auth"
+import { loginSearchSchema } from "@/lib/account/session"
+import { TwoFactorStep } from "@/components/auth/two-factor-step"
+import { twoFactorChallengeToken } from "@/lib/account/two-factor"
+import { useResendVerification } from "@/lib/account/use-resend-verification"
 
 const loginSchema = z.object({
 	email: z.string().min(1, "Enter your email.").max(254, "Email is too long."),

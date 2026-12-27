@@ -3,9 +3,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useRouter } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
-import { AuthCard } from "@/components/auth-card"
-import { AuthLink } from "@/components/auth-link"
-import { FormMessage } from "@/components/form-message"
+import { AuthCard } from "@/components/auth/auth-card"
+import { AuthLink } from "@/components/auth/auth-link"
+import { FormMessage } from "@/components/shared/form-message"
 import { Button } from "@/components/ui/button"
 import {
 	Field,
@@ -14,20 +14,20 @@ import {
 	FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { api } from "@/lib/api"
+import { api } from "@/lib/http/api"
 import {
 	ApiError,
 	errorMessage,
 	invalidLinkMessage,
 	toApiError,
-} from "@/lib/api-error"
-import { requireData, requireOk } from "@/lib/api-request"
-import { passwordSchema } from "@/lib/auth-schemas"
-import { acceptInvitePath } from "@/lib/invites"
+} from "@/lib/http/api-error"
+import { requireData, requireOk } from "@/lib/http/api-request"
+import { passwordSchema } from "@/lib/account/auth-schemas"
+import { acceptInvitePath } from "@/lib/account/invites"
 import { pageTitle } from "@/lib/page-title"
-import { currentUserQuery } from "@/lib/queries/auth"
-import { orgsQuery } from "@/lib/queries/orgs"
-import { loginUrl, tokenSearchSchema } from "@/lib/session"
+import { currentUserQuery } from "@/lib/queries/workspace/auth"
+import { orgsQuery } from "@/lib/queries/workspace/orgs"
+import { loginUrl, tokenSearchSchema } from "@/lib/account/session"
 
 const newAccountSchema = z.object({
 	name: z.string().trim().max(100, "Name must be 100 characters or fewer."),

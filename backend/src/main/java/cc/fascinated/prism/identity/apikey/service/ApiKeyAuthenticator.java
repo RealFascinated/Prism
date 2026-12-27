@@ -6,7 +6,7 @@ import cc.fascinated.prism.identity.apikey.model.ActiveApiKey;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyPrincipal;
 import cc.fascinated.prism.identity.apikey.repository.ApiKeyRepository;
 import cc.fascinated.prism.common.exception.ApiException;
-import cc.fascinated.prism.common.security.HashUtils;
+import cc.fascinated.prism.common.security.crypto.HashUtils;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;

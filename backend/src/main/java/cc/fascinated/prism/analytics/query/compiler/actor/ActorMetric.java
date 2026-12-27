@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.query.compiler.actor;
 
-import cc.fascinated.prism.analytics.query.compiler.shared.WireNamed;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.WireNamed;
 
 /**
  * A metric an actor query reports. Each metric belongs to one {@link ActorFamily}; a request mixes only metrics of one

@@ -3,12 +3,12 @@ import { useSuspenseQuery } from "@tanstack/react-query"
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { ChevronRightIcon } from "lucide-react"
 import { useState } from "react"
-import { CreateProjectDialog } from "@/components/create-project-dialog"
-import { EmptyState } from "@/components/empty-state"
+import { CreateProjectDialog } from "@/components/shell/create-project-dialog"
+import { EmptyState } from "@/components/shared/empty-state"
 import { Button } from "@/components/ui/button"
-import { PageHeader } from "@/components/page-header"
-import { ProjectIcon } from "@/components/project-icon"
-import { projectsQuery } from "@/lib/queries/orgs"
+import { PageHeader } from "@/components/shell/page-header"
+import { ProjectIcon } from "@/components/project/project-icon"
+import { projectsQuery } from "@/lib/queries/workspace/orgs"
 
 export const Route = createFileRoute("/_app/$orgSlug/")({
 	component: OrgPage,

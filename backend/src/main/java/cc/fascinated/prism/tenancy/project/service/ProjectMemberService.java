@@ -12,7 +12,7 @@ import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.persistence.ConstraintViolations;
 import cc.fascinated.prism.tenancy.org.model.OrgMemberId;
 import cc.fascinated.prism.tenancy.org.repository.OrgMemberRepository;
-import cc.fascinated.prism.tenancy.project.dto.ProjectMemberResponse;
+import cc.fascinated.prism.tenancy.project.dto.member.ProjectMemberResponse;
 import cc.fascinated.prism.tenancy.project.model.ProjectMemberId;
 import cc.fascinated.prism.tenancy.project.model.ProjectMemberRow;
 import cc.fascinated.prism.tenancy.project.model.ProjectRole;

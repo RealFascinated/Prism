@@ -1,7 +1,7 @@
 package cc.fascinated.prism.analytics.ingest.model;
 
-import cc.fascinated.prism.analytics.ingest.validation.MetricFingerprints;
-import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
+import cc.fascinated.prism.analytics.ingest.validation.metric.MetricFingerprints;
+import cc.fascinated.prism.analytics.ingest.validation.metric.MetricKind;
 import java.util.SortedMap;
 
 /**

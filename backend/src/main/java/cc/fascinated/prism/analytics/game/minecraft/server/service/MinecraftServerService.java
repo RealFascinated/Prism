@@ -2,7 +2,7 @@ package cc.fascinated.prism.analytics.game.minecraft.server.service;
 
 import cc.fascinated.prism.analytics.actor.service.maintenance.PartitionResolver;
 import cc.fascinated.prism.analytics.game.minecraft.MinecraftProjects;
-import cc.fascinated.prism.analytics.query.compiler.shared.ServerScopeResolver;
+import cc.fascinated.prism.analytics.query.compiler.shared.server.ServerScopeResolver;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.DeleteMinecraftServerRequest;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerRequest;
 import cc.fascinated.prism.analytics.game.minecraft.server.dto.MinecraftServerRequest.ProxyLink;

@@ -1,7 +1,7 @@
 package cc.fascinated.prism.platform.mcp.prompt;
 
 import cc.fascinated.prism.identity.token.model.AccessTokenScope;
-import cc.fascinated.prism.platform.mcp.support.RequiresScope;
+import cc.fascinated.prism.platform.mcp.auth.RequiresScope;
 import io.modelcontextprotocol.common.McpTransportContext;
 import org.springframework.ai.mcp.annotation.McpArg;
 import org.springframework.ai.mcp.annotation.McpPrompt;

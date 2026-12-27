@@ -1,5 +1,5 @@
 import { useMemo, useRef } from "react"
-import { createTimeAnchor, type TimeAnchor } from "@/lib/time-anchor"
+import { createTimeAnchor, type TimeAnchor } from "@/lib/format/time-anchor"
 
 /**
  * A dashboard's time anchor: `initialMs` (the time the page was loaded at) at first, and a new one at the present

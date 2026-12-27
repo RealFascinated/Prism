@@ -2,6 +2,10 @@ package cc.fascinated.prism.analytics.query.compiler.shared;
 
 import static cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors.invalid;
 
+import cc.fascinated.prism.analytics.query.compiler.shared.model.Aggregation;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.RatePer;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.SortDirection;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.WireNamed;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.QueryMetric;
 import cc.fascinated.prism.analytics.query.dto.QueryOrder;

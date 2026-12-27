@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query"
-import { api } from "../api"
-import { requireData } from "../api-request"
+import { api } from "@/lib/http/api"
+import { requireData } from "@/lib/http/api-request"
 import { queryKeys } from "./keys"
 
 /** How far back the recent event count looks. */

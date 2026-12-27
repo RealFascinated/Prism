@@ -11,6 +11,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import cc.fascinated.prism.analytics.query.compiler.actor.daily.ActorDailyCounts;
+import cc.fascinated.prism.analytics.query.compiler.actor.daily.ActorDayResult;
+import cc.fascinated.prism.analytics.query.compiler.actor.retention.ActorCohortCount;
+import cc.fascinated.prism.analytics.query.compiler.actor.retention.ActorCohortResult;
+import cc.fascinated.prism.analytics.query.compiler.actor.retention.ActorWholeRangeRetention;
+
 class ActorResultsTests {
 
 	private static final LocalDate HISTORY_FROM = LocalDate.parse("2025-12-01");

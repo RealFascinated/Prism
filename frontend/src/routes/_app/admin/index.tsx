@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { GeoStatusPanel } from "@/components/geo-status-panel"
-import { PageHeader } from "@/components/page-header"
+import { GeoStatusPanel } from "@/components/admin/geo-status-panel"
+import { PageHeader } from "@/components/shell/page-header"
 import { pageTitle } from "@/lib/page-title"
-import { adminGeoStatusQuery } from "@/lib/queries/admin"
+import { adminGeoStatusQuery } from "@/lib/queries/workspace/admin"
 
 export const Route = createFileRoute("/_app/admin/")({
 	head: () => ({ meta: [{ title: pageTitle("Overview") }] }),

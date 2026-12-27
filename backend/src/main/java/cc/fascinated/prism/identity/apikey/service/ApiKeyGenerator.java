@@ -1,7 +1,7 @@
 package cc.fascinated.prism.identity.apikey.service;
 
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
-import cc.fascinated.prism.common.security.SecureTokens;
+import cc.fascinated.prism.common.security.crypto.SecureTokens;
 import java.util.regex.Pattern;
 
 /**

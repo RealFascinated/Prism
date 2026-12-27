@@ -5,9 +5,9 @@ import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { z } from "zod"
 import type { components } from "@/api/schema"
-import { FormMessage } from "@/components/form-message"
+import { FormMessage } from "@/components/shared/form-message"
 import { IconField } from "@/components/project-settings/icon-field"
-import { SettingsSection } from "@/components/settings-section"
+import { SettingsSection } from "@/components/shared/settings-section"
 import { Button } from "@/components/ui/button"
 import {
 	Field,
@@ -17,10 +17,10 @@ import {
 	FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { api } from "@/lib/api"
-import { requireOk } from "@/lib/api-request"
-import { errorMessage } from "@/lib/api-error"
-import { nameSchema, slugSchema } from "@/lib/slug"
+import { api } from "@/lib/http/api"
+import { requireOk } from "@/lib/http/api-request"
+import { errorMessage } from "@/lib/http/api-error"
+import { nameSchema, slugSchema } from "@/lib/format/slug"
 import { queryKeys } from "@/lib/queries/keys"
 
 const schema = z.object({

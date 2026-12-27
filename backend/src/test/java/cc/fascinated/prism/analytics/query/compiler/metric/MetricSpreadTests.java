@@ -3,10 +3,10 @@ package cc.fascinated.prism.analytics.query.compiler.metric;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
+import cc.fascinated.prism.analytics.ingest.validation.metric.MetricKind;
 import cc.fascinated.prism.analytics.query.compiler.shared.CompiledQuery;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryCompiler;
-import cc.fascinated.prism.analytics.query.compiler.shared.QuerySource;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.QuerySource;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.support.ClickHouseTestDatabase;
 import cc.fascinated.prism.support.QueryCompilers;

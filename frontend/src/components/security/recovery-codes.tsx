@@ -1,7 +1,10 @@
 import { DownloadIcon } from "lucide-react"
-import { CopyButton } from "@/components/copy-button"
+import { CopyButton } from "@/components/shared/copy-button"
 import { Button } from "@/components/ui/button"
-import { recoveryCodesFileName, recoveryCodesFileText } from "@/lib/two-factor"
+import {
+	recoveryCodesFileName,
+	recoveryCodesFileText,
+} from "@/lib/account/two-factor"
 
 function downloadCodes(codes: string[]) {
 	const url = URL.createObjectURL(

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { PageHeader } from "@/components/page-header"
+import { PageHeader } from "@/components/shell/page-header"
 import { TwoFactorSection } from "@/components/security/two-factor-section"
-import { twoFactorStatusQuery } from "@/lib/queries/auth"
+import { twoFactorStatusQuery } from "@/lib/queries/workspace/auth"
 import { pageTitle } from "@/lib/page-title"
 
 export const Route = createFileRoute("/_app/account")({

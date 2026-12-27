@@ -1,11 +1,11 @@
 import { pageTitle } from "@/lib/page-title"
 import { useNavigate, createFileRoute } from "@tanstack/react-router"
-import { ProjectNotFound } from "@/components/project-not-found"
-import { ProjectOverview } from "@/components/project-overview"
-import { dashboardSearchSchema } from "@/lib/queries/dashboard-page"
-import { overviewDashboardQuery } from "@/lib/queries/dashboards"
+import { ProjectNotFound } from "@/components/shell/project-not-found"
+import { ProjectOverview } from "@/components/project/project-overview"
+import { dashboardSearchSchema } from "@/lib/queries/dashboard/dashboard-page"
+import { overviewDashboardQuery } from "@/lib/queries/dashboard/dashboards"
 import { prefetchPageData } from "@/lib/queries/prefetch"
-import { useProject } from "@/lib/use-project"
+import { useProject } from "@/lib/project/use-project"
 import { replaceSearchPatcher } from "@/lib/replace-search"
 
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/overview")({

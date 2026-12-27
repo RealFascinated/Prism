@@ -1,10 +1,10 @@
 import { useMutation } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
-import { AuthCard } from "@/components/auth-card"
-import { AuthLink } from "@/components/auth-link"
-import { EmailForm } from "@/components/email-form"
-import { api } from "@/lib/api"
-import { requireOk } from "@/lib/api-request"
+import { AuthCard } from "@/components/auth/auth-card"
+import { AuthLink } from "@/components/auth/auth-link"
+import { EmailForm } from "@/components/auth/email-form"
+import { api } from "@/lib/http/api"
+import { requireOk } from "@/lib/http/api-request"
 import { pageTitle } from "@/lib/page-title"
 
 export const Route = createFileRoute("/forgot-password")({

@@ -2,11 +2,11 @@ package cc.fascinated.prism.platform.mcp.support;
 
 import cc.fascinated.prism.analytics.dashboard.dto.DashboardResponse;
 import cc.fascinated.prism.analytics.dashboard.layout.DashboardPanels;
-import cc.fascinated.prism.analytics.query.compiler.shared.Aggregation;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.Aggregation;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryCompiler;
-import cc.fascinated.prism.platform.mcp.dto.McpDashboardOutline;
-import cc.fascinated.prism.platform.mcp.dto.McpPanelOutline;
-import cc.fascinated.prism.platform.mcp.dto.McpVariable;
+import cc.fascinated.prism.platform.mcp.dto.dashboard.McpDashboardOutline;
+import cc.fascinated.prism.platform.mcp.dto.dashboard.McpPanelOutline;
+import cc.fascinated.prism.platform.mcp.dto.dashboard.McpVariable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;

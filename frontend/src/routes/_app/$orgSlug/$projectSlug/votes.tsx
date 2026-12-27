@@ -1,12 +1,12 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { VotesPage } from "@/components/games/minecraft/votes-page"
-import { MinecraftOnboardingGate } from "@/components/games/minecraft/onboarding-card"
-import { projectIsAdmin } from "@/lib/entities"
+import { VotesPage } from "@/components/games/minecraft/votes/votes-page"
+import { MinecraftOnboardingGate } from "@/components/games/minecraft/setup/onboarding-card"
+import { projectIsAdmin } from "@/lib/project/entities"
 import { pageTitle } from "@/lib/page-title"
-import { guardPackPage } from "@/lib/pack-pages"
-import { prefetchVotesPage } from "@/lib/queries/minecraft-prefetch"
+import { guardPackPage } from "@/lib/games/pack-pages"
+import { prefetchVotesPage } from "@/lib/queries/games/minecraft-prefetch"
 import { prefetchPageData } from "@/lib/queries/prefetch"
-import { votesSearchSchema } from "@/lib/queries/votes"
+import { votesSearchSchema } from "@/lib/queries/servers/votes"
 import { replaceSearchPatcher } from "@/lib/replace-search"
 
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/votes")({

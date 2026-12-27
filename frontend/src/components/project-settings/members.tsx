@@ -7,13 +7,16 @@ import {
 import { useState } from "react"
 import { toast } from "sonner"
 import type { components } from "@/api/schema"
-import { FormDialog } from "@/components/form-dialog"
-import { useLocale } from "@/components/locale-provider"
-import { ConfirmDialog } from "@/components/confirm-dialog"
-import { EmptyState } from "@/components/empty-state"
-import { RoleSelect, roleLabel } from "@/components/role-select"
-import { SettingsList, SettingsSection } from "@/components/settings-section"
-import { SettingsRow } from "@/components/settings-row"
+import { FormDialog } from "@/components/shared/form-dialog"
+import { useLocale } from "@/components/providers/locale-provider"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { EmptyState } from "@/components/shared/empty-state"
+import { RoleSelect, roleLabel } from "@/components/shared/role-select"
+import {
+	SettingsList,
+	SettingsSection,
+} from "@/components/shared/settings-section"
+import { SettingsRow } from "@/components/shared/settings-row"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -24,12 +27,15 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select"
-import { api } from "@/lib/api"
-import { errorMessage } from "@/lib/api-error"
-import { requireOk } from "@/lib/api-request"
-import { formatDate } from "@/lib/format"
-import { projectRoles } from "@/lib/invites"
-import { orgMembersQuery, projectMembersQuery } from "@/lib/queries/settings"
+import { api } from "@/lib/http/api"
+import { errorMessage } from "@/lib/http/api-error"
+import { requireOk } from "@/lib/http/api-request"
+import { formatDate } from "@/lib/format/format"
+import { projectRoles } from "@/lib/account/invites"
+import {
+	orgMembersQuery,
+	projectMembersQuery,
+} from "@/lib/queries/workspace/settings"
 import { queryKeys } from "@/lib/queries/keys"
 
 type ProjectRole = NonNullable<

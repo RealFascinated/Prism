@@ -1,6 +1,6 @@
 package cc.fascinated.prism.identity.access.service;
 
-import cc.fascinated.prism.tenancy.project.dto.ProjectSummary;
+import cc.fascinated.prism.tenancy.project.dto.lookup.ProjectSummary;
 import cc.fascinated.prism.tenancy.project.model.ProjectRole;
 
 /**

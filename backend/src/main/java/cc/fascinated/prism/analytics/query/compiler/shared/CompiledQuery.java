@@ -3,6 +3,11 @@ package cc.fascinated.prism.analytics.query.compiler.shared;
 import java.util.List;
 import java.util.Map;
 
+import cc.fascinated.prism.analytics.query.compiler.shared.model.Aggregation;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.QueryInterval;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.QuerySource;
+import cc.fascinated.prism.analytics.query.compiler.shared.window.QueryWindow;
+
 /**
  * A query ready to run, plus what is needed to turn its rows into a response.
  *

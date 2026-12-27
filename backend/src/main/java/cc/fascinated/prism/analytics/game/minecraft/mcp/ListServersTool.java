@@ -5,9 +5,9 @@ import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServer
 import cc.fascinated.prism.analytics.game.minecraft.server.service.MinecraftServerService;
 import cc.fascinated.prism.identity.token.model.AccessTokenScope;
 import cc.fascinated.prism.platform.mcp.support.McpArguments;
-import cc.fascinated.prism.platform.mcp.support.McpCall;
+import cc.fascinated.prism.platform.mcp.auth.McpCall;
 import cc.fascinated.prism.platform.mcp.support.McpJson;
-import cc.fascinated.prism.platform.mcp.support.RequiresScope;
+import cc.fascinated.prism.platform.mcp.auth.RequiresScope;
 import io.modelcontextprotocol.common.McpTransportContext;
 import java.util.List;
 import java.util.UUID;

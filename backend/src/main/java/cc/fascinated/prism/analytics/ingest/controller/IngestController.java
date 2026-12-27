@@ -2,7 +2,7 @@ package cc.fascinated.prism.analytics.ingest.controller;
 
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.web.ApiPaths;
-import cc.fascinated.prism.common.web.ClientIpResolver;
+import cc.fascinated.prism.common.web.ip.ClientIpResolver;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyPrincipal;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;

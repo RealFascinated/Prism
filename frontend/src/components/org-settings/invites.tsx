@@ -7,32 +7,35 @@ import {
 import { useState } from "react"
 import { toast } from "sonner"
 import type { components } from "@/api/schema"
-import { FormDialog } from "@/components/form-dialog"
-import { ConfirmDialog } from "@/components/confirm-dialog"
-import { EmptyState } from "@/components/empty-state"
-import { useLocale } from "@/components/locale-provider"
-import { RoleSelect, roleLabel } from "@/components/role-select"
-import { SettingsList, SettingsSection } from "@/components/settings-section"
-import { SettingsRow } from "@/components/settings-row"
+import { FormDialog } from "@/components/shared/form-dialog"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { EmptyState } from "@/components/shared/empty-state"
+import { useLocale } from "@/components/providers/locale-provider"
+import { RoleSelect, roleLabel } from "@/components/shared/role-select"
+import {
+	SettingsList,
+	SettingsSection,
+} from "@/components/shared/settings-section"
+import { SettingsRow } from "@/components/shared/settings-row"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
-import { api } from "@/lib/api"
-import { errorMessage } from "@/lib/api-error"
-import { requireData, requireOk } from "@/lib/api-request"
-import { formatDate } from "@/lib/format"
+import { api } from "@/lib/http/api"
+import { errorMessage } from "@/lib/http/api-error"
+import { requireData, requireOk } from "@/lib/http/api-request"
+import { formatDate } from "@/lib/format/format"
 import {
 	projectRoles,
 	toProjectGrants,
 	type InviteOrgRole,
 	type ProjectAccess,
 	type ProjectGrantRole,
-} from "@/lib/invites"
+} from "@/lib/account/invites"
 import { queryKeys } from "@/lib/queries/keys"
-import { projectsQuery } from "@/lib/queries/orgs"
-import { orgInvitesQuery } from "@/lib/queries/settings"
+import { projectsQuery } from "@/lib/queries/workspace/orgs"
+import { orgInvitesQuery } from "@/lib/queries/workspace/settings"
 
 type Invite = components["schemas"]["InviteResponse"]
 

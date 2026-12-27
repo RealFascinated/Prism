@@ -1,17 +1,20 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { useState } from "react"
-import { AuditLogTable } from "@/components/audit-log-table"
-import { OptionSelect } from "@/components/option-select"
-import { SettingsSection } from "@/components/settings-section"
-import { TimeRangePicker } from "@/components/time-range-picker"
+import { AuditLogTable } from "@/components/org-settings/audit-log-table"
+import { OptionSelect } from "@/components/shared/option-select"
+import { SettingsSection } from "@/components/shared/settings-section"
+import { TimeRangePicker } from "@/components/shared/time-range-picker"
 import {
 	type AuditCategory,
 	auditCategories,
 	auditCategoryOptions,
-} from "@/lib/audit"
-import { projectsQuery } from "@/lib/queries/orgs"
-import { orgAuditEventsQuery, orgMembersQuery } from "@/lib/queries/settings"
-import type { TimeRange } from "@/lib/time-range"
+} from "@/lib/project/audit"
+import { projectsQuery } from "@/lib/queries/workspace/orgs"
+import {
+	orgAuditEventsQuery,
+	orgMembersQuery,
+} from "@/lib/queries/workspace/settings"
+import type { TimeRange } from "@/lib/format/time-range"
 
 const anyValue = "all"
 

@@ -4,12 +4,15 @@ import {
 	redirect,
 	useMatches,
 } from "@tanstack/react-router"
-import { AppHeader } from "@/components/app-header"
-import { AppSidebar } from "@/components/app-sidebar"
+import { AppHeader } from "@/components/shell/app-header"
+import { AppSidebar } from "@/components/shell/app-sidebar"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
-import { isInstanceAdmin } from "@/lib/entities"
-import { currentUserQuery, setupStatusQuery } from "@/lib/queries/auth"
-import { orgsQuery } from "@/lib/queries/orgs"
+import { isInstanceAdmin } from "@/lib/project/entities"
+import {
+	currentUserQuery,
+	setupStatusQuery,
+} from "@/lib/queries/workspace/auth"
+import { orgsQuery } from "@/lib/queries/workspace/orgs"
 
 export const Route = createFileRoute("/_app")({
 	beforeLoad: async ({ context, location }) => {

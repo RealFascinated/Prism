@@ -6,18 +6,18 @@ import {
 } from "@tanstack/react-router"
 import { Suspense, lazy } from "react"
 
-import { NotFoundPage } from "@/components/error-page"
-import { LocaleProvider } from "@/components/locale-provider"
-import { ThemeProvider } from "@/components/theme-provider"
-import { Toaster } from "@/components/toaster"
+import { NotFoundPage } from "@/components/shell/error-page"
+import { LocaleProvider } from "@/components/providers/locale-provider"
+import { ThemeProvider } from "@/components/providers/theme-provider"
+import { Toaster } from "@/components/providers/toaster"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { getRequestLocale } from "@/lib/locale"
+import { getRequestLocale } from "@/lib/format/locale"
 import { pageTitle } from "@/lib/page-title"
 import { getPublicOrigin } from "@/lib/origin"
 import { getSavedTheme, systemThemeScript } from "@/lib/theme"
 import appCss from "../styles.css?url"
 
-const DevTools = lazy(() => import("@/components/dev-tools"))
+const DevTools = lazy(() => import("@/components/shell/dev-tools"))
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 	{

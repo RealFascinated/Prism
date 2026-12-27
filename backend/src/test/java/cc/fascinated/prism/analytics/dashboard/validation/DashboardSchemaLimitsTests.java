@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
-import cc.fascinated.prism.analytics.query.service.ActorQueryService;
+import cc.fascinated.prism.analytics.query.service.actor.ActorQueryService;
 import cc.fascinated.prism.support.QueryCompilers;
 import java.time.Clock;
 import java.time.Instant;

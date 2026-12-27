@@ -1,9 +1,16 @@
 package cc.fascinated.prism.analytics.query.dto;
 
-import cc.fascinated.prism.analytics.query.compiler.shared.Aggregation;
-import cc.fascinated.prism.analytics.query.compiler.shared.QueryInterval;
-import cc.fascinated.prism.analytics.query.compiler.shared.QuerySource;
-import cc.fascinated.prism.analytics.query.compiler.shared.RatePer;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.Aggregation;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.QueryInterval;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.QuerySource;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.RatePer;
+import cc.fascinated.prism.analytics.query.dto.actor.ActorDistributionRequest;
+import cc.fascinated.prism.analytics.query.dto.actor.ActorSampleRequest;
+import cc.fascinated.prism.analytics.query.dto.actor.QueryAcquisitionValue;
+import cc.fascinated.prism.analytics.query.dto.actor.QueryCohort;
+import cc.fascinated.prism.analytics.query.dto.actor.QueryPresence;
+import cc.fascinated.prism.analytics.query.dto.retention.CohortMatrixRequest;
+import cc.fascinated.prism.analytics.query.dto.segment.SegmentComparisonRequest;
 import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;

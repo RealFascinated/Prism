@@ -1,13 +1,13 @@
 import { pageTitle } from "@/lib/page-title"
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { useState } from "react"
-import { CreateOrgDialog } from "@/components/create-org-dialog"
-import { EmptyState } from "@/components/empty-state"
+import { CreateOrgDialog } from "@/components/shell/create-org-dialog"
+import { EmptyState } from "@/components/shared/empty-state"
 import { Button } from "@/components/ui/button"
-import { orgLandingTarget } from "@/lib/org-landing"
-import { resolveOrgSlug } from "@/lib/project-lookup"
-import { orgsQuery } from "@/lib/queries/orgs"
-import { readRememberedOrg } from "@/lib/selected-project"
+import { orgLandingTarget } from "@/lib/project/org-landing"
+import { resolveOrgSlug } from "@/lib/project/project-lookup"
+import { orgsQuery } from "@/lib/queries/workspace/orgs"
+import { readRememberedOrg } from "@/lib/project/selected-project"
 
 export const Route = createFileRoute("/_app/")({
 	head: () => ({ meta: [{ title: pageTitle("Home") }] }),

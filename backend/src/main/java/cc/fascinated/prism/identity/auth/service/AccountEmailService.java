@@ -1,6 +1,8 @@
 package cc.fascinated.prism.identity.auth.service;
 
 import cc.fascinated.prism.identity.auth.config.AuthProperties;
+import cc.fascinated.prism.identity.auth.service.throttle.AttemptThrottle;
+import cc.fascinated.prism.identity.auth.service.throttle.LoginLockout;
 import cc.fascinated.prism.platform.audit.model.AuditAction;
 import cc.fascinated.prism.platform.audit.model.AuditEvent;
 import cc.fascinated.prism.platform.audit.model.AuditTargetType;

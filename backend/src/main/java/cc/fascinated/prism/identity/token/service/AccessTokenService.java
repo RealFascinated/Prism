@@ -2,8 +2,8 @@ package cc.fascinated.prism.identity.token.service;
 
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.persistence.ConstraintViolations;
-import cc.fascinated.prism.common.security.HashUtils;
-import cc.fascinated.prism.common.security.SecureTokens;
+import cc.fascinated.prism.common.security.crypto.HashUtils;
+import cc.fascinated.prism.common.security.crypto.SecureTokens;
 import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.ProjectPermission;
 import cc.fascinated.prism.identity.auth.config.AuthProperties;

@@ -6,6 +6,9 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
+import cc.fascinated.prism.analytics.query.compiler.shared.model.Aggregation;
+import cc.fascinated.prism.analytics.query.compiler.shared.window.QueryWindow;
+
 /**
  * Reads reductions of events from {@code events_hourly}, which keeps one row per project, event name and hour with the
  * event count, value count, value sum, value minimum and maximum and the first and last event time.

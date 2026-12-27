@@ -2,7 +2,7 @@ package cc.fascinated.prism.tenancy.project.repository;
 
 import cc.fascinated.prism.identity.user.UserRole;
 import cc.fascinated.prism.tenancy.org.model.OrgRole;
-import cc.fascinated.prism.tenancy.project.dto.ProjectAccessLookup;
+import cc.fascinated.prism.tenancy.project.dto.lookup.ProjectAccessLookup;
 import cc.fascinated.prism.tenancy.project.model.ProjectRole;
 import java.sql.ResultSet;
 import java.sql.SQLException;

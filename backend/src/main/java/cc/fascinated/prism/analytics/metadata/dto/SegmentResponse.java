@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.metadata.dto;
 
-import cc.fascinated.prism.analytics.query.compiler.actor.SegmentNode;
+import cc.fascinated.prism.analytics.query.compiler.actor.segment.SegmentNode;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 import java.util.UUID;

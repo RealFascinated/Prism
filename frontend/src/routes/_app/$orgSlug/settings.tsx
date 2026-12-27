@@ -6,10 +6,13 @@ import { OrgDangerZone } from "@/components/org-settings/danger-zone"
 import { OrgGeneralSection } from "@/components/org-settings/general"
 import { OrgInvitesSection } from "@/components/org-settings/invites"
 import { OrgMembersSection } from "@/components/org-settings/members"
-import { PageHeader } from "@/components/page-header"
-import { SectionTabs } from "@/components/section-tabs"
-import { orgCanEdit, orgIsOwner } from "@/lib/entities"
-import { orgInvitesQuery, orgMembersQuery } from "@/lib/queries/settings"
+import { PageHeader } from "@/components/shell/page-header"
+import { SectionTabs } from "@/components/shell/section-tabs"
+import { orgCanEdit, orgIsOwner } from "@/lib/project/entities"
+import {
+	orgInvitesQuery,
+	orgMembersQuery,
+} from "@/lib/queries/workspace/settings"
 
 const sections = [
 	{ value: "general", label: "General" },

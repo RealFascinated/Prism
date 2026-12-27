@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.ingest.commit;
 
-import cc.fascinated.prism.common.security.HashUtils;
+import cc.fascinated.prism.common.security.crypto.HashUtils;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.util.UUID;

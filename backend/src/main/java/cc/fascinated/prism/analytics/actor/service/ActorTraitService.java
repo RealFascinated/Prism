@@ -2,7 +2,7 @@ package cc.fascinated.prism.analytics.actor.service;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.repository.ActorTraitRepository;
-import cc.fascinated.prism.analytics.ingest.validation.ActorContextValidator;
+import cc.fascinated.prism.analytics.ingest.validation.actor.ActorContextValidator;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
 import cc.fascinated.prism.common.exception.ApiException;
 import java.time.Instant;

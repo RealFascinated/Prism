@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { MetricList } from "@/components/metric-list"
-import { ProjectNotFound } from "@/components/project-not-found"
+import { MetricList } from "@/components/metrics/metric-list"
+import { ProjectNotFound } from "@/components/shell/project-not-found"
 import { pageTitle } from "@/lib/page-title"
-import { useProject } from "@/lib/use-project"
+import { useProject } from "@/lib/project/use-project"
 
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/metrics/")({
 	staticData: { fullWidth: true },

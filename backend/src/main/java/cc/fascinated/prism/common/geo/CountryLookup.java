@@ -1,6 +1,6 @@
 package cc.fascinated.prism.common.geo;
 
-import cc.fascinated.prism.common.web.IpLiterals;
+import cc.fascinated.prism.common.web.ip.IpLiterals;
 import java.net.InetAddress;
 import java.util.Optional;
 import org.springframework.stereotype.Component;

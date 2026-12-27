@@ -1,0 +1,88 @@
+import { describe, expect, test } from "bun:test"
+import {
+	displayPanels,
+	firstScreenDataPanels,
+	groupIntoSections,
+} from "@/lib/dashboard/dashboard-rows"
+import type { DataPanel } from "@/lib/dashboard/dashboards"
+import { dataPanel, rowPanel } from "@/lib/test-support"
+
+const panel = (id: string, x: number, y: number, h = 4): DataPanel =>
+	dataPanel(id, { x, y, w: 6, h })
+
+const ids = (panels: { id: string }[]) => panels.map((entry) => entry.id)
+
+describe("groupIntoSections", () => {
+	test("puts panels above the first row in leading and the rest under their row", () => {
+		const sections = groupIntoSections([
+			panel("c", 0, 6),
+			rowPanel("r1", 4),
+			panel("a", 0, 0),
+			panel("d", 6, 6),
+			rowPanel("r2", 10),
+			panel("e", 0, 11),
+		])
+		expect(ids(sections.leading)).toEqual(["a"])
+		expect(sections.rows.map((section) => section.row.id)).toEqual(["r1", "r2"])
+		expect(ids(sections.rows[0].panels)).toEqual(["c", "d"])
+		expect(ids(sections.rows[1].panels)).toEqual(["e"])
+	})
+
+	test("lists a row before a panel on the same line", () => {
+		const sections = groupIntoSections([panel("a", 0, 3), rowPanel("r", 3)])
+		expect(ids(sections.rows[0].panels)).toEqual(["a"])
+	})
+})
+
+describe("displayPanels", () => {
+	const layout = [
+		panel("top", 0, 0),
+		rowPanel("r1", 4),
+		panel("a", 0, 5),
+		panel("b", 6, 5),
+		panel("c", 0, 9),
+		rowPanel("r2", 13),
+		panel("d", 0, 14),
+	]
+
+	test("hides the members of a collapsed row and closes the gap below", () => {
+		const shown = displayPanels(layout, new Set(["r1"]))
+		expect(ids(shown)).toEqual(["top", "r1", "r2", "d"])
+		expect(shown.find((entry) => entry.id === "r2")?.grid.y).toBe(5)
+		expect(shown.find((entry) => entry.id === "d")?.grid.y).toBe(6)
+	})
+
+	test("stacks the shifts of several collapsed rows", () => {
+		const shown = displayPanels(
+			[...layout, rowPanel("r3", 18), panel("e", 0, 19)],
+			new Set(["r1", "r2"])
+		)
+		expect(ids(shown)).toEqual(["top", "r1", "r2", "r3", "e"])
+		expect(shown.map((entry) => entry.grid.y)).toEqual([0, 4, 5, 6, 7])
+	})
+
+	test("closes the gap left below a collapsed row", () => {
+		const gapBelow = displayPanels(
+			[rowPanel("r1", 0), panel("a", 0, 3), rowPanel("r2", 10)],
+			new Set(["r1"])
+		)
+		expect(gapBelow.map((entry) => entry.grid.y)).toEqual([0, 1])
+	})
+})
+
+describe("firstScreenDataPanels", () => {
+	test("keeps the panels that start above the fold, after collapsed rows give their space back", () => {
+		const panels = [
+			panel("top", 0, 0),
+			rowPanel("r1", 4),
+			panel("hidden", 0, 5, 20),
+			rowPanel("r2", 25),
+			panel("moved", 0, 26),
+			panel("deep", 0, 60),
+		]
+		expect(ids(firstScreenDataPanels(panels, new Set(["r1"])))).toEqual([
+			"top",
+			"moved",
+		])
+	})
+})

@@ -1,11 +1,11 @@
 package cc.fascinated.prism.identity.auth.controller;
 
-import cc.fascinated.prism.identity.auth.dto.EmailRequest;
-import cc.fascinated.prism.identity.auth.dto.ResetPasswordRequest;
-import cc.fascinated.prism.identity.auth.dto.TokenRequest;
+import cc.fascinated.prism.identity.auth.dto.account.EmailRequest;
+import cc.fascinated.prism.identity.auth.dto.account.ResetPasswordRequest;
+import cc.fascinated.prism.identity.auth.dto.account.TokenRequest;
 import cc.fascinated.prism.identity.auth.service.AccountEmailService;
 import cc.fascinated.prism.common.web.CsrfHeader;
-import cc.fascinated.prism.common.web.ClientIpResolver;
+import cc.fascinated.prism.common.web.ip.ClientIpResolver;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;

@@ -1,6 +1,6 @@
 # Map attribution
 
-The country map in the Minecraft Players page draws its outlines from a boundary file bundled with the frontend: `frontend/src/lib/countries.geo.json`. The page makes no requests to a map service.
+The country map in the Minecraft Players page draws its outlines from a boundary file bundled with the frontend: `frontend/src/lib/games/countries.geo.json`. The page makes no requests to a map service.
 
 ## Source
 

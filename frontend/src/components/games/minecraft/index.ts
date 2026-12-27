@@ -1,7 +1,5 @@
 import { Globe, Network, Repeat, Server, Users, Vote } from "lucide-react"
-import { registerPackPages } from "@/lib/pack-pages"
-
-export { setServerLabels } from "./server-labels"
+import { registerPackPages } from "@/lib/games/pack-pages"
 
 registerPackPages("minecraft", [
 	{

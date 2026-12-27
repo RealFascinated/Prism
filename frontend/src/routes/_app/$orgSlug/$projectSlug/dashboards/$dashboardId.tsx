@@ -1,15 +1,15 @@
 import { pageTitle } from "@/lib/page-title"
 import { Link, createFileRoute } from "@tanstack/react-router"
-import { DashboardViewer } from "@/components/dashboard-viewer"
-import { ProjectNotFound } from "@/components/project-not-found"
-import { EntityNotFound } from "@/components/empty-state"
-import { projectCanEditDashboards } from "@/lib/entities"
+import { DashboardViewer } from "@/components/dashboard/dashboard-viewer"
+import { ProjectNotFound } from "@/components/shell/project-not-found"
+import { EntityNotFound } from "@/components/shared/empty-state"
+import { projectCanEditDashboards } from "@/lib/project/entities"
 import {
 	dashboardSearchSchema,
 	loadDashboardPage,
-} from "@/lib/queries/dashboard-page"
-import { dashboardQuery } from "@/lib/queries/dashboards"
-import { useProject } from "@/lib/use-project"
+} from "@/lib/queries/dashboard/dashboard-page"
+import { dashboardQuery } from "@/lib/queries/dashboard/dashboards"
+import { useProject } from "@/lib/project/use-project"
 
 export const Route = createFileRoute(
 	"/_app/$orgSlug/$projectSlug/dashboards/$dashboardId"

@@ -1,10 +1,10 @@
 package cc.fascinated.prism.analytics.metrics.service;
 
-import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
+import cc.fascinated.prism.analytics.ingest.validation.metric.MetricKind;
 import cc.fascinated.prism.analytics.metrics.model.MetricKindId;
 import cc.fascinated.prism.analytics.metrics.repository.MetricKindRepository;
-import cc.fascinated.prism.analytics.query.service.ClickHouseRow;
-import cc.fascinated.prism.analytics.query.service.QueryRunner;
+import cc.fascinated.prism.analytics.query.service.execution.ClickHouseRow;
+import cc.fascinated.prism.analytics.query.service.execution.QueryRunner;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;

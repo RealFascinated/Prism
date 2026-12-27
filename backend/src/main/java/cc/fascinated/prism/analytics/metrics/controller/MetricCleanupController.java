@@ -1,9 +1,9 @@
 package cc.fascinated.prism.analytics.metrics.controller;
 
-import cc.fascinated.prism.analytics.metrics.dto.DeleteMetricsRequest;
-import cc.fascinated.prism.analytics.metrics.dto.MetricDataPreviewResponse;
-import cc.fascinated.prism.analytics.metrics.dto.MetricDataSelection;
-import cc.fascinated.prism.analytics.metrics.dto.UnusedMetricResponse;
+import cc.fascinated.prism.analytics.metrics.dto.cleanup.DeleteMetricsRequest;
+import cc.fascinated.prism.analytics.metrics.dto.cleanup.MetricDataPreviewResponse;
+import cc.fascinated.prism.analytics.metrics.dto.cleanup.MetricDataSelection;
+import cc.fascinated.prism.analytics.metrics.dto.cleanup.UnusedMetricResponse;
 import cc.fascinated.prism.analytics.metrics.service.MetricCleanupService;
 import cc.fascinated.prism.common.security.AuthenticatedUser;
 import cc.fascinated.prism.common.security.CurrentUser;

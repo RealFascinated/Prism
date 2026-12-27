@@ -1,6 +1,6 @@
 package cc.fascinated.prism.platform.storage;
 
-import cc.fascinated.prism.common.security.SecretMask;
+import cc.fascinated.prism.common.security.crypto.SecretMask;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 

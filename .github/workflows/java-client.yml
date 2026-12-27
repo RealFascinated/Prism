@@ -6,7 +6,7 @@ on:
       - clients/java/**
       - backend/openapi.json
       - .github/workflows/java-client.yml
-      - frontend/src/components/getting-started.tsx
+      - frontend/src/components/project/getting-started.tsx
   push:
     branches:
       - master
@@ -16,7 +16,7 @@ on:
       - clients/java/**
       - backend/openapi.json
       - .github/workflows/java-client.yml
-      - frontend/src/components/getting-started.tsx
+      - frontend/src/components/project/getting-started.tsx
 
 permissions:
   contents: read
@@ -71,7 +71,7 @@ jobs:
           TAG_NAME: ${{ github.ref_name }}
         run: |
           tag_version="${TAG_NAME#java-client-v}"
-          if ! grep -q "prism-client:${tag_version}\"" ../../frontend/src/components/getting-started.tsx; then
+          if ! grep -q "prism-client:${tag_version}\"" ../../frontend/src/components/project/getting-started.tsx; then
             echo "frontend getting-started snippet does not install prism-client ${tag_version}" >&2
             exit 1
           fi

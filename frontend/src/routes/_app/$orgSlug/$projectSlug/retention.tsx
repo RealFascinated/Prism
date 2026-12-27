@@ -1,11 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { RetentionPage } from "@/components/games/minecraft/retention-page"
-import { MinecraftOnboardingGate } from "@/components/games/minecraft/onboarding-card"
+import { RetentionPage } from "@/components/games/minecraft/retention/retention-page"
+import { MinecraftOnboardingGate } from "@/components/games/minecraft/setup/onboarding-card"
 import { pageTitle } from "@/lib/page-title"
-import { guardPackPage } from "@/lib/pack-pages"
-import { prefetchRetentionPage } from "@/lib/queries/minecraft-prefetch"
+import { guardPackPage } from "@/lib/games/pack-pages"
+import { prefetchRetentionPage } from "@/lib/queries/games/minecraft-prefetch"
 import { prefetchPageData } from "@/lib/queries/prefetch"
-import { retentionSearchSchema } from "@/lib/queries/retention"
+import { retentionSearchSchema } from "@/lib/queries/players/retention"
 import { replaceSearchPatcher } from "@/lib/replace-search"
 
 export const Route = createFileRoute("/_app/$orgSlug/$projectSlug/retention")({

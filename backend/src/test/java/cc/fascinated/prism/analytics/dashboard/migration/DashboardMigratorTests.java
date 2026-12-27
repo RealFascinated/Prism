@@ -12,6 +12,28 @@ import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+import cc.fascinated.prism.analytics.dashboard.migration.step.ActorsOrderByMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.CanonicalDefaultsMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.ColumnFormatMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.DisplayFormatsMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.GenericKindMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.HeatmapPanelMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.LegendPositionMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.MetricsSourceMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.PieMetricMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.PiePanelMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.QuerySourceMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.RateAggregationMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.SeriesNameMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.SharedCrosshairMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.SmoothLinesMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.StatReduceMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.StatWholeRangeMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.SubMinuteIntervalMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.TimeSeriesMetricsMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.TypedEventMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.ValueFormatMigration;
+
 class DashboardMigratorTests {
 
 	private final JsonMapper mapper = JsonMapper.builder().build();

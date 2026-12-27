@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
-import { EmptyState } from "@/components/empty-state"
-import { isInstanceAdmin } from "@/lib/entities"
+import { EmptyState } from "@/components/shared/empty-state"
+import { isInstanceAdmin } from "@/lib/project/entities"
 
 export const Route = createFileRoute("/_app/admin")({
 	beforeLoad: ({ context }) => {

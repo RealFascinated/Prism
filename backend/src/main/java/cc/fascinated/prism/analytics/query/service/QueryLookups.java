@@ -1,7 +1,7 @@
 package cc.fascinated.prism.analytics.query.service;
 
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
-import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
+import cc.fascinated.prism.analytics.ingest.validation.metric.MetricKind;
 import java.util.Map;
 import java.util.Set;
 

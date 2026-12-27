@@ -5,6 +5,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import cc.fascinated.prism.analytics.query.compiler.actor.daily.ActorDailyCounts;
+import cc.fascinated.prism.analytics.query.compiler.actor.daily.ActorDayResult;
+import cc.fascinated.prism.analytics.query.compiler.actor.retention.ActorCohortCount;
+import cc.fascinated.prism.analytics.query.compiler.actor.retention.ActorCohortResult;
+import cc.fascinated.prism.analytics.query.compiler.actor.retention.ActorWholeRangeRetention;
+
 /**
  * Turns the raw statement rows into the reported values, and decides where a value must be null rather than zero.
  * <p>

@@ -2,6 +2,8 @@ package cc.fascinated.prism.analytics.query.compiler.actor;
 
 import java.util.List;
 
+import cc.fascinated.prism.analytics.query.compiler.actor.acquisition.ActorAcquisitionValue;
+
 /**
  * The shape of an actor query as a caller states it, before any rule or limit is checked.
  *

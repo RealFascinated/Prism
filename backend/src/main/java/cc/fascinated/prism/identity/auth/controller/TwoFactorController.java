@@ -1,15 +1,15 @@
 package cc.fascinated.prism.identity.auth.controller;
 
-import cc.fascinated.prism.identity.auth.dto.DisableTwoFactorRequest;
-import cc.fascinated.prism.identity.auth.dto.EnableTwoFactorRequest;
-import cc.fascinated.prism.identity.auth.dto.RecoveryCodesResponse;
-import cc.fascinated.prism.identity.auth.dto.RegenerateRecoveryCodesRequest;
-import cc.fascinated.prism.identity.auth.dto.TwoFactorSetupResponse;
-import cc.fascinated.prism.identity.auth.dto.TwoFactorStatusResponse;
-import cc.fascinated.prism.identity.auth.service.TwoFactorService;
+import cc.fascinated.prism.identity.auth.dto.twofactor.DisableTwoFactorRequest;
+import cc.fascinated.prism.identity.auth.dto.twofactor.EnableTwoFactorRequest;
+import cc.fascinated.prism.identity.auth.dto.twofactor.RecoveryCodesResponse;
+import cc.fascinated.prism.identity.auth.dto.twofactor.RegenerateRecoveryCodesRequest;
+import cc.fascinated.prism.identity.auth.dto.twofactor.TwoFactorSetupResponse;
+import cc.fascinated.prism.identity.auth.dto.twofactor.TwoFactorStatusResponse;
+import cc.fascinated.prism.identity.auth.service.twofactor.TwoFactorService;
 import cc.fascinated.prism.common.security.AuthenticatedUser;
 import cc.fascinated.prism.common.security.CurrentUser;
-import cc.fascinated.prism.common.web.ClientIpResolver;
+import cc.fascinated.prism.common.web.ip.ClientIpResolver;
 import cc.fascinated.prism.common.web.CsrfHeader;
 import cc.fascinated.prism.common.web.SessionRequired;
 import io.swagger.v3.oas.annotations.Operation;

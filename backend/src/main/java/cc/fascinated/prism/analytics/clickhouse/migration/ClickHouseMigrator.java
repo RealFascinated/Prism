@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.clickhouse.migration;
 
-import cc.fascinated.prism.common.security.HashUtils;
+import cc.fascinated.prism.common.security.crypto.HashUtils;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.command.CommandSettings;
 import com.clickhouse.client.api.query.GenericRecord;

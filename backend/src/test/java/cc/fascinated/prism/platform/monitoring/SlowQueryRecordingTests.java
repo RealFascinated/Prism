@@ -2,7 +2,9 @@ package cc.fascinated.prism.platform.monitoring;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.analytics.query.service.QueryRunner;
+import cc.fascinated.prism.analytics.query.service.execution.QueryRunner;
+import cc.fascinated.prism.platform.monitoring.collector.InternalMetricsPublisher;
+import cc.fascinated.prism.platform.monitoring.project.InternalProjectProvisioner;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.query.GenericRecord;

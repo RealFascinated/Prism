@@ -1,7 +1,7 @@
 package cc.fascinated.prism.tenancy.project.repository;
 
-import cc.fascinated.prism.tenancy.project.dto.ProjectEntityAccessLookup;
-import cc.fascinated.prism.tenancy.project.dto.ProjectListing;
+import cc.fascinated.prism.tenancy.project.dto.lookup.ProjectEntityAccessLookup;
+import cc.fascinated.prism.tenancy.project.dto.lookup.ProjectListing;
 import cc.fascinated.prism.tenancy.project.dto.ProjectResponse;
 import cc.fascinated.prism.tenancy.project.model.ProjectRow;
 import cc.fascinated.prism.tenancy.org.model.OrgRole;
@@ -57,7 +57,7 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 	 */
 	@Transactional(propagation = Propagation.SUPPORTS)
 	@Query("""
-		SELECT new cc.fascinated.prism.tenancy.project.dto.ProjectEntityAccessLookup(p, om.role, pm.role, o.system, u.role)
+		SELECT new cc.fascinated.prism.tenancy.project.dto.lookup.ProjectEntityAccessLookup(p, om.role, pm.role, o.system, u.role)
 		FROM ProjectRow p
 		JOIN OrgRow o ON o.id = p.orgId
 		LEFT JOIN OrgMemberRow om ON om.id.orgId = p.orgId AND om.id.userId = :userId
@@ -76,7 +76,7 @@ public interface ProjectRepository extends JpaRepository<ProjectRow, UUID> {
 	 * @param managerRoles the org roles that are admins of every project of their org
 	 */
 	@Query("""
-		SELECT new cc.fascinated.prism.tenancy.project.dto.ProjectListing(p, o.name, om.role, pm.role, o.system, u.role)
+		SELECT new cc.fascinated.prism.tenancy.project.dto.lookup.ProjectListing(p, o.name, om.role, pm.role, o.system, u.role)
 		FROM ProjectRow p
 		JOIN OrgRow o ON o.id = p.orgId
 		LEFT JOIN OrgMemberRow om ON om.id.orgId = p.orgId AND om.id.userId = :userId

@@ -2,16 +2,16 @@ import type { components } from "@/api/schema"
 import { useMutation } from "@tanstack/react-query"
 import { QRCodeSVG } from "qrcode.react"
 import { useState } from "react"
-import { FormDialog } from "@/components/form-dialog"
-import { CopyButton } from "@/components/copy-button"
+import { FormDialog } from "@/components/shared/form-dialog"
+import { CopyButton } from "@/components/shared/copy-button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { api } from "@/lib/api"
-import { requireData } from "@/lib/api-request"
+import { api } from "@/lib/http/api"
+import { requireData } from "@/lib/http/api-request"
 import {
 	isCompleteTwoFactorCode,
 	normalizeTwoFactorCode,
-} from "@/lib/two-factor"
+} from "@/lib/account/two-factor"
 
 type EnableTwoFactorDialogProps = {
 	setup: components["schemas"]["TwoFactorSetupResponse"] | undefined

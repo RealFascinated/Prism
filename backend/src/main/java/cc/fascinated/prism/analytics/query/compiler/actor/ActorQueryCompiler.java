@@ -3,6 +3,12 @@ package cc.fascinated.prism.analytics.query.compiler.actor;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
+import cc.fascinated.prism.analytics.query.compiler.actor.acquisition.ActorAcquisitionSql;
+import cc.fascinated.prism.analytics.query.compiler.actor.acquisition.ActorAcquisitionValue;
+import cc.fascinated.prism.analytics.query.compiler.actor.daily.ActorDailySql;
+import cc.fascinated.prism.analytics.query.compiler.actor.retention.ActorCohortSql;
+import cc.fascinated.prism.analytics.query.compiler.actor.segment.SegmentCompiler;
+import cc.fascinated.prism.analytics.query.compiler.actor.session.ActorSessionSql;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.common.time.UtcDays;
@@ -363,7 +369,7 @@ public final class ActorQueryCompiler {
 	 * @param historyFrom   the first history day the snapshot keeps
 	 * @return the first day the scan reads
 	 */
-	static LocalDate scanFrom(LocalDate anchorDay, int retentionDays, LocalDate historyFrom) {
+	public static LocalDate scanFrom(LocalDate anchorDay, int retentionDays, LocalDate historyFrom) {
 		LocalDate retentionFloor = anchorDay.minusDays(retentionDays);
 		return retentionFloor.isBefore(historyFrom) ? historyFrom : retentionFloor.plusDays(1);
 	}

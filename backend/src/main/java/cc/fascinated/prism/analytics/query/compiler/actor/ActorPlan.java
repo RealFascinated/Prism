@@ -1,6 +1,7 @@
 package cc.fascinated.prism.analytics.query.compiler.actor;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
+import cc.fascinated.prism.analytics.query.compiler.actor.acquisition.ActorAcquisitionValue;
 import java.util.List;
 import java.util.UUID;
 

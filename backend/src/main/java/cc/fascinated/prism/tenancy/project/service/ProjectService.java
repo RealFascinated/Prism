@@ -16,7 +16,7 @@ import cc.fascinated.prism.platform.audit.service.AuditService;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.persistence.ConstraintViolations;
 import cc.fascinated.prism.tenancy.org.model.OrgRole;
-import cc.fascinated.prism.tenancy.project.dto.ProjectListing;
+import cc.fascinated.prism.tenancy.project.dto.lookup.ProjectListing;
 import cc.fascinated.prism.tenancy.project.dto.ProjectResponse;
 import cc.fascinated.prism.tenancy.project.model.ProjectRetention;
 import cc.fascinated.prism.tenancy.project.model.ProjectRole;

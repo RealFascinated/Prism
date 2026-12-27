@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.ingest.service;
 
-import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
+import cc.fascinated.prism.analytics.ingest.validation.metric.MetricKind;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;

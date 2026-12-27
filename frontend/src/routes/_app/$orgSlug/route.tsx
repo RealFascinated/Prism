@@ -1,9 +1,9 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router"
-import { EntityNotFound } from "@/components/empty-state"
-import { findBySlug } from "@/lib/project-lookup"
-import { dashboardsQuery } from "@/lib/queries/dashboards"
-import { orgsQuery, projectsQuery } from "@/lib/queries/orgs"
-import { readRememberedProject } from "@/lib/selected-project"
+import { EntityNotFound } from "@/components/shared/empty-state"
+import { findBySlug } from "@/lib/project/project-lookup"
+import { dashboardsQuery } from "@/lib/queries/dashboard/dashboards"
+import { orgsQuery, projectsQuery } from "@/lib/queries/workspace/orgs"
+import { readRememberedProject } from "@/lib/project/selected-project"
 
 export const Route = createFileRoute("/_app/$orgSlug")({
 	beforeLoad: async ({ context, params }) => {

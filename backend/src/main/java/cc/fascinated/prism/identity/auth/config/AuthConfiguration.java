@@ -1,6 +1,6 @@
 package cc.fascinated.prism.identity.auth.config;
 
-import cc.fascinated.prism.common.security.BoundedPasswordEncoder;
+import cc.fascinated.prism.common.security.crypto.BoundedPasswordEncoder;
 import java.time.Duration;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.ObjectProvider;

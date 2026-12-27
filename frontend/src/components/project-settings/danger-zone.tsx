@@ -2,12 +2,15 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
 import { toast } from "sonner"
-import { ConfirmDialog } from "@/components/confirm-dialog"
-import { SettingsActionRow } from "@/components/settings-row"
-import { SettingsList, SettingsSection } from "@/components/settings-section"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { SettingsActionRow } from "@/components/shared/settings-row"
+import {
+	SettingsList,
+	SettingsSection,
+} from "@/components/shared/settings-section"
 import { Button } from "@/components/ui/button"
-import { api } from "@/lib/api"
-import { requireOk } from "@/lib/api-request"
+import { api } from "@/lib/http/api"
+import { requireOk } from "@/lib/http/api-request"
 import { queryKeys } from "@/lib/queries/keys"
 
 type DangerZoneProps = {

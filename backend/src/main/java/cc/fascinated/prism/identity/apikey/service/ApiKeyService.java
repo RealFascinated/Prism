@@ -15,7 +15,7 @@ import cc.fascinated.prism.platform.audit.model.AuditEvent;
 import cc.fascinated.prism.platform.audit.model.AuditTargetType;
 import cc.fascinated.prism.platform.audit.service.AuditService;
 import cc.fascinated.prism.common.exception.ApiException;
-import cc.fascinated.prism.common.security.HashUtils;
+import cc.fascinated.prism.common.security.crypto.HashUtils;
 import cc.fascinated.prism.tenancy.project.model.ProjectView;
 import java.time.Clock;
 import java.util.List;

@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.metrics.service;
 
-import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
+import cc.fascinated.prism.analytics.ingest.validation.metric.MetricKind;
 import cc.fascinated.prism.analytics.metrics.model.MetricKindRow;
 import cc.fascinated.prism.analytics.metrics.repository.MetricKindRepository;
 import java.util.Collection;

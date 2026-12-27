@@ -1,16 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useRef, useState } from "react"
 import { toast } from "sonner"
-import { FormMessage } from "@/components/form-message"
-import { ProjectIcon } from "@/components/project-icon"
+import { FormMessage } from "@/components/shared/form-message"
+import { ProjectIcon } from "@/components/project/project-icon"
 import { Button } from "@/components/ui/button"
-import { errorMessage } from "@/lib/api-error"
+import { errorMessage } from "@/lib/http/api-error"
 import {
 	ICON_TYPES,
 	iconFileProblem,
 	removeProjectIcon,
 	uploadProjectIcon,
-} from "@/lib/project-icon"
+} from "@/lib/project/project-icon"
 import { queryKeys } from "@/lib/queries/keys"
 
 type IconFieldProps = {

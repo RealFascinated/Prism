@@ -10,7 +10,7 @@ import cc.fascinated.prism.platform.audit.model.AuditEvent;
 import cc.fascinated.prism.platform.audit.model.AuditQuery;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.common.text.Strings;
-import cc.fascinated.prism.common.web.ClientIpResolver;
+import cc.fascinated.prism.common.web.ip.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;

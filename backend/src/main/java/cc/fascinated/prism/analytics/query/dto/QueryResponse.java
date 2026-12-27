@@ -1,6 +1,13 @@
 package cc.fascinated.prism.analytics.query.dto;
 
-import cc.fascinated.prism.analytics.query.compiler.shared.QueryInterval;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.QueryInterval;
+import cc.fascinated.prism.analytics.query.dto.actor.ActorCoverageResponse;
+import cc.fascinated.prism.analytics.query.dto.actor.ActorDistribution;
+import cc.fascinated.prism.analytics.query.dto.actor.ActorSample;
+import cc.fascinated.prism.analytics.query.dto.actor.PresenceResult;
+import cc.fascinated.prism.analytics.query.dto.retention.CohortMatrix;
+import cc.fascinated.prism.analytics.query.dto.retention.ReturnInterval;
+import cc.fascinated.prism.analytics.query.dto.segment.SegmentComparison;
 import cc.fascinated.prism.common.config.OptionalProperty;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;

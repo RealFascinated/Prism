@@ -1,8 +1,8 @@
 package cc.fascinated.prism.analytics.query.config;
 
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorMetric;
-import cc.fascinated.prism.analytics.query.compiler.shared.Aggregation;
-import cc.fascinated.prism.analytics.query.service.ActorRetentionService;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.Aggregation;
+import cc.fascinated.prism.analytics.query.service.actor.ActorRetentionService;
 import cc.fascinated.prism.analytics.query.dto.QueryMetric;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import io.swagger.v3.oas.models.media.Schema;

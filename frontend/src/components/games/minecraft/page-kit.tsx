@@ -1,9 +1,9 @@
 import { isValidElement, type ReactNode } from "react"
 import { Globe } from "lucide-react"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { type FormatId, formatValue } from "@/lib/formats"
-import flagCodes from "@/lib/flag-codes.json"
-import { countryName } from "@/lib/game-values"
+import { type FormatId, formatValue } from "@/lib/format/formats"
+import flagCodes from "@/lib/games/flag-codes.json"
+import { countryName } from "@/lib/games/game-values"
 import { cn } from "cn"
 
 /**

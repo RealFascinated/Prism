@@ -1,6 +1,6 @@
 package cc.fascinated.prism.common.geo;
 
-import cc.fascinated.prism.common.security.SecretMask;
+import cc.fascinated.prism.common.security.crypto.SecretMask;
 import java.nio.file.Path;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;

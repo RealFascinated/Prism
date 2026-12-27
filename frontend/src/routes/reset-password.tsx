@@ -3,9 +3,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useRouter } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 import type { z } from "zod"
-import { AuthCard } from "@/components/auth-card"
-import { AuthLink } from "@/components/auth-link"
-import { FormMessage } from "@/components/form-message"
+import { AuthCard } from "@/components/auth/auth-card"
+import { AuthLink } from "@/components/auth/auth-link"
+import { FormMessage } from "@/components/shared/form-message"
 import { Button } from "@/components/ui/button"
 import {
 	Field,
@@ -14,12 +14,16 @@ import {
 	FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { api } from "@/lib/api"
-import { resetPasswordSchema } from "@/lib/auth-schemas"
-import { ApiError, errorMessage, invalidLinkMessage } from "@/lib/api-error"
-import { requireOk } from "@/lib/api-request"
+import { api } from "@/lib/http/api"
+import { resetPasswordSchema } from "@/lib/account/auth-schemas"
+import {
+	ApiError,
+	errorMessage,
+	invalidLinkMessage,
+} from "@/lib/http/api-error"
+import { requireOk } from "@/lib/http/api-request"
 import { pageTitle } from "@/lib/page-title"
-import { tokenSearchSchema } from "@/lib/session"
+import { tokenSearchSchema } from "@/lib/account/session"
 
 type ResetValues = z.infer<typeof resetPasswordSchema>
 

@@ -1,14 +1,14 @@
 package cc.fascinated.prism.analytics.game.minecraft.session;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
-import cc.fascinated.prism.analytics.actor.service.session.ActorScopeSessionTopology;
+import cc.fascinated.prism.analytics.actor.service.session.topology.ActorScopeSessionTopology;
 import cc.fascinated.prism.analytics.actor.service.maintenance.PartitionResolver;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.CloseReason;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.PartitionSegment;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope;
-import cc.fascinated.prism.analytics.actor.service.session.SessionReplay;
-import cc.fascinated.prism.analytics.actor.service.session.SessionTopology;
+import cc.fascinated.prism.analytics.actor.service.session.replay.SessionReplay;
+import cc.fascinated.prism.analytics.actor.service.session.topology.SessionTopology;
 import cc.fascinated.prism.common.time.TimeRanges;
 import cc.fascinated.prism.common.time.TimeRanges.Range;
 import java.util.ArrayList;

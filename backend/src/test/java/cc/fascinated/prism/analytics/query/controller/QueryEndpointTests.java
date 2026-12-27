@@ -22,7 +22,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import cc.fascinated.prism.analytics.actor.model.ActorKindNames;
-import cc.fascinated.prism.analytics.dashboard.migration.TypedEventMigration;
+import cc.fascinated.prism.analytics.dashboard.migration.step.TypedEventMigration;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;

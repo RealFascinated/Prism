@@ -1,6 +1,6 @@
 package cc.fascinated.prism.identity.auth.admin;
 
-import cc.fascinated.prism.identity.auth.service.TwoFactorService;
+import cc.fascinated.prism.identity.auth.service.twofactor.TwoFactorService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;

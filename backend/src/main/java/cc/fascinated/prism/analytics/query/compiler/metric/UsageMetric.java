@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.query.compiler.metric;
 
-import cc.fascinated.prism.analytics.query.compiler.shared.WireNamed;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.WireNamed;
 
 /**
  * A daily counter of a project's ingest usage. The wire name is also the {@code project_usage} column it reads.

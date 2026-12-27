@@ -40,7 +40,7 @@ Any change to:
 7. **`preview_panel`, `validate_dashboard`**: when the query model or a panel type changes, check `PanelPreviewer` and `PreviewHints` (unknown event or property hints) still match, and extend them for new discovery concepts.
 8. **Docs**: `docs/mcp.md` (scopes table, "What it can do", prompts, resources).
 9. **Eval**: `mcp-eval/prompts.ts` gets a prompt for a new capability. Run `mcp-eval/eval.ts` (see `mcp-eval/README.md`; needs a stack with events, an API key and a dev project) after guide, description or instruction changes. It is not in CI.
-10. **Tests** (`backend/src/test/java/cc/fascinated/prism/platform/mcp/`): `tool/McpReadToolsTests`, `tool/McpWriteToolsTests`, `tool/McpResourcesAndPromptsTests`, `auth/McpEndpointTests`, `support/McpToolScopeTests`, `guide/DashboardGuideTests`, `preview/`. Add a case per new tool, parameter, error code and scope; a read-only token must not see write tools.
+10. **Tests** (`backend/src/test/java/cc/fascinated/prism/platform/mcp/`): `tool/McpReadToolsTests`, `tool/McpWriteToolsTests`, `tool/McpResourcesAndPromptsTests`, `auth/McpEndpointTests`, `auth/McpToolScopeTests`, `guide/DashboardGuideTests`, `preview/`. Add a case per new tool, parameter, error code and scope; a read-only token must not see write tools.
 
 ## Guide text comes from code
 

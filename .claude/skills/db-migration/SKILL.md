@@ -29,7 +29,7 @@ Folder: `clickhouse/` (today `V1__events.sql` to `V4__events_hourly_deduplicatio
 - **One statement per file.** Split a change into several numbered files (e.g. `ALTER TABLE` then `CREATE MATERIALIZED VIEW`).
 - **Idempotent**: the DDL and the bookkeeping insert are not one transaction, so a crash re-runs the statement. Use `IF NOT EXISTS` / `IF EXISTS`.
 - Event properties are native ClickHouse `JSON` only: no slot columns, no promotion of properties to columns.
-- Rollup: `events_hourly` is fed by a materialized view (`V3__events_hourly_mv.sql`) and only sees rows inserted after the view exists. A change to `events` columns the rollup needs means new migrations for the rollup table and the view, and a decision on backfill. Check `QueryCompiler.answerableFromRollup` (`analytics/query/compiler/QueryCompiler.java`): update the conditions when the rollup gains or loses what a query needs, otherwise queries read wrong or missing data.
+- Rollup: `events_hourly` is fed by a materialized view (`V3__events_hourly_mv.sql`) and only sees rows inserted after the view exists. A change to `events` columns the rollup needs means new migrations for the rollup table and the view, and a decision on backfill. Check `QueryCompiler.answerableFromRollup` (`analytics/query/compiler/shared/QueryCompiler.java`): update the conditions when the rollup gains or loses what a query needs, otherwise queries read wrong or missing data.
 - Replay safety: `events_hourly` has a deduplication window (`V4`); keep it in mind for any new rollup table.
 
 

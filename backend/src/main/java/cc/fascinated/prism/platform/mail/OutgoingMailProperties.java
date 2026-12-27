@@ -1,8 +1,8 @@
 package cc.fascinated.prism.platform.mail;
 
 import jakarta.mail.internet.AddressException;
-import cc.fascinated.prism.common.security.EncryptionKeys;
-import cc.fascinated.prism.common.security.SecretMask;
+import cc.fascinated.prism.common.security.crypto.EncryptionKeys;
+import cc.fascinated.prism.common.security.crypto.SecretMask;
 import jakarta.mail.internet.InternetAddress;
 import java.time.Duration;
 import java.util.Base64;

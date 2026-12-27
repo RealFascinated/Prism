@@ -1,7 +1,7 @@
 package cc.fascinated.prism.analytics.ingest.model;
 
 import cc.fascinated.prism.analytics.ingest.dto.RejectedMetric;
-import cc.fascinated.prism.analytics.ingest.validation.ValidatedMetric;
+import cc.fascinated.prism.analytics.ingest.validation.metric.ValidatedMetric;
 import java.util.Collection;
 import java.util.List;
 

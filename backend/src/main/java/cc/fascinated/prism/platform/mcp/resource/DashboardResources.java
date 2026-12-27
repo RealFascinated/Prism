@@ -4,7 +4,7 @@ import cc.fascinated.prism.analytics.dashboard.validation.DashboardDefinitionVal
 import cc.fascinated.prism.identity.token.model.AccessTokenScope;
 import cc.fascinated.prism.platform.mcp.guide.DashboardGuide;
 import cc.fascinated.prism.platform.mcp.support.McpJson;
-import cc.fascinated.prism.platform.mcp.support.RequiresScope;
+import cc.fascinated.prism.platform.mcp.auth.RequiresScope;
 import io.modelcontextprotocol.common.McpTransportContext;
 import org.springframework.ai.mcp.annotation.McpResource;
 import org.springframework.stereotype.Component;

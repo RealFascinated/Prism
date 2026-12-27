@@ -1,10 +1,10 @@
 import { useMutation } from "@tanstack/react-query"
 import { useState } from "react"
-import { FormDialog } from "@/components/form-dialog"
+import { FormDialog } from "@/components/shared/form-dialog"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { normalizeTwoFactorCode } from "@/lib/two-factor"
+import { normalizeTwoFactorCode } from "@/lib/account/two-factor"
 
 type SecondFactor = { code: string } | { recoveryCode: string }
 

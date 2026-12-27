@@ -2,7 +2,7 @@ package cc.fascinated.prism.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.common.security.HashUtils;
+import cc.fascinated.prism.common.security.crypto.HashUtils;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import java.sql.Timestamp;

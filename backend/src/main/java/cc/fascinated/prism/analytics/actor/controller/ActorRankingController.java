@@ -1,9 +1,9 @@
 package cc.fascinated.prism.analytics.actor.controller;
 
-import cc.fascinated.prism.analytics.query.dto.PlaytimeRankingResponse;
-import cc.fascinated.prism.analytics.query.dto.RetentionRankingResponse;
-import cc.fascinated.prism.analytics.query.service.ActorRankingService;
-import cc.fascinated.prism.analytics.query.service.ActorRetentionRankingService;
+import cc.fascinated.prism.analytics.query.dto.activity.PlaytimeRankingResponse;
+import cc.fascinated.prism.analytics.query.dto.retention.RetentionRankingResponse;
+import cc.fascinated.prism.analytics.query.service.actor.ActorRankingService;
+import cc.fascinated.prism.analytics.query.service.actor.ActorRetentionRankingService;
 import cc.fascinated.prism.common.security.AuthenticatedUser;
 import cc.fascinated.prism.common.security.CurrentUser;
 import cc.fascinated.prism.common.web.SessionRequired;

@@ -4,8 +4,8 @@ import { useNavigate } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { z } from "zod"
-import { FormMessage } from "@/components/form-message"
-import { SettingsSection } from "@/components/settings-section"
+import { FormMessage } from "@/components/shared/form-message"
+import { SettingsSection } from "@/components/shared/settings-section"
 import { Button } from "@/components/ui/button"
 import {
 	Field,
@@ -15,10 +15,10 @@ import {
 	FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { api } from "@/lib/api"
-import { errorMessage } from "@/lib/api-error"
-import { requireOk } from "@/lib/api-request"
-import { nameSchema, slugSchema } from "@/lib/slug"
+import { api } from "@/lib/http/api"
+import { errorMessage } from "@/lib/http/api-error"
+import { requireOk } from "@/lib/http/api-request"
+import { nameSchema, slugSchema } from "@/lib/format/slug"
 import { queryKeys } from "@/lib/queries/keys"
 
 const schema = z.object({ name: nameSchema, slug: slugSchema })

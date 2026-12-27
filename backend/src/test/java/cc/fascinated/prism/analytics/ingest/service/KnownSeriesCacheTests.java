@@ -2,7 +2,7 @@ package cc.fascinated.prism.analytics.ingest.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.analytics.ingest.validation.MetricKind;
+import cc.fascinated.prism.analytics.ingest.validation.metric.MetricKind;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;

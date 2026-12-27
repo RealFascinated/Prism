@@ -1,12 +1,15 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { ActorProfilePage } from "@/components/games/minecraft/actor-profile"
-import { MinecraftOnboardingGate } from "@/components/games/minecraft/onboarding-card"
-import { actorProfileQuery } from "@/lib/queries/actor-profile"
+import { ActorProfilePage } from "@/components/games/minecraft/players/actor-profile"
+import { MinecraftOnboardingGate } from "@/components/games/minecraft/setup/onboarding-card"
+import { actorProfileQuery } from "@/lib/queries/players/actor-profile"
 import { pageTitle } from "@/lib/page-title"
-import { playerKind } from "@/lib/queries/players"
-import { guardPackPage } from "@/lib/pack-pages"
-import { gamePageSearchSchema, resolveGameRange } from "@/lib/queries/game-page"
-import { prefetchActorProfilePage } from "@/lib/queries/minecraft-prefetch"
+import { playerKind } from "@/lib/queries/players/players"
+import { guardPackPage } from "@/lib/games/pack-pages"
+import {
+	gamePageSearchSchema,
+	resolveGameRange,
+} from "@/lib/queries/games/game-page"
+import { prefetchActorProfilePage } from "@/lib/queries/games/minecraft-prefetch"
 import { replaceSearchPatcher } from "@/lib/replace-search"
 
 export const Route = createFileRoute(

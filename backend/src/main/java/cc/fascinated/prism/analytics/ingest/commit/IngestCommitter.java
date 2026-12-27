@@ -4,7 +4,7 @@ import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseFailures;
 import cc.fascinated.prism.analytics.clickhouse.write.ClickHouseInserter;
 import cc.fascinated.prism.analytics.clickhouse.write.EncodedRows;
 import cc.fascinated.prism.common.exception.ApiException;
-import cc.fascinated.prism.common.security.HashUtils;
+import cc.fascinated.prism.common.security.crypto.HashUtils;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumMap;

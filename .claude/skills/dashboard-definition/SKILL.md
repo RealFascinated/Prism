@@ -5,7 +5,7 @@ description: Use when adding, changing, renaming, retyping or removing a dashboa
 
 # Changing the dashboard definition
 
-The dashboard document is validated against `backend/src/main/resources/dashboard/definition.schema.json` and mirrored by hand in `frontend/src/lib/dashboards.ts`. Stored rows keep their `definition_version`; the API accepts only the current `schema_version`.
+The dashboard document is validated against `backend/src/main/resources/dashboard/definition.schema.json` and mirrored by hand in `frontend/src/lib/dashboard/dashboards.ts`. Stored rows keep their `definition_version`; the API accepts only the current `schema_version`.
 
 ## Decision table
 
@@ -28,15 +28,15 @@ Every stored dashboard is canonical: the validator returns the document with eve
 
 1. `definition.schema.json`: change the shape and raise `properties.schema_version.const`.
 2. `DashboardDefinitionValidator` (`dashboard/validation/`): add semantic checks the schema cannot express, e.g. in `checkDisplay` or `checkPanels`. Messages name the place (`panels[2].display.y_axis: ...`) and are short, user-facing text.
-3. `dashboard/migration/`: add `XxxMigration implements DashboardMigration` annotated `@Component` with `fromVersion()` = the old version. Spring collects it into `DashboardMigrator`; no manual registration.
+3. `dashboard/migration/step/`: add `XxxMigration implements DashboardMigration` annotated `@Component` with `fromVersion()` = the old version. Spring collects it into `DashboardMigrator`; no manual registration.
 4. `DashboardMigrator.CURRENT_VERSION`: raise by one. The constructor fails at startup unless steps cover `1..CURRENT_VERSION-1` once each.
 5. Backend tests (`backend/src/test/java/cc/fascinated/prism/analytics/dashboard/`):
    - `migration/DashboardMigratorTests`: construct `new DashboardMigrator(List.of(new ColumnFormatMigration(), new YourMigration()))`, add a test for the step. Update version literals in existing tests (`migrate(document, 1)` expectations, `schema_version` assertions, `rejectsUnknownVersions`).
    - `validation/DashboardDefinitionValidatorTests`: valid and invalid cases via `assertInvalid(json, "panels[0]")`; fixtures declare the current `schema_version`.
    - `migration/DashboardUpgradeRunnerTests` and `controller/DashboardEndpointTests` if they hard-code versions.
-6. Frontend `frontend/src/lib/dashboards.ts`: raise `DASHBOARD_SCHEMA_VERSION`, update `DashboardDefinition`, `PanelDisplay` and panel types by hand (they are not generated from the schema); keep `starterDefinition` valid.
-7. Frontend editing: `lib/panel-form.ts` (form constants/helpers), `lib/dashboard-draft.ts` (`PanelChanges`, `draftReducer` when the field is edited), `lib/display.ts` (`pruneDisplay` must drop empty/default values so they are not saved), editor UI in `components/panel-editor-sheet.tsx` plus the field components (`display-fields.tsx`, `table-fields.tsx`, `format-fields.tsx`, `axis-fields.tsx`, `threshold-fields.tsx`).
-8. Frontend rendering: `components/dashboard-panel.tsx`, `query-panel.tsx`, `time-series-chart.tsx`, `panel-table.tsx`, whichever consume the field. New panel types also need `panelTypeLabels`, `panelMinSizes` (`lib/dashboards.ts`) and `panel-type-picker.tsx`.
+6. Frontend `frontend/src/lib/dashboard/dashboards.ts`: raise `DASHBOARD_SCHEMA_VERSION`, update `DashboardDefinition`, `PanelDisplay` and panel types by hand (they are not generated from the schema); keep `starterDefinition` valid.
+7. Frontend editing: `lib/panels/panel-form.ts` (form constants/helpers), `lib/dashboard/dashboard-draft.ts` (`PanelChanges`, `draftReducer` when the field is edited), `lib/panels/display.ts` (`pruneDisplay` must drop empty/default values so they are not saved), editor UI in `components/panel-editor/panel-editor-sheet.tsx` plus the field components (`display-fields.tsx`, `table-fields.tsx`, `format-fields.tsx`, `axis-fields.tsx`, `threshold-fields.tsx`).
+8. Frontend rendering: `components/panels/dashboard-panel.tsx`, `query-panel.tsx`, `components/panels/time-series-chart.tsx`, `components/panels/panel-table.tsx`, whichever consume the field. New panel types also need `panelTypeLabels`, `panelMinSizes` (`lib/dashboard/dashboards.ts`) and `components/panel-editor/panel-type-picker.tsx`.
 9. Frontend tests next to the lib files (`panel-form.test.ts`, `dashboard-draft.test.ts`, `display.test.ts`).
 10. `examples/minecraft-server/dashboard.json` and the code-defined dashboards `backend/src/main/resources/dashboards/project-overview.json` and `prism-metrics.json`: update to the new `schema_version` and shape by hand (they are never migrated; `DashboardDefinitionValidatorTests.shippedDashboardsAreValidAtTheCurrentVersion` fails if one is left behind).
 11. Only if DTOs or endpoints changed: `./gradlew exportOpenApi` (regenerates `backend/openapi.json`), then in `frontend/` `bun run generate:api`. The definition itself is an opaque JSON node in the DTOs, so a shape change alone does not need this.

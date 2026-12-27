@@ -1,4 +1,4 @@
-import type { DataPanel, RowPanel } from "./dashboards"
+import type { DataPanel, RowPanel } from "@/lib/dashboard/dashboards"
 
 export function dataPanel(
 	id: string,

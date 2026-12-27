@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.metadata.dto;
 
-import cc.fascinated.prism.analytics.query.compiler.actor.SegmentNode;
+import cc.fascinated.prism.analytics.query.compiler.actor.segment.SegmentNode;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;

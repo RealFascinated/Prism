@@ -2,6 +2,8 @@ package cc.fascinated.prism.analytics.ingest.validation;
 
 import cc.fascinated.prism.analytics.ingest.dto.RejectedMetric;
 import cc.fascinated.prism.analytics.ingest.service.ManagedKeyRegistry;
+import cc.fascinated.prism.analytics.ingest.validation.metric.MetricValidationResult;
+import cc.fascinated.prism.analytics.ingest.validation.metric.ValidatedMetric;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;

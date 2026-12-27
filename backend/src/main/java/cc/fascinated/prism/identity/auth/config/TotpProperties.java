@@ -1,7 +1,7 @@
 package cc.fascinated.prism.identity.auth.config;
 
-import cc.fascinated.prism.common.security.EncryptionKeys;
-import cc.fascinated.prism.common.security.SecretMask;
+import cc.fascinated.prism.common.security.crypto.EncryptionKeys;
+import cc.fascinated.prism.common.security.crypto.SecretMask;
 import java.nio.charset.StandardCharsets;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 

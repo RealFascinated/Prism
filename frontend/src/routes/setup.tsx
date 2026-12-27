@@ -3,8 +3,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
-import { AuthCard } from "@/components/auth-card"
-import { FormMessage } from "@/components/form-message"
+import { AuthCard } from "@/components/auth/auth-card"
+import { FormMessage } from "@/components/shared/form-message"
 import { Button } from "@/components/ui/button"
 import {
 	Field,
@@ -13,12 +13,12 @@ import {
 	FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { api } from "@/lib/api"
-import { emailSchema, passwordSchema } from "@/lib/auth-schemas"
-import { errorMessage } from "@/lib/api-error"
-import { requireOk } from "@/lib/api-request"
+import { api } from "@/lib/http/api"
+import { emailSchema, passwordSchema } from "@/lib/account/auth-schemas"
+import { errorMessage } from "@/lib/http/api-error"
+import { requireOk } from "@/lib/http/api-request"
 import { pageTitle } from "@/lib/page-title"
-import { setupStatusQuery } from "@/lib/queries/auth"
+import { setupStatusQuery } from "@/lib/queries/workspace/auth"
 
 const setupSchema = z.object({
 	displayName: z
