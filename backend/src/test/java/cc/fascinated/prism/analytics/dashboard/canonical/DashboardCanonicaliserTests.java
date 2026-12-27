@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
 import java.io.InputStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -42,10 +44,11 @@ class DashboardCanonicaliserTests {
 		assertThat(document.path("panels").get(1).path("query").path("source").asString()).isEqualTo("usage");
 	}
 
-	@Test
-	void aUsageTableGetsNoOrderBy() {
-		ObjectNode document = filled("{\"id\":\"t\",\"type\":\"table\",\"query\":{\"source\":\"usage\","
-			+ "\"metrics\":[{\"key\":\"n\",\"aggregation\":\"sum\",\"property\":\"events\"}]}}");
+	@ParameterizedTest
+	@ValueSource(strings = {"usage", "actors"})
+	void regressionTableOfASourceThatCannotSortGetsNoOrderBy(String source) {
+		ObjectNode document = filled("{\"id\":\"t\",\"type\":\"table\",\"query\":{\"source\":\"" + source + "\","
+			+ "\"metrics\":[{\"key\":\"n\",\"aggregation\":\"sum\"}]}}");
 
 		assertThat(document.path("panels").get(0).path("query").has("order_by")).isFalse();
 	}

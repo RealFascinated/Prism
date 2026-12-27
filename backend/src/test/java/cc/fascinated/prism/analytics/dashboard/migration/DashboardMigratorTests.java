@@ -20,7 +20,8 @@ class DashboardMigratorTests {
 		new CanonicalDefaultsMigration(), new StatWholeRangeMigration(),
 		new SeriesNameMigration(), new ValueFormatMigration(), new RateAggregationMigration(), new MetricsSourceMigration(),
 		new LegendPositionMigration(), new SmoothLinesMigration(), new TimeSeriesMetricsMigration(), new HeatmapPanelMigration(),
-		new DisplayFormatsMigration(), new SharedCrosshairMigration(), new TypedEventMigration(), new GenericKindMigration()));
+		new DisplayFormatsMigration(), new SharedCrosshairMigration(), new TypedEventMigration(), new GenericKindMigration(),
+		new ActorsOrderByMigration()));
 
 	static Stream<Arguments> versionOneColumns() {
 		return Stream.of(
@@ -152,7 +153,7 @@ class DashboardMigratorTests {
 
 	@Test
 	void currentDocumentIsLeftAlone() {
-		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":21,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
+		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":22,\"time\":{\"from\":\"now-1h\",\"to\":\"now\"},"
 			+ "\"panels\":[{\"id\":\"a\",\"type\":\"stat\",\"query\":{\"source\":\"actors\",\"aggregation\":\"dau\","
 			+ "\"actor_kind\":\"actor\",\"interval\":\"1d\"}}]}");
 		String before = document.toString();
@@ -160,6 +161,19 @@ class DashboardMigratorTests {
 		migrator.migrate(document, DashboardMigrator.CURRENT_VERSION);
 
 		assertThat(document.toString()).isEqualTo(before);
+	}
+
+	@Test
+	void regressionActorsQueriesLoseTheOrderByTheyCannotUse() {
+		String order = "\"order_by\":{\"by\":\"n\",\"direction\":\"desc\"}";
+		ObjectNode document = (ObjectNode) mapper.readTree("{\"schema_version\":21,\"panels\":["
+			+ "{\"query\":{\"source\":\"actors\"," + order + "}},"
+			+ "{\"query\":{\"source\":\"events\"," + order + "}}]}");
+
+		migrator.migrate(document, 21);
+
+		assertThat(document.path("panels").get(0).path("query").has("order_by")).isFalse();
+		assertThat(document.path("panels").get(1).path("query").has("order_by")).isTrue();
 	}
 
 	@Test
