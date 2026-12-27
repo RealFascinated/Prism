@@ -285,6 +285,41 @@ class SessionReplayTests {
 	}
 
 	@Test
+	void regressionOlderConnectionIsCountedAgainWhenTheNewerReporterQuits() {
+		List<SessionInterval> sessions = replayStream(movingStream(), List.of(
+			join(T0, Map.of("destination", "lobby-a")),
+			reportedBy("proxy-b", join(T0 + MINUTE, Map.of("destination", "lobby-b"))),
+			switchEvent(T0 + 2 * MINUTE, Map.of("destination", "lobby-c")),
+			reportedBy("proxy-b", quit(T0 + 3 * MINUTE, Map.of("origin", "lobby-b"))),
+			heartbeat(T0 + 3 * MINUTE + 20 * SECOND),
+			quit(T0 + 5 * MINUTE, Map.of("origin", "lobby-c"))));
+		assertThat(sessions).hasSize(2);
+		assertThat(sessions.getLast().connectedRanges()).containsExactly(new Range(T0 + MINUTE, T0 + 5 * MINUTE));
+		assertThat(sessions.getLast().partitionSegments()).containsExactly(
+			new PartitionSegment("lobby-b", T0 + MINUTE, T0 + 3 * MINUTE),
+			new PartitionSegment("lobby-c", T0 + 3 * MINUTE, T0 + 5 * MINUTE));
+	}
+
+	@Test
+	void olderReporterThatQuitOrFellSilentDoesNotReviveTheEndedSession() {
+		List<ReplayEvent> quitWhileDisplaced = List.of(
+			join(T0, Map.of("destination", "lobby-a")),
+			reportedBy("proxy-b", join(T0 + MINUTE, Map.of("destination", "lobby-b"))),
+			quit(T0 + 2 * MINUTE, Map.of("origin", "lobby-a")),
+			reportedBy("proxy-b", quit(T0 + 3 * MINUTE, Map.of("origin", "lobby-b"))),
+			heartbeat(T0 + 3 * MINUTE + 10 * SECOND));
+		List<ReplayEvent> silentWhileDisplaced = List.of(
+			join(T0, Map.of("destination", "lobby-a")),
+			reportedBy("proxy-b", join(T0 + MINUTE, Map.of("destination", "lobby-b"))),
+			reportedBy("proxy-b", quit(T0 + 3 * MINUTE, Map.of("origin", "lobby-b"))),
+			heartbeat(T0 + 4 * MINUTE));
+		for (List<ReplayEvent> events : List.of(quitWhileDisplaced, silentWhileDisplaced)) {
+			assertThat(replayStream(movingStream(), events)).hasSize(2)
+				.last().satisfies((session) -> assertThat(session.endAt()).isEqualTo(T0 + 3 * MINUTE));
+		}
+	}
+
+	@Test
 	void regressionActivityReportedOnQuitIsCounted() {
 		List<SessionInterval> sessions = replay(PLAYER_RULES, List.of(
 			join(T0, Map.of()),
