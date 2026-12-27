@@ -14,7 +14,7 @@ final class ProxyLifecycleTest {
 	@Test
 	void regressionEveryProxyPlayerEventCarriesThePlayerUuid() {
 		PluginHarness.FakeDestination destination = new PluginHarness.FakeDestination(null, null, null);
-		ProxyLifecycle lifecycle = new ProxyLifecycle(destination, Duration.ofSeconds(60));
+		ProxyLifecycle lifecycle = new ProxyLifecycle(() -> destination, Duration.ofSeconds(60));
 		UUID connectionId = UUID.randomUUID();
 		var join = PluginHarness.proxyJoin(connectionId, null);
 		try {
@@ -35,7 +35,7 @@ final class ProxyLifecycleTest {
 	@Test
 	void testJoinSendsPlayerNameTraitSnapshotOncePerConnection() {
 		PluginHarness.FakeDestination destination = new PluginHarness.FakeDestination(null, null, null);
-		ProxyLifecycle lifecycle = new ProxyLifecycle(destination, Duration.ofSeconds(60));
+		ProxyLifecycle lifecycle = new ProxyLifecycle(() -> destination, Duration.ofSeconds(60));
 		UUID connectionId = UUID.randomUUID();
 		var join = PluginHarness.proxyJoin(connectionId, null);
 		EntryReporter reporter = new EntryReporter();

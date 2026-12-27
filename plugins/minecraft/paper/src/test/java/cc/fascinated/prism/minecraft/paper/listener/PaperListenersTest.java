@@ -92,6 +92,15 @@ final class PaperListenersTest {
 	}
 
 	@Test
+	void regressionServerStopQuitsJoinedPlayersWithReasonShutdown() throws IOException {
+		joinPlayer(false);
+
+		runtime.disable().join();
+
+		assertEquals("shutdown", event("player.quit").properties().get("reason"));
+	}
+
+	@Test
 	void directEntryClassifiesTheRuntimeIdAndKeepsTheExactPlayerName() throws IOException {
 		writeForwardingSettings(false);
 		AtomicReference<UUID> classifiedPlayer = new AtomicReference<>();
@@ -204,7 +213,7 @@ final class PaperListenersTest {
 		assertTrue(runtime.status().exportsEnabled(), () -> runtime.status().faults().toString());
 		EntryOwnership ownership = new EntryOwnership(runtime, scheduler, serverRoot);
 		ownership.resolve();
-		ProxyLink proxyLink = new ProxyLink(runtime, scheduler, ownership);
+		ProxyLink proxyLink = new ProxyLink(runtime, scheduler, ownership, () -> {});
 		server.getPluginManager().registerEvents(
 			new PlayerListener(runtime, ownership, proxyLink, ServerTasks.create(plugin), platformDetector,
 				new PingCollector()), plugin);

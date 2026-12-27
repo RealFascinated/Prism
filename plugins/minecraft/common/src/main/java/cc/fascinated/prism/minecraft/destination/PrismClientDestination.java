@@ -11,9 +11,6 @@ import cc.fascinated.prism.client.ServerRegistrationResult;
 import cc.fascinated.prism.client.collector.CollectorScheduler;
 import cc.fascinated.prism.client.delivery.ConnectionHealth;
 import cc.fascinated.prism.client.delivery.DeliveryStats;
-import cc.fascinated.prism.client.lifecycle.ActivitySource;
-import cc.fascinated.prism.client.lifecycle.ActorLifecycle;
-import cc.fascinated.prism.client.lifecycle.LifecycleOptions;
 import cc.fascinated.prism.minecraft.config.ConfigRoot;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -98,11 +95,6 @@ public final class PrismClientDestination implements PrismDestination {
 	@Override
 	public CompletableFuture<Void> closeAsync() {
 		return client.closeAsync();
-	}
-
-	@Override
-	public ActorLifecycle lifecycle(LifecycleOptions options, ActivitySource activitySource) {
-		return client.lifecycle(options, activitySource);
 	}
 
 	@Override

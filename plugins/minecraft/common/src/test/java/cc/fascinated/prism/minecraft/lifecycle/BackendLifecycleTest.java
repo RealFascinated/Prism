@@ -1,6 +1,7 @@
 package cc.fascinated.prism.minecraft.lifecycle;
 
 import cc.fascinated.prism.client.Point;
+import cc.fascinated.prism.client.lifecycle.IdleActivitySource;
 import cc.fascinated.prism.minecraft.config.PaperSessionsSection;
 import cc.fascinated.prism.minecraft.support.PluginHarness;
 import java.util.Map;
@@ -12,10 +13,16 @@ final class BackendLifecycleTest {
 
 	private static final UUID PLAYER_ID = UUID.fromString("0190f2a4-7c1e-7d2a-8b3c-4d5e6f708192");
 
+	private static BackendLifecycle open(PluginHarness.FakeDestination destination) {
+		PaperSessionsSection sessions = new PaperSessionsSection();
+		return new BackendLifecycle(() -> destination, new IdleActivitySource(sessions.afkTimeout), sessions.rejoinGrace,
+			(actor) -> Map.of());
+	}
+
 	@Test
 	void testJoinSendsPlayerJoinWithBackendLayerAndTraits() {
 		PluginHarness.FakeDestination destination = new PluginHarness.FakeDestination(null, null, null);
-		BackendLifecycle lifecycle = new BackendLifecycle(destination, new PaperSessionsSection(), (actor) -> Map.of());
+		BackendLifecycle lifecycle = open(destination);
 		try {
 			boolean joined = lifecycle.join(PLAYER_ID, "Steve", Map.of("world", "world", "game_version", "1.21.11"), Map.of("world", "world"));
 
@@ -40,7 +47,7 @@ final class BackendLifecycleTest {
 	@Test
 	void regressionTraitSnapshotPlayerUuidCannotBeOverridden() {
 		PluginHarness.FakeDestination destination = new PluginHarness.FakeDestination(null, null, null);
-		BackendLifecycle lifecycle = new BackendLifecycle(destination, new PaperSessionsSection(), (actor) -> Map.of());
+		BackendLifecycle lifecycle = open(destination);
 		try {
 			lifecycle.join(PLAYER_ID, "Steve", Map.of("world", "world", "game_version", "1.21.11"),
 				Map.of("player_uuid", "forged", "layer", "proxy"));
@@ -53,9 +60,9 @@ final class BackendLifecycleTest {
 	}
 
 	@Test
-	void testQuitAndQuitAllSendTheReasonAndForgetThePlayer() {
+	void testQuitSendsTheReasonAndForgetsThePlayer() {
 		PluginHarness.FakeDestination destination = new PluginHarness.FakeDestination(null, null, null);
-		BackendLifecycle lifecycle = new BackendLifecycle(destination, new PaperSessionsSection(), (actor) -> Map.of());
+		BackendLifecycle lifecycle = open(destination);
 		try {
 			lifecycle.join(PLAYER_ID, "Steve", Map.of("world", "world", "game_version", "1.21.11"), Map.of());
 
@@ -65,13 +72,6 @@ final class BackendLifecycleTest {
 			Assertions.assertEquals("player.quit", quit.name());
 			Assertions.assertEquals("timed_out", quit.properties().get("reason"));
 			Assertions.assertFalse(lifecycle.quit(PLAYER_ID, "kicked"));
-
-			lifecycle.join(PLAYER_ID, "Steve", Map.of("world", "world", "game_version", "1.21.11"), Map.of());
-			lifecycle.quitAll("disconnected");
-
-			Assertions.assertEquals(0, lifecycle.joinedCount());
-			Point quitAll = destination.points.get(destination.points.size() - 1);
-			Assertions.assertEquals("disconnected", quitAll.properties().get("reason"));
 		} finally {
 			lifecycle.close();
 		}

@@ -137,6 +137,24 @@ class MinecraftServerEndpointTests extends IntegrationTestBase {
 	}
 
 	@Test
+	void regressionASecondInstallationSharingAProxyIdIsRefused() throws Exception {
+		MinecraftProject project = minecraftProject("clone");
+		String original = instanceBody("proxy", UUID.randomUUID());
+		String clone = instanceBody("proxy", UUID.randomUUID());
+
+		assertThat(register(project.key(), VELOCITY_ID, original).status()).isEqualTo(200);
+		assertThat(register(project.key(), VELOCITY_ID, clone).status()).isEqualTo(200);
+		assertProblem(register(project.key(), VELOCITY_ID, original), 409, "server_id_conflict");
+		assertThat(register(project.key(), VELOCITY_ID, clone).status()).isEqualTo(200);
+		assertThat(register(project.key(), VELOCITY_ID, instanceBody("renamed", UUID.randomUUID())).status())
+			.isEqualTo(200);
+	}
+
+	private static String instanceBody(String name, UUID instanceId) {
+		return proxyBody(name).replace("}", ",\"instance_id\":\"" + instanceId + "\"}");
+	}
+
+	@Test
 	void regressionOnlyAChangedBackendNameRepublishesPlayerSessions() throws Exception {
 		MinecraftProject project = minecraftProject("moved");
 		assertThat(register(project.key(), VELOCITY_ID, proxyBody("proxy")).status()).isEqualTo(200);

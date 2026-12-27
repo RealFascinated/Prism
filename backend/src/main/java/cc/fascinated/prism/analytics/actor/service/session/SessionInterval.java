@@ -2,6 +2,8 @@ package cc.fascinated.prism.analytics.actor.service.session;
 
 import cc.fascinated.prism.common.time.TimeRanges.Range;
 import cc.fascinated.prism.common.time.TimeRanges;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -76,6 +78,28 @@ public record SessionInterval(String streamId, Scope scope, String partitionKey,
 		public String wireValue() {
 			return name().toLowerCase(Locale.ROOT);
 		}
+	}
+
+	/**
+	 * Keeps one session per scope, partition and start, which is what publication requires. Events sharing a
+	 * millisecond, such as a join with no later event beside another source's join or a repeated one, can replay as
+	 * several. The one with the most connected time wins, then the later end, then the earlier in the list.
+	 *
+	 * @param sessions the sessions, the more authoritative first where two can tie
+	 * @return the sessions with distinct keys, ordered by start and then partition
+	 */
+	public static List<SessionInterval> longestPerKey(List<SessionInterval> sessions) {
+		Comparator<SessionInterval> length = Comparator
+			.<SessionInterval>comparingLong((session) -> TimeRanges.totalLength(session.connectedRanges()))
+			.thenComparingLong(SessionInterval::endAt);
+		Map<List<Object>, SessionInterval> byKey = new LinkedHashMap<>();
+		for (SessionInterval session : sessions) {
+			byKey.merge(List.of(session.scope(), session.partitionKey(), session.startAt()), session,
+				(kept, candidate) -> length.compare(candidate, kept) > 0 ? candidate : kept);
+		}
+		return byKey.values().stream()
+			.sorted(Comparator.comparingLong(SessionInterval::startAt).thenComparing(SessionInterval::partitionKey))
+			.toList();
 	}
 
 	public SessionInterval {

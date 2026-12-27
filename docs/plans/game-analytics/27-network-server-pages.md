@@ -46,7 +46,7 @@ A/game/minecraft/server/controller/MinecraftServerController.java lists project 
 
 11. Query metrics latest/avg/max with server eq UUID for minecraft.online, tps, mspt, region_tps_min, heap_used_bytes, loaded_chunks and entities using minecraft. prefix throughout. Group world_chunks, world_entities and world_size_bytes by world and mobs by type. Use proxy_online on Velocity. Panels the installed plugins cannot provide (TPS, MSPT, heap, chunks, entities, mobs, world size, deaths and active time for a backend without the Paper plugin) show as unavailable with the plugin that provides them.
 
-12. Query events count player.join, player.quit by reason and player.death by world and death_cause. Query actors sessions, sessions_per_actor, avg_session_ms, median_session_ms, connected_ms and active_ms at server scope: these are the server's visits, from its backend plugin or, without one, from proxy switches. Active time is unavailable for proxy-derived visits. Scope every query by server UUID; server detail is per-server throughout.
+12. Query events count player.join, player.quit by reason and player.death by world and damage_type. Query actors sessions, sessions_per_actor, avg_session_ms, median_session_ms, connected_ms and active_ms at server scope: these are the server's visits, from its backend plugin or, without one, from proxy switches. Active time is unavailable for proxy-derived visits. Scope every query by server UUID; server detail is per-server throughout.
 
 13. Extend F/lib/queries/server-analytics.test.ts for stale, loading, retry, empty, unsupported, immature and permission states, archived entries, server switch, distinct IDs after rename, transfers and cross-project rejection.
 

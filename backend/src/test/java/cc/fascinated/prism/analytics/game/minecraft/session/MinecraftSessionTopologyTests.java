@@ -133,6 +133,54 @@ class MinecraftSessionTopologyTests extends IntegrationTestBase {
 	}
 
 	/**
+	 * A join with no later event replays as a session of zero length, which no overlap check sees. Two rows with the
+	 * same scope, partition and start make publication fail for the whole project.
+	 */
+	@Test
+	void regressionJoinsInTheSameMillisecondPublishOneSessionPerKey() {
+		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 90, false);
+		seedServers(projectId, Set.of("lobby"));
+
+		Output output = run(projectId, List.of(
+			proxy("silent", "network.join", T0, Map.of("to_server", "lobby")),
+			backend("silent", "lobby", "player.join", T0, Map.of()),
+			proxy("silentBackend", "network.join", T0, Map.of("to_server", "lobby")),
+			proxy("silentBackend", "network.quit", T0 + MINUTE, Map.of("from_server", "lobby", "reason", "disconnect")),
+			backend("silentBackend", "lobby", "player.join", T0, Map.of())));
+
+		assertThat(output.networkRows()).containsExactlyInAnyOrder(
+			new Row("silent", "", PROXY, T0, T0, 0, "idle"),
+			new Row("silentBackend", "", PROXY, T0, T0 + MINUTE, MINUTE, "quit"));
+		assertThat(output.visitRows()).containsExactlyInAnyOrder(
+			new Row("silent", "lobby", BACKEND, T0, T0, 0, null),
+			new Row("silentBackend", "lobby", PROXY, T0, T0 + MINUTE, MINUTE, null));
+	}
+
+	/**
+	 * A server without a proxy sends a lone {@code network.join} a few milliseconds before {@code player.join}, so the
+	 * entry never gets a heartbeat or quit of its own. That holds for a rejoin within grace too, whose backend session
+	 * started before the entry did.
+	 */
+	@Test
+	void regressionDirectEntriesAddNoNetworkSessionBesideTheBackendOne() {
+		UUID projectId = ProjectFixtures.seedProject(jdbcTemplate, 90, false);
+		seedServers(projectId, Set.of("lobby"));
+		long rejoin = T0 + MINUTE + 30 * SECOND;
+
+		Output output = run(projectId, List.of(
+			proxy("direct", "network.join", T0, Map.of()),
+			backend("direct", "lobby", "player.join", T0 + 4, Map.of()),
+			backend("direct", "lobby", "player.quit", T0 + MINUTE, Map.of("reason", "disconnected")),
+			proxy("direct", "network.join", rejoin, Map.of()),
+			backend("direct", "lobby", "player.join", rejoin + 4, Map.of()),
+			backend("direct", "lobby", "player.quit", T0 + 5 * MINUTE, Map.of("reason", "disconnected"))));
+
+		long connected = (MINUTE - 4) + (T0 + 5 * MINUTE - rejoin - 4);
+		assertThat(output.networkRows()).containsExactly(
+			new Row("direct", "", BACKEND, T0 + 4, T0 + 5 * MINUTE, connected, "quit"));
+	}
+
+	/**
 	 * Replays each stream of each actor and runs the topology over the results.
 	 *
 	 * @param projectId the project the events were sent to

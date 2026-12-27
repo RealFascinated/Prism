@@ -33,10 +33,10 @@ final class TickCollector implements Collector<TickSnapshot> {
 	@Override
 	public void publish(TickSnapshot snapshot, MetricSink sink) {
 		if (snapshot.tps() != null) {
-			sink.gauge(TPS, Map.of(), snapshot.tps());
+			sink.reading(TPS, Map.of(), snapshot.tps());
 		}
 		if (snapshot.regionTpsMinimum() != null) {
-			sink.gauge(REGION_TPS_MINIMUM, Map.of(), snapshot.regionTpsMinimum());
+			sink.reading(REGION_TPS_MINIMUM, Map.of(), snapshot.regionTpsMinimum());
 		}
 	}
 }

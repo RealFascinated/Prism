@@ -3,6 +3,7 @@ import type { GameAnalyticsResponse } from "./game-analytics"
 import {
 	buildServerRows,
 	countOptions,
+	currentProxyCounts,
 	hasBackendTelemetry,
 	latestByServer,
 	proxyLinkText,
@@ -98,14 +99,44 @@ describe("answer readers", () => {
 			server({ id: proxyId, software: "velocity" }),
 			server({ id: archivedId, software: "bungeecord" }),
 		]
-		const counts = serverOnlineCounts(servers, undefined, {
-			...latestResponse,
-			rows: [[proxyId, 0]],
-		})
+		const counts = serverOnlineCounts(
+			servers,
+			undefined,
+			new Map([[proxyId, 0]])
+		)
 
 		expect(counts.get(proxyId)).toBe(0)
 		expect(counts.get(archivedId)).toBeNull()
 	})
+
+	const minute = (index: number) => Date.UTC(2026, 11, 10, 12, index) / 1000
+
+	test.each<[string, number[], number, number | undefined]>([
+		["a proxy killed four minutes ago", [0, 1, 2, 3], 7, undefined],
+		["a proxy between five-minute reports", [0, 5, 10], 19, 8],
+		["a five-minute reporter that stopped", [0, 5, 10], 26, undefined],
+		["a proxy with a single report so far", [0], 12, 8],
+	])(
+		"regression: the current count of %s",
+		(_name, reportMinutes, nowMinute, expected) => {
+			const minutes = Array.from({ length: nowMinute }, (_, index) => index)
+			const counts = currentProxyCounts({
+				...latestResponse,
+				to: new Date(minute(nowMinute) * 1000).toISOString(),
+				timestamps: minutes.map(minute),
+				series: [
+					{
+						group: { server: proxyId },
+						values: minutes.map((index) =>
+							reportMinutes.includes(index) ? 8 : Number.NaN
+						),
+					},
+				],
+			})
+
+			expect(counts.get(proxyId)).toBe(expected)
+		}
+	)
 
 	test("reads each server's own series", () => {
 		const series = seriesByServer({
@@ -330,6 +361,8 @@ describe("server detail queries", () => {
 		expect(death.filters).toEqual([
 			{ property: "server", op: "eq", value: paperId },
 		])
+		// regression: the Paper plugin names the cause damage_type
+		expect(death.group_by).toContain("damage_type")
 	})
 
 	test("a proxy has no backend telemetry; Paper and Folia do", () => {

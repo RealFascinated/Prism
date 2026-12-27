@@ -47,9 +47,7 @@ public final class ActorScopeSessionTopology implements SessionTopology {
 			actorSessions.add(withScope(session, remaining.getFirst().start(), remaining.getLast().end(), remaining,
 				TimeRanges.intersect(session.activeRanges(), remaining)));
 		}
-		return actorSessions.stream()
-			.sorted(Comparator.comparingLong(SessionInterval::startAt).thenComparing(SessionInterval::partitionKey))
-			.toList();
+		return SessionInterval.longestPerKey(actorSessions);
 	}
 
 	private static SessionInterval withScope(SessionInterval source, long startAt, long endAt, List<Range> connected,

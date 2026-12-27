@@ -66,7 +66,7 @@ final class AdminNotifierTest {
 		harness.runtime.setSetupNotice(new PluginFault(PluginFault.Kind.SETUP, null, "Add the Prism proxy reporter."));
 		PluginHarness.RecordingSender admin = PluginHarness.RecordingSender.admin();
 
-		harness.runtime.notifyAdminJoin(true, admin::reply);
+		harness.runtime.notifyAdmin(true, admin::reply);
 
 		Assertions.assertEquals(1, admin.replies.size());
 		Assertions.assertTrue(admin.replies.get(0).contains("prism.api-key"));
@@ -89,7 +89,7 @@ final class AdminNotifierTest {
 		harness.start(PluginHarness.configText("Survival", PluginHarness.SERVER_ID, ""));
 		PluginHarness.RecordingSender player = PluginHarness.RecordingSender.player();
 
-		harness.runtime.notifyAdminJoin(false, player::reply);
+		harness.runtime.notifyAdmin(false, player::reply);
 
 		Assertions.assertTrue(player.replies.isEmpty());
 	}

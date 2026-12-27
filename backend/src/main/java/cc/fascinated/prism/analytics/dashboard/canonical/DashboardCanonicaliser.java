@@ -15,7 +15,7 @@ import tools.jackson.databind.node.ObjectNode;
  * {@code limit}) are left out.
  * <p>
  * A table query without {@code order_by} is sorted by its first metric, descending, so that order is written out
- * (except for the {@code usage} source, which cannot sort).
+ * (except for the {@code usage} and {@code actors} sources, which cannot sort).
  * <p>
  * Used by the validator for every write and by the migration that brought stored documents to this shape, so both
  * produce the same document.
@@ -64,10 +64,11 @@ public final class DashboardCanonicaliser {
 
 	private static void fillQuery(ObjectNode query, String type) {
 		putIfAbsent(query, "source", "events");
-		boolean usage = "usage".equals(query.path("source").asString());
+		String source = query.path("source").asString();
+		boolean sortable = !"usage".equals(source) && !"actors".equals(source);
 		if (query.path("order_by") instanceof ObjectNode order) {
 			putIfAbsent(order, "direction", "desc");
-		} else if (DashboardPanels.TABLE.equals(type) && !usage && query.path("metrics").path(0).has("key")) {
+		} else if (DashboardPanels.TABLE.equals(type) && sortable && query.path("metrics").path(0).has("key")) {
 			ObjectNode order = query.putObject("order_by");
 			order.put("by", query.path("metrics").path(0).path("key").asString());
 			order.put("direction", "desc");

@@ -233,7 +233,7 @@ export function useReturningPlayersStat(props: NetworkSectionProps): StatItem {
 	const average = known.reduce((sum, value) => sum + value, 0) / known.length
 	return {
 		label,
-		value: figure(average, "number", 0, props.locale),
+		value: figure(average, "number", 1, props.locale),
 		detail: "Daily average",
 	}
 }

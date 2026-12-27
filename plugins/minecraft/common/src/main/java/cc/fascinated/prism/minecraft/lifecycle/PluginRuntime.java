@@ -51,7 +51,6 @@ public final class PluginRuntime<T extends ConfigRoot> {
 
 	private static final String SETTING_URL = "prism.url";
 	private static final String SETTING_API_KEY = "prism.api-key";
-	private static final String DISCONNECTED_REASON = "disconnected";
 	private static final String SERVER_DELETED_NOTICE =
 		"This server was deleted in Prism. Remove its server ID line from the config to add it again as a new server.";
 
@@ -68,7 +67,7 @@ public final class PluginRuntime<T extends ConfigRoot> {
 	private PluginFault setupNotice;
 	private ServerRegistration.Proxy proxyLink;
 	private T activeConfig;
-	private PrismDestination destination;
+	private volatile PrismDestination destination;
 	private BackendLifecycle backendLifecycle;
 	private ProxyLifecycle proxyLifecycle;
 	private boolean disabled;
@@ -104,6 +103,10 @@ public final class PluginRuntime<T extends ConfigRoot> {
 	 * Loads the configuration again and registers. A changed URL, key, ID or collector setting opens a new connection and
 	 * closes the old one; any other change, such as a new name, keeps the connection and only registers again. Invalid
 	 * settings close the connection so nothing is sent until they are fixed.
+	 *
+	 * <p>Player sessions carry on across a new connection without a quit or a join. After a key rotation the project's
+	 * open sessions therefore continue. After a move to another project, the old one ends them as idle at their last
+	 * event and the new one starts them at their next heartbeat, so neither records something that did not happen.
 	 */
 	public synchronized void reload() {
 		applyConfig();
@@ -132,6 +135,7 @@ public final class PluginRuntime<T extends ConfigRoot> {
 		if (destination == null || !sameConnection(activeConfig, config)) {
 			closeDestination();
 			destination = platform.destinationFactory().apply(config);
+			resendTraits();
 		}
 		activeConfig = config;
 		CompletableFuture<ServerRegistrationResult> registration = register();
@@ -225,7 +229,8 @@ public final class PluginRuntime<T extends ConfigRoot> {
 			cancelTimer = null;
 		}
 		if (backendLifecycle != null) {
-			backendLifecycle.quitAll(DISCONNECTED_REASON);
+			backendLifecycle.close();
+			backendLifecycle = null;
 		}
 		if (proxyLifecycle != null) {
 			proxyLifecycle.shutdown();
@@ -275,12 +280,12 @@ public final class PluginRuntime<T extends ConfigRoot> {
 	}
 
 	/**
-	 * Shows a joining admin the one problem that needs action, if any.
+	 * Shows an admin the one problem that needs action, if any.
 	 *
-	 * @param hasAdminPermission whether the joining player holds the admin permission
+	 * @param hasAdminPermission whether the player holds the admin permission
 	 * @param reply delivers the notice to the player
 	 */
-	public synchronized void notifyAdminJoin(boolean hasAdminPermission, Consumer<Component> reply) {
+	public synchronized void notifyAdmin(boolean hasAdminPermission, Consumer<Component> reply) {
 		if (hasAdminPermission) {
 			adminNotifier.joinMessage(status()).ifPresent(reply);
 		}
@@ -344,7 +349,7 @@ public final class PluginRuntime<T extends ConfigRoot> {
 			return;
 		}
 		if (proxyLifecycle == null) {
-			proxyLifecycle = new ProxyLifecycle(destination, activeConfig.sessions().rejoinGrace);
+			proxyLifecycle = new ProxyLifecycle(() -> destination, activeConfig.sessions().rejoinGrace);
 		}
 		proxyLifecycle.join(entryReporter, activeConfig.geo().enabled, join);
 	}
@@ -372,17 +377,15 @@ public final class PluginRuntime<T extends ConfigRoot> {
 	}
 
 	/**
-	 * Returns the backend player lifecycle of the open connection, creating it on first use. Its events are sent even
-	 * while registration fails, so a quit always follows its join.
+	 * Returns the backend player lifecycle, creating it on the first use with an open connection. It lasts until
+	 * {@link #disable()} and sends through whichever connection is current, so it keeps tracking players who quit while
+	 * the settings are invalid. Its events are sent even while registration fails, so a quit always follows its join.
 	 *
-	 * @return the lifecycle, or null while no valid configuration is open or the platform has no backend lifecycle
+	 * @return the lifecycle, or null before a valid configuration was first opened or when the platform has none
 	 */
 	public synchronized BackendLifecycle backendLifecycle() {
-		if (destination == null || platform.backendLifecycleFactory() == null) {
-			return null;
-		}
-		if (backendLifecycle == null) {
-			backendLifecycle = platform.backendLifecycleFactory().apply(destination, activeConfig);
+		if (backendLifecycle == null && destination != null && platform.backendLifecycleFactory() != null) {
+			backendLifecycle = platform.backendLifecycleFactory().apply(() -> destination, activeConfig);
 		}
 		return backendLifecycle;
 	}
@@ -405,7 +408,7 @@ public final class PluginRuntime<T extends ConfigRoot> {
 	/**
 	 * Returns how many players are joined on this server right now.
 	 *
-	 * @return the joined player count, zero while no lifecycle is open
+	 * @return the joined player count, zero before a lifecycle exists
 	 */
 	public synchronized int trackedPlayers() {
 		return backendLifecycle == null ? 0 : backendLifecycle.joinedCount();
@@ -480,15 +483,16 @@ public final class PluginRuntime<T extends ConfigRoot> {
 		return destination != null && destination.health().state() == ConnectionState.SERVER_DELETED;
 	}
 
-	private CompletableFuture<Void> closeDestination() {
-		if (proxyLifecycle != null) {
-			proxyLifecycle.close();
-			proxyLifecycle = null;
-		}
+	private void resendTraits() {
 		if (backendLifecycle != null) {
-			backendLifecycle.close();
-			backendLifecycle = null;
+			backendLifecycle.resendTraits();
 		}
+		if (proxyLifecycle != null) {
+			proxyLifecycle.resendTraits();
+		}
+	}
+
+	private CompletableFuture<Void> closeDestination() {
 		PrismDestination retired = destination;
 		destination = null;
 		lastRegisteredAt = null;

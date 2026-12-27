@@ -11,7 +11,8 @@ import java.time.Duration;
 /**
  * Listens for the proxy's {@code prism:link} message, which names the proxy and this server's backend name. Modern
  * Velocity forwarding authenticates the proxy by itself. Legacy forwarding does not, so there the message must be signed
- * with this server's API key, or a client could attach the server to a proxy of its choosing. Admins are told when the
+ * with this server's API key, or a client could attach the server to a proxy of its choosing. Admins are told, at once
+ * when online and on joining otherwise, when the
  * signature does not match, or when a forwarding proxy never links within {@link #NOTICE_DELAY} of the first join.
  */
 public final class ProxyLink {
@@ -27,7 +28,8 @@ public final class ProxyLink {
 	private final PluginScheduler scheduler;
 	private final EntryOwnership entryOwnership;
 	private boolean firstJoinSeen;
-	private boolean noticeShown;
+	private final Runnable tellOnlineAdmins;
+	private String shownNotice;
 	private boolean keyMismatch;
 	private Runnable stopNoticeTimer;
 	private ProxyLinkMessage link;
@@ -38,11 +40,14 @@ public final class ProxyLink {
 	 * @param runtime receives the proxy notice shown to admins and supplies the API key that signatures are checked against
 	 * @param scheduler runs the one-shot notice timer
 	 * @param entryOwnership supplies the forwarding decision
+	 * @param tellOnlineAdmins shows the current notice to the admins already online
 	 */
-	public ProxyLink(PluginRuntime<PaperConfig> runtime, PluginScheduler scheduler, EntryOwnership entryOwnership) {
+	public ProxyLink(PluginRuntime<PaperConfig> runtime, PluginScheduler scheduler, EntryOwnership entryOwnership,
+		Runnable tellOnlineAdmins) {
 		this.runtime = runtime;
 		this.scheduler = scheduler;
 		this.entryOwnership = entryOwnership;
+		this.tellOnlineAdmins = tellOnlineAdmins;
 	}
 
 	/**
@@ -93,8 +98,8 @@ public final class ProxyLink {
 		link = parsed;
 		keyMismatch = false;
 		stopNoticeTimer();
-		if (noticeShown) {
-			noticeShown = false;
+		if (shownNotice != null) {
+			shownNotice = null;
 			runtime.setSetupNotice(null);
 		}
 		if (changed) {
@@ -125,8 +130,11 @@ public final class ProxyLink {
 	}
 
 	private void showNotice(String text) {
-		noticeShown = true;
 		runtime.setSetupNotice(new PluginFault(PluginFault.Kind.SETUP, null, text));
+		if (!text.equals(shownNotice)) {
+			shownNotice = text;
+			tellOnlineAdmins.run();
+		}
 	}
 
 	private static String noticeText(EntryOwnership.Forwarding forwarding) {

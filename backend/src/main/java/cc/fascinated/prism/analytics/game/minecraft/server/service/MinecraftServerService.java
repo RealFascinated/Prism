@@ -175,7 +175,8 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 	 * @throws ApiException 400 {@code invalid_registration} for a value that is not allowed, 400
 	 *                      {@code invalid_server_link} when the proxy is not a registered proxy of the project, 409
 	 *                      {@code server_archived}, 409 {@code server_layer_conflict} when the ID belongs to a server
-	 *                      of the other kind, 409 {@code proxy_link_taken} when another backend uses the same proxy name
+	 *                      of the other kind, 409 {@code proxy_link_taken} when another backend uses the same proxy name,
+	 *                      409 {@code server_id_conflict} when another running installation uses the server ID
 	 */
 	@Transactional
 	public MinecraftServerResponse register(UUID projectId, UUID serverId, MinecraftServerRequest request) {
@@ -205,13 +206,18 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 		try {
 			written = serverRepository.register(projectId, serverId, request.name(), software.wireName(),
 				request.pluginVersion(), request.gameVersion(), now, link == null ? null : link.id(),
-				link == null ? null : link.backend(), MinecraftSoftware.proxyWireNames(), software.isProxy());
+				link == null ? null : link.backend(), MinecraftSoftware.proxyWireNames(), software.isProxy(),
+				request.instanceId());
 		} catch (DataIntegrityViolationException exception) {
 			throw ConstraintViolations.conflictOrSelf(exception, PROXY_LINK_CONSTRAINT, "proxy_link_taken",
 				"Another backend already uses this proxy name");
 		}
 		if (written == 0) {
 			requireRegistrable(findServer(projectId, serverId), software);
+			if (request.instanceId() != null) {
+				throw new ApiException(HttpStatus.CONFLICT, "server_id_conflict",
+					"Another running server uses this server ID. Give the copy a new ID");
+			}
 			throw ApiException.versionConflict("server");
 		}
 		if (linkChanged) {
