@@ -89,7 +89,7 @@ public final class PlayerListener implements Listener {
 			runtime.reportJoin(directEntry(connectionId, player, decision, config.sessions.rejoinGrace.toMillis()));
 		}
 		reportBackendJoin(player);
-		runtime.notifyAdminJoin(player.hasPermission(PrismCommands.ADMIN_PERMISSION),
+		runtime.notifyAdmin(player.hasPermission(PrismCommands.ADMIN_PERMISSION),
 			message -> tasks.runOnSenderThread(player, () -> player.sendMessage(message)));
 	}
 

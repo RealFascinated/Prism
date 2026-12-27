@@ -185,7 +185,7 @@ On Velocity, use `/prismv link <api_key>`. On BungeeCord, use `/prismb link <api
 
 - `/prism status` on Paper, or `/prismv status` on Velocity, shows the version, the server name, the connection state, the last success and error, event and metric counts, queued, in-flight and dropped items, tracked players, vote counts, collector readings, and every current problem.
 - `/prism reload` on Paper, `/prismv reload` on Velocity or `/prismb reload` on BungeeCord (console or `prism.admin`), reads `config.yml` again. Changing the key or URL opens a new connection and abandons anything still queued on the old one, which is counted in the status. Online players stay tracked and no quit or join is sent. If the new key or URL points to another project, the old one ends their sessions as idle and the new one starts them at their next heartbeat.
-- Admins see the one problem that needs action when they join. The console reports a problem when it appears and again every five minutes while it lasts, and says when delivery recovers.
+- Admins see the one problem that needs action when they join. On Paper, admins already online are told about a proxy link problem as soon as it appears. The console reports a problem when it appears and again every five minutes while it lasts, and says when delivery recovers.
 
 Commands and notices work even while sending is off, so a broken setting can always be found and fixed in place.
 
