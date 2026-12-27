@@ -22,6 +22,7 @@ import cc.fascinated.prism.minecraft.update.UpdateService;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.plugin.Plugin;
 
@@ -32,6 +33,7 @@ import net.md_5.bungee.api.plugin.Plugin;
 public final class PrismBungee extends Plugin {
 
 	static final String COMMAND_NAME = "prismb";
+	private static final Duration BRAND_WAIT = Duration.ofSeconds(10);
 
 	private PluginRuntime<ProxyConfig> runtime;
 	private NetworkListener network;
@@ -60,7 +62,8 @@ public final class PrismBungee extends Plugin {
 		);
 		runtime = new PluginRuntime<>(platform);
 		network = new NetworkListener(runtime, () -> shuttingDown, BedrockDetector.create(proxy.getPluginManager().getPlugin("floodgate") != null,
-			proxy.getPluginManager().getPlugin("Geyser-BungeeCord") != null, log));
+			proxy.getPluginManager().getPlugin("Geyser-BungeeCord") != null, log),
+			task -> proxy.getScheduler().schedule(this, task, BRAND_WAIT.toMillis(), TimeUnit.MILLISECONDS));
 		proxy.registerChannel(ProxyLinkMessage.CHANNEL);
 		proxy.getPluginManager().registerListener(this, network);
 		BungeeCommands.register(this, runtime, COMMAND_NAME);
