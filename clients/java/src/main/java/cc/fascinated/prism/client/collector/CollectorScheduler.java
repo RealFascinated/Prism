@@ -82,6 +82,13 @@ public final class CollectorScheduler implements AutoCloseable {
 		}
 
 		@Override
+		public void reading(String name, Map<String, String> labels, double value) {
+			if (admit()) {
+				delegate.gauge(name, labels, value);
+			}
+		}
+
+		@Override
 		public void counter(String name, Map<String, String> labels, double delta) {
 			if (admit()) {
 				delegate.counter(name, labels, delta);
