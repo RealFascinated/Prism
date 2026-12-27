@@ -86,7 +86,7 @@ public class PanelPreviewer {
 			.describe(validator.collectProblems(projectId, definition));
 		if (!problems.isEmpty()) {
 			return new McpPanelPreview(null, null, null, null, null, null, null, null, null, null, null, null, null,
-				null, null, problems, null);
+				null, null, problems, null, null);
 		}
 		DashboardCanonicaliser.fill(definition);
 		ObjectNode canonical = (ObjectNode) definition.path("panels").path(0);
@@ -312,7 +312,8 @@ public class PanelPreviewer {
 		List<Double> bounds = response.valueBounds();
 		return new McpPanelPreview(response.from(), response.to(), response.interval(), null, response.cells().size(),
 			empty ? null : bounds.getFirst(), empty ? null : bounds.getLast(), null, null, null, null, null, null, null,
-			empty ? true : null, null, empty ? hints.forEmptyResult(userId, projectId, query, from, to) : null);
+			empty ? true : null, null, empty ? hints.forEmptyResult(userId, projectId, query, from, to) : null,
+			response.coverage());
 	}
 
 	private static McpPanelPreview table(QueryResponse response, Double value, boolean empty, List<String> hints) {
@@ -320,7 +321,7 @@ public class PanelPreviewer {
 		boolean cut = rows.size() > MAX_ROWS;
 		return new McpPanelPreview(response.from(), response.to(), null, null, null, null, null, null, value, null,
 			response.columns(), cut ? rows.subList(0, MAX_ROWS) : rows, response.totalRows(),
-			cut || Boolean.TRUE.equals(response.truncated()), empty ? true : null, null, hints);
+			cut || Boolean.TRUE.equals(response.truncated()), empty ? true : null, null, hints, response.coverage());
 	}
 
 	/**
@@ -357,6 +358,6 @@ public class PanelPreviewer {
 		return new McpPanelPreview(response.from(), response.to(), response.interval(), response.series().size(),
 			(int) overall.getCount(), any ? overall.getMin() : null, any ? overall.getMax() : null,
 			any ? overall.getAverage() : null, statValue, summaries, null, null, null, response.series().size() > MAX_SERIES,
-			empty ? true : null, null, hints);
+			empty ? true : null, null, hints, response.coverage());
 	}
 }
