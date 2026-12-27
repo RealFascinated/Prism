@@ -74,7 +74,8 @@ public interface MinecraftServerRepository extends JpaRepository<MinecraftServer
 	/**
 	 * Registers a server, or refreshes a known one, in one statement. A new server is stored with the server clock as its
 	 * first and last seen time. A known server keeps its first-seen time and its archive state, its last-seen time only
-	 * moves forward, and its proxy link is kept when the registration sends none.
+	 * moves forward, and its proxy link is kept when the registration sends none. A new instance ID replaces the stored one,
+	 * and the last eight replaced instances are refused from then on.
 	 *
 	 * @param projectId the project
 	 * @param serverId the server's stable ID
@@ -88,14 +89,16 @@ public interface MinecraftServerRepository extends JpaRepository<MinecraftServer
 	 * @param proxySoftware the wire names of the proxy software; a known server only updates when its layer matches
 	 *                      the new registration's layer
 	 * @param proxy whether the new registration is a proxy
-	 * @return 1 when the row was written, 0 when the server is archived, deleted or changes layer
+	 * @param instanceId the ID of the registering process, or {@code null} when it sends none
+	 * @return 1 when the row was written, 0 when the server is archived, deleted or changes layer, or the instance was
+	 *         replaced by a newer one
 	 */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(value = """
 		INSERT INTO minecraft_servers (project_id, id, name, software, plugin_version, game_version, first_seen,
-			last_seen, revision, proxy_id, proxy_backend)
+			last_seen, revision, proxy_id, proxy_backend, instance_id)
 		VALUES (:projectId, :serverId, :name, :software, :pluginVersion, :gameVersion, :now, :now, 1, :proxyId,
-			:proxyBackend)
+			:proxyBackend, :instanceId)
 		ON CONFLICT (project_id, id) DO UPDATE SET
 			name = EXCLUDED.name,
 			software = EXCLUDED.software,
@@ -103,16 +106,24 @@ public interface MinecraftServerRepository extends JpaRepository<MinecraftServer
 			game_version = EXCLUDED.game_version,
 			last_seen = GREATEST(minecraft_servers.last_seen, EXCLUDED.last_seen),
 			proxy_id = COALESCE(EXCLUDED.proxy_id, minecraft_servers.proxy_id),
-			proxy_backend = COALESCE(EXCLUDED.proxy_backend, minecraft_servers.proxy_backend)
+			proxy_backend = COALESCE(EXCLUDED.proxy_backend, minecraft_servers.proxy_backend),
+			instance_id = COALESCE(EXCLUDED.instance_id, minecraft_servers.instance_id),
+			superseded_instance_ids = CASE
+				WHEN EXCLUDED.instance_id <> minecraft_servers.instance_id THEN trim_array(
+					array_prepend(minecraft_servers.instance_id, minecraft_servers.superseded_instance_ids),
+					GREATEST(cardinality(minecraft_servers.superseded_instance_ids) - 7, 0))
+				ELSE minecraft_servers.superseded_instance_ids
+			END
 		WHERE minecraft_servers.archived_at IS NULL
 			AND minecraft_servers.deletion_state = 'ACTIVE'
 			AND (minecraft_servers.software IN (:proxySoftware)) = :proxy
+			AND COALESCE(EXCLUDED.instance_id = ANY(minecraft_servers.superseded_instance_ids), false) = false
 		""", nativeQuery = true)
 	int register(@Param("projectId") UUID projectId, @Param("serverId") UUID serverId, @Param("name") String name,
 		@Param("software") String software, @Param("pluginVersion") String pluginVersion,
 		@Param("gameVersion") String gameVersion, @Param("now") Instant now, @Param("proxyId") UUID proxyId,
 		@Param("proxyBackend") String proxyBackend, @Param("proxySoftware") Collection<String> proxySoftware,
-		@Param("proxy") boolean proxy);
+		@Param("proxy") boolean proxy, @Param("instanceId") UUID instanceId);
 
 	/**
 	 * Archives a server, only when it is active and still at the expected revision. Its names and facts stay.

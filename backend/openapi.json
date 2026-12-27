@@ -7702,6 +7702,11 @@
           },
           "proxy" : {
             "$ref" : "#/components/schemas/ProxyLink"
+          },
+          "instance_id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "Random ID picked when the process starts, sent unchanged until it stops"
           }
         },
         "required" : [ "name", "plugin_version", "software" ]

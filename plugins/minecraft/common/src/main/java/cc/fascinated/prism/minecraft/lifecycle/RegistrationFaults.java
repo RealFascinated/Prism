@@ -39,6 +39,7 @@ public final class RegistrationFaults {
 		return switch (problemCode) {
 			case "server_archived" -> "This server is archived in Prism. Restore it there before it registers again.";
 			case "server_layer_conflict" -> "This server ID belongs to a server of the other kind. Delete its server.id line in config.yml to get a new ID.";
+			case "server_id_conflict" -> "Another running server uses this server ID. Delete the server.id line in config.yml on the copy, then restart it.";
 			case "proxy_link_taken" -> "Another backend already uses this proxy name. Give this backend a name the proxy does not use yet.";
 			case "version_conflict" -> "Prism changed this server while it registered. Check that no other installation uses this server ID.";
 			default -> null;

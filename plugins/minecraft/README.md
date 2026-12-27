@@ -149,7 +149,7 @@ The `server.id` line is written on first start and is unique to that installatio
 
 ### Cloned configuration
 
-Copying a whole `plugins/prism` folder to a second server copies its `server.id` too. Two installations with one ID write into the same Prism server record, so their events and metrics merge and one of them is rejected at registration. Delete the `server.id` line on the copy (or give it a new server name) and restart or run `/prism reload` (`/prismv reload` on Velocity): the copy gets a fresh ID. Never keep one ID on two installations.
+Copying a whole `plugins/prism` folder to a second server copies its `server.id` too, and both installations would write into the same Prism server. Prism notices this once both are running: one of them is refused at registration, stops sending and reports that its server ID is in use. This can take up to five minutes. Delete the `server.id` line on the copy and restart it or run `/prism reload` (`/prismv reload` on Velocity, `/prismb reload` on BungeeCord), and it gets a fresh ID. Renaming a server does not change its ID. If the refused server is the original, restart it after fixing the copy.
 
 ## Bedrock players
 
