@@ -104,7 +104,7 @@ for session in sessions:
         beat += HEARTBEAT_INTERVAL
     if rng.random() < DEATH_CHANCE:
         death_moment = session["start"] + (session["end"] - session["start"]) * rng.random()
-        events.append({**base, "event_name": "player.death", "timestamp": iso(death_moment), "properties": properties})
+        events.append({**base, "event_name": "player.death", "timestamp": iso(death_moment), "properties": {**properties, "damage_type": rng.choice(["minecraft:mob_attack", "minecraft:fall", "minecraft:player_attack"])}})
     events.append({**base, "event_name": "player.quit", "timestamp": iso(session["end"]),
                    "properties": {**properties, "reason": "disconnect", "active_ms": 150000, "window_ms": 300000}})
 events.sort(key=lambda event: event["timestamp"])
