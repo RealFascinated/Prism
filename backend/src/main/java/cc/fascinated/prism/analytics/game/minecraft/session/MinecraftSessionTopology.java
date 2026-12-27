@@ -12,7 +12,6 @@ import cc.fascinated.prism.analytics.actor.service.session.SessionTopology;
 import cc.fascinated.prism.common.time.TimeRanges;
 import cc.fascinated.prism.common.time.TimeRanges.Range;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -77,8 +76,7 @@ public class MinecraftSessionTopology implements SessionTopology {
 			proxySessions, backendVisits, proxyConnected, backendActive));
 		sessions.addAll(backendVisits);
 		sessions.addAll(proxyVisits(proxyStream, proxySessions, backendByPartition, resolvedPartitions));
-		sessions.sort(Comparator.comparingLong(SessionInterval::startAt).thenComparing(SessionInterval::partitionKey));
-		return sessions;
+		return SessionInterval.longestPerKey(sessions);
 	}
 
 	/**
