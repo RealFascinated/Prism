@@ -8,6 +8,7 @@ import cc.fascinated.prism.minecraft.status.PluginStatus;
 import cc.fascinated.prism.minecraft.support.PluginHarness;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -15,6 +16,8 @@ import java.util.concurrent.Future;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 final class PluginRuntimeTest {
 
@@ -105,6 +108,70 @@ final class PluginRuntimeTest {
 		Assertions.assertEquals(2, harness.destinations.size());
 		Assertions.assertTrue(harness.destinations.get(0).closed);
 		Assertions.assertEquals(1, harness.destinations.get(1).registrations.size());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"url", "key", "collectors"})
+	void regressionReloadKeepsBackendPlayersWithoutQuitOrRejoin(String change) {
+		harness.start(PluginHarness.configText("Survival", SERVER_ID));
+		UUID playerId = UUID.randomUUID();
+		harness.runtime.backendLifecycle().join(playerId, PLAYER_NAME, Map.of(), Map.of());
+
+		String text = PluginHarness.configText("Survival", SERVER_ID);
+		harness.configFile.replaceText(switch (change) {
+			case "url" -> text.replace("analytics.example.com", "other.example.com");
+			case "key" -> PluginHarness.configText("Survival", SERVER_ID, "rotated-key-value");
+			default -> text + "collectors:\n  online:\n    enabled: false\n";
+		});
+		harness.runtime.reload();
+
+		Assertions.assertEquals(List.of("player.join"), names(harness.destinations.get(0)));
+		Assertions.assertEquals(List.of(), names(harness.last()));
+		Assertions.assertEquals(PLAYER_NAME, harness.last().traitPoints.getLast().properties().get("player_name"));
+		Assertions.assertEquals(1, harness.runtime.trackedPlayers());
+		Assertions.assertTrue(harness.runtime.backendLifecycle().quit(playerId, "disconnected"));
+		Assertions.assertEquals(List.of("player.quit"), names(harness.last()));
+	}
+
+	@Test
+	void regressionPlayerWhoQuitsWhileSettingsAreInvalidIsForgottenAndTheRestContinue() {
+		harness.start(PluginHarness.configText("Survival", SERVER_ID));
+		UUID staying = UUID.randomUUID();
+		UUID leaving = UUID.randomUUID();
+		harness.runtime.backendLifecycle().join(staying, PLAYER_NAME, Map.of(), Map.of());
+		harness.runtime.backendLifecycle().join(leaving, PLAYER_NAME, Map.of(), Map.of());
+
+		harness.configFile.replaceText("prism: {}\n");
+		harness.runtime.reload();
+		harness.runtime.backendLifecycle().quit(leaving, "disconnected");
+		harness.configFile.replaceText(PluginHarness.configText("Survival", SERVER_ID));
+		harness.runtime.reload();
+
+		Assertions.assertEquals(List.of("player.join", "player.join"), names(harness.destinations.get(0)));
+		Assertions.assertEquals(1, harness.runtime.trackedPlayers());
+		Assertions.assertTrue(harness.runtime.backendLifecycle().quit(staying, "disconnected"));
+		Assertions.assertEquals(List.of("player.quit"), names(harness.last()));
+	}
+
+	@Test
+	void regressionReloadKeepsProxyPlayersSwitchingAndQuitting() {
+		harness.start(PluginHarness.configText("Survival", SERVER_ID));
+		var join = PluginHarness.proxyJoin(UUID.randomUUID(), null);
+		harness.runtime.reportProxyJoin(join);
+
+		harness.configFile.replaceText(PluginHarness.configText("Survival", SERVER_ID, "rotated-key-value"));
+		harness.runtime.reload();
+		harness.runtime.reportProxySwitch(join.playerUuid(), join.connectionId(), join.playerName(), "lobby", "survival");
+		harness.runtime.reportProxyQuit(join.playerUuid(), join.connectionId(), "disconnected");
+
+		Assertions.assertEquals(List.of("network.join"), names(harness.destinations.get(0)));
+		Assertions.assertEquals(List.of("network.switch", "network.quit"), names(harness.last()));
+		Assertions.assertEquals("survival", harness.last().points.getLast().properties().get("from_server"));
+		Assertions.assertEquals(PLAYER_NAME, harness.last().traitPoints.getLast().properties().get("player_name"));
+	}
+
+	private static List<String> names(PluginHarness.FakeDestination destination) {
+		return destination.points.stream().map(Point::name).toList();
 	}
 
 	@Test

@@ -19,8 +19,8 @@ import java.util.function.Supplier;
  * @param configStore where the platform's config file lives
  * @param scheduler the platform's timers and background threads
  * @param destinationFactory opens a Prism connection for a validated configuration
- * @param backendLifecycleFactory builds the per-player lifecycle of an open connection, or null on a platform that
- * reports no backend players
+ * @param backendLifecycleFactory builds the per-player lifecycle from a supplier of the current connection, or
+ * null on a platform that reports no backend players
  * @param log the server console
  * @param clock the time source for console repeat intervals
  * @param activity reads the live figures the adapter tracks, called when the status is shown
@@ -35,7 +35,7 @@ public record PluginPlatform<T extends ConfigRoot>(
 	ConfigStore configStore,
 	PluginScheduler scheduler,
 	Function<T, PrismDestination> destinationFactory,
-	BiFunction<PrismDestination, T, BackendLifecycle> backendLifecycleFactory,
+	BiFunction<Supplier<PrismDestination>, T, BackendLifecycle> backendLifecycleFactory,
 	PluginLog log,
 	Clock clock,
 	Supplier<PluginActivity> activity,

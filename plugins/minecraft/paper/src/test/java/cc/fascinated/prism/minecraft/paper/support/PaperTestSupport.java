@@ -1,6 +1,7 @@
 package cc.fascinated.prism.minecraft.paper.support;
 
 import cc.fascinated.prism.client.delivery.ConnectionState;
+import cc.fascinated.prism.client.lifecycle.IdleActivitySource;
 import cc.fascinated.prism.minecraft.config.ConfigStore;
 import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
@@ -70,7 +71,11 @@ public final class PaperTestSupport {
 			configStore,
 			scheduler,
 			destinationFactory,
-			(destination, config) -> new BackendLifecycle(destination, config.sessions(), (actor) -> Map.of()),
+			(destination, config) -> {
+				IdleActivitySource activitySource = new IdleActivitySource(config.sessions().afkTimeout);
+				((PluginHarness.FakeDestination) destination.get()).activitySource = activitySource;
+				return new BackendLifecycle(destination, activitySource, config.sessions().rejoinGrace, (actor) -> Map.of());
+			},
 			log,
 			Clock.fixed(Instant.parse("2026-12-17T00:00:00Z"), ZoneOffset.UTC),
 			() -> PluginActivity.NONE,

@@ -11,9 +11,7 @@ import cc.fascinated.prism.client.delivery.ConnectionState;
 import cc.fascinated.prism.client.delivery.DeliveryCounts;
 import cc.fascinated.prism.client.delivery.DeliveryError;
 import cc.fascinated.prism.client.delivery.DeliveryStats;
-import cc.fascinated.prism.client.lifecycle.ActivitySource;
-import cc.fascinated.prism.client.lifecycle.ActorLifecycle;
-import cc.fascinated.prism.client.lifecycle.LifecycleOptions;
+import cc.fascinated.prism.client.lifecycle.IdleActivitySource;
 import cc.fascinated.prism.minecraft.command.PrismCommands;
 import cc.fascinated.prism.minecraft.config.PaperConfig;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
@@ -114,7 +112,8 @@ public final class PluginHarness {
 				destinations.add(destination);
 				return destination;
 			},
-			(destination, config) -> new BackendLifecycle(destination, config.sessions(), (actor) -> Map.of()),
+			(destination, config) -> new BackendLifecycle(destination, new IdleActivitySource(config.sessions().afkTimeout),
+				config.sessions().rejoinGrace, (actor) -> Map.of()),
 			log,
 			clock,
 			() -> PluginActivity.NONE,
@@ -203,7 +202,7 @@ public final class PluginHarness {
 		public Instant lastSuccessAt;
 		public boolean closed;
 		private final ConnectionState state;
-		public ActivitySource activitySource;
+		public IdleActivitySource activitySource;
 
 		public FakeDestination(PaperConfig config, ConnectionState state, Function<ServerRegistration, ServerRegistrationResult> responder) {
 			this.config = config;
@@ -262,12 +261,6 @@ public final class PluginHarness {
 		public CompletableFuture<Void> closeAsync() {
 			closed = true;
 			return CompletableFuture.completedFuture(null);
-		}
-
-		@Override
-		public ActorLifecycle lifecycle(LifecycleOptions options, ActivitySource activitySource) {
-			this.activitySource = activitySource;
-			return new ActorLifecycle((point, clientIp) -> points.add(point), options, activitySource, System::nanoTime);
 		}
 
 		@Override

@@ -1,21 +1,23 @@
 package cc.fascinated.prism.minecraft.lifecycle;
 
 import cc.fascinated.prism.client.Actor;
+import cc.fascinated.prism.client.ClientIp;
+import cc.fascinated.prism.client.Point;
 import cc.fascinated.prism.client.lifecycle.ActorLifecycle;
 import cc.fascinated.prism.client.lifecycle.IdleActivitySource;
 import cc.fascinated.prism.client.lifecycle.LifecycleOptions;
-import cc.fascinated.prism.minecraft.config.PaperSessionsSection;
 import cc.fascinated.prism.minecraft.destination.PrismDestination;
+import java.time.Duration;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Reports one backend's players: {@code player.join}, {@code player.heartbeat} and {@code player.quit} with the active
- * time measured by {@link IdleActivitySource}. It is built from one connection and the sessions settings it was
- * opened with, which stay fixed until the connection is rebuilt, because the lifecycle freezes them.
+ * time measured by {@link IdleActivitySource}. It outlives connections and sends through whichever one is current, so
+ * a reload never ends a player's session. The sessions settings it was created with stay fixed until a restart.
  */
 public final class BackendLifecycle {
 
@@ -26,33 +28,35 @@ public final class BackendLifecycle {
 	private static final String HEARTBEAT_EVENT = "player.heartbeat";
 	private static final String QUIT_EVENT = "player.quit";
 
-	private final PrismDestination destination;
+	private final Supplier<PrismDestination> destination;
 	private final IdleActivitySource activitySource;
 	private final ActorLifecycle lifecycle;
-	private final Set<UUID> joinedPlayers = ConcurrentHashMap.newKeySet();
+	/** Each joined player's trait snapshot, kept to send again on a new connection. */
+	private final Map<UUID, Map<String, Object>> joinedPlayers = new ConcurrentHashMap<>();
 
 	/**
-	 * Opens the lifecycle on a connection. Its heartbeats start immediately.
+	 * Creates the lifecycle. Its heartbeats start immediately.
 	 *
-	 * @param destination the connection the events go through
-	 * @param sessions the timings and activity rules, frozen for this lifecycle
+	 * @param destination supplies the current connection, or null while there is none, which drops events
+	 * @param activitySource measures active time, with the AFK timeout already set
+	 * @param rejoinGrace how long after a quit a rejoin continues the same session
 	 * @param heartbeatProperties the extra facts of each player's heartbeat, such as ping; see {@link LifecycleOptions#withHeartbeatProperties}
 	 */
-	public BackendLifecycle(PrismDestination destination, PaperSessionsSection sessions,
+	public BackendLifecycle(Supplier<PrismDestination> destination, IdleActivitySource activitySource, Duration rejoinGrace,
 		Function<Actor, Map<String, Object>> heartbeatProperties) {
 		this.destination = destination;
-		this.activitySource = new IdleActivitySource(sessions.afkTimeout);
+		this.activitySource = activitySource;
 		LifecycleOptions options = new LifecycleOptions(
 			JOIN_EVENT,
 			HEARTBEAT_EVENT,
 			QUIT_EVENT,
 			Map.of(LAYER_KEY, LAYER_VALUE),
 			PluginRuntime.HEARTBEAT_INTERVAL,
-			sessions.rejoinGrace,
+			rejoinGrace,
 			false,
 			heartbeatProperties
 		);
-		this.lifecycle = destination.lifecycle(options, activitySource);
+		this.lifecycle = new ActorLifecycle(this::queuePoint, options, activitySource, System::nanoTime);
 	}
 
 	/**
@@ -72,9 +76,14 @@ public final class BackendLifecycle {
 		if (!lifecycle.join(actor, properties)) {
 			return false;
 		}
-		joinedPlayers.add(playerUuid);
-		destination.traits(actor, TraitSnapshots.withPlayerIdentity(playerName, playerUuid, LAYER_VALUE, traits));
+		joinedPlayers.put(playerUuid, TraitSnapshots.withPlayerIdentity(playerName, playerUuid, LAYER_VALUE, traits));
+		sendTraits(playerUuid);
 		return true;
+	}
+
+	/** Sends every joined player's traits again, for a connection that has not received them. */
+	void resendTraits() {
+		joinedPlayers.keySet().forEach(this::sendTraits);
 	}
 
 	/**
@@ -84,7 +93,7 @@ public final class BackendLifecycle {
 	 * @param playerUuid the player's UUID
 	 */
 	public void markActive(UUID playerUuid) {
-		if (joinedPlayers.contains(playerUuid)) {
+		if (joinedPlayers.containsKey(playerUuid)) {
 			activitySource.markActive(actorOf(playerUuid));
 		}
 	}
@@ -108,7 +117,7 @@ public final class BackendLifecycle {
 	 * @param reason why the players left
 	 */
 	public void quitAll(String reason) {
-		for (UUID playerUuid : joinedPlayers) {
+		for (UUID playerUuid : joinedPlayers.keySet()) {
 			quit(playerUuid, reason);
 		}
 	}
@@ -129,6 +138,18 @@ public final class BackendLifecycle {
 	public void close() {
 		lifecycle.close();
 		joinedPlayers.clear();
+	}
+
+	private void sendTraits(UUID playerUuid) {
+		PrismDestination current = destination.get();
+		if (current != null) {
+			current.traits(actorOf(playerUuid), joinedPlayers.get(playerUuid));
+		}
+	}
+
+	private boolean queuePoint(Point point, ClientIp clientIp) {
+		PrismDestination current = destination.get();
+		return current != null && current.queuePoint(point);
 	}
 
 	private static Actor actorOf(UUID playerUuid) {

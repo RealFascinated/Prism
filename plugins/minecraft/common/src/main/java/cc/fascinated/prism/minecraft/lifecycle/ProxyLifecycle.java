@@ -13,10 +13,11 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
- * Owns the network lifecycle of one destination. The runtime serializes connection changes and quits. The lifecycle's
- * heartbeat thread sends presence directly to that destination.
+ * Owns the proxy's network lifecycle. It outlives connections and sends through whichever one is current, so a reload
+ * never ends a player's session. The runtime serializes joins, switches and quits; the heartbeat thread sends presence.
  */
 final class ProxyLifecycle {
 
@@ -25,11 +26,11 @@ final class ProxyLifecycle {
 	private static final Map<String, Object> CONTEXT = Map.of(LAYER_KEY, LAYER_VALUE);
 	private static final String QUIT = "network.quit";
 
-	private final PrismDestination destination;
+	private final Supplier<PrismDestination> destination;
 	private final ActorLifecycle lifecycle;
 	private final Map<Actor, Visit> visits = new HashMap<>();
 
-	ProxyLifecycle(PrismDestination destination, Duration rejoinGrace) {
+	ProxyLifecycle(Supplier<PrismDestination> destination, Duration rejoinGrace) {
 		this.destination = destination;
 		LifecycleOptions options = new LifecycleOptions(
 			"network.join", "network.heartbeat", QUIT, CONTEXT, PluginRuntime.HEARTBEAT_INTERVAL, rejoinGrace, true,
@@ -48,9 +49,10 @@ final class ProxyLifecycle {
 			visits.remove(actor);
 		}
 		if (reporter.report(lifecycle, geoEnabled, join)) {
-			visits.put(actor, new Visit(join.connectionId(), join.toServer()));
-			destination.traits(actor, TraitSnapshots.withPlayerIdentity(join.playerName(), join.playerUuid(),
-				LAYER_VALUE, Map.of()));
+			Visit visit = new Visit(join.connectionId(), join.toServer(), TraitSnapshots.withPlayerIdentity(join.playerName(),
+				join.playerUuid(), LAYER_VALUE, Map.of()));
+			visits.put(actor, visit);
+			sendTraits(actor, visit);
 		}
 	}
 
@@ -60,9 +62,9 @@ final class ProxyLifecycle {
 		if (visit == null || !visit.connectionId().equals(connectionId)) {
 			return;
 		}
-		destination.queuePoint(new Point("network.switch", null, Map.of(
-			LAYER_KEY, LAYER_VALUE, ActorLifecycle.PLAYER_UUID_KEY, playerUuid.toString(), "player_name", playerName, "from_server", fromServer, "to_server", toServer), actor));
-		visits.put(actor, new Visit(connectionId, toServer));
+		queuePoint(new Point("network.switch", null, Map.of(
+			LAYER_KEY, LAYER_VALUE, ActorLifecycle.PLAYER_UUID_KEY, playerUuid.toString(), "player_name", playerName, "from_server", fromServer, "to_server", toServer), actor), null);
+		visits.put(actor, new Visit(connectionId, toServer, visit.traits()));
 	}
 
 	void quit(UUID playerUuid, UUID connectionId, String reason) {
@@ -81,9 +83,12 @@ final class ProxyLifecycle {
 		close();
 	}
 
-	/**
-	 * Retiring the destination ends its presence reports without sending a quit for players who are still connected.
-	 */
+	/** Sends every visitor's traits again, for a connection that has not received them. */
+	void resendTraits() {
+		visits.forEach(this::sendTraits);
+	}
+
+	/** Stops the heartbeats without sending a quit. */
 	void close() {
 		visits.clear();
 		lifecycle.close();
@@ -97,15 +102,30 @@ final class ProxyLifecycle {
 			}
 			Map<String, Object> properties = new LinkedHashMap<>(point.properties());
 			properties.put("from_server", visit.backendName());
-			return destination.queuePoint(new Point(QUIT, point.value(), properties, point.actor()));
+			return queuePoint(new Point(QUIT, point.value(), properties, point.actor()), null);
 		}
-		return clientIp == null ? destination.queuePoint(point) : destination.queuePointWithClientIp(point, clientIp);
+		return queuePoint(point, clientIp);
+	}
+
+	private boolean queuePoint(Point point, ClientIp clientIp) {
+		PrismDestination current = destination.get();
+		if (current == null) {
+			return false;
+		}
+		return clientIp == null ? current.queuePoint(point) : current.queuePointWithClientIp(point, clientIp);
+	}
+
+	private void sendTraits(Actor actor, Visit visit) {
+		PrismDestination current = destination.get();
+		if (current != null) {
+			current.traits(actor, visit.traits());
+		}
 	}
 
 	private static Actor actorOf(UUID playerUuid) {
 		return new Actor("player", playerUuid.toString());
 	}
 
-	private record Visit(UUID connectionId, String backendName) {
+	private record Visit(UUID connectionId, String backendName, Map<String, Object> traits) {
 	}
 }
