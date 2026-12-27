@@ -167,7 +167,7 @@ Coverage limit: a standalone or remote Geyser without Floodgate cannot be told a
 
 Paper and Folia record votes that [NuVotifier](https://github.com/NuVotifier/NuVotifier) receives. Install NuVotifier (its plugin name is `Votifier`) on the Paper server that should record them; there is no Prism setting for it. Without it, vote tracking stays idle and `/prism status` says so. Velocity and BungeeCord do not record votes.
 
-Each vote becomes a `player.vote` event for the player it names, tagged with the vote site's name. Create the vote site in Prism and set this server as its reporter, or Prism discards the votes. Only the site name and the voting player's name are read; the voter's address is never read or sent.
+Each vote becomes a `player.vote` event for the player it names, tagged with the vote site's name. You do not need to set the site up first: its first vote adds it in Prism, with this server as its reporter. Votes are discarded while the site is disabled or removed, or when they come from a server other than its reporter. Site names match exactly, including letter case, so `testsite` and `TestSite` are two sites; if you add a site yourself, type the name as the vote list sends it. Only the site name and the voting player's name are read; the voter's address is never read or sent.
 
 A vote is matched only to a player who is online or already cached by this server, and the name must match exactly, including letter case. Other votes are skipped and counted in `/prism status`. Prism does not deduplicate votes, because NuVotifier gives no unique vote ID: a vote site that repeats a callback is recorded again.
 
