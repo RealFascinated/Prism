@@ -164,8 +164,9 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 
 	/**
 	 * Registers a server, or refreshes its registration. Called by the server's plugin at startup, after a reload, after
-	 * a name change and periodically; never per event. A backend may name the proxy it is reached through; a new or moved
-	 * link republishes the player kind so its sessions rebuild.
+	 * a name change and periodically; never per event. A backend may name the proxy it is reached through; a new or
+	 * changed backend name republishes the player kind so its sessions rebuild. A different proxy ID alone does not,
+	 * because several proxies can share the same backends and each registers them under the same name.
 	 *
 	 * @param projectId the project the key belongs to
 	 * @param serverId the server's stable UUIDv7
@@ -198,8 +199,8 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 		existing.ifPresent((row) -> requireRegistrable(row, software));
 
 		Instant now = clock.instant();
-		boolean linkChanged = link != null && existing.map((row) -> !Objects.equals(row.getProxyId(), link.id())
-			|| !Objects.equals(row.getProxyBackend(), link.backend())).orElse(true);
+		boolean linkChanged = link != null && existing
+			.map((row) -> !Objects.equals(row.getProxyBackend(), link.backend())).orElse(true);
 		int written;
 		try {
 			written = serverRepository.register(projectId, serverId, request.name(), software.wireName(),
