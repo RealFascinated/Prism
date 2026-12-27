@@ -115,8 +115,8 @@ class SessionReplayTests {
 		ReplayEvent joined = join(T0, Map.of("server", "initial"));
 		long movedAt = T0 + SECOND;
 		long watermark = movedAt + SECOND;
-		ReplayEvent firstMove = new ReplayEvent(movedAt, movedAt, Role.MOVE, "", Map.of("server", "a, z=b"));
-		ReplayEvent secondMove = new ReplayEvent(movedAt, movedAt, Role.MOVE, "", Map.of("server", "a", "z", "b"));
+		ReplayEvent firstMove = new ReplayEvent(movedAt, movedAt, Role.MOVE, "server-a", Map.of("server", "a, z=b"));
+		ReplayEvent secondMove = new ReplayEvent(movedAt, movedAt, Role.MOVE, "server-a", Map.of("server", "a", "z", "b"));
 		List<ReplayEvent> forward = List.of(joined, firstMove, firstMove, secondMove);
 		for (List<ReplayEvent> input : List.of(forward, forward.reversed())) {
 			SessionReplay replay = new SessionReplay(rules, stream);
@@ -261,12 +261,27 @@ class SessionReplayTests {
 		List<SessionInterval> sessions = replayStream(movingStream(), List.of(
 			join(T0, Map.of("destination", "lobby-a")),
 			quit(T0 + MINUTE, Map.of("origin", "lobby-a")),
-			join(T0 + MINUTE + 5 * SECOND, Map.of("destination", "lobby-b")),
-			quit(T0 + 2 * MINUTE, Map.of("origin", "lobby-b"))));
+			reportedBy("proxy-b", join(T0 + MINUTE + 5 * SECOND, Map.of("destination", "lobby-b"))),
+			reportedBy("proxy-b", quit(T0 + 2 * MINUTE, Map.of("origin", "lobby-b")))));
 		assertThat(sessions).hasSize(1);
 		assertThat(sessions.getFirst().partitionSegments()).containsExactly(
 			new PartitionSegment("lobby-a", T0, T0 + MINUTE),
 			new PartitionSegment("lobby-b", T0 + MINUTE + 5 * SECOND, T0 + 2 * MINUTE));
+	}
+
+	@Test
+	void regressionQuitFromAnotherReporterLeavesTheOpenSessionRunning() {
+		List<SessionInterval> sessions = replayStream(movingStream(), List.of(
+			join(T0, Map.of("destination", "lobby-a")),
+			reportedBy("proxy-b", join(T0 + MINUTE, Map.of("destination", "lobby-b"))),
+			switchEvent(T0 + 2 * MINUTE, Map.of("destination", "lobby-c")),
+			quit(T0 + 2 * MINUTE, Map.of("origin", "lobby-a")),
+			reportedBy("proxy-b", heartbeat(T0 + 3 * MINUTE)),
+			reportedBy("proxy-b", quit(T0 + 4 * MINUTE, Map.of("origin", "lobby-b")))));
+		assertThat(sessions).hasSize(2);
+		assertThat(sessions.getLast().endAt()).isEqualTo(T0 + 4 * MINUTE);
+		assertThat(sessions.getLast().partitionSegments())
+			.containsExactly(new PartitionSegment("lobby-b", T0 + MINUTE, T0 + 4 * MINUTE));
 	}
 
 	private static List<SessionInterval> replayStream(Stream stream, List<ReplayEvent> events) {
@@ -303,6 +318,10 @@ class SessionReplayTests {
 
 	private static ReplayEvent quit(long at, Map<String, Object> properties) {
 		return new ReplayEvent(at, at + SECOND, Role.QUIT, "server-a", properties);
+	}
+
+	private static ReplayEvent reportedBy(String reporter, ReplayEvent event) {
+		return new ReplayEvent(event.at(), event.receivedAt(), event.role(), reporter, event.properties());
 	}
 
 	private static ReplayEvent heartbeat(long at) {

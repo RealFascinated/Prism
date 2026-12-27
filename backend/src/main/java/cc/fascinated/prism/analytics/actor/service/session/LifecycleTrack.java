@@ -14,7 +14,8 @@ import java.util.Map;
 /**
  * The lifecycle state of one partition on one stream. A join opens a connection and a quit closes it into a pending
  * session that a reconnect within its grace still continues. Evidence keeps a connection open, and only a join or the
- * watermark after the idle timeout closes it, at its last event.
+ * watermark after the idle timeout closes it, at its last event. On a stream that moves partitions several reporters
+ * share one track, so an open connection belongs to the reporter of its last join and ignores the others' events.
  */
 final class LifecycleTrack {
 
@@ -62,6 +63,8 @@ final class LifecycleTrack {
 	void apply(ReplayEvent event) {
 		if (event.role() == Role.JOIN) {
 			join(event);
+		} else if (fromAnotherReporter(event)) {
+			return;
 		} else if (event.role() == Role.QUIT) {
 			quit(event);
 		} else {
@@ -88,6 +91,10 @@ final class LifecycleTrack {
 		return finalized.stream().map(this::toInterval).toList();
 	}
 
+	private boolean fromAnotherReporter(ReplayEvent event) {
+		return stream.movesPartition() && open != null && !open.reporter.equals(event.partitionKey());
+	}
+
 	private void join(ReplayEvent event) {
 		long grace = graceMillis(event);
 		if (open != null) {
@@ -107,6 +114,7 @@ final class LifecycleTrack {
 			}
 			session = new Session(event.at(), false);
 		}
+		session.reporter = event.partitionKey();
 		session.graceMillis = grace;
 		session.segmentStart = event.at();
 		session.lastEventAt = event.at();
@@ -136,6 +144,7 @@ final class LifecycleTrack {
 				return;
 			}
 			open = new Session(event.at(), true);
+			open.reporter = event.partitionKey();
 			open.graceMillis = defaultGraceMillis();
 			open.segmentStart = event.at();
 			open.lastEventAt = event.at();
@@ -260,6 +269,7 @@ final class LifecycleTrack {
 		private final List<Range> connectedRanges = new ArrayList<>();
 		private final List<Range> activeRanges = new ArrayList<>();
 		private final List<PartitionSegment> partitionSegments = new ArrayList<>();
+		private String reporter;
 		private String segmentPartition;
 		private long partitionSegmentStart;
 		private long segmentStart;
