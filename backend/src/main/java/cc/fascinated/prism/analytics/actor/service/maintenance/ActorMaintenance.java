@@ -86,16 +86,6 @@ public class ActorMaintenance {
 	}
 
 	/**
-	 * Tells whether a project's actor data is fenced by a mutation or an install that has not finished.
-	 *
-	 * @param projectId the project
-	 * @return {@code true} while the project is fenced
-	 */
-	public boolean isFenced(UUID projectId) {
-		return actorKindRepository.existsByProjectIdAndFencedTrue(projectId);
-	}
-
-	/**
 	 * Fences every kind of a project, then waits for the writes that passed the check before the fence to reach
 	 * ClickHouse. The fence is committed before the wait, so a crash after it leaves the project fenced for the retry.
 	 *
@@ -116,7 +106,16 @@ public class ActorMaintenance {
 	 */
 	public void fence(UUID projectId, Instant writesStoppedAt) {
 		transactionTemplate.executeWithoutResult((status) -> actorKindRepository.fenceProject(projectId));
-		Duration remaining = Duration.between(clock.instant(), drainedAt(writesStoppedAt));
+		awaitDrain(writesStoppedAt);
+	}
+
+	/**
+	 * Waits until every write accepted before {@code since} has been stored, see {@link #drainedAt}.
+	 *
+	 * @param since the moment whose earlier writes must be stored
+	 */
+	public void awaitDrain(Instant since) {
+		Duration remaining = Duration.between(clock.instant(), drainedAt(since));
 		if (remaining.isPositive()) {
 			sleep(remaining);
 		}

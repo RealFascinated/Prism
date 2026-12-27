@@ -226,7 +226,7 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 	}
 
 	@Test
-	void regressionBuildRetriesAnInstallThatFailedAfterFencing() {
+	void regressionBuildRetriesAFailedInstall() {
 		UUID projectId = projectWithStagedFirstTouchKind();
 		AtomicBoolean faulted = new AtomicBoolean();
 		doAnswer((invocation) -> {
@@ -235,8 +235,7 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 			if (query.startsWith("INSERT INTO actor_touch_bindings")
 				&& projectId.toString().equals(parameters.get("projectId"))
 				&& faulted.compareAndSet(false, true)) {
-				assertThat(kind(projectId).isFenced()).isTrue();
-				throw new IllegalStateException("injected first-touch failure after fencing");
+				throw new IllegalStateException("injected first-touch failure");
 			}
 			return invocation.callRealMethod();
 		}).when(client).execute(anyString(), anyMap());
@@ -249,7 +248,6 @@ class ActorBuildServiceTests extends IntegrationTestBase {
 
 		assertThat(build.runBatch(ALL_KINDS)).filteredOn((result) -> result.projectId().equals(projectId))
 			.singleElement().satisfies((result) -> assertThat(result.failed()).isFalse());
-		assertThat(kind(projectId).isFenced()).isFalse();
 		assertThat(kind(projectId).getPendingRules()).isNull();
 	}
 
